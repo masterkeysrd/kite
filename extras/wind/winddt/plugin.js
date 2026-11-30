@@ -329,7 +329,7 @@ function Details(ctx) {
     setActionError(null);
     setPendingAction(action);
     try {
-      await ctx.dispatch(action, { key: q.key });
+      await ctx.dispatch(action, { id: q.id || q.key, key: q.key });
     } catch (err) {
       setActionError(err && err.message ? err.message : String(err));
     } finally {

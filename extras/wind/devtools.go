@@ -13,6 +13,17 @@ import (
 // matches the requested key ID.
 var ErrQueryNotFound = errors.New("wind: query not found")
 
+// ErrClientClosed is returned by PerformDevToolsAction when the target client
+// has already been closed.
+var ErrClientClosed = errors.New("wind: client is closed")
+
+func formatQueryKeyID(k any) string {
+	if s, ok := k.(string); ok {
+		return s
+	}
+	return fmt.Sprintf("%T:%v", k, k)
+}
+
 // QuerySnapshot is a JSON-serializable snapshot of a cached query or stream entry.
 type QuerySnapshot struct {
 	ID          string `json:"id"`
@@ -56,7 +67,7 @@ func (c *Client) SnapshotQueries() []QuerySnapshot {
 		}
 		keyStr := fmt.Sprintf("%v", entry.key)
 		snap := QuerySnapshot{
-			ID:          keyStr,
+			ID:          formatQueryKeyID(entry.key),
 			Key:         keyStr,
 			Status:      entry.state.status,
 			IsFetching:  entry.state.isFetching,
@@ -105,16 +116,23 @@ func (c *Client) PerformDevToolsAction(action string, keyID string) error {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return errors.New("wind: client is closed")
+		return ErrClientClosed
 	}
 
 	var matchedKey any
 	var matchedEntry *queryEntry
 	for k, entry := range c.cache {
-		if entry != nil && fmt.Sprintf("%v", k) == keyID {
+		if entry == nil {
+			continue
+		}
+		if formatQueryKeyID(k) == keyID {
 			matchedKey = k
 			matchedEntry = entry
 			break
+		}
+		if matchedEntry == nil && fmt.Sprintf("%v", k) == keyID {
+			matchedKey = k
+			matchedEntry = entry
 		}
 	}
 	if matchedEntry == nil {
@@ -127,6 +145,7 @@ func (c *Client) PerformDevToolsAction(action string, keyID string) error {
 		c.mu.Unlock()
 
 		matchedEntry.mu.Lock()
+		matchedEntry.closed = true
 		if matchedEntry.cancel != nil {
 			matchedEntry.cancel()
 			matchedEntry.cancel = nil
@@ -150,9 +169,18 @@ func (c *Client) PerformDevToolsAction(action string, keyID string) error {
 		matchedEntry.state.status = "loading"
 		matchedEntry.state.updatedAt = time.Time{}
 		matchedEntry.version++
+		subs := make([]func(), 0, len(matchedEntry.subscribers))
+		for _, sub := range matchedEntry.subscribers {
+			subs = append(subs, sub)
+		}
+		clear(matchedEntry.subscribers)
+		clear(matchedEntry.enabledSubs)
+		matchedEntry.refetch = nil
 		matchedEntry.mu.Unlock()
 
-		matchedEntry.notifySubscribers()
+		for _, sub := range subs {
+			sub()
+		}
 		return nil
 	}
 

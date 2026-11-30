@@ -130,7 +130,7 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 			}
 			entry.mu.Unlock()
 		}
-	}, key)
+	}, key, entry)
 
 	// Trigger fetch if enabled and stale/first load
 	kitex.UseLayoutEffect(func() {
@@ -155,7 +155,7 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 		if needsFetch && refetch != nil && autoFetch != nil {
 			autoFetch()
 		}
-	}, key, enabled, staleTime)
+	}, key, entry, enabled, staleTime)
 
 	// Prepare result
 	entry.mu.Lock()

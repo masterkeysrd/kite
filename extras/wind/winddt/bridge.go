@@ -33,6 +33,21 @@ func TrackClient(client *wind.Client) {
 	}
 }
 
+// UntrackClient removes a wind.Client from the winddt DevTools registry.
+func UntrackClient(client *wind.Client) {
+	if client == nil {
+		return
+	}
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	for i, c := range trackedClients {
+		if c == client {
+			trackedClients = slices.Delete(trackedClients, i, i+1)
+			break
+		}
+	}
+}
+
 // ResetRegistry clears all tracked wind clients (intended for tests).
 func ResetRegistry() {
 	registryMu.Lock()
@@ -105,9 +120,9 @@ func (e *windExtension) HandleAction(_ *engine.Engine, action string, params jso
 		}
 	}
 
-	key := p.Key
+	key := p.ID
 	if key == "" {
-		key = p.ID
+		key = p.Key
 	}
 	if key == "" {
 		return nil, errors.New("winddt: missing query key")
@@ -129,7 +144,7 @@ func (e *windExtension) HandleAction(_ *engine.Engine, action string, params jso
 				"key":    key,
 			}, nil
 		}
-		if !errors.Is(err, wind.ErrQueryNotFound) {
+		if !errors.Is(err, wind.ErrQueryNotFound) && !errors.Is(err, wind.ErrClientClosed) {
 			return nil, err
 		}
 		lastErr = err

@@ -173,7 +173,7 @@ func UseStream[K comparable, E, S any](key K, spec Stream[E, S]) StreamResult[S]
 			}
 			entry.mu.Unlock()
 		}
-	}, key)
+	}, key, entry)
 
 	// Active enabled consumer lifecycle: connect on 0->1, deduplicate on 1->2, cancel on 1->0.
 	kitex.UseLayoutEffectCleanup(func() func() {
@@ -222,7 +222,7 @@ func UseStream[K comparable, E, S any](key K, spec Stream[E, S]) StreamResult[S]
 				entry.notifySubscribers()
 			}
 		}
-	}, key, enabled)
+	}, key, entry, enabled)
 
 	// Prepare Result state
 	entry.mu.Lock()

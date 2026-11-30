@@ -561,7 +561,9 @@ func (c *Client) armGCTimerLocked(entry *queryEntry, key any) {
 		}
 		entry.mu.Lock()
 		if entry.gcTimer == timer && len(entry.subscribers) == 0 {
-			delete(c.cache, key)
+			if c.cache[key] == entry {
+				delete(c.cache, key)
+			}
 			entry.gcTimer = nil
 		}
 		entry.mu.Unlock()
