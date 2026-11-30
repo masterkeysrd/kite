@@ -171,8 +171,8 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Kitex hooks (UseState, StateSetter, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `extras/kitex/context.go`, `extras/kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `extras/kitex/memo.go`, `extras/kitex/component.go` |
-| **Global state store & subscriber API** | `extras/kites/store.go` |
-| **Kites global state integration hook** | `extras/kites/hooks.go` |
+| **Global state store & subscriber API** | `extras/kites/store.go`, `extras/kites/subscribe.go` |
+| **Kites global state integration hooks & context** | `extras/kites/hooks.go`, `extras/kites/context.go` |
 | **Stack Navigation component & interfaces** | `extras/flight/flight.go`, `extras/flight/stack.go` |
 | **Navigation context & hooks** | `extras/flight/hooks.go` |
 | **Wind query cache client, lifecycle (`Close`, `CancelQueries`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go` |

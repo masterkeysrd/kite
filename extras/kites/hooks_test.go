@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -271,5 +272,204 @@ finished:
 	}
 	if latestMsgCount != len(expected.Messages) {
 		t.Fatalf("expected rendered msg count %d, got %d", len(expected.Messages), latestMsgCount)
+	}
+}
+
+type bearState struct {
+	Bears int
+	Honey int
+}
+
+type bearStore struct {
+	*Store[bearState]
+}
+
+func newBearStore(initialBears int) *bearStore {
+	return &bearStore{
+		Store: Create(bearState{Bears: initialBears, Honey: 10}),
+	}
+}
+
+func (b *bearStore) IncreasePopulation() {
+	b.Update(func(s *bearState) { s.Bears++ })
+}
+
+func (b *bearStore) RemoveAllBears() {
+	b.Update(func(s *bearState) { s.Bears = 0 })
+}
+
+var _ StoreAccessor[bearState] = (*bearStore)(nil)
+
+func TestCustomStoreStructAndUse(t *testing.T) {
+	doc := dom.NewDocument()
+	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	defer kitex.Render(nil, container)
+
+	bears := newBearStore(2)
+
+	var fullRenders atomic.Int32
+	var sliceRenders atomic.Int32
+	var lastFullBears int
+	var lastSliceBears int
+
+	fullComp := kitex.FC("FullBear", func(_ kitex.NoProps) kitex.Node {
+		fullRenders.Add(1)
+		state := bears.Use()
+		lastFullBears = state.Bears
+		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("bears:%d honey:%d", state.Bears, state.Honey)))
+	})
+
+	sliceComp := kitex.FC("SliceBear", func(_ kitex.NoProps) kitex.Node {
+		sliceRenders.Add(1)
+		count := Use(bears, func(s bearState) int { return s.Bears })
+		lastSliceBears = count
+		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("bears:%d", count)))
+	})
+
+	app := kitex.FC("BearApp", func(_ kitex.NoProps) kitex.Node {
+		return kitex.Box(kitex.BoxProps{}, fullComp(), sliceComp())
+	})
+
+	kitex.Render(app(), container)
+
+	if fullRenders.Load() != 1 || sliceRenders.Load() != 1 {
+		t.Fatalf("expected 1 initial render each, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
+	}
+	if lastFullBears != 2 || lastSliceBears != 2 {
+		t.Fatalf("expected initial bears=2, got full=%d slice=%d", lastFullBears, lastSliceBears)
+	}
+
+	bears.IncreasePopulation()
+	if fullRenders.Load() != 2 || sliceRenders.Load() != 2 {
+		t.Fatalf("expected both to re-render, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
+	}
+	if lastFullBears != 3 || lastSliceBears != 3 {
+		t.Fatalf("expected bears=3, got full=%d slice=%d", lastFullBears, lastSliceBears)
+	}
+
+	// Updating Honey only re-renders fullComp (via bears.Use()), not sliceComp (selector on Bears).
+	bears.Update(func(s *bearState) { s.Honey = 99 })
+	if fullRenders.Load() != 3 || sliceRenders.Load() != 2 {
+		t.Fatalf("expected full=3 slice=2, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
+	}
+
+	bears.RemoveAllBears()
+	if lastFullBears != 0 || lastSliceBears != 0 {
+		t.Fatalf("expected bears=0 after RemoveAllBears, got full=%d slice=%d", lastFullBears, lastSliceBears)
+	}
+}
+
+func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
+	bearCtx := NewContext(newBearStore(1))
+
+	if bearCtx.Default().Get().Bears != 1 {
+		t.Fatalf("expected default store bears=1, got %d", bearCtx.Default().Get().Bears)
+	}
+
+	doc := dom.NewDocument()
+	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	defer kitex.Render(nil, container)
+
+	scoped := newBearStore(5)
+
+	var displayRenders atomic.Int32
+	var controlsRenders atomic.Int32
+	var displayedBears int
+	var capturedStore *bearStore
+
+	bearDisplay := kitex.FC("BearDisplay", func(_ kitex.NoProps) kitex.Node {
+		displayRenders.Add(1)
+		count := UseContext(bearCtx, func(s bearState) int { return s.Bears })
+		displayedBears = count
+		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("%d", count)))
+	})
+
+	bearControls := kitex.FC("BearControls", func(_ kitex.NoProps) kitex.Node {
+		controlsRenders.Add(1)
+		// Store() must NOT subscribe to state mutations.
+		capturedStore = bearCtx.Store()
+		return kitex.Box(kitex.BoxProps{}, kitex.Text("controls"))
+	})
+
+	root := bearCtx.Provider(scoped, bearDisplay(), bearControls())
+	kitex.Render(root, container)
+
+	if displayRenders.Load() != 1 || controlsRenders.Load() != 1 {
+		t.Fatalf("expected 1 initial render each, got display=%d controls=%d", displayRenders.Load(), controlsRenders.Load())
+	}
+	if displayedBears != 5 || capturedStore != scoped {
+		t.Fatalf("expected scoped store (bears=5), got bears=%d sameStore=%v", displayedBears, capturedStore == scoped)
+	}
+
+	scoped.IncreasePopulation()
+
+	if displayedBears != 6 || displayRenders.Load() != 2 {
+		t.Fatalf("expected BearDisplay to re-render with bears=6, got renders=%d bears=%d", displayRenders.Load(), displayedBears)
+	}
+	if controlsRenders.Load() != 1 {
+		t.Fatalf("expected action-only BearControls NOT to re-render, got %d renders", controlsRenders.Load())
+	}
+	if bearCtx.Default().Get().Bears != 1 {
+		t.Fatalf("expected default store to remain untouched at 1, got %d", bearCtx.Default().Get().Bears)
+	}
+}
+
+func TestStoreContext_ParallelIsolation(t *testing.T) {
+	bearCtx := NewContext(newBearStore(0))
+
+	type bearCounterProps struct {
+		renderedCh chan int
+	}
+
+	bearCounter := kitex.FC("ParallelBearCounter", func(p bearCounterProps) kitex.Node {
+		bears := UseContextWith(
+			bearCtx,
+			func(s bearState) int { return s.Bears },
+			func(a, b int) bool { return a == b },
+		)
+		kitex.UseLayoutEffectEveryRender(func() {
+			p.renderedCh <- bears
+		})
+		return kitex.Box(kitex.BoxProps{ID: fmt.Sprintf("bears=%d", bears)}, kitex.Text(fmt.Sprintf("bears=%d", bears)))
+	})
+
+	for i := range 6 {
+		t.Run(fmt.Sprintf("worker_%d", i), func(t *testing.T) {
+			t.Parallel()
+
+			initial := (i + 1) * 10
+			localStore := newBearStore(initial)
+			renderedCh := make(chan int, 16)
+
+			doc := dom.NewDocument()
+			container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+			defer kitex.Render(nil, container)
+
+			kitex.Render(bearCtx.Provider(localStore, bearCounter.Props(bearCounterProps{renderedCh: renderedCh})), container)
+
+			localStore.IncreasePopulation()
+			localStore.IncreasePopulation()
+
+			expected := initial + 2
+			deadline := time.After(2 * time.Second)
+		waitLoop:
+			for {
+				select {
+				case got := <-renderedCh:
+					if got == expected {
+						break waitLoop
+					}
+				case <-deadline:
+					t.Fatalf("worker %d: timed out waiting for rendered bears=%d", i, expected)
+				}
+			}
+
+			if got := localStore.Get().Bears; got != expected {
+				t.Fatalf("worker %d: expected bears=%d, got %d", i, expected, got)
+			}
+			if got := bearCtx.Default().Get().Bears; got != 0 {
+				t.Fatalf("worker %d: default store polluted, got %d", i, got)
+			}
+		})
 	}
 }

@@ -6,11 +6,20 @@ import (
 	"time"
 )
 
+// StoreAccessor is implemented by *Store[T] and any custom store struct that embeds *Store[T].
+type StoreAccessor[T any] interface {
+	BaseStore() *Store[T]
+	Use() T
+}
+
+var _ StoreAccessor[int] = (*Store[int])(nil)
+
 // Store holds the state of type T and manages subscribers to changes.
 // It is fully thread-safe and can be used both inside and outside the kitex VDOM tree.
 type Store[T any] struct {
 	mu          sync.RWMutex
 	state       T
+	initial     T
 	needsClone  bool
 	subscribers map[uint64]func(newVal T, oldVal T)
 	nextSubID   uint64
@@ -19,14 +28,36 @@ type Store[T any] struct {
 // Create initializes a new Store with the given initial state.
 func Create[T any](initial T) *Store[T] {
 	needsClone := typeNeedsClone(reflect.TypeFor[T]())
+	initVal := initial
+	stateVal := initial
 	if needsClone {
-		initial = cloneValue(initial)
+		initVal = cloneValue(initial)
+		stateVal = cloneValue(initial)
 	}
 	return &Store[T]{
-		state:       initial,
+		state:       stateVal,
+		initial:     initVal,
 		needsClone:  needsClone,
 		subscribers: make(map[uint64]func(T, T)),
 	}
+}
+
+// BaseStore returns the underlying *Store[T], satisfying StoreAccessor[T].
+func (s *Store[T]) BaseStore() *Store[T] {
+	return s
+}
+
+// Use subscribes the current functional component to the entire state of s and returns the current snapshot.
+func (s *Store[T]) Use() T {
+	return UseStore(s)
+}
+
+// Initial returns a snapshot of the store's initial state.
+func (s *Store[T]) Initial() T {
+	if s.needsClone {
+		return cloneValue(s.initial)
+	}
+	return s.initial
 }
 
 // Get returns the current state snapshot.
@@ -50,7 +81,42 @@ func (s *Store[T]) Set(updater func(T) T) {
 	}
 	newState := updater(draft)
 	s.state = newState
+	s.unlockAndNotify(newState, oldState)
+}
 
+// Update mutates the state in place using a pointer to an isolated copy-on-write
+// draft of the state and commits the result.
+func (s *Store[T]) Update(mutator func(*T)) {
+	s.Set(func(draft T) T {
+		mutator(&draft)
+		return draft
+	})
+}
+
+// SetState replaces the store's state with next and notifies subscribers.
+func (s *Store[T]) SetState(next T) {
+	s.mu.Lock()
+	oldState := s.state
+	if s.needsClone {
+		next = cloneValue(next)
+	}
+	s.state = next
+	s.unlockAndNotify(next, oldState)
+}
+
+// Reset restores the store's state to a fresh copy of its initial state and notifies subscribers.
+func (s *Store[T]) Reset() {
+	s.mu.Lock()
+	oldState := s.state
+	newState := s.initial
+	if s.needsClone {
+		newState = cloneValue(s.initial)
+	}
+	s.state = newState
+	s.unlockAndNotify(newState, oldState)
+}
+
+func (s *Store[T]) unlockAndNotify(newState, oldState T) {
 	if len(s.subscribers) == 0 {
 		s.mu.Unlock()
 		return
@@ -67,22 +133,6 @@ func (s *Store[T]) Set(updater func(T) T) {
 	for _, l := range listeners {
 		l(newState, oldState)
 	}
-}
-
-// Update mutates the state in place using a pointer to an isolated copy-on-write
-// draft of the state and commits the result.
-func (s *Store[T]) Update(mutator func(*T)) {
-	s.Set(func(draft T) T {
-		mutator(&draft)
-		return draft
-	})
-}
-
-// SetState replaces the store's state with next and notifies subscribers.
-func (s *Store[T]) SetState(next T) {
-	s.Set(func(_ T) T {
-		return next
-	})
 }
 
 // Subscribe registers a listener callback to be invoked when the state changes.

@@ -103,8 +103,26 @@ type AppState struct {
 	CountB int
 }
 
+type AppStore struct {
+	*kites.Store[AppState]
+}
+
+func NewAppStore() *AppStore {
+	return &AppStore{
+		Store: kites.Create(AppState{CountA: 0, CountB: 0}),
+	}
+}
+
+func (s *AppStore) IncrementA() {
+	s.Update(func(st *AppState) { st.CountA++ })
+}
+
+func (s *AppStore) IncrementB(delta int) {
+	s.Update(func(st *AppState) { st.CountB += delta })
+}
+
 var (
-	store        = kites.Create(AppState{CountA: 0, CountB: 0})
+	appCtx       = kites.NewContext(NewAppStore())
 	renderCountA int
 	renderCountB int
 )
@@ -112,7 +130,7 @@ var (
 var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
 	renderCountA++
 
-	countA := kites.Use(store, func(s AppState) int {
+	countA := kites.UseContext(appCtx, func(s AppState) int {
 		return s.CountA
 	})
 
@@ -127,7 +145,7 @@ var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
 var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
 	renderCountB++
 
-	countB := kites.Use(store, func(s AppState) int {
+	countB := kites.UseContext(appCtx, func(s AppState) int {
 		return s.CountB
 	})
 
@@ -140,6 +158,8 @@ var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
 })
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
+	store := appCtx.Store()
+
 	return kitex.Box.Style(
 		appContainerStyle,
 		// Title
@@ -156,20 +176,14 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			buttonsRowStyle,
 			kitex.Button(kitex.ButtonProps{
 				OnClick: func(e *event.MouseEvent) {
-					store.Set(func(s AppState) AppState {
-						s.CountA++
-						return s
-					})
+					store.IncrementA()
 				},
 				Style: btnAStyle,
 			}, kitex.Text(" Increment A ")),
 
 			kitex.Button(kitex.ButtonProps{
 				OnClick: func(e *event.MouseEvent) {
-					store.Set(func(s AppState) AppState {
-						s.CountB++
-						return s
-					})
+					store.IncrementB(1)
 				},
 				Style: btnBStyle,
 			}, kitex.Text(" Increment B ")),
@@ -178,10 +192,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				OnClick: func(e *event.MouseEvent) {
 					go func() {
 						time.Sleep(500 * time.Millisecond)
-						store.Set(func(s AppState) AppState {
-							s.CountB += 10
-							return s
-						})
+						store.IncrementB(10)
 					}()
 				},
 				Style: btnAsyncStyle,
@@ -211,7 +222,8 @@ func main() {
 	container.Style(rootStyle)
 	eng.Mount(container)
 
-	kitex.Render(App(), container)
+	appStore := NewAppStore()
+	kitex.Render(appCtx.Provider(appStore, App()), container)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -232,10 +244,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				store.Set(func(s AppState) AppState {
-					s.CountA++
-					return s
-				})
+				appStore.IncrementA()
 			}
 		}
 	}()

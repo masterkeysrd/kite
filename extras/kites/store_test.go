@@ -1,6 +1,7 @@
 package kites
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -205,5 +206,355 @@ func TestStoreCopyOnWriteIsolation(t *testing.T) {
 	store.SetState(SessionState{Status: "done"})
 	if store.Get().Status != "done" || len(store.Get().Messages) != 0 {
 		t.Fatalf("expected SetState to replace state, got %+v", store.Get())
+	}
+}
+
+func TestStoreSetStateIsolation(t *testing.T) {
+	type State struct {
+		Items []string
+		Meta  map[string]int
+	}
+
+	store := Create(State{})
+
+	passed := State{
+		Items: []string{"a", "b"},
+		Meta:  map[string]int{"x": 1},
+	}
+	store.SetState(passed)
+
+	// Mutate caller's slice and map after SetState.
+	passed.Items[0] = "mutated"
+	passed.Meta["x"] = 999
+	passed.Meta["y"] = 2
+
+	got := store.Get()
+	if got.Items[0] != "a" {
+		t.Fatalf("expected store Items[0] to remain 'a', got %q", got.Items[0])
+	}
+	if got.Meta["x"] != 1 {
+		t.Fatalf("expected store Meta['x'] to remain 1, got %d", got.Meta["x"])
+	}
+	if _, ok := got.Meta["y"]; ok {
+		t.Fatalf("expected store Meta not to contain 'y'")
+	}
+}
+
+func TestStoreInitialAndReset(t *testing.T) {
+	type State struct {
+		Count int
+		Tags  []string
+		Flags map[string]bool
+	}
+
+	input := State{
+		Count: 5,
+		Tags:  []string{"alpha"},
+		Flags: map[string]bool{"ready": true},
+	}
+	store := Create(input)
+
+	// Mutating caller's original input must not corrupt Initial() or Reset().
+	input.Tags[0] = "corrupted"
+	input.Flags["ready"] = false
+
+	initSnap := store.Initial()
+	if initSnap.Count != 5 || initSnap.Tags[0] != "alpha" || !initSnap.Flags["ready"] {
+		t.Fatalf("unexpected Initial() snapshot: %+v", initSnap)
+	}
+
+	// Mutating returned Initial() snapshot must not corrupt future resets.
+	initSnap.Tags[0] = "tampered"
+	initSnap.Flags["ready"] = false
+
+	// Mutate store state.
+	store.Update(func(s *State) {
+		s.Count = 42
+		s.Tags = append(s.Tags, "beta")
+		s.Flags["ready"] = false
+	})
+
+	var notified atomic.Int32
+	var gotNew, gotOld State
+	unsub := store.Subscribe(func(newVal, oldVal State) {
+		notified.Add(1)
+		gotNew = newVal
+		gotOld = oldVal
+	})
+	defer unsub()
+
+	store.Reset()
+
+	if notified.Load() != 1 {
+		t.Fatalf("expected 1 subscriber notification on Reset, got %d", notified.Load())
+	}
+	if gotOld.Count != 42 || len(gotOld.Tags) != 2 {
+		t.Fatalf("unexpected oldVal on Reset: %+v", gotOld)
+	}
+	if gotNew.Count != 5 || len(gotNew.Tags) != 1 || gotNew.Tags[0] != "alpha" || !gotNew.Flags["ready"] {
+		t.Fatalf("unexpected newVal on Reset: %+v", gotNew)
+	}
+
+	after := store.Get()
+	if after.Count != 5 || len(after.Tags) != 1 || after.Tags[0] != "alpha" || !after.Flags["ready"] {
+		t.Fatalf("unexpected Get() after Reset: %+v", after)
+	}
+
+	// Verify Initial() still yields a clean snapshot after Reset.
+	again := store.Initial()
+	if again.Tags[0] != "alpha" || !again.Flags["ready"] {
+		t.Fatalf("expected Initial() to remain isolated, got %+v", again)
+	}
+}
+
+func TestSubscribeSelector(t *testing.T) {
+	type State struct {
+		A int
+		B string
+	}
+
+	store := Create(State{A: 1, B: "init"})
+
+	var calls int
+	var lastNew, lastOld int
+	unsub := SubscribeSelector(store, func(s State) int { return s.A }, func(newVal, oldVal int) {
+		calls++
+		lastNew = newVal
+		lastOld = oldVal
+	})
+	defer unsub()
+
+	// Changing unrelated field B must not fire listener.
+	store.Update(func(s *State) { s.B = "changed" })
+	if calls != 0 {
+		t.Fatalf("expected 0 calls when unrelated field changed, got %d", calls)
+	}
+
+	// Changing A must fire listener.
+	store.Update(func(s *State) { s.A = 2 })
+	if calls != 1 || lastNew != 2 || lastOld != 1 {
+		t.Fatalf("expected 1 call (1 -> 2), got calls=%d old=%d new=%d", calls, lastOld, lastNew)
+	}
+
+	// Setting A to same value while changing B must not fire.
+	store.Update(func(s *State) {
+		s.A = 2
+		s.B = "again"
+	})
+	if calls != 1 {
+		t.Fatalf("expected calls to remain 1, got %d", calls)
+	}
+
+	unsub()
+	store.Update(func(s *State) { s.A = 3 })
+	if calls != 1 {
+		t.Fatalf("expected calls to remain 1 after unsub, got %d", calls)
+	}
+}
+
+func TestSubscribeSelectorWith(t *testing.T) {
+	type State struct {
+		Items []string
+		Note  string
+	}
+
+	store := Create(State{Items: []string{"a"}})
+
+	var calls int
+	var lastLen int
+	unsub := SubscribeSelectorWith(
+		store,
+		func(s State) []string { return s.Items },
+		func(a, b []string) bool { return len(a) == len(b) },
+		func(newVal, _ []string) {
+			calls++
+			lastLen = len(newVal)
+		},
+	)
+	defer unsub()
+
+	// Mutating element without changing slice length bails out under custom equality.
+	store.Update(func(s *State) { s.Items[0] = "b" })
+	if calls != 0 {
+		t.Fatalf("expected 0 calls when slice length unchanged, got %d", calls)
+	}
+
+	// Appending changes slice length and triggers listener.
+	store.Update(func(s *State) { s.Items = append(s.Items, "c") })
+	if calls != 1 || lastLen != 2 {
+		t.Fatalf("expected 1 call with len=2, got calls=%d lastLen=%d", calls, lastLen)
+	}
+}
+
+func TestWaitFor(t *testing.T) {
+	type State struct {
+		Ready bool
+		Step  int
+	}
+
+	t.Run("immediate match", func(t *testing.T) {
+		store := Create(State{Ready: true, Step: 1})
+		got, err := WaitFor(t.Context(), store, func(s State) bool { return s.Ready })
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !got.Ready || got.Step != 1 {
+			t.Fatalf("unexpected state: %+v", got)
+		}
+	})
+
+	t.Run("async goroutine match", func(t *testing.T) {
+		store := Create(State{Ready: false, Step: 0})
+		go func() {
+			time.Sleep(10 * time.Millisecond)
+			store.Update(func(s *State) { s.Step = 1 })
+			time.Sleep(10 * time.Millisecond)
+			store.Update(func(s *State) {
+				s.Step = 2
+				s.Ready = true
+			})
+		}()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+
+		got, err := WaitFor(ctx, store, func(s State) bool { return s.Ready && s.Step == 2 })
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !got.Ready || got.Step != 2 {
+			t.Fatalf("unexpected state: %+v", got)
+		}
+	})
+
+	t.Run("context timeout", func(t *testing.T) {
+		store := Create(State{Ready: false})
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+
+		_, err := WaitFor(ctx, store, func(s State) bool { return s.Ready })
+		if err == nil {
+			t.Fatal("expected timeout error, got nil")
+		}
+	})
+
+	t.Run("context already canceled", func(t *testing.T) {
+		store := Create(State{Ready: true})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		_, err := WaitFor(ctx, store, func(s State) bool { return s.Ready })
+		if err != context.Canceled {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+	})
+}
+
+func TestSubscribeSelector_ConcurrentMultiWritersSync(t *testing.T) {
+	type State struct {
+		Value int
+		Other int
+	}
+
+	store := Create(State{Value: 0})
+
+	var mu sync.Mutex
+	var lastSeen int
+	unsub := SubscribeSelector(
+		store,
+		func(s State) int { return s.Value },
+		func(newVal, _ int) {
+			mu.Lock()
+			lastSeen = newVal
+			mu.Unlock()
+		},
+	)
+	defer unsub()
+
+	var wg sync.WaitGroup
+	for w := range 16 {
+		wg.Go(func() {
+			for i := range 50 {
+				v := (w*50 + i) % 5
+				store.Update(func(s *State) {
+					s.Value = v
+				})
+			}
+		})
+	}
+	wg.Wait()
+
+	finalVal := store.Get().Value
+	mu.Lock()
+	seenAfterBurst := lastSeen
+	mu.Unlock()
+	if seenAfterBurst != finalVal {
+		t.Fatalf("expected lastSeen=%d to match store finalVal=%d", seenAfterBurst, finalVal)
+	}
+
+	// Verify a subsequent transition to a distinct value and back is never dropped.
+	nextTarget := finalVal + 100
+	store.Update(func(s *State) { s.Value = nextTarget })
+	mu.Lock()
+	if lastSeen != nextTarget {
+		mu.Unlock()
+		t.Fatalf("expected transition to %d to fire, got lastSeen=%d", nextTarget, lastSeen)
+	}
+	mu.Unlock()
+
+	store.Update(func(s *State) { s.Value = finalVal })
+	mu.Lock()
+	if lastSeen != finalVal {
+		mu.Unlock()
+		t.Fatalf("expected transition back to %d to fire, got lastSeen=%d", finalVal, lastSeen)
+	}
+	mu.Unlock()
+}
+
+func TestSubscribeSelector_InterfaceWithUncomparableDynamicValue(t *testing.T) {
+	type Envelope struct {
+		Payload any
+	}
+	type State struct {
+		Raw any
+		Env Envelope
+	}
+
+	store := Create(State{
+		Raw: []string{"a"},
+		Env: Envelope{Payload: []string{"x"}},
+	})
+
+	var rawCalls, envCalls int
+	unsubRaw := SubscribeSelector(
+		store,
+		func(s State) any { return s.Raw },
+		func(_, _ any) { rawCalls++ },
+	)
+	defer unsubRaw()
+
+	unsubEnv := SubscribeSelector(
+		store,
+		func(s State) Envelope { return s.Env },
+		func(_, _ Envelope) { envCalls++ },
+	)
+	defer unsubEnv()
+
+	// Updating with identical dynamic slice values must not panic and must bail out via DeepEqual.
+	store.SetState(State{
+		Raw: []string{"a"},
+		Env: Envelope{Payload: []string{"x"}},
+	})
+	if rawCalls != 0 || envCalls != 0 {
+		t.Fatalf("expected 0 calls for equal dynamic slice payloads, got raw=%d env=%d", rawCalls, envCalls)
+	}
+
+	// Updating with different dynamic slice values must fire without panicking.
+	store.SetState(State{
+		Raw: []string{"a", "b"},
+		Env: Envelope{Payload: []string{"x", "y"}},
+	})
+	if rawCalls != 1 || envCalls != 1 {
+		t.Fatalf("expected 1 call each for changed dynamic slice payloads, got raw=%d env=%d", rawCalls, envCalls)
 	}
 }

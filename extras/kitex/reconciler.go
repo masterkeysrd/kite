@@ -85,9 +85,9 @@ func flushDirtyComponents() {
 // in between observe an active flush, skip scheduling, and have its update
 // dropped, because the flush had already completed its last pass.
 //
-// When the pass budget runs out the guard is still released by the caller, so
-// whatever is left over is picked up by the next trigger instead of being stuck
-// behind a guard nobody can clear.
+// When the pass budget runs out with dirty components still queued, finishFlush
+// clears the flush guard and schedules a continuation macrotask on the active
+// scheduler so updates queued during the final pass are never stranded.
 func finishFlush() {
 	for range flushPassBudget {
 		processDirtyLoop()
@@ -99,6 +99,33 @@ func finishFlush() {
 		flushMu.Unlock()
 		if empty {
 			return
+		}
+	}
+
+	// Budget exhausted with remaining dirty components: clear the flush guard
+	// and schedule a continuation macrotask when a scheduler is present so
+	// updates queued during the final pass are not stranded.
+	flushMu.Lock()
+	var first componentInstance
+	if len(dirtyComponents) > 0 {
+		first = dirtyComponents[0]
+	}
+	flushing = false
+	flushMu.Unlock()
+
+	if first != nil {
+		if targetSched := resolveComponentScheduler(first); targetSched != nil {
+			updateScheduledMu.Lock()
+			alreadyScheduled := updateScheduled && scheduledScheduler == targetSched
+			if !alreadyScheduled {
+				updateScheduled = true
+				scheduledScheduler = targetSched
+			}
+			updateScheduledMu.Unlock()
+
+			if !alreadyScheduled {
+				scheduleDirtyFlush(targetSched)
+			}
 		}
 	}
 }
