@@ -11,10 +11,13 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/testenv"
 )
 
 type TestProps struct {
@@ -1407,6 +1410,67 @@ func TestUseViewportSize(t *testing.T) {
 	testScheduler.flushMacrotasks()
 }
 
+func TestUseViewportSize_NilInitialRender(t *testing.T) {
+	prevSched := getInternalScheduler()
+	defer func() {
+		setInternalScheduler(prevSched)
+		promise.SetScheduler(prevSched)
+	}()
+
+	env := testenv.New(t, 80, 24)
+	container := element.NewBox(env.Document())
+	env.Mount(container)
+	defer Render(nil, container)
+
+	var (
+		size     geom.Size
+		setReady StateSetter[bool]
+		renders  int
+	)
+
+	comp := FC("NilMountViewportComp", func(_ NoProps) Node {
+		renders++
+		size = UseViewportSize()
+		ready, sr := UseState(false)
+		setReady = sr
+		if !ready() {
+			return nil
+		}
+		return Box(BoxProps{ID: "viewport-ready"}, Textf("%dx%d", size.Width, size.Height))
+	})
+
+	// 1. Initial mount returns nil: UseViewportSize must still resolve 80x24 immediately.
+	Render(comp(), container)
+	if size.Width != 80 || size.Height != 24 {
+		t.Fatalf("expected initial viewport size 80x24 while returning nil, got %dx%d", size.Width, size.Height)
+	}
+	env.Flush()
+
+	if size.Width != 80 || size.Height != 24 {
+		t.Fatalf("expected viewport size 80x24 after initial flush, got %dx%d", size.Width, size.Height)
+	}
+
+	// 2. Transition to rendering a real Box.
+	setReady(true)
+	env.Flush()
+
+	if env.GetNodeByID("viewport-ready") == nil {
+		t.Fatalf("expected component to render Box#viewport-ready after setReady(true)")
+	}
+
+	// 3. Resize viewport and verify the listener was registered despite nil initial render.
+	rendersBeforeResize := renders
+	env.Resize(100, 40)
+	env.Flush()
+
+	if renders <= rendersBeforeResize {
+		t.Fatalf("expected resize event to trigger re-render (renders=%d, before=%d)", renders, rendersBeforeResize)
+	}
+	if size.Width != 100 || size.Height != 40 {
+		t.Fatalf("expected viewport size to update to 100x40 after resize, got %dx%d", size.Width, size.Height)
+	}
+}
+
 type mockTerminal struct {
 	terminal.Terminal
 	title  string
@@ -1585,6 +1649,94 @@ func TestUseWindowFocus(t *testing.T) {
 	// Unmount
 	Render(nil, container)
 	testScheduler.flushMacrotasks()
+}
+
+func TestUseWindowFocus_NilInitialRender(t *testing.T) {
+	prevSched := getInternalScheduler()
+	defer func() {
+		setInternalScheduler(prevSched)
+		promise.SetScheduler(prevSched)
+	}()
+
+	env := testenv.New(t, 80, 24)
+	container := element.NewBox(env.Document())
+	env.Mount(container)
+	defer Render(nil, container)
+
+	var (
+		focused  bool
+		setReady StateSetter[bool]
+	)
+
+	comp := FC("NilMountWindowFocusComp", func(_ NoProps) Node {
+		focused = UseWindowFocus()
+		ready, sr := UseState(false)
+		setReady = sr
+		if !ready() {
+			return nil
+		}
+		return Box(BoxProps{ID: "focus-ready"}, Textf("focused=%v", focused))
+	})
+
+	// 1. Initial mount returns nil.
+	Render(comp(), container)
+	env.Flush()
+
+	if !focused {
+		t.Fatalf("expected initial window focus to be true")
+	}
+
+	// 2. Transition to rendering a real Box.
+	setReady(true)
+	env.Flush()
+
+	if env.GetNodeByID("focus-ready") == nil {
+		t.Fatalf("expected component to render Box#focus-ready after setReady(true)")
+	}
+
+	// 3. Dispatch blur and focus events and verify reactive updates.
+	env.Document().DispatchTo(event.NewWindowFocusEvent(event.EventWindowBlur))
+	env.Flush()
+
+	if focused {
+		t.Fatalf("expected window focus to update to false on EventWindowBlur")
+	}
+
+	env.Document().DispatchTo(event.NewWindowFocusEvent(event.EventWindowFocus))
+	env.Flush()
+
+	if !focused {
+		t.Fatalf("expected window focus to update to true on EventWindowFocus")
+	}
+}
+
+func TestUseDocument_NilInitialRenderNested(t *testing.T) {
+	doc := dom.NewDocument()
+	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	defer func() {
+		Render(nil, container)
+		testScheduler.flushMacrotasks()
+	}()
+
+	ctx := CreateContext("default")
+	var gotDoc dom.Document
+
+	child := FC("NilChildComp", func(_ NoProps) Node {
+		getDoc := UseDocument()
+		gotDoc = getDoc()
+		return nil
+	})
+
+	parent := FC("ParentComp", func(_ NoProps) Node {
+		return ctx.Provider("val", Fragment(child()))
+	})
+
+	Render(parent(), container)
+	testScheduler.flushMacrotasks()
+
+	if gotDoc != doc {
+		t.Fatalf("expected UseDocument to resolve %v while returning nil inside Provider/Fragment, got %v", doc, gotDoc)
+	}
 }
 
 func TestUseAsyncEffect(t *testing.T) {

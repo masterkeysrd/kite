@@ -354,8 +354,68 @@ func scheduleEffectFlush() {
 	}
 }
 
+func resolveComponentDocument(comp componentInstance) dom.Document {
+	if comp == nil {
+		return nil
+	}
+
+	node := comp
+	if ref := comp.getRef(); ref != nil {
+		ref.mu.Lock()
+		activeNode := ref.node
+		ref.mu.Unlock()
+		if activeNode != nil {
+			node = activeNode
+		}
+	}
+
+	for _, realNode := range node.realNodes() {
+		if realNode != nil {
+			if doc := realNode.OwnerDocument(); doc != nil {
+				return doc
+			}
+		}
+	}
+
+	if parent := node.getDOMParent(); parent != nil {
+		if doc := parent.OwnerDocument(); doc != nil {
+			return doc
+		}
+	}
+
+	type domParentGetter interface {
+		getDOMParent() dom.Element
+	}
+
+	for vparent := node.getVDOMParent(); vparent != nil; {
+		if pg, ok := vparent.(domParentGetter); ok {
+			if parent := pg.getDOMParent(); parent != nil {
+				if doc := parent.OwnerDocument(); doc != nil {
+					return doc
+				}
+			}
+		}
+		if ni, ok := vparent.(nodeInternal); ok {
+			for _, realNode := range ni.realNodes() {
+				if realNode != nil {
+					if doc := realNode.OwnerDocument(); doc != nil {
+						return doc
+					}
+				}
+			}
+		}
+		if pn, ok := vparent.(passthroughNode); ok {
+			vparent = pn.getVDOMParent()
+		} else {
+			break
+		}
+	}
+
+	return nil
+}
+
 // UseDocument returns a function that retrieves the logical document root associated with the current component.
-// It retrieves the real DOM node and returns its OwnerDocument when called.
+// It resolves the OwnerDocument from the component's real DOM nodes, DOM parent, or VDOM parent chain when called.
 func UseDocument() func() dom.Document {
 	compVal := getCurrentComponent()
 	if compVal == nil {
@@ -366,26 +426,16 @@ func UseDocument() func() dom.Document {
 	ref := comp.getRef()
 
 	return func() dom.Document {
-		if ref == nil {
-			return nil
+		if ref != nil {
+			ref.mu.Lock()
+			activeNode := ref.node
+			ref.mu.Unlock()
+			if activeNode == nil {
+				return nil
+			}
+			return resolveComponentDocument(activeNode)
 		}
-
-		ref.mu.Lock()
-		activeNode := ref.node
-		ref.mu.Unlock()
-
-		if activeNode == nil {
-			return nil
-		}
-
-		reals := activeNode.realNodes()
-		if len(reals) > 0 && reals[0] != nil {
-			return reals[0].OwnerDocument()
-		}
-		if parent := activeNode.getDOMParent(); parent != nil {
-			return parent.OwnerDocument()
-		}
-		return nil
+		return resolveComponentDocument(comp)
 	}
 }
 
@@ -800,19 +850,10 @@ func UseViewportSize() geom.Size {
 	}
 	comp := compVal.(componentInstance)
 
-	getDoc := func() dom.Document {
-		for _, node := range comp.realNodes() {
-			if node != nil {
-				if doc := node.OwnerDocument(); doc != nil {
-					return doc
-				}
-			}
-		}
-		return nil
-	}
+	doc := resolveComponentDocument(comp)
 
 	var initialSize geom.Size
-	if doc := getDoc(); doc != nil {
+	if doc != nil {
 		if view := doc.DefaultView(); view != nil {
 			initialSize = view.ViewportSize()
 		}
@@ -821,13 +862,16 @@ func UseViewportSize() geom.Size {
 	size, setSize := UseState(initialSize)
 
 	UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
+		targetDoc := doc
+		if targetDoc == nil {
+			targetDoc = resolveComponentDocument(comp)
+		}
+		if targetDoc == nil {
 			return nil
 		}
 
 		// Initial sync
-		if view := doc.DefaultView(); view != nil {
+		if view := targetDoc.DefaultView(); view != nil {
 			currSize := view.ViewportSize()
 			if currSize != size() {
 				setSize(currSize)
@@ -835,8 +879,8 @@ func UseViewportSize() geom.Size {
 		}
 
 		// Listen to resize events on the document
-		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
-			if view := doc.DefaultView(); view != nil {
+		sub := targetDoc.AddEventListener(event.EventResize, func(ev event.Event) {
+			if view := targetDoc.DefaultView(); view != nil {
 				setSize(view.ViewportSize())
 			}
 		})
@@ -845,7 +889,7 @@ func UseViewportSize() geom.Size {
 		return func() {
 			sub.Cancel()
 		}
-	})
+	}, doc)
 
 	return size()
 }
@@ -882,27 +926,24 @@ func UseWindowFocus() bool {
 	}
 	comp := compVal.(componentInstance)
 
+	doc := resolveComponentDocument(comp)
+
 	isFocused, setFocused := UseState(true)
 
 	UseEffectCleanup(func() func() {
-		var doc dom.Document
-		for _, node := range comp.realNodes() {
-			if node != nil {
-				if d := node.OwnerDocument(); d != nil {
-					doc = d
-					break
-				}
-			}
+		targetDoc := doc
+		if targetDoc == nil {
+			targetDoc = resolveComponentDocument(comp)
 		}
-		if doc == nil {
+		if targetDoc == nil {
 			return nil
 		}
 
-		subFocus := doc.AddEventListener(event.EventWindowFocus, func(ev event.Event) {
+		subFocus := targetDoc.AddEventListener(event.EventWindowFocus, func(ev event.Event) {
 			setFocused(true)
 		})
 
-		subBlur := doc.AddEventListener(event.EventWindowBlur, func(ev event.Event) {
+		subBlur := targetDoc.AddEventListener(event.EventWindowBlur, func(ev event.Event) {
 			setFocused(false)
 		})
 
@@ -910,7 +951,7 @@ func UseWindowFocus() bool {
 			subFocus.Cancel()
 			subBlur.Cancel()
 		}
-	})
+	}, doc)
 
 	return isFocused()
 }
