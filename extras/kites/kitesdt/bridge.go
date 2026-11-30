@@ -19,21 +19,12 @@ const maxHistoryEntries = 50
 //go:embed plugin.js
 var pluginJS []byte
 
-// NamedStore pairs a human-readable store label with a store value for DevTools registration.
-type NamedStore struct {
-	Name  string
-	Store any
-}
-
-// Named constructs a NamedStore pairing a human-readable label with any StoreAccessor.
-func Named[T any, S kites.StoreAccessor[T]](name string, store S) NamedStore {
-	return NamedStore{Name: name, Store: store}
-}
-
 type historyItem struct {
 	seq       uint64
 	timestamp string
+	action    string
 	clean     any
+	prevClean any
 	raw       any
 }
 
@@ -53,9 +44,13 @@ type trackedStore struct {
 	history   []historyItem
 }
 
-func (e *trackedStore) record(newVal any) {
+func (e *trackedStore) record(action string, newVal, oldVal any) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	cleaned := kites.CleanState(newVal)
+	prevCleaned := kites.CleanState(oldVal)
+	if action == "" {
+		action = "Update"
+	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -66,7 +61,9 @@ func (e *trackedStore) record(newVal any) {
 	item := historyItem{
 		seq:       e.nextSeq,
 		timestamp: now,
+		action:    action,
 		clean:     cleaned,
+		prevClean: prevCleaned,
 		raw:       newVal,
 	}
 	if len(e.history) >= maxHistoryEntries {
@@ -106,7 +103,9 @@ func (e *trackedStore) snapshot() kites.StoreSnapshot {
 		hist[i] = kites.StoreHistorySnapshot{
 			Seq:       h.seq,
 			Timestamp: h.timestamp,
+			Action:    h.action,
 			State:     h.clean,
+			PrevState: h.prevClean,
 		}
 	}
 	e.mu.RUnlock()
@@ -173,15 +172,14 @@ func (r *registry) getByID(id string) (*trackedStore, error) {
 }
 
 // Track registers store with a human-readable name in the kitesdt DevTools registry
-// and subscribes to state transitions to record a bounded time-travel history.
-func Track[T any, S kites.StoreAccessor[T]](name string, store S) {
-	baseStore := resolveBaseStore(store)
-	if baseStore == nil {
+// and subscribes to state transitions to record action names and a bounded time-travel history.
+func Track[T any](name string, store *kites.Store[T]) {
+	if store == nil {
 		return
 	}
 
-	ptr := reflect.ValueOf(baseStore).Pointer()
-	typeName := baseStore.InspectTypeName()
+	ptr := reflect.ValueOf(store).Pointer()
+	typeName := store.InspectTypeName()
 
 	defaultRegistry.mu.Lock()
 	if existing, ok := defaultRegistry.byPtr[ptr]; ok {
@@ -205,13 +203,13 @@ func Track[T any, S kites.StoreAccessor[T]](name string, store S) {
 		ptr:      ptr,
 		name:     name,
 		typeName: typeName,
-		store:    baseStore,
+		store:    store,
 		setTyped: func(raw any) error {
 			typed, ok := raw.(T)
 			if !ok {
 				return fmt.Errorf("kitesdt: expected state of type %s, got %T", typeName, raw)
 			}
-			baseStore.SetState(typed)
+			store.SetState(typed)
 			return nil
 		},
 	}
@@ -221,8 +219,8 @@ func Track[T any, S kites.StoreAccessor[T]](name string, store S) {
 	defaultRegistry.order = append(defaultRegistry.order, entry)
 	defaultRegistry.mu.Unlock()
 
-	unsub := baseStore.SubscribeAny(func(newVal, _ any) {
-		entry.record(newVal)
+	unsub := store.SubscribeActionAny(func(action string, newVal, oldVal any) {
+		entry.record(action, newVal, oldVal)
 	})
 
 	entry.mu.Lock()
@@ -236,12 +234,11 @@ func Track[T any, S kites.StoreAccessor[T]](name string, store S) {
 }
 
 // Untrack removes store from the kitesdt registry and detaches its history subscriber.
-func Untrack[T any, S kites.StoreAccessor[T]](store S) {
-	baseStore := resolveBaseStore(store)
-	if baseStore == nil {
+func Untrack[T any](store *kites.Store[T]) {
+	if store == nil {
 		return
 	}
-	ptr := reflect.ValueOf(baseStore).Pointer()
+	ptr := reflect.ValueOf(store).Pointer()
 
 	defaultRegistry.mu.Lock()
 	entry, ok := defaultRegistry.byPtr[ptr]
@@ -276,14 +273,6 @@ func ResetRegistry() {
 	for _, e := range entries {
 		e.close()
 	}
-}
-
-func resolveBaseStore[T any, S kites.StoreAccessor[T]](store S) *kites.Store[T] {
-	rv := reflect.ValueOf(store)
-	if !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
-		return nil
-	}
-	return store.BaseStore()
 }
 
 type kitesExtension struct{}
@@ -341,6 +330,10 @@ func (k *kitesExtension) HandleAction(_ *engine.Engine, action string, params js
 		entry, err := defaultRegistry.getByID(p.StoreID)
 		if err != nil {
 			return nil, err
+		}
+		if p.Seq == 0 {
+			entry.store.Reset()
+			return map[string]any{"storeId": p.StoreID, "seq": 0, "action": "revert"}, nil
 		}
 		raw, err := entry.findRawSnapshot(p.Seq)
 		if err != nil {

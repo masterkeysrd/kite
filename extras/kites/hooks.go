@@ -18,7 +18,7 @@ type storeHookInst[T any, U any] struct {
 	hasSnapshot bool
 }
 
-// Use integrates the external kites.Store with the kitex VDOM tree.
+// Use integrates the external *kites.Store with the kitex VDOM tree.
 // It retrieves the current slice of the store using the provided selector,
 // and subscribes to store changes using a thread-safe external-store bridge
 // (modeled after React's useSyncExternalStore).
@@ -26,20 +26,16 @@ type storeHookInst[T any, U any] struct {
 // Selector outputs may be comparable primitives, structs, slices, or maps.
 // If the selected slice has not changed between updates, Use bails out without
 // marking the component dirty or scheduling a VDOM re-render.
-func Use[T any, U any, S StoreAccessor[T]](s S, selector func(T) U) U {
+func Use[T any, U any](s *Store[T], selector func(T) U) U {
 	return UseWith(s, selector, nil)
 }
 
-// UseStore subscribes the component to the entire state of s and returns the
-// current state snapshot.
-func UseStore[T any](s *Store[T]) T {
-	return UseWith(s, identity[T], nil)
-}
-
-// UseWith integrates the external kites.Store with the kitex VDOM tree using a
+// UseWith integrates the external *kites.Store with the kitex VDOM tree using a
 // custom equality function isEqual to determine whether the selected slice changed.
-func UseWith[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, isEqual func(a, b U) bool) U {
-	baseStore := resolveBaseStore[T](s)
+func UseWith[T any, U any](s *Store[T], selector func(T) U, isEqual func(a, b U) bool) U {
+	if s == nil {
+		panic("kites: store is nil (ensure the store is initialized via kites.Create)")
+	}
 
 	instRef := kitex.UseRef[*storeHookInst[T, U]](nil)
 	if instRef.Current == nil {
@@ -52,7 +48,7 @@ func UseWith[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, isEqual 
 	_, setTick := kitex.UseState[uint64](0)
 
 	inst.mu.Lock()
-	currentSlice := selector(baseStore.Get())
+	currentSlice := selector(s.Get())
 	inst.selector = selector
 	if isEqual != nil {
 		inst.isEqual = isEqual
@@ -69,7 +65,7 @@ func UseWith[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, isEqual 
 			if inst.selector == nil || inst.isEqual == nil {
 				return false
 			}
-			next := inst.selector(baseStore.Get())
+			next := inst.selector(s.Get())
 			if inst.hasSnapshot && inst.isEqual(inst.snapshot, next) {
 				return false
 			}
@@ -84,30 +80,18 @@ func UseWith[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, isEqual 
 			}
 		}
 
-		unsubscribe := baseStore.Subscribe(func(_, _ T) {
+		unsubscribe := s.Subscribe(func(_, _ T) {
 			checkForUpdates()
 		})
 
 		// Re-check immediately after subscribing to close the tearing window
-		// between baseStore.Get() during Render and baseStore.Subscribe() during layout effect.
+		// between s.Get() during Render and s.Subscribe() during layout effect.
 		checkForUpdates()
 
 		return unsubscribe
-	}, baseStore)
+	}, s)
 
 	return currentSlice
-}
-
-func resolveBaseStore[T any, S StoreAccessor[T]](s S) *Store[T] {
-	rv := reflect.ValueOf(s)
-	if !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
-		panic("kites: store is nil (if using kites.Context with a nil default, wrap your component tree in ctx.Provider)")
-	}
-	base := s.BaseStore()
-	if base == nil {
-		panic("kites: store.BaseStore() is nil (ensure the embedded *kites.Store is initialized via kites.Create)")
-	}
-	return base
 }
 
 func identity[T any](v T) T {

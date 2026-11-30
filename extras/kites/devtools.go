@@ -23,10 +23,12 @@ type StoreSnapshot struct {
 type StoreHistorySnapshot struct {
 	Seq       uint64 `json:"seq"`
 	Timestamp string `json:"timestamp"`
+	Action    string `json:"action"`
 	State     any    `json:"state"`
+	PrevState any    `json:"prevState,omitempty"`
 }
 
-// InspectableStore is implemented by *Store[T] and any custom store struct embedding *Store[T].
+// InspectableStore is implemented by *Store[T].
 // It exposes type-erased inspection, subscription, reset, and time-travel restore hooks
 // for DevTools integrations such as kitesdt.
 type InspectableStore interface {
@@ -37,6 +39,7 @@ type InspectableStore interface {
 	InspectInitial() any
 	SetStateAny(state any) error
 	SubscribeAny(listener func(newVal, oldVal any)) func()
+	SubscribeActionAny(listener func(action string, newVal, oldVal any)) func()
 }
 
 var _ InspectableStore = (*Store[int])(nil)
@@ -45,7 +48,7 @@ var _ InspectableStore = (*Store[int])(nil)
 func (s *Store[T]) SubscriberCount() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return len(s.subscribers)
+	return len(s.subscribers) + len(s.actionListeners)
 }
 
 // InspectTypeName returns the Go type name of the store's state type T.
@@ -107,6 +110,21 @@ func (s *Store[T]) SubscribeAny(listener func(newVal, oldVal any)) func() {
 			oldVal = cloneValue(oldVal)
 		}
 		listener(newVal, oldVal)
+	})
+}
+
+// SubscribeActionAny registers a type-erased listener notified with the resolved action
+// name and state snapshots on every mutation.
+func (s *Store[T]) SubscribeActionAny(listener func(action string, newVal, oldVal any)) func() {
+	if listener == nil {
+		return func() {}
+	}
+	return s.SubscribeAction(func(action string, newVal, oldVal T) {
+		if s.needsClone {
+			newVal = cloneValue(newVal)
+			oldVal = cloneValue(oldVal)
+		}
+		listener(action, newVal, oldVal)
 	})
 }
 

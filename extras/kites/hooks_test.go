@@ -197,7 +197,7 @@ func TestUseHook_ConcurrentStreamingAndRendering(t *testing.T) {
 	var latestMsgCount int
 
 	app := kitex.FC("ConcurrentApp", func(_ kitex.NoProps) kitex.Node {
-		state := UseStore(store)
+		state := store.Use()
 		msgs := Use(store, func(s AppState) []Message {
 			return s.Messages
 		})
@@ -275,37 +275,21 @@ finished:
 	}
 }
 
-type bearState struct {
+type BearState struct {
 	Bears int
 	Honey int
 }
 
-type bearStore struct {
-	*Store[bearState]
-}
+func (s *BearState) IncreasePopulation() { s.Bears++ }
+func (s *BearState) RemoveAllBears()     { s.Bears = 0 }
+func (s *BearState) UpdateBears(n int)   { s.Bears = n }
 
-func newBearStore(initialBears int) *bearStore {
-	return &bearStore{
-		Store: Create(bearState{Bears: initialBears, Honey: 10}),
-	}
-}
-
-func (b *bearStore) IncreasePopulation() {
-	b.Update(func(s *bearState) { s.Bears++ })
-}
-
-func (b *bearStore) RemoveAllBears() {
-	b.Update(func(s *bearState) { s.Bears = 0 })
-}
-
-var _ StoreAccessor[bearState] = (*bearStore)(nil)
-
-func TestCustomStoreStructAndUse(t *testing.T) {
+func TestStateMethodActionsAndUse(t *testing.T) {
 	doc := dom.NewDocument()
 	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer kitex.Render(nil, container)
 
-	bears := newBearStore(2)
+	bears := Create(BearState{Bears: 2, Honey: 10})
 
 	var fullRenders atomic.Int32
 	var sliceRenders atomic.Int32
@@ -321,7 +305,7 @@ func TestCustomStoreStructAndUse(t *testing.T) {
 
 	sliceComp := kitex.FC("SliceBear", func(_ kitex.NoProps) kitex.Node {
 		sliceRenders.Add(1)
-		count := Use(bears, func(s bearState) int { return s.Bears })
+		count := Use(bears, func(s BearState) int { return s.Bears })
 		lastSliceBears = count
 		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("bears:%d", count)))
 	})
@@ -339,7 +323,8 @@ func TestCustomStoreStructAndUse(t *testing.T) {
 		t.Fatalf("expected initial bears=2, got full=%d slice=%d", lastFullBears, lastSliceBears)
 	}
 
-	bears.IncreasePopulation()
+	inc := bears.Action((*BearState).IncreasePopulation)
+	inc()
 	if fullRenders.Load() != 2 || sliceRenders.Load() != 2 {
 		t.Fatalf("expected both to re-render, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
 	}
@@ -348,19 +333,31 @@ func TestCustomStoreStructAndUse(t *testing.T) {
 	}
 
 	// Updating Honey only re-renders fullComp (via bears.Use()), not sliceComp (selector on Bears).
-	bears.Update(func(s *bearState) { s.Honey = 99 })
+	bears.Update(func(s *BearState) { s.Honey = 99 })
 	if fullRenders.Load() != 3 || sliceRenders.Load() != 2 {
 		t.Fatalf("expected full=3 slice=2, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
 	}
 
-	bears.RemoveAllBears()
+	setBears10 := bears.Action(Bind((*BearState).UpdateBears, 10))
+	setBears10()
+	if lastFullBears != 10 || lastSliceBears != 10 {
+		t.Fatalf("expected bears=10 after Bind UpdateBears, got full=%d slice=%d", lastFullBears, lastSliceBears)
+	}
+
+	updateBears := Action(bears, (*BearState).UpdateBears)
+	updateBears(5)
+	if lastFullBears != 5 || lastSliceBears != 5 {
+		t.Fatalf("expected bears=5 after kites.Action UpdateBears, got full=%d slice=%d", lastFullBears, lastSliceBears)
+	}
+
+	bears.Update((*BearState).RemoveAllBears)
 	if lastFullBears != 0 || lastSliceBears != 0 {
 		t.Fatalf("expected bears=0 after RemoveAllBears, got full=%d slice=%d", lastFullBears, lastSliceBears)
 	}
 }
 
 func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
-	bearCtx := NewContext(newBearStore(1))
+	bearCtx := NewContext(BearState{Bears: 1, Honey: 10})
 
 	if bearCtx.Default().Get().Bears != 1 {
 		t.Fatalf("expected default store bears=1, got %d", bearCtx.Default().Get().Bears)
@@ -370,24 +367,28 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer kitex.Render(nil, container)
 
-	scoped := newBearStore(5)
+	scoped := Create(BearState{Bears: 5, Honey: 10})
 
 	var displayRenders atomic.Int32
 	var controlsRenders atomic.Int32
 	var displayedBears int
-	var capturedStore *bearStore
+	var capturedStore *Store[BearState]
+	var incAction func()
+	var setTenAction func()
 
 	bearDisplay := kitex.FC("BearDisplay", func(_ kitex.NoProps) kitex.Node {
 		displayRenders.Add(1)
-		count := UseContext(bearCtx, func(s bearState) int { return s.Bears })
+		count := UseContext(bearCtx, func(s BearState) int { return s.Bears })
 		displayedBears = count
 		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("%d", count)))
 	})
 
 	bearControls := kitex.FC("BearControls", func(_ kitex.NoProps) kitex.Node {
 		controlsRenders.Add(1)
-		// Store() must NOT subscribe to state mutations.
+		// Store() and Action() must NOT subscribe to state mutations.
 		capturedStore = bearCtx.Store()
+		incAction = bearCtx.Action((*BearState).IncreasePopulation)
+		setTenAction = bearCtx.Action(Bind((*BearState).UpdateBears, 10))
 		return kitex.Box(kitex.BoxProps{}, kitex.Text("controls"))
 	})
 
@@ -401,10 +402,18 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 		t.Fatalf("expected scoped store (bears=5), got bears=%d sameStore=%v", displayedBears, capturedStore == scoped)
 	}
 
-	scoped.IncreasePopulation()
+	incAction()
 
 	if displayedBears != 6 || displayRenders.Load() != 2 {
 		t.Fatalf("expected BearDisplay to re-render with bears=6, got renders=%d bears=%d", displayRenders.Load(), displayedBears)
+	}
+	if controlsRenders.Load() != 1 {
+		t.Fatalf("expected action-only BearControls NOT to re-render, got %d renders", controlsRenders.Load())
+	}
+
+	setTenAction()
+	if displayedBears != 10 || displayRenders.Load() != 3 {
+		t.Fatalf("expected BearDisplay to re-render with bears=10, got renders=%d bears=%d", displayRenders.Load(), displayedBears)
 	}
 	if controlsRenders.Load() != 1 {
 		t.Fatalf("expected action-only BearControls NOT to re-render, got %d renders", controlsRenders.Load())
@@ -415,7 +424,7 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 }
 
 func TestStoreContext_ParallelIsolation(t *testing.T) {
-	bearCtx := NewContext(newBearStore(0))
+	bearCtx := NewContext(BearState{Bears: 0, Honey: 10})
 
 	type bearCounterProps struct {
 		renderedCh chan int
@@ -424,7 +433,7 @@ func TestStoreContext_ParallelIsolation(t *testing.T) {
 	bearCounter := kitex.FC("ParallelBearCounter", func(p bearCounterProps) kitex.Node {
 		bears := UseContextWith(
 			bearCtx,
-			func(s bearState) int { return s.Bears },
+			func(s BearState) int { return s.Bears },
 			func(a, b int) bool { return a == b },
 		)
 		kitex.UseLayoutEffectEveryRender(func() {
@@ -438,7 +447,7 @@ func TestStoreContext_ParallelIsolation(t *testing.T) {
 			t.Parallel()
 
 			initial := (i + 1) * 10
-			localStore := newBearStore(initial)
+			localStore := Create(BearState{Bears: initial, Honey: 10})
 			renderedCh := make(chan int, 16)
 
 			doc := dom.NewDocument()
@@ -447,8 +456,8 @@ func TestStoreContext_ParallelIsolation(t *testing.T) {
 
 			kitex.Render(bearCtx.Provider(localStore, bearCounter.Props(bearCounterProps{renderedCh: renderedCh})), container)
 
-			localStore.IncreasePopulation()
-			localStore.IncreasePopulation()
+			localStore.Update((*BearState).IncreasePopulation)
+			localStore.Update((*BearState).IncreasePopulation)
 
 			expected := initial + 2
 			deadline := time.After(2 * time.Second)

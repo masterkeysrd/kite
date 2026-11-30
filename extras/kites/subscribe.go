@@ -8,13 +8,15 @@ import (
 // SubscribeSelector subscribes to a specific slice of the store selected by selector.
 // The listener is invoked only when the selected slice changes according to default equality
 // (== for comparable types, reflect.DeepEqual otherwise). Returns an unsubscribe function.
-func SubscribeSelector[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, listener func(newVal, oldVal U)) func() {
+func SubscribeSelector[T any, U any](s *Store[T], selector func(T) U, listener func(newVal, oldVal U)) func() {
 	return SubscribeSelectorWith(s, selector, nil, listener)
 }
 
 // SubscribeSelectorWith subscribes to a specific slice of the store using a custom equality function isEqual.
-func SubscribeSelectorWith[T any, U any, S StoreAccessor[T]](s S, selector func(T) U, isEqual func(a, b U) bool, listener func(newVal, oldVal U)) func() {
-	baseStore := resolveBaseStore[T](s)
+func SubscribeSelectorWith[T any, U any](s *Store[T], selector func(T) U, isEqual func(a, b U) bool, listener func(newVal, oldVal U)) func() {
+	if s == nil {
+		panic("kites: store is nil")
+	}
 	if isEqual == nil {
 		isEqual = makeDefaultEqual[U]()
 	}
@@ -26,7 +28,7 @@ func SubscribeSelectorWith[T any, U any, S StoreAccessor[T]](s S, selector func(
 		mu.Lock()
 		defer mu.Unlock()
 
-		next = selector(baseStore.Get())
+		next = selector(s.Get())
 		if isEqual(prev, next) {
 			return next, prev, false
 		}
@@ -36,12 +38,12 @@ func SubscribeSelectorWith[T any, U any, S StoreAccessor[T]](s S, selector func(
 	}
 
 	mu.Lock()
-	unsub := baseStore.Subscribe(func(_, _ T) {
+	unsub := s.Subscribe(func(_, _ T) {
 		if next, old, ok := check(); ok {
 			listener(next, old)
 		}
 	})
-	prev = selector(baseStore.Get())
+	prev = selector(s.Get())
 	mu.Unlock()
 
 	return unsub
@@ -49,13 +51,15 @@ func SubscribeSelectorWith[T any, U any, S StoreAccessor[T]](s S, selector func(
 
 // WaitFor blocks until predicate(state) returns true for the store's current or future state,
 // or until ctx is canceled. It returns the matching state snapshot or ctx.Err().
-func WaitFor[T any, S StoreAccessor[T]](ctx context.Context, s S, predicate func(T) bool) (T, error) {
+func WaitFor[T any](ctx context.Context, s *Store[T], predicate func(T) bool) (T, error) {
 	if err := ctx.Err(); err != nil {
 		var zero T
 		return zero, err
 	}
+	if s == nil {
+		panic("kites: store is nil")
+	}
 
-	baseStore := resolveBaseStore[T](s)
 	ch := make(chan T, 1)
 	var once sync.Once
 	resolve := func(state T) {
@@ -66,12 +70,12 @@ func WaitFor[T any, S StoreAccessor[T]](ctx context.Context, s S, predicate func
 		}
 	}
 
-	unsub := baseStore.Subscribe(func(newVal, _ T) {
+	unsub := s.Subscribe(func(newVal, _ T) {
 		resolve(newVal)
 	})
 	defer unsub()
 
-	resolve(baseStore.Get())
+	resolve(s.Get())
 
 	select {
 	case val := <-ch:

@@ -2,27 +2,23 @@ package kites
 
 import (
 	"reflect"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
+	"unsafe"
 )
-
-// StoreAccessor is implemented by *Store[T] and any custom store struct that embeds *Store[T].
-type StoreAccessor[T any] interface {
-	BaseStore() *Store[T]
-	Use() T
-}
-
-var _ StoreAccessor[int] = (*Store[int])(nil)
 
 // Store holds the state of type T and manages subscribers to changes.
 // It is fully thread-safe and can be used both inside and outside the kitex VDOM tree.
 type Store[T any] struct {
-	mu          sync.RWMutex
-	state       T
-	initial     T
-	needsClone  bool
-	subscribers map[uint64]func(newVal T, oldVal T)
-	nextSubID   uint64
+	mu              sync.RWMutex
+	state           T
+	initial         T
+	needsClone      bool
+	subscribers     map[uint64]func(newVal T, oldVal T)
+	actionListeners map[uint64]func(action string, newVal T, oldVal T)
+	nextSubID       uint64
 }
 
 // Create initializes a new Store with the given initial state.
@@ -35,21 +31,17 @@ func Create[T any](initial T) *Store[T] {
 		stateVal = cloneValue(initial)
 	}
 	return &Store[T]{
-		state:       stateVal,
-		initial:     initVal,
-		needsClone:  needsClone,
-		subscribers: make(map[uint64]func(T, T)),
+		state:           stateVal,
+		initial:         initVal,
+		needsClone:      needsClone,
+		subscribers:     make(map[uint64]func(T, T)),
+		actionListeners: make(map[uint64]func(string, T, T)),
 	}
-}
-
-// BaseStore returns the underlying *Store[T], satisfying StoreAccessor[T].
-func (s *Store[T]) BaseStore() *Store[T] {
-	return s
 }
 
 // Use subscribes the current functional component to the entire state of s and returns the current snapshot.
 func (s *Store[T]) Use() T {
-	return UseStore(s)
+	return Use(s, identity[T])
 }
 
 // Initial returns a snapshot of the store's initial state.
@@ -73,6 +65,11 @@ func (s *Store[T]) Get() T {
 // updater never race with concurrent readers (such as the UI drawing thread) or
 // corrupt previous snapshots. Subscribers are notified after unlocking.
 func (s *Store[T]) Set(updater func(T) T) {
+	if updater == nil {
+		return
+	}
+	action := extractSetActionName(updater)
+
 	s.mu.Lock()
 	oldState := s.state
 	draft := oldState
@@ -81,16 +78,92 @@ func (s *Store[T]) Set(updater func(T) T) {
 	}
 	newState := updater(draft)
 	s.state = newState
-	s.unlockAndNotify(newState, oldState)
+	s.unlockAndNotify(action, newState, oldState)
 }
 
-// Update mutates the state in place using a pointer to an isolated copy-on-write
-// draft of the state and commits the result.
-func (s *Store[T]) Update(mutator func(*T)) {
-	s.Set(func(draft T) T {
-		mutator(&draft)
-		return draft
-	})
+// Update mutates the state in place using one or more pointer mutators applied
+// sequentially to a single isolated copy-on-write draft under a single lock,
+// commits the result, and notifies subscribers once.
+//
+// Action names are automatically extracted from the passed method expressions,
+// bound mutators (via Bind), or named helper functions for DevTools tracking.
+func (s *Store[T]) Update(mutators ...func(*T)) {
+	hasMutator := false
+	for _, m := range mutators {
+		if m != nil {
+			hasMutator = true
+			break
+		}
+	}
+	if !hasMutator {
+		return
+	}
+
+	action := extractMutatorsActionName(mutators)
+
+	s.mu.Lock()
+	oldState := s.state
+	draft := oldState
+	if s.needsClone {
+		draft = cloneValue(oldState)
+	}
+	for _, m := range mutators {
+		if m != nil {
+			m(&draft)
+		}
+	}
+	s.state = draft
+	s.unlockAndNotify(action, draft, oldState)
+}
+
+// Action returns a zero-argument callback that invokes s.Update(mutators...).
+// This enables passing Go method expressions on *T directly to UI event handlers:
+//
+//	OnPress: store.Action((*AppState).Increment)
+//	OnPress: store.Action(kites.Bind((*AppState).AddCount, 10))
+func (s *Store[T]) Action(mutators ...func(*T)) func() {
+	return func() {
+		s.Update(mutators...)
+	}
+}
+
+type boundMutator[T any, A any] struct {
+	method func(*T, A)
+	arg    A
+}
+
+func (b *boundMutator[T, A]) apply(s *T) {
+	b.method(s, b.arg)
+}
+
+// Bind curries a 1-argument state method func(*T, A) (or helper function) with arg
+// into a func(*T) mutator while preserving the original method name for DevTools tracking.
+func Bind[T any, A any](method func(*T, A), arg A) func(*T) {
+	if method == nil {
+		return nil
+	}
+	holder := &boundMutator[T, A]{
+		method: method,
+		arg:    arg,
+	}
+	fn := holder.apply
+	if name := extractCallableName(method); name != "" {
+		ptr := funcDataPtr(fn)
+		boundActionNames.Store(ptr, name)
+		runtime.AddCleanup(holder, func(p uintptr) {
+			boundActionNames.Delete(p)
+		}, ptr)
+	}
+	return fn
+}
+
+// Action curries a 1-argument state method func(*T, A) against store s, returning
+// a callable func(A) that calls s.Update(Bind(method, arg)) and preserves the method
+// name in DevTools.
+func Action[T any, A any](s *Store[T], method func(*T, A)) func(A) {
+	return func(arg A) {
+		s.Update(Bind(method, arg))
+	}
 }
 
 // SetState replaces the store's state with next and notifies subscribers.
@@ -101,7 +174,7 @@ func (s *Store[T]) SetState(next T) {
 		next = cloneValue(next)
 	}
 	s.state = next
-	s.unlockAndNotify(next, oldState)
+	s.unlockAndNotify("SetState", next, oldState)
 }
 
 // Reset restores the store's state to a fresh copy of its initial state and notifies subscribers.
@@ -113,25 +186,39 @@ func (s *Store[T]) Reset() {
 		newState = cloneValue(s.initial)
 	}
 	s.state = newState
-	s.unlockAndNotify(newState, oldState)
+	s.unlockAndNotify("Reset", newState, oldState)
 }
 
-func (s *Store[T]) unlockAndNotify(newState, oldState T) {
-	if len(s.subscribers) == 0 {
+func (s *Store[T]) unlockAndNotify(action string, newState, oldState T) {
+	if len(s.subscribers) == 0 && len(s.actionListeners) == 0 {
 		s.mu.Unlock()
 		return
 	}
 
 	// Copy subscribers under the lock to prevent modification during iteration.
-	listeners := make([]func(T, T), 0, len(s.subscribers))
-	for _, l := range s.subscribers {
-		listeners = append(listeners, l)
+	var listeners []func(T, T)
+	if len(s.subscribers) > 0 {
+		listeners = make([]func(T, T), 0, len(s.subscribers))
+		for _, l := range s.subscribers {
+			listeners = append(listeners, l)
+		}
+	}
+
+	var actionHooks []func(string, T, T)
+	if len(s.actionListeners) > 0 {
+		actionHooks = make([]func(string, T, T), 0, len(s.actionListeners))
+		for _, l := range s.actionListeners {
+			actionHooks = append(actionHooks, l)
+		}
 	}
 	s.mu.Unlock()
 
 	// Notify subscribers outside the lock.
 	for _, l := range listeners {
 		l(newState, oldState)
+	}
+	for _, l := range actionHooks {
+		l(action, newState, oldState)
 	}
 }
 
@@ -150,6 +237,226 @@ func (s *Store[T]) Subscribe(listener func(newVal T, oldVal T)) func() {
 		defer s.mu.Unlock()
 		delete(s.subscribers, id)
 	}
+}
+
+// SubscribeAction registers a listener callback invoked with the resolved action name
+// and state transition snapshots whenever the store mutates.
+func (s *Store[T]) SubscribeAction(listener func(action string, newVal T, oldVal T)) func() {
+	if listener == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	id := s.nextSubID
+	s.nextSubID++
+	s.actionListeners[id] = listener
+
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.actionListeners, id)
+	}
+}
+
+var boundActionNames sync.Map // map[uintptr]string
+
+type eface struct {
+	typ  unsafe.Pointer
+	data unsafe.Pointer
+}
+
+func funcDataPtr(fn any) uintptr {
+	return uintptr((*eface)(unsafe.Pointer(&fn)).data)
+}
+
+func extractSetActionName[T any](updater func(T) T) string {
+	if name := extractCallableName(updater); name != "" {
+		return name
+	}
+	return "Set"
+}
+
+func extractMutatorsActionName[T any](mutators []func(*T)) string {
+	var names []string
+	for _, m := range mutators {
+		if m == nil {
+			continue
+		}
+		if name, ok := boundActionNames.Load(funcDataPtr(m)); ok {
+			if s, _ := name.(string); s != "" {
+				names = append(names, s)
+				continue
+			}
+		}
+		if name := extractCallableName(m); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) > 0 {
+		return strings.Join(names, " + ")
+	}
+	if callerName := extractCallerActionName(); callerName != "" {
+		return callerName
+	}
+	return "Update"
+}
+
+func extractCallableName(fn any) string {
+	rv := reflect.ValueOf(fn)
+	if !rv.IsValid() || rv.Kind() != reflect.Func || rv.IsNil() {
+		return ""
+	}
+	rf := runtime.FuncForPC(rv.Pointer())
+	if rf == nil {
+		return ""
+	}
+	name, isAnon := cleanFuncName(rf.Name())
+	if name == "" {
+		return ""
+	}
+	if isAnon && !isUsableEnclosingName(name) {
+		return ""
+	}
+	return name
+}
+
+func extractCallerActionName() string {
+	var pcs [6]uintptr
+	n := runtime.Callers(3, pcs[:])
+	if n == 0 {
+		return ""
+	}
+	frames := runtime.CallersFrames(pcs[:n])
+	for range 4 {
+		frame, more := frames.Next()
+		if frame.Function == "" {
+			if !more {
+				break
+			}
+			continue
+		}
+		if strings.Contains(frame.Function, "/extras/kites.") ||
+			strings.HasPrefix(frame.Function, "runtime.") ||
+			strings.HasPrefix(frame.Function, "testing.") {
+			if !more {
+				break
+			}
+			continue
+		}
+		name, isAnon := cleanFuncName(frame.Function)
+		if !isAnon && isUsableEnclosingName(name) {
+			return name
+		}
+		if isAnon && isUsableEnclosingName(name) {
+			return name
+		}
+		if !more {
+			break
+		}
+	}
+	return ""
+}
+
+func cleanFuncName(full string) (name string, isAnon bool) {
+	if full == "" {
+		return "", false
+	}
+	full = strings.TrimSuffix(full, "-fm")
+	full = stripGenericBrackets(full)
+
+	if idx := strings.LastIndexByte(full, '/'); idx >= 0 {
+		full = full[idx+1:]
+	}
+	// Drop package prefix (everything up to the first '.').
+	if idx := strings.IndexByte(full, '.'); idx >= 0 {
+		full = full[idx+1:]
+	}
+
+	parts := strings.Split(full, ".")
+	lastNamed := ""
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if isCompilerGeneratedSegment(part) {
+			isAnon = true
+			break
+		}
+		lastNamed = part
+	}
+	return lastNamed, isAnon
+}
+
+func stripGenericBrackets(s string) string {
+	if !strings.ContainsRune(s, '[') {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[':
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 {
+				b.WriteByte(s[i])
+			}
+		}
+	}
+	return b.String()
+}
+
+func isCompilerGeneratedSegment(seg string) bool {
+	if strings.HasPrefix(seg, "func") && len(seg) > 4 && isDigitsOrSuffix(seg[4:]) {
+		return true
+	}
+	if strings.HasPrefix(seg, "range") && len(seg) > 5 && isDigitsOrSuffix(seg[5:]) {
+		return true
+	}
+	if isDigitsOrSuffix(seg) {
+		return true
+	}
+	return seg == "glob"
+}
+
+func isDigitsOrSuffix(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			continue
+		}
+		if (c == '-' || c == '.') && i > 0 {
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+func isUsableEnclosingName(name string) bool {
+	if name == "" {
+		return false
+	}
+	switch name {
+	case "main", "init", "glob", "Set", "Update", "Action", "Bind", "apply":
+		return false
+	}
+	if strings.HasPrefix(name, "Test") ||
+		strings.HasPrefix(name, "Benchmark") ||
+		strings.HasPrefix(name, "Example") ||
+		strings.HasPrefix(name, "Fuzz") {
+		return false
+	}
+	return true
 }
 
 var (

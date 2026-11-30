@@ -26,23 +26,19 @@ type CounterState struct {
 	Signals  chan int
 }
 
-type CounterStore struct {
-	*kites.Store[CounterState]
+func (s *CounterState) Increment(label string) {
+	s.Count++
+	s.Label = label
+	s.Tags = append(s.Tags, label)
 }
 
-func newCounterStore(initial CounterState) *CounterStore {
-	return &CounterStore{
-		Store: kites.Create(initial),
-	}
+type BearState struct {
+	Bears int
+	Honey int
 }
 
-func (c *CounterStore) Increment(label string) {
-	c.Update(func(st *CounterState) {
-		st.Count++
-		st.Label = label
-		st.Tags = append(st.Tags, label)
-	})
-}
+func (s *BearState) IncreasePopulation() { s.Bears++ }
+func (s *BearState) UpdateBears(n int)   { s.Bears = n }
 
 func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	kitesdt.ResetRegistry()
@@ -59,25 +55,20 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		OnChange: func() {},
 		Signals:  make(chan int),
 	}
-	store := newCounterStore(initial)
+	store := kites.Create(initial)
 	defer close(initial.Signals)
 
 	// Attach an extra subscriber to verify SubscriberCount tracking.
 	extraUnsub := store.Subscribe(func(_, _ CounterState) {})
 	defer extraUnsub()
 
-	// Verify Named helper and Track deduplication.
-	named := kitesdt.Named("counter", store)
-	if named.Name != "counter" || named.Store == nil {
-		t.Fatalf("unexpected NamedStore: %+v", named)
-	}
-
 	kitesdt.Track("counter", store)
 
-	// Record 3 state transitions.
-	store.Increment("step-1")
-	store.Increment("step-2")
-	store.Increment("step-3")
+	// Record 3 state transitions using higher-order actions.
+	increment := kites.Action(store, (*CounterState).Increment)
+	increment("step-1")
+	increment("step-2")
+	store.Update(kites.Bind((*CounterState).Increment, "step-3"))
 
 	insp := inspector.New(eng)
 	kitesdt.Register(insp)
@@ -158,9 +149,16 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		if h.Timestamp == "" {
 			t.Errorf("history[%d].Timestamp should not be empty", i)
 		}
+		if h.Action != "Increment" {
+			t.Errorf("history[%d].Action = %q, want %q", i, h.Action, "Increment")
+		}
 		hm, ok := h.State.(map[string]any)
 		if !ok || hm["Count"] != i+1 {
 			t.Errorf("history[%d].State = %#v, want Count=%d", i, h.State, i+1)
+		}
+		pm, ok := h.PrevState.(map[string]any)
+		if !ok || pm["Count"] != i {
+			t.Errorf("history[%d].PrevState = %#v, want Count=%d", i, h.PrevState, i)
 		}
 	}
 
@@ -269,6 +267,48 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		if errResp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%s: expected 400 Bad Request, got %d", tc.name, errResp.StatusCode)
 		}
+	}
+}
+
+func TestKitesDT_ActionNamesAndPrevState(t *testing.T) {
+	kitesdt.ResetRegistry()
+	defer kitesdt.ResetRegistry()
+
+	store := kites.Create(BearState{Bears: 1, Honey: 5})
+	kitesdt.Track("bears", store)
+
+	store.Update((*BearState).IncreasePopulation)
+	store.Update(kites.Bind((*BearState).UpdateBears, 10))
+	store.Reset()
+
+	b := mock.New(40, 10)
+	eng := engine.New(b, engine.Options{})
+	defer eng.Stop()
+
+	insp := inspector.New(eng)
+	kitesdt.Register(insp)
+
+	snaps := insp.TakeSnapshot().Extensions[0].Payload.([]kites.StoreSnapshot)
+	if len(snaps) != 1 {
+		t.Fatalf("expected 1 store snapshot, got %d", len(snaps))
+	}
+
+	hist := snaps[0].History
+	wantActions := []string{"IncreasePopulation", "UpdateBears", "Reset"}
+	if len(hist) != len(wantActions) {
+		t.Fatalf("expected %d history entries, got %d", len(wantActions), len(hist))
+	}
+	for i, want := range wantActions {
+		if hist[i].Action != want {
+			t.Errorf("history[%d].Action = %q, want %q", i, hist[i].Action, want)
+		}
+	}
+
+	if prev := hist[1].PrevState.(map[string]any); prev["Bears"] != 2 {
+		t.Errorf("expected history[1].PrevState.Bears=2, got %+v", prev)
+	}
+	if cur := hist[1].State.(map[string]any); cur["Bears"] != 10 {
+		t.Errorf("expected history[1].State.Bears=10, got %+v", cur)
 	}
 }
 

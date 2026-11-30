@@ -558,3 +558,113 @@ func TestSubscribeSelector_InterfaceWithUncomparableDynamicValue(t *testing.T) {
 		t.Fatalf("expected 1 call each for changed dynamic slice payloads, got raw=%d env=%d", rawCalls, envCalls)
 	}
 }
+
+type testBearState struct {
+	Bears int
+	Honey int
+}
+
+func (s *testBearState) IncreasePopulation() { s.Bears++ }
+func (s *testBearState) RemoveAllBears()     { s.Bears = 0 }
+func (s *testBearState) UpdateBears(n int)   { s.Bears = n }
+func (s *testBearState) UpdateHoney(n int)   { s.Honey = n }
+
+func namedBearUpdater(s testBearState) testBearState {
+	s.Bears += 100
+	return s
+}
+
+func updateBearsViaHelper(s *Store[testBearState], n int) {
+	s.Update(func(st *testBearState) {
+		st.Bears = n
+	})
+}
+
+func TestStoreHigherOrderActionsAndActionNames(t *testing.T) {
+	store := Create(testBearState{Bears: 2, Honey: 5})
+
+	var actions []string
+	var subCalls int
+	unsubSub := store.Subscribe(func(_, _ testBearState) {
+		subCalls++
+	})
+	defer unsubSub()
+
+	unsubAct := store.SubscribeAction(func(action string, _, _ testBearState) {
+		actions = append(actions, action)
+	})
+	defer unsubAct()
+
+	// 1. Nil / empty Update is a no-op.
+	store.Update()
+	store.Update(nil)
+	if subCalls != 0 || len(actions) != 0 {
+		t.Fatalf("expected empty Update to be a no-op, got subCalls=%d actions=%v", subCalls, actions)
+	}
+
+	// 2. Method expression via store.Action.
+	inc := store.Action((*testBearState).IncreasePopulation)
+	inc()
+	if got := store.Get().Bears; got != 3 {
+		t.Fatalf("expected Bears=3 after IncreasePopulation, got %d", got)
+	}
+
+	// 3. Curried Bind with two distinct methods of identical signature func(*testBearState, int).
+	setBears10 := store.Action(Bind((*testBearState).UpdateBears, 10))
+	setHoney20 := store.Action(Bind((*testBearState).UpdateHoney, 20))
+	setBears10()
+	setHoney20()
+	if got := store.Get(); got.Bears != 10 || got.Honey != 20 {
+		t.Fatalf("expected Bears=10 Honey=20, got %+v", got)
+	}
+
+	// 4. kites.Action(store, method) returning func(A).
+	updateBears := Action(store, (*testBearState).UpdateBears)
+	updateBears(7)
+	if got := store.Get().Bears; got != 7 {
+		t.Fatalf("expected Bears=7, got %d", got)
+	}
+
+	// 5. Variadic Update notifies subscribers once and joins action names.
+	beforeCalls := subCalls
+	store.Update((*testBearState).RemoveAllBears, (*testBearState).IncreasePopulation)
+	if subCalls != beforeCalls+1 {
+		t.Fatalf("expected variadic Update to notify once, delta=%d", subCalls-beforeCalls)
+	}
+	if got := store.Get().Bears; got != 1 {
+		t.Fatalf("expected Bears=1 after RemoveAllBears + IncreasePopulation, got %d", got)
+	}
+
+	// 6. Named helper enclosing an anonymous closure, inline anonymous Update, Set, SetState, Reset.
+	updateBearsViaHelper(store, 42)
+	store.Update(func(s *testBearState) { s.Honey = 99 })
+	store.Set(namedBearUpdater)
+	store.Set(func(s testBearState) testBearState {
+		s.Honey = 101
+		return s
+	})
+	store.SetState(testBearState{Bears: 8, Honey: 8})
+	store.Reset()
+
+	want := []string{
+		"IncreasePopulation",
+		"UpdateBears",
+		"UpdateHoney",
+		"UpdateBears",
+		"RemoveAllBears + IncreasePopulation",
+		"updateBearsViaHelper",
+		"Update",
+		"namedBearUpdater",
+		"Set",
+		"SetState",
+		"Reset",
+	}
+	if len(actions) != len(want) {
+		t.Fatalf("expected %d actions %v, got %d actions %v", len(want), want, len(actions), actions)
+	}
+	for i := range want {
+		if actions[i] != want[i] {
+			t.Errorf("action[%d] = %q, want %q", i, actions[i], want[i])
+		}
+	}
+}

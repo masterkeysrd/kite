@@ -86,6 +86,11 @@ var (
 			Background(style.RGB(50, 180, 100)).
 			Foreground(color.White)
 
+	btnAddBStyle = style.S().
+			Margin(0, 1).
+			Background(style.RGB(30, 150, 130)).
+			Foreground(color.White)
+
 	btnAsyncStyle = style.S().
 			Margin(0, 1).
 			Background(style.RGB(180, 80, 220)).
@@ -106,26 +111,12 @@ type AppState struct {
 	CountB int
 }
 
-type AppStore struct {
-	*kites.Store[AppState]
-}
-
-func NewAppStore() *AppStore {
-	return &AppStore{
-		Store: kites.Create(AppState{CountA: 0, CountB: 0}),
-	}
-}
-
-func (s *AppStore) IncrementA() {
-	s.Update(func(st *AppState) { st.CountA++ })
-}
-
-func (s *AppStore) IncrementB(delta int) {
-	s.Update(func(st *AppState) { st.CountB += delta })
-}
+func (s *AppState) IncrementA()    { s.CountA++ }
+func (s *AppState) IncrementB()    { s.CountB++ }
+func (s *AppState) AddB(delta int) { s.CountB += delta }
 
 var (
-	appCtx       = kites.NewContext(NewAppStore())
+	appCtx       = kites.NewContext(AppState{CountA: 0, CountB: 0})
 	renderCountA int
 	renderCountB int
 )
@@ -161,7 +152,7 @@ var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
 })
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	store := appCtx.Store()
+	addB := kites.Action(appCtx.Store(), (*AppState).AddB)
 
 	return kitex.Box.Style(
 		appContainerStyle,
@@ -178,24 +169,25 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		kitex.Box.Style(
 			buttonsRowStyle,
 			kitex.Button(kitex.ButtonProps{
-				OnClick: func(e *event.MouseEvent) {
-					store.IncrementA()
-				},
-				Style: btnAStyle,
+				OnPress: appCtx.Action((*AppState).IncrementA),
+				Style:   btnAStyle,
 			}, kitex.Text(" Increment A ")),
 
 			kitex.Button(kitex.ButtonProps{
-				OnClick: func(e *event.MouseEvent) {
-					store.IncrementB(1)
-				},
-				Style: btnBStyle,
+				OnPress: appCtx.Action((*AppState).IncrementB),
+				Style:   btnBStyle,
 			}, kitex.Text(" Increment B ")),
 
 			kitex.Button(kitex.ButtonProps{
-				OnClick: func(e *event.MouseEvent) {
+				OnPress: appCtx.Action(kites.Bind((*AppState).AddB, 10)),
+				Style:   btnAddBStyle,
+			}, kitex.Text(" +10 B ")),
+
+			kitex.Button(kitex.ButtonProps{
+				OnPress: func() {
 					go func() {
 						time.Sleep(500 * time.Millisecond)
-						store.IncrementB(10)
+						addB(10)
 					}()
 				},
 				Style: btnAsyncStyle,
@@ -225,9 +217,9 @@ func main() {
 	container.Style(rootStyle)
 	eng.Mount(container)
 
-	appStore := NewAppStore()
+	appStore := appCtx.Default()
 	kitesdt.Track("AppStore", appStore)
-	kitex.Render(appCtx.Provider(appStore, App()), container)
+	kitex.Render(App(), container)
 
 	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
 		kitexdt.Register(insp)
@@ -253,7 +245,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				appStore.IncrementA()
+				appStore.Update((*AppState).IncrementA)
 			}
 		}
 	}()
