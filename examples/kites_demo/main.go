@@ -9,11 +9,14 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kites"
+	"github.com/masterkeysrd/kite/extras/kites/kitesdt"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -223,7 +226,13 @@ func main() {
 	eng.Mount(container)
 
 	appStore := NewAppStore()
+	kitesdt.Track("AppStore", appStore)
 	kitex.Render(appCtx.Provider(appStore, App()), container)
+
+	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
+		kitexdt.Register(insp)
+		kitesdt.Register(insp)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
