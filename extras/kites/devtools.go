@@ -53,11 +53,7 @@ func (s *Store[T]) SubscriberCount() int {
 
 // InspectTypeName returns the Go type name of the store's state type T.
 func (s *Store[T]) InspectTypeName() string {
-	t := reflect.TypeFor[T]()
-	if t == nil {
-		return "any"
-	}
-	return t.String()
+	return reflect.TypeFor[T]().String()
 }
 
 // InspectState returns a JSON-safe snapshot of the current store state.
@@ -80,7 +76,7 @@ func (s *Store[T]) InspectInitial() any {
 func (s *Store[T]) SetStateAny(val any) error {
 	if val == nil {
 		t := reflect.TypeFor[T]()
-		if t == nil || t.Kind() == reflect.Interface || t.Kind() == reflect.Pointer ||
+		if t.Kind() == reflect.Interface || t.Kind() == reflect.Pointer ||
 			t.Kind() == reflect.Slice || t.Kind() == reflect.Map || t.Kind() == reflect.Func {
 			var zero T
 			s.SetState(zero)
