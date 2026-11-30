@@ -5,24 +5,23 @@ import { PropertyTable } from './PropertyTable';
 
 interface DetailsProps {
   node: any;
-  onJumpToElement?: (domUniqueId: string) => void;
 }
 
 function cleanAndFormatPrimitive(val: any): string {
   if (val === null || val === undefined) return '—';
-  
+
   // Handle Go's Option[T] wrapper
   if (typeof val === 'object' && 'Val' in val && 'Set' in val) {
     if (!val.Set) return '—';
     return cleanAndFormatPrimitive(val.Val);
   }
-  
+
   // Handle RGBA colors
   if (typeof val === 'object' && 'R' in val && 'G' in val && 'B' in val) {
     const alpha = val.A !== undefined ? (val.A / 255).toFixed(2) : '1';
     return `rgba(${val.R}, ${val.G}, ${val.B}, ${parseFloat(alpha)})`;
   }
-  
+
   // Handle Edges (margin/padding)
   if (typeof val === 'object' && val.Top !== undefined && val.Right !== undefined && val.Bottom !== undefined && val.Left !== undefined) {
     return `${val.Top} ${val.Right} ${val.Bottom} ${val.Left}`;
@@ -53,7 +52,7 @@ export function CollapsibleValue({ value, label, depth = 0 }: CollapsibleValuePr
   const [expanded, setExpanded] = useState(depth < 1);
 
   const isObject = unwrappedValue !== null && typeof unwrappedValue === 'object';
-  
+
   const isColor = isObject && 'R' in unwrappedValue && 'G' in unwrappedValue && 'B' in unwrappedValue;
   const isEdges = isObject && (
     (unwrappedValue.Top !== undefined && unwrappedValue.Right !== undefined) ||
@@ -106,11 +105,11 @@ export function CollapsibleValue({ value, label, depth = 0 }: CollapsibleValuePr
   return (
     <div class="json-node" style={{ paddingLeft: `${depth * 12}px` }}>
       <div class="json-summary" onClick={() => setExpanded(!expanded)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-        <span class="toggle" style={{ 
-          fontSize: '8px', 
-          marginRight: '4px', 
-          transform: expanded ? 'rotate(90deg)' : 'none', 
-          display: 'inline-block', 
+        <span class="toggle" style={{
+          fontSize: '8px',
+          marginRight: '4px',
+          transform: expanded ? 'rotate(90deg)' : 'none',
+          display: 'inline-block',
           transition: 'transform 0.1s',
           color: 'var(--text-muted)'
         }}>
@@ -130,122 +129,10 @@ export function CollapsibleValue({ value, label, depth = 0 }: CollapsibleValuePr
   );
 }
 
-export function Details({ node, onJumpToElement }: DetailsProps) {
+export function Details({ node }: DetailsProps) {
   const [activeTab, setActiveTab] = useState('computed');
-  const [activeVDOMTab, setActiveVDOMTab] = useState('props');
 
   if (!node) return <div class="details-empty">Select a node to see details</div>;
-
-  const isVDOM = node.uniqueId && node.uniqueId.startsWith('vdom-');
-
-  if (isVDOM) {
-    const getFileBasename = (path: string) => {
-      if (!path) return '';
-      const parts = path.split('/');
-      return parts[parts.length - 1];
-    };
-
-    const vdomTabs = [
-      {
-        id: 'props',
-        label: 'Props',
-        content: (
-          <div class="tab-panel">
-            <div class="props-list" style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 0' }}>
-              {node.props && Object.keys(node.props).length > 0 ? (
-                Object.entries(node.props).map(([key, val]: [string, any]) => (
-                  <CollapsibleValue key={key} label={key} value={val} />
-                ))
-              ) : (
-                <div class="empty-msg">No props available</div>
-              )}
-            </div>
-          </div>
-        )
-      },
-      {
-        id: 'hooks',
-        label: 'Hooks',
-        content: (
-          <div class="tab-panel">
-            <div class="hooks-list" style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 0' }}>
-              {node.state && node.state.length > 0 ? (
-                node.state.map((stateVal: any, idx: number) => {
-                  const label = node.state.length === 1 ? 'State' : `State [${idx}]`;
-                  return (
-                    <CollapsibleValue key={idx} label={label} value={stateVal} />
-                  );
-                })
-              ) : (
-                <div class="empty-msg">No hooks state available</div>
-              )}
-            </div>
-          </div>
-        )
-      },
-      {
-        id: 'source',
-        label: 'Source',
-        content: (
-          <div class="tab-panel">
-            <div class="source-group">
-              <div class="source-title">Declaration Site</div>
-              {node.declFile ? (
-                <div class="source-value" title={node.declFile}>
-                  <span class="file-icon">📄</span> {getFileBasename(node.declFile)}:{node.declLine}
-                  <div class="full-path">{node.declFile}</div>
-                </div>
-              ) : (
-                <div class="empty-msg">No declaration site found</div>
-              )}
-            </div>
-
-            <div class="source-group" style={{ marginTop: '16px' }}>
-              <div class="source-title">Instantiation Site</div>
-              {node.instFile ? (
-                <div class="source-value" title={node.instFile}>
-                  <span class="file-icon">⚡</span> {getFileBasename(node.instFile)}:{node.instLine}
-                  <div class="full-path">{node.instFile}</div>
-                </div>
-              ) : (
-                <div class="empty-msg">No instantiation site found (EnableDevMode must be true)</div>
-              )}
-            </div>
-          </div>
-        )
-      },
-      {
-        id: 'raw',
-        label: 'Raw',
-        content: (
-          <div class="tab-panel">
-            <pre class="raw-data">{JSON.stringify(node, null, 2)}</pre>
-          </div>
-        )
-      }
-    ];
-
-    return (
-      <div class="details-container">
-        <div class="details-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span class="component-name">&lt;{node.name}&gt;</span>
-            {node.key && <span class="badge badge-key">key={node.key}</span>}
-          </div>
-          {node.domUniqueId && onJumpToElement && (
-            <button 
-              class="btn-jump" 
-              onClick={() => onJumpToElement(node.domUniqueId!)}
-              title="Jump to associated physical DOM Element"
-            >
-              🔍 Jump to Element
-            </button>
-          )}
-        </div>
-        <Tabs tabs={vdomTabs} activeTab={activeVDOMTab} onChange={setActiveVDOMTab} />
-      </div>
-    );
-  }
 
   const tabs = [
     {
@@ -274,11 +161,11 @@ export function Details({ node, onJumpToElement }: DetailsProps) {
       label: 'Fragments',
       content: (
         <div class="tab-panel">
-           {node.fragment ? (
-             <pre class="raw-data">{JSON.stringify(node.fragment, null, 2)}</pre>
-           ) : (
-             <div class="empty-msg">No fragment data available for this node</div>
-           )}
+          {node.fragment ? (
+            <pre class="raw-data">{JSON.stringify(node.fragment, null, 2)}</pre>
+          ) : (
+            <div class="empty-msg">No fragment data available for this node</div>
+          )}
         </div>
       )
     },
@@ -298,10 +185,9 @@ export function Details({ node, onJumpToElement }: DetailsProps) {
       <div class="details-header">
         <span class="tag-name">{node.name}</span>
         {node.id && <span class="badge badge-id">#{node.id}</span>}
+        {node.isUA && <span class="badge badge-muted">UA</span>}
       </div>
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
     </div>
   );
 }
-
-

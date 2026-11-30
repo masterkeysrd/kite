@@ -53,6 +53,7 @@ function TreeNode({ node, selectedId, onSelect, depth }: TreeNodeProps) {
         <span class="tag-name">{node.name}</span>
         {node.id && <span class="badge badge-id">#{node.id}</span>}
         {node.class && <span class="badge badge-class">.{node.class}</span>}
+        {node.isUA && <span class="badge badge-muted">UA</span>}
         {node.text && <span class="text-preview">"{node.text}"</span>}
       </div>
       {expanded && hasChildren && (

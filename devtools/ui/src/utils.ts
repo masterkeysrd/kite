@@ -1,3 +1,9 @@
+export interface ExtensionSnapshot {
+  id: string;
+  title: string;
+  payload?: any;
+}
+
 export function nodeUniqueId(node: any): string {
   if (!node) return '';
   const kind = node.kind || 'unknown';
@@ -31,24 +37,3 @@ function findNodeById(node: any, id: string): any {
   }
   return null;
 }
-
-export function findVDOMNodeById(roots: any[] | undefined, id: string): any {
-  if (!roots) return null;
-  for (const root of roots) {
-    const found = findVDOMNode(root, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-function findVDOMNode(node: any, id: string): any {
-  if (node.uniqueId === id) return node;
-  if (node.children) {
-    for (const child of node.children) {
-      const found = findVDOMNode(child, id);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-

@@ -10,11 +10,26 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+type hookDescriptor interface {
+	hookKind() string
+	hookValue() any
+}
+
+func (c *contextHookState[T]) hookKind() string { return "Context" }
+func (c *contextHookState[T]) hookValue() any   { return c.lastValue }
+
+type HookSnapshot struct {
+	Kind  string `json:"kind"`
+	Index int    `json:"index"`
+	Value any    `json:"value"`
+}
+
 type VDOMSnapshot struct {
 	Name        string          `json:"name"`
 	Key         string          `json:"key,omitempty"`
 	Props       any             `json:"props,omitempty"`
 	State       []any           `json:"state,omitempty"`
+	Hooks       []HookSnapshot  `json:"hooks,omitempty"`
 	DeclFile    string          `json:"declFile,omitempty"`
 	DeclLine    int             `json:"declLine,omitempty"`
 	InstFile    string          `json:"instFile,omitempty"`
@@ -26,7 +41,7 @@ type VDOMSnapshot struct {
 	Children    []*VDOMSnapshot `json:"children,omitempty"`
 }
 
-func BuildDevToolsSnapshot(eng *engine.Engine) any {
+func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
@@ -130,11 +145,31 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 
 	if ci, ok := node.(componentNodeInspector); ok {
 		hooks := ci.getHooks()
-		for _, h := range hooks {
-			if hv, ok := h.(hookValuer); ok {
-				snap.State = append(snap.State, cleanProps(hv.getValue()))
+		for idx, h := range hooks {
+			if hd, ok := h.(hookDescriptor); ok {
+				val := cleanProps(hd.hookValue())
+				snap.Hooks = append(snap.Hooks, HookSnapshot{
+					Kind:  hd.hookKind(),
+					Index: idx,
+					Value: val,
+				})
+				snap.State = append(snap.State, val)
+			} else if hv, ok := h.(hookValuer); ok {
+				val := cleanProps(hv.getValue())
+				snap.Hooks = append(snap.Hooks, HookSnapshot{
+					Kind:  "Hook",
+					Index: idx,
+					Value: val,
+				})
+				snap.State = append(snap.State, val)
 			} else {
-				snap.State = append(snap.State, cleanProps(h))
+				val := cleanProps(h)
+				snap.Hooks = append(snap.Hooks, HookSnapshot{
+					Kind:  "Hook",
+					Index: idx,
+					Value: val,
+				})
+				snap.State = append(snap.State, val)
 			}
 		}
 
@@ -211,7 +246,10 @@ func cleanValue(v reflect.Value) any {
 		}
 		return m
 	case reflect.Slice, reflect.Array:
-		var list []any
+		if v.Kind() == reflect.Slice && v.IsNil() {
+			return nil
+		}
+		list := make([]any, 0, v.Len())
 		for i := 0; i < v.Len(); i++ {
 			cleaned := cleanValue(v.Index(i))
 			if cleaned != nil {

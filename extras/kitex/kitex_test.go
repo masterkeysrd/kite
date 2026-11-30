@@ -638,11 +638,7 @@ func TestBuildDevToolsSnapshot(t *testing.T) {
 	Render(MyComp.Props(MyProps{Val: "test-vdom"}), container)
 	defer Render(nil, container)
 
-	snapshot := BuildDevToolsSnapshot(nil)
-	roots, ok := snapshot.([]*VDOMSnapshot)
-	if !ok {
-		t.Fatalf("expected slice of VDOMSnapshot, got %T", snapshot)
-	}
+	roots := BuildDevToolsSnapshot(nil)
 
 	if len(roots) != 1 {
 		t.Fatalf("expected 1 root, got %d", len(roots))
@@ -668,6 +664,12 @@ func TestBuildDevToolsSnapshot(t *testing.T) {
 		if stateVal != "test-vdom" {
 			t.Errorf("expected state hook value to be 'test-vdom', got %v", stateVal)
 		}
+	}
+
+	if len(root.Hooks) != 1 {
+		t.Errorf("expected 1 typed hook, got %d", len(root.Hooks))
+	} else if root.Hooks[0].Kind != "State" || root.Hooks[0].Index != 0 || root.Hooks[0].Value != "test-vdom" {
+		t.Errorf("unexpected hook snapshot: %+v", root.Hooks[0])
 	}
 
 	if root.DeclFile == "" {

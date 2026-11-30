@@ -47,8 +47,11 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 	if opts.ServerAddr == "" {
 		opts.ServerAddr = DefaultServerAddr
 	}
+	if opts.ToolsHotkey == "" {
+		opts.ToolsHotkey = DefaultToolsHotkey
+	}
 
-	kitelog.Info("devtools: installing with options", "xrayHotkey", opts.XRayHotkey, "serverAddr", opts.ServerAddr)
+	kitelog.Info("devtools: installing with options", "xrayHotkey", opts.XRayHotkey, "toolsHotkey", opts.ToolsHotkey, "serverAddr", opts.ServerAddr)
 	var insp *inspector.Inspector
 	if opts.ServerAddr != "" {
 		insp = inspector.New(eng)
@@ -75,8 +78,8 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 		kitelog.Info("devtools: inspector server started", "addr", l.Addr().String())
 		eng.OnFrameRendered(srv.Broadcast)
 
-		// Hook F12 to open inspector
-		inspectorHotkey := "f12"
+		// Hook tools hotkey to open inspector
+		inspectorHotkey := opts.ToolsHotkey
 		kitelog.Info("devtools: setting up inspector hotkey", "hotkey", inspectorHotkey)
 		eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 			ke, ok := e.(*event.KeyEvent)

@@ -16,10 +16,11 @@ import (
 var dashboardHTML []byte
 
 type DevToolsServer struct {
-	eng     *engine.Engine
-	insp    *inspector.Inspector
-	mu      sync.RWMutex
-	clients []chan []byte
+	eng          *engine.Engine
+	insp         *inspector.Inspector
+	mu           sync.RWMutex
+	clients      []chan []byte
+	lastSnapshot []byte
 }
 
 func NewDevToolsServer(eng *engine.Engine, insp *inspector.Inspector) *DevToolsServer {
@@ -27,11 +28,21 @@ func NewDevToolsServer(eng *engine.Engine, insp *inspector.Inspector) *DevToolsS
 	return s
 }
 
+// HasClients reports whether any SSE clients are currently connected.
+func (s *DevToolsServer) HasClients() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.clients) > 0
+}
+
 func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/stream", s.handleStream)
 	mux.HandleFunc("/debug/trace/start", s.handleTraceStart)
 	mux.HandleFunc("/debug/trace/stop", s.handleTraceStop)
+	mux.HandleFunc("GET /extensions/{id}/plugin.js", s.handleExtensionScript)
+	mux.HandleFunc("POST /extensions/{id}/action", s.handleExtensionAction)
+	mux.HandleFunc("OPTIONS /extensions/{id}/action", s.handleExtensionActionOptions)
 }
 
 func (s *DevToolsServer) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -52,9 +63,10 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
-	ch := make(chan []byte, 1)
+	ch := make(chan []byte, 2)
 	s.mu.Lock()
 	s.clients = append(s.clients, ch)
+	last := s.lastSnapshot
 	s.mu.Unlock()
 
 	defer func() {
@@ -68,7 +80,16 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}()
 
-	s.broadcast()
+	if last != nil {
+		ch <- last
+	}
+	if s.eng != nil && s.eng.Scheduler() != nil {
+		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
+		s.eng.RequestFrame()
+	}
+
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
 
 	for {
 		select {
@@ -86,20 +107,24 @@ func (s *DevToolsServer) Broadcast() {
 }
 
 func (s *DevToolsServer) broadcast() {
+	if !s.HasClients() {
+		return
+	}
 	payload := s.insp.TakeSnapshot()
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	s.lastSnapshot = data
 	for _, ch := range s.clients {
 		select {
 		case ch <- data:
 		default:
 		}
 	}
+	s.mu.Unlock()
 }
 
 func (s *DevToolsServer) handleTraceStart(w http.ResponseWriter, r *http.Request) {
@@ -128,4 +153,98 @@ func (s *DevToolsServer) handleTraceStop(w http.ResponseWriter, r *http.Request)
 	if err := tracer.WriteJSON(w); err != nil {
 		http.Error(w, fmt.Sprintf("Failed to write trace: %v", err), http.StatusInternalServerError)
 	}
+}
+
+func (s *DevToolsServer) handleExtensionScript(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if s.insp == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id := r.PathValue("id")
+	ext := s.insp.GetExtension(id)
+	if ext == nil {
+		http.NotFound(w, r)
+		return
+	}
+	script := ext.UIScript()
+	if len(script) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(script)
+}
+
+func setExtensionActionCORS(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+}
+
+func writeJSONResponse(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *DevToolsServer) handleExtensionActionOptions(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *DevToolsServer) handleExtensionAction(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+
+	type actionError struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	type actionSuccess struct {
+		OK     bool `json:"ok"`
+		Result any  `json:"result"`
+	}
+
+	if s.insp == nil {
+		writeJSONResponse(w, http.StatusNotFound, actionError{OK: false, Error: "extension not found"})
+		return
+	}
+
+	id := r.PathValue("id")
+	ext := s.insp.GetExtension(id)
+	if ext == nil {
+		writeJSONResponse(w, http.StatusNotFound, actionError{OK: false, Error: "extension not found"})
+		return
+	}
+
+	actExt, ok := ext.(inspector.ActionExtension)
+	if !ok {
+		writeJSONResponse(w, http.StatusBadRequest, actionError{OK: false, Error: "extension does not support actions"})
+		return
+	}
+
+	var body struct {
+		Action string          `json:"action"`
+		Params json.RawMessage `json:"params"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, actionError{OK: false, Error: err.Error()})
+		return
+	}
+
+	res, err := actExt.HandleAction(s.eng, body.Action, body.Params)
+	if err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, actionError{OK: false, Error: err.Error()})
+		return
+	}
+
+	if s.eng != nil && s.eng.Scheduler() != nil {
+		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
+		s.eng.RequestFrame()
+	} else {
+		s.Broadcast()
+	}
+
+	writeJSONResponse(w, http.StatusOK, actionSuccess{OK: true, Result: res})
 }

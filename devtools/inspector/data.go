@@ -1,6 +1,9 @@
 package inspector
 
 import (
+	"encoding/json"
+	"sync"
+
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/geom"
@@ -10,13 +13,32 @@ import (
 	"github.com/masterkeysrd/kite/style"
 )
 
+// Extension is implemented by all DevTools mini-plugins.
+// Each extension provides its ID (Name), tab label (Title), snapshot payload (GetPayload),
+// and frontend JavaScript module (UIScript, served at GET /extensions/{id}/plugin.js).
 type Extension interface {
 	Name() string
+	Title() string
 	GetPayload(eng *engine.Engine) any
+	UIScript() []byte
+}
+
+// ActionExtension is an optional interface for extensions that handle interactive
+// RPC actions dispatched from their mini-plugin UI (POST /extensions/{id}/action).
+type ActionExtension interface {
+	Extension
+	HandleAction(eng *engine.Engine, action string, params json.RawMessage) (any, error)
+}
+
+type ExtensionSnapshot struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Payload any    `json:"payload,omitempty"`
 }
 
 type Inspector struct {
 	eng        *engine.Engine
+	mu         sync.RWMutex
 	extensions []Extension
 }
 
@@ -25,7 +47,23 @@ func New(eng *engine.Engine) *Inspector {
 }
 
 func (i *Inspector) RegisterExtension(ext Extension) {
+	if ext == nil {
+		return
+	}
+	i.mu.Lock()
 	i.extensions = append(i.extensions, ext)
+	i.mu.Unlock()
+}
+
+func (i *Inspector) GetExtension(id string) Extension {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	for _, ext := range i.extensions {
+		if ext.Name() == id {
+			return ext
+		}
+	}
+	return nil
 }
 
 type InspectorPayload struct {
@@ -33,7 +71,7 @@ type InspectorPayload struct {
 	Overlays     []*NodeSnapshot     `json:"overlays,omitempty"`
 	Fragments    *FragmentSnapshot   `json:"fragments"`
 	OverlayFrags []*FragmentSnapshot `json:"overlayFragments,omitempty"`
-	Extensions   map[string]any      `json:"extensions,omitempty"`
+	Extensions   []ExtensionSnapshot `json:"extensions,omitempty"`
 }
 
 type FragmentSnapshot struct {
@@ -60,6 +98,7 @@ type NodeSnapshot struct {
 	Name        string          `json:"name"`
 	ID          string          `json:"id,omitempty"`
 	Class       string          `json:"class,omitempty"`
+	IsUA        bool            `json:"isUA,omitempty"`
 	Rect        geom.Rect       `json:"rect"`
 	ScrollX     int             `json:"scrollX,omitempty"`
 	ScrollY     int             `json:"scrollY,omitempty"`
@@ -107,11 +146,17 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 		payload.OverlayFrags = append(payload.OverlayFrags, i.snapshotFragment(overlayRO.Fragment(), offset))
 	}
 
-	if len(i.extensions) > 0 {
-		payload.Extensions = make(map[string]any)
-		for _, ext := range i.extensions {
-			payload.Extensions[ext.Name()] = ext.GetPayload(i.eng)
-		}
+	i.mu.RLock()
+	exts := make([]Extension, len(i.extensions))
+	copy(exts, i.extensions)
+	i.mu.RUnlock()
+
+	for _, ext := range exts {
+		payload.Extensions = append(payload.Extensions, ExtensionSnapshot{
+			ID:      ext.Name(),
+			Title:   ext.Title(),
+			Payload: ext.GetPayload(i.eng),
+		})
 	}
 
 	return payload
@@ -185,7 +230,12 @@ func (i *Inspector) computeAllBounds(frag *layout.Fragment, origin geom.Point, m
 }
 
 func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]geom.Rect) *NodeSnapshot {
-	s := &NodeSnapshot{Kind: n.Kind().String(), Name: n.NodeName(), TextContent: n.TextContent()}
+	s := &NodeSnapshot{
+		Kind:        n.Kind().String(),
+		Name:        n.NodeName(),
+		IsUA:        dom.IsUANode(n),
+		TextContent: n.TextContent(),
+	}
 	if el, ok := n.(dom.Element); ok {
 		s.ID = el.ID()
 		s.Class = el.Class()
@@ -223,7 +273,7 @@ func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]geom.Rect
 			s.Rect = rect
 		}
 	}
-	for child := range n.ChildNodes() {
+	for child := range dom.LayoutChildren(n) {
 		s.Children = append(s.Children, i.snapshotNode(child, boundsMap))
 	}
 	return s

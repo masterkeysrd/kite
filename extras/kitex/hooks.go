@@ -111,6 +111,9 @@ func (h *hookState[T]) getValue() any {
 	return h.load()
 }
 
+func (h *hookState[T]) hookKind() string { return "State" }
+func (h *hookState[T]) hookValue() any   { return h.load() }
+
 // UseState initializes a state variable on first render, persists it across render cycles,
 // and returns a getter and a [StateSetter]. Calling set(val) replaces the state, while
 // set.Update(fn) performs an atomic read-modify-write under the hook's mutex.
@@ -185,6 +188,9 @@ func (r *RefObject[T]) getValue() any {
 	return r.Current
 }
 
+func (r *RefObject[T]) hookKind() string { return "Ref" }
+func (r *RefObject[T]) hookValue() any   { return r.Current }
+
 func (r *RefObject[T]) set(node dom.Node) {
 	if val, ok := any(node).(T); ok {
 		r.Current = val
@@ -225,6 +231,20 @@ type memoHookState[T any] struct {
 }
 
 func (m *memoHookState[T]) getValue() any { return m.value }
+
+func (m *memoHookState[T]) hookKind() string {
+	if reflect.TypeFor[T]().Kind() == reflect.Func {
+		return "Callback"
+	}
+	return "Memo"
+}
+
+func (m *memoHookState[T]) hookValue() any {
+	if reflect.TypeFor[T]().Kind() == reflect.Func {
+		return "fn"
+	}
+	return m.value
+}
 
 // UseMemo memoizes the result of factory and re-evaluates it only when the
 // deps change between renders. Dependency comparison uses reflect.DeepEqual on
@@ -298,6 +318,20 @@ type effectHookState struct {
 	pending   bool
 	simpleFn  func()
 	cleanupFn func() func()
+}
+
+func (e *effectHookState) hookKind() string {
+	if e.isLayout {
+		return "LayoutEffect"
+	}
+	return "Effect"
+}
+
+func (e *effectHookState) hookValue() any {
+	if e.deps == nil {
+		return []any{}
+	}
+	return e.deps
 }
 
 var (

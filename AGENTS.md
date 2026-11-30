@@ -166,7 +166,10 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Key codes, `BaseCode`, & modifiers** | `key/key.go`, `key/mod.go` |
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
-| **DevTools Server, endpoints & profiling** | `devtools/server.go`, `devtools/server_test.go` |
+| **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `devtools/server_test.go` |
+| **Headless test environment, text queries & screen assertions** | `testenv/testenv.go`, `testenv/queries.go`, `testenv/assertions.go`, `testenv/screen_assertions.go` |
+| **Kitex component test harness (`kitextest.Render`)** | `extras/kitex/kitextest/kitextest.go` |
+| **Kitex DevTools mini-plugin (`kitexdt`)** | `extras/kitex/kitexdt/bridge.go`, `extras/kitex/kitexdt/plugin.js`, `extras/kitex/devtools.go` |
 | **VDOM primitive wrappers & API** | `extras/kitex/node.go`, `extras/kitex/elements.go`, `extras/kitex/props_gen.go`, `extras/kitex/internal/genprops/main.go`, `extras/kitex/component.go`, `extras/kitex/listeners.go`, `extras/kitex/form.go` |
 | **Kitex hooks (UseState, StateSetter, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `extras/kitex/context.go`, `extras/kitex/provider.go` |

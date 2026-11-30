@@ -1,13 +1,27 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { Tree } from './components/Tree';
 import { FragmentTree } from './components/FragmentTree';
 import { Details } from './components/Details';
-import { ComponentsTree } from './components/ComponentsTree';
-import { findNodeByIdInPayload, findVDOMNodeById } from './utils';
-import { 
-  ProfilerSidebar, 
-  ProfilerFlamechart, 
-  parseTraceSpans 
+import {
+  findNodeByIdInPayload,
+  type ExtensionSnapshot,
+} from './utils';
+import {
+  ensurePluginScriptLoaded,
+  dispatchExtensionAction,
+  getPlugin,
+  subscribePlugins,
+  preact,
+  tags,
+  hooks,
+  ui,
+  type MiniPluginContext,
+  type MiniPluginDefinition,
+} from './pluginHost';
+import {
+  ProfilerSidebar,
+  ProfilerFlamechart,
+  parseTraceSpans
 } from './components/Profiler';
 import type { Span } from './components/Profiler';
 import './app.css';
@@ -17,17 +31,53 @@ interface Payload {
   overlays?: any[];
   fragments?: any;
   overlayFragments?: any[];
-  extensions?: {
-    kitex?: any[];
-  };
+  extensions?: ExtensionSnapshot[];
+}
+
+type ViewMode = 'dom' | 'fragments' | 'profiler' | `ext:${string}`;
+
+interface MiniPluginHostProps {
+  component?: (ctx: MiniPluginContext) => any;
+  mountFn?: (container: HTMLElement, ctx: MiniPluginContext) => void | (() => void);
+  ctx: MiniPluginContext;
+  className?: string;
+}
+
+function MiniPluginHost({ component: Component, mountFn, ctx, className }: MiniPluginHostProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (Component || !mountFn) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const cleanup = mountFn(el, ctx);
+    return () => {
+      if (typeof cleanup === 'function') {
+        cleanup();
+      }
+      el.innerHTML = '';
+    };
+  }, [Component, mountFn, ctx.id, ctx.title, ctx.data, ctx.payload, ctx.selectedId, ctx.dispatch, ctx.jumpToDOM, ctx.setSelectedId]);
+
+  if (Component) {
+    return (
+      <div class={className || 'mini-plugin-host'}>
+        <Component {...ctx} />
+      </div>
+    );
+  }
+
+  return <div ref={containerRef} class={className || 'mini-plugin-host'} />;
 }
 
 export function App() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<'dom' | 'fragments' | 'profiler' | 'components'>('dom');
+  const [view, setView] = useState<ViewMode>('dom');
   const [sidebarWidth, setSidebarWidth] = useState(450);
   const [isResizing, setIsResizing] = useState(false);
+  const [pluginTick, setPluginTick] = useState(0);
+  const [pluginError, setPluginError] = useState<string | null>(null);
 
   // Profiler State
   const [isProfiling, setIsProfiling] = useState(false);
@@ -72,13 +122,69 @@ export function App() {
     return () => evtSource.close();
   }, []);
 
-  let selectedNode = null;
-  if (selectedId && payload) {
-    if (view === 'components') {
-      selectedNode = findVDOMNodeById(payload.extensions?.kitex, selectedId);
-    } else {
-      selectedNode = findNodeByIdInPayload(payload, selectedId);
+  useEffect(() => {
+    return subscribePlugins(() => setPluginTick((t) => t + 1));
+  }, []);
+
+  const activeExtId = view.startsWith('ext:') ? view.slice(4) : null;
+  const activeExt: ExtensionSnapshot | null = activeExtId
+    ? payload?.extensions?.find((ext) => ext.id === activeExtId) ?? null
+    : null;
+
+  useEffect(() => {
+    setPluginError(null);
+    if (activeExtId) {
+      let cancelled = false;
+      ensurePluginScriptLoaded(activeExtId).catch((err) => {
+        console.error('Failed to load mini-plugin UI:', err);
+        if (!cancelled) {
+          setPluginError(err instanceof Error ? err.message : String(err));
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
+  }, [activeExtId]);
+
+  const activePlugin: MiniPluginDefinition | undefined =
+    activeExtId && pluginTick >= 0 ? getPlugin(activeExtId) : undefined;
+
+  const jumpToDOM = useCallback((domUniqueId: string) => {
+    setView('dom');
+    setSelectedId(domUniqueId);
+  }, []);
+
+  const dispatchActiveAction = useCallback(
+    (action: string, params?: any) => {
+      if (!activeExtId) {
+        return Promise.reject(new Error('No active extension'));
+      }
+      return dispatchExtensionAction(activeExtId, action, params);
+    },
+    [activeExtId],
+  );
+
+  const miniPluginCtx: MiniPluginContext | null = activeExt
+    ? {
+        id: activeExt.id,
+        title: activeExt.title,
+        data: activeExt.payload,
+        payload,
+        selectedId,
+        setSelectedId,
+        dispatch: dispatchActiveAction,
+        jumpToDOM,
+        preact,
+        tags,
+        hooks,
+        ui,
+      }
+    : null;
+
+  let selectedDOMNode: any = null;
+  if (selectedId && payload && !view.startsWith('ext:')) {
+    selectedDOMNode = findNodeByIdInPayload(payload, selectedId);
   }
 
   const downloadDump = () => {
@@ -131,28 +237,29 @@ export function App() {
         <header class="sidebar-header">
           <div class="header-top">
             <div class="view-toggle">
-              <button 
-                class={view === 'dom' ? 'active' : ''} 
+              <button
+                class={view === 'dom' ? 'active' : ''}
                 onClick={() => setView('dom')}
               >
                 DOM
               </button>
-              {payload?.extensions?.kitex && (
-                <button 
-                  class={view === 'components' ? 'active' : ''} 
-                  onClick={() => setView('components')}
+              {(payload?.extensions || []).map((ext) => (
+                <button
+                  key={ext.id}
+                  class={view === `ext:${ext.id}` ? 'active' : ''}
+                  onClick={() => setView(`ext:${ext.id}`)}
                 >
-                  Components
+                  {ext.title}
                 </button>
-              )}
-              <button 
-                class={view === 'fragments' ? 'active' : ''} 
+              ))}
+              <button
+                class={view === 'fragments' ? 'active' : ''}
                 onClick={() => setView('fragments')}
               >
                 Fragments
               </button>
-              <button 
-                class={view === 'profiler' ? 'active' : ''} 
+              <button
+                class={view === 'profiler' ? 'active' : ''}
                 onClick={() => setView('profiler')}
               >
                 Profiler
@@ -197,22 +304,38 @@ export function App() {
             />
           ) : payload ? (
             view === 'dom' ? (
-              <Tree 
-                node={payload.dom} 
-                overlays={payload.overlays} 
-                selectedId={selectedId} 
-                onSelect={setSelectedId} 
-              />
-            ) : view === 'components' ? (
-              <ComponentsTree 
-                roots={payload.extensions?.kitex || []}
+              <Tree
+                node={payload.dom}
+                overlays={payload.overlays}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
               />
+            ) : view.startsWith('ext:') ? (
+              <div class="ext-sidebar-content">
+                {pluginError ? (
+                  <div class="empty-msg">{pluginError}</div>
+                ) : !activePlugin || !miniPluginCtx ? (
+                  <div class="loading">Loading plugin...</div>
+                ) : activePlugin.Sidebar ? (
+                  <MiniPluginHost
+                    key={activeExt!.id}
+                    component={activePlugin.Sidebar}
+                    ctx={miniPluginCtx}
+                    className="mini-plugin-host mini-plugin-sidebar"
+                  />
+                ) : activePlugin.renderSidebar ? (
+                  <MiniPluginHost
+                    key={activeExt!.id}
+                    mountFn={activePlugin.renderSidebar}
+                    ctx={miniPluginCtx}
+                    className="mini-plugin-host mini-plugin-sidebar"
+                  />
+                ) : null}
+              </div>
             ) : (
-              <FragmentTree 
-                fragment={payload.fragments} 
-                overlayFragments={payload.overlayFragments} 
+              <FragmentTree
+                fragment={payload.fragments}
+                overlayFragments={payload.overlayFragments}
               />
             )
           ) : (
@@ -220,8 +343,8 @@ export function App() {
           )}
         </main>
       </aside>
-      <div 
-        class="resizer" 
+      <div
+        class="resizer"
         onMouseDown={() => setIsResizing(true)}
       />
       <main id="details">
@@ -243,14 +366,37 @@ export function App() {
             filterEnd={filterEnd}
             setFilterEnd={setFilterEnd}
           />
+        ) : view.startsWith('ext:') ? (
+          pluginError ? (
+            <div class="details-empty">{pluginError}</div>
+          ) : !activePlugin || !miniPluginCtx ? (
+            <div class="details-empty">Loading plugin...</div>
+          ) : activePlugin.Details ? (
+            <MiniPluginHost
+              key={activeExt!.id}
+              component={activePlugin.Details}
+              ctx={miniPluginCtx}
+              className="mini-plugin-host mini-plugin-details"
+            />
+          ) : activePlugin.renderDetails ? (
+            <MiniPluginHost
+              key={activeExt!.id}
+              mountFn={activePlugin.renderDetails}
+              ctx={miniPluginCtx}
+              className="mini-plugin-host mini-plugin-details"
+            />
+          ) : activePlugin.render ? (
+            <MiniPluginHost
+              key={activeExt!.id}
+              mountFn={activePlugin.render}
+              ctx={miniPluginCtx}
+              className="mini-plugin-host mini-plugin-full"
+            />
+          ) : (
+            <div class="details-empty">No details view available</div>
+          )
         ) : (
-          <Details 
-            node={selectedNode} 
-            onJumpToElement={(domUniqueId) => {
-              setView('dom');
-              setSelectedId(domUniqueId);
-            }} 
-          />
+          <Details node={selectedDOMNode} />
         )}
       </main>
     </div>
