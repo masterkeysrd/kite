@@ -107,10 +107,14 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 
 // listenExclusiveLoopback ensures no process (such as Docker listening on IPv6
 // *:port) is already accepting connections on either IPv4 (127.0.0.1) or IPv6 ([::1])
-// for the requested port before binding on 127.0.0.1.
+// for a loopback port before binding on 127.0.0.1. For explicit non-loopback
+// hosts, it delegates directly to net.Listen("tcp", addr).
 func listenExclusiveLoopback(addr string) (net.Listener, error) {
-	_, port, err := net.SplitHostPort(addr)
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
+		return net.Listen("tcp", addr)
+	}
+	if host != "" && host != "localhost" && host != "127.0.0.1" {
 		return net.Listen("tcp", addr)
 	}
 	if port != "" && port != "0" {
