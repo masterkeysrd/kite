@@ -52,6 +52,11 @@ type TextControlBase[T Element] struct {
 	selectionStart int
 	selectionEnd   int
 
+	// lastNotifiedSelStart and lastNotifiedSelEnd track the last (selectionStart,
+	// selectionEnd) offsets dispatched via EventSelectionChange on b.host.
+	lastNotifiedSelStart int
+	lastNotifiedSelEnd   int
+
 	// isDragging is true during a mouse selection drag.
 	isDragging bool
 
@@ -129,6 +134,8 @@ func (b *TextControlBase[T]) InitTextControlBase(
 	b.lastSyncedOffset = -1    // force first cursor calc
 	b.selectionStart = buf.ByteOffset()
 	b.selectionEnd = buf.ByteOffset()
+	b.lastNotifiedSelStart = b.selectionStart
+	b.lastNotifiedSelEnd = b.selectionEnd
 }
 
 // WireTextControlEvents wires up default key bindings and mouse events.
@@ -272,6 +279,9 @@ func (b *TextControlBase[T]) CursorState() cursor.State {
 // screen-space click coordinates to a buffer byte offset while accounting for
 // the host's border+padding inset and current scroll offset.
 func (b *TextControlBase[T]) handleMouseDown(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
 	me, ok := ev.(*event.MouseEvent)
 	if !ok {
 		return
@@ -580,6 +590,9 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 // handleKeyDown processes a keydown event and routes it to the appropriate
 // buffer operation.
 func (b *TextControlBase[T]) handleKeyDown(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
 	ke, ok := ev.(*event.KeyEvent)
 	if !ok {
 		return
@@ -758,6 +771,9 @@ func (b *TextControlBase[T]) handlePaste(ev event.Event) {
 }
 
 func (b *TextControlBase[T]) handleCopy(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
 	ce, ok := ev.(*event.ClipboardEvent)
 	if !ok {
 		return
@@ -777,6 +793,9 @@ func (b *TextControlBase[T]) handleCopy(ev event.Event) {
 }
 
 func (b *TextControlBase[T]) handleCut(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
 	ce, ok := ev.(*event.ClipboardEvent)
 	if !ok {
 		return
@@ -813,6 +832,15 @@ func (b *TextControlBase[T]) maybeDeleteSelection(_ *event.KeyEvent) bool {
 	return true
 }
 
+func (b *TextControlBase[T]) notifySelectionChange() {
+	if b.selectionStart == b.lastNotifiedSelStart && b.selectionEnd == b.lastNotifiedSelEnd {
+		return
+	}
+	b.lastNotifiedSelStart = b.selectionStart
+	b.lastNotifiedSelEnd = b.selectionEnd
+	b.host.DispatchEvent(event.NewSelectionChange(b.selectionStart, b.selectionEnd))
+}
+
 // UpdateSelectionRange programmatically updates the document's selection
 // based on the control's local selectionStart/selectionEnd offsets.
 // It maps byte offsets to (Node, runeOffset) pairs within the UA subtree.
@@ -829,12 +857,6 @@ func (b *TextControlBase[T]) UpdateSelectionRange() {
 		b.selectionEnd = maxLen
 	}
 
-	doc := b.host.OwnerDocument()
-	if doc == nil {
-		return
-	}
-
-	sel := doc.Selection()
 	if b.selectionStart == b.selectionEnd {
 		// Ensure local selection state stays in sync with the buffer's cursor
 		// position for programmatic moves (SetValue, manual Buffer().SetOffset).
@@ -843,37 +865,43 @@ func (b *TextControlBase[T]) UpdateSelectionRange() {
 
 		// If we own the selection, clear it.
 		// A simple way is to check if the first range starts in our ContentElement.
-		if sel.RangeCount() > 0 {
-			r := sel.GetRangeAt(0)
-			if b.isNodeInUASubtree(r.StartContainer()) {
-				sel.RemoveAllRanges()
+		if doc := b.host.OwnerDocument(); doc != nil {
+			sel := doc.Selection()
+			if sel.RangeCount() > 0 {
+				r := sel.GetRangeAt(0)
+				if b.isNodeInUASubtree(r.StartContainer()) {
+					sel.RemoveAllRanges()
+				}
 			}
 		}
+		b.notifySelectionChange()
 		return
 	}
 
-	startOffset := b.selectionStart
-	endOffset := b.selectionEnd
-	if startOffset > endOffset {
-		startOffset, endOffset = endOffset, startOffset
+	if doc := b.host.OwnerDocument(); doc != nil {
+		sel := doc.Selection()
+		startOffset := b.selectionStart
+		endOffset := b.selectionEnd
+		if startOffset > endOffset {
+			startOffset, endOffset = endOffset, startOffset
+		}
+
+		startNode, startRune := b.resolveOffset(b.bufferToDisplayOffset(startOffset))
+		endNode, endRune := b.resolveOffset(b.bufferToDisplayOffset(endOffset))
+
+		if startNode != nil && endNode != nil {
+			// Optimization: Create the range and set its bounds BEFORE adding it to the
+			// selection. This ensures we only trigger one 'selectionchange' event and
+			// avoid redundant snapshot allocations in the dispatcher.
+			r := doc.CreateRange()
+			r.SetStart(startNode, startRune)
+			r.SetEnd(endNode, endRune)
+
+			sel.RemoveAllRanges()
+			sel.AddRange(r)
+		}
 	}
-
-	startNode, startRune := b.resolveOffset(b.bufferToDisplayOffset(startOffset))
-	endNode, endRune := b.resolveOffset(b.bufferToDisplayOffset(endOffset))
-
-	if startNode == nil || endNode == nil {
-		return
-	}
-
-	// Optimization: Create the range and set its bounds BEFORE adding it to the
-	// selection. This ensures we only trigger one 'selectionchange' event and
-	// avoid redundant snapshot allocations in the dispatcher.
-	r := doc.CreateRange()
-	r.SetStart(startNode, startRune)
-	r.SetEnd(endNode, endRune)
-
-	sel.RemoveAllRanges()
-	sel.AddRange(r)
+	b.notifySelectionChange()
 }
 
 func (b *TextControlBase[T]) isNodeInUASubtree(n dom.Node) bool {

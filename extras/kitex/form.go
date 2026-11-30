@@ -21,7 +21,7 @@ var Form ContainerTag[FormProps] = func(props FormProps, children ...Node) Node 
 						props.OnSubmit(se.FormData)
 					}
 				})
-				setSubscription(f, event.EventSubmit, sub)
+				setSubscription(f, subKey{typ: event.EventSubmit}, sub)
 			}
 			return f
 		},
@@ -35,14 +35,15 @@ var Form ContainerTag[FormProps] = func(props FormProps, children ...Node) Node 
 			updateElementBase(f, &oldEp, &newEp)
 
 			if old == nil || !funcEquals(old.OnSubmit, new.OnSubmit) {
-				clearSubscription(f, event.EventSubmit)
+				submitKey := subKey{typ: event.EventSubmit}
+				clearSubscription(f, submitKey)
 				if new.OnSubmit != nil {
 					sub := f.AddEventListener(event.EventSubmit, func(e event.Event) {
 						if se, ok := e.(*event.SubmitEvent); ok {
 							new.OnSubmit(se.FormData)
 						}
 					})
-					setSubscription(f, event.EventSubmit, sub)
+					setSubscription(f, submitKey, sub)
 				}
 			}
 		},

@@ -501,3 +501,183 @@ func TestTextControlBase_ScrollCursorIntoView_PartiallyOffscreen(t *testing.T) {
 		t.Errorf("expected scrollY > 0 when cursor is at line 4 of a partially off-screen textarea, got %d", scrollY)
 	}
 }
+
+func TestTextControl_SelectionChange_Input(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+
+	inp := element.Input("").WithID("inp")
+	var events [][2]int
+	inp.OnSelectionChange(func(e *event.SelectionChangeEvent) {
+		events = append(events, [2]int{e.Start, e.End})
+	})
+
+	env.Mount(inp)
+	env.Flush()
+
+	if len(events) != 0 {
+		t.Fatalf("expected 0 selectionchange events on initial mount, got %v", events)
+	}
+
+	// Typing "ab" -> (1,1), (2,2)
+	env.Type("ab")
+	env.Flush()
+	want := [][2]int{{1, 1}, {2, 2}}
+	if len(events) != len(want) {
+		t.Fatalf("after typing 'ab': events = %v, want %v", events, want)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("events[%d] = %v, want %v", i, events[i], want[i])
+		}
+	}
+
+	// Right arrow at end is a no-op -> must not fire duplicate event.
+	events = nil
+	env.KeyPress("right")
+	env.Flush()
+	if len(events) != 0 {
+		t.Fatalf("expected 0 events on no-op right at end, got %v", events)
+	}
+
+	// Left arrow -> (1,1), then Shift+Left -> (1,0)
+	env.KeyPress("left")
+	env.KeyPress("left", key.ModShift)
+	env.Flush()
+	want = [][2]int{{1, 1}, {1, 0}}
+	if len(events) != len(want) {
+		t.Fatalf("after left + shift+left: events = %v, want %v", events, want)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("events[%d] = %v, want %v", i, events[i], want[i])
+		}
+	}
+
+	// SetSelectionRange and deduplication on identical call.
+	events = nil
+	inp.SetSelectionRange(0, 2)
+	inp.SetSelectionRange(0, 2)
+	env.Flush()
+	if len(events) != 1 || events[0] != [2]int{0, 2} {
+		t.Fatalf("after duplicate SetSelectionRange(0, 2): events = %v, want [[0 2]]", events)
+	}
+
+	// Mouse click at column 1 -> (1,1)
+	events = nil
+	env.Click(1, 0)
+	env.Flush()
+	if len(events) != 1 || events[0] != [2]int{1, 1} {
+		t.Fatalf("after click at x=1: events = %v, want [[1 1]]", events)
+	}
+
+	// SetValue resets cursor to end of new value and notifies.
+	events = nil
+	inp.SetValue("xyz")
+	if len(events) != 1 || events[0] != [2]int{3, 3} {
+		t.Fatalf("after SetValue('xyz'): events = %v, want [[3 3]]", events)
+	}
+}
+
+func TestTextControl_SelectionChange_TextArea(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+
+	txa := element.TextArea("").WithID("txa")
+	var events [][2]int
+	txa.OnSelectionChange(func(e *event.SelectionChangeEvent) {
+		events = append(events, [2]int{e.Start, e.End})
+	})
+
+	env.Mount(txa)
+	env.Flush()
+
+	if len(events) != 0 {
+		t.Fatalf("expected 0 selectionchange events on initial mount, got %v", events)
+	}
+
+	// Type "hi", Enter, "y" -> (1,1), (2,2), (3,3), (4,4)
+	env.Type("hi")
+	env.KeyPress("enter")
+	env.Type("y")
+	env.Flush()
+
+	want := [][2]int{{1, 1}, {2, 2}, {3, 3}, {4, 4}}
+	if len(events) != len(want) {
+		t.Fatalf("after typing multiline: events = %v, want %v", events, want)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("events[%d] = %v, want %v", i, events[i], want[i])
+		}
+	}
+
+	// Up arrow moves to line 0 col 1 (offset 1).
+	events = nil
+	env.KeyPress("up")
+	env.Flush()
+	if len(events) != 1 || events[0] != [2]int{1, 1} {
+		t.Fatalf("after up arrow: events = %v, want [[1 1]]", events)
+	}
+
+	// Up arrow again on first line is a no-op -> must not fire.
+	events = nil
+	env.KeyPress("up")
+	env.Flush()
+	if len(events) != 0 {
+		t.Fatalf("expected 0 events on no-op up at top line, got %v", events)
+	}
+
+	// Shift+Right -> (1,2)
+	env.KeyPress("right", key.ModShift)
+	env.Flush()
+	if len(events) != 1 || events[0] != [2]int{1, 2} {
+		t.Fatalf("after shift+right: events = %v, want [[1 2]]", events)
+	}
+
+	// SetSelectionRange(0, 4) and duplicate call.
+	events = nil
+	txa.SetSelectionRange(0, 4)
+	txa.SetSelectionRange(0, 4)
+	if len(events) != 1 || events[0] != [2]int{0, 4} {
+		t.Fatalf("after SetSelectionRange(0, 4): events = %v, want [[0 4]]", events)
+	}
+
+	// Mouse click at (0, 1) -> start of line 2 (offset 3).
+	events = nil
+	env.Click(0, 1)
+	env.Flush()
+	if len(events) != 1 || events[0] != [2]int{3, 3} {
+		t.Fatalf("after click at (0, 1): events = %v, want [[3 3]]", events)
+	}
+}
+
+func TestTextControl_KeyDownCapture_PreventDefault(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+
+	txa := element.TextArea("hello")
+	var order []string
+	txa.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		ke := e.(*event.KeyEvent)
+		order = append(order, "capture")
+		if ke.Code == key.KeyEnter {
+			ke.PreventDefault()
+		}
+	}, event.Capture())
+
+	parent := element.Box(txa)
+	parent.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		order = append(order, "parent-bubble")
+	})
+
+	env.Mount(parent)
+	env.Flush()
+
+	env.KeyPress("enter")
+	env.Flush()
+
+	if txa.Text() != "hello" {
+		t.Fatalf("TextArea value = %q, want %q (PreventDefault in capture should suppress newline)", txa.Text(), "hello")
+	}
+	if len(order) != 2 || order[0] != "capture" || order[1] != "parent-bubble" {
+		t.Fatalf("dispatch order = %v, want [capture parent-bubble]", order)
+	}
+}

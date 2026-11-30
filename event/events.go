@@ -500,6 +500,23 @@ func NewSubmitEvent(formData map[string]any) *SubmitEvent {
 	}
 }
 
+// SelectionChangeEvent is dispatched when a text selection or caret position changes.
+// SelectionChangeEvent does not bubble.
+type SelectionChangeEvent struct {
+	BaseEvent
+	Start int
+	End   int
+}
+
+// NewSelectionChange creates a SelectionChangeEvent with the given byte offsets.
+func NewSelectionChange(start, end int) *SelectionChangeEvent {
+	return &SelectionChangeEvent{
+		BaseEvent: BaseEvent{typ: EventSelectionChange, bubbles: false},
+		Start:     start,
+		End:       end,
+	}
+}
+
 // --- Interfaces and Target --------------------------------------------------
 
 // Subscription is a cancellable event listener registration. Call Cancel to

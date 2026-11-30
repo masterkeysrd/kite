@@ -14,32 +14,37 @@ import (
 
 const eventPressSubKey event.EventType = "__kitex_button_press"
 
+type subKey struct {
+	typ     event.EventType
+	capture bool
+}
+
 var (
 	subMutex      sync.Mutex
-	subscriptions = make(map[dom.Node]map[event.EventType]event.Subscription)
+	subscriptions = make(map[dom.Node]map[subKey]event.Subscription)
 )
 
-func setSubscription(node dom.Node, typ event.EventType, sub event.Subscription) {
+func setSubscription(node dom.Node, key subKey, sub event.Subscription) {
 	subMutex.Lock()
 	defer subMutex.Unlock()
 	m, ok := subscriptions[node]
 	if !ok {
-		m = make(map[event.EventType]event.Subscription)
+		m = make(map[subKey]event.Subscription)
 		subscriptions[node] = m
 	}
-	if oldSub, ok := m[typ]; ok {
+	if oldSub, ok := m[key]; ok {
 		oldSub.Cancel()
 	}
-	m[typ] = sub
+	m[key] = sub
 }
 
-func clearSubscription(node dom.Node, typ event.EventType) {
+func clearSubscription(node dom.Node, key subKey) {
 	subMutex.Lock()
 	defer subMutex.Unlock()
 	if m, ok := subscriptions[node]; ok {
-		if oldSub, ok := m[typ]; ok {
+		if oldSub, ok := m[key]; ok {
 			oldSub.Cancel()
-			delete(m, typ)
+			delete(m, key)
 		}
 	}
 }
@@ -101,21 +106,26 @@ func isNilFunc(f any) bool {
 	return v.Kind() == reflect.Func && v.IsNil()
 }
 
-func updateTypedListener[E event.Event](el element.Element, typ event.EventType, oldFn, newFn func(E)) {
+func updateTypedListener[E event.Event](el element.Element, typ event.EventType, capture bool, oldFn, newFn func(E)) {
 	if oldFn == nil && newFn == nil {
 		return
 	}
 	if oldFn != nil && newFn != nil && funcEquals(oldFn, newFn) {
 		return
 	}
-	clearSubscription(el, typ)
+	key := subKey{typ: typ, capture: capture}
+	clearSubscription(el, key)
 	if newFn != nil {
+		var opts []event.Option
+		if capture {
+			opts = []event.Option{event.Capture()}
+		}
 		sub := el.AddEventListener(typ, func(ev event.Event) {
 			if typed, ok := ev.(E); ok {
 				newFn(typed)
 			}
-		})
-		setSubscription(el, typ, sub)
+		}, opts...)
+		setSubscription(el, key, sub)
 	}
 }
 
@@ -126,7 +136,8 @@ func updatePressListener(el element.Element, oldFn, newFn func()) {
 	if oldFn != nil && newFn != nil && funcEquals(oldFn, newFn) {
 		return
 	}
-	clearSubscription(el, eventPressSubKey)
+	key := subKey{typ: eventPressSubKey}
+	clearSubscription(el, key)
 	if newFn != nil {
 		sub := el.AddEventListener(event.EventClick, func(ev event.Event) {
 			if me, ok := ev.(*event.MouseEvent); ok {
@@ -137,7 +148,7 @@ func updatePressListener(el element.Element, oldFn, newFn func()) {
 			}
 			newFn()
 		})
-		setSubscription(el, eventPressSubKey, sub)
+		setSubscription(el, key, sub)
 	}
 }
 
@@ -186,27 +197,50 @@ func updateElementBase(el element.Element, old, new *ElementProps) {
 	}
 
 	// Listeners
-	updateTypedListener(el, event.EventKeyDown, old.OnKeyDown, new.OnKeyDown)
-	updateTypedListener(el, event.EventKeyUp, old.OnKeyUp, new.OnKeyUp)
-	updateTypedListener(el, event.EventKeyPress, old.OnKeyPress, new.OnKeyPress)
-	updateTypedListener(el, event.EventMouseDown, old.OnMouseDown, new.OnMouseDown)
-	updateTypedListener(el, event.EventMouseUp, old.OnMouseUp, new.OnMouseUp)
-	updateTypedListener(el, event.EventMouseMove, old.OnMouseMove, new.OnMouseMove)
-	updateTypedListener(el, event.EventClick, old.OnClick, new.OnClick)
-	updateTypedListener(el, event.EventDrag, old.OnDrag, new.OnDrag)
-	updateTypedListener(el, event.EventWheel, old.OnWheel, new.OnWheel)
-	updateTypedListener(el, event.EventFocus, old.OnFocus, new.OnFocus)
-	updateTypedListener(el, event.EventBlur, old.OnBlur, new.OnBlur)
-	updateTypedListener(el, event.EventFocusIn, old.OnFocusIn, new.OnFocusIn)
-	updateTypedListener(el, event.EventFocusOut, old.OnFocusOut, new.OnFocusOut)
-	updateTypedListener(el, event.EventChange, old.OnChange, new.OnChange)
-	updateTypedListener(el, event.EventInput, old.OnInput, new.OnInput)
-	updateTypedListener(el, event.EventScroll, old.OnScroll, new.OnScroll)
-	updateTypedListener(el, event.EventPaste, old.OnPaste, new.OnPaste)
-	updateTypedListener(el, event.EventCopy, old.OnCopy, new.OnCopy)
-	updateTypedListener(el, event.EventCut, old.OnCut, new.OnCut)
-	updateTypedListener(el, event.EventMouseEnter, old.OnMouseEnter, new.OnMouseEnter)
-	updateTypedListener(el, event.EventMouseLeave, old.OnMouseLeave, new.OnMouseLeave)
-	updateTypedListener(el, event.EventMouseOver, old.OnMouseOver, new.OnMouseOver)
-	updateTypedListener(el, event.EventMouseOut, old.OnMouseOut, new.OnMouseOut)
+	updateTypedListener(el, event.EventKeyDown, false, old.OnKeyDown, new.OnKeyDown)
+	updateTypedListener(el, event.EventKeyDown, true, old.OnKeyDownCapture, new.OnKeyDownCapture)
+	updateTypedListener(el, event.EventKeyUp, false, old.OnKeyUp, new.OnKeyUp)
+	updateTypedListener(el, event.EventKeyUp, true, old.OnKeyUpCapture, new.OnKeyUpCapture)
+	updateTypedListener(el, event.EventKeyPress, false, old.OnKeyPress, new.OnKeyPress)
+	updateTypedListener(el, event.EventKeyPress, true, old.OnKeyPressCapture, new.OnKeyPressCapture)
+	updateTypedListener(el, event.EventMouseDown, false, old.OnMouseDown, new.OnMouseDown)
+	updateTypedListener(el, event.EventMouseDown, true, old.OnMouseDownCapture, new.OnMouseDownCapture)
+	updateTypedListener(el, event.EventMouseUp, false, old.OnMouseUp, new.OnMouseUp)
+	updateTypedListener(el, event.EventMouseUp, true, old.OnMouseUpCapture, new.OnMouseUpCapture)
+	updateTypedListener(el, event.EventMouseMove, false, old.OnMouseMove, new.OnMouseMove)
+	updateTypedListener(el, event.EventMouseMove, true, old.OnMouseMoveCapture, new.OnMouseMoveCapture)
+	updateTypedListener(el, event.EventClick, false, old.OnClick, new.OnClick)
+	updateTypedListener(el, event.EventClick, true, old.OnClickCapture, new.OnClickCapture)
+	updateTypedListener(el, event.EventDrag, false, old.OnDrag, new.OnDrag)
+	updateTypedListener(el, event.EventDrag, true, old.OnDragCapture, new.OnDragCapture)
+	updateTypedListener(el, event.EventWheel, false, old.OnWheel, new.OnWheel)
+	updateTypedListener(el, event.EventWheel, true, old.OnWheelCapture, new.OnWheelCapture)
+	updateTypedListener(el, event.EventFocus, false, old.OnFocus, new.OnFocus)
+	updateTypedListener(el, event.EventFocus, true, old.OnFocusCapture, new.OnFocusCapture)
+	updateTypedListener(el, event.EventBlur, false, old.OnBlur, new.OnBlur)
+	updateTypedListener(el, event.EventBlur, true, old.OnBlurCapture, new.OnBlurCapture)
+	updateTypedListener(el, event.EventFocusIn, false, old.OnFocusIn, new.OnFocusIn)
+	updateTypedListener(el, event.EventFocusIn, true, old.OnFocusInCapture, new.OnFocusInCapture)
+	updateTypedListener(el, event.EventFocusOut, false, old.OnFocusOut, new.OnFocusOut)
+	updateTypedListener(el, event.EventFocusOut, true, old.OnFocusOutCapture, new.OnFocusOutCapture)
+	updateTypedListener(el, event.EventChange, false, old.OnChange, new.OnChange)
+	updateTypedListener(el, event.EventChange, true, old.OnChangeCapture, new.OnChangeCapture)
+	updateTypedListener(el, event.EventInput, false, old.OnInput, new.OnInput)
+	updateTypedListener(el, event.EventInput, true, old.OnInputCapture, new.OnInputCapture)
+	updateTypedListener(el, event.EventScroll, false, old.OnScroll, new.OnScroll)
+	updateTypedListener(el, event.EventScroll, true, old.OnScrollCapture, new.OnScrollCapture)
+	updateTypedListener(el, event.EventSelectionChange, false, old.OnSelectionChange, new.OnSelectionChange)
+	updateTypedListener(el, event.EventSelectionChange, true, old.OnSelectionChangeCapture, new.OnSelectionChangeCapture)
+	updateTypedListener(el, event.EventPaste, false, old.OnPaste, new.OnPaste)
+	updateTypedListener(el, event.EventPaste, true, old.OnPasteCapture, new.OnPasteCapture)
+	updateTypedListener(el, event.EventCopy, false, old.OnCopy, new.OnCopy)
+	updateTypedListener(el, event.EventCopy, true, old.OnCopyCapture, new.OnCopyCapture)
+	updateTypedListener(el, event.EventCut, false, old.OnCut, new.OnCut)
+	updateTypedListener(el, event.EventCut, true, old.OnCutCapture, new.OnCutCapture)
+	updateTypedListener(el, event.EventMouseEnter, false, old.OnMouseEnter, new.OnMouseEnter)
+	updateTypedListener(el, event.EventMouseLeave, false, old.OnMouseLeave, new.OnMouseLeave)
+	updateTypedListener(el, event.EventMouseOver, false, old.OnMouseOver, new.OnMouseOver)
+	updateTypedListener(el, event.EventMouseOver, true, old.OnMouseOverCapture, new.OnMouseOverCapture)
+	updateTypedListener(el, event.EventMouseOut, false, old.OnMouseOut, new.OnMouseOut)
+	updateTypedListener(el, event.EventMouseOut, true, old.OnMouseOutCapture, new.OnMouseOutCapture)
 }

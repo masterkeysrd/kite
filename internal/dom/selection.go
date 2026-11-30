@@ -283,7 +283,9 @@ func (s *Selection) changed() {
 		d.MarkNeedsSync()
 	}
 
-	s.doc.DispatchToTarget(event.NewBaseEvent(event.EventSelectionChange, s.doc, false))
+	ev := event.NewSelectionChange(0, 0)
+	ev.SetTarget(s.doc)
+	s.doc.DispatchToTarget(ev)
 }
 
 func (s *Selection) NewRange() *Range {

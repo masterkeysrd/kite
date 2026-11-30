@@ -284,6 +284,8 @@ func (inp *InputElement) SetValue(v string) *InputElement {
 	inp.lastSyncedVersion = -1
 	inp.lastRenderedVersion = -1
 	inp.lastSyncedOffset = -1
+	inp.selectionStart = inp.buf.ByteOffset()
+	inp.selectionEnd = inp.buf.ByteOffset()
 	inp.syncText()
 	return inp
 }

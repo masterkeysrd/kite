@@ -204,6 +204,8 @@ func (txa *TextAreaElement) OnChange(fn func(string)) *TextAreaElement {
 func (txa *TextAreaElement) SetValue(v string) *TextAreaElement {
 	txa.buf = text.NewBuffer(v)
 	txa.lastSyncedVersion = -1
+	txa.selectionStart = txa.buf.ByteOffset()
+	txa.selectionEnd = txa.buf.ByteOffset()
 	txa.syncText()
 	return txa
 }

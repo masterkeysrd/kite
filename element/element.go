@@ -421,6 +421,18 @@ func (b *elementBase[Self]) OnWheelEvent(fn func(*event.WheelEvent)) *Self {
 	})
 }
 
+// OnSelectionChange registers a typed selectionchange listener and returns *Self.
+func (b *elementBase[Self]) OnSelectionChange(fn func(*event.SelectionChangeEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventSelectionChange, func(e event.Event) {
+		if se, ok := e.(*event.SelectionChangeEvent); ok {
+			fn(se)
+		}
+	})
+}
+
 // EventListeners returns the event listener registrations for this element.
 // Used by the engine's event-target resolver to wire up dispatch.
 func (b *elementBase[Self]) EventListeners() []PendingListener { return b.listeners }
