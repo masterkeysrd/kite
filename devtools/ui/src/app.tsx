@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { Tree } from './components/Tree';
 import { FragmentTree } from './components/FragmentTree';
-import { Details } from './components/Details';
+import { Details, FragmentDetails } from './components/Details';
 import {
+  findFragmentByIdInPayload,
   findNodeByIdInPayload,
   type ExtensionSnapshot,
 } from './utils';
@@ -21,7 +22,7 @@ import {
 import {
   ProfilerSidebar,
   ProfilerFlamechart,
-  parseTraceSpans
+  parseTraceSpans,
 } from './components/Profiler';
 import type { Span } from './components/Profiler';
 import './app.css';
@@ -57,7 +58,21 @@ function MiniPluginHost({ component: Component, mountFn, ctx, className }: MiniP
       }
       el.innerHTML = '';
     };
-  }, [Component, mountFn, ctx.id, ctx.title, ctx.data, ctx.payload, ctx.selectedId, ctx.dispatch, ctx.jumpToDOM, ctx.setSelectedId]);
+  }, [
+    Component,
+    mountFn,
+    ctx.id,
+    ctx.title,
+    ctx.data,
+    ctx.payload,
+    ctx.selectedId,
+    ctx.searchQuery,
+    ctx.expandAllVersion,
+    ctx.collapseAllVersion,
+    ctx.dispatch,
+    ctx.jumpToDOM,
+    ctx.setSelectedId,
+  ]);
 
   if (Component) {
     return (
@@ -73,11 +88,23 @@ function MiniPluginHost({ component: Component, mountFn, ctx, className }: MiniP
 export function App() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedFragmentId, setSelectedFragmentId] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>('dom');
   const [sidebarWidth, setSidebarWidth] = useState(450);
   const [isResizing, setIsResizing] = useState(false);
   const [pluginTick, setPluginTick] = useState(0);
   const [pluginError, setPluginError] = useState<string | null>(null);
+
+  // Stream status & pause/resume
+  const [connStatus, setConnStatus] = useState<'connected' | 'reconnecting'>('reconnecting');
+  const [isPaused, setIsPaused] = useState(false);
+  const isPausedRef = useRef(false);
+  const latestPayloadRef = useRef<Payload | null>(null);
+
+  // Tree search & expand/collapse controls
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandAllVersion, setExpandAllVersion] = useState(0);
+  const [collapseAllVersion, setCollapseAllVersion] = useState(0);
 
   // Profiler State
   const [isProfiling, setIsProfiling] = useState(false);
@@ -90,6 +117,10 @@ export function App() {
   const [zoom, setZoom] = useState(1);
   const [filterStart, setFilterStart] = useState(0);
   const [filterEnd, setFilterEnd] = useState(0);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -114,10 +145,20 @@ export function App() {
   }, [isResizing]);
 
   useEffect(() => {
-    const evtSource = new EventSource("/stream");
+    const evtSource = new EventSource('/stream');
+    evtSource.onopen = () => {
+      setConnStatus('connected');
+    };
+    evtSource.onerror = () => {
+      setConnStatus('reconnecting');
+    };
     evtSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      setPayload(data);
+      setConnStatus('connected');
+      const data: Payload = JSON.parse(event.data);
+      latestPayloadRef.current = data;
+      if (!isPausedRef.current) {
+        setPayload(data);
+      }
     };
     return () => evtSource.close();
   }, []);
@@ -125,6 +166,16 @@ export function App() {
   useEffect(() => {
     return subscribePlugins(() => setPluginTick((t) => t + 1));
   }, []);
+
+  const togglePause = () => {
+    setIsPaused((prev) => {
+      const next = !prev;
+      if (!next && latestPayloadRef.current) {
+        setPayload(latestPayloadRef.current);
+      }
+      return next;
+    });
+  };
 
   const activeExtId = view.startsWith('ext:') ? view.slice(4) : null;
   const activeExt: ExtensionSnapshot | null = activeExtId
@@ -173,6 +224,9 @@ export function App() {
         payload,
         selectedId,
         setSelectedId,
+        searchQuery,
+        expandAllVersion,
+        collapseAllVersion,
         dispatch: dispatchActiveAction,
         jumpToDOM,
         preact,
@@ -183,9 +237,26 @@ export function App() {
     : null;
 
   let selectedDOMNode: any = null;
-  if (selectedId && payload && !view.startsWith('ext:')) {
+  if (selectedId && payload && view === 'dom') {
     selectedDOMNode = findNodeByIdInPayload(payload, selectedId);
   }
+
+  const selectedFragment =
+    view === 'fragments' && payload
+      ? findFragmentByIdInPayload(payload, selectedFragmentId)
+      : null;
+
+  const rootSize =
+    payload?.dom?.rect?.Size ??
+    payload?.dom?.rect?.size ??
+    payload?.fragments?.size ??
+    payload?.fragments?.Size;
+  const rawW = rootSize?.Width ?? rootSize?.width ?? 0;
+  const rawH = rootSize?.Height ?? rootSize?.height ?? 0;
+  const viewport = {
+    width: rawW > 0 ? Math.round(rawW) : 80,
+    height: rawH > 0 ? Math.round(rawH) : 24,
+  };
 
   const downloadDump = () => {
     if (!payload) return;
@@ -200,8 +271,8 @@ export function App() {
 
   // Reconstruct spans from trace events
   const spans = traceEvents ? parseTraceSpans(traceEvents) : [];
-  const minTs = spans.length > 0 ? Math.min(...spans.map(s => s.start)) : 0;
-  const maxTs = spans.length > 0 ? Math.max(...spans.map(s => s.end)) : 0;
+  const minTs = spans.length > 0 ? Math.min(...spans.map((s) => s.start)) : 0;
+  const maxTs = spans.length > 0 ? Math.max(...spans.map((s) => s.end)) : 0;
   const totalDuration = maxTs - minTs;
 
   // Sync zoom and range filters when traceEvents is updated
@@ -232,173 +303,256 @@ export function App() {
     });
 
   return (
-    <div class={`inspector-container ${isResizing ? 'resizing' : ''}`}>
-      <aside class="sidebar" style={{ width: `${sidebarWidth}px` }}>
-        <header class="sidebar-header">
-          <div class="header-top">
-            <div class="view-toggle">
-              <button
-                class={view === 'dom' ? 'active' : ''}
-                onClick={() => setView('dom')}
-              >
-                DOM
-              </button>
-              {(payload?.extensions || []).map((ext) => (
-                <button
-                  key={ext.id}
-                  class={view === `ext:${ext.id}` ? 'active' : ''}
-                  onClick={() => setView(`ext:${ext.id}`)}
-                >
-                  {ext.title}
-                </button>
-              ))}
-              <button
-                class={view === 'fragments' ? 'active' : ''}
-                onClick={() => setView('fragments')}
-              >
-                Fragments
-              </button>
-              <button
-                class={view === 'profiler' ? 'active' : ''}
-                onClick={() => setView('profiler')}
-              >
-                Profiler
-              </button>
-            </div>
-            {view !== 'profiler' && (
-              <button class="icon-btn" onClick={downloadDump} title="Download Dump">
-                ⬇️
-              </button>
-            )}
+    <div class="app-shell">
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <div class="topbar-brand">
+            <span class="brand-icon">🪁</span>
+            <span class="brand-title">Kite DevTools</span>
           </div>
-        </header>
-        <main id="tree">
+          <nav class="topbar-tabs" aria-label="Inspector Views">
+            <button class={view === 'dom' ? 'active' : ''} onClick={() => setView('dom')}>
+              DOM
+            </button>
+            {(payload?.extensions || []).map((ext) => (
+              <button
+                key={ext.id}
+                class={view === `ext:${ext.id}` ? 'active' : ''}
+                onClick={() => setView(`ext:${ext.id}`)}
+              >
+                {ext.title}
+              </button>
+            ))}
+            <button
+              class={view === 'fragments' ? 'active' : ''}
+              onClick={() => setView('fragments')}
+            >
+              Fragments
+            </button>
+            <button
+              class={view === 'profiler' ? 'active' : ''}
+              onClick={() => setView('profiler')}
+            >
+              Profiler
+            </button>
+          </nav>
+        </div>
+        <div class="topbar-controls">
+          <span
+            class={`status-pill ${connStatus === 'connected' ? 'status-connected' : 'status-reconnecting'}`}
+            title={
+              connStatus === 'connected'
+                ? 'Connected to Kite SSE stream'
+                : 'Reconnecting to Kite SSE stream'
+            }
+          >
+            <span class="status-dot" />
+            {connStatus === 'connected' ? 'Connected' : 'Reconnecting'}
+          </span>
+          <button
+            class={`topbar-btn ${isPaused ? 'topbar-btn-paused' : ''}`}
+            onClick={togglePause}
+            title={isPaused ? 'Resume live SSE snapshot updates' : 'Pause live SSE snapshot updates'}
+          >
+            {isPaused ? '▶ Resume' : '⏸ Pause'}
+          </button>
+          <button
+            class="topbar-btn"
+            onClick={downloadDump}
+            disabled={!payload}
+            title="Download JSON snapshot dump"
+          >
+            ⬇️ Dump JSON
+          </button>
+        </div>
+      </header>
+
+      <div class={`inspector-container ${isResizing ? 'resizing' : ''}`}>
+        <aside class="sidebar" style={{ width: `${sidebarWidth}px` }}>
+          {view !== 'profiler' && (
+            <header class="sidebar-header">
+              <div class="tree-filter-bar">
+                <div class="tree-search-wrap">
+                  <input
+                    type="text"
+                    class="tree-search-input"
+                    value={searchQuery}
+                    onInput={(e) => setSearchQuery((e.target as HTMLInputElement).value)}
+                    placeholder="Filter nodes (tag, #id, .class, text)..."
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      class="tree-search-clear"
+                      onClick={() => setSearchQuery('')}
+                      title="Clear filter"
+                      aria-label="Clear filter"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                <div class="tree-expand-controls">
+                  <button
+                    type="button"
+                    class="tree-ctrl-btn"
+                    onClick={() => setExpandAllVersion((v) => v + 1)}
+                    title="Expand All"
+                  >
+                    ⊞ Expand
+                  </button>
+                  <button
+                    type="button"
+                    class="tree-ctrl-btn"
+                    onClick={() => setCollapseAllVersion((v) => v + 1)}
+                    title="Collapse All"
+                  >
+                    ⊟ Collapse
+                  </button>
+                </div>
+              </div>
+            </header>
+          )}
+          <main id="tree">
+            {view === 'profiler' ? (
+              <ProfilerSidebar
+                isProfiling={isProfiling}
+                setIsProfiling={setIsProfiling}
+                traceEvents={traceEvents}
+                setTraceEvents={setTraceEvents}
+                selectedSpan={selectedSpan}
+                setSelectedSpan={setSelectedSpan}
+                errorMsg={errorMsg}
+                setErrorMsg={setErrorMsg}
+                spans={spans}
+                minTs={minTs}
+                maxTs={maxTs}
+                zoom={zoom}
+                setZoom={setZoom}
+                filterStart={filterStart}
+                setFilterStart={setFilterStart}
+                filterEnd={filterEnd}
+                setFilterEnd={setFilterEnd}
+                clearProfile={() => {
+                  setTraceEvents(null);
+                  setSelectedSpan(null);
+                  setHoveredJobId(null);
+                  setErrorMsg(null);
+                  setZoom(1);
+                  setFilterStart(0);
+                  setFilterEnd(0);
+                }}
+              />
+            ) : payload ? (
+              view === 'dom' ? (
+                <Tree
+                  node={payload.dom}
+                  overlays={payload.overlays}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  searchQuery={searchQuery}
+                  expandAllVersion={expandAllVersion}
+                  collapseAllVersion={collapseAllVersion}
+                />
+              ) : view.startsWith('ext:') ? (
+                <div class="ext-sidebar-content">
+                  {pluginError ? (
+                    <div class="empty-msg">{pluginError}</div>
+                  ) : !activePlugin || !miniPluginCtx ? (
+                    <div class="loading">Loading plugin...</div>
+                  ) : activePlugin.Sidebar ? (
+                    <MiniPluginHost
+                      key={activeExt!.id}
+                      component={activePlugin.Sidebar}
+                      ctx={miniPluginCtx}
+                      className="mini-plugin-host mini-plugin-sidebar"
+                    />
+                  ) : activePlugin.renderSidebar ? (
+                    <MiniPluginHost
+                      key={activeExt!.id}
+                      mountFn={activePlugin.renderSidebar}
+                      ctx={miniPluginCtx}
+                      className="mini-plugin-host mini-plugin-sidebar"
+                    />
+                  ) : null}
+                </div>
+              ) : (
+                <FragmentTree
+                  fragment={payload.fragments}
+                  overlayFragments={payload.overlayFragments}
+                  selectedId={selectedFragmentId}
+                  onSelect={setSelectedFragmentId}
+                  searchQuery={searchQuery}
+                  expandAllVersion={expandAllVersion}
+                  collapseAllVersion={collapseAllVersion}
+                />
+              )
+            ) : (
+              <div class="loading">Connecting to engine...</div>
+            )}
+          </main>
+        </aside>
+        <div class="resizer" onMouseDown={() => setIsResizing(true)} />
+        <main id="details">
           {view === 'profiler' ? (
-            <ProfilerSidebar
-              isProfiling={isProfiling}
-              setIsProfiling={setIsProfiling}
-              traceEvents={traceEvents}
-              setTraceEvents={setTraceEvents}
-              selectedSpan={selectedSpan}
-              setSelectedSpan={setSelectedSpan}
-              errorMsg={errorMsg}
-              setErrorMsg={setErrorMsg}
+            <ProfilerFlamechart
               spans={spans}
               minTs={minTs}
-              maxTs={maxTs}
+              spansByTid={spansByTid}
+              sortedTids={sortedTids}
+              hoveredJobId={hoveredJobId}
+              setHoveredJobId={setHoveredJobId}
+              selectedSpan={selectedSpan}
+              setSelectedSpan={setSelectedSpan}
+              isProfiling={isProfiling}
               zoom={zoom}
               setZoom={setZoom}
               filterStart={filterStart}
               setFilterStart={setFilterStart}
               filterEnd={filterEnd}
               setFilterEnd={setFilterEnd}
-              clearProfile={() => {
-                setTraceEvents(null);
-                setSelectedSpan(null);
-                setHoveredJobId(null);
-                setErrorMsg(null);
-                setZoom(1);
-                setFilterStart(0);
-                setFilterEnd(0);
-              }}
             />
-          ) : payload ? (
-            view === 'dom' ? (
-              <Tree
-                node={payload.dom}
-                overlays={payload.overlays}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
+          ) : view.startsWith('ext:') ? (
+            pluginError ? (
+              <div class="details-empty">{pluginError}</div>
+            ) : !activePlugin || !miniPluginCtx ? (
+              <div class="details-empty">Loading plugin...</div>
+            ) : activePlugin.Details ? (
+              <MiniPluginHost
+                key={activeExt!.id}
+                component={activePlugin.Details}
+                ctx={miniPluginCtx}
+                className="mini-plugin-host mini-plugin-details"
               />
-            ) : view.startsWith('ext:') ? (
-              <div class="ext-sidebar-content">
-                {pluginError ? (
-                  <div class="empty-msg">{pluginError}</div>
-                ) : !activePlugin || !miniPluginCtx ? (
-                  <div class="loading">Loading plugin...</div>
-                ) : activePlugin.Sidebar ? (
-                  <MiniPluginHost
-                    key={activeExt!.id}
-                    component={activePlugin.Sidebar}
-                    ctx={miniPluginCtx}
-                    className="mini-plugin-host mini-plugin-sidebar"
-                  />
-                ) : activePlugin.renderSidebar ? (
-                  <MiniPluginHost
-                    key={activeExt!.id}
-                    mountFn={activePlugin.renderSidebar}
-                    ctx={miniPluginCtx}
-                    className="mini-plugin-host mini-plugin-sidebar"
-                  />
-                ) : null}
-              </div>
+            ) : activePlugin.renderDetails ? (
+              <MiniPluginHost
+                key={activeExt!.id}
+                mountFn={activePlugin.renderDetails}
+                ctx={miniPluginCtx}
+                className="mini-plugin-host mini-plugin-details"
+              />
+            ) : activePlugin.render ? (
+              <MiniPluginHost
+                key={activeExt!.id}
+                mountFn={activePlugin.render}
+                ctx={miniPluginCtx}
+                className="mini-plugin-host mini-plugin-full"
+              />
             ) : (
-              <FragmentTree
-                fragment={payload.fragments}
-                overlayFragments={payload.overlayFragments}
-              />
+              <div class="details-empty">No details view available</div>
             )
+          ) : view === 'fragments' ? (
+            <FragmentDetails
+              fragment={selectedFragment?.fragment ?? null}
+              absOrigin={selectedFragment?.absOrigin}
+              isOverlay={selectedFragment?.isOverlay}
+              viewport={viewport}
+            />
           ) : (
-            <div class="loading">Connecting to engine...</div>
+            <Details node={selectedDOMNode} viewport={viewport} />
           )}
         </main>
-      </aside>
-      <div
-        class="resizer"
-        onMouseDown={() => setIsResizing(true)}
-      />
-      <main id="details">
-        {view === 'profiler' ? (
-          <ProfilerFlamechart
-            spans={spans}
-            minTs={minTs}
-            spansByTid={spansByTid}
-            sortedTids={sortedTids}
-            hoveredJobId={hoveredJobId}
-            setHoveredJobId={setHoveredJobId}
-            selectedSpan={selectedSpan}
-            setSelectedSpan={setSelectedSpan}
-            isProfiling={isProfiling}
-            zoom={zoom}
-            setZoom={setZoom}
-            filterStart={filterStart}
-            setFilterStart={setFilterStart}
-            filterEnd={filterEnd}
-            setFilterEnd={setFilterEnd}
-          />
-        ) : view.startsWith('ext:') ? (
-          pluginError ? (
-            <div class="details-empty">{pluginError}</div>
-          ) : !activePlugin || !miniPluginCtx ? (
-            <div class="details-empty">Loading plugin...</div>
-          ) : activePlugin.Details ? (
-            <MiniPluginHost
-              key={activeExt!.id}
-              component={activePlugin.Details}
-              ctx={miniPluginCtx}
-              className="mini-plugin-host mini-plugin-details"
-            />
-          ) : activePlugin.renderDetails ? (
-            <MiniPluginHost
-              key={activeExt!.id}
-              mountFn={activePlugin.renderDetails}
-              ctx={miniPluginCtx}
-              className="mini-plugin-host mini-plugin-details"
-            />
-          ) : activePlugin.render ? (
-            <MiniPluginHost
-              key={activeExt!.id}
-              mountFn={activePlugin.render}
-              ctx={miniPluginCtx}
-              className="mini-plugin-host mini-plugin-full"
-            />
-          ) : (
-            <div class="details-empty">No details view available</div>
-          )
-        ) : (
-          <Details node={selectedDOMNode} />
-        )}
-      </main>
+      </div>
     </div>
   );
 }

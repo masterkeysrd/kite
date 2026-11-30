@@ -3,6 +3,9 @@ package kitex
 import (
 	"fmt"
 	"reflect"
+	"runtime"
+	"strings"
+	"unicode"
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
@@ -15,16 +18,22 @@ type hookDescriptor interface {
 	hookValue() any
 }
 
+type namedHookDescriptor interface {
+	hookName() string
+}
+
 func (c *contextHookState[T]) hookKind() string { return "Context" }
 func (c *contextHookState[T]) hookValue() any   { return c.lastValue }
 
 type HookSnapshot struct {
 	Kind  string `json:"kind"`
+	Name  string `json:"name,omitempty"`
 	Index int    `json:"index"`
 	Value any    `json:"value"`
 }
 
 type VDOMSnapshot struct {
+	Kind        string          `json:"kind,omitempty"`
 	Name        string          `json:"name"`
 	Key         string          `json:"key,omitempty"`
 	Props       any             `json:"props,omitempty"`
@@ -144,12 +153,18 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 	}
 
 	if ci, ok := node.(componentNodeInspector); ok {
+		snap.Kind = "component"
 		hooks := ci.getHooks()
 		for idx, h := range hooks {
 			if hd, ok := h.(hookDescriptor); ok {
 				val := cleanProps(hd.hookValue())
+				var hkName string
+				if nh, ok := h.(namedHookDescriptor); ok {
+					hkName = nh.hookName()
+				}
 				snap.Hooks = append(snap.Hooks, HookSnapshot{
 					Kind:  hd.hookKind(),
+					Name:  hkName,
 					Index: idx,
 					Value: val,
 				})
@@ -181,6 +196,11 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 			}
 		}
 	} else {
+		if ni, ok := node.(nodeInternal); ok && ni.isProvider() {
+			snap.Kind = "provider"
+		} else {
+			snap.Kind = "element"
+		}
 		for _, child := range node.Children() {
 			childSnap := snapshotVDOMNode(eng, child, container, boundsMap, counter)
 			if childSnap != nil {
@@ -200,9 +220,81 @@ func cleanProps(val any) any {
 	return cleanValue(v)
 }
 
+func extractFuncName(v reflect.Value) string {
+	if !v.IsValid() || v.Kind() != reflect.Func || v.IsNil() {
+		return ""
+	}
+	fn := runtime.FuncForPC(v.Pointer())
+	if fn == nil {
+		return ""
+	}
+	return extractFuncNameFromFull(fn.Name())
+}
+
+func extractFuncNameFromFull(full string) string {
+	if idx := strings.LastIndex(full, "/"); idx >= 0 {
+		full = full[idx+1:]
+	}
+	parts := strings.Split(full, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	for _, raw := range parts[1:] {
+		p := strings.TrimSuffix(raw, "-fm")
+		if p == "" ||
+			strings.HasPrefix(p, "func") ||
+			strings.HasPrefix(p, "glob") ||
+			strings.HasPrefix(p, "deferwrap") ||
+			strings.HasPrefix(p, "gowrap") ||
+			isAllDigits(p) {
+			return ""
+		}
+	}
+	last := strings.TrimSuffix(parts[len(parts)-1], "-fm")
+	if !isGoIdentifier(last) {
+		return ""
+	}
+	return last
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func isGoIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		if i == 0 {
+			if !unicode.IsLetter(r) && r != '_' {
+				return false
+			}
+		} else {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func cleanValue(v reflect.Value) any {
 	switch v.Kind() {
-	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+	case reflect.Func:
+		if v.IsNil() {
+			return nil
+		}
+		return "ƒ () {}"
+	case reflect.Chan, reflect.UnsafePointer:
 		return nil
 	case reflect.Pointer:
 		if v.IsNil() {

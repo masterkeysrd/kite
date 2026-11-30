@@ -1,12 +1,12 @@
 import { h, render, Fragment } from 'preact';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
-import { CollapsibleValue } from './components/Details';
+import { CollapsibleValue, PrettyJSON } from './components/Details';
 import { PropertyTable } from './components/PropertyTable';
 import { Tabs } from './components/Tabs';
 
 export const preact = { h, render, Fragment };
 export const hooks = { useState, useEffect, useMemo, useRef, useCallback };
-export const ui = { CollapsibleValue, PropertyTable, Tabs };
+export const ui = { CollapsibleValue, PrettyJSON, PropertyTable, Tabs };
 
 export type TagFactory = (...args: any[]) => any;
 export type TagsKit = Record<string, TagFactory>;
@@ -54,6 +54,9 @@ export interface MiniPluginContext {
   payload: any;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
+  searchQuery?: string;
+  expandAllVersion?: number;
+  collapseAllVersion?: number;
   dispatch: (action: string, params?: any) => Promise<any>;
   jumpToDOM: (domUniqueId: string) => void;
   preact: PreactKit;

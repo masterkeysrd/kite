@@ -93,7 +93,8 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 			kitelog.Info("devtools: inspector hotkey matched", "hotkey", inspectorHotkey)
 			kitelog.Info("devtools: opening floating inspector window")
 			go func() {
-				if err := OpenFloatingInspector(ctx, "http://"+l.Addr().String()); err != nil {
+				url := fmt.Sprintf("http://%s/?v=%d", l.Addr().String(), time.Now().UnixMilli())
+				if err := OpenFloatingInspector(ctx, url); err != nil {
 					kitelog.Warn("devtools: failed to open floating inspector", "err", err)
 				}
 			}()

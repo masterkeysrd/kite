@@ -1,22 +1,93 @@
-import { useState } from 'preact/hooks';
-import { nodeUniqueId } from '../utils';
+import { useState, useEffect, useRef } from 'preact/hooks';
+import { getRectSize, nodeUniqueId } from '../utils';
 
 interface TreeProps {
   node: any;
   overlays?: any[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  searchQuery?: string;
+  expandAllVersion?: number;
+  collapseAllVersion?: number;
 }
 
-export function Tree({ node, overlays, selectedId, onSelect }: TreeProps) {
+function nodeSelfMatches(node: any, q: string): boolean {
+  if (!q) return true;
+  if (!node) return false;
+  if (q.startsWith('#')) {
+    return (node.id ?? '').toLowerCase().includes(q.slice(1));
+  }
+  if (q.startsWith('.')) {
+    return (node.class ?? '').toLowerCase().includes(q.slice(1));
+  }
+  const name = (node.name ?? '').toLowerCase();
+  const id = (node.id ?? '').toLowerCase();
+  const cls = (node.class ?? '').toLowerCase();
+  const text = (node.text ?? '').toLowerCase();
+  return (
+    name.includes(q) ||
+    id.includes(q) ||
+    `#${id}`.includes(q) ||
+    cls.includes(q) ||
+    `.${cls}`.includes(q) ||
+    text.includes(q)
+  );
+}
+
+function nodeSubtreeMatches(node: any, q: string): boolean {
+  if (!q) return true;
+  if (!node) return false;
+  if (nodeSelfMatches(node, q)) return true;
+  if (Array.isArray(node.children)) {
+    return node.children.some((c: any) => nodeSubtreeMatches(c, q));
+  }
+  return false;
+}
+
+export function Tree({
+  node,
+  overlays,
+  selectedId,
+  onSelect,
+  searchQuery = '',
+  expandAllVersion = 0,
+  collapseAllVersion = 0,
+}: TreeProps) {
+  const q = searchQuery.trim().toLowerCase();
+  const domMatches = nodeSubtreeMatches(node, q);
+  const matchingOverlays = (overlays || []).filter((o: any) => nodeSubtreeMatches(o, q));
+
+  if (q && !domMatches && matchingOverlays.length === 0) {
+    return <div class="empty-msg">No nodes match "{searchQuery.trim()}"</div>;
+  }
+
   return (
     <div class="tree-content">
-      <TreeNode node={node} selectedId={selectedId} onSelect={onSelect} depth={0} />
-      {overlays && overlays.length > 0 && (
+      {domMatches && (
+        <TreeNode
+          node={node}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          depth={0}
+          query={q}
+          expandAllVersion={expandAllVersion}
+          collapseAllVersion={collapseAllVersion}
+        />
+      )}
+      {matchingOverlays.length > 0 && (
         <div class="overlays-section">
           <div class="section-title">Overlays</div>
-          {overlays.map((overlay: any) => (
-            <TreeNode key={nodeUniqueId(overlay)} node={overlay} selectedId={selectedId} onSelect={onSelect} depth={0} />
+          {matchingOverlays.map((overlay: any) => (
+            <TreeNode
+              key={nodeUniqueId(overlay)}
+              node={overlay}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              depth={0}
+              query={q}
+              expandAllVersion={expandAllVersion}
+              collapseAllVersion={collapseAllVersion}
+            />
           ))}
         </div>
       )}
@@ -29,42 +100,91 @@ interface TreeNodeProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   depth: number;
+  query: string;
+  expandAllVersion: number;
+  collapseAllVersion: number;
 }
 
-function TreeNode({ node, selectedId, onSelect, depth }: TreeNodeProps) {
+function TreeNode({
+  node,
+  selectedId,
+  onSelect,
+  depth,
+  query,
+  expandAllVersion,
+  collapseAllVersion,
+}: TreeNodeProps) {
   const [expanded, setExpanded] = useState(depth < 2);
+  const prevExpandRef = useRef(expandAllVersion);
+  const prevCollapseRef = useRef(collapseAllVersion);
+
+  useEffect(() => {
+    if (expandAllVersion !== prevExpandRef.current) {
+      prevExpandRef.current = expandAllVersion;
+      setExpanded(true);
+    }
+  }, [expandAllVersion]);
+
+  useEffect(() => {
+    if (collapseAllVersion !== prevCollapseRef.current) {
+      prevCollapseRef.current = collapseAllVersion;
+      setExpanded(false);
+    }
+  }, [collapseAllVersion]);
+
   const id = nodeUniqueId(node);
   const isSelected = selectedId === id;
+  const selfMatches = query ? nodeSelfMatches(node, query) : false;
 
-  const hasChildren = node.children && node.children.length > 0;
+  const allChildren: any[] = Array.isArray(node.children) ? node.children : [];
+  const visibleChildren = query
+    ? allChildren.filter((c) => nodeSubtreeMatches(c, query))
+    : allChildren;
+  const hasChildren = visibleChildren.length > 0;
+  const hasMatchingDescendant =
+    Boolean(query) && allChildren.some((c) => nodeSubtreeMatches(c, query));
+  const isExpanded = hasMatchingDescendant ? true : expanded;
+
+  const { width, height } = getRectSize(node.rect);
 
   return (
     <div class="node-wrapper">
-      <div 
-        class={`node-header ${isSelected ? 'selected' : ''}`} 
+      <div
+        class={`node-header ${isSelected ? 'selected' : ''} ${selfMatches ? 'search-match' : ''}`}
         onClick={() => onSelect(id)}
       >
-        <span 
-          class={`toggle ${hasChildren ? '' : 'hidden'}`} 
-          onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
+        <span
+          class={`toggle ${hasChildren ? '' : 'hidden'}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded(!isExpanded);
+          }}
         >
-          {hasChildren ? (expanded ? '▼' : '▶') : ''}
+          {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
         </span>
         <span class="tag-name">{node.name}</span>
         {node.id && <span class="badge badge-id">#{node.id}</span>}
         {node.class && <span class="badge badge-class">.{node.class}</span>}
         {node.isUA && <span class="badge badge-muted">UA</span>}
+        {width > 0 && height > 0 && (
+          <span class="badge badge-geom">
+            {width}×{height}
+          </span>
+        )}
         {node.text && <span class="text-preview">"{node.text}"</span>}
       </div>
-      {expanded && hasChildren && (
+      {isExpanded && hasChildren && (
         <div class="node-children">
-          {node.children.map((child: any) => (
-            <TreeNode 
-              key={nodeUniqueId(child)} 
-              node={child} 
-              selectedId={selectedId} 
-              onSelect={onSelect} 
-              depth={depth + 1} 
+          {visibleChildren.map((child: any) => (
+            <TreeNode
+              key={nodeUniqueId(child)}
+              node={child}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              depth={depth + 1}
+              query={query}
+              expandAllVersion={expandAllVersion}
+              collapseAllVersion={collapseAllVersion}
             />
           ))}
         </div>

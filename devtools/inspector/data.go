@@ -94,22 +94,23 @@ type BreakTokenSnapshot struct {
 }
 
 type NodeSnapshot struct {
-	Kind        string          `json:"kind"`
-	Name        string          `json:"name"`
-	ID          string          `json:"id,omitempty"`
-	Class       string          `json:"class,omitempty"`
-	IsUA        bool            `json:"isUA,omitempty"`
-	Rect        geom.Rect       `json:"rect"`
-	ScrollX     int             `json:"scrollX,omitempty"`
-	ScrollY     int             `json:"scrollY,omitempty"`
-	Disabled    bool            `json:"disabled,omitempty"`
-	Text        string          `json:"text,omitempty"`
-	TextContent string          `json:"textContent,omitempty"`
-	Computed    *style.Computed `json:"computed,omitempty"`
-	Default     style.Style     `json:"default"`
-	Raw         style.Style     `json:"raw"`
-	Intrinsic   style.Style     `json:"intrinsic"`
-	Children    []*NodeSnapshot `json:"children,omitempty"`
+	Kind        string            `json:"kind"`
+	Name        string            `json:"name"`
+	ID          string            `json:"id,omitempty"`
+	Class       string            `json:"class,omitempty"`
+	IsUA        bool              `json:"isUA,omitempty"`
+	Rect        geom.Rect         `json:"rect"`
+	ScrollX     int               `json:"scrollX,omitempty"`
+	ScrollY     int               `json:"scrollY,omitempty"`
+	Disabled    bool              `json:"disabled,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	TextContent string            `json:"textContent,omitempty"`
+	Computed    *style.Computed   `json:"computed,omitempty"`
+	Default     style.Style       `json:"default"`
+	Raw         style.Style       `json:"raw"`
+	Intrinsic   style.Style       `json:"intrinsic"`
+	Fragment    *FragmentSnapshot `json:"fragment,omitempty"`
+	Children    []*NodeSnapshot   `json:"children,omitempty"`
 }
 
 func (i *Inspector) TakeSnapshot() *InspectorPayload {
@@ -271,6 +272,9 @@ func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]geom.Rect
 		}
 		if rect, ok := boundsMap[ro]; ok {
 			s.Rect = rect
+		}
+		if frag := ro.Fragment(); frag != nil {
+			s.Fragment = i.snapshotFragment(frag, s.Rect.Origin)
 		}
 	}
 	for child := range dom.LayoutChildren(n) {

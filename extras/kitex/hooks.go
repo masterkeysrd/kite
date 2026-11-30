@@ -239,9 +239,16 @@ func (m *memoHookState[T]) hookKind() string {
 	return "Memo"
 }
 
+func (m *memoHookState[T]) hookName() string {
+	if reflect.TypeFor[T]().Kind() == reflect.Func {
+		return extractFuncName(reflect.ValueOf(m.value))
+	}
+	return ""
+}
+
 func (m *memoHookState[T]) hookValue() any {
 	if reflect.TypeFor[T]().Kind() == reflect.Func {
-		return "fn"
+		return "ƒ () {}"
 	}
 	return m.value
 }
@@ -327,9 +334,19 @@ func (e *effectHookState) hookKind() string {
 	return "Effect"
 }
 
+func (e *effectHookState) hookName() string {
+	if e.simpleFn != nil {
+		return extractFuncName(reflect.ValueOf(e.simpleFn))
+	}
+	if e.cleanupFn != nil {
+		return extractFuncName(reflect.ValueOf(e.cleanupFn))
+	}
+	return ""
+}
+
 func (e *effectHookState) hookValue() any {
-	if e.deps == nil {
-		return []any{}
+	if len(e.deps) == 0 {
+		return "ƒ () {}"
 	}
 	return e.deps
 }

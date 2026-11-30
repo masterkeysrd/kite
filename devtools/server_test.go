@@ -327,6 +327,26 @@ func TestInspector_IncludesUAShadowSubtree(t *testing.T) {
 	if !hasUANode {
 		t.Error("expected at least one descendant of <input> to have IsUA=true")
 	}
+	if inputSnap.Fragment == nil {
+		t.Error("expected <input> snapshot to include its layout Fragment")
+	}
+
+	rawJSON, err := json.Marshal(inputSnap)
+	if err != nil {
+		t.Fatalf("failed to marshal inputSnap: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(rawJSON, &decoded); err != nil {
+		t.Fatalf("failed to unmarshal inputSnap JSON: %v", err)
+	}
+	defaultMap, _ := decoded["default"].(map[string]any)
+	if len(defaultMap) == 0 || defaultMap["Width"] != "20px" {
+		t.Errorf("expected input default style to serialize Width='20px', got %v", defaultMap)
+	}
+	intrinsicMap, _ := decoded["intrinsic"].(map[string]any)
+	if len(intrinsicMap) == 0 || intrinsicMap["OverflowX"] == nil {
+		t.Errorf("expected input intrinsic style to serialize OverflowX, got %v", intrinsicMap)
+	}
 }
 
 type miniPluginMockExtension struct {
