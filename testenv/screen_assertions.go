@@ -1,7 +1,9 @@
 package testenv
 
 import (
+	"fmt"
 	"image/color"
+	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend"
@@ -22,6 +24,80 @@ func ExpectScreen(t *testing.T, env *Environment) *ScreenAssertion {
 		t.Fatal("No frame was produced by testenv")
 	}
 	return &ScreenAssertion{t: t, fb: fb}
+}
+
+// Lines returns the lines of the rendered framebuffer with trailing spaces
+// trimmed on each line.
+func (s *ScreenAssertion) Lines() []string {
+	bounds := s.fb.Bounds()
+	lines := make([]string, bounds.Size.Height)
+	for y := range bounds.Size.Height {
+		var sb strings.Builder
+		for x := range bounds.Size.Width {
+			cell := s.fb.CellAt(x+bounds.Origin.X, y+bounds.Origin.Y)
+			content := cell.Content
+			if content == "" {
+				content = " "
+			}
+			sb.WriteString(content)
+		}
+		lines[y] = strings.TrimRight(sb.String(), " ")
+	}
+	return lines
+}
+
+// Text returns the rendered framebuffer as newline-separated lines with trailing
+// spaces trimmed on each line.
+func (s *ScreenAssertion) Text() string {
+	return strings.Join(s.Lines(), "\n")
+}
+
+// ToContainText asserts that the rendered screen text contains expected.
+func (s *ScreenAssertion) ToContainText(expected string, msgs ...any) *ScreenAssertion {
+	s.t.Helper()
+	text := s.Text()
+	if !strings.Contains(text, expected) {
+		suffix := ""
+		if len(msgs) > 0 {
+			suffix = ": " + fmt.Sprint(msgs...)
+		}
+		s.t.Errorf("expected screen to contain %q%s\nScreen:\n%s", expected, suffix, text)
+	}
+	return s
+}
+
+// ToNotContainText asserts that the rendered screen text does not contain unexpected.
+func (s *ScreenAssertion) ToNotContainText(unexpected string, msgs ...any) *ScreenAssertion {
+	s.t.Helper()
+	text := s.Text()
+	if strings.Contains(text, unexpected) {
+		suffix := ""
+		if len(msgs) > 0 {
+			suffix = ": " + fmt.Sprint(msgs...)
+		}
+		s.t.Errorf("expected screen NOT to contain %q%s\nScreen:\n%s", unexpected, suffix, text)
+	}
+	return s
+}
+
+// ToHaveLine asserts that row exists in the rendered framebuffer and equals
+// expected (ignoring trailing spaces).
+func (s *ScreenAssertion) ToHaveLine(row int, expected string, msgs ...any) *ScreenAssertion {
+	s.t.Helper()
+	lines := s.Lines()
+	suffix := ""
+	if len(msgs) > 0 {
+		suffix = ": " + fmt.Sprint(msgs...)
+	}
+	if row < 0 || row >= len(lines) {
+		s.t.Errorf("expected row %d to be in range [0, %d)%s", row, len(lines), suffix)
+		return s
+	}
+	want := strings.TrimRight(expected, " ")
+	if lines[row] != want {
+		s.t.Errorf("expected line %d to be %q, got %q%s\nScreen:\n%s", row, want, lines[row], suffix, strings.Join(lines, "\n"))
+	}
+	return s
 }
 
 // CellAssertion scopes assertions to a specific cell coordinate.

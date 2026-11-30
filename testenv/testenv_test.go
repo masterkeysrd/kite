@@ -1,7 +1,9 @@
 package testenv_test
 
 import (
+	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/testenv"
 )
@@ -235,4 +238,198 @@ func TestByID(t *testing.T) {
 			t.Errorf("expected failure mentioning actual type, got failed=%v msg=%q", spy.failed, spy.message)
 		}
 	})
+}
+
+func TestTextQueriesAndOverlays(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+
+	root := element.Box().WithID("root")
+	header := element.Box().WithID("header").AddChild(
+		element.Span("Increment Counter").WithID("sub-match"),
+	)
+	btn := element.Button("  Increment  ").WithID("exact-match")
+	second := element.Span("Counter: 0").WithID("counter")
+
+	root.AddChild(header)
+	root.AddChild(btn)
+	root.AddChild(second)
+	env.Mount(root)
+
+	overlay := element.Box().WithID("modal").AddChild(
+		element.Span("Overlay Notice").WithID("overlay-text"),
+	)
+	env.ShowOverlay(overlay, 10)
+	env.Flush()
+
+	// QueryAllByText returns deepest matches with exact trimmed matches first.
+	all := env.QueryAllByText("Increment")
+	if len(all) != 2 {
+		t.Fatalf("expected 2 deepest matches for 'Increment', got %d", len(all))
+	}
+	if all[0].ID() != "exact-match" {
+		t.Errorf("expected exact match first, got %q", all[0].ID())
+	}
+	if all[1].ID() != "sub-match" {
+		t.Errorf("expected substring match second, got %q", all[1].ID())
+	}
+
+	// QueryByText returns the highest-ranked match.
+	if got := env.QueryByText("Increment"); got == nil || got.ID() != "exact-match" {
+		t.Errorf("QueryByText('Increment') = %v, want exact-match", got)
+	}
+
+	// GetByText finds elements inside active overlays too.
+	ovEl := env.GetByText(t, "Overlay Notice")
+	if ovEl.ID() != "overlay-text" {
+		t.Errorf("GetByText('Overlay Notice') = %q, want overlay-text", ovEl.ID())
+	}
+
+	// GetAllByText returns all matching elements.
+	counters := env.GetAllByText(t, "Counter")
+	if len(counters) != 2 {
+		t.Errorf("expected 2 matches for 'Counter', got %d", len(counters))
+	}
+
+	// Empty text matches only elements with empty TextContent.
+	emptyBox := element.Box().WithID("empty-box")
+	root.AddChild(emptyBox)
+	env.Flush()
+	if got := env.QueryByText(""); got == nil || got.ID() != "empty-box" {
+		t.Errorf("QueryByText('') = %v, want empty-box", got)
+	}
+
+	// Regex queries.
+	re := regexp.MustCompile(`Counter:\s+\d+`)
+	if got := env.GetByTextMatch(t, re); got.ID() != "counter" {
+		t.Errorf("GetByTextMatch = %q, want counter", got.ID())
+	}
+	if got := env.QueryByTextMatch(regexp.MustCompile(`does-not-exist`)); got != nil {
+		t.Errorf("expected nil for non-matching regex, got %v", got)
+	}
+
+	// Failure paths via spyTB.
+	spy := &spyTB{TB: t}
+	_ = env.GetByText(spy, "missing text")
+	if !spy.failed || !strings.Contains(spy.message, "missing text") {
+		t.Errorf("expected GetByText failure for missing text, got failed=%v msg=%q", spy.failed, spy.message)
+	}
+
+	spyAll := &spyTB{TB: t}
+	_ = env.GetAllByText(spyAll, "missing text")
+	if !spyAll.failed {
+		t.Errorf("expected GetAllByText failure for missing text")
+	}
+
+	spyRe := &spyTB{TB: t}
+	_ = env.GetByTextMatch(spyRe, regexp.MustCompile(`missing`))
+	if !spyRe.failed {
+		t.Errorf("expected GetByTextMatch failure for missing pattern")
+	}
+}
+
+func TestFindByText(t *testing.T) {
+	t.Run("resolves async update", func(t *testing.T) {
+		env := testenv.New(t, 80, 24)
+		root := element.Box().WithID("root").AddChild(element.Span("Loading..."))
+		env.Mount(root)
+		env.Flush()
+
+		go func() {
+			time.Sleep(15 * time.Millisecond)
+			env.Engine.Scheduler().QueueMacrotask(func() {
+				root.AddChild(element.Span("Ready!").WithID("ready"))
+			})
+		}()
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		el, err := env.FindByText(ctx, "Ready!")
+		if err != nil {
+			t.Fatalf("FindByText failed: %v", err)
+		}
+		if el.ID() != "ready" {
+			t.Errorf("expected element 'ready', got %q", el.ID())
+		}
+	})
+
+	t.Run("returns error on context timeout", func(t *testing.T) {
+		env := testenv.New(t, 80, 24)
+		env.Mount(element.Box().AddChild(element.Span("Still here")))
+		env.Flush()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+
+		el, err := env.FindByText(ctx, "Never appears")
+		if err == nil {
+			t.Fatalf("expected timeout error, got element %v", el)
+		}
+	})
+}
+
+func TestElementClicks(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+
+	var clicks atomic.Int32
+	btn := element.Button("Press Me").WithID("press-btn")
+	btn.OnEvent(event.EventClick, func(e event.Event) {
+		clicks.Add(1)
+	})
+
+	root := element.Box().AddChild(btn)
+	env.Mount(root)
+
+	// ClickElement works even before an explicit Flush().
+	env.ClickElement(btn)
+	if clicks.Load() != 1 {
+		t.Fatalf("expected 1 click after ClickElement, got %d", clicks.Load())
+	}
+
+	env.ClickByText(t, "Press Me")
+	if clicks.Load() != 2 {
+		t.Fatalf("expected 2 clicks after ClickByText, got %d", clicks.Load())
+	}
+
+	env.ClickByID(t, "press-btn")
+	if clicks.Load() != 3 {
+		t.Fatalf("expected 3 clicks after ClickByID, got %d", clicks.Load())
+	}
+
+	// Nil element is a no-op.
+	env.ClickElement(nil)
+
+	// Missing ID fails tb.
+	spy := &spyTB{TB: t}
+	env.ClickByID(spy, "no-such-id")
+	if !spy.failed {
+		t.Errorf("expected ClickByID to fail for missing ID")
+	}
+}
+
+func TestScreenTextAssertions(t *testing.T) {
+	env := testenv.New(t, 20, 4)
+
+	root := element.Box().Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn))
+	root.AddChild(element.Span("Line Zero"))
+	root.AddChild(element.Span("Line One"))
+	env.Mount(root)
+	env.Flush()
+
+	sa := testenv.ExpectScreen(t, env)
+	lines := sa.Lines()
+	if len(lines) != 4 {
+		t.Fatalf("expected 4 lines, got %d", len(lines))
+	}
+	if lines[0] != "Line Zero" || lines[1] != "Line One" {
+		t.Errorf("unexpected lines: %#v", lines)
+	}
+	if !strings.Contains(sa.Text(), "Line Zero\nLine One") {
+		t.Errorf("unexpected Text(): %q", sa.Text())
+	}
+
+	sa.ToContainText("Line Zero").
+		ToNotContainText("Missing").
+		ToHaveLine(0, "Line Zero   ").
+		ToHaveLine(1, "Line One")
 }
