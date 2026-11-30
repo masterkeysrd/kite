@@ -157,6 +157,8 @@ func TestBackend_Mock_ThreadSafety(t *testing.T) {
 			b.InsertAbove(buf)
 			_ = b.InsertedAboveCount()
 			_ = b.AllInsertedAbove()
+			_ = b.InsertedAboveSinceClearCount()
+			_ = b.InsertedAboveSinceClear()
 		}
 	})
 
@@ -295,4 +297,182 @@ func TestBackend_Mock_SetProgressBarStates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func makeLabelledBuffer(label string) *backend.Buffer {
+	buf := backend.NewBuffer(10, 1)
+	buf.Set(0, 0, backend.Cell{Content: label, Width: 1})
+	return buf
+}
+
+func bufferLabels(bufs []*backend.Buffer) []string {
+	labels := make([]string, len(bufs))
+	for i, buf := range bufs {
+		labels[i] = buf.CellAt(0, 0).Content
+	}
+	return labels
+}
+
+func TestBackend_Mock_InsertedAboveSinceClear(t *testing.T) {
+	t.Parallel()
+
+	t.Run("before any clear", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		if got := b.InsertedAboveSinceClearCount(); got != 0 {
+			t.Fatalf("initial InsertedAboveSinceClearCount = %d, want 0", got)
+		}
+		if got := b.InsertedAboveSinceClear(); len(got) != 0 {
+			t.Fatalf("initial len(InsertedAboveSinceClear) = %d, want 0", len(got))
+		}
+
+		b.InsertAbove(makeLabelledBuffer("A"))
+		b.InsertAbove(makeLabelledBuffer("B"))
+
+		if got := b.InsertedAboveSinceClearCount(); got != 2 {
+			t.Fatalf("InsertedAboveSinceClearCount = %d, want 2", got)
+		}
+		if got := bufferLabels(b.InsertedAboveSinceClear()); len(got) != 2 || got[0] != "A" || got[1] != "B" {
+			t.Fatalf("InsertedAboveSinceClear labels = %v, want [A B]", got)
+		}
+		if got := b.InsertedAboveCount(); got != 2 {
+			t.Fatalf("InsertedAboveCount = %d, want 2", got)
+		}
+	})
+
+	t.Run("after clear with no new insertions", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		b.InsertAbove(makeLabelledBuffer("A"))
+		b.InsertAbove(makeLabelledBuffer("B"))
+		b.Clear()
+
+		if got := b.InsertedAboveSinceClearCount(); got != 0 {
+			t.Fatalf("after Clear, InsertedAboveSinceClearCount = %d, want 0", got)
+		}
+		if got := b.InsertedAboveSinceClear(); len(got) != 0 {
+			t.Fatalf("after Clear, len(InsertedAboveSinceClear) = %d, want 0", len(got))
+		}
+		if got := b.InsertedAboveCount(); got != 2 {
+			t.Fatalf("after Clear, InsertedAboveCount = %d, want 2", got)
+		}
+		if got := bufferLabels(b.AllInsertedAbove()); len(got) != 2 || got[0] != "A" || got[1] != "B" {
+			t.Fatalf("after Clear, AllInsertedAbove labels = %v, want [A B]", got)
+		}
+	})
+
+	t.Run("after clear with new insertions", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		b.InsertAbove(makeLabelledBuffer("A"))
+		b.InsertAbove(makeLabelledBuffer("B"))
+		b.Clear()
+		b.InsertAbove(makeLabelledBuffer("C"))
+		b.InsertAboveForFrame(makeLabelledBuffer("D"))
+
+		if got := b.InsertedAboveSinceClearCount(); got != 2 {
+			t.Fatalf("InsertedAboveSinceClearCount = %d, want 2", got)
+		}
+		if got := bufferLabels(b.InsertedAboveSinceClear()); len(got) != 2 || got[0] != "C" || got[1] != "D" {
+			t.Fatalf("InsertedAboveSinceClear labels = %v, want [C D]", got)
+		}
+		if got := b.InsertedAboveCount(); got != 4 {
+			t.Fatalf("InsertedAboveCount = %d, want 4", got)
+		}
+		if got := bufferLabels(b.AllInsertedAbove()); len(got) != 4 || got[0] != "A" || got[1] != "B" || got[2] != "C" || got[3] != "D" {
+			t.Fatalf("AllInsertedAbove labels = %v, want [A B C D]", got)
+		}
+	})
+
+	t.Run("multiple clears", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		b.Clear()
+		if got := b.InsertedAboveSinceClearCount(); got != 0 {
+			t.Fatalf("after initial Clear, InsertedAboveSinceClearCount = %d, want 0", got)
+		}
+
+		b.InsertAbove(makeLabelledBuffer("A"))
+		b.Clear()
+		b.Clear()
+		if got := b.InsertedAboveSinceClearCount(); got != 0 {
+			t.Fatalf("after consecutive Clears, InsertedAboveSinceClearCount = %d, want 0", got)
+		}
+
+		b.InsertAbove(makeLabelledBuffer("B"))
+		b.InsertAbove(makeLabelledBuffer("C"))
+		b.Clear()
+		b.InsertAbove(makeLabelledBuffer("D"))
+
+		if got := b.InsertedAboveSinceClearCount(); got != 1 {
+			t.Fatalf("InsertedAboveSinceClearCount = %d, want 1", got)
+		}
+		if got := bufferLabels(b.InsertedAboveSinceClear()); len(got) != 1 || got[0] != "D" {
+			t.Fatalf("InsertedAboveSinceClear labels = %v, want [D]", got)
+		}
+		if got := b.InsertedAboveCount(); got != 4 {
+			t.Fatalf("InsertedAboveCount = %d, want 4", got)
+		}
+	})
+
+	t.Run("returns fresh slice copy", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		b.InsertAbove(makeLabelledBuffer("A"))
+		b.Clear()
+		b.InsertAbove(makeLabelledBuffer("B"))
+
+		got := b.InsertedAboveSinceClear()
+		if len(got) != 1 {
+			t.Fatalf("len(got) = %d, want 1", len(got))
+		}
+		got[0] = nil
+
+		again := b.InsertedAboveSinceClear()
+		if len(again) != 1 || again[0] == nil || again[0].CellAt(0, 0).Content != "B" {
+			t.Fatalf("mutating returned slice affected internal state: %+v", again)
+		}
+	})
+
+	t.Run("concurrent clear and insert safety", func(t *testing.T) {
+		t.Parallel()
+		b := mock.New(80, 24)
+
+		var wg sync.WaitGroup
+		const iterations = 100
+
+		wg.Go(func() {
+			for range iterations {
+				b.InsertAbove(makeLabelledBuffer("X"))
+			}
+		})
+		wg.Go(func() {
+			for range iterations {
+				b.Clear()
+			}
+		})
+		wg.Go(func() {
+			for range iterations {
+				since := b.InsertedAboveSinceClear()
+				sinceCount := b.InsertedAboveSinceClearCount()
+				all := b.AllInsertedAbove()
+				if len(since) > len(all) {
+					t.Errorf("len(since)=%d > len(all)=%d", len(since), len(all))
+				}
+				if sinceCount < 0 {
+					t.Errorf("negative sinceCount=%d", sinceCount)
+				}
+			}
+		})
+
+		wg.Wait()
+		if got := b.InsertedAboveCount(); got != iterations {
+			t.Fatalf("InsertedAboveCount = %d, want %d", got, iterations)
+		}
+	})
 }

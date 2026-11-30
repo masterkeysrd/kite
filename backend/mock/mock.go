@@ -130,6 +130,8 @@ type Backend struct {
 	// InsertedAbove stores buffers inserted above the inline frame.
 	InsertedAbove []*backend.Buffer
 
+	insertedAboveClearMark int
+
 	current *backend.Buffer
 
 	frameWaiters map[chan FrameRecord]struct{}
@@ -474,10 +476,11 @@ func (b *Backend) IsInline() bool {
 	return b.Inline
 }
 
-// Clear clears the simulated screen and increments ClearCalls.
+// Clear clears the simulated screen, records the scrollback mark, and increments ClearCalls.
 func (b *Backend) Clear() {
 	b.mu.Lock()
 	b.ClearCalls++
+	b.insertedAboveClearMark = len(b.InsertedAbove)
 	b.mu.Unlock()
 	fmt.Fprint(&b.Output, ansi.EraseEntireScreen+ansi.EraseEntireDisplay+ansi.CursorHomePosition)
 }
@@ -514,6 +517,27 @@ func (b *Backend) AllInsertedAbove() []*backend.Buffer {
 	res := make([]*backend.Buffer, len(b.InsertedAbove))
 	copy(res, b.InsertedAbove)
 	return res
+}
+
+// InsertedAboveSinceClear returns a copy of the slice of buffers inserted
+// above since the most recent Clear() call (or all inserted buffers if Clear
+// has not been called).
+func (b *Backend) InsertedAboveSinceClear() []*backend.Buffer {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	mark := min(b.insertedAboveClearMark, len(b.InsertedAbove))
+	res := make([]*backend.Buffer, len(b.InsertedAbove)-mark)
+	copy(res, b.InsertedAbove[mark:])
+	return res
+}
+
+// InsertedAboveSinceClearCount returns the number of buffers inserted above
+// since the most recent Clear() call.
+func (b *Backend) InsertedAboveSinceClearCount() int {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	mark := min(b.insertedAboveClearMark, len(b.InsertedAbove))
+	return len(b.InsertedAbove) - mark
 }
 
 // LastFrame returns the most recently completed frame, or a zero FrameRecord
