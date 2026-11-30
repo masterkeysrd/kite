@@ -158,3 +158,21 @@ func TestTableFragmentBuilder_GetCellShift(t *testing.T) {
 		}
 	})
 }
+
+func TestTableFragmentBuilder_EqualShrinkableColumns(t *testing.T) {
+	colMinMax := []MinMaxSizes{
+		{Min: 0, Max: 20},
+		{Min: 0, Max: 20},
+	}
+	colPercent := []float32{-1, -1}
+
+	node := &mockNode{style: &style.Computed{Display: style.DisplayTable}}
+	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
+	builder := NewTableFragmentBuilder(node, space)
+	defer ReleaseTableFragmentBuilder(builder)
+
+	widths := builder.distributeTableWidth(colMinMax, colPercent, 20)
+	if widths[0] != 10 || widths[1] != 10 {
+		t.Errorf("expected equal shrinkable columns [10, 10], got %v", widths)
+	}
+}

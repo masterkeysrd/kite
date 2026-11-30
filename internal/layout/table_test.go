@@ -376,3 +376,393 @@ func TestTableLayout_ColSpanBorderCollapse(t *testing.T) {
 		t.Errorf("spanning cell X offset expected 0, got %d", row2Frag.Children[0].Offset.X)
 	}
 }
+
+func extractLineText(lineBox *Fragment) string {
+	var out string
+	for _, link := range lineBox.Children {
+		for _, c := range link.Fragment.Text {
+			out += string(c.Bytes)
+		}
+	}
+	return out
+}
+
+func TestTableLayout_ShrinkableTD_OverflowHiddenEllipsis(t *testing.T) {
+	linkSiblings := func(nodes ...Node) Node {
+		for i := 0; i < len(nodes)-1; i++ {
+			switch n := nodes[i].(type) {
+			case *mockTableCellNode:
+				n.nextSibling = nodes[i+1]
+			case *mockNode:
+				n.nextSibling = nodes[i+1]
+			}
+		}
+		if len(nodes) > 0 {
+			return nodes[0]
+		}
+		return nil
+	}
+
+	for _, tc := range []struct {
+		name       string
+		whiteSpace style.WhiteSpace
+		tableWidth style.Dimension
+	}{
+		{name: "WhiteSpaceNoWrap_Percent100", whiteSpace: style.WhiteSpaceNoWrap, tableWidth: style.Percent(100)},
+		{name: "WhiteSpacePre_Percent100", whiteSpace: style.WhiteSpacePre, tableWidth: style.Percent(100)},
+		{name: "WhiteSpaceNoWrap_TableAuto", whiteSpace: style.WhiteSpaceNoWrap, tableWidth: style.Auto},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixedText := &mockTextNode{
+				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				data:     "Status",
+			}
+			fixedCell := &mockTableCellNode{
+				mockNode: mockNode{
+					style:      &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(6)},
+					firstChild: fixedText,
+				},
+			}
+
+			longText := &mockTextNode{
+				mockNode: mockNode{
+					style: &style.Computed{
+						Display:    style.DisplayInline,
+						WhiteSpace: tc.whiteSpace,
+					},
+				},
+				data: "A very long description that overflows",
+			}
+			shrinkCell := &mockTableCellNode{
+				mockNode: mockNode{
+					style: &style.Computed{
+						Display:      style.DisplayTableCell,
+						Width:        style.Auto,
+						WhiteSpace:   tc.whiteSpace,
+						OverflowX:    style.OverflowHidden,
+						OverflowY:    style.OverflowHidden,
+						TextOverflow: style.TextOverflowEllipsis,
+					},
+					firstChild: longText,
+				},
+			}
+
+			row := &mockNode{
+				style:      &style.Computed{Display: style.DisplayTableRow},
+				firstChild: linkSiblings(fixedCell, shrinkCell),
+			}
+			table := &mockNode{
+				style: &style.Computed{
+					Display: style.DisplayTable,
+					Width:   tc.tableWidth,
+					Height:  style.Auto,
+				},
+				firstChild: row,
+			}
+
+			// Narrow space: width 20 -> col0=6, col1=14.
+			narrowSpace := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
+			if tc.tableWidth.Kind() == style.KindPercent {
+				narrowSpace = BuildChildSpace(table, geometry.Size{Width: 20, Height: 10}, geometry.Size{Width: 20, Height: 10}, narrowSpace)
+			}
+			frag := (&TableAlgorithm{}).Layout(nil, table, narrowSpace)
+
+			if frag.Size.Width != 20 {
+				t.Fatalf("expected narrow table width 20, got %d", frag.Size.Width)
+			}
+
+			rowFrag := frag.Children[0].Fragment.Children[0].Fragment
+			c0Frag := rowFrag.Children[0].Fragment
+			c1Frag := rowFrag.Children[1].Fragment
+
+			if c0Frag.Size.Width != 6 {
+				t.Errorf("expected fixed col width 6, got %d", c0Frag.Size.Width)
+			}
+			if c1Frag.Size.Width != 14 {
+				t.Errorf("expected shrinkable col width 14, got %d", c1Frag.Size.Width)
+			}
+			if len(c1Frag.Children) != 1 {
+				t.Fatalf("expected 1 line box in shrinkable cell, got %d", len(c1Frag.Children))
+			}
+			gotText := extractLineText(c1Frag.Children[0].Fragment)
+			wantText := "A very long d…"
+			if gotText != wantText {
+				t.Errorf("expected ellipsized text %q, got %q", wantText, gotText)
+			}
+		})
+	}
+}
+
+func TestTableLayout_ShrinkableTD_MinWidthPolicy(t *testing.T) {
+	linkSiblings := func(nodes ...Node) Node {
+		for i := 0; i < len(nodes)-1; i++ {
+			switch n := nodes[i].(type) {
+			case *mockTableCellNode:
+				n.nextSibling = nodes[i+1]
+			case *mockNode:
+				n.nextSibling = nodes[i+1]
+			}
+		}
+		if len(nodes) > 0 {
+			return nodes[0]
+		}
+		return nil
+	}
+
+	// Subtest 1: MinWidth(0) makes TD shrinkable even with OverflowVisible.
+	t.Run("MinWidthZero_Ellipsizes", func(t *testing.T) {
+		c0 := &mockTableCellNode{
+			mockNode: mockNode{
+				style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(5)},
+			},
+		}
+		c1 := &mockTableCellNode{
+			mockNode: mockNode{
+				style: &style.Computed{
+					Display:      style.DisplayTableCell,
+					Width:        style.Auto,
+					MinWidth:     style.Cells(0),
+					WhiteSpace:   style.WhiteSpaceNoWrap,
+					TextOverflow: style.TextOverflowEllipsis,
+				},
+				firstChild: &mockTextNode{
+					mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+					data:     "1234567890ABCDEFGHIJ",
+				},
+			},
+		}
+		row := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(c0, c1)}
+		table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)}, firstChild: row}
+
+		space := NewConstraintSpaceBuilder(geometry.Size{Width: 15, Height: 10}).
+			SetContainerSpace(geometry.Size{Width: 15, Height: 10}).
+			SetIsFixedInlineSize(true).
+			ToConstraintSpace()
+		frag := (&TableAlgorithm{}).Layout(nil, table, space)
+
+		if frag.Size.Width != 15 {
+			t.Fatalf("expected table width 15, got %d", frag.Size.Width)
+		}
+		c1Frag := frag.Children[0].Fragment.Children[0].Fragment.Children[1].Fragment
+		if c1Frag.Size.Width != 10 {
+			t.Fatalf("expected col 1 width 10, got %d", c1Frag.Size.Width)
+		}
+		if got := extractLineText(c1Frag.Children[0].Fragment); got != "123456789…" {
+			t.Errorf("expected %q, got %q", "123456789…", got)
+		}
+	})
+
+	// Subtest 2: Explicit MinWidth(10) prevents shrinking below 10.
+	t.Run("MinWidthFloor_Respected", func(t *testing.T) {
+		c0 := &mockTableCellNode{
+			mockNode: mockNode{
+				style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(8)},
+			},
+		}
+		c1 := &mockTableCellNode{
+			mockNode: mockNode{
+				style: &style.Computed{
+					Display:      style.DisplayTableCell,
+					Width:        style.Auto,
+					MinWidth:     style.Cells(10),
+					WhiteSpace:   style.WhiteSpaceNoWrap,
+					OverflowX:    style.OverflowHidden,
+					TextOverflow: style.TextOverflowEllipsis,
+				},
+				firstChild: &mockTextNode{
+					mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+					data:     "1234567890ABCDEFGHIJ",
+				},
+			},
+		}
+		row := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(c0, c1)}
+		table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)}, firstChild: row}
+
+		space := NewConstraintSpaceBuilder(geometry.Size{Width: 12, Height: 10}).
+			SetContainerSpace(geometry.Size{Width: 12, Height: 10}).
+			SetIsFixedInlineSize(true).
+			ToConstraintSpace()
+		frag := (&TableAlgorithm{}).Layout(nil, table, space)
+
+		// Minimum table width is 8 + 10 = 18.
+		if frag.Size.Width != 18 {
+			t.Fatalf("expected table width floored at 18, got %d", frag.Size.Width)
+		}
+		c1Frag := frag.Children[0].Fragment.Children[0].Fragment.Children[1].Fragment
+		if c1Frag.Size.Width != 10 {
+			t.Errorf("expected col 1 floored at MinWidth 10, got %d", c1Frag.Size.Width)
+		}
+	})
+}
+
+func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
+	linkSiblings := func(nodes ...Node) Node {
+		for i := 0; i < len(nodes)-1; i++ {
+			switch n := nodes[i].(type) {
+			case *mockTableCellNode:
+				n.nextSibling = nodes[i+1]
+			case *mockNode:
+				n.nextSibling = nodes[i+1]
+			}
+		}
+		if len(nodes) > 0 {
+			return nodes[0]
+		}
+		return nil
+	}
+
+	// Col 0: "ID" with SingleBorder -> width 4 (2 + 2 borders).
+	c0 := &mockTableCellNode{
+		mockNode: mockNode{
+			style: &style.Computed{
+				Display: style.DisplayTableCell,
+				Border:  style.Border{Edges: style.EdgeAll(true)},
+			},
+			firstChild: &mockTextNode{
+				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				data:     "ID",
+			},
+		},
+	}
+	// Col 1: SingleBorder + Padding(Left:1, Right:1) -> chromeWidth=4.
+	c1 := &mockTableCellNode{
+		mockNode: mockNode{
+			style: &style.Computed{
+				Display:      style.DisplayTableCell,
+				Border:       style.Border{Edges: style.EdgeAll(true)},
+				Padding:      style.EdgeValues[int]{Left: 1, Right: 1},
+				WhiteSpace:   style.WhiteSpaceNoWrap,
+				OverflowX:    style.OverflowHidden,
+				TextOverflow: style.TextOverflowEllipsis,
+			},
+			firstChild: &mockTextNode{
+				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				data:     "Very long description text",
+			},
+		},
+	}
+
+	row := &mockNode{
+		style:      &style.Computed{Display: style.DisplayTableRow},
+		firstChild: linkSiblings(c0, c1),
+	}
+	table := &mockNode{
+		style: &style.Computed{
+			Display: style.DisplayTable,
+			Width:   style.Percent(100),
+			Border:  style.Border{Edges: style.EdgeAll(true)},
+		},
+		firstChild: row,
+	}
+
+	// Table width 20:
+	// LeftEdgeOverlap=true, RightEdgeOverlap=true, ColJunctionOverlap[0]=true.
+	// col0 width = 4, col1 width = 17 (since 4 + 17 - 1 junction = 20).
+	// col1 contentWidth = 17 - 4 (border+padding) = 13 -> "Very long de…".
+	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).
+		SetContainerSpace(geometry.Size{Width: 20, Height: 10}).
+		SetIsFixedInlineSize(true).
+		ToConstraintSpace()
+	frag := (&TableAlgorithm{}).Layout(nil, table, space)
+
+	if frag.Size.Width != 20 {
+		t.Fatalf("expected table width 20, got %d", frag.Size.Width)
+	}
+
+	rowFrag := frag.Children[0].Fragment.Children[0].Fragment
+	c0Link := rowFrag.Children[0]
+	c1Link := rowFrag.Children[1]
+
+	if c0Link.Fragment.Size.Width != 4 {
+		t.Errorf("expected col 0 width 4, got %d", c0Link.Fragment.Size.Width)
+	}
+	if c1Link.Offset.X != 3 {
+		t.Errorf("expected col 1 X offset 3 (border collapse), got %d", c1Link.Offset.X)
+	}
+	if c1Link.Fragment.Size.Width != 17 {
+		t.Errorf("expected col 1 width 17, got %d", c1Link.Fragment.Size.Width)
+	}
+	if got := extractLineText(c1Link.Fragment.Children[0].Fragment); got != "Very long de…" {
+		t.Errorf("expected ellipsized text %q, got %q", "Very long de…", got)
+	}
+}
+
+func TestTableLayout_ShrinkableTD_ColSpan(t *testing.T) {
+	linkSiblings := func(nodes ...Node) Node {
+		for i := 0; i < len(nodes)-1; i++ {
+			switch n := nodes[i].(type) {
+			case *mockTableCellNode:
+				n.nextSibling = nodes[i+1]
+			case *mockNode:
+				n.nextSibling = nodes[i+1]
+			}
+		}
+		if len(nodes) > 0 {
+			return nodes[0]
+		}
+		return nil
+	}
+
+	c11 := &mockTableCellNode{
+		mockNode: mockNode{
+			style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(6), Border: style.Border{Edges: style.EdgeAll(true)}},
+		},
+	}
+	c12 := &mockTableCellNode{
+		mockNode: mockNode{
+			style: &style.Computed{
+				Display:      style.DisplayTableCell,
+				Border:       style.Border{Edges: style.EdgeAll(true)},
+				WhiteSpace:   style.WhiteSpaceNoWrap,
+				OverflowX:    style.OverflowHidden,
+				TextOverflow: style.TextOverflowEllipsis,
+			},
+			firstChild: &mockTextNode{
+				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				data:     "Long column two",
+			},
+		},
+	}
+	row1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(c11, c12)}
+
+	spanCell := &mockTableCellNode{
+		mockNode: mockNode{
+			style: &style.Computed{
+				Display:      style.DisplayTableCell,
+				Border:       style.Border{Edges: style.EdgeAll(true)},
+				WhiteSpace:   style.WhiteSpaceNoWrap,
+				OverflowX:    style.OverflowHidden,
+				TextOverflow: style.TextOverflowEllipsis,
+			},
+			firstChild: &mockTextNode{
+				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				data:     "A very long spanning footer that must also shrink",
+			},
+		},
+		colSpan: 2,
+	}
+	row2 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: spanCell}
+
+	table := &mockNode{
+		style:      &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)},
+		firstChild: linkSiblings(row1, row2),
+	}
+
+	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).
+		SetContainerSpace(geometry.Size{Width: 20, Height: 10}).
+		SetIsFixedInlineSize(true).
+		ToConstraintSpace()
+	frag := (&TableAlgorithm{}).Layout(nil, table, space)
+
+	if frag.Size.Width != 20 {
+		t.Fatalf("expected table width 20, got %d", frag.Size.Width)
+	}
+	spanFrag := frag.Children[0].Fragment.Children[1].Fragment.Children[0].Fragment
+	if spanFrag.Size.Width != 20 {
+		t.Fatalf("expected spanning cell width 20, got %d", spanFrag.Size.Width)
+	}
+	// Inner width is 20 - 2 (borders) = 18 -> 17 chars + "…".
+	if got := extractLineText(spanFrag.Children[0].Fragment); got != "A very long spann…" {
+		t.Errorf("expected ellipsized spanning text %q, got %q", "A very long spann…", got)
+	}
+}

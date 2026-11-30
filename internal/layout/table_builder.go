@@ -179,7 +179,7 @@ func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
 	for _, row := range b.grid.Rows {
 		for _, cell := range row.Cells {
 			if cell.ColSpan == 1 {
-				minMax := IntrinsicMinMaxSizes(ctx, cell.Node)
+				minMax := effectiveCellMinMax(ctx, cell.Node)
 				b.colMinMax[cell.ColStart].Encompass(minMax)
 			}
 		}
@@ -218,9 +218,47 @@ func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
 	}
 }
 
+// effectiveCellMinMax computes the cell's MinMaxSizes for table column sizing.
+// Flexible cells (non-KindCells Width) may shrink to their chrome width (borders,
+// padding, reserved scrollbars) when MinWidth is an explicit KindCells value or
+// when MinWidth is Auto and OverflowX is non-visible, matching CSS Flexbox/Table
+// shrinkability so TextOverflowEllipsis works natively on TD.
+func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
+	minMax := IntrinsicMinMaxSizes(ctx, cell)
+	comp := cell.Style()
+	if comp == nil {
+		return minMax
+	}
+
+	if comp.Width.Kind() == style.KindCells {
+		if comp.MinWidth.Kind() == style.KindCells {
+			minW := comp.MinWidth.CellsValue()
+			if minW > minMax.Min {
+				minMax.Min = minW
+				minMax.Max = max(minMax.Max, minW)
+			}
+		}
+		return minMax
+	}
+
+	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
+	decor := ResolveDecorations(cell, hasScrollbarX, hasScrollbarY)
+	chromeWidth := decor.Insets.Left + decor.Insets.Right
+
+	if comp.MinWidth.Kind() == style.KindCells {
+		minW := max(comp.MinWidth.CellsValue(), chromeWidth)
+		minMax.Min = minW
+		minMax.Max = max(minMax.Max, minW)
+	} else if comp.MinWidth.Kind() == style.KindAuto && comp.OverflowX != style.OverflowVisible {
+		minMax.Min = chromeWidth
+	}
+
+	return minMax
+}
+
 // DistributeSpan handles the complex math of stretching minimum widths across multiple columns.
 func (b *TableFragmentBuilder) DistributeSpan(ctx *Context, cell Node, colIndex int, colSpan int) {
-	minMax := IntrinsicMinMaxSizes(ctx, cell)
+	minMax := effectiveCellMinMax(ctx, cell)
 
 	currentMin := 0
 	currentMax := 0
@@ -518,11 +556,12 @@ func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, col
 	contentPhase := totalMax - totalMin
 	if contentPhase >= extra {
 		// Not enough room for full content-max — distribute proportionally.
+		totalExtra := extra
 		for i, m := range colMinMax {
 			maxDiff := m.Max - m.Min
-			if maxDiff > 0 {
-				portion := int(math.Round(float64(extra) * float64(maxDiff) / float64(contentPhase)))
-				added := min(portion, maxDiff)
+			if maxDiff > 0 && extra > 0 {
+				portion := int(math.Round(float64(totalExtra) * float64(maxDiff) / float64(contentPhase)))
+				added := min(portion, min(maxDiff, extra))
 				widths[i] += added
 				extra -= added
 			}
