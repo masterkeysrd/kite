@@ -174,11 +174,13 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Kitex hooks (UseState, StateSetter, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `extras/kitex/context.go`, `extras/kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `extras/kitex/memo.go`, `extras/kitex/component.go` |
-| **Global state store & subscriber API** | `extras/kites/store.go`, `extras/kites/subscribe.go` |
+| **Global state store & subscriber API** | `extras/kites/store.go`, `extras/kites/subscribe.go`, `extras/kites/devtools.go` |
 | **Kites global state integration hooks & context** | `extras/kites/hooks.go`, `extras/kites/context.go` |
+| **Kites DevTools mini-plugin (`kitesdt`)** | `extras/kites/kitesdt/bridge.go`, `extras/kites/kitesdt/plugin.js` |
 | **Stack Navigation component & interfaces** | `extras/flight/flight.go`, `extras/flight/stack.go` |
 | **Navigation context & hooks** | `extras/flight/hooks.go` |
-| **Wind query cache client, lifecycle (`Close`, `CancelQueries`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go` |
+| **Wind query cache client, lifecycle (`Close`, `CancelQueries`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go`, `extras/wind/devtools.go` |
+| **Wind DevTools mini-plugin (`winddt`)** | `extras/wind/winddt/bridge.go`, `extras/wind/winddt/plugin.js` |
 | **Wind optional value wrapper (`Optional[T]`)** | `extras/wind/optional.go` |
 | **Wind query hook (`Use`)** | `extras/wind/query.go` |
 | **Wind stream hook & config (`UseStream`, `Stream`, `Latest`, `RefetchMode`)** | `extras/wind/stream.go` |
