@@ -192,7 +192,19 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Fatalf("failed reading plugin.js response body: %v", err)
 	}
 	body := string(bodyBytes)
-	for _, want := range []string{"registerPlugin", "Sidebar", "Details", "clear_history", "revert", "reset"} {
+	for _, want := range []string{
+		"registerPlugin",
+		"Sidebar",
+		"Details",
+		"clear_history",
+		"revert",
+		"reset",
+		"@@INIT",
+		"Diff",
+		"State",
+		"Raw",
+		"Time-Travel Here",
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected plugin.js to contain %q", want)
 		}
