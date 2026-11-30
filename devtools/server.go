@@ -102,7 +102,7 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 	if last != nil {
 		ch <- last
 	}
-	if s.eng != nil && s.eng.Scheduler() != nil {
+	if s.eng != nil {
 		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
 		s.eng.RequestFrame()
 	}
@@ -258,7 +258,7 @@ func (s *DevToolsServer) handleExtensionAction(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if s.eng != nil && s.eng.Scheduler() != nil {
+	if s.eng != nil {
 		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
 		s.eng.RequestFrame()
 	} else {
