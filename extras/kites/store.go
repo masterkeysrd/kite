@@ -5,20 +5,21 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unsafe"
 )
 
 // Store holds the state of type T and manages subscribers to changes.
 // It is fully thread-safe and can be used both inside and outside the kitex VDOM tree.
 type Store[T any] struct {
-	mu              sync.RWMutex
-	state           T
-	initial         T
-	needsClone      bool
-	subscribers     map[uint64]func(newVal T, oldVal T)
-	actionListeners map[uint64]func(action string, newVal T, oldVal T)
-	nextSubID       uint64
+	mu                  sync.RWMutex
+	state               T
+	initial             T
+	needsClone          bool
+	subscribers         map[uint64]func(newVal T, oldVal T)
+	actionListeners     map[uint64]func(action string, newVal T, oldVal T)
+	actionListenerCount atomic.Int32
+	nextSubID           uint64
 }
 
 // Create initializes a new Store with the given initial state.
@@ -68,7 +69,10 @@ func (s *Store[T]) Set(updater func(T) T) {
 	if updater == nil {
 		return
 	}
-	action := extractSetActionName(updater)
+	var action string
+	if s.actionListenerCount.Load() > 0 {
+		action = extractSetActionName(updater)
+	}
 
 	s.mu.Lock()
 	oldState := s.state
@@ -99,7 +103,10 @@ func (s *Store[T]) Update(mutators ...func(*T)) {
 		return
 	}
 
-	action := extractMutatorsActionName(mutators)
+	var action string
+	if s.actionListenerCount.Load() > 0 {
+		action = extractMutatorsActionName(mutators)
+	}
 
 	s.mu.Lock()
 	oldState := s.state
@@ -127,14 +134,10 @@ func (s *Store[T]) Action(mutators ...func(*T)) func() {
 	}
 }
 
-type boundMutator[T any, A any] struct {
-	method func(*T, A)
-	arg    A
-}
-
-func (b *boundMutator[T, A]) apply(s *T) {
-	b.method(s, b.arg)
-}
+var (
+	boundProbeMu   sync.Mutex
+	boundProbeName string
+)
 
 // Bind curries a 1-argument state method func(*T, A) (or helper function) with arg
 // into a func(*T) mutator while preserving the original method name for DevTools tracking.
@@ -142,19 +145,14 @@ func Bind[T any, A any](method func(*T, A), arg A) func(*T) {
 	if method == nil {
 		return nil
 	}
-	holder := &boundMutator[T, A]{
-		method: method,
-		arg:    arg,
+	name := extractCallableName(method)
+	return func(s *T) {
+		if s == nil {
+			boundProbeName = name
+			return
+		}
+		method(s, arg)
 	}
-	fn := holder.apply
-	if name := extractCallableName(method); name != "" {
-		ptr := funcDataPtr(fn)
-		boundActionNames.Store(ptr, name)
-		runtime.AddCleanup(holder, func(p uintptr) {
-			boundActionNames.Delete(p)
-		}, ptr)
-	}
-	return fn
 }
 
 // Action curries a 1-argument state method func(*T, A) against store s, returning
@@ -251,23 +249,26 @@ func (s *Store[T]) SubscribeAction(listener func(action string, newVal T, oldVal
 	id := s.nextSubID
 	s.nextSubID++
 	s.actionListeners[id] = listener
+	s.actionListenerCount.Store(int32(len(s.actionListeners)))
 
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.actionListeners, id)
+		s.actionListenerCount.Store(int32(len(s.actionListeners)))
 	}
 }
 
-var boundActionNames sync.Map // map[uintptr]string
-
-type eface struct {
-	typ  unsafe.Pointer
-	data unsafe.Pointer
-}
-
-func funcDataPtr(fn any) uintptr {
-	return uintptr((*eface)(unsafe.Pointer(&fn)).data)
+func isBoundMutatorFunc(fn any) bool {
+	rv := reflect.ValueOf(fn)
+	if !rv.IsValid() || rv.Kind() != reflect.Func || rv.IsNil() {
+		return false
+	}
+	rf := runtime.FuncForPC(rv.Pointer())
+	if rf == nil {
+		return false
+	}
+	return strings.Contains(rf.Name(), "/extras/kites.Bind[")
 }
 
 func extractSetActionName[T any](updater func(T) T) string {
@@ -283,11 +284,16 @@ func extractMutatorsActionName[T any](mutators []func(*T)) string {
 		if m == nil {
 			continue
 		}
-		if name, ok := boundActionNames.Load(funcDataPtr(m)); ok {
-			if s, _ := name.(string); s != "" {
-				names = append(names, s)
-				continue
+		if isBoundMutatorFunc(m) {
+			boundProbeMu.Lock()
+			boundProbeName = ""
+			m(nil)
+			name := boundProbeName
+			boundProbeMu.Unlock()
+			if name != "" {
+				names = append(names, name)
 			}
+			continue
 		}
 		if name := extractCallableName(m); name != "" {
 			names = append(names, name)

@@ -34,7 +34,6 @@ type trackedStore struct {
 	name     string
 	typeName string
 	store    kites.InspectableStore
-	setTyped func(raw any) error
 
 	mu        sync.RWMutex
 	unsub     func()
@@ -204,14 +203,6 @@ func Track[T any](name string, store *kites.Store[T]) {
 		name:     name,
 		typeName: typeName,
 		store:    store,
-		setTyped: func(raw any) error {
-			typed, ok := raw.(T)
-			if !ok {
-				return fmt.Errorf("kitesdt: expected state of type %s, got %T", typeName, raw)
-			}
-			store.SetState(typed)
-			return nil
-		},
 	}
 
 	defaultRegistry.byPtr[ptr] = entry
@@ -339,7 +330,7 @@ func (k *kitesExtension) HandleAction(_ *engine.Engine, action string, params js
 		if err != nil {
 			return nil, err
 		}
-		if err := entry.setTyped(raw); err != nil {
+		if err := entry.store.SetStateAny(raw); err != nil {
 			return nil, err
 		}
 		return map[string]any{"storeId": p.StoreID, "seq": p.Seq, "action": "revert"}, nil
