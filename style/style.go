@@ -1,6 +1,7 @@
 package style
 
 import (
+	"encoding/json"
 	"image/color"
 	"slices"
 
@@ -1618,4 +1619,145 @@ func equalPseudoRules(a, b []PseudoRule) bool {
 		}
 	}
 	return true
+}
+
+// MarshalJSON serializes only the explicitly set properties of Style.
+func (s Style) MarshalJSON() ([]byte, error) {
+	m := make(map[string]any)
+	if s.display.IsSet() {
+		m["Display"] = s.display.Value()
+	}
+	if s.listStyleType.IsSet() {
+		m["ListStyleType"] = s.listStyleType.Value()
+	}
+	if s.flexDirection.IsSet() {
+		m["FlexDirection"] = s.flexDirection.Value()
+	}
+	if s.flexWrap.IsSet() {
+		m["FlexWrap"] = s.flexWrap.Value()
+	}
+	if s.justifyContent.IsSet() {
+		m["JustifyContent"] = s.justifyContent.Value()
+	}
+	if s.alignItems.IsSet() {
+		m["AlignItems"] = s.alignItems.Value()
+	}
+	if s.alignContent.IsSet() {
+		m["AlignContent"] = s.alignContent.Value()
+	}
+	if s.alignSelf.IsSet() {
+		m["AlignSelf"] = s.alignSelf.Value()
+	}
+	if s.gap.IsSet() {
+		m["Gap"] = s.gap.Value()
+	}
+	if s.flex.IsSet() {
+		m["Flex"] = s.flex.Value()
+	}
+	if s.order.IsSet() {
+		m["Order"] = s.order.Value()
+	}
+	if s.gridTemplateColumns.IsSet() {
+		m["GridTemplateColumns"] = s.gridTemplateColumns.Value()
+	}
+	if s.gridTemplateRows.IsSet() {
+		m["GridTemplateRows"] = s.gridTemplateRows.Value()
+	}
+	if s.gridColumnGap.IsSet() {
+		m["GridColumnGap"] = s.gridColumnGap.Value()
+	}
+	if s.gridRowGap.IsSet() {
+		m["GridRowGap"] = s.gridRowGap.Value()
+	}
+	if s.gridColumn.IsSet() {
+		m["GridColumn"] = s.gridColumn.Value()
+	}
+	if s.gridRow.IsSet() {
+		m["GridRow"] = s.gridRow.Value()
+	}
+	if s.width.IsSet() {
+		m["Width"] = s.width.Value()
+	}
+	if s.height.IsSet() {
+		m["Height"] = s.height.Value()
+	}
+	if s.minWidth.IsSet() {
+		m["MinWidth"] = s.minWidth.Value()
+	}
+	if s.maxWidth.IsSet() {
+		m["MaxWidth"] = s.maxWidth.Value()
+	}
+	if s.minHeight.IsSet() {
+		m["MinHeight"] = s.minHeight.Value()
+	}
+	if s.maxHeight.IsSet() {
+		m["MaxHeight"] = s.maxHeight.Value()
+	}
+	if s.padding.IsSet() {
+		m["Padding"] = s.padding.Value()
+	}
+	if s.margin.IsSet() {
+		m["Margin"] = s.margin.Value()
+	}
+	if s.border.IsSet() {
+		m["Border"] = s.border.Value()
+	}
+	if s.foreground.IsSet() {
+		m["Foreground"] = s.foreground.Value()
+	}
+	if s.background.IsSet() {
+		m["Background"] = s.background.Value()
+	}
+	if s.bold.IsSet() {
+		m["Bold"] = s.bold.Value()
+	}
+	if s.italic.IsSet() {
+		m["Italic"] = s.italic.Value()
+	}
+	if s.underline.IsSet() {
+		m["Underline"] = s.underline.Value()
+	}
+	if s.strikethrough.IsSet() {
+		m["Strikethrough"] = s.strikethrough.Value()
+	}
+	if s.reverse.IsSet() {
+		m["Reverse"] = s.reverse.Value()
+	}
+	if s.selectionForeground.IsSet() {
+		m["SelectionForeground"] = s.selectionForeground.Value()
+	}
+	if s.selectionBackground.IsSet() {
+		m["SelectionBackground"] = s.selectionBackground.Value()
+	}
+	if s.textAlign.IsSet() {
+		m["TextAlign"] = s.textAlign.Value()
+	}
+	if s.textWrap.IsSet() {
+		m["TextWrap"] = s.textWrap.Value()
+	}
+	if s.textOverflow.IsSet() {
+		m["TextOverflow"] = s.textOverflow.Value()
+	}
+	if s.whiteSpace.IsSet() {
+		m["WhiteSpace"] = s.whiteSpace.Value()
+	}
+	if s.wordBreak.IsSet() {
+		m["WordBreak"] = s.wordBreak.Value()
+	}
+	if s.overflowWrap.IsSet() {
+		m["OverflowWrap"] = s.overflowWrap.Value()
+	}
+	if s.overflowX.IsSet() {
+		m["OverflowX"] = s.overflowX.Value()
+	}
+	if s.overflowY.IsSet() {
+		m["OverflowY"] = s.overflowY.Value()
+	}
+	if s.scrollbar.IsSet() {
+		m["Scrollbar"] = s.scrollbar.Value()
+	}
+	if s.cursor.IsSet() {
+		m["Cursor"] = s.cursor.Value()
+	}
+	return json.Marshal(m)
 }

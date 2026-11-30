@@ -1,5 +1,11 @@
 package style
 
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
 // DimensionKind identifies which variant of [Dimension] is active.
 type DimensionKind uint8
 
@@ -68,3 +74,74 @@ func (d Dimension) PercentValue() float32 { return d.percent }
 // FrValue returns the fractional value. Only valid when Kind() == KindFr;
 // returns 0 otherwise.
 func (d Dimension) FrValue() float32 { return d.fr }
+
+// String returns a human-readable representation of the dimension.
+func (d Dimension) String() string {
+	switch d.kind {
+	case KindAuto:
+		return "auto"
+	case KindCells:
+		return fmt.Sprintf("%dpx", d.cells)
+	case KindPercent:
+		return fmt.Sprintf("%g%%", d.percent)
+	case KindContent:
+		return "content"
+	case KindFr:
+		return fmt.Sprintf("%gfr", d.fr)
+	case KindMaxContent:
+		return "max-content"
+	default:
+		return "auto"
+	}
+}
+
+// MarshalJSON serializes Dimension as a human-readable string (e.g. "auto", "20px", "100%", "1fr", "content", "max-content").
+func (d Dimension) MarshalJSON() ([]byte, error) {
+	return json.Marshal(d.String())
+}
+
+// UnmarshalJSON parses a Dimension from its string or object JSON representation.
+func (d *Dimension) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "null" || trimmed == "{}" {
+		*d = Auto
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		*d = Auto
+		return nil
+	}
+	switch s {
+	case "", "auto":
+		*d = Auto
+	case "content":
+		*d = Content
+	case "max-content":
+		*d = MaxContent
+	default:
+		if strings.HasSuffix(s, "px") {
+			var n int
+			if _, err := fmt.Sscanf(s, "%dpx", &n); err == nil {
+				*d = Cells(n)
+				return nil
+			}
+		}
+		if strings.HasSuffix(s, "%") {
+			var pct float32
+			if _, err := fmt.Sscanf(s, "%f%%", &pct); err == nil {
+				*d = Percent(pct)
+				return nil
+			}
+		}
+		if strings.HasSuffix(s, "fr") {
+			var fr float32
+			if _, err := fmt.Sscanf(s, "%ffr", &fr); err == nil {
+				*d = Fr(fr)
+				return nil
+			}
+		}
+		*d = Auto
+	}
+	return nil
+}
