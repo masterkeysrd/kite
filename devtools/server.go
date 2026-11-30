@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
@@ -47,6 +48,17 @@ func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 
 func (s *DevToolsServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+		// If a stale Service Worker registered by another app on this port
+		// intercepts "/" and serves its cached HTML shell requesting "/assets/*.js",
+		// serve a self-healing JS module that unregisters the rogue Service Worker,
+		// clears Cache Storage for this origin, and reloads into Kite DevTools.
+		if strings.HasSuffix(r.URL.Path, ".js") {
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+			w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
+			w.Write([]byte(`(async function(){try{if('serviceWorker' in navigator){const regs=await navigator.serviceWorker.getRegistrations();for(const r of regs){await r.unregister();}}if('caches' in window){const keys=await caches.keys();for(const k of keys){await caches.delete(k);}}}catch(e){}if(!window.__kiteSwCleared){window.__kiteSwCleared=true;window.location.reload();}})();`))
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}

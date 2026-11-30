@@ -60,10 +60,10 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 		srv.SetupRoutes(mux)
 
 		kitelog.Info("devtools: starting inspector server", "requestedAddr", opts.ServerAddr)
-		l, err := net.Listen("tcp", opts.ServerAddr)
+		l, err := listenExclusiveLoopback(opts.ServerAddr)
 		if err != nil {
 			kitelog.Warn("devtools: requested address failed, trying random port", "addr", opts.ServerAddr, "err", err)
-			l, err = net.Listen("tcp", "127.0.0.1:0")
+			l, err = net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
 				return nil, fmt.Errorf("devtools: failed to find any available port: %w", err)
 			}
@@ -103,4 +103,23 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 	}
 
 	return insp, nil
+}
+
+// listenExclusiveLoopback ensures no process (such as Docker listening on IPv6
+// *:port) is already accepting connections on either IPv4 (127.0.0.1) or IPv6 ([::1])
+// for the requested port before binding on 127.0.0.1.
+func listenExclusiveLoopback(addr string) (net.Listener, error) {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return net.Listen("tcp", addr)
+	}
+	if port != "" && port != "0" {
+		for _, probe := range []string{"127.0.0.1:" + port, "[::1]:" + port} {
+			if conn, dialErr := net.DialTimeout("tcp", probe, 25*time.Millisecond); dialErr == nil {
+				_ = conn.Close()
+				return nil, fmt.Errorf("port %s is already in use on %s", port, probe)
+			}
+		}
+	}
+	return net.Listen("tcp4", "127.0.0.1:"+port)
 }
