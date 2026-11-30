@@ -1,13 +1,21 @@
 package element
 
 import (
+	"strings"
+	"unicode/utf8"
+
 	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/rivo/uniseg"
 )
+
+// DefaultPasswordMask is the default masking glyph used when password mode is
+// enabled without an explicit custom mask rune.
+const DefaultPasswordMask = '•'
 
 // uaInputDiv is the inner UA block element inside the Input host's shadow
 // subtree. It has Width:MaxContent so the block algorithm does not constrain
@@ -79,6 +87,9 @@ type InputElement struct {
 	placeholder      string
 	placeholderStyle style.Style
 	disabled         bool
+	mask             rune
+	password         bool
+	lastSyncedMask   rune
 
 	// uaPlaceholder is the element showing the placeholder text.
 	// Created lazily when needed.
@@ -146,6 +157,9 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 
 	// Initialise the shared text-control base.
 	inp.InitTextControlBase(inp, uaInnerDiv, buf, false /* single-line */, inp.syncText)
+	inp.toDisplayOffsetFn = inp.realToDisplayOffset
+	inp.fromDisplayOffsetFn = inp.displayToRealOffset
+	inp.isMaskedFn = inp.isMasked
 
 	// Attach the UA shadow subtree.
 	//
@@ -199,6 +213,48 @@ func (inp *InputElement) WithPlaceholderStyle(s style.Style) *InputElement {
 	return inp
 }
 
+// WithMask sets a custom mask rune used to obscure displayed input text and
+// returns the InputElement. Passing 0 clears the custom mask rune.
+func (inp *InputElement) WithMask(r rune) *InputElement {
+	if r < 0 || !utf8.ValidRune(r) {
+		r = 0
+	}
+	prev := inp.effectiveMask()
+	inp.mask = r
+	if inp.effectiveMask() != prev {
+		inp.lastRenderedVersion = -1
+		inp.lastSyncedOffset = -1
+		inp.syncText()
+	}
+	return inp
+}
+
+// Mask returns the active mask rune, or 0 if masking is disabled.
+// When password mode is enabled without a custom mask rune, it returns
+// DefaultPasswordMask ('•').
+func (inp *InputElement) Mask() rune {
+	return inp.effectiveMask()
+}
+
+// WithPassword enables or disables password display mode and returns the
+// InputElement. When enabled without an explicit mask rune, DefaultPasswordMask
+// ('•') is used to obscure displayed text.
+func (inp *InputElement) WithPassword(enabled bool) *InputElement {
+	prev := inp.effectiveMask()
+	inp.password = enabled
+	if inp.effectiveMask() != prev {
+		inp.lastRenderedVersion = -1
+		inp.lastSyncedOffset = -1
+		inp.syncText()
+	}
+	return inp
+}
+
+// Password reports whether password display mode is enabled.
+func (inp *InputElement) Password() bool {
+	return inp.password
+}
+
 // Name returns the form control name.
 func (inp *InputElement) Name() string {
 	return inp.name
@@ -226,6 +282,8 @@ func (inp *InputElement) OnChange(fn func(string)) *InputElement {
 func (inp *InputElement) SetValue(v string) *InputElement {
 	inp.buf = text.NewBuffer(v)
 	inp.lastSyncedVersion = -1
+	inp.lastRenderedVersion = -1
+	inp.lastSyncedOffset = -1
 	inp.syncText()
 	return inp
 }
@@ -265,12 +323,14 @@ func (inp *InputElement) syncText() {
 	inp.needsScrollIntoView = true
 
 	val := inp.buf.Value()
+	effMask := inp.effectiveMask()
 
-	// Only rebuild shadow DOM if the content actually changed.
+	// Only rebuild shadow DOM if the content or active mask actually changed.
 	v := inp.buf.Version()
-	if v != inp.lastSyncedVersion {
-		inp.uaText.SetData(val)
+	if v != inp.lastSyncedVersion || effMask != inp.lastSyncedMask {
+		inp.uaText.SetData(maskString(val, effMask))
 		inp.lastSyncedVersion = v
+		inp.lastSyncedMask = effMask
 
 		if d := internaldom.AsDirty(inp.uaInputDivEl); d != nil {
 			d.MarkNeedsSync()
@@ -330,4 +390,102 @@ func (inp *InputElement) Disabled(v bool) *InputElement {
 
 func (inp *InputElement) CursorState() cursor.State {
 	return inp.TextControlBase.CursorState()
+}
+
+func (inp *InputElement) effectiveMask() rune {
+	if inp.mask != 0 {
+		return inp.mask
+	}
+	if inp.password {
+		return DefaultPasswordMask
+	}
+	return 0
+}
+
+func (inp *InputElement) isMasked() bool {
+	return inp.effectiveMask() != 0
+}
+
+func (inp *InputElement) realToDisplayOffset(realOffset int) int {
+	return realToDisplayByteOffset(inp.buf.Value(), inp.effectiveMask(), realOffset)
+}
+
+func (inp *InputElement) displayToRealOffset(displayOffset int) int {
+	return displayToRealByteOffset(inp.buf.Value(), inp.effectiveMask(), displayOffset)
+}
+
+func maskString(realText string, maskRune rune) string {
+	if maskRune == 0 || realText == "" {
+		return realText
+	}
+	return strings.Repeat(string(maskRune), uniseg.GraphemeClusterCount(realText))
+}
+
+func realToDisplayByteOffset(realText string, maskRune rune, realOffset int) int {
+	if realOffset <= 0 {
+		return 0
+	}
+	if maskRune == 0 {
+		if realOffset > len(realText) {
+			return len(realText)
+		}
+		return realOffset
+	}
+	maskLen := utf8.RuneLen(maskRune)
+	if maskLen <= 0 {
+		return 0
+	}
+
+	remaining := realText
+	state := -1
+	realPos := 0
+	dispPos := 0
+	for len(remaining) > 0 {
+		var cluster string
+		cluster, remaining, _, state = uniseg.FirstGraphemeClusterInString(remaining, state)
+		if realOffset <= realPos {
+			return dispPos
+		}
+		clusterLen := len(cluster)
+		if realOffset < realPos+clusterLen {
+			return dispPos
+		}
+		realPos += clusterLen
+		dispPos += maskLen
+	}
+	return dispPos
+}
+
+func displayToRealByteOffset(realText string, maskRune rune, dispOffset int) int {
+	if dispOffset <= 0 {
+		return 0
+	}
+	if maskRune == 0 {
+		if dispOffset > len(realText) {
+			return len(realText)
+		}
+		return dispOffset
+	}
+	maskLen := utf8.RuneLen(maskRune)
+	if maskLen <= 0 {
+		return 0
+	}
+
+	remaining := realText
+	state := -1
+	realPos := 0
+	dispPos := 0
+	for len(remaining) > 0 {
+		var cluster string
+		cluster, remaining, _, state = uniseg.FirstGraphemeClusterInString(remaining, state)
+		if dispOffset <= dispPos {
+			return realPos
+		}
+		if dispOffset < dispPos+maskLen {
+			return realPos
+		}
+		realPos += len(cluster)
+		dispPos += maskLen
+	}
+	return len(realText)
 }

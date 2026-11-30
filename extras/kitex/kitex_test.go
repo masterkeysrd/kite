@@ -2031,3 +2031,88 @@ func BenchmarkBox_Style(b *testing.B) {
 		_ = Box.Style(s, c1, c2)
 	}
 }
+
+func TestInputProps_MaskAndPassword(t *testing.T) {
+	doc := dom.NewDocument()
+	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
+
+	getUAText := func(inp *element.InputElement) string {
+		uaRoot := dom.UARoot(inp)
+		uaDiv := uaRoot.FirstChild()
+		for c := uaDiv.FirstChild(); c != nil; c = c.NextSibling() {
+			if tn, ok := c.(dom.TextNode); ok {
+				return tn.Data()
+			}
+		}
+		return ""
+	}
+
+	// 1. Mount with Password: true
+	Render(Input(InputProps{
+		ID:       "pwd",
+		Name:     "password",
+		Value:    "secret",
+		Password: true,
+	}), container)
+
+	realInp := container.FirstChild().(*element.InputElement)
+	if !realInp.Password() {
+		t.Error("expected Password() == true on mount")
+	}
+	if realInp.Mask() != element.DefaultPasswordMask {
+		t.Errorf("expected Mask() == %q, got %q", element.DefaultPasswordMask, realInp.Mask())
+	}
+	if realInp.Value() != "secret" {
+		t.Errorf("expected Value() == %q, got %v", "secret", realInp.Value())
+	}
+	if got := getUAText(realInp); got != "••••••" {
+		t.Errorf("expected UA text %q, got %q", "••••••", got)
+	}
+
+	// 2. Update to custom Mask: '*' while keeping Password: true
+	Render(Input(InputProps{
+		ID:       "pwd",
+		Name:     "password",
+		Value:    "secret",
+		Password: true,
+		Mask:     '*',
+	}), container)
+
+	if realInp.Mask() != '*' {
+		t.Errorf("expected Mask() == '*', got %q", realInp.Mask())
+	}
+	if got := getUAText(realInp); got != "******" {
+		t.Errorf("expected UA text %q, got %q", "******", got)
+	}
+
+	// 3. Clear custom Mask back to 0 while keeping Password: true -> reverts to '•'
+	Render(Input(InputProps{
+		ID:       "pwd",
+		Name:     "password",
+		Value:    "secret",
+		Password: true,
+		Mask:     0,
+	}), container)
+
+	if realInp.Mask() != element.DefaultPasswordMask {
+		t.Errorf("expected Mask() == %q, got %q", element.DefaultPasswordMask, realInp.Mask())
+	}
+	if got := getUAText(realInp); got != "••••••" {
+		t.Errorf("expected UA text %q, got %q", "••••••", got)
+	}
+
+	// 4. Toggle Password off -> unmasked
+	Render(Input(InputProps{
+		ID:       "pwd",
+		Name:     "password",
+		Value:    "secret",
+		Password: false,
+	}), container)
+
+	if realInp.Password() || realInp.Mask() != 0 {
+		t.Errorf("expected unmasked state, got Password=%v Mask=%q", realInp.Password(), realInp.Mask())
+	}
+	if got := getUAText(realInp); got != "secret" {
+		t.Errorf("expected UA text %q, got %q", "secret", got)
+	}
+}

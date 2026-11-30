@@ -74,6 +74,28 @@ type TextControlBase[T Element] struct {
 
 	// onChange is invoked on user-initiated buffer edits (never programmatic SetValue).
 	onChange func(string)
+
+	toDisplayOffsetFn   func(int) int
+	fromDisplayOffsetFn func(int) int
+	isMaskedFn          func() bool
+}
+
+func (b *TextControlBase[T]) bufferToDisplayOffset(offset int) int {
+	if b.toDisplayOffsetFn != nil {
+		return b.toDisplayOffsetFn(offset)
+	}
+	return offset
+}
+
+func (b *TextControlBase[T]) displayToBufferOffset(offset int) int {
+	if b.fromDisplayOffsetFn != nil {
+		return b.fromDisplayOffsetFn(offset)
+	}
+	return offset
+}
+
+func (b *TextControlBase[T]) isMasked() bool {
+	return b.isMaskedFn != nil && b.isMaskedFn()
 }
 
 func (b *TextControlBase[T]) emitInput() {
@@ -158,6 +180,9 @@ func (b *TextControlBase[T]) SelectionRange() (int, int) {
 
 // SelectedText returns the text currently covered by the local selection.
 func (b *TextControlBase[T]) SelectedText() string {
+	if b.isMasked() {
+		return ""
+	}
 	if b.selectionStart == b.selectionEnd {
 		return ""
 	}
@@ -201,7 +226,8 @@ func (b *TextControlBase[T]) CursorState() cursor.State {
 		if d := b.host.OwnerDocument(); d != nil {
 			if v := d.DefaultView(); v != nil {
 				// Use the View to find cell coordinates for the current buffer offset.
-				pos, ok := v.GetCaretPosition(b.ContentElement, b.buf.ByteOffset())
+				displayOffset := b.bufferToDisplayOffset(b.buf.ByteOffset())
+				pos, ok := v.GetCaretPosition(b.ContentElement, displayOffset)
 				if ok {
 					b.lastKnownCX = pos.X
 					b.lastKnownCY = pos.Y
@@ -276,7 +302,7 @@ func (b *TextControlBase[T]) handleMouseDown(ev event.Event) {
 	targetX := me.Local.X - insetLeft + scrollX
 	targetY := me.Local.Y - insetTop + scrollY
 
-	offset := v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY)
+	offset := b.displayToBufferOffset(v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY))
 
 	// Clamp to buffer length. Multiline controls have a trailing <br> in the
 	// UA tree that can produce an off-by-one offset; single-line controls are
@@ -333,7 +359,7 @@ func (b *TextControlBase[T]) handleMouseMove(ev event.Event) {
 	targetX := me.Screen.X - hostRect.Origin.X - insetLeft + scrollX
 	targetY := me.Screen.Y - hostRect.Origin.Y - insetTop + scrollY
 
-	offset := v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY)
+	offset := b.displayToBufferOffset(v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY))
 	if maxLen := len(b.buf.Value()); offset > maxLen {
 		offset = maxLen
 	}
@@ -736,6 +762,12 @@ func (b *TextControlBase[T]) handleCopy(ev event.Event) {
 	if !ok {
 		return
 	}
+	if b.isMasked() {
+		delete(ce.Items, event.MimeTextPlain)
+		ev.PreventDefault()
+		ev.StopPropagation()
+		return
+	}
 
 	text := b.SelectedText()
 	if text != "" {
@@ -747,6 +779,12 @@ func (b *TextControlBase[T]) handleCopy(ev event.Event) {
 func (b *TextControlBase[T]) handleCut(ev event.Event) {
 	ce, ok := ev.(*event.ClipboardEvent)
 	if !ok {
+		return
+	}
+	if b.isMasked() {
+		delete(ce.Items, event.MimeTextPlain)
+		ev.PreventDefault()
+		ev.StopPropagation()
 		return
 	}
 
@@ -820,8 +858,8 @@ func (b *TextControlBase[T]) UpdateSelectionRange() {
 		startOffset, endOffset = endOffset, startOffset
 	}
 
-	startNode, startRune := b.resolveOffset(startOffset)
-	endNode, endRune := b.resolveOffset(endOffset)
+	startNode, startRune := b.resolveOffset(b.bufferToDisplayOffset(startOffset))
+	endNode, endRune := b.resolveOffset(b.bufferToDisplayOffset(endOffset))
 
 	if startNode == nil || endNode == nil {
 		return

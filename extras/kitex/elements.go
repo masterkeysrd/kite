@@ -371,7 +371,9 @@ var Input LeafTag[InputProps] = func(props InputProps) Node {
 		instantiate: func(doc dom.Document) dom.Node {
 			return element.NewInput(doc, props.Value).
 				WithPlaceholder(props.Placeholder).
-				WithPlaceholderStyle(props.PlaceholderStyle)
+				WithPlaceholderStyle(props.PlaceholderStyle).
+				WithMask(props.Mask).
+				WithPassword(props.Password)
 		},
 		update: func(el dom.Node, old, new *InputProps) {
 			inp := el.(*element.InputElement)
@@ -400,6 +402,16 @@ var Input LeafTag[InputProps] = func(props InputProps) Node {
 				inp.WithPlaceholder(new.Placeholder)
 			}
 			inp.WithPlaceholderStyle(new.PlaceholderStyle)
+			if old != nil && old.Mask != new.Mask {
+				inp.WithMask(new.Mask)
+			} else if old == nil {
+				inp.WithMask(new.Mask)
+			}
+			if old != nil && old.Password != new.Password {
+				inp.WithPassword(new.Password)
+			} else if old == nil {
+				inp.WithPassword(new.Password)
+			}
 		},
 		key:         props.Key,
 		score:       1,

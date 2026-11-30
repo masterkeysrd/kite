@@ -118,6 +118,8 @@ var specs = []propSpec{
 			{"Name", "string"},
 			{"Placeholder", "string"},
 			{"PlaceholderStyle", "style.Style"},
+			{"Mask", "rune"},
+			{"Password", "bool"},
 		},
 	},
 	{

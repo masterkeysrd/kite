@@ -175,3 +175,77 @@ func TestHarness_SizeResizeAndQueries(t *testing.T) {
 		t.Errorf("expected DumpText() to contain 'Item A'")
 	}
 }
+
+func TestHarness_PasswordInputAndFormSubmit(t *testing.T) {
+	var submitted map[string]any
+
+	PasswordForm := kitex.FC("PasswordForm", func(_ kitex.NoProps) kitex.Node {
+		pass, setPass := kitex.UseState("")
+		show, setShow := kitex.UseState(false)
+
+		return kitex.Form(kitex.FormProps{
+			ID: "login-form",
+			OnSubmit: func(data map[string]any) {
+				submitted = data
+			},
+		},
+			kitex.Input(kitex.InputProps{
+				ID:            "pass-input",
+				Name:          "password",
+				Value:         pass(),
+				Placeholder:   "Password",
+				Password:      !show(),
+				OnValueChange: setPass,
+				Style:         style.S().Width(style.Cells(20)),
+			}),
+			kitex.Button(kitex.ButtonProps{
+				ID:   "toggle-btn",
+				Type: "button",
+				OnPress: func() {
+					setShow.Update(func(v bool) bool { return !v })
+				},
+			}, kitex.Text("Toggle")),
+		)
+	})
+
+	h := kitextest.Render(t, PasswordForm())
+
+	// Empty state shows unmasked placeholder.
+	h.ExpectScreen().
+		ToContainText("Password").
+		ToNotContainText("•")
+
+	inputEl := h.GetNodeByID("pass-input").(*element.InputElement)
+	inputEl.Focus()
+	h.Flush()
+
+	h.Type("hunter2")
+	h.Expect(inputEl).ToHaveValue("hunter2")
+	h.ExpectScreen().
+		ToContainText("•••••••").
+		ToNotContainText("hunter2")
+
+	// Toggle visibility on -> reveals real password.
+	h.ClickByID("toggle-btn")
+	h.ExpectScreen().
+		ToContainText("hunter2").
+		ToNotContainText("•••••••")
+
+	// Toggle visibility off -> masks again.
+	h.ClickByID("toggle-btn")
+	h.ExpectScreen().
+		ToContainText("•••••••").
+		ToNotContainText("hunter2")
+
+	// Submit form via Enter inside input -> submits real secret.
+	inputEl.Focus()
+	h.Flush()
+	h.Play("<Enter>")
+
+	if submitted == nil {
+		t.Fatal("expected form submit")
+	}
+	if submitted["password"] != "hunter2" {
+		t.Errorf("submitted[password] = %v, want %q", submitted["password"], "hunter2")
+	}
+}
