@@ -25,11 +25,20 @@ func TestExampleApp_StartAndStop(t *testing.T) {
 		errCh <- runWithBackend(ctx, b, logger, cancel)
 	}()
 
-	// Let it run for a moment, then dump the framebuffer
+	// Let it run for a moment, then stop the engine before inspecting frames and DOM.
 	time.Sleep(500 * time.Millisecond)
 
-	if len(b.Frames) > 0 {
-		frame := b.Frames[len(b.Frames)-1]
+	logger.Info("TEST: calling cancel()")
+	cancel()
+
+	// Wait indefinitely for the error. If it hangs, go test will time out and dump stack trace.
+	err := <-errCh
+	if err != nil && err != context.Canceled {
+		t.Errorf("Example app exited with error: %v", err)
+	}
+
+	if b.FrameCount() > 0 {
+		frame := b.LastFrame()
 		surface := frame.Surface
 		bounds := surface.Bounds()
 		t.Logf("Frame buffer size: %dx%d", bounds.Size.Width, bounds.Size.Height)
@@ -52,15 +61,6 @@ func TestExampleApp_StartAndStop(t *testing.T) {
 	if eng != nil {
 		t.Log("DOM and Layout Tree:")
 		dumpDOMTree(t, eng.Document(), "")
-	}
-
-	logger.Info("TEST: calling cancel()")
-	cancel()
-
-	// Wait indefinitely for the error. If it hangs, go test will time out and dump stack trace.
-	err := <-errCh
-	if err != nil && err != context.Canceled {
-		t.Errorf("Example app exited with error: %v", err)
 	}
 }
 
