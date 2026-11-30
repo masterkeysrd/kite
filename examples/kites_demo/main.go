@@ -111,6 +111,11 @@ type AppState struct {
 	CountB int
 }
 
+// Value-receiver methods act as read-only selectors (func(AppState) int).
+func (s AppState) SelectCountA() int { return s.CountA }
+func (s AppState) SelectCountB() int { return s.CountB }
+
+// Pointer-receiver methods act as mutating actions (func(*AppState)).
 func (s *AppState) IncrementA()    { s.CountA++ }
 func (s *AppState) IncrementB()    { s.CountB++ }
 func (s *AppState) AddB(delta int) { s.CountB += delta }
@@ -124,9 +129,7 @@ var (
 var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
 	renderCountA++
 
-	countA := kites.UseContext(appCtx, func(s AppState) int {
-		return s.CountA
-	})
+	countA := kites.UseContext(appCtx, AppState.SelectCountA)
 
 	return kitex.Box.Style(
 		cardAStyle,
@@ -139,9 +142,7 @@ var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
 var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
 	renderCountB++
 
-	countB := kites.UseContext(appCtx, func(s AppState) int {
-		return s.CountB
-	})
+	countB := kites.UseContext(appCtx, AppState.SelectCountB)
 
 	return kitex.Box.Style(
 		cardBStyle,

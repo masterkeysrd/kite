@@ -40,11 +40,6 @@ func (c *Context[T]) Use() T {
 	return c.Store().Use()
 }
 
-// Update applies mutators to the active store in ctx.
-func (c *Context[T]) Update(mutators ...func(*T)) {
-	c.Store().Update(mutators...)
-}
-
 // Action returns a zero-argument callback that invokes Update(mutators...) on the active store in ctx.
 func (c *Context[T]) Action(mutators ...func(*T)) func() {
 	return c.Store().Action(mutators...)

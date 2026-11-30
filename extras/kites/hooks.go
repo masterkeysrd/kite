@@ -23,11 +23,25 @@ type storeHookInst[T any, U any] struct {
 // and subscribes to store changes using a thread-safe external-store bridge
 // (modeled after React's useSyncExternalStore).
 //
+// Selectors can be inline closures or value-receiver method expressions on T
+// (e.g. AppState.SelectCounter, or parameterized via kites.Select(AppState.ItemByID, id)).
 // Selector outputs may be comparable primitives, structs, slices, or maps.
 // If the selected slice has not changed between updates, Use bails out without
 // marking the component dirty or scheduling a VDOM re-render.
+//
+// Note (Go 1.27+ roadmap): Once Kite upgrades to Go 1.27 (when Go 1.28 is released)
+// where generic methods are supported, selector-based Use and UseWith will also be
+// exposed directly as generic methods on *Store[T] and *Context[T].
 func Use[T any, U any](s *Store[T], selector func(T) U) U {
 	return UseWith(s, selector, nil)
+}
+
+// Select curries a 1-argument value-receiver selector method func(T, A) U with arg
+// into a standard func(T) U selector for Use, UseContext, and SubscribeSelector.
+func Select[T any, A any, U any](selector func(T, A) U, arg A) func(T) U {
+	return func(s T) U {
+		return selector(s, arg)
+	}
 }
 
 // UseWith integrates the external *kites.Store with the kitex VDOM tree using a

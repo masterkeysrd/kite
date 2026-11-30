@@ -13,9 +13,9 @@ Kites is a lightweight, thread-safe external state store for global state manage
 
 ## 🚀 Getting Started
 
-### 1. Define State with Pointer-Receiver Methods
+### 1. Define State with Selector & Action Methods
 
-Keep your state `T` as pure serializable data and define mutations as pointer-receiver methods on `*T`:
+Keep your state `T` as pure serializable data. Define **read-only selectors as value-receiver methods** (`func (s AppState) ...`) and **mutating actions as pointer-receiver methods** (`func (s *AppState) ...`):
 
 ```go
 package store
@@ -27,9 +27,14 @@ type AppState struct {
 	Theme   string
 }
 
-func (s *AppState) Increment()      { s.Counter++ }
-func (s *AppState) ResetCounter()   { s.Counter = 0 }
-func (s *AppState) AddCount(n int)  { s.Counter += n }
+// Value-receiver methods = Read-only Selectors (func(AppState) U)
+func (s AppState) SelectCounter() int         { return s.Counter }
+func (s AppState) IsAbove(threshold int) bool { return s.Counter > threshold }
+
+// Pointer-receiver methods = Mutating Actions (func(*AppState))
+func (s *AppState) Increment()     { s.Counter++ }
+func (s *AppState) ResetCounter()  { s.Counter = 0 }
+func (s *AppState) AddCount(n int) { s.Counter += n }
 
 var AppCtx = kites.NewContext(AppState{
 	Counter: 0,
@@ -39,7 +44,7 @@ var AppCtx = kites.NewContext(AppState{
 
 ### 2. Connect Store to Components with Selectors & Actions
 
-Use `kites.UseContext` (or `kites.Use`) to subscribe to selected slices, and use `ctx.Action` / `store.Action` / `kites.Bind` / `kites.Action` to wire UI events without boilerplate closures:
+Pass value-receiver method expressions (or `kites.Select` for parameterized selectors) to `kites.UseContext` / `kites.Use`, and pass pointer-receiver method expressions (or `kites.Bind`) to `ctx.Action` / `store.Action`:
 
 ```go
 package views
@@ -55,13 +60,12 @@ import (
 
 var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node {
 	// Component ONLY re-renders when Counter changes; Theme updates are ignored.
-	count := kites.UseContext(store.AppCtx, func(s store.AppState) int {
-		return s.Counter
-	})
+	count := kites.UseContext(store.AppCtx, store.AppState.SelectCounter)
+	aboveTen := kites.UseContext(store.AppCtx, kites.Select(store.AppState.IsAbove, 10))
 
 	return kitex.Box.Style(
 		style.S().Padding(1),
-		kitex.Span.Style(style.S().Bold(true), kitex.Text(fmt.Sprintf("Counter: %d", count))),
+		kitex.Span.Style(style.S().Bold(true), kitex.Text(fmt.Sprintf("Counter: %d (above 10: %t)", count, aboveTen))),
 	)
 })
 
@@ -173,8 +177,11 @@ defer unsubCounter()
 
 ### Hooks
 
+> **Go 1.27+ Roadmap Note:** Once Kite upgrades to Go 1.27 (following the Go 1.28 release), where generic methods on structs are supported, selector-based `Use` and `UseWith` will also be exposed directly as generic methods on `*Store[T]` and `*Context[T]`.
+
 - **`Use[T, U](s *Store[T], selector func(T) U) U`**: Connects `*Store[T]` to a functional component using a thread-safe `useSyncExternalStore` bridge, automatically bailing out when the selected value has not changed.
 - **`UseWith[T, U](s *Store[T], selector func(T) U, isEqual func(a, b U) bool) U`**: Connects `*Store[T]` to a functional component with a custom equality function `isEqual`.
+- **`Select[T, A, U](selector func(T, A) U, arg A) func(T) U`**: Curries a 1-argument value-receiver selector method `func(T, A) U` with `arg` into a `func(T) U` selector.
 
 ### Scoped Context
 
@@ -183,7 +190,6 @@ defer unsubCounter()
 - **`Context.Store() *Store[T]`**: Retrieves the active `*Store[T]` from the nearest `Provider` (or the default store) without subscribing to state changes.
 - **`Context.Default() *Store[T]`**: Returns the default store created by `NewContext`.
 - **`Context.Use() T`**: Subscribes to the entire state of `ctx.Store()`.
-- **`Context.Update(mutators ...func(*T))`**: Calls `ctx.Store().Update(mutators...)`.
 - **`Context.Action(mutators ...func(*T)) func()`**: Calls `ctx.Store().Action(mutators...)`.
 - **`UseContext[T, U](ctx *Context[T], selector func(T) U) U`**: Selects a slice `U` from `ctx.Store()` and subscribes the component to changes in that slice.
 - **`UseContextWith[T, U](ctx *Context[T], selector func(T) U, isEqual func(a, b U) bool) U`**: Same as `UseContext` with a custom `isEqual` comparator.
