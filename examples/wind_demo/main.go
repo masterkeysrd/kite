@@ -9,11 +9,14 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/extras/wind"
+	"github.com/masterkeysrd/kite/extras/wind/winddt"
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -195,6 +198,11 @@ func main() {
 	eng.Mount(container)
 
 	client := wind.NewClient()
+	kitex.EnableDevMode = true
+	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
+		kitexdt.Register(insp)
+		winddt.Register(insp, client)
+	}
 	rootNode := wind.Provider(wind.ProviderProps{Client: client}, App())
 	kitex.Render(rootNode, container)
 
