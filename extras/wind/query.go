@@ -22,6 +22,13 @@ type Options struct {
 	StaleTime time.Duration
 }
 
+type fetchDeps[K comparable] struct {
+	initialized bool
+	key         K
+	enabled     bool
+	staleTime   time.Duration
+}
+
 func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.Promise[T], opts ...Options) Result[T] {
 	client := UseClient()
 	if client == nil {
@@ -40,7 +47,15 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 		setTick(hookTickSeq.Add(1))
 	}
 
+	depsRef := kitex.UseRef(fetchDeps[K]{})
+	willRunFetchEffect := !depsRef.Current.initialized ||
+		depsRef.Current.key != key ||
+		depsRef.Current.enabled != enabled ||
+		depsRef.Current.staleTime != staleTime
+
 	entry, closed := client.getOrCreateEntry(key)
+
+	var autoFetch func()
 
 	// Stop gcTimer if it was running
 	entry.mu.Lock()
@@ -64,7 +79,10 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 			return true
 		}
 		entry.refetch = func() {
-			client.executeFetch(entry, runner)
+			client.executeFetch(entry, runner, true)
+		}
+		autoFetch = func() {
+			client.executeFetch(entry, runner, false)
 		}
 	}
 	entry.mu.Unlock()
@@ -101,6 +119,7 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 					entry.throttleTimer = nil
 				}
 				entry.updatePending = false
+				entry.invalidatedDuringFetch = false
 				if entry.state.isFetching {
 					entry.state.isFetching = false
 					entry.version++
@@ -115,6 +134,12 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 
 	// Trigger fetch if enabled and stale/first load
 	kitex.UseLayoutEffect(func() {
+		depsRef.Current = fetchDeps[K]{
+			initialized: true,
+			key:         key,
+			enabled:     enabled,
+			staleTime:   staleTime,
+		}
 		if !enabled {
 			return
 		}
@@ -127,14 +152,23 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 		refetch := entry.refetch
 		entry.mu.Unlock()
 
-		if needsFetch && refetch != nil {
-			refetch()
+		if needsFetch && refetch != nil && autoFetch != nil {
+			autoFetch()
 		}
 	}, key, enabled, staleTime)
 
 	// Prepare result
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
+	if willRunFetchEffect && enabled && !closed && !entry.closed && !entry.state.isFetching && entry.state.status == "error" && time.Since(entry.state.updatedAt) > staleTime {
+		entry.state.err = nil
+		if !entry.state.hasData {
+			entry.state.status = "loading"
+		} else {
+			entry.state.status = "success"
+		}
+		entry.version++
+	}
 	renderedVersion = entry.version
 
 	var data T
@@ -154,7 +188,7 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 	}
 }
 
-func (c *Client) executeFetch(entry *queryEntry, run func(ctx context.Context, onResolve func(any), onReject func(error), onFinally func()) bool) {
+func (c *Client) executeFetch(entry *queryEntry, run func(ctx context.Context, onResolve func(any), onReject func(error), onFinally func()) bool, queueIfFetching bool) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -168,12 +202,26 @@ func (c *Client) executeFetch(entry *queryEntry, run func(ctx context.Context, o
 	c.mu.Unlock()
 
 	entry.mu.Lock()
-	if entry.closed || entry.state.isFetching {
+	if entry.closed {
+		entry.mu.Unlock()
+		c.wg.Done()
+		return
+	}
+	if entry.state.isFetching {
+		if queueIfFetching {
+			entry.invalidatedDuringFetch = true
+		}
 		entry.mu.Unlock()
 		c.wg.Done()
 		return
 	}
 
+	entry.state.err = nil
+	if !entry.state.hasData {
+		entry.state.status = "loading"
+	} else if entry.state.status == "error" {
+		entry.state.status = "success"
+	}
 	entry.state.isFetching = true
 	entry.version++
 	ctx, cancel := context.WithCancel(rootCtx)

@@ -2,6 +2,7 @@ package wind
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"slices"
@@ -1325,4 +1326,189 @@ func TestCancelQueries(t *testing.T) {
 			t.Fatalf("expected exact key IsFetching=false, got %+v", exactRes.get())
 		}
 	})
+}
+
+func TestRefetch_WhileFetchInFlight_QueuesFollowUp(t *testing.T) {
+	doc := dom.NewDocument()
+	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	doc.AppendChild(container)
+	defer kitex.Render(nil, container)
+
+	client := NewClient()
+	t.Cleanup(client.Close)
+
+	fetch1Started := make(chan struct{})
+	releaseFetch1 := make(chan struct{})
+	fetch2Started := make(chan struct{})
+	var fetchCount counter
+
+	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+		n := fetchCount.inc()
+		return promise.New(func(schedCtx context.Context) (string, error) {
+			if n == 1 {
+				close(fetch1Started)
+				select {
+				case <-releaseFetch1:
+					return "stale_val_1", nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-schedCtx.Done():
+					return "", schedCtx.Err()
+				}
+			}
+			if n == 2 {
+				close(fetch2Started)
+			}
+			return fmt.Sprintf("fresh_val_%d", n), nil
+		})
+	}
+
+	var result capture[Result[string]]
+	app := kitex.FC("RefetchInFlightApp", func(_ kitex.NoProps) kitex.Node {
+		res := Use("refetch_in_flight_key", fetcher)
+		result.set(res)
+		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+	})
+
+	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+
+	select {
+	case <-fetch1Started:
+	case <-time.After(time.Second):
+		t.Fatal("expected initial fetch #1 to start")
+	}
+
+	if !waitFor(t, func() bool { return result.get().IsFetching && result.get().Refetch != nil }) {
+		t.Fatalf("expected IsFetching=true while fetch #1 is in flight, got %+v", result.get())
+	}
+
+	// Call Refetch while fetch #1 is still in flight.
+	result.get().Refetch()
+
+	// Release fetch #1; wind should automatically trigger fetch #2.
+	close(releaseFetch1)
+
+	select {
+	case <-fetch2Started:
+	case <-time.After(time.Second):
+		t.Fatal("expected follow-up fetch #2 to start after fetch #1 completed")
+	}
+
+	if !waitFor(t, func() bool { return result.get().Data == "fresh_val_2" && !result.get().IsFetching }) {
+		t.Fatalf("expected final data to be 'fresh_val_2' with IsFetching=false, got %+v", result.get())
+	}
+
+	if count := fetchCount.get(); count != 2 {
+		t.Fatalf("expected exactly 2 fetches, got %d", count)
+	}
+}
+
+func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
+	doc := dom.NewDocument()
+	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	doc.AppendChild(container)
+	defer kitex.Render(nil, container)
+
+	client := NewClient()
+	client.GcTime = 5 * time.Minute
+	t.Cleanup(client.Close)
+
+	errInitial := errors.New("E1")
+	var attempt counter
+	retryStarted := make(chan struct{})
+	releaseRetry := make(chan struct{})
+
+	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+		n := attempt.inc()
+		return promise.New(func(schedCtx context.Context) (string, error) {
+			if n == 1 {
+				return "", errInitial
+			}
+			if n == 2 {
+				close(retryStarted)
+				select {
+				case <-releaseRetry:
+					return "recovered_data", nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-schedCtx.Done():
+					return "", schedCtx.Err()
+				}
+			}
+			return "unexpected", nil
+		})
+	}
+
+	var firstMountRes capture[Result[string]]
+	firstMountApp := kitex.FC("FirstMountApp", func(_ kitex.NoProps) kitex.Node {
+		res := Use("remount_err_key", fetcher)
+		firstMountRes.set(res)
+		return kitex.Box(kitex.BoxProps{})
+	})
+
+	// 1. Mount and wait for initial error E1.
+	kitex.Render(Provider(ProviderProps{Client: client}, firstMountApp()), container)
+	if !waitFor(t, func() bool {
+		r := firstMountRes.get()
+		return r.IsError && errors.Is(r.Error, errInitial) && !r.IsFetching
+	}) {
+		t.Fatalf("expected initial mount to fail with E1, got %+v", firstMountRes.get())
+	}
+
+	// 2. Unmount within GcTime.
+	kitex.Render(nil, container)
+
+	// 3. Remount with a UseEffect watching res.Error and recording every non-nil error.
+	var remountObserved recorder[Result[string]]
+	var effectErrors recorder[error]
+	remountApp := kitex.FC("RemountApp", func(_ kitex.NoProps) kitex.Node {
+		res := Use("remount_err_key", fetcher)
+		remountObserved.add(res)
+		kitex.UseEffect(func() {
+			if res.Error != nil {
+				effectErrors.add(res.Error)
+			}
+		}, res.Error)
+		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+	})
+
+	kitex.Render(Provider(ProviderProps{Client: client}, remountApp()), container)
+
+	// Wait for retry fetch #2 to be in flight.
+	select {
+	case <-retryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("expected retry fetch to start on remount")
+	}
+
+	if !waitFor(t, func() bool {
+		all := remountObserved.all()
+		return len(all) > 0 && all[len(all)-1].IsFetching
+	}) {
+		t.Fatalf("expected remounted component to observe IsFetching=true, observed=%+v", remountObserved.all())
+	}
+
+	// Verify no render pass on remount while retrying observed stale error E1.
+	for i, r := range remountObserved.all() {
+		if r.Error != nil || r.IsError {
+			t.Fatalf("render %d on remount observed stale error: %+v", i, r)
+		}
+	}
+	if errs := effectErrors.all(); len(errs) != 0 {
+		t.Fatalf("expected UseEffect on remount not to observe stale errors, got %v", errs)
+	}
+
+	// 4. Allow retry fetch #2 to succeed.
+	close(releaseRetry)
+
+	if !waitFor(t, func() bool {
+		all := remountObserved.all()
+		return len(all) > 0 && all[len(all)-1].Data == "recovered_data" && !all[len(all)-1].IsFetching
+	}) {
+		t.Fatalf("expected remounted component to recover with 'recovered_data', observed=%+v", remountObserved.all())
+	}
+
+	if errs := effectErrors.all(); len(errs) != 0 {
+		t.Fatalf("expected no errors recorded by UseEffect after recovery, got %v", errs)
+	}
 }
