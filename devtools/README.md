@@ -43,7 +43,8 @@ These can be configured via `devtools.Options`.
 ## Inspector Dashboard
 
 When enabled, the inspector dashboard provides:
-1. **DOM Tree**: Navigate the logical tree structure.
+1. **DOM Tree**: Select a logical node and read its identity, viewport origin and size in terminal cells when layout is available.
 2. **Computed Styles**: Inspect box models and resolved CSS-style properties.
-3. **Fragments**: View physical layout output.
-4. **Layout Visualizer**: Interactive box model diagrams for selected elements.
+3. **Fragments**: Compare a fragment’s local offset with its viewport position.
+4. **Layout Visualizer**: Inspect the selected element’s box model.
+5. **Profiler**: Select a timeline span to inspect its phase and duration.
