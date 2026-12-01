@@ -1,66 +1,58 @@
 package devtools
 
 import (
-	"context"
 	"fmt"
-	kitelog "github.com/masterkeysrd/kite/log"
 	"net"
-	"net/http"
 	"time"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	kitelog "github.com/masterkeysrd/kite/log"
 )
 
-const DefautlXRayHotkey = "ctrl+d"
-const DefaultToolsHotkey = "f12"
-const DefaultServerAddr = "localhost:8080"
+const (
+	DefaultXRayHotkey  = "ctrl+d"
+	DefaultToolsHotkey = "f12"
+	DefaultServerAddr  = "localhost:8080"
+)
 
 // Options configures the developer tools.
 type Options struct {
 	// XRayHotkey is the key combination used to toggle X-Ray mode.
 	// Defaults to "ctrl+d" if empty.
-	XRayHotkey string
+	XRayHotkey  string
+	DisableXRay bool
 
-	// ServerAddr is the address to listen on for the devtools server (e.g. "127.0.0.1:8080").
-	// If empty, the devtools server is not started.
-	ServerAddr string
+	// ServerAddr defaults to DefaultServerAddr unless DisableServer is true.
+	// If the requested address is unavailable, a loopback port is chosen automatically.
+	ServerAddr    string
+	DisableServer bool
 
-	// ToolsHotkey is the key combination used to toggle the tools dashboard.
-	// Defaults to "f12" if empty.
+	// ToolsHotkey opens the tools dashboard. Defaults to "f12" if empty.
 	ToolsHotkey string
 }
 
 // Install registers standard developer tools on the given engine.
 func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
-	ctx, cancel := context.WithCancel(context.Background())
-	eng.OnStop(func() {
-		kitelog.Info("devtools: engine stopping, cancelling context")
-		cancel()
-		time.Sleep(100 * time.Millisecond)
-	})
-
 	if opts.XRayHotkey == "" {
-		opts.XRayHotkey = DefautlXRayHotkey
-	}
-	if opts.ServerAddr == "" {
-		opts.ServerAddr = DefaultServerAddr
+		opts.XRayHotkey = DefaultXRayHotkey
 	}
 	if opts.ToolsHotkey == "" {
 		opts.ToolsHotkey = DefaultToolsHotkey
 	}
+	if opts.ServerAddr == "" {
+		opts.ServerAddr = DefaultServerAddr
+	}
 
-	kitelog.Info("devtools: installing with options", "xrayHotkey", opts.XRayHotkey, "toolsHotkey", opts.ToolsHotkey, "serverAddr", opts.ServerAddr)
-	var insp *inspector.Inspector
-	if opts.ServerAddr != "" {
-		insp = inspector.New(eng)
-		srv := NewDevToolsServer(eng, insp)
-		mux := http.NewServeMux()
-		srv.SetupRoutes(mux)
+	var (
+		addr string
+		l    net.Listener
+	)
 
-		kitelog.Info("devtools: starting inspector server", "requestedAddr", opts.ServerAddr)
-		l, err := listenExclusiveLoopback(opts.ServerAddr)
+	if !opts.DisableServer {
+		var err error
+		l, err = listenExclusiveLoopback(opts.ServerAddr)
 		if err != nil {
 			kitelog.Warn("devtools: requested address failed, trying random port", "addr", opts.ServerAddr, "err", err)
 			l, err = net.Listen("tcp4", "127.0.0.1:0")
@@ -68,41 +60,47 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 				return nil, fmt.Errorf("devtools: failed to find any available port: %w", err)
 			}
 		}
+		addr = l.Addr().String()
+	}
 
-		go func() {
-			kitelog.Info("devtools: starting HTTP server", "addr", l.Addr().String())
-			if err := http.Serve(l, mux); err != nil {
-				kitelog.Error("devtools: server error", "err", err)
-			}
-		}()
-		kitelog.Info("devtools: inspector server started", "addr", l.Addr().String())
+	insp := inspector.NewWithServerAddr(eng, addr)
+
+	if !opts.DisableXRay && opts.XRayHotkey != "none" {
+		installHotkey(eng, opts.XRayHotkey, func() {
+			eng.SetDebugXRay(!eng.DebugXRay())
+		})
+	}
+
+	if l != nil {
+		srv := NewDevToolsServer(eng, insp)
+		ctx := srv.start(l)
 		eng.OnFrameRendered(srv.Broadcast)
 
-		// Hook tools hotkey to open inspector
-		inspectorHotkey := opts.ToolsHotkey
-		kitelog.Info("devtools: setting up inspector hotkey", "hotkey", inspectorHotkey)
-		eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-			ke, ok := e.(*event.KeyEvent)
-			if !ok {
-				return
-			}
+		kitelog.Info("devtools: inspector server started", "addr", addr)
 
-			if !ke.MatchString(inspectorHotkey) {
-				return
-			}
-			kitelog.Info("devtools: inspector hotkey matched", "hotkey", inspectorHotkey)
-			kitelog.Info("devtools: opening floating inspector window")
+		installHotkey(eng, opts.ToolsHotkey, func() {
 			go func() {
-				url := fmt.Sprintf("http://%s/?v=%d", l.Addr().String(), time.Now().UnixMilli())
+				url := fmt.Sprintf("http://%s/?v=%d", addr, time.Now().UnixMilli())
 				if err := OpenFloatingInspector(ctx, url); err != nil {
 					kitelog.Warn("devtools: failed to open floating inspector", "err", err)
 				}
 			}()
-			e.StopPropagation()
-		}, event.Capture())
+		})
 	}
 
 	return insp, nil
+}
+
+func installHotkey(eng *engine.Engine, hotkey string, action func()) {
+	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+		ke, ok := e.(*event.KeyEvent)
+		if !ok || !ke.MatchString(hotkey) {
+			return
+		}
+
+		action()
+		e.StopPropagation()
+	}, event.Capture())
 }
 
 // listenExclusiveLoopback ensures no process (such as Docker listening on IPv6

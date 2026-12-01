@@ -560,6 +560,11 @@ func (e *Engine) SetProgramResume(resume *terminal.ProgramResume) {
 	e.backend.SetProgramResume(resume)
 }
 
+// DebugXRay reports whether the visual layout debugging overlay is enabled.
+func (e *Engine) DebugXRay() bool {
+	return e.paintEngine.DebugXRay
+}
+
 // SetDebugXRay toggles the visual layout debugging overlay.
 func (e *Engine) SetDebugXRay(enabled bool) {
 	e.paintEngine.DebugXRay = enabled

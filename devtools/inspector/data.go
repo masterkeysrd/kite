@@ -37,13 +37,27 @@ type ExtensionSnapshot struct {
 }
 
 type Inspector struct {
+	serverAddr string
 	eng        *engine.Engine
 	mu         sync.RWMutex
 	extensions []Extension
 }
 
 func New(eng *engine.Engine) *Inspector {
-	return &Inspector{eng: eng}
+	return NewWithServerAddr(eng, "")
+}
+
+// NewWithServerAddr creates an Inspector associated with a bound server address.
+func NewWithServerAddr(eng *engine.Engine, addr string) *Inspector {
+	return &Inspector{
+		eng:        eng,
+		serverAddr: addr,
+	}
+}
+
+// ServerAddr returns the bound DevTools HTTP address, or "" when no server is running.
+func (i *Inspector) ServerAddr() string {
+	return i.serverAddr
 }
 
 func (i *Inspector) RegisterExtension(ext Extension) {
@@ -67,6 +81,7 @@ func (i *Inspector) GetExtension(id string) Extension {
 }
 
 type InspectorPayload struct {
+	DebugXRay    bool                `json:"debugXRay"`
 	DOM          *NodeSnapshot       `json:"dom"`
 	Overlays     []*NodeSnapshot     `json:"overlays,omitempty"`
 	Fragments    *FragmentSnapshot   `json:"fragments"`
@@ -130,6 +145,7 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	}
 
 	payload := &InspectorPayload{
+		DebugXRay: i.eng.DebugXRay(),
 		DOM:       i.snapshotNode(doc, boundsMap),
 		Fragments: i.snapshotFragment(rv.Fragment(), geom.Point{X: 0, Y: 0}),
 	}

@@ -130,7 +130,7 @@ import "github.com/masterkeysrd/kite/devtools"
 
 // ... after creating your engine
 insp, _ := devtools.Install(eng, devtools.Options{
-    InspectorAddr: "127.0.0.1:8080",
+    ServerAddr: "127.0.0.1:8080",
 })
 ```
 

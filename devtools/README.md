@@ -22,8 +22,8 @@ func main() {
     eng := engine.New(backend, opts)
     
     // Configure and install devtools
-    err := devtools.Install(eng, devtools.Options{
-        InspectorAddr: "127.0.0.1:8080",
+    _, err := devtools.Install(eng, devtools.Options{
+        ServerAddr: "127.0.0.1:8080",
     })
     if err != nil {
         log.Fatalf("failed to install devtools: %v", err)
@@ -38,7 +38,7 @@ func main() {
 - **F12**: Toggles the web inspector (opens browser).
 - **Ctrl+D**: Toggles X-Ray mode.
 
-These can be configured via `devtools.Options`.
+Use `ToolsHotkey` and `XRayHotkey` to change these shortcuts, or `DisableXRay` to leave Ctrl+D to the application. The server defaults to `localhost:8080` and falls back to an ephemeral loopback port if occupied. Read `insp.ServerAddr()` on the returned inspector for the bound address. `DisableServer: true` skips the listener and F12 shortcut; the inspector remains usable and its address is empty.
 
 ## Inspector Dashboard
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,6 +20,89 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 )
+
+func TestDevToolsInstallServerLifecycle(t *testing.T) {
+	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+
+	requested := occupied.Addr().String()
+
+	for cycle := range 2 {
+		eng := engine.New(mock.New(40, 10), engine.Options{})
+		t.Cleanup(eng.Stop)
+
+		insp, err := devtools.Install(eng, devtools.Options{
+			ServerAddr: requested,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		addr := insp.ServerAddr()
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			t.Fatalf("cycle %d: invalid bound address %q: %v", cycle, addr, err)
+		}
+		if host != "127.0.0.1" || port == "0" {
+			t.Fatalf("cycle %d: expected concrete loopback address, got %q", cycle, addr)
+		}
+		if cycle == 0 && addr == requested {
+			t.Fatalf("cycle %d: expected fallback from occupied port %s, got %s", cycle, requested, addr)
+		}
+		if cycle == 1 && addr != requested {
+			t.Fatalf("cycle %d: expected released port %s to be reused, got %s", cycle, requested, addr)
+		}
+
+		client := http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get("http://" + addr + "/stream")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			resp.Body.Close()
+		})
+
+		if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
+			t.Fatalf("expected text/event-stream, got %q", got)
+		}
+
+		eng.SetDebugXRay(true)
+		eng.Frame()
+
+		reader := bufio.NewReader(resp.Body)
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var snapshot inspector.InspectorPayload
+		payload := strings.TrimPrefix(line, "data: ")
+		if err := json.Unmarshal([]byte(payload), &snapshot); err != nil {
+			t.Fatalf("failed to decode SSE snapshot %q: %v", line, err)
+		}
+		if !snapshot.DebugXRay {
+			t.Fatalf("expected debugXRay=true in snapshot: %s", line)
+		}
+
+		eng.Stop()
+
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			t.Fatalf("stream did not end cleanly after Stop: %v", err)
+		}
+		resp.Body.Close()
+
+		probe, err := net.Listen("tcp4", addr)
+		if err != nil {
+			t.Fatalf("port %s was not released on Stop: %v", addr, err)
+		}
+		probe.Close()
+
+		requested = addr
+	}
+}
 
 func TestDevToolsServer_Profiling(t *testing.T) {
 	// Initialize Engine with a mock backend.
@@ -108,10 +192,10 @@ func TestDevToolsServer_Profiling(t *testing.T) {
 	for _, ev := range events {
 		name, _ := ev["name"].(string)
 		ph, _ := ev["ph"].(string)
-		tsVal, okTs := ev["ts"].(float64)
+		tsVal, ok := ev["ts"].(float64)
 		tid, okTid := ev["tid"].(float64)
 
-		if name == "" || ph == "" || !okTs || !okTid {
+		if name == "" || ph == "" || !ok || !okTid {
 			t.Errorf("invalid trace event format: %v", ev)
 		}
 

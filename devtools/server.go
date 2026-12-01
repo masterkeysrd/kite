@@ -1,22 +1,28 @@
 package devtools
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/internal/collections"
+	kitelog "github.com/masterkeysrd/kite/log"
 )
 
 //go:embed static/index.html
 var dashboardHTML []byte
 
 type DevToolsServer struct {
+	httpServer   *http.Server
 	eng          *engine.Engine
 	insp         *inspector.Inspector
 	mu           sync.RWMutex
@@ -25,8 +31,39 @@ type DevToolsServer struct {
 }
 
 func NewDevToolsServer(eng *engine.Engine, insp *inspector.Inspector) *DevToolsServer {
-	s := &DevToolsServer{eng: eng, insp: insp}
-	return s
+	return &DevToolsServer{eng: eng, insp: insp}
+}
+
+func (s *DevToolsServer) start(l net.Listener) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	mux := http.NewServeMux()
+	s.SetupRoutes(mux)
+	s.httpServer = &http.Server{
+		Handler: mux,
+		BaseContext: func(net.Listener) context.Context {
+			return ctx
+		},
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := s.httpServer.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			kitelog.Error("devtools: server error", "err", err)
+		}
+	}()
+
+	s.eng.OnStop(func() {
+		cancel()
+		shutdownCtx, stop := context.WithTimeout(context.Background(), time.Second)
+		defer stop()
+		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
+			_ = s.httpServer.Close()
+		}
+		<-done
+	})
+	return ctx
 }
 
 // HasClients reports whether any SSE clients are currently connected.
@@ -85,7 +122,9 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 2)
 	s.mu.Lock()
 	s.clients = append(s.clients, ch)
-	last := s.lastSnapshot
+	if s.lastSnapshot != nil {
+		ch <- s.lastSnapshot
+	}
 	s.mu.Unlock()
 
 	defer func() {
@@ -99,9 +138,6 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}()
 
-	if last != nil {
-		ch <- last
-	}
 	if s.eng != nil {
 		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
 		s.eng.RequestFrame()
