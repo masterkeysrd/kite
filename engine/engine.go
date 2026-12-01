@@ -190,6 +190,7 @@ type Engine struct {
 	diffMaps  []map[render.Object]struct{}
 	diffDepth int
 
+	backendLifecycleMu    sync.Mutex
 	closeOnce             sync.Once // protects Stop
 	closeCh               chan struct{}
 	inline                bool
@@ -1184,7 +1185,7 @@ func (e *Engine) recoverFrame() {
 			slog.Any("panic", v),
 			slog.String("stack", string(debug.Stack())),
 		)
-		e.backend.Restore()
+		e.Stop()
 		panic(v)
 	}
 }
@@ -1301,8 +1302,16 @@ func (e *Engine) HasPendingTasks() bool {
 	return e.scheduler.hasPendingTasks()
 }
 
+// Stop shuts down the scheduler and restores the backend. Repeated calls are safe.
 func (e *Engine) Stop() {
 	e.closeOnce.Do(func() {
+		defer func() {
+			e.backendLifecycleMu.Lock()
+			defer e.backendLifecycleMu.Unlock()
+
+			e.backend.Restore()
+		}()
+
 		e.stopHooksMu.Lock()
 		hooks := e.onStopHooks
 		e.onStopHooks = nil
@@ -1313,23 +1322,39 @@ func (e *Engine) Stop() {
 		}
 		close(e.closeCh)
 		promise.ClearSchedulerIf(e.scheduler)
-		e.scheduler.stop()
+		e.scheduler.stop(e.shutdownTimeout)
 		if e.caps.ProgramResume && e.hasProgramResume.Swap(false) && !e.preserveProgramResume.Load() {
 			e.backend.SetProgramResume(nil)
 		}
-		e.backend.Restore()
 	})
 }
 
-// Run starts the engine's main event loop. It blocks until Stop is called or
-// the backend signals exit.
-func (e *Engine) Run(ctx context.Context) error {
+func (e *Engine) startBackend() (bool, error) {
+	e.backendLifecycleMu.Lock()
+	defer e.backendLifecycleMu.Unlock()
+
+	select {
+	case <-e.closeCh:
+		return false, nil
+	default:
+	}
+
 	if err := e.backend.Start(); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+// Run starts the engine's main event loop. It blocks until Stop is called,
+// ctx is canceled, or the backend signals exit. A callback panic propagates
+// after the engine stops and restores the terminal.
+func (e *Engine) Run(ctx context.Context) error {
+	started, err := e.startBackend()
+	if !started {
 		return err
 	}
 
-	// Restore terminal state when leaving run loop
-	defer e.backend.Restore()
 	defer e.Stop()
 
 	ticker := time.NewTicker(MinFrameInterval)

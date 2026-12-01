@@ -191,14 +191,23 @@ func (s *defaultScheduler) hasPendingTasks() bool {
 	return len(s.microQueue) > 0 || len(s.macroQueue) > 0
 }
 
-func (s *defaultScheduler) stop() {
+func (s *defaultScheduler) stop(timeout time.Duration) {
 	s.spawnMu.Lock()
 	s.stopping = true
 	s.workerCancel()
 	s.spawnMu.Unlock()
 
-	s.workerWG.Wait()
-	s.spawnWG.Wait()
+	done := make(chan struct{})
+	go func() {
+		s.workerWG.Wait()
+		s.spawnWG.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
 }
 
 func (s *defaultScheduler) runWorker(ctx context.Context, workerID int) {

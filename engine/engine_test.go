@@ -226,6 +226,52 @@ func TestEngine_PhaseGate_PaintOnly(t *testing.T) {
 // Frame loop / lifecycle tests
 // ---------------------------------------------------------------------------
 
+// TestEngine_Run_RestoresAfterPanic verifies cleanup during panic unwinding.
+func TestEngine_Run_RestoresAfterPanic(t *testing.T) {
+	eng, b := newTestEngine(t, engine.Options{ShutdownTimeout: 10 * time.Millisecond})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+
+	eng.Scheduler().RunBackground(func(context.Context) {
+		close(started)
+		<-release
+	})
+	<-started
+
+	stopped := false
+	eng.OnStop(func() {
+		stopped = true
+		if b.RestoreCalls != 0 {
+			t.Error("terminal was restored before stop hooks ran")
+		}
+	})
+
+	want := fmt.Errorf("panic from microtask")
+	eng.Post(func() {
+		panic(want)
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	defer func() {
+		if got := recover(); got != want {
+			t.Errorf("Run panic = %v, want original panic %v", got, want)
+		}
+
+		if !stopped {
+			t.Error("Run did not stop the engine")
+		}
+
+		if b.RestoreCalls != 1 {
+			t.Errorf("Restore calls = %d, want 1", b.RestoreCalls)
+		}
+	}()
+
+	_ = eng.Run(ctx)
+}
+
 // TestEngine_Run_BlocksUntilStop verifies that Run blocks until Stop is called.
 func TestEngine_Run_BlocksUntilStop(t *testing.T) {
 	t.Parallel()
