@@ -28,28 +28,16 @@ var (
 			Border(style.SingleBorder().Color(style.RGB(70, 70, 80))).
 			Background(style.RGB(30, 30, 35)).
 			Foreground(style.RGB(200, 200, 200)).
-			WhiteSpace(style.WhiteSpacePre)
-
-	focusedStyle = style.S().
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Height(style.Cells(3)).
-			Padding(0, 1).
-			Border(style.DoubleBorder().Color(style.RGB(0, 220, 255))).
-			Background(style.RGB(0, 50, 100)).
-			Foreground(color.White).
-			Bold(true).
-			WhiteSpace(style.WhiteSpacePre)
-
-	hoverStyle = style.S().
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Height(style.Cells(3)).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(style.RGB(0, 220, 255))).
-			Background(style.RGB(40, 40, 50)).
-			Foreground(color.White).
-			WhiteSpace(style.WhiteSpacePre)
+			WhiteSpace(style.WhiteSpacePre).
+			Hover(style.S().
+				Border(style.SingleBorder().Color(style.RGB(0, 220, 255))).
+				Background(style.RGB(40, 40, 50)).
+				Foreground(color.White)).
+			Focus(style.S().
+				Border(style.DoubleBorder().Color(style.RGB(0, 220, 255))).
+				Background(style.RGB(0, 50, 100)).
+				Foreground(color.White).
+				Bold(true))
 
 	// Container & Layout Styles
 	rootStyle = style.S().
@@ -111,39 +99,6 @@ var (
 			Bold(true)
 )
 
-func setupButton(btn *element.ButtonElement, requestFrame func()) *element.ButtonElement {
-	btn.Style(baseStyle)
-	var isFocused bool
-
-	btn.OnEvent(event.EventFocus, func(e event.Event) {
-		isFocused = true
-		btn.Style(focusedStyle)
-		requestFrame()
-	})
-
-	btn.OnEvent(event.EventBlur, func(e event.Event) {
-		isFocused = false
-		btn.Style(baseStyle)
-		requestFrame()
-	})
-
-	btn.OnEvent(event.EventMouseEnter, func(e event.Event) {
-		if !isFocused {
-			btn.Style(hoverStyle)
-			requestFrame()
-		}
-	})
-
-	btn.OnEvent(event.EventMouseLeave, func(e event.Event) {
-		if !isFocused {
-			btn.Style(baseStyle)
-			requestFrame()
-		}
-	})
-
-	return btn
-}
-
 func main() {
 	defer demoutil.SetupLogging()()
 
@@ -154,6 +109,8 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
+	eng.SetMouseMode(engine.MouseModeTrack)
+
 	requestFrame := func() {
 		eng.RequestFrame()
 	}
@@ -165,10 +122,10 @@ func main() {
 			Foreground(style.RGB(130, 130, 140)).
 			Bold(true),
 	)
-	btnHome := setupButton(element.Button("  Home  ").WithID("menu-home"), requestFrame)
-	btnAnalytics := setupButton(element.Button("  Analytics  ").WithID("menu-analytics"), requestFrame)
-	btnProfile := setupButton(element.Button("  Profile  ").WithID("menu-profile"), requestFrame)
-	btnSettings := setupButton(element.Button("  Settings  ").WithID("menu-settings"), requestFrame)
+	btnHome := element.Button("  Home  ").WithID("menu-home").Style(baseStyle)
+	btnAnalytics := element.Button("  Analytics  ").WithID("menu-analytics").Style(baseStyle)
+	btnProfile := element.Button("  Profile  ").WithID("menu-profile").Style(baseStyle)
+	btnSettings := element.Button("  Settings  ").WithID("menu-settings").Style(baseStyle)
 
 	sidebar := element.Box(
 		sidebarTitle,
@@ -179,9 +136,9 @@ func main() {
 	).Style(sidebarStyle)
 
 	// 2. Header Tabs
-	tab1 := setupButton(element.Button("  Tab One  ").WithID("tab-1").CursorNavigable(true), requestFrame)
-	tab2 := setupButton(element.Button("  Tab Two  ").WithID("tab-2").CursorNavigable(true), requestFrame)
-	tab3 := setupButton(element.Button("  Tab Three  ").WithID("tab-3").CursorNavigable(true), requestFrame)
+	tab1 := element.Button("  Tab One  ").WithID("tab-1").CursorNavigable(true).Style(baseStyle)
+	tab2 := element.Button("  Tab Two  ").WithID("tab-2").CursorNavigable(true).Style(baseStyle)
+	tab3 := element.Button("  Tab Three  ").WithID("tab-3").CursorNavigable(true).Style(baseStyle)
 
 	header := element.Box(
 		tab1,
@@ -190,10 +147,10 @@ func main() {
 	).Style(headerStyle)
 
 	// 3. Grid of Cards
-	card1 := setupButton(element.Button("   Card A   ").WithID("card-a").CursorNavigable(true), requestFrame)
-	card2 := setupButton(element.Button("   Card B   ").WithID("card-b").CursorNavigable(true), requestFrame)
-	card3 := setupButton(element.Button("   Card C   ").WithID("card-c").CursorNavigable(true), requestFrame)
-	card4 := setupButton(element.Button("   Card D   ").WithID("card-d").CursorNavigable(true), requestFrame)
+	card1 := element.Button("   Card A   ").WithID("card-a").CursorNavigable(true).Style(baseStyle)
+	card2 := element.Button("   Card B   ").WithID("card-b").CursorNavigable(true).Style(baseStyle)
+	card3 := element.Button("   Card C   ").WithID("card-c").CursorNavigable(true).Style(baseStyle)
+	card4 := element.Button("   Card D   ").WithID("card-d").CursorNavigable(true).Style(baseStyle)
 
 	row1 := element.Box(card1, card2).Style(gridRowStyle)
 	row2 := element.Box(card3, card4).Style(gridRowStyle)

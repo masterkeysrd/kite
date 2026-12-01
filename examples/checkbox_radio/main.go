@@ -10,13 +10,13 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
 var (
-	checkboxStyle  = style.S().Margin(0, 1, 0, 0)
+	focusStyle     = style.S().Focus(style.S().Foreground(style.RGB(255, 215, 0)))
+	checkboxStyle  = focusStyle.Margin(0, 1, 0, 0)
 	radioItemStyle = style.S().Margin(0, 0, 0, 0)
 
 	titleStyle = style.S().
@@ -77,8 +77,8 @@ func main() {
 	// --- Checkbox Section ---
 	cbStatus := element.Text("Unchecked")
 	cb := element.Checkbox(false).Style(checkboxStyle)
-	cb.OnEvent(event.EventChange, func(e event.Event) {
-		if cb.Checked() {
+	cb.OnChange(func(checked bool) {
+		if checked {
 			cbStatus.SetData("Checked")
 		} else {
 			cbStatus.SetData("Unchecked")
@@ -90,15 +90,15 @@ func main() {
 	radioStatus := element.Text("None selected")
 	rg := element.RadioGroup(
 		element.Box(
-			element.Radio("option1"),
+			element.Radio("option1").Style(focusStyle),
 			element.Span(" Option 1"),
 		).Style(radioItemStyle),
 		element.Box(
-			element.Radio("option2"),
+			element.Radio("option2").Style(focusStyle),
 			element.Span(" Option 2"),
 		).Style(radioItemStyle),
 		element.Box(
-			element.Radio("option3"),
+			element.Radio("option3").Style(focusStyle),
 			element.Span(" Option 3"),
 		).Style(radioItemStyle),
 	).OnChange(func(val string) {
@@ -133,36 +133,6 @@ func main() {
 
 	eng.Mount(root)
 
-	// Add capturing event listeners for checkbox and radio buttons focus/blur styling
-	eng.Document().AddEventListener(event.EventFocus, func(e event.Event) {
-		if et := e.Target().EventTarget(); et != nil {
-			switch el := et.(type) {
-			case *element.CheckboxElement:
-				s := el.RawStyle()
-				s = s.Foreground(style.RGB(255, 215, 0)) // Gold when focused
-				el.Style(s)
-			case *element.RadioElement:
-				s := el.RawStyle()
-				s = s.Foreground(style.RGB(255, 215, 0)) // Gold when focused
-				el.Style(s)
-			}
-		}
-	}, event.Capture())
-
-	eng.Document().AddEventListener(event.EventBlur, func(e event.Event) {
-		if et := e.Target().EventTarget(); et != nil {
-			switch el := et.(type) {
-			case *element.CheckboxElement:
-				s := el.RawStyle()
-				s = s.Foreground(style.TerminalDefault) // Revert to default on blur
-				el.Style(s)
-			case *element.RadioElement:
-				s := el.RawStyle()
-				s = s.Foreground(style.TerminalDefault) // Revert to default on blur
-				el.Style(s)
-			}
-		}
-	}, event.Capture())
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

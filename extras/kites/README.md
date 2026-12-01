@@ -50,8 +50,6 @@ Pass value-receiver method expressions (or `kites.Select` for parameterized sele
 package views
 
 import (
-	"fmt"
-
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/store"
@@ -65,7 +63,7 @@ var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node
 
 	return kitex.Box.Style(
 		style.S().Padding(1),
-		kitex.Span.Style(style.S().Bold(true), kitex.Text(fmt.Sprintf("Counter: %d (above 10: %t)", count, aboveTen))),
+		kitex.Span.Style(style.S().Bold(true), kitex.Textf("Counter: %d (above 10: %t)", count, aboveTen)),
 	)
 })
 

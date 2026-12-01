@@ -14,7 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -28,11 +27,8 @@ var (
 			Bold(true)
 
 	btnFocusStyle = style.S().
-			Padding(0, 2).
 			Border(style.SingleBorder().Color(style.RGB(255, 215, 0))).
-			Background(style.RGB(255, 99, 71)).
-			Foreground(color.White).
-			Bold(true)
+			Background(style.RGB(255, 99, 71))
 
 	titleStyle = style.S().
 			Margin(0, 0, 2, 0).
@@ -113,23 +109,8 @@ func build(e *engine.Engine) dom.Element {
 
 	updateGridStyle(startCols)
 
-	var triggerBtn *element.ButtonElement
-	triggerBtn = element.Button("  Animate Grid Tracks  ")
-
-	defaultBtnStyle := btnStyle
-	focusBtnStyle := btnFocusStyle
-
-	triggerBtn.Style(defaultBtnStyle)
-	triggerBtn.OnEvent(event.EventFocus, func(e event.Event) {
-		triggerBtn.Style(focusBtnStyle)
-		eng.RequestFrame()
-	})
-	triggerBtn.OnEvent(event.EventBlur, func(e event.Event) {
-		triggerBtn.Style(defaultBtnStyle)
-		eng.RequestFrame()
-	})
-
-	triggerBtn.OnEvent(event.EventClick, func(e event.Event) {
+	triggerBtn := element.Button("  Animate Grid Tracks  ").Style(btnStyle.Focus(btnFocusStyle))
+	triggerBtn.OnPress(func() {
 		if isAnimating {
 			return
 		}

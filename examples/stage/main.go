@@ -188,7 +188,7 @@ func main() {
 							Foreground(style.RGB(156, 163, 175)),
 						kitex.Text("Current Count"),
 					),
-					kitex.Box.Style(countStyle, kitex.Text(fmt.Sprintf("%d", count))),
+					kitex.Box.Style(countStyle, kitex.Textf("%d", count)),
 					kitex.Box.Style(
 						style.S().MarginTop(1),
 						kitex.Button(
@@ -234,7 +234,7 @@ func main() {
 							JustifyContent(style.JustifyBetween).
 							MarginBottom(1),
 						kitex.Text("Progress"),
-						kitex.Text(fmt.Sprintf("%d%%", progress)),
+						kitex.Textf("%d%%", progress),
 					),
 					// Track background
 					kitex.Box.Style(

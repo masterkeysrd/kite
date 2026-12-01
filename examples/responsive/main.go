@@ -110,9 +110,9 @@ func makeApp() kitex.Node {
 				kitex.Span.Style(titleStyle, kitex.Text("⚡ Responsive Styling & Hook Demo ⚡")),
 				kitex.Text(""),
 				kitex.Text(infoText),
-				kitex.Text(fmt.Sprintf("Current viewport dimensions: %d x %d", viewport.Width, viewport.Height)),
-				kitex.Text(fmt.Sprintf("Terminal window focus: %s", focusText)),
-				kitex.Text(fmt.Sprintf("Dock/Tab progress bar: %d%%", progressVal())),
+				kitex.Textf("Current viewport dimensions: %d x %d", viewport.Width, viewport.Height),
+				kitex.Textf("Terminal window focus: %s", focusText),
+				kitex.Textf("Dock/Tab progress bar: %d%%", progressVal()),
 				kitex.Text(""),
 				kitex.Button(kitex.ButtonProps{
 					OnClick: func(ev *event.MouseEvent) {

@@ -15,7 +15,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -165,7 +164,7 @@ func main() {
 
 func build() dom.Element {
 
-	// 1. Create control buttons and register click/focus listeners
+	// 1. Create control buttons and register press listeners
 	easings := []struct {
 		name string
 		fn   animation.EasingFunction
@@ -179,7 +178,7 @@ func build() dom.Element {
 		name := es.name
 		fn := es.fn
 		btn := element.Button(" " + name + " ")
-		btn.OnEvent(event.EventClick, func(e event.Event) {
+		btn.OnPress(func() {
 			if isAnimating {
 				return
 			}
@@ -187,8 +186,6 @@ func build() dom.Element {
 			selectedEasingName = name
 			refreshControls()
 		})
-		btn.OnEvent(event.EventFocus, func(e event.Event) { refreshControls() })
-		btn.OnEvent(event.EventBlur, func(e event.Event) { refreshControls() })
 		easingBtns[name] = btn
 	}
 
@@ -205,7 +202,7 @@ func build() dom.Element {
 		name := d.name
 		val := d.val
 		btn := element.Button(" " + name + " ")
-		btn.OnEvent(event.EventClick, func(e event.Event) {
+		btn.OnPress(func() {
 			if isAnimating {
 				return
 			}
@@ -213,8 +210,6 @@ func build() dom.Element {
 			selectedDurationName = name
 			refreshControls()
 		})
-		btn.OnEvent(event.EventFocus, func(e event.Event) { refreshControls() })
-		btn.OnEvent(event.EventBlur, func(e event.Event) { refreshControls() })
 		durationBtns[name] = btn
 	}
 
@@ -222,21 +217,19 @@ func build() dom.Element {
 	for _, p := range properties {
 		name := p
 		btn := element.Button(" " + name + " ")
-		btn.OnEvent(event.EventClick, func(e event.Event) {
+		btn.OnPress(func() {
 			if isAnimating {
 				return
 			}
 			selectedPropertyName = name
 			refreshControls()
 		})
-		btn.OnEvent(event.EventFocus, func(e event.Event) { refreshControls() })
-		btn.OnEvent(event.EventBlur, func(e event.Event) { refreshControls() })
 		propertyBtns[name] = btn
 	}
 
 	// Trigger button
 	triggerBtn = element.Button(getTriggerText())
-	triggerBtn.OnEvent(event.EventClick, func(e event.Event) {
+	triggerBtn.OnPress(func() {
 		if isAnimating {
 			return
 		}
@@ -306,8 +299,6 @@ func build() dom.Element {
 
 		eng.RegisterAnimation(group)
 	})
-	triggerBtn.OnEvent(event.EventFocus, func(e event.Event) { refreshControls() })
-	triggerBtn.OnEvent(event.EventBlur, func(e event.Event) { refreshControls() })
 
 	statusText = element.Text("Status: Idle (At Start)")
 
@@ -400,37 +391,23 @@ func updateTargetStyle() {
 
 // refreshControls updates control button styles dynamically
 func refreshControls() {
-	focused := eng.FocusedTarget()
-
-	// Easing buttons
 	for name, btn := range easingBtns {
-		selected := (name == selectedEasingName)
-		isFocused := (focused == btn)
-		applyButtonStyle(btn, selected, isFocused)
+		applyButtonStyle(btn, name == selectedEasingName)
 	}
 
-	// Duration buttons
-	for d, btn := range durationBtns {
-		selected := (d == selectedDurationName)
-		isFocused := (focused == btn)
-		applyButtonStyle(btn, selected, isFocused)
+	for name, btn := range durationBtns {
+		applyButtonStyle(btn, name == selectedDurationName)
 	}
 
-	// Property buttons
-	for p, btn := range propertyBtns {
-		selected := (p == selectedPropertyName)
-		isFocused := (focused == btn)
-		applyButtonStyle(btn, selected, isFocused)
+	for name, btn := range propertyBtns {
+		applyButtonStyle(btn, name == selectedPropertyName)
 	}
 
-	// Trigger button
-	isTriggerFocused := (focused == triggerBtn)
-	applyTriggerButtonStyle(triggerBtn, isTriggerFocused)
-
+	applyTriggerButtonStyle(triggerBtn)
 	eng.RequestFrame()
 }
 
-func applyButtonStyle(btn *element.ButtonElement, selected bool, focused bool) {
+func applyButtonStyle(btn *element.ButtonElement, selected bool) {
 	bg := style.RGB(35, 35, 45)
 	fg := style.RGB(200, 200, 200)
 	borderCol := style.RGB(70, 70, 80)
@@ -439,23 +416,26 @@ func applyButtonStyle(btn *element.ButtonElement, selected bool, focused bool) {
 		bg = style.RGB(0, 200, 150) // Teal-Green for selected
 		fg = color.Black
 		borderCol = style.RGB(0, 255, 200)
-	} else if focused {
-		bg = style.RGB(50, 50, 65)
-		fg = color.White
-		borderCol = style.RGB(255, 165, 0) // Orange focus ring
 	}
 
-	btn.Style(
-		style.S().
-			Margin(0, 1, 0, 0).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(borderCol)).
-			Background(bg).
-			Foreground(fg),
-	)
+	buttonStyle := style.S().
+		Margin(0, 1, 0, 0).
+		Padding(0, 1).
+		Border(style.SingleBorder().Color(borderCol)).
+		Background(bg).
+		Foreground(fg)
+
+	if !selected {
+		buttonStyle = buttonStyle.Focus(style.S().
+			Background(style.RGB(50, 50, 65)).
+			Foreground(color.White).
+			Border(style.SingleBorder().Color(style.RGB(255, 165, 0))))
+	}
+
+	btn.Style(buttonStyle)
 }
 
-func applyTriggerButtonStyle(btn *element.ButtonElement, focused bool) {
+func applyTriggerButtonStyle(btn *element.ButtonElement) {
 	bg := style.RGB(255, 69, 0) // Red-Orange
 	fg := color.Color(color.White)
 	borderCol := style.RGB(255, 120, 0)
@@ -464,21 +444,24 @@ func applyTriggerButtonStyle(btn *element.ButtonElement, focused bool) {
 		bg = style.RGB(60, 60, 70)
 		fg = style.RGB(150, 150, 150)
 		borderCol = style.RGB(90, 90, 100)
-	} else if focused {
-		bg = style.RGB(255, 99, 71)        // Tomato
-		borderCol = style.RGB(255, 215, 0) // Gold focus ring
 	}
 
-	btn.Style(
-		style.S().
-			Margin(1, 0, 1, 0).
-			Padding(0, 3).
-			Border(style.DoubleBorder().Color(borderCol)).
-			Background(bg).
-			Foreground(fg).
-			Bold(true).
-			TextAlign(style.TextAlignCenter),
-	)
+	buttonStyle := style.S().
+		Margin(1, 0, 1, 0).
+		Padding(0, 3).
+		Border(style.DoubleBorder().Color(borderCol)).
+		Background(bg).
+		Foreground(fg).
+		Bold(true).
+		TextAlign(style.TextAlignCenter)
+
+	if !isAnimating {
+		buttonStyle = buttonStyle.Focus(style.S().
+			Background(style.RGB(255, 99, 71)).
+			Border(style.DoubleBorder().Color(style.RGB(255, 215, 0))))
+	}
+
+	btn.Style(buttonStyle)
 }
 
 func getTriggerText() string {

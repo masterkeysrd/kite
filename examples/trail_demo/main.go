@@ -157,7 +157,7 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 			),
 			kitex.Span.Style(
 				style.S().Foreground(colorGray),
-				kitex.Text(fmt.Sprintf(" (%s)", item.Duration)),
+				kitex.Textf(" (%s)", item.Duration),
 			),
 		)
 	})
@@ -254,7 +254,7 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 			trail.Spacer(),
 			kitex.Span.Style(
 				style.S().Foreground(colorDim),
-				kitex.Text(fmt.Sprintf("%d/%d steps", completedCount, totalCount)),
+				kitex.Textf("%d/%d steps", completedCount, totalCount),
 			),
 		),
 		trail.Newline(1),
@@ -273,7 +273,7 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 				style.S().
 					Foreground(colorWhite).
 					Bold(true),
-				kitex.Text(fmt.Sprintf("Step %d/%d: %s...", stepIndex+1, totalCount, currStep.Name)),
+				kitex.Textf("Step %d/%d: %s...", stepIndex+1, totalCount, currStep.Name),
 			),
 		),
 		// Step detail subtitle
@@ -303,7 +303,7 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 					Margin(0, 0, 0, 1).
 					Foreground(colorWhite).
 					Bold(true),
-				kitex.Text(fmt.Sprintf("%3d%%", pct)),
+				kitex.Textf("%3d%%", pct),
 			),
 		),
 		trail.Newline(1),

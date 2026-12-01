@@ -23,7 +23,7 @@ Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provi
 package main
 
 import (
-    "github.com/masterkeysrd/kite/event"
+    "github.com/masterkeysrd/kite/engine"
     "github.com/masterkeysrd/kite/extras/kitex"
     "github.com/masterkeysrd/kite/style"
 )
@@ -37,7 +37,11 @@ var Counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
         style.S().Padding(1, 1),
         kitex.Textf("Count: %d", count()),
         kitex.Button(kitex.ButtonProps{
-            OnClick: func(e *event.MouseEvent) { setCount(count() + 1) },
+            OnPress: func() {
+                setCount.Update(func(previous int) int {
+                    return previous + 1
+                })
+            },
             Style:   style.S().Hover(style.S().Background(style.Hex("#334155"))),
         }, kitex.Text("Increment")),
     )
@@ -76,6 +80,7 @@ var Centered = kitex.FCC("Centered", func(_ kitex.NoProps, children ...kitex.Nod
 func main() {
     // ... setup engine ...
     eng := engine.New(b, engine.Options{})
+    eng.SetMouseMode(engine.MouseModeTrack)
 
     // Render the component into a container element
     container := eng.Document().Body() // or any other element

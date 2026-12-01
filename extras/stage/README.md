@@ -24,9 +24,6 @@ Create a standalone playground command file (e.g., `cmd/stage/main.go`):
 package main
 
 import (
-	"image/color"
-
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/stage"
 	"github.com/masterkeysrd/kite/style"
@@ -44,17 +41,14 @@ func main() {
 		theme := c.GlobalString("Theme", "Dark")
 		showBorder := c.GlobalBool("Show Border", true)
 
-		var bgColor color.RGBA
+		bgColor := style.Hex("#111827")
 		if theme == "Light" {
-			bgColor = color.RGBA{R: 243, G: 244, B: 246, A: 255}
-		} else {
-			bgColor = color.RGBA{R: 17, G: 24, B: 39, A: 255}
+			bgColor = style.Hex("#f3f4f6")
 		}
 
-		wrapperStyle := style.S().Background(bgColor).Padding(2)
-		if showBorder {
-			wrapperStyle = wrapperStyle.Border(true, style.BorderSingle, color.RGBA{R: 79, G: 70, B: 229, A: 255})
-		}
+		border := style.SingleBorder().Color(style.Hex("#4f46e5"))
+		wrapperStyle := style.S().Padding(2).Background(bgColor).
+			When(showBorder, style.S().Border(border))
 
 		return kitex.Box.Style(wrapperStyle, node)
 	})
@@ -69,7 +63,7 @@ func main() {
 
 				return kitex.Button(kitex.ButtonProps{
 					Disabled: disabled,
-					OnClick: func(e event.Event) {
+					OnPress: func() {
 						c.Log("Button clicked!")
 					},
 				}, kitex.Text(text))
@@ -86,7 +80,7 @@ func main() {
 
 				return kitex.Box(
 					kitex.BoxProps{},
-					kitex.Text(fmt.Sprintf("Limit: %d", count)),
+					kitex.Textf("Limit: %d", count),
 				)
 			},
 		},

@@ -152,7 +152,7 @@ var TimerComponent = kitex.FC("TimerComponent", func(_ kitex.NoProps) kitex.Node
 		timerBoxStyle,
 		kitex.Box.Style(sectionHeaderStyle, kitex.Text("⏳ 1. UseEffect Timer Demonstration")),
 
-		kitex.Box.Style(contentRowStyle, kitex.Text(fmt.Sprintf("Elapsed Time: %d seconds (%s)", getSeconds(), statusText))),
+		kitex.Box.Style(contentRowStyle, kitex.Textf("Elapsed Time: %d seconds (%s)", getSeconds(), statusText)),
 
 		kitex.Button(kitex.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
@@ -183,9 +183,9 @@ var SubscriptionComponent = kitex.FC("SubscriptionComponent", func(_ kitex.NoPro
 		subscriptionBoxStyle,
 		kitex.Box.Style(sectionHeaderStyle, kitex.Text("📢 2. UseEffect Subscription Demonstration")),
 
-		kitex.Box.Style(contentRowStyle, kitex.Text(fmt.Sprintf("Last Broadcast: %s", getMessage()))),
+		kitex.Box.Style(contentRowStyle, kitex.Textf("Last Broadcast: %s", getMessage())),
 
-		kitex.Box.Style(contentRowStyle, kitex.Text(fmt.Sprintf("Total Messages Received: %d", getMsgCount()))),
+		kitex.Box.Style(contentRowStyle, kitex.Textf("Total Messages Received: %d", getMsgCount())),
 	)
 })
 

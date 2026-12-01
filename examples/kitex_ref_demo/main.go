@@ -136,9 +136,9 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			card1Style,
 			kitex.Box.Style(sectionHeaderStyle, kitex.Text("1. Non-Rendering Ref State")),
 
-			kitex.Box.Style(contentRowStyle, kitex.Text(fmt.Sprintf("Ref Clicks (won't update UI directly): %d", clicksRef.Current))),
+			kitex.Box.Style(contentRowStyle, kitex.Textf("Ref Clicks (won't update UI directly): %d", clicksRef.Current)),
 
-			kitex.Box.Style(contentRowStyle, kitex.Text(fmt.Sprintf("Total Renders (force-render to update UI): %d", getRenderCount()))),
+			kitex.Box.Style(contentRowStyle, kitex.Textf("Total Renders (force-render to update UI): %d", getRenderCount())),
 
 			kitex.Box.Style(
 				buttonRowStyle,

@@ -11,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
@@ -91,7 +90,7 @@ var ConsumerComponent = kitex.FC("ConsumerComponent", func(_ kitex.NoProps) kite
 
 	return kitex.Box.Style(
 		themeStyle,
-		kitex.Text(fmt.Sprintf("Consumer (Current Theme: %s)", theme)),
+		kitex.Textf("Consumer (Current Theme: %s)", theme),
 	)
 })
 
@@ -104,7 +103,7 @@ var DefaultConsumer = kitex.FC("DefaultConsumer", func(_ kitex.NoProps) kitex.No
 
 	return kitex.Box.Style(
 		themeStyle,
-		kitex.Text(fmt.Sprintf("Default Consumer - Outside Provider (Theme: %s)", theme)),
+		kitex.Textf("Default Consumer - Outside Provider (Theme: %s)", theme),
 	)
 })
 
@@ -146,12 +145,12 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		kitex.Box.Style(
 			buttonRowStyle,
 			kitex.Button(kitex.ButtonProps{
-				OnClick: func(e *event.MouseEvent) { toggleOuter() },
+				OnPress: toggleOuter,
 				Style:   btnStyle,
 			}, kitex.Text("Toggle Outer Theme")),
 
 			kitex.Button(kitex.ButtonProps{
-				OnClick: func(e *event.MouseEvent) { toggleInner() },
+				OnPress: toggleInner,
 				Style:   btnStyle,
 			}, kitex.Text("Toggle Inner Theme")),
 		),
@@ -163,7 +162,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		ThemeContext.Provider(outerTheme(),
 			kitex.Box.Style(
 				providerBoxStyle,
-				kitex.Text(fmt.Sprintf("Outer Provider (Providing: %s)", outerTheme())),
+				kitex.Textf("Outer Provider (Providing: %s)", outerTheme()),
 
 				// Outer Consumer
 				ConsumerComponent(),
@@ -172,7 +171,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				ThemeContext.Provider(innerTheme(),
 					kitex.Box.Style(
 						providerBoxStyle,
-						kitex.Text(fmt.Sprintf("Nested Inner Provider (Providing: %s)", innerTheme())),
+						kitex.Textf("Nested Inner Provider (Providing: %s)", innerTheme()),
 
 						// Inner Consumer
 						ConsumerComponent(),

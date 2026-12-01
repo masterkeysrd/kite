@@ -100,9 +100,7 @@ func main() {
 	// A Text node that displays the current username value in real time.
 	echoText := element.Text("(empty)")
 
-	// Update the echo whenever a keydown is fired on the username input.
-	usernameInp.AddEventListener(event.EventKeyDown, func(e event.Event) {
-		v := usernameInp.Value().(string)
+	usernameInp.OnChange(func(v string) {
 		if v == "" {
 			echoText.SetData("(empty)")
 		} else {

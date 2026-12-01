@@ -129,8 +129,8 @@ var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
 	return kitex.Box.Style(
 		cardAStyle,
 		kitex.Box.Style(cardATitleStyle, kitex.Text("Component A (Slices CountA)")),
-		kitex.Box.Style(cardBodyStyle, kitex.Text(fmt.Sprintf("Count A: %d", countA))),
-		kitex.Box.Style(cardRendersTextStyle, kitex.Text(fmt.Sprintf("Renders: %d", renderCountA))),
+		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count A: %d", countA)),
+		kitex.Box.Style(cardRendersTextStyle, kitex.Textf("Renders: %d", renderCountA)),
 	)
 })
 
@@ -142,8 +142,8 @@ var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
 	return kitex.Box.Style(
 		cardBStyle,
 		kitex.Box.Style(cardBTitleStyle, kitex.Text("Component B (Slices CountB)")),
-		kitex.Box.Style(cardBodyStyle, kitex.Text(fmt.Sprintf("Count B: %d", countB))),
-		kitex.Box.Style(cardRendersTextStyle, kitex.Text(fmt.Sprintf("Renders: %d", renderCountB))),
+		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count B: %d", countB)),
+		kitex.Box.Style(cardRendersTextStyle, kitex.Textf("Renders: %d", renderCountB)),
 	)
 })
 

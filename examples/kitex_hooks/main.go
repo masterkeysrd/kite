@@ -72,7 +72,7 @@ func makeApp() kitex.Node {
 				kitex.Span.Style(titleStyle, kitex.Text("⚡ Kitex Convenience Hooks Demo ⚡")),
 				kitex.Text("Press any key to see it update below."),
 
-				kitex.Box.Style(lastKeyBoxStyle, kitex.Text(fmt.Sprintf("Last key: %s", getLastKey()))),
+				kitex.Box.Style(lastKeyBoxStyle, kitex.Textf("Last key: %s", getLastKey())),
 
 				kitex.Button(kitex.ButtonProps{
 					Ref: buttonRef,
@@ -82,7 +82,7 @@ func makeApp() kitex.Node {
 						Padding(0, 1).
 						Border(style.SingleBorder().Color(borderColor)).
 						Background(style.RGB(40, 40, 40)),
-				}, kitex.Text(fmt.Sprintf("Focused: %v", isFocused))),
+				}, kitex.Textf("Focused: %v", isFocused)),
 				demoutil.KitexExitBar(
 					demoutil.H("Tab", "focus"),
 					demoutil.H("q / Esc / Ctrl+C", "quit"),

@@ -18,13 +18,10 @@ import (
 )
 
 var (
-	hoverBtnBaseStyle = style.S().
-				Background(color.Transparent).
-				Foreground(color.White)
-
-	hoverBtnHoverStyle = style.S().
-				Background(style.RGBA(255, 255, 255, 60)).
-				Foreground(color.White)
+	hoverBtnStyle = style.S().
+			Background(color.Transparent).
+			Foreground(color.White).
+			Hover(style.S().Background(style.RGBA(255, 255, 255, 60)))
 
 	titleStyle = style.S().
 			Padding(1).
@@ -78,21 +75,8 @@ var (
 				Height(style.Percent(100))
 )
 
-func createHoverButton(eng *engine.Engine, label string, baseBg color.RGBA) *element.BoxElement {
-	// The actual button inside, with a transparent background by default
-	btn := element.Button(label).Style(hoverBtnBaseStyle)
-
-	// When hovered, we set a semi-transparent white background on the button.
-	// This will blend with the wrapper box's base background color in the framebuffer!
-	btn.OnEvent(event.EventMouseEnter, func(e event.Event) {
-		btn.Style(hoverBtnHoverStyle)
-		eng.RequestFrame()
-	})
-
-	btn.OnEvent(event.EventMouseLeave, func(e event.Event) {
-		btn.Style(hoverBtnBaseStyle)
-		eng.RequestFrame()
-	})
+func createHoverButton(label string, baseBg color.Color) *element.BoxElement {
+	btn := element.Button(label).Style(hoverBtnStyle)
 
 	// A wrapper box that holds the solid base background color
 	wrapper := element.Box(btn).Style(
@@ -126,6 +110,8 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
+	eng.SetMouseMode(engine.MouseModeTrack)
+
 	// Background grid with multiple colors to show off the transparency blending.
 	root := element.Box(
 		element.Box("Opacity & Color Blending Demonstration").Style(titleStyle),
@@ -137,9 +123,9 @@ func main() {
 		).Style(bandsContainerStyle),
 		element.Box("Hover Buttons (Blends semi-transparent white hover state on base color)").Style(btnSectionHeaderStyle),
 		element.Box(
-			createHoverButton(eng, "  Blue Button  ", color.RGBA{R: 30, G: 60, B: 180, A: 255}),
-			createHoverButton(eng, "  Green Button  ", color.RGBA{R: 30, G: 150, B: 60, A: 255}),
-			createHoverButton(eng, "  Purple Button  ", color.RGBA{R: 120, G: 30, B: 150, A: 255}),
+			createHoverButton("  Blue Button  ", style.RGB(30, 60, 180)),
+			createHoverButton("  Green Button  ", style.RGB(30, 150, 60)),
+			createHoverButton("  Purple Button  ", style.RGB(120, 30, 150)),
 		).Style(btnRowStyle),
 		demoutil.ExitBar(
 			demoutil.H("o", "toggle overlay"),

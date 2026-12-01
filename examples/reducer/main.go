@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image/color"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
@@ -105,19 +103,6 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 
 	state := getState()
 
-	// Handle input changes
-	onNameKeyDown := func(e *event.KeyEvent) {
-		if inp, ok := e.Target().(*element.InputElement); ok {
-			dispatch(Action{Type: "SET_NAME", Value: inp.Value().(string)})
-		}
-	}
-
-	onEmailKeyDown := func(e *event.KeyEvent) {
-		if inp, ok := e.Target().(*element.InputElement); ok {
-			dispatch(Action{Type: "SET_EMAIL", Value: inp.Value().(string)})
-		}
-	}
-
 	return kitex.Box.Style(
 		style.S().
 			Display(style.DisplayFlex).
@@ -157,8 +142,10 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 					kitex.Text("Name: "),
 				),
 				kitex.Input(kitex.InputProps{
-					Value:     state.Name,
-					OnKeyDown: onNameKeyDown,
+					Value: state.Name,
+					OnValueChange: func(value string) {
+						dispatch(Action{Type: "SET_NAME", Value: value})
+					},
 					Style: style.S().
 						Flex(1).
 						Padding(0, 1).
@@ -178,8 +165,10 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 					kitex.Text("Email: "),
 				),
 				kitex.Input(kitex.InputProps{
-					Value:     state.Email,
-					OnKeyDown: onEmailKeyDown,
+					Value: state.Email,
+					OnValueChange: func(value string) {
+						dispatch(Action{Type: "SET_EMAIL", Value: value})
+					},
 					Style: style.S().
 						Flex(1).
 						Padding(0, 1).
@@ -201,38 +190,32 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 				kitex.Box.Style(
 					rolesContainerStyle,
 					kitex.Button(kitex.ButtonProps{
-						OnClick: func(e *event.MouseEvent) { dispatch(Action{Type: "SET_ROLE", Value: "Developer"}) },
+						OnPress: func() {
+							dispatch(Action{Type: "SET_ROLE", Value: "Developer"})
+						},
 						Style: style.S().
 							Margin(0, 1, 0, 0).
-							Background(func() color.Color {
-								if state.Role == "Developer" {
-									return colHeader
-								}
-								return colInput
-							}()).
+							Background(colInput).
+							When(state.Role == "Developer", style.S().Background(colHeader)).
 							Foreground(colText),
 					}, kitex.Text(" Developer ")),
 					kitex.Button(kitex.ButtonProps{
-						OnClick: func(e *event.MouseEvent) { dispatch(Action{Type: "SET_ROLE", Value: "Designer"}) },
+						OnPress: func() {
+							dispatch(Action{Type: "SET_ROLE", Value: "Designer"})
+						},
 						Style: style.S().
 							Margin(0, 1, 0, 0).
-							Background(func() color.Color {
-								if state.Role == "Designer" {
-									return colHeader
-								}
-								return colInput
-							}()).
+							Background(colInput).
+							When(state.Role == "Designer", style.S().Background(colHeader)).
 							Foreground(colText),
 					}, kitex.Text(" Designer ")),
 					kitex.Button(kitex.ButtonProps{
-						OnClick: func(e *event.MouseEvent) { dispatch(Action{Type: "SET_ROLE", Value: "Manager"}) },
+						OnPress: func() {
+							dispatch(Action{Type: "SET_ROLE", Value: "Manager"})
+						},
 						Style: style.S().
-							Background(func() color.Color {
-								if state.Role == "Manager" {
-									return colHeader
-								}
-								return colInput
-							}()).
+							Background(colInput).
+							When(state.Role == "Manager", style.S().Background(colHeader)).
 							Foreground(colText),
 					}, kitex.Text(" Manager ")),
 				),
@@ -242,14 +225,18 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 			kitex.Box.Style(
 				buttonRowStyle,
 				kitex.Button(kitex.ButtonProps{
-					OnClick: func(e *event.MouseEvent) { dispatch(Action{Type: "SUBMIT"}) },
+					OnPress: func() {
+						dispatch(Action{Type: "SUBMIT"})
+					},
 					Style: style.S().
 						Margin(0, 2, 0, 0).
 						Background(colButton).
 						Foreground(colText),
 				}, kitex.Text(" SUBMIT ")),
 				kitex.Button(kitex.ButtonProps{
-					OnClick: func(e *event.MouseEvent) { dispatch(Action{Type: "RESET"}) },
+					OnPress: func() {
+						dispatch(Action{Type: "RESET"})
+					},
 					Style: style.S().
 						Background(colResetBtn).
 						Foreground(colText),
@@ -269,9 +256,9 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 						Bold(true),
 					kitex.Text("State Live Preview:"),
 				),
-				kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("Name:  %s", state.Name))),
-				kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("Email: %s", state.Email))),
-				kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("Role:  %s", state.Role))),
+				kitex.Box(kitex.BoxProps{}, kitex.Textf("Name:  %s", state.Name)),
+				kitex.Box(kitex.BoxProps{}, kitex.Textf("Email: %s", state.Email)),
+				kitex.Box(kitex.BoxProps{}, kitex.Textf("Role:  %s", state.Role)),
 				func() kitex.Node {
 					if state.Submitted {
 						return kitex.Box.Style(

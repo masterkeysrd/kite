@@ -82,7 +82,7 @@ func main() {
 		eng.RequestFrame()
 	}
 
-	txa.AddEventListener(event.EventKeyDown, func(e event.Event) {
+	txa.OnKeyDown(func(*event.KeyEvent) {
 		updateStatus()
 	})
 
@@ -130,13 +130,9 @@ func main() {
 	eng.Mount(root)
 	updateStatus() // Initial status
 
-	root.AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-
-		if ke.MatchString("ctrl+p") {
-			_ = eng.Dump("kite-dump.json")
-			b.DumpState()
-		}
+	root.OnKey("ctrl+p", func(*event.KeyEvent) {
+		_ = eng.Dump("kite-dump.json")
+		b.DumpState()
 	})
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()
