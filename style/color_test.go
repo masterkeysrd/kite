@@ -82,6 +82,30 @@ func TestParseHexAndHex(t *testing.T) {
 	}
 }
 
+func BenchmarkStyle_RGB(b *testing.B) {
+	for b.Loop() {
+		_ = RGB(56, 189, 248)
+	}
+}
+
+func BenchmarkStyle_RGBA(b *testing.B) {
+	for b.Loop() {
+		_ = RGBA(56, 189, 248, 128)
+	}
+}
+
+func BenchmarkStyle_HexInt(b *testing.B) {
+	for b.Loop() {
+		_ = HexInt(0x38bdf8)
+	}
+}
+
+func BenchmarkStyle_ParseHex(b *testing.B) {
+	for b.Loop() {
+		_, _ = ParseHex("#38bdf8")
+	}
+}
+
 func BenchmarkStyle_Hex(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
