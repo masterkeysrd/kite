@@ -588,23 +588,9 @@ func (b *TextControlBase[T]) handleKeyDown(ev event.Event) {
 
 	switch {
 	case ke.MatchString("backspace"):
-		if !b.maybeDeleteSelection(ke) {
-			b.buf.DeletePrevious()
-		}
-		b.selectionStart = b.buf.ByteOffset()
-		b.selectionEnd = b.buf.ByteOffset()
-		b.syncCallback()
-		b.emitInput()
-		ke.PreventDefault()
+		b.deleteText(ke, b.buf.DeletePrevious)
 	case ke.MatchString("delete"):
-		if !b.maybeDeleteSelection(ke) {
-			b.buf.DeleteNext()
-		}
-		b.selectionStart = b.buf.ByteOffset()
-		b.selectionEnd = b.buf.ByteOffset()
-		b.syncCallback()
-		b.emitInput()
-		ke.PreventDefault()
+		b.deleteText(ke, b.buf.DeleteNext)
 	case ke.Code == key.KeyLeft:
 		b.buf.MoveLeft()
 		if shift {
@@ -687,34 +673,11 @@ func (b *TextControlBase[T]) handleKeyDown(ev event.Event) {
 		b.syncCallback()
 		ke.PreventDefault()
 	case ke.MatchString("ctrl+w"), ke.MatchString("alt+backspace"):
-		if !b.maybeDeleteSelection(ke) {
-			b.buf.DeleteWordPrevious()
-		}
-		b.selectionStart = b.buf.ByteOffset()
-		b.selectionEnd = b.buf.ByteOffset()
-		b.syncCallback()
-		b.emitInput()
-		ke.PreventDefault()
+		b.deleteText(ke, b.buf.DeleteWordPrevious)
 	case ke.MatchString("ctrl+k"):
-		// Delete from cursor to end of buffer.
-		if !b.maybeDeleteSelection(ke) {
-			b.buf.DeleteWordNext()
-		}
-		b.selectionStart = b.buf.ByteOffset()
-		b.selectionEnd = b.buf.ByteOffset()
-		b.syncCallback()
-		b.emitInput()
-		ke.PreventDefault()
+		b.deleteText(ke, b.buf.DeleteWordNext)
 	case ke.MatchString("ctrl+u"):
-		// Delete from start of buffer to cursor.
-		if !b.maybeDeleteSelection(ke) {
-			b.buf.DeleteWordPrevious()
-		}
-		b.selectionStart = b.buf.ByteOffset()
-		b.selectionEnd = b.buf.ByteOffset()
-		b.syncCallback()
-		b.emitInput()
-		ke.PreventDefault()
+		b.deleteText(ke, b.buf.DeleteWordPrevious)
 	default:
 		// Printable character: insert if non-empty Text field and no ctrl/alt.
 		if ke.Text != "" && !ctrl && ke.Mod&key.ModAlt == 0 && ke.Mod&key.ModMeta == 0 {
@@ -727,6 +690,24 @@ func (b *TextControlBase[T]) handleKeyDown(ev event.Event) {
 			ke.PreventDefault()
 		}
 	}
+}
+
+func (b *TextControlBase[T]) deleteText(ke *event.KeyEvent, deleteAtCursor func()) {
+	ke.PreventDefault()
+
+	previousLength := b.buf.Len()
+	if !b.maybeDeleteSelection(ke) {
+		deleteAtCursor()
+	}
+
+	if b.buf.Len() == previousLength {
+		return
+	}
+
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.selectionStart
+	b.syncCallback()
+	b.emitInput()
 }
 
 func (b *TextControlBase[T]) handlePaste(ev event.Event) {

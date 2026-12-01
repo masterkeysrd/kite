@@ -1,3 +1,4 @@
+// Regression tests for TextAreaElement — covers navigation, editing, and PROD-008 no-op deletions.
 package regressions
 
 import (
@@ -11,6 +12,43 @@ import (
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/testenv"
 )
+
+func TestTextArea_DeleteOnlyNotifiesOnEdits(t *testing.T) {
+	env := testenv.New(t, 40, 8)
+	defer env.Close()
+
+	var changes []string
+	area := element.TextArea("abc").OnChange(func(value string) {
+		changes = append(changes, value)
+	})
+	env.Mount(element.Box(area))
+	env.Flush()
+
+	env.KeyPress("end")
+	env.KeyPress("delete")
+	env.KeyPress("k", key.ModCtrl)
+	env.KeyPress("home")
+	env.KeyPress("backspace")
+	env.KeyPress("backspace", key.ModAlt)
+	env.KeyPress("w", key.ModCtrl)
+	env.KeyPress("u", key.ModCtrl)
+	env.Flush()
+
+	if len(changes) != 0 {
+		t.Fatalf("deletion at buffer boundaries reported changes: %q", changes)
+	}
+
+	env.KeyPress("delete")
+	env.Flush()
+
+	if len(changes) != 1 {
+		t.Fatalf("deleting the first character reported %d changes, want 1", len(changes))
+	}
+
+	if changes[0] != "bc" {
+		t.Fatalf("value after deleting the first character = %q, want bc", changes[0])
+	}
+}
 
 func TestTextArea_Regression_Nav(t *testing.T) {
 	e := testenv.New(t, 80, 20)
