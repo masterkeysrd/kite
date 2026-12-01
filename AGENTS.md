@@ -192,9 +192,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 
 ## 📋 Task Workflow
 
-When the agent is assigned a task `./tasks/task_list.md`, it **must** update that file's status row to **`In Progress`** as the very first action — before reading the task's Markdown file, before exploring the codebase, and before writing any code. Failing to do this is a workflow violation regardless of how well the implementation turns out.
-
-At the **end** of every task the agent must also:
+At the **end** of every task the agent must:
 
 1. **Update the Concern → File Map** in this file if the task introduced a new file, deleted a file, renamed a file, or moved a concern to a different file. Every row in the map must remain accurate after the task completes.
 2. **Keep `README.md` consistent** with any user-visible API or package changes.
@@ -271,9 +269,8 @@ This source map summarises the repository packages, their responsibilities, and 
 
 ### Docs and Project Files
 
-- `docs/`: design docs, ADRs, roadmap and INSTRUCTIONS. Useful for architecture context.
+- `docs/`: design docs, ADRs, and roadmap. Useful for architecture context.
 - `logs/`: runtime logs and request dumps (not source code).
-- `tasks/`: task tracking and design task templates.
 - `README.md`, `WORKSPACE.md`, `go.mod`, `go.sum`: project-level metadata and module configuration.
 
 ---
