@@ -1,0 +1,58 @@
+name: Bug report
+description: Report unexpected behavior in Kite.
+body:
+  - type: markdown
+    attributes:
+      value: For security concerns, please use a [private advisory](https://github.com/masterkeysrd/kite/security/advisories/new) instead.
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Share the smallest Go example and the steps to see the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal emulator and version
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: $TERM and color profile
+      description: Include $COLORTERM if set. Use unknown if unavailable.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and architecture
+      description: Include the output of go env GOOS GOARCH.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Go and Kite versions
+      description: Include go version and the Kite module version or commit.
+    validations:
+      required: true

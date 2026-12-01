@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a change to Kite.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to build, and what is difficult today?
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Target package layer
+      options:
+        - DOM or elements
+        - Style
+        - Rendering, layout, or paint
+        - Engine, terminal, or backend
+        - Extras (Kitex, Kites, Wind, or another extension)
+        - DevTools or testing
+        - Other or unsure
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Proposed API or behavior
+      description: A short usage example is helpful; no implementation is required.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any workarounds and why they do not meet your needs.

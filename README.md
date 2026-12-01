@@ -47,7 +47,7 @@ Kite is built with a clean separation of concerns, divided into specialized pack
 
 ### Prerequisites
 
-- **Go 1.26.1** or higher.
+- **Go 1.26.1** or higher, as specified in [go.mod](go.mod). Once Kite v0.1+ stabilizes, we aim to support Go’s two most recent minor releases.
 
 ### Installation
 
@@ -379,7 +379,7 @@ For more detailed information, please refer to the following guides in the `docs
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please check our [Developing Guide](docs/guides/DEVELOPING.md) to get started.
+Start with the [contributing guide](CONTRIBUTING.md) for setup, tests, and pull requests. Our [code of conduct](CODE_OF_CONDUCT.md) sets expectations for working together. To report a security concern privately, follow the [security policy](SECURITY.md).
 
 ## 📄 License
 
