@@ -606,7 +606,17 @@ func init() {
 	setInternalScheduler(testScheduler)
 }
 
+func useTestScheduler(t *testing.T) {
+	t.Helper()
+	prev := getInternalScheduler()
+	setInternalScheduler(testScheduler)
+	t.Cleanup(func() {
+		setInternalScheduler(prev)
+	})
+}
+
 func TestUseEffect_RunsAfterFlush(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -632,6 +642,7 @@ func TestUseEffect_RunsAfterFlush(t *testing.T) {
 }
 
 func TestUseEffectEveryRender_RunsEveryRender(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -666,6 +677,7 @@ func TestUseEffectEveryRender_RunsEveryRender(t *testing.T) {
 }
 
 func TestUseEffectEveryRenderCleanup_RunsAndCleansEveryRender(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -697,6 +709,7 @@ func TestUseEffectEveryRenderCleanup_RunsAndCleansEveryRender(t *testing.T) {
 }
 
 func TestUseEffect_NoDeps_RunsOnce(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -725,6 +738,7 @@ func TestUseEffect_NoDeps_RunsOnce(t *testing.T) {
 }
 
 func TestUseEffect_DepsChanged_Reruns(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -759,6 +773,7 @@ func TestUseEffect_DepsChanged_Reruns(t *testing.T) {
 }
 
 func TestUseEffectCleanup_CleansUpBeforeRerun(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -790,6 +805,7 @@ func TestUseEffectCleanup_CleansUpBeforeRerun(t *testing.T) {
 }
 
 func TestUseEffectCleanup_CleansUpOnUnmount(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -931,6 +947,7 @@ func TestUseLayoutEffect_ReentrancyCap(t *testing.T) {
 }
 
 func TestDestroy_RunsAllCleanups(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -963,6 +980,7 @@ func TestDestroy_RunsAllCleanups(t *testing.T) {
 }
 
 func TestDestroy_RecursiveChildren(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -989,6 +1007,7 @@ func TestDestroy_RecursiveChildren(t *testing.T) {
 }
 
 func TestFlushBeforeRender_Guarantee(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -1125,6 +1144,7 @@ func BenchmarkNoDepsChange(b *testing.B) {
 }
 
 func TestUseFocus(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -1197,6 +1217,7 @@ func TestUseFocus(t *testing.T) {
 }
 
 func TestUseKeyboard(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 
 	type State struct {
@@ -1279,6 +1300,7 @@ func TestUseState_UnmountedComponentNoop(t *testing.T) {
 }
 
 func TestUseTimeout(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
 
@@ -1328,6 +1350,7 @@ func TestUseTimeout(t *testing.T) {
 }
 
 func TestUseInterval(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := doc.CreateElement("container", nil)
 
@@ -1372,6 +1395,7 @@ type mockViewportView struct {
 func (v *mockViewportView) ViewportSize() geom.Size { return v.size }
 
 func TestUseViewportSize(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	view := &mockViewportView{size: geom.Size{Width: 80, Height: 24}}
 	if setter, ok := doc.(interface{ SetDefaultView(dom.View) }); ok {
@@ -1633,6 +1657,7 @@ func TestUseTitleAndUseBell(t *testing.T) {
 }
 
 func TestUseWindowFocus(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -1763,6 +1788,7 @@ func TestUseDocument_NilInitialRenderNested(t *testing.T) {
 }
 
 func TestUseAsyncEffect(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer Render(nil, container)
@@ -1874,6 +1900,7 @@ func TestUseAsyncEffect(t *testing.T) {
 }
 
 func TestUseAsyncEffect_NilEffect(t *testing.T) {
+	useTestScheduler(t)
 	doc := dom.NewDocument()
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer Render(nil, container)

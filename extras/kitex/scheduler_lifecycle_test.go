@@ -113,3 +113,28 @@ func TestUseAsyncEffect_SchedulerStopCancelsAndDrains(t *testing.T) {
 		t.Fatal("expected UseAsyncEffect goroutine to finish before e.Stop() returned")
 	}
 }
+
+func TestCreateRootIn_ClearsInternalSchedulerOnEngineStop(t *testing.T) {
+	prevSched := getInternalScheduler()
+	defer setInternalScheduler(prevSched)
+
+	b := mock.New(80, 24)
+	e := engine.New(b, engine.Options{NumWorkers: 2})
+	host := element.Box()
+	e.Mount(element.Box(host))
+
+	root := CreateRootIn(host)
+	root.Render(Text("embedded"))
+
+	if getInternalScheduler() != e.Scheduler() {
+		t.Fatal("expected CreateRootIn.Render to bind internalScheduler to engine scheduler")
+	}
+
+	// Unmount while the engine is still running, then stop the engine later.
+	root.Unmount()
+	e.Stop()
+
+	if getInternalScheduler() != nil {
+		t.Fatal("expected internalScheduler to be nil after e.Stop() following CreateRootIn.Unmount()")
+	}
+}

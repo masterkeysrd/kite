@@ -6,7 +6,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	kitelog "github.com/masterkeysrd/kite/log"
-	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/terminal"
 )
 
@@ -18,7 +17,7 @@ var (
 	// iterators and timers, so the queue is written by worker goroutines while
 	// the main thread drains it.
 	flushMu            sync.Mutex
-	flushing           bool
+	flushingDepth      int
 	activeRoots        = make(map[dom.Element]Node)
 	dirtyComponents    []componentInstance
 	dirtyBuffer        []componentInstance
@@ -57,52 +56,53 @@ func flushDirtyComponents() {
 	scheduledScheduler = nil
 	updateScheduledMu.Unlock()
 
-	renderMutex.Lock()
+	flushPendingEffects()
 
 	flushMu.Lock()
-	if flushing {
-		renderMutex.Unlock()
+	if flushingDepth > 0 {
 		flushMu.Unlock()
 		return
 	}
-	flushing = true
+	flushingDepth++
 	flushMu.Unlock()
 
-	defer func() {
-		flushMu.Lock()
-		flushing = false
-		flushMu.Unlock()
-		renderMutex.Unlock()
-	}()
-
-	flushPendingEffects()
 	finishFlush()
 }
 
 // finishFlush drains the dirty list until one full pass finds nothing queued,
-// then clears the flush guard inside that same critical section. Clearing the
+// then releases the flush guard inside that same critical section. Clearing the
 // guard outside that check would let a worker goroutine that flags a component
 // in between observe an active flush, skip scheduling, and have its update
 // dropped, because the flush had already completed its last pass.
 //
+// Layout effects run outside renderMutex so reentrant Stop or Unmount calls
+// from inside an effect can acquire renderMutex without deadlocking while
+// concurrent callers still block until reconciliation finishes.
+//
 // When the pass budget runs out with dirty components still queued, finishFlush
-// clears the flush guard and schedules a continuation macrotask on the active
+// releases its flush depth and schedules a continuation macrotask on the active
 // scheduler so updates queued during the final pass are never stranded.
 func finishFlush() {
-	for range flushPassBudget {
-		processDirtyLoop()
-		flushMu.Lock()
-		empty := len(dirtyComponents) == 0
-		if empty {
-			flushing = false
+	released := false
+	defer func() {
+		if !released {
+			flushMu.Lock()
+			flushingDepth--
+			flushMu.Unlock()
 		}
-		flushMu.Unlock()
-		if empty {
+	}()
+
+	for range flushPassBudget {
+		drained := runDirtyBatch()
+		if !drained {
+			released = true
 			return
 		}
+
+		drainLayoutEffects()
 	}
 
-	// Budget exhausted with remaining dirty components: clear the flush guard
+	// Budget exhausted with remaining dirty components: release our flush depth
 	// and schedule a continuation macrotask when a scheduler is present so
 	// updates queued during the final pass are not stranded.
 	flushMu.Lock()
@@ -110,7 +110,8 @@ func finishFlush() {
 	if len(dirtyComponents) > 0 {
 		first = dirtyComponents[0]
 	}
-	flushing = false
+	flushingDepth--
+	released = true
 	flushMu.Unlock()
 
 	if first != nil {
@@ -148,7 +149,7 @@ func init() {
 		if !exists {
 			dirtyComponents = append(dirtyComponents, compInstance)
 		}
-		alreadyFlushing := flushing
+		alreadyFlushing := flushingDepth > 0
 		flushMu.Unlock()
 
 		if alreadyFlushing {
@@ -170,10 +171,13 @@ func init() {
 	}
 }
 
-// processDirtyLoop renders every component currently queued as dirty exactly
-// once. Re-flagging during the pass appends to the queue, which the caller
-// (finishFlush) drains on its next pass up to the re-entrancy budget.
-func processDirtyLoop() {
+// runDirtyBatch renders every component currently queued as dirty exactly once
+// under renderMutex. When the queue is empty, it decrements flushingDepth inside
+// the same flushMu critical section and reports false so finishFlush can return.
+func runDirtyBatch() bool {
+	renderMutex.Lock()
+	defer renderMutex.Unlock()
+
 	updateScheduledMu.Lock()
 	updateScheduled = false
 	scheduledScheduler = nil
@@ -181,9 +185,11 @@ func processDirtyLoop() {
 
 	flushMu.Lock()
 	if len(dirtyComponents) == 0 {
+		flushingDepth--
 		flushMu.Unlock()
-		return
+		return false
 	}
+
 	currentDirty := dirtyComponents
 	if cap(dirtyBuffer) < cap(currentDirty) {
 		dirtyBuffer = make([]componentInstance, 0, cap(currentDirty))
@@ -236,57 +242,91 @@ func processDirtyLoop() {
 		currentDirty[i] = nil
 	}
 
-	drainLayoutEffects()
+	return true
 }
 
 // Render mounts or reconciles a Virtual DOM root node into the specified host container.
 func Render(root Node, container dom.Element) {
-	renderMutex.Lock()
+	renderTree(root, container, nil)
+}
 
-	flushMu.Lock()
-	flushing = true
-	flushMu.Unlock()
+func renderTree(root Node, container dom.Element, handle *Root) {
+	if root == nil {
+		unmountTree(container)
+		return
+	}
 
+	if !reconcileRoot(root, container, handle) {
+		return
+	}
+
+	finished := false
 	defer func() {
-		flushMu.Lock()
-		flushing = false
-		flushMu.Unlock()
-		renderMutex.Unlock()
+		if !finished {
+			flushMu.Lock()
+			flushingDepth--
+			flushMu.Unlock()
+		}
 	}()
+
+	drainLayoutEffects()
+	finished = true
+	finishFlush()
+}
+
+func unmountTree(container dom.Element) {
+	renderMutex.Lock()
+	defer renderMutex.Unlock()
 
 	if container == nil {
 		return
 	}
 
 	oldRoot := activeRoots[container]
-	if root == nil {
-		delete(activeRoots, container)
-		if oldRoot != nil {
-			realNodes := oldRoot.(nodeInternal).realNodes()
-			destroyNode(oldRoot)
-			for _, realNode := range realNodes {
-				if realNode != nil {
-					if isParent(realNode, container) {
-						container.RemoveChild(realNode)
-					}
-					ClearAllSubscriptions(realNode)
+	delete(activeRoots, container)
+	if oldRoot != nil {
+		realNodes := oldRoot.(nodeInternal).realNodes()
+		destroyNode(oldRoot)
+		for _, realNode := range realNodes {
+			if realNode != nil {
+				if isParent(realNode, container) {
+					container.RemoveChild(realNode)
 				}
+				ClearAllSubscriptions(realNode)
 			}
 		}
-		if doc := container.OwnerDocument(); doc != nil {
-			if term := doc.Terminal(); term != nil && term.IsClosed() {
-				clearInternalSchedulerIf(term.Scheduler())
-			}
-		}
-		return
 	}
 
 	if doc := container.OwnerDocument(); doc != nil {
-		if term := doc.Terminal(); term != nil && !term.IsClosed() {
-			sched := term.Scheduler()
-			setInternalScheduler(sched)
-			promise.SetScheduler(sched)
+		if term := doc.Terminal(); term != nil && term.IsClosed() {
+			clearInternalSchedulerIf(term.Scheduler())
 		}
+	}
+}
+
+func reconcileRoot(root Node, container dom.Element, handle *Root) bool {
+	renderMutex.Lock()
+	defer renderMutex.Unlock()
+
+	if container == nil {
+		return false
+	}
+	if handle != nil && handle.unmounted.Load() {
+		return false
+	}
+
+	var term terminal.Terminal
+	if doc := container.OwnerDocument(); doc != nil {
+		term = doc.Terminal()
+	}
+
+	oldRoot := activeRoots[container]
+	if oldRoot == nil && term != nil && term.IsClosed() {
+		return false
+	}
+
+	if term != nil && !term.IsClosed() {
+		bindTerminalScheduler(term)
 	}
 
 	activeRoots[container] = root
@@ -294,19 +334,12 @@ func Render(root Node, container dom.Element) {
 	if oldRoot != nil {
 		reconcile(container, oldRoot, root, oldRoot.(nodeInternal).realNodes(), nil)
 	} else {
-		if doc := container.OwnerDocument(); doc != nil {
-			if term := doc.Terminal(); term != nil {
-				if term.IsClosed() {
-					delete(activeRoots, container)
-					return
-				}
-				sched := term.Scheduler()
-				term.OnClose(func() {
-					Render(nil, container)
-					clearInternalSchedulerIf(sched)
-				})
-			}
+		if term != nil && handle == nil {
+			term.OnClose(func() {
+				Render(nil, container)
+			})
 		}
+
 		realNodes := root.Instantiate(container.OwnerDocument())
 		for _, realNode := range realNodes {
 			if realNode != nil {
@@ -315,8 +348,11 @@ func Render(root Node, container dom.Element) {
 		}
 	}
 
-	drainLayoutEffects()
-	finishFlush()
+	flushMu.Lock()
+	flushingDepth++
+	flushMu.Unlock()
+
+	return true
 }
 
 // Unmount unmounts and destroys the Virtual DOM tree in container.

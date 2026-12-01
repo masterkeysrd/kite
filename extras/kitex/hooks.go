@@ -318,11 +318,13 @@ func UseCallback[T any](callback T, deps ...any) T {
 }
 
 type effectHookState struct {
+	mu        sync.Mutex
 	deps      []any
 	alwaysRun bool
 	cleanup   func()
 	isLayout  bool
 	pending   bool
+	destroyed bool
 	simpleFn  func()
 	cleanupFn func() func()
 }
@@ -353,21 +355,53 @@ func (e *effectHookState) hookValue() any {
 
 var (
 	pendingLayoutEffects []*effectHookState
-	layoutEffectsBuffer  []*effectHookState
 	pendingEffects       []*effectHookState
-	effectsBuffer        []*effectHookState
 	effectsMutex         sync.Mutex
 
-	// schedulerMu guards the internal scheduler, which Render assigns from the
-	// host document while effect scheduling reads it from any goroutine.
-	schedulerMu sync.Mutex
-	scheduler   terminal.Scheduler
+	// schedulerMu guards the internal scheduler and bound-terminal tracking,
+	// which Render assigns from the host document while effect scheduling reads
+	// it from any goroutine.
+	schedulerMu    sync.Mutex
+	scheduler      terminal.Scheduler
+	boundTerminals = make(map[terminal.Terminal]struct{})
 )
 
 func setInternalScheduler(s terminal.Scheduler) {
 	schedulerMu.Lock()
 	defer schedulerMu.Unlock()
 	scheduler = s
+}
+
+func bindTerminalScheduler(term terminal.Terminal) {
+	if term == nil || term.IsClosed() {
+		return
+	}
+
+	sched := term.Scheduler()
+	promise.SetScheduler(sched)
+
+	schedulerMu.Lock()
+	scheduler = sched
+	_, alreadyBound := boundTerminals[term]
+	if !alreadyBound {
+		boundTerminals[term] = struct{}{}
+	}
+	schedulerMu.Unlock()
+
+	if !alreadyBound {
+		term.OnClose(func() {
+			unbindTerminalScheduler(term, sched)
+		})
+	}
+}
+
+func unbindTerminalScheduler(term terminal.Terminal, sched terminal.Scheduler) {
+	schedulerMu.Lock()
+	delete(boundTerminals, term)
+	if sched != nil && scheduler == sched {
+		scheduler = nil
+	}
+	schedulerMu.Unlock()
 }
 
 func clearInternalSchedulerIf(s terminal.Scheduler) bool {
@@ -561,13 +595,18 @@ func runEffectHook(comp componentInstance, isLayout bool, alwaysRun bool, simple
 	}
 
 	hs := stateVal.(*effectHookState)
-	changed := hs.alwaysRun || alwaysRun || !depsEqual(hs.deps, deps)
 
+	hs.mu.Lock()
+	changed := hs.alwaysRun || alwaysRun || !depsEqual(hs.deps, deps)
 	hs.simpleFn = simpleFn
 	hs.cleanupFn = cleanupFn
 	if changed {
 		hs.deps = deps
 		hs.pending = true
+	}
+	hs.mu.Unlock()
+
+	if changed {
 		effectsMutex.Lock()
 		if isLayout {
 			pendingLayoutEffects = append(pendingLayoutEffects, hs)
@@ -699,36 +738,57 @@ func UseLayoutEffectEveryRenderCleanup(effect func() func()) {
 	runEffectHook(compVal.(componentInstance), true, true, nil, effect, nil)
 }
 
+func runEffectState(state *effectHookState) {
+	state.mu.Lock()
+	if !state.pending || state.destroyed {
+		state.mu.Unlock()
+		return
+	}
+
+	prevCleanup := state.cleanup
+	state.cleanup = nil
+	simpleFn := state.simpleFn
+	cleanupFn := state.cleanupFn
+	state.pending = false
+	state.mu.Unlock()
+
+	if prevCleanup != nil {
+		prevCleanup()
+	}
+
+	if simpleFn != nil {
+		simpleFn()
+		return
+	}
+
+	if cleanupFn == nil {
+		return
+	}
+
+	newCleanup := cleanupFn()
+	if newCleanup == nil {
+		return
+	}
+
+	state.mu.Lock()
+	if state.destroyed {
+		state.mu.Unlock()
+		newCleanup()
+		return
+	}
+	state.cleanup = newCleanup
+	state.mu.Unlock()
+}
+
 // flushPendingEffects runs all pending post-commit effect functions and registers their cleanups.
 func flushPendingEffects() {
 	effectsMutex.Lock()
 	queue := pendingEffects
-	if len(queue) == 0 {
-		effectsMutex.Unlock()
-		return
-	}
-	if cap(effectsBuffer) < len(queue) {
-		effectsBuffer = make([]*effectHookState, 0, len(queue))
-	}
-	pendingEffects = effectsBuffer
-	effectsBuffer = queue[:0]
+	pendingEffects = nil
 	effectsMutex.Unlock()
 
 	for _, state := range queue {
-		if state.pending {
-			if state.cleanup != nil {
-				state.cleanup()
-			}
-			if state.simpleFn != nil {
-				state.simpleFn()
-			} else if state.cleanupFn != nil {
-				state.cleanup = state.cleanupFn()
-			}
-			state.pending = false
-		}
-	}
-	for i := range queue {
-		queue[i] = nil
+		runEffectState(state)
 	}
 }
 
@@ -736,32 +796,11 @@ func flushPendingEffects() {
 func drainLayoutEffects() {
 	effectsMutex.Lock()
 	queue := pendingLayoutEffects
-	if len(queue) == 0 {
-		effectsMutex.Unlock()
-		return
-	}
-	if cap(layoutEffectsBuffer) < len(queue) {
-		layoutEffectsBuffer = make([]*effectHookState, 0, len(queue))
-	}
-	pendingLayoutEffects = layoutEffectsBuffer
-	layoutEffectsBuffer = queue[:0]
+	pendingLayoutEffects = nil
 	effectsMutex.Unlock()
 
 	for _, state := range queue {
-		if state.pending {
-			if state.cleanup != nil {
-				state.cleanup()
-			}
-			if state.simpleFn != nil {
-				state.simpleFn()
-			} else if state.cleanupFn != nil {
-				state.cleanup = state.cleanupFn()
-			}
-			state.pending = false
-		}
-	}
-	for i := range queue {
-		queue[i] = nil
+		runEffectState(state)
 	}
 }
 

@@ -365,11 +365,16 @@ func (c *ComponentNode[P]) MarkDirty() {
 func (c *ComponentNode[P]) Destroy() {
 	for _, h := range c.hooks {
 		if eff, ok := h.(*effectHookState); ok {
-			if eff.cleanup != nil {
-				eff.cleanup()
-				eff.cleanup = nil
-			}
+			eff.mu.Lock()
+			eff.destroyed = true
 			eff.pending = false
+			cleanup := eff.cleanup
+			eff.cleanup = nil
+			eff.mu.Unlock()
+
+			if cleanup != nil {
+				cleanup()
+			}
 		}
 		if unsub, ok := h.(contextUnsubscriber); ok {
 			unsub.unsubscribe(c)

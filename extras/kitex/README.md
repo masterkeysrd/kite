@@ -23,7 +23,11 @@ Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provi
 package main
 
 import (
-    "github.com/masterkeysrd/kite/engine"
+    "context"
+    "log"
+
+    "github.com/masterkeysrd/kite"
+    "github.com/masterkeysrd/kite/backend/uv"
     "github.com/masterkeysrd/kite/extras/kitex"
     "github.com/masterkeysrd/kite/style"
 )
@@ -78,22 +82,27 @@ var Centered = kitex.FCC("Centered", func(_ kitex.NoProps, children ...kitex.Nod
 })
 
 func main() {
-    // ... setup engine ...
-    eng := engine.New(b, engine.Options{})
-    eng.SetMouseMode(engine.MouseModeTrack)
+    b, err := uv.New()
+    if err != nil {
+        log.Fatal(err)
+    }
 
-    // Render the component into a container element
-    container := eng.Document().Body() // or any other element
-    // ...
-    kitex.Render(
-        Centered(
-            Greeting.Props(GreetingProps{Name: "Kite"}),
-            TitledContainer.Props(ContainerProps{Title: "Stats"}, Counter()),
-        ),
-        container,
-    )
+    app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+    root := kitex.CreateRoot(app)
+    root.Render(Centered(
+        Greeting.Props(GreetingProps{Name: "Kite"}),
+        TitledContainer.Props(ContainerProps{Title: "Stats"}, Counter()),
+    ))
+
+    if err := app.Run(context.Background()); err != nil {
+        log.Fatal(err)
+    }
 }
 ```
+
+`CreateRoot` mounts a 100% × 100% container and unmounts its tree when the engine stops. Pass `kitex.WithContainerStyle(s)` to replace the default style, or use `root.Container()` to access the underlying DOM element.
+
+To embed a component in an existing DOM layout, use `root := kitex.CreateRootIn(container)` and call `root.Unmount()` when done. `root.Render(nil)` clears the tree but allows another render; `root.Unmount()` permanently closes the root without detaching the container. The lower-level `kitex.Render(node, container)` and `kitex.Unmount(container)` remain available.
 
 ## 🪝 Hooks
 

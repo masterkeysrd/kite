@@ -147,6 +147,10 @@ Toggle colored bounding boxes directly on your running application for immediate
 ### Performance Profiler
 Analyze execution durations for the rendering pipeline phases and asynchronous background jobs with interactive flamecharts and Chrome Trace export.
 
+## Kitex – Declarative Components
+
+Use [`kitex.CreateRoot(app)`](extras/kitex/) to mount a full-viewport container, then call `root.Render(App())` to render or update the UI. Stopping the engine unmounts the tree and runs its effect cleanups. For a subtree in an existing DOM layout, use `kitex.CreateRootIn(container)` and call `root.Unmount()` when done.
+
 ## 🎭 Stage – Component Playground
 
 [`extras/stage`](extras/stage/) is an interactive component development sandbox inspired by Storybook. It lets you build, tweak, and preview Kitex components in complete isolation — without running your main application.

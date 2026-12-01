@@ -8,10 +8,9 @@ import (
 	"math/rand"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
@@ -230,24 +229,23 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	root := kitex.CreateRoot(app)
+	root.Render(App())
 
-	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	ctx, cancel := demoutil.ExitContext(context.Background(), app, "q", "ctrl+c")
 	defer cancel()
 
-	insp, err := devtools.Install(eng, devtools.Options{})
+	insp, err := devtools.Install(app, devtools.Options{})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
 	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	if err := app.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
 }
