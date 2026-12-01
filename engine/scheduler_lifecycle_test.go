@@ -253,15 +253,13 @@ func TestEngine_Scheduler_SpawnCancelAndDrainOnStop(t *testing.T) {
 	var raceExited atomic.Int32
 	var raceStarted atomic.Int32
 	for range 16 {
-		raceWG.Add(1)
-		go func() {
-			defer raceWG.Done()
+		raceWG.Go(func() {
 			ts.TrySpawn(func(ctx context.Context) {
 				raceStarted.Add(1)
 				<-ctx.Done()
 				raceExited.Add(1)
 			})
-		}()
+		})
 	}
 
 	e.Stop()

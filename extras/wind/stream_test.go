@@ -33,9 +33,7 @@ func newBoundedPoolScheduler(workers int) *boundedPoolScheduler {
 		cancel: cancel,
 	}
 	for range workers {
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
+		s.wg.Go(func() {
 			for {
 				select {
 				case <-ctx.Done():
@@ -44,11 +42,9 @@ func newBoundedPoolScheduler(workers int) *boundedPoolScheduler {
 					job(ctx)
 				}
 			}
-		}()
+		})
 	}
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
+	s.wg.Go(func() {
 		for {
 			select {
 			case <-ctx.Done():
@@ -57,7 +53,7 @@ func newBoundedPoolScheduler(workers int) *boundedPoolScheduler {
 				task()
 			}
 		}
-	}()
+	})
 	return s
 }
 
@@ -69,11 +65,9 @@ func (s *boundedPoolScheduler) RunBackground(task func(context.Context)) {
 }
 
 func (s *boundedPoolScheduler) Spawn(task func(context.Context)) {
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
+	s.wg.Go(func() {
 		task(s.ctx)
-	}()
+	})
 }
 
 func (s *boundedPoolScheduler) QueueMicrotask(task func()) {

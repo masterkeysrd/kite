@@ -60,7 +60,7 @@ func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*Engine, *element.
 }
 
 func drainEngineTasks(eng *Engine) {
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		eng.scheduler.drainMicrotasks()
 	}
 }

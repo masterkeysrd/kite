@@ -133,8 +133,8 @@ func isSafelyComparable(t reflect.Type) bool {
 	case reflect.Array:
 		return isSafelyComparable(t.Elem())
 	case reflect.Struct:
-		for i := range t.NumField() {
-			if !isSafelyComparable(t.Field(i).Type) {
+		for field := range t.Fields() {
+			if !isSafelyComparable(field.Type) {
 				return false
 			}
 		}

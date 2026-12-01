@@ -239,8 +239,8 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 		scanner := bufio.NewScanner(resp.Body)
 		for scanner.Scan() {
 			line := scanner.Text()
-			if strings.HasPrefix(line, "data: ") {
-				lineCh <- strings.TrimPrefix(line, "data: ")
+			if after, ok0 := strings.CutPrefix(line, "data: "); ok0 {
+				lineCh <- after
 				return
 			}
 		}
