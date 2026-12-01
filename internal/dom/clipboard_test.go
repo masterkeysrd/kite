@@ -20,6 +20,11 @@ func (host *clipboardTerminal) Clipboard() terminal.Clipboard {
 	return host.provider
 }
 
+// Cursor returns nil because this host does not render a hardware cursor.
+func (m *clipboardTerminal) Cursor() terminal.Cursor {
+	return nil
+}
+
 // Window returns nil because this host has no rendering loop.
 func (host *clipboardTerminal) Window() terminal.Window {
 	return nil

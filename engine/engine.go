@@ -16,7 +16,6 @@ import (
 
 	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/collections"
@@ -118,8 +117,9 @@ type Engine struct {
 	// clock provides injectable time.
 	clock Clock
 
-	// cursor holds the engine-side cursor model.
-	cursor cursorState
+	cursor          cursorState
+	pendingCursor   cursorState
+	frameCursorLive bool
 
 	// clipboard manages pending asynchronous clipboard operations.
 	clipboard clipboardState
@@ -151,8 +151,7 @@ type Engine struct {
 	// lastCursorState tracks the hardware cursor state from the previous frame.
 	lastCursorState cursorRecord
 
-	// lastHardwareFocus tracks the focused element from the previous frame.
-	lastHardwareFocus event.EventTarget
+	cursorWasOverridden bool
 
 	// onFrameRenderedHooks are called after every frame is committed.
 	onFrameRenderedHooks []func()
@@ -498,7 +497,7 @@ func (e *Engine) Scheduler() terminal.Scheduler { return e.scheduler }
 
 // Cursor returns the CursorController that widgets use to drive cursor state.
 func (e *Engine) Cursor() *CursorController {
-	return &CursorController{state: &e.cursor}
+	return &CursorController{engine: e}
 }
 
 // SetMouseMode configures the mouse-event level. The backend toggles the
@@ -760,6 +759,13 @@ func hitTestFragment(frag *layout.Fragment, p geom.Point) render.Object {
 func (e *Engine) Frame() {
 	defer e.recoverFrame()
 
+	e.cursor = e.pendingCursor
+	e.pendingCursor = cursorState{}
+	e.frameCursorLive = true
+	defer func() {
+		e.frameCursorLive = false
+	}()
+
 	e.profilerMu.RLock()
 	pipe := e.pipeline
 	tracer := e.tracer
@@ -810,7 +816,7 @@ func (e *Engine) Frame() {
 	}
 
 	// 2. Check if a rendering frame is actually required.
-	dirty := e.hasDirtyUIState() || e.frameRequested.Load() || len(e.activeAnimations) > 0
+	dirty := e.cursorWasOverridden || e.hasDirtyUIState() || e.frameRequested.Load() || len(e.activeAnimations) > 0
 	if !dirty {
 		return
 	}
@@ -822,6 +828,9 @@ func (e *Engine) Frame() {
 	e.isLayoutActive = false
 
 	pipe.Paint(e, layoutRan)
+
+	e.cursorWasOverridden = e.cursor.active
+	e.frameCursorLive = false
 
 	e.nextFrameAt = time.Time{}
 	e.frameRequested.Store(false)
@@ -844,131 +853,23 @@ type cursorRecord struct {
 	Color   color.Color
 }
 
-func (e *Engine) updateHardwareCursor(layoutRan bool) bool {
-	e.EnsureFreshLayout()
-	focused := e.focusManager.Current()
-
-	// Short-circuit: if focus hasn't changed and the tree is clean, the cursor
-	// physically cannot have moved.
-	root := e.renderView
-	treeDirty := root.Flags()&(render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0
-	if !layoutRan && !treeDirty && focused == e.lastHardwareFocus {
-		return false
-	}
-	e.lastHardwareFocus = focused
-
-	next := cursorRecord{}
-	var ro render.Object
-	if focused != nil {
-		kitelog.Debug("engine: determining cursor for focused target")
-		ro = e.RenderObject(focused.(dom.Node))
-		if ro != nil {
-			provider, ok := ro.(cursor.Provider)
-			if !ok {
-				provider, ok = focused.(cursor.Provider)
-			}
-			if ok {
-				state := provider.CursorState()
-				if state.Visible {
-					rootFrag := root.Fragment()
-					if bounds, clip, found := layout.ScrolledAbsoluteBounds(rootFrag, ro); found {
-						inlineOffset := e.inlineRootOffset()
-						rootOffset := root.Offset()
-						xShift := inlineOffset.X - rootOffset.X
-						yShift := inlineOffset.Y - rootOffset.Y
-						bounds.Origin.X += xShift
-						bounds.Origin.Y += yShift
-						clip.Origin.X += xShift
-						clip.Origin.Y += yShift
-
-						scrollX, scrollY := 0, 0
-						rawX, rawY := focused.Scroll()
-						maxSX, maxSY := layout.MaxScroll(ro.Fragment())
-						scrollX = max(0, min(rawX, maxSX))
-						scrollY = max(0, min(rawY, maxSY))
-						cursorPos := geom.Point{
-							X: bounds.Origin.X + state.X - scrollX,
-							Y: bounds.Origin.Y + state.Y - scrollY,
-						}
-
-						// Hardware cursor is inside the content box.
-						// If the element itself clips, we must intersect with its content box.
-						cs := ro.ComputedStyle()
-						if cs.OverflowX != style.OverflowVisible || cs.OverflowY != style.OverflowVisible {
-							bw := cs.Border.Widths()
-							contentBox := geom.Rect{
-								Origin: geom.Point{
-									X: bounds.Origin.X + bw.Left + cs.Padding.Left,
-									Y: bounds.Origin.Y + bw.Top + cs.Padding.Top,
-								},
-								Size: geom.Size{
-									Width:  max(0, bounds.Size.Width-bw.Left-bw.Right-cs.Padding.Left-cs.Padding.Right),
-									Height: max(0, bounds.Size.Height-bw.Top-bw.Bottom-cs.Padding.Top-cs.Padding.Bottom),
-								},
-							}
-							clip = clip.Intersect(contentBox)
-						}
-
-						// Hardware cursor should only be visible if it's within the clip region.
-						// We use inclusive checks for the right/bottom edges because a
-						// text cursor sits between characters and can logically sit
-						// on the trailing boundary of its container.
-						//
-						// However, the hardware cursor must also lie strictly within the
-						// physical screen boundaries (the viewport), as terminal coordinates
-						// are 0-indexed (e.g. 0 <= X < viewportWidth). Positioning the cursor
-						// at or beyond the viewport boundary (X >= viewportWidth) can cause
-						// terminal emulators to wrap the cursor to the next line or misbehave.
-						viewportRect := geom.Rect{
-							Origin: geom.Point{X: 0, Y: 0},
-							Size:   root.ViewportSize(),
-						}
-						clip = clip.Intersect(viewportRect)
-
-						if cursorPos.X >= clip.Origin.X && cursorPos.X <= clip.Origin.X+clip.Size.Width &&
-							cursorPos.Y >= clip.Origin.Y && cursorPos.Y <= clip.Origin.Y+clip.Size.Height &&
-							cursorPos.X >= 0 && cursorPos.X < viewportRect.Size.Width &&
-							cursorPos.Y >= 0 && cursorPos.Y < viewportRect.Size.Height {
-							next.Visible = true
-							next.X = cursorPos.X
-							next.Y = cursorPos.Y
-
-							// Resolve cursor shape from provider and style.
-							cursorStyle := cs.Cursor
-							if state.Style.Shape.IsSet() {
-								cursorStyle.Shape = state.Style.Shape
-							}
-							if state.Style.Blink.IsSet() {
-								cursorStyle.Blink = state.Style.Blink
-							}
-							if state.Style.Color.IsSet() {
-								cursorStyle.Color = state.Style.Color
-							}
-
-							next.Shape = mapCursorShape(cursorStyle.Shape.UnwrapOr(style.CursorBlock))
-							next.Color = cursorStyle.Color.UnwrapOr(style.TerminalDefault)
-						}
-					}
-				}
-			}
-		}
+func (e *Engine) updateHardwareCursor(next cursorRecord) {
+	if next == e.lastCursorState {
+		return
 	}
 
-	if next != e.lastCursorState {
-		e.lastCursorState = next
-		if next.Visible {
-			e.backend.SetCursorPos(next.X, next.Y)
-			e.backend.SetCursorShape(next.Shape)
-			if next.Color != nil && next.Color != style.TerminalDefault {
-				e.backend.SetCursorColor(next.Color)
-			}
-			e.backend.ShowCursor(true)
-		} else {
-			e.backend.ShowCursor(false)
-		}
-		return true
+	e.lastCursorState = next
+	if !next.Visible {
+		e.backend.ShowCursor(false)
+		return
 	}
-	return false
+
+	e.backend.SetCursorPos(next.X, next.Y)
+	e.backend.SetCursorShape(next.Shape)
+	if next.Color != nil && next.Color != style.TerminalDefault {
+		e.backend.SetCursorColor(next.Color)
+	}
+	e.backend.ShowCursor(true)
 }
 
 func (e *Engine) inlineRootOffset() geom.Point {
@@ -1671,7 +1572,12 @@ func (e *Engine) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 		return
 	}
 
-	cb.ListFormats().Then(func(formats []string) {
+	onEngineResult(e, cb.ListFormats(), func(formats []string, err error) {
+		if err != nil {
+			e.dispatchGenericEvent(ce)
+			return
+		}
+
 		var missing []string
 		for _, mime := range formats {
 			if _, ok := ce.Items[mime]; !ok {
@@ -1679,31 +1585,37 @@ func (e *Engine) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 			}
 		}
 
-		if len(missing) == 0 {
+		remaining := len(missing)
+		if remaining == 0 {
 			e.dispatchGenericEvent(ce)
 			return
 		}
 
-		remaining := len(missing)
 		for _, mime := range missing {
-			m := mime
-			cb.Read(m).Then(func(data []byte) {
-				if len(data) > 0 {
-					ce.Items[m] = data
+			onEngineResult(e, cb.Read(mime), func(data []byte, err error) {
+				if err == nil && len(data) > 0 {
+					ce.Items[mime] = data
 				}
-				remaining--
-				if remaining == 0 {
-					e.dispatchGenericEvent(ce)
-				}
-			}, func(_ error) {
+
 				remaining--
 				if remaining == 0 {
 					e.dispatchGenericEvent(ce)
 				}
 			})
 		}
-	}, func(_ error) {
-		e.dispatchGenericEvent(ce)
+	})
+}
+
+func onEngineResult[T any](e *Engine, result *promise.Promise[T], fn func(T, error)) {
+	result.Then(func(value T) {
+		e.scheduler.QueueMicrotask(func() {
+			fn(value, nil)
+		})
+	}, func(err error) {
+		e.scheduler.QueueMicrotask(func() {
+			var zero T
+			fn(zero, err)
+		})
 	})
 }
 
@@ -2205,7 +2117,7 @@ func (e *Engine) shouldRunFrame() bool {
 	}
 
 	pending := e.scheduler.hasPendingTasks()
-	dirty := e.hasDirtyUIState()
+	dirty := e.cursorWasOverridden || e.hasDirtyUIState()
 
 	if dirty || pending {
 		kitelog.Debug("shouldRunFrame returning true due to dirty state",

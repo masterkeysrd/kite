@@ -1,183 +1,146 @@
-package engine
+package engine_test
 
 import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/cursor"
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/testenv"
 )
 
-type cursorProvidingRenderObject struct {
-	render.BaseRender
-	state cursor.State
-}
-
-func (c *cursorProvidingRenderObject) CursorState() cursor.State {
-	return c.state
-}
-
-// Ensure it implements cursor.Provider
-var _ cursor.Provider = (*cursorProvidingRenderObject)(nil)
-
-type focusableElement struct {
-	dom.Element
-}
-
-func (f *focusableElement) IsFocusable() bool { return true }
-func (f *focusableElement) Focus()            {}
-func (f *focusableElement) Blur()             {}
-func (f *focusableElement) TabIndex() int     { return 0 }
-func (f *focusableElement) Unwrap() dom.Node  { return f.Element }
-
-func TestEngineCursorIntegration(t *testing.T) {
-	b := mock.New(80, 24)
-	e := New(b, Options{})
-
-	// Create a document and a node.
-	doc := e.Document()
-	fe := &focusableElement{}
-	el := doc.CreateElement("input", fe)
-	fe.Element = el
-	doc.AppendChild(fe)
-
-	myRO := &cursorProvidingRenderObject{
-		state: cursor.State{
-			Visible: true,
-			X:       2,
-			Y:       1,
-			Style: style.Cursor{
-				Shape: style.Some(style.CursorBar),
-				Blink: style.Some(true),
-			},
-		},
-	}
-	// Initialize BaseRender
-	myRO.Init(myRO, fe, fe)
-	myRO.SetComputedStyle(&style.Computed{})
-
-	// Manually attach it to the element
-	e.setRenderObject(fe, myRO)
-
-	// Focus the element
-	if ok := e.focusManager.SetFocus(fe, focus.ReasonProgrammatic); !ok {
-		t.Fatalf("failed to focus element")
+func TestTextControlHardwareCaret(t *testing.T) {
+	cases := []struct {
+		name    string
+		control element.Element
+		x, y    int
+	}{
+		{"empty input", element.Input(""), 0, 0},
+		{"input placeholder", element.Input("").WithPlaceholder("hint"), 0, 0},
+		{"password glyphs", element.Input("aé🚀").WithPassword(true), 3, 0},
+		{"wide mask", element.Input("abc").WithMask('界'), 6, 0},
+		{"scrolled input", element.Input("12345678").Style(style.S().Width(style.Cells(5))), 4, 0},
+		{"empty textarea", element.TextArea(""), 0, 0},
+		{"textarea placeholder", element.TextArea("").WithPlaceholder("hint"), 0, 0},
+		{"trailing newline", element.TextArea("a\nb\n"), 0, 2},
+		{"wrapped textarea", element.TextArea("abcdef").Style(style.S().Width(style.Cells(4))), 2, 1},
+		{"scrolled textarea", element.TextArea("a\nb\nc\nd").Style(style.S().Height(style.Cells(2))), 1, 1},
 	}
 
-	// STABILIZE: Run EnsureFreshLayout now to clear all dirty flags from setup.
-	// This will create real (but empty/zero) fragments.
-	e.EnsureFreshLayout()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testenv.New(t, 40, 8)
+			defer env.Close()
 
-	// MOCK: Now overwrite with our manual fragments. Since the tree is now clean,
-	// subsequent EnsureFreshLayout calls (e.g. in updateHardwareCursor) will
-	// see it's clean and return early, preserving our mocks.
-	frag := &layout.Fragment{
-		Node: myRO,
-		Size: geom.Size{Width: 10, Height: 1},
-	}
-	myRO.SetCachedLayout(layout.ConstraintSpace{}, frag)
+			env.Mount(tc.control)
+			env.Flush()
 
-	viewFrag := &layout.Fragment{
-		Node: e.renderView,
-		Size: geom.Size{Width: 80, Height: 24},
-		Children: []layout.FragmentLink{
-			{
-				Fragment: frag,
-				Offset:   geom.Point{X: 5, Y: 10},
-			},
-		},
-	}
-	e.renderView.SetCachedLayout(layout.ConstraintSpace{}, viewFrag)
+			got := env.Backend.CursorState()
+			if !got.Visible {
+				t.Fatal("expected focused control to show the cursor")
+			}
 
-	// Run updateHardwareCursor. It will call EnsureFreshLayout, which should
-	// be a no-op because we just stabilized.
-	e.updateHardwareCursor(true)
-
-	// Verify mock backend received the cursor state.
-	if !b.Cursor.Visible {
-		t.Errorf("expected cursor to be visible")
-	}
-	// Absolute position should be ViewOffset + LocalOffset = (5+2, 10+1) = (7, 11)
-	if b.Cursor.X != 7 || b.Cursor.Y != 11 {
-		t.Errorf("expected cursor pos (7, 11), got (%d, %d)", b.Cursor.X, b.Cursor.Y)
-	}
-	if b.Cursor.Shape != backend.CursorBar {
-		t.Errorf("expected CursorBar, got %v", b.Cursor.Shape)
+			if got.X != tc.x || got.Y != tc.y {
+				t.Errorf("cursor at (%d,%d), want (%d,%d)", got.X, got.Y, tc.x, tc.y)
+			}
+		})
 	}
 }
 
-func TestEngineCursorOffScreenHiding(t *testing.T) {
-	b := mock.New(80, 24)
-	e := New(b, Options{})
+func TestScrolledPublicSelection(t *testing.T) {
+	env := testenv.New(t, 30, 5)
+	defer env.Close()
 
-	// Create a document and a node.
-	doc := e.Document()
-	fe := &focusableElement{}
-	el := doc.CreateElement("input", fe)
-	fe.Element = el
-	doc.AppendChild(fe)
+	text := element.Text("éabcdef")
+	box := element.Box(text).WithTabIndex(0).Style(style.S().
+		Width(style.Cells(4)).
+		OverflowX(style.OverflowClip).
+		WhiteSpace(style.WhiteSpacePre).
+		Cursor(style.Cursor{Shape: style.Some(style.CursorUnderline)}))
+	env.Mount(box)
+	box.Focus()
+	env.Flush()
 
-	myRO := &cursorProvidingRenderObject{
-		state: cursor.State{
-			Visible: true,
-			X:       6, // 75 + 6 = 81 (off-screen)
-			Y:       0,
-			Style: style.Cursor{
-				Shape: style.Some(style.CursorBar),
-				Blink: style.Some(true),
-			},
-		},
-	}
-	myRO.Init(myRO, fe, fe)
-	myRO.SetComputedStyle(&style.Computed{})
-
-	e.setRenderObject(fe, myRO)
-
-	if ok := e.focusManager.SetFocus(fe, focus.ReasonProgrammatic); !ok {
-		t.Fatalf("failed to focus element")
+	doc := env.Document()
+	r := doc.CreateRange()
+	r.SetStart(text, 5)
+	r.Collapse(true)
+	doc.Selection().RemoveAllRanges()
+	doc.Selection().AddRange(r)
+	env.Engine.Frame()
+	if env.Backend.CursorState().Visible {
+		t.Fatal("unscrolled caret should be outside the clip")
 	}
 
-	e.EnsureFreshLayout()
-
-	frag := &layout.Fragment{
-		Node: myRO,
-		Size: geom.Size{Width: 10, Height: 1},
-	}
-	myRO.SetCachedLayout(layout.ConstraintSpace{}, frag)
-
-	viewFrag := &layout.Fragment{
-		Node: e.renderView,
-		Size: geom.Size{Width: 80, Height: 24},
-		Children: []layout.FragmentLink{
-			{
-				Fragment: frag,
-				Offset:   geom.Point{X: 75, Y: 10},
-			},
-		},
-	}
-	e.renderView.SetCachedLayout(layout.ConstraintSpace{}, viewFrag)
-
-	// Run updateHardwareCursor. It should hide the cursor because it is off-screen.
-	e.updateHardwareCursor(true)
-
-	if b.Cursor.Visible {
-		t.Errorf("expected cursor to be hidden when X=81 is off-screen")
+	box.ScrollTo(2, 0)
+	env.Engine.Frame()
+	got := env.Backend.CursorState()
+	if !got.Visible {
+		t.Fatal("scrolling the caret into view should show it")
 	}
 
-	// Move cursor to X=2 (75 + 2 = 77, on-screen).
-	myRO.state.X = 2
-	e.updateHardwareCursor(true)
-
-	if !b.Cursor.Visible {
-		t.Errorf("expected cursor to be visible when X=77 is on-screen")
+	if got.X != 3 || got.Y != 0 {
+		t.Fatalf("scrolled caret at (%d,%d), want (3,0)", got.X, got.Y)
 	}
-	if b.Cursor.X != 77 || b.Cursor.Y != 10 {
-		t.Errorf("expected cursor pos (77, 10), got (%d, %d)", b.Cursor.X, b.Cursor.Y)
+
+	if got.Shape != backend.CursorUnderline {
+		t.Fatalf("cursor did not use the focused element's underline style: %v", got.Shape)
+	}
+}
+
+func TestCursorPrecedence(t *testing.T) {
+	env := testenv.New(t, 40, 8)
+	defer env.Close()
+
+	input := element.Input("abc")
+	env.Mount(input)
+	env.Flush()
+
+	check := func(x, y int, shape backend.CursorShape) {
+		t.Helper()
+		got := env.Backend.CursorState()
+		if !got.Visible {
+			t.Fatal("expected visible cursor")
+		}
+		if got.X != x || got.Y != y {
+			t.Fatalf("cursor at (%d,%d), want (%d,%d)", got.X, got.Y, x, y)
+		}
+		if got.Shape != shape {
+			t.Fatalf("cursor shape %v, want %v", got.Shape, shape)
+		}
+	}
+
+	check(3, 0, backend.CursorBar)
+	cursor := env.Document().Terminal().Cursor()
+	env.Document().Terminal().Scheduler().QueueMicrotask(func() {
+		cursor.SetPosition(15, 2)
+		cursor.SetShape(style.CursorUnderline)
+	})
+	env.Engine.Frame()
+	check(15, 2, backend.CursorUnderline)
+
+	env.Engine.Frame()
+	check(3, 0, backend.CursorBar)
+
+	cursor.Hide()
+	env.Engine.Frame()
+	if env.Backend.CursorState().Visible {
+		t.Fatal("Hide did not override the focused input")
+	}
+
+	env.Engine.Frame()
+	check(3, 0, backend.CursorBar)
+
+	input.SetSelectionRange(0, 2)
+	env.Engine.Frame()
+	if env.Backend.CursorState().Visible {
+		t.Fatal("range selection should hide the cursor")
+	}
+
+	input.SetSelectionRange(1, 1)
+	input.Blur()
+	env.Engine.Frame()
+	if env.Backend.CursorState().Visible {
+		t.Fatal("unfocused selection should hide the cursor")
 	}
 }

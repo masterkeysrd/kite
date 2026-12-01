@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/cursor"
+	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -80,30 +80,12 @@ func (a *ElementAssertion) ToHaveChildrenText(expected []string, msgs ...any) *E
 func (a *ElementAssertion) ToHaveCursorAt(x, y int, msgs ...any) *ElementAssertion {
 	a.t.Helper()
 
-	// Provider that exposes CursorState()
-	type cursorProvider interface {
-		CursorState() cursor.State
+	control, ok := a.node.(interface{ CaretPosition() geom.Point })
+	if !ok {
+		a.t.Fatalf("expected a text control with a local caret")
 	}
 
-	if a.node == nil {
-		a.t.Fatalf("node is nil")
-	}
-
-	// Try direct assertion first, then try Unwrap() for wrapped nodes.
-	var provider cursorProvider
-	if p, ok := a.node.(cursorProvider); ok {
-		provider = p
-	} else if un := a.node.Unwrap(); un != nil {
-		if p2, ok2 := un.(cursorProvider); ok2 {
-			provider = p2
-		}
-	}
-
-	if provider == nil {
-		a.t.Fatalf("expected node to implement CursorState provider, but it does not")
-	}
-
-	cs := provider.CursorState()
+	cs := control.CaretPosition()
 	if cs.X != x || cs.Y != y {
 		suffix := ""
 		if len(msgs) > 0 {

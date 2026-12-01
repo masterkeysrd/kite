@@ -1,7 +1,6 @@
 package element
 
 import (
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 )
@@ -230,24 +229,4 @@ func (b *elementBase[Self]) updateSelection() {
 	r.SetEnd(info.textNode, info.textOffset)
 	sel.RemoveAllRanges()
 	sel.AddRange(r)
-}
-
-// CursorState satisfies the cursor.Provider interface.
-func (b *elementBase[Self]) CursorState() cursor.State {
-	if !b.cursorNavigable || b.caret == nil {
-		return cursor.State{}
-	}
-	view := b.Element.OwnerDocument().DefaultView()
-	if view == nil {
-		return cursor.State{}
-	}
-	pos, ok := b.caret.getParentRelativeCaretPosition(b.caret.Offset, view)
-	if !ok {
-		return cursor.State{}
-	}
-	return cursor.State{
-		Visible: true,
-		X:       pos.X,
-		Y:       pos.Y,
-	}
 }

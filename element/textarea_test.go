@@ -59,7 +59,7 @@ func TestTextArea_MultipleSpaces_CursorPosition(t *testing.T) {
 	eng.Frame()
 
 	// Initial cursor is at the end of "     "
-	cs := txa.CursorState()
+	cs := b.CursorState()
 	if cs.X != 5 || cs.Y != 0 {
 		t.Errorf("CursorState with 5 spaces = (%d, %d), want (5, 0)", cs.X, cs.Y)
 	}
@@ -71,7 +71,7 @@ func TestTextArea_MultipleSpaces_CursorPosition(t *testing.T) {
 
 	eng.Frame()
 
-	cs = txa.CursorState()
+	cs = b.CursorState()
 	// Should be at (8, 0)
 	if cs.X != 8 || cs.Y != 0 {
 		t.Errorf("CursorState after 3 more spaces = (%d, %d), want (8, 0)", cs.X, cs.Y)
@@ -135,7 +135,7 @@ func TestTextArea_CursorState_Initial(t *testing.T) {
 	eng.Frame()
 
 	// Initial cursor is at the end of "hello" because text.NewBuffer puts it at end.
-	cs := txa.CursorState()
+	cs := b.CursorState()
 	if cs.X != 5 || cs.Y != 0 {
 		t.Errorf("CursorState = (%d, %d), want (5, 0)", cs.X, cs.Y)
 	}
@@ -156,7 +156,7 @@ func TestTextArea_CursorState_AfterEnter(t *testing.T) {
 
 	eng.Frame()
 
-	cs := txa.CursorState()
+	cs := b.CursorState()
 	// After "hi\n", cursor should be at (0, 1)
 	if cs.X != 0 || cs.Y != 1 {
 		t.Errorf("CursorState after enter = (%d, %d), want (0, 1)", cs.X, cs.Y)
@@ -322,20 +322,13 @@ func TestTextArea_CursorVisibilityAtBoundary(t *testing.T) {
 	txa.Focus()
 	eng.Frame()
 
-	// The cursor should be at X=10, Y=0 (relative to textarea origin).
-	// With the fix, it should be visible.
+	cs := be.CursorState()
+	if !cs.Visible {
+		t.Fatal("expected the trailing caret to remain visible")
+	}
 
-	// mock.Backend doesn't expose the cursor visibility directly in a way
-	// we can easily assert without internal access, but we can verify
-	// that the engine called SetCursorPos.
-
-	// Actually, we can check the internal cursor state of the engine if we were in the same package,
-	// but since we are in element_test, we rely on the fact that this code path is now
-	// exercised and the logic is simple.
-
-	cs := txa.CursorState()
-	if cs.X != 10 {
-		t.Errorf("expected cursor X=10, got %d", cs.X)
+	if cs.X != 9 {
+		t.Errorf("expected cursor in the last visible cell, got X=%d", cs.X)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -61,7 +60,7 @@ func (d *uaInputDiv) IsDirtyStyle() bool {
 //     overflow-x:clip, overflow-y:clip, white-space:nowrap.
 //   - Cursor positioning uses cursor.FromTextFragment on the inner div's
 //     fragment, whose direct children are the IFC line-boxes.
-//   - Common text-editing mechanics (CursorState, ScrollCursorIntoView,
+//   - Common text-editing mechanics (CaretPosition, ScrollCursorIntoView,
 //     handleMouseDown, handleKeyDown) are implemented by the embedded
 //     TextControlBase[InputElement]. See ADR-013, TSK-029.
 //
@@ -99,7 +98,6 @@ type InputElement struct {
 // Compile-time interface assertions.
 var (
 	_ Element         = (*InputElement)(nil)
-	_ cursor.Provider = (*InputElement)(nil)
 	_ dom.FormControl = (*InputElement)(nil)
 )
 
@@ -117,6 +115,7 @@ var intrinsicInputStyle = style.S().
 // would cap the outer box at 1 cell and crush the border rows.
 var defaultInputStyle = style.S().
 	Display(style.DisplayInlineBlock).
+	Cursor(style.Cursor{Shape: style.Some(style.CursorBar), Blink: style.Some(true)}).
 	Width(style.Cells(20)).
 	Padding(0)
 
@@ -388,10 +387,6 @@ func (inp *InputElement) SetDisabled(v bool) {
 func (inp *InputElement) Disabled(v bool) *InputElement {
 	inp.SetDisabled(v)
 	return inp
-}
-
-func (inp *InputElement) CursorState() cursor.State {
-	return inp.TextControlBase.CursorState()
 }
 
 func (inp *InputElement) effectiveMask() rune {

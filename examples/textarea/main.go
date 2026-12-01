@@ -77,7 +77,7 @@ func main() {
 	statusText := element.Text("Pos: (0, 0)")
 
 	updateStatus := func() {
-		state := txa.CursorState()
+		state := txa.CaretPosition()
 		statusText.SetData(fmt.Sprintf("Pos: (%d, %d)", state.X, state.Y))
 		eng.RequestFrame()
 	}

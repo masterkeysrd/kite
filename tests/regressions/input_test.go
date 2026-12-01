@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -193,8 +192,7 @@ func TestInput_Regression_CursorState_EmptyBuffer(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame()
 
-	var p cursor.Provider = inp
-	cs := p.CursorState()
+	cs := b.CursorState()
 	if !cs.Visible {
 		t.Error("cursor should be visible")
 	}
@@ -216,8 +214,7 @@ func TestInput_Regression_CursorState_AtEnd(t *testing.T) {
 	eng.Mount(root)
 	eng.Frame()
 
-	var p cursor.Provider = inp
-	cs := p.CursorState()
+	cs := b.CursorState()
 	if !cs.Visible {
 		t.Error("cursor should be visible")
 	}

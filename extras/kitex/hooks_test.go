@@ -1486,6 +1486,11 @@ func (m *mockTerminal) IsClosed() bool                                  { return
 var _ terminal.Terminal = (*mockTerminal)(nil)
 var _ terminal.Terminal = (*mockTitleBellTerminal)(nil)
 
+// Cursor returns nil because this host does not render a hardware cursor.
+func (m *mockTerminal) Cursor() terminal.Cursor {
+	return nil
+}
+
 // Window returns nil because this test host does not render frames.
 func (m *mockTerminal) Window() terminal.Window {
 	return nil
@@ -1529,6 +1534,11 @@ type mockTitleBellTerminal struct {
 	progressState   terminal.ProgressBarState
 	progressPercent int
 	resume          *terminal.ProgramResume
+}
+
+// Cursor returns nil because this host does not render a hardware cursor.
+func (m *mockTitleBellTerminal) Cursor() terminal.Cursor {
+	return nil
 }
 
 // Window returns nil because this test host does not render frames.

@@ -17,7 +17,6 @@ package element
 import (
 	"image/color"
 
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
@@ -140,6 +139,11 @@ func (b *TextControlBase[T]) InitTextControlBase(
 
 // WireTextControlEvents wires up default key bindings and mouse events.
 func (b *TextControlBase[T]) WireTextControlEvents() {
+	b.host.AddEventListener(event.EventFocus, func(event.Event) {
+		b.needsScrollIntoView = true
+		b.UpdateSelectionRange()
+	})
+
 	b.host.AddEventListener(event.EventMouseDown, b.handleMouseDown)
 	b.host.AddEventListener(event.EventKeyDown, b.handleKeyDown)
 	b.host.AddEventListener(event.EventCopy, b.handleCopy)
@@ -204,12 +208,8 @@ func (b *TextControlBase[T]) SelectedText() string {
 	return val[start:end]
 }
 
-// --- cursor.Provider ---------------------------------------------------------
-
-// CursorState implements cursor.Provider. It returns the terminal-cell
-// coordinate of the caret within the host's content box, derived from the
-// IFC fragment tree via cursor.FromTextFragment.
-func (b *TextControlBase[T]) CursorState() cursor.State {
+// CaretPosition returns the unscrolled caret cell relative to the control's border box.
+func (b *TextControlBase[T]) CaretPosition() geom.Point {
 	// If the buffer version or layout size has changed since the last time the cursor was
 	// rendered, we must recalculate the cursor position.
 	sizeChanged := false
@@ -245,12 +245,6 @@ func (b *TextControlBase[T]) CursorState() cursor.State {
 		}
 	}
 
-	// Hardware cursor is only visible if the host element is focused.
-	focused := false
-	if doc := b.host.OwnerDocument(); doc != nil {
-		focused = doc.IsFocused(b.host)
-	}
-
 	// Add the host's border and padding insets.
 	var insetLeft, insetTop int
 	if doc := b.host.OwnerDocument(); doc != nil {
@@ -263,16 +257,7 @@ func (b *TextControlBase[T]) CursorState() cursor.State {
 		}
 	}
 
-	// Coordinates are relative to the host's content box origin.
-	return cursor.State{
-		Visible: focused,
-		X:       insetLeft + b.lastKnownCX,
-		Y:       insetTop + b.lastKnownCY,
-		Style: style.Cursor{
-			Shape: style.Some(style.CursorBar),
-			Blink: style.Some(true),
-		},
-	}
+	return geom.Point{X: insetLeft + b.lastKnownCX, Y: insetTop + b.lastKnownCY}
 }
 
 // handleMouseDown handles a left-button mouse-down event, translating the
@@ -439,7 +424,7 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 	b.needsScrollIntoView = false
 
 	// Ensure lastKnownCX/Y are up to date.
-	b.CursorState()
+	b.CaretPosition()
 	cx, cy := b.lastKnownCX, b.lastKnownCY
 
 	size, ok := v.GetSize(b.host)
@@ -862,23 +847,9 @@ func (b *TextControlBase[T]) UpdateSelectionRange() {
 		// position for programmatic moves (SetValue, manual Buffer().SetOffset).
 		b.selectionStart = b.buf.ByteOffset()
 		b.selectionEnd = b.buf.ByteOffset()
-
-		// If we own the selection, clear it.
-		// A simple way is to check if the first range starts in our ContentElement.
-		if doc := b.host.OwnerDocument(); doc != nil {
-			sel := doc.Selection()
-			if sel.RangeCount() > 0 {
-				r := sel.GetRangeAt(0)
-				if b.isNodeInUASubtree(r.StartContainer()) {
-					sel.RemoveAllRanges()
-				}
-			}
-		}
-		b.notifySelectionChange()
-		return
 	}
 
-	if doc := b.host.OwnerDocument(); doc != nil {
+	if doc := b.host.OwnerDocument(); doc != nil && doc.IsFocused(b.host) {
 		sel := doc.Selection()
 		startOffset := b.selectionStart
 		endOffset := b.selectionEnd
@@ -904,15 +875,15 @@ func (b *TextControlBase[T]) UpdateSelectionRange() {
 	b.notifySelectionChange()
 }
 
-func (b *TextControlBase[T]) isNodeInUASubtree(n dom.Node) bool {
-	return dom.IsUANode(n)
-}
-
 type isPlaceholderElement interface {
 	IsPlaceholder() bool
 }
 
 func (b *TextControlBase[T]) resolveOffset(targetByteOffset int) (dom.Node, int) {
+	if b.buf.Value() == "" {
+		return b.ContentElement, 0
+	}
+
 	currByte := 0
 	childIdx := 0
 
@@ -978,7 +949,7 @@ func (b *TextControlBase[T]) moveUp() {
 	}
 
 	// We need a fresh cursor state calculation to ensure lastKnownCX/Y are up to date.
-	b.CursorState()
+	b.CaretPosition()
 	offset := v.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), -1, b.lastKnownCX, b.lastKnownCY)
 	b.buf.SetOffset(offset)
 }
@@ -990,7 +961,7 @@ func (b *TextControlBase[T]) moveDown() {
 	}
 
 	// We need a fresh cursor state calculation to ensure lastKnownCX/Y are up to date.
-	b.CursorState()
+	b.CaretPosition()
 	offset := v.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), 1, b.lastKnownCX, b.lastKnownCY)
 	if maxLen := len(b.buf.Value()); offset > maxLen {
 		offset = maxLen

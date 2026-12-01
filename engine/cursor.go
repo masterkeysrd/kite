@@ -1,44 +1,196 @@
 package engine
 
 import (
+	"github.com/masterkeysrd/kite/cursor"
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
-// cursorState holds the engine-side cursor model. The engine emits the
-// corresponding OSC/CSI sequences during the Sync phase.
 type cursorState struct {
+	active  bool
 	visible bool
-	pos     position
+	pos     geom.Point
 	shape   style.CursorShape
 }
 
-// position is an (x, y) coordinate in terminal-cell space.
-type position struct{ x, y int }
-
-// CursorController is the public API through which widgets drive cursor state.
-// Callers obtained via Engine.Cursor() are the only authorised writers;
-// the engine applies the state during the Sync phase.
-//
-// All methods must be called from the main goroutine.
+// CursorController controls the next frame's hardware cursor on the main goroutine.
 type CursorController struct {
-	state *cursorState
+	engine *Engine
 }
 
-// Show sets the cursor visibility. Pass true to show the cursor, false to
-// hide it. Changes take effect at the next Sync phase.
+var _ terminal.Cursor = (*CursorController)(nil)
+
+func (c *CursorController) override() *cursorState {
+	state := &c.engine.pendingCursor
+	if c.engine.frameCursorLive {
+		state = &c.engine.cursor
+	}
+
+	state.active = true
+	c.engine.RequestFrame()
+	return state
+}
+
+// Show overrides cursor visibility for this frame.
 func (c *CursorController) Show(visible bool) {
-	c.state.visible = visible
+	c.override().visible = visible
 }
 
-// SetPos sets the cursor position to the given terminal-cell coordinates.
-// Changes take effect at the next Sync phase.
+// Hide suppresses the hardware cursor for this frame.
+func (c *CursorController) Hide() {
+	c.Show(false)
+}
+
+// SetPos updates the terminal-cell position without changing visibility.
 func (c *CursorController) SetPos(x, y int) {
-	c.state.pos = position{x: x, y: y}
+	c.override().pos = geom.Point{X: x, Y: y}
 }
 
-// SetShape sets the cursor visual shape. Blink rate is terminal-controlled
-// when a *Blink shape is set; the engine emits no software blink ticker.
-// Changes take effect at the next Sync phase.
+// SetPosition places and shows the hardware cursor for this frame.
+func (c *CursorController) SetPosition(x, y int) {
+	state := c.override()
+	state.pos = geom.Point{X: x, Y: y}
+	state.visible = true
+}
+
+// SetShape selects the hardware cursor shape for this frame.
 func (c *CursorController) SetShape(shape style.CursorShape) {
-	c.state.shape = shape
+	c.override().shape = shape
+}
+
+func (e *Engine) resolveCursor() cursorRecord {
+	viewport := geom.Rect{Size: e.renderView.ViewportSize()}
+	if override := e.cursor; override.active {
+		if !override.visible || !viewport.Contains(override.pos) {
+			return cursorRecord{}
+		}
+
+		return cursorRecord{Visible: true, X: override.pos.X, Y: override.pos.Y, Shape: mapCursorShape(override.shape)}
+	}
+
+	focused := e.focusManager.Current()
+	if focused == nil {
+		return cursorRecord{}
+	}
+
+	sel := e.document.Selection()
+	if sel.RangeCount() != 1 {
+		return cursorRecord{}
+	}
+
+	r := sel.GetRangeAt(0)
+	if !r.IsCollapsed() {
+		return cursorRecord{}
+	}
+
+	host := e.RenderObject(focused)
+	target := e.RenderObject(r.StartContainer())
+	if host == nil || target == nil {
+		return cursorRecord{}
+	}
+
+	for ancestor := target; ancestor != host; ancestor = ancestor.Parent() {
+		if ancestor == nil {
+			return cursorRecord{}
+		}
+	}
+
+	box, offset := selectionLayoutOffset(target, r.StartOffset())
+	if box == nil {
+		return cursorRecord{}
+	}
+
+	x, y, ok := cursor.FromTextFragment(box.Fragment(), offset)
+	if !ok {
+		return cursorRecord{}
+	}
+
+	view := domViewProxy{e: e}
+	bounds, clip, found := view.GetScrolledAbsoluteBounds(box.LogicalNode())
+	if !found {
+		return cursorRecord{}
+	}
+
+	origin, clip := box.Fragment().ChildViewport(bounds.Origin, clip)
+	pos := geom.Point{X: origin.X + x, Y: origin.Y + y}
+	if clip.Size.Width > 0 && pos.X == clip.Origin.X+clip.Size.Width {
+		pos.X--
+	}
+
+	if !viewport.Contains(pos) || !clip.Contains(pos) {
+		return cursorRecord{}
+	}
+
+	appearance := host.ComputedStyle().Cursor
+	return cursorRecord{
+		Visible: true,
+		X:       pos.X,
+		Y:       pos.Y,
+		Shape:   mapCursorShape(appearance.Shape.UnwrapOr(style.CursorBlock)),
+		Color:   appearance.Color.UnwrapOr(style.TerminalDefault),
+	}
+}
+
+func selectionLayoutOffset(target render.Object, offset int) (render.Object, int) {
+	node := target.LogicalNode()
+	byteOffset := 0
+	text, isText := node.(dom.TextNode)
+	if isText {
+		data := text.Data()
+		byteOffset = len(data)
+		for i := range data {
+			if offset == 0 {
+				byteOffset = i
+				break
+			}
+			offset--
+		}
+	} else {
+		for child := range target.Children() {
+			if offset == 0 {
+				break
+			}
+			byteOffset += selectionByteLength(child)
+			offset--
+		}
+	}
+
+	for isText || target.Fragment() == nil || target.ComputedStyle().Display == style.DisplayInline {
+		parent := target.Parent()
+		if parent == nil {
+			return nil, 0
+		}
+
+		for sibling := range parent.Children() {
+			if sibling == target {
+				break
+			}
+			byteOffset += selectionByteLength(sibling)
+		}
+
+		target = parent
+		isText = false
+	}
+
+	return target, byteOffset
+}
+
+func selectionByteLength(ro render.Object) int {
+	node := ro.LogicalNode()
+	if text, ok := node.(dom.TextNode); ok {
+		return len(text.Data())
+	}
+
+	if br, ok := node.(interface{ IsBr() bool }); ok && br.IsBr() {
+		return 1
+	}
+
+	length := 0
+	for child := range ro.Children() {
+		length += selectionByteLength(child)
+	}
+	return length
 }

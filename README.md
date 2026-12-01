@@ -16,6 +16,7 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 - 🏎️ **60FPS Pipeline**: Orchestrated 6-phase pipeline (Sync -> Style -> Layout -> Paint -> Commit).
 - 🖱️ **Advanced Events**: Support for capture, target, and bubble phases, plus synthetic event management.
 - 🧭 **Spatial & Caret Navigation**: Unified cell-by-cell caret navigation within cursor-navigable elements combined with spatial boundary-crossing focus jumps.
+- **Hardware cursor**: A focused, collapsed DOM selection positions the cursor automatically. Custom editors can override it for one frame with `doc.Terminal().Cursor().SetPosition(x, y)`, `SetShape`, or `Hide`.
 - 🧪 **Headless Testing**: Simulate user input and assert on DOM state or visual regression (golden files).
 - ✨ **Animations**: Imperative property interpolation and tweening system for smooth transitions.
 - 🛠️ **Developer Tools**: Web-based DOM inspector, in-terminal X-Ray mode, and performance profiler.

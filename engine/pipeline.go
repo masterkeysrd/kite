@@ -163,7 +163,6 @@ func (p *StandardPipeline) Layout(e *Engine) bool {
 func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 	root := e.renderView
 	overlays := root.Overlays()
-	cursorChanged := e.updateHardwareCursor(layoutRan)
 
 	anyOverlayDirty := false
 	for _, o := range overlays {
@@ -179,7 +178,8 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 	// We might need to add that to selectionImpl.changed().
 	selection := e.resolveSelection()
 
-	if cursorChanged || anyOverlayDirty || root.Flags()&(render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 || len(selection) > 0 {
+	needsPaint := anyOverlayDirty || root.Flags()&(render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 || len(selection) > 0
+	if needsPaint || e.resolveCursor() != e.lastCursorState {
 		if e.inline {
 			viewport := root.ViewportSize()
 			frameHeight := 0
@@ -207,6 +207,8 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 		}
 		e.paintEngine.ResolveBorders(ctx, e.frameBuffer)
 		e.paintEngine.ApplySelection(e.frameBuffer, ctx.Selection)
+
+		e.updateHardwareCursor(e.resolveCursor())
 
 		// Bridge to agnostic backend.
 		surface := e.backend.BeginFrame()

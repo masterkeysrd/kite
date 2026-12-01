@@ -146,13 +146,13 @@ func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
 
 	testenv.Expect(t, txa).ToHaveCursorAt(0, 1)
 	beforeOffset := txa.Buffer().ByteOffset()
-	beforeY := txa.CursorState().Y
+	beforeY := txa.CaretPosition().Y
 
 	// Press Down — cursor is on the last content row and must not move.
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	testenv.Expect(t, txa).ToHaveCursorAt(txa.CursorState().X, beforeY)
+	testenv.Expect(t, txa).ToHaveCursorAt(txa.CaretPosition().X, beforeY)
 	// The buffer offset must not change either — pressing Down on the last line
 	// must be a strict no-op, not a jump-to-end-of-line.
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
@@ -181,13 +181,13 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 
 	testenv.Expect(t, txa).ToHaveCursorAt(0, 1)
 	beforeOffset := txa.Buffer().ByteOffset()
-	beforeY := txa.CursorState().Y
+	beforeY := txa.CaretPosition().Y
 
 	// Press Down — cursor is on the last visual row and must not move.
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	testenv.Expect(t, txa).ToHaveCursorAt(txa.CursorState().X, beforeY)
+	testenv.Expect(t, txa).ToHaveCursorAt(txa.CaretPosition().X, beforeY)
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
 		t.Errorf("Down from last soft-wrap row: buffer offset changed from %d to %d, want no change", beforeOffset, got)
 	}
@@ -216,7 +216,7 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 
 	prevY, prevOff := -1, -1
 	for range 20 {
-		cs := txa.CursorState()
+		cs := txa.CaretPosition()
 		off := txa.Buffer().ByteOffset()
 		if cs.Y == prevY && off == prevOff {
 			break
@@ -227,14 +227,14 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 	}
 
 	// Now on the last line. Record state.
-	lastY := txa.CursorState().Y
+	lastY := txa.CaretPosition().Y
 	lastOff := txa.Buffer().ByteOffset()
 
 	// Three more Down presses must all be no-ops.
 	for i := 1; i <= 3; i++ {
 		e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 		e.RenderFrame()
-		cs := txa.CursorState()
+		cs := txa.CaretPosition()
 		if cs.Y != lastY || txa.Buffer().ByteOffset() != lastOff {
 			t.Errorf("Down #%d from last row (overflow): Y %d→%d off %d→%d, want no change",
 				i, lastY, cs.Y, lastOff, txa.Buffer().ByteOffset())
@@ -247,7 +247,7 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	midY := txa.CursorState().Y
+	midY := txa.CaretPosition().Y
 	if midY != lastY {
 		t.Fatalf("mid-line pre-condition: Y = %d, want %d", midY, lastY)
 	}
@@ -255,13 +255,13 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	if txa.CursorState().Y != midY || txa.Buffer().ByteOffset() != 69 {
+	if txa.CaretPosition().Y != midY || txa.Buffer().ByteOffset() != 69 {
 		t.Errorf("Down from mid-last-row (overflow): Y %d→%d off %d→%d, want no change",
-			midY, txa.CursorState().Y, 69, txa.Buffer().ByteOffset())
+			midY, txa.CaretPosition().Y, 69, txa.Buffer().ByteOffset())
 	}
 }
 
-// TestTextArea_Bug5_CursorStateStaleFragment verifies that CursorState() returns
+// TestTextArea_Bug5_CursorStateStaleFragment verifies that CaretPosition() returns
 // the last known good position — not the top-left corner — when called with a
 // stale fragment (e.g. from a keydown listener right after a buffer mutation,
 // before the next layout pass runs).
@@ -280,16 +280,16 @@ func TestTextArea_Bug5_CursorStateStaleFragment(t *testing.T) {
 	e.RenderFrame()
 
 	// After the first frame, buffer is at end (offset 11), cursor is at
-	// uaDiv Y=1 (last line). CursorState() should be (5,1).
+	// uaDiv Y=1 (last line). CaretPosition() should be (5,1).
 	testenv.Expect(t, txa).ToHaveCursorAt(5, 1)
 
-	// Now simulate a keydown listener reading CursorState() immediately after
+	// Now simulate a keydown listener reading CaretPosition() immediately after
 	// a buffer mutation, but BEFORE the next layout pass. We do this by:
 	// 1. Inserting text directly into the buffer (bypassing syncCallback).
-	// 2. Calling CursorState() — at this point the fragment is stale (it was
+	// 2. Calling CaretPosition() — at this point the fragment is stale (it was
 	//    computed for the old buffer value).
 	//
-	// Previously CursorState() would return (0,0) when FromTextFragment failed
+	// Previously CaretPosition() would return (0,0) when FromTextFragment failed
 	// (offset past end of stale fragment), causing the status bar to show
 	// (insetLeft,insetTop) = (0,0) instead of the real last position.
 	txa.Buffer().Insert("\n") // buffer now has "hello\nworld\n", offset=12
@@ -389,6 +389,7 @@ func TestTextArea_Regression_ScrollCursorPos(t *testing.T) {
 	e.RenderFrame()
 
 	// Place cursor at "Line 3" (offset 14)
+	txa.ScrollTo(0, 0)
 	txa.Buffer().SetOffset(14)
 	txa.SyncBuffer()
 	e.RenderFrame()

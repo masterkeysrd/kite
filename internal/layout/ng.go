@@ -362,7 +362,24 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin geometry.Point, 
 		}
 	}
 
-	// 2. Compute the new clip rect if this fragment clips.
+	childBase, newClip := frag.ChildViewport(origin, currentClip)
+
+	// 4. Recurse.
+	for _, childLink := range frag.Children {
+		childOrigin := geometry.Point{
+			X: childBase.X + childLink.Offset.X,
+			Y: childBase.Y + childLink.Offset.Y,
+		}
+		if r, c, found := scrolledAbsoluteBounds(childLink.Fragment, target, childOrigin, newClip, path); found {
+			return r, c, true
+		}
+	}
+
+	return geometry.Rect{}, geometry.Rect{}, false
+}
+
+// ChildViewport returns the scrolled origin and clip for a fragment's children.
+func (frag *Fragment) ChildViewport(origin geometry.Point, currentClip geometry.Rect) (geometry.Point, geometry.Rect) {
 	newClip := currentClip
 	scrollX, scrollY := 0, 0
 
@@ -414,18 +431,9 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin geometry.Point, 
 		}
 	}
 
-	// 4. Recurse.
-	for _, childLink := range frag.Children {
-		childOrigin := geometry.Point{
-			X: origin.X + childLink.Offset.X - scrollX,
-			Y: origin.Y + childLink.Offset.Y - scrollY,
-		}
-		if r, c, found := scrolledAbsoluteBounds(childLink.Fragment, target, childOrigin, newClip, path); found {
-			return r, c, true
-		}
-	}
-
-	return geometry.Rect{}, geometry.Rect{}, false
+	origin.X -= scrollX
+	origin.Y -= scrollY
+	return origin, newClip
 }
 
 // MaxScroll calculates the maximum horizontal and vertical scroll offsets

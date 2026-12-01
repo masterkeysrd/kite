@@ -73,7 +73,7 @@ func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) 
 	inp.SyncBuffer()
 	eng.Frame()
 
-	cs := inp.CursorState()
+	cs := b.CursorState()
 	// border.Left=1, padding.Left=1 → insetLeft=2. Cursor at offset 0 → X=2.
 	if cs.X != 2 {
 		t.Errorf("CursorState.X = %d, want 2 (border+padding offset)", cs.X)
@@ -83,7 +83,7 @@ func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) 
 	inp.SyncBuffer()
 	eng.Frame()
 
-	cs = inp.CursorState()
+	cs = b.CursorState()
 	// Cursor at end of "abc" (3 chars) → X = 2 + 3 = 5.
 	if cs.X != 5 {
 		t.Errorf("CursorState.X at end = %d, want 5", cs.X)
@@ -110,7 +110,7 @@ func TestTextArea_Regression_EnterInsertsBr(t *testing.T) {
 	dispatchKeyToTarget(txa, key.Key{Code: key.KeyEnter})
 	eng.Frame()
 
-	cs := txa.CursorState()
+	cs := b.CursorState()
 	// After "hi\n", cursor should be at (0, 1) — start of new line.
 	// Note: CursorState now returns (insetLeft+cx, insetTop+cy). With no
 	// border or padding, insetLeft=0 insetTop=0, so direct cx/cy.
@@ -133,7 +133,7 @@ func TestTextArea_Regression_MultilineNavigation(t *testing.T) {
 	eng.Frame()
 
 	// Initial cursor is at end of "abc\ndef" (offset 7) → should be at (3, 1).
-	cs := txa.CursorState()
+	cs := b.CursorState()
 	if cs.X != 3 || cs.Y != 1 {
 		t.Errorf("initial cursor = (%d, %d), want (3, 1)", cs.X, cs.Y)
 	}
@@ -141,7 +141,7 @@ func TestTextArea_Regression_MultilineNavigation(t *testing.T) {
 	// Press Up → cursor should move to line 0 at the same column (3).
 	dispatchKeyToTarget(txa, key.Key{Code: key.KeyUp})
 	eng.Frame()
-	cs = txa.CursorState()
+	cs = b.CursorState()
 	if cs.X != 3 || cs.Y != 0 {
 		t.Errorf("cursor after Up = (%d, %d), want (3, 0)", cs.X, cs.Y)
 	}
@@ -149,7 +149,7 @@ func TestTextArea_Regression_MultilineNavigation(t *testing.T) {
 	// Press Down → back to line 1.
 	dispatchKeyToTarget(txa, key.Key{Code: key.KeyDown})
 	eng.Frame()
-	cs = txa.CursorState()
+	cs = b.CursorState()
 	if cs.X != 3 || cs.Y != 1 {
 		t.Errorf("cursor after Down = (%d, %d), want (3, 1)", cs.X, cs.Y)
 	}

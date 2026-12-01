@@ -140,7 +140,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Raw-input → semantic event synthesis** | `internal/event/synthesizer.go` |
 | **Focus manager & tab navigation** | `internal/focus/focus.go` |
 | **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |
-| **Hardware cursor state & Provider** | `cursor/cursor.go` |
+| **Imperative per-frame cursor API** | `terminal/terminal.go`, `engine/terminal.go` |
 | **Cursor from IFC fragment** | `cursor/from_text_fragment.go` |
 | **Cursor byte-offset hit-test** | `cursor/offset_at_point.go` |
 | **Editor buffer (text model)** | `internal/text/buffer.go` |
@@ -150,7 +150,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
 | **Engine frame loop** | `engine/engine.go` |
 | **Animation system & Tweens** | `animation/animation.go` |
-| **Engine cursor wiring** | `engine/cursor.go` |
+| **Selection-based cursor resolution and per-frame overrides** | `engine/cursor.go` |
 | **Scheduler (Background, Spawn & Tasks)** | `engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `promise/promise.go` |
 | **Backend interface & capabilities (`ProgramResume`)** | `backend/backend.go` |
@@ -249,8 +249,8 @@ This source map summarises the repository packages, their responsibilities, and 
     - Key files: `backend/doc.go`, `backend.go`, `mock/`, `uv/`
 
 - **cursor** — Path: `cursor/`
-    - Description: Unified hardware cursor abstraction and helpers (`FromTextFragment`) for translating byte offsets to cell coordinates. (See `cursor/doc.go`)
-    - Key files: `cursor/doc.go`, `cursor.go`, `offset_at_point.go`, `from_text_fragment.go`, tests
+    - Description: Text fragment geometry helpers (`FromTextFragment`) for translating byte offsets to cell coordinates. (See `cursor/doc.go`)
+    - Key files: `cursor/doc.go`, `offset_at_point.go`, `from_text_fragment.go`, tests
 
 - **dom** — Path: `dom/`
     - Description: Logical DOM node tree, lifecycle, adoption, UA shadow subtree, and scroll semantics. (See `dom/doc.go`)

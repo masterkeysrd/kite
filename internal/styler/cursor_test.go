@@ -9,6 +9,17 @@ import (
 	"github.com/masterkeysrd/kite/style"
 )
 
+func BenchmarkResolveInheritedCursor(b *testing.B) {
+	resolver := styler.NewResolver()
+	parent := &style.Computed{Cursor: style.Cursor{Shape: style.Some(style.CursorUnderline)}}
+	child := render.NewBox(&fakeNode{kind: 1}, nil)
+
+	for b.Loop() {
+		child.MarkDirty(render.DirtyStyle)
+		resolver.Resolve(child, parent)
+	}
+}
+
 func TestCursorInheritance(t *testing.T) {
 	resolver := styler.NewResolver()
 

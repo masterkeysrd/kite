@@ -20,7 +20,6 @@ package element
 // See ADR-009, ADR-010, ADR-013, TSK-025, TSK-029.
 
 import (
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -91,7 +90,6 @@ func (d *uaTextAreaDiv) IsDirtyStyle() bool {
 // Compile-time interface assertions.
 var (
 	_ Element         = (*TextAreaElement)(nil)
-	_ cursor.Provider = (*TextAreaElement)(nil)
 	_ dom.FormControl = (*TextAreaElement)(nil)
 )
 
@@ -105,6 +103,7 @@ var intrinsicTextAreaStyle = style.S().
 // defaultTextAreaStyle holds the author-overridable defaults for a textarea.
 var defaultTextAreaStyle = style.S().
 	Display(style.DisplayInlineBlock).
+	Cursor(style.Cursor{Shape: style.Some(style.CursorBar), Blink: style.Some(true)}).
 	Width(style.Cells(20)).
 	Height(style.Cells(5)).
 	Padding(0).
@@ -464,8 +463,4 @@ func (txa *TextAreaElement) SetDisabled(v bool) {
 func (txa *TextAreaElement) Disabled(v bool) *TextAreaElement {
 	txa.SetDisabled(v)
 	return txa
-}
-
-func (txa *TextAreaElement) CursorState() cursor.State {
-	return txa.TextControlBase.CursorState()
 }

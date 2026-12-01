@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/key"
@@ -97,8 +96,7 @@ func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
 	eng.Frame()
 
 	// Buffer: "ab  ", byteOffset=4. Cursor must NOT be at (0,0).
-	var p cursor.Provider = inp
-	cs := p.CursorState()
+	cs := b.CursorState()
 	if cs.X == 0 && cs.Y == 0 {
 		t.Errorf("cursor jumped to (0,0) after double space — cursor is locked")
 	}
@@ -110,7 +108,7 @@ func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
 	// Pressing left should move the cursor (not stay locked).
 	inputDispatch(inp, key.Key{Code: key.KeyLeft})
 	eng.Frame()
-	cs2 := p.CursorState()
+	cs2 := b.CursorState()
 	if cs2.X != 3 {
 		t.Errorf("cursor X after left from \"ab  \": got %d, want 3", cs2.X)
 	}
@@ -191,8 +189,7 @@ func TestRegression_InputSpaceCursorAdvancesWithEchoLabel(t *testing.T) {
 
 	// The input buffer is "f  " (3 bytes). The cursor must be at X=3 relative
 	// to the ua-div (3 cells from left: 'f' at 0, space at 1, space at 2).
-	var p cursor.Provider = inp
-	cs := p.CursorState()
+	cs := b.CursorState()
 	// insetLeft = 0 (no border/padding on this input), so X == cx == 3.
 	if cs.X != 3 {
 		t.Errorf("cursor X after \"f  \": got %d, want 3 (cache poisoning caused second space to be invisible)", cs.X)
@@ -202,7 +199,7 @@ func TestRegression_InputSpaceCursorAdvancesWithEchoLabel(t *testing.T) {
 	inputDispatch(inp, key.Key{Code: key.KeyLeft})
 	inputDispatch(inp, key.Key{Code: key.KeyLeft})
 	eng.Frame()
-	cs2 := p.CursorState()
+	cs2 := b.CursorState()
 	if cs2.X != 1 {
 		t.Errorf("cursor X after 2 lefts from \"f  \": got %d, want 1", cs2.X)
 	}

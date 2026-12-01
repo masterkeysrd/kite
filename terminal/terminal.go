@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // Window provides frame-scheduling access to the host rendering loop.
@@ -12,8 +13,20 @@ type Window interface {
 	RequestFrame()
 }
 
+// Cursor provides imperative per-frame control over the terminal's hardware cursor.
+type Cursor interface {
+	// SetPosition places and shows the hardware cursor at physical terminal-cell coordinates.
+	SetPosition(x, y int)
+	// SetShape selects the hardware cursor visual shape.
+	SetShape(shape style.CursorShape)
+	// Hide explicitly hides the hardware cursor for the current frame.
+	Hide()
+}
+
 // Terminal exposes the host environment attached to a document.
 type Terminal interface {
+	// Cursor provides hardware cursor control for the current frame.
+	Cursor() Cursor
 	// Clipboard returns the host clipboard provider.
 	Clipboard() Clipboard
 	// Window provides access to the rendering loop.

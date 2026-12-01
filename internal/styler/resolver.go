@@ -144,6 +144,9 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 
 	// Layer 1: root baseline.
 	c := *r.defaults
+	if parent != nil {
+		c.Cursor = parent.Cursor
+	}
 
 	// Layer 2: element-type defaults (applied before inheritance so that
 	// parent colours can still override a Span's display default).
@@ -169,7 +172,6 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 		if c.ListStyleType == style.ListStyleInherit {
 			c.ListStyleType = parent.ListStyleType
 		}
-		c.Cursor = parent.Cursor
 		c.SelectionForeground = parent.SelectionForeground
 		c.SelectionBackground = parent.SelectionBackground
 	}

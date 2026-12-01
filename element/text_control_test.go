@@ -56,6 +56,7 @@ func TestTextControlBase_ScrollCursorIntoView_UpdatesYScroll(t *testing.T) {
 	// Trigger the needsScrollIntoView flag so the next frame's auto-scroll
 	// phase has work to do. SyncBuffer mirrors the flag-setting contract used
 	// by keyboard input handlers.
+	txa.ScrollTo(0, 0)
 	txa.SyncBuffer()
 
 	// Verify it is NOT immediate.
@@ -335,8 +336,12 @@ func TestInput_KeyboardSelection(t *testing.T) {
 		t.Errorf("expected value 'Hello Kite', got %q", inp.Value())
 	}
 
-	if sel.RangeCount() != 0 {
-		t.Errorf("expected selection to be cleared after typing, got %d", sel.RangeCount())
+	if sel.RangeCount() != 1 {
+		t.Fatalf("expected one caret after typing, got %d ranges", sel.RangeCount())
+	}
+
+	if !sel.GetRangeAt(0).IsCollapsed() {
+		t.Error("typing should collapse the selection after the inserted text")
 	}
 }
 

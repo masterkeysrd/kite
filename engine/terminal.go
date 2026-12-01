@@ -20,6 +20,11 @@ var _ terminal.Terminal = (*TerminalProxy)(nil)
 
 var _ terminal.Window = (*Engine)(nil)
 
+// Cursor returns the engine's per-frame hardware cursor controller.
+func (tp *TerminalProxy) Cursor() terminal.Cursor {
+	return tp.e.Cursor()
+}
+
 // Clipboard returns the provider selected during engine construction.
 func (tp *TerminalProxy) Clipboard() terminal.Clipboard {
 	return tp.clipboard

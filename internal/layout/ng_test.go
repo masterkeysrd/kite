@@ -147,6 +147,18 @@ func TestResolveDecorations(t *testing.T) {
 	}
 }
 
+func BenchmarkChildViewport(b *testing.B) {
+	frag := &Fragment{
+		Node: &mockNode{style: &style.Computed{OverflowX: style.OverflowClip}},
+		Size: geometry.Size{Width: 80, Height: 24},
+	}
+	clip := InfiniteRect()
+
+	for b.Loop() {
+		frag.ChildViewport(geometry.Point{}, clip)
+	}
+}
+
 func BenchmarkScrolledAbsoluteBounds_Baseline(b *testing.B) {
 	target := &mockNode{}
 
