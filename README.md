@@ -1,5 +1,7 @@
 # 🪁 Kite
 
+License: [MIT License](LICENSE)
+
 Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired development paradigms—such as a logical DOM tree, CSS-style flexbox layout, standard event propagation, and scrolling—to the terminal environment.
 
 <p align="center">
@@ -376,3 +378,7 @@ For more detailed information, please refer to the following guides in the `docs
 ## 🤝 Contributing
 
 Contributions are welcome! Please check our [Developing Guide](docs/guides/DEVELOPING.md) to get started.
+
+## 📄 License
+
+Kite is released under the [MIT License](LICENSE). Kite source files do not require individual copyright headers. Preserve existing copyright and license notices in third-party code.
