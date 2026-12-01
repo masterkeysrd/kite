@@ -19,7 +19,7 @@ const (
 type Event struct {
 	Name string         `json:"name"`
 	Ph   EventType      `json:"ph"`
-	Ts   int64          `json:"ts"` // Microseconds
+	TS   int64          `json:"ts"` // Microseconds
 	Pid  int            `json:"pid"`
 	Tid  int            `json:"tid"`
 	Args map[string]any `json:"args,omitempty"`
@@ -52,7 +52,7 @@ func (t *Tracer) Begin(name string) func() {
 	t.events = append(t.events, Event{
 		Name: name,
 		Ph:   Begin,
-		Ts:   time.Since(t.start).Microseconds(),
+		TS:   time.Since(t.start).Microseconds(),
 		Pid:  1,
 		Tid:  1,
 	})
@@ -63,7 +63,7 @@ func (t *Tracer) Begin(name string) func() {
 		t.events = append(t.events, Event{
 			Name: name,
 			Ph:   End,
-			Ts:   time.Since(t.start).Microseconds(),
+			TS:   time.Since(t.start).Microseconds(),
 			Pid:  1,
 			Tid:  1,
 		})
@@ -92,7 +92,7 @@ func (t *Tracer) BeginThreadWithArgs(name string, tid int, args map[string]any) 
 	t.events = append(t.events, Event{
 		Name: name,
 		Ph:   Begin,
-		Ts:   time.Since(t.start).Microseconds(),
+		TS:   time.Since(t.start).Microseconds(),
 		Pid:  1,
 		Tid:  tid,
 		Args: args,
@@ -104,7 +104,7 @@ func (t *Tracer) BeginThreadWithArgs(name string, tid int, args map[string]any) 
 		t.events = append(t.events, Event{
 			Name: name,
 			Ph:   End,
-			Ts:   time.Since(t.start).Microseconds(),
+			TS:   time.Since(t.start).Microseconds(),
 			Pid:  1,
 			Tid:  tid,
 			Args: args,
@@ -125,5 +125,3 @@ func (t *Tracer) WriteJSON(w io.Writer) error {
 
 // Noop returns a function that does nothing.
 func Noop() func() { return func() {} }
-
-func noop() {}
