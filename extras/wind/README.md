@@ -16,24 +16,23 @@ Wind is an async data fetching, caching, and state management library for Kitex 
 
 ### 1. Setup the Client Provider
 
-Initialize the `wind.Client` and wrap your application root inside `wind.Provider`:
+Before starting the engine, mount your views inside `wind.Provider`. Keep one client for the lifetime of the app:
 
 ```go
 package main
 
 import (
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/wind"
 )
 
-func main() {
+func mount(app *kite.Engine, view kitex.Node) {
 	client := wind.NewClient()
+	app.OnStop(client.Close)
 
-	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return wind.Provider(wind.ProviderProps{Client: client}, /* Your Views */)
-	})
-	
-	// ... Render app ...
+	root := kitex.CreateRoot(app)
+	root.Render(wind.Provider(wind.ProviderProps{Client: client}, view))
 }
 ```
 

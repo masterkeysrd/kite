@@ -132,7 +132,7 @@ trail.UseInput(func(input string, k event.KeyEvent) {
 ### Focus Management (`UseFocus`, `UseFocusManager`)
 
 ```go
-btnRef := kitex.CreateRef[dom.Element]()
+btnRef := kitex.UseRef[dom.Element](nil)
 isFocused := trail.UseFocus(btnRef, trail.FocusOptions{AutoFocus: true})
 
 fm := trail.UseFocusManager()

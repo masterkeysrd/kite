@@ -36,6 +36,7 @@ import (
 
 	"github.com/masterkeysrd/kite/extras/form"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/style"
 )
 
 var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
@@ -90,7 +91,7 @@ Use `kitex.Form` or manually wire form elements to the `HandleSubmit` function:
 
 		kitex.Button(kitex.ButtonProps{
 			Type:     "submit",
-			Disabled: state.IsSubmitting || !state.IsValid,
+			Disabled: state.IsSubmitting,
 		}, kitex.IfElse(state.IsSubmitting, kitex.Text("Saving..."), kitex.Text("Save"))),
 
 		kitex.If(state.Errors["root"] != "", func() kitex.Node {

@@ -46,4 +46,4 @@ go run main.go
 
 ---
 
-For more information on how to build your own applications, check out the [Quickstart Guide](../docs/guides/QUICKSTART.md).
+For more information on how to build your own applications, check out the [Quickstart Guide](../docs/getting-started/quickstart.md).

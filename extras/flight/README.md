@@ -21,6 +21,7 @@ package main
 import (
 	"github.com/masterkeysrd/kite/extras/flight"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // Define your routes

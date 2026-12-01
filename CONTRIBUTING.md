@@ -48,6 +48,16 @@ go test -timeout 10m -run='^$' -bench=. -benchmem -benchtime=250ms -count=6 ./en
 
 Install `benchstat` with `go install golang.org/x/perf/cmd/benchstat@latest`, then run `benchstat /tmp/kite-old.txt /tmp/kite-new.txt`. Include the comparison in the PR. The [benchmark workflow](.github/workflows/bench.yml) lists all CI benchmark packages.
 
+## Preview the documentation
+
+From the repository root, start the local VitePress site:
+
+```sh
+cd docs && npm install && npm run dev
+```
+
+From `docs/`, run `npm run build` to check links and compile all published pages, then `npm run preview` to inspect the production build. Set `VITEPRESS_BASE=/` to build for a domain root instead of `/kite/`.
+
 ## Generated files
 
 - **Kitex props:** Change the [generator](extras/kitex/internal/genprops/main.go), run `go generate ./extras/kitex`, and include the resulting `extras/kitex/props_gen.go` diff. Do not hand-edit generated props.

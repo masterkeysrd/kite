@@ -6,6 +6,8 @@
 .DS_Store
 node_modules/
 dist/
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/
 coverage.out
 *.prof
 *.test

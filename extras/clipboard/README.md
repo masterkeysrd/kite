@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/event"
 )
 
-func setup(textarea *element.TextAreaElement) {
+func setup(textarea *element.TextAreaElement, attachImage func(string, []byte)) {
 	textarea.AddEventListener(event.EventPaste, func(e event.Event) {
 		ce, ok := e.(*event.ClipboardEvent)
 		if !ok {

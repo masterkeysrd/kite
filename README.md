@@ -1,6 +1,6 @@
 # 🪁 Kite
 
-License: [MIT License](LICENSE)
+[Go Reference](https://pkg.go.dev/github.com/masterkeysrd/kite) · [![CI](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml/badge.svg)](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml) · [MIT License](LICENSE) · [Go 1.26.1+](go.mod)
 
 Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired development paradigms—such as a logical DOM tree, CSS-style flexbox layout, standard event propagation, and scrolling—to the terminal environment.
 
@@ -10,246 +10,86 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 
 ## ✨ Features
 
-- 🌳 **Logical DOM Tree**: Core entities like `Document`, `Element`, and `TextNode` with strict lifecycle hooks.
-- 🎨 **Style Engine**: CSS-like styling using an `Optional[T]` pattern for sparse definitions.
-- 📐 **Layout Engine**: High-performance, LayoutNG-inspired engine responsible for computing geometry.
-- 🏎️ **60FPS Pipeline**: Orchestrated 6-phase pipeline (Sync -> Style -> Layout -> Paint -> Commit).
-- 🖱️ **Advanced Events**: Support for capture, target, and bubble phases, plus synthetic event management.
-- 🧭 **Spatial & Caret Navigation**: Unified cell-by-cell caret navigation within cursor-navigable elements combined with spatial boundary-crossing focus jumps.
-- **Hardware cursor**: A focused, collapsed DOM selection positions the cursor automatically. Custom editors can override it for one frame with `doc.Terminal().Cursor().SetPosition(x, y)`, `SetShape`, or `Hide`.
-- 🧪 **Headless Testing**: Simulate user input and assert on DOM state or visual regression (golden files).
-- ✨ **Animations**: Imperative property interpolation and tweening system for smooth transitions.
-- 🛠️ **Developer Tools**: Web-based DOM inspector, in-terminal X-Ray mode, and performance profiler.
-- ⚛️ **Reactive Primitives**: Lightweight Virtual DOM (VDOM) for declarative, type-safe API (via [`extras/kitex`](extras/kitex/)).
-- 📦 **Global State Management**: Lightweight, thread-safe external state store with selector-based re-rendering (via [`extras/kites`](extras/kites/)).
-- ✈️ **Stack Navigation**: Type-safe stack-based navigation (push/pop) with automated focus isolation (via [`extras/flight`](extras/flight/)).
-- 🌀 **Async Fetching & Cache**: Ergonomic data fetching and caching with background refetches and mutations (via [`extras/wind`](extras/wind/)).
-- 🔗 **Idiomatic Promises**: Chainable async primitive with main-thread safety guarantees (via [`promise`](promise/)).
-- 🎭 **Component Playground**: Interactive component development sandbox with live knobs and action logs (via [`extras/stage`](extras/stage/)).
-- 👣 **Inline CLI Mode**: Ink-inspired inline terminal rendering with permanent scrollback flushing via `Static` (via [`extras/trail`](extras/trail/)).
-- 📋 **Multi-MIME Clipboard**: Browser-aligned `paste` events with preloaded MIME items and optional OS-native clipboard support (via [`extras/clipboard`](extras/clipboard/)).
+- Lay out text, buttons, inputs, and tables in terminal cells with Flexbox or Grid. Style interactive states such as `:hover` and `:focus` separately.
+- Handle keyboard and mouse input through capture, target, and bubble phases. Focus navigation, scrolling, and text editing work on the same DOM tree.
+- Update individual nodes directly or describe the UI as a function of state with Kitex. Both use the same rendering pipeline and headless test backend.
 
-Each example shows how to create the backend, mount its UI, install DevTools, and run the engine. [`examples/demoutil`](examples/demoutil/) shares only logging setup, exit-key bindings, and shortcut bars. They discard logs by default to keep the terminal usable. Set `KITE_LOG_FILE` to append both Kite and standard `slog` output to a file; `KITE_LOG_LEVEL` accepts `debug`, `info` (default), `warn`, or `error`. Applications can opt into the same behavior with [`log.InitFromEnv`](log/) and defer the returned cleanup function.
+## Choosing Your Layer
 
-## 🏗 Architecture Overview
-
-Kite is built with a clean separation of concerns, divided into specialized packages that form the rendering pipeline:
-
-- **`dom`**: The logical node tree representing the user interface. It implements strict lifecycle hooks, identity registration, semantic state, and a top-layer overlay API for out-of-flow elements.
-- **`style`**: CSS-like styling engine using an `Optional[T]` pattern. It supports a four-layer cascade (inherited values, element-type defaults, author styles, and UA intrinsic styles), CSS-equivalent color constructors (`RGB`, `RGBA`, `Hex`, `HexInt`), conditional merging (`When`), interactive pseudo-states (`:hover`, `:focus`, `:active`, `:disabled`), and a high-performance **Media Queries** matching system for responsive design.
-- **`layout`**: The high-performance engine responsible for computing geometry, returning immutable fragment trees.
-- **`paint` & `backend`**: The drawing layer and terminal decoupling, allowing for varied output backends.
-- **`render`**: The visual bridge mirroring the DOM to the layout engine, carrying lifecycle dirty-flags.
-- **`engine`**: The central nervous system orchestrating the pipeline at 60FPS while managing the task scheduler.
-- **`event`**: Advanced event dispatcher supporting capture, target, and bubble phases.
-- **`animation`**: Imperative property interpolation and tweening system for smooth transitions.
+| What are you building? | Start here |
+| --- | --- |
+| Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. |
+| Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |
+| Retained-mode DOM or custom widgets | `kite` + [`backend/uv`](backend/uv/) + [`element`](element/) + [`style`](style/). Use [`dom`](dom/) for node identity and traversal, [`event`](event/) for input. |
+| Optional app features | [`extras/kites`](extras/kites/) for global state, [`extras/wind`](extras/wind/) for async queries and streams, [`extras/flight`](extras/flight/) for stack routing, [`extras/form`](extras/form/) for typed form validation. |
+| Optional tools and integrations | [`extras/stage`](extras/stage/) for a component playground, [`extras/clipboard`](extras/clipboard/) for the OS-native multi-MIME clipboard, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`testenv`](testenv/) and [`extras/kitex/kitextest`](extras/kitex/kitextest/) for headless and golden tests. |
 
 ## 🚀 Getting Started
 
-### Prerequisites
-
-- **Go 1.26.1** or higher, as specified in [go.mod](go.mod). Once Kite v0.1+ stabilizes, we aim to support Go’s two most recent minor releases.
-
-### Installation
+With **Go 1.26.1 or newer**, start in an empty directory:
 
 ```bash
+go mod init hello-kite
 go get github.com/masterkeysrd/kite
 ```
 
-### Usage Example
+Save **either** example below as `main.go`, then run `go mod tidy` and `go run .` in your terminal. Hover over the button to highlight it, click to increment the count, and press **Ctrl+C** to quit.
 
-Construct an engine with `app := kite.New(b)`, passing the backend you choose. Call `app.Mount(ui)` with a declarative UI tree like the one below, then `app.Run(ctx)` to handle input and render frames. Your application owns its exit keys.
+### Reactive component app
+
+Kitex calls `App` again when the count changes. The root mounts a full-viewport container and unmounts the component tree when the engine stops.
 
 ```go
 package main
 
 import (
-	"github.com/masterkeysrd/kite/element"
+	"context"
+	"log"
+
+	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/style"
 )
 
-func main() {
-	// Build a UI tree declaratively
-	ui := element.Box(
-		element.Box(
-			"Welcome to Kite!",
-		).Style(style.S().
-			Padding(1, 0).
-			Bold(true).
-			Foreground(style.Hex("#38bdf8")),
-		),
+var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
+	count, setCount := kitex.UseState(0)
+	hover := style.S().Background(style.Hex("#334155"))
 
-		element.UL(
-			element.LI("High Performance"),
-			element.LI("Flexbox & Grid Layouts"),
-		),
-
-		element.Button("Click Me").
-			Style(style.S().Hover(style.S().Background(style.Hex("#1e293b")))).
-			OnPress(func() {
-				// Handle click or Enter/Space activation
-			}),
-	)
-
-	// In a real application, mount this to the engine:
-	// eng.Mount(ui)
-	_ = ui
-}
-```
-
-## 🧪 Headless Testing
-
-Kite provides a headless testing environment via the `testenv` package. This allows you to simulate user input and assert on the DOM state without a physical terminal.
-
-```go
-func TestMyApp(t *testing.T) {
-    env := testenv.New(t, 80, 24)
-    defer env.Close()
-
-    env.Mount(element.Input("").WithID("my-input"))
-    env.Flush()
-
-    env.Type("hello")
-    env.Flush()
-
-    input := testenv.ByID[*element.InputElement](t, env, "my-input")
-    if input.Value() != "hello" {
-        t.Errorf("expected 'hello', got %q", input.Value())
-    }
-
-    // Visual Regression Testing (Golden Files)
-    env.MatchGolden(t, "input-state")
-}
-```
-
-## 🛠 Developer Tools
-
-Kite includes a unified developer tools package that provides a web-based DOM inspector, an in-terminal X-Ray mode, and a performance profiler.
-
-```go
-import "github.com/masterkeysrd/kite/devtools"
-
-// ... after creating your engine
-insp, _ := devtools.Install(eng, devtools.Options{
-    ServerAddr: "127.0.0.1:8080",
+	return kitex.Button(kitex.ButtonProps{
+		Style: style.S().Hover(hover),
+		OnPress: func() {
+			setCount(count() + 1)
+		},
+	}, kitex.Textf("Count: %d", count()))
 })
-```
-
-### Web-Based DOM Inspector
-Open the inspector window in your browser to debug your application's logical tree, computed styles, and layout box model in real-time. It features a live DOM tree, style layer inspection, and a visual box model representation.
-
-### Terminal X-Ray Mode
-Toggle colored bounding boxes directly on your running application for immediate layout debugging.
-- **Red**: Margin Box
-- **Green**: Padding Box
-- **Blue**: Content Box
-
-### Performance Profiler
-Analyze execution durations for the rendering pipeline phases and asynchronous background jobs with interactive flamecharts and Chrome Trace export.
-
-## Kitex – Declarative Components
-
-Use [`kitex.CreateRoot(app)`](extras/kitex/) to mount a full-viewport container, then call `root.Render(App())` to render or update the UI. Stopping the engine unmounts the tree and runs its effect cleanups. For a subtree in an existing DOM layout, use `kitex.CreateRootIn(container)` and call `root.Unmount()` when done.
-
-## 🎭 Stage – Component Playground
-
-[`extras/stage`](extras/stage/) is an interactive component development sandbox inspired by Storybook. It lets you build, tweak, and preview Kitex components in complete isolation — without running your main application.
-
-<p align="center">
-  <img width="1100" height="650" alt="stage" src="https://github.com/user-attachments/assets/20458a5f-17a8-488c-8e16-0c71788b99f4" />
-</p>
-
-### Layout
-
-```
-┌────────────────────────────────────────────────────────────────────┐
-│  📖 SCENES          │                                              │
-│  ─────────────────  │         Component Canvas (70%)               │
-│  Button / Default   │                                              │
-│  Button / Primary   │          ┌─────────────────────┐             │
-│  Text Input / Basic │          │   rendered scene    │             │
-│  Status Badges / …  │          └─────────────────────┘             │
-├─────────────────────┴──────────────────────────────────────────────┤
-│  🛠️ CONTROLS              │  📋 ACTION LOG                         │
-│  Label      Submit Form  │  12:01:05  Button clicked!              │
-│  Disabled   [ ]          │  12:01:07  Button clicked!              │
-└───────────────────────────────────────────────────────────────────-┘
-```
-
-### Controls
-
-Register interactive knobs in your scene's `Render` function via the `*stage.Context`:
-
-| Method | Control type | Description |
-|--------|-------------|-------------|
-| `c.Text(name, default)` | Text input | Free-form string value |
-| `c.Bool(name, default)` | Toggle button | `true` / `false` |
-| `c.Select(name, options, default)` | Cycle button | Cycles through a fixed list of options |
-
-Use `c.Log(msg)` to append entries to the **Action Log** panel at the bottom right.
-
-### Usage
-
-```go
-package main
-
-import (
-    "github.com/masterkeysrd/kite/extras/kitex"
-    "github.com/masterkeysrd/kite/extras/stage"
-)
 
 func main() {
-    stg := stage.New()
+	b, err := uv.New()
+	if err != nil {
+		log.Fatal(err)
+	}
 
-    stg.Register("Button", []stage.Scene{
-        {
-            Name: "Default",
-            Render: func(c *stage.Context) kitex.Node {
-                label    := c.Text("Label", "Click Me")
-                disabled := c.Bool("Disabled", false)
+	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+	root := kitex.CreateRoot(app)
+	root.Render(App())
 
-                return kitex.Button(kitex.ButtonProps{
-                    Disabled: disabled,
-                    OnPress: func() {
-                        c.Log("Button clicked!")
-                    },
-                }, kitex.Text(label))
-            },
-        },
-    })
+	app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+		if k, ok := e.(*event.KeyEvent); ok && k.MatchString("ctrl+c") {
+			app.Stop()
+		}
+	}, event.Capture())
 
-    stg.Run()
+	if err := app.Run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
-Run it:
+### Low-level retained DOM
 
-```bash
-go run ./examples/stage
-```
-
-See the full working example in [`examples/stage/`](examples/stage/).
-
-### Hotkeys
-
-| Key | Action |
-|-----|--------|
-| `↑` / `↓` | Navigate between scenes |
-| `Tab` | Move focus to the controls panel inputs |
-| `Ctrl+C` | Quit |
-| `F12` | Toggle web-inspector devtools |
-
-## 👣 Trail – Inline CLI Mode
-
-`extras/trail` is an Ink-inspired inline CLI framework built on top of Kite and `kitex`. Unlike full-screen terminal applications that take over the terminal via an alternate screen buffer (`altscreen`), `trail` apps run directly in the active terminal scrollback, dynamically adjust their viewport height per frame, and allow permanently inserting completed tasks or log items into terminal scrollback above the live active UI via `<Static>`.
-
-The live UI stays immediately after Static output rather than being pinned to the terminal bottom. Growing content scrolls as needed; shrinking content clears the freed rows below it without adding space between Static and live output.
-
-<p align="center">
-  <img width="960" height="540" alt="trail_demo" src="https://github.com/user-attachments/assets/2adc3681-c760-4707-84b4-896a47b298fe" />
-</p>
-
-### Usage Example
+Here the button is created once. Its press handler updates the existing label rather than rendering a component again.
 
 ```go
 package main
@@ -257,99 +97,205 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
+	"log"
 
+	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/style"
+)
+
+func main() {
+	b, err := uv.New()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+	count := 0
+	hover := style.S().Background(style.Hex("#334155"))
+	button := element.Button("Count: 0").Style(style.S().Hover(hover))
+	button.OnPress(func() {
+		count++
+		button.SetData(fmt.Sprintf("Count: %d", count))
+	})
+
+	ui := element.Box(button)
+	app.Mount(ui)
+	app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+		if k, ok := e.(*event.KeyEvent); ok && k.MatchString("ctrl+c") {
+			app.Stop()
+		}
+	}, event.Capture())
+
+	if err := app.Run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+## 🏗 Architecture Overview
+
+**Public packages** are the interfaces to build against:
+
+| Concern | Packages |
+| --- | --- |
+| Application lifecycle and terminal I/O | `kite` creates and configures the app; [`engine`](engine/) runs frames and schedules work; [`backend`](backend/) supplies input and receives frames; [`terminal`](terminal/) exposes host services such as the cursor and clipboard. |
+| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets; [`style`](style/) describes appearance and layout; [`event`](event/) defines input and propagation. |
+| Supporting tools | [`animation`](animation/) interpolates properties; [`promise`](promise/) represents async results; [`log`](log/) supports TUI-safe logging; [`testenv`](testenv/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
+
+**Internal pipeline packages** are implementation details, not application imports. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
+
+## 🧪 Headless Testing
+
+Save this as `input_test.go` alongside either quickstart. `Flush` paints the pending frame. The first run creates `testdata/input.golden`; review and commit it so subsequent runs compare against a known frame.
+
+```go
+package main
+
+import (
+	"testing"
+
+	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/testenv"
+)
+
+func TestInput(t *testing.T) {
+	env := testenv.New(t, 32, 4)
+	env.Mount(element.Input("").WithID("name"))
+	env.Flush()
+
+	input := testenv.ByID[*element.InputElement](t, env, "name")
+	input.Focus()
+	env.Type("Kite")
+	env.Flush()
+
+	if got := input.Value(); got != "Kite" {
+		t.Fatalf("input value = %q, want Kite", got)
+	}
+	env.MatchGolden(t, "input")
+}
+```
+
+## 🛠 Developer Tools
+
+Call this helper before `app.Run` in a development build and handle the returned error. **F12** opens the Web Inspector for the DOM tree, computed styles, and frame profiler. **Ctrl+D** toggles X-Ray Mode to show layout boxes in the terminal.
+
+```go
+package main
+
+import (
+	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/devtools"
+)
+
+func installTools(app *kite.Engine) error {
+	_, err := devtools.Install(app, devtools.Options{
+		ServerAddr: "127.0.0.1:8080",
+	})
+	return err
+}
+```
+
+## 🎭 Stage – Component Playground
+
+Preview a component without starting the rest of your application. Change the label in the controls panel, then press the button to see its action in the log. See the [Stage demo](examples/stage/) for more scenes.
+
+<p align="center">
+  <img width="1100" height="650" alt="stage" src="https://github.com/user-attachments/assets/20458a5f-17a8-488c-8e16-0c71788b99f4" />
+</p>
+
+```go
+package main
+
+import (
+	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/stage"
+)
+
+func main() {
+	playground := stage.New()
+	playground.Register("Button", []stage.Scene{
+		{
+			Name: "Default",
+			Render: func(c *stage.Context) kitex.Node {
+				label := c.Text("Label", "Save")
+				return kitex.Button(kitex.ButtonProps{
+					OnPress: func() {
+						c.Log("Save pressed")
+					},
+				}, kitex.Text(label))
+			},
+		},
+	})
+	playground.Run()
+}
+```
+
+## 👣 Trail – Inline CLI Mode
+
+Trail runs at the terminal cursor without switching to the alternate screen. `trail.Static` writes new items permanently to scrollback; the live UI below can change without rewriting them. Trail handles **Ctrl+C** by default. See the [Trail demo](examples/trail_demo/) for a multi-step task list.
+
+<p align="center">
+  <img width="960" height="540" alt="trail_demo" src="https://github.com/user-attachments/assets/2adc3681-c760-4707-84b4-896a47b298fe" />
+</p>
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/trail"
 )
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	app := trail.UseApp()
-	count, setCount := kitex.UseState(0)
-	completed, setCompleted := kitex.UseState([]string(nil))
-
-	trail.UseInput(func(input string, k event.KeyEvent) {
-		if input == "q" || k.MatchString("q", "esc") {
-			app.Exit(nil)
-		}
-	})
-
-	kitex.UseInterval(func() {
-		c := count()
-		if c < 5 {
-			setCompleted.Update(func(items []string) []string {
-				return append(items, fmt.Sprintf("Task %d completed", c+1))
-			})
-			setCount.Update(func(n int) int { return n + 1 })
-		} else {
-			app.Exit(nil)
-		}
-	}, 500*time.Millisecond)
-
 	return kitex.Fragment(
-		// Static renders completed items permanently above into terminal scrollback:
-		trail.Static(completed(), func(item string, index int) kitex.Node {
-			return kitex.Box(kitex.BoxProps{}, kitex.Text("✔ "+item))
+		trail.Static([]string{"Configuration loaded"}, func(item string, _ int) kitex.Node {
+			return kitex.Text(item)
 		}),
-		// Active inline area:
-		kitex.Box(kitex.BoxProps{},
-			kitex.Textf("Running task %d/5... (press 'q' to quit)", count()+1),
-		),
+		kitex.Text("Ready. Press Ctrl+C to quit."),
 	)
 })
 
 func main() {
-	inst, err := trail.Render(context.Background(), App())
-	if err != nil {
-		panic(err)
-	}
-	if err := inst.WaitUntilExit(); err != nil {
-		panic(err)
+	if err := trail.Run(context.Background(), App()); err != nil {
+		log.Fatal(err)
 	}
 }
 ```
 
-`trail` also provides Ink-compatible instance controls (`inst.Rerender`, `inst.Clear`, `inst.Unmount`), log interception (`trail.WithInterceptLog(true)`, `inst.LogWriter()`), stream writers (`trail.UseStdout`, `trail.UseStderr`), element measurement (`trail.MeasureElement`), and focus navigation (`trail.UseFocus`, `trail.UseFocusManager`).
-
-Run the demo:
-
-```bash
-go run ./examples/trail_demo
-```
-
-See the full working demo in [`examples/trail_demo/`](examples/trail_demo/) and package documentation in [`extras/trail/`](extras/trail/).
-
 ## 📋 Multi-MIME Clipboard
 
-Kite's paste pipeline follows the browser `ClipboardEvent` model:
-
-1. Calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. Before dispatching `EventPaste` to the focused element, the engine queries `doc.Terminal().Clipboard().ListFormats()` and `Read(mime)` to populate `ce.Items` (including enriching bracketed paste with non-text formats when available).
-3. Text controls (`<input>`, `<textarea>`) insert `ce.Text()` as a post-dispatch default action—so calling `ce.PreventDefault()` in a `paste` listener cleanly cancels text insertion (e.g., when handling an image attachment).
-
-By default, Kite uses terminal OSC 52 (`text/plain`, SSH-safe). For local apps that need images, HTML, or URI lists, install the optional OS-native provider from [`extras/clipboard`](extras/clipboard/):
+The default terminal clipboard uses OSC 52 for plain text. For local apps that accept images, HTML, or URI lists, configure the [native provider](extras/clipboard/) when creating the engine. Widgets access it through their document's terminal:
 
 ```go
-import "github.com/masterkeysrd/kite/extras/clipboard"
+package main
 
-eng := engine.New(b, engine.Options{Clipboard: clipboard.New()})
+import (
+	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/extras/clipboard"
+	"github.com/masterkeysrd/kite/promise"
+)
 
-textarea.AddEventListener(event.EventPaste, func(e event.Event) {
-    ce, ok := e.(*event.ClipboardEvent)
-    if !ok {
-        return
-    }
-    if img, ok := ce.Items["image/png"]; ok {
-        ce.PreventDefault() // cancels textarea text insertion
-        attachImage(img)
-    }
-})
+func newApp(b kite.Backend) *kite.Engine {
+	return kite.New(b, kite.WithClipboard(clipboard.New()))
+}
+
+func readPNG(doc dom.Document) *promise.Promise[[]byte] {
+	return doc.Terminal().Clipboard().Read("image/png")
+}
 ```
+
+In a paste listener, `event.ClipboardEvent.Items` contains the available MIME payloads. Call `PreventDefault()` when you handle an image yourself; otherwise a focused text control inserts the plain-text payload.
 
 ## ✨ Animations & CSS Grid Layout
 
-Kite features a full 3-phase CSS Grid layout algorithm (explicit tracks, `fr` units, and auto-placement) coupled with an imperative tweening engine (`animation.Tween[T]`) capable of smoothly interpolating layout tracks, dimensions, and colors at 60FPS.
+Grid supports explicit tracks, `fr` units, and auto-placement. Use `animation.Tween[T]` to vary dimensions or colors over time.
 
 <p align="center">
   <img width="1000" height="560" alt="grid_animation" src="https://github.com/user-attachments/assets/3a3430dd-2d88-4b2f-ab16-40b9a7ec8878" />
@@ -357,9 +303,7 @@ Kite features a full 3-phase CSS Grid layout algorithm (explicit tracks, `fr` un
 
 ## ⚡ Performance & Benchmarks
 
-Kite is engineered for speed, leveraging a batch-coalesced rendering pipeline and incremental DOM updates to maintain smooth, lag-free terminal interactions even under massive layouts.
-
-We run a realistic benchmark ([`BenchmarkEngine_RealisticApp_1000Nodes`](engine/bench_test.go#L61)) that mounts a complex UI structure containing a header, sidebar, and a scrollable content area with over **1,200 nested nodes** (styled with borders, colors, padding, and Flexbox layouts). On every iteration, we mutate a dynamic text node to trigger dirtiness and force the engine through a complete frame execution (Sync → Style Cascade → Layout Reflow → FrameBuffer Paint).
+[`BenchmarkEngine_RealisticApp_1000Nodes`](engine/bench_test.go#L61) mounts a header, sidebar, and scrollable content area with over **1,200 nested nodes**. Each iteration changes a text node and runs a frame through sync, style, layout, and paint.
 
 ### Results (Tested on Apple M5 Max)
 
@@ -367,20 +311,19 @@ We run a realistic benchmark ([`BenchmarkEngine_RealisticApp_1000Nodes`](engine/
 | :--- | :--- | :--- | :--- | :--- |
 | **Realistic App (1,200+ Nodes)** | `~0.43 ms` | **~2,340 FPS** | `0.97 MB` | `7,122` |
 
-To run the benchmark yourself:
+Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
+
 ```bash
-go test -bench=BenchmarkEngine_RealisticApp -benchmem ./engine
+go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./engine
 ```
 
 ## 📖 Documentation & Guides
 
-For more detailed information, please refer to the following guides in the `docs/` directory:
-
-- [Quickstart Guide](docs/guides/QUICKSTART.md)
-- [API Overview](docs/guides/API_OVERVIEW.md)
-- [Architecture Deep Dive](docs/architecture.md)
-- [Testing Guide](docs/guides/TESTING.md)
-- [Examples](examples/)
+- [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
+- [Elements](docs/core/elements.md) · [Styling](docs/core/styling.md) · [Layout](docs/core/layout.md)
+- [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/inline-cli/trail.md)
+- [Testing](docs/tooling/testing.md) · [DevTools](docs/tooling/devtools.md) · [Examples](docs/tooling/examples.md)
+- [Architecture deep dive](docs/architecture.md)
 
 ## 🤝 Contributing
 

@@ -28,6 +28,7 @@ import (
 
     "github.com/masterkeysrd/kite"
     "github.com/masterkeysrd/kite/backend/uv"
+    "github.com/masterkeysrd/kite/event"
     "github.com/masterkeysrd/kite/extras/kitex"
     "github.com/masterkeysrd/kite/style"
 )
@@ -93,6 +94,12 @@ func main() {
         Greeting.Props(GreetingProps{Name: "Kite"}),
         TitledContainer.Props(ContainerProps{Title: "Stats"}, Counter()),
     ))
+
+    app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+        if k, ok := e.(*event.KeyEvent); ok && k.MatchString("ctrl+c") {
+            app.Stop()
+        }
+    }, event.Capture())
 
     if err := app.Run(context.Background()); err != nil {
         log.Fatal(err)
@@ -235,18 +242,24 @@ When using Kitex, you can enable the **Components** inspector in the Kite Web In
 ### Enabling DevTools
 
 ```go
+package main
+
 import (
-    "github.com/masterkeysrd/kite/extras/kitex"
-    "github.com/masterkeysrd/kite/extras/kitex/kitexdt"
+	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 )
 
-func main() {
-    // 1. Enable source tracking
-    kitex.EnableDevMode = true
+func installTools(app *kite.Engine) error {
+	kitex.EnableDevMode = true
+	insp, err := devtools.Install(app, devtools.Options{})
+	if err != nil {
+		return err
+	}
 
-    // 2. Register the bridge with your inspector
-    insp, _ := devtools.Install(eng, devtools.Options{})
-    kitexdt.Register(insp)
+	kitexdt.Register(insp)
+	return nil
 }
 ```
 

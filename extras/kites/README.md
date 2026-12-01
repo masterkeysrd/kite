@@ -47,19 +47,18 @@ var AppCtx = kites.NewContext(AppState{
 Pass value-receiver method expressions (or `kites.Select` for parameterized selectors) to `kites.UseContext` / `kites.Use`, and pass pointer-receiver method expressions (or `kites.Bind`) to `ctx.Action` / `store.Action`:
 
 ```go
-package views
+package store
 
 import (
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/store"
 	"github.com/masterkeysrd/kite/style"
 )
 
 var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node {
 	// Component ONLY re-renders when Counter changes; Theme updates are ignored.
-	count := kites.UseContext(store.AppCtx, store.AppState.SelectCounter)
-	aboveTen := kites.UseContext(store.AppCtx, kites.Select(store.AppState.IsAbove, 10))
+	count := kites.UseContext(AppCtx, AppState.SelectCounter)
+	aboveTen := kites.UseContext(AppCtx, kites.Select(AppState.IsAbove, 10))
 
 	return kitex.Box.Style(
 		style.S().Padding(1),
@@ -69,14 +68,14 @@ var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node
 
 var Controls = kitex.FC("Controls", func(_ kitex.NoProps) kitex.Node {
 	// Action-only: ctx.Action / ctx.Store() do NOT subscribe to state mutations.
-	addCount := kites.Action(store.AppCtx.Store(), (*store.AppState).AddCount)
+	addCount := kites.Action(AppCtx.Store(), (*AppState).AddCount)
 
 	return kitex.Box(kitex.BoxProps{},
 		kitex.Button(kitex.ButtonProps{
-			OnPress: store.AppCtx.Action((*store.AppState).Increment),
+			OnPress: AppCtx.Action((*AppState).Increment),
 		}, kitex.Text("Increment")),
 		kitex.Button(kitex.ButtonProps{
-			OnPress: store.AppCtx.Action(kites.Bind((*store.AppState).AddCount, 10)),
+			OnPress: AppCtx.Action(kites.Bind((*AppState).AddCount, 10)),
 		}, kitex.Text("+10")),
 		kitex.Button(kitex.ButtonProps{
 			OnPress: func() { addCount(5) },
@@ -102,7 +101,7 @@ appStore.Update(
 Register your store with `kitesdt.Track` and attach the extension to Kite's inspector:
 
 ```go
-kitesdt.Track("AppStore", store.AppCtx.Default())
+kitesdt.Track("AppStore", AppCtx.Default())
 
 if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
 	kitexdt.Register(insp)
@@ -115,12 +114,12 @@ if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
 ### 5. Direct & Selector Subscriptions (Outside UI)
 
 ```go
-unsubscribe := appStore.Subscribe(func(newVal, oldVal store.AppState) {
+unsubscribe := appStore.Subscribe(func(newVal, oldVal AppState) {
 	fmt.Printf("State updated from %+v to %+v\n", oldVal, newVal)
 })
 defer unsubscribe()
 
-unsubCounter := kites.SubscribeSelector(appStore, func(s store.AppState) int {
+unsubCounter := kites.SubscribeSelector(appStore, func(s AppState) int {
 	return s.Counter
 }, func(newCount, oldCount int) {
 	fmt.Printf("Counter changed: %d -> %d\n", oldCount, newCount)

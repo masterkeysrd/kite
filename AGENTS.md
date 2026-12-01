@@ -193,6 +193,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Wind mutation hook (`UseMutation`)** | `extras/wind/mutation.go` |
 | **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `engine/engine.go`, `engine/pipeline.go`, `internal/render/view.go`, `backend/backend.go`, `backend/uv/backend.go` |
 | **Trail inline CLI runtime & `<Static>` component** | `extras/trail/trail.go`, `extras/trail/components.go`, `extras/trail/hooks.go` |
+| **Documentation site and user guides** | `docs/.vitepress/config.ts`, `docs/package.json`, `docs/index.md`, `docs/getting-started/`, `docs/core/`, `docs/kitex/`, `docs/inline-cli/`, `docs/tooling/` |
 | **OS-native multi-MIME clipboard provider** | `extras/clipboard/clipboard.go` |
 
 ## 📋 Task Workflow
