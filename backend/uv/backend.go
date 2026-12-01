@@ -191,6 +191,26 @@ func (b *Backend) SetResizeHandler(fn func(geom.Size)) {
 	b.onResize = fn
 }
 
+var _ backend.MouseModeSetter = (*Backend)(nil)
+
+// SetMouseMode selects the mouse events reported by the terminal.
+func (b *Backend) SetMouseMode(mode backend.MouseSupport) {
+	if b.screen == nil {
+		return
+	}
+
+	switch mode {
+	case backend.MouseSupportNone:
+		b.screen.SetMouseMode(uv.MouseModeNone)
+	case backend.MouseSupportClick:
+		b.screen.SetMouseMode(uv.MouseModeClick)
+	case backend.MouseSupportDrag:
+		b.screen.SetMouseMode(uv.MouseModeDrag)
+	case backend.MouseSupportTrack:
+		b.screen.SetMouseMode(uv.MouseModeMotion)
+	}
+}
+
 // SetInline configures the backend to run in inline mode.
 func (b *Backend) SetInline(inline bool) {
 	b.inline = inline

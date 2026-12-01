@@ -1,0 +1,137 @@
+package kite
+
+import (
+	"time"
+
+	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/engine"
+	"github.com/masterkeysrd/kite/terminal"
+)
+
+// Engine runs the event loop and renders the mounted document.
+type Engine = engine.Engine
+
+// Options holds the underlying engine configuration.
+type Options = engine.Options
+
+// MouseMode selects the level of mouse reporting.
+type MouseMode = engine.MouseMode
+
+// Timer is a scheduled engine timer.
+type Timer = engine.Timer
+
+// Clock supplies time for frame scheduling.
+type Clock = engine.Clock
+
+// Backend supplies terminal input and receives rendered frames.
+type Backend = backend.Backend
+
+// Document is the root of the logical DOM tree.
+type Document = dom.Document
+
+// Terminal exposes host services to a document.
+type Terminal = terminal.Terminal
+
+// Clipboard provides asynchronous access to text and MIME-typed data.
+type Clipboard = terminal.Clipboard
+
+const (
+	// MouseModeOff disables mouse reporting.
+	MouseModeOff = engine.MouseModeOff
+	// MouseModeClick reports clicks and is the default.
+	MouseModeClick = engine.MouseModeClick
+	// MouseModeDrag also reports motion while a button is held.
+	MouseModeDrag = engine.MouseModeDrag
+	// MouseModeTrack reports all mouse motion, including hover.
+	MouseModeTrack = engine.MouseModeTrack
+)
+
+// RealClock returns a clock backed by the standard library.
+func RealClock() Clock {
+	return engine.RealClock()
+}
+
+type config struct {
+	opts         Options
+	mouseMode    MouseMode
+	hasMouseMode bool
+}
+
+// Option configures an engine before it starts.
+type Option func(*config)
+
+// New constructs an engine for b. Options apply in order; nil options are ignored.
+func New(b Backend, opts ...Option) *Engine {
+	var cfg config
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	eng := engine.New(b, cfg.opts)
+	if cfg.hasMouseMode {
+		eng.SetMouseMode(cfg.mouseMode)
+	}
+
+	return eng
+}
+
+// WithOptions replaces the engine options without changing the mouse mode.
+// Pass it first to use opts as a base for subsequent options.
+func WithOptions(opts Options) Option {
+	return func(cfg *config) {
+		cfg.opts = opts
+	}
+}
+
+// WithMouseMode selects which mouse events the terminal reports.
+func WithMouseMode(mode MouseMode) Option {
+	return func(cfg *config) {
+		cfg.mouseMode = mode
+		cfg.hasMouseMode = true
+	}
+}
+
+// WithClipboard selects the clipboard provider used by the document.
+func WithClipboard(cb Clipboard) Option {
+	return func(cfg *config) {
+		cfg.opts.Clipboard = cb
+	}
+}
+
+// WithInline selects inline rendering instead of the alternate screen.
+func WithInline(enabled bool) Option {
+	return func(cfg *config) {
+		cfg.opts.Inline = enabled
+	}
+}
+
+// WithProfiler enables or disables frame profiling at startup.
+func WithProfiler(enabled bool) Option {
+	return func(cfg *config) {
+		cfg.opts.Profiler = enabled
+	}
+}
+
+// WithClock selects the time source for frame scheduling.
+func WithClock(clk Clock) Option {
+	return func(cfg *config) {
+		cfg.opts.Clock = clk
+	}
+}
+
+// WithShutdownTimeout sets the shutdown timeout for pending work.
+func WithShutdownTimeout(d time.Duration) Option {
+	return func(cfg *config) {
+		cfg.opts.ShutdownTimeout = d
+	}
+}
+
+// WithWorkers sets the size of the background worker pool.
+func WithWorkers(n int) Option {
+	return func(cfg *config) {
+		cfg.opts.NumWorkers = n
+	}
+}

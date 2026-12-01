@@ -268,6 +268,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		layoutPathBuf:   make([]layout.Node, 0, 32),
 	}
 
+	e.SetMouseMode(e.mouseMode)
 	b.SetInline(opts.Inline)
 	e.renderView.SetInline(opts.Inline)
 
@@ -506,6 +507,9 @@ func (e *Engine) Cursor() *CursorController {
 // SetMouseMode must be called from the main goroutine.
 func (e *Engine) SetMouseMode(mode MouseMode) {
 	e.mouseMode = mode
+	if setter, ok := e.backend.(backend.MouseModeSetter); ok {
+		setter.SetMouseMode(backend.MouseSupport(mode))
+	}
 }
 
 // SetTitle sets the terminal window title. It is a no-op when Caps.Title is

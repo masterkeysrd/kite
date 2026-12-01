@@ -273,6 +273,12 @@ const (
 	MouseSupportTrack
 )
 
+// MouseModeSetter is an optional backend capability for selecting which mouse
+// events the terminal reports, independently of its maximum supported mode.
+type MouseModeSetter interface {
+	SetMouseMode(MouseSupport)
+}
+
 // ClipboardKind identifies a supported clipboard protocol.
 type ClipboardKind string
 

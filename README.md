@@ -58,7 +58,7 @@ go get github.com/masterkeysrd/kite
 
 ### Usage Example
 
-Kite provides a declarative, type-safe API for constructing UI trees.
+Construct an engine with `app := kite.New(b)`, passing the backend you choose. Call `app.Mount(ui)` with a declarative UI tree like the one below, then `app.Run(ctx)` to handle input and render frames. Your application owns its exit keys.
 
 ```go
 package main
