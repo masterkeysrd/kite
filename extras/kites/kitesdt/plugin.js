@@ -1002,7 +1002,7 @@ function Details(ctx) {
             onClick: () => runAction('reset', { storeId: store.id }),
             title: 'Reset store to its initial state',
           },
-          '↺ Reset',
+          'Reset',
         ),
         button(
           {
@@ -1015,7 +1015,7 @@ function Details(ctx) {
             },
             title: 'Commit current state and clear recorded action history',
           },
-          '🧹 Commit / Clear',
+          'Commit / Clear',
         ),
         span({ style: { width: '1px', height: '14px', backgroundColor: 'var(--border-color)', margin: '0 4px' } }),
         ['diff', 'state', 'raw'].map((tab) =>
@@ -1143,7 +1143,7 @@ function Details(ctx) {
           onClick: () => selectScrubberIndex(scrubberIndex - 1),
           title: 'Inspect previous action',
         },
-        '◀ Prev',
+        'Previous',
       ),
       button(
         {
@@ -1154,7 +1154,7 @@ function Details(ctx) {
           onClick: () => selectScrubberIndex(scrubberIndex + 1),
           title: 'Inspect next action',
         },
-        'Next ▶',
+        'Next',
       ),
       input({
         type: 'range',
@@ -1191,7 +1191,7 @@ function Details(ctx) {
           onClick: timeTravelToScrubber,
           title: `Time-travel live store to Action ${scrubberIndex} (${scrubberActionName})`,
         },
-        busyAction ? 'Traveling…' : '⏪ Time-Travel Here',
+        busyAction ? 'Traveling…' : 'Time-Travel Here',
       ),
     ),
   );

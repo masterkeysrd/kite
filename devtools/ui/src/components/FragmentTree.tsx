@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
+import { TreeRow } from './Tree';
 
 interface FragmentTreeProps {
   fragment: any;
@@ -113,7 +114,7 @@ function FragmentNode({
   collapseAllVersion,
 }: FragmentNodeProps) {
   if (!node) return null;
-  const [expanded, setExpanded] = useState(depth < 2);
+  const [expanded, setExpanded] = useState(expandAllVersion === 0 ? depth < 2 : expandAllVersion > collapseAllVersion);
   const prevExpandRef = useRef(expandAllVersion);
   const prevCollapseRef = useRef(collapseAllVersion);
 
@@ -153,19 +154,9 @@ function FragmentNode({
 
   return (
     <div class="node-wrapper">
-      <div
-        class={`node-header fragment-node ${isSelected ? 'selected' : ''} ${selfMatches ? 'search-match' : ''}`}
-        onClick={() => onSelect?.(nodeId)}
-      >
-        <span
-          class={`toggle ${isExpandable ? '' : 'hidden'}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded(!isExpanded);
-          }}
-        >
-          {isExpandable ? (isExpanded ? '▼' : '▶') : ''}
-        </span>
+      <TreeRow fragment depth={depth} name={`Fragment(${node.name})`} selected={isSelected} matched={selfMatches}
+        expanded={isExpandable ? isExpanded : undefined} onToggle={() => setExpanded(!isExpanded)}
+        onSelect={onSelect && (() => onSelect(nodeId))}>
         <span class="fragment-name">Fragment({node.name})</span>
         <span class="fragment-info">
           @{ox},{oy}
@@ -175,7 +166,7 @@ function FragmentNode({
             {w}×{h}
           </span>
         )}
-      </div>
+      </TreeRow>
       {isExpanded && hasChildren && (
         <div class="node-children">
           {visibleChildren.map(({ child, childId }) => (
@@ -194,7 +185,7 @@ function FragmentNode({
         </div>
       )}
       {isExpanded && hasClusters && (
-        <div class="node-clusters">
+        <div class="node-clusters" style={{ marginInlineStart: `${depth * 16 + 26}px` }}>
           {node.clusters.map((c: any, i: number) => (
             <div key={i} class="cluster">
               <span class="cluster-text">"{c.text}"</span>

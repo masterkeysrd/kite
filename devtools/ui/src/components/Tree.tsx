@@ -1,6 +1,38 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { getRectSize, nodeUniqueId } from '../utils';
 
+import type { ComponentChildren } from 'preact';
+import './tree.css';
+
+interface TreeRowProps {
+  depth: number;
+  name: string;
+  selected: boolean;
+  matched: boolean;
+  expanded?: boolean;
+  onToggle: () => void;
+  onSelect?: () => void;
+  fragment?: boolean;
+  children: ComponentChildren;
+}
+
+export function TreeRow({ depth, name, selected, matched, expanded, onToggle, onSelect, fragment, children }: TreeRowProps) {
+  return (
+    <div class="inspector-tree-row" style={{ '--tree-indent': `${depth * 16}px` }}>
+      <button type="button" class={`node-header ${fragment ? 'fragment-node' : ''} ${selected ? 'selected' : ''} ${matched ? 'search-match' : ''}`}
+        aria-pressed={selected} disabled={!onSelect} onClick={onSelect}>
+        {children}
+      </button>
+      {expanded !== undefined && (
+        <button type="button" class="tree-disclosure" aria-expanded={expanded}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${name}`} onClick={onToggle}>
+          {expanded ? '▼' : '▶'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface TreeProps {
   node: any;
   overlays?: any[];
@@ -114,7 +146,7 @@ function TreeNode({
   expandAllVersion,
   collapseAllVersion,
 }: TreeNodeProps) {
-  const [expanded, setExpanded] = useState(depth < 2);
+  const [expanded, setExpanded] = useState(expandAllVersion === 0 ? depth < 2 : expandAllVersion > collapseAllVersion);
   const prevExpandRef = useRef(expandAllVersion);
   const prevCollapseRef = useRef(collapseAllVersion);
 
@@ -149,19 +181,9 @@ function TreeNode({
 
   return (
     <div class="node-wrapper">
-      <div
-        class={`node-header ${isSelected ? 'selected' : ''} ${selfMatches ? 'search-match' : ''}`}
-        onClick={() => onSelect(id)}
-      >
-        <span
-          class={`toggle ${hasChildren ? '' : 'hidden'}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded(!isExpanded);
-          }}
-        >
-          {hasChildren ? (isExpanded ? '▼' : '▶') : ''}
-        </span>
+      <TreeRow depth={depth} name={node.name} selected={isSelected} matched={selfMatches}
+        expanded={hasChildren ? isExpanded : undefined} onToggle={() => setExpanded(!isExpanded)}
+        onSelect={() => onSelect(id)}>
         <span class="tag-name">{node.name}</span>
         {node.id && <span class="badge badge-id">#{node.id}</span>}
         {node.class && <span class="badge badge-class">.{node.class}</span>}
@@ -172,7 +194,7 @@ function TreeNode({
           </span>
         )}
         {node.text && <span class="text-preview">"{node.text}"</span>}
-      </div>
+      </TreeRow>
       {isExpanded && hasChildren && (
         <div class="node-children">
           {visibleChildren.map((child: any) => (

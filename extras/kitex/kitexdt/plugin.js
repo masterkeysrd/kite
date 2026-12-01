@@ -247,7 +247,9 @@ function TreeNode({
   expandAllVersion,
   collapseAllVersion,
 }) {
-  const [expanded, setExpanded] = useState(depth < 4);
+  const [expanded, setExpanded] = useState(
+    expandAllVersion === 0 ? depth < 4 : expandAllVersion > collapseAllVersion || depth === 0,
+  );
   const prevExpandRef = useRef(expandAllVersion);
   const prevCollapseRef = useRef(collapseAllVersion);
 
@@ -357,7 +359,8 @@ function Sidebar(ctx) {
         button(
           {
             type: 'button',
-            class: `rdt-seg-btn ${!showHostNodes ? 'active' : ''}`,
+            class: 'rdt-seg-btn',
+            'aria-pressed': !showHostNodes,
             onClick: () => setShowHostNodes(false),
             title: 'Show Kitex components only',
           },
@@ -366,7 +369,8 @@ function Sidebar(ctx) {
         button(
           {
             type: 'button',
-            class: `rdt-seg-btn ${showHostNodes ? 'active' : ''}`,
+            class: 'rdt-seg-btn',
+            'aria-pressed': showHostNodes,
             onClick: () => setShowHostNodes(true),
             title: 'Show components and host DOM nodes',
           },
@@ -409,11 +413,13 @@ function CopyButton({ data, title }) {
   };
   return button(
     {
-      class: 'rdt-icon-btn',
+      type: 'button',
+      class: 'kitex-action',
       onClick: onCopy,
       title: title || 'Copy to clipboard',
+      'aria-label': copied ? 'Copied' : title || 'Copy to clipboard',
     },
-    copied ? '✓' : '⧉',
+    copied ? 'Copied' : 'Copy',
   );
 }
 
@@ -503,20 +509,23 @@ function Details(ctx) {
         jumpTarget && ctx.jumpToDOM
           ? button(
               {
-                class: 'rdt-icon-btn',
+                type: 'button',
+                class: 'kitex-action',
                 onClick: () => ctx.jumpToDOM(jumpTarget),
                 title: 'Inspect matching DOM element',
               },
-              '👁',
+              'Inspect DOM',
             )
           : null,
         button(
           {
-            class: `rdt-icon-btn ${showRaw ? 'active' : ''}`,
+            type: 'button',
+            class: 'kitex-action',
+            'aria-pressed': showRaw,
             onClick: () => setShowRaw(!showRaw),
             title: 'Toggle raw component JSON',
           },
-          '<>',
+          'Raw JSON',
         ),
       ),
     ),

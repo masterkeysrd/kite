@@ -423,10 +423,50 @@ export function PrettyJSON({ value, title }: { value: any; title?: string }) {
   );
 }
 
+function cellPoint(point: any) {
+  const x = point?.X ?? point?.x;
+  const y = point?.Y ?? point?.y;
+  return Number.isInteger(x) && Number.isInteger(y) ? `(${x}, ${y}) cells` : null;
+}
+
+function cellSize(size: any) {
+  const w = size?.Width ?? size?.width;
+  const h = size?.Height ?? size?.height;
+  return Number.isInteger(w) && Number.isInteger(h) ? `${w} × ${h} cells` : null;
+}
+
+function SelectionSummary({ kind, identity, status, metrics }: {
+  kind: string;
+  identity: string;
+  status?: string;
+  metrics: [string, string | null][];
+}) {
+  return (
+    <header class="details-header" style={{ flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
+      <span>Selected {kind}</span>
+      <strong class="tag-name">{identity}</strong>
+      {status && <span class="badge badge-muted">{status}</span>}
+      {metrics.some(([, value]) => value !== null) ? metrics.map(([label, value]) => (
+        <span key={label} class="badge badge-geom">{label}: {value ?? 'Unavailable'}</span>
+      )) : <span class="badge badge-muted">Cell geometry unavailable</span>}
+    </header>
+  );
+}
+
 export function Details({ node, viewport }: DetailsProps) {
   const [activeTab, setActiveTab] = useState('styles');
 
   if (!node) return <div class="details-empty">Select a node to see details</div>;
+
+  const rectOrigin = node.rect?.Origin ?? node.rect?.origin;
+  const rectSize = node.rect?.Size ?? node.rect?.size;
+  const measured = node.fragment || [rectOrigin, rectSize].some(part =>
+    Object.values(part ?? {}).some(value => typeof value === 'number' && Number.isFinite(value) && value !== 0));
+  const origin = measured ? cellPoint(rectOrigin) : null;
+  const size = measured ? cellSize(rectSize) : null;
+  const classes = typeof node.class === 'string' ? node.class.match(/\S+/g) ?? [] : [];
+  const identity = [node.name || node.kind || 'Unnamed node', node.id && `#${node.id}`,
+    ...classes.map((name: string) => `.${name}`)].filter(Boolean).join('');
 
   const tabs = [
     {
@@ -465,11 +505,12 @@ export function Details({ node, viewport }: DetailsProps) {
 
   return (
     <div class="details-container">
-      <div class="details-header">
-        <span class="tag-name">{node.name}</span>
-        {node.id && <span class="badge badge-id">#{node.id}</span>}
-        {node.isUA && <span class="badge badge-muted">UA</span>}
-      </div>
+      <SelectionSummary
+        kind="DOM node"
+        identity={identity}
+        status={node.isUA ? 'UA' : undefined}
+        metrics={[['Viewport origin', origin], ['Size', size]]}
+      />
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
     </div>
   );
@@ -489,12 +530,9 @@ export function FragmentDetails({ fragment, absOrigin, isOverlay }: FragmentDeta
     return <div class="details-empty">Select a fragment to see details</div>;
   }
 
-  const ox = Math.round(fragment.offset?.X ?? fragment.Offset?.X ?? fragment.offset?.x ?? 0);
-  const oy = Math.round(fragment.offset?.Y ?? fragment.Offset?.Y ?? fragment.offset?.y ?? 0);
-  const w = Math.round(fragment.size?.Width ?? fragment.Size?.Width ?? fragment.size?.width ?? 0);
-  const h = Math.round(fragment.size?.Height ?? fragment.Size?.Height ?? fragment.size?.height ?? 0);
-  const absX = Math.round(absOrigin?.X ?? ox);
-  const absY = Math.round(absOrigin?.Y ?? oy);
+  const offset = cellPoint(fragment.offset ?? fragment.Offset);
+  const viewportOrigin = offset === null ? null : cellPoint(absOrigin);
+  const size = cellSize(fragment.size ?? fragment.Size);
   const childCount = Array.isArray(fragment.children) ? fragment.children.length : 0;
   const clusters = Array.isArray(fragment.clusters) ? fragment.clusters : [];
 
@@ -510,9 +548,9 @@ export function FragmentDetails({ fragment, absOrigin, isOverlay }: FragmentDeta
             title="Geometry"
             data={{
               Name: fragment.name,
-              Offset: `(${ox}, ${oy})`,
-              ViewportOrigin: `(${absX}, ${absY})`,
-              Size: `${w} × ${h}`,
+              Offset: offset ?? 'Unavailable',
+              ViewportOrigin: viewportOrigin ?? 'Unavailable',
+              Size: size ?? 'Unavailable',
               ChildCount: childCount,
             }}
           />
@@ -571,16 +609,12 @@ export function FragmentDetails({ fragment, absOrigin, isOverlay }: FragmentDeta
 
   return (
     <div class="details-container">
-      <div class="details-header">
-        <span class="fragment-name">Fragment({fragment.name})</span>
-        <span class="badge badge-geom">
-          Offset: ({ox}, {oy})
-        </span>
-        <span class="badge badge-status">
-          Size: {w} × {h}
-        </span>
-        {isOverlay && <span class="badge badge-muted">Overlay</span>}
-      </div>
+      <SelectionSummary
+        kind="fragment"
+        identity={fragment.name || 'Unnamed fragment'}
+        status={isOverlay ? 'Overlay' : undefined}
+        metrics={[[ 'Local offset', offset ], [ 'Viewport origin', viewportOrigin ], [ 'Size', size ]]}
+      />
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
     </div>
   );

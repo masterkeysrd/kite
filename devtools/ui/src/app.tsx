@@ -85,6 +85,19 @@ function MiniPluginHost({ component: Component, mountFn, ctx, className }: MiniP
   return <div ref={containerRef} class={className || 'mini-plugin-host'} />;
 }
 
+const iconPaths = {
+  kite: 'M12 2 21 8 14 17 5 9Z M12 2l2 15 M5 9l16-1 M14 17c-1 5-5 0-7 5',
+  pause: 'M8 5v14 M16 5v14',
+  resume: 'm7 4 12 8-12 8Z',
+  export: 'M12 3v12 m-5-5 5 5 5-5 M4 16v4h16v-4',
+  expand: 'M5 4h14v16H5Z M8 12h8 M12 8v8',
+  collapse: 'M5 4h14v16H5Z M8 12h8',
+};
+
+function ToolbarIcon({ name }: { name: keyof typeof iconPaths }) {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={iconPaths[name]} /></svg>;
+}
+
 export function App() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -103,8 +116,11 @@ export function App() {
 
   // Tree search & expand/collapse controls
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandAllVersion, setExpandAllVersion] = useState(0);
-  const [collapseAllVersion, setCollapseAllVersion] = useState(0);
+  const [treeToggleVersion, setTreeToggleVersion] = useState(0);
+  const expandAllVersion = Math.ceil(treeToggleVersion / 2);
+  const collapseAllVersion = Math.floor(treeToggleVersion / 2);
+  const nextTreeAction = expandAllVersion > collapseAllVersion ? 'collapse' : 'expand';
+  const treeActionLabel = nextTreeAction === 'expand' ? 'Expand all nodes' : 'Collapse all nodes';
 
   // Profiler State
   const [isProfiling, setIsProfiling] = useState(false);
@@ -181,6 +197,8 @@ export function App() {
   const activeExt: ExtensionSnapshot | null = activeExtId
     ? payload?.extensions?.find((ext) => ext.id === activeExtId) ?? null
     : null;
+  const filterLabel = view === 'fragments' ? 'Filter fragments'
+    : activeExt ? `Filter ${activeExt.title.toLowerCase()}` : 'Filter nodes';
 
   useEffect(() => {
     setPluginError(null);
@@ -307,34 +325,25 @@ export function App() {
       <header class="app-topbar">
         <div class="topbar-left">
           <div class="topbar-brand">
-            <span class="brand-icon">🪁</span>
+            <ToolbarIcon name="kite" />
             <span class="brand-title">Kite DevTools</span>
           </div>
           <nav class="topbar-tabs" aria-label="Inspector Views">
-            <button class={view === 'dom' ? 'active' : ''} onClick={() => setView('dom')}>
-              DOM
-            </button>
-            {(payload?.extensions || []).map((ext) => (
+            {([
+              { id: 'dom', title: 'DOM' },
+              ...(payload?.extensions || []).map(ext => ({ id: `ext:${ext.id}` as const, title: ext.title })),
+              { id: 'fragments', title: 'Fragments' },
+              { id: 'profiler', title: 'Profiler' },
+            ] as const).map(tab => (
               <button
-                key={ext.id}
-                class={view === `ext:${ext.id}` ? 'active' : ''}
-                onClick={() => setView(`ext:${ext.id}`)}
+                key={tab.id}
+                class={view === tab.id ? 'active' : ''}
+                aria-current={view === tab.id ? 'page' : undefined}
+                onClick={() => setView(tab.id)}
               >
-                {ext.title}
+                {tab.title}
               </button>
             ))}
-            <button
-              class={view === 'fragments' ? 'active' : ''}
-              onClick={() => setView('fragments')}
-            >
-              Fragments
-            </button>
-            <button
-              class={view === 'profiler' ? 'active' : ''}
-              onClick={() => setView('profiler')}
-            >
-              Profiler
-            </button>
           </nav>
         </div>
         <div class="topbar-controls">
@@ -354,15 +363,16 @@ export function App() {
             onClick={togglePause}
             title={isPaused ? 'Resume live SSE snapshot updates' : 'Pause live SSE snapshot updates'}
           >
-            {isPaused ? '▶ Resume' : '⏸ Pause'}
+            <ToolbarIcon name={isPaused ? 'resume' : 'pause'} />
+            {isPaused ? 'Resume' : 'Pause'}
           </button>
           <button
-            class="topbar-btn"
+            class="topbar-btn export-btn"
             onClick={downloadDump}
             disabled={!payload}
-            title="Download JSON snapshot dump"
+            title="Download JSON snapshot"
           >
-            ⬇️ Dump JSON
+            <ToolbarIcon name="export" /> Export JSON
           </button>
         </div>
       </header>
@@ -378,7 +388,9 @@ export function App() {
                     class="tree-search-input"
                     value={searchQuery}
                     onInput={(e) => setSearchQuery((e.target as HTMLInputElement).value)}
-                    placeholder="Filter nodes (tag, #id, .class, text)..."
+                    aria-label={filterLabel}
+                    placeholder={`${filterLabel}…`}
+                    title={view === 'dom' ? 'Filter nodes (tag, #id, .class, text)' : filterLabel}
                   />
                   {searchQuery && (
                     <button
@@ -396,18 +408,11 @@ export function App() {
                   <button
                     type="button"
                     class="tree-ctrl-btn"
-                    onClick={() => setExpandAllVersion((v) => v + 1)}
-                    title="Expand All"
+                    onClick={() => setTreeToggleVersion((v) => v + 1)}
+                    title={treeActionLabel}
+                    aria-label={treeActionLabel}
                   >
-                    ⊞ Expand
-                  </button>
-                  <button
-                    type="button"
-                    class="tree-ctrl-btn"
-                    onClick={() => setCollapseAllVersion((v) => v + 1)}
-                    title="Collapse All"
-                  >
-                    ⊟ Collapse
+                    <ToolbarIcon name={nextTreeAction} />
                   </button>
                 </div>
               </div>

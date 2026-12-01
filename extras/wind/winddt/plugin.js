@@ -363,7 +363,7 @@ function Details(ctx) {
             onClick: () => runAction('refetch'),
             title: 'Refetch query',
           },
-          '⟳ Refetch',
+          'Refetch',
         ),
         button(
           {
@@ -373,7 +373,7 @@ function Details(ctx) {
             onClick: () => runAction('invalidate'),
             title: 'Invalidate query',
           },
-          '⚡ Invalidate',
+          'Invalidate',
         ),
         button(
           {
@@ -383,7 +383,7 @@ function Details(ctx) {
             onClick: () => runAction('cancel'),
             title: 'Cancel in-flight fetch',
           },
-          '✕ Cancel',
+          'Cancel',
         ),
         button(
           {
@@ -393,7 +393,7 @@ function Details(ctx) {
             onClick: () => runAction('remove'),
             title: 'Remove query from cache',
           },
-          '🗑 Remove',
+          'Remove',
         ),
         button(
           {
