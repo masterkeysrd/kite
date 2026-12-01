@@ -1901,17 +1901,13 @@ html, body, #app {
 
 .pjson-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.02);
-}
-
-@media (prefers-color-scheme: dark) {
-  .pjson-toolbar {
-    background: rgba(255, 255, 255, 0.03);
-  }
+  background: var(--bg-sidebar);
 }
 
 .pjson-title {
@@ -1924,8 +1920,33 @@ html, body, #app {
 
 .pjson-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+
+.pjson-actions button {
+  appearance: none;
+  height: var(--control-height);
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--control-font-size);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pjson-actions button:hover {
+  background: color-mix(in srgb, var(--text-main) 7%, var(--bg-main));
+  color: var(--text-main);
+}
+
+.pjson-actions button:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: 1px;
 }
 
 .pjson-body {
@@ -2417,50 +2438,29 @@ html, body, #app {
   flex-shrink: 0;
 }
 
-.styles-filter-input-wrap {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  min-width: 0;
+.styles-search-icon {
+  position: absolute;
+  left: 8px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 
 .styles-filter-input {
-  width: 100%;
-  border: 1px solid var(--border-color);
-  background: var(--bg-main);
-  color: var(--text-main);
-  font-size: 11px;
-  padding: 3px 20px 3px 8px;
-  border-radius: 3px;
-  outline: none;
+  padding-left: 28px;
 }
 
-.styles-filter-input:focus {
-  border-color: var(--accent-dark);
-}
-
-.styles-filter-clear {
-  position: absolute;
-  right: 4px;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-  padding: 0 3px;
-}
-
-.styles-filter-clear:hover {
-  color: var(--text-main);
+.styles-filter-input-wrap:focus-within .styles-search-icon {
+  color: var(--accent-dark);
 }
 
 .show-all-toggle {
   display: inline-flex;
   align-items: center;
+  min-height: var(--control-height);
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--control-font-size);
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;

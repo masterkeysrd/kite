@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { BoxModel } from './BoxModel';
 import {
   formatStyleDeclarationValue,
@@ -48,34 +48,63 @@ function extractSetKeySet(styleObj: Record<string, any> | undefined): Set<string
   return keys;
 }
 
+function declarationMatcher(query: string) {
+  const colon = query.indexOf(':');
+  const name = query.slice(0, colon).trim();
+  const value = query.slice(colon + 1).replace(/;$/, '').trim();
+  return ({ prop, formatted }: Pick<DeclEntry, 'prop' | 'formatted'>) => {
+    const text = formatted.text.toLowerCase();
+    return prop.includes(query) || text.includes(query) ||
+      (colon >= 0 && prop.includes(name) && text.includes(value));
+  };
+}
+
 function FilterBar({
   value,
   onInput,
-  placeholder,
+  panel,
   rightSlot,
 }: {
   value: string;
   onInput: (val: string) => void;
-  placeholder: string;
+  panel: 'Styles' | 'Computed';
   rightSlot?: import('preact').ComponentChildren;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    onInput('');
+    input.current?.focus();
+  };
   return (
     <div class="styles-filter-bar">
-      <div class="styles-filter-input-wrap">
+      <div class="tree-search-wrap styles-filter-input-wrap" onKeyDown={(e) => {
+        if (e.key === 'Escape' && value) {
+          e.preventDefault();
+          e.stopPropagation();
+          clear();
+        }
+      }}>
+        <svg class="styles-search-icon" width="14" height="14" viewBox="0 0 16 16"
+          aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="6.5" cy="6.5" r="4.5" />
+          <path d="m10 10 4 4" />
+        </svg>
         <input
+          ref={input}
           type="text"
-          class="styles-filter-input"
+          class="tree-search-input styles-filter-input"
           value={value}
-          onInput={(e) => onInput((e.target as HTMLInputElement).value)}
-          placeholder={placeholder}
+          onInput={(e) => onInput(e.currentTarget.value)}
+          aria-label={`Filter ${panel} properties`}
+          placeholder="Property or value"
         />
         {value && (
           <button
             type="button"
-            class="styles-filter-clear"
-            onClick={() => onInput('')}
-            title="Clear filter"
-            aria-label="Clear filter"
+            class="tree-search-clear styles-filter-clear"
+            onClick={clear}
+            title={`Clear ${panel} filter`}
+            aria-label={`Clear ${panel} filter`}
           >
             ×
           </button>
@@ -140,6 +169,7 @@ function CssRuleBlock({
 export function StylesPanel({ node }: { node: any }) {
   const [filter, setFilter] = useState('');
   const q = filter.trim().toLowerCase();
+  const matches = declarationMatcher(q);
 
   const rawKeys = extractSetKeySet(node.raw);
   const intrinsicKeys = extractSetKeySet(node.intrinsic);
@@ -149,12 +179,7 @@ export function StylesPanel({ node }: { node: any }) {
   const intrinsicDeclsAll = collectStyleDeclarations(node.intrinsic, new Set());
   const defaultDeclsAll = collectStyleDeclarations(node.default, defaultOverriddenBy);
 
-  const filterDecls = (list: DeclEntry[]) =>
-    q
-      ? list.filter(
-          (d) => d.prop.includes(q) || d.formatted.text.toLowerCase().includes(q),
-        )
-      : list;
+  const filterDecls = (list: DeclEntry[]) => q ? list.filter(matches) : list;
 
   const rawDecls = filterDecls(rawDeclsAll);
   const intrinsicDecls = filterDecls(intrinsicDeclsAll);
@@ -166,7 +191,7 @@ export function StylesPanel({ node }: { node: any }) {
 
   return (
     <div class="styles-tab-panel">
-      <FilterBar value={filter} onInput={setFilter} placeholder="Filter styles..." />
+      <FilterBar value={filter} onInput={setFilter} panel="Styles" />
       <div class="css-rules-list">
         {q && !hasAnyFiltered ? (
           <div class="empty-msg">No styles match "{filter.trim()}"</div>
@@ -259,6 +284,7 @@ export function ComputedPanel({
 
   const computed = node.computed || {};
   const q = filter.trim().toLowerCase();
+  const matches = declarationMatcher(q);
 
   const rawDisplay = computed.display ?? computed.Display;
   const displayStr =
@@ -301,10 +327,7 @@ export function ComputedPanel({
       }
     }
 
-    if (q) {
-      return prop.includes(q) || formatted.text.toLowerCase().includes(q);
-    }
-    return true;
+    return !q || matches({ prop, formatted });
   });
 
   return (
@@ -313,7 +336,7 @@ export function ComputedPanel({
       <FilterBar
         value={filter}
         onInput={setFilter}
-        placeholder="Filter computed..."
+        panel="Computed"
         rightSlot={
           <label class="show-all-toggle" title="Show all inherited and default computed properties">
             <input

@@ -396,17 +396,17 @@ export function PrettyJSON({ value, title }: { value: any; title?: string }) {
             onClick={() => setExpandAllGen((g) => g + 1)}
             title="Expand all JSON nodes"
           >
-            ⊞ Expand All
+            Expand All
           </button>
           <button
             class="tree-action-btn"
             onClick={() => setCollapseAllGen((g) => g + 1)}
             title="Collapse JSON nodes"
           >
-            ⊟ Collapse All
+            Collapse All
           </button>
           <button class="tree-action-btn" onClick={handleCopy} title="Copy formatted JSON">
-            {copied ? '✓ Copied' : '📋 Copy JSON'}
+            {copied ? 'Copied' : 'Copy JSON'}
           </button>
         </div>
       </div>
