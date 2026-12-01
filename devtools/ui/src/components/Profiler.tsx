@@ -1,5 +1,11 @@
 import { useState, useRef, useEffect } from 'preact/hooks';
 
+function fallbackPhaseColor(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) >>> 0;
+  return `hsl(${hash % 360} 48% 29%)`;
+}
+
 export interface TraceEvent {
   name: string;
   ph: 'B' | 'E';
@@ -126,20 +132,20 @@ export function ProfilerSidebar({
         <div class="control-buttons">
           {!isProfiling ? (
             <button class="btn btn-start" onClick={startProfiling}>
-              🔴 Start Profiling
+              Start Profiling
             </button>
           ) : (
             <button class="btn btn-stop" onClick={stopProfiling}>
-              ⏹️ Stop & Dump
+              Stop & Dump
             </button>
           )}
           {traceEvents && (
             <>
               <button class="btn btn-download" onClick={downloadTrace}>
-                ⬇️ Download Trace
+                Download Trace
               </button>
               <button class="btn btn-clear" onClick={clearProfile}>
-                🗑️ Clear
+                Clear Trace
               </button>
             </>
           )}
@@ -169,8 +175,8 @@ export function ProfilerSidebar({
               />
             </div>
             <div class="zoom-buttons">
-              <button class="btn btn-zoom" onClick={() => setZoom(Math.max(1, zoom - 1))}>➖ Out</button>
-              <button class="btn btn-zoom" onClick={() => setZoom(Math.min(20, zoom + 1))}>➕ In</button>
+              <button class="btn btn-zoom" onClick={() => setZoom(Math.max(1, zoom - 1))}>Zoom Out</button>
+              <button class="btn btn-zoom" onClick={() => setZoom(Math.min(20, zoom + 1))}>Zoom In</button>
             </div>
           </div>
 
@@ -209,7 +215,7 @@ export function ProfilerSidebar({
               setFilterStart(0);
               setFilterEnd(totalDurationMs);
             }}>
-              🔄 Reset Timeframe
+              Reset Timeframe
             </button>
           </div>
         </div>
@@ -250,7 +256,7 @@ export function ProfilerSidebar({
                   const frame = findInitiatingFrame(selectedSpan.jobId!);
                   return frame ? (
                     <div class="relation-link" onClick={() => setSelectedSpan(frame)}>
-                      🔗 Jump to Initiating Frame ({((frame.start - minTs) / 1000).toFixed(1)}ms)
+                      Jump to Initiating Frame ({((frame.start - minTs) / 1000).toFixed(1)}ms)
                     </div>
                   ) : (
                     <div class="relation-none">No initiating frame found</div>
@@ -261,7 +267,7 @@ export function ProfilerSidebar({
                   const runSpan = findJobRunSpan(selectedSpan.jobId!);
                   return runSpan ? (
                     <div class="relation-link" onClick={() => setSelectedSpan(runSpan)}>
-                      🔗 Jump to Worker Run (TID {runSpan.tid}, {(runSpan.duration / 1000).toFixed(1)}ms)
+                      Jump to Worker Run (TID {runSpan.tid}, {(runSpan.duration / 1000).toFixed(1)}ms)
                     </div>
                   ) : (
                     <div class="relation-none">Job has not run or finished yet</div>
@@ -287,7 +293,7 @@ export function ProfilerSidebar({
                         if (runSpan) setSelectedSpan(runSpan);
                       }}
                     >
-                      ⚡ {job.jobType || 'Job'} ({job.jobId})
+                      {job.jobType || 'Job'} ({job.jobId})
                     </li>
                   ))}
                 </ul>
@@ -800,15 +806,26 @@ export function ProfilerFlamechart({
                       const isHighlighted = hoveredJobId && span.jobId === hoveredJobId;
                       const isFaded = hoveredJobId && span.jobId !== hoveredJobId;
                       
+                      const backgroundColor = displayClass === 'span-block' ? fallbackPhaseColor(span.name) : undefined;
+                      const selected = selectedSpan === span;
+                      const label = `${span.name} · ${formatDuration(span.duration)}`;
                       if (isHighlighted) displayClass += ' highlight-job-active';
-                      if (isFaded) displayClass += ' fade-out';
-                      if (selectedSpan === span) displayClass += ' selected-span';
+                      if (isFaded && !selected) displayClass += ' fade-out';
+                      if (selected) displayClass += ' selected-span';
 
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={idx}
                           class={displayClass}
+                          aria-pressed={selected}
+                          aria-label={label}
+                          title={label}
                           style={{
+                            backgroundColor,
+                            outline: selected ? '3px double currentColor' : undefined,
+                            zIndex: selected ? 101 : undefined,
+                            textAlign: 'left',
                             left: `${leftPct}%`,
                             width: span.duration === 0 ? 'auto' : `${widthPct}%`,
                             top: `${span.depth * 24}px`,
@@ -822,9 +839,9 @@ export function ProfilerFlamechart({
                           onClick={() => setSelectedSpan(span)}
                         >
                           <span class="span-label">
-                            {span.name.startsWith('JobSubmit:') ? '◆ Submit' : span.name}
+                            {selected && '✓ '}{label}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -869,25 +886,25 @@ export function ProfilerFlamechart({
               class={`panel-tab ${bottomTab === 'summary' ? 'active' : ''}`}
               onClick={() => setBottomTab('summary')}
             >
-              📊 Summary
+              Summary
             </button>
             <button 
               class={`panel-tab ${bottomTab === 'bottom-up' ? 'active' : ''}`}
               onClick={() => setBottomTab('bottom-up')}
             >
-              ⏳ Bottom-Up
+              Bottom-Up
             </button>
             <button 
               class={`panel-tab ${bottomTab === 'call-tree' ? 'active' : ''}`}
               onClick={() => setBottomTab('call-tree')}
             >
-              🌳 Call Tree
+              Call Tree
             </button>
             <button 
               class={`panel-tab ${bottomTab === 'event-log' ? 'active' : ''}`}
               onClick={() => setBottomTab('event-log')}
             >
-              📋 Event Log
+              Event Log
             </button>
           </div>
           {bottomTab === 'event-log' && (

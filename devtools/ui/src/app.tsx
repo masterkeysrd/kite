@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'preact/hooks';
 import { Tree } from './components/Tree';
 import { FragmentTree } from './components/FragmentTree';
 import { Details, FragmentDetails } from './components/Details';
@@ -288,7 +288,7 @@ export function App() {
   };
 
   // Reconstruct spans from trace events
-  const spans = traceEvents ? parseTraceSpans(traceEvents) : [];
+  const spans = useMemo(() => traceEvents ? parseTraceSpans(traceEvents) : [], [traceEvents]);
   const minTs = spans.length > 0 ? Math.min(...spans.map((s) => s.start)) : 0;
   const maxTs = spans.length > 0 ? Math.max(...spans.map((s) => s.end)) : 0;
   const totalDuration = maxTs - minTs;
