@@ -1,12 +1,3 @@
-// Package text provides grapheme cluster segmentation, cell-width measurement,
-// and line-break classification for the kite layout engine.
-//
-// The primary API is [Shape], which segments a string into [Cluster] values.
-// For repeated shaping of the same strings, use [Shaper], which caches results
-// under a byte-budget LRU policy.
-//
-// Package text never imports dom, render, paint, events, focus, or backend.
-// It may import style.
 package text
 
 // BreakClass describes the line-break opportunity BEFORE a grapheme cluster.

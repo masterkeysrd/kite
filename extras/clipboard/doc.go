@@ -1,9 +1,5 @@
-// Package clipboard provides an optional OS-native [terminal.Clipboard]
-// implementation with multi-MIME support (plain text, HTML, images, and URI
-// lists) for local terminal applications.
-//
-// By default, Kite uses terminal OSC 52 via [engine.ClipboardProxy], which is
-// SSH-safe but limited to "text/plain". Local applications that need richer
-// clipboard formats (such as "image/png" or "text/html") can install
-// [New]() via doc.SetClipboardProvider(clipboard.New()).
+// Package clipboard provides a native clipboard for local Kite applications
+// that need MIME formats beyond plain text. Install the provider on a document
+// with doc.SetClipboardProvider(clipboard.New()). Available formats depend on
+// the host operating system and its clipboard utilities.
 package clipboard

@@ -33,6 +33,6 @@
 //	     return "hello", nil
 //	})
 //	p.Then(func(s string) {
-//	     fmt.Println(s)
-//	})
+//		fmt.Println(s)
+//	}, nil)
 package promise

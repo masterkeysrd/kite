@@ -1,5 +1,3 @@
-// Package event defines event types, the Dispatcher, the Synthesizer, and
-// KeyStroke helpers for kite/x (kite v2).
 package event
 
 import (

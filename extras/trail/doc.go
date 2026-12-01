@@ -1,10 +1,5 @@
-// Package trail provides an Ink-like inline CLI framework for Kite.
-//
-// Unlike traditional fullscreen TUI applications that enter an alternate screen buffer,
-// apps built with trail run inline within the user's terminal scrollback. They occupy
-// only as many rows as needed for their content, dynamically grow and shrink, and
-// allow completed output to be permanently inserted into the terminal scrollback
-// via InsertAbove and the Static component.
-//
-// trail is built on Kite's engine and the kitex reactive VDOM framework.
+// Package trail runs Kitex components inline in the terminal without switching
+// to an alternate screen. The live UI grows or shrinks with its content.
+// Use [Static] or [Instance.InsertAbove] to leave completed output in scrollback
+// above the live UI.
 package trail

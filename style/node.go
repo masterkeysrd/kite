@@ -1,4 +1,3 @@
-// Package style defines the Style and Computed value types.
 package style
 
 import "image/color"

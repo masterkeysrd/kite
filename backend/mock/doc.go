@@ -1,5 +1,3 @@
-// Package mock provides a recording backend for kite tests.
-//
-// The mock backend implements backend.Backend and captures all Surface
-// draw calls so tests can assert on rendered output without a real terminal.
+// Package mock provides a headless Kite backend that records frames and
+// accepts synthetic input so tests can exercise a UI without a terminal.
 package mock

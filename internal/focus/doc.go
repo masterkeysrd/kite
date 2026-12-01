@@ -1,4 +1,4 @@
-// Package focus implements focus management for kitex (kite v2).
+// Package focus implements focus management for Kite.
 //
 // focus.Manager owns the current focus node, the Reason (programmatic,
 // pointer, keyboard, restore), and a Scope stack. IsFocusVisible returns true

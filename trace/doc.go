@@ -25,7 +25,6 @@
 //
 // # Nil Safety
 //
-// A nil *Tracer is safe — all methods return Noop() which is a no-op
-// function, allowing trace calls to be left in production code without
-// overhead.
+// On a nil *Tracer, Begin and its variants return a no-op function, and
+// WriteJSON returns nil without writing.
 package trace

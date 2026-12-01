@@ -25,7 +25,7 @@
 //
 // # Border resolution invariant
 //
-// [PaintEngine.resolveBorders] is invoked exactly once, on the root
+// [PaintEngine.ResolveBorders] is invoked exactly once, on the root
 // [Surface], after the full fragment tree has been painted. It must never be
 // called on a clipped sub-surface because the junction resolver must inspect
 // the complete set of border cells across the entire viewport.

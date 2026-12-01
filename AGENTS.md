@@ -117,33 +117,33 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |
 | **Border fluent API & metadata** | `style/border.go` |
 | **Grid style properties and aliases** | `style/grid.go` |
-| **Render object interfaces & dirty flags** | `render/object.go`, `render/dirty.go` |
-| **Render box / text nodes** | `render/box.go`, `render/text.go` |
-| **Render view (root container)** | `render/view.go` |
-| **Custom render object hook** | `render/block.go` (CustomObjectProvider) |
-| **Layout fragment geometry** | `layout/geometry.go` |
-| **Block layout algorithm** | `layout/block.go` |
-| **Inline layout / IFC** | `layout/inline.go` |
-| **Flex layout algorithm** | `layout/flex.go`, `layout/flex_builder.go` |
-| **Grid layout algorithm** | `layout/grid.go` |
-| **Grid layout builder** | `layout/grid_builder.go` |
-| **List layout (virtual markers)** | `layout/list.go` |
-| **Table layout algorithm** | `layout/table.go`, `layout/table_builder.go` |
-| **Layout entry-point (NG dispatcher)** | `layout/ng.go` |
-| **Layout child constraint space builder** | `layout/resolve.go` (BuildChildSpace, ADR-018) |
-| **Paint engine & overflow clipping** | `paint/engine.go` (ADR-011) |
-| **Paint framebuffer & surface** | `paint/framebuffer.go`, `paint/types.go` |
-| **Border intersection resolver** | `paint/engine.go` (`resolveBorders`) |
+| **Render object interfaces & dirty flags** | `internal/render/object.go`, `internal/render/dirty.go` |
+| **Render box / text nodes** | `internal/render/box.go`, `internal/render/text.go` |
+| **Render view (root container)** | `internal/render/view.go` |
+| **Custom render object hook** | `internal/render/object.go` (CustomObjectProvider) |
+| **Layout fragment geometry** | `internal/layout/geometry.go` |
+| **Block layout algorithm** | `internal/layout/block.go` |
+| **Inline layout / IFC** | `internal/layout/inline.go` |
+| **Flex layout algorithm** | `internal/layout/flex.go`, `internal/layout/flex_builder.go` |
+| **Grid layout algorithm** | `internal/layout/grid.go` |
+| **Grid layout builder** | `internal/layout/grid_builder.go` |
+| **List layout (virtual markers)** | `internal/layout/list.go` |
+| **Table layout algorithm** | `internal/layout/table.go`, `internal/layout/table_builder.go` |
+| **Layout entry-point (NG dispatcher)** | `internal/layout/ng.go` |
+| **Layout child constraint space builder** | `internal/layout/resolve.go` (BuildChildSpace, ADR-018) |
+| **Paint engine & overflow clipping** | `internal/paint/engine.go` (ADR-011) |
+| **Paint framebuffer & surface** | `internal/paint/framebuffer.go`, `internal/paint/types.go` |
+| **Border intersection resolver** | `internal/paint/engine.go` (`ResolveBorders`) |
 | **Event types & interfaces** | `event/events.go` |
-| **Event dispatcher (capture/bubble)** | `event/dispatcher.go` |
-| **Raw-input → semantic event synthesis** | `event/synthesizer.go` |
-| **Focus manager & tab navigation** | `focus/focus.go` |
-| **Spatial (arrow-key) navigation** | `focus/spatial/spatial.go` |
+| **Event dispatcher (capture/bubble)** | `internal/event/dispatcher.go` |
+| **Raw-input → semantic event synthesis** | `internal/event/synthesizer.go` |
+| **Focus manager & tab navigation** | `internal/focus/focus.go` |
+| **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |
 | **Hardware cursor state & Provider** | `cursor/cursor.go` |
 | **Cursor from IFC fragment** | `cursor/from_text_fragment.go` |
 | **Cursor byte-offset hit-test** | `cursor/offset_at_point.go` |
-| **Editor buffer (text model)** | `text/buffer.go` |
-| **Overlay system & algorithms** | `element/overlay.go`, `layout/overlay.go` (ADR-008) |
+| **Editor buffer (text model)** | `internal/text/buffer.go` |
+| **Overlay system & algorithms** | `element/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
@@ -164,7 +164,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **List elements (ul/ol/li)** | `element/list.go` |
 | **Table elements (table/tr/td/…)** | `element/table.go` |
 | **Text element** | `element/text.go` |
-| **Text shaping (grapheme clusters)** | `text/shape.go`, `text/cluster.go` |
+| **Text shaping (grapheme clusters)** | `internal/layout/text/shape.go`, `internal/layout/text/cluster.go` |
 | **Key codes, `BaseCode`, & modifiers** | `key/key.go`, `key/mod.go` |
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
@@ -253,11 +253,15 @@ This source map summarises the repository packages, their responsibilities, and 
 
 - **dom** — Path: `dom/`
     - Description: Logical DOM node tree, lifecycle, adoption, UA shadow subtree, and scroll semantics. (See `dom/doc.go`)
-    - Key files: `dom/doc.go`, `document.go`, `node.go`, `element.go`, `text_node.go`, `outer.go`, `scroll_controller.go`
+    - Key files: `dom/doc.go`, `dom/interfaces.go`, `dom/api.go`; implementation in `internal/dom/` (see `internal/dom/doc.go`)
 
-- **text** — Path: `text/`
-    - Description: High-performance gap buffer, grapheme cluster segmentation, shaping, cell-width measurement, and line-break classification. (See `text/doc.go`)
-    - Key files: `text/buffer.go`, `text/cluster.go`, `text/shaper.go`, `shape.go`, tests
+- **internal/text** — Path: `internal/text/`
+    - Description: Unicode-aware gap buffer for editing text. (See `internal/text/doc.go`)
+    - Key file: `internal/text/buffer.go`
+
+- **internal/layout/text** — Path: `internal/layout/text/`
+    - Description: Grapheme segmentation, shaping, cell widths, and line-break classification. (See `internal/layout/text/doc.go`)
+    - Key files: `internal/layout/text/cluster.go`, `internal/layout/text/shaper.go`, `internal/layout/text/shape.go`
 
 - **extras/trail** — Path: `extras/trail/`
     - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. (See `extras/trail/doc.go`)
