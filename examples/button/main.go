@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -56,8 +58,6 @@ var (
 			Margin(0, 0, 1, 0).
 			Foreground(style.RGB(100, 255, 100))
 
-	instructionsStyle = style.S().Foreground(style.RGB(150, 150, 150))
-
 	containerStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
@@ -69,20 +69,30 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
+	eng.Mount(build(eng))
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func build(eng *engine.Engine) dom.Element {
 	count := 0
 	counterText := element.Text("Clicks: 0")
 
@@ -150,28 +160,14 @@ func main() {
 			btn2,
 			btn3,
 
-			element.Box("\nInstructions:").Style(instructionsStyle),
-			element.Box("- Click with Mouse").Style(instructionsStyle),
-			element.Box("- Tab to focus, then press Space or Enter").Style(instructionsStyle),
-			element.Box("- Press 'q' to quit").Style(instructionsStyle),
+			demoutil.ExitBar(
+				demoutil.H("Click", "activate"),
+				demoutil.H("Tab", "focus"),
+				demoutil.H("Space / Enter", "activate"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
 		).Style(containerStyle),
 	)
 
-	eng.Mount(root)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
-
-	devtools.Install(eng, devtools.Options{})
-
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
-	}
+	return root
 }

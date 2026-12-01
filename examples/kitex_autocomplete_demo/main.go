@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/geom"
@@ -52,22 +53,6 @@ var (
 			Border(style.SingleBorder().Color(style.Hex("#586896"))).
 			Background(style.Hex("#141822")).
 			Foreground(style.Hex("#ebeeff"))
-
-	hintRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			FlexWrap(style.FlexWrapOn).
-			Margin(1, 0, 0, 0)
-
-	hintBadgeStyle = style.S().
-			Margin(0, 1, 0, 0).
-			Padding(0, 1).
-			Background(style.Hex("#3d4763")).
-			Foreground(style.Hex("#e0e6ff"))
-
-	hintTextStyle = style.S().
-			Margin(0, 1, 0, 0).
-			Foreground(style.Hex("#8992af"))
 
 	statusStyle = style.S().
 			Margin(1, 0, 0, 0).
@@ -298,16 +283,12 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 				},
 			}),
 			menu,
-			kitex.Box.Style(
-				hintRowStyle,
-				kitex.Span.Style(hintBadgeStyle, kitex.Text("Ctrl+Space")),
-				kitex.Span.Style(hintTextStyle, kitex.Text("open menu")),
-				kitex.Span.Style(hintBadgeStyle, kitex.Text("Up/Down")),
-				kitex.Span.Style(hintTextStyle, kitex.Text("move selection")),
-				kitex.Span.Style(hintBadgeStyle, kitex.Text("Enter")),
-				kitex.Span.Style(hintTextStyle, kitex.Text("apply suggestion")),
-				kitex.Span.Style(hintBadgeStyle, kitex.Text("Esc")),
-				kitex.Span.Style(hintTextStyle, kitex.Text("close menu")),
+			demoutil.KitexExitBar(
+				demoutil.H("Ctrl+Space", "open menu"),
+				demoutil.H("Up/Down", "move selection"),
+				demoutil.H("Enter", "apply suggestion"),
+				demoutil.H("Esc", "close menu"),
+				demoutil.H("Ctrl+C", "quit"),
 			),
 			kitex.Box.Style(statusStyle, kitex.Text(statusText)),
 		),
@@ -315,41 +296,32 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	f, _ := os.Create("kitex_autocomplete_demo.log")
-	defer f.Close()
-	slog.SetDefault(slog.New(slog.NewTextHandler(f, nil)))
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-	container := element.NewBox(eng.Document()).Style(
-		style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)),
-	)
-	eng.Mount(container)
 
 	kitex.EnableDevMode = true
-	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
-		kitexdt.Register(insp)
-	}
-
+	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	eng.Mount(container)
 	kitex.Render(App(), container)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && (ke.MatchString("q") || ke.MatchString("ctrl+c")) {
-			cancel()
-		}
-	})
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

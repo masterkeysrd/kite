@@ -2,20 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"slices"
 	"time"
 
 	"github.com/masterkeysrd/kite/animation"
-	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -72,11 +73,6 @@ var (
 			JustifyContent(style.JustifyBetween).
 			Flex(1).
 			Width(style.Percent(100))
-
-	instructionsStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(130, 130, 140)).
-				TextAlign(style.TextAlignCenter)
 
 	rootStyle = style.S().
 			Display(style.DisplayFlex).
@@ -143,28 +139,31 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite-animation.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	eng = engine.New(b, engine.Options{})
+	eng.Mount(build())
+	refreshControls()
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	if err := runWithBackend(ctx, b, logger, cancel); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }
 
-func runWithBackend(ctx context.Context, b backend.Backend, logger *slog.Logger, cancel context.CancelFunc) error {
-	eng = engine.New(b, engine.Options{})
+func build() dom.Element {
 
 	// 1. Create control buttons and register click/focus listeners
 	easings := []struct {
@@ -369,24 +368,14 @@ func runWithBackend(ctx context.Context, b backend.Backend, logger *slog.Logger,
 		).Style(mainLayoutStyle),
 
 		// Footer instructions
-		element.Box("Instructions: Tab / Shift+Tab to navigate controls. Space or Enter to select/run. Press 'q' to quit.").Style(instructionsStyle),
+		demoutil.ExitBar(
+			demoutil.H("Tab / Shift+Tab", "focus"),
+			demoutil.H("Space / Enter", "select or run"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(rootStyle)
 
-	eng.Mount(root)
-
-	// Apply initial control selections styling
-	refreshControls()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
-
-	devtools.Install(eng, devtools.Options{})
-
-	return eng.Run(ctx)
+	return root
 }
 
 // updateTargetStyle modifies style properties of the animated box

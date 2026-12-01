@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/engine"
 )
 
 func TestExampleApp_StartAndStop(t *testing.T) {
@@ -20,10 +21,11 @@ func TestExampleApp_StartAndStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	eng = engine.New(b, engine.Options{})
+	eng.Mount(build())
+	refreshControls()
 	errCh := make(chan error, 1)
-	go func() {
-		errCh <- runWithBackend(ctx, b, logger, cancel)
-	}()
+	go func() { errCh <- eng.Run(ctx) }()
 
 	// Let it run for a moment, then stop the engine before inspecting frames and DOM.
 	time.Sleep(500 * time.Millisecond)

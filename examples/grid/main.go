@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -32,8 +33,6 @@ var (
 			GridTemplateRows(style.Repeat(2, style.Fr(1))...).
 			Height(style.Auto).
 			Border(style.SingleBorder())
-
-	footerHintStyle = style.S().Foreground(style.RGB(100, 100, 100))
 
 	spanningItemStyle = style.S().
 				GridColumn(style.Span(2)).
@@ -112,20 +111,15 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	var currentView int
 	views := []func() element.Element{
 		viewBasicGrid,
@@ -142,27 +136,25 @@ func main() {
 
 	updateRoot()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
-		if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-			cancel()
-		} else if ke.MatchString("n") || ke.MatchString(" ") {
+		if ke.MatchString("n") || ke.MatchString(" ") {
 			currentView = (currentView + 1) % len(views)
 			updateRoot()
 		}
 	})
 
-	devtools.Install(eng, devtools.Options{})
-
 	fmt.Println("Starting Grid Example...")
-	fmt.Println("Press [SPACE] or [N] to switch views, [Q] to quit.")
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited with error: %v\n", err)
-		os.Exit(1)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }
 
@@ -187,7 +179,10 @@ func viewBasicGrid() element.Element {
 			element.Box("3").Style(itemStyle(style.RGB(0, 0, 150))),
 			element.Box("4").Style(itemStyle(style.RGB(150, 150, 0))),
 		).Style(basicGridStyle),
-		element.Box("\nPress [SPACE] to see Spanning Grid").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Spanning Grid"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }
 
@@ -200,7 +195,10 @@ func viewSpanningGrid() element.Element {
 			element.Box("3").Style(itemStyle(style.RGB(0, 150, 150))),
 			element.Box("4").Style(itemStyle(style.RGB(150, 150, 150))),
 		).Style(spanningGridStyle),
-		element.Box("\nPress [SPACE] to see Auto Placement").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Auto Placement"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }
 
@@ -215,7 +213,10 @@ func viewAutoPlacement() element.Element {
 			element.Box("E").Style(itemStyle(style.RGB(50, 50, 50))),
 			element.Box("F").Style(itemStyle(style.RGB(0, 0, 0))),
 		).Style(autoPlacementGridStyle),
-		element.Box("\nPress [SPACE] to see Mixed Tracks").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Mixed Tracks"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }
 
@@ -227,7 +228,10 @@ func viewMixedTracks() element.Element {
 			element.Box("Auto (Shrink)").Style(itemStyle(style.RGB(0, 150, 0))),
 			element.Box("1fr (Rest)").Style(itemStyle(style.RGB(0, 0, 150))),
 		).Style(mixedTracksGridStyle),
-		element.Box("\nPress [SPACE] to see Explicit Coordinates").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Explicit Coordinates"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }
 
@@ -239,7 +243,10 @@ func viewExplicitCoordinates() element.Element {
 			element.Box("2,2").Style(explicitCell2Style),
 			element.Box("3,3").Style(explicitCell3Style),
 		).Style(explicitGridStyle),
-		element.Box("\nPress [SPACE] to see Holy Grail Layout").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Holy Grail Layout"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }
 
@@ -253,6 +260,9 @@ func viewHolyGrail() element.Element {
 			element.Box("RIGHT").Style(holyGrailSidebarStyle),
 			element.Box("FOOTER").Style(holyGrailHeaderFooterStyle),
 		).Style(holyGrailGridStyle),
-		element.Box("\nPress [SPACE] to return to Basic Grid").Style(footerHintStyle),
+		demoutil.ExitBar(
+			demoutil.H("Space / n", "Basic Grid"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(containerStyle())
 }

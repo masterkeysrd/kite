@@ -3,8 +3,55 @@ package log
 import (
 	"bytes"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestInitFromEnv(t *testing.T) {
+	defer SetLogger(Logger())
+	defer slog.SetDefault(slog.Default())
+	t.Setenv("KITE_LOG_FILE", "")
+	cleanup, err := InitFromEnv()
+	if err != nil || cleanup == nil || cleanup() != nil || Logger().Handler() != slog.DiscardHandler || slog.Default().Handler() != slog.DiscardHandler {
+		t.Fatal("expected discard loggers and no-op cleanup", err)
+	}
+	for level, want := range map[string]slog.Level{"DeBuG": slog.LevelDebug, "INFO": slog.LevelInfo, "warn": slog.LevelWarn, "ERROR": slog.LevelError, "unknown": slog.LevelInfo, "": slog.LevelInfo} {
+		t.Run(level, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "kite.log")
+			t.Setenv("KITE_LOG_FILE", path)
+			t.Setenv("KITE_LOG_LEVEL", level)
+			cleanup, err := InitFromEnv()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cleanup()
+			if Enabled(want-1) || !Enabled(want) || Logger() != slog.Default() {
+				t.Fatal("wrong logging threshold or default")
+			}
+			Logger().Log(t.Context(), want, "from kite")
+			slog.Log(t.Context(), want, "from slog")
+			if err := cleanup(); err != nil {
+				t.Fatal(err)
+			}
+			if err := cleanup(); err != nil {
+				t.Fatal(err)
+			}
+			if Logger().Handler() != slog.DiscardHandler || slog.Default().Handler() != slog.DiscardHandler {
+				t.Fatal("cleanup left file logger installed")
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || !bytes.Contains(data, []byte("from kite")) || !bytes.Contains(data, []byte("from slog")) {
+				t.Fatalf("log file: %s, %v", data, err)
+			}
+		})
+	}
+	t.Setenv("KITE_LOG_FILE", t.TempDir())
+	before, standard := Logger(), slog.Default()
+	if _, err := InitFromEnv(); err == nil || Logger() != before || slog.Default() != standard {
+		t.Fatal("failed initialization must leave loggers unchanged")
+	}
+}
 
 func TestNewNoopLogger(t *testing.T) {
 	l := NewNoopLogger()

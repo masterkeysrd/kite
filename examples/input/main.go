@@ -8,13 +8,13 @@
 //   - The terminal hardware cursor tracks the active input's caret position
 //   - Intrinsic overflow-clip keeps text within the field boundary even as you
 //     type past the visible width
-//   - Ctrl+C or Q exits the application
+//   - Ctrl+C exits the application
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend"
@@ -24,17 +24,13 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
 var (
 	spacerStyle    = style.S().Height(style.Cells(1))
 	footerRowStyle = style.S().Margin(1, 0, 0, 0)
-
-	shortcutBadgeStyle = style.S().
-				Padding(0, 1).
-				Background(style.RGB(60, 65, 90)).
-				Foreground(style.RGB(200, 210, 255))
 )
 
 // ── palette ──────────────────────────────────────────────────────────────────
@@ -54,32 +50,21 @@ var (
 // ── main ──────────────────────────────────────────────────────────────────────
 
 func main() {
-	// ── logging ──────────────────────────────────────────────────────────────
-	f, err := os.Create("kite.log")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create log file: %v\n", err)
-		os.Exit(1)
-	}
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
-	// ── backend ──────────────────────────────────────────────────────────────
 	var b backend.Backend
 	if os.Getenv("USE_MOCK_BACKEND") == "1" {
 		b = mock.New(80, 24)
 	} else {
+		var err error
 		b, err = uv.New()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to initialize backend: %v\n", err)
-			os.Exit(1)
+			fmt.Fprintln(os.Stderr, err)
+			return
 		}
 	}
 
-	// ── engine ───────────────────────────────────────────────────────────────
 	eng := engine.New(b, engine.Options{})
-
 	// ── inputs ───────────────────────────────────────────────────────────────
 	// Build inputs against the engine document so they are already in the
 	// correct document and get adopted cleanly on Mount.
@@ -190,14 +175,11 @@ func main() {
 			).Style(footerRowStyle),
 
 			// Hints footer
-			element.Box(
-				element.Span("Tab").Style(shortcutBadgeStyle),
-				element.Span(" next field  ").Style(style.S().Foreground(colHint)),
-				element.Span("Shift+Tab").Style(shortcutBadgeStyle),
-				element.Span(" prev field  ").Style(style.S().Foreground(colHint)),
-				element.Span("Q").Style(shortcutBadgeStyle),
-				element.Span(" quit").Style(style.S().Foreground(colHint)),
-			).Style(footerRowStyle),
+			demoutil.ExitBar(
+				demoutil.H("Tab", "next field"),
+				demoutil.H("Shift+Tab", "previous field"),
+				demoutil.H("Ctrl+C", "quit"),
+			),
 		).Style(
 			style.S().
 				Display(style.DisplayFlex).
@@ -220,20 +202,12 @@ func main() {
 
 	eng.Mount(root)
 
-	// Install devtools (Inspector + X-Ray)
-	devtools.Install(eng, devtools.Options{})
-
 	// ── global key bindings ───────────────────────────────────────────────────
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke, ok := e.(*event.KeyEvent)
 		if !ok {
 			return
-		}
-		if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-			cancel()
 		}
 
 		if ke.MatchString("ctrl+p") {
@@ -241,10 +215,15 @@ func main() {
 			b.DumpState()
 		}
 	})
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
+	defer cancel()
 
-	// ── run ───────────────────────────────────────────────────────────────────
-	if err := eng.Run(ctx); err != nil && err != context.Canceled {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
-		os.Exit(1)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

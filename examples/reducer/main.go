@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -34,10 +37,6 @@ var (
 			JustifyContent(style.JustifyCenter).
 			Width(style.Percent(100)).
 			Margin(1, 0, 1, 0)
-
-	instructionsStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(150, 150, 150))
 
 	rootStyle = style.S().
 			Display(style.DisplayFlex).
@@ -287,43 +286,40 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 				}(),
 			),
 		),
-		kitex.Box.Style(instructionsStyle, kitex.Text("Press 'q' to Quit. Use Tab to navigate inputs.")),
+		demoutil.KitexExitBar(
+			demoutil.H("Tab", "focus"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	)
 })
 
 func main() {
-	f, _ := os.Create("reducer_demo.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
 
-	container := element.NewBox(eng.Document())
-	container.Style(rootStyle)
-	eng.Mount(container)
-
 	kitex.EnableDevMode = true
+	container := element.Box().Style(rootStyle)
+	eng.Mount(container)
 	kitex.Render(FormApp(), container)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

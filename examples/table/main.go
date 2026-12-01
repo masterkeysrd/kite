@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -77,26 +77,17 @@ var styles = map[string]style.Style{
 }
 
 func main() {
-	f, err := os.Create("table_test.log")
+	defer demoutil.SetupLogging()()
+	parent, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create log file: %v\n", err)
-		os.Exit(1)
-	}
-	defer f.Close()
-
-	logger := slog.New(slog.NewTextHandler(f, nil))
-
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
-
-	be, err := uv.New()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(be, engine.Options{})
-
+	eng := engine.New(b, engine.Options{})
 	// Build UI declaratively
 	ui := element.Box(
 		// Table 1: Well-formed
@@ -155,30 +146,17 @@ func main() {
 
 	eng.Mount(ui)
 
-	// Install devtools (Inspector + X-Ray)
-	devtools.Install(eng, devtools.Options{})
-
-	// Context for cancellation
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-			if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-				cancel()
-			}
-		}
-	})
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		<-sigCh
-		cancel()
-	}()
-
 	fmt.Println("Starting engine...")
 	time.Sleep(1 * time.Second) // allow terminal to catch up
-	eng.Run(ctx)
+	ctx, cancel := demoutil.ExitContext(parent, eng, "q", "ctrl+c")
+	defer cancel()
+
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
 }

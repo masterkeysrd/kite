@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -144,15 +145,12 @@ func setupButton(btn *element.ButtonElement, requestFrame func()) *element.Butto
 }
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
@@ -310,21 +308,16 @@ func main() {
 		}
 		requestFrame()
 	})
-
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
 
-	devtools.Install(eng, devtools.Options{})
-
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }
 

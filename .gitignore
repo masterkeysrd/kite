@@ -4,3 +4,10 @@
 *.mp4
 *.webm
 .DS_Store
+node_modules/
+dist/
+coverage.out
+*.prof
+*.test
+*.swp
+*~

@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"runtime"
 
@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -20,11 +21,6 @@ var (
 			Padding(1).
 			Background(style.RGB(50, 50, 80)).
 			TextAlign(style.TextAlignCenter)
-
-	instructionsStyle = style.S().
-				Margin(2, 0).
-				Padding(1, 2).
-				Border(style.SingleBorder())
 
 	rootStyle = style.S().
 			Width(style.Percent(100)).
@@ -35,11 +31,6 @@ var (
 	overlayTitleStyle = style.S().
 				Margin(0, 0, 1, 0).
 				Bold(true).
-				TextAlign(style.TextAlignCenter)
-
-	overlayFooterStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(200, 200, 200)).
 				TextAlign(style.TextAlignCenter)
 
 	overlayBoxStyle = style.S().
@@ -58,11 +49,7 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -78,31 +65,29 @@ func main() {
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	// Create a main background element
 	root := element.Box(
 		element.Box("Overlay API Example").Style(titleStyle),
-		element.Box(
-			"Press 'o' to toggle the Overlay.",
-			"\nPress 'q' or 'ctrl+c' to quit.",
-		).Style(instructionsStyle),
+		demoutil.ExitBar(
+			demoutil.H("o", "toggle overlay"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(rootStyle)
 
 	eng.Mount(root)
-
-	// Install devtools (Inspector + X-Ray)
-	devtools.Install(eng, devtools.Options{})
 
 	// Create the overlay content
 	overlayContent := element.Box(
 		element.Box("I am an Overlay!").Style(overlayTitleStyle),
 		"I am rendered in the Top Layer,\nabove the normal document flow.",
-		element.Box("Press 'o' to close me.").Style(overlayFooterStyle),
+		demoutil.ExitBar(
+			demoutil.H("o", "close overlay"),
+		),
 	).Style(overlayBoxStyle)
 
 	// Create a full-screen container to center the overlay content.
@@ -112,15 +97,9 @@ func main() {
 	overlayVisible := false
 
 	// Global key listener
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
-		if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-			cancel()
-			return
-		}
 
 		if ke.MatchString("o") {
 			if overlayVisible {
@@ -132,9 +111,15 @@ func main() {
 			}
 		}
 	})
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited with error: %v\n", err)
-		os.Exit(1)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

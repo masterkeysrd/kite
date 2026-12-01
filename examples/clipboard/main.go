@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -54,11 +56,6 @@ var (
 				Border(style.SingleBorder().Top(true)).
 				Background(style.RGB(25, 25, 30))
 
-	instructionsStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(100, 100, 100)).
-				TextAlign(style.TextAlignCenter)
-
 	rootStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
@@ -70,21 +67,30 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("clipboard.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	// 1. Initialize engine
 	eng := engine.New(b, engine.Options{})
+	eng.Mount(build(eng))
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q")
+	defer cancel()
 
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func build(eng *engine.Engine) dom.Element {
 	// 2. UI Components
 	statusText := element.Text("Ready. Try selecting text and pressing Ctrl+C.")
 
@@ -117,7 +123,11 @@ func main() {
 			element.Span(statusText).Style(statusValueStyle),
 		).Style(statusContainerStyle),
 
-		element.Box("Instructions: Ctrl+C (Copy), Ctrl+V (Paste), Q (Quit)").Style(instructionsStyle),
+		demoutil.ExitBar(
+			demoutil.H("Ctrl+C", "copy"),
+			demoutil.H("Ctrl+V", "paste"),
+			demoutil.H("q", "quit"),
+		),
 	).Style(rootStyle)
 
 	// 4. Document-level Event Listeners for feedback
@@ -166,22 +176,7 @@ func main() {
 	})
 
 	// 5. Run App
-	eng.Mount(root)
-	devtools.Install(eng, devtools.Options{})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") {
-			cancel()
-		}
-	})
-
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
-	}
+	return root
 }
 
 func truncate(s string, n int) string {

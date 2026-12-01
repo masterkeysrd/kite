@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"runtime"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -58,10 +59,6 @@ var (
 			FlexDirection(style.FlexRow).
 			Margin(0, 0, 1, 0)
 
-	instructionsStyle = style.S().
-				Padding(1, 2).
-				Border(style.SingleBorder())
-
 	mainContainerStyle = style.S().
 				Width(style.Percent(100)).
 				Height(style.Percent(100)).
@@ -71,11 +68,6 @@ var (
 	overlayTitleStyle = style.S().
 				Margin(0, 0, 1, 0).
 				Bold(true).
-				TextAlign(style.TextAlignCenter)
-
-	overlayFooterStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(100, 100, 100)).
 				TextAlign(style.TextAlignCenter)
 
 	overlayWrapperStyle = style.S().
@@ -115,11 +107,7 @@ func createHoverButton(eng *engine.Engine, label string, baseBg color.RGBA) *ele
 }
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -133,12 +121,11 @@ func main() {
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	// Background grid with multiple colors to show off the transparency blending.
 	root := element.Box(
 		element.Box("Opacity & Color Blending Demonstration").Style(titleStyle),
@@ -154,15 +141,14 @@ func main() {
 			createHoverButton(eng, "  Green Button  ", color.RGBA{R: 30, G: 150, B: 60, A: 255}),
 			createHoverButton(eng, "  Purple Button  ", color.RGBA{R: 120, G: 30, B: 150, A: 255}),
 		).Style(btnRowStyle),
-		element.Box(
-			"Press 'o' to toggle the semi-transparent overlay dialog.",
-			"\nPress '+' or '-' to adjust overlay opacity when visible.",
-			"\nPress 'q' or 'ctrl+c' to quit.",
-		).Style(instructionsStyle),
+		demoutil.ExitBar(
+			demoutil.H("o", "toggle overlay"),
+			demoutil.H("+ / -", "adjust opacity"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(mainContainerStyle)
 
 	eng.Mount(root)
-	devtools.Install(eng, devtools.Options{})
 
 	// Interactive state
 	alpha := uint8(128)
@@ -174,7 +160,9 @@ func main() {
 			element.Box("Semi-Transparent Dialog").Style(overlayTitleStyle),
 			fmt.Sprintf("Current Alpha Opacity: %d / 255", alpha),
 			"\nNotice how the colored bands behind me\nblend through the dialog background!",
-			element.Box("Press '+' to increase opacity, '-' to decrease.").Style(overlayFooterStyle),
+			demoutil.ExitBar(
+				demoutil.H("+ / -", "adjust opacity"),
+			),
 		).Style(
 			style.S().
 				Width(style.Cells(45)).
@@ -202,15 +190,9 @@ func main() {
 	}
 
 	// Global key listener
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
-		if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-			cancel()
-			return
-		}
 
 		if ke.MatchString("o") {
 			if overlayVisible {
@@ -243,9 +225,15 @@ func main() {
 			}
 		}
 	})
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited with error: %v\n", err)
-		os.Exit(1)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

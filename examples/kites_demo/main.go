@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"time"
 
@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kites/kitesdt"
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -95,11 +95,6 @@ var (
 			Margin(0, 1).
 			Background(style.RGB(180, 80, 220)).
 			Foreground(color.White)
-
-	footerStyle = style.S().
-			Margin(2, 0, 0, 0).
-			Foreground(style.RGB(120, 120, 120)).
-			TextAlign(style.TextAlignCenter)
 
 	rootStyle = style.S().
 			Width(style.Percent(100)).
@@ -195,49 +190,29 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			}, kitex.Text(" Async +10 B (500ms delay) ")),
 		),
 
-		kitex.Box.Style(footerStyle, kitex.Text("Press 'q' or 'ctrl+c' to quit.")),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	)
 })
 
 func main() {
-	f, _ := os.Create("kites_demo.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
 
-	container := element.NewBox(eng.Document())
-	container.Style(rootStyle)
-	eng.Mount(container)
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
 	appStore := appCtx.Default()
 	kitesdt.Track("AppStore", appStore)
-	kitex.Render(App(), container)
 
-	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
-		kitexdt.Register(insp)
-		kitesdt.Register(insp)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
-
-	// Background ticker to automatically update CountA every 2s
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	go func() {
@@ -251,7 +226,20 @@ func main() {
 		}
 	}()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	kitex.EnableDevMode = true
+	container := element.Box().Style(rootStyle)
+	eng.Mount(container)
+	kitex.Render(App(), container)
+
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
+	kitesdt.Register(insp)
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

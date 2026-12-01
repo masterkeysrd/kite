@@ -28,6 +28,8 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 - 👣 **Inline CLI Mode**: Ink-inspired inline terminal rendering with permanent scrollback flushing via `Static` (via [`extras/trail`](extras/trail/)).
 - 📋 **Multi-MIME Clipboard**: Browser-aligned `paste` events with preloaded MIME items and optional OS-native clipboard support (via [`extras/clipboard`](extras/clipboard/)).
 
+Each example shows how to create the backend, mount its UI, install DevTools, and run the engine. [`examples/demoutil`](examples/demoutil/) shares only logging setup, exit-key bindings, and shortcut bars. They discard logs by default to keep the terminal usable. Set `KITE_LOG_FILE` to append both Kite and standard `slog` output to a file; `KITE_LOG_LEVEL` accepts `debug`, `info` (default), `warn`, or `error`. Applications can opt into the same behavior with [`log.InitFromEnv`](log/) and defer the returned cleanup function.
+
 ## 🏗 Architecture Overview
 
 Kite is built with a clean separation of concerns, divided into specialized packages that form the rendering pipeline:

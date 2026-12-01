@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"runtime"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -26,7 +27,6 @@ var (
 			Foreground(color.White)
 
 	boldLabelStyle        = style.S().Bold(true)
-	controlsStyle         = style.S().Margin(1, 0)
 	infoTextStyle         = style.S().Foreground(style.RGB(255, 255, 0))
 	anchorWrapperStyle    = style.S().Margin(5, 20)
 	contentContainerStyle = style.S().Padding(1, 2)
@@ -48,11 +48,7 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("overlay_tweaks.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -66,12 +62,11 @@ func main() {
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	// State for overlay configuration
 	currentPlacement := geom.PlacementBottom
 	flipEnabled := true
@@ -98,12 +93,11 @@ func main() {
 	updateInfo()
 
 	// Control hints
-	controls := element.Box(
-		element.Box("Controls:").Style(boldLabelStyle),
-		element.Box(" [1-4] Set Placement (Top, Bottom, Left, Right)"),
-		element.Box(" [f]   Toggle Flip"),
-		element.Box(" [q]   Quit"),
-	).Style(controlsStyle)
+	controls := demoutil.ExitBar(
+		demoutil.H("1\u20134", "place top, bottom, left, right"),
+		demoutil.H("f", "toggle flip"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	)
 
 	// Layout root
 	root := element.Box(
@@ -116,7 +110,6 @@ func main() {
 	).Style(rootStyle)
 
 	eng.Mount(root)
-	devtools.Install(eng, devtools.Options{})
 
 	// Overlay content
 	ovlContent := element.Box(
@@ -141,9 +134,6 @@ func main() {
 	// Initial overlay
 	updateOverlay()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
 		changed := false
@@ -163,18 +153,21 @@ func main() {
 		} else if ke.MatchString("f") {
 			flipEnabled = !flipEnabled
 			changed = true
-		} else if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-			return
 		}
 
 		if changed {
 			updateOverlay()
 		}
 	})
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited with error: %v\n", err)
-		os.Exit(1)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

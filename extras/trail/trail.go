@@ -263,6 +263,47 @@ func (inst *Instance) Println(text string) {
 	inst.InsertAbove(kitex.Box(kitex.BoxProps{}, kitex.Text(text)))
 }
 
+func (inst *Instance) Root(app kitex.Node) kitex.Node { return appContext.Provider(inst, app) }
+
+func Attach(eng *engine.Engine, container dom.Element) *Instance {
+	inst := newInstance(eng, container)
+	inst.running.Store(true)
+	eng.OnStop(func() {
+		inst.exitMu.Lock()
+		defer inst.exitMu.Unlock()
+		inst.running.Store(false)
+		select {
+		case <-inst.doneCh:
+		default:
+			close(inst.doneCh)
+		}
+	})
+	return inst
+}
+
+func newInstance(eng *engine.Engine, container dom.Element) *Instance {
+	inst := &Instance{
+		eng:       eng,
+		container: container,
+		doneCh:    make(chan struct{}),
+	}
+
+	eng.OnStop(func() {
+		kitex.Render(nil, inst.container)
+	})
+
+	eng.OnFrameRendered(func() {
+		inst.exitMu.Lock()
+		exiting := inst.exiting
+		inst.exitMu.Unlock()
+		if exiting {
+			eng.Stop()
+		}
+	})
+
+	return inst
+}
+
 // New initializes an inline trail Instance for the given root app component.
 func New(app kitex.Node, opts ...Option) (*Instance, error) {
 	cfg := options{
@@ -288,28 +329,9 @@ func New(app kitex.Node, opts ...Option) (*Instance, error) {
 	container := element.NewBox(eng.Document())
 	eng.Mount(container)
 
-	inst := &Instance{
-		eng:          eng,
-		container:    container,
-		doneCh:       make(chan struct{}),
-		interceptLog: cfg.interceptLog,
-	}
-
-	eng.OnStop(func() {
-		kitex.Render(nil, inst.container)
-	})
-
-	eng.OnFrameRendered(func() {
-		inst.exitMu.Lock()
-		exiting := inst.exiting
-		inst.exitMu.Unlock()
-		if exiting {
-			eng.Stop()
-		}
-	})
-
-	wrappedApp := appContext.Provider(inst, app)
-	kitex.Render(wrappedApp, container)
+	inst := newInstance(eng, container)
+	inst.interceptLog = cfg.interceptLog
+	kitex.Render(inst.Root(app), container)
 
 	if cfg.ctrlCExit {
 		eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {

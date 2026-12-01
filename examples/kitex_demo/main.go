@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"math/rand"
 	"os"
 
@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/style"
@@ -162,7 +162,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		appContainerStyle,
 		kitex.Box.Style(appTitleStyle, kitex.Text("⚡ Kitex VDOM Reconciler Dashboard ⚡")),
 
-		kitex.Box.Style(instructionsStyle, kitex.Text("Press 'q' to Quit. Click buttons below to Add, Reverse, Shuffle, or edit items.")),
+		kitex.Box.Style(instructionsStyle, kitex.Text("Click buttons below to Add, Reverse, Shuffle, or edit items.")),
 
 		kitex.Box.Style(
 			actionPanelStyle,
@@ -215,45 +215,39 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		),
 
 		kitex.Box.Style(listContainerStyle, kitex.Map(getItems(), renderItem)),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	)
 })
 
 func main() {
-	f, _ := os.Create("kitex_demo.log")
-	defer f.Close()
-	slog.SetDefault(slog.New(slog.NewTextHandler(f, nil)))
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-	container := element.NewBox(eng.Document()).Style(
-		style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)),
-	)
-	eng.Mount(container)
 
 	kitex.EnableDevMode = true
-	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
-		kitexdt.Register(insp)
-	}
-
+	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	eng.Mount(container)
 	kitex.Render(App(), container)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && (ke.MatchString("q") || ke.MatchString("ctrl+c")) {
-			cancel()
-		}
-	})
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

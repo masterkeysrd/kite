@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"time"
 
@@ -12,7 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/extras/wind"
@@ -65,11 +65,6 @@ var (
 			Foreground(style.RGB(240, 190, 90)).
 			Bold(true).
 			TextAlign(style.TextAlignCenter)
-
-	instructionsStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(150, 150, 150)).
-				TextAlign(style.TextAlignCenter)
 )
 
 type PodKey struct {
@@ -172,50 +167,44 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		appContainerStyle,
 		kitex.Box.Style(appHeaderStyle, kitex.Text("💨 Kite Async Data Fetching Demo (extras/wind)")),
 
-		kitex.Box.Style(instructionsStyle, kitex.Text("Use Tab to move focus. Press 'q' or 'ctrl+c' to quit.")),
-
 		PodStatusView(),
+		demoutil.KitexExitBar(
+			demoutil.H("Tab", "focus"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	)
 })
 
 func main() {
-	f, _ := os.Create("wind_demo.log")
-	defer f.Close()
-	slog.SetDefault(slog.New(slog.NewTextHandler(f, nil)))
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-	container := element.NewBox(eng.Document()).Style(
-		style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)),
-	)
-	eng.Mount(container)
-
 	client := wind.NewClient()
-	kitex.EnableDevMode = true
-	if insp, err := devtools.Install(eng, devtools.Options{}); err == nil {
-		kitexdt.Register(insp)
-		winddt.Register(insp, client)
-	}
-	rootNode := wind.Provider(wind.ProviderProps{Client: client}, App())
-	kitex.Render(rootNode, container)
+	defer client.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	kitex.EnableDevMode = true
+	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	eng.Mount(container)
+	kitex.Render(wind.Provider(wind.ProviderProps{Client: client}, App()), container)
+
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && (ke.MatchString("q") || ke.MatchString("ctrl+c")) {
-			cancel()
-		}
-	})
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
+	winddt.Register(insp, client)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

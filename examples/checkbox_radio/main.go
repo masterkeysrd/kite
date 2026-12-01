@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -43,8 +44,6 @@ var (
 				Margin(1, 0, 0, 0).
 				Foreground(style.RGB(100, 255, 100))
 
-	instructionsStyle = style.S().Foreground(style.RGB(150, 150, 150))
-
 	contentWrapperStyle = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -66,20 +65,15 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	// --- Checkbox Section ---
 	cbStatus := element.Text("Unchecked")
 	cb := element.Checkbox(false).Style(checkboxStyle)
@@ -128,11 +122,12 @@ func main() {
 			rg,
 			element.Box(radioStatus).Style(radioStatusStyle),
 
-			element.Box("\nInstructions:").Style(instructionsStyle),
-			element.Box("- Click with Mouse to toggle/select").Style(instructionsStyle),
-			element.Box("- Tab to focus, then press Space to toggle/select").Style(instructionsStyle),
-			element.Box("- Use Arrow keys to navigate Radio buttons").Style(instructionsStyle),
-			element.Box("- Press 'q' to quit").Style(instructionsStyle),
+			demoutil.ExitBar(
+				demoutil.H("Click / Space", "toggle or select"),
+				demoutil.H("Tab", "focus"),
+				demoutil.H("Arrows", "select radio"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
 		).Style(contentWrapperStyle),
 	).Style(rootStyle)
 
@@ -168,20 +163,15 @@ func main() {
 			}
 		}
 	}, event.Capture())
-
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-		}
-	})
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
 
-	devtools.Install(eng, devtools.Options{})
-
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

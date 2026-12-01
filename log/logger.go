@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -67,6 +69,36 @@ func With(args ...any) *slog.Logger {
 // It is ideal as the default logger in a TUI to prevent screen corruption.
 func NewNoopLogger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
+}
+
+func InitFromEnv() (func() error, error) {
+	set := func(l *slog.Logger) {
+		SetLogger(l)
+		slog.SetDefault(l)
+	}
+	path := os.Getenv("KITE_LOG_FILE")
+	if path == "" {
+		set(NewNoopLogger())
+		return func() error { return nil }, nil
+	}
+	level := slog.LevelInfo
+	switch strings.ToLower(os.Getenv("KITE_LOG_LEVEL")) {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return nil, err
+	}
+	set(slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: level})))
+	return sync.OnceValue(func() error {
+		set(NewNoopLogger())
+		return f.Close()
+	}), nil
 }
 
 // NewFileLogger creates a JSON logger that writes to the specified file path.

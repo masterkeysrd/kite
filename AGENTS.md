@@ -145,6 +145,8 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Editor buffer (text model)** | `text/buffer.go` |
 | **Overlay system & algorithms** | `element/overlay.go`, `layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `element/dialog.go` |
+| **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
+| **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
 | **Engine frame loop** | `engine/engine.go` |
 | **Animation system & Tweens** | `animation/animation.go` |
 | **Engine cursor wiring** | `engine/cursor.go` |

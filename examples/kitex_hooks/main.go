@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/style"
@@ -48,7 +49,7 @@ var (
 			Height(style.Percent(100))
 )
 
-func makeApp(cancel context.CancelFunc) kitex.Node {
+func makeApp() kitex.Node {
 	return kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		buttonRef := kitex.UseRef[dom.Element](nil)
 		isFocused := kitex.UseFocus(buttonRef)
@@ -56,10 +57,6 @@ func makeApp(cancel context.CancelFunc) kitex.Node {
 
 		// UseKeyboard for global shortcuts and interactivity
 		kitex.UseKeyboard(func(e event.KeyEvent) {
-			if e.MatchString("q", "ctrl+c", "esc") {
-				cancel()
-				return
-			}
 			setLastKey(e.Text)
 		})
 
@@ -73,9 +70,7 @@ func makeApp(cancel context.CancelFunc) kitex.Node {
 			kitex.Box.Style(
 				cardStyle,
 				kitex.Span.Style(titleStyle, kitex.Text("⚡ Kitex Convenience Hooks Demo ⚡")),
-				kitex.Text("Press Tab to focus the button."),
 				kitex.Text("Press any key to see it update below."),
-				kitex.Text("Press 'q', Esc, or Ctrl+C to exit."),
 
 				kitex.Box.Style(lastKeyBoxStyle, kitex.Text(fmt.Sprintf("Last key: %s", getLastKey()))),
 
@@ -88,43 +83,42 @@ func makeApp(cancel context.CancelFunc) kitex.Node {
 						Border(style.SingleBorder().Color(borderColor)).
 						Background(style.RGB(40, 40, 40)),
 				}, kitex.Text(fmt.Sprintf("Focused: %v", isFocused))),
+				demoutil.KitexExitBar(
+					demoutil.H("Tab", "focus"),
+					demoutil.H("q / Esc / Ctrl+C", "quit"),
+				),
 			),
 		)
 	})()
 }
 
 func main() {
-	f, _ := os.Create("kitex_hooks.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
 
-	// Create VDOM rendering container element
-	container := element.NewBox(eng.Document())
-	container.Style(rootStyle)
-	eng.Mount(container)
-
 	kitex.EnableDevMode = true
+	container := element.Box().Style(rootStyle)
+	eng.Mount(container)
+	kitex.Render(makeApp(), container)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c", "esc")
 	defer cancel()
 
-	// Mount VDOM into host container
-	kitex.Render(makeApp(cancel), container)
-
-	insp, _ := devtools.Install(eng, devtools.Options{})
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
 	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

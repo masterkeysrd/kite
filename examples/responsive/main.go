@@ -2,17 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 	"os"
+
+	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/engine"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 
 	"time"
 
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
@@ -47,7 +51,7 @@ var (
 			Height(style.Percent(100))
 )
 
-func makeApp(cancel context.CancelFunc) kitex.Node {
+func makeApp() kitex.Node {
 	return kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		// Use the new UseViewportSize reactive hook
 		viewport := kitex.UseViewportSize()
@@ -78,7 +82,6 @@ func makeApp(cancel context.CancelFunc) kitex.Node {
 			if e.MatchString("q", "ctrl+c", "esc") {
 				// Clear the progress bar before exiting
 				updateProgress(terminal.ProgressBarHide, 0)
-				cancel()
 			}
 		})
 
@@ -124,37 +127,41 @@ func makeApp(cancel context.CancelFunc) kitex.Node {
 				kitex.Text("Resize your terminal to see the background color, text, and window title change!"),
 				kitex.Text("Unfocus the terminal window (switch window) to see the focus status change."),
 				kitex.Text("Look at your terminal tab/dock header to see the native progress bar updating!"),
-				kitex.Text("Press 'q', Esc, or Ctrl+C to exit."),
+				demoutil.KitexExitBar(
+					demoutil.H("q / Esc / Ctrl+C", "quit"),
+				),
 			),
 		)
 	})()
 }
 
 func main() {
-	f, _ := os.Create("responsive_demo.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
 
-	container := element.NewBox(eng.Document())
-	container.Style(rootStyle)
+	kitex.EnableDevMode = true
+	container := element.Box().Style(rootStyle)
 	eng.Mount(container)
+	kitex.Render(makeApp(), container)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c", "esc")
 	defer cancel()
 
-	// Mount VDOM App into host container
-	kitex.Render(makeApp(cancel), container)
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

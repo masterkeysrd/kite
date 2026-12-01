@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -34,11 +36,7 @@ var (
 )
 
 func main() {
-	f, _ := os.Create("kite.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
+	defer demoutil.SetupLogging()()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -52,33 +50,27 @@ func main() {
 
 	b, err := uv.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
 	eng := engine.New(b, engine.Options{})
-
 	root := element.Box(
 		element.Box("Dialog Example").Style(dialogHeaderStyle),
-		"Press 'd' to open, 'Enter' or 'Esc' to close.",
+		demoutil.ExitBar(
+			demoutil.H("d", "open dialog"),
+			demoutil.H("Enter / Esc", "close dialog"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
 	).Style(rootStyle)
 
 	eng.Mount(root)
-	devtools.Install(eng, devtools.Options{})
 
 	var activeDialog *element.DialogElement
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke := e.(*event.KeyEvent)
 		slog.Info("Key pressed", "match_enter", ke.MatchString("enter"), "match_esc", ke.MatchString("escape"), "code", ke.Code)
-
-		if ke.MatchString("q") || ke.MatchString("ctrl+c") {
-			cancel()
-			return
-		}
 
 		if activeDialog != nil {
 			if ke.MatchString("enter") || ke.MatchString("escape") {
@@ -97,8 +89,15 @@ func main() {
 			eng.Document().AppendChild(activeDialog)
 		}
 	})
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
 
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited: %v\n", err)
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
 	}
 }

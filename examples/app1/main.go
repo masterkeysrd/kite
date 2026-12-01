@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
-	"log/slog"
 	"os"
 	"time"
 
@@ -12,9 +12,10 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -82,35 +83,40 @@ var (
 )
 
 func main() {
+	defer demoutil.SetupLogging()()
+
 	var b backend.Backend
-	f, err := os.Create("kite.log")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create log file: %v\n", err)
-		os.Exit(1)
-	}
-	defer f.Close()
-
-	logger := slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	slog.SetDefault(logger)
-
 	if os.Getenv("USE_MOCK_BACKEND") == "1" {
 		b = mock.New(80, 24)
 	} else {
+		var err error
 		b, err = uv.New()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to initialize UV backend: %v\n", err)
-			os.Exit(1)
+			fmt.Fprintln(os.Stderr, err)
+			return
 		}
 	}
 
-	if os.Getenv("AUTO_CLOSE") == "1" {
-		go func() {
-			<-time.After(5 * time.Second)
-			os.Exit(0)
-		}()
+	eng := engine.New(b, engine.Options{})
+	eng.Mount(build(eng))
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
+
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func build(eng *engine.Engine) dom.Element {
+	if os.Getenv("AUTO_CLOSE") == "1" {
+		timer := time.AfterFunc(5*time.Second, eng.Stop)
+		eng.OnStop(func() { timer.Stop() })
+	}
 
 	// Create items for flex section
 	flexItems := make([]any, 0, 6)
@@ -168,22 +174,5 @@ func main() {
 		).Style(contentWrapperStyle),
 	).Style(rootStyle)
 
-	eng.Mount(root)
-	devtools.Install(eng, devtools.Options{})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-			if ke.MatchString("ctrl+c") || ke.MatchString("q") {
-				cancel()
-			}
-		}
-	})
-
-	if err := eng.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "engine exited with error: %v\n", err)
-		os.Exit(1)
-	}
+	return root
 }

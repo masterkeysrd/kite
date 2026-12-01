@@ -1,10 +1,19 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
 
+	"github.com/masterkeysrd/kite/backend/uv"
+	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/extras/stage"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -18,6 +27,8 @@ type CardProps struct {
 }
 
 func main() {
+	defer demoutil.SetupLogging()()
+
 	stg := stage.New()
 
 	// Register global controls (toolbar items)
@@ -315,5 +326,30 @@ func main() {
 	// Merge the sub-registry under a clean namespace
 	stg.Merge("DesignSystem/Layouts", cardRegistry)
 
-	stg.Run()
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	eng := engine.New(b, engine.Options{})
+
+	kitex.EnableDevMode = true
+	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	eng.Mount(container)
+	kitex.Render(stg.Root(), container)
+
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
+	defer cancel()
+
+	insp, err := devtools.Install(eng, devtools.Options{})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	kitexdt.Register(insp)
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
 }

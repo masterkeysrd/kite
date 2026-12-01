@@ -3,7 +3,6 @@ package stage
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 
 	"github.com/masterkeysrd/kite/backend/uv"
@@ -118,14 +117,10 @@ func (s *Stage) Merge(prefix string, reg *Registry) {
 	}
 }
 
+func (s *Stage) Root() kitex.Node { return renderUI(s) }
+
 // Run launches the Stage TUI explorer.
 func (s *Stage) Run() {
-	f, _ := os.Create("stage.log")
-	defer f.Close()
-	logger := slog.New(slog.NewTextHandler(f, nil))
-	_ = logger // prevent unused variable error
-	slog.SetDefault(logger)
-
 	b, err := uv.New()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize backend: %v\n", err)
@@ -142,7 +137,7 @@ func (s *Stage) Run() {
 	kitex.EnableDevMode = true
 
 	// Mount VDOM into host container
-	kitex.Render(renderUI(s), root)
+	kitex.Render(s.Root(), root)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
