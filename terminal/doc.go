@@ -1,6 +1,5 @@
-// Package terminal defines the services available through a Kite document's
-// [Terminal], including clipboard access, task scheduling, and terminal status.
-// [Clipboard] supports plain text and MIME-typed data through asynchronous
-// operations. [Scheduler] queues work on the main thread or runs it in the
-// background.
+// Package terminal defines the host environment context exposed by a Kite document.
+// [Terminal] provides asynchronous [Clipboard] access, [Window] frame requests,
+// [Scheduler] task queues, and terminal protocol capabilities including titles,
+// the bell, progress reporting, program status, and program resume.
 package terminal

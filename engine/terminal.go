@@ -10,14 +10,24 @@ import (
 	"github.com/masterkeysrd/kite/terminal"
 )
 
+// TerminalProxy exposes the engine's host services to its document.
 type TerminalProxy struct {
-	e *Engine
+	e         *Engine
+	clipboard terminal.Clipboard
 }
 
 var _ terminal.Terminal = (*TerminalProxy)(nil)
 
+var _ terminal.Window = (*Engine)(nil)
+
+// Clipboard returns the provider selected during engine construction.
 func (tp *TerminalProxy) Clipboard() terminal.Clipboard {
-	return &ClipboardProxy{e: tp.e}
+	return tp.clipboard
+}
+
+// Window provides frame scheduling on the engine's rendering loop.
+func (tp *TerminalProxy) Window() terminal.Window {
+	return tp.e
 }
 
 func (tp *TerminalProxy) Scheduler() terminal.Scheduler {

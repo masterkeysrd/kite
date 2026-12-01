@@ -48,15 +48,40 @@ func (f *fakeMultiMIMEClipboard) Write(mime string, data []byte) *promise.Promis
 func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*Engine, *element.TextAreaElement) {
 	t.Helper()
 	b := mock.New(80, 24)
-	eng := New(b, Options{})
+	eng := New(b, Options{Clipboard: cb})
+	t.Cleanup(eng.Stop)
+
 	doc := eng.Document()
-	if cb != nil {
-		doc.SetClipboardProvider(cb)
+	if got := doc.Terminal().Clipboard(); got != cb {
+		t.Fatalf("document clipboard = %T, want configured provider %T", got, cb)
 	}
+
 	ta := element.TextArea("")
 	doc.AppendChild(ta)
 	eng.focusManager.SetFocus(ta, focus.ReasonProgrammatic)
 	return eng, ta
+}
+
+func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
+	cb := &fakeMultiMIMEClipboard{
+		items: map[string][]byte{"text/plain": []byte("clipboard text")},
+	}
+	eng, ta := newTestPasteEngine(t, cb)
+
+	eng.processRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
+	drainEngineTasks(eng)
+
+	if got := ta.Value(); got != "clipboard text" {
+		t.Fatalf("textarea after paste = %q, want clipboard text", got)
+	}
+
+	ta.SetSelectionRange(0, len("clip"))
+	eng.processRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
+	drainEngineTasks(eng)
+
+	if got := string(cb.items["text/plain"]); got != "clip" {
+		t.Fatalf("clipboard after copy = %q, want selected text %q", got, "clip")
+	}
 }
 
 func drainEngineTasks(eng *Engine) {

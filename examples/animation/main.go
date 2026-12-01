@@ -391,8 +391,10 @@ func updateTargetStyle() {
 			Foreground(color.White).
 			Bold(true),
 	)
-	if eng != nil {
-		eng.RequestFrame()
+	if doc := targetBox.OwnerDocument(); doc != nil {
+		if host := doc.Terminal(); host != nil {
+			host.Window().RequestFrame()
+		}
 	}
 }
 

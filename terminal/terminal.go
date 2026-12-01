@@ -6,23 +6,37 @@ import (
 	"github.com/masterkeysrd/kite/promise"
 )
 
-// Terminal provides access to terminal-specific features like the
-// clipboard and layout engine.
-//
-// This interface is implement by the engine and is accessible for the
-// dom via el.Document().Terminal().
+// Window provides frame-scheduling access to the host rendering loop.
+type Window interface {
+	// RequestFrame schedules a frame as soon as the rendering loop allows.
+	RequestFrame()
+}
+
+// Terminal exposes the host environment attached to a document.
 type Terminal interface {
+	// Clipboard returns the host clipboard provider.
 	Clipboard() Clipboard
+	// Window provides access to the rendering loop.
+	Window() Window
+	// Scheduler provides access to the host's task queues.
 	Scheduler() Scheduler
+	// SetTitle changes the terminal window title.
 	SetTitle(title string)
+	// Bell rings the terminal bell.
 	Bell()
+	// SetProgressBar updates the terminal progress indicator.
 	SetProgressBar(state ProgressBarState, percentage int)
+	// SetProgramStatus reports the program's current status.
 	SetProgramStatus(status *ProgramStatus)
+	// SetProgramResume configures how the terminal can resume the program.
 	SetProgramResume(resume *ProgramResume)
+	// OnClose registers a callback for host shutdown.
 	OnClose(fn func())
+	// IsClosed reports whether the host has shut down.
 	IsClosed() bool
 }
 
+// ProgressBarState selects the terminal progress indicator's appearance.
 type ProgressBarState uint8
 
 const (
@@ -87,6 +101,7 @@ type ProgramResume struct {
 	Dir string
 }
 
+// Scheduler runs background work and queues tasks for the main thread.
 type Scheduler interface {
 	// RunBackground executes a task on a background worker pool.
 	// The provided context is managed by the scheduler.
@@ -101,6 +116,7 @@ type Scheduler interface {
 	QueueMacrotask(task func())
 }
 
+// Clipboard provides asynchronous access to plain text and MIME-typed data.
 type Clipboard interface {
 	// ReadText returns the current text content of the clipboard. If the clipboard is
 	// empty or unavailable, it returns an empty string and an error.
@@ -108,6 +124,7 @@ type Clipboard interface {
 	// This call blocks until the clipboard content is available and fails
 	// after 100ms if the clipboard is unavailable or access is denied.
 	ReadText() *promise.Promise[string]
+	// WriteText replaces the clipboard's plain-text content.
 	WriteText(text string) *promise.Promise[struct{}]
 
 	// ListFormats returns a list of MIME types representing the formats currently available in

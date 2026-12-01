@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -143,13 +144,20 @@ func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 // TestInput_HandlePaste verifies that dispatching a paste event inserts text
 // into the buffer.
 func TestInput_HandlePaste(t *testing.T) {
+	doc := dom.NewDocument()
+	if doc.Terminal() != nil {
+		t.Fatal("standalone input test requires a document without a host")
+	}
+
 	inp := element.Input("hello ")
+	doc.AppendChild(inp)
+
 	// Manually dispatch a paste event.
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	ce.Items["text/plain"] = []byte("world")
 
 	// Build path for dispatcher.
-	path := []event.EventTarget{inp}
+	path := []event.EventTarget{doc, inp}
 	d := event.NewDispatcher()
 	d.Dispatch(ce, path)
 

@@ -36,7 +36,6 @@ type Document struct {
 	nextOrder int
 
 	focusHandle dom.FocusHandle
-	clipboard   terminal.Clipboard
 	terminal    terminal.Terminal
 	defaultView dom.View
 
@@ -300,11 +299,23 @@ func (d *Document) Selection() dom.Selection {
 	return d.selection
 }
 
-func (d *Document) Clipboard() terminal.Clipboard             { return d.clipboard }
-func (d *Document) SetClipboardProvider(p terminal.Clipboard) { d.clipboard = p }
+func (d *Document) clipboard() terminal.Clipboard {
+	if d.terminal == nil {
+		return nil
+	}
 
-func (d *Document) Terminal() terminal.Terminal     { return d.terminal }
-func (d *Document) SetTerminal(t terminal.Terminal) { d.terminal = t }
+	return d.terminal.Clipboard()
+}
+
+// Terminal returns the host environment, or nil if none is attached.
+func (d *Document) Terminal() terminal.Terminal {
+	return d.terminal
+}
+
+// SetTerminal attaches the host environment to the document.
+func (d *Document) SetTerminal(t terminal.Terminal) {
+	d.terminal = t
+}
 
 func (d *Document) DefaultView() dom.View     { return d.defaultView }
 func (d *Document) SetDefaultView(v dom.View) { d.defaultView = v }
@@ -888,9 +899,9 @@ func (d *Document) handleCopy(ev event.Event) {
 	}
 
 	// Synchronize to the system clipboard if a provider is available.
-	if d.clipboard != nil {
+	if cb := d.clipboard(); cb != nil {
 		if text := ce.Text(); text != "" {
-			d.clipboard.WriteText(text)
+			cb.WriteText(text)
 		}
 	}
 }
@@ -906,8 +917,12 @@ func (d *Document) handlePaste(ev event.Event) {
 
 	// If the items map is empty (e.g. a raw Ctrl+V that hasn't been handled
 	// by a terminal extension), populate from system clipboard provider.
-	if len(ce.Items) == 0 && d.clipboard != nil {
-		d.clipboard.ReadText().Then(func(text string) {
+	if len(ce.Items) != 0 {
+		return
+	}
+
+	if cb := d.clipboard(); cb != nil {
+		cb.ReadText().Then(func(text string) {
 			if text != "" {
 				// Re-dispatch a new paste event with the retrieved text.
 				// This ensures that listeners get the data they were expecting.

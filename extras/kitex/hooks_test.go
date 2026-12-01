@@ -1483,6 +1483,14 @@ func (m *mockTerminal) Scheduler() terminal.Scheduler                   { return
 func (m *mockTerminal) OnClose(fn func())                               {}
 func (m *mockTerminal) IsClosed() bool                                  { return false }
 
+var _ terminal.Terminal = (*mockTerminal)(nil)
+var _ terminal.Terminal = (*mockTitleBellTerminal)(nil)
+
+// Window returns nil because this test host does not render frames.
+func (m *mockTerminal) Window() terminal.Window {
+	return nil
+}
+
 func TestUseTerminal(t *testing.T) {
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{}
@@ -1521,6 +1529,11 @@ type mockTitleBellTerminal struct {
 	progressState   terminal.ProgressBarState
 	progressPercent int
 	resume          *terminal.ProgramResume
+}
+
+// Window returns nil because this test host does not render frames.
+func (m *mockTitleBellTerminal) Window() terminal.Window {
+	return nil
 }
 
 func (m *mockTitleBellTerminal) SetTitle(title string) { m.title = title }

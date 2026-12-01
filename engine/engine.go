@@ -200,6 +200,8 @@ type Engine struct {
 
 // Options configures an Engine.
 type Options struct {
+	// Clipboard overrides the backend's default OSC 52 clipboard when non-nil.
+	Clipboard terminal.Clipboard
 	// NumWorkers is the size of the worker pool (default DefaultWorkers).
 	NumWorkers int
 	// MacroTaskBudget caps macrotasks per frame by count (default DefaultMacroTaskBudget).
@@ -293,7 +295,12 @@ func New(b backend.Backend, opts Options) *Engine {
 	e.focusManager = focus.NewManager(e.document, e.dispatcher)
 
 	e.document.SetFocusHandle(e.focusManager)
-	e.document.SetTerminal(&TerminalProxy{e: e})
+	provider := opts.Clipboard
+	if provider == nil {
+		provider = &ClipboardProxy{e: e}
+	}
+
+	e.document.SetTerminal(&TerminalProxy{e: e, clipboard: provider})
 	if d, ok := e.document.(*internaldom.Document); ok {
 		d.SetDefaultView(&domViewProxy{e: e})
 	}
@@ -1416,9 +1423,6 @@ func (e *Engine) Run(ctx context.Context) error {
 		return err
 	}
 
-	// 1. Setup high-level services for the Document.
-	e.document.SetClipboardProvider(e.document.Terminal().Clipboard())
-
 	// Restore terminal state when leaving run loop
 	defer e.backend.Restore()
 	defer e.Stop()
@@ -1650,12 +1654,23 @@ func (e *Engine) dispatchEvent(ev event.Event) {
 }
 
 func (e *Engine) dispatchClipboardEvent(ce *event.ClipboardEvent) {
-	if ce.Type() != event.EventPaste || e.document == nil || e.document.Clipboard() == nil {
+	if ce.Type() != event.EventPaste {
 		e.dispatchGenericEvent(ce)
 		return
 	}
 
-	cb := e.document.Clipboard()
+	host := e.document.Terminal()
+	if host == nil {
+		e.dispatchGenericEvent(ce)
+		return
+	}
+
+	cb := host.Clipboard()
+	if cb == nil {
+		e.dispatchGenericEvent(ce)
+		return
+	}
+
 	cb.ListFormats().Then(func(formats []string) {
 		var missing []string
 		for _, mime := range formats {

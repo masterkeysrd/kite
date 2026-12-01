@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
+	"github.com/masterkeysrd/kite/extras/clipboard"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -75,8 +76,10 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	eng.Mount(build(eng))
+	eng := engine.New(b, engine.Options{
+		Clipboard: clipboard.New(),
+	})
+	eng.Mount(build(eng.Document()))
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q")
 	defer cancel()
 
@@ -90,7 +93,7 @@ func main() {
 	}
 }
 
-func build(eng *engine.Engine) dom.Element {
+func build(doc dom.Document) dom.Element {
 	// 2. UI Components
 	statusText := element.Text("Ready. Try selecting text and pressing Ctrl+C.")
 
@@ -103,7 +106,7 @@ func build(eng *engine.Engine) dom.Element {
 	).Style(sourceBoxStyle)
 
 	// An input field to paste into
-	pasteInput := element.NewInput(eng.Document(), "")
+	pasteInput := element.Input("")
 	pasteInput.Style(inputStyle)
 
 	// 3. Layout
@@ -131,7 +134,7 @@ func build(eng *engine.Engine) dom.Element {
 	).Style(rootStyle)
 
 	// 4. Document-level Event Listeners for feedback
-	eng.Document().AddEventListener(event.EventCopy, func(e event.Event) {
+	doc.AddEventListener(event.EventCopy, func(e event.Event) {
 		ce := e.(*event.ClipboardEvent)
 		text := ce.Text()
 		if text != "" {
@@ -139,10 +142,10 @@ func build(eng *engine.Engine) dom.Element {
 		} else {
 			statusText.SetData("Copy failed: nothing selected")
 		}
-		eng.RequestFrame()
+		doc.Terminal().Window().RequestFrame()
 	})
 
-	eng.Document().AddEventListener(event.EventPaste, func(e event.Event) {
+	doc.AddEventListener(event.EventPaste, func(e event.Event) {
 		ce := e.(*event.ClipboardEvent)
 		text := ce.Text()
 
@@ -172,7 +175,7 @@ func build(eng *engine.Engine) dom.Element {
 				statusText.SetData(fmt.Sprintf("Pasted Text: %q", truncate(text, 50)))
 			}
 		}
-		eng.RequestFrame()
+		doc.Terminal().Window().RequestFrame()
 	})
 
 	// 5. Run App

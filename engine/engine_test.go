@@ -609,6 +609,34 @@ func TestEngine_DynamicStyleChange(t *testing.T) {
 	}
 }
 
+func TestTerminalWindowRequestsEngineFrame(t *testing.T) {
+	e, _ := newTestEngineWithCaps(t, backend.Caps{})
+	t.Cleanup(e.Stop)
+
+	host := e.Document().Terminal()
+	if host == nil {
+		t.Fatal("engine did not attach a terminal to the document")
+	}
+
+	if _, ok := host.Clipboard().(*engine.ClipboardProxy); !ok {
+		t.Fatalf("default clipboard = %T, want backend proxy", host.Clipboard())
+	}
+
+	e.Mount(element.Box("frame"))
+	e.Frame()
+	frames := 0
+	e.OnFrameRendered(func() {
+		frames++
+	})
+
+	host.Window().RequestFrame()
+	e.Frame()
+
+	if frames != 1 {
+		t.Fatalf("window request produced %d additional frames, want 1", frames)
+	}
+}
+
 func TestTerminalProxy_SetTitleAndBell(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{Title: true, Bell: true, ProgressBar: true})
 	defer e.Stop()

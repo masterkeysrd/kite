@@ -117,6 +117,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |
 | **Border fluent API & metadata** | `style/border.go` |
 | **Grid style properties and aliases** | `style/grid.go` |
+| **Terminal host context, frame requests, and clipboard configuration** | `terminal/terminal.go`, `engine/terminal.go`, `engine/engine.go` |
 | **Render object interfaces & dirty flags** | `internal/render/object.go`, `internal/render/dirty.go` |
 | **Render box / text nodes** | `internal/render/box.go`, `internal/render/text.go` |
 | **Render view (root container)** | `internal/render/view.go` |

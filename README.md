@@ -320,7 +320,7 @@ See the full working demo in [`examples/trail_demo/`](examples/trail_demo/) and 
 Kite's paste pipeline follows the browser `ClipboardEvent` model:
 
 1. Calling `PreventDefault()` on a `Ctrl+V` / `Cmd+V` `KeyDown` event aborts `EventPaste`.
-2. Before dispatching `EventPaste` to the focused element, the engine queries `doc.Clipboard().ListFormats()` and `Read(mime)` to populate `ce.Items` (including enriching bracketed paste with non-text formats when available).
+2. Before dispatching `EventPaste` to the focused element, the engine queries `doc.Terminal().Clipboard().ListFormats()` and `Read(mime)` to populate `ce.Items` (including enriching bracketed paste with non-text formats when available).
 3. Text controls (`<input>`, `<textarea>`) insert `ce.Text()` as a post-dispatch default action—so calling `ce.PreventDefault()` in a `paste` listener cleanly cancels text insertion (e.g., when handling an image attachment).
 
 By default, Kite uses terminal OSC 52 (`text/plain`, SSH-safe). For local apps that need images, HTML, or URI lists, install the optional OS-native provider from [`extras/clipboard`](extras/clipboard/):
@@ -328,7 +328,7 @@ By default, Kite uses terminal OSC 52 (`text/plain`, SSH-safe). For local apps t
 ```go
 import "github.com/masterkeysrd/kite/extras/clipboard"
 
-doc.SetClipboardProvider(clipboard.New())
+eng := engine.New(b, engine.Options{Clipboard: clipboard.New()})
 
 textarea.AddEventListener(event.EventPaste, func(e event.Event) {
     ce, ok := e.(*event.ClipboardEvent)

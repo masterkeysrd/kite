@@ -8,6 +8,44 @@ import (
 	"github.com/masterkeysrd/kite/terminal"
 )
 
+type clipboardTerminal struct {
+	terminal.Terminal
+	provider terminal.Clipboard
+}
+
+var _ terminal.Terminal = (*clipboardTerminal)(nil)
+
+// Clipboard returns the test clipboard.
+func (host *clipboardTerminal) Clipboard() terminal.Clipboard {
+	return host.provider
+}
+
+// Window returns nil because this host has no rendering loop.
+func (host *clipboardTerminal) Window() terminal.Window {
+	return nil
+}
+
+func TestDocumentWithoutTerminal(t *testing.T) {
+	doc := NewDocument()
+	if doc.Terminal() != nil {
+		t.Fatal("a standalone document should not have a terminal")
+	}
+
+	copyEvent := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
+	copyEvent.SetText("local selection")
+	doc.handleCopy(copyEvent)
+
+	if got := copyEvent.Text(); got != "local selection" {
+		t.Fatalf("copy without a terminal changed the event text to %q", got)
+	}
+
+	paste := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+	doc.handlePaste(paste)
+	if len(paste.Items) != 0 {
+		t.Fatal("paste without a terminal should leave the clipboard event empty")
+	}
+}
+
 type mockClipboard struct {
 	data string
 }
@@ -56,7 +94,7 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetClipboardProvider(cb)
+	doc.SetTerminal(&clipboardTerminal{provider: cb})
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 
 	// Manually dispatch to document handler
@@ -73,7 +111,7 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 func TestDocument_ClipboardPasteFallback(t *testing.T) {
 	doc := NewDocument()
 	cb := &mockClipboard{data: "pasted from system"}
-	doc.SetClipboardProvider(cb)
+	doc.SetTerminal(&clipboardTerminal{provider: cb})
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 
 	// Initially event should have no items
@@ -100,7 +138,7 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetClipboardProvider(cb)
+	doc.SetTerminal(&clipboardTerminal{provider: cb})
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	// Simulate a focused element already populating the event
 	ce.Items[event.MimeTextPlain] = []byte("Local Selection")

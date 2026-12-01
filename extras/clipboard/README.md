@@ -2,7 +2,7 @@
 
 Optional OS-native [`terminal.Clipboard`](../../terminal/terminal.go) provider for Kite with multi-MIME support (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
 
-By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../engine/terminal.go), which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can install `clipboard.New()` on the document.
+By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../engine/terminal.go), which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `engine.Options{Clipboard: clipboard.New()}` when constructing the engine.
 
 ## Usage
 
@@ -12,12 +12,9 @@ package main
 import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/extras/clipboard"
 )
 
-func setup(doc dom.Document, textarea *element.TextAreaElement) {
-	doc.SetClipboardProvider(clipboard.New())
-
+func setup(textarea *element.TextAreaElement) {
 	textarea.AddEventListener(event.EventPaste, func(e event.Event) {
 		ce, ok := e.(*event.ClipboardEvent)
 		if !ok {

@@ -377,12 +377,7 @@ type Document interface {
 	// SetFocusHandle injects the focus management implementation into the document.
 	SetFocusHandle(handle FocusHandle)
 
-	// Clipboard returns the high-level clipboard provider for this document.
-	Clipboard() terminal.Clipboard
-	// SetClipboardProvider sets the high-level clipboard provider for this document.
-	SetClipboardProvider(p terminal.Clipboard)
-
-	// Terminal returns the terminal object for this document.
+	// Terminal returns the host environment, or nil if no host is attached.
 	Terminal() terminal.Terminal
 	// SetTerminal sets the terminal object for this document.
 	SetTerminal(t terminal.Terminal)
