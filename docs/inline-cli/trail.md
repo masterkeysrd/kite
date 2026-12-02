@@ -3,7 +3,6 @@ title: Inline CLIs with Trail
 description: Keep live progress below permanent output in the user's own terminal.
 ---
 
-# Write an inline command
 
 Use `extras/trail` when finished work should stay in terminal scrollback while a smaller live region updates beneath it. Start an application with `trail.Run(ctx, app, trail.WithInterceptLog(true))`. The option redirects the standard Go logger above the live frame during the run and restores its writer on return; it does not intercept arbitrary writes to stdout.
 

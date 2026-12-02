@@ -3,7 +3,6 @@ title: Layout
 description: Size text, flex rows, grid tracks, and scrolling regions in terminal cells.
 ---
 
-# Layout in terminal cells
 
 A requested width or height describes the **border box**. Padding and borders consume space inside it; margins are outside. A 20-cell-wide box with single borders on both sides and one cell of horizontal padding on each side has 16 cells left for content.
 

@@ -3,7 +3,6 @@ title: Headless testing
 description: Test logical state, rendered cells, and input without a terminal emulator.
 ---
 
-# Test what the user sees
 
 Choose a fixed viewport with `testenv.New`, mount the tree, then `Flush` before reading geometry or screen contents. Assert logical state with `Expect` and painted output with `ExpectScreen`: a value can exist in the DOM yet be clipped off screen.
 

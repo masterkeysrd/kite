@@ -1,4 +1,7 @@
-# Kite Architecture
+---
+title: Kite Architecture
+description: How Kite’s DOM, rendering pipeline, and component model fit together.
+---
 
 This document serves as the high-level architectural overview for Kite (v2) based on our design sessions.
 

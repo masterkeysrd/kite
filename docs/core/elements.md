@@ -3,7 +3,6 @@ title: Elements
 description: Compose retained trees from text, form controls, lists, tables, and overlays.
 ---
 
-# Compose a retained tree
 
 Pass children to constructors in display order. A string child becomes text; keep an `element.Text` node when you need to update the same label later. `Box` groups blocks, `Span` groups inline content, and `element.Br()` inserts a hard line break (the constructor is `Br`, not `BR`).
 
@@ -32,4 +31,4 @@ Use `WithID` for lookup, `WithClass` to identify a group, and `WithTabIndex` to 
 | Show tabular data | Put `TR` rows inside `THead`, `TBody`, or `TFoot`. Use `TD` for cells, **including header cells**: there is no separate `element.TH` constructor. |
 | Add transient UI | `Overlay(anchor, children...)` positions content relative to a target; `Dialog(children...)` is for modal interaction with trapped focus. |
 
-See [Events and focus](./events-and-focus.md) to connect handlers and [Layout](./layout.md) to size the tree.
+See [Events and focus](events-and-focus.md) to connect handlers and [Layout](layout.md) to size the tree.

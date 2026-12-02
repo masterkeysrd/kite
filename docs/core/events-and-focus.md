@@ -3,7 +3,6 @@ title: Events and focus
 description: Handle activation, key combinations, focus movement, and clipboard data.
 ---
 
-# Events and focus
 
 Input follows a path through the logical tree. **Capture** visits ancestors from the document toward the target; **target** listeners run on the control itself; **bubble** visits ancestors in reverse order for bubbling events. A document listener registered with `event.Capture()` can see shortcuts before a child handles them.
 

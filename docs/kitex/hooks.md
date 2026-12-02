@@ -3,7 +3,6 @@ title: Hooks
 description: Manage state, effects, context, and terminal services from a component.
 ---
 
-# Hooks inside a render
 
 Call hooks in the same order on every render, before conditional returns. `UseState(initial)` returns a getter and a callable `StateSetter`. Call the setter with a replacement value; use `Update` when the new value depends on the old one. It applies the transformation atomically, avoiding lost increments from concurrent callbacks.
 

@@ -3,7 +3,6 @@ title: Quickstart
 description: Build the same interactive counter with Kitex components or retained elements.
 ---
 
-# Build a counter
 
 Use Go **1.26.1+** and an interactive terminal. In an empty directory, create a module:
 
@@ -102,4 +101,4 @@ func main() {
 }
 ```
 
-Here the button and text node are created once. The handler changes that exact text node; it never rebuilds the button. See [Core concepts](./concepts.md) for how both programs reach the same renderer.
+Here the button and text node are created once. The handler changes that exact text node; it never rebuilds the button. See [Core concepts](concepts.md) for how both programs reach the same renderer.

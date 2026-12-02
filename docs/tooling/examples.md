@@ -3,7 +3,6 @@ title: Examples
 description: Find a runnable demo for a control, layout, or application pattern.
 ---
 
-# Run a focused example
 
 From the repository root, run `go run ./examples/button` in an interactive terminal. Each demo is a separate program: change the last path component to explore another topic.
 
@@ -22,4 +21,4 @@ From the repository root, run `go run ./examples/button` in an interactive termi
 KITE_LOG_FILE=/tmp/kite.log KITE_LOG_LEVEL=debug go run ./examples/stage
 ```
 
-Read the log in another terminal while interacting with the demo. `examples/demoutil` shares startup and exit behavior across examples: `SetupLogging` initializes logging from the environment and returns cleanup; `ExitContext` binds configured keys to context cancellation. `ExitBar` and `KitexExitBar` display shortcut hints but do not bind the keys themselves. For geometry and frame timing, use [DevTools](./devtools.md).
+Read the log in another terminal while interacting with the demo. `examples/demoutil` shares startup and exit behavior across examples: `SetupLogging` initializes logging from the environment and returns cleanup; `ExitContext` binds configured keys to context cancellation. `ExitBar` and `KitexExitBar` display shortcut hints but do not bind the keys themselves. For geometry and frame timing, use [DevTools](devtools.md).

@@ -3,7 +3,6 @@ title: DevTools
 description: Inspect layout, record frame timings, and expose component or cache state.
 ---
 
-# Inspect a running application
 
 Install DevTools during development, before entering the engine loop:
 

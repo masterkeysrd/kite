@@ -3,7 +3,6 @@ title: Animation
 description: Animate values and grid tracks using the engine frame clock.
 ---
 
-# Animate a property
 
 An `animation.Tween[T]` maps elapsed time to a value. Easing adjusts progress; an interpolator turns progress into a value between the endpoints. The update callback decides what that value changes.
 

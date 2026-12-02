@@ -3,7 +3,6 @@ title: Styling
 description: Compose sparse styles and respond to interaction and terminal size.
 ---
 
-# Compose a style
 
 Start with `style.S()`. Builders return a **new value**; assign the result or pass it directly to an element. Properties use `Optional[T]` internally: missing and explicitly set to zero are different. Setting `Bold(false)` can override inherited boldness; omitting `Bold` does not.
 
