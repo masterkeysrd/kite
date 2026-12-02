@@ -84,77 +84,84 @@ func TestTableFragmentBuilder_DistributeSpan(t *testing.T) {
 	}
 }
 
-// TestTableFragmentBuilder_GetCellShift verifies the horizontal border-collapse
-// shift logic: when two adjacent cells both have a shared border, the second
-// cell's X coordinate must be reduced by 1 so the border characters overlap.
-// The first cell in any row never gets a shift because the row's own left border
-// is handled by the caller as an initial X inset (matching block-layout insetX).
-func TestTableFragmentBuilder_GetCellShift(t *testing.T) {
-	tableNode := &mockNode{
-		style: &style.Computed{Display: style.DisplayTable},
-	}
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	builder := NewTableFragmentBuilder(tableNode, space)
+// TestComputeCellHorizontalGeometry verifies the horizontal border-collapse
+// geometry calculation for single-span, multi-span, and mixed-border rows.
+func TestComputeCellHorizontalGeometry(t *testing.T) {
+	bordered := &mockTableCellNode{mockNode: mockNode{style: &style.Computed{
+		Display: style.DisplayTableCell,
+		Border:  style.Border{Edges: style.EdgeAll(true)},
+	}}}
+	borderless := &mockTableCellNode{mockNode: mockNode{style: &style.Computed{
+		Display: style.DisplayTableCell,
+	}}}
 
-	t.Run("FirstCell_NoBorders_NoShift", func(t *testing.T) {
-		builder.ResetRow()
-		shift := builder.GetCellShift(0, 1, false, false)
-		if shift != 0 {
-			t.Errorf("expected shift 0 for first cell with no borders, got %d", shift)
+	colWidths := []int{6, 6}
+	overlap := []bool{true}
+
+	t.Run("FirstCell_NoShift", func(t *testing.T) {
+		w, x := computeCellHorizontalGeometry(
+			tableCellGrid{Node: bordered, ColStart: 0, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, []uint8{tableCellEdgeLeft | tableCellEdgeRight, tableCellEdgeLeft | tableCellEdgeRight}, false, false,
+		)
+		if x != 0 || w != 6 {
+			t.Errorf("expected (w=6, x=0), got (w=%d, x=%d)", w, x)
 		}
 	})
 
-	t.Run("FirstCell_WithBorders_NoShift", func(t *testing.T) {
-		// The first cell's left border is handled by the row's initial X inset;
-		// GetCellShift must not add any extra shift for column 0.
-		builder.ResetRow()
-		shift := builder.GetCellShift(0, 1, true, true)
-		if shift != 0 {
-			t.Errorf("expected shift 0 for first cell (row inset handles left border), got %d", shift)
+	t.Run("SecondCell_BothHaveBorders_Collapses", func(t *testing.T) {
+		w, x := computeCellHorizontalGeometry(
+			tableCellGrid{Node: bordered, ColStart: 1, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, []uint8{tableCellEdgeLeft | tableCellEdgeRight, tableCellEdgeLeft | tableCellEdgeRight}, false, false,
+		)
+		if x != 5 || w != 6 {
+			t.Errorf("expected (w=6, x=5), got (w=%d, x=%d)", w, x)
 		}
 	})
 
-	t.Run("SecondCell_BothHaveRightLeftBorder_ShiftOne", func(t *testing.T) {
-		// Cell at col 0 has a right border; cell at col 1 has a left border.
-		// Their shared edge should collapse: GetCellShift must return 1.
-		builder.ResetRow()
-		// Record that col 0 ended with a right border.
-		_ = builder.GetCellShift(0, 1, false, true)
-		// Now ask for the shift of the cell at col 1 with a left border.
-		shift := builder.GetCellShift(1, 1, true, false)
-		if shift != 1 {
-			t.Errorf("expected shift 1 when adjacent cells share a border, got %d", shift)
+	t.Run("SecondCell_NoLeftBorder_ShiftsRightByOne", func(t *testing.T) {
+		// Left neighbor has right border at X=5; borderless right cell must start at X=6.
+		w, x := computeCellHorizontalGeometry(
+			tableCellGrid{Node: borderless, ColStart: 1, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, []uint8{tableCellEdgeLeft | tableCellEdgeRight, 0}, false, false,
+		)
+		if x != 6 || w != 5 {
+			t.Errorf("expected (w=5, x=6), got (w=%d, x=%d)", w, x)
 		}
 	})
 
-	t.Run("SecondCell_NoRightBorderOnFirst_NoShift", func(t *testing.T) {
-		// Cell at col 0 has NO right border: no collapse should occur.
-		builder.ResetRow()
-		_ = builder.GetCellShift(0, 1, false, false)
-		shift := builder.GetCellShift(1, 1, true, false)
-		if shift != 0 {
-			t.Errorf("expected shift 0 when first cell has no right border, got %d", shift)
+	t.Run("BothBorderless_NoOverlapInRow", func(t *testing.T) {
+		rowFlags := []uint8{0, 0}
+		w0, x0 := computeCellHorizontalGeometry(
+			tableCellGrid{Node: borderless, ColStart: 0, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, rowFlags, false, false,
+		)
+		w1, x1 := computeCellHorizontalGeometry(
+			tableCellGrid{Node: borderless, ColStart: 1, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, rowFlags, false, false,
+		)
+		if x0 != 0 || w0 != 6 {
+			t.Errorf("col0 expected (w=6, x=0), got (w=%d, x=%d)", w0, x0)
+		}
+		if x1 != 6 || w1 != 5 {
+			t.Errorf("col1 expected (w=5, x=6), got (w=%d, x=%d)", w1, x1)
 		}
 	})
 
-	t.Run("SecondCell_NoLeftBorderOnSecond_NoShift", func(t *testing.T) {
-		// Cell at col 1 has NO left border: no collapse should occur.
-		builder.ResetRow()
-		_ = builder.GetCellShift(0, 1, false, true)
-		shift := builder.GetCellShift(1, 1, false, false)
-		if shift != 0 {
-			t.Errorf("expected shift 0 when second cell has no left border, got %d", shift)
+	t.Run("BorderlessLeft_BorderedRight_YieldsSharedColumn", func(t *testing.T) {
+		rowFlags := []uint8{0, tableCellEdgeLeft | tableCellEdgeRight}
+		w0, x0 := computeCellHorizontalGeometry(
+			tableCellGrid{Node: borderless, ColStart: 0, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, rowFlags, false, false,
+		)
+		w1, x1 := computeCellHorizontalGeometry(
+			tableCellGrid{Node: bordered, ColStart: 1, ColSpan: 1, RowSpan: 1},
+			colWidths, overlap, rowFlags, false, false,
+		)
+		if x0 != 0 || w0 != 5 {
+			t.Errorf("col0 expected (w=5, x=0), got (w=%d, x=%d)", w0, x0)
 		}
-	})
-
-	t.Run("ResetRow_ClearsState", func(t *testing.T) {
-		// After a ResetRow the right-border tracking is cleared.
-		builder.ResetRow()
-		_ = builder.GetCellShift(0, 1, false, true) // col 0 has right border
-		builder.ResetRow()                          // reset clears tracking
-		shift := builder.GetCellShift(1, 1, true, false)
-		if shift != 0 {
-			t.Errorf("expected shift 0 after ResetRow clears state, got %d", shift)
+		if x1 != 5 || w1 != 6 {
+			t.Errorf("col1 expected (w=6, x=5), got (w=%d, x=%d)", w1, x1)
 		}
 	})
 }

@@ -279,6 +279,9 @@ func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 			if row == nil {
 				continue
 			}
+			if row.Node != nil && row.Node.Style() != nil && row.Node.Style().Display != style.DisplayTableRow {
+				continue
+			}
 			if col < 0 || col >= len(row.Children) {
 				// skip rows that don't have this column
 				continue

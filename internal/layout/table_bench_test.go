@@ -154,3 +154,84 @@ func BenchmarkTableLayout_ShrinkableEllipsis_50x4(b *testing.B) {
 		_ = algo.Layout(nil, table, space)
 	}
 }
+
+func BenchmarkTableLayoutRowSpan(b *testing.B) {
+	linkSiblings := func(nodes []Node) Node {
+		for i := 0; i < len(nodes)-1; i++ {
+			switch n := nodes[i].(type) {
+			case *mockTableCellNode:
+				n.nextSibling = nodes[i+1]
+			case *mockNode:
+				n.nextSibling = nodes[i+1]
+			}
+		}
+		if len(nodes) > 0 {
+			return nodes[0]
+		}
+		return nil
+	}
+
+	borderedStyle := &style.Computed{
+		Display: style.DisplayTableCell,
+		Border:  style.Border{Edges: style.EdgeAll(true)},
+	}
+	inlineStyle := &style.Computed{Display: style.DisplayInline}
+
+	makeCell := func(label string, colSpan, rowSpan int) *mockTableCellNode {
+		return &mockTableCellNode{
+			mockNode: mockNode{
+				style:      borderedStyle,
+				firstChild: &mockTextNode{mockNode: mockNode{style: inlineStyle}, data: label},
+			},
+			colSpan: colSpan,
+			rowSpan: rowSpan,
+		}
+	}
+
+	var rows []Node
+	var cells []*mockTableCellNode
+	for range 20 {
+		q := makeCell("Queue", 2, 1)
+		r := makeCell("Release", 1, 2)
+		bd := makeCell("Build", 1, 1)
+		p := makeCell("Publish", 1, 1)
+		cells = append(cells, q, r, bd, p)
+
+		rows = append(rows,
+			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: q},
+			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings([]Node{r, bd})},
+			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: p},
+		)
+	}
+
+	tbody := &mockNode{
+		style:      &style.Computed{Display: style.DisplayTableRowGroup},
+		firstChild: linkSiblings(rows),
+	}
+	table := &mockNode{
+		style:      &style.Computed{Display: style.DisplayTable, Width: style.Auto},
+		firstChild: tbody,
+	}
+
+	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 500}).ToConstraintSpace()
+	algo := GetAlgorithm(table)
+
+	for b.Loop() {
+		for _, cn := range cells {
+			cn.ClearDirtyLayout()
+			cn.cachedFragment = nil
+			cn.minMaxValid = false
+			cn.blockSizeValid = false
+		}
+		for _, rn := range rows {
+			rn.ClearDirtyLayout()
+			rn.(*mockNode).cachedFragment = nil
+		}
+		tbody.ClearDirtyLayout()
+		tbody.cachedFragment = nil
+		table.ClearDirtyLayout()
+		table.cachedFragment = nil
+
+		_ = algo.Layout(nil, table, space)
+	}
+}

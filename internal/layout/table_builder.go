@@ -30,19 +30,17 @@ type TableFragmentBuilder struct {
 
 	// Overlap tracking
 	lastRowBorderBottom bool
-	lastCellBorderRight map[int]bool // track right border of last cell per column
 }
 
 var tableBuilderPool = sync.Pool{
 	New: func() any {
 		return &TableFragmentBuilder{
-			headers:             make([]Node, 0, 1),
-			bodies:              make([]Node, 0, 1),
-			footers:             make([]Node, 0, 1),
-			colMinMax:           make([]MinMaxSizes, 0, 8),
-			colPercent:          make([]float32, 0, 8),
-			colWidths:           make([]int, 0, 8),
-			lastCellBorderRight: make(map[int]bool),
+			headers:    make([]Node, 0, 1),
+			bodies:     make([]Node, 0, 1),
+			footers:    make([]Node, 0, 1),
+			colMinMax:  make([]MinMaxSizes, 0, 8),
+			colPercent: make([]float32, 0, 8),
+			colWidths:  make([]int, 0, 8),
 		}
 	},
 }
@@ -69,9 +67,6 @@ func AcquireTableFragmentBuilder(node Node, space ConstraintSpace) *TableFragmen
 	b.grid.Reset()
 
 	b.lastRowBorderBottom = hasTopBorder
-	for k := range b.lastCellBorderRight {
-		delete(b.lastCellBorderRight, k)
-	}
 
 	return b
 }
@@ -164,15 +159,7 @@ func (b *TableFragmentBuilder) Sections() []Node {
 func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
 	sections := b.Sections()
 
-	// Flatten rows
-	var rows []Node
-	for _, section := range sections {
-		for row := section.FirstLayoutChild(); row != nil; row = section.NextLayoutSibling(row) {
-			rows = append(rows, row)
-		}
-	}
-
-	b.grid = b.buildTableGrid(rows)
+	b.grid = b.buildTableGrid(sections)
 	b.colMinMax = make([]MinMaxSizes, b.grid.NumCols)
 
 	// First pass: single-column cells
@@ -330,11 +317,6 @@ func (b *TableFragmentBuilder) AdvanceBlockOffset(amount int) {
 
 // -- Overlap Math & Layout --
 
-// ResetRow tracks the start of a new row for horizontal border collapsing.
-func (b *TableFragmentBuilder) ResetRow() {
-	b.lastCellBorderRight = make(map[int]bool)
-}
-
 // AdjustRowOffset handles the -1 Y coordinate adjustment for intersecting row borders.
 func (b *TableFragmentBuilder) AdjustRowOffset(hasTopBorder, hasBottomBorder bool) int {
 	shift := 0
@@ -345,27 +327,14 @@ func (b *TableFragmentBuilder) AdjustRowOffset(hasTopBorder, hasBottomBorder boo
 	return shift
 }
 
-// GetCellShift calculates the -1 X coordinate adjustment for intersecting cell borders
-// and updates the tracking state for the next cell. It is only called for cells after
-// the first one (colStart > 0); the row's own left border is handled by the caller as
-// an initial X inset, not via this shift mechanism.
-func (b *TableFragmentBuilder) GetCellShift(colStart int, colSpan int, hasLeftBorder, hasRightBorder bool) int {
-	shift := 0
-	if colStart > 0 {
-		// Collapse this cell's left border with the previous cell's right border.
-		if b.lastCellBorderRight[colStart-1] && hasLeftBorder {
-			shift = 1
-		}
-	}
-
-	// Update the tracking map for the rightmost column this cell occupies.
-	b.lastCellBorderRight[colStart+colSpan-1] = hasRightBorder
-	return shift
-}
-
 func (b *TableFragmentBuilder) ToFragment() *Fragment {
 	return b.boxBuilder.ToFragment()
 }
+
+const (
+	tableCellEdgeLeft  uint8 = 1 << 0
+	tableCellEdgeRight uint8 = 1 << 1
+)
 
 type tableCellGrid struct {
 	Node     Node
@@ -376,6 +345,7 @@ type tableCellGrid struct {
 
 type tableRowGrid struct {
 	Cells           []tableCellGrid
+	EdgeFlags       []uint8 // per-column edge bitmask (tableCellEdgeLeft / tableCellEdgeRight) when NumCols > 1
 	HasTopBorder    bool
 	HasBottomBorder bool
 }
@@ -405,7 +375,7 @@ func (g *tableGrid) Reset() {
 	g.RightEdgeHasOverlap = false
 }
 
-func (b *TableFragmentBuilder) buildTableGrid(rows []Node) tableGrid {
+func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 	var grid tableGrid
 	occupied := make(map[int]map[int]bool) // row -> col -> true
 
@@ -424,99 +394,135 @@ func (b *TableFragmentBuilder) buildTableGrid(rows []Node) tableGrid {
 	}
 
 	rowIdx := 0
-	for _, rowNode := range rows {
-		row := &tableRowGrid{}
+	for _, section := range sections {
+		sectionStart := rowIdx
+		sectionRows := 0
+		for rowNode := section.FirstLayoutChild(); rowNode != nil; rowNode = section.NextLayoutSibling(rowNode) {
+			sectionRows++
+		}
+		if sectionRows == 0 {
+			continue
+		}
+		sectionEnd := sectionStart + sectionRows
 
-		rowStyle := rowNode.Style()
-		row.HasTopBorder = rowStyle.Border.Edges.Top
-		row.HasBottomBorder = rowStyle.Border.Edges.Bottom
+		for range sectionRows {
+			grid.Rows = append(grid.Rows, &tableRowGrid{})
+		}
 
-		colIdx := 0
-		for cellNode := rowNode.FirstLayoutChild(); cellNode != nil; cellNode = rowNode.NextLayoutSibling(cellNode) {
-			if cellNode.Style().Display != style.DisplayTableCell {
-				continue
-			}
+		// RowSpan is scoped to a single table section.
+		for k := range occupied {
+			delete(occupied, k)
+		}
 
-			cellStyle := cellNode.Style()
-			if cellStyle.Border.Edges.Top {
+		for rowNode := section.FirstLayoutChild(); rowNode != nil; rowNode = section.NextLayoutSibling(rowNode) {
+			row := grid.Rows[rowIdx]
+
+			rowStyle := rowNode.Style()
+			if rowStyle.Border.Edges.Top {
 				row.HasTopBorder = true
 			}
-			if cellStyle.Border.Edges.Bottom {
+			if rowStyle.Border.Edges.Bottom {
 				row.HasBottomBorder = true
 			}
 
-			// Find next free column
-			for isOccupied(rowIdx, colIdx) {
-				colIdx++
-			}
+			colIdx := 0
+			for cellNode := rowNode.FirstLayoutChild(); cellNode != nil; cellNode = rowNode.NextLayoutSibling(cellNode) {
+				if cellNode.Style().Display != style.DisplayTableCell {
+					continue
+				}
 
-			colSpan := getColSpan(cellNode)
-			rowSpan := getRowSpan(cellNode)
+				cellStyle := cellNode.Style()
 
-			row.Cells = append(row.Cells, tableCellGrid{
-				Node:     cellNode,
-				ColStart: colIdx,
-				ColSpan:  colSpan,
-				RowSpan:  rowSpan,
-			})
+				// Find next free column
+				for isOccupied(rowIdx, colIdx) {
+					colIdx++
+				}
 
-			for r := range rowSpan {
-				for c := range colSpan {
-					markOccupied(rowIdx+r, colIdx+c)
+				colSpan := getColSpan(cellNode)
+				rowSpan := min(getRowSpan(cellNode), sectionEnd-rowIdx)
+
+				if cellStyle.Border.Edges.Top {
+					row.HasTopBorder = true
+				}
+				if cellStyle.Border.Edges.Bottom {
+					grid.Rows[rowIdx+rowSpan-1].HasBottomBorder = true
+				}
+
+				row.Cells = append(row.Cells, tableCellGrid{
+					Node:     cellNode,
+					ColStart: colIdx,
+					ColSpan:  colSpan,
+					RowSpan:  rowSpan,
+				})
+
+				for r := range rowSpan {
+					for c := range colSpan {
+						markOccupied(rowIdx+r, colIdx+c)
+					}
+				}
+
+				colIdx += colSpan
+				if colIdx > grid.NumCols {
+					grid.NumCols = colIdx
 				}
 			}
-
-			colIdx += colSpan
-			if colIdx > grid.NumCols {
-				grid.NumCols = colIdx
-			}
+			rowIdx++
 		}
-		grid.Rows = append(grid.Rows, row)
-		rowIdx++
 	}
 
 	// Compute per-column-junction and table-edge border overlaps.
 	// A junction between column j and j+1 has an overlap when any row has a
 	// cell whose rightmost column is j with a right border AND a cell whose
-	// leftmost column is j+1 with a left border.
+	// leftmost column is j+1 with a left border (including cells spanning from
+	// earlier rows via RowSpan).
+	numRows := len(grid.Rows)
 	numCols := grid.NumCols
 	if numCols > 1 {
 		grid.ColJunctionOverlap = make([]bool, numCols-1)
 	}
 	tableComp := b.node.Style()
 
-	// Build a lookup: for each (rowIdx, colStart) → cell border info.
-	type cellBorders struct{ left, right bool }
-	cellBorderMap := make(map[[2]int]cellBorders)
+	var edgeFlags []uint8
+	if numRows > 0 && numCols > 1 {
+		edgeFlags = make([]uint8, numRows*numCols)
+	}
+
 	for ri, row := range grid.Rows {
 		for _, cell := range row.Cells {
 			edges := cell.Node.Style().Border.Edges
-			key := [2]int{ri, cell.ColStart}
-			cellBorderMap[key] = cellBorders{left: edges.Left, right: edges.Right}
-		}
-	}
-
-	// Scan junctions and table edges.
-	for ri, row := range grid.Rows {
-		for _, cell := range row.Cells {
-			info := cellBorderMap[[2]int{ri, cell.ColStart}]
 			rightCol := cell.ColStart + cell.ColSpan - 1
 
 			// Left edge: table left border vs this cell's left border.
-			if cell.ColStart == 0 && tableComp.Border.Edges.Left && info.left {
+			if cell.ColStart == 0 && tableComp.Border.Edges.Left && edges.Left {
 				grid.LeftEdgeHasOverlap = true
 			}
 			// Right edge: table right border vs this cell's right border.
-			if rightCol == numCols-1 && tableComp.Border.Edges.Right && info.right {
+			if rightCol == numCols-1 && tableComp.Border.Edges.Right && edges.Right {
 				grid.RightEdgeHasOverlap = true
 			}
 
-			// Internal junction to the right of this cell.
-			if info.right && rightCol < numCols-1 {
-				// Find the cell that starts at rightCol+1 in the same row.
-				neighbour := cellBorderMap[[2]int{ri, rightCol + 1}]
-				if neighbour.left {
-					grid.ColJunctionOverlap[rightCol] = true
+			if numCols > 1 && (edges.Left || edges.Right) {
+				endR := min(ri+cell.RowSpan, numRows)
+				for r := ri; r < endR; r++ {
+					base := r * numCols
+					if edges.Left {
+						edgeFlags[base+cell.ColStart] |= tableCellEdgeLeft
+					}
+					if edges.Right {
+						edgeFlags[base+rightCol] |= tableCellEdgeRight
+					}
+				}
+			}
+		}
+	}
+
+	if numCols > 1 {
+		for r := range numRows {
+			base := r * numCols
+			grid.Rows[r].EdgeFlags = edgeFlags[base : base+numCols]
+			for j := 0; j < numCols-1; j++ {
+				if (edgeFlags[base+j]&tableCellEdgeRight != 0) && (edgeFlags[base+j+1]&tableCellEdgeLeft != 0) {
+					grid.ColJunctionOverlap[j] = true
 				}
 			}
 		}
