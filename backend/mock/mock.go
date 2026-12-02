@@ -87,7 +87,10 @@ type CursorRecord struct {
 //
 // Backend is safe for concurrent use.
 type Backend struct {
-	mu sync.RWMutex
+	mu                    sync.RWMutex
+	suspended             bool
+	suspends, resumes     int
+	suspendErr, resumeErr error
 
 	width, height int
 
@@ -160,6 +163,52 @@ func NewWithCaps(width, height int, caps backend.Caps) *Backend {
 // Start records the startup call.
 func (b *Backend) Start() error {
 	return nil
+}
+
+var _ backend.Suspender = (*Backend)(nil)
+
+func (b *Backend) Suspend() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.suspends++
+	if b.suspendErr == nil {
+		b.suspended = true
+	}
+	return b.suspendErr
+}
+
+func (b *Backend) Resume() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.resumes++
+	if b.resumeErr == nil {
+		b.suspended = false
+	}
+	return b.resumeErr
+}
+
+func (b *Backend) SetSuspendErrors(suspend, resume error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.suspendErr, b.resumeErr = suspend, resume
+}
+
+func (b *Backend) Suspended() bool {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.suspended
+}
+
+func (b *Backend) SuspendCount() int {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.suspends
+}
+
+func (b *Backend) ResumeCount() int {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.resumes
 }
 
 // BeginFrame allocates a fresh Buffer, records the call, and returns the

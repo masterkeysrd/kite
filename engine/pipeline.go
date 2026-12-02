@@ -208,7 +208,12 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 		e.paintEngine.ResolveBorders(ctx, e.frameBuffer)
 		e.paintEngine.ApplySelection(e.frameBuffer, ctx.Selection)
 
-		e.updateHardwareCursor(e.resolveCursor())
+		cursor := e.resolveCursor()
+		if !e.terminalGate.TryLock() {
+			return
+		}
+		defer e.terminalGate.Unlock()
+		e.updateHardwareCursor(cursor)
 
 		// Bridge to agnostic backend.
 		surface := e.backend.BeginFrame()

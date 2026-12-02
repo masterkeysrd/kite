@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"context"
+	"os/exec"
 
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
@@ -25,6 +26,8 @@ type Cursor interface {
 
 // Terminal exposes the host environment attached to a document.
 type Terminal interface {
+	// ExecProcess suspends the terminal, runs cmd to completion, and resumes rendering.
+	ExecProcess(context.Context, *exec.Cmd) error
 	// Cursor provides hardware cursor control for the current frame.
 	Cursor() Cursor
 	// Clipboard returns the host clipboard provider.

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -621,6 +622,114 @@ func TestTranslateModeReportEvent_UsesReportMode(t *testing.T) {
 	}
 }
 
+func TestSuspendedInputChild(t *testing.T) {
+	if os.Getenv("KITE_TEST_SUSPENDED_INPUT") == "" {
+		return
+	}
+	var key [1]byte
+	if _, err := io.ReadFull(os.Stdin, key[:]); err != nil || key[0] != 'x' {
+		t.Fatalf("child input %q, %v", key, err)
+	}
+}
+
+func TestSuspendResume(t *testing.T) {
+	input, keys := io.Pipe()
+	defer keys.Close()
+	var output bytes.Buffer
+	b, err := New(WithInput(input), WithOutput(&output), WithSize(12, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Suspend() == nil {
+		t.Fatal("suspended before Start")
+	}
+	b.SetMouseMode(backend.MouseSupportClick)
+	if err = b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+	frame := func() {
+		s := b.BeginFrame()
+		s.Set(0, 0, backend.Cell{Content: "Q", Width: 1})
+		if err := b.EndFrame(); err != nil {
+			t.Fatal(err)
+		}
+		barrier := make(chan struct{})
+		b.renderCh <- renderRequest{barrier: barrier}
+		<-barrier
+	}
+	frame()
+	mark := output.Len()
+	if err = b.Suspend(); err != nil {
+		t.Fatal(err)
+	}
+	reset := output.String()[mark:]
+	for _, seq := range []string{ansi.ShowCursor, ansi.ResetModeFocusEvent, ansi.ResetModeAltScreenSaveCursor, ansi.ResetModeBracketedPaste} {
+		if !strings.Contains(reset, seq) {
+			t.Fatalf("missing %q in reset %q", seq, reset)
+		}
+	}
+	mark = output.Len()
+	frame()
+	b.Bell()
+	if output.Len() != mark {
+		t.Fatal("output during suspension")
+	}
+	in, _, _ := b.ExecIO()
+	if _, err = keys.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSuspendedInputChild$")
+	cmd.Env = append(os.Environ(), "KITE_TEST_SUSPENDED_INPUT=1", "GORACE=atexit_sleep_ms=0")
+	cmd.Stdin = in
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("child reading handed-off input: %v", err)
+	}
+	b.NotifyResize(13, 5)
+	if err = b.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	restored := output.String()[mark:]
+	for _, seq := range []string{ansi.HideCursor, ansi.SetModeFocusEvent, ansi.SetModeAltScreenSaveCursor, ansi.SetModeBracketedPaste} {
+		if !strings.Contains(restored, seq) {
+			t.Fatalf("missing %q in restored %q", seq, restored)
+		}
+	}
+	mark = output.Len()
+	frame()
+	if !strings.Contains(output.String()[mark:], "Q") {
+		t.Fatal("unchanged content not repainted")
+	}
+	if _, err = keys.Write([]byte("z")); err != nil {
+		t.Fatal(err)
+	}
+	seenSize, seenKey := false, false
+	deadline := time.After(2 * time.Second)
+	for !seenSize || !seenKey {
+		select {
+		case ev := <-b.Events():
+			switch v := ev.(type) {
+			case *backend.RawResizeEvent:
+				seenSize = v.Width == 13 && v.Height == 5
+			case *backend.RawKeyEvent:
+				seenKey = v.Code == 'z'
+			}
+		case <-deadline:
+			t.Fatal("missing resumed input or resize")
+		}
+	}
+	if err := b.Suspend(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	b.Restore()
+	if b.Resume() == nil {
+		t.Fatal("resumed restored backend")
+	}
+}
+
 func TestCustomSession(t *testing.T) {
 	t.Setenv(ansi.ProgramResumeTokenEnv, "host-token")
 	t.Setenv("TMUX", "")
@@ -840,5 +949,106 @@ func TestCustomConsole_InitialSizeVsNotifyResizeOverride(t *testing.T) {
 	}
 	if ws, err := c.GetWinsize(); err != nil || ws.Col != 132 || ws.Row != 42 {
 		t.Fatalf("overridden GetWinsize() = (%+v, %v), want (132x42, nil)", ws, err)
+	}
+}
+
+func TestInlineSuspendResume_NoGhostFrame(t *testing.T) {
+	input, writer := io.Pipe()
+	defer writer.Close()
+	var out bytes.Buffer
+
+	b, err := New(
+		WithInput(input),
+		WithOutput(&out),
+		WithEnviron([]string{"TERM=xterm-256color"}),
+		WithSize(30, 8),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.SetInline(true)
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+
+	// Paint an initial 2-line inline frame.
+	f1 := b.BeginFrame()
+	for x, ch := range "OLD-INLINE-ROW-1" {
+		f1.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
+	}
+	for x, ch := range "OLD-INLINE-ROW-2" {
+		f1.Set(x, 1, backend.Cell{Content: string(ch), Width: 1})
+	}
+	if err := b.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := b.Suspend(); err != nil {
+		t.Fatalf("Suspend() error = %v", err)
+	}
+	if h := b.screen.Height(); h != 0 {
+		t.Fatalf("inline screen height after Suspend = %d, want 0", h)
+	}
+
+	// Capture everything written during Resume() alone — it must NOT replay the old inline frame.
+	out.Reset()
+	if err := b.Resume(); err != nil {
+		t.Fatalf("Resume() error = %v", err)
+	}
+	resumeOut := out.String()
+	if strings.Contains(resumeOut, "OLD-INLINE-ROW-1") || strings.Contains(resumeOut, "OLD-INLINE-ROW-2") {
+		t.Fatalf("Resume() painted stale inline ghost frame: %q", resumeOut)
+	}
+
+	// Paint one fresh post-exec frame and verify it appears exactly once.
+	f2 := b.BeginFrame()
+	for x, ch := range "FRESH-AFTER-EXEC" {
+		f2.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
+	}
+	if err := b.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	b.Restore()
+
+	if count := strings.Count(out.String(), "FRESH-AFTER-EXEC"); count != 1 {
+		t.Fatalf("expected FRESH-AFTER-EXEC to be painted once after resume, got %d in %q", count, out.String())
+	}
+}
+
+func TestRestoreWhileSuspended_RestoresTitleAndClearsResume(t *testing.T) {
+	input, writer := io.Pipe()
+	defer writer.Close()
+	var out bytes.Buffer
+
+	b, err := New(
+		WithInput(input),
+		WithOutput(&out),
+		WithEnviron([]string{"TERM=xterm-256color", ansi.ProgramResumeTokenEnv + "=tok123"}),
+		WithSize(40, 10),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Suspend(); err != nil {
+		t.Fatalf("Suspend() error = %v", err)
+	}
+
+	out.Reset()
+	b.SetProgramResume(nil)
+	b.Restore()
+
+	got := out.String()
+	if !strings.Contains(got, "\x1b]7577;") || !strings.Contains(got, "clear=1") {
+		t.Fatalf("expected OSC 7577 clear sequence while suspended, got %q", got)
+	}
+	if !strings.Contains(got, ansi.WindowOp(23, 0)) {
+		t.Fatalf("expected window title stack pop on Restore while suspended, got %q", got)
+	}
+	if !strings.Contains(got, ansi.ResetModeFocusEvent) {
+		t.Fatalf("expected focus mode reset on Restore while suspended, got %q", got)
 	}
 }

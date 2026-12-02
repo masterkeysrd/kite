@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package uv
 
@@ -9,14 +9,8 @@ import (
 	"github.com/muesli/cancelreader"
 )
 
-func (c *customConsole) prepareInput() error {
-	f, ok := c.input.(*os.File)
-	if !ok {
-		return nil
-	}
-	// On Windows, cancelreader.NewReader(os.Stdin) opens CONIN$ unconditionally
-	// even when stdin is a redirected pipe. Only wrap real terminals.
-	if term.IsTerminal(f.Fd()) && c.tty == nil {
+func (c *customConsole) prepareInput(f *os.File) error {
+	if term.IsTerminal(f.Fd()) {
 		var err error
 		c.fileReader, err = cancelreader.NewReader(f)
 		return err

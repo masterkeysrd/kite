@@ -72,6 +72,22 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 Use `doc.Terminal()` rather than writing terminal escapes into standard output. `Cursor()` controls the hardware cursor, `Clipboard()` transfers data, `Window()` exposes window information, and `Scheduler()` provides scheduled work. Call `SetTitle(title)` or `Bell()` for simple notifications. `SetProgressBar(state, percentage)`, `SetProgramStatus(status)`, and `SetProgramResume(resume)` publish richer state on supporting terminals. Do not rely on host integration as the only way to show an important message.
 
+## Running an interactive command
+
+`ExecProcess` lends the terminal to a child and waits for it to exit. Call it from an event handler or a background goroutine. For example, to edit a file with an editor executable selected by the user:
+
+```go
+func edit(ctx context.Context, term terminal.Terminal, path string) error {
+    editor := os.Getenv("EDITOR")
+    if editor == "" {
+        editor = "vi"
+    }
+    return term.ExecProcess(ctx, exec.Command(editor, path))
+}
+```
+
+Kite restores cooked input and the normal screen for the child, then resumes the UI and repaints it even if the command fails. Unset command streams inherit the session streams; explicit streams are preserved. Cancel `ctx` to terminate the child. Concurrent calls return `engine.ErrExecBusy`. The backend must implement the optional `backend.Suspender` interface (`Suspend` and `Resume`); otherwise the call returns `engine.ErrExecUnsupported`, as on the browser backend. In Kitex, obtain the terminal using the getter returned by `UseTerminal()`.
+
 ## Shutdown
 
 Pass a cancellable context to `app.Run(ctx)` so the engine can stop and restore the terminal. A frame-loop panic is logged, the terminal is restored, and the panic propagates: restoration is not error suppression. Avoid exiting the process directly from an event callback, which bypasses deferred cleanup.

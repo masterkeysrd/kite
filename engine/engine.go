@@ -190,6 +190,9 @@ type Engine struct {
 	diffMaps  []map[render.Object]struct{}
 	diffDepth int
 
+	executing             atomic.Bool
+	repaintAfterExec      atomic.Bool
+	terminalGate          sync.Mutex
 	backendLifecycleMu    sync.Mutex
 	closeOnce             sync.Once // protects Stop
 	closeCh               chan struct{}
@@ -765,6 +768,12 @@ func hitTestFragment(frag *layout.Fragment, p geom.Point) render.Object {
 //
 // Frame must be called from the main goroutine.
 func (e *Engine) Frame() {
+	if e.executing.Load() {
+		return
+	}
+	if e.repaintAfterExec.Swap(false) {
+		e.renderView.MarkDirty(render.DirtyPaint)
+	}
 	defer e.recoverFrame()
 
 	e.cursor = e.pendingCursor
@@ -1312,6 +1321,9 @@ func (e *Engine) Stop() {
 			e.backendLifecycleMu.Lock()
 			defer e.backendLifecycleMu.Unlock()
 
+			if e.caps.ProgramResume && e.hasProgramResume.Swap(false) && !e.preserveProgramResume.Load() {
+				e.backend.SetProgramResume(nil)
+			}
 			e.backend.Restore()
 		}()
 
@@ -1326,9 +1338,6 @@ func (e *Engine) Stop() {
 		close(e.closeCh)
 		promise.ClearSchedulerIf(e.scheduler)
 		e.scheduler.stop(e.shutdownTimeout)
-		if e.caps.ProgramResume && e.hasProgramResume.Swap(false) && !e.preserveProgramResume.Load() {
-			e.backend.SetProgramResume(nil)
-		}
 	})
 }
 
@@ -1366,22 +1375,41 @@ func (e *Engine) Run(ctx context.Context) error {
 	input := e.backend.Events()
 
 	for {
+		var events <-chan backend.RawEvent
+		poll := !e.executing.Load() && e.terminalGate.TryLock()
+		if poll {
+			events = input
+		}
+		tick := false
 		select {
 		case <-ctx.Done():
+			if poll {
+				e.terminalGate.Unlock()
+			}
 			e.preserveProgramResume.Store(true)
 			return ctx.Err()
 		case <-e.closeCh:
+			if poll {
+				e.terminalGate.Unlock()
+			}
 			return nil
-		case raw, ok := <-input:
+		case raw, ok := <-events:
 			if !ok {
+				e.terminalGate.Unlock()
 				e.preserveProgramResume.Store(true)
 				return nil
 			}
 			e.eventBuffer = append(e.eventBuffer, raw)
 			eventsCounter++
 		case <-ticker.C:
+			tick = true
+		}
+		if poll {
+			e.terminalGate.Unlock()
+		}
+		if tick && !e.executing.Load() {
 			e.drainEvents()
-			if e.shouldRunFrame() {
+			if e.shouldRunFrame() || e.repaintAfterExec.Load() {
 				e.Frame()
 			}
 		}

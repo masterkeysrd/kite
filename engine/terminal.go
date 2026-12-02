@@ -2,9 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"os"
+	"os/exec"
 	"sync"
 	"time"
 
+	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/internal/collections"
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/terminal"
@@ -17,6 +21,109 @@ type TerminalProxy struct {
 }
 
 var _ terminal.Terminal = (*TerminalProxy)(nil)
+
+// ErrExecUnsupported is returned by ExecProcess when the active backend does
+// not implement backend.Suspender.
+var ErrExecUnsupported = errors.New("terminal backend does not support process suspension")
+
+// ErrExecBusy is returned by ExecProcess when another subprocess already owns
+// the terminal.
+var ErrExecBusy = errors.New("terminal already has an active subprocess")
+
+// ExecProcess hands off the terminal to cmd until it exits, then resumes rendering.
+func (tp *TerminalProxy) ExecProcess(ctx context.Context, cmd *exec.Cmd) error {
+	return tp.e.ExecProcess(ctx, cmd)
+}
+
+// ExecProcess suspends the terminal backend, runs cmd to completion (inheriting
+// unset stdio streams from the backend), and resumes rendering with a full
+// repaint. Safe to call from event handlers or background goroutines.
+func (e *Engine) ExecProcess(ctx context.Context, cmd *exec.Cmd) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s, ok := e.backend.(backend.Suspender)
+	if !ok {
+		return ErrExecUnsupported
+	}
+	if cmd == nil {
+		return errors.New("nil subprocess command")
+	}
+	if !e.executing.CompareAndSwap(false, true) {
+		return ErrExecBusy
+	}
+	defer e.executing.Store(false)
+
+	e.backendLifecycleMu.Lock()
+	defer e.backendLifecycleMu.Unlock()
+	e.terminalGate.Lock()
+	defer e.terminalGate.Unlock()
+	select {
+	case <-e.closeCh:
+		return errors.New("terminal is closed")
+	default:
+	}
+	if err := s.Suspend(); err != nil {
+		return err
+	}
+	defer func() {
+		select {
+		case <-e.closeCh:
+			return
+		default:
+		}
+		if resumeErr := s.Resume(); resumeErr != nil {
+			err = errors.Join(err, resumeErr)
+		}
+		e.repaintAfterExec.Store(true)
+		e.RequestFrame()
+	}()
+
+	if streams, ok := e.backend.(backend.ProcessStreams); ok {
+		in, out, stderr := streams.ExecIO()
+		if cmd.Stdin == nil {
+			cmd.Stdin = in
+		}
+		if cmd.Stdout == nil {
+			cmd.Stdout = out
+		}
+		if cmd.Stderr == nil {
+			cmd.Stderr = stderr
+		}
+	}
+	if cmd.Stdin == nil {
+		cmd.Stdin = os.Stdin
+	}
+	if cmd.Stdout == nil {
+		cmd.Stdout = os.Stdout
+	}
+	if cmd.Stderr == nil {
+		cmd.Stderr = os.Stderr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	process := cmd.Process
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-e.closeCh:
+		case <-done:
+			return
+		}
+		_ = process.Kill()
+	}()
+	err = cmd.Wait()
+	close(done)
+	if ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err)
+	}
+	return err
+}
 
 var _ terminal.Window = (*Engine)(nil)
 

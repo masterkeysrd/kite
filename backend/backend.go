@@ -113,6 +113,20 @@ type FrameInserter interface {
 	InsertAboveForFrame(buf *Buffer)
 }
 
+// Suspender is an optional backend capability for temporarily releasing the
+// terminal to an interactive subprocess (such as an external editor) and
+// restoring UI rendering afterward without closing Events.
+type Suspender interface {
+	Suspend() error
+	Resume() error
+}
+
+// ProcessStreams is an optional backend capability exposing the underlying
+// input/output streams to inherit when launching a subprocess via ExecProcess.
+type ProcessStreams interface {
+	ExecIO() (io.Reader, io.Writer, io.Writer)
+}
+
 type ProgressBarState = terminal.ProgressBarState
 
 const (

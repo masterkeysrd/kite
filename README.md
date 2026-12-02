@@ -12,6 +12,7 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 
 - Lay out text, buttons, inputs, and tables in terminal cells with Flexbox or Grid. Style interactive states such as `:hover` and `:focus` separately.
 - Handle keyboard and mouse input through capture, target, and bubble phases. Focus navigation, scrolling, and text editing work on the same DOM tree.
+- Run an [interactive editor, pager, or shell](docs/core/backends-and-terminal.md#running-an-interactive-command) with `ExecProcess`, then resume the TUI.
 - Update individual nodes directly or describe the UI as a function of state with Kitex. Both use the same rendering pipeline and headless test backend.
 
 The [documentation homepage](website/src/content/docs/index.mdx) pairs Go snippets with four interactive browser demos. The Learn Kite tutorial adds six live task manager examples. See [Preview the documentation](CONTRIBUTING.md#preview-the-documentation) to run them locally.

@@ -1,11 +1,13 @@
 package uv
 
 import (
+	"errors"
 	"io"
 	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/term"
@@ -49,6 +51,8 @@ type customConsole struct {
 	initialSize      geom.Size
 	overrideSize     atomic.Pointer[geom.Size]
 	fileReader       cancelreader.CancelReader
+	relayInput       *os.File
+	relayDone        chan struct{}
 	rawMu            sync.Mutex
 	rawState         *term.State
 	writeMu          sync.Mutex
@@ -90,7 +94,7 @@ func newCustomConsole(o consoleOptions) *customConsole {
 }
 
 func (c *customConsole) interruptInput() {
-	if c.fileReader != nil && c.fileReader.Cancel() {
+	if c.fileReader != nil && c.fileReader.Cancel() && c.relayInput == nil {
 		return
 	}
 	if closer, ok := c.input.(io.Closer); ok && c.input != os.Stdin {
@@ -98,8 +102,68 @@ func (c *customConsole) interruptInput() {
 	}
 }
 
+func (c *customConsole) startSession() error {
+	c.inputDone = make(chan struct{})
+	c.inputEndOnce = sync.Once{}
+	c.pendingReadError = nil
+	if c.relayInput != nil {
+		return c.prepareInput(c.relayInput)
+	}
+	if f, ok := c.input.(*os.File); ok {
+		return c.prepareInput(f)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	c.relayInput = r
+	c.relayDone = make(chan struct{})
+	go func() {
+		defer close(c.relayDone)
+		defer w.Close()
+		_, _ = io.Copy(w, c.input)
+	}()
+	return c.prepareInput(r)
+}
+
+func (c *customConsole) pauseInput() error {
+	if c.fileReader != nil {
+		if !c.fileReader.Cancel() {
+			return errors.New("uv: input reader cannot be interrupted")
+		}
+		return nil
+	}
+	if c.relayInput != nil {
+		return c.relayInput.SetReadDeadline(time.Now())
+	}
+	if c.inTTY == nil {
+		if f, ok := c.input.(*os.File); ok {
+			if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+				return nil
+			}
+			return f.SetReadDeadline(time.Now())
+		}
+	}
+	return nil
+}
+
+func (c *customConsole) endSession() {
+	if c.fileReader != nil {
+		_ = c.fileReader.Close()
+		c.fileReader = nil
+	}
+	if c.relayInput != nil {
+		_ = c.relayInput.SetReadDeadline(time.Time{})
+	} else if f, ok := c.input.(*os.File); ok {
+		_ = f.SetReadDeadline(time.Time{})
+	}
+}
+
 func (c *customConsole) Read(p []byte) (int, error) {
 	r := c.input
+	if c.relayInput != nil {
+		r = c.relayInput
+	}
 	if c.fileReader != nil {
 		r = c.fileReader
 	}
@@ -126,7 +190,12 @@ func (c *customConsole) Write(p []byte) (int, error) {
 	return c.output.Write(p)
 }
 
-func (c *customConsole) Reader() io.Reader { return c }
+func (c *customConsole) Reader() io.Reader {
+	if c.tty != nil && c.fileReader == nil {
+		return c.tty.Reader()
+	}
+	return c
+}
 
 func (c *customConsole) Writer() io.Writer { return c }
 

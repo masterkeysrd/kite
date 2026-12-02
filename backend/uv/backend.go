@@ -3,6 +3,7 @@ package uv
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
@@ -37,6 +38,7 @@ type cursorRecord struct {
 
 // renderRequest orders terminal operations on the render goroutine.
 type renderRequest struct {
+	barrier      chan struct{}
 	buffer       *backend.Buffer
 	cursor       cursorRecord
 	insertAbove  *backend.Buffer
@@ -51,6 +53,11 @@ type renderRequest struct {
 // Buffer to the TerminalScreen and signals the render goroutine to diff
 // and flush.
 type Backend struct {
+	lifecycleMu  sync.Mutex
+	outputMu     sync.RWMutex
+	suspended    atomic.Bool
+	eventsClosed atomic.Bool
+	pauseCh      chan struct{}
 	custom       *customConsole
 	environ      []string
 	resizeMu     sync.RWMutex
@@ -161,13 +168,13 @@ func New(options ...Option) (*Backend, error) {
 		}
 	}
 	var console uv.Console
-	var custom *customConsole
+	custom := newCustomConsole(cfg)
 	var output io.Writer
-	if customOptions {
-		custom = newCustomConsole(cfg)
+	if customOptions || custom.inTTY != nil || custom.outTTY != nil {
 		console = custom
 		output = custom.output
 	} else {
+		custom = nil
 		console = uv.DefaultConsole()
 		output = console.Writer()
 	}
@@ -267,6 +274,8 @@ var _ backend.MouseModeSetter = (*Backend)(nil)
 
 // SetMouseMode selects the mouse events reported by the terminal.
 func (b *Backend) SetMouseMode(mode backend.MouseSupport) {
+	b.block.Lock()
+	defer b.block.Unlock()
 	if b.screen == nil {
 		return
 	}
@@ -293,9 +302,15 @@ func (b *Backend) SetInline(inline bool) {
 
 // Start enters alt-screen, enables raw mode, and starts the render goroutine.
 func (b *Backend) Start() error {
+	b.lifecycleMu.Lock()
+	defer b.lifecycleMu.Unlock()
+	if b.started.Load() || b.stopped.Load() {
+		return fmt.Errorf("uv: backend already started or stopped")
+	}
+	b.pauseCh = make(chan struct{})
 	if err := b.startInput(); err != nil {
 		if b.custom != nil {
-			b.Restore()
+			b.restore()
 		}
 		return err
 	}
@@ -353,7 +368,7 @@ func (b *Backend) startInput() error {
 	if b.custom == nil {
 		return b.terminal.Start()
 	}
-	if err := b.custom.prepareInput(); err != nil {
+	if err := b.custom.startSession(); err != nil {
 		return err
 	}
 	if b.custom.inTTY != nil {
@@ -377,6 +392,115 @@ func (b *Backend) startInput() error {
 		_ = reader.StreamEvents(context.Background(), events)
 	})
 	return nil
+}
+
+var _ backend.Suspender = (*Backend)(nil)
+var _ backend.ProcessStreams = (*Backend)(nil)
+
+func (b *Backend) ExecIO() (io.Reader, io.Writer, io.Writer) {
+	if b.custom == nil {
+		return os.Stdin, os.Stdout, os.Stderr
+	}
+	in := b.custom.input
+	if b.custom.relayInput != nil {
+		in = b.custom.relayInput
+	}
+	if b.custom.output == os.Stdout {
+		return in, os.Stdout, os.Stderr
+	}
+	return in, b.custom.output, b.custom.output
+}
+
+func (b *Backend) Suspend() error {
+	b.lifecycleMu.Lock()
+	defer b.lifecycleMu.Unlock()
+	if !b.started.Load() || b.stopped.Load() || b.eventsClosed.Load() {
+		return fmt.Errorf("uv: backend is not running")
+	}
+	if b.suspended.Load() {
+		return nil
+	}
+	barrier := make(chan struct{})
+	b.renderCh <- renderRequest{barrier: barrier}
+	<-barrier
+	b.block.Lock()
+	if b.inline && b.screen != nil && b.screen.Height() > 0 {
+		w := b.renderDimensions().Width
+		if w <= 0 {
+			w = b.screen.Width()
+		}
+		b.resizeScreen(w, 0)
+		b.renderScreen()
+		_ = b.flushScreen()
+		b.lastInlineBuf = nil
+		b.lastInlineCursor = cursorRecord{}
+	}
+	b.block.Unlock()
+	b.suspended.Store(true)
+	b.outputMu.Lock()
+	b.outputMu.Unlock()
+	if b.custom != nil {
+		if err := b.custom.pauseInput(); err != nil {
+			b.suspended.Store(false)
+			return err
+		}
+	}
+	close(b.pauseCh)
+	b.wg.Wait()
+	b.block.Lock()
+	err := b.terminal.Stop()
+	_ = b.terminal.Wait()
+	if b.custom != nil {
+		b.custom.endSession()
+	}
+	_, resetErr := b.terminal.Write([]byte(ansi.ResetModeFocusEvent + ansi.ShowCursor))
+	b.block.Unlock()
+	if err = errors.Join(err, resetErr); err != nil {
+		return errors.Join(err, b.resume())
+	}
+	return nil
+}
+
+func (b *Backend) Resume() error {
+	b.lifecycleMu.Lock()
+	defer b.lifecycleMu.Unlock()
+	return b.resume()
+}
+
+func (b *Backend) resume() error {
+	if !b.started.Load() || b.stopped.Load() || b.eventsClosed.Load() {
+		return fmt.Errorf("uv: backend is not running")
+	}
+	if !b.suspended.Load() {
+		return nil
+	}
+	b.pauseCh = make(chan struct{})
+	b.block.Lock()
+	b.screen.HideCursor()
+	err := b.startInput()
+	if err == nil {
+		b.lastPaintedCursor = cursorRecord{}
+		b.lastInlineBuf, b.inlineRenderer = nil, nil
+		b.inlineResized = true
+		b.screen.Resize(b.screen.Width(), b.screen.Height())
+	}
+	b.block.Unlock()
+	if err != nil {
+		return err
+	}
+	_, err = b.terminal.Write([]byte(ansi.SetModeFocusEvent))
+	if w, h, sizeErr := b.terminal.GetSize(); sizeErr == nil && b.Size() != (geom.Size{Width: w, Height: h}) {
+		b.resizeMu.Lock()
+		select {
+		case <-b.resizeCh:
+		default:
+		}
+		b.resizeCh <- geom.Size{Width: w, Height: h}
+		b.resizeMu.Unlock()
+	}
+	b.suspended.Store(false)
+	b.wg.Go(b.loopEvents)
+	return err
 }
 
 // BeginFrame allocates a fresh Buffer for the current terminal size.
@@ -429,19 +553,28 @@ func (b *Backend) stopRenderLoop() {
 }
 
 func (b *Backend) Restore() {
+	b.lifecycleMu.Lock()
+	defer b.lifecycleMu.Unlock()
+	b.restore()
+}
+
+func (b *Backend) restore() {
 	b.stopRenderLoop()
 
 	if b.stopped.Swap(true) {
 		return
 	}
+	wasSuspended := b.suspended.Swap(false)
 	close(b.stopCh)
-	_ = b.terminal.Stop()
+	if !wasSuspended {
+		_ = b.terminal.Stop()
+	}
 
 	// Restore window title from terminal stack.
 	b.writeRaw(ansi.WindowOp(23, 0))
 	// Disable focus events reporting.
 	b.writeRaw(ansi.ResetModeFocusEvent)
-	if !b.inline {
+	if !b.inline && !wasSuspended {
 		b.screen.ExitAltScreen()
 	}
 	b.screen.ShowCursor()
@@ -451,10 +584,18 @@ func (b *Backend) Restore() {
 	}
 	if b.custom != nil {
 		b.custom.interruptInput()
+		if b.custom.relayInput != nil && b.custom.fileReader == nil {
+			_ = b.custom.relayInput.Close()
+		}
 	}
 	b.wg.Wait()
+	b.closeEvents()
 	if b.custom != nil {
 		_ = b.terminal.Wait()
+		if b.custom.relayDone != nil {
+			_ = b.custom.relayInput.Close()
+			<-b.custom.relayDone
+		}
 		if b.custom.fileReader != nil {
 			_ = b.custom.fileReader.Close()
 		}
@@ -463,8 +604,13 @@ func (b *Backend) Restore() {
 
 // Stop closes the render goroutine gracefully and calls Restore.
 func (b *Backend) Stop() {
-	b.stopRenderLoop()
 	b.Restore()
+}
+
+func (b *Backend) closeEvents() {
+	if !b.eventsClosed.Swap(true) {
+		close(b.eventCh)
+	}
 }
 
 // Events returns the terminal event channel.
@@ -526,7 +672,25 @@ func (b *Backend) writeRaw(s string) {
 	b.Write([]byte(s))
 }
 
+func (b *Backend) writeControl(s string) {
+	b.outputMu.RLock()
+	defer b.outputMu.RUnlock()
+	if b.terminal != nil {
+		_, _ = b.terminal.Write([]byte(s))
+		return
+	}
+	if b.screen != nil {
+		_, _ = b.screen.WriteString(s)
+		_ = b.screen.Flush()
+	}
+}
+
 func (b *Backend) Write(p []byte) (n int, err error) {
+	b.outputMu.RLock()
+	defer b.outputMu.RUnlock()
+	if b.suspended.Load() {
+		return 0, fmt.Errorf("uv: terminal suspended")
+	}
 	if kitelog.Enabled(slog.LevelDebug) {
 		s := strings.ReplaceAll(string(p), "\x1b", "\\x1b")
 		kitelog.Debug("UV TRACING: ", "message", fmt.Sprintf("output: %q", s))
@@ -562,10 +726,14 @@ func (b *Backend) SetCursorShape(s backend.CursorShape) {
 }
 
 func (b *Backend) SetTitle(s string) {
+	b.block.Lock()
+	defer b.block.Unlock()
 	b.screen.SetWindowTitle(s)
 }
 
 func (b *Backend) Title() string {
+	b.block.Lock()
+	defer b.block.Unlock()
 	return b.screen.WindowTitle()
 }
 
@@ -574,6 +742,8 @@ func (b *Backend) Bell() {
 }
 
 func (b *Backend) SetProgressBar(state backend.ProgressBarState, percentage int) {
+	b.block.Lock()
+	defer b.block.Unlock()
 	var uvState uv.ProgressBarState
 	switch state {
 	case terminal.ProgressBarHide:
@@ -591,6 +761,8 @@ func (b *Backend) SetProgressBar(state backend.ProgressBarState, percentage int)
 }
 
 func (b *Backend) SetProgramStatus(status *terminal.ProgramStatus) {
+	b.block.Lock()
+	defer b.block.Unlock()
 	if status == nil {
 		b.screen.SetProgramStatus(nil)
 		return
@@ -612,16 +784,16 @@ func (b *Backend) SetProgramResume(resume *terminal.ProgramResume) {
 	if b.resumeToken == "" {
 		return
 	}
-	var seq string
 	if resume == nil {
-		seq = ansi.ClearProgramResume(b.resumeToken, os.Getpid(), time.Now())
-	} else {
-		seq = ansi.SetProgramResume(b.resumeToken, os.Getpid(), time.Now(), ansi.ProgramResume{
-			Args: resume.Args,
-			Dir:  resume.Dir,
-		})
+		if seq := ansi.ClearProgramResume(b.resumeToken, os.Getpid(), time.Now()); seq != "" {
+			b.writeControl(seq)
+		}
+		return
 	}
-	if seq != "" {
+	if seq := ansi.SetProgramResume(b.resumeToken, os.Getpid(), time.Now(), ansi.ProgramResume{
+		Args: resume.Args,
+		Dir:  resume.Dir,
+	}); seq != "" {
 		b.writeRaw(seq)
 	}
 }
@@ -718,6 +890,13 @@ func (b *Backend) renderLoop() {
 			if !ok {
 				return
 			}
+		}
+		if req.barrier != nil {
+			close(req.barrier)
+			continue
+		}
+		if b.suspended.Load() {
+			continue
 		}
 		size := req.size
 		if b.inline {
@@ -907,7 +1086,11 @@ func (b *Backend) loopEvents() {
 		if b.streamEvents == nil {
 			inputDone = b.custom.inputDone
 		}
-		defer close(b.eventCh)
+		defer func() {
+			if !b.suspended.Load() {
+				b.closeEvents()
+			}
+		}()
 	}
 	events := b.terminal.Events()
 	if b.streamEvents != nil {
@@ -920,6 +1103,8 @@ func (b *Backend) loopEvents() {
 	for {
 		var ev uv.Event
 		select {
+		case <-b.pauseCh:
+			return
 		case <-b.stopCh:
 			return
 		case <-inputDone:
@@ -953,6 +1138,8 @@ func (b *Backend) loopEvents() {
 		if KiteEv != nil {
 			select {
 			case b.eventCh <- KiteEv:
+			case <-b.pauseCh:
+				return
 			case <-inputDone:
 				return
 			case <-b.stopCh:

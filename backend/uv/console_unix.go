@@ -9,11 +9,7 @@ import (
 	"github.com/muesli/cancelreader"
 )
 
-func (c *customConsole) prepareInput() error {
-	f, ok := c.input.(*os.File)
-	if !ok {
-		return nil
-	}
+func (c *customConsole) prepareInput(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err
