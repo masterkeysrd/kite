@@ -107,6 +107,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | Concern | Primary File(s) |
 |---|---|
 | **Root `kite` facade, engine aliases, and constructor options** | `kite.go`, `doc.go`, `kite_test.go` |
+| **Runnable GoDoc examples** | `example_test.go`, `style/example_test.go`, `element/example_test.go`, `extras/kitex/example_test.go`, `testenv/example_test.go`, `promise/example_test.go` |
 | **DOM tree structure & node lifecycle** | `internal/dom/node.go`, `internal/dom/element.go`, `dom/interfaces.go` |
 | **DOM document & factory methods** | `internal/dom/document.go`, `dom/api.go` |
 | **UA shadow subtree primitives** | `internal/dom/ua.go` (ADR-009) |
