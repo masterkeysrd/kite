@@ -269,7 +269,6 @@ var learnInteractiveDemo = kitex.FC("LearnInteractiveDemo", func(_ kitex.NoProps
 // Step 3: Validated Add Task form (extras/form + kitex.Form)
 var learnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 	tasks, setTasks := kitex.UseState(defaultTasks())
-	draftKey, setDraftKey := kitex.UseState(0)
 
 	f := form.Use(form.Options[taskItem]{
 		Validate: func(v taskItem) map[string]string {
@@ -285,7 +284,7 @@ var learnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 		setTasks.Update(func(b taskBoard) taskBoard {
 			return append(slices.Clone(b), v)
 		})
-		setDraftKey.Update(func(n int) int { return n + 1 })
+		f.Reset()
 		return nil
 	}
 
@@ -302,7 +301,7 @@ var learnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 		mutedTextStyle,
 		kitex.Form(
 			kitex.FormProps{
-				Key:      strconv.Itoa(draftKey()),
+				Ref:      f.Ref,
 				OnSubmit: f.HandleSubmit(saveTask),
 				Style: style.S().
 					Display(style.DisplayFlex).

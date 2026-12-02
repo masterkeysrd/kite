@@ -10,9 +10,10 @@ import (
 // RadioGroupElement manages a set of RadioElements and ensures only one is selected at a time.
 type RadioGroupElement struct {
 	elementBase[RadioGroupElement]
-	value    string
-	onChange func(string)
-	disabled bool
+	initialValue string
+	value        string
+	onChange     func(string)
+	disabled     bool
 }
 
 var (
@@ -38,6 +39,11 @@ func RadioGroup(children ...any) *RadioGroupElement {
 // Value returns the currently selected value in the group.
 func (rg *RadioGroupElement) Value() string {
 	return rg.value
+}
+
+func (rg *RadioGroupElement) DefaultValue(value string) *RadioGroupElement {
+	rg.initialValue = value
+	return rg.SetValue(value)
 }
 
 // SetValue updates the selected value and synchronizes all child radio buttons.

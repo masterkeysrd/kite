@@ -162,10 +162,6 @@ var Button ContainerTag[ButtonProps] = func(props ButtonProps, children ...Node)
 	}, 1)
 }
 
-func checkboxInstantiate(doc dom.Document) dom.Node {
-	return element.NewCheckbox(doc, false)
-}
-
 func checkboxUpdate(el dom.Node, old, new *CheckboxProps) {
 	cb := el.(*element.CheckboxElement)
 	var oldEp ElementProps
@@ -207,7 +203,7 @@ var Checkbox LeafTag[CheckboxProps] = func(props CheckboxProps) Node {
 		tagName:     "checkbox",
 		props:       props,
 		children:    nil,
-		instantiate: checkboxInstantiate,
+		instantiate: func(doc dom.Document) dom.Node { return element.NewCheckbox(doc, props.Checked) },
 		update:      checkboxUpdate,
 		key:         props.Key,
 		score:       score,
@@ -231,7 +227,7 @@ func radioGroupUpdate(el dom.Node, old, new *RadioGroupProps) {
 	if old != nil && old.Value != new.Value {
 		rg.SetValue(new.Value)
 	} else if old == nil {
-		rg.SetValue(new.Value)
+		rg.DefaultValue(new.Value)
 	}
 	if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
 		rg.OnChange(new.OnValueChange)
@@ -324,7 +320,7 @@ var Select ContainerTag[SelectProps] = func(props SelectProps, children ...Node)
 			if old != nil && old.Value != new.Value {
 				s.SetValue(new.Value)
 			} else if old == nil {
-				s.SetValue(new.Value)
+				s.DefaultValue(new.Value)
 			}
 			if old == nil || !funcEquals(old.OnValueChange, new.OnValueChange) {
 				s.OnChange(new.OnValueChange)
@@ -411,7 +407,7 @@ var Input LeafTag[InputProps] = func(props InputProps) Node {
 				inp.OnChange(new.OnValueChange)
 			}
 
-			if inp.Text() != new.Value {
+			if old != nil && old.Value != new.Value && inp.Text() != new.Value {
 				inp.SetValue(new.Value)
 			}
 			if old != nil && old.Name != new.Name {
@@ -467,7 +463,7 @@ var TextArea LeafTag[TextAreaProps] = func(props TextAreaProps) Node {
 				txa.OnChange(new.OnValueChange)
 			}
 
-			if txa.Text() != new.Value {
+			if old != nil && old.Value != new.Value && txa.Text() != new.Value {
 				txa.SetValue(new.Value)
 			}
 			if old != nil && old.Name != new.Name {

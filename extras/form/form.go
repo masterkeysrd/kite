@@ -1,118 +1,402 @@
 package form
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
 )
 
-// State stores the form values, errors map, and submission/validity flags.
+// ValidationMode controls when Options.Validate runs for a form with Ref attached.
+type ValidationMode uint8
+
+const (
+	// ValidateOnSubmit validates only when the form is submitted (default).
+	ValidateOnSubmit ValidationMode = iota
+	// ValidateOnBlur validates touched fields whenever a control loses focus.
+	ValidateOnBlur
+	// ValidateOnChange validates whenever a control value changes.
+	ValidateOnChange
+)
+
+// State stores form values, field errors, and submission/interaction metadata.
 type State[T any] struct {
 	Values       T
 	Errors       map[string]string
 	IsSubmitting bool
 	IsValid      bool
+	IsDirty      bool
+	Touched      map[string]bool
+	SubmitCount  int
 }
 
 // Options configures the form hook.
 type Options[T any] struct {
 	InitialValues T
 	Validate      func(T) map[string]string
+	Mode          ValidationMode
 }
 
-// API provides methods to interact with the form state.
+// API provides refs, state access, submission handlers, and error/reset helpers.
 type API[T any] struct {
-	State        func() State[T]
-	HandleSubmit func(onSubmit func(T) error) func(map[string]any)
-	SetError     func(string, string)
+	Ref               kitex.Ref[*element.FormElement]
+	State             func() State[T]
+	HandleSubmit      func(func(T) error) func(map[string]any)
+	HandleSubmitAsync func(func(context.Context, T) error) func(map[string]any)
+	SetError          func(string, string)
+	ClearErrors       func(...string)
+	Reset             func(...T)
 }
 
-// Use initializes and returns a form API for the given type T.
+func initialState[T any](v T) State[T] {
+	return State[T]{Values: v, Errors: map[string]string{}, Touched: map[string]bool{}, IsValid: true}
+}
+
+type submission[T any] struct {
+	mu            sync.Mutex
+	opts          Options[T]
+	cancel        context.CancelFunc
+	closed        bool
+	pendingGen    uint64
+	appliedGen    uint64
+	pendingTarget T
+}
+
+func (g *submission[T]) stop() {
+	if g.cancel != nil {
+		g.cancel()
+		g.cancel = nil
+	}
+}
+
+func (opts Options[T]) read(raw map[string]any, validate bool) (T, map[string]string) {
+	var v T
+	errs := make(map[string]string)
+	if err := decodeFormData(raw, &v); err != nil {
+		errs["root"] = "Form data mapping failed: " + err.Error()
+	} else if validate && opts.Validate != nil {
+		maps.Copy(errs, opts.Validate(v))
+	}
+	return v, errs
+}
+
+// Use initializes and returns a typed form API for struct T.
 func Use[T any](opts Options[T]) API[T] {
-	getState, setState := kitex.UseState(State[T]{
-		Values:  opts.InitialValues,
-		Errors:  make(map[string]string),
-		IsValid: true,
+	get, set := kitex.UseState(initialState(opts.InitialValues))
+	resetSeq, setResetSeq := kitex.UseState(uint64(0))
+	ref := kitex.UseRef[*element.FormElement](nil)
+	getTerm := kitex.UseTerminal()
+	guard := kitex.UseMemo(func() *submission[T] { return new(submission[T]) })
+	guard.mu.Lock()
+	guard.opts = opts
+	guard.mu.Unlock()
+
+	type listenerBinding struct {
+		form *element.FormElement
+		subs []event.Subscription
+	}
+	bindingRef := kitex.UseRef[*listenerBinding](nil)
+
+	cancelListeners := func() {
+		if b := bindingRef.Current; b != nil {
+			for _, sub := range b.subs {
+				sub.Cancel()
+			}
+			bindingRef.Current = nil
+		}
+	}
+
+	kitex.UseEffectCleanup(func() func() {
+		return func() {
+			cancelListeners()
+			guard.mu.Lock()
+			defer guard.mu.Unlock()
+			guard.closed = true
+			guard.stop()
+		}
 	})
 
-	setError := func(key, message string) {
-		s := getState()
-		// Clone errors map
-		newErrors := make(map[string]string)
-		maps.Copy(newErrors, s.Errors)
-		if message == "" {
-			delete(newErrors, key)
-		} else {
-			newErrors[key] = message
+	kitex.UseLayoutEffect(func() {
+		guard.mu.Lock()
+		if guard.appliedGen == guard.pendingGen {
+			guard.mu.Unlock()
+			return
 		}
-		s.Errors = newErrors
-		s.IsValid = len(s.Errors) == 0
-		setState(s)
+		target := guard.pendingTarget
+		guard.appliedGen = guard.pendingGen
+		guard.mu.Unlock()
+
+		if f := ref.Current; f != nil {
+			f.SetValues(encodeValues(target, f.Values()))
+		}
+	}, resetSeq())
+
+	api := API[T]{Ref: ref, State: get}
+	api.SetError = func(field, msg string) {
+		set.Update(func(s State[T]) State[T] {
+			s.Errors = maps.Clone(s.Errors)
+			if msg == "" {
+				delete(s.Errors, field)
+			} else {
+				s.Errors[field] = msg
+			}
+			s.IsValid = len(s.Errors) == 0
+			return s
+		})
 	}
-
-	handleSubmit := func(onSubmit func(T) error) func(map[string]any) {
-		return func(rawData map[string]any) {
-			var values T
-
-			// 1. Map raw map data into struct T via direct reflection decoding
-			if err := decodeFormData(rawData, &values); err != nil {
-				setError("root", "Form data mapping failed: "+err.Error())
-				return
+	api.ClearErrors = func(fields ...string) {
+		set.Update(func(s State[T]) State[T] {
+			if len(fields) == 0 {
+				s.Errors = map[string]string{}
+			} else {
+				s.Errors = maps.Clone(s.Errors)
+				for _, k := range fields {
+					delete(s.Errors, k)
+				}
 			}
+			s.IsValid = len(s.Errors) == 0
+			return s
+		})
+	}
+	resetState := func(target T, syncDOM bool) {
+		guard.mu.Lock()
+		guard.stop()
+		var gen uint64
+		if syncDOM {
+			guard.pendingGen++
+			guard.pendingTarget = target
+			gen = guard.pendingGen
+		}
+		guard.mu.Unlock()
 
-			// 2. Run validation
-			var errors map[string]string
-			if opts.Validate != nil {
-				errors = opts.Validate(values)
-			}
-
-			if len(errors) > 0 {
-				s := getState()
-				s.Values = values
-				s.Errors = errors
-				s.IsValid = false
-				setState(s)
-				return
-			}
-
-			// 3. Transition to submitting state
-			s := getState()
-			s.Values = values
-			s.Errors = make(map[string]string)
-			s.IsSubmitting = true
-			s.IsValid = true
-			setState(s)
-
-			// 4. Run OnSubmit callback
-			var submitErr error
-			if onSubmit != nil {
-				submitErr = onSubmit(values)
-			}
-
-			// 5. Update state after completion
-			s = getState()
-			s.IsSubmitting = false
-			if submitErr != nil {
-				// Clone errors again just in case
-				newErrors := make(map[string]string)
-				maps.Copy(newErrors, s.Errors)
-				newErrors["root"] = submitErr.Error()
-				s.Errors = newErrors
-				s.IsValid = false
-			}
-			setState(s)
+		set(initialState(target))
+		if syncDOM {
+			setResetSeq(gen)
 		}
 	}
+	api.Reset = func(values ...T) {
+		guard.mu.Lock()
+		target := guard.opts.InitialValues
+		if len(values) > 0 {
+			target = values[0]
+		}
+		guard.stop()
+		guard.pendingGen++
+		guard.pendingTarget = target
+		gen := guard.pendingGen
+		guard.mu.Unlock()
 
-	return API[T]{
-		State:        getState,
-		HandleSubmit: handleSubmit,
-		SetError:     setError,
+		set(initialState(target))
+		setResetSeq(gen)
 	}
+	submit := func(fn func(context.Context, T) error, async bool) func(map[string]any) {
+		return func(raw map[string]any) {
+			guard.mu.Lock()
+			if guard.closed || guard.cancel != nil {
+				guard.mu.Unlock()
+				return
+			}
+			curOpts := guard.opts
+			ctx, cancel := context.WithCancel(context.Background())
+			guard.cancel = cancel
+			guard.mu.Unlock()
+			v, errs := curOpts.read(raw, true)
+			guard.mu.Lock()
+			if ctx.Err() != nil {
+				guard.mu.Unlock()
+				return
+			}
+			set.Update(func(s State[T]) State[T] {
+				s.SubmitCount++
+				s.IsDirty = s.IsDirty || !reflect.DeepEqual(s.Values, v)
+				s.Values = v
+				s.Errors = errs
+				s.IsValid = len(errs) == 0
+				s.IsSubmitting = s.IsValid
+				return s
+			})
+			if len(errs) > 0 {
+				guard.stop()
+				guard.mu.Unlock()
+				return
+			}
+			guard.mu.Unlock()
+			run := func() {
+				var err error
+				if fn != nil {
+					err = fn(ctx, v)
+				}
+				guard.mu.Lock()
+				defer guard.mu.Unlock()
+				if ctx.Err() != nil {
+					return
+				}
+				guard.stop()
+				set.Update(func(s State[T]) State[T] {
+					s.IsSubmitting = false
+					if err != nil {
+						s.Errors = maps.Clone(s.Errors)
+						s.Errors["root"] = err.Error()
+						s.IsValid = false
+					}
+					return s
+				})
+			}
+			if !async {
+				run()
+				return
+			}
+			if term := getTerm(); term != nil {
+				if sched := term.Scheduler(); sched != nil {
+					sched.Spawn(func(schedCtx context.Context) {
+						stopAfter := context.AfterFunc(schedCtx, cancel)
+						defer stopAfter()
+						run()
+					})
+					return
+				}
+			}
+			go run()
+		}
+	}
+	api.HandleSubmitAsync = func(fn func(context.Context, T) error) func(map[string]any) { return submit(fn, true) }
+	api.HandleSubmit = func(fn func(T) error) func(map[string]any) {
+		return submit(func(_ context.Context, v T) error {
+			if fn != nil {
+				return fn(v)
+			}
+			return nil
+		}, false)
+	}
+
+	kitex.UseEffectEveryRender(func() {
+		f := ref.Current
+		if b := bindingRef.Current; b != nil && b.form == f {
+			return
+		}
+		cancelListeners()
+		if f == nil {
+			return
+		}
+
+		listen := func(e event.Event) {
+			blur := e.Type() == event.EventFocusOut
+			name := ""
+			if c, ok := e.Target().(dom.FormControl); ok {
+				name = c.Name()
+			} else if _, ok := e.Target().(*element.RadioGroupElement); !ok {
+				return
+			}
+			if blur && name == "" {
+				return
+			}
+			guard.mu.Lock()
+			curOpts := guard.opts
+			guard.mu.Unlock()
+			validate := blur && curOpts.Mode == ValidateOnBlur || !blur && curOpts.Mode == ValidateOnChange
+			v, errs := curOpts.read(f.Values(), validate)
+			set.Update(func(s State[T]) State[T] {
+				if blur {
+					s.Touched = maps.Clone(s.Touched)
+					s.Touched[name] = true
+				} else {
+					s.IsDirty = true
+				}
+				s.Values = v
+				if validate {
+					if blur {
+						maps.DeleteFunc(errs, func(k, _ string) bool { return k != "root" && !s.Touched[k] })
+					}
+					s.Errors = errs
+					s.IsValid = len(errs) == 0
+				}
+				return s
+			})
+		}
+		reset := func(e event.Event) {
+			if r, ok := e.(*element.FormResetEvent); ok && e.Target() == f {
+				r.AfterReset(func() {
+					guard.mu.Lock()
+					initVals := guard.opts.InitialValues
+					guard.mu.Unlock()
+					resetState(initVals, false)
+				})
+			}
+		}
+
+		bindingRef.Current = &listenerBinding{
+			form: f,
+			subs: []event.Subscription{
+				f.AddEventListener(event.EventChange, listen, event.Capture()),
+				f.AddEventListener(event.EventInput, listen, event.Capture()),
+				f.AddEventListener(event.EventFocusOut, listen, event.Capture()),
+				f.AddEventListener(event.EventReset, reset, event.Capture()),
+			},
+		}
+	})
+	return api
+}
+
+func encodeValues[T any](value T, names map[string]any) map[string]any {
+	out := make(map[string]any)
+	var walk func(reflect.Value)
+	walk = func(v reflect.Value) {
+		if v.Kind() != reflect.Struct {
+			return
+		}
+		for i := range v.NumField() {
+			sf := v.Type().Field(i)
+			if !sf.IsExported() {
+				continue
+			}
+			fv := v.Field(i)
+			_, ft := sf.Tag.Lookup("form")
+			_, jt := sf.Tag.Lookup("json")
+			if sf.Anonymous && fv.Kind() == reflect.Struct && !ft && !jt {
+				walk(fv)
+				continue
+			}
+			k, skip := resolveFieldKey(sf)
+			if skip {
+				continue
+			}
+			if k == "" {
+				k = sf.Name
+				for name := range names {
+					if strings.EqualFold(k, name) {
+						k = name
+						break
+					}
+				}
+			}
+			for fv.Kind() == reflect.Pointer && !fv.IsNil() {
+				fv = fv.Elem()
+			}
+			if fv.Kind() == reflect.Pointer {
+				elemType := fv.Type()
+				for elemType.Kind() == reflect.Pointer {
+					elemType = elemType.Elem()
+				}
+				if elemType.Kind() == reflect.Bool {
+					out[k] = false
+				} else {
+					out[k] = ""
+				}
+			} else {
+				out[k] = fv.Interface()
+			}
+		}
+	}
+	walk(reflect.ValueOf(value))
+	return out
 }
 
 func decodeFormData(rawData map[string]any, dst any) error {

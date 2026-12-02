@@ -10,6 +10,7 @@ import (
 // CheckboxElement implements a toggleable checkbox component.
 type CheckboxElement struct {
 	elementBase[CheckboxElement]
+	initialChecked bool
 	checked        bool
 	uncheckedGlyph string
 	checkedGlyph   string
@@ -28,6 +29,7 @@ var (
 // NewCheckbox creates a new CheckboxElement owned by doc.
 func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	c := &CheckboxElement{
+		initialChecked: checked,
 		checked:        checked,
 		uncheckedGlyph: "[ ]",
 		checkedGlyph:   "[X]",

@@ -188,6 +188,7 @@ await editor.type('Publish')
 await editor.press('[ ]')
 await editor.press('Add')
 assert(editor.contains('Publish') && !editor.contains('Enter a task title first.'))
+assert(editor.contains('New task title') && !editor.contains('[X]'), 'Saving should reset the draft controls')
 
 assert(shared.contains('2 open · 1 done'))
 await shared.press('Learn Kite')

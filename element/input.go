@@ -66,6 +66,7 @@ func (d *uaInputDiv) IsDirtyStyle() bool {
 //
 // See ADR-009, ADR-010, ADR-013, TSK-024, TSK-029.
 type InputElement struct {
+	initialValue string
 	elementBase[InputElement]
 	TextControlBase[*InputElement]
 
@@ -143,6 +144,7 @@ func NewInput(doc dom.Document, initialValue string) *InputElement {
 	uaInnerDiv.AppendChild(uaText) // appends to uaInnerDivEl via embedding
 
 	inp := &InputElement{
+		initialValue:     initialValue,
 		uaText:           uaText,
 		uaInputDivEl:     uaInnerDiv,
 		placeholderStyle: style.S().Foreground(DefaultPlaceholderGray),

@@ -1,6 +1,7 @@
 package element_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
@@ -9,6 +10,55 @@ import (
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
 )
+
+func TestFormReset(t *testing.T) {
+	unnamed := element.Input("initial")
+	btn := element.Button("Reset").Type("reset")
+
+	f := element.Form(
+		element.Input("A").WithName("a"),
+		element.TextArea("B").WithName("b"),
+		element.Checkbox(true).WithName("c"),
+		element.RadioGroup(
+			element.Radio("one").WithName("r"),
+			element.Radio("two").WithName("r"),
+		).DefaultValue("one"),
+		element.Select().DefaultValue("one").WithName("s"),
+		unnamed, btn,
+	)
+	defaults := f.Values()
+
+	changed := map[string]any{
+		"a": "X",
+		"b": "Y",
+		"c": false,
+		"r": "two",
+		"s": "two",
+	}
+
+	f.SetValues(changed)
+	unnamed.SetValue("edited")
+	if !maps.Equal(f.Values(), changed) {
+		t.Fatalf("after SetValues: %v", f.Values())
+	}
+	veto := f.AddEventListener(event.EventReset, func(e event.Event) { e.PreventDefault() })
+	f.Reset()
+	if !maps.Equal(f.Values(), changed) {
+		t.Fatal("canceled reset modified controls")
+	}
+	veto.Cancel()
+	click := func() { btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)) }
+	btn.Disabled(true)
+	click()
+	if !maps.Equal(f.Values(), changed) {
+		t.Fatal("disabled reset fired")
+	}
+	btn.Disabled(false)
+	click()
+	if !maps.Equal(f.Values(), defaults) || unnamed.Value() != "initial" {
+		t.Fatalf("after reset: %v, unnamed=%v", f.Values(), unnamed.Value())
+	}
+}
 
 func TestForm_Submit_DataGathering(t *testing.T) {
 	doc := dom.NewDocument()

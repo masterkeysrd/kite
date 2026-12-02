@@ -30,6 +30,7 @@ import (
 // TextAreaElement is a multi-line text-input widget implemented as a UA shadow
 // host (ADR-009).
 type TextAreaElement struct {
+	initialValue string
 	elementBase[TextAreaElement]
 	TextControlBase[*TextAreaElement]
 
@@ -115,6 +116,7 @@ func NewTextArea(doc dom.Document, initialValue string) *TextAreaElement {
 	buf := text.NewBuffer(initialValue)
 
 	txa := &TextAreaElement{
+		initialValue:     initialValue,
 		placeholderStyle: style.S().Foreground(DefaultPlaceholderGray),
 	}
 

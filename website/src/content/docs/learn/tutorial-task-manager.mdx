@@ -98,10 +98,11 @@ saveTask := func(v taskItem) error {
 	setTasks.Update(func(b taskBoard) taskBoard {
 		return append(slices.Clone(b), v)
 	})
+	f.Reset()
 	return nil
 }
 
-kitex.Form(kitex.FormProps{OnSubmit: f.HandleSubmit(saveTask)},
+kitex.Form(kitex.FormProps{Ref: f.Ref, OnSubmit: f.HandleSubmit(saveTask)},
 	kitex.Input(kitex.InputProps{
 		Name:        "title",
 		Placeholder: "New task title",

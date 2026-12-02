@@ -26,7 +26,8 @@ Use `WithID` for lookup, `WithClass` to identify a group, and `WithTabIndex` to 
 | Edit text | `Input(initialValue)` for a single line; `TextArea(initialValue)` for multiple lines. |
 | Toggle a setting | `Checkbox(false)` starts unchecked; its change handler receives a boolean. |
 | Pick one value | Put `Radio(value)` children in a `RadioGroup`, or pass `Option(label, value)` children to `Select`. The group or select reports the selected value. |
-| Submit related values | Place named controls inside `Form`. |
+| Submit related values | Place named controls inside `Form`. `Values()` reads submission data; `SetValues()` writes named controls in place. |
+| Reset controls | `form.Reset()` or `element.Button("Reset").Type("reset")` restores control defaults unless a `reset` listener calls `PreventDefault()`. |
 | Show a sequence | Put `LI` children in `UL` or `OL`; let layout draw the markers. |
 | Show tabular data | Put `TR` rows inside `THead`, `TBody`, or `TFoot`. Use `TD` for cells, **including header cells**: there is no separate `element.TH` constructor. |
 | Add transient UI | `Overlay(anchor, children...)` positions content relative to a target; `Dialog(children...)` is for modal interaction with trapped focus. |

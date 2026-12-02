@@ -40,6 +40,7 @@ const (
 	EventClipboard            EventType = "clipboard"
 	EventScroll               EventType = "scroll"
 	EventSelectionChange      EventType = "selectionchange"
+	EventReset                EventType = "reset"
 	EventSubmit               EventType = "submit"
 	EventProgramStatusSupport EventType = "programstatussupport"
 )

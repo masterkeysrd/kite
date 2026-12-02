@@ -112,8 +112,14 @@ var selectOptionButtonStyle = style.S().
 	PaddingHorizontal(1).
 	Border(style.EmptyBorder())
 
+func (s *SelectElement) DefaultValue(value string) *SelectElement {
+	s.initialValue = value
+	return s.SetValue(value)
+}
+
 // SelectElement implements a dropdown selection component.
 type SelectElement struct {
+	initialValue string
 	elementBase[SelectElement]
 	value    string
 	options  []*OptionElement
