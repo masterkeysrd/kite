@@ -15,8 +15,12 @@ permissions:
 
 jobs:
   test:
-    name: Test & Race Detector
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -28,6 +32,7 @@ jobs:
           cache: true
 
       - name: Verify go.mod and go.sum
+        if: runner.os == 'Linux'
         run: |
           go mod tidy
           git diff --exit-code go.mod go.sum
@@ -35,8 +40,58 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
+      - name: Build examples
+        run: go build ./examples/...
+
+      - name: Verify WASM backend
+        if: runner.os == 'Linux'
+        env:
+          GOOS: js
+          GOARCH: wasm
+        run: |
+          go vet ./backend/wasm
+          go build ./backend/wasm
+
       - name: Run tests with race detector
+        if: runner.os != 'Windows'
         run: go test -race -timeout 60s ./...
+
+      - name: Run Windows tests
+        if: runner.os == 'Windows'
+        run: go test -timeout 60s ./...
+
+  codegen-and-devtools-ui:
+    name: Verify generated code and DevTools bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Verify generated Go files
+        run: |
+          go generate ./...
+          git add --intent-to-add .
+          git diff --exit-code HEAD
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: devtools/ui/package-lock.json
+
+      - name: Rebuild DevTools UI
+        working-directory: devtools/ui
+        run: |
+          npm ci
+          npm run build -- --emptyOutDir
+
+      - name: Verify embedded assets
+        run: |
+          git add --intent-to-add -- devtools/static
+          git diff --exit-code HEAD -- devtools/static
 
   lint:
     name: Lint

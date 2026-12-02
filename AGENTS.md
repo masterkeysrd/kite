@@ -173,6 +173,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
 | **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `devtools/server_test.go`, `tests/regressions/devtools_test.go` |
+| **DevTools browser launch and cancellation** | `devtools/browser.go`, `devtools/browser_unix.go`, `devtools/browser_nonunix.go` |
 | **DevTools web inspector UI** | `devtools/ui/src/app.tsx`, `devtools/ui/src/app.css`, `devtools/ui/src/components/` (DOM and fragment trees, selected geometry, profiler), `devtools/ui/tests/browser-regressions.mjs` |
 | **Headless test environment, text queries & screen assertions** | `testenv/testenv.go`, `testenv/queries.go`, `testenv/assertions.go`, `testenv/screen_assertions.go` |
 | **Kitex component test harness (`kitextest.Render`)** | `extras/kitex/kitextest/kitextest.go` |

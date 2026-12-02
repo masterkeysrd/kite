@@ -3,11 +3,11 @@ package devtools
 import (
 	"context"
 	"fmt"
-	kitelog "github.com/masterkeysrd/kite/log"
 	"os"
 	"os/exec"
 	"runtime"
-	"syscall"
+
+	kitelog "github.com/masterkeysrd/kite/log"
 )
 
 // LocateBrowser finds the path to the first available Chromium-based browser
@@ -61,25 +61,14 @@ func OpenFloatingInspector(ctx context.Context, url string) error {
 
 	if browserPath != "" {
 		kitelog.Info("devtools: launching Chromium in app mode", "path", browserPath, "url", url)
-		cmd := exec.Command(browserPath, "--app="+url)
-
-		if runtime.GOOS != "windows" {
-			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		}
+		cmd := exec.CommandContext(ctx, browserPath, "--app="+url)
+		configureBrowserProcess(cmd)
 
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("failed to start browser %q: %w", browserPath, err)
 		}
 
-		go func() {
-			<-ctx.Done()
-			kitelog.Info("devtools: context cancelled, killing browser process")
-			if runtime.GOOS == "windows" {
-				_ = cmd.Process.Kill()
-			} else {
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			}
-		}()
+		go func() { _ = cmd.Wait() }()
 
 		return nil
 	}
