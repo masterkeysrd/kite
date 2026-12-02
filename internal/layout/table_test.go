@@ -1264,6 +1264,102 @@ func TestTableLayout_RowSpan_ClampedToSectionRows(t *testing.T) {
 	}
 }
 
+func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testing.T) {
+	makeCell := func(label string) *mockNode {
+		return &mockNode{
+			style: &style.Computed{
+				Display: style.DisplayTableCell,
+				Border:  style.SingleBorder(),
+			},
+			firstChild: &mockTextNode{
+				mockNode: mockNode{
+					style: &style.Computed{Display: style.DisplayInline},
+				},
+				data: label,
+			},
+		}
+	}
+
+	makeRow := func(service, status, latency string) *mockNode {
+		c0 := makeCell(service)
+		c1 := makeCell(status)
+		c2 := makeCell(latency)
+		c0.nextSibling = c1
+		c1.nextSibling = c2
+		return &mockNode{
+			style:      &style.Computed{Display: style.DisplayTableRow},
+			firstChild: c0,
+		}
+	}
+
+	gateway := makeRow("Gateway", "● Healthy", "12 ms")
+	worker := makeRow("Worker", "▲ Degraded", "88 ms")
+	cache := makeRow("Cache", "● Healthy", "4 ms")
+	gateway.nextSibling = worker
+	worker.nextSibling = cache
+
+	body := &mockNode{
+		style:      &style.Computed{Display: style.DisplayTableRowGroup},
+		firstChild: gateway,
+	}
+	head := &mockNode{
+		style:       &style.Computed{Display: style.DisplayTableHeaderGroup},
+		firstChild:  makeRow("SERVICE", "STATUS", "LATENCY"),
+		nextSibling: body,
+	}
+	table := &mockNode{
+		style: &style.Computed{
+			Display: style.DisplayTable,
+			Width:   style.Cells(40),
+		},
+		firstChild: head,
+	}
+
+	space := NewConstraintSpaceBuilder(geometry.Size{Width: 40, Height: 20}).ToConstraintSpace()
+	algo := &TableAlgorithm{}
+
+	// Initial layout caches THead at the wider column widths (including "▲ Degraded").
+	algo.Layout(nil, table, space)
+
+	// Remove Worker from TBody while leaving THead clean, then re-layout.
+	gateway.nextSibling = cache
+	body.dirty = true
+	body.cachedFragment = nil
+	table.dirty = true
+	table.cachedFragment = nil
+
+	frag := algo.Layout(nil, table, space)
+
+	headerCells := frag.Children[0].Fragment.Children[0].Fragment.Children
+	bodyRows := frag.Children[1].Fragment.Children
+	for rowIdx, bodyRow := range bodyRows {
+		bodyCells := bodyRow.Fragment.Children
+		if len(headerCells) != 3 || len(bodyCells) != 3 {
+			t.Fatalf(
+				"row %d: want 3 columns, got header=%d body=%d",
+				rowIdx,
+				len(headerCells),
+				len(bodyCells),
+			)
+		}
+
+		for col, h := range headerCells {
+			b := bodyCells[col]
+			if h.Offset.X != b.Offset.X || h.Fragment.Size.Width != b.Fragment.Size.Width {
+				t.Errorf(
+					"row %d col %d: header=(x=%d, w=%d), body=(x=%d, w=%d)",
+					rowIdx,
+					col,
+					h.Offset.X,
+					h.Fragment.Size.Width,
+					b.Offset.X,
+					b.Fragment.Size.Width,
+				)
+			}
+		}
+	}
+}
+
 func TestTableLayout_RowSpan_MultiSectionIsolation_CachedTHead(t *testing.T) {
 	linkSiblings := func(nodes ...Node) Node {
 		for i := 0; i < len(nodes)-1; i++ {

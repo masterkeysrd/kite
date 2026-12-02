@@ -11,6 +11,66 @@ import (
 	"github.com/masterkeysrd/kite/testenv"
 )
 
+func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
+	env := testenv.New(t, 42, 12)
+	defer env.Close()
+
+	cellStyle := style.S().
+		Border(style.SingleBorder()).
+		Padding(0, 1)
+
+	makeRow := func(service, status, latency string) *element.TableRowElement {
+		return element.TR(
+			element.TD(service).Style(cellStyle),
+			element.TD(status).Style(cellStyle),
+			element.TD(latency).Style(cellStyle),
+		)
+	}
+
+	gateway := makeRow("Gateway", "● Healthy", "12 ms")
+	worker := makeRow("Worker", "▲ Degraded", "88 ms")
+	cache := makeRow("Cache", "● Healthy", "4 ms")
+
+	head := element.THead(makeRow("SERVICE", "STATUS", "LATENCY"))
+	body := element.TBody(gateway, worker, cache)
+	table := element.Table(head, body).Style(style.S().Width(style.Percent(100)))
+
+	env.Mount(table)
+	env.RenderFrame()
+
+	if !strings.Contains(env.DumpText(), "Degraded") {
+		t.Fatal("missing degraded service before filtering")
+	}
+
+	// Filter to Healthy rows only, shrinking column 1's intrinsic width.
+	for child := body.FirstChild(); child != nil; child = body.FirstChild() {
+		body.RemoveChild(child)
+	}
+	body.AppendChild(gateway)
+	body.AppendChild(cache)
+	env.RenderFrame()
+
+	screen := env.DumpText()
+	lines := testenv.ExpectScreen(t, env).Lines()
+	if strings.Contains(screen, "Worker") {
+		t.Fatalf("unexpected Worker row after filtering:\n%s", screen)
+	}
+	if !strings.Contains(lines[3], "Gateway") || !strings.Contains(lines[5], "Cache") {
+		t.Fatalf("unexpected filtered rows:\n%s", screen)
+	}
+
+	wantLines := []string{
+		"│ SERVICE    │ STATUS       │ LATENCY    │",
+		"├────────────┼──────────────┼────────────┤",
+		"│ Gateway    │ ● Healthy    │ 12 ms      │",
+	}
+	for i, want := range wantLines {
+		if got := lines[i+1]; got != want {
+			t.Errorf("line %d:\n got %q\nwant %q", i+1, got, want)
+		}
+	}
+}
+
 func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	t.Run("QueueReleaseBuildPublish", func(t *testing.T) {
 		env := testenv.New(t, 30, 10)

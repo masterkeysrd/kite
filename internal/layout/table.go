@@ -331,17 +331,6 @@ func tableEdgeOverlaps(tableBuilder *TableFragmentBuilder) (overlap []bool, left
 }
 
 func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space ConstraintSpace, tableBuilder *TableFragmentBuilder, colWidths []int, rowsData []*tableRowGrid) *Fragment {
-	if cached := node.CachedLayout(space); cached != nil {
-		if tableBuilder != nil && len(rowsData) > 0 && cached.Size.Height > 0 {
-			for _, row := range slices.Backward(rowsData) {
-				if row != nil && (len(row.Cells) > 0 || row.HasBottomBorder) {
-					tableBuilder.lastRowBorderBottom = row.HasBottomBorder
-					break
-				}
-			}
-		}
-		return cached
-	}
 	defer ctx.Begin("Layout(TableSection)")()
 
 	comp := node.Style()
