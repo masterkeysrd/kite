@@ -27,8 +27,7 @@ func BenchmarkManager_Next_LargeTree(b *testing.B) {
 	m := newBenchManager(root)
 	m.Next() // land on first element
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		m.Next()
 	}
 }
@@ -48,8 +47,7 @@ func BenchmarkScope_PushPop_Cost(b *testing.B) {
 	m := newBenchManager(root)
 	m.SetFocus(prev, focus.ReasonProgrammatic)
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		s := &focus.Scope{Root: modal, Autofocus: inside}
 		m.PushScope(s)
 		m.PopScope()

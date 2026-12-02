@@ -20,10 +20,9 @@ func BenchmarkCaretMovement(b *testing.B) {
 	btn.Focus()
 	env.Flush()
 
-	b.ResetTimer()
 	b.ReportAllocs()
 
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Move caret right
 		env.Engine.MoveCaret(dom.DirectionRight)
 		// Move caret left

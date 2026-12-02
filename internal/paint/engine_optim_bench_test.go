@@ -75,9 +75,8 @@ func BenchmarkResolveBorders(b *testing.B) {
 		}
 	}
 
-	b.ResetTimer()
 	b.ReportAllocs()
-	for range b.N {
+	for b.Loop() {
 		pe.resolveBorders(fb)
 	}
 }
@@ -86,8 +85,7 @@ func BenchmarkColorsEqual_IdenticalRGBA(b *testing.B) {
 	c1 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
 	c2 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		_ = colorsEqual(c1, c2)
 	}
 }
@@ -96,8 +94,7 @@ func BenchmarkColorsEqual_DifferentRGBA(b *testing.B) {
 	c1 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
 	c2 := color.Color(color.RGBA{R: 250, G: 100, B: 50, A: 255})
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		_ = colorsEqual(c1, c2)
 	}
 }

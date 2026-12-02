@@ -459,8 +459,7 @@ func BenchmarkTextArea_UpdateSelectionRange(b *testing.B) {
 	// Ensure UA subtree is built.
 	txa.SyncBuffer()
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Set selection at the end.
 		txa.SetSelectionRange(len(content)-10, len(content))
 	}
@@ -469,8 +468,7 @@ func BenchmarkTextArea_UpdateSelectionRange(b *testing.B) {
 func BenchmarkBuffer_DeleteRange(b *testing.B) {
 	content := strings.Repeat("hello world ", 1000)
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		buf := text.NewBuffer(content)
 		buf.DeleteRange(100, 200)
 	}

@@ -540,7 +540,9 @@ func TestStream_Coalescing(t *testing.T) {
 		return func(yield func(string, error) bool) {
 			// Yield 10 values in a loop as fast as possible
 			for i := range 10 {
-				yield(fmt.Sprintf("val_%d", i), nil)
+				if !yield(fmt.Sprintf("val_%d", i), nil) {
+					return
+				}
 			}
 		}
 	}

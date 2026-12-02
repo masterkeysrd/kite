@@ -161,17 +161,6 @@ func TestUASubtree_EventDispatch_TargetIsHost(t *testing.T) {
 
 // ---- focus navigation: UA nodes are not focusable --------------------------
 
-// testFocusableElement is a dom.Element that also implements dom.Focusable.
-type testFocusableElement struct {
-	dom.Element
-}
-
-func (f *testFocusableElement) IsFocusable() bool { return true }
-func (f *testFocusableElement) Focus()            {}
-func (f *testFocusableElement) Blur()             {}
-func (f *testFocusableElement) TabIndex() int     { return 0 }
-func (f *testFocusableElement) Unwrap() dom.Node  { return f.Element }
-
 // TestUASubtree_Focus_SkipsUANodes verifies that a focusable element inside a
 // UA subtree is NOT discovered by focus.Manager.Next().
 func TestUASubtree_Focus_SkipsUANodes(t *testing.T) {

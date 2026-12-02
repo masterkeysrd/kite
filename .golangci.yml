@@ -5,6 +5,9 @@ linters:
   enable:
     - govet
     - staticcheck
+    - modernize
+    - ineffassign
+    - unused
   settings:
     staticcheck:
       checks:
@@ -19,4 +22,3 @@ linters:
         - "-ST1022"
         - "-ST1023"
         - "-S1021"
-        - "-S1040"

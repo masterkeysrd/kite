@@ -254,7 +254,7 @@ func cleanSnapshotReflect(v reflect.Value, depth int, visited map[ptrVisitKey]bo
 		return cleanSnapshotReflect(v.Elem(), depth+1, visited)
 	case reflect.Struct:
 		if v.CanInterface() {
-			if t, ok := v.Interface().(time.Time); ok {
+			if t, ok := reflect.TypeAssert[time.Time](v); ok {
 				return t
 			}
 		}

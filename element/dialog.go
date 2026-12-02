@@ -9,7 +9,6 @@ import (
 type DialogElement struct {
 	elementBase[DialogElement]
 	zIndex int
-	scope  *dom.FocusScope
 }
 
 var _ Element = (*DialogElement)(nil)

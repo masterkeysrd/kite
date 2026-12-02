@@ -1078,9 +1078,8 @@ func BenchmarkFrameBuffer_ColorBlending(b *testing.B) {
 
 	cell := Cell{Cell: backend.Cell{Bg: child}}
 
-	b.ResetTimer()
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Set parent first, then overlay child
 		fb.cells[0].Bg = parent
 		fb.Set(0, 0, cell)

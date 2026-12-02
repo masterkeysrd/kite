@@ -91,8 +91,7 @@ func BenchmarkEngine_HitTest_TextArea(b *testing.B) {
 	e.Document().AppendChild(txa)
 	e.Frame() // Layout
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Hit test at the very last line to force walking all fragments if the implementation is linear.
 		e.HitTest(10, 20)
 	}
@@ -111,8 +110,7 @@ func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
 	e.Document().AppendChild(txa)
 	e.Frame() // Initial layout
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Simulate 500 wheel ticks arriving before the 8ms ticker fires.
 		for range 500 {
 			me := backend.AcquireRawMouseEvent()
@@ -139,8 +137,7 @@ func BenchmarkEngine_ScrollBurst_NonCoalesced(b *testing.B) {
 	e.Document().AppendChild(txa)
 	e.Frame() // Initial layout
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		// Simulate 500 wheel ticks, each triggering a frame (no coalescing).
 		for range 500 {
 			me := backend.AcquireRawMouseEvent()

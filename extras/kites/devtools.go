@@ -152,7 +152,7 @@ func cleanStateValue(v reflect.Value, visited map[uintptr]bool) any {
 			return nil
 		}
 		if v.CanInterface() {
-			if t, ok := v.Interface().(*time.Time); ok && t != nil {
+			if t, ok := reflect.TypeAssert[*time.Time](v); ok && t != nil {
 				return t.Format(time.RFC3339Nano)
 			}
 		}
@@ -173,7 +173,7 @@ func cleanStateValue(v reflect.Value, visited map[uintptr]bool) any {
 		return cleanStateValue(v.Elem(), visited)
 	case reflect.Struct:
 		if v.CanInterface() {
-			if t, ok := v.Interface().(time.Time); ok {
+			if t, ok := reflect.TypeAssert[time.Time](v); ok {
 				return t.Format(time.RFC3339Nano)
 			}
 		}

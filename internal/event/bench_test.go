@@ -34,8 +34,7 @@ func BenchmarkDispatcher_3Phase_DepthN(b *testing.B) {
 		path[i] = n
 	}
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		e := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
 		d.Dispatch(e, path)
 	}
@@ -77,8 +76,7 @@ func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
 	hit := &stubHitTester{result: target}
 	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		for range 1000 {
 			s.Process(&backend.RawMouseEvent{X: 5, Y: 5, Button: event.ButtonLeft})
 			s.Process(&backend.RawMouseEvent{X: 5, Y: 5, Button: event.ButtonLeft, Up: true})

@@ -193,9 +193,8 @@ func BenchmarkScrolledAbsoluteBounds_Baseline(b *testing.B) {
 
 	rootFrag := buildTree(1, true)
 
-	b.ResetTimer()
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_, _, _ = ScrolledAbsoluteBounds(rootFrag, target)
 	}
 }
@@ -253,9 +252,8 @@ func BenchmarkScrolledAbsoluteBounds_Path(b *testing.B) {
 
 	rootFrag, targetPath := buildTree(1, nil, true)
 
-	b.ResetTimer()
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_, _, _ = ScrolledAbsoluteBoundsPath(rootFrag, target, targetPath)
 	}
 }

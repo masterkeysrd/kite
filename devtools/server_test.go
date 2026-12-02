@@ -319,6 +319,7 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 	eng.Frame()
 
 	lineCh := make(chan string, 1)
+	errCh := make(chan error, 1)
 	go func() {
 		scanner := bufio.NewScanner(resp.Body)
 		for scanner.Scan() {
@@ -328,9 +329,14 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 				return
 			}
 		}
+		if err := scanner.Err(); err != nil {
+			errCh <- err
+		}
 	}()
 
 	select {
+	case err := <-errCh:
+		t.Fatalf("SSE scanner error: %v", err)
 	case rawJSON := <-lineCh:
 		var streamed inspector.InspectorPayload
 		if err := json.Unmarshal([]byte(rawJSON), &streamed); err != nil {

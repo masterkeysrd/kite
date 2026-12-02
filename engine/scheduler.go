@@ -218,7 +218,6 @@ func (s *defaultScheduler) runWorker(ctx context.Context, workerID int) {
 			return
 		case task := <-s.jobQueue:
 			s.executeTask(ctx, task, workerID, "anonymous")
-			task = nil
 		}
 	}
 }

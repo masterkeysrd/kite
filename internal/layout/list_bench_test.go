@@ -34,8 +34,7 @@ func BenchmarkListAlgorithm_Ordinal(b *testing.B) {
 	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 1000}).ToConstraintSpace()
 	ctx := &Context{}
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		lastNode := nodes[count-1].(*mockNode)
 		lastNode.cachedFragment = nil
 		algo := GetAlgorithm(lastNode)
@@ -60,8 +59,7 @@ func BenchmarkListAlgorithm_FullList(b *testing.B) {
 	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 1000}).ToConstraintSpace()
 	ctx := &Context{}
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for _, node := range nodes {
 			mn := node.(*mockNode)
 			mn.cachedFragment = nil
@@ -96,9 +94,8 @@ func BenchmarkListAlgorithm_InlineChildren(b *testing.B) {
 	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 1000}).ToConstraintSpace()
 	ctx := &Context{}
 
-	b.ResetTimer()
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for _, node := range nodes {
 			mn := node.(*mockNode)
 			mn.cachedFragment = nil

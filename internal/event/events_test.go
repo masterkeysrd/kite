@@ -120,10 +120,6 @@ func newRegistry() map[event.EventTarget]event.EventTarget {
 	return make(map[event.EventTarget]event.EventTarget)
 }
 
-func ensureTarget(m map[event.EventTarget]event.EventTarget, obj event.EventTarget) event.EventTarget {
-	return obj
-}
-
 // ---------------------------------------------------------------------------
 // Dispatcher tests
 // ---------------------------------------------------------------------------

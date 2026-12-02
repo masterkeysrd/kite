@@ -512,7 +512,9 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 			return func(yield func(int, error) bool) {
 				n := connects.inc()
 				if n == 1 {
-					yield(1, nil)
+					if !yield(1, nil) {
+						return
+					}
 					yield(2, nil)
 					return
 				}
@@ -629,11 +631,15 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 			return func(yield func(int, error) bool) {
 				n := connects.inc()
 				if n == 1 {
-					yield(1, nil)
+					if !yield(1, nil) {
+						return
+					}
 					yield(2, nil)
 					return
 				}
-				yield(10, nil)
+				if !yield(10, nil) {
+					return
+				}
 				yield(20, nil)
 			}
 		}
@@ -763,9 +769,13 @@ func TestClient_Close(t *testing.T) {
 
 	streamSource := func(ctx context.Context, _ string) iter.Seq2[string, error] {
 		return func(yield func(string, error) bool) {
-			yield("first", nil)
+			if !yield("first", nil) {
+				return
+			}
 			// Second event triggers throttleTimer (default 16ms) before ctx is cancelled
-			yield("second", nil)
+			if !yield("second", nil) {
+				return
+			}
 			<-ctx.Done()
 			close(streamCancelled)
 		}

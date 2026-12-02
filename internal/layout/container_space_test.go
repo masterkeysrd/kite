@@ -339,8 +339,7 @@ func BenchmarkBuildChildSpace(b *testing.B) {
 	containingSpace := geometry.Size{Width: 100, Height: 50}
 	parentSpace := makeParentSpace(containerSpace, containingSpace, containerSpace, false)
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		BuildChildSpace(child, containerSpace, containingSpace, parentSpace)
 	}
 }
@@ -380,8 +379,7 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 		IsFixedInlineSize: true,
 	}
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		root.cachedFragment = nil
 		// Invalidate children caches too.
 		for n := root.firstChild; n != nil; {

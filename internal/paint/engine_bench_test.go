@@ -81,8 +81,7 @@ func BenchmarkPaint_NoOverflow(b *testing.B) {
 	fb := NewFrameBuffer(0, 0, nChildren, 1)
 	pe := &PaintEngine{}
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		fb.BumpVersion()
 		pe.PaintFragment(nil, frag, geom.Point{}, fb)
 	}
@@ -105,8 +104,7 @@ func BenchmarkPaint_DeepNestedClips(b *testing.B) {
 	fb := NewFrameBuffer(0, 0, nLeaves+10, depth+10)
 	pe := &PaintEngine{}
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		fb.BumpVersion()
 		pe.PaintFragment(nil, frag, geom.Point{}, fb)
 	}

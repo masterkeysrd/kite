@@ -319,8 +319,8 @@ func BenchmarkSurfaceDiff_Clean_80x24(b *testing.B) {
 	prev := cloneSurface(frame)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		visited := 0
 		frame.Diff(prev, nil, func(int, int, backend.Cell) {
 			visited++
@@ -336,8 +336,8 @@ func BenchmarkSurfaceDiff_Clean_200x60(b *testing.B) {
 	prev := cloneSurface(frame)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		visited := 0
 		frame.Diff(prev, nil, func(int, int, backend.Cell) {
 			visited++
@@ -360,8 +360,8 @@ func BenchmarkSurfaceDiff_TypingAndCursor_80x24(b *testing.B) {
 	damage := []geom.Point{{X: 11, Y: 5}, {X: 12, Y: 5}}
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		visited := 0
 		frame.Diff(prev, damage, func(int, int, backend.Cell) {
 			visited++
@@ -377,8 +377,8 @@ func BenchmarkSurfaceDiff_FullScroll_80x24(b *testing.B) {
 	prev := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		visited := 0
 		frame.Diff(prev, nil, func(int, int, backend.Cell) {
 			visited++
@@ -394,8 +394,8 @@ func BenchmarkSurfaceDiff_FullScroll_200x60(b *testing.B) {
 	prev := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		visited := 0
 		frame.Diff(prev, nil, func(int, int, backend.Cell) {
 			visited++
@@ -517,8 +517,8 @@ func BenchmarkTranslateMouseEvent_Track(b *testing.B) {
 	in := DOMMouseInput{Type: "mousemove", X: 240, Y: 180, Buttons: 1}
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+
+	for b.Loop() {
 		_, _ = TranslateMouseEvent(in, m, backend.MouseSupportTrack)
 	}
 }

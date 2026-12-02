@@ -694,12 +694,10 @@ func (d *Document) computePreorderIndices() {
 		}
 		d.visited[identity] = true
 
-		first := count
 		if _, ok := d.preorderOrders[identity]; !ok {
+			first := count
 			count++
 			d.preorderOrders[identity] = render.NodeOrder{First: first, Last: first}
-		} else {
-			first = d.preorderOrders[identity].First
 		}
 
 		for child := range LayoutChildren(n) {

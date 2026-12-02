@@ -309,7 +309,7 @@ func cleanValue(v reflect.Value) any {
 	case reflect.Struct:
 		// Check if this struct implements dom.Node to avoid recursive DOM serialization
 		if v.CanInterface() {
-			if n, ok := v.Interface().(dom.Node); ok {
+			if n, ok := reflect.TypeAssert[dom.Node](v); ok {
 				return fmt.Sprintf("Node(%s)", n.NodeName())
 			}
 		}

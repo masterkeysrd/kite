@@ -240,7 +240,7 @@ func main() {
 			arrowRight.Style(arrowActive)
 		}
 
-		if target, ok := eng.FocusManager().Current().(dom.Element); ok {
+		if target := eng.FocusManager().Current(); target != nil {
 			var caretStr string
 			if sel := eng.Document().Selection(); sel.RangeCount() > 0 {
 				r := sel.GetRangeAt(0)

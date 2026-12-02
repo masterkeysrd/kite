@@ -73,8 +73,7 @@ func BenchmarkNavigate_100Candidates(b *testing.B) {
 	_, _, m := buildGridLeftAnchor(100)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		spatial.Navigate(m, spatial.DirectionLeft)
 	}
 }
@@ -85,8 +84,7 @@ func BenchmarkNavigate_1000Candidates(b *testing.B) {
 	_, _, m := buildGridLeftAnchor(1000)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		spatial.Navigate(m, spatial.DirectionLeft)
 	}
 }
@@ -99,8 +97,7 @@ func BenchmarkNavigate_100Candidates_WithMove(b *testing.B) {
 	_, cur, m := buildGridRightAnchor(100)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		m.SetFocus(cur, focus.ReasonProgrammatic)
 		spatial.Navigate(m, spatial.DirectionLeft)
 	}

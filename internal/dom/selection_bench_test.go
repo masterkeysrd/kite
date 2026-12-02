@@ -25,8 +25,7 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 	r.SetStart(uaRoot.FirstChild(), 0)
 	r.SetEnd(uaRoot.LastChild(), 10)
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_ = r.String()
 	}
 }

@@ -78,7 +78,6 @@ func TestSelect_KeyboardSelection(t *testing.T) {
 			t.Fatal("expected active scope with autofocus")
 		}
 		fm.SetFocus(scope.Autofocus, focus.ReasonProgrammatic)
-		current = fm.Current()
 	}
 
 	// Focus should be on the first button in the overlay

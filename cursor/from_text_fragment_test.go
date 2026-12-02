@@ -403,8 +403,8 @@ func TestFromTextFragment_RespectsOffsets(t *testing.T) {
 func BenchmarkFromTextFragment_ShortLine(b *testing.B) {
 	const text40 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN"
 	root := ifcRoot(lineFrag(textFrag(shapedASCII(text40))))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		_, _, _ = FromTextFragment(root, 20)
 	}
 }
@@ -419,8 +419,8 @@ func BenchmarkFromTextFragment_LongWrapped(b *testing.B) {
 		lines[i] = lineFrag(textFrag(shapedASCII(lineText)))
 	}
 	root := ifcRoot(lines...)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		_, _, _ = FromTextFragment(root, 180)
 	}
 }

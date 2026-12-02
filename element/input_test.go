@@ -185,14 +185,6 @@ func TestInput_HandlePaste_PreventDefault(t *testing.T) {
 	}
 }
 
-type mockClipboard struct {
-	data string
-}
-
-func (m *mockClipboard) GetClipboard() string     { return m.data }
-func (m *mockClipboard) SetClipboard(text string) { m.data = text }
-func (m *mockClipboard) RequestClipboard()        {}
-
 // ---------------------------------------------------------------------------
 // Unit: Focusable
 // ---------------------------------------------------------------------------

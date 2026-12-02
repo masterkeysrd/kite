@@ -69,8 +69,7 @@ func BenchmarkBuffer_Backspace(b *testing.B) {
 	initial := strings.Repeat("🌍", 1000)
 	buf := NewBuffer(initial)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		buf.Backspace(1)
 		if buf.Len() == 0 {
 			b.StopTimer()
