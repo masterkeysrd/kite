@@ -76,6 +76,9 @@ type elementBase[Self any] struct {
 	// listeners holds event registrations made via OnEvent.
 	listeners []PendingListener
 
+	onConnect    []func()
+	onDisconnect []func()
+
 	cursorNavigable bool
 	caret           *CaretController
 }
@@ -244,6 +247,36 @@ func (b *elementBase[Self]) OnEvent(typ event.EventType, fn event.Listener) *Sel
 	b.listeners = append(b.listeners, PendingListener{Typ: typ, Fn: fn})
 	b.AddEventListener(typ, fn)
 	return b.self
+}
+
+var _ dom.Lifecycle = (*elementBase[BoxElement])(nil)
+
+// OnConnect registers fn to run each time the element enters the live document.
+func (b *elementBase[Self]) OnConnect(fn func()) *Self {
+	if fn != nil {
+		b.onConnect = append(b.onConnect, fn)
+	}
+	return b.self
+}
+
+// OnDisconnect registers fn to run just before the element leaves the live document.
+func (b *elementBase[Self]) OnDisconnect(fn func()) *Self {
+	if fn != nil {
+		b.onDisconnect = append(b.onDisconnect, fn)
+	}
+	return b.self
+}
+
+func (b *elementBase[Self]) OnConnected() {
+	for _, fn := range b.onConnect {
+		fn()
+	}
+}
+
+func (b *elementBase[Self]) OnDisconnected() {
+	for _, fn := range b.onDisconnect {
+		fn()
+	}
 }
 
 // OnClick registers a typed click listener and returns *Self.

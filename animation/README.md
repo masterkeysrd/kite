@@ -36,27 +36,23 @@ Interpolators define how to calculate a value between two points given a progres
 
 ## 🛠 Usage Example
 
-To run an animation, you typically create a `Tween` and register it with the `engine`. The `engine` will then call `Tick` on each frame.
+For style changes, animate only the properties you want to update:
 
 ```go
-// Create a tween that animates an element's width from 0 to 100 pixels over 1 second.
-tween := animation.NewTween(
-    0,                                // Start
-    100,                              // End
-    1 * time.Second,                  // Duration
-    animation.EaseInOutCubic,          // Easing
-    animation.IntInterpolator,         // Interpolator
-    func(val int) {                   // OnUpdate callback
-        s := element.RawStyle()
-        s.Width = style.Some(style.Cells(val))
-        element.Style(s)
+panel.Animate(
+    style.S().Width(style.Cells(8)),
+    style.S().Width(style.Cells(32)),
+    animation.Options{
+        Duration: time.Second,
     },
 )
-
-// Register with the engine
-engine.RegisterAnimation(tween)
 ```
 
-## 🔄 Integration with Kite Engine
+For other values, schedule an `Animator` on the document window:
 
-The `engine` package provides a mechanism to register and manage `Animator` instances. During each frame pipeline, the engine's internal loop calls `Tick` with the elapsed time since the last frame. When `Tick` returns `true`, the engine automatically removes the animation from its registry.
+```go
+win := doc.Terminal().Window()
+playback := animation.Play(win, animation.Int(0, 100, time.Second, updateCount))
+```
+
+Playback requests one frame at a time. `Cancel()` prevents further ticks, and `IsDone()` reports completion or cancellation. Use `win.RequestAnimationFrame(fn)` directly for a single frame timestamp.

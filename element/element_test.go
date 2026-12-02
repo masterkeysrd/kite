@@ -1,9 +1,13 @@
 package element_test
 
 import (
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -134,6 +138,174 @@ func TestElementInterface_SetStyleAndSetHidden(t *testing.T) {
 	el.SetHidden(false)
 	if el.IsHidden() {
 		t.Fatal("IsHidden should be false after SetHidden(false)")
+	}
+}
+
+func TestElementLifecycle(t *testing.T) {
+	root := dom.NewDocument()
+	box := element.Box()
+	var calls []string
+	record := func(name string) {
+		if !box.IsConnected() {
+			t.Errorf("%s ran while disconnected", name)
+		}
+		calls = append(calls, name)
+	}
+	box.OnConnect(nil).OnDisconnect(nil)
+	box.OnConnect(func() {
+		record("connect 1")
+		box.OnConnect(func() { record("late connect") })
+	}).OnConnect(func() { record("connect 2") })
+	box.OnDisconnect(func() {
+		record("disconnect 1")
+		box.OnDisconnect(func() { record("late disconnect") })
+	}).OnDisconnect(func() { record("disconnect 2") })
+
+	root.AppendChild(box)
+	root.RemoveChild(box)
+	if box.IsConnected() {
+		t.Fatal("box still connected after removal")
+	}
+	root.AppendChild(box)
+	root.RemoveChild(box)
+	want := []string{
+		"connect 1", "connect 2", "disconnect 1", "disconnect 2",
+		"connect 1", "connect 2", "late connect", "disconnect 1", "disconnect 2", "late disconnect",
+	}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("callbacks = %v, want %v", calls, want)
+	}
+}
+
+func TestLifecycleChildMutations(t *testing.T) {
+	t.Run("append during connect", func(t *testing.T) {
+		connects := 0
+		child := element.Box().OnConnect(func() { connects++ })
+		parent := element.Box()
+		parent.OnConnect(func() { parent.AppendChild(child) })
+		dom.NewDocument().AppendChild(parent)
+		if connects != 1 || !child.IsConnected() {
+			t.Fatalf("connects = %d, connected = %t; want 1, true", connects, child.IsConnected())
+		}
+	})
+
+	t.Run("remove during connect", func(t *testing.T) {
+		disconnects := 0
+		child := element.Box().OnDisconnect(func() { disconnects++ })
+		parent := element.Box(child)
+		parent.OnConnect(func() { parent.RemoveChild(child) })
+		dom.NewDocument().AppendChild(parent)
+		if disconnects != 0 || child.IsConnected() {
+			t.Fatalf("disconnects = %d, connected = %t; want 0, false", disconnects, child.IsConnected())
+		}
+	})
+
+	t.Run("disconnect self during connect", func(t *testing.T) {
+		body := dom.NewDocument()
+		child := element.Box().OnConnect(func() { t.Error("child connected under detached parent") })
+		parent := element.Box(child)
+		parent.OnConnect(func() { body.RemoveChild(parent) })
+		body.AppendChild(parent)
+		if child.IsConnected() {
+			t.Fatal("child remains connected under detached parent")
+		}
+	})
+
+	t.Run("remove during disconnect", func(t *testing.T) {
+		disconnects := 0
+		child := element.Box()
+		child.OnDisconnect(func() {
+			disconnects++
+			if !child.IsConnected() {
+				t.Error("child already disconnected during callback")
+			}
+		})
+		parent := element.Box(child)
+		parent.OnDisconnect(func() { parent.RemoveChild(child) })
+		body := dom.NewDocument()
+		body.AppendChild(parent)
+		body.RemoveChild(parent)
+		if disconnects != 1 || child.IsConnected() {
+			t.Fatalf("disconnects = %d, connected = %t; want 1, false", disconnects, child.IsConnected())
+		}
+	})
+
+	t.Run("append during disconnect", func(t *testing.T) {
+		doc := dom.NewDocument()
+		parent := element.Box()
+		child := element.Overlay(parent).WithID("late-overlay")
+		parent.OnDisconnect(func() {
+			parent.AppendChild(child)
+			if !child.IsConnected() || doc.GetElementByID(child.ID()) != child {
+				t.Fatal("new child was not attached during callback")
+			}
+		})
+		doc.AppendChild(parent)
+		doc.RemoveChild(parent)
+		if child.IsConnected() || doc.GetElementByID(child.ID()) != nil || slices.Contains(slices.Collect(doc.Overlays()), dom.Element(child)) {
+			t.Fatal("new child remains connected or registered after detach")
+		}
+	})
+}
+
+func TestTopLayerLifecycle(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+	doc := env.Document()
+	anchor := element.Box()
+	doc.AppendChild(anchor)
+	rootScope := doc.ActiveScope()
+	dialog := element.Dialog()
+	overlay := element.Overlay(anchor)
+	for _, el := range []dom.Element{dialog, overlay} {
+		t.Run(el.NodeName(), func(t *testing.T) {
+			var calls []string
+			check := func(phase string) {
+				calls = append(calls, phase)
+				if scope := doc.ActiveScope(); el == dialog && (scope == nil || scope.Root != dialog) {
+					t.Errorf("%s: dialog does not own the active focus scope", phase)
+				}
+				if !el.IsConnected() || !slices.Contains(slices.Collect(doc.Overlays()), el) {
+					t.Errorf("%s: element not connected and registered", phase)
+				}
+			}
+			connect := func() { check("connect") }
+			disconnect := func() { check("disconnect") }
+			switch el := el.(type) {
+			case *element.DialogElement:
+				el.OnConnect(connect).OnDisconnect(disconnect)
+			case *element.OverlayElement:
+				el.OnConnect(connect).OnDisconnect(disconnect)
+			}
+			doc.Body().AppendChild(el)
+			doc.Body().RemoveChild(el)
+			if el == dialog && doc.ActiveScope() != rootScope {
+				t.Error("root focus scope not restored after dialog removal")
+			}
+			if !slices.Equal(calls, []string{"connect", "disconnect"}) {
+				t.Fatalf("callbacks = %v", calls)
+			}
+			if slices.Contains(slices.Collect(doc.Overlays()), el) {
+				t.Fatal("element still registered after removal")
+			}
+		})
+	}
+}
+
+func TestOnConnectStartsEntranceAnimation(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	panel := element.Box()
+	from := style.S().Width(style.Cells(4))
+	to := style.S().Width(style.Cells(20))
+	panel.OnConnect(func() {
+		panel.Animate(from, to, animation.Options{Duration: time.Hour})
+	})
+	env.Mount(panel)
+	env.Flush()
+	if got := panel.RawStyle().WidthOpt().Value(); got != style.Cells(4) {
+		t.Fatalf("entrance animation width = %v, want 4 cells", got)
 	}
 }
 

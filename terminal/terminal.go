@@ -3,6 +3,7 @@ package terminal
 import (
 	"context"
 	"os/exec"
+	"time"
 
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
@@ -14,6 +15,10 @@ type Window interface {
 	ColorScheme() style.ColorScheme
 	// RequestFrame schedules a frame as soon as the rendering loop allows.
 	RequestFrame()
+	// RequestAnimationFrame schedules fn to run once at the start of the next frame,
+	// receiving the host frame timestamp. Calling the returned cancel function prevents
+	// fn from running if it has not executed yet. Safe to call from any goroutine.
+	RequestAnimationFrame(fn func(now time.Time)) (cancel func())
 }
 
 // Cursor provides imperative per-frame control over the terminal's hardware cursor.

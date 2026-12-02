@@ -87,11 +87,9 @@ This document provides guidelines and architectural context for AI assistants an
     *   `element.Dialog` provides a full-screen modal that uses the overlay system and traps keyboard focus via `focus.Scope`.
     *   The engine respects the calculated physical offsets of overlays during the paint phase. Standard elements used as overlays (without a custom positioner) fall back to margin-based absolute positioning relative to the viewport.
 15. **Animation System (ADR-021):**
-    *   The `/animation` package provides imperative property interpolation completely decoupled from the style engine.
-    *   The `engine.Engine` tracks and ticks active animations at the start of every frame loop.
-    *   Animations are self-scheduling: if any animations are active, the engine calls `RequestFrame()` to keep the loop running at 60FPS.
-    *   `Tween[T]` is the primary animator, combining a `Duration`, `EasingFunction`, and `Interpolator[T]` with an `OnUpdate` callback.
-    *   Property updates within an `OnUpdate` callback should typically use `element.RawStyle()` as a base, mutate it, and call `element.Style(s)` to trigger a style-dirty flag.
+    *   `terminal.Window.RequestAnimationFrame` schedules cancellable one-shot callbacks. The engine snapshots the queue per frame and supplies one host timestamp to the entire batch.
+    *   `animation.Play(win, animator)` drives custom tweens from frame timestamps. The engine does not own animator state.
+    *   Elements expose `Animate(from, to, opts)` for sparse style interpolation; it preserves unrelated author styles and stops when disconnected.
 16. **Kitex Component Model & Reconciler Threading Model:**
     *   Functional components use only two constructors: `FC[P]` returning `Component[P]` and `FCC[P]` returning `Container[P]` (with `NoProps = struct{}` for zero-prop components). Call `comp()` / `cont(children...)` for zero-value `P` and `comp.Props(p)` / `cont.Props(p, children...)` for explicit props. Hot paths are reflection-free: `keyFn` (byte-offset read) and `isSafelyComparable` (`any(old) == any(new)`) are precomputed once at registration time, `PassedChildren` are passed directly without struct injection (and bypass memoization when non-empty), and `refCarrier` replaces `getRefSetter` reflection.
     *   Components are flagged dirty from arbitrary goroutines (promise callbacks, stream iterators, timers), so all global reconciler state must be mutex- or atomic-guarded. Never assume a `MarkDirty` call runs on the main thread.
@@ -153,7 +151,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
 | **Engine frame loop** | `engine/engine.go` |
-| **Animation system & Tweens** | `animation/animation.go` |
+| **Animation scheduling, tweens and element styles** | `engine/animation_test.go`, `animation/animation.go`, `animation/play.go`, `animation/style.go`, `animation/style_test.go`, `element/animate.go`, `element/animate_test.go` |
 | **Selection-based cursor resolution and per-frame overrides** | `engine/cursor.go` |
 | **Scheduler (Background, Spawn & Tasks)** | `engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `promise/promise.go` |

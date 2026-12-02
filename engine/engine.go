@@ -14,11 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/internal/collections"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
@@ -179,9 +177,9 @@ type Engine struct {
 
 	tracer *trace.Tracer
 
-	activeAnimations []animation.Animator
-	lastFrameTime    time.Time
-	activeElements   []internaldom.DirtyElement
+	rafMu          sync.Mutex
+	rafCallbacks   []*rafEntry
+	activeElements []internaldom.DirtyElement
 
 	renderMap      map[dom.Node]render.Object
 	isLayoutActive bool // Prevents infinite recursion during synchronous reflow
@@ -605,10 +603,38 @@ func (e *Engine) RequestFrame() {
 	e.frameRequested.Store(true)
 }
 
-// RegisterAnimation registers an active animation to be ticked by the engine.
-func (e *Engine) RegisterAnimation(anim animation.Animator) {
-	e.activeAnimations = append(e.activeAnimations, anim)
-	e.RequestFrame()
+type rafEntry struct {
+	fn atomic.Pointer[func(time.Time)]
+}
+
+func (e *Engine) RequestAnimationFrame(fn func(time.Time)) func() {
+	if fn == nil {
+		return noop
+	}
+	e.rafMu.Lock()
+	select {
+	case <-e.closeCh:
+		e.rafMu.Unlock()
+		return noop
+	default:
+	}
+	entry := &rafEntry{}
+	entry.fn.Store(&fn)
+	e.rafCallbacks = append(e.rafCallbacks, entry)
+	e.rafMu.Unlock()
+	return func() { entry.fn.Store(nil) }
+}
+
+func (e *Engine) hasPendingRAF() bool {
+	e.rafMu.Lock()
+	defer e.rafMu.Unlock()
+	for _, entry := range e.rafCallbacks {
+		if entry.fn.Load() != nil {
+			return true
+		}
+	}
+	e.rafCallbacks = nil
+	return false
 }
 
 // OnFrameRendered registers a hook to be called after every frame is committed.
@@ -801,43 +827,33 @@ func (e *Engine) Frame() {
 	// 1. Drain tasks first so that any state updates they make are processed in the same frame.
 	pipe.Tasks(e)
 
-	// Tick active animations at the very top.
-	if len(e.activeAnimations) > 0 {
-		if tracer != nil {
-			defer tracer.BeginWithArgs("Phase:Animations", map[string]any{
-				"activeCount": len(e.activeAnimations),
-			})()
-		}
-		now := e.clock.Now()
-		var dt time.Duration
-		if !e.lastFrameTime.IsZero() {
-			dt = now.Sub(e.lastFrameTime)
-		}
-		e.lastFrameTime = now
-
-		// Iterate backwards to allow safe removal of finished animations.
-		for i, anim := range slices.Backward(e.activeAnimations) {
-
-			finished := func() bool {
-				if tracer != nil {
-					defer tracer.Begin(fmt.Sprintf("Animation:%T", anim))()
-				}
-				return anim.Tick(dt)
-			}()
-			if finished {
-				e.activeAnimations = collections.DeleteAt(e.activeAnimations, i)
+	e.rafMu.Lock()
+	batch := e.rafCallbacks
+	e.rafCallbacks = nil
+	e.rafMu.Unlock()
+	ranRAF := false
+	if len(batch) > 0 {
+		func() {
+			if tracer != nil {
+				defer tracer.BeginWithArgs("Phase:RAF", map[string]any{"count": len(batch)})()
 			}
-		}
-
-		if len(e.activeAnimations) == 0 {
-			e.lastFrameTime = time.Time{}
-		}
-	} else {
-		e.lastFrameTime = time.Time{}
+			now := e.clock.Now()
+			for _, entry := range batch {
+				select {
+				case <-e.closeCh:
+					return
+				default:
+				}
+				if fn := entry.fn.Swap(nil); fn != nil {
+					(*fn)(now)
+					ranRAF = true
+				}
+			}
+		}()
 	}
 
 	// 2. Check if a rendering frame is actually required.
-	dirty := e.cursorWasOverridden || e.hasDirtyUIState() || e.frameRequested.Load() || len(e.activeAnimations) > 0
+	dirty := e.cursorWasOverridden || e.hasDirtyUIState() || e.frameRequested.Load() || ranRAF || e.hasPendingRAF()
 	if !dirty {
 		return
 	}
@@ -855,11 +871,6 @@ func (e *Engine) Frame() {
 
 	e.nextFrameAt = time.Time{}
 	e.frameRequested.Store(false)
-
-	// Self-scheduling: keep waking up as long as we have active animations.
-	if len(e.activeAnimations) > 0 {
-		e.RequestFrame()
-	}
 
 	for _, fn := range e.onFrameRenderedHooks {
 		fn()
@@ -1339,7 +1350,13 @@ func (e *Engine) Stop() {
 		for _, fn := range hooks {
 			fn()
 		}
+		e.rafMu.Lock()
 		close(e.closeCh)
+		for _, entry := range e.rafCallbacks {
+			entry.fn.Store(nil)
+		}
+		e.rafCallbacks = nil
+		e.rafMu.Unlock()
 		promise.ClearSchedulerIf(e.scheduler)
 		e.scheduler.stop(e.shutdownTimeout)
 	})
@@ -2194,6 +2211,10 @@ func (e *Engine) hasDirtyUIState() bool {
 func (e *Engine) shouldRunFrame() bool {
 	if e.frameRequested.Load() {
 		kitelog.Debug("shouldRunFrame returning true due to frameRequested")
+		return true
+	}
+	if e.hasPendingRAF() {
+		kitelog.Debug("shouldRunFrame returning true due to pending RAF")
 		return true
 	}
 	now := e.clock.Now()

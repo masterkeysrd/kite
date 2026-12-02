@@ -284,7 +284,12 @@ func build() dom.Element {
 			anims = append(anims, cTween)
 		}
 
-		statusText.SetData(fmt.Sprintf("Status: Animating (%s, %s, %s)", selectedPropertyName, selectedEasingName, selectedDurationName))
+		statusText.SetData(fmt.Sprintf(
+			"Status: Animating (%s, %s, %s)",
+			selectedPropertyName,
+			selectedEasingName,
+			selectedDurationName,
+		))
 
 		group := &GroupAnimator{
 			Animators: anims,
@@ -297,7 +302,7 @@ func build() dom.Element {
 			},
 		}
 
-		eng.RegisterAnimation(group)
+		animation.Play(targetBox.OwnerDocument().Terminal().Window(), group)
 	})
 
 	statusText = element.Text("Status: Idle (At Start)")

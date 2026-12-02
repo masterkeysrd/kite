@@ -373,6 +373,15 @@ func (s Style) When(cond bool, other Style) Style {
 	return s.Merge(other)
 }
 
+// WithoutRules returns a copy of s with pseudo-state and media rules removed.
+func (s Style) WithoutRules() Style {
+	s.pseudoRules = nil
+	s.hasPseudoRules = false
+	s.mediaRules = nil
+	s.hasMediaRules = false
+	return s
+}
+
 func mergeOptionalCursor(base, override Optional[Cursor]) Optional[Cursor] {
 	if !override.IsSet() {
 		return base

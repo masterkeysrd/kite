@@ -106,10 +106,12 @@ func (o *OverlayElement) OnConnected() {
 	if doc := o.OwnerDocument(); doc != nil {
 		doc.ShowOverlay(o, o.config.ZIndex)
 	}
+	o.elementBase.OnConnected()
 }
 
 // OnDisconnected implements dom.Lifecycle.
 func (o *OverlayElement) OnDisconnected() {
+	o.elementBase.OnDisconnected()
 	if doc := o.OwnerDocument(); doc != nil {
 		doc.HideOverlay(o)
 	}

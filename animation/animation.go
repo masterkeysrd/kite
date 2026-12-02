@@ -127,6 +127,20 @@ func (t *Tween[T]) OnComplete(fn func()) *Tween[T] {
 	return t
 }
 
+func (t *Tween[T]) bindPlayback(p *Playback) {
+	if fn := t.onComplete; fn != nil {
+		t.onComplete = func() {
+			p.mu.Lock()
+			completed := !p.done
+			p.done = true
+			p.mu.Unlock()
+			if completed {
+				fn()
+			}
+		}
+	}
+}
+
 // Tick ticks the animation by dt. Returns true if the animation is finished.
 func (t *Tween[T]) Tick(dt time.Duration) bool {
 	t.elapsed += dt
@@ -183,69 +197,20 @@ func (t *Tween[T]) cleanup() {
 // If they are of different kinds, or if the slice lengths differ, it snaps to start (if progress < 0.5)
 // or end (if progress >= 0.5).
 func InterpolateGridTracks(start, end []style.GridTrackSize, progress float64) []style.GridTrackSize {
-	maxLen := max(len(end), len(start))
-
-	resultLen := len(start)
+	size := len(start)
 	if progress >= 0.5 {
-		resultLen = len(end)
+		size = len(end)
 	}
-
-	result := make([]style.GridTrackSize, 0, resultLen)
-
-	for i := range maxLen {
-		sExists := i < len(start)
-		eExists := i < len(end)
-
-		var track style.GridTrackSize
-		addTrack := false
-
-		if sExists && eExists {
-			s := start[i]
-			e := end[i]
-
-			if s.Kind() == e.Kind() {
-				switch s.Kind() {
-				case style.KindCells:
-					track = style.Cells(IntInterpolator(s.CellsValue(), e.CellsValue(), progress))
-					addTrack = true
-				case style.KindPercent:
-					track = style.Percent(float32(FloatInterpolator(float64(s.PercentValue()), float64(e.PercentValue()), progress)))
-					addTrack = true
-				case style.KindFr:
-					track = style.Fr(float32(FloatInterpolator(float64(s.FrValue()), float64(e.FrValue()), progress)))
-					addTrack = true
-				default:
-					if progress < 0.5 {
-						track = s
-					} else {
-						track = e
-					}
-					addTrack = true
-				}
-			} else {
-				if progress < 0.5 {
-					track = s
-				} else {
-					track = e
-				}
-				addTrack = true
-			}
-		} else if sExists {
-			if progress < 0.5 {
-				track = start[i]
-				addTrack = true
-			}
-		} else if eExists {
-			if progress >= 0.5 {
-				track = end[i]
-				addTrack = true
-			}
-		}
-
-		if addTrack {
-			result = append(result, track)
+	tracks := make([]style.GridTrackSize, size)
+	for i := range tracks {
+		switch {
+		case i >= len(start):
+			tracks[i] = end[i]
+		case i >= len(end):
+			tracks[i] = start[i]
+		default:
+			tracks[i] = dimension(start[i], end[i], progress)
 		}
 	}
-
-	return result
+	return tracks
 }

@@ -300,7 +300,7 @@ In a paste listener, `event.ClipboardEvent.Items` contains the available MIME pa
 
 ## ✨ Animations & CSS Grid Layout
 
-Grid supports explicit tracks, `fr` units, and auto-placement. Use `animation.Tween[T]` to vary dimensions or colors over time.
+Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(from, to, animation.Options{Duration: time.Second})` for grid tracks, dimensions, and colors, or `animation.Play(win, tween)` for custom values. Register entrance animations with `el.OnConnect(replay)` and cleanup with `el.OnDisconnect(cleanup)`.
 
 <p align="center">
   <img width="1000" height="560" alt="grid_animation" src="https://github.com/user-attachments/assets/3a3430dd-2d88-4b2f-ab16-40b9a7ec8878" />

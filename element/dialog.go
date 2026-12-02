@@ -57,9 +57,11 @@ func (d *DialogElement) OnConnected() {
 		doc.ShowOverlay(d, d.zIndex)
 		doc.PushScope(&dom.FocusScope{Root: d.self, Autofocus: d.self})
 	}
+	d.elementBase.OnConnected()
 }
 
 func (d *DialogElement) OnDisconnected() {
+	d.elementBase.OnDisconnected()
 	if doc := d.OwnerDocument(); doc != nil {
 		doc.HideOverlay(d)
 		doc.PopScope()

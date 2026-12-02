@@ -803,22 +803,18 @@ func (d *Document) attachWalk(parent dom.Node, child dom.Node) {
 
 func (d *Document) walkAttach(n dom.Node, parentConnected bool) {
 	b := asBase(n)
-	if b == nil {
+	if b == nil || !parentConnected || b.connected {
 		return
 	}
 
-	// Steps 2 & 3: connection + registry + lifecycle.
-	if parentConnected {
-		b.connected = true
-		d.registerNode(n)
-		if lc, ok := n.(dom.Lifecycle); ok {
-			lc.OnConnected()
-		}
+	b.connected = true
+	d.registerNode(n)
+	if lc, ok := n.(dom.Lifecycle); ok {
+		lc.OnConnected()
 	}
 
-	// Recurse into children (pre-order: parent handled before children).
 	for child := range n.ChildNodes() {
-		d.walkAttach(child, parentConnected)
+		d.walkAttach(child, b.connected)
 	}
 }
 
@@ -829,50 +825,51 @@ func (d *Document) detachWalk(parent dom.Node, child dom.Node) {
 
 func (d *Document) walkDetach(n dom.Node, parentConnected bool) {
 	b := asBase(n)
-	if b == nil {
+	if b == nil || !parentConnected || !b.connected {
 		return
 	}
 
 	// Recurse into children first (post-order: children before parent).
 	for child := range n.ChildNodes() {
-		d.walkDetach(child, parentConnected)
+		d.walkDetach(child, true)
 	}
 
-	if parentConnected {
-		// If this node is (or contains) the currently focused element, automatically
-		// traverse up the parent tree to find the nearest focusable ancestor that is NOT
-		// being unmounted. If none exists, clear focus (which falls back to root element).
-		if d.focusHandle != nil {
-			focused := d.focusHandle.Current()
-			if focused != nil && (focused == n || isDescendantOf(focused, n)) {
-				var fallback dom.Element
-				for cur := n.Parent(); cur != nil; cur = cur.Parent() {
-					if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
-						if raw, ok := el.(*Element); ok && raw.outer != nil {
-							if outerEl, ok := raw.outer.(dom.Element); ok {
-								fallback = outerEl
-								break
-							}
+	// If this node is (or contains) the currently focused element, automatically
+	// traverse up the parent tree to find the nearest focusable ancestor that is NOT
+	// being unmounted. If none exists, clear focus (which falls back to root element).
+	if d.focusHandle != nil {
+		focused := d.focusHandle.Current()
+		if focused != nil && (focused == n || isDescendantOf(focused, n)) {
+			var fallback dom.Element
+			for cur := n.Parent(); cur != nil; cur = cur.Parent() {
+				if el, ok := cur.(dom.Element); ok && el.TabIndex() >= 0 {
+					if raw, ok := el.(*Element); ok && raw.outer != nil {
+						if outerEl, ok := raw.outer.(dom.Element); ok {
+							fallback = outerEl
+							break
 						}
-						fallback = el
-						break
 					}
+					fallback = el
+					break
 				}
-				d.focusHandle.Focus(fallback)
 			}
+			d.focusHandle.Focus(fallback)
 		}
+	}
 
-		// Step 1: lifecycle callback fires while IsConnected() is still true.
-		if lc, ok := n.(dom.Lifecycle); ok {
-			lc.OnDisconnected()
-		}
-		// Step 2: unregister then flip connected flag.
-		d.unregisterNode(n)
-		b.connected = false
-		if el, ok := AsDirtyElement(n).(*Element); ok && el != nil {
-			el.hovered = false
-			el.active = false
-		}
+	// Step 1: lifecycle callback fires while IsConnected() is still true.
+	if lc, ok := n.(dom.Lifecycle); ok {
+		lc.OnDisconnected()
+	}
+	for child := range n.ChildNodes() {
+		d.walkDetach(child, true)
+	}
+	// Step 2: unregister then flip connected flag.
+	d.unregisterNode(n)
+	b.connected = false
+	if el, ok := AsDirtyElement(n).(*Element); ok && el != nil {
+		el.hovered = false
+		el.active = false
 	}
 }
 

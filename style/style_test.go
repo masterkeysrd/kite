@@ -664,3 +664,27 @@ func BenchmarkStyle_EvaluateMediaContext(b *testing.B) {
 		panel.EvaluateMediaContext(ctx)
 	}
 }
+
+func TestStyle_WithoutRules(t *testing.T) {
+	t.Parallel()
+
+	orig := S().
+		Width(Cells(10)).
+		Hover(S().Bold(true)).
+		Focus(S().Italic(true)).
+		Media(Query().MinWidth(40), S().Underline(true))
+
+	stripped := orig.WithoutRules()
+	if stripped.HasPseudoRules() || stripped.HasMediaRules() {
+		t.Fatal("WithoutRules must clear HasPseudoRules and HasMediaRules")
+	}
+	if stripped.WidthOpt().Value() != Cells(10) {
+		t.Fatalf("Width = %v, want 10 cells", stripped.WidthOpt())
+	}
+	if !stripped.Equal(S().Width(Cells(10))) {
+		t.Fatal("WithoutRules should produce a style equal to rule-free style")
+	}
+	if !orig.HasPseudoRules() || !orig.HasMediaRules() {
+		t.Fatal("WithoutRules must not mutate receiver")
+	}
+}

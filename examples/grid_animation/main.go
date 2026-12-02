@@ -109,7 +109,8 @@ func build(e *engine.Engine) dom.Element {
 
 	updateGridStyle(startCols)
 
-	triggerBtn := element.Button("  Animate Grid Tracks  ").Style(btnStyle.Focus(btnFocusStyle))
+	triggerBtn := element.Button("  Animate Grid Tracks  ").
+		Style(btnStyle.Focus(btnFocusStyle))
 	triggerBtn.OnPress(func() {
 		if isAnimating {
 			return
@@ -125,27 +126,18 @@ func build(e *engine.Engine) dom.Element {
 			end = startCols
 		}
 
-		tween := animation.NewTween(
-			start, end,
-			1*time.Second,
-			animation.EaseInOutCubic,
-			animation.InterpolateGridTracks,
-			func(cols []style.GridTrackSize) {
-				updateGridStyle(cols)
-			},
-		)
-
-		anim := &CustomAnimator{
-			Tween: tween,
+		from := style.S().GridTemplateColumns(start...)
+		to := style.S().GridTemplateColumns(end...)
+		opts := animation.Options{
+			Duration: time.Second,
+			Easing:   animation.EaseInOutCubic,
 			OnComplete: func() {
 				isAnimating = false
 				forward = !forward
 				triggerBtn.SetData("  Animate Grid Tracks  ")
-				eng.RequestFrame()
 			},
 		}
-
-		eng.RegisterAnimation(anim)
+		gridContainer.Animate(from, to, opts)
 	})
 
 	root := element.Box(
@@ -172,17 +164,4 @@ func itemStyle(bg color.Color) style.Style {
 		Border(style.SingleBorder()).
 		Background(bg).
 		Bold(true)
-}
-
-type CustomAnimator struct {
-	Tween      *animation.Tween[[]style.GridTrackSize]
-	OnComplete func()
-}
-
-func (c *CustomAnimator) Tick(dt time.Duration) bool {
-	finished := c.Tween.Tick(dt)
-	if finished && c.OnComplete != nil {
-		c.OnComplete()
-	}
-	return finished
 }
