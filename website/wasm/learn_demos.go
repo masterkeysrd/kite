@@ -104,40 +104,14 @@ var (
 					Background(style.Hex("#1e4361")).
 					Reverse(false))
 
-	learnCompactBtnStyle = style.S().
-				Border(style.SingleBorder().Color(colorBorder)).
-				Padding(0, 1).
-				Background(colorSurfaceBg).
-				Foreground(colorText).
-				Reverse(false).
-				Hover(buttonHoverStyle).
-				Focus(buttonHoverStyle).
-				Active(style.S().
-					Border(style.SingleBorder().Color(colorAccent)).
-					Background(style.Hex("#1e4361")).
-					Reverse(false))
+	learnInputStyle = inputStyle.Width(style.Cells(22))
 
-	learnCompactActiveBtnStyle = style.S().
-					Border(style.SingleBorder().Color(colorAccent)).
-					Padding(0, 1).
-					Background(colorAccentSoft).
-					Foreground(style.Hex("#ffffff")).
-					Bold(true).
-					Reverse(false).
-					Hover(buttonHoverStyle).
-					Focus(buttonHoverStyle).
-					Active(style.S().
-						Border(style.SingleBorder().Color(colorAccent)).
-						Background(style.Hex("#1e4361")).
-						Reverse(false))
-
-	learnInputStyle = style.S().
-			Width(style.Cells(24)).
-			Border(style.SingleBorder().Color(colorBorder)).
-			Background(colorCanvasBg).
-			Foreground(colorText).
-			Focus(style.S().
-				Border(style.SingleBorder().Color(colorAccent)))
+	learnCheckboxRowStyle = style.S().
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexRow).
+				AlignItems(style.AlignCenter).
+				Gap(0, 1).
+				Foreground(colorText)
 )
 
 func taskRowText(item taskItem) string {
@@ -237,9 +211,9 @@ var learnInteractiveDemo = kitex.FC("LearnInteractiveDemo", func(_ kitex.NoProps
 	badge := fmt.Sprintf("%d open · %d done", openCount, doneCount)
 
 	filterBtn := func(name string) kitex.Node {
-		s := learnCompactBtnStyle
+		s := buttonStyle
 		if filter() == name {
-			s = learnCompactActiveBtnStyle
+			s = activeButtonStyle
 		}
 		return kitex.Button(kitex.ButtonProps{
 			Style: s,
@@ -290,11 +264,7 @@ var learnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 
 	openCount, doneCount := tasks().Counts()
 	badge := fmt.Sprintf("%d open · %d done", openCount, doneCount)
-
-	statusNode := kitex.Span.Style(mutedTextStyle, kitex.Text("Add a task or click any row."))
-	if errMsg := f.State().Errors["title"]; errMsg != "" {
-		statusNode = kitex.Span.Style(style.S().Foreground(colorWarn).Bold(true), kitex.Text(errMsg))
-	}
+	errMsg := f.State().Errors["title"]
 
 	return learnShell(
 		badge,
@@ -315,12 +285,20 @@ var learnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 				Placeholder: "New task title",
 				Style:       learnInputStyle,
 			}),
-			kitex.Checkbox(kitex.CheckboxProps{Name: "urgent"}),
+			kitex.Label(kitex.LabelProps{Style: learnCheckboxRowStyle},
+				kitex.Checkbox(kitex.CheckboxProps{Name: "urgent"}),
+				kitex.Text("Urgent"),
+			),
 			kitex.Button(kitex.ButtonProps{
 				Style: primaryButtonStyle,
 			}, kitex.Text("Add")),
 		),
-		kitex.Box.Style(style.S().Margin(0, 0, 1, 0), statusNode),
+		kitex.If(errMsg != "", func() kitex.Node {
+			return kitex.Box.Style(
+				style.S().Foreground(colorWarn).Bold(true).Margin(0, 0, 1, 0),
+				kitex.Text(errMsg),
+			)
+		}),
 		learnTaskRows(tasks(), "All", func(id int) {
 			setTasks.Update(func(b taskBoard) taskBoard {
 				return b.Toggled(id)
@@ -358,22 +336,20 @@ var learnSharedBody = kitex.FC("LearnSharedBody", func(_ kitex.NoProps) kitex.No
 var learnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.Node {
 	syncCount, setSyncCount := kitex.UseState(0)
 
-	query := wind.Use("tasks", func(ctx context.Context, _ string) *promise.Promise[taskBoard] {
-		return promise.New(func(pctx context.Context) (taskBoard, error) {
-			timer := time.NewTimer(160 * time.Millisecond)
-			defer timer.Stop()
+	fetchTasks := func(ctx context.Context, _ string) (taskBoard, error) {
+		timer := time.NewTimer(1000 * time.Millisecond)
+		defer timer.Stop()
 
-			select {
-			case <-timer.C:
-				setSyncCount.Update(func(n int) int { return n + 1 })
-				return defaultTasks(), nil
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-pctx.Done():
-				return nil, pctx.Err()
-			}
-		})
-	})
+		select {
+		case <-timer.C:
+			setSyncCount.Update(func(n int) int { return n + 1 })
+			return defaultTasks(), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+
+	query := wind.Use("tasks", promise.WrapWithProps(fetchTasks))
 
 	badge := fmt.Sprintf("Sync #%d", syncCount())
 	badgeStyle := style.S().Foreground(colorSuccess).Bold(true)
@@ -382,7 +358,7 @@ var learnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 		badgeStyle = style.S().Foreground(colorWarn).Bold(true)
 	}
 
-	var listNode kitex.Node = kitex.Box.Style(mutedTextStyle, kitex.Text("Loading tasks..."))
+	var listNode = kitex.Box.Style(mutedTextStyle, kitex.Text("Loading tasks..."))
 	if len(query.Data) > 0 {
 		listNode = learnTaskRows(query.Data, "All", func(int) {})
 	}
@@ -466,7 +442,7 @@ var learnNavDetailScreen = kitex.FC("LearnNavDetailScreen", func(route taskDetai
 				},
 			}, kitex.Text("Toggle status")),
 			kitex.Button(kitex.ButtonProps{
-				Style: learnCompactBtnStyle,
+				Style: buttonStyle,
 				OnPress: func() {
 					nav.Pop()
 				},

@@ -3,66 +3,76 @@ title: Backends and terminal
 description: Configure an engine, choose a backend, and access host services.
 ---
 
-
-`kite.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives frames and supplies input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
+`kite.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
 
 ```go
 b, err := uv.New()
 if err != nil {
-    return err
+	return err
 }
 
 app := kite.New(b,
-    kite.WithMouseMode(kite.MouseModeTrack),
-    kite.WithClipboard(clipboard.New()),
+	kite.WithMouseMode(kite.MouseModeTrack),
+	kite.WithClipboard(clipboard.New()),
 )
 ```
 
-Options apply in order. Pass `WithOptions` first when using an options struct as a baseline. Use `WithInline` instead of the alternate screen, `WithProfiler` for startup profiling, `WithClock` for a custom clock, and `WithWorkers` and `WithShutdownTimeout` to bound background work and shutdown.
+Options apply in order. Pass `kite.WithOptions` first when using a `kite.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
+
+| Option (`kite`) | Purpose |
+| --- | --- |
+| `WithOptions(opts)` | Replace the baseline `kite.Options` struct without changing mouse mode |
+| `WithMouseMode(mode)` | Select mouse reporting (`MouseModeOff`, `MouseModeClick`, `MouseModeDrag`, `MouseModeTrack`) |
+| `WithClipboard(cb)` | Override the default OSC 52 clipboard provider (e.g. `clipboard.New()`) |
+| `WithInline(enabled)` | Render inline at the current cursor position instead of the alternate screen |
+| `WithProfiler(enabled)` | Enable phase profiling and tracing at startup |
+| `WithClock(clk)` | Supply a custom `kite.Clock` (defaults to `kite.RealClock()`) |
+| `WithWorkers(n)` | Set the background worker pool size (defaults to `engine.DefaultWorkers`) |
+| `WithShutdownTimeout(d)` | Bound how long `Stop` waits for pending background jobs (defaults to 5s) |
 
 ## Custom I/O & SSH Embedding
 
 Use one `uv.Backend` per session. `WithInput` accepts an `io.Reader` and `WithOutput` an `io.Writer`; omitted streams use standard input and output. `WithEnviron` replaces, rather than extends, the process environment. Pass an explicit slice (even an empty one) so one session cannot inherit or consume another terminal’s settings. Build it from trusted settings and the terminal hints your server accepts, not arbitrary client variables. For a remote color terminal without a local file descriptor, `CLICOLOR_FORCE=1` enables color detection from those hints.
 
-`WithSize` sets the initial width and height in cells. Without it the backend queries a local TTY, or uses 80×24 for non-TTY streams. Forward SSH window changes to `NotifyResize`; it ignores non-positive dimensions and can coalesce rapid updates. It is safe before startup or after shutdown, so the resize goroutine needs no special handshake.
+`WithSize` sets the initial width and height in cells for non-TTY streams (or when a local TTY size cannot be queried); on a local TTY the backend queries the TTY first, falling back to `WithSize` and then 80×24. Only `NotifyResize` overrides a local TTY's size. Forward SSH window changes to `NotifyResize`; it ignores non-positive dimensions and can coalesce rapid updates. It is safe before startup or after shutdown, so the resize goroutine needs no special handshake.
 
 For example, in a Wish handler using `github.com/charmbracelet/ssh`:
 
 ```go
 func runSession(s ssh.Session) error {
-    pty, windows, ok := s.Pty()
-    if !ok {
-        return fmt.Errorf("this application requires a PTY")
-    }
+	pty, windows, ok := s.Pty()
+	if !ok {
+		return fmt.Errorf("this application requires a PTY")
+	}
 
-    b, err := uv.New(
-        uv.WithInput(s),
-        uv.WithOutput(s),
-        uv.WithEnviron([]string{"TERM=" + pty.Term, "CLICOLOR_FORCE=1"}),
-        uv.WithSize(pty.Window.Width, pty.Window.Height),
-    )
-    if err != nil {
-        return err
-    }
+	b, err := uv.New(
+		uv.WithInput(s),
+		uv.WithOutput(s),
+		uv.WithEnviron([]string{"TERM=" + pty.Term, "CLICOLOR_FORCE=1"}),
+		uv.WithSize(pty.Window.Width, pty.Window.Height),
+	)
+	if err != nil {
+		return err
+	}
 
-    ctx, cancel := context.WithCancel(s.Context())
-    defer cancel()
-    go func() {
-        for {
-            select {
-            case <-ctx.Done():
-                return
-            case win, ok := <-windows:
-                if !ok {
-                    return
-                }
-                b.NotifyResize(win.Width, win.Height)
-            }
-        }
-    }()
+	ctx, cancel := context.WithCancel(s.Context())
+	defer cancel()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case win, ok := <-windows:
+				if !ok {
+					return
+				}
+				b.NotifyResize(win.Width, win.Height)
+			}
+		}
+	}()
 
-    app := kite.New(b)
-    return app.Run(ctx)
+	app := kite.New(b)
+	return app.Run(ctx)
 }
 ```
 
@@ -70,7 +80,21 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 ## Services on the document
 
-Use `doc.Terminal()` rather than writing terminal escapes into standard output. `Cursor()` controls the hardware cursor, `Clipboard()` transfers data, `Window()` exposes window information, and `Scheduler()` provides scheduled work. Call `SetTitle(title)` or `Bell()` for simple notifications. `SetProgressBar(state, percentage)`, `SetProgramStatus(status)`, and `SetProgramResume(resume)` publish richer state on supporting terminals. Do not rely on host integration as the only way to show an important message.
+Use `doc.Terminal()` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
+
+| Method (`terminal.Terminal`) | Service |
+| --- | --- |
+| `Cursor()` | Per-frame hardware cursor control (`SetPosition`, `SetShape`, `Hide`) |
+| `Clipboard()` | Asynchronous plain-text and MIME-typed clipboard (`ReadText`, `WriteText`, `ListFormats`, `Read`, `Write`) |
+| `Window()` | Host `ColorScheme()` and `RequestFrame()` access |
+| `Scheduler()` | Worker pool and main-thread queues (`RunBackground`, `Spawn`, `QueueMicrotask`, `QueueMacrotask`) |
+| `SetTitle(title)` | Change the terminal window title (no-op if unsupported) |
+| `Bell()` | Ring the terminal bell (no-op if unsupported) |
+| `SetProgressBar(state, percentage)` | Update the terminal's native progress bar (`ProgressBarHide`, `ProgressBarNormal`, `ProgressBarError`, `ProgressBarIndeterminate`, `ProgressBarPaused`) |
+| `SetProgramStatus(status)` | Report structured status via OSC 7501 (`*terminal.ProgramStatus`; pass `nil` to clear) |
+| `SetProgramResume(resume)` | Register a restart command via OSC 7577 (`*terminal.ProgramResume`; pass `nil` to clear) |
+| `ExecProcess(ctx, cmd)` | Suspend the backend, run an interactive subprocess, and resume rendering |
+| `OnClose(fn)` / `IsClosed()` | Register a host shutdown callback and query shutdown state |
 
 ## Running an interactive command
 
@@ -78,11 +102,11 @@ Use `doc.Terminal()` rather than writing terminal escapes into standard output. 
 
 ```go
 func edit(ctx context.Context, term terminal.Terminal, path string) error {
-    editor := os.Getenv("EDITOR")
-    if editor == "" {
-        editor = "vi"
-    }
-    return term.ExecProcess(ctx, exec.Command(editor, path))
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		editor = "vi"
+	}
+	return term.ExecProcess(ctx, exec.Command(editor, path))
 }
 ```
 

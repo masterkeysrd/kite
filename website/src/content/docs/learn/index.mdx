@@ -60,26 +60,21 @@ Call `kitex.UseState` inside a component to remember state across renders. Combi
 <DemoSplit name="components" title="package_card" hint="Click ★ 128 or Install.">
 
 ```go
-var StarButton = kitex.FC(
-	"StarButton",
-	func(_ kitex.NoProps) kitex.Node {
-		starred, setStarred := kitex.UseState(false)
+var StarButton = kitex.FC("StarButton", func(_ kitex.NoProps) kitex.Node {
+	starred, setStarred := kitex.UseState(false)
 
-		count := 128
-		btnStyle := buttonStyle
-		if starred() {
-			count = 129
-			btnStyle = starredButtonStyle
-		}
+	count := 128
+	btnStyle := buttonStyle
+	if starred() {
+		count = 129
+		btnStyle = starredButtonStyle
+	}
 
-		return kitex.Button(kitex.ButtonProps{
-			Style: btnStyle,
-			OnPress: func() {
-				setStarred(!starred())
-			},
-		}, kitex.Textf("★ %d", count))
-	},
-)
+	return kitex.Button(kitex.ButtonProps{
+		Style:   btnStyle,
+		OnPress: func() { setStarred(!starred()) },
+	}, kitex.Textf("★ %d", count))
+})
 ```
 
 </DemoSplit>
@@ -95,7 +90,8 @@ cardStyle := style.S().
 	Border(style.SingleBorder().Color(style.Hex("#334866"))).
 	Background(style.Hex("#111a2e")).
 	Hover(style.S().
-		Border(style.SingleBorder().Color(style.Hex("#38bdf8"))))
+		Border(style.SingleBorder().Color(style.Hex("#38bdf8"))),
+	)
 ```
 
 Because Kite resolves `:hover`, `:focus`, `:active`, and `:disabled` inside the style engine, hover highlights do **not** require re-rendering your component.

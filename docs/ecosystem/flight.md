@@ -6,26 +6,51 @@ Use `extras/flight` when **Back** should mean “return to the previous destinat
 
 ## Define destinations as data
 
-`flight.Route` accepts a Go value. There is no path matcher or parameter parser: carry the parameters in fields. A stack requires both a non-nil initial route and a renderer. Here `Inbox` and `Message` are your Kitex components.
+`flight.Route` accepts a Go value. There is no path matcher or parameter parser: carry the parameters in fields. A stack requires both a non-nil initial route and a renderer. Here `inbox` and `message` are the two screen components.
+
+<div class="doc-split">
+<div class="doc-split-code">
 
 ```go
 type InboxRoute struct{}
 type MessageRoute struct{ ID string }
 
-stack := flight.Stack(flight.StackProps{
-    InitialRoute: InboxRoute{},
-    RenderRoute: func(r flight.Route) kitex.Node {
-        switch p := r.(type) {
-        case InboxRoute:
-            return Inbox()
-        case MessageRoute:
-            return Message.Props(p.ID)
-        default:
-            return kitex.Text("Unknown destination")
-        }
-    },
+var inbox = kitex.FC("Inbox", func(kitex.NoProps) kitex.Node {
+	nav := flight.UseNavigation()
+	messages := []string{"Build passed", "Review requested"}
+	rows := kitex.Map(messages, func(id string, _ int) kitex.Node {
+		read := action("Read message", func() { nav.Push(MessageRoute{ID: id}) })
+		return kitex.Box(kitex.BoxProps{Key: id, Style: buttonRowStyle}, kitex.Text(id), read)
+	})
+	return kitex.Box.Style(columnStyle, kitex.Text("Inbox"), rows)
 })
+var message = kitex.FC("Message", func(p MessageRoute) kitex.Node {
+	nav := flight.UseNavigation()
+	return kitex.Box.Style(columnStyle, kitex.Text("Message: "+p.ID), action("← Back", func() { nav.Pop() }))
+})
+
+func inboxStack() kitex.Node {
+	render := func(r flight.Route) kitex.Node {
+		switch p := r.(type) {
+		case InboxRoute:
+			return inbox()
+		case MessageRoute:
+			return message.Props(p)
+		default:
+			return kitex.Text("Unknown destination")
+		}
+	}
+	return flight.Stack(flight.StackProps{InitialRoute: InboxRoute{}, RenderRoute: render})
+}
 ```
+
+</div>
+<div class="doc-split-preview">
+
+<kite-demo name="doc-flight" title="Inbox navigation" hint="Read a message and go back."></kite-demo>
+
+</div>
+</div>
 
 ## Choose what Back should do
 

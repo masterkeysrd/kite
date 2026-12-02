@@ -32,39 +32,8 @@ var (
 				Foreground(colorMuted).
 				Margin(0, 0, 1, 0)
 
-	starredButtonStyle = style.S().
-				Border(style.SingleBorder().Color(colorWarn)).
-				Padding(0, 2).
-				Background(colorWarnBg).
-				Foreground(colorWarn).
-				Bold(true).
-				Reverse(false).
-				Hover(style.S().
-					Border(style.SingleBorder().Color(colorWarn)).
-					Background(style.Hex("#473717")).
-					Foreground(colorWarn)).
-				Active(style.S().
-					Border(style.SingleBorder().Color(colorWarn)).
-					Background(style.Hex("#544019")).
-					Foreground(colorWarn).
-					Reverse(false))
-
-	installedButtonStyle = style.S().
-				Border(style.SingleBorder().Color(colorSuccess)).
-				Padding(0, 2).
-				Background(colorSuccessBg).
-				Foreground(colorSuccess).
-				Bold(true).
-				Reverse(false).
-				Hover(style.S().
-					Border(style.SingleBorder().Color(colorSuccess)).
-					Background(style.Hex("#184539")).
-					Foreground(colorSuccess)).
-				Active(style.S().
-					Border(style.SingleBorder().Color(colorSuccess)).
-					Background(style.Hex("#1d5445")).
-					Foreground(colorSuccess).
-					Reverse(false))
+	starredButtonStyle   = selectedButtonStyle(colorWarn, colorWarnBg, style.Hex("#473717"), style.Hex("#544019"))
+	installedButtonStyle = selectedButtonStyle(colorSuccess, colorSuccessBg, style.Hex("#184539"), style.Hex("#1d5445"))
 )
 
 var StarButton = kitex.FC("StarButton", func(_ kitex.NoProps) kitex.Node {

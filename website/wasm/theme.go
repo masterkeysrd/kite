@@ -2,17 +2,31 @@
 
 package main
 
-import "github.com/masterkeysrd/kite/style"
+import (
+	"image/color"
+
+	"github.com/masterkeysrd/kite/style"
+)
+
+func selectedButtonStyle(accent, background, hover, pressed color.Color) style.Style {
+	tone := style.S().Foreground(accent).Bold(true).Reverse(false)
+	return tone.Background(background).
+		Border(style.EmptyBorder()).
+		Padding(0, 1).
+		Hover(tone.Background(hover)).
+		Focus(tone.Background(hover)).
+		Active(tone.Background(pressed))
+}
 
 var (
 	colorCanvasBg   = style.Hex("#0b1120")
 	colorCardBg     = style.Hex("#111a2e")
-	colorSurfaceBg  = style.Hex("#17233b")
+	colorSurfaceBg  = style.Hex("#182235")
 	colorBorder     = style.Hex("#334866")
 	colorText       = style.Hex("#e2e8f0")
 	colorMuted      = style.Hex("#8ca0ba")
 	colorAccent     = style.Hex("#38bdf8")
-	colorAccentSoft = style.Hex("#16354d")
+	colorAccentSoft = style.Hex("#163a59")
 	colorSuccess    = style.Hex("#34d399")
 	colorSuccessBg  = style.Hex("#12352c")
 	colorWarn       = style.Hex("#fbbf24")
@@ -38,55 +52,52 @@ var (
 	buttonRowStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
 			Gap(0, 1)
 
 	buttonHoverStyle = style.S().
-				Border(style.SingleBorder().Color(colorAccent)).
+				Background(style.Hex("#24324d")).
+				Foreground(style.Hex("#f8fafc")).
+				Bold(true).
+				Reverse(false)
+
+	buttonPressedStyle = style.S().
 				Background(colorAccentSoft).
-				Foreground(style.Hex("#ffffff"))
+				Foreground(colorAccent).
+				Bold(true).
+				Reverse(false)
 
 	buttonStyle = style.S().
-			Border(style.SingleBorder().Color(colorBorder)).
-			Padding(0, 2).
+			Border(style.EmptyBorder()).
+			Padding(0, 1).
 			Background(colorSurfaceBg).
 			Foreground(colorText).
 			Reverse(false).
 			Hover(buttonHoverStyle).
 			Focus(buttonHoverStyle).
-			Active(style.S().
-				Border(style.SingleBorder().Color(colorAccent)).
-				Background(style.Hex("#1e4361")).
-				Reverse(false))
+			Active(buttonPressedStyle)
 
-	activeButtonStyle = style.S().
-				Border(style.SingleBorder().Color(colorAccent)).
-				Padding(0, 2).
-				Background(colorAccentSoft).
-				Foreground(style.Hex("#ffffff")).
-				Bold(true).
-				Reverse(false).
-				Hover(buttonHoverStyle).
-				Focus(buttonHoverStyle).
-				Active(style.S().
-					Border(style.SingleBorder().Color(colorAccent)).
-					Background(style.Hex("#1e4361")).
-					Reverse(false))
+	activeButtonStyle = selectedButtonStyle(
+		colorAccent, colorAccentSoft, style.Hex("#1c486e"), style.Hex("#122f49"),
+	)
 
+	primaryTone        = style.S().Bold(true).Reverse(false)
+	primaryHover       = primaryTone.Background(style.Hex("#1a476d")).Foreground(style.Hex("#ffffff"))
+	primaryFocus       = primaryHover.Foreground(colorAccent)
+	primaryActive      = primaryFocus.Background(style.Hex("#0e283e"))
 	primaryButtonStyle = style.S().
-				Border(style.SingleBorder().Color(colorAccent)).
-				Padding(0, 2).
-				Background(style.Hex("#0e4a6b")).
-				Foreground(style.Hex("#ffffff")).
+				Border(style.EmptyBorder()).
+				Padding(0, 1).
+				Background(style.Hex("#133450")).
+				Foreground(style.Hex("#f8fafc")).
 				Bold(true).
 				Reverse(false).
-				Hover(style.S().
-					Border(style.SingleBorder().Color(style.Hex("#7dd3fc"))).
-					Background(style.Hex("#0284c7"))).
-				Focus(style.S().
-					Border(style.SingleBorder().Color(style.Hex("#7dd3fc"))).
-					Background(style.Hex("#0284c7"))).
-				Active(style.S().
-					Border(style.SingleBorder().Color(style.Hex("#7dd3fc"))).
-					Background(style.Hex("#0369a1")).
-					Reverse(false))
+				Hover(primaryHover).
+				Focus(primaryFocus).
+				Active(primaryActive)
+
+	inputStyle = style.S().
+			Border(style.EmptyBorder()).Padding(0, 1).
+			Background(style.Hex("#1e293b")).Foreground(colorText).
+			Focus(style.S().Background(style.Hex("#25354f")).Foreground(style.Hex("#ffffff")))
 )

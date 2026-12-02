@@ -64,9 +64,13 @@ Serve the files over HTTP. Load the runtime from the **same Go installation** th
 <script type="module">
   const go = new Go()
   const response = await fetch('./app.wasm')
-  if (!response.ok) throw new Error(`WASM: ${response.status}`)
+  if (!response.ok) {
+    throw new Error(`WASM: ${response.status}`)
+  }
+
   const bytes = await response.arrayBuffer()
   const { instance } = await WebAssembly.instantiate(bytes, go.importObject)
+
   await go.run(instance)
 </script>
 ```

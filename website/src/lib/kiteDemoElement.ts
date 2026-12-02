@@ -1,0 +1,222 @@
+import { loadDemos, type DemoHandle } from './wasmLoader'
+
+function upgradeDocSplit(split: HTMLElement) {
+  if (split.hasAttribute('data-split-card')) return
+  const codePane = split.querySelector<HTMLElement>('.doc-split-code')
+  const previewPane = split.querySelector<HTMLElement>('.doc-split-preview')
+  const demoEl = previewPane?.querySelector('kite-demo')
+  if (!codePane || !previewPane || !demoEl) return
+
+  const name = demoEl.getAttribute('name')?.trim() ?? ''
+  const title = demoEl.getAttribute('title') || demoEl.getAttribute('file') || name || 'main.go'
+  const hint = demoEl.getAttribute('hint') ?? ''
+
+  split.setAttribute('data-split-card', '')
+
+  const header = document.createElement('header')
+  header.className = 'split-header'
+  const tab = document.createElement('span')
+  tab.className = 'split-tab'
+  tab.textContent = title
+  const badge = document.createElement('span')
+  badge.className = 'split-status loading'
+  badge.setAttribute('data-split-status', '')
+  badge.textContent = 'WASM'
+  header.append(tab, badge)
+
+  codePane.classList.add('split-code')
+  previewPane.classList.add('split-preview')
+  const body = document.createElement('div')
+  body.className = 'split-body'
+  body.append(codePane, previewPane)
+
+  const footer = document.createElement('footer')
+  footer.className = 'split-footer'
+  footer.tabIndex = -1
+  footer.setAttribute('data-split-footer', '')
+
+  const footerLeft = document.createElement('div')
+  footerLeft.className = 'split-footer-left'
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.className = 'split-toggle'
+  toggle.hidden = true
+  toggle.setAttribute('aria-expanded', 'false')
+  toggle.setAttribute('data-split-toggle', '')
+  const icon = document.createElement('span')
+  icon.className = 'split-toggle-icon'
+  icon.setAttribute('aria-hidden', 'true')
+  icon.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4" /></svg>'
+  const label = document.createElement('span')
+  label.className = 'split-toggle-label'
+  label.textContent = 'Show more'
+  toggle.append(icon, label)
+  footerLeft.append(toggle)
+
+  const hintEl = document.createElement('div')
+  hintEl.className = 'split-hint'
+  if (hint) {
+    const hintSpan = document.createElement('span')
+    hintSpan.textContent = `${hint} `
+    hintEl.append(hintSpan)
+  }
+  const kbd = document.createElement('kbd')
+  kbd.textContent = 'Esc'
+  hintEl.append(kbd, ' to leave')
+
+  footer.append(footerLeft, hintEl)
+  split.replaceChildren(header, body, footer)
+}
+
+function initSplitToggle(card: HTMLElement) {
+  if (card.hasAttribute('data-split-init')) return
+  const codePane = card.querySelector<HTMLElement>('.split-code')
+  const previewPane = card.querySelector<HTMLElement>('.split-preview')
+  const toggle = card.querySelector<HTMLButtonElement>('[data-split-toggle]')
+  const icon = toggle?.querySelector<HTMLElement>('.split-toggle-icon')
+  const label = toggle?.querySelector<HTMLElement>('.split-toggle-label')
+  if (!codePane || !toggle || !icon || !label) return
+
+  card.setAttribute('data-split-init', '')
+
+  const syncOverflow = () => {
+    if (previewPane && window.innerWidth > 860) {
+      const previewHeight = Math.ceil(previewPane.getBoundingClientRect().height)
+      codePane.style.setProperty('--split-code-max', `${Math.max(320, previewHeight)}px`)
+    } else {
+      codePane.style.removeProperty('--split-code-max')
+    }
+    if (card.classList.contains('is-expanded')) {
+      toggle.hidden = false
+      return
+    }
+    toggle.hidden = !(codePane.scrollHeight > codePane.clientHeight + 8)
+  }
+
+  toggle.addEventListener('click', () => {
+    const expanded = card.classList.toggle('is-expanded')
+    toggle.setAttribute('aria-expanded', String(expanded))
+    label.textContent = expanded ? 'Show less' : 'Show more'
+    if (!expanded) syncOverflow()
+  })
+
+  syncOverflow()
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(syncOverflow)
+    ro.observe(codePane)
+    if (codePane.firstElementChild) ro.observe(codePane.firstElementChild)
+    if (previewPane) ro.observe(previewPane)
+  }
+  document.fonts?.ready.then(syncOverflow)
+}
+
+if (typeof window !== 'undefined') {
+  document.querySelectorAll<HTMLElement>('.doc-split').forEach(upgradeDocSplit)
+  document.querySelectorAll<HTMLElement>('[data-split-card]').forEach(initSplitToggle)
+
+  if (!customElements.get('kite-demo')) {
+    customElements.define('kite-demo', class extends HTMLElement {
+      private dispose?: () => void
+
+      connectedCallback() {
+        if (this.dispose) return
+        const split = this.closest<HTMLElement>('.doc-split')
+        if (split && !split.hasAttribute('data-split-card')) {
+          upgradeDocSplit(split)
+          initSplitToggle(split)
+          if (this.dispose) return
+        }
+
+        const name = this.getAttribute('name')?.trim() ?? ''
+        const title = this.getAttribute('title') ?? name
+        const hint = this.getAttribute('hint') ?? ''
+        const height = this.getAttribute('min-height')?.trim() || '0'
+        const embedded = Boolean(split)
+
+        let badge: HTMLElement | null = null
+        let focusTarget: HTMLElement | null = null
+        if (embedded && split) {
+          this.innerHTML = `<div class="kd-embedded"><div class="kd-stage"><canvas tabindex="0"></canvas><div role="status" class="kd-overlay loading">Starting terminal…</div></div></div>`
+          this.querySelector<HTMLElement>('.kd-embedded')!.dataset.demo = name
+          badge = split.querySelector<HTMLElement>('[data-split-status]')
+          focusTarget = split.querySelector<HTMLElement>('[data-split-footer]')
+        } else {
+          this.innerHTML = `<figure class="kd-window"><header><span class="kd-lights" aria-hidden="true">● ● ●</span><span></span><b class="loading">WASM</b></header><div class="kd-stage"><canvas tabindex="0"></canvas><div role="status" class="kd-overlay loading">Starting terminal…</div></div><figcaption tabindex="-1"><kbd>Esc</kbd> to leave</figcaption></figure>`
+          this.querySelector('figure')!.dataset.demo = name
+          this.querySelector('header span:nth-child(2)')!.textContent = title
+          badge = this.querySelector('b')!
+          const caption = this.querySelector('figcaption')!
+          caption.prepend(`${hint} `)
+          focusTarget = caption
+        }
+
+        const host = this.querySelector<HTMLDivElement>('.kd-stage')!
+        const canvas = this.querySelector('canvas')!
+        const overlay = this.querySelector('.kd-overlay')!
+        if (!embedded || height !== '0') {
+          host.style.minHeight = /^\d*\.?\d+$/.test(height) ? `${height}px` : height
+        }
+        canvas.setAttribute('aria-label', `${title}. ${hint} Escape to leave.`)
+        const controller = new AbortController()
+        canvas.addEventListener('keydown', event => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          if (name !== 'doc-events-key') event.stopImmediatePropagation()
+          focusTarget?.focus()
+        }, { capture: true, signal: controller.signal })
+
+        let observer: IntersectionObserver | undefined
+        let resize: ResizeObserver | undefined
+        let handle: DemoHandle | null = null
+        let started = false
+        this.dispose = () => {
+          controller.abort()
+          observer?.disconnect()
+          resize?.disconnect()
+          handle?.unmount()
+        }
+        const mount = async () => {
+          if (started || controller.signal.aborted) return
+          started = true
+          observer?.disconnect()
+          try {
+            if (!name) throw new Error('A demo name is required.')
+            const demos = await loadDemos()
+            if (controller.signal.aborted) return
+            handle = demos.mount(name, canvas)
+            if (!handle) throw new Error('Canvas preview unavailable.')
+            const fit = () => {
+              if (!canvas.offsetWidth || !host.clientWidth) return
+              const scale = Math.min(1, host.clientWidth / canvas.offsetWidth)
+              canvas.style.transform = `scale(${scale})`
+              host.style.height = `${canvas.offsetHeight * scale}px`
+            }
+            fit()
+            resize = new ResizeObserver(fit)
+            resize.observe(host)
+            resize.observe(canvas)
+            if (badge) badge.className = embedded ? 'split-status live' : 'live'
+            overlay.remove()
+          } catch (error) {
+            if (controller.signal.aborted) return
+            if (badge) badge.className = embedded ? 'split-status error' : 'error'
+            overlay.className = 'kd-overlay error'
+            overlay.textContent = error instanceof Error ? error.message : 'Preview unavailable.'
+          }
+        }
+        if (typeof IntersectionObserver === 'undefined') void mount()
+        else {
+          observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) void mount()
+          }, { rootMargin: '200px' })
+          observer.observe(this)
+        }
+      }
+
+      disconnectedCallback() {
+        this.dispose?.()
+        this.dispose = undefined
+      }
+    })
+  }
+}

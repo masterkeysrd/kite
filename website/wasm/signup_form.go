@@ -18,18 +18,14 @@ const (
 )
 
 var (
-	formInputStyle = style.S().
+	formInputStyle = inputStyle.
 			Width(style.Cells(34)).
-			Border(style.SingleBorder().Color(colorBorder)).
-			Background(colorCardBg).
-			Foreground(colorText).
-			Margin(0, 0, 1, 0).
-			Focus(style.S().
-				Border(style.SingleBorder().Color(colorAccent)))
+			Margin(0, 0, 1, 0)
 
 	checkboxRowStyle = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexRow).
+				AlignItems(style.AlignCenter).
 				Gap(0, 1).
 				Margin(0, 0, 1, 0)
 

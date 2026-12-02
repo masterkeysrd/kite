@@ -4,17 +4,40 @@ import KiteDemo from './KiteDemo'
 interface Props {
   name: string
   title?: string
+  file?: string
   hint?: string
 }
 
-const { name, title = name, hint = '' } = Astro.props
+const { name, title, file, hint = '' } = Astro.props
+const tabLabel = title || file || 'main.go'
 ---
 
-<div class="demo-split">
-  <div class="demo-split-code">
-    <slot />
+<div class="demo-split" data-split-card>
+  <header class="split-header">
+    <span class="split-tab">{tabLabel}</span>
+    <span class="split-status loading" data-split-status>WASM</span>
+  </header>
+  <div class="split-body">
+    <div class="demo-split-code split-code">
+      <slot />
+    </div>
+    <div class="demo-split-preview split-preview">
+      <KiteDemo client:visible name={name} title={tabLabel} hint={hint} embedded={true} />
+    </div>
   </div>
-  <div class="demo-split-preview">
-    <KiteDemo client:visible name={name} title={title} hint={hint} />
-  </div>
+  <footer class="split-footer" tabindex="-1" data-split-footer>
+    <div class="split-footer-left">
+      <button type="button" class="split-toggle" hidden aria-expanded="false" data-split-toggle>
+        <span class="split-toggle-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </span>
+        <span class="split-toggle-label">Show more</span>
+      </button>
+    </div>
+    <div class="split-hint">
+      {hint && <span>{hint} </span>}<kbd>Esc</kbd> to leave
+    </div>
+  </footer>
 </div>
