@@ -1,0 +1,20 @@
+---
+import KiteDemo from './KiteDemo'
+
+interface Props {
+  name: string
+  title?: string
+  hint?: string
+}
+
+const { name, title = name, hint = '' } = Astro.props
+---
+
+<div class="demo-split">
+  <div class="demo-split-code">
+    <slot />
+  </div>
+  <div class="demo-split-preview">
+    <KiteDemo client:visible name={name} title={title} hint={hint} />
+  </div>
+</div>

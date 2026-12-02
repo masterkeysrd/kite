@@ -1,0 +1,246 @@
+---
+title: "Tutorial: Task Manager"
+description: Build a complete interactive Task Manager TUI step by step—from static components to forms, Kites shared state, Wind async sync, Flight screens, and headless tests.
+---
+
+import DemoSplit from '../../../components/DemoSplit.astro'
+
+In this tutorial you will build a single **Task Manager** terminal application from start to finish. Every step adds one new capability to the exact same interface—try each live WebAssembly preview on the right as you go.
+
+<div class="learn-goal">
+  <strong>What you will build</strong>
+  <ul>
+    <li>A styled Task Manager layout with <code>SingleBorder()</code> and Flexbox</li>
+    <li>Interactive task toggling and <code>All / Open / Done</code> filters</li>
+    <li>A validated "Add task" form using <code>kitex.Form</code> and <code>extras/form</code></li>
+    <li>Shared application state with <code>extras/kites</code></li>
+    <li>Async data loading and refresh with <code>extras/wind</code></li>
+    <li>List-to-detail navigation with <code>extras/flight</code></li>
+    <li>Headless component and golden tests with <code>kitextest</code></li>
+  </ul>
+</div>
+
+## Step 1: Describe the UI
+
+Start with a `taskItem` struct, a shared shell component (`learnShell`) with a header bar, and a list of static rows. Defining styles in multi-line `style.S()` variables keeps your component functions concise and easy to scan.
+
+<DemoSplit name="learn-ui" title="Step 1 · UI" hint="Static task list rendered in terminal cells.">
+
+```go
+var shellStyle = style.S().
+	Width(style.Percent(100)).
+	Border(style.SingleBorder().Color(colorBorder)).
+	Background(colorCardBg).
+	Padding(1, 2)
+
+var TaskManager = kitex.FC(
+	"TaskManager",
+	func(_ kitex.NoProps) kitex.Node {
+		tasks := defaultTasks()
+		open, done := tasks.Counts()
+
+		return learnShell(
+			fmt.Sprintf("Open: %d · Done: %d", open, done),
+			mutedTextStyle,
+			renderStaticRows(tasks),
+		)
+	},
+)
+```
+
+</DemoSplit>
+
+## Step 2: Add interactivity and filters
+
+Replace the static slice with `kitex.UseState`, add a `filter` state (`"All"`, `"Open"`, `"Done"`), and turn each row into a `kitex.Button` with `OnPress`. Use `setTasks.Update(...)` for atomic state transitions and give each row a stable `Key`.
+
+<DemoSplit name="learn-interactive" title="Step 2 · State" hint="Click any task to toggle it, or switch filters.">
+
+```go
+tasks, setTasks := kitex.UseState(defaultTasks())
+filter, setFilter := kitex.UseState("All")
+
+onToggle := func(id int) {
+	setTasks.Update(func(b taskBoard) taskBoard {
+		return b.Toggle(id)
+	})
+}
+
+return learnShell(
+	summaryBadge(tasks()),
+	mutedTextStyle,
+	filterBar(filter(), setFilter),
+	learnTaskRows(tasks(), filter(), onToggle),
+)
+```
+
+</DemoSplit>
+
+## Step 3: Add tasks with a validated form
+
+Pair `kitex.Form` with `extras/form.Use[taskItem]` to map input and checkbox values into a strongly-typed Go struct, validate empty titles, and append valid tasks directly into the list. Clicking **Add** or pressing **Enter** inside the input submits the form.
+
+<DemoSplit name="learn-form" title="Step 3 · Form" hint="Click Add empty to see validation, then type a task title.">
+
+```go
+f := form.Use(form.Options[taskItem]{
+	Validate: func(v taskItem) map[string]string {
+		if strings.TrimSpace(v.Title) == "" {
+			return map[string]string{
+				"title": "Enter a task title first.",
+			}
+		}
+		return nil
+	},
+})
+
+saveTask := func(v taskItem) error {
+	setTasks.Update(func(b taskBoard) taskBoard {
+		return append(slices.Clone(b), v)
+	})
+	return nil
+}
+
+kitex.Form(kitex.FormProps{OnSubmit: f.HandleSubmit(saveTask)},
+	kitex.Input(kitex.InputProps{
+		Name:        "title",
+		Placeholder: "New task title",
+		Style:       learnInputStyle,
+	}),
+	kitex.Checkbox(kitex.CheckboxProps{Name: "urgent"}),
+	kitex.Button(kitex.ButtonProps{
+		Style: primaryButtonStyle,
+	}, kitex.Text("Add")),
+)
+```
+
+</DemoSplit>
+
+## Step 4: Share state with Kites
+
+When multiple components need the same data (such as the header counter and the task list), move `taskBoard` into an `extras/kites` store. Each component subscribes to only the slice of state it needs via `kites.UseContext`, and mutates state through methods bound with `kites.Action`.
+
+<DemoSplit name="learn-state" title="Step 4 · Kites" hint="Clicking a row updates both header summary and list via Kites.">
+
+```go
+var boardCtx = kites.NewContext(defaultTasks())
+
+var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
+	summary := kites.UseContext(boardCtx, func(b taskBoard) string {
+		open, done := b.Counts()
+		return fmt.Sprintf("Open: %d · Done: %d", open, done)
+	})
+
+	return kitex.Span.Style(
+		style.S().Foreground(colorSuccess).Bold(true),
+		kitex.Text(summary),
+	)
+})
+
+var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
+	tasks := kites.UseContext(boardCtx, func(b taskBoard) taskBoard {
+		return b
+	})
+	toggle := kites.Action(boardCtx.Store(), (*taskBoard).Toggle)
+
+	return learnTaskRows(tasks, "All", toggle)
+})
+```
+
+</DemoSplit>
+
+## Step 5: Load async data with Wind
+
+Use `extras/wind` to fetch tasks asynchronously on Kite's background worker pool without blocking the 60FPS render loop. `wind.Use` tracks `IsLoading` and `IsFetching`, caches results by key, and exposes `Refetch()` for manual refresh.
+
+<DemoSplit name="learn-async" title="Step 5 · Wind" hint="Click Refresh to run an async query.">
+
+```go
+query := wind.Use(
+	"tasks",
+	func(ctx context.Context, _ string) *promise.Promise[taskBoard] {
+		return promise.New(func(pctx context.Context) (taskBoard, error) {
+			return fetchTasks(pctx)
+		})
+	},
+)
+
+if query.IsFetching {
+	badge = "Syncing..."
+}
+
+kitex.Button(kitex.ButtonProps{
+	Style: primaryButtonStyle,
+	OnPress: func() {
+		query.Refetch()
+	},
+}, kitex.Text("Refresh"))
+```
+
+</DemoSplit>
+
+## Step 6: Navigate between screens with Flight
+
+Wrap the app in `flight.Stack` to push a **Task Detail** screen when a user selects a row. Flight automatically scopes keyboard focus to the active screen and restores the list when you pop back.
+
+<DemoSplit name="learn-navigation" title="Step 6 · Flight" hint="Click any task to open Detail, toggle it, then click ← Back.">
+
+```go
+type taskListRoute struct{}
+type taskDetailRoute struct{ ID int }
+
+// Push from the List screen:
+nav := flight.UseNavigation()
+learnTaskRows(tasks, "All", func(id int) {
+	nav.Push(taskDetailRoute{ID: id})
+})
+
+// Mount both routes inside flight.Stack:
+flight.Stack(flight.StackProps{
+	InitialRoute: taskListRoute{},
+	RenderRoute: func(r flight.Route) kitex.Node {
+		switch route := r.(type) {
+		case taskDetailRoute:
+			return DetailScreen.Props(route)
+		default:
+			return ListScreen()
+		}
+	},
+})
+```
+
+</DemoSplit>
+
+## Step 7: Test headlessly without a terminal
+
+Verify your components, state transitions, and rendered screen cells in `go test` using `extras/kitex/kitextest` and `testenv`—no real TTY required:
+
+```go
+func TestTaskManagerNavigation(t *testing.T) {
+	store := kites.New(defaultTasks())
+	h := kitextest.Render(t, 52, 18, boardCtx.Provider(store, App()))
+
+	// Verify initial list screen rendered
+	testenv.ExpectScreen(t, h.Env).
+		ToContainText("TASK MANAGER").
+		ToContainText("Learn Kite")
+
+	// Activate first task to push Detail screen
+	h.Env.Play("<Enter>")
+	h.Flush()
+
+	testenv.ExpectScreen(t, h.Env).
+		ToContainText("Detail Screen").
+		ToContainText("Toggle status")
+
+	// Toggle status and compare against golden snapshot
+	h.Env.Play("<Enter>")
+	h.Flush()
+	h.Env.MatchGolden(t, "task-detail-done")
+}
+```
+
+## Where to go next
+
+- Deep-dive into individual ecosystem packages: [Kites](../../ecosystem/kites/), [Wind](../../ecosystem/wind/), [Flight](../../ecosystem/flight/), [Form](../../ecosystem/form/), and [Stage](../../ecosystem/stage/).
+- Explore the [Core Elements](../../core/elements/), [Styling](../../core/styling/), and [Layout](../../core/layout/) references.

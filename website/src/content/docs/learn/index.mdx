@@ -1,0 +1,155 @@
+---
+title: Quick Start
+description: Learn the 80% of Kite concepts you will use every day—components, styling, state, lists, and ecosystem packages.
+---
+
+import DemoSplit from '../../../components/DemoSplit.astro'
+
+Welcome to the Kite documentation! This page introduces the core concepts you will use in almost every terminal application.
+
+<div class="learn-goal">
+  <strong>You will learn</strong>
+  <ul>
+    <li>How to create and nest Kitex components</li>
+    <li>How to style elements with <code>style.S()</code> and pseudo-states</li>
+    <li>How to respond to keyboard and mouse events and update state</li>
+    <li>How to render keyed lists and conditional UI</li>
+    <li>When to add shared state (<code>kites</code>), async data (<code>wind</code>), or screens (<code>flight</code>)</li>
+  </ul>
+</div>
+
+## Creating and nesting components
+
+Kite applications are built from **components**—reusable pieces of terminal UI that manage their own appearance and logic. With `extras/kitex`, define a component using `kitex.FC` (leaf component) or `kitex.FCC` (container accepting children).
+
+<figure class="kite-diagram">
+  <svg viewBox="0 0 760 210" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kitex component tree diagram">
+    <defs>
+      <marker id="arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0 1 L8 5 L0 9 Z" fill="#38bdf8" />
+      </marker>
+    </defs>
+    <rect x="295" y="14" width="170" height="44" rx="10" fill="#132238" stroke="#38bdf8" stroke-width="1.6" />
+    <text x="380" y="41" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="14" font-weight="700">PackageCard</text>
+
+    <path d="M340 58 L200 102" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr-c)" />
+    <path d="M380 58 L380 102" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr-c)" />
+    <path d="M420 58 L560 102" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr-c)" />
+
+    <rect x="115" y="108" width="170" height="44" rx="10" fill="#151e30" stroke="#3b4d6b" stroke-width="1.4" />
+    <text x="200" y="135" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="13">HeaderBadge</text>
+
+    <rect x="295" y="108" width="170" height="44" rx="10" fill="#151e30" stroke="#3b4d6b" stroke-width="1.4" />
+    <text x="380" y="135" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="13">StarButton</text>
+
+    <rect x="475" y="108" width="170" height="44" rx="10" fill="#151e30" stroke="#3b4d6b" stroke-width="1.4" />
+    <text x="560" y="135" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="13">InstallButton</text>
+
+    <rect x="315" y="166" width="130" height="28" rx="14" fill="#16354d" stroke="#38bdf8" stroke-width="1" />
+    <text x="380" y="184" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="11">UseState(false)</text>
+    <rect x="495" y="166" width="130" height="28" rx="14" fill="#12352c" stroke="#34d399" stroke-width="1" />
+    <text x="560" y="184" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="11">UseState(false)</text>
+  </svg>
+  <figcaption>Each component owns its own local state and composes into larger terminal views.</figcaption>
+</figure>
+
+## Adding state and interactivity
+
+Call `kitex.UseState` inside a component to remember state across renders. Combine it with `style.S()` pseudo-states (`.Hover(...)`, `.Focus(...)`, `.Active(...)`) and `OnPress` to respond to both mouse clicks and keyboard `Enter`/`Space` activation:
+
+<DemoSplit name="components" title="package_card" hint="Click ★ 128 or Install.">
+
+```go
+var StarButton = kitex.FC(
+	"StarButton",
+	func(_ kitex.NoProps) kitex.Node {
+		starred, setStarred := kitex.UseState(false)
+
+		count := 128
+		btnStyle := buttonStyle
+		if starred() {
+			count = 129
+			btnStyle = starredButtonStyle
+		}
+
+		return kitex.Button(kitex.ButtonProps{
+			Style: btnStyle,
+			OnPress: func() {
+				setStarred(!starred())
+			},
+		}, kitex.Textf("★ %d", count))
+	},
+)
+```
+
+</DemoSplit>
+
+## Styling in terminal cells
+
+Every dimension in Kite is measured in terminal **cells** (or percentages and `fr` grid tracks). Build sparse styles fluently with `style.S()`, chaining one property per line for clarity:
+
+```go
+cardStyle := style.S().
+	Width(style.Percent(100)).
+	Padding(1, 2).
+	Border(style.SingleBorder().Color(style.Hex("#334866"))).
+	Background(style.Hex("#111a2e")).
+	Hover(style.S().
+		Border(style.SingleBorder().Color(style.Hex("#38bdf8"))))
+```
+
+Because Kite resolves `:hover`, `:focus`, `:active`, and `:disabled` inside the style engine, hover highlights do **not** require re-rendering your component.
+
+## Rendering lists and conditional UI
+
+Use standard Go `if` statements for conditional rendering and `kitex.Map` (with a stable `Key` prop) when mapping slices into nodes so the reconciler preserves element focus and component state as items reorder or filter:
+
+```go
+rows := kitex.Map(tasks, func(item Task) kitex.Node {
+	return kitex.Box(kitex.BoxProps{
+		Key:   item.ID,
+		Style: rowStyle,
+	}, kitex.Text(item.Title))
+})
+```
+
+## Scaling beyond one component
+
+As your TUI grows, Kite's optional `extras/*` packages plug into the exact same engine without changing your component model:
+
+<figure class="kite-diagram">
+  <svg viewBox="0 0 760 170" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kite ecosystem data flow diagram">
+    <defs>
+      <marker id="arr-e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0 1 L8 5 L0 9 Z" fill="#38bdf8" />
+      </marker>
+    </defs>
+    <rect x="18" y="24" width="155" height="52" rx="10" fill="#151e30" stroke="#38bdf8" stroke-width="1.5" />
+    <text x="95" y="47" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="13" font-weight="700">extras/kites</text>
+    <text x="95" y="65" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Shared app state</text>
+
+    <rect x="18" y="96" width="155" height="52" rx="10" fill="#151e30" stroke="#34d399" stroke-width="1.5" />
+    <text x="95" y="119" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="13" font-weight="700">extras/wind</text>
+    <text x="95" y="137" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Queries &amp; streams</text>
+
+    <path d="M173 50 L248 76" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr-e)" />
+    <path d="M173 122 L248 96" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr-e)" />
+
+    <rect x="255" y="54" width="195" height="64" rx="12" fill="#132238" stroke="#38bdf8" stroke-width="1.8" />
+    <text x="352" y="81" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="14" font-weight="700">extras/kitex</text>
+    <text x="352" y="101" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">Components · Hooks · Flight</text>
+
+    <path d="M450 86 L516 86" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr-e)" />
+
+    <rect x="524" y="54" width="218" height="64" rx="12" fill="#151e30" stroke="#818cf8" stroke-width="1.6" />
+    <text x="633" y="81" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="14" font-weight="700">kite.Engine</text>
+    <text x="633" y="101" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">DOM · Layout · Paint · Backend</text>
+  </svg>
+  <figcaption>State stores, async caches, and routers feed Kitex components, which reconcile into Kite's DOM and render to any backend (UV terminal, WASM canvas, or headless mock).</figcaption>
+</figure>
+
+## Next steps
+
+- Ready to build a complete app step by step? Continue to **[Tutorial: Task Manager](./tutorial-task-manager/)**.
+- Want to see how a frame flows through Kite's engine? Read **[Thinking in Kite](../getting-started/concepts/)**.
+- Need local setup instructions? Check **[Installation & Setup](../getting-started/quickstart/)**.

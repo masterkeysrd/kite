@@ -1,0 +1,168 @@
+---
+import { Code } from '@astrojs/starlight/components'
+import KiteDemo from './KiteDemo'
+
+const withBase = (path: string) =>
+  import.meta.env.BASE_URL.replace(/\/$/, '') + path.replace(/\/?$/, '/')
+
+const exhibits = [
+  [
+    'components',
+    'Composition',
+    'Create terminal UIs from components',
+    'A badge, a button, a package card. Give each piece its own state, then compose them together.',
+    'package_card.go',
+    'Star a package or install it.',
+  ],
+  [
+    'layout',
+    'Geometry',
+    'Flexbox, CSS Grid & 60FPS animations',
+    'Describe the tracks, not the pixels. Switch presets and watch the engine distribute terminal cells between panels.',
+    'grid_layout.go',
+    'Choose a grid preset.',
+  ],
+  [
+    'forms',
+    'Interaction',
+    'Real inputs, focus & keyboard navigation',
+    'Type a name, opt into release notes, and submit. Editing, focus, and validation all happen inside the terminal.',
+    'signup_form.go',
+    'Click a field or use Tab.',
+  ],
+  [
+    'table',
+    'Rendering',
+    'Retained DOM or reactive Kitex — same engine',
+    'Keep a reference to each service row. Filter the live sample without rebuilding the table or drawing a single border junction.',
+    'table_view.go',
+    'Filter the service list.',
+  ],
+]
+
+const guides = [
+  ['REACTIVE', 'Kitex', 'Compose stateful Go components with hooks and CreateRoot.', '/kitex/components'],
+  ['DOM', 'Elements', 'Work directly with retained elements, tables, overlays, and dialogs.', '/core/elements'],
+  ['INLINE CLI', 'Trail', 'Render live progress while flushing completed output to scrollback.', '/inline-cli/trail'],
+  ['TOOLING', 'Testenv & DevTools', 'Test framebuffers headlessly and inspect live apps in your browser.', '/tooling/testing'],
+]
+
+const snippets = [
+  `var StarButton = kitex.FC(
+	"StarButton",
+	func(_ kitex.NoProps) kitex.Node {
+		starred, setStarred := kitex.UseState(false)
+
+		count := 128
+		btnStyle := buttonStyle
+		if starred() {
+			count = 129
+			btnStyle = starredButtonStyle
+		}
+
+		return kitex.Button(kitex.ButtonProps{
+			Style: btnStyle,
+			OnPress: func() {
+				setStarred(!starred())
+			},
+		}, kitex.Textf("★ %d", count))
+	},
+)`,
+  `tween := animation.NewTween(
+	tracks,
+	target,
+	420*time.Millisecond,
+	animation.EaseInOutCubic,
+	animation.InterpolateGridTracks,
+	func(cols []style.GridTrackSize) {
+		grid.Style(
+			style.S().
+				Display(style.DisplayGrid).
+				GridColumnGap(1).
+				GridTemplateColumns(cols...),
+		)
+	},
+)
+app.RegisterAnimation(tween)`,
+  `inputStyle := style.S().
+	Width(style.Cells(34)).
+	Border(style.SingleBorder().Color(colorBorder)).
+	Focus(style.S().
+		Border(style.SingleBorder().Color(colorAccent)))
+
+kitex.Form(kitex.FormProps{OnSubmit: handleSubmit},
+	kitex.Input(kitex.InputProps{
+		Name:        "name",
+		Placeholder: "Your name",
+		Style:       inputStyle,
+	}),
+	kitex.Checkbox(kitex.CheckboxProps{Name: "updates"}),
+	kitex.Button(kitex.ButtonProps{
+		Style: primaryButtonStyle,
+	}, kitex.Text("Join")),
+)`,
+  `cellStyle := style.S().
+	Border(style.SingleBorder().Color(colorBorder)).
+	Background(colorCardBg).
+	Padding(0, 1)
+
+row := element.TR(
+	element.TD(svc.name).Style(cellStyle),
+	element.TD(statusLabel).Style(statusStyle),
+	element.TD(latency).Style(cellStyle),
+)
+
+// Filter without rebuilding rows or border junctions:
+for i, row := range rows {
+	if active == "All" || services[i].health == active {
+		body.AppendChild(row)
+	}
+}`,
+]
+---
+
+<div class="kh-home">
+  <section class="kh-hero">
+    <div class="kh-badge"><span aria-hidden="true">◇</span> KITE / GO UI TOOLKIT</div>
+    <h1>Build terminal interfaces <em>like the web.</em></h1>
+    <p>Compose Go components, lay them out in terminal cells, and bring them to life with the keyboard and mouse.</p>
+    <div class="kh-actions">
+      <a href={withBase('/learn/')}>Learn Kite →</a>
+      <a href={withBase('/learn/tutorial-task-manager/')}>Task Manager Tutorial</a>
+    </div>
+    <small>DOM &amp; Events · Flexbox &amp; Grid · Reactive Kitex · Headless Testing</small>
+  </section>
+
+  {exhibits.map(([name, topic, headline, intro, file, hint], i) => (
+    <section class="kh-exhibit" data-topic={name}>
+      <div class="kh-intro">
+        <small>FIELD GUIDE / 0{i + 1} &nbsp; · &nbsp; {topic}</small>
+        <h2>{headline}</h2>
+        <p>{intro}</p>
+      </div>
+      <div class="kh-pair">
+        <div class="kh-code">
+          <Code code={snippets[i]} lang="go" title={file} />
+        </div>
+        <div class="kh-glow">
+          <KiteDemo client:visible name={name} title={file.replace('.go', '')} hint={hint} />
+        </div>
+      </div>
+    </section>
+  ))}
+
+  <section class="kh-closing">
+    <small>NEXT STEPS</small>
+    <h2>Choose your layer</h2>
+    <div class="kh-guides">
+      {guides.map(([tag, name, text, path]) => (
+        <a href={withBase(path)}>
+          <span class="kh-guide-tag">{tag}</span>
+          <strong>{name} →</strong>
+          <span class="kh-guide-desc">{text}</span>
+        </a>
+      ))}
+    </div>
+    <a class="kh-inspect" href={withBase('/tooling/devtools')}>Open the DevTools guide →</a>
+  </section>
+</div>

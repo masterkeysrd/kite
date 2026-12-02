@@ -1,0 +1,21 @@
+{
+  "name": "kite-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "test:wasm": "npm run build:wasm && node scripts/test-wasm.mjs",
+    "predev": "npm run build:wasm",
+    "prebuild": "npm run build:wasm",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@astrojs/preact": "^6.1.6",
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14",
+    "preact": "^11.2.0"
+  }
+}
