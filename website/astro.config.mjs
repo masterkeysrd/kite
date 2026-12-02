@@ -3,7 +3,8 @@ import starlight from '@astrojs/starlight'
 import preact from '@astrojs/preact'
 import { satteri } from '@astrojs/markdown-satteri'
 
-const base = process.env.DOCS_BASE || '/kite/'
+const site = process.env.DOCS_SITE || 'https://masterkeysrd.github.io'
+const base = process.env.DOCS_BASE !== undefined ? process.env.DOCS_BASE || '/' : '/kite/'
 const roots = ['../docs/', './src/content/docs/'].map(path => new URL(path, import.meta.url).href)
 
 function guideLinks({ fileURL }) {
@@ -32,6 +33,7 @@ const section = (label, directory, pages) => ({
 })
 
 export default defineConfig({
+  site,
   base,
   markdown: { processor: satteri({ mdastPlugins: [guideLinks] }) },
   integrations: [
