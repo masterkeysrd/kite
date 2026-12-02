@@ -335,9 +335,45 @@ func (d *Document) sortOverlays() {
 
 // --- Mouse Handlers ---------------------------------------------------------
 
+func hasDisabledAncestor(target event.EventTarget) bool {
+	node, ok := target.(dom.Node)
+	if !ok {
+		return false
+	}
+
+	for cur := node; cur != nil; cur = cur.Parent() {
+		if dis, ok := Outer(cur).(dom.Disableable); ok && dis.IsDisabled() {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Document) finishSelectionDrag() {
+	d.selectionDragging = false
+
+	if d.selection.RangeCount() > 0 {
+		rng := d.selection.GetRangeAt(0)
+		if rng.IsCollapsed() {
+			d.selection.RemoveAllRanges()
+		}
+	}
+}
+
 func (d *Document) handleMouseDown(ev event.Event) {
+	if ev.DefaultPrevented() {
+		d.selectionDragging = false
+		return
+	}
+
 	mev, ok := ev.(*event.MouseEvent)
 	if !ok || mev.Button != event.ButtonLeft {
+		return
+	}
+
+	if hasDisabledAncestor(ev.OriginalTarget()) {
+		d.selectionDragging = false
+		d.selection.RemoveAllRanges()
 		return
 	}
 
@@ -347,6 +383,8 @@ func (d *Document) handleMouseDown(ev event.Event) {
 
 	node, runeOffset := d.defaultView.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
 	if node == nil {
+		d.selectionDragging = false
+		d.selection.RemoveAllRanges()
 		return
 	}
 
@@ -369,6 +407,11 @@ func (d *Document) handleMouseMove(ev event.Event) {
 
 	mev, ok := ev.(*event.MouseEvent)
 	if !ok {
+		return
+	}
+
+	if mev.Button != event.ButtonLeft {
+		d.finishSelectionDrag()
 		return
 	}
 
@@ -399,14 +442,7 @@ func (d *Document) handleMouseUp(ev event.Event) {
 	if !d.selectionDragging {
 		return
 	}
-	d.selectionDragging = false
-
-	if d.selection.RangeCount() > 0 {
-		rng := d.selection.GetRangeAt(0)
-		if rng.IsCollapsed() {
-			d.selection.RemoveAllRanges()
-		}
-	}
+	d.finishSelectionDrag()
 }
 
 func (d *Document) InvalidateTextNodeCache() {

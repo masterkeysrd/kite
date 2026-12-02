@@ -39,9 +39,9 @@ type Clipboard = terminal.Clipboard
 const (
 	// MouseModeOff disables mouse reporting.
 	MouseModeOff = engine.MouseModeOff
-	// MouseModeClick reports clicks and is the default.
+	// MouseModeClick reports clicks only.
 	MouseModeClick = engine.MouseModeClick
-	// MouseModeDrag also reports motion while a button is held.
+	// MouseModeDrag reports clicks and motion while a button is held (default).
 	MouseModeDrag = engine.MouseModeDrag
 	// MouseModeTrack reports all mouse motion, including hover.
 	MouseModeTrack = engine.MouseModeTrack

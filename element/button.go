@@ -13,9 +13,10 @@ import (
 // ButtonElement implements a clickable button component.
 type ButtonElement struct {
 	elementBase[ButtonElement]
-	active   bool
-	btnType  string
-	disabled bool
+	active     bool
+	btnType    string
+	disabled   bool
+	releaseSub event.Subscription
 }
 
 var _ Element = (*ButtonElement)(nil)
@@ -93,11 +94,31 @@ func (b *ButtonElement) handleMouseDown(e event.Event) {
 		return
 	}
 
-	b.active = true
-	if d := internaldom.AsDirty(b); d != nil {
-		d.MarkNeedsSync()
-	}
+	b.SetActive(true)
 	b.Focus()
+
+	if doc := b.OwnerDocument(); doc != nil {
+		doc.Selection().RemoveAllRanges()
+
+		if b.releaseSub != nil {
+			b.releaseSub.Cancel()
+		}
+		b.releaseSub = doc.AddEventListener(event.EventMouseUp, func(ev event.Event) {
+			if up, ok := ev.(*event.MouseEvent); ok && up.Button == event.ButtonLeft {
+				b.clearReleaseSub()
+				b.SetActive(false)
+			}
+		}, event.Capture())
+	}
+
+	e.PreventDefault()
+}
+
+func (b *ButtonElement) clearReleaseSub() {
+	if b.releaseSub != nil {
+		b.releaseSub.Cancel()
+		b.releaseSub = nil
+	}
 }
 
 func (b *ButtonElement) handleMouseUp(e event.Event) {
@@ -109,10 +130,8 @@ func (b *ButtonElement) handleMouseUp(e event.Event) {
 		return
 	}
 
-	b.active = false
-	if d := internaldom.AsDirty(b); d != nil {
-		d.MarkNeedsSync()
-	}
+	b.clearReleaseSub()
+	b.SetActive(false)
 }
 
 func (b *ButtonElement) handleKeyDown(e event.Event) {
@@ -147,6 +166,9 @@ func (b *ButtonElement) SetActive(active bool) {
 		return
 	}
 	b.active = active
+	if d := internaldom.AsDirtyElement(b.Element); d != nil {
+		d.MarkStyleDirty()
+	}
 	if d := internaldom.AsDirty(b); d != nil {
 		d.MarkNeedsSync()
 	}

@@ -16,7 +16,7 @@ search := element.Input("").OnKey("esc", func(e *event.KeyEvent) {
 })
 ```
 
-`key.Key.MatchString` accepts alternatives such as `k.MatchString("esc", "ctrl+c")`. Select the minimum mouse reporting your UI needs with `kite.WithMouseMode`: `MouseModeOff` disables reporting, `MouseModeClick` is the default, `MouseModeDrag` adds held-button motion, and `MouseModeTrack` also reports unpressed motion for hover. These constants live in `kite`.
+`key.Key.MatchString` accepts alternatives such as `k.MatchString("esc", "ctrl+c")`. Select the minimum mouse reporting your UI needs with `kite.WithMouseMode`: `MouseModeOff` disables reporting, `MouseModeClick` reports clicks only, `MouseModeDrag` adds held-button motion and is the default, and `MouseModeTrack` also reports unpressed motion for hover. These constants live in `kite`.
 
 ## Focus and selection
 

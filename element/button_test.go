@@ -152,3 +152,60 @@ func TestButton_Disabled_Click_TestEnv(t *testing.T) {
 		t.Error("clicked fired on disabled button inside testenv simulation")
 	}
 }
+
+func TestButton_ClickDoesNotSelectText(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	btn := element.Button("Join Now")
+	env.Mount(element.Box(btn))
+	env.Flush()
+
+	// Drag slightly across the button label as commonly happens during a click.
+	env.DragAndDrop(2, 1, 5, 1)
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "" {
+		t.Fatalf("expected button click not to select text, got %q", got)
+	}
+	if env.Document().Selection().RangeCount() != 0 {
+		t.Fatalf("expected empty selection after clicking button, got %d ranges", env.Document().Selection().RangeCount())
+	}
+}
+
+func TestButton_DisabledClickDoesNotSelectText(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	btn := element.Button("Disabled").Disabled(true)
+	env.Mount(element.Box(btn))
+	env.Flush()
+
+	env.DragAndDrop(2, 1, 6, 1)
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "" {
+		t.Fatalf("expected disabled button click not to select text, got %q", got)
+	}
+}
+
+func TestButton_OffscreenMouseUpClearsActive(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	btn := element.Button("Press")
+	env.Mount(element.Box(btn))
+	env.Flush()
+
+	env.MouseDown(2, 1, event.ButtonLeft)
+	env.Flush()
+	if !btn.DefaultStyle().ReverseOpt().UnwrapOr(false) {
+		t.Fatal("expected button to be active after mousedown")
+	}
+
+	env.MouseUp(-1, -1, event.ButtonLeft)
+	env.Flush()
+	if btn.DefaultStyle().ReverseOpt().UnwrapOr(false) {
+		t.Fatal("expected button active state to clear after offscreen mouseup")
+	}
+}

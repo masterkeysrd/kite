@@ -26,14 +26,15 @@ func TestNewMouseMode(t *testing.T) {
 		opts []Option
 		want backend.MouseSupport
 	}{
-		{name: "default", want: backend.MouseSupportClick},
+		{name: "default", want: backend.MouseSupportDrag},
 		{name: "off", opts: []Option{WithMouseMode(MouseModeOff)}, want: backend.MouseSupportNone},
+		{name: "click", opts: []Option{WithMouseMode(MouseModeClick)}, want: backend.MouseSupportClick},
 		{name: "track", opts: []Option{WithMouseMode(MouseModeTrack), nil}, want: backend.MouseSupportTrack},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &mouseBackend{Backend: mock.New(80, 24), mode: backend.MouseSupportDrag}
+			b := &mouseBackend{Backend: mock.New(80, 24), mode: backend.MouseSupportNone}
 			var app *engine.Engine = New(b, tc.opts...)
 			t.Cleanup(app.Stop)
 

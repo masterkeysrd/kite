@@ -100,8 +100,24 @@ func (c *CheckboxElement) currentGlyph() string {
 }
 
 func (c *CheckboxElement) wireEvents() {
+	c.OnEvent(event.EventMouseDown, c.handleMouseDown)
 	c.OnEvent(event.EventClick, c.handleClick)
 	c.OnEvent(event.EventKeyDown, c.handleKeyDown)
+}
+
+func (c *CheckboxElement) handleMouseDown(e event.Event) {
+	if c.IsDisabled() {
+		return
+	}
+	me, ok := e.(*event.MouseEvent)
+	if !ok || me.Button != event.ButtonLeft {
+		return
+	}
+	c.Focus()
+	if doc := c.OwnerDocument(); doc != nil {
+		doc.Selection().RemoveAllRanges()
+	}
+	e.PreventDefault()
 }
 
 func (c *CheckboxElement) handleClick(e event.Event) {

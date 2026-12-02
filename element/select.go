@@ -279,6 +279,11 @@ func (s *SelectElement) wireEvents() {
 		}
 		if me, ok := e.(*event.MouseEvent); ok && me.Button == event.ButtonLeft {
 			s.uaButton.SetActive(true)
+			s.Focus()
+			if doc := s.OwnerDocument(); doc != nil {
+				doc.Selection().RemoveAllRanges()
+			}
+			e.PreventDefault()
 		}
 	})
 	s.OnEvent(event.EventMouseUp, func(e event.Event) {

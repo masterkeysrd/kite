@@ -328,6 +328,11 @@ func (b *TextControlBase[T]) handleMouseMove(ev event.Event) {
 	if !ok {
 		return
 	}
+	if me.Button != event.ButtonLeft {
+		b.isDragging = false
+		b.clearDragSubscriptions()
+		return
+	}
 
 	v := b.host.OwnerDocument().DefaultView()
 	if v == nil {

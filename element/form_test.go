@@ -136,3 +136,33 @@ func TestForm_ImplicitSubmit_ClickOnNormalButton_NoSubmit(t *testing.T) {
 		t.Error("expected propagation not to be stopped for non-submit button")
 	}
 }
+
+func TestForm_ImplicitSubmit_ClickOnSubmitButtonTextChild(t *testing.T) {
+	doc := dom.NewDocument()
+	form := element.NewForm(doc)
+	btn := element.NewButton(doc, "Join")
+	form.AppendChild(btn)
+
+	submitted := false
+	form.OnEvent(event.EventSubmit, func(e event.Event) {
+		submitted = true
+	})
+
+	textChild := btn.FirstChild()
+	if textChild == nil {
+		t.Fatal("expected button to have a text child")
+	}
+
+	d := event.NewDispatcher()
+	path := []event.EventTarget{form, btn, textChild}
+
+	ce := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
+	d.Dispatch(ce, path)
+
+	if !submitted {
+		t.Error("click targeting text child inside submit button did not trigger form submission")
+	}
+	if !ce.PropagationStopped() {
+		t.Error("expected click propagation to be stopped")
+	}
+}

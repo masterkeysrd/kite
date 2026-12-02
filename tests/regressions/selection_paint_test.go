@@ -4,8 +4,11 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/paint"
@@ -501,5 +504,169 @@ func TestOverlaySelectionPaint(t *testing.T) {
 	// Verify that " text" (after length 7) does NOT have selection inverse attribute
 	for x := ox + 7; x < ox+12; x++ {
 		testenv.ExpectScreen(t, env).CellAt(x, oy).ToNotHaveAttribute(paint.AttrInverse)
+	}
+}
+
+func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
+	env := testenv.New(t, 40, 6)
+	defer env.Close()
+
+	txt := element.Text("Hello World")
+	env.Mount(element.Box(txt))
+	env.Flush()
+
+	sel := env.Document().Selection()
+	rng := env.Document().CreateRange()
+	rng.SetStart(txt, 0)
+	rng.SetEnd(txt, 5)
+	sel.AddRange(rng)
+	env.Flush()
+
+	for x := range 5 {
+		testenv.ExpectScreen(t, env).CellAt(x, 0).ToHaveAttribute(paint.AttrInverse)
+	}
+
+	// Clearing selection must mark paint dirty and repaint the screen cleanly.
+	sel.RemoveAllRanges()
+	env.Flush()
+
+	for x := range 5 {
+		testenv.ExpectScreen(t, env).CellAt(x, 0).ToNotHaveAttribute(paint.AttrInverse)
+	}
+}
+
+type recordingMouseBackend struct {
+	*mock.Backend
+	mode backend.MouseSupport
+}
+
+var _ backend.MouseModeSetter = (*recordingMouseBackend)(nil)
+
+func (b *recordingMouseBackend) SetMouseMode(mode backend.MouseSupport) {
+	b.mode = mode
+}
+
+func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
+	mb := &recordingMouseBackend{Backend: mock.New(80, 24)}
+	eng := engine.New(mb, engine.Options{})
+	defer eng.Stop()
+
+	if mb.mode < backend.MouseSupportDrag {
+		t.Fatalf("default engine mouse mode = %v, want at least %v so drag text selection works", mb.mode, backend.MouseSupportDrag)
+	}
+
+	env := testenv.New(t, 80, 24)
+	defer env.Close()
+
+	firstItem := element.LI("First item")
+	nestedItem := element.LI("Nested Step A")
+	root := element.Box(
+		element.Box(
+			element.Box("Kite List Components Demonstration"),
+			element.Box("Unordered List (Default: Disc)"),
+			element.UL(
+				firstItem,
+				element.LI("Second item"),
+			),
+			element.UL(
+				element.LI(
+					"Item with nested list:",
+					element.OL(
+						nestedItem,
+						element.LI("Nested Step B"),
+					),
+				),
+			),
+		).Style(style.S().
+			Width(style.Percent(90)).
+			Margin(1, 0).
+			Padding(1, 2).
+			Border(style.SingleBorder())),
+	).Style(style.S().
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Padding(1, 2))
+
+	env.Mount(root)
+	env.Flush()
+
+	rect, ok := firstItem.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("expected bounding rect for list item")
+	}
+
+	// Marker "• " occupies the first 2 columns of the list item.
+	textX := rect.Origin.X + 2
+	textY := rect.Origin.Y
+	env.DragAndDrop(textX, textY, textX+5, textY)
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "First" {
+		t.Fatalf("selected text = %q, want %q", got, "First")
+	}
+	for x := textX; x < textX+5; x++ {
+		testenv.ExpectScreen(t, env).CellAt(x, textY).ToHaveAttribute(paint.AttrInverse)
+	}
+}
+
+func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	txt := element.Text("Hello World")
+	btn := element.Button("Action")
+	env.Mount(element.Box(
+		element.Box(txt),
+		btn,
+	))
+	env.Flush()
+
+	// Start dragging on text, then release outside the viewport where HitTest is nil.
+	env.MouseDown(0, 0, event.ButtonLeft)
+	env.Flush()
+
+	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      -1,
+		Y:      -1,
+		Button: event.ButtonLeft,
+		Up:     true,
+	})
+	env.Flush()
+
+	// Moving the mouse afterward without holding a button must NOT select text.
+	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      5,
+		Y:      0,
+		Button: event.ButtonNone,
+		Move:   true,
+	})
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "" {
+		t.Fatalf("selection after offscreen mouseup + hover = %q, want empty", got)
+	}
+}
+
+func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	env.Mount(element.Box(element.Text("Hello World")))
+	env.Flush()
+
+	// Simulate mousedown followed by an unpressed mousemove (missed mouseup off-canvas).
+	env.MouseDown(0, 0, event.ButtonLeft)
+	env.Flush()
+
+	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      6,
+		Y:      0,
+		Button: event.ButtonNone,
+		Move:   true,
+	})
+	env.Flush()
+
+	if got := env.Document().Selection().String(); got != "" {
+		t.Fatalf("selection after unpressed mousemove = %q, want empty", got)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
@@ -684,5 +685,36 @@ func TestTextControl_KeyDownCapture_PreventDefault(t *testing.T) {
 	}
 	if len(order) != 2 || order[0] != "capture" || order[1] != "parent-bubble" {
 		t.Fatalf("dispatch order = %v, want [capture parent-bubble]", order)
+	}
+}
+
+func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
+	env := testenv.New(t, 40, 10)
+	defer env.Close()
+
+	inp := element.Input("hello world")
+	env.Mount(element.Box(inp))
+	env.Flush()
+
+	rect, ok := inp.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("expected bounding rect for input")
+	}
+
+	env.MouseDown(rect.Origin.X+1, rect.Origin.Y, event.ButtonLeft)
+	env.Flush()
+
+	// Unpressed mousemove (missed off-canvas mouseup) must stop drag selection.
+	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
+		X:      rect.Origin.X + 6,
+		Y:      rect.Origin.Y,
+		Button: event.ButtonNone,
+		Move:   true,
+	})
+	env.Flush()
+
+	start, end := inp.SelectionRange()
+	if start != end {
+		t.Fatalf("expected collapsed selection after unpressed mousemove, got (%d, %d)", start, end)
 	}
 }

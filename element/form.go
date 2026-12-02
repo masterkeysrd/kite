@@ -73,11 +73,29 @@ func (f *FormElement) wireEvents() {
 	}, event.Capture())
 
 	f.AddEventListener(event.EventClick, func(e event.Event) {
-		if btn, ok := e.Target().(*ButtonElement); ok {
-			if btn.ButtonType() == "submit" {
-				f.Submit()
-				e.StopPropagation()
-			}
+		btn := findSubmitButton(e.Target(), f)
+		if btn != nil && !btn.IsDisabled() && btn.ButtonType() == "submit" {
+			f.Submit()
+			e.StopPropagation()
 		}
 	}, event.Capture())
+}
+
+func findSubmitButton(target event.EventTarget, boundary dom.Node) *ButtonElement {
+	if btn, ok := target.(*ButtonElement); ok {
+		return btn
+	}
+
+	node, ok := target.(dom.Node)
+	if !ok {
+		return nil
+	}
+
+	for cur := node; cur != nil && cur != boundary; cur = cur.Parent() {
+		if btn, ok := cur.EventTarget().(*ButtonElement); ok {
+			return btn
+		}
+	}
+
+	return nil
 }

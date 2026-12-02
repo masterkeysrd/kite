@@ -30,9 +30,10 @@ var (
 
 // Environment provides ergonomic tools for testing Kite components headless.
 type Environment struct {
-	Engine   *engine.Engine
-	Backend  *mock.Backend
-	cleanups []func()
+	Engine        *engine.Engine
+	Backend       *mock.Backend
+	cleanups      []func()
+	pressedButton event.MouseButton
 }
 
 // DispatchKey sends a key down event to the target EventTarget by building
@@ -330,6 +331,7 @@ func (e *Environment) Click(x, y int) {
 
 // MouseDown simulates a mouse button press at (x, y).
 func (e *Environment) MouseDown(x, y int, button event.MouseButton) {
+	e.pressedButton = button
 	e.Engine.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
 		Y:      y,
@@ -340,14 +342,18 @@ func (e *Environment) MouseDown(x, y int, button event.MouseButton) {
 // MouseMove simulates a mouse move to (x, y).
 func (e *Environment) MouseMove(x, y int) {
 	e.Engine.ProcessRawEvent(&backend.RawMouseEvent{
-		X:    x,
-		Y:    y,
-		Move: true,
+		X:      x,
+		Y:      y,
+		Button: e.pressedButton,
+		Move:   true,
 	})
 }
 
 // MouseUp simulates a mouse button release at (x, y).
 func (e *Environment) MouseUp(x, y int, button event.MouseButton) {
+	if e.pressedButton == button {
+		e.pressedButton = event.ButtonNone
+	}
 	e.Engine.ProcessRawEvent(&backend.RawMouseEvent{
 		X:      x,
 		Y:      y,

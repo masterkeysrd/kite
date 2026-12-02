@@ -66,9 +66,9 @@ type MouseMode uint8
 const (
 	// MouseModeOff disables all mouse event reporting.
 	MouseModeOff MouseMode = iota
-	// MouseModeClick enables button-press event only (default).
+	// MouseModeClick enables button-press event only.
 	MouseModeClick
-	// MouseModeDrag enables drag event (motion while button held).
+	// MouseModeDrag enables drag event (motion while button held, default).
 	MouseModeDrag
 	// MouseModeTrack enables full motion tracking including hover event.
 	MouseModeTrack
@@ -259,7 +259,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		macroTaskBudget: macroTaskBudget,
 		diffMaps:        make([]map[render.Object]struct{}, 0, 4),
 		shutdownTimeout: shutdownTimeout,
-		mouseMode:       MouseModeClick,
+		mouseMode:       MouseModeDrag,
 		closeCh:         make(chan struct{}),
 		wheelMap:        make(map[event.EventTarget]*event.WheelEvent),
 		pipeline:        &StandardPipeline{},
@@ -310,6 +310,9 @@ func New(b backend.Backend, opts Options) *Engine {
 	})
 
 	e.document.AddEventListener(event.EventSelectionChange, func(ev event.Event) {
+		if e.renderView != nil {
+			e.renderView.MarkDirty(render.DirtyPaint)
+		}
 		e.RequestFrame()
 	})
 
@@ -1772,6 +1775,9 @@ func (e *Engine) dispatchMouseEvent(ev *event.MouseEvent) {
 
 	target := ev.OriginalTarget()
 	if target == nil {
+		if ev.Type() == event.EventMouseUp && e.document != nil {
+			e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
+		}
 		return
 	}
 	if node, ok := target.(dom.Node); ok {
