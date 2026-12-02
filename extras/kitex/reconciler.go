@@ -19,8 +19,8 @@ var (
 	flushMu            sync.Mutex
 	flushingDepth      int
 	activeRoots        = make(map[dom.Element]Node)
-	dirtyComponents    []componentInstance
-	dirtyBuffer        []componentInstance
+	dirtyComponents    []dirtyWork
+	dirtyBuffer        []dirtyWork
 	updateScheduled    bool
 	scheduledScheduler terminal.Scheduler
 	updateScheduledMu  sync.Mutex
@@ -31,7 +31,9 @@ var (
 // hold the flush guard forever.
 const flushPassBudget = 10
 
-func resolveComponentScheduler(comp componentInstance) terminal.Scheduler {
+type dirtyWork interface{ getDOMParent() dom.Element }
+
+func resolveComponentScheduler(comp dirtyWork) terminal.Scheduler {
 	parent := comp.getDOMParent()
 	if parent != nil && parent.OwnerDocument() != nil && parent.OwnerDocument().Terminal() != nil {
 		if sched := parent.OwnerDocument().Terminal().Scheduler(); sched != nil {
@@ -106,7 +108,7 @@ func finishFlush() {
 	// and schedule a continuation macrotask when a scheduler is present so
 	// updates queued during the final pass are not stranded.
 	flushMu.Lock()
-	var first componentInstance
+	var first dirtyWork
 	if len(dirtyComponents) > 0 {
 		first = dirtyComponents[0]
 	}
@@ -132,8 +134,8 @@ func finishFlush() {
 }
 
 func init() {
-	dirtyComponents = make([]componentInstance, 0, 16)
-	dirtyBuffer = make([]componentInstance, 0, 16)
+	dirtyComponents = make([]dirtyWork, 0, 16)
+	dirtyBuffer = make([]dirtyWork, 0, 16)
 
 	OnComponentDirty = func(node Node) {
 		compInstance, ok := node.(componentInstance)
@@ -144,31 +146,33 @@ func init() {
 			return
 		}
 
-		flushMu.Lock()
-		exists := slices.Contains(dirtyComponents, compInstance)
-		if !exists {
-			dirtyComponents = append(dirtyComponents, compInstance)
-		}
-		alreadyFlushing := flushingDepth > 0
-		flushMu.Unlock()
-
-		if alreadyFlushing {
-			return
-		}
-
-		targetSched := resolveComponentScheduler(compInstance)
-
-		updateScheduledMu.Lock()
-		if updateScheduled && scheduledScheduler == targetSched {
-			updateScheduledMu.Unlock()
-			return
-		}
-		updateScheduled = true
-		scheduledScheduler = targetSched
-		updateScheduledMu.Unlock()
-
-		scheduleDirtyFlush(targetSched)
+		enqueueDirty(compInstance, resolveComponentScheduler(compInstance))
 	}
+}
+
+func enqueueDirty(work dirtyWork, targetSched terminal.Scheduler) {
+	flushMu.Lock()
+	exists := slices.Contains(dirtyComponents, work)
+	if !exists {
+		dirtyComponents = append(dirtyComponents, work)
+	}
+	alreadyFlushing := flushingDepth > 0
+	flushMu.Unlock()
+
+	if alreadyFlushing {
+		return
+	}
+
+	updateScheduledMu.Lock()
+	if updateScheduled && scheduledScheduler == targetSched {
+		updateScheduledMu.Unlock()
+		return
+	}
+	updateScheduled = true
+	scheduledScheduler = targetSched
+	updateScheduledMu.Unlock()
+
+	scheduleDirtyFlush(targetSched)
 }
 
 // runDirtyBatch renders every component currently queued as dirty exactly once
@@ -192,13 +196,18 @@ func runDirtyBatch() bool {
 
 	currentDirty := dirtyComponents
 	if cap(dirtyBuffer) < cap(currentDirty) {
-		dirtyBuffer = make([]componentInstance, 0, cap(currentDirty))
+		dirtyBuffer = make([]dirtyWork, 0, cap(currentDirty))
 	}
 	dirtyComponents = dirtyBuffer[:0]
 	dirtyBuffer = currentDirty
 	flushMu.Unlock()
 
-	for _, comp := range currentDirty {
+	for _, work := range currentDirty {
+		if f, ok := work.(*boundaryFailure); ok {
+			f.flush()
+			continue
+		}
+		comp := work.(componentInstance)
 		if !comp.IsDirty() {
 			continue
 		}
@@ -222,21 +231,22 @@ func runDirtyBatch() bool {
 				continue
 			}
 		}
-		realNodes := comp.realNodes()
-
 		oldRendered := comp.Rendered()
-		restoreCleanup := comp.restoreContexts()
-		// Clear before rendering: a worker goroutine that flags the component
-		// while it is rendering must survive into the next pass, otherwise its
-		// update is dropped and the queue entry for it is skipped as clean.
-		comp.ClearDirty()
-		newRendered := comp.ReRender()
-
-		anchor := resolveDOMAnchor(comp, parentEl, realNodes)
-		newReals := reconcile(parentEl, oldRendered, newRendered, realNodes, anchor)
-		restoreCleanup()
-		comp.setRefs(newReals)
-		updateAncestorRefs(comp)
+		err, stack := catchRender(func() {
+			defer comp.restoreContexts()()
+			comp.ClearDirty()
+			refs := comp.realNodes()
+			anchor := resolveDOMAnchor(comp, parentEl, refs)
+			next := comp.ReRender()
+			comp.setRefs(reconcile(parentEl, oldRendered, next, refs, anchor))
+			updateAncestorRefs(comp)
+		})
+		if err != nil {
+			if oldRendered != comp.Rendered() {
+				discardBranch(oldRendered, parentEl)
+			}
+			handleDirtyPanic(comp, err, stack)
+		}
 	}
 	for i := range currentDirty {
 		currentDirty[i] = nil
@@ -329,6 +339,19 @@ func reconcileRoot(root Node, container dom.Element, handle *Root) bool {
 		bindTerminalScheduler(term)
 	}
 
+	flushMu.Lock()
+	flushingDepth++
+	flushMu.Unlock()
+
+	committed := false
+	defer func() {
+		if !committed {
+			flushMu.Lock()
+			flushingDepth--
+			flushMu.Unlock()
+		}
+	}()
+
 	activeRoots[container] = root
 	setDOMParent(root, container)
 	if oldRoot != nil {
@@ -348,10 +371,7 @@ func reconcileRoot(root Node, container dom.Element, handle *Root) bool {
 		}
 	}
 
-	flushMu.Lock()
-	flushingDepth++
-	flushMu.Unlock()
-
+	committed = true
 	return true
 }
 
@@ -431,18 +451,22 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 	}
 
 	// 4. Update in place
+	if b, ok := newNode.(*ErrorBoundaryNode); ok {
+		b.update(oldNode.(*ErrorBoundaryNode), anchor)
+		return b.refs
+	}
 	// Provider Node:
 	if oldProv, ok := oldNode.(providerInstance); ok {
 		newProv := newNode.(providerInstance)
 
 		newProv.updateFrom(oldProv)
 		newProv.pushEntry()
+		defer newProv.popEntry()
 		for _, child := range newProv.Children() {
 			bindChild(child, parent, newProv)
 		}
 
 		reconcileChildren(parent, oldProv, newProv, oldProv.Children(), newProv.Children(), anchor)
-		newProv.popEntry()
 
 		reals := collectChildrenRealNodes(newProv.Children())
 		newProv.setRefs(reals)
@@ -554,15 +578,9 @@ func reconcileFlat(parent dom.Element, oldFlat, newFlat flatNode, realNodes []do
 
 	for _, prov := range newFlat.providers {
 		prov.pushEntry()
+		defer prov.popEntry()
 	}
-
-	newReals := reconcile(parent, oldFlat.node, newFlat.node, realNodes, anchor)
-
-	for _, v := range slices.Backward(newFlat.providers) {
-		v.popEntry()
-	}
-
-	return newReals
+	return reconcile(parent, oldFlat.node, newFlat.node, realNodes, anchor)
 }
 
 func instantiateFlat(parent dom.Element, newFlat flatNode) []dom.Node {
@@ -1520,6 +1538,8 @@ func bindChild(child Node, domParent dom.Element, vdomParent Node) {
 				bindChild(grandChild, domParent, child)
 			}
 		}
+	} else if p, ok := child.(interface{ setVDOMParent(Node) }); ok {
+		p.setVDOMParent(vdomParent)
 	}
 }
 
@@ -1527,7 +1547,7 @@ func getVDOMParent(n Node) Node {
 	if n == nil {
 		return nil
 	}
-	if pn, ok := n.(passthroughNode); ok {
+	if pn, ok := n.(interface{ getVDOMParent() Node }); ok {
 		return pn.getVDOMParent()
 	}
 	return nil
@@ -1577,6 +1597,8 @@ func updateAncestorRefs(n Node) {
 			}
 		case *fragmentNode:
 			p.refs = collectChildrenRealNodes(p.children)
+		case *ErrorBoundaryNode:
+			p.refs = collectChildrenRealNodes(p.children)
 		case providerInstance:
 			p.setRefs(collectChildrenRealNodes(p.Children()))
 		default:
@@ -1586,7 +1608,7 @@ func updateAncestorRefs(n Node) {
 	}
 }
 
-func resolveDOMAnchor(comp componentInstance, parentEl dom.Element, realNodes []dom.Node) dom.Node {
+func resolveDOMAnchor(comp Node, parentEl dom.Element, realNodes []dom.Node) dom.Node {
 	if len(realNodes) > 0 {
 		last := realNodes[len(realNodes)-1]
 		if last != nil && isParent(last, parentEl) {
@@ -1596,8 +1618,10 @@ func resolveDOMAnchor(comp componentInstance, parentEl dom.Element, realNodes []
 	if getVDOMParent(comp) != nil {
 		return findNextVDOMSiblingDOMNode(comp, parentEl)
 	}
-	if anchor := comp.getDOMAnchor(); anchor != nil && isParent(anchor, parentEl) {
-		return anchor
+	if c, ok := comp.(componentInstance); ok {
+		if anchor := c.getDOMAnchor(); anchor != nil && isParent(anchor, parentEl) {
+			return anchor
+		}
 	}
 	return nil
 }

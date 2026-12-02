@@ -25,6 +25,25 @@ func taskList(tasks []RowProps) kitex.Node {
 
 Give each row a stable, unique `Key` tied to the data, not its current index. This lets a row keep its local state when siblings move. Kitex automatically skips eligible renders when props compare equal. A component's own state or context can still trigger a render; non-empty passed children bypass props-only memoization.
 
+## Error boundaries
+
+Wrap a subtree in `kitex.ErrorBoundary` when it should fail independently of the rest of the UI:
+
+```go
+kitex.ErrorBoundary(kitex.ErrorBoundaryProps{
+    Key:       "preview",
+    ResetKeys: []any{documentID},
+    OnError:   func(err any, stack []byte) { reportFailure(err, stack) },
+    Fallback: func(err any, reset func()) kitex.Node {
+        return kitex.Button(kitex.ButtonProps{OnPress: reset}, kitex.Text("Retry preview"))
+    },
+}, preview.Props(props))
+```
+
+`Key` identifies the boundary among siblings. A panic while mounting, reconciling, or re-rendering a descendant (including a state-driven update) unmounts that subtree. `OnError`, if provided, receives the original panic value and Go stack. `Fallback` occupies the same DOM slot; omit it to render nothing. Calling `reset()` from an event handler or a background goroutine queues a fresh mount on the rendering thread. Changing `ResetKeys` retries automatically: entries are compared in order by deep equality. A retry starts with fresh child state and effects.
+
+A boundary does not catch a panic in its own fallback; that belongs to the next enclosing boundary. It does not intercept event-handler panics, post-commit or layout effect callbacks, asynchronous work, or panics while constructing arguments before the boundary is called.
+
 ## Root ownership
 
 `kitex.CreateRoot(eng)` mounts a container and registers cleanup on engine stop. Call `root.Render(node)` to reconcile and `root.Container()` to access the DOM container. `root.Render(nil)` clears the tree but permits a later render. `root.Unmount()` permanently closes this `*kitex.Root` without removing its container.

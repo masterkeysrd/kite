@@ -198,6 +198,8 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 	} else {
 		if ni, ok := node.(nodeInternal); ok && ni.isProvider() {
 			snap.Kind = "provider"
+		} else if _, ok := node.(*ErrorBoundaryNode); ok {
+			snap.Kind = "boundary"
 		} else {
 			snap.Kind = "element"
 		}

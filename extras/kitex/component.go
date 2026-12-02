@@ -182,13 +182,7 @@ func (c *ComponentNode[P]) Instantiate(doc dom.Document) []dom.Node {
 
 	c.contextSnap = captureContexts()
 
-	pushCurrentComponent(c)
-	c.isFirst = true
-	c.hookIndex = 0
-	c.rendered = c.invokeRender()
-	checkKeylessList(c.Name, c.rendered, c.declFile, c.declLine)
-	c.isFirst = false
-	popCurrentComponent()
+	c.rendered = c.render(true)
 
 	// Compute the complexity of the rendered subtree and decide whether future
 	// updates should attempt memoization.
@@ -243,13 +237,7 @@ func (c *ComponentNode[P]) Update(els []dom.Node, old Node) {
 		return
 	}
 
-	pushCurrentComponent(c)
-	c.hookIndex = 0
-	newRendered := c.invokeRender()
-	checkKeylessList(c.Name, newRendered, c.declFile, c.declLine)
-	popCurrentComponent()
-
-	c.rendered = newRendered
+	c.rendered = c.render(false)
 	bindChild(c.rendered, c.domParent, c)
 
 	// Refresh the memoization score after re-rendering so it reflects the
@@ -296,12 +284,23 @@ func (c *ComponentNode[P]) Rendered() Node {
 	return c.rendered
 }
 
-func (c *ComponentNode[P]) ReRender() Node {
+func (c *ComponentNode[P]) render(first bool) Node {
 	pushCurrentComponent(c)
+	defer popCurrentComponent()
+	c.isFirst = first
 	c.hookIndex = 0
-	c.rendered = c.invokeRender()
-	checkKeylessList(c.Name, c.rendered, c.declFile, c.declLine)
-	popCurrentComponent()
+	defer func() {
+		c.isFirst = false
+		c.hookIndex = 0
+	}()
+
+	n := c.invokeRender()
+	checkKeylessList(c.Name, n, c.declFile, c.declLine)
+	return n
+}
+
+func (c *ComponentNode[P]) ReRender() Node {
+	c.rendered = c.render(false)
 	bindChild(c.rendered, c.domParent, c)
 	c.complexityScore = computeComplexity(c.rendered)
 	c.shouldMemo = c.complexityScore > memoComplexityThreshold
@@ -322,7 +321,8 @@ func (c *ComponentNode[P]) IsDirty() bool {
 func (c *ComponentNode[P]) Release() {
 	c.rendered = nil
 	c.hooks = nil
-	c.PassedChildren = nil
+	c.refs = nil
+	c.ClearDirty()
 	c.componentRef = nil
 	c.contextSnap = contextSnapshot{}
 	c.vdomParent = nil

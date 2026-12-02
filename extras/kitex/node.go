@@ -169,6 +169,7 @@ func (t LeafTag[P]) Style(s style.Style) Node {
 
 // elementNode is the base implementation of Node for element VDOM nodes.
 type elementNode[P any] struct {
+	vdomParent  Node
 	tagName     string
 	props       P
 	children    []Node
@@ -194,6 +195,9 @@ type elementNode[P any] struct {
 	instFile string
 	instLine int
 }
+
+func (n *elementNode[P]) setVDOMParent(parent Node) { n.vdomParent = parent }
+func (n *elementNode[P]) getVDOMParent() Node       { return n.vdomParent }
 
 func (n *elementNode[P]) TagName() string  { return n.tagName }
 func (n *elementNode[P]) Props() any       { return n.props }
@@ -228,6 +232,7 @@ func (n *elementNode[P]) setSource(declFile string, declLine int, instFile strin
 
 func (n *elementNode[P]) Instantiate(doc dom.Document) []dom.Node {
 	n.ref = n.instantiate(doc)
+	n.refs = []dom.Node{n.ref}
 	n.update(n.ref, nil, &n.props)
 	parentEl := n.ref.(dom.Element)
 	if n.hasDirectP {
@@ -261,7 +266,6 @@ func (n *elementNode[P]) Instantiate(doc dom.Document) []dom.Node {
 			setter.set(n.ref)
 		}
 	}
-	n.refs = []dom.Node{n.ref}
 	return n.refs
 }
 
