@@ -38,3 +38,17 @@ layout := style.S().
     FlexDirection(style.FlexColumn).
     Media(wide, style.S().FlexDirection(style.FlexRow))
 ```
+
+## Preferred color scheme
+
+`ColorScheme` is the host’s background preference, not a palette. Supply a base style that works when the preference is unknown. A dark or light rule matches only that preference, and every constraint in a chained query must match:
+
+```go
+panel := style.S().
+    Media(style.Query().ColorScheme(style.ColorSchemeDark), darkPanel).
+    Media(style.Query().ColorScheme(style.ColorSchemeLight).MinWidth(80), wideLightPanel)
+```
+
+The terminal backend reads `COLORFGBG` as an initial hint (`15;0` means dark; `0;15` means light). On interactive terminals it also queries the background with OSC 11 at startup and on resume. A reply can update the hint. In a browser, Kite uses `matchMedia("(prefers-color-scheme: dark)")` and listens for changes. If detection is unavailable, the scheme stays `style.ColorSchemeUnknown`; Kite does not guess a theme. `NO_COLOR` affects terminal color output, independently of this preference.
+
+Media styles update automatically. For component logic, `kitex.UseColorScheme()` returns the current scheme and re-renders on changes. Imperative code can read `doc.Terminal().Window().ColorScheme()` and listen for `event.EventColorSchemeChange` on the document. In headless tests, use `env.SetColorScheme(...)` followed by `env.Flush()`.

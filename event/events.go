@@ -3,6 +3,7 @@ package event
 import (
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // EventType is a typed string identifier for event.
@@ -27,6 +28,7 @@ const (
 	EventBlur                 EventType = "blur"
 	EventFocusIn              EventType = "focusin"
 	EventFocusOut             EventType = "focusout"
+	EventColorSchemeChange    EventType = "colorschemechange"
 	EventResize               EventType = "resize"
 	EventWindowFocus          EventType = "windowfocus"
 	EventWindowBlur           EventType = "windowblur"
@@ -293,6 +295,21 @@ type WindowFocusEvent struct {
 func NewWindowFocusEvent(typ EventType) *WindowFocusEvent {
 	return &WindowFocusEvent{
 		BaseEvent: BaseEvent{typ: typ, bubbles: false},
+	}
+}
+
+type ColorSchemeEvent struct {
+	BaseEvent
+	Scheme style.ColorScheme
+}
+
+var _ Event = (*ColorSchemeEvent)(nil)
+var _ InternalEvent = (*ColorSchemeEvent)(nil)
+
+func NewColorSchemeEvent(scheme style.ColorScheme) *ColorSchemeEvent {
+	return &ColorSchemeEvent{
+		BaseEvent: BaseEvent{typ: EventColorSchemeChange},
+		Scheme:    scheme,
 	}
 }
 

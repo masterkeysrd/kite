@@ -9,9 +9,36 @@ import (
 	"github.com/masterkeysrd/kite/key"
 )
 
+var events = []string{
+	"keydown",
+	"mousedown",
+	"mouseup",
+	"mousemove",
+	"mouseleave",
+	"wheel",
+	"focus",
+	"blur",
+	"paste",
+	"selectstart",
+}
+
 func (b *Backend) bindListeners() {
+	if q := b.schemeQuery; q.Truthy() &&
+		q.Get("addEventListener").Type() == js.TypeFunction &&
+		q.Get("removeEventListener").Type() == js.TypeFunction {
+		fn := js.FuncOf(func(_ js.Value, args []js.Value) any {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			b.updateSchemeLocked(browserScheme(args[0]))
+			return nil
+		})
+		q.Call("addEventListener", "change", fn)
+		b.schemeListener = &fn
+		b.updateSchemeLocked(browserScheme(q))
+	}
+
 	b.listeners = make(map[string]js.Func)
-	for _, name := range []string{"keydown", "mousedown", "mouseup", "mousemove", "mouseleave", "wheel", "focus", "blur", "paste", "selectstart"} {
+	for _, name := range events {
 		fn := js.FuncOf(func(_ js.Value, args []js.Value) any {
 			e := args[0]
 			if b.handleEvent(name, e) {
@@ -83,10 +110,11 @@ func (b *Backend) handleEvent(name string, e js.Value) bool {
 		return ok && b.post(ev)
 	}
 
-	if name == "mousedown" {
+	switch name {
+	case "mousedown":
 		b.mouseDown.Store(true)
 		b.focusCanvas()
-	} else if name == "mouseup" {
+	case "mouseup":
 		b.mouseDown.Store(false)
 	}
 

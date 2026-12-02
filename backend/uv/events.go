@@ -6,13 +6,14 @@ import (
 	"strconv"
 	"strings"
 
-	kitelog "github.com/masterkeysrd/kite/log"
-
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/key"
+	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/style"
 )
 
 func translateEvent(ev uv.Event) (out backend.RawEvent) {
@@ -149,7 +150,14 @@ func translateEvent(ev uv.Event) (out backend.RawEvent) {
 		s := string(e)
 		return &backend.RawUnknownEvent{Payload: prefixUNK + s}
 	case uv.BackgroundColorEvent:
-		return &backend.RawUnknownEvent{Payload: prefixBGC + e.String()}
+		scheme := style.ColorSchemeUnknown
+		if e.Color != nil {
+			scheme = style.ColorSchemeLight
+			if e.IsDark() {
+				scheme = style.ColorSchemeDark
+			}
+		}
+		return &backend.RawColorSchemeEvent{Scheme: scheme}
 	case uv.PixelSizeEvent:
 		return &backend.RawUnknownEvent{Payload: e}
 	case uv.ModeReportEvent:
@@ -240,7 +248,7 @@ func translateMouseButton(button uv.MouseButton) event.MouseButton {
 }
 
 func translateClipboardEvent(e uv.ClipboardEvent) (backend.RawEvent, bool) {
-	var selection rune = 0
+	var selection rune
 	switch e.Selection {
 	case uv.PrimaryClipboard:
 		selection = event.PrimaryClipboard

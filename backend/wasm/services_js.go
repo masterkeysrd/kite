@@ -6,10 +6,12 @@ import (
 	"image/color"
 	"io"
 	"sync"
+	"syscall/js"
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/style"
 )
 
 type clipboard struct {
@@ -37,9 +39,34 @@ func (c *clipboard) Request(mime string) {
 	c.post(&backend.RawClipboardEvent{Content: value, Selection: event.SystemClipboard})
 }
 
+func browserScheme(query js.Value) style.ColorScheme {
+	if !query.Truthy() || query.Get("matches").Type() != js.TypeBoolean {
+		return style.ColorSchemeUnknown
+	}
+	if query.Get("matches").Bool() {
+		return style.ColorSchemeDark
+	}
+	return style.ColorSchemeLight
+}
+
+func (b *Backend) updateSchemeLocked(scheme style.ColorScheme) {
+	if scheme != b.scheme && b.postLocked(&backend.RawColorSchemeEvent{Scheme: scheme}) {
+		b.scheme = scheme
+	}
+}
+
 // Caps reports canvas drawing, input, title and clipboard support.
 func (b *Backend) Caps() backend.Caps {
-	return backend.Caps{TrueColor: true, Mouse: backend.MouseSupportTrack, Title: true, BracketedPaste: true, Clipboard: []backend.ClipboardKind{backend.ClipboardSystem}}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return backend.Caps{
+		ColorScheme:    b.scheme,
+		TrueColor:      true,
+		Mouse:          backend.MouseSupportTrack,
+		Title:          true,
+		BracketedPaste: true,
+		Clipboard:      []backend.ClipboardKind{backend.ClipboardSystem},
+	}
 }
 
 // Clipboard returns a per-canvas, in-memory clipboard.

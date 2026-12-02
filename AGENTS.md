@@ -114,6 +114,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Element scroll state (Scroll/ScrollTo/ScrollBy)** | `internal/dom/scroll_controller.go` (ADR-012) |
 | **`outer` back-pointer / identity (ADR-0036)** | `internal/dom/outer.go` |
 | **Style Optional[T] wrapper** | `style/optional.go` |
+| **Preferred color scheme detection, media queries & repaint regression** | `backend/uv/caps.go`, `backend/wasm/services_js.go`, `backend/wasm/color_scheme_js_test.go`, `style/style.go`, `style/media_context_test.go`, `tests/regressions/color_scheme_test.go` |
 | **Style property declarations & pseudo-states** | `style/style.go`, `style/color.go` |
 | **Computed style (post-resolver values)** | `style/computed.go` |
 | **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |

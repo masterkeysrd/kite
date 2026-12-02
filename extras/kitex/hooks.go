@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
 
@@ -929,6 +930,38 @@ func UseInterval(handler func(), interval time.Duration, deps ...any) {
 			close(done)
 		}
 	}, append([]any{interval}, deps...)...)
+}
+
+// UseColorScheme returns the host's preferred color scheme and re-renders the
+// component whenever the terminal or browser switches between dark and light mode.
+func UseColorScheme() style.ColorScheme {
+	comp := getCurrentComponent().(componentInstance)
+	doc := resolveComponentDocument(comp)
+	current := func(d dom.Document) style.ColorScheme {
+		if d != nil && d.Terminal() != nil {
+			if w := d.Terminal().Window(); w != nil {
+				return w.ColorScheme()
+			}
+		}
+		return style.ColorSchemeUnknown
+	}
+	scheme, setScheme := UseState(current(doc))
+	UseEffectCleanup(func() func() {
+		target := resolveComponentDocument(comp)
+		if target == nil {
+			return nil
+		}
+		sub := target.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+			if change, ok := ev.(*event.ColorSchemeEvent); ok {
+				setScheme(change.Scheme)
+			}
+		})
+		if s := current(target); s != scheme() {
+			setScheme(s)
+		}
+		return sub.Cancel
+	}, doc)
+	return scheme()
 }
 
 // UseViewportSize returns the current viewport size (terminal dimensions)

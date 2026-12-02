@@ -9,15 +9,6 @@ type config struct {
 	DefaultFG, DefaultBG, CursorColor string
 }
 
-func defaults() config {
-	return config{
-		Cols: 80, Rows: 24,
-		FontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace",
-		FontSizePx: 14, LineHeight: 1.35, PaddingPx: 12,
-		DefaultFG: "#e2e8f0", DefaultBG: "#0f172a", CursorColor: "#38bdf8",
-	}
-}
-
 // Option configures a canvas backend before its first frame.
 type Option func(*config)
 

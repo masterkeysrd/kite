@@ -36,6 +36,10 @@ type Environment struct {
 	pressedButton event.MouseButton
 }
 
+func (e *Environment) SetColorScheme(scheme style.ColorScheme) {
+	e.Engine.SetColorScheme(scheme)
+}
+
 // DispatchKey sends a key down event to the target EventTarget by building
 // the ancestor path (root -> target) and dispatching through the event
 // system. Useful for tests to simulate keyboard input against nodes.

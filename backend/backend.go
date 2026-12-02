@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
 
@@ -306,6 +307,7 @@ const (
 // backend. Consumers (paint engine, widget implementations) should treat Caps
 // as read-only after the engine starts.
 type Caps struct {
+	ColorScheme style.ColorScheme
 	// TrueColor reports whether the terminal supports 24-bit RGB color. When
 	// false, the paint engine down-samples to the highest supported palette.
 	TrueColor bool

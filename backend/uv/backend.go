@@ -39,6 +39,7 @@ type cursorRecord struct {
 // renderRequest orders terminal operations on the render goroutine.
 type renderRequest struct {
 	barrier      chan struct{}
+	eraseInline  bool
 	buffer       *backend.Buffer
 	cursor       cursorRecord
 	insertAbove  *backend.Buffer
@@ -149,7 +150,6 @@ const (
 	prefixDCS = "DCS:"
 	prefixAPC = "APC:"
 	prefixUNK = "UNK:"
-	prefixBGC = "BGC:"
 )
 
 // New creates a UV backend using the default terminal unless options override it.
@@ -325,6 +325,7 @@ func (b *Backend) Start() error {
 	b.writeRaw(ansi.WindowOp(22, 0))
 	// Query Program Status Protocol support (OSC 7501).
 	b.writeRaw(ansi.RequestProgramStatusSupport)
+	b.requestBackgroundColor()
 
 	// Update dimensions from the now-started terminal/screen.
 	b.resizeMu.Lock()
@@ -362,6 +363,12 @@ func (b *Backend) Start() error {
 	})
 
 	return nil
+}
+
+func (b *Backend) requestBackgroundColor() {
+	if b.custom != nil && b.custom.tty != nil {
+		b.writeControl(ansi.RequestBackgroundColor)
+	}
 }
 
 func (b *Backend) startInput() error {
@@ -417,28 +424,15 @@ func (b *Backend) Suspend() error {
 	if !b.started.Load() || b.stopped.Load() || b.eventsClosed.Load() {
 		return fmt.Errorf("uv: backend is not running")
 	}
-	if b.suspended.Load() {
+	b.outputMu.Lock()
+	alreadySuspended := b.suspended.Swap(true)
+	b.outputMu.Unlock()
+	if alreadySuspended {
 		return nil
 	}
 	barrier := make(chan struct{})
-	b.renderCh <- renderRequest{barrier: barrier}
+	b.renderCh <- renderRequest{barrier: barrier, eraseInline: b.inline}
 	<-barrier
-	b.block.Lock()
-	if b.inline && b.screen != nil && b.screen.Height() > 0 {
-		w := b.renderDimensions().Width
-		if w <= 0 {
-			w = b.screen.Width()
-		}
-		b.resizeScreen(w, 0)
-		b.renderScreen()
-		_ = b.flushScreen()
-		b.lastInlineBuf = nil
-		b.lastInlineCursor = cursorRecord{}
-	}
-	b.block.Unlock()
-	b.suspended.Store(true)
-	b.outputMu.Lock()
-	b.outputMu.Unlock()
 	if b.custom != nil {
 		if err := b.custom.pauseInput(); err != nil {
 			b.suspended.Store(false)
@@ -499,6 +493,7 @@ func (b *Backend) resume() error {
 		b.resizeMu.Unlock()
 	}
 	b.suspended.Store(false)
+	b.requestBackgroundColor()
 	b.wg.Go(b.loopEvents)
 	return err
 }
@@ -673,16 +668,23 @@ func (b *Backend) writeRaw(s string) {
 }
 
 func (b *Backend) writeControl(s string) {
+	_, _ = b.writeControlBytes([]byte(s))
+}
+
+func (b *Backend) writeControlBytes(p []byte) (int, error) {
 	b.outputMu.RLock()
 	defer b.outputMu.RUnlock()
 	if b.terminal != nil {
-		_, _ = b.terminal.Write([]byte(s))
-		return
+		return b.terminal.Write(p)
 	}
 	if b.screen != nil {
-		_, _ = b.screen.WriteString(s)
-		_ = b.screen.Flush()
+		n, err := b.screen.WriteString(string(p))
+		if err != nil {
+			return n, err
+		}
+		return len(p), b.screen.Flush()
 	}
+	return len(p), nil
 }
 
 func (b *Backend) Write(p []byte) (n int, err error) {
@@ -892,10 +894,16 @@ func (b *Backend) renderLoop() {
 			}
 		}
 		if req.barrier != nil {
+			if req.eraseInline {
+				b.eraseInlineOnSuspend()
+			}
 			close(req.barrier)
 			continue
 		}
 		if b.suspended.Load() {
+			if req.buffer != nil {
+				b.bufferPool.Put(req.buffer)
+			}
 			continue
 		}
 		size := req.size
@@ -1347,7 +1355,28 @@ func (b *Backend) renderScreen() {
 	}
 }
 
+func (b *Backend) eraseInlineOnSuspend() {
+	b.block.Lock()
+	defer b.block.Unlock()
+	if !b.inline || b.screen == nil || b.screen.Height() <= 0 {
+		return
+	}
+	w := b.renderDimensions().Width
+	if w <= 0 {
+		w = b.screen.Width()
+	}
+	b.resizeScreen(w, 0)
+	b.renderScreen()
+	_ = b.flushScreenWith(b.writeControlBytes)
+	b.lastInlineBuf = nil
+	b.lastInlineCursor = cursorRecord{}
+}
+
 func (b *Backend) flushScreen() error {
+	return b.flushScreenWith(b.Write)
+}
+
+func (b *Backend) flushScreenWith(write func([]byte) (int, error)) error {
 	if err := b.screen.Flush(); err != nil {
 		return err
 	}
@@ -1370,7 +1399,7 @@ func (b *Backend) flushScreen() error {
 			output = []byte(ansi.HideCursor + string(output) + ansi.ShowCursor)
 		}
 	}
-	_, err := b.Write(output)
+	_, err := write(output)
 	b.inlineOutput.Reset()
 	return err
 }

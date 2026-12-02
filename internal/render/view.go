@@ -352,7 +352,10 @@ func (v *RenderView) SetViewportSize(sz geom.Size) {
 	v.viewportSize = sz
 	v.MarkDirty(DirtyLayout | DirtyPaint)
 
-	// Invalidate styles that contain media rules.
+	v.InvalidateMediaStyles()
+}
+
+func (v *RenderView) InvalidateMediaStyles() {
 	invalidateMediaStyles(v)
 	for _, overlay := range v.overlays {
 		invalidateMediaStyles(overlay)

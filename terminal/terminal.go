@@ -10,6 +10,8 @@ import (
 
 // Window provides frame-scheduling access to the host rendering loop.
 type Window interface {
+	// ColorScheme returns the detected colorschema.
+	ColorScheme() style.ColorScheme
 	// RequestFrame schedules a frame as soon as the rendering loop allows.
 	RequestFrame()
 }

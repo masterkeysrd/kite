@@ -36,9 +36,6 @@ import (
 	"github.com/masterkeysrd/kite/trace"
 )
 
-var eventsCounter uint64
-var batchCounter uint64
-
 // DefaultWorkers is the number of worker goroutines in the pool when not
 // configured explicitly.
 const DefaultWorkers = 4
@@ -129,6 +126,9 @@ type Engine struct {
 
 	// caps is the terminal capability snapshot.
 	caps backend.Caps
+
+	// colorScheme is the terminal color scheme snapshot.
+	colorScheme style.ColorScheme
 
 	// frameVersion is a monotonically-increasing counter incremented each
 	// time a frame is committed.
@@ -321,6 +321,7 @@ func New(b backend.Backend, opts Options) *Engine {
 
 	// Probe capabilities from the backend.
 	e.caps = b.Caps()
+	e.colorScheme = e.caps.ColorScheme
 
 	return e
 }
@@ -365,7 +366,10 @@ func (e *Engine) Mount(root dom.Element) {
 	}
 
 	// Auto-focus the first focusable element in the new tree, if any, so the
-	// user can start interacting with the UI right away. This mirrors browser behaviour: when a new page loads, the first tab stop is focused so the user can start typing or tabbing immediately without needing to click first. If no candidate exists, focus remains nil.
+	// user can start interacting with the UI right away. This mirrors browser behaviour:
+	// when a new page loads, the first tab stop is focused so the user can start typing or
+	// tabbing immediately without needing to click first. If no candidate exists, focus
+	// remains nil.
 	e.focusManager.ResetScope()
 }
 
@@ -1400,7 +1404,6 @@ func (e *Engine) Run(ctx context.Context) error {
 				return nil
 			}
 			e.eventBuffer = append(e.eventBuffer, raw)
-			eventsCounter++
 		case <-ticker.C:
 			tick = true
 		}
@@ -1428,8 +1431,6 @@ func (e *Engine) drainEvents() {
 	if len(e.eventBuffer) == 0 {
 		return
 	}
-
-	batchCounter++
 
 	// 1. Coalesce raw events before synthesis to save allocations.
 	rawCoalesced := e.coalesceRawEvents(e.eventBuffer)
@@ -1596,6 +1597,8 @@ func (e *Engine) dispatchEvent(ev event.Event) {
 		e.dispatchWheelEvent(evt)
 	case *event.KeyEvent:
 		e.dispatchKeyEvent(evt)
+	case *event.ColorSchemeEvent:
+		e.handleColorScheme(evt)
 	case *event.ResizeEvent:
 		e.handleResize(evt)
 	case *event.WindowFocusEvent:
@@ -1940,6 +1943,26 @@ func (e *Engine) dispatchKeyEvent(ev *event.KeyEvent) {
 	}
 }
 
+func (e *Engine) ColorScheme() style.ColorScheme { return e.colorScheme }
+
+func (e *Engine) SetColorScheme(scheme style.ColorScheme) {
+	if scheme != e.colorScheme {
+		e.handleColorScheme(event.NewColorSchemeEvent(scheme))
+	}
+}
+
+func (e *Engine) handleColorScheme(ev *event.ColorSchemeEvent) {
+	if ev.Scheme == e.colorScheme {
+		return
+	}
+	e.colorScheme = ev.Scheme
+	e.renderView.InvalidateMediaStyles()
+	if e.document != nil {
+		e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
+	}
+	e.RequestFrame()
+}
+
 func (e *Engine) handleResize(ev *event.ResizeEvent) {
 	e.backend.Resize(geom.Size{Width: ev.Width, Height: ev.Height})
 	e.frameBuffer = paint.NewFrameBuffer(0, 0, ev.Width, ev.Height)
@@ -2157,11 +2180,11 @@ func (e *Engine) hasDirtyUIState() bool {
 		}
 	}
 	rootFlags := e.renderView.Flags()
-	if rootFlags&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
+	if rootFlags&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
 		return true
 	}
 	for _, overlay := range e.renderView.Overlays() {
-		if overlay.Flags()&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
+		if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
 			return true
 		}
 	}
@@ -2274,10 +2297,10 @@ func (e *Engine) EnsureFreshLayout() {
 		}
 	}
 
-	needsLayout := e.renderView.Flags()&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
+	needsLayout := e.renderView.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
 	if !needsLayout {
 		for _, overlay := range e.renderView.Overlays() {
-			if overlay.Flags()&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
+			if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
 				needsLayout = true
 				break
 			}
@@ -2311,10 +2334,10 @@ func (e *Engine) EnsureFreshLayout() {
 	}
 
 	if !needsLayout {
-		needsLayout = e.renderView.Flags()&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
+		needsLayout = e.renderView.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
 		if !needsLayout {
 			for _, overlay := range e.renderView.Overlays() {
-				if overlay.Flags()&(render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
+				if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
 					needsLayout = true
 					break
 				}

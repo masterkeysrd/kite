@@ -11,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // Backend renders a Kite engine into one focusable HTML canvas.
@@ -27,6 +28,9 @@ type Backend struct {
 	closed                 bool
 	restore                sync.Once
 	listeners              map[string]js.Func
+	scheme                 style.ColorScheme
+	schemeQuery            js.Value
+	schemeListener         *js.Func
 	windowUp               js.Func
 	hasWindowUp            bool
 	clipboard              clipboard
@@ -36,6 +40,15 @@ var (
 	_ backend.Backend         = (*Backend)(nil)
 	_ backend.MouseModeSetter = (*Backend)(nil)
 )
+
+func defaults() config {
+	return config{
+		Cols: 80, Rows: 24,
+		FontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace",
+		FontSizePx: 14, LineHeight: 1.35, PaddingPx: 12,
+		DefaultFG: "#e2e8f0", DefaultBG: "#0f172a", CursorColor: "#38bdf8",
+	}
+}
 
 // New measures the configured font and prepares the canvas for rendering.
 func New(canvas js.Value, opts ...Option) (*Backend, error) {
@@ -70,6 +83,10 @@ func New(canvas js.Value, opts ...Option) (*Backend, error) {
 
 	b := &Backend{canvas: canvas, renderer: newRenderer(ctx, c), events: make(chan backend.RawEvent, 256)}
 	b.clipboard = clipboard{data: make(map[string]string), post: b.post}
+	if win := js.Global(); win.Get("matchMedia").Type() == js.TypeFunction {
+		b.schemeQuery = win.Call("matchMedia", "(prefers-color-scheme: dark)")
+		b.scheme = browserScheme(b.schemeQuery)
+	}
 	b.cursor.color = c.CursorColor
 	b.reset(geom.Size{Width: c.Cols, Height: c.Rows})
 	return b, nil
@@ -104,6 +121,11 @@ func (b *Backend) Restore() {
 			fn.Release()
 		}
 		b.listeners = nil
+		if fn := b.schemeListener; fn != nil {
+			b.schemeQuery.Call("removeEventListener", "change", *fn)
+			fn.Release()
+			b.schemeListener = nil
+		}
 		if b.hasWindowUp {
 			if win := js.Global(); win.Get("removeEventListener").Type() == js.TypeFunction {
 				win.Call("removeEventListener", "mouseup", b.windowUp)
@@ -125,6 +147,10 @@ func (b *Backend) post(e backend.RawEvent) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	return b.postLocked(e)
+}
+
+func (b *Backend) postLocked(e backend.RawEvent) bool {
 	if b.closed {
 		return false
 	}

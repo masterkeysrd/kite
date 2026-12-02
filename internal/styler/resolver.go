@@ -2,7 +2,6 @@ package styler
 
 import (
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
@@ -176,14 +175,6 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 		c.SelectionBackground = parent.SelectionBackground
 	}
 
-	// Get the viewport size from the node's document default view.
-	var viewportSize geom.Size
-	if doc := n.OwnerDocument(); doc != nil {
-		if view := doc.DefaultView(); view != nil {
-			viewportSize = view.ViewportSize()
-		}
-	}
-
 	// Layer 4: element's own author-set style — Optional fields only when IsSet.
 	var authorStyle style.Style
 	if isEl {
@@ -191,7 +182,18 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 	} else {
 		authorStyle = sp.RawStyle()
 	}
-	authorStyle = authorStyle.EvaluateMedia(viewportSize)
+	if authorStyle.HasMediaRules() {
+		var ctx style.MediaContext
+		if doc := n.OwnerDocument(); doc != nil {
+			if view := doc.DefaultView(); view != nil {
+				ctx.Viewport = view.ViewportSize()
+				if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
+					ctx.ColorScheme = provider.ColorScheme()
+				}
+			}
+		}
+		authorStyle = authorStyle.EvaluateMediaContext(ctx)
+	}
 	if authorStyle.HasPseudoRules() {
 		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, el, de))
 	}

@@ -10,6 +10,8 @@ import (
 	"github.com/masterkeysrd/kite/style"
 )
 
+var _ dom.View = (*domViewProxy)(nil)
+
 type domViewProxy struct {
 	e *Engine
 }
@@ -218,6 +220,8 @@ func (p *domViewProxy) GetScrolledAbsoluteBounds(n dom.Node) (geom.Rect, geom.Re
 	}
 	return rect, clip, found
 }
+
+func (p *domViewProxy) ColorScheme() style.ColorScheme { return p.e.ColorScheme() }
 
 func (p *domViewProxy) ViewportSize() geom.Size {
 	return p.e.renderView.ViewportSize()

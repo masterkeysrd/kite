@@ -18,7 +18,42 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/style"
 )
+
+func TestColorSchemeDetection(t *testing.T) {
+	for value, want := range map[string]style.ColorScheme{
+		"15;0":         style.ColorSchemeDark,
+		"0;15":         style.ColorSchemeLight,
+		"0;default;15": style.ColorSchemeLight,
+		"":             style.ColorSchemeUnknown,
+		"0;":           style.ColorSchemeUnknown,
+		"broken;15":    style.ColorSchemeUnknown,
+		"0;16":         style.ColorSchemeUnknown,
+		"15":           style.ColorSchemeUnknown,
+	} {
+		caps := probeCapabilities([]string{"COLORFGBG=" + value}, colorprofile.Ascii)
+		if caps.ColorScheme != want {
+			t.Errorf("COLORFGBG=%q: got %s, want %s", value, caps.ColorScheme, want)
+		}
+	}
+	for rgb, want := range map[color.Color]style.ColorScheme{
+		color.Black: style.ColorSchemeDark,
+		color.White: style.ColorSchemeLight,
+	} {
+		ev, ok := translateEvent(uv.BackgroundColorEvent{Color: rgb}).(*backend.RawColorSchemeEvent)
+		if !ok || ev.Scheme != want {
+			t.Errorf("background %v: got %+v, want %s", rgb, ev, want)
+		}
+	}
+	b, err := New(WithOutput(io.Discard), WithEnviron([]string{"NO_COLOR=1", "TERM=xterm-256color", "COLORFGBG=0;15"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.profile > colorprofile.Ascii || b.Caps().ColorScheme != style.ColorSchemeLight {
+		t.Errorf("profile=%v scheme=%v", b.profile, b.Caps().ColorScheme)
+	}
+}
 
 func TestPopulateUVCell(t *testing.T) {
 	var uvCell uv.Cell
@@ -500,10 +535,10 @@ func TestTranslateKeyEvent_PreservesBaseCode(t *testing.T) {
 	if rk.Up {
 		t.Fatal("expected Up=false for KeyPressEvent")
 	}
-	if rk.Key.Code != 'с' || rk.Key.BaseCode != 'c' || !rk.Key.IsRepeat {
+	if rk.Code != 'с' || rk.BaseCode != 'c' || !rk.IsRepeat {
 		t.Fatalf("unexpected key fields: %+v", rk.Key)
 	}
-	if !rk.Key.MatchString("ctrl+c") {
+	if !rk.MatchString("ctrl+c") {
 		t.Fatal("expected translated Cyrillic key to match ctrl+c via BaseCode")
 	}
 
@@ -519,7 +554,7 @@ func TestTranslateKeyEvent_PreservesBaseCode(t *testing.T) {
 	if !rkRel.Up {
 		t.Fatal("expected Up=true for KeyReleaseEvent")
 	}
-	if rkRel.Key.Code != 'с' || rkRel.Key.BaseCode != 'c' {
+	if rkRel.Code != 'с' || rkRel.BaseCode != 'c' {
 		t.Fatalf("unexpected release key fields: %+v", rkRel.Key)
 	}
 }
@@ -973,7 +1008,8 @@ func TestInlineSuspendResume_NoGhostFrame(t *testing.T) {
 	defer b.Restore()
 
 	// Paint an initial 2-line inline frame.
-	f1 := b.BeginFrame()
+	f1 := b.BeginFrame().(*backend.Buffer)
+	f1.Resize(30, 2)
 	for x, ch := range "OLD-INLINE-ROW-1" {
 		f1.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
 	}
@@ -982,6 +1018,13 @@ func TestInlineSuspendResume_NoGhostFrame(t *testing.T) {
 	}
 	if err := b.EndFrame(); err != nil {
 		t.Fatal(err)
+	}
+	// Ensure f1 has actually been painted by renderLoop before suspending.
+	painted := make(chan struct{})
+	b.renderCh <- renderRequest{barrier: painted}
+	<-painted
+	if h := b.screen.Height(); h != 2 {
+		t.Fatalf("inline screen height before Suspend = %d, want 2", h)
 	}
 
 	if err := b.Suspend(); err != nil {

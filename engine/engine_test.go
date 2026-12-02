@@ -94,6 +94,37 @@ func newTestEngineWithCaps(t *testing.T, caps backend.Caps) (*engine.Engine, *mo
 // Phase-gate tests
 // ---------------------------------------------------------------------------
 
+func TestEngineColorSchemeEvents(t *testing.T) {
+	e, b := newTestEngineWithCaps(t, backend.Caps{ColorScheme: style.ColorSchemeDark})
+	defer e.Stop()
+	window := e.Document().Terminal().Window()
+	if window.ColorScheme() != style.ColorSchemeDark {
+		t.Fatalf("initial scheme: %s", window.ColorScheme())
+	}
+
+	var changes int
+	e.Document().AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
+		changes++
+		change, ok := ev.(*event.ColorSchemeEvent)
+		if !ok || change.Scheme != window.ColorScheme() || ev.Bubbles() || ev.Target() != e.Document() {
+			t.Errorf("unexpected scheme event: %+v", ev)
+		}
+	})
+	for _, next := range []style.ColorScheme{style.ColorSchemeLight, style.ColorSchemeDark} {
+		b.SetColorScheme(next)
+		e.ProcessRawEvent(<-b.Events())
+		e.SetColorScheme(next)
+		if b.Caps().ColorScheme != next || e.ColorScheme() != next {
+			t.Fatalf("scheme not updated to %s", next)
+		}
+	}
+	if changes != 2 {
+		t.Fatalf("got %d events, want 2", changes)
+	}
+	b.CloseEvents()
+	b.SetColorScheme(style.ColorSchemeLight)
+}
+
 // TestEngine_Frame_NoOp_WhenClean verifies that a frame with no dirty bits
 // does not trigger BeginFrame / EndFrame on the backend.
 func TestEngine_Frame_NoOp_WhenClean(t *testing.T) {

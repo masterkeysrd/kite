@@ -90,6 +90,9 @@ func (s *Synthesizer) Process(raw backend.RawEvent) []pub.Event {
 		return s.processMouse(e)
 	case *backend.RawKeyEvent:
 		return s.processKey(e)
+	case *backend.RawColorSchemeEvent:
+		s.outBuf = append(s.outBuf, pub.NewColorSchemeEvent(e.Scheme))
+		return s.outBuf
 	case *backend.RawResizeEvent:
 		return s.processResize(e)
 	case *backend.RawFocusInEvent:

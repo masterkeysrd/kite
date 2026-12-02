@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // Compile-time assertions.
@@ -95,8 +97,11 @@ type Backend struct {
 	width, height int
 
 	// events is the channel returned by Events().
-	events       chan backend.RawEvent
-	eventsClosed bool
+	events        chan backend.RawEvent
+	eventsClosed  bool
+	schemeMu      sync.Mutex
+	schemeSend    sync.WaitGroup
+	eventsClosing chan struct{}
 
 	// caps holds the simulated terminal capabilities for this backend.
 	// Tests may set fields on caps before passing the backend to an engine.
@@ -252,6 +257,32 @@ func (b *Backend) Caps() backend.Caps {
 	return b.caps
 }
 
+func (b *Backend) SetColorScheme(scheme style.ColorScheme) {
+	b.schemeMu.Lock()
+	defer b.schemeMu.Unlock()
+	b.mu.Lock()
+	if b.caps.ColorScheme == scheme {
+		b.mu.Unlock()
+		return
+	}
+	b.caps.ColorScheme = scheme
+	if b.eventsClosed || b.events == nil {
+		b.mu.Unlock()
+		return
+	}
+	if b.eventsClosing == nil {
+		b.eventsClosing = make(chan struct{})
+	}
+	ch, closing := b.events, b.eventsClosing
+	b.schemeSend.Add(1)
+	b.mu.Unlock()
+	defer b.schemeSend.Done()
+	select {
+	case ch <- &backend.RawColorSchemeEvent{Scheme: scheme}:
+	case <-closing:
+	}
+}
+
 // SetCaps updates the simulated terminal capabilities.
 func (b *Backend) SetCaps(caps backend.Caps) {
 	b.mu.Lock()
@@ -325,6 +356,10 @@ func (b *Backend) CloseEvents() {
 	}
 	if !b.eventsClosed {
 		b.eventsClosed = true
+		if b.eventsClosing != nil {
+			close(b.eventsClosing)
+			b.schemeSend.Wait()
+		}
 		close(b.events)
 	}
 }

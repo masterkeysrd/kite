@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"image/color"
 	"testing"
+
+	"github.com/masterkeysrd/kite/geom"
 )
 
 // ---------------------------------------------------------------------------
@@ -618,5 +620,47 @@ func BenchmarkStyle_EvaluatePseudo(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = s.EvaluatePseudo(PseudoHover | PseudoFocus)
+	}
+}
+
+func TestColorSchemeMediaContext(t *testing.T) {
+	light := Query().ColorScheme(ColorSchemeLight)
+	panel := S().
+		Media(light, S().Bold(true)).
+		Media(light.MinWidth(10).MaxWidth(20), S().
+			Hover(S().Underline(true)).
+			Focus(S().Italic(true)))
+
+	for _, tc := range []struct {
+		scheme         ColorScheme
+		width          int
+		light, bounded bool
+	}{
+		{ColorSchemeUnknown, 10, false, false},
+		{ColorSchemeDark, 20, false, false},
+		{ColorSchemeLight, 9, true, false},
+		{ColorSchemeLight, 10, true, true},
+		{ColorSchemeLight, 20, true, true},
+		{ColorSchemeLight, 21, true, false},
+	} {
+		ctx := MediaContext{Viewport: geom.Size{Width: tc.width}, ColorScheme: tc.scheme}
+		got := panel.EvaluateMediaContext(ctx).EvaluatePseudo(PseudoHover | PseudoFocus).Apply(Computed{})
+		if got.Bold != tc.light || got.Italic != tc.bounded || got.Underline != tc.bounded {
+			t.Errorf("%s width %d: bold=%v italic=%v underline=%v", tc.scheme, tc.width, got.Bold, got.Italic, got.Underline)
+		}
+	}
+	if light.Matches(geom.Size{}) || panel.EvaluateMedia(geom.Size{}).Apply(Computed{}).Bold {
+		t.Fatal("viewport alone must not match a specific scheme")
+	}
+}
+
+func BenchmarkStyle_EvaluateMediaContext(b *testing.B) {
+	panel := S().
+		Media(Query().ColorScheme(ColorSchemeDark), S().Bold(true)).
+		Media(Query().MinWidth(50).ColorScheme(ColorSchemeLight), S().Italic(true))
+	ctx := MediaContext{Viewport: geom.Size{Width: 80}, ColorScheme: ColorSchemeLight}
+	b.ReportAllocs()
+	for b.Loop() {
+		panel.EvaluateMediaContext(ctx)
 	}
 }

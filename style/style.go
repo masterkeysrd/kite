@@ -1147,12 +1147,50 @@ func applyDefaultStyleIfVisible(b *Border, side string) {
 
 // --- Media Queries -----------------------------------------------------------
 
+// ColorScheme represents the host terminal or browser's preferred background
+// appearance (analogous to CSS prefers-color-scheme).
+type ColorScheme uint8
+
+const (
+	// ColorSchemeUnknown indicates the host did not report a preference.
+	ColorSchemeUnknown ColorScheme = iota
+	// ColorSchemeDark indicates a dark host background preference.
+	ColorSchemeDark
+	// ColorSchemeLight indicates a light host background preference.
+	ColorSchemeLight
+)
+
+// String returns "dark", "light", or "unknown".
+func (s ColorScheme) String() string {
+	switch s {
+	case ColorSchemeDark:
+		return "dark"
+	case ColorSchemeLight:
+		return "light"
+	default:
+		return "unknown"
+	}
+}
+
+// MediaContext bundles the host conditions evaluated against a [MediaQuery].
+type MediaContext struct {
+	Viewport    geom.Size
+	ColorScheme ColorScheme
+}
+
+// ColorScheme constrains the query to match only the given host [ColorScheme].
+func (q MediaQuery) ColorScheme(scheme ColorScheme) MediaQuery {
+	q.colorScheme = scheme
+	return q
+}
+
 // MediaQuery represents a viewport condition to dynamically match styles.
 type MediaQuery struct {
-	minWidth  int
-	maxWidth  int
-	minHeight int
-	maxHeight int
+	colorScheme ColorScheme
+	minWidth    int
+	maxWidth    int
+	minHeight   int
+	maxHeight   int
 }
 
 // MediaRule associates a [MediaQuery] with an overriding [Style].
@@ -1192,6 +1230,14 @@ func (q MediaQuery) MaxHeight(h int) MediaQuery {
 
 // Matches returns true if the given viewport size satisfies all constraints of the query.
 func (q MediaQuery) Matches(viewport geom.Size) bool {
+	return q.MatchesContext(MediaContext{Viewport: viewport})
+}
+
+func (q MediaQuery) MatchesContext(ctx MediaContext) bool {
+	if q.colorScheme != ColorSchemeUnknown && q.colorScheme != ctx.ColorScheme {
+		return false
+	}
+	viewport := ctx.Viewport
 	if q.minWidth > 0 && viewport.Width < q.minWidth {
 		return false
 	}
@@ -1223,6 +1269,10 @@ func (s Style) HasMediaRules() bool {
 // EvaluateMedia matches all registered media rules against the given viewport size,
 // merges the matching rule styles, and returns the resolved style.
 func (s Style) EvaluateMedia(viewport geom.Size) Style {
+	return s.EvaluateMediaContext(MediaContext{Viewport: viewport})
+}
+
+func (s Style) EvaluateMediaContext(ctx MediaContext) Style {
 	if !s.hasMediaRules {
 		return s
 	}
@@ -1231,7 +1281,7 @@ func (s Style) EvaluateMedia(viewport geom.Size) Style {
 	res.hasMediaRules = false
 
 	for _, rule := range s.mediaRules {
-		if rule.Query.Matches(viewport) {
+		if rule.Query.MatchesContext(ctx) {
 			res = res.Merge(rule.Style)
 		}
 	}

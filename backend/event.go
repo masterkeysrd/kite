@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // RawBracketedPaste is the backend representation of a bracketed-paste
@@ -81,6 +82,12 @@ type RawKeyEvent struct {
 }
 
 func (RawKeyEvent) isRawEvent() {}
+
+type RawColorSchemeEvent struct{ Scheme style.ColorScheme }
+
+func (RawColorSchemeEvent) isRawEvent() {}
+
+var _ RawEvent = (*RawColorSchemeEvent)(nil)
 
 // RawResizeEvent is the backend representation of a terminal resize.
 type RawResizeEvent struct {

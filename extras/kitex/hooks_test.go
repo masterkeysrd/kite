@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 	"github.com/masterkeysrd/kite/testenv"
 )
@@ -1434,6 +1435,37 @@ func TestUseViewportSize(t *testing.T) {
 	testScheduler.flushMacrotasks()
 }
 
+func TestUseColorScheme(t *testing.T) {
+	prev := getInternalScheduler()
+	defer func() { setInternalScheduler(prev); promise.SetScheduler(prev) }()
+	env := testenv.New(t, 20, 5)
+	defer env.Close()
+	container := element.Box()
+	env.Mount(container)
+	env.SetColorScheme(style.ColorSchemeDark)
+
+	var seen []style.ColorScheme
+	comp := FC("scheme", func(NoProps) Node {
+		seen = append(seen, UseColorScheme())
+		return nil
+	})
+	Render(comp(), container)
+	env.Flush()
+	env.SetColorScheme(style.ColorSchemeLight)
+	env.Flush()
+	if len(seen) != 2 || seen[0] != style.ColorSchemeDark || seen[1] != style.ColorSchemeLight {
+		t.Fatalf("rendered schemes: %v", seen)
+	}
+
+	Render(nil, container)
+	env.Flush()
+	env.SetColorScheme(style.ColorSchemeDark)
+	env.Flush()
+	if len(seen) != 2 {
+		t.Fatalf("rendered after unmount: %v", seen)
+	}
+}
+
 func TestUseViewportSize_NilInitialRender(t *testing.T) {
 	prevSched := getInternalScheduler()
 	defer func() {
@@ -2161,11 +2193,9 @@ func BenchmarkUseState_Set(b *testing.B) {
 	testScheduler.flushMacrotasks()
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		setVal(i)
 	}
-	b.StopTimer()
 }
 
 func BenchmarkUseState_Update(b *testing.B) {
@@ -2190,9 +2220,7 @@ func BenchmarkUseState_Update(b *testing.B) {
 	inc := func(n int) int { return n + 1 }
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		setVal.Update(inc)
 	}
-	b.StopTimer()
 }

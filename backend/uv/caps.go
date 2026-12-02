@@ -1,12 +1,14 @@
 package uv
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/style"
 )
 
 // probeCapabilities detects terminal capabilities from environment variables.
@@ -18,6 +20,7 @@ func probeCapabilities(environ []string, profile colorprofile.Profile) backend.C
 	env := envMap(environ)
 
 	return backend.Caps{
+		ColorScheme:    colorSchemeFromEnv(env["COLORFGBG"]),
 		TrueColor:      profile >= colorprofile.TrueColor,
 		OSC8Hyperlinks: probeOSC8(env),
 		Mouse:          backend.MouseSupportClick, // default: click only
@@ -31,6 +34,28 @@ func probeCapabilities(environ []string, profile colorprofile.Profile) backend.C
 		ProgramResume:  probeProgramResume(env),
 		Clipboard:      []backend.ClipboardKind{backend.ClipboardOSC52},
 	}
+}
+
+func colorSchemeFromEnv(value string) style.ColorScheme {
+	parts := strings.Split(value, ";")
+	if len(parts) != 2 && len(parts) != 3 {
+		return style.ColorSchemeUnknown
+	}
+	var bg uint64
+	for i, part := range parts {
+		if i == 1 && len(parts) == 3 && part == "default" {
+			continue
+		}
+		n, err := strconv.ParseUint(part, 10, 4)
+		if err != nil {
+			return style.ColorSchemeUnknown
+		}
+		bg = n
+	}
+	if bg < 7 || bg == 8 {
+		return style.ColorSchemeDark
+	}
+	return style.ColorSchemeLight
 }
 
 // probeProgramResume reports whether the terminal supplied an OSC 7577 signing token.
