@@ -6,17 +6,37 @@ Use `backend/wasm` instead of a terminal backend when the host is a web page. Th
 
 ## Start the app after the canvas exists
 
-The host must supply a real `<canvas>` with a 2D context. In your Go entry point, import `context`, `log`, `syscall/js`, `kite`, `backend/wasm`, and `element` (the last three under `github.com/masterkeysrd/kite`, with `kite` at the module root).
+The host must supply a real `<canvas>` with a 2D context. Because `wasm.New` and `*wasm.Backend` are guarded by `//go:build js && wasm`, put that build tag at the top of your browser entry point and compile with `GOOS=js GOARCH=wasm`:
 
 ```go
+//go:build js && wasm
+
+package main
+
+import (
+    "context"
+    "log"
+    "syscall/js"
+
+    "github.com/masterkeysrd/kite"
+    "github.com/masterkeysrd/kite/backend/wasm"
+    "github.com/masterkeysrd/kite/element"
+)
+
 func main() {
     doc := js.Global().Get("document")
     canvas := doc.Call("getElementById", "terminal")
-    b, err := wasm.New(canvas,
+
+    b, err := wasm.New(
+        canvas,
         wasm.WithSize(60, 18),
         wasm.WithFont("monospace", 16),
     )
-    if err != nil { log.Print(err); return }
+    if err != nil {
+        log.Print(err)
+        return
+    }
+
     app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
     app.Mount(element.Box("Hello, canvas!"))
     if err := app.Run(context.Background()); err != nil {
@@ -25,14 +45,14 @@ func main() {
 }
 ```
 
-`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. To mount Kitex instead of retained elements, use `kitex.CreateRoot(app).Render(view)` before `Run`.
+`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. The canvas renderer batches contiguous dirty background and text runs per row to minimize WASM↔JS calls, and reads `window.matchMedia("(prefers-color-scheme: dark)")` to drive `style.Query().ColorScheme(...)` media queries. To mount Kitex instead of retained elements, use `kitex.CreateRoot(app).Render(view)` before `Run`.
 
 ## Build and load the matching runtime
 
-From the directory containing the Go entry point, put these two files beside the host HTML:
+From the directory containing the Go entry point, put these two files beside the host HTML (use `-trimpath -ldflags="-s -w"` to strip debug symbols for production builds):
 
 ```sh
-GOOS=js GOARCH=wasm go build -o app.wasm .
+GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o app.wasm .
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 ```
 

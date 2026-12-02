@@ -1,6 +1,6 @@
 # 🪁 Kite
 
-[Go Reference](https://pkg.go.dev/github.com/masterkeysrd/kite) · [![CI](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml/badge.svg)](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml) · [MIT License](LICENSE) · [Go 1.26.1+](go.mod)
+[Docs & Live Demos](https://masterkeysrd.github.io/kite/) · [Go Reference](https://pkg.go.dev/github.com/masterkeysrd/kite) · [![CI](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml/badge.svg)](https://github.com/masterkeysrd/kite/actions/workflows/ci.yml) · [MIT License](LICENSE) · [Go 1.26.1+](go.mod)
 
 Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired development paradigms—such as a logical DOM tree, CSS-style flexbox layout, standard event propagation, and scrolling—to the terminal environment.
 
@@ -15,7 +15,7 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 - Run an [interactive editor, pager, or shell](docs/core/backends-and-terminal.md#running-an-interactive-command) with `ExecProcess`, then resume the TUI.
 - Update individual nodes directly or describe the UI as a function of state with Kitex. Both use the same rendering pipeline and headless test backend.
 
-The [documentation homepage](website/src/content/docs/index.mdx) pairs Go snippets with four interactive browser demos. The Learn Kite tutorial adds six live task manager examples. See [Preview the documentation](CONTRIBUTING.md#preview-the-documentation) to run them locally.
+The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets with four interactive browser demos, and the [Learn Kite](https://masterkeysrd.github.io/kite/learn/) guide adds six live Task Manager examples. See [Preview the documentation](CONTRIBUTING.md#preview-the-documentation) to run the site locally.
 
 ## Choosing Your Layer
 
@@ -324,7 +324,7 @@ go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./engine
 
 ## 📖 Documentation & Guides
 
-- [Learn Kite: build a Task Manager TUI in seven steps](website/src/content/docs/learn/index.mdx)
+- [Interactive Docs Site](https://masterkeysrd.github.io/kite/) · [Learn Kite: Quick Start & Task Manager Tutorial](https://masterkeysrd.github.io/kite/learn/)
 - Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · [Clipboard](docs/ecosystem/clipboard.md) · [WebAssembly](docs/ecosystem/wasm.md)
 
 - [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)

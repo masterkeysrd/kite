@@ -36,6 +36,8 @@ Create a context once, for example `var theme = kitex.CreateContext("light")`. W
 ## Terminal hooks
 
 - `UseKeyboard` receives `event.KeyEvent` values. `UseTimeout` schedules a one-shot callback; `UseInterval` repeats it.
-- `UseViewportSize()` returns the terminal size in cells. `UseFocus(ref)` tracks an element's focus, while `UseWindowFocus()` tracks the terminal window.
+- `UseViewportSize()` returns the terminal size in cells. `UseColorScheme()` returns the host's preferred `style.ColorScheme` (`dark`, `light`, or `unknown`) and re-renders on changes.
+- `UseFocus(ref)` tracks an element's focus, while `UseWindowFocus()` tracks the terminal window.
+- `UseTerminal()` returns a getter for the document's `terminal.Terminal` (for `ExecProcess`, clipboard, cursor, or scheduler access).
 - `UseTitle(initialTitle)` returns a getter and setter. `UseBell()` returns a function to ring the bell; call it in a handler, not during render.
 - `UseProgramResume()` returns a setter for `*terminal.ProgramResume`; publish resume information when it changes.
