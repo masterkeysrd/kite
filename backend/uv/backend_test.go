@@ -4,14 +4,19 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/geom"
 )
 
 func TestPopulateUVCell(t *testing.T) {
@@ -613,5 +618,227 @@ func TestTranslateModeReportEvent_UsesReportMode(t *testing.T) {
 	unkPtr, ok := rawPtr.(*backend.RawUnknownEvent)
 	if !ok || unkPtr.Payload != want {
 		t.Fatalf("pointer ModeReportEvent payload = %#v; want %q", rawPtr, want)
+	}
+}
+
+func TestCustomSession(t *testing.T) {
+	t.Setenv(ansi.ProgramResumeTokenEnv, "host-token")
+	t.Setenv("TMUX", "")
+	t.Setenv("NO_COLOR", "1")
+	input, keys := io.Pipe()
+	defer keys.Close()
+	var output bytes.Buffer
+	b, err := New(nil, WithInput(input), WithOutput(&output), WithSize(100, 30), WithEnviron([]string{
+		"TERM=xterm-kitty", "COLORTERM=truecolor", "CLICOLOR_FORCE=1", "TMUX=session", ansi.ProgramResumeTokenEnv + "=session-token",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Size(); got != (geom.Size{Width: 100, Height: 30}) {
+		t.Fatal(got)
+	}
+	if b.screen.SynchronizedUpdates() || !b.Caps().KittyGraphics || !b.Caps().TrueColor || b.profile != colorprofile.TrueColor {
+		t.Fatalf("unexpected session capabilities: %+v, profile %v", b.Caps(), b.profile)
+	}
+	if b.resumeToken != "session-token" || os.Getenv(ansi.ProgramResumeTokenEnv) != "host-token" {
+		t.Fatal("resume token crossed session boundary")
+	}
+	var callback geom.Size
+	b.SetResizeHandler(func(size geom.Size) { callback = size })
+	b.NotifyResize(101, 31)
+	if got := b.Size(); got != (geom.Size{Width: 101, Height: 31}) {
+		t.Fatalf("pre-start NotifyResize size = %v, want 101x31", got)
+	}
+	if b.screen.Width() != 101 || b.screen.Height() != 31 {
+		t.Fatalf("pre-start screen size = %dx%d, want 101x31", b.screen.Width(), b.screen.Height())
+	}
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+	if _, err := keys.Write([]byte("k")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor := func(matches func(backend.RawEvent) bool) {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case e, ok := <-b.Events():
+				if !ok {
+					t.Fatal("unexpected end of input")
+				}
+				if matches(e) {
+					return
+				}
+			case <-deadline:
+				t.Fatal("timed out waiting for event")
+			}
+		}
+	}
+	waitFor(func(e backend.RawEvent) bool { k, ok := e.(*backend.RawKeyEvent); return ok && k.Code == 'k' })
+	b.NotifyResize(120, 40)
+	b.NotifyResize(0, 10)
+	b.NotifyResize(10, -1)
+	want := geom.Size{Width: 120, Height: 40}
+	waitFor(func(e backend.RawEvent) bool {
+		r, ok := e.(*backend.RawResizeEvent)
+		return ok && r.Width == 120 && r.Height == 40
+	})
+	if callback != want {
+		t.Fatalf("callback = %v, want %v", callback, want)
+	}
+	// Engine-owned b.Size() must remain at previous layout dimensions until b.Resize is called.
+	if got := b.Size(); got != (geom.Size{Width: 101, Height: 31}) {
+		t.Fatalf("size before engine Resize = %v, want 101x31", got)
+	}
+	b.Resize(want)
+	if got := b.Size(); got != want {
+		t.Fatalf("size after engine Resize = %v, want %v", got, want)
+	}
+	ws, err := b.terminal.GetWinsize()
+	if err != nil || ws.Col != 120 || ws.Row != 40 {
+		t.Fatalf("winsize %v, error %v", ws, err)
+	}
+	frame := b.BeginFrame()
+	frame.Set(0, 0, backend.Cell{Content: "Ω", Width: 1})
+	if err := b.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	b.SetResizeHandler(nil)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for j := range 100 {
+				b.NotifyResize(90+i, 30+j)
+				b.SetResizeHandler(nil)
+				_ = b.Size()
+			}
+		})
+	}
+	b.Restore()
+	wg.Wait()
+	b.NotifyResize(20, 20)
+	if !strings.Contains(output.String(), "Ω") || !strings.Contains(output.String(), "\x1b[") {
+		t.Fatalf("missing rendered frame in %q", output.String())
+	}
+	if _, err := keys.Write([]byte("x")); err == nil {
+		t.Fatal("restore did not release reader")
+	}
+}
+
+func TestCustomInputClose(t *testing.T) {
+	input, writer := io.Pipe()
+	defer writer.Close()
+	b, err := New(WithInput(input), WithOutput(io.Discard), WithEnviron(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Size() != (geom.Size{Width: 80, Height: 24}) || b.Caps().Title {
+		t.Fatalf("unexpected fallback: %v, %+v", b.Size(), b.Caps())
+	}
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+	input.Close()
+	for range b.Events() {
+	}
+}
+
+func TestCustomStreamDrainsKeysBeforeEOF(t *testing.T) {
+	b, err := New(WithInput(strings.NewReader("kite")), WithOutput(io.Discard), WithEnviron(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+	var keys strings.Builder
+	for ev := range b.Events() {
+		if k, ok := ev.(*backend.RawKeyEvent); ok {
+			keys.WriteRune(rune(k.Code))
+		}
+	}
+	if keys.String() != "kite" {
+		t.Fatalf("keys before EOF = %q", keys.String())
+	}
+}
+
+func TestInlineNotifyResize_DiscardsStaleWideFrame(t *testing.T) {
+	input, writer := io.Pipe()
+	defer writer.Close()
+	var out bytes.Buffer
+
+	b, err := New(
+		WithInput(input),
+		WithOutput(&out),
+		WithEnviron([]string{"TERM=xterm-256color"}),
+		WithSize(20, 8),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.SetInline(true)
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Restore()
+
+	// Physical SSH window shrinks before the engine processes RawResizeEvent.
+	b.NotifyResize(10, 6)
+
+	// Engine still paints a stale 20-column frame using its old viewport size.
+	stale := b.BeginFrame()
+	for x, ch := range "STALE-WIDE-FRAME-TXT" {
+		stale.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
+	}
+	if err := b.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for renderLoop to drain by shutting down after the engine catches up with a fresh 10-col frame.
+	b.Resize(geom.Size{Width: 10, Height: 6})
+	fresh := b.BeginFrame()
+	for x, ch := range "FRESH-10C!" {
+		fresh.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
+	}
+	if err := b.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	b.Restore()
+
+	got := out.String()
+	if strings.Contains(got, "STALE-WIDE-FRAME-TXT") {
+		t.Fatalf("stale 20-col inline frame should have been discarded after NotifyResize shrink, got output %q", got)
+	}
+	if !strings.Contains(got, "FRESH-10C!") {
+		t.Fatalf("expected resized 10-col inline frame to render, got output %q", got)
+	}
+}
+
+func TestCustomConsole_InitialSizeVsNotifyResizeOverride(t *testing.T) {
+	c := newCustomConsole(consoleOptions{
+		input:   strings.NewReader(""),
+		output:  io.Discard,
+		environ: []string{},
+		size:    geom.Size{Width: 96, Height: 28},
+	})
+
+	if c.inTTY != nil || c.outTTY != nil || c.tty != nil {
+		t.Fatalf("expected non-TTY handles for custom streams, got inTTY=%v outTTY=%v tty=%v", c.inTTY, c.outTTY, c.tty)
+	}
+	if w, h, err := c.GetSize(); err != nil || w != 96 || h != 28 {
+		t.Fatalf("initial GetSize() = (%d, %d, %v), want (96, 28, nil)", w, h, err)
+	}
+
+	override := geom.Size{Width: 132, Height: 42}
+	c.overrideSize.Store(&override)
+	if w, h, err := c.GetSize(); err != nil || w != 132 || h != 42 {
+		t.Fatalf("overridden GetSize() = (%d, %d, %v), want (132, 42, nil)", w, h, err)
+	}
+	if ws, err := c.GetWinsize(); err != nil || ws.Col != 132 || ws.Row != 42 {
+		t.Fatalf("overridden GetWinsize() = (%+v, %v), want (132x42, nil)", ws, err)
 	}
 }

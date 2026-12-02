@@ -1,7 +1,6 @@
 package uv
 
 import (
-	"os"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -15,11 +14,11 @@ import (
 // Backend.caps and treated as immutable for the lifetime of the backend.
 //
 // environ is typically os.Environ().
-func probeCapabilities(environ []string) backend.Caps {
+func probeCapabilities(environ []string, profile colorprofile.Profile) backend.Caps {
 	env := envMap(environ)
 
 	return backend.Caps{
-		TrueColor:      probeTrueColor(environ),
+		TrueColor:      profile >= colorprofile.TrueColor,
 		OSC8Hyperlinks: probeOSC8(env),
 		Mouse:          backend.MouseSupportClick, // default: click only
 		BracketedPaste: true,                      // supported by most modern terminals
@@ -63,12 +62,6 @@ func probeProgressBar(env map[string]string) bool {
 		return true
 	}
 	return false
-}
-
-// probeTrueColor checks whether the terminal reports 24-bit color support.
-func probeTrueColor(environ []string) bool {
-	p := colorprofile.Detect(os.Stdout, environ)
-	return p >= colorprofile.TrueColor
 }
 
 // probeOSC8 checks for OSC 8 hyperlink support via the TERM_PROGRAM or

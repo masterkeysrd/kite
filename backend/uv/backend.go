@@ -2,6 +2,7 @@ package uv
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image/color"
 	"io"
@@ -50,11 +51,16 @@ type renderRequest struct {
 // Buffer to the TerminalScreen and signals the render goroutine to diff
 // and flush.
 type Backend struct {
-	terminal    *uv.Terminal
-	screen      *uv.TerminalScreen
-	caps        backend.Caps
-	profile     colorprofile.Profile
-	resumeToken string
+	custom       *customConsole
+	environ      []string
+	resizeMu     sync.RWMutex
+	resizeCh     chan geom.Size
+	streamEvents chan uv.Event
+	terminal     *uv.Terminal
+	screen       *uv.TerminalScreen
+	caps         backend.Caps
+	profile      colorprofile.Profile
+	resumeToken  string
 
 	wg      sync.WaitGroup
 	eventCh chan backend.RawEvent
@@ -125,6 +131,8 @@ type Backend struct {
 }
 
 const (
+	inputTimeout = 8 * time.Millisecond
+
 	// Terminal escape headers.
 	escOSC = "\x1b]"
 	escST  = "\x1b\\"
@@ -137,32 +145,58 @@ const (
 	prefixBGC = "BGC:"
 )
 
-// New creates a UV backend using the default controlling terminal.
-func New() (*Backend, error) {
+// New creates a UV backend using the default terminal unless options override it.
+func New(options ...Option) (*Backend, error) {
 	opts := uv.DefaultOptions()
 	opts.Logger = logWriter{}
 	// Match the working integration's event timeout.
-	opts.EventTimeout = 8 * time.Millisecond
+	opts.EventTimeout = inputTimeout
 
-	console := uv.DefaultConsole()
+	var cfg consoleOptions
+	customOptions := false
+	for _, opt := range options {
+		if opt != nil {
+			opt(&cfg)
+			customOptions = true
+		}
+	}
+	var console uv.Console
+	var custom *customConsole
+	var output io.Writer
+	if customOptions {
+		custom = newCustomConsole(cfg)
+		console = custom
+		output = custom.output
+	} else {
+		console = uv.DefaultConsole()
+		output = console.Writer()
+	}
+	profile := colorprofile.Detect(output, console.Environ())
 	t := uv.NewTerminal(console, opts)
 	screen := t.Screen()
 
 	// Initial setup of the screen properties.
 	screen.SetMouseEncoding(uv.MouseEncodingSGR)
 	screen.SetMouseMode(uv.MouseModeMotion)
-	screen.SetSynchronizedUpdates(os.Getenv("TMUX") == "")
+	screen.SetSynchronizedUpdates(console.Getenv("TMUX") == "")
 	screen.EnableBracketedPaste()
-
 	w, h, err := t.GetSize()
 	if err != nil {
 		w, h = 80, 24
 	}
 
+	if custom != nil {
+		screen.SetColorProfile(profile)
+		screen.Resize(w, h)
+	}
+
 	b := &Backend{
 		terminal: t,
 		screen:   screen,
-		profile:  colorprofile.Detect(console.Writer(), console.Environ()),
+		profile:  profile,
+		custom:   custom,
+		environ:  console.Environ(),
+		resizeCh: make(chan geom.Size, 1),
 		width:    w,
 		height:   h,
 		eventCh:  make(chan backend.RawEvent),
@@ -170,17 +204,22 @@ func New() (*Backend, error) {
 		stopCh:   make(chan struct{}),
 	}
 	b.bufferPool.New = func() any {
-		return backend.NewBuffer(b.width, b.height)
+		size := b.Size()
+		return backend.NewBuffer(size.Width, size.Height)
 	}
-	b.configureCapabilitiesFromEnv(os.Environ(), os.Getenv, os.Unsetenv)
+	unsetenv := os.Unsetenv
+	if cfg.environ != nil {
+		unsetenv = nil
+	}
+	b.configureCapabilitiesFromEnv(console.Environ(), console.Getenv, unsetenv)
 	return b, nil
 }
 
 func (b *Backend) configureCapabilitiesFromEnv(environ []string, getenv func(string) string, unsetenv func(string) error) {
 	resumeToken := getenv(ansi.ProgramResumeTokenEnv)
-	b.caps = probeCapabilities(environ)
+	b.caps = probeCapabilities(environ, b.profile)
 	b.resumeToken = resumeToken
-	if resumeToken != "" {
+	if resumeToken != "" && unsetenv != nil {
 		_ = unsetenv(ansi.ProgramResumeTokenEnv)
 	}
 }
@@ -188,7 +227,40 @@ func (b *Backend) configureCapabilitiesFromEnv(environ []string, getenv func(str
 // SetResizeHandler registers fn as the callback invoked when the terminal is
 // resized.
 func (b *Backend) SetResizeHandler(fn func(geom.Size)) {
+	b.resizeMu.Lock()
+	defer b.resizeMu.Unlock()
 	b.onResize = fn
+}
+
+// NotifyResize reports a PTY window change. Pending changes may be coalesced.
+func (b *Backend) NotifyResize(width, height int) {
+	if width <= 0 || height <= 0 || b.stopped.Load() {
+		return
+	}
+	size := geom.Size{Width: width, Height: height}
+	b.resizeMu.Lock()
+	if b.custom != nil {
+		b.custom.overrideSize.Store(&size)
+	}
+	b.terminalSize.Store(&size)
+	if !b.started.Load() {
+		b.width, b.height = width, height
+		if !b.inline && b.screen != nil {
+			b.block.Lock()
+			b.screen.Resize(width, height)
+			b.block.Unlock()
+		}
+	}
+	select {
+	case <-b.resizeCh:
+	default:
+	}
+	b.resizeCh <- size
+	fn := b.onResize
+	b.resizeMu.Unlock()
+	if fn != nil {
+		fn(size)
+	}
 }
 
 var _ backend.MouseModeSetter = (*Backend)(nil)
@@ -221,9 +293,13 @@ func (b *Backend) SetInline(inline bool) {
 
 // Start enters alt-screen, enables raw mode, and starts the render goroutine.
 func (b *Backend) Start() error {
-	if err := b.terminal.Start(); err != nil {
+	if err := b.startInput(); err != nil {
+		if b.custom != nil {
+			b.Restore()
+		}
 		return err
 	}
+
 	if !b.inline {
 		b.screen.EnterAltScreen()
 	}
@@ -236,23 +312,33 @@ func (b *Backend) Start() error {
 	b.writeRaw(ansi.RequestProgramStatusSupport)
 
 	// Update dimensions from the now-started terminal/screen.
-	if w := b.screen.Width(); w > 0 {
-		b.width = w
+	b.resizeMu.Lock()
+	if ts := b.terminalSize.Load(); ts != nil {
+		b.width = ts.Width
+		b.height = ts.Height
+	} else {
+		if w := b.screen.Width(); w > 0 {
+			b.width = w
+		}
+		if h := b.screen.Height(); h > 0 {
+			b.height = h
+		}
 	}
-	if h := b.screen.Height(); h > 0 {
-		b.height = h
-	}
-
-	// Initial flush to clear the screen (alt-screen only).
-	if !b.inline {
-		b.screen.Render()
-		_ = b.screen.Flush()
-	}
-
-	size := b.Size()
+	size := geom.Size{Width: b.width, Height: b.height}
 	b.renderSize = size
 	b.terminalSize.Store(&size)
 	b.started.Store(true)
+	b.resizeMu.Unlock()
+
+	// Initial flush to clear the screen (alt-screen only).
+	if !b.inline {
+		b.block.Lock()
+		b.screen.Resize(size.Width, size.Height)
+		b.screen.Render()
+		_ = b.screen.Flush()
+		b.block.Unlock()
+	}
+
 	b.renderWG.Add(1)
 	go b.renderLoop()
 
@@ -263,11 +349,42 @@ func (b *Backend) Start() error {
 	return nil
 }
 
+func (b *Backend) startInput() error {
+	if b.custom == nil {
+		return b.terminal.Start()
+	}
+	if err := b.custom.prepareInput(); err != nil {
+		return err
+	}
+	if b.custom.inTTY != nil {
+		return b.terminal.Start()
+	}
+
+	b.screen.Restore()
+	if _, err := b.screen.WriteString(ansi.RequestMode(ansi.ModeUnicodeCore)); err != nil {
+		return err
+	}
+	if err := b.screen.Flush(); err != nil {
+		return err
+	}
+
+	events := make(chan uv.Event)
+	b.streamEvents = events
+	reader := uv.NewTerminalReader(b.custom, b.custom.Getenv("TERM"))
+	reader.EscTimeout = inputTimeout
+	b.wg.Go(func() {
+		defer close(events)
+		_ = reader.StreamEvents(context.Background(), events)
+	})
+	return nil
+}
+
 // BeginFrame allocates a fresh Buffer for the current terminal size.
 func (b *Backend) BeginFrame() backend.Surface {
 	buf := b.bufferPool.Get().(*backend.Buffer)
-	if buf.Width != b.width || buf.Height != b.height {
-		buf = backend.NewBuffer(b.width, b.height)
+	size := b.Size()
+	if buf.Width != size.Width || buf.Height != size.Height {
+		buf = backend.NewBuffer(size.Width, size.Height)
 	} else {
 		buf.Reset()
 	}
@@ -332,6 +449,16 @@ func (b *Backend) Restore() {
 	if b.inline && b.screen.Height() > 0 {
 		b.writeRaw("\r\n")
 	}
+	if b.custom != nil {
+		b.custom.interruptInput()
+	}
+	b.wg.Wait()
+	if b.custom != nil {
+		_ = b.terminal.Wait()
+		if b.custom.fileReader != nil {
+			_ = b.custom.fileReader.Close()
+		}
+	}
 }
 
 // Stop closes the render goroutine gracefully and calls Restore.
@@ -347,20 +474,28 @@ func (b *Backend) Events() <-chan backend.RawEvent {
 
 // Resize updates the internal dimensions after a terminal resize event.
 func (b *Backend) Resize(size geom.Size) {
+	b.resizeMu.Lock()
 	b.width = size.Width
 	b.height = size.Height
+	b.resizeMu.Unlock()
 	if b.inline {
 		if size.Width > 0 && size.Height > 0 {
 			b.requestedSize.Store(&size)
 		}
 		b.enqueueOutput(renderRequest{resize: true, size: size})
 	} else {
+		b.block.Lock()
 		b.screen.Resize(size.Width, size.Height)
+		b.block.Unlock()
 	}
 }
 
 // Size returns the current terminal size.
-func (b *Backend) Size() geom.Size { return geom.Size{Width: b.width, Height: b.height} }
+func (b *Backend) Size() geom.Size {
+	b.resizeMu.RLock()
+	defer b.resizeMu.RUnlock()
+	return geom.Size{Width: b.width, Height: b.height}
+}
 
 // Writer returns the terminal output writer (the backend itself).
 func (b *Backend) Writer() io.Writer { return b }
@@ -497,7 +632,8 @@ func (b *Backend) DumpState() {
 
 	var sb strings.Builder
 	sb.WriteString("=== Backend State Dump ===\n")
-	fmt.Fprintf(&sb, "Terminal Size: %dx%d\n", b.width, b.height)
+	size := b.Size()
+	fmt.Fprintf(&sb, "Terminal Size: %dx%d\n", size.Width, size.Height)
 
 	sb.WriteString("Current Buffer:\n")
 	if b.current != nil {
@@ -766,12 +902,48 @@ func (b *Backend) processInsertAbove(buf *backend.Buffer) {
 }
 
 func (b *Backend) loopEvents() {
-	for ev := range b.terminal.Events() {
+	var inputDone <-chan struct{}
+	if b.custom != nil {
+		if b.streamEvents == nil {
+			inputDone = b.custom.inputDone
+		}
+		defer close(b.eventCh)
+	}
+	events := b.terminal.Events()
+	if b.streamEvents != nil {
+		events = b.streamEvents
+		defer func() {
+			for range events {
+			}
+		}()
+	}
+	for {
+		var ev uv.Event
+		select {
+		case <-b.stopCh:
+			return
+		case <-inputDone:
+			return
+		case size := <-b.resizeCh:
+			ev = uv.WindowSizeEvent{Width: size.Width, Height: size.Height}
+		case e, ok := <-events:
+			if !ok {
+				return
+			}
+			ev = e
+		}
+
 		if size, ok := ev.(uv.WindowSizeEvent); ok && size.Width > 0 && size.Height > 0 {
 			b.terminalSize.Store(&geom.Size{Width: size.Width, Height: size.Height})
 		}
 		if mr, ok := ev.(uv.ModeReportEvent); ok && mr.Mode == ansi.ModeUnicodeCore &&
 			(mr.Value.IsSet() || mr.Value == ansi.ModeReset) {
+			if b.streamEvents != nil {
+				b.block.Lock()
+				b.screen.SetWidthMethod(ansi.GraphemeWidth)
+				b.block.Unlock()
+				b.writeRaw(ansi.SetMode(ansi.ModeUnicodeCore))
+			}
 			b.graphemeWidth.Store(true)
 		}
 		if kitelog.Enabled(slog.LevelDebug) {
@@ -781,6 +953,8 @@ func (b *Backend) loopEvents() {
 		if KiteEv != nil {
 			select {
 			case b.eventCh <- KiteEv:
+			case <-inputDone:
+				return
 			case <-b.stopCh:
 				return
 			}
@@ -945,7 +1119,7 @@ func (b *Backend) paintScreen(buf *backend.Buffer, cursor cursorRecord) {
 
 func (b *Backend) ensureInlineRenderer() {
 	if b.inlineRenderer == nil {
-		b.inlineRenderer = uv.NewTerminalRenderer(&b.inlineOutput, os.Environ())
+		b.inlineRenderer = uv.NewTerminalRenderer(&b.inlineOutput, b.environ)
 		b.inlineRenderer.SetRelativeCursor(true)
 		b.inlineRenderer.SetColorProfile(b.profile)
 		b.inlineRenderer.Erase()

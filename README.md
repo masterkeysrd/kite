@@ -21,6 +21,7 @@ The [documentation homepage](website/src/content/docs/index.mdx) pairs Go snippe
 | What are you building? | Start here |
 | --- | --- |
 | Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. |
+| SSH or custom PTY app | Use [`backend/uv`](backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
 | Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](backend/wasm/doc.go) to `kite.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `kite` + [`backend/uv`](backend/uv/) + [`element`](element/) + [`style`](style/). Use [`dom`](dom/) for node identity and traversal, [`event`](event/) for input. |
