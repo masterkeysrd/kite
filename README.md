@@ -147,7 +147,7 @@ func main() {
 | Concern | Packages |
 | --- | --- |
 | Application lifecycle and terminal I/O | `kite` creates and configures the app; [`engine`](engine/) runs frames and schedules work; [`backend`](backend/) supplies input and receives frames; [`terminal`](terminal/) exposes host services such as the cursor and clipboard. |
-| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets; [`style`](style/) describes appearance and layout; [`event`](event/) defines input and propagation. |
+| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`style`](style/) describes appearance and layout; [`event`](event/) defines input and propagation. |
 | Supporting tools | [`animation`](animation/) interpolates properties; [`promise`](promise/) represents async results; [`log`](log/) supports TUI-safe logging; [`testenv`](testenv/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
 **Internal pipeline packages** are implementation details, not application imports. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.

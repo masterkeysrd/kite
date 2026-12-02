@@ -161,6 +161,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Browser canvas backend, dirty-cell renderer and input** | `backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `backend/wasm/`) |
 | **UV terminal backend, custom session streams and PTY resize hooks** | `backend/uv/backend.go`, `backend/uv/console.go`, `backend/uv/console_unix.go`, `backend/uv/console_other.go`, `backend/uv/caps.go` |
 | **Mock backend (for tests)** | `backend/mock/mock.go` |
+| **Form control labels and activation** | `element/label.go`, `element/label_test.go`, `extras/kitex/label_test.go` |
 | **Element base & fluent API** | `element/element.go` |
 | **Shared text-control mechanics** | `element/text_control.go` (ADR-013) |
 | **`<input>` element** | `element/input.go` |

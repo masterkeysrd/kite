@@ -83,8 +83,7 @@ var SignupForm = kitex.FC("SignupForm", func(_ kitex.NoProps) kitex.Node {
 			Placeholder: "Your name",
 			Style:       formInputStyle,
 		}),
-		kitex.Box.Style(
-			checkboxRowStyle,
+		kitex.Label(kitex.LabelProps{Style: checkboxRowStyle},
 			kitex.Checkbox(kitex.CheckboxProps{Name: "updates"}),
 			kitex.Text("Send release notes"),
 		),

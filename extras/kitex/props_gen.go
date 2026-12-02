@@ -9,6 +9,135 @@ import (
 	"github.com/masterkeysrd/kite/style"
 )
 
+// LabelProps specifies attributes for Label elements.
+type LabelProps struct {
+	Attributes               map[string]string
+	Key                      string
+	ID                       string
+	Class                    string
+	Style                    style.Style
+	Hidden                   bool
+	Disabled                 bool
+	CursorNavigable          bool
+	OnKeyDown                func(*event.KeyEvent)
+	OnKeyDownCapture         func(*event.KeyEvent)
+	OnKeyUp                  func(*event.KeyEvent)
+	OnKeyUpCapture           func(*event.KeyEvent)
+	OnKeyPress               func(*event.KeyEvent)
+	OnKeyPressCapture        func(*event.KeyEvent)
+	OnMouseDown              func(*event.MouseEvent)
+	OnMouseDownCapture       func(*event.MouseEvent)
+	OnMouseUp                func(*event.MouseEvent)
+	OnMouseUpCapture         func(*event.MouseEvent)
+	OnMouseMove              func(*event.MouseEvent)
+	OnMouseMoveCapture       func(*event.MouseEvent)
+	OnClick                  func(*event.MouseEvent)
+	OnClickCapture           func(*event.MouseEvent)
+	OnDrag                   func(*event.MouseEvent)
+	OnDragCapture            func(*event.MouseEvent)
+	OnWheel                  func(*event.WheelEvent)
+	OnWheelCapture           func(*event.WheelEvent)
+	OnFocus                  func(*event.FocusEvent)
+	OnFocusCapture           func(*event.FocusEvent)
+	OnBlur                   func(*event.FocusEvent)
+	OnBlurCapture            func(*event.FocusEvent)
+	OnFocusIn                func(*event.FocusEvent)
+	OnFocusInCapture         func(*event.FocusEvent)
+	OnFocusOut               func(*event.FocusEvent)
+	OnFocusOutCapture        func(*event.FocusEvent)
+	OnChange                 func(*event.ChangeEvent)
+	OnChangeCapture          func(*event.ChangeEvent)
+	OnInput                  func(*event.InputEvent)
+	OnInputCapture           func(*event.InputEvent)
+	OnScroll                 func(*event.ScrollEvent)
+	OnScrollCapture          func(*event.ScrollEvent)
+	OnSelectionChange        func(*event.SelectionChangeEvent)
+	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
+	OnPaste                  func(*event.ClipboardEvent)
+	OnPasteCapture           func(*event.ClipboardEvent)
+	OnCopy                   func(*event.ClipboardEvent)
+	OnCopyCapture            func(*event.ClipboardEvent)
+	OnCut                    func(*event.ClipboardEvent)
+	OnCutCapture             func(*event.ClipboardEvent)
+	OnMouseEnter             func(*event.MouseEvent)
+	OnMouseLeave             func(*event.MouseEvent)
+	OnMouseOver              func(*event.MouseEvent)
+	OnMouseOverCapture       func(*event.MouseEvent)
+	OnMouseOut               func(*event.MouseEvent)
+	OnMouseOutCapture        func(*event.MouseEvent)
+	Ref                      refSetter
+	For                      string
+}
+
+func (p LabelProps) elementProps() ElementProps {
+	return ElementProps{
+		Attributes:               p.Attributes,
+		Key:                      p.Key,
+		ID:                       p.ID,
+		Class:                    p.Class,
+		Style:                    p.Style,
+		Hidden:                   p.Hidden,
+		Disabled:                 p.Disabled,
+		CursorNavigable:          p.CursorNavigable,
+		OnKeyDown:                p.OnKeyDown,
+		OnKeyDownCapture:         p.OnKeyDownCapture,
+		OnKeyUp:                  p.OnKeyUp,
+		OnKeyUpCapture:           p.OnKeyUpCapture,
+		OnKeyPress:               p.OnKeyPress,
+		OnKeyPressCapture:        p.OnKeyPressCapture,
+		OnMouseDown:              p.OnMouseDown,
+		OnMouseDownCapture:       p.OnMouseDownCapture,
+		OnMouseUp:                p.OnMouseUp,
+		OnMouseUpCapture:         p.OnMouseUpCapture,
+		OnMouseMove:              p.OnMouseMove,
+		OnMouseMoveCapture:       p.OnMouseMoveCapture,
+		OnClick:                  p.OnClick,
+		OnClickCapture:           p.OnClickCapture,
+		OnDrag:                   p.OnDrag,
+		OnDragCapture:            p.OnDragCapture,
+		OnWheel:                  p.OnWheel,
+		OnWheelCapture:           p.OnWheelCapture,
+		OnFocus:                  p.OnFocus,
+		OnFocusCapture:           p.OnFocusCapture,
+		OnBlur:                   p.OnBlur,
+		OnBlurCapture:            p.OnBlurCapture,
+		OnFocusIn:                p.OnFocusIn,
+		OnFocusInCapture:         p.OnFocusInCapture,
+		OnFocusOut:               p.OnFocusOut,
+		OnFocusOutCapture:        p.OnFocusOutCapture,
+		OnChange:                 p.OnChange,
+		OnChangeCapture:          p.OnChangeCapture,
+		OnInput:                  p.OnInput,
+		OnInputCapture:           p.OnInputCapture,
+		OnScroll:                 p.OnScroll,
+		OnScrollCapture:          p.OnScrollCapture,
+		OnSelectionChange:        p.OnSelectionChange,
+		OnSelectionChangeCapture: p.OnSelectionChangeCapture,
+		OnPaste:                  p.OnPaste,
+		OnPasteCapture:           p.OnPasteCapture,
+		OnCopy:                   p.OnCopy,
+		OnCopyCapture:            p.OnCopyCapture,
+		OnCut:                    p.OnCut,
+		OnCutCapture:             p.OnCutCapture,
+		OnMouseEnter:             p.OnMouseEnter,
+		OnMouseLeave:             p.OnMouseLeave,
+		OnMouseOver:              p.OnMouseOver,
+		OnMouseOverCapture:       p.OnMouseOverCapture,
+		OnMouseOut:               p.OnMouseOut,
+		OnMouseOutCapture:        p.OnMouseOutCapture,
+		Ref:                      p.Ref,
+	}
+}
+
+func (p LabelProps) getRefSetter() refSetter {
+	return p.Ref
+}
+
+func (p LabelProps) withStyle(s style.Style) LabelProps {
+	p.Style = s
+	return p
+}
+
 // ButtonProps specifies attributes for Button elements.
 type ButtonProps struct {
 	Attributes               map[string]string

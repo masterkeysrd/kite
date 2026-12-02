@@ -91,6 +91,29 @@ var Span ContainerTag[SpanProps] = func(props SpanProps, children ...Node) Node 
 	return trackSource(n, 1)
 }
 
+var Label ContainerTag[LabelProps] = func(props LabelProps, children ...Node) Node {
+	score, hasP, hasDirectP := buildElementInfo(children)
+	return trackSource(&elementNode[LabelProps]{
+		tagName: "label", props: props, children: children, key: props.Key,
+		score: score, hasProvider: hasP, hasDirectP: hasDirectP,
+		instantiate: func(doc dom.Document) dom.Node { return element.NewLabel(doc) },
+		update:      labelUpdate,
+	}, 1)
+}
+
+func labelUpdate(el dom.Node, old, new *LabelProps) {
+	lbl := el.(*element.LabelElement)
+	var oldEp ElementProps
+	if old != nil {
+		oldEp = old.elementProps()
+	}
+	newEp := new.elementProps()
+	updateElementBase(lbl, &oldEp, &newEp)
+	if old == nil || old.For != new.For {
+		lbl.SetFor(new.For)
+	}
+}
+
 func buttonInstantiate(doc dom.Document) dom.Node {
 	return element.NewButton(doc)
 }

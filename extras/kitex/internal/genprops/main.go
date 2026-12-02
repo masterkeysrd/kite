@@ -78,6 +78,11 @@ var baseFields = []field{
 
 var specs = []propSpec{
 	{
+		name:   "LabelProps",
+		doc:    "LabelProps specifies attributes for Label elements.",
+		custom: []field{{"For", "string"}},
+	},
+	{
 		name: "ButtonProps",
 		doc:  "ButtonProps specifies attributes for Button elements.",
 		custom: []field{

@@ -31,4 +31,18 @@ Use `WithID` for lookup, `WithClass` to identify a group, and `WithTabIndex` to 
 | Show tabular data | Put `TR` rows inside `THead`, `TBody`, or `TFoot`. Use `TD` for cells, **including header cells**: there is no separate `element.TH` constructor. |
 | Add transient UI | `Overlay(anchor, children...)` positions content relative to a target; `Dialog(children...)` is for modal interaction with trapped focus. |
 
+## Label a control
+
+Wrap a control and its caption in `element.Label(element.Checkbox(false), " Send release notes")`. The label is inline by default and targets its first labelable descendant. To put the caption elsewhere, give the control an ID, such as `element.Input("").WithID("name")`, and use `element.Label("Your name").For("name")` in the same document. An explicit ID that is missing or names a non-control leaves the label unassociated.
+
+Kitex supports both forms:
+
+```go
+kitex.Label(kitex.LabelProps{}, kitex.Checkbox(kitex.CheckboxProps{}), kitex.Text(" Send release notes"))
+kitex.Label(kitex.LabelProps{For: "name"}, kitex.Text("Your name"))
+kitex.Input(kitex.InputProps{ID: "name"})
+```
+
+Clicking a caption focuses its input or text area, toggles a checkbox, selects a radio, presses a button, or opens a select. Disabled controls are not activated.
+
 See [Events and focus](events-and-focus.md) to connect handlers and [Layout](layout.md) to size the tree.
