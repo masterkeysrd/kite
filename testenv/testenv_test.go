@@ -1,8 +1,11 @@
 package testenv_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -432,4 +435,29 @@ func TestScreenTextAssertions(t *testing.T) {
 		ToNotContainText("Missing").
 		ToHaveLine(0, "Line Zero   ").
 		ToHaveLine(1, "Line One")
+}
+
+func TestMatchGolden_NormalizesCRLF(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	env := testenv.New(t, 12, 2)
+	env.Mount(element.Box("Hello"))
+	env.Flush()
+
+	// Create the initial LF golden file.
+	env.MatchGolden(t, "crlf_case")
+
+	goldenPath := filepath.Join("testdata", "crlf_case.golden")
+	data, err := os.ReadFile(goldenPath)
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+
+	// Simulate Windows Git checkout converting LF to CRLF.
+	crlf := bytes.ReplaceAll(data, []byte("\n"), []byte("\r\n"))
+	if err := os.WriteFile(goldenPath, crlf, 0644); err != nil {
+		t.Fatalf("write crlf golden: %v", err)
+	}
+
+	env.MatchGolden(t, "crlf_case")
 }

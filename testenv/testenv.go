@@ -1,6 +1,7 @@
 package testenv
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -500,8 +501,9 @@ func (e *Environment) matchGolden(filename string) (actual, expected []byte, gol
 	if err != nil {
 		return nil, nil, "", "", fmt.Errorf("failed to read golden file: %w", err)
 	}
+	expected = bytes.ReplaceAll(expected, []byte("\r\n"), []byte("\n"))
 
-	if string(actual) != string(expected) {
+	if !bytes.Equal(actual, expected) {
 		_ = os.WriteFile(actualPath, actual, 0644)
 	}
 

@@ -1938,22 +1938,27 @@ func TestFCC_PassedChildrenBypassMemoWhenPropsUnchanged(t *testing.T) {
 	}
 }
 
+//go:noinline
+func registerEphemeralComponent(t *testing.T) uintptr {
+	t.Helper()
+	local := FC("Ephemeral", func(_ NoProps) Node {
+		return Text("tmp")
+	})
+	regKey := *(*uintptr)(unsafe.Pointer(&local))
+	if _, ok := componentRegistry.Load(regKey); !ok {
+		t.Fatalf("expected componentRegistry to contain key %#x while local is live", regKey)
+	}
+	runtime.KeepAlive(local)
+	return regKey
+}
+
 func TestComponentRegistry_GCCleanup(t *testing.T) {
-	var regKey uintptr
-	func() {
-		local := FC("Ephemeral", func(_ NoProps) Node {
-			return Text("tmp")
-		})
-		regKey = *(*uintptr)(unsafe.Pointer(&local))
-		if _, ok := componentRegistry.Load(regKey); !ok {
-			t.Fatalf("expected componentRegistry to contain key %#x while local is live", regKey)
-		}
-		runtime.KeepAlive(local)
-	}()
+	regKey := registerEphemeralComponent(t)
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		runtime.GC()
+		runtime.Gosched()
 		if _, ok := componentRegistry.Load(regKey); !ok {
 			return
 		}
