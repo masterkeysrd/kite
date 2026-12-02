@@ -466,11 +466,11 @@ func TestStyle_IndividualBordersMarginsPaddings(t *testing.T) {
 		if b4.Styles.Top != BorderCustom {
 			t.Error("Expected BorderCustom when providing custom glyphs")
 		}
-			if b4.Glyphs.H != "#" {
-				t.Error("Expected custom glyphs to be applied")
-			}
-		})
-	}
+		if b4.Glyphs.H != "#" {
+			t.Error("Expected custom glyphs to be applied")
+		}
+	})
+}
 
 func TestStyle_When(t *testing.T) {
 	t.Parallel()

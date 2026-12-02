@@ -66,14 +66,14 @@ var (
 
 // ElementProps holds common fields and typed event listeners present on all DOM element nodes.
 type ElementProps struct {
-	Key             string
-	ID              string
-	Class           string
-	Style           style.Style
-	Hidden          bool
-	Disabled        bool
-	CursorNavigable bool
-	Attributes      map[string]string
+	Key                      string
+	ID                       string
+	Class                    string
+	Style                    style.Style
+	Hidden                   bool
+	Disabled                 bool
+	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -120,7 +120,7 @@ type ElementProps struct {
 	OnMouseOverCapture       func(*event.MouseEvent)
 	OnMouseOut               func(*event.MouseEvent)
 	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref             refSetter
+	Ref                      refSetter
 }
 
 type refCarrier interface {

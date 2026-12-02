@@ -28,9 +28,9 @@ type fakeNode struct {
 	disabled            bool
 }
 
-func (n *fakeNode) IsHovered() bool  { return n.hovered }
-func (n *fakeNode) IsActive() bool   { return n.active }
-func (n *fakeNode) IsDisabled() bool { return n.disabled }
+func (n *fakeNode) IsHovered() bool    { return n.hovered }
+func (n *fakeNode) IsActive() bool     { return n.active }
+func (n *fakeNode) IsDisabled() bool   { return n.disabled }
 func (n *fakeNode) SetDisabled(v bool) { n.disabled = v }
 
 func (n *fakeNode) Kind() dom.Kind                           { return n.kind }
