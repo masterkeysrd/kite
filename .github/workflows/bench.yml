@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  BENCH_PKGS: ./engine/... ./internal/layout/... ./internal/paint/... ./internal/styler/... ./extras/kitex/... ./extras/kites/... ./extras/wind/...
+  BENCH_PKGS: ./backend/wasm/... ./engine/... ./internal/layout/... ./internal/paint/... ./internal/styler/... ./extras/kitex/... ./extras/kites/... ./extras/wind/...
   BENCH_COUNT: "6"
   BENCH_TIME: "250ms"
 

@@ -14,11 +14,14 @@ Kite is a modern, DOM-like terminal UI framework for Go. It brings web-inspired 
 - Handle keyboard and mouse input through capture, target, and bubble phases. Focus navigation, scrolling, and text editing work on the same DOM tree.
 - Update individual nodes directly or describe the UI as a function of state with Kitex. Both use the same rendering pipeline and headless test backend.
 
+The [documentation homepage](website/src/content/docs/index.mdx) pairs Go snippets with four interactive browser demos. The Learn Kite tutorial adds six live task manager examples. See [Preview the documentation](CONTRIBUTING.md#preview-the-documentation) to run them locally.
+
 ## Choosing Your Layer
 
 | What are you building? | Start here |
 | --- | --- |
 | Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. |
+| Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](backend/wasm/doc.go) to `kite.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `kite` + [`backend/uv`](backend/uv/) + [`element`](element/) + [`style`](style/). Use [`dom`](dom/) for node identity and traversal, [`event`](event/) for input. |
 | Optional app features | [`extras/kites`](extras/kites/) for global state, [`extras/wind`](extras/wind/) for async queries and streams, [`extras/flight`](extras/flight/) for stack routing, [`extras/form`](extras/form/) for typed form validation. |
@@ -319,11 +322,14 @@ go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./engine
 
 ## 📖 Documentation & Guides
 
+- [Learn Kite: build a Task Manager TUI in seven steps](website/src/content/docs/learn/index.mdx)
+- Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · [Clipboard](docs/ecosystem/clipboard.md) · [WebAssembly](docs/ecosystem/wasm.md)
+
 - [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
 - [Elements](docs/core/elements.md) · [Styling](docs/core/styling.md) · [Layout](docs/core/layout.md)
 - [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/inline-cli/trail.md)
 - [Testing](docs/tooling/testing.md) · [DevTools](docs/tooling/devtools.md) · [Examples](docs/tooling/examples.md)
-- [Architecture deep dive](docs/architecture.md)
+- [Architecture deep dive](./docs/architecture.md)
 
 ## 🤝 Contributing
 

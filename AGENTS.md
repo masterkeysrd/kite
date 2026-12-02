@@ -155,6 +155,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Scheduler (Background, Spawn & Tasks)** | `engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `promise/promise.go` |
 | **Backend interface & capabilities (`ProgramResume`)** | `backend/backend.go` |
+| **Browser canvas backend, dirty-cell renderer and input** | `backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `backend/wasm/`) |
 | **Mock backend (for tests)** | `backend/mock/mock.go` |
 | **Element base & fluent API** | `element/element.go` |
 | **Shared text-control mechanics** | `element/text_control.go` (ADR-013) |
@@ -193,7 +194,9 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Wind mutation hook (`UseMutation`)** | `extras/wind/mutation.go` |
 | **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `engine/engine.go`, `engine/pipeline.go`, `internal/render/view.go`, `backend/backend.go`, `backend/uv/backend.go` |
 | **Trail inline CLI runtime & `<Static>` component** | `extras/trail/trail.go`, `extras/trail/components.go`, `extras/trail/hooks.go` |
-| **Documentation site and user guides** | `docs/.vitepress/config.ts`, `docs/package.json`, `docs/index.md`, `docs/getting-started/`, `docs/core/`, `docs/kitex/`, `docs/inline-cli/`, `docs/tooling/` |
+| **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/learn_demos.go`, `website/wasm/`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |
+| **Docs header, section tabs and scoped sidebar** | `website/src/components/Header.astro`, `website/src/components/Sidebar.astro`, `website/src/components/SectionTabs.astro`, `website/src/lib/sections.ts`, `website/src/routeMiddleware.ts` |
+| **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
 | **OS-native multi-MIME clipboard provider** | `extras/clipboard/clipboard.go` |
 
 ## 📋 Task Workflow
@@ -249,7 +252,7 @@ This source map summarises the repository packages, their responsibilities, and 
 
 - **backend** — Path: `backend/`
     - Description: Defines the `Backend` interface and frame lifecycle hooks; supplies `Surface` for paint engine. (See `backend/doc.go`)
-    - Key files: `backend/doc.go`, `backend.go`, `mock/`, `uv/`
+    - Key files: `backend/doc.go`, `backend.go`, `mock/`, `uv/`, `wasm/` (HTML canvas backend with a portable cell grid and input translators)
 
 - **cursor** — Path: `cursor/`
     - Description: Text fragment geometry helpers (`FromTextFragment`) for translating byte offsets to cell coordinates. (See `cursor/doc.go`)
@@ -279,7 +282,8 @@ This source map summarises the repository packages, their responsibilities, and 
 
 ### Docs and Project Files
 
-- `docs/`: design docs, ADRs, and roadmap. Useful for architecture context.
+- `docs/`: canonical Markdown guides, design docs, ADRs, and roadmap.
+- `website/`: Astro Starlight, interactive MDX, and WASM demos. Run `cd website && npm install && npm run dev`; use `npm run build` and `npm run test:wasm` there to verify changes.
 - `logs/`: runtime logs and request dumps (not source code).
 - `README.md`, `WORKSPACE.md`, `go.mod`, `go.sum`: project-level metadata and module configuration.
 

@@ -50,13 +50,17 @@ Install `benchstat` with `go install golang.org/x/perf/cmd/benchstat@latest`, th
 
 ## Preview the documentation
 
-From the repository root, start the local VitePress site:
+Edit Markdown guides directly in `docs/`; the site loads them alongside interactive MDX in `website/src/content/docs/`.
+
+With Node.js 22.23.4 or newer and Go installed, start the Astro Starlight site with Preact demos from the repository root:
 
 ```sh
-cd docs && npm install && npm run dev
+cd website && npm install && npm run dev
 ```
 
-From `docs/`, run `npm run build` to check links and compile all published pages, then `npm run preview` to inspect the production build. Set `VITEPRESS_BASE=/` to build for a domain root instead of `/kite/`.
+Both `npm run dev` and `npm run build` automatically run `build:wasm`. This compiles the Go showcases and copies the matching Go runtime into `website/public/`. After editing `website/wasm/` during development, run `npm run build:wasm` and reload the page. Neither generated file belongs in Git. Run `npm run test:wasm` from `website/` to exercise the compiled demos’ controls and listener cleanup.
+
+From `website/`, run `npm run build` to compile all published pages, then `npm run preview` to inspect the production build. Set `DOCS_BASE=/` to build for a domain root instead of `/kite/`.
 
 ## Generated files
 

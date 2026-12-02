@@ -6,8 +6,9 @@
 .DS_Store
 node_modules/
 dist/
-/docs/.vitepress/cache/
-/docs/.vitepress/dist/
+/website/public/demos.wasm
+/website/public/wasm_exec.js
+.astro/
 coverage.out
 *.prof
 *.test

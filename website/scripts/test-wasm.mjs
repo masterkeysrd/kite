@@ -30,11 +30,22 @@ function mountTerminal(name) {
       measureText: () => ({ width: cellW }),
       fillRect(x, y, w, h) {
         if (w >= cellW && h >= cellH - 1) {
-          grid.delete(toCell(x, y))
+          const startCol = Math.round((x - padding) / cellW)
+          const row = Math.round((y - padding) / cellH)
+          const span = Math.max(1, Math.round(w / cellW))
+          for (let i = 0; i < span; i++) {
+            grid.delete(`${startCol + i},${row}`)
+          }
         }
       },
       fillText(text, x, y) {
-        grid.set(toCell(x, y - cellH / 2), text)
+        const startCol = Math.round((x - padding) / cellW)
+        const row = Math.round((y - cellH / 2 - padding) / cellH)
+        let col = startCol
+        for (const ch of text) {
+          grid.set(`${col},${row}`, ch)
+          col++
+        }
       },
     },
     { get: (target, key) => target[key] ?? (() => {}) },
