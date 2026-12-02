@@ -78,6 +78,137 @@ func TestFCAndFCCConstruction(t *testing.T) {
 	}
 }
 
+func TestUseStateFunc(t *testing.T) {
+	container := dom.NewDocument().CreateElement("container", nil)
+	defer Render(nil, container)
+	calls := 0
+	var get func() int
+	var set StateSetter[int]
+	var seen []int
+	app := FC("Lazy", func(NoProps) Node {
+		get, set = UseStateFunc(func() int { calls++; return 3 })
+		seen = append(seen, get())
+		return Textf("%d", get())
+	})
+	Render(app(), container)
+	firstGet, firstSet := get, set
+	set(9)
+	firstSet.Update(func(i int) int { return i + 2 })
+	if calls != 1 || !reflect.DeepEqual(seen, []int{3, 9, 11}) || firstGet() != 11 || !funcEquals(firstSet, set) {
+		t.Fatalf("init calls=%d, renders=%v, state=%d", calls, seen, firstGet())
+	}
+}
+
+func TestNewHooksOutsideRender(t *testing.T) {
+	for name, call := range map[string]func(){"UseStateFunc": func() { UseStateFunc[int](nil) }, "UseKey": func() { UseKey("", nil) }} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if got := recover(); got != name+" must be called inside a functional component render phase" {
+					t.Fatalf("unexpected panic: %v", got)
+				}
+			}()
+			call()
+		})
+	}
+}
+
+func TestUseStateFuncBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		init func() int
+		want string
+	}{{"nil", nil, "UseStateFunc requires a non-nil initializer"}, {"panic", func() int { panic("not ready") }, "not ready"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			container := dom.NewDocument().CreateElement("container", nil)
+			defer Render(nil, container)
+			var failed componentInstance
+			app := FC("Lazy", func(NoProps) Node {
+				failed = getCurrentComponent().(componentInstance)
+				get, _ := UseStateFunc(tc.init)
+				return Textf("%d", get())
+			})
+			var caught any
+			Render(ErrorBoundary(ErrorBoundaryProps{Fallback: func(err any, _ func()) Node { caught = err; return Text("fallback") }}, app()), container)
+			if caught != tc.want {
+				t.Fatalf("boundary caught %v", caught)
+			}
+			if _, ok := failed.getHookState(0); ok {
+				t.Fatal("failed initializer published state")
+			}
+		})
+	}
+}
+
+func TestUseKeyLifecycle(t *testing.T) {
+	useTestScheduler(t)
+	doc := dom.NewDocument()
+	container := doc.CreateElement("container", nil)
+	type props struct {
+		Combo    string
+		Version  int
+		Disabled bool
+	}
+	var hits []int
+	app := FC("Shortcut", func(p props) Node {
+		handler := func() { hits = append(hits, p.Version) }
+		if p.Disabled {
+			handler = nil
+		}
+		UseKey(p.Combo, handler, p.Version)
+		return Text("shortcut")
+	})
+	press := func(code rune, prevented bool) {
+		ke := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: code})
+		if prevented {
+			ke.PreventDefault()
+		}
+		doc.DispatchToTarget(ke)
+	}
+	for _, p := range []props{{"q", 1, false}, {"q", 2, false}, {"x", 2, false}, {"x", 2, true}, {"", 2, false}} {
+		Render(app.Props(p), container)
+		testScheduler.flushMacrotasks()
+		press('q', true)
+		press('q', false)
+		press('x', false)
+	}
+	Render(app.Props(props{"q", 3, false}), container)
+	testScheduler.flushMacrotasks()
+	Render(nil, container)
+	testScheduler.flushMacrotasks()
+	press('q', false)
+	if !reflect.DeepEqual(hits, []int{1, 2, 2}) {
+		t.Fatalf("shortcut hits: %v", hits)
+	}
+}
+
+func TestUseKeyFocusedInput(t *testing.T) {
+	prev := getInternalScheduler()
+	defer func() { setInternalScheduler(prev); promise.SetScheduler(prev) }()
+	env := testenv.New(t, 30, 5)
+	defer env.Close()
+	container := element.Box()
+	env.Mount(container)
+	var quit, save int
+	app := FC("Editor", func(NoProps) Node {
+		UseKey("q", func() { quit++ })
+		UseKey("ctrl+s", func() { save++ })
+		return Input(InputProps{ID: "editor"})
+	})
+	Render(app(), container)
+	defer Render(nil, container)
+	env.Flush()
+	env.Click(0, 0)
+	env.Flush()
+	input := env.GetNodeByID("editor")
+	testenv.Expect(t, input).ToHaveFocus(env)
+	env.Play("q", "<ctrl+s>")
+	env.Flush()
+	testenv.Expect(t, input).ToHaveValue("q")
+	if quit != 0 || save != 1 {
+		t.Fatalf("quit=%d, save=%d", quit, save)
+	}
+}
+
 func TestUseStatePersistence(t *testing.T) {
 	doc := dom.NewDocument()
 

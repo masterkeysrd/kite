@@ -128,51 +128,71 @@ func UseState[T any](initial T) (func() T, StateSetter[T]) {
 	idx := comp.incrementHookIndex()
 
 	stateVal, exists := comp.getHookState(idx)
-	if !exists {
-		ref := comp.getRef()
-		if ref == nil {
-			panic("ComponentNode ref is not initialized. Ensure component is rendered via Instantiate/Update.")
-		}
+	if exists {
+		hs := stateVal.(*hookState[T])
+		return hs.get, hs.set
+	}
+	return initHookState(comp, idx, initial)
+}
 
-		hs := &hookState[T]{
-			value: initial,
-			ref:   ref,
-		}
+func UseStateFunc[T any](init func() T) (func() T, StateSetter[T]) {
+	compVal := getCurrentComponent()
+	if compVal == nil {
+		panic("UseStateFunc must be called inside a functional component render phase")
+	}
+	if init == nil {
+		panic("UseStateFunc requires a non-nil initializer")
+	}
+	comp := compVal.(componentInstance)
+	idx := comp.incrementHookIndex()
+	if stateVal, exists := comp.getHookState(idx); exists {
+		hs := stateVal.(*hookState[T])
+		return hs.get, hs.set
+	}
+	return initHookState(comp, idx, init())
+}
 
-		get := func() T {
-			return hs.load()
-		}
-
-		set := StateSetter[T](func(newVal T) {
-			ref.mu.Lock()
-			activeNode := ref.node
-			ref.mu.Unlock()
-
-			if activeNode == nil {
-				return
-			}
-
-			hs.store(newVal)
-			activeNode.MarkDirty()
-		})
-
-		setterKey := *(*uintptr)(unsafe.Pointer(&set))
-		wp := weak.Make(hs)
-		setterRegistry.Store(setterKey, wp)
-
-		hs.get = get
-		hs.set = set
-		hs.setterKey = setterKey
-		hs.cleanup = runtime.AddCleanup(hs, func(arg setterCleanupArg[T]) {
-			setterRegistry.CompareAndDelete(arg.key, arg.wp)
-		}, setterCleanupArg[T]{key: setterKey, wp: wp})
-
-		comp.setHookState(idx, hs)
-		return get, set
+func initHookState[T any](comp componentInstance, idx int, initial T) (func() T, StateSetter[T]) {
+	ref := comp.getRef()
+	if ref == nil {
+		panic("ComponentNode ref is not initialized. Ensure component is rendered via Instantiate/Update.")
 	}
 
-	hs := stateVal.(*hookState[T])
-	return hs.get, hs.set
+	hs := &hookState[T]{
+		value: initial,
+		ref:   ref,
+	}
+
+	get := func() T {
+		return hs.load()
+	}
+
+	set := StateSetter[T](func(newVal T) {
+		ref.mu.Lock()
+		activeNode := ref.node
+		ref.mu.Unlock()
+
+		if activeNode == nil {
+			return
+		}
+
+		hs.store(newVal)
+		activeNode.MarkDirty()
+	})
+
+	setterKey := *(*uintptr)(unsafe.Pointer(&set))
+	wp := weak.Make(hs)
+	setterRegistry.Store(setterKey, wp)
+
+	hs.get = get
+	hs.set = set
+	hs.setterKey = setterKey
+	hs.cleanup = runtime.AddCleanup(hs, func(arg setterCleanupArg[T]) {
+		setterRegistry.CompareAndDelete(arg.key, arg.wp)
+	}, setterCleanupArg[T]{key: setterKey, wp: wp})
+
+	comp.setHookState(idx, hs)
+	return get, set
 }
 
 // refSetter is an unexported interface implemented by Ref[T] where T is a DOM Node.
@@ -857,6 +877,25 @@ func UseKeyboard(handler func(event.KeyEvent), deps ...any) {
 			s.Cancel()
 		}
 	}, deps...)
+}
+
+func UseKey(combo string, handler func(), deps ...any) {
+	if getCurrentComponent() == nil {
+		panic("UseKey must be called inside a functional component render phase")
+	}
+	getDoc := UseDocument()
+	UseEffectCleanup(func() func() {
+		doc := getDoc()
+		if doc == nil || combo == "" || handler == nil {
+			return nil
+		}
+		sub := doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			if ke, ok := e.(*event.KeyEvent); ok && !ke.DefaultPrevented() && ke.MatchString(combo) {
+				handler()
+			}
+		})
+		return sub.Cancel
+	}, append([]any{combo, handler == nil}, deps...)...)
 }
 
 // UseTimeout schedules a callback to run after the specified delay.

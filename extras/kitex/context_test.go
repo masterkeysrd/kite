@@ -1,11 +1,204 @@
 package kitex
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
 )
+
+type contextData struct {
+	Items    []string
+	Counts   map[string]int
+	Callback func() int
+}
+
+func contextConstant() int { return 1 }
+
+type contextRevision struct {
+	ID     int
+	Detail []string
+}
+
+var _ EquatableProps = contextRevision{}
+
+func (r contextRevision) Equal(other any) bool {
+	v, ok := other.(contextRevision)
+	return ok && r.ID == v.ID
+}
+
+func TestContextCompositeUpdates(t *testing.T) {
+	ctx := CreateContext[any](nil)
+	container := dom.NewDocument().CreateElement("container", nil)
+	defer Render(nil, container)
+	var seen any
+	renders := 0
+	consumer := FC("CompositeConsumer", func(NoProps) Node {
+		renders++
+		seen = UseContext(ctx)
+		return Box(BoxProps{}, Text("a"), Text("b"), Text("c"), Text("d"), Text("e"))
+	})
+	render := func(value any, want int) {
+		t.Helper()
+		Render(ctx.Provider(value, consumer()), container)
+		if renders != want {
+			t.Fatalf("%T: got %d consumer renders, want %d", value, renders, want)
+		}
+	}
+	data := contextData{[]string{"a"}, map[string]int{"a": 1}, contextConstant}
+	render(data, 1)
+	data.Items = []string{"a"}
+	data.Counts = map[string]int{"a": 1}
+	render(data, 1)
+	data.Items = []string{"b"}
+	render(data, 2)
+	data.Counts = map[string]int{"a": 2}
+	render(data, 3)
+	callback := func(n int) func() int { return func() int { return n } }
+	data.Callback = callback(2)
+	render(data, 4)
+	render(data, 4)
+	data.Callback = callback(3)
+	render(data, 5)
+	if got := seen.(contextData); got.Items[0] != "b" || got.Counts["a"] != 2 || got.Callback() != 3 {
+		t.Fatal("consumer received stale context")
+	}
+	payload, err := json.Marshal(BuildDevToolsSnapshot(nil))
+	if err != nil || !bytes.Contains(payload, []byte(`"Callback":"ƒ () {}"`)) {
+		t.Fatalf("missing sanitized callback in snapshot: %v", err)
+	}
+	type private struct{ items []string }
+	render(private{[]string{"old"}}, 6)
+	render(private{[]string{"new"}}, 7)
+	render(contextRevision{1, nil}, 8)
+	render(contextRevision{1, []string{"ignored"}}, 8)
+	render(contextRevision{2, nil}, 9)
+}
+
+func TestContextPointerIdentity(t *testing.T) {
+	type handle struct {
+		mu       sync.Mutex
+		state    int
+		callback func()
+	}
+	first := &handle{state: 1, callback: func() {}}
+	second := &handle{state: 2, callback: first.callback}
+	ctx := CreateContext[any](nil)
+	container := dom.NewDocument().CreateElement("container", nil)
+	defer Render(nil, container)
+	var seen any
+	renders := 0
+	consumer := FC("HandleConsumer", func(NoProps) Node {
+		renders++
+		seen = UseContext(ctx)
+		return Box(BoxProps{}, Text("a"), Text("b"), Text("c"), Text("d"), Text("e"))
+	})
+	Render(ctx.Provider(first, consumer()), container)
+	first.mu.Lock()
+	first.state = 3
+	first.mu.Unlock()
+	Render(ctx.Provider(first, consumer()), container)
+	if renders != 1 || seen != first {
+		t.Fatalf("same handle: got %d renders, want 1 with first handle", renders)
+	}
+	Render(ctx.Provider(second, consumer()), container)
+	if renders != 2 || seen != second {
+		t.Fatalf("changed handle: got %d renders, want 2 with second handle", renders)
+	}
+}
+
+func TestContextCollectionIdentity(t *testing.T) {
+	type item struct{ callback func() }
+	s := []item{{func() {}}}
+	m := map[int]item{0: s[0]}
+	for _, tt := range []struct {
+		name string
+		a, b any
+		want bool
+	}{
+		{"same slice", s, s, true},
+		{"different length", s, s[:0], false},
+		{"nil and empty slice", []item(nil), []item{}, false},
+		{"same map", m, m, true},
+		{"nil and empty map", map[int]item(nil), map[int]item{}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := contextValuesEqual(tt.a, tt.b, false); got != tt.want {
+				t.Errorf("context equality = %t, want %t", got, tt.want)
+			}
+			if got := deepEqualProps(tt.a, tt.b, 1); got != tt.want {
+				t.Errorf("props equality = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContextUseCallback(t *testing.T) {
+	ctx := CreateContext[func() int](nil)
+	container := dom.NewDocument().CreateElement("container", nil)
+	defer Render(nil, container)
+	var seen []int
+	consumer := FC("CallbackConsumer", func(NoProps) Node {
+		seen = append(seen, UseContext(ctx)())
+		return Box(BoxProps{}, Text("a"), Text("b"), Text("c"), Text("d"), Text("e"))
+	})
+	type props struct{ Value, Tick int }
+	app := FC("CallbackProvider", func(p props) Node {
+		return ctx.Provider(UseCallback(func() int { return p.Value }, p.Value), consumer())
+	})
+	for _, p := range []props{{1, 0}, {1, 1}, {2, 2}} {
+		Render(app.Props(p), container)
+	}
+	if len(seen) != 2 || seen[0] != 1 || seen[1] != 2 {
+		t.Fatalf("consumer rendered with %v", seen)
+	}
+}
+
+func TestContextCycle(t *testing.T) {
+	type link struct {
+		Next  *link
+		Items []int
+	}
+	a, b := &link{Items: []int{1}}, &link{Items: []int{1}}
+	a.Next = a
+	b.Next = b
+	if payload, err := json.Marshal(cleanProps(a)); err != nil || !bytes.Contains(payload, []byte(`"Next":"[Circular]"`)) {
+		t.Fatalf("unexpected cyclic snapshot: %s, %v", payload, err)
+	}
+	ctx := CreateContext[any](nil)
+	old, updated := ctx.Provider(a), ctx.Provider(b)
+	old.initEntry()
+	updated.updateFrom(old)
+	if updated.entry.value != a {
+		t.Fatal("equal cycles triggered update")
+	}
+	b.Items = []int{2}
+	updated.updateFrom(old)
+	if updated.entry.value != b {
+		t.Fatal("changed cyclic value lost")
+	}
+}
+
+func BenchmarkContextProviderUpdate(b *testing.B) {
+	b.Run("comparable", func(b *testing.B) { benchmarkContextUpdate(b, 1, 2) })
+	b.Run("composite", func(b *testing.B) {
+		benchmarkContextUpdate(b, contextData{[]string{"a"}, map[string]int{"n": 1}, contextConstant}, contextData{[]string{"a"}, map[string]int{"n": 2}, contextConstant})
+	})
+}
+
+func benchmarkContextUpdate[T any](b *testing.B, first, second T) {
+	ctx := CreateContext(first)
+	prev, next := ctx.Provider(first), ctx.Provider(second)
+	prev.initEntry()
+	b.ReportAllocs()
+	for b.Loop() {
+		next.updateFrom(prev)
+		prev, next = next, prev
+	}
+}
 
 func TestCreateContext_DefaultValue(t *testing.T) {
 	doc := dom.NewDocument()

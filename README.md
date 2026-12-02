@@ -21,7 +21,7 @@ The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets
 
 | What are you building? | Start here |
 | --- | --- |
-| Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. |
+| Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
 | SSH or custom PTY app | Use [`backend/uv`](backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
 | Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](backend/wasm/doc.go) to `kite.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |

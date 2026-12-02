@@ -942,6 +942,13 @@ func TestDeepEqualPropsEquatable(t *testing.T) {
 	}
 }
 
+func TestDeepEqualPropsPrivateState(t *testing.T) {
+	type props struct{ state int }
+	if deepEqualProps(props{1}, props{2}, 1) {
+		t.Fatal("different private state compared equal")
+	}
+}
+
 // --- Automatic memoization integration tests ----------------------------------
 
 // TestMemoSkipsRenderOnEqualProps verifies that Update() skips RenderFn when

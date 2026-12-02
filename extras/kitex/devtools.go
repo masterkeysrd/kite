@@ -219,7 +219,7 @@ func cleanProps(val any) any {
 		return nil
 	}
 	v := reflect.ValueOf(val)
-	return cleanValue(v)
+	return make(snapshotPath).cleanValue(v)
 }
 
 func extractFuncName(v reflect.Value) string {
@@ -289,7 +289,28 @@ func isGoIdentifier(s string) bool {
 	return true
 }
 
-func cleanValue(v reflect.Value) any {
+type snapshotRef struct {
+	typ    reflect.Type
+	ptr    uintptr
+	length int
+}
+
+type snapshotPath map[snapshotRef]bool
+
+func (path snapshotPath) cleanValue(v reflect.Value) any {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		ref := snapshotRef{typ: v.Type(), ptr: v.Pointer()}
+		if v.Kind() == reflect.Slice {
+			ref.length = v.Len()
+		}
+		if path[ref] {
+			return "[Circular]"
+		}
+		path[ref] = true
+		defer delete(path, ref)
+	}
+	cleanValue := path.cleanValue
 	switch v.Kind() {
 	case reflect.Func:
 		if v.IsNil() {

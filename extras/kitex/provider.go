@@ -8,7 +8,7 @@ import (
 )
 
 // ProviderNode is a virtual/passthrough context provider node.
-type ProviderNode[T comparable] struct {
+type ProviderNode[T any] struct {
 	ctx        *Context[T]
 	value      T
 	children   []Node
@@ -134,17 +134,17 @@ func (p *ProviderNode[T]) popEntry() {
 func (p *ProviderNode[T]) updateFrom(old providerInstance) {
 	if oldProv, ok := old.(*ProviderNode[T]); ok {
 		p.entry = oldProv.entry
-		if p.value != oldProv.value {
+		if !contextValuesEqual(oldProv.value, p.value, p.ctx.safelyComparable) {
 			p.entry.value = p.value
-			p.entry.notifySubscribers(p.value)
+			p.entry.notifySubscribers(p.value, p.ctx.safelyComparable)
 		}
 	}
 }
 
 // notifySubscribers notifies all subscribed consumers when the context value changes.
-func (e *contextEntry[T]) notifySubscribers(newValue T) {
+func (e *contextEntry[T]) notifySubscribers(newValue T, safelyComparable bool) {
 	for ref, sub := range e.subscribers {
-		if sub.lastValue != newValue {
+		if !contextValuesEqual(sub.lastValue, newValue, safelyComparable) {
 			ref.mu.Lock()
 			node := ref.node
 			ref.mu.Unlock()

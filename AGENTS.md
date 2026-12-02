@@ -185,7 +185,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `extras/kitex/root.go`, `extras/kitex/reconciler.go`, `extras/kitex/root_test.go` |
 | **Kitex subtree panic recovery and retry** | `extras/kitex/error_boundary.go`, `extras/kitex/error_boundary_test.go` |
 | **VDOM primitive wrappers & API** | `extras/kitex/node.go`, `extras/kitex/elements.go`, `extras/kitex/props_gen.go`, `extras/kitex/internal/genprops/main.go`, `extras/kitex/component.go`, `extras/kitex/listeners.go`, `extras/kitex/form.go` |
-| **Kitex hooks (UseState, StateSetter, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
+| **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `extras/kitex/context.go`, `extras/kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `extras/kitex/memo.go`, `extras/kitex/component.go` |
 | **Global state store & subscriber API** | `extras/kites/store.go`, `extras/kites/subscribe.go`, `extras/kites/devtools.go` |

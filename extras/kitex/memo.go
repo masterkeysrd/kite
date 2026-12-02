@@ -68,143 +68,82 @@ func deepEqualProps(oldProps, newProps any, maxDepth int) bool {
 	if maxDepth <= 0 {
 		return false
 	}
-	if oldProps == nil && newProps == nil {
-		return true
-	}
-	if oldProps == nil || newProps == nil {
-		return false
-	}
-
-	if eq, ok := oldProps.(EquatableProps); ok {
-		return eq.Equal(newProps)
-	}
-
-	ov := reflect.ValueOf(oldProps)
-	nv := reflect.ValueOf(newProps)
-
-	// Dereference pointers once.
-	if ov.Kind() == reflect.Pointer {
-		if ov.IsNil() {
-			return nv.Kind() == reflect.Pointer && nv.IsNil()
-		}
-		if nv.Kind() != reflect.Pointer || nv.IsNil() {
-			return false
-		}
-		ov = ov.Elem()
-		nv = nv.Elem()
-	}
-
-	if ov.Type() != nv.Type() {
-		return false
-	}
-
-	return deepEqualValues(ov, nv, maxDepth)
+	return equalReflectValues(reflect.ValueOf(oldProps), reflect.ValueOf(newProps), maxDepth, false)
 }
 
-// deepEqualValues is the reflection-recursive core of deepEqualProps.
-// depth tracks the maximum number of nested *composite* levels (struct-in-struct,
-// slice-of-structs, etc.) that are recursed into. Scalar leaf comparisons
-// (int, string, bool, float, etc.) never consume depth and always succeed or
-// fail immediately without further recursion.
-func deepEqualValues(ov, nv reflect.Value, depth int) bool {
-	if ov.CanInterface() {
-		if s, ok := reflect.TypeAssert[style.Style](ov); ok {
-			if other, ok := reflect.TypeAssert[style.Style](nv); ok {
-				return s.Equal(other)
-			}
-		}
+func equalReflectValues(a, b reflect.Value, remainingDepth int, fallbackOnLimit bool) bool {
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
 	}
-	switch ov.Kind() {
-	case reflect.Func:
-		// Use the existing funcEquals helper which compares function pointers.
-		return funcEquals(ov.Interface(), nv.Interface())
-
-	case reflect.Struct:
-		// Entering a struct costs one depth level.
-		if depth <= 0 {
-			return false
-		}
-		for i := range ov.NumField() {
-			of := ov.Field(i)
-			nf := nv.Field(i)
-			// Skip unexported fields — reflection cannot read them.
-			if !of.CanInterface() {
-				continue
-			}
-			if !deepEqualValues(of, nf, depth-1) {
-				return false
-			}
-		}
-		return true
-
-	case reflect.Slice:
-		if depth <= 0 {
-			return false
-		}
-		if ov.IsNil() != nv.IsNil() {
-			return false
-		}
-		if ov.Len() != nv.Len() {
-			return false
-		}
-		for i := range ov.Len() {
-			if !deepEqualValues(ov.Index(i), nv.Index(i), depth-1) {
-				return false
-			}
-		}
-		return true
-
-	case reflect.Array:
-		if depth <= 0 {
-			return false
-		}
-		for i := range ov.Len() {
-			if !deepEqualValues(ov.Index(i), nv.Index(i), depth-1) {
-				return false
-			}
-		}
-		return true
-
-	case reflect.Map:
-		if depth <= 0 {
-			return false
-		}
-		if ov.IsNil() != nv.IsNil() {
-			return false
-		}
-		if ov.Len() != nv.Len() {
-			return false
-		}
-		for _, k := range ov.MapKeys() {
-			nvVal := nv.MapIndex(k)
-			if !nvVal.IsValid() {
-				return false
-			}
-			if !deepEqualValues(ov.MapIndex(k), nvVal, depth-1) {
-				return false
-			}
-		}
-		return true
-
-	case reflect.Pointer, reflect.Interface:
-		if depth <= 0 {
-			return false
-		}
-		if ov.IsNil() {
-			return nv.IsNil()
-		}
-		if nv.IsNil() {
-			return false
-		}
-		return deepEqualValues(ov.Elem(), nv.Elem(), depth-1)
-
-	default:
-		// Scalar leaf (bool, int*, uint*, float*, complex*, string, chan, etc.).
-		// Scalars compare directly — they do NOT consume depth because they
-		// cannot cause unbounded recursion.
-		if ov.CanInterface() {
-			return ov.Interface() == nv.Interface()
-		}
+	if a.Type() != b.Type() {
 		return false
 	}
+	if remainingDepth <= 0 {
+		switch a.Kind() {
+		case reflect.Pointer, reflect.Struct, reflect.Slice, reflect.Array, reflect.Map, reflect.Interface:
+			return fallbackOnLimit && a.CanInterface() && b.CanInterface() && reflect.DeepEqual(a.Interface(), b.Interface())
+		}
+	}
+	switch a.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		if a.IsNil() || b.IsNil() {
+			return a.IsNil() == b.IsNil()
+		}
+	}
+	if a.Kind() == reflect.Interface {
+		return equalReflectValues(a.Elem(), b.Elem(), remainingDepth-1, fallbackOnLimit)
+	}
+	if a.CanInterface() && b.CanInterface() {
+		switch v := a.Interface().(type) {
+		case EquatableProps:
+			return v.Equal(b.Interface())
+		case style.Style:
+			return v.Equal(b.Interface().(style.Style))
+		}
+		if a.Kind() == reflect.Func {
+			return funcEquals(a.Interface(), b.Interface())
+		}
+	}
+	switch a.Kind() {
+	case reflect.Pointer:
+		if a.Pointer() == b.Pointer() {
+			return true
+		}
+		return equalReflectValues(a.Elem(), b.Elem(), remainingDepth-1, fallbackOnLimit)
+	case reflect.Struct:
+		for i := range a.NumField() {
+			if !equalReflectValues(a.Field(i), b.Field(i), remainingDepth-1, fallbackOnLimit) {
+				return false
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if a.Len() != b.Len() {
+			return false
+		}
+		if a.Kind() == reflect.Slice && a.Pointer() == b.Pointer() {
+			return true
+		}
+		for i := range a.Len() {
+			if !equalReflectValues(a.Index(i), b.Index(i), remainingDepth-1, fallbackOnLimit) {
+				return false
+			}
+		}
+	case reflect.Map:
+		if a.Pointer() == b.Pointer() {
+			return true
+		}
+		if a.Len() != b.Len() {
+			return false
+		}
+		for it := a.MapRange(); it.Next(); {
+			if !equalReflectValues(it.Value(), b.MapIndex(it.Key()), remainingDepth-1, fallbackOnLimit) {
+				return false
+			}
+		}
+	case reflect.Func:
+		return false
+	default:
+		return a.Equal(b)
+	}
+	return true
 }

@@ -1,28 +1,32 @@
 package kitex
 
-import "sync"
+import (
+	"reflect"
+	"sync"
+)
 
 // Context is a typed context identity created via CreateContext.
-type Context[T comparable] struct {
-	defaultValue T
-	stack        []*contextEntry[T]
-	pool         *sync.Pool
+type Context[T any] struct {
+	safelyComparable bool
+	defaultValue     T
+	stack            []*contextEntry[T]
+	pool             *sync.Pool
 }
 
 // contextEntry holds a provider's current value and its subscriber set.
-type contextEntry[T comparable] struct {
+type contextEntry[T any] struct {
 	value       T
 	subscribers map[*componentRef]*contextSubscription[T]
 }
 
 // contextSubscription tracks a consumer's last seen value for dedup.
-type contextSubscription[T comparable] struct {
+type contextSubscription[T any] struct {
 	hookIndex int
 	lastValue T
 }
 
 // contextHookState is stored in a consumer component's hooks slice.
-type contextHookState[T comparable] struct {
+type contextHookState[T any] struct {
 	ctx       *Context[T]
 	entry     *contextEntry[T]
 	lastValue T
@@ -124,9 +128,10 @@ func restoreContexts(snap contextSnapshot) {
 }
 
 // CreateContext creates a Context[T] identity with a default value.
-func CreateContext[T comparable](defaultValue T) *Context[T] {
+func CreateContext[T any](defaultValue T) *Context[T] {
 	ctx := &Context[T]{
-		defaultValue: defaultValue,
+		safelyComparable: isSafelyComparable(reflect.TypeFor[T]()),
+		defaultValue:     defaultValue,
 		pool: &sync.Pool{
 			New: func() any { return &ProviderNode[T]{} },
 		},
@@ -135,6 +140,13 @@ func CreateContext[T comparable](defaultValue T) *Context[T] {
 	allContexts = append(allContexts, ctx)
 	contextsMu.Unlock()
 	return ctx
+}
+
+func contextValuesEqual[T any](a, b T, safelyComparable bool) bool {
+	if safelyComparable {
+		return any(a) == any(b)
+	}
+	return equalReflectValues(reflect.ValueOf(a), reflect.ValueOf(b), 10, true)
 }
 
 func (c *Context[T]) push(entry *contextEntry[T]) {
@@ -156,7 +168,7 @@ func (c *Context[T]) top() *contextEntry[T] {
 }
 
 // UseContext retrieves the current value of the context.
-func UseContext[T comparable](ctx *Context[T]) T {
+func UseContext[T any](ctx *Context[T]) T {
 	compVal := getCurrentComponent()
 	if compVal == nil {
 		panic("UseContext must be called inside a functional component render phase")

@@ -116,6 +116,7 @@ To embed a component in an existing DOM layout, use `root := kitex.CreateRootIn(
 Kitex provides several standard hooks to manage component logic:
 
 - **`UseState[T](initial T) (func() T, StateSetter[T])`**: Returns a getter and a `StateSetter[T]` handle (`type StateSetter[T any] func(T)`). Call `set(val)` directly to replace the state, or `set.Update(func(prev T) T)` for an atomic, goroutine-safe read-modify-write under the hook mutex. `StateSetter[T]` is directly assignable to `func(T)` callback props (e.g. `OnValueChange: setQuery`). Updating state triggers a re-render of the component.
+- **`UseStateFunc[T](init func() T)`**: Pass a non-nil initializer to compute state only on mount. Returns the same getter and setter as `UseState`.
 - **`UseRef[T](initial T) Ref[T]`**: Returns a persistent, mutable reference that doesn't trigger re-renders when modified.
 - **`UseMemo[T](factory func() T, deps ...any) T`**: Memoizes an expensive calculation and re-runs it only when dependencies change (runs once on mount when called with no `deps`).
 - **`UseReducer[S, A any](reducer func(S, A) S, initial S) (func() S, func(A))`**: Manages complex state logic using a reducer pattern. Returns a getter and a dispatch function.
@@ -133,6 +134,7 @@ Kitex provides several standard hooks to manage component logic:
 Kitex includes terminal-specific hooks built on the core primitives:
 
 - **`UseFocus(ref Ref[dom.Element]) bool`**: Tracks whether the referenced element currently has focus. Returns a reactive boolean.
+- **`UseKey(combo string, handler func(), deps ...any)`**: Registers a shortcut such as `"ctrl+s"` for unconsumed keydowns. List captured values as dependencies. An empty combo or nil handler disables the shortcut; unmount removes it.
 - **`UseKeyboard(handler func(event.KeyEvent), deps ...any)`**: Registers a global keyboard listener on the document. Automatically cleans up when the component is unmounted or when `deps` change.
 - **`UseTimeout(handler func(), delay time.Duration, deps ...any)`** / **`UseInterval(handler func(), interval time.Duration, deps ...any)`**: Schedules one-shot or repeating callbacks on the host scheduler with automatic unmount cleanup.
 - **`UseDocument() func() dom.Document`**: Returns a lazy getter for the component's owner document. Useful for building custom hooks that need document-level event subscriptions.
@@ -145,6 +147,8 @@ Kitex includes terminal-specific hooks built on the core primitives:
 ## 🌐 Context System
 
 The Context system allows sharing values deep down the component tree without manually passing props through every level (avoiding "prop drilling").
+
+`CreateContext[T]` accepts any Go value, including maps, slices and structs containing functions. Replace previously provided data instead of mutating it in place. Use `UseCallback` for stable closures or `EquatableProps` for custom equality.
 
 ### 1. Create a Context
 ```go
