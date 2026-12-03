@@ -31,6 +31,14 @@ func (p *StandardPipeline) Sync(e *Engine) {
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		e.syncRenderTree(e.document, e.renderView)
 		e.syncOverlays(e.document)
+	} else {
+		for overlay := range e.document.Overlays() {
+			od := internaldom.AsDirty(overlay)
+			if od.NeedsSync() || od.ChildNeedsSync() {
+				e.syncOverlays(e.document)
+				break
+			}
+		}
 	}
 
 	// Clean up disconnected focus target.

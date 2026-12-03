@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -117,5 +118,39 @@ func TestEngine_OverlayNotRenderedInFlow(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("overlay should return to the normal render tree after HideOverlay")
+	}
+}
+
+func TestEngine_SyncUnparentedOverlayTextMutation(t *testing.T) {
+	e, b := newTestEngine(t)
+	defer e.Stop()
+
+	doc := e.Document()
+	overlayEl := doc.CreateElement("box", nil)
+	textNode := doc.CreateTextNode("Alpha: 128", nil)
+	overlayEl.AppendChild(textNode)
+	doc.ShowOverlay(overlayEl, 100)
+
+	e.Frame()
+
+	textNode.SetData("Alpha: 148")
+	e.Frame()
+
+	if b.FrameCount() == 0 {
+		t.Fatal("expected rendered frame")
+	}
+	frame := b.LastFrame()
+
+	var rendered strings.Builder
+	bounds := frame.Surface.Bounds()
+	for y := 0; y < bounds.Size.Height; y++ {
+		for x := 0; x < bounds.Size.Width; x++ {
+			if c := frame.Surface.CellAt(x, y).Content; c != "" {
+				rendered.WriteString(c)
+			}
+		}
+	}
+	if !strings.Contains(rendered.String(), "Alpha: 148") {
+		t.Fatalf("expected updated overlay text in rendered frame, got %q", rendered.String())
 	}
 }
