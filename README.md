@@ -314,7 +314,7 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 
 | Benchmark | Latency / Frame | Frame Rate (FPS) | Memory / Frame | Allocations / Frame |
 | :--- | :--- | :--- | :--- | :--- |
-| **Realistic App (1,200+ Nodes)** | `~0.43 ms` | **~2,340 FPS** | `0.97 MB` | `7,122` |
+| **Realistic App (1,200+ Nodes)** | `~0.47 ms` | **~2,110 FPS** | `0.97 MB` | `7,117` |
 
 Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
 
