@@ -74,7 +74,7 @@ var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
 
 ## Memoized values, callbacks, and refs
 
-`UseMemo(factory, deps...)` caches the factory's result. `UseCallback(fn, deps...)` caches the function itself. Both compare dependencies in order, element by element, with `reflect.DeepEqual`; with no dependencies the first result lasts for the mount. Pass the **values** used by the computation, not a getter function. Non-nil Go functions are never deeply equal, so a function used as a dependency causes a cache miss even if it is a stable callback.
+`UseMemo(factory, deps...)` caches the factory's result. `UseCallback(fn, deps...)` caches the function itself. Both compare dependencies in order, element by element, using `==` for comparable types (including pointers by identity) and structural comparison (still comparing pointers by identity) otherwise; with no dependencies the first result lasts for the mount. Pass the **values** used by the computation, not a getter function. Non-nil Go functions never compare equal as dependencies, so a function used as a dependency causes a cache miss even if it is a stable callback.
 
 ```go
 type NamesProps struct{ Names []string }

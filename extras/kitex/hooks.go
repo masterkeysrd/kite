@@ -275,8 +275,10 @@ func (m *memoHookState[T]) hookValue() any {
 }
 
 // UseMemo memoizes the result of factory and re-evaluates it only when the
-// deps change between renders. Dependency comparison uses reflect.DeepEqual on
-// each argument. When called with no deps, factory runs once on mount.
+// deps change between renders. Dependency comparison uses == for safely
+// comparable types (comparing pointers by identity) and structural comparison
+// (still comparing pointers by identity) otherwise. When called with no deps,
+// factory runs once on mount.
 //
 // Example:
 //
@@ -306,18 +308,168 @@ func UseMemo[T any](factory func() T, deps ...any) T {
 	return hs.value
 }
 
-// depsEqual compares two dependency slices element by element using
-// reflect.DeepEqual. Lengths must match; order matters.
+type depVisit struct {
+	a, b   uintptr
+	typ    reflect.Type
+	length int
+}
+
+// depsEqual compares two dependency slices element by element. Lengths must
+// match and order matters. Pointers are compared by identity rather than
+// dereferenced so stateful or mutex-guarded references (e.g. stores, cache
+// entries, DOM nodes) are never read unsynchronized.
 func depsEqual(a, b []any) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !reflect.DeepEqual(a[i], b[i]) {
+		if !depEqual(a[i], b[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+func depEqual(a, b any) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	switch av := a.(type) {
+	case int:
+		bv, ok := b.(int)
+		return ok && av == bv
+	case string:
+		bv, ok := b.(string)
+		return ok && av == bv
+	case bool:
+		bv, ok := b.(bool)
+		return ok && av == bv
+	case int64:
+		bv, ok := b.(int64)
+		return ok && av == bv
+	case uint64:
+		bv, ok := b.(uint64)
+		return ok && av == bv
+	case float64:
+		bv, ok := b.(float64)
+		return ok && av == bv
+	case time.Duration:
+		bv, ok := b.(time.Duration)
+		return ok && av == bv
+	}
+	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
+	if ta != tb {
+		return false
+	}
+	if isSafelyComparable(ta) {
+		return a == b
+	}
+	return depValueEqual(reflect.ValueOf(a), reflect.ValueOf(b), nil)
+}
+
+func depValueEqual(a, b reflect.Value, visited map[depVisit]bool) bool {
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
+	}
+	if a.Type() != b.Type() {
+		return false
+	}
+	switch a.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		if a.IsNil() || b.IsNil() {
+			return a.IsNil() == b.IsNil()
+		}
+	}
+	if a.Kind() == reflect.Interface {
+		return depValueEqual(a.Elem(), b.Elem(), visited)
+	}
+	if a.CanInterface() && b.CanInterface() {
+		switch v := a.Interface().(type) {
+		case EquatableProps:
+			if a.Kind() != reflect.Pointer || !a.Type().Elem().Implements(equatablePropsType) {
+				return v.Equal(b.Interface())
+			}
+		case style.Style:
+			return v.Equal(b.Interface().(style.Style))
+		}
+	}
+	switch a.Kind() {
+	case reflect.Pointer, reflect.UnsafePointer, reflect.Chan:
+		return a.Pointer() == b.Pointer()
+	case reflect.Func:
+		return false
+	case reflect.Struct:
+		for i := range a.NumField() {
+			if !depValueEqual(a.Field(i), b.Field(i), visited) {
+				return false
+			}
+		}
+		return true
+	case reflect.Array:
+		for i := range a.Len() {
+			if !depValueEqual(a.Index(i), b.Index(i), visited) {
+				return false
+			}
+		}
+		return true
+	case reflect.Slice:
+		if a.Len() != b.Len() {
+			return false
+		}
+		if a.Pointer() == b.Pointer() {
+			return true
+		}
+		v := depVisit{a: a.Pointer(), b: b.Pointer(), typ: a.Type(), length: a.Len()}
+		if visited[v] {
+			return true
+		}
+		if visited == nil {
+			visited = make(map[depVisit]bool)
+		}
+		visited[v] = true
+		for i := range a.Len() {
+			if !depValueEqual(a.Index(i), b.Index(i), visited) {
+				return false
+			}
+		}
+		return true
+	case reflect.Map:
+		if a.Pointer() == b.Pointer() {
+			return true
+		}
+		if a.Len() != b.Len() {
+			return false
+		}
+		v := depVisit{a: a.Pointer(), b: b.Pointer(), typ: a.Type(), length: a.Len()}
+		if visited[v] {
+			return true
+		}
+		if visited == nil {
+			visited = make(map[depVisit]bool)
+		}
+		visited[v] = true
+		for it := a.MapRange(); it.Next(); {
+			bv := b.MapIndex(it.Key())
+			if !bv.IsValid() || !depValueEqual(it.Value(), bv, visited) {
+				return false
+			}
+		}
+		return true
+	case reflect.Bool:
+		return a.Bool() == b.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return a.Int() == b.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return a.Uint() == b.Uint()
+	case reflect.Float32, reflect.Float64:
+		return a.Float() == b.Float()
+	case reflect.Complex64, reflect.Complex128:
+		return a.Complex() == b.Complex()
+	case reflect.String:
+		return a.String() == b.String()
+	default:
+		return a.Equal(b)
+	}
 }
 
 // UseReducer initializes a state variable with a reducer function, returning

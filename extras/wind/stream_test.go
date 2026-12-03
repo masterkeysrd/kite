@@ -1213,3 +1213,51 @@ func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 		}
 	})
 }
+
+func TestClient_Close_ConcurrentRerenderNoRace(t *testing.T) {
+	for range 20 {
+		doc := dom.NewDocument()
+		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+
+		client := NewClient()
+		client.GcTime = 10 * time.Millisecond
+
+		fetchStarted := make(chan struct{})
+		queryFetcher := func(ctx context.Context, _ string) (string, error) {
+			select {
+			case <-fetchStarted:
+			default:
+				close(fetchStarted)
+			}
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+
+		var setBump kitex.StateSetter[int]
+		app := kitex.FC("CloseRaceApp", func(_ kitex.NoProps) kitex.Node {
+			_, bump := kitex.UseState(0)
+			setBump = bump
+			Use("active_fetch", queryFetcher)
+			return kitex.Box(kitex.BoxProps{})
+		})
+
+		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+
+		select {
+		case <-fetchStarted:
+		case <-time.After(time.Second):
+			t.Fatal("expected fetch to start")
+		}
+
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for i := 1; i <= 25; i++ {
+				setBump(i)
+			}
+		})
+
+		client.Close()
+		wg.Wait()
+		kitex.Render(nil, container)
+	}
+}
