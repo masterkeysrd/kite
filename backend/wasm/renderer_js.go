@@ -59,13 +59,13 @@ func (r *renderer) resize(canvas js.Value, size geom.Size) {
 
 	width := 2*r.metrics.PaddingX + float64(size.Width)*r.metrics.CellWidth
 	height := 2*r.metrics.PaddingY + float64(size.Height)*r.metrics.CellHeight
-	r.cssWidth, r.cssHeight = width, height
 	r.width, r.height = math.Round(width*r.scale), math.Round(height*r.scale)
+	r.cssWidth, r.cssHeight = r.width/r.scale, r.height/r.scale
 	canvas.Set("width", r.width)
 	canvas.Set("height", r.height)
 	css := canvas.Get("style")
-	css.Set("width", fmt.Sprintf("%gpx", width))
-	css.Set("height", fmt.Sprintf("%gpx", height))
+	css.Set("width", fmt.Sprintf("%gpx", r.cssWidth))
+	css.Set("height", fmt.Sprintf("%gpx", r.cssHeight))
 
 	r.lastFill, r.lastStroke, r.lastFont = "", "", ""
 	r.baseFont = fmt.Sprintf("%gpx %s", r.config.FontSizePx*r.scale, r.config.FontFamily)
