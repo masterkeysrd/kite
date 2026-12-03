@@ -1,6 +1,6 @@
 module github.com/masterkeysrd/kite
 
-go 1.26.1
+go 1.26.0
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3

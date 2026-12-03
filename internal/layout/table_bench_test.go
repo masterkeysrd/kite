@@ -188,7 +188,8 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 		}
 	}
 
-	var rows []Node
+	var rows []*mockNode
+	var rowNodes []Node
 	var cells []*mockTableCellNode
 	for range 20 {
 		q := makeCell("Queue", 2, 1)
@@ -197,16 +198,16 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 		p := makeCell("Publish", 1, 1)
 		cells = append(cells, q, r, bd, p)
 
-		rows = append(rows,
-			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: q},
-			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings([]Node{r, bd})},
-			&mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: p},
-		)
+		r0 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: q}
+		r1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings([]Node{r, bd})}
+		r2 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: p}
+		rows = append(rows, r0, r1, r2)
+		rowNodes = append(rowNodes, r0, r1, r2)
 	}
 
 	tbody := &mockNode{
 		style:      &style.Computed{Display: style.DisplayTableRowGroup},
-		firstChild: linkSiblings(rows),
+		firstChild: linkSiblings(rowNodes),
 	}
 	table := &mockNode{
 		style:      &style.Computed{Display: style.DisplayTable, Width: style.Auto},
@@ -216,7 +217,7 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 500}).ToConstraintSpace()
 	algo := GetAlgorithm(table)
 
-	for b.Loop() {
+	reset := func() {
 		for _, cn := range cells {
 			cn.ClearDirtyLayout()
 			cn.cachedFragment = nil
@@ -225,13 +226,16 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 		}
 		for _, rn := range rows {
 			rn.ClearDirtyLayout()
-			rn.(*mockNode).cachedFragment = nil
+			rn.cachedFragment = nil
 		}
 		tbody.ClearDirtyLayout()
 		tbody.cachedFragment = nil
 		table.ClearDirtyLayout()
 		table.cachedFragment = nil
+	}
 
+	for b.Loop() {
+		reset()
 		_ = algo.Layout(nil, table, space)
 	}
 }

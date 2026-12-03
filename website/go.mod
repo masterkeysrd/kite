@@ -1,6 +1,6 @@
 module github.com/masterkeysrd/kite/website
 
-go 1.26.1
+go 1.26.0
 
 require github.com/masterkeysrd/kite v0.0.0
 
