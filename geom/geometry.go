@@ -1,68 +1,70 @@
 package geom
 
-// Point is a position in terminal-cell coordinates.
-type Point struct {
-	X, Y int
+// Scalar is a coordinate type supported by the shared geometry operations.
+type Scalar interface{ ~int | ~int32 | ~float32 }
+
+// PointOf, SizeOf, RectOf, and EdgesOf keep geometry and its arithmetic in one
+// place. Public DOM and event APIs use the plain integer aliases below; layout
+// uses its own quantum type without duplicating the rectangle operations.
+type PointOf[T Scalar] struct{ X, Y T }
+
+// SizeOf is a width and height in the same units.
+type SizeOf[T Scalar] struct{ Width, Height T }
+
+// RectOf is an axis-aligned rectangle in units of T.
+type RectOf[T Scalar] struct {
+	Origin PointOf[T]
+	Size   SizeOf[T]
 }
 
-// Size represents a two-dimensional extent (width × height) in terminal cells.
-type Size struct {
-	Width  int
-	Height int
-}
+// EdgesOf holds the inset on each side of a rectangle.
+type EdgesOf[T Scalar] struct{ Top, Right, Bottom, Left T }
 
-// Rect is an axis-aligned rectangle defined by an origin and a size, measured
-// in terminal cells. All layout arithmetic uses integer cells (border-box).
-type Rect struct {
-	Origin Point
-	Size   Size
-}
+// Point, Size, Rect, and Edges express geometry in terminal cells.
+type (
+	Point = PointOf[int]
+	Size  = SizeOf[int]
+	Rect  = RectOf[int]
+	Edges = EdgesOf[int]
+)
 
-// Contains reports whether p lies inside r.
-// The left/top edges are inclusive; the right/bottom edges are exclusive.
-func (r Rect) Contains(p Point) bool {
+// Contains includes the left and top edges but excludes the right and bottom.
+func (r RectOf[T]) Contains(p PointOf[T]) bool {
 	return p.X >= r.Origin.X && p.X < r.Origin.X+r.Size.Width &&
 		p.Y >= r.Origin.Y && p.Y < r.Origin.Y+r.Size.Height
 }
 
-// Inset returns a new Rect shrunk on all four sides by e. Width and Height
-// are clamped to zero if the insets exceed the available space.
-func (r Rect) Inset(e Edges) Rect {
-	return Rect{
-		Origin: Point{
-			X: r.Origin.X + e.Left,
-			Y: r.Origin.Y + e.Top,
-		},
-		Size: Size{
-			Width:  max(0, r.Size.Width-e.Left-e.Right),
-			Height: max(0, r.Size.Height-e.Top-e.Bottom),
-		},
-	}
+// Inset shrinks r by e, clamping exhausted dimensions to zero.
+func (r RectOf[T]) Inset(e EdgesOf[T]) RectOf[T] {
+	r.Origin.X += e.Left
+	r.Origin.Y += e.Top
+	r.Size.Width = max(0, r.Size.Width-e.Left-e.Right)
+	r.Size.Height = max(0, r.Size.Height-e.Top-e.Bottom)
+	return r
 }
 
-// Intersect returns the largest Rect contained in both r and other.
-// If the rectangles do not overlap, a zero Rect is returned.
-func (r Rect) Intersect(other Rect) Rect {
+// Intersect returns the area shared by both rectangles, or the zero rectangle.
+func (r RectOf[T]) Intersect(other RectOf[T]) RectOf[T] {
 	x1 := max(r.Origin.X, other.Origin.X)
 	y1 := max(r.Origin.Y, other.Origin.Y)
 	x2 := min(r.Origin.X+r.Size.Width, other.Origin.X+other.Size.Width)
 	y2 := min(r.Origin.Y+r.Size.Height, other.Origin.Y+other.Size.Height)
 	if x2 <= x1 || y2 <= y1 {
-		return Rect{}
+		return RectOf[T]{}
 	}
-	return Rect{
-		Origin: Point{X: x1, Y: y1},
-		Size:   Size{Width: x2 - x1, Height: y2 - y1},
-	}
+	return RectOf[T]{Origin: PointOf[T]{x1, y1}, Size: SizeOf[T]{x2 - x1, y2 - y1}}
 }
 
-// Overlaps reports whether r and other have a non-empty intersection.
-func (r Rect) Overlaps(other Rect) bool {
-	x1 := max(r.Origin.X, other.Origin.X)
-	y1 := max(r.Origin.Y, other.Origin.Y)
-	x2 := min(r.Origin.X+r.Size.Width, other.Origin.X+other.Size.Width)
-	y2 := min(r.Origin.Y+r.Size.Height, other.Origin.Y+other.Size.Height)
-	return x2 > x1 && y2 > y1
+// Overlaps reports whether the rectangles share a non-empty area.
+func (r RectOf[T]) Overlaps(other RectOf[T]) bool {
+	return r.Intersect(other).Size.Width > 0
+}
+
+// Translate shifts r by offset without changing its size.
+func (r RectOf[T]) Translate(offset PointOf[T]) RectOf[T] {
+	r.Origin.X += offset.X
+	r.Origin.Y += offset.Y
+	return r
 }
 
 type Placement int
@@ -73,10 +75,3 @@ const (
 	PlacementLeft
 	PlacementRight
 )
-
-type Edges struct {
-	Top    int
-	Right  int
-	Bottom int
-	Left   int
-}

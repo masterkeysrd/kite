@@ -129,7 +129,7 @@ func (a *ElementAssertion) ToHaveFragmentHeight(expected int, msgs ...any) *Elem
 		a.t.Fatalf("layout fragment is nil for node")
 	}
 
-	if frag.Size.Height != expected {
+	if int(frag.Size.Height) != expected {
 		suffix := ""
 		if len(msgs) > 0 {
 			suffix = ": " + fmt.Sprint(msgs...)
@@ -290,7 +290,7 @@ func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 			if cellFrag == nil {
 				continue
 			}
-			widths = append(widths, cellFrag.Size.Width)
+			widths = append(widths, int(cellFrag.Size.Width))
 		}
 	}
 

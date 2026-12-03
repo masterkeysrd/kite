@@ -1,10 +1,11 @@
-package layout
+package layout_test
 
 import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	geometry "github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -12,34 +13,34 @@ type mockCursorNode struct {
 	mockNode
 }
 
-func (m *mockCursorNode) ProvidesCursor() bool                         { return true }
-func (m *mockCursorNode) LogicalNode() dom.Node                        { return m }
-func (m *mockCursorNode) TagName() string                              { return "input" }
-func (m *mockCursorNode) ID() string                                   { return "" }
-func (m *mockCursorNode) SetID(string)                                 {}
-func (m *mockCursorNode) Class() string                                { return "" }
-func (m *mockCursorNode) SetClass(string)                              {}
-func (m *mockCursorNode) Attribute(string) (string, bool)              { return "", false }
-func (m *mockCursorNode) SetAttribute(string, string)                  {}
-func (m *mockCursorNode) RemoveAttribute(string)                       {}
-func (m *mockCursorNode) HasAttribute(string) bool                     { return false }
-func (m *mockCursorNode) EachAttribute(func(string, string) bool)      {}
-func (m *mockCursorNode) QuerySelector(string) dom.Element             { return nil }
-func (m *mockCursorNode) ReplaceWith(...dom.Node) dom.Element          { return m }
-func (m *mockCursorNode) RawStyle() style.Style                        { return style.S() }
-func (m *mockCursorNode) DefaultStyle() style.Style                    { return style.S() }
-func (m *mockCursorNode) IntrinsicStyle() style.Style                  { return style.S() }
-func (m *mockCursorNode) AttachUARoot(dom.Node)                        {}
-func (m *mockCursorNode) Scroll() (int, int)                           { return 0, 0 }
-func (m *mockCursorNode) ScrollTo(int, int)                            {}
-func (m *mockCursorNode) ScrollBy(int, int)                            {}
-func (m *mockCursorNode) ScrollCursorIntoView()                        {}
-func (m *mockCursorNode) GetBoundingClientRect() (geometry.Rect, bool) { return geometry.Rect{}, false }
-func (m *mockCursorNode) TabIndex() int                                { return 0 }
-func (m *mockCursorNode) SetTabIndex(int)                              {}
-func (m *mockCursorNode) Focus()                                       {}
-func (m *mockCursorNode) Blur()                                        {}
-func (m *mockCursorNode) IsFocusable() bool                            { return true }
+func (m *mockCursorNode) ProvidesCursor() bool                     { return true }
+func (m *mockCursorNode) LogicalNode() dom.Node                    { return m }
+func (m *mockCursorNode) TagName() string                          { return "input" }
+func (m *mockCursorNode) ID() string                               { return "" }
+func (m *mockCursorNode) SetID(string)                             {}
+func (m *mockCursorNode) Class() string                            { return "" }
+func (m *mockCursorNode) SetClass(string)                          {}
+func (m *mockCursorNode) Attribute(string) (string, bool)          { return "", false }
+func (m *mockCursorNode) SetAttribute(string, string)              {}
+func (m *mockCursorNode) RemoveAttribute(string)                   {}
+func (m *mockCursorNode) HasAttribute(string) bool                 { return false }
+func (m *mockCursorNode) EachAttribute(func(string, string) bool)  {}
+func (m *mockCursorNode) QuerySelector(string) dom.Element         { return nil }
+func (m *mockCursorNode) ReplaceWith(...dom.Node) dom.Element      { return m }
+func (m *mockCursorNode) RawStyle() style.Style                    { return style.S() }
+func (m *mockCursorNode) DefaultStyle() style.Style                { return style.S() }
+func (m *mockCursorNode) IntrinsicStyle() style.Style              { return style.S() }
+func (m *mockCursorNode) AttachUARoot(dom.Node)                    {}
+func (m *mockCursorNode) Scroll() (int, int)                       { return 0, 0 }
+func (m *mockCursorNode) ScrollTo(int, int)                        {}
+func (m *mockCursorNode) ScrollBy(int, int)                        {}
+func (m *mockCursorNode) ScrollCursorIntoView()                    {}
+func (m *mockCursorNode) GetBoundingClientRect() (geom.Rect, bool) { return geom.Rect{}, false }
+func (m *mockCursorNode) TabIndex() int                            { return 0 }
+func (m *mockCursorNode) SetTabIndex(int)                          {}
+func (m *mockCursorNode) Focus()                                   {}
+func (m *mockCursorNode) Blur()                                    {}
+func (m *mockCursorNode) IsFocusable() bool                        { return true }
 
 var _ dom.Element = (*mockCursorNode)(nil)
 
@@ -62,39 +63,39 @@ func TestMaxScroll_CursorProvider(t *testing.T) {
 	}
 
 	// Create a text fragment of width 10
-	textFrag := &Fragment{
-		Size: geometry.Size{Width: 10, Height: 1},
+	textFrag := &layout.Fragment{
+		Size: layout.Sz(10, 1),
 		Node: node,
 	}
 
-	frag := &Fragment{
-		Size: geometry.Size{Width: 10, Height: 1},
+	frag := &layout.Fragment{
+		Size: layout.Sz(10, 1),
 		Node: node,
-		Children: []FragmentLink{
-			{Offset: geometry.Point{X: 0, Y: 0}, Fragment: textFrag},
+		Children: []layout.FragmentLink{
+			{Offset: layout.Pt(0, 0), Fragment: textFrag},
 		},
 	}
 
-	maxSX, _ := MaxScroll(frag)
+	maxSX, _ := layout.MaxScroll(frag)
 	if maxSX != 1 {
 		t.Errorf("expected maxSX 1 for cursor provider fitting exactly, got %d", maxSX)
 	}
 
 	// Content is smaller (5x1).
 	// Should NOT get extra scroll.
-	textFragSmall := &Fragment{
-		Size: geometry.Size{Width: 5, Height: 1},
+	textFragSmall := &layout.Fragment{
+		Size: layout.Sz(5, 1),
 		Node: node,
 	}
-	fragSmall := &Fragment{
-		Size: geometry.Size{Width: 10, Height: 1},
+	fragSmall := &layout.Fragment{
+		Size: layout.Sz(10, 1),
 		Node: node,
-		Children: []FragmentLink{
-			{Offset: geometry.Point{X: 0, Y: 0}, Fragment: textFragSmall},
+		Children: []layout.FragmentLink{
+			{Offset: layout.Pt(0, 0), Fragment: textFragSmall},
 		},
 	}
 
-	maxSXSmall, _ := MaxScroll(fragSmall)
+	maxSXSmall, _ := layout.MaxScroll(fragSmall)
 	if maxSXSmall != 0 {
 		t.Errorf("expected maxSX 0 for cursor provider smaller than viewport, got %d", maxSXSmall)
 	}
@@ -109,35 +110,35 @@ func TestResolveDecorations(t *testing.T) {
 	}
 
 	// 1. No scrollbars
-	decor := ResolveDecorations(node, false, false)
+	decor := layout.ResolveDecorations(node, false, false)
 	// Insets = Border(1) + Padding(1) = 2 all sides
-	expected := style.EdgeValues[int]{Top: 2, Right: 2, Bottom: 2, Left: 2}
+	expected := layout.Edges{Top: 2, Right: 2, Bottom: 2, Left: 2}
 	if decor.Insets != expected {
 		t.Errorf("expected insets %v, got %v", expected, decor.Insets)
 	}
 
 	// 2. Vertical scrollbar
-	decorY := ResolveDecorations(node, false, true)
+	decorY := layout.ResolveDecorations(node, false, true)
 	// Insets.Right should increment by 1
 	if decorY.Insets.Right != 3 {
 		t.Errorf("expected right inset 3 with scrollbarY, got %d", decorY.Insets.Right)
 	}
 
 	// 3. Horizontal scrollbar
-	decorX := ResolveDecorations(node, true, false)
+	decorX := layout.ResolveDecorations(node, true, false)
 	// Insets.Bottom should increment by 1
 	if decorX.Insets.Bottom != 3 {
 		t.Errorf("expected bottom inset 3 with scrollbarX, got %d", decorX.Insets.Bottom)
 	}
 
 	// 4. Both scrollbars
-	decorXY := ResolveDecorations(node, true, true)
+	decorXY := layout.ResolveDecorations(node, true, true)
 	if decorXY.Insets.Right != 3 || decorXY.Insets.Bottom != 3 {
 		t.Errorf("expected insets {R:3, B:3} with both scrollbars, got %v", decorXY.Insets)
 	}
 
 	// Viewport size check
-	outer := geometry.Size{Width: 20, Height: 10}
+	outer := layout.Sz(20, 10)
 	// decorXY insets: T:2, R:3, B:3, L:2
 	// width = 20 - 2 - 3 = 15
 	// height = 10 - 2 - 3 = 5
@@ -148,45 +149,45 @@ func TestResolveDecorations(t *testing.T) {
 }
 
 func BenchmarkChildViewport(b *testing.B) {
-	frag := &Fragment{
+	frag := &layout.Fragment{
 		Node: &mockNode{style: &style.Computed{OverflowX: style.OverflowClip}},
-		Size: geometry.Size{Width: 80, Height: 24},
+		Size: layout.Sz(80, 24),
 	}
-	clip := InfiniteRect()
+	clip := layout.InfiniteRect()
 
 	for b.Loop() {
-		frag.ChildViewport(geometry.Point{}, clip)
+		frag.ChildViewport(layout.Point{}, clip)
 	}
 }
 
 func BenchmarkScrolledAbsoluteBounds_Baseline(b *testing.B) {
 	target := &mockNode{}
 
-	var buildTree func(depth int, isTargetBranch bool) *Fragment
-	buildTree = func(depth int, isTargetBranch bool) *Fragment {
+	var buildTree func(depth int, isTargetBranch bool) *layout.Fragment
+	buildTree = func(depth int, isTargetBranch bool) *layout.Fragment {
 		if depth == 10 {
-			var node Node = &mockNode{}
+			var node layout.Node = &mockNode{}
 			if isTargetBranch {
 				node = target
 			}
-			return &Fragment{
+			return &layout.Fragment{
 				Node: node,
-				Size: geometry.Size{Width: 10, Height: 10},
+				Size: layout.Sz(10, 10),
 			}
 		}
 
-		children := make([]FragmentLink, 3)
+		children := make([]layout.FragmentLink, 3)
 		for i := range 3 {
 			childFrag := buildTree(depth+1, isTargetBranch && (i == 2))
-			children[i] = FragmentLink{
+			children[i] = layout.FragmentLink{
 				Fragment: childFrag,
-				Offset:   geometry.Point{X: i * 10, Y: 0},
+				Offset:   layout.Pt(layout.Unit(i)*10, 0),
 			}
 		}
 
-		return &Fragment{
+		return &layout.Fragment{
 			Node:     &mockNode{},
-			Size:     geometry.Size{Width: 100, Height: 100},
+			Size:     layout.Sz(100, 100),
 			Children: children,
 		}
 	}
@@ -195,57 +196,57 @@ func BenchmarkScrolledAbsoluteBounds_Baseline(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_, _, _ = ScrolledAbsoluteBounds(rootFrag, target)
+		_, _, _ = layout.ScrolledAbsoluteBounds(rootFrag, target)
 	}
 }
 
 func BenchmarkScrolledAbsoluteBounds_Path(b *testing.B) {
 	target := &mockNode{}
 
-	var buildTree func(depth int, currentPath []Node, isTargetBranch bool) (*Fragment, []Node)
-	buildTree = func(depth int, currentPath []Node, isTargetBranch bool) (*Fragment, []Node) {
+	var buildTree func(depth int, currentPath []layout.Node, isTargetBranch bool) (*layout.Fragment, []layout.Node)
+	buildTree = func(depth int, currentPath []layout.Node, isTargetBranch bool) (*layout.Fragment, []layout.Node) {
 		node := &mockNode{
 			style: &style.Computed{
 				OverflowX: style.OverflowVisible,
 				OverflowY: style.OverflowVisible,
 			},
 		}
-		var newPath []Node
+		var newPath []layout.Node
 		if isTargetBranch {
 			newPath = append(currentPath, node)
 		}
 		if depth == 10 {
 			if isTargetBranch {
 				newPath[len(newPath)-1] = target
-				return &Fragment{
+				return &layout.Fragment{
 					Node: target,
-					Size: geometry.Size{Width: 10, Height: 10},
+					Size: layout.Sz(10, 10),
 				}, newPath
 			}
-			return &Fragment{
+			return &layout.Fragment{
 				Node: &mockNode{},
-				Size: geometry.Size{Width: 10, Height: 10},
+				Size: layout.Sz(10, 10),
 			}, nil
 		}
 
-		children := make([]FragmentLink, 3)
-		var targetPath []Node
+		children := make([]layout.FragmentLink, 3)
+		var targetPath []layout.Node
 		for i := range 3 {
-			var childFrag *Fragment
+			var childFrag *layout.Fragment
 			if i == 2 && isTargetBranch {
 				childFrag, targetPath = buildTree(depth+1, newPath, true)
 			} else {
 				childFrag, _ = buildTree(depth+1, nil, false)
 			}
-			children[i] = FragmentLink{
+			children[i] = layout.FragmentLink{
 				Fragment: childFrag,
-				Offset:   geometry.Point{X: i * 10, Y: 0},
+				Offset:   layout.Pt(layout.Unit(i)*10, 0),
 			}
 		}
 
-		return &Fragment{
+		return &layout.Fragment{
 			Node:     node,
-			Size:     geometry.Size{Width: 100, Height: 100},
+			Size:     layout.Sz(100, 100),
 			Children: children,
 		}, targetPath
 	}
@@ -254,6 +255,31 @@ func BenchmarkScrolledAbsoluteBounds_Path(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		_, _, _ = ScrolledAbsoluteBoundsPath(rootFrag, target, targetPath)
+		_, _, _ = layout.ScrolledAbsoluteBoundsPath(rootFrag, target, targetPath)
+	}
+}
+
+// TestIntrinsicBlockSize_PercentWidthChild guards the fix for the kite-dump.json
+// regression: a flex column item with width:100% was probed by IntrinsicBlockSize
+// with ContainerSpace={0,0}, causing the IFC to place each character on its own
+// line and return a vastly inflated height (e.g. 7 instead of 1).
+func TestIntrinsicBlockSize_PercentWidthChild(t *testing.T) {
+	// A plain box with width:100% and a single line of text.
+	// IntrinsicBlockSize(node, 30) should return 1 — one line of text.
+	node := &mockNode{
+		style: &style.Computed{
+			Width:  style.Percent(100),
+			Height: style.Auto,
+		},
+		firstChild: &mockTextNode{
+			mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+			data:     "Sign In",
+		},
+	}
+
+	h := layout.IntrinsicBlockSize(nil, node, 30)
+	if h != 1 {
+		t.Errorf("expected IntrinsicBlockSize=1 for single-line percent-width node, got %d "+
+			"(ContainerSpace not propagated in probe?)", h)
 	}
 }

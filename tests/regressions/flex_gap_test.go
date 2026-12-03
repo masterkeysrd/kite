@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -44,11 +44,15 @@ func (m *mockNode) ClearDirtyLayout()                                           
 func (m *mockNode) Fragment() *layout.Fragment                                          { return nil }
 func (m *mockNode) CachedLayout(space layout.ConstraintSpace) *layout.Fragment          { return nil }
 func (m *mockNode) SetCachedLayout(space layout.ConstraintSpace, frag *layout.Fragment) {}
-func (m *mockNode) CachedMinMaxSizes() (layout.MinMaxSizes, bool)                       { return layout.MinMaxSizes{}, false }
-func (m *mockNode) SetCachedMinMaxSizes(sizes layout.MinMaxSizes)                       {}
-func (m *mockNode) CachedBlockSize(width int) (int, bool)                               { return 0, false }
-func (m *mockNode) SetCachedBlockSize(width, height int)                                {}
-func (m *mockNode) SetOffset(p geom.Point)                                              {}
+func (m *mockNode) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
+	return layout.MinMaxSizes{}, false
+}
+func (m *mockNode) SetCachedMinMaxSizes(metrics layout.LayoutMetrics, sizes layout.MinMaxSizes) {}
+func (m *mockNode) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
+	return 0, false
+}
+func (m *mockNode) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {}
+func (m *mockNode) SetOffset(p layout.Point)                                                   {}
 
 func TestFlexGapInColumn(t *testing.T) {
 	// Create a column flex container with 2 children and a gap.
@@ -82,7 +86,7 @@ func TestFlexGapInColumn(t *testing.T) {
 		children: []layout.Node{child1, child2},
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 20, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 100)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(container)
 	frag := algo.Layout(nil, container, space)
 
@@ -137,7 +141,7 @@ func TestFlexJustifyBetweenNegativeSpace(t *testing.T) {
 		children: []layout.Node{child1, child2},
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 15, Height: 1}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(15, 1)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(container)
 	frag := algo.Layout(nil, container, space)
 
@@ -180,7 +184,7 @@ func TestFlexSqueezedHeight(t *testing.T) {
 	}
 
 	// Squeezed height = 0
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 10, Height: 0}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 0)).
 		SetIsFixedBlockSize(true).
 		ToConstraintSpace()
 
@@ -234,7 +238,7 @@ func TestFlexColumnGap(t *testing.T) {
 		children: []layout.Node{child1, child2, child3},
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 10, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 100)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(container)
 	frag := algo.Layout(nil, container, space)
 
@@ -301,7 +305,7 @@ func TestFlexNestedHeight(t *testing.T) {
 		children: []layout.Node{inner},
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 20, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 100)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(outer)
 	frag := algo.Layout(nil, outer, space)
 

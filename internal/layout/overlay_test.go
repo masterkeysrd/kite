@@ -1,38 +1,40 @@
-package layout
+package layout_test
 
 import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
 type mockOverlayNode struct {
 	mockNode
-	anchor    dom.Node
+	anchor    *mockAnchor
 	placement geom.Placement
 	flip      bool
 }
 
-func (m *mockOverlayNode) Anchor() dom.Node          { return m.anchor }
+func (m *mockOverlayNode) AnchorBounds() (layout.Rect, bool) {
+	if m.anchor == nil {
+		return layout.Rect{}, false
+	}
+	return m.anchor.rect, true
+}
 func (m *mockOverlayNode) Placement() geom.Placement { return m.placement }
 func (m *mockOverlayNode) Flip() bool                { return m.flip }
 func (m *mockOverlayNode) LogicalNode() dom.Node     { return m }
 
 type mockAnchor struct {
 	mockNode
-	rect geom.Rect
-}
-
-func (a *mockAnchor) GetBoundingClientRect() (geom.Rect, bool) {
-	return a.rect, true
+	rect layout.Rect
 }
 
 func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 	// Viewport 80x24.
-	viewport := geom.Size{Width: 80, Height: 24}
-	space := NewConstraintSpaceBuilder(viewport).
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).
 		SetContainingSpace(viewport).
 		SetContainerSpace(viewport).
 		ToConstraintSpace()
@@ -49,7 +51,7 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 	// Top space: 5, Bottom space: 24 - 7 = 17.
 	// Primary placement: Top.
 	// Should flip to Bottom.
-	anchorV := &mockAnchor{rect: geom.Rect{Origin: geom.Point{X: 10, Y: 5}, Size: geom.Size{Width: 10, Height: 2}}}
+	anchorV := &mockAnchor{rect: layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)}}
 	nodeV := &mockOverlayNode{
 		mockNode: mockNode{
 			style: &style.Computed{
@@ -62,11 +64,11 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 		flip:      true,
 	}
 
-	algoV := GetAlgorithm(nodeV)
+	algoV := layout.GetAlgorithm(nodeV)
 	algoV.Layout(nil, nodeV, space)
 
 	// Expected Y: anchor.Y + anchor.Height = 5 + 2 = 7
-	if nodeV.cachedFragment.Node != (Node)(nodeV) {
+	if nodeV.cachedFragment.Node != (layout.Node)(nodeV) {
 		t.Fatal("Layout did not store fragment on node")
 	}
 	if nodeV.cachedSpace != space {
@@ -79,14 +81,14 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 
 type capturedOffsetNode struct {
 	mockOverlayNode
-	offset geom.Point
+	offset layout.Point
 }
 
-func (m *capturedOffsetNode) SetOffset(p geom.Point) { m.offset = p }
+func (m *capturedOffsetNode) SetOffset(p layout.Point) { m.offset = p }
 
 func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
-	viewport := geom.Size{Width: 80, Height: 24}
-	space := NewConstraintSpaceBuilder(viewport).
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).
 		SetContainingSpace(viewport).
 		SetContainerSpace(viewport).
 		ToConstraintSpace()
@@ -98,39 +100,39 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		anchor    geom.Rect
+		anchor    layout.Rect
 		placement geom.Placement
-		expected  geom.Point
+		expected  layout.Point
 	}{
 		{
 			name:      "Vertical flip to Bottom (more space)",
-			anchor:    geom.Rect{Origin: geom.Point{X: 10, Y: 5}, Size: geom.Size{Width: 10, Height: 2}},
+			anchor:    layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)},
 			placement: geom.PlacementTop,
-			expected:  geom.Point{X: 10, Y: 7}, // anchor.Y + anchor.H
+			expected:  layout.Pt(10, 7), // anchor.Y + anchor.H
 		},
 		{
 			name:      "Vertical flip to Top (more space)",
-			anchor:    geom.Rect{Origin: geom.Point{X: 10, Y: 15}, Size: geom.Size{Width: 10, Height: 2}},
+			anchor:    layout.Rect{Origin: layout.Pt(10, 15), Size: layout.Sz(10, 2)},
 			placement: geom.PlacementBottom,
-			expected:  geom.Point{X: 10, Y: 5}, // anchor.Y - content.H
+			expected:  layout.Pt(10, 5), // anchor.Y - content.H
 		},
 		{
 			name:      "Horizontal flip to Right (more space)",
-			anchor:    geom.Rect{Origin: geom.Point{X: 5, Y: 10}, Size: geom.Size{Width: 2, Height: 10}},
+			anchor:    layout.Rect{Origin: layout.Pt(5, 10), Size: layout.Sz(2, 10)},
 			placement: geom.PlacementLeft,
-			expected:  geom.Point{X: 7, Y: 10}, // anchor.X + anchor.W
+			expected:  layout.Pt(7, 10), // anchor.X + anchor.W
 		},
 		{
 			name:      "Horizontal flip to Left (more space)",
-			anchor:    geom.Rect{Origin: geom.Point{X: 65, Y: 10}, Size: geom.Size{Width: 2, Height: 10}},
+			anchor:    layout.Rect{Origin: layout.Pt(65, 10), Size: layout.Sz(2, 10)},
 			placement: geom.PlacementRight,
-			expected:  geom.Point{X: 67, Y: 10}, // Does not flip because it fits at Right.
+			expected:  layout.Pt(67, 10), // Does not flip because it fits at Right.
 		},
 		{
 			name:      "Horizontal flip to Right (more space) when at right edge",
-			anchor:    geom.Rect{Origin: geom.Point{X: 75, Y: 10}, Size: geom.Size{Width: 2, Height: 10}},
+			anchor:    layout.Rect{Origin: layout.Pt(75, 10), Size: layout.Sz(2, 10)},
 			placement: geom.PlacementRight,
-			expected:  geom.Point{X: 65, Y: 10}, // Still flips to Left because Right overflows.
+			expected:  layout.Pt(65, 10), // Still flips to Left because Right overflows.
 		},
 	}
 
@@ -151,14 +153,14 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 				},
 			}
 
-			algo := GetAlgorithm(node)
+			algo := layout.GetAlgorithm(node)
 
 			// Manually set the cached fragment on the content node so OverlayAlgorithm
 			// can measure it without running a full block layout.
-			content.SetCachedLayout(ConstraintSpace{}, &Fragment{Size: geom.Size{Width: 10, Height: 10}})
+			content.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{Size: layout.Sz(10, 10)})
 			// We must ALSO set it on the overlay node itself because OverlayAlgorithm
 			// will try to use BlockAlgorithm on node.
-			node.SetCachedLayout(space, &Fragment{Size: geom.Size{Width: 10, Height: 10}})
+			node.SetCachedLayout(space, &layout.Fragment{Size: layout.Sz(10, 10)})
 
 			algo.Layout(nil, node, space)
 

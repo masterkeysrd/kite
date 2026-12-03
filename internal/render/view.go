@@ -22,15 +22,17 @@ type BaseRender struct {
 	cachedSpace       layout.ConstraintSpace
 	cachedFrag        *layout.Fragment
 	cachedMinMax      layout.MinMaxSizes
+	minMaxMetrics     layout.LayoutMetrics
+	blockMetrics      layout.LayoutMetrics
 	minMaxValid       bool
-	cachedBlockWidth  int
-	cachedBlockHeight int
+	cachedBlockWidth  layout.Unit
+	cachedBlockHeight layout.Unit
 	blockSizeValid    bool
 
 	logicalNode   dom.Node
 	eventTarget   event.EventTarget
 	computedStyle *style.Computed
-	offset        geom.Point
+	offset        layout.Point
 }
 
 // Init sets the self-pointer and logical identity for the BaseRender.
@@ -133,7 +135,7 @@ func (b *BaseRender) SetComputedStyle(c *style.Computed) {
 func (b *BaseRender) IsDirtyPaint() bool       { return b.Flags()&(DirtyPaint|DirtyScroll) != 0 }
 func (b *BaseRender) HasChildNeedsPaint() bool { return b.Flags()&ChildNeedsPaint != 0 }
 
-func (b *BaseRender) Offset() geom.Point {
+func (b *BaseRender) Offset() layout.Point {
 	offset := b.offset
 	if b.parent != nil {
 		pOffset := b.parent.Offset()
@@ -143,7 +145,7 @@ func (b *BaseRender) Offset() geom.Point {
 	return offset
 }
 
-func (b *BaseRender) SetOffset(p geom.Point) {
+func (b *BaseRender) SetOffset(p layout.Point) {
 	if b.offset != p {
 		b.MarkDirty(DirtyPaint)
 		b.offset = p
@@ -154,7 +156,7 @@ func (b *BaseRender) IsAnonymous() bool {
 	return false
 }
 
-func (b *BaseRender) MaxScroll() (x, y int) {
+func (b *BaseRender) MaxScroll() (x, y layout.Unit) {
 	if b.cachedFrag == nil {
 		return 0, 0
 	}
@@ -285,30 +287,32 @@ func (b *BaseRender) SetCachedLayout(space layout.ConstraintSpace, frag *layout.
 	b.ClearDirty(DirtyLayout)
 }
 
-func (b *BaseRender) CachedMinMaxSizes() (layout.MinMaxSizes, bool) {
+func (b *BaseRender) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
 	// If the layout tree is dirty, the intrinsic sizes may be invalid.
 	if b.flags&(DirtyLayout|ChildNeedsLayout) != 0 {
 		return layout.MinMaxSizes{}, false
 	}
-	return b.cachedMinMax, b.minMaxValid
+	return b.cachedMinMax, b.minMaxValid && b.minMaxMetrics == metrics
 }
 
-func (b *BaseRender) SetCachedMinMaxSizes(sizes layout.MinMaxSizes) {
+func (b *BaseRender) SetCachedMinMaxSizes(metrics layout.LayoutMetrics, sizes layout.MinMaxSizes) {
+	b.minMaxMetrics = metrics
 	b.cachedMinMax = sizes
 	b.minMaxValid = true
 }
 
-func (b *BaseRender) CachedBlockSize(width int) (int, bool) {
+func (b *BaseRender) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
 	if b.flags&(DirtyLayout|ChildNeedsLayout) != 0 {
 		return 0, false
 	}
-	if b.blockSizeValid && b.cachedBlockWidth == width {
+	if b.blockSizeValid && b.blockMetrics == metrics && b.cachedBlockWidth == width {
 		return b.cachedBlockHeight, true
 	}
 	return 0, false
 }
 
-func (b *BaseRender) SetCachedBlockSize(width, height int) {
+func (b *BaseRender) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {
+	b.blockMetrics = metrics
 	b.cachedBlockWidth = width
 	b.cachedBlockHeight = height
 	b.blockSizeValid = true
@@ -398,9 +402,10 @@ func LayoutSubtree(ctx *layout.Context, root Object, space layout.ConstraintSpac
 // LayoutPhase runs the layout process for the given subtree using the LayoutNG-inspired architecture.
 func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 	// 1. Build the constraint space for the viewport.
-	builder := layout.NewConstraintSpaceBuilder(available).
-		SetContainingSpace(available).
-		SetContainerSpace(available).
+	viewport := layout.Sz(layout.Unit(available.Width), layout.Unit(available.Height))
+	builder := layout.NewConstraintSpaceBuilder(viewport).
+		SetContainingSpace(viewport).
+		SetContainerSpace(viewport).
 		SetIsFixedInlineSize(true)
 
 	if rv, ok := root.(*RenderView); ok && rv.Inline() {
@@ -418,15 +423,15 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 	if rv, ok := root.(*RenderView); ok {
 		for _, overlay := range rv.Overlays() {
 			comp := overlay.ComputedStyle()
-			avail := available
+			avail := viewport
 			if comp != nil {
-				avail.Width = max(0, avail.Width-comp.Margin.Left-comp.Margin.Right)
-				avail.Height = max(0, avail.Height-comp.Margin.Top-comp.Margin.Bottom)
+				avail.Width = max(0, avail.Width-layout.Unit(comp.Margin.Left+comp.Margin.Right))
+				avail.Height = max(0, avail.Height-layout.Unit(comp.Margin.Top+comp.Margin.Bottom))
 			}
 
 			osb := layout.NewConstraintSpaceBuilder(avail).
-				SetContainingSpace(available).
-				SetContainerSpace(available)
+				SetContainingSpace(viewport).
+				SetContainerSpace(viewport)
 
 			if comp != nil {
 				if comp.Width.Kind() == style.KindPercent && comp.Width.PercentValue() == 100 {
@@ -443,11 +448,11 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 
 			// If the overlay doesn't have a custom positioner (like OverlayAlgorithm),
 			// we fallback to margin-based positioning relative to the viewport.
-			if _, ok := overlay.LogicalNode().(layout.OverlayLever); !ok {
+			if _, ok := overlay.(layout.OverlayLever); !ok {
 				if cs := overlay.ComputedStyle(); cs != nil {
 					// Use margins for absolute positioning relative to viewport.
 					x, y := cs.Margin.Left, cs.Margin.Top
-					overlay.SetOffset(geom.Point{X: x, Y: y})
+					overlay.SetOffset(layout.Pt(layout.Unit(x), layout.Unit(y)))
 				}
 			}
 		}
@@ -455,19 +460,19 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 }
 
 func propagateOffsets(frag *layout.Fragment) {
-	propagateOffsetsAccum(frag, geom.Point{})
+	propagateOffsetsAccum(frag, layout.Point{})
 }
 
-func propagateOffsetsAccum(frag *layout.Fragment, accum geom.Point) {
+func propagateOffsetsAccum(frag *layout.Fragment, accum layout.Point) {
 	if frag == nil {
 		return
 	}
 	for _, link := range frag.Children {
-		offset := geom.Point{X: accum.X + link.Offset.X, Y: accum.Y + link.Offset.Y}
+		offset := layout.Pt(accum.X+link.Offset.X, accum.Y+link.Offset.Y)
 		if ro, ok := link.Fragment.Node.(Object); ok {
 			ro.SetOffset(offset)
 			if ro.Flags()&(DirtyLayout|ChildNeedsLayout) != 0 {
-				propagateOffsetsAccum(link.Fragment, geom.Point{})
+				propagateOffsetsAccum(link.Fragment, layout.Point{})
 			}
 		} else {
 			propagateOffsetsAccum(link.Fragment, offset)

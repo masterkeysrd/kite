@@ -1,9 +1,9 @@
-package layout
+package layout_test
 
 import (
 	"testing"
 
-	geometry "github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -29,8 +29,8 @@ func TestFlexLayout_RowDirection(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Parent should be 60x2
@@ -50,7 +50,7 @@ func TestFlexLayout_RowDirection(t *testing.T) {
 		if child.Fragment.Size.Width != 20 {
 			t.Errorf("child %d: expected width 20, got %d", i, child.Fragment.Size.Width)
 		}
-		expectedX := i * 20
+		expectedX := layout.Unit(i) * 20
 		if child.Offset.X != expectedX {
 			t.Errorf("child %d: expected offset X %d, got %d", i, expectedX, child.Offset.X)
 		}
@@ -79,8 +79,8 @@ func TestFlexLayout_JustifyCenter(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Children total width = 20. Remaining space = 20. Center offset = 10.
@@ -113,8 +113,8 @@ func TestFlexLayout_RowReverse(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// In RowReverse, c2 comes first at X=0, c1 comes second at X=10.
@@ -126,7 +126,7 @@ func TestFlexLayout_RowReverse(t *testing.T) {
 	// BUT my simplified implementation just reverses the items and uses JustifyStart (physical left).
 	// This is probably "good enough" for now, but let's see.
 
-	if frag.Children[0].Fragment.Node != (Node)(c2) {
+	if frag.Children[0].Fragment.Node != layout.Node(c2) {
 		t.Errorf("expected first visual child to be c2")
 	}
 
@@ -220,8 +220,8 @@ func TestFlexLayout_Order(t *testing.T) {
 		firstChild: c3,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 30, Height: 1}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(30, 1)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Expected visual order: c1 (1), c2 (2), c3 (3)
@@ -229,13 +229,13 @@ func TestFlexLayout_Order(t *testing.T) {
 		t.Fatalf("expected 3 children, got %d", len(frag.Children))
 	}
 
-	if frag.Children[0].Fragment.Node != (Node)(c1) {
+	if frag.Children[0].Fragment.Node != layout.Node(c1) {
 		t.Errorf("expected first visual child to be c1")
 	}
-	if frag.Children[1].Fragment.Node != (Node)(c2) {
+	if frag.Children[1].Fragment.Node != layout.Node(c2) {
 		t.Errorf("expected second visual child to be c2")
 	}
-	if frag.Children[2].Fragment.Node != (Node)(c3) {
+	if frag.Children[2].Fragment.Node != layout.Node(c3) {
 		t.Errorf("expected third visual child to be c3")
 	}
 }
@@ -267,8 +267,8 @@ func TestFlexLayout_InlineFlexWithText(t *testing.T) {
 		firstChild: item,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// The parent is the flex container. It should have one child (the item box).
@@ -319,8 +319,8 @@ func TestFlexLayout_InlineFlexShrinkWrap(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Parent should be 10 + 2 + 10 = 22 cells wide.
@@ -357,8 +357,8 @@ func TestFlexLayout_NoWrapItems(t *testing.T) {
 		firstChild: item,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -378,7 +378,7 @@ func TestFlexLayout_NoWrapItems(t *testing.T) {
 		style:      &parentStyle,
 		firstChild: item,
 	}
-	algo = GetAlgorithm(parent)
+	algo = layout.GetAlgorithm(parent)
 	frag = algo.Layout(nil, parent, space)
 
 	itemFrag := frag.Children[0].Fragment
@@ -407,8 +407,8 @@ func TestFlexLayout_HorizontalPositioning(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 2 {
@@ -446,8 +446,8 @@ func TestFlexLayout_InlineFlexHorizontalPositioning(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 2 {
@@ -483,8 +483,8 @@ func TestFlexLayout_ColumnBaseSize(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// In a column flex, the base size should be the height (1).
@@ -514,8 +514,8 @@ func TestFlexLayout_Margins(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Child base size should be 10 + 5 + 5 = 20.
@@ -549,8 +549,8 @@ func TestFlexLayout_AlignEndColumn(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Container width is 100. Child width is 10.
@@ -580,14 +580,67 @@ func TestFlexLayout_AlignCenterRow(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Container height is 10. Child height is 2.
 	// Offset.Y should be (10 - 2) / 2 = 4.
 	if frag.Children[0].Offset.Y != 4 {
 		t.Errorf("expected child Y offset 4, got %d", frag.Children[0].Offset.Y)
+	}
+}
+
+func TestFlexLayout_ThreePerRowWithGap(t *testing.T) {
+	// Root container: Width 90
+	// 4 children: Width 30%
+	// Gap: 2
+	// 30% of 90 = 27
+	// Row 1: 27 + 2 + 27 + 2 + 27 = 85. Fits!
+	// Item 4: 85 + 2 + 27 = 114. Wraps.
+
+	childStyle := style.DefaultStyle()
+	childStyle.Width = style.Percent(30)
+	childStyle.Height = style.Cells(1)
+
+	c4 := &mockNode{style: &childStyle}
+	c3 := &mockNode{style: &childStyle, nextSibling: c4}
+	c2 := &mockNode{style: &childStyle, nextSibling: c3}
+	c1 := &mockNode{style: &childStyle, nextSibling: c2}
+
+	parentStyle := style.DefaultStyle()
+	parentStyle.Display = style.DisplayFlex
+	parentStyle.FlexDirection = style.FlexRow
+	parentStyle.FlexWrap = style.FlexWrapOn
+	parentStyle.Width = style.Cells(90)
+	parentStyle.Gap = style.Gap(0, 2) // Column gap 2
+
+	parent := &mockNode{
+		style:      &parentStyle,
+		firstChild: c1,
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
+	frag := algo.Layout(nil, parent, space)
+
+	if len(frag.Children) != 4 {
+		t.Fatalf("expected 4 children, got %d", len(frag.Children))
+	}
+
+	// X offsets: 0, 29 (27+2), 58 (29+29)
+	expectedX := []layout.Unit{0, 29, 58}
+	for i := range 3 {
+		if frag.Children[i].Offset.X != expectedX[i] {
+			t.Errorf("child %d: expected X offset %d, got %d", i, expectedX[i], frag.Children[i].Offset.X)
+		}
+		if frag.Children[i].Offset.Y != 0 {
+			t.Errorf("child %d: expected Y offset 0, got %d", i, frag.Children[i].Offset.Y)
+		}
+	}
+
+	if frag.Children[3].Offset.Y == 0 {
+		t.Errorf("child 3: expected to wrap, but Y offset is 0")
 	}
 }
 
@@ -619,8 +672,8 @@ func TestFlexLayout_WrapStretching(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 30, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(30, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 2 {
@@ -662,11 +715,11 @@ func TestFlexLayout_WrapItemsVisible(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 25, Height: 10}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(25, 10)).
 		SetIsFixedInlineSize(true).
 		SetIsFixedBlockSize(true).
 		ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Before fix, Item 3 would be missing due to incorrect over-stretching and fragmentation.
@@ -705,8 +758,8 @@ func TestFlexLayout_SpaceBetweenRow(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Container width is 100.
@@ -731,8 +784,8 @@ func TestFlexLayout_BlockStretch(t *testing.T) {
 		style: &parentStyle,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 80, Height: 24}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 24)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if frag.Size.Width != 80 {
@@ -770,11 +823,11 @@ func BenchmarkFlexLayout_Resolution(b *testing.B) {
 		firstChild: firstChild,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 1000, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(1000, 100)).ToConstraintSpace()
 
 	for b.Loop() {
 		parent.dirty = true
-		algo := GetAlgorithm(parent)
+		algo := layout.GetAlgorithm(parent)
 		algo.Layout(nil, parent, space)
 	}
 }
@@ -801,9 +854,9 @@ func BenchmarkFlexLayout_AnonymousBlocks(b *testing.B) {
 		Height:  style.Cells(1),
 	}
 
-	var firstChild, prev Node
+	var firstChild, prev layout.Node
 	for i := range numItems {
-		var curr Node
+		var curr layout.Node
 		if i%2 == 0 {
 			curr = &mockInlineNode{mockNode: mockNode{style: inlineStyle}}
 		} else {
@@ -831,14 +884,14 @@ func BenchmarkFlexLayout_AnonymousBlocks(b *testing.B) {
 		firstChild: firstChild,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 1000, Height: 100}).ToConstraintSpace()
-	ctx := &Context{}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(1000, 100)).ToConstraintSpace()
+	ctx := &layout.Context{}
 
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
 		parent.cachedFragment = nil
-		algo := GetAlgorithm(parent)
+		algo := layout.GetAlgorithm(parent)
 		algo.Layout(ctx, parent, space)
 	}
 }
@@ -877,8 +930,8 @@ func TestFlexLayout_ReproIssue(t *testing.T) {
 		firstChild: rowFlex,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(root)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	// If root.AlignItems is AlignStretch (as it should be), rowFlex should have width 100.
@@ -920,8 +973,8 @@ func TestFlexLayout_AlignStart_ShrinkWrap(t *testing.T) {
 		firstChild: rowFlex,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(root)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	if frag.Children[0].Fragment.Size.Width != 10 {
@@ -962,8 +1015,8 @@ func TestFlexLayout_ColumnItemsWrapAndGrow(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Child box should have wrapped text. Width 10, text 15.
@@ -1019,8 +1072,8 @@ func TestFlexLayout_ColumnItemsAlignEndWrap(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -1060,8 +1113,8 @@ func TestFlexLayout_ColumnHeightAuto(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if frag.Size.Height != 6 {
@@ -1093,8 +1146,8 @@ func TestFlexLayout_ColumnHeightAutoWithGap(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if frag.Size.Height != 5 {
@@ -1126,8 +1179,8 @@ func TestFlexLayout_ColumnHeightAutoWithMargins(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if frag.Size.Height != 6 {
@@ -1159,8 +1212,8 @@ func TestFlexLayout_ColumnHeightAutoWithMarginsFixed(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Currently failing (got 4).
@@ -1195,14 +1248,49 @@ func TestFlexLayout_RowHeightAutoWithGap(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// 2 lines, each 2 high. 1 row gap of 1.
 	// Total height should be 2 + 1 + 2 = 5.
 	if frag.Size.Height != 5 {
 		t.Errorf("expected height 5, got %d", frag.Size.Height)
+	}
+}
+
+func TestFlexLayout_PercentWidthItem(t *testing.T) {
+	// Root container: Width 100
+	// Child: Width 50%
+	// Expected child width: 50
+
+	childStyle := style.DefaultStyle()
+	childStyle.Width = style.Percent(50)
+	childStyle.Height = style.Cells(1)
+	child := &mockNode{style: &childStyle}
+
+	parentStyle := style.DefaultStyle()
+	parentStyle.Display = style.DisplayFlex
+	parentStyle.FlexDirection = style.FlexRow
+	parentStyle.Width = style.Cells(100)
+	parentStyle.Height = style.Auto
+
+	parent := &mockNode{
+		style:      &parentStyle,
+		firstChild: child,
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
+	frag := algo.Layout(nil, parent, space)
+
+	if len(frag.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(frag.Children))
+	}
+
+	childFrag := frag.Children[0].Fragment
+	if childFrag.Size.Width != 50 {
+		t.Errorf("expected child width 50, got %d", childFrag.Size.Width)
 	}
 }
 
@@ -1231,12 +1319,12 @@ func TestFlexLayout_PercentHeight_FiniteParent(t *testing.T) {
 	}
 
 	// ContainerSpace.Height == 20 (finite), so Percent(50) should resolve to 10.
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 20}).
-		SetContainerSpace(geometry.Size{Width: 100, Height: 20}).
-		SetContainingSpace(geometry.Size{Width: 100, Height: 20}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 20)).
+		SetContainerSpace(layout.Sz(100, 20)).
+		SetContainingSpace(layout.Sz(100, 20)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -1287,12 +1375,12 @@ func TestFlexLayout_PercentHeight_InfiniteParent_RowFlex(t *testing.T) {
 	// The builder default leaves ContainerSpace at zero, which is < InfiniteBlockSize,
 	// but the real unconstrained scenario comes from IntrinsicBlockSize probes where
 	// AvailableSize.Height == InfiniteBlockSize. We replicate that here.
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainerSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainingSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainerSpace(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainingSpace(layout.Sz(100, layout.InfiniteBlockSize)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -1303,7 +1391,7 @@ func TestFlexLayout_PercentHeight_InfiniteParent_RowFlex(t *testing.T) {
 
 	// The child must NOT explode to InfiniteBlockSize.
 	// It should shrink-wrap to its content (the 3-cell inner box).
-	if childFrag.Size.Height >= InfiniteBlockSize {
+	if childFrag.Size.Height >= layout.InfiniteBlockSize {
 		t.Errorf("child height exploded to %d (>= InfiniteBlockSize); percentage height resolution did not fall back to auto-sizing in unconstrained parent", childFrag.Size.Height)
 	}
 	// Content-based sizing should match the inner child's height.
@@ -1335,16 +1423,16 @@ func TestFlexLayout_PercentHeight_InfiniteParent_ColumnFlex(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 50, Height: InfiniteBlockSize}).
-		SetContainerSpace(geometry.Size{Width: 50, Height: InfiniteBlockSize}).
-		SetContainingSpace(geometry.Size{Width: 50, Height: InfiniteBlockSize}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(50, layout.InfiniteBlockSize)).
+		SetContainerSpace(layout.Sz(50, layout.InfiniteBlockSize)).
+		SetContainingSpace(layout.Sz(50, layout.InfiniteBlockSize)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Must not overflow to InfiniteBlockSize.
-	if frag.Size.Height >= InfiniteBlockSize {
+	if frag.Size.Height >= layout.InfiniteBlockSize {
 		t.Errorf("parent height exploded to %d (>= InfiniteBlockSize); column flex with height:100%% must fall back to content size in unconstrained space", frag.Size.Height)
 	}
 	// Content-based: 2 children × 2 cells = 4.
@@ -1418,16 +1506,16 @@ func TestFlexLayout_PercentHeight_NestedLayout_SidebarPattern(t *testing.T) {
 	}
 
 	// Simulate terminal viewport: 100×24, indefinite block size for the root.
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainerSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainingSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainerSpace(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainingSpace(layout.Sz(100, layout.InfiniteBlockSize)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(root)
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	// The root must not overflow to InfiniteBlockSize.
-	if frag.Size.Height >= InfiniteBlockSize {
+	if frag.Size.Height >= layout.InfiniteBlockSize {
 		t.Errorf("root height exploded to %d; nested height:100%% panels must fall back to content sizing when root is unconstrained", frag.Size.Height)
 	}
 
@@ -1436,7 +1524,7 @@ func TestFlexLayout_PercentHeight_NestedLayout_SidebarPattern(t *testing.T) {
 		t.Fatalf("expected 1 outer panel child of root, got %d", len(frag.Children))
 	}
 	outerFrag := frag.Children[0].Fragment
-	if outerFrag.Size.Height >= InfiniteBlockSize {
+	if outerFrag.Size.Height >= layout.InfiniteBlockSize {
 		t.Errorf("outer panel height exploded to %d", outerFrag.Size.Height)
 	}
 	// Root should equal the outer panel's height (no gap, no padding).
@@ -1469,8 +1557,8 @@ func TestFlexLayout_CenteringWithText(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Text "Center Me" (9) should be wrapped in an AnonymousBlock.
@@ -1510,12 +1598,12 @@ func TestFlexLayout_IndefiniteGrowShrink(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainerSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
-		SetContainingSpace(geometry.Size{Width: 100, Height: InfiniteBlockSize}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainerSpace(layout.Sz(100, layout.InfiniteBlockSize)).
+		SetContainingSpace(layout.Sz(100, layout.InfiniteBlockSize)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Since height is indefinite, the child should not grow.
@@ -1552,12 +1640,12 @@ func TestFlexLayout_ClampedContainerLaysOutChildrenWithinClampedSpace(t *testing
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).
-		SetContainerSpace(geometry.Size{Width: 100, Height: 100}).
-		SetContainingSpace(geometry.Size{Width: 100, Height: 100}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).
+		SetContainerSpace(layout.Sz(100, 100)).
+		SetContainingSpace(layout.Sz(100, 100)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if frag.Size.Height != 10 {
@@ -1602,12 +1690,12 @@ func TestFlexLayout_GrowWithMinWidth(t *testing.T) {
 		firstChild: child1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 80, Height: 10}).
-		SetContainerSpace(geometry.Size{Width: 80, Height: 10}).
-		SetContainingSpace(geometry.Size{Width: 80, Height: 10}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 10)).
+		SetContainerSpace(layout.Sz(80, 10)).
+		SetContainingSpace(layout.Sz(80, 10)).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	if len(frag.Children) != 2 {
@@ -1642,11 +1730,11 @@ func TestFlexLayout_ColumnFixedInlinePropagation(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 40, Height: 20}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(40, 20)).
 		SetIsFixedInlineSize(false).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	algo.Layout(nil, parent, space)
 
 	if !child.cachedSpace.IsFixedInlineSize {

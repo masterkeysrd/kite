@@ -4,8 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -22,8 +20,7 @@ type OverlayConfig struct {
 }
 
 var _ Element = (*OverlayElement)(nil)
-var _ render.CustomObjectProvider = (*OverlayElement)(nil)
-var _ layout.OverlayLever = (*OverlayElement)(nil)
+var _ dom.AnchoredOverlay = (*OverlayElement)(nil)
 var _ dom.Lifecycle = (*OverlayElement)(nil)
 
 func NewOverlay(doc dom.Document, anchor dom.Element, children ...any) *OverlayElement {
@@ -81,25 +78,10 @@ func (o *OverlayElement) WithZIndex(zIndex int) *OverlayElement {
 	return o
 }
 
-// CreateRenderObject implements render.CustomObjectProvider.
-func (o *OverlayElement) CreateRenderObject() render.Object {
-	return render.NewOverlay(o, o.EventTarget())
-}
-
-// Anchor implements layout.OverlayLever.
-func (o *OverlayElement) Anchor() dom.Node {
-	return o.config.Anchor
-}
-
-// Placement implements layout.OverlayLever.
-func (o *OverlayElement) Placement() geom.Placement {
-	return o.config.Placement
-}
-
-// Flip implements layout.OverlayLever.
-func (o *OverlayElement) Flip() bool {
-	return o.config.Flip
-}
+func (o *OverlayElement) Anchor() dom.Node          { return o.config.Anchor }
+func (o *OverlayElement) ZIndex() int               { return o.config.ZIndex }
+func (o *OverlayElement) Placement() geom.Placement { return o.config.Placement }
+func (o *OverlayElement) Flip() bool                { return o.config.Flip }
 
 // OnConnected implements dom.Lifecycle.
 func (o *OverlayElement) OnConnected() {

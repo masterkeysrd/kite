@@ -17,20 +17,19 @@ import (
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/promise"
-	"github.com/masterkeysrd/kite/terminal"
-
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/paint"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 	"github.com/masterkeysrd/kite/trace"
 )
 
@@ -472,14 +471,14 @@ func (e *Engine) NavigateFocus(dir dom.Direction) bool {
 // falling through to the main tree. Returns nil when no target is hit.
 func (e *Engine) HitTest(x, y int) event.EventTarget {
 	e.EnsureFreshLayout()
-	p := geom.Point{X: x, Y: y}
+	p := layout.Pt(layout.Unit(x), layout.Unit(y))
 
 	// Walk overlays from the end (topmost) to start.
 	overlays := e.renderView.Overlays()
 	for _, ov := range slices.Backward(overlays) {
 
 		offset := ov.Offset()
-		localP := geom.Point{
+		localP := layout.Point{
 			X: p.X - offset.X,
 			Y: p.Y - offset.Y,
 		}
@@ -489,7 +488,7 @@ func (e *Engine) HitTest(x, y int) event.EventTarget {
 	}
 	// Fall through to the main tree.
 	offset := e.inlineRootOffset()
-	localP := geom.Point{
+	localP := layout.Point{
 		X: p.X - offset.X,
 		Y: p.Y - offset.Y,
 	}
@@ -747,7 +746,7 @@ func (e *Engine) SetInterval(fn func(), interval time.Duration) *Timer {
 // hitTestFragment walks the immutable layout Fragment tree and returns the deepest
 // render.Object whose computed bounds contain p. p is in the local coordinate space
 // of the given fragment.
-func hitTestFragment(frag *layout.Fragment, p geom.Point) render.Object {
+func hitTestFragment(frag *layout.Fragment, p layout.Point) render.Object {
 	if frag == nil {
 		return nil
 	}
@@ -757,15 +756,15 @@ func hitTestFragment(frag *layout.Fragment, p geom.Point) render.Object {
 	}
 
 	// ── Account for Scroll Translation ───────────────────────────────────────
-	scrollX, scrollY := 0, 0
+	var scrollX, scrollY layout.Unit
 	if frag.Node != nil {
 		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
 			s := frag.Node.Style()
 			if isScrollable(s.OverflowX) || isScrollable(s.OverflowY) {
 				rawX, rawY := el.Scroll()
 				maxSX, maxSY := layout.MaxScroll(frag)
-				scrollX = max(0, min(rawX, maxSX))
-				scrollY = max(0, min(rawY, maxSY))
+				scrollX = layout.Unit(max(0, min(rawX, int(maxSX))))
+				scrollY = layout.Unit(max(0, min(rawY, int(maxSY))))
 			}
 		}
 	}
@@ -774,7 +773,7 @@ func hitTestFragment(frag *layout.Fragment, p geom.Point) render.Object {
 	for _, link := range slices.Backward(frag.Children) {
 
 		// Translate point into child's coordinate space, accounting for scroll.
-		childPoint := geom.Point{
+		childPoint := layout.Point{
 			X: p.X - link.Offset.X + scrollX,
 			Y: p.Y - link.Offset.Y + scrollY,
 		}
@@ -904,10 +903,10 @@ func (e *Engine) updateHardwareCursor(next cursorRecord) {
 	e.backend.ShowCursor(true)
 }
 
-func (e *Engine) inlineRootOffset() geom.Point {
+func (e *Engine) inlineRootOffset() layout.Point {
 	root := e.renderView
 	if root == nil {
-		return geom.Point{}
+		return layout.Point{}
 	}
 	offset := root.Offset()
 	if !e.inline {
@@ -915,8 +914,8 @@ func (e *Engine) inlineRootOffset() geom.Point {
 	}
 	viewport := root.ViewportSize()
 	if viewport.Height > 0 {
-		if frag := root.Fragment(); frag != nil && frag.Size.Height > viewport.Height {
-			offset.Y -= frag.Size.Height - viewport.Height
+		if frag := root.Fragment(); frag != nil && int(frag.Size.Height) > viewport.Height {
+			offset.Y -= frag.Size.Height - layout.Unit(viewport.Height)
 		}
 	}
 	return offset
@@ -1093,6 +1092,9 @@ func (e *Engine) createRenderObject(n dom.Node) render.Object {
 		ro = render.NewText(n, n.EventTarget())
 	} else if cp := unwrapProvider(n); cp != nil {
 		ro = cp.CreateRenderObject()
+	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
+		view := domViewProxy{e: e}
+		ro = render.NewOverlay(overlay, view.LayoutBounds)
 	} else {
 		// Fallback for nodes that don't implement CustomObjectProvider.
 		ro = render.NewBox(n, n.EventTarget())
@@ -1165,9 +1167,10 @@ func (e *Engine) InsertAbove(node dom.Node) {
 		viewport.Height = 24
 	}
 
-	space := layout.NewConstraintSpaceBuilder(viewport).
-		SetContainingSpace(viewport).
-		SetContainerSpace(viewport).
+	viewportSize := layout.Sz(layout.Unit(viewport.Width), layout.Unit(viewport.Height))
+	space := layout.NewConstraintSpaceBuilder(viewportSize).
+		SetContainingSpace(viewportSize).
+		SetContainerSpace(viewportSize).
 		SetIsFixedInlineSize(true).
 		SetIsFixedBlockSize(false).
 		ToConstraintSpace()
@@ -1177,13 +1180,14 @@ func (e *Engine) InsertAbove(node dom.Node) {
 	frag := render.LayoutSubtree(&layoutCtx, ro, space)
 
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
-		fb := paint.NewFrameBuffer(0, 0, viewport.Width, frag.Size.Height)
+		height := int(frag.Size.Height)
+		fb := paint.NewFrameBuffer(0, 0, viewport.Width, height)
 		var paintCtx paint.Context
 		paintCtx.Tracer = e.Tracer()
-		e.paintEngine.PaintFragment(&paintCtx, frag, geom.Point{}, fb)
+		e.paintEngine.PaintFragment(&paintCtx, frag, layout.Point{}, fb)
 		e.paintEngine.ResolveBorders(&paintCtx, fb)
 
-		buf := backend.NewBuffer(viewport.Width, frag.Size.Height)
+		buf := backend.NewBuffer(viewport.Width, height)
 		bounds := fb.Bounds()
 		for y := 0; y < bounds.Size.Height; y++ {
 			for x := 0; x < bounds.Size.Width; x++ {
@@ -2028,11 +2032,8 @@ func (e *Engine) resolveSelection() []paint.SelectionRect {
 	offset := e.inlineRootOffset()
 	ps := make([]paint.SelectionRect, len(rs))
 	for i, r := range rs {
-		rect := r.Rect
-		rect.Origin.X += offset.X
-		rect.Origin.Y += offset.Y
 		ps[i] = paint.SelectionRect{
-			Rect: rect,
+			Rect: cellRect(r.Rect.Translate(offset)),
 			Fg:   r.Fg,
 			Bg:   r.Bg,
 		}

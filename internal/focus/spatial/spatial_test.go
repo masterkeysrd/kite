@@ -289,7 +289,7 @@ func (r *spatialRender) Fragment() *layout.Fragment {
 	// Build a mock fragment tree recursively so that layout.AbsoluteBounds works.
 	frag := &layout.Fragment{
 		Node: r,
-		Size: r.node.bounds.Size,
+		Size: layout.Sz(layout.Unit(r.node.bounds.Size.Width), layout.Unit(r.node.bounds.Size.Height)),
 	}
 	for _, c := range r.node.children {
 		cFrag := c.render.Fragment()
@@ -299,7 +299,7 @@ func (r *spatialRender) Fragment() *layout.Fragment {
 			Y: c.bounds.Origin.Y - r.node.bounds.Origin.Y,
 		}
 		frag.Children = append(frag.Children, layout.FragmentLink{
-			Offset:   offset,
+			Offset:   layout.Pt(layout.Unit(offset.X), layout.Unit(offset.Y)),
 			Fragment: cFrag,
 		})
 	}
@@ -309,22 +309,24 @@ func (r *spatialRender) CachedLayout(space layout.ConstraintSpace) *layout.Fragm
 	// For testing, mock a fragment using the manually set bounds.
 	return &layout.Fragment{
 		Node: r,
-		Size: r.node.bounds.Size,
+		Size: layout.Sz(layout.Unit(r.node.bounds.Size.Width), layout.Unit(r.node.bounds.Size.Height)),
 	}
 }
 func (r *spatialRender) SetCachedLayout(layout.ConstraintSpace, *layout.Fragment) {}
-func (r *spatialRender) CachedMinMaxSizes() (layout.MinMaxSizes, bool) {
+func (r *spatialRender) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
 	return layout.MinMaxSizes{}, false
 }
-func (r *spatialRender) SetCachedMinMaxSizes(layout.MinMaxSizes) {}
-func (r *spatialRender) CachedBlockSize(width int) (int, bool)   { return 0, false }
-func (r *spatialRender) SetCachedBlockSize(width, height int)    {}
-func (r *spatialRender) LogicalNode() dom.Node                   { return r.node }
+func (r *spatialRender) SetCachedMinMaxSizes(layout.LayoutMetrics, layout.MinMaxSizes) {}
+func (r *spatialRender) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
+	return 0, false
+}
+func (r *spatialRender) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {}
+func (r *spatialRender) LogicalNode() dom.Node                                                      { return r.node }
 
-func (r *spatialRender) Offset() geom.Point    { return geom.Point{} }
-func (r *spatialRender) SetOffset(geom.Point)  {}
-func (r *spatialRender) IsAnonymous() bool     { return false }
-func (r *spatialRender) MaxScroll() (int, int) { return 0, 0 }
+func (r *spatialRender) Offset() layout.Point                  { return layout.Point{} }
+func (r *spatialRender) SetOffset(layout.Point)                {}
+func (r *spatialRender) IsAnonymous() bool                     { return false }
+func (r *spatialRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 type testDocument struct {
 	*spatialObj

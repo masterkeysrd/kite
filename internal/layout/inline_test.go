@@ -1,11 +1,12 @@
-package layout
+package layout_test
 
 import (
 	"image/color"
 	"strings"
 	"testing"
 
-	geometry "github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -27,8 +28,8 @@ func TestInlineLayout_BasicText(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have one child (the LineBox fragment)
@@ -52,6 +53,421 @@ func TestInlineLayout_BasicText(t *testing.T) {
 	}
 }
 
+// inlineTextStyle returns a minimal DisplayInline style.
+func inlineTextStyle() *style.Computed {
+	return &style.Computed{Display: style.DisplayInline}
+}
+
+// blockStyleW returns a DisplayBlock style with the given cell width.
+func blockStyleW(w int) *style.Computed {
+	return &style.Computed{Display: style.DisplayBlock, Width: style.Cells(w)}
+}
+
+func buildItemsFromBlock(blockNode layout.Node) []layout.InlineItem {
+	b := layout.NewInlineItemsBuilder(text.NewShaper(0), blockNode)
+	return b.Build(blockNode)
+}
+
+// textItemsOnly filters an item list to InlineText entries.
+func textItemsOnly(items []layout.InlineItem) []layout.InlineItem {
+	var out []layout.InlineItem
+	for _, it := range items {
+		if it.Type == layout.InlineText {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// chainTextNodes links a sequence of mockTextNode values into a sibling list
+// (each node's mockNode.nextSibling points to the next) and returns the first
+// node as the head Node.
+func chainTextNodes(nodes ...*mockTextNode) layout.Node {
+	for i := 0; i < len(nodes)-1; i++ {
+		nodes[i].nextSibling = nodes[i+1]
+	}
+	return nodes[0]
+}
+
+// runIFCLayout builds a block parent with the given inline children (connected via
+// chainTextNodes) and runs the full block layout algorithm at the given width.
+func runIFCLayout(t *testing.T, width layout.Unit, nodes ...*mockTextNode) *layout.Fragment {
+	t.Helper()
+	head := chainTextNodes(nodes...)
+	parent := &mockNode{
+		style:      blockStyleW(int(width)),
+		firstChild: head,
+	}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(width, 1000)).
+		SetIsFixedInlineSize(true).
+		ToConstraintSpace()
+	return layout.GetAlgorithm(parent).Layout(nil, parent, space)
+}
+
+// newTextNode creates a mockTextNode with DisplayInline style and the given text.
+func newTextNode(data string) *mockTextNode {
+	return &mockTextNode{
+		mockNode: mockNode{style: inlineTextStyle()},
+		data:     data,
+	}
+}
+
+// newTextNodeWS creates a mockTextNode with a specific WhiteSpace style.
+func newTextNodeWS(data string, ws style.WhiteSpace) *mockTextNode {
+	return &mockTextNode{
+		mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: ws}},
+		data:     data,
+	}
+}
+
+// TestInlineItemsBuilder_SingleNode_BreakSoftWithinWord verifies that the shaper
+// correctly assigns BreakSoft to the non-space cluster that immediately follows a
+// space within a single text node. This is pre-existing behaviour and serves as a
+// baseline for the cross-item tests below.
+func TestInlineItemsBuilder_SingleNode_BreakSoftWithinWord(t *testing.T) {
+	// "hello world" → index 6 ('w') follows the space at index 5.
+	node := newTextNode("hello world")
+	prefix := &mockNode{style: &style.Computed{Display: style.DisplayInlineBlock}, nextSibling: node}
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: prefix,
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 1 {
+		t.Fatalf("expected 1 InlineText item, got %d", len(items))
+	}
+
+	clusters := items[0].Text
+	// h=0 e=1 l=2 l=3 o=4 ' '=5 w=6 …
+	if clusters[6].BreakClass != text.BreakSoft {
+		t.Errorf("cluster[6] ('w'): BreakClass = %v, want BreakSoft", clusters[6].BreakClass)
+	}
+	if clusters[0].BreakClass != text.BreakNone {
+		t.Errorf("cluster[0] ('h'): BreakClass = %v, want BreakNone", clusters[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_BreakSoftAfterSpace is the core unit test for
+// the fix. When node1 ends with a space and node2 starts with a non-space, the
+// first cluster of node2 must be promoted to BreakSoft.
+func TestInlineItemsBuilder_CrossItem_BreakSoftAfterSpace(t *testing.T) {
+	node1 := newTextNode("foo ") // trailing space → lastWasSpace = true
+	node2 := newTextNode("bar")  // 'b' must become BreakSoft
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	if items[1].Text[0].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[0] ('b'): BreakClass = %v, want BreakSoft (cross-item word boundary missing)", items[1].Text[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_NoBreakWhenNoTrailingSpace verifies that if
+// node1 does NOT end with a space, no BreakSoft is injected onto node2.
+func TestInlineItemsBuilder_CrossItem_NoBreakWhenNoTrailingSpace(t *testing.T) {
+	node1 := newTextNode("foo") // no trailing space
+	node2 := newTextNode("bar") // 'b' must remain BreakNone
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	if items[1].Text[0].BreakClass != text.BreakNone {
+		t.Errorf("node2 cluster[0]: BreakClass = %v, want BreakNone (no trailing space on node1)", items[1].Text[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_NoBreakForPreNode verifies that the injection
+// is suppressed when node2 has white-space:pre.  Pre nodes take a separate code
+// path in collectText that bypasses the cross-item injection.
+func TestInlineItemsBuilder_CrossItem_NoBreakForPreNode(t *testing.T) {
+	node1 := newTextNode("foo ")
+	node2 := newTextNodeWS("bar", style.WhiteSpacePre)
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	// The pre node is shaped verbatim; prevWasBreakableSpace=false for the shaper
+	// so 'b' carries BreakNone from the shaper, and the builder injects nothing.
+	if items[1].Text[0].BreakClass != text.BreakNone {
+		t.Errorf("node2 (pre) cluster[0]: BreakClass = %v, want BreakNone (pre bypasses injection)", items[1].Text[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_ThreeNodes verifies that lastWasSpace is
+// propagated correctly across three consecutive text nodes, each ending with a
+// space, so that both node2[0] and node3[0] receive BreakSoft.
+func TestInlineItemsBuilder_CrossItem_ThreeNodes(t *testing.T) {
+	node1 := newTextNode("aa ")
+	node2 := newTextNode("bb ")
+	node3 := newTextNode("cc")
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2, node3),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 3 {
+		t.Fatalf("expected 3 InlineText items, got %d", len(items))
+	}
+
+	if items[1].Text[0].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[0] ('b'): BreakClass = %v, want BreakSoft", items[1].Text[0].BreakClass)
+	}
+	if items[2].Text[0].BreakClass != text.BreakSoft {
+		t.Errorf("node3 cluster[0] ('c'): BreakClass = %v, want BreakSoft", items[2].Text[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_EmptyMiddleNode verifies that an empty text
+// node (which Shape returns nil for, causing collectText to return early) does not
+// corrupt lastWasSpace — the BreakSoft is still injected on the next non-empty node.
+func TestInlineItemsBuilder_CrossItem_EmptyMiddleNode(t *testing.T) {
+	node1 := newTextNode("foo ")
+	empty := newTextNode("") // Shape("") returns nil → collectText exits early
+	node3 := newTextNode("bar")
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, empty, node3),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	// empty node produces no InlineText item.
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items (empty node contributes none), got %d", len(items))
+	}
+
+	if items[1].Text[0].BreakClass != text.BreakSoft {
+		t.Errorf("node3 cluster[0] ('b'): BreakClass = %v, want BreakSoft (lastWasSpace survives empty middle node)", items[1].Text[0].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_LeadingSpaceOnSecondNode verifies that when
+// node1 ends with a space and node2 starts with additional spaces, the leading
+// spaces of node2 are collapsed (CellWidth=0) and the injection targets the first
+// non-space cluster, not the collapsed spaces.
+func TestInlineItemsBuilder_CrossItem_LeadingSpaceOnSecondNode(t *testing.T) {
+	// node1: "foo " → node2: "  bar"
+	// node2 leading spaces [0],[1] are collapsed; 'b' at [2] gets BreakSoft.
+	node1 := newTextNode("foo ")
+	node2 := newTextNode("  bar")
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	node2Clusters := items[1].Text
+	// [0]=' ' [1]=' ' [2]='b' [3]='a' [4]='r'
+	if node2Clusters[0].CellWidth != 0 {
+		t.Errorf("node2 cluster[0] (1st space): CellWidth = %d, want 0 (collapsed)", node2Clusters[0].CellWidth)
+	}
+	if node2Clusters[1].CellWidth != 0 {
+		t.Errorf("node2 cluster[1] (2nd space): CellWidth = %d, want 0 (collapsed)", node2Clusters[1].CellWidth)
+	}
+	// The 'b' at index 2 is the first non-space; it should be BreakSoft.
+	if node2Clusters[2].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[2] ('b'): BreakClass = %v, want BreakSoft", node2Clusters[2].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_IntraNodeBreakUntouched verifies that
+// BreakSoft classifications that were already assigned by the shaper within node2
+// (e.g. the 'w' in "hello world") are preserved and not overwritten.
+func TestInlineItemsBuilder_CrossItem_IntraNodeBreakUntouched(t *testing.T) {
+	// node1: "x " → node2: "hello world"
+	// node2[0] ('h') gets BreakSoft injected (cross-item).
+	// node2[6] ('w') keeps BreakSoft from the shaper (intra-node).
+	node1 := newTextNode("x ")
+	node2 := newTextNode("hello world")
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	clusters := items[1].Text
+	// Cross-item injection: 'h' at [0] must be BreakSoft.
+	if clusters[0].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[0] ('h'): BreakClass = %v, want BreakSoft (cross-item)", clusters[0].BreakClass)
+	}
+	// Intra-node: 'w' at [6] must still be BreakSoft.
+	if clusters[6].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[6] ('w'): BreakClass = %v, want BreakSoft (intra-node, must be preserved)", clusters[6].BreakClass)
+	}
+}
+
+// TestInlineItemsBuilder_CrossItem_PreTrailingSpace verifies that a pre/pre-wrap node
+// ending with a space sets lastWasSpace = true, which correctly collapses leading spaces
+// in a subsequent normal/nowrap node and promotes its first non-space cluster to BreakSoft.
+func TestInlineItemsBuilder_CrossItem_PreTrailingSpace(t *testing.T) {
+	node1 := newTextNodeWS("foo ", style.WhiteSpacePre)
+	node2 := newTextNodeWS(" bar", style.WhiteSpaceNormal)
+	parent := &mockNode{
+		style:      blockStyleW(40),
+		firstChild: chainTextNodes(node1, node2),
+	}
+
+	items := textItemsOnly(buildItemsFromBlock(parent))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 InlineText items, got %d", len(items))
+	}
+
+	// node1 (pre) trailing space is visible
+	if items[0].Text[3].CellWidth != 1 {
+		t.Errorf("node1 (pre) trailing space CellWidth = %d, want 1", items[0].Text[3].CellWidth)
+	}
+
+	// node2 (normal) leading space should be collapsed to CellWidth = 0
+	if items[1].Text[0].CellWidth != 0 {
+		t.Errorf("node2 (normal) leading space CellWidth = %d, want 0 (collapsed)", items[1].Text[0].CellWidth)
+	}
+
+	// node2 first non-space cluster ('b' at index 1) should be BreakSoft
+	if items[1].Text[1].BreakClass != text.BreakSoft {
+		t.Errorf("node2 cluster[1] ('b') BreakClass = %v, want BreakSoft", items[1].Text[1].BreakClass)
+	}
+}
+
+// TestIFC_CrossItemWrap_TwoNodes is the direct unit-level counterpart of the
+// integration regression TestFlexWrapOn_PercentWidthWithTextItems.
+//
+//	node1: "AAAAAAAA " (9 cells, trailing space)
+//	node2: "BBBBBBBB"  (8 cells)
+//	width:  12
+//
+// "AAAAAAAA " fits (9≤12).  "AAAAAAAA BBBBBBBB" = 17 > 12 → wrap before node2.
+// Expected: 2 line boxes; line0=9, line1=8.
+func TestIFC_CrossItemWrap_TwoNodes(t *testing.T) {
+	frag := runIFCLayout(t, 12,
+		newTextNode("AAAAAAAA "),
+		newTextNode("BBBBBBBB"),
+	)
+
+	if len(frag.Children) != 2 {
+		t.Fatalf("expected 2 line boxes (wrap at cross-item boundary), got %d", len(frag.Children))
+	}
+	if frag.Children[0].Fragment.Size.Width != 9 {
+		t.Errorf("line 0 width = %d, want 9", frag.Children[0].Fragment.Size.Width)
+	}
+	if frag.Children[1].Fragment.Size.Width != 8 {
+		t.Errorf("line 1 width = %d, want 8", frag.Children[1].Fragment.Size.Width)
+	}
+}
+
+// TestIFC_CrossItemWrap_NoWrapWhenFits verifies that when the combined text of
+// two adjacent nodes fits within the container, no spurious wrap is introduced by
+// the cross-item BreakSoft injection.
+func TestIFC_CrossItemWrap_NoWrapWhenFits(t *testing.T) {
+	// "hello " (6) + "world" (5) = 11 < 20 → 1 line.
+	frag := runIFCLayout(t, 20,
+		newTextNode("hello "),
+		newTextNode("world"),
+	)
+
+	if len(frag.Children) != 1 {
+		t.Fatalf("expected 1 line box (text fits in width), got %d", len(frag.Children))
+	}
+	if frag.Children[0].Fragment.Size.Width != 11 {
+		t.Errorf("line 0 width = %d, want 11", frag.Children[0].Fragment.Size.Width)
+	}
+}
+
+// TestIFC_CrossItemWrap_ThreeNodes verifies chained wrapping across three nodes.
+//
+//	node1: "AAAA "   (5)  node2: "BBBBBB " (7)  node3: "CCCC" (4)  width: 10
+//
+//	line 0: "AAAA "   = 5  (5+7=12 > 10 → wrap before node2)
+//	line 1: "BBBBBB " = 7  (7+4=11 > 10 → wrap before node3)
+//	line 2: "CCCC"    = 4
+func TestIFC_CrossItemWrap_ThreeNodes(t *testing.T) {
+	frag := runIFCLayout(t, 10,
+		newTextNode("AAAA "),
+		newTextNode("BBBBBB "),
+		newTextNode("CCCC"),
+	)
+
+	if len(frag.Children) != 3 {
+		t.Fatalf("expected 3 line boxes, got %d", len(frag.Children))
+	}
+	wantWidths := []layout.Unit{5, 7, 4}
+	for i, want := range wantWidths {
+		got := frag.Children[i].Fragment.Size.Width
+		if got != want {
+			t.Errorf("line %d width = %d, want %d", i, got, want)
+		}
+	}
+}
+
+// TestIFC_CrossItemWrap_SuppressedLeadingSpaceOnWrappedLine verifies that when a
+// wrap occurs at a cross-item boundary, the leading space that triggered the break
+// is visually suppressed on the new line (CSS §white-space normal behaviour).
+//
+//	node1: "AAAAAAAAAA " (11) → width=10, takes "AAAAAAAAAA " (11 > 10 but only
+//	  break point is after the space at index 10; "AAAAAAAAAA" + space is taken
+//	  and the trailing space is present on line 0).
+//	node2: "BB" (2)
+//
+// Line 1 width must be 2, not 3 (no leading space rendered).
+func TestIFC_CrossItemWrap_SuppressedLeadingSpaceOnWrappedLine(t *testing.T) {
+	frag := runIFCLayout(t, 10,
+		newTextNode("AAAAAAAAAA "),
+		newTextNode("BB"),
+	)
+
+	if len(frag.Children) < 2 {
+		t.Fatalf("expected ≥2 line boxes, got %d", len(frag.Children))
+	}
+	// Line 1 must be width 2 — "BB" with no leading space.
+	if frag.Children[1].Fragment.Size.Width != 2 {
+		t.Errorf("line 1 width = %d, want 2 (leading space on wrapped line must be suppressed)", frag.Children[1].Fragment.Size.Width)
+	}
+}
+
+// TestIFC_CrossItemWrap_NoWrapWithoutTrailingSpace verifies that no spurious wrap
+// is inserted when the first node ends without a space. The combined text overflows
+// but there is no break opportunity → one overflowing line (OverflowWrapNormal).
+func TestIFC_CrossItemWrap_NoWrapWithoutTrailingSpace(t *testing.T) {
+	// "AAAAAAAAAA" (10, no space) + "BBBB" (4) = 14 > 10; no break → 1 line.
+	frag := runIFCLayout(t, 10,
+		newTextNode("AAAAAAAAAA"),
+		newTextNode("BBBB"),
+	)
+
+	if len(frag.Children) != 1 {
+		t.Fatalf("expected 1 line box (no break opportunity), got %d", len(frag.Children))
+	}
+	if frag.Children[0].Fragment.Size.Width != 14 {
+		t.Errorf("line 0 width = %d, want 14 (both nodes on one overflowing line)", frag.Children[0].Fragment.Size.Width)
+	}
+}
+
 func TestInlineLayout_Wrapping(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
@@ -70,8 +486,8 @@ func TestInlineLayout_Wrapping(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 8, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have two LineBox fragments
@@ -113,8 +529,8 @@ func TestInlineLayout_AtomicInline(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have one LineBox fragment
@@ -167,8 +583,8 @@ func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have one LineBox fragment
@@ -214,8 +630,8 @@ func TestInlineLayout_NoWrap(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 8, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have one LineBox fragment (even though it overflows)
@@ -246,8 +662,8 @@ func TestInlineLayout_Alignment(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 10, Height: 1}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 1)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	lineBox := frag.Children[0].Fragment
@@ -282,7 +698,7 @@ func TestInlineLayout_Alignment(t *testing.T) {
 		firstChild: textNode2,
 	}
 
-	algo2 := GetAlgorithm(parent2)
+	algo2 := layout.GetAlgorithm(parent2)
 	frag2 := algo2.Layout(nil, parent2, space)
 
 	lineBox2 := frag2.Children[0].Fragment
@@ -313,8 +729,8 @@ func TestInlineLayout_SpaceCollapsing(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 1}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 1)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	lineBox := frag.Children[0].Fragment
@@ -353,8 +769,8 @@ func BenchmarkInlineLayout(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 50, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(50, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -377,8 +793,8 @@ func BenchmarkInlineLayout_Wrapping(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -409,8 +825,8 @@ func BenchmarkInlineLayout_Atomic(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -433,8 +849,8 @@ func BenchmarkInlineLayout_SpaceCollapsing(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 1}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 1)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -458,8 +874,8 @@ func BenchmarkInlineLayout_Alignment(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 10, Height: 1}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 1)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -501,8 +917,8 @@ func BenchmarkInlineLayoutComplex(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -525,8 +941,8 @@ func BenchmarkInlineLayout_Caching(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -550,8 +966,8 @@ func BenchmarkInlineBlockLayout(b *testing.B) {
 		firstChild: atomic,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -582,8 +998,8 @@ func BenchmarkMixedInlineBlockLayout(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -612,8 +1028,8 @@ func BenchmarkInlineLayout_DeeplyNested(b *testing.B) {
 		firstChild: current, // Top-level inline node
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -642,8 +1058,8 @@ func BenchmarkInlineLayout_LargeText(b *testing.B) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 50, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(50, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	for b.Loop() {
 		algo.Layout(nil, parent, space)
@@ -685,8 +1101,8 @@ func TestInlineLayout_VerticalAlignment(t *testing.T) {
 		firstChild: textNode1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Line height should be 3
@@ -726,7 +1142,7 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 		{Display: style.DisplayInlineBlock, Width: style.Cells(2), Height: style.Cells(1), Background: color.RGBA{G: 255, A: 255}},
 	}
 
-	var firstChild Node
+	var firstChild layout.Node
 	var prev *mockNode
 
 	for i := range count {
@@ -758,12 +1174,12 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 		firstChild: firstChild,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100000}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
 	for b.Loop() {
 		// Clear cache to force full layout pass
 		parent.cachedFragment = nil
-		algo := GetAlgorithm(parent)
+		algo := layout.GetAlgorithm(parent)
 		algo.Layout(nil, parent, space)
 	}
 }
@@ -781,7 +1197,7 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 		{Display: style.DisplayInline, Italic: true},
 	}
 
-	var firstChild Node
+	var firstChild layout.Node
 	var prev *mockNode
 
 	for range iterations {
@@ -829,11 +1245,11 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 		firstChild: firstChild,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100000}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
 	for b.Loop() {
 		parent.cachedFragment = nil
-		algo := GetAlgorithm(parent)
+		algo := layout.GetAlgorithm(parent)
 		algo.Layout(nil, parent, space)
 	}
 }
@@ -841,7 +1257,7 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 	const count = 100000
 
-	var firstChild Node
+	var firstChild layout.Node
 	var prev *mockNode
 
 	for i := range count {
@@ -875,11 +1291,11 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 		firstChild: firstChild,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100000}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
 	for b.Loop() {
 		parent.cachedFragment = nil
-		algo := GetAlgorithm(parent)
+		algo := layout.GetAlgorithm(parent)
 		algo.Layout(nil, parent, space)
 	}
 }
@@ -903,8 +1319,8 @@ func TestInlineLayout_MandatoryBreak(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have exactly two LineBox fragments
@@ -939,8 +1355,8 @@ func TestInlineLayout_TrailingNewline(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have exactly two LineBox fragments (one for "line1\n", one empty for after \n)
@@ -976,8 +1392,8 @@ func TestInlineLayout_EmergencyBreak(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 10, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have two LineBox fragments
@@ -1014,8 +1430,8 @@ func TestInlineLayout_TextAlignCenterTwoLines(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 8, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// We expect 2 lines (LineBoxes).
@@ -1064,8 +1480,8 @@ func TestInlineLayout_TextOverflowEllipsis(t *testing.T) {
 		firstChild: textNode,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 8, Height: 10}).SetIsFixedInlineSize(true).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Should have one LineBox fragment (since wrapping is disabled)
@@ -1112,11 +1528,10 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapAnywhere(t *testing.T
 		data: "abcdefghijklmnopqrstuvwxyz",
 	}
 
-	builder := AcquireInlineItemsBuilder(defaultShaper, textNode)
-	defer ReleaseInlineItemsBuilder(builder)
-	builder.collect(textNode)
+	builder := layout.AcquireInlineItemsBuilder(text.NewShaper(0), textNode)
+	defer layout.ReleaseInlineItemsBuilder(builder)
 
-	minMax := ComputeInlineMinMaxSizes(nil, builder.items)
+	minMax := layout.ComputeInlineMinMaxSizes(nil, builder.Build(textNode))
 	if minMax.Min != 1 {
 		t.Errorf("expected Min intrinsic size to be 1 under OverflowWrapAnywhere, got %d", minMax.Min)
 	}
@@ -1137,11 +1552,10 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapBreakWord(t *testing.
 		data: "abcdefghijklmnopqrstuvwxyz",
 	}
 
-	builder := AcquireInlineItemsBuilder(defaultShaper, textNode)
-	defer ReleaseInlineItemsBuilder(builder)
-	builder.collect(textNode)
+	builder := layout.AcquireInlineItemsBuilder(text.NewShaper(0), textNode)
+	defer layout.ReleaseInlineItemsBuilder(builder)
 
-	minMax := ComputeInlineMinMaxSizes(nil, builder.items)
+	minMax := layout.ComputeInlineMinMaxSizes(nil, builder.Build(textNode))
 	if minMax.Min != 26 {
 		t.Errorf("expected Min intrinsic size to be 26 under OverflowWrapBreakWord, got %d", minMax.Min)
 	}

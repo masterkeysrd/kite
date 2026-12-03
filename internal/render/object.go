@@ -5,7 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -59,23 +59,23 @@ type Object interface {
 	Fragment() *layout.Fragment
 	CachedLayout(layout.ConstraintSpace) *layout.Fragment
 	SetCachedLayout(layout.ConstraintSpace, *layout.Fragment)
-	CachedMinMaxSizes() (layout.MinMaxSizes, bool)
-	SetCachedMinMaxSizes(layout.MinMaxSizes)
-	CachedBlockSize(width int) (int, bool)
-	SetCachedBlockSize(width, height int)
+	CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool)
+	SetCachedMinMaxSizes(layout.LayoutMetrics, layout.MinMaxSizes)
+	CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool)
+	SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit)
 	LogicalNode() dom.Node
 
 	// Offset returns the physical offset of this object relative to its parent.
 	// For most objects, this is managed by the parent's layout algorithm.
 	// For overlays, this is calculated by the overlay's own layout algorithm.
-	Offset() geom.Point
+	Offset() layout.Point
 	// SetOffset updates the physical offset of this object.
-	SetOffset(geom.Point)
+	SetOffset(layout.Point)
 
 	// IsAnonymous reports whether this object is a virtual layout-only node.
 	IsAnonymous() bool
 
 	// MaxScroll returns the maximum horizontal and vertical scroll offsets
 	// based on the current layout fragment and content extent.
-	MaxScroll() (x, y int)
+	MaxScroll() (x, y layout.Unit)
 }

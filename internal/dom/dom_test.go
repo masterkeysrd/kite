@@ -1,12 +1,12 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/dom"
 	"iter"
 	"testing"
 
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
@@ -53,16 +53,20 @@ func (f *fakeRO) ClearDirtyLayout()                                        {}
 func (f *fakeRO) Fragment() *layout.Fragment                               { return nil }
 func (f *fakeRO) CachedLayout(layout.ConstraintSpace) *layout.Fragment     { return nil }
 func (f *fakeRO) SetCachedLayout(layout.ConstraintSpace, *layout.Fragment) {}
-func (f *fakeRO) CachedMinMaxSizes() (layout.MinMaxSizes, bool)            { return layout.MinMaxSizes{}, false }
-func (f *fakeRO) SetCachedMinMaxSizes(layout.MinMaxSizes)                  {}
-func (f *fakeRO) CachedBlockSize(width int) (int, bool)                    { return 0, false }
-func (f *fakeRO) SetCachedBlockSize(width, height int)                     {}
-func (f *fakeRO) LogicalNode() dom.Node                                    { return nil }
+func (f *fakeRO) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
+	return layout.MinMaxSizes{}, false
+}
+func (f *fakeRO) SetCachedMinMaxSizes(layout.LayoutMetrics, layout.MinMaxSizes) {}
+func (f *fakeRO) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
+	return 0, false
+}
+func (f *fakeRO) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {}
+func (f *fakeRO) LogicalNode() dom.Node                                                      { return nil }
 
-func (f *fakeRO) Offset() geom.Point    { return geom.Point{} }
-func (f *fakeRO) SetOffset(geom.Point)  {}
-func (f *fakeRO) IsAnonymous() bool     { return false }
-func (f *fakeRO) MaxScroll() (int, int) { return 0, 0 }
+func (f *fakeRO) Offset() layout.Point                  { return layout.Point{} }
+func (f *fakeRO) SetOffset(layout.Point)                {}
+func (f *fakeRO) IsAnonymous() bool                     { return false }
+func (f *fakeRO) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 var _ render.Object = (*fakeRO)(nil)
 

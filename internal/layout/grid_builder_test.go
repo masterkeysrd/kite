@@ -1,9 +1,10 @@
-package layout
+package layout_test
 
 import (
 	"reflect"
 	"testing"
 
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -11,23 +12,23 @@ func TestResolveTrackSizes(t *testing.T) {
 	tests := []struct {
 		name      string
 		templates []style.GridTrackSize
-		available int
-		gap       int
-		want      []int
+		available layout.Unit
+		gap       layout.Unit
+		want      []layout.Unit
 	}{
 		{
 			name:      "Fixed sizes",
 			templates: []style.GridTrackSize{style.Cells(10), style.Cells(20)},
 			available: 100,
 			gap:       0,
-			want:      []int{10, 20},
+			want:      []layout.Unit{10, 20},
 		},
 		{
 			name:      "Percentage sizes",
 			templates: []style.GridTrackSize{style.Percent(50), style.Percent(25)},
 			available: 100,
 			gap:       0,
-			want:      []int{50, 25},
+			want:      []layout.Unit{50, 25},
 		},
 		{
 			name:      "Mixed with gap",
@@ -36,20 +37,20 @@ func TestResolveTrackSizes(t *testing.T) {
 			gap:       5,
 			// contentAvailable = 100 - 5 = 95
 			// Percent(50) of 95 = 47
-			want: []int{10, 47},
+			want: []layout.Unit{10, 47},
 		},
 		{
 			name:      "Auto and Fr reserved",
 			templates: []style.GridTrackSize{style.Auto, style.Fr(1)},
 			available: 100,
 			gap:       0,
-			want:      []int{0, 0},
+			want:      []layout.Unit{0, 0},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ResolveTrackSizes(tt.templates, tt.available, tt.gap)
+			got := layout.ResolveTrackSizes(tt.templates, tt.available, tt.gap)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ResolveTrackSizes() = %v, want %v", got, tt.want)
 			}
@@ -68,11 +69,15 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 		}
 	}
 
+	type placement struct {
+		offset layout.Point
+		size   layout.Size
+	}
 	tests := []struct {
 		name     string
 		tmplCols []style.GridTrackSize
 		children []*mockNode
-		want     []gridItem
+		want     []placement
 	}{
 		{
 			name: "Fully explicit",
@@ -80,9 +85,9 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 				newNode(style.GridPlacement{Start: 1}, style.GridPlacement{Start: 1}),
 				newNode(style.GridPlacement{Start: 2}, style.GridPlacement{Start: 2}),
 			},
-			want: []gridItem{
-				{colStart: 0, colSpan: 1, rowStart: 0, rowSpan: 1},
-				{colStart: 1, colSpan: 1, rowStart: 1, rowSpan: 1},
+			want: []placement{
+				{layout.Pt(0, 0), layout.Sz(0, 0)},
+				{layout.Pt(1, 1), layout.Sz(0, 0)},
 			},
 		},
 		{
@@ -94,9 +99,9 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 				newNode(style.GridPlacement{}, style.GridPlacement{}),
 			},
 			tmplCols: []style.GridTrackSize{style.Auto, style.Auto},
-			want: []gridItem{
-				{colStart: 0, colSpan: 1, rowStart: 0, rowSpan: 1},
-				{colStart: 1, colSpan: 1, rowStart: 0, rowSpan: 1},
+			want: []placement{
+				{layout.Pt(0, 0), layout.Sz(0, 0)},
+				{layout.Pt(1, 0), layout.Sz(0, 0)},
 			},
 		},
 		{
@@ -108,9 +113,9 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 				newNode(style.GridPlacement{}, style.GridPlacement{}),
 			},
 			tmplCols: []style.GridTrackSize{style.Auto, style.Auto},
-			want: []gridItem{
-				{colStart: 0, colSpan: 2, rowStart: 0, rowSpan: 1},
-				{colStart: 0, colSpan: 1, rowStart: 1, rowSpan: 1},
+			want: []placement{
+				{layout.Pt(0, 0), layout.Sz(1, 0)},
+				{layout.Pt(0, 1), layout.Sz(0, 0)},
 			},
 		},
 		{
@@ -121,9 +126,9 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 				// Item 2: Auto
 				newNode(style.GridPlacement{}, style.GridPlacement{}),
 			},
-			want: []gridItem{
-				{colStart: 1, colSpan: 1, rowStart: 0, rowSpan: 1},
-				{colStart: 0, colSpan: 1, rowStart: 0, rowSpan: 1},
+			want: []placement{
+				{layout.Pt(1, 0), layout.Sz(0, 0)},
+				{layout.Pt(0, 0), layout.Sz(0, 0)},
 			},
 		},
 	}
@@ -141,25 +146,25 @@ func TestGridBuilder_PlaceItems(t *testing.T) {
 
 			parent := &mockNode{
 				style: &style.Computed{
+					Display:             style.DisplayGrid,
 					GridTemplateColumns: tt.tmplCols,
+					GridColumnGap:       1,
+					GridRowGap:          1,
 				},
 				firstChild: first,
 			}
 
-			builder := NewGridBuilder(parent, ConstraintSpace{})
-			builder.PlaceItems()
-
-			if len(builder.items) != len(tt.want) {
-				t.Fatalf("expected %d items, got %d", len(tt.want), len(builder.items))
+			space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 10)).ToConstraintSpace()
+			frag := layout.GetAlgorithm(parent).Layout(&layout.Context{}, parent, space)
+			if len(frag.Children) != len(tt.want) {
+				t.Fatalf("expected %d items, got %d", len(tt.want), len(frag.Children))
 			}
-
-			for i, item := range builder.items {
-				want := tt.want[i]
-				if item.colStart != want.colStart || item.colSpan != want.colSpan ||
-					item.rowStart != want.rowStart || item.rowSpan != want.rowSpan {
-					t.Errorf("item %d: got {col:%d span:%d, row:%d span:%d}, want {col:%d span:%d, row:%d span:%d}",
-						i, item.colStart, item.colSpan, item.rowStart, item.rowSpan,
-						want.colStart, want.colSpan, want.rowStart, want.rowSpan)
+			for i, child := range frag.Children {
+				if child.Fragment.Node != tt.children[i] {
+					t.Errorf("item %d: unexpected child identity", i)
+				}
+				if got := (placement{child.Offset, child.Fragment.Size}); got != tt.want[i] {
+					t.Errorf("item %d: got %+v, want %+v", i, got, tt.want[i])
 				}
 			}
 		})

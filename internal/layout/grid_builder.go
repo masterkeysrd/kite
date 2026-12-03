@@ -103,23 +103,23 @@ func NewGridBuilder(node Node, space ConstraintSpace) *GridBuilder {
 }
 
 // ResolveTrackSizes resolves fixed and percentage track sizes against the available space.
-func ResolveTrackSizes(templates []style.GridTrackSize, available int, gap int) []int {
+func ResolveTrackSizes(templates []style.GridTrackSize, available Unit, gap Unit) []Unit {
 	if len(templates) == 0 {
 		return nil
 	}
 
-	resolved := make([]int, len(templates))
+	resolved := make([]Unit, len(templates))
 
-	totalGap := (len(templates) - 1) * gap
+	totalGap := gapExtent(gap, len(templates)-1)
 	contentAvailable := max(0, available-totalGap)
 
 	for i, t := range templates {
 		switch t.Kind() {
 		case style.KindCells:
-			resolved[i] = t.CellsValue()
+			resolved[i] = Unit(t.CellsValue())
 		case style.KindPercent:
 			if available < InfiniteBlockSize {
-				resolved[i] = int(float32(contentAvailable) * t.PercentValue() / 100.0)
+				resolved[i] = contentAvailable.percent(t.PercentValue())
 			} else {
 				resolved[i] = 0
 			}

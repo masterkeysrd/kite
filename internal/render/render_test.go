@@ -77,8 +77,8 @@ func TestBaseRender_CachedLayout_Invalidation(t *testing.T) {
 	child := NewBlock(nil, nil)
 	parent.InsertChild(child, nil)
 
-	space := layout.ConstraintSpace{AvailableSize: geom.Size{Width: 100, Height: 100}}
-	frag := &layout.Fragment{Size: geom.Size{Width: 100, Height: 100}}
+	space := layout.ConstraintSpace{AvailableSize: layout.Sz(100, 100)}
+	frag := &layout.Fragment{Size: layout.Sz(100, 100)}
 
 	parent.SetCachedLayout(space, frag)
 	parent.ClearDirtyRecursive(DirtyLayout | ChildNeedsLayout)

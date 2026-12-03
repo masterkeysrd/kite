@@ -3,8 +3,6 @@ package layout
 import (
 	"slices"
 	"sync"
-
-	geometry "github.com/masterkeysrd/kite/geom"
 )
 
 // ConstraintSpaceBuilder is a helper to construct a ConstraintSpace.
@@ -14,7 +12,7 @@ type ConstraintSpaceBuilder struct {
 
 // NewConstraintSpaceBuilder creates a new builder initialized with the available size.
 // ContainingSpace and ContainerSpace default to zero and must be set explicitly by the caller.
-func NewConstraintSpaceBuilder(availableSize geometry.Size) *ConstraintSpaceBuilder {
+func NewConstraintSpaceBuilder(availableSize Size) *ConstraintSpaceBuilder {
 	return &ConstraintSpaceBuilder{
 		space: ConstraintSpace{
 			AvailableSize: availableSize,
@@ -24,14 +22,14 @@ func NewConstraintSpaceBuilder(availableSize geometry.Size) *ConstraintSpaceBuil
 
 // SetContainingSpace sets the parent's border-box size (ADR-018).
 // KindPercent resolution uses ContainerSpace (content-box), not this field.
-func (b *ConstraintSpaceBuilder) SetContainingSpace(size geometry.Size) *ConstraintSpaceBuilder {
+func (b *ConstraintSpaceBuilder) SetContainingSpace(size Size) *ConstraintSpaceBuilder {
 	b.space.ContainingSpace = size
 	return b
 }
 
 // SetContainerSpace sets the parent's content-box size (the available space for children
 // before per-child margins are subtracted) (ADR-018).
-func (b *ConstraintSpaceBuilder) SetContainerSpace(size geometry.Size) *ConstraintSpaceBuilder {
+func (b *ConstraintSpaceBuilder) SetContainerSpace(size Size) *ConstraintSpaceBuilder {
 	b.space.ContainerSpace = size
 	return b
 }
@@ -57,9 +55,9 @@ func (b *ConstraintSpaceBuilder) ToConstraintSpace() ConstraintSpace {
 type BoxFragmentBuilder struct {
 	node               Node
 	space              ConstraintSpace
-	size               geometry.Size
+	size               Size
 	children           []FragmentLink
-	currentBlockOffset int
+	currentBlockOffset Unit
 	breakToken         *BreakToken
 	hasScrollbarX      bool
 	hasScrollbarY      bool
@@ -79,9 +77,9 @@ func AcquireBoxFragmentBuilder(node Node, space ConstraintSpace) *BoxFragmentBui
 	b := boxBuilderPool.Get().(*BoxFragmentBuilder)
 	b.node = node
 	b.space = space
-	b.size = geometry.Size{}
+	b.size = Size{}
 	b.children = b.children[:0]
-	b.currentBlockOffset = comp.Border.Widths().Top + comp.Padding.Top
+	b.currentBlockOffset = edges(comp.Border.Widths()).Top + edges(comp.Padding).Top
 	b.breakToken = nil
 	b.hasScrollbarX = false
 	b.hasScrollbarY = false
@@ -99,12 +97,12 @@ func (b *BoxFragmentBuilder) SetBreakToken(token *BreakToken) {
 }
 
 // SetInlineSize sets the final inline size (width) of the fragment.
-func (b *BoxFragmentBuilder) SetInlineSize(width int) {
+func (b *BoxFragmentBuilder) SetInlineSize(width Unit) {
 	b.size.Width = b.clampInlineSize(width)
 }
 
 // SetBlockSize sets the final block size (height) of the fragment.
-func (b *BoxFragmentBuilder) SetBlockSize(height int) {
+func (b *BoxFragmentBuilder) SetBlockSize(height Unit) {
 	b.size.Height = b.clampBlockSize(height)
 }
 
@@ -120,7 +118,7 @@ func isAnonymous(node Node) bool {
 	}
 }
 
-func (b *BoxFragmentBuilder) clampInlineSize(width int) int {
+func (b *BoxFragmentBuilder) clampInlineSize(width Unit) Unit {
 	if b.node == nil || isAnonymous(b.node) {
 		return width
 	}
@@ -131,7 +129,7 @@ func (b *BoxFragmentBuilder) clampInlineSize(width int) int {
 	return ClampWidth(b.node, width, b.space)
 }
 
-func (b *BoxFragmentBuilder) clampBlockSize(height int) int {
+func (b *BoxFragmentBuilder) clampBlockSize(height Unit) Unit {
 	if b.node == nil || isAnonymous(b.node) {
 		return height
 	}
@@ -153,22 +151,22 @@ func (b *BoxFragmentBuilder) SetHasScrollbarY(v bool) {
 }
 
 // CurrentBlockOffset returns the current block-direction offset (Y).
-func (b *BoxFragmentBuilder) CurrentBlockOffset() int {
+func (b *BoxFragmentBuilder) CurrentBlockOffset() Unit {
 	return b.currentBlockOffset
 }
 
 // SetBlockOffset sets the current block-direction offset (Y).
-func (b *BoxFragmentBuilder) SetBlockOffset(offset int) {
+func (b *BoxFragmentBuilder) SetBlockOffset(offset Unit) {
 	b.currentBlockOffset = offset
 }
 
 // AdvanceBlockOffset increases the block-direction offset (Y).
-func (b *BoxFragmentBuilder) AdvanceBlockOffset(delta int) {
+func (b *BoxFragmentBuilder) AdvanceBlockOffset(delta Unit) {
 	b.currentBlockOffset += delta
 }
 
 // AddChild adds a child fragment at the specified offset.
-func (b *BoxFragmentBuilder) AddChild(frag *Fragment, offset geometry.Point) {
+func (b *BoxFragmentBuilder) AddChild(frag *Fragment, offset Point) {
 	b.children = append(b.children, FragmentLink{
 		Offset:   offset,
 		Fragment: frag,

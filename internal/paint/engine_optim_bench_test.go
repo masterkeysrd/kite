@@ -1,12 +1,10 @@
 package paint
 
 import (
+	"image/color"
 	"testing"
 
-	"image/color"
-
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
@@ -20,7 +18,7 @@ func BenchmarkPaint_All(b *testing.B) {
 	const viewportHeight = 50
 
 	root := &layout.Fragment{
-		Size: geom.Size{Width: viewportWidth, Height: 2000}, // Very tall
+		Size: layout.Sz(viewportWidth, 2000), // Very tall
 		Node: &mockNode{s: &style.Computed{}},
 	}
 
@@ -34,13 +32,13 @@ func BenchmarkPaint_All(b *testing.B) {
 		}
 
 		child := &layout.Fragment{
-			Size: geom.Size{Width: 20, Height: 1},
+			Size: layout.Sz(20, 1),
 			Node: &mockNode{s: s},
 			Text: []text.Cluster{{Bytes: []byte("hello world"), CellWidth: 11}},
 		}
 
 		root.Children = append(root.Children, layout.FragmentLink{
-			Offset:   geom.Point{X: 0, Y: i * 2},
+			Offset:   layout.Pt(0, layout.Unit(i*2)),
 			Fragment: child,
 		})
 	}

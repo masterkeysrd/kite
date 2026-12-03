@@ -192,7 +192,7 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 			viewport := root.ViewportSize()
 			frameHeight := 0
 			if frag := root.Fragment(); frag != nil {
-				frameHeight = frag.Size.Height
+				frameHeight = int(frag.Size.Height)
 			}
 			if viewport.Height > 0 && frameHeight > viewport.Height {
 				frameHeight = viewport.Height
@@ -230,7 +230,7 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 				viewport := root.ViewportSize()
 				frameHeight := 0
 				if frag := root.Fragment(); frag != nil {
-					frameHeight = frag.Size.Height
+					frameHeight = int(frag.Size.Height)
 				}
 				if viewport.Height > 0 && frameHeight > viewport.Height {
 					frameHeight = viewport.Height
@@ -299,8 +299,8 @@ func clampScrollOffsets(ro render.Object) {
 				currX, currY := el.Scroll()
 				if currX != 0 || currY != 0 {
 					maxSX, maxSY := ro.MaxScroll()
-					clampedX := max(0, min(currX, maxSX))
-					clampedY := max(0, min(currY, maxSY))
+					clampedX := max(0, min(currX, int(maxSX)))
+					clampedY := max(0, min(currY, int(maxSY)))
 					if clampedX != currX || clampedY != currY {
 						el.ScrollTo(clampedX, clampedY)
 					}

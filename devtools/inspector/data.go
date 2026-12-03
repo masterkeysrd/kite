@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/layout/text"
@@ -132,22 +133,18 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	doc := i.eng.Document()
 	rv := i.eng.RenderView()
 
-	boundsMap := make(map[layout.Node]geom.Rect)
-	i.computeAllBounds(rv.Fragment(), geom.Point{X: 0, Y: 0}, boundsMap)
+	boundsMap := make(map[layout.Node]layout.Rect)
+	i.computeAllBounds(rv.Fragment(), layout.Point{X: 0, Y: 0}, boundsMap)
 
 	for _, overlay := range rv.Overlays() {
-		offset := geom.Point{}
-		if cs := overlay.ComputedStyle(); cs != nil {
-			offset.X = cs.Margin.Left
-			offset.Y = cs.Margin.Top
-		}
+		offset := overlay.Offset()
 		i.computeAllBounds(overlay.Fragment(), offset, boundsMap)
 	}
 
 	payload := &InspectorPayload{
 		DebugXRay: i.eng.DebugXRay(),
 		DOM:       i.snapshotNode(doc, boundsMap),
-		Fragments: i.snapshotFragment(rv.Fragment(), geom.Point{X: 0, Y: 0}),
+		Fragments: i.snapshotFragment(rv.Fragment(), layout.Point{X: 0, Y: 0}),
 	}
 
 	for overlayEl := range doc.Overlays() {
@@ -155,11 +152,7 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	}
 
 	for _, overlayRO := range rv.Overlays() {
-		offset := geom.Point{}
-		if cs := overlayRO.ComputedStyle(); cs != nil {
-			offset.X = cs.Margin.Left
-			offset.Y = cs.Margin.Top
-		}
+		offset := overlayRO.Offset()
 		payload.OverlayFrags = append(payload.OverlayFrags, i.snapshotFragment(overlayRO.Fragment(), offset))
 	}
 
@@ -179,7 +172,7 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	return payload
 }
 
-func (i *Inspector) snapshotFragment(f *layout.Fragment, offset geom.Point) *FragmentSnapshot {
+func (i *Inspector) snapshotFragment(f *layout.Fragment, offset layout.Point) *FragmentSnapshot {
 	if f == nil {
 		return nil
 	}
@@ -198,7 +191,7 @@ func (i *Inspector) snapshotFragment(f *layout.Fragment, offset geom.Point) *Fra
 			}
 		}
 	}
-	s := &FragmentSnapshot{Name: name, Offset: offset, Size: f.Size}
+	s := &FragmentSnapshot{Name: name, Offset: snapshotPoint(offset), Size: snapshotSize(f.Size)}
 	if len(f.Text) > 0 {
 		for _, c := range f.Text {
 			s.Clusters = append(s.Clusters, ClusterSnapshot{
@@ -217,23 +210,23 @@ func (i *Inspector) snapshotFragment(f *layout.Fragment, offset geom.Point) *Fra
 	return s
 }
 
-func (i *Inspector) computeAllBounds(frag *layout.Fragment, origin geom.Point, m map[layout.Node]geom.Rect) {
+func (i *Inspector) computeAllBounds(frag *layout.Fragment, origin layout.Point, m map[layout.Node]layout.Rect) {
 	if frag == nil {
 		return
 	}
-	rect := geom.Rect{Origin: origin, Size: frag.Size}
+	rect := layout.Rect{Origin: origin, Size: frag.Size}
 	if frag.Node != nil {
 		if _, ok := m[frag.Node]; !ok {
 			m[frag.Node] = rect
 		} else {
 			existing := m[frag.Node]
-			newRect := geom.Rect{
-				Origin: geom.Point{
+			newRect := layout.Rect{
+				Origin: layout.Point{
 					X: min(existing.Origin.X, rect.Origin.X),
 					Y: min(existing.Origin.Y, rect.Origin.Y),
 				},
 			}
-			newRect.Size = geom.Size{
+			newRect.Size = layout.Size{
 				Width:  max(existing.Origin.X+existing.Size.Width, rect.Origin.X+rect.Size.Width) - newRect.Origin.X,
 				Height: max(existing.Origin.Y+existing.Size.Height, rect.Origin.Y+rect.Size.Height) - newRect.Origin.Y,
 			}
@@ -241,12 +234,13 @@ func (i *Inspector) computeAllBounds(frag *layout.Fragment, origin geom.Point, m
 		}
 	}
 	for _, child := range frag.Children {
-		childOrigin := geom.Point{X: origin.X + child.Offset.X, Y: origin.Y + child.Offset.Y}
+		offset := child.Offset
+		childOrigin := layout.Point{X: origin.X + offset.X, Y: origin.Y + offset.Y}
 		i.computeAllBounds(child.Fragment, childOrigin, m)
 	}
 }
 
-func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]geom.Rect) *NodeSnapshot {
+func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect) *NodeSnapshot {
 	s := &NodeSnapshot{
 		Kind:        n.Kind().String(),
 		Name:        n.NodeName(),
@@ -287,10 +281,10 @@ func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]geom.Rect
 			}
 		}
 		if rect, ok := boundsMap[ro]; ok {
-			s.Rect = rect
+			s.Rect = geom.Rect{Origin: snapshotPoint(rect.Origin), Size: snapshotSize(rect.Size)}
 		}
 		if frag := ro.Fragment(); frag != nil {
-			s.Fragment = i.snapshotFragment(frag, s.Rect.Origin)
+			s.Fragment = i.snapshotFragment(frag, boundsMap[ro].Origin)
 		}
 	}
 	for child := range dom.LayoutChildren(n) {
@@ -312,4 +306,9 @@ func formatBreakClass(c text.BreakClass) string {
 	default:
 		return "Unknown"
 	}
+}
+
+func snapshotPoint(p layout.Point) geom.Point { return geom.Point{X: int(p.X), Y: int(p.Y)} }
+func snapshotSize(s layout.Size) geom.Size {
+	return geom.Size{Width: int(s.Width), Height: int(s.Height)}
 }

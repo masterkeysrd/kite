@@ -103,32 +103,34 @@ func (e *Engine) resolveCursor() cursorRecord {
 		return cursorRecord{}
 	}
 
-	x, y, ok := cursor.FromTextFragment(box.Fragment(), offset)
+	x, y, ok := cursor.TextPosition(box.Fragment(), offset)
 	if !ok {
 		return cursorRecord{}
 	}
 
 	view := domViewProxy{e: e}
-	bounds, clip, found := view.GetScrolledAbsoluteBounds(box.LogicalNode())
+	bounds, clip, found := view.scrolledBounds(box.LogicalNode())
 	if !found {
 		return cursorRecord{}
 	}
 
-	origin, clip := box.Fragment().ChildViewport(bounds.Origin, clip)
-	pos := geom.Point{X: origin.X + x, Y: origin.Y + y}
+	pos, clip := box.Fragment().ChildViewport(bounds.Origin, clip)
+	pos.X += x
+	pos.Y += y
 	if clip.Size.Width > 0 && pos.X == clip.Origin.X+clip.Size.Width {
 		pos.X--
 	}
 
-	if !viewport.Contains(pos) || !clip.Contains(pos) {
+	cell := cellPoint(pos)
+	if !viewport.Contains(cell) || !clip.Contains(pos) {
 		return cursorRecord{}
 	}
 
 	appearance := host.ComputedStyle().Cursor
 	return cursorRecord{
 		Visible: true,
-		X:       pos.X,
-		Y:       pos.Y,
+		X:       cell.X,
+		Y:       cell.Y,
 		Shape:   mapCursorShape(appearance.Shape.UnwrapOr(style.CursorBlock)),
 		Color:   appearance.Color.UnwrapOr(style.TerminalDefault),
 	}

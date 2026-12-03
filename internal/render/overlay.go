@@ -2,22 +2,29 @@ package render
 
 import (
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
 // Overlay represents an anchored overlay render object.
 type Overlay struct {
 	Box
+	config dom.AnchoredOverlay
+	bounds func(dom.Node) (layout.Rect, bool)
 }
 
 var _ Object = (*Overlay)(nil)
+var _ layout.OverlayLever = (*Overlay)(nil)
 
-// NewOverlay creates a new Overlay render object.
-func NewOverlay(logicalNode dom.Node, target event.EventTarget) *Overlay {
-	o := &Overlay{}
-	o.Init(o, logicalNode, target)
-	// Overlays are usually block containers for their content
+// NewOverlay creates a render object that reads the current logical configuration at layout time.
+func NewOverlay(node dom.AnchoredOverlay, bounds func(dom.Node) (layout.Rect, bool)) *Overlay {
+	o := &Overlay{config: node, bounds: bounds}
+	o.Init(o, node, node.EventTarget())
 	o.SetComputedStyle(&style.Computed{Display: style.DisplayInlineBlock})
 	return o
 }
+
+func (o *Overlay) AnchorBounds() (layout.Rect, bool) { return o.bounds(o.config.Anchor()) }
+func (o *Overlay) Placement() geom.Placement         { return o.config.Placement() }
+func (o *Overlay) Flip() bool                        { return o.config.Flip() }

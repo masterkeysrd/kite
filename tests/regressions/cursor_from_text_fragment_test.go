@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/cursor"
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/layout/text"
 )
@@ -30,39 +29,39 @@ func cftTextFrag(clusters []text.Cluster) *layout.Fragment {
 		w += c.CellWidth
 	}
 	return &layout.Fragment{
-		Size: geom.Size{Width: w, Height: 1},
+		Size: layout.Sz(layout.Unit(w), 1),
 		Text: clusters,
 	}
 }
 
 func cftLineFrag(children ...*layout.Fragment) *layout.Fragment {
 	links := make([]layout.FragmentLink, len(children))
-	offsetX := 0
+	var offsetX layout.Unit
 	for i, c := range children {
 		links[i] = layout.FragmentLink{
-			Offset:   geom.Point{X: offsetX, Y: 0},
+			Offset:   layout.Pt(offsetX, 0),
 			Fragment: c,
 		}
 		offsetX += c.Size.Width
 	}
 	return &layout.Fragment{
-		Size:     geom.Size{Width: offsetX, Height: 1},
+		Size:     layout.Sz(offsetX, 1),
 		Children: links,
 	}
 }
 
 func cftRoot(lines ...*layout.Fragment) *layout.Fragment {
 	links := make([]layout.FragmentLink, len(lines))
-	offsetY := 0
+	var offsetY layout.Unit
 	for i, l := range lines {
 		links[i] = layout.FragmentLink{
-			Offset:   geom.Point{X: 0, Y: offsetY},
+			Offset:   layout.Pt(0, offsetY),
 			Fragment: l,
 		}
 		offsetY += l.Size.Height
 	}
 	return &layout.Fragment{
-		Size:     geom.Size{Width: 80, Height: offsetY},
+		Size:     layout.Sz(80, offsetY),
 		Children: links,
 	}
 }

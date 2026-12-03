@@ -1,9 +1,9 @@
-package layout
+package layout_test
 
 import (
 	"testing"
 
-	geometry "github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -38,15 +38,15 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			firstChild: c1,
 		}
 
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).
-			SetContainingSpace(geometry.Size{Width: 20, Height: 10}).
-			SetContainerSpace(geometry.Size{Width: 20, Height: 10}).
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).
+			SetContainingSpace(layout.Sz(20, 10)).
+			SetContainerSpace(layout.Sz(20, 10)).
 			SetIsFixedInlineSize(true).
 			SetIsFixedBlockSize(true).
 			ToConstraintSpace()
 
-		algo := GetAlgorithm(parent)
-		ctx := &Context{}
+		algo := layout.GetAlgorithm(parent)
+		ctx := &layout.Context{}
 		frag := algo.Layout(ctx, parent, space)
 
 		if frag.Size.Width != 20 || frag.Size.Height != 10 {
@@ -65,7 +65,7 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 		}
 
 		// Check offsets
-		expectedOffsets := []geometry.Point{
+		expectedOffsets := []layout.Point{
 			{X: 0, Y: 0}, {X: 10, Y: 0},
 			{X: 0, Y: 5}, {X: 10, Y: 5},
 		}
@@ -88,12 +88,12 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			firstChild: c1,
 		}
 
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).
-			SetContainerSpace(geometry.Size{Width: 100, Height: 100}).
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).
+			SetContainerSpace(layout.Sz(100, 100)).
 			ToConstraintSpace()
 
-		algo := GetAlgorithm(parent)
-		ctx := &Context{}
+		algo := layout.GetAlgorithm(parent)
+		ctx := &layout.Context{}
 		frag := algo.Layout(ctx, parent, space)
 
 		// Parent should expand to fit c1 (15x2)
@@ -118,12 +118,12 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			firstChild: c1,
 		}
 
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).
-			SetContainerSpace(geometry.Size{Width: 100, Height: 100}).
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).
+			SetContainerSpace(layout.Sz(100, 100)).
 			ToConstraintSpace()
 
-		algo := GetAlgorithm(parent)
-		ctx := &Context{}
+		algo := layout.GetAlgorithm(parent)
+		ctx := &layout.Context{}
 		frag := algo.Layout(ctx, parent, space)
 
 		// Width should be 5 + 2 + 5 = 12
@@ -144,11 +144,11 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 				Width:               style.Auto,
 			},
 		}
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 85, Height: 54}).
-			SetContainerSpace(geometry.Size{Width: 85, Height: 54}).
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(85, 54)).
+			SetContainerSpace(layout.Sz(85, 54)).
 			ToConstraintSpace()
-		algo := GetAlgorithm(parent)
-		frag := algo.Layout(&Context{}, parent, space)
+		algo := layout.GetAlgorithm(parent)
+		frag := algo.Layout(&layout.Context{}, parent, space)
 		if frag.Size.Width != 85 {
 			t.Errorf("expected width 85 (fill available), got %d", frag.Size.Width)
 		}
@@ -179,13 +179,13 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			firstChild: c1,
 		}
 
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-		algo := GetAlgorithm(parent)
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+		algo := layout.GetAlgorithm(parent)
 
 		// This should NOT panic or hang even if the child wants 100% of an indefinite height.
-		frag := algo.Layout(&Context{}, parent, space)
+		frag := algo.Layout(&layout.Context{}, parent, space)
 
-		// geometry.Size should be at least 0.
+		// Size should be at least 0.
 		if frag.Size.Height < 0 {
 			t.Errorf("expected non-negative height, got %d", frag.Size.Height)
 		}
@@ -211,9 +211,9 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			firstChild: c1,
 		}
 
-		space := NewConstraintSpaceBuilder(geometry.Size{Width: 40, Height: 10}).ToConstraintSpace()
-		algo := GetAlgorithm(parent)
-		frag := algo.Layout(&Context{}, parent, space)
+		space := layout.NewConstraintSpaceBuilder(layout.Sz(40, 10)).ToConstraintSpace()
+		algo := layout.GetAlgorithm(parent)
+		frag := algo.Layout(&layout.Context{}, parent, space)
 
 		// colWidths:
 		// 1: Fixed 10
@@ -224,8 +224,8 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 			t.Fatalf("expected 3 children, got %d", len(frag.Children))
 		}
 
-		widths := []int{10, 15, 15}
-		offsets := []int{0, 10, 25}
+		widths := []layout.Unit{10, 15, 15}
+		offsets := []layout.Unit{0, 10, 25}
 
 		for i, child := range frag.Children {
 			if child.Fragment.Size.Width != widths[i] {
@@ -261,8 +261,8 @@ func TestGridAlgorithm_ComputeMinMaxSizes(t *testing.T) {
 		firstChild: c1,
 	}
 
-	algo := &GridAlgorithm{}
-	ctx := &Context{}
+	algo := &layout.GridAlgorithm{}
+	ctx := &layout.Context{}
 	sizes := algo.ComputeMinMaxSizes(ctx, parent)
 
 	// Max should be 10 + 5 + 20 = 35
@@ -291,9 +291,9 @@ func TestGridAlgorithm_Rendering(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
-	ctx := &Context{}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
+	ctx := &layout.Context{}
 	frag := algo.Layout(ctx, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -313,7 +313,7 @@ func TestGridAlgorithm_Rendering(t *testing.T) {
 }
 
 func TestGridAlgorithm_ExplicitPlacement(t *testing.T) {
-	newNode := func(name string) *mockNode {
+	newNode := func(_ string) *mockNode {
 		return &mockNode{
 			style: &style.Computed{
 				Display: style.DisplayBlock,
@@ -337,9 +337,9 @@ func TestGridAlgorithm_ExplicitPlacement(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 30, Height: 20}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
-	ctx := &Context{}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(30, 20)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
+	ctx := &layout.Context{}
 	frag := algo.Layout(ctx, parent, space)
 
 	if len(frag.Children) != 1 {
@@ -352,5 +352,100 @@ func TestGridAlgorithm_ExplicitPlacement(t *testing.T) {
 	// Y = rowHeights[0] + rowGap = 5 + 1 = 6
 	if childFrag.Offset.X != 12 || childFrag.Offset.Y != 6 {
 		t.Errorf("expected child offset (12, 6), got %v", childFrag.Offset)
+	}
+}
+
+func BenchmarkGridLayout_10x10(b *testing.B) {
+	// Create a 10x10 grid with 100 items
+	var items []layout.Node
+	for range 100 {
+		items = append(items, &mockNode{
+			style: &style.Computed{
+				Display: style.DisplayBlock,
+				Width:   style.Percent(100),
+				Height:  style.Percent(100),
+			},
+		})
+	}
+
+	// Link siblings
+	for i := 0; i < len(items)-1; i++ {
+		items[i].(*mockNode).nextSibling = items[i+1]
+	}
+
+	parent := &mockNode{
+		style: &style.Computed{
+			Display:             style.DisplayGrid,
+			GridTemplateColumns: style.Repeat(10, style.Fr(1)),
+			Width:               style.Cells(100),
+			Height:              style.Auto,
+		},
+		firstChild: items[0],
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	ctx := &layout.Context{}
+
+	b.ResetTimer()
+	for b.Loop() {
+		// Clear cache manually to benchmark pure layout time
+		for _, item := range items {
+			mn := item.(*mockNode)
+			mn.cachedFragment = nil
+		}
+		parent.cachedFragment = nil
+
+		algo := layout.GetAlgorithm(parent)
+		_ = algo.Layout(ctx, parent, space)
+	}
+}
+
+func BenchmarkGridLayout_Complex(b *testing.B) {
+	// Create a complex grid with spanning items
+	var items []layout.Node
+	for i := range 20 {
+		item := &mockNode{
+			style: &style.Computed{
+				Display: style.DisplayBlock,
+				Width:   style.Percent(100),
+				Height:  style.Percent(100),
+			},
+		}
+		if i%5 == 0 {
+			item.style.GridColumn = style.GridPlacement{Span: 2}
+		}
+		items = append(items, item)
+	}
+
+	// Link siblings
+	for i := 0; i < len(items)-1; i++ {
+		items[i].(*mockNode).nextSibling = items[i+1]
+	}
+
+	parent := &mockNode{
+		style: &style.Computed{
+			Display:             style.DisplayGrid,
+			GridTemplateColumns: style.Repeat(4, style.Fr(1)),
+			GridColumnGap:       1,
+			GridRowGap:          1,
+			Width:               style.Cells(100),
+			Height:              style.Auto,
+		},
+		firstChild: items[0],
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	ctx := &layout.Context{}
+
+	b.ResetTimer()
+	for b.Loop() {
+		for _, item := range items {
+			mn := item.(*mockNode)
+			mn.cachedFragment = nil
+		}
+		parent.cachedFragment = nil
+
+		algo := layout.GetAlgorithm(parent)
+		_ = algo.Layout(ctx, parent, space)
 	}
 }

@@ -150,7 +150,7 @@ func main() {
 | UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`style`](style/) describes appearance and layout; [`event`](event/) defines input and propagation. |
 | Supporting tools | [`animation`](animation/) interpolates properties; [`promise`](promise/) represents async results; [`log`](log/) supports TUI-safe logging; [`testenv`](testenv/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
-**Internal pipeline packages** are implementation details, not application imports. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
+**Internal pipeline packages** are implementation details, not application imports. Public geometry uses the plain cell types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta (one quantum per terminal cell), and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
 
 ## 🧪 Headless Testing
 

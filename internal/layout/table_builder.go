@@ -11,6 +11,7 @@ import (
 // table layout algorithm. It handles section grouping, column matrix math,
 // and implicit border overlapping calculations.
 type TableFragmentBuilder struct {
+	overlap    Unit
 	node       Node
 	space      ConstraintSpace
 	boxBuilder *BoxFragmentBuilder
@@ -25,8 +26,8 @@ type TableFragmentBuilder struct {
 	grid          tableGrid
 	colMinMax     []MinMaxSizes
 	colPercent    []float32 // per-column percentage width hint; -1 means no hint
-	resolvedWidth int
-	colWidths     []int
+	resolvedWidth Unit
+	colWidths     []Unit
 
 	// Overlap tracking
 	lastRowBorderBottom bool
@@ -40,7 +41,7 @@ var tableBuilderPool = sync.Pool{
 			footers:    make([]Node, 0, 1),
 			colMinMax:  make([]MinMaxSizes, 0, 8),
 			colPercent: make([]float32, 0, 8),
-			colWidths:  make([]int, 0, 8),
+			colWidths:  make([]Unit, 0, 8),
 		}
 	},
 }
@@ -52,6 +53,7 @@ func AcquireTableFragmentBuilder(node Node, space ConstraintSpace) *TableFragmen
 
 	b := tableBuilderPool.Get().(*TableFragmentBuilder)
 	b.node = node
+	b.overlap = DefaultTUIMetrics().BorderOverlap
 	b.space = space
 	b.boxBuilder = AcquireBoxFragmentBuilder(node, space)
 
@@ -157,6 +159,7 @@ func (b *TableFragmentBuilder) Sections() []Node {
 // -- Grid Sizing --
 
 func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
+	b.overlap = ctx.metrics().overlap()
 	sections := b.Sections()
 
 	b.grid = b.buildTableGrid(sections)
@@ -219,7 +222,7 @@ func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 
 	if comp.Width.Kind() == style.KindCells {
 		if comp.MinWidth.Kind() == style.KindCells {
-			minW := comp.MinWidth.CellsValue()
+			minW := Unit(comp.MinWidth.CellsValue())
 			if minW > minMax.Min {
 				minMax.Min = minW
 				minMax.Max = max(minMax.Max, minW)
@@ -229,11 +232,11 @@ func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 	}
 
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
-	decor := ResolveDecorations(cell, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().decorations(cell, hasScrollbarX, hasScrollbarY)
 	chromeWidth := decor.Insets.Left + decor.Insets.Right
 
 	if comp.MinWidth.Kind() == style.KindCells {
-		minW := max(comp.MinWidth.CellsValue(), chromeWidth)
+		minW := max(Unit(comp.MinWidth.CellsValue()), chromeWidth)
 		minMax.Min = minW
 		minMax.Max = max(minMax.Max, minW)
 	} else if comp.MinWidth.Kind() == style.KindAuto && comp.OverflowX != style.OverflowVisible {
@@ -247,8 +250,8 @@ func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 func (b *TableFragmentBuilder) DistributeSpan(ctx *Context, cell Node, colIndex int, colSpan int) {
 	minMax := effectiveCellMinMax(ctx, cell)
 
-	currentMin := 0
-	currentMax := 0
+	var currentMin Unit
+	var currentMax Unit
 	for c := colIndex; c < colIndex+colSpan; c++ {
 		currentMin += b.colMinMax[c].Min
 		currentMax += b.colMinMax[c].Max
@@ -256,46 +259,34 @@ func (b *TableFragmentBuilder) DistributeSpan(ctx *Context, cell Node, colIndex 
 
 	if minMax.Min > currentMin {
 		extra := minMax.Min - currentMin
-		perCol := extra / colSpan
-		rem := extra % colSpan
-		for c := colIndex; c < colIndex+colSpan; c++ {
-			b.colMinMax[c].Min += perCol
-			if rem > 0 {
-				b.colMinMax[c].Min++
-				rem--
-			}
+		for i := range colSpan {
+			b.colMinMax[colIndex+i].Min += equalShare(extra, colSpan, i)
 		}
 	}
 
 	if minMax.Max > currentMax {
 		extra := minMax.Max - currentMax
-		perCol := extra / colSpan
-		rem := extra % colSpan
-		for c := colIndex; c < colIndex+colSpan; c++ {
-			b.colMinMax[c].Max += perCol
-			if rem > 0 {
-				b.colMinMax[c].Max++
-				rem--
-			}
+		for i := range colSpan {
+			b.colMinMax[colIndex+i].Max += equalShare(extra, colSpan, i)
 		}
 	}
 }
 
-func (b *TableFragmentBuilder) ResolveWidths(resolvedInlineSize int, parentDecorX int) {
+func (b *TableFragmentBuilder) ResolveWidths(resolvedInlineSize Unit, parentDecorX Unit) {
 	distributableWidth := max(0, resolvedInlineSize-parentDecorX)
 
 	// Add back the collapsed border widths so the distributable budget reflects
 	// the actual number of columns that the cells can fill.
 	for _, overlap := range b.grid.ColJunctionOverlap {
 		if overlap {
-			distributableWidth++
+			distributableWidth += b.overlap
 		}
 	}
 	if b.grid.LeftEdgeHasOverlap {
-		distributableWidth++
+		distributableWidth += b.overlap
 	}
 	if b.grid.RightEdgeHasOverlap {
-		distributableWidth++
+		distributableWidth += b.overlap
 	}
 
 	b.resolvedWidth = resolvedInlineSize
@@ -303,25 +294,25 @@ func (b *TableFragmentBuilder) ResolveWidths(resolvedInlineSize int, parentDecor
 	b.boxBuilder.SetInlineSize(resolvedInlineSize)
 }
 
-func (b *TableFragmentBuilder) SetBlockSize(size int) {
+func (b *TableFragmentBuilder) SetBlockSize(size Unit) {
 	b.boxBuilder.SetBlockSize(size)
 }
 
-func (b *TableFragmentBuilder) CurrentBlockOffset() int {
+func (b *TableFragmentBuilder) CurrentBlockOffset() Unit {
 	return b.boxBuilder.CurrentBlockOffset()
 }
 
-func (b *TableFragmentBuilder) AdvanceBlockOffset(amount int) {
+func (b *TableFragmentBuilder) AdvanceBlockOffset(amount Unit) {
 	b.boxBuilder.AdvanceBlockOffset(amount)
 }
 
 // -- Overlap Math & Layout --
 
 // AdjustRowOffset handles the -1 Y coordinate adjustment for intersecting row borders.
-func (b *TableFragmentBuilder) AdjustRowOffset(hasTopBorder, hasBottomBorder bool) int {
-	shift := 0
+func (b *TableFragmentBuilder) AdjustRowOffset(hasTopBorder, hasBottomBorder bool) Unit {
+	var shift Unit
 	if b.lastRowBorderBottom && hasTopBorder {
-		shift = -1
+		shift = -b.overlap
 	}
 	b.lastRowBorderBottom = hasBottomBorder
 	return shift
@@ -475,6 +466,9 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 	// cell whose rightmost column is j with a right border AND a cell whose
 	// leftmost column is j+1 with a left border (including cells spanning from
 	// earlier rows via RowSpan).
+	if b.overlap == 0 {
+		return grid
+	}
 	numRows := len(grid.Rows)
 	numCols := grid.NumCols
 	if numCols > 1 {
@@ -541,12 +535,12 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 //     max-content width — distributed proportionally by percentage weight.
 //  3. Equal fallback: when there are no grow columns the leftover is split equally,
 //     preserving the original behaviour for tables without percentage hints.
-func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, colPercent []float32, availableWidth int) []int {
+func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, colPercent []float32, availableWidth Unit) []Unit {
 	n := len(colMinMax)
-	widths := make([]int, n)
+	widths := make([]Unit, n)
 
-	totalMin := 0
-	totalMax := 0
+	var totalMin Unit
+	var totalMax Unit
 	for i, m := range colMinMax {
 		widths[i] = m.Min
 		totalMin += m.Min
@@ -566,8 +560,9 @@ func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, col
 		for i, m := range colMinMax {
 			maxDiff := m.Max - m.Min
 			if maxDiff > 0 && extra > 0 {
-				portion := int(math.Round(float64(totalExtra) * float64(maxDiff) / float64(contentPhase)))
-				added := min(portion, min(maxDiff, extra))
+				weighted := int64(totalExtra) * int64(maxDiff)
+				portion := Unit((weighted + int64(contentPhase)/2) / int64(contentPhase))
+				added := min(portion, maxDiff, extra)
 				widths[i] += added
 				extra -= added
 			}
@@ -607,7 +602,7 @@ func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, col
 		weight float64
 	}
 	var growCols []growEntry
-	totalWeight := 0.0
+	var totalWeight float64
 	for i, pct := range colPercent {
 		if pct < 0 {
 			continue
@@ -620,9 +615,9 @@ func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, col
 	}
 
 	if len(growCols) > 0 {
-		allocated := 0
+		var allocated Unit
 		for _, gc := range growCols {
-			portion := int(math.Round(float64(extra) * gc.weight / totalWeight))
+			portion := Unit(math.Round(float64(extra) * gc.weight / totalWeight))
 			widths[gc.idx] += portion
 			allocated += portion
 		}
@@ -639,18 +634,20 @@ func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, col
 }
 
 // distributeEqually adds extra cells to widths one per column in round-robin order.
-func (b *TableFragmentBuilder) distributeEqually(widths []int, extra int) {
+func (b *TableFragmentBuilder) distributeEqually(widths []Unit, extra Unit) {
 	n := len(widths)
 	if n == 0 {
 		return
 	}
-	perCol := extra / n
-	rem := extra % n
 	for i := range widths {
-		widths[i] += perCol
-		if rem > 0 {
-			widths[i]++
-			rem--
-		}
+		widths[i] += equalShare(extra, n, i)
 	}
+}
+
+func equalShare(extra Unit, count, index int) Unit {
+	share := extra / Unit(count)
+	if Unit(index) < extra%Unit(count) {
+		return share + 1
+	}
+	return share
 }

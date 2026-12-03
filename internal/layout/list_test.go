@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	geometry "github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -34,7 +34,7 @@ func TestListLayout_MarkerSynthesis(t *testing.T) {
 				ListStyleType: tt.styleType,
 			})
 
-			space := layout.NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
+			space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 			algo := &layout.ListAlgorithm{}
 			frag := algo.Layout(nil, node, space)
 
@@ -102,7 +102,7 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 		domNodes = append(domNodes, el)
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	for i, node := range nodes {
 		algo := &layout.ListAlgorithm{}
@@ -186,7 +186,7 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 	createItem(false) // Interrupter
 	_, i3 := createItem(true)
 
-	space := layout.NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	check := func(node layout.Node, expected string) {
 		algo := &layout.ListAlgorithm{}
@@ -224,12 +224,12 @@ func TestListLayout_MultiLineWrapping(t *testing.T) {
 	node.InsertChild(renderText, nil)
 
 	// Available width 10. Marker is 2. Content width is 8.
-	space := layout.NewConstraintSpaceBuilder(geometry.Size{Width: 10, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 100)).ToConstraintSpace()
 	algo := &layout.ListAlgorithm{}
 	frag := algo.Layout(nil, node, space)
 
 	// Marker should be at (0,0)
-	if frag.Children[0].Offset != (geometry.Point{X: 0, Y: 0}) {
+	if frag.Children[0].Offset != (layout.Pt(0, 0)) {
 		t.Errorf("expected marker at (0,0), got %v", frag.Children[0].Offset)
 	}
 
@@ -241,5 +241,130 @@ func TestListLayout_MultiLineWrapping(t *testing.T) {
 		if frag.Children[i].Fragment.Size.Width > 8 {
 			t.Errorf("line %d: expected width <= 8, got %d", i, frag.Children[i].Fragment.Size.Width)
 		}
+	}
+}
+
+func BenchmarkListAlgorithm_Ordinal(b *testing.B) {
+	count := 100
+	var nodes []layout.Node
+
+	for range count {
+		li := &mockNode{
+			style: &style.Computed{
+				Display:       style.DisplayListItem,
+				ListStyleType: style.ListStyleDecimal,
+			},
+		}
+		nodes = append(nodes, li)
+	}
+
+	// Link siblings to allow ordinal computation via previous siblings
+	var prev *mockNode
+	for _, n := range nodes {
+		curr := n.(*mockNode)
+		if prev != nil {
+			prev.nextSibling = curr
+		}
+		prev = curr
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 1000)).ToConstraintSpace()
+	ctx := &layout.Context{}
+
+	for b.Loop() {
+		lastNode := nodes[count-1].(*mockNode)
+		lastNode.cachedFragment = nil
+		algo := layout.GetAlgorithm(lastNode)
+		_ = algo.Layout(ctx, lastNode, space)
+	}
+}
+
+func BenchmarkListAlgorithm_FullList(b *testing.B) {
+	count := 100
+	var nodes []layout.Node
+
+	for range count {
+		li := &mockNode{
+			style: &style.Computed{
+				Display:       style.DisplayListItem,
+				ListStyleType: style.ListStyleDecimal,
+			},
+		}
+		nodes = append(nodes, li)
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 1000)).ToConstraintSpace()
+	ctx := &layout.Context{}
+
+	for b.Loop() {
+		for _, node := range nodes {
+			mn := node.(*mockNode)
+			mn.cachedFragment = nil
+			algo := layout.GetAlgorithm(node)
+			_ = algo.Layout(ctx, node, space)
+		}
+	}
+}
+
+func BenchmarkListAlgorithm_InlineChildren(b *testing.B) {
+	const count = 100
+	inlineStyle := &style.Computed{
+		Display: style.DisplayInline,
+		Width:   style.Cells(10),
+		Height:  style.Cells(1),
+	}
+
+	var nodes []layout.Node
+	for range count {
+		// Each list item has one inline child
+		child := &mockInlineNode{mockNode: mockNode{style: inlineStyle}}
+		li := &mockNode{
+			style: &style.Computed{
+				Display:       style.DisplayListItem,
+				ListStyleType: style.ListStyleDecimal,
+			},
+			firstChild: child,
+		}
+		nodes = append(nodes, li)
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 1000)).ToConstraintSpace()
+	ctx := &layout.Context{}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		for _, node := range nodes {
+			mn := node.(*mockNode)
+			mn.cachedFragment = nil
+			algo := layout.GetAlgorithm(node)
+			_ = algo.Layout(ctx, node, space)
+		}
+	}
+}
+
+func TestListCacheFollowsMarkerGap(t *testing.T) {
+	metrics := layout.DefaultTUIMetrics()
+	ctx := layout.Context{Metrics: &metrics}
+	item := scaleBox(style.DisplayListItem)
+	item.style.ListStyleType = style.ListStyleDisc
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	for _, tc := range []struct {
+		name string
+		gap  layout.Unit
+	}{{"initial gap", 1}, {"wider gap", 12}, {"no gap", 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			metrics.ListMarkerGap = tc.gap
+			frag := layout.GetAlgorithm(item).Layout(&ctx, item, space)
+			if len(frag.Children) != 1 {
+				t.Fatal("expected a marker fragment")
+			}
+			want := layout.Unit(text.NewShaper(0).MeasureRun("•")) + tc.gap
+			if got := frag.Children[0].Fragment.Size.Width; got != want {
+				t.Errorf("marker column width = %d; want %d", got, want)
+			}
+			if got := layout.IntrinsicMinMaxSizes(&ctx, item).Min; got != want {
+				t.Errorf("intrinsic width = %d; want %d", got, want)
+			}
+		})
 	}
 }

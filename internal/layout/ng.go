@@ -4,23 +4,23 @@ import (
 	"math"
 	"slices"
 
-	geometry "github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
 // InfiniteBlockSize is the height used when probing a node's intrinsic block
 // size. It represents an unconstrained vertical axis: the node should size to
-// its content, not to the available height. math.MaxInt32/2 avoids overflow
+// its content, not to the available height. The sentinel leaves headroom
 // when arithmetic is performed on top of it.
-const InfiniteBlockSize = math.MaxInt32 / 2
+const InfiniteBlockSize Unit = math.MaxInt32 / 4
 
 // Fragment represents the immutable output of a layout algorithm.
 // Once created, a Fragment's fields must never be modified. This immutability
 // allows fragments to be cached and reused across layout passes.
 type Fragment struct {
-	// Size is the computed physical dimensions of this fragment in terminal cells.
-	Size geometry.Size
+	metrics *LayoutMetrics
+	// Size is the computed physical dimensions of this fragment in layout quanta.
+	Size Size
 
 	// Node is the layout node that generated this fragment.
 	Node Node
@@ -56,7 +56,7 @@ type BreakToken struct {
 // allowing the exact same Fragment to be reused in different positions.
 type FragmentLink struct {
 	// Offset is the physical position of the child relative to the parent fragment's origin.
-	Offset geometry.Point
+	Offset Point
 
 	// Fragment is the immutable child fragment.
 	Fragment *Fragment
@@ -76,15 +76,15 @@ type FragmentLink struct {
 //     outer size for algorithms that require it (e.g. intrinsic sizing, positioning).
 type ConstraintSpace struct {
 	// AvailableSize is the ideal size the node should consume, provided by the parent.
-	AvailableSize geometry.Size
+	AvailableSize Size
 
 	// ContainingSpace is the parent's resolved border-box dimensions.
-	ContainingSpace geometry.Size
+	ContainingSpace Size
 
 	// ContainerSpace is the parent's content-box dimensions
 	// (ContainingSpace minus border minus padding).
 	// KindPercent resolution and per-child AvailableSize derive from this field.
-	ContainerSpace geometry.Size
+	ContainerSpace Size
 
 	// IsFixedInlineSize indicates the inline size (width) is pre-determined.
 	IsFixedInlineSize bool
@@ -98,7 +98,7 @@ type ConstraintSpace struct {
 
 // MinMaxSizes represents the intrinsic minimum and maximum widths of a node.
 type MinMaxSizes struct {
-	Min, Max int
+	Min, Max Unit
 }
 
 // ResolvedDecorations contains the computed sizes and visibility flags for an
@@ -106,7 +106,7 @@ type MinMaxSizes struct {
 type ResolvedDecorations struct {
 	// Insets is the total space consumed by decorations on each side.
 	// This is the sum of Border + Padding + (if present) Scrollbar.
-	Insets style.EdgeValues[int]
+	Insets Edges
 
 	// HasScrollbarX indicates if a horizontal scrollbar is active.
 	HasScrollbarX bool
@@ -117,12 +117,15 @@ type ResolvedDecorations struct {
 // ResolveDecorations computes the decoration sizes for a node based on its style
 // and whether scrollbars have been requested/forced by the layout algorithm.
 func ResolveDecorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
+	return DefaultTUIMetrics().decorations(node, scrollX, scrollY)
+}
+func (m LayoutMetrics) decorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
 	s := node.Style()
-	bw := s.Border.Widths()
-	p := s.Padding
+	bw := edges(s.Border.Widths())
+	p := edges(s.Padding)
 
 	res := ResolvedDecorations{
-		Insets: style.EdgeValues[int]{
+		Insets: Edges{
 			Top:    bw.Top + p.Top,
 			Right:  bw.Right + p.Right,
 			Bottom: bw.Bottom + p.Bottom,
@@ -133,10 +136,10 @@ func ResolveDecorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
 	}
 
 	if scrollX {
-		res.Insets.Bottom++
+		res.Insets.Bottom += m.ScrollbarHeight
 	}
 	if scrollY {
-		res.Insets.Right++
+		res.Insets.Right += m.ScrollbarWidth
 	}
 
 	return res
@@ -153,8 +156,8 @@ func ShouldReserveScrollbar(s *style.Computed) (x, y bool) {
 
 // ViewportSize returns the available content area for a fragment of the given
 // outer size, accounting for decorations.
-func (d ResolvedDecorations) ViewportSize(outer geometry.Size) geometry.Size {
-	return geometry.Size{
+func (d ResolvedDecorations) ViewportSize(outer Size) Size {
+	return Size{
 		Width:  max(0, outer.Width-d.Insets.Left-d.Insets.Right),
 		Height: max(0, outer.Height-d.Insets.Top-d.Insets.Bottom),
 	}
@@ -167,13 +170,13 @@ func (m *MinMaxSizes) Encompass(other MinMaxSizes) {
 }
 
 // EncompassSize expands the min/max bounds to fit an explicit value.
-func (m *MinMaxSizes) EncompassSize(value int) {
+func (m *MinMaxSizes) EncompassSize(value Unit) {
 	m.Min = max(m.Min, value)
 	m.Max = max(m.Max, value)
 }
 
 // Constrain caps the boundaries (min/max) to a specific value.
-func (m MinMaxSizes) Constrain(value int) MinMaxSizes {
+func (m MinMaxSizes) Constrain(value Unit) MinMaxSizes {
 	return MinMaxSizes{
 		Min: min(m.Min, value),
 		Max: min(m.Max, value),
@@ -181,7 +184,7 @@ func (m MinMaxSizes) Constrain(value int) MinMaxSizes {
 }
 
 // Add shifts both min and max sizes simultaneously.
-func (m MinMaxSizes) Add(value int) MinMaxSizes {
+func (m MinMaxSizes) Add(value Unit) MinMaxSizes {
 	return MinMaxSizes{
 		Min: m.Min + value,
 		Max: m.Max + value,
@@ -189,7 +192,7 @@ func (m MinMaxSizes) Add(value int) MinMaxSizes {
 }
 
 // Subtract shifts both min and max sizes simultaneously.
-func (m MinMaxSizes) Subtract(value int) MinMaxSizes {
+func (m MinMaxSizes) Subtract(value Unit) MinMaxSizes {
 	return MinMaxSizes{
 		Min: max(0, m.Min-value),
 		Max: max(0, m.Max-value),
@@ -224,7 +227,7 @@ func NewAlgorithm(node Node, space ConstraintSpace) Algorithm {
 
 // GetAlgorithm returns the appropriate layout algorithm for the given node.
 func GetAlgorithm(node Node) Algorithm {
-	if _, ok := node.LogicalNode().(OverlayLever); ok {
+	if _, ok := node.(OverlayLever); ok {
 		return overlayAlgo
 	}
 	comp := node.Style()
@@ -270,7 +273,7 @@ func (a *NoneAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 // IntrinsicMinMaxSizes computes the intrinsic min/max widths for a node by selecting
 // the correct algorithm based on its display style.
 func IntrinsicMinMaxSizes(ctx *Context, node Node) MinMaxSizes {
-	if sizes, ok := node.CachedMinMaxSizes(); ok {
+	if sizes, ok := node.CachedMinMaxSizes(ctx.metrics()); ok {
 		return sizes
 	}
 	return GetAlgorithm(node).ComputeMinMaxSizes(ctx, node)
@@ -278,9 +281,9 @@ func IntrinsicMinMaxSizes(ctx *Context, node Node) MinMaxSizes {
 
 // IntrinsicBlockSize returns the intrinsic block size (height) of a node given an
 // available inline size (width).
-func IntrinsicBlockSize(ctx *Context, node Node, availableWidth int) int {
+func IntrinsicBlockSize(ctx *Context, node Node, availableWidth Unit) Unit {
 	if node != nil {
-		if height, ok := node.CachedBlockSize(availableWidth); ok {
+		if height, ok := node.CachedBlockSize(ctx.metrics(), availableWidth); ok {
 			return height
 		}
 	}
@@ -290,7 +293,7 @@ func IntrinsicBlockSize(ctx *Context, node Node, availableWidth int) int {
 	// Without this, a child with width:100% would resolve to 0 (ContainerSpace.Width=0),
 	// causing the IFC to place each character on its own line and return a wildly
 	// inflated block height.
-	probeSize := geometry.Size{Width: availableWidth, Height: InfiniteBlockSize}
+	probeSize := Size{Width: availableWidth, Height: InfiniteBlockSize}
 	space := NewConstraintSpaceBuilder(probeSize).
 		SetContainerSpace(probeSize).
 		SetContainingSpace(probeSize).
@@ -298,7 +301,7 @@ func IntrinsicBlockSize(ctx *Context, node Node, availableWidth int) int {
 	height := GetAlgorithm(node).Layout(ctx, node, space).Size.Height
 
 	if node != nil {
-		node.SetCachedBlockSize(availableWidth, height)
+		node.SetCachedBlockSize(ctx.metrics(), availableWidth, height)
 	}
 	return height
 }
@@ -306,12 +309,12 @@ func IntrinsicBlockSize(ctx *Context, node Node, availableWidth int) int {
 // AbsoluteBounds traverses the fragment tree starting at root and computes the absolute
 // bounding rectangle of the target node. Returns the rect and true if found, or a zero
 // rect and false if the node is not present in the tree.
-func AbsoluteBounds(root *Fragment, target Node) (geometry.Rect, bool) {
+func AbsoluteBounds(root *Fragment, target Node) (Rect, bool) {
 	if root == nil {
-		return geometry.Rect{}, false
+		return Rect{}, false
 	}
 	if root.Node == target {
-		return geometry.Rect{Origin: geometry.Point{X: 0, Y: 0}, Size: root.Size}, true
+		return Rect{Origin: Point{X: 0, Y: 0}, Size: root.Size}, true
 	}
 	for _, childLink := range root.Children {
 		if rect, found := AbsoluteBounds(childLink.Fragment, target); found {
@@ -321,7 +324,7 @@ func AbsoluteBounds(root *Fragment, target Node) (geometry.Rect, bool) {
 			return rect, true
 		}
 	}
-	return geometry.Rect{}, false
+	return Rect{}, false
 }
 
 // ScrolledAbsoluteBounds returns the absolute bounding box of target, shifted
@@ -332,33 +335,33 @@ func AbsoluteBounds(root *Fragment, target Node) (geometry.Rect, bool) {
 //   - clip: the absolute content-box clip rectangle of the nearest clipping
 //     ancestor (intersected with all further clipping ancestors).
 //   - found: true if target was found in the subtree.
-func ScrolledAbsoluteBounds(root *Fragment, target Node) (rect geometry.Rect, clip geometry.Rect, found bool) {
-	return scrolledAbsoluteBounds(root, target, geometry.Point{X: 0, Y: 0}, InfiniteRect(), nil)
+func ScrolledAbsoluteBounds(root *Fragment, target Node) (rect Rect, clip Rect, found bool) {
+	return scrolledAbsoluteBounds(root, target, Point{X: 0, Y: 0}, InfiniteRect(), nil)
 }
 
-func ScrolledAbsoluteBoundsPath(root *Fragment, target Node, path []Node) (rect geometry.Rect, clip geometry.Rect, found bool) {
-	return scrolledAbsoluteBounds(root, target, geometry.Point{X: 0, Y: 0}, InfiniteRect(), path)
+func ScrolledAbsoluteBoundsPath(root *Fragment, target Node, path []Node) (rect Rect, clip Rect, found bool) {
+	return scrolledAbsoluteBounds(root, target, Point{X: 0, Y: 0}, InfiniteRect(), path)
 }
 
 type scrollableElement interface {
 	Scroll() (x, y int)
 }
 
-func scrolledAbsoluteBounds(frag *Fragment, target Node, origin geometry.Point, currentClip geometry.Rect, path []Node) (geometry.Rect, geometry.Rect, bool) {
+func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentClip Rect, path []Node) (Rect, Rect, bool) {
 	if frag == nil {
-		return geometry.Rect{}, geometry.Rect{}, false
+		return Rect{}, Rect{}, false
 	}
 
 	// 1. If this is the target, we found it.
 	if frag.Node == target {
-		return geometry.Rect{Origin: origin, Size: frag.Size}, currentClip, true
+		return Rect{Origin: origin, Size: frag.Size}, currentClip, true
 	}
 
 	// Pruning check: only recurse if frag.Node is in the path.
 	if len(path) > 0 && frag.Node != nil {
 		inPath := slices.Contains(path, frag.Node)
 		if !inPath {
-			return geometry.Rect{}, geometry.Rect{}, false
+			return Rect{}, Rect{}, false
 		}
 	}
 
@@ -366,7 +369,7 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin geometry.Point, 
 
 	// 4. Recurse.
 	for _, childLink := range frag.Children {
-		childOrigin := geometry.Point{
+		childOrigin := Point{
 			X: childBase.X + childLink.Offset.X,
 			Y: childBase.Y + childLink.Offset.Y,
 		}
@@ -375,31 +378,31 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin geometry.Point, 
 		}
 	}
 
-	return geometry.Rect{}, geometry.Rect{}, false
+	return Rect{}, Rect{}, false
 }
 
 // ChildViewport returns the scrolled origin and clip for a fragment's children.
-func (frag *Fragment) ChildViewport(origin geometry.Point, currentClip geometry.Rect) (geometry.Point, geometry.Rect) {
+func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 	newClip := currentClip
-	scrollX, scrollY := 0, 0
+	var scrollX, scrollY Unit
 
-	if frag.Node != nil && frag.Node.Style() != nil {
-		s := frag.Node.Style()
+	if f.Node != nil && f.Node.Style() != nil {
+		s := f.Node.Style()
 		clipX := s.OverflowX != style.OverflowVisible
 		clipY := s.OverflowY != style.OverflowVisible
 
 		if clipX || clipY {
-			bw := s.Border.Widths()
-			pad := s.Padding
+			bw := edges(s.Border.Widths())
+			pad := edges(s.Padding)
 			insetLeft := bw.Left + pad.Left
 			insetTop := bw.Top + pad.Top
 			insetRight := bw.Right + pad.Right
 			insetBottom := bw.Bottom + pad.Bottom
 
-			var fragClip geometry.Rect
+			var fragClip Rect
 			if clipX {
 				fragClip.Origin.X = origin.X + insetLeft
-				fragClip.Size.Width = max(0, frag.Size.Width-insetLeft-insetRight)
+				fragClip.Size.Width = max(0, f.Size.Width-insetLeft-insetRight)
 			} else {
 				fragClip.Origin.X = currentClip.Origin.X
 				fragClip.Size.Width = currentClip.Size.Width
@@ -407,7 +410,7 @@ func (frag *Fragment) ChildViewport(origin geometry.Point, currentClip geometry.
 
 			if clipY {
 				fragClip.Origin.Y = origin.Y + insetTop
-				fragClip.Size.Height = max(0, frag.Size.Height-insetTop-insetBottom)
+				fragClip.Size.Height = max(0, f.Size.Height-insetTop-insetBottom)
 			} else {
 				fragClip.Origin.Y = currentClip.Origin.Y
 				fragClip.Size.Height = currentClip.Size.Height
@@ -421,12 +424,12 @@ func (frag *Fragment) ChildViewport(origin geometry.Point, currentClip geometry.
 		isScrollX := s.OverflowX == style.OverflowScroll || s.OverflowX == style.OverflowAuto || s.OverflowX == style.OverflowHidden || s.OverflowX == style.OverflowClip
 		isScrollY := s.OverflowY == style.OverflowScroll || s.OverflowY == style.OverflowAuto || s.OverflowY == style.OverflowHidden || s.OverflowY == style.OverflowClip
 
-		if (isScrollX || isScrollY) && frag.Node.LogicalNode() != nil {
-			if el, ok := frag.Node.LogicalNode().(scrollableElement); ok {
+		if (isScrollX || isScrollY) && f.Node.LogicalNode() != nil {
+			if el, ok := f.Node.LogicalNode().(scrollableElement); ok {
 				rawX, rawY := el.Scroll()
-				maxSX, maxSY := MaxScroll(frag)
-				scrollX = max(0, min(rawX, maxSX))
-				scrollY = max(0, min(rawY, maxSY))
+				maxSX, maxSY := MaxScroll(f)
+				scrollX = Unit(max(0, min(rawX, int(maxSX))))
+				scrollY = Unit(max(0, min(rawY, int(maxSY))))
 			}
 		}
 	}
@@ -438,16 +441,16 @@ func (frag *Fragment) ChildViewport(origin geometry.Point, currentClip geometry.
 
 // MaxScroll calculates the maximum horizontal and vertical scroll offsets
 // for a fragment, clamped to its content extent.
-func MaxScroll(frag *Fragment) (x, y int) {
+func MaxScroll(frag *Fragment) (x, y Unit) {
 	if frag == nil || frag.Node == nil || frag.Node.Style() == nil {
 		return 0, 0
 	}
 
-	decor := ResolveDecorations(frag.Node, frag.HasScrollbarX, frag.HasScrollbarY)
+	decor := frag.layoutMetrics().decorations(frag.Node, frag.HasScrollbarX, frag.HasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
 	// Content extent (union of child fragments).
-	extentW, extentH := 0, 0
+	var extentW, extentH Unit
 	for _, childLink := range frag.Children {
 		extentW = max(extentW, childLink.Offset.X+childLink.Fragment.Size.Width-decor.Insets.Left)
 		extentH = max(extentH, childLink.Offset.Y+childLink.Fragment.Size.Height-decor.Insets.Top)
@@ -472,9 +475,42 @@ func MaxScroll(frag *Fragment) (x, y int) {
 			canWrap = comp.WhiteSpace == style.WhiteSpaceNormal || comp.WhiteSpace == style.WhiteSpacePreWrap
 		}
 		if !canWrap || extentW > viewport.Width {
-			maxSX++
+			maxSX += frag.layoutMetrics().CaretWidth
 		}
 	}
 
 	return maxSX, maxSY
+}
+
+func (f *Fragment) layoutMetrics() LayoutMetrics {
+	if f.metrics == nil {
+		return DefaultTUIMetrics()
+	}
+	return *f.metrics
+}
+func (c *Context) cachedLayout(node Node, space ConstraintSpace) *Fragment {
+	frag := node.CachedLayout(space)
+	if frag != nil && frag.layoutMetrics() == c.metrics() {
+		return frag
+	}
+	return nil
+}
+func (c *Context) storeLayout(node Node, space ConstraintSpace, frag *Fragment) {
+	if c != nil && c.Metrics != nil {
+		metrics := *c.Metrics
+		frag.metrics = &metrics
+	}
+	node.SetCachedLayout(space, frag)
+}
+
+func (f *Fragment) ScrollbarSize() Size {
+	metrics := f.layoutMetrics()
+	var size Size
+	if f.HasScrollbarY {
+		size.Width = metrics.ScrollbarWidth
+	}
+	if f.HasScrollbarX {
+		size.Height = metrics.ScrollbarHeight
+	}
+	return size
 }

@@ -63,19 +63,19 @@ type Node interface {
 	SetCachedLayout(space ConstraintSpace, frag *Fragment)
 
 	// CachedMinMaxSizes returns the intrinsic minimum and maximum sizes if they are still valid.
-	CachedMinMaxSizes() (MinMaxSizes, bool)
+	CachedMinMaxSizes(metrics LayoutMetrics) (MinMaxSizes, bool)
 
 	// SetCachedMinMaxSizes stores the computed intrinsic minimum and maximum sizes.
-	SetCachedMinMaxSizes(sizes MinMaxSizes)
+	SetCachedMinMaxSizes(metrics LayoutMetrics, sizes MinMaxSizes)
 
 	// CachedBlockSize returns the intrinsic block size (height) for a given inline size (width).
-	CachedBlockSize(width int) (int, bool)
+	CachedBlockSize(metrics LayoutMetrics, width Unit) (Unit, bool)
 
 	// SetCachedBlockSize stores the computed intrinsic block size for a given inline size.
-	SetCachedBlockSize(width, height int)
+	SetCachedBlockSize(metrics LayoutMetrics, width, height Unit)
 
 	// SetOffset updates the physical offset of this node.
-	SetOffset(geom.Point)
+	SetOffset(Point)
 
 	// IsAnonymous reports whether this node is a virtual layout-only node
 	// (like flex's AnonymousBlock) that should trigger shrink-wrap for auto width.
@@ -121,7 +121,7 @@ func IsInlineLevel(node Node) bool {
 }
 
 type OverlayLever interface {
-	Anchor() dom.Node
+	AnchorBounds() (Rect, bool)
 	Placement() geom.Placement
 	Flip() bool
 }

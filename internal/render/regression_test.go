@@ -189,7 +189,7 @@ func TestRegression_ListNoChildrenNoCrash(t *testing.T) {
 		ListStyleType: style.ListStyleDisc,
 	})
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 100, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(node)
 
 	// Should not crash

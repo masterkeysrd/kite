@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/dom"
-	geometry "github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -80,16 +79,18 @@ func (a *AnonymousBlock) SetCachedLayout(space ConstraintSpace, frag *Fragment) 
 	a.cachedSpace = space
 }
 
-func (a *AnonymousBlock) CachedMinMaxSizes() (MinMaxSizes, bool) {
+func (a *AnonymousBlock) CachedMinMaxSizes(metrics LayoutMetrics) (MinMaxSizes, bool) {
 	return MinMaxSizes{}, false
 }
 
-func (a *AnonymousBlock) SetCachedMinMaxSizes(sizes MinMaxSizes) {}
+func (a *AnonymousBlock) SetCachedMinMaxSizes(metrics LayoutMetrics, sizes MinMaxSizes) {}
 
-func (a *AnonymousBlock) CachedBlockSize(width int) (int, bool) { return 0, false }
-func (a *AnonymousBlock) SetCachedBlockSize(width, height int)  {}
+func (a *AnonymousBlock) CachedBlockSize(metrics LayoutMetrics, width Unit) (Unit, bool) {
+	return 0, false
+}
+func (a *AnonymousBlock) SetCachedBlockSize(metrics LayoutMetrics, width, height Unit) {}
 
-func (a *AnonymousBlock) SetOffset(p geometry.Point) {}
+func (a *AnonymousBlock) SetOffset(p Point) {}
 
 func (a *AnonymousBlock) IsAnonymous() bool {
 	return true
@@ -107,21 +108,21 @@ func (a *AnonymousBlock) ComputeMinMaxSizes(ctx *Context) MinMaxSizes {
 
 // ComputeMinMaxSizes calculates the intrinsic minimum and maximum sizes of the node.
 func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes {
-	if sizes, ok := node.CachedMinMaxSizes(); ok {
+	if sizes, ok := node.CachedMinMaxSizes(ctx.metrics()); ok {
 		return sizes
 	}
 	defer ctx.Begin("Layout(Flex):ComputeMinMaxSizes")()
 
 	comp := node.Style()
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
-	decor := ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
 
 	gap := comp.Gap
 
 	if comp.Width.Kind() == style.KindCells {
-		val := comp.Width.CellsValue()
+		val := Unit(comp.Width.CellsValue())
 		result := MinMaxSizes{Min: val, Max: val}
-		node.SetCachedMinMaxSizes(result)
+		node.SetCachedMinMaxSizes(ctx.metrics(), result)
 		return result
 	}
 
@@ -135,13 +136,13 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 		// Row: Max = sum(child.max) + gaps.
 		// Min depends on wrapping: if wrapping is on, Min is max(child.min).
 		// If wrapping is off, Min is sum(child.min) + gaps.
-		totalMin := 0
-		maxChildMin := 0
-		totalMax := 0
+		var totalMin Unit
+		var maxChildMin Unit
+		var totalMax Unit
 		count := 0
 		for _, item := range items {
 			childMinMax := IntrinsicMinMaxSizes(ctx, item.Node)
-			childMargin := item.Node.Style().Margin
+			childMargin := edges(item.Node.Style().Margin)
 			childMin := childMinMax.Min + childMargin.Left + childMargin.Right
 			childMax := childMinMax.Max + childMargin.Left + childMargin.Right
 
@@ -151,8 +152,8 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 			count++
 		}
 		if count > 1 {
-			totalMin += gap.Column * (count - 1)
-			totalMax += gap.Column * (count - 1)
+			totalMin += gapExtent(Unit(gap.Column), count-1)
+			totalMax += gapExtent(Unit(gap.Column), count-1)
 		}
 
 		if comp.FlexWrap == style.FlexWrapOn {
@@ -162,11 +163,11 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 		}
 	} else {
 		// Column: Min = max(child.min), Max = max(child.max)
-		maxMin := 0
-		maxMax := 0
+		var maxMin Unit
+		var maxMax Unit
 		for _, item := range items {
 			childMinMax := IntrinsicMinMaxSizes(ctx, item.Node)
-			childMargin := item.Node.Style().Margin
+			childMargin := edges(item.Node.Style().Margin)
 			maxMin = max(maxMin, childMinMax.Min+childMargin.Left+childMargin.Right)
 			maxMax = max(maxMax, childMinMax.Max+childMargin.Left+childMargin.Right)
 		}
@@ -174,13 +175,13 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	}
 
 	result = result.Add(decor.Insets.Left + decor.Insets.Right)
-	node.SetCachedMinMaxSizes(result)
+	node.SetCachedMinMaxSizes(ctx.metrics(), result)
 	return result
 }
 
 // Layout executes the flex layout algorithm and returns an immutable Fragment.
 func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *Fragment {
-	if cached := node.CachedLayout(space); cached != nil {
+	if cached := ctx.cachedLayout(node, space); cached != nil {
 		return cached
 	}
 	defer ctx.Begin("Layout(Flex)")()
@@ -193,7 +194,7 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	frag, contentSize := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
 	// 2. Check for Auto Scrollbars
-	decor := ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
 	needY := !hasScrollbarY && comp.Scrollbar.Y.UnwrapOr(false) && comp.OverflowY == style.OverflowAuto && contentSize.Height > viewport.Height
@@ -203,14 +204,14 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
 	}
 
-	node.SetCachedLayout(space, frag)
+	ctx.storeLayout(node, space, frag)
 	return frag
 }
 
-func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, geometry.Size) {
+func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, Size) {
 	comp := node.Style()
 	geom := flexGeometry{direction: comp.FlexDirection}
-	decor := ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
 
 	// 1. Resolve Container Main/Cross Sizes
 	var minMax MinMaxSizes
@@ -222,9 +223,9 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	if !space.IsFixedInlineSize {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedWidth = int(float32(space.ContainerSpace.Width)*comp.Width.PercentValue()/100.0 + 0.5)
+			resolvedWidth = space.ContainerSpace.Width.roundedPercent(comp.Width.PercentValue())
 		case style.KindCells:
-			resolvedWidth = comp.Width.CellsValue()
+			resolvedWidth = Unit(comp.Width.CellsValue())
 		case style.KindContent:
 			resolvedWidth = min(minMax.Max, space.AvailableSize.Width)
 		case style.KindAuto:
@@ -243,10 +244,10 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		switch comp.Height.Kind() {
 		case style.KindPercent:
 			if space.ContainerSpace.Height < InfiniteBlockSize {
-				resolvedHeight = int(float32(space.ContainerSpace.Height)*comp.Height.PercentValue()/100.0 + 0.5)
+				resolvedHeight = space.ContainerSpace.Height.roundedPercent(comp.Height.PercentValue())
 			}
 		case style.KindCells:
-			resolvedHeight = comp.Height.CellsValue()
+			resolvedHeight = Unit(comp.Height.CellsValue())
 		case style.KindAuto:
 			// Resolve this later from lines if it's auto.
 		case style.KindContent:
@@ -266,11 +267,11 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	}
 
 	// 2. Prepare Items & Instantiate Builder
-	mainGap := comp.Gap.Column
-	crossGap := comp.Gap.Row
+	mainGap := Unit(comp.Gap.Column)
+	crossGap := Unit(comp.Gap.Row)
 	if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
-		mainGap = comp.Gap.Row
-		crossGap = comp.Gap.Column
+		mainGap = Unit(comp.Gap.Row)
+		crossGap = Unit(comp.Gap.Column)
 	}
 
 	builder := AcquireFlexLineBuilder(geom, mainGap, crossGap)
@@ -280,16 +281,16 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 	for _, item := range items {
 		childStyle := item.Node.Style()
-		childMargin := childStyle.Margin
+		childMargin := edges(childStyle.Margin)
 
-		var baseSize, minSize, maxSize int
+		var baseSize, minSize, maxSize Unit
 
-		// 1. Resolve Flex Basis (Main geometry.Size)
+		// 1. Resolve Flex Basis (Main Size)
 		basis := childStyle.Flex.Basis
 		if basis.Kind() == style.KindCells {
-			baseSize = basis.CellsValue()
+			baseSize = Unit(basis.CellsValue())
 		} else if basis.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-			baseSize = int(float32(contentMainSize)*basis.PercentValue()/100.0 + 0.5)
+			baseSize = contentMainSize.roundedPercent(basis.PercentValue())
 		} else if basis.Kind() == style.KindContent {
 			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
 				baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
@@ -300,17 +301,17 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 			// Auto: Use width/height property
 			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
 				if childStyle.Width.Kind() == style.KindCells {
-					baseSize = childStyle.Width.CellsValue()
+					baseSize = Unit(childStyle.Width.CellsValue())
 				} else if childStyle.Width.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-					baseSize = int(float32(contentMainSize)*childStyle.Width.PercentValue()/100.0 + 0.5)
+					baseSize = contentMainSize.roundedPercent(childStyle.Width.PercentValue())
 				} else {
 					baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
 				}
 			} else {
 				if childStyle.Height.Kind() == style.KindCells {
-					baseSize = childStyle.Height.CellsValue()
+					baseSize = Unit(childStyle.Height.CellsValue())
 				} else if childStyle.Height.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-					baseSize = int(float32(contentMainSize)*childStyle.Height.PercentValue()/100.0 + 0.5)
+					baseSize = contentMainSize.roundedPercent(childStyle.Height.PercentValue())
 				} else {
 					probeWidth := contentCrossSizeForItems
 					if comp.AlignItems != style.AlignStretch && childStyle.Width.Kind() == style.KindAuto {
@@ -333,11 +334,11 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 					minSize = IntrinsicMinMaxSizes(ctx, item.Node).Min + childMargin.Left + childMargin.Right
 				}
 			} else if childStyle.MinWidth.Kind() == style.KindCells {
-				minSize = childStyle.MinWidth.CellsValue() + childMargin.Left + childMargin.Right
+				minSize = Unit(childStyle.MinWidth.CellsValue()) + childMargin.Left + childMargin.Right
 			}
 
 			if childStyle.MaxWidth.Kind() == style.KindCells {
-				maxSize = childStyle.MaxWidth.CellsValue() + childMargin.Left + childMargin.Right
+				maxSize = Unit(childStyle.MaxWidth.CellsValue()) + childMargin.Left + childMargin.Right
 			}
 		} else {
 			baseSize += childMargin.Top + childMargin.Bottom
@@ -350,11 +351,11 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 					minSize = IntrinsicBlockSize(ctx, item.Node, contentCrossSizeForItems) + childMargin.Top + childMargin.Bottom
 				}
 			} else if childStyle.MinHeight.Kind() == style.KindCells {
-				minSize = childStyle.MinHeight.CellsValue() + childMargin.Top + childMargin.Bottom
+				minSize = Unit(childStyle.MinHeight.CellsValue()) + childMargin.Top + childMargin.Bottom
 			}
 
 			if childStyle.MaxHeight.Kind() == style.KindCells {
-				maxSize = childStyle.MaxHeight.CellsValue() + childMargin.Top + childMargin.Bottom
+				maxSize = Unit(childStyle.MaxHeight.CellsValue()) + childMargin.Top + childMargin.Bottom
 			}
 		}
 
@@ -403,16 +404,16 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	}
 
 	// 5. Measure Final Dimensions
-	totalMaxLineMain := 0
-	totalSumLineCross := 0
+	var totalMaxLineMain Unit
+	var totalSumLineCross Unit
 	lines := builder.Lines()
 
 	for i, line := range lines {
-		lineCrossSize := 0
-		lineMainSize := 0
+		var lineCrossSize Unit
+		var lineMainSize Unit
 		for j, item := range line.Items {
 			childStyle := item.Node.Style()
-			childMargin := childStyle.Margin
+			childMargin := edges(childStyle.Margin)
 			childMainSize := item.MainSize
 			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
 				childMainSize -= childMargin.Left + childMargin.Right
@@ -422,8 +423,8 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 			measureCrossSize := contentCrossSizeForItems
 			var childSpace ConstraintSpace
-			flexContainingSpace := geometry.Size{Width: resolvedWidth, Height: resolvedHeight}
-			flexContainerSpace := geometry.Size{Width: contentWidth, Height: contentHeight}
+			flexContainingSpace := Size{Width: resolvedWidth, Height: resolvedHeight}
+			flexContainerSpace := Size{Width: contentWidth, Height: contentHeight}
 
 			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
 				isFixedInline := true
@@ -434,7 +435,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				}
 
 				childSpace = ConstraintSpace{
-					AvailableSize:     geometry.Size{Width: childMainSize, Height: measureCrossSize},
+					AvailableSize:     Size{Width: childMainSize, Height: measureCrossSize},
 					ContainingSpace:   flexContainingSpace,
 					ContainerSpace:    flexContainerSpace,
 					IsFixedInlineSize: isFixedInline,
@@ -451,7 +452,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				}
 
 				childSpace = ConstraintSpace{
-					AvailableSize:     geometry.Size{Width: measureCrossSize, Height: childMainSize},
+					AvailableSize:     Size{Width: measureCrossSize, Height: childMainSize},
 					ContainingSpace:   flexContainingSpace,
 					ContainerSpace:    flexContainerSpace,
 					IsFixedInlineSize: isFixedInline,
@@ -497,7 +498,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	if !space.IsFixedInlineSize {
 		if comp.Width.Kind() == style.KindAuto {
 			if comp.Display == style.DisplayInlineFlex {
-				var logicalWidth int
+				var logicalWidth Unit
 				if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
 					logicalWidth = totalSumLineCross
 				} else {
@@ -508,7 +509,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				resolvedWidth = space.AvailableSize.Width
 			}
 		} else if comp.Width.Kind() == style.KindContent {
-			var logicalWidth int
+			var logicalWidth Unit
 			if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
 				logicalWidth = totalSumLineCross
 			} else {
@@ -521,7 +522,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	if !space.IsFixedBlockSize {
 		isIndefinitePercent := comp.Height.Kind() == style.KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
 		if comp.Height.Kind() == style.KindAuto || comp.Height.Kind() == style.KindContent || isIndefinitePercent {
-			var logicalHeight int
+			var logicalHeight Unit
 			if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
 				logicalHeight = totalMaxLineMain
 			} else {
@@ -538,7 +539,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		resolvedHeight = ClampHeight(node, resolvedHeight, space)
 	}
 
-	containerSize := geometry.Size{Width: resolvedWidth, Height: resolvedHeight}
+	containerSize := Size{Width: resolvedWidth, Height: resolvedHeight}
 	contentCrossSizeForItems = geom.CrossSize(containerSize) - (decor.Insets.Top + decor.Insets.Bottom)
 	if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
 		contentCrossSizeForItems = geom.CrossSize(containerSize) - (decor.Insets.Left + decor.Insets.Right)
@@ -548,8 +549,8 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	builder.AlignCrossAxis(contentCrossSizeForItems, comp.AlignContent, comp.AlignItems)
 
 	// Second pass for stretching items in wrapping containers or when line cross size changed
-	flexContainingSpace := geometry.Size{Width: resolvedWidth, Height: resolvedHeight}
-	flexContainerSpace := geometry.Size{Width: contentWidth, Height: contentHeight}
+	flexContainingSpace := Size{Width: resolvedWidth, Height: resolvedHeight}
+	flexContainerSpace := Size{Width: contentWidth, Height: contentHeight}
 
 	hasStretch := false
 	for _, line := range builder.Lines() {
@@ -559,7 +560,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				isRow := geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse
 				isAuto := (isRow && childStyle.Height.Kind() == style.KindAuto) || (!isRow && childStyle.Width.Kind() == style.KindAuto)
 				if isAuto {
-					childMargin := childStyle.Margin
+					childMargin := edges(childStyle.Margin)
 					targetCross := line.CrossSize
 					if isRow {
 						targetCross -= childMargin.Top + childMargin.Bottom
@@ -598,7 +599,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	extraCross := contentCrossSizeForItems - totalSumLineCross
 
 	if extraCross < 0 && space.IsFixedBlockSize {
-		currentTotalCross := 0
+		var currentTotalCross Unit
 		breakLineIndex := -1
 		itemsToSkip := 0
 		if space.BreakToken != nil {
@@ -638,7 +639,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	// Add children to fragment builder using resolved offsets
 	for _, line := range lines {
 		for _, item := range line.Items {
-			offset := geometry.Point{
+			offset := Point{
 				X: decor.Insets.Left + item.Offset.X,
 				Y: decor.Insets.Top + item.Offset.Y,
 			}

@@ -275,7 +275,7 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 		frag := ro.Fragment()
 		var width int
 		if frag != nil {
-			width = frag.Size.Width
+			width = int(frag.Size.Width)
 		}
 		el := ro.EventTarget().(dom.Element)
 

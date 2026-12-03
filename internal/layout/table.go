@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/dom"
-	geometry "github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -13,14 +13,14 @@ type TableAlgorithm struct{}
 
 // Layout executes the two-pass table layout algorithm and returns an immutable Fragment.
 func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *Fragment {
-	if cached := node.CachedLayout(space); cached != nil {
+	if cached := ctx.cachedLayout(node, space); cached != nil {
 		return cached
 	}
 	defer ctx.Begin("Layout(Table)")()
 
 	comp := node.Style()
-	border := comp.Border.Widths()
-	padding := comp.Padding
+	border := edges(comp.Border.Widths())
+	padding := edges(comp.Padding)
 	parentDecorX := border.Left + border.Right + padding.Left + padding.Right
 
 	// Pass 1: Grid Sizing
@@ -46,7 +46,7 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	colMinMax := builder.colMinMax
 
 	// Resolve the table's inline size.
-	var resolvedInlineSize int
+	var resolvedInlineSize Unit
 	var tableMinMax MinMaxSizes
 	for _, m := range colMinMax {
 		tableMinMax.Min += m.Min
@@ -56,17 +56,17 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	// Subtract collapsed border widths.
 	for _, overlap := range builder.grid.ColJunctionOverlap {
 		if overlap {
-			tableMinMax.Min--
-			tableMinMax.Max--
+			tableMinMax.Min -= builder.overlap
+			tableMinMax.Max -= builder.overlap
 		}
 	}
 	if builder.grid.LeftEdgeHasOverlap {
-		tableMinMax.Min--
-		tableMinMax.Max--
+		tableMinMax.Min -= builder.overlap
+		tableMinMax.Max -= builder.overlap
 	}
 	if builder.grid.RightEdgeHasOverlap {
-		tableMinMax.Min--
-		tableMinMax.Max--
+		tableMinMax.Min -= builder.overlap
+		tableMinMax.Max -= builder.overlap
 	}
 
 	// Add padding and borders.
@@ -78,9 +78,9 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	} else {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedInlineSize = int(float32(space.ContainerSpace.Width) * comp.Width.PercentValue() / 100.0)
+			resolvedInlineSize = space.ContainerSpace.Width.percent(comp.Width.PercentValue())
 		case style.KindCells:
-			resolvedInlineSize = comp.Width.CellsValue()
+			resolvedInlineSize = Unit(comp.Width.CellsValue())
 		case style.KindAuto:
 			resolvedInlineSize = min(max(tableMinMax.Min, space.AvailableSize.Width), tableMinMax.Max)
 		case style.KindContent:
@@ -99,11 +99,11 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	sectionInsetX := border.Left + padding.Left
 	childAvailWidthBase := resolvedInlineSize - parentDecorX
 	if builder.grid.LeftEdgeHasOverlap {
-		sectionInsetX = padding.Left
-		childAvailWidthBase += border.Left
+		sectionInsetX -= builder.overlap
+		childAvailWidthBase += builder.overlap
 	}
 	if builder.grid.RightEdgeHasOverlap {
-		childAvailWidthBase += border.Right
+		childAvailWidthBase += builder.overlap
 	}
 
 	rowIdx := 0
@@ -112,9 +112,9 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 		childAvailHeight := max(0, space.AvailableSize.Height-builder.CurrentBlockOffset()-padding.Top-padding.Bottom)
 
 		childSpace := ConstraintSpace{
-			AvailableSize:     geometry.Size{Width: childAvailWidth, Height: childAvailHeight},
-			ContainingSpace:   geometry.Size{Width: resolvedInlineSize, Height: space.AvailableSize.Height},
-			ContainerSpace:    geometry.Size{Width: childAvailWidth, Height: childAvailHeight},
+			AvailableSize:     Size{Width: childAvailWidth, Height: childAvailHeight},
+			ContainingSpace:   Size{Width: resolvedInlineSize, Height: space.AvailableSize.Height},
+			ContainerSpace:    Size{Width: childAvailWidth, Height: childAvailHeight},
 			IsFixedInlineSize: true,
 		}
 
@@ -140,7 +140,7 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 			rowIdx += numRows
 		}
 
-		offset := geometry.Point{
+		offset := Point{
 			X: sectionInsetX,
 			Y: builder.CurrentBlockOffset(),
 		}
@@ -154,7 +154,7 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 
 	bottomDecor := border.Bottom + padding.Bottom
 	if lastRowHasBottom && tableHasBottom {
-		bottomDecor -= 1
+		bottomDecor -= builder.overlap
 	}
 	builder.AdvanceBlockOffset(bottomDecor)
 
@@ -163,18 +163,18 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	} else {
 		resolvedHeight := builder.CurrentBlockOffset()
 		if comp.Height.Kind() == style.KindCells {
-			resolvedHeight = max(resolvedHeight, comp.Height.CellsValue())
+			resolvedHeight = max(resolvedHeight, Unit(comp.Height.CellsValue()))
 		}
 		builder.SetBlockSize(resolvedHeight)
 	}
 
 	frag := builder.ToFragment()
-	node.SetCachedLayout(space, frag)
+	ctx.storeLayout(node, space, frag)
 	return frag
 }
 
 func (a *TableAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes {
-	if sizes, ok := node.CachedMinMaxSizes(); ok {
+	if sizes, ok := node.CachedMinMaxSizes(ctx.metrics()); ok {
 		return sizes
 	}
 	defer ctx.Begin("Layout(Table):ComputeMinMaxSizes")()
@@ -200,8 +200,8 @@ func (a *TableAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 
 	comp := node.Style()
 	colMinMax := builder.colMinMax
-	borderX := comp.Border.Widths()
-	parentDecorX := borderX.Left + borderX.Right + comp.Padding.Left + comp.Padding.Right
+	borderX := edges(comp.Border.Widths())
+	parentDecorX := borderX.Left + borderX.Right + edges(comp.Padding).Left + edges(comp.Padding).Right
 	var tableMinMax MinMaxSizes
 	for _, m := range colMinMax {
 		tableMinMax.Min += m.Min
@@ -210,23 +210,23 @@ func (a *TableAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 
 	for _, overlap := range builder.grid.ColJunctionOverlap {
 		if overlap {
-			tableMinMax.Min--
-			tableMinMax.Max--
+			tableMinMax.Min -= builder.overlap
+			tableMinMax.Max -= builder.overlap
 		}
 	}
 	if builder.grid.LeftEdgeHasOverlap {
-		tableMinMax.Min--
-		tableMinMax.Max--
+		tableMinMax.Min -= builder.overlap
+		tableMinMax.Max -= builder.overlap
 	}
 	if builder.grid.RightEdgeHasOverlap {
-		tableMinMax.Min--
-		tableMinMax.Max--
+		tableMinMax.Min -= builder.overlap
+		tableMinMax.Max -= builder.overlap
 	}
 
 	tableMinMax.Min += parentDecorX
 	tableMinMax.Max += parentDecorX
 
-	node.SetCachedMinMaxSizes(tableMinMax)
+	node.SetCachedMinMaxSizes(ctx.metrics(), tableMinMax)
 	return tableMinMax
 }
 
@@ -239,41 +239,42 @@ func (a *TableSectionAlgorithm) Layout(ctx *Context, node Node, space Constraint
 
 type tableCellMeasure struct {
 	cell             tableCellGrid
-	cellWidth        int
-	cellAvailWidth   int
+	cellWidth        Unit
+	cellAvailWidth   Unit
 	effectiveRowSpan int
-	xOffset          int
+	xOffset          Unit
 	frag             *Fragment
 }
 
 type tableSpanEntry struct {
 	startRow      int
 	endRow        int
-	naturalHeight int
+	naturalHeight Unit
 }
 
 type tableSpannedCell struct {
 	frag   *Fragment
-	offset geometry.Point
+	offset Point
 }
 
 func computeCellHorizontalGeometry(
+	borderOverlap Unit,
 	cell tableCellGrid,
-	colWidths []int,
+	colWidths []Unit,
 	overlap []bool,
 	rowEdgeFlags []uint8,
 	leftEdgeOverlap bool,
 	rightEdgeOverlap bool,
-) (cellWidth, xOffset int) {
+) (cellWidth, xOffset Unit) {
 	numCols := len(colWidths)
 	colStart := cell.ColStart
 	colEnd := colStart + cell.ColSpan - 1
 
-	xStart := 0
+	var xStart Unit
 	for c := 0; c < colStart && c < numCols; c++ {
 		xStart += colWidths[c]
 		if c < len(overlap) && overlap[c] {
-			xStart--
+			xStart -= borderOverlap
 		}
 	}
 
@@ -284,7 +285,7 @@ func computeCellHorizontalGeometry(
 	if cell.ColSpan > 1 {
 		for j := colStart; j < colEnd && j < len(overlap); j++ {
 			if overlap[j] {
-				xEnd--
+				xEnd -= borderOverlap
 			}
 		}
 	}
@@ -296,21 +297,21 @@ func computeCellHorizontalGeometry(
 
 	if colStart == 0 {
 		if leftEdgeOverlap && !cellEdges.Left {
-			xStart++
+			xStart += borderOverlap
 		}
 	} else if colStart-1 < len(overlap) && overlap[colStart-1] {
 		if !cellEdges.Left {
-			xStart++
+			xStart += borderOverlap
 		}
 	}
 
 	if colEnd == numCols-1 {
 		if rightEdgeOverlap && !cellEdges.Right {
-			xEnd--
+			xEnd -= borderOverlap
 		}
 	} else if colEnd < numCols-1 && colEnd < len(overlap) && overlap[colEnd] {
 		if !cellEdges.Right && colEnd+1 < len(rowEdgeFlags) && (rowEdgeFlags[colEnd+1]&tableCellEdgeLeft != 0) {
-			xEnd--
+			xEnd -= borderOverlap
 		}
 	}
 
@@ -323,19 +324,19 @@ func tableEdgeOverlaps(tableBuilder *TableFragmentBuilder) (overlap []bool, left
 	}
 	overlap = tableBuilder.grid.ColJunctionOverlap
 	if tableBuilder.node != nil && tableBuilder.node.Style() != nil {
-		pad := tableBuilder.node.Style().Padding
+		pad := edges(tableBuilder.node.Style().Padding)
 		leftEdgeOverlap = tableBuilder.grid.LeftEdgeHasOverlap && pad.Left == 0
 		rightEdgeOverlap = tableBuilder.grid.RightEdgeHasOverlap && pad.Right == 0
 	}
 	return overlap, leftEdgeOverlap, rightEdgeOverlap
 }
 
-func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space ConstraintSpace, tableBuilder *TableFragmentBuilder, colWidths []int, rowsData []*tableRowGrid) *Fragment {
+func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space ConstraintSpace, tableBuilder *TableFragmentBuilder, colWidths []Unit, rowsData []*tableRowGrid) *Fragment {
 	defer ctx.Begin("Layout(TableSection)")()
 
 	comp := node.Style()
-	border := comp.Border.Widths()
-	padding := comp.Padding
+	border := edges(comp.Border.Widths())
+	padding := edges(comp.Padding)
 
 	builder := AcquireBoxFragmentBuilder(node, space)
 	if space.IsFixedInlineSize {
@@ -357,7 +358,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			builder.SetBlockSize(builder.CurrentBlockOffset())
 		}
 		frag := builder.ToFragment()
-		node.SetCachedLayout(space, frag)
+		ctx.storeLayout(node, space, frag)
 		return frag
 	}
 
@@ -366,16 +367,17 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 	childAvailWidth := max(0, space.AvailableSize.Width-border.Left-border.Right-padding.Left-padding.Right)
 	availContentHeight := max(0, space.AvailableSize.Height-(border.Top+border.Bottom+padding.Top+padding.Bottom))
 
-	var rowHeightsBuf [16]int
-	var rowShiftsBuf [16]int
+	var rowHeightsBuf [16]Unit
+	var rowShiftsBuf [16]Unit
 	var rowHasTopBuf [16]bool
 	var rowHasBottomBuf [16]bool
 	var rowHasSpanTopBuf [16]bool
-	var rowPadBottomBuf [16]int
+	var rowPadBottomBuf [16]Unit
 	var rowMeasureStartBuf [16]int
 	var rowMeasureEndBuf [16]int
 
-	var rowHeights, interRowShifts, rowPadBottom, rowMeasureStart, rowMeasureEnd []int
+	var rowHeights, interRowShifts, rowPadBottom []Unit
+	var rowMeasureStart, rowMeasureEnd []int
 	var rowHasTop, rowHasBottom, rowHasSpanTop []bool
 	if numRows <= len(rowHeightsBuf) {
 		rowHeights = rowHeightsBuf[:numRows]
@@ -387,12 +389,12 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 		rowMeasureStart = rowMeasureStartBuf[:numRows]
 		rowMeasureEnd = rowMeasureEndBuf[:numRows]
 	} else {
-		rowHeights = make([]int, numRows)
-		interRowShifts = make([]int, numRows)
+		rowHeights = make([]Unit, numRows)
+		interRowShifts = make([]Unit, numRows)
 		rowHasTop = make([]bool, numRows)
 		rowHasBottom = make([]bool, numRows)
 		rowHasSpanTop = make([]bool, numRows)
-		rowPadBottom = make([]int, numRows)
+		rowPadBottom = make([]Unit, numRows)
 		rowMeasureStart = make([]int, numRows)
 		rowMeasureEnd = make([]int, numRows)
 	}
@@ -408,10 +410,11 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 
 	// Pass 1: Measure every cell at its column width and determine natural row heights
 	// from RowSpan == 1 cells (so RowSpan > 1 cells do not bloat their starting row).
-	usedHeight := 0
+	var usedHeight Unit
 	for r := range numRows {
 		rowNode := rowNodes[r]
-		rowPadBottom[r] = rowNode.Style().Padding.Bottom
+		rowInsets := tableRowInsets(ctx, rowNode)
+		rowPadBottom[r] = rowInsets.Top + rowInsets.Bottom
 
 		if r < len(rowsData) && rowsData[r] != nil {
 			rowHasTop[r] = rowsData[r].HasTopBorder
@@ -422,11 +425,11 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			rowHasBottom[r] = rs.Border.Edges.Bottom
 		}
 		if r > 0 && tableBuilder != nil && rowHeights[r-1] > 0 && rowHasBottom[r-1] && rowHasTop[r] {
-			usedHeight--
+			usedHeight -= tableBuilder.overlap
 		}
 
 		rowMeasureStart[r] = len(measures)
-		maxSingleCellHeight := 0
+		var maxSingleCellHeight Unit
 		rowAvailHeight := max(0, availContentHeight-usedHeight)
 
 		if r < len(rowsData) && rowsData[r] != nil {
@@ -455,14 +458,14 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 					cellEdgeFlags = merged
 				}
 
-				cellWidth, xOffset := computeCellHorizontalGeometry(cell, colWidths, overlap, cellEdgeFlags, leftEdgeOverlap, rightEdgeOverlap)
-				childMargin := cell.Node.Style().Margin
+				cellWidth, xOffset := computeCellHorizontalGeometry(ctx.metrics().overlap(), cell, colWidths, overlap, cellEdgeFlags, leftEdgeOverlap, rightEdgeOverlap)
+				childMargin := edges(cell.Node.Style().Margin)
 				cellAvailWidth := max(0, cellWidth-childMargin.Left-childMargin.Right)
 
 				cellSpace := ConstraintSpace{
-					AvailableSize:     geometry.Size{Width: cellAvailWidth, Height: rowAvailHeight},
-					ContainingSpace:   geometry.Size{Width: cellWidth, Height: rowAvailHeight},
-					ContainerSpace:    geometry.Size{Width: cellAvailWidth, Height: rowAvailHeight},
+					AvailableSize:     Size{Width: cellAvailWidth, Height: rowAvailHeight},
+					ContainingSpace:   Size{Width: cellWidth, Height: rowAvailHeight},
+					ContainerSpace:    Size{Width: cellAvailWidth, Height: rowAvailHeight},
 					IsFixedInlineSize: true,
 				}
 				cellFrag := GetAlgorithm(cell.Node).Layout(ctx, cell.Node, cellSpace)
@@ -512,7 +515,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 	for r := range numRows {
 		if r > 0 && tableBuilder != nil && rowHeights[r-1] > 0 && rowHasBottom[r-1] && rowHasTop[r] &&
 			(rowHeights[r] > 0 || rowHasSpanTop[r]) {
-			interRowShifts[r] = -1
+			interRowShifts[r] = -tableBuilder.overlap
 		}
 		for spanIdx < len(spanEntries) && spanEntries[spanIdx].endRow == r {
 			se := spanEntries[spanIdx]
@@ -520,7 +523,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			if interRowShifts[se.endRow] < 0 && rowHeights[se.endRow] < -interRowShifts[se.endRow] {
 				rowHeights[se.endRow] = -interRowShifts[se.endRow]
 			}
-			spannedHeight := 0
+			var spannedHeight Unit
 			for k := se.startRow; k <= se.endRow; k++ {
 				spannedHeight += rowHeights[k]
 				if k > se.startRow {
@@ -545,9 +548,9 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 	for r := range numRows {
 		rowNode := rowNodes[r]
 		rowSpace := ConstraintSpace{
-			AvailableSize:     geometry.Size{Width: childAvailWidth, Height: rowHeights[r]},
-			ContainingSpace:   geometry.Size{Width: space.AvailableSize.Width, Height: space.AvailableSize.Height},
-			ContainerSpace:    geometry.Size{Width: childAvailWidth, Height: rowHeights[r]},
+			AvailableSize:     Size{Width: childAvailWidth, Height: rowHeights[r]},
+			ContainingSpace:   Size{Width: space.AvailableSize.Width, Height: space.AvailableSize.Height},
+			ContainerSpace:    Size{Width: childAvailWidth, Height: rowHeights[r]},
 			IsFixedInlineSize: true,
 		}
 
@@ -555,9 +558,9 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 		if rowSpace.IsFixedInlineSize {
 			rowBuilder.SetInlineSize(rowSpace.AvailableSize.Width)
 		}
-		rowBuilder.currentBlockOffset = 0
+		rowInsets := tableRowInsets(ctx, rowNode)
 
-		shift := 0
+		var shift Unit
 		if r == 0 {
 			if tableBuilder != nil && (rowHeights[0] > 0 || rowHasSpanTop[0]) {
 				hasBottom := rowHasBottom[0] && rowHeights[0] > 0
@@ -573,7 +576,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 
 		for i := rowMeasureStart[r]; i < rowMeasureEnd[r]; i++ {
 			cm := &measures[i]
-			var targetHeight int
+			var targetHeight Unit
 			if cm.effectiveRowSpan == 1 {
 				targetHeight = max(0, rowHeights[r]-rowPadBottom[r])
 			} else {
@@ -591,9 +594,9 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			cellFrag := cm.frag
 			if cellFrag.Size.Height != targetHeight {
 				fixedSpace := ConstraintSpace{
-					AvailableSize:     geometry.Size{Width: cm.cellAvailWidth, Height: targetHeight},
-					ContainingSpace:   geometry.Size{Width: cm.cellWidth, Height: targetHeight},
-					ContainerSpace:    geometry.Size{Width: cm.cellAvailWidth, Height: targetHeight},
+					AvailableSize:     Size{Width: cm.cellAvailWidth, Height: targetHeight},
+					ContainingSpace:   Size{Width: cm.cellWidth, Height: targetHeight},
+					ContainerSpace:    Size{Width: cm.cellAvailWidth, Height: targetHeight},
 					IsFixedInlineSize: true,
 					IsFixedBlockSize:  true,
 				}
@@ -601,21 +604,20 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 			}
 
 			if cm.effectiveRowSpan == 1 {
-				rowBuilder.AddChild(cellFrag, geometry.Point{X: cm.xOffset, Y: 0})
+				rowBuilder.AddChild(cellFrag, Pt(cm.xOffset+rowInsets.Left, rowInsets.Top))
 			} else {
 				spannedCells = append(spannedCells, tableSpannedCell{
 					frag:   cellFrag,
-					offset: geometry.Point{X: cm.xOffset, Y: rowY},
+					offset: Pt(cm.xOffset+rowInsets.Left, rowY+rowInsets.Top),
 				})
 			}
 		}
 
-		rowBuilder.AdvanceBlockOffset(rowHeights[r])
-		rowBuilder.SetBlockSize(rowBuilder.CurrentBlockOffset())
+		rowBuilder.SetBlockSize(rowHeights[r])
 		rowFrag := rowBuilder.ToFragment()
 
 		builder.AdvanceBlockOffset(shift)
-		builder.AddChild(rowFrag, geometry.Point{X: 0, Y: rowY})
+		builder.AddChild(rowFrag, Point{X: 0, Y: rowY})
 		builder.AdvanceBlockOffset(rowFrag.Size.Height)
 	}
 
@@ -632,7 +634,7 @@ func (a *TableSectionAlgorithm) LayoutWithData(ctx *Context, node Node, space Co
 	}
 
 	frag := builder.ToFragment()
-	node.SetCachedLayout(space, frag)
+	ctx.storeLayout(node, space, frag)
 	return frag
 }
 
@@ -647,19 +649,17 @@ func (a *TableRowAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpac
 	return a.LayoutWithData(ctx, node, space, nil, nil, nil)
 }
 
-func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space ConstraintSpace, tableBuilder *TableFragmentBuilder, colWidths []int, rowData *tableRowGrid) *Fragment {
+func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space ConstraintSpace, tableBuilder *TableFragmentBuilder, colWidths []Unit, rowData *tableRowGrid) *Fragment {
 	defer ctx.Begin("Layout(TableRow)")()
-
-	comp := node.Style()
-	padding := comp.Padding
 
 	builder := AcquireBoxFragmentBuilder(node, space)
 	if space.IsFixedInlineSize {
 		builder.SetInlineSize(space.AvailableSize.Width)
 	}
-	builder.currentBlockOffset = 0
+	rowInsets := tableRowInsets(ctx, node)
+	builder.SetBlockOffset(rowInsets.Top)
 
-	maxCellHeight := 0
+	var maxCellHeight Unit
 
 	if rowData != nil {
 		overlap, leftEdgeOverlap, rightEdgeOverlap := tableEdgeOverlaps(tableBuilder)
@@ -668,14 +668,14 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 		var measuresBuf [8]tableCellMeasure
 		measures := measuresBuf[:0]
 		for _, cell := range rowData.Cells {
-			cellWidth, xOffset := computeCellHorizontalGeometry(cell, colWidths, overlap, rowEdgeFlags, leftEdgeOverlap, rightEdgeOverlap)
-			childMargin := cell.Node.Style().Margin
+			cellWidth, xOffset := computeCellHorizontalGeometry(ctx.metrics().overlap(), cell, colWidths, overlap, rowEdgeFlags, leftEdgeOverlap, rightEdgeOverlap)
+			childMargin := edges(cell.Node.Style().Margin)
 			cellAvailWidth := max(0, cellWidth-childMargin.Left-childMargin.Right)
 
 			childSpace := ConstraintSpace{
-				AvailableSize:     geometry.Size{Width: cellAvailWidth, Height: space.AvailableSize.Height},
-				ContainingSpace:   geometry.Size{Width: cellWidth, Height: space.AvailableSize.Height},
-				ContainerSpace:    geometry.Size{Width: cellAvailWidth, Height: space.AvailableSize.Height},
+				AvailableSize:     Size{Width: cellAvailWidth, Height: space.AvailableSize.Height},
+				ContainingSpace:   Size{Width: cellWidth, Height: space.AvailableSize.Height},
+				ContainerSpace:    Size{Width: cellAvailWidth, Height: space.AvailableSize.Height},
 				IsFixedInlineSize: true,
 			}
 
@@ -698,19 +698,19 @@ func (a *TableRowAlgorithm) LayoutWithData(ctx *Context, node Node, space Constr
 			cellFrag := cm.frag
 			if cm.cell.RowSpan == 1 && cellFrag.Size.Height != maxCellHeight {
 				fixedSpace := ConstraintSpace{
-					AvailableSize:     geometry.Size{Width: cm.cellAvailWidth, Height: maxCellHeight},
-					ContainingSpace:   geometry.Size{Width: cm.cellWidth, Height: maxCellHeight},
-					ContainerSpace:    geometry.Size{Width: cm.cellAvailWidth, Height: maxCellHeight},
+					AvailableSize:     Size{Width: cm.cellAvailWidth, Height: maxCellHeight},
+					ContainingSpace:   Size{Width: cm.cellWidth, Height: maxCellHeight},
+					ContainerSpace:    Size{Width: cm.cellAvailWidth, Height: maxCellHeight},
 					IsFixedInlineSize: true,
 					IsFixedBlockSize:  true,
 				}
 				cellFrag = GetAlgorithm(cm.cell.Node).Layout(ctx, cm.cell.Node, fixedSpace)
 			}
-			builder.AddChild(cellFrag, geometry.Point{X: cm.xOffset, Y: builder.CurrentBlockOffset()})
+			builder.AddChild(cellFrag, Pt(cm.xOffset+rowInsets.Left, builder.CurrentBlockOffset()))
 		}
 	}
 
-	builder.AdvanceBlockOffset(maxCellHeight + padding.Bottom)
+	builder.AdvanceBlockOffset(maxCellHeight + rowInsets.Bottom)
 
 	if space.IsFixedBlockSize {
 		builder.SetBlockSize(space.AvailableSize.Height)
@@ -785,16 +785,18 @@ func (a *anonymousTableSection) SetCachedLayout(space ConstraintSpace, frag *Fra
 	a.cachedSpace = space
 }
 
-func (a *anonymousTableSection) CachedMinMaxSizes() (MinMaxSizes, bool) {
+func (a *anonymousTableSection) CachedMinMaxSizes(metrics LayoutMetrics) (MinMaxSizes, bool) {
 	return MinMaxSizes{}, false
 }
 
-func (a *anonymousTableSection) SetCachedMinMaxSizes(sizes MinMaxSizes) {}
+func (a *anonymousTableSection) SetCachedMinMaxSizes(metrics LayoutMetrics, sizes MinMaxSizes) {}
 
-func (a *anonymousTableSection) CachedBlockSize(width int) (int, bool) { return 0, false }
-func (a *anonymousTableSection) SetCachedBlockSize(width, height int)  {}
+func (a *anonymousTableSection) CachedBlockSize(metrics LayoutMetrics, width Unit) (Unit, bool) {
+	return 0, false
+}
+func (a *anonymousTableSection) SetCachedBlockSize(metrics LayoutMetrics, width, height Unit) {}
 
-func (a *anonymousTableSection) SetOffset(p geometry.Point) {}
+func (a *anonymousTableSection) SetOffset(p Point) {}
 
 func (a *anonymousTableSection) IsAnonymous() bool {
 	return true
@@ -861,16 +863,18 @@ func (a *anonymousTableRow) SetCachedLayout(space ConstraintSpace, frag *Fragmen
 	a.cachedSpace = space
 }
 
-func (a *anonymousTableRow) CachedMinMaxSizes() (MinMaxSizes, bool) {
+func (a *anonymousTableRow) CachedMinMaxSizes(metrics LayoutMetrics) (MinMaxSizes, bool) {
 	return MinMaxSizes{}, false
 }
 
-func (a *anonymousTableRow) SetCachedMinMaxSizes(sizes MinMaxSizes) {}
+func (a *anonymousTableRow) SetCachedMinMaxSizes(metrics LayoutMetrics, sizes MinMaxSizes) {}
 
-func (a *anonymousTableRow) CachedBlockSize(width int) (int, bool) { return 0, false }
-func (a *anonymousTableRow) SetCachedBlockSize(width, height int)  {}
+func (a *anonymousTableRow) CachedBlockSize(metrics LayoutMetrics, width Unit) (Unit, bool) {
+	return 0, false
+}
+func (a *anonymousTableRow) SetCachedBlockSize(metrics LayoutMetrics, width, height Unit) {}
 
-func (a *anonymousTableRow) SetOffset(p geometry.Point) {}
+func (a *anonymousTableRow) SetOffset(p Point) {}
 
 func (a *anonymousTableRow) IsAnonymous() bool {
 	return true
@@ -878,4 +882,12 @@ func (a *anonymousTableRow) IsAnonymous() bool {
 
 func (a *anonymousTableRow) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes {
 	return MinMaxSizes{}
+}
+
+func tableRowInsets(ctx *Context, row Node) Edges {
+	s := row.Style()
+	if ctx.metrics().CollapseCellBorders {
+		return Edges{Bottom: Unit(s.Padding.Bottom)}
+	}
+	return ctx.metrics().decorations(row, false, false).Insets
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
@@ -54,17 +55,13 @@ func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
-	boundsMap := make(map[layout.Node]geom.Rect)
+	boundsMap := make(map[layout.Node]layout.Rect)
 	if eng != nil {
 		rv := eng.RenderView()
 		if rv != nil {
-			computeAllBounds(rv.Fragment(), geom.Point{X: 0, Y: 0}, boundsMap)
+			computeAllBounds(rv.Fragment(), layout.Point{X: 0, Y: 0}, boundsMap)
 			for _, overlay := range rv.Overlays() {
-				offset := geom.Point{}
-				if cs := overlay.ComputedStyle(); cs != nil {
-					offset.X = cs.Margin.Left
-					offset.Y = cs.Margin.Top
-				}
+				offset := overlay.Offset()
 				computeAllBounds(overlay.Fragment(), offset, boundsMap)
 			}
 		}
@@ -83,23 +80,23 @@ func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
 	return roots
 }
 
-func computeAllBounds(frag *layout.Fragment, origin geom.Point, m map[layout.Node]geom.Rect) {
+func computeAllBounds(frag *layout.Fragment, origin layout.Point, m map[layout.Node]layout.Rect) {
 	if frag == nil {
 		return
 	}
-	rect := geom.Rect{Origin: origin, Size: frag.Size}
+	rect := layout.Rect{Origin: origin, Size: frag.Size}
 	if frag.Node != nil {
 		if _, ok := m[frag.Node]; !ok {
 			m[frag.Node] = rect
 		} else {
 			existing := m[frag.Node]
-			newRect := geom.Rect{
-				Origin: geom.Point{
+			newRect := layout.Rect{
+				Origin: layout.Point{
 					X: min(existing.Origin.X, rect.Origin.X),
 					Y: min(existing.Origin.Y, rect.Origin.Y),
 				},
 			}
-			newRect.Size = geom.Size{
+			newRect.Size = layout.Size{
 				Width:  max(existing.Origin.X+existing.Size.Width, rect.Origin.X+rect.Size.Width) - newRect.Origin.X,
 				Height: max(existing.Origin.Y+existing.Size.Height, rect.Origin.Y+rect.Size.Height) - newRect.Origin.Y,
 			}
@@ -107,12 +104,13 @@ func computeAllBounds(frag *layout.Fragment, origin geom.Point, m map[layout.Nod
 		}
 	}
 	for _, child := range frag.Children {
-		childOrigin := geom.Point{X: origin.X + child.Offset.X, Y: origin.Y + child.Offset.Y}
+		offset := child.Offset
+		childOrigin := layout.Point{X: origin.X + offset.X, Y: origin.Y + offset.Y}
 		computeAllBounds(child.Fragment, childOrigin, m)
 	}
 }
 
-func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boundsMap map[layout.Node]geom.Rect, counter *int) *VDOMSnapshot {
+func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boundsMap map[layout.Node]layout.Rect, counter *int) *VDOMSnapshot {
 	if node == nil {
 		return nil
 	}
@@ -139,7 +137,7 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 		if eng != nil {
 			if ro := eng.RenderObject(refNode); ro != nil {
 				if r, ok := boundsMap[ro]; ok {
-					snap.Rect = r
+					snap.Rect = geom.Rect{Origin: geom.Point{X: int(r.Origin.X), Y: int(r.Origin.Y)}, Size: geom.Size{Width: int(r.Size.Width), Height: int(r.Size.Height)}}
 					snap.DomUniqueID = fmt.Sprintf("%s:%s:%s:%d,%d", refNode.Kind().String(), refNode.NodeName(), snap.DomID, r.Origin.X, r.Origin.Y)
 				}
 			}

@@ -51,11 +51,11 @@ func TestOverlay_Positioning(t *testing.T) {
 	// Verify overlay position (Bottom placement)
 	// Expected X: anchor.X = 10
 	// Expected Y: anchor.Y + anchor.Height = 5 + 3 = 8
-	ovlRO := eng.RenderObject(ovl)
-	if ovlRO == nil {
-		t.Fatal("overlay render object not created")
+	ovlRect, ok := ovl.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("overlay has no bounds")
 	}
-	ovlOffset := ovlRO.Offset()
+	ovlOffset := ovlRect.Origin
 	expectedOvlOffset := geom.Point{X: 10, Y: 8}
 	if ovlOffset != expectedOvlOffset {
 		t.Errorf("overlay offset mismatch: expected %v, got %v", expectedOvlOffset, ovlOffset)
@@ -93,8 +93,11 @@ func TestOverlay_Flipping(t *testing.T) {
 	// It overflows bottom, so it should flip to Top.
 	// Expected Top Y: anchor.Y - ovl.Height = 20 - 5 = 15.
 
-	ovlRO := eng.RenderObject(ovl)
-	ovlOffset := ovlRO.Offset()
+	ovlRect, ok := ovl.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("overlay has no bounds")
+	}
+	ovlOffset := ovlRect.Origin
 	expectedOvlOffset := geom.Point{X: 10, Y: 15}
 	if ovlOffset != expectedOvlOffset {
 		t.Errorf("overlay should have flipped to Top: expected %v, got %v", expectedOvlOffset, ovlOffset)
@@ -133,7 +136,7 @@ func TestOverlay_BestFit(t *testing.T) {
 	// It should flip to Bottom because it has more space (17 vs 5).
 	ovlRO := eng.RenderObject(ovl)
 	ovlOffset := ovlRO.Offset()
-	expectedY := 5 + 2 // anchor.Y + anchor.Height
+	const expectedY = 5 + 2 // anchor.Y + anchor.Height
 	if ovlOffset.Y != expectedY {
 		t.Errorf("overlay should have flipped to Bottom (more space): expected Y=%d, got %d", expectedY, ovlOffset.Y)
 	}
@@ -160,7 +163,7 @@ func TestOverlay_HorizontalBestFit(t *testing.T) {
 
 	ovlRO := eng.RenderObject(ovl)
 	ovlOffset := ovlRO.Offset()
-	expectedX := 5 + 2 // anchor.X + anchor.Width
+	const expectedX = 5 + 2 // anchor.X + anchor.Width
 	if ovlOffset.X != expectedX {
 		t.Errorf("overlay should have flipped to Right (more space): expected X=%d, got %d", expectedX, ovlOffset.X)
 	}

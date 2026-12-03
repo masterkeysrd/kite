@@ -3,7 +3,6 @@ package cursor
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/layout/text"
 )
@@ -19,31 +18,31 @@ func textFrag(clusters []text.Cluster) *layout.Fragment {
 		w += c.CellWidth
 	}
 	return &layout.Fragment{
-		Size: geom.Size{Width: w, Height: 1},
+		Size: layout.Sz(layout.Unit(w), 1),
 		Text: clusters,
 	}
 }
 
 // atomicFrag builds an atomic-inline Fragment (no text) with an explicit width.
-func atomicFrag(width int) *layout.Fragment {
+func atomicFrag(width layout.Unit) *layout.Fragment {
 	return &layout.Fragment{
-		Size: geom.Size{Width: width, Height: 1},
+		Size: layout.Sz(layout.Unit(int(width)), 1),
 	}
 }
 
 // lineFrag builds a line-box Fragment whose children are positioned fragments.
 func lineFrag(children ...*layout.Fragment) *layout.Fragment {
 	links := make([]layout.FragmentLink, len(children))
-	offsetX := 0
+	var offsetX layout.Unit
 	for i, c := range children {
 		links[i] = layout.FragmentLink{
-			Offset:   geom.Point{X: offsetX, Y: 0},
+			Offset:   layout.Pt(layout.Unit(int(offsetX)), 0),
 			Fragment: c,
 		}
 		offsetX += c.Size.Width
 	}
 	return &layout.Fragment{
-		Size:     geom.Size{Width: offsetX, Height: 1},
+		Size:     layout.Sz(layout.Unit(int(offsetX)), 1),
 		Children: links,
 	}
 }
@@ -51,16 +50,16 @@ func lineFrag(children ...*layout.Fragment) *layout.Fragment {
 // ifcRoot builds a root IFC Fragment whose children are line-box fragments.
 func ifcRoot(lines ...*layout.Fragment) *layout.Fragment {
 	links := make([]layout.FragmentLink, len(lines))
-	offsetY := 0
+	var offsetY layout.Unit
 	for i, l := range lines {
 		links[i] = layout.FragmentLink{
-			Offset:   geom.Point{X: 0, Y: offsetY},
+			Offset:   layout.Pt(0, layout.Unit(int(offsetY))),
 			Fragment: l,
 		}
 		offsetY += l.Size.Height
 	}
 	return &layout.Fragment{
-		Size:     geom.Size{Width: 80, Height: offsetY},
+		Size:     layout.Sz(80, layout.Unit(int(offsetY))),
 		Children: links,
 	}
 }
@@ -359,18 +358,18 @@ func TestFromTextFragment_RespectsOffsets(t *testing.T) {
 	i := textFrag(shapedASCII("i"))
 
 	line0 := &layout.Fragment{
-		Size: geom.Size{Width: 2, Height: 1},
+		Size: layout.Sz(2, 1),
 		Children: []layout.FragmentLink{
-			{Offset: geom.Point{X: 0, Y: 0}, Fragment: h},
-			{Offset: geom.Point{X: 1, Y: 0}, Fragment: i},
+			{Offset: layout.Pt(0, 0), Fragment: h},
+			{Offset: layout.Pt(1, 0), Fragment: i},
 		},
 	}
 
 	root := &layout.Fragment{
-		Size: geom.Size{Width: 10, Height: 3},
+		Size: layout.Sz(10, 3),
 		Children: []layout.FragmentLink{
 			{
-				Offset:   geom.Point{X: 2, Y: 1},
+				Offset:   layout.Pt(2, 1),
 				Fragment: line0,
 			},
 		},

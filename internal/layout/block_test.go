@@ -1,4 +1,4 @@
-package layout
+package layout_test
 
 import (
 	"iter"
@@ -6,35 +6,37 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	geometry "github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
 type mockNode struct {
 	style             *style.Computed
-	firstChild        Node
-	nextSibling       Node
+	firstChild        layout.Node
+	nextSibling       layout.Node
 	dirty             bool
-	cachedSpace       ConstraintSpace
-	cachedFragment    *Fragment
-	cachedMinMax      MinMaxSizes
+	cachedSpace       layout.ConstraintSpace
+	cachedFragment    *layout.Fragment
+	cachedMinMax      layout.MinMaxSizes
+	minMaxMetrics     layout.LayoutMetrics
+	blockMetrics      layout.LayoutMetrics
 	minMaxValid       bool
-	cachedBlockWidth  int
-	cachedBlockHeight int
+	cachedBlockWidth  layout.Unit
+	cachedBlockHeight layout.Unit
 	blockSizeValid    bool
 	self              dom.Node
 }
 
 func (m *mockNode) Style() *style.Computed { return m.style }
-func (m *mockNode) FirstLayoutChild() Node {
+func (m *mockNode) FirstLayoutChild() layout.Node {
 	return m.firstChild
 }
 
-func (m *mockNode) NextLayoutSibling(child Node) Node {
-	return child.(interface{ next() Node }).next()
+func (m *mockNode) NextLayoutSibling(child layout.Node) layout.Node {
+	return child.(interface{ next() layout.Node }).next()
 }
 
-func (m *mockNode) next() Node { return m.nextSibling }
+func (m *mockNode) next() layout.Node { return m.nextSibling }
 
 func (m *mockNode) LogicalNode() dom.Node {
 	if m.self != nil {
@@ -43,52 +45,54 @@ func (m *mockNode) LogicalNode() dom.Node {
 	return m
 }
 
-func (m *mockNode) IsDirtyLayout() bool      { return m.dirty }
-func (m *mockNode) IsDirtyPaint() bool       { return m.dirty }
-func (m *mockNode) HasChildNeedsPaint() bool { return m.dirty }
-func (m *mockNode) ClearDirtyLayout()        { m.dirty = false }
-func (m *mockNode) Fragment() *Fragment      { return m.cachedFragment }
-func (m *mockNode) CachedLayout(space ConstraintSpace) *Fragment {
+func (m *mockNode) IsDirtyLayout() bool        { return m.dirty }
+func (m *mockNode) IsDirtyPaint() bool         { return m.dirty }
+func (m *mockNode) HasChildNeedsPaint() bool   { return m.dirty }
+func (m *mockNode) ClearDirtyLayout()          { m.dirty = false }
+func (m *mockNode) Fragment() *layout.Fragment { return m.cachedFragment }
+func (m *mockNode) CachedLayout(space layout.ConstraintSpace) *layout.Fragment {
 	if m.cachedFragment != nil && m.cachedSpace == space {
 		return m.cachedFragment
 	}
 	return nil
 }
-func (m *mockNode) SetCachedLayout(space ConstraintSpace, frag *Fragment) {
+func (m *mockNode) SetCachedLayout(space layout.ConstraintSpace, frag *layout.Fragment) {
 	m.cachedSpace = space
 	m.cachedFragment = frag
 	m.dirty = false
 }
 
-func (m *mockNode) CachedMinMaxSizes() (MinMaxSizes, bool) {
+func (m *mockNode) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
 	if m.dirty {
-		return MinMaxSizes{}, false
+		return layout.MinMaxSizes{}, false
 	}
-	return m.cachedMinMax, m.minMaxValid
+	return m.cachedMinMax, m.minMaxValid && m.minMaxMetrics == metrics
 }
 
-func (m *mockNode) SetCachedMinMaxSizes(sizes MinMaxSizes) {
+func (m *mockNode) SetCachedMinMaxSizes(metrics layout.LayoutMetrics, sizes layout.MinMaxSizes) {
+	m.minMaxMetrics = metrics
 	m.cachedMinMax = sizes
 	m.minMaxValid = true
 }
 
-func (m *mockNode) CachedBlockSize(width int) (int, bool) {
+func (m *mockNode) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
 	if m.dirty {
 		return 0, false
 	}
-	if m.blockSizeValid && m.cachedBlockWidth == width {
+	if m.blockSizeValid && m.blockMetrics == metrics && m.cachedBlockWidth == width {
 		return m.cachedBlockHeight, true
 	}
 	return 0, false
 }
 
-func (m *mockNode) SetCachedBlockSize(width, height int) {
+func (m *mockNode) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {
+	m.blockMetrics = metrics
 	m.cachedBlockWidth = width
 	m.cachedBlockHeight = height
 	m.blockSizeValid = true
 }
 
-func (m *mockNode) SetOffset(geometry.Point) {}
+func (m *mockNode) SetOffset(layout.Point) {}
 
 func (m *mockNode) IsAnonymous() bool { return false }
 
@@ -175,12 +179,12 @@ func TestBlockLayout_VerticalStacking(t *testing.T) {
 		firstChild: c1,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{
+	space := layout.NewConstraintSpaceBuilder(layout.Size{
 		Width:  100,
 		Height: 100,
 	}).ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 	parent.SetCachedLayout(space, frag)
 
@@ -197,7 +201,7 @@ func TestBlockLayout_VerticalStacking(t *testing.T) {
 		t.Fatalf("expected 3 children, got %d", len(frag.Children))
 	}
 
-	expectedOffsets := []geometry.Point{
+	expectedOffsets := []layout.Point{
 		{X: 0, Y: 0},
 		{X: 0, Y: 2},
 		{X: 0, Y: 4},
@@ -226,11 +230,11 @@ func TestBlockLayout_PaddingAndBorder(t *testing.T) {
 		},
 	}
 
-	space := NewConstraintSpaceBuilder(
-		geometry.Size{Width: 100, Height: 100},
+	space := layout.NewConstraintSpaceBuilder(
+		layout.Sz(100, 100),
 	).ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 	parent.SetCachedLayout(space, frag)
 
@@ -243,8 +247,69 @@ func TestBlockLayout_PaddingAndBorder(t *testing.T) {
 	}
 
 	// Child position should be (3, 2)
-	if frag.Children[0].Offset != (geometry.Point{X: 3, Y: 2}) {
+	if frag.Children[0].Offset != (layout.Pt(3, 2)) {
 		t.Errorf("expected child offset {3, 2}, got %v", frag.Children[0].Offset)
+	}
+}
+
+func TestBlockLayout_VerticalScrollbar(t *testing.T) {
+	cases := []struct {
+		name          string
+		overflow      style.Overflow
+		childHeight   int
+		wantScrollbar bool
+		wantWidth     layout.Unit
+	}{
+		{
+			name:          "ForcedReservesSpace",
+			overflow:      style.OverflowScroll,
+			childHeight:   1,
+			wantScrollbar: true,
+			wantWidth:     9,
+		},
+		{
+			name:        "AutoHiddenWhenContentFits",
+			overflow:    style.OverflowAuto,
+			childHeight: 5,
+			wantWidth:   10,
+		},
+	}
+	viewport := layout.Sz(10, 10)
+	space := layout.NewConstraintSpaceBuilder(viewport).
+		SetIsFixedInlineSize(true).
+		SetContainerSpace(viewport).
+		ToConstraintSpace()
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rootStyle := style.S().
+				Width(style.Cells(10)).
+				Height(style.Cells(10)).
+				OverflowX(style.OverflowAuto).
+				OverflowY(tc.overflow).
+				ScrollbarY(true).
+				Apply(style.DefaultStyle())
+
+			childStyle := style.DefaultStyle()
+			childStyle.Width = style.Percent(100)
+			childStyle.Height = style.Cells(tc.childHeight)
+			root := &mockNode{
+				style:      &rootStyle,
+				firstChild: &mockNode{style: &childStyle},
+			}
+
+			frag := layout.GetAlgorithm(root).Layout(nil, root, space)
+			if frag.HasScrollbarY != tc.wantScrollbar {
+				t.Errorf("HasScrollbarY = %t, want %t",
+					frag.HasScrollbarY, tc.wantScrollbar)
+			}
+			if len(frag.Children) == 0 {
+				t.Fatal("missing child fragment")
+			}
+			if w := frag.Children[0].Fragment.Size.Width; w != tc.wantWidth {
+				t.Errorf("child width = %d, want %d", w, tc.wantWidth)
+			}
+		})
 	}
 }
 
@@ -264,9 +329,9 @@ func TestBlockLayout_Margins(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 	parent.SetCachedLayout(space, frag)
 
@@ -279,7 +344,7 @@ func TestBlockLayout_Margins(t *testing.T) {
 	}
 
 	// Child position should be (3, 1)
-	if frag.Children[0].Offset != (geometry.Point{X: 3, Y: 1}) {
+	if frag.Children[0].Offset != (layout.Pt(3, 1)) {
 		t.Errorf("expected child offset {3, 1}, got %v", frag.Children[0].Offset)
 	}
 }
@@ -299,9 +364,9 @@ func TestBlockLayout_FixedHeightRespected(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
-	algo := GetAlgorithm(parent)
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// Parent height should be exactly 5, despite child wanting 10
@@ -323,8 +388,8 @@ func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
 		style: &nodeStyle,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 200, Height: 200}).ToConstraintSpace()
-	algo := GetAlgorithm(node)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(200, 200)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(node)
 	frag := algo.Layout(nil, node, space)
 
 	if frag.Size.Width != 80 {
@@ -371,8 +436,8 @@ func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 100}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 
 	// First layout should compute intrinsic size.
 	algo.Layout(nil, parent, space)
@@ -383,8 +448,8 @@ func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 
 	// Second layout with different available size but same node (not dirty)
 	// should reuse cached intrinsic size.
-	space2 := NewConstraintSpaceBuilder(geometry.Size{Width: 200, Height: 100}).ToConstraintSpace()
-	algo2 := GetAlgorithm(parent)
+	space2 := layout.NewConstraintSpaceBuilder(layout.Sz(200, 100)).ToConstraintSpace()
+	algo2 := layout.GetAlgorithm(parent)
 
 	algo2.Layout(nil, parent, space2)
 	if !parent.minMaxValid {
@@ -411,7 +476,7 @@ func BenchmarkBlockLayout_DeepTree(b *testing.B) {
 		current = next
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 100, Height: 1000}).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 1000)).ToConstraintSpace()
 
 	for b.Loop() {
 		// Mark everything dirty to force full re-layout
@@ -425,7 +490,7 @@ func BenchmarkBlockLayout_DeepTree(b *testing.B) {
 			}
 		}
 
-		algo := GetAlgorithm(root)
+		algo := layout.GetAlgorithm(root)
 		algo.Layout(nil, root, space)
 	}
 }
@@ -453,12 +518,12 @@ func TestBlockLayout_PercentageResolution(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 80, Height: 24}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 24)).
 		SetIsFixedInlineSize(true).
 		SetIsFixedBlockSize(true).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(root)
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	// Root should be 80x24
@@ -496,12 +561,12 @@ func TestBlockLayout_AutoStretch(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 80, Height: 24}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 24)).
 		SetIsFixedInlineSize(true).
 		SetIsFixedBlockSize(true).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(root)
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	childFrag := frag.Children[0].Fragment
@@ -526,12 +591,12 @@ func TestBlockLayout_FixedBlockSizePercentage(t *testing.T) {
 		firstChild: child,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 80, Height: 20}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 20)).
 		SetIsFixedInlineSize(true).
 		SetIsFixedBlockSize(true).
 		ToConstraintSpace()
 
-	algo := GetAlgorithm(root)
+	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(nil, root, space)
 
 	childFrag := frag.Children[0].Fragment
@@ -562,8 +627,8 @@ func TestBlockLayout_EmptyIFC_MinimumLineHeight(t *testing.T) {
 		firstChild: emptyText,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// The block must be exactly 1 row tall (content only, no border/padding).
@@ -599,8 +664,8 @@ func TestBlockLayout_EmptyIFC_WithBorder(t *testing.T) {
 		firstChild: emptyText,
 	}
 
-	space := NewConstraintSpaceBuilder(geometry.Size{Width: 20, Height: 10}).ToConstraintSpace()
-	algo := GetAlgorithm(parent)
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
+	algo := layout.GetAlgorithm(parent)
 	frag := algo.Layout(nil, parent, space)
 
 	// border.Top(1) + content(1) + border.Bottom(1) = 3.
@@ -612,5 +677,169 @@ func TestBlockLayout_EmptyIFC_WithBorder(t *testing.T) {
 	}
 	if frag.Size.Width != 20 {
 		t.Errorf("empty IFC with border: width = %d, want 20", frag.Size.Width)
+	}
+}
+
+func TestPercentResolvesAgainstContentBox(t *testing.T) {
+	// Parent: width=20, border=1 each side, padding=2 each side → content-box=14.
+	// Child: width=50% → resolves against content-box (14), giving 7.
+	parentStyle := &style.Computed{
+		Width:   style.Cells(20),
+		Height:  style.Auto,
+		Border:  style.SingleBorder(),
+		Padding: style.EdgeValues[int]{Left: 2, Right: 2, Top: 2, Bottom: 2},
+	}
+	childStyle := &style.Computed{
+		Width:  style.Percent(50),
+		Height: style.Cells(1),
+	}
+
+	child := &mockNode{style: childStyle}
+	parent := &mockNode{style: parentStyle, firstChild: child}
+
+	space := layout.ConstraintSpace{
+		AvailableSize:   layout.Sz(100, 100),
+		ContainingSpace: layout.Sz(100, 100),
+		ContainerSpace:  layout.Sz(100, 100),
+	}
+
+	frag := layout.GetAlgorithm(parent).Layout(nil, parent, space)
+
+	// Parent content-box = 20 - 2(border) - 4(padding) = 14. Child = 50% of 14 = 7.
+	if len(frag.Children) == 0 {
+		t.Fatal("expected at least one child fragment")
+	}
+	childFrag := frag.Children[0].Fragment
+	if childFrag.Size.Width != 7 {
+		t.Errorf("expected child width=7 (50%% of content-box 14), got %d", childFrag.Size.Width)
+	}
+}
+
+func TestContainerSpaceFlowsToGrandchild(t *testing.T) {
+	// Three-level tree: viewport(W:100) → parent(W:50, padding:5each) → grandchild(W:50%).
+	// parent content-box = 50 - 10 = 40.
+	// grandchild 50% must resolve against parent's content-box (40), not its border-box (50)
+	// and not the viewport (100).
+	parentStyle := &style.Computed{
+		Width:   style.Cells(50),
+		Height:  style.Auto,
+		Padding: style.EdgeValues[int]{Left: 5, Right: 5, Top: 0, Bottom: 0},
+	}
+	grandchildStyle := &style.Computed{
+		Width:  style.Percent(50),
+		Height: style.Cells(1),
+	}
+	grandchild := &mockNode{style: grandchildStyle}
+	parent := &mockNode{style: parentStyle, firstChild: grandchild}
+	root := &mockNode{
+		style:      &style.Computed{Width: style.Cells(100), Height: style.Auto},
+		firstChild: parent,
+	}
+
+	space := layout.ConstraintSpace{
+		AvailableSize:   layout.Sz(100, 100),
+		ContainingSpace: layout.Sz(100, 100),
+		ContainerSpace:  layout.Sz(100, 100),
+	}
+
+	rootFrag := layout.GetAlgorithm(root).Layout(nil, root, space)
+
+	if len(rootFrag.Children) == 0 {
+		t.Fatal("root has no children")
+	}
+	parentFrag := rootFrag.Children[0].Fragment
+	if len(parentFrag.Children) == 0 {
+		t.Fatal("parent has no children")
+	}
+	gcFrag := parentFrag.Children[0].Fragment
+
+	// grandchild = 50% of parent content-box (40) = 20
+	if gcFrag.Size.Width != 20 {
+		t.Errorf("expected grandchild width=20 (50%% of content-box 40), got %d", gcFrag.Size.Width)
+	}
+}
+
+func TestBlockChildUsesContainerSpace(t *testing.T) {
+	// Parent: W=40, border=1 each side, padding=2 each side.
+	// Child: W=auto, margin=3 each side.
+	// childAvailWidth = 40 - 2 (border) - 4 (padding) - 6 (margin) = 28.
+	parentStyle := &style.Computed{
+		Width:   style.Cells(40),
+		Height:  style.Auto,
+		Border:  style.SingleBorder(),
+		Padding: style.EdgeValues[int]{Left: 2, Right: 2, Top: 0, Bottom: 0},
+	}
+	childStyle := &style.Computed{
+		Width:  style.Auto,
+		Height: style.Cells(1),
+		Margin: style.EdgeValues[int]{Left: 3, Right: 3},
+	}
+	child := &mockNode{style: childStyle}
+	parent := &mockNode{style: parentStyle, firstChild: child}
+
+	// Do NOT fix inline size so parent resolves its own KindCells width=40.
+	space := layout.ConstraintSpace{
+		AvailableSize:   layout.Sz(100, 100),
+		ContainingSpace: layout.Sz(100, 100),
+		ContainerSpace:  layout.Sz(100, 100),
+	}
+
+	frag := layout.GetAlgorithm(parent).Layout(nil, parent, space)
+
+	if len(frag.Children) == 0 {
+		t.Fatal("expected child fragment")
+	}
+	childFrag := frag.Children[0].Fragment
+
+	// 40 - 1(L) - 1(R) - 2(PL) - 2(PR) - 3(ML) - 3(MR) = 28
+	if childFrag.Size.Width != 28 {
+		t.Errorf("expected child width=28, got %d", childFrag.Size.Width)
+	}
+}
+
+func BenchmarkLayoutWithContainerSpace(b *testing.B) {
+	// Build a 50-node tree with mixed block and inline children.
+	makeChild := func(w, h int) *mockNode {
+		n := &mockNode{style: &style.Computed{
+			Width:  style.Cells(w),
+			Height: style.Cells(h),
+		}}
+		return n
+	}
+
+	// Link 50 siblings.
+	first := makeChild(10, 1)
+	prev := first
+	for i := 1; i < 50; i++ {
+		n := makeChild(10, 1)
+		prev.nextSibling = n
+		prev = n
+	}
+
+	root := &mockNode{
+		style: &style.Computed{
+			Display: style.DisplayBlock,
+			Width:   style.Cells(100),
+			Height:  style.Auto,
+		},
+		firstChild: first,
+	}
+
+	space := layout.ConstraintSpace{
+		AvailableSize:     layout.Sz(100, 1000),
+		ContainingSpace:   layout.Sz(100, 1000),
+		ContainerSpace:    layout.Sz(100, 1000),
+		IsFixedInlineSize: true,
+	}
+
+	for b.Loop() {
+		root.cachedFragment = nil
+		// Invalidate children caches too.
+		for n := root.firstChild; n != nil; {
+			mn := n.(*mockNode)
+			mn.cachedFragment = nil
+			n = mn.nextSibling
+		}
+		_ = layout.GetAlgorithm(root).Layout(nil, root, space)
 	}
 }

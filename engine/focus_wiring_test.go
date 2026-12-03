@@ -20,7 +20,6 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -63,7 +62,7 @@ func plantFocusable(eng *Engine, tag string, yOffset int) (*focusableWiringEleme
 
 	frag := &layout.Fragment{
 		Node: ro,
-		Size: geom.Size{Width: 10, Height: 1},
+		Size: layout.Sz(10, 1),
 	}
 	ro.SetCachedLayout(layout.ConstraintSpace{}, frag)
 
@@ -81,12 +80,12 @@ func plantFocusable(eng *Engine, tag string, yOffset int) (*focusableWiringEleme
 		prevChildren = prev.Children
 	}
 	newChildren := append(prevChildren, layout.FragmentLink{
-		Offset:   geom.Point{X: 0, Y: yOffset},
+		Offset:   layout.Pt(0, layout.Unit(yOffset)),
 		Fragment: frag,
 	})
 	eng.renderView.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		Node:     eng.renderView,
-		Size:     geom.Size{Width: 80, Height: 24},
+		Size:     layout.Sz(80, 24),
 		Children: newChildren,
 	})
 
@@ -152,7 +151,7 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	plainEl := eng.document.CreateElement("div", nil)
 	plainRO := render.NewBox(plainEl, plainEl)
 	plainRO.SetComputedStyle(&style.Computed{Display: style.DisplayBlock})
-	plainFrag := &layout.Fragment{Node: plainRO, Size: geom.Size{Width: 10, Height: 1}}
+	plainFrag := &layout.Fragment{Node: plainRO, Size: layout.Sz(10, 1)}
 	plainRO.SetCachedLayout(layout.ConstraintSpace{}, plainFrag)
 	eng.setRenderObject(plainEl, plainRO)
 	eng.renderView.InsertChild(plainRO, nil)
@@ -160,9 +159,9 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	prev := eng.renderView.Fragment()
 	eng.renderView.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
 		Node: eng.renderView,
-		Size: geom.Size{Width: 80, Height: 24},
+		Size: layout.Sz(80, 24),
 		Children: append(prev.Children, layout.FragmentLink{
-			Offset:   geom.Point{X: 0, Y: 2},
+			Offset:   layout.Pt(0, 2),
 			Fragment: plainFrag,
 		}),
 	})

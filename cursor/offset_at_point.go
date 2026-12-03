@@ -9,6 +9,10 @@ import (
 // ByteOffsetAtPoint translates a terminal-cell coordinate (targetX, targetY)
 // relative to the IFC fragment tree's origin into a byte offset.
 func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
+	return OffsetAtPosition(root, layout.Unit(targetX), layout.Unit(targetY))
+}
+
+func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 	if root == nil {
 		return 0
 	}
@@ -23,7 +27,7 @@ func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
 
 	runningBytes := 0
 
-	scrollX, scrollY := 0, 0
+	var scrollX, scrollY layout.Unit
 	if root.Node != nil && root.Node.Style() != nil {
 		s := root.Node.Style()
 		if s.OverflowX != style.OverflowVisible || s.OverflowY != style.OverflowVisible {
@@ -31,8 +35,8 @@ func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
 				if el, ok := ln.(interface{ Scroll() (x, y int) }); ok {
 					rawX, rawY := el.Scroll()
 					maxSX, maxSY := layout.MaxScroll(root)
-					scrollX = max(0, min(rawX, maxSX))
-					scrollY = max(0, min(rawY, maxSY))
+					scrollX = layout.Unit(max(0, min(rawX, int(maxSX))))
+					scrollY = layout.Unit(max(0, min(rawY, int(maxSY))))
 				}
 			}
 		}
@@ -66,7 +70,7 @@ func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
 			}
 
 			if targetX <= childX+lineBox.Size.Width || isLastOnLine {
-				return runningBytes + ByteOffsetAtPoint(lineBox, targetX-childX, targetY-childY)
+				return runningBytes + OffsetAtPosition(lineBox, targetX-childX, targetY-childY)
 			}
 			// TargetX is past this child and there are more siblings on the same line.
 		} else if childY > targetY {
@@ -84,14 +88,14 @@ func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
 	return runningBytes
 }
 
-func resolveXOffset(lineBox *layout.Fragment, targetX int) int {
+func resolveXOffset(lineBox *layout.Fragment, targetX layout.Unit) int {
 	if lineBox == nil {
 		return 0
 	}
 	bytesSeen := 0
 
 	if len(lineBox.Text) > 0 {
-		x := 0
+		var x layout.Unit
 		for _, c := range lineBox.Text {
 			if c.BreakClass == text.BreakMandatory {
 				return bytesSeen
@@ -116,7 +120,7 @@ func resolveXOffset(lineBox *layout.Fragment, targetX int) int {
 	for _, childLink := range lineBox.Children {
 		child := childLink.Fragment
 		childX := childLink.Offset.X // relative to lineBox
-		xInChild := 0
+		var xInChild layout.Unit
 
 		if len(child.Text) > 0 {
 			for _, c := range child.Text {

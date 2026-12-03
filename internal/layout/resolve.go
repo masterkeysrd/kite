@@ -1,7 +1,6 @@
 package layout
 
 import (
-	geometry "github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -17,15 +16,15 @@ import (
 //
 // This function centralises the child constraint generation that was previously
 // duplicated across BlockAlgorithm and ListAlgorithm (ADR-018).
-func BuildChildSpace(child Node, containerSpace geometry.Size, containingSpace geometry.Size, parentSpace ConstraintSpace) ConstraintSpace {
+func BuildChildSpace(child Node, containerSpace Size, containingSpace Size, parentSpace ConstraintSpace) ConstraintSpace {
 	childStyle := child.Style()
-	childMargin := childStyle.Margin
+	childMargin := edges(childStyle.Margin)
 
 	childAvailWidth := max(0, containerSpace.Width-childMargin.Left-childMargin.Right)
 	childAvailHeight := max(0, containerSpace.Height-childMargin.Top-childMargin.Bottom)
 
 	space := ConstraintSpace{
-		AvailableSize:   geometry.Size{Width: childAvailWidth, Height: childAvailHeight},
+		AvailableSize:   Size{Width: childAvailWidth, Height: childAvailHeight},
 		ContainingSpace: containingSpace,
 		ContainerSpace:  containerSpace,
 	}
@@ -34,14 +33,14 @@ func BuildChildSpace(child Node, containerSpace geometry.Size, containingSpace g
 	switch childStyle.Width.Kind() {
 	case style.KindCells:
 		space.IsFixedInlineSize = true
-		space.AvailableSize.Width = childStyle.Width.CellsValue()
+		space.AvailableSize.Width = Unit(childStyle.Width.CellsValue())
 	case style.KindPercent:
 		// Percentage widths resolve against the parent's content-box (containerSpace).
 		// In CSS, the "containing block" for percentage resolution is the parent's
 		// content area — not its border-box. Using the border-box would cause
 		// width:100% children to overflow past the parent's border/padding.
 		space.IsFixedInlineSize = true
-		space.AvailableSize.Width = int(float32(containerSpace.Width) * childStyle.Width.PercentValue() / 100.0)
+		space.AvailableSize.Width = containerSpace.Width.percent(childStyle.Width.PercentValue())
 	case style.KindAuto:
 		// Tables shrink-wrap; all other block-level elements stretch to fill.
 		if childStyle.Display != style.DisplayTable {
@@ -57,13 +56,13 @@ func BuildChildSpace(child Node, containerSpace geometry.Size, containingSpace g
 	switch childStyle.Height.Kind() {
 	case style.KindCells:
 		space.IsFixedBlockSize = true
-		space.AvailableSize.Height = childStyle.Height.CellsValue()
+		space.AvailableSize.Height = Unit(childStyle.Height.CellsValue())
 	case style.KindPercent:
 		// Percentage heights resolve against the parent's content-box height, same
 		// as percentage widths. Only defined when the parent has a fixed block size.
 		if parentSpace.IsFixedBlockSize {
 			space.IsFixedBlockSize = true
-			space.AvailableSize.Height = int(float32(containerSpace.Height) * childStyle.Height.PercentValue() / 100.0)
+			space.AvailableSize.Height = containerSpace.Height.percent(childStyle.Height.PercentValue())
 		}
 	}
 
@@ -75,47 +74,47 @@ func BuildChildSpace(child Node, containerSpace geometry.Size, containingSpace g
 }
 
 // ClampWidth clamps the width according to the node's style min/max constraints.
-func ClampWidth(node Node, width int, parentSpace ConstraintSpace) int {
+func ClampWidth(node Node, width Unit, parentSpace ConstraintSpace) Unit {
 	comp := node.Style()
 	if comp == nil {
 		return width
 	}
 	// Clamp MinWidth
 	if comp.MinWidth.Kind() == style.KindCells {
-		width = max(width, comp.MinWidth.CellsValue())
+		width = max(width, Unit(comp.MinWidth.CellsValue()))
 	} else if comp.MinWidth.Kind() == style.KindPercent {
 		ref := parentSpace.ContainerSpace.Width
-		width = max(width, int(float32(ref)*comp.MinWidth.PercentValue()/100.0+0.5))
+		width = max(width, ref.roundedPercent(comp.MinWidth.PercentValue()))
 	}
 	// Clamp MaxWidth
 	if comp.MaxWidth.Kind() == style.KindCells {
-		width = min(width, comp.MaxWidth.CellsValue())
+		width = min(width, Unit(comp.MaxWidth.CellsValue()))
 	} else if comp.MaxWidth.Kind() == style.KindPercent {
 		ref := parentSpace.ContainerSpace.Width
-		width = min(width, int(float32(ref)*comp.MaxWidth.PercentValue()/100.0+0.5))
+		width = min(width, ref.roundedPercent(comp.MaxWidth.PercentValue()))
 	}
 	return width
 }
 
 // ClampHeight clamps the height according to the node's style min/max constraints.
-func ClampHeight(node Node, height int, parentSpace ConstraintSpace) int {
+func ClampHeight(node Node, height Unit, parentSpace ConstraintSpace) Unit {
 	comp := node.Style()
 	if comp == nil {
 		return height
 	}
 	// Clamp MinHeight
 	if comp.MinHeight.Kind() == style.KindCells {
-		height = max(height, comp.MinHeight.CellsValue())
+		height = max(height, Unit(comp.MinHeight.CellsValue()))
 	} else if comp.MinHeight.Kind() == style.KindPercent && parentSpace.ContainerSpace.Height < InfiniteBlockSize {
 		ref := parentSpace.ContainerSpace.Height
-		height = max(height, int(float32(ref)*comp.MinHeight.PercentValue()/100.0+0.5))
+		height = max(height, ref.roundedPercent(comp.MinHeight.PercentValue()))
 	}
 	// Clamp MaxHeight
 	if comp.MaxHeight.Kind() == style.KindCells {
-		height = min(height, comp.MaxHeight.CellsValue())
+		height = min(height, Unit(comp.MaxHeight.CellsValue()))
 	} else if comp.MaxHeight.Kind() == style.KindPercent && parentSpace.ContainerSpace.Height < InfiniteBlockSize {
 		ref := parentSpace.ContainerSpace.Height
-		height = min(height, int(float32(ref)*comp.MaxHeight.PercentValue()/100.0+0.5))
+		height = min(height, ref.roundedPercent(comp.MaxHeight.PercentValue()))
 	}
 	return height
 }

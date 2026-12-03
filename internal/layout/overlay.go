@@ -27,34 +27,27 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 	frag := blockAlgo.Layout(ctx, node, contentSpace)
 
 	// 2. Determine physical position
-	lever, ok := node.LogicalNode().(OverlayLever)
+	lever, ok := node.(OverlayLever)
 	if !ok {
 		// If not an OverlayLever, just return the fragment at (0,0)
 		return frag
 	}
 
-	anchor := lever.Anchor()
 	placement := lever.Placement()
 	flip := lever.Flip()
 
 	// Default position
-	x, y := 0, 0
+	var x, y Unit
 
-	if anchorEl, ok := anchor.(interface {
-		GetBoundingClientRect() (geom.Rect, bool)
-	}); ok {
-		anchorRect, found := anchorEl.GetBoundingClientRect()
-		if found {
-			x, y = a.calculatePosition(anchorRect, frag.Size, placement, flip, space.AvailableSize)
-		}
+	if anchor, ok := lever.AnchorBounds(); ok {
+		x, y = a.calculatePosition(anchor, frag.Size, placement, flip, space.AvailableSize)
 	}
-
-	node.SetOffset(geom.Point{X: x, Y: y})
+	node.SetOffset(Pt(x, y))
 
 	return frag
 }
 
-func (a *OverlayAlgorithm) calculatePosition(anchor geom.Rect, size geom.Size, placement geom.Placement, flip bool, availableSize geom.Size) (int, int) {
+func (a *OverlayAlgorithm) calculatePosition(anchor Rect, size Size, placement geom.Placement, flip bool, availableSize Size) (Unit, Unit) {
 	x, y := a.resolvePlacement(anchor, size, placement)
 
 	if flip {
@@ -97,7 +90,7 @@ func (a *OverlayAlgorithm) calculatePosition(anchor geom.Rect, size geom.Size, p
 	return x, y
 }
 
-func (a *OverlayAlgorithm) resolvePlacement(anchor geom.Rect, size geom.Size, placement geom.Placement) (int, int) {
+func (a *OverlayAlgorithm) resolvePlacement(anchor Rect, size Size, placement geom.Placement) (Unit, Unit) {
 	switch placement {
 	case geom.PlacementTop:
 		return anchor.Origin.X, anchor.Origin.Y - size.Height

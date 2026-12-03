@@ -4,7 +4,6 @@ import (
 	"slices"
 	"sync"
 
-	geometry "github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -48,7 +47,7 @@ func ReleaseInlineItemsBuilder(b *InlineItemsBuilder) {
 
 // LineBox represents a single horizontal line of positioned inline fragments.
 type LineBox struct {
-	Size     geometry.Size
+	Size     Size
 	Children []FragmentLink
 }
 
@@ -383,14 +382,14 @@ type lineItem struct {
 	parent Node // To inherit styles for text
 	text   []text.Cluster
 	frag   *Fragment
-	width  int
-	height int
+	width  Unit
+	height Unit
 }
 
 // LineBreaker packs InlineItems into physical lines.
 type LineBreaker struct {
 	items         []InlineItem
-	width         int // Available inline size
+	width         Unit // Available inline size
 	textAlign     style.TextAlign
 	verticalAlign style.Align
 	textOverflow  style.TextOverflow
@@ -410,7 +409,7 @@ var lineBreakerPool = sync.Pool{
 	},
 }
 
-func AcquireLineBreaker(items []InlineItem, width int, textAlign style.TextAlign, verticalAlign style.Align, textOverflow style.TextOverflow) *LineBreaker {
+func AcquireLineBreaker(items []InlineItem, width Unit, textAlign style.TextAlign, verticalAlign style.Align, textOverflow style.TextOverflow) *LineBreaker {
 	l := lineBreakerPool.Get().(*LineBreaker)
 	l.items = items
 	l.width = width
@@ -438,7 +437,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 		if l.hadForcedBreakAtEnd {
 			l.hadForcedBreakAtEnd = false
 			line := lineBoxPool.Get().(*LineBox)
-			line.Size = geometry.Size{Width: 0, Height: 1}
+			line.Size = Size{Width: 0, Height: ctx.metrics().DefaultLineHeight}
 			line.Children = line.Children[:0]
 			return line, true
 		}
@@ -447,10 +446,10 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 	defer ctx.Begin("Layout(IFC):NextLine")()
 
 	line := lineBoxPool.Get().(*LineBox)
-	line.Size = geometry.Size{}
+	line.Size = Size{}
 	line.Children = line.Children[:0]
-	currentX := 0
-	lineHeight := 1 // Minimum height of a line
+	var currentX Unit
+	lineHeight := ctx.metrics().DefaultLineHeight // Minimum height of a line
 
 	// Clear the pre-allocated slice from previous run to avoid leaking
 	for i := range l.lineItems {
@@ -476,7 +475,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					BreakClass: text.BreakMandatory,
 				}},
 				width:  0,
-				height: 1,
+				height: ctx.metrics().DefaultLineHeight,
 			})
 			l.currentIndex++
 			goto lineEnded
@@ -491,7 +490,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 
 		case InlineAtomic:
 			childSpace := ConstraintSpace{
-				AvailableSize: geometry.Size{Width: l.width, Height: 1000},
+				AvailableSize: Size{Width: l.width, Height: InfiniteBlockSize},
 			}
 			childAlgo := GetAlgorithm(item.Node)
 			frag := childAlgo.Layout(ctx, item.Node, childSpace)
@@ -554,7 +553,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					parent: item.ParentNode,
 					text:   remainingClusters[:count],
 					width:  tookWidth,
-					height: 1,
+					height: ctx.metrics().DefaultLineHeight,
 				})
 				currentX += tookWidth
 				l.clusterIndex += count
@@ -582,13 +581,13 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					}
 
 					if len(remainingClusters) > 0 && (ow == style.OverflowWrapBreakWord || ow == style.OverflowWrapAnywhere) {
-						cWidth := remainingClusters[0].CellWidth
+						cWidth := Unit(remainingClusters[0].CellWidth)
 						l.lineItems = append(l.lineItems, lineItem{
 							node:   item.Node,
 							parent: item.ParentNode,
 							text:   remainingClusters[:1],
 							width:  cWidth,
-							height: 1,
+							height: ctx.metrics().DefaultLineHeight,
 						})
 						currentX += cWidth
 						l.clusterIndex++
@@ -600,16 +599,16 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					}
 
 					// OverflowWrapNormal or no clusters: take everything and overflow.
-					tookWidth := 0
+					var tookWidth Unit
 					for _, c := range remainingClusters {
-						tookWidth += c.CellWidth
+						tookWidth += Unit(c.CellWidth)
 					}
 					l.lineItems = append(l.lineItems, lineItem{
 						node:   item.Node,
 						parent: item.ParentNode,
 						text:   remainingClusters,
 						width:  tookWidth,
-						height: 1,
+						height: ctx.metrics().DefaultLineHeight,
 					})
 					currentX += tookWidth
 					l.currentIndex++
@@ -623,11 +622,13 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 lineEnded:
 	// Apply text-overflow ellipsis if the line overflows and ellipsis is enabled.
 	if l.textOverflow == style.TextOverflowEllipsis && currentX > l.width && l.width > 0 {
-		targetWidth := l.width - 1
-		accumulatedWidth := 0
+		ellipsis := defaultShaper.Shape("…")
+		ellipsisWidth := Unit(ellipsis[0].CellWidth)
+		targetWidth := l.width - ellipsisWidth
+		var accumulatedWidth Unit
 		truncatedIdx := -1
 		var truncatedText []text.Cluster
-		var truncatedWidth int
+		var truncatedWidth Unit
 
 		for i, li := range l.lineItems {
 			if accumulatedWidth+li.width <= targetWidth {
@@ -636,11 +637,11 @@ lineEnded:
 				truncatedIdx = i
 				if li.text != nil {
 					var itemClusters []text.Cluster
-					itemWidth := 0
+					var itemWidth Unit
 					for _, c := range li.text {
-						if accumulatedWidth+itemWidth+c.CellWidth <= targetWidth {
+						if accumulatedWidth+itemWidth+Unit(c.CellWidth) <= targetWidth {
 							itemClusters = append(itemClusters, c)
-							itemWidth += c.CellWidth
+							itemWidth += Unit(c.CellWidth)
 						} else {
 							break
 						}
@@ -674,12 +675,9 @@ lineEnded:
 			l.lineItems = append(l.lineItems, lineItem{
 				node:   node,
 				parent: parentNode,
-				text: []text.Cluster{{
-					Bytes:     []byte("…"),
-					CellWidth: 1,
-				}},
-				width:  1,
-				height: 1,
+				text:   ellipsis,
+				width:  ellipsisWidth,
+				height: ctx.metrics().DefaultLineHeight,
 			})
 		} else if len(l.lineItems) > 0 {
 			// Fallback: truncate the first item
@@ -692,12 +690,9 @@ lineEnded:
 			l.lineItems = append(l.lineItems, lineItem{
 				node:   li.node,
 				parent: li.parent,
-				text: []text.Cluster{{
-					Bytes:     []byte("…"),
-					CellWidth: 1,
-				}},
-				width:  1,
-				height: 1,
+				text:   ellipsis,
+				width:  ellipsisWidth,
+				height: ctx.metrics().DefaultLineHeight,
 			})
 		}
 
@@ -708,10 +703,10 @@ lineEnded:
 		}
 	}
 
-	line.Size = geometry.Size{Width: currentX, Height: lineHeight}
+	line.Size = Size{Width: currentX, Height: lineHeight}
 
 	// Horizontal Alignment (text-align)
-	var startX int
+	var startX Unit
 	remainingSpace := l.width - currentX
 	switch l.textAlign {
 	case style.TextAlignRight:
@@ -729,7 +724,7 @@ lineEnded:
 			frag = li.frag
 		} else {
 			frag = &Fragment{
-				Size:       geometry.Size{Width: li.width, Height: li.height},
+				Size:       Size{Width: li.width, Height: li.height},
 				Node:       li.node,
 				Text:       li.text,
 				ParentNode: li.parent,
@@ -738,7 +733,7 @@ lineEnded:
 
 		// Vertical Alignment (vertical-align)
 		// We use the container's verticalAlign unless the item has AlignSelf.
-		offsetY := 0
+		var offsetY Unit
 		itemAlign := l.verticalAlign
 
 		// Check the item itself, then its parent inline (for text fragments)
@@ -760,7 +755,7 @@ lineEnded:
 		}
 
 		line.Children = append(line.Children, FragmentLink{
-			Offset:   geometry.Point{X: offsetX, Y: offsetY},
+			Offset:   Point{X: offsetX, Y: offsetY},
 			Fragment: frag,
 		})
 		offsetX += li.width
@@ -769,7 +764,7 @@ lineEnded:
 	return line, true
 }
 
-func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Cluster, availableWidth int) (count int, width int, forceBreak bool) {
+func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Cluster, availableWidth Unit) (count int, width Unit, forceBreak bool) {
 	comp := item.Node.Style()
 	ws := style.WhiteSpaceNormal
 	if comp != nil {
@@ -778,9 +773,9 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 
 	canWrap := ws == style.WhiteSpaceNormal || ws == style.WhiteSpacePreWrap
 
-	currentWidth := 0
+	var currentWidth Unit
 	lastBreakOp := -1
-	lastBreakWidth := 0
+	var lastBreakWidth Unit
 
 	if canWrap {
 		for i, c := range clusters {
@@ -789,7 +784,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 				lastBreakWidth = currentWidth
 			}
 
-			if currentWidth+c.CellWidth > availableWidth {
+			if currentWidth+Unit(c.CellWidth) > availableWidth {
 				if lastBreakOp > 0 || (lastBreakOp == 0 && availableWidth < l.width) {
 					return lastBreakOp, lastBreakWidth, false
 				}
@@ -810,7 +805,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 					// If we are at the START of the line, we MUST take one cluster
 					// to make progress.
 					if availableWidth >= l.width {
-						return 1, c.CellWidth, false
+						return 1, Unit(c.CellWidth), false
 					}
 
 					// Not at start of line: return 0 to trigger line-end and retry
@@ -822,7 +817,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 				// break opportunity (mandatory or end of run).
 			}
 
-			currentWidth += c.CellWidth
+			currentWidth += Unit(c.CellWidth)
 
 			if c.BreakClass == text.BreakMandatory {
 				return i + 1, currentWidth, true
@@ -830,7 +825,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 		}
 	} else {
 		for i, c := range clusters {
-			currentWidth += c.CellWidth
+			currentWidth += Unit(c.CellWidth)
 
 			if c.BreakClass == text.BreakMandatory {
 				return i + 1, currentWidth, true
@@ -843,7 +838,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 
 func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 	var result MinMaxSizes
-	currentLineMax := 0
+	var currentLineMax Unit
 
 	for _, item := range items {
 		switch item.Type {
@@ -857,14 +852,14 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 
 			// For max-content, we just sum everything up (ignoring soft wraps).
 			// For min-content, we find the longest unbreakable run.
-			unbreakableRun := 0
+			var unbreakableRun Unit
 			if canWrap {
 				if comp != nil && comp.OverflowWrap == style.OverflowWrapAnywhere {
-					maxCellWidth := 0
+					var maxCellWidth Unit
 					for _, c := range item.Text {
-						maxCellWidth = max(maxCellWidth, c.CellWidth)
+						maxCellWidth = max(maxCellWidth, Unit(c.CellWidth))
 						if c.BreakClass != text.BreakMandatory {
-							currentLineMax += c.CellWidth
+							currentLineMax += Unit(c.CellWidth)
 						} else {
 							result.Max = max(result.Max, currentLineMax)
 							currentLineMax = 0
@@ -878,8 +873,8 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 							unbreakableRun = 0
 						}
 						if c.BreakClass != text.BreakMandatory {
-							unbreakableRun += c.CellWidth
-							currentLineMax += c.CellWidth
+							unbreakableRun += Unit(c.CellWidth)
+							currentLineMax += Unit(c.CellWidth)
 						} else {
 							result.Max = max(result.Max, currentLineMax)
 							currentLineMax = 0
@@ -890,8 +885,8 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 			} else {
 				for _, c := range item.Text {
 					if c.BreakClass != text.BreakMandatory {
-						unbreakableRun += c.CellWidth
-						currentLineMax += c.CellWidth
+						unbreakableRun += Unit(c.CellWidth)
+						currentLineMax += Unit(c.CellWidth)
 					} else {
 						result.Max = max(result.Max, currentLineMax)
 						currentLineMax = 0

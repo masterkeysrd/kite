@@ -1,20 +1,18 @@
 package render
 
 import (
-	"unicode/utf8"
-
 	"image/color"
 	"reflect"
+	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
 
 // SelectionRect represents a physical rectangle of selected content.
 type SelectionRect struct {
-	Rect geom.Rect
+	Rect layout.Rect
 	Fg   color.Color
 	Bg   color.Color
 }
@@ -45,7 +43,7 @@ type NodeOrder struct {
 type OverlaySelection struct {
 	Element  dom.Element
 	Fragment *layout.Fragment
-	Offset   geom.Point
+	Offset   layout.Point
 }
 
 func isDescendant(parent dom.Node, child dom.Node) bool {
@@ -93,7 +91,7 @@ func ResolveSelection(
 				rects = append(rects, resolveRange(activeOverlay.Fragment, activeOverlay.Offset, rng, nodeOrder, nodeOffsets, baseCache)...)
 			}
 		} else {
-			rects = append(rects, resolveRange(root, geom.Point{}, rng, nodeOrder, nodeOffsets, baseCache)...)
+			rects = append(rects, resolveRange(root, layout.Point{}, rng, nodeOrder, nodeOffsets, baseCache)...)
 		}
 	}
 	return rects
@@ -101,7 +99,7 @@ func ResolveSelection(
 
 func resolveRange(
 	root *layout.Fragment,
-	origin geom.Point,
+	origin layout.Point,
 	rng SelectionRange,
 	nodeOrder map[any]NodeOrder,
 	nodeOffsets map[any]int,
@@ -154,7 +152,7 @@ type walkState struct {
 	stopped bool
 }
 
-func walkFragments(frag *layout.Fragment, origin geom.Point, clip geom.Rect, s *walkState) {
+func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect, s *walkState) {
 	if frag == nil || s.stopped {
 		return
 	}
@@ -210,33 +208,14 @@ func walkFragments(frag *layout.Fragment, origin geom.Point, clip geom.Rect, s *
 	}
 
 	// 3. Recurse children.
-	scrollX, scrollY := 0, 0
-	newClip := clip
-	if frag.Node != nil && frag.Node.Style() != nil {
-		cs := frag.Node.Style()
-		if cs.OverflowX != style.OverflowVisible || cs.OverflowY != style.OverflowVisible {
-			bw := cs.Border.Widths()
-			pad := cs.Padding
-			inset := geom.Rect{
-				Origin: geom.Point{X: origin.X + bw.Left + pad.Left, Y: origin.Y + bw.Top + pad.Top},
-				Size: geom.Size{
-					Width:  max(0, frag.Size.Width-bw.Left-bw.Right-pad.Left-pad.Right),
-					Height: max(0, frag.Size.Height-bw.Top-bw.Bottom-pad.Top-pad.Bottom),
-				},
-			}
-			newClip = clip.Intersect(inset)
-		}
-		if el, ok := ln.(interface{ Scroll() (x, y int) }); ok {
-			scrollX, scrollY = el.Scroll()
-		}
-	}
+	childOrigin, newClip := frag.ChildViewport(origin, clip)
 
 	for _, childLink := range frag.Children {
-		childOrigin := geom.Point{
-			X: origin.X + childLink.Offset.X - scrollX,
-			Y: origin.Y + childLink.Offset.Y - scrollY,
+		offset := layout.Point{
+			X: childOrigin.X + childLink.Offset.X,
+			Y: childOrigin.Y + childLink.Offset.Y,
 		}
-		walkFragments(childLink.Fragment, childOrigin, newClip, s)
+		walkFragments(childLink.Fragment, offset, newClip, s)
 
 		if s.stopped {
 			return
@@ -285,7 +264,7 @@ func getBaseReflect(n any) any {
 	return v.Interface()
 }
 
-func calculateTextSelectionRect(frag *layout.Fragment, origin geom.Point, clip geom.Rect, node any, s *walkState) *SelectionRect {
+func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip layout.Rect, node any, s *walkState) *SelectionRect {
 	baseN, ok := s.baseCache[node]
 	if !ok {
 		baseN = getBase(node)
@@ -302,24 +281,24 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin geom.Point, clip g
 		endSel = s.rng.EndOffset()
 	}
 
-	firstSelectedX := -1
-	lastSelectedX := -1
+	firstSelectedX := layout.Unit(-1)
+	lastSelectedX := layout.Unit(-1)
 
 	// Fast path for fully selected nodes.
 	if startSel == -1 && endSel == 1000000000 {
 		firstSelectedX = 0
 		lastSelectedX = 0
 		for _, c := range frag.Text {
-			lastSelectedX += c.CellWidth
+			lastSelectedX += layout.Unit(c.CellWidth)
 		}
 	} else {
-		x := 0
+		var x layout.Unit
 		runesSeen := 0
 		currentRuneOffset := s.nodeOffsets[baseN]
 
 		for _, c := range frag.Text {
 			cRunes := utf8.RuneCount(c.Bytes)
-			cWidth := c.CellWidth
+			cWidth := layout.Unit(c.CellWidth)
 
 			clusterStart := currentRuneOffset + runesSeen
 			clusterEnd := clusterStart + cRunes
@@ -353,9 +332,9 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin geom.Point, clip g
 		return nil
 	}
 
-	resRect := geom.Rect{
-		Origin: geom.Point{X: origin.X + firstSelectedX, Y: origin.Y},
-		Size:   geom.Size{Width: lastSelectedX - firstSelectedX, Height: frag.Size.Height},
+	resRect := layout.Rect{
+		Origin: layout.Point{X: origin.X + firstSelectedX, Y: origin.Y},
+		Size:   layout.Size{Width: lastSelectedX - firstSelectedX, Height: frag.Size.Height},
 	}
 
 	resRect = resRect.Intersect(clip)

@@ -1,11 +1,12 @@
 package layout
 
 import (
+	"math"
+	"math/bits"
 	"slices"
 	"sort"
 	"sync"
 
-	geometry "github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -14,46 +15,46 @@ type flexGeometry struct {
 	direction style.FlexDirection
 }
 
-func (g flexGeometry) MainSize(s geometry.Size) int {
+func (g flexGeometry) MainSize(s Size) Unit {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
 		return s.Height
 	}
 	return s.Width
 }
 
-func (g flexGeometry) CrossSize(s geometry.Size) int {
+func (g flexGeometry) CrossSize(s Size) Unit {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
 		return s.Width
 	}
 	return s.Height
 }
 
-func (g flexGeometry) MakeSize(main, cross int) geometry.Size {
+func (g flexGeometry) MakeSize(main, cross Unit) Size {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
-		return geometry.Size{Width: cross, Height: main}
+		return Size{Width: cross, Height: main}
 	}
-	return geometry.Size{Width: main, Height: cross}
+	return Size{Width: main, Height: cross}
 }
 
-func (g flexGeometry) MainAxis(p geometry.Point) int {
+func (g flexGeometry) MainAxis(p Point) Unit {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
 		return p.Y
 	}
 	return p.X
 }
 
-func (g flexGeometry) CrossAxis(p geometry.Point) int {
+func (g flexGeometry) CrossAxis(p Point) Unit {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
 		return p.X
 	}
 	return p.Y
 }
 
-func (g flexGeometry) MakePoint(main, cross int) geometry.Point {
+func (g flexGeometry) MakePoint(main, cross Unit) Point {
 	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
-		return geometry.Point{X: cross, Y: main}
+		return Point{X: cross, Y: main}
 	}
-	return geometry.Point{X: main, Y: cross}
+	return Point{X: main, Y: cross}
 }
 
 // FlexItem represents a transient layout state for a flex child.
@@ -61,14 +62,14 @@ type FlexItem struct {
 	Node Node
 
 	// Flex base size (initial main size before growing/shrinking).
-	BaseSize int
+	BaseSize Unit
 
 	// Hypothetical main size (base size clamped by min/max constraints).
-	HypotheticalMainSize int
+	HypotheticalMainSize Unit
 
 	// Final resolved sizes.
-	MainSize  int
-	CrossSize int
+	MainSize  Unit
+	CrossSize Unit
 
 	// Frozen indicates the item's main size has been fixed.
 	Frozen bool
@@ -79,8 +80,8 @@ type FlexItem struct {
 	Order  int
 
 	// Min/Max constraints in main axis.
-	MinMainSize int
-	MaxMainSize int
+	MinMainSize Unit
+	MaxMainSize Unit
 
 	// Cached measurement result.
 	Fragment *Fragment
@@ -89,14 +90,16 @@ type FlexItem struct {
 	AlignSelf style.Align
 
 	// Physical offset relative to container content box.
-	Offset geometry.Point
+	Offset Point
 }
+
+func (item *FlexItem) shrinkWeight() int64 { return int64(item.Shrink) * int64(item.BaseSize) }
 
 // FlexLine represents a group of flex items that fit on a single line.
 type FlexLine struct {
 	Items     []*FlexItem
-	MainSize  int
-	CrossSize int
+	MainSize  Unit
+	CrossSize Unit
 }
 
 var flexBuilderPool = sync.Pool{
@@ -109,7 +112,7 @@ var flexBuilderPool = sync.Pool{
 }
 
 // AcquireFlexLineBuilder gets a builder from the pool and initializes it.
-func AcquireFlexLineBuilder(geom flexGeometry, mainGap, crossGap int) *FlexLineBuilder {
+func AcquireFlexLineBuilder(geom flexGeometry, mainGap, crossGap Unit) *FlexLineBuilder {
 	b := flexBuilderPool.Get().(*FlexLineBuilder)
 	b.geom = geom
 	b.mainGap = mainGap
@@ -137,17 +140,17 @@ func ReleaseFlexLineBuilder(b *FlexLineBuilder) {
 // line breaking, space distribution (growing/shrinking), and alignment.
 type FlexLineBuilder struct {
 	geom     flexGeometry
-	mainGap  int
-	crossGap int
+	mainGap  Unit
+	crossGap Unit
 	items    []*FlexItem
 	lines    []*FlexLine
 }
 
-func NewFlexLineBuilder(geom flexGeometry, mainGap, crossGap int) *FlexLineBuilder {
+func NewFlexLineBuilder(geom flexGeometry, mainGap, crossGap Unit) *FlexLineBuilder {
 	return AcquireFlexLineBuilder(geom, mainGap, crossGap)
 }
 
-func (b *FlexLineBuilder) AddItem(node Node, baseSize, minSize, maxSize, grow, shrink, order int) {
+func (b *FlexLineBuilder) AddItem(node Node, baseSize, minSize, maxSize Unit, grow, shrink, order int) {
 	hypothetical := baseSize
 	if minSize > 0 && hypothetical < minSize {
 		hypothetical = minSize
@@ -177,13 +180,11 @@ func (b *FlexLineBuilder) SortItems() {
 
 // ReverseItems reverses the order of items (used for row-reverse/column-reverse).
 func (b *FlexLineBuilder) ReverseItems() {
-	for i, j := 0, len(b.items)-1; i < j; i, j = i+1, j-1 {
-		b.items[i], b.items[j] = b.items[j], b.items[i]
-	}
+	slices.Reverse(b.items)
 }
 
 // ComputeLines groups the items into lines based on the available main size.
-func (b *FlexLineBuilder) ComputeLines(availableMainSize int, wrap bool) {
+func (b *FlexLineBuilder) ComputeLines(availableMainSize Unit, wrap bool) {
 	if len(b.items) == 0 {
 		return
 	}
@@ -206,23 +207,23 @@ func (b *FlexLineBuilder) ComputeLines(availableMainSize int, wrap bool) {
 }
 
 // ResolveFlexibleLengths distributes free space among items in a line.
-func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain int) {
+func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Unit) {
 	line := b.lines[lineIndex]
 
 	// 1. Determine used flex factor.
-	totalHypotheticalMainSize := 0
+	var totalHypotheticalMainSize Unit
 	for _, item := range line.Items {
 		totalHypotheticalMainSize += item.HypotheticalMainSize
 	}
 	// Add gaps to the total hypothetical main size.
 	if len(line.Items) > 1 {
-		totalHypotheticalMainSize += b.mainGap * (len(line.Items) - 1)
+		totalHypotheticalMainSize += gapExtent(b.mainGap, len(line.Items)-1)
 	}
 
 	freeSpace := availableMain - totalHypotheticalMainSize
 	useGrow := freeSpace > 0
 
-	// 2. geometry.Size inflexible items.
+	// 2. Size inflexible items.
 	for _, item := range line.Items {
 		item.Frozen = false
 		if (useGrow && item.Grow == 0) || (!useGrow && item.Shrink == 0) {
@@ -234,10 +235,10 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain in
 	// 3. Loop until all items are frozen.
 	for {
 		totalFlexFactor := 0
-		totalBaseSizeFactor := 0 // for shrinking
+		var totalBaseSizeFactor int64 // for shrinking
 		remainingFreeSpace := availableMain
 		if len(line.Items) > 1 {
-			remainingFreeSpace -= b.mainGap * (len(line.Items) - 1)
+			remainingFreeSpace -= gapExtent(b.mainGap, len(line.Items)-1)
 		}
 
 		for _, item := range line.Items {
@@ -249,7 +250,7 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain in
 					totalFlexFactor += item.Grow
 				} else {
 					totalFlexFactor += item.Shrink
-					totalBaseSizeFactor += item.Shrink * item.BaseSize
+					totalBaseSizeFactor += item.shrinkWeight()
 				}
 			}
 		}
@@ -273,11 +274,11 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain in
 				continue
 			}
 
-			var amount int
+			var amount Unit
 			if useGrow {
-				amount = (remainingToDistribute * item.Grow) / totalFlexFactor
+				amount = proportionalShare(remainingToDistribute, int64(item.Grow), int64(totalFlexFactor))
 			} else if totalBaseSizeFactor > 0 {
-				amount = -(((-remainingToDistribute) * item.Shrink * item.BaseSize) / totalBaseSizeFactor)
+				amount = proportionalShare(remainingToDistribute, item.shrinkWeight(), totalBaseSizeFactor)
 			}
 
 			item.MainSize = item.BaseSize + amount
@@ -298,7 +299,7 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain in
 				if useGrow {
 					totalFlexFactor -= item.Grow
 				} else {
-					totalBaseSizeFactor -= item.Shrink * item.BaseSize
+					totalBaseSizeFactor -= item.shrinkWeight()
 				}
 			}
 		}
@@ -332,10 +333,10 @@ func (b *FlexLineBuilder) Lines() []*FlexLine {
 }
 
 // AlignLine handles main-axis alignment (justify-content) for a single line.
-func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize int, justifyContent style.Justify, isReverse bool) {
+func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justifyContent style.Justify, isReverse bool) {
 	line := b.lines[lineIndex]
 	remainingMain := containerMainSize - line.MainSize
-	var startMainOffset int
+	var startMainOffset Unit
 	var itemSpacing = b.mainGap
 
 	switch justifyContent {
@@ -358,14 +359,14 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize int, justif
 			startMainOffset = 0
 			itemSpacing = b.mainGap
 		} else if len(line.Items) > 1 {
-			itemSpacing = b.mainGap + remainingMain/(len(line.Items)-1)
+			itemSpacing = b.mainGap + remainingMain/Unit(len(line.Items)-1)
 		}
 	case style.JustifyAround:
 		if remainingMain < 0 {
 			startMainOffset = 0
 			itemSpacing = b.mainGap
 		} else if len(line.Items) > 0 {
-			itemSpacing = b.mainGap + remainingMain/len(line.Items)
+			itemSpacing = b.mainGap + remainingMain/Unit(len(line.Items))
 			startMainOffset = (itemSpacing - b.mainGap) / 2
 		}
 	case style.JustifyEvenly:
@@ -373,7 +374,7 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize int, justif
 			startMainOffset = 0
 			itemSpacing = b.mainGap
 		} else if len(line.Items) > 0 {
-			itemSpacing = b.mainGap + remainingMain/(len(line.Items)+1)
+			itemSpacing = b.mainGap + remainingMain/Unit(len(line.Items)+1)
 			startMainOffset = itemSpacing - b.mainGap
 		}
 	}
@@ -381,7 +382,7 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize int, justif
 	currentMainOffset := startMainOffset
 	for i, item := range line.Items {
 		childStyle := item.Node.Style()
-		childMargin := childStyle.Margin
+		childMargin := edges(childStyle.Margin)
 
 		// Add the "before" margin on the main axis.
 		if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
@@ -413,9 +414,9 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize int, justif
 }
 
 // AlignCrossAxis handles cross-axis alignment (align-content and align-items).
-func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize int, alignContent style.Align, alignItems style.Align) {
+func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent style.Align, alignItems style.Align) {
 	// 1. Calculate totalSumLineCross
-	totalSumLineCross := 0
+	var totalSumLineCross Unit
 	for i, line := range b.lines {
 		totalSumLineCross += line.CrossSize
 		if i > 0 {
@@ -425,12 +426,12 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize int, alignContent st
 
 	// 2. align-content: stretch
 	extraCross := containerCrossSize - totalSumLineCross
-	currentCrossOffset := 0
+	var currentCrossOffset Unit
 
 	if extraCross > 0 && len(b.lines) > 0 {
 		switch alignContent {
 		case style.AlignStretch:
-			perLineExtra := extraCross / len(b.lines)
+			perLineExtra := extraCross / Unit(len(b.lines))
 			for _, line := range b.lines {
 				line.CrossSize += perLineExtra
 			}
@@ -443,7 +444,7 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize int, alignContent st
 
 	for _, line := range b.lines {
 		for _, item := range line.Items {
-			childMargin := item.Node.Style().Margin
+			childMargin := edges(item.Node.Style().Margin)
 
 			// align-items math
 			itemAvailableCross := line.CrossSize
@@ -454,7 +455,7 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize int, alignContent st
 			}
 
 			itemActualCross := b.geom.CrossSize(item.Fragment.Size)
-			crossOffset := 0
+			var crossOffset Unit
 			switch item.AlignSelf {
 			case style.AlignStart:
 				crossOffset = 0
@@ -482,4 +483,20 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize int, alignContent st
 		}
 		currentCrossOffset += line.CrossSize + b.crossGap
 	}
+}
+
+func proportionalShare(space Unit, weight, totalWeight int64) Unit {
+	if weight <= math.MaxInt32 {
+		return Unit(int64(space) * weight / totalWeight)
+	}
+	magnitude := int64(space)
+	if magnitude < 0 {
+		magnitude = -magnitude
+	}
+	hi, lo := bits.Mul64(uint64(magnitude), uint64(weight))
+	share, _ := bits.Div64(hi, lo, uint64(totalWeight))
+	if space < 0 {
+		return -Unit(share)
+	}
+	return Unit(share)
 }

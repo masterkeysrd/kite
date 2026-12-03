@@ -38,7 +38,7 @@ func NewPaintEngine() *PaintEngine {
 }
 
 // PaintFragment draws the immutable fragment tree onto the surface at the given origin.
-func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin geom.Point, surface Surface) {
+func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin layout.Point, surface Surface) {
 	if frag == nil {
 		return
 	}
@@ -81,7 +81,7 @@ func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface
 	defer ctx.Begin("Paint")()
 	p.borderPoints = p.borderPoints[:0]
 	p.clearBorderGrid(surface.Bounds())
-	p.PaintFragment(ctx, frag, geom.Point{}, surface)
+	p.PaintFragment(ctx, frag, layout.Point{}, surface)
 	p.ResolveBorders(ctx, surface)
 
 	var selection []SelectionRect
@@ -161,7 +161,7 @@ func (p *PaintEngine) setCell(x, y int, c Cell) {
 	}
 }
 
-func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin geom.Point, blockBg color.Color) {
+func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, position layout.Point, blockBg color.Color) {
 	if frag == nil {
 		return
 	}
@@ -169,7 +169,9 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 
 	// 0. Frustum Culling: skip if fragment is entirely outside current clip bounds.
 	clip := p.clipStack[len(p.clipStack)-1]
-	fragRect := geom.Rect{Origin: origin, Size: frag.Size}
+	origin := geom.Point{X: int(position.X), Y: int(position.Y)}
+	size := geom.Size{Width: int(frag.Size.Width), Height: int(frag.Size.Height)}
+	fragRect := geom.Rect{Origin: origin, Size: size}
 	if !clip.Overlaps(fragRect) {
 		return
 	}
@@ -200,18 +202,12 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 
 		if hasVisuals {
 			if s.Background != nil && !isTransparent(s.Background) {
-				p.fillRect(geom.Rect{
-					Origin: origin,
-					Size:   frag.Size,
-				}, " ", color.Transparent, s.Background)
+				p.fillRect(fragRect, " ", color.Transparent, s.Background)
 			}
 
 			// Render border.
 			if s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right {
-				p.drawBorder(geom.Rect{
-					Origin: origin,
-					Size:   frag.Size,
-				}, s.Border, color.Transparent)
+				p.drawBorder(fragRect, s.Border, color.Transparent)
 			}
 		}
 	}
@@ -260,7 +256,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 	}
 
 	// 3. Compute child clip stack based on this fragment's overflow style.
-	p.pushChildClip(frag, origin)
+	p.pushChildClip(frag, origin, size)
 
 	// 4. Handle Scroll translation (ADR-012).
 	scrollX, scrollY := 0, 0
@@ -269,7 +265,8 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 			s := frag.Node.Style()
 			if isScrollContainer(s.OverflowX) || isScrollContainer(s.OverflowY) {
 				rawX, rawY := el.Scroll()
-				maxSX, maxSY := layout.MaxScroll(frag)
+				scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
+				maxSX, maxSY := int(scrollLimitX), int(scrollLimitY)
 				scrollX = max(0, min(rawX, maxSX))
 				scrollY = max(0, min(rawY, maxSY))
 			}
@@ -278,19 +275,14 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 
 	// 5. X-Ray Mode (Task 33)
 	if p.DebugXRay && frag.Node != nil {
-		p.drawXRay(frag, origin)
+		p.drawXRay(frag, origin, size)
 	}
 
 	// 6. Recurse children (children are painted over parent).
+	position.X -= layout.Unit(scrollX)
+	position.Y -= layout.Unit(scrollY)
 	for _, childLink := range frag.Children {
-		childOrigin := geom.Point{
-			X: origin.X + childLink.Offset.X - scrollX,
-			Y: origin.Y + childLink.Offset.Y - scrollY,
-		}
-		childRect := geom.Rect{Origin: childOrigin, Size: childLink.Fragment.Size}
-		if !clip.Overlaps(childRect) {
-			continue
-		}
+		childOrigin := layout.Pt(position.X+childLink.Offset.X, position.Y+childLink.Offset.Y)
 		p.paintFragment(ctx, childLink.Fragment, childOrigin, currentBlockBg)
 	}
 
@@ -301,10 +293,10 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, origin 
 	// Scrollbars are painted after popping the content clip so they can sit
 	// on the edge of the content area without being clipped by it. They are
 	// still clipped by the fragment's own clip (pushed at the start).
-	p.paintScrollbars(frag, origin)
+	p.paintScrollbars(frag, origin, size)
 }
 
-func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point) {
+func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point, size geom.Size) {
 	if !frag.HasScrollbarY && !frag.HasScrollbarX {
 		return
 	}
@@ -313,7 +305,8 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point) 
 	sb := s.Scrollbar
 	bw := s.Border.Widths()
 
-	maxSX, maxSY := layout.MaxScroll(frag)
+	scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
+	maxSX, maxSY := int(scrollLimitX), int(scrollLimitY)
 	scrollX, scrollY := 0, 0
 	if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
 		scrollX, scrollY = el.Scroll()
@@ -334,15 +327,13 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point) 
 
 	// Vertical Scrollbar
 	if frag.HasScrollbarY && maxSY > 0 {
-		trackX := origin.X + frag.Size.Width - bw.Right - 1
+		trackX := origin.X + size.Width - bw.Right - 1
 		trackYStart := origin.Y + bw.Top
-		trackHeight := max(0, frag.Size.Height-bw.Top-bw.Bottom)
+		trackHeight := max(0, size.Height-bw.Top-bw.Bottom)
 
 		// The viewport height (what the scrollbar represents)
 		viewHeight := trackHeight
-		if frag.HasScrollbarX {
-			viewHeight = max(0, viewHeight-1)
-		}
+		viewHeight = max(0, viewHeight-int(frag.ScrollbarSize().Height))
 
 		extentHeight := viewHeight + maxSY
 
@@ -383,14 +374,12 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point) 
 
 	// Horizontal Scrollbar
 	if frag.HasScrollbarX && maxSX > 0 {
-		trackY := origin.Y + frag.Size.Height - bw.Bottom - 1
+		trackY := origin.Y + size.Height - bw.Bottom - 1
 		trackXStart := origin.X + bw.Left
-		trackWidth := max(0, frag.Size.Width-bw.Left-bw.Right)
+		trackWidth := max(0, size.Width-bw.Left-bw.Right)
 
 		viewWidth := trackWidth
-		if frag.HasScrollbarY {
-			viewWidth = max(0, viewWidth-1)
-		}
+		viewWidth = max(0, viewWidth-int(frag.ScrollbarSize().Width))
 
 		extentWidth := viewWidth + maxSX
 
@@ -430,7 +419,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point) 
 	}
 }
 
-func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point) {
+func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point, size geom.Size) {
 	parentClip := p.clipStack[len(p.clipStack)-1]
 
 	if frag == nil || frag.Node == nil || frag.Node.Style() == nil {
@@ -456,18 +445,15 @@ func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point) {
 	insetRight := bw.Right + pad.Right
 	insetBottom := bw.Bottom + pad.Bottom
 
-	if frag.HasScrollbarY {
-		insetRight++
-	}
-	if frag.HasScrollbarX {
-		insetBottom++
-	}
+	scrollbars := frag.ScrollbarSize()
+	insetRight += int(scrollbars.Width)
+	insetBottom += int(scrollbars.Height)
 
 	var clipRect geom.Rect
 
 	if clipX {
 		clipRect.Origin.X = origin.X + insetLeft
-		clipRect.Size.Width = max(0, frag.Size.Width-insetLeft-insetRight)
+		clipRect.Size.Width = max(0, size.Width-insetLeft-insetRight)
 	} else {
 		clipRect.Origin.X = parentClip.Origin.X
 		clipRect.Size.Width = parentClip.Size.Width
@@ -475,7 +461,7 @@ func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point) {
 
 	if clipY {
 		clipRect.Origin.Y = origin.Y + insetTop
-		clipRect.Size.Height = max(0, frag.Size.Height-insetTop-insetBottom)
+		clipRect.Size.Height = max(0, size.Height-insetTop-insetBottom)
 	} else {
 		clipRect.Origin.Y = parentClip.Origin.Y
 		clipRect.Size.Height = parentClip.Size.Height
@@ -490,7 +476,7 @@ func (p *PaintEngine) popClip() {
 	}
 }
 
-func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.Point) {
+func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.Point, size geom.Size) {
 	s := frag.Node.Style()
 	if s == nil {
 		return
@@ -504,8 +490,8 @@ func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.Point) {
 	marginRect := geom.Rect{
 		Origin: geom.Point{X: origin.X - mar.Left, Y: origin.Y - mar.Top},
 		Size: geom.Size{
-			Width:  frag.Size.Width + mar.Left + mar.Right,
-			Height: frag.Size.Height + mar.Top + mar.Bottom,
+			Width:  size.Width + mar.Left + mar.Right,
+			Height: size.Height + mar.Top + mar.Bottom,
 		},
 	}
 	p.tintRect(marginRect, color.RGBA{100, 0, 0, 255})
@@ -514,8 +500,8 @@ func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.Point) {
 	paddingRect := geom.Rect{
 		Origin: geom.Point{X: origin.X + bw.Left, Y: origin.Y + bw.Top},
 		Size: geom.Size{
-			Width:  max(0, frag.Size.Width-bw.Left-bw.Right),
-			Height: max(0, frag.Size.Height-bw.Top-bw.Bottom),
+			Width:  max(0, size.Width-bw.Left-bw.Right),
+			Height: max(0, size.Height-bw.Top-bw.Bottom),
 		},
 	}
 	p.tintRect(paddingRect, color.RGBA{0, 100, 0, 255})

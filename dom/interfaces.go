@@ -34,6 +34,15 @@ func (k Kind) String() string {
 	}
 }
 
+// AnchoredOverlay describes an overlay's positioning intent without layout state.
+type AnchoredOverlay interface {
+	Node
+	Anchor() Node
+	Placement() geom.Placement
+	Flip() bool
+	ZIndex() int
+}
+
 // Node is the base interface for every node in the logical DOM tree.
 // It carries parent/sibling links and owner-document reference.
 // DOM nodes do not own dirty flags, layout state, or computed style — those
@@ -402,6 +411,9 @@ type View interface {
 
 	// GetSize returns the physical size of the node's layout fragment.
 	GetSize(n Node) (geom.Size, bool)
+
+	// ScrollbarSize returns the space reserved for scrollbars in terminal cells.
+	ScrollbarSize(n Node) geom.Size
 
 	// GetMaxScroll returns the maximum horizontal and vertical scroll offsets
 	// for the node.

@@ -282,18 +282,20 @@ func (r *testRender) ClearDirtyLayout()                                        {
 func (r *testRender) Fragment() *layout.Fragment                               { return nil }
 func (r *testRender) CachedLayout(layout.ConstraintSpace) *layout.Fragment     { return nil }
 func (r *testRender) SetCachedLayout(layout.ConstraintSpace, *layout.Fragment) {}
-func (r *testRender) CachedMinMaxSizes() (layout.MinMaxSizes, bool) {
+func (r *testRender) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
 	return layout.MinMaxSizes{}, false
 }
-func (r *testRender) SetCachedMinMaxSizes(layout.MinMaxSizes) {}
-func (r *testRender) CachedBlockSize(width int) (int, bool)   { return 0, false }
-func (r *testRender) SetCachedBlockSize(width, height int)    {}
-func (r *testRender) LogicalNode() dom.Node                   { return r.node }
+func (r *testRender) SetCachedMinMaxSizes(layout.LayoutMetrics, layout.MinMaxSizes) {}
+func (r *testRender) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
+	return 0, false
+}
+func (r *testRender) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {}
+func (r *testRender) LogicalNode() dom.Node                                                      { return r.node }
 
-func (r *testRender) Offset() geom.Point    { return geom.Point{} }
-func (r *testRender) SetOffset(geom.Point)  {}
-func (r *testRender) IsAnonymous() bool     { return false }
-func (r *testRender) MaxScroll() (int, int) { return 0, 0 }
+func (r *testRender) Offset() layout.Point                  { return layout.Point{} }
+func (r *testRender) SetOffset(layout.Point)                {}
+func (r *testRender) IsAnonymous() bool                     { return false }
+func (r *testRender) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
 
 type testDocument struct {
 	*testObject

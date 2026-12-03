@@ -6,7 +6,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
@@ -87,9 +86,9 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		container.InsertChild(childBox, nil)
 	}
 
-	space := layout.NewConstraintSpaceBuilder(geom.Size{Width: 80, Height: 24}).
-		SetContainerSpace(geom.Size{Width: 80, Height: 24}).
-		SetContainingSpace(geom.Size{Width: 80, Height: 24}).
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 24)).
+		SetContainerSpace(layout.Sz(80, 24)).
+		SetContainingSpace(layout.Sz(80, 24)).
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(container)
@@ -105,7 +104,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	// Container height should be padding + sum(items) + gaps.
 	// Minimum expected height if items wrap to 2 lines each: 1 + 2 + 1 + 2 + 1 + 2 + 1 = 10.
 	expectedMinHeight := 10
-	if frag.Size.Height < expectedMinHeight {
+	if int(frag.Size.Height) < expectedMinHeight {
 		t.Errorf("Expected container height at least %d, got %d", expectedMinHeight, frag.Size.Height)
 	}
 }

@@ -25,6 +25,7 @@ func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
 func (m *mockView) MoveCursorVertically(n dom.Node, offset int, delta int, x, y int) int {
 	return offset
 }
+func (m *mockView) ScrollbarSize(dom.Node) geom.Size     { return geom.Size{} }
 func (m *mockView) GetSize(n dom.Node) (geom.Size, bool) { return geom.Size{}, false }
 func (m *mockView) GetMaxScroll(n dom.Node) (x, y int)   { return 0, 0 }
 func (m *mockView) ViewportSize() geom.Size              { return geom.Size{} }

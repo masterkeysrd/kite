@@ -49,6 +49,11 @@ import (
 // replaces bespoke per-widget cursor math that was duplicated across render
 // objects such as render.Input and render.TextArea.
 func FromTextFragment(root *layout.Fragment, byteOffset int) (x, y int, ok bool) {
+	cx, cy, ok := TextPosition(root, byteOffset)
+	return int(cx), int(cy), ok
+}
+
+func TextPosition(root *layout.Fragment, byteOffset int) (x, y layout.Unit, ok bool) {
 	if root == nil {
 		return 0, 0, false
 	}
@@ -96,7 +101,7 @@ func FromTextFragment(root *layout.Fragment, byteOffset int) (x, y int, ok bool)
 				return childLink.Offset.X + cx, childLink.Offset.Y, true
 			}
 			// Recursive call for containers or line boxes.
-			cx, cy, ok := FromTextFragment(child, byteOffset-childStart)
+			cx, cy, ok := TextPosition(child, byteOffset-childStart)
 			if ok {
 				return childLink.Offset.X + cx, childLink.Offset.Y + cy, true
 			}
@@ -113,7 +118,7 @@ func FromTextFragment(root *layout.Fragment, byteOffset int) (x, y int, ok bool)
 			cx := resolveX(last.Fragment, countLineBytes(last.Fragment))
 			return last.Offset.X + cx, last.Offset.Y, true
 		}
-		cx, cy, ok := FromTextFragment(last.Fragment, countLineBytes(last.Fragment))
+		cx, cy, ok := TextPosition(last.Fragment, countLineBytes(last.Fragment))
 		if ok {
 			return last.Offset.X + cx, last.Offset.Y + cy, true
 		}
@@ -159,14 +164,14 @@ func isSynthesizedAdornment(f *layout.Fragment) bool {
 //     target byte is reached.
 //   - Atomic-inline fragments (no Text): their full Size.Width is added to the
 //     cell cursor since they occupy visual space but contain no bytes.
-func resolveX(lineBox *layout.Fragment, relOffset int) int {
+func resolveX(lineBox *layout.Fragment, relOffset int) layout.Unit {
 	if lineBox == nil {
 		return 0
 	}
 	bytesSeen := 0
 
 	if len(lineBox.Text) > 0 {
-		x := 0
+		var x layout.Unit
 		for _, c := range lineBox.Text {
 			if bytesSeen >= relOffset {
 				return x
@@ -184,7 +189,7 @@ func resolveX(lineBox *layout.Fragment, relOffset int) int {
 
 		if len(child.Text) > 0 {
 			// Text fragment: walk cluster by cluster.
-			xInChild := 0
+			var xInChild layout.Unit
 			for _, c := range child.Text {
 				if bytesSeen >= relOffset {
 					return childLink.Offset.X + xInChild
@@ -216,9 +221,9 @@ func resolveX(lineBox *layout.Fragment, relOffset int) int {
 
 // clusterWidth returns the display cell width for a single text cluster,
 // clamped to a minimum of 0.
-func clusterWidth(c text.Cluster) int {
+func clusterWidth(c text.Cluster) layout.Unit {
 	if c.CellWidth < 0 {
 		return 0
 	}
-	return c.CellWidth
+	return layout.Unit(c.CellWidth)
 }

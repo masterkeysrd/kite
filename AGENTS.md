@@ -20,7 +20,7 @@ This document provides guidelines and architectural context for AI assistants an
     *   It walks the logical DOM tree and projects it into the render tree.
     *   Structural changes (insertions/removals) in the DOM trigger synchronization flags that propagate to the document root.
     *   The engine creates/removes `render.Box` or `render.Text` objects on the fly during this phase. There is no `render.Block` or `render.Flex`—the engine uses a unified `render.Box` which delegates to the appropriate algorithm at layout time based on `ComputedStyle.Display`.
-    *   **Custom Render Objects:** Logical nodes can implement `render.CustomObjectProvider` to override the default creation logic and provide specialized render objects (e.g., for replaced elements like inputs, or the specialized `render.Overlay`).
+    *   **Custom Render Objects:** The engine supports `render.CustomObjectProvider` for custom render objects. Built-in `element/` code never imports `internal/render` or `internal/layout`: the engine creates `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
 3.  **Element Identity & Adoption:**
     *   Every `dom.Element` carries an `outer` back-pointer. This pointer ensures that when widgets wrap standard elements, functions like `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost, user-visible wrapper.
     *   Do not reset the `outer` pointer to `nil` on detach. The identity must remain stable.
@@ -54,7 +54,7 @@ This document provides guidelines and architectural context for AI assistants an
     *   All mutable state for the two passes lives in `TableFragmentBuilder` (`table_builder.go`), which handles section grouping, the `tableGrid` (including per-junction border-overlap flags), column min/max sizing, `DistributeSpan`, `ResolveWidths`, `AdjustRowOffset`, and `GetCellShift`.
     *   Cells act as independent block formatting contexts constrained by the rigid widths dictated by the parent table.
     *   Table routing is strictly driven by `style.DisplayTable`, `style.DisplayTableRow`, and `style.DisplayTableCell`. No specialized render nodes exist.
-    *   **Implicit Border Collapse** — Kite tables always use border-collapse semantics. The coordinate rules are:
+    *   **Terminal Border Collapse** — The default TUI layout metrics collapse touching borders by one quantum. Ports can disable collapse or supply a different overlap. The TUI coordinate rules are:
         *   Cells are placed at `(X=0, Y=0)` within the row (the `BoxFragmentBuilder`'s automatic `border.Top` inset is reset to `0`). This makes cell borders physically overlap with row borders at the same terminal pixel, allowing the paint engine's junction resolver to merge them.
         *   `GetCellShift` returns `1` when a cell's left border and the previous cell's right border both exist, shifting the new cell left by 1 so both borders share one terminal column.
         *   For **spanning cells** (`ColSpan > 1`), each `ColJunctionOverlap[j] == true` inside the span reduces `cellWidth` by 1 (the junction column does not exist inside a spanning cell).
@@ -124,16 +124,17 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Render box / text nodes** | `internal/render/box.go`, `internal/render/text.go` |
 | **Render view (root container)** | `internal/render/view.go` |
 | **Custom render object hook** | `internal/render/object.go` (CustomObjectProvider) |
-| **Layout fragment geometry** | `internal/layout/geometry.go` |
-| **Block layout algorithm** | `internal/layout/block.go` |
-| **Inline layout / IFC** | `internal/layout/inline.go` |
-| **Flex layout algorithm** | `internal/layout/flex.go`, `internal/layout/flex_builder.go` |
+| **Shared geometry and scalar operations** | `geom/geometry.go`, `geom/geometry_test.go` |
+| **Quantum layout geometry, port metrics, and scale-invariance tests** | `internal/layout/geometry.go`, `internal/layout/geometry_test.go`, `internal/layout/context.go`, `internal/layout/metrics_scale_test.go` |
+| **Block layout and scrollbar space reservation** | `internal/layout/block.go`, `internal/layout/block_test.go` |
+| **Inline layout / IFC and cross-item line breaks** | `internal/layout/inline.go`, `internal/layout/inline_test.go` |
+| **Flex layout algorithm** | `internal/layout/flex.go`, `internal/layout/flex_builder.go`, `internal/layout/flex_test.go` |
 | **Grid layout algorithm** | `internal/layout/grid.go` |
 | **Grid layout builder** | `internal/layout/grid_builder.go` |
 | **List layout (virtual markers)** | `internal/layout/list.go` |
 | **Table layout algorithm** | `internal/layout/table.go`, `internal/layout/table_builder.go` |
 | **Layout entry-point (NG dispatcher)** | `internal/layout/ng.go` |
-| **Layout child constraint space builder** | `internal/layout/resolve.go` (BuildChildSpace, ADR-018) |
+| **Layout child constraint space builder** | `internal/layout/resolve.go`, `internal/layout/resolve_test.go` (BuildChildSpace, ADR-018) |
 | **Paint engine & overflow clipping** | `internal/paint/engine.go` (ADR-011) |
 | **Paint framebuffer & surface** | `internal/paint/framebuffer.go`, `internal/paint/types.go` |
 | **Border intersection resolver** | `internal/paint/engine.go` (`ResolveBorders`) |
@@ -146,7 +147,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Cursor from IFC fragment** | `cursor/from_text_fragment.go` |
 | **Cursor byte-offset hit-test** | `cursor/offset_at_point.go` |
 | **Editor buffer (text model)** | `internal/text/buffer.go` |
-| **Overlay system & algorithms** | `element/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
+| **Overlay configuration, render object, and positioning** | `element/overlay.go`, `engine/engine.go`, `engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |

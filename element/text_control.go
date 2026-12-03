@@ -20,7 +20,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/text"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
@@ -470,24 +469,9 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 				},
 			}
 
-			// Check for scrollbar presence to adjust usable width/height.
-			adjustedWidth := width
-			adjustedHeight := height
-			if pf, ok := v.(interface {
-				GetFragment(dom.Node) *layout.Fragment
-			}); ok {
-				if frag := pf.GetFragment(b.host); frag != nil {
-					if frag.HasScrollbarX {
-						adjustedHeight = max(0, adjustedHeight-1)
-					}
-					if frag.HasScrollbarY {
-						adjustedWidth = max(0, adjustedWidth-1)
-					}
-				}
-			}
-
-			contentBox.Size.Width = adjustedWidth
-			contentBox.Size.Height = adjustedHeight
+			scrollbars := v.ScrollbarSize(b.host)
+			contentBox.Size.Width = max(0, width-scrollbars.Width)
+			contentBox.Size.Height = max(0, height-scrollbars.Height)
 
 			// The visible content box is the intersection of the content box with the clipped area.
 			visibleBox := contentBox.Intersect(clip)
@@ -526,8 +510,8 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 			// MaxScroll maxX/maxY are calculated based on the layout viewport sizes.
 			// contentWidth/Height = maxScroll + layoutViewportSize.
 			maxX, maxY := v.GetMaxScroll(b.host)
-			contentWidth := maxX + adjustedWidth
-			contentHeight := maxY + adjustedHeight
+			contentWidth := maxX + contentBox.Size.Width
+			contentHeight := maxY + contentBox.Size.Height
 
 			maxSX := max(0, contentWidth-visibleBox.Size.Width)
 			maxSY := max(0, contentHeight-visibleBox.Size.Height)
