@@ -292,13 +292,21 @@ func newInstance(eng *engine.Engine, container dom.Element) *Instance {
 		kitex.Render(nil, inst.container)
 	})
 
+	exitDrainFrames := 0
 	eng.OnFrameRendered(func() {
 		inst.exitMu.Lock()
 		exiting := inst.exiting
 		inst.exitMu.Unlock()
-		if exiting {
-			eng.Stop()
+		if !exiting {
+			return
 		}
+		const maxExitDrainFrames = 16
+		if eng.HasPendingTasks() && exitDrainFrames < maxExitDrainFrames {
+			exitDrainFrames++
+			eng.RequestFrame()
+			return
+		}
+		eng.Stop()
 	})
 
 	return inst

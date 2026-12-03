@@ -346,12 +346,26 @@ func TestTrail_Exit_FlushesFinalStateAndStatic(t *testing.T) {
 
 	ctx := t.Context()
 
+	ready := make(chan struct{}, 1)
+	inst.Engine().OnFrameRendered(func() {
+		if !inst.Engine().HasPendingTasks() {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+		}
+	})
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- inst.Run(ctx)
 	}()
 
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-ready:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial trail frame")
+	}
 
 	// Send key 'done' (matching input "done")
 	b.PostEvent(&backend.RawKeyEvent{
