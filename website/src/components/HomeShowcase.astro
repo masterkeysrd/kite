@@ -68,22 +68,18 @@ const snippets = [
 		}, kitex.Textf("★ %d", count))
 	},
 )`,
-  `tween := animation.NewTween(
-	tracks,
-	target,
-	420*time.Millisecond,
-	animation.EaseInOutCubic,
-	animation.InterpolateGridTracks,
-	func(cols []style.GridTrackSize) {
-		grid.Style(
-			style.S().
-				Display(style.DisplayGrid).
-				GridColumnGap(1).
-				GridTemplateColumns(cols...),
-		)
-	},
+  `play.Cancel()
+current := grid.RawStyle().GridTemplateColumnsOpt().Value()
+from := style.S().GridTemplateColumns(current...)
+to := style.S().GridTemplateColumns(
+	style.Fr(preset.left),
+	style.Fr(preset.right),
 )
-app.RegisterAnimation(tween)`,
+opts := animation.Options{
+	Duration: 420 * time.Millisecond,
+	Easing:   animation.EaseInOutCubic,
+}
+play = grid.Animate(from, to, opts)`,
   `inputStyle := style.S().
 	Width(style.Cells(34)).
 	Border(style.SingleBorder().Color(colorBorder)).
@@ -103,13 +99,14 @@ kitex.Form(kitex.FormProps{OnSubmit: handleSubmit},
 )`,
   `cellStyle := style.S().
 	Border(style.SingleBorder().Color(colorBorder)).
-	Background(colorCardBg).
 	Padding(0, 1)
+
+latencyStyle := cellStyle.TextAlign(style.TextAlignRight)
 
 row := element.TR(
 	element.TD(svc.name).Style(cellStyle),
 	element.TD(statusLabel).Style(statusStyle),
-	element.TD(latency).Style(cellStyle),
+	element.TD(latency).Style(latencyStyle),
 )
 
 // Filter without rebuilding rows or border junctions:

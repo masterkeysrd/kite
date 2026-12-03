@@ -21,15 +21,12 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/style"
-)
-
-var (
-	statusRowStyle = style.S().Margin(1, 0, 0, 0)
 )
 
 // ── palette ──────────────────────────────────────────────────────────────────
@@ -43,7 +40,66 @@ var (
 	colHint   = style.RGB(80, 85, 110)   // hint text
 )
 
-// ── main ──────────────────────────────────────────────────────────────────────
+var (
+	statusRowStyle = style.S().Margin(1, 0, 0, 0)
+
+	titleStyle = style.S().
+			Margin(0, 0, 1, 0).
+			Foreground(colTitle).
+			Bold(true)
+
+	textAreaStyle = style.S().
+			Width(style.Cells(50)).
+			Height(style.Cells(10)).
+			Padding(0, 1).
+			Border(style.SingleBorder().Color(colBorder)).
+			Background(colCard).
+			Foreground(style.RGB(220, 225, 255))
+
+	editorContainerStyle = style.S().
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexColumn).
+				AlignItems(style.AlignStart).
+				Width(style.Percent(100)).
+				Height(style.Percent(100)).
+				Padding(1, 2).
+				Background(colBG)
+)
+
+// App constructs the portable multi-line text editor UI tree.
+func App() dom.Element {
+	txa := element.TextArea("").
+		WithPlaceholder("Type your message here...").
+		Style(textAreaStyle)
+
+	statusText := element.Text("Pos: (0, 0)")
+
+	updateStatus := func() {
+		state := txa.CaretPosition()
+		statusText.SetData(fmt.Sprintf("Pos: (%d, %d)", state.X, state.Y))
+	}
+
+	txa.OnKeyDown(func(*event.KeyEvent) {
+		updateStatus()
+	})
+
+	updateStatus()
+
+	return element.Box(
+		element.Box("  Kite Text Editor  ").Style(titleStyle),
+
+		txa,
+
+		element.Box(
+			element.Span("Status: ").Style(style.S().Foreground(colHint)),
+			element.Span(statusText).Style(
+				style.S().
+					Foreground(colStatus).
+					Bold(true),
+			),
+		).Style(statusRowStyle),
+	).Style(editorContainerStyle)
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -61,79 +117,32 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	// ── textarea ─────────────────────────────────────────────────────────────
-	txa := element.NewTextArea(eng.Document(), "").WithPlaceholder("Type your message here...")
-	txa.Style(
-		style.S().
-			Width(style.Cells(50)).
-			Height(style.Cells(10)).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(colBorder)).
-			Background(colCard).
-			Foreground(style.RGB(220, 225, 255)),
-	)
 
-	// ── status bar ───────────────────────────────────────────────────────────
-	statusText := element.Text("Pos: (0, 0)")
-
-	updateStatus := func() {
-		state := txa.CaretPosition()
-		statusText.SetData(fmt.Sprintf("Pos: (%d, %d)", state.X, state.Y))
-		eng.RequestFrame()
-	}
-
-	txa.OnKeyDown(func(*event.KeyEvent) {
-		updateStatus()
-	})
-
-	// ── UI tree ──────────────────────────────────────────────────────────────
 	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
 		element.Box(
-			// Title
-			element.Box("  Kite Text Editor  ").Style(
-				style.S().
-					Margin(0, 0, 1, 0).
-					Foreground(colTitle).
-					Bold(true),
-			),
-
-			// Editor
-			txa,
-
-			// Status Bar
-			element.Box(
-				element.Span("Status: ").Style(style.S().Foreground(colHint)),
-				element.Span(statusText).Style(
-					style.S().
-						Foreground(colStatus).
-						Bold(true),
-				),
-			).Style(statusRowStyle),
-
-			// Help Hints
 			demoutil.ExitBar(
 				demoutil.H("Arrows", "navigate"),
 				demoutil.H("Enter", "newline"),
 				demoutil.H("Ctrl+C", "quit"),
 			),
-		).Style(
-			style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				AlignItems(style.AlignStart).
-				Padding(1, 2).
-				Background(colBG),
-		),
+		).Style(style.S().Padding(0, 2)),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(colBG),
 	)
 
-	// ── engine run ───────────────────────────────────────────────────────────
 	eng.Mount(root)
-	updateStatus() // Initial status
 
 	root.OnKey("ctrl+p", func(*event.KeyEvent) {
 		_ = eng.Dump("kite-dump.json")
 		b.DumpState()
 	})
+
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()
 

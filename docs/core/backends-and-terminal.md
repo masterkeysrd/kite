@@ -86,7 +86,7 @@ Use `doc.Terminal()` rather than writing terminal escapes into standard output. 
 | --- | --- |
 | `Cursor()` | Per-frame hardware cursor control (`SetPosition`, `SetShape`, `Hide`) |
 | `Clipboard()` | Asynchronous plain-text and MIME-typed clipboard (`ReadText`, `WriteText`, `ListFormats`, `Read`, `Write`) |
-| `Window()` | Host `ColorScheme()` and `RequestFrame()` access |
+| `Window()` | Host color scheme (`ColorScheme()`), repaint requests (`RequestFrame()`), and one-shot frame callbacks (`RequestAnimationFrame()`) |
 | `Scheduler()` | Worker pool and main-thread queues (`RunBackground`, `Spawn`, `QueueMicrotask`, `QueueMacrotask`) |
 | `SetTitle(title)` | Change the terminal window title (no-op if unsupported) |
 | `Bell()` | Ring the terminal bell (no-op if unsupported) |

@@ -47,8 +47,6 @@ var (
 			Background(style.RGB(20, 20, 25))
 )
 
-var eng *engine.Engine
-
 func main() {
 	defer demoutil.SetupLogging()()
 
@@ -59,7 +57,23 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	eng.Mount(build(eng))
+	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
+		element.Box(
+			demoutil.ExitBar(
+				demoutil.H("Tab", "focus"),
+				demoutil.H("Space", "activate"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
+		).Style(style.S().Padding(0, 4)),
+	).Style(style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Background(style.RGB(20, 20, 25)))
+
+	eng.Mount(root)
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
@@ -73,9 +87,7 @@ func main() {
 	}
 }
 
-func build(e *engine.Engine) dom.Element {
-	eng = e
-
+func App() dom.Element {
 	// State
 	isAnimating := false
 	forward := true
@@ -93,21 +105,16 @@ func build(e *engine.Engine) dom.Element {
 	startCols := []style.GridTrackSize{style.Fr(1), style.Fr(1), style.Fr(1)}
 	endCols := []style.GridTrackSize{style.Fr(3), style.Fr(1), style.Cells(10)}
 
-	updateGridStyle := func(cols []style.GridTrackSize) {
-		gridContainer.Style(
-			style.S().
-				Display(style.DisplayGrid).
-				Gap(1).
-				GridTemplateColumns(cols...).
-				GridTemplateRows(style.Repeat(2, style.Fr(1))...).
-				Height(style.Cells(10)).
-				Padding(1).
-				Border(style.SingleBorder()),
-		)
-		eng.RequestFrame()
-	}
-
-	updateGridStyle(startCols)
+	gridContainer.Style(
+		style.S().
+			Display(style.DisplayGrid).
+			Gap(1).
+			GridTemplateColumns(startCols...).
+			GridTemplateRows(style.Repeat(2, style.Fr(1))...).
+			Height(style.Cells(10)).
+			Padding(1).
+			Border(style.SingleBorder()),
+	)
 
 	triggerBtn := element.Button("  Animate Grid Tracks  ").
 		Style(btnStyle.Focus(btnFocusStyle))
@@ -117,7 +124,6 @@ func build(e *engine.Engine) dom.Element {
 		}
 		isAnimating = true
 		triggerBtn.SetData(" Animating... ")
-		eng.RequestFrame()
 
 		start := startCols
 		end := endCols
@@ -140,18 +146,11 @@ func build(e *engine.Engine) dom.Element {
 		gridContainer.Animate(from, to, opts)
 	})
 
-	root := element.Box(
+	return element.Box(
 		element.Box("⚡ Grid Animation Interpolator Showcase ⚡").Style(titleStyle),
 		gridContainer,
 		element.Box(triggerBtn).Style(btnWrapperStyle),
-		demoutil.ExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("Space", "activate"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
 	).Style(rootStyle)
-
-	return root
 }
 
 func itemStyle(bg color.Color) style.Style {

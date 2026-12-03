@@ -7,6 +7,8 @@ on:
     paths:
       - 'docs/**'
       - 'website/**'
+      - 'examples/**'
+      - 'animation/**'
       - 'backend/wasm/**'
       - 'element/**'
       - 'engine/**'
@@ -20,6 +22,7 @@ on:
     paths:
       - 'docs/**'
       - 'website/**'
+      - 'examples/**'
       - 'backend/wasm/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
@@ -61,10 +64,14 @@ jobs:
         working-directory: website
         run: npm ci
 
-      - name: Vet WebAssembly packages
+      - name: Generate and verify website Go packages
         run: |
           GOOS=js GOARCH=wasm go vet ./backend/wasm
-          (cd website && GOOS=js GOARCH=wasm go vet ./wasm)
+          (cd website && go run ./wasm/cmd/genexamples && go vet ./... && GOOS=js GOARCH=wasm go vet ./wasm && go test -race -timeout 30s ./...)
+
+      - name: Run docs snippet tests
+        working-directory: website
+        run: node --test scripts/snippets.test.mjs
 
       - name: Build and verify WASM demos
         working-directory: website

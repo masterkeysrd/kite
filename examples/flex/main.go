@@ -135,6 +135,83 @@ var (
 			Background(style.RGB(15, 15, 15))
 )
 
+// App constructs the portable Flexbox layout showcase UI tree.
+func App() dom.Element {
+	inlineFlexItems := make([]any, 0, 3)
+	for i := 1; i <= 3; i++ {
+		inlineFlexItems = append(
+			inlineFlexItems,
+			element.Box(fmt.Sprintf("Item %d", i)).Style(inlineFlexItemStyle),
+		)
+	}
+
+	rowFlexItems := make([]any, 0, 4)
+	for i := 1; i <= 4; i++ {
+		rowFlexItems = append(
+			rowFlexItems,
+			element.Box(fmt.Sprintf("Row Item %d", i)).Style(
+				style.S().
+					Height(style.Cells(1+i%2)).
+					Padding(0, 2).
+					Background(style.RGB(0, 120, 0)),
+			),
+		)
+	}
+
+	colFlexItems := make([]any, 0, 3)
+	for i := 1; i <= 3; i++ {
+		colFlexItems = append(
+			colFlexItems,
+			element.Box(
+				fmt.Sprintf("Column Item %d (Stays Right)", i),
+			).Style(columnFlexItemStyle),
+		)
+	}
+
+	return element.Box(
+		element.Box("1. Inline Flex (Shrink-wrap content)").Style(headerStyle),
+		element.Box(
+			"Text before -> ",
+			element.Box(inlineFlexItems...).Style(inlineFlexContainerStyle),
+			" <- Text after",
+		).Style(inlineFlexWrapperStyle),
+
+		element.Box(
+			"2. Flex Row (Justify: Space-Between, Align: Center)",
+		).Style(headerStyle),
+		element.Box(rowFlexItems...).Style(flexRowContainerStyle),
+
+		element.Box("3. Flex Column (Align: End)").Style(headerStyle),
+		element.Box(colFlexItems...).Style(flexColContainerStyle),
+
+		element.Box("4. Flex Row Reverse").Style(headerStyle),
+		element.Box(
+			element.Box("Reverse Item 1").Style(reverseItemRedStyle),
+			element.Box("Reverse Item 2").Style(reverseItemGreenStyle),
+			element.Box("Reverse Item 3").Style(reverseItemBlueStyle),
+		).Style(flexRowReverseContainerStyle),
+
+		element.Box("5. Flex Order Property").Style(headerStyle),
+		element.Box(
+			element.Box("First in DOM (Order 3)").Style(orderItem1Style),
+			element.Box("Second in DOM (Order 1)").Style(orderItem2Style),
+			element.Box("Third in DOM (Order 2)").Style(orderItem3Style),
+		).Style(flexOrderContainerStyle),
+
+		element.Box(
+			"6. Flex Wrap (Wrap items onto multiple lines)",
+		).Style(headerStyle),
+		element.Box(
+			element.Box("Long Item 1").Style(flexWrapItemStyle),
+			element.Box("Long Item 2").Style(flexWrapItemStyle),
+			element.Box("Long Item 3").Style(flexWrapItemStyle),
+			element.Box("Long Item 4").Style(flexWrapItemStyle),
+			element.Box("Long Item 5").Style(flexWrapItemStyle),
+			element.Box("Long Item 6").Style(flexWrapItemStyle),
+		).Style(flexWrapContainerStyle),
+	).Style(rootStyle)
+}
+
 func main() {
 	defer demoutil.SetupLogging()()
 
@@ -151,7 +228,13 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	eng.Mount(build(eng))
+	if os.Getenv("AUTO_CLOSE") == "1" {
+		timer := time.AfterFunc(5*time.Second, eng.Stop)
+		eng.OnStop(func() { timer.Stop() })
+	}
+
+	eng.Mount(App())
+
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
@@ -163,90 +246,4 @@ func main() {
 	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
-}
-
-func build(eng *engine.Engine) dom.Element {
-	if os.Getenv("AUTO_CLOSE") == "1" {
-		timer := time.AfterFunc(5*time.Second, eng.Stop)
-		eng.OnStop(func() { timer.Stop() })
-	}
-
-	headerStyle := headerStyle
-
-	// Helper for creating inline flex items
-	inlineFlexItems := make([]any, 0, 3)
-	for i := 1; i <= 3; i++ {
-		inlineFlexItems = append(inlineFlexItems,
-			element.Box(fmt.Sprintf("Item %d", i)).Style(inlineFlexItemStyle),
-		)
-	}
-
-	// Helper for creating row flex items
-	rowFlexItems := make([]any, 0, 4)
-	for i := 1; i <= 4; i++ {
-		rowFlexItems = append(rowFlexItems,
-			element.Box(fmt.Sprintf("Row Item %d", i)).Style(
-				style.S().
-					Height(style.Cells(1+i%2)).
-					Padding(0, 2).
-					Background(style.RGB(0, 120, 0)),
-			),
-		)
-	}
-
-	// Helper for column items
-	colFlexItems := make([]any, 0, 3)
-	for i := 1; i <= 3; i++ {
-		colFlexItems = append(colFlexItems,
-			element.Box(fmt.Sprintf("Column Item %d (Stays Right)", i)).Style(columnFlexItemStyle),
-		)
-	}
-
-	// Build UI declaratively
-	root := element.Box(
-		// 1. Inline Flex Example
-		element.Box("1. Inline Flex (Shrink-wrap content)").Style(headerStyle),
-		element.Box(
-			"Text before -> ",
-			element.Box(inlineFlexItems...).Style(inlineFlexContainerStyle),
-			" <- Text after",
-		).Style(inlineFlexWrapperStyle),
-
-		// 2. Flex Row Example
-		element.Box("2. Flex Row (Justify: Space-Between, Align: Center)").Style(headerStyle),
-		element.Box(rowFlexItems...).Style(flexRowContainerStyle),
-
-		// 3. Flex Column Example
-		element.Box("3. Flex Column (Align: End)").Style(headerStyle),
-		element.Box(colFlexItems...).Style(flexColContainerStyle),
-
-		// 4. Flex Row Reverse Example
-		element.Box("4. Flex Row Reverse").Style(headerStyle),
-		element.Box(
-			element.Box("Reverse Item 1").Style(reverseItemRedStyle),
-			element.Box("Reverse Item 2").Style(reverseItemGreenStyle),
-			element.Box("Reverse Item 3").Style(reverseItemBlueStyle),
-		).Style(flexRowReverseContainerStyle),
-
-		// 5. Flex Order Example
-		element.Box("5. Flex Order Property").Style(headerStyle),
-		element.Box(
-			element.Box("First in DOM (Order 3)").Style(orderItem1Style),
-			element.Box("Second in DOM (Order 1)").Style(orderItem2Style),
-			element.Box("Third in DOM (Order 2)").Style(orderItem3Style),
-		).Style(flexOrderContainerStyle),
-
-		// 6. Flex Wrap Example
-		element.Box("6. Flex Wrap (Wrap items onto multiple lines)").Style(headerStyle),
-		element.Box(
-			element.Box("Long Item 1").Style(flexWrapItemStyle),
-			element.Box("Long Item 2").Style(flexWrapItemStyle),
-			element.Box("Long Item 3").Style(flexWrapItemStyle),
-			element.Box("Long Item 4").Style(flexWrapItemStyle),
-			element.Box("Long Item 5").Style(flexWrapItemStyle),
-			element.Box("Long Item 6").Style(flexWrapItemStyle),
-		).Style(flexWrapContainerStyle),
-	).Style(rootStyle)
-
-	return root
 }

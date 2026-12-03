@@ -12,6 +12,10 @@ const runtime = ['lib', 'misc'].map(dir => join(goroot, dir, 'wasm', 'wasm_exec.
 if (!runtime) throw new Error(`No wasm_exec.js under ${goroot}`)
 
 mkdirSync(output, { recursive: true })
+execFileSync('go', ['run', './wasm/cmd/genexamples'], {
+  cwd: root,
+  stdio: 'inherit',
+})
 execFileSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', binaryPath, './wasm'], {
   cwd: root,
   stdio: 'inherit',

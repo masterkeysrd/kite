@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -42,6 +43,50 @@ var (
 			Background(style.RGB(20, 20, 20))
 )
 
+// App constructs the portable list components demo UI tree.
+func App() dom.Element {
+	return element.Box(
+		element.Box(
+			element.Box("Kite List Components Demonstration").Style(titleStyle),
+
+			element.Box("Unordered List (Default: Disc)").Style(listHeaderStyle),
+			element.UL(
+				element.LI("First item"),
+				element.LI(
+					"Second item with long text that should wrap around "+
+						"the marker correctly if the container is narrow enough.",
+				),
+				element.LI("Third item"),
+			),
+
+			element.Box("Ordered List (Default: Decimal)").Style(listHeaderStyle),
+			element.OL(
+				element.LI("Initialize engine"),
+				element.LI("Build DOM tree"),
+				element.LI("Run frame loop"),
+			),
+
+			element.Box("Custom Markers (Square)").Style(listHeaderStyle),
+			element.UL(
+				element.LI("Customized UL"),
+				element.LI("Uses Square markers via inheritance"),
+			).Style(squareListStyle),
+
+			element.Box("Nested Lists").Style(listHeaderStyle),
+			element.UL(
+				element.LI(
+					"Item with nested list:",
+					element.OL(
+						element.LI("Nested Step A"),
+						element.LI("Nested Step B"),
+					),
+				),
+				element.LI("Another parent item"),
+			),
+		).Style(contentContainerStyle),
+	).Style(rootStyle)
+}
+
 func main() {
 	defer demoutil.SetupLogging()()
 
@@ -58,60 +103,14 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	headerStyle := listHeaderStyle
-
-	root := element.Box(
-		element.Box(
-			element.Box("Kite List Components Demonstration").Style(titleStyle),
-
-			// 1. Unordered List (Disc)
-			element.Box("Unordered List (Default: Disc)").Style(headerStyle),
-			element.UL(
-				element.LI("First item"),
-				element.LI("Second item with long text that should wrap around the marker correctly if the container is narrow enough."),
-				element.LI("Third item"),
-			),
-
-			// 2. Ordered List (Decimal)
-			element.Box("Ordered List (Default: Decimal)").Style(headerStyle),
-			element.OL(
-				element.LI("Initialize engine"),
-				element.LI("Build DOM tree"),
-				element.LI("Run frame loop"),
-			),
-
-			// 3. Custom Markers
-			element.Box("Custom Markers (Square)").Style(headerStyle),
-			element.UL(
-				element.LI("Customized UL"),
-				element.LI("Uses Square markers via inheritance"),
-			).Style(squareListStyle),
-
-			// 4. Nested Lists
-			element.Box("Nested Lists").Style(headerStyle),
-			element.UL(
-				element.LI(
-					"Item with nested list:",
-					element.OL(
-						element.LI("Nested Step A"),
-						element.LI("Nested Step B"),
-					),
-				),
-				element.LI("Another parent item"),
-			),
-		).Style(contentContainerStyle),
-	).Style(rootStyle)
-
-	eng.Mount(root)
+	eng.Mount(App())
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok {
-
-			if ke.MatchString("f10") {
-				eng.Dump("./example_dump.txt")
-			}
+		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString("f10") {
+			eng.Dump("./example_dump.txt")
 		}
 	})
+
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

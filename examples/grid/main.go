@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -19,13 +20,31 @@ import (
 var (
 	gridContainerStyle = style.S().
 				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(style.RGB(15, 15, 15))
+				Height(style.Percent(100))
 
 	titleStyle = style.S().
 			Margin(0, 0, 1, 0).
 			Foreground(style.RGB(255, 255, 0))
+
+	hintTextStyle = style.S().
+			Foreground(style.RGB(148, 163, 184)).
+			Margin(0, 0, 1, 0)
+
+	toolbarStyle = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			FlexWrap(style.FlexWrapOn).
+			Gap(1, 1).
+			Margin(0, 0, 1, 0)
+
+	navBtnStyle = style.S().
+			Border(style.EmptyBorder()).
+			Padding(0, 1).
+			Background(style.RGB(50, 60, 85)).
+			Foreground(color.White).
+			Focus(style.S().
+				Background(style.RGB(80, 95, 130)).
+				Bold(true))
 
 	basicGridStyle = style.S().
 			Display(style.DisplayGrid).
@@ -103,12 +122,174 @@ var (
 
 	holyGrailGridStyle = style.S().
 				Display(style.DisplayGrid).
-				GridTemplateColumns(style.Cells(12), style.Fr(1), style.Cells(10)).
-				GridTemplateRows(style.Cells(3), style.Fr(1), style.Cells(3)).
-				Width(style.Percent(100)).
-				Height(style.Cells(15)).
-				Border(style.SingleBorder())
+				GridTemplateColumns(
+			style.Cells(12),
+			style.Fr(1),
+			style.Cells(10),
+		).
+		GridTemplateRows(
+			style.Cells(3),
+			style.Fr(1),
+			style.Cells(3),
+		).
+		Width(style.Percent(100)).
+		Height(style.Cells(15)).
+		Border(style.SingleBorder())
+
+	wrapperStyle = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Padding(1, 2).
+			Background(style.RGB(15, 15, 15))
+
+	viewHostStyle = style.S().
+			Width(style.Percent(100)).
+			Flex(1)
 )
+
+func presetButtonStyle(active bool) style.Style {
+	if active {
+		return style.S().
+			Border(style.EmptyBorder()).
+			Padding(0, 1).
+			Background(style.RGB(0, 200, 150)).
+			Foreground(color.Black).
+			Bold(true)
+	}
+	return style.S().
+		Border(style.EmptyBorder()).
+		Padding(0, 1).
+		Background(style.RGB(35, 45, 65)).
+		Foreground(color.White).
+		Focus(style.S().
+			Background(style.RGB(55, 70, 100)).
+			Bold(true))
+}
+
+// App constructs the portable CSS Grid layout showcase UI tree.
+func App() dom.Element {
+	presets := []struct {
+		label string
+		build func() dom.Element
+	}{
+		{"[1] Basic", viewBasicGrid},
+		{"[2] Span", viewSpanningGrid},
+		{"[3] Auto", viewAutoPlacement},
+		{"[4] Mixed", viewMixedTracks},
+		{"[5] Coords", viewExplicitCoordinates},
+		{"[6] Grail", viewHolyGrail},
+	}
+
+	currentView := 0
+	activeView := presets[currentView].build()
+	viewHost := element.Box(activeView).Style(viewHostStyle)
+	hintText := element.Text("")
+
+	presetBtns := make([]*element.ButtonElement, len(presets))
+
+	refreshToolbar := func() {
+		hintText.SetData(fmt.Sprintf(
+			"View %d/%d · Click a preset or press [1–6], [Space / n] next, [p] prev",
+			currentView+1,
+			len(presets),
+		))
+		for i, btn := range presetBtns {
+			btn.Style(presetButtonStyle(i == currentView))
+		}
+	}
+
+	selectView := func(idx int) {
+		if idx < 0 {
+			idx = len(presets) - 1
+		}
+		idx = idx % len(presets)
+		if idx == currentView {
+			return
+		}
+		currentView = idx
+		viewHost.RemoveChild(activeView)
+		activeView = presets[currentView].build()
+		viewHost.AppendChild(activeView)
+		refreshToolbar()
+	}
+
+	prevBtn := element.Button("< Prev").Style(navBtnStyle)
+	prevBtn.OnPress(func() {
+		selectView(currentView - 1)
+	})
+
+	nextBtn := element.Button("Next >").Style(navBtnStyle)
+	nextBtn.OnPress(func() {
+		selectView(currentView + 1)
+	})
+
+	toolbarChildren := make([]any, 0, len(presets)+2)
+	toolbarChildren = append(toolbarChildren, prevBtn)
+	for i, preset := range presets {
+		idx := i
+		btn := element.Button(preset.label)
+		btn.OnPress(func() {
+			selectView(idx)
+		})
+		presetBtns[i] = btn
+		toolbarChildren = append(toolbarChildren, btn)
+	}
+	toolbarChildren = append(toolbarChildren, nextBtn)
+
+	refreshToolbar()
+
+	root := element.Box(
+		element.Box(hintText).Style(hintTextStyle),
+		element.Box(toolbarChildren...).Style(toolbarStyle),
+		viewHost,
+	).Style(wrapperStyle)
+
+	var keySub event.Subscription
+
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		keySub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+
+			switch {
+			case ke.MatchString("n") || ke.MatchString(" "):
+				selectView(currentView + 1)
+			case ke.MatchString("p"):
+				selectView(currentView - 1)
+			case ke.MatchString("1"):
+				selectView(0)
+			case ke.MatchString("2"):
+				selectView(1)
+			case ke.MatchString("3"):
+				selectView(2)
+			case ke.MatchString("4"):
+				selectView(3)
+			case ke.MatchString("5"):
+				selectView(4)
+			case ke.MatchString("6"):
+				selectView(5)
+			}
+		})
+	})
+
+	root.OnDisconnect(func() {
+		if keySub != nil {
+			keySub.Cancel()
+			keySub = nil
+		}
+	})
+
+	return root
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -120,29 +301,26 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	var currentView int
-	views := []func() element.Element{
-		viewBasicGrid,
-		viewSpanningGrid,
-		viewAutoPlacement,
-		viewMixedTracks,
-		viewExplicitCoordinates,
-		viewHolyGrail,
-	}
 
-	updateRoot := func() {
-		eng.Mount(views[currentView]())
-	}
+	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
+		element.Box(
+			demoutil.ExitBar(
+				demoutil.H("1–6", "select view"),
+				demoutil.H("Space / n / p", "next / prev"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
+		).Style(style.S().Padding(0, 2)),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(15, 15, 15)),
+	)
 
-	updateRoot()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		if ke.MatchString("n") || ke.MatchString(" ") {
-			currentView = (currentView + 1) % len(views)
-			updateRoot()
-		}
-	})
+	eng.Mount(root)
 
 	fmt.Println("Starting Grid Example...")
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
@@ -158,10 +336,6 @@ func main() {
 	}
 }
 
-func containerStyle() style.Style {
-	return gridContainerStyle
-}
-
 func itemStyle(bg color.Color) style.Style {
 	return style.S().
 		Width(style.Percent(100)).
@@ -170,7 +344,7 @@ func itemStyle(bg color.Color) style.Style {
 		Background(bg)
 }
 
-func viewBasicGrid() element.Element {
+func viewBasicGrid() dom.Element {
 	return element.Box(
 		element.Box("1. Basic 2x2 Grid (1fr tracks)").Style(titleStyle),
 		element.Box(
@@ -179,30 +353,21 @@ func viewBasicGrid() element.Element {
 			element.Box("3").Style(itemStyle(style.RGB(0, 0, 150))),
 			element.Box("4").Style(itemStyle(style.RGB(150, 150, 0))),
 		).Style(basicGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Spanning Grid"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }
 
-func viewSpanningGrid() element.Element {
+func viewSpanningGrid() dom.Element {
 	return element.Box(
 		element.Box("2. Spanning Grid").Style(titleStyle),
 		element.Box(
-			// Item 1 spans 2 columns
 			element.Box("Spans 2 Cols").Style(spanningItemStyle),
 			element.Box("3").Style(itemStyle(style.RGB(0, 150, 150))),
 			element.Box("4").Style(itemStyle(style.RGB(150, 150, 150))),
 		).Style(spanningGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Auto Placement"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }
 
-func viewAutoPlacement() element.Element {
+func viewAutoPlacement() dom.Element {
 	return element.Box(
 		element.Box("3. Auto Placement (with Gaps)").Style(titleStyle),
 		element.Box(
@@ -213,14 +378,10 @@ func viewAutoPlacement() element.Element {
 			element.Box("E").Style(itemStyle(style.RGB(50, 50, 50))),
 			element.Box("F").Style(itemStyle(style.RGB(0, 0, 0))),
 		).Style(autoPlacementGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Mixed Tracks"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }
 
-func viewMixedTracks() element.Element {
+func viewMixedTracks() dom.Element {
 	return element.Box(
 		element.Box("4. Mixed Tracks (Fixed, Auto, Fr)").Style(titleStyle),
 		element.Box(
@@ -228,14 +389,10 @@ func viewMixedTracks() element.Element {
 			element.Box("Auto (Shrink)").Style(itemStyle(style.RGB(0, 150, 0))),
 			element.Box("1fr (Rest)").Style(itemStyle(style.RGB(0, 0, 150))),
 		).Style(mixedTracksGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Explicit Coordinates"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }
 
-func viewExplicitCoordinates() element.Element {
+func viewExplicitCoordinates() dom.Element {
 	return element.Box(
 		element.Box("5. Explicit Coordinates").Style(titleStyle),
 		element.Box(
@@ -243,14 +400,10 @@ func viewExplicitCoordinates() element.Element {
 			element.Box("2,2").Style(explicitCell2Style),
 			element.Box("3,3").Style(explicitCell3Style),
 		).Style(explicitGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Holy Grail Layout"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }
 
-func viewHolyGrail() element.Element {
+func viewHolyGrail() dom.Element {
 	return element.Box(
 		element.Box("6. Holy Grail Layout").Style(titleStyle),
 		element.Box(
@@ -260,9 +413,5 @@ func viewHolyGrail() element.Element {
 			element.Box("RIGHT").Style(holyGrailSidebarStyle),
 			element.Box("FOOTER").Style(holyGrailHeaderFooterStyle),
 		).Style(holyGrailGridStyle),
-		demoutil.ExitBar(
-			demoutil.H("Space / n", "Basic Grid"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(containerStyle())
+	).Style(gridContainerStyle)
 }

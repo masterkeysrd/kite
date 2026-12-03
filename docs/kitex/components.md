@@ -28,37 +28,7 @@ Call `heading()` for a component with no props (`kitex.NoProps` is `struct{}`). 
 
 Use `kitex.FCC` when the caller supplies part of the UI. Children are variadic nodes, separate from props. A card can decide where to place them without knowing which components they are:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-type CardProps struct{ Title string }
-
-var card = kitex.FCC("Card", func(p CardProps, children ...kitex.Node) kitex.Node {
-	heading := kitex.Box.Style(sectionLabelStyle.Margin(0), kitex.Text(p.Title))
-	return kitex.Box.Style(columnStyle, heading, kitex.Fragment(children...))
-})
-
-var taskCard = kitex.FC("TaskCard", func(kitex.NoProps) kitex.Node {
-	items, setItems := kitex.UseState([]string{"Build", "Test", "Ship"})
-	rotate := func() {
-		current := items()
-		last := len(current) - 1
-		setItems(append([]string{current[last]}, current[:last]...))
-	}
-	return card.Props(CardProps{Title: "Tasks"}, kitex.Map(items(), func(item string, _ int) kitex.Node {
-		return kitex.Box(kitex.BoxProps{Key: item}, kitex.Text(item))
-	}), action("Reorder", rotate))
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-card" title="Keyed task card" hint="Move the last task to the front."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-card" title="Keyed task card" hint="Move the last task to the front."></kite-example>
 
 `card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` instead when the group needs its own layout or event listeners.
 
@@ -108,30 +78,7 @@ func (p LabelsProps) Equal(other any) bool {
 
 Use [state](hooks.md) for a value that should change what the user sees. Use `UseRef` for a handle needed later by an effect or event handler. `Current` persists across renders; assigning it doesn't schedule one. This component attaches a `kitex.Ref[*element.InputElement]` to the input, then focuses the mounted element when the button is pressed:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-var refSearch = kitex.FC("Search", func(kitex.NoProps) kitex.Node {
-	inputRef := kitex.UseRef[*element.InputElement](nil)
-	return kitex.Box.Style(columnStyle,
-		kitex.Input(kitex.InputProps{Ref: inputRef, Placeholder: "Search tasks", Style: inputStyle}),
-		action("Focus input", func() {
-			if inputRef.Current != nil {
-				inputRef.Current.Focus()
-			}
-		}),
-	)
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-ref" title="Input ref" hint="Click Focus input and type."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-ref" title="Input ref" hint="Click Focus input and type."></kite-example>
 
 Use `kitex.CreateRef[*element.InputElement]()` outside a render when the **caller** owns the handle. Keep that ref and pass it in; creating a new one on every render defeats its purpose.
 
@@ -139,46 +86,7 @@ Use `kitex.CreateRef[*element.InputElement]()` outside a render when the **calle
 
 Wrap a subtree that should fail independently. Here `documentID` identifies the selected document, `child` is its preview component node, and the caller supplies the error reporter:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
-	failed, setFailed := kitex.UseState(false)
-	if failed() {
-		panic("preview failed")
-	}
-	return kitex.Button(kitex.ButtonProps{Style: primaryButtonStyle, OnPress: func() { setFailed(true) }},
-		kitex.Text("Crash preview"))
-})
-
-func previewPane(documentID string, child kitex.Node, report func(any, []byte)) kitex.Node {
-	return kitex.Box.Style(
-		demoContainerStyle.
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignStart),
-		kitex.ErrorBoundary(kitex.ErrorBoundaryProps{
-			Key:       "preview",
-			ResetKeys: []any{documentID},
-			OnError:   report,
-			Fallback: func(err any, reset func()) kitex.Node {
-				return kitex.Button(kitex.ButtonProps{Style: primaryButtonStyle, OnPress: reset},
-					kitex.Text("Retry preview"),
-				)
-			},
-		}, child),
-	)
-}
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-error-boundary" title="Error boundary" hint="Crash the preview, then retry to remount it."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-error-boundary" title="Error boundary" hint="Crash the preview, then retry to remount it."></kite-example>
 
 - `Key` identifies the boundary among siblings. If mounting, reconciling, or re-rendering a descendant panics (including a state-driven render), the failed subtree is unmounted. `OnError`, if set, receives the original panic value and Go stack. `Fallback` takes its place in the same DOM slot; without it, nothing is shown there.
 - `reset()` queues a fresh mount on the rendering thread. It can be called from a handler or a background goroutine. A change in `ResetKeys` also retries a failed boundary: entries are compared in order by deep equality. A retry starts with fresh child state and effects.

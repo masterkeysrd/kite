@@ -7,8 +7,8 @@
     "test:wasm": "npm run build:wasm && node scripts/test-wasm.mjs",
     "predev": "npm run build:wasm",
     "prebuild": "npm run build:wasm",
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "astro dev --force",
+    "build": "astro build --force",
     "preview": "astro preview"
   },
   "dependencies": {

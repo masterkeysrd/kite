@@ -8,6 +8,7 @@ node_modules/
 dist/
 /website/public/demos.wasm
 /website/public/wasm_exec.js
+/website/wasm/demos/examples/
 .astro/
 coverage.out
 *.prof

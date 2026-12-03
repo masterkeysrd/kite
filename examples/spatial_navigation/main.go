@@ -19,7 +19,6 @@ import (
 )
 
 var (
-	// Base styles for elements
 	baseStyle = style.S().
 			JustifyContent(style.JustifyCenter).
 			AlignItems(style.AlignCenter).
@@ -39,7 +38,6 @@ var (
 				Foreground(color.White).
 				Bold(true))
 
-	// Container & Layout Styles
 	rootStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
@@ -57,6 +55,11 @@ var (
 			Padding(1, 1).
 			Border(style.SingleBorder().Color(style.RGB(60, 60, 70)))
 
+	sidebarTitleStyle = style.S().
+				Margin(0, 0, 1, 0).
+				Foreground(style.RGB(130, 130, 140)).
+				Bold(true)
+
 	contentStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
@@ -69,6 +72,14 @@ var (
 			Gap(0, 2).
 			Margin(0, 0, 1, 0)
 
+	gridTitleStyle = style.S().
+			Margin(0, 0, 1, 0).
+			Foreground(style.RGB(160, 160, 170)).
+			Bold(true)
+
+	navHintStyle = style.S().
+			Foreground(style.RGB(148, 163, 184))
+
 	gridRowStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
@@ -78,10 +89,20 @@ var (
 	logPanelStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
-			Height(style.Cells(6)).
+			Height(style.Cells(8)).
 			Margin(1, 0, 0, 0).
 			Padding(1, 2).
 			Border(style.SingleBorder().Color(style.RGB(60, 60, 70)))
+
+	logBoxStyle = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Flex(1)
+
+	logTitleStyle = style.S().
+			Margin(0, 0, 1, 0).
+			Foreground(style.RGB(130, 130, 140)).
+			Bold(true)
 
 	virtualArrowPadStyle = style.S().
 				Display(style.DisplayFlex).
@@ -99,81 +120,61 @@ var (
 			Bold(true)
 )
 
-func main() {
-	defer demoutil.SetupLogging()()
-
-	b, err := uv.New()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	eng := engine.New(b, engine.Options{})
-	eng.SetMouseMode(engine.MouseModeTrack)
-
-	requestFrame := func() {
-		eng.RequestFrame()
-	}
-
-	// 1. Sidebar Buttons
-	sidebarTitle := element.Box("  SIDEBAR MENU").Style(
-		style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(130, 130, 140)).
-			Bold(true),
-	)
-	btnHome := element.Button("  Home  ").WithID("menu-home").Style(baseStyle)
-	btnAnalytics := element.Button("  Analytics  ").WithID("menu-analytics").Style(baseStyle)
-	btnProfile := element.Button("  Profile  ").WithID("menu-profile").Style(baseStyle)
-	btnSettings := element.Button("  Settings  ").WithID("menu-settings").Style(baseStyle)
-
+// App constructs the portable spatial focus navigation demo UI tree.
+func App() dom.Element {
 	sidebar := element.Box(
-		sidebarTitle,
-		btnHome,
-		btnAnalytics,
-		btnProfile,
-		btnSettings,
+		element.Box("  SIDEBAR MENU").Style(sidebarTitleStyle),
+		element.Button("  Home  ").WithID("menu-home").Style(baseStyle),
+		element.Button("  Analytics  ").WithID("menu-analytics").Style(baseStyle),
+		element.Button("  Profile  ").WithID("menu-profile").Style(baseStyle),
+		element.Button("  Settings  ").WithID("menu-settings").Style(baseStyle),
 	).Style(sidebarStyle)
 
-	// 2. Header Tabs
-	tab1 := element.Button("  Tab One  ").WithID("tab-1").CursorNavigable(true).Style(baseStyle)
-	tab2 := element.Button("  Tab Two  ").WithID("tab-2").CursorNavigable(true).Style(baseStyle)
-	tab3 := element.Button("  Tab Three  ").WithID("tab-3").CursorNavigable(true).Style(baseStyle)
-
 	header := element.Box(
-		tab1,
-		tab2,
-		tab3,
+		element.Button("  Tab One  ").
+			WithID("tab-1").
+			CursorNavigable(true).
+			Style(baseStyle),
+		element.Button("  Tab Two  ").
+			WithID("tab-2").
+			CursorNavigable(true).
+			Style(baseStyle),
+		element.Button("  Tab Three  ").
+			WithID("tab-3").
+			CursorNavigable(true).
+			Style(baseStyle),
 	).Style(headerStyle)
 
-	// 3. Grid of Cards
-	card1 := element.Button("   Card A   ").WithID("card-a").CursorNavigable(true).Style(baseStyle)
-	card2 := element.Button("   Card B   ").WithID("card-b").CursorNavigable(true).Style(baseStyle)
-	card3 := element.Button("   Card C   ").WithID("card-c").CursorNavigable(true).Style(baseStyle)
-	card4 := element.Button("   Card D   ").WithID("card-d").CursorNavigable(true).Style(baseStyle)
+	row1 := element.Box(
+		element.Button("   Card A   ").
+			WithID("card-a").
+			CursorNavigable(true).
+			Style(baseStyle),
+		element.Button("   Card B   ").
+			WithID("card-b").
+			CursorNavigable(true).
+			Style(baseStyle),
+	).Style(gridRowStyle)
 
-	row1 := element.Box(card1, card2).Style(gridRowStyle)
-	row2 := element.Box(card3, card4).Style(gridRowStyle)
+	row2 := element.Box(
+		element.Button("   Card C   ").
+			WithID("card-c").
+			CursorNavigable(true).
+			Style(baseStyle),
+		element.Button("   Card D   ").
+			WithID("card-d").
+			CursorNavigable(true).
+			Style(baseStyle),
+	).Style(gridRowStyle)
 
-	// 4. Log Panel & Virtual Arrow Pad
 	focusText := element.Text("Focused: None")
 	keyText := element.Text("Last Key: None")
 
 	logBox := element.Box(
-		element.Box("LOG CONSOLE").Style(
-			style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(130, 130, 140)).
-				Bold(true),
-		),
+		element.Box("LOG CONSOLE").Style(logTitleStyle),
 		element.Box(focusText),
 		element.Box(keyText),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Flex(1),
-	)
+	).Style(logBoxStyle)
 
 	arrowUp := element.Span("▲").Style(arrowNormal)
 	arrowLeft := element.Span("◄ ").Style(arrowNormal)
@@ -185,86 +186,120 @@ func main() {
 		element.Box(arrowLeft, arrowDown, arrowRight),
 	).Style(virtualArrowPadStyle)
 
-	logPanel := element.Box(
-		logBox,
-		arrowPad,
-	).Style(logPanelStyle)
+	logPanel := element.Box(logBox, arrowPad).Style(logPanelStyle)
 
-	// 5. Main Layout Assembly
 	contentArea := element.Box(
+		element.Box(
+			"Arrow keys (↑↓←→): move focus · Tab: cycle · Space/Enter",
+		).Style(navHintStyle),
 		header,
-		element.Box("Action Cards Grid (Move cursor with Left/Right arrows):").Style(
-			style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(160, 160, 170)).
-				Bold(true),
-		),
+		element.Box(
+			"Action Cards Grid (Move cursor with Left/Right arrows):",
+		).Style(gridTitleStyle),
 		row1,
 		row2,
 		logPanel,
 	).Style(contentStyle)
 
-	root := element.Box(
-		sidebar,
-		contentArea,
-	).Style(rootStyle)
+	root := element.Box(sidebar, contentArea).Style(rootStyle)
 
-	eng.Mount(root)
+	formatFocus := func(doc dom.Document, target dom.Element) string {
+		var caretStr string
+		if sel := doc.Selection(); sel.RangeCount() > 0 {
+			r := sel.GetRangeAt(0)
+			caretStr = fmt.Sprintf(" [Caret: %d]", r.EndOffset())
+		}
+		return fmt.Sprintf("Focused: %s#%s%s", target.TagName(), target.ID(), caretStr)
+	}
 
-	// Focus/Blur listeners at document level to show active focus details in the console
-	eng.Document().AddEventListener(event.EventFocus, func(e event.Event) {
-		if target, ok := e.Target().EventTarget().(dom.Element); ok {
-			var caretStr string
-			if sel := eng.Document().Selection(); sel.RangeCount() > 0 {
-				r := sel.GetRangeAt(0)
-				caretStr = fmt.Sprintf(" [Caret: %d]", r.EndOffset())
+	var focusSub, keyDownSub, keyUpSub event.Subscription
+
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		focusSub = doc.AddEventListener(event.EventFocus, func(e event.Event) {
+			if target, ok := e.Target().EventTarget().(dom.Element); ok {
+				focusText.SetData(formatFocus(doc, target))
 			}
-			focusText.SetData(fmt.Sprintf("Focused: %s#%s%s", target.TagName(), target.ID(), caretStr))
-			requestFrame()
-		}
-	}, event.Capture())
+		}, event.Capture())
 
-	// Keyboard listeners to show visual key pressed in the Arrow Pad
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		keyText.SetData(fmt.Sprintf("Last Key: %s", keyToString(ke.Key)))
-
-		switch {
-		case ke.MatchString("up"):
-			arrowUp.Style(arrowActive)
-		case ke.MatchString("down"):
-			arrowDown.Style(arrowActive)
-		case ke.MatchString("left"):
-			arrowLeft.Style(arrowActive)
-		case ke.MatchString("right"):
-			arrowRight.Style(arrowActive)
-		}
-
-		if target := eng.FocusManager().Current(); target != nil {
-			var caretStr string
-			if sel := eng.Document().Selection(); sel.RangeCount() > 0 {
-				r := sel.GetRangeAt(0)
-				caretStr = fmt.Sprintf(" [Caret: %d]", r.EndOffset())
+		keyDownSub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
 			}
-			focusText.SetData(fmt.Sprintf("Focused: %s#%s%s", target.TagName(), target.ID(), caretStr))
-		}
-		requestFrame()
+
+			keyText.SetData(fmt.Sprintf("Last Key: %s", keyToString(ke.Key)))
+
+			switch {
+			case ke.MatchString("up"):
+				arrowUp.Style(arrowActive)
+			case ke.MatchString("down"):
+				arrowDown.Style(arrowActive)
+			case ke.MatchString("left"):
+				arrowLeft.Style(arrowActive)
+			case ke.MatchString("right"):
+				arrowRight.Style(arrowActive)
+			}
+
+			if target := doc.CurrentFocus(); target != nil {
+				focusText.SetData(formatFocus(doc, target))
+			}
+		})
+
+		keyUpSub = doc.AddEventListener(event.EventKeyUp, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+
+			switch {
+			case ke.MatchString("up"):
+				arrowUp.Style(arrowNormal)
+			case ke.MatchString("down"):
+				arrowDown.Style(arrowNormal)
+			case ke.MatchString("left"):
+				arrowLeft.Style(arrowNormal)
+			case ke.MatchString("right"):
+				arrowRight.Style(arrowNormal)
+			}
+		})
 	})
 
-	eng.Document().AddEventListener(event.EventKeyUp, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		switch {
-		case ke.MatchString("up"):
-			arrowUp.Style(arrowNormal)
-		case ke.MatchString("down"):
-			arrowDown.Style(arrowNormal)
-		case ke.MatchString("left"):
-			arrowLeft.Style(arrowNormal)
-		case ke.MatchString("right"):
-			arrowRight.Style(arrowNormal)
+	root.OnDisconnect(func() {
+		if focusSub != nil {
+			focusSub.Cancel()
+			focusSub = nil
 		}
-		requestFrame()
+		if keyDownSub != nil {
+			keyDownSub.Cancel()
+			keyDownSub = nil
+		}
+		if keyUpSub != nil {
+			keyUpSub.Cancel()
+			keyUpSub = nil
+		}
 	})
+
+	return root
+}
+
+func main() {
+	defer demoutil.SetupLogging()()
+
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	eng := engine.New(b, engine.Options{})
+	eng.SetMouseMode(engine.MouseModeTrack)
+	eng.Mount(App())
+
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

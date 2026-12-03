@@ -11,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -88,8 +89,25 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	// Build UI declaratively
-	ui := element.Box(
+	eng.Mount(App())
+
+	fmt.Println("Starting engine...")
+	time.Sleep(1 * time.Second) // allow terminal to catch up
+	ctx, cancel := demoutil.ExitContext(parent, eng, "q", "ctrl+c")
+	defer cancel()
+
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func App() dom.Element {
+	return element.Box(
 		// Table 1: Well-formed
 		element.Box("Well-formed Table").Style(styles["title"]),
 		element.Table(
@@ -143,20 +161,4 @@ func main() {
 			).Style(tableFooterBorderStyle),
 		).Style(tableGridStyle),
 	).Style(rootStyle)
-
-	eng.Mount(ui)
-
-	fmt.Println("Starting engine...")
-	time.Sleep(1 * time.Second) // allow terminal to catch up
-	ctx, cancel := demoutil.ExitContext(parent, eng, "q", "ctrl+c")
-	defer cancel()
-
-	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, err)
-	}
 }

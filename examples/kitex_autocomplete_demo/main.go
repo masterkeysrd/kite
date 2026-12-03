@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -101,14 +100,38 @@ type suggestion struct {
 }
 
 var commandSuggestions = []suggestion{
-	{Label: "git status", Detail: "Show the current worktree status."},
-	{Label: "git switch -c feature/autocomplete", Detail: "Create and switch to a new branch."},
-	{Label: "go test ./...", Detail: "Run the full Go test suite."},
-	{Label: "go test ./extras/kitex", Detail: "Run the Kitex package tests."},
-	{Label: "npm run dev", Detail: "Start the local development server."},
-	{Label: "docker compose up", Detail: "Start the local service stack."},
-	{Label: "kubectl get pods", Detail: "Inspect the current Kubernetes pods."},
-	{Label: "gh pr create", Detail: "Open a pull request from the current branch."},
+	{
+		Label:  "git status",
+		Detail: "Show the current worktree status.",
+	},
+	{
+		Label:  "git switch -c feature/autocomplete",
+		Detail: "Create and switch to a new branch.",
+	},
+	{
+		Label:  "go test ./...",
+		Detail: "Run the full Go test suite.",
+	},
+	{
+		Label:  "go test ./extras/kitex",
+		Detail: "Run the Kitex package tests.",
+	},
+	{
+		Label:  "npm run dev",
+		Detail: "Start the local development server.",
+	},
+	{
+		Label:  "docker compose up",
+		Detail: "Start the local service stack.",
+	},
+	{
+		Label:  "kubectl get pods",
+		Detail: "Inspect the current Kubernetes pods.",
+	},
+	{
+		Label:  "gh pr create",
+		Detail: "Open a pull request from the current branch.",
+	},
 }
 
 func clampIndex(idx, length int) int {
@@ -124,12 +147,19 @@ func clampIndex(idx, length int) int {
 	return idx
 }
 
-func autocompleteMenuNode(filtered []suggestion, selectedIndex int, applySuggestion func(suggestion)) kitex.Node {
+func AutocompleteMenu(
+	filtered []suggestion,
+	selectedIndex int,
+	applySuggestion func(suggestion),
+) kitex.Node {
 	return kitex.Box.Style(
 		overlayCardStyle,
 		kitex.Box.Style(menuTitleStyle, kitex.Text("Autocomplete")),
 		kitex.IfElse(len(filtered) == 0,
-			kitex.Box.Style(noMatchStyle, kitex.Text("No matches for the current query.")),
+			kitex.Box.Style(
+				noMatchStyle,
+				kitex.Text("No matches for the current query."),
+			),
 			kitex.UL.Style(
 				menuListStyle,
 				kitex.Map(filtered, func(item suggestion, idx int) kitex.Node {
@@ -152,7 +182,7 @@ func autocompleteMenuNode(filtered []suggestion, selectedIndex int, applySuggest
 	)
 }
 
-var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
+var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	inputRef := kitex.UseRef[dom.Element](nil)
 	getQuery, setQuery := kitex.UseState("")
 	getMenuOpen, setMenuOpen := kitex.UseState(false)
@@ -164,7 +194,7 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 		for _, item := range commandSuggestions {
 			label := strings.ToLower(item.Label)
 			detail := strings.ToLower(item.Detail)
-			if query == "" || strings.Contains(label, query) || strings.Contains(detail, query) {
+			if strings.Contains(label, query) || strings.Contains(detail, query) {
 				matches = append(matches, item)
 			}
 			if len(matches) == 5 {
@@ -228,7 +258,7 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 			Placement: geom.PlacementBottom,
 			Flip:      true,
 			ZIndex:    100,
-		}, autocompleteMenuNode(filtered, selectedIndex, applySuggestion))
+		}, AutocompleteMenu(filtered, selectedIndex, applySuggestion))
 	}
 
 	return kitex.Box.Style(
@@ -236,7 +266,14 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 		kitex.Box.Style(
 			cardStyle,
 			kitex.Box.Style(titleStyle, kitex.Text("Kitex Autocomplete Demo")),
-			kitex.Box.Style(bodyTextStyle, kitex.Text("Type to filter shell-style commands. Press Ctrl+Space while the input is focused to open the autocomplete menu.")),
+			kitex.Box.Style(
+				bodyTextStyle,
+				kitex.Text(
+					"Type to filter shell-style commands. Press Ctrl+Space "+
+						"while the input is focused to open the autocomplete "+
+						"menu.",
+				),
+			),
 			kitex.Input(kitex.InputProps{
 				Ref:         inputRef,
 				Value:       getQuery(),
@@ -283,13 +320,7 @@ var App = kitex.FC("AutocompleteApp", func(_ kitex.NoProps) kitex.Node {
 				},
 			}),
 			menu,
-			demoutil.KitexExitBar(
-				demoutil.H("Ctrl+Space", "open menu"),
-				demoutil.H("Up/Down", "move selection"),
-				demoutil.H("Enter", "apply suggestion"),
-				demoutil.H("Esc", "close menu"),
-				demoutil.H("Ctrl+C", "quit"),
-			),
+
 			kitex.Box.Style(statusStyle, kitex.Text(statusText)),
 		),
 	)
@@ -307,9 +338,24 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("Ctrl+Space", "open menu"),
+			demoutil.H("Up/Down", "move selection"),
+			demoutil.H("Enter", "apply suggestion"),
+			demoutil.H("Esc", "close menu"),
+			demoutil.H("Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

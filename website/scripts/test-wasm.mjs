@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { runInThisContext } from 'node:vm'
 
 const assets = new URL('../public/', import.meta.url)
-globalThis.document = { activeElement: null }
+globalThis.document = { activeElement: null, title: '' }
 globalThis.dispatchEvent = () => true
 runInThisContext(await readFile(new URL('wasm_exec.js', assets), 'utf8'))
 
@@ -13,18 +13,24 @@ const binary = await readFile(new URL('demos.wasm', assets))
 const { instance } = await WebAssembly.instantiate(binary, go.importObject)
 go.run(instance)
 
-const defaultCols = 52
-const defaultRows = 18
 const padding = 14
 const cellW = 8
 const cellH = 19
+const testedDemos = new Set()
 
-function mountTerminal(name, expectedRows = defaultRows, expectedCols = defaultCols) {
+function mountTerminal(name) {
+  const meta = kiteDemos.meta(name)
+  assert.ok(meta, `Missing metadata for demo "${name}"`)
+  assert(meta.cols > 0 && meta.rows > 0, `Invalid metadata size for "${name}"`)
+  testedDemos.add(name)
+
+  const expectedCols = meta.cols
+  const expectedRows = meta.rows
   const listeners = new Map()
   const grid = new Map()
   const backgrounds = new Map()
-  let cols = defaultCols
-  let rows = defaultRows
+  let cols = expectedCols
+  let rows = expectedRows
 
   const context = new Proxy(
     {
@@ -57,6 +63,7 @@ function mountTerminal(name, expectedRows = defaultRows, expectedCols = defaultC
   const canvas = {
     width: 0,
     height: 0,
+    ownerDocument: globalThis.document,
     getContext: () => context,
     hasAttribute: () => true,
     style: {},
@@ -176,7 +183,7 @@ function mountTerminal(name, expectedRows = defaultRows, expectedCols = defaultC
 
 const card = mountTerminal('components')
 const grid = mountTerminal('layout')
-const form = mountTerminal('forms', 9)
+const form = mountTerminal('forms')
 const table = mountTerminal('table')
 await wait(150)
 
@@ -215,12 +222,12 @@ for (const demo of [card, grid, form, table]) {
   demo.close()
 }
 
-const ui = mountTerminal('learn-ui', 11)
-const interactive = mountTerminal('learn-interactive', 13)
-const editor = mountTerminal('learn-form', 15)
-const shared = mountTerminal('learn-state', 11)
-const asyncList = mountTerminal('learn-async', 13)
-const navigation = mountTerminal('learn-navigation', 13)
+const ui = mountTerminal('learn-ui')
+const interactive = mountTerminal('learn-interactive')
+const editor = mountTerminal('learn-form')
+const shared = mountTerminal('learn-state')
+const asyncList = mountTerminal('learn-async')
+const navigation = mountTerminal('learn-navigation')
 await wait(500)
 
 assert(ui.contains('TASK MANAGER') && ui.contains('Review notes'))
@@ -260,16 +267,16 @@ assert(navigation.contains('List · 1 open') && navigation.contains('[x] Learn K
 for (const demo of [ui, interactive, editor, shared, asyncList, navigation]) demo.close()
 
 // 11-20. Interactive doc demos
-const animDemo = mountTerminal('doc-animation', 5)
-const elemsDemo = mountTerminal('doc-elements', 13)
-const stylingDemo = mountTerminal('doc-styling', 5)
-const gridDemo = mountTerminal('doc-layout-grid', 4)
-const tableDemo = mountTerminal('doc-layout-table', 10)
-const scrollDemo = mountTerminal('doc-layout-scroll', 8)
-const eventsDemo = mountTerminal('doc-events', 5)
-const boundaryDemo = mountTerminal('doc-kitex-error-boundary', 3)
-const useKeyDemo = mountTerminal('doc-kitex-usekey', 5)
-const docFormDemo = mountTerminal('doc-form', 7)
+const animDemo = mountTerminal('doc-animation')
+const elemsDemo = mountTerminal('doc-elements')
+const stylingDemo = mountTerminal('doc-styling')
+const gridDemo = mountTerminal('doc-layout-grid')
+const tableDemo = mountTerminal('doc-layout-table')
+const scrollDemo = mountTerminal('doc-layout-scroll')
+const eventsDemo = mountTerminal('doc-events')
+const boundaryDemo = mountTerminal('doc-kitex-error-boundary')
+const useKeyDemo = mountTerminal('doc-kitex-usekey')
+const docFormDemo = mountTerminal('doc-form')
 await wait(400)
 
 // 11. doc-animation
@@ -288,13 +295,22 @@ assert(
     elemsDemo.contains('Daily') &&
     elemsDemo.contains('Weekly') &&
     elemsDemo.contains('Region:') &&
-    elemsDemo.contains('Select...'),
+    elemsDemo.contains('Select...') &&
+    elemsDemo.contains('Email: off · daily · eu'),
   'doc-elements initial state mismatch',
 )
 await elemsDemo.press('Email notifications')
 assert(elemsDemo.contains('[X]'), 'doc-elements label click did not check checkbox')
+assert(
+  elemsDemo.contains('Email: on · daily · eu'),
+  'doc-elements checkbox did not update summary',
+)
 await elemsDemo.press('Weekly')
 assert(elemsDemo.contains('(•) Weekly'), 'doc-elements radio selection failed')
+assert(
+  elemsDemo.contains('Email: on · weekly · eu'),
+  'doc-elements radio did not update summary',
+)
 await elemsDemo.press('Select...')
 assert(
   elemsDemo.contains('Europe') && elemsDemo.contains('North America'),
@@ -302,6 +318,10 @@ assert(
 )
 await elemsDemo.press('North America')
 assert(elemsDemo.contains('North America'), 'doc-elements Select option choice failed')
+assert(
+  elemsDemo.contains('Email: on · weekly · na'),
+  'doc-elements Select did not update summary',
+)
 
 // 13. doc-styling
 await stylingDemo.press('Save', () => assert.equal(stylingDemo.background('Save'), '#1e496e'))
@@ -405,8 +425,8 @@ for (const demo of [
   demo.close()
 }
 
-async function verify(name, cols, rows, exercise) {
-  const demo = mountTerminal(`doc-${name}`, rows, cols)
+async function verify(name, exercise) {
+  const demo = mountTerminal(`doc-${name}`)
   try {
     await wait(100)
     const expect = (...labels) => {
@@ -418,42 +438,42 @@ async function verify(name, cols, rows, exercise) {
   }
 }
 
-await verify('elements-login', 28, 8, async (d, expect) => {
+await verify('elements-login', async (d, expect) => {
   await d.press('Sign in')
-  expect('Password', 'Type password', 'Sign in', 'Ready')
+  expect('Password', 'Enter password', 'Sign in', 'Enter a password')
   const visible = d.lines().map(line => line.trim()).filter(Boolean)
-  assert.deepEqual(visible, ['Password', 'Type password', 'Sign in', 'Ready'])
-  assert.equal(d.background('Type password'), '#1e293b')
-  await d.press('Type password')
+  assert.deepEqual(visible, ['Password', 'Enter password', 'Sign in', 'Enter a password'])
+  assert.equal(d.background('Enter password'), '#1e293b')
+  await d.press('Enter password')
   await d.type('abc')
   assert.equal(d.background('•••'), '#25354f')
-  expect('•••')
+  expect('•••', 'Ready to sign in')
   assert(!d.contains('abc'))
   await d.press('Sign in')
-  expect('Signed in')
+  expect('✓ Signed in')
 })
-await verify('elements-label', 28, 7, async (d, expect) => {
+await verify('elements-label', async (d, expect) => {
   await d.press('Send release notes')
   expect('[X]')
   await d.press('Your name')
   await d.type('Ada')
   expect('Ada')
 })
-await verify('elements-dialog', 28, 7, async (d, expect) => {
+await verify('elements-dialog', async (d, expect) => {
   await d.press('About')
   expect('Release monitor', 'Close')
   await d.press('Close')
   expect('About')
   assert(!d.contains('Release monitor'))
 })
-await verify('styling-when', 23, 5, async (d, expect) => {
+await verify('styling-when', async (d, expect) => {
   await d.press('Toggle failure')
   expect('Build failed')
   await d.press('Toggle failure')
   expect('Build passing')
 })
-await verify('styling-borders', 47, 5, (_, expect) => expect('Single', 'Rounded', 'Double', 'Empty'))
-await verify('styling-scheme', 24, 5, async (d, expect) => {
+await verify('styling-borders', (_, expect) => expect('Single', 'Rounded', 'Double', 'Empty'))
+await verify('styling-scheme', async (d, expect) => {
   await d.press('Light')
   expect('Light panel')
   assert.equal(d.background('Light panel'), '#fafafa')
@@ -461,7 +481,7 @@ await verify('styling-scheme', 24, 5, async (d, expect) => {
   expect('Dark panel')
   assert.equal(d.background('Dark panel'), '#111a2e')
 })
-await verify('layout-flex', 38, 7, async (d, expect) => {
+await verify('layout-flex', async (d, expect) => {
   expect('All changes saved', 'Publish')
   const col = d.column('Publish')
   await d.press('Switch axis')
@@ -471,14 +491,14 @@ await verify('layout-flex', 38, 7, async (d, expect) => {
   await d.press('Publish')
   expect('Published')
 })
-await verify('layout-list', 25, 8, async (d, expect) => {
+await verify('layout-list', async (d, expect) => {
   expect('Continuous integ…', '• Lint')
   await d.press('Next marker')
   expect('○ Lint')
   await d.press('Next marker')
   expect('1. Lint', '2. Test')
 })
-await verify('events-key', 28, 7, async (d, expect) => {
+await verify('events-key', async (d, expect) => {
   await d.press('Search')
   await d.type('query')
   await d.pressKey('Enter')
@@ -488,7 +508,7 @@ await verify('events-key', 28, 7, async (d, expect) => {
   await d.press('Clear')
   expect('Search', 'Cleared')
 })
-await verify('events-focus', 26, 7, async (d, expect) => {
+await verify('events-focus', async (d, expect) => {
   await d.press('Open drawer')
   expect('Cancel', 'Confirm')
   await d.pressKey('Tab')
@@ -500,14 +520,14 @@ await verify('events-focus', 26, 7, async (d, expect) => {
   expect('Drawer closed')
   assert(!d.contains('Cancel'))
 })
-await verify('animation-color', 27, 5, async (d, expect) => {
+await verify('animation-color', async (d, expect) => {
   await d.press('Replay')
   expect('Deploying...')
   await wait(1250)
   expect('Deployment complete')
   assert.equal(d.background('Deployment complete'), '#0f766e')
 })
-await verify('animation-grid', 34, 5, async (d) => {
+await verify('animation-grid', async (d) => {
   const narrow = d.column('Content')
   await d.press('Toggle')
   await wait(1050)
@@ -516,30 +536,30 @@ await verify('animation-grid', 34, 5, async (d) => {
   await wait(1050)
   assert.equal(d.column('Content'), narrow)
 })
-await verify('kitex-card', 24, 11, async (d, expect) => {
+await verify('kitex-card', async (d, expect) => {
   const first = d.lines().findIndex(line => line.includes('Build'))
   await d.press('Reorder')
   expect('Build', 'Test', 'Ship')
   assert(d.lines()[first].includes('Ship'))
 })
-await verify('kitex-ref', 28, 5, async (d, expect) => {
+await verify('kitex-ref', async (d, expect) => {
   await d.press('Focus input')
   await d.type('Find')
   expect('Find')
 })
-await verify('kitex-state', 28, 5, async (d, expect) => {
+await verify('kitex-state', async (d, expect) => {
   await d.press('Increment')
   expect('Count: 1')
   await d.press('Reset')
   expect('Count: 0')
 })
-await verify('kitex-context', 24, 5, async (d, expect) => {
+await verify('kitex-context', async (d, expect) => {
   await d.press('Change theme')
   expect('Theme: Dark')
   await d.press('Change theme')
   expect('Theme: Light')
 })
-await verify('trail', 30, 8, async (d, expect) => {
+await verify('trail', async (d, expect) => {
   for (const step of ['lint', 'build', 'test']) {
     expect(`Working on ${step}`)
     await d.press('Complete step')
@@ -550,14 +570,14 @@ await verify('trail', 30, 8, async (d, expect) => {
   expect('Working on lint')
   assert(!d.contains('Done:'))
 })
-await verify('flight', 39, 7, async (d, expect) => {
+await verify('flight', async (d, expect) => {
   expect('Inbox', 'Build passed', 'Review requested')
   await d.press('Read message')
   expect('Message: Build passed')
   await d.press('← Back')
   expect('Inbox')
 })
-await verify('stage', 96, 40, async (d, expect) => {
+await verify('stage', async (d, expect) => {
   expect('Task actions', 'Save task', 'Label', 'Disabled', 'Priority')
   await d.press('Normal')
   await d.press('Save task')
@@ -568,5 +588,194 @@ await verify('stage', 96, 40, async (d, expect) => {
   assert(!d.contains('Submitted:'))
 })
 
-console.log('PASS: all 39 WASM demos verified and closed without leaked canvas listeners')
+// Curated examples compiled from examples/*/main.go
+{
+  const btn = mountTerminal('example-button')
+  try {
+    await wait(100)
+    assert(btn.contains('Button Component Demonstration'), 'example-button title missing')
+    assert(btn.contains('Clicks: 0'), 'example-button initial counter missing')
+    assert(btn.contains('DANGER'), 'example-button DANGER button clipped')
+    await btn.press('Click Me')
+    assert(btn.contains('Clicks: 1'), 'example-button Click Me did not increment')
+    await btn.press('DANGER')
+    assert(btn.contains('Clicks: 0 (Reset!)'), 'example-button DANGER did not reset')
+  } finally {
+    btn.close()
+  }
+}
+{
+  const ga = mountTerminal('example-grid_animation')
+  try {
+    await wait(100)
+    assert(ga.contains('Grid Animation Interpolator Showcase'), 'example-grid_animation title missing')
+    assert(ga.contains('Item 1') && ga.contains('Item 6'), 'example-grid_animation grid items missing')
+    assert(ga.contains('Animate Grid Tracks'), 'example-grid_animation button clipped')
+    const initialCol2 = ga.column('Item 2')
+    await ga.press('Animate Grid Tracks')
+    await wait(1150)
+    assert(ga.column('Item 2') > initialCol2, 'example-grid_animation did not expand first grid column')
+    assert(ga.contains('Animate Grid Tracks'), 'example-grid_animation button did not restore label')
+  } finally {
+    ga.close()
+  }
+}
+{
+  const tbl = mountTerminal('example-table')
+  try {
+    await wait(100)
+    for (const label of [
+      'Well-formed Table',
+      'Alice',
+      'Total Users: 1 (Spanning)',
+      'Malformed Table (Cells without Rows)',
+      'Direct Cell 1',
+      'Grouped Table (thead, tbody, tfoot)',
+      'Body Row 2, C1',
+      'Footer 1',
+      'Footer 2',
+    ]) {
+      assert(tbl.contains(label), `example-table missing "${label}"\n${tbl.lines().join('\n')}`)
+    }
+  } finally {
+    tbl.close()
+  }
+}
+{
+  const fl = mountTerminal('example-flight_demo')
+  try {
+    await wait(100)
+    assert(fl.contains('Home Screen'), 'example-flight_demo Home Screen missing')
+    await fl.press('View Details (ID: 42)')
+    assert(fl.contains('Details Screen'), 'example-flight_demo Details Screen missing')
+    await fl.press('Go Back Home (Esc)')
+    assert(fl.contains('Home Screen'), 'example-flight_demo back navigation failed')
+  } finally {
+    fl.close()
+  }
+}
+
+async function verifyExample(slug, expectedLabels, exercise) {
+  const demoName = `example-${slug}`
+  const d = mountTerminal(demoName)
+  try {
+    await wait(120)
+    const rendered = d.lines()
+    assert(
+      rendered.some(line => line.trim().length > 0),
+      `${demoName} rendered empty canvas`,
+    )
+    const expect = (...labels) => {
+      for (const label of labels) {
+        assert(d.contains(label), `${demoName} missing "${label}"\n${d.lines().join('\n')}`)
+      }
+    }
+    expect(...expectedLabels)
+    if (exercise) {
+      await exercise(d, expect)
+    }
+  } finally {
+    d.close()
+  }
+}
+
+// Controls & Overlays (remaining 7)
+await verifyExample('input', ['Sign In', 'Username value: (empty)'], async (d, expect) => {
+  await d.press('Type username...')
+  await d.type('ada')
+  expect('Username value: ada')
+})
+await verifyExample('textarea', ['Kite Text Editor', 'Pos: (0, 0)'])
+await verifyExample('checkbox_radio', ['Checkbox and Radio Components', 'Unchecked', 'None selected'])
+await verifyExample('select', ['Select Component Demo', 'Selected: (none)'])
+await verifyExample('dialog', ['Dialog Example'], async (d, expect) => {
+  await d.pressKey('d')
+  expect('Hello! I am a Dialog.')
+  await d.pressKey('Escape')
+  assert(!d.contains('Hello! I am a Dialog.'), 'example-dialog did not close on Escape')
+})
+await verifyExample('overlay', ['Overlay API Example'], async (d, expect) => {
+  await d.pressKey('o')
+  expect('I am an Overlay!')
+  await d.pressKey('o')
+  assert(!d.contains('I am an Overlay!'), 'example-overlay did not hide on o')
+})
+await verifyExample('overlay_tweaks', ['Overlay Tweaks Example', 'Placement: Bottom | Flip: true', 'I am an Overlay'], async (d, expect) => {
+  await d.pressKey('1')
+  expect('Placement: Top | Flip: true')
+})
+
+// Layout, Focus & Animation (remaining 7)
+await verifyExample('flex', ['1. Inline Flex', '6. Flex Wrap', 'Long Item 6'])
+await verifyExample('grid', ['1. Basic 2x2 Grid', '[1] Basic', 'Next >'], async (d, expect) => {
+  await d.pressKey('n')
+  expect('2. Spanning Grid')
+  await d.press('[3] Auto')
+  expect('3. Auto Placement')
+  await d.press('Next >')
+  expect('4. Mixed Tracks')
+  await d.press('< Prev')
+  expect('3. Auto Placement')
+  await d.pressKey('6')
+  expect('6. Holy Grail Layout')
+})
+await verifyExample('list', ['Kite List Components Demonstration', '• First item', '1. Initialize engine', 'Another parent item'])
+await verifyExample('responsive', ['Responsive Styling & Hook Demo', 'WIDE SCREEN DETECTED (84 cells wide)'])
+await verifyExample('opacity', ['Opacity & Color Blending Demonstration', 'Press [o] to toggle overlay', 'RED BAND'], async (d, expect) => {
+  await d.pressKey('o')
+  expect('Semi-Transparent Dialog')
+})
+await verifyExample('spatial_navigation', ['SIDEBAR MENU', 'LOG CONSOLE', 'Arrow keys', 'Last Key: None'])
+await verifyExample('animation', ['KITE INTERACTIVE ANIMATION SHOWCASE', 'EaseInOutCubic', 'Run Animation (Forward)', 'Status: Idle (At Start)', 'Kite Engine'])
+
+// Kitex (7)
+await verifyExample('kitex_demo', ['Kitex VDOM Reconciler Dashboard', 'Item A (Clicks: 0)'], async (d, expect) => {
+  await d.press('Add Item')
+  expect('Item D (Clicks: 0)')
+})
+await verifyExample('kitex_hooks', ['Kitex Convenience Hooks Demo', 'Last key: None'])
+await verifyExample('kitex_context_demo', ['Kitex Context System Demo', 'Default Consumer - Outside Provider (Theme: light)'])
+await verifyExample('kitex_ref_demo', ['Kitex Ref & Hook Demonstration', "Ref Clicks (won't update UI directly): 0", 'Focus Input Field via Ref'])
+await verifyExample('kitex_effects_demo', ['Kitex Effect Hooks & Lifecycle Demo', 'Elapsed Time:', 'Total Messages Received: 0'])
+await verifyExample('kitex_autocomplete_demo', ['Kitex Autocomplete Demo', 'Ctrl+Space opens autocomplete'])
+await verifyExample('reducer', ['Kitex VDOM UseReducer Form Demo', 'Role: Developer'], async (d, expect) => {
+  await d.press('SUBMIT')
+  expect('Form Submitted Successfully!')
+})
+
+// Ecosystem & Apps (remaining 5)
+await verifyExample('form_demo', ['Create Cyber Profile', 'Awaiting submission...'], async (d, expect) => {
+  await d.press('Initialize Profile')
+  expect("SUCCESS: Profile for 'neo' initialized.", 'Username: neo | Access: operator')
+})
+await verifyExample('kites_demo', ['Kite Global State Manager Demo', 'Count A: 0', 'Count B: 0'], async (d, expect) => {
+  await d.press('Increment A')
+  expect('Count A: 1')
+  await d.press('Increment B')
+  expect('Count B: 1')
+  await d.press('+10 B')
+  expect('Count B: 11')
+})
+await verifyExample('wind_demo', ['Kite Async Data Fetching Demo', 'Loading initial status...'], async (d, expect) => {
+  await wait(1150)
+  expect('Running (updated at')
+  await d.press('Restart Pod')
+  expect('Restarting Pod...')
+  await wait(1950)
+  expect('Running (updated at')
+})
+await verifyExample('stage', ['SCENES', 'Basic Counter', 'Current Count', 'Log Value'], async (d, expect) => {
+  await d.press('Log Value')
+  expect('Count is 0')
+})
+await verifyExample('app1', ['Kite Layout Engine Test', 'Full LayoutNG engine'])
+
+const registered = kiteDemos.list()
+assert.equal(registered.length, 69, `Expected 69 registered demos, got ${registered.length}`)
+for (const name of registered) {
+  assert(testedDemos.has(name), `Demo "${name}" in kiteDemos.list() was never tested`)
+}
+assert.equal(testedDemos.size, registered.length)
+
+console.log(`PASS: all ${registered.length} WASM demos verified and closed without leaked canvas listeners`)
 process.exit(0)

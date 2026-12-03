@@ -82,42 +82,7 @@ var (
 			Background(style.RGB(0, 0, 255))
 )
 
-func main() {
-	defer demoutil.SetupLogging()()
-
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
-	}
-
-	eng := engine.New(b, engine.Options{})
-	eng.Mount(build(eng))
-	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
-	defer cancel()
-
-	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, err)
-	}
-}
-
-func build(eng *engine.Engine) dom.Element {
-	if os.Getenv("AUTO_CLOSE") == "1" {
-		timer := time.AfterFunc(5*time.Second, eng.Stop)
-		eng.OnStop(func() { timer.Stop() })
-	}
-
+func App() dom.Element {
 	// Create items for flex section
 	flexItems := make([]any, 0, 6)
 	for i := 1; i <= 6; i++ {
@@ -175,4 +140,39 @@ func build(eng *engine.Engine) dom.Element {
 	).Style(rootStyle)
 
 	return root
+}
+
+func main() {
+	defer demoutil.SetupLogging()()
+
+	var b backend.Backend
+	if os.Getenv("USE_MOCK_BACKEND") == "1" {
+		b = mock.New(80, 24)
+	} else {
+		var err error
+		b, err = uv.New()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return
+		}
+	}
+
+	eng := engine.New(b, engine.Options{})
+	if os.Getenv("AUTO_CLOSE") == "1" {
+		timer := time.AfterFunc(5*time.Second, eng.Stop)
+		eng.OnStop(func() { timer.Stop() })
+	}
+
+	eng.Mount(App())
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
+
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
 }

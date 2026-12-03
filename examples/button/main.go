@@ -66,7 +66,23 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 	eng.SetMouseMode(engine.MouseModeTrack)
 
-	eng.Mount(build(eng))
+	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
+		demoutil.ExitBar(
+			demoutil.H("Click", "activate"),
+			demoutil.H("Tab", "focus"),
+			demoutil.H("Space / Enter", "activate"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	).Style(style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		AlignItems(style.AlignCenter).
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Background(style.RGB(20, 20, 20)))
+
+	eng.Mount(root)
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
@@ -80,7 +96,7 @@ func main() {
 	}
 }
 
-func build(eng *engine.Engine) dom.Element {
+func App() dom.Element {
 	count := 0
 	counterText := element.Text("Clicks: 0")
 
@@ -90,7 +106,6 @@ func build(eng *engine.Engine) dom.Element {
 	btn1.OnPress(func() {
 		count++
 		counterText.SetData(fmt.Sprintf("Clicks: %d", count))
-		eng.RequestFrame()
 	})
 
 	btnDefault := element.Button("  Hover Me  ").Style(
@@ -106,28 +121,16 @@ func build(eng *engine.Engine) dom.Element {
 	btn3.OnPress(func() {
 		count = 0
 		counterText.SetData("Clicks: 0 (Reset!)")
-		eng.RequestFrame()
 	})
 
-	root := element.Box(
-		element.Box(
-			element.Box("Button Component Demonstration").Style(titleStyle),
+	return element.Box(
+		element.Box("Button Component Demonstration").Style(titleStyle),
 
-			element.Box(counterText).Style(counterStyle),
+		element.Box(counterText).Style(counterStyle),
 
-			btn1,
-			btnDefault,
-			btn2,
-			btn3,
-
-			demoutil.ExitBar(
-				demoutil.H("Click", "activate"),
-				demoutil.H("Tab", "focus"),
-				demoutil.H("Space / Enter", "activate"),
-				demoutil.H("q / Ctrl+C", "quit"),
-			),
-		).Style(containerStyle),
-	)
-
-	return root
+		btn1,
+		btnDefault,
+		btn2,
+		btn3,
+	).Style(containerStyle)
 }

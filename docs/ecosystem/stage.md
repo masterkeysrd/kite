@@ -8,36 +8,7 @@ Use `extras/stage` for questions that are awkward to answer in the main app: doe
 
 Mount `taskStage()` in a Kitex root to embed the explorer. In a standalone terminal command, call `s.Run()` instead of returning `s.Root()`. The scene returns a regular Kitex node. It doesn't need a second copy of the application or a running service.
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-func taskStage() kitex.Node {
-	s := stage.New()
-	s.Register("Task actions", []stage.Scene{{
-		Name: "Submit button",
-		Render: func(c *stage.Context) kitex.Node {
-			label := c.Text("Label", "Save task")
-			disabled := c.Bool("Disabled", false)
-			priority := c.Select("Priority", []string{"Normal", "High"}, "Normal")
-			return kitex.Button(kitex.ButtonProps{
-				Style:    primaryButtonStyle,
-				Disabled: disabled,
-				OnPress:  func() { c.Log("Submitted: " + priority) },
-			}, kitex.Text(label))
-		},
-	}})
-	return s.Root()
-}
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-stage" title="Task actions" hint="Change the priority and submit to the action log."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-stage" title="Task actions" hint="Change the priority and submit to the action log." layout="tabs"></kite-example>
 
 `Register` takes a component name and a slice of `stage.Scene`; add separate scenes for important starting states. `c.Text`, `c.Bool`, and `c.Select` return the current control values. Keep knob names stable so you can recognize them when revisiting a scene. Use `c.Log` inside the event callback, not in the render function: re-rendering isn't a button press.
 

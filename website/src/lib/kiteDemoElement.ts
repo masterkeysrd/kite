@@ -10,19 +10,61 @@ function upgradeDocSplit(split: HTMLElement) {
   const name = demoEl.getAttribute('name')?.trim() ?? ''
   const title = demoEl.getAttribute('title') || demoEl.getAttribute('file') || name || 'main.go'
   const hint = demoEl.getAttribute('hint') ?? ''
+  const isTabs = split.dataset.layout === 'tabs'
 
   split.setAttribute('data-split-card', '')
 
   const header = document.createElement('header')
   header.className = 'split-header'
-  const tab = document.createElement('span')
-  tab.className = 'split-tab'
-  tab.textContent = title
   const badge = document.createElement('span')
   badge.className = 'split-status loading'
   badge.setAttribute('data-split-status', '')
   badge.textContent = 'WASM'
-  header.append(tab, badge)
+
+  if (isTabs) {
+    const headerLeft = document.createElement('div')
+    headerLeft.className = 'split-header-left'
+
+    const titleEl = document.createElement('span')
+    titleEl.className = 'split-title'
+    titleEl.textContent = title
+
+    const tablist = document.createElement('div')
+    tablist.className = 'split-tabs'
+    tablist.setAttribute('role', 'tablist')
+    tablist.setAttribute('aria-label', `${title} view`)
+
+    const previewBtn = document.createElement('button')
+    previewBtn.type = 'button'
+    previewBtn.className = 'split-tab-btn is-active'
+    previewBtn.setAttribute('role', 'tab')
+    previewBtn.setAttribute('aria-selected', 'true')
+    previewBtn.dataset.tab = 'preview'
+    previewBtn.textContent = 'Preview'
+
+    const codeBtn = document.createElement('button')
+    codeBtn.type = 'button'
+    codeBtn.className = 'split-tab-btn'
+    codeBtn.setAttribute('role', 'tab')
+    codeBtn.setAttribute('aria-selected', 'false')
+    codeBtn.dataset.tab = 'code'
+    codeBtn.textContent = 'Code'
+
+    tablist.append(previewBtn, codeBtn)
+    headerLeft.append(titleEl, tablist)
+    header.append(headerLeft, badge)
+
+    codePane.hidden = true
+    previewPane.hidden = false
+    codePane.setAttribute('role', 'tabpanel')
+    previewPane.setAttribute('role', 'tabpanel')
+    split.dataset.activeTab = 'preview'
+  } else {
+    const tab = document.createElement('span')
+    tab.className = 'split-tab'
+    tab.textContent = title
+    header.append(tab, badge)
+  }
 
   codePane.classList.add('split-code')
   previewPane.classList.add('split-preview')
@@ -78,9 +120,16 @@ function initSplitToggle(card: HTMLElement) {
   if (!codePane || !toggle || !icon || !label) return
 
   card.setAttribute('data-split-init', '')
+  const isTabs = card.dataset.layout === 'tabs'
 
   const syncOverflow = () => {
-    if (previewPane && window.innerWidth > 860) {
+    if (isTabs) {
+      codePane.style.removeProperty('--split-code-max')
+      if (codePane.hidden) {
+        toggle.hidden = true
+        return
+      }
+    } else if (previewPane && window.innerWidth > 860) {
       const previewHeight = Math.ceil(previewPane.getBoundingClientRect().height)
       codePane.style.setProperty('--split-code-max', `${Math.max(320, previewHeight)}px`)
     } else {
@@ -91,6 +140,44 @@ function initSplitToggle(card: HTMLElement) {
       return
     }
     toggle.hidden = !(codePane.scrollHeight > codePane.clientHeight + 8)
+  }
+
+  if (isTabs) {
+    const tablist = card.querySelector<HTMLElement>('.split-tabs')
+    const tabButtons = Array.from(card.querySelectorAll<HTMLButtonElement>('.split-tab-btn[data-tab]'))
+    const setActiveTab = (nextTab: 'preview' | 'code') => {
+      const showCode = nextTab === 'code'
+      codePane.hidden = !showCode
+      if (previewPane) previewPane.hidden = showCode
+      card.dataset.activeTab = nextTab
+      for (const btn of tabButtons) {
+        const active = btn.dataset.tab === nextTab
+        btn.classList.toggle('is-active', active)
+        btn.setAttribute('aria-selected', String(active))
+      }
+      syncOverflow()
+    }
+
+    for (const btn of tabButtons) {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab === 'code' ? 'code' : 'preview'
+        setActiveTab(tab)
+      })
+    }
+
+    tablist?.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (tabButtons.length < 2) return
+      event.preventDefault()
+      const idx = tabButtons.findIndex(btn => btn === document.activeElement)
+      const current = idx === -1 ? 0 : idx
+      const next = event.key === 'ArrowRight'
+        ? (current + 1) % tabButtons.length
+        : (current - 1 + tabButtons.length) % tabButtons.length
+      const nextBtn = tabButtons[next]
+      nextBtn.focus()
+      setActiveTab(nextBtn.dataset.tab === 'code' ? 'code' : 'preview')
+    })
   }
 
   toggle.addEventListener('click', () => {
@@ -187,9 +274,14 @@ if (typeof window !== 'undefined') {
             if (!handle) throw new Error('Canvas preview unavailable.')
             const fit = () => {
               if (!canvas.offsetWidth || !host.clientWidth) return
-              const scale = Math.min(1, host.clientWidth / canvas.offsetWidth)
+              if (host.clientWidth >= canvas.offsetWidth) {
+                canvas.style.transform = ''
+                host.style.height = ''
+                return
+              }
+              const scale = host.clientWidth / canvas.offsetWidth
               canvas.style.transform = `scale(${scale})`
-              host.style.height = `${canvas.offsetHeight * scale}px`
+              host.style.height = `${Math.ceil(canvas.offsetHeight * scale)}px`
             }
             fit()
             resize = new ResizeObserver(fit)

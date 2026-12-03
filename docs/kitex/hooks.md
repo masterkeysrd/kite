@@ -33,26 +33,7 @@ var clock = kitex.FC("Clock", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-var counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
-	count, setCount := kitex.UseState(0)
-	return kitex.Box.Style(columnStyle, kitex.Textf("Count: %d", count()), kitex.Box.Style(buttonRowStyle,
-		action("Increment", func() { setCount.Update(func(n int) int { return n + 1 }) }),
-		action("Reset", func() { setCount(0) }),
-	))
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-state" title="State updates" hint="Increment the counter, then reset it."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-state" title="State updates" hint="Increment the counter, then reset it."></kite-example>
 
 ### Lazy initial state
 
@@ -204,38 +185,7 @@ var historySummary = kitex.FC("HistorySummary", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-type Theme struct {
-	Dark   bool
-	Toggle func()
-}
-
-var theme = kitex.CreateContext(Theme{})
-var themeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
-	t := kitex.UseContext(theme)
-	name := "Light"
-	if t.Dark {
-		name = "Dark"
-	}
-	return kitex.Box.Style(columnStyle, kitex.Text("Theme: "+name), action("Change theme", t.Toggle))
-})
-var themePanel = kitex.FC("ThemePanel", func(kitex.NoProps) kitex.Node {
-	dark, setDark := kitex.UseState(false)
-	toggle := kitex.UseCallback(func() { setDark.Update(func(old bool) bool { return !old }) })
-	return theme.Provider(Theme{Dark: dark(), Toggle: toggle}, themeChoice())
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-context" title="Context action" hint="Change the theme through a nested consumer."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-context" title="Context action" hint="Change the theme through a nested consumer."></kite-example>
 
 Mount `historyPanel(historySummary())` to connect them. A changed provider value notifies subscribers. Safely comparable types use `==`. For other values Kitex compares fields, recognizing shared pointer and map identities and same-length slices sharing a starting address; different identities can still compare equal by content. Publish new data instead of mutating an already-provided pointer, slice, or map. `UseCallback` keeps actions equal across unrelated renders. For custom value equality, implement [`EquatableProps`](components.md#when-kitex-can-skip-a-render); don't ignore actions whose behavior can change.
 
@@ -245,61 +195,7 @@ Export `func` fields and fields that implement `EquatableProps` on context struc
 
 Use `UseKey` for a single document keydown combo. For example, an editor can pass its save and quit actions as props:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-type EditorProps struct {
-	Save func(string)
-	Quit func()
-}
-
-var editor = kitex.FC("Editor", func(p EditorProps) kitex.Node {
-	draft, setDraft := kitex.UseState("")
-	kitex.UseKey("ctrl+s", func() { p.Save(draft()) }, p.Save)
-	kitex.UseKey("q", p.Quit, p.Quit)
-	return kitex.Box.Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			AlignItems(style.AlignCenter).
-			Gap(0, 1),
-		kitex.Input(kitex.InputProps{
-			Value:         draft(),
-			Placeholder:   "Type here...",
-			OnValueChange: setDraft,
-			Style:         inputStyle.Width(style.Cells(22)),
-		}),
-		kitex.Button(kitex.ButtonProps{
-			Style:   primaryButtonStyle,
-			OnPress: func() { p.Save(draft()) },
-		}, kitex.Text("Save")),
-	)
-})
-
-var editorPreview = kitex.FC("EditorPreview", func(kitex.NoProps) kitex.Node {
-	status, setStatus := kitex.UseState("Ready")
-	return kitex.Box.Style(
-		demoContainerStyle.
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Gap(1, 0),
-		editor.Props(EditorProps{
-			Save: func(text string) { setStatus("Saved: " + text) },
-			Quit: func() { setStatus("Quit") },
-		}),
-		kitex.Box.Style(mutedTextStyle, kitex.Text(status())),
-	)
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-kitex-usekey" title="Editor shortcuts" hint="Type q in the input, press Ctrl+S to save, then focus Save and press q."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-kitex-usekey" title="Editor shortcuts" hint="Type q in the input, press Ctrl+S to save, then focus Save and press q."></kite-example>
 
 Supply a non-nil `Save` in this example. Typing `q` into the focused input edits the text: the control prevents the default, so the document shortcut skips it. An unhandled `ctrl+s` still fires. `UseKey` replaces its listener when the combo, handler nilness, or dependencies change and removes it on unmount. Disable it with `""` or a nil handler rather than conditionally calling the hook.
 

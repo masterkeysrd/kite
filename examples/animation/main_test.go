@@ -21,9 +21,8 @@ func TestExampleApp_StartAndStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	eng = engine.New(b, engine.Options{})
-	eng.Mount(build())
-	refreshControls()
+	eng := engine.New(b, engine.Options{})
+	eng.Mount(App())
 	errCh := make(chan error, 1)
 	go func() { errCh <- eng.Run(ctx) }()
 
@@ -60,13 +59,11 @@ func TestExampleApp_StartAndStop(t *testing.T) {
 		t.Log("No frames rendered yet!")
 	}
 
-	if eng != nil {
-		t.Log("DOM and Layout Tree:")
-		dumpDOMTree(t, eng.Document(), "")
-	}
+	t.Log("DOM and Layout Tree:")
+	dumpDOMTree(t, eng, eng.Document(), "")
 }
 
-func dumpDOMTree(t *testing.T, n dom.Node, indent string) {
+func dumpDOMTree(t *testing.T, eng *engine.Engine, n dom.Node, indent string) {
 	if n == nil {
 		return
 	}
@@ -87,6 +84,6 @@ func dumpDOMTree(t *testing.T, n dom.Node, indent string) {
 	}
 	t.Logf("%s<%s> size=%s offset=%s", indent, tag, fragSize, offset)
 	for child := range n.ChildNodes() {
-		dumpDOMTree(t, child, indent+"  ")
+		dumpDOMTree(t, eng, child, indent+"  ")
 	}
 }

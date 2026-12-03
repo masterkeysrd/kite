@@ -1,13 +1,21 @@
-//go:build js && wasm
-
-package main
+package showcase
 
 import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
+
+func init() {
+	demo.Register(demo.Spec{
+		Name:        "forms",
+		Rows:        9,
+		CursorBlink: true,
+		Node:        SignupForm,
+	})
+}
 
 type statusTone uint8
 
@@ -17,33 +25,37 @@ const (
 	statusSuccess
 )
 
-var (
-	formInputStyle = inputStyle.
-			Width(style.Cells(34)).
-			Margin(0, 0, 1, 0)
-
-	checkboxRowStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Gap(0, 1).
-				Margin(0, 0, 1, 0)
-
-	formActionsRowStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Gap(0, 2)
-)
+var formStyles = struct {
+	input       style.Style
+	checkboxRow style.Style
+	actionsRow  style.Style
+	section     style.Style
+}{
+	input: demo.Default.Input.
+		Width(style.Cells(34)).
+		Margin(0, 0, 1, 0),
+	checkboxRow: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow).
+		AlignItems(style.AlignCenter).
+		Gap(0, 1).
+		Margin(0, 0, 1, 0),
+	actionsRow: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow).
+		AlignItems(style.AlignCenter).
+		Gap(0, 2),
+	section: demo.Default.SectionLabel,
+}
 
 func formStatusStyle(tone statusTone) style.Style {
 	switch tone {
 	case statusError:
-		return style.S().Foreground(colorWarn).Bold(true)
+		return demo.Default.StatusWarn
 	case statusSuccess:
-		return style.S().Foreground(colorSuccess).Bold(true)
+		return demo.Default.StatusSuccess
 	default:
-		return mutedTextStyle
+		return demo.Default.MutedText
 	}
 }
 
@@ -71,24 +83,31 @@ var SignupForm = kitex.FC("SignupForm", func(_ kitex.NoProps) kitex.Node {
 	return kitex.Form(
 		kitex.FormProps{
 			OnSubmit: handleSubmit,
-			Style:    demoContainerStyle,
+			Style:    demo.Default.Container,
 		},
-		kitex.Box.Style(sectionLabelStyle, kitex.Text("FLIGHT SCHOOL  ·  ENROLL")),
+		kitex.Box.Style(
+			formStyles.section,
+			kitex.Text("FLIGHT SCHOOL  ·  ENROLL"),
+		),
 		kitex.Input(kitex.InputProps{
 			Name:        "name",
 			Placeholder: "Your name",
-			Style:       formInputStyle,
+			Style:       formStyles.input,
 		}),
-		kitex.Label(kitex.LabelProps{Style: checkboxRowStyle},
+		kitex.Label(
+			kitex.LabelProps{Style: formStyles.checkboxRow},
 			kitex.Checkbox(kitex.CheckboxProps{Name: "updates"}),
 			kitex.Text("Send release notes"),
 		),
 		kitex.Box.Style(
-			formActionsRowStyle,
+			formStyles.actionsRow,
 			kitex.Button(kitex.ButtonProps{
-				Style: primaryButtonStyle,
+				Style: demo.Default.PrimaryButton,
 			}, kitex.Text("Join")),
-			kitex.Span.Style(formStatusStyle(tone()), kitex.Text(message())),
+			kitex.Span.Style(
+				formStatusStyle(tone()),
+				kitex.Text(message()),
+			),
 		),
 	)
 })

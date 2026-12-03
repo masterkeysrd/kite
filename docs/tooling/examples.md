@@ -1,19 +1,25 @@
 ---
 title: Examples
-description: Find a runnable demo for a control, layout, or application pattern.
+description: Browse all 30 live browser previews and runnable terminal demos across controls, layout, Kitex, and ecosystem packages.
 ---
 
+From the repository root, run `go run ./examples/<name>` in an interactive terminal. Each demo is a standalone program whose `App` entry point is also compiled to WebAssembly directly from `examples/<name>/main.go` so you can inspect and interact with it in your browser.
 
-From the repository root, run `go run ./examples/button` in an interactive terminal. Each demo is a separate program: change the last path component to explore another topic.
+## Categories
 
-| Question | Try under `examples/` | What to look for |
+| Category | Examples | Focus |
 | --- | --- | --- |
-| How do I compose a form? | `input`, `checkbox_radio`, `select`, `form_demo` | Editing, current values, and submission |
-| Why did a row wrap? | `flex`, `grid`, `table`, `responsive` | Resize the terminal and compare alignment and track sizing |
-| Where did focus move? | `spatial_navigation`, `overlay`, `dialog` | Directional movement versus modal containment |
-| How do components keep identity? | `kitex_demo`, `kitex_ref_demo` | Reorder a list or hold a reference across renders |
-| How do I separate application concerns? | `flight_demo`, `wind_demo`, `stage` | Screen history, server state, and isolated scenes |
-| How does a command leave output behind? | `trail_demo` | Completed items above a live inline region |
+| [Controls & Overlays](examples/controls.md) | 8 demos (`button`, `input`, `textarea`, `checkbox_radio`, `select`, `dialog`, `overlay`, `overlay_tweaks`) | Form inputs, selections, modal dialogs, and anchored overlays |
+| [Layout, Focus & Animation](examples/layout.md) | 9 demos (`flex`, `grid`, `table`, `list`, `responsive`, `opacity`, `spatial_navigation`, `animation`, `grid_animation`) | Flex, CSS Grid, tables, lists, media queries, alpha blending, focus navigation, and tweens |
+| [Kitex](examples/kitex.md) | 7 demos (`kitex_demo`, `kitex_hooks`, `kitex_context_demo`, `kitex_ref_demo`, `kitex_effects_demo`, `kitex_autocomplete_demo`, `reducer`) | Functional components, hooks, context providers, refs, effects, overlays, and reducers |
+| [Ecosystem & Apps](examples/ecosystem.md) | 6 demos (`form_demo`, `kites_demo`, `wind_demo`, `flight_demo`, `stage`, `app1`) | `extras/form`, `extras/kites`, `extras/wind`, `extras/flight`, `extras/stage`, and full-layout showcases |
+
+## Terminal-only examples
+
+Two programs under `examples/` require a host terminal or OS desktop environment and are run natively rather than in the browser:
+
+- `go run ./examples/clipboard` — reads and writes multi-MIME clipboard contents via the OS-native `extras/clipboard` provider.
+- `go run ./examples/trail_demo` — streams completed task lines above a live inline region on a real TTY scrollback buffer.
 
 ## Debug without overwriting the UI
 

@@ -8,7 +8,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -35,12 +34,6 @@ var (
 			JustifyContent(style.JustifyCenter).
 			Width(style.Percent(100)).
 			Margin(1, 0, 1, 0)
-
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100))
 )
 
 // FormState holds the state of our form.
@@ -93,7 +86,7 @@ var (
 	colBorder   = style.RGB(60, 60, 90)
 )
 
-var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
+var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	getState, dispatch := kitex.UseReducer(formReducer, FormState{
 		Name:      "",
 		Email:     "",
@@ -102,6 +95,7 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	state := getState()
+	selected := style.S().Background(colHeader)
 
 	return kitex.Box.Style(
 		style.S().
@@ -144,7 +138,10 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 				kitex.Input(kitex.InputProps{
 					Value: state.Name,
 					OnValueChange: func(value string) {
-						dispatch(Action{Type: "SET_NAME", Value: value})
+						dispatch(Action{
+							Type:  "SET_NAME",
+							Value: value,
+						})
 					},
 					Style: style.S().
 						Flex(1).
@@ -167,7 +164,10 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 				kitex.Input(kitex.InputProps{
 					Value: state.Email,
 					OnValueChange: func(value string) {
-						dispatch(Action{Type: "SET_EMAIL", Value: value})
+						dispatch(Action{
+							Type:  "SET_EMAIL",
+							Value: value,
+						})
 					},
 					Style: style.S().
 						Flex(1).
@@ -191,31 +191,40 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 					rolesContainerStyle,
 					kitex.Button(kitex.ButtonProps{
 						OnPress: func() {
-							dispatch(Action{Type: "SET_ROLE", Value: "Developer"})
+							dispatch(Action{
+								Type:  "SET_ROLE",
+								Value: "Developer",
+							})
 						},
 						Style: style.S().
 							Margin(0, 1, 0, 0).
 							Background(colInput).
-							When(state.Role == "Developer", style.S().Background(colHeader)).
+							When(state.Role == "Developer", selected).
 							Foreground(colText),
 					}, kitex.Text(" Developer ")),
 					kitex.Button(kitex.ButtonProps{
 						OnPress: func() {
-							dispatch(Action{Type: "SET_ROLE", Value: "Designer"})
+							dispatch(Action{
+								Type:  "SET_ROLE",
+								Value: "Designer",
+							})
 						},
 						Style: style.S().
 							Margin(0, 1, 0, 0).
 							Background(colInput).
-							When(state.Role == "Designer", style.S().Background(colHeader)).
+							When(state.Role == "Designer", selected).
 							Foreground(colText),
 					}, kitex.Text(" Designer ")),
 					kitex.Button(kitex.ButtonProps{
 						OnPress: func() {
-							dispatch(Action{Type: "SET_ROLE", Value: "Manager"})
+							dispatch(Action{
+								Type:  "SET_ROLE",
+								Value: "Manager",
+							})
 						},
 						Style: style.S().
 							Background(colInput).
-							When(state.Role == "Manager", style.S().Background(colHeader)).
+							When(state.Role == "Manager", selected).
 							Foreground(colText),
 					}, kitex.Text(" Manager ")),
 				),
@@ -273,10 +282,6 @@ var FormApp = kitex.FC("FormApp", func(_ kitex.NoProps) kitex.Node {
 				}(),
 			),
 		),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
 	)
 })
 
@@ -292,9 +297,21 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(rootStyle)
-	eng.Mount(container)
-	kitex.Render(FormApp(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("Tab", "focus"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

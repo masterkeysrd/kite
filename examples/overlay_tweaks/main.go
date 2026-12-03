@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -28,7 +29,10 @@ var (
 
 	boldLabelStyle        = style.S().Bold(true)
 	infoTextStyle         = style.S().Foreground(style.RGB(255, 255, 0))
-	anchorWrapperStyle    = style.S().Margin(5, 20)
+	hintTextStyle         = style.S().Foreground(style.RGB(148, 163, 184)).Margin(0, 0, 1, 0)
+	toolbarStyle          = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Gap(0, 1).Margin(1, 0, 0, 0)
+	tweakBtnStyle         = style.S().Border(style.EmptyBorder()).Padding(0, 1).Background(style.RGB(35, 45, 65)).Foreground(color.White)
+	anchorWrapperStyle    = style.S().Margin(4, 20)
 	contentContainerStyle = style.S().Padding(1, 2)
 
 	titleStyle = style.S().
@@ -46,6 +50,150 @@ var (
 			Border(style.DoubleBorder()).
 			Background(style.RGB(128, 0, 0))
 )
+
+func placementLabel(p geom.Placement) string {
+	switch p {
+	case geom.PlacementTop:
+		return "Top"
+	case geom.PlacementBottom:
+		return "Bottom"
+	case geom.PlacementLeft:
+		return "Left"
+	case geom.PlacementRight:
+		return "Right"
+	default:
+		return ""
+	}
+}
+
+// App constructs the portable anchored overlay placement & flipping demo UI tree.
+func App() dom.Element {
+	currentPlacement := geom.PlacementBottom
+	flipEnabled := true
+
+	anchor := element.Box("  ANCHOR  ").Style(anchorStyle)
+
+	infoText := element.Text("")
+	updateInfo := func() {
+		infoText.SetData(fmt.Sprintf(
+			"Placement: %s | Flip: %v",
+			placementLabel(currentPlacement),
+			flipEnabled,
+		))
+	}
+	updateInfo()
+
+	var root *element.BoxElement
+	var currentOverlay *element.OverlayElement
+	var keySub event.Subscription
+
+	ovlContent := element.Box(
+		element.Box("I am an Overlay").Style(boldLabelStyle),
+		element.Box("Try moving me!"),
+	).Style(overlayStyle)
+
+	updateOverlay := func(doc dom.Document) {
+		if doc == nil {
+			return
+		}
+		if currentOverlay != nil {
+			doc.HideOverlay(currentOverlay)
+		}
+		currentOverlay = element.Overlay(anchor, ovlContent).
+			WithPlacement(currentPlacement).
+			WithFlip(flipEnabled).
+			WithZIndex(100)
+		doc.ShowOverlay(currentOverlay, 100)
+		updateInfo()
+	}
+
+	placeBtn := func(label string, placement geom.Placement) *element.ButtonElement {
+		btn := element.Button(label).Style(tweakBtnStyle)
+		btn.OnPress(func() {
+			currentPlacement = placement
+			updateOverlay(root.OwnerDocument())
+		})
+		return btn
+	}
+
+	flipBtn := element.Button("[f] Flip").Style(tweakBtnStyle)
+	flipBtn.OnPress(func() {
+		flipEnabled = !flipEnabled
+		updateOverlay(root.OwnerDocument())
+	})
+
+	controls := element.Box(
+		placeBtn("[1] Top", geom.PlacementTop),
+		placeBtn("[2] Bottom", geom.PlacementBottom),
+		placeBtn("[3] Left", geom.PlacementLeft),
+		placeBtn("[4] Right", geom.PlacementRight),
+		flipBtn,
+	).Style(toolbarStyle)
+
+	root = element.Box(
+		element.Box("Overlay Tweaks Example").Style(titleStyle),
+		element.Box(
+			element.Box(infoText).Style(infoTextStyle),
+			element.Box("Press [1-4] or click a button to place · [f] to toggle flip").Style(hintTextStyle),
+			controls,
+			element.Box(anchor).Style(anchorWrapperStyle),
+		).Style(contentContainerStyle),
+	).Style(rootStyle)
+
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		updateOverlay(doc)
+
+		keySub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+
+			changed := false
+			switch {
+			case ke.MatchString("1"):
+				currentPlacement = geom.PlacementTop
+				changed = true
+			case ke.MatchString("2"):
+				currentPlacement = geom.PlacementBottom
+				changed = true
+			case ke.MatchString("3"):
+				currentPlacement = geom.PlacementLeft
+				changed = true
+			case ke.MatchString("4"):
+				currentPlacement = geom.PlacementRight
+				changed = true
+			case ke.MatchString("f"):
+				flipEnabled = !flipEnabled
+				changed = true
+			}
+
+			if changed {
+				updateOverlay(doc)
+			}
+		})
+	})
+
+	root.OnDisconnect(func() {
+		if currentOverlay != nil {
+			if doc := root.OwnerDocument(); doc != nil {
+				doc.HideOverlay(currentOverlay)
+			}
+			currentOverlay = nil
+		}
+		if keySub != nil {
+			keySub.Cancel()
+			keySub = nil
+		}
+	})
+
+	return root
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -67,98 +215,27 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	// State for overlay configuration
-	currentPlacement := geom.PlacementBottom
-	flipEnabled := true
 
-	// Anchor element
-	anchor := element.Box("  ANCHOR  ").Style(anchorStyle)
-
-	// Info display
-	infoText := element.Text("")
-	updateInfo := func() {
-		placementStr := ""
-		switch currentPlacement {
-		case geom.PlacementTop:
-			placementStr = "Top"
-		case geom.PlacementBottom:
-			placementStr = "Bottom"
-		case geom.PlacementLeft:
-			placementStr = "Left"
-		case geom.PlacementRight:
-			placementStr = "Right"
-		}
-		infoText.SetData(fmt.Sprintf("Placement: %s | Flip: %v", placementStr, flipEnabled))
-	}
-	updateInfo()
-
-	// Control hints
-	controls := demoutil.ExitBar(
-		demoutil.H("1\u20134", "place top, bottom, left, right"),
-		demoutil.H("f", "toggle flip"),
-		demoutil.H("q / Ctrl+C", "quit"),
-	)
-
-	// Layout root
 	root := element.Box(
-		element.Box("Overlay Tweaks Example").Style(titleStyle),
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
 		element.Box(
-			element.Box(infoText).Style(infoTextStyle),
-			controls,
-			element.Box(anchor).Style(anchorWrapperStyle),
-		).Style(contentContainerStyle),
-	).Style(rootStyle)
+			demoutil.ExitBar(
+				demoutil.H("1\u20134", "place top, bottom, left, right"),
+				demoutil.H("f", "toggle flip"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
+		).Style(style.S().Padding(0, 2)),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(20, 20, 20)),
+	)
 
 	eng.Mount(root)
 
-	// Overlay content
-	ovlContent := element.Box(
-		element.Box("I am an Overlay").Style(boldLabelStyle),
-		element.Box("Try moving me!"),
-	).Style(overlayStyle)
-
-	var currentOverlay *element.OverlayElement
-
-	updateOverlay := func() {
-		if currentOverlay != nil {
-			eng.Document().HideOverlay(currentOverlay)
-		}
-		currentOverlay = element.Overlay(anchor, ovlContent).
-			WithPlacement(currentPlacement).
-			WithFlip(flipEnabled).
-			WithZIndex(100)
-		eng.Document().ShowOverlay(currentOverlay, 100)
-		updateInfo()
-	}
-
-	// Initial overlay
-	updateOverlay()
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		changed := false
-
-		if ke.MatchString("1") {
-			currentPlacement = geom.PlacementTop
-			changed = true
-		} else if ke.MatchString("2") {
-			currentPlacement = geom.PlacementBottom
-			changed = true
-		} else if ke.MatchString("3") {
-			currentPlacement = geom.PlacementLeft
-			changed = true
-		} else if ke.MatchString("4") {
-			currentPlacement = geom.PlacementRight
-			changed = true
-		} else if ke.MatchString("f") {
-			flipEnabled = !flipEnabled
-			changed = true
-		}
-
-		if changed {
-			updateOverlay()
-		}
-	})
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

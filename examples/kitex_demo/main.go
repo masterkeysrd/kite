@@ -111,7 +111,10 @@ var ListItem = kitex.FC("ListItem", func(props ItemProps) kitex.Node {
 
 	return kitex.Box.Style(
 		itemRowStyle,
-		kitex.Span.Style(itemLabelStyle, kitex.Textf("Item %s (Clicks: %d)", props.ID, getClicks())),
+		kitex.Span.Style(
+			itemLabelStyle,
+			kitex.Textf("Item %s (Clicks: %d)", props.ID, getClicks()),
+		),
 
 		kitex.Button(kitex.ButtonProps{
 			OnPress: func() {
@@ -130,9 +133,18 @@ var ListItem = kitex.FC("ListItem", func(props ItemProps) kitex.Node {
 // App is the root functional component, maintaining list data and IDs.
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	getItems, setItems := kitex.UseState([]ItemData{
-		{Key: "1", ID: "A"},
-		{Key: "2", ID: "B"},
-		{Key: "3", ID: "C"},
+		{
+			Key: "1",
+			ID:  "A",
+		},
+		{
+			Key: "2",
+			ID:  "B",
+		},
+		{
+			Key: "3",
+			ID:  "C",
+		},
 	})
 	getNextID, setNextID := kitex.UseState(4)
 
@@ -159,9 +171,18 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 
 	return kitex.Box.Style(
 		appContainerStyle,
-		kitex.Box.Style(appTitleStyle, kitex.Text("⚡ Kitex VDOM Reconciler Dashboard ⚡")),
+		kitex.Box.Style(
+			appTitleStyle,
+			kitex.Text("⚡ Kitex VDOM Reconciler Dashboard ⚡"),
+		),
 
-		kitex.Box.Style(instructionsStyle, kitex.Text("Click buttons below to Add, Reverse, Shuffle, or edit items.")),
+		kitex.Box.Style(
+			instructionsStyle,
+			kitex.Text(
+				"Click buttons below to Add, Reverse, Shuffle, or edit "+
+					"items.",
+			),
+		),
 
 		kitex.Box.Style(
 			actionPanelStyle,
@@ -214,9 +235,6 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		),
 
 		kitex.Box.Style(listContainerStyle, kitex.Map(getItems(), renderItem)),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
 	)
 })
 
@@ -232,8 +250,20 @@ func main() {
 	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
 
 	kitex.EnableDevMode = true
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
 	root := kitex.CreateRoot(app)
-	root.Render(App())
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), app, "q", "ctrl+c")
 	defer cancel()

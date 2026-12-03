@@ -33,67 +33,7 @@ modal := element.Box().OnKey("esc", func(ke *event.KeyEvent) {
 
 To see all three phases in order, click the button inside this panel:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-func mountDocEvents(eng *kite.Engine) {
-	trace := element.Text("Click Trace click to watch each phase.")
-	button := element.Button("Trace click").Style(primaryButtonStyle)
-	panel := element.Box(button).Style(style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		AlignItems(style.AlignStart))
-
-	var timers []*kite.Timer
-	cancelTimers := func() {
-		for _, t := range timers {
-			t.Stop()
-		}
-		timers = nil
-	}
-	eng.OnStop(cancelTimers)
-
-	var phases []string
-	panel.AddEventListener(event.EventClick, func(event.Event) {
-		cancelTimers()
-		phases = []string{"1. Capture"}
-		trace.SetData("1. Capture")
-	}, event.Capture())
-	button.OnClick(func(*event.MouseEvent) {
-		phases = append(phases, "2. Target")
-		snapshot := strings.Join(phases, " → ")
-		timers = append(timers, eng.SetTimeout(func() {
-			trace.SetData(snapshot)
-		}, 450*time.Millisecond))
-	})
-	panel.OnClick(func(*event.MouseEvent) {
-		phases = append(phases, "3. Bubble")
-		snapshot := strings.Join(phases, " → ")
-		timers = append(timers, eng.SetTimeout(func() {
-			trace.SetData(snapshot)
-		}, 900*time.Millisecond))
-	})
-
-	root := element.Box(
-		panel,
-		element.Box(trace).Style(style.S().Foreground(colorAccent)),
-	).Style(demoContainerStyle.
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		AlignItems(style.AlignStart).
-		Gap(1, 0))
-	eng.Mount(root)
-}
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-events" title="Click propagation" hint="Click Trace click to see the three phases in order."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-events" title="Click propagation" hint="Click Trace click to see the three phases in order."></kite-example>
 
 Built-in default behavior runs through three distinct mechanisms:
 
@@ -118,36 +58,7 @@ Use typed element builders rather than type-asserting raw `event.Event` values o
 - `OnKeyDown(func(*event.KeyEvent))`: receives every keydown event; `OnKey(combo, fn)` filters by `MatchString(combo)`.
 - `key.Key.MatchString(s ...string)`: matches one or more key combinations such as `ke.MatchString("esc", "ctrl+c")`.
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-func mountKeys(eng *kite.Engine) {
-	status := element.Text("Press Enter or Esc")
-	search := element.Input("").WithPlaceholder("Search").Style(inputStyle)
-	search.OnKey("esc", func(e *event.KeyEvent) {
-		status.SetData("Matched Esc")
-		e.StopPropagation()
-	})
-	search.OnKey("enter", func(e *event.KeyEvent) {
-		status.SetData("Matched Enter")
-		e.PreventDefault()
-	})
-	clear := element.Button("Clear").Style(buttonStyle).OnPress(func() {
-		search.SetValue("")
-		status.SetData("Cleared")
-	})
-	eng.Mount(element.Box(search, clear, element.Box(status)).Style(columnStyle))
-}
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-events-key" title="Key matches" hint="Focus Search and press Enter or Esc."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-events-key" title="Key matches" hint="Focus Search and press Enter or Esc."></kite-example>
 
 Select the minimum terminal mouse reporting your UI needs with `kite.WithMouseMode` (constants live in package `kite`):
 
@@ -166,42 +77,7 @@ Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.Direct
 
 Use `dom.FocusScope` to trap focus within a modal or drawer subtree (`focus.Scope` is an internal alias, not an application import):
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-func mountFocus(eng *kite.Engine) {
-	doc := eng.Document()
-	open := element.Button("Open drawer").Style(primaryButtonStyle)
-	status := element.Text("Drawer closed")
-	root := element.Box(open, status).Style(columnStyle)
-	confirm := element.Button("Confirm").Style(buttonStyle).OnPress(func() { status.SetData("Confirmed") })
-	cancel := element.Button("Cancel").Style(buttonStyle)
-	drawer := element.Box(confirm, cancel).Style(buttonRowStyle)
-	open.OnPress(func() {
-		if drawer.IsConnected() {
-			return
-		}
-		root.AddChild(drawer)
-		doc.PushScope(&dom.FocusScope{Root: drawer, Autofocus: confirm})
-		status.SetData("Drawer open")
-	})
-	cancel.OnPress(func() {
-		doc.PopScope()
-		root.RemoveChild(drawer)
-		status.SetData("Drawer closed")
-	})
-	eng.Mount(root)
-}
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-events-focus" title="Focus scope" hint="Open the drawer, cycle with Tab, then cancel."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-events-focus" title="Focus scope" hint="Open the drawer, cycle with Tab, then cancel."></kite-example>
 
 `scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). `element.Dialog` automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. For custom overlays or sub-panes, call `doc.PushScope` when opening and `doc.PopScope` when closing.
 

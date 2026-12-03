@@ -31,9 +31,14 @@ export default function KiteDemo({ name, title = name, hint = '', minHeight = 0,
       if (!handle) throw new Error('Canvas preview unavailable.')
       const fit = () => {
         if (!el.offsetWidth || !host.clientWidth) return
-        const scale = Math.min(1, host.clientWidth / el.offsetWidth)
+        if (host.clientWidth >= el.offsetWidth) {
+          el.style.transform = ''
+          host.style.height = ''
+          return
+        }
+        const scale = host.clientWidth / el.offsetWidth
         el.style.transform = `scale(${scale})`
-        host.style.height = `${el.offsetHeight * scale}px`
+        host.style.height = `${Math.ceil(el.offsetHeight * scale)}px`
       }
       fit()
       observer = new ResizeObserver(fit)

@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"runtime"
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -20,20 +20,118 @@ import (
 var (
 	dialogHeaderStyle = style.S().
 				Padding(1).
+				Bold(true).
 				TextAlign(style.TextAlignCenter)
 
+	dialogHintStyle = style.S().
+			Foreground(style.RGB(148, 163, 184)).
+			Margin(0, 0, 1, 0).
+			TextAlign(style.TextAlignCenter)
+
+	dialogBtnStyle = style.S().
+			Border(style.EmptyBorder()).
+			Padding(0, 1).
+			Background(style.RGB(30, 58, 95)).
+			Foreground(style.RGB(248, 250, 252)).
+			Bold(true)
+
 	rootStyle = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
 			Width(style.Percent(100)).
 			Height(style.Percent(100)).
 			Background(style.RGB(20, 20, 20))
 
 	dialogBoxStyle = style.S().
-			Width(style.Cells(30)).
-			Height(style.Cells(5)).
-			Padding(1).
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			Gap(1, 0).
+			Width(style.Cells(34)).
+			Padding(1, 2).
 			Border(style.SingleBorder()).
 			Background(style.RGB(60, 60, 100))
 )
+
+// App constructs the portable modal dialog demo UI tree.
+func App() dom.Element {
+	var activeDialog *element.DialogElement
+	var keySub event.Subscription
+	var root *element.BoxElement
+
+	closeDialog := func(doc dom.Document) {
+		if activeDialog == nil || doc == nil {
+			return
+		}
+		doc.RemoveChild(activeDialog)
+		activeDialog = nil
+	}
+
+	openDialog := func(doc dom.Document) {
+		if activeDialog != nil || doc == nil {
+			return
+		}
+		closeBtn := element.Button("Close").Style(dialogBtnStyle)
+		closeBtn.OnPress(func() {
+			closeDialog(doc)
+		})
+		content := element.Box(
+			element.Box("Hello! I am a Dialog."),
+			element.Box("[Enter / Esc] close").Style(dialogHintStyle),
+			closeBtn,
+		).Style(dialogBoxStyle)
+		activeDialog = element.Dialog(content).ZIndex(100)
+		doc.AppendChild(activeDialog)
+	}
+
+	openBtn := element.Button("Open Dialog").Style(dialogBtnStyle)
+	openBtn.OnPress(func() {
+		openDialog(root.OwnerDocument())
+	})
+
+	root = element.Box(
+		element.Box("Dialog Example").Style(dialogHeaderStyle),
+		element.Box("Press [d] or click below to open · [Enter / Esc] to close").Style(dialogHintStyle),
+		openBtn,
+	).Style(rootStyle)
+
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		keySub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+
+			if activeDialog != nil {
+				if ke.MatchString("enter") || ke.MatchString("escape") {
+					closeDialog(doc)
+					e.StopPropagation()
+				}
+				return
+			}
+
+			if ke.MatchString("d") {
+				openDialog(doc)
+			}
+		})
+	})
+
+	root.OnDisconnect(func() {
+		closeDialog(root.OwnerDocument())
+		if keySub != nil {
+			keySub.Cancel()
+			keySub = nil
+		}
+	})
+
+	return root
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -55,40 +153,26 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
+
 	root := element.Box(
-		element.Box("Dialog Example").Style(dialogHeaderStyle),
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
 		demoutil.ExitBar(
 			demoutil.H("d", "open dialog"),
 			demoutil.H("Enter / Esc", "close dialog"),
 			demoutil.H("q / Ctrl+C", "quit"),
 		),
-	).Style(rootStyle)
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(20, 20, 20)),
+	)
 
 	eng.Mount(root)
 
-	var activeDialog *element.DialogElement
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-		slog.Info("Key pressed", "match_enter", ke.MatchString("enter"), "match_esc", ke.MatchString("escape"), "code", ke.Code)
-
-		if activeDialog != nil {
-			if ke.MatchString("enter") || ke.MatchString("escape") {
-				slog.Info("Closing dialog")
-				eng.Document().RemoveChild(activeDialog)
-				activeDialog = nil
-				e.StopPropagation()
-				return
-			}
-		}
-
-		if ke.MatchString("d") && activeDialog == nil {
-			slog.Info("Opening dialog")
-			content := element.Box("Hello! I am a Dialog.").Style(dialogBoxStyle)
-			activeDialog = element.Dialog(content).ZIndex(100)
-			eng.Document().AppendChild(activeDialog)
-		}
-	})
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

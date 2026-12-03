@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import preact from '@astrojs/preact'
 import { satteri } from '@astrojs/markdown-satteri'
+import { kiteExamples } from './scripts/snippets.mjs'
 
 const site = process.env.DOCS_SITE || 'https://masterkeysrd.github.io'
 const base = process.env.DOCS_BASE !== undefined ? process.env.DOCS_BASE || '/' : '/kite/'
@@ -35,7 +36,7 @@ const section = (label, directory, pages) => ({
 export default defineConfig({
   site,
   base,
-  markdown: { processor: satteri({ mdastPlugins: [guideLinks] }) },
+  markdown: { processor: satteri({ mdastPlugins: [guideLinks, kiteExamples()] }) },
   integrations: [
     preact(),
     starlight({
@@ -104,11 +105,23 @@ export default defineConfig({
           ['WebAssembly', 'wasm'],
         ]),
         section('Inline CLI', 'inline-cli', [['Trail', 'trail']]),
-        section('Tooling', 'tooling', [
-          ['Testing', 'testing'],
-          ['DevTools', 'devtools'],
-          ['Examples', 'examples'],
-        ]),
+        {
+          label: 'Tooling',
+          items: [
+            { label: 'Testing', slug: 'tooling/testing' },
+            { label: 'DevTools', slug: 'tooling/devtools' },
+            {
+              label: 'Examples',
+              items: [
+                { label: 'Overview', slug: 'tooling/examples' },
+                { label: 'Controls & Overlays', slug: 'tooling/examples/controls' },
+                { label: 'Layout, Focus & Animation', slug: 'tooling/examples/layout' },
+                { label: 'Kitex', slug: 'tooling/examples/kitex' },
+                { label: 'Ecosystem & Apps', slug: 'tooling/examples/ecosystem' },
+              ],
+            },
+          ],
+        },
         { label: 'Architecture', items: [{ label: 'Pipeline overview', slug: 'architecture' }] },
       ],
     }),

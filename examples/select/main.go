@@ -42,7 +42,13 @@ var (
 
 	statusRowStyle = style.S().
 			Margin(0, 0, 2, 0).
-			Border(style.SingleBorder().Left(false).Right(false).Top(false).Color(style.RGB(50, 50, 50)))
+			Border(
+			style.SingleBorder().
+				Left(false).
+				Right(false).
+				Top(false).
+				Color(style.RGB(50, 50, 50)),
+		)
 
 	cardContainerStyle = style.S().
 				Display(style.DisplayFlex).
@@ -64,31 +70,8 @@ var (
 			Background(style.RGB(15, 15, 20))
 )
 
-func main() {
-	defer demoutil.SetupLogging()()
-
-	b, err := uv.New()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	eng := engine.New(b, engine.Options{})
-	eng.Mount(build(eng))
-	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
-	defer cancel()
-
-	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, err)
-	}
-}
-
-func build(eng *engine.Engine) dom.Element {
+// App constructs the portable select dropdown demo UI tree.
+func App() dom.Element {
 	statusText := element.Text("(none)")
 
 	sel := element.Select(
@@ -100,26 +83,7 @@ func build(eng *engine.Engine) dom.Element {
 		element.Option("TypeScript", "ts"),
 	).OnChange(func(val string) {
 		statusText.SetData(val)
-		eng.RequestFrame()
 	}).Style(selectDropdownStyle)
-
-	// Show how the user can customize the text color of the focused item in the options
-	// by listening to Focus/Blur events globally on the Document.
-	eng.Document().AddEventListener(event.EventFocus, func(e event.Event) {
-		if btn, ok := e.Target().(*element.ButtonElement); ok && btn.Class() == "select-option" {
-			s := btn.RawStyle()
-			s = s.Foreground(style.RGB(255, 215, 0)) // Gold/Yellow text when focused
-			btn.Style(s)
-		}
-	}, event.Capture())
-
-	eng.Document().AddEventListener(event.EventBlur, func(e event.Event) {
-		if btn, ok := e.Target().(*element.ButtonElement); ok && btn.Class() == "select-option" {
-			s := btn.RawStyle()
-			s = s.Foreground(style.TerminalDefault) // Revert to default text color on blur
-			btn.Style(s)
-		}
-	}, event.Capture())
 
 	root := element.Box(
 		element.Box(
@@ -134,15 +98,92 @@ func build(eng *engine.Engine) dom.Element {
 				element.Span("Selected: "),
 				element.Span(statusText).Style(selectedStatusStyle),
 			).Style(statusRowStyle),
+		).Style(cardContainerStyle),
+	).Style(rootStyle)
 
-			demoutil.ExitBar(
-				demoutil.H("Click / Space / Enter", "toggle"),
-				demoutil.H("Arrows", "navigate"),
-				demoutil.H("Enter", "select"),
-				demoutil.H("Esc / click outside", "close"),
-				demoutil.H("q / Ctrl+C", "quit"),
-			),
-		).Style(cardContainerStyle)).Style(rootStyle)
+	var focusSub, blurSub event.Subscription
+
+	// Highlight the focused select option by capturing focus/blur on the document.
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		focusSub = doc.AddEventListener(event.EventFocus, func(e event.Event) {
+			btn, ok := e.Target().(*element.ButtonElement)
+			if !ok || btn.Class() != "select-option" {
+				return
+			}
+			s := btn.RawStyle().Foreground(style.RGB(255, 215, 0))
+			btn.Style(s)
+		}, event.Capture())
+
+		blurSub = doc.AddEventListener(event.EventBlur, func(e event.Event) {
+			btn, ok := e.Target().(*element.ButtonElement)
+			if !ok || btn.Class() != "select-option" {
+				return
+			}
+			s := btn.RawStyle().Foreground(style.TerminalDefault)
+			btn.Style(s)
+		}, event.Capture())
+	})
+
+	root.OnDisconnect(func() {
+		if focusSub != nil {
+			focusSub.Cancel()
+			focusSub = nil
+		}
+		if blurSub != nil {
+			blurSub.Cancel()
+			blurSub = nil
+		}
+	})
 
 	return root
+}
+
+func main() {
+	defer demoutil.SetupLogging()()
+
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	eng := engine.New(b, engine.Options{})
+
+	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
+		demoutil.ExitBar(
+			demoutil.H("Click / Space / Enter", "toggle"),
+			demoutil.H("Arrows", "navigate"),
+			demoutil.H("Enter", "select"),
+			demoutil.H("Esc / click outside", "close"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(15, 15, 20)),
+	)
+
+	eng.Mount(root)
+
+	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
+	defer cancel()
+
+	if _, err := devtools.Install(eng, devtools.Options{}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+	}
 }

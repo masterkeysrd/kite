@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -27,6 +28,11 @@ var (
 			Padding(1).
 			Background(style.RGB(50, 80, 200)).
 			Bold(true).
+			TextAlign(style.TextAlignCenter)
+
+	hintStyle = style.S().
+			Margin(1, 0, 0, 0).
+			Foreground(style.RGB(148, 163, 184)).
 			TextAlign(style.TextAlignCenter)
 
 	redBandStyle = style.S().
@@ -67,6 +73,9 @@ var (
 				Bold(true).
 				TextAlign(style.TextAlignCenter)
 
+	overlayHintStyle = style.S().
+				Margin(1, 0, 0, 0)
+
 	overlayWrapperStyle = style.S().
 				Display(style.DisplayFlex).
 				JustifyContent(style.JustifyCenter).
@@ -78,16 +87,137 @@ var (
 func createHoverButton(label string, baseBg color.Color) *element.BoxElement {
 	btn := element.Button(label).Style(hoverBtnStyle)
 
-	// A wrapper box that holds the solid base background color
-	wrapper := element.Box(btn).Style(
+	return element.Box(btn).Style(
 		style.S().
 			Margin(0, 1).
 			Padding(0, 1).
 			Border(style.SingleBorder().Color(style.RGBA(255, 255, 255, 80))).
 			Background(baseBg),
 	)
+}
 
-	return wrapper
+// App constructs the portable opacity and alpha-blending demo UI tree.
+func App() dom.Element {
+	root := element.Box(
+		element.Box("Opacity & Color Blending Demonstration").Style(titleStyle),
+		element.Box(
+			"Press [o] to toggle overlay · [+ / -] to adjust overlay opacity",
+		).Style(hintStyle),
+		element.Box(
+			element.Box("RED BAND (Solid Background)").Style(redBandStyle),
+			element.Box("GREEN BAND (Solid Background)").Style(greenBandStyle),
+			element.Box("BLUE BAND (Solid Background)").Style(blueBandStyle),
+			element.Box("YELLOW BAND (Solid Background)").Style(yellowBandStyle),
+		).Style(bandsContainerStyle),
+		element.Box(
+			"Hover Buttons (Blends semi-transparent white hover state on base color)",
+		).Style(btnSectionHeaderStyle),
+		element.Box(
+			createHoverButton("  Blue Button  ", style.RGB(30, 60, 180)),
+			createHoverButton("  Green Button  ", style.RGB(30, 150, 60)),
+			createHoverButton("  Purple Button  ", style.RGB(120, 30, 150)),
+		).Style(btnRowStyle),
+	).Style(mainContainerStyle)
+
+	alpha := uint8(128)
+	overlayVisible := false
+	var overlayDialog *element.BoxElement
+	var keySub event.Subscription
+
+	buildOverlay := func() *element.BoxElement {
+		content := element.Box(
+			element.Box("Semi-Transparent Dialog").Style(overlayTitleStyle),
+			fmt.Sprintf("Current Alpha Opacity: %d / 255", alpha),
+			"\nNotice how the colored bands behind me\n"+
+				"blend through the dialog background!",
+			element.Box(
+				element.Span("[+ / -]").Style(style.S().Bold(true)),
+				" adjust opacity",
+			).Style(overlayHintStyle),
+		).Style(
+			style.S().
+				Width(style.Cells(45)).
+				Height(style.Cells(10)).
+				Padding(1, 2).
+				Border(style.DoubleBorder().Color(style.RGB(255, 255, 255))).
+				Background(style.RGBA(255, 255, 255, alpha)).
+				Foreground(style.RGB(0, 0, 0)),
+		)
+
+		return element.Box(content).Style(overlayWrapperStyle)
+	}
+
+	updateOverlay := func(doc dom.Document) {
+		if overlayVisible && overlayDialog != nil {
+			doc.HideOverlay(overlayDialog)
+		}
+		overlayDialog = buildOverlay()
+		if overlayVisible {
+			doc.ShowOverlay(overlayDialog, 100)
+		}
+	}
+
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+
+		keySub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+
+			if ke.MatchString("o") {
+				if overlayVisible {
+					if overlayDialog != nil {
+						doc.HideOverlay(overlayDialog)
+					}
+					overlayVisible = false
+					return
+				}
+				overlayVisible = true
+				updateOverlay(doc)
+				return
+			}
+
+			if !overlayVisible {
+				return
+			}
+
+			if ke.MatchString("+") || ke.MatchString("=") {
+				if alpha < 235 {
+					alpha += 20
+				} else {
+					alpha = 255
+				}
+				updateOverlay(doc)
+			} else if ke.MatchString("-") {
+				if alpha > 20 {
+					alpha -= 20
+				} else {
+					alpha = 0
+				}
+				updateOverlay(doc)
+			}
+		})
+	})
+
+	root.OnDisconnect(func() {
+		if overlayVisible && overlayDialog != nil {
+			if doc := root.OwnerDocument(); doc != nil {
+				doc.HideOverlay(overlayDialog)
+			}
+		}
+		overlayVisible = false
+		if keySub != nil {
+			keySub.Cancel()
+			keySub = nil
+		}
+	})
+
+	return root
 }
 
 func main() {
@@ -112,105 +242,26 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 	eng.SetMouseMode(engine.MouseModeTrack)
 
-	// Background grid with multiple colors to show off the transparency blending.
 	root := element.Box(
-		element.Box("Opacity & Color Blending Demonstration").Style(titleStyle),
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
 		element.Box(
-			element.Box("RED BAND (Solid Background)").Style(redBandStyle),
-			element.Box("GREEN BAND (Solid Background)").Style(greenBandStyle),
-			element.Box("BLUE BAND (Solid Background)").Style(blueBandStyle),
-			element.Box("YELLOW BAND (Solid Background)").Style(yellowBandStyle),
-		).Style(bandsContainerStyle),
-		element.Box("Hover Buttons (Blends semi-transparent white hover state on base color)").Style(btnSectionHeaderStyle),
-		element.Box(
-			createHoverButton("  Blue Button  ", style.RGB(30, 60, 180)),
-			createHoverButton("  Green Button  ", style.RGB(30, 150, 60)),
-			createHoverButton("  Purple Button  ", style.RGB(120, 30, 150)),
-		).Style(btnRowStyle),
-		demoutil.ExitBar(
-			demoutil.H("o", "toggle overlay"),
-			demoutil.H("+ / -", "adjust opacity"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(mainContainerStyle)
+			demoutil.ExitBar(
+				demoutil.H("o", "toggle overlay"),
+				demoutil.H("+ / -", "adjust opacity"),
+				demoutil.H("q / Ctrl+C", "quit"),
+			),
+		).Style(style.S().Padding(0, 2)),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(20, 20, 30)),
+	)
 
 	eng.Mount(root)
 
-	// Interactive state
-	alpha := uint8(128)
-	overlayVisible := false
-
-	// Create a dynamic function to build the overlay content at the current alpha.
-	getOverlay := func() *element.BoxElement {
-		return element.Box(
-			element.Box("Semi-Transparent Dialog").Style(overlayTitleStyle),
-			fmt.Sprintf("Current Alpha Opacity: %d / 255", alpha),
-			"\nNotice how the colored bands behind me\nblend through the dialog background!",
-			demoutil.ExitBar(
-				demoutil.H("+ / -", "adjust opacity"),
-			),
-		).Style(
-			style.S().
-				Width(style.Cells(45)).
-				Height(style.Cells(10)).
-				Padding(1, 2).
-				Border(style.DoubleBorder().Color(style.RGB(255, 255, 255))).
-				Background(style.RGBA(255, 255, 255, alpha)).
-				Foreground(style.RGB(0, 0, 0)),
-		)
-	}
-
-	// Full-screen overlay container
-	var overlayDialog *element.BoxElement
-
-	updateOverlay := func() {
-		if overlayVisible && overlayDialog != nil {
-			// If already showing, hide the old one first
-			eng.Document().HideOverlay(overlayDialog)
-		}
-		overlayContent := getOverlay()
-		overlayDialog = element.Box(overlayContent).Style(overlayWrapperStyle)
-		if overlayVisible {
-			eng.Document().ShowOverlay(overlayDialog, 100)
-		}
-	}
-
-	// Global key listener
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke := e.(*event.KeyEvent)
-
-		if ke.MatchString("o") {
-			if overlayVisible {
-				if overlayDialog != nil {
-					eng.Document().HideOverlay(overlayDialog)
-				}
-				overlayVisible = false
-			} else {
-				overlayVisible = true
-				updateOverlay()
-			}
-			return
-		}
-
-		if overlayVisible {
-			if ke.MatchString("+") || ke.MatchString("=") {
-				if alpha < 235 {
-					alpha += 20
-				} else {
-					alpha = 255
-				}
-				updateOverlay()
-			} else if ke.MatchString("-") {
-				if alpha > 20 {
-					alpha -= 20
-				} else {
-					alpha = 0
-				}
-				updateOverlay()
-			}
-		}
-	})
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

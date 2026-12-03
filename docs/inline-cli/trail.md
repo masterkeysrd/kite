@@ -25,42 +25,7 @@ func progress(completed []string, current string) kitex.Node {
 
 A canvas has no terminal scrollback. This simulation keeps completed lines above a divider; Reset starts a fresh session.
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-var trailPreview = kitex.FC("Progress", func(kitex.NoProps) kitex.Node {
-	steps := []string{"lint", "build", "test"}
-	completed, setCompleted := kitex.UseState(0)
-	n := completed()
-	current := "All steps complete"
-	if n < len(steps) {
-		current = "Working on " + steps[n] + "…"
-	}
-	history := kitex.Map(steps[:n], func(name string, _ int) kitex.Node {
-		return kitex.Box(kitex.BoxProps{Key: name, Style: mutedTextStyle}, kitex.Text("Done: "+name))
-	})
-	complete := kitex.Button(kitex.ButtonProps{
-		Style: primaryButtonStyle, Disabled: n == len(steps),
-		OnPress: func() { setCompleted(n + 1) },
-	}, kitex.Text("Complete step"))
-	return kitex.Box.Style(demoContainerStyle, history,
-		kitex.Box.Style(style.S().BorderTop(true), kitex.Text(current)),
-		kitex.Box.Style(buttonRowStyle,
-			complete,
-			action("Reset", func() { setCompleted(0) }),
-		),
-	)
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-trail" title="Simulated scrollback" hint="Complete steps and compare history with the live region."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-trail" title="Simulated scrollback" hint="Complete steps and compare history with the live region."></kite-example>
 
 ## Interact with the host
 

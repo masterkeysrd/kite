@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -44,10 +43,6 @@ var (
 				Margin(1, 0).
 				Padding(1, 1).
 				Border(style.SingleBorder())
-
-	rootStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100))
 )
 
 type Theme string
@@ -134,8 +129,6 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	btnStyle := btnStyle
-
 	return kitex.Box.Style(
 		appContainerStyle,
 		// Title
@@ -171,18 +164,16 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				ThemeContext.Provider(innerTheme(),
 					kitex.Box.Style(
 						providerBoxStyle,
-						kitex.Textf("Nested Inner Provider (Providing: %s)", innerTheme()),
+						kitex.Textf(
+							"Nested Inner Provider (Providing: %s)",
+							innerTheme(),
+						),
 
 						// Inner Consumer
 						ConsumerComponent(),
 					),
 				),
 			),
-		),
-
-		// Help/Exit instructions
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
 		),
 	)
 })
@@ -199,9 +190,20 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(rootStyle)
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

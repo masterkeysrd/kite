@@ -8,7 +8,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -26,9 +25,7 @@ type CardProps struct {
 	Theme       string `stage:"select:Ocean,Forest,Sunset;default:Ocean"`
 }
 
-func main() {
-	defer demoutil.SetupLogging()()
-
+func NewStage() *stage.Stage {
 	stg := stage.New()
 
 	// Register global controls (toolbar items)
@@ -153,9 +150,9 @@ func main() {
 					Foreground(style.RGB(255, 255, 255))
 				switch selectedStatus {
 				case "Success":
-					badgeStyle = badgeStyle.Background(style.RGB(22, 163, 74)) // Green 600
+					badgeStyle = badgeStyle.Background(style.RGB(22, 163, 74))
 				case "Warning":
-					badgeStyle = badgeStyle.Background(style.RGB(202, 138, 4)) // Yellow 600
+					badgeStyle = badgeStyle.Background(style.RGB(202, 138, 4))
 				case "Error":
 					badgeStyle = badgeStyle.Background(style.RGB(220, 38, 38)) // Red 600
 				}
@@ -214,12 +211,12 @@ func main() {
 				progress := c.Int("Progress (0-100)", 42)
 				progress = max(0, min(100, progress))
 
-				barColor := style.RGB(22, 163, 74) // Green 600
+				barColor := style.RGB(22, 163, 74)
 				switch {
 				case progress < 34:
 					barColor = style.RGB(220, 38, 38) // Red 600
 				case progress < 67:
-					barColor = style.RGB(202, 138, 4) // Yellow 600
+					barColor = style.RGB(202, 138, 4)
 				}
 
 				return kitex.Box.Style(
@@ -257,7 +254,6 @@ func main() {
 	// Create a sub-registry (simulating an external package registry)
 	cardRegistry := stage.NewRegistry()
 
-	// Register our Card component using the new generic reflection-based Register function!
 	stage.Register(cardRegistry, stage.ComponentConfig[CardProps]{
 		Name: "Card",
 		DefaultProps: CardProps{
@@ -326,6 +322,17 @@ func main() {
 	// Merge the sub-registry under a clean namespace
 	stg.Merge("DesignSystem/Layouts", cardRegistry)
 
+	return stg
+}
+
+var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
+	stg := kitex.UseMemo(NewStage)
+	return stg.Root()
+})
+
+func main() {
+	defer demoutil.SetupLogging()()
+
 	b, err := uv.New()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -335,9 +342,8 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(stg.Root(), container)
+	root := kitex.CreateRoot(eng)
+	root.Render(App())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

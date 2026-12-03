@@ -33,73 +33,7 @@ func check(d Draft) map[string]string {
 
 Call `form.Use` during render. Attach its ref to the **form**, not an input, and pass the handler returned by `HandleSubmit` to `OnSubmit`:
 
-<div class="doc-split">
-<div class="doc-split-code">
-
-```go
-type DraftEditorProps struct{ Save func(Draft) error }
-
-var draftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
-	initial := Draft{Title: "Review notes"}
-	f := form.Use(form.Options[Draft]{InitialValues: initial, Validate: check})
-	s := f.State()
-	return kitex.Form(
-		kitex.FormProps{
-			Ref:      f.Ref,
-			OnSubmit: f.HandleSubmit(p.Save),
-			Style: demoContainerStyle.
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Gap(1, 0),
-		},
-		kitex.Box.Style(
-			style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Gap(0, 1),
-			kitex.Input(kitex.InputProps{
-				Name:  "title",
-				Value: initial.Title,
-				Style: inputStyle.Width(style.Cells(22)),
-			}),
-			kitex.Label(
-				kitex.LabelProps{
-					Style: style.S().
-						Display(style.DisplayFlex).
-						FlexDirection(style.FlexRow).
-						AlignItems(style.AlignCenter).
-						Gap(0, 1).
-						Foreground(colorText),
-				},
-				kitex.Checkbox(kitex.CheckboxProps{Name: "pinned", Checked: initial.Pinned}),
-				kitex.Text("Pinned"),
-			),
-		),
-		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return kitex.Box.Style(style.S().Foreground(colorWarn).Bold(true), kitex.Text(s.Errors["title"]))
-		}),
-		kitex.Box.Style(
-			buttonRowStyle,
-			kitex.Button(kitex.ButtonProps{
-				Style: primaryButtonStyle, Type: "submit", Disabled: s.IsSubmitting,
-			}, kitex.Text("Save")),
-			kitex.Button(kitex.ButtonProps{Style: buttonStyle, Type: "reset"}, kitex.Text("Discard edits")),
-		),
-		kitex.If(s.Errors["root"] != "", func() kitex.Node {
-			return kitex.Box.Style(style.S().Foreground(colorWarn), kitex.Text(s.Errors["root"]))
-		}),
-	)
-})
-```
-
-</div>
-<div class="doc-split-preview">
-
-<kite-demo name="doc-form" title="Draft editor" hint="Clear the title and save to validate, or discard edits to reset."></kite-demo>
-
-</div>
-</div>
+<kite-example name="doc-form" title="Draft editor" hint="Clear the title and save to validate, or discard edits to reset."></kite-example>
 
 `InitialValues` seeds hook state; pass matching defaults to the controls so they show the same draft. The submit button decodes into a **new** `Draft`: an absent control leaves its field at the zero value, not the initial value. `Save` runs only after decoding and validation succeed. The reset button restores control defaults and, with the ref attached, resets hook state too.
 

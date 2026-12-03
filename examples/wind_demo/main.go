@@ -10,7 +10,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -72,7 +71,12 @@ type PodKey struct {
 	ID        string
 }
 
-func fetchPodStatus(ctx context.Context, key PodKey) (string, error) {
+type cancellation interface {
+	Done() <-chan struct{}
+	Err() error
+}
+
+func fetchPodStatus[C cancellation](ctx C, key PodKey) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -81,7 +85,7 @@ func fetchPodStatus(ctx context.Context, key PodKey) (string, error) {
 	}
 }
 
-func restartPod(ctx context.Context, key PodKey) (string, error) {
+func restartPod[C cancellation](ctx C, key PodKey) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -91,15 +95,19 @@ func restartPod(ctx context.Context, key PodKey) (string, error) {
 }
 
 var PodStatusView = kitex.FC("PodStatusView", func(_ kitex.NoProps) kitex.Node {
-	key := PodKey{Namespace: "prod", ID: "nginx-web-app"}
+	key := PodKey{
+		Namespace: "prod",
+		ID:        "nginx-web-app",
+	}
 
 	query := wind.Use(key, promise.WrapWithProps(fetchPodStatus))
 
-	mutation := wind.UseMutation(promise.WrapWithProps(restartPod), wind.MutationOptions[PodKey, string]{
+	options := wind.MutationOptions[PodKey, string]{
 		OnSuccess: func(res string, vars PodKey, ctx wind.MutationContext) {
 			ctx.Client.InvalidateQueries(vars)
 		},
-	})
+	}
+	mutation := wind.UseMutation(promise.WrapWithProps(restartPod), options)
 
 	statusText := "Unknown"
 	textColor := style.RGB(150, 150, 150)
@@ -127,7 +135,13 @@ var PodStatusView = kitex.FC("PodStatusView", func(_ kitex.NoProps) kitex.Node {
 
 	return kitex.Box.Style(
 		podCardStyle,
-		kitex.Box.Style(keyInfoStyle, kitex.Textf("🔑 Query Key: PodKey{Namespace: %q, ID: %q}", key.Namespace, key.ID)),
+		kitex.Box.Style(
+			keyInfoStyle,
+			kitex.Textf(
+				"🔑 Query Key: PodKey{Namespace: %q, ID: %q}",
+				key.Namespace, key.ID,
+			),
+		),
 
 		kitex.Box.Style(
 			statusRowStyle,
@@ -162,16 +176,30 @@ var PodStatusView = kitex.FC("PodStatusView", func(_ kitex.NoProps) kitex.Node {
 	)
 })
 
+var observe = kitex.CreateContext[func(*wind.Client) func()](nil)
+
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
+	client := kitex.UseMemo(wind.NewClient)
+	track := kitex.UseContext(observe)
+	kitex.UseEffectCleanup(func() func() {
+		if track == nil {
+			return client.Close
+		}
+		untrack := track(client)
+		return func() {
+			untrack()
+			client.Close()
+		}
+	})
+
 	return kitex.Box.Style(
 		appContainerStyle,
-		kitex.Box.Style(appHeaderStyle, kitex.Text("💨 Kite Async Data Fetching Demo (extras/wind)")),
-
-		PodStatusView(),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Ctrl+C", "quit"),
+		kitex.Box.Style(
+			appHeaderStyle,
+			kitex.Text("💨 Kite Async Data Fetching Demo (extras/wind)"),
 		),
+
+		wind.Provider(wind.ProviderProps{Client: client}, PodStatusView()),
 	)
 })
 
@@ -185,13 +213,27 @@ func main() {
 	}
 
 	eng := engine.New(b, engine.Options{})
-	client := wind.NewClient()
-	defer client.Close()
+	track := func(client *wind.Client) func() {
+		winddt.TrackClient(client)
+		return func() { winddt.UntrackClient(client) }
+	}
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(wind.Provider(wind.ProviderProps{Client: client}, App()), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), observe.Provider(track, App())),
+		demoutil.KitexExitBar(
+			demoutil.H("Tab", "focus"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
@@ -202,7 +244,7 @@ func main() {
 		return
 	}
 	kitexdt.Register(insp)
-	winddt.Register(insp, client)
+	winddt.Register(insp)
 
 	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)

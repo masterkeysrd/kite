@@ -85,10 +85,6 @@ var (
 	focusBtnStyle = style.S().
 			Background(style.RGB(219, 112, 147)).
 			Foreground(color.White)
-
-	rootStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100))
 )
 
 // App is the root functional component.
@@ -126,19 +122,44 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	return kitex.Box.Style(
 		appContainerStyle,
 		// Title
-		kitex.Box.Style(appTitleStyle, kitex.Text("✨ Kitex Ref & Hook Demonstration ✨")),
+		kitex.Box.Style(
+			appTitleStyle,
+			kitex.Text("✨ Kitex Ref & Hook Demonstration ✨"),
+		),
 
 		// Instructions
-		kitex.Box.Style(appDescriptionStyle, kitex.Text("This demo shows how UseRef stores persistent mutable values without triggering re-renders, and how it binds to real DOM elements.")),
+		kitex.Box.Style(
+			appDescriptionStyle,
+			kitex.Text(
+				"This demo shows how UseRef stores persistent mutable "+
+					"values without triggering re-renders, and how it binds "+
+					"to real DOM elements.",
+			),
+		),
 
 		// Section 1: Non-rendering Ref state
 		kitex.Box.Style(
 			card1Style,
-			kitex.Box.Style(sectionHeaderStyle, kitex.Text("1. Non-Rendering Ref State")),
+			kitex.Box.Style(
+				sectionHeaderStyle,
+				kitex.Text("1. Non-Rendering Ref State"),
+			),
 
-			kitex.Box.Style(contentRowStyle, kitex.Textf("Ref Clicks (won't update UI directly): %d", clicksRef.Current)),
+			kitex.Box.Style(
+				contentRowStyle,
+				kitex.Textf(
+					"Ref Clicks (won't update UI directly): %d",
+					clicksRef.Current,
+				),
+			),
 
-			kitex.Box.Style(contentRowStyle, kitex.Textf("Total Renders (force-render to update UI): %d", getRenderCount())),
+			kitex.Box.Style(
+				contentRowStyle,
+				kitex.Textf(
+					"Total Renders (force-render to update UI): %d",
+					getRenderCount(),
+				),
+			),
 
 			kitex.Box.Style(
 				buttonRowStyle,
@@ -158,10 +179,19 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		// Section 2: DOM Element Ref Wiring
 		kitex.Box.Style(
 			card2Style,
-			kitex.Box.Style(sectionHeaderStyle, kitex.Text("2. DOM Element Ref Wiring & Programmatic Focus")),
+			kitex.Box.Style(
+				sectionHeaderStyle,
+				kitex.Text("2. DOM Element Ref Wiring & Programmatic Focus"),
+			),
 
 			// Ref wiring instructions
-			kitex.Box.Style(contentRowStyle, kitex.Text("Use the button below to programmatically focus the input field using its Ref pointer:")),
+			kitex.Box.Style(
+				contentRowStyle,
+				kitex.Text(
+					"Use the button below to programmatically focus the "+
+						"input field using its Ref pointer:",
+				),
+			),
 
 			kitex.Box.Style(
 				inputRowStyle,
@@ -180,9 +210,6 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				}, kitex.Text(" Focus Input Field via Ref ")),
 			),
 		),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
 	)
 })
 
@@ -198,9 +225,20 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(rootStyle)
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

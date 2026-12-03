@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -15,9 +16,12 @@ import (
 )
 
 var (
-	focusStyle     = style.S().Focus(style.S().Foreground(style.RGB(255, 215, 0)))
+	focusStyle = style.S().Focus(
+		style.S().Foreground(style.RGB(255, 215, 0)),
+	)
+
 	checkboxStyle  = focusStyle.Margin(0, 1, 0, 0)
-	radioItemStyle = style.S().Margin(0, 0, 0, 0)
+	radioItemStyle = style.S()
 
 	titleStyle = style.S().
 			Margin(0, 0, 1, 0).
@@ -64,29 +68,18 @@ var (
 			Background(style.RGB(15, 15, 15))
 )
 
-func main() {
-	defer demoutil.SetupLogging()()
-
-	b, err := uv.New()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	eng := engine.New(b, engine.Options{})
-	// --- Checkbox Section ---
+// App constructs the portable checkbox and radio group demo UI tree.
+func App() dom.Element {
 	cbStatus := element.Text("Unchecked")
 	cb := element.Checkbox(false).Style(checkboxStyle)
 	cb.OnChange(func(checked bool) {
 		if checked {
 			cbStatus.SetData("Checked")
-		} else {
-			cbStatus.SetData("Unchecked")
+			return
 		}
-		eng.RequestFrame()
+		cbStatus.SetData("Unchecked")
 	})
 
-	// --- Radio Section ---
 	radioStatus := element.Text("None selected")
 	rg := element.RadioGroup(
 		element.Box(
@@ -103,33 +96,53 @@ func main() {
 		).Style(radioItemStyle),
 	).OnChange(func(val string) {
 		radioStatus.SetData(fmt.Sprintf("Selected: %s", val))
-		eng.RequestFrame()
 	})
 
-	root := element.Box(
+	return element.Box(
 		element.Box(
 			element.Box("Checkbox and Radio Components").Style(titleStyle),
 
-			// Checkbox Row
 			element.Box(
 				element.Box("Checkbox:").Style(checkboxLabelStyle),
 				cb,
 				element.Box(cbStatus).Style(checkboxStatusStyle),
 			).Style(checkboxRowStyle),
 
-			// Radio Group Section
 			element.Box("Radio Group:").Style(radioGroupLabelStyle),
 			rg,
 			element.Box(radioStatus).Style(radioStatusStyle),
-
-			demoutil.ExitBar(
-				demoutil.H("Click / Space", "toggle or select"),
-				demoutil.H("Tab", "focus"),
-				demoutil.H("Arrows", "select radio"),
-				demoutil.H("q / Ctrl+C", "quit"),
-			),
 		).Style(contentWrapperStyle),
 	).Style(rootStyle)
+}
+
+func main() {
+	defer demoutil.SetupLogging()()
+
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+
+	eng := engine.New(b, engine.Options{})
+
+	root := element.Box(
+		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
+		demoutil.ExitBar(
+			demoutil.H("Click / Space", "toggle or select"),
+			demoutil.H("Tab", "focus"),
+			demoutil.H("Arrows", "select radio"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	).Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(15, 15, 15)),
+	)
 
 	eng.Mount(root)
 

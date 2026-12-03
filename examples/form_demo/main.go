@@ -8,7 +8,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/form"
@@ -93,7 +92,8 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	onSubmit := func(d ProfileData) error {
-		setNotification(fmt.Sprintf("SUCCESS: Profile for '%s' initialized.", d.Username))
+		message := fmt.Sprintf("SUCCESS: Profile for '%s' initialized.", d.Username)
+		setNotification(message)
 		setHasSubmitted(true)
 		return nil
 	}
@@ -148,7 +148,10 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			},
 				kitex.Box.Style(
 					fieldWrapperStyle,
-					kitex.Span.Style(style.S().Foreground(colLabel), kitex.Text("Username")),
+					kitex.Span.Style(
+						style.S().Foreground(colLabel),
+						kitex.Text("Username"),
+					),
 					kitex.Input(kitex.InputProps{
 						Name:     "username",
 						Value:    s.Values.Username,
@@ -159,28 +162,46 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 							Background(colInputBG),
 					}),
 					kitex.If(s.Errors["username"] != "", func() kitex.Node {
-						return kitex.Span.Style(style.S().Foreground(colError), kitex.Text(s.Errors["username"]))
+						return kitex.Span.Style(
+							style.S().Foreground(colError),
+							kitex.Text(s.Errors["username"]),
+						)
 					}),
 				),
 
 				kitex.Box.Style(
 					fieldWrapperStyle,
-					kitex.Span.Style(style.S().Foreground(colLabel), kitex.Text("Access Class")),
+					kitex.Span.Style(
+						style.S().Foreground(colLabel),
+						kitex.Text("Access Class"),
+					),
 					kitex.Select(kitex.SelectProps{
 						Name:     "access_class",
 						Value:    s.Values.AccessClass,
 						Disabled: s.IsSubmitting,
 						Style:    fullWidthStyle,
 					},
-						kitex.Option(kitex.OptionProps{Text: "Administrator", Value: "admin"}),
-						kitex.Option(kitex.OptionProps{Text: "Operator", Value: "operator"}),
-						kitex.Option(kitex.OptionProps{Text: "Infiltrator", Value: "infiltrator"}),
+						kitex.Option(kitex.OptionProps{
+							Text:  "Administrator",
+							Value: "admin",
+						}),
+						kitex.Option(kitex.OptionProps{
+							Text:  "Operator",
+							Value: "operator",
+						}),
+						kitex.Option(kitex.OptionProps{
+							Text:  "Infiltrator",
+							Value: "infiltrator",
+						}),
 					),
 				),
 
 				kitex.Box.Style(
 					fieldWrapperStyle,
-					kitex.Span.Style(style.S().Foreground(colLabel), kitex.Text("Visual Spectrum")),
+					kitex.Span.Style(
+						style.S().Foreground(colLabel),
+						kitex.Text("Visual Spectrum"),
+					),
 					kitex.RadioGroup(kitex.RadioGroupProps{
 						Value:    s.Values.Theme,
 						Disabled: s.IsSubmitting,
@@ -188,7 +209,10 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 					},
 						kitex.Box.Style(
 							radioOptionWrapperStyle,
-							kitex.Radio(kitex.RadioProps{Name: "theme", Value: "emerald"}),
+							kitex.Radio(kitex.RadioProps{
+								Name:  "theme",
+								Value: "emerald",
+							}),
 							kitex.Span.Style(
 								style.S().
 									Margin(0, 0, 0, 1).
@@ -198,7 +222,10 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 						),
 						kitex.Box.Style(
 							radioOptionAlignStyle,
-							kitex.Radio(kitex.RadioProps{Name: "theme", Value: "amber"}),
+							kitex.Radio(kitex.RadioProps{
+								Name:  "theme",
+								Value: "amber",
+							}),
 							kitex.Span.Style(
 								style.S().
 									Margin(0, 0, 0, 1).
@@ -263,8 +290,13 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 
 				kitex.IfElseFn(hasSubmitted() || s.IsSubmitting,
 					func() kitex.Node {
-						msg := fmt.Sprintf("Username: %v | Access: %v | Spectrum: %v | Feed: %v",
-							s.Values.Username, s.Values.AccessClass, s.Values.Theme, s.Values.Newsletter)
+						msg := fmt.Sprintf(
+							"Username: %v | Access: %v | Spectrum: %v | Feed: %v",
+							s.Values.Username,
+							s.Values.AccessClass,
+							s.Values.Theme,
+							s.Values.Newsletter,
+						)
 						if s.IsSubmitting {
 							msg = "Encrypting packet..."
 						}
@@ -285,7 +317,6 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 					},
 				),
 			),
-			demoutil.KitexExitBar(),
 		),
 	)
 })
@@ -302,9 +333,18 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), App()),
+		demoutil.KitexExitBar(),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

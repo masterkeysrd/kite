@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -143,10 +142,6 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				}
 			},
 		}),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
 	)
 })
 
@@ -162,9 +157,22 @@ func main() {
 	eng := engine.New(b, engine.Options{})
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
-	eng.Mount(container)
-	kitex.Render(App(), container)
+
+	nativeRoot := kitex.Box.Style(
+		style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(style.RGB(18, 18, 24)),
+		kitex.Box.Style(style.S().Flex(1).Width(style.Percent(100)), App()),
+		demoutil.KitexExitBar(
+			demoutil.H("Tab", "focus"),
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	)
+	kitex.CreateRoot(eng).Render(nativeRoot)
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

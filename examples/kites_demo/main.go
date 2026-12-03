@@ -10,7 +10,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kites"
@@ -95,10 +94,6 @@ var (
 			Margin(0, 1).
 			Background(style.RGB(180, 80, 220)).
 			Foreground(color.White)
-
-	rootStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100))
 )
 
 type AppState struct {
@@ -115,83 +110,119 @@ func (s *AppState) IncrementA()    { s.CountA++ }
 func (s *AppState) IncrementB()    { s.CountB++ }
 func (s *AppState) AddB(delta int) { s.CountB += delta }
 
-var (
-	appCtx       = kites.NewContext(AppState{CountA: 0, CountB: 0})
-	renderCountA int
-	renderCountB int
-)
+type Store = kites.Store[AppState]
+
+var storeContext = kitex.CreateContext[*Store](nil)
+var observe = kitex.CreateContext[func(*Store) func()](nil)
 
 var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
-	renderCountA++
+	renders := kitex.UseRef(0)
+	renders.Current++
 
-	countA := kites.UseContext(appCtx, AppState.SelectCountA)
+	countA := kites.Use(kitex.UseContext(storeContext), AppState.SelectCountA)
 
 	return kitex.Box.Style(
 		cardAStyle,
 		kitex.Box.Style(cardATitleStyle, kitex.Text("Component A (Slices CountA)")),
 		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count A: %d", countA)),
-		kitex.Box.Style(cardRendersTextStyle, kitex.Textf("Renders: %d", renderCountA)),
+		kitex.Box.Style(
+			cardRendersTextStyle,
+			kitex.Textf("Renders: %d", renders.Current),
+		),
 	)
 })
 
 var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
-	renderCountB++
+	renders := kitex.UseRef(0)
+	renders.Current++
 
-	countB := kites.UseContext(appCtx, AppState.SelectCountB)
+	countB := kites.Use(kitex.UseContext(storeContext), AppState.SelectCountB)
 
 	return kitex.Box.Style(
 		cardBStyle,
 		kitex.Box.Style(cardBTitleStyle, kitex.Text("Component B (Slices CountB)")),
 		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count B: %d", countB)),
-		kitex.Box.Style(cardRendersTextStyle, kitex.Textf("Renders: %d", renderCountB)),
+		kitex.Box.Style(
+			cardRendersTextStyle,
+			kitex.Textf("Renders: %d", renders.Current),
+		),
 	)
 })
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	addB := kites.Action(appCtx.Store(), (*AppState).AddB)
+	store := kitex.UseMemo(func() *Store { return kites.Create(AppState{}) })
+	track := kitex.UseContext(observe)
+	done := kitex.UseMemo(func() chan struct{} { return make(chan struct{}) })
+	kitex.UseEffectCleanup(func() func() {
+		var untrack func()
+		if track != nil {
+			untrack = track(store)
+		}
+		return func() {
+			close(done)
+			if untrack != nil {
+				untrack()
+			}
+		}
+	})
+	kitex.UseInterval(store.Action((*AppState).IncrementA), 2*time.Second)
+
+	addB := kites.Action(store, (*AppState).AddB)
 
 	return kitex.Box.Style(
 		appContainerStyle,
 		// Title
-		kitex.Box.Style(appHeaderStyle, kitex.Text("🛰️ Kite Global State Manager Demo (extras/kites)")),
+		kitex.Box.Style(
+			appHeaderStyle,
+			kitex.Text("🛰️ Kite Global State Manager Demo (extras/kites)"),
+		),
 
 		// Description
-		kitex.Box.Style(appDescriptionStyle, kitex.Text("This app proves selector-based re-rendering. Incrementing A doesn't trigger B, and vice-versa.\nBackground routine will automatically increment CountA every 2s.")),
+		kitex.Box.Style(
+			appDescriptionStyle,
+			kitex.Text(
+				"This app proves selector-based re-rendering. "+
+					"Incrementing A doesn't trigger B, and "+
+					"vice-versa.\nBackground routine will automatically "+
+					"increment CountA every 2s.",
+			),
+		),
 
 		// Components side-by-side
-		kitex.Box.Style(cardsRowStyle, CompA(), CompB()),
+		storeContext.Provider(store,
+			kitex.Box.Style(cardsRowStyle, CompA(), CompB()),
+		),
 
 		// Buttons control panel
 		kitex.Box.Style(
 			buttonsRowStyle,
 			kitex.Button(kitex.ButtonProps{
-				OnPress: appCtx.Action((*AppState).IncrementA),
+				OnPress: store.Action((*AppState).IncrementA),
 				Style:   btnAStyle,
 			}, kitex.Text(" Increment A ")),
 
 			kitex.Button(kitex.ButtonProps{
-				OnPress: appCtx.Action((*AppState).IncrementB),
+				OnPress: store.Action((*AppState).IncrementB),
 				Style:   btnBStyle,
 			}, kitex.Text(" Increment B ")),
 
 			kitex.Button(kitex.ButtonProps{
-				OnPress: appCtx.Action(kites.Bind((*AppState).AddB, 10)),
+				OnPress: store.Action(kites.Bind((*AppState).AddB, 10)),
 				Style:   btnAddBStyle,
 			}, kitex.Text(" +10 B ")),
 
 			kitex.Button(kitex.ButtonProps{
 				OnPress: func() {
 					go func() {
-						time.Sleep(500 * time.Millisecond)
-						addB(10)
+						select {
+						case <-time.After(500 * time.Millisecond):
+							addB(10)
+						case <-done:
+						}
 					}()
 				},
 				Style: btnAsyncStyle,
 			}, kitex.Text(" Async +10 B (500ms delay) ")),
-		),
-
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
 		),
 	)
 })
@@ -210,26 +241,26 @@ func main() {
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
-	appStore := appCtx.Default()
-	kitesdt.Track("AppStore", appStore)
-
-	ticker := time.NewTicker(2 * time.Second)
-	defer ticker.Stop()
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				appStore.Update((*AppState).IncrementA)
-			}
-		}
-	}()
+	track := func(store *Store) func() {
+		kitesdt.Track("AppStore", store)
+		return func() { kitesdt.Untrack(store) }
+	}
 
 	kitex.EnableDevMode = true
-	container := element.Box().Style(rootStyle)
-	eng.Mount(container)
-	kitex.Render(App(), container)
+	frame := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	root := kitex.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(kitex.Box.Style(
+		frame,
+		kitex.Box.Style(style.S().Flex(1), observe.Provider(track, App())),
+		demoutil.KitexExitBar(
+			demoutil.H("q / Ctrl+C", "quit"),
+		),
+	))
 
 	insp, err := devtools.Install(eng, devtools.Options{})
 	if err != nil {
