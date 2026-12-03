@@ -2,6 +2,7 @@ package element_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -567,5 +568,36 @@ func TestDisableable_SetDisabled_MarksStyleDirtyAndEvaluatesPseudo(t *testing.T)
 		if ro := env.RenderObject(c.el); ro.ComputedStyle().Background != cBase {
 			t.Fatalf("%s re-enabled Background = %v, want %v", c.name, ro.ComputedStyle().Background, cBase)
 		}
+	}
+}
+
+func TestElementSetText(t *testing.T) {
+	env := testenv.New(t, 40, 4)
+	defer env.Close()
+
+	box := element.Box("initial")
+	env.Mount(box)
+	env.Flush()
+
+	firstText := box.FirstChild()
+	if got := box.SetText("updated"); got != box {
+		t.Fatal("SetText did not return receiver")
+	}
+	if box.FirstChild() != firstText {
+		t.Fatal("expected sole text child to be updated in place")
+	}
+	env.Flush()
+	if got := strings.TrimSpace(env.DumpText()); got != "updated" {
+		t.Fatalf("after in-place SetText got %q, want %q", got, "updated")
+	}
+
+	box.AppendChild(element.Span("extra"))
+	box.SetText("replaced")
+	if box.FirstChild() == nil || box.FirstChild() != box.LastChild() {
+		t.Fatal("expected mixed children to be replaced by a single text node")
+	}
+	env.Flush()
+	if got := strings.TrimSpace(env.DumpText()); got != "replaced" {
+		t.Fatalf("after mixed-child SetText got %q, want %q", got, "replaced")
 	}
 }

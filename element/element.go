@@ -477,6 +477,28 @@ func (b *elementBase[Self]) AddChild(child dom.Node) *Self {
 	return b.self
 }
 
+// SetText replaces the element's children with a single text node containing text,
+// updating an existing sole text child in place when possible, and returns *Self.
+func (b *elementBase[Self]) SetText(text string) *Self {
+	if first := b.FirstChild(); first != nil && first == b.LastChild() {
+		if tn, ok := first.(dom.TextNode); ok {
+			tn.SetData(text)
+			return b.self
+		}
+	}
+
+	for c := b.FirstChild(); c != nil; c = b.FirstChild() {
+		b.RemoveChild(c)
+	}
+
+	doc := b.OwnerDocument()
+	if doc == nil {
+		doc = orphanDocument
+	}
+	b.AppendChild(NewText(doc, text))
+	return b.self
+}
+
 // --- Internal helpers --------------------------------------------------------
 
 // initBase initialises b with the given DOM element, self-pointer and default style.
