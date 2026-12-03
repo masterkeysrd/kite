@@ -5,235 +5,207 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	headerStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(255, 255, 0))
+type Styles struct {
+	Header                  st.Style
+	InlineFlexItem          st.Style
+	ColumnFlexItem          st.Style
+	InlineFlexContainer     st.Style
+	InlineFlexWrapper       st.Style
+	FlexRowContainer        st.Style
+	FlexColContainer        st.Style
+	ReverseItemRed          st.Style
+	ReverseItemGreen        st.Style
+	ReverseItemBlue         st.Style
+	FlexRowReverseContainer st.Style
+	FlexOrderContainer      st.Style
+	FlexWrapContainer       st.Style
+	FlexWrapItem            st.Style
+	Root                    st.Style
+}
 
-	inlineFlexItemStyle = style.S().
-				Padding(0, 1).
-				Background(style.RGB(150, 0, 0))
+var styles = Styles{
+	Header: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(255, 255, 0)),
 
-	columnFlexItemStyle = style.S().
-				Width(style.Auto).
-				Padding(0, 2).
-				Background(style.RGB(180, 80, 0))
+	InlineFlexItem: st.S().
+		Padding(0, 1).
+		Background(st.RGB(150, 0, 0)),
 
-	inlineFlexContainerStyle = style.S().
-					Display(style.DisplayInlineFlex).
-					Gap(0, 1).
-					Padding(0, 1).
-					Border(style.SingleBorder()).
-					Background(style.RGB(0, 80, 150))
+	ColumnFlexItem: st.S().
+		Width(st.Auto).
+		Padding(0, 2).
+		Background(st.RGB(180, 80, 0)),
 
-	inlineFlexWrapperStyle = style.S().Margin(0, 0, 2, 0)
+	InlineFlexContainer: st.S().
+		Display(st.DisplayInlineFlex).
+		Gap(0, 1).
+		Padding(0, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(0, 80, 150)),
 
-	flexRowContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				JustifyContent(style.JustifyBetween).
-				AlignItems(style.AlignCenter).
-				Height(style.Cells(5)).
-				Margin(0, 0, 2, 0).
-				Padding(0, 2).
-				Background(style.RGB(40, 40, 40))
+	InlineFlexWrapper: st.S().
+		Margin(0, 0, 2, 0),
 
-	flexColContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				AlignItems(style.AlignEnd).
-				Gap(1, 0).
-				Width(style.Percent(50)).
-				Margin(0, 0, 2, 0).
-				Padding(1, 2).
-				Background(style.RGB(30, 30, 60))
+	FlexRowContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyBetween).
+		AlignItems(st.AlignCenter).
+		Height(st.Cells(5)).
+		Margin(0, 0, 2, 0).
+		Padding(0, 2).
+		Background(st.RGB(40, 40, 40)),
 
-	reverseItemRedStyle = style.S().
-				Padding(0, 1).
-				Background(style.RGB(200, 0, 0))
+	FlexColContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignEnd).
+		Gap(1, 0).
+		Width(st.Percent(50)).
+		Margin(0, 0, 2, 0).
+		Padding(1, 2).
+		Background(st.RGB(30, 30, 60)),
 
-	reverseItemGreenStyle = style.S().
-				Padding(0, 1).
-				Background(style.RGB(0, 200, 0))
+	ReverseItemRed: st.S().
+		Padding(0, 1).
+		Background(st.RGB(200, 0, 0)),
 
-	reverseItemBlueStyle = style.S().
-				Padding(0, 1).
-				Background(style.RGB(0, 0, 200))
+	ReverseItemGreen: st.S().
+		Padding(0, 1).
+		Background(st.RGB(0, 200, 0)),
 
-	flexRowReverseContainerStyle = style.S().
-					Display(style.DisplayFlex).
-					FlexDirection(style.FlexRowReverse).
-					Gap(0, 2).
-					Margin(0, 0, 2, 0).
-					Padding(0, 2).
-					Background(style.RGB(60, 30, 30))
+	ReverseItemBlue: st.S().
+		Padding(0, 1).
+		Background(st.RGB(0, 0, 200)),
 
-	orderItem1Style = style.S().
-			Flex(1).
-			Order(3).
-			Padding(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(200, 0, 0))
+	FlexRowReverseContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRowReverse).
+		Gap(0, 2).
+		Margin(0, 0, 2, 0).
+		Padding(0, 2).
+		Background(st.RGB(60, 30, 30)),
 
-	orderItem2Style = style.S().
-			Flex(1).
-			Order(1).
-			Padding(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(0, 200, 0))
+	FlexOrderContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		Gap(2).
+		Width(st.Percent(100)).
+		Padding(0, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 60, 30)),
 
-	orderItem3Style = style.S().
-			Flex(1).
-			Order(2).
-			Padding(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(0, 0, 200))
+	FlexWrapContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		FlexWrap(st.FlexWrapOn).
+		Gap(1, 1).
+		Width(st.Percent(100)).
+		Margin(0, 0, 2, 0).
+		Padding(1, 2).
+		Background(st.RGB(80, 30, 80)),
 
-	flexOrderContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				Gap(2).
-				Width(style.Percent(100)).
-				Padding(0, 2).
-				Border(style.SingleBorder()).
-				Background(style.RGB(30, 60, 30))
+	FlexWrapItem: st.S().
+		Padding(0, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(120, 60, 180)),
 
-	flexWrapContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				FlexWrap(style.FlexWrapOn).
-				Gap(1, 1).
-				Width(style.Percent(100)).
-				Margin(0, 0, 2, 0).
-				Padding(1, 2).
-				Background(style.RGB(80, 30, 80))
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		OverflowY(st.OverflowAuto).
+		Padding(1, 2).
+		Background(st.RGB(15, 15, 15)),
+}
 
-	flexWrapItemStyle = style.S().
-				Padding(0, 2).
-				Border(style.SingleBorder()).
-				Background(style.RGB(120, 60, 180))
+func orderedItemStyle(base st.Style, order int) st.Style {
+	return base.
+		Flex(1).
+		Order(order).
+		Border(st.SingleBorder())
+}
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(1, 2).
-			Background(style.RGB(15, 15, 15))
-)
+func rowItemStyle(i int) st.Style {
+	return st.S().
+		Height(st.Cells(1+i%2)).
+		Padding(0, 2).
+		Background(st.RGB(0, 120, 0))
+}
 
 // App constructs the portable Flexbox layout showcase UI tree.
 func App() dom.Element {
-	inlineFlexItems := make([]any, 0, 3)
-	for i := 1; i <= 3; i++ {
-		inlineFlexItems = append(
-			inlineFlexItems,
-			element.Box(fmt.Sprintf("Item %d", i)).Style(inlineFlexItemStyle),
-		)
-	}
-
-	rowFlexItems := make([]any, 0, 4)
-	for i := 1; i <= 4; i++ {
-		rowFlexItems = append(
-			rowFlexItems,
-			element.Box(fmt.Sprintf("Row Item %d", i)).Style(
-				style.S().
-					Height(style.Cells(1+i%2)).
-					Padding(0, 2).
-					Background(style.RGB(0, 120, 0)),
-			),
-		)
-	}
-
-	colFlexItems := make([]any, 0, 3)
-	for i := 1; i <= 3; i++ {
-		colFlexItems = append(
-			colFlexItems,
-			element.Box(
-				fmt.Sprintf("Column Item %d (Stays Right)", i),
-			).Style(columnFlexItemStyle),
-		)
-	}
-
-	return element.Box(
-		element.Box("1. Inline Flex (Shrink-wrap content)").Style(headerStyle),
-		element.Box(
+	return el.Box(styles.Root,
+		el.Box(styles.Header, "1. Inline Flex (Shrink-wrap content)"),
+		el.Box(styles.InlineFlexWrapper,
 			"Text before -> ",
-			element.Box(inlineFlexItems...).Style(inlineFlexContainerStyle),
+			el.Box(styles.InlineFlexContainer,
+				el.Box(styles.InlineFlexItem, "Item 1"),
+				el.Box(styles.InlineFlexItem, "Item 2"),
+				el.Box(styles.InlineFlexItem, "Item 3"),
+			),
 			" <- Text after",
-		).Style(inlineFlexWrapperStyle),
-
-		element.Box(
-			"2. Flex Row (Justify: Space-Between, Align: Center)",
-		).Style(headerStyle),
-		element.Box(rowFlexItems...).Style(flexRowContainerStyle),
-
-		element.Box("3. Flex Column (Align: End)").Style(headerStyle),
-		element.Box(colFlexItems...).Style(flexColContainerStyle),
-
-		element.Box("4. Flex Row Reverse").Style(headerStyle),
-		element.Box(
-			element.Box("Reverse Item 1").Style(reverseItemRedStyle),
-			element.Box("Reverse Item 2").Style(reverseItemGreenStyle),
-			element.Box("Reverse Item 3").Style(reverseItemBlueStyle),
-		).Style(flexRowReverseContainerStyle),
-
-		element.Box("5. Flex Order Property").Style(headerStyle),
-		element.Box(
-			element.Box("First in DOM (Order 3)").Style(orderItem1Style),
-			element.Box("Second in DOM (Order 1)").Style(orderItem2Style),
-			element.Box("Third in DOM (Order 2)").Style(orderItem3Style),
-		).Style(flexOrderContainerStyle),
-
-		element.Box(
-			"6. Flex Wrap (Wrap items onto multiple lines)",
-		).Style(headerStyle),
-		element.Box(
-			element.Box("Long Item 1").Style(flexWrapItemStyle),
-			element.Box("Long Item 2").Style(flexWrapItemStyle),
-			element.Box("Long Item 3").Style(flexWrapItemStyle),
-			element.Box("Long Item 4").Style(flexWrapItemStyle),
-			element.Box("Long Item 5").Style(flexWrapItemStyle),
-			element.Box("Long Item 6").Style(flexWrapItemStyle),
-		).Style(flexWrapContainerStyle),
-	).Style(rootStyle)
+		),
+		el.Box(styles.Header, "2. Flex Row (Justify: Space-Between, Align: Center)"),
+		el.Box(styles.FlexRowContainer,
+			el.Box(rowItemStyle(1), "Row Item 1"),
+			el.Box(rowItemStyle(2), "Row Item 2"),
+			el.Box(rowItemStyle(3), "Row Item 3"),
+			el.Box(rowItemStyle(4), "Row Item 4"),
+		),
+		el.Box(styles.Header, "3. Flex Column (Align: End)"),
+		el.Box(styles.FlexColContainer,
+			el.Box(styles.ColumnFlexItem, "Column Item 1 (Stays Right)"),
+			el.Box(styles.ColumnFlexItem, "Column Item 2 (Stays Right)"),
+			el.Box(styles.ColumnFlexItem, "Column Item 3 (Stays Right)"),
+		),
+		el.Box(styles.Header, "4. Flex Row Reverse"),
+		el.Box(styles.FlexRowReverseContainer,
+			el.Box(styles.ReverseItemRed, "Reverse Item 1"),
+			el.Box(styles.ReverseItemGreen, "Reverse Item 2"),
+			el.Box(styles.ReverseItemBlue, "Reverse Item 3"),
+		),
+		el.Box(styles.Header, "5. Flex Order Property"),
+		el.Box(styles.FlexOrderContainer,
+			el.Box(orderedItemStyle(styles.ReverseItemRed, 3), "First in DOM (Order 3)"),
+			el.Box(orderedItemStyle(styles.ReverseItemGreen, 1), "Second in DOM (Order 1)"),
+			el.Box(orderedItemStyle(styles.ReverseItemBlue, 2), "Third in DOM (Order 2)"),
+		),
+		el.Box(styles.Header, "6. Flex Wrap (Wrap items onto multiple lines)"),
+		el.Box(styles.FlexWrapContainer,
+			el.Box(styles.FlexWrapItem, "Long Item 1"),
+			el.Box(styles.FlexWrapItem, "Long Item 2"),
+			el.Box(styles.FlexWrapItem, "Long Item 3"),
+			el.Box(styles.FlexWrapItem, "Long Item 4"),
+			el.Box(styles.FlexWrapItem, "Long Item 5"),
+			el.Box(styles.FlexWrapItem, "Long Item 6"),
+		),
+	)
 }
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	if os.Getenv("AUTO_CLOSE") == "1" {
-		timer := time.AfterFunc(5*time.Second, eng.Stop)
-		eng.OnStop(func() { timer.Stop() })
-	}
-
-	eng.Mount(App())
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(), demoutil.H("q / Ctrl+C", "quit")))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

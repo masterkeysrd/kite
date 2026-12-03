@@ -6,113 +6,128 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	focusStyle = style.S().Focus(
-		style.S().Foreground(style.RGB(255, 215, 0)),
+type Styles struct {
+	Root            st.Style
+	Focus           st.Style
+	Checkbox        st.Style
+	Title           st.Style
+	CheckboxLabel   st.Style
+	CheckboxStatus  st.Style
+	CheckboxRow     st.Style
+	RadioGroupLabel st.Style
+	RadioGroup      st.Style
+	RadioStatus     st.Style
+	ContentWrapper  st.Style
+}
+
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(15, 15, 15)),
+
+	Focus: st.S().
+		Focus(st.S().
+			Foreground(st.RGB(255, 215, 0))),
+
+	Checkbox: st.S().
+		Focus(st.S().
+			Foreground(st.RGB(255, 215, 0))).
+		Margin(0, 1, 0, 0),
+
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+
+	CheckboxLabel: st.S().
+		Margin(0, 1, 0, 0).
+		Bold(true),
+
+	CheckboxStatus: st.S().
+		Foreground(st.RGB(100, 200, 255)),
+
+	CheckboxRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Margin(0, 0, 2, 0),
+
+	RadioGroupLabel: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true),
+
+	RadioGroup: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn),
+
+	RadioStatus: st.S().
+		Margin(1, 0, 0, 0).
+		Foreground(st.RGB(100, 255, 100)),
+
+	ContentWrapper: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignStart).
+		Width(st.Percent(80)).
+		Height(st.Percent(80)).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 30, 30)),
+}
+
+func App() dom.Element {
+	var (
+		cb          *el.CheckboxElement
+		cbStatus    *el.BoxElement
+		rg          *el.RadioGroupElement
+		radioStatus *el.BoxElement
 	)
 
-	checkboxStyle  = focusStyle.Margin(0, 1, 0, 0)
-	radioItemStyle = style.S()
+	root := el.Box(styles.Root,
+		el.Box(styles.ContentWrapper,
+			el.Box(styles.Title, "Checkbox and Radio Components"),
+			el.Label(styles.CheckboxRow,
+				el.Span(styles.CheckboxLabel, "Checkbox:"),
+				el.Checkbox(false).Style(styles.Checkbox).Ref(&cb),
+				el.Box(styles.CheckboxStatus, "Unchecked").Ref(&cbStatus),
+			),
+			el.Box(styles.RadioGroupLabel, "Radio Group:"),
+			el.RadioGroup(styles.RadioGroup,
+				el.Label(el.Radio("option1").Style(styles.Focus), " Option 1"),
+				el.Label(el.Radio("option2").Style(styles.Focus), " Option 2"),
+				el.Label(el.Radio("option3").Style(styles.Focus), " Option 3"),
+			).Ref(&rg),
+			el.Box(styles.RadioStatus, "None selected").Ref(&radioStatus),
+		),
+	)
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
-
-	checkboxLabelStyle = style.S().
-				Margin(0, 1, 0, 0).
-				Bold(true)
-
-	checkboxStatusStyle = style.S().Foreground(style.RGB(100, 200, 255))
-
-	checkboxRowStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Margin(0, 0, 2, 0)
-
-	radioGroupLabelStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Bold(true)
-
-	radioStatusStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Foreground(style.RGB(100, 255, 100))
-
-	contentWrapperStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				JustifyContent(style.JustifyCenter).
-				AlignItems(style.AlignStart).
-				Width(style.Percent(80)).
-				Height(style.Percent(80)).
-				Padding(1, 2).
-				Border(style.SingleBorder()).
-				Background(style.RGB(30, 30, 30))
-
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(15, 15, 15))
-)
-
-// App constructs the portable checkbox and radio group demo UI tree.
-func App() dom.Element {
-	cbStatus := element.Text("Unchecked")
-	cb := element.Checkbox(false).Style(checkboxStyle)
 	cb.OnChange(func(checked bool) {
 		if checked {
-			cbStatus.SetData("Checked")
+			cbStatus.SetText("Checked")
 			return
 		}
-		cbStatus.SetData("Unchecked")
+		cbStatus.SetText("Unchecked")
 	})
 
-	radioStatus := element.Text("None selected")
-	rg := element.RadioGroup(
-		element.Box(
-			element.Radio("option1").Style(focusStyle),
-			element.Span(" Option 1"),
-		).Style(radioItemStyle),
-		element.Box(
-			element.Radio("option2").Style(focusStyle),
-			element.Span(" Option 2"),
-		).Style(radioItemStyle),
-		element.Box(
-			element.Radio("option3").Style(focusStyle),
-			element.Span(" Option 3"),
-		).Style(radioItemStyle),
-	).OnChange(func(val string) {
-		radioStatus.SetData(fmt.Sprintf("Selected: %s", val))
+	rg.OnChange(func(val string) {
+		radioStatus.SetText("Selected: " + val)
 	})
 
-	return element.Box(
-		element.Box(
-			element.Box("Checkbox and Radio Components").Style(titleStyle),
-
-			element.Box(
-				element.Box("Checkbox:").Style(checkboxLabelStyle),
-				cb,
-				element.Box(cbStatus).Style(checkboxStatusStyle),
-			).Style(checkboxRowStyle),
-
-			element.Box("Radio Group:").Style(radioGroupLabelStyle),
-			rg,
-			element.Box(radioStatus).Style(radioStatusStyle),
-		).Style(contentWrapperStyle),
-	).Style(rootStyle)
+	return root
 }
 
 func main() {
@@ -124,27 +139,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		demoutil.ExitBar(
-			demoutil.H("Click / Space", "toggle or select"),
-			demoutil.H("Tab", "focus"),
-			demoutil.H("Arrows", "select radio"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(15, 15, 15)),
-	)
-
-	eng.Mount(root)
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Click / Space", "toggle or select"),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("Arrows", "select radio"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

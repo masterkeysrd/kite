@@ -7,43 +7,73 @@ import (
 	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	btnStyle = style.S().
-			Margin(0, 1).
-			Padding(0, 1).
-			Background(style.RGB(70, 70, 90)).
-			Foreground(color.White)
+type Styles struct {
+	Btn          st.Style
+	AppContainer st.Style
+	AppTitle     st.Style
+	ButtonRow    st.Style
+	ProviderBox  st.Style
+}
 
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Padding(1, 2).
-				Background(style.RGB(15, 15, 20))
+var styles = Styles{
+	Btn: st.S().
+		Margin(0, 1).
+		Padding(0, 1).
+		Background(st.RGB(70, 70, 90)).
+		Foreground(color.White),
 
-	appTitleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(255, 200, 50)).
-			Bold(true)
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Padding(1, 2).
+		Background(st.RGB(15, 15, 20)),
 
-	buttonRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			Margin(0, 0, 1, 0)
+	AppTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(255, 200, 50)).
+		Bold(true),
 
-	providerBoxStyle = style.S().
-				Margin(1, 0).
-				Padding(1, 1).
-				Border(style.SingleBorder())
-)
+	ButtonRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		Margin(0, 0, 1, 0),
+
+	ProviderBox: st.S().
+		Margin(1, 0).
+		Padding(1, 1).
+		Border(st.SingleBorder()),
+}
+
+func getThemeStyle(theme Theme) st.Style {
+	var bg, fg color.Color
+	switch theme {
+	case ThemeDark:
+		bg = st.RGB(25, 25, 30)
+		fg = st.RGB(240, 240, 245)
+	case ThemeBlue:
+		bg = st.RGB(15, 35, 75)
+		fg = st.RGB(210, 230, 255)
+	default: // ThemeLight
+		bg = st.RGB(245, 245, 245)
+		fg = st.RGB(30, 30, 35)
+	}
+
+	return st.S().
+		Margin(1, 0).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(bg).
+		Foreground(fg)
+}
 
 type Theme string
 
@@ -53,59 +83,31 @@ const (
 	ThemeBlue  Theme = "blue"
 )
 
-var ThemeContext = kitex.CreateContext(ThemeLight)
+var ThemeContext = kx.CreateContext(ThemeLight)
 
-// themeColors maps a theme to visual styles
-func getThemeStyle(theme Theme) style.Style {
-	var bg, fg color.Color
-	switch theme {
-	case ThemeDark:
-		bg = style.RGB(25, 25, 30)
-		fg = style.RGB(240, 240, 245)
-	case ThemeBlue:
-		bg = style.RGB(15, 35, 75)
-		fg = style.RGB(210, 230, 255)
-	default: // ThemeLight
-		bg = style.RGB(245, 245, 245)
-		fg = style.RGB(30, 30, 35)
-	}
-
-	return style.S().
-		Margin(1, 0).
-		Padding(1, 2).
-		Border(style.SingleBorder()).
-		Background(bg).
-		Foreground(fg)
-}
-
-// ConsumerComponent consumes ThemeContext and displays itself accordingly.
-var ConsumerComponent = kitex.FC("ConsumerComponent", func(_ kitex.NoProps) kitex.Node {
-	theme := kitex.UseContext(ThemeContext)
+var ConsumerComponent = kx.FC("ConsumerComponent", func(_ kx.NoProps) kx.Node {
+	theme := kx.UseContext(ThemeContext)
 	themeStyle := getThemeStyle(theme)
 
-	return kitex.Box.Style(
-		themeStyle,
-		kitex.Textf("Consumer (Current Theme: %s)", theme),
+	return kx.Box.Style(themeStyle,
+		kx.Textf("Consumer (Current Theme: %s)", theme),
 	)
 })
 
-// DefaultConsumer does not sit under any Provider and shows default value.
-var DefaultConsumer = kitex.FC("DefaultConsumer", func(_ kitex.NoProps) kitex.Node {
-	theme := kitex.UseContext(ThemeContext)
+var DefaultConsumer = kx.FC("DefaultConsumer", func(_ kx.NoProps) kx.Node {
+	theme := kx.UseContext(ThemeContext)
 	themeStyle := getThemeStyle(theme)
-	// Override margin/title styles
-	themeStyle = themeStyle.Border(style.DoubleBorder())
 
-	return kitex.Box.Style(
-		themeStyle,
-		kitex.Textf("Default Consumer - Outside Provider (Theme: %s)", theme),
+	themeStyle = themeStyle.Border(st.DoubleBorder())
+
+	return kx.Box.Style(themeStyle,
+		kx.Textf("Default Consumer - Outside Provider (Theme: %s)", theme),
 	)
 })
 
-// App root component
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	outerTheme, setOuterTheme := kitex.UseState(ThemeDark)
-	innerTheme, setInnerTheme := kitex.UseState(ThemeBlue)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	outerTheme, setOuterTheme := kx.UseState(ThemeDark)
+	innerTheme, setInnerTheme := kx.UseState(ThemeBlue)
 
 	toggleOuter := func() {
 		switch outerTheme() {
@@ -129,47 +131,37 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return kitex.Box.Style(
-		appContainerStyle,
-		// Title
-		kitex.Box.Style(appTitleStyle, kitex.Text("⚛️ Kitex Context System Demo")),
+	return kx.Box.Style(styles.AppContainer,
 
-		// Top Actions
-		kitex.Box.Style(
-			buttonRowStyle,
-			kitex.Button(kitex.ButtonProps{
+		kx.Box.Style(styles.AppTitle, kx.Text("⚛️ Kitex Context System Demo")),
+
+		kx.Box.Style(styles.ButtonRow,
+			kx.Button(kx.ButtonProps{
 				OnPress: toggleOuter,
-				Style:   btnStyle,
-			}, kitex.Text("Toggle Outer Theme")),
+				Style:   styles.Btn,
+			}, kx.Text("Toggle Outer Theme")),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				OnPress: toggleInner,
-				Style:   btnStyle,
-			}, kitex.Text("Toggle Inner Theme")),
+				Style:   styles.Btn,
+			}, kx.Text("Toggle Inner Theme")),
 		),
 
-		// Default consumer (outside any provider)
 		DefaultConsumer(),
 
-		// Theme Provider (Outer)
 		ThemeContext.Provider(outerTheme(),
-			kitex.Box.Style(
-				providerBoxStyle,
-				kitex.Textf("Outer Provider (Providing: %s)", outerTheme()),
+			kx.Box.Style(styles.ProviderBox,
+				kx.Textf("Outer Provider (Providing: %s)", outerTheme()),
 
-				// Outer Consumer
 				ConsumerComponent(),
 
-				// Nested Theme Provider (Inner)
 				ThemeContext.Provider(innerTheme(),
-					kitex.Box.Style(
-						providerBoxStyle,
-						kitex.Textf(
+					kx.Box.Style(styles.ProviderBox,
+						kx.Textf(
 							"Nested Inner Provider (Providing: %s)",
 							innerTheme(),
 						),
 
-						// Inner Consumer
 						ConsumerComponent(),
 					),
 				),
@@ -187,22 +179,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")

@@ -6,83 +6,86 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				JustifyContent(style.JustifyCenter).
-				AlignItems(style.AlignCenter).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Background(style.RGB(20, 20, 20))
+type Styles struct {
+	AppContainer st.Style
+	Card         st.Style
+	Title        st.Style
+	LastKeyBox   st.Style
+}
 
-	cardStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Gap(1)
+var styles = Styles{
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(20, 20, 20)),
 
-	titleStyle = style.S().
-			Foreground(style.RGB(90, 140, 255)).
-			Bold(true)
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter).
+		Gap(1),
 
-	lastKeyBoxStyle = style.S().
-			Margin(1, 0).
-			Padding(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(30, 30, 40))
-)
+	Title: st.S().
+		Foreground(st.RGB(90, 140, 255)).
+		Bold(true),
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	buttonRef := kitex.UseRef[dom.Element](nil)
-	isFocused := kitex.UseFocus(buttonRef)
-	getLastKey, setLastKey := kitex.UseState("None")
+	LastKeyBox: st.S().
+		Margin(1, 0).
+		Padding(0, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 30, 40)),
+}
 
-	// UseKeyboard for global shortcuts and interactivity
-	kitex.UseKeyboard(func(e event.KeyEvent) {
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	buttonRef := kx.UseRef[dom.Element](nil)
+	isFocused := kx.UseFocus(buttonRef)
+	getLastKey, setLastKey := kx.UseState("None")
+
+	kx.UseKeyboard(func(e event.KeyEvent) {
 		setLastKey(e.Text)
 	})
 
-	borderColor := style.RGB(0, 255, 0) // Green
+	borderColor := st.RGB(0, 255, 0)
 	if isFocused {
-		borderColor = style.RGB(255, 0, 0) // Red
+		borderColor = st.RGB(255, 0, 0)
 	}
 
-	return kitex.Box.Style(
-		appContainerStyle,
-		kitex.Box.Style(
-			cardStyle,
-			kitex.Span.Style(
-				titleStyle,
-				kitex.Text("⚡ Kitex Convenience Hooks Demo ⚡"),
+	return kx.Box.Style(
+		styles.AppContainer,
+		kx.Box.Style(styles.Card,
+			kx.Span.Style(styles.Title,
+				kx.Text("⚡ Kitex Convenience Hooks Demo ⚡"),
 			),
-			kitex.Text("Press any key to update · [Tab] toggles focus."),
+			kx.Text("Press any key to update · [Tab] toggles focus."),
 
-			kitex.Box.Style(
-				lastKeyBoxStyle,
-				kitex.Textf("Last key: %s", getLastKey()),
+			kx.Box.Style(styles.LastKeyBox,
+				kx.Textf("Last key: %s", getLastKey()),
 			),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				Ref: buttonRef,
-				Style: style.S().
-					Width(style.Cells(25)).
-					Height(style.Cells(3)).
+				Style: st.S().
+					Width(st.Cells(25)).
+					Height(st.Cells(3)).
 					Padding(0, 1).
-					Border(style.SingleBorder().Color(borderColor)).
-					Background(style.RGB(40, 40, 40)),
-			}, kitex.Textf("Focused: %v", isFocused)),
+					Border(st.SingleBorder().Color(borderColor)).
+					Background(st.RGB(40, 40, 40)),
+			}, kx.Textf("Focused: %v", isFocused)),
 		),
 	)
 })
@@ -96,23 +99,14 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Esc / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("q / Esc / Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c", "esc")

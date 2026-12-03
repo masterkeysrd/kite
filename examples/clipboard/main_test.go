@@ -2,24 +2,39 @@ package main
 
 import (
 	"testing"
-	"time"
+
+	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/testenv"
 )
 
-func TestClipboardExample_StartStop(t *testing.T) {
-	errCh := make(chan error, 1)
-	go func() {
-		// We can't call main() directly because it uses uv.New() which might fail in headless CI
-		// But we can test the engine startup part by simulating what runWithBackend would do
-		// if we had refactored main into it. Since I wrote main directly, I'll just
-		// verify it compiles.
-		errCh <- nil
-	}()
+func TestClipboardListenersFollowApp(t *testing.T) {
+	env := testenv.New(t, 80, 24)
+	defer env.Close()
 
-	select {
-	case err := <-errCh:
-		if err != nil {
-			t.Errorf("app exited with error: %v", err)
-		}
-	case <-time.After(100 * time.Millisecond):
-	}
+	root := App()
+	shell := element.Box(root)
+	env.Mount(shell)
+	status := env.GetByText(t, "Ready. Try selecting text and pressing Ctrl+C.")
+
+	copyEvent := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
+	copyEvent.SetText("hello")
+	shell.DispatchEvent(copyEvent)
+	testenv.Expect(t, status).ToHaveTextContent(`Copied: "hello"`)
+
+	pasteEvent := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+	pasteEvent.SetText("world")
+	shell.DispatchEvent(pasteEvent)
+	testenv.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+
+	shell.RemoveChild(root)
+	shell.DispatchEvent(copyEvent)
+	testenv.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	pasteEvent.SetText("detached")
+	shell.DispatchEvent(pasteEvent)
+	testenv.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+
+	shell.AppendChild(root)
+	shell.DispatchEvent(pasteEvent)
+	testenv.Expect(t, status).ToHaveTextContent(`Pasted Text: "detached"`)
 }

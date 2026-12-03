@@ -7,138 +7,109 @@ import (
 	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	selectDropdownStyle = style.S().Width(style.Cells(25))
+type Styles struct {
+	Dropdown       st.Style
+	Title          st.Style
+	PickLabel      st.Style
+	PickerRow      st.Style
+	SelectedStatus st.Style
+	StatusRow      st.Style
+	Card           st.Style
+	Root           st.Style
+}
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Background(style.RGB(60, 60, 120)).
-			Foreground(color.White).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+var styles = Styles{
+	Dropdown: st.S().
+		Width(st.Cells(25)),
 
-	pickLabelStyle = style.S().Bold(true)
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Background(st.RGB(60, 60, 120)).
+		Foreground(color.White).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	pickerRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			AlignItems(style.AlignCenter).
-			Gap(0, 1).
-			Margin(1, 0, 2, 0)
+	PickLabel: st.S().
+		Bold(true),
 
-	selectedStatusStyle = style.S().
-				Foreground(style.RGB(100, 255, 100)).
-				Bold(true)
+	PickerRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Gap(0, 1).
+		Margin(1, 0, 2, 0),
 
-	statusRowStyle = style.S().
-			Margin(0, 0, 2, 0).
-			Border(
-			style.SingleBorder().
+	SelectedStatus: st.S().
+		Foreground(st.RGB(100, 255, 100)).
+		Bold(true),
+
+	StatusRow: st.S().
+		Margin(0, 0, 2, 0).
+		Border(
+			st.SingleBorder().
 				Left(false).
 				Right(false).
 				Top(false).
-				Color(style.RGB(50, 50, 50)),
-		)
+				Color(st.RGB(50, 50, 50)),
+		),
 
-	cardContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				JustifyContent(style.JustifyStart).
-				AlignItems(style.AlignStart).
-				Width(style.Cells(50)).
-				Height(style.Auto).
-				Padding(1, 3).
-				Border(style.SingleBorder().Color(style.RGB(100, 100, 100))).
-				Background(style.RGB(30, 30, 30))
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyStart).
+		AlignItems(st.AlignStart).
+		Width(st.Cells(50)).
+		Height(st.Auto).
+		Padding(1, 3).
+		Border(st.SingleBorder().Color(st.RGB(100, 100, 100))).
+		Background(st.RGB(30, 30, 30)),
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(15, 15, 20))
-)
+	Root: st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(15, 15, 20)),
+}
 
-// App constructs the portable select dropdown demo UI tree.
 func App() dom.Element {
-	statusText := element.Text("(none)")
+	var (
+		sel    *el.SelectElement
+		status *el.SpanElement
+	)
 
-	sel := element.Select(
-		element.Option("Go", "go"),
-		element.Option("Rust", "rust"),
-		element.Option("C++", "cpp"),
-		element.Option("Zig", "zig"),
-		element.Option("Python", "python"),
-		element.Option("TypeScript", "ts"),
-	).OnChange(func(val string) {
-		statusText.SetData(val)
-	}).Style(selectDropdownStyle)
+	root := el.Box(styles.Root,
+		el.Box(styles.Card,
+			el.Box(styles.Title, "Select Component Demo"),
+			el.Box(styles.PickerRow,
+				el.Span(styles.PickLabel, "Pick a language:"),
+				el.Select(styles.Dropdown,
+					el.Option("Go", "go"),
+					el.Option("Rust", "rust"),
+					el.Option("C++", "cpp"),
+					el.Option("Zig", "zig"),
+					el.Option("Python", "python"),
+					el.Option("TypeScript", "ts"),
+				).Ref(&sel),
+			),
+			el.Box(styles.StatusRow,
+				"Selected: ",
+				el.Span(styles.SelectedStatus, "(none)").Ref(&status),
+			),
+		),
+	)
 
-	root := element.Box(
-		element.Box(
-			element.Box("Select Component Demo").Style(titleStyle),
-
-			element.Box(
-				element.Span("Pick a language: ").Style(pickLabelStyle),
-				sel,
-			).Style(pickerRowStyle),
-
-			element.Box(
-				element.Span("Selected: "),
-				element.Span(statusText).Style(selectedStatusStyle),
-			).Style(statusRowStyle),
-		).Style(cardContainerStyle),
-	).Style(rootStyle)
-
-	var focusSub, blurSub event.Subscription
-
-	// Highlight the focused select option by capturing focus/blur on the document.
-	root.OnConnect(func() {
-		doc := root.OwnerDocument()
-		if doc == nil {
-			return
-		}
-
-		focusSub = doc.AddEventListener(event.EventFocus, func(e event.Event) {
-			btn, ok := e.Target().(*element.ButtonElement)
-			if !ok || btn.Class() != "select-option" {
-				return
-			}
-			s := btn.RawStyle().Foreground(style.RGB(255, 215, 0))
-			btn.Style(s)
-		}, event.Capture())
-
-		blurSub = doc.AddEventListener(event.EventBlur, func(e event.Event) {
-			btn, ok := e.Target().(*element.ButtonElement)
-			if !ok || btn.Class() != "select-option" {
-				return
-			}
-			s := btn.RawStyle().Foreground(style.TerminalDefault)
-			btn.Style(s)
-		}, event.Capture())
-	})
-
-	root.OnDisconnect(func() {
-		if focusSub != nil {
-			focusSub.Cancel()
-			focusSub = nil
-		}
-		if blurSub != nil {
-			blurSub.Cancel()
-			blurSub = nil
-		}
-	})
+	sel.OnChange(func(value string) { status.SetText(value) })
 
 	return root
 }
@@ -152,28 +123,15 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		demoutil.ExitBar(
-			demoutil.H("Click / Space / Enter", "toggle"),
-			demoutil.H("Arrows", "navigate"),
-			demoutil.H("Enter", "select"),
-			demoutil.H("Esc / click outside", "close"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(15, 15, 20)),
-	)
-
-	eng.Mount(root)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Click / Space / Enter", "toggle"),
+		demoutil.H("Arrows", "navigate"),
+		demoutil.H("Enter", "select"),
+		demoutil.H("Esc / click outside", "close"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

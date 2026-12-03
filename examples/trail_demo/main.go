@@ -8,17 +8,87 @@ import (
 	"strings"
 	"time"
 
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/trail"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
+
+type Styles struct {
+	CenteredRow  st.Style
+	Success      st.Style
+	StepName     st.Style
+	Detail       st.Style
+	Summary      st.Style
+	Row          st.Style
+	SummaryText  st.Style
+	Muted        st.Style
+	Paused       st.Style
+	Active       st.Style
+	Highlight    st.Style
+	DetailIndent st.Style
+	ProgressBar  st.Style
+	Percentage   st.Style
+}
+
+var styles = Styles{
+	CenteredRow: st.S().
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter),
+
+	Success: st.S().
+		Foreground(colorGreen).
+		Bold(true),
+
+	StepName: st.S().
+		Foreground(colorWhite).
+		Bold(true),
+
+	Detail: st.S().
+		Foreground(colorGray),
+
+	Summary: st.S().
+		Margin(1, 0, 0, 0).
+		Padding(1, 2).
+		Border(st.RoundedBorder().Color(colorSummaryBrd)).
+		Background(colorBg),
+
+	Row: st.S().
+		FlexDirection(st.FlexRow),
+
+	SummaryText: st.S().
+		Foreground(colorDimWhite),
+
+	Muted: st.S().
+		Foreground(colorDim),
+
+	Paused: st.S().
+		Margin(0, 0, 0, 1).
+		Foreground(colorAmber).
+		Bold(true),
+
+	Active: st.S().
+		Margin(1, 0, 0, 0).
+		Padding(0, 1).
+		Border(st.RoundedBorder().Color(colorBorder)).
+		Background(colorBg),
+
+	Highlight: st.S().
+		Foreground(colorCyan).
+		Bold(true),
+
+	DetailIndent: st.S().
+		Margin(0, 0, 0, 2),
+
+	ProgressBar: st.S().
+		Foreground(colorCyan),
+
+	Percentage: st.S().
+		Margin(0, 0, 0, 1).
+		Foreground(colorWhite).
+		Bold(true),
+}
 
 // BuildStep represents a single step in our simulated deployment pipeline.
 type BuildStep struct {
@@ -43,16 +113,16 @@ var deploymentSteps = []BuildStep{
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 var (
-	colorGreen      = style.RGB(50, 205, 50)
-	colorCyan       = style.RGB(80, 200, 255)
-	colorAmber      = style.RGB(255, 190, 60)
-	colorWhite      = style.RGB(245, 245, 250)
-	colorDimWhite   = style.RGB(200, 205, 215)
-	colorGray       = style.RGB(130, 135, 150)
-	colorDim        = style.RGB(90, 95, 110)
-	colorBorder     = style.RGB(60, 90, 160)
-	colorSummaryBrd = style.RGB(50, 180, 80)
-	colorBg         = style.RGB(18, 20, 28)
+	colorGreen      = st.RGB(50, 205, 50)
+	colorCyan       = st.RGB(80, 200, 255)
+	colorAmber      = st.RGB(255, 190, 60)
+	colorWhite      = st.RGB(245, 245, 250)
+	colorDimWhite   = st.RGB(200, 205, 215)
+	colorGray       = st.RGB(130, 135, 150)
+	colorDim        = st.RGB(90, 95, 110)
+	colorBorder     = st.RGB(60, 90, 160)
+	colorSummaryBrd = st.RGB(50, 180, 80)
+	colorBg         = st.RGB(18, 20, 28)
 )
 
 func renderProgressBar(completed, total, barWidth int) string {
@@ -68,16 +138,16 @@ func renderProgressBar(completed, total, barWidth int) string {
 }
 
 // App is the root functional component for the trail demo.
-var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
+var App = kx.FC("TrailDemoApp", func(_ kx.NoProps) kx.Node {
 	app := trail.UseApp()
 
-	completed, setCompleted := kitex.UseState([]BuildStep(nil))
-	stepIdx, setStepIdx := kitex.UseState(0)
-	spinnerIdx, setSpinnerIdx := kitex.UseState(0)
-	stepTicks, setStepTicks := kitex.UseState(0)
-	paused, setPaused := kitex.UseState(false)
-	done, setDone := kitex.UseState(false)
-	exitDelay, setExitDelay := kitex.UseState(0)
+	completed, setCompleted := kx.UseState([]BuildStep(nil))
+	stepIdx, setStepIdx := kx.UseState(0)
+	spinnerIdx, setSpinnerIdx := kx.UseState(0)
+	stepTicks, setStepTicks := kx.UseState(0)
+	paused, setPaused := kx.UseState(false)
+	done, setDone := kx.UseState(false)
+	exitDelay, setExitDelay := kx.UseState(0)
 
 	// Keyboard controls:
 	// 'q' or 'Esc' -> exit immediately
@@ -94,8 +164,8 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 		}
 	})
 
-	// Timer effect: kitex.UseInterval to tick spinner and advance steps.
-	kitex.UseInterval(func() {
+	// Timer effect: kx.UseInterval to tick spinner and advance steps.
+	kx.UseInterval(func() {
 		if done() {
 			currDelay := exitDelay() + 1
 			setExitDelay(currDelay)
@@ -138,79 +208,52 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 	}, 80*time.Millisecond)
 
 	// Static logs: Permanently flush completed tasks above into terminal scrollback
-	staticLogs := trail.Static(completed(), func(item BuildStep, index int) kitex.Node {
-		return kitex.Box.Style(
-			style.S().
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter),
-			kitex.Span.Style(
-				style.S().
-					Foreground(colorGreen).
-					Bold(true),
-				kitex.Text("✔ "),
+	staticLogs := trail.Static(completed(), func(item BuildStep, index int) kx.Node {
+		return kx.Box.Style(styles.CenteredRow,
+			kx.Span.Style(styles.Success,
+				kx.Text("✔ "),
 			),
-			kitex.Span.Style(
-				style.S().
-					Foreground(colorWhite).
-					Bold(true),
-				kitex.Text(item.Name),
+			kx.Span.Style(styles.StepName,
+				kx.Text(item.Name),
 			),
-			kitex.Span.Style(
-				style.S().Foreground(colorGray),
-				kitex.Textf(" (%s)", item.Duration),
+			kx.Span.Style(styles.Detail,
+				kx.Textf(" (%s)", item.Duration),
 			),
 		)
 	})
 
 	// Final summary box rendered upon completion
 	if done() {
-		summaryBox := kitex.Box.Style(
-			style.S().
-				Margin(1, 0, 0, 0).
-				Padding(1, 2).
-				Border(style.RoundedBorder().Color(colorSummaryBrd)).
-				Background(colorBg),
-			kitex.Box.Style(
-				style.S().
-					FlexDirection(style.FlexRow).
-					AlignItems(style.AlignCenter),
-				kitex.Span.Style(
-					style.S().
-						Foreground(colorGreen).
-						Bold(true),
-					kitex.Text("🎉 Deployment Pipeline Complete! "),
+		summaryBox := kx.Box.Style(styles.Summary,
+			kx.Box.Style(styles.CenteredRow,
+				kx.Span.Style(styles.Success,
+					kx.Text("🎉 Deployment Pipeline Complete! "),
 				),
-				kitex.Span.Style(
-					style.S().Foreground(colorGray),
-					kitex.Text("(10/10 tasks finished in 3.2s)"),
+				kx.Span.Style(styles.Detail,
+					kx.Text("(10/10 tasks finished in 3.2s)"),
 				),
 			),
 			trail.Newline(1),
-			kitex.Box.Style(
-				style.S().FlexDirection(style.FlexRow),
-				kitex.Span.Style(
-					style.S().Foreground(colorDimWhite),
-					kitex.Text("   Target:  production-cluster (us-east-1)  •  Release: v1.2.0"),
+			kx.Box.Style(styles.Row,
+				kx.Span.Style(
+					styles.SummaryText,
+					kx.Text("   Target:  production-cluster (us-east-1)  •  Release: v1.2.0"),
 				),
 			),
-			kitex.Box.Style(
-				style.S().FlexDirection(style.FlexRow),
-				kitex.Span.Style(
-					style.S().Foreground(colorDimWhite),
-					kitex.Text("   Status:  All health probes passed  •  100% traffic routed"),
+			kx.Box.Style(styles.Row,
+				kx.Span.Style(styles.SummaryText,
+					kx.Text("   Status:  All health probes passed  •  100% traffic routed"),
 				),
 			),
 			trail.Newline(1),
-			kitex.Box.Style(
-				style.S().FlexDirection(style.FlexRow),
-				kitex.Span.Style(
-					style.S().Foreground(colorDim),
-					kitex.Text("   (Execution log flushed above into terminal scrollback)"),
+			kx.Box.Style(styles.Row,
+				kx.Span.Style(styles.Muted,
+					kx.Text("   (Execution log flushed above into terminal scrollback)"),
 				),
 			),
 		)
 
-		return kitex.Fragment(staticLogs, summaryBox)
+		return kx.Fragment(staticLogs, summaryBox)
 	}
 
 	// Active inline status frame rendered during execution
@@ -222,88 +265,52 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 	pct := (completedCount * 100) / totalCount
 	spFrame := spinnerFrames[spinnerIdx()]
 
-	var pauseBadge kitex.Node
+	var pauseBadge kx.Node
 	if paused() {
-		pauseBadge = kitex.Span.Style(
-			style.S().
-				Margin(0, 0, 0, 1).
-				Foreground(colorAmber).
-				Bold(true),
-			kitex.Text("[PAUSED]"),
+		pauseBadge = kx.Span.Style(styles.Paused,
+			kx.Text("[PAUSED]"),
 		)
 	}
 
-	activeBox := kitex.Box.Style(
-		style.S().
-			Margin(1, 0, 0, 0).
-			Padding(0, 1).
-			Border(style.RoundedBorder().Color(colorBorder)).
-			Background(colorBg),
+	activeBox := kx.Box.Style(styles.Active,
 		// Title & Pause indicator line
-		kitex.Box.Style(
-			style.S().
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter),
-			kitex.Span.Style(
-				style.S().
-					Foreground(colorCyan).
-					Bold(true),
-				kitex.Text("⚡ Kite Deploy v1.2.0"),
+		kx.Box.Style(styles.CenteredRow,
+			kx.Span.Style(styles.Highlight,
+				kx.Text("⚡ Kite Deploy v1.2.0"),
 			),
 			pauseBadge,
 			trail.Spacer(),
-			kitex.Span.Style(
-				style.S().Foreground(colorDim),
-				kitex.Textf("%d/%d steps", completedCount, totalCount),
+			kx.Span.Style(styles.Muted,
+				kx.Textf("%d/%d steps", completedCount, totalCount),
 			),
 		),
 		trail.Newline(1),
 		// Current active step with animated spinner
-		kitex.Box.Style(
-			style.S().
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter),
-			kitex.Span.Style(
-				style.S().
-					Foreground(colorCyan).
-					Bold(true),
-				kitex.Text(spFrame+" "),
+		kx.Box.Style(styles.CenteredRow,
+			kx.Span.Style(styles.Highlight,
+				kx.Text(spFrame+" "),
 			),
-			kitex.Span.Style(
-				style.S().
-					Foreground(colorWhite).
-					Bold(true),
-				kitex.Textf("Step %d/%d: %s...", stepIndex+1, totalCount, currStep.Name),
+			kx.Span.Style(styles.StepName,
+				kx.Textf("Step %d/%d: %s...", stepIndex+1, totalCount, currStep.Name),
 			),
 		),
 		// Step detail subtitle
-		kitex.Box.Style(
-			style.S().Margin(0, 0, 0, 2),
-			kitex.Span.Style(
-				style.S().Foreground(colorGray),
-				kitex.Text("└─ "+currStep.Details),
+		kx.Box.Style(styles.DetailIndent,
+			kx.Span.Style(styles.Detail,
+				kx.Text("└─ "+currStep.Details),
 			),
 		),
 		trail.Newline(1),
 		// Progress bar & percentage
-		kitex.Box.Style(
-			style.S().
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter),
-			kitex.Span.Style(
-				style.S().Foreground(colorDimWhite),
-				kitex.Text("Progress: "),
+		kx.Box.Style(styles.CenteredRow,
+			kx.Span.Style(styles.SummaryText,
+				kx.Text("Progress: "),
 			),
-			kitex.Span.Style(
-				style.S().Foreground(colorCyan),
-				kitex.Text("["+bar+"]"),
+			kx.Span.Style(styles.ProgressBar,
+				kx.Text("["+bar+"]"),
 			),
-			kitex.Span.Style(
-				style.S().
-					Margin(0, 0, 0, 1).
-					Foreground(colorWhite).
-					Bold(true),
-				kitex.Textf("%3d%%", pct),
+			kx.Span.Style(styles.Percentage,
+				kx.Textf("%3d%%", pct),
 			),
 		),
 		trail.Newline(1),
@@ -314,37 +321,14 @@ var App = kitex.FC("TrailDemoApp", func(_ kitex.NoProps) kitex.Node {
 		),
 	)
 
-	return kitex.Fragment(staticLogs, activeBox)
+	return kx.Fragment(staticLogs, activeBox)
 })
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	b, err := uv.New()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-
-	eng := engine.New(b, engine.Options{Inline: true})
-
-	kitex.EnableDevMode = true
-	container := element.Box().Style(style.S())
-	eng.Mount(container)
-	inst := trail.Attach(eng, container)
-	kitex.Render(inst.Root(App()), container)
-
-	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
-	defer cancel()
-
-	insp, err := devtools.Install(eng, devtools.Options{})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-	kitexdt.Register(insp)
-
-	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	kx.EnableDevMode = true
+	if err := trail.Run(context.Background(), App()); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
 }

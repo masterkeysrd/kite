@@ -6,37 +6,127 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	fieldRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Margin(0, 0, 1, 0)
+type Styles struct {
+	FieldRow       st.Style
+	RolesContainer st.Style
+	ButtonRow      st.Style
+	Root           st.Style
+	Card           st.Style
+	Title          st.Style
+	Label          st.Style
+	Input          st.Style
+	RoleButton     st.Style
+	LastRoleButton st.Style
+	Submit         st.Style
+	Reset          st.Style
+	Preview        st.Style
+	PreviewTitle   st.Style
+	Success        st.Style
+	Selected       st.Style
+}
 
-	rolesContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				Flex(1)
+var styles = Styles{
+	FieldRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Margin(0, 0, 1, 0),
 
-	buttonRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			JustifyContent(style.JustifyCenter).
-			Width(style.Percent(100)).
-			Margin(1, 0, 1, 0)
-)
+	RolesContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		Flex(1),
 
-// FormState holds the state of our form.
+	ButtonRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyCenter).
+		Width(st.Percent(100)).
+		Margin(1, 0, 1, 0),
+
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(colBG),
+
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(80)).
+		Padding(1, 2).
+		Border(st.DoubleBorder().Color(colBorder)).
+		Background(colCard),
+
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(colHeader).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+
+	Label: st.S().
+		Width(st.Cells(10)).
+		Foreground(colText),
+
+	Input: st.S().
+		Flex(1).
+		Padding(0, 1).
+		Border(st.SingleBorder().Color(colBorder)).
+		Background(colInput).
+		Foreground(colText),
+
+	RoleButton: st.S().
+		Margin(0, 1, 0, 0).
+		Background(colInput).
+		Foreground(colText),
+
+	LastRoleButton: st.S().
+		Background(colInput).
+		Foreground(colText),
+
+	Submit: st.S().
+		Margin(0, 2, 0, 0).
+		Background(colButton).
+		Foreground(colText),
+
+	Reset: st.S().
+		Background(colResetBtn).
+		Foreground(colText),
+
+	Preview: st.S().
+		Width(st.Percent(100)).
+		Padding(1, 1).
+		Border(st.SingleBorder().Color(colBorder)).
+		Background(colInput),
+
+	PreviewTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(colHeader).
+		Bold(true),
+
+	Success: st.S().
+		Margin(1, 0, 0, 0).
+		Foreground(colSuccess).
+		Bold(true),
+
+	Selected: st.S().
+		Background(colHeader),
+}
+
 type FormState struct {
 	Name      string
 	Email     string
@@ -44,13 +134,11 @@ type FormState struct {
 	Submitted bool
 }
 
-// Action represents the reducer action.
 type Action struct {
 	Type  string
 	Value string
 }
 
-// formReducer manages transitions for FormState.
 func formReducer(state FormState, action Action) FormState {
 	switch action.Type {
 	case "SET_NAME":
@@ -73,21 +161,20 @@ func formReducer(state FormState, action Action) FormState {
 	return state
 }
 
-// Colors for premium styling
 var (
-	colBG       = style.RGB(20, 20, 30)
-	colCard     = style.RGB(30, 30, 45)
-	colInput    = style.RGB(40, 40, 60)
-	colText     = style.RGB(220, 220, 240)
-	colHeader   = style.RGB(120, 140, 255)
-	colSuccess  = style.RGB(100, 220, 140)
-	colButton   = style.RGB(70, 90, 200)
-	colResetBtn = style.RGB(180, 60, 60)
-	colBorder   = style.RGB(60, 60, 90)
+	colBG       = st.RGB(20, 20, 30)
+	colCard     = st.RGB(30, 30, 45)
+	colInput    = st.RGB(40, 40, 60)
+	colText     = st.RGB(220, 220, 240)
+	colHeader   = st.RGB(120, 140, 255)
+	colSuccess  = st.RGB(100, 220, 140)
+	colButton   = st.RGB(70, 90, 200)
+	colResetBtn = st.RGB(180, 60, 60)
+	colBorder   = st.RGB(60, 60, 90)
 )
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	getState, dispatch := kitex.UseReducer(formReducer, FormState{
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	getState, dispatch := kx.UseReducer(formReducer, FormState{
 		Name:      "",
 		Email:     "",
 		Role:      "Developer",
@@ -95,47 +182,19 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	})
 
 	state := getState()
-	selected := style.S().Background(colHeader)
 
-	return kitex.Box.Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(1, 2).
-			Background(colBG),
-		// Main Card Container
-		kitex.Box.Style(
-			style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Width(style.Percent(80)).
-				Padding(1, 2).
-				Border(style.DoubleBorder().Color(colBorder)).
-				Background(colCard),
-			// Header
-			kitex.Box.Style(
-				style.S().
-					Margin(0, 0, 1, 0).
-					Foreground(colHeader).
-					Bold(true).
-					TextAlign(style.TextAlignCenter),
-				kitex.Text("⚡ Kitex VDOM UseReducer Form Demo ⚡"),
+	return kx.Box.Style(styles.Root,
+		kx.Box.Style(styles.Card,
+
+			kx.Box.Style(styles.Title,
+				kx.Text("⚡ Kitex VDOM UseReducer Form Demo ⚡"),
 			),
 
-			// Name Field
-			kitex.Box.Style(
-				fieldRowStyle,
-				kitex.Span.Style(
-					style.S().
-						Width(style.Cells(10)).
-						Foreground(colText),
-					kitex.Text("Name: "),
+			kx.Box.Style(styles.FieldRow,
+				kx.Span.Style(styles.Label,
+					kx.Text("Name: "),
 				),
-				kitex.Input(kitex.InputProps{
+				kx.Input(kx.InputProps{
 					Value: state.Name,
 					OnValueChange: func(value string) {
 						dispatch(Action{
@@ -143,25 +202,15 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 							Value: value,
 						})
 					},
-					Style: style.S().
-						Flex(1).
-						Padding(0, 1).
-						Border(style.SingleBorder().Color(colBorder)).
-						Background(colInput).
-						Foreground(colText),
+					Style: styles.Input,
 				}),
 			),
 
-			// Email Field
-			kitex.Box.Style(
-				fieldRowStyle,
-				kitex.Span.Style(
-					style.S().
-						Width(style.Cells(10)).
-						Foreground(colText),
-					kitex.Text("Email: "),
+			kx.Box.Style(styles.FieldRow,
+				kx.Span.Style(styles.Label,
+					kx.Text("Email: "),
 				),
-				kitex.Input(kitex.InputProps{
+				kx.Input(kx.InputProps{
 					Value: state.Email,
 					OnValueChange: func(value string) {
 						dispatch(Action{
@@ -169,113 +218,71 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 							Value: value,
 						})
 					},
-					Style: style.S().
-						Flex(1).
-						Padding(0, 1).
-						Border(style.SingleBorder().Color(colBorder)).
-						Background(colInput).
-						Foreground(colText),
+					Style: styles.Input,
 				}),
 			),
 
-			// Role Selection (Buttons as Radio simulation)
-			kitex.Box.Style(
-				fieldRowStyle,
-				kitex.Span.Style(
-					style.S().
-						Width(style.Cells(10)).
-						Foreground(colText),
-					kitex.Text("Role: "),
+			kx.Box.Style(styles.FieldRow,
+				kx.Span.Style(styles.Label,
+					kx.Text("Role: "),
 				),
-				kitex.Box.Style(
-					rolesContainerStyle,
-					kitex.Button(kitex.ButtonProps{
+				kx.Box.Style(styles.RolesContainer,
+					kx.Button(kx.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
 								Value: "Developer",
 							})
 						},
-						Style: style.S().
-							Margin(0, 1, 0, 0).
-							Background(colInput).
-							When(state.Role == "Developer", selected).
-							Foreground(colText),
-					}, kitex.Text(" Developer ")),
-					kitex.Button(kitex.ButtonProps{
+						Style: styles.RoleButton.When(state.Role == "Developer", styles.Selected),
+					}, kx.Text(" Developer ")),
+					kx.Button(kx.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
 								Value: "Designer",
 							})
 						},
-						Style: style.S().
-							Margin(0, 1, 0, 0).
-							Background(colInput).
-							When(state.Role == "Designer", selected).
-							Foreground(colText),
-					}, kitex.Text(" Designer ")),
-					kitex.Button(kitex.ButtonProps{
+						Style: styles.RoleButton.When(state.Role == "Designer", styles.Selected),
+					}, kx.Text(" Designer ")),
+					kx.Button(kx.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
 								Value: "Manager",
 							})
 						},
-						Style: style.S().
-							Background(colInput).
-							When(state.Role == "Manager", selected).
-							Foreground(colText),
-					}, kitex.Text(" Manager ")),
+						Style: styles.LastRoleButton.When(state.Role == "Manager", styles.Selected),
+					}, kx.Text(" Manager ")),
 				),
 			),
 
-			// Actions (Submit / Reset)
-			kitex.Box.Style(
-				buttonRowStyle,
-				kitex.Button(kitex.ButtonProps{
+			kx.Box.Style(styles.ButtonRow,
+				kx.Button(kx.ButtonProps{
 					OnPress: func() {
 						dispatch(Action{Type: "SUBMIT"})
 					},
-					Style: style.S().
-						Margin(0, 2, 0, 0).
-						Background(colButton).
-						Foreground(colText),
-				}, kitex.Text(" SUBMIT ")),
-				kitex.Button(kitex.ButtonProps{
+					Style: styles.Submit,
+				}, kx.Text(" SUBMIT ")),
+				kx.Button(kx.ButtonProps{
 					OnPress: func() {
 						dispatch(Action{Type: "RESET"})
 					},
-					Style: style.S().
-						Background(colResetBtn).
-						Foreground(colText),
-				}, kitex.Text(" RESET ")),
+					Style: styles.Reset,
+				}, kx.Text(" RESET ")),
 			),
 
-			kitex.Box.Style(
-				style.S().
-					Width(style.Percent(100)).
-					Padding(1, 1).
-					Border(style.SingleBorder().Color(colBorder)).
-					Background(colInput),
-				kitex.Box.Style(
-					style.S().
-						Margin(0, 0, 1, 0).
-						Foreground(colHeader).
-						Bold(true),
-					kitex.Text("State Live Preview:"),
+			kx.Box.Style(styles.Preview,
+				kx.Box.Style(styles.PreviewTitle,
+					kx.Text("State Live Preview:"),
 				),
-				kitex.Box(kitex.BoxProps{}, kitex.Textf("Name:  %s", state.Name)),
-				kitex.Box(kitex.BoxProps{}, kitex.Textf("Email: %s", state.Email)),
-				kitex.Box(kitex.BoxProps{}, kitex.Textf("Role:  %s", state.Role)),
-				func() kitex.Node {
+				kx.Box(kx.BoxProps{}, kx.Textf("Name:  %s", state.Name)),
+				kx.Box(kx.BoxProps{}, kx.Textf("Email: %s", state.Email)),
+				kx.Box(kx.BoxProps{}, kx.Textf("Role:  %s", state.Role)),
+				func() kx.Node {
 					if state.Submitted {
-						return kitex.Box.Style(
-							style.S().
-								Margin(1, 0, 0, 0).
-								Foreground(colSuccess).
-								Bold(true),
-							kitex.Text("✓ Form Submitted Successfully!"),
+						return kx.Box.Style(styles.Success,
+							kx.Text("✓ Form Submitted Successfully!"),
 						)
 					}
 					return nil
@@ -294,23 +301,14 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")

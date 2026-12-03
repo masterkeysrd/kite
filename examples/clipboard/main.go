@@ -7,65 +7,156 @@ import (
 	"os"
 	"strings"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/clipboard"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	sourceBoxStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Cells(8)).
-			Margin(0, 0, 1, 0).
-			Padding(1, 2).
-			Border(style.SingleBorder().Color(style.RGB(100, 100, 255))).
-			Background(style.RGB(30, 30, 40))
+type Styles struct {
+	Root            st.Style
+	SourceBox       st.Style
+	Input           st.Style
+	Title           st.Style
+	Label           st.Style
+	LabelWithMargin st.Style
+	Spacer          st.Style
+	StatusLabel     st.Style
+	StatusValue     st.Style
+	StatusContainer st.Style
+}
 
-	inputStyle = style.S().
-			Display(style.DisplayBlock).
-			Width(style.Auto).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(style.RGB(100, 200, 100))).
-			Background(style.RGB(20, 20, 25))
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignStretch).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(15, 15, 20)),
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	SourceBox: st.S().
+		Width(st.Percent(100)).
+		Height(st.Cells(8)).
+		Margin(0, 0, 1, 0).
+		Padding(1, 2).
+		Border(st.SingleBorder().
+			Color(st.RGB(100, 100, 255))).
+		Background(st.RGB(30, 30, 40)),
 
-	labelStyle = style.S().Bold(true)
+	Input: st.S().
+		Display(st.DisplayBlock).
+		Width(st.Auto).
+		Padding(0, 1).
+		Border(st.SingleBorder().
+			Color(st.RGB(100, 200, 100))).
+		Background(st.RGB(20, 20, 25)),
 
-	labelWithMarginStyle = style.S().
-				Margin(1, 0, 0, 0).
-				Bold(true)
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	spacerStyle      = style.S().Flex(1)
-	statusLabelStyle = style.S().Foreground(style.RGB(150, 150, 150))
+	Label: st.S().
+		Bold(true),
 
-	statusValueStyle = style.S().
-				Foreground(style.RGB(255, 200, 0)).
-				Bold(true)
+	LabelWithMargin: st.S().
+		Margin(1, 0, 0, 0).
+		Bold(true),
 
-	statusContainerStyle = style.S().
-				Padding(1).
-				Border(style.SingleBorder().Top(true)).
-				Background(style.RGB(25, 25, 30))
+	Spacer: st.S().
+		Flex(1),
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignStretch).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(1, 2).
-			Background(style.RGB(15, 15, 20))
-)
+	StatusLabel: st.S().
+		Foreground(st.RGB(150, 150, 150)),
+
+	StatusValue: st.S().
+		Foreground(st.RGB(255, 200, 0)).
+		Bold(true),
+
+	StatusContainer: st.S().
+		Padding(1).
+		Border(st.SingleBorder().
+			Top(true)).
+		Background(st.RGB(25, 25, 30)),
+}
+
+func App() dom.Element {
+	var (
+		status *el.SpanElement
+	)
+
+	root := el.Box(styles.Root,
+		el.Box(styles.Title, "📋 Clipboard Integration Showcase"),
+		el.Box(styles.Label, "Source Text (Selectable):"),
+		el.Box(styles.SourceBox,
+			"Kite System Clipboard Demo\n\n"+
+				"This text is in a standard Box element. "+
+				"You can click and drag to select parts of this text, "+
+				"then press Ctrl+C to copy it to your system clipboard.",
+		),
+		el.Box(styles.LabelWithMargin, "Paste Target (Input):"),
+		el.Input("").Style(styles.Input),
+		el.Box(styles.Spacer),
+		el.Box(styles.StatusContainer,
+			el.Span(styles.StatusLabel, "Status: "),
+			el.Span(styles.StatusValue, "Ready. Try selecting text and pressing Ctrl+C.").Ref(&status),
+		),
+	)
+
+	var copySub, pasteSub event.Subscription
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		copySub = doc.AddEventListener(event.EventCopy, func(e event.Event) {
+			text := e.(*event.ClipboardEvent).Text()
+			if text == "" {
+				status.SetText("Copy failed: nothing selected")
+				return
+			}
+			status.SetTextf("Copied: %q", truncate(text, 30))
+		})
+		pasteSub = doc.AddEventListener(event.EventPaste, func(e event.Event) {
+			status.SetText(pasteStatus(e.(*event.ClipboardEvent)))
+		})
+	})
+	root.OnDisconnect(func() {
+		copySub.Cancel()
+		pasteSub.Cancel()
+	})
+
+	return root
+}
+
+func pasteStatus(e *event.ClipboardEvent) string {
+	for mime, data := range e.Items {
+		if strings.HasPrefix(mime, "image/") {
+			return fmt.Sprintf("IMAGE DATA RECEIVED (%s): %d bytes", mime, len(data))
+		}
+	}
+
+	text := e.Text()
+	lower := strings.ToLower(text)
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif"} {
+		if strings.HasSuffix(lower, ext) {
+			return fmt.Sprintf("IMAGE PATH DETECTED: %q", truncate(text, 50))
+		}
+	}
+	return fmt.Sprintf("Pasted Text: %q", truncate(text, 50))
+}
+
+func truncate(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n-3]) + "..."
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -76,10 +167,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{
-		Clipboard: clipboard.New(),
-	})
-	eng.Mount(build(eng.Document()))
+	eng := kite.New(b, kite.WithClipboard(clipboard.New()))
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Ctrl+C", "copy"),
+		demoutil.H("Ctrl+V", "paste"),
+		demoutil.H("q", "quit"),
+	))
+
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q")
 	defer cancel()
 
@@ -91,100 +185,4 @@ func main() {
 	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
-}
-
-func build(doc dom.Document) dom.Element {
-	// 2. UI Components
-	statusText := element.Text("Ready. Try selecting text and pressing Ctrl+C.")
-
-	// A static box with selectable text
-	sourceText := element.Box(
-		"Kite System Clipboard Demo\n\n" +
-			"This text is in a standard Box element. " +
-			"You can click and drag to select parts of this text, " +
-			"then press Ctrl+C to copy it to your system clipboard.",
-	).Style(sourceBoxStyle)
-
-	// An input field to paste into
-	pasteInput := element.Input("")
-	pasteInput.Style(inputStyle)
-
-	// 3. Layout
-	root := element.Box(
-		element.Box("📋 Clipboard Integration Showcase").Style(titleStyle),
-
-		element.Box("Source Text (Selectable):").Style(labelStyle),
-		sourceText,
-
-		element.Box("Paste Target (Input):").Style(labelWithMarginStyle),
-		pasteInput,
-
-		element.Box("").Style(spacerStyle), // Spacer
-
-		element.Box(
-			element.Span("Status: ").Style(statusLabelStyle),
-			element.Span(statusText).Style(statusValueStyle),
-		).Style(statusContainerStyle),
-
-		demoutil.ExitBar(
-			demoutil.H("Ctrl+C", "copy"),
-			demoutil.H("Ctrl+V", "paste"),
-			demoutil.H("q", "quit"),
-		),
-	).Style(rootStyle)
-
-	// 4. Document-level Event Listeners for feedback
-	doc.AddEventListener(event.EventCopy, func(e event.Event) {
-		ce := e.(*event.ClipboardEvent)
-		text := ce.Text()
-		if text != "" {
-			statusText.SetData(fmt.Sprintf("Copied: %q", truncate(text, 30)))
-		} else {
-			statusText.SetData("Copy failed: nothing selected")
-		}
-		doc.Terminal().Window().RequestFrame()
-	})
-
-	doc.AddEventListener(event.EventPaste, func(e event.Event) {
-		ce := e.(*event.ClipboardEvent)
-		text := ce.Text()
-
-		hasImage := false
-		imgType := ""
-		for mime := range ce.Items {
-			if strings.HasPrefix(mime, "image/") {
-				hasImage = true
-				imgType = mime
-				break
-			}
-		}
-
-		if hasImage {
-			statusText.SetData(fmt.Sprintf("IMAGE DATA RECEIVED (%s): %d bytes", imgType, len(ce.Items[imgType])))
-		} else {
-			// Check if the text looks like an image path (from drag and drop)
-			lower := strings.ToLower(text)
-			isImagePath := strings.HasSuffix(lower, ".png") ||
-				strings.HasSuffix(lower, ".jpg") ||
-				strings.HasSuffix(lower, ".jpeg") ||
-				strings.HasSuffix(lower, ".gif")
-
-			if isImagePath {
-				statusText.SetData(fmt.Sprintf("IMAGE PATH DETECTED: %q", truncate(text, 50)))
-			} else {
-				statusText.SetData(fmt.Sprintf("Pasted Text: %q", truncate(text, 50)))
-			}
-		}
-		doc.Terminal().Window().RequestFrame()
-	})
-
-	// 5. Run App
-	return root
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-3] + "..."
 }

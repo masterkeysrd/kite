@@ -7,111 +7,122 @@ import (
 	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(style.RGB(20, 20, 26))
+type Styles struct {
+	AppContainer   st.Style
+	AppTitle       st.Style
+	AppDescription st.Style
+	Card1          st.Style
+	SectionHeader  st.Style
+	ContentRow     st.Style
+	ButtonRow      st.Style
+	IncrementBtn   st.Style
+	ForceRenderBtn st.Style
+	Card2          st.Style
+	InputRow       st.Style
+	InputField     st.Style
+	FocusBtn       st.Style
+}
 
-	appTitleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(242, 194, 48)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+var styles = Styles{
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(20, 20, 26)),
 
-	appDescriptionStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(160, 160, 180))
+	AppTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(242, 194, 48)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	card1Style = style.S().
-			Margin(0, 0, 1, 0).
-			Padding(1, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(30, 30, 40))
+	AppDescription: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(160, 160, 180)),
 
-	sectionHeaderStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Bold(true)
+	Card1: st.S().
+		Margin(0, 0, 1, 0).
+		Padding(1, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 30, 40)),
 
-	contentRowStyle = style.S().Margin(0, 0, 1, 0)
+	SectionHeader: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true),
 
-	buttonRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow)
+	ContentRow: st.S().
+		Margin(0, 0, 1, 0),
 
-	incrementBtnStyle = style.S().
-				Margin(0, 1).
-				Background(style.RGB(70, 130, 180)).
-				Foreground(color.White)
+	ButtonRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow),
 
-	forceRenderBtnStyle = style.S().
-				Margin(0, 1).
-				Background(style.RGB(60, 179, 113)).
-				Foreground(color.White)
+	IncrementBtn: st.S().
+		Margin(0, 1).
+		Background(st.RGB(70, 130, 180)).
+		Foreground(color.White),
 
-	card2Style = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Padding(1, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(30, 30, 40))
+	ForceRenderBtn: st.S().
+		Margin(0, 1).
+		Background(st.RGB(60, 179, 113)).
+		Foreground(color.White),
 
-	inputRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			AlignItems(style.AlignCenter).
-			Margin(0, 0, 1, 0)
+	Card2: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Padding(1, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 30, 40)),
 
-	inputFieldStyle = style.S().
-			Padding(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(50, 50, 60)).
-			Foreground(color.White)
+	InputRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Margin(0, 0, 1, 0),
 
-	focusBtnStyle = style.S().
-			Background(style.RGB(219, 112, 147)).
-			Foreground(color.White)
-)
+	InputField: st.S().
+		Padding(0, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(50, 50, 60)).
+		Foreground(color.White),
 
-// App is the root functional component.
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	// Dummy state to force a re-render
-	getRenderCount, setRenderCount := kitex.UseState(1)
+	FocusBtn: st.S().
+		Background(st.RGB(219, 112, 147)).
+		Foreground(color.White),
+}
 
-	// A Ref that persists a mutable integer state without triggering updates
-	clicksRef := kitex.UseRef(0)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
-	// A Ref that binds to a DOM Element (the Input)
-	inputRef := kitex.UseRef[element.Element](nil)
+	getRenderCount, setRenderCount := kx.UseState(1)
 
-	// A button click handler to increment the non-rendering clicksRef counter
+	clicksRef := kx.UseRef(0)
+
+	inputRef := kx.UseRef[el.Element](nil)
+
 	handleRefClick := func(e *event.MouseEvent) {
 		clicksRef.Current++
 	}
 
-	// A button click handler to force a re-render
 	handleForceRender := func(e *event.MouseEvent) {
 		setRenderCount(getRenderCount() + 1)
 	}
 
-	// A button click handler to programmatically focus the input element via its Ref
 	handleFocusInput := func(e *event.MouseEvent) {
 		if inputRef.Current != nil {
-			// Find document focus manager and focus the element
+
 			doc := inputRef.Current.OwnerDocument()
 			if doc != nil {
 				doc.Focus(inputRef.Current)
@@ -119,95 +130,90 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return kitex.Box.Style(
-		appContainerStyle,
-		// Title
-		kitex.Box.Style(
-			appTitleStyle,
-			kitex.Text("✨ Kitex Ref & Hook Demonstration ✨"),
+	return kx.Box.Style(
+		styles.AppContainer,
+
+		kx.Box.Style(
+			styles.AppTitle,
+			kx.Text("✨ Kitex Ref & Hook Demonstration ✨"),
 		),
 
-		// Instructions
-		kitex.Box.Style(
-			appDescriptionStyle,
-			kitex.Text(
+		kx.Box.Style(
+			styles.AppDescription,
+			kx.Text(
 				"This demo shows how UseRef stores persistent mutable "+
 					"values without triggering re-renders, and how it binds "+
 					"to real DOM elements.",
 			),
 		),
 
-		// Section 1: Non-rendering Ref state
-		kitex.Box.Style(
-			card1Style,
-			kitex.Box.Style(
-				sectionHeaderStyle,
-				kitex.Text("1. Non-Rendering Ref State"),
+		kx.Box.Style(
+			styles.Card1,
+			kx.Box.Style(
+				styles.SectionHeader,
+				kx.Text("1. Non-Rendering Ref State"),
 			),
 
-			kitex.Box.Style(
-				contentRowStyle,
-				kitex.Textf(
+			kx.Box.Style(
+				styles.ContentRow,
+				kx.Textf(
 					"Ref Clicks (won't update UI directly): %d",
 					clicksRef.Current,
 				),
 			),
 
-			kitex.Box.Style(
-				contentRowStyle,
-				kitex.Textf(
+			kx.Box.Style(
+				styles.ContentRow,
+				kx.Textf(
 					"Total Renders (force-render to update UI): %d",
 					getRenderCount(),
 				),
 			),
 
-			kitex.Box.Style(
-				buttonRowStyle,
-				kitex.Button(kitex.ButtonProps{
+			kx.Box.Style(
+				styles.ButtonRow,
+				kx.Button(kx.ButtonProps{
 					OnClick: handleRefClick,
-					Style:   incrementBtnStyle,
-				}, kitex.Text(" Increment Ref Clicks ")),
+					Style:   styles.IncrementBtn,
+				}, kx.Text(" Increment Ref Clicks ")),
 
-				// Force render button
-				kitex.Button(kitex.ButtonProps{
+				kx.Button(kx.ButtonProps{
 					OnClick: handleForceRender,
-					Style:   forceRenderBtnStyle,
-				}, kitex.Text(" Force Render ")),
+					Style:   styles.ForceRenderBtn,
+				}, kx.Text(" Force Render ")),
 			),
 		),
 
-		// Section 2: DOM Element Ref Wiring
-		kitex.Box.Style(
-			card2Style,
-			kitex.Box.Style(
-				sectionHeaderStyle,
-				kitex.Text("2. DOM Element Ref Wiring & Programmatic Focus"),
+		kx.Box.Style(
+			styles.Card2,
+			kx.Box.Style(
+				styles.SectionHeader,
+				kx.Text("2. DOM Element Ref Wiring & Programmatic Focus"),
 			),
 
-			// Ref wiring instructions
-			kitex.Box.Style(
-				contentRowStyle,
-				kitex.Text(
+			kx.Box.Style(
+				styles.ContentRow,
+				kx.Text(
 					"Use the button below to programmatically focus the "+
 						"input field using its Ref pointer:",
 				),
 			),
 
-			kitex.Box.Style(
-				inputRowStyle,
-				kitex.Input(kitex.InputProps{
+			kx.Box.Style(
+				styles.InputRow,
+				kx.Input(kx.InputProps{
 					Ref:   inputRef,
 					Value: "Focus me programmatically!",
-					Style: inputFieldStyle,
+					Style: styles.InputField,
 				}),
 			),
 
-			kitex.Box.Style(
-				buttonRowStyle,
-				kitex.Button(kitex.ButtonProps{
+			kx.Box.Style(
+				styles.ButtonRow,
+				kx.Button(kx.ButtonProps{
 					OnClick: handleFocusInput,
-					Style:   focusBtnStyle,
-				}, kitex.Text(" Focus Input Field via Ref ")),
+					Style:   styles.FocusBtn,
+				}, kx.Text(" Focus Input Field via Ref ")),
 			),
 		),
 	)
@@ -222,22 +228,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")

@@ -6,110 +6,101 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	listHeaderStyle = style.S().
-			Margin(1, 0, 0, 0).
-			Underline(true)
+type Styles struct {
+	ListHeader       st.Style
+	Title            st.Style
+	SquareList       st.Style
+	ContentContainer st.Style
+	Root             st.Style
+}
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+var styles = Styles{
+	ListHeader: st.S().
+		Margin(1, 0, 0, 0).
+		Underline(true),
 
-	squareListStyle = style.S().ListStyleType(style.ListStyleSquare)
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	contentContainerStyle = style.S().
-				Width(style.Percent(90)).
-				Margin(1, 0).
-				Padding(1, 2).
-				Border(style.SingleBorder())
+	SquareList: st.S().
+		ListStyleType(st.ListStyleSquare),
 
-	rootStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(1, 2).
-			Background(style.RGB(20, 20, 20))
-)
+	ContentContainer: st.S().
+		Width(st.Percent(90)).
+		Margin(1, 0).
+		Padding(1, 2).
+		Border(st.SingleBorder()),
+
+	Root: st.S().
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		OverflowY(st.OverflowAuto).
+		Padding(1, 2).
+		Background(st.RGB(20, 20, 20)),
+}
 
 // App constructs the portable list components demo UI tree.
 func App() dom.Element {
-	return element.Box(
-		element.Box(
-			element.Box("Kite List Components Demonstration").Style(titleStyle),
-
-			element.Box("Unordered List (Default: Disc)").Style(listHeaderStyle),
-			element.UL(
-				element.LI("First item"),
-				element.LI(
+	return el.Box(styles.Root,
+		el.Box(styles.ContentContainer,
+			el.Box(styles.Title, "Kite List Components Demonstration"),
+			el.Box(styles.ListHeader, "Unordered List (Default: Disc)"),
+			el.UL(
+				el.LI("First item"),
+				el.LI(
 					"Second item with long text that should wrap around "+
 						"the marker correctly if the container is narrow enough.",
 				),
-				element.LI("Third item"),
+				el.LI("Third item"),
 			),
-
-			element.Box("Ordered List (Default: Decimal)").Style(listHeaderStyle),
-			element.OL(
-				element.LI("Initialize engine"),
-				element.LI("Build DOM tree"),
-				element.LI("Run frame loop"),
+			el.Box(styles.ListHeader, "Ordered List (Default: Decimal)"),
+			el.OL(
+				el.LI("Initialize engine"),
+				el.LI("Build DOM tree"),
+				el.LI("Run frame loop"),
 			),
-
-			element.Box("Custom Markers (Square)").Style(listHeaderStyle),
-			element.UL(
-				element.LI("Customized UL"),
-				element.LI("Uses Square markers via inheritance"),
-			).Style(squareListStyle),
-
-			element.Box("Nested Lists").Style(listHeaderStyle),
-			element.UL(
-				element.LI(
+			el.Box(styles.ListHeader, "Custom Markers (Square)"),
+			el.UL(styles.SquareList,
+				el.LI("Customized UL"),
+				el.LI("Uses Square markers via inheritance"),
+			),
+			el.Box(styles.ListHeader, "Nested Lists"),
+			el.UL(
+				el.LI(
 					"Item with nested list:",
-					element.OL(
-						element.LI("Nested Step A"),
-						element.LI("Nested Step B"),
+					el.OL(
+						el.LI("Nested Step A"),
+						el.LI("Nested Step B"),
 					),
 				),
-				element.LI("Another parent item"),
+				el.LI("Another parent item"),
 			),
-		).Style(contentContainerStyle),
-	).Style(rootStyle)
+		),
+	)
 }
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	eng.Mount(App())
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString("f10") {
-			eng.Dump("./example_dump.txt")
-		}
-	})
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(), demoutil.H("q / Ctrl+C", "quit")))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

@@ -8,152 +8,167 @@ import (
 	"os"
 	"time"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kites/kitesdt"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	cardAStyle = style.S().
-			Width(style.Percent(45)).
-			Margin(0, 1).
-			Padding(1, 2).
-			Border(style.SingleBorder()).
-			Background(style.RGB(35, 38, 55))
+type Styles struct {
+	CardA           st.Style
+	CardATitle      st.Style
+	CardBody        st.Style
+	CardRendersText st.Style
+	CardB           st.Style
+	CardBTitle      st.Style
+	AppContainer    st.Style
+	AppHeader       st.Style
+	AppDescription  st.Style
+	CardsRow        st.Style
+	ButtonsRow      st.Style
+	BtnA            st.Style
+	BtnB            st.Style
+	BtnAddB         st.Style
+	BtnAsync        st.Style
+}
 
-	cardATitleStyle = style.S().
-			Foreground(style.RGB(90, 180, 255)).
-			Bold(true)
+var styles = Styles{
+	CardA: st.S().
+		Width(st.Percent(45)).
+		Margin(0, 1).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(35, 38, 55)),
 
-	cardBodyStyle        = style.S().Margin(1, 0)
-	cardRendersTextStyle = style.S().Foreground(style.RGB(160, 160, 180))
+	CardATitle: st.S().
+		Foreground(st.RGB(90, 180, 255)).
+		Bold(true),
 
-	cardBStyle = style.S().
-			Width(style.Percent(45)).
-			Margin(0, 1).
-			Padding(1, 2).
-			Border(style.SingleBorder()).
-			Background(style.RGB(35, 55, 38))
+	CardBody: st.S().
+		Margin(1, 0),
 
-	cardBTitleStyle = style.S().
-			Foreground(style.RGB(120, 220, 140)).
-			Bold(true)
+	CardRendersText: st.S().
+		Foreground(st.RGB(160, 160, 180)),
 
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(style.RGB(18, 18, 24))
+	CardB: st.S().
+		Width(st.Percent(45)).
+		Margin(0, 1).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(35, 55, 38)),
 
-	appHeaderStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(240, 190, 90)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	CardBTitle: st.S().
+		Foreground(st.RGB(120, 220, 140)).
+		Bold(true),
 
-	appDescriptionStyle = style.S().
-				Margin(0, 0, 2, 0).
-				Foreground(style.RGB(180, 180, 200)).
-				TextAlign(style.TextAlignCenter)
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(18, 18, 24)),
 
-	cardsRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			JustifyContent(style.JustifyAround).
-			Margin(0, 0, 2, 0)
+	AppHeader: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(240, 190, 90)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	buttonsRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow).
-			JustifyContent(style.JustifyCenter)
+	AppDescription: st.S().
+		Margin(0, 0, 2, 0).
+		Foreground(st.RGB(180, 180, 200)).
+		TextAlign(st.TextAlignCenter),
 
-	btnAStyle = style.S().
-			Margin(0, 1).
-			Background(style.RGB(50, 120, 220)).
-			Foreground(color.White)
+	CardsRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyAround).
+		Margin(0, 0, 2, 0),
 
-	btnBStyle = style.S().
-			Margin(0, 1).
-			Background(style.RGB(50, 180, 100)).
-			Foreground(color.White)
+	ButtonsRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyCenter),
 
-	btnAddBStyle = style.S().
-			Margin(0, 1).
-			Background(style.RGB(30, 150, 130)).
-			Foreground(color.White)
+	BtnA: st.S().
+		Margin(0, 1).
+		Background(st.RGB(50, 120, 220)).
+		Foreground(color.White),
 
-	btnAsyncStyle = style.S().
-			Margin(0, 1).
-			Background(style.RGB(180, 80, 220)).
-			Foreground(color.White)
-)
+	BtnB: st.S().
+		Margin(0, 1).
+		Background(st.RGB(50, 180, 100)).
+		Foreground(color.White),
+
+	BtnAddB: st.S().
+		Margin(0, 1).
+		Background(st.RGB(30, 150, 130)).
+		Foreground(color.White),
+
+	BtnAsync: st.S().
+		Margin(0, 1).
+		Background(st.RGB(180, 80, 220)).
+		Foreground(color.White),
+}
 
 type AppState struct {
 	CountA int
 	CountB int
 }
 
-// Value-receiver methods act as read-only selectors (func(AppState) int).
 func (s AppState) SelectCountA() int { return s.CountA }
 func (s AppState) SelectCountB() int { return s.CountB }
 
-// Pointer-receiver methods act as mutating actions (func(*AppState)).
 func (s *AppState) IncrementA()    { s.CountA++ }
 func (s *AppState) IncrementB()    { s.CountB++ }
 func (s *AppState) AddB(delta int) { s.CountB += delta }
 
 type Store = kites.Store[AppState]
 
-var storeContext = kitex.CreateContext[*Store](nil)
-var observe = kitex.CreateContext[func(*Store) func()](nil)
+var storeContext = kx.CreateContext[*Store](nil)
+var observe = kx.CreateContext[func(*Store) func()](nil)
 
-var CompA = kitex.FC("CompA", func(_ kitex.NoProps) kitex.Node {
-	renders := kitex.UseRef(0)
+var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
+	renders := kx.UseRef(0)
 	renders.Current++
 
-	countA := kites.Use(kitex.UseContext(storeContext), AppState.SelectCountA)
+	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
 
-	return kitex.Box.Style(
-		cardAStyle,
-		kitex.Box.Style(cardATitleStyle, kitex.Text("Component A (Slices CountA)")),
-		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count A: %d", countA)),
-		kitex.Box.Style(
-			cardRendersTextStyle,
-			kitex.Textf("Renders: %d", renders.Current),
+	return kx.Box.Style(styles.CardA,
+		kx.Box.Style(styles.CardATitle, kx.Text("Component A (Slices CountA)")),
+		kx.Box.Style(styles.CardBody, kx.Textf("Count A: %d", countA)),
+		kx.Box.Style(styles.CardRendersText,
+			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
 })
 
-var CompB = kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
-	renders := kitex.UseRef(0)
+var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
+	renders := kx.UseRef(0)
 	renders.Current++
 
-	countB := kites.Use(kitex.UseContext(storeContext), AppState.SelectCountB)
+	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
 
-	return kitex.Box.Style(
-		cardBStyle,
-		kitex.Box.Style(cardBTitleStyle, kitex.Text("Component B (Slices CountB)")),
-		kitex.Box.Style(cardBodyStyle, kitex.Textf("Count B: %d", countB)),
-		kitex.Box.Style(
-			cardRendersTextStyle,
-			kitex.Textf("Renders: %d", renders.Current),
+	return kx.Box.Style(styles.CardB,
+		kx.Box.Style(styles.CardBTitle, kx.Text("Component B (Slices CountB)")),
+		kx.Box.Style(styles.CardBody, kx.Textf("Count B: %d", countB)),
+		kx.Box.Style(styles.CardRendersText,
+			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
 })
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	store := kitex.UseMemo(func() *Store { return kites.Create(AppState{}) })
-	track := kitex.UseContext(observe)
-	done := kitex.UseMemo(func() chan struct{} { return make(chan struct{}) })
-	kitex.UseEffectCleanup(func() func() {
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	store := kx.UseMemo(func() *Store { return kites.Create(AppState{}) })
+	track := kx.UseContext(observe)
+	done := kx.UseMemo(func() chan struct{} { return make(chan struct{}) })
+	kx.UseEffectCleanup(func() func() {
 		var untrack func()
 		if track != nil {
 			untrack = track(store)
@@ -165,22 +180,19 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			}
 		}
 	})
-	kitex.UseInterval(store.Action((*AppState).IncrementA), 2*time.Second)
+	kx.UseInterval(store.Action((*AppState).IncrementA), 2*time.Second)
 
 	addB := kites.Action(store, (*AppState).AddB)
 
-	return kitex.Box.Style(
-		appContainerStyle,
+	return kx.Box.Style(styles.AppContainer,
 		// Title
-		kitex.Box.Style(
-			appHeaderStyle,
-			kitex.Text("🛰️ Kite Global State Manager Demo (extras/kites)"),
+		kx.Box.Style(styles.AppHeader,
+			kx.Text("🛰️ Kite Global State Manager Demo (extras/kites)"),
 		),
 
 		// Description
-		kitex.Box.Style(
-			appDescriptionStyle,
-			kitex.Text(
+		kx.Box.Style(styles.AppDescription,
+			kx.Text(
 				"This app proves selector-based re-rendering. "+
 					"Incrementing A doesn't trigger B, and "+
 					"vice-versa.\nBackground routine will automatically "+
@@ -190,28 +202,27 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 
 		// Components side-by-side
 		storeContext.Provider(store,
-			kitex.Box.Style(cardsRowStyle, CompA(), CompB()),
+			kx.Box.Style(styles.CardsRow, CompA(), CompB()),
 		),
 
 		// Buttons control panel
-		kitex.Box.Style(
-			buttonsRowStyle,
-			kitex.Button(kitex.ButtonProps{
+		kx.Box.Style(styles.ButtonsRow,
+			kx.Button(kx.ButtonProps{
 				OnPress: store.Action((*AppState).IncrementA),
-				Style:   btnAStyle,
-			}, kitex.Text(" Increment A ")),
+				Style:   styles.BtnA,
+			}, kx.Text(" Increment A ")),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				OnPress: store.Action((*AppState).IncrementB),
-				Style:   btnBStyle,
-			}, kitex.Text(" Increment B ")),
+				Style:   styles.BtnB,
+			}, kx.Text(" Increment B ")),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				OnPress: store.Action(kites.Bind((*AppState).AddB, 10)),
-				Style:   btnAddBStyle,
-			}, kitex.Text(" +10 B ")),
+				Style:   styles.BtnAddB,
+			}, kx.Text(" +10 B ")),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				OnPress: func() {
 					go func() {
 						select {
@@ -221,8 +232,8 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 						}
 					}()
 				},
-				Style: btnAsyncStyle,
-			}, kitex.Text(" Async +10 B (500ms delay) ")),
+				Style: styles.BtnAsync,
+			}, kx.Text(" Async +10 B (500ms delay) ")),
 		),
 	)
 })
@@ -236,7 +247,7 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
@@ -246,20 +257,11 @@ func main() {
 		return func() { kitesdt.Untrack(store) }
 	}
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), observe.Provider(track, App())),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
+		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
 	insp, err := devtools.Install(eng, devtools.Options{})

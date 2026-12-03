@@ -1,14 +1,3 @@
-// Package main demonstrates the InputElement component introduced in TSK-024.
-//
-// It renders a simple login form with two single-line text fields (username
-// and password placeholder) inside a flex column card. The demo shows:
-//
-//   - Tab / Shift-Tab navigation between inputs
-//   - Live preview: the card footer echoes the current username value
-//   - The terminal hardware cursor tracks the active input's caret position
-//   - Intrinsic overflow-clip keeps text within the field boundary even as you
-//     type past the visible width
-//   - Ctrl+C exits the application
 package main
 
 import (
@@ -17,185 +6,164 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-const fieldWidth = 30
+type Styles struct {
+	Root          st.Style
+	Spacer        st.Style
+	FooterRow     st.Style
+	Title         st.Style
+	TopSeparator  st.Style
+	Label         st.Style
+	Input         st.Style
+	Placeholder   st.Style
+	Card          st.Style
+	Hint          st.Style
+	UsernameValue st.Style
+}
 
-var (
-	spacerStyle    = style.S().Height(style.Cells(1))
-	footerRowStyle = style.S().Margin(1, 0, 0, 0)
-)
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(18, 18, 23)),
 
-// ── palette ──────────────────────────────────────────────────────────────────
+	Spacer: st.S().
+		Height(st.Cells(1)),
 
-var (
-	colBG        = style.RGB(18, 18, 23)    // app background
-	colCard      = style.RGB(28, 30, 40)    // card surface
-	colBorder    = style.RGB(60, 65, 90)    // card border
-	colInputBG   = style.RGB(22, 24, 35)    // input background
-	colLabel     = style.RGB(160, 165, 200) // label text
-	colTitle     = style.RGB(200, 210, 255) // title text
-	colHint      = style.RGB(80, 85, 110)   // hint / footer text
-	colAccent    = style.RGB(100, 200, 130) // echo value color
-	colSeparator = style.RGB(45, 48, 65)    // horizontal rule
-)
+	FooterRow: st.S().
+		Margin(1, 0, 0, 0),
 
-var (
-	titleStyle = style.S().
-			Width(style.Percent(100)).
-			Margin(0, 0, 1, 0).
-			Foreground(colTitle).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	Title: st.S().
+		Padding(0, 2).
+		Width(st.Percent(100)).
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(200, 210, 255)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	topSeparatorStyle = style.S().
-				Width(style.Percent(100)).
-				Height(style.Cells(1)).
-				Margin(0, 0, 1, 0).
-				Background(colSeparator)
+	TopSeparator: st.S().
+		Width(st.Percent(100)).
+		Height(st.Cells(1)).
+		Margin(0, 0, 1, 0).
+		Background(st.RGB(45, 48, 65)),
 
-	bottomSeparatorStyle = style.S().
-				Width(style.Percent(100)).
-				Height(style.Cells(1)).
-				Margin(1, 0, 0, 0).
-				Background(colSeparator)
+	Label: st.S().
+		Foreground(st.RGB(160, 165, 200)),
 
-	labelStyle = style.S().Foreground(colLabel)
+	Input: st.S().
+		Width(st.Cells(30)).
+		Padding(0, 1).
+		Border(st.SingleBorder().
+			Color(st.RGB(60, 65, 90))).
+		Background(st.RGB(22, 24, 35)).
+		Foreground(st.RGB(220, 225, 255)),
 
-	inputStyle = style.S().
-			Width(style.Cells(fieldWidth)).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(colBorder)).
-			Background(colInputBG).
-			Foreground(style.RGB(220, 225, 255))
+	Placeholder: st.S().
+		Foreground(st.RGB(120, 100, 150)).
+		Italic(true),
 
-	placeholderStyle = style.S().
-				Foreground(style.RGB(120, 100, 150)).
-				Italic(true)
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Cells(36)).
+		Padding(1, 2).
+		Border(st.SingleBorder().
+			Color(st.RGB(60, 65, 90))).
+		Background(st.RGB(28, 30, 40)),
 
-	cardStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Cells(fieldWidth+6)).
-			Padding(1, 2).
-			Border(style.SingleBorder().Color(colBorder)).
-			Background(colCard)
+	Hint: st.S().
+		Foreground(st.RGB(80, 85, 110)),
 
-	appRootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(colBG)
-)
+	UsernameValue: st.S().
+		Foreground(st.RGB(100, 200, 130)).
+		Bold(true),
+}
 
-// App constructs the portable login form UI tree.
 func App() dom.Element {
-	usernameInp := element.Input("").
-		WithPlaceholder("Type username...").
-		Style(inputStyle)
+	var (
+		form        *el.FormElement
+		usernameInp *el.InputElement
+		echo        *el.SpanElement
+		feedback    *el.BoxElement
+	)
 
-	passwordInp := element.Input("").
-		WithPlaceholder("Type password...").
-		WithPlaceholderStyle(placeholderStyle).
-		Style(inputStyle)
-
-	echoText := element.Text("(empty)")
+	root := el.Box(styles.Root,
+		el.Form(styles.Card,
+			el.Box(styles.Title, "Sign In"),
+			el.Box(styles.TopSeparator),
+			el.Label(styles.Label, "Username").For("username"),
+			el.Input("").
+				WithID("username").
+				WithName("username").
+				WithPlaceholder("Type username...").
+				Style(styles.Input).
+				Ref(&usernameInp),
+			el.Box(styles.Spacer),
+			el.Label(styles.Label, "Password").For("password"),
+			el.Input("").
+				WithID("password").
+				WithName("password").
+				WithPassword(true).
+				WithPlaceholder("Type password...").
+				WithPlaceholderStyle(styles.Placeholder).
+				Style(styles.Input),
+			el.Button("Sign In").Type("submit"),
+			el.Box(styles.FooterRow,
+				el.Span(styles.Hint, "Username value: "),
+				el.Span(styles.UsernameValue, "(empty)").Ref(&echo),
+			),
+			el.Box().Ref(&feedback),
+		).Ref(&form),
+	)
 
 	usernameInp.OnChange(func(v string) {
 		if v == "" {
-			echoText.SetData("(empty)")
+			echo.SetText("(empty)")
 			return
 		}
-		echoText.SetData(v)
+		echo.SetText(v)
 	})
 
-	card := element.Box(
-		element.Box("  Sign In  ").Style(titleStyle),
-		element.Box("").Style(topSeparatorStyle),
+	form.AddEventListener(event.EventSubmit, func(e event.Event) {
+		values := e.(*event.SubmitEvent).FormData
+		if values["username"] == "" || values["password"] == "" {
+			feedback.SetText("Enter a username and password.")
+			return
+		}
+		feedback.SetTextf("Form submitted for %s.", values["username"])
+	})
 
-		element.Box("Username").Style(labelStyle),
-		usernameInp,
-
-		element.Box("").Style(spacerStyle),
-
-		element.Box("Password").Style(labelStyle),
-		passwordInp,
-
-		element.Box("").Style(bottomSeparatorStyle),
-
-		element.Box(
-			element.Span("Username value: ").Style(style.S().Foreground(colHint)),
-			element.Span(echoText).Style(
-				style.S().
-					Foreground(colAccent).
-					Bold(true),
-			),
-		).Style(footerRowStyle),
-	).Style(cardStyle)
-
-	return element.Box(card).Style(appRootStyle)
+	return root
 }
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		demoutil.ExitBar(
-			demoutil.H("Tab", "next field"),
-			demoutil.H("Shift+Tab", "previous field"),
-			demoutil.H("Ctrl+C", "quit"),
-		),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(colBG),
-	)
-
-	eng.Mount(root)
-
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-		ke, ok := e.(*event.KeyEvent)
-		if !ok {
-			return
-		}
-
-		if ke.MatchString("ctrl+p") {
-			eng.Dump(fmt.Sprintf("dump-%d.txt", os.Getpid()))
-			b.DumpState()
-		}
-	})
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Tab", "next field"),
+		demoutil.H("Shift+Tab", "previous field"),
+		demoutil.H("Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

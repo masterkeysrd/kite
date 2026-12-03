@@ -6,164 +6,163 @@ import (
 	"fmt"
 	"image/color"
 	"os"
-	"time"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	headerStyle = style.S().
-			Width(style.Percent(100)).
-			Margin(0, 0, 1, 0).
-			Background(style.RGB(100, 0, 200)).
-			TextAlign(style.TextAlignCenter)
+type Styles struct {
+	Header          st.Style
+	HighlightSpan   st.Style
+	AtomicBox       st.Style
+	Paragraph       st.Style
+	FeaturesSection st.Style
+	FlexContainer   st.Style
+	Col1            st.Style
+	Col2            st.Style
+	Table           st.Style
+	TableSection    st.Style
+	ContentWrapper  st.Style
+	Root            st.Style
+}
 
-	highlightSpanStyle = style.S().
-				Background(style.Hex("#ffffff")).
-				Foreground(color.Black)
+var styles = Styles{
+	Header: st.S().
+		Width(st.Percent(100)).
+		Margin(0, 0, 1, 0).
+		Background(st.RGB(100, 0, 200)).
+		TextAlign(st.TextAlignCenter),
 
-	atomicBoxStyle = style.S().
-			Display(style.DisplayInlineBlock).
-			Width(style.Cells(10)).
-			Height(style.Cells(3)).
-			Margin(0, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(0, 200, 100))
+	HighlightSpan: st.S().
+		Background(st.Hex("#ffffff")).
+		Foreground(color.Black),
 
-	paragraphStyle = style.S().AlignItems(style.AlignCenter)
+	AtomicBox: st.S().
+		Display(st.DisplayInlineBlock).
+		Width(st.Cells(10)).
+		Height(st.Cells(3)).
+		Margin(0, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(0, 200, 100)),
 
-	featuresSectionStyle = style.S().
-				Margin(1, 0).
-				Padding(1).
-				Background(style.RGB(40, 40, 60))
+	Paragraph: st.S().
+		AlignItems(st.AlignCenter),
 
-	flexContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				FlexWrap(style.FlexWrapOn).
-				Gap(1, 2).
-				Width(style.Percent(100)).
-				Margin(1, 0).
-				Padding(1).
-				Background(style.RGB(50, 50, 50))
+	FeaturesSection: st.S().
+		Margin(1, 0).
+		Padding(1).
+		Background(st.RGB(40, 40, 60)),
 
-	col1Style = style.S().Width(style.Percent(30))
-	col2Style = style.S().Width(style.Percent(70))
+	FlexContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		FlexWrap(st.FlexWrapOn).
+		Gap(1, 2).
+		Width(st.Percent(100)).
+		Margin(1, 0).
+		Padding(1).
+		Background(st.RGB(50, 50, 50)),
 
-	tableStyle = style.S().
-			Width(style.Percent(100)).
-			Border(style.SingleBorder())
+	Col1: st.S().
+		Width(st.Percent(30)),
 
-	tableSectionStyle = style.S().
-				Margin(1, 0).
-				Padding(1).
-				Background(style.RGB(20, 60, 20))
+	Col2: st.S().
+		Width(st.Percent(70)),
 
-	contentWrapperStyle = style.S().
-				Width(style.Percent(80)).
-				Height(style.Auto).
-				Margin(1, 2).
-				Padding(1, 2).
-				Border(style.SingleBorder().Color(style.RGB(200, 200, 200))).
-				Background(style.RGB(30, 30, 30))
+	Table: st.S().
+		Width(st.Percent(100)).
+		Border(st.SingleBorder()),
 
-	rootStyle = style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(2, 4).
-			Background(style.RGB(0, 0, 255))
-)
+	TableSection: st.S().
+		Margin(1, 0).
+		Padding(1).
+		Background(st.RGB(20, 60, 20)),
+
+	ContentWrapper: st.S().
+		Width(st.Percent(80)).
+		Height(st.Auto).
+		Margin(1, 2).
+		Padding(1, 2).
+		Border(st.SingleBorder().
+			Color(st.RGB(200, 200, 200))).
+		Background(st.RGB(30, 30, 30)),
+
+	Root: st.S().
+		OverflowY(st.OverflowAuto).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(2, 4).
+		Background(st.RGB(0, 0, 255)),
+}
+
+func itemStyle(i int) st.Style {
+	return st.S().
+		Flex(1, 1, st.Cells(10)).
+		Width(st.Cells(12)).
+		Height(st.Cells(3)).
+		Border(st.SingleBorder()).
+		Background(st.RGB(uint8(40*i), 100, 150))
+}
 
 func App() dom.Element {
-	// Create items for flex section
 	flexItems := make([]any, 0, 6)
 	for i := 1; i <= 6; i++ {
-		item := element.Box(fmt.Sprintf("Flex Item %d", i)).Style(
-			style.S().
-				Flex(1, 1, style.Cells(10)).
-				Width(style.Cells(12)).
-				Height(style.Cells(3)).
-				Border(style.SingleBorder()).
-				Background(style.RGB(uint8(40*i), 100, 150)),
-		)
-		flexItems = append(flexItems, item)
+		flexItems = append(flexItems, el.Box(itemStyle(i), fmt.Sprintf("Flex Item %d", i)))
 	}
 
-	// Build UI declaratively
-	root := element.Box(
-		element.Box(
-			element.Box("Kite Layout Engine Test").Style(headerStyle),
-
-			element.Box(
+	return el.Box(styles.Root,
+		el.Box(styles.ContentWrapper,
+			el.Box(styles.Header, "Kite Layout Engine Test"),
+			el.Box(styles.Paragraph,
 				"This is a demonstration of ",
-				element.Span("inline elements").Style(highlightSpanStyle),
+				el.Span(styles.HighlightSpan, "inline elements"),
 				" and ",
-				element.Box("Atomic!").Style(atomicBoxStyle),
+				el.Box(styles.AtomicBox, "Atomic!"),
 				" working together in a single flow.",
-			).Style(paragraphStyle),
-
-			element.Box(
+			),
+			el.Box(styles.FeaturesSection,
 				"Available Features:",
-				element.UL(
-					element.LI("Full LayoutNG engine"),
-					element.LI("Interactive DOM components"),
-					element.LI("Flexible styling system"),
+				el.UL(
+					el.LI("Full LayoutNG engine"),
+					el.LI("Interactive DOM components"),
+					el.LI("Flexible styling system"),
 				),
-			).Style(featuresSectionStyle),
-
-			element.Box(
-				flexItems...,
-			).Style(flexContainerStyle),
-
-			element.Box(
+			),
+			el.Box(styles.FlexContainer, flexItems),
+			el.Box(styles.TableSection,
 				"Grid Layout (Table):",
-				element.Table(
-					element.TR(
-						element.TD("Header 1").Style(col1Style),
-						element.TD("Header 2").Style(col2Style),
+				el.Table(styles.Table,
+					el.TR(
+						el.TD(styles.Col1, "Header 1"),
+						el.TD(styles.Col2, "Header 2"),
 					),
-					element.TR(
-						element.TD("Row 1, Cell 1"),
-						element.TD("Row 1, Cell 2"),
+					el.TR(
+						el.TD("Row 1, Cell 1"),
+						el.TD("Row 1, Cell 2"),
 					),
-				).Style(tableStyle),
-			).Style(tableSectionStyle),
-		).Style(contentWrapperStyle),
-	).Style(rootStyle)
-
-	return root
+				),
+			),
+		),
+	)
 }
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	if os.Getenv("AUTO_CLOSE") == "1" {
-		timer := time.AfterFunc(5*time.Second, eng.Stop)
-		eng.OnStop(func() { timer.Stop() })
-	}
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(), demoutil.H("q / Ctrl+C", "quit")))
 
-	eng.Mount(App())
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 

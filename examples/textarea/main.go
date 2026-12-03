@@ -1,14 +1,3 @@
-// Package main demonstrates the TextAreaElement component introduced in TSK-025.
-//
-// It renders a multi-line text editor with a status bar. The demo shows:
-//
-//   - Multi-line editing with Enter, Backspace, and Delete
-//   - 2D navigation using Arrow keys (Up/Down/Left/Right)
-//   - Intrinsic soft-wrapping via white-space: pre-wrap
-//   - Emergency breaking via overflow-wrap: break-word
-//   - Programmatic scrolling to keep the cursor in view
-//   - Real-time line and column count in the footer
-//   - Ctrl+C exits the application
 package main
 
 import (
@@ -17,131 +6,102 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-// ── palette ──────────────────────────────────────────────────────────────────
+type Styles struct {
+	Root        st.Style
+	Title       st.Style
+	TextArea    st.Style
+	StatusRow   st.Style
+	Hint        st.Style
+	StatusValue st.Style
+}
 
-var (
-	colBG     = style.RGB(18, 18, 23)    // app background
-	colCard   = style.RGB(28, 30, 40)    // editor surface
-	colBorder = style.RGB(60, 65, 90)    // editor border
-	colTitle  = style.RGB(200, 210, 255) // title text
-	colStatus = style.RGB(100, 200, 130) // status text
-	colHint   = style.RGB(80, 85, 110)   // hint text
-)
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignStart).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(18, 18, 23)),
 
-var (
-	statusRowStyle = style.S().Margin(1, 0, 0, 0)
+	Title: st.S().
+		Padding(0, 2).
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(200, 210, 255)).
+		Bold(true),
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(colTitle).
-			Bold(true)
+	TextArea: st.S().
+		Width(st.Cells(50)).
+		Height(st.Cells(10)).
+		Padding(0, 1).
+		Border(st.SingleBorder().
+			Color(st.RGB(60, 65, 90))).
+		Background(st.RGB(28, 30, 40)).
+		Foreground(st.RGB(220, 225, 255)),
 
-	textAreaStyle = style.S().
-			Width(style.Cells(50)).
-			Height(style.Cells(10)).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(colBorder)).
-			Background(colCard).
-			Foreground(style.RGB(220, 225, 255))
+	StatusRow: st.S().
+		Margin(1, 0, 0, 0),
 
-	editorContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				AlignItems(style.AlignStart).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(colBG)
-)
+	Hint: st.S().
+		Foreground(st.RGB(80, 85, 110)),
 
-// App constructs the portable multi-line text editor UI tree.
+	StatusValue: st.S().
+		Foreground(st.RGB(100, 200, 130)).
+		Bold(true),
+}
+
 func App() dom.Element {
-	txa := element.TextArea("").
-		WithPlaceholder("Type your message here...").
-		Style(textAreaStyle)
+	var (
+		editor *el.TextAreaElement
+		status *el.SpanElement
+	)
 
-	statusText := element.Text("Pos: (0, 0)")
+	root := el.Box(styles.Root,
+		el.Box(styles.Title, "Kite Text Editor"),
+		el.TextArea("").
+			WithPlaceholder("Type your message here...").
+			Style(styles.TextArea).
+			Ref(&editor),
+		el.Box(styles.StatusRow,
+			el.Span(styles.Hint, "Status: "),
+			el.Span(styles.StatusValue, "Pos: (0, 0)").Ref(&status),
+		),
+	)
 
-	updateStatus := func() {
-		state := txa.CaretPosition()
-		statusText.SetData(fmt.Sprintf("Pos: (%d, %d)", state.X, state.Y))
-	}
-
-	txa.OnKeyDown(func(*event.KeyEvent) {
-		updateStatus()
+	editor.OnKeyDown(func(*event.KeyEvent) {
+		pos := editor.CaretPosition()
+		status.SetTextf("Pos: (%d, %d)", pos.X, pos.Y)
 	})
 
-	updateStatus()
-
-	return element.Box(
-		element.Box("  Kite Text Editor  ").Style(titleStyle),
-
-		txa,
-
-		element.Box(
-			element.Span("Status: ").Style(style.S().Foreground(colHint)),
-			element.Span(statusText).Style(
-				style.S().
-					Foreground(colStatus).
-					Bold(true),
-			),
-		).Style(statusRowStyle),
-	).Style(editorContainerStyle)
+	return root
 }
 
 func main() {
 	defer demoutil.SetupLogging()()
 
-	var b backend.Backend
-	if os.Getenv("USE_MOCK_BACKEND") == "1" {
-		b = mock.New(80, 24)
-	} else {
-		var err error
-		b, err = uv.New()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
-		}
+	b, err := uv.New()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		element.Box(
-			demoutil.ExitBar(
-				demoutil.H("Arrows", "navigate"),
-				demoutil.H("Enter", "newline"),
-				demoutil.H("Ctrl+C", "quit"),
-			),
-		).Style(style.S().Padding(0, 2)),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(colBG),
-	)
-
-	eng.Mount(root)
-
-	root.OnKey("ctrl+p", func(*event.KeyEvent) {
-		_ = eng.Dump("kite-dump.json")
-		b.DumpState()
-	})
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Arrows", "navigate"),
+		demoutil.H("Enter", "newline"),
+		demoutil.H("Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

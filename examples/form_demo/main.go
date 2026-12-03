@@ -6,62 +6,168 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/form"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
+type Styles struct {
+	FlexCol            st.Style
+	FieldWrapper       st.Style
+	FullWidth          st.Style
+	FlexRow            st.Style
+	RadioOptionWrapper st.Style
+	RadioOptionAlign   st.Style
+	CheckboxWrapper    st.Style
+	Page               st.Style
+	Card               st.Style
+	Notification       st.Style
+	Title              st.Style
+	TopDivider         st.Style
+	Label              st.Style
+	Input              st.Style
+	Error              st.Style
+	OptionLabel        st.Style
+	Submit             st.Style
+	BottomDivider      st.Style
+	PayloadTitle       st.Style
+	Payload            st.Style
+	Placeholder        st.Style
+}
+
+var styles = Styles{
+	FlexCol: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn),
+
+	FieldWrapper: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Margin(0, 0, 1, 0),
+
+	FullWidth: st.S().
+		Width(st.Percent(100)),
+
+	FlexRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow),
+
+	RadioOptionWrapper: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Margin(0, 2, 0, 0),
+
+	RadioOptionAlign: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter),
+
+	CheckboxWrapper: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		AlignItems(st.AlignCenter).
+		Margin(0, 0, 1, 0),
+
+	Page: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(colBG),
+
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Cells(50)).
+		Padding(1, 2).
+		Border(st.SingleBorder().Color(colBorder)).
+		Background(colCard),
+
+	Notification: st.S().
+		Margin(0, 0, 1, 0).
+		Padding(0, 1).
+		Background(colAccent).
+		Foreground(colBG).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(colText).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+
+	TopDivider: st.S().
+		Width(st.Percent(100)).
+		Height(st.Cells(1)).
+		Margin(0, 0, 1, 0).
+		Background(colSeparator),
+
+	Label: st.S().
+		Foreground(colLabel),
+
+	Input: st.S().
+		Width(st.Percent(100)).
+		Padding(0, 1).
+		Border(st.SingleBorder().Color(colBorder)).
+		Background(colInputBG),
+
+	Error: st.S().
+		Foreground(colError),
+
+	OptionLabel: st.S().
+		Margin(0, 0, 0, 1).
+		Foreground(colText),
+
+	Submit: st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Height(st.Cells(3)).
+		Margin(1, 0, 0, 0).
+		Padding(0, 2).
+		Border(st.SingleBorder().Color(colBorder)).
+		Background(colButtonBG).
+		Foreground(colText),
+
+	BottomDivider: st.S().
+		Width(st.Percent(100)).
+		Height(st.Cells(1)).
+		Margin(1, 0, 1, 0).
+		Background(colSeparator),
+
+	PayloadTitle: st.S().
+		Foreground(colLabel).
+		Bold(true),
+
+	Payload: st.S().
+		Foreground(colAccent).
+		Bold(true),
+
+	Placeholder: st.S().
+		Foreground(colLabel).
+		Italic(true),
+}
+
 var (
-	flexColStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn)
-
-	fieldWrapperStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Margin(0, 0, 1, 0)
-
-	fullWidthStyle = style.S().Width(style.Percent(100))
-
-	flexRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexRow)
-
-	radioOptionWrapperStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Margin(0, 2, 0, 0)
-
-	radioOptionAlignStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter)
-
-	checkboxWrapperStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).
-				Margin(0, 0, 1, 0)
-)
-
-// Sleek dark palette
-var (
-	colBG        = style.Hex("#0f1016") // Deep space black
-	colCard      = style.Hex("#181a25") // Matte obsidian
-	colBorder    = style.Hex("#353b53") // Indigo dusk
-	colInputBG   = style.Hex("#12131b") // Soft void
-	colLabel     = style.Hex("#939ec3") // Blue slate
-	colText      = style.Hex("#dce1f5") // Arctic white
-	colAccent    = style.Hex("#4ade80") // Emerald neon
-	colButtonBG  = style.Hex("#4f46e5") // Cyber indigo
-	colSeparator = style.Hex("#262a3b") // Dark iron
-	colError     = style.Hex("#f87171") // Red error
+	colBG        = st.Hex("#0f1016")
+	colCard      = st.Hex("#181a25")
+	colBorder    = st.Hex("#353b53")
+	colInputBG   = st.Hex("#12131b")
+	colLabel     = st.Hex("#939ec3")
+	colText      = st.Hex("#dce1f5")
+	colAccent    = st.Hex("#4ade80")
+	colButtonBG  = st.Hex("#4f46e5")
+	colSeparator = st.Hex("#262a3b")
+	colError     = st.Hex("#f87171")
 )
 
 type ProfileData struct {
@@ -71,9 +177,9 @@ type ProfileData struct {
 	Newsletter  bool   `json:"newsletter"`
 }
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	notification, setNotification := kitex.UseState("")
-	hasSubmitted, setHasSubmitted := kitex.UseState(false)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	notification, setNotification := kx.UseState("")
+	hasSubmitted, setHasSubmitted := kx.UseState(false)
 
 	f := form.Use(form.Options[ProfileData]{
 		InitialValues: ProfileData{
@@ -100,171 +206,112 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 
 	s := f.State()
 
-	return kitex.Box.Style(
-		flexColStyle.
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(colBG),
-		kitex.Box.Style(
-			flexColStyle.
-				Width(style.Cells(50)).
-				Padding(1, 2).
-				Border(style.SingleBorder().Color(colBorder)).
-				Background(colCard),
-			kitex.If(notification() != "", func() kitex.Node {
-				return kitex.Box.Style(
-					style.S().
-						Margin(0, 0, 1, 0).
-						Padding(0, 1).
-						Background(colAccent).
-						Foreground(colBG).
-						Bold(true).
-						TextAlign(style.TextAlignCenter),
-					kitex.Text(notification()),
+	return kx.Box.Style(styles.Page,
+		kx.Box.Style(styles.Card,
+			kx.If(notification() != "", func() kx.Node {
+				return kx.Box.Style(styles.Notification,
+					kx.Text(notification()),
 				)
 			}),
 
-			kitex.Box.Style(
-				style.S().
-					Margin(0, 0, 1, 0).
-					Foreground(colText).
-					Bold(true).
-					TextAlign(style.TextAlignCenter),
-				kitex.Text("   Create Cyber Profile   "),
+			kx.Box.Style(styles.Title,
+				kx.Text("   Create Cyber Profile   "),
 			),
 
-			kitex.Box.Style(
-				fullWidthStyle.
-					Height(style.Cells(1)).
-					Margin(0, 0, 1, 0).
-					Background(colSeparator),
-			),
+			kx.Box.Style(styles.TopDivider),
 
-			kitex.Form(kitex.FormProps{
+			kx.Form(kx.FormProps{
+				Style:    styles.FlexCol,
 				OnSubmit: f.HandleSubmit(onSubmit),
-				Style:    flexColStyle,
 			},
-				kitex.Box.Style(
-					fieldWrapperStyle,
-					kitex.Span.Style(
-						style.S().Foreground(colLabel),
-						kitex.Text("Username"),
+				kx.Box.Style(styles.FieldWrapper,
+					kx.Span.Style(styles.Label,
+						kx.Text("Username"),
 					),
-					kitex.Input(kitex.InputProps{
+					kx.Input(kx.InputProps{
+						Style:    styles.Input,
 						Name:     "username",
 						Value:    s.Values.Username,
 						Disabled: s.IsSubmitting,
-						Style: fullWidthStyle.
-							Padding(0, 1).
-							Border(style.SingleBorder().Color(colBorder)).
-							Background(colInputBG),
 					}),
-					kitex.If(s.Errors["username"] != "", func() kitex.Node {
-						return kitex.Span.Style(
-							style.S().Foreground(colError),
-							kitex.Text(s.Errors["username"]),
+					kx.If(s.Errors["username"] != "", func() kx.Node {
+						return kx.Span.Style(styles.Error,
+							kx.Text(s.Errors["username"]),
 						)
 					}),
 				),
 
-				kitex.Box.Style(
-					fieldWrapperStyle,
-					kitex.Span.Style(
-						style.S().Foreground(colLabel),
-						kitex.Text("Access Class"),
+				kx.Box.Style(styles.FieldWrapper,
+					kx.Span.Style(styles.Label,
+						kx.Text("Access Class"),
 					),
-					kitex.Select(kitex.SelectProps{
+					kx.Select(kx.SelectProps{
 						Name:     "access_class",
 						Value:    s.Values.AccessClass,
 						Disabled: s.IsSubmitting,
-						Style:    fullWidthStyle,
+						Style:    styles.FullWidth,
 					},
-						kitex.Option(kitex.OptionProps{
+						kx.Option(kx.OptionProps{
 							Text:  "Administrator",
 							Value: "admin",
 						}),
-						kitex.Option(kitex.OptionProps{
+						kx.Option(kx.OptionProps{
 							Text:  "Operator",
 							Value: "operator",
 						}),
-						kitex.Option(kitex.OptionProps{
+						kx.Option(kx.OptionProps{
 							Text:  "Infiltrator",
 							Value: "infiltrator",
 						}),
 					),
 				),
 
-				kitex.Box.Style(
-					fieldWrapperStyle,
-					kitex.Span.Style(
-						style.S().Foreground(colLabel),
-						kitex.Text("Visual Spectrum"),
+				kx.Box.Style(styles.FieldWrapper,
+					kx.Span.Style(styles.Label,
+						kx.Text("Visual Spectrum"),
 					),
-					kitex.RadioGroup(kitex.RadioGroupProps{
+					kx.RadioGroup(kx.RadioGroupProps{
 						Value:    s.Values.Theme,
 						Disabled: s.IsSubmitting,
-						Style:    flexRowStyle,
+						Style:    styles.FlexRow,
 					},
-						kitex.Box.Style(
-							radioOptionWrapperStyle,
-							kitex.Radio(kitex.RadioProps{
+						kx.Box.Style(styles.RadioOptionWrapper,
+							kx.Radio(kx.RadioProps{
 								Name:  "theme",
 								Value: "emerald",
 							}),
-							kitex.Span.Style(
-								style.S().
-									Margin(0, 0, 0, 1).
-									Foreground(colText),
-								kitex.Text("Emerald"),
+							kx.Span.Style(styles.OptionLabel,
+								kx.Text("Emerald"),
 							),
 						),
-						kitex.Box.Style(
-							radioOptionAlignStyle,
-							kitex.Radio(kitex.RadioProps{
+						kx.Box.Style(styles.RadioOptionAlign,
+							kx.Radio(kx.RadioProps{
 								Name:  "theme",
 								Value: "amber",
 							}),
-							kitex.Span.Style(
-								style.S().
-									Margin(0, 0, 0, 1).
-									Foreground(colText),
-								kitex.Text("Amber"),
+							kx.Span.Style(styles.OptionLabel,
+								kx.Text("Amber"),
 							),
 						),
 					),
 				),
 
-				kitex.Box.Style(
-					checkboxWrapperStyle,
-					kitex.Checkbox(kitex.CheckboxProps{
+				kx.Box.Style(styles.CheckboxWrapper,
+					kx.Checkbox(kx.CheckboxProps{
 						Name:     "newsletter",
 						Checked:  s.Values.Newsletter,
 						Disabled: s.IsSubmitting,
 					}),
-					kitex.Span.Style(
-						style.S().
-							Margin(0, 0, 0, 1).
-							Foreground(colText),
-						kitex.Text("Subscribe to intel feed"),
+					kx.Span.Style(styles.OptionLabel,
+						kx.Text("Subscribe to intel feed"),
 					),
 				),
 
-				kitex.Button(kitex.ButtonProps{
+				kx.Button(kx.ButtonProps{
 					Type:     "submit",
 					Disabled: s.IsSubmitting,
-					Style: style.S().
-						Display(style.DisplayFlex).
-						JustifyContent(style.JustifyCenter).
-						AlignItems(style.AlignCenter).
-						Height(style.Cells(3)).
-						Margin(1, 0, 0, 0).
-						Padding(0, 2).
-						Border(style.SingleBorder().Color(colBorder)).
-						Background(colButtonBG).
-						Foreground(colText),
-				}, kitex.Text(func() string {
+					Style:    styles.Submit,
+				}, kx.Text(func() string {
 					if s.IsSubmitting {
 						return "Processing..."
 					}
@@ -272,24 +319,15 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 				}())),
 			),
 
-			kitex.Box.Style(
-				fullWidthStyle.
-					Height(style.Cells(1)).
-					Margin(1, 0, 1, 0).
-					Background(colSeparator),
-			),
+			kx.Box.Style(styles.BottomDivider),
 
-			kitex.Box.Style(
-				flexColStyle,
-				kitex.Span.Style(
-					style.S().
-						Foreground(colLabel).
-						Bold(true),
-					kitex.Text("Decrypted Transmission Payload:"),
+			kx.Box.Style(styles.FlexCol,
+				kx.Span.Style(styles.PayloadTitle,
+					kx.Text("Decrypted Transmission Payload:"),
 				),
 
-				kitex.IfElseFn(hasSubmitted() || s.IsSubmitting,
-					func() kitex.Node {
+				kx.IfElseFn(hasSubmitted() || s.IsSubmitting,
+					func() kx.Node {
 						msg := fmt.Sprintf(
 							"Username: %v | Access: %v | Spectrum: %v | Feed: %v",
 							s.Values.Username,
@@ -300,19 +338,13 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 						if s.IsSubmitting {
 							msg = "Encrypting packet..."
 						}
-						return kitex.Span.Style(
-							style.S().
-								Foreground(colAccent).
-								Bold(true),
-							kitex.Text(msg),
+						return kx.Span.Style(styles.Payload,
+							kx.Text(msg),
 						)
 					},
-					func() kitex.Node {
-						return kitex.Span.Style(
-							style.S().
-								Foreground(colLabel).
-								Italic(true),
-							kitex.Text("Awaiting submission..."),
+					func() kx.Node {
+						return kx.Span.Style(styles.Placeholder,
+							kx.Text("Awaiting submission..."),
 						)
 					},
 				),
@@ -330,21 +362,12 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(),
-	))
+	root.Render(demoutil.KitexWithExitBar(App()))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
 	defer cancel()

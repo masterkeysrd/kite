@@ -5,118 +5,128 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	titleStyle = style.S().
-			Width(style.Percent(100)).
-			Padding(1).
-			Background(style.RGB(50, 50, 80)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+type Styles struct {
+	Root           st.Style
+	Title          st.Style
+	Hint           st.Style
+	ToggleBtn      st.Style
+	OverlayTitle   st.Style
+	OverlayHint    st.Style
+	OverlayBox     st.Style
+	OverlayWrapper st.Style
+	Shortcut       st.Style
+}
 
-	hintStyle = style.S().
-			Margin(1, 0).
-			Foreground(style.RGB(148, 163, 184)).
-			TextAlign(style.TextAlignCenter)
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(2).
+		Background(st.RGB(20, 20, 30)),
 
-	toggleBtnStyle = style.S().
-			Border(style.EmptyBorder()).
-			Padding(0, 1).
-			Background(style.RGB(30, 58, 95)).
-			Foreground(style.RGB(248, 250, 252)).
-			Bold(true)
+	Title: st.S().
+		Width(st.Percent(100)).
+		Padding(1).
+		Background(st.RGB(50, 50, 80)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(2).
-			Background(style.RGB(20, 20, 30))
+	Hint: st.S().
+		Margin(1, 0).
+		Foreground(st.RGB(148, 163, 184)).
+		TextAlign(st.TextAlignCenter),
 
-	overlayTitleStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Bold(true).
-				TextAlign(style.TextAlignCenter)
+	ToggleBtn: st.S().
+		Border(st.EmptyBorder()).
+		Padding(0, 1).
+		Background(st.RGB(30, 58, 95)).
+		Foreground(st.RGB(248, 250, 252)).
+		Bold(true),
 
-	overlayHintStyle = style.S().
-				Margin(1, 0, 0, 0)
+	OverlayTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	overlayBoxStyle = style.S().
-			Width(style.Cells(42)).
-			Padding(1, 2).
-			Border(style.DoubleBorder().Color(style.RGB(255, 100, 100))).
-			Background(style.RGB(80, 40, 40))
+	OverlayHint: st.S().
+		Margin(1, 0, 0, 0),
 
-	overlayWrapperStyle = style.S().
-				Display(style.DisplayFlex).
-				JustifyContent(style.JustifyCenter).
-				AlignItems(style.AlignCenter).
-				Width(style.Percent(100)).
-				Height(style.Percent(100))
-)
+	OverlayBox: st.S().
+		Width(st.Cells(42)).
+		Padding(1, 2).
+		Border(st.DoubleBorder().
+			Color(st.RGB(255, 100, 100))).
+		Background(st.RGB(80, 40, 40)),
 
-// App constructs the portable overlay demo UI tree.
+	OverlayWrapper: st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)),
+
+	Shortcut: st.S().
+		Bold(true),
+}
+
 func App() dom.Element {
-	overlayVisible := false
-	var keySub event.Subscription
-	var root *element.BoxElement
-	var overlayDialog *element.BoxElement
+	var (
+		openBtn, closeBtn *el.ButtonElement
+	)
 
-	toggleOverlay := func(doc dom.Document) {
+	overlay := el.Box(styles.OverlayWrapper,
+		el.Box(styles.OverlayBox,
+			el.Box(styles.OverlayTitle, "I am an Overlay!"),
+			"I am rendered in the Top Layer,\nabove the normal document flow.",
+			el.Box(styles.OverlayHint,
+				el.Span(styles.Shortcut, "[o]"),
+				" close overlay",
+			),
+			el.Box(styles.OverlayHint,
+				el.Button(styles.ToggleBtn, "Close Overlay").Ref(&closeBtn),
+			),
+		),
+	)
+
+	root := el.Box(styles.Root,
+		el.Box(styles.Title, "Overlay API Example"),
+		el.Box(styles.Hint, "Press [o] or click below to show/hide the top-layer overlay."),
+		el.Button(styles.ToggleBtn, "Toggle Overlay").Ref(&openBtn),
+	)
+
+	overlayVisible := false
+	toggleOverlay := func() {
+		doc := root.OwnerDocument()
 		if doc == nil {
 			return
 		}
 		if overlayVisible {
-			doc.HideOverlay(overlayDialog)
+			doc.HideOverlay(overlay)
 			overlayVisible = false
 			return
 		}
-		doc.ShowOverlay(overlayDialog, 100)
+		doc.ShowOverlay(overlay, 100)
 		overlayVisible = true
 	}
 
-	closeBtn := element.Button("Close Overlay").Style(toggleBtnStyle)
-	closeBtn.OnPress(func() {
-		toggleOverlay(root.OwnerDocument())
-	})
+	openBtn.OnPress(toggleOverlay)
+	closeBtn.OnPress(toggleOverlay)
 
-	overlayContent := element.Box(
-		element.Box("I am an Overlay!").Style(overlayTitleStyle),
-		"I am rendered in the Top Layer,\nabove the normal document flow.",
-		element.Box(
-			element.Span("[o]").Style(style.S().Bold(true)),
-			" close overlay",
-		).Style(overlayHintStyle),
-		element.Box(closeBtn).Style(overlayHintStyle),
-	).Style(overlayBoxStyle)
-
-	// Full-screen container centers the overlay regardless of viewport size.
-	overlayDialog = element.Box(overlayContent).Style(overlayWrapperStyle)
-
-	openBtn := element.Button("Toggle Overlay").Style(toggleBtnStyle)
-	openBtn.OnPress(func() {
-		toggleOverlay(root.OwnerDocument())
-	})
-
-	root = element.Box(
-		element.Box("Overlay API Example").Style(titleStyle),
-		element.Box("Press [o] or click below to show/hide the top-layer overlay.").Style(hintStyle),
-		openBtn,
-	).Style(rootStyle)
-
+	var keySub event.Subscription
 	root.OnConnect(func() {
 		doc := root.OwnerDocument()
 		if doc == nil {
@@ -130,7 +140,7 @@ func App() dom.Element {
 			}
 
 			if ke.MatchString("o") {
-				toggleOverlay(doc)
+				toggleOverlay()
 			}
 		})
 	})
@@ -138,7 +148,7 @@ func App() dom.Element {
 	root.OnDisconnect(func() {
 		if overlayVisible {
 			if doc := root.OwnerDocument(); doc != nil {
-				doc.HideOverlay(overlayDialog)
+				doc.HideOverlay(overlay)
 			}
 			overlayVisible = false
 		}
@@ -154,43 +164,17 @@ func App() dom.Element {
 func main() {
 	defer demoutil.SetupLogging()()
 
-	defer func() {
-		if r := recover(); r != nil {
-			fmt.Fprintf(os.Stderr, "unexpected error: %v\n", r)
-
-			buf := make([]byte, 1<<16)
-			n := runtime.Stack(buf, false)
-			fmt.Fprintf(os.Stderr, "stack trace:\n%s\n", string(buf[:n]))
-			os.Exit(1)
-		}
-	}()
-
 	b, err := uv.New()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		element.Box(
-			demoutil.ExitBar(
-				demoutil.H("o", "toggle overlay"),
-				demoutil.H("q / Ctrl+C", "quit"),
-			),
-		).Style(style.S().Padding(0, 2)),
-	).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(20, 20, 30)),
-	)
-
-	eng.Mount(root)
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("o", "toggle overlay"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

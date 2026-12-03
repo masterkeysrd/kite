@@ -7,69 +7,81 @@ import (
 	"os"
 	"time"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
 
-var (
-	// Blue background on small screen; green background on wide screen (>= 80).
-	containerStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(20, 20, 255)).
-			Media(
-			style.Query().MinWidth(80),
-			style.S().Background(style.RGB(20, 255, 20)),
-		)
+type Styles struct {
+	Container  st.Style
+	Card       st.Style
+	Title      st.Style
+	BellButton st.Style
+	Root       st.Style
+	AppMount   st.Style
+}
 
-	cardStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Padding(1).
-			Border(style.SingleBorder().Color(style.RGB(255, 255, 255))).
-			Background(style.RGB(30, 30, 30))
+var styles = Styles{
+	Container: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(20, 20, 255)).
+		Media(
+			st.Query().MinWidth(80),
+			st.S().Background(st.RGB(20, 255, 20)),
+		),
 
-	titleStyle = style.S().
-			Foreground(style.RGB(255, 255, 255)).
-			Bold(true)
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Padding(1).
+		Border(st.SingleBorder().Color(st.RGB(255, 255, 255))).
+		Background(st.RGB(30, 30, 30)),
 
-	bellButtonStyle = style.S().
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(style.RGB(255, 255, 255))).
-			Background(style.RGB(50, 50, 50))
+	Title: st.S().
+		Foreground(st.RGB(255, 255, 255)).
+		Bold(true),
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100))
-)
+	BellButton: st.S().
+		Padding(0, 1).
+		Border(st.SingleBorder().Color(st.RGB(255, 255, 255))).
+		Background(st.RGB(50, 50, 50)),
+
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)),
+
+	AppMount: st.S().
+		Flex(1).
+		Width(st.Percent(100)),
+}
 
 // App is the portable Kitex root component for the responsive hooks demo.
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	viewport := kitex.UseViewportSize()
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	viewport := kx.UseViewportSize()
 
-	_, setTitle := kitex.UseTitle("Kite Responsive Demo")
-	ringBell := kitex.UseBell()
-	windowFocused := kitex.UseWindowFocus()
+	_, setTitle := kx.UseTitle("Kite Responsive Demo")
+	ringBell := kx.UseBell()
+	windowFocused := kx.UseWindowFocus()
 
-	updateProgress := kitex.UseProgressBar()
-	progressVal, setProgressVal := kitex.UseState(0)
+	updateProgress := kx.UseProgressBar()
+	progressVal, setProgressVal := kx.UseState(0)
 
-	kitex.UseInterval(func() {
+	kx.UseInterval(func() {
 		nextVal := progressVal() + 2
 		if nextVal > 100 {
 			nextVal = 0
@@ -78,7 +90,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		updateProgress(terminal.ProgressBarIndeterminate, nextVal)
 	}, 100*time.Millisecond, progressVal())
 
-	kitex.UseKeyboard(func(e event.KeyEvent) {
+	kx.UseKeyboard(func(e event.KeyEvent) {
 		if e.MatchString("q", "ctrl+c", "esc") {
 			updateProgress(terminal.ProgressBarHide, 0)
 		}
@@ -104,40 +116,33 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		focusText = "🟢 Active (Focused)"
 	}
 
-	return kitex.Box.Style(
-		containerStyle,
-		kitex.Box.Style(
-			cardStyle,
-			kitex.Span.Style(
-				titleStyle,
-				kitex.Text("⚡ Responsive Styling & Hook Demo ⚡"),
+	return kx.Box.Style(styles.Container,
+		kx.Box.Style(styles.Card,
+			kx.Span.Style(styles.Title,
+				kx.Text("⚡ Responsive Styling & Hook Demo ⚡"),
 			),
-			kitex.Text(""),
-			kitex.Text(infoText),
-			kitex.Textf(
-				"Current viewport dimensions: %d x %d",
-				viewport.Width,
-				viewport.Height,
-			),
-			kitex.Textf("Terminal window focus: %s", focusText),
-			kitex.Textf("Dock/Tab progress bar: %d%%", progressVal()),
-			kitex.Text(""),
-			kitex.Button(kitex.ButtonProps{
+			kx.Text(""),
+			kx.Text(infoText),
+			kx.Textf("Current viewport dimensions: %d x %d", viewport.Width, viewport.Height),
+			kx.Textf("Terminal window focus: %s", focusText),
+			kx.Textf("Dock/Tab progress bar: %d%%", progressVal()),
+			kx.Text(""),
+			kx.Button(kx.ButtonProps{
 				OnClick: func(*event.MouseEvent) {
 					ringBell()
 				},
-				Style: bellButtonStyle,
-			}, kitex.Text("🔔 Ring Terminal Bell")),
-			kitex.Text(""),
-			kitex.Text(
+				Style: styles.BellButton,
+			}, kx.Text("🔔 Ring Terminal Bell")),
+			kx.Text(""),
+			kx.Text(
 				"Resize your terminal to see the background color, "+
 					"text, and window title change!",
 			),
-			kitex.Text(
+			kx.Text(
 				"Unfocus the terminal window (switch window) "+
 					"to see the focus status change.",
 			),
-			kitex.Text(
+			kx.Text(
 				"Look at your terminal tab/dock header "+
 					"to see the native progress bar updating!",
 			),
@@ -154,19 +159,19 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	kitex.EnableDevMode = true
+	eng := kite.New(b)
+	kx.EnableDevMode = true
 
-	appMount := element.Box().Style(style.S().Flex(1).Width(style.Percent(100)))
-	root := element.Box(
+	appMount := el.Box().Style(styles.AppMount)
+	root := el.Box(
 		appMount,
 		demoutil.ExitBar(
 			demoutil.H("q / Esc / Ctrl+C", "quit"),
 		),
-	).Style(rootStyle)
+	).Style(styles.Root)
 
 	eng.Mount(root)
-	kitex.Render(App(), appMount)
+	kx.Render(App(), appMount)
 
 	ctx, cancel := demoutil.ExitContext(
 		context.Background(),

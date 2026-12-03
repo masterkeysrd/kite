@@ -71,8 +71,58 @@ func TestSetupLogging(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "demo.log")
 	t.Setenv("KITE_LOG_FILE", path)
 	func() { defer SetupLogging()(); slog.Info("example message") }()
-	data, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), "example message") || kitelog.Logger().Handler() != slog.DiscardHandler {
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "example message") || kitelog.Logger().Handler() != slog.DiscardHandler {
 		t.Fatal("unexpected log output or cleanup", string(data), err)
 	}
+}
+
+func TestWithExitBars(t *testing.T) {
+	t.Run("dom", func(t *testing.T) {
+		env := testenv.New(t, 40, 4)
+		defer env.Close()
+
+		env.Mount(WithExitBar(element.Box("hello"), H("q", "quit")))
+		env.Flush()
+
+		got := env.DumpText()
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") {
+			t.Fatalf("unexpected render: %q", got)
+		}
+	})
+
+	t.Run("kitex", func(t *testing.T) {
+		env := testenv.New(t, 40, 4)
+		defer env.Close()
+
+		root := element.Box()
+		env.Mount(root)
+		kitex.Render(KitexWithExitBar(kitex.Box(kitex.BoxProps{}, kitex.Text("hello")), H("q", "quit")), root)
+		env.Flush()
+
+		got := env.DumpText()
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") {
+			t.Fatalf("unexpected render: %q", got)
+		}
+	})
+
+	t.Run("tall_content_keeps_exit_bar_visible", func(t *testing.T) {
+		env := testenv.New(t, 40, 4)
+		defer env.Close()
+
+		var rows []any
+		for i := range 10 {
+			rows = append(rows, element.Box(fmt.Sprintf("line %d", i)))
+		}
+		shell := WithExitBar(element.Box(rows...), H("q", "quit"))
+		env.Mount(shell)
+		env.Flush()
+
+		lines := strings.Split(env.DumpText(), "\n")
+		if len(lines) < 4 || !strings.Contains(lines[3], "[q] quit") {
+			t.Fatalf("expected exit bar on bottom row, got lines=%q", lines)
+		}
+		if ro := env.RenderObject(shell.FirstChild()); ro == nil || ro.Fragment() == nil || ro.Fragment().Size.Height != 3 {
+			t.Fatalf("expected content wrapper height 3, got %v", ro.Fragment())
+		}
+	})
 }

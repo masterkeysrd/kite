@@ -7,52 +7,106 @@ import (
 	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	primaryBtnStyle = style.S().
-			Background(style.RGB(60, 60, 100)).
-			Foreground(color.White).
-			Focus(style.S().Bold(true)).
-			Hover(style.S().Background(style.RGB(80, 80, 140))).
-			Active(style.S().Background(style.RGB(50, 50, 80)))
+type Styles struct {
+	Root       st.Style
+	PrimaryBtn st.Style
+	DefaultBtn st.Style
+	DangerBtn  st.Style
+	Title      st.Style
+	Counter    st.Style
+	HoverBtn   st.Style
+}
 
-	defaultBtnStyle = style.S().Margin(1, 0, 0, 0)
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.RGB(20, 20, 20)),
 
-	dangerBtnStyle = style.S().
-			Margin(1, 0, 0, 0).
-			Padding(0, 2).
-			Border(style.DoubleBorder()).
-			Background(style.RGB(150, 40, 40)).
-			Foreground(color.White).
-			Bold(true).
-			Hover(style.S().Background(style.RGB(200, 50, 50)))
+	PrimaryBtn: st.S().
+		Padding(0, 2).
+		Background(st.RGB(60, 60, 100)).
+		Foreground(color.White).
+		Focus(st.S().
+			Bold(true)).
+		Hover(st.S().
+			Background(st.RGB(80, 80, 140))).
+		Active(st.S().
+			Background(st.RGB(50, 50, 80))),
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	DefaultBtn: st.S().
+		Margin(1, 0, 0, 0),
 
-	counterStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(100, 255, 100))
+	DangerBtn: st.S().
+		Margin(1, 0, 0, 0).
+		Padding(0, 2).
+		Border(st.DoubleBorder()).
+		Background(st.RGB(150, 40, 40)).
+		Foreground(color.White).
+		Bold(true).
+		Hover(st.S().
+			Background(st.RGB(200, 50, 50))),
 
-	containerStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(20, 20, 20))
-)
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+
+	Counter: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(100, 255, 100)),
+
+	HoverBtn: st.S().
+		Padding(0, 2).
+		Margin(1, 0, 0, 0).
+		Hover(st.S().
+			Background(st.RGB(70, 70, 70)).
+			Foreground(color.White)),
+}
+
+func App() dom.Element {
+	var (
+		counter   *el.BoxElement
+		increment *el.ButtonElement
+		reset     *el.ButtonElement
+	)
+
+	root := el.Box(styles.Root,
+		el.Box(styles.Title, "Button Component Demonstration"),
+		el.Box(styles.Counter, "Clicks: 0").Ref(&counter),
+		el.Button(styles.PrimaryBtn, "Click Me").Ref(&increment),
+		el.Button(styles.HoverBtn, "Hover Me"),
+		el.Button(styles.DefaultBtn, "Disabled").Disabled(true),
+		el.Button(styles.DangerBtn, "DANGER").Ref(&reset),
+	)
+
+	count := 0
+
+	increment.OnPress(func() {
+		count++
+		counter.SetTextf("Clicks: %d", count)
+	})
+
+	reset.OnPress(func() {
+		count = 0
+		counter.SetText("Clicks: 0 (Reset!)")
+	})
+
+	return root
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -63,26 +117,15 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	eng.SetMouseMode(engine.MouseModeTrack)
+	eng := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
 
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		demoutil.ExitBar(
-			demoutil.H("Click", "activate"),
-			demoutil.H("Tab", "focus"),
-			demoutil.H("Space / Enter", "activate"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	).Style(style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		AlignItems(style.AlignCenter).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
-		Background(style.RGB(20, 20, 20)))
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Click", "activate"),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("Space / Enter", "activate"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
-	eng.Mount(root)
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
@@ -94,43 +137,4 @@ func main() {
 	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
-}
-
-func App() dom.Element {
-	count := 0
-	counterText := element.Text("Clicks: 0")
-
-	// Create a standard button
-	btn1 := element.Button("  Click Me  ").Style(primaryBtnStyle)
-
-	btn1.OnPress(func() {
-		count++
-		counterText.SetData(fmt.Sprintf("Clicks: %d", count))
-	})
-
-	btnDefault := element.Button("  Hover Me  ").Style(
-		defaultBtnStyle.Hover(style.S().Background(style.RGB(70, 70, 70)).Foreground(color.White)),
-	)
-
-	// Create a disabled button
-	btn2 := element.Button("Disabled").Disabled(true).Style(defaultBtnStyle)
-
-	// Create a styled "action" button
-	btn3 := element.Button("  DANGER  ").Style(dangerBtnStyle)
-
-	btn3.OnPress(func() {
-		count = 0
-		counterText.SetData("Clicks: 0 (Reset!)")
-	})
-
-	return element.Box(
-		element.Box("Button Component Demonstration").Style(titleStyle),
-
-		element.Box(counterText).Style(counterStyle),
-
-		btn1,
-		btnDefault,
-		btn2,
-		btn3,
-	).Style(containerStyle)
 }

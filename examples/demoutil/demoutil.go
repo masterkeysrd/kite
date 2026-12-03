@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/dom"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	kitelog "github.com/masterkeysrd/kite/log"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
 func SetupLogging() func() {
@@ -53,21 +54,59 @@ func barHints(hints []Hint) []Hint {
 	return hints
 }
 
-var barStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).FlexWrap(style.FlexWrapOn).Gap(0, 1)
-var keyStyle = style.S().Bold(true)
+var (
+	barStyle = st.S().
+			Display(st.DisplayFlex).
+			FlexDirection(st.FlexRow).
+			FlexWrap(st.FlexWrapOn).
+			Gap(0, 1)
 
-func ExitBar(hints ...Hint) *element.BoxElement {
+	barWrapStyle = st.S().
+			Flex(0, 0).
+			Padding(0, 2)
+
+	keyStyle = st.S().
+			Bold(true)
+
+	shellStyle = st.S().
+			Display(st.DisplayFlex).
+			FlexDirection(st.FlexColumn).
+			Width(st.Percent(100)).
+			Height(st.Percent(100))
+
+	contentStyle = st.S().
+			Flex(1).
+			MinHeight(st.Cells(0)).
+			OverflowY(st.OverflowAuto).
+			Width(st.Percent(100))
+)
+
+func ExitBar(hints ...Hint) *el.BoxElement {
 	var items []any
 	for _, h := range barHints(hints) {
-		items = append(items, element.Box(element.Span("["+h.Key+"]").Style(keyStyle), " "+h.Label))
+		items = append(items, el.Box(el.Span(keyStyle, "["+h.Key+"]"), " "+h.Label))
 	}
-	return element.Box(items...).Style(barStyle)
+	return el.Box(barStyle, items)
 }
 
-func KitexExitBar(hints ...Hint) kitex.Node {
-	var items []kitex.Node
+func WithExitBar(app dom.Element, hints ...Hint) *el.BoxElement {
+	return el.Box(shellStyle,
+		el.Box(contentStyle, app),
+		el.Box(barWrapStyle, ExitBar(hints...)),
+	)
+}
+
+func KitexExitBar(hints ...Hint) kx.Node {
+	var items []kx.Node
 	for _, h := range barHints(hints) {
-		items = append(items, kitex.Box(kitex.BoxProps{}, kitex.Span.Style(keyStyle, kitex.Text("["+h.Key+"]")), kitex.Text(" "+h.Label)))
+		items = append(items, kx.Box(kx.BoxProps{}, kx.Span.Style(keyStyle, kx.Text("["+h.Key+"]")), kx.Text(" "+h.Label)))
 	}
-	return kitex.Box.Style(barStyle, items...)
+	return kx.Box.Style(barStyle, items...)
+}
+
+func KitexWithExitBar(app kx.Node, hints ...Hint) kx.Node {
+	return kx.Box.Style(shellStyle,
+		kx.Box.Style(contentStyle, app),
+		kx.Box.Style(barWrapStyle, KitexExitBar(hints...)),
+	)
 }

@@ -10,70 +10,83 @@ import (
 	"sync"
 	"time"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	timerBoxStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Padding(1, 1).
-			Border(style.SingleBorder()).
-			Background(style.RGB(30, 30, 40))
+type Styles struct {
+	TimerBox        st.Style
+	SectionHeader   st.Style
+	ContentRow      st.Style
+	SubscriptionBox st.Style
+	AppContainer    st.Style
+	AppTitle        st.Style
+	AppDescription  st.Style
+	ActionsPanel    st.Style
+	BroadcastBtn    st.Style
+	ToggleBtn       st.Style
+}
 
-	sectionHeaderStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Bold(true)
+var styles = Styles{
+	TimerBox: st.S().
+		Margin(0, 0, 1, 0).
+		Padding(1, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 30, 40)),
 
-	contentRowStyle = style.S().Margin(0, 0, 1, 0)
+	SectionHeader: st.S().
+		Margin(0, 0, 1, 0).
+		Bold(true),
 
-	subscriptionBoxStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Padding(1, 1).
-				Border(style.SingleBorder()).
-				Background(style.RGB(30, 40, 30))
+	ContentRow: st.S().
+		Margin(0, 0, 1, 0),
 
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(style.RGB(20, 20, 26))
+	SubscriptionBox: st.S().
+		Margin(0, 0, 1, 0).
+		Padding(1, 1).
+		Border(st.SingleBorder()).
+		Background(st.RGB(30, 40, 30)),
 
-	appTitleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(90, 140, 255)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(20, 20, 26)),
 
-	appDescriptionStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(160, 160, 180))
+	AppTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(90, 140, 255)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	actionsPanelStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexRow).
-				Margin(0, 0, 1, 0)
+	AppDescription: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(160, 160, 180)),
 
-	broadcastBtnStyle = style.S().
-				Margin(0, 1).
-				Background(style.RGB(60, 120, 220)).
-				Foreground(color.White)
+	ActionsPanel: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		Margin(0, 0, 1, 0),
 
-	toggleBtnStyle = style.S().
-			Margin(0, 1).
-			Background(style.RGB(160, 80, 220)).
-			Foreground(color.White)
-)
+	BroadcastBtn: st.S().
+		Margin(0, 1).
+		Background(st.RGB(60, 120, 220)).
+		Foreground(color.White),
 
-// PubSub is a simple pub/sub subscription broker for demonstrating UseEffectCleanup.
+	ToggleBtn: st.S().
+		Margin(0, 1).
+		Background(st.RGB(160, 80, 220)).
+		Foreground(color.White),
+}
+
 type PubSub struct {
 	mu   sync.Mutex
 	subs map[int]func(string)
@@ -106,16 +119,13 @@ func (ps *PubSub) Publish(msg string) {
 	}
 }
 
-var brokerContext = kitex.CreateContext[*PubSub](nil)
+var brokerContext = kx.CreateContext[*PubSub](nil)
 
-// TimerComponent demonstrates UseEffectCleanup managing a background time ticker.
-var TimerComponent = kitex.FC("TimerComponent", func(_ kitex.NoProps) kitex.Node {
-	getSeconds, setSeconds := kitex.UseState(0)
-	getIsActive, setIsActive := kitex.UseState(true)
+var TimerComponent = kx.FC("TimerComponent", func(_ kx.NoProps) kx.Node {
+	getSeconds, setSeconds := kx.UseState(0)
+	getIsActive, setIsActive := kx.UseState(true)
 
-	// Manage the ticker lifetime with UseEffectCleanup.
-	// Only runs/stops when active state changes.
-	kitex.UseEffectCleanup(func() func() {
+	kx.UseEffectCleanup(func() func() {
 		if !getIsActive() {
 			return func() {}
 		}
@@ -141,47 +151,42 @@ var TimerComponent = kitex.FC("TimerComponent", func(_ kitex.NoProps) kitex.Node
 
 	statusText := "RUNNING"
 	btnText := " Pause Timer "
-	btnBg := style.RGB(220, 80, 80)
+	btnBg := st.RGB(220, 80, 80)
 	if !getIsActive() {
 		statusText = "PAUSED"
 		btnText = " Resume Timer "
-		btnBg = style.RGB(80, 180, 100)
+		btnBg = st.RGB(80, 180, 100)
 	}
 
-	return kitex.Box.Style(
-		timerBoxStyle,
-		kitex.Box.Style(
-			sectionHeaderStyle,
-			kitex.Text("⏳ 1. UseEffect Timer Demonstration"),
+	return kx.Box.Style(styles.TimerBox,
+		kx.Box.Style(styles.SectionHeader,
+			kx.Text("⏳ 1. UseEffect Timer Demonstration"),
 		),
 
-		kitex.Box.Style(
-			contentRowStyle,
-			kitex.Textf(
+		kx.Box.Style(styles.ContentRow,
+			kx.Textf(
 				"Elapsed Time: %d seconds (%s)",
 				getSeconds(), statusText,
 			),
 		),
 
-		kitex.Button(kitex.ButtonProps{
+		kx.Button(kx.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
 				setIsActive(!getIsActive())
 			},
-			Style: style.S().
+			Style: st.S().
 				Background(btnBg).
 				Foreground(color.White),
-		}, kitex.Text(btnText)),
+		}, kx.Text(btnText)),
 	)
 })
 
-// Subscription demonstrates how to unsubscribe on unmount.
-var Subscription = kitex.FC("Subscription", func(_ kitex.NoProps) kitex.Node {
-	broker := kitex.UseContext(brokerContext)
-	getMessage, setMessage := kitex.UseState("No broadcasts received yet.")
-	getMsgCount, setMsgCount := kitex.UseState(0)
+var Subscription = kx.FC("Subscription", func(_ kx.NoProps) kx.Node {
+	broker := kx.UseContext(brokerContext)
+	getMessage, setMessage := kx.UseState("No broadcasts received yet.")
+	getMsgCount, setMsgCount := kx.UseState(0)
 
-	// Set up subscription when component mounts, unsubscribe when it unmounts.
-	kitex.UseEffectCleanup(func() func() {
+	kx.UseEffectCleanup(func() func() {
 		unsub := broker.Subscribe(func(msg string) {
 			setMessage(msg)
 			setMsgCount(getMsgCount() + 1)
@@ -189,29 +194,24 @@ var Subscription = kitex.FC("Subscription", func(_ kitex.NoProps) kitex.Node {
 		return unsub
 	})
 
-	return kitex.Box.Style(
-		subscriptionBoxStyle,
-		kitex.Box.Style(
-			sectionHeaderStyle,
-			kitex.Text("📢 2. UseEffect Subscription Demonstration"),
+	return kx.Box.Style(styles.SubscriptionBox,
+		kx.Box.Style(styles.SectionHeader,
+			kx.Text("📢 2. UseEffect Subscription Demonstration"),
 		),
 
-		kitex.Box.Style(
-			contentRowStyle,
-			kitex.Textf("Last Broadcast: %s", getMessage()),
+		kx.Box.Style(styles.ContentRow,
+			kx.Textf("Last Broadcast: %s", getMessage()),
 		),
 
-		kitex.Box.Style(
-			contentRowStyle,
-			kitex.Textf("Total Messages Received: %d", getMsgCount()),
+		kx.Box.Style(styles.ContentRow,
+			kx.Textf("Total Messages Received: %d", getMsgCount()),
 		),
 	)
 })
 
-// App is the root container and coordinates publishing.
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	broker := kitex.UseMemo(func() *PubSub { return &PubSub{} })
-	getShowSub, setShowSub := kitex.UseState(true)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	broker := kx.UseMemo(func() *PubSub { return &PubSub{} })
+	getShowSub, setShowSub := kx.UseState(true)
 
 	publishPhrases := []string{
 		"Hello from the outer bounds of Kitex!",
@@ -226,36 +226,29 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		broker.Publish(phrase)
 	}
 
-	return kitex.Box.Style(
-		appContainerStyle,
-		// Title
-		kitex.Box.Style(
-			appTitleStyle,
-			kitex.Text("⚡ Kitex Effect Hooks & Lifecycle Demo ⚡"),
+	return kx.Box.Style(styles.AppContainer,
+		kx.Box.Style(styles.AppTitle,
+			kx.Text("⚡ Kitex Effect Hooks & Lifecycle Demo ⚡"),
 		),
 
-		// Subtitle / Info
-		kitex.Box.Style(
-			appDescriptionStyle,
-			kitex.Text(
+		kx.Box.Style(styles.AppDescription,
+			kx.Text(
 				"Click buttons (or Tab + Space) to broadcast, pause, or unmount effects.",
 			),
 		),
 
-		// Actions Panel
-		kitex.Box.Style(
-			actionsPanelStyle,
-			kitex.Button(kitex.ButtonProps{
+		kx.Box.Style(styles.ActionsPanel,
+			kx.Button(kx.ButtonProps{
 				OnClick: handlePublish,
-				Style:   broadcastBtnStyle,
-			}, kitex.Text(" Broadcast Phrase ")),
+				Style:   styles.BroadcastBtn,
+			}, kx.Text(" Broadcast Phrase ")),
 
-			kitex.Button(kitex.ButtonProps{
+			kx.Button(kx.ButtonProps{
 				OnClick: func(e *event.MouseEvent) {
 					setShowSub(!getShowSub())
 				},
-				Style: toggleBtnStyle,
-			}, kitex.Text(func() string {
+				Style: styles.ToggleBtn,
+			}, kx.Text(func() string {
 				if getShowSub() {
 					return " Unmount Subscription Component "
 				}
@@ -263,11 +256,9 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			}())),
 		),
 
-		// Timer component always visible
 		TimerComponent(),
 
-		// Subscription component is toggleable
-		brokerContext.Provider(broker, kitex.If(getShowSub(), Subscription)),
+		brokerContext.Provider(broker, kx.If(getShowSub(), Subscription)),
 	)
 })
 
@@ -280,22 +271,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")

@@ -230,6 +230,19 @@ func generateExample(src []byte, spec exampleSpec) ([]byte, error) {
 }
 
 func detectAppField(file *ast.File) (string, error) {
+	importsByAlias := make(map[string]string, len(file.Imports))
+	for _, spec := range file.Imports {
+		impPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		name := path.Base(impPath)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		importsByAlias[name] = impPath
+	}
+
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
@@ -253,10 +266,11 @@ func detectAppField(file *ast.File) (string, error) {
 			if !ok {
 				return "", fmt.Errorf("func App must return dom.Element or kitex.Node")
 			}
-			switch pkg.Name + "." + sel.Sel.Name {
-			case "dom.Element":
+			impPath := importsByAlias[pkg.Name]
+			switch {
+			case (pkg.Name == "dom" || impPath == "github.com/masterkeysrd/kite/dom") && sel.Sel.Name == "Element":
 				return "Element", nil
-			case "kitex.Node":
+			case (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/extras/kitex") && sel.Sel.Name == "Node":
 				return "Node", nil
 			default:
 				return "", fmt.Errorf("unsupported func App return type %s.%s", pkg.Name, sel.Sel.Name)
@@ -275,7 +289,7 @@ func detectAppField(file *ast.File) (string, error) {
 					if ident.Name != "App" {
 						continue
 					}
-					if i >= len(vs.Values) || !isKitexFCCall(vs.Values[i]) {
+					if i >= len(vs.Values) || !isKitexFCCall(vs.Values[i], importsByAlias) {
 						return "", fmt.Errorf("var App must be initialized with kitex.FC(...)")
 					}
 					return "Node", nil
@@ -286,7 +300,7 @@ func detectAppField(file *ast.File) (string, error) {
 	return "", fmt.Errorf("missing func App() or var App = kitex.FC(...)")
 }
 
-func isKitexFCCall(expr ast.Expr) bool {
+func isKitexFCCall(expr ast.Expr, importsByAlias map[string]string) bool {
 	call, ok := expr.(*ast.CallExpr)
 	if !ok {
 		return false
@@ -306,7 +320,8 @@ func isKitexFCCall(expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	return pkg.Name == "kitex" && sel.Sel.Name == "FC"
+	impPath := importsByAlias[pkg.Name]
+	return (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/extras/kitex") && sel.Sel.Name == "FC"
 }
 
 func collectUsedPackages(decls []ast.Decl) map[string]bool {

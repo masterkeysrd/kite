@@ -7,138 +7,160 @@ import (
 	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	"github.com/masterkeysrd/kite/extras/flight"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	homeCardStyle = style.S().
-			Width(style.Percent(80)).
-			Margin(1, 0).
-			Padding(1, 2).
-			Border(style.SingleBorder()).
-			Background(style.RGB(25, 35, 55))
+type Styles struct {
+	HomeCard     st.Style
+	HomeTitle    st.Style
+	BodyText     st.Style
+	PrimaryBtn   st.Style
+	DetailsCard  st.Style
+	DetailsTitle st.Style
+	BackBtn      st.Style
+	AppContainer st.Style
+	AppHeader    st.Style
+}
 
-	homeTitleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(90, 160, 255)).
-			Bold(true)
+var styles = Styles{
+	HomeCard: st.S().
+		Width(st.Percent(80)).
+		Margin(1, 0).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(25, 35, 55)),
 
-	bodyTextStyle = style.S().Margin(0, 0, 1, 0)
+	HomeTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(90, 160, 255)).
+		Bold(true),
 
-	primaryBtnStyle = style.S().
-			Background(style.RGB(50, 120, 220)).
-			Foreground(color.White)
+	BodyText: st.S().
+		Margin(0, 0, 1, 0),
 
-	detailsCardStyle = style.S().
-				Width(style.Percent(80)).
-				Margin(1, 0).
-				Padding(1, 2).
-				Border(style.SingleBorder()).
-				Background(style.RGB(35, 55, 38))
+	PrimaryBtn: st.S().
+		Background(st.RGB(50, 120, 220)).
+		Foreground(color.White),
 
-	detailsTitleStyle = style.S().
-				Margin(0, 0, 1, 0).
-				Foreground(style.RGB(120, 220, 140)).
-				Bold(true)
+	DetailsCard: st.S().
+		Width(st.Percent(80)).
+		Margin(1, 0).
+		Padding(1, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(35, 55, 38)),
 
-	backBtnStyle = style.S().
-			Background(style.RGB(200, 60, 60)).
-			Foreground(color.White)
+	DetailsTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(120, 220, 140)).
+		Bold(true),
 
-	appContainerStyle = style.S().
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				AlignItems(style.AlignCenter).
-				Width(style.Percent(100)).
-				Height(style.Percent(100)).
-				Padding(1, 2).
-				Background(style.RGB(18, 18, 24))
+	BackBtn: st.S().
+		Background(st.RGB(200, 60, 60)).
+		Foreground(color.White),
 
-	appHeaderStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.RGB(240, 190, 90)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
-)
+	AppContainer: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(1, 2).
+		Background(st.RGB(18, 18, 24)),
+
+	AppHeader: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.RGB(240, 190, 90)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
+}
 
 type HomeRoute struct{}
 type DetailsRoute struct {
 	ID string
 }
 
-var HomeView = kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
+var HomeView = kx.FC("HomeView", func(_ kx.NoProps) kx.Node {
 	nav := flight.UseNavigation()
 
-	kitex.UseKeyboard(func(e event.KeyEvent) {
+	kx.UseKeyboard(func(e event.KeyEvent) {
 		if e.MatchString("enter") {
 			nav.Push(DetailsRoute{ID: "42"})
 		}
 	}, nav)
 
-	return kitex.Box.Style(
-		homeCardStyle,
-		kitex.Box.Style(homeTitleStyle, kitex.Text("🏠 Home Screen")),
+	return kx.Box.Style(styles.HomeCard,
+		// Title
+		kx.Box.Style(styles.HomeTitle,
+			kx.Text("🏠 Home Screen"),
+		),
 
-		kitex.Box.Style(bodyTextStyle, kitex.Text("Press 'Enter' or click the button below to view details for Item #42.")),
+		// Body text
+		kx.Box.Style(styles.BodyText,
+			kx.Text("Press 'Enter' or click the button below to view details for Item #42."),
+		),
 
-		kitex.Button(kitex.ButtonProps{
+		kx.Button(kx.ButtonProps{
 			OnPress: func() {
 				nav.Push(DetailsRoute{ID: "42"})
 			},
-			Style: primaryBtnStyle,
-		}, kitex.Text(" View Details (ID: 42) ")),
+			Style: styles.PrimaryBtn,
+		}, kx.Text(" View Details (ID: 42) ")),
 	)
 })
 
-var DetailsView = kitex.FC("DetailsView", func(props struct{ ID string }) kitex.Node {
+var DetailsView = kx.FC("DetailsView", func(props struct{ ID string }) kx.Node {
 	nav := flight.UseNavigation()
 
-	kitex.UseKeyboard(func(e event.KeyEvent) {
+	kx.UseKeyboard(func(e event.KeyEvent) {
 		if (e.MatchString("escape") || e.MatchString("esc")) && nav.CanPop() {
 			nav.Pop()
 		}
 	}, nav)
 
-	return kitex.Box.Style(
-		detailsCardStyle,
-		kitex.Box.Style(detailsTitleStyle, kitex.Textf("ℹ️ Details Screen (Item ID: %s)", props.ID)),
+	return kx.Box.Style(styles.DetailsCard,
+		kx.Box.Style(styles.DetailsTitle,
+			kx.Textf("ℹ️ Details Screen (Item ID: %s)", props.ID),
+		),
 
-		kitex.Box.Style(bodyTextStyle, kitex.Text("You are viewing details of item #42. Press 'Esc' or click below to go back.")),
+		kx.Box.Style(styles.BodyText,
+			kx.Text("You are viewing details of item #42. Press 'Esc' or click below to go back."),
+		),
 
-		kitex.If(nav.CanPop(), func() kitex.Node {
-			return kitex.Button(kitex.ButtonProps{
+		kx.If(nav.CanPop(), func() kx.Node {
+			return kx.Button(kx.ButtonProps{
 				OnPress: func() {
 					nav.Pop()
 				},
-				Style: backBtnStyle,
-			}, kitex.Text(" Go Back Home (Esc) "))
+				Style: styles.BackBtn,
+			}, kx.Text(" Go Back Home (Esc) "))
 		}),
 	)
 })
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	return kitex.Box.Style(
-		appContainerStyle,
-		kitex.Box.Style(appHeaderStyle, kitex.Text("✈️ Kite Stack Navigation Demo (extras/flight)")),
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	return kx.Box.Style(styles.AppContainer,
+		kx.Box.Style(styles.AppHeader,
+			kx.Text("✈️ Kite Stack Navigation Demo (extras/flight)"),
+		),
 
 		flight.Stack(flight.StackProps{
 			InitialRoute: HomeRoute{},
-			RenderRoute: func(r flight.Route) kitex.Node {
+			RenderRoute: func(r flight.Route) kx.Node {
 				switch route := r.(type) {
 				case HomeRoute:
 					return HomeView()
 				case DetailsRoute:
 					return DetailsView.Props(struct{ ID string }{ID: route.ID})
 				default:
-					return kitex.Box(kitex.BoxProps{})
+					return kx.Box(kx.BoxProps{})
 				}
 			},
 		}),
@@ -154,25 +176,16 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
+	kx.EnableDevMode = true
 
-	nativeRoot := kitex.Box.Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.RGB(18, 18, 24)),
-		kitex.Box.Style(style.S().Flex(1).Width(style.Percent(100)), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("Tab", "focus"),
-			demoutil.H("q / Ctrl+C", "quit"),
-		),
-	)
-	kitex.CreateRoot(eng).Render(nativeRoot)
+	root := kx.CreateRoot(eng)
+	defer root.Unmount()
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()

@@ -7,92 +7,110 @@ import (
 	"os"
 	"strings"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			JustifyContent(style.JustifyCenter).
-			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Background(style.Hex("#11141c"))
+type Styles struct {
+	Root          st.Style
+	Card          st.Style
+	Title         st.Style
+	BodyText      st.Style
+	Input         st.Style
+	Status        st.Style
+	OverlayCard   st.Style
+	MenuTitle     st.Style
+	MenuList      st.Style
+	MenuRow       st.Style
+	MenuRowActive st.Style
+	MenuRowIdle   st.Style
+	MenuDetail    st.Style
+	NoMatch       st.Style
+}
 
-	cardStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Cells(58)).
-			Background(style.Hex("#1c202c")).
-			Border(style.DoubleBorder().Color(style.Hex("#56658c"))).
-			Padding(1, 2)
+var styles = Styles{
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Background(st.Hex("#11141c")),
 
-	titleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.Hex("#c9d6ff")).
-			Bold(true)
+	Card: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Cells(58)).
+		Background(st.Hex("#1c202c")).
+		Border(st.DoubleBorder().Color(st.Hex("#56658c"))).
+		Padding(1, 2),
 
-	bodyTextStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.Hex("#96a0be"))
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.Hex("#c9d6ff")).
+		Bold(true),
 
-	inputStyle = style.S().
-			Width(style.Percent(100)).
-			Padding(0, 1).
-			Border(style.SingleBorder().Color(style.Hex("#586896"))).
-			Background(style.Hex("#141822")).
-			Foreground(style.Hex("#ebeeff"))
+	BodyText: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.Hex("#96a0be")),
 
-	statusStyle = style.S().
-			Margin(1, 0, 0, 0).
-			Foreground(style.Hex("#7bcda5"))
+	Input: st.S().
+		Width(st.Percent(100)).
+		Padding(0, 1).
+		Border(st.SingleBorder().Color(st.Hex("#586896"))).
+		Background(st.Hex("#141822")).
+		Foreground(st.Hex("#ebeeff")),
 
-	overlayCardStyle = style.S().
-				Width(style.Cells(42)).
-				Padding(0, 1).
-				Border(style.SingleBorder().Color(style.Hex("#6c7cab"))).
-				Background(style.Hex("#181c26"))
+	Status: st.S().
+		Margin(1, 0, 0, 0).
+		Foreground(st.Hex("#7bcda5")),
 
-	menuTitleStyle = style.S().
-			Margin(0, 0, 1, 0).
-			Foreground(style.Hex("#b0bcdc")).
-			Bold(true)
+	OverlayCard: st.S().
+		Width(st.Cells(42)).
+		Padding(0, 1).
+		Border(st.SingleBorder().Color(st.Hex("#6c7cab"))).
+		Background(st.Hex("#181c26")),
 
-	menuListStyle = style.S().
-			ListStyleType(style.ListStyleNone).
-			Margin(0).
-			Padding(0)
+	MenuTitle: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(st.Hex("#b0bcdc")).
+		Bold(true),
 
-	menuRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Margin(0, 0, 1, 0).
-			Padding(0, 1)
+	MenuList: st.S().
+		ListStyleType(st.ListStyleNone).
+		Margin(0).
+		Padding(0),
 
-	menuRowActiveStyle = style.S().
-				Background(style.Hex("#3f5491")).
-				Foreground(style.Hex("#f5f8ff"))
+	MenuRow: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Margin(0, 0, 1, 0).
+		Padding(0, 1),
 
-	menuRowIdleStyle = style.S().
-				Background(style.Hex("#212634")).
-				Foreground(style.Hex("#e2e7f8"))
+	MenuRowActive: st.S().
+		Background(st.Hex("#3f5491")).
+		Foreground(st.Hex("#f5f8ff")),
 
-	menuDetailStyle = style.S().Foreground(style.Hex("#8e97b2"))
+	MenuRowIdle: st.S().
+		Background(st.Hex("#212634")).
+		Foreground(st.Hex("#e2e7f8")),
 
-	noMatchStyle = style.S().
-			Padding(0, 1).
-			Foreground(style.Hex("#c49797"))
-)
+	MenuDetail: st.S().
+		Foreground(st.Hex("#8e97b2")),
+
+	NoMatch: st.S().
+		Padding(0, 1).
+		Foreground(st.Hex("#c49797")),
+}
 
 type suggestion struct {
 	Label  string
@@ -151,30 +169,27 @@ func AutocompleteMenu(
 	filtered []suggestion,
 	selectedIndex int,
 	applySuggestion func(suggestion),
-) kitex.Node {
-	return kitex.Box.Style(
-		overlayCardStyle,
-		kitex.Box.Style(menuTitleStyle, kitex.Text("Autocomplete")),
-		kitex.IfElse(len(filtered) == 0,
-			kitex.Box.Style(
-				noMatchStyle,
-				kitex.Text("No matches for the current query."),
+) kx.Node {
+	return kx.Box.Style(styles.OverlayCard,
+		kx.Box.Style(styles.MenuTitle, kx.Text("Autocomplete")),
+		kx.IfElse(len(filtered) == 0,
+			kx.Box.Style(styles.NoMatch,
+				kx.Text("No matches for the current query."),
 			),
-			kitex.UL.Style(
-				menuListStyle,
-				kitex.Map(filtered, func(item suggestion, idx int) kitex.Node {
-					rowStyle := menuRowStyle.
-						Merge(menuRowIdleStyle).
-						When(idx == selectedIndex, menuRowActiveStyle)
-					return kitex.LI(kitex.LIProps{
+			kx.UL.Style(styles.MenuList,
+				kx.Map(filtered, func(item suggestion, idx int) kx.Node {
+					rowStyle := styles.MenuRow.
+						Merge(styles.MenuRowIdle).
+						When(idx == selectedIndex, styles.MenuRowActive)
+					return kx.LI(kx.LIProps{
 						Key:   fmt.Sprintf("%s-%d", item.Label, idx),
 						Style: rowStyle,
 						OnClick: func(*event.MouseEvent) {
 							applySuggestion(item)
 						},
 					},
-						kitex.Text(item.Label),
-						kitex.Box.Style(menuDetailStyle, kitex.Text(item.Detail)),
+						kx.Text(item.Label),
+						kx.Box.Style(styles.MenuDetail, kx.Text(item.Detail)),
 					)
 				}),
 			),
@@ -182,13 +197,13 @@ func AutocompleteMenu(
 	)
 }
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	inputRef := kitex.UseRef[dom.Element](nil)
-	getQuery, setQuery := kitex.UseState("")
-	getMenuOpen, setMenuOpen := kitex.UseState(false)
-	getSelectedIndex, setSelectedIndex := kitex.UseState(0)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	inputRef := kx.UseRef[dom.Element](nil)
+	getQuery, setQuery := kx.UseState("")
+	getMenuOpen, setMenuOpen := kx.UseState(false)
+	getSelectedIndex, setSelectedIndex := kx.UseState(0)
 
-	filtered := kitex.UseMemo(func() []suggestion {
+	filtered := kx.UseMemo(func() []suggestion {
 		query := strings.TrimSpace(strings.ToLower(getQuery()))
 		matches := make([]suggestion, 0, len(commandSuggestions))
 		for _, item := range commandSuggestions {
@@ -225,7 +240,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}
 	}
 
-	kitex.UseLayoutEffect(func() {
+	kx.UseLayoutEffect(func() {
 		if inputRef.Current != nil {
 			if doc := inputRef.Current.OwnerDocument(); doc != nil {
 				doc.Focus(inputRef.Current)
@@ -233,7 +248,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}
 	})
 
-	kitex.UseEffect(func() {
+	kx.UseEffect(func() {
 		if !getMenuOpen() {
 			return
 		}
@@ -251,9 +266,9 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		statusText = fmt.Sprintf("Preview: %s", filtered[selectedIndex].Label)
 	}
 
-	menu := kitex.Empty()
+	menu := kx.Empty()
 	if getMenuOpen() && inputRef.Current != nil {
-		menu = kitex.Overlay(kitex.OverlayProps{
+		menu = kx.Overlay(kx.OverlayProps{
 			Anchor:    inputRef.Current,
 			Placement: geom.PlacementBottom,
 			Flip:      true,
@@ -261,24 +276,21 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		}, AutocompleteMenu(filtered, selectedIndex, applySuggestion))
 	}
 
-	return kitex.Box.Style(
-		rootStyle,
-		kitex.Box.Style(
-			cardStyle,
-			kitex.Box.Style(titleStyle, kitex.Text("Kitex Autocomplete Demo")),
-			kitex.Box.Style(
-				bodyTextStyle,
-				kitex.Text(
+	return kx.Box.Style(styles.Root,
+		kx.Box.Style(styles.Card,
+			kx.Box.Style(styles.Title, kx.Text("Kitex Autocomplete Demo")),
+			kx.Box.Style(styles.BodyText,
+				kx.Text(
 					"Type to filter shell-style commands. Press Ctrl+Space "+
 						"while the input is focused to open the autocomplete "+
 						"menu.",
 				),
 			),
-			kitex.Input(kitex.InputProps{
+			kx.Input(kx.InputProps{
 				Ref:         inputRef,
 				Value:       getQuery(),
 				Placeholder: "Try: git, go, docker, kubectl...",
-				Style:       inputStyle,
+				Style:       styles.Input,
 				OnValueChange: func(val string) {
 					if getMenuOpen() {
 						setSelectedIndex(0)
@@ -321,7 +333,7 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 			}),
 			menu,
 
-			kitex.Box.Style(statusStyle, kitex.Text(statusText)),
+			kx.Box.Style(styles.Status, kx.Text(statusText)),
 		),
 	)
 })
@@ -335,26 +347,17 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	frame := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	defer root.Unmount()
-	root.Render(kitex.Box.Style(
-		frame,
-		kitex.Box.Style(style.S().Flex(1), App()),
-		demoutil.KitexExitBar(
-			demoutil.H("Ctrl+Space", "open menu"),
-			demoutil.H("Up/Down", "move selection"),
-			demoutil.H("Enter", "apply suggestion"),
-			demoutil.H("Esc", "close menu"),
-			demoutil.H("Ctrl+C", "quit"),
-		),
+	root.Render(demoutil.KitexWithExitBar(App(),
+		demoutil.H("Ctrl+Space", "open menu"),
+		demoutil.H("Up/Down", "move selection"),
+		demoutil.H("Enter", "apply suggestion"),
+		demoutil.H("Esc", "close menu"),
+		demoutil.H("Ctrl+C", "quit"),
 	))
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)

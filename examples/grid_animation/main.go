@@ -8,44 +8,136 @@ import (
 	"os"
 	"time"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
+	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
 
-var (
-	btnStyle = style.S().
-			Padding(0, 2).
-			Border(style.SingleBorder()).
-			Background(style.RGB(255, 69, 0)).
-			Foreground(color.White).
-			Bold(true)
+type Styles struct {
+	GridContainer st.Style
+	Button        st.Style
+	Title         st.Style
+	ButtonWrapper st.Style
+	Root          st.Style
+}
 
-	btnFocusStyle = style.S().
-			Border(style.SingleBorder().Color(style.RGB(255, 215, 0))).
-			Background(style.RGB(255, 99, 71))
+var styles = Styles{
+	GridContainer: st.S().
+		Display(st.DisplayGrid).
+		Gap(1).
+		GridTemplateColumns(st.Repeat(3, st.Fr(1))...).
+		GridTemplateRows(st.Repeat(2, st.Fr(1))...).
+		Height(st.Cells(10)).
+		Padding(1).
+		Border(st.SingleBorder()),
 
-	titleStyle = style.S().
-			Margin(0, 0, 2, 0).
-			Foreground(style.RGB(0, 255, 200)).
-			Bold(true).
-			TextAlign(style.TextAlignCenter)
+	Button: st.S().
+		Padding(0, 2).
+		Border(st.SingleBorder()).
+		Background(st.RGB(255, 69, 0)).
+		Foreground(color.White).
+		Bold(true).
+		Focus(st.S().
+			Border(st.SingleBorder().Color(st.RGB(255, 215, 0))).
+			Background(st.RGB(255, 99, 71)),
+		),
 
-	btnWrapperStyle = style.S().Margin(2, 0, 0, 0)
+	Title: st.S().
+		Margin(0, 0, 2, 0).
+		Foreground(st.RGB(0, 255, 200)).
+		Bold(true).
+		TextAlign(st.TextAlignCenter),
 
-	rootStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
-			Padding(2, 4).
-			Background(style.RGB(20, 20, 25))
-)
+	ButtonWrapper: st.S().
+		Margin(2, 0, 0, 0),
+
+	Root: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Padding(2, 4).
+		Background(st.RGB(20, 20, 25)),
+}
+
+func itemStyle(bg color.Color) st.Style {
+	return st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Border(st.SingleBorder()).
+		Background(bg).
+		Bold(true)
+}
+
+func App() dom.Element {
+	var (
+		gridContainer *el.BoxElement
+		triggerBtn    *el.ButtonElement
+	)
+
+	const buttonLabel = "Animate Grid Tracks"
+	root := el.Box(styles.Root,
+		el.Box(styles.Title, "⚡ Grid Animation Interpolator Showcase ⚡"),
+		el.Box(styles.GridContainer,
+			el.Box(itemStyle(st.RGB(150, 50, 50)), "Item 1"),
+			el.Box(itemStyle(st.RGB(50, 150, 50)), "Item 2"),
+			el.Box(itemStyle(st.RGB(50, 50, 150)), "Item 3"),
+			el.Box(itemStyle(st.RGB(150, 150, 50)), "Item 4"),
+			el.Box(itemStyle(st.RGB(150, 50, 150)), "Item 5"),
+			el.Box(itemStyle(st.RGB(50, 150, 150)), "Item 6"),
+		).Ref(&gridContainer),
+		el.Box(styles.ButtonWrapper,
+			el.Button(styles.Button, buttonLabel).Ref(&triggerBtn),
+		),
+	)
+
+	startCols := styles.GridContainer.GridTemplateColumnsOpt().Value()
+	endCols := []st.GridTrackSize{st.Fr(3), st.Fr(1), st.Cells(10)}
+
+	var playback *animation.Playback
+	forward := true
+
+	triggerBtn.OnPress(func() {
+		if !playback.IsDone() {
+			return
+		}
+		triggerBtn.SetText("Animating...")
+
+		start, end := startCols, endCols
+		if !forward {
+			start, end = end, start
+		}
+
+		from := st.S().
+			GridTemplateColumns(start...)
+		to := st.S().
+			GridTemplateColumns(end...)
+		opts := animation.Options{
+			Duration: time.Second,
+			Easing:   animation.EaseInOutCubic,
+			OnComplete: func() {
+				forward = !forward
+				triggerBtn.SetText(buttonLabel)
+			},
+		}
+		playback = gridContainer.Animate(from, to, opts)
+	})
+
+	root.OnDisconnect(func() {
+		playback.Cancel()
+		triggerBtn.SetText(buttonLabel)
+	})
+
+	return root
+}
 
 func main() {
 	defer demoutil.SetupLogging()()
@@ -56,24 +148,13 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
-	root := element.Box(
-		element.Box(App()).Style(style.S().Flex(1).Width(style.Percent(100))),
-		element.Box(
-			demoutil.ExitBar(
-				demoutil.H("Tab", "focus"),
-				demoutil.H("Space", "activate"),
-				demoutil.H("q / Ctrl+C", "quit"),
-			),
-		).Style(style.S().Padding(0, 4)),
-	).Style(style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
-		Background(style.RGB(20, 20, 25)))
+	eng := kite.New(b)
+	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("Tab", "focus"),
+		demoutil.H("Space", "activate"),
+		demoutil.H("q / Ctrl+C", "quit"),
+	))
 
-	eng.Mount(root)
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
 
@@ -85,82 +166,4 @@ func main() {
 	if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
 	}
-}
-
-func App() dom.Element {
-	// State
-	isAnimating := false
-	forward := true
-
-	// Grid element
-	gridContainer := element.Box(
-		element.Box("Item 1").Style(itemStyle(style.RGB(150, 50, 50))),
-		element.Box("Item 2").Style(itemStyle(style.RGB(50, 150, 50))),
-		element.Box("Item 3").Style(itemStyle(style.RGB(50, 50, 150))),
-		element.Box("Item 4").Style(itemStyle(style.RGB(150, 150, 50))),
-		element.Box("Item 5").Style(itemStyle(style.RGB(150, 50, 150))),
-		element.Box("Item 6").Style(itemStyle(style.RGB(50, 150, 150))),
-	)
-
-	startCols := []style.GridTrackSize{style.Fr(1), style.Fr(1), style.Fr(1)}
-	endCols := []style.GridTrackSize{style.Fr(3), style.Fr(1), style.Cells(10)}
-
-	gridContainer.Style(
-		style.S().
-			Display(style.DisplayGrid).
-			Gap(1).
-			GridTemplateColumns(startCols...).
-			GridTemplateRows(style.Repeat(2, style.Fr(1))...).
-			Height(style.Cells(10)).
-			Padding(1).
-			Border(style.SingleBorder()),
-	)
-
-	triggerBtn := element.Button("  Animate Grid Tracks  ").
-		Style(btnStyle.Focus(btnFocusStyle))
-	triggerBtn.OnPress(func() {
-		if isAnimating {
-			return
-		}
-		isAnimating = true
-		triggerBtn.SetData(" Animating... ")
-
-		start := startCols
-		end := endCols
-		if !forward {
-			start = endCols
-			end = startCols
-		}
-
-		from := style.S().GridTemplateColumns(start...)
-		to := style.S().GridTemplateColumns(end...)
-		opts := animation.Options{
-			Duration: time.Second,
-			Easing:   animation.EaseInOutCubic,
-			OnComplete: func() {
-				isAnimating = false
-				forward = !forward
-				triggerBtn.SetData("  Animate Grid Tracks  ")
-			},
-		}
-		gridContainer.Animate(from, to, opts)
-	})
-
-	return element.Box(
-		element.Box("⚡ Grid Animation Interpolator Showcase ⚡").Style(titleStyle),
-		gridContainer,
-		element.Box(triggerBtn).Style(btnWrapperStyle),
-	).Style(rootStyle)
-}
-
-func itemStyle(bg color.Color) style.Style {
-	return style.S().
-		Display(style.DisplayFlex).
-		JustifyContent(style.JustifyCenter).
-		AlignItems(style.AlignCenter).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
-		Border(style.SingleBorder()).
-		Background(bg).
-		Bold(true)
 }

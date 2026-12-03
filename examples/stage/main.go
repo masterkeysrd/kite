@@ -4,18 +4,163 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/color"
 	"os"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/extras/stage"
-	"github.com/masterkeysrd/kite/style"
+	st "github.com/masterkeysrd/kite/style"
 )
+
+type Styles struct {
+	Button         st.Style
+	DangerButton   st.Style
+	Column         st.Style
+	Input          st.Style
+	Counter        st.Style
+	CounterLabel   st.Style
+	CounterActions st.Style
+	LogButton      st.Style
+	ProgressHeader st.Style
+	ProgressTrack  st.Style
+	Spacer         st.Style
+	Count          st.Style
+}
+
+var styles = Styles{
+	Button: st.S().
+		Padding(0, 2).
+		Foreground(st.RGB(255, 255, 255)),
+
+	DangerButton: st.S().
+		Padding(0, 2).
+		Background(st.RGB(220, 38, 38)).
+		Foreground(st.RGB(255, 255, 255)),
+
+	Column: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Cells(40)),
+
+	Input: st.S().
+		Width(st.Percent(100)).
+		Padding(0, 1).
+		Border(true, st.BorderSingle, st.RGB(156, 163, 175)),
+
+	Counter: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter),
+
+	CounterLabel: st.S().
+		MarginBottom(1).
+		Foreground(st.RGB(156, 163, 175)),
+
+	CounterActions: st.S().
+		MarginTop(1),
+
+	LogButton: st.S().
+		Padding(0, 2).
+		Border(false).
+		Background(st.RGB(16, 185, 129)).
+		Foreground(st.RGB(255, 255, 255)),
+
+	ProgressHeader: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyBetween).
+		MarginBottom(1),
+
+	ProgressTrack: st.S().
+		Width(st.Percent(100)).
+		Background(st.RGB(55, 65, 81)),
+
+	Spacer: st.S().
+		Height(st.Cells(1)),
+
+	Count: st.S().
+		Padding(0, 3).
+		Background(st.RGB(79, 70, 229)).
+		Foreground(st.RGB(255, 255, 255)),
+}
+
+func wrapperStyle(theme string, showBorder bool) st.Style {
+	bgColor := st.RGB(17, 24, 39)
+	fgColor := st.RGB(243, 244, 246)
+	if theme == "Light" {
+		bgColor = st.RGB(243, 244, 246)
+		fgColor = st.RGB(17, 24, 39)
+	}
+
+	wrapperStyle := st.S().
+		Padding(2).
+		Background(bgColor).
+		Foreground(fgColor)
+
+	if showBorder {
+		wrapperStyle = wrapperStyle.
+			Border(true, st.BorderDouble, st.RGB(79, 70, 229))
+	}
+	return wrapperStyle
+}
+
+func buttonStyle(disabled bool) st.Style {
+	if disabled {
+		return styles.Button.Background(st.RGB(107, 114, 128))
+	}
+	return styles.Button.Background(st.RGB(79, 70, 229))
+}
+
+func badgeStyle(selectedStatus string) st.Style {
+	badgeStyle := styles.Button
+	switch selectedStatus {
+	case "Success":
+		badgeStyle = badgeStyle.Background(st.RGB(22, 163, 74))
+	case "Warning":
+		badgeStyle = badgeStyle.Background(st.RGB(202, 138, 4))
+	case "Error":
+		badgeStyle = badgeStyle.Background(st.RGB(220, 38, 38))
+	}
+	return badgeStyle
+}
+
+func progressStyle(progress int) st.Style {
+	barColor := st.RGB(22, 163, 74)
+	switch {
+	case progress < 34:
+		barColor = st.RGB(220, 38, 38)
+	case progress < 67:
+		barColor = st.RGB(202, 138, 4)
+	}
+	return st.S().
+		Width(st.Percent(float32(progress))).
+		Background(barColor)
+}
+
+func cardStyle(themeColor color.Color) st.Style {
+	return st.S().
+		Padding(1).
+		Border(true, st.BorderSingle, themeColor)
+}
+
+func cardTitleStyle(themeColor color.Color) st.Style {
+	return st.S().
+		Foreground(themeColor).
+		Bold(true)
+}
+
+func cardActionStyle(themeColor color.Color) st.Style {
+	return st.S().
+		Padding(0, 1).
+		Background(themeColor).
+		Foreground(st.RGB(255, 255, 255))
+}
 
 type CardProps struct {
 	Title       string `stage:"label:Card Title;default:Welcome to Kite"`
@@ -28,106 +173,63 @@ type CardProps struct {
 func NewStage() *stage.Stage {
 	stg := stage.New()
 
-	// Register global controls (toolbar items)
 	stg.GlobalSelect("Theme", []string{"Light", "Dark"}, "Dark")
 	stg.GlobalBool("Show Border", true)
 
-	// Context-aware decorator that wraps all rendered scene nodes
-	stg.WithContextDecorator(func(c *stage.Context, node kitex.Node) kitex.Node {
-		theme := c.GlobalString("Theme", "Dark")
-		showBorder := c.GlobalBool("Show Border", true)
-
-		// Stylize the decorator based on current global options
-		bgColor := style.RGB(17, 24, 39)    // Dark gray 900
-		fgColor := style.RGB(243, 244, 246) // Light gray 100
-		if theme == "Light" {
-			bgColor = style.RGB(243, 244, 246) // Light gray 100
-			fgColor = style.RGB(17, 24, 39)    // Dark gray 900
-		}
-
-		wrapperStyle := style.S().
-			Padding(2).
-			Background(bgColor).
-			Foreground(fgColor)
-
-		if showBorder {
-			wrapperStyle = wrapperStyle.
-				Border(true, style.BorderDouble, style.RGB(79, 70, 229)) // Indigo 600
-		}
-
-		return kitex.Box.Style(wrapperStyle, node)
+	stg.WithContextDecorator(func(c *stage.Context, node kx.Node) kx.Node {
+		return kx.Box.Style(wrapperStyle(c.GlobalString("Theme", "Dark"), c.GlobalBool("Show Border", true)), node)
 	})
 
-	// 1. Button component scenes
 	stg.Register("DesignSystem/Buttons/Button", []stage.Scene{
 		{
 			Name: "Interactive Button",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				label := c.Text("Label Text", "Submit Form")
 				disabled := c.Bool("Disabled", false)
 
-				btnStyle := style.S().
-					Padding(0, 2).
-					Foreground(style.RGB(255, 255, 255))
-				if disabled {
-					btnStyle = btnStyle.Background(style.RGB(107, 114, 128)) // Gray 500
-				} else {
-					btnStyle = btnStyle.Background(style.RGB(79, 70, 229)) // Indigo 600
-				}
-
-				return kitex.Button(
-					kitex.ButtonProps{
+				return kx.Button(
+					kx.ButtonProps{
 						Disabled: disabled,
-						Style:    btnStyle,
+						Style:    buttonStyle(disabled),
 						OnClick: func(e *event.MouseEvent) {
 							c.Log("Primary Button clicked!")
 						},
 					},
-					kitex.Text(label),
+					kx.Text(label),
 				)
 			},
 		},
 		{
 			Name: "Danger Variation",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				label := c.Text("Danger Label", "Delete Account")
 
-				return kitex.Button(
-					kitex.ButtonProps{
-						Style: style.S().
-							Padding(0, 2).
-							Background(style.RGB(220, 38, 38)). // Red 600
-							Foreground(style.RGB(255, 255, 255)),
+				return kx.Button(
+					kx.ButtonProps{
+						Style: styles.DangerButton,
 						OnClick: func(e *event.MouseEvent) {
 							c.Log("Danger Button clicked!")
 						},
 					},
-					kitex.Text(label),
+					kx.Text(label),
 				)
 			},
 		},
 	})
 
-	// 2. Input component scenes
 	stg.Register("Text Input", []stage.Scene{
 		{
 			Name: "Basic Input",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				placeholder := c.Text("Placeholder Text", "Enter username...")
 				val := c.Text("Value String", "")
 
-				return kitex.Box.Style(
-					style.S().
-						Display(style.DisplayFlex).
-						FlexDirection(style.FlexColumn).
-						Width(style.Cells(40)),
-					kitex.Input(kitex.InputProps{
+				return kx.Box.Style(
+					styles.Column,
+					kx.Input(kx.InputProps{
 						Value:       val,
 						Placeholder: placeholder,
-						Style: style.S().
-							Width(style.Percent(100)).
-							Padding(0, 1).
-							Border(true, style.BorderSingle, style.RGB(156, 163, 175)),
+						Style:       styles.Input,
 						OnValueChange: func(val string) {
 							c.Log("Input value changed to: " + val)
 						},
@@ -137,69 +239,38 @@ func NewStage() *stage.Stage {
 		},
 	})
 
-	// 3. Dropdown-style Select component scenes
 	stg.Register("Status Badges", []stage.Scene{
 		{
 			Name: "Themed Badges",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				statusOptions := []string{"Success", "Warning", "Error"}
 				selectedStatus := c.Select("Status Selection", statusOptions, "Success")
 
-				badgeStyle := style.S().
-					Padding(0, 2).
-					Foreground(style.RGB(255, 255, 255))
-				switch selectedStatus {
-				case "Success":
-					badgeStyle = badgeStyle.Background(style.RGB(22, 163, 74))
-				case "Warning":
-					badgeStyle = badgeStyle.Background(style.RGB(202, 138, 4))
-				case "Error":
-					badgeStyle = badgeStyle.Background(style.RGB(220, 38, 38)) // Red 600
-				}
-
-				return kitex.Box.Style(badgeStyle, kitex.Text(selectedStatus))
+				return kx.Box.Style(badgeStyle(selectedStatus), kx.Text(selectedStatus))
 			},
 		},
 	})
 
-	// 4. Counter component — showcases the Int control
 	stg.Register("Counter", []stage.Scene{
 		{
 			Name: "Basic Counter",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				count := c.Int("Count", 0)
 
-				countStyle := style.S().
-					Padding(0, 3).
-					Background(style.RGB(79, 70, 229)). // Indigo 600
-					Foreground(style.RGB(255, 255, 255))
-
-				return kitex.Box.Style(
-					style.S().
-						Display(style.DisplayFlex).
-						FlexDirection(style.FlexColumn).
-						AlignItems(style.AlignCenter),
-					kitex.Box.Style(
-						style.S().
-							MarginBottom(1).
-							Foreground(style.RGB(156, 163, 175)),
-						kitex.Text("Current Count"),
+				return kx.Box.Style(styles.Counter,
+					kx.Box.Style(styles.CounterLabel,
+						kx.Text("Current Count"),
 					),
-					kitex.Box.Style(countStyle, kitex.Textf("%d", count)),
-					kitex.Box.Style(
-						style.S().MarginTop(1),
-						kitex.Button(
-							kitex.ButtonProps{
-								Style: style.S().
-									Padding(0, 2).
-									Border(false).
-									Background(style.RGB(16, 185, 129)). // Emerald 500
-									Foreground(style.RGB(255, 255, 255)),
+					kx.Box.Style(styles.Count, kx.Textf("%d", count)),
+					kx.Box.Style(styles.CounterActions,
+						kx.Button(
+							kx.ButtonProps{
+								Style: styles.LogButton,
 								OnClick: func(e *event.MouseEvent) {
 									c.Log(fmt.Sprintf("Count is %d", count))
 								},
 							},
-							kitex.Text("Log Value"),
+							kx.Text("Log Value"),
 						),
 					),
 				)
@@ -207,43 +278,19 @@ func NewStage() *stage.Stage {
 		},
 		{
 			Name: "Progress Bar",
-			Render: func(c *stage.Context) kitex.Node {
+			Render: func(c *stage.Context) kx.Node {
 				progress := c.Int("Progress (0-100)", 42)
 				progress = max(0, min(100, progress))
 
-				barColor := style.RGB(22, 163, 74)
-				switch {
-				case progress < 34:
-					barColor = style.RGB(220, 38, 38) // Red 600
-				case progress < 67:
-					barColor = style.RGB(202, 138, 4)
-				}
-
-				return kitex.Box.Style(
-					style.S().
-						Display(style.DisplayFlex).
-						FlexDirection(style.FlexColumn).
-						Width(style.Cells(40)),
-					kitex.Box.Style(
-						style.S().
-							Display(style.DisplayFlex).
-							FlexDirection(style.FlexRow).
-							JustifyContent(style.JustifyBetween).
-							MarginBottom(1),
-						kitex.Text("Progress"),
-						kitex.Textf("%d%%", progress),
+				return kx.Box.Style(styles.Column,
+					kx.Box.Style(styles.ProgressHeader,
+						kx.Text("Progress"),
+						kx.Textf("%d%%", progress),
 					),
-					// Track background
-					kitex.Box.Style(
-						style.S().
-							Width(style.Percent(100)).
-							Background(style.RGB(55, 65, 81)), // Gray 700
-						// Filled portion
-						kitex.Box.Style(
-							style.S().
-								Width(style.Percent(float32(progress))).
-								Background(barColor),
-							kitex.Text(" "),
+
+					kx.Box.Style(styles.ProgressTrack,
+						kx.Box.Style(progressStyle(progress),
+							kx.Text(" "),
 						),
 					),
 				)
@@ -251,7 +298,6 @@ func NewStage() *stage.Stage {
 		},
 	})
 
-	// Create a sub-registry (simulating an external package registry)
 	cardRegistry := stage.NewRegistry()
 
 	stage.Register(cardRegistry, stage.ComponentConfig[CardProps]{
@@ -262,49 +308,42 @@ func NewStage() *stage.Stage {
 			ShowAction: true,
 			Theme:      "Ocean",
 		},
-		Render: func(c *stage.Context, props CardProps) kitex.Node {
-			themeColor := style.RGBA(0, 0, 0, 0)
+		Render: func(c *stage.Context, props CardProps) kx.Node {
+			themeColor := st.RGBA(0, 0, 0, 0)
 			switch props.Theme {
 			case "Ocean":
-				themeColor = style.RGB(59, 130, 246) // Blue 500
+				themeColor = st.RGB(59, 130, 246)
 			case "Sunset":
-				themeColor = style.RGB(239, 68, 68) // Red 500
+				themeColor = st.RGB(239, 68, 68)
 			case "Forest":
-				themeColor = style.RGB(16, 185, 129) // Green 500
+				themeColor = st.RGB(16, 185, 129)
 			}
 
-			cardStyle := style.S().
-				Padding(1).
-				Border(true, style.BorderSingle, themeColor)
+			card := cardStyle(themeColor)
 
-			var children []kitex.Node
-			children = append(children, kitex.Box.Style(
-				style.S().
-					Foreground(themeColor).
-					Bold(true),
-				kitex.Text(props.Title),
+			var children []kx.Node
+			children = append(children, kx.Box.Style(
+				cardTitleStyle(themeColor),
+				kx.Text(props.Title),
 			))
-			children = append(children, kitex.Text(props.Subtitle))
+			children = append(children, kx.Text(props.Subtitle))
 
 			if props.ShowAction {
-				children = append(children, kitex.Box.Style(
-					style.S().Height(style.Cells(1)), // Spacing
+				children = append(children, kx.Box.Style(
+					styles.Spacer,
 				))
-				children = append(children, kitex.Button(
-					kitex.ButtonProps{
-						Style: style.S().
-							Padding(0, 1).
-							Background(themeColor).
-							Foreground(style.RGB(255, 255, 255)),
+				children = append(children, kx.Button(
+					kx.ButtonProps{
+						Style: cardActionStyle(themeColor),
 						OnClick: func(e *event.MouseEvent) {
 							c.Log("Card action clicked!")
 						},
 					},
-					kitex.Text("Action"),
+					kx.Text("Action"),
 				))
 			}
 
-			return kitex.Box.Style(cardStyle, children...)
+			return kx.Box.Style(card, children...)
 		},
 		Scenes: []stage.SceneConfig[CardProps]{
 			{
@@ -319,14 +358,13 @@ func NewStage() *stage.Stage {
 		},
 	})
 
-	// Merge the sub-registry under a clean namespace
 	stg.Merge("DesignSystem/Layouts", cardRegistry)
 
 	return stg
 }
 
-var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-	stg := kitex.UseMemo(NewStage)
+var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	stg := kx.UseMemo(NewStage)
 	return stg.Root()
 })
 
@@ -339,10 +377,10 @@ func main() {
 		return
 	}
 
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 
-	kitex.EnableDevMode = true
-	root := kitex.CreateRoot(eng)
+	kx.EnableDevMode = true
+	root := kx.CreateRoot(eng)
 	root.Render(App())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)
