@@ -24,7 +24,10 @@ return kitex.Button(kitex.ButtonProps{
 | --- | --- |
 | `Push(route)` | The reader should be able to return here. |
 | `Pop()` | Back should reveal the previous route. At the root it's a no-op. |
+| `PopToTop()` | You want to return directly to the initial root route (no-op at depth 1). |
 | `CanPop()` | You need to decide whether to offer Back. |
+| `Current()` | You need the active top-most route (or `nil` when empty). |
+| `Depth()` | You need the number of routes currently on the stack. |
 | `Replace(route)` | A completed step should not remain in history. |
 | `Reset(route)` | A new session should start with a single destination. |
 

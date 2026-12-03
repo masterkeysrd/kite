@@ -14,47 +14,78 @@ type StackProps struct {
 
 type stackNavigator struct {
 	getStack func() []Route
-	setStack func([]Route)
+	setStack kitex.StateSetter[[]Route]
 }
 
 var _ Navigator = (*stackNavigator)(nil)
 
 func (n *stackNavigator) Push(r Route) {
-	s := n.getStack()
-	next := make([]Route, len(s)+1)
-	copy(next, s)
-	next[len(s)] = r
-	n.setStack(next)
+	n.setStack.Update(func(s []Route) []Route {
+		next := make([]Route, len(s)+1)
+		copy(next, s)
+		next[len(s)] = r
+		return next
+	})
 }
 
 func (n *stackNavigator) Pop() {
-	s := n.getStack()
-	if len(s) <= 1 {
+	if len(n.getStack()) <= 1 {
 		return
 	}
-	next := make([]Route, len(s)-1)
-	copy(next, s)
-	n.setStack(next)
+	n.setStack.Update(func(s []Route) []Route {
+		if len(s) <= 1 {
+			return s
+		}
+		next := make([]Route, len(s)-1)
+		copy(next, s)
+		return next
+	})
+}
+
+func (n *stackNavigator) PopToTop() {
+	if len(n.getStack()) <= 1 {
+		return
+	}
+	n.setStack.Update(func(s []Route) []Route {
+		if len(s) <= 1 {
+			return s
+		}
+		return []Route{s[0]}
+	})
 }
 
 func (n *stackNavigator) CanPop() bool {
 	return len(n.getStack()) > 1
 }
 
-func (n *stackNavigator) Replace(r Route) {
+func (n *stackNavigator) Current() Route {
 	s := n.getStack()
 	if len(s) == 0 {
-		n.setStack([]Route{r})
-		return
+		return nil
 	}
-	next := make([]Route, len(s))
-	copy(next, s)
-	next[len(s)-1] = r
-	n.setStack(next)
+	return s[len(s)-1]
+}
+
+func (n *stackNavigator) Depth() int {
+	return len(n.getStack())
+}
+
+func (n *stackNavigator) Replace(r Route) {
+	n.setStack.Update(func(s []Route) []Route {
+		if len(s) == 0 {
+			return []Route{r}
+		}
+		next := make([]Route, len(s))
+		copy(next, s)
+		next[len(s)-1] = r
+		return next
+	})
 }
 
 func (n *stackNavigator) Reset(r Route) {
-	n.setStack([]Route{r})
+	n.setStack.Update(func(_ []Route) []Route {
+		return []Route{r}
+	})
 }
 
 // Stack is a reactive navigation component that maintains a stack of active routes.

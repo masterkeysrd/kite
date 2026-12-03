@@ -90,7 +90,10 @@ The `Navigator` interface returned by `UseNavigation()` provides the following o
 
 - **`Push(r Route)`**: Pushes a new route onto the stack, making it the active screen.
 - **`Pop()`**: Pops the current top route from the stack, returning to the previous one (does nothing if only the initial route is present).
+- **`PopToTop()`**: Pops all routes above the initial root route (no-op if depth is 1 or less).
 - **`CanPop() bool`**: Reports whether the stack has more than one route (i.e., whether `Pop()` will navigate back).
+- **`Current() Route`**: Returns the active top-most route on the stack, or `nil` if empty.
+- **`Depth() int`**: Returns the number of routes currently on the stack.
 - **`Replace(r Route)`**: Replaces the current top route with a new one.
 - **`Reset(r Route)`**: Clears the stack entirely and sets the given route as the sole entry.
 
