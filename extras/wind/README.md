@@ -180,6 +180,10 @@ scheduler shutdown. Panics surface as errors through the normal result path.
 - **`Use[K comparable, T any](key K, fetcher func(context.Context, K) (T, error), opts ...Options) Result[T]`**:
   - `Options.Enabled` (`Optional[bool]`): Defaults to `true`; set to `wind.Some(false)` to disable automatic fetching on mount.
   - `Options.StaleTime`: Max age before the cache entry is considered stale and re-fetched on mount/dependency change.
+  - `Options.KeepPreviousData`: Show the previous key's data while a new key loads. `IsPlaceholderData` distinguishes that value; `IsLoading` is false. An error on the new key ends the placeholder.
+  - `Options.RefetchInterval`: A positive interval polls while enabled and mounted. Busy ticks are skipped. Closing the client stops polling.
+  - `Options.Retry`: Additional attempts after returned errors (default zero); panics are never retried. `RetryDelay(attempt)` overrides the cancellable exponential delay (1 second up to 30 seconds). Attempts start at zero; nonpositive delays retry immediately.
+- **`PrefetchQuery(client, key, fetcher, opts...)`**: Warm missing or stale data without mounting a hook. Shares in-flight work with `Use`, honors `StaleTime` and retry settings, and expires unused entries after `GcTime`. Pass a positive `StaleTime` to `Use` to reuse fresh data without a background refresh.
 - **`UseStream[K comparable, E, S any](key K, spec Stream[E, S]) StreamResult[S]`**:
   - Subscribes to a declarative streaming query via `promise.Spawn` (scheduler-managed lifecycle outside the bounded worker pool) and exposes `Status` (`"connecting"`, `"open"`, `"closed"`, `"error"`). Stopping the engine scheduler or calling `Client.Close()` cancels active streams.
   - `Stream[E, S].Initial`: Seeds state `S` before the first `Fetch` or `Source` emission.

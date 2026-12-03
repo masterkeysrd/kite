@@ -26,6 +26,24 @@ return kitex.Textf("%d titles", len(q.Data))
 
 `IsFetching` also covers background refreshes: keep showing cached data while refreshing. Call `q.Refetch()` to retry. For optional fields, unset `Optional[T]` means use the default; `wind.Some(false)` disables the query explicitly. `Get()` on an optional returns both the value and whether it was set.
 
+### Page between results and warm the next page
+
+```go
+opts := wind.Options{
+    KeepPreviousData: true,
+    StaleTime:        time.Minute,
+    RefetchInterval:  30 * time.Second,
+    Retry:            2,
+}
+page := wind.Use(pageNumber, loadPage, opts)
+```
+
+When the key changes, `page.IsPlaceholderData` distinguishes the previous page from a real result for the new key. The placeholder is not written to the cache. `IsLoading` is false while it is shown; use `IsFetching` for a refresh indicator. A failed new page reports its error instead.
+
+A positive `RefetchInterval` polls while the hook is enabled and mounted. Ticks during a fetch are skipped, not queued. Unmount or close the client to stop polling. `Retry` counts **additional** attempts on returned errors (default zero); panics are not retried. `RetryDelay(attempt)` receives zero for the first retry. The default waits 1, 2, 4, 8, 16, then 30 seconds; cancellation interrupts the wait.
+
+On focus or navigation intent, call `wind.PrefetchQuery(client, nextPage, loadPage, opts)` outside render. It starts a background fetch only for missing or stale data and shares in-flight work with `Use`. The hook's own `StaleTime` controls whether it refreshes on mount. Prefetch honors retry settings but does not subscribe or poll; unused results expire after `client.GcTime`.
+
 ## Connect a stream
 
 Suppose `watch` has signature `func(context.Context, int) iter.Seq2[int, error]` and emits a complete count each time it changes:

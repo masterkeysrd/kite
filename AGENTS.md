@@ -194,7 +194,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Wind query cache client, lifecycle, predicate invalidation and cancellation (`Where` / `Of`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go`, `extras/wind/devtools.go` |
 | **Wind DevTools mini-plugin (`winddt`)** | `extras/wind/winddt/bridge.go`, `extras/wind/winddt/plugin.js` |
 | **Wind optional value wrapper (`Optional[T]`)** | `extras/wind/optional.go` |
-| **Wind query hook (`Use`)** | `extras/wind/query.go` |
+| **Wind query hook and prefetch (`Use`, `PrefetchQuery`), placeholder results (`KeepPreviousData`, `IsPlaceholderData`), polling (`RefetchInterval`), and backoff (`Retry`, `RetryDelay`)** | `extras/wind/query.go` |
 | **Wind stream hook & config (`UseStream`, `Stream`, `Latest`, `RefetchMode`)** | `extras/wind/stream.go` |
 | **Wind mutation hook and optimistic lifecycle (`UseMutation`, `OnMutate`, `OnSettled`)** | `extras/wind/mutation.go` |
 | **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `engine/engine.go`, `engine/pipeline.go`, `internal/render/view.go`, `backend/backend.go`, `backend/uv/backend.go` |

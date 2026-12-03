@@ -14,6 +14,17 @@
 // in-flight queries and streams via Client.CancelQueries. Call Client.Close on shutdown to cancel
 // active queries and streams, stop pending timers, and wait for background goroutines to finish.
 //
+// PrefetchQuery warms a missing or stale key without subscribing. Use joins
+// an in-flight prefetch or reads its result immediately. StaleTime determines
+// freshness; unused prefetched entries expire after Client.GcTime.
+//
+// KeepPreviousData displays the last real result while a new key loads.
+// IsPlaceholderData identifies it; errors are never hidden by a placeholder.
+// RefetchInterval polls enabled, mounted hooks without queuing busy ticks.
+// Retry counts additional attempts on errors, not panics. RetryDelay receives
+// a zero-based retry index; the default backoff doubles from 1s up to 30s.
+// Cancellation interrupts backoff, and Client.Close also stops polling.
+//
 // # Streaming & Accumulation
 //
 // UseStream subscribes to declarative streams configured by Stream[E, S] on dedicated goroutines

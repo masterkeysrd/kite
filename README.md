@@ -26,7 +26,7 @@ The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets
 | Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](backend/wasm/doc.go) to `kite.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `kite` + [`backend/uv`](backend/uv/) + [`element`](element/) + [`style`](style/). Use [`dom`](dom/) for node identity and traversal, [`event`](event/) for input. |
-| Optional app features | [`extras/kites`](extras/kites/) for global state, [`extras/wind`](extras/wind/) for async queries, streams, and optimistic mutations, [`extras/flight`](extras/flight/) for stack routing, [`extras/form`](extras/form/) for typed validation, in-place reset, and cancellable async submission. |
+| Optional app features | [`extras/kites`](extras/kites/) for global state, [`extras/wind`](extras/wind/) for async queries with prefetching, polling, and retries, streams, and optimistic mutations, [`extras/flight`](extras/flight/) for stack routing, [`extras/form`](extras/form/) for typed validation, in-place reset, and cancellable async submission. |
 | Optional tools and integrations | [`extras/stage`](extras/stage/) for a component playground, [`extras/clipboard`](extras/clipboard/) for the OS-native multi-MIME clipboard, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`testenv`](testenv/) and [`extras/kitex/kitextest`](extras/kitex/kitextest/) for headless and golden tests. |
 
 ## 🚀 Getting Started

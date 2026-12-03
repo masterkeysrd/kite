@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/masterkeysrd/kite/dom"
@@ -98,6 +99,399 @@ func mountWindTest(t *testing.T, client *Client, view kitex.Node) func() {
 	t.Cleanup(client.Close)
 	t.Cleanup(unmount)
 	return unmount
+}
+
+func TestKeepPreviousData(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fail=%t", fail), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := NewClient()
+				SetQueryData(client, 1, "first")
+				failure := errors.New("page unavailable")
+				release := make(chan struct{})
+				fetch := func(ctx context.Context, _ int) (string, error) {
+					select {
+					case <-ctx.Done():
+						return "", ctx.Err()
+					case <-release:
+					}
+					if fail {
+						return "", failure
+					}
+					return "second", nil
+				}
+
+				var result capture[Result[string]]
+				var page kitex.StateSetter[int]
+				var keep kitex.StateSetter[bool]
+				app := kitex.FC("Page", func(kitex.NoProps) kitex.Node {
+					key, setPage := kitex.UseState(1)
+					retain, setKeep := kitex.UseState(true)
+					page, keep = setPage, setKeep
+					result.set(Use(key(), fetch, Options{
+						StaleTime:        time.Hour,
+						KeepPreviousData: retain(),
+					}))
+					return kitex.Text(result.get().Data)
+				})
+				mountWindTest(t, client, app())
+				synctest.Wait()
+
+				page(2)
+				synctest.Wait()
+				got := result.get()
+				if got.Data != "first" || !got.IsPlaceholderData ||
+					got.IsLoading || !got.IsFetching {
+					t.Fatalf("while fetching page 2: %+v", got)
+				}
+
+				keep(false)
+				synctest.Wait()
+				got = result.get()
+				if got.IsPlaceholderData || !got.IsLoading || got.Data != "" {
+					t.Fatalf("after disabling placeholder: %+v", got)
+				}
+				keep(true)
+				close(release)
+				synctest.Wait()
+
+				got = result.get()
+				if got.IsPlaceholderData || got.IsLoading || got.IsFetching {
+					t.Fatalf("unexpected settled flags: %+v", got)
+				}
+				if fail {
+					if !got.IsError || got.Data != "" || !errors.Is(got.Error, failure) {
+						t.Fatalf("expected page 2 error: %+v", got)
+					}
+				} else if got.IsError || got.Data != "second" {
+					t.Fatalf("expected page 2 data: %+v", got)
+				}
+			})
+		})
+	}
+}
+
+func TestRefetchInterval(t *testing.T) {
+	for _, action := range []string{"disable", "unmount", "close"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const interval = 15 * time.Millisecond
+				client := NewClient()
+				var attempts counter
+				var enable kitex.StateSetter[bool]
+				release := make(chan struct{})
+				fetch := func(context.Context, string) (int, error) {
+					n := attempts.inc()
+					if n == 1 {
+						<-release
+					}
+					return n, nil
+				}
+				app := kitex.FC("Polling", func(kitex.NoProps) kitex.Node {
+					enabled, setter := kitex.UseState(true)
+					enable = setter
+					Use("key", fetch, Options{
+						Enabled:         Some(enabled()),
+						RefetchInterval: interval,
+					})
+					return kitex.Text("poll")
+				})
+				unmount := mountWindTest(t, client, app())
+				time.Sleep(3 * interval)
+				synctest.Wait()
+				close(release)
+				synctest.Wait()
+				if got := attempts.get(); got != 1 {
+					t.Fatalf("slow fetch queued extra requests: %d", got)
+				}
+
+				time.Sleep(3 * interval)
+				synctest.Wait()
+				before := attempts.get()
+				if before != 4 {
+					t.Fatalf("expected three polls, got %d", before-1)
+				}
+
+				switch action {
+				case "disable":
+					enable(false)
+				case "unmount":
+					unmount()
+				case "close":
+					client.Close()
+				}
+				synctest.Wait()
+				time.Sleep(4 * interval)
+				synctest.Wait()
+
+				if got := attempts.get(); got != before {
+					t.Fatalf("%d calls after %s, want %d", got, action, before)
+				}
+			})
+		})
+	}
+}
+
+func TestQueryRetries(t *testing.T) {
+	for _, mode := range []string{"success", "exhausted", "panic", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := NewClient()
+				var attempts counter
+				var delays recorder[int]
+				var result capture[Result[int]]
+				failure := errors.New("offline")
+				o := Options{Retry: 2, RetryDelay: func(n int) time.Duration {
+					delays.add(n)
+					if mode == "cancel" {
+						return 5 * time.Second
+					}
+					return 5 * time.Millisecond
+				}}
+				if mode == "panic" || mode == "cancel" {
+					o.Retry = 3
+				}
+				fetch := func(context.Context, string) (int, error) {
+					n := attempts.inc()
+					if mode == "panic" {
+						panic("offline")
+					}
+					if mode == "success" && n == 3 {
+						return 42, nil
+					}
+					return 0, failure
+				}
+				app := kitex.FC("Retry", func(kitex.NoProps) kitex.Node {
+					result.set(Use("key", fetch, o))
+					return kitex.Text("retry")
+				})
+				mountWindTest(t, client, app())
+				synctest.Wait()
+
+				if mode == "cancel" {
+					start := time.Now()
+					client.Close()
+					if time.Since(start) != 0 || attempts.get() != 1 ||
+						!slices.Equal(delays.all(), []int{0}) {
+						t.Fatal("close did not interrupt first backoff")
+					}
+					return
+				}
+
+				time.Sleep(10 * time.Millisecond)
+				synctest.Wait()
+				got := result.get()
+				if mode == "panic" {
+					if attempts.get() != 1 || !got.IsError || len(delays.all()) != 0 {
+						t.Fatalf("panic retried or swallowed: %+v", got)
+					}
+					return
+				}
+				if attempts.get() != 3 || !slices.Equal(delays.all(), []int{0, 1}) {
+					t.Fatalf("calls=%d, delays=%v", attempts.get(), delays.all())
+				}
+				if mode == "success" && (got.IsError || got.Data != 42) {
+					t.Fatalf("expected recovered query: %+v", got)
+				}
+				if mode == "exhausted" && (!got.IsError || !errors.Is(got.Error, failure)) {
+					t.Fatalf("expected retry exhaustion: %+v", got)
+				}
+			})
+		})
+	}
+}
+
+func TestDefaultRetryDelay(t *testing.T) {
+	for attempt, seconds := range []int{1, 2, 4, 8, 16, 30, 30, 30} {
+		if got := defaultRetryDelay(attempt); got != time.Duration(seconds)*time.Second {
+			t.Errorf("attempt %d: delay %v, want %ds", attempt, got, seconds)
+		}
+	}
+}
+
+func TestPrefetchMount(t *testing.T) {
+	for _, warm := range []bool{true, false} {
+		t.Run(fmt.Sprintf("warm=%t", warm), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := NewClient()
+				var calls counter
+				var renders recorder[Result[int]]
+				release := make(chan struct{})
+				o := Options{StaleTime: time.Minute}
+				fetch := func(context.Context, int) (int, error) {
+					calls.inc()
+					<-release
+					return 42, nil
+				}
+				PrefetchQuery(client, 1, fetch, o)
+				PrefetchQuery(client, 1, fetch, o)
+				if warm {
+					close(release)
+				}
+				synctest.Wait()
+
+				app := kitex.FC("Detail", func(kitex.NoProps) kitex.Node {
+					renders.add(Use(1, fetch, o))
+					return kitex.Text("detail")
+				})
+				mountWindTest(t, client, app())
+				first := renders.all()[0]
+				if warm {
+					if first.Data != 42 || first.IsLoading || first.IsFetching {
+						t.Fatalf("unexpected first warm render: %+v", first)
+					}
+				} else {
+					if !first.IsFetching || !first.IsLoading {
+						t.Fatalf("did not join prefetch: %+v", first)
+					}
+					close(release)
+				}
+				synctest.Wait()
+
+				all := renders.all()
+				if calls.get() != 1 || all[len(all)-1].Data != 42 {
+					t.Fatalf("fetches=%d, final result=%+v", calls.get(), all[len(all)-1])
+				}
+			})
+		})
+	}
+}
+
+func TestPrefetchInvalidatedDuringFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := NewClient()
+		release := make(chan struct{})
+		PrefetchQuery(client, "key", func(context.Context, string) (string, error) {
+			<-release
+			return "v1", nil
+		})
+		synctest.Wait()
+		client.InvalidateQueries("key")
+		close(release)
+		synctest.Wait()
+		if got, ok := GetQueryData[string, string](client, "key"); !ok || got != "v1" {
+			t.Fatalf("prefetched data = %q, present = %t; want v1", got, ok)
+		}
+
+		var data capture[string]
+		fetch := func(context.Context, string) (string, error) {
+			return "v2", nil
+		}
+		app := kitex.FC("Detail", func(kitex.NoProps) kitex.Node {
+			result := Use("key", fetch, Options{StaleTime: time.Minute})
+			data.set(result.Data)
+			return kitex.Text(result.Data)
+		})
+		mountWindTest(t, client, app())
+		synctest.Wait()
+		if got := data.get(); got != "v2" {
+			t.Fatalf("mounted query data = %q, want v2", got)
+		}
+	})
+}
+
+func TestPrefetchInvalidatedDuringFailingFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := NewClient()
+		t.Cleanup(client.Close)
+
+		SetQueryData(client, "key", "seed")
+
+		release := make(chan struct{})
+		PrefetchQuery(client, "key", func(context.Context, string) (string, error) {
+			<-release
+			return "", errors.New("stale transient failure")
+		})
+
+		synctest.Wait()
+		client.InvalidateQueries("key")
+		close(release)
+		synctest.Wait()
+
+		var result capture[Result[string]]
+		fetch := func(context.Context, string) (string, error) {
+			return "recovered", nil
+		}
+		app := kitex.FC("Detail", func(kitex.NoProps) kitex.Node {
+			res := Use("key", fetch, Options{StaleTime: time.Minute})
+			result.set(res)
+			return kitex.Text(res.Data)
+		})
+
+		mountWindTest(t, client, app())
+		synctest.Wait()
+
+		got := result.get()
+		if got.IsError || got.Data != "recovered" {
+			t.Fatalf("mounted query = %+v, want recovered without error", got)
+		}
+	})
+}
+
+func TestPrefetchDefaultStaleTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := NewClient()
+		t.Cleanup(client.Close)
+		SetQueryData(client, "key", "seed")
+		PrefetchQuery(client, "key", func(context.Context, string) (string, error) {
+			return "refetched", nil
+		})
+		synctest.Wait()
+		if got, ok := GetQueryData[string, string](client, "key"); !ok || got != "refetched" {
+			t.Fatalf("query data = %q, present = %t; want refetched", got, ok)
+		}
+	})
+}
+
+func TestPrefetchLifecycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := NewClient()
+		t.Cleanup(client.Close)
+		client.GcTime = time.Minute
+		var calls counter
+		fetch := func(context.Context, string) (int, error) {
+			return calls.inc(), nil
+		}
+		o := Options{StaleTime: time.Second}
+		PrefetchQuery(nil, "key", fetch)
+		PrefetchQuery[string, int](client, "key", nil)
+		if calls.get() != 0 || len(client.cache) != 0 {
+			t.Fatal("nil prefetch created work")
+		}
+
+		PrefetchQuery(client, "key", fetch, o)
+		synctest.Wait()
+		PrefetchQuery(client, "key", fetch, o)
+		synctest.Wait()
+		if calls.get() != 1 {
+			t.Fatal("fresh cache entry refetched")
+		}
+
+		time.Sleep(2 * time.Second)
+		PrefetchQuery(client, "key", fetch, o)
+		synctest.Wait()
+		if calls.get() != 2 {
+			t.Fatal("stale cache entry not refreshed")
+		}
+		time.Sleep(client.GcTime)
+		synctest.Wait()
+		if _, found := GetQueryData[string, int](client, "key"); found {
+			t.Fatal("unused prefetch not evicted")
+		}
+
+		var stopped atomic.Bool
+		PrefetchQuery(client, "key", func(ctx context.Context, _ string) (int, error) {
+			<-ctx.Done()
+			stopped.Store(true)
+			return 0, ctx.Err()
+		})
+		synctest.Wait()
+		client.Close()
+
+		if !stopped.Load() {
+			t.Fatal("Close returned before prefetch exited")
+		}
+	})
 }
 
 func TestQueryPredicates(t *testing.T) {
