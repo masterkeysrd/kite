@@ -417,13 +417,13 @@ func fetchTasks(ctx context.Context, _ string) (TaskBoard, error) {
 }
 ```
 
-Pass `promise.WrapWithProps(fetchTasks)` to `wind.Use`. Wind tracks `IsLoading`, `IsFetching`, and `IsError`, cancels in-flight fetches on unmount, and exposes `query.Refetch` for the `Refresh` button:
+Pass `fetchTasks` to `wind.Use`. Wind tracks `IsLoading`, `IsFetching`, and `IsError`, cancels in-flight fetches on unmount, and exposes `query.Refetch` for the `Refresh` button:
 
 <DemoSplit name="learn-async" title="Step 5 · Wind" hint="Click Refresh to run an async query.">
 
 ```go
 var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
-	query := wind.Use("tasks", promise.WrapWithProps(fetchTasks))
+	query := wind.Use("tasks", fetchTasks)
 
 	badge, badgeStyle := "Synced", successStyle
 	if query.IsFetching || query.IsLoading {

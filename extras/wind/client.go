@@ -484,21 +484,60 @@ func isMatch(cachedKey, searchKey any) bool {
 	return false
 }
 
-// InvalidateQueries invalidates all queries matching the search key/predicate.
-func (c *Client) InvalidateQueries(key any) {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return
+type cachePair struct {
+	key   any
+	entry *queryEntry
+}
+
+func (c *Client) matchingEntries(match func(any) bool) []*queryEntry {
+	if c == nil || match == nil {
+		return nil
 	}
-	var entries []*queryEntry
-	for k, entry := range c.cache {
-		if isMatch(k, key) {
-			entries = append(entries, entry)
-		}
+
+	c.mu.Lock()
+	snapshot := make([]cachePair, 0, len(c.cache))
+	for key, entry := range c.cache {
+		snapshot = append(snapshot, cachePair{key, entry})
 	}
 	c.mu.Unlock()
 
+	var entries []*queryEntry
+	for _, item := range snapshot {
+		if match(item.key) {
+			entries = append(entries, item.entry)
+		}
+	}
+	return entries
+}
+
+func typedPredicate[K comparable](match func(K) bool) func(any) bool {
+	if match == nil {
+		return nil
+	}
+	return func(key any) bool {
+		k, ok := key.(K)
+		return ok && match(k)
+	}
+}
+
+func InvalidateQueriesOf[K comparable](c *Client, match func(K) bool) {
+	c.InvalidateQueriesWhere(typedPredicate(match))
+}
+
+func CancelQueriesOf[K comparable](c *Client, match func(K) bool) {
+	c.CancelQueriesWhere(typedPredicate(match))
+}
+
+// InvalidateQueries invalidates all queries matching the search key/predicate.
+func (c *Client) InvalidateQueries(key any) {
+	c.InvalidateQueriesWhere(func(k any) bool { return isMatch(k, key) })
+}
+
+func (c *Client) InvalidateQueriesWhere(match func(key any) bool) {
+	c.invalidateEntries(c.matchingEntries(match))
+}
+
+func (c *Client) invalidateEntries(entries []*queryEntry) {
 	for _, entry := range entries {
 		if entry != nil {
 			entry.mu.Lock()
@@ -698,19 +737,14 @@ func UpdateQueryData[K comparable, T any](client *Client, key K, updater func(pr
 
 // CancelQueries cancels in-flight queries and streams matching the search key/predicate.
 func (c *Client) CancelQueries(key any) {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return
-	}
-	var entries []*queryEntry
-	for k, entry := range c.cache {
-		if isMatch(k, key) {
-			entries = append(entries, entry)
-		}
-	}
-	c.mu.Unlock()
+	c.CancelQueriesWhere(func(k any) bool { return isMatch(k, key) })
+}
 
+func (c *Client) CancelQueriesWhere(match func(key any) bool) {
+	cancelEntries(c.matchingEntries(match))
+}
+
+func cancelEntries(entries []*queryEntry) {
 	for _, entry := range entries {
 		if entry == nil {
 			continue

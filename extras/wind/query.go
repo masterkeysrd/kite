@@ -2,6 +2,7 @@ package wind
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/masterkeysrd/kite/extras/kitex"
@@ -29,7 +30,30 @@ type fetchDeps[K comparable] struct {
 	staleTime   time.Duration
 }
 
-func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.Promise[T], opts ...Options) Result[T] {
+func schedule[P, T any](
+	ctx context.Context,
+	kind string,
+	fn func(context.Context, P) (T, error),
+	props P,
+) *promise.Promise[T] {
+	run := promise.WrapWithProps(func(ctx context.Context, p P) (res T, err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("wind: %s panicked: %v", kind, r)
+			}
+		}()
+
+		return fn(ctx, p)
+	})
+
+	return run(ctx, props)
+}
+
+func Use[K comparable, T any](
+	key K,
+	fetcher func(context.Context, K) (T, error),
+	opts ...Options,
+) Result[T] {
 	client := UseClient()
 	if client == nil {
 		panic("wind.Use must be used inside a wind.Provider")
@@ -63,12 +87,14 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 		entry.gcTimer.Stop()
 		entry.gcTimer = nil
 	}
-	if !closed && !entry.closed {
-		runner := func(ctx context.Context, onResolve func(any), onReject func(error), onFinally func()) bool {
-			p := fetcher(ctx, key)
-			if p == nil {
-				return false
-			}
+	if fetcher != nil && !closed && !entry.closed {
+		runner := func(
+			ctx context.Context,
+			onResolve func(any),
+			onReject func(error),
+			onFinally func(),
+		) bool {
+			p := schedule(ctx, "query", fetcher, key)
 			go func() {
 				_, _ = p.Await(context.Background())
 				client.wg.Done()
@@ -160,7 +186,8 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 	// Prepare result
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if willRunFetchEffect && enabled && !closed && !entry.closed && !entry.state.isFetching && entry.state.status == "error" && time.Since(entry.state.updatedAt) > staleTime {
+	if willRunFetchEffect && enabled && fetcher != nil && !closed && !entry.closed &&
+		!entry.state.isFetching && entry.state.status == "error" && time.Since(entry.state.updatedAt) > staleTime {
 		entry.state.err = nil
 		if !entry.state.hasData {
 			entry.state.status = "loading"
@@ -178,13 +205,18 @@ func Use[K comparable, T any](key K, fetcher func(context.Context, K) *promise.P
 		}
 	}
 
+	refetch := entry.refetch
+	if refetch == nil {
+		refetch = func() {}
+	}
+
 	return Result[T]{
 		Data:       data,
 		IsLoading:  entry.state.status == "loading",
 		IsFetching: entry.state.isFetching,
 		IsError:    entry.state.status == "error",
 		Error:      entry.state.err,
-		Refetch:    entry.refetch,
+		Refetch:    refetch,
 	}
 }
 
@@ -290,6 +322,7 @@ func (c *Client) executeFetch(entry *queryEntry, run func(ctx context.Context, o
 			entry.version++
 		}
 		entry.mu.Unlock()
+		entry.notifySubscribers()
 		cancel()
 		c.wg.Done()
 		return

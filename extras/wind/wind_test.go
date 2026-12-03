@@ -87,54 +87,212 @@ func (r *recorder[T]) all() []T {
 	return slices.Clone(r.values)
 }
 
-func TestContextCancellationOnUnmount(t *testing.T) {
+func mountWindTest(t *testing.T, client *Client, view kitex.Node) func() {
+	t.Helper()
+
 	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
+	container := kitex.Box(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+	kitex.Render(Provider(ProviderProps{Client: client}, view), container)
 
-	client := NewClient()
+	unmount := func() { kitex.Render(nil, container) }
+	t.Cleanup(client.Close)
+	t.Cleanup(unmount)
+	return unmount
+}
 
-	ctxCancelled := make(chan struct{})
-	fetcher := func(windCtx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(schedCtx context.Context) (string, error) {
-			select {
-			case <-windCtx.Done():
-				close(ctxCancelled)
-				return "", windCtx.Err()
-			case <-schedCtx.Done():
-				return "", schedCtx.Err()
-			case <-time.After(2 * time.Second):
-				return "done", nil
+func TestQueryPredicates(t *testing.T) {
+	type listKey struct{ Filter string }
+	open := listKey{"open"}
+	keys := []any{open, listKey{"done"}, "unrelated"}
+
+	for _, mode := range []string{"legacy", "where", "typed"} {
+		t.Run(mode, func(t *testing.T) {
+			client := NewClient()
+			t.Cleanup(client.Close)
+			requests := make(map[any]context.Context)
+			for _, key := range keys {
+				SetQueryData(client, key, 1)
+				entry, _ := client.getOrCreateEntry(key)
+				requests[key], entry.cancel = context.WithCancel(t.Context())
+			}
+
+			match := func(k listKey) bool {
+				_, found := GetQueryData[listKey, int](client, k)
+				return found && k == open
+			}
+			anyMatch := func(key any) bool {
+				k, ok := key.(listKey)
+				return ok && match(k)
+			}
+
+			switch mode {
+			case "legacy":
+				client.InvalidateQueries(anyMatch)
+				client.CancelQueries(anyMatch)
+			case "where":
+				client.InvalidateQueriesWhere(nil)
+				client.CancelQueriesWhere(nil)
+				(*Client)(nil).InvalidateQueriesWhere(anyMatch)
+				(*Client)(nil).CancelQueriesWhere(anyMatch)
+				client.InvalidateQueriesWhere(anyMatch)
+				client.CancelQueriesWhere(anyMatch)
+			case "typed":
+				InvalidateQueriesOf[listKey](client, nil)
+				CancelQueriesOf[listKey](client, nil)
+				InvalidateQueriesOf(nil, match)
+				CancelQueriesOf(nil, match)
+				InvalidateQueriesOf(client, match)
+				CancelQueriesOf(client, match)
+			}
+
+			for _, key := range keys {
+				entry, _ := client.getOrCreateEntry(key)
+				want := key == open
+				if got := entry.state.updatedAt.IsZero(); got != want {
+					t.Errorf("%v invalidated = %t, want %t", key, got, want)
+				}
+				if got := requests[key].Err() != nil; got != want {
+					t.Errorf("%v canceled = %t, want %t", key, got, want)
+				}
 			}
 		})
 	}
+}
 
-	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		res := Use("test_cancel", fetcher)
-		return kitex.Box(kitex.BoxProps{ID: "box"}, kitex.Text(res.Data))
+func TestQueryCancellation(t *testing.T) {
+	for _, action := range []string{"unmount", "cancel key", "close client"} {
+		t.Run(action, func(t *testing.T) {
+			client := NewClient()
+			started := make(chan struct{})
+			stopped := make(chan error, 1)
+			fetch := func(ctx context.Context, _ string) (int, error) {
+				close(started)
+				<-ctx.Done()
+				stopped <- ctx.Err()
+				return 0, ctx.Err()
+			}
+			app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
+				Use("key", fetch)
+				return kitex.Box(kitex.BoxProps{})
+			})
+			unmount := mountWindTest(t, client, app())
+			<-started
+
+			switch action {
+			case "unmount":
+				unmount()
+			case "cancel key":
+				client.CancelQueries("key")
+			case "close client":
+				client.Close()
+			}
+
+			if err := <-stopped; !errors.Is(err, context.Canceled) {
+				t.Fatalf("fetch returned %v, want cancellation", err)
+			}
+		})
+	}
+}
+
+func TestQueryPanicThenRefetch(t *testing.T) {
+	var attempts counter
+	var result capture[Result[int]]
+	fetch := func(context.Context, string) (int, error) {
+		if attempts.inc() == 1 {
+			panic("offline")
+		}
+		return 42, nil
+	}
+	app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
+		result.set(Use("key", fetch))
+		return kitex.Box(kitex.BoxProps{})
 	})
 
-	// Mount
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	mountWindTest(t, NewClient(), app())
 
-	// Wait a tiny bit to let the fetcher start in background
-	time.Sleep(10 * time.Millisecond)
+	if !waitFor(t, func() bool { return result.get().IsError }) {
+		t.Fatal("query did not report the panic")
+	}
+	failed := result.get()
+	if failed.IsFetching || fmt.Sprint(failed.Error) != "wind: query panicked: offline" {
+		t.Fatalf("unexpected query failure: %+v", failed)
+	}
 
-	// Unmount
-	kitex.Render(nil, container)
+	failed.Refetch()
 
-	// The context should be cancelled immediately upon unmount
-	select {
-	case <-ctxCancelled:
-		// Success!
-	case <-time.After(1 * time.Second):
-		t.Fatal("expected fetcher context to be cancelled on unmount")
+	if !waitFor(t, func() bool { return result.get().Data == 42 }) {
+		t.Fatal("refetch did not recover")
+	}
+	if recovered := result.get(); recovered.IsError || recovered.Error != nil {
+		t.Fatalf("refetch retained error: %+v", recovered)
+	}
+}
+
+func TestQueryNilFetcher(t *testing.T) {
+	sched := &queuedScheduler{}
+	promise.SetScheduler(sched)
+	defer promise.ClearSchedulerIf(sched)
+
+	var result capture[Result[int]]
+	app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
+		result.set(Use[string, int]("key", nil))
+		return kitex.Box(kitex.BoxProps{})
+	})
+	client := NewClient()
+	mountWindTest(t, client, app())
+
+	if result.get().IsFetching {
+		t.Fatal("nil fetcher reported fetching on mount")
+	}
+	result.get().Refetch()
+	if result.get().IsFetching {
+		t.Fatal("nil fetcher reported fetching after refetch")
+	}
+	client.Close()
+
+	if len(sched.background) != 0 {
+		t.Fatal("nil fetcher scheduled background work")
+	}
+}
+
+func TestQueryNilFetcherPreservesSharedEntry(t *testing.T) {
+	client := NewClient()
+	failure := errors.New("offline")
+	var attempts counter
+	var active, observer capture[Result[int]]
+	fetch := func(context.Context, string) (int, error) {
+		if attempts.inc() == 1 {
+			return 0, failure
+		}
+		return 42, nil
+	}
+	query := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
+		active.set(Use("key", fetch))
+		return kitex.Box(kitex.BoxProps{})
+	})
+	observe := kitex.FC("Observer", func(kitex.NoProps) kitex.Node {
+		observer.set(Use[string, int]("key", nil))
+		return kitex.Box(kitex.BoxProps{})
+	})
+
+	mountWindTest(t, client, query())
+	if !waitFor(t, func() bool { return active.get().IsError }) {
+		t.Fatal("query did not report the initial error")
+	}
+	mountWindTest(t, client, observe())
+	if got := observer.get(); !got.IsError || !errors.Is(got.Error, failure) || got.IsFetching {
+		t.Fatalf("observer did not preserve the cached error: %+v", got)
+	}
+
+	observer.get().Refetch()
+	if !waitFor(t, func() bool { return active.get().Data == 42 && observer.get().Data == 42 }) {
+		t.Fatal("shared refetch did not update both subscribers")
 	}
 }
 
 type ChildProps struct {
 	Key     string
-	Fetcher func(context.Context, string) *promise.Promise[string]
+	Fetcher func(context.Context, string) (string, error)
 }
 
 var ChildQueryComp = kitex.FC("ChildQueryComp", func(props ChildProps) kitex.Node {
@@ -150,17 +308,14 @@ func TestRequestDeduping(t *testing.T) {
 
 	client := NewClient()
 
-	var fetchCount int
-	var mu sync.Mutex
+	sched := &queuedScheduler{}
+	promise.SetScheduler(sched)
+	defer promise.ClearSchedulerIf(sched)
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		mu.Lock()
-		fetchCount++
-		mu.Unlock()
-		return promise.New(func(ctx context.Context) (string, error) {
-			time.Sleep(50 * time.Millisecond)
-			return "data", nil
-		})
+	var fetchCount counter
+	fetcher := func(context.Context, string) (string, error) {
+		fetchCount.inc()
+		return "data", nil
 	}
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -172,15 +327,11 @@ func TestRequestDeduping(t *testing.T) {
 
 	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
 
-	// Wait for the fetch to complete
-	time.Sleep(100 * time.Millisecond)
+	<-sched.startBackground()
+	sched.Flush()
 
-	mu.Lock()
-	count := fetchCount
-	mu.Unlock()
-
-	if count != 1 {
-		t.Errorf("expected fetcher to be called exactly once (deduped), got %d", count)
+	if count := fetchCount.get(); count != 1 {
+		t.Errorf("expected one shared fetch, got %d", count)
 	}
 }
 
@@ -192,17 +343,20 @@ func TestQueryInvalidation(t *testing.T) {
 
 	client := NewClient()
 
+	releaseRefetch := make(chan struct{}, 1)
 	var fetchCount int
 	var mu sync.Mutex
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+	fetcher := func(ctx context.Context, key string) (string, error) {
 		mu.Lock()
 		fetchCount++
 		currentCount := fetchCount
 		mu.Unlock()
-		return promise.New(func(ctx context.Context) (string, error) {
-			return "value_" + string(rune('0'+currentCount)), nil
-		})
+
+		if currentCount == 2 {
+			<-releaseRefetch
+		}
+		return "value_" + string(rune('0'+currentCount)), nil
 	}
 
 	var result capture[Result[string]]
@@ -229,6 +383,8 @@ func TestQueryInvalidation(t *testing.T) {
 	if !waitFor(t, func() bool { return result.get().IsFetching }) {
 		t.Error("expected IsFetching to be true after InvalidateQueries")
 	}
+
+	releaseRefetch <- struct{}{}
 
 	// Wait for the second fetch to complete
 	if !waitFor(t, func() bool { return result.get().Data == "value_2" }) {
@@ -257,10 +413,8 @@ func TestMutation(t *testing.T) {
 
 	var mutation capture[MutationResult[int]]
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		res := UseMutation(func(ctx context.Context, vars int) *promise.Promise[string] {
-			return promise.New(func(ctx context.Context) (string, error) {
-				return "mut_res", nil
-			})
+		res := UseMutation(func(ctx context.Context, vars int) (string, error) {
+			return "mut_res", nil
 		}, mutOpts)
 		mutation.set(res)
 		return kitex.Box(kitex.BoxProps{})
@@ -330,10 +484,8 @@ func BenchmarkUseQuery(b *testing.B) {
 	defer kitex.Render(nil, container)
 
 	client := NewClient()
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(ctx context.Context) (string, error) {
-			return "data", nil
-		})
+	fetcher := func(ctx context.Context, key string) (string, error) {
+		return "data", nil
 	}
 
 	comp := kitex.FC("Comp", func(_ kitex.NoProps) kitex.Node {
@@ -352,10 +504,8 @@ func BenchmarkUseMutation(b *testing.B) {
 	defer kitex.Render(nil, container)
 
 	client := NewClient()
-	mutationFn := func(ctx context.Context, val int) *promise.Promise[string] {
-		return promise.New(func(ctx context.Context) (string, error) {
-			return "ok", nil
-		})
+	mutationFn := func(ctx context.Context, val int) (string, error) {
+		return "ok", nil
 	}
 
 	comp := kitex.FC("Comp", func(_ kitex.NoProps) kitex.Node {
@@ -382,11 +532,9 @@ func TestQueryInitialLoadingState(t *testing.T) {
 
 	client := NewClient()
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(ctx context.Context) (string, error) {
-			time.Sleep(10 * time.Millisecond)
-			return "data", nil
-		})
+	fetcher := func(ctx context.Context, key string) (string, error) {
+		time.Sleep(10 * time.Millisecond)
+		return "data", nil
 	}
 
 	var observed recorder[Result[string]]
@@ -743,10 +891,8 @@ func TestCacheEviction(t *testing.T) {
 	client := NewClient()
 	client.GcTime = 10 * time.Millisecond
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(ctx context.Context) (string, error) {
-			return "data", nil
-		})
+	fetcher := func(ctx context.Context, key string) (string, error) {
+		return "data", nil
 	}
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -884,17 +1030,15 @@ func TestInvalidateQueries_SequencesActiveFetch(t *testing.T) {
 	var fetchStarted = make(chan struct{}, 5)
 	var fetchCount counter
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+	fetcher := func(ctx context.Context, key string) (string, error) {
 		currentCount := fetchCount.inc()
 		fetchStarted <- struct{}{}
-		return promise.New(func(ctx context.Context) (string, error) {
-			select {
-			case <-ctx.Done():
-				return "", ctx.Err()
-			case <-time.After(15 * time.Millisecond):
-				return fmt.Sprintf("val_%d", currentCount), nil
-			}
-		})
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(15 * time.Millisecond):
+			return fmt.Sprintf("val_%d", currentCount), nil
+		}
 	}
 
 	var result capture[Result[string]]
@@ -993,9 +1137,9 @@ func TestUse_SingleWorkerSlot_NoDeadlock(t *testing.T) {
 
 	var result capture[Result[string]]
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		res := Use("single_slot_key", promise.WrapWithProps(func(ctx context.Context, key string) (string, error) {
+		res := Use("single_slot_key", func(ctx context.Context, key string) (string, error) {
 			return "ok:" + key, nil
-		}))
+		})
 		result.set(res)
 		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
 	})
@@ -1076,9 +1220,9 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 		SetQueryData(client, "seeded_mount", "initial_seed")
 
 		var fetchCalls counter
-		fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+		fetcher := func(ctx context.Context, key string) (string, error) {
 			fetchCalls.inc()
-			return promise.Resolved("from_network")
+			return "from_network", nil
 		}
 
 		var observed recorder[Result[string]]
@@ -1125,8 +1269,8 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 		var renders counter
 		var latest capture[int]
 		app := kitex.FC("BurstSeedApp", func(_ kitex.NoProps) kitex.Node {
-			r := Use("burst_seed", func(ctx context.Context, k string) *promise.Promise[int] {
-				return promise.Resolved(0)
+			r := Use("burst_seed", func(ctx context.Context, k string) (int, error) {
+				return 0, nil
 			}, Options{StaleTime: time.Minute})
 			renders.inc()
 			latest.set(r.Data)
@@ -1213,17 +1357,12 @@ func TestCancelQueries(t *testing.T) {
 		var otherRes capture[Result[string]]
 
 		app := kitex.FC("CancelApp", func(_ kitex.NoProps) kitex.Node {
-			q := Use(queryKey, func(ctx context.Context, _ [2]string) *promise.Promise[string] {
-				return promise.New(func(schedCtx context.Context) (string, error) {
-					close(queryStarted)
-					select {
-					case <-ctx.Done():
-						close(queryCancelled)
-						return "", ctx.Err()
-					case <-schedCtx.Done():
-						return "", schedCtx.Err()
-					}
-				})
+			q := Use(queryKey, func(ctx context.Context, _ [2]string) (string, error) {
+				close(queryStarted)
+				<-ctx.Done()
+				close(queryCancelled)
+				return "", ctx.Err()
+
 			})
 			queryRes.set(q)
 
@@ -1239,18 +1378,14 @@ func TestCancelQueries(t *testing.T) {
 			})
 			streamRes.set(s)
 
-			o := Use(otherKey, func(ctx context.Context, _ [2]string) *promise.Promise[string] {
-				return promise.New(func(schedCtx context.Context) (string, error) {
-					close(otherStarted)
-					select {
-					case <-otherRelease:
-						return "other_ok", nil
-					case <-ctx.Done():
-						return "", ctx.Err()
-					case <-schedCtx.Done():
-						return "", schedCtx.Err()
-					}
-				})
+			o := Use(otherKey, func(ctx context.Context, _ [2]string) (string, error) {
+				close(otherStarted)
+				select {
+				case <-otherRelease:
+					return "other_ok", nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
 			})
 			otherRes.set(o)
 
@@ -1301,17 +1436,12 @@ func TestCancelQueries(t *testing.T) {
 		exactCancelled := make(chan struct{})
 		var exactRes capture[Result[string]]
 		exactApp := kitex.FC("ExactCancelApp", func(_ kitex.NoProps) kitex.Node {
-			r := Use("exact_cancel", func(ctx context.Context, _ string) *promise.Promise[string] {
-				return promise.New(func(schedCtx context.Context) (string, error) {
-					close(exactStarted)
-					select {
-					case <-ctx.Done():
-						close(exactCancelled)
-						return "", ctx.Err()
-					case <-schedCtx.Done():
-						return "", schedCtx.Err()
-					}
-				})
+			r := Use("exact_cancel", func(ctx context.Context, _ string) (string, error) {
+				close(exactStarted)
+				<-ctx.Done()
+				close(exactCancelled)
+				return "", ctx.Err()
+
 			})
 			exactRes.set(r)
 			return kitex.Box(kitex.BoxProps{})
@@ -1344,25 +1474,21 @@ func TestRefetch_WhileFetchInFlight_QueuesFollowUp(t *testing.T) {
 	fetch2Started := make(chan struct{})
 	var fetchCount counter
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+	fetcher := func(ctx context.Context, key string) (string, error) {
 		n := fetchCount.inc()
-		return promise.New(func(schedCtx context.Context) (string, error) {
-			if n == 1 {
-				close(fetch1Started)
-				select {
-				case <-releaseFetch1:
-					return "stale_val_1", nil
-				case <-ctx.Done():
-					return "", ctx.Err()
-				case <-schedCtx.Done():
-					return "", schedCtx.Err()
-				}
+		if n == 1 {
+			close(fetch1Started)
+			select {
+			case <-releaseFetch1:
+				return "stale_val_1", nil
+			case <-ctx.Done():
+				return "", ctx.Err()
 			}
-			if n == 2 {
-				close(fetch2Started)
-			}
-			return fmt.Sprintf("fresh_val_%d", n), nil
-		})
+		}
+		if n == 2 {
+			close(fetch2Started)
+		}
+		return fmt.Sprintf("fresh_val_%d", n), nil
 	}
 
 	var result capture[Result[string]]
@@ -1420,25 +1546,21 @@ func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
 	retryStarted := make(chan struct{})
 	releaseRetry := make(chan struct{})
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+	fetcher := func(ctx context.Context, key string) (string, error) {
 		n := attempt.inc()
-		return promise.New(func(schedCtx context.Context) (string, error) {
-			if n == 1 {
-				return "", errInitial
+		if n == 1 {
+			return "", errInitial
+		}
+		if n == 2 {
+			close(retryStarted)
+			select {
+			case <-releaseRetry:
+				return "recovered_data", nil
+			case <-ctx.Done():
+				return "", ctx.Err()
 			}
-			if n == 2 {
-				close(retryStarted)
-				select {
-				case <-releaseRetry:
-					return "recovered_data", nil
-				case <-ctx.Done():
-					return "", ctx.Err()
-				case <-schedCtx.Done():
-					return "", schedCtx.Err()
-				}
-			}
-			return "unexpected", nil
-		})
+		}
+		return "unexpected", nil
 	}
 
 	var firstMountRes capture[Result[string]]

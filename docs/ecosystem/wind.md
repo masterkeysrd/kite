@@ -12,10 +12,10 @@ app.OnStop(client.Close)
 root.Render(wind.Provider(wind.ProviderProps{Client: client}, view))
 ```
 
-Inside a component, adapt a function such as `load(ctx context.Context, key string) ([]string, error)` with the `promise` package. The same client and key identify the shared cache entry.
+Inside a component, pass a function such as `load(ctx context.Context, key string) ([]string, error)` directly. Wind runs queries and mutations on the background scheduler and links their contexts to scheduler shutdown. The same client and key identify the shared cache entry.
 
 ```go
-q := wind.Use("titles", promise.WrapWithProps(load), wind.Options{
+q := wind.Use("titles", load, wind.Options{
     StaleTime: time.Minute,
     Enabled:   wind.Some(true),
 })
@@ -52,7 +52,7 @@ counts := wind.UseStream("counts", wind.Stream[int, int]{
 For `save(ctx context.Context, title string) (int, error)`, use a mutation rather than treating a button press as a new query key:
 
 ```go
-m := wind.UseMutation(promise.WrapWithProps(save),
+m := wind.UseMutation(save,
     wind.MutationOptions[string, int]{
         OnSuccess: func(_ int, _ string, ctx wind.MutationContext) {
             ctx.Client.InvalidateQueries("titles")
@@ -66,6 +66,37 @@ return kitex.Button(kitex.ButtonProps{
 ```
 
 Read `m.Error` when `m.IsError`. Unmounting cancels the mutation context and suppresses subsequent callbacks; your write function must honor the context.
+
+### Show a change before the server replies
+
+For a title editor, save the cached title in `OnMutate`. If there is no cached title, skip the optimistic write; the request still runs.
+
+```go
+m := wind.UseMutation(save, wind.MutationOptions[string, int]{
+	OnMutate: func(title string, ctx wind.MutationContext) (any, error) {
+		prev, ok := wind.GetQueryData[string, string](ctx.Client, "title")
+		if !ok {
+			return nil, nil
+		}
+		wind.SetQueryData(ctx.Client, "title", title)
+		return prev, nil
+	},
+	OnError: func(_ error, _ string, ctx wind.MutationContext) {
+		if prev, ok := ctx.Rollback.(string); ok {
+			wind.SetQueryData(ctx.Client, "title", prev)
+		}
+	},
+	OnSettled: func(_ int, _ error, _ string, ctx wind.MutationContext) {
+		wind.InvalidateQueriesOf(ctx.Client, func(k TaskListKey) bool {
+			return k.Filter == "open"
+		})
+	},
+})
+```
+
+Each option receives its own rollback value. Returning an error from `OnMutate` skips the request and calls `OnError`, then `OnSettled`, for each option through the one that failed. A failed request (including a recovered panic) passes the zero result to `OnSettled`.
+
+Use `client.InvalidateQueriesWhere(func(k any) bool { return k == "title" })` for an untyped predicate. `CancelQueriesWhere` and `CancelQueriesOf` select in-flight work the same way. Predicates can read the cache: they run on a snapshot of keys, outside the client lock.
 
 ## Work with the cache outside render
 

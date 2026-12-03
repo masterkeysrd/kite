@@ -135,9 +135,9 @@ func TestOptions_StaleTimeDoesNotDisable(t *testing.T) {
 	t.Cleanup(client.Close)
 
 	var fetches counter
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
+	fetcher := func(ctx context.Context, key string) (string, error) {
 		fetches.inc()
-		return promise.Resolved("ok")
+		return "ok", nil
 	}
 
 	var res capture[Result[string]]
@@ -724,10 +724,8 @@ func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 		}
 	}
 
-	queryFetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(ctx context.Context) (string, error) {
-			return "query_resolved", nil
-		})
+	queryFetcher := func(ctx context.Context, key string) (string, error) {
+		return "query_resolved", nil
 	}
 
 	var queryRes capture[Result[string]]
@@ -781,23 +779,19 @@ func TestClient_Close(t *testing.T) {
 		}
 	}
 
-	queryFetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.New(func(schedCtx context.Context) (string, error) {
-			select {
-			case <-ctx.Done():
-				close(fetchCancelled)
-				return "", ctx.Err()
-			case <-schedCtx.Done():
-				return "", schedCtx.Err()
-			case <-time.After(2 * time.Second):
-				return "done", nil
-			}
-		})
+	queryFetcher := func(ctx context.Context, key string) (string, error) {
+		select {
+		case <-ctx.Done():
+			close(fetchCancelled)
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+			return "done", nil
+		}
 	}
 
 	unmountQuery := kitex.FC("UnmountQuery", func(_ kitex.NoProps) kitex.Node {
-		Use("gc_pending_key", func(ctx context.Context, key string) *promise.Promise[string] {
-			return promise.Resolved("cached")
+		Use("gc_pending_key", func(ctx context.Context, key string) (string, error) {
+			return "cached", nil
 		})
 		return kitex.Box(kitex.BoxProps{})
 	})
@@ -871,17 +865,12 @@ func TestClient_Close(t *testing.T) {
 		started := make(chan struct{})
 		cancelled := make(chan struct{})
 
-		fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-			return promise.New(func(schedCtx context.Context) (string, error) {
-				close(started)
-				select {
-				case <-ctx.Done():
-					close(cancelled)
-					return "", ctx.Err()
-				case <-schedCtx.Done():
-					return "", schedCtx.Err()
-				}
-			})
+		fetcher := func(ctx context.Context, key string) (string, error) {
+			close(started)
+			<-ctx.Done()
+			close(cancelled)
+			return "", ctx.Err()
+
 		}
 
 		app := kitex.FC("UnflushedCloseApp", func(_ kitex.NoProps) kitex.Node {
@@ -938,8 +927,8 @@ func TestTearingWindow_ClosedOnSubscribe(t *testing.T) {
 
 	var observed recorder[string]
 	app := kitex.FC("TearingApp", func(_ kitex.NoProps) kitex.Node {
-		r := Use("tearing_key", func(ctx context.Context, k string) *promise.Promise[string] {
-			return promise.Resolved("v1")
+		r := Use("tearing_key", func(ctx context.Context, k string) (string, error) {
+			return "v1", nil
 		}, Options{StaleTime: time.Hour})
 		observed.add(r.Data)
 

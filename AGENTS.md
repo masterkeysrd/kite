@@ -191,12 +191,12 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Kites DevTools mini-plugin (`kitesdt`)** | `extras/kites/kitesdt/bridge.go`, `extras/kites/kitesdt/plugin.js` |
 | **Stack Navigation component & interfaces** | `extras/flight/flight.go`, `extras/flight/stack.go` |
 | **Navigation context & hooks** | `extras/flight/hooks.go` |
-| **Wind query cache client, lifecycle (`Close`, `CancelQueries`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go`, `extras/wind/devtools.go` |
+| **Wind query cache client, lifecycle, predicate invalidation and cancellation (`Where` / `Of`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `extras/wind/client.go`, `extras/wind/devtools.go` |
 | **Wind DevTools mini-plugin (`winddt`)** | `extras/wind/winddt/bridge.go`, `extras/wind/winddt/plugin.js` |
 | **Wind optional value wrapper (`Optional[T]`)** | `extras/wind/optional.go` |
 | **Wind query hook (`Use`)** | `extras/wind/query.go` |
 | **Wind stream hook & config (`UseStream`, `Stream`, `Latest`, `RefetchMode`)** | `extras/wind/stream.go` |
-| **Wind mutation hook (`UseMutation`)** | `extras/wind/mutation.go` |
+| **Wind mutation hook and optimistic lifecycle (`UseMutation`, `OnMutate`, `OnSettled`)** | `extras/wind/mutation.go` |
 | **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `engine/engine.go`, `engine/pipeline.go`, `internal/render/view.go`, `backend/backend.go`, `backend/uv/backend.go` |
 | **Trail inline CLI runtime & `<Static>` component** | `extras/trail/trail.go`, `extras/trail/components.go`, `extras/trail/hooks.go` |
 | **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/learn_demos.go`, `website/wasm/doc_demos.go`, `website/wasm/doc_core.go`, `website/wasm/doc_components.go`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |

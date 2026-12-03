@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/promise"
 )
 
 func BenchmarkOptionalUnwrapOr(b *testing.B) {
@@ -47,8 +46,8 @@ func BenchmarkUse_CacheHit(b *testing.B) {
 	entry.version = 1
 	entry.mu.Unlock()
 
-	fetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.Resolved("cached_value")
+	fetcher := func(ctx context.Context, key string) (string, error) {
+		return "cached_value", nil
 	}
 
 	comp := kitex.FC("WarmQueryComp", func(_ kitex.NoProps) kitex.Node {

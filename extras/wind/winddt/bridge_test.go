@@ -24,7 +24,6 @@ import (
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/wind"
 	"github.com/masterkeysrd/kite/extras/wind/winddt"
-	"github.com/masterkeysrd/kite/promise"
 )
 
 type capture[T any] struct {
@@ -114,17 +113,15 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 
 	var fetchCount atomic.Int64
 	var dummyVal int
-	fetcher := func(ctx context.Context, key string) *promise.Promise[userPayload] {
-		return promise.Wrap(func(ctx context.Context) (userPayload, error) {
-			n := int(fetchCount.Add(1))
-			return userPayload{
-				Name:   "Alice",
-				FetchN: n,
-				OnTap:  func() {},
-				Stream: make(chan int),
-				Ptr:    unsafe.Pointer(&dummyVal),
-			}, nil
-		})(ctx)
+	fetcher := func(ctx context.Context, key string) (userPayload, error) {
+		n := int(fetchCount.Add(1))
+		return userPayload{
+			Name:   "Alice",
+			FetchN: n,
+			OnTap:  func() {},
+			Stream: make(chan int),
+			Ptr:    unsafe.Pointer(&dummyVal),
+		}, nil
 	}
 
 	var latest capture[wind.Result[userPayload]]
@@ -325,21 +322,17 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	wind.SetQueryData(client, "zeta", map[string]any{"n": 2})
 	wind.SetQueryData(client, "alpha", map[string]any{"n": 1})
 
-	errFetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.Wrap(func(ctx context.Context) (string, error) {
-			return "", errors.New("boom")
-		})(ctx)
+	errFetcher := func(ctx context.Context, key string) (string, error) {
+		return "", errors.New("boom")
 	}
 
 	started := make(chan struct{})
 	cancelled := make(chan struct{})
-	slowFetcher := func(ctx context.Context, key string) *promise.Promise[string] {
-		return promise.Wrap(func(ctx context.Context) (string, error) {
-			close(started)
-			<-ctx.Done()
-			close(cancelled)
-			return "", ctx.Err()
-		})(ctx)
+	slowFetcher := func(ctx context.Context, key string) (string, error) {
+		close(started)
+		<-ctx.Done()
+		close(cancelled)
+		return "", ctx.Err()
 	}
 
 	var errRes capture[wind.Result[string]]

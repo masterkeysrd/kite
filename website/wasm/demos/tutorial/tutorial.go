@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/wind"
-	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
@@ -437,7 +436,7 @@ var LearnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 		}
 	}
 
-	query := wind.Use("tasks", promise.WrapWithProps(fetchTasks))
+	query := wind.Use("tasks", fetchTasks)
 
 	badge := fmt.Sprintf("Sync #%d", syncCount())
 	badgeStyle := demo.Default.StatusSuccess

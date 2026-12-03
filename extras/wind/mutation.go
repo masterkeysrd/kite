@@ -4,16 +4,18 @@ import (
 	"context"
 
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/promise"
 )
 
 type MutationContext struct {
-	Client *Client
+	Client   *Client
+	Rollback any
 }
 
 type MutationOptions[V any, R any] struct {
+	OnMutate  func(V, MutationContext) (rollback any, err error)
 	OnSuccess func(R, V, MutationContext)
 	OnError   func(error, V, MutationContext)
+	OnSettled func(R, error, V, MutationContext)
 }
 
 type MutationResult[V any] struct {
@@ -33,17 +35,21 @@ type mutationState struct {
 // their context and suppresses subsequent success and error callbacks.
 // The mutation function must honor that context to stop its underlying work.
 func UseMutation[V any, R any](
-	mutationFn func(context.Context, V) *promise.Promise[R],
+	mutationFn func(context.Context, V) (R, error),
 	opts ...MutationOptions[V, R],
 ) MutationResult[V] {
 	client := UseClient()
 
 	lifetime := kitex.UseRef[context.Context](nil)
 	kitex.UseLayoutEffectCleanup(func() func() {
-		ctx, cancel := context.WithCancel(context.Background())
+		parent := context.Background()
+		if client != nil && client.rootCtx != nil {
+			parent = client.rootCtx
+		}
+		ctx, cancel := context.WithCancel(parent)
 		lifetime.Current = ctx
 		return cancel
-	})
+	}, client)
 
 	getMutState, setMutState := kitex.UseState(mutationState{
 		isPending: false,
@@ -53,47 +59,81 @@ func UseMutation[V any, R any](
 
 	mutate := func(variables V) {
 		ctx := lifetime.Current
-		if ctx == nil || ctx.Err() != nil {
+		if mutationFn == nil || ctx == nil || ctx.Err() != nil {
 			return
 		}
-		setMutState(mutationState{
-			isPending: true,
-			isError:   false,
-			err:       nil,
-		})
 
-		mutationFn(ctx, variables).
-			Then(func(res R) {
-				if ctx.Err() != nil {
-					return
-				}
-				setMutState(mutationState{
-					isPending: false,
-					isError:   false,
-					err:       nil,
-				})
-				mCtx := MutationContext{Client: client}
-				for _, opt := range opts {
-					if opt.OnSuccess != nil {
-						opt.OnSuccess(res, variables, mCtx)
-					}
-				}
-			}, func(err error) {
-				if ctx.Err() != nil {
-					return
-				}
-				setMutState(mutationState{
-					isPending: false,
-					isError:   true,
-					err:       err,
-				})
-				mCtx := MutationContext{Client: client}
-				for _, opt := range opts {
+		if client != nil {
+			client.mu.Lock()
+			closed := client.closed
+			client.mu.Unlock()
+			if closed {
+				return
+			}
+		}
+
+		rollbacks := make([]any, len(opts))
+		settle := func(res R, err error, count int) {
+			if ctx.Err() != nil {
+				return
+			}
+			setMutState(mutationState{isError: err != nil, err: err})
+
+			for i, opt := range opts[:count] {
+				mCtx := MutationContext{Client: client, Rollback: rollbacks[i]}
+				if err != nil {
 					if opt.OnError != nil {
 						opt.OnError(err, variables, mCtx)
 					}
+				} else if opt.OnSuccess != nil {
+					opt.OnSuccess(res, variables, mCtx)
 				}
-			})
+				if opt.OnSettled != nil {
+					opt.OnSettled(res, err, variables, mCtx)
+				}
+			}
+		}
+
+		var zero R
+		for i, opt := range opts {
+			if opt.OnMutate == nil {
+				continue
+			}
+			rollback, err := opt.OnMutate(variables, MutationContext{Client: client})
+			rollbacks[i] = rollback
+			if err != nil {
+				settle(zero, err, i+1)
+				return
+			}
+		}
+
+		setMutState(mutationState{isPending: true})
+		if client != nil {
+			client.mu.Lock()
+			if client.closed {
+				client.mu.Unlock()
+				setMutState(mutationState{})
+				return
+			}
+			client.wg.Add(1)
+			client.mu.Unlock()
+		}
+
+		p := schedule(ctx, "mutation", mutationFn, variables)
+		if client != nil {
+			go func() {
+				_, _ = p.Await(context.Background())
+				client.wg.Done()
+			}()
+		}
+		p.Then(
+			func(res R) {
+				settle(res, nil, len(opts))
+			},
+			func(err error) {
+				settle(zero, err, len(opts))
+			},
+		)
 	}
 
 	s := getMutState()

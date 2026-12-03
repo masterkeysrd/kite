@@ -16,7 +16,6 @@ import (
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/extras/wind"
 	"github.com/masterkeysrd/kite/extras/wind/winddt"
-	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -100,14 +99,14 @@ var PodStatusView = kitex.FC("PodStatusView", func(_ kitex.NoProps) kitex.Node {
 		ID:        "nginx-web-app",
 	}
 
-	query := wind.Use(key, promise.WrapWithProps(fetchPodStatus))
+	query := wind.Use(key, fetchPodStatus)
 
 	options := wind.MutationOptions[PodKey, string]{
 		OnSuccess: func(res string, vars PodKey, ctx wind.MutationContext) {
 			ctx.Client.InvalidateQueries(vars)
 		},
 	}
-	mutation := wind.UseMutation(promise.WrapWithProps(restartPod), options)
+	mutation := wind.UseMutation(restartPod, options)
 
 	statusText := "Unknown"
 	textColor := style.RGB(150, 150, 150)
