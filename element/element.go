@@ -1,6 +1,8 @@
 package element
 
 import (
+	"fmt"
+
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -499,6 +501,19 @@ func (b *elementBase[Self]) SetText(text string) *Self {
 	return b.self
 }
 
+// SetTextf formats text with [fmt.Sprintf] and passes the result to [SetText].
+func (b *elementBase[Self]) SetTextf(format string, args ...any) *Self {
+	return b.SetText(fmt.Sprintf(format, args...))
+}
+
+// Ref stores a pointer to the concrete element into dst (if non-nil) and returns *Self.
+func (b *elementBase[Self]) Ref(dst **Self) *Self {
+	if dst != nil {
+		*dst = b.self
+	}
+	return b.self
+}
+
 // --- Internal helpers --------------------------------------------------------
 
 // initBase initialises b with the given DOM element, self-pointer and default style.
@@ -535,8 +550,9 @@ func processChildren(parent dom.Element, children []any) {
 				parent.AppendChild(n)
 			}
 		case style.Style:
-			// Special case: if parent is one of our elements, it has Style method.
-			// Given the objective, let's focus on children first.
+			if styled, ok := parent.(Element); ok {
+				styled.SetStyle(styled.RawStyle().Merge(v))
+			}
 		}
 	}
 }

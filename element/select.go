@@ -214,6 +214,8 @@ func (s *SelectElement) processSelectChildren(children []any) {
 			s.options = append(s.options, v...)
 		case []any:
 			s.processSelectChildren(v)
+		case style.Style:
+			s.SetStyle(s.RawStyle().Merge(v))
 		case dom.Node:
 			// If it's a node but not an OptionElement, add it to the group's metadata
 			// if it wraps one, otherwise ignore or handle as public child.

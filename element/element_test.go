@@ -600,4 +600,66 @@ func TestElementSetText(t *testing.T) {
 	if got := strings.TrimSpace(env.DumpText()); got != "replaced" {
 		t.Fatalf("after mixed-child SetText got %q, want %q", got, "replaced")
 	}
+
+	if got := box.SetTextf("count: %d", 42); got != box {
+		t.Fatal("SetTextf did not return receiver")
+	}
+	env.Flush()
+	if got := strings.TrimSpace(env.DumpText()); got != "count: 42" {
+		t.Fatalf("after SetTextf got %q, want %q", got, "count: 42")
+	}
+}
+
+func TestElementConstructorAcceptsStyles(t *testing.T) {
+	base := style.S().
+		Width(style.Cells(20)).
+		Foreground(style.RGB(200, 200, 200))
+
+	active := style.S().
+		Foreground(style.RGB(0, 255, 180)).
+		Bold(true)
+
+	box := element.Box(base, active, "hello")
+	raw := box.RawStyle()
+	if got := raw.WidthOpt().Value(); got != style.Cells(20) {
+		t.Fatalf("width = %v, want 20 cells", got)
+	}
+	if got := raw.ForegroundOpt().Value(); got != style.RGB(0, 255, 180) {
+		t.Fatalf("foreground = %v, want override color", got)
+	}
+	if !raw.BoldOpt().Value() {
+		t.Fatal("expected Bold(true) from merged style")
+	}
+	if box.FirstChild() == nil || box.FirstChild() != box.LastChild() {
+		t.Fatal("expected style args not to create extra DOM children")
+	}
+
+	sel := element.Select(base, element.Option("Go", "go"))
+	if got := sel.RawStyle().WidthOpt().Value(); got != style.Cells(20) {
+		t.Fatalf("select width = %v, want 20 cells", got)
+	}
+}
+
+func TestElementRef(t *testing.T) {
+	var (
+		box *element.BoxElement
+		btn *element.ButtonElement
+	)
+
+	root := element.Box(
+		element.Box("hello").Ref(&box),
+		element.Button("click").Ref(&btn),
+	)
+
+	if box == nil || btn == nil {
+		t.Fatalf("expected refs to be populated: box=%v btn=%v", box, btn)
+	}
+	if root.FirstChild() != box || root.LastChild() != btn {
+		t.Fatal("expected Ref to preserve returned element in parent tree")
+	}
+
+	// Nil destination must be a safe no-op.
+	if got := box.Ref(nil); got != box {
+		t.Fatal("Ref(nil) did not return receiver")
+	}
 }
