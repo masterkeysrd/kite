@@ -1448,9 +1448,12 @@ func TestUseTimeout(t *testing.T) {
 	Render(TimeoutApp(), container)
 	testScheduler.flushMacrotasks()
 
-	// Wait for the timeout to elapse
-	time.Sleep(30 * time.Millisecond)
-	testScheduler.flushMacrotasks()
+	// Poll with a generous deadline so coarse timers (e.g., Windows CI) never flake.
+	deadline := time.Now().Add(2 * time.Second)
+	for !called.Load() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		testScheduler.flushMacrotasks()
+	}
 
 	if !called.Load() {
 		t.Error("expected UseTimeout callback to be executed")
@@ -1473,8 +1476,9 @@ func TestUseTimeout(t *testing.T) {
 	Render(nil, container)
 	testScheduler.flushMacrotasks()
 
-	// Wait for the timeout duration
-	time.Sleep(40 * time.Millisecond)
+	// Wait past the timeout duration and verify no macrotask fires
+	time.Sleep(50 * time.Millisecond)
+	testScheduler.flushMacrotasks()
 
 	if called2.Load() {
 		t.Error("expected UseTimeout callback NOT to be executed after unmount")
@@ -1498,9 +1502,12 @@ func TestUseInterval(t *testing.T) {
 	Render(IntervalApp(), container)
 	testScheduler.flushMacrotasks()
 
-	// Wait for a couple of ticks
-	time.Sleep(35 * time.Millisecond)
-	testScheduler.flushMacrotasks()
+	// Poll until at least 2 ticks arrive so coarse OS timers never flake.
+	deadline := time.Now().Add(2 * time.Second)
+	for ticks.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		testScheduler.flushMacrotasks()
+	}
 
 	currentTicks := ticks.Load()
 	if currentTicks < 2 {
@@ -1512,7 +1519,8 @@ func TestUseInterval(t *testing.T) {
 	testScheduler.flushMacrotasks()
 
 	// Wait more time
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(40 * time.Millisecond)
+	testScheduler.flushMacrotasks()
 
 	if ticks.Load() != currentTicks {
 		t.Errorf("ticks continued after unmount: was %d, now %d", currentTicks, ticks.Load())
