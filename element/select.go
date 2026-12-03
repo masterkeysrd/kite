@@ -110,7 +110,13 @@ var selectOptionButtonStyle = style.S().
 	Width(style.Percent(100)).
 	TextAlign(style.TextAlignLeft).
 	PaddingHorizontal(1).
-	Border(style.EmptyBorder())
+	Border(style.EmptyBorder()).
+	Background(style.RGB(25, 25, 35)).
+	Hover(style.S().Background(style.RGB(40, 48, 70))).
+	Focus(style.S().
+		Background(style.RGB(55, 65, 95)).
+		Foreground(style.RGB(255, 215, 0)).
+		Bold(true))
 
 func (s *SelectElement) DefaultValue(value string) *SelectElement {
 	s.initialValue = value
