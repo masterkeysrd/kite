@@ -318,12 +318,12 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 
 | Benchmark | Latency / Frame | Frame Rate (FPS) | Allocated Bytes / Frame | Allocations / Frame |
 | :--- | :--- | :--- | :--- | :--- |
-| **Realistic App (1,200+ Nodes)** | `~0.46 ms` | **~2,150 FPS** | `~540 KB` | `~7,101` |
+| **Realistic App (1,200+ Nodes)** | `~0.415 ms` | **~2,410 FPS** | `~147 KB` | `~1,189` |
 
-Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
+These are medians from ten runs. Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
 
 ```bash
-go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./term
+go test -timeout 30s ./term -run '^$' -bench '^BenchmarkEngine_RealisticApp_1000Nodes$' -benchmem -benchtime=200ms -count=10
 ```
 
 ## 📖 Documentation & Guides

@@ -144,6 +144,26 @@ func TestHarness_FindByTextAsync(t *testing.T) {
 	h.ExpectScreen().ToContainText("Loaded!")
 }
 
+func TestHarness_NestedFlexRowPaintAfterTextUpdateAndResize(t *testing.T) {
+	header := func(title string) kitex.Node {
+		return term.Box(term.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)},
+			term.Box(term.BoxProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).JustifyContent(style.JustifyBetween)},
+				term.Span(term.SpanProps{}, kitex.Text(title)),
+				term.Span(term.SpanProps{}, kitex.Text("[OK]")),
+			),
+		)
+	}
+
+	h := termtest.Render(t, header("Overview"), termtest.WithSize(16, 3))
+	h.ExpectScreen().ToHaveLine(0, "Overview    [OK]", "initial frame")
+
+	h.Rerender(header("Log"))
+	h.ExpectScreen().ToHaveLine(0, "Log         [OK]", "updated title")
+
+	h.Resize(12, 3)
+	h.ExpectScreen().ToHaveLine(0, "Log     [OK]", "narrower viewport")
+}
+
 func TestHarness_SizeResizeAndQueries(t *testing.T) {
 	h := termtest.Render(t, term.Box(term.BoxProps{
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),

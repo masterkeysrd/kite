@@ -95,7 +95,7 @@ func (item *flexLayoutItem) shrinkWeight() int64 { return int64(item.Shrink) * i
 
 // FlexLine represents a group of flex items that fit on a single line.
 type FlexLine struct {
-	Items     []*flexLayoutItem
+	Items     []flexLayoutItem
 	MainSize  Unit
 	CrossSize Unit
 }
@@ -103,8 +103,8 @@ type FlexLine struct {
 var flexBuilderPool = sync.Pool{
 	New: func() any {
 		return &FlexLineBuilder{
-			items: make([]*flexLayoutItem, 0, 16),
-			lines: make([]*FlexLine, 0, 4),
+			items: make([]flexLayoutItem, 0, 16),
+			lines: make([]FlexLine, 0, 4),
 		}
 	},
 }
@@ -122,13 +122,9 @@ func AcquireFlexLineBuilder(geom flexGeometry, mainGap, crossGap Unit) *FlexLine
 
 // ReleaseFlexLineBuilder returns a builder to the pool.
 func ReleaseFlexLineBuilder(b *FlexLineBuilder) {
-	for i := range b.items {
-		b.items[i] = nil
-	}
+	clear(b.items)
 	b.items = b.items[:0]
-	for i := range b.lines {
-		b.lines[i] = nil
-	}
+	clear(b.lines)
 	b.lines = b.lines[:0]
 	flexBuilderPool.Put(b)
 }
@@ -140,8 +136,8 @@ type FlexLineBuilder struct {
 	geom     flexGeometry
 	mainGap  Unit
 	crossGap Unit
-	items    []*flexLayoutItem
-	lines    []*FlexLine
+	items    orderedFlexItems
+	lines    []FlexLine
 }
 
 func NewFlexLineBuilder(geom flexGeometry, mainGap, crossGap Unit) *FlexLineBuilder {
@@ -149,6 +145,15 @@ func NewFlexLineBuilder(geom flexGeometry, mainGap, crossGap Unit) *FlexLineBuil
 }
 
 func (b *FlexLineBuilder) AddItem(node Node, baseSize, minSize, maxSize Unit, grow, shrink, order int) {
+	item := flexLayoutItem{Node: node, Grow: grow, Shrink: shrink, Order: order}
+	item.setSizes(baseSize, minSize, maxSize)
+	b.items = append(b.items, item)
+}
+
+func (item *flexLayoutItem) setSizes(baseSize, minSize, maxSize Unit) {
+	item.BaseSize = baseSize
+	item.MinMainSize = minSize
+	item.MaxMainSize = maxSize
 	hypothetical := baseSize
 	if minSize > 0 && hypothetical < minSize {
 		hypothetical = minSize
@@ -156,24 +161,20 @@ func (b *FlexLineBuilder) AddItem(node Node, baseSize, minSize, maxSize Unit, gr
 	if maxSize > 0 && hypothetical > maxSize {
 		hypothetical = maxSize
 	}
-
-	b.items = append(b.items, &flexLayoutItem{
-		Node:                 node,
-		BaseSize:             baseSize,
-		HypotheticalMainSize: hypothetical,
-		MinMainSize:          minSize,
-		MaxMainSize:          maxSize,
-		Grow:                 grow,
-		Shrink:               shrink,
-		Order:                order,
-	})
+	item.HypotheticalMainSize = hypothetical
 }
+
+type orderedFlexItems []flexLayoutItem
+
+var _ sort.Interface = orderedFlexItems(nil)
+
+func (items orderedFlexItems) Len() int           { return len(items) }
+func (items orderedFlexItems) Less(i, j int) bool { return items[i].Order < items[j].Order }
+func (items orderedFlexItems) Swap(i, j int)      { items[i], items[j] = items[j], items[i] }
 
 // SortItems sorts items by their Order property.
 func (b *FlexLineBuilder) SortItems() {
-	sort.SliceStable(b.items, func(i, j int) bool {
-		return b.items[i].Order < b.items[j].Order
-	})
+	sort.Stable(&b.items)
 }
 
 // ReverseItems reverses the order of items (used for row-reverse/column-reverse).
@@ -187,21 +188,23 @@ func (b *FlexLineBuilder) ComputeLines(availableMainSize Unit, wrap bool) {
 		return
 	}
 
-	currentLine := &FlexLine{}
-	b.lines = append(b.lines, currentLine)
-
-	for _, item := range b.items {
-		if wrap && len(currentLine.Items) > 0 && currentLine.MainSize+b.mainGap+item.HypotheticalMainSize > availableMainSize {
-			currentLine = &FlexLine{}
-			b.lines = append(b.lines, currentLine)
+	start := 0
+	var mainSize Unit
+	for i := range b.items {
+		size := b.items[i].HypotheticalMainSize
+		if i > start {
+			if wrap && mainSize+b.mainGap+size > availableMainSize {
+				b.lines = append(b.lines, FlexLine{Items: b.items[start:i:i], MainSize: mainSize})
+				start = i
+				mainSize = 0
+			} else {
+				mainSize += b.mainGap
+			}
 		}
-
-		if len(currentLine.Items) > 0 {
-			currentLine.MainSize += b.mainGap
-		}
-		currentLine.Items = append(currentLine.Items, item)
-		currentLine.MainSize += item.HypotheticalMainSize
+		mainSize += size
 	}
+	end := len(b.items)
+	b.lines = append(b.lines, FlexLine{Items: b.items[start:end:end], MainSize: mainSize})
 }
 
 // ResolveFlexibleLengths distributes free space among items in a line.
@@ -210,7 +213,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 
 	// 1. Determine used flex factor.
 	var totalHypotheticalMainSize Unit
-	for _, item := range line.Items {
+	for i := range line.Items {
+		item := &line.Items[i]
 		totalHypotheticalMainSize += item.HypotheticalMainSize
 	}
 	// Add gaps to the total hypothetical main size.
@@ -222,7 +226,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 	useGrow := freeSpace > 0
 
 	// 2. Size inflexible items.
-	for _, item := range line.Items {
+	for i := range line.Items {
+		item := &line.Items[i]
 		item.Frozen = false
 		if (useGrow && item.Grow == 0) || (!useGrow && item.Shrink == 0) {
 			item.MainSize = item.HypotheticalMainSize
@@ -239,7 +244,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 			remainingFreeSpace -= gapExtent(b.mainGap, len(line.Items)-1)
 		}
 
-		for _, item := range line.Items {
+		for i := range line.Items {
+			item := &line.Items[i]
 			if item.Frozen {
 				remainingFreeSpace -= item.MainSize
 			} else {
@@ -254,7 +260,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 		}
 
 		if totalFlexFactor == 0 {
-			for _, item := range line.Items {
+			for i := range line.Items {
+				item := &line.Items[i]
 				if !item.Frozen {
 					item.MainSize = item.HypotheticalMainSize
 					item.Frozen = true
@@ -267,7 +274,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 		var violationCount int
 		remainingToDistribute := remainingFreeSpace
 
-		for _, item := range line.Items {
+		for i := range line.Items {
+			item := &line.Items[i]
 			if item.Frozen {
 				continue
 			}
@@ -306,8 +314,8 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 			// If there's still some space left due to rounding and no violations,
 			// we just give it to the last unfrozen item, respecting its min/max bounds.
 			if remainingToDistribute != 0 {
-				for _, item := range slices.Backward(line.Items) {
-
+				for i := len(line.Items) - 1; i >= 0; i-- {
+					item := &line.Items[i]
 					if !item.Frozen {
 						newSize := item.MainSize + remainingToDistribute
 						if newSize < item.MinMainSize {
@@ -326,7 +334,7 @@ func (b *FlexLineBuilder) ResolveFlexibleLengths(lineIndex int, availableMain Un
 }
 
 // Lines returns the computed lines.
-func (b *FlexLineBuilder) Lines() []*FlexLine {
+func (b *FlexLineBuilder) Lines() []FlexLine {
 	return b.lines
 }
 
@@ -378,7 +386,8 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justi
 	}
 
 	currentMainOffset := startMainOffset
-	for i, item := range line.Items {
+	for i := range line.Items {
+		item := &line.Items[i]
 		childStyle := item.Node.LayoutStyle()
 		childMargin := childStyle.Margin
 
@@ -430,8 +439,8 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent A
 		switch alignContent {
 		case AlignStretch:
 			perLineExtra := extraCross / Unit(len(b.lines))
-			for _, line := range b.lines {
-				line.CrossSize += perLineExtra
+			for i := range b.lines {
+				b.lines[i].CrossSize += perLineExtra
 			}
 		case AlignCenter:
 			currentCrossOffset = extraCross / 2
@@ -441,7 +450,8 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent A
 	}
 
 	for _, line := range b.lines {
-		for _, item := range line.Items {
+		for i := range line.Items {
+			item := &line.Items[i]
 			childMargin := item.Node.LayoutStyle().Margin
 
 			// align-items math

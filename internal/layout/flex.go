@@ -118,7 +118,10 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	isRow := comp.FlexDirection == FlexRow || comp.FlexDirection == FlexRowReverse
 	geom := flexGeometry{direction: comp.FlexDirection}
 
-	items := a.collectItems(ctx, node, ConstraintSpace{}, geom)
+	builder := AcquireFlexLineBuilder(geom, 0, 0)
+	defer ReleaseFlexLineBuilder(builder)
+	a.collectItems(ctx, node, ConstraintSpace{}, builder)
+	items := builder.items
 
 	if isRow {
 		// Row: Max = sum(child.max) + gaps.
@@ -265,9 +268,10 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	builder := AcquireFlexLineBuilder(geom, mainGap, crossGap)
 	defer ReleaseFlexLineBuilder(builder)
 
-	items := a.collectItems(ctx, node, space, geom)
+	a.collectItems(ctx, node, space, builder)
 
-	for _, item := range items {
+	for i := range builder.items {
+		item := &builder.items[i]
 		childStyle := item.Node.LayoutStyle()
 		childMargin := childStyle.Margin
 
@@ -351,8 +355,8 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		if childStyle.AlignSelf != AlignAuto {
 			childAlign = childStyle.AlignSelf
 		}
-		builder.AddItem(item.Node, baseSize, minSize, maxSize, item.Grow, item.Shrink, item.Order)
-		builder.items[len(builder.items)-1].AlignSelf = childAlign
+		item.setSizes(baseSize, minSize, maxSize)
+		item.AlignSelf = childAlign
 	}
 
 	// 3. Line Breaking
@@ -385,8 +389,8 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		}
 	} else {
 		for _, line := range builder.Lines() {
-			for _, item := range line.Items {
-				item.MainSize = item.HypotheticalMainSize
+			for i := range line.Items {
+				line.Items[i].MainSize = line.Items[i].HypotheticalMainSize
 			}
 		}
 	}
@@ -396,10 +400,12 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	var totalSumLineCross Unit
 	lines := builder.Lines()
 
-	for i, line := range lines {
+	for i := range lines {
+		line := &lines[i]
 		var lineCrossSize Unit
 		var lineMainSize Unit
-		for j, item := range line.Items {
+		for j := range line.Items {
+			item := &line.Items[j]
 			childStyle := item.Node.LayoutStyle()
 			childMargin := childStyle.Margin
 			childMainSize := item.MainSize
@@ -542,7 +548,8 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 	hasStretch := false
 	for _, line := range builder.Lines() {
-		for _, item := range line.Items {
+		for i := range line.Items {
+			item := &line.Items[i]
 			childStyle := item.Node.LayoutStyle()
 			if item.AlignSelf == AlignStretch {
 				isRow := geom.direction == FlexRow || geom.direction == FlexRowReverse
@@ -644,8 +651,8 @@ func (a *FlexAlgorithm) isInlineLevel(node Node) bool {
 	return ok
 }
 
-func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSpace, geom flexGeometry) []*flexLayoutItem {
-	var allItems []*flexLayoutItem
+func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSpace, builder *FlexLineBuilder) {
+	allItems := builder.items[:0]
 
 	// Refactored to avoid iter.Pull and closures, reusing context buffer
 	var bufferedInlines []Node
@@ -667,7 +674,7 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 		}
 
 		childStyle := anon.LayoutStyle()
-		item := &flexLayoutItem{
+		item := flexLayoutItem{
 			Node:   anon,
 			Grow:   childStyle.Flex.Grow,
 			Shrink: childStyle.Flex.Shrink,
@@ -691,7 +698,7 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 		processInlines()
 
 		childStyle := child.LayoutStyle()
-		item := &flexLayoutItem{
+		item := flexLayoutItem{
 			Node:   child,
 			Grow:   childStyle.Flex.Grow,
 			Shrink: childStyle.Flex.Shrink,
@@ -703,25 +710,17 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 	processInlines()
 
 	// Sort by order
-	slices.SortFunc(allItems, func(a, b *flexLayoutItem) int {
+	slices.SortFunc(allItems, func(a, b flexLayoutItem) int {
 		return a.Order - b.Order
 	})
 
 	// Handle reverse directions
-	if geom.direction == FlexRowReverse || geom.direction == FlexColumnReverse {
-		for i, j := 0, len(allItems)-1; i < j; i, j = i+1, j-1 {
-			allItems[i], allItems[j] = allItems[j], allItems[i]
-		}
+	if builder.geom.direction == FlexRowReverse || builder.geom.direction == FlexColumnReverse {
+		slices.Reverse(allItems)
 	}
 
-	startIndex := 0
 	if space.BreakToken != nil {
-		startIndex = space.BreakToken.ChildIndex
+		allItems = slices.Delete(allItems, 0, min(space.BreakToken.ChildIndex, len(allItems)))
 	}
-
-	if startIndex >= len(allItems) {
-		return nil
-	}
-
-	return allItems[startIndex:]
+	builder.items = allItems
 }

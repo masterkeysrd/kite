@@ -6,6 +6,71 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+func fixedItemFlexLayout(count int, width layout.Unit, wrap layout.FlexWrap) (*layout.Fragment, []*mockNode) {
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexWrap = wrap
+	parentStyle.Gap = layout.Gap{Column: 1}
+	parent := &mockNode{style: &parentStyle}
+	children := make([]*mockNode, count)
+	for i := range children {
+		style := layout.DefaultStyle()
+		style.Width = layout.Length(4)
+		style.Height = layout.Length(1)
+		style.Flex = layout.FlexItem{Basis: layout.Auto()}
+		style.Order = i
+		children[i] = &mockNode{style: &style, nextSibling: parent.firstChild}
+		parent.firstChild = children[i]
+	}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(width, 100)).ToConstraintSpace()
+	return layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space), children
+}
+
+func assertFixedItemFlexLayout(t *testing.T, frag *layout.Fragment, children []*mockNode, width layout.Unit, perLine int) {
+	t.Helper()
+	wantSize := layout.Sz(width, layout.Unit((len(children)+perLine-1)/perLine))
+	if frag.Size != wantSize || len(frag.Children) != len(children) {
+		t.Fatalf("fragment size %v, children %d; want %v, %d", frag.Size, len(frag.Children), wantSize, len(children))
+	}
+	for i, child := range frag.Children {
+		wantOffset := layout.Point{X: layout.Unit(i%perLine) * 5, Y: layout.Unit(i / perLine)}
+		if child.Fragment.Node != children[i] {
+			t.Fatalf("child %d: wrong node in visual order", i)
+		}
+		if child.Fragment.Size != layout.Sz(4, 1) || child.Offset != wantOffset {
+			t.Errorf("child %d: size %v, offset %v; want 4x1 at %v", i, child.Fragment.Size, child.Offset, wantOffset)
+		}
+	}
+}
+
+func TestFlexLayout_ExactWrapBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		width   layout.Unit
+		wrap    layout.FlexWrap
+		perLine int
+	}{
+		{"wrap/exact", 14, layout.FlexWrapOn, 3},
+		{"wrap/short", 13, layout.FlexWrapOn, 2},
+		{"nowrap/exact", 14, layout.FlexNoWrap, 3},
+		{"nowrap/short", 13, layout.FlexNoWrap, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frag, children := fixedItemFlexLayout(3, tc.width, tc.wrap)
+			assertFixedItemFlexLayout(t, frag, children, tc.width, tc.perLine)
+		})
+	}
+}
+
+func TestFlexLayout_RetainedFragments(t *testing.T) {
+	first, firstNodes := fixedItemFlexLayout(40, 14, layout.FlexWrapOn)
+	small, smallNodes := fixedItemFlexLayout(2, 4, layout.FlexNoWrap)
+	last, lastNodes := fixedItemFlexLayout(40, 9, layout.FlexWrapOn)
+	assertFixedItemFlexLayout(t, first, firstNodes, 14, 3)
+	assertFixedItemFlexLayout(t, small, smallNodes, 4, 2)
+	assertFixedItemFlexLayout(t, last, lastNodes, 9, 2)
+}
+
 func TestRegression_FlexLayoutAfterDRY(t *testing.T) {
 	childStyle := layout.DefaultStyle()
 	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1, Basis: layout.Auto()}
@@ -263,6 +328,47 @@ func TestFlexLayout_Order(t *testing.T) {
 	}
 	if frag.Children[2].Fragment.Node != layout.Node(c3) {
 		t.Errorf("expected third visual child to be c3")
+	}
+}
+
+func TestFlexLayout_BreakTokenResumesOrderedReverseItems(t *testing.T) {
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRowReverse
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parent := &mockNode{style: &parentStyle}
+	var items [3]*mockNode
+	for i, order := range []int{0, 2, 1} {
+		s := layout.DefaultStyle()
+		s.Width, s.Height = layout.Length(4), layout.Length(1)
+		s.Order = order
+		items[i] = &mockNode{style: &s}
+		if i > 0 {
+			items[i-1].nextSibling = items[i]
+		}
+	}
+	parent.firstChild = items[0]
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(4, 1)).SetIsFixedBlockSize(true).ToConstraintSpace()
+	algo, ctx := layout.GetAlgorithm(parent), testCellContext()
+	for page, want := range []*mockNode{items[1], items[2], items[0]} {
+		frag := algo.Layout(ctx, parent, space)
+		if len(frag.Children) != 1 || frag.Children[0].Fragment.Node != want {
+			t.Fatalf("page %d: expected only item with order %d, got %d children", page, want.style.Order, len(frag.Children))
+		}
+		space.BreakToken = frag.BreakToken
+		if page+1 < len(items) {
+			if token := frag.BreakToken; token == nil || token.Node != parent || token.ChildIndex != page+1 {
+				t.Fatalf("page %d: got token %+v, want parent at index %d", page, token, page+1)
+			}
+		} else if frag.BreakToken != nil {
+			t.Fatalf("last page: unexpected continuation %+v", frag.BreakToken)
+		}
+	}
+
+	space.BreakToken = &layout.BreakToken{Node: parent, ChildIndex: len(items)}
+	if frag := algo.Layout(ctx, parent, space); len(frag.Children) != 0 || frag.BreakToken != nil {
+		t.Fatalf("end-of-list resume: got %d children and token %+v, want neither", len(frag.Children), frag.BreakToken)
 	}
 }
 

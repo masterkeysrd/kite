@@ -6,6 +6,27 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+func acquireRowBuilder[G any](acquire func(G, layout.Unit, layout.Unit) *layout.FlexLineBuilder) *layout.FlexLineBuilder {
+	var row G
+	return acquire(row, 1, 0)
+}
+
+func BenchmarkFlexLineBuilder_WrappedRows(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		builder := acquireRowBuilder(layout.AcquireFlexLineBuilder)
+		for i := range 40 {
+			builder.AddItem(nil, 4, 0, 0, 1, 1, i%3)
+		}
+		builder.SortItems()
+		builder.ComputeLines(18, true)
+		for i := range builder.Lines() {
+			builder.ResolveFlexibleLengths(i, 18)
+		}
+		layout.ReleaseFlexLineBuilder(builder)
+	}
+}
+
 func TestFlexLineBuilder_ResolveFlexibleLengths_Grow(t *testing.T) {
 	var builder layout.FlexLineBuilder
 
