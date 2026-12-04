@@ -125,6 +125,9 @@ func runWindow(mount func(*Engine), opts []WindowOption) (err error) {
 		WithScaleFactor(scale),
 		func(o *Options) {
 			o.ClearColor = cfg.ClearColor
+			if o.Fonts == nil {
+				o.Fonts = NewSystemFontRegistry()
+			}
 		},
 	)
 

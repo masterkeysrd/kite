@@ -4,73 +4,82 @@ import (
 	"image"
 	"math"
 
-	"golang.org/x/image/font/sfnt"
-	"golang.org/x/image/math/fixed"
+	"github.com/go-text/typesetting/font"
+	ot "github.com/go-text/typesetting/font/opentype"
 	"golang.org/x/image/vector"
 )
 
 type GlyphBitmap struct {
-	Width, Height      int
-	BearingX, BearingY float32
-	Pixels             []byte
-	IsColor            bool
+	Width    int
+	Height   int
+	BearingX float32
+	BearingY float32
+	Pixels   []byte
+	IsColor  bool
 }
 
-func RasterizeGlyph(
-	reg *FontRegistry,
-	fontID FontID,
-	glyphID uint16,
-	ppem float32,
-) (GlyphBitmap, bool) {
-	if reg == nil || !(ppem > 0 && ppem <= 32767) {
+func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem float32, subpixelX float32) (GlyphBitmap, bool) {
+	if reg == nil || !(ppem > 0 && ppem <= 32767) || !(subpixelX >= 0 && subpixelX < 1) {
 		return GlyphBitmap{}, false
 	}
 	record := reg.lookup(fontID)
 	if record == nil {
 		return GlyphBitmap{}, false
 	}
-	var buf sfnt.Buffer
-	size := fixed.Int26_6(math.Round(float64(ppem) * 64))
-	segments, err := record.outlines.LoadGlyph(&buf, sfnt.GlyphIndex(glyphID), size, nil)
-	if err != nil {
-		return GlyphBitmap{}, false
+	record.rasterMu.Lock()
+	defer record.rasterMu.Unlock()
+	if record.rasterFace == nil {
+		record.rasterFace = record.newFace()
 	}
-	bounds := segments.Bounds()
-	left, top := bounds.Min.X.Floor(), bounds.Min.Y.Floor()
-	w, h := bounds.Max.X.Ceil()-left, bounds.Max.Y.Ceil()-top
-	if w <= 0 || h <= 0 {
-		return GlyphBitmap{}, true
+	face := record.rasterFace
+	outline, ok := face.GlyphData(font.GID(glyphID)).(font.GlyphOutline)
+	if !ok || len(outline.Segments) == 0 {
+		return GlyphBitmap{}, ok
 	}
-	if int64(w)*int64(h) > 16<<20 {
-		return GlyphBitmap{}, false
-	}
-	r := vector.NewRasterizer(w, h)
-	point := func(p fixed.Point26_6) (float32, float32) {
-		return float32(p.X)/64 - float32(left), float32(p.Y)/64 - float32(top)
-	}
-	for _, s := range segments {
-		x, y := point(s.Args[0])
-		switch s.Op {
-		case sfnt.SegmentOpMoveTo:
-			r.ClosePath()
-			r.MoveTo(x, y)
-		case sfnt.SegmentOpLineTo:
-			r.LineTo(x, y)
-		case sfnt.SegmentOpQuadTo:
-			x1, y1 := point(s.Args[1])
-			r.QuadTo(x, y, x1, y1)
-		case sfnt.SegmentOpCubeTo:
-			x1, y1 := point(s.Args[1])
-			x2, y2 := point(s.Args[2])
-			r.CubeTo(x, y, x1, y1, x2, y2)
+	scale := ppem / float32(face.Upem())
+	first := outline.Segments[0].Args[0]
+	minX, maxX := first.X, first.X
+	minY, maxY := first.Y, first.Y
+	for _, segment := range outline.Segments {
+		for _, point := range segment.ArgsSlice() {
+			minX, maxX = min(minX, point.X), max(maxX, point.X)
+			minY, maxY = min(minY, point.Y), max(maxY, point.Y)
 		}
 	}
-	r.ClosePath()
-	mask := image.NewAlpha(image.Rect(0, 0, w, h))
-	r.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
+	left := int(math.Floor(float64(minX*scale+subpixelX))) - 1
+	top := int(math.Floor(float64(-maxY*scale))) - 1
+	width := int(math.Ceil(float64(maxX*scale+subpixelX))) + 1 - left
+	height := int(math.Ceil(float64(-minY*scale))) + 1 - top
+	if width <= 0 || height <= 0 || int64(width)*int64(height) > 16<<20 {
+		return GlyphBitmap{}, false
+	}
+	raster := vector.NewRasterizer(width, height)
+	pixel := func(point font.SegmentPoint) (float32, float32) {
+		return point.X*scale + subpixelX - float32(left), -point.Y*scale - float32(top)
+	}
+	for _, segment := range outline.Segments {
+		x, y := pixel(segment.Args[0])
+		switch segment.Op {
+		case ot.SegmentOpMoveTo:
+			raster.ClosePath()
+			raster.MoveTo(x, y)
+		case ot.SegmentOpLineTo:
+			raster.LineTo(x, y)
+		case ot.SegmentOpQuadTo:
+			x1, y1 := pixel(segment.Args[1])
+			raster.QuadTo(x, y, x1, y1)
+		case ot.SegmentOpCubeTo:
+			x1, y1 := pixel(segment.Args[1])
+			x2, y2 := pixel(segment.Args[2])
+			raster.CubeTo(x, y, x1, y1, x2, y2)
+		}
+	}
+	raster.ClosePath()
+	mask := image.NewAlpha(image.Rect(0, 0, width, height))
+	raster.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
 	return GlyphBitmap{
-		Width:    w,
-		Height:   h,
+		Width:    width,
+		Height:   height,
 		BearingX: float32(left),
 		BearingY: float32(-top),
 		Pixels:   mask.Pix,

@@ -65,6 +65,34 @@ func rect(x, y, w, h float32) geom.Rect {
 	}
 }
 
+func snapRect(r geom.Rect, scale float32) geom.Rect {
+	if scale <= 0 {
+		return r
+	}
+	snap := func(edge float32) float32 {
+		return float32(math.Round(float64(edge*scale))) / scale
+	}
+	left := snap(r.Origin.X)
+	top := snap(r.Origin.Y)
+	right := snap(r.Origin.X + r.Size.Width)
+	bottom := snap(r.Origin.Y + r.Size.Height)
+	return rect(left, top, right-left, bottom-top)
+}
+
+func insetRadii(radii gpu.CornerRadii, left, top, right, bottom float32) gpu.CornerRadii {
+	return gpu.CornerRadii{
+		TopLeft:     max(0, radii.TopLeft-max(left, top)),
+		TopRight:    max(0, radii.TopRight-max(right, top)),
+		BottomLeft:  max(0, radii.BottomLeft-max(left, bottom)),
+		BottomRight: max(0, radii.BottomRight-max(right, bottom)),
+	}
+}
+
+func (p *Painter) drawQuad(quad gpu.Quad) {
+	quad.Bounds = snapRect(quad.Bounds, p.Scene.ScaleFactor())
+	p.Scene.DrawQuad(quad)
+}
+
 func color(c style.Color, alpha float32) gpu.Color {
 	v := gpu.RGBA8(c.R, c.G, c.B, c.A)
 	v.A *= alpha
@@ -142,7 +170,7 @@ func (p *Painter) box(
 	if !s.Color.IsTransparent() &&
 		(s.Blur > 0 || s.Spread != 0 || s.OffsetX != 0 || s.OffsetY != 0) {
 		p.Scene.DrawShadow(gpu.Shadow{
-			Bounds:       bounds,
+			Bounds:       snapRect(bounds, p.Scene.ScaleFactor()),
 			Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
 			BlurRadius:   s.Blur,
 			SpreadRadius: s.Spread,
@@ -153,7 +181,7 @@ func (p *Painter) box(
 
 	b := c.Border.Widths
 	if !c.Background.IsTransparent() || b != (style.Edges{}) {
-		p.Scene.DrawQuad(gpu.Quad{
+		p.drawQuad(gpu.Quad{
 			Bounds:       bounds,
 			Background:   color(c.Background, alpha),
 			BorderWidths: gpu.BorderWidths(b),
@@ -179,10 +207,12 @@ func (p *Painter) box(
 		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(f.Metrics.ScrollbarHeight))
 	}
 
+	inner := insetRadii(radii, l, t, r, bt)
 	el, _ := ro.LogicalNode().(dom.Element)
 	if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
 		id, src := img.ImageSource()
-		p.image(id, src, content, radii, alpha)
+		borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+		p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
 	}
 
 	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
@@ -197,13 +227,7 @@ func (p *Painter) box(
 		clip.Origin.Y = 0
 		clip.Size.Height = p.Scene.Viewport().Height
 	}
-	inner := gpu.CornerRadii{
-		TopLeft:     max(0, radii.TopLeft-max(l, t)),
-		TopRight:    max(0, radii.TopRight-max(r, t)),
-		BottomLeft:  max(0, radii.BottomLeft-max(l, bt)),
-		BottomRight: max(0, radii.BottomRight-max(r, bt)),
-	}
-	p.Scene.PushClip(clip, inner)
+	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 
 	var x, y float32
 	if el != nil {
@@ -231,7 +255,7 @@ func (p *Painter) box(
 	}
 	return o, func() {
 		if caret != nil {
-			p.Scene.DrawQuad(*caret)
+			p.drawQuad(*caret)
 		}
 		p.Scene.PopClip()
 
@@ -248,7 +272,7 @@ func (p *Painter) box(
 				6,
 				h*ratio,
 			)
-			p.Scene.DrawQuad(thumb)
+			p.drawQuad(thumb)
 		}
 		if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
 			w := content.Size.Width
@@ -259,7 +283,7 @@ func (p *Painter) box(
 				w*ratio,
 				6,
 			)
-			p.Scene.DrawQuad(thumb)
+			p.drawQuad(thumb)
 		}
 	}
 }
@@ -284,7 +308,7 @@ func (p *Painter) selection(
 	start, end := input.SelectionRange()
 	if start != end {
 		a, b := position(start), position(end)
-		p.Scene.DrawQuad(gpu.Quad{
+		p.drawQuad(gpu.Quad{
 			Bounds: rect(
 				min(a, b),
 				content.Origin.Y,
@@ -344,17 +368,23 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 
 	line := p.Shaper.ShapeGlyphs(run.String(), c)
 	scale := p.Scene.ScaleFactor()
-	ppem := float32(math.Round(float64(c.FontSize * scale)))
+	ppem := c.FontSize * scale
 	p.batch = p.batch[:0]
 	for _, g := range line.Glyphs {
+		physicalX := (o.X + g.X) * scale
+		physicalY := (o.Y + line.AscentPx + g.Y) * scale
+		quarterPixel := int64(math.Floor(float64(physicalX)*4 + 0.5))
+		baseX := float32(quarterPixel >> 2)
+		phase := uint32(quarterPixel & 3)
+		baseY := float32(math.Round(float64(physicalY)))
 		key := gpu.GlyphAtlasKey(
 			uint64(g.FontID),
 			uint32(g.GlyphID),
-			math.Float32bits(ppem),
+			math.Float32bits(ppem)&^3|phase,
 		)
 		cached, ok := p.glyphs[key]
 		if !ok {
-			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem)
+			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, float32(phase)*0.25)
 			if visible && bmp.Width > 0 && bmp.Height > 0 {
 				region, err := p.Atlas.Insert(
 					key,
@@ -378,8 +408,8 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		}
 		p.batch = append(p.batch, gpu.GlyphInstance{
 			Bounds: rect(
-				o.X+g.X+b.BearingX/scale,
-				o.Y+line.AscentPx+g.Y-b.BearingY/scale,
+				(baseX+b.BearingX)/scale,
+				(baseY-b.BearingY)/scale,
 				float32(b.Width)/scale,
 				float32(b.Height)/scale,
 			),

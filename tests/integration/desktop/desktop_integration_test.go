@@ -248,8 +248,17 @@ func TestDesktopScaleAndInteraction(t *testing.T) {
 		if g.Region.Width <= lo.Region.Width || g.Region.Height <= lo.Region.Height {
 			t.Errorf("glyph %d did not gain raster resolution", i)
 		}
-		widthDelta := abs(g.Bounds.Size.Width - lo.Bounds.Size.Width)
-		heightDelta := abs(g.Bounds.Size.Height - lo.Bounds.Size.Height)
+		scale := retina.ScaleFactor
+		physicalX := g.Bounds.Origin.X * scale
+		physicalY := g.Bounds.Origin.Y * scale
+		if physicalX != float32(int(physicalX)) || physicalY != float32(int(physicalY)) ||
+			g.Bounds.Size.Width*scale != float32(g.Region.Width) || g.Bounds.Size.Height*scale != float32(g.Region.Height) {
+			t.Errorf("glyph %d not aligned to device texels: %+v", i, g)
+		}
+		baseGutter := 2 / base.ScaleFactor
+		retinaGutter := 2 / scale
+		widthDelta := abs((g.Bounds.Size.Width - retinaGutter) - (lo.Bounds.Size.Width - baseGutter))
+		heightDelta := abs((g.Bounds.Size.Height - retinaGutter) - (lo.Bounds.Size.Height - baseGutter))
 		if widthDelta > 1 || heightDelta > 1 {
 			t.Errorf("glyph %d logical bounds changed from %v to %v", i, lo.Bounds, g.Bounds)
 		}

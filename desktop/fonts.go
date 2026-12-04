@@ -12,3 +12,7 @@ type FontID = text.FontID
 func NewFontRegistry() *FontRegistry {
 	return text.NewFontRegistry()
 }
+
+func NewSystemFontRegistry() *FontRegistry {
+	return text.NewSystemFontRegistry()
+}

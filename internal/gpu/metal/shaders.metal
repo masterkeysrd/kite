@@ -148,12 +148,17 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
 
     case KindShadow: {
         float shadow = shadowCoverage(i, v.logical);
-        return premultiply(i.color) * (clip * shadow);
+        float casterDistance = sdRoundedBox(v.logical, i.box, i.radii) + 1.5f * pixel;
+        float outsideCaster = smoothstep(-0.5f * pixel, 0.5f * pixel, casterDistance);
+        return premultiply(i.color) * (clip * shadow * outsideCaster);
     }
 
     case KindGlyph: {
         float2 uv = atlasUV(v.uv, i.uv, glyphs);
         float glyphAlpha = glyphs.sample(linearClamp, uv).r;
+        float luminance = dot(i.color.rgb, float3(0.2126f, 0.7152f, 0.0722f));
+        float gamma = mix(1.35f, 1.0f, clamp(luminance, 0.0f, 1.0f));
+        glyphAlpha = pow(clamp(glyphAlpha, 0.0f, 1.0f), 1.0f / gamma);
         return premultiply(i.color) * (clip * glyphAlpha);
     }
 

@@ -39,6 +39,8 @@ var styles = Styles{
 		Gap(style.Gap{Column: 12}),
 
 	Badge: style.S().
+		Width(style.Px(42)).
+		Height(style.Px(42)).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 10)),
 
 	Eyebrow: style.S().
@@ -181,15 +183,22 @@ var Card = kitex.FCC("Card", func(_ kitex.NoProps, children ...kitex.Node) kitex
 var badge = makeBadge()
 
 func makeBadge() image.Image {
-	const size = 42
+	const scale = 4
+	const size = 42 * scale
 	badge := image.NewNRGBA(image.Rect(0, 0, size, size))
 	for y := range size {
 		for x := range size {
-			c := color.NRGBA{R: 20, G: uint8(100 + y), B: 125, A: 255}
-			if y > size-x || x > y+8 {
-				c = color.NRGBA{R: 241, G: 174, B: 88, A: 255}
+			distance := max(y+x+1-size, x-y-8*scale)
+			coverage := min(1, max(0, float32(distance)+0.5))
+			blend := func(base, accent float32) uint8 {
+				return uint8(base + (accent-base)*coverage + 0.5)
 			}
-			badge.SetNRGBA(x, y, c)
+			badge.SetNRGBA(x, y, color.NRGBA{
+				R: blend(20, 241),
+				G: blend(100+float32(y)/scale, 174),
+				B: blend(125, 88),
+				A: 255,
+			})
 		}
 	}
 	return badge

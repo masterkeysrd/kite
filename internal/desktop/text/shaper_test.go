@@ -2,6 +2,8 @@ package text
 
 import (
 	"bytes"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -239,7 +241,7 @@ func TestRasterizeAtDeviceScale(t *testing.T) {
 	}
 	var lastWidth int
 	for _, scale := range []float32{1, 2} {
-		bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 14*scale)
+		bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 14*scale, 0)
 		if !ok ||
 			bitmap.IsColor ||
 			bitmap.Width <= lastWidth ||
@@ -298,6 +300,91 @@ func TestConcurrentShapingAndEviction(t *testing.T) {
 	workers.Wait()
 	if got := len(shaper.cache); got != len(shaper.keys) {
 		t.Errorf("cache contains %d entries; want %d", got, len(shaper.keys))
+	}
+}
+
+func TestGlyphPhaseGutterAndBaseline(t *testing.T) {
+	registry := NewFontRegistry()
+	id, face := registry.ResolveFace("sans-serif", style.FontWeightNormal, false)
+	for _, letter := range "Ap" {
+		glyph, ok := face.NominalGlyph(letter)
+		if !ok {
+			t.Fatalf("missing %q", letter)
+		}
+		var previous []byte
+		for _, phase := range []float32{0, 0.5} {
+			bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 32, phase)
+			if !ok || len(bitmap.Pixels) == 0 {
+				t.Fatalf("no bitmap for %q", letter)
+			}
+			if bytes.Equal(previous, bitmap.Pixels) {
+				t.Fatalf("coverage of %q did not change at phase %g", letter, phase)
+			}
+			previous = bitmap.Pixels
+			var above, below bool
+			for index, alpha := range bitmap.Pixels {
+				if alpha == 0 {
+					continue
+				}
+				x, y := index%bitmap.Width, index/bitmap.Width
+				if x == 0 || y == 0 || x == bitmap.Width-1 || y == bitmap.Height-1 {
+					t.Fatalf("ink in %q gutter at (%d, %d)", letter, x, y)
+				}
+				if y < int(bitmap.BearingY) {
+					above = true
+				} else {
+					below = true
+				}
+			}
+			if !above || below != (letter == 'p') {
+				t.Fatalf("%q ink above=%t below=%t", letter, above, below)
+			}
+		}
+	}
+}
+
+func TestSystemFontWeights(t *testing.T) {
+	registry := NewSystemFontRegistry()
+	shaper := NewShaper(registry)
+	regular := registry.resolve("sans-serif", style.FontWeightNormal, false)
+	if runtime.GOOS == "darwin" {
+		if _, err := os.Stat("/System/Library/Fonts/SFNS.ttf"); err == nil && regular.weights == nil {
+			t.Fatal("installed variable system font was not selected")
+		}
+	}
+	var lastCoverage int
+	for _, weight := range []style.FontWeight{style.FontWeightNormal, style.FontWeightMedium, style.FontWeightBold} {
+		computed := style.S().FontWeight(weight).FontSize(24).Apply(style.DefaultStyle())
+		line := shaper.ShapeGlyphs("Station overview 08 / 08", &computed)
+		coverage := 0
+		for _, glyph := range line.Glyphs {
+			bitmap, ok := RasterizeGlyph(registry, glyph.FontID, glyph.GlyphID, 24, 0)
+			if !ok || glyph.GlyphID == 0 {
+				t.Fatalf("invalid glyph at weight %d: %+v", weight, glyph)
+			}
+			for _, alpha := range bitmap.Pixels {
+				coverage += int(alpha)
+			}
+		}
+		if coverage == 0 || regular.weights != nil && coverage <= lastCoverage {
+			t.Fatalf("weight %d coverage = %d; previous = %d", weight, coverage, lastCoverage)
+		}
+		lastCoverage = coverage
+	}
+}
+
+func BenchmarkRasterizeGlyph(b *testing.B) {
+	registry := NewFontRegistry()
+	id, face := registry.ResolveFace("sans-serif", style.FontWeightBold, false)
+	glyph, ok := face.NominalGlyph('g')
+	if !ok {
+		b.Fatal("missing g")
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, ok := RasterizeGlyph(registry, id, uint16(glyph), 28, 0.5); !ok {
+			b.Fatal("rasterization failed")
+		}
 	}
 }
 

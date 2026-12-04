@@ -18,14 +18,18 @@ import (
 )
 
 type PositionedGlyph struct {
-	FontID        FontID
-	GlyphID       uint16
-	X, Y, Advance float32
+	FontID  FontID
+	GlyphID uint16
+	X       float32
+	Y       float32
+	Advance float32
 }
 
 type ShapedLine struct {
-	Glyphs                            []PositionedGlyph
-	AscentPx, DescentPx, LineHeightPx float32
+	Glyphs       []PositionedGlyph
+	AscentPx     float32
+	DescentPx    float32
+	LineHeightPx float32
 }
 
 type shapeKey struct {
@@ -43,7 +47,7 @@ type cachedShape struct {
 type Shaper struct {
 	mu        sync.Mutex
 	registry  *FontRegistry
-	hb        shaping.HarfbuzzShaper
+	hb        map[FontID]*shaping.HarfbuzzShaper
 	segmenter shaping.Segmenter
 	faces     map[FontID]*font.Face
 	cache     map[shapeKey]cachedShape
@@ -59,6 +63,7 @@ func NewShaper(reg *FontRegistry) *Shaper {
 	}
 	return &Shaper{
 		registry: reg,
+		hb:       make(map[FontID]*shaping.HarfbuzzShaper),
 		faces:    make(map[FontID]*font.Face),
 		cache:    make(map[shapeKey]cachedShape),
 	}
@@ -114,7 +119,8 @@ func (s *Shaper) shape(text string, c *style.Computed) cachedShape {
 	}
 	face := s.faces[record.id]
 	if face == nil {
-		face = font.NewFace(record.font)
+		face = record.newFace()
+		s.hb[record.id] = new(shaping.HarfbuzzShaper)
 		s.faces[record.id] = face
 	}
 	result := s.shapeText(key, face)
@@ -245,7 +251,7 @@ func (s *Shaper) shapeParagraph(
 	starts := make([]bool, len(runes))
 	starts[0] = true
 	for _, part := range s.segmenter.Split(input, singleFace{face}) {
-		out := s.hb.Shape(part)
+		out := s.hb[key.id].Shape(part)
 		applyFractionalSize(&out, key.size)
 		outputs = append(outputs, out)
 		for _, g := range out.Glyphs {

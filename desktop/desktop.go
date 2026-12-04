@@ -103,7 +103,7 @@ func WithScaleFactor(scale float32) Option {
 }
 
 // WithFontRegistry sets the fonts used for text shaping and rendering.
-// If f is nil, the engine creates a registry with [NewFontRegistry].
+// If f is nil, New uses embedded fonts and Run uses system fonts.
 func WithFontRegistry(f *FontRegistry) Option {
 	return func(o *Options) {
 		o.Fonts = f
