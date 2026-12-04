@@ -115,7 +115,7 @@ func (r *Recorder) Close() error {
 		}
 		r.err = errors.Join(r.err, err)
 	}
-	if r.opts.Out != "" && !(r.opts.Scenario == "startup" && r.ready) {
+	if r.opts.Out != "" && (r.opts.Scenario != "startup" || !r.ready) {
 		if r.samples == nil {
 			r.samples = []int64{}
 		}
