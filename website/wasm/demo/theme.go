@@ -3,7 +3,7 @@ package demo
 import (
 	"image/color"
 
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // Palette defines the color tokens used to construct a demo Theme.

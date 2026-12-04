@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
 )
 
 func TestRegistryRegisterLookupList(t *testing.T) {
@@ -108,7 +108,7 @@ func TestRegistryValidationPanics(t *testing.T) {
 
 func TestMountDispatch(t *testing.T) {
 	t.Run("element builder", func(t *testing.T) {
-		eng := kite.New(mock.New(20, 5))
+		eng := tui.New(mock.New(20, 5))
 		defer eng.Stop()
 
 		called := false
@@ -128,7 +128,7 @@ func TestMountDispatch(t *testing.T) {
 	})
 
 	t.Run("declarative node", func(t *testing.T) {
-		eng := kite.New(mock.New(20, 5))
+		eng := tui.New(mock.New(20, 5))
 		defer eng.Stop()
 
 		called := false
@@ -136,7 +136,7 @@ func TestMountDispatch(t *testing.T) {
 			Name: "decl",
 			Node: func() kitex.Node {
 				called = true
-				return kitex.Box.Style(Default.Container, kitex.Text("ok"))
+				return tui.Box.Style(Default.Container, kitex.Text("ok"))
 			},
 		}, eng)
 		if !called {

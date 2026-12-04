@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui"
 )
 
 const (
@@ -99,11 +99,11 @@ func List() []string {
 	return defaultRegistry.list()
 }
 
-// Mount mounts spec onto eng using either spec.Element or kitex.CreateRoot.
-func Mount(spec Spec, eng *kite.Engine) {
+// Mount mounts spec onto eng using either spec.Element or tui.CreateRoot.
+func Mount(spec Spec, eng *tui.Engine) {
 	if spec.Element != nil {
 		eng.Mount(spec.Element())
 		return
 	}
-	kitex.CreateRoot(eng).Render(spec.Node())
+	tui.CreateRoot(eng).Render(spec.Node())
 }

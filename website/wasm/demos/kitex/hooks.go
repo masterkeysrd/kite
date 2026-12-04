@@ -1,9 +1,10 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -43,18 +44,18 @@ type EditorProps struct {
 
 var Editor = kitex.FC("Editor", func(p EditorProps) kitex.Node {
 	draft, setDraft := kitex.UseState("")
-	kitex.UseKey("ctrl+s", func() { p.Save(draft()) }, p.Save)
-	kitex.UseKey("q", p.Quit, p.Quit)
+	tui.UseKey("ctrl+s", func() { p.Save(draft()) }, p.Save)
+	tui.UseKey("q", p.Quit, p.Quit)
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		demo.Default.ButtonRow,
-		kitex.Input(kitex.InputProps{
+		tui.Input(tui.InputProps{
 			Value:         draft(),
 			Placeholder:   "Type here...",
 			OnValueChange: setDraft,
 			Style:         demo.Default.Input.Width(style.Cells(22)),
 		}),
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			Style:   demo.Default.PrimaryButton,
 			OnPress: func() { p.Save(draft()) },
 		}, kitex.Text("Save")),
@@ -68,13 +69,13 @@ var UseKeyDemo = kitex.FC("UseKeyDemo", func(kitex.NoProps) kitex.Node {
 		FlexDirection(style.FlexColumn).
 		Gap(1, 0)
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		layout,
 		Editor.Props(EditorProps{
 			Save: func(text string) { setStatus("Saved: " + text) },
 			Quit: func() { setStatus("Quit") },
 		}),
-		kitex.Box.Style(demo.Default.MutedText, kitex.Text(status())),
+		tui.Box.Style(demo.Default.MutedText, kitex.Text(status())),
 	)
 })
 
@@ -84,9 +85,9 @@ var UseKeyDemo = kitex.FC("UseKeyDemo", func(kitex.NoProps) kitex.Node {
 var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 	inputRef := kitex.UseRef[*element.InputElement](nil)
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		demo.Default.Column(),
-		kitex.Input(kitex.InputProps{
+		tui.Input(tui.InputProps{
 			Ref:         inputRef,
 			Placeholder: "Search tasks",
 			Style:       demo.Default.Input,
@@ -105,10 +106,10 @@ var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, setCount := kitex.UseState(0)
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		demo.Default.Column(),
 		kitex.Textf("Count: %d", count()),
-		kitex.Box.Style(
+		tui.Box.Style(
 			demo.Default.ButtonRow,
 			ActionButton("Increment", func() {
 				setCount.Update(func(n int) int { return n + 1 })
@@ -135,7 +136,7 @@ var ThemeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
 		name = "Dark"
 	}
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		demo.Default.Column(),
 		kitex.Text("Theme: "+name),
 		ActionButton("Change theme", t.Toggle),

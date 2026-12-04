@@ -4,7 +4,8 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -80,31 +81,31 @@ var SignupForm = kitex.FC("SignupForm", func(_ kitex.NoProps) kitex.Node {
 		setMessage("✓ Welcome, " + name + "!")
 	}
 
-	return kitex.Form(
-		kitex.FormProps{
+	return tui.Form(
+		tui.FormProps{
 			OnSubmit: handleSubmit,
 			Style:    demo.Default.Container,
 		},
-		kitex.Box.Style(
+		tui.Box.Style(
 			formStyles.section,
 			kitex.Text("FLIGHT SCHOOL  ·  ENROLL"),
 		),
-		kitex.Input(kitex.InputProps{
+		tui.Input(tui.InputProps{
 			Name:        "name",
 			Placeholder: "Your name",
 			Style:       formStyles.input,
 		}),
-		kitex.Label(
-			kitex.LabelProps{Style: formStyles.checkboxRow},
-			kitex.Checkbox(kitex.CheckboxProps{Name: "updates"}),
+		tui.Label(
+			tui.LabelProps{Style: formStyles.checkboxRow},
+			tui.Checkbox(tui.CheckboxProps{Name: "updates"}),
 			kitex.Text("Send release notes"),
 		),
-		kitex.Box.Style(
+		tui.Box.Style(
 			formStyles.actionsRow,
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				Style: demo.Default.PrimaryButton,
 			}, kitex.Text("Join")),
-			kitex.Span.Style(
+			tui.Span.Style(
 				formStatusStyle(tone()),
 				kitex.Text(message()),
 			),

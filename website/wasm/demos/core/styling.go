@@ -2,9 +2,9 @@ package core
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/terminal"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 

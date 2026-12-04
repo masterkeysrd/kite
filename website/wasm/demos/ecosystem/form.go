@@ -3,10 +3,11 @@ package ecosystem
 import (
 	"strings"
 
-	"github.com/masterkeysrd/kite/x/form"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
+	"github.com/masterkeysrd/kite/x/form"
 )
 
 func init() {
@@ -57,22 +58,22 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 	labelStyle := demo.Default.ButtonRow.
 		Foreground(demo.Default.Colors.Text)
 
-	return kitex.Form(
-		kitex.FormProps{
+	return tui.Form(
+		tui.FormProps{
 			Ref:      f.Ref,
 			OnSubmit: f.HandleSubmit(p.Save),
 			Style:    formStyle,
 		},
-		kitex.Box.Style(
+		tui.Box.Style(
 			demo.Default.ButtonRow,
-			kitex.Input(kitex.InputProps{
+			tui.Input(tui.InputProps{
 				Name:  "title",
 				Value: initial.Title,
 				Style: demo.Default.Input.Width(style.Cells(22)),
 			}),
-			kitex.Label(
-				kitex.LabelProps{Style: labelStyle},
-				kitex.Checkbox(kitex.CheckboxProps{
+			tui.Label(
+				tui.LabelProps{Style: labelStyle},
+				tui.Checkbox(tui.CheckboxProps{
 					Name:    "pinned",
 					Checked: initial.Pinned,
 				}),
@@ -80,25 +81,25 @@ var DraftEditor = kitex.FC("DraftEditor", func(p DraftEditorProps) kitex.Node {
 			),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return kitex.Box.Style(
+			return tui.Box.Style(
 				demo.Default.StatusWarn,
 				kitex.Text(s.Errors["title"]),
 			)
 		}),
-		kitex.Box.Style(
+		tui.Box.Style(
 			demo.Default.ButtonRow,
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				Style:    demo.Default.PrimaryButton,
 				Type:     "submit",
 				Disabled: s.IsSubmitting,
 			}, kitex.Text("Save")),
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				Style: demo.Default.Button,
 				Type:  "reset",
 			}, kitex.Text("Discard edits")),
 		),
 		kitex.If(s.Errors["root"] != "", func() kitex.Node {
-			return kitex.Box.Style(
+			return tui.Box.Style(
 				style.S().Foreground(demo.Default.Colors.Warn),
 				kitex.Text(s.Errors["root"]),
 			)

@@ -7,8 +7,8 @@ import (
 	"syscall/js"
 	"time"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/wasm"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/wasm"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/demos/core"
 	_ "github.com/masterkeysrd/kite/website/wasm/demos/ecosystem"
@@ -50,7 +50,7 @@ func mountDemo(_ js.Value, args []js.Value) any {
 		return nil
 	}
 
-	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+	app := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
 	demo.Mount(spec, app)
 	if spec.CursorBlink {
 		startCursorBlink(app, canvas)
@@ -92,7 +92,7 @@ func demoMeta(_ js.Value, args []js.Value) any {
 	}
 }
 
-func startCursorBlink(app *kite.Engine, canvas js.Value) {
+func startCursorBlink(app *tui.Engine, canvas js.Value) {
 	visible := true
 	timer := app.SetInterval(func() {
 		doc := js.Global().Get("document")
