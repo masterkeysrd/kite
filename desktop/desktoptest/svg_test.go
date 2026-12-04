@@ -1,0 +1,184 @@
+package desktoptest_test
+
+import (
+	"encoding/base64"
+	"encoding/xml"
+	"image/color"
+	"image/png"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/desktop/desktoptest"
+	"github.com/masterkeysrd/kite/internal/gpu"
+)
+
+func TestDumpSVGDrawOrderAndClipping(t *testing.T) {
+	bounds := geom.Rect{Size: geom.Size{Width: 10, Height: 10}}
+	red := gpu.Color{R: 1, A: 1}
+	blue := gpu.Color{B: 1, A: 1}
+	redQuad := gpu.Quad{Bounds: bounds, Background: red}
+	blueQuad := gpu.Quad{Bounds: bounds, Background: blue}
+
+	scene := gpu.NewScene()
+	scene.SetViewport(bounds.Size, 1)
+	scene.DrawQuad(redQuad)
+	scene.PushClip(bounds, gpu.CornerRadii{})
+	scene.DrawShadow(gpu.Shadow{Bounds: bounds, Color: blue})
+	scene.PushClip(bounds, gpu.CornerRadii{})
+	scene.DrawQuad(redQuad)
+	scene.PopClip()
+	scene.DrawQuad(blueQuad)
+	scene.PopClip()
+	scene.DrawQuad(redQuad)
+
+	var root svgNode
+	decodeScene(t, scene, &root)
+	want := []string{
+		"#ff0000",
+		"define clip0", "url(#clip0)", "#0000ff",
+		"define clip1", "url(#clip1)", "#ff0000",
+		"pop", "#0000ff",
+		"pop", "#ff0000",
+	}
+	if got := root.drawOrder(); !slices.Equal(got, want) {
+		t.Fatalf("draw order = %v, want %v", got, want)
+	}
+}
+
+func TestDumpSVGTextures(t *testing.T) {
+	bounds := geom.Rect{Size: geom.Size{Width: 2, Height: 3}}
+	glyph := gpu.GlyphInstance{Bounds: bounds, Color: gpu.Color{R: 1, A: 0.5}}
+	scene := gpu.NewScene()
+	scene.DrawGlyphs(glyph)
+	glyph.Bounds.Origin.X = 4
+	scene.DrawGlyphs(glyph)
+	glyph.Color = gpu.Color{B: 1, A: 1}
+	scene.DrawGlyphs(glyph)
+	scene.DrawImage(gpu.ImageQuad{
+		Bounds:  bounds,
+		Region:  gpu.AtlasRegion{Page: 1, Format: gpu.FormatRGBA8},
+		Tint:    gpu.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
+		Opacity: 0.25,
+	})
+
+	mask := gpu.AtlasUpload{Format: gpu.FormatR8, Width: 1, Height: 1, Pixels: []byte{128}}
+	image := gpu.AtlasUpload{
+		Page: 1, Format: gpu.FormatRGBA8, Width: 1, Height: 1,
+		Pixels: []byte{100, 60, 40, 200},
+	}
+	var doc textureDocument
+	decodeScene(t, scene, &doc, mask, image)
+	if got := len(doc.Images); got != 3 {
+		t.Fatalf("texture definitions = %d, want 3", got)
+	}
+	pixels := make(map[string]color.NRGBA)
+	for _, def := range doc.Images {
+		pixels["#"+def.ID] = def.firstPixel(t)
+	}
+
+	const origin = "translate(0 0) scale(2 3)"
+	const shifted = "translate(4 0) scale(2 3)"
+	red := color.NRGBA{R: 255, A: 64}
+	blue := color.NRGBA{B: 255, A: 128}
+	tinted := color.NRGBA{R: 50, G: 60, B: 10, A: 100}
+	want := []struct {
+		pixel     color.NRGBA
+		transform string
+		opacity   float32
+	}{
+		{red, origin, 1},
+		{red, shifted, 1},
+		{blue, shifted, 1},
+		{tinted, origin, 0.25},
+	}
+	if len(doc.Uses) != len(want) {
+		t.Fatalf("placements = %d, want %d", len(doc.Uses), len(want))
+	}
+	if doc.Uses[0].Href != doc.Uses[1].Href {
+		t.Error("repeated glyph did not reuse its texture")
+	}
+	for i, use := range doc.Uses {
+		if got := pixels[use.Href]; got != want[i].pixel {
+			t.Errorf("placement %d: pixel = %v, want %v", i, got, want[i].pixel)
+		}
+		if use.Transform != want[i].transform {
+			t.Errorf("placement %d: transform = %q, want %q", i, use.Transform, want[i].transform)
+		}
+		if use.Opacity != want[i].opacity {
+			t.Errorf("placement %d: opacity = %g, want %g", i, use.Opacity, want[i].opacity)
+		}
+	}
+}
+
+func decodeScene(t *testing.T, scene *gpu.Scene, dst any, uploads ...gpu.AtlasUpload) {
+	t.Helper()
+	var recorder desktoptest.Recorder
+	if err := recorder.UploadAtlas(uploads); err != nil {
+		t.Fatal(err)
+	}
+	if err := recorder.Render(scene); err != nil {
+		t.Fatal(err)
+	}
+	if err := xml.Unmarshal([]byte(recorder.DumpSVG()), dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type svgNode struct {
+	XMLName  xml.Name
+	ID       string    `xml:"id,attr"`
+	Clip     string    `xml:"clip-path,attr"`
+	Fill     string    `xml:"fill,attr"`
+	Children []svgNode `xml:",any"`
+}
+
+func (n svgNode) drawOrder() []string {
+	var steps []string
+	switch n.XMLName.Local {
+	case "path":
+		if n.Fill != "" {
+			steps = append(steps, n.Fill)
+		}
+	case "clipPath":
+		steps = append(steps, "define "+n.ID)
+	case "g":
+		steps = append(steps, n.Clip)
+	}
+	for _, child := range n.Children {
+		steps = append(steps, child.drawOrder()...)
+	}
+	if n.XMLName.Local == "g" {
+		steps = append(steps, "pop")
+	}
+	return steps
+}
+
+type textureDocument struct {
+	Images []svgImage `xml:"defs>image"`
+	Uses   []struct {
+		Href      string  `xml:"http://www.w3.org/1999/xlink href,attr"`
+		Transform string  `xml:"transform,attr"`
+		Opacity   float32 `xml:"opacity,attr"`
+	} `xml:"use"`
+}
+
+type svgImage struct {
+	ID   string `xml:"id,attr"`
+	Href string `xml:"http://www.w3.org/1999/xlink href,attr"`
+}
+
+func (def svgImage) firstPixel(t *testing.T) color.NRGBA {
+	t.Helper()
+	data, ok := strings.CutPrefix(def.Href, "data:image/png;base64,")
+	if !ok {
+		t.Fatalf("missing embedded PNG for %q", def.ID)
+	}
+	decoded := base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))
+	img, err := png.Decode(decoded)
+	if err != nil {
+		t.Fatalf("decoding texture %q: %v", def.ID, err)
+	}
+	return color.NRGBAModel.Convert(img.At(0, 0)).(color.NRGBA)
+}

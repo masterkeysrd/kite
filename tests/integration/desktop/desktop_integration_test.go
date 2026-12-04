@@ -1,0 +1,302 @@
+package desktop_test
+
+import (
+	"image"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/desktop"
+	"github.com/masterkeysrd/kite/desktop/desktoptest"
+	"github.com/masterkeysrd/kite/desktop/element"
+	"github.com/masterkeysrd/kite/desktop/style"
+	"github.com/masterkeysrd/kite/form"
+	"github.com/masterkeysrd/kite/kites"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+type textClipboard struct{ text string }
+
+var _ desktop.Clipboard = (*textClipboard)(nil)
+
+func (c *textClipboard) ReadText() *promise.Promise[string] {
+	return promise.Resolved(c.text)
+}
+
+func (c *textClipboard) WriteText(s string) *promise.Promise[struct{}] {
+	c.text = s
+	return promise.Resolved(struct{}{})
+}
+
+func (c *textClipboard) ListFormats() *promise.Promise[[]string] {
+	return promise.Resolved([]string{"text/plain"})
+}
+
+func (c *textClipboard) Read(string) *promise.Promise[[]byte] {
+	return promise.Resolved([]byte(c.text))
+}
+
+func (c *textClipboard) Write(_ string, data []byte) *promise.Promise[struct{}] {
+	return c.WriteText(string(data))
+}
+
+func TestClipboardRoundTrip(t *testing.T) {
+	clip := new(textClipboard)
+	env := desktoptest.New(t, 200, 60, desktop.WithClipboard(clip))
+	field := element.TextInput("blue sky")
+	env.Mount(field)
+	field.Focus()
+	field.SetSelectionRange(0, 4)
+	env.Play("<Cmd+c>")
+	if clip.text != "blue" {
+		t.Fatalf("copy = %q, want blue", clip.text)
+	}
+	desktoptest.Expect(t, field).ToHaveValue("blue sky")
+	field.SetSelectionRange(5, 8)
+	env.Play("<Cmd+x>")
+	if clip.text != "sky" {
+		t.Fatalf("cut = %q, want sky", clip.text)
+	}
+	desktoptest.Expect(t, field).ToHaveValue("blue ")
+	env.Play("<Cmd+v>")
+	desktoptest.Expect(t, field).ToHaveValue("blue sky")
+}
+
+func TestTextInputPlaceholderInk(t *testing.T) {
+	env := desktoptest.New(t, 200, 60)
+	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
+	env.Mount(field)
+	for _, v := range []string{"", "X", ""} {
+		field.SetValue(v)
+		env.Flush()
+		glyphs := env.LastScene().Glyphs
+		if len(glyphs) != 1 {
+			t.Fatalf("value %q: got %d glyphs, want 1", v, len(glyphs))
+		}
+		ink := glyphs[0].Color
+		red := ink.R == 1 && ink.G == 0 && ink.B == 0
+		if red != (v != "") {
+			t.Errorf("value %q: glyph ink = %+v; only entered text should inherit red", v, ink)
+		}
+	}
+}
+
+func TestFrameWake(t *testing.T) {
+	e := desktoptest.New(t, 100, 100).Engine
+	e.Flush()
+	wakes, frames := 0, 0
+	e.SetWaker(func() {
+		wakes++
+	})
+	e.RequestAnimationFrame(func(time.Time) {
+		frames++
+		e.RequestAnimationFrame(func(time.Time) {
+			frames++
+		})
+	})
+	e.RequestFrame()
+	if wakes != 1 {
+		t.Fatalf("before first frame: wakes = %d, want 1", wakes)
+	}
+
+	if !e.StepFrame() {
+		t.Fatal("first frame did not run")
+	}
+	if frames != 1 || wakes != 2 {
+		t.Fatalf("after first frame: frames = %d, wakes = %d; want 1, 2", frames, wakes)
+	}
+	if !e.StepFrame() || frames != 2 {
+		t.Fatalf("expected second frame, got %d callbacks", frames)
+	}
+	if e.StepFrame() {
+		t.Fatal("engine should be idle after the second frame")
+	}
+}
+
+func TestDesktopReactiveApp(t *testing.T) {
+	env := desktoptest.New(t, 420, 320)
+	counter := kites.Create(0)
+	icon := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	var field form.API[string]
+	app := kitex.FC("Editor", func(kitex.NoProps) kitex.Node {
+		field = form.Use(form.Options[string]{})
+		increment := func() {
+			counter.Set(func(n int) int {
+				return n + 1
+			})
+		}
+		return desktop.View(desktop.ViewProps{},
+			desktop.Text(desktop.TextProps{ID: "count"},
+				kitex.Textf("Count: %d", counter.Use()),
+			),
+			desktop.Button(desktop.ButtonProps{
+				ID:      "increment",
+				OnPress: increment,
+			}, kitex.Text("Increment")),
+			desktop.TextInput(desktop.TextInputProps{
+				ID:       "field",
+				Value:    field.State().Values,
+				OnChange: field.SetValue,
+			}),
+			desktop.ScrollView(desktop.ScrollViewProps{
+				ID:    "scroll",
+				Style: style.S().Height(style.Px(30)),
+			}, desktop.View(desktop.ViewProps{Style: style.S().Height(style.Px(100))})),
+			desktop.Image(desktop.ImageProps{Source: icon}),
+		)
+	})
+	env.Render(app())
+	for _, id := range []string{"increment", "field"} {
+		el := env.GetNodeByID(id)
+		desktoptest.Expect(t, el).ToHaveID(id)
+		r, ok := el.GetBoundingClientRect()
+		if !ok {
+			t.Fatalf("%s not laid out", id)
+		}
+		env.Click(r.Origin.X+2, r.Origin.Y+2)
+	}
+	desktoptest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("Count: 1")
+	env.Play("hello", "<Shift+Left>")
+	desktoptest.Expect(t, env.GetNodeByID("field")).ToHaveValue("hello").ToBeFocused()
+	if field.State().Values != "hello" {
+		t.Fatalf("form state = %q", field.State().Values)
+	}
+	scroll := env.GetNodeByID("scroll")
+	r, _ := scroll.GetBoundingClientRect()
+	env.Wheel(r.Origin.X+2, r.Origin.Y+2, 0, 10)
+	if _, y := scroll.Scroll(); y != 10 {
+		t.Errorf("scroll offset = %g, want 10", y)
+	}
+	frame := env.LastScene()
+	if len(frame.Glyphs) == 0 {
+		t.Error("frame has no glyphs")
+	}
+	if got := len(frame.Images); got != 1 {
+		t.Errorf("frame has %d images, want 1", got)
+	}
+	if len(frame.Clips) == 0 {
+		t.Error("frame has no clips")
+	}
+	if env.AtlasUploadCount() == 0 {
+		t.Error("no atlas uploads recorded")
+	}
+	var selection, caret bool
+	for _, quad := range frame.Quads {
+		if quad.Background.A == float32(110)/255 && quad.Bounds.Size.Width > 0 {
+			selection = true
+		}
+		if quad.Bounds.Size.Width == 2 && quad.Bounds.Size.Height > 0 {
+			caret = true
+		}
+	}
+	if !selection || !caret {
+		t.Fatalf("selection highlight = %v, visible caret = %v", selection, caret)
+	}
+	snap := env.Engine.InspectorTarget().InspectionSnapshot()
+	if snap.DOM == nil || snap.Fragments == nil {
+		t.Error("missing inspector trees")
+	}
+	if !strings.Contains(env.DumpSVG(), "clipPath") {
+		t.Error("SVG missing clip path")
+	}
+}
+
+func TestDesktopScaleAndInteraction(t *testing.T) {
+	env := desktoptest.New(t, 300, 150)
+	hover := style.RGB(20, 60, 80)
+	hoverStyle := style.S().Background(hover)
+	focusStyle := style.S().Color(style.RGB(10, 20, 30))
+	btn := element.Button("Scale").Style(style.S().Hover(&hoverStyle).Focus(&focusStyle))
+	container := style.S().Display(style.DisplayFlex).Padding(style.EdgesXY(7.5, 0))
+	env.Mount(element.View(btn).Style(container))
+	r, _ := btn.GetBoundingClientRect()
+	if r.Origin.X != 7.5 {
+		t.Errorf("button x = %g, want 7.5", r.Origin.X)
+	}
+	env.MoveTo(10, 2)
+	if c, _ := style.ComputedFor(btn); c.Background != hover {
+		t.Errorf("hover background = %v", c.Background)
+	}
+	btn.Focus()
+	env.Flush()
+	if c, _ := style.ComputedFor(btn); c.Color != style.RGB(10, 20, 30) {
+		t.Errorf("focus text color = %v", c.Color)
+	}
+	base := env.LastScene()
+	uploads := env.AtlasUploadCount()
+	env.Flush()
+	if env.AtlasUploadCount() != uploads {
+		t.Error("unchanged text uploaded twice")
+	}
+	env.Resize(300, 150, 2)
+	retina := env.LastScene()
+	if len(base.Glyphs) == 0 || len(base.Glyphs) != len(retina.Glyphs) {
+		t.Fatalf("glyph counts before and after resize: %d, %d", len(base.Glyphs), len(retina.Glyphs))
+	}
+	if retina.ScaleFactor != 2 {
+		t.Errorf("scale factor = %g, want 2", retina.ScaleFactor)
+	}
+	if env.AtlasUploadCount() <= uploads {
+		t.Error("device scale did not refresh the glyph atlas")
+	}
+	for i, g := range retina.Glyphs {
+		lo := base.Glyphs[i]
+		if g.Region.Format.BytesPerPixel() != 1 {
+			t.Errorf("glyph %d is not R8", i)
+		}
+		if g.Region.Width <= lo.Region.Width || g.Region.Height <= lo.Region.Height {
+			t.Errorf("glyph %d did not gain raster resolution", i)
+		}
+		widthDelta := abs(g.Bounds.Size.Width - lo.Bounds.Size.Width)
+		heightDelta := abs(g.Bounds.Size.Height - lo.Bounds.Size.Height)
+		if widthDelta > 1 || heightDelta > 1 {
+			t.Errorf("glyph %d logical bounds changed from %v to %v", i, lo.Bounds, g.Bounds)
+		}
+	}
+}
+
+func abs(n float32) float32 {
+	return max(n, -n)
+}
+
+func TestDecorationsOutsideDescendantClip(t *testing.T) {
+	env := desktoptest.New(t, 160, 90)
+	ink := style.RGB(40, 80, 120)
+	box := style.S().
+		Width(style.Px(60)).
+		Padding(style.EdgesAll(4)).
+		Opacity(0.5).
+		Background(ink).
+		Border(style.BorderRounded(1, ink, 8)).
+		BoxShadow(style.BoxShadow{Color: ink, Blur: 6}).
+		OverflowY(style.OverflowClip)
+	text := element.Text("Ink").Style(style.S().Opacity(0.5))
+	env.Mount(element.View(text).Style(box))
+
+	frame := env.LastScene()
+	want := []desktoptest.CommandKind{
+		desktoptest.DrawShadow,
+		desktoptest.DrawQuad,
+		desktoptest.PushClip,
+		desktoptest.DrawGlyphs,
+		desktoptest.PopClip,
+	}
+	if len(frame.Commands) != len(want) {
+		t.Fatalf("commands = %v, want %v", frame.Commands, want)
+	}
+	for i, kind := range want {
+		if frame.Commands[i].Kind != kind {
+			t.Errorf("command %d = %v, want %v", i, frame.Commands[i].Kind, kind)
+		}
+	}
+	if clip := frame.Clips[0].Bounds; clip.Size.Width != 160 || clip.Origin.Y != 5 {
+		t.Errorf("asymmetric content clip = %v", clip)
+	}
+	if len(frame.Glyphs) == 0 {
+		t.Fatal("missing text run")
+	}
+	if alpha := frame.Glyphs[0].Color.A; alpha != 0.25 {
+		t.Errorf("nested text alpha = %g, want 0.25", alpha)
+	}
+}
