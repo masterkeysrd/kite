@@ -43,10 +43,13 @@ func setup(textarea *element.TextAreaElement, attachImage func(string, []byte)) 
 
 | OS | Mechanism | Supported Formats |
 |---|---|---|
-| **macOS** | `pbpaste` / `pbcopy` + `osascript` (JXA `NSPasteboard`) | `text/plain`, `text/html`, `image/png` (including `public.tiff` → PNG transcoding), `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, `text/uri-list` |
+| **macOS** | `NSPasteboard` via pure-Go AppKit bindings (`purego`) | `text/plain`, `text/html`, `image/png` (including `public.tiff` → PNG transcoding), `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, `text/uri-list` |
 | **Linux (Wayland)** | `wl-paste` / `wl-copy` | All MIME types reported by `wl-paste --list-types` |
 | **Linux (X11)** | `xclip` (or `xsel` for plain text) | All MIME types reported by `xclip -t TARGETS` |
-| **Windows** | PowerShell (`System.Windows.Forms.Clipboard`) | `text/plain`, `image/png` (read), `text/uri-list` (listed) |
+| **Windows** | Pure-Go Win32 bindings (`user32.dll` / `kernel32.dll`) | `text/plain`, `text/html`, `image/png`, `text/uri-list` (read only) |
+| **Browser (js/wasm)** | `navigator.clipboard`; `ClipboardItem` and `Blob` for rich data | `text/plain` via text APIs; additional MIME types (such as `image/png`) depend on browser support |
+
+Browsers normally require a secure context (HTTPS or localhost) and may require a user gesture or permission. Permission rejections propagate through the returned promise. If only `readText` is available, `ListFormats` reports `text/plain`.
 
 Other platforms compile cleanly and return `clipboard.ErrUnsupported`.
 

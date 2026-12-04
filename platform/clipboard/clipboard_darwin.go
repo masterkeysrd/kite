@@ -5,29 +5,31 @@ package clipboard
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
-	"os/exec"
+	"fmt"
+	"image/png"
+	"slices"
 	"strings"
+
+	"github.com/masterkeysrd/kite/internal/darwin/appkit"
+	"github.com/masterkeysrd/kite/internal/darwin/foundation"
+	"golang.org/x/image/tiff"
 )
 
-type darwinBackend struct{}
+type darwinBackend struct {
+	pasteboard func() appkit.Pasteboard
+}
+
+var _ platformBackend = (*darwinBackend)(nil)
 
 func newPlatformBackend() platformBackend {
 	return &darwinBackend{}
 }
 
-var utiToMIME = map[string]string{
-	"public.utf8-plain-text": "text/plain",
-	"NSStringPboardType":     "text/plain",
-	"public.html":            "text/html",
-	"Apple HTML pasteboard":  "text/html",
-	"public.png":             "image/png",
-	"public.jpeg":            "image/jpeg",
-	"com.compuserve.gif":     "image/gif",
-	"org.webmproject.webp":   "image/webp",
-	"public.tiff":            "image/tiff",
-	"public.file-url":        "text/uri-list",
+func (b *darwinBackend) board() appkit.Pasteboard {
+	if b.pasteboard != nil {
+		return b.pasteboard()
+	}
+	return appkit.GeneralPasteboard()
 }
 
 var mimeToUTI = map[string]string{
@@ -41,130 +43,92 @@ var mimeToUTI = map[string]string{
 	"text/uri-list": "public.file-url",
 }
 
-func (b *darwinBackend) listFormats(ctx context.Context) ([]string, error) {
-	const script = `
-ObjC.import("AppKit");
-const pb = $.NSPasteboard.generalPasteboard;
-const types = pb.types;
-const out = [];
-if (types) {
-	const n = types.count;
-	for (let i = 0; i < n; i++) {
-		out.push(ObjC.unwrap(types.objectAtIndex(i)));
+var utiToMIME = func() map[string]string {
+	m := map[string]string{"NSStringPboardType": "text/plain", "Apple HTML pasteboard": "text/html"}
+	for mime, uti := range mimeToUTI {
+		m[uti] = mime
 	}
-}
-JSON.stringify(out);
-`
-	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
+	return m
+}()
 
-	var utis []string
-	if err := json.Unmarshal(bytes.TrimSpace(out), &utis); err != nil {
+func darwinType(mime string) string {
+	if uti, ok := mimeToUTI[mime]; ok {
+		return uti
+	}
+	return mime
+}
+
+func (b *darwinBackend) listFormats(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return mapDarwinUTIs(utis), nil
+	defer foundation.LockThreadWithPool()()
+	return mapDarwinUTIs(b.board().Types()), nil
 }
 
 func mapDarwinUTIs(utis []string) []string {
-	var mimes []string
-	hasTIFF := false
-	hasPNG := false
-	for _, u := range utis {
-		if m, ok := utiToMIME[u]; ok {
-			mimes = append(mimes, m)
-			if m == "image/png" {
-				hasPNG = true
-			}
-			if m == "image/tiff" {
-				hasTIFF = true
-			}
-		} else if strings.Contains(u, "/") {
-			mimes = append(mimes, u)
+	var formats []string
+	for _, uti := range utis {
+		if mime, ok := utiToMIME[uti]; ok {
+			formats = append(formats, mime)
+		} else if strings.Contains(uti, "/") {
+			formats = append(formats, uti)
 		}
 	}
-	// macOS often places only public.tiff for screenshots/Finder image copies;
-	// expose image/png as well since read() can transcode TIFF -> PNG.
-	if hasTIFF && !hasPNG {
-		mimes = append(mimes, "image/png")
+	if slices.Contains(formats, "image/tiff") {
+		formats = append(formats, "image/png")
 	}
-	return dedupeStrings(mimes)
+	return dedupeStrings(formats)
 }
 
 func (b *darwinBackend) read(ctx context.Context, mime string) ([]byte, error) {
-	if mime == "text/plain" {
-		cmd := exec.CommandContext(ctx, "pbpaste")
-		return cmd.Output()
-	}
-
-	uti, ok := mimeToUTI[mime]
-	if !ok {
-		uti = mime
-	}
-
-	const script = `
-ObjC.import("AppKit");
-ObjC.import("Foundation");
-const uti = $.NSProcessInfo.processInfo.environment.objectForKey("KITE_CLIP_UTI");
-const mime = ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("KITE_CLIP_MIME"));
-const pb = $.NSPasteboard.generalPasteboard;
-let data = pb.dataForType(uti);
-if ((!data || data.isNil()) && mime === "image/png") {
-	const tiff = pb.dataForType($("public.tiff"));
-	if (tiff && !tiff.isNil()) {
-		const rep = $.NSBitmapImageRep.imageRepWithData(tiff);
-		if (rep && !rep.isNil()) {
-			data = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
-		}
-	}
-}
-if (!data || data.isNil()) {
-	"";
-} else {
-	data.base64EncodedStringWithOptions(0).js;
-}
-`
-	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script)
-	cmd.Env = append(cmd.Environ(), "KITE_CLIP_UTI="+uti, "KITE_CLIP_MIME="+mime)
-	out, err := cmd.Output()
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	b64 := strings.TrimSpace(string(out))
-	if b64 == "" {
+	defer foundation.LockThreadWithPool()()
+	pb := b.board()
+	uti := darwinType(mime)
+	if mime == "text/plain" {
+		if text, ok := pb.StringForType(uti); ok {
+			return []byte(text), nil
+		}
+	}
+	if data, ok := pb.DataForType(uti); ok {
+		return data, nil
+	}
+	if mime != "image/png" {
 		return nil, nil
 	}
-	return base64.StdEncoding.DecodeString(b64)
+	data, ok := pb.DataForType("public.tiff")
+	if !ok {
+		return nil, nil
+	}
+	img, err := tiff.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("clipboard: decode TIFF: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, fmt.Errorf("clipboard: encode PNG: %w", err)
+	}
+	return buf.Bytes(), nil
 }
 
 func (b *darwinBackend) write(ctx context.Context, mime string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	defer foundation.LockThreadWithPool()()
+	pb := b.board()
+	uti := darwinType(mime)
+	var ok bool
 	if mime == "text/plain" {
-		cmd := exec.CommandContext(ctx, "pbcopy")
-		cmd.Stdin = bytes.NewReader(data)
-		return cmd.Run()
+		ok = pb.SetStringForType(string(data), uti)
+	} else {
+		ok = pb.SetDataForType(data, uti)
 	}
-
-	uti, ok := mimeToUTI[mime]
 	if !ok {
-		uti = mime
+		return fmt.Errorf("clipboard: failed to write %s", mime)
 	}
-
-	const script = `
-ObjC.import("AppKit");
-ObjC.import("Foundation");
-const uti = $.NSProcessInfo.processInfo.environment.objectForKey("KITE_CLIP_UTI");
-const b64 = $.NSProcessInfo.processInfo.environment.objectForKey("KITE_CLIP_B64");
-const data = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, 0);
-const pb = $.NSPasteboard.generalPasteboard;
-pb.clearContents;
-pb.setDataForType(data, uti);
-`
-	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script)
-	cmd.Env = append(cmd.Environ(),
-		"KITE_CLIP_UTI="+uti,
-		"KITE_CLIP_B64="+base64.StdEncoding.EncodeToString(data),
-	)
-	return cmd.Run()
+	return nil
 }

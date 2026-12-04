@@ -3,80 +3,119 @@
 package clipboard
 
 import (
+	"bytes"
 	"context"
-	"encoding/base64"
-	"os/exec"
+	"errors"
 	"strings"
+
+	"github.com/masterkeysrd/kite/internal/win32"
 )
 
 type windowsBackend struct{}
+
+var _ platformBackend = (*windowsBackend)(nil)
 
 func newPlatformBackend() platformBackend {
 	return &windowsBackend{}
 }
 
-func (b *windowsBackend) listFormats(ctx context.Context) ([]string, error) {
-	const ps = `
-Add-Type -AssemblyName System.Windows.Forms
-$out = @()
-if ([System.Windows.Forms.Clipboard]::ContainsText()) { $out += "text/plain" }
-if ([System.Windows.Forms.Clipboard]::ContainsImage()) { $out += "image/png" }
-if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) { $out += "text/uri-list" }
-$out -join "` + "`n" + `"
-`
-	out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps).Output()
+func windowsFormat(mime string) (uint32, error) {
+	switch mime {
+	case "text/plain":
+		return win32.CFUnicodeText, nil
+	case "text/html":
+		return win32.RegisterClipboardFormat("HTML Format")
+	case "image/png":
+		return win32.RegisterClipboardFormat("PNG")
+	case "text/uri-list":
+		return win32.CFHDrop, nil
+	default:
+		return 0, ErrUnsupported
+	}
+}
+
+func (*windowsBackend) listFormats(ctx context.Context) ([]string, error) {
+	var formats []string
+	err := win32.WithClipboard(false, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		for _, mime := range []string{"text/plain", "text/html", "image/png", "text/uri-list"} {
+			id, err := windowsFormat(mime)
+			if err != nil {
+				return err
+			}
+			if win32.IsClipboardFormatAvailable(id) {
+				formats = append(formats, mime)
+			}
+		}
+		return nil
+	})
+	return formats, err
+}
+
+func (*windowsBackend) read(ctx context.Context, mime string) ([]byte, error) {
+	id, err := windowsFormat(mime)
 	if err != nil {
 		return nil, err
 	}
-	var formats []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if f := strings.TrimSpace(line); f != "" {
-			formats = append(formats, f)
+	var raw []byte
+	err = win32.WithClipboard(false, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
+		if !win32.IsClipboardFormatAvailable(id) {
+			return ErrUnsupported
+		}
+		var err error
+		raw, err = win32.GetClipboardBytes(id)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	return dedupeStrings(formats), nil
-}
 
-func (b *windowsBackend) read(ctx context.Context, mime string) ([]byte, error) {
 	switch mime {
 	case "text/plain":
-		const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetText()`
-		out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps).Output()
-		if err != nil {
-			return nil, err
-		}
-		return []byte(strings.TrimRight(string(out), "\r\n")), nil
+		return []byte(win32.DecodeUTF16LE(raw)), nil
+	case "text/html":
+		return []byte(win32.DecodeCFHTML(raw)), nil
+	case "text/uri-list":
+		return []byte(strings.Join(win32.DecodeHDrop(raw), "\r\n")), nil
 	case "image/png":
-		const ps = `
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-$img = [System.Windows.Forms.Clipboard]::GetImage()
-if ($null -ne $img) {
-	$ms = New-Object System.IO.MemoryStream
-	$img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-	[Convert]::ToBase64String($ms.ToArray())
-}
-`
-		out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps).Output()
-		if err != nil {
-			return nil, err
+		unpadded := bytes.TrimRight(raw, "\x00")
+		if bytes.HasSuffix(unpadded, []byte("IEND\xaeB\x60\x82")) {
+			return unpadded, nil
 		}
-		b64 := strings.TrimSpace(string(out))
-		if b64 == "" {
-			return nil, nil
-		}
-		return base64.StdEncoding.DecodeString(b64)
-	default:
-		return nil, ErrUnsupported
 	}
+	return raw, nil
 }
 
-func (b *windowsBackend) write(ctx context.Context, mime string, data []byte) error {
-	if mime != "text/plain" {
+func (*windowsBackend) write(ctx context.Context, mime string, data []byte) error {
+	id, err := windowsFormat(mime)
+	if err != nil {
+		return err
+	}
+	switch mime {
+	case "text/plain":
+		data = win32.EncodeUTF16LE(string(data))
+	case "text/html":
+		data = win32.EncodeCFHTML(string(data))
+	case "image/png":
+		if len(data) == 0 {
+			return errors.New("clipboard: empty PNG")
+		}
+	default:
 		return ErrUnsupported
 	}
-	const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::SetText($env:KITE_CLIP_TEXT)`
-	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", ps)
-	cmd.Env = append(cmd.Environ(), "KITE_CLIP_TEXT="+string(data))
-	return cmd.Run()
+
+	return win32.WithClipboard(true, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := win32.EmptyClipboard(); err != nil {
+			return err
+		}
+		return win32.SetClipboardBytes(id, data)
+	})
 }
