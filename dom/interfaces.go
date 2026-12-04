@@ -190,14 +190,14 @@ type Element interface {
 	AttachUARoot(root Node)
 
 	// Scroll returns the current raw scroll offset (x, y) in terminal cells.
-	Scroll() (x, y int)
+	Scroll() (x, y float32)
 
 	// ScrollTo sets the raw scroll offset to (x, y) and marks the element
 	// for a paint update (DirtyScroll). Dispatches event.EventScroll.
-	ScrollTo(x, y int)
+	ScrollTo(x, y float32)
 
 	// ScrollBy shifts the raw scroll offset by (dx, dy).
-	ScrollBy(dx, dy int)
+	ScrollBy(dx, dy float32)
 
 	// ScrollCursorIntoView scrolls the element so that the cursor (caret) is
 	// visible within the content box. It is typically called by the engine
@@ -417,7 +417,7 @@ type View interface {
 
 	// GetMaxScroll returns the maximum horizontal and vertical scroll offsets
 	// for the node.
-	GetMaxScroll(n Node) (x, y int)
+	GetMaxScroll(n Node) (x, y float32)
 
 	// GetCaretPosition returns the content-relative coordinates (relative to
 	// the content box origin) for the given rune offset in the node.
@@ -426,15 +426,15 @@ type View interface {
 	// MoveCursorVertically returns the new rune offset after moving up (delta < 0)
 	// or down (delta > 0) from the current offset. x and y are the current
 	// content-relative coordinates used for vertical tracking.
-	MoveCursorVertically(n Node, offset int, delta int, x, y int) int
+	MoveCursorVertically(n Node, offset int, delta int, x, y float32) int
 
 	// ByteOffsetAtPoint returns the byte offset within the node at the given
 	// content-relative coordinates.
-	ByteOffsetAtPoint(n Node, x, y int) int
+	ByteOffsetAtPoint(n Node, x, y float32) int
 
 	// NodeAtPoint returns the leaf node and its rune offset at the given
 	// screen coordinates.
-	NodeAtPoint(x, y int) (Node, int)
+	NodeAtPoint(x, y float32) (Node, int)
 
 	// ViewportSize returns the current viewport size (terminal dimensions).
 	ViewportSize() geom.Size

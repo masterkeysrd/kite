@@ -190,7 +190,7 @@ func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	testenv.Expect(t, txa).ToHaveCursorAt(txa.CaretPosition().X, beforeY)
+	testenv.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
 	// The buffer offset must not change either — pressing Down on the last line
 	// must be a strict no-op, not a jump-to-end-of-line.
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
@@ -225,7 +225,7 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	testenv.Expect(t, txa).ToHaveCursorAt(txa.CaretPosition().X, beforeY)
+	testenv.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
 		t.Errorf("Down from last soft-wrap row: buffer offset changed from %d to %d, want no change", beforeOffset, got)
 	}
@@ -252,7 +252,7 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	prevY, prevOff := -1, -1
+	prevY, prevOff := float32(-1), -1
 	for range 20 {
 		cs := txa.CaretPosition()
 		off := txa.Buffer().ByteOffset()
@@ -274,7 +274,7 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 		e.RenderFrame()
 		cs := txa.CaretPosition()
 		if cs.Y != lastY || txa.Buffer().ByteOffset() != lastOff {
-			t.Errorf("Down #%d from last row (overflow): Y %d→%d off %d→%d, want no change",
+			t.Errorf("Down #%v from last row (overflow): Y %v→%v off %v→%v, want no change",
 				i, lastY, cs.Y, lastOff, txa.Buffer().ByteOffset())
 		}
 	}
@@ -287,14 +287,14 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 
 	midY := txa.CaretPosition().Y
 	if midY != lastY {
-		t.Fatalf("mid-line pre-condition: Y = %d, want %d", midY, lastY)
+		t.Fatalf("mid-line pre-condition: Y = %v, want %v", midY, lastY)
 	}
 
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
 	if txa.CaretPosition().Y != midY || txa.Buffer().ByteOffset() != 69 {
-		t.Errorf("Down from mid-last-row (overflow): Y %d→%d off %d→%d, want no change",
+		t.Errorf("Down from mid-last-row (overflow): Y %v→%v off %v→%v, want no change",
 			midY, txa.CaretPosition().Y, 69, txa.Buffer().ByteOffset())
 	}
 }

@@ -250,15 +250,15 @@ type WheelEvent struct {
 	// Local holds the coordinates local to the Target's render bounds.
 	Local geom.Point
 	// DeltaX is the horizontal scroll delta (positive = right).
-	DeltaX int
+	DeltaX float32
 	// DeltaY is the vertical scroll delta (positive = down).
-	DeltaY int
+	DeltaY float32
 	// Mods holds the active modifier keys.
 	Mods Modifiers
 }
 
 // NewWheelEvent creates a WheelEvent.
-func NewWheelEvent(screen geom.Point, dx, dy int, mods Modifiers) *WheelEvent {
+func NewWheelEvent(screen geom.Point, dx, dy float32, mods Modifiers) *WheelEvent {
 	return &WheelEvent{
 		BaseEvent: BaseEvent{typ: EventWheel, bubbles: true},
 		Screen:    screen,
@@ -320,13 +320,13 @@ type ResizeEvent struct {
 	BaseEvent
 
 	// Width is the new viewport width in columns.
-	Width int
+	Width float32
 	// Height is the new viewport height in rows.
-	Height int
+	Height float32
 }
 
 // NewResizeEvent creates a ResizeEvent.
-func NewResizeEvent(width, height int) *ResizeEvent {
+func NewResizeEvent(width, height float32) *ResizeEvent {
 	return &ResizeEvent{
 		BaseEvent: BaseEvent{typ: EventResize, bubbles: false},
 		Width:     width,
@@ -487,12 +487,12 @@ type SelectionProvider interface {
 // ScrollEvent bubbles.
 type ScrollEvent struct {
 	BaseEvent
-	X, Y           int // New absolute offset
-	DeltaX, DeltaY int // Change from previous offset
+	X, Y           float32 // New absolute offset
+	DeltaX, DeltaY float32 // Change from previous offset
 }
 
 // NewScrollEvent creates a ScrollEvent with the given offset and delta.
-func NewScrollEvent(x, y, dx, dy int) *ScrollEvent {
+func NewScrollEvent(x, y, dx, dy float32) *ScrollEvent {
 	return &ScrollEvent{
 		BaseEvent: BaseEvent{typ: EventScroll, bubbles: true},
 		X:         x,

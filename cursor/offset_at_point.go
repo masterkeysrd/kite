@@ -35,11 +35,11 @@ func (tester FragmentHitTester) OffsetAtPoint(root *layout.Fragment, point layou
 		s := root.Node.LayoutStyle()
 		if s.OverflowX != layout.OverflowVisible || s.OverflowY != layout.OverflowVisible {
 			if ln := root.Node.LogicalNode(); ln != nil {
-				if el, ok := ln.(interface{ Scroll() (x, y int) }); ok {
+				if el, ok := ln.(interface{ Scroll() (x, y float32) }); ok {
 					rawX, rawY := el.Scroll()
 					maxSX, maxSY := layout.MaxScroll(root)
-					scrollX = layout.Unit(max(0, min(rawX, int(maxSX))))
-					scrollY = layout.Unit(max(0, min(rawY, int(maxSY))))
+					scrollX = layout.Unit(max(0, min(rawX, float32(maxSX))))
+					scrollY = layout.Unit(max(0, min(rawY, float32(maxSY))))
 				}
 			}
 		}

@@ -433,7 +433,7 @@ func TestEngine_Resize(t *testing.T) {
 	// 1. Initial Frame
 	e.Frame()
 	if e.RenderView().ViewportSize().Width != 80 {
-		t.Errorf("initial viewport width = %d, want 80", e.RenderView().ViewportSize().Width)
+		t.Errorf("initial viewport width = %v, want 80", e.RenderView().ViewportSize().Width)
 	}
 	if b.BeginFrameCalls != 1 {
 		t.Errorf("initial BeginFrameCalls = %d, want 1", b.BeginFrameCalls)
@@ -454,7 +454,7 @@ func TestEngine_Resize(t *testing.T) {
 	e.Frame()
 
 	if e.RenderView().ViewportSize().Width != 120 {
-		t.Errorf("after resize viewport width = %d, want 120", e.RenderView().ViewportSize().Width)
+		t.Errorf("after resize viewport width = %v, want 120", e.RenderView().ViewportSize().Width)
 	}
 	if b.BeginFrameCalls != 1 {
 		t.Errorf("after resize BeginFrameCalls = %d, want 1", b.BeginFrameCalls)

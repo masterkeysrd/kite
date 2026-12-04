@@ -292,7 +292,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	// Link document to render view
 	e.setRenderObject(e.document, e.renderView)
 	e.renderView.SetLogicalNode(e.document)
-	e.renderView.SetViewportSize(b.Size())
+	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
 	if d := internaldom.AsDirty(e.document); d != nil {
 		d.MarkNeedsSync()
@@ -767,8 +767,8 @@ func hitTestFragment(frag *layout.Fragment, p layout.Point) render.Object {
 			if s.OverflowX.IsScrollable() || s.OverflowY.IsScrollable() {
 				rawX, rawY := el.Scroll()
 				maxSX, maxSY := layout.MaxScroll(frag)
-				scrollX = layout.Unit(max(0, min(rawX, int(maxSX))))
-				scrollY = layout.Unit(max(0, min(rawY, int(maxSY))))
+				scrollX = layout.Unit(max(0, min(rawX, float32(maxSX))))
+				scrollY = layout.Unit(max(0, min(rawY, float32(maxSY))))
 			}
 		}
 	}
@@ -918,7 +918,7 @@ func (e *Engine) inlineRootOffset() layout.Point {
 	}
 	viewport := root.ViewportSize()
 	if viewport.Height > 0 {
-		if frag := root.Fragment(); frag != nil && int(frag.Size.Height) > viewport.Height {
+		if frag := root.Fragment(); frag != nil && frag.Size.Height > layout.Unit(viewport.Height) {
 			offset.Y -= frag.Size.Height - layout.Unit(viewport.Height)
 		}
 	}
@@ -1159,13 +1159,13 @@ func (e *Engine) InsertAbove(node dom.Node) {
 
 	viewport := e.renderView.ViewportSize()
 	if viewport.Width <= 0 {
-		viewport.Width = e.backend.Size().Width
+		viewport.Width = float32(e.backend.Size().Width)
 	}
 	if viewport.Width <= 0 {
 		viewport.Width = 80
 	}
 	if viewport.Height <= 0 {
-		viewport.Height = e.backend.Size().Height
+		viewport.Height = float32(e.backend.Size().Height)
 	}
 	if viewport.Height <= 0 {
 		viewport.Height = 24
@@ -1185,13 +1185,13 @@ func (e *Engine) InsertAbove(node dom.Node) {
 
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
 		height := int(frag.Size.Height)
-		fb := paint.NewFrameBuffer(0, 0, viewport.Width, height)
+		fb := paint.NewFrameBuffer(0, 0, int(viewport.Width), height)
 		var paintCtx paint.Context
 		paintCtx.Tracer = e.Tracer()
 		e.paintEngine.PaintFragment(&paintCtx, frag, layout.Point{}, fb)
 		e.paintEngine.ResolveBorders(&paintCtx, fb)
 
-		buf := backend.NewBuffer(viewport.Width, height)
+		buf := backend.NewBuffer(int(viewport.Width), height)
 		bounds := fb.Bounds()
 		for y := 0; y < bounds.Size.Height; y++ {
 			for x := 0; x < bounds.Size.Width; x++ {
@@ -1989,12 +1989,11 @@ func (e *Engine) handleColorScheme(ev *event.ColorSchemeEvent) {
 }
 
 func (e *Engine) handleResize(ev *event.ResizeEvent) {
-	e.backend.Resize(geom.Size{Width: ev.Width, Height: ev.Height})
-	e.frameBuffer = paint.NewFrameBuffer(0, 0, ev.Width, ev.Height)
-	e.renderView.SetViewportSize(geom.Size{
-		Width:  ev.Width,
-		Height: ev.Height,
-	})
+	viewport := geom.Size{Width: ev.Width, Height: ev.Height}
+	cells := geom.SizeAs[int](viewport)
+	e.backend.Resize(cells)
+	e.frameBuffer = paint.NewFrameBuffer(0, 0, cells.Width, cells.Height)
+	e.renderView.SetViewportSize(viewport)
 	if e.document != nil {
 		e.document.DispatchTo(ev)
 	}
@@ -2037,7 +2036,7 @@ func (e *Engine) resolveSelection() []paint.SelectionRect {
 	ps := make([]paint.SelectionRect, len(rs))
 	for i, r := range rs {
 		ps[i] = paint.SelectionRect{
-			Rect: cellRect(r.Rect.Translate(offset)),
+			Rect: geom.RectAs[int](r.Rect.Translate(offset)),
 			Fg:   r.Fg,
 			Bg:   r.Bg,
 		}

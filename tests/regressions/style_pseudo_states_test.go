@@ -72,7 +72,8 @@ func TestPseudoStates_HoverFocusActiveDisabled(t *testing.T) {
 	if !ok {
 		t.Fatal("btn1 bounds not found")
 	}
-	env.MouseMove(rect1.Origin.X+1, rect1.Origin.Y+1)
+	origin := geom.PointAs[int](rect1.Origin)
+	env.MouseMove(origin.X+1, origin.Y+1)
 	env.Flush()
 	if got := ro1.ComputedStyle().Background; got != cHover {
 		t.Fatalf("hover btn1 Background = %v, want hover %v", got, cHover)
@@ -86,7 +87,7 @@ func TestPseudoStates_HoverFocusActiveDisabled(t *testing.T) {
 	}
 
 	// Primary mouse down on btn1 activates both :focus and :active (declared last -> cActive).
-	env.MouseDown(rect1.Origin.X+1, rect1.Origin.Y+1, event.ButtonLeft)
+	env.MouseDown(origin.X+1, origin.Y+1, event.ButtonLeft)
 	env.Flush()
 	if got := ro1.ComputedStyle().Background; got != cActive {
 		t.Fatalf("mousedown btn1 Background = %v, want active %v", got, cActive)

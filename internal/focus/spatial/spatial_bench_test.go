@@ -18,7 +18,7 @@ func buildGridRightAnchor(n int) (*spatialObj, *spatialObj, *focus.Manager) {
 	for i := range n - 1 {
 		x := i * (w + 1)
 		node := newFocusable(geom.Rect{
-			Origin: geom.Point{X: x, Y: 0},
+			Origin: geom.Point{X: float32(x), Y: 0},
 			Size:   geom.Size{Width: w, Height: h},
 		})
 		link(root, node)
@@ -26,7 +26,7 @@ func buildGridRightAnchor(n int) (*spatialObj, *spatialObj, *focus.Manager) {
 
 	curX := (n - 1) * (w + 1)
 	cur := newFocusable(geom.Rect{
-		Origin: geom.Point{X: curX, Y: 0},
+		Origin: geom.Point{X: float32(curX), Y: 0},
 		Size:   geom.Size{Width: w, Height: h},
 	})
 	link(root, cur)
@@ -53,7 +53,7 @@ func buildGridLeftAnchor(n int) (*spatialObj, *spatialObj, *focus.Manager) {
 	for i := range n - 1 {
 		x := (i + 1) * (w + 1)
 		node := newFocusable(geom.Rect{
-			Origin: geom.Point{X: x, Y: 0},
+			Origin: geom.Point{X: float32(x), Y: 0},
 			Size:   geom.Size{Width: w, Height: h},
 		})
 		link(root, node)

@@ -81,7 +81,7 @@ func App() dom.Element {
 
 	editor.OnKeyDown(func(*event.KeyEvent) {
 		pos := editor.CaretPosition()
-		status.SetTextf("Pos: (%d, %d)", pos.X, pos.Y)
+		status.SetTextf("Pos: (%v, %v)", pos.X, pos.Y)
 	})
 
 	return root

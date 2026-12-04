@@ -6,7 +6,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
-
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -115,8 +114,8 @@ type NodeSnapshot struct {
 	Class       string            `json:"class,omitempty"`
 	IsUA        bool              `json:"isUA,omitempty"`
 	Rect        geom.Rect         `json:"rect"`
-	ScrollX     int               `json:"scrollX,omitempty"`
-	ScrollY     int               `json:"scrollY,omitempty"`
+	ScrollX     float32           `json:"scrollX,omitempty"`
+	ScrollY     float32           `json:"scrollY,omitempty"`
 	Disabled    bool              `json:"disabled,omitempty"`
 	Text        string            `json:"text,omitempty"`
 	TextContent string            `json:"textContent,omitempty"`
@@ -307,7 +306,7 @@ func formatBreakClass(c layout.BreakClass) string {
 	}
 }
 
-func snapshotPoint(p layout.Point) geom.Point { return geom.Point{X: int(p.X), Y: int(p.Y)} }
+func snapshotPoint(p layout.Point) geom.Point { return geom.Point{X: float32(p.X), Y: float32(p.Y)} }
 func snapshotSize(s layout.Size) geom.Size {
-	return geom.Size{Width: int(s.Width), Height: int(s.Height)}
+	return geom.Size{Width: float32(s.Width), Height: float32(s.Height)}
 }

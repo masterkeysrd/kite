@@ -76,7 +76,7 @@ func (a *ElementAssertion) ToHaveChildrenText(expected []string, msgs ...any) *E
 }
 
 // ToHaveCursorAt specifically tests components that implement a cursor state.
-func (a *ElementAssertion) ToHaveCursorAt(x, y int, msgs ...any) *ElementAssertion {
+func (a *ElementAssertion) ToHaveCursorAt(x, y float32, msgs ...any) *ElementAssertion {
 	a.t.Helper()
 
 	control, ok := a.node.(interface{ CaretPosition() geom.Point })
@@ -90,7 +90,7 @@ func (a *ElementAssertion) ToHaveCursorAt(x, y int, msgs ...any) *ElementAsserti
 		if len(msgs) > 0 {
 			suffix = ": " + fmt.Sprint(msgs...)
 		}
-		a.t.Errorf("expected cursor at (%d, %d), got (%d, %d)%s", x, y, cs.X, cs.Y, suffix)
+		a.t.Errorf("expected cursor at (%v, %v), got (%v, %v)%s", x, y, cs.X, cs.Y, suffix)
 	}
 
 	return a
@@ -352,7 +352,7 @@ func (a *ElementAssertion) ToHaveCellContentInFrame(env *Environment, expected s
 }
 
 // ToHaveScroll asserts that the element reports the given scroll offsets.
-func (a *ElementAssertion) ToHaveScroll(x, y int, msgs ...any) *ElementAssertion {
+func (a *ElementAssertion) ToHaveScroll(x, y float32, msgs ...any) *ElementAssertion {
 	a.t.Helper()
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
@@ -378,7 +378,7 @@ func (a *ElementAssertion) ToHaveScroll(x, y int, msgs ...any) *ElementAssertion
 		if len(msgs) > 0 {
 			suffix = ": " + fmt.Sprint(msgs...)
 		}
-		a.t.Fatalf("expected scroll (%d, %d), got (%d, %d)%s", x, y, cx, cy, suffix)
+		a.t.Fatalf("expected scroll (%v, %v), got (%v, %v)%s", x, y, cx, cy, suffix)
 	}
 	return a
 }

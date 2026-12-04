@@ -643,7 +643,7 @@ func TestColorSchemeMediaContext(t *testing.T) {
 		{ColorSchemeLight, 20, true, true},
 		{ColorSchemeLight, 21, true, false},
 	} {
-		ctx := MediaContext{Viewport: geom.Size{Width: tc.width}, ColorScheme: tc.scheme}
+		ctx := MediaContext{Viewport: geom.Size{Width: float32(tc.width)}, ColorScheme: tc.scheme}
 		got := panel.EvaluateMediaContext(ctx).EvaluatePseudo(PseudoHover | PseudoFocus).Apply(Computed{})
 		if got.Bold != tc.light || got.Italic != tc.bounded || got.Underline != tc.bounded {
 			t.Errorf("%s width %d: bold=%v italic=%v underline=%v", tc.scheme, tc.width, got.Bold, got.Italic, got.Underline)

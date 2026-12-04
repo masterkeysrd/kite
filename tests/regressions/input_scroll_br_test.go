@@ -52,7 +52,7 @@ func TestInput_Regression_ScrollWhenTextOverflows(t *testing.T) {
 	// The input scroll offset must be positive (content was scrolled).
 	sx, _ := inp.Scroll()
 	if sx <= 0 {
-		t.Errorf("scroll X = %d, want > 0 (content should have scrolled)", sx)
+		t.Errorf("scroll X = %v, want > 0 (content should have scrolled)", sx)
 	}
 }
 

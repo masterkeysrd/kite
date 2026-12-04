@@ -129,7 +129,7 @@ func TestOverlay_ClickToSetCursor(t *testing.T) {
 	}
 
 	// Click at (ox + 1, oy) which is on the overlay input (offset 1 'v')
-	eng.ProcessRawEvent(&backend.RawMouseEvent{X: ox + 1, Y: oy, Button: event.ButtonLeft, Up: false})
+	eng.ProcessRawEvent(&backend.RawMouseEvent{X: int(ox + 1), Y: int(oy), Button: event.ButtonLeft, Up: false})
 
 	if off := overlayInp.Buffer().ByteOffset(); off != 1 {
 		t.Errorf("Click on overlay expected offset 1, got %d", off)

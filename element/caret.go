@@ -17,8 +17,8 @@ type CaretController struct {
 	Offset  int
 
 	// lastKnownCX/Y preserve column alignment during vertical movements
-	lastKnownCX int
-	lastKnownCY int
+	lastKnownCX float32
+	lastKnownCY float32
 
 	// Cache visual coordinates and resolved DOM references to achieve zero-allocation lookup
 	cachedVersion uint64

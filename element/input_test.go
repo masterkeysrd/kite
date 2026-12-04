@@ -242,8 +242,8 @@ func dispatchKeyDown(inp *element.InputElement, k key.Key) {
 }
 
 func dispatchMouseDownInput(target event.EventTarget, x, y int) {
-	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: x, Y: y}, event.ButtonLeft, 0)
-	ev.Local = geom.Point{X: x, Y: y}
+	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: float32(x), Y: float32(y)}, event.ButtonLeft, 0)
+	ev.Local = geom.Point{X: float32(x), Y: float32(y)}
 	path := []event.EventTarget{target}
 	d := event.NewDispatcher()
 	d.Dispatch(ev, path)

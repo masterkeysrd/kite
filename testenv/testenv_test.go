@@ -86,7 +86,7 @@ func TestEnvironment_Wheel(t *testing.T) {
 		t.Errorf("expected Y scroll offset > 0, got 0")
 	}
 	if gotY != 2 {
-		t.Errorf("expected Y scroll offset 2, got %d", gotY)
+		t.Errorf("expected Y scroll offset 2, got %v", gotY)
 	}
 }
 

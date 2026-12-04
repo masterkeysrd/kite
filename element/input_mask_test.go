@@ -375,7 +375,7 @@ func TestInput_MaskedHorizontalScroll(t *testing.T) {
 	testenv.Expect(t, inp).ToHaveValue("12345678")
 	sx, sy := inp.Scroll()
 	if sx <= 0 || sy != 0 {
-		t.Errorf("Scroll() = (%d, %d), want sx > 0 and sy == 0", sx, sy)
+		t.Errorf("Scroll() = (%v, %v), want sx > 0 and sy == 0", sx, sy)
 	}
 	testenv.ExpectScreen(t, env).
 		ToContainText("••••").
@@ -384,7 +384,7 @@ func TestInput_MaskedHorizontalScroll(t *testing.T) {
 	// Click at x=1 -> scrolled index sx + 1.
 	env.Click(1, 0)
 	env.Flush()
-	if got, want := inp.Buffer().ByteOffset(), sx+1; got != want {
+	if got, want := inp.Buffer().ByteOffset(), int(sx)+1; got != want {
 		t.Errorf("clicked scrolled masked input offset = %d, want %d", got, want)
 	}
 }

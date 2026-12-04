@@ -43,8 +43,8 @@ func BenchmarkRectIntersect(b *testing.B) {
 }
 
 func TestFractionalTranslation(t *testing.T) {
-	r := RectOf[float32]{Origin: PointOf[float32]{0.5, 1.25}}
-	if got := r.Translate(PointOf[float32]{0.25, -0.5}).Origin; got != (PointOf[float32]{0.75, 0.75}) {
+	r := Rect{Origin: Point{0.5, 1.25}}
+	if got := r.Translate(Point{0.25, -0.5}).Origin; got != (Point{0.75, 0.75}) {
 		t.Errorf("translated origin = %v, want (0.75, 0.75)", got)
 	}
 }

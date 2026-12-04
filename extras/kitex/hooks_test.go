@@ -1549,7 +1549,7 @@ func TestUseViewportSize(t *testing.T) {
 	testScheduler.flushMacrotasks() // Run re-render with the new size
 
 	if size.Width != 80 || size.Height != 24 {
-		t.Errorf("expected viewport size 80x24 on initial render, got %dx%d", size.Width, size.Height)
+		t.Errorf("expected viewport size 80x24 on initial render, got %vx%v", size.Width, size.Height)
 	}
 
 	// 2. Change viewport size and dispatch EventResize
@@ -1559,7 +1559,7 @@ func TestUseViewportSize(t *testing.T) {
 	testScheduler.flushMacrotasks() // Run re-render with the new size
 
 	if size.Width != 100 || size.Height != 40 {
-		t.Errorf("expected viewport size to update to 100x40, got %dx%d", size.Width, size.Height)
+		t.Errorf("expected viewport size to update to 100x40, got %vx%v", size.Width, size.Height)
 	}
 
 	// 3. Unmount component
@@ -1624,18 +1624,18 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 		if !ready() {
 			return nil
 		}
-		return Box(BoxProps{ID: "viewport-ready"}, Textf("%dx%d", size.Width, size.Height))
+		return Box(BoxProps{ID: "viewport-ready"}, Textf("%vx%v", size.Width, size.Height))
 	})
 
 	// 1. Initial mount returns nil: UseViewportSize must still resolve 80x24 immediately.
 	Render(comp(), container)
 	if size.Width != 80 || size.Height != 24 {
-		t.Fatalf("expected initial viewport size 80x24 while returning nil, got %dx%d", size.Width, size.Height)
+		t.Fatalf("expected initial viewport size 80x24 while returning nil, got %vx%v", size.Width, size.Height)
 	}
 	env.Flush()
 
 	if size.Width != 80 || size.Height != 24 {
-		t.Fatalf("expected viewport size 80x24 after initial flush, got %dx%d", size.Width, size.Height)
+		t.Fatalf("expected viewport size 80x24 after initial flush, got %vx%v", size.Width, size.Height)
 	}
 
 	// 2. Transition to rendering a real Box.
@@ -1655,7 +1655,7 @@ func TestUseViewportSize_NilInitialRender(t *testing.T) {
 		t.Fatalf("expected resize event to trigger re-render (renders=%d, before=%d)", renders, rendersBeforeResize)
 	}
 	if size.Width != 100 || size.Height != 40 {
-		t.Fatalf("expected viewport size to update to 100x40 after resize, got %dx%d", size.Width, size.Height)
+		t.Fatalf("expected viewport size to update to 100x40 after resize, got %vx%v", size.Width, size.Height)
 	}
 }
 

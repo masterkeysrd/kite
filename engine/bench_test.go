@@ -205,7 +205,7 @@ func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		// Change scroll to trigger a scroll update
-		content.ScrollTo(0, i%100)
+		content.ScrollTo(0, float32(i%100))
 
 		// Execute pipeline frame
 		e.Frame()

@@ -498,12 +498,12 @@ func TestOverlaySelectionPaint(t *testing.T) {
 
 	// 4. Verify that "overlay" (length 7 starting at ox) has selection inverse attribute
 	for x := ox; x < ox+7; x++ {
-		testenv.ExpectScreen(t, env).CellAt(x, oy).ToHaveAttribute(paint.AttrInverse)
+		testenv.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToHaveAttribute(paint.AttrInverse)
 	}
 
 	// Verify that " text" (after length 7) does NOT have selection inverse attribute
 	for x := ox + 7; x < ox+12; x++ {
-		testenv.ExpectScreen(t, env).CellAt(x, oy).ToNotHaveAttribute(paint.AttrInverse)
+		testenv.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToNotHaveAttribute(paint.AttrInverse)
 	}
 }
 
@@ -596,8 +596,8 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 	}
 
 	// Marker "• " occupies the first 2 columns of the list item.
-	textX := rect.Origin.X + 2
-	textY := rect.Origin.Y
+	textX := int(rect.Origin.X) + 2
+	textY := int(rect.Origin.Y)
 	env.DragAndDrop(textX, textY, textX+5, textY)
 	env.Flush()
 

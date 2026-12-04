@@ -99,17 +99,17 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	var infoText string
 	if viewport.Width >= 80 {
 		infoText = fmt.Sprintf(
-			"🖥️ WIDE SCREEN DETECTED (%d cells wide) - Background is GREEN",
+			"🖥️ WIDE SCREEN DETECTED (%v cells wide) - Background is GREEN",
 			viewport.Width,
 		)
 	} else {
 		infoText = fmt.Sprintf(
-			"📱 SMALL SCREEN DETECTED (%d cells wide) - Background is BLUE",
+			"📱 SMALL SCREEN DETECTED (%v cells wide) - Background is BLUE",
 			viewport.Width,
 		)
 	}
 
-	setTitle(fmt.Sprintf("Responsive: %d x %d", viewport.Width, viewport.Height))
+	setTitle(fmt.Sprintf("Responsive: %v x %v", viewport.Width, viewport.Height))
 
 	focusText := "🔴 Inactive (Blurred)"
 	if windowFocused {
@@ -123,7 +123,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			),
 			kx.Text(""),
 			kx.Text(infoText),
-			kx.Textf("Current viewport dimensions: %d x %d", viewport.Width, viewport.Height),
+			kx.Textf("Current viewport dimensions: %v x %v", viewport.Width, viewport.Height),
 			kx.Textf("Terminal window focus: %s", focusText),
 			kx.Textf("Dock/Tab progress bar: %d%%", progressVal()),
 			kx.Text(""),

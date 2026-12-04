@@ -81,7 +81,7 @@ func (b *Backend) ShowCursor(visible bool) {
 
 // SetCursorPos moves the cursor in terminal cell coordinates.
 func (b *Backend) SetCursorPos(x, y int) {
-	b.cursor.pos = geom.Point{X: x, Y: y}
+	b.cursor.pos = geom.CellPoint{X: x, Y: y}
 }
 
 // SetCursorShape selects a block, underline or bar cursor.

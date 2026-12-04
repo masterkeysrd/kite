@@ -413,7 +413,7 @@ func TestExampleTextAreaGolden(t *testing.T) {
 	statusText := element.Text("Pos: (0, 0)")
 	updateStatus := func() {
 		state := txa.CaretPosition()
-		statusText.SetData(fmt.Sprintf("Pos: (%d, %d)", state.X, state.Y))
+		statusText.SetData(fmt.Sprintf("Pos: (%v, %v)", state.X, state.Y))
 		env.Engine.RequestFrame()
 	}
 

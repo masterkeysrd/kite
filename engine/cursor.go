@@ -11,7 +11,7 @@ import (
 type cursorState struct {
 	active  bool
 	visible bool
-	pos     geom.Point
+	pos     geom.CellPoint
 	shape   style.CursorShape
 }
 
@@ -45,13 +45,13 @@ func (c *CursorController) Hide() {
 
 // SetPos updates the terminal-cell position without changing visibility.
 func (c *CursorController) SetPos(x, y int) {
-	c.override().pos = geom.Point{X: x, Y: y}
+	c.override().pos = geom.CellPoint{X: x, Y: y}
 }
 
 // SetPosition places and shows the hardware cursor for this frame.
 func (c *CursorController) SetPosition(x, y int) {
 	state := c.override()
-	state.pos = geom.Point{X: x, Y: y}
+	state.pos = geom.CellPoint{X: x, Y: y}
 	state.visible = true
 }
 
@@ -61,7 +61,7 @@ func (c *CursorController) SetShape(shape style.CursorShape) {
 }
 
 func (e *Engine) resolveCursor() cursorRecord {
-	viewport := geom.Rect{Size: e.renderView.ViewportSize()}
+	viewport := geom.CellRect{Size: geom.SizeAs[int](e.renderView.ViewportSize())}
 	if override := e.cursor; override.active {
 		if !override.visible || !viewport.Contains(override.pos) {
 			return cursorRecord{}
@@ -120,7 +120,7 @@ func (e *Engine) resolveCursor() cursorRecord {
 		pos.X--
 	}
 
-	cell := cellPoint(pos)
+	cell := geom.PointAs[int](pos)
 	if !viewport.Contains(cell) || !clip.Contains(pos) {
 		return cursorRecord{}
 	}

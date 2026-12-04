@@ -171,8 +171,8 @@ func dispatchKeyDownTextArea(txa *element.TextAreaElement, k key.Key) {
 }
 
 func dispatchMouseDownTextArea(target event.EventTarget, x, y int) {
-	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: x, Y: y}, event.ButtonLeft, 0)
-	ev.Local = geom.Point{X: x, Y: y}
+	ev := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: float32(x), Y: float32(y)}, event.ButtonLeft, 0)
+	ev.Local = geom.Point{X: float32(x), Y: float32(y)}
 	path := []event.EventTarget{target}
 	d := event.NewDispatcher()
 	d.Dispatch(ev, path)
@@ -232,7 +232,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 
 	// Precondition: scroll is at 0
 	if _, y := txa.Scroll(); y != 0 {
-		t.Fatalf("Initial scroll.Y should be 0, got %d", y)
+		t.Fatalf("Initial scroll.Y should be 0, got %v", y)
 	}
 
 	// Focus the textarea
@@ -250,7 +250,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 
 	// Check if scroll is still at 2, or if it snapped back to 0.
 	if _, y := txa.Scroll(); y != 2 {
-		t.Errorf("After wheel scroll down, scroll.Y should be 2, got %d (likely snapped back by ScrollCursorIntoView)", y)
+		t.Errorf("After wheel scroll down, scroll.Y should be 2, got %v (likely snapped back by ScrollCursorIntoView)", y)
 	}
 
 	// Now type a character. This SHOULD trigger ScrollCursorIntoView and snap back to 0
@@ -259,7 +259,7 @@ func TestTextArea_WheelScroll_DoesNotSnapBack(t *testing.T) {
 	eng.Frame()
 
 	if _, y := txa.Scroll(); y != 0 {
-		t.Errorf("After typing, scroll.Y should have snapped back to 0 to show cursor, got %d", y)
+		t.Errorf("After typing, scroll.Y should have snapped back to 0 to show cursor, got %v", y)
 	}
 }
 
@@ -385,10 +385,10 @@ func TestTextArea_NoHorizontalScrollIfFits(t *testing.T) {
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
-		t.Errorf("expected max horizontal scroll to be 0 since text fits, got %d", maxSX)
+		t.Errorf("expected max horizontal scroll to be 0 since text fits, got %v", maxSX)
 	}
 	if maxSY != 0 {
-		t.Errorf("expected max vertical scroll to be 0 since text fits, got %d", maxSY)
+		t.Errorf("expected max vertical scroll to be 0 since text fits, got %v", maxSY)
 	}
 }
 
@@ -415,10 +415,10 @@ func TestTextArea_NoHorizontalScrollIfFits_WithVerticalScrollbar(t *testing.T) {
 	maxSX, maxSY := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
-		t.Errorf("expected max horizontal scroll to be 0 since text fits horizontally, got %d", maxSX)
+		t.Errorf("expected max horizontal scroll to be 0 since text fits horizontally, got %v", maxSX)
 	}
 	if maxSY <= 0 {
-		t.Errorf("expected max vertical scroll to be > 0 since text height exceeds viewport, got %d", maxSY)
+		t.Errorf("expected max vertical scroll to be > 0 since text height exceeds viewport, got %v", maxSY)
 	}
 }
 
@@ -444,7 +444,7 @@ func TestTextArea_NoHorizontalScrollIfWrapped(t *testing.T) {
 	maxSX, _ := v.GetMaxScroll(txa)
 
 	if maxSX != 0 {
-		t.Errorf("expected max horizontal scroll to be 0 for wrapped line, got %d", maxSX)
+		t.Errorf("expected max horizontal scroll to be 0 for wrapped line, got %v", maxSX)
 	}
 }
 

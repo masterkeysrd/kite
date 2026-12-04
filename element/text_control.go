@@ -34,8 +34,8 @@ type TextControlBase[T Element] struct {
 
 	// lastKnownCX/Y track the caret position in content-box coordinates at the
 	// time of the last layout.
-	lastKnownCX int
-	lastKnownCY int
+	lastKnownCX float32
+	lastKnownCY float32
 
 	// needsScrollIntoView is a flag set after a mutation or cursor move;
 	// it triggers a ScrollCursorIntoView call during the commit/paint phase.
@@ -256,7 +256,7 @@ func (b *TextControlBase[T]) CaretPosition() geom.Point {
 		}
 	}
 
-	return geom.Point{X: insetLeft + b.lastKnownCX, Y: insetTop + b.lastKnownCY}
+	return geom.Point{X: float32(insetLeft) + b.lastKnownCX, Y: float32(insetTop) + b.lastKnownCY}
 }
 
 // handleMouseDown handles a left-button mouse-down event, translating the
@@ -288,8 +288,8 @@ func (b *TextControlBase[T]) handleMouseDown(ev event.Event) {
 		return
 	}
 	bw := cs.Border.Widths()
-	insetLeft := bw.Left + cs.Padding.Left
-	insetTop := bw.Top + cs.Padding.Top
+	insetLeft := float32(bw.Left + cs.Padding.Left)
+	insetTop := float32(bw.Top + cs.Padding.Top)
 
 	scrollX, scrollY := b.host.Scroll()
 
@@ -343,8 +343,8 @@ func (b *TextControlBase[T]) handleMouseMove(ev event.Event) {
 		return
 	}
 	bw := cs.Border.Widths()
-	insetLeft := bw.Left + cs.Padding.Left
-	insetTop := bw.Top + cs.Padding.Top
+	insetLeft := float32(bw.Left + cs.Padding.Left)
+	insetTop := float32(bw.Top + cs.Padding.Top)
 
 	scrollX, scrollY := b.host.Scroll()
 
@@ -440,8 +440,8 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 		return
 	}
 	bw := cs.Border.Widths()
-	width := size.Width - bw.Left - bw.Right - cs.Padding.Left - cs.Padding.Right
-	height := size.Height - bw.Top - bw.Bottom - cs.Padding.Top - cs.Padding.Bottom
+	width := size.Width - float32(bw.Left+bw.Right+cs.Padding.Left+cs.Padding.Right)
+	height := size.Height - float32(bw.Top+bw.Bottom+cs.Padding.Top+cs.Padding.Bottom)
 
 	if found {
 		var viewportSize geom.Size
@@ -460,8 +460,8 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 			// The host content box in screen coordinates.
 			contentBox := geom.Rect{
 				Origin: geom.Point{
-					X: bounds.Origin.X + bw.Left + cs.Padding.Left,
-					Y: bounds.Origin.Y + bw.Top + cs.Padding.Top,
+					X: bounds.Origin.X + float32(bw.Left+cs.Padding.Left),
+					Y: bounds.Origin.Y + float32(bw.Top+cs.Padding.Top),
 				},
 				Size: geom.Size{
 					Width:  width,

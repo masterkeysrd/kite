@@ -63,14 +63,14 @@ func TestTextControlBase_ScrollCursorIntoView_UpdatesYScroll(t *testing.T) {
 	// Verify it is NOT immediate.
 	_, scrollYBefore := txa.Scroll()
 	if scrollYBefore != 0 {
-		t.Errorf("scroll.Y = %d immediately after SyncBuffer, want 0 (must be deferred)", scrollYBefore)
+		t.Errorf("scroll.Y = %v immediately after SyncBuffer, want 0 (must be deferred)", scrollYBefore)
 	}
 
 	eng.Frame()
 
 	_, scrollY := txa.Scroll()
 	if scrollY <= 0 {
-		t.Errorf("scroll.Y = %d after cursor at line 9 with 3-row viewport, want > 0", scrollY)
+		t.Errorf("scroll.Y = %v after cursor at line 9 with 3-row viewport, want > 0", scrollY)
 	}
 }
 
@@ -96,7 +96,7 @@ func TestTextControlBase_ScrollCursorIntoView_ScrollsUpWhenCursorAboveView(t *te
 	// Pre-condition: after scrolling to end, scroll.Y should be > 0.
 	_, scrollY := txa.Scroll()
 	if scrollY <= 0 {
-		t.Fatalf("pre-condition: scroll.Y = %d, want > 0 (cursor at line 9)", scrollY)
+		t.Fatalf("pre-condition: scroll.Y = %v, want > 0 (cursor at line 9)", scrollY)
 	}
 
 	// Move cursor to line 0 and trigger scroll-into-view.
@@ -106,7 +106,7 @@ func TestTextControlBase_ScrollCursorIntoView_ScrollsUpWhenCursorAboveView(t *te
 
 	_, scrollY = txa.Scroll()
 	if scrollY != 0 {
-		t.Errorf("scroll.Y = %d after cursor at line 0, want 0", scrollY)
+		t.Errorf("scroll.Y = %v after cursor at line 0, want 0", scrollY)
 	}
 }
 
@@ -138,13 +138,13 @@ func TestTextControlBase_ScrollCursorIntoView_InputIgnoresYScroll(t *testing.T) 
 
 	_, scrollY := inp.Scroll()
 	if scrollY != 0 {
-		t.Errorf("Input scroll.Y = %d, want 0 (single-line must never Y-scroll)", scrollY)
+		t.Errorf("Input scroll.Y = %v, want 0 (single-line must never Y-scroll)", scrollY)
 	}
 
 	// X should have scrolled to keep the cursor in view.
 	scrollX, _ := inp.Scroll()
 	if scrollX <= 0 {
-		t.Errorf("Input scroll.X = %d, want > 0 (text overflow must X-scroll)", scrollX)
+		t.Errorf("Input scroll.X = %v, want > 0 (text overflow must X-scroll)", scrollX)
 	}
 }
 
@@ -502,7 +502,7 @@ func TestTextControlBase_ScrollCursorIntoView_PartiallyOffscreen(t *testing.T) {
 	// The scroll offset should have updated to scroll the cursor into the visible region of the screen (up to Y = 23).
 	_, scrollY := txa.Scroll()
 	if scrollY <= 0 {
-		t.Errorf("expected scrollY > 0 when cursor is at line 4 of a partially off-screen textarea, got %d", scrollY)
+		t.Errorf("expected scrollY > 0 when cursor is at line 4 of a partially off-screen textarea, got %v", scrollY)
 	}
 }
 
@@ -699,13 +699,14 @@ func TestTextControl_UnpressedMouseMoveStopsDragging(t *testing.T) {
 		t.Fatal("expected bounding rect for input")
 	}
 
-	env.MouseDown(rect.Origin.X+1, rect.Origin.Y, event.ButtonLeft)
+	origin := geom.PointAs[int](rect.Origin)
+	env.MouseDown(origin.X+1, origin.Y, event.ButtonLeft)
 	env.Flush()
 
 	// Unpressed mousemove (missed off-canvas mouseup) must stop drag selection.
 	env.Engine.ProcessRawEvent(&backend.RawMouseEvent{
-		X:      rect.Origin.X + 6,
-		Y:      rect.Origin.Y,
+		X:      origin.X + 6,
+		Y:      origin.Y,
 		Button: event.ButtonNone,
 		Move:   true,
 	})

@@ -50,7 +50,7 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 	for y := range rows {
 		for x := range cols {
 			child := newStub(geom.Rect{
-				Origin: geom.Point{X: x, Y: y},
+				Origin: geom.Point{X: float32(x), Y: float32(y)},
 				Size:   geom.Size{Width: 1, Height: 1},
 			})
 			addChild(root, child)

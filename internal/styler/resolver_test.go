@@ -74,9 +74,9 @@ func (n *fakeNode) EachAttribute(func(string, string) bool)  {}
 func (n *fakeNode) QuerySelector(string) dom.Element         { return nil }
 func (n *fakeNode) ReplaceWith(...dom.Node) dom.Element      { return nil }
 func (n *fakeNode) AttachUARoot(dom.Node)                    {}
-func (n *fakeNode) Scroll() (int, int)                       { return 0, 0 }
-func (n *fakeNode) ScrollTo(int, int)                        {}
-func (n *fakeNode) ScrollBy(int, int)                        {}
+func (n *fakeNode) Scroll() (float32, float32)               { return 0, 0 }
+func (n *fakeNode) ScrollTo(float32, float32)                {}
+func (n *fakeNode) ScrollBy(float32, float32)                {}
 func (n *fakeNode) ScrollCursorIntoView()                    {}
 func (n *fakeNode) ProvidesCursor() bool                     { return false }
 func (n *fakeNode) GetBoundingClientRect() (geom.Rect, bool) { return geom.Rect{}, false }

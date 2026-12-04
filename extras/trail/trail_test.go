@@ -731,7 +731,7 @@ func TestTrail_MeasureElement(t *testing.T) {
 
 	sz := trail.MeasureElement(boxRef)
 	if sz.Width != 40 || sz.Height != 5 {
-		t.Errorf("expected measured size 40x5, got %dx%d", sz.Width, sz.Height)
+		t.Errorf("expected measured size 40x5, got %vx%v", sz.Width, sz.Height)
 	}
 
 	// Test with nil ref

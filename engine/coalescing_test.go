@@ -52,7 +52,7 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 		Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
 	div.AddEventListener(event.EventWheel, func(ev event.Event) {
 		we := ev.(*event.WheelEvent)
-		lastDeltaY = we.DeltaY
+		lastDeltaY = int(we.DeltaY)
 		count++
 	})
 	e.Document().AppendChild(div)

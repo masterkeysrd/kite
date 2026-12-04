@@ -37,7 +37,7 @@ func ExampleStyle_Media() {
 		Media(style.Query().MinWidth(80), style.S().Padding(3))
 
 	for _, width := range []int{40, 100} {
-		viewport := geom.Size{Width: width, Height: 24}
+		viewport := geom.Size{Width: float32(width), Height: 24}
 		box := panel.EvaluateMedia(viewport).Apply(style.Computed{})
 		fmt.Printf("%d columns: padding %d\n", width, box.Padding.Left)
 	}

@@ -159,7 +159,7 @@ func (e *Environment) ClickElement(el dom.Element) {
 	}
 	cx := r.Origin.X + max(0, r.Size.Width/2)
 	cy := r.Origin.Y + max(0, r.Size.Height/2)
-	e.Click(cx, cy)
+	e.Click(int(cx), int(cy))
 	e.Flush()
 }
 

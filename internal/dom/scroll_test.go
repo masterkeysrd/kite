@@ -14,21 +14,21 @@ func TestElement_Scroll(t *testing.T) {
 	// Initial state
 	x, y := el.Scroll()
 	if x != 0 || y != 0 {
-		t.Errorf("Initial scroll: got (%d, %d), want (0, 0)", x, y)
+		t.Errorf("Initial scroll: got (%v, %v), want (0, 0)", x, y)
 	}
 
 	// ScrollTo
 	el.ScrollTo(10, 20)
 	x, y = el.Scroll()
 	if x != 10 || y != 20 {
-		t.Errorf("After ScrollTo(10, 20): got (%d, %d), want (10, 20)", x, y)
+		t.Errorf("After ScrollTo(10, 20): got (%v, %v), want (10, 20)", x, y)
 	}
 
 	// ScrollBy
 	el.ScrollBy(5, -5)
 	x, y = el.Scroll()
 	if x != 15 || y != 15 {
-		t.Errorf("After ScrollBy(5, -5): got (%d, %d), want (15, 15)", x, y)
+		t.Errorf("After ScrollBy(5, -5): got (%v, %v), want (15, 15)", x, y)
 	}
 }
 
@@ -47,27 +47,27 @@ func TestElement_ScrollEvent(t *testing.T) {
 		t.Fatal("ScrollEvent not received")
 	}
 	if received.X != 5 || received.Y != 10 {
-		t.Errorf("ScrollEvent offset: got (%d, %d), want (5, 10)", received.X, received.Y)
+		t.Errorf("ScrollEvent offset: got (%v, %v), want (5, 10)", received.X, received.Y)
 	}
 	if received.DeltaX != 5 || received.DeltaY != 10 {
-		t.Errorf("ScrollEvent delta: got (%d, %d), want (5, 10)", received.DeltaX, received.DeltaY)
+		t.Errorf("ScrollEvent delta: got (%v, %v), want (5, 10)", received.DeltaX, received.DeltaY)
 	}
 
-	el.ScrollBy(1, 2)
-	if received.X != 6 || received.Y != 12 {
-		t.Errorf("ScrollEvent offset after ScrollBy: got (%d, %d), want (6, 12)", received.X, received.Y)
+	el.ScrollBy(0.25, -0.5)
+	if received.X != 5.25 || received.Y != 9.5 {
+		t.Errorf("ScrollEvent offset after ScrollBy: got (%v, %v), want (5.25, 9.5)", received.X, received.Y)
 	}
-	if received.DeltaX != 1 || received.DeltaY != 2 {
-		t.Errorf("ScrollEvent delta after ScrollBy: got (%d, %d), want (1, 2)", received.DeltaX, received.DeltaY)
+	if received.DeltaX != 0.25 || received.DeltaY != -0.5 {
+		t.Errorf("ScrollEvent delta after ScrollBy: got (%v, %v), want (0.25, -0.5)", received.DeltaX, received.DeltaY)
 	}
 }
 
 type mockScrollClampingView struct {
 	mockView
-	maxSX, maxSY int
+	maxSX, maxSY float32
 }
 
-func (m *mockScrollClampingView) GetMaxScroll(n dom.Node) (x, y int) {
+func (m *mockScrollClampingView) GetMaxScroll(n dom.Node) (x, y float32) {
 	return m.maxSX, m.maxSY
 }
 
@@ -83,14 +83,14 @@ func TestElement_ScrollClamping(t *testing.T) {
 	el.ScrollTo(9999, 9999)
 	x, y := el.Scroll()
 	if x != 50 || y != 100 {
-		t.Errorf("ScrollTo(9999, 9999) did not clamp to view bounds: got (%d, %d), want (50, 100)", x, y)
+		t.Errorf("ScrollTo(9999, 9999) did not clamp to view bounds: got (%v, %v), want (50, 100)", x, y)
 	}
 
 	// Programmatic ScrollTo below zero
 	el.ScrollTo(-10, -20)
 	x, y = el.Scroll()
 	if x != 0 || y != 0 {
-		t.Errorf("ScrollTo(-10, -20) did not clamp to zero: got (%d, %d), want (0, 0)", x, y)
+		t.Errorf("ScrollTo(-10, -20) did not clamp to zero: got (%v, %v), want (0, 0)", x, y)
 	}
 
 	// Programmatic ScrollBy exceeding bounds
@@ -98,13 +98,13 @@ func TestElement_ScrollClamping(t *testing.T) {
 	el.ScrollBy(20, 20)
 	x, y = el.Scroll()
 	if x != 50 || y != 100 {
-		t.Errorf("ScrollBy(20, 20) did not clamp: got (%d, %d), want (50, 100)", x, y)
+		t.Errorf("ScrollBy(20, 20) did not clamp: got (%v, %v), want (50, 100)", x, y)
 	}
 
 	// Programmatic ScrollBy below zero
 	el.ScrollBy(-60, -110)
 	x, y = el.Scroll()
 	if x != 0 || y != 0 {
-		t.Errorf("ScrollBy(-60, -110) did not clamp: got (%d, %d), want (0, 0)", x, y)
+		t.Errorf("ScrollBy(-60, -110) did not clamp: got (%v, %v), want (0, 0)", x, y)
 	}
 }

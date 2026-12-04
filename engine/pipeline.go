@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/paint"
@@ -193,7 +194,7 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 	needsPaint := anyOverlayDirty || root.Flags()&(render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 || len(selection) > 0
 	if needsPaint || e.resolveCursor() != e.lastCursorState {
 		if e.inline {
-			viewport := root.ViewportSize()
+			viewport := geom.SizeAs[int](root.ViewportSize())
 			frameHeight := 0
 			if frag := root.Fragment(); frag != nil {
 				frameHeight = int(frag.Size.Height)
@@ -231,7 +232,7 @@ func (p *StandardPipeline) Paint(e *Engine, layoutRan bool) {
 		surface := e.backend.BeginFrame()
 		if e.inline {
 			if s, ok := surface.(interface{ Resize(int, int) }); ok {
-				viewport := root.ViewportSize()
+				viewport := geom.SizeAs[int](root.ViewportSize())
 				frameHeight := 0
 				if frag := root.Fragment(); frag != nil {
 					frameHeight = int(frag.Size.Height)
@@ -303,8 +304,8 @@ func clampScrollOffsets(ro render.Object) {
 				currX, currY := el.Scroll()
 				if currX != 0 || currY != 0 {
 					maxSX, maxSY := ro.MaxScroll()
-					clampedX := max(0, min(currX, int(maxSX)))
-					clampedY := max(0, min(currY, int(maxSY)))
+					clampedX := max(0, min(currX, float32(maxSX)))
+					clampedY := max(0, min(currY, float32(maxSY)))
 					if clampedX != currX || clampedY != currY {
 						el.ScrollTo(clampedX, clampedY)
 					}

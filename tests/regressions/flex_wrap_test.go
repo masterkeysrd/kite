@@ -51,11 +51,11 @@ func TestFlexWrapMinSize(t *testing.T) {
 	t.Logf("Tools Box Rect: %+v", rect)
 
 	if rect.Size.Width > 40 {
-		t.Errorf("Tools box overflowed: width %d > 40", rect.Size.Width)
+		t.Errorf("Tools box overflowed: width %v > 40", rect.Size.Width)
 	}
 
 	if rect.Size.Height <= 1 {
-		t.Errorf("Tools box did not wrap: height %d <= 1", rect.Size.Height)
+		t.Errorf("Tools box did not wrap: height %v <= 1", rect.Size.Height)
 	}
 }
 
@@ -105,10 +105,10 @@ func TestFlexWrapMinSizeFail(t *testing.T) {
 	t.Logf("Tools Box Rect: %+v", rect)
 
 	if rect.Size.Width > 40 {
-		t.Errorf("Tools box overflowed: width %d > 40", rect.Size.Width)
+		t.Errorf("Tools box overflowed: width %v > 40", rect.Size.Width)
 	}
 
 	if rect.Size.Height <= 1 {
-		t.Errorf("Tools box did not wrap: height %d <= 1", rect.Size.Height)
+		t.Errorf("Tools box did not wrap: height %v <= 1", rect.Size.Height)
 	}
 }

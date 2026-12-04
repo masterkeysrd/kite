@@ -378,7 +378,7 @@ func (e *Environment) Wheel(x, y, dx, dy int) {
 }
 
 // ScrollTo sets the scroll offset of an element.
-func (e *Environment) ScrollTo(el dom.Element, x, y int) {
+func (e *Environment) ScrollTo(el dom.Element, x, y float32) {
 	el.ScrollTo(x, y)
 }
 

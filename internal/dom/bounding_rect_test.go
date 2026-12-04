@@ -16,20 +16,20 @@ func (m *mockView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
-func (m *mockView) GetComputedStyle(n dom.Node) *style.Computed { return nil }
-func (m *mockView) NodeAtPoint(x, y int) (dom.Node, int)        { return nil, 0 }
-func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y int) int  { return 0 }
+func (m *mockView) GetComputedStyle(n dom.Node) *style.Computed    { return nil }
+func (m *mockView) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
+func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
 func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
 	return geom.Point{}, false
 }
-func (m *mockView) MoveCursorVertically(n dom.Node, offset int, delta int, x, y int) int {
+func (m *mockView) MoveCursorVertically(n dom.Node, offset int, delta int, x, y float32) int {
 	return offset
 }
-func (m *mockView) ScrollbarSize(dom.Node) geom.Size     { return geom.Size{} }
-func (m *mockView) GetSize(n dom.Node) (geom.Size, bool) { return geom.Size{}, false }
-func (m *mockView) GetMaxScroll(n dom.Node) (x, y int)   { return 0, 0 }
-func (m *mockView) ViewportSize() geom.Size              { return geom.Size{} }
-func (m *mockView) LayoutVersion() uint64                { return 0 }
+func (m *mockView) ScrollbarSize(dom.Node) geom.Size       { return geom.Size{} }
+func (m *mockView) GetSize(n dom.Node) (geom.Size, bool)   { return geom.Size{}, false }
+func (m *mockView) GetMaxScroll(n dom.Node) (x, y float32) { return 0, 0 }
+func (m *mockView) ViewportSize() geom.Size                { return geom.Size{} }
+func (m *mockView) LayoutVersion() uint64                  { return 0 }
 
 func TestGetBoundingClientRect(t *testing.T) {
 	doc := NewDocument()

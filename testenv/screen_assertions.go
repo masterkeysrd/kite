@@ -145,11 +145,11 @@ func (c *CellAssertion) ToNotHaveAttribute(attr backend.CellStyle) *ScreenAssert
 // RegionAssertion scopes assertions to a rectangular region on the framebuffer.
 type RegionAssertion struct {
 	screen *ScreenAssertion
-	rect   geom.Rect
+	rect   geom.CellRect
 }
 
-// RegionRect scopes assertions to a geom.Rect region.
-func (s *ScreenAssertion) RegionRect(r geom.Rect) *RegionAssertion {
+// RegionRect scopes assertions to a geom.CellRect region.
+func (s *ScreenAssertion) RegionRect(r geom.CellRect) *RegionAssertion {
 	s.t.Helper()
 	return &RegionAssertion{screen: s, rect: r}
 }
@@ -157,7 +157,10 @@ func (s *ScreenAssertion) RegionRect(r geom.Rect) *RegionAssertion {
 // Region is a convenience that accepts raw coordinates and size.
 func (s *ScreenAssertion) Region(x, y, w, h int) *RegionAssertion {
 	s.t.Helper()
-	return s.RegionRect(geom.Rect{Origin: geom.Point{X: x, Y: y}, Size: geom.Size{Width: w, Height: h}})
+	return s.RegionRect(geom.CellRect{
+		Origin: geom.CellPoint{X: x, Y: y},
+		Size:   geom.CellSize{Width: w, Height: h},
+	})
 }
 
 // ToHaveBackground asserts that EVERY cell in the region has the specified background.

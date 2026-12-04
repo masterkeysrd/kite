@@ -359,7 +359,7 @@ func (s *SelectElement) openDropdown(trigger event.Event) {
 	if d := s.OwnerDocument(); d != nil {
 		if v := d.DefaultView(); v != nil {
 			if rect, ok := v.GetBoundingClientRect(s); ok {
-				width = style.Cells(max(25, rect.Size.Width))
+				width = style.Cells(int(max(25, rect.Size.Width)))
 			}
 		}
 	}

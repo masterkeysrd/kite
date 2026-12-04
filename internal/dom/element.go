@@ -32,7 +32,7 @@ type Element struct {
 }
 
 type ScrollState struct {
-	X, Y int
+	X, Y float32
 }
 
 // Compile-time assertion.
@@ -345,14 +345,14 @@ func (e *Element) AttachUARoot(root dom.Node) {
 // UARoot returns the closed UA shadow subtree root, or nil.
 func (e *Element) UARoot() dom.Node { return e.uaRoot }
 
-func (e *Element) Scroll() (x, y int) {
+func (e *Element) Scroll() (x, y float32) {
 	if e.scroll == nil {
 		return 0, 0
 	}
 	return e.scroll.X, e.scroll.Y
 }
 
-func (e *Element) ScrollTo(x, y int) {
+func (e *Element) ScrollTo(x, y float32) {
 	if e.scroll == nil {
 		e.scroll = &ScrollState{}
 	}
@@ -394,7 +394,7 @@ func (e *Element) ScrollTo(x, y int) {
 	dispatcher.Dispatch(ev, path)
 }
 
-func (e *Element) ScrollBy(dx, dy int) {
+func (e *Element) ScrollBy(dx, dy float32) {
 	x, y := e.Scroll()
 	e.ScrollTo(x+dx, y+dy)
 }

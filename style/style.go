@@ -1196,10 +1196,10 @@ func (q MediaQuery) ColorScheme(scheme ColorScheme) MediaQuery {
 // MediaQuery represents a viewport condition to dynamically match styles.
 type MediaQuery struct {
 	colorScheme ColorScheme
-	minWidth    int
-	maxWidth    int
-	minHeight   int
-	maxHeight   int
+	minWidth    float32
+	maxWidth    float32
+	minHeight   float32
+	maxHeight   float32
 }
 
 // MediaRule associates a [MediaQuery] with an overriding [Style].
@@ -1215,25 +1215,25 @@ func Query() MediaQuery {
 
 // MinWidth sets the minimum viewport width constraint.
 func (q MediaQuery) MinWidth(w int) MediaQuery {
-	q.minWidth = w
+	q.minWidth = float32(w)
 	return q
 }
 
 // MaxWidth sets the maximum viewport width constraint.
 func (q MediaQuery) MaxWidth(w int) MediaQuery {
-	q.maxWidth = w
+	q.maxWidth = float32(w)
 	return q
 }
 
 // MinHeight sets the minimum viewport height constraint.
 func (q MediaQuery) MinHeight(h int) MediaQuery {
-	q.minHeight = h
+	q.minHeight = float32(h)
 	return q
 }
 
 // MaxHeight sets the maximum viewport height constraint.
 func (q MediaQuery) MaxHeight(h int) MediaQuery {
-	q.maxHeight = h
+	q.maxHeight = float32(h)
 	return q
 }
 

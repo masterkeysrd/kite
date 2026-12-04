@@ -20,10 +20,10 @@ type EdgesOf[T Scalar] struct{ Top, Right, Bottom, Left T }
 
 // Point, Size, Rect, and Edges express logical geometry.
 type (
-	Point     = PointOf[int]
-	Size      = SizeOf[int]
-	Rect      = RectOf[int]
-	Edges     = EdgesOf[int]
+	Point     = PointOf[float32]
+	Size      = SizeOf[float32]
+	Rect      = RectOf[float32]
+	Edges     = EdgesOf[float32]
 	CellPoint = PointOf[int]
 	CellRect  = RectOf[int]
 	CellSize  = SizeOf[int]

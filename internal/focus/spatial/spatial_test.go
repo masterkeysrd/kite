@@ -397,8 +397,8 @@ func makeManager(root *spatialObj) *focus.Manager {
 // rect is a convenience constructor for geom.Rect.
 func rect(x, y, w, h int) geom.Rect {
 	return geom.Rect{
-		Origin: geom.Point{X: x, Y: y},
-		Size:   geom.Size{Width: w, Height: h},
+		Origin: geom.Point{X: float32(x), Y: float32(y)},
+		Size:   geom.Size{Width: float32(w), Height: float32(h)},
 	}
 }
 

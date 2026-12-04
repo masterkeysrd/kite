@@ -336,7 +336,7 @@ func ScrolledAbsoluteBoundsPath(root *Fragment, target Node, path []Node) (rect 
 }
 
 type scrollableElement interface {
-	Scroll() (x, y int)
+	Scroll() (x, y float32)
 }
 
 func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentClip Rect, path []Node) (Rect, Rect, bool) {
@@ -420,8 +420,8 @@ func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 			if el, ok := f.Node.LogicalNode().(scrollableElement); ok {
 				rawX, rawY := el.Scroll()
 				maxSX, maxSY := MaxScroll(f)
-				scrollX = Unit(max(0, min(rawX, int(maxSX))))
-				scrollY = Unit(max(0, min(rawY, int(maxSY))))
+				scrollX = Unit(max(0, min(rawX, float32(maxSX))))
+				scrollY = Unit(max(0, min(rawY, float32(maxSY))))
 			}
 		}
 	}

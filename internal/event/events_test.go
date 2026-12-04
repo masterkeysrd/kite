@@ -263,7 +263,7 @@ type testHitTester struct {
 }
 
 func (h *testHitTester) HitTest(x, y int) event.EventTarget {
-	p := geom.Point{X: x, Y: y}
+	p := geom.Point{X: float32(x), Y: float32(y)}
 	overlays := h.view.overlays
 	for _, overlay := range slices.Backward(overlays) {
 		if hit := hitTestObject(overlay, p); hit != nil {
@@ -505,7 +505,7 @@ func TestEngine_DispatchesResizeOnViewportChange(t *testing.T) {
 		t.Fatalf("expected *ResizeEvent, got %T", evts[0])
 	}
 	if re.Width != 120 || re.Height != 40 {
-		t.Errorf("resize dimensions: got %dx%d, want 120x40", re.Width, re.Height)
+		t.Errorf("resize dimensions: got %vx%v, want 120x40", re.Width, re.Height)
 	}
 }
 

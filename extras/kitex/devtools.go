@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/engine"
-
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
@@ -137,7 +136,7 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 		if eng != nil {
 			if ro := eng.RenderObject(refNode); ro != nil {
 				if r, ok := boundsMap[ro]; ok {
-					snap.Rect = geom.Rect{Origin: geom.Point{X: int(r.Origin.X), Y: int(r.Origin.Y)}, Size: geom.Size{Width: int(r.Size.Width), Height: int(r.Size.Height)}}
+					snap.Rect = geom.Rect{Origin: geom.Point{X: float32(r.Origin.X), Y: float32(r.Origin.Y)}, Size: geom.Size{Width: float32(r.Size.Width), Height: float32(r.Size.Height)}}
 					snap.DomUniqueID = fmt.Sprintf("%s:%s:%s:%d,%d", refNode.Kind().String(), refNode.NodeName(), snap.DomID, r.Origin.X, r.Origin.Y)
 				}
 			}

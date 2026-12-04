@@ -60,9 +60,9 @@ func (n *stubNode) EachAttribute(func(string, string) bool)  {}
 func (n *stubNode) QuerySelector(string) dom.Element         { return nil }
 func (n *stubNode) ReplaceWith(...dom.Node) dom.Element      { return n }
 func (n *stubNode) AttachUARoot(dom.Node)                    {}
-func (n *stubNode) Scroll() (int, int)                       { return 0, 0 }
-func (n *stubNode) ScrollTo(int, int)                        {}
-func (n *stubNode) ScrollBy(int, int)                        {}
+func (n *stubNode) Scroll() (float32, float32)               { return 0, 0 }
+func (n *stubNode) ScrollTo(float32, float32)                {}
+func (n *stubNode) ScrollBy(float32, float32)                {}
 func (n *stubNode) ScrollCursorIntoView()                    {}
 func (n *stubNode) ProvidesCursor() bool                     { return false }
 func (n *stubNode) GetBoundingClientRect() (geom.Rect, bool) { return geom.Rect{}, false }

@@ -417,7 +417,7 @@ func splitLines(s string) []string {
 
 // OnWheel implements event.Scrollable.
 func (txa *TextAreaElement) OnWheel(e *event.WheelEvent) {
-	var maxSX, maxSY int
+	var maxSX, maxSY float32
 	hasView := false
 	if doc := txa.OwnerDocument(); doc != nil {
 		if view := doc.DefaultView(); view != nil {

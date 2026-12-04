@@ -326,10 +326,10 @@ func verticalGap(a, b geom.Rect) int {
 
 // --- Rect edge helpers -------------------------------------------------------
 
-func rectMinX(r geom.Rect) int { return r.Origin.X }
-func rectMaxX(r geom.Rect) int { return r.Origin.X + r.Size.Width }
-func rectMinY(r geom.Rect) int { return r.Origin.Y }
-func rectMaxY(r geom.Rect) int { return r.Origin.Y + r.Size.Height }
+func rectMinX(r geom.Rect) int { return int(r.Origin.X) }
+func rectMaxX(r geom.Rect) int { return int(r.Origin.X + r.Size.Width) }
+func rectMinY(r geom.Rect) int { return int(r.Origin.Y) }
+func rectMaxY(r geom.Rect) int { return int(r.Origin.Y + r.Size.Height) }
 
 func init() {
 	focus.SpatialNavigateFunc = Navigate

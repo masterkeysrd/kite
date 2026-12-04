@@ -38,7 +38,7 @@ type SynthesizerOptions struct {
 type Synthesizer struct {
 	hit                HitTester
 	focus              FocusReader
-	clickRadius        int
+	clickRadius        float32
 	scrollableResolver func(pub.EventTarget) pub.Scrollable
 	lastHovered        pub.EventTarget
 
@@ -61,7 +61,7 @@ func NewSynthesizer(hit HitTester, focus FocusReader, opts SynthesizerOptions) *
 	return &Synthesizer{
 		hit:                hit,
 		focus:              focus,
-		clickRadius:        radius,
+		clickRadius:        float32(radius),
 		scrollableResolver: opts.ScrollableResolver,
 	}
 }
@@ -223,7 +223,7 @@ func (s *Synthesizer) synthesizeCut(_ *pub.KeyEvent) *pub.ClipboardEvent {
 // processMouse converts a backend.RawMouseEvent into mouse events, synthesizing click
 // and drag as appropriate.
 func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
-	pos := geom.Point{X: raw.X, Y: raw.Y}
+	pos := geom.Point{X: float32(raw.X), Y: float32(raw.Y)}
 	hitTarget := s.hitTest(pos)
 
 	// Pre-calculate count of hover events to make a single slice allocation
@@ -294,7 +294,7 @@ func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
 
 	if raw.DeltaX != 0 || raw.DeltaY != 0 {
 		// Wheel event.
-		we := pub.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
+		we := pub.NewWheelEvent(pos, float32(raw.DeltaX), float32(raw.DeltaY), raw.Mod)
 		if ie, ok := any(we).(pub.InternalEvent); ok {
 			ie.SetTarget(hitTarget)
 		}
@@ -366,7 +366,7 @@ func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
 }
 
 func (s *Synthesizer) processResize(raw *backend.RawResizeEvent) []pub.Event {
-	re := pub.NewResizeEvent(raw.Width, raw.Height)
+	re := pub.NewResizeEvent(float32(raw.Width), float32(raw.Height))
 	s.outBuf = append(s.outBuf, re)
 	return s.outBuf
 }
@@ -426,7 +426,7 @@ func (s *Synthesizer) hitTest(p geom.Point) pub.EventTarget {
 	if s.hit == nil {
 		return nil
 	}
-	return s.hit.HitTest(p.X, p.Y)
+	return s.hit.HitTest(int(p.X), int(p.Y))
 }
 
 // beyondTolerance reports whether b is outside the click radius relative to a.

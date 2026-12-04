@@ -17,24 +17,12 @@ type domViewProxy struct {
 
 func (p *domViewProxy) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	rect, ok := p.LayoutBounds(n)
-	return cellRect(rect), ok
+	return geom.RectAs[float32](rect), ok
 }
 
 func (p *domViewProxy) LayoutBounds(n dom.Node) (layout.Rect, bool) {
 	rect, _, ok := p.scrolledBounds(n)
 	return rect, ok
-}
-
-func cellPoint(p layout.Point) geom.Point {
-	return geom.Point{X: int(p.X), Y: int(p.Y)}
-}
-
-func cellSize(s layout.Size) geom.Size {
-	return geom.Size{Width: int(s.Width), Height: int(s.Height)}
-}
-
-func cellRect(r layout.Rect) geom.Rect {
-	return geom.Rect{Origin: cellPoint(r.Origin), Size: cellSize(r.Size)}
 }
 
 func (p *domViewProxy) GetLayoutStyle(n dom.Node) *layout.Style {
@@ -66,7 +54,7 @@ func (p *domViewProxy) GetSize(n dom.Node) (geom.Size, bool) {
 		return geom.Size{}, false
 	}
 
-	return cellSize(frag.Size), true
+	return geom.SizeAs[float32](frag.Size), true
 }
 
 func (p *domViewProxy) GetFragment(n dom.Node) *layout.Fragment {
@@ -80,19 +68,19 @@ func (p *domViewProxy) GetFragment(n dom.Node) *layout.Fragment {
 
 func (p *domViewProxy) ScrollbarSize(n dom.Node) geom.Size {
 	if frag := p.GetFragment(n); frag != nil {
-		return cellSize(frag.ScrollbarSize())
+		return geom.SizeAs[float32](frag.ScrollbarSize())
 	}
 	return geom.Size{}
 }
 
-func (p *domViewProxy) GetMaxScroll(n dom.Node) (x, y int) {
+func (p *domViewProxy) GetMaxScroll(n dom.Node) (x, y float32) {
 	p.e.EnsureFreshLayout()
 	ro := p.e.RenderObject(n)
 	if ro == nil {
 		return 0, 0
 	}
 	sx, sy := ro.MaxScroll()
-	return int(sx), int(sy)
+	return float32(sx), float32(sy)
 }
 
 func (p *domViewProxy) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
@@ -106,10 +94,10 @@ func (p *domViewProxy) GetCaretPosition(n dom.Node, offset int) (geom.Point, boo
 		return geom.Point{}, false
 	}
 	x, y, ok := p.e.textHitTester.PositionForOffset(frag, offset)
-	return cellPoint(layout.Pt(x, y)), ok
+	return geom.PointAs[float32](layout.Pt(x, y)), ok
 }
 
-func (p *domViewProxy) MoveCursorVertically(n dom.Node, offset int, delta int, x, y int) int {
+func (p *domViewProxy) MoveCursorVertically(n dom.Node, offset int, delta int, x, y float32) int {
 	p.e.EnsureFreshLayout()
 	ro := p.e.RenderObject(n)
 	if ro == nil {
@@ -133,7 +121,7 @@ func (p *domViewProxy) MoveCursorVertically(n dom.Node, offset int, delta int, x
 	return offset
 }
 
-func (p *domViewProxy) ByteOffsetAtPoint(n dom.Node, x, y int) int {
+func (p *domViewProxy) ByteOffsetAtPoint(n dom.Node, x, y float32) int {
 	p.e.EnsureFreshLayout()
 	ro := p.e.RenderObject(n)
 	if ro == nil {
@@ -146,7 +134,7 @@ func (p *domViewProxy) ByteOffsetAtPoint(n dom.Node, x, y int) int {
 	return p.e.textHitTester.OffsetAtPoint(frag, layout.Pt(layout.Unit(x), layout.Unit(y)))
 }
 
-func (p *domViewProxy) NodeAtPoint(x, y int) (dom.Node, int) {
+func (p *domViewProxy) NodeAtPoint(x, y float32) (dom.Node, int) {
 	p.e.EnsureFreshLayout()
 
 	// Check overlays first in reverse order (top-most overlay first)
@@ -179,7 +167,7 @@ func (p *domViewProxy) NodeAtPoint(x, y int) (dom.Node, int) {
 
 func (p *domViewProxy) GetScrolledAbsoluteBounds(n dom.Node) (geom.Rect, geom.Rect, bool) {
 	rect, clip, ok := p.scrolledBounds(n)
-	return cellRect(rect), cellRect(clip), ok
+	return geom.RectAs[float32](rect), geom.RectAs[float32](clip), ok
 }
 
 func (p *domViewProxy) scrolledBounds(n dom.Node) (layout.Rect, layout.Rect, bool) {

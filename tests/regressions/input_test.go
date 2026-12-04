@@ -393,7 +393,7 @@ func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 	}
 
 	if gotX, _ := inp.Scroll(); gotX != 6 {
-		t.Errorf("After typing 15 chars, scrollX = %d, want 6", gotX)
+		t.Errorf("After typing 15 chars, scrollX = %v, want 6", gotX)
 	}
 
 	// Backspace once. Value length becomes 14.
@@ -404,7 +404,7 @@ func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 	eng.Frame()
 
 	if gotX, _ := inp.Scroll(); gotX != 5 {
-		t.Errorf("After backspace, scrollX = %d, want 5 (to keep cursor at the end)", gotX)
+		t.Errorf("After backspace, scrollX = %v, want 5 (to keep cursor at the end)", gotX)
 	}
 }
 
