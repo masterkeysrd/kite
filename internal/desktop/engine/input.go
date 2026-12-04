@@ -1,0 +1,195 @@
+package engine
+
+import (
+	"slices"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/desktop/style"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	input "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/focus"
+	_ "github.com/masterkeysrd/kite/internal/focus/spatial"
+)
+
+func (e *Engine) IsFocused(n dom.Node) bool {
+	return e.focus.Current() == n
+}
+
+func (e *Engine) IsHovered(n dom.Node) bool {
+	return e.hover != nil && (e.hover == n || n.Contains(e.hover))
+}
+
+func (e *Engine) HoveredCursor() style.CursorShape {
+	if e.hover != nil {
+		if c := e.view.GetComputedStyle(e.hover); c != nil {
+			return c.Cursor
+		}
+	}
+	return style.CursorDefault
+}
+
+func (e *Engine) IsActive(n dom.Node) bool {
+	return e.active != nil && (e.active == n || n.Contains(e.active))
+}
+
+func dirtyPath(n dom.Node) {
+	for ; n != nil; n = n.Parent() {
+		if d := internaldom.AsDirtyElement(n); d != nil {
+			d.MarkStyleDirty()
+		}
+	}
+}
+
+func change(target *dom.Node, n dom.Node) {
+	if *target != n {
+		dirtyPath(*target)
+		dirtyPath(n)
+		*target = n
+	}
+}
+
+func (e *Engine) HandleInput(raw input.RawInput) {
+	if e.IsClosed() {
+		return
+	}
+	switch raw := raw.(type) {
+	case *input.RawResize:
+		e.Resize(raw.Width, raw.Height, e.ScaleFactor())
+	case *input.RawColorScheme:
+		e.options.ColorScheme = raw.Scheme
+	}
+	for _, ev := range slices.Clone(e.synth.Process(raw)) {
+		n, _ := ev.Target().(dom.Node)
+		switch ev.Type() {
+		case event.EventMouseDown:
+			change(&e.hover, n)
+			if m, ok := ev.(*event.MouseEvent); ok && m.Button == event.ButtonLeft {
+				change(&e.active, n)
+			}
+		case event.EventMouseUp:
+			change(&e.hover, n)
+			change(&e.active, nil)
+		case event.EventMouseMove, event.EventWheel:
+			change(&e.hover, n)
+		}
+		if n == nil {
+			n = e.doc
+		}
+		clip, isClipboard := ev.(*event.ClipboardEvent)
+		if isClipboard && clip.Type() == event.EventPaste &&
+			len(clip.Items) == 0 && e.Clipboard() != nil {
+			e.Clipboard().ReadText().Then(func(s string) {
+				e.PostMacro(func() {
+					if n.IsConnected() {
+						clip.Items["text/plain"] = []byte(s)
+						e.deliver(n, clip)
+					}
+				})
+			}, nil)
+			continue
+		}
+		e.deliver(n, ev)
+	}
+}
+
+func (e *Engine) deliver(n dom.Node, ev event.Event) {
+	var path []event.EventTarget
+	for cur := n; cur != nil; cur = cur.Parent() {
+		if d, ok := cur.(dom.Disableable); ok && d.IsDisabled() {
+			switch ev.Type() {
+			case event.EventClick, event.EventMouseDown, event.EventKeyDown,
+				event.EventPaste, event.EventCut:
+				return
+			}
+		}
+		path = append(path, cur)
+	}
+	slices.Reverse(path)
+	e.dispatch.Dispatch(ev, path)
+	if ev.DefaultPrevented() {
+		return
+	}
+	switch v := ev.(type) {
+	case *event.MouseEvent:
+		if v.Type() == event.EventMouseDown && v.Button == event.ButtonLeft {
+			for cur := n; cur != nil; cur = cur.Parent() {
+				if el, ok := cur.(dom.Element); ok && e.focus.SetFocus(el, focus.ReasonPointer) {
+					break
+				}
+			}
+		}
+	case *event.ClipboardEvent:
+		if (v.Type() == event.EventCopy || v.Type() == event.EventCut) && e.Clipboard() != nil {
+			if text := v.Text(); text != "" {
+				e.Clipboard().WriteText(text)
+			}
+		}
+	case *event.WheelEvent:
+		e.scroll(n, v)
+	case *event.KeyEvent:
+		if v.Type() == event.EventKeyDown && !v.PropagationStopped() {
+			switch {
+			case v.MatchString("tab"):
+				e.doc.NextFocus()
+			case v.MatchString("shift+tab"):
+				e.doc.PreviousFocus()
+			case v.MatchString("up"):
+				e.doc.NavigateFocus(dom.DirectionUp)
+			case v.MatchString("down"):
+				e.doc.NavigateFocus(dom.DirectionDown)
+			case v.MatchString("left"):
+				e.doc.NavigateFocus(dom.DirectionLeft)
+			case v.MatchString("right"):
+				e.doc.NavigateFocus(dom.DirectionRight)
+			}
+		}
+	}
+}
+
+func (e *Engine) scroll(n dom.Node, w *event.WheelEvent) {
+	for ; n != nil; n = n.Parent() {
+		el, ok := n.(dom.Element)
+		if !ok {
+			continue
+		}
+		if s, ok := el.(event.Scrollable); ok {
+			s.OnWheel(w)
+			return
+		}
+		c := e.view.GetComputedStyle(n)
+		if c == nil {
+			continue
+		}
+		x, y := el.Scroll()
+		mx, my := e.view.GetMaxScroll(el)
+		nx, ny := x, y
+		if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll {
+			nx = max(0, min(mx, x+w.DeltaX))
+		}
+		if c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll {
+			ny = max(0, min(my, y+w.DeltaY))
+		}
+		if x != nx || y != ny {
+			el.ScrollTo(nx, ny)
+			return
+		}
+	}
+}
+
+func (e *Engine) SendMouse(x, y float32, button event.MouseButton, up, move bool) {
+	e.HandleInput(&input.RawMouse{X: x, Y: y, Button: button, Up: up, Move: move})
+}
+
+func (e *Engine) SendWheel(x, y, dx, dy float32) {
+	e.HandleInput(&input.RawMouse{X: x, Y: y, DeltaX: dx, DeltaY: dy})
+}
+
+func (e *Engine) SendKey(k key.Key) {
+	e.HandleInput(&input.RawKey{Key: k})
+}
+
+func (e *Engine) SendPaste(s string) {
+	e.HandleInput(&input.RawPaste{Text: s})
+}

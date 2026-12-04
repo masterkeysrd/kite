@@ -1,0 +1,391 @@
+package paint
+
+import (
+	"image"
+	"image/draw"
+	"math"
+	"strings"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/desktop/element"
+	"github.com/masterkeysrd/kite/desktop/style"
+	port "github.com/masterkeysrd/kite/internal/desktop"
+	"github.com/masterkeysrd/kite/internal/desktop/text"
+	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
+)
+
+const atlasPageSize = 2048
+
+type glyph struct {
+	region gpu.AtlasRegion
+	bitmap text.GlyphBitmap
+}
+
+type Painter struct {
+	Scene  *gpu.Scene
+	Atlas  *gpu.Atlas
+	Fonts  *text.FontRegistry
+	Shaper *text.Shaper
+	glyphs map[gpu.AtlasKey]glyph
+	batch  []gpu.GlyphInstance
+}
+
+func New(fonts *text.FontRegistry, shaper *text.Shaper) *Painter {
+	return &Painter{
+		Scene:  gpu.NewScene(),
+		Atlas:  gpu.NewAtlas(atlasPageSize),
+		Fonts:  fonts,
+		Shaper: shaper,
+		glyphs: make(map[gpu.AtlasKey]glyph),
+	}
+}
+
+func (p *Painter) Paint(tree *render.RenderView) {
+	p.Scene.Reset()
+	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
+	for _, o := range tree.Overlays() {
+		p.fragment(o.Fragment(), point(o.Offset()), 1, nil)
+	}
+}
+
+func point(o layout.Point) geom.Point {
+	return geom.Point{
+		X: port.UnitToPx(o.X),
+		Y: port.UnitToPx(o.Y),
+	}
+}
+
+func rect(x, y, w, h float32) geom.Rect {
+	return geom.Rect{
+		Origin: geom.Point{X: x, Y: y},
+		Size:   geom.Size{Width: w, Height: h},
+	}
+}
+
+func color(c style.Color, alpha float32) gpu.Color {
+	v := gpu.RGBA8(c.R, c.G, c.B, c.A)
+	v.A *= alpha
+	return v
+}
+
+func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, painted render.Object) {
+	if f == nil {
+		return
+	}
+	ro, _ := f.Node.(render.Object)
+	if len(f.Text) > 0 {
+		if parent, ok := f.ParentNode.(render.Object); ok {
+			ro = parent
+		}
+		if ro != nil {
+			if c, ok := ro.Computed().(*style.Computed); ok {
+				p.text(f, o, c, accumulatedOpacity(ro, painted, alpha))
+			}
+		}
+		return
+	}
+
+	var after func()
+	if ro != nil && !f.IsLineBox {
+		if c, ok := ro.Computed().(*style.Computed); ok {
+			alpha = accumulatedOpacity(ro, painted, alpha)
+			painted = ro
+			o, after = p.box(f, o, c, ro, alpha)
+		}
+	}
+
+	for _, child := range f.Children {
+		offset := point(child.Offset)
+		p.fragment(
+			child.Fragment,
+			geom.Point{
+				X: o.X + offset.X,
+				Y: o.Y + offset.Y,
+			},
+			alpha,
+			painted,
+		)
+	}
+	if after != nil {
+		after()
+	}
+}
+
+func accumulatedOpacity(node, ancestor render.Object, alpha float32) float32 {
+	for ; node != nil && node != ancestor; node = node.Parent() {
+		if c, ok := node.Computed().(*style.Computed); ok {
+			alpha *= c.Opacity
+		}
+	}
+	return alpha
+}
+
+func (p *Painter) box(
+	f *layout.Fragment,
+	o geom.Point,
+	c *style.Computed,
+	ro render.Object,
+	alpha float32,
+) (geom.Point, func()) {
+	bounds := rect(
+		o.X,
+		o.Y,
+		port.UnitToPx(f.Size.Width),
+		port.UnitToPx(f.Size.Height),
+	)
+	radii := gpu.CornerRadii(c.Border.Radius)
+
+	s := c.BoxShadow
+	if !s.Color.IsTransparent() &&
+		(s.Blur > 0 || s.Spread != 0 || s.OffsetX != 0 || s.OffsetY != 0) {
+		p.Scene.DrawShadow(gpu.Shadow{
+			Bounds:       bounds,
+			Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
+			BlurRadius:   s.Blur,
+			SpreadRadius: s.Spread,
+			CornerRadii:  radii,
+			Color:        color(s.Color, alpha),
+		})
+	}
+
+	b := c.Border.Widths
+	if !c.Background.IsTransparent() || b != (style.Edges{}) {
+		p.Scene.DrawQuad(gpu.Quad{
+			Bounds:       bounds,
+			Background:   color(c.Background, alpha),
+			BorderWidths: gpu.BorderWidths(b),
+			BorderColor:  color(c.Border.Color, alpha),
+			CornerRadii:  radii,
+		})
+	}
+
+	l, t, r, bt := b.Left+c.Padding.Left,
+		b.Top+c.Padding.Top,
+		b.Right+c.Padding.Right,
+		b.Bottom+c.Padding.Bottom
+	content := rect(
+		o.X+l,
+		o.Y+t,
+		max(0, bounds.Size.Width-l-r),
+		max(0, bounds.Size.Height-t-bt),
+	)
+	if f.HasScrollbarY {
+		content.Size.Width = max(0, content.Size.Width-port.UnitToPx(f.Metrics.ScrollbarWidth))
+	}
+	if f.HasScrollbarX {
+		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(f.Metrics.ScrollbarHeight))
+	}
+
+	el, _ := ro.LogicalNode().(dom.Element)
+	if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
+		id, src := img.ImageSource()
+		p.image(id, src, content, radii, alpha)
+	}
+
+	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+		return o, nil
+	}
+	clip := content
+	if c.OverflowX == style.OverflowVisible {
+		clip.Origin.X = 0
+		clip.Size.Width = p.Scene.Viewport().Width
+	}
+	if c.OverflowY == style.OverflowVisible {
+		clip.Origin.Y = 0
+		clip.Size.Height = p.Scene.Viewport().Height
+	}
+	inner := gpu.CornerRadii{
+		TopLeft:     max(0, radii.TopLeft-max(l, t)),
+		TopRight:    max(0, radii.TopRight-max(r, t)),
+		BottomLeft:  max(0, radii.BottomLeft-max(l, bt)),
+		BottomRight: max(0, radii.BottomRight-max(r, bt)),
+	}
+	p.Scene.PushClip(clip, inner)
+
+	var x, y float32
+	if el != nil {
+		x, y = el.Scroll()
+	}
+	mx, my := ro.MaxScroll()
+	maxX, maxY := port.UnitToPx(mx), port.UnitToPx(my)
+	input, _ := el.(*element.TextInputElement)
+	if input == nil && c.OverflowX != style.OverflowAuto && c.OverflowX != style.OverflowScroll {
+		x = 0
+	}
+	if c.OverflowY != style.OverflowAuto && c.OverflowY != style.OverflowScroll {
+		y = 0
+	}
+
+	x = min(max(0, x), maxX)
+	y = min(max(0, y), maxY)
+	o.X -= x
+	o.Y -= y
+	ro.ClearDirty(render.DirtyScroll)
+
+	var caret *gpu.Quad
+	if input != nil && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
+		caret = p.selection(input, f, content, x, c, alpha)
+	}
+	return o, func() {
+		if caret != nil {
+			p.Scene.DrawQuad(*caret)
+		}
+		p.Scene.PopClip()
+
+		thumb := gpu.Quad{
+			CornerRadii: gpu.UniformRadii(3),
+			Background:  gpu.RGBA8(80, 80, 80, uint8(120*alpha)),
+		}
+		if maxY > 0 && f.HasScrollbarY && c.ScrollbarY {
+			h := content.Size.Height
+			ratio := h / (h + maxY)
+			thumb.Bounds = rect(
+				content.Origin.X+content.Size.Width,
+				content.Origin.Y+y*ratio,
+				6,
+				h*ratio,
+			)
+			p.Scene.DrawQuad(thumb)
+		}
+		if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
+			w := content.Size.Width
+			ratio := w / (w + maxX)
+			thumb.Bounds = rect(
+				content.Origin.X+x*ratio,
+				content.Origin.Y+content.Size.Height,
+				w*ratio,
+				6,
+			)
+			p.Scene.DrawQuad(thumb)
+		}
+	}
+}
+
+func (p *Painter) selection(
+	input *element.TextInputElement,
+	f *layout.Fragment,
+	content geom.Rect,
+	scroll float32,
+	c *style.Computed,
+	alpha float32,
+) *gpu.Quad {
+	if len(f.Children) == 0 {
+		return nil
+	}
+
+	hit := text.HitTester{}
+	position := func(offset int) float32 {
+		x, _, _ := hit.PositionForOffset(f.Children[0].Fragment, input.DisplayOffset(offset))
+		return content.Origin.X + port.UnitToPx(x) - scroll
+	}
+	start, end := input.SelectionRange()
+	if start != end {
+		a, b := position(start), position(end)
+		p.Scene.DrawQuad(gpu.Quad{
+			Bounds: rect(
+				min(a, b),
+				content.Origin.Y,
+				max(a, b)-min(a, b),
+				content.Size.Height,
+			),
+			Background: color(style.RGBA(60, 130, 240, 110), alpha),
+		})
+	}
+	return &gpu.Quad{
+		Bounds: rect(
+			position(input.CaretOffset()),
+			content.Origin.Y,
+			2,
+			content.Size.Height,
+		),
+		Background: color(c.Color, alpha),
+	}
+}
+
+func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
+	if src == nil {
+		return
+	}
+
+	key := gpu.ImageAtlasKey(id)
+	region, ok := p.Atlas.Lookup(key)
+	if !ok {
+		b := src.Bounds()
+		if b.Empty() || b.Dx() > atlasPageSize || b.Dy() > atlasPageSize {
+			return
+		}
+
+		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+		var err error
+		region, err = p.Atlas.Insert(key, gpu.FormatRGBA8, b.Dx(), b.Dy(), dst.Pix)
+		if err != nil {
+			return
+		}
+	}
+
+	p.Scene.DrawImage(gpu.ImageQuad{
+		Bounds:      bounds,
+		Region:      region,
+		CornerRadii: radii,
+		Opacity:     alpha,
+		Tint:        gpu.RGBA8(255, 255, 255, 255),
+	})
+}
+
+func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alpha float32) {
+	var run strings.Builder
+	for _, cluster := range f.Text {
+		run.WriteString(strings.Trim(string(cluster.Bytes), "\r\n"))
+	}
+
+	line := p.Shaper.ShapeGlyphs(run.String(), c)
+	scale := p.Scene.ScaleFactor()
+	ppem := float32(math.Round(float64(c.FontSize * scale)))
+	p.batch = p.batch[:0]
+	for _, g := range line.Glyphs {
+		key := gpu.GlyphAtlasKey(
+			uint64(g.FontID),
+			uint32(g.GlyphID),
+			math.Float32bits(ppem),
+		)
+		cached, ok := p.glyphs[key]
+		if !ok {
+			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem)
+			if visible && bmp.Width > 0 && bmp.Height > 0 {
+				region, err := p.Atlas.Insert(
+					key,
+					gpu.FormatR8,
+					bmp.Width,
+					bmp.Height,
+					bmp.Pixels,
+				)
+				if err != nil {
+					continue
+				}
+				bmp.Pixels = nil
+				cached = glyph{region, bmp}
+			}
+			p.glyphs[key] = cached
+		}
+
+		b := cached.bitmap
+		if b.Width == 0 {
+			continue
+		}
+		p.batch = append(p.batch, gpu.GlyphInstance{
+			Bounds: rect(
+				o.X+g.X+b.BearingX/scale,
+				o.Y+line.AscentPx+g.Y-b.BearingY/scale,
+				float32(b.Width)/scale,
+				float32(b.Height)/scale,
+			),
+			Region: cached.region,
+			Color:  color(c.Color, alpha),
+		})
+	}
+	p.Scene.DrawGlyphs(p.batch...)
+}

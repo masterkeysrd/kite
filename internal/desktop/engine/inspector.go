@@ -1,0 +1,263 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/desktop/style"
+	"github.com/masterkeysrd/kite/devtools/inspector"
+	port "github.com/masterkeysrd/kite/internal/desktop"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
+)
+
+var _ inspector.Target = (*Engine)(nil)
+
+func (e *Engine) WriteProfile(w io.Writer) error {
+	if t := e.StopProfiling(); t != nil {
+		return t.WriteJSON(w)
+	}
+	_, err := io.WriteString(w, "[]")
+	return err
+}
+
+func inspectStyle(computed *style.Computed) map[string]string {
+	if computed == nil {
+		return nil
+	}
+	data, err := json.Marshal(computed)
+	if err != nil {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil
+	}
+	result := make(map[string]string, len(fields))
+	for key, value := range fields {
+		if len(value) > 0 && value[0] == '"' {
+			var text string
+			if json.Unmarshal(value, &text) == nil {
+				result[key] = text
+				continue
+			}
+		}
+		result[key] = string(value)
+	}
+	return result
+}
+
+func (e *Engine) InspectionBounds() map[dom.Node]geom.Rect {
+	bounds := e.inspectionLayoutBounds()
+	result := make(map[dom.Node]geom.Rect, len(bounds))
+	for n, r := range bounds {
+		if ro, ok := n.(render.Object); ok {
+			result[ro.LogicalNode()] = geom.Rect{
+				Origin: snapshotPoint(r.Origin),
+				Size:   snapshotSize(r.Size),
+			}
+		}
+	}
+	return result
+}
+
+func (e *Engine) inspectionLayoutBounds() map[layout.Node]layout.Rect {
+	rv := e.tree
+	bounds := make(map[layout.Node]layout.Rect)
+	e.computeAllBounds(rv.Fragment(), layout.Point{}, bounds)
+	for _, overlay := range rv.Overlays() {
+		e.computeAllBounds(overlay.Fragment(), overlay.Offset(), bounds)
+	}
+	return bounds
+}
+
+func (e *Engine) InspectionSnapshot() *inspector.InspectorPayload {
+	doc := e.Document()
+	rv := e.tree
+
+	boundsMap := e.inspectionLayoutBounds()
+
+	payload := &inspector.InspectorPayload{
+		DebugXRay: e.DebugXRay(),
+		DOM:       e.snapshotNode(doc, boundsMap),
+		Fragments: e.snapshotFragment(rv.Fragment(), layout.Point{X: 0, Y: 0}),
+	}
+
+	for overlayEl := range doc.Overlays() {
+		payload.Overlays = append(payload.Overlays, e.snapshotNode(overlayEl, boundsMap))
+	}
+
+	for _, overlayRO := range rv.Overlays() {
+		fragment := e.snapshotFragment(overlayRO.Fragment(), overlayRO.Offset())
+		payload.OverlayFrags = append(payload.OverlayFrags, fragment)
+	}
+
+	return payload
+}
+
+func fragmentName(f *layout.Fragment) string {
+	object, ok := f.Node.(render.Object)
+	if !ok {
+		return "Anonymous"
+	}
+	node, ok := object.EventTarget().(dom.Node)
+	if !ok {
+		return "Anonymous"
+	}
+	name := node.NodeName()
+	if element, ok := node.(dom.Element); ok {
+		if id := element.ID(); id != "" {
+			name += "#" + id
+		}
+	}
+	return name
+}
+
+func (e *Engine) snapshotFragment(
+	f *layout.Fragment,
+	offset layout.Point,
+) *inspector.FragmentSnapshot {
+	if f == nil {
+		return nil
+	}
+	s := &inspector.FragmentSnapshot{
+		Name:   fragmentName(f),
+		Offset: snapshotPoint(offset),
+		Size:   snapshotSize(f.Size),
+	}
+	if len(f.Text) > 0 {
+		for _, c := range f.Text {
+			s.Clusters = append(s.Clusters, inspector.ClusterSnapshot{
+				Text:       string(c.Bytes),
+				Width:      int(c.Advance),
+				BreakClass: formatBreakClass(c.BreakClass),
+			})
+		}
+	}
+	if f.BreakToken != nil {
+		s.BreakToken = &inspector.BreakTokenSnapshot{ChildIndex: f.BreakToken.ChildIndex}
+	}
+	for _, child := range f.Children {
+		s.Children = append(s.Children, e.snapshotFragment(child.Fragment, child.Offset))
+	}
+	return s
+}
+
+func (e *Engine) computeAllBounds(
+	frag *layout.Fragment,
+	origin layout.Point,
+	m map[layout.Node]layout.Rect,
+) {
+	if frag == nil {
+		return
+	}
+	rect := layout.Rect{Origin: origin, Size: frag.Size}
+	if frag.Node != nil {
+		if _, ok := m[frag.Node]; !ok {
+			m[frag.Node] = rect
+		} else {
+			existing := m[frag.Node]
+			left := min(existing.Origin.X, rect.Origin.X)
+			top := min(existing.Origin.Y, rect.Origin.Y)
+			right := max(existing.Origin.X+existing.Size.Width, rect.Origin.X+rect.Size.Width)
+			bottom := max(existing.Origin.Y+existing.Size.Height, rect.Origin.Y+rect.Size.Height)
+			m[frag.Node] = layout.Rect{
+				Origin: layout.Point{X: left, Y: top},
+				Size:   layout.Size{Width: right - left, Height: bottom - top},
+			}
+		}
+	}
+	for _, child := range frag.Children {
+		offset := child.Offset
+		childOrigin := layout.Point{X: origin.X + offset.X, Y: origin.Y + offset.Y}
+		e.computeAllBounds(child.Fragment, childOrigin, m)
+	}
+}
+
+func (e *Engine) snapshotNode(
+	n dom.Node,
+	boundsMap map[layout.Node]layout.Rect,
+) *inspector.NodeSnapshot {
+	s := &inspector.NodeSnapshot{
+		Kind:        n.Kind().String(),
+		Name:        n.NodeName(),
+		IsUA:        dom.IsUANode(n),
+		TextContent: n.TextContent(),
+	}
+	if el, ok := n.(dom.Element); ok {
+		s.ID = el.ID()
+		s.Class = el.Class()
+		s.ScrollX, s.ScrollY = el.Scroll()
+		if d, ok := el.(dom.Disableable); ok {
+			s.Disabled = d.IsDisabled()
+		}
+	}
+	if n.Kind() == dom.KindText {
+		if tn, ok := n.(dom.TextNode); ok {
+			s.Text = tn.Data()
+		}
+	}
+	if ro := e.pipeline.RenderObject(n); ro != nil {
+		c, _ := ro.Computed().(*style.Computed)
+		s.Computed = inspectStyle(c)
+		if rect, ok := boundsMap[ro]; ok {
+			s.Rect = geom.Rect{Origin: snapshotPoint(rect.Origin), Size: snapshotSize(rect.Size)}
+		}
+		if frag := ro.Fragment(); frag != nil {
+			s.Fragment = e.snapshotFragment(frag, boundsMap[ro].Origin)
+		}
+	}
+	for child := range internaldom.LayoutChildren(n) {
+		s.Children = append(s.Children, e.snapshotNode(child, boundsMap))
+	}
+	return s
+}
+
+func formatBreakClass(c layout.BreakClass) string {
+	switch c {
+	case layout.BreakNone:
+		return "None"
+	case layout.BreakSoft:
+		return "Soft"
+	case layout.BreakMandatory:
+		return "Mandatory"
+	case layout.BreakAnywhere:
+		return "Anywhere"
+	default:
+		return "Unknown"
+	}
+}
+
+func snapshotPoint(p layout.Point) geom.Point {
+	return geom.Point{X: port.UnitToPx(p.X), Y: port.UnitToPx(p.Y)}
+}
+
+func snapshotSize(s layout.Size) geom.Size {
+	return geom.Size{Width: port.UnitToPx(s.Width), Height: port.UnitToPx(s.Height)}
+}
+
+func (e *Engine) InspectionLookup() func(any) (string, any) {
+	bounds := e.InspectionBounds()
+	return func(value any) (string, any) {
+		n, ok := value.(dom.Node)
+		if !ok {
+			return "", nil
+		}
+		r, ok := bounds[n]
+		if !ok {
+			return "", nil
+		}
+		var id string
+		if el, ok := n.(dom.Element); ok {
+			id = el.ID()
+		}
+		key := fmt.Sprintf("%s:%s:%s:%g,%g",
+			n.Kind().String(), n.NodeName(), id, r.Origin.X, r.Origin.Y,
+		)
+		return key, r
+	}
+}
