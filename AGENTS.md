@@ -115,7 +115,9 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Preferred color scheme detection, media queries & repaint regression** | `backend/uv/caps.go`, `backend/wasm/services_js.go`, `backend/wasm/color_scheme_js_test.go`, `style/style.go`, `tests/regressions/color_scheme_test.go` |
 | **TUI styled-element trait, computed-style lookup, property declarations & pseudo-states** | `style/style.go`, `style/color.go` |
 | **Computed style (post-resolver values)** | `style/computed.go` |
-| **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |
+| **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/resolver_test.go`, `internal/styler/cascade.go`, `internal/tui/style_spec.go` (ADR-010, ADR-035) |
+| **TUI cascade, cursor inheritance, media rules and scrollbar defaults** | `internal/tui/style_spec.go`, `internal/tui/style_spec_test.go` |
+| **Stylesheet validation and style merging** | `style/sheet.go`, `style/sheet_test.go`, `style/style.go`, `style/style_test.go` |
 | **Border fluent API & metadata** | `style/border.go` |
 | **Grid style properties and aliases** | `style/grid.go` |
 | **Subprocess suspension and TTY hand-off** | `engine/terminal.go`, `engine/exec_test.go`, `backend/uv/backend.go`, `backend/uv/console.go`, `backend/uv/console_unix.go`, `backend/uv/console_windows.go`, `backend/uv/console_other.go` |
@@ -152,8 +154,10 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Modal Dialogs** | `element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
-| **Engine frame loop** | `engine/engine.go` |
-| **Animation scheduling, tweens and element styles** | `engine/animation_test.go`, `animation/animation.go`, `animation/play.go`, `style/interpolate.go`, `style/interpolate_test.go`, `element/animate.go`, `element/animate_test.go` |
+| **Frame loop and delegated frame runners** | `internal/engine/frameloop/doc.go`, `internal/engine/frameloop/loop.go`, `internal/engine/frameloop/loop_test.go`, `engine/engine.go` |
+| **Layout frame runner and TUI presenter** | `internal/engine/doc.go`, `internal/engine/pipeline.go`, `internal/engine/sync.go`, `engine/pipeline.go`, `engine/pipeline_test.go` |
+| **Shared frame tracing** | `internal/trace/doc.go`, `internal/trace/trace.go`, `internal/trace/trace_test.go` |
+| **Animation scheduling, tweens and element styles** | `engine/engine_test.go`, `animation/animation.go`, `animation/play.go`, `style/interpolate.go`, `style/interpolate_test.go`, `element/animate.go`, `element/animate_test.go` |
 | **Selection-based cursor resolution and per-frame overrides** | `engine/cursor.go` |
 | **Scheduler (Background, Spawn & Tasks)** | `engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `promise/promise.go` |
@@ -176,7 +180,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Key codes, `BaseCode`, & modifiers** | `key/key.go`, `key/mod.go` |
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
-| **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `devtools/server_test.go`, `tests/regressions/devtools_test.go` |
+| **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `engine/inspector.go`, `devtools/server_test.go`, `tests/regressions/devtools_test.go` |
 | **DevTools browser launch and cancellation** | `devtools/browser.go`, `devtools/browser_unix.go`, `devtools/browser_nonunix.go` |
 | **DevTools web inspector UI** | `devtools/ui/src/app.tsx`, `devtools/ui/src/app.css`, `devtools/ui/src/components/` (DOM and fragment trees, selected geometry, profiler), `devtools/ui/tests/browser-regressions.mjs` |
 | **Headless test environment, text queries & screen assertions** | `testenv/testenv.go`, `testenv/queries.go`, `testenv/assertions.go`, `testenv/screen_assertions.go` |
