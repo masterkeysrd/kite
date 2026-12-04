@@ -1,0 +1,194 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+type sample struct {
+	at                  time.Time
+	cpu, rss, footprint uint64
+}
+type sampler func(int) (sample, error)
+type metrics map[string]*float64
+type result struct {
+	Metrics metrics       `json:"metrics"`
+	Window  []int64       `json:"window_unix_ns,omitempty"`
+	Elapsed time.Duration `json:"elapsed_ns,omitempty"`
+	CPU     uint64        `json:"cpu_ns"`
+	Marks   []int64       `json:"frame_marks_unix_ns"`
+}
+
+func frameStats(r *result) error {
+	if r.Marks == nil {
+		return errors.New("expected JSON array of frame timestamps")
+	}
+	var previous, count int64
+	var gaps []int64
+	for _, t := range r.Marks {
+		if t <= 0 || t < previous {
+			return errors.New("invalid or unordered frame timestamp")
+		}
+		if t >= r.Window[0] && t < r.Window[1] {
+			if count > 0 {
+				gaps = append(gaps, t-previous)
+			}
+			count++
+		}
+		previous = t
+	}
+	r.Metrics["frames"] = new(float64(count))
+	r.Metrics["fps"] = new(float64(count) / r.Elapsed.Seconds())
+	r.Metrics["p99_ms"] = nil
+	if len(gaps) > 0 {
+		slices.Sort(gaps)
+		r.Metrics["p99_ms"] = new(float64(gaps[(99*len(gaps)-1)/100]) / 1e6)
+	}
+	return nil
+}
+
+func watchReady(rd io.Reader, ready chan<- time.Time) {
+	defer close(ready)
+	scan := bufio.NewScanner(rd)
+	for scan.Scan() {
+		if scan.Text() == "READY" {
+			ready <- time.Now()
+			io.Copy(io.Discard, rd)
+			return
+		}
+	}
+}
+
+func liveUntil(ctx context.Context, done <-chan struct{}, t time.Time) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-done:
+		return errors.New("child exited before measurement ended")
+	case <-time.After(time.Until(t)):
+		return nil
+	}
+}
+
+func measure(ctx context.Context, bin, scenario string, duration, warmup, timeout time.Duration, read sampler) (result, error) {
+	var r result
+	dir, err := os.MkdirTemp("", "kite-bench-*")
+	if err != nil {
+		return r, err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "frames.json")
+	lifetime := warmup + duration + time.Second
+	if scenario == "startup" {
+		lifetime = timeout
+	}
+	args := []string{"-scenario", scenario, "-out", path, "-duration", lifetime.String()}
+	if scenario == "scroll" {
+		args = append(args, "-autoscroll")
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.Stderr = os.Stderr
+	rd, wr, err := os.Pipe()
+	if err != nil {
+		return r, err
+	}
+	defer rd.Close()
+	cmd.Stdout = wr
+	ready := make(chan time.Time, 1)
+	go watchReady(rd, ready)
+	launch := time.Now()
+	err = cmd.Start()
+	wr.Close()
+	if err != nil {
+		return r, err
+	}
+	done := make(chan struct{})
+	var waitErr error
+	go func() { waitErr = cmd.Wait(); close(done) }()
+	defer func() { cmd.Process.Kill(); <-done }()
+	var stamp time.Time
+	select {
+	case <-ctx.Done():
+		return r, ctx.Err()
+	case <-time.After(timeout):
+		return r, errors.New("timed out waiting for READY")
+	case stamp = <-ready:
+		if stamp.IsZero() {
+			return r, errors.New("stdout ended before READY")
+		}
+	}
+	r.Metrics = metrics{"ready_ms": new(float64(stamp.Sub(launch)) / 1e6)}
+	if scenario != "startup" {
+		if err := liveUntil(ctx, done, stamp.Add(warmup)); err != nil {
+			return r, err
+		}
+		start, err := read(cmd.Process.Pid)
+		if err != nil {
+			return r, err
+		}
+		end := start
+		rss, foot := start.rss, start.footprint
+		for end.at.Sub(start.at) < duration {
+			next := end.at.Add(100 * time.Millisecond)
+			if stop := start.at.Add(duration); next.After(stop) {
+				next = stop
+			}
+			if err := liveUntil(ctx, done, next); err != nil {
+				return r, err
+			}
+			end, err = read(cmd.Process.Pid)
+			if err != nil {
+				return r, err
+			}
+			rss = max(rss, end.rss)
+			foot = max(foot, end.footprint)
+		}
+		select {
+		case <-done:
+			return r, errors.New("child exited before final sample")
+		default:
+		}
+		r.Elapsed = end.at.Sub(start.at)
+		r.Window = []int64{start.at.UnixNano(), end.at.UnixNano()}
+		if drift := time.Duration(r.Window[1]-r.Window[0]) - r.Elapsed; drift.Abs() > 5*time.Millisecond || end.cpu < start.cpu {
+			return r, errors.New("sampling clocks changed during measurement")
+		}
+		r.CPU = end.cpu - start.cpu
+		r.Metrics["cpu_pct"] = new(100 * float64(r.CPU) / float64(r.Elapsed))
+		r.Metrics["sampled_peak_rss_bytes"] = new(float64(rss))
+		r.Metrics["sampled_peak_footprint_bytes"] = new(float64(foot))
+	}
+	select {
+	case <-ctx.Done():
+		return r, ctx.Err()
+	case <-time.After(time.Until(stamp.Add(lifetime).Add(timeout))):
+		return r, errors.New("timed out waiting for child exit")
+	case <-done:
+	}
+	if waitErr != nil {
+		return r, fmt.Errorf("child: %w", waitErr)
+	}
+	r.Metrics["lifetime_peak_rss_bytes"] = new(float64(peakRSS(cmd.ProcessState)))
+	if scenario != "startup" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return r, err
+		}
+		if err = json.Unmarshal(data, &r.Marks); err != nil {
+			return r, err
+		}
+		if err = frameStats(&r); err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}

@@ -1,4 +1,21 @@
-# Station overview: Chrome reference
+# Station overview
+
+## Profile Go memory in the native dashboard
+
+From the repository root, run `go run ./examples/desktop/dashboard -pprof-port 6060` and leave the window open. The example serves only heap and allocation profiles on loopback; no listener is started by default.
+
+In another terminal:
+
+```sh
+go tool pprof -top -inuse_space 'http://127.0.0.1:6060/debug/pprof/heap?gc=1'
+go tool pprof -proto -output=scroll-allocs.pb.gz 'http://127.0.0.1:6060/debug/pprof/allocs?seconds=10'
+go tool pprof -top -alloc_objects scroll-allocs.pb.gz
+go tool pprof -top -alloc_space scroll-allocs.pb.gz
+```
+
+The first command shows sampled **retained Go heap bytes after GC**. Scroll during the second command's ten-second window; the last two commands rank **allocated objects** and **allocated bytes** during that interval, including allocations that were freed. For a retention comparison, save a heap snapshot before and after scrolling with `go tool pprof -proto -output=before.pb.gz 'http://127.0.0.1:6060/debug/pprof/heap?gc=1'` (change the second filename to `after.pb.gz`), then run `go tool pprof -top -inuse_space -base before.pb.gz after.pb.gz`. Use `vmmap` or Instruments for Metal, Cocoa, and total physical footprint; those figures cannot be derived from a Go heap profile.
+
+## Chrome reference
 
 Open `index.html` directly in Chrome; keep `dashboard.css` and `badge.png` beside it. No server, JavaScript, or external assets are needed.
 

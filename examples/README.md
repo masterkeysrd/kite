@@ -1,6 +1,6 @@
 # 🚀 Kite Examples
 
-Explore the [terminal examples](term/) and [desktop examples](desktop/).
+Explore the [terminal examples](term/), [desktop examples](desktop/), and [native performance harness](bench/).
 
 ## 🏃 Running Examples
 
