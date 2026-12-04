@@ -760,8 +760,8 @@ func hitTestFragment(frag *layout.Fragment, p layout.Point) render.Object {
 	var scrollX, scrollY layout.Unit
 	if frag.Node != nil {
 		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
-			s := frag.Node.Style()
-			if isScrollable(s.OverflowX) || isScrollable(s.OverflowY) {
+			s := frag.Node.LayoutStyle()
+			if s.OverflowX.IsScrollable() || s.OverflowY.IsScrollable() {
 				rawX, rawY := el.Scroll()
 				maxSX, maxSY := layout.MaxScroll(frag)
 				scrollX = layout.Unit(max(0, min(rawX, int(maxSX))))

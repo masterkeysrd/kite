@@ -6,59 +6,57 @@ import (
 	"slices"
 	"sort"
 	"sync"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // flexGeometry provides logical axis helpers.
 type flexGeometry struct {
-	direction style.FlexDirection
+	direction FlexDirection
 }
 
 func (g flexGeometry) MainSize(s Size) Unit {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return s.Height
 	}
 	return s.Width
 }
 
 func (g flexGeometry) CrossSize(s Size) Unit {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return s.Width
 	}
 	return s.Height
 }
 
 func (g flexGeometry) MakeSize(main, cross Unit) Size {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return Size{Width: cross, Height: main}
 	}
 	return Size{Width: main, Height: cross}
 }
 
 func (g flexGeometry) MainAxis(p Point) Unit {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return p.Y
 	}
 	return p.X
 }
 
 func (g flexGeometry) CrossAxis(p Point) Unit {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return p.X
 	}
 	return p.Y
 }
 
 func (g flexGeometry) MakePoint(main, cross Unit) Point {
-	if g.direction == style.FlexColumn || g.direction == style.FlexColumnReverse {
+	if g.direction == FlexColumn || g.direction == FlexColumnReverse {
 		return Point{X: cross, Y: main}
 	}
 	return Point{X: main, Y: cross}
 }
 
-// FlexItem represents a transient layout state for a flex child.
-type FlexItem struct {
+// flexLayoutItem represents a transient layout state for a flex child.
+type flexLayoutItem struct {
 	Node Node
 
 	// Flex base size (initial main size before growing/shrinking).
@@ -87,17 +85,17 @@ type FlexItem struct {
 	Fragment *Fragment
 
 	// AlignSelf override for this item.
-	AlignSelf style.Align
+	AlignSelf Align
 
 	// Physical offset relative to container content box.
 	Offset Point
 }
 
-func (item *FlexItem) shrinkWeight() int64 { return int64(item.Shrink) * int64(item.BaseSize) }
+func (item *flexLayoutItem) shrinkWeight() int64 { return int64(item.Shrink) * int64(item.BaseSize) }
 
 // FlexLine represents a group of flex items that fit on a single line.
 type FlexLine struct {
-	Items     []*FlexItem
+	Items     []*flexLayoutItem
 	MainSize  Unit
 	CrossSize Unit
 }
@@ -105,7 +103,7 @@ type FlexLine struct {
 var flexBuilderPool = sync.Pool{
 	New: func() any {
 		return &FlexLineBuilder{
-			items: make([]*FlexItem, 0, 16),
+			items: make([]*flexLayoutItem, 0, 16),
 			lines: make([]*FlexLine, 0, 4),
 		}
 	},
@@ -142,7 +140,7 @@ type FlexLineBuilder struct {
 	geom     flexGeometry
 	mainGap  Unit
 	crossGap Unit
-	items    []*FlexItem
+	items    []*flexLayoutItem
 	lines    []*FlexLine
 }
 
@@ -159,7 +157,7 @@ func (b *FlexLineBuilder) AddItem(node Node, baseSize, minSize, maxSize Unit, gr
 		hypothetical = maxSize
 	}
 
-	b.items = append(b.items, &FlexItem{
+	b.items = append(b.items, &flexLayoutItem{
 		Node:                 node,
 		BaseSize:             baseSize,
 		HypotheticalMainSize: hypothetical,
@@ -333,35 +331,35 @@ func (b *FlexLineBuilder) Lines() []*FlexLine {
 }
 
 // AlignLine handles main-axis alignment (justify-content) for a single line.
-func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justifyContent style.Justify, isReverse bool) {
+func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justifyContent Justify, isReverse bool) {
 	line := b.lines[lineIndex]
 	remainingMain := containerMainSize - line.MainSize
 	var startMainOffset Unit
 	var itemSpacing = b.mainGap
 
 	switch justifyContent {
-	case style.JustifyStart:
+	case JustifyStart:
 		if isReverse {
 			startMainOffset = remainingMain
 		} else {
 			startMainOffset = 0
 		}
-	case style.JustifyEnd:
+	case JustifyEnd:
 		if isReverse {
 			startMainOffset = 0
 		} else {
 			startMainOffset = remainingMain
 		}
-	case style.JustifyCenter:
+	case JustifyCenter:
 		startMainOffset = remainingMain / 2
-	case style.JustifyBetween:
+	case JustifyBetween:
 		if remainingMain < 0 {
 			startMainOffset = 0
 			itemSpacing = b.mainGap
 		} else if len(line.Items) > 1 {
 			itemSpacing = b.mainGap + remainingMain/Unit(len(line.Items)-1)
 		}
-	case style.JustifyAround:
+	case JustifyAround:
 		if remainingMain < 0 {
 			startMainOffset = 0
 			itemSpacing = b.mainGap
@@ -369,7 +367,7 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justi
 			itemSpacing = b.mainGap + remainingMain/Unit(len(line.Items))
 			startMainOffset = (itemSpacing - b.mainGap) / 2
 		}
-	case style.JustifyEvenly:
+	case JustifyEvenly:
 		if remainingMain < 0 {
 			startMainOffset = 0
 			itemSpacing = b.mainGap
@@ -381,18 +379,18 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justi
 
 	currentMainOffset := startMainOffset
 	for i, item := range line.Items {
-		childStyle := item.Node.Style()
-		childMargin := edges(childStyle.Margin)
+		childStyle := item.Node.LayoutStyle()
+		childMargin := childStyle.Margin
 
 		// Add the "before" margin on the main axis.
-		if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+		if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 			currentMainOffset += childMargin.Left
 		} else {
 			currentMainOffset += childMargin.Top
 		}
 
 		// Store main-axis offset in item.Offset
-		if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+		if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 			item.Offset.X = currentMainOffset
 		} else {
 			item.Offset.Y = currentMainOffset
@@ -401,7 +399,7 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justi
 		currentMainOffset += b.geom.MainSize(item.Fragment.Size)
 
 		// Add the "after" margin on the main axis.
-		if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+		if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 			currentMainOffset += childMargin.Right
 		} else {
 			currentMainOffset += childMargin.Bottom
@@ -414,7 +412,7 @@ func (b *FlexLineBuilder) AlignLine(lineIndex int, containerMainSize Unit, justi
 }
 
 // AlignCrossAxis handles cross-axis alignment (align-content and align-items).
-func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent style.Align, alignItems style.Align) {
+func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent Align, alignItems Align) {
 	// 1. Calculate totalSumLineCross
 	var totalSumLineCross Unit
 	for i, line := range b.lines {
@@ -430,25 +428,25 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent s
 
 	if extraCross > 0 && len(b.lines) > 0 {
 		switch alignContent {
-		case style.AlignStretch:
+		case AlignStretch:
 			perLineExtra := extraCross / Unit(len(b.lines))
 			for _, line := range b.lines {
 				line.CrossSize += perLineExtra
 			}
-		case style.AlignCenter:
+		case AlignCenter:
 			currentCrossOffset = extraCross / 2
-		case style.AlignEnd:
+		case AlignEnd:
 			currentCrossOffset = extraCross
 		}
 	}
 
 	for _, line := range b.lines {
 		for _, item := range line.Items {
-			childMargin := edges(item.Node.Style().Margin)
+			childMargin := item.Node.LayoutStyle().Margin
 
 			// align-items math
 			itemAvailableCross := line.CrossSize
-			if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+			if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 				itemAvailableCross -= childMargin.Top + childMargin.Bottom
 			} else {
 				itemAvailableCross -= childMargin.Left + childMargin.Right
@@ -457,25 +455,25 @@ func (b *FlexLineBuilder) AlignCrossAxis(containerCrossSize Unit, alignContent s
 			itemActualCross := b.geom.CrossSize(item.Fragment.Size)
 			var crossOffset Unit
 			switch item.AlignSelf {
-			case style.AlignStart:
+			case AlignStart:
 				crossOffset = 0
-			case style.AlignEnd:
+			case AlignEnd:
 				crossOffset = itemAvailableCross - itemActualCross
-			case style.AlignCenter:
+			case AlignCenter:
 				crossOffset = (itemAvailableCross - itemActualCross) / 2
-			case style.AlignStretch:
+			case AlignStretch:
 				crossOffset = 0
 			}
 
 			// Add the "before" margin on the cross axis.
-			if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+			if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 				crossOffset += childMargin.Top
 			} else {
 				crossOffset += childMargin.Left
 			}
 
 			// Store cross-axis offset in item.Offset
-			if b.geom.direction == style.FlexRow || b.geom.direction == style.FlexRowReverse {
+			if b.geom.direction == FlexRow || b.geom.direction == FlexRowReverse {
 				item.Offset.Y = currentCrossOffset + crossOffset
 			} else {
 				item.Offset.X = currentCrossOffset + crossOffset

@@ -1,9 +1,5 @@
 package layout
 
-import (
-	"github.com/masterkeysrd/kite/style"
-)
-
 // BlockAlgorithm implements the Block formatting context layout.
 // It stacks children vertically (in the block-flow direction) and calculates
 // its own intrinsic size based on the accumulated height of its children.
@@ -17,14 +13,14 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	}
 	defer ctx.Begin("Layout(Block)")()
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 
 	// 1. Initial Scrollbar Decision
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
 
 	frag, contentHeight := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
-	// 2. Check for Auto Scrollbars
+	// 2. Check for Auto() Scrollbars
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
@@ -34,8 +30,8 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 		contentWidth = max(contentWidth, child.Offset.X+child.Fragment.Size.Width-decor.Insets.Left)
 	}
 
-	needY := !hasScrollbarY && comp.Scrollbar.Y.UnwrapOr(false) && comp.OverflowY == style.OverflowAuto && contentHeight > viewport.Height
-	needX := !hasScrollbarX && comp.Scrollbar.X.UnwrapOr(false) && comp.OverflowX == style.OverflowAuto && contentWidth > viewport.Width
+	needY := !hasScrollbarY && comp.AutoScrollbarY && contentHeight > viewport.Height
+	needX := !hasScrollbarX && comp.AutoScrollbarX && contentWidth > viewport.Width
 
 	if needY || needX {
 		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
@@ -46,36 +42,36 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 }
 
 func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, Unit) {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	// 2. Intrinsic Sizing: If inline size is not fixed, use ComputeMinMaxSizes.
 	var minMax MinMaxSizes
-	if !space.IsFixedInlineSize || comp.Width.Kind() == style.KindMaxContent {
+	if !space.IsFixedInlineSize || comp.Width.Kind() == KindMaxContent {
 		minMax = a.ComputeMinMaxSizes(ctx, node)
 	}
 
 	// Resolve the resolved inline size (width).
 	var resolvedInlineSize Unit
-	if space.IsFixedInlineSize && comp.Width.Kind() != style.KindMaxContent {
+	if space.IsFixedInlineSize && comp.Width.Kind() != KindMaxContent {
 		resolvedInlineSize = space.AvailableSize.Width
 	} else {
 		switch comp.Width.Kind() {
-		case style.KindPercent:
+		case KindPercent:
 			resolvedInlineSize = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
-		case style.KindCells:
-			resolvedInlineSize = Unit(comp.Width.CellsValue())
-		case style.KindAuto:
+		case KindLength:
+			resolvedInlineSize = comp.Width.LengthValue()
+		case KindAuto:
 			// Block elements stretch to available width by default if not a shrink-wrap case.
-			if comp.Display == style.DisplayBlock || comp.Display == style.DisplayFlex {
+			if comp.Display == DisplayBlock || comp.Display == DisplayFlex {
 				resolvedInlineSize = space.AvailableSize.Width
 			} else {
 				resolvedInlineSize = min(minMax.Max, space.AvailableSize.Width)
 			}
-		case style.KindContent:
+		case KindContent:
 			// Content (shrink-wrap, capped at available width).
 			resolvedInlineSize = min(minMax.Max, space.AvailableSize.Width)
-		case style.KindMaxContent:
+		case KindMaxContent:
 			// Unconstrained max-content width: the element grows as wide as its
 			// content requires, regardless of the available space. Used by UA inner
 			// elements that must overflow a clip container for programmatic scroll.
@@ -132,7 +128,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 		}
 
 		items := inlineBuilder.items
-		blockStyle := node.Style()
+		blockStyle := node.LayoutStyle()
 		breaker := AcquireLineBreaker(items, contentWidth, blockStyle.TextAlign, blockStyle.AlignItems, blockStyle.TextOverflow)
 		linesEmitted := 0
 		for {
@@ -167,7 +163,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 	}
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
-		if child.Style().Display == style.DisplayNone {
+		if child.LayoutStyle().Display == DisplayNone {
 			continue
 		}
 
@@ -183,7 +179,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 		processInlines()
 
 		// Standard Block Child Layout
-		childMargin := edges(child.Style().Margin)
+		childMargin := child.LayoutStyle().Margin
 
 		// 5. Constraint Generation: delegate to BuildChildSpace (ADR-018).
 		// Adjust container height for the space already consumed by previous children.
@@ -225,9 +221,9 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 	} else {
 		var resolvedHeight Unit
 		switch comp.Height.Kind() {
-		case style.KindCells:
-			resolvedHeight = Unit(comp.Height.CellsValue())
-		case style.KindPercent:
+		case KindLength:
+			resolvedHeight = comp.Height.LengthValue()
+		case KindPercent:
 			if space.ContainerSpace.Height < InfiniteBlockSize {
 				resolvedHeight = space.ContainerSpace.Height.Percent(comp.Height.PercentValue())
 			} else {
@@ -252,15 +248,15 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 	}
 	defer ctx.Begin("Layout(Block):ComputeMinMaxSizes")()
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	var result MinMaxSizes
 
 	// If width is explicitly set, min and max are that width.
-	if comp.Width.Kind() == style.KindCells {
-		val := Unit(comp.Width.CellsValue())
+	if comp.Width.Kind() == KindLength {
+		val := comp.Width.LengthValue()
 		result = MinMaxSizes{Min: val, Max: val}
 		node.SetCachedMinMaxSizes(ctx.metrics(), result)
 		return result
@@ -301,7 +297,7 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 	}
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
-		if child.Style().Display == style.DisplayNone {
+		if child.LayoutStyle().Display == DisplayNone {
 			continue
 		}
 
@@ -315,7 +311,7 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 
 		processInlines()
 
-		childMargin := edges(child.Style().Margin)
+		childMargin := child.LayoutStyle().Margin
 		childMinMax := IntrinsicMinMaxSizes(ctx, child)
 
 		childMinMax = childMinMax.Add(childMargin.Left + childMargin.Right)

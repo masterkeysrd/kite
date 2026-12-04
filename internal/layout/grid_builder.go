@@ -2,8 +2,6 @@ package layout
 
 import (
 	"sync"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // gridItem tracks a node's resolved placement in the grid matrix.
@@ -51,14 +49,14 @@ type GridBuilder struct {
 	maxCol   int
 	maxRow   int
 
-	colTemplate []style.GridTrackSize
-	rowTemplate []style.GridTrackSize
+	colTemplate []GridTrackSize
+	rowTemplate []GridTrackSize
 }
 
 // Init initializes the GridBuilder for the given node and space.
 // This allows for stack allocation or reuse.
 func (b *GridBuilder) Init(node Node, space ConstraintSpace) {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	b.node = node
 	b.space = space
 	b.colTemplate = comp.GridTemplateColumns
@@ -103,7 +101,7 @@ func NewGridBuilder(node Node, space ConstraintSpace) *GridBuilder {
 }
 
 // ResolveTrackSizes resolves fixed and percentage track sizes against the available space.
-func ResolveTrackSizes(templates []style.GridTrackSize, available Unit, gap Unit) []Unit {
+func ResolveTrackSizes(templates []GridTrackSize, available Unit, gap Unit) []Unit {
 	if len(templates) == 0 {
 		return nil
 	}
@@ -115,9 +113,9 @@ func ResolveTrackSizes(templates []style.GridTrackSize, available Unit, gap Unit
 
 	for i, t := range templates {
 		switch t.Kind() {
-		case style.KindCells:
-			resolved[i] = Unit(t.CellsValue())
-		case style.KindPercent:
+		case KindLength:
+			resolved[i] = t.LengthValue()
+		case KindPercent:
 			if available < InfiniteBlockSize {
 				resolved[i] = contentAvailable.Percent(t.PercentValue())
 			} else {
@@ -133,7 +131,7 @@ func ResolveTrackSizes(templates []style.GridTrackSize, available Unit, gap Unit
 func (b *GridBuilder) PlaceItems() {
 	// Pass 1: Fully explicit (both row and col defined)
 	for child := b.node.FirstLayoutChild(); child != nil; child = b.node.NextLayoutSibling(child) {
-		comp := child.Style()
+		comp := child.LayoutStyle()
 		startCol, colSpan := resolvePlacement(comp.GridColumn)
 		startRow, rowSpan := resolvePlacement(comp.GridRow)
 
@@ -230,7 +228,7 @@ func (b *GridBuilder) placeItem(node Node, colStart, colSpan, rowStart, rowSpan 
 	}
 }
 
-func resolvePlacement(p style.GridPlacement) (start, span int) {
+func resolvePlacement(p GridPlacement) (start, span int) {
 	if p.Start != 0 && p.End != 0 {
 		start = p.Start - 1
 		span = p.End - p.Start
@@ -257,7 +255,7 @@ func resolvePlacement(p style.GridPlacement) (start, span int) {
 }
 
 func (b *GridBuilder) resolveAndPlaceImplicit(node Node, cursorCol, cursorRow *int) {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	startCol, colSpan := resolvePlacement(comp.GridColumn)
 	startRow, rowSpan := resolvePlacement(comp.GridRow)
 

@@ -3,8 +3,6 @@ package layout
 import (
 	"math"
 	"slices"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // InfiniteBlockSize is the height used when probing a node's intrinsic block
@@ -40,6 +38,7 @@ type Fragment struct {
 	HasScrollbarX bool
 	// HasScrollbarY indicates that a vertical scrollbar was reserved during layout.
 	HasScrollbarY bool
+	IsLineBox     bool
 }
 
 // BreakToken represents the state needed to resume layout of a node in a new
@@ -116,9 +115,9 @@ type ResolvedDecorations struct {
 // ResolveDecorations computes the decoration sizes for a node based on its style
 // and whether scrollbars have been requested/forced by the layout algorithm.
 func (m LayoutMetrics) ResolveDecorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
-	s := node.Style()
-	bw := edges(s.Border.Widths())
-	p := edges(s.Padding)
+	s := node.LayoutStyle()
+	bw := s.BorderWidth
+	p := s.Padding
 
 	res := ResolvedDecorations{
 		Insets: Edges{
@@ -143,11 +142,8 @@ func (m LayoutMetrics) ResolveDecorations(node Node, scrollX, scrollY bool) Reso
 
 // ShouldReserveScrollbar returns true if space for a scrollbar must be reserved
 // regardless of content size (i.e. style is OverflowScroll).
-func ShouldReserveScrollbar(s *style.Computed) (x, y bool) {
-	sb := s.Scrollbar
-	x = sb.X.UnwrapOr(false) && s.OverflowX == style.OverflowScroll
-	y = sb.Y.UnwrapOr(false) && s.OverflowY == style.OverflowScroll
-	return x, y
+func ShouldReserveScrollbar(s *Style) (x, y bool) {
+	return s.ReserveScrollbarX, s.ReserveScrollbarY
 }
 
 // ViewportSize returns the available content area for a fragment of the given
@@ -226,26 +222,26 @@ func GetAlgorithm(node Node) Algorithm {
 	if _, ok := node.(OverlayLever); ok {
 		return overlayAlgo
 	}
-	comp := node.Style()
-	if comp.Display == style.DisplayNone {
+	comp := node.LayoutStyle()
+	if comp.Display == DisplayNone {
 		return noneAlgo
 	}
 
 	switch comp.Display {
-	case style.DisplayFlex, style.DisplayInlineFlex:
+	case DisplayFlex, DisplayInlineFlex:
 		return flexAlgo
-	case style.DisplayGrid:
+	case DisplayGrid:
 		return gridAlgo
-	case style.DisplayTable:
+	case DisplayTable:
 		return tableAlgo
-	case style.DisplayTableHeaderGroup, style.DisplayTableRowGroup, style.DisplayTableFooterGroup:
+	case DisplayTableHeaderGroup, DisplayTableRowGroup, DisplayTableFooterGroup:
 		return tableSectionAlgo
-	case style.DisplayTableRow:
+	case DisplayTableRow:
 		return tableRowAlgo
-	case style.DisplayTableCell:
+	case DisplayTableCell:
 		// Cells just act as BFCs with rigid constraints passed by the row.
 		return blockAlgo
-	case style.DisplayListItem:
+	case DisplayListItem:
 		return listAlgo
 	default:
 		return blockAlgo
@@ -382,14 +378,14 @@ func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 	newClip := currentClip
 	var scrollX, scrollY Unit
 
-	if f.Node != nil && f.Node.Style() != nil {
-		s := f.Node.Style()
-		clipX := s.OverflowX != style.OverflowVisible
-		clipY := s.OverflowY != style.OverflowVisible
+	if f.Node != nil && f.Node.LayoutStyle() != nil {
+		s := f.Node.LayoutStyle()
+		clipX := s.OverflowX != OverflowVisible
+		clipY := s.OverflowY != OverflowVisible
 
 		if clipX || clipY {
-			bw := edges(s.Border.Widths())
-			pad := edges(s.Padding)
+			bw := s.BorderWidth
+			pad := s.Padding
 			insetLeft := bw.Left + pad.Left
 			insetTop := bw.Top + pad.Top
 			insetRight := bw.Right + pad.Right
@@ -417,8 +413,8 @@ func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 		// 3. Compute scroll translation if this is a scroll container.
 		// overflow:clip is included: it creates a clip boundary and supports
 		// programmatic scroll offsets even without scrollbars.
-		isScrollX := s.OverflowX == style.OverflowScroll || s.OverflowX == style.OverflowAuto || s.OverflowX == style.OverflowHidden || s.OverflowX == style.OverflowClip
-		isScrollY := s.OverflowY == style.OverflowScroll || s.OverflowY == style.OverflowAuto || s.OverflowY == style.OverflowHidden || s.OverflowY == style.OverflowClip
+		isScrollX := s.OverflowX == OverflowScroll || s.OverflowX == OverflowAuto || s.OverflowX == OverflowHidden || s.OverflowX == OverflowClip
+		isScrollY := s.OverflowY == OverflowScroll || s.OverflowY == OverflowAuto || s.OverflowY == OverflowHidden || s.OverflowY == OverflowClip
 
 		if (isScrollX || isScrollY) && f.Node.LogicalNode() != nil {
 			if el, ok := f.Node.LogicalNode().(scrollableElement); ok {
@@ -438,7 +434,7 @@ func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 // MaxScroll calculates the maximum horizontal and vertical scroll offsets
 // for a fragment, clamped to its content extent.
 func MaxScroll(frag *Fragment) (x, y Unit) {
-	if frag == nil || frag.Node == nil || frag.Node.Style() == nil {
+	if frag == nil || frag.Node == nil || frag.Node.LayoutStyle() == nil {
 		return 0, 0
 	}
 
@@ -467,8 +463,8 @@ func MaxScroll(frag *Fragment) (x, y Unit) {
 	}
 	if isCursorProvider && extentW >= viewport.Width {
 		canWrap := false
-		if comp := frag.Node.Style(); comp != nil {
-			canWrap = comp.WhiteSpace == style.WhiteSpaceNormal || comp.WhiteSpace == style.WhiteSpacePreWrap
+		if comp := frag.Node.LayoutStyle(); comp != nil {
+			canWrap = comp.WhiteSpace == WhiteSpaceNormal || comp.WhiteSpace == WhiteSpacePreWrap
 		}
 		if !canWrap || extentW > viewport.Width {
 			maxSX += frag.layoutMetrics().CaretWidth

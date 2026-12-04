@@ -1,10 +1,11 @@
 package regressions
 
 import (
+	"github.com/masterkeysrd/kite/internal/layout"
 	"testing"
 
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
+
 	"github.com/masterkeysrd/kite/testenv"
 )
 
@@ -46,8 +47,8 @@ func TestTableGrouping_AnonymousGroups(t *testing.T) {
 	}
 
 	tbodyFrag := tableFrag.Children[0].Fragment
-	if tbodyFrag.Node.Style().Display != style.DisplayTableRowGroup {
-		t.Errorf("expected anonymous section to be tbody (%d), got %d", style.DisplayTableRowGroup, tbodyFrag.Node.Style().Display)
+	if tbodyFrag.Node.LayoutStyle().Display != layout.DisplayTableRowGroup {
+		t.Errorf("expected anonymous section to be tbody (%d), got %d", layout.DisplayTableRowGroup, tbodyFrag.Node.LayoutStyle().Display)
 	}
 
 	if len(tbodyFrag.Children) != 2 {

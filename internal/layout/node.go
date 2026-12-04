@@ -3,7 +3,6 @@ package layout
 import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // Node is the layout engine's view of a render object. It provides the
@@ -14,7 +13,7 @@ import (
 type Node interface {
 	// Style returns the node's fully-resolved computed style.
 	// Must not return nil for nodes that participate in layout.
-	Style() *style.Computed
+	LayoutStyle() *Style
 
 	// FirstLayoutChild returns the first layout-visible child of this node.
 	FirstLayoutChild() Node
@@ -109,8 +108,8 @@ func IsInlineLevel(node Node) bool {
 		return lever.IsInlineLevel()
 	}
 
-	comp := node.Style()
-	return comp.Display == style.DisplayInline || comp.Display == style.DisplayInlineBlock || comp.Display == style.DisplayInlineFlex
+	comp := node.LayoutStyle()
+	return comp.Display == DisplayInline || comp.Display == DisplayInlineBlock || comp.Display == DisplayInlineFlex
 }
 
 type OverlayLever interface {

@@ -12,7 +12,7 @@ Unlike traditional layout engines that mutate the state of logical DOM nodes or 
 
 ## Core Data Structures
 
-*   **`Node`**: An interface representing the input to the layout engine (implemented by `render.Box` and `render.Text`). It provides access to computed styles and an iterator over its children.
+*   **`Node`**: An interface representing the input to the layout engine (implemented by `render.Box` and `render.Text`). It provides access to port-independent `layout.Style` values and an iterator over its children.
 *   **`ConstraintSpace`**: The input parameters for a layout operation. It defines the available size (width/height) and specifies whether those dimensions are fixed or flexible (e.g., shrink-to-fit).
 *   **`Fragment`**: The physical, read-only output. It contains a `geom.Size` and a slice of `FragmentLink`s (children fragments and their X/Y offsets).
 *   **`BoxFragmentBuilder`**: A mutable builder used by algorithms to accumulate inline size, block size, and child fragments. Calling `builder.ToFragment()` seals it into an immutable `Fragment`.
@@ -80,7 +80,7 @@ The Inline Formatting Context (IFC) is highly specialized for text handling, ope
 1. **Anonymous Wrapping**: The engine enforces that inline elements cannot be direct children of Flex or standard Block contexts without an intermediary. The parent engine creates an `AnonymousBlock`, which then delegates entirely to the Inline algorithm.
 2. **Pre-Layout Collection**: Instead of walking a deep tree recursively during layout, the algorithm flattens all inline children (`<span>`, `<text>`, `<icon>`) into an array of `InlineItem`s.
 3. **Whitespace Collapsing**: Based on `white-space` rules, consecutive spaces, tabs, and newlines are collapsed or preserved.
-4. **Shaping & Measurement**: The host supplies a `TextShaper` that returns cluster advances, break opportunities, and vertical run metrics in layout quanta. The terminal implementation caches shaped graphemes in `internal/tui/text`.
+4. **Shaping & Measurement**: The host supplies a `TextShaper` that returns cluster advances, break opportunities, and vertical run metrics in layout quanta. `TextHitTester` maps byte offsets to and from fragment coordinates using those advances and line heights. The terminal implementation caches shaped graphemes in `internal/tui/text`.
 5. **Line Breaking**: The algorithm iterates through the `InlineItem`s, accumulating their advances.
    - When the accumulated width exceeds the `ConstraintSpace.AvailableSize`, the algorithm looks backwards for the nearest valid "soft break" opportunity (usually a space or hyphen).
    - The line is split at that index.

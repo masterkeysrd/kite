@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // makeParentSpace is a helper that creates a parent ConstraintSpace with the
@@ -22,17 +21,17 @@ func makeParentSpace(available, containing, container layout.Size, fixedBlock bo
 	return space
 }
 
-func TestBuildChildSpace_KindCells(t *testing.T) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Auto,
+func TestBuildChildSpace_KindLength(t *testing.T) {
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Auto(),
 	}}
 
 	parentSpace := makeParentSpace(layout.Sz(50, 50), layout.Sz(50, 50), layout.Sz(40, 40), false)
 	cs := layout.BuildChildSpace(child, layout.Sz(40, 40), layout.Sz(50, 50), parentSpace)
 
 	if !cs.IsFixedInlineSize {
-		t.Error("expected IsFixedInlineSize=true for KindCells")
+		t.Error("expected IsFixedInlineSize=true for KindLength")
 	}
 	if cs.AvailableSize.Width != 10 {
 		t.Errorf("expected AvailableSize.Width=10, got %d", cs.AvailableSize.Width)
@@ -41,9 +40,9 @@ func TestBuildChildSpace_KindCells(t *testing.T) {
 
 func TestBuildChildSpace_KindPercent(t *testing.T) {
 	// 50% of a 100-wide containing space (border-box) must give 50.
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Percent(50),
-		Height: style.Auto,
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Percent(50),
+		Height: layout.Auto(),
 	}}
 
 	containingSpace := layout.Sz(100, 40)
@@ -62,10 +61,10 @@ func TestBuildChildSpace_KindPercent(t *testing.T) {
 
 func TestBuildChildSpace_KindAuto(t *testing.T) {
 	// auto width with margin should shrink available width.
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Auto,
-		Height: style.Auto,
-		Margin: style.EdgeValues[int]{Left: 5, Right: 5},
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Auto(),
+		Margin: layout.Edges{Left: 5, Right: 5},
 	}}
 
 	containerSpace := layout.Sz(80, 40)
@@ -83,9 +82,9 @@ func TestBuildChildSpace_KindAuto(t *testing.T) {
 }
 
 func TestBuildChildSpace_KindMaxContent(t *testing.T) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.MaxContent,
-		Height: style.Auto,
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.MaxContent(),
+		Height: layout.Auto(),
 	}}
 
 	parentSpace := makeParentSpace(layout.Sz(80, 40), layout.Sz(100, 50), layout.Sz(80, 40), false)
@@ -97,9 +96,9 @@ func TestBuildChildSpace_KindMaxContent(t *testing.T) {
 }
 
 func TestBuildChildSpace_HeightPercent_FixedParent(t *testing.T) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Auto,
-		Height: style.Percent(50),
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Percent(50),
 	}}
 
 	containingSpace := layout.Sz(100, 40)
@@ -118,9 +117,9 @@ func TestBuildChildSpace_HeightPercent_FixedParent(t *testing.T) {
 }
 
 func TestBuildChildSpace_HeightPercent_AutoParent(t *testing.T) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Auto,
-		Height: style.Percent(50),
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Percent(50),
 	}}
 
 	containingSpace := layout.Sz(100, 40)
@@ -135,9 +134,9 @@ func TestBuildChildSpace_HeightPercent_AutoParent(t *testing.T) {
 }
 
 func TestBuildChildSpace_PassthroughFields(t *testing.T) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Auto,
-		Height: style.Auto,
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Auto(),
 	}}
 
 	containingSpace := layout.Sz(80, 60)
@@ -156,10 +155,10 @@ func TestBuildChildSpace_PassthroughFields(t *testing.T) {
 
 func TestBuildChildSpace_DisplayTable_Auto(t *testing.T) {
 	// Tables with auto width should NOT get IsFixedInlineSize (they shrink-wrap).
-	child := &mockNode{style: &style.Computed{
-		Display: style.DisplayTable,
-		Width:   style.Auto,
-		Height:  style.Auto,
+	child := &mockNode{style: &layout.Style{
+		Display: layout.DisplayTable,
+		Width:   layout.Auto(),
+		Height:  layout.Auto(),
 	}}
 
 	parentSpace := makeParentSpace(layout.Sz(80, 40), layout.Sz(100, 50), layout.Sz(80, 40), false)
@@ -171,10 +170,10 @@ func TestBuildChildSpace_DisplayTable_Auto(t *testing.T) {
 }
 
 func BenchmarkBuildChildSpace(b *testing.B) {
-	child := &mockNode{style: &style.Computed{
-		Width:  style.Auto,
-		Height: style.Auto,
-		Margin: style.EdgeValues[int]{Left: 2, Right: 2, Top: 1, Bottom: 1},
+	child := &mockNode{style: &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Auto(),
+		Margin: layout.Edges{Left: 2, Right: 2, Top: 1, Bottom: 1},
 	}}
 	containerSpace := layout.Sz(80, 40)
 	containingSpace := layout.Sz(100, 50)
@@ -188,8 +187,8 @@ func BenchmarkBuildChildSpace(b *testing.B) {
 func BenchmarkSubpixelChildSpace(b *testing.B) {
 	const px layout.Unit = 64
 	size := layout.Sz(15*px, 40*px)
-	child := scaleBox(style.DisplayBlock)
-	child.style.Width = style.Percent(50)
+	child := scaleBox(layout.DisplayBlock)
+	child.style.Width = layout.Percent(50)
 	space := layout.NewConstraintSpaceBuilder(size).ToConstraintSpace()
 	for b.Loop() {
 		layout.BuildChildSpace(child, size, size, space)

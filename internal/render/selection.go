@@ -343,8 +343,8 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 	}
 
 	var comp *style.Computed
-	if frag.Node != nil {
-		comp = frag.Node.Style()
+	if ro, ok := frag.Node.(Object); ok {
+		comp = ro.ComputedStyle()
 	}
 	if comp == nil {
 		return nil

@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockOverlayNode struct {
@@ -41,9 +40,9 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 
 	// Content 10x10.
 	content := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(10),
-			Height: style.Cells(10),
+		style: &layout.Style{
+			Width:  layout.Length(10),
+			Height: layout.Length(10),
 		},
 	}
 
@@ -54,8 +53,8 @@ func TestOverlayAlgorithm_BestFitChoosing(t *testing.T) {
 	anchorV := &mockAnchor{rect: layout.Rect{Origin: layout.Pt(10, 5), Size: layout.Sz(10, 2)}}
 	nodeV := &mockOverlayNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayInlineBlock,
+			style: &layout.Style{
+				Display: layout.DisplayInlineBlock,
 			},
 			firstChild: content,
 		},
@@ -93,9 +92,9 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 		SetContainerSpace(viewport).
 		ToConstraintSpace()
 
-	contentStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(10),
+	contentStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(10),
 	}
 
 	tests := []struct {
@@ -142,8 +141,8 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 			node := &capturedOffsetNode{
 				mockOverlayNode: mockOverlayNode{
 					mockNode: mockNode{
-						style: &style.Computed{
-							Display: style.DisplayInlineBlock,
+						style: &layout.Style{
+							Display: layout.DisplayInlineBlock,
 						},
 						firstChild: content,
 					},

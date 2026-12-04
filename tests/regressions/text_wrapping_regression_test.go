@@ -79,7 +79,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	var printTree func(obj render.Object, indent string)
 	printTree = func(obj render.Object, indent string) {
 		styleStr := ""
-		if s := obj.Style(); s != nil {
+		if s := obj.LayoutStyle(); s != nil {
 			styleStr = fmt.Sprintf("Display=%v WidthKind=%v HeightKind=%v FlexDirection=%v Flex=%+v OverflowY=%v OverflowWrap=%v",
 				s.Display, s.Width.Kind(), s.Height.Kind(), s.FlexDirection, s.Flex, s.OverflowY, s.OverflowWrap)
 		}

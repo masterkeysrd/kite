@@ -1,6 +1,7 @@
 package regressions
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
@@ -15,8 +16,9 @@ type mockNode struct {
 	children []layout.Node
 }
 
-func (m *mockNode) Style() *style.Computed {
-	return m.style
+func (m *mockNode) LayoutStyle() *layout.Style {
+	projected := tui.LayoutStyle(m.style)
+	return &projected
 }
 
 func (m *mockNode) FirstLayoutChild() layout.Node {

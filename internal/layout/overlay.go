@@ -2,7 +2,6 @@ package layout
 
 import (
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // OverlayAlgorithm implements anchored positioning and smart flipping for overlays.
@@ -17,7 +16,7 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 		ContainingSpace: space.ContainingSpace,
 		ContainerSpace:  space.ContainerSpace,
 	}
-	if node.Style().Width.Kind() == style.KindAuto || node.Style().Width.Kind() == style.KindContent {
+	if node.LayoutStyle().Width.Kind() == KindAuto || node.LayoutStyle().Width.Kind() == KindContent {
 		contentSpace.IsFixedInlineSize = false
 	} else {
 		contentSpace.IsFixedInlineSize = space.IsFixedInlineSize

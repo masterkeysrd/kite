@@ -2,7 +2,6 @@ package cursor
 
 import (
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // ByteOffsetAtPoint translates a terminal-cell coordinate (targetX, targetY)
@@ -27,9 +26,9 @@ func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 	runningBytes := 0
 
 	var scrollX, scrollY layout.Unit
-	if root.Node != nil && root.Node.Style() != nil {
-		s := root.Node.Style()
-		if s.OverflowX != style.OverflowVisible || s.OverflowY != style.OverflowVisible {
+	if root.Node != nil && root.Node.LayoutStyle() != nil {
+		s := root.Node.LayoutStyle()
+		if s.OverflowX != layout.OverflowVisible || s.OverflowY != layout.OverflowVisible {
 			if ln := root.Node.LogicalNode(); ln != nil {
 				if el, ok := ln.(interface{ Scroll() (x, y int) }); ok {
 					rawX, rawY := el.Scroll()

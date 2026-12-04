@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 const (
@@ -25,7 +24,7 @@ var _ layout.TextShaper = proportionalShaper{}
 
 func (proportionalShaper) ShapeRun(source string, node layout.Node) layout.ShapedRun {
 	run := layout.ShapedRun{Ascent: bodyAscent, Descent: bodyDescent}
-	if node != nil && node.Style() != nil && node.Style().Bold {
+	if text, ok := node.(*mockTextNode); ok && text.heading {
 		run.Ascent, run.Descent = headingAscent, headingDescent
 	}
 	run.LineHeight = run.Ascent + run.Descent
@@ -50,7 +49,7 @@ func (proportionalShaper) ShapeRun(source string, node layout.Node) layout.Shape
 }
 
 func shapedBlock(children ...*mockTextNode) *mockNode {
-	return &mockNode{style: &style.Computed{Display: style.DisplayBlock}, firstChild: chainTextNodes(children...)}
+	return &mockNode{style: &layout.Style{Display: layout.DisplayBlock}, firstChild: chainTextNodes(children...)}
 }
 
 func fixedWidth(width layout.Unit) layout.ConstraintSpace {
@@ -94,16 +93,16 @@ func TestMixedFontAlignment(t *testing.T) {
 	const bodyHeight = bodyAscent + bodyDescent
 	for _, tc := range []struct {
 		name      string
-		alignment style.Align
+		alignment layout.Align
 		bodyY     layout.Unit
 	}{
-		{"shared baseline", style.AlignStart, headingAscent - bodyAscent},
-		{"center", style.AlignCenter, (height - bodyHeight) / 2},
-		{"bottom", style.AlignEnd, height - bodyHeight},
+		{"shared baseline", layout.AlignStart, headingAscent - bodyAscent},
+		{"center", layout.AlignCenter, (height - bodyHeight) / 2},
+		{"bottom", layout.AlignEnd, height - bodyHeight},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			heading := newTextNode("W")
-			heading.style.Bold = true
+			heading.heading = true
 			block := shapedBlock(heading, newTextNode("i"))
 			block.style.AlignItems = tc.alignment
 			ctx := &layout.Context{Shaper: proportionalShaper{}}
@@ -129,8 +128,8 @@ func TestProportionalMarkerUsesConfiguredGap(t *testing.T) {
 	metrics := testCellMetrics()
 	metrics.ListMarkerGap = 2 * pixel
 	ctx := &layout.Context{Metrics: &metrics, Shaper: proportionalShaper{}}
-	item := scaleBox(style.DisplayListItem)
-	item.style.ListStyleType = style.ListStyleDisc
+	item := scaleBox(layout.DisplayListItem)
+	item.style.ListStyleType = layout.ListStyleDisc
 	algo := layout.GetAlgorithm(item)
 	want := bulletAdvance + metrics.ListMarkerGap
 	if got := algo.ComputeMinMaxSizes(ctx, item); got != (layout.MinMaxSizes{Min: want, Max: want}) {

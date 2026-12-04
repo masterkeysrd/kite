@@ -5,7 +5,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockTableCellNode struct {
@@ -34,12 +33,12 @@ func linkSiblings(nodes ...layout.Node) layout.Node {
 }
 
 func tableRow(cells ...layout.Node) *mockNode {
-	return &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(cells...)}
+	return &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(cells...)}
 }
 
-func tableTextCell(label string, colSpan, rowSpan int, cellStyle *style.Computed) *mockTableCellNode {
+func tableTextCell(label string, colSpan, rowSpan int, cellStyle *layout.Style) *mockTableCellNode {
 	text := &mockTextNode{
-		mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+		mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 		data:     label,
 	}
 	return &mockTableCellNode{
@@ -55,30 +54,30 @@ func layoutTestTable(table layout.Node) *layout.Fragment {
 }
 
 func TestTableLayout_UniformGrid(t *testing.T) {
-	cellStyle := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(10),
-		Height:  style.Cells(2),
+	cellStyle := &layout.Style{
+		Display: layout.DisplayTableCell,
+		Width:   layout.Length(10),
+		Height:  layout.Length(2),
 	}
 
 	c11 := &mockTableCellNode{mockNode: mockNode{style: cellStyle}}
 	c12 := &mockTableCellNode{mockNode: mockNode{style: cellStyle}}
 	row1 := tableRow(c11, c12)
 
-	cellStyle2 := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(15),
-		Height:  style.Cells(2),
+	cellStyle2 := &layout.Style{
+		Display: layout.DisplayTableCell,
+		Width:   layout.Length(15),
+		Height:  layout.Length(2),
 	}
 	c21 := &mockTableCellNode{mockNode: mockNode{style: cellStyle2}}
 	c22 := &mockTableCellNode{mockNode: mockNode{style: cellStyle}}
 	row2 := tableRow(c21, c22)
 
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
+			Height:  layout.Auto(),
 		},
 		firstChild: linkSiblings(row1, row2),
 	}
@@ -102,8 +101,8 @@ func TestTableLayout_UniformGrid(t *testing.T) {
 }
 
 func TestTableLayout_ColSpan(t *testing.T) {
-	cellStyle10 := &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(10), Height: style.Cells(1)}
-	cellStyle30 := &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(30), Height: style.Cells(1)}
+	cellStyle10 := &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(10), Height: layout.Length(1)}
+	cellStyle30 := &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(30), Height: layout.Length(1)}
 
 	c11 := &mockTableCellNode{mockNode: mockNode{style: cellStyle10}}
 	c12 := &mockTableCellNode{mockNode: mockNode{style: cellStyle10}}
@@ -116,10 +115,10 @@ func TestTableLayout_ColSpan(t *testing.T) {
 	row2 := tableRow(c21)
 
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
+			Height:  layout.Auto(),
 		},
 		firstChild: linkSiblings(row1, row2),
 	}
@@ -132,18 +131,18 @@ func TestTableLayout_ColSpan(t *testing.T) {
 }
 
 func TestTableLayout_FaultTolerance_AnonymousRow(t *testing.T) {
-	cellStyle10 := &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(10), Height: style.Cells(1)}
-	cellStyle20 := &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(20), Height: style.Cells(1)}
+	cellStyle10 := &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(10), Height: layout.Length(1)}
+	cellStyle20 := &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(20), Height: layout.Length(1)}
 
 	c1 := &mockTableCellNode{mockNode: mockNode{style: cellStyle10}}
 	c2 := &mockTableCellNode{mockNode: mockNode{style: cellStyle20}}
 
 	// Table directly containing cells (no rows)
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
+			Height:  layout.Auto(),
 		},
 		firstChild: linkSiblings(c1, c2),
 	}
@@ -173,13 +172,11 @@ func TestTableLayout_FaultTolerance_AnonymousRow(t *testing.T) {
 }
 
 func TestTableLayout_BorderOverlap(t *testing.T) {
-	cellStyleBordered := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(10),
-		Height:  style.Auto,
-		Border: style.Border{
-			Edges: style.EdgeAll(true),
-		},
+	cellStyleBordered := &layout.Style{
+		Display:     layout.DisplayTableCell,
+		Width:       layout.Length(10),
+		Height:      layout.Auto(),
+		BorderWidth: uniformEdges(1),
 	}
 
 	// Two bordered cells side by side.
@@ -188,29 +185,25 @@ func TestTableLayout_BorderOverlap(t *testing.T) {
 	c2 := &mockTableCellNode{mockNode: mockNode{style: cellStyleBordered}}
 
 	row1 := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTableRow,
-			Border: style.Border{
-				Edges: style.EdgeAll(true),
-			},
+		style: &layout.Style{
+			Display:     layout.DisplayTableRow,
+			BorderWidth: uniformEdges(1),
 		},
 		firstChild: linkSiblings(c1, c2),
 	}
 
 	row2 := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTableRow,
-			Border: style.Border{
-				Edges: style.EdgeAll(true),
-			},
+		style: &layout.Style{
+			Display:     layout.DisplayTableRow,
+			BorderWidth: uniformEdges(1),
 		},
 		firstChild: linkSiblings(&mockTableCellNode{mockNode: mockNode{style: cellStyleBordered}}),
 	}
 
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
 		},
 		firstChild: linkSiblings(row1, row2),
 	}
@@ -259,14 +252,14 @@ func TestTableLayout_BorderOverlap(t *testing.T) {
 // subtracted), causing its right border to overflow past the table edge.
 func TestTableLayout_ColSpanBorderCollapse(t *testing.T) {
 	// Bordered cells in the first row establish the ColJunctionOverlap.
-	borderedCell := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(10),
-		Border:  style.Border{Edges: style.EdgeAll(true)},
+	borderedCell := &layout.Style{
+		Display:     layout.DisplayTableCell,
+		Width:       layout.Length(10),
+		BorderWidth: uniformEdges(1),
 	}
-	spanningCell := &style.Computed{
-		Display: style.DisplayTableCell,
-		Border:  style.Border{Edges: style.EdgeAll(true)},
+	spanningCell := &layout.Style{
+		Display:     layout.DisplayTableCell,
+		BorderWidth: uniformEdges(1),
 	}
 
 	c11 := &mockTableCellNode{mockNode: mockNode{style: borderedCell}}
@@ -281,9 +274,9 @@ func TestTableLayout_ColSpanBorderCollapse(t *testing.T) {
 	row2 := tableRow(c21)
 
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
 		},
 		firstChild: linkSiblings(row1, row2),
 	}
@@ -325,29 +318,29 @@ func extractLineText(lineBox *layout.Fragment) string {
 func TestTableLayout_ShrinkableTD_OverflowHiddenEllipsis(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		whiteSpace style.WhiteSpace
-		tableWidth style.Dimension
+		whiteSpace layout.WhiteSpace
+		tableWidth layout.Dimension
 	}{
-		{name: "WhiteSpaceNoWrap_Percent100", whiteSpace: style.WhiteSpaceNoWrap, tableWidth: style.Percent(100)},
-		{name: "WhiteSpacePre_Percent100", whiteSpace: style.WhiteSpacePre, tableWidth: style.Percent(100)},
-		{name: "WhiteSpaceNoWrap_TableAuto", whiteSpace: style.WhiteSpaceNoWrap, tableWidth: style.Auto},
+		{name: "WhiteSpaceNoWrap_Percent100", whiteSpace: layout.WhiteSpaceNoWrap, tableWidth: layout.Percent(100)},
+		{name: "WhiteSpacePre_Percent100", whiteSpace: layout.WhiteSpacePre, tableWidth: layout.Percent(100)},
+		{name: "WhiteSpaceNoWrap_TableAuto", whiteSpace: layout.WhiteSpaceNoWrap, tableWidth: layout.Auto()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixedText := &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "Status",
 			}
 			fixedCell := &mockTableCellNode{
 				mockNode: mockNode{
-					style:      &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(6)},
+					style:      &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(6)},
 					firstChild: fixedText,
 				},
 			}
 
 			longText := &mockTextNode{
 				mockNode: mockNode{
-					style: &style.Computed{
-						Display:    style.DisplayInline,
+					style: &layout.Style{
+						Display:    layout.DisplayInline,
 						WhiteSpace: tc.whiteSpace,
 					},
 				},
@@ -355,13 +348,13 @@ func TestTableLayout_ShrinkableTD_OverflowHiddenEllipsis(t *testing.T) {
 			}
 			shrinkCell := &mockTableCellNode{
 				mockNode: mockNode{
-					style: &style.Computed{
-						Display:      style.DisplayTableCell,
-						Width:        style.Auto,
+					style: &layout.Style{
+						Display:      layout.DisplayTableCell,
+						Width:        layout.Auto(),
 						WhiteSpace:   tc.whiteSpace,
-						OverflowX:    style.OverflowHidden,
-						OverflowY:    style.OverflowHidden,
-						TextOverflow: style.TextOverflowEllipsis,
+						OverflowX:    layout.OverflowHidden,
+						OverflowY:    layout.OverflowHidden,
+						TextOverflow: layout.TextOverflowEllipsis,
 					},
 					firstChild: longText,
 				},
@@ -369,17 +362,17 @@ func TestTableLayout_ShrinkableTD_OverflowHiddenEllipsis(t *testing.T) {
 
 			row := tableRow(fixedCell, shrinkCell)
 			table := &mockNode{
-				style: &style.Computed{
-					Display: style.DisplayTable,
+				style: &layout.Style{
+					Display: layout.DisplayTable,
 					Width:   tc.tableWidth,
-					Height:  style.Auto,
+					Height:  layout.Auto(),
 				},
 				firstChild: row,
 			}
 
 			// Narrow space: width 20 -> col0=6, col1=14.
 			narrowSpace := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
-			if tc.tableWidth.Kind() == style.KindPercent {
+			if tc.tableWidth.Kind() == layout.KindPercent {
 				narrowSpace = layout.BuildChildSpace(table, layout.Sz(20, 10), layout.Sz(20, 10), narrowSpace)
 			}
 			frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, narrowSpace)
@@ -415,26 +408,26 @@ func TestTableLayout_ShrinkableTD_MinWidthPolicy(t *testing.T) {
 	t.Run("MinWidthZero_Ellipsizes", func(t *testing.T) {
 		c0 := &mockTableCellNode{
 			mockNode: mockNode{
-				style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(5)},
+				style: &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(5)},
 			},
 		}
 		c1 := &mockTableCellNode{
 			mockNode: mockNode{
-				style: &style.Computed{
-					Display:      style.DisplayTableCell,
-					Width:        style.Auto,
-					MinWidth:     style.Cells(0),
-					WhiteSpace:   style.WhiteSpaceNoWrap,
-					TextOverflow: style.TextOverflowEllipsis,
+				style: &layout.Style{
+					Display:      layout.DisplayTableCell,
+					Width:        layout.Auto(),
+					MinWidth:     layout.Length(0),
+					WhiteSpace:   layout.WhiteSpaceNoWrap,
+					TextOverflow: layout.TextOverflowEllipsis,
 				},
 				firstChild: &mockTextNode{
-					mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+					mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 					data:     "1234567890ABCDEFGHIJ",
 				},
 			},
 		}
 		row := tableRow(c0, c1)
-		table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)}, firstChild: row}
+		table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Percent(100)}, firstChild: row}
 
 		space := layout.NewConstraintSpaceBuilder(layout.Sz(15, 10)).
 			SetContainerSpace(layout.Sz(15, 10)).
@@ -458,27 +451,27 @@ func TestTableLayout_ShrinkableTD_MinWidthPolicy(t *testing.T) {
 	t.Run("MinWidthFloor_Respected", func(t *testing.T) {
 		c0 := &mockTableCellNode{
 			mockNode: mockNode{
-				style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(8)},
+				style: &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(8)},
 			},
 		}
 		c1 := &mockTableCellNode{
 			mockNode: mockNode{
-				style: &style.Computed{
-					Display:      style.DisplayTableCell,
-					Width:        style.Auto,
-					MinWidth:     style.Cells(10),
-					WhiteSpace:   style.WhiteSpaceNoWrap,
-					OverflowX:    style.OverflowHidden,
-					TextOverflow: style.TextOverflowEllipsis,
+				style: &layout.Style{
+					Display:      layout.DisplayTableCell,
+					Width:        layout.Auto(),
+					MinWidth:     layout.Length(10),
+					WhiteSpace:   layout.WhiteSpaceNoWrap,
+					OverflowX:    layout.OverflowHidden,
+					TextOverflow: layout.TextOverflowEllipsis,
 				},
 				firstChild: &mockTextNode{
-					mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+					mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 					data:     "1234567890ABCDEFGHIJ",
 				},
 			},
 		}
 		row := tableRow(c0, c1)
-		table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)}, firstChild: row}
+		table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Percent(100)}, firstChild: row}
 
 		space := layout.NewConstraintSpaceBuilder(layout.Sz(12, 10)).
 			SetContainerSpace(layout.Sz(12, 10)).
@@ -501,12 +494,12 @@ func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
 	// Col 0: "ID" with SingleBorder -> width 4 (2 + 2 borders).
 	c0 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 				data:     "ID",
 			},
 		},
@@ -514,16 +507,16 @@ func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
 	// Col 1: SingleBorder + Padding(Left:1, Right:1) -> chromeWidth=4.
 	c1 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayTableCell,
-				Border:       style.Border{Edges: style.EdgeAll(true)},
-				Padding:      style.EdgeValues[int]{Left: 1, Right: 1},
-				WhiteSpace:   style.WhiteSpaceNoWrap,
-				OverflowX:    style.OverflowHidden,
-				TextOverflow: style.TextOverflowEllipsis,
+			style: &layout.Style{
+				Display:      layout.DisplayTableCell,
+				BorderWidth:  uniformEdges(1),
+				Padding:      layout.Edges{Left: 1, Right: 1},
+				WhiteSpace:   layout.WhiteSpaceNoWrap,
+				OverflowX:    layout.OverflowHidden,
+				TextOverflow: layout.TextOverflowEllipsis,
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 				data:     "Very long description text",
 			},
 		},
@@ -531,10 +524,10 @@ func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
 
 	row := tableRow(c0, c1)
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Percent(100),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		style: &layout.Style{
+			Display:     layout.DisplayTable,
+			Width:       layout.Percent(100),
+			BorderWidth: uniformEdges(1),
 		},
 		firstChild: row,
 	}
@@ -574,20 +567,20 @@ func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
 func TestTableLayout_ShrinkableTD_ColSpan(t *testing.T) {
 	c11 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayTableCell, Width: style.Cells(6), Border: style.Border{Edges: style.EdgeAll(true)}},
+			style: &layout.Style{Display: layout.DisplayTableCell, Width: layout.Length(6), BorderWidth: uniformEdges(1)},
 		},
 	}
 	c12 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayTableCell,
-				Border:       style.Border{Edges: style.EdgeAll(true)},
-				WhiteSpace:   style.WhiteSpaceNoWrap,
-				OverflowX:    style.OverflowHidden,
-				TextOverflow: style.TextOverflowEllipsis,
+			style: &layout.Style{
+				Display:      layout.DisplayTableCell,
+				BorderWidth:  uniformEdges(1),
+				WhiteSpace:   layout.WhiteSpaceNoWrap,
+				OverflowX:    layout.OverflowHidden,
+				TextOverflow: layout.TextOverflowEllipsis,
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 				data:     "Long column two",
 			},
 		},
@@ -596,24 +589,24 @@ func TestTableLayout_ShrinkableTD_ColSpan(t *testing.T) {
 
 	spanCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayTableCell,
-				Border:       style.Border{Edges: style.EdgeAll(true)},
-				WhiteSpace:   style.WhiteSpaceNoWrap,
-				OverflowX:    style.OverflowHidden,
-				TextOverflow: style.TextOverflowEllipsis,
+			style: &layout.Style{
+				Display:      layout.DisplayTableCell,
+				BorderWidth:  uniformEdges(1),
+				WhiteSpace:   layout.WhiteSpaceNoWrap,
+				OverflowX:    layout.OverflowHidden,
+				TextOverflow: layout.TextOverflowEllipsis,
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: style.WhiteSpaceNoWrap}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: layout.WhiteSpaceNoWrap}},
 				data:     "A very long spanning footer that must also shrink",
 			},
 		},
 		colSpan: 2,
 	}
-	row2 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: spanCell}
+	row2 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: spanCell}
 
 	table := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTable, Width: style.Percent(100)},
+		style:      &layout.Style{Display: layout.DisplayTable, Width: layout.Percent(100)},
 		firstChild: linkSiblings(row1, row2),
 	}
 
@@ -638,9 +631,9 @@ func TestTableLayout_ShrinkableTD_ColSpan(t *testing.T) {
 
 func TestTableLayout_RowSpan_ColSpan_BorderCollapse(t *testing.T) {
 	borderedCell := func(label string, colSpan, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, colSpan, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, colSpan, rowSpan, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
@@ -653,11 +646,11 @@ func TestTableLayout_RowSpan_ColSpan_BorderCollapse(t *testing.T) {
 	row1 := tableRow(releaseCell, buildCell)
 	row2 := tableRow(publishCell)
 	tbody := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTableRowGroup},
+		style:      &layout.Style{Display: layout.DisplayTableRowGroup},
 		firstChild: linkSiblings(row0, row1, row2),
 	}
 	table := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTable, Width: style.Auto},
+		style:      &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()},
 		firstChild: tbody,
 	}
 
@@ -708,13 +701,13 @@ func TestTableLayout_RowSpan_TallCellDistributesExtraHeight(t *testing.T) {
 	// Spanned rows (Build=3, Publish=3, -1 collapse = 5) need +1 extra height on the last spanned row.
 	releaseCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(6),
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "L1\nL2\nL3\nL4",
 			},
 		},
@@ -723,12 +716,12 @@ func TestTableLayout_RowSpan_TallCellDistributesExtraHeight(t *testing.T) {
 	}
 	buildCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "Build",
 			},
 		},
@@ -737,12 +730,12 @@ func TestTableLayout_RowSpan_TallCellDistributesExtraHeight(t *testing.T) {
 	}
 	publishCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "Publish",
 			},
 		},
@@ -753,7 +746,7 @@ func TestTableLayout_RowSpan_TallCellDistributesExtraHeight(t *testing.T) {
 	row0 := tableRow(releaseCell, buildCell)
 	row1 := tableRow(publishCell)
 	table := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTable, Width: style.Auto},
+		style:      &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()},
 		firstChild: linkSiblings(row0, row1),
 	}
 
@@ -793,10 +786,10 @@ func TestTableLayout_RowSpan_RightNeighborJunctionOverlap(t *testing.T) {
 	// Row 1: Right1 (WITH left border) -> overlaps Left's right border at col 0|1!
 	left := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(6),
+				BorderWidth: uniformEdges(1),
 			},
 		},
 		colSpan: 1,
@@ -804,9 +797,9 @@ func TestTableLayout_RowSpan_RightNeighborJunctionOverlap(t *testing.T) {
 	}
 	right0 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
+			style: &layout.Style{
+				Display: layout.DisplayTableCell,
+				Width:   layout.Length(6),
 			},
 		},
 		colSpan: 1,
@@ -814,10 +807,10 @@ func TestTableLayout_RowSpan_RightNeighborJunctionOverlap(t *testing.T) {
 	}
 	right1 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(6),
+				BorderWidth: uniformEdges(1),
 			},
 		},
 		colSpan: 1,
@@ -826,7 +819,7 @@ func TestTableLayout_RowSpan_RightNeighborJunctionOverlap(t *testing.T) {
 
 	row0 := tableRow(left, right0)
 	row1 := tableRow(right1)
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: linkSiblings(row0, row1)}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: linkSiblings(row0, row1)}
 
 	frag := layoutTestTable(table)
 
@@ -853,33 +846,33 @@ func TestTableLayout_RowSpan_RightNeighborJunctionOverlap(t *testing.T) {
 func TestTableLayout_RowSpan_SiblingStretch(t *testing.T) {
 	shortCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(6),
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "A",
 			},
 		},
 	}
 	tallCell := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(6),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(6),
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "X\nY",
 			},
 		},
 	}
 
 	row := tableRow(shortCell, tallCell)
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: row}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: row}
 
 	frag := layoutTestTable(table)
 
@@ -894,10 +887,10 @@ func TestTableLayout_RowSpan_SiblingStretch(t *testing.T) {
 
 func TestTableLayout_RowSpan_MiddleColAndOverlappingSpans(t *testing.T) {
 	cell := func(label string, colSpan, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, colSpan, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(5),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, colSpan, rowSpan, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			Width:       layout.Length(5),
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
@@ -917,7 +910,7 @@ func TestTableLayout_RowSpan_MiddleColAndOverlappingSpans(t *testing.T) {
 	r1 := tableRow(d, e)
 	r2 := tableRow(f, g)
 	table := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTable, Width: style.Auto},
+		style:      &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()},
 		firstChild: linkSiblings(r0, r1, r2),
 	}
 
@@ -964,17 +957,17 @@ func TestTableLayout_RowSpan_MiddleColAndOverlappingSpans(t *testing.T) {
 
 func TestTableLayout_RowSpan_ClampedToSectionRows(t *testing.T) {
 	cell := func(label string, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, 1, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(5),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, 1, rowSpan, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			Width:       layout.Length(5),
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
-	r0 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(cell("A", 1), cell("B", 1))}
-	r1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(cell("C", 5), cell("D", 1))}
-	tbody := &mockNode{style: &style.Computed{Display: style.DisplayTableRowGroup}, firstChild: linkSiblings(r0, r1)}
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: tbody}
+	r0 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(cell("A", 1), cell("B", 1))}
+	r1 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(cell("C", 5), cell("D", 1))}
+	tbody := &mockNode{style: &layout.Style{Display: layout.DisplayTableRowGroup}, firstChild: linkSiblings(r0, r1)}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: tbody}
 
 	frag := layoutTestTable(table)
 
@@ -995,13 +988,13 @@ func TestTableLayout_RowSpan_ClampedToSectionRows(t *testing.T) {
 func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testing.T) {
 	makeCell := func(label string) *mockNode {
 		return &mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Border:  style.SingleBorder(),
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
 				mockNode: mockNode{
-					style: &style.Computed{Display: style.DisplayInline},
+					style: &layout.Style{Display: layout.DisplayInline},
 				},
 				data: label,
 			},
@@ -1015,7 +1008,7 @@ func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testin
 		c0.nextSibling = c1
 		c1.nextSibling = c2
 		return &mockNode{
-			style:      &style.Computed{Display: style.DisplayTableRow},
+			style:      &layout.Style{Display: layout.DisplayTableRow},
 			firstChild: c0,
 		}
 	}
@@ -1027,18 +1020,18 @@ func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testin
 	worker.nextSibling = cache
 
 	body := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTableRowGroup},
+		style:      &layout.Style{Display: layout.DisplayTableRowGroup},
 		firstChild: gateway,
 	}
 	head := &mockNode{
-		style:       &style.Computed{Display: style.DisplayTableHeaderGroup},
+		style:       &layout.Style{Display: layout.DisplayTableHeaderGroup},
 		firstChild:  makeRow("SERVICE", "STATUS", "LATENCY"),
 		nextSibling: body,
 	}
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Cells(40),
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Length(40),
 		},
 		firstChild: head,
 	}
@@ -1090,24 +1083,24 @@ func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testin
 
 func TestTableLayout_RowSpan_MultiSectionIsolation_CachedTHead(t *testing.T) {
 	cell := func(label string, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, 1, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(6),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, 1, rowSpan, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			Width:       layout.Length(6),
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
 	h0 := cell("H0", 4)
 	h1 := cell("H1", 1)
 	headRow := tableRow(h0, h1)
-	thead := &mockNode{style: &style.Computed{Display: style.DisplayTableHeaderGroup}, firstChild: headRow}
+	thead := &mockNode{style: &layout.Style{Display: layout.DisplayTableHeaderGroup}, firstChild: headRow}
 
 	b0 := cell("B0", 1)
 	b1 := cell("B1", 1)
 	bodyRow := tableRow(b0, b1)
-	tbody := &mockNode{style: &style.Computed{Display: style.DisplayTableRowGroup}, firstChild: bodyRow}
+	tbody := &mockNode{style: &layout.Style{Display: layout.DisplayTableRowGroup}, firstChild: bodyRow}
 
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: linkSiblings(thead, tbody)}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: linkSiblings(thead, tbody)}
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	algo := &layout.TableAlgorithm{}
@@ -1152,21 +1145,21 @@ func TestTableLayout_RowSpan_ZeroHeightPrevRowNoNegativeShift(t *testing.T) {
 	// Empty bordered row 0 (height 0) followed by bordered row 1 (height 3) must not shift row 1 to Y=-1.
 	c1 := &mockTableCellNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(5),
-				Border:  style.Border{Edges: style.EdgeAll(true)},
+			style: &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(5),
+				BorderWidth: uniformEdges(1),
 			},
 			firstChild: &mockTextNode{
-				mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+				mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 				data:     "C",
 			},
 		},
 	}
-	r0 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow, Border: style.Border{Edges: style.EdgeAll(true)}}}
-	r1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: c1}
-	tbody := &mockNode{style: &style.Computed{Display: style.DisplayTableRowGroup}, firstChild: linkSiblings(r0, r1)}
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: tbody}
+	r0 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow, BorderWidth: uniformEdges(1)}}
+	r1 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: c1}
+	tbody := &mockNode{style: &layout.Style{Display: layout.DisplayTableRowGroup}, firstChild: linkSiblings(r0, r1)}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: tbody}
 
 	frag := layoutTestTable(table)
 
@@ -1181,16 +1174,16 @@ func TestTableLayout_RowSpan_ZeroHeightPrevRowNoNegativeShift(t *testing.T) {
 
 func TestTableLayout_RowSpan_BorderlessMergedEdgeFlags(t *testing.T) {
 	borderlessCell := func(label string, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, 1, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(6),
+		return tableTextCell(label, 1, rowSpan, &layout.Style{
+			Display: layout.DisplayTableCell,
+			Width:   layout.Length(6),
 		})
 	}
 	borderedCell := func(label string) *mockTableCellNode {
-		return tableTextCell(label, 1, 1, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(6),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, 1, 1, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			Width:       layout.Length(6),
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
@@ -1198,10 +1191,10 @@ func TestTableLayout_RowSpan_BorderlessMergedEdgeFlags(t *testing.T) {
 	// Row 1: bordered R1 (occupies col 1; col 0 occupied by Span)
 	// Row 2: bordered C0, bordered C1 (establishes ColJunctionOverlap[0] = true)
 	spanCell := borderlessCell("LS", 2)
-	r0 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(spanCell, borderlessCell("R0", 1))}
-	r1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: borderedCell("R1")}
-	r2 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(borderedCell("C0"), borderedCell("C1"))}
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: linkSiblings(r0, r1, r2)}
+	r0 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(spanCell, borderlessCell("R0", 1))}
+	r1 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: borderedCell("R1")}
+	r2 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(borderedCell("C0"), borderedCell("C1"))}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: linkSiblings(r0, r1, r2)}
 
 	frag := layoutTestTable(table)
 
@@ -1224,20 +1217,20 @@ func TestTableLayout_RowSpan_BorderlessMergedEdgeFlags(t *testing.T) {
 
 func TestTableLayout_RowSpan_StaggeredZeroHeightSpanOnlyRow(t *testing.T) {
 	cell := func(label string, rowSpan int) *mockTableCellNode {
-		return tableTextCell(label, 1, rowSpan, &style.Computed{
-			Display: style.DisplayTableCell,
-			Width:   style.Cells(5),
-			Border:  style.Border{Edges: style.EdgeAll(true)},
+		return tableTextCell(label, 1, rowSpan, &layout.Style{
+			Display:     layout.DisplayTableCell,
+			Width:       layout.Length(5),
+			BorderWidth: uniformEdges(1),
 		})
 	}
 
 	// Row 0: A(rs=2, h=3) + B1\nB2(rs=1, h=4)
 	// Row 1: C(rs=2, h=3)
 	// Row 2: D(rs=1, h=3)
-	r0 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: linkSiblings(cell("A", 2), cell("B1\nB2", 1))}
-	r1 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: cell("C", 2)}
-	r2 := &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: cell("D", 1)}
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Auto}, firstChild: linkSiblings(r0, r1, r2)}
+	r0 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: linkSiblings(cell("A", 2), cell("B1\nB2", 1))}
+	r1 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: cell("C", 2)}
+	r2 := &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: cell("D", 1)}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Auto()}, firstChild: linkSiblings(r0, r1, r2)}
 
 	frag := layoutTestTable(table)
 
@@ -1294,19 +1287,19 @@ func TestTableLayout_RowSpan_EmptyBorderedRows(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			border := style.Border{Edges: style.EdgeAll(true)}
-			populatedRow := tableRow(tableTextCell("A", 1, 1, &style.Computed{
-				Display: style.DisplayTableCell,
-				Width:   style.Cells(5),
-				Border:  border,
+			border := uniformEdges(1)
+			populatedRow := tableRow(tableTextCell("A", 1, 1, &layout.Style{
+				Display:     layout.DisplayTableCell,
+				Width:       layout.Length(5),
+				BorderWidth: border,
 			}))
 			emptyRow := tableRow()
-			emptyRow.style.Border = border
+			emptyRow.style.BorderWidth = border
 			if tc.withEmptyCell {
 				emptyRow.firstChild = &mockTableCellNode{
-					mockNode: mockNode{style: &style.Computed{
-						Display: style.DisplayTableCell,
-						Width:   style.Cells(5),
+					mockNode: mockNode{style: &layout.Style{
+						Display: layout.DisplayTableCell,
+						Width:   layout.Length(5),
 					}},
 					colSpan: 1,
 					rowSpan: 1,
@@ -1317,14 +1310,14 @@ func TestTableLayout_RowSpan_EmptyBorderedRows(t *testing.T) {
 				first, second = emptyRow, populatedRow
 			}
 			table := &mockNode{
-				style: &style.Computed{
-					Display: style.DisplayTable,
-					Width:   style.Auto,
+				style: &layout.Style{
+					Display: layout.DisplayTable,
+					Width:   layout.Auto(),
 				},
 				firstChild: linkSiblings(first, second),
 			}
 			if tc.borderedTable {
-				table.style.Border = border
+				table.style.BorderWidth = border
 			}
 
 			frag := layoutTestTable(table)
@@ -1349,10 +1342,10 @@ func benchmarkTableRows(
 	space layout.ConstraintSpace,
 ) {
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Percent(100),
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Percent(100),
+			Height:  layout.Auto(),
 		},
 		firstChild: linkSiblings(rows...),
 	}
@@ -1380,10 +1373,10 @@ func benchmarkTableRows(
 
 func BenchmarkTableLayout_50x10(b *testing.B) {
 	// Create a 50 rows x 10 columns table
-	cellStyle := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(5),
-		Height:  style.Cells(1),
+	cellStyle := &layout.Style{
+		Display: layout.DisplayTableCell,
+		Width:   layout.Length(5),
+		Height:  layout.Length(1),
 	}
 
 	var rows []layout.Node
@@ -1403,24 +1396,24 @@ func BenchmarkTableLayout_50x10(b *testing.B) {
 }
 
 func BenchmarkTableLayout_ShrinkableEllipsis_50x4(b *testing.B) {
-	fixedCellStyle := &style.Computed{
-		Display: style.DisplayTableCell,
-		Width:   style.Cells(6),
+	fixedCellStyle := &layout.Style{
+		Display: layout.DisplayTableCell,
+		Width:   layout.Length(6),
 	}
-	shrinkCellStyle := &style.Computed{
-		Display:      style.DisplayTableCell,
-		Width:        style.Auto,
-		WhiteSpace:   style.WhiteSpaceNoWrap,
-		OverflowX:    style.OverflowHidden,
-		OverflowY:    style.OverflowHidden,
-		TextOverflow: style.TextOverflowEllipsis,
+	shrinkCellStyle := &layout.Style{
+		Display:      layout.DisplayTableCell,
+		Width:        layout.Auto(),
+		WhiteSpace:   layout.WhiteSpaceNoWrap,
+		OverflowX:    layout.OverflowHidden,
+		OverflowY:    layout.OverflowHidden,
+		TextOverflow: layout.TextOverflowEllipsis,
 	}
-	inlineTextStyle := &style.Computed{
-		Display:    style.DisplayInline,
-		WhiteSpace: style.WhiteSpaceNoWrap,
+	inlineTextStyle := &layout.Style{
+		Display:    layout.DisplayInline,
+		WhiteSpace: layout.WhiteSpaceNoWrap,
 	}
 
-	cell := func(label string, cellStyle *style.Computed) *mockTableCellNode {
+	cell := func(label string, cellStyle *layout.Style) *mockTableCellNode {
 		text := &mockTextNode{
 			mockNode: mockNode{style: inlineTextStyle},
 			data:     label,
@@ -1449,9 +1442,9 @@ func BenchmarkTableLayout_ShrinkableEllipsis_50x4(b *testing.B) {
 }
 
 func BenchmarkTableLayoutRowSpan(b *testing.B) {
-	borderedStyle := &style.Computed{
-		Display: style.DisplayTableCell,
-		Border:  style.Border{Edges: style.EdgeAll(true)},
+	borderedStyle := &layout.Style{
+		Display:     layout.DisplayTableCell,
+		BorderWidth: uniformEdges(1),
 	}
 	makeCell := func(label string, colSpan, rowSpan int) *mockTableCellNode {
 		return tableTextCell(label, colSpan, rowSpan, borderedStyle)
@@ -1475,13 +1468,13 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 	}
 
 	tbody := &mockNode{
-		style:      &style.Computed{Display: style.DisplayTableRowGroup},
+		style:      &layout.Style{Display: layout.DisplayTableRowGroup},
 		firstChild: linkSiblings(rowNodes...),
 	}
 	table := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayTable,
-			Width:   style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayTable,
+			Width:   layout.Auto(),
 		},
 		firstChild: tbody,
 	}

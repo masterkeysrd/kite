@@ -49,7 +49,7 @@ type Object interface {
 	IsDetached() bool
 
 	// layout.Node implementation (Task 05)
-	Style() *style.Computed
+	LayoutStyle() *layout.Style
 	FirstLayoutChild() layout.Node
 	NextLayoutSibling(layout.Node) layout.Node
 	IsDirtyLayout() bool

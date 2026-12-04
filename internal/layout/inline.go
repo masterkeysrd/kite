@@ -3,8 +3,6 @@ package layout
 import (
 	"slices"
 	"sync"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 var inlineBuilderPool = sync.Pool{
@@ -62,8 +60,9 @@ func (lb *LineBox) ToFragment() *Fragment {
 		children = slices.Clone(lb.Children)
 	}
 	frag := &Fragment{
-		Size:     lb.Size,
-		Children: children,
+		IsLineBox: true,
+		Size:      lb.Size,
+		Children:  children,
 	}
 	lb.Children = lb.Children[:0]
 	lineBoxPool.Put(lb)
@@ -203,13 +202,13 @@ func (b *InlineItemsBuilder) collect(node Node) {
 		return
 	}
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	if comp == nil {
 		return
 	}
 
 	// Determine if it's an atomic inline or a container.
-	if comp.Display == style.DisplayInlineBlock || comp.Display == style.DisplayInlineFlex {
+	if comp.Display == DisplayInlineBlock || comp.Display == DisplayInlineFlex {
 		b.items = append(b.items, InlineItem{
 			Type:       InlineAtomic,
 			Node:       node,
@@ -238,8 +237,8 @@ func (b *InlineItemsBuilder) collect(node Node) {
 }
 
 func (b *InlineItemsBuilder) collectText(data string, node Node) {
-	comp := node.Style()
-	ws := style.WhiteSpaceNormal
+	comp := node.LayoutStyle()
+	ws := WhiteSpaceNormal
 	if comp != nil {
 		ws = comp.WhiteSpace
 	}
@@ -249,7 +248,7 @@ func (b *InlineItemsBuilder) collectText(data string, node Node) {
 	if len(clusters) == 0 {
 		return
 	}
-	if ws == style.WhiteSpacePre || ws == style.WhiteSpacePreWrap {
+	if ws == WhiteSpacePre || ws == WhiteSpacePreWrap {
 		b.lastWasSpace = isSpaceCluster(clusters[len(clusters)-1])
 	} else {
 		clusters = b.collapseSpaces(clusters)
@@ -289,8 +288,8 @@ func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) []ShapedCl
 }
 
 // suppressLeadingSpaces hides spaces after a wrap without losing cursor offsets.
-func suppressLeadingSpaces(comp *style.Computed, clusters []ShapedCluster) []ShapedCluster {
-	if comp != nil && comp.WhiteSpace != style.WhiteSpaceNormal && comp.WhiteSpace != style.WhiteSpaceNoWrap {
+func suppressLeadingSpaces(comp *Style, clusters []ShapedCluster) []ShapedCluster {
+	if comp != nil && comp.WhiteSpace != WhiteSpaceNormal && comp.WhiteSpace != WhiteSpaceNoWrap {
 		return clusters
 	}
 	copied := false
@@ -324,9 +323,9 @@ type lineItem struct {
 type LineBreaker struct {
 	items         []InlineItem
 	width         Unit // Available inline size
-	textAlign     style.TextAlign
-	verticalAlign style.Align
-	textOverflow  style.TextOverflow
+	textAlign     TextAlign
+	verticalAlign Align
+	textOverflow  TextOverflow
 
 	currentIndex int // current item index
 	clusterIndex int // current cluster index within InlineText
@@ -343,7 +342,7 @@ var lineBreakerPool = sync.Pool{
 	},
 }
 
-func AcquireLineBreaker(items []InlineItem, width Unit, textAlign style.TextAlign, verticalAlign style.Align, textOverflow style.TextOverflow) *LineBreaker {
+func AcquireLineBreaker(items []InlineItem, width Unit, textAlign TextAlign, verticalAlign Align, textOverflow TextOverflow) *LineBreaker {
 	l := lineBreakerPool.Get().(*LineBreaker)
 	l.items = items
 	l.width = width
@@ -449,7 +448,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 			remainingClusters := item.Text[l.clusterIndex:]
 
 			if currentX == 0 {
-				remainingClusters = suppressLeadingSpaces(item.Node.Style(), remainingClusters)
+				remainingClusters = suppressLeadingSpaces(item.Node.LayoutStyle(), remainingClusters)
 			}
 
 			count, tookWidth, forceBreak := l.findFittingClusters(item, remainingClusters, l.width-currentX)
@@ -483,12 +482,12 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 				} else {
 					// Even the first cluster doesn't fit in l.width.
 					// If OverflowWrap allows it, take one cluster anyway to ensure forward progress.
-					ow := style.OverflowWrapNormal
-					if item.Node.Style() != nil {
-						ow = item.Node.Style().OverflowWrap
+					ow := OverflowWrapNormal
+					if item.Node.LayoutStyle() != nil {
+						ow = item.Node.LayoutStyle().OverflowWrap
 					}
 
-					if len(remainingClusters) > 0 && (ow == style.OverflowWrapBreakWord || ow == style.OverflowWrapAnywhere) {
+					if len(remainingClusters) > 0 && (ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere) {
 						cWidth := remainingClusters[0].Advance
 						l.lineItems = append(l.lineItems, lineItem{
 							node:   item.Node,
@@ -531,7 +530,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 
 lineEnded:
 	// Apply text-overflow ellipsis if the line overflows and ellipsis is enabled.
-	if l.textOverflow == style.TextOverflowEllipsis && currentX > l.width && l.width > 0 {
+	if l.textOverflow == TextOverflowEllipsis && currentX > l.width && l.width > 0 {
 		last := l.lineItems[len(l.lineItems)-1]
 		run := shapeNode(ctx.shaper(), "…", last.node)
 		ellipsis := run.Clusters
@@ -604,9 +603,9 @@ lineEnded:
 	var startX Unit
 	remainingSpace := l.width - currentX
 	switch l.textAlign {
-	case style.TextAlignRight:
+	case TextAlignRight:
 		startX = remainingSpace
-	case style.TextAlignCenter:
+	case TextAlignCenter:
 		startX = remainingSpace / 2
 	default:
 		startX = 0
@@ -632,16 +631,16 @@ lineEnded:
 		itemAlign := l.verticalAlign
 
 		// Check the item itself, then its parent inline (for text fragments)
-		if li.node != nil && li.node.Style() != nil && li.node.Style().AlignSelf != style.AlignAuto {
-			itemAlign = li.node.Style().AlignSelf
-		} else if li.parent != nil && li.parent.Style() != nil && li.parent.Style().AlignSelf != style.AlignAuto {
-			itemAlign = li.parent.Style().AlignSelf
+		if li.node != nil && li.node.LayoutStyle() != nil && li.node.LayoutStyle().AlignSelf != AlignAuto {
+			itemAlign = li.node.LayoutStyle().AlignSelf
+		} else if li.parent != nil && li.parent.LayoutStyle() != nil && li.parent.LayoutStyle().AlignSelf != AlignAuto {
+			itemAlign = li.parent.LayoutStyle().AlignSelf
 		}
 
 		switch itemAlign {
-		case style.AlignCenter, style.AlignStretch:
+		case AlignCenter, AlignStretch:
 			offsetY = (lineHeight - li.height) / 2
-		case style.AlignEnd:
+		case AlignEnd:
 			offsetY = lineHeight - li.height
 		default:
 			offsetY = lineAscent - li.ascent
@@ -658,13 +657,13 @@ lineEnded:
 }
 
 func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []ShapedCluster, availableWidth Unit) (count int, width Unit, forceBreak bool) {
-	comp := item.Node.Style()
-	ws := style.WhiteSpaceNormal
+	comp := item.Node.LayoutStyle()
+	ws := WhiteSpaceNormal
 	if comp != nil {
 		ws = comp.WhiteSpace
 	}
 
-	canWrap := ws == style.WhiteSpaceNormal || ws == style.WhiteSpacePreWrap
+	canWrap := ws == WhiteSpaceNormal || ws == WhiteSpacePreWrap
 
 	var currentWidth Unit
 	lastBreakOp := -1
@@ -683,12 +682,12 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []ShapedClus
 				}
 
 				// No break opportunity found, check OverflowWrap.
-				ow := style.OverflowWrapNormal
+				ow := OverflowWrapNormal
 				if comp != nil {
 					ow = comp.OverflowWrap
 				}
 
-				if ow == style.OverflowWrapBreakWord || ow == style.OverflowWrapAnywhere {
+				if ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere {
 					// Emergency break: if we've already taken some clusters, break here.
 					if i > 0 {
 						return i, currentWidth, false
@@ -736,18 +735,18 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 	for _, item := range items {
 		switch item.Type {
 		case InlineText:
-			comp := item.Node.Style()
-			ws := style.WhiteSpaceNormal
+			comp := item.Node.LayoutStyle()
+			ws := WhiteSpaceNormal
 			if comp != nil {
 				ws = comp.WhiteSpace
 			}
-			canWrap := ws == style.WhiteSpaceNormal || ws == style.WhiteSpacePreWrap
+			canWrap := ws == WhiteSpaceNormal || ws == WhiteSpacePreWrap
 
 			// For max-content, we just sum everything up (ignoring soft wraps).
 			// For min-content, we find the longest unbreakable run.
 			var unbreakableRun Unit
 			if canWrap {
-				if comp != nil && comp.OverflowWrap == style.OverflowWrapAnywhere {
+				if comp != nil && comp.OverflowWrap == OverflowWrapAnywhere {
 					var maxAdvance Unit
 					for _, c := range item.Text {
 						maxAdvance = max(maxAdvance, c.Advance)

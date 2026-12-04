@@ -4,15 +4,14 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 func TestGridAlgorithm_Layout(t *testing.T) {
 	newNode := func(width, height int) *mockNode {
 		return &mockNode{
-			style: &style.Computed{
-				Width:  style.Cells(width),
-				Height: style.Cells(height),
+			style: &layout.Style{
+				Width:  layout.Length(layout.Unit(width)),
+				Height: layout.Length(layout.Unit(height)),
 			},
 		}
 	}
@@ -28,12 +27,12 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 		c3.nextSibling = c4
 
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateColumns: style.Repeat(2, style.Fr(1)),
-				GridTemplateRows:    style.Repeat(2, style.Fr(1)),
-				Width:               style.Cells(20),
-				Height:              style.Cells(10),
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: repeatTracks(2, layout.Fr(1)),
+				GridTemplateRows:    repeatTracks(2, layout.Fr(1)),
+				Width:               layout.Length(20),
+				Height:              layout.Length(10),
 			},
 			firstChild: c1,
 		}
@@ -79,11 +78,11 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 	t.Run("auto track expansion", func(t *testing.T) {
 		c1 := newNode(15, 2)
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateColumns: []style.GridTrackSize{style.Auto},
-				Width:               style.Content,
-				Height:              style.Auto,
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: []layout.GridTrackSize{layout.Auto()},
+				Width:               layout.Content(),
+				Height:              layout.Auto(),
 			},
 			firstChild: c1,
 		}
@@ -108,12 +107,12 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 		c1.nextSibling = c2
 
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateColumns: style.Repeat(2, style.Cells(5)),
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: repeatTracks(2, layout.Length(5)),
 				GridColumnGap:       2,
-				Width:               style.Content, // Use Content to test shrink-wrap
-				Height:              style.Auto,
+				Width:               layout.Content(), // Use Content to test shrink-wrap
+				Height:              layout.Auto(),
 			},
 			firstChild: c1,
 		}
@@ -138,10 +137,10 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 
 	t.Run("Width:Auto fills available width", func(t *testing.T) {
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateColumns: []style.GridTrackSize{style.Fr(1)},
-				Width:               style.Auto,
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: []layout.GridTrackSize{layout.Fr(1)},
+				Width:               layout.Auto(),
 			},
 		}
 		space := layout.NewConstraintSpaceBuilder(layout.Sz(85, 54)).
@@ -157,10 +156,10 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 	t.Run("Indefinite height with 100% height child", func(t *testing.T) {
 		// Child with 100% height
 		c1 := &mockNode{
-			style: &style.Computed{
-				Display: style.DisplayBlock,
-				Height:  style.Percent(100),
-				Width:   style.Percent(100),
+			style: &layout.Style{
+				Display: layout.DisplayBlock,
+				Height:  layout.Percent(100),
+				Width:   layout.Percent(100),
 			},
 		}
 		// Content of child (in reality another node, but we use IntrinsicBlockSize)
@@ -170,11 +169,11 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 		// Our mockNode returns its cached fragment.
 
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateRows:    []style.GridTrackSize{style.Auto},
-				GridTemplateColumns: []style.GridTrackSize{style.Fr(1)},
-				Height:              style.Auto,
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateRows:    []layout.GridTrackSize{layout.Auto()},
+				GridTemplateColumns: []layout.GridTrackSize{layout.Fr(1)},
+				Height:              layout.Auto(),
 			},
 			firstChild: c1,
 		}
@@ -203,10 +202,10 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 		c2.nextSibling = c3
 
 		parent := &mockNode{
-			style: &style.Computed{
-				Display:             style.DisplayGrid,
-				GridTemplateColumns: []style.GridTrackSize{style.Cells(10), style.Auto, style.Fr(1)},
-				Width:               style.Cells(40),
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: []layout.GridTrackSize{layout.Length(10), layout.Auto(), layout.Fr(1)},
+				Width:               layout.Length(40),
 			},
 			firstChild: c1,
 		}
@@ -241,9 +240,9 @@ func TestGridAlgorithm_Layout(t *testing.T) {
 func TestGridAlgorithm_ComputeMinMaxSizes(t *testing.T) {
 	newNode := func(width, height int) *mockNode {
 		return &mockNode{
-			style: &style.Computed{
-				Width:  style.Cells(width),
-				Height: style.Cells(height),
+			style: &layout.Style{
+				Width:  layout.Length(layout.Unit(width)),
+				Height: layout.Length(layout.Unit(height)),
 			},
 		}
 	}
@@ -253,9 +252,9 @@ func TestGridAlgorithm_ComputeMinMaxSizes(t *testing.T) {
 	c1.nextSibling = c2
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:             style.DisplayGrid,
-			GridTemplateColumns: []style.GridTrackSize{style.Auto, style.Auto},
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: []layout.GridTrackSize{layout.Auto(), layout.Auto()},
 			GridColumnGap:       5,
 		},
 		firstChild: c1,
@@ -274,19 +273,19 @@ func TestGridAlgorithm_ComputeMinMaxSizes(t *testing.T) {
 func TestGridAlgorithm_Rendering(t *testing.T) {
 	// Simulate a box with text "A" inside a grid
 	c1 := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Percent(100),
-			Height:  style.Percent(100),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Percent(100),
+			Height:  layout.Percent(100),
 		},
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:             style.DisplayGrid,
-			GridTemplateColumns: []style.GridTrackSize{style.Cells(10)},
-			GridTemplateRows:    []style.GridTrackSize{style.Cells(5)},
-			Padding:             style.Edges(1),
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: []layout.GridTrackSize{layout.Length(10)},
+			GridTemplateRows:    []layout.GridTrackSize{layout.Length(5)},
+			Padding:             uniformEdges(1),
 		},
 		firstChild: c1,
 	}
@@ -315,22 +314,22 @@ func TestGridAlgorithm_Rendering(t *testing.T) {
 func TestGridAlgorithm_ExplicitPlacement(t *testing.T) {
 	newNode := func(_ string) *mockNode {
 		return &mockNode{
-			style: &style.Computed{
-				Display: style.DisplayBlock,
+			style: &layout.Style{
+				Display: layout.DisplayBlock,
 			},
 		}
 	}
 
 	// c1 at (2, 2) - 1-based coordinates in CSS
 	c1 := newNode("c1")
-	c1.style.GridColumn = style.GridPlacement{Start: 2}
-	c1.style.GridRow = style.GridPlacement{Start: 2}
+	c1.style.GridColumn = layout.GridPlacement{Start: 2}
+	c1.style.GridRow = layout.GridPlacement{Start: 2}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:             style.DisplayGrid,
-			GridTemplateColumns: []style.GridTrackSize{style.Cells(10), style.Cells(10)},
-			GridTemplateRows:    []style.GridTrackSize{style.Cells(5), style.Cells(5)},
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: []layout.GridTrackSize{layout.Length(10), layout.Length(10)},
+			GridTemplateRows:    []layout.GridTrackSize{layout.Length(5), layout.Length(5)},
 			GridColumnGap:       2,
 			GridRowGap:          1,
 		},
@@ -360,10 +359,10 @@ func BenchmarkGridLayout_10x10(b *testing.B) {
 	var items []layout.Node
 	for range 100 {
 		items = append(items, &mockNode{
-			style: &style.Computed{
-				Display: style.DisplayBlock,
-				Width:   style.Percent(100),
-				Height:  style.Percent(100),
+			style: &layout.Style{
+				Display: layout.DisplayBlock,
+				Width:   layout.Percent(100),
+				Height:  layout.Percent(100),
 			},
 		})
 	}
@@ -374,11 +373,11 @@ func BenchmarkGridLayout_10x10(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:             style.DisplayGrid,
-			GridTemplateColumns: style.Repeat(10, style.Fr(1)),
-			Width:               style.Cells(100),
-			Height:              style.Auto,
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: repeatTracks(10, layout.Fr(1)),
+			Width:               layout.Length(100),
+			Height:              layout.Auto(),
 		},
 		firstChild: items[0],
 	}
@@ -405,14 +404,14 @@ func BenchmarkGridLayout_Complex(b *testing.B) {
 	var items []layout.Node
 	for i := range 20 {
 		item := &mockNode{
-			style: &style.Computed{
-				Display: style.DisplayBlock,
-				Width:   style.Percent(100),
-				Height:  style.Percent(100),
+			style: &layout.Style{
+				Display: layout.DisplayBlock,
+				Width:   layout.Percent(100),
+				Height:  layout.Percent(100),
 			},
 		}
 		if i%5 == 0 {
-			item.style.GridColumn = style.GridPlacement{Span: 2}
+			item.style.GridColumn = layout.GridPlacement{Span: 2}
 		}
 		items = append(items, item)
 	}
@@ -423,13 +422,13 @@ func BenchmarkGridLayout_Complex(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:             style.DisplayGrid,
-			GridTemplateColumns: style.Repeat(4, style.Fr(1)),
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: repeatTracks(4, layout.Fr(1)),
 			GridColumnGap:       1,
 			GridRowGap:          1,
-			Width:               style.Cells(100),
-			Height:              style.Auto,
+			Width:               layout.Length(100),
+			Height:              layout.Auto(),
 		},
 		firstChild: items[0],
 	}
@@ -448,4 +447,12 @@ func BenchmarkGridLayout_Complex(b *testing.B) {
 		algo := layout.GetAlgorithm(parent)
 		_ = algo.Layout(ctx, parent, space)
 	}
+}
+
+func repeatTracks(count int, track layout.GridTrackSize) []layout.GridTrackSize {
+	tracks := make([]layout.GridTrackSize, count)
+	for i := range tracks {
+		tracks[i] = track
+	}
+	return tracks
 }

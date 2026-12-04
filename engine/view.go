@@ -38,6 +38,13 @@ func cellRect(r layout.Rect) geom.Rect {
 	return geom.Rect{Origin: cellPoint(r.Origin), Size: cellSize(r.Size)}
 }
 
+func (p *domViewProxy) GetLayoutStyle(n dom.Node) *layout.Style {
+	if ro := p.e.RenderObject(n); ro != nil {
+		return ro.LayoutStyle()
+	}
+	return nil
+}
+
 func (p *domViewProxy) GetComputedStyle(n dom.Node) *style.Computed {
 	p.e.EnsureFreshLayout()
 	ro := p.e.RenderObject(n)

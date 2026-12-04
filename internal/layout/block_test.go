@@ -7,11 +7,10 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockNode struct {
-	style             *style.Computed
+	style             *layout.Style
 	firstChild        layout.Node
 	nextSibling       layout.Node
 	dirty             bool
@@ -27,7 +26,7 @@ type mockNode struct {
 	self              dom.Node
 }
 
-func (m *mockNode) Style() *style.Computed { return m.style }
+func (m *mockNode) LayoutStyle() *layout.Style { return m.style }
 func (m *mockNode) FirstLayoutChild() layout.Node {
 	return m.firstChild
 }
@@ -150,6 +149,7 @@ func (m *mockNode) DispatchToTarget(event.Event) {}
 func (m *mockNode) RemoveRegistration(uint64)    {}
 
 type mockTextNode struct {
+	heading bool
 	mockNode
 	data string
 }
@@ -163,18 +163,18 @@ func (m *mockTextNode) IsInlineLevel() bool { return true }
 
 func TestBlockLayout_VerticalStacking(t *testing.T) {
 	// Create a parent with 3 children, each 10x2
-	childStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(2),
+	childStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(2),
 	}
 	c3 := &mockNode{style: childStyle}
 	c2 := &mockNode{style: childStyle, nextSibling: c3}
 	c1 := &mockNode{style: childStyle, nextSibling: c2}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Width:  style.Auto,
-			Height: style.Auto,
+		style: &layout.Style{
+			Width:  layout.Auto(),
+			Height: layout.Auto(),
 		},
 		firstChild: c1,
 	}
@@ -216,16 +216,16 @@ func TestBlockLayout_VerticalStacking(t *testing.T) {
 
 func TestBlockLayout_PaddingAndBorder(t *testing.T) {
 	parent := &mockNode{
-		style: &style.Computed{
-			Width:   style.Auto,
-			Height:  style.Auto,
-			Padding: style.EdgeValues[int]{Top: 1, Bottom: 1, Left: 2, Right: 2},
-			Border:  style.SingleBorder(),
+		style: &layout.Style{
+			Width:       layout.Auto(),
+			Height:      layout.Auto(),
+			Padding:     layout.Edges{Top: 1, Bottom: 1, Left: 2, Right: 2},
+			BorderWidth: uniformEdges(1),
 		},
 		firstChild: &mockNode{
-			style: &style.Computed{
-				Width:  style.Cells(10),
-				Height: style.Cells(2),
+			style: &layout.Style{
+				Width:  layout.Length(10),
+				Height: layout.Length(2),
 			},
 		},
 	}
@@ -255,21 +255,21 @@ func TestBlockLayout_PaddingAndBorder(t *testing.T) {
 func TestBlockLayout_VerticalScrollbar(t *testing.T) {
 	cases := []struct {
 		name          string
-		overflow      style.Overflow
+		overflow      layout.Overflow
 		childHeight   int
 		wantScrollbar bool
 		wantWidth     layout.Unit
 	}{
 		{
 			name:          "ForcedReservesSpace",
-			overflow:      style.OverflowScroll,
+			overflow:      layout.OverflowScroll,
 			childHeight:   1,
 			wantScrollbar: true,
 			wantWidth:     9,
 		},
 		{
 			name:        "AutoHiddenWhenContentFits",
-			overflow:    style.OverflowAuto,
+			overflow:    layout.OverflowAuto,
 			childHeight: 5,
 			wantWidth:   10,
 		},
@@ -282,17 +282,15 @@ func TestBlockLayout_VerticalScrollbar(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rootStyle := style.S().
-				Width(style.Cells(10)).
-				Height(style.Cells(10)).
-				OverflowX(style.OverflowAuto).
-				OverflowY(tc.overflow).
-				ScrollbarY(true).
-				Apply(style.DefaultStyle())
+			rootStyle := layout.DefaultStyle()
+			rootStyle.Width, rootStyle.Height = layout.Length(10), layout.Length(10)
+			rootStyle.OverflowX, rootStyle.OverflowY = layout.OverflowAuto, tc.overflow
+			rootStyle.AutoScrollbarY = tc.overflow == layout.OverflowAuto
+			rootStyle.ReserveScrollbarY = tc.overflow == layout.OverflowScroll
 
-			childStyle := style.DefaultStyle()
-			childStyle.Width = style.Percent(100)
-			childStyle.Height = style.Cells(tc.childHeight)
+			childStyle := layout.DefaultStyle()
+			childStyle.Width = layout.Percent(100)
+			childStyle.Height = layout.Length(layout.Unit(tc.childHeight))
 			root := &mockNode{
 				style:      &rootStyle,
 				firstChild: &mockNode{style: &childStyle},
@@ -315,16 +313,16 @@ func TestBlockLayout_VerticalScrollbar(t *testing.T) {
 
 func TestBlockLayout_Margins(t *testing.T) {
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(10),
-			Height: style.Cells(2),
-			Margin: style.EdgeValues[int]{Top: 1, Bottom: 2, Left: 3, Right: 4},
+		style: &layout.Style{
+			Width:  layout.Length(10),
+			Height: layout.Length(2),
+			Margin: layout.Edges{Top: 1, Bottom: 2, Left: 3, Right: 4},
 		},
 	}
 	parent := &mockNode{
-		style: &style.Computed{
-			Width:  style.Auto,
-			Height: style.Auto,
+		style: &layout.Style{
+			Width:  layout.Auto(),
+			Height: layout.Auto(),
 		},
 		firstChild: child,
 	}
@@ -351,15 +349,15 @@ func TestBlockLayout_Margins(t *testing.T) {
 
 func TestBlockLayout_FixedHeightRespected(t *testing.T) {
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(10),
-			Height: style.Cells(10),
+		style: &layout.Style{
+			Width:  layout.Length(10),
+			Height: layout.Length(10),
 		},
 	}
 	parent := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(20),
-			Height: style.Cells(5),
+		style: &layout.Style{
+			Width:  layout.Length(20),
+			Height: layout.Length(5),
 		},
 		firstChild: child,
 	}
@@ -376,13 +374,13 @@ func TestBlockLayout_FixedHeightRespected(t *testing.T) {
 }
 
 func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
-	nodeStyle := style.DefaultStyle()
-	nodeStyle.Width = style.Cells(100)
-	nodeStyle.Height = style.Cells(100)
-	nodeStyle.MinWidth = style.Cells(20)
-	nodeStyle.MaxWidth = style.Cells(80)
-	nodeStyle.MinHeight = style.Cells(30)
-	nodeStyle.MaxHeight = style.Cells(80)
+	nodeStyle := layout.DefaultStyle()
+	nodeStyle.Width = layout.Length(100)
+	nodeStyle.Height = layout.Length(100)
+	nodeStyle.MinWidth = layout.Length(20)
+	nodeStyle.MaxWidth = layout.Length(80)
+	nodeStyle.MinHeight = layout.Length(30)
+	nodeStyle.MaxHeight = layout.Length(80)
 
 	node := &mockNode{
 		style: &nodeStyle,
@@ -400,13 +398,13 @@ func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
 	}
 
 	// Test Min constraints
-	nodeStyle2 := style.DefaultStyle()
-	nodeStyle2.Width = style.Cells(10)
-	nodeStyle2.Height = style.Cells(10)
-	nodeStyle2.MinWidth = style.Cells(25)
-	nodeStyle2.MaxWidth = style.Content
-	nodeStyle2.MinHeight = style.Cells(35)
-	nodeStyle2.MaxHeight = style.Content
+	nodeStyle2 := layout.DefaultStyle()
+	nodeStyle2.Width = layout.Length(10)
+	nodeStyle2.Height = layout.Length(10)
+	nodeStyle2.MinWidth = layout.Length(25)
+	nodeStyle2.MaxWidth = layout.Content()
+	nodeStyle2.MinHeight = layout.Length(35)
+	nodeStyle2.MaxHeight = layout.Content()
 
 	node2 := &mockNode{
 		style: &nodeStyle2,
@@ -423,15 +421,15 @@ func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
 
 func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(10),
-			Height: style.Cells(2),
+		style: &layout.Style{
+			Width:  layout.Length(10),
+			Height: layout.Length(2),
 		},
 	}
 	parent := &mockNode{
-		style: &style.Computed{
-			Width:  style.Auto,
-			Height: style.Auto,
+		style: &layout.Style{
+			Width:  layout.Auto(),
+			Height: layout.Auto(),
 		},
 		firstChild: child,
 	}
@@ -461,9 +459,9 @@ func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 }
 
 func BenchmarkBlockLayout_DeepTree(b *testing.B) {
-	childStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(1),
+	childStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(1),
 	}
 
 	// Create a tree of depth 100
@@ -499,22 +497,22 @@ func BenchmarkBlockLayout_DeepTree(b *testing.B) {
 func TestBlockLayout_PercentageResolution(t *testing.T) {
 	// Root (80x24) -> Child (50%) -> Grandchild (50%)
 	grandchild := &mockNode{
-		style: &style.Computed{
-			Width:  style.Percent(50),
-			Height: style.Cells(2),
+		style: &layout.Style{
+			Width:  layout.Percent(50),
+			Height: layout.Length(2),
 		},
 	}
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Percent(50),
-			Height: style.Auto,
+		style: &layout.Style{
+			Width:  layout.Percent(50),
+			Height: layout.Auto(),
 		},
 		firstChild: grandchild,
 	}
 	root := &mockNode{
-		style: &style.Computed{
-			Width:  style.Percent(100),
-			Height: style.Percent(100),
+		style: &layout.Style{
+			Width:  layout.Percent(100),
+			Height: layout.Percent(100),
 		},
 		firstChild: child,
 	}
@@ -549,15 +547,15 @@ func TestBlockLayout_AutoStretch(t *testing.T) {
 	// Root (80x24) -> Child (Width: Auto)
 	// Even if child has no content, it should stretch to 80
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Auto,
-			Height: style.Cells(1),
+		style: &layout.Style{
+			Width:  layout.Auto(),
+			Height: layout.Length(1),
 		},
 	}
 	root := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(80),
-			Height: style.Cells(24),
+		style: &layout.Style{
+			Width:  layout.Length(80),
+			Height: layout.Length(24),
 		},
 		firstChild: child,
 	}
@@ -579,15 +577,15 @@ func TestBlockLayout_AutoStretch(t *testing.T) {
 func TestBlockLayout_FixedBlockSizePercentage(t *testing.T) {
 	// If parent has fixed block size, children should resolve percentage height
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(10),
-			Height: style.Percent(50),
+		style: &layout.Style{
+			Width:  layout.Length(10),
+			Height: layout.Percent(50),
 		},
 	}
 	root := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(80),
-			Height: style.Cells(20),
+		style: &layout.Style{
+			Width:  layout.Length(80),
+			Height: layout.Length(20),
 		},
 		firstChild: child,
 	}
@@ -615,15 +613,15 @@ func TestBlockLayout_EmptyIFC_MinimumLineHeight(t *testing.T) {
 	// A text node that produces no clusters — simulates an empty <input> buffer.
 	emptyText := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "",
 	}
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
+			Height:  layout.Auto(),
 		},
 		firstChild: emptyText,
 	}
@@ -650,17 +648,17 @@ func TestBlockLayout_EmptyIFC_MinimumLineHeight(t *testing.T) {
 func TestBlockLayout_EmptyIFC_WithBorder(t *testing.T) {
 	emptyText := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "",
 	}
 	// Bordered inline-block, 20 cells wide — mirrors the InputElement default style.
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(20),
-			Height:  style.Auto,
-			Border:  style.SingleBorder(),
+		style: &layout.Style{
+			Display:     layout.DisplayInlineBlock,
+			Width:       layout.Length(20),
+			Height:      layout.Auto(),
+			BorderWidth: uniformEdges(1),
 		},
 		firstChild: emptyText,
 	}
@@ -684,15 +682,15 @@ func TestBlockLayout_EmptyIFC_WithBorder(t *testing.T) {
 func TestPercentResolvesAgainstContentBox(t *testing.T) {
 	// Parent: width=20, border=1 each side, padding=2 each side → content-box=14.
 	// Child: width=50% → resolves against content-box (14), giving 7.
-	parentStyle := &style.Computed{
-		Width:   style.Cells(20),
-		Height:  style.Auto,
-		Border:  style.SingleBorder(),
-		Padding: style.EdgeValues[int]{Left: 2, Right: 2, Top: 2, Bottom: 2},
+	parentStyle := &layout.Style{
+		Width:       layout.Length(20),
+		Height:      layout.Auto(),
+		BorderWidth: uniformEdges(1),
+		Padding:     layout.Edges{Left: 2, Right: 2, Top: 2, Bottom: 2},
 	}
-	childStyle := &style.Computed{
-		Width:  style.Percent(50),
-		Height: style.Cells(1),
+	childStyle := &layout.Style{
+		Width:  layout.Percent(50),
+		Height: layout.Length(1),
 	}
 
 	child := &mockNode{style: childStyle}
@@ -721,19 +719,19 @@ func TestContainerSpaceFlowsToGrandchild(t *testing.T) {
 	// parent content-box = 50 - 10 = 40.
 	// grandchild 50% must resolve against parent's content-box (40), not its border-box (50)
 	// and not the viewport (100).
-	parentStyle := &style.Computed{
-		Width:   style.Cells(50),
-		Height:  style.Auto,
-		Padding: style.EdgeValues[int]{Left: 5, Right: 5, Top: 0, Bottom: 0},
+	parentStyle := &layout.Style{
+		Width:   layout.Length(50),
+		Height:  layout.Auto(),
+		Padding: layout.Edges{Left: 5, Right: 5, Top: 0, Bottom: 0},
 	}
-	grandchildStyle := &style.Computed{
-		Width:  style.Percent(50),
-		Height: style.Cells(1),
+	grandchildStyle := &layout.Style{
+		Width:  layout.Percent(50),
+		Height: layout.Length(1),
 	}
 	grandchild := &mockNode{style: grandchildStyle}
 	parent := &mockNode{style: parentStyle, firstChild: grandchild}
 	root := &mockNode{
-		style:      &style.Computed{Width: style.Cells(100), Height: style.Auto},
+		style:      &layout.Style{Width: layout.Length(100), Height: layout.Auto()},
 		firstChild: parent,
 	}
 
@@ -764,21 +762,21 @@ func TestBlockChildUsesContainerSpace(t *testing.T) {
 	// Parent: W=40, border=1 each side, padding=2 each side.
 	// Child: W=auto, margin=3 each side.
 	// childAvailWidth = 40 - 2 (border) - 4 (padding) - 6 (margin) = 28.
-	parentStyle := &style.Computed{
-		Width:   style.Cells(40),
-		Height:  style.Auto,
-		Border:  style.SingleBorder(),
-		Padding: style.EdgeValues[int]{Left: 2, Right: 2, Top: 0, Bottom: 0},
+	parentStyle := &layout.Style{
+		Width:       layout.Length(40),
+		Height:      layout.Auto(),
+		BorderWidth: uniformEdges(1),
+		Padding:     layout.Edges{Left: 2, Right: 2, Top: 0, Bottom: 0},
 	}
-	childStyle := &style.Computed{
-		Width:  style.Auto,
-		Height: style.Cells(1),
-		Margin: style.EdgeValues[int]{Left: 3, Right: 3},
+	childStyle := &layout.Style{
+		Width:  layout.Auto(),
+		Height: layout.Length(1),
+		Margin: layout.Edges{Left: 3, Right: 3},
 	}
 	child := &mockNode{style: childStyle}
 	parent := &mockNode{style: parentStyle, firstChild: child}
 
-	// Do NOT fix inline size so parent resolves its own KindCells width=40.
+	// Do NOT fix inline size so parent resolves its own KindLength width=40.
 	space := layout.ConstraintSpace{
 		AvailableSize:   layout.Sz(100, 100),
 		ContainingSpace: layout.Sz(100, 100),
@@ -801,9 +799,9 @@ func TestBlockChildUsesContainerSpace(t *testing.T) {
 func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 	// Build a 50-node tree with mixed block and inline children.
 	makeChild := func(w, h int) *mockNode {
-		n := &mockNode{style: &style.Computed{
-			Width:  style.Cells(w),
-			Height: style.Cells(h),
+		n := &mockNode{style: &layout.Style{
+			Width:  layout.Length(layout.Unit(w)),
+			Height: layout.Length(layout.Unit(h)),
 		}}
 		return n
 	}
@@ -818,10 +816,10 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 	}
 
 	root := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(100),
-			Height:  style.Auto,
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(100),
+			Height:  layout.Auto(),
 		},
 		firstChild: first,
 	}
@@ -844,4 +842,8 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 		}
 		_ = layout.GetAlgorithm(root).Layout(ctx, root, space)
 	}
+}
+
+func uniformEdges(width layout.Unit) layout.Edges {
+	return layout.Edges{Top: width, Right: width, Bottom: width, Left: width}
 }

@@ -73,13 +73,13 @@ var boxBuilderPool = sync.Pool{
 
 // AcquireBoxFragmentBuilder gets a builder from the pool and initializes it.
 func AcquireBoxFragmentBuilder(node Node, space ConstraintSpace) *BoxFragmentBuilder {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	b := boxBuilderPool.Get().(*BoxFragmentBuilder)
 	b.node = node
 	b.space = space
 	b.size = Size{}
 	b.children = b.children[:0]
-	b.currentBlockOffset = edges(comp.Border.Widths()).Top + edges(comp.Padding).Top
+	b.currentBlockOffset = comp.BorderWidth.Top + comp.Padding.Top
 	b.breakToken = nil
 	b.hasScrollbarX = false
 	b.hasScrollbarY = false
@@ -122,7 +122,7 @@ func (b *BoxFragmentBuilder) clampInlineSize(width Unit) Unit {
 	if b.node == nil || isAnonymous(b.node) {
 		return width
 	}
-	comp := b.node.Style()
+	comp := b.node.LayoutStyle()
 	if comp == nil {
 		return width
 	}
@@ -133,7 +133,7 @@ func (b *BoxFragmentBuilder) clampBlockSize(height Unit) Unit {
 	if b.node == nil || isAnonymous(b.node) {
 		return height
 	}
-	comp := b.node.Style()
+	comp := b.node.LayoutStyle()
 	if comp == nil {
 		return height
 	}

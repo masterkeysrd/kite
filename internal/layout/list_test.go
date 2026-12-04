@@ -7,31 +7,28 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/style"
 )
 
 func TestListLayout_MarkerSynthesis(t *testing.T) {
 	tests := []struct {
 		name       string
-		styleType  style.ListStyleType
+		styleType  layout.ListStyleType
 		expected   string
 		expectFrag bool
 	}{
-		{"None", style.ListStyleNone, "", false},
-		{"Disc", style.ListStyleDisc, "• ", true},
-		{"Circle", style.ListStyleCircle, "○ ", true},
-		{"Square", style.ListStyleSquare, "■ ", true},
-		{"Decimal", style.ListStyleDecimal, "1. ", true},
+		{"None", layout.ListStyleNone, "", false},
+		{"Disc", layout.ListStyleDisc, "• ", true},
+		{"Circle", layout.ListStyleCircle, "○ ", true},
+		{"Square", layout.ListStyleSquare, "■ ", true},
+		{"Decimal", layout.ListStyleDecimal, "1. ", true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			node := render.NewBox(nil, nil)
-			node.SetComputedStyle(&style.Computed{
-				Display:       style.DisplayListItem,
+			node := &mockNode{self: nil, style: &layout.Style{
+				Display:       layout.DisplayListItem,
 				ListStyleType: tt.styleType,
-			})
+			}}
 
 			space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 			algo := &layout.ListAlgorithm{}
@@ -84,11 +81,10 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 
 	for i := range 5 {
 		el := doc.CreateElement("li", nil)
-		ro := render.NewBox(el, el)
-		ro.SetComputedStyle(&style.Computed{
-			Display:       style.DisplayListItem,
-			ListStyleType: style.ListStyleDecimal,
-		})
+		ro := &mockNode{self: el, style: &layout.Style{
+			Display:       layout.DisplayListItem,
+			ListStyleType: layout.ListStyleDecimal,
+		}}
 
 		if i > 0 {
 			domNodes[i-1].Parent().AppendChild(el)
@@ -124,10 +120,10 @@ func TestListLayout_OrdinalCalculation(t *testing.T) {
 type mockListView struct {
 	dom.View
 	doc    dom.Document
-	styles []*style.Computed
+	styles []*layout.Style
 }
 
-func (v *mockListView) GetComputedStyle(n dom.Node) *style.Computed {
+func (v *mockListView) GetLayoutStyle(n dom.Node) *layout.Style {
 	// Simple lookup based on child index in the <ul>
 	parent := v.doc.Body()
 	if parent == nil {
@@ -166,17 +162,16 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 
 	createItem := func(isListItem bool) (dom.Node, layout.Node) {
 		el := doc.CreateElement("li", nil)
-		ro := render.NewBox(el, el)
-		display := style.DisplayBlock
+		display := layout.DisplayBlock
 		if isListItem {
-			display = style.DisplayListItem
+			display = layout.DisplayListItem
 		}
-		ro.SetComputedStyle(&style.Computed{
+		ro := &mockNode{self: el, style: &layout.Style{
 			Display:       display,
-			ListStyleType: style.ListStyleDecimal,
-		})
+			ListStyleType: layout.ListStyleDecimal,
+		}}
 		parent.AppendChild(el)
-		view.styles = append(view.styles, ro.ComputedStyle())
+		view.styles = append(view.styles, ro.LayoutStyle())
 		return el, ro
 	}
 
@@ -207,20 +202,15 @@ func TestListLayout_InterruptedOrdinal(t *testing.T) {
 
 func TestListLayout_MultiLineWrapping(t *testing.T) {
 	// A list item with long text that should wrap
-	node := render.NewBox(nil, nil)
-	node.SetComputedStyle(&style.Computed{
-		Display:       style.DisplayListItem,
-		ListStyleType: style.ListStyleDisc, // "• " (width 2)
-	})
+	node := &mockNode{self: nil, style: &layout.Style{
+		Display:       layout.DisplayListItem,
+		ListStyleType: layout.ListStyleDisc, // "• " (width 2)
+	}}
 
 	// Add a text child
-	textNode := dom.NewDocument().CreateTextNode("this is a long text that should wrap", nil)
-	renderText := render.NewText(textNode, nil)
-	renderText.SetComputedStyle(&style.Computed{
-		Display:      style.DisplayInline,
-		OverflowWrap: style.OverflowWrapBreakWord, // Enable breaking
-	})
-	node.InsertChild(renderText, nil)
+	text := newTextNode("this is a long text that should wrap")
+	text.style.OverflowWrap = layout.OverflowWrapBreakWord
+	node.firstChild = text
 
 	// Available width 10. Marker is 2. Content width is 8.
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 100)).ToConstraintSpace()
@@ -249,9 +239,9 @@ func BenchmarkListAlgorithm_Ordinal(b *testing.B) {
 
 	for range count {
 		li := &mockNode{
-			style: &style.Computed{
-				Display:       style.DisplayListItem,
-				ListStyleType: style.ListStyleDecimal,
+			style: &layout.Style{
+				Display:       layout.DisplayListItem,
+				ListStyleType: layout.ListStyleDecimal,
 			},
 		}
 		nodes = append(nodes, li)
@@ -284,9 +274,9 @@ func BenchmarkListAlgorithm_FullList(b *testing.B) {
 
 	for range count {
 		li := &mockNode{
-			style: &style.Computed{
-				Display:       style.DisplayListItem,
-				ListStyleType: style.ListStyleDecimal,
+			style: &layout.Style{
+				Display:       layout.DisplayListItem,
+				ListStyleType: layout.ListStyleDecimal,
 			},
 		}
 		nodes = append(nodes, li)
@@ -307,10 +297,10 @@ func BenchmarkListAlgorithm_FullList(b *testing.B) {
 
 func BenchmarkListAlgorithm_InlineChildren(b *testing.B) {
 	const count = 100
-	inlineStyle := &style.Computed{
-		Display: style.DisplayInline,
-		Width:   style.Cells(10),
-		Height:  style.Cells(1),
+	inlineStyle := &layout.Style{
+		Display: layout.DisplayInline,
+		Width:   layout.Length(10),
+		Height:  layout.Length(1),
 	}
 
 	var nodes []layout.Node
@@ -318,9 +308,9 @@ func BenchmarkListAlgorithm_InlineChildren(b *testing.B) {
 		// Each list item has one inline child
 		child := &mockInlineNode{mockNode: mockNode{style: inlineStyle}}
 		li := &mockNode{
-			style: &style.Computed{
-				Display:       style.DisplayListItem,
-				ListStyleType: style.ListStyleDecimal,
+			style: &layout.Style{
+				Display:       layout.DisplayListItem,
+				ListStyleType: layout.ListStyleDecimal,
 			},
 			firstChild: child,
 		}
@@ -344,8 +334,8 @@ func BenchmarkListAlgorithm_InlineChildren(b *testing.B) {
 func TestListCacheFollowsMarkerGap(t *testing.T) {
 	metrics := testCellMetrics()
 	ctx := layout.Context{Metrics: &metrics, Shaper: testCellShaper{}}
-	item := scaleBox(style.DisplayListItem)
-	item.style.ListStyleType = style.ListStyleDisc
+	item := scaleBox(layout.DisplayListItem)
+	item.style.ListStyleType = layout.ListStyleDisc
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 	for _, tc := range []struct {
 		name string

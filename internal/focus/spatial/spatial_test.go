@@ -1,6 +1,7 @@
 package spatial_test
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"iter"
 	"testing"
 
@@ -263,7 +264,10 @@ func (r *spatialRender) ClearDirtyRecursive(_ render.DirtyFlag) {}
 func (r *spatialRender) IsDetached() bool                       { return false }
 
 // layout.Node implementation
-func (r *spatialRender) Style() *style.Computed { return r.ComputedStyle() }
+func (r *spatialRender) LayoutStyle() *layout.Style {
+	projected := tui.LayoutStyle(r.ComputedStyle())
+	return &projected
+}
 func (r *spatialRender) FirstLayoutChild() layout.Node {
 	if len(r.node.children) == 0 {
 		return nil

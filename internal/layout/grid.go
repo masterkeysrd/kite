@@ -1,9 +1,5 @@
 package layout
 
-import (
-	"github.com/masterkeysrd/kite/style"
-)
-
 // GridAlgorithm implements the CSS Grid formatting context layout.
 type GridAlgorithm struct{}
 
@@ -14,35 +10,35 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	}
 	defer ctx.Begin("Layout(Grid)")()
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	decor := ctx.metrics().ResolveDecorations(node, false, false)
 
 	builder := AcquireGridBuilder(node, space)
 	builder.PlaceItems()
 	defer ReleaseGridBuilder(builder)
 
-	colGap := Unit(comp.GridColumnGap)
-	rowGap := Unit(comp.GridRowGap)
+	colGap := comp.GridColumnGap
+	rowGap := comp.GridRowGap
 
 	// 1. Determine resolved container size (border-box)
 	var minMax MinMaxSizes
-	if !space.IsFixedInlineSize || comp.Width.Kind() == style.KindMaxContent || comp.Width.Kind() == style.KindAuto || comp.Width.Kind() == style.KindContent {
+	if !space.IsFixedInlineSize || comp.Width.Kind() == KindMaxContent || comp.Width.Kind() == KindAuto || comp.Width.Kind() == KindContent {
 		minMax = a.ComputeMinMaxSizes(ctx, node)
 	}
 
 	resolvedWidth := space.AvailableSize.Width
-	if !space.IsFixedInlineSize || comp.Width.Kind() == style.KindMaxContent {
+	if !space.IsFixedInlineSize || comp.Width.Kind() == KindMaxContent {
 		switch comp.Width.Kind() {
-		case style.KindPercent:
+		case KindPercent:
 			resolvedWidth = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
-		case style.KindCells:
-			resolvedWidth = Unit(comp.Width.CellsValue())
-		case style.KindAuto:
+		case KindLength:
+			resolvedWidth = comp.Width.LengthValue()
+		case KindAuto:
 			// Block-level boxes take full available width by default.
 			resolvedWidth = space.AvailableSize.Width
-		case style.KindContent:
+		case KindContent:
 			resolvedWidth = min(minMax.Max, space.AvailableSize.Width)
-		case style.KindMaxContent:
+		case KindMaxContent:
 			resolvedWidth = minMax.Max
 		}
 	}
@@ -63,22 +59,22 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	contentHeight := sum(rowHeights) + gapExtent(rowGap, max(0, len(rowHeights)-1))
 	resolvedHeight := space.AvailableSize.Height
 	if !space.IsFixedBlockSize {
-		isIndefinitePercent := comp.Height.Kind() == style.KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
-		if comp.Height.Kind() == style.KindAuto || comp.Height.Kind() == style.KindContent || isIndefinitePercent {
+		isIndefinitePercent := comp.Height.Kind() == KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
+		if comp.Height.Kind() == KindAuto || comp.Height.Kind() == KindContent || isIndefinitePercent {
 			resolvedHeight = contentHeight + decor.Insets.Top + decor.Insets.Bottom
 		} else {
 			switch comp.Height.Kind() {
-			case style.KindPercent:
+			case KindPercent:
 				resolvedHeight = space.ContainerSpace.Height.Percent(comp.Height.PercentValue())
-			case style.KindCells:
-				resolvedHeight = Unit(comp.Height.CellsValue())
+			case KindLength:
+				resolvedHeight = comp.Height.LengthValue()
 			}
 		}
 	}
 	resolvedHeight = max(resolvedHeight, decor.Insets.Top+decor.Insets.Bottom)
 
 	// If height is fixed, we might need to re-resolve rows to distribute remaining space if there are FR tracks
-	if space.IsFixedBlockSize || comp.Height.Kind() == style.KindCells || comp.Height.Kind() == style.KindPercent {
+	if space.IsFixedBlockSize || comp.Height.Kind() == KindLength || comp.Height.Kind() == KindPercent {
 		viewportHeight := resolvedHeight - decor.Insets.Top - decor.Insets.Bottom
 		rowHeights = a.resolveTracks(ctx, builder.items, builder.rowTemplate, builder.maxRow, viewportHeight, rowGap, false, colWidths)
 	}
@@ -143,29 +139,29 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	return fragment
 }
 
-func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template []style.GridTrackSize, count int, available Unit, gap Unit, isCol bool, colWidths []Unit) []Unit {
-	var tracksBuf [16]style.GridTrackSize
-	var tracks []style.GridTrackSize
+func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template []GridTrackSize, count int, available Unit, gap Unit, isCol bool, colWidths []Unit) []Unit {
+	var tracksBuf [16]GridTrackSize
+	var tracks []GridTrackSize
 	if count <= 16 {
 		tracks = tracksBuf[:count]
 	} else {
-		tracks = make([]style.GridTrackSize, count)
+		tracks = make([]GridTrackSize, count)
 	}
 
 	for i := range count {
 		if i < len(template) {
 			tracks[i] = template[i]
 		} else {
-			tracks[i] = style.Auto
+			tracks[i] = Auto()
 		}
 	}
 
 	resolved := ResolveTrackSizes(tracks, available, gap)
 
-	// 1. Measure Pass (Auto AND Fr tracks)
+	// 1. Measure Pass (Auto() AND Fr tracks)
 	for i, t := range tracks {
 		kind := t.Kind()
-		if kind == style.KindAuto || kind == style.KindFr {
+		if kind == KindAuto || kind == KindFr {
 			var maxSize Unit
 			// Find items that span ONLY this track (simplified auto resolution)
 			for j := range items {
@@ -210,7 +206,7 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 
 	totalFr := float32(0)
 	for _, t := range tracks {
-		if t.Kind() == style.KindFr {
+		if t.Kind() == KindFr {
 			totalFr += t.FrValue()
 		}
 	}
@@ -219,7 +215,7 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 		var sumFr Unit
 		lastFrIdx := -1
 		for i, t := range tracks {
-			if t.Kind() == style.KindFr {
+			if t.Kind() == KindFr {
 				val := Unit(float64(remaining) * float64(t.FrValue()) / float64(totalFr))
 				resolved[i] += val
 				sumFr += val
@@ -244,8 +240,8 @@ func (a *GridAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	builder.PlaceItems()
 	defer ReleaseGridBuilder(builder)
 
-	comp := node.Style()
-	colGap := Unit(comp.GridColumnGap)
+	comp := node.LayoutStyle()
+	colGap := comp.GridColumnGap
 
 	// Resolve tracks with large available space to get intrinsic max
 	colWidths := a.resolveTracks(ctx, builder.items, builder.colTemplate, builder.maxCol, InfiniteBlockSize, colGap, true, nil)

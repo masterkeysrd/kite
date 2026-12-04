@@ -1,6 +1,7 @@
 package focus_test
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"iter"
 	"slices"
 	"testing"
@@ -255,8 +256,9 @@ func (r *testRender) ClearDirtyRecursive(render.DirtyFlag) {}
 func (r *testRender) IsDetached() bool                     { return false }
 
 // layout.Node implementation
-func (r *testRender) Style() *style.Computed {
-	return r.ComputedStyle()
+func (r *testRender) LayoutStyle() *layout.Style {
+	projected := tui.LayoutStyle(r.ComputedStyle())
+	return &projected
 }
 func (r *testRender) FirstLayoutChild() layout.Node {
 	if len(r.node.children) == 0 {

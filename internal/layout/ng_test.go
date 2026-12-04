@@ -4,45 +4,16 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockCursorNode struct {
 	mockNode
 }
 
-func (m *mockCursorNode) ProvidesCursor() bool                     { return true }
-func (m *mockCursorNode) LogicalNode() dom.Node                    { return m }
-func (m *mockCursorNode) TagName() string                          { return "input" }
-func (m *mockCursorNode) ID() string                               { return "" }
-func (m *mockCursorNode) SetID(string)                             {}
-func (m *mockCursorNode) Class() string                            { return "" }
-func (m *mockCursorNode) SetClass(string)                          {}
-func (m *mockCursorNode) Attribute(string) (string, bool)          { return "", false }
-func (m *mockCursorNode) SetAttribute(string, string)              {}
-func (m *mockCursorNode) RemoveAttribute(string)                   {}
-func (m *mockCursorNode) HasAttribute(string) bool                 { return false }
-func (m *mockCursorNode) EachAttribute(func(string, string) bool)  {}
-func (m *mockCursorNode) QuerySelector(string) dom.Element         { return nil }
-func (m *mockCursorNode) ReplaceWith(...dom.Node) dom.Element      { return m }
-func (m *mockCursorNode) RawStyle() style.Style                    { return style.S() }
-func (m *mockCursorNode) DefaultStyle() style.Style                { return style.S() }
-func (m *mockCursorNode) IntrinsicStyle() style.Style              { return style.S() }
-func (m *mockCursorNode) AttachUARoot(dom.Node)                    {}
-func (m *mockCursorNode) Scroll() (int, int)                       { return 0, 0 }
-func (m *mockCursorNode) ScrollTo(int, int)                        {}
-func (m *mockCursorNode) ScrollBy(int, int)                        {}
-func (m *mockCursorNode) ScrollCursorIntoView()                    {}
-func (m *mockCursorNode) GetBoundingClientRect() (geom.Rect, bool) { return geom.Rect{}, false }
-func (m *mockCursorNode) TabIndex() int                            { return 0 }
-func (m *mockCursorNode) SetTabIndex(int)                          {}
-func (m *mockCursorNode) Focus()                                   {}
-func (m *mockCursorNode) Blur()                                    {}
-func (m *mockCursorNode) IsFocusable() bool                        { return true }
-
-var _ dom.Element = (*mockCursorNode)(nil)
+func (m *mockCursorNode) ProvidesCursor() bool  { return true }
+func (m *mockCursorNode) LogicalNode() dom.Node { return m }
 
 func TestMaxScroll_CursorProvider(t *testing.T) {
 	// Viewport 10x1.
@@ -54,10 +25,10 @@ func TestMaxScroll_CursorProvider(t *testing.T) {
 
 	node := &mockCursorNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Width:      style.Cells(10),
-				Height:     style.Cells(1),
-				WhiteSpace: style.WhiteSpacePre,
+			style: &layout.Style{
+				Width:      layout.Length(10),
+				Height:     layout.Length(1),
+				WhiteSpace: layout.WhiteSpacePre,
 			},
 		},
 	}
@@ -106,9 +77,9 @@ func TestMaxScroll_CursorProvider(t *testing.T) {
 
 func TestResolveDecorations(t *testing.T) {
 	node := &mockNode{
-		style: &style.Computed{
-			Border:  style.SingleBorder(),
-			Padding: style.Edges(1),
+		style: &layout.Style{
+			BorderWidth: uniformEdges(1),
+			Padding:     uniformEdges(1),
 		},
 	}
 
@@ -153,7 +124,7 @@ func TestResolveDecorations(t *testing.T) {
 
 func BenchmarkChildViewport(b *testing.B) {
 	frag := &layout.Fragment{
-		Node: &mockNode{style: &style.Computed{OverflowX: style.OverflowClip}},
+		Node: &mockNode{style: &layout.Style{OverflowX: layout.OverflowClip}},
 		Size: layout.Sz(80, 24),
 	}
 	clip := layout.InfiniteRect()
@@ -209,9 +180,9 @@ func BenchmarkScrolledAbsoluteBounds_Path(b *testing.B) {
 	var buildTree func(depth int, currentPath []layout.Node, isTargetBranch bool) (*layout.Fragment, []layout.Node)
 	buildTree = func(depth int, currentPath []layout.Node, isTargetBranch bool) (*layout.Fragment, []layout.Node) {
 		node := &mockNode{
-			style: &style.Computed{
-				OverflowX: style.OverflowVisible,
-				OverflowY: style.OverflowVisible,
+			style: &layout.Style{
+				OverflowX: layout.OverflowVisible,
+				OverflowY: layout.OverflowVisible,
 			},
 		}
 		var newPath []layout.Node
@@ -270,12 +241,12 @@ func TestIntrinsicBlockSize_PercentWidthChild(t *testing.T) {
 	// A plain box with width:100% and a single line of text.
 	// IntrinsicBlockSize(node, 30) should return 1 — one line of text.
 	node := &mockNode{
-		style: &style.Computed{
-			Width:  style.Percent(100),
-			Height: style.Auto,
+		style: &layout.Style{
+			Width:  layout.Percent(100),
+			Height: layout.Auto(),
 		},
 		firstChild: &mockTextNode{
-			mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline}},
+			mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline}},
 			data:     "Sign In",
 		},
 	}

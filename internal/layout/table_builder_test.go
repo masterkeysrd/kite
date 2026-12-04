@@ -4,11 +4,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 func measuredCell(min, max layout.Unit) *mockTableCellNode {
-	cell := &mockTableCellNode{mockNode: mockNode{style: &style.Computed{Display: style.DisplayTableCell}}}
+	cell := &mockTableCellNode{mockNode: mockNode{style: &layout.Style{Display: layout.DisplayTableCell}}}
 	cell.SetCachedMinMaxSizes(testCellMetrics(), layout.MinMaxSizes{Min: min, Max: max})
 	return cell
 }
@@ -17,14 +16,14 @@ func measuredRow(cells ...*mockTableCellNode) *mockNode {
 	for i := 1; i < len(cells); i++ {
 		cells[i-1].nextSibling = cells[i]
 	}
-	return &mockNode{style: &style.Computed{Display: style.DisplayTableRow}, firstChild: cells[0]}
+	return &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: cells[0]}
 }
 
 func layoutMeasuredRows(width int, rows ...*mockNode) *layout.Fragment {
 	for i := 1; i < len(rows); i++ {
 		rows[i-1].nextSibling = rows[i]
 	}
-	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Cells(width)}, firstChild: rows[0]}
+	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Length(layout.Unit(width))}, firstChild: rows[0]}
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(layout.Unit(width), 20)).ToConstraintSpace()
 	metrics := testCellMetrics()
 	frag := (&layout.TableAlgorithm{}).Layout(&layout.Context{Metrics: &metrics}, table, space)
@@ -45,7 +44,7 @@ func checkRowWidths(t *testing.T, row *layout.Fragment, want ...layout.Unit) {
 
 func TestTableFragmentBuilder_PercentWidthHints(t *testing.T) {
 	a, b, c := measuredCell(5, 10), measuredCell(5, 10), measuredCell(10, 20)
-	a.style.Width, b.style.Width, c.style.Width = style.Percent(1), style.Percent(1), style.Percent(100)
+	a.style.Width, b.style.Width, c.style.Width = layout.Percent(1), layout.Percent(1), layout.Percent(100)
 	section := layoutMeasuredRows(80, measuredRow(a, b, c))
 	checkRowWidths(t, section.Children[0].Fragment, 10, 10, 60)
 }
@@ -72,7 +71,9 @@ func TestTableFragmentBuilder_DistributeSpan(t *testing.T) {
 func TestComputeCellHorizontalGeometry(t *testing.T) {
 	cell := func(bordered bool) *mockTableCellNode {
 		c := measuredCell(6, 6)
-		c.style.Border = style.Border{Edges: style.EdgeAll(bordered)}
+		if bordered {
+			c.style.BorderWidth = uniformEdges(1)
+		}
 		return c
 	}
 	for _, tc := range []struct {

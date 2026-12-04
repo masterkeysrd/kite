@@ -5,11 +5,10 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
-func scaleBox(display style.Display, children ...*mockNode) *mockNode {
-	s := style.DefaultStyle()
+func scaleBox(display layout.Display, children ...*mockNode) *mockNode {
+	s := layout.DefaultStyle()
 	s.Display = display
 	box := &mockNode{style: &s}
 	for _, child := range slices.Backward(children) {
@@ -61,8 +60,8 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 				ToConstraintSpace()
 
 			t.Run("percentage of odd width", func(t *testing.T) {
-				child := scaleBox(style.DisplayBlock)
-				child.style.Width = style.Percent(50)
+				child := scaleBox(layout.DisplayBlock)
+				child.style.Width = layout.Percent(50)
 				constraints := layout.BuildChildSpace(child, size, size, space)
 				if got := constraints.AvailableSize.Width; got != tc.firstHalf {
 					t.Errorf("50%% width = %d; want %d", got, tc.firstHalf)
@@ -70,11 +69,11 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 			})
 
 			t.Run("equal flex shares", func(t *testing.T) {
-				left := scaleBox(style.DisplayBlock)
-				right := scaleBox(style.DisplayBlock)
+				left := scaleBox(layout.DisplayBlock)
+				right := scaleBox(layout.DisplayBlock)
 				left.style.Flex.Grow = 1
 				right.style.Flex.Grow = 1
-				parent := scaleBox(style.DisplayFlex, left, right)
+				parent := scaleBox(layout.DisplayFlex, left, right)
 				frag := layout.GetAlgorithm(parent).Layout(&tc.ctx, parent, space)
 				if len(frag.Children) != 2 {
 					t.Fatalf("expected two flex items, got %d", len(frag.Children))
@@ -90,12 +89,11 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 			})
 
 			t.Run("reserved scrollbars", func(t *testing.T) {
-				child := scaleBox(style.DisplayBlock)
-				parent := scaleBox(style.DisplayBlock, child)
-				s := style.S().
-					OverflowY(style.OverflowScroll).
-					ScrollbarY(true).
-					Apply(*parent.style)
+				child := scaleBox(layout.DisplayBlock)
+				parent := scaleBox(layout.DisplayBlock, child)
+				s := *parent.style
+				s.OverflowY = layout.OverflowScroll
+				s.ReserveScrollbarY = true
 				parent.style = &s
 				frag := layout.GetAlgorithm(parent).Layout(&tc.ctx, parent, space)
 				if len(frag.Children) != 1 || !frag.HasScrollbarY {
@@ -112,9 +110,9 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 				breaker := layout.AcquireLineBreaker(
 					[]layout.InlineItem{{Type: layout.InlineBr}},
 					size.Width,
-					style.TextAlignLeft,
-					style.AlignStart,
-					style.TextOverflowClip,
+					layout.TextAlignLeft,
+					layout.AlignStart,
+					layout.TextOverflowClip,
 				)
 				defer layout.ReleaseLineBreaker(breaker)
 				line, ok := breaker.NextLine(&tc.ctx)
@@ -129,9 +127,9 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 			})
 
 			t.Run("marker gap", func(t *testing.T) {
-				content := scaleBox(style.DisplayBlock)
-				item := scaleBox(style.DisplayListItem, content)
-				item.style.ListStyleType = style.ListStyleDisc
+				content := scaleBox(layout.DisplayBlock)
+				item := scaleBox(layout.DisplayListItem, content)
+				item.style.ListStyleType = layout.ListStyleDisc
 				frag := layout.GetAlgorithm(item).Layout(&tc.ctx, item, space)
 				if len(frag.Children) != 2 {
 					t.Fatalf("expected marker and content; got %d children", len(frag.Children))
@@ -145,14 +143,14 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 
 			t.Run("table border overlap", func(t *testing.T) {
 				row := func() *mockNode {
-					left := scaleBox(style.DisplayTableCell)
-					right := scaleBox(style.DisplayTableCell)
+					left := scaleBox(layout.DisplayTableCell)
+					right := scaleBox(layout.DisplayTableCell)
 					for _, cell := range []*mockNode{left, right} {
-						cell.style.Border = style.Border{Edges: style.EdgeAll(true)}
+						cell.style.BorderWidth = uniformEdges(1)
 					}
-					return scaleBox(style.DisplayTableRow, left, right)
+					return scaleBox(layout.DisplayTableRow, left, right)
 				}
-				table := scaleBox(style.DisplayTable, row(), row())
+				table := scaleBox(layout.DisplayTable, row(), row())
 				frag := layout.GetAlgorithm(table).Layout(&tc.ctx, table, space)
 				if len(frag.Children) != 1 {
 					t.Fatal("expected a table section")

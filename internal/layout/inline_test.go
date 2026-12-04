@@ -1,28 +1,26 @@
 package layout_test
 
 import (
-	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 func TestInlineLayout_BasicText(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayInline,
+			style: &layout.Style{
+				Display: layout.DisplayInline,
 			},
 		},
 		data: "Hello World",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -53,13 +51,13 @@ func TestInlineLayout_BasicText(t *testing.T) {
 }
 
 // inlineTextStyle returns a minimal DisplayInline style.
-func inlineTextStyle() *style.Computed {
-	return &style.Computed{Display: style.DisplayInline}
+func inlineTextStyle() *layout.Style {
+	return &layout.Style{Display: layout.DisplayInline}
 }
 
 // blockStyleW returns a DisplayBlock style with the given cell width.
-func blockStyleW(w int) *style.Computed {
-	return &style.Computed{Display: style.DisplayBlock, Width: style.Cells(w)}
+func blockStyleW(w int) *layout.Style {
+	return &layout.Style{Display: layout.DisplayBlock, Width: layout.Length(layout.Unit(w))}
 }
 
 func buildItemsFromBlock(blockNode layout.Node) []layout.InlineItem {
@@ -112,9 +110,9 @@ func newTextNode(data string) *mockTextNode {
 }
 
 // newTextNodeWS creates a mockTextNode with a specific WhiteSpace style.
-func newTextNodeWS(data string, ws style.WhiteSpace) *mockTextNode {
+func newTextNodeWS(data string, ws layout.WhiteSpace) *mockTextNode {
 	return &mockTextNode{
-		mockNode: mockNode{style: &style.Computed{Display: style.DisplayInline, WhiteSpace: ws}},
+		mockNode: mockNode{style: &layout.Style{Display: layout.DisplayInline, WhiteSpace: ws}},
 		data:     data,
 	}
 }
@@ -126,7 +124,7 @@ func newTextNodeWS(data string, ws style.WhiteSpace) *mockTextNode {
 func TestInlineItemsBuilder_SingleNode_BreakSoftWithinWord(t *testing.T) {
 	// "hello world" → index 6 ('w') follows the space at index 5.
 	node := newTextNode("hello world")
-	prefix := &mockNode{style: &style.Computed{Display: style.DisplayInlineBlock}, nextSibling: node}
+	prefix := &mockNode{style: &layout.Style{Display: layout.DisplayInlineBlock}, nextSibling: node}
 	parent := &mockNode{
 		style:      blockStyleW(40),
 		firstChild: prefix,
@@ -193,7 +191,7 @@ func TestInlineItemsBuilder_CrossItem_NoBreakWhenNoTrailingSpace(t *testing.T) {
 // path in collectText that bypasses the cross-item injection.
 func TestInlineItemsBuilder_CrossItem_NoBreakForPreNode(t *testing.T) {
 	node1 := newTextNode("foo ")
-	node2 := newTextNodeWS("bar", style.WhiteSpacePre)
+	node2 := newTextNodeWS("bar", layout.WhiteSpacePre)
 	parent := &mockNode{
 		style:      blockStyleW(40),
 		firstChild: chainTextNodes(node1, node2),
@@ -326,8 +324,8 @@ func TestInlineItemsBuilder_CrossItem_IntraNodeBreakUntouched(t *testing.T) {
 // ending with a space sets lastWasSpace = true, which correctly collapses leading spaces
 // in a subsequent normal/nowrap node and promotes its first non-space cluster to BreakSoft.
 func TestInlineItemsBuilder_CrossItem_PreTrailingSpace(t *testing.T) {
-	node1 := newTextNodeWS("foo ", style.WhiteSpacePre)
-	node2 := newTextNodeWS(" bar", style.WhiteSpaceNormal)
+	node1 := newTextNodeWS("foo ", layout.WhiteSpacePre)
+	node2 := newTextNodeWS(" bar", layout.WhiteSpaceNormal)
 	parent := &mockNode{
 		style:      blockStyleW(40),
 		firstChild: chainTextNodes(node1, node2),
@@ -470,17 +468,17 @@ func TestIFC_CrossItemWrap_NoWrapWithoutTrailingSpace(t *testing.T) {
 func TestInlineLayout_Wrapping(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayInline,
+			style: &layout.Style{
+				Display: layout.DisplayInline,
 			},
 		},
 		data: "Hello World",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(8), // Force wrap between "Hello" and "World"
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(8), // Force wrap between "Hello" and "World"
 		},
 		firstChild: textNode,
 	}
@@ -504,16 +502,16 @@ func TestInlineLayout_Wrapping(t *testing.T) {
 
 func TestInlineLayout_AtomicInline(t *testing.T) {
 	atomic := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(5),
-			Height:  style.Cells(2),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(5),
+			Height:  layout.Length(2),
 		},
 	}
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayInline,
+			style: &layout.Style{
+				Display: layout.DisplayInline,
 			},
 			nextSibling: atomic,
 		},
@@ -521,9 +519,9 @@ func TestInlineLayout_AtomicInline(t *testing.T) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -550,24 +548,24 @@ func TestInlineLayout_AtomicInline(t *testing.T) {
 func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 	// A flex container as an atomic inline
 	child := &mockNode{
-		style: &style.Computed{
-			Width:  style.Cells(5),
-			Height: style.Cells(1),
+		style: &layout.Style{
+			Width:  layout.Length(5),
+			Height: layout.Length(1),
 		},
 	}
 	flex := &mockNode{
-		style: &style.Computed{
-			Display:       style.DisplayInlineFlex,
-			FlexDirection: style.FlexRow,
-			Width:         style.Cells(10),
-			Height:        style.Cells(2),
+		style: &layout.Style{
+			Display:       layout.DisplayInlineFlex,
+			FlexDirection: layout.FlexRow,
+			Width:         layout.Length(10),
+			Height:        layout.Length(2),
 		},
 		firstChild: child,
 	}
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display: style.DisplayInline,
+			style: &layout.Style{
+				Display: layout.DisplayInline,
 			},
 			nextSibling: flex,
 		},
@@ -575,9 +573,9 @@ func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -613,18 +611,18 @@ func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 func TestInlineLayout_NoWrap(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:    style.DisplayInline,
-				WhiteSpace: style.WhiteSpaceNoWrap,
+			style: &layout.Style{
+				Display:    layout.DisplayInline,
+				WhiteSpace: layout.WhiteSpaceNoWrap,
 			},
 		},
 		data: "Hello World",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(8),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(8),
 		},
 		firstChild: textNode,
 	}
@@ -647,16 +645,16 @@ func TestInlineLayout_Alignment(t *testing.T) {
 	// 1. Horizontal Alignment (Center)
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Hello",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:   style.DisplayBlock,
-			Width:     style.Cells(10),
-			TextAlign: style.TextAlignCenter,
+		style: &layout.Style{
+			Display:   layout.DisplayBlock,
+			Width:     layout.Length(10),
+			TextAlign: layout.TextAlignCenter,
 		},
 		firstChild: textNode,
 	}
@@ -674,25 +672,25 @@ func TestInlineLayout_Alignment(t *testing.T) {
 
 	// 2. Vertical Alignment (Bottom)
 	atomic := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(2),
-			Height:  style.Cells(3),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(2),
+			Height:  layout.Length(3),
 		},
 	}
 	textNode2 := &mockTextNode{
 		mockNode: mockNode{
-			style:       &style.Computed{Display: style.DisplayInline},
+			style:       &layout.Style{Display: layout.DisplayInline},
 			nextSibling: atomic,
 		},
 		data: "Hi",
 	}
 
 	parent2 := &mockNode{
-		style: &style.Computed{
-			Display:    style.DisplayBlock,
-			Width:      style.Cells(10),
-			AlignItems: style.AlignEnd, // Bottom align
+		style: &layout.Style{
+			Display:    layout.DisplayBlock,
+			Width:      layout.Length(10),
+			AlignItems: layout.AlignEnd, // Bottom align
 		},
 		firstChild: textNode2,
 	}
@@ -715,15 +713,15 @@ func TestInlineLayout_Alignment(t *testing.T) {
 func TestInlineLayout_SpaceCollapsing(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "   Leading spaces",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -755,15 +753,15 @@ func TestInlineLayout_SpaceCollapsing(t *testing.T) {
 func BenchmarkInlineLayout(b *testing.B) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(50),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(50),
 		},
 		firstChild: textNode,
 	}
@@ -780,15 +778,15 @@ func BenchmarkInlineLayout(b *testing.B) {
 func BenchmarkInlineLayout_Wrapping(b *testing.B) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20), // Force wrapping
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20), // Force wrapping
 		},
 		firstChild: textNode,
 	}
@@ -804,24 +802,24 @@ func BenchmarkInlineLayout_Wrapping(b *testing.B) {
 
 func BenchmarkInlineLayout_Atomic(b *testing.B) {
 	atomic := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(5),
-			Height:  style.Cells(2),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(5),
+			Height:  layout.Length(2),
 		},
 	}
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style:       &style.Computed{Display: style.DisplayInline},
+			style:       &layout.Style{Display: layout.DisplayInline},
 			nextSibling: atomic,
 		},
 		data: "Hey",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -838,15 +836,15 @@ func BenchmarkInlineLayout_Atomic(b *testing.B) {
 func BenchmarkInlineLayout_SpaceCollapsing(b *testing.B) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "   Leading spaces",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -863,16 +861,16 @@ func BenchmarkInlineLayout_SpaceCollapsing(b *testing.B) {
 func BenchmarkInlineLayout_Alignment(b *testing.B) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Hello",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:   style.DisplayBlock,
-			Width:     style.Cells(10),
-			TextAlign: style.TextAlignCenter,
+		style: &layout.Style{
+			Display:   layout.DisplayBlock,
+			Width:     layout.Length(10),
+			TextAlign: layout.TextAlignCenter,
 		},
 		firstChild: textNode,
 	}
@@ -890,23 +888,23 @@ func BenchmarkInlineLayoutComplex(b *testing.B) {
 	// Simulate a more complex scenario with multiple inline elements and wrapping
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
 	}
 
 	atomic1 := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(5),
-			Height:  style.Cells(2),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(5),
+			Height:  layout.Length(2),
 		},
 	}
 	atomic2 := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(3),
-			Height:  style.Cells(1),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(3),
+			Height:  layout.Length(1),
 		},
 	}
 
@@ -914,9 +912,9 @@ func BenchmarkInlineLayoutComplex(b *testing.B) {
 	atomic1.nextSibling = atomic2
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20), // Force wrapping
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20), // Force wrapping
 		},
 		firstChild: textNode,
 	}
@@ -933,15 +931,15 @@ func BenchmarkInlineLayoutComplex(b *testing.B) {
 func BenchmarkInlineLayout_Caching(b *testing.B) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -957,17 +955,17 @@ func BenchmarkInlineLayout_Caching(b *testing.B) {
 
 func BenchmarkInlineBlockLayout(b *testing.B) {
 	atomic := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(5),
-			Height:  style.Cells(2),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(5),
+			Height:  layout.Length(2),
 		},
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: atomic,
 	}
@@ -983,24 +981,24 @@ func BenchmarkInlineBlockLayout(b *testing.B) {
 
 func BenchmarkMixedInlineBlockLayout(b *testing.B) {
 	atomic := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayInlineBlock,
-			Width:   style.Cells(5),
-			Height:  style.Cells(2),
+		style: &layout.Style{
+			Display: layout.DisplayInlineBlock,
+			Width:   layout.Length(5),
+			Height:  layout.Length(2),
 		},
 	}
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style:       &style.Computed{Display: style.DisplayInline},
+			style:       &layout.Style{Display: layout.DisplayInline},
 			nextSibling: atomic,
 		},
 		data: "Hey",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -1020,7 +1018,7 @@ func BenchmarkInlineLayout_DeeplyNested(b *testing.B) {
 	var current *mockNode
 	for range depth {
 		node := &mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		}
 		if current != nil {
 			current.firstChild = node
@@ -1029,9 +1027,9 @@ func BenchmarkInlineLayout_DeeplyNested(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: current, // Top-level inline node
 	}
@@ -1054,15 +1052,15 @@ func BenchmarkInlineLayout_LargeText(b *testing.B) {
 
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: largeText.String(),
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(50),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(50),
 		},
 		firstChild: textNode,
 	}
@@ -1080,15 +1078,15 @@ func TestInlineLayout_VerticalAlignment(t *testing.T) {
 	// Contains: Text (height 1) and InlineFlex (height 3)
 	// Surrounding text should ideally be centered relative to the tall InlineFlex item if the line height is 3.
 
-	itemStyle := style.DefaultStyle()
-	itemStyle.Display = style.DisplayInlineFlex
-	itemStyle.Width = style.Cells(10)
-	itemStyle.Height = style.Cells(3)
+	itemStyle := layout.DefaultStyle()
+	itemStyle.Display = layout.DisplayInlineFlex
+	itemStyle.Width = layout.Length(10)
+	itemStyle.Height = layout.Length(3)
 
 	inlineFlex := &mockNode{style: &itemStyle}
 
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
 	textNode1 := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "Before",
@@ -1101,10 +1099,10 @@ func TestInlineLayout_VerticalAlignment(t *testing.T) {
 	}
 	inlineFlex.nextSibling = textNode2
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayBlock
-	parentStyle.AlignItems = style.AlignStretch
-	parentStyle.Width = style.Cells(100)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayBlock
+	parentStyle.AlignItems = layout.AlignStretch
+	parentStyle.Width = layout.Length(100)
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1145,11 +1143,11 @@ func TestInlineLayout_VerticalAlignment(t *testing.T) {
 func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 	const count = 100000
 
-	styles := []*style.Computed{
-		{Display: style.DisplayInline, Foreground: color.RGBA{R: 255, A: 255}},
-		{Display: style.DisplayInline, Bold: true},
-		{Display: style.DisplayInline, Italic: true},
-		{Display: style.DisplayInlineBlock, Width: style.Cells(2), Height: style.Cells(1), Background: color.RGBA{G: 255, A: 255}},
+	styles := []*layout.Style{
+		{Display: layout.DisplayInline},
+		{Display: layout.DisplayInline},
+		{Display: layout.DisplayInline},
+		{Display: layout.DisplayInlineBlock, Width: layout.Length(2), Height: layout.Length(1)},
 	}
 
 	var firstChild layout.Node
@@ -1158,7 +1156,7 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 	for i := range count {
 		s := styles[i%len(styles)]
 		var curr *mockNode
-		if s.Display == style.DisplayInline {
+		if s.Display == layout.DisplayInline {
 			mtn := &mockTextNode{
 				mockNode: mockNode{style: s},
 				data:     "text ",
@@ -1177,9 +1175,9 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(100),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(100),
 		},
 		firstChild: firstChild,
 	}
@@ -1202,10 +1200,10 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 	const nodesPerIter = 5
 	const iterations = count / nodesPerIter
 
-	styles := []*style.Computed{
-		{Display: style.DisplayInline, Foreground: color.RGBA{R: 255, A: 255}},
-		{Display: style.DisplayInline, Bold: true},
-		{Display: style.DisplayInline, Italic: true},
+	styles := []*layout.Style{
+		{Display: layout.DisplayInline},
+		{Display: layout.DisplayInline},
+		{Display: layout.DisplayInline},
 	}
 
 	var firstChild layout.Node
@@ -1249,9 +1247,9 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(100),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(100),
 		},
 		firstChild: firstChild,
 	}
@@ -1274,11 +1272,8 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 
 	for i := range count {
 		// Create a distinct style for every node
-		s := &style.Computed{
-			Display:    style.DisplayInline,
-			Foreground: color.RGBA{R: uint8(i % 256), G: uint8((i / 256) % 256), B: uint8((i / 65536) % 256), A: 255},
-			Bold:       i%2 == 0,
-			Italic:     i%3 == 0,
+		s := &layout.Style{
+			Display: layout.DisplayInline, Order: i,
 		}
 
 		mtn := &mockTextNode{
@@ -1296,9 +1291,9 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(100),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(100),
 		},
 		firstChild: firstChild,
 	}
@@ -1316,18 +1311,18 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 func TestInlineLayout_MandatoryBreak(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:    style.DisplayInline,
-				WhiteSpace: style.WhiteSpacePreWrap,
+			style: &layout.Style{
+				Display:    layout.DisplayInline,
+				WhiteSpace: layout.WhiteSpacePreWrap,
 			},
 		},
 		data: "line1\nline2",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -1352,18 +1347,18 @@ func TestInlineLayout_MandatoryBreak(t *testing.T) {
 func TestInlineLayout_TrailingNewline(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:    style.DisplayInline,
-				WhiteSpace: style.WhiteSpacePreWrap,
+			style: &layout.Style{
+				Display:    layout.DisplayInline,
+				WhiteSpace: layout.WhiteSpacePreWrap,
 			},
 		},
 		data: "line1\n",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(20),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(20),
 		},
 		firstChild: textNode,
 	}
@@ -1388,19 +1383,19 @@ func TestInlineLayout_TrailingNewline(t *testing.T) {
 func TestInlineLayout_EmergencyBreak(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayInline,
-				WhiteSpace:   style.WhiteSpacePreWrap,
-				OverflowWrap: style.OverflowWrapBreakWord, // MUST enable for emergency break
+			style: &layout.Style{
+				Display:      layout.DisplayInline,
+				WhiteSpace:   layout.WhiteSpacePreWrap,
+				OverflowWrap: layout.OverflowWrapBreakWord, // MUST enable for emergency break
 			},
 		},
 		data: "123456789012345",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display: style.DisplayBlock,
-			Width:   style.Cells(10),
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(10),
 		},
 		firstChild: textNode,
 	}
@@ -1427,7 +1422,7 @@ func TestInlineLayout_EmergencyBreak(t *testing.T) {
 func TestInlineLayout_TextAlignCenterTwoLines(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{Display: style.DisplayInline},
+			style: &layout.Style{Display: layout.DisplayInline},
 		},
 		data: "Hello World", // total 11 chars. If width is 8, wraps to:
 		// Line 1: "Hello" (width 5)
@@ -1435,10 +1430,10 @@ func TestInlineLayout_TextAlignCenterTwoLines(t *testing.T) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:   style.DisplayBlock,
-			Width:     style.Cells(8),
-			TextAlign: style.TextAlignCenter,
+		style: &layout.Style{
+			Display:   layout.DisplayBlock,
+			Width:     layout.Length(8),
+			TextAlign: layout.TextAlignCenter,
 		},
 		firstChild: textNode,
 	}
@@ -1476,19 +1471,19 @@ func TestInlineLayout_TextAlignCenterTwoLines(t *testing.T) {
 func TestInlineLayout_TextOverflowEllipsis(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:    style.DisplayInline,
-				WhiteSpace: style.WhiteSpaceNoWrap,
+			style: &layout.Style{
+				Display:    layout.DisplayInline,
+				WhiteSpace: layout.WhiteSpaceNoWrap,
 			},
 		},
 		data: "Hello World",
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:      style.DisplayBlock,
-			Width:        style.Cells(8),
-			TextOverflow: style.TextOverflowEllipsis,
+		style: &layout.Style{
+			Display:      layout.DisplayBlock,
+			Width:        layout.Length(8),
+			TextOverflow: layout.TextOverflowEllipsis,
 		},
 		firstChild: textNode,
 	}
@@ -1532,10 +1527,10 @@ func TestInlineLayout_TextOverflowEllipsis(t *testing.T) {
 func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapAnywhere(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayInline,
-				WhiteSpace:   style.WhiteSpaceNormal,
-				OverflowWrap: style.OverflowWrapAnywhere,
+			style: &layout.Style{
+				Display:      layout.DisplayInline,
+				WhiteSpace:   layout.WhiteSpaceNormal,
+				OverflowWrap: layout.OverflowWrapAnywhere,
 			},
 		},
 		data: "abcdefghijklmnopqrstuvwxyz",
@@ -1556,10 +1551,10 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapAnywhere(t *testing.T
 func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapBreakWord(t *testing.T) {
 	textNode := &mockTextNode{
 		mockNode: mockNode{
-			style: &style.Computed{
-				Display:      style.DisplayInline,
-				WhiteSpace:   style.WhiteSpaceNormal,
-				OverflowWrap: style.OverflowWrapBreakWord,
+			style: &layout.Style{
+				Display:      layout.DisplayInline,
+				WhiteSpace:   layout.WhiteSpaceNormal,
+				OverflowWrap: layout.OverflowWrapBreakWord,
 			},
 		},
 		data: "abcdefghijklmnopqrstuvwxyz",

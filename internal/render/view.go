@@ -33,6 +33,7 @@ type BaseRender struct {
 	logicalNode   dom.Node
 	eventTarget   event.EventTarget
 	computedStyle *style.Computed
+	layoutStyle   layout.Style
 	offset        layout.Point
 }
 
@@ -117,18 +118,14 @@ func (b *BaseRender) EventTarget() event.EventTarget { return b.eventTarget }
 func (b *BaseRender) IsDetached() bool               { return b.parent == nil }
 func (b *BaseRender) LogicalNode() dom.Node          { return b.logicalNode }
 func (b *BaseRender) ComputedStyle() *style.Computed { return b.computedStyle }
-func (b *BaseRender) Style() *style.Computed         { return b.computedStyle }
+func (b *BaseRender) LayoutStyle() *layout.Style     { return &b.layoutStyle }
 
 func (b *BaseRender) SetComputedStyle(c *style.Computed) {
-	if b.computedStyle != nil {
-		if b.computedStyle.AffectsLayout(c) {
-			b.MarkDirty(DirtyLayout | DirtyPaint)
-		} else if b.computedStyle.AffectsPaint(c) {
-			b.MarkDirty(DirtyPaint)
-		}
-	} else {
-		// First time initialization
+	if b.computedStyle == nil || b.computedStyle.AffectsLayout(c) {
+		b.layoutStyle = tui.LayoutStyle(c)
 		b.MarkDirty(DirtyLayout | DirtyPaint)
+	} else if b.computedStyle.AffectsPaint(c) {
+		b.MarkDirty(DirtyPaint)
 	}
 	b.computedStyle = c
 }
@@ -378,12 +375,8 @@ func (v *RenderView) SetOverlays(overlays []Object) {
 	v.MarkDirty(DirtyLayout | DirtyPaint)
 }
 
-func (v *RenderView) Style() *style.Computed {
-	return &style.Computed{Display: style.DisplayBlock}
-}
-
 func (v *RenderView) ComputedStyle() *style.Computed {
-	return v.Style()
+	return &style.Computed{Display: style.DisplayBlock}
 }
 
 func (v *RenderView) SetComputedStyle(*style.Computed) {}

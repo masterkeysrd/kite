@@ -125,6 +125,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Render view (root container)** | `internal/render/view.go` |
 | **Custom render object hook** | `internal/render/object.go` (CustomObjectProvider) |
 | **Shared geometry and scalar operations** | `geom/geometry.go`, `geom/geometry_test.go` |
+| **Port-agnostic layout style and TUI projection** | `internal/layout/style.go`, `internal/tui/style.go`, `internal/tui/style_test.go`, `internal/render/view.go` |
 | **Quantum layout geometry, port metrics, and scale-invariance tests** | `internal/layout/geometry.go`, `internal/layout/geometry_test.go`, `internal/layout/context.go`, `internal/layout/metrics_scale_test.go` |
 | **Block layout and scrollbar space reservation** | `internal/layout/block.go`, `internal/layout/block_test.go` |
 | **Inline layout / IFC and cross-item line breaks** | `internal/layout/inline.go`, `internal/layout/inline_test.go` |

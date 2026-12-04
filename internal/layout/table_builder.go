@@ -3,8 +3,6 @@ package layout
 import (
 	"math"
 	"sync"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // TableFragmentBuilder manages the mutable state during the two-pass
@@ -48,8 +46,8 @@ var tableBuilderPool = sync.Pool{
 
 // AcquireTableFragmentBuilder gets a builder from the pool and initializes it.
 func AcquireTableFragmentBuilder(node Node, space ConstraintSpace) *TableFragmentBuilder {
-	comp := node.Style()
-	hasTopBorder := comp.Border.Edges.Top
+	comp := node.LayoutStyle()
+	hasTopBorder := comp.BorderWidth.Top > 0
 
 	b := tableBuilderPool.Get().(*TableFragmentBuilder)
 	b.node = node
@@ -124,8 +122,7 @@ func (b *TableFragmentBuilder) AddBodyChild(node Node) {
 func (b *TableFragmentBuilder) AddRowChild(node Node) {
 	if b.currentAnonBody == nil {
 		b.currentAnonBody = &anonymousTableSection{
-			parent:  b.node,
-			display: style.DisplayTableRowGroup,
+			style: anonymousStyle(b.node, DisplayTableRowGroup, Auto()),
 		}
 	}
 	b.currentAnonBody.children = append(b.currentAnonBody.children, node)
@@ -134,8 +131,7 @@ func (b *TableFragmentBuilder) AddRowChild(node Node) {
 func (b *TableFragmentBuilder) AddNonRowChild(node Node) {
 	if b.currentAnonBody == nil {
 		b.currentAnonBody = &anonymousTableSection{
-			parent:  b.node,
-			display: style.DisplayTableRowGroup,
+			style: anonymousStyle(b.node, DisplayTableRowGroup, Auto()),
 		}
 	}
 	var anonRow *anonymousTableRow
@@ -145,7 +141,7 @@ func (b *TableFragmentBuilder) AddNonRowChild(node Node) {
 		}
 	}
 	if anonRow == nil {
-		anonRow = &anonymousTableRow{parent: b.currentAnonBody}
+		anonRow = &anonymousTableRow{style: anonymousStyle(b.currentAnonBody, DisplayTableRow, Auto())}
 		b.currentAnonBody.children = append(b.currentAnonBody.children, anonRow)
 	}
 	anonRow.children = append(anonRow.children, node)
@@ -197,8 +193,8 @@ func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
 			if cell.ColSpan != 1 {
 				continue
 			}
-			w := cell.Node.Style().Width
-			if w.Kind() == style.KindPercent {
+			w := cell.Node.LayoutStyle().Width
+			if w.Kind() == KindPercent {
 				pct := w.PercentValue()
 				if b.colPercent[cell.ColStart] < pct {
 					b.colPercent[cell.ColStart] = pct
@@ -209,20 +205,20 @@ func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
 }
 
 // effectiveCellMinMax computes the cell's MinMaxSizes for table column sizing.
-// Flexible cells (non-KindCells Width) may shrink to their chrome width (borders,
-// padding, reserved scrollbars) when MinWidth is an explicit KindCells value or
-// when MinWidth is Auto and OverflowX is non-visible, matching CSS Flexbox/Table
+// Flexible cells (non-KindLength Width) may shrink to their chrome width (borders,
+// padding, reserved scrollbars) when MinWidth is an explicit KindLength value or
+// when MinWidth is Auto() and OverflowX is non-visible, matching CSS Flexbox/Table
 // shrinkability so TextOverflowEllipsis works natively on TD.
 func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 	minMax := IntrinsicMinMaxSizes(ctx, cell)
-	comp := cell.Style()
+	comp := cell.LayoutStyle()
 	if comp == nil {
 		return minMax
 	}
 
-	if comp.Width.Kind() == style.KindCells {
-		if comp.MinWidth.Kind() == style.KindCells {
-			minW := Unit(comp.MinWidth.CellsValue())
+	if comp.Width.Kind() == KindLength {
+		if comp.MinWidth.Kind() == KindLength {
+			minW := comp.MinWidth.LengthValue()
 			if minW > minMax.Min {
 				minMax.Min = minW
 				minMax.Max = max(minMax.Max, minW)
@@ -235,11 +231,11 @@ func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 	decor := ctx.metrics().ResolveDecorations(cell, hasScrollbarX, hasScrollbarY)
 	chromeWidth := decor.Insets.Left + decor.Insets.Right
 
-	if comp.MinWidth.Kind() == style.KindCells {
-		minW := max(Unit(comp.MinWidth.CellsValue()), chromeWidth)
+	if comp.MinWidth.Kind() == KindLength {
+		minW := max(comp.MinWidth.LengthValue(), chromeWidth)
 		minMax.Min = minW
 		minMax.Max = max(minMax.Max, minW)
-	} else if comp.MinWidth.Kind() == style.KindAuto && comp.OverflowX != style.OverflowVisible {
+	} else if comp.MinWidth.Kind() == KindAuto && comp.OverflowX != OverflowVisible {
 		minMax.Min = chromeWidth
 	}
 
@@ -408,21 +404,21 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 		for rowNode := section.FirstLayoutChild(); rowNode != nil; rowNode = section.NextLayoutSibling(rowNode) {
 			row := grid.Rows[rowIdx]
 
-			rowStyle := rowNode.Style()
-			if rowStyle.Border.Edges.Top {
+			rowStyle := rowNode.LayoutStyle()
+			if rowStyle.BorderWidth.Top > 0 {
 				row.HasTopBorder = true
 			}
-			if rowStyle.Border.Edges.Bottom {
+			if rowStyle.BorderWidth.Bottom > 0 {
 				row.HasBottomBorder = true
 			}
 
 			colIdx := 0
 			for cellNode := rowNode.FirstLayoutChild(); cellNode != nil; cellNode = rowNode.NextLayoutSibling(cellNode) {
-				if cellNode.Style().Display != style.DisplayTableCell {
+				if cellNode.LayoutStyle().Display != DisplayTableCell {
 					continue
 				}
 
-				cellStyle := cellNode.Style()
+				cellStyle := cellNode.LayoutStyle()
 
 				// Find next free column
 				for isOccupied(rowIdx, colIdx) {
@@ -432,10 +428,10 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 				colSpan := getColSpan(cellNode)
 				rowSpan := min(getRowSpan(cellNode), sectionEnd-rowIdx)
 
-				if cellStyle.Border.Edges.Top {
+				if cellStyle.BorderWidth.Top > 0 {
 					row.HasTopBorder = true
 				}
-				if cellStyle.Border.Edges.Bottom {
+				if cellStyle.BorderWidth.Bottom > 0 {
 					grid.Rows[rowIdx+rowSpan-1].HasBottomBorder = true
 				}
 
@@ -474,7 +470,7 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 	if numCols > 1 {
 		grid.ColJunctionOverlap = make([]bool, numCols-1)
 	}
-	tableComp := b.node.Style()
+	tableComp := b.node.LayoutStyle()
 
 	var edgeFlags []uint8
 	if numRows > 0 && numCols > 1 {
@@ -483,26 +479,26 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 
 	for ri, row := range grid.Rows {
 		for _, cell := range row.Cells {
-			edges := cell.Node.Style().Border.Edges
+			edges := cell.Node.LayoutStyle().BorderWidth
 			rightCol := cell.ColStart + cell.ColSpan - 1
 
 			// Left edge: table left border vs this cell's left border.
-			if cell.ColStart == 0 && tableComp.Border.Edges.Left && edges.Left {
+			if cell.ColStart == 0 && tableComp.BorderWidth.Left > 0 && edges.Left > 0 {
 				grid.LeftEdgeHasOverlap = true
 			}
 			// Right edge: table right border vs this cell's right border.
-			if rightCol == numCols-1 && tableComp.Border.Edges.Right && edges.Right {
+			if rightCol == numCols-1 && tableComp.BorderWidth.Right > 0 && edges.Right > 0 {
 				grid.RightEdgeHasOverlap = true
 			}
 
-			if numCols > 1 && (edges.Left || edges.Right) {
+			if numCols > 1 && (edges.Left > 0 || edges.Right > 0) {
 				endR := min(ri+cell.RowSpan, numRows)
 				for r := ri; r < endR; r++ {
 					base := r * numCols
-					if edges.Left {
+					if edges.Left > 0 {
 						edgeFlags[base+cell.ColStart] |= tableCellEdgeLeft
 					}
-					if edges.Right {
+					if edges.Right > 0 {
 						edgeFlags[base+rightCol] |= tableCellEdgeRight
 					}
 				}

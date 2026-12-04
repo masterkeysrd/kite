@@ -4,25 +4,24 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 func TestFlexLayout_RowDirection(t *testing.T) {
 	// 3 children, each 10x2, flex-grow: 1
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
-	childStyle.Flex = style.FlexItemValue{Grow: 1, Shrink: 1}
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
+	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1}
 
 	c3 := &mockNode{style: &childStyle}
 	c2 := &mockNode{style: &childStyle, nextSibling: c3}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(60)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(60)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -59,20 +58,20 @@ func TestFlexLayout_RowDirection(t *testing.T) {
 
 func TestFlexLayout_JustifyCenter(t *testing.T) {
 	// 2 children, 10x2, container width 40, justify-content: center
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(40)
-	parentStyle.Height = style.Auto
-	parentStyle.JustifyContent = style.JustifyCenter
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(40)
+	parentStyle.Height = layout.Auto()
+	parentStyle.JustifyContent = layout.JustifyCenter
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -94,19 +93,19 @@ func TestFlexLayout_JustifyCenter(t *testing.T) {
 
 func TestFlexLayout_RowReverse(t *testing.T) {
 	// 2 children, 10x2, container width 40, flex-direction: row-reverse
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c2 := &mockNode{style: &childStyle} // Second in DOM, should be first visually
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRowReverse
-	parentStyle.Width = style.Cells(40)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRowReverse
+	parentStyle.Width = layout.Length(40)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -196,24 +195,24 @@ func TestFlexLayout_RowReverse(t *testing.T) {
 
 func TestFlexLayout_Order(t *testing.T) {
 	// 3 children with different order properties
-	s3 := style.DefaultStyle()
+	s3 := layout.DefaultStyle()
 	s3.Order = 3
 	c3 := &mockNode{style: &s3}
 
-	s1 := style.DefaultStyle()
+	s1 := layout.DefaultStyle()
 	s1.Order = 1
 	c1 := &mockNode{style: &s1}
 	c3.nextSibling = c1
 
-	s2 := style.DefaultStyle()
+	s2 := layout.DefaultStyle()
 	s2.Order = 2
 	c2 := &mockNode{style: &s2}
 	c1.nextSibling = c2
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(30)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(30)
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -242,26 +241,26 @@ func TestFlexLayout_Order(t *testing.T) {
 
 func TestFlexLayout_InlineFlexWithText(t *testing.T) {
 	// Item box containing text
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
 	textNode := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "Item 1",
 	}
-	itemStyle := style.DefaultStyle()
-	itemStyle.Display = style.DisplayBlock
-	itemStyle.Width = style.Cells(10)
-	itemStyle.Height = style.Cells(1)
+	itemStyle := layout.DefaultStyle()
+	itemStyle.Display = layout.DisplayBlock
+	itemStyle.Width = layout.Length(10)
+	itemStyle.Height = layout.Length(1)
 	item := &mockNode{
 		style:      &itemStyle,
 		firstChild: textNode,
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayInlineFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(20)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayInlineFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(20)
+	parentStyle.Height = layout.Auto()
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: item,
@@ -300,19 +299,19 @@ func TestFlexLayout_InlineFlexWithText(t *testing.T) {
 
 func TestFlexLayout_InlineFlexShrinkWrap(t *testing.T) {
 	// 2 children, each 10x1. Parent is inline-flex.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayInlineFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Auto
-	parentStyle.Height = style.Auto
-	parentStyle.Gap = style.Gap(0, 2)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayInlineFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Auto()
+	parentStyle.Height = layout.Auto()
+	parentStyle.Gap = layout.Gap{Column: 2}
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -332,26 +331,26 @@ func TestFlexLayout_InlineFlexShrinkWrap(t *testing.T) {
 func TestFlexLayout_NoWrapItems(t *testing.T) {
 	// A flex container where items have width: auto.
 	// They should NOT wrap their internal text if there is enough space.
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
 	textNode := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "VeryLongWord", // 12 cells
 	}
-	itemStyle := style.DefaultStyle()
-	itemStyle.Display = style.DisplayBlock
-	itemStyle.Width = style.Auto
-	itemStyle.Height = style.Auto
+	itemStyle := layout.DefaultStyle()
+	itemStyle.Display = layout.DisplayBlock
+	itemStyle.Width = layout.Auto()
+	itemStyle.Height = layout.Auto()
 	item := &mockNode{
 		style:      &itemStyle,
 		firstChild: textNode,
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: item,
@@ -389,18 +388,18 @@ func TestFlexLayout_NoWrapItems(t *testing.T) {
 
 func TestFlexLayout_HorizontalPositioning(t *testing.T) {
 	// Ensure items are actually positioned side-by-side.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -428,18 +427,18 @@ func TestFlexLayout_HorizontalPositioning(t *testing.T) {
 
 func TestFlexLayout_InlineFlexHorizontalPositioning(t *testing.T) {
 	// Ensure inline-flex items are side-by-side.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayInlineFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Auto
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayInlineFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Auto()
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -466,17 +465,17 @@ func TestFlexLayout_InlineFlexHorizontalPositioning(t *testing.T) {
 
 func TestFlexLayout_ColumnBaseSize(t *testing.T) {
 	// Item that is wide but short.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(50)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(50)
+	childStyle.Height = layout.Length(1)
 
 	c1 := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -496,18 +495,18 @@ func TestFlexLayout_ColumnBaseSize(t *testing.T) {
 
 func TestFlexLayout_Margins(t *testing.T) {
 	// Item with margins in a row flex.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
-	childStyle.Margin = style.EdgeValues[int]{Left: 5, Top: 2, Right: 5, Bottom: 2}
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
+	childStyle.Margin = layout.Edges{Left: 5, Top: 2, Right: 5, Bottom: 2}
 
 	c1 := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -531,18 +530,18 @@ func TestFlexLayout_Margins(t *testing.T) {
 
 func TestFlexLayout_AlignEndColumn(t *testing.T) {
 	// Item in a column flex with AlignEnd.
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
 	c1 := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.AlignItems = style.AlignEnd
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.AlignItems = layout.AlignEnd
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -562,18 +561,18 @@ func TestFlexLayout_AlignEndColumn(t *testing.T) {
 
 func TestFlexLayout_AlignCenterRow(t *testing.T) {
 	// Item in a row flex with AlignCenter.
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 	c1 := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.AlignItems = style.AlignCenter
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Cells(10)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.AlignItems = layout.AlignCenter
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Length(10)
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -599,21 +598,21 @@ func TestFlexLayout_ThreePerRowWithGap(t *testing.T) {
 	// Row 1: 27 + 2 + 27 + 2 + 27 = 85. Fits!
 	// Item 4: 85 + 2 + 27 = 114. Wraps.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Percent(30)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Percent(30)
+	childStyle.Height = layout.Length(1)
 
 	c4 := &mockNode{style: &childStyle}
 	c3 := &mockNode{style: &childStyle, nextSibling: c4}
 	c2 := &mockNode{style: &childStyle, nextSibling: c3}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.FlexWrap = style.FlexWrapOn
-	parentStyle.Width = style.Cells(90)
-	parentStyle.Gap = style.Gap(0, 2) // Column gap 2
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parentStyle.Width = layout.Length(90)
+	parentStyle.Gap = layout.Gap{Column: 2} // Column gap 2
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -649,23 +648,23 @@ func TestFlexLayout_WrapStretching(t *testing.T) {
 	// Line 1: Tall item (3h), Short item (1h).
 	// Short item should stretch to 3h.
 
-	tallStyle := style.DefaultStyle()
-	tallStyle.Width = style.Cells(10)
-	tallStyle.Height = style.Cells(3)
+	tallStyle := layout.DefaultStyle()
+	tallStyle.Width = layout.Length(10)
+	tallStyle.Height = layout.Length(3)
 	c1 := &mockNode{style: &tallStyle}
 
-	shortStyle := style.DefaultStyle()
-	shortStyle.Width = style.Cells(10)
-	shortStyle.Height = style.Auto
+	shortStyle := layout.DefaultStyle()
+	shortStyle.Width = layout.Length(10)
+	shortStyle.Height = layout.Auto()
 	c2 := &mockNode{style: &shortStyle}
 	c1.nextSibling = c2
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.FlexWrap = style.FlexWrapOn
-	parentStyle.Width = style.Cells(30) // Enough for both (10+10=20)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parentStyle.Width = layout.Length(30) // Enough for both (10+10=20)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -695,20 +694,20 @@ func TestFlexLayout_WrapItemsVisible(t *testing.T) {
 	// Line 1: Item 1, Item 2.
 	// Line 2: Item 3.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c3 := &mockNode{style: &childStyle}
 	c2 := &mockNode{style: &childStyle, nextSibling: c3}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.FlexWrap = style.FlexWrapOn
-	parentStyle.Width = style.Cells(25)
-	parentStyle.Height = style.Cells(10) // Fixed height to trigger potential fragmentation bug
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parentStyle.Width = layout.Length(25)
+	parentStyle.Height = layout.Length(10) // Fixed height to trigger potential fragmentation bug
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -738,20 +737,20 @@ func TestFlexLayout_WrapItemsVisible(t *testing.T) {
 
 func TestFlexLayout_SpaceBetweenRow(t *testing.T) {
 	// 2 items in a row flex with JustifyBetween.
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(1)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.JustifyContent = style.JustifyBetween
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.JustifyContent = layout.JustifyBetween
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -775,10 +774,10 @@ func TestFlexLayout_SpaceBetweenRow(t *testing.T) {
 
 func TestFlexLayout_BlockStretch(t *testing.T) {
 	// Block-level flex container should stretch to available width.
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Auto()
 
 	parent := &mockNode{
 		style: &parentStyle,
@@ -796,10 +795,10 @@ func TestFlexLayout_BlockStretch(t *testing.T) {
 func BenchmarkFlexLayout_Resolution(b *testing.B) {
 	// Create a parent with many flex items to test the resolution loop.
 	const numItems = 100
-	childStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(1),
-		Flex:   style.FlexItemValue{Grow: 1, Shrink: 1},
+	childStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(1),
+		Flex:   layout.FlexItem{Grow: 1, Shrink: 1},
 	}
 
 	var firstChild, prev *mockNode
@@ -814,11 +813,11 @@ func BenchmarkFlexLayout_Resolution(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:       style.DisplayFlex,
-			FlexDirection: style.FlexRow,
-			Width:         style.Cells(1000),
-			Height:        style.Auto,
+		style: &layout.Style{
+			Display:       layout.DisplayFlex,
+			FlexDirection: layout.FlexRow,
+			Width:         layout.Length(1000),
+			Height:        layout.Auto(),
 		},
 		firstChild: firstChild,
 	}
@@ -844,15 +843,15 @@ func (m *mockInlineNode) IsInlineLevel() bool {
 func BenchmarkFlexLayout_AnonymousBlocks(b *testing.B) {
 	// Create a flex container with many inline items, forcing anonymous block wrapping.
 	const numItems = 100
-	inlineStyle := &style.Computed{
-		Display: style.DisplayInline,
-		Width:   style.Cells(10),
-		Height:  style.Cells(1),
+	inlineStyle := &layout.Style{
+		Display: layout.DisplayInline,
+		Width:   layout.Length(10),
+		Height:  layout.Length(1),
 	}
-	blockStyle := &style.Computed{
-		Display: style.DisplayBlock,
-		Width:   style.Cells(10),
-		Height:  style.Cells(1),
+	blockStyle := &layout.Style{
+		Display: layout.DisplayBlock,
+		Width:   layout.Length(10),
+		Height:  layout.Length(1),
 	}
 
 	var firstChild, prev layout.Node
@@ -876,11 +875,11 @@ func BenchmarkFlexLayout_AnonymousBlocks(b *testing.B) {
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:       style.DisplayFlex,
-			FlexDirection: style.FlexRow,
-			Width:         style.Cells(1000),
-			Height:        style.Auto,
+		style: &layout.Style{
+			Display:       layout.DisplayFlex,
+			FlexDirection: layout.FlexRow,
+			Width:         layout.Length(1000),
+			Height:        layout.Auto(),
 		},
 		firstChild: firstChild,
 	}
@@ -902,29 +901,29 @@ func TestFlexLayout_ReproIssue(t *testing.T) {
 	// By default, CSS flexbox AlignItems is 'stretch', so the child should take full width.
 	// If Kite's default is 'start', it might be shrink-wrapping.
 
-	childItemStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(1),
+	childItemStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(1),
 	}
 	childItem := &mockNode{style: childItemStyle}
 
-	rowFlexStyle := style.DefaultStyle()
-	rowFlexStyle.Display = style.DisplayFlex
-	rowFlexStyle.FlexDirection = style.FlexRow
-	rowFlexStyle.Width = style.Auto
-	rowFlexStyle.Height = style.Cells(1)
+	rowFlexStyle := layout.DefaultStyle()
+	rowFlexStyle.Display = layout.DisplayFlex
+	rowFlexStyle.FlexDirection = layout.FlexRow
+	rowFlexStyle.Width = layout.Auto()
+	rowFlexStyle.Height = layout.Length(1)
 
 	rowFlex := &mockNode{
 		style:      &rowFlexStyle,
 		firstChild: childItem,
 	}
 
-	rootStyle := style.DefaultStyle()
-	rootStyle.Display = style.DisplayFlex
-	rootStyle.FlexDirection = style.FlexColumn
-	// rootStyle.AlignItems defaults to style.AlignStart in Kite, but should be style.AlignStretch for CSS parity.
-	rootStyle.Width = style.Cells(100)
-	rootStyle.Height = style.Auto
+	rootStyle := layout.DefaultStyle()
+	rootStyle.Display = layout.DisplayFlex
+	rootStyle.FlexDirection = layout.FlexColumn
+	// rootStyle.AlignItems defaults to layout.AlignStart in Kite, but should be layout.AlignStretch for CSS parity.
+	rootStyle.Width = layout.Length(100)
+	rootStyle.Height = layout.Auto()
 
 	root := &mockNode{
 		style:      &rootStyle,
@@ -945,29 +944,29 @@ func TestFlexLayout_ReproIssue(t *testing.T) {
 func TestFlexLayout_AlignStart_ShrinkWrap(t *testing.T) {
 	// If AlignItems is explicitly set to AlignStart, it should shrink-wrap.
 
-	childItemStyle := &style.Computed{
-		Width:  style.Cells(10),
-		Height: style.Cells(1),
+	childItemStyle := &layout.Style{
+		Width:  layout.Length(10),
+		Height: layout.Length(1),
 	}
 	childItem := &mockNode{style: childItemStyle}
 
-	rowFlexStyle := style.DefaultStyle()
-	rowFlexStyle.Display = style.DisplayFlex
-	rowFlexStyle.FlexDirection = style.FlexRow
-	rowFlexStyle.Width = style.Auto
-	rowFlexStyle.Height = style.Cells(1)
+	rowFlexStyle := layout.DefaultStyle()
+	rowFlexStyle.Display = layout.DisplayFlex
+	rowFlexStyle.FlexDirection = layout.FlexRow
+	rowFlexStyle.Width = layout.Auto()
+	rowFlexStyle.Height = layout.Length(1)
 
 	rowFlex := &mockNode{
 		style:      &rowFlexStyle,
 		firstChild: childItem,
 	}
 
-	rootStyle := style.DefaultStyle()
-	rootStyle.Display = style.DisplayFlex
-	rootStyle.FlexDirection = style.FlexColumn
-	rootStyle.AlignItems = style.AlignStart
-	rootStyle.Width = style.Cells(100)
-	rootStyle.Height = style.Auto
+	rootStyle := layout.DefaultStyle()
+	rootStyle.Display = layout.DisplayFlex
+	rootStyle.FlexDirection = layout.FlexColumn
+	rootStyle.AlignItems = layout.AlignStart
+	rootStyle.Width = layout.Length(100)
+	rootStyle.Height = layout.Auto()
 
 	root := &mockNode{
 		style:      &rootStyle,
@@ -989,28 +988,28 @@ func TestFlexLayout_ColumnItemsWrapAndGrow(t *testing.T) {
 	// Text inside Child Box: "123456789012345" (15 chars).
 	// If we set container to Width 10, it should wrap.
 
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
-	textStyle.OverflowWrap = style.OverflowWrapBreakWord // Enable breaking
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
+	textStyle.OverflowWrap = layout.OverflowWrapBreakWord // Enable breaking
 	textNode := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "123456789012345",
 	}
 
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Auto
-	childStyle.Height = style.Auto
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Auto()
+	childStyle.Height = layout.Auto()
 	child := &mockNode{
 		style:      &childStyle,
 		firstChild: textNode,
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(10)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(10)
+	parentStyle.Height = layout.Auto()
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: child,
@@ -1045,29 +1044,29 @@ func TestFlexLayout_ColumnItemsAlignEndWrap(t *testing.T) {
 	// Text "1234567890" (10 chars).
 	// It should NOT wrap if it fits, but if container is small it should.
 
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
-	textStyle.OverflowWrap = style.OverflowWrapBreakWord // Enable breaking
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
+	textStyle.OverflowWrap = layout.OverflowWrapBreakWord // Enable breaking
 	textNode := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "123456789012345", // 15 chars
 	}
 
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayBlock
-	childStyle.Width = style.Auto
-	childStyle.Height = style.Auto
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayBlock
+	childStyle.Width = layout.Auto()
+	childStyle.Height = layout.Auto()
 	child := &mockNode{
 		style:      &childStyle,
 		firstChild: textNode,
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(10)
-	parentStyle.Height = style.Auto
-	parentStyle.AlignItems = style.AlignEnd
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(10)
+	parentStyle.Height = layout.Auto()
+	parentStyle.AlignItems = layout.AlignEnd
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: child,
@@ -1095,19 +1094,19 @@ func TestFlexLayout_ColumnHeightAuto(t *testing.T) {
 	// 3 children, each 10x2.
 	// Total height should be 6.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c3 := &mockNode{style: &childStyle}
 	c2 := &mockNode{style: &childStyle, nextSibling: c3}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(20)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(20)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1128,19 +1127,19 @@ func TestFlexLayout_ColumnHeightAutoWithGap(t *testing.T) {
 	// 2 children, each 10x2.
 	// Total height should be 2 + 1 + 2 = 5.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(20)
-	parentStyle.Height = style.Auto
-	parentStyle.Gap = style.Gap(1, 0) // Row gap 1
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(20)
+	parentStyle.Height = layout.Auto()
+	parentStyle.Gap = layout.Gap{Row: 1} // Row gap 1
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1161,19 +1160,19 @@ func TestFlexLayout_ColumnHeightAutoWithMargins(t *testing.T) {
 	// 2 children, each 10x2, margin-top: 1.
 	// Total height should be (1 + 2) + (1 + 2) = 6.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
-	childStyle.Margin = style.Edges(1, 0, 0, 0) // Top 1
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
+	childStyle.Margin = layout.Edges{Top: 1} // Top 1
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(20)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(20)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1194,19 +1193,19 @@ func TestFlexLayout_ColumnHeightAutoWithMarginsFixed(t *testing.T) {
 	// 2 children, each 10x2, margin-top: 1.
 	// Total height should be (1 + 2) + (1 + 2) = 6.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
-	childStyle.Margin = style.Edges(1, 0, 0, 0) // Top 1
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
+	childStyle.Margin = layout.Edges{Top: 1} // Top 1
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(20)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(20)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1229,20 +1228,20 @@ func TestFlexLayout_RowHeightAutoWithGap(t *testing.T) {
 	// Row flex, so height is max(child height).
 	// BUT if there are multiple lines (wrapping), then height is sum(line heights) + gaps.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.FlexWrap = style.FlexWrapOn
-	parentStyle.Width = style.Cells(15) // Force wrap
-	parentStyle.Height = style.Auto
-	parentStyle.Gap = style.Gap(1, 0) // Row gap 1
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parentStyle.Width = layout.Length(15) // Force wrap
+	parentStyle.Height = layout.Auto()
+	parentStyle.Gap = layout.Gap{Row: 1} // Row gap 1
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1265,16 +1264,16 @@ func TestFlexLayout_PercentWidthItem(t *testing.T) {
 	// Child: Width 50%
 	// Expected child width: 50
 
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Percent(50)
-	childStyle.Height = style.Cells(1)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Percent(50)
+	childStyle.Height = layout.Length(1)
 	child := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1302,17 +1301,17 @@ func TestFlexLayout_PercentWidthItem(t *testing.T) {
 // This is the expected "happy path" for percentage heights in a row-direction flex.
 func TestFlexLayout_PercentHeight_FiniteParent(t *testing.T) {
 	// Child with height: 50% should resolve to 50% of parent's content height.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Percent(50)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Percent(50)
 
 	child := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Cells(20) // Definite height: 20 cells
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Length(20) // Definite height: 20 cells
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1345,27 +1344,27 @@ func TestFlexLayout_PercentHeight_FiniteParent(t *testing.T) {
 // layout overflow and a hang in the paint engine.
 func TestFlexLayout_PercentHeight_InfiniteParent_RowFlex(t *testing.T) {
 	// Child has a fixed cell size so content-based sizing yields a predictable height.
-	innerStyle := style.DefaultStyle()
-	innerStyle.Width = style.Cells(5)
-	innerStyle.Height = style.Cells(3) // Content height = 3 cells
+	innerStyle := layout.DefaultStyle()
+	innerStyle.Width = layout.Length(5)
+	innerStyle.Height = layout.Length(3) // Content height = 3 cells
 	inner := &mockNode{style: &innerStyle}
 
-	childStyle := style.DefaultStyle()
-	childStyle.Display = style.DisplayFlex
-	childStyle.FlexDirection = style.FlexColumn
-	childStyle.Width = style.Cells(20)
-	childStyle.Height = style.Percent(100) // 100% of an unconstrained parent
+	childStyle := layout.DefaultStyle()
+	childStyle.Display = layout.DisplayFlex
+	childStyle.FlexDirection = layout.FlexColumn
+	childStyle.Width = layout.Length(20)
+	childStyle.Height = layout.Percent(100) // 100% of an unconstrained parent
 
 	child := &mockNode{
 		style:      &childStyle,
 		firstChild: inner,
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto // Indefinite height
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto() // Indefinite height
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1406,18 +1405,18 @@ func TestFlexLayout_PercentHeight_InfiniteParent_RowFlex(t *testing.T) {
 // inside an unconstrained vertical space.
 func TestFlexLayout_PercentHeight_InfiniteParent_ColumnFlex(t *testing.T) {
 	// Two children each 2 rows tall; the column flex should size to 4.
-	childStyle := style.DefaultStyle()
-	childStyle.Width = style.Cells(10)
-	childStyle.Height = style.Cells(2)
+	childStyle := layout.DefaultStyle()
+	childStyle.Width = layout.Length(10)
+	childStyle.Height = layout.Length(2)
 
 	c2 := &mockNode{style: &childStyle}
 	c1 := &mockNode{style: &childStyle, nextSibling: c2}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(50)
-	parentStyle.Height = style.Percent(100) // 100% of an unconstrained container
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(50)
+	parentStyle.Height = layout.Percent(100) // 100% of an unconstrained container
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1450,34 +1449,34 @@ func TestFlexLayout_PercentHeight_InfiniteParent_ColumnFlex(t *testing.T) {
 // a hang in the paint engine's border-rendering loops.
 func TestFlexLayout_PercentHeight_NestedLayout_SidebarPattern(t *testing.T) {
 	// Leaf items inside each panel.
-	leafStyle := style.DefaultStyle()
-	leafStyle.Width = style.Cells(5)
-	leafStyle.Height = style.Cells(3)
+	leafStyle := layout.DefaultStyle()
+	leafStyle.Width = layout.Length(5)
+	leafStyle.Height = layout.Length(3)
 	leaf := &mockNode{style: &leafStyle}
 
 	// Sidebar panel: row-flex, height: 100%, one leaf item.
-	sidebarStyle := style.DefaultStyle()
-	sidebarStyle.Display = style.DisplayFlex
-	sidebarStyle.FlexDirection = style.FlexRow
-	sidebarStyle.Width = style.Cells(20)
-	sidebarStyle.Height = style.Percent(100)
+	sidebarStyle := layout.DefaultStyle()
+	sidebarStyle.Display = layout.DisplayFlex
+	sidebarStyle.FlexDirection = layout.FlexRow
+	sidebarStyle.Width = layout.Length(20)
+	sidebarStyle.Height = layout.Percent(100)
 	sidebar := &mockNode{
 		style:      &sidebarStyle,
 		firstChild: leaf,
 	}
 
 	// Content panel: row-flex, height: 100%, flex-grow: 1.
-	contentLeafStyle := style.DefaultStyle()
-	contentLeafStyle.Width = style.Cells(5)
-	contentLeafStyle.Height = style.Cells(2)
+	contentLeafStyle := layout.DefaultStyle()
+	contentLeafStyle.Width = layout.Length(5)
+	contentLeafStyle.Height = layout.Length(2)
 	contentLeaf := &mockNode{style: &contentLeafStyle}
 
-	contentStyle := style.DefaultStyle()
-	contentStyle.Display = style.DisplayFlex
-	contentStyle.FlexDirection = style.FlexRow
-	contentStyle.Width = style.Auto
-	contentStyle.Height = style.Percent(100)
-	contentStyle.Flex = style.FlexItemValue{Grow: 1, Shrink: 0}
+	contentStyle := layout.DefaultStyle()
+	contentStyle.Display = layout.DisplayFlex
+	contentStyle.FlexDirection = layout.FlexRow
+	contentStyle.Width = layout.Auto()
+	contentStyle.Height = layout.Percent(100)
+	contentStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 0}
 	content := &mockNode{
 		style:      &contentStyle,
 		firstChild: contentLeaf,
@@ -1485,22 +1484,22 @@ func TestFlexLayout_PercentHeight_NestedLayout_SidebarPattern(t *testing.T) {
 	sidebar.nextSibling = content
 
 	// Outer panel: row-flex, takes the two panels side-by-side.
-	outerStyle := style.DefaultStyle()
-	outerStyle.Display = style.DisplayFlex
-	outerStyle.FlexDirection = style.FlexRow
-	outerStyle.Width = style.Cells(100)
-	outerStyle.Height = style.Percent(100) // Also 100% of an indefinite root
+	outerStyle := layout.DefaultStyle()
+	outerStyle.Display = layout.DisplayFlex
+	outerStyle.FlexDirection = layout.FlexRow
+	outerStyle.Width = layout.Length(100)
+	outerStyle.Height = layout.Percent(100) // Also 100% of an indefinite root
 	outer := &mockNode{
 		style:      &outerStyle,
 		firstChild: sidebar,
 	}
 
 	// Root: column-flex, height auto (indefinite).
-	rootStyle := style.DefaultStyle()
-	rootStyle.Display = style.DisplayFlex
-	rootStyle.FlexDirection = style.FlexColumn
-	rootStyle.Width = style.Cells(100)
-	rootStyle.Height = style.Auto
+	rootStyle := layout.DefaultStyle()
+	rootStyle.Display = layout.DisplayFlex
+	rootStyle.FlexDirection = layout.FlexColumn
+	rootStyle.Width = layout.Length(100)
+	rootStyle.Height = layout.Auto()
 	root := &mockNode{
 		style:      &rootStyle,
 		firstChild: outer,
@@ -1539,19 +1538,19 @@ func TestFlexLayout_CenteringWithText(t *testing.T) {
 	// Contains a single text node.
 	// The text should be centered.
 
-	textStyle := style.DefaultStyle()
-	textStyle.Display = style.DisplayInline
+	textStyle := layout.DefaultStyle()
+	textStyle.Display = layout.DisplayInline
 	textNode := &mockTextNode{
 		mockNode: mockNode{style: &textStyle},
 		data:     "Center Me", // 9 cells
 	}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.JustifyContent = style.JustifyCenter
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.JustifyContent = layout.JustifyCenter
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 
 	parent := &mockNode{
 		style:      &parentStyle,
@@ -1584,16 +1583,16 @@ func TestFlexLayout_IndefiniteGrowShrink(t *testing.T) {
 	// The child has flex-grow: 1, and the parent is laid out in an indefinite/infinite space.
 	// The child should NOT grow to InfiniteBlockSize.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Height = style.Cells(10)
-	childStyle.Flex = style.FlexItemValue{Grow: 1, Shrink: 1}
+	childStyle := layout.DefaultStyle()
+	childStyle.Height = layout.Length(10)
+	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1}
 	child := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Width = style.Cells(100)
-	parentStyle.Height = style.Auto
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Height = layout.Auto()
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: child,
@@ -1626,16 +1625,16 @@ func TestFlexLayout_ClampedContainerLaysOutChildrenWithinClampedSpace(t *testing
 	// It has a child with height: 100% (or flex: 1).
 	// The child should be laid out with a clamped height of 10.
 
-	childStyle := style.DefaultStyle()
-	childStyle.Height = style.Percent(100)
-	childStyle.Flex = style.FlexItemValue{Grow: 1, Shrink: 1}
+	childStyle := layout.DefaultStyle()
+	childStyle.Height = layout.Percent(100)
+	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1}
 	child := &mockNode{style: &childStyle}
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexColumn
-	parentStyle.Height = style.Percent(100)
-	parentStyle.MaxHeight = style.Cells(10)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.Height = layout.Percent(100)
+	parentStyle.MaxHeight = layout.Length(10)
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: child,
@@ -1664,28 +1663,28 @@ func TestFlexLayout_ClampedContainerLaysOutChildrenWithinClampedSpace(t *testing
 
 func TestFlexLayout_GrowWithMinWidth(t *testing.T) {
 	// Two children in a row flex container of width 80.
-	// Both have Flex: {Grow: 1, Shrink: 1, Basis: Cells(0)}
+	// Both have Flex: {Grow: 1, Shrink: 1, Basis: Length(0)}
 	// Child 1 has MinWidth: 15.
 	// Child 2 has MinWidth: 0.
 	// In standard CSS flexbox, because grow starts from flex-basis (0) and the distributed size (40)
 	// is greater than the min-width constraint (15 and 0), they should both resolve to exactly 40 cells.
 
-	child1Style := style.DefaultStyle()
-	child1Style.Flex = style.Flex(1, 1, style.Cells(0))
-	child1Style.MinWidth = style.Cells(15)
+	child1Style := layout.DefaultStyle()
+	child1Style.Flex = layout.FlexItem{Grow: 1, Shrink: 1, Basis: layout.Length(0)}
+	child1Style.MinWidth = layout.Length(15)
 	child1 := &mockNode{style: &child1Style}
 
-	child2Style := style.DefaultStyle()
-	child2Style.Flex = style.Flex(1, 1, style.Cells(0))
-	child2Style.MinWidth = style.Cells(0)
+	child2Style := layout.DefaultStyle()
+	child2Style.Flex = layout.FlexItem{Grow: 1, Shrink: 1, Basis: layout.Length(0)}
+	child2Style.MinWidth = layout.Length(0)
 	child2 := &mockNode{style: &child2Style}
 
 	child1.nextSibling = child2
 
-	parentStyle := style.DefaultStyle()
-	parentStyle.Display = style.DisplayFlex
-	parentStyle.FlexDirection = style.FlexRow
-	parentStyle.Width = style.Cells(80)
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexRow
+	parentStyle.Width = layout.Length(80)
 	parent := &mockNode{
 		style:      &parentStyle,
 		firstChild: child1,
@@ -1713,20 +1712,20 @@ func TestFlexLayout_GrowWithMinWidth(t *testing.T) {
 
 func TestFlexLayout_ColumnFixedInlinePropagation(t *testing.T) {
 	child := &mockNode{
-		style: &style.Computed{
-			Display:   style.DisplayBlock,
-			Width:     style.Auto,
-			Height:    style.Cells(5),
-			AlignSelf: style.AlignStretch,
+		style: &layout.Style{
+			Display:   layout.DisplayBlock,
+			Width:     layout.Auto(),
+			Height:    layout.Length(5),
+			AlignSelf: layout.AlignStretch,
 		},
 	}
 
 	parent := &mockNode{
-		style: &style.Computed{
-			Display:       style.DisplayFlex,
-			FlexDirection: style.FlexColumn,
-			Width:         style.Auto,
-			Height:        style.Cells(20),
+		style: &layout.Style{
+			Display:       layout.DisplayFlex,
+			FlexDirection: layout.FlexColumn,
+			Width:         layout.Auto(),
+			Height:        layout.Length(20),
 		},
 		firstChild: child,
 	}

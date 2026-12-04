@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // FlexAlgorithm implements the CSS Flexbox formatting context layout.
@@ -15,26 +14,15 @@ type AnonymousBlock struct {
 	parent      Node
 	children    []Node
 	cachedSpace ConstraintSpace
-	cachedStyle style.Computed
+	cachedStyle Style
 	hasStyle    bool
 }
 
 var _ Node = (*AnonymousBlock)(nil)
 
-func (a *AnonymousBlock) Style() *style.Computed {
+func (a *AnonymousBlock) LayoutStyle() *Style {
 	if !a.hasStyle {
-		// Anonymous boxes inherit styles from their parent and have DisplayBlock.
-		s := *a.parent.Style()
-		s.Display = style.DisplayBlock
-		// Reset margins/padding/border for anonymous box to ensure they don't double up
-		s.Margin = style.EdgeValues[int]{}
-		s.Padding = style.EdgeValues[int]{}
-		s.Border = style.Border{}
-		// Use Width: Content to ensure the anonymous box shrink-wraps its inlines,
-		// allowing the flex container to correctly align/center it.
-		s.Width = style.Content
-		s.Height = style.Auto
-		a.cachedStyle = s
+		a.cachedStyle = anonymousStyle(a.parent, DisplayBlock, Content())
 		a.hasStyle = true
 	}
 	return &a.cachedStyle
@@ -113,21 +101,21 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	}
 	defer ctx.Begin("Layout(Flex):ComputeMinMaxSizes")()
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	gap := comp.Gap
 
-	if comp.Width.Kind() == style.KindCells {
-		val := Unit(comp.Width.CellsValue())
+	if comp.Width.Kind() == KindLength {
+		val := comp.Width.LengthValue()
 		result := MinMaxSizes{Min: val, Max: val}
 		node.SetCachedMinMaxSizes(ctx.metrics(), result)
 		return result
 	}
 
 	var result MinMaxSizes
-	isRow := comp.FlexDirection == style.FlexRow || comp.FlexDirection == style.FlexRowReverse
+	isRow := comp.FlexDirection == FlexRow || comp.FlexDirection == FlexRowReverse
 	geom := flexGeometry{direction: comp.FlexDirection}
 
 	items := a.collectItems(ctx, node, ConstraintSpace{}, geom)
@@ -142,7 +130,7 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 		count := 0
 		for _, item := range items {
 			childMinMax := IntrinsicMinMaxSizes(ctx, item.Node)
-			childMargin := edges(item.Node.Style().Margin)
+			childMargin := item.Node.LayoutStyle().Margin
 			childMin := childMinMax.Min + childMargin.Left + childMargin.Right
 			childMax := childMinMax.Max + childMargin.Left + childMargin.Right
 
@@ -152,11 +140,11 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 			count++
 		}
 		if count > 1 {
-			totalMin += gapExtent(Unit(gap.Column), count-1)
-			totalMax += gapExtent(Unit(gap.Column), count-1)
+			totalMin += gapExtent(gap.Column, count-1)
+			totalMax += gapExtent(gap.Column, count-1)
 		}
 
-		if comp.FlexWrap == style.FlexWrapOn {
+		if comp.FlexWrap == FlexWrapOn {
 			result = MinMaxSizes{Min: maxChildMin, Max: totalMax}
 		} else {
 			result = MinMaxSizes{Min: totalMin, Max: totalMax}
@@ -167,7 +155,7 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 		var maxMax Unit
 		for _, item := range items {
 			childMinMax := IntrinsicMinMaxSizes(ctx, item.Node)
-			childMargin := edges(item.Node.Style().Margin)
+			childMargin := item.Node.LayoutStyle().Margin
 			maxMin = max(maxMin, childMinMax.Min+childMargin.Left+childMargin.Right)
 			maxMax = max(maxMax, childMinMax.Max+childMargin.Left+childMargin.Right)
 		}
@@ -186,19 +174,19 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	}
 	defer ctx.Begin("Layout(Flex)")()
 
-	comp := node.Style()
+	comp := node.LayoutStyle()
 
 	// 1. Initial Scrollbar Decision
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
 
 	frag, contentSize := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
-	// 2. Check for Auto Scrollbars
+	// 2. Check for Auto() Scrollbars
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
-	needY := !hasScrollbarY && comp.Scrollbar.Y.UnwrapOr(false) && comp.OverflowY == style.OverflowAuto && contentSize.Height > viewport.Height
-	needX := !hasScrollbarX && comp.Scrollbar.X.UnwrapOr(false) && comp.OverflowX == style.OverflowAuto && contentSize.Width > viewport.Width
+	needY := !hasScrollbarY && comp.AutoScrollbarY && contentSize.Height > viewport.Height
+	needX := !hasScrollbarX && comp.AutoScrollbarX && contentSize.Width > viewport.Width
 
 	if needY || needX {
 		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
@@ -209,7 +197,7 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 }
 
 func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, Size) {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	geom := flexGeometry{direction: comp.FlexDirection}
 	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
@@ -222,14 +210,14 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	resolvedWidth := space.AvailableSize.Width
 	if !space.IsFixedInlineSize {
 		switch comp.Width.Kind() {
-		case style.KindPercent:
+		case KindPercent:
 			resolvedWidth = space.ContainerSpace.Width.RoundedPercent(comp.Width.PercentValue())
-		case style.KindCells:
-			resolvedWidth = Unit(comp.Width.CellsValue())
-		case style.KindContent:
+		case KindLength:
+			resolvedWidth = comp.Width.LengthValue()
+		case KindContent:
 			resolvedWidth = min(minMax.Max, space.AvailableSize.Width)
-		case style.KindAuto:
-			if comp.Display == style.DisplayInlineFlex {
+		case KindAuto:
+			if comp.Display == DisplayInlineFlex {
 				resolvedWidth = min(minMax.Max, space.AvailableSize.Width)
 			} else {
 				resolvedWidth = space.AvailableSize.Width
@@ -242,15 +230,15 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	resolvedHeight := space.AvailableSize.Height
 	if !space.IsFixedBlockSize {
 		switch comp.Height.Kind() {
-		case style.KindPercent:
+		case KindPercent:
 			if space.ContainerSpace.Height < InfiniteBlockSize {
 				resolvedHeight = space.ContainerSpace.Height.RoundedPercent(comp.Height.PercentValue())
 			}
-		case style.KindCells:
-			resolvedHeight = Unit(comp.Height.CellsValue())
-		case style.KindAuto:
+		case KindLength:
+			resolvedHeight = comp.Height.LengthValue()
+		case KindAuto:
 			// Resolve this later from lines if it's auto.
-		case style.KindContent:
+		case KindContent:
 			// TODO: Resolve from content
 		}
 		resolvedHeight = ClampHeight(node, resolvedHeight, space)
@@ -261,17 +249,17 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 	contentMainSize := contentWidth
 	contentCrossSizeForItems := contentHeight
-	if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+	if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 		contentMainSize = contentHeight
 		contentCrossSizeForItems = contentWidth
 	}
 
 	// 2. Prepare Items & Instantiate Builder
-	mainGap := Unit(comp.Gap.Column)
-	crossGap := Unit(comp.Gap.Row)
-	if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
-		mainGap = Unit(comp.Gap.Row)
-		crossGap = Unit(comp.Gap.Column)
+	mainGap := comp.Gap.Column
+	crossGap := comp.Gap.Row
+	if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
+		mainGap = comp.Gap.Row
+		crossGap = comp.Gap.Column
 	}
 
 	builder := AcquireFlexLineBuilder(geom, mainGap, crossGap)
@@ -280,41 +268,41 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	items := a.collectItems(ctx, node, space, geom)
 
 	for _, item := range items {
-		childStyle := item.Node.Style()
-		childMargin := edges(childStyle.Margin)
+		childStyle := item.Node.LayoutStyle()
+		childMargin := childStyle.Margin
 
 		var baseSize, minSize, maxSize Unit
 
 		// 1. Resolve Flex Basis (Main Size)
 		basis := childStyle.Flex.Basis
-		if basis.Kind() == style.KindCells {
-			baseSize = Unit(basis.CellsValue())
-		} else if basis.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
+		if basis.Kind() == KindLength {
+			baseSize = basis.LengthValue()
+		} else if basis.Kind() == KindPercent && contentMainSize < InfiniteBlockSize {
 			baseSize = contentMainSize.RoundedPercent(basis.PercentValue())
-		} else if basis.Kind() == style.KindContent {
-			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+		} else if basis.Kind() == KindContent {
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 				baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
 			} else {
 				baseSize = IntrinsicBlockSize(ctx, item.Node, contentCrossSizeForItems)
 			}
 		} else {
-			// Auto: Use width/height property
-			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
-				if childStyle.Width.Kind() == style.KindCells {
-					baseSize = Unit(childStyle.Width.CellsValue())
-				} else if childStyle.Width.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
+			// Auto(): Use width/height property
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
+				if childStyle.Width.Kind() == KindLength {
+					baseSize = childStyle.Width.LengthValue()
+				} else if childStyle.Width.Kind() == KindPercent && contentMainSize < InfiniteBlockSize {
 					baseSize = contentMainSize.RoundedPercent(childStyle.Width.PercentValue())
 				} else {
 					baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
 				}
 			} else {
-				if childStyle.Height.Kind() == style.KindCells {
-					baseSize = Unit(childStyle.Height.CellsValue())
-				} else if childStyle.Height.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
+				if childStyle.Height.Kind() == KindLength {
+					baseSize = childStyle.Height.LengthValue()
+				} else if childStyle.Height.Kind() == KindPercent && contentMainSize < InfiniteBlockSize {
 					baseSize = contentMainSize.RoundedPercent(childStyle.Height.PercentValue())
 				} else {
 					probeWidth := contentCrossSizeForItems
-					if comp.AlignItems != style.AlignStretch && childStyle.Width.Kind() == style.KindAuto {
+					if comp.AlignItems != AlignStretch && childStyle.Width.Kind() == KindAuto {
 						probeWidth = min(IntrinsicMinMaxSizes(ctx, item.Node).Max, contentCrossSizeForItems)
 					}
 					baseSize = IntrinsicBlockSize(ctx, item.Node, probeWidth)
@@ -323,44 +311,44 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		}
 
 		// 2. Resolve Min/Max Main Sizes
-		if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+		if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 			baseSize += childMargin.Left + childMargin.Right
 
 			// Default min-size is min-content (CSS flexbox spec: min-width: auto)
-			if childStyle.MinWidth.Kind() == style.KindAuto {
-				if childStyle.OverflowX != style.OverflowVisible {
+			if childStyle.MinWidth.Kind() == KindAuto {
+				if childStyle.OverflowX != OverflowVisible {
 					minSize = childMargin.Left + childMargin.Right
 				} else {
 					minSize = IntrinsicMinMaxSizes(ctx, item.Node).Min + childMargin.Left + childMargin.Right
 				}
-			} else if childStyle.MinWidth.Kind() == style.KindCells {
-				minSize = Unit(childStyle.MinWidth.CellsValue()) + childMargin.Left + childMargin.Right
+			} else if childStyle.MinWidth.Kind() == KindLength {
+				minSize = childStyle.MinWidth.LengthValue() + childMargin.Left + childMargin.Right
 			}
 
-			if childStyle.MaxWidth.Kind() == style.KindCells {
-				maxSize = Unit(childStyle.MaxWidth.CellsValue()) + childMargin.Left + childMargin.Right
+			if childStyle.MaxWidth.Kind() == KindLength {
+				maxSize = childStyle.MaxWidth.LengthValue() + childMargin.Left + childMargin.Right
 			}
 		} else {
 			baseSize += childMargin.Top + childMargin.Bottom
 
 			// Default min-size is min-content (CSS flexbox spec: min-height: auto)
-			if childStyle.MinHeight.Kind() == style.KindAuto {
-				if childStyle.OverflowY != style.OverflowVisible {
+			if childStyle.MinHeight.Kind() == KindAuto {
+				if childStyle.OverflowY != OverflowVisible {
 					minSize = childMargin.Top + childMargin.Bottom
 				} else {
 					minSize = IntrinsicBlockSize(ctx, item.Node, contentCrossSizeForItems) + childMargin.Top + childMargin.Bottom
 				}
-			} else if childStyle.MinHeight.Kind() == style.KindCells {
-				minSize = Unit(childStyle.MinHeight.CellsValue()) + childMargin.Top + childMargin.Bottom
+			} else if childStyle.MinHeight.Kind() == KindLength {
+				minSize = childStyle.MinHeight.LengthValue() + childMargin.Top + childMargin.Bottom
 			}
 
-			if childStyle.MaxHeight.Kind() == style.KindCells {
-				maxSize = Unit(childStyle.MaxHeight.CellsValue()) + childMargin.Top + childMargin.Bottom
+			if childStyle.MaxHeight.Kind() == KindLength {
+				maxSize = childStyle.MaxHeight.LengthValue() + childMargin.Top + childMargin.Bottom
 			}
 		}
 
 		childAlign := comp.AlignItems
-		if childStyle.AlignSelf != style.AlignAuto {
+		if childStyle.AlignSelf != AlignAuto {
 			childAlign = childStyle.AlignSelf
 		}
 		builder.AddItem(item.Node, baseSize, minSize, maxSize, item.Grow, item.Shrink, item.Order)
@@ -368,23 +356,23 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	}
 
 	// 3. Line Breaking
-	wrap := comp.FlexWrap == style.FlexWrapOn
+	wrap := comp.FlexWrap == FlexWrapOn
 	builder.ComputeLines(contentMainSize, wrap)
 
 	// 4. Resolve Main Sizes (Grow/Shrink)
 	isMainDefinite := true
-	if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+	if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 		if !space.IsFixedInlineSize {
-			isContentOrInlineFlexAuto := comp.Width.Kind() == style.KindContent ||
-				(comp.Width.Kind() == style.KindAuto && comp.Display == style.DisplayInlineFlex)
+			isContentOrInlineFlexAuto := comp.Width.Kind() == KindContent ||
+				(comp.Width.Kind() == KindAuto && comp.Display == DisplayInlineFlex)
 			if isContentOrInlineFlexAuto {
 				isMainDefinite = false
 			}
 		}
 	} else {
 		if !space.IsFixedBlockSize {
-			isAutoOrContent := comp.Height.Kind() == style.KindAuto || comp.Height.Kind() == style.KindContent
-			isIndefinitePercent := comp.Height.Kind() == style.KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
+			isAutoOrContent := comp.Height.Kind() == KindAuto || comp.Height.Kind() == KindContent
+			isIndefinitePercent := comp.Height.Kind() == KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
 			if isAutoOrContent || isIndefinitePercent {
 				isMainDefinite = false
 			}
@@ -412,10 +400,10 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		var lineCrossSize Unit
 		var lineMainSize Unit
 		for j, item := range line.Items {
-			childStyle := item.Node.Style()
-			childMargin := edges(childStyle.Margin)
+			childStyle := item.Node.LayoutStyle()
+			childMargin := childStyle.Margin
 			childMainSize := item.MainSize
-			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 				childMainSize -= childMargin.Left + childMargin.Right
 			} else {
 				childMainSize -= childMargin.Top + childMargin.Bottom
@@ -426,11 +414,11 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 			flexContainingSpace := Size{Width: resolvedWidth, Height: resolvedHeight}
 			flexContainerSpace := Size{Width: contentWidth, Height: contentHeight}
 
-			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 				isFixedInline := true
 				isFixedBlock := false
 
-				if !wrap && item.AlignSelf == style.AlignStretch && childStyle.Height.Kind() == style.KindAuto && space.IsFixedBlockSize {
+				if !wrap && item.AlignSelf == AlignStretch && childStyle.Height.Kind() == KindAuto && space.IsFixedBlockSize {
 					isFixedBlock = true
 				}
 
@@ -445,9 +433,9 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				isFixedInline := false
 				isFixedBlock := true
 
-				if !wrap && item.AlignSelf == style.AlignStretch && childStyle.Width.Kind() == style.KindAuto {
+				if !wrap && item.AlignSelf == AlignStretch && childStyle.Width.Kind() == KindAuto {
 					isFixedInline = true
-				} else if item.AlignSelf != style.AlignStretch && childStyle.Width.Kind() == style.KindAuto {
+				} else if item.AlignSelf != AlignStretch && childStyle.Width.Kind() == KindAuto {
 					measureCrossSize = min(IntrinsicMinMaxSizes(ctx, item.Node).Max, contentCrossSizeForItems)
 				}
 
@@ -464,14 +452,14 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 			item.Fragment = childAlgo.Layout(ctx, item.Node, childSpace)
 
 			item.MainSize = geom.MainSize(item.Fragment.Size)
-			if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+			if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 				item.MainSize += childMargin.Top + childMargin.Bottom
 			} else {
 				item.MainSize += childMargin.Left + childMargin.Right
 			}
 
 			itemCrossSize := geom.CrossSize(item.Fragment.Size)
-			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
 				itemCrossSize += childMargin.Top + childMargin.Bottom
 			} else {
 				itemCrossSize += childMargin.Left + childMargin.Right
@@ -496,10 +484,10 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 	// Resolve the final physical dimensions.
 	if !space.IsFixedInlineSize {
-		if comp.Width.Kind() == style.KindAuto {
-			if comp.Display == style.DisplayInlineFlex {
+		if comp.Width.Kind() == KindAuto {
+			if comp.Display == DisplayInlineFlex {
 				var logicalWidth Unit
-				if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+				if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 					logicalWidth = totalSumLineCross
 				} else {
 					logicalWidth = totalMaxLineMain
@@ -508,9 +496,9 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 			} else {
 				resolvedWidth = space.AvailableSize.Width
 			}
-		} else if comp.Width.Kind() == style.KindContent {
+		} else if comp.Width.Kind() == KindContent {
 			var logicalWidth Unit
-			if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+			if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 				logicalWidth = totalSumLineCross
 			} else {
 				logicalWidth = totalMaxLineMain
@@ -520,10 +508,10 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	}
 
 	if !space.IsFixedBlockSize {
-		isIndefinitePercent := comp.Height.Kind() == style.KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
-		if comp.Height.Kind() == style.KindAuto || comp.Height.Kind() == style.KindContent || isIndefinitePercent {
+		isIndefinitePercent := comp.Height.Kind() == KindPercent && space.ContainerSpace.Height >= InfiniteBlockSize
+		if comp.Height.Kind() == KindAuto || comp.Height.Kind() == KindContent || isIndefinitePercent {
 			var logicalHeight Unit
-			if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+			if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 				logicalHeight = totalMaxLineMain
 			} else {
 				logicalHeight = totalSumLineCross
@@ -541,7 +529,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 
 	containerSize := Size{Width: resolvedWidth, Height: resolvedHeight}
 	contentCrossSizeForItems = geom.CrossSize(containerSize) - (decor.Insets.Top + decor.Insets.Bottom)
-	if geom.direction == style.FlexColumn || geom.direction == style.FlexColumnReverse {
+	if geom.direction == FlexColumn || geom.direction == FlexColumnReverse {
 		contentCrossSizeForItems = geom.CrossSize(containerSize) - (decor.Insets.Left + decor.Insets.Right)
 	}
 
@@ -555,12 +543,12 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	hasStretch := false
 	for _, line := range builder.Lines() {
 		for _, item := range line.Items {
-			childStyle := item.Node.Style()
-			if item.AlignSelf == style.AlignStretch {
-				isRow := geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse
-				isAuto := (isRow && childStyle.Height.Kind() == style.KindAuto) || (!isRow && childStyle.Width.Kind() == style.KindAuto)
+			childStyle := item.Node.LayoutStyle()
+			if item.AlignSelf == AlignStretch {
+				isRow := geom.direction == FlexRow || geom.direction == FlexRowReverse
+				isAuto := (isRow && childStyle.Height.Kind() == KindAuto) || (!isRow && childStyle.Width.Kind() == KindAuto)
 				if isAuto {
-					childMargin := edges(childStyle.Margin)
+					childMargin := childStyle.Margin
 					targetCross := line.CrossSize
 					if isRow {
 						targetCross -= childMargin.Top + childMargin.Bottom
@@ -589,7 +577,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		builder.AlignCrossAxis(contentCrossSizeForItems, comp.AlignContent, comp.AlignItems)
 	}
 
-	isReverse := geom.direction == style.FlexRowReverse || geom.direction == style.FlexColumnReverse
+	isReverse := geom.direction == FlexRowReverse || geom.direction == FlexColumnReverse
 	for i := range builder.Lines() {
 		builder.AlignLine(i, contentMainSize, comp.JustifyContent, isReverse)
 	}
@@ -656,8 +644,8 @@ func (a *FlexAlgorithm) isInlineLevel(node Node) bool {
 	return ok
 }
 
-func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSpace, geom flexGeometry) []*FlexItem {
-	var allItems []*FlexItem
+func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSpace, geom flexGeometry) []*flexLayoutItem {
+	var allItems []*flexLayoutItem
 
 	// Refactored to avoid iter.Pull and closures, reusing context buffer
 	var bufferedInlines []Node
@@ -678,8 +666,8 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 			ctx.InlineBuffer = bufferedInlines
 		}
 
-		childStyle := anon.Style()
-		item := &FlexItem{
+		childStyle := anon.LayoutStyle()
+		item := &flexLayoutItem{
 			Node:   anon,
 			Grow:   childStyle.Flex.Grow,
 			Shrink: childStyle.Flex.Shrink,
@@ -688,7 +676,7 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 	}
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
-		if child.Style().Display == style.DisplayNone {
+		if child.LayoutStyle().Display == DisplayNone {
 			continue
 		}
 
@@ -702,8 +690,8 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 
 		processInlines()
 
-		childStyle := child.Style()
-		item := &FlexItem{
+		childStyle := child.LayoutStyle()
+		item := &flexLayoutItem{
 			Node:   child,
 			Grow:   childStyle.Flex.Grow,
 			Shrink: childStyle.Flex.Shrink,
@@ -715,12 +703,12 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 	processInlines()
 
 	// Sort by order
-	slices.SortFunc(allItems, func(a, b *FlexItem) int {
+	slices.SortFunc(allItems, func(a, b *flexLayoutItem) int {
 		return a.Order - b.Order
 	})
 
 	// Handle reverse directions
-	if geom.direction == style.FlexRowReverse || geom.direction == style.FlexColumnReverse {
+	if geom.direction == FlexRowReverse || geom.direction == FlexColumnReverse {
 		for i, j := 0, len(allItems)-1; i < j; i, j = i+1, j-1 {
 			allItems[i], allItems[j] = allItems[j], allItems[i]
 		}

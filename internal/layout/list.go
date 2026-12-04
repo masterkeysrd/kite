@@ -1,10 +1,10 @@
 package layout
 
+import "github.com/masterkeysrd/kite/dom"
+
 import (
 	"fmt"
 	"strconv"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 var decimalMarkerCache [101]string
@@ -27,9 +27,9 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	}
 	defer ctx.Begin("Layout(List)")()
 
-	comp := node.Style()
-	border := edges(comp.Border.Widths())
-	padding := edges(comp.Padding)
+	comp := node.LayoutStyle()
+	border := comp.BorderWidth
+	padding := comp.Padding
 
 	// 2. Resolve inline size
 	var minMax MinMaxSizes
@@ -42,13 +42,13 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 		resolvedInlineSize = space.AvailableSize.Width
 	} else {
 		switch comp.Width.Kind() {
-		case style.KindPercent:
+		case KindPercent:
 			resolvedInlineSize = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
-		case style.KindCells:
-			resolvedInlineSize = Unit(comp.Width.CellsValue())
-		case style.KindAuto:
+		case KindLength:
+			resolvedInlineSize = comp.Width.LengthValue()
+		case KindAuto:
 			resolvedInlineSize = space.AvailableSize.Width
-		case style.KindContent:
+		case KindContent:
 			resolvedInlineSize = min(minMax.Max, space.AvailableSize.Width)
 		default:
 			resolvedInlineSize = space.AvailableSize.Width
@@ -137,7 +137,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	}
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
-		if child.Style().Display == style.DisplayNone {
+		if child.LayoutStyle().Display == DisplayNone {
 			continue
 		}
 
@@ -151,7 +151,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 
 		processInlines()
 
-		childMargin := edges(child.Style().Margin)
+		childMargin := child.LayoutStyle().Margin
 		containingSpace := Size{Width: resolvedInlineSize, Height: space.AvailableSize.Height}
 		containerSpace := Size{Width: column2Width, Height: max(0, space.AvailableSize.Height-parentDecorY)}
 		adjustedContainer := Size{
@@ -181,8 +181,8 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 		if markerFrag != nil {
 			resolvedHeight = max(resolvedHeight, border.Top+padding.Top+markerFrag.Size.Height+padding.Bottom+border.Bottom)
 		}
-		if comp.Height.Kind() == style.KindCells {
-			resolvedHeight = max(resolvedHeight, Unit(comp.Height.CellsValue()))
+		if comp.Height.Kind() == KindLength {
+			resolvedHeight = max(resolvedHeight, comp.Height.LengthValue())
 		}
 		builder.SetBlockSize(resolvedHeight)
 	}
@@ -198,9 +198,9 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	}
 	defer ctx.Begin("Layout(List):ComputeMinMaxSizes")()
 
-	comp := node.Style()
-	border := edges(comp.Border.Widths())
-	parentDecorX := border.Left + border.Right + edges(comp.Padding).Left + edges(comp.Padding).Right
+	comp := node.LayoutStyle()
+	border := comp.BorderWidth
+	parentDecorX := border.Left + border.Right + comp.Padding.Left + comp.Padding.Right
 
 	markerText := a.getMarkerText(node)
 	var markerWidth Unit
@@ -212,7 +212,7 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
 		childSizes := IntrinsicMinMaxSizes(ctx, child)
-		childMargin := edges(child.Style().Margin)
+		childMargin := child.LayoutStyle().Margin
 		childDecorX := childMargin.Left + childMargin.Right
 
 		sizes.Min = max(sizes.Min, markerWidth+childSizes.Min+childDecorX)
@@ -227,17 +227,17 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 }
 
 func (a *ListAlgorithm) getMarkerText(node Node) string {
-	comp := node.Style()
+	comp := node.LayoutStyle()
 	switch comp.ListStyleType {
-	case style.ListStyleNone:
+	case ListStyleNone:
 		return ""
-	case style.ListStyleDisc:
+	case ListStyleDisc:
 		return "• "
-	case style.ListStyleCircle:
+	case ListStyleCircle:
 		return "○ "
-	case style.ListStyleSquare:
+	case ListStyleSquare:
 		return "■ "
-	case style.ListStyleDecimal:
+	case ListStyleDecimal:
 		ordinal := a.computeOrdinal(node)
 		if ordinal >= 1 && ordinal <= 100 {
 			return decimalMarkerCache[ordinal]
@@ -259,7 +259,7 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 	if doc == nil {
 		return 1
 	}
-	view := doc.DefaultView()
+	view, _ := doc.DefaultView().(interface{ GetLayoutStyle(dom.Node) *Style })
 
 	curr := logical
 	for {
@@ -270,8 +270,8 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 		curr = prev
 
 		if view != nil {
-			cs := view.GetComputedStyle(curr)
-			if cs != nil && cs.Display != style.DisplayListItem {
+			cs := view.GetLayoutStyle(curr)
+			if cs != nil && cs.Display != DisplayListItem {
 				// Non-list-item sibling resets the count.
 				break
 			}

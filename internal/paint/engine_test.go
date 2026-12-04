@@ -1,6 +1,7 @@
 package paint
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"image/color"
 	"testing"
 
@@ -15,8 +16,12 @@ type mockNode struct {
 	s *style.Computed
 }
 
-func (m *mockNode) Style() *style.Computed { return m.s }
-func (m *mockNode) LogicalNode() dom.Node  { return nil }
+func (m *mockNode) ComputedStyle() *style.Computed { return m.s }
+func (m *mockNode) LayoutStyle() *layout.Style {
+	projected := tui.LayoutStyle(m.ComputedStyle())
+	return &projected
+}
+func (m *mockNode) LogicalNode() dom.Node { return nil }
 
 func TestPaint_InheritedStyle(t *testing.T) {
 	pe := &PaintEngine{}
@@ -171,10 +176,10 @@ func makeTextFrag(content string, s *style.Computed) *layout.Fragment {
 
 // TestOverflowClips_OverflowClips tests the helper function directly.
 func TestOverflowClips(t *testing.T) {
-	if overflowClips(style.OverflowVisible) {
+	if overflowClips(layout.OverflowVisible) {
 		t.Error("OverflowVisible should NOT clip")
 	}
-	for _, o := range []style.Overflow{style.OverflowHidden, style.OverflowClip, style.OverflowScroll} {
+	for _, o := range []layout.Overflow{layout.OverflowHidden, layout.OverflowClip, layout.OverflowScroll} {
 		if !overflowClips(o) {
 			t.Errorf("overflow %v should clip", o)
 		}

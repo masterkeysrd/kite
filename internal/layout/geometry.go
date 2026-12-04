@@ -4,8 +4,6 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/geom"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // Unit measures layout quanta, distinct from public terminal-cell coordinates.
@@ -42,14 +40,6 @@ func gapExtent(gap Unit, count int) Unit {
 }
 
 // edges converts resolved style insets to layout quanta.
-func edges(e style.EdgeValues[int]) Edges {
-	return Edges{
-		Top:    Unit(e.Top),
-		Right:  Unit(e.Right),
-		Bottom: Unit(e.Bottom),
-		Left:   Unit(e.Left),
-	}
-}
 
 // Constraints defines the minimum and maximum dimensions allowed for a box.
 type Constraints struct {

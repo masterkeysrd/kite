@@ -13,8 +13,8 @@ import (
 
 // overflowClips reports whether the given Overflow value requires clipping
 // descendant content. Visible does not clip; all other values do.
-func overflowClips(o style.Overflow) bool {
-	return o != style.OverflowVisible
+func overflowClips(o layout.Overflow) bool {
+	return o != layout.OverflowVisible
 }
 
 // PaintEngine handles the paint phase of the pipeline.
@@ -183,16 +183,16 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 
 	currentBlockBg := blockBg
-	if frag.Node != nil && frag.Node.Style() != nil {
-		s := frag.Node.Style()
+	if frag.Node != nil && computedStyle(frag.Node) != nil {
+		s := computedStyle(frag.Node)
 		if s.Background != nil && !isTransparent(s.Background) {
 			currentBlockBg = s.Background
 		}
 	}
 
 	// 1. Draw self (background and border).
-	if !isTextNode && frag.Node != nil && frag.Node.Style() != nil {
-		s := frag.Node.Style()
+	if !isTextNode && frag.Node != nil && computedStyle(frag.Node) != nil {
+		s := computedStyle(frag.Node)
 
 		// Optimization: Skip rendering if no visual content and no clipping.
 		hasVisuals := (s.Background != nil && !isTransparent(s.Background)) ||
@@ -262,8 +262,8 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	scrollX, scrollY := 0, 0
 	if frag.Node != nil {
 		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
-			s := frag.Node.Style()
-			if isScrollContainer(s.OverflowX) || isScrollContainer(s.OverflowY) {
+			s := computedStyle(frag.Node)
+			if s != nil && (isScrollContainer(s.OverflowX) || isScrollContainer(s.OverflowY)) {
 				rawX, rawY := el.Scroll()
 				scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
 				maxSX, maxSY := int(scrollLimitX), int(scrollLimitY)
@@ -301,7 +301,10 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point, 
 		return
 	}
 
-	s := frag.Node.Style()
+	s := computedStyle(frag.Node)
+	if s == nil {
+		return
+	}
 	sb := s.Scrollbar
 	bw := s.Border.Widths()
 
@@ -422,12 +425,12 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.Point, 
 func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point, size geom.Size) {
 	parentClip := p.clipStack[len(p.clipStack)-1]
 
-	if frag == nil || frag.Node == nil || frag.Node.Style() == nil {
+	if frag == nil || frag.Node == nil || frag.Node.LayoutStyle() == nil {
 		p.clipStack = append(p.clipStack, parentClip)
 		return
 	}
 
-	s := frag.Node.Style()
+	s := frag.Node.LayoutStyle()
 	clipX := overflowClips(s.OverflowX)
 	clipY := overflowClips(s.OverflowY)
 
@@ -437,13 +440,13 @@ func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.Point, si
 	}
 
 	// Compute border widths (each edge is either 0 or 1).
-	bw := s.Border.Widths()
+	bw := s.BorderWidth
 	pad := s.Padding
 
-	insetLeft := bw.Left + pad.Left
-	insetTop := bw.Top + pad.Top
-	insetRight := bw.Right + pad.Right
-	insetBottom := bw.Bottom + pad.Bottom
+	insetLeft := int(bw.Left + pad.Left)
+	insetTop := int(bw.Top + pad.Top)
+	insetRight := int(bw.Right + pad.Right)
+	insetBottom := int(bw.Bottom + pad.Bottom)
 
 	scrollbars := frag.ScrollbarSize()
 	insetRight += int(scrollbars.Width)
@@ -477,7 +480,7 @@ func (p *PaintEngine) popClip() {
 }
 
 func (p *PaintEngine) drawXRay(frag *layout.Fragment, origin geom.Point, size geom.Size) {
-	s := frag.Node.Style()
+	s := computedStyle(frag.Node)
 	if s == nil {
 		return
 	}
@@ -986,12 +989,12 @@ func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Col
 	bg = color.Transparent
 
 	// 1. Determine Foreground
-	if frag.Node != nil && frag.Node.Style() != nil {
-		s := frag.Node.Style()
+	if frag.Node != nil && computedStyle(frag.Node) != nil {
+		s := computedStyle(frag.Node)
 		if s.Foreground != nil && s.Foreground != style.TerminalDefault {
 			fg = s.Foreground
-		} else if frag.ParentNode != nil && frag.ParentNode.Style() != nil {
-			ps := frag.ParentNode.Style()
+		} else if frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
+			ps := computedStyle(frag.ParentNode)
 			if ps.Foreground != nil && ps.Foreground != style.TerminalDefault {
 				fg = ps.Foreground
 			}
@@ -1001,15 +1004,15 @@ func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Col
 	// 2. Determine Background
 	// Important: we only want to set a background if it's explicitly non-transparent.
 	// Otherwise, we must return color.Transparent so surface.Set preserves the box background.
-	if frag.Node != nil && frag.Node.Style() != nil {
-		s := frag.Node.Style()
+	if frag.Node != nil && computedStyle(frag.Node) != nil {
+		s := computedStyle(frag.Node)
 		if s.Background != nil && !isTransparent(s.Background) {
 			bg = s.Background
 		}
 	}
 
-	if isTransparent(bg) && frag.ParentNode != nil && frag.ParentNode.Style() != nil {
-		ps := frag.ParentNode.Style()
+	if isTransparent(bg) && frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
+		ps := computedStyle(frag.ParentNode)
 		if ps.Background != nil && !isTransparent(ps.Background) {
 			bg = ps.Background
 		}
@@ -1017,12 +1020,12 @@ func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Col
 
 	// 3. Determine Text Attributes (Bold, Italic, Underline, Strikethrough, Reverse)
 	var s *style.Computed
-	if frag.Node != nil && frag.Node.Style() != nil {
-		s = frag.Node.Style()
+	if frag.Node != nil && computedStyle(frag.Node) != nil {
+		s = computedStyle(frag.Node)
 	}
 	var ps *style.Computed
-	if frag.ParentNode != nil && frag.ParentNode.Style() != nil {
-		ps = frag.ParentNode.Style()
+	if frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
+		ps = computedStyle(frag.ParentNode)
 	}
 
 	if (s != nil && s.Bold) || (ps != nil && ps.Bold) {
@@ -1055,4 +1058,11 @@ func isTransparent(c color.Color) bool {
 
 	_, _, _, a := c.RGBA()
 	return a == 0
+}
+
+func computedStyle(node layout.Node) *style.Computed {
+	if provider, ok := node.(interface{ ComputedStyle() *style.Computed }); ok {
+		return provider.ComputedStyle()
+	}
+	return nil
 }

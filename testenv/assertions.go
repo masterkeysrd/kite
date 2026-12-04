@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // ElementAssertion wraps a node and the testing context for fluent assertions.
@@ -216,10 +215,10 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 	}
 
 	// Map section names to style.Display values
-	nameToDisplay := map[string]style.Display{
-		"thead": style.DisplayTableHeaderGroup,
-		"tbody": style.DisplayTableRowGroup,
-		"tfoot": style.DisplayTableFooterGroup,
+	nameToDisplay := map[string]layout.Display{
+		"thead": layout.DisplayTableHeaderGroup,
+		"tbody": layout.DisplayTableRowGroup,
+		"tfoot": layout.DisplayTableFooterGroup,
 	}
 
 	if len(frag.Children) < len(expected) {
@@ -236,15 +235,15 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 			a.t.Fatalf("unknown section name %q", name)
 		}
 		child := frag.Children[i].Fragment
-		if child == nil || child.Node == nil || child.Node.Style() == nil {
+		if child == nil || child.Node == nil || child.Node.LayoutStyle() == nil {
 			a.t.Fatalf("invalid child fragment at index %d", i)
 		}
-		if child.Node.Style().Display != wantDisp {
+		if child.Node.LayoutStyle().Display != wantDisp {
 			suffix := ""
 			if len(msgs) > 0 {
 				suffix = ": " + fmt.Sprint(msgs...)
 			}
-			a.t.Fatalf("section %d = %v, want %v%s", i, child.Node.Style().Display, wantDisp, suffix)
+			a.t.Fatalf("section %d = %v, want %v%s", i, child.Node.LayoutStyle().Display, wantDisp, suffix)
 		}
 	}
 
@@ -279,7 +278,7 @@ func (a *ElementAssertion) CellsInColumn(col int) *ColumnAssertion {
 			if row == nil {
 				continue
 			}
-			if row.Node != nil && row.Node.Style() != nil && row.Node.Style().Display != style.DisplayTableRow {
+			if row.Node != nil && row.Node.LayoutStyle() != nil && row.Node.LayoutStyle().Display != layout.DisplayTableRow {
 				continue
 			}
 			if col < 0 || col >= len(row.Children) {
