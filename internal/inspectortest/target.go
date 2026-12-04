@@ -1,3 +1,5 @@
+// Package inspectortest provides a test implementation of the inspector.Target interface and
+// helper functions for testing HTTP routes related to the inspector.
 package inspectortest
 
 import (

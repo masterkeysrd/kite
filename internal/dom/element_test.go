@@ -56,3 +56,36 @@ func TestGetBoundingClientRect(t *testing.T) {
 		t.Errorf("got %+v, want %+v", rect, expected)
 	}
 }
+
+// --- SetID before/after attach ----------------------------------------------
+
+func TestElement_SetID_BeforeAttach_RegistersOnAttach(t *testing.T) {
+	doc := NewDocument()
+	el := newElement("div", doc, nil)
+	el.SetID("hero") // disconnected → registry untouched
+
+	if doc.GetElementByID("hero") != nil {
+		t.Error("registry must be empty before attach")
+	}
+	doc.AppendChild(el)
+	if got := doc.GetElementByID("hero"); got != el {
+		t.Errorf("GetElementByID after attach = %v, want %v", got, el)
+	}
+}
+
+func TestElement_SetID_AfterDetach_NoOpOnRegistry(t *testing.T) {
+	doc := NewDocument()
+	el := newElement("div", doc, nil)
+	el.SetID("target")
+	doc.AppendChild(el)
+	doc.RemoveChild(el)
+
+	// Changing ID on a disconnected node must not touch the registry.
+	el.SetID("other")
+	if doc.GetElementByID("other") != nil {
+		t.Error("SetID on disconnected node must not register in the ID map")
+	}
+	if doc.GetElementByID("target") != nil {
+		t.Error("old ID must have been removed when the node was detached")
+	}
+}

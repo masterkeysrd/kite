@@ -166,6 +166,18 @@ func TestReconciler_ComponentStaleClosureValue(t *testing.T) {
 	term.ClearAllSubscriptions(btnReal)
 }
 
+func matchingComponents(name string) []*kitex.VDOMSnapshot {
+	var out []*kitex.VDOMSnapshot
+	for _, root := range kitex.BuildDevToolsSnapshot(nil) {
+		if root.Name == name {
+			out = append(out, root)
+		}
+	}
+	return out
+}
+
+func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
+
 func TestReconciler_AutoUnmountOnEngineStop(t *testing.T) {
 	prevSched := kitex.CurrentScheduler()
 	defer kitex.SetScheduler(prevSched)

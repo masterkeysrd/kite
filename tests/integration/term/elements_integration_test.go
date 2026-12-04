@@ -973,18 +973,6 @@ func TestInputProps_MaskAndPassword(t *testing.T) {
 	}
 }
 
-func matchingComponents(name string) []*kitex.VDOMSnapshot {
-	var out []*kitex.VDOMSnapshot
-	for _, root := range kitex.BuildDevToolsSnapshot(nil) {
-		if root.Name == name {
-			out = append(out, root)
-		}
-	}
-	return out
-}
-
-func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
-
 func TestStyleSourceLines(t *testing.T) {
 	kitex.EnableDevMode = true
 	defer func() { kitex.EnableDevMode = false }()
@@ -1175,5 +1163,17 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 	}
 	if cb.Checked() {
 		t.Fatal("checkbox should be unchecked after Reset with nil *bool")
+	}
+}
+
+func TestHeaderCellUsesTableCellLayout(t *testing.T) {
+	doc := dom.NewDocument()
+	nodes := term.Instantiate(term.TH(term.THProps{ColSpan: 2}, kitex.Text("Heading")), doc)
+	if len(nodes) != 1 {
+		t.Fatalf("header produced %d nodes", len(nodes))
+	}
+	cell, ok := nodes[0].(*element.TableCellElement)
+	if !ok || cell.NodeName() != "th" || cell.ColSpan() != 2 {
+		t.Fatalf("unexpected header cell: %#v", nodes[0])
 	}
 }

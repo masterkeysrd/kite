@@ -1113,3 +1113,191 @@ func TestPaint_ZeroWidthBorder(t *testing.T) {
 		}
 	}
 }
+
+// buildBenchTree constructs a flat fragment tree with nChildren text fragments,
+// each 1 cell wide and 1 cell tall, laid out in a single row. The root fragment
+// carries the given computed style (used to control overflow).
+func buildBenchTree(n int, rootStyle *style.Computed) *layout.Fragment {
+	childStyle := &style.Computed{}
+	children := make([]layout.FragmentLink, n)
+	for i := range children {
+		children[i] = layout.FragmentLink{
+			Offset: layout.Pt(layout.Unit(i), 0),
+			Fragment: &layout.Fragment{
+				Size: layout.Sz(1, 1),
+				Node: &mockNode{s: childStyle},
+				Text: []layout.ShapedCluster{{Bytes: []byte("x"), Advance: 1}},
+			},
+		}
+	}
+	return &layout.Fragment{
+		Size:     layout.Sz(layout.Unit(n), 1),
+		Node:     &mockNode{s: rootStyle},
+		Children: children,
+	}
+}
+
+// buildDeepBenchTree builds a linear chain of depth wrapper fragments, each
+// carrying nLeaves text-cell children at the deepest level. Every intermediate
+// node uses wrapStyle (typically OverflowHidden) and contains a single child.
+// Total nodes = depth + nLeaves, so the tree is O(depth + nLeaves).
+func buildDeepBenchTree(depth, nLeaves int, wrapStyle, leafStyle *style.Computed) *layout.Fragment {
+	// Build the leaf level: nLeaves side-by-side text cells.
+	leaves := make([]layout.FragmentLink, nLeaves)
+	for i := range leaves {
+		leaves[i] = layout.FragmentLink{
+			Offset: layout.Pt(layout.Unit(i), 0),
+			Fragment: &layout.Fragment{
+				Size: layout.Sz(1, 1),
+				Node: &mockNode{s: leafStyle},
+				Text: []layout.ShapedCluster{{Bytes: []byte("x"), Advance: 1}},
+			},
+		}
+	}
+	current := &layout.Fragment{
+		Size:     layout.Sz(layout.Unit(nLeaves), 1),
+		Node:     &mockNode{s: leafStyle},
+		Children: leaves,
+	}
+
+	// Wrap current in depth wrapper fragments, each with OverflowHidden.
+	for range depth {
+		current = &layout.Fragment{
+			Size: layout.Sz(layout.Unit(nLeaves), 1),
+			Node: &mockNode{s: wrapStyle},
+			Children: []layout.FragmentLink{
+				{Offset: layout.Point{}, Fragment: current},
+			},
+		}
+	}
+	return current
+}
+
+// BenchmarkPaint_NoOverflow measures the paint overhead when every node has
+// OverflowVisible (the default fast path). The new overflowClips branch must
+// cost < 3 % relative to a baseline.
+func BenchmarkPaint_NoOverflow(b *testing.B) {
+	const nChildren = 100
+	visibleStyle := &style.Computed{
+		OverflowX: style.OverflowVisible,
+		OverflowY: style.OverflowVisible,
+	}
+	frag := buildBenchTree(nChildren, visibleStyle)
+	fb := NewFrameBuffer(0, 0, nChildren, 1)
+	pe := &PaintEngine{}
+
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.PaintFragment(nil, frag, layout.Point{}, fb)
+	}
+}
+
+// BenchmarkPaint_DeepNestedClips measures the paint overhead for a 5-deep
+// linear chain of Hidden-overflow wrapper nodes, each enclosing 50 leaf text
+// cells. This exercises the clippedSurface allocation path under realistic
+// nesting depth without exponential node growth.
+func BenchmarkPaint_DeepNestedClips(b *testing.B) {
+	const depth = 5
+	const nLeaves = 50
+	hiddenStyle := &style.Computed{
+		OverflowX: style.OverflowHidden,
+		OverflowY: style.OverflowHidden,
+	}
+	leafStyle := &style.Computed{}
+
+	frag := buildDeepBenchTree(depth, nLeaves, hiddenStyle, leafStyle)
+	fb := NewFrameBuffer(0, 0, nLeaves+10, depth+10)
+	pe := &PaintEngine{}
+
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.PaintFragment(nil, frag, layout.Point{}, fb)
+	}
+}
+
+func BenchmarkPaint_All(b *testing.B) {
+	// A more complex tree to exercise all optimizations
+	// 1000 nodes total, some offscreen, some with borders, some nested.
+	const totalNodes = 1000
+	const viewportWidth = 100
+	const viewportHeight = 50
+
+	root := &layout.Fragment{
+		Size: layout.Sz(viewportWidth, 2000), // Very tall
+		Node: &mockNode{s: &style.Computed{}},
+	}
+
+	for i := range totalNodes {
+		s := &style.Computed{}
+		if i%5 == 0 {
+			s.Border = style.SingleBorder()
+		}
+		if i%10 == 0 {
+			s.Background = color.RGBA{100, 100, 100, 255}
+		}
+
+		child := &layout.Fragment{
+			Size: layout.Sz(20, 1),
+			Node: &mockNode{s: s},
+			Text: []layout.ShapedCluster{{Bytes: []byte("hello world"), Advance: 11}},
+		}
+
+		root.Children = append(root.Children, layout.FragmentLink{
+			Offset:   layout.Pt(0, layout.Unit(i*2)),
+			Fragment: child,
+		})
+	}
+
+	pe := &PaintEngine{}
+	fb := NewFrameBuffer(0, 0, viewportWidth, viewportHeight)
+
+	b.Run("FullPaint", func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			fb.BumpVersion()
+			pe.Paint(nil, root, fb)
+		}
+	})
+}
+
+func BenchmarkResolveBorders(b *testing.B) {
+	const w, h = 200, 60
+	fb := NewFrameBuffer(0, 0, w, h)
+	pe := NewPaintEngine()
+
+	// Fill with some borders using the same mechanism as the engine
+	pe.rootSurface = fb
+	pe.clipStack = append(pe.clipStack, fb.Bounds())
+	for y := 0; y < h; y += 2 {
+		for x := 0; x < w; x += 2 {
+			pe.setCell(x, y, Cell{Cell: backend.Cell{
+				Content: "│",
+				Fg:      color.RGBA{R: 255, G: 0, B: 0, A: 255},
+				Bg:      color.RGBA{R: 0, G: 0, B: 255, A: 255},
+			}, BorderStyle: BorderSingle})
+		}
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		pe.resolveBorders(fb)
+	}
+}
+
+func BenchmarkColorsEqual_IdenticalRGBA(b *testing.B) {
+	c1 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
+	c2 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
+
+	for b.Loop() {
+		_ = colorsEqual(c1, c2)
+	}
+}
+
+func BenchmarkColorsEqual_DifferentRGBA(b *testing.B) {
+	c1 := color.Color(color.RGBA{R: 255, G: 100, B: 50, A: 255})
+	c2 := color.Color(color.RGBA{R: 250, G: 100, B: 50, A: 255})
+
+	for b.Loop() {
+		_ = colorsEqual(c1, c2)
+	}
+}

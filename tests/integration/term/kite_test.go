@@ -1,0 +1,79 @@
+package term_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+)
+
+type mouseBackend struct {
+	*mock.Backend
+	mode backend.MouseSupport
+}
+
+var _ backend.MouseModeSetter = (*mouseBackend)(nil)
+
+func (b *mouseBackend) SetMouseMode(mode backend.MouseSupport) {
+	b.mode = mode
+}
+
+func TestNewMouseMode(t *testing.T) {
+	tests := []struct {
+		name string
+		opts []term.EngineOption
+		want backend.MouseSupport
+	}{
+		{name: "default", want: backend.MouseSupportDrag},
+		{name: "off", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeOff)}, want: backend.MouseSupportNone},
+		{name: "click", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeClick)}, want: backend.MouseSupportClick},
+		{name: "track", opts: []term.EngineOption{term.WithMouseMode(term.MouseModeTrack), nil}, want: backend.MouseSupportTrack},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &mouseBackend{Backend: mock.New(80, 24), mode: backend.MouseSupportNone}
+			var app *term.Engine = term.New(b, tc.opts...)
+			t.Cleanup(app.Stop)
+
+			if b.mode != tc.want {
+				t.Errorf("backend mouse mode = %v, want %v", b.mode, tc.want)
+			}
+		})
+	}
+}
+
+func TestEngineOptionsReachEngine(t *testing.T) {
+	provider := term.New(mock.New(80, 24))
+	t.Cleanup(provider.Stop)
+
+	cb := term.TerminalFrom(provider.Document()).Clipboard()
+	clk := term.RealClock()
+	base := term.Options{MacroTaskBudget: 13, NumWorkers: 7}
+	opts := []term.EngineOption{
+		term.WithOptions(base),
+		term.WithClipboard(cb),
+		term.WithInline(true),
+		term.WithProfiler(true),
+		term.WithClock(clk),
+		term.WithShutdownTimeout(time.Second),
+		term.WithWorkers(2),
+	}
+
+	app := term.New(mock.New(80, 24), opts...)
+	t.Cleanup(app.Stop)
+
+	if !app.IsInline() {
+		t.Error("engine did not enable inline mode")
+	}
+
+	if app.Tracer() == nil {
+		t.Error("engine did not enable profiling")
+	}
+
+	if term.TerminalFrom(app.Document()).Clipboard() != cb {
+		t.Error("engine did not use the configured clipboard")
+	}
+}

@@ -73,3 +73,100 @@ func TestRenderViewLogicalGeometry(t *testing.T) {
 		})
 	}
 }
+
+func TestHitTest_OverlayBeforeDocument(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	child := doc.CreateElement("child", nil)
+	childBox := render.NewBox(child, child)
+	view := hitTestView(layout.FragmentLink{
+		Fragment: &layout.Fragment{Node: childBox, Size: layout.Size{Width: 20, Height: 10}},
+	})
+
+	overlay := doc.CreateElement("overlay", nil)
+	overlayBox := render.NewBox(overlay, overlay)
+	overlayBox.SetOffset(layout.Pt(5, 5))
+	overlayBox.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+		Node: overlayBox, Size: layout.Size{Width: 10, Height: 10},
+	})
+	view.Tree.SetOverlays([]render.Object{overlayBox})
+
+	if got := view.HitTest(7, 7); got != overlay {
+		t.Errorf("hit where overlay and document overlap = %v, want overlay", got)
+	}
+	if got := view.HitTest(2, 2); got != child {
+		t.Errorf("hit outside overlay = %v, want document child", got)
+	}
+}
+
+func TestHitTest_TopmostObject(t *testing.T) {
+	t.Parallel()
+
+	doc := internaldom.NewDocument()
+	back := doc.CreateElement("back", nil)
+	front := doc.CreateElement("front", nil)
+	size := layout.Size{Width: 40, Height: 10}
+	view := hitTestView(
+		layout.FragmentLink{Fragment: &layout.Fragment{Node: render.NewBox(back, back), Size: size}},
+		layout.FragmentLink{
+			Offset:   layout.Pt(5, 0),
+			Fragment: &layout.Fragment{Node: render.NewBox(front, front), Size: size},
+		},
+	)
+
+	if got := view.HitTest(10, 5); got != front {
+		t.Errorf("hit where siblings overlap = %v, want last sibling", got)
+	}
+}
+
+func hitTestView(children ...layout.FragmentLink) RenderView {
+	tree := render.NewRenderView()
+	tree.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+		Size: layout.Size{Width: 80, Height: 24}, Children: children,
+	})
+	return RenderView{
+		QuantumScale:      1,
+		Tree:              tree,
+		EnsureFreshLayout: func() {},
+		RootOffset:        func() layout.Point { return layout.Point{} },
+	}
+}
+
+func BenchmarkHitTest_FullScreenTree(b *testing.B) {
+	const cols, rows = 80, 24
+	doc := internaldom.NewDocument()
+	tree := render.NewRenderView()
+	root := &layout.Fragment{Size: layout.Size{Width: cols, Height: rows}}
+	root.Children = make([]layout.FragmentLink, 0, cols*rows)
+	for y := range rows {
+		for x := range cols {
+			node := doc.CreateElement("cell", nil)
+			box := render.NewBox(node, node)
+			root.Children = append(root.Children, layout.FragmentLink{
+				Offset: layout.Pt(layout.Unit(x), layout.Unit(y)),
+				Fragment: &layout.Fragment{
+					Node: box,
+					Size: layout.Size{Width: 1, Height: 1},
+				},
+			})
+		}
+	}
+	tree.SetCachedLayout(layout.ConstraintSpace{}, root)
+	view := RenderView{
+		QuantumScale:      1,
+		Tree:              tree,
+		EnsureFreshLayout: func() {},
+		RootOffset:        func() layout.Point { return layout.Point{} },
+	}
+	want := root.Children[0].Fragment.Node.(render.Object).EventTarget()
+	if got := view.HitTest(0, 0); got != want {
+		b.Fatalf("hit at first cell = %v, want %v", got, want)
+	}
+
+	i := 0
+	for b.Loop() {
+		_ = view.HitTest(float32(i%cols), float32((i/cols)%rows))
+		i++
+	}
+}

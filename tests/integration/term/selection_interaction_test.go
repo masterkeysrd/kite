@@ -1,4 +1,4 @@
-package tests
+package term_test
 
 import (
 	"testing"

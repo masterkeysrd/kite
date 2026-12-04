@@ -1,146 +1,13 @@
 package event_test
 
 import (
-	"iter"
-	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	internal "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/render"
 )
-
-// ---------------------------------------------------------------------------
-// Test helpers
-// ---------------------------------------------------------------------------
-
-// stubObject is a minimal render.Object used by tests. It supports Parent()
-// to allow ancestor-chain construction.
-type stubObject struct {
-	target   event.EventTarget
-	parent   event.EventTarget
-	bounds   geom.Rect
-	children []event.EventTarget
-}
-
-func newStub(bounds geom.Rect) *stubObject {
-	return &stubObject{
-		bounds: bounds,
-		target: event.NewTarget(),
-	}
-}
-
-func (s *stubObject) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
-	return s.target.AddEventListener(typ, fn, opts...)
-}
-
-func (s *stubObject) DispatchTo(e event.Event) {
-	s.target.DispatchTo(e)
-}
-
-func (s *stubObject) DispatchToTarget(e event.Event) {
-	s.target.DispatchToTarget(e)
-}
-
-func (s *stubObject) RemoveRegistration(id uint64) {
-	s.target.RemoveRegistration(id)
-}
-
-func (s *stubObject) Parent() event.EventTarget { return s.parent }
-func (s *stubObject) FirstChild() event.EventTarget {
-	if len(s.children) > 0 {
-		return s.children[0]
-	}
-	return nil
-}
-func (s *stubObject) LastChild() event.EventTarget {
-	if n := len(s.children); n > 0 {
-		return s.children[n-1]
-	}
-	return nil
-}
-func (s *stubObject) NextSibling() event.EventTarget     { return nil }
-func (s *stubObject) PreviousSibling() event.EventTarget { return nil }
-func (s *stubObject) EventTarget() event.EventTarget     { return s }
-func (s *stubObject) Children() iter.Seq[event.EventTarget] {
-	return func(yield func(event.EventTarget) bool) {
-		for _, c := range s.children {
-			if !yield(c) {
-				return
-			}
-		}
-	}
-}
-func (s *stubObject) Bounds() geom.Rect                { return s.bounds }
-func (s *stubObject) SetBounds(r geom.Rect)            { s.bounds = r }
-func (s *stubObject) LogicalNode() dom.Node            { return nil }
-func (s *stubObject) MarkDetached()                    {}
-func (s *stubObject) IsDetached() bool                 { return false }
-func (s *stubObject) MarkChildrenDirty()               {}
-func (s *stubObject) Flags() render.DirtyFlag          { return 0 }
-func (s *stubObject) MarkDirty(render.DirtyFlag)       {}
-func (s *stubObject) ClearDirty(render.DirtyFlag)      {}
-func (s *stubObject) IsDirtySet(render.DirtyFlag) bool { return false }
-func (s *stubObject) IsDirtyStyle() bool               { return false }
-func (s *stubObject) IsDirtyLayout() bool              { return false }
-func (s *stubObject) IsDirtyPaint() bool               { return false }
-func (s *stubObject) IsDirtyScroll() bool              { return false }
-func (s *stubObject) Focusable() bool                  { return false }
-func (s *stubObject) SetFocusable(bool)                {}
-func (s *stubObject) Disabled() bool                   { return false }
-func (s *stubObject) SetDisabled(bool)                 {}
-func (s *stubObject) SelectedText() string             { return "" }
-
-// addChild sets parent and appends child.
-func addChild(parent, child *stubObject) {
-	child.parent = parent
-	parent.children = append(parent.children, child)
-}
-
-// ---------------------------------------------------------------------------
-// Key matching tests
-// ---------------------------------------------------------------------------
-
-func TestKeyEvent_MatchString(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		pattern string
-		code    rune
-		mods    key.Mod
-		want    bool
-	}{
-		{"ctrl+c", 'c', key.ModCtrl, true},
-		{"ctrl+d", 'd', key.ModCtrl, true},
-		{"tab", key.KeyTab, 0, true},
-		{"ctrl+i", key.KeyTab, 0, false},
-		{"ctrl+i", 'i', key.ModCtrl, true},
-		{"ctrl+s", 's', key.ModCtrl, true},
-		{"ctrl+s", 's', 0, false},
-		{"ctrl+shift+p", 'p', key.ModCtrl | key.ModShift, true},
-		{"ctrl+shift+p", 'p', key.ModCtrl, false},
-		{"alt+enter", key.KeyEnter, key.ModAlt, true},
-		{"alt+enter", key.KeyEnter, key.ModCtrl, false},
-		{"escape", key.KeyEscape, 0, true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.pattern, func(t *testing.T) {
-			t.Parallel()
-			ke := event.NewKeyEvent(event.EventKeyDown, key.Key{Code: tc.code, Mod: tc.mods})
-			if got := ke.MatchString(tc.pattern); got != tc.want {
-				t.Errorf("KeyEvent(code=%q mods=%d).MatchString(%q) = %v, want %v",
-					tc.code, tc.mods, tc.pattern, got, tc.want)
-			}
-		})
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Synthesizer tests
-// ---------------------------------------------------------------------------
 
 // stubHitTester returns a fixed event.EventTarget regardless of coordinates.
 type stubHitTester struct {
@@ -159,7 +26,7 @@ func (f *stubFocus) FocusedTarget() event.EventTarget { return f.target }
 func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 	t.Parallel()
 
-	target := newStub(geom.Rect{})
+	target := event.NewTarget()
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{target: target}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{ClickRadius: 3})
@@ -177,7 +44,7 @@ func TestSynthesizer_ClickWithinTolerance(t *testing.T) {
 func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 	t.Parallel()
 
-	target := newStub(geom.Rect{})
+	target := event.NewTarget()
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{target: target}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{ClickRadius: 3})
@@ -201,7 +68,7 @@ func TestSynthesizer_DragBeyondTolerance(t *testing.T) {
 func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 	t.Parallel()
 
-	target := newStub(geom.Rect{Origin: geom.Point{X: 5, Y: 5}, Size: geom.Size{Width: 10, Height: 5}})
+	target := event.NewTarget()
 	hit := &stubHitTester{result: target}
 	focus := &stubFocus{}
 	s := internal.NewSynthesizer(hit, focus, internal.SynthesizerOptions{})
@@ -218,110 +85,6 @@ func TestSynthesizer_ResolvesHitTarget(t *testing.T) {
 		t.Errorf("expected hit target to be target, got %v", me.Hit.Target)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Hit test tests (via engine stub)
-// ---------------------------------------------------------------------------
-
-// stubRenderView is a minimal render tree for hit-test testing.
-type stubRenderView struct {
-	stubObject
-	overlays []event.EventTarget
-}
-
-func (v *stubRenderView) Overlays() []event.EventTarget { return v.overlays }
-
-// hitTestObject replicates the engine's logic for testing.
-func hitTestObject(obj event.EventTarget, p geom.Point) event.EventTarget {
-	sobj := obj.(*stubObject)
-	if !sobj.Bounds().Contains(p) {
-		return nil
-	}
-	// This is a simple stub, we don't have PreviousSibling in stubObject yet but we can walk children again or just assume it's linear.
-	// For testing topmost, we should walk in reverse.
-	children := make([]event.EventTarget, 0)
-	for child := range sobj.Children() {
-		children = append(children, child)
-	}
-
-	for _, c := range slices.Backward(children) {
-		if hit := hitTestObject(c, p); hit != nil {
-			return hit
-		}
-	}
-	return obj
-}
-
-type testHitTester struct {
-	view *stubRenderView
-}
-
-func (h *testHitTester) HitTest(x, y float32) event.EventTarget {
-	p := geom.Point{X: float32(x), Y: float32(y)}
-	overlays := h.view.overlays
-	for _, overlay := range slices.Backward(overlays) {
-		if hit := hitTestObject(overlay, p); hit != nil {
-			return hit
-		}
-	}
-	return hitTestObject(&h.view.stubObject, p)
-}
-
-func TestHitTest_OverlayBeforeDocument(t *testing.T) {
-	t.Parallel()
-
-	view := &stubRenderView{
-		stubObject: stubObject{
-			bounds: geom.Rect{Size: geom.Size{Width: 80, Height: 24}},
-		},
-	}
-	// Document child at (0,0)-(20,10).
-	docChild := newStub(geom.Rect{Size: geom.Size{Width: 20, Height: 10}})
-	addChild(&view.stubObject, docChild)
-
-	// Overlay at (5,5)-(15,15) covering the same point.
-	overlay := newStub(geom.Rect{
-		Origin: geom.Point{X: 5, Y: 5},
-		Size:   geom.Size{Width: 10, Height: 10},
-	})
-	view.overlays = []event.EventTarget{overlay}
-
-	ht := &testHitTester{view: view}
-
-	// Point (7,7) is covered by both docChild and overlay.
-	hit := ht.HitTest(7, 7)
-	if hit != overlay {
-		t.Errorf("expected overlay to win hit test, got %v", hit)
-	}
-}
-
-func TestHitTest_TopmostObject(t *testing.T) {
-	t.Parallel()
-
-	parent := newStub(geom.Rect{Size: geom.Size{Width: 80, Height: 24}})
-	child1 := newStub(geom.Rect{Size: geom.Size{Width: 40, Height: 10}})
-	child2 := newStub(geom.Rect{
-		Origin: geom.Point{X: 5, Y: 0},
-		Size:   geom.Size{Width: 40, Height: 10},
-	})
-	addChild(parent, child1)
-	addChild(parent, child2)
-
-	view := &stubRenderView{stubObject: *parent}
-	view.children = parent.children
-	ht := &testHitTester{view: view}
-
-	// Point (10,5) is inside both child1 and child2 (they overlap).
-	// child2 was added last, so it's "on top".
-	hit := ht.HitTest(10, 5)
-	if hit != child2 {
-		t.Errorf("expected child2 (last child = topmost) to win, got %v", hit)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Paste / clipboard tests
-// ---------------------------------------------------------------------------
 
 // stubClipboard is a simple in-memory clipboard bridge.
 type stubClipboard struct {
@@ -357,19 +120,18 @@ func TestPaste_BracketedSequence_BecomesSinglePasteEvent(t *testing.T) {
 
 // stubSelectionProvider is an in-memory SelectionProvider.
 type stubSelectionProvider struct {
-	stubObject
+	*event.Target
 	selected string
 }
 
-func (s *stubSelectionProvider) SelectedText() string { return s.selected }
+func (s *stubSelectionProvider) EventTarget() event.EventTarget { return s }
+func (s *stubSelectionProvider) SelectedText() string           { return s.selected }
 
 func TestClipboard_CopyCut_FromSelectionProvider(t *testing.T) {
 	t.Parallel()
 
 	focusedObj := &stubSelectionProvider{
-		stubObject: stubObject{
-			bounds: geom.Rect{Size: geom.Size{Width: 80, Height: 24}},
-		},
+		Target:   event.NewTarget(),
 		selected: "selected text",
 	}
 	focus := &stubFocus{target: focusedObj}
@@ -482,10 +244,6 @@ func TestClipboard_Paste_FromCtrlV_AndBracketedPaste(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Engine dispatch resize test
-// ---------------------------------------------------------------------------
-
 func TestEngine_DispatchesResizeOnViewportChange(t *testing.T) {
 	t.Parallel()
 
@@ -502,10 +260,6 @@ func TestEngine_DispatchesResizeOnViewportChange(t *testing.T) {
 		t.Errorf("resize dimensions: got %vx%v, want 120x40", re.Width, re.Height)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 func hasType(t *testing.T, evts []event.Event, typ event.EventType) {
 	t.Helper()
@@ -650,5 +404,77 @@ func TestSynthesizer_HoverTransitions(t *testing.T) {
 		if evts[i].Type() != typ {
 			t.Errorf("at index %d: expected %s, got %s", i, typ, evts[i].Type())
 		}
+	}
+}
+
+// BenchmarkSynthesizer_ClickStream_1k measures the cost of processing 1000
+// mousedown+mouseup pairs through the synthesizer.
+func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
+	target := event.NewTarget()
+	hit := &stubHitTester{result: target}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+
+	for b.Loop() {
+		for range 1000 {
+			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft})
+			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft, Up: true})
+		}
+	}
+}
+
+// BenchmarkSynthesizer_HoverTransition_Sibling measures the cost of transitioning
+// the mouse between siblings (where the common ancestor is their direct parent).
+func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
+	root := &mockDomNode{target: event.NewTarget()}
+	parent := &mockDomNode{target: event.NewTarget(), parent: root}
+
+	siblingA := &mockDomNode{target: event.NewTarget(), parent: parent}
+	siblingB := &mockDomNode{target: event.NewTarget(), parent: parent}
+
+	hit := &stubHitTester{}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+
+	b.ResetTimer()
+	for i := range b.N {
+		if i%2 == 0 {
+			hit.result = siblingA
+		} else {
+			hit.result = siblingB
+		}
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
+	}
+}
+
+// BenchmarkSynthesizer_HoverTransition_DeepTree measures the cost of transitioning
+// the mouse between two elements in different deep subtrees (where the common ancestor is the root).
+func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
+	const depth = 16
+	root := &mockDomNode{target: event.NewTarget()}
+
+	// Branch A
+	var lastA dom.Node = root
+	for range depth {
+		node := &mockDomNode{target: event.NewTarget(), parent: lastA}
+		lastA = node
+	}
+
+	// Branch B
+	var lastB dom.Node = root
+	for range depth {
+		node := &mockDomNode{target: event.NewTarget(), parent: lastB}
+		lastB = node
+	}
+
+	hit := &stubHitTester{}
+	s := internal.NewSynthesizer(hit, nil, internal.SynthesizerOptions{})
+
+	b.ResetTimer()
+	for i := range b.N {
+		if i%2 == 0 {
+			hit.result = lastA
+		} else {
+			hit.result = lastB
+		}
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
 	}
 }

@@ -243,3 +243,23 @@ func TestWheel_NoScrollable_NoOp(t *testing.T) {
 		t.Error("expected root listener to be called when no Scrollable in chain")
 	}
 }
+
+// BenchmarkDispatcher_3Phase_DepthN measures the cost of dispatching a
+// bubbling event through a linear ancestor chain of depth N.
+func BenchmarkDispatcher_3Phase_DepthN(b *testing.B) {
+	const depth = 32
+	path := make([]event.EventTarget, depth)
+	for i := range path {
+		path[i] = event.NewTarget()
+	}
+
+	d := event.NewDispatcher()
+	path[0].AddEventListener(event.EventClick, func(_ event.Event) {}, event.Capture())
+	path[0].AddEventListener(event.EventClick, func(_ event.Event) {})
+	path[depth-1].AddEventListener(event.EventClick, func(_ event.Event) {})
+
+	for b.Loop() {
+		e := event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0)
+		d.Dispatch(e, path)
+	}
+}
