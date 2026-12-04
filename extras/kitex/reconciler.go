@@ -4,8 +4,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/masterkeysrd/kite/dom"
-	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/core/dom"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

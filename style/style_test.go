@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 func TestStyle_ScrollbarCascade(t *testing.T) {

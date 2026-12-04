@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/paint"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/testenv"
 )

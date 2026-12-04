@@ -10,10 +10,10 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
 )
 

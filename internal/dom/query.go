@@ -3,7 +3,7 @@ package dom
 import (
 	"strings"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 func (e *Element) QuerySelector(selector string) dom.Element {

@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {

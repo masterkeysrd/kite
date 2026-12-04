@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 const defaultStreamThrottle = 16 * time.Millisecond

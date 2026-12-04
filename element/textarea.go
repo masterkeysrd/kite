@@ -20,8 +20,8 @@ package element
 // See ADR-009, ADR-010, ADR-013, TSK-025, TSK-029.
 
 import (
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/text"
 	"github.com/masterkeysrd/kite/style"

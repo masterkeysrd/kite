@@ -3,8 +3,8 @@ package layout_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 

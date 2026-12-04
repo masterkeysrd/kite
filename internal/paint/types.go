@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Surface is the drawing target provided by the backend. All paint

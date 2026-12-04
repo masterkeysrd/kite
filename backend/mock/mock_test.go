@@ -11,8 +11,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 )
 
 // TestBackend_Mock_RecordsBeginEndFrame verifies that the mock backend

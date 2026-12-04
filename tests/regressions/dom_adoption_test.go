@@ -3,7 +3,7 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 func TestAdoption_GetElementByID(t *testing.T) {

@@ -3,7 +3,7 @@ package paint
 import (
 	"image/color"
 
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/style"
 )
 

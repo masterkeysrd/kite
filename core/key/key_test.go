@@ -3,7 +3,7 @@ package key_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/key"
 )
 
 func TestKey_MatchString_NonPrintableShiftedVsPrintable(t *testing.T) {

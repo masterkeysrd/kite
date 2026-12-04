@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
 )
 
 // DOMKeyInput describes a browser keydown, including its physical code.

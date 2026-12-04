@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/extras/kitex"
 )
 

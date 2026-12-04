@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/testenv"
 )

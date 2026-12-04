@@ -1,7 +1,7 @@
 package styler
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )

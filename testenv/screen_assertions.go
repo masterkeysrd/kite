@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // ScreenAssertion provides fluent assertions over a rendered framebuffer.

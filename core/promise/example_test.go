@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 func ExampleNew() {

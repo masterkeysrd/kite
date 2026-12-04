@@ -9,9 +9,9 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/key"
-	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/style"
 )
 

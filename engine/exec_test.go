@@ -14,8 +14,8 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

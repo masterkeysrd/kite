@@ -1,7 +1,7 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // Outer returns the self wrapper for el when one has been adopted; otherwise it

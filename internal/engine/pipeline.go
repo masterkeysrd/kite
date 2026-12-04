@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 	"github.com/masterkeysrd/kite/internal/focus"

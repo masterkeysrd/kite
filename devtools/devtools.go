@@ -7,8 +7,8 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
 
-	"github.com/masterkeysrd/kite/event"
-	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/core/event"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 )
 
 const (

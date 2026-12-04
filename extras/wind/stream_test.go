@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 type boundedPoolScheduler struct {

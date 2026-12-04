@@ -3,7 +3,7 @@ package dom
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // requireNode fails the test if got != want.

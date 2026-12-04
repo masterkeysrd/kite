@@ -1,9 +1,9 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 // Form creates a VDOM representation of a FormElement.

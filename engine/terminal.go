@@ -10,7 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/internal/collections"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

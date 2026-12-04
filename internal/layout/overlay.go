@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // OverlayAlgorithm implements anchored positioning and smart flipping for overlays.

@@ -1,8 +1,8 @@
 package event_test
 
 import (
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"testing"
 )
 

@@ -6,7 +6,7 @@ import (
 	"syscall/js"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/key"
 )
 
 var events = []string{

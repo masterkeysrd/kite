@@ -18,8 +18,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/geom"
-	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/core/geom"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

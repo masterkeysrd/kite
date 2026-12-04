@@ -3,9 +3,9 @@ package kitex
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 func TestForm_VDOM_Instantiation_AndUpdate(t *testing.T) {

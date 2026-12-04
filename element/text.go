@@ -1,7 +1,7 @@
 package element
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // TextElement represents a text node in the logical tree.

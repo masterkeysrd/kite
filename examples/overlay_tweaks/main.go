@@ -10,11 +10,11 @@ import (
 	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	el "github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 	st "github.com/masterkeysrd/kite/style"
 )
 

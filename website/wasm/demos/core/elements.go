@@ -3,9 +3,9 @@ package core
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )

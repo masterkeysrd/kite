@@ -10,7 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 func TestEngine_Scheduler_RunBackgroundAfterStopDoesNotBlock(t *testing.T) {

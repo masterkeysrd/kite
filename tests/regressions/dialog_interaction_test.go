@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/testenv"
 )
 

@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/dom"
-	pub "github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	pub "github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

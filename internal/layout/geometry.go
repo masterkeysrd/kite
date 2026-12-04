@@ -3,7 +3,7 @@ package layout
 import (
 	"math"
 
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Unit measures layout quanta, distinct from public terminal-cell coordinates.

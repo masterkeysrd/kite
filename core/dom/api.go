@@ -3,7 +3,7 @@ package dom
 import (
 	"iter"
 
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 // Implementation defines the set of factory functions and utilities provided

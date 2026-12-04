@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 	kx "github.com/masterkeysrd/kite/extras/kitex"
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	st "github.com/masterkeysrd/kite/style"
 )
 

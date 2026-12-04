@@ -1,7 +1,7 @@
 package element
 
 import (
-	"github.com/masterkeysrd/kite/animation"
+	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )

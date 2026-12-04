@@ -5,8 +5,8 @@ import (
 	"io"
 	"sync"
 
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 type Target interface {

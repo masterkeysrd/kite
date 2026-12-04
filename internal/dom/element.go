@@ -3,9 +3,9 @@ package dom
 import (
 	"iter"
 
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Element is the concrete, exported implementation of Element.

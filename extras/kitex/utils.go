@@ -1,7 +1,7 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // --- Rendering Utilities ------------------------------------------------------

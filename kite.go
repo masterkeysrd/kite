@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/terminal"
 )

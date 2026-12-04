@@ -3,7 +3,7 @@ package dom
 import (
 	"iter"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // LayoutChildren returns an iterator that yields the engine-visible children of

@@ -1,8 +1,8 @@
 package event
 
 import (
-	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 )
 
 // EventType is a typed string identifier for event.

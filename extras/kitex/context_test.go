@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 type contextData struct {

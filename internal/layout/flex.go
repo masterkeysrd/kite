@@ -3,7 +3,7 @@ package layout
 import (
 	"slices"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // FlexAlgorithm implements the CSS Flexbox formatting context layout.

@@ -3,9 +3,9 @@ package dom
 import (
 	"iter"
 
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 // Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine

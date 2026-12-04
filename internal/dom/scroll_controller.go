@@ -1,8 +1,8 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 // defaultScroller is the framework's internal WheelEvent handler for elements

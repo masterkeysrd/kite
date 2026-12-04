@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/masterkeysrd/kite/dom"
+import "github.com/masterkeysrd/kite/core/dom"
 
 import (
 	"fmt"

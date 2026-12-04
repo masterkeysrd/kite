@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // QueryAllByText walks the logical DOM and active overlays in depth-first order,

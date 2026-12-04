@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 )
 
 // LocateBrowser finds the path to the first available Chromium-based browser

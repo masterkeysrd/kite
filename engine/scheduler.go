@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/internal/engine/frameloop"
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

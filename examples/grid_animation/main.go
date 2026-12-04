@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/animation"
+	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	st "github.com/masterkeysrd/kite/style"

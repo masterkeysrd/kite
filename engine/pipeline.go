@@ -1,12 +1,12 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/paint"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/trace"
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 )
 
 type tuiPresenter struct{ engine *Engine }

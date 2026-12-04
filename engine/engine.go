@@ -16,9 +16,9 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/cursor"
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/engine/frameloop"
@@ -31,8 +31,8 @@ import (
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/internal/tui"
-	kitelog "github.com/masterkeysrd/kite/log"
-	"github.com/masterkeysrd/kite/promise"
+	kitelog "github.com/masterkeysrd/kite/core/log"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )

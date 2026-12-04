@@ -6,7 +6,7 @@ package dom
 // directly so tests can inspect uaRoot and self fields without a public API.
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"slices"
 	"testing"
 )

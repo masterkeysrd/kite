@@ -3,7 +3,7 @@ package kitex
 //go:generate go run ./internal/genprops
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
 )
 

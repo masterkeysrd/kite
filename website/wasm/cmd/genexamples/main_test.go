@@ -20,7 +20,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/examples/demoutil"
@@ -70,7 +70,7 @@ func App() dom.Element {
 		"package button",
 		`"fmt"`,
 		`"image/color"`,
-		`"github.com/masterkeysrd/kite/dom"`,
+		`"github.com/masterkeysrd/kite/core/dom"`,
 		`"github.com/masterkeysrd/kite/element"`,
 		`"github.com/masterkeysrd/kite/style"`,
 		`"github.com/masterkeysrd/kite/website/wasm/demo"`,
@@ -108,7 +108,7 @@ func App() dom.Element {
 func TestGenerateExample_CursorBlink(t *testing.T) {
 	src := `package main
 
-import "github.com/masterkeysrd/kite/dom"
+import "github.com/masterkeysrd/kite/core/dom"
 import "github.com/masterkeysrd/kite/element"
 
 func App() dom.Element {
@@ -134,7 +134,7 @@ func App() dom.Element {
 func TestGenerateExample_KeywordDir(t *testing.T) {
 	src := `package main
 
-import "github.com/masterkeysrd/kite/dom"
+import "github.com/masterkeysrd/kite/core/dom"
 import "github.com/masterkeysrd/kite/element"
 
 func App() dom.Element {
@@ -256,7 +256,7 @@ func TestGenerateExample_ErrorsOnMissingOrBadApp(t *testing.T) {
 		},
 		{
 			name: "App with params",
-			src:  `package main; import "github.com/masterkeysrd/kite/dom"; func App(x int) dom.Element { return nil }`,
+			src:  `package main; import "github.com/masterkeysrd/kite/core/dom"; func App(x int) dom.Element { return nil }`,
 		},
 		{
 			name: "unsupported return type",

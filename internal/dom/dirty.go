@@ -1,7 +1,7 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // DirtyNode defines the internal interface for tracking structural and

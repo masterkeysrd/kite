@@ -3,9 +3,9 @@ package dom
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
 )
 
 func TestDocumentWithoutTerminal(t *testing.T) {

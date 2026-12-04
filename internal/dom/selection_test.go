@@ -3,7 +3,7 @@ package dom
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 func TestRange_String(t *testing.T) {

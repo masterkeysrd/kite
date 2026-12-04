@@ -1,7 +1,7 @@
 package dom
 
 import (
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // TextNode is the concrete, exported implementation of TextNode.

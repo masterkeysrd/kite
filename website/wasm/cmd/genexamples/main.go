@@ -268,7 +268,7 @@ func detectAppField(file *ast.File) (string, error) {
 			}
 			impPath := importsByAlias[pkg.Name]
 			switch {
-			case (pkg.Name == "dom" || impPath == "github.com/masterkeysrd/kite/dom") && sel.Sel.Name == "Element":
+			case (pkg.Name == "dom" || impPath == "github.com/masterkeysrd/kite/core/dom") && sel.Sel.Name == "Element":
 				return "Element", nil
 			case (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/extras/kitex") && sel.Sel.Name == "Node":
 				return "Node", nil

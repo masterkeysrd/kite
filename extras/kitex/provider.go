@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // ProviderNode is a virtual/passthrough context provider node.

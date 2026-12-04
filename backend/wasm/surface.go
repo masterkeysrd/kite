@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Surface stores a terminal grid or an absolute-coordinate view of one.

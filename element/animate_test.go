@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/animation"
+	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/style"
 )
 

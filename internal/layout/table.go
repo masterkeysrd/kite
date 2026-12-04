@@ -3,7 +3,7 @@ package layout
 import (
 	"slices"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // TableAlgorithm implements the DisplayTable layout.

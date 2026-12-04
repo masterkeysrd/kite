@@ -1,8 +1,8 @@
 package layout
 
 import (
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Node is the layout engine's view of a render object. It provides the

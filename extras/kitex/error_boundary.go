@@ -3,7 +3,7 @@ package kitex
 import (
 	"runtime/debug"
 
-	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/terminal"
 )
 

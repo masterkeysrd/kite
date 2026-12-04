@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/devtools/inspector"
 
 	"github.com/masterkeysrd/kite/internal/collections"
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 )
 
 //go:embed static/index.html

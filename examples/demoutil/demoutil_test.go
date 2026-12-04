@@ -11,7 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/extras/kitex"
-	kitelog "github.com/masterkeysrd/kite/log"
+	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/testenv"
 )
 
