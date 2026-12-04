@@ -5,17 +5,34 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/term"
-
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+type benchmarkBackend struct {
+	*mock.Backend
+	buf *backend.Buffer
+}
+
+var _ backend.Backend = (*benchmarkBackend)(nil)
+
+func newBenchmarkBackend(width, height int) *benchmarkBackend {
+	return &benchmarkBackend{Backend: mock.New(width, height), buf: backend.NewBuffer(width, height)}
+}
+
+func (b *benchmarkBackend) BeginFrame() backend.Surface {
+	b.buf.Reset()
+	return b.buf
+}
+
+func (*benchmarkBackend) EndFrame() error { return nil }
+
 func BenchmarkEngine_RealisticApp_1000Nodes(b *testing.B) {
-	mockBackend := mock.New(120, 40)
-	e := term.New(mockBackend)
+	e := term.New(newBenchmarkBackend(120, 40))
 
 	doc := e.Document()
 

@@ -312,13 +312,13 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 
 ## ⚡ Performance & Benchmarks
 
-[`BenchmarkEngine_RealisticApp_1000Nodes`](term/engine_bench_test.go) mounts a header, sidebar, and scrollable content area with over **1,200 nested nodes**. Each iteration changes a text node and runs a frame through sync, style, layout, and paint.
+[`BenchmarkEngine_RealisticApp_1000Nodes`](term/engine_bench_test.go) mounts a header, sidebar, and scrollable content area with over **1,200 nested nodes**. Each iteration changes a text node and runs a frame through sync, style, layout, and paint. The benchmark backend clears and reuses one 120×40 cell buffer; it neither records frames nor writes to a terminal.
 
 ### Results (Tested on Apple M5 Max)
 
-| Benchmark | Latency / Frame | Frame Rate (FPS) | Memory / Frame | Allocations / Frame |
+| Benchmark | Latency / Frame | Frame Rate (FPS) | Allocated Bytes / Frame | Allocations / Frame |
 | :--- | :--- | :--- | :--- | :--- |
-| **Realistic App (1,200+ Nodes)** | `~0.47 ms` | **~2,110 FPS** | `0.97 MB` | `7,117` |
+| **Realistic App (1,200+ Nodes)** | `~0.46 ms` | **~2,150 FPS** | `~540 KB` | `~7,101` |
 
 Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
 
