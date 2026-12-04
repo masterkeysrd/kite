@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -28,7 +29,9 @@ func Run(name string, width, height float32, component kitex.Node) {
 		defer server.Close()
 	}
 	if !*headless && *out == "" {
-		err := gfx.Run(component, gfx.WithTitle(name), gfx.WithSize(width, height))
+		app := gfx.New(gfx.Window(gfx.WithTitle(name), gfx.WithSize(width, height)))
+		gfx.CreateRoot(app).Render(component)
+		err := app.Run(context.Background())
 		switch {
 		case err == nil:
 			return
@@ -78,7 +81,7 @@ func startProfiler(port int) (*http.Server, error) {
 
 func render(name string, width, height float32, component kitex.Node, path string) error {
 	recorder := new(gfxtest.Recorder)
-	engine := gfx.New(recorder, gfx.WithViewport(width, height), gfx.WithScaleFactor(2))
+	engine := gfx.New(gfx.Custom(recorder, width, height), gfx.WithScaleFactor(2))
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(component)
 	engine.Flush()

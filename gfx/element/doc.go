@@ -4,12 +4,14 @@
 //
 // For example, this button clears a text field when activated:
 //
-//	func run() error {
+//	func run(ctx context.Context) error {
 //		field := element.TextInput("Field notes").WithAccessibleLabel("Notebook title")
 //		reset := element.Button("Reset").OnClick(func(*event.MouseEvent) {
 //			field.SetValue("")
 //		})
-//		return gfx.RunElement(element.View(field, reset))
+//		app := gfx.New(gfx.Window())
+//		app.Mount(element.View(field, reset))
+//		return app.Run(ctx)
 //	}
 //
 // Constructors such as [View] and [Button] accept widgets and plain strings

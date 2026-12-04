@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -71,7 +72,9 @@ func run(args []string) error {
 			timer = time.AfterFunc(f.Duration, func() { finish(nil) })
 		}
 	})
-	err = gfx.Run(root, gfx.WithTitle("bench"), gfx.WithSize(800, 700), gfx.WithResizable(true))
+	app := gfx.New(gfx.Window(gfx.WithTitle("bench"), gfx.WithSize(800, 700), gfx.WithResizable(true)))
+	gfx.CreateRoot(app).Render(root)
+	err = app.Run(context.Background())
 	if timer != nil {
 		timer.Stop()
 	}

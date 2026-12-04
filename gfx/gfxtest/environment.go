@@ -46,9 +46,8 @@ type Environment struct {
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
 func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 	recorder := new(Recorder)
-	engineOpts := append([]Option{gfx.WithViewport(w, h)}, opts...)
 	e := &Environment{
-		Engine:   gfx.New(recorder, engineOpts...),
+		Engine:   gfx.New(gfx.Custom(recorder, w, h), opts...),
 		recorder: recorder,
 		t:        t,
 	}
