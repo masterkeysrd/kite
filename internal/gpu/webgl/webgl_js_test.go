@@ -3,10 +3,12 @@
 package webgl
 
 import (
+	"math"
 	"slices"
 	"syscall/js"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -15,6 +17,9 @@ func recordingCanvas() js.Value {
 		const recordedCalls = new Map();
 		const context = new Proxy({}, {
 			get(target, name) {
+				if (name === 'drawingBufferWidth' || name === 'drawingBufferHeight') {
+					return name === 'drawingBufferWidth' ? canvas.width : canvas.height;
+				}
 				return (...args) => {
 					if (name === 'texImage2D' && args[8] instanceof Float32Array) {
 						args[8] = args[8].slice();
@@ -37,12 +42,13 @@ func recordingCanvas() js.Value {
 			}
 		});
 
-		return {
+		const canvas = {
 			width: 0,
 			height: 0,
 			getContext: () => context,
 			calls: name => recordedCalls.get(name) ?? []
 		};
+		return canvas;
 	`).Invoke()
 }
 
@@ -58,7 +64,7 @@ func TestDriverCalls(t *testing.T) {
 		t.Fatal("stale handle resolved")
 	}
 
-	if err := driver.Resize(200, 160, 2); err != nil {
+	if err := driver.Resize(126, 129, 1.25); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,8 +88,18 @@ func TestDriverCalls(t *testing.T) {
 		}
 	}
 
-	if err := driver.Render(mixedScene()); err != nil {
+	scene := mixedScene()
+	scene.SetViewport(geom.Size{Width: 101, Height: 103}, 1.25)
+	if err := driver.Render(scene); err != nil {
 		t.Fatal(err)
+	}
+	uniform2f := canvas.Call("calls", "uniform2f")
+	var viewports []string
+	for i := range uniform2f.Length() {
+		viewports = append(viewports, uniform2f.Index(i).Call("join", ",").String())
+	}
+	if !slices.Equal(viewports, []string{"uViewport,101,103", "uBackingSize,126,129"}) {
+		t.Errorf("viewport uniforms: %v", viewports)
 	}
 	for range 2 {
 		if err := driver.Close(); err != nil {
@@ -147,5 +163,96 @@ func TestDriverCalls(t *testing.T) {
 	alignment := canvas.Call("calls", "pixelStorei").Index(0).Index(1).Int()
 	if alignment != 1 {
 		t.Errorf("unpack alignment: %d", alignment)
+	}
+}
+
+func TestGlyphTexelAlignment(t *testing.T) {
+	document := js.Global().Get("document")
+	if !document.Truthy() {
+		t.Skip("requires a browser with WebGL2")
+	}
+	canvas := document.Call("createElement", "canvas")
+	driver, err := NewCanvasDriver(canvas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = driver.Close() })
+
+	atlas := gpu.NewAtlas(16)
+	if _, err := atlas.Insert(gpu.GlyphAtlasKey(1, 1, 0), gpu.FormatR8, 1, 1, []byte{255}); err != nil {
+		t.Fatal(err)
+	}
+	const side = 5
+	const patch = side + 2
+	mask := []byte{
+		0, 0, 0, 0, 0,
+		0, 255, 64, 0, 0,
+		0, 0, 255, 128, 0,
+		0, 255, 0, 255, 0,
+		0, 0, 0, 0, 0,
+	}
+	region, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 1), gpu.FormatR8, side, side, mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.UploadAtlas(atlas.PendingUploads()); err != nil {
+		t.Fatal(err)
+	}
+
+	viewport := geom.Size{Width: 101, Height: 103}
+	black := gpu.RGBA8(0, 0, 0, 255)
+	white := gpu.RGBA8(255, 255, 255, 255)
+	for _, tc := range []struct {
+		name  string
+		scale float32
+	}{
+		{"1x", 1},
+		{"1.25x", 1.25},
+		{"2x", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			width := int(math.Round(float64(viewport.Width * tc.scale)))
+			height := int(math.Round(float64(viewport.Height * tc.scale)))
+			if err := driver.Resize(width, height, tc.scale); err != nil {
+				t.Fatal(err)
+			}
+			x, y := width-side-4, height-side-4
+			scene := gpu.NewScene()
+			scene.SetViewport(viewport, tc.scale)
+			scene.SetClearColor(black)
+			scene.DrawGlyphs(gpu.GlyphInstance{
+				Bounds: bounds(float32(x)/tc.scale, float32(y)/tc.scale, side/tc.scale, side/tc.scale),
+				Region: region,
+				Color:  white,
+			})
+			if err := driver.Render(scene); err != nil {
+				t.Fatal(err)
+			}
+
+			buffer := js.Global().Get("Uint8Array").New(patch * patch * 4)
+			driver.gl.Call("readPixels", x-1, height-y-side-1, patch, patch, rgba, unsignedByte, buffer)
+			if err := driver.gl.Call("getError").Int(); err != 0 {
+				t.Fatalf("WebGL error %#x", err)
+			}
+			pixels := make([]byte, buffer.Length())
+			js.CopyBytesToGo(pixels, buffer)
+			var got, want [patch][patch]byte
+			for row := range patch {
+				for col := range patch {
+					got[row][col] = pixels[((patch-1-row)*patch+col)*4]
+					if row > 0 && row <= side && col > 0 && col <= side {
+						want[row][col] = mask[(row-1)*side+col-1]
+					}
+				}
+			}
+			t.Logf("%dx%d backing pixels, red channel: %v", width, height, got)
+			for row := range patch {
+				for col := range patch {
+					if delta := int(got[row][col]) - int(want[row][col]); delta < -1 || delta > 1 {
+						t.Errorf("pixel (%d,%d) = %d, want %d", x+col-1, y+row-1, got[row][col], want[row][col])
+					}
+				}
+			}
+		})
 	}
 }
