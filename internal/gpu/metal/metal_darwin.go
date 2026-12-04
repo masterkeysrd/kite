@@ -85,6 +85,7 @@ func newDriver(layer mtl.Layer, width, height int, scale float32) (*Driver, erro
 		d.layer = layer.Retain()
 		layer.SetDevice(device)
 		layer.SetPixelFormat(mtl.PixelFormatBGRA8Unorm)
+		layer.SetSRGBColorSpace()
 		layer.SetFramebufferOnly(true)
 		layer.SetDisplaySyncEnabled(true)
 	} else if err := d.Resize(width, height, scale); err != nil {
