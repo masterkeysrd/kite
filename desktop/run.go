@@ -29,6 +29,12 @@ type WindowConfig struct {
 // WindowOption configures a window before [Run] or [RunElement] opens it.
 type WindowOption func(*WindowConfig)
 
+func WithCanvasID(id string) WindowOption {
+	return func(c *WindowConfig) {
+		c.CanvasID = id
+	}
+}
+
 // WithTitle sets the native window title.
 func WithTitle(title string) WindowOption {
 	return func(c *WindowConfig) {

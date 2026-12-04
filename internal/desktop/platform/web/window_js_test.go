@@ -1,0 +1,152 @@
+//go:build js && wasm
+
+package web
+
+import (
+	"runtime"
+	"syscall/js"
+	"testing"
+
+	"github.com/masterkeysrd/kite/internal/desktop/platform/contract"
+	input "github.com/masterkeysrd/kite/internal/event"
+)
+
+func installBrowser(t *testing.T) js.Value {
+	t.Helper()
+
+	browser := js.Global().Get("Function").New(`
+		let activeListeners = 0;
+		let scheduledFrames = 0;
+		let removedElements = 0;
+
+		class Element extends EventTarget {
+			style = {};
+			width = 300;
+			height = 150;
+			clientWidth = 80;
+			clientHeight = 60;
+
+			addEventListener(...args) {
+				super.addEventListener(...args);
+				activeListeners++;
+			}
+
+			removeEventListener(...args) {
+				super.removeEventListener(...args);
+				activeListeners--;
+			}
+
+			remove() {
+				removedElements++;
+			}
+
+			getAttribute() {
+				return null;
+			}
+
+			getContext() {}
+			removeAttribute() {}
+		}
+
+		const canvas = new Element();
+		const document = {
+			getElementById: id => id === 'app' ? canvas : null,
+			createElement: () => new Element(),
+			body: { appendChild() {} }
+		};
+
+		const window = Object.assign(new Element(), {
+			devicePixelRatio: 2,
+			requestAnimationFrame(callback) {
+				this.frame = callback;
+				return ++scheduledFrames;
+			},
+			cancelAnimationFrame() {
+				this.frame = null;
+			}
+		});
+
+		return {
+			window,
+			document,
+			listeners: () => activeListeners,
+			scheduled: () => scheduledFrames,
+			removed: () => removedElements
+		};
+	`).Invoke()
+
+	for _, name := range []string{"window", "document"} {
+		old := js.Global().Get(name)
+		js.Global().Set(name, browser.Get(name))
+		t.Cleanup(func() {
+			js.Global().Set(name, old)
+		})
+	}
+	return browser
+}
+
+func TestBrowserWindowLifecycle(t *testing.T) {
+	browser := installBrowser(t)
+	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer window.Close()
+
+	width, height, scale := window.Size()
+	if width != 80 || height != 60 || scale != 2 {
+		t.Fatalf("size %g × %g at scale %g", width, height, scale)
+	}
+
+	var lastInput input.RawInput
+	frames := 0
+	handler := contract.Handler{
+		OnFrame: func() {
+			frames++
+		},
+		OnInput: func(raw input.RawInput) {
+			lastInput = raw
+		},
+	}
+	finished := make(chan error, 1)
+	go func() {
+		finished <- window.Run(handler)
+	}()
+	for !window.pending {
+		runtime.Gosched()
+	}
+
+	window.Wake()
+	if browser.Call("scheduled").Int() != 1 {
+		t.Fatal("duplicate animation request")
+	}
+	browser.Get("window").Call("frame", 0)
+	if frames != 1 {
+		t.Fatal("missing frame")
+	}
+
+	keyboardEvent := js.Global().Get("Event").New("keydown")
+	keyboardEvent.Set("key", "a")
+	keyboardEvent.Set("code", "KeyA")
+	keyboardEvent.Set("metaKey", true)
+	window.canvas.Call("dispatchEvent", keyboardEvent)
+
+	if pressed, ok := lastInput.(*input.RawKey); !ok || pressed.Code != 'a' {
+		t.Fatalf("key: %+v", lastInput)
+	}
+
+	window.Wake()
+	window.Close()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if active := browser.Call("listeners").Int(); active != 0 {
+		t.Errorf("%d listeners still active", active)
+	}
+	if removed := browser.Call("removed").Int(); removed != 1 {
+		t.Errorf("removed %d elements; only the textarea belongs to the window", removed)
+	}
+	if browser.Get("window").Get("frame").Truthy() {
+		t.Error("animation callback still scheduled")
+	}
+}

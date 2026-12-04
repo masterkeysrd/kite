@@ -1,0 +1,90 @@
+package web
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+	input "github.com/masterkeysrd/kite/internal/event"
+)
+
+var namedKeys = map[string]rune{
+	"Enter":      key.KeyEnter,
+	"Tab":        key.KeyTab,
+	"Backspace":  key.KeyBackspace,
+	"Delete":     key.KeyDelete,
+	"Escape":     key.KeyEscape,
+	"ArrowUp":    key.KeyUp,
+	"ArrowDown":  key.KeyDown,
+	"ArrowLeft":  key.KeyLeft,
+	"ArrowRight": key.KeyRight,
+	"Home":       key.KeyHome,
+	"End":        key.KeyEnd,
+	"PageUp":     key.KeyPgUp,
+	"PageDown":   key.KeyPgDown,
+	"F1":         key.KeyF1,
+	"F2":         key.KeyF2,
+	"F3":         key.KeyF3,
+	"F4":         key.KeyF4,
+	"F5":         key.KeyF5,
+	"F6":         key.KeyF6,
+	"F7":         key.KeyF7,
+	"F8":         key.KeyF8,
+	"F9":         key.KeyF9,
+	"F10":        key.KeyF10,
+	"F11":        key.KeyF11,
+	"F12":        key.KeyF12,
+}
+
+func translateKey(name, code string, mod key.Mod, repeat, up bool) *input.RawKey {
+	k := key.Key{Mod: mod, IsRepeat: repeat}
+	if value, ok := namedKeys[name]; ok {
+		k.Code = value
+	} else {
+		r, n := utf8.DecodeRuneInString(name)
+		if n == 0 || n != len(name) || !unicode.IsPrint(r) {
+			return nil
+		}
+		k.Code = unicode.ToLower(r)
+		if mod&(key.ModCtrl|key.ModMeta|key.ModAlt) == 0 && !up {
+			k.Text = name
+		}
+		if letter, ok := strings.CutPrefix(code,
+			"Key"); ok && len(letter) == 1 {
+			k.BaseCode = unicode.ToLower(rune(letter[0]))
+		}
+	}
+	return &input.RawKey{Key: k, Up: up}
+}
+
+func modifiers(shift, ctrl, alt, meta bool) key.Mod {
+	var mod key.Mod
+	if shift {
+		mod |= key.ModShift
+	}
+	if ctrl {
+		mod |= key.ModCtrl
+	}
+	if alt {
+		mod |= key.ModAlt
+	}
+	if meta {
+		mod |= key.ModMeta
+	}
+	return mod
+}
+
+func mouseButton(button int) event.MouseButton {
+	switch button {
+	case 0:
+		return event.ButtonLeft
+	case 1:
+		return event.ButtonMiddle
+	case 2:
+		return event.ButtonRight
+	default:
+		return event.ButtonNone
+	}
+}

@@ -1,0 +1,64 @@
+package web
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+)
+
+func TestNamedKeys(t *testing.T) {
+	for name, wantCode := range namedKeys {
+		raw := translateKey(name, "", 0, true, true)
+		if raw == nil || raw.Code != wantCode || !raw.IsRepeat || !raw.Up {
+			t.Fatalf("%s release: %+v", name, raw)
+		}
+	}
+}
+
+func TestKeyboardShortcuts(t *testing.T) {
+	for _, letter := range "cxva" {
+		physicalCode := "Key" + strings.ToUpper(string(letter))
+		for _, modifier := range []key.Mod{key.ModCtrl, key.ModMeta} {
+			raw := translateKey(string(letter), physicalCode, modifier, false, false)
+			if raw == nil || raw.Mod != modifier || raw.Text != "" || raw.BaseCode != letter {
+				t.Fatalf("shortcut %v + %c: %+v", modifier, letter, raw)
+			}
+		}
+	}
+}
+
+func TestPrintableKey(t *testing.T) {
+	printable := translateKey("雪", "", 0, false, false)
+	if printable == nil || printable.Text != "雪" {
+		t.Fatalf("Unicode key: %+v", printable)
+	}
+
+	deadKey := translateKey("Dead", "", 0, false, false)
+	if deadKey != nil {
+		t.Fatalf("unexpected dead key: %+v", deadKey)
+	}
+}
+
+func TestModifiers(t *testing.T) {
+	want := key.ModShift | key.ModCtrl | key.ModAlt | key.ModMeta
+	if got := modifiers(true, true, true, true); got != want {
+		t.Fatalf("modifiers: %v, want %v", got, want)
+	}
+}
+
+func TestMouseButtons(t *testing.T) {
+	wantButtons := []event.MouseButton{
+		event.ButtonLeft,
+		event.ButtonMiddle,
+		event.ButtonRight,
+		event.ButtonNone,
+	}
+
+	for browserButton, want := range wantButtons {
+		if got := mouseButton(browserButton); got != want {
+			t.Errorf("button %d: %v, want %v", browserButton, got, want)
+		}
+	}
+}
