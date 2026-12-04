@@ -106,6 +106,8 @@ var initialize = sync.OnceValue(func() error {
 	clsNSCursor = class("NSCursor")
 	clsNSMenu = class("NSMenu")
 	clsNSTrackingArea = class("NSTrackingArea")
+	clsNSPasteboard = class("NSPasteboard")
+	clsNSWorkspace = class("NSWorkspace")
 
 	defer foundation.LockThreadWithPool()()
 	cursor := func(sel objc.SEL) Cursor {

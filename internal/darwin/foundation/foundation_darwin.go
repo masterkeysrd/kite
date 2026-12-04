@@ -46,6 +46,9 @@ func init() {
 	clsNSString = class("NSString")
 	clsNSDate = class("NSDate")
 	clsNSThread = class("NSThread")
+	clsNSData = class("NSData")
+	clsNSArray = class("NSArray")
+	clsNSURL = class("NSURL")
 
 	defer LockThreadWithPool()()
 	distantFuture = Date{Retain(Send0(clsNSDate, selDistantFuture))}
