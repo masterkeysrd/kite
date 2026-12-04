@@ -49,7 +49,7 @@ func TestLabelExplicitControls(t *testing.T) {
 		t.Run(ctrl.TagName(), func(t *testing.T) {
 			env := testenv.New(t, 40, 10)
 			ctrl.SetID("control")
-			var mounted element.Element = ctrl
+			var mounted = ctrl
 			if _, ok := ctrl.(*element.RadioElement); ok {
 				mounted = element.RadioGroup(ctrl)
 			}

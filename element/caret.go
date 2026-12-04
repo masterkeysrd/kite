@@ -187,7 +187,7 @@ func (b *elementBase[Self]) ResetCaret(dir dom.Direction) {
 	if !b.cursorNavigable || b.caret == nil {
 		return
 	}
-	textLen := len(b.Element.TextContent())
+	textLen := len(b.TextContent())
 	if dir == dom.DirectionDown || dir == dom.DirectionRight {
 		b.caret.Offset = 0 // Entered from top/left -> cursor at start
 	} else {
@@ -198,7 +198,7 @@ func (b *elementBase[Self]) ResetCaret(dir dom.Direction) {
 
 // updateSelection updates the document selection to match b.caret.Offset
 func (b *elementBase[Self]) updateSelection() {
-	doc := b.Element.OwnerDocument()
+	doc := b.OwnerDocument()
 	if doc == nil || b.caret == nil {
 		return
 	}
