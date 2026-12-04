@@ -1,0 +1,86 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/desktop"
+	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+func benchmarkScene(f frames.Flags, submitted func(time.Time)) kitex.Node {
+	return kitex.NewHostElement[kitex.NoProps]("benchmark", func(host kitex.Host) kitex.HostNode {
+		doc := host.(interface{ Document() dom.Document }).Document()
+		eng, ok := dom.HostAs[*desktop.Engine](doc)
+		if !ok {
+			panic("benchmark requires a desktop engine")
+		}
+		root, tick := newScene(f.Scenario)
+		var start time.Time
+		advance := func(now time.Time) { tick(now.Sub(start)) }
+		eng.OnFrameRendered(func() {
+			if eng.Err() != nil {
+				return
+			}
+			now := time.Now()
+			if start.IsZero() {
+				start = now
+			}
+			submitted(now)
+			if tick != nil && (f.Scenario != "scroll" || f.AutoScroll) {
+				eng.RequestAnimationFrame(advance)
+			}
+		})
+		return root
+	}, nil)(kitex.NoProps{})
+}
+
+func run(args []string) error {
+	f, err := frames.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rec, err := frames.New(f)
+	if err != nil {
+		return err
+	}
+	var exit sync.Once
+	finish := func(err error) {
+		exit.Do(func() {
+			if err := errors.Join(err, rec.Close()); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		})
+	}
+	var timer *time.Timer
+	root := benchmarkScene(f, func(now time.Time) {
+		if err := rec.Record(now); err != nil || f.Scenario == "startup" {
+			finish(err)
+		} else if timer == nil {
+			timer = time.AfterFunc(f.Duration, func() { finish(nil) })
+		}
+	})
+	err = desktop.Run(root, desktop.WithTitle("bench"), desktop.WithSize(800, 700), desktop.WithResizable(true))
+	if timer != nil {
+		timer.Stop()
+	}
+	return errors.Join(err, rec.Close())
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
