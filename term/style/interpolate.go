@@ -107,12 +107,6 @@ func interpolateColors(frame, start, end Style, p float64) Style {
 	if x, y := start.BackgroundOpt(), end.BackgroundOpt(); x.IsSet() && y.IsSet() {
 		frame = frame.Background(tint(x.Value(), y.Value(), p))
 	}
-	if x, y := start.SelectionForegroundOpt(), end.SelectionForegroundOpt(); x.IsSet() && y.IsSet() {
-		frame = frame.SelectionForeground(tint(x.Value(), y.Value(), p))
-	}
-	if x, y := start.SelectionBackgroundOpt(), end.SelectionBackgroundOpt(); x.IsSet() && y.IsSet() {
-		frame = frame.SelectionBackground(tint(x.Value(), y.Value(), p))
-	}
 	return frame
 }
 

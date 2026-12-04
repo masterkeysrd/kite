@@ -47,6 +47,7 @@ func inherit(p *style.Computed) style.Computed {
 		c.OverflowWrap = p.OverflowWrap
 		c.ListStyleType = p.ListStyleType
 		c.Cursor = p.Cursor
+		c.SelectionBackground = p.SelectionBackground
 	}
 	return c
 }
@@ -96,6 +97,15 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 		}
 		if disabled != nil && ok && dis.IsDisabled() {
 			c = disabled.Apply(c)
+		}
+		// Selection rules are range-scoped (ADR-036): they are not part of
+		// the interaction-state applies above. Only Background is honored —
+		// desktop highlights are painted as translucent quads and keep the
+		// element's own text color.
+		if rule := s.SelectionOpt().Value(); rule != nil {
+			if bg := rule.BackgroundOpt(); bg.IsSet() {
+				c.SelectionBackground = bg.Value()
+			}
 		}
 		c = el.IntrinsicStyle().Apply(c)
 	}

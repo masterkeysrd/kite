@@ -61,7 +61,7 @@ func TestTextSelectionCustomColors(t *testing.T) {
 
 	doc := env.Document()
 	div := element.NewBox(doc)
-	div.Style(style.S().SelectionForeground(selFG).SelectionBackground(selBG))
+	div.Style(style.S().Selection(style.S().Foreground(selFG).Background(selBG)))
 
 	t1 := element.Text("Selected")
 	div.AppendChild(t1)

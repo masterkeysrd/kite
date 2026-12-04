@@ -389,6 +389,13 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 	return f.childViewport(origin, currentClip, 1)
 }
+
+// ChildViewportAtScale is ChildViewport for ports whose layout quanta are a
+// fixed multiple of logical scroll units (scale = quanta per logical unit).
+func (f *Fragment) ChildViewportAtScale(origin Point, currentClip Rect, scale float32) (Point, Rect) {
+	return f.childViewport(origin, currentClip, scale)
+}
+
 func (f *Fragment) childViewport(origin Point, currentClip Rect, scale float32) (Point, Rect) {
 	newClip := currentClip
 	var scrollX, scrollY Unit

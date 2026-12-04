@@ -1,6 +1,9 @@
 package style
 
-import "slices"
+import (
+	"image/color"
+	"slices"
+)
 
 // Computed holds the resolved style after the cascade. Relative and intrinsic
 // dimensions are still resolved during layout.
@@ -45,36 +48,52 @@ type Computed struct {
 	ScrollbarX bool     // Enables a horizontal scrollbar in a scrollable overflow mode.
 	ScrollbarY bool     // Enables a vertical scrollbar in a scrollable overflow mode.
 
-	FontFamily string      // Requested font family.
-	FontSize   float32     // Font size in pixels.
-	LineHeight float32     // Line height in pixels; a nonpositive value uses font metrics.
-	FontWeight FontWeight  // Requested font weight.
-	FontStyle  FontStyle   // Requested upright or italic face.
-	Color      Color       // Foreground text color.
-	Background Color       // Box fill color.
-	Border     Border      // Box stroke and corner shape.
-	BoxShadow  BoxShadow   // Shadow cast by the box.
-	Opacity    float32     // Opacity multiplier for the element and its descendants; 1 is opaque.
-	Cursor     CursorShape // Pointer shape over the element.
+	FontFamily string     // Requested font family.
+	FontSize   float32    // Font size in pixels.
+	LineHeight float32    // Line height in pixels; a nonpositive value uses font metrics.
+	FontWeight FontWeight // Requested font weight.
+	FontStyle  FontStyle  // Requested upright or italic face.
+	Color      Color      // Foreground text color.
+	Background Color      // Box fill color.
+	// SelectionBackground fills the area under selected text. It is resolved
+	// from the element's Selection rule (or inherited from an ancestor that
+	// declared one) and defaults to DefaultSelectionBackground (ADR-036).
+	SelectionBackground Color
+	Border              Border      // Box stroke and corner shape.
+	BoxShadow           BoxShadow   // Shadow cast by the box.
+	Opacity             float32     // Opacity multiplier for the element and its descendants; 1 is opaque.
+	Cursor              CursorShape // Pointer shape over the element.
 }
+
+// DefaultSelectionBackground is the translucent system highlight painted
+// under selected text when no Selection rule overrides it.
+var DefaultSelectionBackground = RGBA(60, 130, 240, 110)
 
 // DefaultStyle returns the desktop defaults before inheritance and element styles are applied.
 func DefaultStyle() Computed {
 	return Computed{
-		Display:      DisplayBlock,
-		Color:        RGB(17, 24, 39),
-		FontFamily:   "sans-serif",
-		FontSize:     14,
-		FontWeight:   FontWeightNormal,
-		Opacity:      1,
-		ScrollbarX:   true,
-		ScrollbarY:   true,
-		AlignItems:   AlignStretch,
-		AlignContent: AlignStretch,
-		Flex:         FlexItem{Shrink: 1},
-		MaxWidth:     Content(),
-		MaxHeight:    Content(),
+		Display:             DisplayBlock,
+		Color:               RGB(17, 24, 39),
+		SelectionBackground: DefaultSelectionBackground,
+		FontFamily:          "sans-serif",
+		FontSize:            14,
+		FontWeight:          FontWeightNormal,
+		Opacity:             1,
+		ScrollbarX:          true,
+		ScrollbarY:          true,
+		AlignItems:          AlignStretch,
+		AlignContent:        AlignStretch,
+		Flex:                FlexItem{Shrink: 1},
+		MaxWidth:            Content(),
+		MaxHeight:           Content(),
 	}
+}
+
+// SelectionColors returns the highlight colors used when painting a text
+// selection over this element. The foreground is the element's own text
+// color; the background comes from the resolved Selection rule.
+func (c *Computed) SelectionColors() (color.Color, color.Color) {
+	return c.Color, c.SelectionBackground
 }
 
 // AffectsLayout reports whether layout-relevant properties differ, including
@@ -141,6 +160,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 	}
 	return c.Color != other.Color ||
 		c.Background != other.Background ||
+		c.SelectionBackground != other.SelectionBackground ||
 		c.BoxShadow != other.BoxShadow ||
 		c.Opacity != other.Opacity ||
 		c.Border != other.Border ||

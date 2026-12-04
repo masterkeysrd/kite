@@ -61,6 +61,9 @@ func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed) 
 		if c.ListStyleType == style.ListStyleInherit {
 			c.ListStyleType = parent.ListStyleType
 		}
+		// Selection colors propagate as resolved values: an ancestor's
+		// PseudoSelection rule paints its descendants unless they declare
+		// their own rule (ADR-036).
 		c.SelectionForeground = parent.SelectionForeground
 		c.SelectionBackground = parent.SelectionBackground
 	}
@@ -105,6 +108,21 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed) style.Computed 
 		intrinsic = sp.IntrinsicStyle()
 	}
 	c = intrinsic.Apply(c)
+
+	// Selection pseudo-state (ADR-036): PseudoSelection rules are range-scoped
+	// and excluded from the EvaluatePseudo pass above. Only Foreground and
+	// Background of the rule are honored, resolving into the selection color
+	// pair consumed by the paint pass.
+	if sp != nil {
+		if rule, ok := sp.RawStyle().SelectionRuleOpt().Get(); ok {
+			if fg := rule.ForegroundOpt(); fg.IsSet() {
+				c.SelectionForeground = fg.Value()
+			}
+			if bg := rule.BackgroundOpt(); bg.IsSet() {
+				c.SelectionBackground = bg.Value()
+			}
+		}
+	}
 
 	// Apply sensible TUI defaults for glyphs if explicitly set to true but missing glyphs.
 	if c.Scrollbar.X.UnwrapOr(false) || c.Scrollbar.Y.UnwrapOr(false) {

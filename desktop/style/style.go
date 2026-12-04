@@ -93,6 +93,7 @@ type Style struct {
 	focus               Optional[*Style]
 	active              Optional[*Style]
 	disabled            Optional[*Style]
+	selection           Optional[*Style]
 }
 
 // S returns a Style with no properties set, ready for fluent construction.
@@ -646,6 +647,20 @@ func (s Style) DisabledOpt() Optional[*Style] {
 	return s.disabled
 }
 
+// Selection sets the style override for selected content, mirroring CSS
+// ::selection. Only Color and Background are honored: they resolve into the
+// computed selection colors used to paint highlights (ADR-036). A nil v
+// records an explicitly absent override.
+func (s Style) Selection(v *Style) Style {
+	s.selection = Some(v)
+	return s
+}
+
+// SelectionOpt returns the optional selection override, which may be set to nil.
+func (s Style) SelectionOpt() Optional[*Style] {
+	return s.selection
+}
+
 // Merge returns a Style in which each explicitly set property of other overrides
 // the corresponding property of s. Unset properties of other leave s unchanged.
 // State overrides are replaced as a whole, not merged recursively.
@@ -699,6 +714,7 @@ func (s Style) Merge(other Style) Style {
 	s.focus = s.focus.Merge(other.focus)
 	s.active = s.active.Merge(other.active)
 	s.disabled = s.disabled.Merge(other.disabled)
+	s.selection = s.selection.Merge(other.selection)
 	return s
 }
 

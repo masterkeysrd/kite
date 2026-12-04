@@ -41,6 +41,100 @@ type OverlaySelection struct {
 	Offset   layout.Point
 }
 
+// NewSelectionSource adapts a dom.Selection and its document's preorder
+// orders into a SelectionSource for ResolveSelection.
+func NewSelectionSource(sel dom.Selection, nodeOrder map[any]NodeOrder) SelectionSource {
+	return &selectionSourceAdapter{sel: sel, nodeOrder: nodeOrder}
+}
+
+type selectionSourceAdapter struct {
+	sel       dom.Selection
+	nodeOrder map[any]NodeOrder
+}
+
+func (a *selectionSourceAdapter) RangeCount() int {
+	return a.sel.RangeCount()
+}
+
+func (a *selectionSourceAdapter) GetRangeAt(idx int) SelectionRange {
+	r := a.sel.GetRangeAt(idx)
+	if r == nil {
+		return nil
+	}
+	return &selectionRangeAdapter{r: r, nodeOrder: a.nodeOrder}
+}
+
+type selectionRangeAdapter struct {
+	r         dom.Range
+	nodeOrder map[any]NodeOrder
+}
+
+func (a *selectionRangeAdapter) StartContainerAny() any {
+	return a.r.StartContainer()
+}
+func (a *selectionRangeAdapter) EndContainerAny() any {
+	return a.r.EndContainer()
+}
+func (a *selectionRangeAdapter) StartOffset() int  { return a.r.StartOffset() }
+func (a *selectionRangeAdapter) EndOffset() int    { return a.r.EndOffset() }
+func (a *selectionRangeAdapter) IsCollapsed() bool { return a.r.IsCollapsed() }
+
+func (a *selectionRangeAdapter) StartIndex() int {
+	startNode := a.r.StartContainer()
+	if startNode == nil {
+		return 0
+	}
+	baseStart := getBase(startNode)
+	ord, ok := a.nodeOrder[baseStart]
+	if !ok {
+		return 0
+	}
+	if _, ok := baseStart.(dom.TextNode); ok {
+		return ord.First
+	}
+	// Element
+	var children []dom.Node
+	for child := range internaldom.LayoutChildren(startNode) {
+		children = append(children, child)
+	}
+	offset := a.r.StartOffset()
+	if offset < len(children) {
+		childBase := getBase(children[offset])
+		if childOrd, ok := a.nodeOrder[childBase]; ok {
+			return childOrd.First
+		}
+	}
+	return ord.Last + 1
+}
+
+func (a *selectionRangeAdapter) EndIndex() int {
+	endNode := a.r.EndContainer()
+	if endNode == nil {
+		return 0
+	}
+	baseEnd := getBase(endNode)
+	ord, ok := a.nodeOrder[baseEnd]
+	if !ok {
+		return 0
+	}
+	if _, ok := baseEnd.(dom.TextNode); ok {
+		return ord.Last + 1
+	}
+	// Element
+	var children []dom.Node
+	for child := range internaldom.LayoutChildren(endNode) {
+		children = append(children, child)
+	}
+	offset := a.r.EndOffset()
+	if offset < len(children) {
+		childBase := getBase(children[offset])
+		if childOrd, ok := a.nodeOrder[childBase]; ok {
+			return childOrd.First
+		}
+	}
+	return ord.Last + 1
+}
+
 func isDescendant(parent dom.Node, child dom.Node) bool {
 	if parent == nil || child == nil {
 		return false
@@ -56,11 +150,14 @@ func isDescendant(parent dom.Node, child dom.Node) bool {
 }
 
 // ResolveSelection maps the active selection to physical screen rectangles.
+// ScrollScale converts logical element scroll offsets to fragment units when
+// descending scroll containers (1 when they already match).
 func ResolveSelection(
 	root *layout.Fragment,
 	overlays []OverlaySelection,
 	sel SelectionSource,
 	nodeOrder map[any]NodeOrder,
+	scrollScale float32,
 ) []SelectionRect {
 	var rects []SelectionRect
 	baseCache := make(map[any]any)
@@ -83,10 +180,10 @@ func ResolveSelection(
 
 		if activeOverlay != nil {
 			if activeOverlay.Fragment != nil {
-				rects = append(rects, resolveRange(activeOverlay.Fragment, activeOverlay.Offset, rng, nodeOrder, nodeOffsets, baseCache)...)
+				rects = append(rects, resolveRange(activeOverlay.Fragment, activeOverlay.Offset, rng, nodeOrder, nodeOffsets, baseCache, scrollScale)...)
 			}
 		} else {
-			rects = append(rects, resolveRange(root, layout.Point{}, rng, nodeOrder, nodeOffsets, baseCache)...)
+			rects = append(rects, resolveRange(root, layout.Point{}, rng, nodeOrder, nodeOffsets, baseCache, scrollScale)...)
 		}
 	}
 	return rects
@@ -99,6 +196,7 @@ func resolveRange(
 	nodeOrder map[any]NodeOrder,
 	nodeOffsets map[any]int,
 	baseCache map[any]any,
+	scrollScale float32,
 ) []SelectionRect {
 	var rects []SelectionRect
 
@@ -121,6 +219,7 @@ func resolveRange(
 		nodeOrder:   nodeOrder,
 		nodeOffsets: nodeOffsets,
 		baseCache:   baseCache,
+		scrollScale: scrollScale,
 		rects:       &rects,
 		startIndex:  rng.StartIndex(),
 		endIndex:    rng.EndIndex(),
@@ -137,6 +236,7 @@ type walkState struct {
 	nodeOrder   map[any]NodeOrder
 	nodeOffsets map[any]int
 	baseCache   map[any]any
+	scrollScale float32
 	rects       *[]SelectionRect
 
 	startIndex int
@@ -203,7 +303,7 @@ func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect,
 	}
 
 	// 3. Recurse children.
-	childOrigin, newClip := frag.ChildViewport(origin, clip)
+	childOrigin, newClip := frag.ChildViewportAtScale(origin, clip, s.scrollScale)
 
 	for _, childLink := range frag.Children {
 		offset := layout.Point{
