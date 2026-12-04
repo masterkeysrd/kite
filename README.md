@@ -22,6 +22,7 @@ The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets
 | What are you building? | Start here |
 | --- | --- |
 | Full-screen reactive app | `term` + [`term/backend/uv`](term/backend/uv/) + [`kitex`](kitex/). Mount components with `term.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
+| Desktop app | Call `desktop.Run(App(), desktop.WithTitle("My app"))` from `main` to open a native macOS Metal window. Run `go run ./examples/desktop/dashboard` for a live example or `go run ./examples/desktop/dashboard -out preview.svg` for a headless snapshot. Test input and inspect frames on any supported OS with [`desktop/desktoptest`](desktop/desktoptest/). |
 | SSH or custom PTY app | Use [`term/backend/uv`](term/backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
 | Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](term/backend/wasm/doc.go) to `term.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`trail`](trail/) + [`kitex`](kitex/). Use `<Static>` for finished items and keep the current task live below them. |
@@ -156,7 +157,9 @@ func main() {
 
 ## 🧪 Headless Testing
 
-Save this as `input_test.go` alongside either quickstart. `Flush` paints the pending frame. The first run creates `testdata/input.golden`; review and commit it so subsequent runs compare against a known frame.
+For desktop apps, [`desktoptest`](desktop/desktoptest/doc.go) records draw commands without opening a window. Its package example uses `Play` to edit a text field and `Expect` to check the result. Use `LastScene` for draw-order assertions or `DumpSVG` to inspect the frame visually.
+
+For terminal apps, save this as `input_test.go` alongside either quickstart. `Flush` paints the pending frame. The first run creates `testdata/input.golden`; review and commit it so subsequent runs compare against a known frame.
 
 ```go
 package main

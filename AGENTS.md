@@ -12,7 +12,7 @@ This document provides guidelines and architectural context for AI assistants an
 ## 🏛 Architectural Rules
 
 1.  **Strict Package Isolation:**
-    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, and `x/stage` never import `term`, including in tests; TUI integration suites belong in `tests/` or `term/`.
+    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, and `x/stage` never import `term` or `desktop`, including in tests; port integration suites belong in `tests/` or the port itself. `desktop/element` never imports `internal/layout`, `internal/render`, or `internal/gpu`.
     *   The `/dom` package models the logical tree only. It **must not** contain layout algorithms, computed styles, or drawing logic. Interactivity state (`Focusable()`, `Disabled()`) belongs strictly to the DOM.
     *   The `/style` package owns the TUI styling trait and computed-style lookup. Core DOM and event contracts must not import it.
     *   State bridging happens via `/render` objects. DOM nodes point to a `render.Object`, but they do not own the rendering lifecycle; they only carry structural synchronization flags (`NeedsSync`, `ChildNeedsSync`).
@@ -105,11 +105,24 @@ Use this table as the first lookup before grepping. It maps the most common engi
 
 | Concern | Primary File(s) |
 |---|---|
-| **`term` facade, engine aliases, and constructor options** | `term/kite.go`, `term/doc.go`, `term/kite_test.go` |
+| **Desktop showcase styles, widget trees and interaction smoke tests** | `examples/desktop/counter/main.go`, `examples/desktop/form_demo/main.go`, `examples/desktop/dashboard/main.go` and their `main_test.go` files; `examples/desktop/internal/preview/preview.go` handles live windows and headless output. |
+| **Darwin native bindings and ABI** | `internal/darwin/{foundation,mtl,appkit}/msgsend_darwin.go` (typed Objective-C dispatch); `internal/darwin/foundation/{foundation,geometry}_darwin.go` and `foundation_darwin_test.go`; `internal/darwin/mtl/{device,pipeline,resource,command,layer,types,selectors}_darwin.go`; `internal/darwin/appkit/{appkit,window,event,menu_cursor,selectors}_darwin.go` |
+| **Desktop window runner and Metal pixel coverage** | `desktop/run.go`, `desktop/driver_darwin.go`, `desktop/driver_other.go`, `internal/desktop/platform/platform.go`, `internal/desktop/platform/cocoa/window_darwin.go`, `internal/gpu/metal/metal_darwin.go`, `internal/gpu/metal/shaders.metal`, `internal/gpu/metal/shaders_test.go`, `tests/integration/desktop/metal_darwin_test.go` |
+| **Desktop integration, widget unit tests and steady-state frame benchmark** | `tests/integration/desktop/desktop_integration_test.go`, `tests/integration/desktop/widgets_test.go`, `desktop/element/widgets_test.go`, `desktop/engine_bench_test.go` |
+| **GPU scenes, atlas and driver** | `internal/gpu/scene.go`, `internal/gpu/atlas.go`, `internal/gpu/driver.go`, `internal/gpu/gputest/recorder.go` |
+| **Desktop facade and Kitex tags** | `desktop/desktop.go`, `desktop/fonts.go`, `desktop/host.go`, `desktop/elements.go`, `desktop/tags.go` |
+| **Imperative desktop widgets** | `desktop/element/element.go`, `desktop/element/containers.go`, `desktop/element/text_input.go`, `desktop/element/image.go`, `desktop/element/button.go`, `desktop/element/overlay.go`, `desktop/element/animate.go` |
+| **Desktop style values** | `desktop/style/style.go`, `desktop/style/computed.go`, `desktop/style/decoration.go` |
+| **Headless desktop testing** | `desktop/desktoptest/doc.go`, `desktop/desktoptest/environment.go`, `desktop/desktoptest/assertions.go`, `desktop/desktoptest/svg.go`, `desktop/desktoptest/svg_test.go` |
+| **Keyboard notation and DOM checks shared by desktoptest and termtest** | `internal/testutil/keys.go`, `internal/testutil/keys_test.go`, `internal/testutil/dom.go`, `internal/testutil/dom_test.go` |
+| **Desktop frame pipeline and typography** | `internal/desktop/engine/engine.go`, `internal/desktop/engine/input.go`, `internal/desktop/engine/inspector.go`, `internal/desktop/paint/painter.go`, `internal/desktop/vdom/host.go`, `internal/desktop/vdom/elements.go`, `internal/desktop/vdom/listeners.go`, `internal/desktop/text/shaper.go`, `internal/desktop/style_spec.go` |
+| **`term` facade, engine aliases, and constructor options** | `term/kite.go`, `term/doc.go`, `term/kite_test.go`, `tests/integration/term/kite_test.go` |
 | **Runnable GoDoc examples** | `term/example_test.go`, `term/style/example_test.go`, `term/element/example_test.go`, `term/component_example_test.go`, `term/termtest/example_test.go`, `core/promise/example_test.go` |
-| **DOM tree structure & node lifecycle** | `internal/dom/node.go`, `internal/dom/element.go`, `core/dom/interfaces.go` |
-| **DOM document, factory methods, and typed host access** | `internal/dom/document.go`, `core/dom/api.go`, `core/dom/interfaces.go`, `internal/term/terminal/terminal.go` |
-| **UA shadow subtree primitives** | `internal/dom/ua.go` (ADR-009) |
+| **DOM tree structure, node lifecycle, and event targets** | `internal/dom/node.go`, `internal/dom/node_test.go`, `internal/dom/element.go`, `core/dom/interfaces.go` |
+| **Element IDs and bounding rectangles** | `internal/dom/element.go`, `internal/dom/element_test.go` |
+| **DOM document, factory methods, clipboard handling, and typed host access** | `internal/dom/document.go`, `internal/dom/document_test.go`, `core/dom/api.go`, `core/dom/interfaces.go`, `internal/term/terminal/terminal.go` |
+| **Document attach/detach callbacks and ID registry** | `internal/dom/document.go`, `internal/dom/document_test.go` |
+| **UA shadow subtree primitives** | `internal/dom/ua.go`, `internal/dom/ua_test.go` (ADR-009) |
 | **Element scroll state (Scroll/ScrollTo/ScrollBy)** | `internal/dom/scroll_controller.go` (ADR-012) |
 | **`outer` back-pointer / identity (ADR-0036)** | `internal/dom/outer.go` |
 | **Style Optional[T] wrapper** | `term/style/optional.go` |
@@ -143,15 +156,16 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Paint engine & overflow clipping** | `internal/term/paint/engine.go` (ADR-011) |
 | **Paint framebuffer & surface** | `internal/term/paint/framebuffer.go`, `internal/term/paint/types.go` |
 | **Border intersection resolver** | `internal/term/paint/engine.go` (`ResolveBorders`) |
-| **Logical events, terminal protocol notifications, and OSC 52 targets** | `core/event/events.go`, `term/terminal.go`, `internal/term/terminal/terminal.go`, `term/backend/protocol.go`, `term/backend/event.go` |
+| **Logical events, key matching, terminal protocol notifications, and OSC 52 targets** | `core/event/events.go`, `core/event/events_test.go`, `term/terminal.go`, `internal/term/terminal/terminal.go`, `term/backend/protocol.go`, `term/backend/event.go` |
 | **Public event dispatcher, listener target & propagation tests** | `core/event/dispatcher.go`, `core/event/target.go`, `core/event/dispatcher_test.go` |
-| **Host input normalization and semantic event synthesis** | `internal/term/engine/input.go`, `internal/event/input.go`, `internal/event/synthesizer.go` |
+| **Host input normalization and semantic event synthesis** | `internal/term/engine/input.go`, `internal/event/input.go`, `internal/event/synthesizer.go`, `internal/event/synthesizer_test.go` |
 | **Focus manager & tab navigation** | `internal/focus/focus.go` |
 | **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |
 | **Imperative per-frame cursor API** | `internal/term/terminal/terminal.go`, `internal/term/engine/terminal.go` |
 | **Cursor from IFC fragment** | `internal/term/cursor/from_text_fragment.go` |
 | **TextHitTester contract, proportional and cell hit testing** | `internal/layout/shaper.go`, `internal/term/cursor/from_text_fragment.go`, `internal/term/cursor/offset_at_point.go`, `internal/term/cursor/offset_at_point_test.go`, `internal/term/engine/view.go`, `internal/term/engine/cursor.go` |
 | **Editor buffer (text model)** | `internal/text/buffer.go` |
+| **Document overlay registry and z-index ordering** | `internal/dom/document.go`, `internal/dom/document_test.go` |
 | **Overlay configuration, render object, and positioning** | `term/element/overlay.go`, `internal/term/engine/engine.go`, `internal/term/engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `term/element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `core/log/logger.go` |
@@ -168,7 +182,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Browser canvas backend, dirty-cell renderer and input** | `term/backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `term/backend/wasm/`) |
 | **UV terminal backend, custom session streams and PTY resize hooks** | `term/backend/uv/backend.go`, `term/backend/uv/console.go`, `term/backend/uv/console_unix.go`, `term/backend/uv/console_other.go`, `term/backend/uv/caps.go` |
 | **Mock backend (for tests)** | `term/backend/mock/mock.go` |
-| **Form control labels and activation** | `term/element/label.go`, `term/element/label_test.go`, `term/label_test.go` |
+| **Form control labels and activation** | `term/element/label.go`, `term/element/label_test.go`, `tests/integration/term/label_test.go` |
 | **Element base & fluent API** | `term/element/element.go` |
 | **Shared text-control mechanics** | `internal/text/controller.go`, `internal/text/controller_test.go`, `internal/text/view.go`, `term/element/text_control.go` (ADR-013) |
 | **`<input>` element** | `term/element/input.go` |
@@ -187,12 +201,13 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **DevTools browser launch and cancellation** | `devtools/browser.go`, `devtools/browser_unix.go`, `devtools/browser_nonunix.go` |
 | **DevTools web inspector UI** | `devtools/ui/src/app.tsx`, `devtools/ui/src/app.css`, `devtools/ui/src/components/` (DOM and fragment trees, selected geometry, profiler), `devtools/ui/tests/browser-regressions.mjs` |
 | **Headless test environment, text queries & screen assertions** | `term/termtest/testenv.go`, `term/termtest/queries.go`, `term/termtest/assertions.go`, `term/termtest/screen_assertions.go` |
+| **Terminal selection interaction integration tests** | `tests/integration/term/selection_interaction_test.go` |
 | **Kitex component test harness (`kitextest.Render`)** | `term/termtest/components.go`, `kitex/kitextest/host.go` |
 | **Kitex DevTools mini-plugin (`kitexdt`)** | `kitex/kitexdt/bridge.go`, `kitex/kitexdt/plugin.js`, `kitex/devtools.go` |
-| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `term/host.go`, `kitex/reconciler.go`, `kitex/root_test.go`, `term/root_test.go` |
-| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `kitex/error_boundary_test.go`, `term/error_boundary_test.go` |
-| **VDOM primitive wrappers & API** | `kitex/node.go`, `term/elements.go`, `term/props_gen.go`, `internal/term/genprops/main.go`, `kitex/component.go`, `internal/term/vdom/listeners.go`, `internal/term/vdom/elements.go`, `internal/term/vdom/host.go` |
-| **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `kitex/hooks.go`, `term/hooks.go` |
+| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `term/host.go`, `kitex/reconciler.go`, `kitex/root_test.go`, `tests/integration/term/root_test.go`, `tests/integration/term/reconciler_test.go`, `tests/integration/term/scheduler_lifecycle_test.go` |
+| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `kitex/error_boundary_test.go`, `tests/integration/term/error_boundary_test.go` |
+| **VDOM primitive wrappers & API** | `kitex/node.go`, `term/elements.go`, `term/props_gen.go`, `term/props_gen_test.go`, `term/tags.go`, `term/tags_test.go`, `internal/term/genprops/main.go`, `kitex/component.go`, `internal/term/vdom/listeners.go`, `internal/term/vdom/elements.go`, `internal/term/vdom/host.go` |
+| **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `kitex/hooks.go`, `term/hooks.go`, `term/hooks_test.go`, `tests/integration/term/hooks_test.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `kitex/context.go`, `kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `kitex/memo.go`, `kitex/component.go` |
 | **Controlled forms** | `form/form.go`, `form/form_test.go` |
@@ -214,7 +229,8 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
 | **OS-native multi-MIME clipboard provider** | `platform/clipboard/clipboard.go` |
 | **Story registry, controls and terminal viewer** | `x/stage/registry.go`, `x/stage/context.go`, `x/stage/term/ui.go`, `x/stage/term/stage.go` |
-| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `term/elements_integration_test.go`, `term/props_integration_test.go`, `flight/stack_test.go` |
+| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `flight/stack_test.go` |
+| **Terminal element and props integration tests** | `tests/integration/term/elements_integration_test.go`, `tests/integration/term/props_integration_test.go`, `tests/integration/term/form_test.go` |
 | **Full TUI frame allocation benchmark** | `term/engine_bench_test.go` |
 
 ## 📋 Task Workflow
@@ -263,6 +279,18 @@ This makes it immediately clear which source files are relevant without reading 
 This source map summarises the repository packages, their responsibilities, and key files.
 
 ### Packages
+
+- **`internal/gpu`** — GPU scenes, atlas and driver.
+- **`desktop`** — Desktop facade and Kitex tags; `desktop/run.go` owns native window and engine lifetimes.
+- **`internal/desktop/platform`** — Native window contract and OS selection; `internal/desktop/platform/cocoa` implements the macOS event loop.
+- **`internal/darwin/foundation`** — Objective-C object lifetimes, strings, dates, errors, and native geometry.
+- **`internal/darwin/mtl`** — Typed Metal devices, resources, command encoding, and presentation layers.
+- **`internal/darwin/appkit`** — Typed native windows, views, menus, cursors, and events for Cocoa.
+- **`internal/gpu/metal`** — Metal layer and offscreen rendering, atlas uploads, and RGBA readback.
+- **`desktop/element`** — Imperative desktop widgets.
+- **`desktop/style`** — Desktop style values.
+- **`desktop/desktoptest`** — Headless desktop testing.
+- **`internal/desktop`** — Desktop frame pipeline and typography.
 
 `kitex`, `core`, `wind`, `kites`, `flight`, and `form` are port-neutral. `platform/clipboard` supplies native clipboard access; `trail` builds on `term` for inline CLIs. Only experimental Stage packages live under `x/`. `term` owns the runtime facade, typed props, tags, and terminal hooks. `internal/term/engine` runs frames; `internal/term/vdom` adapts Kitex to the DOM. `x/stage/term` is the terminal viewer for the port-neutral story registry. `devtools` exposes the inspector protocol; `internal` contains shared engine implementation.
 
