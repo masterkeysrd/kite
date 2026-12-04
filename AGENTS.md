@@ -93,7 +93,7 @@ This document provides guidelines and architectural context for AI assistants an
 16. **Kitex Component Model & Reconciler Threading Model:**
     *   Functional components use only two constructors: `FC[P]` returning `Component[P]` and `FCC[P]` returning `Container[P]` (with `NoProps = struct{}` for zero-prop components). Call `comp()` / `cont(children...)` for zero-value `P` and `comp.Props(p)` / `cont.Props(p, children...)` for explicit props. Hot paths are reflection-free: `keyFn` (byte-offset read) and `isSafelyComparable` (`any(old) == any(new)`) are precomputed once at registration time, `PassedChildren` are passed directly without struct injection (and bypass memoization when non-empty), and `refCarrier` replaces `getRefSetter` reflection.
     *   Components are flagged dirty from arbitrary goroutines (promise callbacks, stream iterators, timers), so all global reconciler state must be mutex- or atomic-guarded. Never assume a `MarkDirty` call runs on the main thread.
-    *   `renderMutex` serializes whole-tree work (`Render`, dirty flushes). `flushMu` guards the dirty queue and the `flushing` guard. Keep them separate so a worker goroutine can queue work while the main thread renders.
+    *   `renderMutex` serializes whole-tree work (`Render`, dirty flushes). Each root’s `flushMu` guards its dirty queue, scheduling flag, and flush depth. Keep them separate so a worker goroutine can queue work while the main thread renders.
     *   The flush guard must be cleared **inside** the critical section that proves the dirty queue is empty (`finishFlush`). Clearing it after unlocking lets a concurrent `MarkDirty` observe an in-progress flush, skip scheduling, and have its update dropped.
     *   `ClearDirty` must run **before** `ReRender`. Clearing afterwards erases any flag raised by a worker during the render and silently loses that update.
     *   Per-component mutable state reachable from callbacks (`ComponentNode.dirty`, `hookState.value`, `componentRef.node`) is individually guarded. Do not widen the surface by caching those values in unsynchronized locals shared across goroutines.
@@ -112,13 +112,13 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Element scroll state (Scroll/ScrollTo/ScrollBy)** | `internal/dom/scroll_controller.go` (ADR-012) |
 | **`outer` back-pointer / identity (ADR-0036)** | `internal/dom/outer.go` |
 | **Style Optional[T] wrapper** | `style/optional.go` |
-| **Preferred color scheme detection, media queries & repaint regression** | `backend/uv/caps.go`, `backend/wasm/services_js.go`, `backend/wasm/color_scheme_js_test.go`, `style/style.go`, `style/media_context_test.go`, `tests/regressions/color_scheme_test.go` |
+| **Preferred color scheme detection, media queries & repaint regression** | `backend/uv/caps.go`, `backend/wasm/services_js.go`, `backend/wasm/color_scheme_js_test.go`, `style/style.go`, `tests/regressions/color_scheme_test.go` |
 | **Style property declarations & pseudo-states** | `style/style.go`, `style/color.go` |
 | **Computed style (post-resolver values)** | `style/computed.go` |
 | **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |
 | **Border fluent API & metadata** | `style/border.go` |
 | **Grid style properties and aliases** | `style/grid.go` |
-| **Subprocess suspension and TTY hand-off** | `engine/terminal.go`, `engine/exec_test.go`, `backend/uv/backend.go`, `backend/uv/console.go`, `backend/uv/console_{unix,windows,other}.go` |
+| **Subprocess suspension and TTY hand-off** | `engine/terminal.go`, `engine/exec_test.go`, `backend/uv/backend.go`, `backend/uv/console.go`, `backend/uv/console_unix.go`, `backend/uv/console_windows.go`, `backend/uv/console_other.go` |
 | **Terminal host context, frame requests, and clipboard configuration** | `terminal/terminal.go`, `engine/terminal.go`, `engine/engine.go` |
 | **Render object interfaces & dirty flags** | `internal/render/object.go`, `internal/render/dirty.go` |
 | **Render box / text nodes** | `internal/render/box.go`, `internal/render/text.go` |
@@ -152,7 +152,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
 | **Engine frame loop** | `engine/engine.go` |
-| **Animation scheduling, tweens and element styles** | `engine/animation_test.go`, `animation/animation.go`, `animation/play.go`, `animation/style.go`, `animation/style_test.go`, `element/animate.go`, `element/animate_test.go` |
+| **Animation scheduling, tweens and element styles** | `engine/animation_test.go`, `animation/animation.go`, `animation/play.go`, `style/interpolate.go`, `style/interpolate_test.go`, `element/animate.go`, `element/animate_test.go` |
 | **Selection-based cursor resolution and per-frame overrides** | `engine/cursor.go` |
 | **Scheduler (Background, Spawn & Tasks)** | `engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `promise/promise.go` |
@@ -171,7 +171,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **List elements (ul/ol/li)** | `element/list.go` |
 | **Table elements (table/tr/td/…)** | `element/table.go` |
 | **Text element** | `element/text.go` |
-| **Text shaping (grapheme clusters)** | `internal/layout/text/shape.go`, `internal/layout/text/cluster.go` |
+| **Text shaping (grapheme clusters)** | `internal/layout/shaper.go`, `internal/tui/text/shape.go`, `internal/tui/text/shaper.go`, `internal/tui/metrics.go` |
 | **Key codes, `BaseCode`, & modifiers** | `key/key.go`, `key/mod.go` |
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
@@ -179,14 +179,15 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **DevTools browser launch and cancellation** | `devtools/browser.go`, `devtools/browser_unix.go`, `devtools/browser_nonunix.go` |
 | **DevTools web inspector UI** | `devtools/ui/src/app.tsx`, `devtools/ui/src/app.css`, `devtools/ui/src/components/` (DOM and fragment trees, selected geometry, profiler), `devtools/ui/tests/browser-regressions.mjs` |
 | **Headless test environment, text queries & screen assertions** | `testenv/testenv.go`, `testenv/queries.go`, `testenv/assertions.go`, `testenv/screen_assertions.go` |
-| **Kitex component test harness (`kitextest.Render`)** | `extras/kitex/kitextest/kitextest.go` |
+| **Kitex component test harness (`kitextest.Render`)** | `extras/kitex/kitextest/kitextest.go`, `extras/kitex/kitextest/host.go` |
 | **Kitex DevTools mini-plugin (`kitexdt`)** | `extras/kitex/kitexdt/bridge.go`, `extras/kitex/kitexdt/plugin.js`, `extras/kitex/devtools.go` |
-| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `extras/kitex/root.go`, `extras/kitex/reconciler.go`, `extras/kitex/root_test.go` |
+| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `extras/kitex/host.go`, `extras/kitex/root.go`, `extras/kitex/reconciler.go`, `extras/kitex/root_test.go` |
 | **Kitex subtree panic recovery and retry** | `extras/kitex/error_boundary.go`, `extras/kitex/error_boundary_test.go` |
 | **VDOM primitive wrappers & API** | `extras/kitex/node.go`, `extras/kitex/elements.go`, `extras/kitex/props_gen.go`, `extras/kitex/internal/genprops/main.go`, `extras/kitex/component.go`, `extras/kitex/listeners.go`, `extras/kitex/form.go` |
 | **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `extras/kitex/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `extras/kitex/context.go`, `extras/kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `extras/kitex/memo.go`, `extras/kitex/component.go` |
+| **Controlled forms** | `extras/form/form.go`, `extras/form/form_test.go` |
 | **Global state store & subscriber API** | `extras/kites/store.go`, `extras/kites/subscribe.go`, `extras/kites/devtools.go` |
 | **Kites global state integration hooks & context** | `extras/kites/hooks.go`, `extras/kites/context.go` |
 | **Kites DevTools mini-plugin (`kitesdt`)** | `extras/kites/kitesdt/bridge.go`, `extras/kites/kitesdt/plugin.js` |
@@ -200,7 +201,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Wind mutation hook and optimistic lifecycle (`UseMutation`, `OnMutate`, `OnSettled`)** | `extras/wind/mutation.go` |
 | **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `engine/engine.go`, `engine/pipeline.go`, `internal/render/view.go`, `backend/backend.go`, `backend/uv/backend.go` |
 | **Trail inline CLI runtime & `<Static>` component** | `extras/trail/trail.go`, `extras/trail/components.go`, `extras/trail/hooks.go` |
-| **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/learn_demos.go`, `website/wasm/doc_demos.go`, `website/wasm/doc_core.go`, `website/wasm/doc_components.go`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |
+| **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/demos/`, `website/wasm/demo/registry.go`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |
 | **Docs header, section tabs and scoped sidebar** | `website/src/components/Header.astro`, `website/src/components/Sidebar.astro`, `website/src/components/SectionTabs.astro`, `website/src/lib/sections.ts`, `website/src/routeMiddleware.ts` |
 | **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
 | **OS-native multi-MIME clipboard provider** | `extras/clipboard/clipboard.go` |
@@ -219,7 +220,7 @@ At the **end** of every task the agent must:
     *   Avoid using manual `NewBox(doc)` or `AppendChild` calls unless you are implementing a new custom element type or low-level DOM logic.
     *   Leverage variadic children and automatic string boxing for concise UI code.
 2.  **Continuous Documentation Maintenance:**
-    *   **Always** keep `README.md` and `AGENT.md` up-to-date. If you introduce new packages, modify core architectural patterns, or change significant dependencies, you must update these files to reflect the new state of the project.
+    *   **Always** keep `README.md` and `AGENTS.md` up-to-date. If you introduce new packages, modify core architectural patterns, or change significant dependencies, you must update these files to reflect the new state of the project.
 3.  **Modern Go Features:** 
     *   Utilize Go 1.24+ standard library features.
     *   Use iterators (`iter.Seq[T]`) for traversing collections, such as `Node.Children()`.
@@ -248,7 +249,7 @@ This makes it immediately clear which source files are relevant without reading 
 
 ## Source Map
 
-This source map summarises the repository packages, their responsibilities, and key files. It is generated from the repository scan and mirrors `SOURCE_MAP.md`.
+This source map summarises the repository packages, their responsibilities, and key files.
 
 ### Packages
 
@@ -272,9 +273,13 @@ This source map summarises the repository packages, their responsibilities, and 
     - Description: Unicode-aware gap buffer for editing text. (See `internal/text/doc.go`)
     - Key file: `internal/text/buffer.go`
 
-- **internal/layout/text** — Path: `internal/layout/text/`
-    - Description: Grapheme segmentation, shaping, cell widths, and line-break classification. (See `internal/layout/text/doc.go`)
-    - Key files: `internal/layout/text/cluster.go`, `internal/layout/text/shaper.go`, `internal/layout/text/shape.go`
+- **internal/tui/text** — Path: `internal/tui/text/`
+    - Description: Grapheme segmentation, shaping, cell widths, and line-break classification. (See `internal/tui/text/doc.go`)
+    - Key files: `internal/layout/shaper.go`, `internal/tui/metrics.go`, `internal/tui/text/shaper.go`, `internal/tui/text/shape.go`
+
+- **extras/kitex** — Host abstraction and per-root scheduling: `extras/kitex/host.go`, `extras/kitex/root.go`, `extras/kitex/reconciler.go`.
+
+- **style** — Style values and interpolation: `style/style.go`, `style/interpolate.go`.
 
 - **extras/trail** — Path: `extras/trail/`
     - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. (See `extras/trail/doc.go`)
