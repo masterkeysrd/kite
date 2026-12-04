@@ -28,6 +28,15 @@ func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem, opti
 	}
 	record.rasterMu.Lock()
 	defer record.rasterMu.Unlock()
+	if hinted := record.hintedFont(); hinted != nil {
+		if bitmap, ok := hinted.rasterize(glyphID, ppem, subpixelX); ok {
+			return bitmap, true
+		}
+	}
+	return record.rasterizeOutline(glyphID, ppem, opticalSize, subpixelX)
+}
+
+func (record *fontRecord) rasterizeOutline(glyphID uint16, ppem, opticalSize, subpixelX float32) (GlyphBitmap, bool) {
 	if record.rasterFace == nil || record.rasterSize != opticalSize {
 		record.rasterFace = record.newFace(opticalSize)
 		record.rasterSize = opticalSize
@@ -47,35 +56,42 @@ func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem, opti
 			minY, maxY = min(minY, point.Y), max(maxY, point.Y)
 		}
 	}
-	left := int(math.Floor(float64(minX*scale+subpixelX))) - 1
-	top := int(math.Floor(float64(-maxY*scale))) - 1
-	width := int(math.Ceil(float64(maxX*scale+subpixelX))) + 1 - left
-	height := int(math.Ceil(float64(-minY*scale))) + 1 - top
+	return rasterGlyphMask(minX*scale, minY*scale, maxX*scale, maxY*scale, subpixelX,
+		func(raster *vector.Rasterizer, left, top float32) {
+			pixel := func(point font.SegmentPoint) (float32, float32) {
+				return point.X*scale + subpixelX - left, -point.Y*scale - top
+			}
+			for _, segment := range outline.Segments {
+				x, y := pixel(segment.Args[0])
+				switch segment.Op {
+				case ot.SegmentOpMoveTo:
+					raster.ClosePath()
+					raster.MoveTo(x, y)
+				case ot.SegmentOpLineTo:
+					raster.LineTo(x, y)
+				case ot.SegmentOpQuadTo:
+					x1, y1 := pixel(segment.Args[1])
+					raster.QuadTo(x, y, x1, y1)
+				case ot.SegmentOpCubeTo:
+					x1, y1 := pixel(segment.Args[1])
+					x2, y2 := pixel(segment.Args[2])
+					raster.CubeTo(x, y, x1, y1, x2, y2)
+				}
+			}
+			raster.ClosePath()
+		})
+}
+
+func rasterGlyphMask(minX, minY, maxX, maxY, subpixelX float32, draw func(*vector.Rasterizer, float32, float32)) (GlyphBitmap, bool) {
+	left := int(math.Floor(float64(minX+subpixelX))) - 1
+	top := int(math.Floor(float64(-maxY))) - 1
+	width := int(math.Ceil(float64(maxX+subpixelX))) + 1 - left
+	height := int(math.Ceil(float64(-minY))) + 1 - top
 	if width <= 0 || height <= 0 || int64(width)*int64(height) > 16<<20 {
 		return GlyphBitmap{}, false
 	}
 	raster := vector.NewRasterizer(width, height)
-	pixel := func(point font.SegmentPoint) (float32, float32) {
-		return point.X*scale + subpixelX - float32(left), -point.Y*scale - float32(top)
-	}
-	for _, segment := range outline.Segments {
-		x, y := pixel(segment.Args[0])
-		switch segment.Op {
-		case ot.SegmentOpMoveTo:
-			raster.ClosePath()
-			raster.MoveTo(x, y)
-		case ot.SegmentOpLineTo:
-			raster.LineTo(x, y)
-		case ot.SegmentOpQuadTo:
-			x1, y1 := pixel(segment.Args[1])
-			raster.QuadTo(x, y, x1, y1)
-		case ot.SegmentOpCubeTo:
-			x1, y1 := pixel(segment.Args[1])
-			x2, y2 := pixel(segment.Args[2])
-			raster.CubeTo(x, y, x1, y1, x2, y2)
-		}
-	}
-	raster.ClosePath()
+	draw(raster, float32(left), float32(top))
 	mask := image.NewAlpha(image.Rect(0, 0, width, height))
 	raster.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
 	return GlyphBitmap{

@@ -21,11 +21,39 @@ import (
 
 type FontID uint32
 
+type fontSource struct {
+	font      *font.Font
+	loadHints func() *hintedFont
+}
+
+func (source fontSource) hintedFont() *hintedFont {
+	if source.loadHints == nil {
+		return nil
+	}
+	return source.loadHints()
+}
+
+func readFontSource(loader *ot.Loader, data []byte) (fontSource, error) {
+	parsed, err := font.NewFont(loader)
+	if err != nil {
+		return fontSource{}, err
+	}
+	return fontSource{font: parsed, loadHints: hintSource(loader, data)}, nil
+}
+
+func readSingleFont(data []byte) (fontSource, error) {
+	loader, err := ot.NewLoader(bytes.NewReader(data))
+	if err != nil {
+		return fontSource{}, err
+	}
+	return readFontSource(loader, data)
+}
+
 type fontRecord struct {
+	fontSource
 	id         FontID
 	weight     style.FontWeight
 	italic     bool
-	font       *font.Font
 	weights    map[style.FontWeight]*fontRecord
 	rasterMu   sync.Mutex
 	rasterFace *font.Face
@@ -45,12 +73,13 @@ func RegistryVersion(r *FontRegistry) uint64 {
 	return r.version.Load()
 }
 
-func NewFontRegistry() *FontRegistry {
-	registry := &FontRegistry{
-		families: make(map[string][]*fontRecord),
-		builtins: make(map[string][]*fontRecord),
-		aliases:  make(map[string]string),
-	}
+type builtinFont struct {
+	family string
+	source fontSource
+}
+
+var builtinFonts = sync.OnceValue(func() []builtinFont {
+	var sources []builtinFont
 	for _, builtin := range []struct {
 		family string
 		data   []byte
@@ -61,15 +90,28 @@ func NewFontRegistry() *FontRegistry {
 		{"sans-serif", gobolditalic.TTF},
 		{"monospace", gomono.TTF},
 	} {
-		face, err := font.ParseTTF(bytes.NewReader(builtin.data))
+		source, err := readSingleFont(builtin.data)
 		if err != nil {
 			panic(err)
 		}
-		description := face.Describe()
+		sources = append(sources, builtinFont{builtin.family, source})
+	}
+	return sources
+})
+
+func NewFontRegistry() *FontRegistry {
+	registry := &FontRegistry{
+		families: make(map[string][]*fontRecord),
+		builtins: make(map[string][]*fontRecord),
+		aliases:  make(map[string]string),
+	}
+	for _, builtin := range builtinFonts() {
+		description := builtin.source.font.Describe()
 		name := strings.ToLower(description.Family)
 		registry.aliases[name] = builtin.family
 		registry.aliases[name+" regular"] = builtin.family
-		record := registry.addFace(face, style.FontWeight(description.Aspect.Weight), description.Aspect.Style == font.StyleItalic)
+		record := registry.addFace(builtin.source,
+			style.FontWeight(description.Aspect.Weight), description.Aspect.Style == font.StyleItalic)
 		registry.builtins[builtin.family] = append(registry.builtins[builtin.family], record)
 	}
 	return registry
@@ -103,14 +145,14 @@ func (r *FontRegistry) canonicalFamily(name string) string {
 }
 
 func (r *FontRegistry) RegisterTTF(family string, weight style.FontWeight, italic bool, ttf []byte) (FontID, error) {
-	face, err := font.ParseTTF(bytes.NewReader(bytes.Clone(ttf)))
+	source, err := readSingleFont(bytes.Clone(ttf))
 	if err != nil {
 		return 0, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name := r.canonicalFamily(family)
-	record := r.addFace(face, weight, italic)
+	record := r.addFace(source, weight, italic)
 	r.families[name] = append(r.families[name], record)
 	r.version.Add(1)
 	return record.id, nil
@@ -128,25 +170,34 @@ func hasOutline(face *font.Face) bool {
 }
 
 func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error) {
-	faces, err := font.ParseTTC(bytes.NewReader(bytes.Clone(data)))
+	data = bytes.Clone(data)
+	loaders, err := ot.NewLoaders(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
+	var sources []fontSource
+	for _, loader := range loaders {
+		source, err := readFontSource(loader, data)
+		if err != nil {
+			return nil, err
+		}
+		if hasOutline(font.NewFace(source.font)) {
+			sources = append(sources, source)
+		}
+	}
+	if len(sources) == 0 {
+		return nil, errors.New("font has no rasterizable outlines")
+	}
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name := r.canonicalFamily(family)
-	var ids []FontID
-	for _, face := range faces {
-		if !hasOutline(face) {
-			continue
-		}
-		aspect := face.Describe().Aspect
-		record := r.addFace(face, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic)
+	ids := make([]FontID, 0, len(sources))
+	for _, source := range sources {
+		aspect := source.font.Describe().Aspect
+		record := r.addFace(source, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic)
 		r.families[name] = append(r.families[name], record)
 		ids = append(ids, record.id)
-	}
-	if len(ids) == 0 {
-		return nil, errors.New("font has no rasterizable outlines")
 	}
 	r.version.Add(1)
 	return ids, nil
@@ -164,12 +215,13 @@ func (record *fontRecord) newFace(opticalSize float32) *font.Face {
 	return face
 }
 
-func (r *FontRegistry) addFace(face *font.Face, weight style.FontWeight, italic bool) *fontRecord {
+func (r *FontRegistry) addFace(source fontSource, weight style.FontWeight, italic bool) *fontRecord {
+	face := font.NewFace(source.font)
 	record := &fontRecord{
-		id:     FontID(len(r.records) + 1),
-		weight: weight,
-		italic: italic,
-		font:   face.Font,
+		id:         FontID(len(r.records) + 1),
+		weight:     weight,
+		italic:     italic,
+		fontSource: source,
 	}
 	face.SetVariations([]font.Variation{{Tag: weightTag, Value: 1}})
 	light := slices.Clone(face.Coords())
@@ -219,10 +271,10 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 		return instance
 	}
 	instance := &fontRecord{
-		id:     FontID(len(r.records) + 1),
-		font:   best.font,
-		weight: weight,
-		italic: best.italic,
+		id:         FontID(len(r.records) + 1),
+		fontSource: best.fontSource,
+		weight:     weight,
+		italic:     best.italic,
 	}
 	best.weights[weight] = instance
 	r.records = append(r.records, instance)
