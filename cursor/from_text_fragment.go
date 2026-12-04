@@ -52,79 +52,59 @@ func FromTextFragment(root *layout.Fragment, byteOffset int) (x, y int, ok bool)
 	return int(cx), int(cy), ok
 }
 
-func TextPosition(root *layout.Fragment, byteOffset int) (x, y layout.Unit, ok bool) {
-	if root == nil {
+type FragmentHitTester struct{}
+
+var _ layout.TextHitTester = FragmentHitTester{}
+
+func TextPosition(root *layout.Fragment, byteOffset int) (layout.Unit, layout.Unit, bool) {
+	return FragmentHitTester{}.PositionForOffset(root, byteOffset)
+}
+
+func (tester FragmentHitTester) PositionForOffset(root *layout.Fragment, byteOffset int) (x, y layout.Unit, ok bool) {
+	if root == nil || byteOffset < 0 {
 		return 0, 0, false
 	}
-
-	// byteOffset must be non-negative.
-	if byteOffset < 0 {
-		return 0, 0, false
-	}
-
-	if len(root.Children) == 0 && len(root.Text) > 0 {
-		cx := resolveX(root, byteOffset)
-		return cx, 0, true
-	}
-
 	if len(root.Children) == 0 {
-		// Empty fragment: offset 0 is at (0,0) if the fragment has height
-		// (e.g. an empty line box).
-		if byteOffset == 0 && root.Size.Height > 0 {
-			return 0, 0, true
+		if len(root.Text) == 0 {
+			return 0, 0, byteOffset == 0 && root.Size.Height > 0
+		}
+		for _, cluster := range root.Text {
+			if byteOffset <= 0 {
+				return x, 0, true
+			}
+			x += max(0, cluster.Advance)
+			byteOffset -= len(cluster.Bytes)
+		}
+		if byteOffset <= 0 {
+			return x, 0, true
 		}
 		return 0, 0, false
 	}
-
-	runningBytes := 0 // total bytes seen across all children so far
-
-	for _, childLink := range root.Children {
-		child := childLink.Fragment
-
-		// Skip synthesized text fragments (like list markers) that do not
-		// participate in the logical byte-offset model.
-		if isSynthesizedAdornment(child) {
+	var last layout.FragmentLink
+	var lastBytes int
+	for _, child := range root.Children {
+		if child.Fragment == nil || isSynthesizedAdornment(child.Fragment) {
 			continue
 		}
-
-		childBytes := countLineBytes(child)
-		childStart := runningBytes
-		childEnd := runningBytes + childBytes
-
-		// Does this child enclose byteOffset?
-		if byteOffset < childEnd {
-			// Found the matching child.
-			if len(child.Text) > 0 && len(child.Children) == 0 {
-				// Leaf text fragment. Resolve x.
-				cx := resolveX(child, byteOffset-childStart)
-				return childLink.Offset.X + cx, childLink.Offset.Y, true
-			}
-			// Recursive call for containers or line boxes.
-			cx, cy, ok := TextPosition(child, byteOffset-childStart)
-			if ok {
-				return childLink.Offset.X + cx, childLink.Offset.Y + cy, true
-			}
+		length := countLineBytes(child.Fragment)
+		if byteOffset < length {
+			return tester.positionInChild(child, byteOffset)
 		}
-
-		runningBytes = childEnd
+		byteOffset -= length
+		last, lastBytes = child, length
 	}
-
-	// Trailing offset case: if byteOffset is exactly at the end of the root,
-	// return the end of the last child.
-	if byteOffset == runningBytes && len(root.Children) > 0 {
-		last := root.Children[len(root.Children)-1]
-		if len(last.Fragment.Text) > 0 && len(last.Fragment.Children) == 0 {
-			cx := resolveX(last.Fragment, countLineBytes(last.Fragment))
-			return last.Offset.X + cx, last.Offset.Y, true
-		}
-		cx, cy, ok := TextPosition(last.Fragment, countLineBytes(last.Fragment))
-		if ok {
-			return last.Offset.X + cx, last.Offset.Y + cy, true
-		}
+	if byteOffset == 0 && last.Fragment != nil {
+		return tester.positionInChild(last, lastBytes)
 	}
-
-	// byteOffset exceeds the total byte count.
 	return 0, 0, false
+}
+
+func (tester FragmentHitTester) positionInChild(child layout.FragmentLink, offset int) (layout.Unit, layout.Unit, bool) {
+	x, y, ok := tester.PositionForOffset(child.Fragment, offset)
+	if !ok {
+		return 0, 0, false
+	}
+	return child.Offset.X + x, child.Offset.Y + y, true
 }
 
 // countLineBytes returns the total number of UTF-8 bytes contained in all text
@@ -153,73 +133,4 @@ func countLineBytes(lineBox *layout.Fragment) int {
 
 func isSynthesizedAdornment(f *layout.Fragment) bool {
 	return f.Node == nil && f.ParentNode != nil && len(f.Text) > 0
-}
-
-// resolveX computes the terminal-cell column for a byte offset that is relative
-// to the start of lineBox.
-//
-// The function walks child fragments of lineBox in order:
-//   - Text fragments: accumulate cell widths cluster-by-cluster until the
-//     target byte is reached.
-//   - Atomic-inline fragments (no Text): their full Size.Width is added to the
-//     cell cursor since they occupy visual space but contain no bytes.
-func resolveX(lineBox *layout.Fragment, relOffset int) layout.Unit {
-	if lineBox == nil {
-		return 0
-	}
-	bytesSeen := 0
-
-	if len(lineBox.Text) > 0 {
-		var x layout.Unit
-		for _, c := range lineBox.Text {
-			if bytesSeen >= relOffset {
-				return x
-			}
-			bytesSeen += len(c.Bytes)
-			x += clusterWidth(c)
-		}
-		if bytesSeen >= relOffset {
-			return x
-		}
-	}
-
-	for _, childLink := range lineBox.Children {
-		child := childLink.Fragment
-
-		if len(child.Text) > 0 {
-			// Text fragment: walk cluster by cluster.
-			var xInChild layout.Unit
-			for _, c := range child.Text {
-				if bytesSeen >= relOffset {
-					return childLink.Offset.X + xInChild
-				}
-				bytesSeen += len(c.Bytes)
-				xInChild += clusterWidth(c)
-			}
-
-			// Check if target is exactly at the end of this text fragment.
-			if bytesSeen >= relOffset {
-				return childLink.Offset.X + xInChild
-			}
-		} else {
-			// Atomic inline: contributes 0 bytes. We continue to see if a
-			// subsequent text fragment or the trailing case handles this offset.
-			continue
-		}
-	}
-
-	// relOffset is past the end of all text fragments, or the line only
-	// contains atomic inlines — return trailing position of the last child.
-	if len(lineBox.Children) > 0 {
-		last := lineBox.Children[len(lineBox.Children)-1]
-		return last.Offset.X + last.Fragment.Size.Width
-	}
-
-	return 0
-}
-
-// clusterWidth returns the display cell width for a single text cluster,
-// clamped to a minimum of 0.
-func clusterWidth(c layout.ShapedCluster) layout.Unit {
-	return max(0, c.Advance)
 }

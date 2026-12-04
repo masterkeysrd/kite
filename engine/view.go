@@ -3,7 +3,6 @@ package engine
 import (
 	"slices"
 
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -106,8 +105,8 @@ func (p *domViewProxy) GetCaretPosition(n dom.Node, offset int) (geom.Point, boo
 	if frag == nil {
 		return geom.Point{}, false
 	}
-	x, y, ok := cursor.FromTextFragment(frag, offset)
-	return geom.Point{X: x, Y: y}, ok
+	x, y, ok := p.e.textHitTester.PositionForOffset(frag, offset)
+	return cellPoint(layout.Pt(x, y)), ok
 }
 
 func (p *domViewProxy) MoveCursorVertically(n dom.Node, offset int, delta int, x, y int) int {
@@ -121,23 +120,17 @@ func (p *domViewProxy) MoveCursorVertically(n dom.Node, offset int, delta int, x
 		return offset
 	}
 
-	targetY := y + delta
-	if delta < 0 {
-		if y <= 0 {
+	for i, line := range frag.Children {
+		if layout.Unit(y) < line.Offset.Y || layout.Unit(y) >= line.Offset.Y+line.Fragment.Size.Height {
+			continue
+		}
+		next := i + delta
+		if next < 0 || next >= len(frag.Children) {
 			return offset
 		}
-	} else {
-		// Find max Y
-		var maxY layout.Unit
-		for _, c := range frag.Children {
-			maxY = max(maxY, c.Offset.Y)
-		}
-		if y >= int(maxY) {
-			return offset
-		}
+		return p.e.textHitTester.OffsetAtPoint(frag, layout.Pt(layout.Unit(x), frag.Children[next].Offset.Y))
 	}
-
-	return cursor.ByteOffsetAtPoint(frag, x, targetY)
+	return offset
 }
 
 func (p *domViewProxy) ByteOffsetAtPoint(n dom.Node, x, y int) int {
@@ -150,7 +143,7 @@ func (p *domViewProxy) ByteOffsetAtPoint(n dom.Node, x, y int) int {
 	if frag == nil {
 		return 0
 	}
-	return cursor.ByteOffsetAtPoint(frag, x, y)
+	return p.e.textHitTester.OffsetAtPoint(frag, layout.Pt(layout.Unit(x), layout.Unit(y)))
 }
 
 func (p *domViewProxy) NodeAtPoint(x, y int) (dom.Node, int) {
@@ -166,7 +159,7 @@ func (p *domViewProxy) NodeAtPoint(x, y int) (dom.Node, int) {
 		if frag != nil {
 			bounds := layout.Rect{Origin: offset, Size: frag.Size}
 			if bounds.Contains(point) {
-				byteOffset := cursor.OffsetAtPosition(frag, point.X-offset.X, point.Y-offset.Y)
+				byteOffset := p.e.textHitTester.OffsetAtPoint(frag, layout.Pt(point.X-offset.X, point.Y-offset.Y))
 				ln := overlay.LogicalNode()
 				if ln != nil {
 					return p.e.document.FindNodeAtByteOffset(ln, byteOffset)
@@ -180,7 +173,7 @@ func (p *domViewProxy) NodeAtPoint(x, y int) (dom.Node, int) {
 		return nil, 0
 	}
 	offset := p.e.inlineRootOffset()
-	byteOffset := cursor.OffsetAtPosition(root, point.X-offset.X, point.Y-offset.Y)
+	byteOffset := p.e.textHitTester.OffsetAtPoint(root, layout.Pt(point.X-offset.X, point.Y-offset.Y))
 	return p.e.document.FindNodeAtByteOffset(p.e.document, byteOffset)
 }
 

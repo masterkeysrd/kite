@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/render"
@@ -103,7 +102,7 @@ func (e *Engine) resolveCursor() cursorRecord {
 		return cursorRecord{}
 	}
 
-	x, y, ok := cursor.TextPosition(box.Fragment(), offset)
+	x, y, ok := e.textHitTester.PositionForOffset(box.Fragment(), offset)
 	if !ok {
 		return cursorRecord{}
 	}

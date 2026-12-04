@@ -25,7 +25,7 @@ func textFrag(clusters []layout.ShapedCluster) *layout.Fragment {
 // atomicFrag builds an atomic-inline Fragment (no text) with an explicit width.
 func atomicFrag(width layout.Unit) *layout.Fragment {
 	return &layout.Fragment{
-		Size: layout.Sz(layout.Unit(int(width)), 1),
+		Size: layout.Sz(width, 1),
 	}
 }
 
@@ -35,14 +35,15 @@ func lineFrag(children ...*layout.Fragment) *layout.Fragment {
 	var offsetX layout.Unit
 	for i, c := range children {
 		links[i] = layout.FragmentLink{
-			Offset:   layout.Pt(layout.Unit(int(offsetX)), 0),
+			Offset:   layout.Pt(offsetX, 0),
 			Fragment: c,
 		}
 		offsetX += c.Size.Width
 	}
 	return &layout.Fragment{
-		Size:     layout.Sz(layout.Unit(int(offsetX)), 1),
-		Children: links,
+		IsLineBox: true,
+		Size:      layout.Sz(offsetX, 1),
+		Children:  links,
 	}
 }
 
@@ -52,13 +53,13 @@ func ifcRoot(lines ...*layout.Fragment) *layout.Fragment {
 	var offsetY layout.Unit
 	for i, l := range lines {
 		links[i] = layout.FragmentLink{
-			Offset:   layout.Pt(0, layout.Unit(int(offsetY))),
+			Offset:   layout.Pt(0, offsetY),
 			Fragment: l,
 		}
 		offsetY += l.Size.Height
 	}
 	return &layout.Fragment{
-		Size:     layout.Sz(80, layout.Unit(int(offsetY))),
+		Size:     layout.Sz(80, offsetY),
 		Children: links,
 	}
 }

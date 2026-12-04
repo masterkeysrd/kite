@@ -73,3 +73,8 @@ func runMetrics(run ShapedRun) (ascent, height Unit) {
 	height = max(run.Ascent+run.Descent, run.LineHeight)
 	return run.Ascent + (height-run.Ascent-run.Descent)/2, height
 }
+
+type TextHitTester interface {
+	PositionForOffset(root *Fragment, byteOffset int) (x, y Unit, ok bool)
+	OffsetAtPoint(root *Fragment, point Point) int
+}

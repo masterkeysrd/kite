@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/masterkeysrd/kite/cursor"
 	"image/color"
 	"log/slog"
 	"os"
@@ -169,6 +170,7 @@ type Engine struct {
 	dispatchPathBuf []event.EventTarget
 	scrollablesBuf  []event.Scrollable
 	paintCtx        paint.Context
+	textHitTester   layout.TextHitTester
 	layoutPathBuf   []layout.Node
 
 	profilerMu sync.RWMutex
@@ -267,6 +269,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		renderMap:       make(map[dom.Node]render.Object),
 		dispatchPathBuf: make([]event.EventTarget, 0, 32),
 		scrollablesBuf:  make([]event.Scrollable, 0, 32),
+		textHitTester:   cursor.FragmentHitTester{},
 		layoutPathBuf:   make([]layout.Node, 0, 32),
 	}
 

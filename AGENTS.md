@@ -146,7 +146,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |
 | **Imperative per-frame cursor API** | `terminal/terminal.go`, `engine/terminal.go` |
 | **Cursor from IFC fragment** | `cursor/from_text_fragment.go` |
-| **Cursor byte-offset hit-test** | `cursor/offset_at_point.go` |
+| **TextHitTester contract, proportional and cell hit testing** | `internal/layout/shaper.go`, `cursor/from_text_fragment.go`, `cursor/offset_at_point.go`, `cursor/offset_at_point_test.go`, `engine/view.go`, `engine/cursor.go` |
 | **Editor buffer (text model)** | `internal/text/buffer.go` |
 | **Overlay configuration, render object, and positioning** | `element/overlay.go`, `engine/engine.go`, `engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `element/dialog.go` |

@@ -11,6 +11,11 @@ func ByteOffsetAtPoint(root *layout.Fragment, targetX, targetY int) int {
 }
 
 func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
+	return FragmentHitTester{}.OffsetAtPoint(root, layout.Pt(targetX, targetY))
+}
+
+func (tester FragmentHitTester) OffsetAtPoint(root *layout.Fragment, point layout.Point) int {
+	targetX, targetY := point.X, point.Y
 	if root == nil {
 		return 0
 	}
@@ -45,7 +50,7 @@ func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 
 		// Skip synthesized text fragments (like list markers) that do not
 		// participate in the logical byte-offset model.
-		if isSynthesizedAdornment(lineBox) {
+		if lineBox == nil || isSynthesizedAdornment(lineBox) {
 			continue
 		}
 
@@ -53,12 +58,12 @@ func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 		childY := lineLink.Offset.Y - scrollY
 
 		// Does this child contain targetY?
-		if targetY >= childY && targetY < childY+lineBox.Size.Height {
+		if root.IsLineBox || (targetY >= childY && targetY < childY+lineBox.Size.Height) {
 			// This child is on the correct line.
 
 			// If targetX is within this child, or if it's the LAST child on this line,
 			// we recurse into it.
-			isLastOnLine := true
+			isLastOnLine := i+1 == len(root.Children) || !root.IsLineBox
 			if i+1 < len(root.Children) {
 				nextLink := root.Children[i+1]
 				nextY := nextLink.Offset.Y - scrollY
@@ -68,7 +73,7 @@ func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 			}
 
 			if targetX <= childX+lineBox.Size.Width || isLastOnLine {
-				return runningBytes + OffsetAtPosition(lineBox, targetX-childX, targetY-childY)
+				return runningBytes + tester.OffsetAtPoint(lineBox, layout.Pt(targetX-childX, targetY-childY))
 			}
 			// TargetX is past this child and there are more siblings on the same line.
 		} else if childY > targetY {
@@ -86,70 +91,18 @@ func OffsetAtPosition(root *layout.Fragment, targetX, targetY layout.Unit) int {
 	return runningBytes
 }
 
-func resolveXOffset(lineBox *layout.Fragment, targetX layout.Unit) int {
-	if lineBox == nil {
-		return 0
-	}
-	bytesSeen := 0
-
-	if len(lineBox.Text) > 0 {
-		var x layout.Unit
-		for _, c := range lineBox.Text {
-			if c.BreakClass == layout.BreakMandatory {
-				return bytesSeen
-			}
-			if x >= targetX {
-				return bytesSeen
-			}
-			cw := clusterWidth(c)
-			if cw > 0 && x+cw > targetX {
-				return bytesSeen
-			}
-			bytesSeen += len(c.Bytes)
-			x += cw
+func resolveXOffset(run *layout.Fragment, targetX layout.Unit) int {
+	var x layout.Unit
+	offset := 0
+	for _, cluster := range run.Text {
+		if cluster.BreakClass == layout.BreakMandatory || targetX <= x {
+			break
 		}
-		return bytesSeen
-	}
-
-	// If it has children but no text, it's likely a container.
-	// But resolveXOffset is specifically for lines (IFC).
-	// If it's called on a container, ByteOffsetAtPoint should have recursed.
-
-	for _, childLink := range lineBox.Children {
-		child := childLink.Fragment
-		childX := childLink.Offset.X // relative to lineBox
-		var xInChild layout.Unit
-
-		if len(child.Text) > 0 {
-			for _, c := range child.Text {
-				// Stop before the mandatory break character (e.g. \n) because its
-				// logical position is on this line, but its visual position
-				// is effectively "after" the line. Offset-wise, the byte
-				// after \n belongs to the next line.
-				if c.BreakClass == layout.BreakMandatory {
-					return bytesSeen
-				}
-
-				// If we are already at or past the target visual column, return
-				// the bytes accumulated so far.
-				if childX+xInChild >= targetX {
-					return bytesSeen
-				}
-
-				cw := clusterWidth(c)
-				// If adding this cluster would take us past targetX, stop here.
-				if cw > 0 && childX+xInChild+cw > targetX {
-					return bytesSeen
-				}
-				bytesSeen += len(c.Bytes)
-				xInChild += cw
-			}
-		} else {
-			// Atomic inline: check if we should stop before or after it.
-			if childX+child.Size.Width > targetX {
-				return bytesSeen
-			}
+		x += max(0, cluster.Advance)
+		if targetX < x {
+			break
 		}
+		offset += len(cluster.Bytes)
 	}
-	return bytesSeen
+	return offset
 }
