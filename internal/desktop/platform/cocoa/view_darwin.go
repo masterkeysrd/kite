@@ -219,7 +219,19 @@ func (w *Window) nativeCursor() appkit.Cursor {
 }
 
 func (w *Window) SetCursor(cursor style.CursorShape) {
+	w.setCursor(cursor, w.applyCursor)
+}
+
+func (w *Window) setCursor(cursor style.CursorShape, apply func()) {
+	if w.cursorSet && w.cursor == cursor {
+		return
+	}
 	w.cursor = cursor
+	w.cursorSet = true
+	apply()
+}
+
+func (w *Window) applyCursor() {
 	w.native.InvalidateCursorRects(w.view)
 	w.nativeCursor().Set()
 }

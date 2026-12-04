@@ -8,10 +8,39 @@ import (
 
 	"github.com/ebitengine/purego/objc"
 
+	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 )
+
+func TestSetCursorNativeUpdates(t *testing.T) {
+	var first, second Window
+	for _, step := range []struct {
+		window *Window
+		shape  style.CursorShape
+		calls  int
+	}{
+		{&first, style.CursorDefault, 1},
+		{&first, style.CursorDefault, 0},
+		{&first, style.CursorPointer, 1},
+		{&first, style.CursorPointer, 0},
+		{&first, style.CursorText, 1},
+		{&first, style.CursorDefault, 1},
+		{&second, style.CursorDefault, 1},
+	} {
+		calls := 0
+		step.window.setCursor(step.shape, func() {
+			calls++
+			if got := step.window.cursor; got != step.shape {
+				t.Errorf("cursor during native update = %v, want %v", got, step.shape)
+			}
+		})
+		if calls != step.calls {
+			t.Errorf("native updates for shape %v = %d, want %d", step.shape, calls, step.calls)
+		}
+	}
+}
 
 func TestCachedNativeObjects(t *testing.T) {
 	defer foundation.LockThreadWithPool()()
