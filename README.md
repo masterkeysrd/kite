@@ -22,13 +22,21 @@ The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets
 | What are you building? | Start here |
 | --- | --- |
 | Full-screen reactive app | `term` + [`term/backend/uv`](term/backend/uv/) + [`kitex`](kitex/). Mount components with `term.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
-| Desktop app | Call `desktop.Run(App(), desktop.WithTitle("My app"))` from `main` to open a native macOS Metal window. Native windows prefer system UI fonts; `desktop.New` and `desktoptest` use embedded Go fonts unless given a custom registry. `desktop.NewSystemFontRegistry()` opts into the native selection explicitly. Run `go run ./examples/desktop/dashboard` for a live example or `go run ./examples/desktop/dashboard -out preview.svg` for a headless snapshot. Test input and inspect frames on any supported OS with [`desktop/desktoptest`](desktop/desktoptest/). |
+| Desktop app | Call `desktop.Run(App(), desktop.WithTitle("My app"))` from `main` to open a native macOS Metal window or a browser WebGL2 canvas. Native windows prefer system UI fonts; `desktop.New` and `desktoptest` use embedded Go fonts unless given a custom registry. `desktop.NewSystemFontRegistry()` opts into the native selection explicitly. Run `go run ./examples/desktop/dashboard` for a live example or `go run ./examples/desktop/dashboard -out preview.svg` for a headless snapshot. Test input and inspect frames on any supported OS with [`desktop/desktoptest`](desktop/desktoptest/). |
 | SSH or custom PTY app | Use [`term/backend/uv`](term/backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
-| Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](term/backend/wasm/doc.go) to `term.New`. The same Kite elements and Kitex components run on the canvas. |
+| Terminal app in a browser canvas | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](term/backend/wasm/doc.go) to `term.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`trail`](./trail/) + [`kitex`](kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `term` + [`term/backend/uv`](term/backend/uv/) + [`term/element`](term/element/) + [`term/style`](term/style/). Use [`core/dom`](core/dom/) for node identity, traversal, and logical border-box and content-box geometry, [`core/event`](core/event/) for input. |
 | Optional app features | [`kites`](kites/) for global state, [`wind`](wind/) for async queries with prefetching, polling, and retries, streams, and optimistic mutations, [`flight`](flight/) for stack routing, [`form`](form/) for typed validation, in-place reset, and cancellable async submission. |
-| Optional tools and integrations | [`x/stage`](x/stage/) for a component playground, [`platform/clipboard`](platform/clipboard/) for the OS-native multi-MIME clipboard, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`term/termtest`](term/termtest/) and [`kitex/kitextest`](kitex/kitextest/) for headless TUI and port-free component tests, respectively. |
+| Optional tools and integrations | [`x/stage`](x/stage/) for a component playground, [`platform/clipboard`](platform/clipboard/) for the OS-native multi-MIME clipboard, [`platform/open`](platform/open/) to open links and files or reveal items in the file manager, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`term/termtest`](term/termtest/) and [`kitex/kitextest`](kitex/kitextest/) for headless TUI and port-free component tests, respectively. |
+
+For a browser desktop build, compile your existing `desktop.Run(App())` entry point with
+`GOOS=js GOARCH=wasm go build -o app.wasm` and load it with the matching Go `wasm_exec.js`.
+By default Kite uses the first canvas or creates one. Pass `desktop.WithCanvasID("app")`
+to select an existing `<canvas id="app">`. The browser must support WebGL2.
+
+For runnable examples of native services, see the desktop [clipboard workbench](examples/desktop/clipboard/)
+and [resource launcher](examples/desktop/open/).
 
 ## 🚀 Getting Started
 
@@ -143,7 +151,7 @@ func main() {
 
 ## 🏗 Architecture Overview
 
-`kitex/` reconciles components through a host interface. `core/` defines shared contracts, including [`core/scheduler`](core/scheduler/) for background work and foreground task queues. `term/` supplies terminal rendering, elements, tags, and input hooks. `wind/`, `kites/`, `flight/`, and `form/` are port-independent. `trail/` builds on `term/` for inline CLIs. `platform/clipboard` supplies native clipboard access, `x/` contains only the experimental Stage registry and viewer, `devtools/` exposes inspection, and `internal/` implements the shared engine.
+`kitex/` reconciles components through a host interface. `core/` defines shared contracts, including [`core/scheduler`](core/scheduler/) for background work and foreground task queues. `term/` supplies terminal rendering, elements, tags, and input hooks. `wind/`, `kites/`, `flight/`, and `form/` are port-independent. `trail/` builds on `term/` for inline CLIs. `platform/clipboard` supplies native clipboard access or the permission-gated browser clipboard. `platform/open` provides synchronous `URL` (HTTP, HTTPS, or mailto), `Path` (open an existing file or directory), and `Reveal` (select it in the file manager), each with a `Context` variant. On the web, `URL` requests a new tab (subject to popup policy); `Path` and `Reveal` return `open.ErrUnsupported`. On Linux, `Reveal` opens the parent directory when selection is unavailable. `x/` contains only the experimental Stage registry and viewer, `devtools/` exposes inspection, and `internal/` implements the shared engine.
 
 **Public packages** are the interfaces to build against:
 

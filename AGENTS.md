@@ -12,7 +12,7 @@ This document provides guidelines and architectural context for AI assistants an
 ## 🏛 Architectural Rules
 
 1.  **Strict Package Isolation:**
-    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, and `x/stage` never import `term` or `desktop`, including in tests; port integration suites belong in `tests/` or the port itself. `desktop/element` never imports `internal/layout`, `internal/render`, or `internal/gpu`.
+    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, `platform/open`, and `x/stage` never import `term` or `desktop`, including in tests; port integration suites belong in `tests/` or the port itself. `desktop/element` never imports `internal/layout`, `internal/render`, or `internal/gpu`.
     *   The `/dom` package models the logical tree only. It **must not** contain layout algorithms, computed styles, or drawing logic. Interactivity state (`Focusable()`, `Disabled()`) belongs strictly to the DOM.
     *   The `/style` package owns the TUI styling trait and computed-style lookup. Core DOM and event contracts must not import it.
     *   State bridging happens via `/render` objects. DOM nodes point to a `render.Object`, but they do not own the rendering lifecycle; they only carry structural synchronization flags (`NeedsSync`, `ChildNeedsSync`).
@@ -106,15 +106,20 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | Concern | Primary File(s) |
 |---|---|
 | **Desktop showcase styles, widget trees and interaction smoke tests** | `examples/desktop/counter/main.go`, `examples/desktop/form_demo/main.go`, `examples/desktop/dashboard/main.go` and their `main_test.go` files; `examples/desktop/internal/preview/preview.go` handles live windows and headless output. |
+| **Desktop platform service examples and headless interaction tests** | `examples/desktop/clipboard/{doc,main,main_test}.go`, `examples/desktop/open/{doc,main,main_test}.go` |
 | **Darwin native bindings and ABI** | `internal/darwin/{foundation,mtl,appkit}/msgsend_darwin.go` (typed Objective-C dispatch); `internal/darwin/foundation/{foundation,geometry}_darwin.go` and `foundation_darwin_test.go`; `internal/darwin/mtl/{device,pipeline,resource,command,layer,types,selectors}_darwin.go`; `internal/darwin/appkit/{appkit,window,event,menu_cursor,selectors}_darwin.go` |
 | **Desktop window runner and Metal pixel coverage** | `desktop/run.go`, `desktop/driver_darwin.go`, `desktop/driver_other.go`, `internal/desktop/platform/platform.go`, `internal/desktop/platform/cocoa/window_darwin.go`, `internal/gpu/metal/metal_darwin.go`, `internal/gpu/metal/shaders.metal`, `internal/gpu/metal/shaders_test.go`, `tests/integration/desktop/metal_darwin_test.go` |
 | **Desktop integration, widget unit tests and steady-state frame benchmark** | `tests/integration/desktop/desktop_integration_test.go`, `tests/integration/desktop/widgets_test.go`, `desktop/element/widgets_test.go`, `desktop/engine_bench_test.go` |
+| **Browser desktop window, input and frame loop** | `desktop/driver_js.go`, `internal/desktop/platform/open_js.go`, `internal/desktop/platform/web/{window_js,input_js,events}.go`, `window_js_test.go`, `events_test.go` |
+| **WebGL2 renderer, shaders and batch layout** | `internal/gpu/webgl/{webgl_js,handles_js,batch,shaders}.go`, `shaders.vert`, `shaders.frag`, `webgl_js_test.go`, `batch_test.go` |
 | **GPU scenes, atlas and driver** | `internal/gpu/scene.go`, `internal/gpu/atlas.go`, `internal/gpu/driver.go`, `internal/gpu/gputest/recorder.go` |
 | **Desktop facade and Kitex tags** | `desktop/desktop.go`, `desktop/fonts.go`, `desktop/host.go`, `desktop/elements.go`, `desktop/tags.go` |
 | **Imperative desktop widgets** | `desktop/element/element.go`, `desktop/element/containers.go`, `desktop/element/text_input.go`, `desktop/element/image.go`, `desktop/element/button.go`, `desktop/element/overlay.go`, `desktop/element/animate.go` |
 | **Desktop style values** | `desktop/style/style.go`, `desktop/style/computed.go`, `desktop/style/decoration.go` |
 | **Headless desktop testing** | `desktop/desktoptest/doc.go`, `desktop/desktoptest/environment.go`, `desktop/desktoptest/assertions.go`, `desktop/desktoptest/svg.go`, `desktop/desktoptest/svg_test.go` |
 | **Keyboard notation and DOM checks shared by desktoptest and termtest** | `internal/testutil/keys.go`, `internal/testutil/keys_test.go`, `internal/testutil/dom.go`, `internal/testutil/dom_test.go` |
+| **Native desktop font discovery and fallback** | `internal/desktop/text/fonts.go`, `internal/desktop/text/system_{darwin,windows,other}.go`, `internal/darwin/appkit/fonts_darwin.go`, `internal/xdg/xdg_linux.go`, `internal/win32/fonts_windows.go` |
+| **Desktop scrollbar painting and travel** | `internal/desktop/paint/painter.go`, `desktop/scrollbar_test.go` |
 | **Desktop frame pipeline and typography** | `internal/desktop/engine/engine.go`, `internal/desktop/engine/input.go`, `internal/desktop/engine/inspector.go`, `internal/desktop/paint/painter.go`, `internal/desktop/vdom/host.go`, `internal/desktop/vdom/elements.go`, `internal/desktop/vdom/listeners.go`, `internal/desktop/text/shaper.go`, `internal/desktop/style_spec.go` |
 | **`term` facade, engine aliases, and constructor options** | `term/kite.go`, `term/doc.go`, `term/kite_test.go`, `tests/integration/term/kite_test.go` |
 | **Runnable GoDoc examples** | `term/example_test.go`, `term/style/example_test.go`, `term/element/example_test.go`, `term/component_example_test.go`, `term/termtest/example_test.go`, `core/promise/example_test.go` |
@@ -227,7 +232,10 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/demos/`, `website/wasm/demo/registry.go`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |
 | **Docs header, section tabs and scoped sidebar** | `website/src/components/Header.astro`, `website/src/components/Sidebar.astro`, `website/src/components/SectionTabs.astro`, `website/src/lib/sections.ts`, `website/src/routeMiddleware.ts` |
 | **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
-| **OS-native multi-MIME clipboard provider** | `platform/clipboard/clipboard.go` |
+| **Opening URLs and files; revealing items** | `platform/open/open.go`, `platform/open/open_{darwin,windows,linux,js,other}.go`, `platform/open/open_test.go`, `platform/open/open_js_test.go` |
+| **Windows shell and clipboard bindings** | `internal/win32/shell_windows.go`, `internal/win32/clipboard_windows.go`, `internal/win32/format.go` |
+| **Linux desktop dispatch and file URIs** | `internal/xdg/xdg_linux.go`, `internal/xdg/uri.go` |
+| **Native and browser multi-MIME clipboard** | `platform/clipboard/clipboard.go`, `platform/clipboard/clipboard_js.go`, `platform/clipboard/clipboard_js_test.go` |
 | **Story registry, controls and terminal viewer** | `x/stage/registry.go`, `x/stage/context.go`, `x/stage/term/ui.go`, `x/stage/term/stage.go` |
 | **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `flight/stack_test.go` |
 | **Terminal element and props integration tests** | `tests/integration/term/elements_integration_test.go`, `tests/integration/term/props_integration_test.go`, `tests/integration/term/form_test.go` |
@@ -286,11 +294,16 @@ This source map summarises the repository packages, their responsibilities, and 
 - **`internal/darwin/foundation`** — Objective-C object lifetimes, strings, dates, errors, and native geometry.
 - **`internal/darwin/mtl`** — Typed Metal devices, resources, command encoding, and presentation layers.
 - **`internal/darwin/appkit`** — Typed native windows, views, menus, cursors, and events for Cocoa.
+- **`internal/gpu/webgl`** — WebGL2 instanced scene rendering and atlas uploads for WASM.
+- **`internal/desktop/platform/web`** — Browser canvas ownership, DPI, input, and animation-frame scheduling.
 - **`internal/gpu/metal`** — Metal layer and offscreen rendering, atlas uploads, and RGBA readback.
 - **`desktop/element`** — Imperative desktop widgets.
 - **`desktop/style`** — Desktop style values.
 - **`desktop/desktoptest`** — Headless desktop testing.
 - **`internal/desktop`** — Desktop frame pipeline and typography.
+- **`internal/win32`** — Windows clipboard formats, shell dispatch, and Explorer selection.
+- **`internal/xdg`** — Linux desktop opener, file manager selection, and file URI encoding.
+- **`platform/open`** — Port-independent URL, path, and file manager operations; `open_js.go` opens URLs only.
 
 `kitex`, `core`, `wind`, `kites`, `flight`, and `form` are port-neutral. `platform/clipboard` supplies native clipboard access; `trail` builds on `term` for inline CLIs. Only experimental Stage packages live under `x/`. `term` owns the runtime facade, typed props, tags, and terminal hooks. `internal/term/engine` runs frames; `internal/term/vdom` adapts Kitex to the DOM. `x/stage/term` is the terminal viewer for the port-neutral story registry. `devtools` exposes the inspector protocol; `internal` contains shared engine implementation.
 
@@ -331,8 +344,8 @@ This source map summarises the repository packages, their responsibilities, and 
     - Inline positioning: the UV renderer uses a relative origin immediately after Static output, not sticky-bottom anchoring. Live growth scrolls naturally; shrink erases trailing rows without moving the origin downward.
 
 - **platform/clipboard** — Path: `platform/clipboard/`
-    - Description: Optional OS-native `core/clipboard.Clipboard` implementation supporting multi-MIME `ListFormats`, `Read`, and `Write` on macOS, Linux, and Windows. (See `platform/clipboard/doc.go`)
-    - Key files: `platform/clipboard/doc.go`, `clipboard.go`, `clipboard_darwin.go`, `clipboard_linux.go`, `clipboard_windows.go`, `clipboard_other.go`
+    - Description: Optional OS-native `core/clipboard.Clipboard` implementation supporting multi-MIME `ListFormats`, `Read`, and `Write` on macOS, Linux, Windows, and browsers with the Async Clipboard API. (See `platform/clipboard/doc.go`)
+    - Key files: `platform/clipboard/doc.go`, `clipboard.go`, `clipboard_darwin.go`, `clipboard_linux.go`, `clipboard_windows.go`, `clipboard_js.go`, `clipboard_other.go`
 
 
 ### Docs and Project Files
