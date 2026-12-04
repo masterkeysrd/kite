@@ -49,6 +49,7 @@ type Shaper struct {
 	registry  *FontRegistry
 	hb        map[FontID]*shaping.HarfbuzzShaper
 	segmenter shaping.Segmenter
+	faceSizes map[FontID]float32
 	faces     map[FontID]*font.Face
 	cache     map[shapeKey]cachedShape
 	keys      [256]shapeKey
@@ -62,10 +63,11 @@ func NewShaper(reg *FontRegistry) *Shaper {
 		reg = NewFontRegistry()
 	}
 	return &Shaper{
-		registry: reg,
-		hb:       make(map[FontID]*shaping.HarfbuzzShaper),
-		faces:    make(map[FontID]*font.Face),
-		cache:    make(map[shapeKey]cachedShape),
+		registry:  reg,
+		hb:        make(map[FontID]*shaping.HarfbuzzShaper),
+		faceSizes: make(map[FontID]float32),
+		faces:     make(map[FontID]*font.Face),
+		cache:     make(map[shapeKey]cachedShape),
 	}
 }
 
@@ -118,8 +120,9 @@ func (s *Shaper) shape(text string, c *style.Computed) cachedShape {
 		return result
 	}
 	face := s.faces[record.id]
-	if face == nil {
-		face = record.newFace()
+	if face == nil || s.faceSizes[record.id] != size {
+		face = record.newFace(size)
+		s.faceSizes[record.id] = size
 		s.hb[record.id] = new(shaping.HarfbuzzShaper)
 		s.faces[record.id] = face
 	}

@@ -18,7 +18,7 @@ type GlyphBitmap struct {
 	IsColor  bool
 }
 
-func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem float32, subpixelX float32) (GlyphBitmap, bool) {
+func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem, opticalSize, subpixelX float32) (GlyphBitmap, bool) {
 	if reg == nil || !(ppem > 0 && ppem <= 32767) || !(subpixelX >= 0 && subpixelX < 1) {
 		return GlyphBitmap{}, false
 	}
@@ -28,8 +28,9 @@ func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem float
 	}
 	record.rasterMu.Lock()
 	defer record.rasterMu.Unlock()
-	if record.rasterFace == nil {
-		record.rasterFace = record.newFace()
+	if record.rasterFace == nil || record.rasterSize != opticalSize {
+		record.rasterFace = record.newFace(opticalSize)
+		record.rasterSize = opticalSize
 	}
 	face := record.rasterFace
 	outline, ok := face.GlyphData(font.GID(glyphID)).(font.GlyphOutline)

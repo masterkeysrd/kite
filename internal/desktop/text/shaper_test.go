@@ -2,18 +2,20 @@ package text
 
 import (
 	"bytes"
-	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/go-text/typesetting/font"
 	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/internal/desktop"
 	"github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"golang.org/x/image/font/gofont/gobold"
 )
 
 func TestFontSelection(t *testing.T) {
@@ -72,6 +74,17 @@ func TestFontSelection(t *testing.T) {
 	if regular.Glyphs[1].FontID == bold.Glyphs[1].FontID ||
 		regular.Glyphs[1].Advance == bold.Glyphs[1].Advance {
 		t.Error("bold i must use distinct font metrics")
+	}
+}
+
+func TestRegisteredMonospacePrecedesBuiltin(t *testing.T) {
+	registry := NewFontRegistry()
+	id, err := registry.RegisterTTF("monospace", style.FontWeightBold, false, gobold.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := registry.resolve("monospace", style.FontWeightNormal, false).id; got != id {
+		t.Fatalf("regular selected font %d instead of registered font %d", got, id)
 	}
 }
 
@@ -241,7 +254,7 @@ func TestRasterizeAtDeviceScale(t *testing.T) {
 	}
 	var lastWidth int
 	for _, scale := range []float32{1, 2} {
-		bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 14*scale, 0)
+		bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 14*scale, 14, 0)
 		if !ok ||
 			bitmap.IsColor ||
 			bitmap.Width <= lastWidth ||
@@ -313,7 +326,7 @@ func TestGlyphPhaseGutterAndBaseline(t *testing.T) {
 		}
 		var previous []byte
 		for _, phase := range []float32{0, 0.5} {
-			bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 32, phase)
+			bitmap, ok := RasterizeGlyph(registry, id, uint16(glyph), 32, 32, phase)
 			if !ok || len(bitmap.Pixels) == 0 {
 				t.Fatalf("no bitmap for %q", letter)
 			}
@@ -343,22 +356,53 @@ func TestGlyphPhaseGutterAndBaseline(t *testing.T) {
 	}
 }
 
+func TestNativeOpticalSizes(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("checks AppKit font discovery")
+	}
+	sans, mono := systemFontPaths()
+	t.Logf("native font paths: sans-serif=%v monospace=%v", sans, mono)
+	registry := NewSystemFontRegistry()
+	shaper := NewShaper(registry)
+	for family, sample := range map[string]string{"sans-serif": "Station overview", "monospace": "08 / 08 24 ms"} {
+		record := registry.resolve(family, style.FontWeightNormal, false)
+		if len(registry.families[family]) == 0 || slices.Contains(registry.builtins[family], record) {
+			t.Fatalf("no native %s font selected", family)
+		}
+		for _, size := range []float32{12, 26} {
+			computed := style.S().FontFamily(family).FontSize(size).Apply(style.DefaultStyle())
+			expected := font.NewFace(record.font)
+			expected.SetVariations([]font.Variation{{Tag: weightTag, Value: float32(record.weight)}, {Tag: opticalSizeTag, Value: size}})
+			for word := range strings.FieldsSeq(sample) {
+				line := shaper.ShapeGlyphs(word, &computed)
+				if len(line.Glyphs) == 0 {
+					t.Fatalf("no glyphs for %q", word)
+				}
+				for _, glyph := range line.Glyphs {
+					bitmap, ok := RasterizeGlyph(registry, glyph.FontID, glyph.GlyphID, size*2, size, 0)
+					if !ok || glyph.GlyphID == 0 || len(bytes.Trim(bitmap.Pixels, "\x00")) == 0 {
+						t.Fatalf("missing ink for %q at %g: %+v", word, size, glyph)
+					}
+				}
+			}
+			if !slices.Equal(expected.Coords(), record.rasterFace.Coords()) || !slices.Equal(expected.Coords(), shaper.faces[record.id].Coords()) {
+				t.Fatalf("%s did not use logical size %g at 2x", family, size)
+			}
+		}
+	}
+}
+
 func TestSystemFontWeights(t *testing.T) {
 	registry := NewSystemFontRegistry()
 	shaper := NewShaper(registry)
 	regular := registry.resolve("sans-serif", style.FontWeightNormal, false)
-	if runtime.GOOS == "darwin" {
-		if _, err := os.Stat("/System/Library/Fonts/SFNS.ttf"); err == nil && regular.weights == nil {
-			t.Fatal("installed variable system font was not selected")
-		}
-	}
 	var lastCoverage int
 	for _, weight := range []style.FontWeight{style.FontWeightNormal, style.FontWeightMedium, style.FontWeightBold} {
 		computed := style.S().FontWeight(weight).FontSize(24).Apply(style.DefaultStyle())
 		line := shaper.ShapeGlyphs("Station overview 08 / 08", &computed)
 		coverage := 0
 		for _, glyph := range line.Glyphs {
-			bitmap, ok := RasterizeGlyph(registry, glyph.FontID, glyph.GlyphID, 24, 0)
+			bitmap, ok := RasterizeGlyph(registry, glyph.FontID, glyph.GlyphID, 24, 24, 0)
 			if !ok || glyph.GlyphID == 0 {
 				t.Fatalf("invalid glyph at weight %d: %+v", weight, glyph)
 			}
@@ -382,7 +426,7 @@ func BenchmarkRasterizeGlyph(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, ok := RasterizeGlyph(registry, id, uint16(glyph), 28, 0.5); !ok {
+		if _, ok := RasterizeGlyph(registry, id, uint16(glyph), 28, 14, 0.5); !ok {
 			b.Fatal("rasterization failed")
 		}
 	}

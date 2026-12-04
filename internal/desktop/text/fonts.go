@@ -2,9 +2,8 @@ package text
 
 import (
 	"bytes"
+	"errors"
 	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 )
 
 type FontID uint32
+
 type fontRecord struct {
 	id         FontID
 	weight     style.FontWeight
@@ -28,103 +28,96 @@ type fontRecord struct {
 	weights    map[style.FontWeight]*fontRecord
 	rasterMu   sync.Mutex
 	rasterFace *font.Face
+	rasterSize float32
 }
+
 type FontRegistry struct {
 	mu       sync.RWMutex
 	families map[string][]*fontRecord
+	builtins map[string][]*fontRecord
+	aliases  map[string]string
 	records  []*fontRecord
 }
 
 func NewFontRegistry() *FontRegistry {
-	builtins := []struct {
-		family string
-		weight style.FontWeight
-		italic bool
-		ttf    []byte
-	}{
-		{"sans-serif", style.FontWeightNormal, false, goregular.TTF},
-		{"sans-serif", style.FontWeightBold, false, gobold.TTF},
-		{"sans-serif", style.FontWeightNormal, true, goitalic.TTF},
-		{"sans-serif", style.FontWeightBold, true, gobolditalic.TTF},
-		{"monospace", style.FontWeightNormal, false, gomono.TTF},
+	registry := &FontRegistry{
+		families: make(map[string][]*fontRecord),
+		builtins: make(map[string][]*fontRecord),
+		aliases:  make(map[string]string),
 	}
-
-	r := &FontRegistry{families: make(map[string][]*fontRecord)}
-	for _, f := range builtins {
-		if _, err := r.RegisterTTF(f.family, f.weight, f.italic, f.ttf); err != nil {
+	for _, builtin := range []struct {
+		family string
+		data   []byte
+	}{
+		{"sans-serif", goregular.TTF},
+		{"sans-serif", gobold.TTF},
+		{"sans-serif", goitalic.TTF},
+		{"sans-serif", gobolditalic.TTF},
+		{"monospace", gomono.TTF},
+	} {
+		face, err := font.ParseTTF(bytes.NewReader(builtin.data))
+		if err != nil {
 			panic(err)
 		}
-	}
-	return r
-}
-
-func NewSystemFontRegistry() *FontRegistry {
-	registry := NewFontRegistry()
-	load := func(directory, family string, groups ...[]string) {
-		for _, files := range groups {
-			for index, filename := range files {
-				data, err := os.ReadFile(filepath.Join(directory, filename))
-				if err == nil {
-					_, err = registry.RegisterTTC(family, data)
-				}
-				if index == 0 && err != nil {
-					break
-				}
-				if index == len(files)-1 {
-					return
-				}
-			}
-		}
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		const directory = "/System/Library/Fonts"
-		load(directory, "sans-serif", []string{"SFNS.ttf", "SFNSItalic.ttf"}, []string{"HelveticaNeue.ttc"})
-		load(directory, "monospace", []string{"SFNSMono.ttf", "SFNSMonoItalic.ttf"}, []string{"Menlo.ttc"})
-	case "linux":
-		const directory = "/usr/share/fonts/truetype"
-		load(directory, "sans-serif",
-			[]string{"dejavu/DejaVuSans.ttf", "dejavu/DejaVuSans-Bold.ttf", "dejavu/DejaVuSans-Oblique.ttf", "dejavu/DejaVuSans-BoldOblique.ttf"},
-			[]string{"ubuntu/Ubuntu-R.ttf", "ubuntu/Ubuntu-B.ttf"},
-			[]string{"noto/NotoSans-Regular.ttf", "noto/NotoSans-Bold.ttf"})
-		load(directory, "monospace", []string{"dejavu/DejaVuSansMono.ttf", "dejavu/DejaVuSansMono-Bold.ttf"})
-	case "windows":
-		directory := os.Getenv("WINDIR")
-		if directory == "" {
-			directory = `C:\Windows`
-		}
-		directory = filepath.Join(directory, "Fonts")
-		load(directory, "sans-serif", []string{"segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"})
-		load(directory, "monospace", []string{"consola.ttf", "consolab.ttf", "consolai.ttf", "consolaz.ttf"})
+		description := face.Describe()
+		name := strings.ToLower(description.Family)
+		registry.aliases[name] = builtin.family
+		registry.aliases[name+" regular"] = builtin.family
+		record := registry.addFace(face, style.FontWeight(description.Aspect.Weight), description.Aspect.Style == font.StyleItalic)
+		registry.builtins[builtin.family] = append(registry.builtins[builtin.family], record)
 	}
 	return registry
 }
 
-func canonicalFamily(name string) string {
+func NewSystemFontRegistry() *FontRegistry {
+	registry := NewFontRegistry()
+	load := func(family string, paths []string) {
+		for _, path := range slices.Backward(paths) {
+			data, err := os.ReadFile(path)
+			if err == nil {
+				_, _ = registry.RegisterTTC(family, data)
+			}
+		}
+	}
+	sans, mono := systemFontPaths()
+	load("sans-serif", sans)
+	load("monospace", mono)
+	return registry
+}
+
+func (r *FontRegistry) canonicalFamily(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))
-	switch name {
-	case "go", "go regular", "":
+	if name == "" {
 		return "sans-serif"
-	case "go mono":
-		return "monospace"
+	}
+	if family := r.aliases[name]; family != "" {
+		return family
 	}
 	return name
 }
 
-func (r *FontRegistry) RegisterTTF(
-	family string,
-	weight style.FontWeight,
-	italic bool,
-	ttf []byte,
-) (FontID, error) {
-	data := bytes.Clone(ttf)
-	face, err := font.ParseTTF(bytes.NewReader(data))
+func (r *FontRegistry) RegisterTTF(family string, weight style.FontWeight, italic bool, ttf []byte) (FontID, error) {
+	face, err := font.ParseTTF(bytes.NewReader(bytes.Clone(ttf)))
 	if err != nil {
 		return 0, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.addFace(family, face, weight, italic), nil
+	name := r.canonicalFamily(family)
+	record := r.addFace(face, weight, italic)
+	r.families[name] = append(r.families[name], record)
+	return record.id, nil
+}
+
+func hasOutline(face *font.Face) bool {
+	for chars := face.Cmap.Iter(); chars.Next(); {
+		_, glyph := chars.Char()
+		outline, ok := face.GlyphData(glyph).(font.GlyphOutline)
+		if ok && len(outline.Segments) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error) {
@@ -134,27 +127,38 @@ func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ids := make([]FontID, 0, len(faces))
+	name := r.canonicalFamily(family)
+	var ids []FontID
 	for _, face := range faces {
+		if !hasOutline(face) {
+			continue
+		}
 		aspect := face.Describe().Aspect
-		ids = append(ids, r.addFace(family, face, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic))
+		record := r.addFace(face, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic)
+		r.families[name] = append(r.families[name], record)
+		ids = append(ids, record.id)
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("font has no rasterizable outlines")
 	}
 	return ids, nil
 }
 
 var weightTag = ot.MustNewTag("wght")
+var opticalSizeTag = ot.MustNewTag("opsz")
 
-func (record *fontRecord) newFace() *font.Face {
+func (record *fontRecord) newFace(opticalSize float32) *font.Face {
 	face := font.NewFace(record.font)
-	face.SetVariations([]font.Variation{{Tag: weightTag, Value: float32(record.weight)}})
+	face.SetVariations([]font.Variation{
+		{Tag: weightTag, Value: float32(record.weight)},
+		{Tag: opticalSizeTag, Value: opticalSize},
+	})
 	return face
 }
 
-func (r *FontRegistry) addFace(family string, face *font.Face, weight style.FontWeight, italic bool) FontID {
-	name := canonicalFamily(family)
-	id := FontID(len(r.records) + 1)
+func (r *FontRegistry) addFace(face *font.Face, weight style.FontWeight, italic bool) *fontRecord {
 	record := &fontRecord{
-		id:     id,
+		id:     FontID(len(r.records) + 1),
 		weight: weight,
 		italic: italic,
 		font:   face.Font,
@@ -166,16 +170,19 @@ func (r *FontRegistry) addFace(family string, face *font.Face, weight style.Font
 		record.weights = map[style.FontWeight]*fontRecord{weight: record}
 	}
 	r.records = append(r.records, record)
-	r.families[name] = append(r.families[name], record)
-	return id
+	return record
 }
 
 func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bool) *fontRecord {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	choices := r.families[canonicalFamily(family)]
+	name := r.canonicalFamily(family)
+	choices := r.families[name]
 	if len(choices) == 0 {
-		choices = r.families["sans-serif"]
+		choices = r.builtins[name]
+	}
+	if len(choices) == 0 {
+		choices = r.builtins["sans-serif"]
 	}
 	if weight == 0 {
 		weight = style.FontWeightNormal
@@ -214,13 +221,9 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 	return instance
 }
 
-func (r *FontRegistry) ResolveFace(
-	family string,
-	weight style.FontWeight,
-	italic bool,
-) (FontID, *font.Face) {
+func (r *FontRegistry) ResolveFace(family string, weight style.FontWeight, italic bool) (FontID, *font.Face) {
 	record := r.resolve(family, weight, italic)
-	return record.id, record.newFace()
+	return record.id, record.newFace(style.DefaultStyle().FontSize)
 }
 
 func (r *FontRegistry) lookup(id FontID) *fontRecord {

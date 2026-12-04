@@ -390,13 +390,13 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		phase := uint32(quarterPixel & 3)
 		baseY := float32(math.Round(float64(physicalY)))
 		key := gpu.GlyphAtlasKey(
-			uint64(g.FontID),
+			uint64(g.FontID)<<32|uint64(math.Float32bits(c.FontSize)),
 			uint32(g.GlyphID),
 			math.Float32bits(ppem)&^3|phase,
 		)
 		cached, ok := p.glyphs[key]
 		if !ok {
-			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, float32(phase)*0.25)
+			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
 			if visible && bmp.Width > 0 && bmp.Height > 0 {
 				region, err := p.Atlas.Insert(
 					key,
