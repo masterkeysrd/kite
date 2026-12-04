@@ -446,8 +446,19 @@ func TestNativeOpticalSizes(t *testing.T) {
 					}
 				}
 			}
-			if !slices.Equal(expected.Coords(), record.rasterFace.Coords()) || !slices.Equal(expected.Coords(), shaper.faces[record.id].Coords()) {
-				t.Fatalf("%s did not use logical size %g at 2x", family, size)
+			coords := expected.Coords()
+			if !slices.Equal(coords, shaper.faces[record.id].Coords()) {
+				t.Fatalf("%s shaping did not use logical size %g at 2x", family, size)
+			}
+			if len(coords) > 0 && record.hintedFont() != nil {
+				t.Fatalf("%s used static TrueType hints on a variable face", family)
+			}
+			if record.rasterFace == nil {
+				if len(coords) != 0 || record.hintedFont() == nil {
+					t.Fatalf("%s missing its raster face at size %g", family, size)
+				}
+			} else if !slices.Equal(coords, record.rasterFace.Coords()) {
+				t.Fatalf("%s rasterization did not use logical size %g at 2x", family, size)
 			}
 		}
 	}
