@@ -52,7 +52,7 @@ func mountDashboard(tb testing.TB, d data.Dashboard) (*gfx.Engine, []dom.TextNod
 }
 
 func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*gfx.Engine, []dom.TextNode) {
-	eng := gfx.New(driver, gfx.WithViewport(dashboardWidth, dashboardHeight))
+	eng := gfx.New(gfx.Custom(driver, dashboardWidth, dashboardHeight))
 	tb.Cleanup(eng.Close)
 
 	full := style.Percent(100)

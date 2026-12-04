@@ -23,7 +23,7 @@ func TestMetalGfxCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(driver, gfx.WithViewport(180, 120), gfx.WithScaleFactor(2))
+	eng := gfx.New(gfx.Custom(driver, 180, 120), gfx.WithScaleFactor(2))
 	t.Cleanup(eng.Close)
 	card := style.S().
 		Width(style.Px(174)).

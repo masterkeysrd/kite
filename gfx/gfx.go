@@ -76,26 +76,27 @@ type ClipboardEvent = event.ClipboardEvent
 // Option configures an engine before [New] constructs it.
 type Option func(*Options)
 
-// New returns an engine that renders through driver. The default viewport is
-// 800 by 600 logical pixels at a scale factor of 1. Options apply in order.
-func New(driver Driver, opts ...Option) *Engine {
-	o := Options{Width: 800, Height: 600, ScaleFactor: 1}
+// New returns an engine that renders through host. The host supplies the
+// viewport, fonts, clipboard and clear color defaults, and options apply in
+// order after those defaults. Creating the engine opens nothing: [Window]
+// opens its window when [Engine.Run] starts.
+func New(host Host, opts ...Option) *Engine {
+	if host == nil {
+		panic("gfx.New: nil host")
+	}
+	o := Options{Width: 800, Height: 600, ScaleFactor: 1, Host: host}
+	host.configure(&o)
 	for _, opt := range opts {
-		opt(&o)
+		if opt != nil {
+			opt(&o)
+		}
 	}
-	return engine.New(driver, o)
+	return engine.New(host.driver(), o)
 }
 
-// WithViewport sets the initial viewport width and height in logical pixels.
-func WithViewport(w, h float32) Option {
-	return func(o *Options) {
-		o.Width = w
-		o.Height = h
-	}
-}
-
-// WithScaleFactor sets the number of device pixels per logical pixel.
-// Nonpositive values use a scale factor of 1.
+// WithScaleFactor sets the number of device pixels per logical pixel for
+// [Headless] and [Custom] hosts. Nonpositive values use a scale factor of 1.
+// A [Window] reports its own scale factor and ignores this option.
 func WithScaleFactor(scale float32) Option {
 	return func(o *Options) {
 		o.ScaleFactor = scale
@@ -103,7 +104,7 @@ func WithScaleFactor(scale float32) Option {
 }
 
 // WithFontRegistry sets the fonts used for text shaping and rendering.
-// If f is nil, New uses embedded fonts and Run uses system fonts.
+// If f is nil, the engine uses embedded fonts.
 func WithFontRegistry(f *FontRegistry) Option {
 	return func(o *Options) {
 		o.Fonts = f
@@ -115,7 +116,8 @@ func WithClipboard(c Clipboard) Option {
 	return func(o *Options) { o.Clipboard = c }
 }
 
-// WithColorScheme sets the host's preferred color scheme.
+// WithColorScheme sets the preferred color scheme for [Headless] and [Custom]
+// hosts. A [Window] reports its own scheme and ignores this option.
 func WithColorScheme(s ColorScheme) Option {
 	return func(o *Options) { o.ColorScheme = s }
 }

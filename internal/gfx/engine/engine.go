@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,13 @@ import (
 	"github.com/masterkeysrd/kite/internal/trace"
 )
 
+// Host owns the surface an [Engine] presents to and the loop that drives its
+// frames. Run blocks until ctx is cancelled, [Engine.Close] is called, or an
+// error occurs. The engine tears itself down after Run returns.
+type Host interface {
+	Run(ctx context.Context, e *Engine) error
+}
+
 type Options struct {
 	Width, Height, ScaleFactor float32
 	Fonts                      *text.FontRegistry
@@ -36,6 +45,7 @@ type Options struct {
 	ColorScheme                event.ColorScheme
 	Profiler                   bool
 	ClearColor                 style.Color
+	Host                       Host
 }
 
 type Engine struct {
@@ -58,6 +68,9 @@ type Engine struct {
 	waker                   func()
 	stop, frames            []func()
 	done                    chan struct{}
+	stopReq                 chan struct{}
+	stopOnce, driverOnce    sync.Once
+	running                 atomic.Bool
 	hover, active           dom.Node
 	err                     error
 }
@@ -97,6 +110,9 @@ var _ shared.Presenter = (*Engine)(nil)
 var _ port.InteractionState = (*Engine)(nil)
 var _ input.FocusReader = (*Engine)(nil)
 
+// New returns an engine presenting through driver. A nil driver is allowed
+// when the host binds one later with [Engine.Bind]; until then frames lay out
+// but are not presented.
 func New(driver gpu.Driver, opts Options) *Engine {
 	if opts.Fonts == nil {
 		opts.Fonts = text.NewFontRegistry()
@@ -108,6 +124,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		driver:   driver,
 		options:  opts,
 		done:     make(chan struct{}),
+		stopReq:  make(chan struct{}),
 	}
 	clk := shared.RealClock()
 	e.sched = shared.NewScheduler(2, clk, 0, e.RequestFrame)
@@ -186,15 +203,32 @@ func (e *Engine) Resize(w, h, s float32) {
 		s = 1
 	}
 	e.options.ScaleFactor = s
+	e.options.Width, e.options.Height = w, h
 	e.tree.SetViewportSize(geom.Size{
 		Width:  float32(port.PxToUnit(w)),
 		Height: float32(port.PxToUnit(h)),
 	})
 	e.painter.Scene.SetViewport(geom.Size{Width: w, Height: h}, s)
-	pixelWidth := int(math.Round(float64(w * s)))
-	pixelHeight := int(math.Round(float64(h * s)))
-	e.err = e.driver.Resize(pixelWidth, pixelHeight, s)
+	if e.driver != nil {
+		pixelWidth := int(math.Round(float64(w * s)))
+		pixelHeight := int(math.Round(float64(h * s)))
+		e.err = e.driver.Resize(pixelWidth, pixelHeight, s)
+	}
 	e.RequestFrame()
+}
+
+// Bind attaches driver to an engine created without one and sizes it to the
+// current viewport. It must be called before the first presented frame and
+// from the goroutine that steps frames.
+func (e *Engine) Bind(driver gpu.Driver) {
+	e.driver = driver
+	e.Resize(e.options.Width, e.options.Height, e.options.ScaleFactor)
+}
+
+// SetColorScheme updates the host's preferred color scheme and restyles the
+// document when it changes.
+func (e *Engine) SetColorScheme(s event.ColorScheme) {
+	e.HandleInput(&input.RawColorScheme{Scheme: s})
 }
 
 func (e *Engine) Flush() {
@@ -244,7 +278,33 @@ func (e *Engine) OnStop(fn func()) {
 	e.stop = append(e.stop, fn)
 }
 
+// Close stops the engine. While [Engine.Run] is active it only asks Run to
+// return, and the teardown happens on Run's goroutine so the host's surface is
+// never touched from another thread.
 func (e *Engine) Close() {
+	e.requestStop()
+	if e.running.Load() {
+		return
+	}
+	e.shutdown()
+}
+
+// Stopping returns a channel that is closed once Close has been called.
+func (e *Engine) Stopping() <-chan struct{} {
+	return e.stopReq
+}
+
+func (e *Engine) requestStop() {
+	e.stopOnce.Do(func() { close(e.stopReq) })
+	e.mu.Lock()
+	wake := e.waker
+	e.mu.Unlock()
+	if wake != nil {
+		wake()
+	}
+}
+
+func (e *Engine) shutdown() {
 	if e.closed.Swap(true) {
 		return
 	}
@@ -259,9 +319,32 @@ func (e *Engine) Close() {
 	}
 	e.Mount(nil)
 	e.sched.Stop(time.Second)
-	if err := e.driver.Close(); err != nil {
-		e.err = err
+	e.driverOnce.Do(func() {
+		if e.driver == nil {
+			return
+		}
+		if err := e.driver.Close(); err != nil {
+			e.err = err
+		}
+	})
+}
+
+// Run drives the engine through its host until ctx is cancelled, Close is
+// called, or an error occurs, then closes the engine. A cancelled ctx or a
+// call to Close ends Run without an error. Run may be called once.
+func (e *Engine) Run(ctx context.Context) error {
+	if e.options.Host == nil {
+		return errors.New("gfx: engine has no host")
 	}
+	if !e.running.CompareAndSwap(false, true) {
+		return errors.New("gfx: engine is already running or has run")
+	}
+	if e.IsClosed() {
+		return e.err
+	}
+	err := e.options.Host.Run(ctx, e)
+	e.shutdown()
+	return errors.Join(err, e.err)
 }
 
 func (e *Engine) SetWaker(fn func()) {
@@ -350,7 +433,7 @@ func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 }
 
 func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
-	if e.err != nil {
+	if e.err != nil || e.driver == nil {
 		return
 	}
 	e.painter.Paint(tree, e.resolveSelection(tree))
