@@ -1,36 +1,31 @@
 package flight
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
+
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/internal/focus"
 )
 
 func BenchmarkStack_PushPop(b *testing.B) {
-	doc := dom.NewDocument()
-	fm := focus.NewManager(doc, event.NewDispatcher())
-	doc.SetFocusHandle(fm)
+	hostRoot := kitextest.NewImmediateRoot()
 
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	defer hostRoot.Unmount()
 
 	var nav Navigator
 
 	HomeView := kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
 		nav = UseNavigation()
-		return kitex.Box(kitex.BoxProps{ID: "home"},
-			kitex.Button(kitex.ButtonProps{ID: "btn-home"}),
+		return kitextest.Group(kitextest.Props{Value: "home"},
+			kitextest.Group(kitextest.Props{Value: "btn-home"}),
 		)
 	})
 
 	DetailsView := kitex.FC("DetailsView", func(props struct{ ID string }) kitex.Node {
 		nav = UseNavigation()
-		return kitex.Box(kitex.BoxProps{ID: "details"},
-			kitex.Button(kitex.ButtonProps{ID: "btn-details"}),
+		return kitextest.Group(kitextest.Props{Value: "details"},
+			kitextest.Group(kitextest.Props{Value: "btn-details"}),
 		)
 	})
 
@@ -43,13 +38,13 @@ func BenchmarkStack_PushPop(b *testing.B) {
 			case DetailsRoute:
 				return DetailsView.Props(struct{ ID string }{ID: route.ID})
 			default:
-				return kitex.Box(kitex.BoxProps{})
+				return kitextest.Group(kitextest.Props{})
 			}
 		},
 	})
 
 	// Initial render
-	kitex.Render(stack, container)
+	hostRoot.Render(stack)
 
 	for b.Loop() {
 		nav.Push(DetailsRoute{ID: "test"})
@@ -60,15 +55,10 @@ func BenchmarkStack_PushPop(b *testing.B) {
 func BenchmarkStack_Init(b *testing.B) {
 	for b.Loop() {
 		b.StopTimer()
-		doc := dom.NewDocument()
-		fm := focus.NewManager(doc, event.NewDispatcher())
-		doc.SetFocusHandle(fm)
-
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		doc.AppendChild(container)
+		hostRoot := kitextest.NewImmediateRoot()
 
 		HomeView := kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
-			return kitex.Box(kitex.BoxProps{ID: "home"})
+			return kitextest.Group(kitextest.Props{Value: "home"})
 		})
 
 		stack := Stack(StackProps{
@@ -79,9 +69,9 @@ func BenchmarkStack_Init(b *testing.B) {
 		})
 
 		b.StartTimer()
-		kitex.Render(stack, container)
+		hostRoot.Render(stack)
 		b.StopTimer()
 
-		kitex.Render(nil, container)
+		hostRoot.Unmount()
 	}
 }

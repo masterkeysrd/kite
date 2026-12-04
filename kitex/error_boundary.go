@@ -2,9 +2,6 @@ package kitex
 
 import (
 	"runtime/debug"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ErrorBoundaryProps configures an ErrorBoundary.
@@ -60,10 +57,8 @@ func (f *boundaryFailure) flush() {
 	if b == nil || b.domParent.node == nil {
 		return
 	}
-	if doc := b.domParent.document(); doc != nil {
-		if term := terminal.FromDocument(doc); term != nil && term.IsClosed() {
-			return
-		}
+	if b.domParent.closed() {
+		return
 	}
 	err, stack := catchRender(func() {
 		prev := captureContexts()
@@ -88,9 +83,6 @@ func (b *ErrorBoundaryNode) Props() any { return b.props }
 func (b *ErrorBoundaryNode) TagName() string { return "#error-boundary" }
 
 // Instantiate mounts the children or, on failure, the fallback.
-func (b *ErrorBoundaryNode) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(b.mountHost(standaloneParent(doc)))
-}
 
 func (b *ErrorBoundaryNode) mountHost(parent hostParent) []HostNode {
 	b.domParent = parent
@@ -115,7 +107,6 @@ func (b *ErrorBoundaryNode) mount(parent hostParent) {
 }
 
 // Update reconciles the active branch with a previous boundary.
-func (b *ErrorBoundaryNode) Update(els []dom.Node, old Node) { b.updateHost(hostNodes(els), old) }
 
 func (b *ErrorBoundaryNode) updateHost(els []HostNode, old Node) {
 	prev := old.(*ErrorBoundaryNode)
@@ -185,7 +176,7 @@ func detachBranch(n Node, parent hostParent) {
 			if parent.contains(real) {
 				parent.remove(real)
 			}
-			clearHostSubscriptions(real)
+			parent.release(real)
 		}
 	}
 	for _, child := range n.Children() {

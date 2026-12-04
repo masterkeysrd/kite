@@ -7,16 +7,16 @@ import (
 	"os"
 	"time"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/devtools"
-	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	st "github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	el "github.com/masterkeysrd/kite/ports/tui/element"
+	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/terminal"
 )
 
 type Styles struct {
@@ -72,13 +72,13 @@ var styles = Styles{
 
 // App is the portable Kitex root component for the responsive hooks demo.
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
-	viewport := kx.UseViewportSize()
+	viewport := tui.UseViewportSize()
 
-	_, setTitle := kx.UseTitle("Kite Responsive Demo")
-	ringBell := kx.UseBell()
-	windowFocused := kx.UseWindowFocus()
+	_, setTitle := tui.UseTitle("Kite Responsive Demo")
+	ringBell := tui.UseBell()
+	windowFocused := tui.UseWindowFocus()
 
-	updateProgress := kx.UseProgressBar()
+	updateProgress := tui.UseProgressBar()
 	progressVal, setProgressVal := kx.UseState(0)
 
 	kx.UseInterval(func() {
@@ -90,7 +90,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		updateProgress(terminal.ProgressBarIndeterminate, nextVal)
 	}, 100*time.Millisecond, progressVal())
 
-	kx.UseKeyboard(func(e event.KeyEvent) {
+	tui.UseKeyboard(func(e event.KeyEvent) {
 		if e.MatchString("q", "ctrl+c", "esc") {
 			updateProgress(terminal.ProgressBarHide, 0)
 		}
@@ -116,9 +116,9 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		focusText = "🟢 Active (Focused)"
 	}
 
-	return kx.Box.Style(styles.Container,
-		kx.Box.Style(styles.Card,
-			kx.Span.Style(styles.Title,
+	return tui.Box.Style(styles.Container,
+		tui.Box.Style(styles.Card,
+			tui.Span.Style(styles.Title,
 				kx.Text("⚡ Responsive Styling & Hook Demo ⚡"),
 			),
 			kx.Text(""),
@@ -127,7 +127,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			kx.Textf("Terminal window focus: %s", focusText),
 			kx.Textf("Dock/Tab progress bar: %d%%", progressVal()),
 			kx.Text(""),
-			kx.Button(kx.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				OnClick: func(*event.MouseEvent) {
 					ringBell()
 				},
@@ -159,7 +159,7 @@ func main() {
 		return
 	}
 
-	eng := kite.New(b)
+	eng := tui.New(b)
 	kx.EnableDevMode = true
 
 	appMount := el.Box().Style(styles.AppMount)
@@ -171,7 +171,7 @@ func main() {
 	).Style(styles.Root)
 
 	eng.Mount(root)
-	kx.Render(App(), appMount)
+	tui.Render(App(), appMount)
 
 	ctx, cancel := demoutil.ExitContext(
 		context.Background(),

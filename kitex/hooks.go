@@ -9,12 +9,7 @@ import (
 	"unsafe"
 	"weak"
 
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/promise"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // StateSetter updates a state slot created by [UseState]. Call it directly as
@@ -195,9 +190,9 @@ func initHookState[T any](comp componentInstance, idx int, initial T) (func() T,
 	return get, set
 }
 
-// refSetter is an unexported interface implemented by Ref[T] where T is a DOM Node.
-type refSetter interface {
-	set(dom.Node)
+// RefSetter is an unexported interface implemented by Ref[T] where T is a DOM Node.
+type RefSetter interface {
+	SetHostRef(HostNode)
 }
 
 // RefObject is the container that holds the mutable Current value.
@@ -212,7 +207,7 @@ func (r *RefObject[T]) getValue() any {
 func (r *RefObject[T]) hookKind() string { return "Ref" }
 func (r *RefObject[T]) hookValue() any   { return r.Current }
 
-func (r *RefObject[T]) set(node dom.Node) {
+func (r *RefObject[T]) SetHostRef(node HostNode) {
 	if val, ok := any(node).(T); ok {
 		r.Current = val
 	}
@@ -389,8 +384,8 @@ func depValueEqual(a, b reflect.Value, visited map[depVisit]bool) bool {
 			if a.Kind() != reflect.Pointer || !a.Type().Elem().Implements(equatablePropsType) {
 				return v.Equal(b.Interface())
 			}
-		case style.Style:
-			return v.Equal(b.Interface().(style.Style))
+		case valueEqualer:
+			return v.EqualValue(b.Interface())
 		}
 	}
 	switch a.Kind() {
@@ -530,50 +525,17 @@ var (
 	// schedulerMu guards the internal scheduler and bound-terminal tracking,
 	// which Render assigns from the host document while effect scheduling reads
 	// it from any goroutine.
-	schedulerMu    sync.Mutex
-	scheduler      terminal.Scheduler
-	boundTerminals = make(map[terminal.Terminal]struct{})
+	schedulerMu sync.Mutex
+	scheduler   promise.Scheduler
 )
 
-func setInternalScheduler(s terminal.Scheduler) {
+func SetScheduler(s promise.Scheduler) {
 	schedulerMu.Lock()
 	defer schedulerMu.Unlock()
 	scheduler = s
 }
 
-func bindTerminalScheduler(term terminal.Terminal) {
-	if term == nil || term.IsClosed() {
-		return
-	}
-
-	sched := term.Scheduler()
-	promise.SetScheduler(sched)
-
-	schedulerMu.Lock()
-	scheduler = sched
-	_, alreadyBound := boundTerminals[term]
-	if !alreadyBound {
-		boundTerminals[term] = struct{}{}
-	}
-	schedulerMu.Unlock()
-
-	if !alreadyBound {
-		term.OnClose(func() {
-			unbindTerminalScheduler(term, sched)
-		})
-	}
-}
-
-func unbindTerminalScheduler(term terminal.Terminal, sched terminal.Scheduler) {
-	schedulerMu.Lock()
-	delete(boundTerminals, term)
-	if sched != nil && scheduler == sched {
-		scheduler = nil
-	}
-	schedulerMu.Unlock()
-}
-
-func getInternalScheduler() terminal.Scheduler {
+func CurrentScheduler() promise.Scheduler {
 	schedulerMu.Lock()
 	defer schedulerMu.Unlock()
 	return scheduler
@@ -581,7 +543,7 @@ func getInternalScheduler() terminal.Scheduler {
 
 // PostMacro schedules a function to run as a macrotask on the main thread.
 func PostMacro(fn func()) {
-	if sched := getInternalScheduler(); sched != nil {
+	if sched := CurrentScheduler(); sched != nil {
 		sched.QueueMacrotask(fn)
 	} else {
 		// Fallback or run directly if not registered (e.g. in tests)
@@ -589,52 +551,47 @@ func PostMacro(fn func()) {
 	}
 }
 
-func resolveComponentDocument(comp componentInstance) dom.Document {
-	if comp == nil || comp.getRoot() == nil {
+func UseHostResolver() func() Host {
+	comp := getCurrentComponent().(componentInstance)
+	ref := comp.getRef()
+	return func() Host {
+		current := comp
+		if ref != nil {
+			ref.mu.Lock()
+			current = ref.node
+			ref.mu.Unlock()
+		}
+		if current != nil {
+			if r := current.getRoot(); r != nil {
+				return r.host
+			}
+		}
 		return nil
 	}
-	if h, ok := comp.getRoot().host.(domHost); ok {
-		return h.document()
+}
+
+func UseHost() Host {
+	comp, ok := getCurrentComponent().(componentInstance)
+	if !ok {
+		return nil
+	}
+	if r := comp.getRoot(); r != nil {
+		return r.host
 	}
 	return nil
 }
 
-// UseDocument returns a function that retrieves the logical document root associated with the current component.
-// It resolves the OwnerDocument from the component's real DOM nodes, DOM parent, or VDOM parent chain when called.
-func UseDocument() func() dom.Document {
+// UseHostNode returns a function that retrieves the underlying DOM node associated with the current component.
+func UseHostNode() func() HostNode {
 	compVal := getCurrentComponent()
 	if compVal == nil {
-		panic("UseDocument must be called inside a functional component render phase")
+		panic("UseHostNode must be called inside a functional component render phase")
 	}
 	comp := compVal.(componentInstance)
 
 	ref := comp.getRef()
 
-	return func() dom.Document {
-		if ref != nil {
-			ref.mu.Lock()
-			activeNode := ref.node
-			ref.mu.Unlock()
-			if activeNode == nil {
-				return nil
-			}
-			return resolveComponentDocument(activeNode)
-		}
-		return resolveComponentDocument(comp)
-	}
-}
-
-// UseElement returns a function that retrieves the underlying DOM node associated with the current component.
-func UseElement() func() dom.Node {
-	compVal := getCurrentComponent()
-	if compVal == nil {
-		panic("UseElement must be called inside a functional component render phase")
-	}
-	comp := compVal.(componentInstance)
-
-	ref := comp.getRef()
-
-	return func() dom.Node {
+	return func() HostNode {
 		if ref == nil {
 			return nil
 		}
@@ -649,22 +606,9 @@ func UseElement() func() dom.Node {
 
 		reals := activeNode.realNodes()
 		if len(reals) > 0 {
-			el, _ := reals[0].(dom.Node)
-			return el
+			return reals[0]
 		}
 		return nil
-	}
-}
-
-// UseTerminal returns a function that retrieves the terminal object associated with the current component.
-func UseTerminal() func() terminal.Terminal {
-	getDoc := UseDocument()
-	return func() terminal.Terminal {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		return terminal.FromDocument(doc)
 	}
 }
 
@@ -764,14 +708,14 @@ func UseAsyncEffect(effect func(ctx context.Context), deps ...any) {
 			effect(ctx)
 		}
 
-		h, isDOM := root.host.(domHost)
+		h, isDOM := root.host.(schedulerHost)
 		if !isDOM {
 			go task(ctx)
 			return cancel
 		}
-		sched := h.scheduler()
+		sched := h.Scheduler()
 		if sched == nil {
-			sched = getInternalScheduler()
+			sched = CurrentScheduler()
 		}
 		if sched != nil {
 			if ts, ok := sched.(interface {
@@ -902,8 +846,8 @@ func (r *Root) afterCommit() {
 	r.effectsMu.Unlock()
 
 	if schedule {
-		if h, ok := r.host.(domHost); ok && h.scheduler() == nil {
-			if s := getInternalScheduler(); s != nil {
+		if h, ok := r.host.(schedulerHost); ok && h.Scheduler() == nil {
+			if s := CurrentScheduler(); s != nil {
 				s.QueueMacrotask(r.flushEffects)
 				return
 			}
@@ -925,102 +869,18 @@ func (r *Root) flushEffects() {
 	}
 }
 
-// UseFocus returns whether the referenced DOM element currently has focus.
-func UseFocus(ref Ref[dom.Element]) bool {
-	focused, setFocused := UseState(false)
-
-	UseEffectCleanup(func() func() {
-		el := ref.Current
-		if el == nil {
-			return nil
-		}
-
-		onFocus := func(e event.Event) {
-			setFocused(true)
-		}
-		onBlur := func(e event.Event) {
-			setFocused(false)
-		}
-
-		s1 := el.AddEventListener(event.EventFocus, onFocus)
-		s2 := el.AddEventListener(event.EventBlur, onBlur)
-
-		return func() {
-			s1.Cancel()
-			s2.Cancel()
-		}
-	}, ref.Current)
-
-	return focused()
-}
-
-// UseKeyboard registers a scoped keyboard handler that listens for event.EventKeyPress
-// on the document. The handler is invoked with the typed event.KeyEvent.
-func UseKeyboard(handler func(event.KeyEvent), deps ...any) {
-	getDoc := UseDocument()
-
-	UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-
-		onKeyDown := func(e event.Event) {
-			if ke, ok := e.(*event.KeyEvent); ok {
-				handler(*ke)
-			}
-		}
-
-		s := doc.AddEventListener(event.EventKeyDown, onKeyDown)
-
-		return func() {
-			s.Cancel()
-		}
-	}, deps...)
-}
-
-func UseKey(combo string, handler func(), deps ...any) {
-	if getCurrentComponent() == nil {
-		panic("UseKey must be called inside a functional component render phase")
-	}
-	getDoc := UseDocument()
-	UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil || combo == "" || handler == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
-			if ke, ok := e.(*event.KeyEvent); ok && !ke.DefaultPrevented() && ke.MatchString(combo) {
-				handler()
-			}
-		})
-		return sub.Cancel
-	}, append([]any{combo, handler == nil}, deps...)...)
-}
-
 // UseTimeout schedules a callback to run after the specified delay.
 // The timer is automatically cancelled if the component is unmounted
 // or if the delay/dependencies change before the timeout elapses.
 func UseTimeout(handler func(), delay time.Duration, deps ...any) {
-	getDoc := UseDocument()
-
+	host := UseHost()
 	UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		var sched terminal.Scheduler
-		if terminal.FromDocument(doc) != nil {
-			sched = terminal.FromDocument(doc).Scheduler()
-		} else {
-			sched = getInternalScheduler()
-		}
-		if sched == nil {
+		if host == nil {
 			return nil
 		}
 
 		t := time.AfterFunc(delay, func() {
-			sched.QueueMacrotask(handler)
+			host.Schedule(handler)
 		})
 
 		return func() {
@@ -1033,20 +893,9 @@ func UseTimeout(handler func(), delay time.Duration, deps ...any) {
 // The interval timer is automatically cancelled when the component is unmounted
 // or if the interval/dependencies change.
 func UseInterval(handler func(), interval time.Duration, deps ...any) {
-	getDoc := UseDocument()
-
+	host := UseHost()
 	UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		var sched terminal.Scheduler
-		if terminal.FromDocument(doc) != nil {
-			sched = terminal.FromDocument(doc).Scheduler()
-		} else {
-			sched = getInternalScheduler()
-		}
-		if sched == nil {
+		if host == nil {
 			return nil
 		}
 
@@ -1057,7 +906,7 @@ func UseInterval(handler func(), interval time.Duration, deps ...any) {
 			for {
 				select {
 				case <-ticker.C:
-					sched.QueueMacrotask(handler)
+					host.Schedule(handler)
 				case <-done:
 					return
 				}
@@ -1071,170 +920,12 @@ func UseInterval(handler func(), interval time.Duration, deps ...any) {
 	}, append([]any{interval}, deps...)...)
 }
 
-// UseColorScheme returns the host's preferred color scheme and re-renders the
-// component whenever the terminal or browser switches between dark and light mode.
-func UseColorScheme() style.ColorScheme {
-	comp := getCurrentComponent().(componentInstance)
-	doc := resolveComponentDocument(comp)
-	current := func(d dom.Document) style.ColorScheme {
-		if d != nil && terminal.FromDocument(d) != nil {
-			if w := terminal.FromDocument(d).Window(); w != nil {
-				return w.ColorScheme()
-			}
-		}
-		return style.ColorSchemeUnknown
+type schedulerHost interface{ Scheduler() promise.Scheduler }
+
+func ClearScheduler(s promise.Scheduler) {
+	schedulerMu.Lock()
+	defer schedulerMu.Unlock()
+	if scheduler == s {
+		scheduler = nil
 	}
-	scheme, setScheme := UseState(current(doc))
-	UseEffectCleanup(func() func() {
-		target := resolveComponentDocument(comp)
-		if target == nil {
-			return nil
-		}
-		sub := target.AddEventListener(event.EventColorSchemeChange, func(ev event.Event) {
-			if change, ok := ev.(*event.ColorSchemeEvent); ok {
-				setScheme(change.Scheme)
-			}
-		})
-		if s := current(target); s != scheme() {
-			setScheme(s)
-		}
-		return sub.Cancel
-	}, doc)
-	return scheme()
-}
-
-// UseViewportSize returns the current viewport size (terminal dimensions)
-// and registers a listener to trigger a re-render when the terminal is resized.
-func UseViewportSize() geom.Size {
-	compVal := getCurrentComponent()
-	if compVal == nil {
-		panic("UseViewportSize must be called inside a functional component render phase")
-	}
-	comp := compVal.(componentInstance)
-
-	doc := resolveComponentDocument(comp)
-
-	var initialSize geom.Size
-	if doc != nil {
-		if view := doc.DefaultView(); view != nil {
-			initialSize = view.ViewportSize()
-		}
-	}
-
-	size, setSize := UseState(initialSize)
-
-	UseEffectCleanup(func() func() {
-		targetDoc := doc
-		if targetDoc == nil {
-			targetDoc = resolveComponentDocument(comp)
-		}
-		if targetDoc == nil {
-			return nil
-		}
-
-		// Initial sync
-		if view := targetDoc.DefaultView(); view != nil {
-			currSize := view.ViewportSize()
-			if currSize != size() {
-				setSize(currSize)
-			}
-		}
-
-		// Listen to resize events on the document
-		sub := targetDoc.AddEventListener(event.EventResize, func(ev event.Event) {
-			if view := targetDoc.DefaultView(); view != nil {
-				setSize(view.ViewportSize())
-			}
-		})
-
-		// Return the cleanup function
-		return func() {
-			sub.Cancel()
-		}
-	}, doc)
-
-	return size()
-}
-
-// UseTitle initializes and manages the terminal window title.
-// It returns a getter and a setter. Setting a new title automatically
-// updates the terminal window title.
-func UseTitle(initialTitle string) (func() string, func(string)) {
-	title, setTitle := UseState(initialTitle)
-	getTerm := UseTerminal()
-	UseEffect(func() {
-		if term := getTerm(); term != nil {
-			term.SetTitle(title())
-		}
-	}, title())
-	return title, setTitle
-}
-
-// UseBell returns a memoized callback function to trigger the terminal hardware bell.
-func UseBell() func() {
-	getTerm := UseTerminal()
-	return UseCallback(func() {
-		if term := getTerm(); term != nil {
-			term.Bell()
-		}
-	})
-}
-
-// UseWindowFocus returns a reactive boolean indicating whether the terminal window currently has focus.
-func UseWindowFocus() bool {
-	compVal := getCurrentComponent()
-	if compVal == nil {
-		panic("UseWindowFocus must be called inside a functional component render phase")
-	}
-	comp := compVal.(componentInstance)
-
-	doc := resolveComponentDocument(comp)
-
-	isFocused, setFocused := UseState(true)
-
-	UseEffectCleanup(func() func() {
-		targetDoc := doc
-		if targetDoc == nil {
-			targetDoc = resolveComponentDocument(comp)
-		}
-		if targetDoc == nil {
-			return nil
-		}
-
-		subFocus := targetDoc.AddEventListener(event.EventWindowFocus, func(ev event.Event) {
-			setFocused(true)
-		})
-
-		subBlur := targetDoc.AddEventListener(event.EventWindowBlur, func(ev event.Event) {
-			setFocused(false)
-		})
-
-		return func() {
-			subFocus.Cancel()
-			subBlur.Cancel()
-		}
-	}, doc)
-
-	return isFocused()
-}
-
-// UseProgressBar returns a memoized callback function to update the terminal window's native progress bar.
-func UseProgressBar() func(state terminal.ProgressBarState, percentage int) {
-	getTerm := UseTerminal()
-	return UseCallback(func(state terminal.ProgressBarState, percentage int) {
-		if term := getTerm(); term != nil {
-			term.SetProgressBar(state, percentage)
-		}
-	})
-}
-
-// UseProgramResume returns a memoized callback function to register or clear
-// the command used by a supporting terminal to resume the process (OSC 7577).
-func UseProgramResume() func(resume *terminal.ProgramResume) {
-	getTerm := UseTerminal()
-	return UseCallback(func(resume *terminal.ProgramResume) {
-		if term := getTerm(); term != nil {
-			term.SetProgramResume(resume)
-		}
-	})
 }

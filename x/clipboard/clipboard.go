@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/promise"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ErrUnsupported is returned when the current platform or clipboard tool does
@@ -19,14 +19,14 @@ type platformBackend interface {
 	write(ctx context.Context, mime string, data []byte) error
 }
 
-// SystemClipboard implements [terminal.Clipboard] using the host OS
+// SystemClipboard implements [dom.Clipboard] using the host OS
 // clipboard, supporting multiple MIME types (e.g. "text/plain", "text/html",
 // "image/png", "text/uri-list").
 type SystemClipboard struct {
 	backend platformBackend
 }
 
-var _ terminal.Clipboard = (*SystemClipboard)(nil)
+var _ dom.Clipboard = (*SystemClipboard)(nil)
 
 // New creates a new [SystemClipboard] backed by the current operating system's
 // native clipboard utilities.

@@ -5,12 +5,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestFragmentLayout_NegativeShrink(t *testing.T) {
-	e := testenv.New(t, 160, 80)
+	e := tuitest.New(t, 160, 80)
 	defer e.Close()
 
 	var child4Ref kitex.Ref[dom.Element]
@@ -20,7 +21,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 		child4Ref = kitex.UseRef[dom.Element](nil)
 		child5Ref = kitex.UseRef[dom.Element](nil)
 
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -30,15 +31,15 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 				Height(style.Cells(59)).
 				Gap(1),
 		},
-			kitex.Box(kitex.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
-			kitex.Box(kitex.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
-			kitex.Box(kitex.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
-			kitex.Box(kitex.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
-			kitex.Box(kitex.BoxProps{
+			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
+			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
+			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
+			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
+			tui.Box(tui.BoxProps{
 				Ref:   child4Ref,
 				Style: style.S().Width(style.Cells(100)), // height is auto (0)
 			}),
-			kitex.Box(kitex.BoxProps{
+			tui.Box(tui.BoxProps{
 				Ref:   child5Ref,
 				Style: style.S().Height(style.Cells(4)).Width(style.Cells(100)),
 			}),
@@ -48,7 +49,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	kitex.Render(App(), container)
+	tui.Render(App(), container)
 	e.RenderFrame()
 
 	ro4 := e.RenderObject(child4Ref.Current)

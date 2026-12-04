@@ -3,13 +3,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 func TestInput_ClickToSetCursor(t *testing.T) {

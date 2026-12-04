@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 

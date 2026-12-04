@@ -2,8 +2,6 @@ package kitex
 
 import (
 	"reflect"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // --- Memoization Helpers ------------------------------------------------------
@@ -48,6 +46,8 @@ func buildElementInfo(children []Node) (int, bool, bool) {
 	}
 	return s, hasP, hasDirectP
 }
+
+type valueEqualer interface{ EqualValue(other any) bool }
 
 // EquatableProps allows prop structures to bypass reflection-based comparisons
 // by implementing a custom, direct equality method.
@@ -97,8 +97,8 @@ func equalReflectValues(a, b reflect.Value, remainingDepth int, fallbackOnLimit 
 		switch v := a.Interface().(type) {
 		case EquatableProps:
 			return v.Equal(b.Interface())
-		case style.Style:
-			return v.Equal(b.Interface().(style.Style))
+		case valueEqualer:
+			return v.EqualValue(b.Interface())
 		}
 		if a.Kind() == reflect.Func {
 			return funcEquals(a.Interface(), b.Interface())

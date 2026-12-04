@@ -3,16 +3,16 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 // TestDialogInteraction ensures that the dialog correctly handles focus and
 // closing events (Enter/Esc).
 func TestDialogInteraction(t *testing.T) {
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 
 	var activeDialog *element.DialogElement
 

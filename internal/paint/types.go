@@ -3,7 +3,7 @@ package paint
 import (
 	"image/color"
 
-	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 

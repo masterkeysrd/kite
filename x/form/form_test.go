@@ -3,89 +3,24 @@ package form_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/x/form"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/x/form"
 )
 
 type TestData struct {
 	Name     string `json:"name"`
 	Age      int    `json:"age"`
 	IsActive bool   `json:"is_active"`
-}
-
-func TestFormModesAndReset(t *testing.T) {
-	modes := []form.ValidationMode{
-		form.ValidateOnSubmit,
-		form.ValidateOnChange,
-		form.ValidateOnBlur,
-	}
-	for _, mode := range modes {
-		var api form.API[TestData]
-		comp := kitex.FC("form", func(kitex.NoProps) kitex.Node {
-			api = form.Use(form.Options[TestData]{
-				Mode:          mode,
-				InitialValues: TestData{Name: "initial"},
-				Validate: func(TestData) map[string]string {
-					return map[string]string{"name": "invalid"}
-				},
-			})
-			return kitex.Form(
-				kitex.FormProps{Ref: api.Ref},
-				kitex.Input(kitex.InputProps{Name: "name", Value: "initial"}),
-			)
-		})
-		h := kitextest.Render(t, comp())
-		f := api.Ref.Current
-		inp := f.FirstChild().EventTarget().(*element.InputElement)
-		inp.SetValue("edited")
-		inp.DispatchEvent(event.NewChange("edited"))
-		s := api.State()
-		wantValid := mode != form.ValidateOnChange
-		if !s.IsDirty || s.Values.Name != "edited" || s.IsValid != wantValid {
-			t.Fatalf("mode %d after edit: %+v", mode, s)
-		}
-		inp.DispatchEvent(event.NewBaseEvent(event.EventFocusOut, inp, true))
-		s = api.State()
-		if !s.Touched["name"] || s.IsValid != (mode == form.ValidateOnSubmit) {
-			t.Fatalf("mode %d after blur: %+v", mode, s)
-		}
-		api.HandleSubmit(nil)(f.Values())
-		if api.State().SubmitCount != 1 {
-			t.Fatal("invalid attempt not counted")
-		}
-		api.SetError("root", "failed")
-		api.ClearErrors("name")
-		if api.State().IsValid || len(api.State().Errors) != 1 {
-			t.Fatal(api.State())
-		}
-		api.ClearErrors()
-		if !api.State().IsValid {
-			t.Fatal(api.State())
-		}
-		api.Reset(TestData{Name: "override"})
-		h.Flush()
-		if inp.Value() != "override" || api.State().Values.Name != "override" {
-			t.Fatal(api.State())
-		}
-		f.Reset()
-		s = api.State()
-		if s.IsDirty || s.SubmitCount != 0 || s.IsSubmitting || len(s.Touched) != 0 {
-			t.Fatalf("after reset: %+v", s)
-		}
-		if s.Values.Name != "initial" || inp.Value() != "initial" {
-			t.Fatal(s)
-		}
-		h.Unmount()
-	}
 }
 
 type profile struct {
@@ -188,7 +123,7 @@ func TestControlledAsyncSubmission(t *testing.T) {
 		t.Fatalf("pending submission: values=%+v, state=%+v", v, api.State())
 	}
 	close(release)
-	testenv.Eventually(t, func() bool {
+	eventually(t, func() bool {
 		return !api.State().IsSubmitting
 	}, time.Second)
 	h.Flush()
@@ -201,7 +136,7 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 	var api form.API[TestData]
 	comp := kitex.FC("async", func(kitex.NoProps) kitex.Node {
 		api = form.Use(form.Options[TestData]{})
-		return kitex.Box(kitex.BoxProps{})
+		return kitex.Empty()
 	})
 	h := kitextest.Render(t, comp())
 	started := make(chan context.Context, 2)
@@ -222,7 +157,7 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 		t.Fatal(s)
 	}
 	close(release)
-	testenv.Eventually(t, func() bool {
+	eventually(t, func() bool {
 		return !api.State().IsSubmitting
 	}, time.Second)
 	if api.State().Errors["root"] != "failed" {
@@ -241,7 +176,7 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 	}
 	submit(nil)
 	ctx = <-started
-	h.Unmount()
+	h.Root.Unmount()
 	select {
 	case <-ctx.Done():
 	case <-time.After(time.Second):
@@ -249,92 +184,7 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 	}
 }
 
-func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
-	var api form.API[TestData]
-	done := make(chan struct{})
-
-	comp := kitex.FC("asyncReset", func(kitex.NoProps) kitex.Node {
-		f := form.Use(form.Options[TestData]{InitialValues: TestData{Name: ""}})
-		api = f
-		return kitex.Form(
-			kitex.FormProps{
-				Ref: f.Ref,
-				OnSubmit: f.HandleSubmitAsync(func(_ context.Context, _ TestData) error {
-					f.Reset()
-					close(done)
-					return nil
-				}),
-			},
-			kitex.Input(kitex.InputProps{Name: "name"}),
-		)
-	})
-
-	h := kitextest.Render(t, comp())
-	defer h.Unmount()
-
-	f := api.Ref.Current
-	inp := f.FirstChild().EventTarget().(*element.InputElement)
-	inp.SetValue("typed")
-	f.Submit()
-
-	// Flush on the main thread while async worker runs and calls api.Reset().
-	h.Flush()
-
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for async submit")
-	}
-
-	testenv.Eventually(t, func() bool {
-		h.Flush()
-		return inp.Value() == "" && !api.State().IsSubmitting
-	}, 2*time.Second)
-}
-
-func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
-	type Prefs struct {
-		Plan   string
-		Notify *bool
-	}
-
-	var api form.API[Prefs]
-	comp := kitex.FC("prefs", func(kitex.NoProps) kitex.Node {
-		api = form.Use(form.Options[Prefs]{})
-		return kitex.Form(
-			kitex.FormProps{Ref: api.Ref},
-			kitex.RadioGroup(
-				kitex.RadioGroupProps{},
-				kitex.Radio(kitex.RadioProps{Name: "plan", Value: "free"}),
-				kitex.Radio(kitex.RadioProps{Name: "plan", Value: "pro"}),
-			),
-			kitex.Checkbox(kitex.CheckboxProps{Name: "notify", Checked: true}),
-		)
-	})
-
-	h := kitextest.Render(t, comp())
-	defer h.Unmount()
-
-	f := api.Ref.Current
-	rg := f.FirstChild().EventTarget().(*element.RadioGroupElement)
-	cb := f.LastChild().EventTarget().(*element.CheckboxElement)
-	if rg.Value() != "" || !cb.Checked() {
-		t.Fatalf("unexpected initial state: rg=%q cb=%v", rg.Value(), cb.Checked())
-	}
-
-	api.Reset(Prefs{Plan: "pro", Notify: nil})
-	h.Flush()
-
-	if rg.Value() != "pro" {
-		t.Fatalf("radio group value after Reset = %q, want %q", rg.Value(), "pro")
-	}
-	if cb.Checked() {
-		t.Fatal("checkbox should be unchecked after Reset with nil *bool")
-	}
-}
-
 func TestFormHook(t *testing.T) {
-	doc := dom.NewDocument()
 
 	var formAPI form.API[TestData]
 	var onSubmitCalled bool
@@ -357,12 +207,12 @@ func TestFormHook(t *testing.T) {
 				return errs
 			},
 		})
-		return kitex.Box(kitex.BoxProps{})
+		return kitex.Empty()
 	})
 
 	// Initial render
 	node := myComp()
-	realNode := node.Instantiate(doc)
+	h := kitextest.Render(t, node)
 
 	// Verify initial state
 	state := formAPI.State()
@@ -380,7 +230,7 @@ func TestFormHook(t *testing.T) {
 		"is_active": true,
 	})
 	// Trigger update to see changes
-	node.Update(realNode, node)
+	h.Flush()
 
 	state = formAPI.State()
 	if state.IsValid {
@@ -400,7 +250,7 @@ func TestFormHook(t *testing.T) {
 		"age":       30,
 		"is_active": true,
 	})
-	node.Update(realNode, node)
+	h.Flush()
 
 	state = formAPI.State()
 	if state.IsSubmitting {
@@ -415,7 +265,7 @@ func TestFormHook(t *testing.T) {
 
 	// 3. Test SetError
 	formAPI.SetError("manual", "Something went wrong")
-	node.Update(realNode, node)
+	h.Flush()
 	state = formAPI.State()
 	if state.IsValid {
 		t.Errorf("expected IsValid false after SetError")
@@ -425,7 +275,7 @@ func TestFormHook(t *testing.T) {
 	}
 
 	formAPI.SetError("manual", "")
-	node.Update(realNode, node)
+	h.Flush()
 	state = formAPI.State()
 	if !state.IsValid {
 		t.Errorf("expected IsValid true after clearing manual error")
@@ -433,16 +283,16 @@ func TestFormHook(t *testing.T) {
 }
 
 func TestFormSubmitError(t *testing.T) {
-	doc := dom.NewDocument()
+
 	var formAPI form.API[TestData]
 
 	myComp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
 		formAPI = form.Use(form.Options[TestData]{})
-		return kitex.Box(kitex.BoxProps{})
+		return kitex.Empty()
 	})
 
 	node := myComp()
-	_ = node.Instantiate(doc)
+	_ = kitextest.Render(t, node)
 
 	onSubmit := func(d TestData) error {
 		return errors.New("submission failed")
@@ -588,5 +438,44 @@ func TestDecodeFormData_ErrorsAndHandleSubmit(t *testing.T) {
 				t.Errorf("expected root error mentioning %q, got %+v", tc.want, state)
 			}
 		})
+	}
+}
+
+func eventually(t *testing.T, check func() bool, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !check() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for form state")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+type memoryForm struct {
+	dom.Element
+	values map[string]any
+}
+
+var _ dom.FormElement = (*memoryForm)(nil)
+
+func (f *memoryForm) Values() map[string]any          { return maps.Clone(f.values) }
+func (f *memoryForm) SetValues(values map[string]any) { f.values = maps.Clone(values) }
+func (f *memoryForm) Reset()                          { clear(f.values) }
+func (f *memoryForm) Submit()                         { f.DispatchToTarget(event.NewSubmitEvent(f.Values())) }
+func TestResetSynchronizesOptionalFormRef(t *testing.T) {
+	node := &memoryForm{values: map[string]any{"name": "before"}}
+	node.Element = internaldom.NewDocument().CreateElement("form", node)
+	var api form.API[TestData]
+	app := kitex.FC("FormRef", func(kitex.NoProps) kitex.Node {
+		api = form.Use(form.Options[TestData]{})
+		api.Ref.Current = node
+		return kitex.Empty()
+	})
+	h := kitextest.Render(t, app())
+	api.Reset(TestData{Name: "after"})
+	h.Flush()
+	if got := node.Values()["name"]; got != "after" {
+		t.Fatalf("form name after reset = %v, want after", got)
 	}
 }

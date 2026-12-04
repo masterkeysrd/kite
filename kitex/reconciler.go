@@ -4,14 +4,12 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	kitelog "github.com/masterkeysrd/kite/core/log"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 var (
 	renderMutex sync.Mutex
-	activeRoots = make(map[dom.Element]*Root)
+	activeRoots = make(map[HostNode]*Root)
 )
 
 // flushPassBudget bounds how many full dirty-list drains a single flush may
@@ -92,7 +90,7 @@ func (r *Root) finishFlush() {
 	r.flushingDepth--
 	released = true
 	schedule := len(r.dirty) > 0 && r.flushingDepth == 0 && !r.scheduled
-	if h, ok := r.host.(domHost); ok && h.scheduler() == nil {
+	if h, ok := r.host.(schedulerHost); ok && h.Scheduler() == nil {
 		schedule = false
 	}
 	if schedule {
@@ -144,11 +142,9 @@ func (r *Root) runDirtyBatch() bool {
 		if parentEl.node == nil {
 			continue
 		}
-		if doc := parentEl.document(); doc != nil {
-			if term := terminal.FromDocument(doc); term != nil && term.IsClosed() {
-				comp.ClearDirty()
-				continue
-			}
+		if parentEl.closed() {
+			comp.ClearDirty()
+			continue
 		}
 		oldRendered := comp.Rendered()
 		err, stack := catchRender(func() {
@@ -172,8 +168,8 @@ func (r *Root) runDirtyBatch() bool {
 	return true
 }
 
-// Render mounts or reconciles a Virtual DOM root node into the specified host container.
-func Render(root Node, container dom.Element) {
+// RenderWithHost mounts or reconciles a Virtual DOM root node into the specified host container.
+func RenderWithHost(root Node, host Host, container HostNode) {
 	if container == nil {
 		return
 	}
@@ -184,17 +180,12 @@ func Render(root Node, container dom.Element) {
 		return
 	}
 	if r == nil {
-		r = CreateRootIn(container)
+		r = CreateRoot(host, container)
 		r.closeWithTerminal = true
 		activeRoots[container] = r
 	}
 	renderMutex.Unlock()
 	r.renderTree(root)
-}
-
-// Unmount destroys the Virtual DOM tree in container without removing the container.
-func Unmount(container dom.Element) {
-	Render(nil, container)
 }
 
 func (r *Root) clearTree() {
@@ -241,17 +232,16 @@ func (r *Root) reconcileTree(next Node) bool {
 		return false
 	}
 	p := hostParent{r, r.container}
-	if doc := p.document(); doc != nil {
-		if term := terminal.FromDocument(doc); term != nil {
-			if term.IsClosed() {
-				return false
-			}
-			bindTerminalScheduler(term)
-			if r.closeWithTerminal {
-				r.closeWithTerminal = false
-				term.OnClose(r.Unmount)
-			}
+	if p.closed() {
+		return false
+	}
+	if h, ok := r.host.(interface{ PrepareRoot(func()) }); ok {
+		var closeRoot func()
+		if r.closeWithTerminal {
+			closeRoot = r.Unmount
+			r.closeWithTerminal = false
 		}
+		h.PrepareRoot(closeRoot)
 	}
 	r.flushMu.Lock()
 	r.flushingDepth++
@@ -313,7 +303,7 @@ func reconcile(parent hostParent, oldNode, newNode Node, realNodes []HostNode, a
 				if parent.contains(realNode) {
 					parent.remove(realNode)
 				}
-				clearHostSubscriptions(realNode)
+				parent.release(realNode)
 			}
 		}
 		return nil
@@ -336,7 +326,7 @@ func reconcile(parent hostParent, oldNode, newNode Node, realNodes []HostNode, a
 					if parent.contains(oldReal) {
 						parent.remove(oldReal)
 					}
-					clearHostSubscriptions(oldReal)
+					parent.release(oldReal)
 				}
 			}
 			newReals := parent.mount(newNode)
@@ -575,7 +565,7 @@ func reconcileChildren(parent hostParent, oldParent, newParent Node, oldChildren
 						if parent.contains(realNode) {
 							parent.remove(realNode)
 						}
-						clearHostSubscriptions(realNode)
+						parent.release(realNode)
 					}
 				}
 			}
@@ -918,7 +908,7 @@ func reconcileChildren(parent hostParent, oldParent, newParent Node, oldChildren
 					if parent.contains(oldReal) {
 						parent.remove(oldReal)
 					}
-					clearHostSubscriptions(oldReal)
+					parent.release(oldReal)
 				}
 			}
 		}
@@ -1000,7 +990,7 @@ func reconcileChildrenFlat(parent hostParent, oldChildren, newChildren []Node, a
 					if parent.contains(realNode) {
 						parent.remove(realNode)
 					}
-					clearHostSubscriptions(realNode)
+					parent.release(realNode)
 				}
 			}
 		}
@@ -1327,7 +1317,7 @@ func reconcileChildrenFlat(parent hostParent, oldChildren, newChildren []Node, a
 					if parent.contains(oldReal) {
 						parent.remove(oldReal)
 					}
-					clearHostSubscriptions(oldReal)
+					parent.release(oldReal)
 				}
 			}
 		}
@@ -1554,19 +1544,4 @@ func firstMountedDOMNode(n Node, parentEl hostParent) HostNode {
 		}
 	}
 	return nil
-}
-
-func unwrapNode(n dom.Node) dom.Node {
-	if n == nil {
-		return nil
-	}
-	curr := n
-	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
-	return curr
 }

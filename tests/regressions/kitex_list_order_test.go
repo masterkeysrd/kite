@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 type ItemData struct {
@@ -23,14 +24,14 @@ type ItemProps struct {
 }
 
 var ListItem = kitex.FC("ListItem", func(props ItemProps) kitex.Node {
-	return kitex.Box(kitex.BoxProps{
+	return tui.Box(tui.BoxProps{
 		ID:    "item-" + props.ID,
 		Style: style.S().Height(style.Cells(1)),
 	}, kitex.Text(fmt.Sprintf("Item %s", props.ID)))
 })
 
 func TestKitexReverseWithButtonClick(t *testing.T) {
-	env := testenv.New(t, 80, 20)
+	env := tuitest.New(t, 80, 20)
 	defer env.Close()
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -53,14 +54,14 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 			return ListItem.Props(ItemProps(item))
 		}
 
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			ID: "root",
 		},
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				ID:      "reverse-btn",
 				OnClick: handleReverse,
 			}, kitex.Text("Reverse")),
-			kitex.Box(kitex.BoxProps{
+			tui.Box(tui.BoxProps{
 				ID: "list-container",
 			}, kitex.Map(items(), renderItem)),
 		)
@@ -68,7 +69,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	kitex.Render(App(), container)
+	tui.Render(App(), container)
 	env.Flush()
 
 	// Initial check
@@ -111,7 +112,7 @@ func TestKitexReverseWithButtonClick(t *testing.T) {
 }
 
 func TestKitexInsertAtStartWithReverse(t *testing.T) {
-	env := testenv.New(t, 80, 20)
+	env := tuitest.New(t, 80, 20)
 	defer env.Close()
 
 	App := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -132,14 +133,14 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 			return ListItem.Props(ItemProps(item))
 		}
 
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			ID: "root",
 		},
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				ID:      "action-btn",
 				OnClick: handleAction,
 			}, kitex.Text("Action")),
-			kitex.Box(kitex.BoxProps{
+			tui.Box(tui.BoxProps{
 				ID: "list-container",
 			}, kitex.Map(items(), renderItem)),
 		)
@@ -147,7 +148,7 @@ func TestKitexInsertAtStartWithReverse(t *testing.T) {
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	kitex.Render(App(), container)
+	tui.Render(App(), container)
 	env.Flush()
 
 	// Action via button click

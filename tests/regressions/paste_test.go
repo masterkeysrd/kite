@@ -4,14 +4,14 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestPaste_CtrlV(t *testing.T) {
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 	defer env.Close()
 
 	// Set initial clipboard content in backend.

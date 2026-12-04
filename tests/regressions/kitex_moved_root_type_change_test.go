@@ -7,14 +7,15 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
-	env := testenv.New(t, 80, 5)
+	env := tuitest.New(t, 80, 5)
 	defer env.Close()
 
 	type segProps struct {
@@ -24,37 +25,37 @@ func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
 
 	ModeSegment := kitex.FC("ModeSegment", func(p segProps) kitex.Node {
 		if p.WithSep {
-			return kitex.Box(kitex.BoxProps{ID: "mode-box"},
-				kitex.Span(kitex.SpanProps{}, kitex.Text(p.Label)),
-				kitex.Span(kitex.SpanProps{}, kitex.Text(" · ")),
+			return tui.Box(tui.BoxProps{ID: "mode-box"},
+				tui.Span(tui.SpanProps{}, kitex.Text(p.Label)),
+				tui.Span(tui.SpanProps{}, kitex.Text(" · ")),
 			)
 		}
-		return kitex.Span(kitex.SpanProps{ID: "mode-span"}, kitex.Text(p.Label))
+		return tui.Span(tui.SpanProps{ID: "mode-span"}, kitex.Text(p.Label))
 	})
 
 	UsageSegment := kitex.FC("UsageSegment", func(p segProps) kitex.Node {
 		if p.WithSep {
-			return kitex.Box(kitex.BoxProps{ID: "usage-box"},
-				kitex.Span(kitex.SpanProps{}, kitex.Text(p.Label)),
-				kitex.Span(kitex.SpanProps{}, kitex.Text(" · ")),
+			return tui.Box(tui.BoxProps{ID: "usage-box"},
+				tui.Span(tui.SpanProps{}, kitex.Text(p.Label)),
+				tui.Span(tui.SpanProps{}, kitex.Text(" · ")),
 			)
 		}
-		return kitex.Span(kitex.SpanProps{ID: "usage-span"}, kitex.Text(p.Label))
+		return tui.Span(tui.SpanProps{ID: "usage-span"}, kitex.Text(p.Label))
 	})
 
 	HintSegment := kitex.FC("HintSegment", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Span(kitex.SpanProps{ID: "hint"}, kitex.Text("hint "))
+		return tui.Span(tui.SpanProps{ID: "hint"}, kitex.Text("hint "))
 	})
 
 	Spacer := kitex.FC("Spacer", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			ID:    "spacer",
 			Style: style.S().Flex(1),
 		})
 	})
 
 	ModelSegment := kitex.FC("ModelSegment", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Span(kitex.SpanProps{ID: "model"}, kitex.Text(" | model"))
+		return tui.Span(tui.SpanProps{ID: "model"}, kitex.Text(" | model"))
 	})
 
 	var setShowHint func(bool)
@@ -80,7 +81,7 @@ func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
 			)
 		}
 
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			ID:    "status-row",
 			Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Width(style.Cells(80)).Height(style.Cells(1)),
 		}, children...)
@@ -88,7 +89,7 @@ func TestKitexMovedSegmentRootTypeChangeDoesNotResurrectDOM(t *testing.T) {
 
 	container := element.Box()
 	env.Mount(container)
-	kitex.Render(StatusBar(), container)
+	tui.Render(StatusBar(), container)
 	env.Flush()
 
 	// Hide HintSegment -> shifts keyless siblings and flips ModeSegment & UsageSegment from Box to Span.

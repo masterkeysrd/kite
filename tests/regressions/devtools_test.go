@@ -4,11 +4,11 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestDevToolsXRayWithoutServer(t *testing.T) {
@@ -22,7 +22,7 @@ func TestDevToolsXRayWithoutServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			env := testenv.New(t, 40, 10)
+			env := tuitest.New(t, 40, 10)
 			defer env.Close()
 
 			box := element.Box()

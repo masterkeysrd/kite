@@ -1,16 +1,17 @@
 package regressions
 
 import (
-	"github.com/masterkeysrd/kite/internal/layout"
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/internal/layout"
 
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestTableGrouping_Sorting(t *testing.T) {
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 	defer env.Close()
 
 	// Create sections in "wrong" order: tfoot, tbody, thead
@@ -23,13 +24,13 @@ func TestTableGrouping_Sorting(t *testing.T) {
 	env.RenderFrame()
 
 	// Verify structure and that first column cells have equal width.
-	testenv.Expect(t, table).
+	tuitest.Expect(t, table).
 		ToHaveTableStructure([]string{"thead", "tbody", "tfoot"}).
 		CellsInColumn(0).ToHaveEqualWidth()
 }
 
 func TestTableGrouping_AnonymousGroups(t *testing.T) {
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 	defer env.Close()
 
 	// Table with direct TRs
@@ -57,7 +58,7 @@ func TestTableGrouping_AnonymousGroups(t *testing.T) {
 }
 
 func TestTableGrouping_ColumnSynchronization(t *testing.T) {
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 	defer env.Close()
 
 	// Table with wide cell in tbody and narrow cell in thead

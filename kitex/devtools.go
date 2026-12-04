@@ -6,10 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"unicode"
-
-	"github.com/masterkeysrd/kite/core/dom"
-
-	"github.com/masterkeysrd/kite/core/geom"
 )
 
 type hookDescriptor interface {
@@ -45,23 +41,19 @@ type VDOMSnapshot struct {
 	DomID       string          `json:"domId,omitempty"`
 	DomUniqueID string          `json:"domUniqueId,omitempty"`
 	UniqueID    string          `json:"uniqueId,omitempty"`
-	Rect        geom.Rect       `json:"rect"`
+	Rect        any             `json:"rect"`
 	Children    []*VDOMSnapshot `json:"children,omitempty"`
 }
 
-func BuildDevToolsSnapshot(target interface{ InspectionBounds() map[dom.Node]geom.Rect }) []*VDOMSnapshot {
+func BuildDevToolsSnapshot(lookup func(HostNode) (string, any)) []*VDOMSnapshot {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
-	var boundsMap map[dom.Node]geom.Rect
-	if target != nil {
-		boundsMap = target.InspectionBounds()
-	}
 	var roots []*VDOMSnapshot
 	counter := 0
-	for container, root := range activeRoots {
+	for _, root := range activeRoots {
 		if root != nil {
-			snap := snapshotVDOMNode(root.tree, container, boundsMap, &counter)
+			snap := snapshotVDOMNode(root.tree, lookup, &counter)
 			if snap != nil {
 				roots = append(roots, snap)
 			}
@@ -70,7 +62,7 @@ func BuildDevToolsSnapshot(target interface{ InspectionBounds() map[dom.Node]geo
 	return roots
 }
 
-func snapshotVDOMNode(node Node, container dom.Element, boundsMap map[dom.Node]geom.Rect, counter *int) *VDOMSnapshot {
+func snapshotVDOMNode(node Node, lookup func(HostNode) (string, any), counter *int) *VDOMSnapshot {
 	if node == nil {
 		return nil
 	}
@@ -82,24 +74,17 @@ func snapshotVDOMNode(node Node, container dom.Element, boundsMap map[dom.Node]g
 		UniqueID: fmt.Sprintf("vdom-%d", *counter),
 	}
 
-	var refNode dom.Node
 	if ni, ok := node.(nodeInternal); ok {
-		reals := ni.realNodes()
-		if len(reals) > 0 {
-			refNode, _ = reals[0].(dom.Node)
+		if refs := ni.realNodes(); len(refs) > 0 {
+			n := refs[0]
+			if el, ok := n.(interface{ ID() string }); ok {
+				snap.DomID = el.ID()
+			}
+			if lookup != nil {
+				snap.DomUniqueID, snap.Rect = lookup(n)
+			}
 		}
 	}
-
-	if refNode != nil {
-		if el, ok := refNode.(dom.Element); ok {
-			snap.DomID = el.ID()
-		}
-		if r, ok := boundsMap[refNode]; ok {
-			snap.Rect = r
-			snap.DomUniqueID = fmt.Sprintf("%s:%s:%s:%g,%g", refNode.Kind().String(), refNode.NodeName(), snap.DomID, r.Origin.X, r.Origin.Y)
-		}
-	}
-
 	snap.Props = cleanProps(node.Props())
 
 	if st, ok := node.(sourceTracker); ok {
@@ -144,7 +129,7 @@ func snapshotVDOMNode(node Node, container dom.Element, boundsMap map[dom.Node]g
 
 		rendered := ci.getRendered()
 		if rendered != nil {
-			childSnap := snapshotVDOMNode(rendered, container, boundsMap, counter)
+			childSnap := snapshotVDOMNode(rendered, lookup, counter)
 			if childSnap != nil {
 				snap.Children = append(snap.Children, childSnap)
 			}
@@ -158,7 +143,7 @@ func snapshotVDOMNode(node Node, container dom.Element, boundsMap map[dom.Node]g
 			snap.Kind = "element"
 		}
 		for _, child := range node.Children() {
-			childSnap := snapshotVDOMNode(child, container, boundsMap, counter)
+			childSnap := snapshotVDOMNode(child, lookup, counter)
 			if childSnap != nil {
 				snap.Children = append(snap.Children, childSnap)
 			}
@@ -286,7 +271,7 @@ func (path snapshotPath) cleanValue(v reflect.Value) any {
 	case reflect.Struct:
 		// Check if this struct implements dom.Node to avoid recursive DOM serialization
 		if v.CanInterface() {
-			if n, ok := reflect.TypeAssert[dom.Node](v); ok {
+			if n, ok := reflect.TypeAssert[interface{ NodeName() string }](v); ok {
 				return fmt.Sprintf("Node(%s)", n.NodeName())
 			}
 		}

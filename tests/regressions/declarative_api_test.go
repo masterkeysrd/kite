@@ -3,12 +3,12 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestDeclarative_NestedSlices(t *testing.T) {
-	e := testenv.New(t, 10, 5)
+	e := tuitest.New(t, 10, 5)
 
 	// Nested variadic slices: Box([]any{Box("a"), []any{Box("b"), Box("c")}})
 	tree := element.Box(
@@ -25,7 +25,7 @@ func TestDeclarative_NestedSlices(t *testing.T) {
 	e.RenderFrame()
 
 	// Assertions
-	testenv.Expect(t, tree).
+	tuitest.Expect(t, tree).
 		ToHaveChildCount(3).
 		ToHaveChildrenText([]string{"a", "b", "c"})
 }

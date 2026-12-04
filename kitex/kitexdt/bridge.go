@@ -24,7 +24,13 @@ func (k kitexExtension) Title() string {
 }
 
 func (k kitexExtension) GetPayload(eng inspector.Target) any {
-	return kitex.BuildDevToolsSnapshot(eng)
+	var lookup func(any) (string, any)
+	if source, ok := eng.(interface {
+		InspectionLookup() func(any) (string, any)
+	}); ok {
+		lookup = source.InspectionLookup()
+	}
+	return kitex.BuildDevToolsSnapshot(lookup)
 }
 
 func (k kitexExtension) UIScript() []byte {

@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 type TestState struct {
@@ -18,9 +17,8 @@ type TestState struct {
 }
 
 func TestUseHookIntegration(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container) // Clean up on exit
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Unmount() // Clean up on exit
 
 	store := Create(TestState{CountA: 10, CountB: 20})
 
@@ -33,7 +31,7 @@ func TestUseHookIntegration(t *testing.T) {
 			return s.CountA
 		})
 		// ID must be a string. We can use a simple formatted string to represent value.
-		return kitex.Box(kitex.BoxProps{ID: string(rune(val))})
+		return kitextest.Group(kitextest.Props{Value: string(rune(val))})
 	})
 
 	compB := kitex.FC("CompB", func(_ kitex.NoProps) kitex.Node {
@@ -41,15 +39,15 @@ func TestUseHookIntegration(t *testing.T) {
 		val := Use(store, func(s TestState) int {
 			return s.CountB
 		})
-		return kitex.Box(kitex.BoxProps{ID: string(rune(val))})
+		return kitextest.Group(kitextest.Props{Value: string(rune(val))})
 	})
 
 	parent := kitex.FC("Parent", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{}, compA(), compB())
+		return kitextest.Group(kitextest.Props{}, compA(), compB())
 	})
 
 	// 1. Initial Render
-	kitex.Render(parent(), container)
+	hostRoot.Render(parent())
 
 	if atomic.LoadInt32(&renderCountA) != 1 {
 		t.Errorf("expected CompA to render 1 time initially, got %d", renderCountA)
@@ -107,9 +105,8 @@ func TestUseHook_SliceSelectionAndCustomEquality(t *testing.T) {
 		Messages []Message
 	}
 
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Unmount()
 
 	store := Create(ChatState{
 		Status:   "idle",
@@ -126,7 +123,7 @@ func TestUseHook_SliceSelectionAndCustomEquality(t *testing.T) {
 			return s.Messages
 		})
 		lastRenderedText = msgs[len(msgs)-1].Text
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(lastRenderedText))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(lastRenderedText))
 	})
 
 	countBadge := kitex.FC("CountBadge", func(_ kitex.NoProps) kitex.Node {
@@ -136,14 +133,14 @@ func TestUseHook_SliceSelectionAndCustomEquality(t *testing.T) {
 		}, func(a, b []Message) bool {
 			return len(a) == len(b)
 		})
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("%d", len(msgs))))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(fmt.Sprintf("%d", len(msgs))))
 	})
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{}, transcript(), countBadge())
+		return kitextest.Group(kitextest.Props{}, transcript(), countBadge())
 	})
 
-	kitex.Render(app(), container)
+	hostRoot.Render(app())
 
 	if atomic.LoadInt32(&transcriptRenders) != 1 || atomic.LoadInt32(&countOnlyRenders) != 1 {
 		t.Fatalf("expected 1 initial render each, got transcript=%d count=%d", transcriptRenders, countOnlyRenders)
@@ -186,7 +183,6 @@ func TestUseHook_ConcurrentStreamingAndRendering(t *testing.T) {
 		Tokens     int
 	}
 
-	env := testenv.New(t, 80, 24)
 	store := Create(AppState{
 		AuthStatus: "checking",
 		Messages:   []Message{{ID: "m1", Content: ""}},
@@ -208,15 +204,12 @@ func TestUseHook_ConcurrentStreamingAndRendering(t *testing.T) {
 		children := make([]kitex.Node, 0, len(msgs)+1)
 		children = append(children, kitex.Text(fmt.Sprintf("auth:%s tokens:%d", state.AuthStatus, state.Tokens)))
 		for _, m := range msgs {
-			children = append(children, kitex.Box(kitex.BoxProps{Key: m.ID}, kitex.Text(m.Content)))
+			children = append(children, kitextest.Group(kitextest.Props{Key: m.ID}, kitex.Text(m.Content)))
 		}
-		return kitex.Box(kitex.BoxProps{}, children...)
+		return kitextest.Group(kitextest.Props{}, children...)
 	})
 
-	root := kitex.Div(kitex.BoxProps{}).Instantiate(env.Document())[0].(dom.Element)
-	env.Mount(root)
-	kitex.Render(app(), root)
-	env.Engine.Frame()
+	h := kitextest.Render(t, app())
 
 	const numWriters = 8
 	const updatesPerWriter = 25
@@ -254,11 +247,11 @@ func TestUseHook_ConcurrentStreamingAndRendering(t *testing.T) {
 	for {
 		select {
 		case <-done:
-			env.Engine.Frame()
-			env.Engine.Frame()
+			h.Flush()
+			h.Flush()
 			goto finished
 		default:
-			env.Engine.Frame()
+			h.Flush()
 		}
 	}
 
@@ -285,9 +278,8 @@ func (s *BearState) RemoveAllBears()     { s.Bears = 0 }
 func (s *BearState) UpdateBears(n int)   { s.Bears = n }
 
 func TestStateMethodActionsAndUse(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Unmount()
 
 	bears := Create(BearState{Bears: 2, Honey: 10})
 
@@ -300,21 +292,21 @@ func TestStateMethodActionsAndUse(t *testing.T) {
 		fullRenders.Add(1)
 		state := bears.Use()
 		lastFullBears = state.Bears
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("bears:%d honey:%d", state.Bears, state.Honey)))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(fmt.Sprintf("bears:%d honey:%d", state.Bears, state.Honey)))
 	})
 
 	sliceComp := kitex.FC("SliceBear", func(_ kitex.NoProps) kitex.Node {
 		sliceRenders.Add(1)
 		count := Use(bears, func(s BearState) int { return s.Bears })
 		lastSliceBears = count
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("bears:%d", count)))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(fmt.Sprintf("bears:%d", count)))
 	})
 
 	app := kitex.FC("BearApp", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{}, fullComp(), sliceComp())
+		return kitextest.Group(kitextest.Props{}, fullComp(), sliceComp())
 	})
 
-	kitex.Render(app(), container)
+	hostRoot.Render(app())
 
 	if fullRenders.Load() != 1 || sliceRenders.Load() != 1 {
 		t.Fatalf("expected 1 initial render each, got full=%d slice=%d", fullRenders.Load(), sliceRenders.Load())
@@ -363,9 +355,8 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 		t.Fatalf("expected default store bears=1, got %d", bearCtx.Default().Get().Bears)
 	}
 
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Unmount()
 
 	scoped := Create(BearState{Bears: 5, Honey: 10})
 
@@ -380,7 +371,7 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 		displayRenders.Add(1)
 		count := UseContext(bearCtx, func(s BearState) int { return s.Bears })
 		displayedBears = count
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(fmt.Sprintf("%d", count)))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(fmt.Sprintf("%d", count)))
 	})
 
 	bearControls := kitex.FC("BearControls", func(_ kitex.NoProps) kitex.Node {
@@ -389,11 +380,11 @@ func TestStoreContext_ActionOnlyAndUseContext(t *testing.T) {
 		capturedStore = bearCtx.Store()
 		incAction = bearCtx.Action((*BearState).IncreasePopulation)
 		setTenAction = bearCtx.Action(Bind((*BearState).UpdateBears, 10))
-		return kitex.Box(kitex.BoxProps{}, kitex.Text("controls"))
+		return kitextest.Group(kitextest.Props{}, kitex.Text("controls"))
 	})
 
 	root := bearCtx.Provider(scoped, bearDisplay(), bearControls())
-	kitex.Render(root, container)
+	hostRoot.Render(root)
 
 	if displayRenders.Load() != 1 || controlsRenders.Load() != 1 {
 		t.Fatalf("expected 1 initial render each, got display=%d controls=%d", displayRenders.Load(), controlsRenders.Load())
@@ -439,7 +430,7 @@ func TestStoreContext_ParallelIsolation(t *testing.T) {
 		kitex.UseLayoutEffectEveryRender(func() {
 			p.renderedCh <- bears
 		})
-		return kitex.Box(kitex.BoxProps{ID: fmt.Sprintf("bears=%d", bears)}, kitex.Text(fmt.Sprintf("bears=%d", bears)))
+		return kitextest.Group(kitextest.Props{Value: fmt.Sprintf("bears=%d", bears)}, kitex.Text(fmt.Sprintf("bears=%d", bears)))
 	})
 
 	for i := range 6 {
@@ -450,11 +441,10 @@ func TestStoreContext_ParallelIsolation(t *testing.T) {
 			localStore := Create(BearState{Bears: initial, Honey: 10})
 			renderedCh := make(chan int, 16)
 
-			doc := dom.NewDocument()
-			container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-			defer kitex.Render(nil, container)
+			hostRoot := kitextest.NewImmediateRoot()
+			defer hostRoot.Unmount()
 
-			kitex.Render(bearCtx.Provider(localStore, bearCounter.Props(bearCounterProps{renderedCh: renderedCh})), container)
+			hostRoot.Render(bearCtx.Provider(localStore, bearCounter.Props(bearCounterProps{renderedCh: renderedCh})))
 
 			localStore.Update((*BearState).IncreasePopulation)
 			localStore.Update((*BearState).IncreasePopulation)

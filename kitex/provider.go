@@ -3,8 +3,6 @@ package kitex
 import (
 	"reflect"
 	"sync"
-
-	"github.com/masterkeysrd/kite/core/dom"
 )
 
 // ProviderNode is a virtual/passthrough context provider node.
@@ -156,9 +154,6 @@ func (e *contextEntry[T]) notifySubscribers(newValue T, safelyComparable bool) {
 }
 
 // Instantiate instantiates all children of the provider and returns them as a slice of DOM nodes.
-func (p *ProviderNode[T]) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(p.mountHost(standaloneParent(doc)))
-}
 
 func (p *ProviderNode[T]) mountHost(parent hostParent) []HostNode {
 	p.domParent = parent
@@ -178,7 +173,6 @@ func (p *ProviderNode[T]) mountHost(parent hostParent) []HostNode {
 }
 
 // Update is called when updating a provider node.
-func (p *ProviderNode[T]) Update(els []dom.Node, old Node) { p.updateHost(hostNodes(els), old) }
 
 func (p *ProviderNode[T]) updateHost(els []HostNode, old Node) {
 	p.refs = els

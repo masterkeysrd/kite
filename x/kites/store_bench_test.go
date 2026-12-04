@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 type BenchState struct {
@@ -55,9 +55,8 @@ func BenchmarkStoreNotify(b *testing.B) {
 }
 
 func BenchmarkUseHook(b *testing.B) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Unmount()
 
 	store := Create(BenchState{ValueA: 1, ValueB: "hello"})
 
@@ -65,10 +64,10 @@ func BenchmarkUseHook(b *testing.B) {
 		val := Use(store, func(s BenchState) int {
 			return s.ValueA
 		})
-		return kitex.Box(kitex.BoxProps{ID: fmt.Sprintf("%d", val)})
+		return kitextest.Group(kitextest.Props{Value: fmt.Sprintf("%d", val)})
 	})
 
-	kitex.Render(comp(), container)
+	hostRoot.Render(comp())
 
 	b.Run("Bailout", func(b *testing.B) {
 		b.ResetTimer()

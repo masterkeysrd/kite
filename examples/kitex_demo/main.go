@@ -8,13 +8,13 @@ import (
 	"math/rand"
 	"os"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	st "github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	st "github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 type Styles struct {
@@ -126,19 +126,19 @@ type ItemProps struct {
 var ListItem = kx.FC("ListItem", func(props ItemProps) kx.Node {
 	getClicks, setClicks := kx.UseState(0)
 
-	return kx.Box.Style(styles.ItemRow,
-		kx.Span.Style(styles.ItemLabel,
+	return tui.Box.Style(styles.ItemRow,
+		tui.Span.Style(styles.ItemLabel,
 			kx.Textf("Item %s (Clicks: %d)", props.ID, getClicks()),
 		),
 
-		kx.Button(kx.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnPress: func() {
 				setClicks.Update(func(n int) int { return n + 1 })
 			},
 			Style: styles.IncrementBtn,
 		}, kx.Text(" +1 ")),
 
-		kx.Button(kx.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnPress: props.OnDelete,
 			Style:   styles.DeleteBtn,
 		}, kx.Text(" Delete ")),
@@ -183,17 +183,17 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		})
 	}
 
-	return kx.Box.Style(styles.AppContainer,
-		kx.Box.Style(styles.AppTitle,
+	return tui.Box.Style(styles.AppContainer,
+		tui.Box.Style(styles.AppTitle,
 			kx.Text("⚡ Kitex VDOM Reconciler Dashboard ⚡"),
 		),
 
-		kx.Box.Style(styles.Instructions,
+		tui.Box.Style(styles.Instructions,
 			kx.Text("Click buttons below to Add, Reverse, Shuffle, or edit items."),
 		),
 
-		kx.Box.Style(styles.ActionPanel,
-			kx.Button(kx.ButtonProps{
+		tui.Box.Style(styles.ActionPanel,
+			tui.Button(tui.ButtonProps{
 				OnPress: func() {
 					nid := getNextID()
 					label := string(rune('A' + (nid-1)%26))
@@ -211,7 +211,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				Style: styles.AddBtn,
 			}, kx.Text(" Add Item ")),
 
-			kx.Button(kx.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				OnPress: func() {
 					setItems.Update(func(items []ItemData) []ItemData {
 						n := len(items)
@@ -225,7 +225,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				Style: styles.ReverseBtn,
 			}, kx.Text(" Reverse List ")),
 
-			kx.Button(kx.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				OnPress: func() {
 					setItems.Update(func(items []ItemData) []ItemData {
 						n := len(items)
@@ -241,7 +241,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			}, kx.Text(" Shuffle List ")),
 		),
 
-		kx.Box.Style(styles.ListContainer, kx.Map(getItems(), renderItem)),
+		tui.Box.Style(styles.ListContainer, kx.Map(getItems(), renderItem)),
 	)
 })
 
@@ -254,10 +254,10 @@ func main() {
 		return
 	}
 
-	eng := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+	eng := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
 
 	kx.EnableDevMode = true
-	root := kx.CreateRoot(eng)
+	root := tui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("q / Ctrl+C", "quit"),

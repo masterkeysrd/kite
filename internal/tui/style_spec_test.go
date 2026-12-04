@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
 	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 type fakeNode struct {

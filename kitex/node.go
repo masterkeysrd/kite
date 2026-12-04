@@ -5,24 +5,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/style"
 )
 
 var EnableDevMode bool
 
 // Node is the public interface representing a Virtual DOM node in the kitex framework.
 type Node interface {
-	// Instantiate constructs the corresponding real DOM node using the provided document.
-	Instantiate(doc dom.Document) []dom.Node
-
-	// Update applies properties from the current VDOM node onto the existing real DOM node,
-	// using the old VDOM node as reference to determine which properties changed.
-	Update(els []dom.Node, old Node)
-
 	// Children returns the lightweight children of this VDOM node.
 	Children() []Node
 
@@ -68,120 +56,16 @@ var (
 	_ nodeInternal = (*ComponentNode[struct{}])(nil)
 )
 
-// ElementProps holds common fields and typed event listeners present on all DOM element nodes.
-type ElementProps struct {
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	Attributes               map[string]string
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
-	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      refSetter
-}
-
-type refCarrier interface {
-	getRefSetter() refSetter
-}
-
-func (p ElementProps) getRefSetter() refSetter {
-	return p.Ref
-}
-
-// StylableProps is satisfied by ElementProps and all generated element *Props structs.
-type StylableProps[P any] interface {
-	withStyle(style.Style) P
-}
-
-func (p ElementProps) withStyle(s style.Style) ElementProps {
-	p.Style = s
-	return p
-}
-
-// ContainerTag is a built-in VDOM element constructor that accepts props and variadic children.
-// Call Tag(props, children...) for full props, or Tag.Style(s, children...) when only setting Style.
-type ContainerTag[P StylableProps[P]] func(props P, children ...Node) Node
-
-// Style constructs the element with only Style set on its zero-value props.
-func (t ContainerTag[P]) Style(s style.Style, children ...Node) Node {
-	if t == nil {
-		return Empty()
-	}
-	var zero P
-	return t(zero.withStyle(s), children...)
-}
-
-// LeafTag is a built-in leaf VDOM element constructor that accepts props and no children.
-// Call Tag(props) for full props, or Tag.Style(s) when only setting Style.
-type LeafTag[P StylableProps[P]] func(props P) Node
-
-// Style constructs the leaf element with only Style set on its zero-value props.
-func (t LeafTag[P]) Style(s style.Style) Node {
-	if t == nil {
-		return Empty()
-	}
-	var zero P
-	return t(zero.withStyle(s))
-}
-
 // elementNode is the base implementation of Node for element VDOM nodes.
 type elementNode[P any] struct {
+	pool       *sync.Pool
 	vdomParent Node
 	tagName    string
 	props      P
 	children   []Node
 
-	createHost  func(Host) HostNode
-	applyHost   func(HostNode, *P, *P)
-	instantiate func(doc dom.Document) dom.Node
-	update      func(el dom.Node, old, new *P)
+	createHost func(Host, *P) HostNode
+	applyHost  func(HostNode, *P, *P)
 
 	key  string
 	ref  HostNode
@@ -241,16 +125,8 @@ func (n *elementNode[P]) setSource(declFile string, declLine int, instFile strin
 	n.instLine = instLine
 }
 
-func (n *elementNode[P]) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(n.mountHost(standaloneParent(doc)))
-}
-
 func (n *elementNode[P]) mountHost(parent hostParent) []HostNode {
-	if n.createHost != nil {
-		n.ref = n.createHost(parent.root.host)
-	} else {
-		n.ref = n.instantiate(parent.document())
-	}
+	n.ref = n.createHost(parent.root.host, &n.props)
 	n.refs = []HostNode{n.ref}
 	n.apply(nil)
 
@@ -283,18 +159,12 @@ func (n *elementNode[P]) mountHost(parent hostParent) []HostNode {
 		}
 	}
 
-	if carrier, ok := any(&n.props).(refCarrier); ok {
-		if setter := carrier.getRefSetter(); setter != nil {
-			if el, ok := n.ref.(dom.Node); ok {
-				setter.set(el)
-			}
+	if carrier, ok := any(&n.props).(interface{ HostRef() RefSetter }); ok {
+		if setter := carrier.HostRef(); setter != nil {
+			setter.SetHostRef(n.ref)
 		}
 	}
 	return n.refs
-}
-
-func (n *elementNode[P]) Update(els []dom.Node, old Node) {
-	n.updateHost(hostNodes(els), old)
 }
 
 func (n *elementNode[P]) updateHost(els []HostNode, old Node) {
@@ -314,17 +184,16 @@ func (n *elementNode[P]) updateHost(els []HostNode, old Node) {
 	}
 	n.apply(oldProps)
 
-	if carrier, ok := any(&n.props).(refCarrier); ok {
-		if setter := carrier.getRefSetter(); setter != nil {
-			if el, ok := n.ref.(dom.Node); ok {
-				setter.set(el)
-			}
+	if carrier, ok := any(&n.props).(interface{ HostRef() RefSetter }); ok {
+		if setter := carrier.HostRef(); setter != nil {
+			setter.SetHostRef(n.ref)
 		}
 	}
 }
 
 // textNode is the implementation of Node for VDOM text leaf nodes.
 type textNode struct {
+	host    Host
 	content string
 	ref     HostNode
 	refs    []HostNode
@@ -371,18 +240,11 @@ func (t *textNode) setSource(declFile string, declLine int, instFile string, ins
 	t.instLine = instLine
 }
 
-func (t *textNode) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(t.mountHost(standaloneParent(doc)))
-}
-
 func (t *textNode) mountHost(parent hostParent) []HostNode {
-	t.ref = element.NewText(parent.document(), t.content)
+	t.host = parent.root.host
+	t.ref = t.host.NewText(t.content)
 	t.refs = []HostNode{t.ref}
 	return t.refs
-}
-
-func (t *textNode) Update(els []dom.Node, old Node) {
-	t.updateHost(hostNodes(els), old)
 }
 
 func (t *textNode) updateHost(els []HostNode, old Node) {
@@ -391,30 +253,21 @@ func (t *textNode) updateHost(els []HostNode, old Node) {
 		t.ref = els[0]
 	}
 
-	txt, ok := t.ref.(*element.TextElement)
-	if !ok {
-		return
-	}
-
-	var oldContent string
-	if old != nil {
-		if oldTxt, ok := old.(*textNode); ok {
-			oldContent = oldTxt.content
+	previous, ok := old.(*textNode)
+	if ok {
+		t.host = previous.host
+		if previous.content == t.content {
+			return
 		}
 	}
-
-	if oldContent != t.content {
-		txt.SetData(t.content)
+	if t.host != nil && t.ref != nil {
+		t.host.SetText(t.ref, t.content)
 	}
 }
 
 var (
 	textNodePool = sync.Pool{
 		New: func() any { return &textNode{} },
-	}
-
-	elementNodePool = sync.Pool{
-		New: func() any { return &elementNode[ElementProps]{} },
 	}
 )
 
@@ -477,15 +330,29 @@ func ReleaseTree(n Node) {
 		ReleaseTree(child)
 	}
 	n.Release()
+	if node, ok := n.(interface{ recycle() }); ok {
+		node.recycle()
+	}
 }
 
 func (n *elementNode[P]) apply(old *P) {
-	if n.createHost != nil {
-		if n.applyHost != nil {
-			n.applyHost(n.ref, old, &n.props)
-		}
-		return
+	if n.applyHost != nil {
+		n.applyHost(n.ref, old, &n.props)
 	}
+}
 
-	n.update(n.ref.(dom.Node), old, &n.props)
+func TrackHostSource(n Node) Node { return trackSource(n, 2) }
+
+func SourceOf(n Node) (string, int, string, int) {
+	if st, ok := n.(sourceTracker); ok {
+		return st.getSource()
+	}
+	return "", 0, "", 0
+}
+
+func (n *elementNode[P]) recycle() {
+	if pool := n.pool; pool != nil {
+		*n = elementNode[P]{}
+		pool.Put(n)
+	}
 }

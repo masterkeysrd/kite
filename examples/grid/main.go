@@ -7,14 +7,14 @@ import (
 	"image/color"
 	"os"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/core/dom"
-	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	st "github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	el "github.com/masterkeysrd/kite/ports/tui/element"
+	st "github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 type Styles struct {
@@ -388,7 +388,7 @@ func main() {
 		return
 	}
 
-	eng := kite.New(b)
+	eng := tui.New(b)
 	eng.Mount(demoutil.WithExitBar(App(),
 		demoutil.H("1–6", "select view"),
 		demoutil.H("Space / n / p", "next / prev"),

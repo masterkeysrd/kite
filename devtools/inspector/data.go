@@ -5,14 +5,11 @@ import (
 	"io"
 	"sync"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
 type Target interface {
-	Document() dom.Document
 	InspectionSnapshot() *InspectorPayload
-	InspectionBounds() map[dom.Node]geom.Rect
 	DebugXRay() bool
 	SetDebugXRay(bool)
 	OnStop(func())

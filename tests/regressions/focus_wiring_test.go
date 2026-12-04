@@ -19,12 +19,12 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/engine"
 )
 
 // ---------------------------------------------------------------------------

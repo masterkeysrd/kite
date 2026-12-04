@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 func BenchmarkOptionalUnwrapOr(b *testing.B) {
@@ -30,9 +30,8 @@ func BenchmarkOptionalUnwrapOr(b *testing.B) {
 
 func BenchmarkUse_CacheHit(b *testing.B) {
 	b.ReportAllocs()
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	defer client.Close()
@@ -52,14 +51,14 @@ func BenchmarkUse_CacheHit(b *testing.B) {
 
 	comp := kitex.FC("WarmQueryComp", func(_ kitex.NoProps) kitex.Node {
 		res := Use("warm_key", fetcher, Options{StaleTime: time.Hour})
-		return kitex.Box(kitex.BoxProps{ID: res.Data})
+		return kitextest.Group(kitextest.Props{Value: res.Data})
 	})
 	root := Provider(ProviderProps{Client: client}, comp())
 
-	kitex.Render(root, container)
+	hostRoot.Render(root)
 
 	for b.Loop() {
-		kitex.Render(root, container)
+		hostRoot.Render(root)
 	}
 }
 
@@ -70,9 +69,8 @@ type benchBurstState struct {
 
 func BenchmarkUseStream_BurstFold(b *testing.B) {
 	b.ReportAllocs()
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	defer client.Close()
@@ -111,10 +109,10 @@ func BenchmarkUseStream_BurstFold(b *testing.B) {
 			Throttle: Some(time.Duration(0)),
 		})
 		latest.set(res)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, comp()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, comp()))
 	refetch := latest.get().Refetch
 
 	for b.Loop() {

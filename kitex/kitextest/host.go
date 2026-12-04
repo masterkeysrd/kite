@@ -110,3 +110,21 @@ func RenderWithHost(t testing.TB, node kitex.Node) *HostHarness {
 
 	return &HostHarness{host, root, container}
 }
+
+func (*MemoryHost) NewText(s string) kitex.HostNode       { return &MemoryNode{Value: s} }
+func (*MemoryHost) SetText(node kitex.HostNode, s string) { node.(*MemoryNode).Value = s }
+func Render(t testing.TB, n kitex.Node) *HostHarness      { return RenderWithHost(t, n) }
+
+type Props struct {
+	Key   string
+	Value string
+}
+
+var Group = kitex.NewHostElement("group", func(kitex.Host) kitex.HostNode { return new(MemoryNode) }, func(node kitex.HostNode, _, next *Props) { node.(*MemoryNode).Value = next.Value })
+
+type immediateHost struct{ MemoryHost }
+
+var _ kitex.Host = (*immediateHost)(nil)
+
+func (*immediateHost) Schedule(task func()) { task() }
+func NewImmediateRoot() *kitex.Root         { return kitex.CreateRoot(new(immediateHost), new(MemoryNode)) }

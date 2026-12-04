@@ -5,13 +5,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // --- Input scroll regression tests -------------------------------------------
@@ -179,7 +179,7 @@ func dispatchKeyToInput(inp *element.InputElement, k key.Key) {
 
 // dispatchKeyToTarget sends a key down event to an arbitrary EventTarget by
 // building the ancestor path (root -> target) and dispatching through the
-// event system. This mirrors testenv.Environment.DispatchKey for engine-based
+// event system. This mirrors tuitest.Environment.DispatchKey for engine-based
 // tests that don't use the higher-level test environment.
 func dispatchKeyToTarget(target event.EventTarget, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)

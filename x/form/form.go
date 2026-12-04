@@ -10,8 +10,8 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -53,7 +53,7 @@ type API[T any] struct {
 	Submit            func()
 	SubmitValues      func(T)
 	SubmitAsync       func(func(context.Context, T) error)
-	Ref               kitex.Ref[*element.FormElement]
+	Ref               kitex.Ref[dom.FormElement]
 	State             func() State[T]
 	HandleSubmit      func(func(T) error) func(map[string]any)
 	HandleSubmitAsync func(func(context.Context, T) error) func(map[string]any)
@@ -128,15 +128,15 @@ func (opts Options[T]) read(raw map[string]any, validate bool) (T, map[string]st
 func Use[T any](opts Options[T]) API[T] {
 	get, set := kitex.UseState(initialState(opts.InitialValues))
 	resetSeq, setResetSeq := kitex.UseState(uint64(0))
-	ref := kitex.UseRef[*element.FormElement](nil)
-	getTerm := kitex.UseTerminal()
+	ref := kitex.UseRef[dom.FormElement](nil)
+	host := kitex.UseHost()
 	guard := kitex.UseMemo(func() *submission[T] { return new(submission[T]) })
 	guard.mu.Lock()
 	guard.opts = opts
 	guard.mu.Unlock()
 
 	type listenerBinding struct {
-		form *element.FormElement
+		form dom.FormElement
 		subs []event.Subscription
 	}
 	bindingRef := kitex.UseRef[*listenerBinding](nil)
@@ -299,7 +299,7 @@ func Use[T any](opts Options[T]) API[T] {
 			run()
 			return
 		}
-		if term := getTerm(); term != nil {
+		if term, ok := host.(interface{ Scheduler() promise.Scheduler }); ok {
 			if sched := term.Scheduler(); sched != nil {
 				sched.Spawn(func(schedCtx context.Context) {
 					stopAfter := context.AfterFunc(schedCtx, cancel)
@@ -369,7 +369,7 @@ func Use[T any](opts Options[T]) API[T] {
 			name := ""
 			if c, ok := e.Target().(dom.FormControl); ok {
 				name = c.Name()
-			} else if _, ok := e.Target().(*element.RadioGroupElement); !ok {
+			} else if _, ok := e.Target().(interface{ Value() string }); !ok {
 				return
 			}
 			if blur && name == "" {
@@ -384,7 +384,7 @@ func Use[T any](opts Options[T]) API[T] {
 			set.Update(func(s State[T]) State[T] { return s.interact(v, name, blur, errs) })
 		}
 		reset := func(e event.Event) {
-			if r, ok := e.(*element.FormResetEvent); ok && e.Target() == f {
+			if r, ok := e.(interface{ AfterReset(func()) }); ok && e.Target() == f {
 				r.AfterReset(func() {
 					guard.mu.Lock()
 					initVals := guard.opts.InitialValues

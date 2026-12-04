@@ -1,9 +1,5 @@
 package kitex
 
-import (
-	"github.com/masterkeysrd/kite/core/dom"
-)
-
 // --- Rendering Utilities ------------------------------------------------------
 //
 // These helpers mirror the patterns commonly used in React/JSX to make building
@@ -17,7 +13,7 @@ import (
 //
 // Example — render a keyed list of items:
 //
-//	kitex.Box(kitex.BoxProps{},
+//	tui.Box(tui.BoxProps{},
 //	    kitex.Map(items, func(item Item, i int) kitex.Node {
 //	        return ItemCard(ItemCardProps{Key: item.ID, Title: item.Name})
 //	    }),
@@ -38,7 +34,7 @@ func Map[D any](items []D, fn func(item D, i int) Node) Node {
 //
 // Example:
 //
-//	kitex.Box(kitex.BoxProps{},
+//	tui.Box(tui.BoxProps{},
 //	    kitex.Nodes(
 //	        kitex.Map(items, renderItem),
 //	        footer,
@@ -69,7 +65,7 @@ func Nodes(nodes ...Node) Node {
 //
 // Example:
 //
-//	kitex.Box(kitex.BoxProps{},
+//	tui.Box(tui.BoxProps{},
 //	    kitex.If(isLoggedIn, func() kitex.Node { return UserMenu(UserMenuProps{}) }),
 //	    kitex.Text("Welcome"),
 //	)
@@ -89,12 +85,7 @@ func If(cond bool, fn func() Node) Node {
 // conditional nodes mount or unmount.
 type emptyNode struct{}
 
-func (e emptyNode) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(e.mountHost(standaloneParent(doc)))
-}
-
 func (e emptyNode) mountHost(parent hostParent) []HostNode { return nil }
-func (e emptyNode) Update(els []dom.Node, old Node)        { e.updateHost(hostNodes(els), old) }
 
 func (e emptyNode) updateHost(els []HostNode, old Node) {}
 func (e emptyNode) Children() []Node                    { return nil }
@@ -162,8 +153,8 @@ func IfElseFn(cond bool, thenFn, elseFn func() Node) Node {
 //
 //	var MyComp = kitex.FC("MyComp", func(_ kitex.NoProps) kitex.Node {
 //	    return kitex.Fragment(
-//	        kitex.Box.Style(boldStyle, kitex.Text("Title")),
-//	        kitex.Box.Style(mutedStyle, kitex.Text("Subtitle")),
+//	        tui.Box.Style(boldStyle, kitex.Text("Title")),
+//	        tui.Box.Style(mutedStyle, kitex.Text("Subtitle")),
 //	    )
 //	})
 func Fragment(children ...Node) Node {
@@ -193,10 +184,6 @@ var _ Node = (*fragmentNode)(nil)
 var _ nodeInternal = (*fragmentNode)(nil)
 var _ passthroughNode = (*fragmentNode)(nil)
 
-func (f *fragmentNode) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(f.mountHost(standaloneParent(doc)))
-}
-
 func (f *fragmentNode) mountHost(parent hostParent) []HostNode {
 	f.domParent = parent
 	var reals []HostNode
@@ -209,8 +196,6 @@ func (f *fragmentNode) mountHost(parent hostParent) []HostNode {
 	f.refs = reals
 	return reals
 }
-
-func (f *fragmentNode) Update(els []dom.Node, old Node) { f.updateHost(hostNodes(els), old) }
 
 func (f *fragmentNode) updateHost(els []HostNode, old Node) {
 	f.refs = els

@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
-	env := testenv.New(t, 42, 12)
+	env := tuitest.New(t, 42, 12)
 	defer env.Close()
 
 	cellStyle := style.S().
@@ -51,7 +51,7 @@ func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
 	env.RenderFrame()
 
 	screen := env.DumpText()
-	lines := testenv.ExpectScreen(t, env).Lines()
+	lines := tuitest.ExpectScreen(t, env).Lines()
 	if strings.Contains(screen, "Worker") {
 		t.Fatalf("unexpected Worker row after filtering:\n%s", screen)
 	}
@@ -73,7 +73,7 @@ func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
 
 func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	t.Run("QueueReleaseBuildPublish", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -102,7 +102,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"└───────┴───────┘",
 		}
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			if i >= len(lines) {
 				t.Fatalf("missing line %d: want %q", i, w)
@@ -126,7 +126,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("TallRowSpanCellNoOverflow", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -150,7 +150,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"└──┴───────┘",
 		}
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -167,7 +167,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("OuterTableBorderWithRowSpanAndColSpan", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -193,7 +193,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"└───────┴───────┘",
 		}
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -210,7 +210,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("ThreeColMiddleRowSpan", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -233,7 +233,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"└─┴─┴─┘",
 		}
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -244,7 +244,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("RowSpanExceedsRemainingRowsClampsCleanly", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -267,7 +267,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"└─┴─┘",
 		}
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -283,7 +283,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("MultiSectionIsolation_CachedTHeadWithDirtyTBody", func(t *testing.T) {
-		env := testenv.New(t, 30, 10)
+		env := tuitest.New(t, 30, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -311,7 +311,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"│B1│B2│",
 			"└──┴──┘",
 		}
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want1 {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -331,7 +331,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"│X1│B2│",
 			"└──┴──┘",
 		}
-		lines = testenv.ExpectScreen(t, env).Lines()
+		lines = tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want2 {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -343,7 +343,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("SpanOnlyRowVisibleAndNotCulled", func(t *testing.T) {
 		t.Run("FollowedByEmptyRow", func(t *testing.T) {
-			env := testenv.New(t, 20, 8)
+			env := tuitest.New(t, 20, 8)
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -363,7 +363,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				"│A│B│",
 				"└─┴─┘",
 			}
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			for i, w := range want {
 				gotRunes := []rune(lines[i])
 				wantRunes := []rune(w)
@@ -374,7 +374,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("FollowedByRowWithCellC", func(t *testing.T) {
-			env := testenv.New(t, 20, 8)
+			env := tuitest.New(t, 20, 8)
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -394,7 +394,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				"│A│B│C│",
 				"└─┴─┴─┘",
 			}
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			for i, w := range want {
 				gotRunes := []rune(lines[i])
 				wantRunes := []rune(w)
@@ -405,7 +405,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("ScrolledAndHitTestedLowerSpannedRow", func(t *testing.T) {
-			env := testenv.New(t, 20, 8)
+			env := tuitest.New(t, 20, 8)
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -434,7 +434,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			scroller.ScrollTo(0, 3)
 			env.RenderFrame()
 
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			// At scrollY=3, table lines 3..5 ("│L3│Publish│", "│L4│       │", "└──┴───────┘") are visible.
 			wantScrolled := []string{
 				"│L3│Publish│",
@@ -460,7 +460,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("MixedBorderRows", func(t *testing.T) {
 		t.Run("BorderlessTHeadAboveBorderedTBody", func(t *testing.T) {
-			env := testenv.New(t, 30, 8)
+			env := tuitest.New(t, 30, 8)
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -479,7 +479,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			env.Mount(tbl)
 			env.RenderFrame()
 
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			if strings.Contains(lines[0], "AccounRole") {
 				t.Fatalf("THead Account was overwritten by Role: %q", lines[0])
 			}
@@ -501,7 +501,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("BorderedRowSpanNextToBorderlessCell", func(t *testing.T) {
-			env := testenv.New(t, 20, 8)
+			env := tuitest.New(t, 20, 8)
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -522,7 +522,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				"│    │R1│",
 				"└────┴──┘",
 			}
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			for i, w := range want {
 				gotRunes := []rune(lines[i])
 				wantRunes := []rune(w)
@@ -533,7 +533,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		})
 
 		t.Run("BorderlessRowSpanPreservesNextRowLeftBorder", func(t *testing.T) {
-			env := testenv.New(t, 20, 10)
+			env := tuitest.New(t, 20, 10)
 			defer env.Close()
 
 			bordered := func(label string) *element.TableCellElement {
@@ -557,7 +557,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				"│C0│C1│",
 				"└──┴──┘",
 			}
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			for i, w := range want {
 				gotRunes := []rune(lines[i])
 				wantRunes := []rune(w)
@@ -569,7 +569,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 	})
 
 	t.Run("StaggeredRowSpanZeroHeightSpanOnlyRow", func(t *testing.T) {
-		env := testenv.New(t, 20, 10)
+		env := tuitest.New(t, 20, 10)
 		defer env.Close()
 
 		cell := func(label string) *element.TableCellElement {
@@ -593,7 +593,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			"│D│C │",
 			"└─┴──┘",
 		}
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		for i, w := range want {
 			gotRunes := []rune(lines[i])
 			wantRunes := []rune(w)
@@ -610,7 +610,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 	t.Run("EmptyBorderedTRs", func(t *testing.T) {
 		t.Run("TrailingEmptyBorderedTR", func(t *testing.T) {
-			env := testenv.New(t, 20, 8)
+			env := tuitest.New(t, 20, 8)
 			defer env.Close()
 
 			cell := func(label string) *element.TableCellElement {
@@ -630,7 +630,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				"│A│B│",
 				"└─┴─┘",
 			}
-			lines := testenv.ExpectScreen(t, env).Lines()
+			lines := tuitest.ExpectScreen(t, env).Lines()
 			for i, w := range want {
 				gotRunes := []rune(lines[i])
 				wantRunes := []rune(w)
@@ -647,7 +647,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 
 		t.Run("LeadingEmptyBorderedTRInsideBorderedTable", func(t *testing.T) {
 			t.Run("BorderlessRowBelow", func(t *testing.T) {
-				env := testenv.New(t, 20, 8)
+				env := tuitest.New(t, 20, 8)
 				defer env.Close()
 
 				tbl := element.Table(
@@ -663,7 +663,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 					"│A│",
 					"└─┘",
 				}
-				lines := testenv.ExpectScreen(t, env).Lines()
+				lines := tuitest.ExpectScreen(t, env).Lines()
 				for i, w := range want {
 					gotRunes := []rune(lines[i])
 					wantRunes := []rune(w)
@@ -679,7 +679,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			})
 
 			t.Run("BorderedRowBelow", func(t *testing.T) {
-				env := testenv.New(t, 20, 8)
+				env := tuitest.New(t, 20, 8)
 				defer env.Close()
 
 				tbl := element.Table(
@@ -690,7 +690,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				env.Mount(tbl)
 				env.RenderFrame()
 
-				lines := testenv.ExpectScreen(t, env).Lines()
+				lines := tuitest.ExpectScreen(t, env).Lines()
 				if strings.Contains(lines[0], "A") {
 					t.Fatalf("row 1 overwrote table top border: %q", lines[0])
 				}

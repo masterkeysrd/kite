@@ -4,11 +4,11 @@ import (
 	"image/color"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // overflowClips reports whether the given Overflow value requires clipping

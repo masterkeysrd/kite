@@ -5,15 +5,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	internal "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/terminal"
 )
 
 // ---------------------------------------------------------------------------

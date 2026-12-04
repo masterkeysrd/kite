@@ -26,14 +26,14 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestFlexWrapOn_PercentWidthWithTextItems(t *testing.T) {
 	// Viewport wider than the outer box so overflow would be visible.
-	env := testenv.New(t, 80, 10)
+	env := tuitest.New(t, 80, 10)
 	defer env.Close()
 
 	// Three text nodes that exceed the 38-cell content area when combined.
@@ -70,12 +70,12 @@ func TestFlexWrapOn_PercentWidthWithTextItems(t *testing.T) {
 	// The outer box right-border character (top-right corner) must be at x=39.
 	// If the outer grew, this assertion is irrelevant, but the width check above
 	// already catches that.
-	testenv.ExpectScreen(t, env).CellAt(39, 0).ToHaveContent("┐")
+	tuitest.ExpectScreen(t, env).CellAt(39, 0).ToHaveContent("┐")
 
 	// The flex container must NOT overflow the outer content area.
 	// If text overflows, the outer box would visually extend past x=39.
 	// Verify that the outer left border is still at x=0.
-	testenv.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("┌")
+	tuitest.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("┌")
 
 	// More importantly: verify that text DID wrap. The flex container height
 	// must be > 1 row (text cannot all fit on one line of 38 cells).
@@ -90,7 +90,7 @@ func TestFlexWrapOn_PercentWidthWithTextItems(t *testing.T) {
 // block-level flex items (element.Box children), confirming the existing fix
 // still works and providing a baseline for the text-item regression above.
 func TestFlexWrapOn_PercentWidthWithBlockItems(t *testing.T) {
-	env := testenv.New(t, 80, 10)
+	env := tuitest.New(t, 80, 10)
 	defer env.Close()
 
 	// Each item is 14 cells wide. Three items total = 42 > 38-cell content area.

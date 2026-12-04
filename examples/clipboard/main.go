@@ -7,15 +7,15 @@ import (
 	"os"
 	"strings"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/core/dom"
-	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	el "github.com/masterkeysrd/kite/ports/tui/element"
+	st "github.com/masterkeysrd/kite/ports/tui/style"
 	"github.com/masterkeysrd/kite/x/clipboard"
-	st "github.com/masterkeysrd/kite/style"
 )
 
 type Styles struct {
@@ -167,7 +167,7 @@ func main() {
 		return
 	}
 
-	eng := kite.New(b, kite.WithClipboard(clipboard.New()))
+	eng := tui.New(b, tui.WithClipboard(clipboard.New()))
 	eng.Mount(demoutil.WithExitBar(App(),
 		demoutil.H("Ctrl+C", "copy"),
 		demoutil.H("Ctrl+V", "paste"),

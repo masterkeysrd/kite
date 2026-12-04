@@ -1,13 +1,14 @@
 package regressions
 
 import (
-	"github.com/masterkeysrd/kite/internal/tui"
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/internal/tui"
+
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 func TestRegression_DynamicListStyleUpdate(t *testing.T) {

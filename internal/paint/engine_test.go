@@ -6,10 +6,10 @@ import (
 
 	"github.com/masterkeysrd/kite/internal/tui"
 
-	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 type mockNode struct {

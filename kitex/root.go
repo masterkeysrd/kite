@@ -3,26 +3,7 @@ package kitex
 import (
 	"sync"
 	"sync/atomic"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/style"
 )
-
-type rootConfig struct {
-	containerStyle style.Style
-}
-
-// RootOption configures the container mounted by CreateRoot.
-type RootOption func(*rootConfig)
-
-// WithContainerStyle replaces the container's default full-viewport style.
-func WithContainerStyle(s style.Style) RootOption {
-	return func(cfg *rootConfig) {
-		cfg.containerStyle = s
-	}
-}
 
 // Root manages a Kitex tree in a single DOM container. It must not be copied.
 type Root struct {
@@ -42,34 +23,6 @@ type Root struct {
 	dirty         []dirtyWork
 	buffer        []dirtyWork
 	unmounted     atomic.Bool
-}
-
-// CreateRoot mounts a full-viewport container and unmounts its tree when eng stops.
-func CreateRoot(eng *engine.Engine, opts ...RootOption) *Root {
-	if eng == nil {
-		panic("kitex.CreateRoot: nil engine")
-	}
-
-	cfg := rootConfig{containerStyle: style.S().Width(style.Percent(100)).Height(style.Percent(100))}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
-	}
-
-	container := element.Box().Style(cfg.containerStyle)
-	eng.Mount(container)
-
-	root := CreateRootIn(container)
-	eng.OnStop(root.Unmount)
-
-	return root
-}
-
-// CreateRootIn wraps an existing container without mounting or detaching it.
-// The caller owns its lifetime. A nil container yields an inert root.
-func CreateRootIn(container dom.Element) *Root {
-	return CreateHostRoot(domHost{container: container}, container)
 }
 
 // Render reconciles node into the container. A nil node clears the tree without
@@ -93,15 +46,16 @@ func (r *Root) Unmount() {
 }
 
 // Container returns the underlying DOM container, or nil for a nil root.
-func (r *Root) Container() dom.Element {
+func (r *Root) Container() HostNode {
 	if r == nil {
 		return nil
 	}
 
-	el, _ := r.container.(dom.Element)
-	return el
+	return r.container
 }
 
 func CreateHostRoot(host Host, container HostNode) *Root {
 	return &Root{host: host, container: container}
 }
+
+func CreateRoot(host Host, container HostNode) *Root { return CreateHostRoot(host, container) }

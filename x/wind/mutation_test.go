@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 type queuedScheduler struct {
@@ -61,7 +61,7 @@ func TestMutationCloseWaitsForWorker(t *testing.T) {
 				return nil, nil
 			},
 		}))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	mountWindTest(t, client, app())
 	m := mutation.get()
@@ -94,9 +94,8 @@ func TestMutation_CancelsRequestsOnUnmount(t *testing.T) {
 	sched := &queuedScheduler{}
 	promise.SetScheduler(sched)
 	defer promise.SetScheduler(nil)
-	doc := dom.NewDocument()
-	container := kitex.Box(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 	started := make(chan context.Context, 2)
 	canceled := make(chan error, 2)
 	callbacks := 0
@@ -117,10 +116,10 @@ func TestMutation_CancelsRequestsOnUnmount(t *testing.T) {
 			OnSuccess: func(int, int, MutationContext) { callbacks++ },
 			OnError:   func(error, int, MutationContext) { callbacks++ },
 		})
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	client := NewClient()
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 	mutation.Mutate(1)
 	mutation.Mutate(2)
 	done := sched.startBackground()
@@ -136,13 +135,13 @@ func TestMutation_CancelsRequestsOnUnmount(t *testing.T) {
 		}
 	}
 	// Rerendering must not replace or cancel the component lifetime.
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 	for _, requestCtx := range requestContexts {
 		if requestCtx.Err() != nil {
 			t.Error("rerender canceled an active mutation")
 		}
 	}
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -179,9 +178,8 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 			sched := &queuedScheduler{}
 			promise.SetScheduler(sched)
 			defer promise.SetScheduler(nil)
-			doc := dom.NewDocument()
-			container := kitex.Box(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-			defer kitex.Render(nil, container)
+			hostRoot := kitextest.NewImmediateRoot()
+			defer hostRoot.Render(nil)
 			callbacks := 0
 			var mutation MutationResult[int]
 			app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -194,9 +192,9 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 					OnSuccess: func(int, int, MutationContext) { callbacks++ },
 					OnError:   func(error, int, MutationContext) { callbacks++ },
 				})
-				return kitex.Box(kitex.BoxProps{})
+				return kitextest.Group(kitextest.Props{})
 			})
-			kitex.Render(Provider(ProviderProps{Client: NewClient()}, app()), container)
+			hostRoot.Render(Provider(ProviderProps{Client: NewClient()}, app()))
 			mutation.Mutate(1)
 			<-sched.startBackground()
 			sched.Flush()
@@ -205,7 +203,7 @@ func TestMutation_SuppressesSettledCallbacksAfterUnmount(t *testing.T) {
 			}
 			mutation.Mutate(2)
 			<-sched.startBackground()
-			kitex.Render(nil, container)
+			hostRoot.Render(nil)
 			sched.Flush()
 			if callbacks != 1 {
 				t.Errorf("callback ran after unmount: %d calls", callbacks)
@@ -227,7 +225,7 @@ func TestMutationPanic(t *testing.T) {
 	}
 	app := kitex.FC("Mutation", func(kitex.NoProps) kitex.Node {
 		result = UseMutation(mutate, opts)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	mountWindTest(t, NewClient(), app())
 
@@ -306,7 +304,7 @@ func TestOptimisticMutation(t *testing.T) {
 			}
 			app := kitex.FC("Mutation", func(kitex.NoProps) kitex.Node {
 				result = UseMutation(mutate, opts)
-				return kitex.Box(kitex.BoxProps{})
+				return kitextest.Group(kitextest.Props{})
 			})
 			mountWindTest(t, client, app())
 
@@ -377,7 +375,7 @@ func TestMutationPreparationAbort(t *testing.T) {
 	}
 	app := kitex.FC("Mutation", func(kitex.NoProps) kitex.Node {
 		result = UseMutation(mutate, option(1, nil), option(2, failure))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	mountWindTest(t, client, app())
 
@@ -404,7 +402,7 @@ func TestMutationNilFunction(t *testing.T) {
 	var result MutationResult[int]
 	app := kitex.FC("Mutation", func(kitex.NoProps) kitex.Node {
 		result = UseMutation[int, int](nil)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	mountWindTest(t, NewClient(), app())
 

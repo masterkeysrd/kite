@@ -8,11 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/backend/mock"
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/engine"
-	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 type boundedPoolScheduler struct {
@@ -127,9 +125,8 @@ func TestOptional(t *testing.T) {
 }
 
 func TestOptions_StaleTimeDoesNotDisable(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -144,10 +141,10 @@ func TestOptions_StaleTimeDoesNotDisable(t *testing.T) {
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		r := Use("stale_opts_key", fetcher, Options{StaleTime: time.Minute})
 		res.set(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool { return res.get().Data == "ok" }) {
 		t.Fatalf("expected Options{StaleTime: time.Minute} to stay enabled and resolve, got %+v", res.get())
@@ -158,9 +155,8 @@ func TestOptions_StaleTimeDoesNotDisable(t *testing.T) {
 }
 
 func TestStream_ThrottleZeroKeepsEnabled(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -180,10 +176,10 @@ func TestStream_ThrottleZeroKeepsEnabled(t *testing.T) {
 			Throttle: Some(time.Duration(0)),
 		})
 		res.set(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool { return res.get().Data == "instant" && res.get().Status == "closed" }) {
 		t.Fatalf("expected Stream{Throttle: Some(0)} to remain enabled and receive data, got %+v", res.get())
@@ -194,9 +190,8 @@ func TestStream_ThrottleZeroKeepsEnabled(t *testing.T) {
 }
 
 func TestStream_RemountWithinGcTime(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	client.GcTime = time.Second
@@ -230,11 +225,11 @@ func TestStream_RemountWithinGcTime(t *testing.T) {
 			Source: source,
 		})
 		observed.add(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
 	// First mount
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 	if !waitFor(t, func() bool {
 		vals := observed.all()
 		return len(vals) > 0 && vals[len(vals)-1].Data == "msg1"
@@ -243,7 +238,7 @@ func TestStream_RemountWithinGcTime(t *testing.T) {
 	}
 
 	// Unmount within GcTime
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 
 	// Remount before GcTime expires
 	var remountObserved recorder[StreamResult[string]]
@@ -252,10 +247,10 @@ func TestStream_RemountWithinGcTime(t *testing.T) {
 			Source: source,
 		})
 		remountObserved.add(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app2()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app2()))
 
 	firstRemount := remountObserved.all()[0]
 	if firstRemount.Data != "msg1" {
@@ -275,9 +270,8 @@ func TestStream_RemountWithinGcTime(t *testing.T) {
 }
 
 func TestStream_EnabledToggleCancellation(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -314,17 +308,17 @@ func TestStream_EnabledToggleCancellation(t *testing.T) {
 			Enabled: Some(p.Enabled),
 		})
 		res.set(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
 	// 1. Mount with Enabled=true
-	kitex.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: true})), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: true})))
 	if !waitFor(t, func() bool { return res.get().Data == "first" && res.get().IsFetching && res.get().Status == "open" }) {
 		t.Fatalf("expected initial stream open with 'first', got %+v", res.get())
 	}
 
 	// 2. Toggle Enabled=false: cancels active stream and notifies passive subscriber
-	kitex.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: false})), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: false})))
 
 	select {
 	case <-cancelled1:
@@ -337,7 +331,7 @@ func TestStream_EnabledToggleCancellation(t *testing.T) {
 	}
 
 	// 3. Toggle Enabled=true: reconnects and receives new data
-	kitex.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: true})), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, comp.Props(props{Enabled: true})))
 	if !waitFor(t, func() bool { return connects.get() == 2 && res.get().Data == "second" }) {
 		t.Fatalf("expected reconnect on false -> true, connects=%d res=%+v", connects.get(), res.get())
 	}
@@ -345,9 +339,8 @@ func TestStream_EnabledToggleCancellation(t *testing.T) {
 
 func TestStream_MultiConsumerEnabledToggleAndFiniteDedupe(t *testing.T) {
 	t.Run("second enabled consumer prevents cancellation", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -369,23 +362,23 @@ func TestStream_MultiConsumerEnabledToggleAndFiniteDedupe(t *testing.T) {
 				Source:  source,
 				Enabled: Some(p.Enabled),
 			})
-			return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+			return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 		})
 
 		app := kitex.FC("App", func(p struct{ E1, E2 bool }) kitex.Node {
-			return kitex.Box(kitex.BoxProps{},
+			return kitextest.Group(kitextest.Props{},
 				sub.Props(struct{ Enabled bool }{Enabled: p.E1}),
 				sub.Props(struct{ Enabled bool }{Enabled: p.E2}),
 			)
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{true, true})), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{true, true})))
 		if !waitFor(t, func() bool { return connects.get() == 1 }) {
 			t.Fatal("expected stream to start once")
 		}
 
 		// Disable first consumer while second stays enabled
-		kitex.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{false, true})), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{false, true})))
 		time.Sleep(25 * time.Millisecond)
 		if cancelled.Load() {
 			t.Fatal("stream must NOT cancel while another enabled subscriber remains")
@@ -395,16 +388,15 @@ func TestStream_MultiConsumerEnabledToggleAndFiniteDedupe(t *testing.T) {
 		}
 
 		// Disable second consumer too -> now stream cancels
-		kitex.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{false, false})), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ E1, E2 bool }{false, false})))
 		if !waitFor(t, cancelled.Load) {
 			t.Fatal("expected stream to cancel when last enabled subscriber disables")
 		}
 	})
 
 	t.Run("finite stream EOF deduplicates second mount", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -423,30 +415,30 @@ func TestStream_MultiConsumerEnabledToggleAndFiniteDedupe(t *testing.T) {
 				Source: source,
 			})
 			res1.set(r)
-			return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+			return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 		})
 		sub2 := kitex.FC("Sub2", func(_ kitex.NoProps) kitex.Node {
 			r := UseStream("finite_dedupe", Stream[string, string]{
 				Source: source,
 			})
 			res2.set(r)
-			return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+			return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 		})
 
 		app := kitex.FC("App", func(p struct{ ShowSecond bool }) kitex.Node {
 			if p.ShowSecond {
-				return kitex.Box(kitex.BoxProps{}, sub1(), sub2())
+				return kitextest.Group(kitextest.Props{}, sub1(), sub2())
 			}
-			return kitex.Box(kitex.BoxProps{}, sub1())
+			return kitextest.Group(kitextest.Props{}, sub1())
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ ShowSecond bool }{false})), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ ShowSecond bool }{false})))
 		if !waitFor(t, func() bool { return res1.get().Status == "closed" && res1.get().Data == "done" }) {
 			t.Fatalf("expected finite stream to complete and close, got %+v", res1.get())
 		}
 
 		// Mount second subscriber while first is still mounted & enabled
-		kitex.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ ShowSecond bool }{true})), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app.Props(struct{ ShowSecond bool }{true})))
 		time.Sleep(25 * time.Millisecond)
 
 		if connects.get() != 1 {
@@ -460,9 +452,8 @@ func TestStream_MultiConsumerEnabledToggleAndFiniteDedupe(t *testing.T) {
 
 func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 	t.Run("folds rapid burst without dropping throttled events", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -487,10 +478,10 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 				},
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		expectedSum := total * (total + 1) / 2
 		if !waitFor(t, func() bool { return res.get().Data == expectedSum && res.get().Status == "closed" }) {
@@ -499,9 +490,8 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 	})
 
 	t.Run("RefetchReplace keeps cached data until first event", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -537,10 +527,10 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 				RefetchMode: RefetchReplace,
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 		if !waitFor(t, func() bool { return res.get().Data == 3 && res.get().Status == "closed" }) {
 			t.Fatalf("expected initial folded data 3, got %+v", res.get())
 		}
@@ -560,9 +550,8 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 	})
 
 	t.Run("RefetchReset clears cached data immediately", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -596,10 +585,10 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 				RefetchMode: RefetchReset,
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 		if !waitFor(t, func() bool { return res.get().Data == 105 && res.get().Status == "closed" }) {
 			t.Fatalf("expected initial folded data 105, got %+v", res.get())
 		}
@@ -619,9 +608,8 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 	})
 
 	t.Run("RefetchAppend folds onto cached data", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -654,10 +642,10 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 				RefetchMode: RefetchAppend,
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 		if !waitFor(t, func() bool { return res.get().Data == 3 && res.get().Status == "closed" }) {
 			t.Fatalf("expected initial folded data 3, got %+v", res.get())
 		}
@@ -669,9 +657,8 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 	})
 
 	t.Run("zero value transitions hasData and loading", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -688,10 +675,10 @@ func TestUseStream_BurstAndRefetchModes(t *testing.T) {
 				Source: source,
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 		if !waitFor(t, func() bool { return !res.get().IsLoading && res.get().Status == "closed" && res.get().Data == 0 }) {
 			t.Fatalf("expected zero-value event to mark hasData=true and finish loading, got %+v", res.get())
 		}
@@ -706,9 +693,8 @@ func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 		sched.Close()
 	}()
 
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -738,12 +724,12 @@ func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 		s6 := UseStream("s6", Stream[string, string]{Source: makeSource("s6")})
 		q := Use("non_starved_query", queryFetcher)
 		queryRes.set(q)
-		return kitex.Box(kitex.BoxProps{},
+		return kitextest.Group(kitextest.Props{},
 			kitex.Text(s1.Data+s2.Data+s3.Data+s4.Data+s5.Data+s6.Data+q.Data),
 		)
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool { return openStreams.Load() == 6 }) {
 		t.Fatalf("expected all 6 streams to open concurrently, got %d", openStreams.Load())
@@ -755,9 +741,8 @@ func TestStream_BoundedWorkerPoolNonStarvation(t *testing.T) {
 }
 
 func TestClient_Close(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	client.GcTime = 15 * time.Millisecond
@@ -793,21 +778,21 @@ func TestClient_Close(t *testing.T) {
 		Use("gc_pending_key", func(ctx context.Context, key string) (string, error) {
 			return "cached", nil
 		})
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, unmountQuery()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, unmountQuery()))
 	time.Sleep(10 * time.Millisecond)
 	// Unmount so gcTimer is armed
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 
 	app := kitex.FC("ActiveApp", func(_ kitex.NoProps) kitex.Node {
 		UseStream("active_stream", Stream[string, string]{Source: streamSource})
 		Use("active_fetch", queryFetcher)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	select {
 	case <-time.After(time.Second):
@@ -857,9 +842,8 @@ func TestClient_Close(t *testing.T) {
 		promise.SetScheduler(sched)
 		defer promise.ClearSchedulerIf(sched)
 
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		c := NewClient()
 		started := make(chan struct{})
@@ -875,10 +859,10 @@ func TestClient_Close(t *testing.T) {
 
 		app := kitex.FC("UnflushedCloseApp", func(_ kitex.NoProps) kitex.Node {
 			Use("unflushed_key", fetcher)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: c}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: c}, app()))
 
 		select {
 		case <-started:
@@ -907,9 +891,8 @@ func TestClient_Close(t *testing.T) {
 }
 
 func TestTearingWindow_ClosedOnSubscribe(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -942,10 +925,10 @@ func TestTearingWindow_ClosedOnSubscribe(t *testing.T) {
 			entry.mu.Unlock()
 		}
 
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool {
 		vals := observed.all()
@@ -955,75 +938,10 @@ func TestTearingWindow_ClosedOnSubscribe(t *testing.T) {
 	}
 }
 
-func TestStream_SchedulerStopCancelsBeforeUnmount(t *testing.T) {
-	b := mock.New(80, 24)
-	e := engine.New(b, engine.Options{NumWorkers: 2})
-	promise.SetScheduler(e.Scheduler())
-	defer promise.ClearSchedulerIf(e.Scheduler())
-
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
-
-	client := NewClient()
-	t.Cleanup(client.Close)
-
-	started := make(chan struct{})
-	cancelled := make(chan struct{})
-	var exited atomic.Bool
-
-	source := func(ctx context.Context, _ string) iter.Seq2[string, error] {
-		return func(yield func(string, error) bool) {
-			close(started)
-			yield("open", nil)
-			<-ctx.Done()
-			time.Sleep(5 * time.Millisecond)
-			exited.Store(true)
-			close(cancelled)
-		}
-	}
-
-	var res capture[StreamResult[string]]
-	app := kitex.FC("SchedStopStream", func(_ kitex.NoProps) kitex.Node {
-		r := UseStream("sched_stop_stream", Stream[string, string]{Source: source})
-		res.set(r)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
-	})
-
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
-
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("expected stream to start via scheduler.Spawn")
-	}
-
-	// Drain microtasks until StreamResult reaches open state.
-	if !waitFor(t, func() bool {
-		e.Frame()
-		return res.get().Data == "open" && res.get().Status == "open"
-	}) {
-		t.Fatalf("expected stream to deliver 'open', got %+v", res.get())
-	}
-
-	// Stop the engine scheduler BEFORE unmounting or calling client.Close().
-	e.Stop()
-
-	select {
-	case <-cancelled:
-	default:
-		t.Fatal("expected e.Stop() to cancel active stream and wait for goroutine drain")
-	}
-	if !exited.Load() {
-		t.Fatal("expected stream goroutine to finish before e.Stop() returned")
-	}
-}
-
 func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 	t.Run("fetches snapshot, forwards LastEventID to Source, folds deltas, and resumes on Refetch", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -1105,10 +1023,10 @@ func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 				Throttle: Some(time.Duration(0)),
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		// Snapshot renders immediately while Source stays open
 		if !waitFor(t, func() bool {
@@ -1173,9 +1091,8 @@ func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 	})
 
 	t.Run("Fetch error suppresses Source and surfaces error state", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -1197,10 +1114,10 @@ func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 				Reduce: Latest[string],
 			})
 			res.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		if !waitFor(t, func() bool {
 			cur := res.get()
@@ -1216,8 +1133,7 @@ func TestUseStream_WithInitialFetchAndCursorReconnect(t *testing.T) {
 
 func TestClient_Close_ConcurrentRerenderNoRace(t *testing.T) {
 	for range 20 {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
+		hostRoot := kitextest.NewImmediateRoot()
 
 		client := NewClient()
 		client.GcTime = 10 * time.Millisecond
@@ -1238,10 +1154,10 @@ func TestClient_Close_ConcurrentRerenderNoRace(t *testing.T) {
 			_, bump := kitex.UseState(0)
 			setBump = bump
 			Use("active_fetch", queryFetcher)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		select {
 		case <-fetchStarted:
@@ -1258,6 +1174,6 @@ func TestClient_Close_ConcurrentRerenderNoRace(t *testing.T) {
 
 		client.Close()
 		wg.Wait()
-		kitex.Render(nil, container)
+		hostRoot.Render(nil)
 	}
 }

@@ -14,8 +14,8 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/tui/cursor"
 )
 
 // ---------------------------------------------------------------------------

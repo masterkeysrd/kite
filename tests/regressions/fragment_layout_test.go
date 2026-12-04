@@ -5,12 +5,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestFragmentLayout_OverflowAuto(t *testing.T) {
-	e := testenv.New(t, 80, 20)
+	e := tuitest.New(t, 80, 20)
 	defer e.Close()
 
 	var setItems func([]string)
@@ -23,12 +24,12 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 
 		var children []kitex.Node
 		for range items() {
-			children = append(children, kitex.Box(kitex.BoxProps{
+			children = append(children, tui.Box(tui.BoxProps{
 				Style: style.S().Height(style.Cells(2)).Width(style.Cells(10)),
 			}))
 		}
 
-		return kitex.Box(kitex.BoxProps{
+		return tui.Box(tui.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -37,7 +38,7 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 				Height(style.Cells(10)),
 		},
 			kitex.Fragment(children...),
-			kitex.Box(kitex.BoxProps{
+			tui.Box(tui.BoxProps{
 				Ref:   staticRef,
 				Style: style.S().Height(style.Cells(1)).Width(style.Cells(10)),
 			}),
@@ -47,7 +48,7 @@ func TestFragmentLayout_OverflowAuto(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	kitex.Render(App(), container)
+	tui.Render(App(), container)
 	e.RenderFrame()
 
 	if staticRef == nil || staticRef.Current == nil {

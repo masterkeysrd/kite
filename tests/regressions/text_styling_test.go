@@ -3,14 +3,14 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestTextStyling_BoldAndAttributes(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	root := element.Box(

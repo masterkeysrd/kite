@@ -2,18 +2,19 @@
 package regressions
 
 import (
-	"github.com/masterkeysrd/kite/internal/tui"
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
+	"github.com/masterkeysrd/kite/internal/tui"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestPseudoStates_HoverFocusActiveDisabled(t *testing.T) {
-	env := testenv.New(t, 40, 12)
+	env := tuitest.New(t, 40, 12)
 	defer env.Close()
 
 	cBase := style.Hex("#111111")

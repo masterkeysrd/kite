@@ -4,8 +4,8 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/ports/tui/element"
 )
 
 func TestTextControl_Copy(t *testing.T) {

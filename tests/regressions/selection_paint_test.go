@@ -4,20 +4,20 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/paint"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
+	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestTextSelectionPaint(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	// 1. Build a document with some text.
@@ -45,15 +45,15 @@ func TestTextSelectionPaint(t *testing.T) {
 
 	// 3. Verify that the "Selection" text has the inversion attribute.
 	for x := 6; x < 15; x++ {
-		testenv.ExpectScreen(t, env).CellAt(x, 0).ToHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(x, 0).ToHaveAttribute(paint.AttrInverse)
 	}
 
 	// "Hello " should NOT have inversion.
-	testenv.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("H")
+	tuitest.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("H")
 }
 
 func TestTextSelectionCustomColors(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	selFG := color.RGBA{R: 255, G: 0, B: 0, A: 255}
@@ -88,7 +88,7 @@ func TestTextSelectionCustomColors(t *testing.T) {
 }
 
 func TestPartialTextSelectionPaint(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -105,21 +105,21 @@ func TestPartialTextSelectionPaint(t *testing.T) {
 	env.Flush()
 
 	// 0, 1 should NOT be selected
-	testenv.ExpectScreen(t, env).CellAt(0, 0).ToNotHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(1, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(0, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(1, 0).ToNotHaveAttribute(paint.AttrInverse)
 
 	// 2, 3, 4 SHOULD be selected
-	testenv.ExpectScreen(t, env).CellAt(2, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(3, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(2, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(3, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse)
 
 	// 5, 6, 7, 8, 9 should NOT be selected
-	testenv.ExpectScreen(t, env).CellAt(5, 0).ToNotHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(6, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(5, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(6, 0).ToNotHaveAttribute(paint.AttrInverse)
 }
 
 func TestMultilineTextSelectionPaint(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -148,19 +148,19 @@ func TestMultilineTextSelectionPaint(t *testing.T) {
 
 	// Line 0: "Line One. "
 	// Selected: "ne One. " (indices 2 to 10)
-	testenv.ExpectScreen(t, env).CellAt(1, 0).ToNotHaveAttribute(paint.AttrInverse) // 'i'
-	testenv.ExpectScreen(t, env).CellAt(2, 0).ToHaveAttribute(paint.AttrInverse)    // 'n'
-	testenv.ExpectScreen(t, env).CellAt(9, 0).ToHaveAttribute(paint.AttrInverse)    // ' '
+	tuitest.ExpectScreen(t, env).CellAt(1, 0).ToNotHaveAttribute(paint.AttrInverse) // 'i'
+	tuitest.ExpectScreen(t, env).CellAt(2, 0).ToHaveAttribute(paint.AttrInverse)    // 'n'
+	tuitest.ExpectScreen(t, env).CellAt(9, 0).ToHaveAttribute(paint.AttrInverse)    // ' '
 
 	// Line 1: "Line Two."
 	// Selected: "Li" (indices 10 to 12)
-	testenv.ExpectScreen(t, env).CellAt(0, 1).ToHaveAttribute(paint.AttrInverse)    // 'L'
-	testenv.ExpectScreen(t, env).CellAt(1, 1).ToHaveAttribute(paint.AttrInverse)    // 'i'
-	testenv.ExpectScreen(t, env).CellAt(2, 1).ToNotHaveAttribute(paint.AttrInverse) // 'n'
+	tuitest.ExpectScreen(t, env).CellAt(0, 1).ToHaveAttribute(paint.AttrInverse)    // 'L'
+	tuitest.ExpectScreen(t, env).CellAt(1, 1).ToHaveAttribute(paint.AttrInverse)    // 'i'
+	tuitest.ExpectScreen(t, env).CellAt(2, 1).ToNotHaveAttribute(paint.AttrInverse) // 'n'
 }
 
 func TestListItemTextSelectionPaint(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -181,13 +181,13 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 	env.Flush()
 
 	// "I" (X=4) should not be selected
-	testenv.ExpectScreen(t, env).CellAt(4, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(4, 0).ToNotHaveAttribute(paint.AttrInverse)
 	// "tem" (X=5, 6, 7) should be selected
-	testenv.ExpectScreen(t, env).CellAt(5, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(6, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(7, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(5, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(6, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(7, 0).ToHaveAttribute(paint.AttrInverse)
 	// " " (X=8) should not be selected
-	testenv.ExpectScreen(t, env).CellAt(8, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(8, 0).ToNotHaveAttribute(paint.AttrInverse)
 
 	// Now select from Marker to middle of text
 	// Select "• Item"
@@ -201,13 +201,13 @@ func TestListItemTextSelectionPaint(t *testing.T) {
 
 	// Marker "•" (X=2) is NOT selected because it's a synthesized marker and not part of the logical text buffer.
 	// The user asked for "char by char selection" which typically refers to the text buffer.
-	testenv.ExpectScreen(t, env).CellAt(2, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(2, 0).ToNotHaveAttribute(paint.AttrInverse)
 	// "I" (X=4) is start of T1, should be selected
-	testenv.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse)
 }
 
 func TestListItemClickSelection(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -238,7 +238,7 @@ func TestListItemClickSelection(t *testing.T) {
 }
 
 func TestListSelectInto(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -263,11 +263,11 @@ func TestListSelectInto(t *testing.T) {
 	env.Flush()
 
 	// 'd' (index 4) in "Inside" should NOT be selected. X=8
-	testenv.ExpectScreen(t, env).CellAt(8, 1).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(8, 1).ToNotHaveAttribute(paint.AttrInverse)
 }
 
 func TestListItemOmitAdornments(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -287,17 +287,17 @@ func TestListItemOmitAdornments(t *testing.T) {
 	env.Flush()
 
 	// Marker of LI 1 is at X=2. Should NOT be highlighted.
-	testenv.ExpectScreen(t, env).CellAt(2, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(2, 0).ToNotHaveAttribute(paint.AttrInverse)
 	// Marker of LI 2 is at X=2, Y=1. Should NOT be highlighted.
-	testenv.ExpectScreen(t, env).CellAt(2, 1).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(2, 1).ToNotHaveAttribute(paint.AttrInverse)
 
 	// Text should be highlighted.
-	testenv.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse) // 'I'
-	testenv.ExpectScreen(t, env).CellAt(4, 1).ToHaveAttribute(paint.AttrInverse) // 'I'
+	tuitest.ExpectScreen(t, env).CellAt(4, 0).ToHaveAttribute(paint.AttrInverse) // 'I'
+	tuitest.ExpectScreen(t, env).CellAt(4, 1).ToHaveAttribute(paint.AttrInverse) // 'I'
 }
 
 func TestSelectLastCharOfLine(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -321,7 +321,7 @@ func TestSelectLastCharOfLine(t *testing.T) {
 }
 
 func TestSelectLastCharOfWrappedLine(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -350,7 +350,7 @@ func TestSelectLastCharOfWrappedLine(t *testing.T) {
 }
 
 func TestListItemDragDownSelection(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -376,12 +376,12 @@ func TestListItemDragDownSelection(t *testing.T) {
 
 	// Check that it's NOT selecting the whole line 1.
 	// 'e' (X=6) is selected. 'm' (X=7) should NOT be selected.
-	testenv.ExpectScreen(t, env).CellAt(6, 1).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(7, 1).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(6, 1).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(7, 1).ToNotHaveAttribute(paint.AttrInverse)
 }
 
 func TestListItemReverseSelection(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -399,13 +399,13 @@ func TestListItemReverseSelection(t *testing.T) {
 
 	// Should select "vers" (indices 2, 3, 4, 5)
 	// X=6 (v), 7 (e), 8 (r), 9 (s)
-	testenv.ExpectScreen(t, env).CellAt(6, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(9, 0).ToHaveAttribute(paint.AttrInverse)
-	testenv.ExpectScreen(t, env).CellAt(10, 0).ToNotHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(6, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(9, 0).ToHaveAttribute(paint.AttrInverse)
+	tuitest.ExpectScreen(t, env).CellAt(10, 0).ToNotHaveAttribute(paint.AttrInverse)
 }
 
 func TestSelectionOverPaddingArea(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -456,7 +456,7 @@ func TestSelectionOverPaddingArea(t *testing.T) {
 }
 
 func TestOverlaySelectionPaint(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	doc := env.Document()
@@ -498,17 +498,17 @@ func TestOverlaySelectionPaint(t *testing.T) {
 
 	// 4. Verify that "overlay" (length 7 starting at ox) has selection inverse attribute
 	for x := ox; x < ox+7; x++ {
-		testenv.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToHaveAttribute(paint.AttrInverse)
 	}
 
 	// Verify that " text" (after length 7) does NOT have selection inverse attribute
 	for x := ox + 7; x < ox+12; x++ {
-		testenv.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToNotHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(int(x), int(oy)).ToNotHaveAttribute(paint.AttrInverse)
 	}
 }
 
 func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
-	env := testenv.New(t, 40, 6)
+	env := tuitest.New(t, 40, 6)
 	defer env.Close()
 
 	txt := element.Text("Hello World")
@@ -523,7 +523,7 @@ func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
 	env.Flush()
 
 	for x := range 5 {
-		testenv.ExpectScreen(t, env).CellAt(x, 0).ToHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(x, 0).ToHaveAttribute(paint.AttrInverse)
 	}
 
 	// Clearing selection must mark paint dirty and repaint the screen cleanly.
@@ -531,7 +531,7 @@ func TestSelection_ClearingSelectionRepaintsScreen(t *testing.T) {
 	env.Flush()
 
 	for x := range 5 {
-		testenv.ExpectScreen(t, env).CellAt(x, 0).ToNotHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(x, 0).ToNotHaveAttribute(paint.AttrInverse)
 	}
 }
 
@@ -555,7 +555,7 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 		t.Fatalf("default engine mouse mode = %v, want at least %v so drag text selection works", mb.mode, backend.MouseSupportDrag)
 	}
 
-	env := testenv.New(t, 80, 24)
+	env := tuitest.New(t, 80, 24)
 	defer env.Close()
 
 	firstItem := element.LI("First item")
@@ -605,12 +605,12 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 		t.Fatalf("selected text = %q, want %q", got, "First")
 	}
 	for x := textX; x < textX+5; x++ {
-		testenv.ExpectScreen(t, env).CellAt(x, textY).ToHaveAttribute(paint.AttrInverse)
+		tuitest.ExpectScreen(t, env).CellAt(x, textY).ToHaveAttribute(paint.AttrInverse)
 	}
 }
 
 func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	txt := element.Text("Hello World")
@@ -648,7 +648,7 @@ func TestSelection_OffscreenMouseUpStopsDragging(t *testing.T) {
 }
 
 func TestSelection_UnpressedMouseMoveStopsDragging(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	env.Mount(element.Box(element.Text("Hello World")))

@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // FrameBuffer is the concrete Surface implementation used by the paint engine.

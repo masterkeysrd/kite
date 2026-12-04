@@ -4,17 +4,17 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestAppRendersControls(t *testing.T) {
-	env := testenv.New(t, 120, 40)
+	env := tuitest.New(t, 120, 40)
 	defer env.Close()
 	env.Mount(App())
 	env.Flush()
 
-	testenv.ExpectScreen(t, env).
+	tuitest.ExpectScreen(t, env).
 		ToContainText("Run Animation (Forward)").
 		ToContainText("Status: Idle (At Start)")
 }

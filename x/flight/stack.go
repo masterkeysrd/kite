@@ -1,9 +1,7 @@
 package flight
 
 import (
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/internal/focus"
 )
 
 // StackProps specifies the configuration properties for the Stack navigation component.
@@ -114,45 +112,19 @@ var stackFC = kitex.FC("Stack", func(props StackProps) kitex.Node {
 
 	stack := getStack()
 	if len(stack) == 0 {
-		return kitex.Box(kitex.BoxProps{})
+		return kitex.Empty()
 	}
 
 	active := stack[len(stack)-1]
 	rendered := props.RenderRoute(active)
 
-	getDoc := kitex.UseDocument()
-	getElement := kitex.UseElement()
-
+	getElement := kitex.UseHostNode()
+	host, _ := kitex.UseHost().(interface{ PushFocusScope(kitex.HostNode) func() })
 	kitex.UseLayoutEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
+		if host == nil {
 			return nil
 		}
-
-		el := getElement()
-		if el == nil {
-			return nil
-		}
-
-		rawEl := el
-		for {
-			if unwrapped := rawEl.Unwrap(); unwrapped != nil {
-				rawEl = unwrapped
-			} else {
-				break
-			}
-		}
-
-		domEl := rawEl.(dom.Element)
-		scope := &focus.Scope{
-			Root:      domEl,
-			Autofocus: domEl,
-		}
-		doc.PushScope(scope)
-
-		return func() {
-			doc.PopScope()
-		}
+		return host.PushFocusScope(getElement())
 	}, active)
 
 	return navigatorContext.Provider(nav, rendered)

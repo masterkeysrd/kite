@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/kitex"
 )
 
 type Result[T any] struct {

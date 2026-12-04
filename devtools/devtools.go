@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 )
@@ -92,7 +93,11 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 }
 
 func installHotkey(eng inspector.Target, hotkey string, action func()) {
-	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
+	docHost, ok := eng.(interface{ Document() dom.Document })
+	if !ok {
+		return
+	}
+	docHost.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke, ok := e.(*event.KeyEvent)
 		if !ok || !ke.MatchString(hotkey) {
 			return

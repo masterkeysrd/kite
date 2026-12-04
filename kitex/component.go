@@ -8,9 +8,7 @@ import (
 	"unsafe"
 	"weak"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	kitelog "github.com/masterkeysrd/kite/core/log"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // --- Functional Components & Hooks --------------------------------------------
@@ -192,10 +190,6 @@ func (c *ComponentNode[P]) propsEqual(oldProps, newProps P) bool {
 	return deepEqualProps(oldProps, newProps, 3)
 }
 
-func (c *ComponentNode[P]) Instantiate(doc dom.Document) []dom.Node {
-	return domNodes(c.mountHost(standaloneParent(doc)))
-}
-
 func (c *ComponentNode[P]) mountHost(parent hostParent) []HostNode {
 	c.domParent = parent
 	c.owner.Store(parent.root)
@@ -218,8 +212,6 @@ func (c *ComponentNode[P]) mountHost(parent hostParent) []HostNode {
 	}
 	return c.refs
 }
-
-func (c *ComponentNode[P]) Update(els []dom.Node, old Node) { c.updateHost(hostNodes(els), old) }
 
 func (c *ComponentNode[P]) updateHost(els []HostNode, old Node) {
 	oldComp, ok := old.(*ComponentNode[P])
@@ -586,7 +578,7 @@ func newComponentNode[P any](desc *componentDescriptor[P], props P, children []N
 }
 
 var (
-	styleType          = reflect.TypeFor[style.Style]()
+	valueEqualerType   = reflect.TypeFor[valueEqualer]()
 	equatablePropsType = reflect.TypeFor[EquatableProps]()
 )
 
@@ -594,7 +586,7 @@ func isSafelyComparable(t reflect.Type) bool {
 	if t == nil {
 		return false
 	}
-	if t == styleType || t.Implements(equatablePropsType) {
+	if t.Implements(valueEqualerType) || t.Implements(equatablePropsType) {
 		return false
 	}
 	if !t.Comparable() {
@@ -721,8 +713,7 @@ func FC[P any](name string, render func(props P) Node) Component[P] {
 		safelyComparable: isSafelyComparable(reflect.TypeFor[P]()),
 	}
 
-	var fn Component[P]
-	fn = func() Node {
+	fn := func() Node {
 		var instFile string
 		var instLine int
 		if EnableDevMode {
@@ -764,8 +755,7 @@ func FCC[P any](name string, render func(props P, children ...Node) Node) Contai
 		safelyComparable: isSafelyComparable(reflect.TypeFor[P]()),
 	}
 
-	var fn Container[P]
-	fn = func(children ...Node) Node {
+	fn := func(children ...Node) Node {
 		var instFile string
 		var instLine int
 		if EnableDevMode {

@@ -173,3 +173,15 @@ func BenchmarkHostKeyedMove(b *testing.B) {
 		h.Root.Render(kitex.Fragment(label(a), label(z)))
 	}
 }
+
+func TestHostTextUpdatesInPlace(t *testing.T) {
+	h := kitextest.Render(t, kitex.Text("first"))
+	if len(h.Container.Children) != 1 {
+		t.Fatalf("got %d children, want one text node", len(h.Container.Children))
+	}
+	text := h.Container.Children[0]
+	h.Root.Render(kitex.Text("second"))
+	if len(h.Container.Children) != 1 || h.Container.Children[0] != text || text.Value != "second" {
+		t.Errorf("text was replaced or not updated: %+v", h.Container.Children)
+	}
+}

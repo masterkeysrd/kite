@@ -3,13 +3,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestBorderSnapping_Integration(t *testing.T) {
-	e := testenv.New(t, 20, 10)
+	e := tuitest.New(t, 20, 10)
 
 	// Create two boxes flush against each other.
 	// Box 1: (0,0) to (10, 5)
@@ -24,7 +24,7 @@ func TestBorderSnapping_Integration(t *testing.T) {
 	e.Mount(root)
 	e.RenderFrame()
 
-	testenv.ExpectScreen(t, e).
+	tuitest.ExpectScreen(t, e).
 		CellAt(1, 3).ToHaveContent("├").
 		CellAt(10, 3).ToHaveContent("┤")
 }

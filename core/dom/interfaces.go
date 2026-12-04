@@ -555,3 +555,11 @@ type Clipboard interface {
 	// Write writes the given data to the clipboard with the specified MIME type. If the clipboard is unavailable or access is denied, it returns an error.
 	Write(mime string, data []byte) *promise.Promise[struct{}]
 }
+
+type FormElement interface {
+	Element
+	Submit()
+	Values() map[string]any
+	SetValues(map[string]any)
+	Reset()
+}

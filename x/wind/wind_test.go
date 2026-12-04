@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 // capture hands a value written during a component render to the test
@@ -91,11 +91,10 @@ func (r *recorder[T]) all() []T {
 func mountWindTest(t *testing.T, client *Client, view kitex.Node) func() {
 	t.Helper()
 
-	doc := dom.NewDocument()
-	container := kitex.Box(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	kitex.Render(Provider(ProviderProps{Client: client}, view), container)
+	hostRoot := kitextest.NewImmediateRoot()
+	hostRoot.Render(Provider(ProviderProps{Client: client}, view))
 
-	unmount := func() { kitex.Render(nil, container) }
+	unmount := func() { hostRoot.Render(nil) }
 	t.Cleanup(client.Close)
 	t.Cleanup(unmount)
 	return unmount
@@ -567,7 +566,7 @@ func TestQueryCancellation(t *testing.T) {
 			}
 			app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
 				Use("key", fetch)
-				return kitex.Box(kitex.BoxProps{})
+				return kitextest.Group(kitextest.Props{})
 			})
 			unmount := mountWindTest(t, client, app())
 			<-started
@@ -599,7 +598,7 @@ func TestQueryPanicThenRefetch(t *testing.T) {
 	}
 	app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
 		result.set(Use("key", fetch))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
 	mountWindTest(t, NewClient(), app())
@@ -630,7 +629,7 @@ func TestQueryNilFetcher(t *testing.T) {
 	var result capture[Result[int]]
 	app := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
 		result.set(Use[string, int]("key", nil))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	client := NewClient()
 	mountWindTest(t, client, app())
@@ -662,11 +661,11 @@ func TestQueryNilFetcherPreservesSharedEntry(t *testing.T) {
 	}
 	query := kitex.FC("Query", func(kitex.NoProps) kitex.Node {
 		active.set(Use("key", fetch))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 	observe := kitex.FC("Observer", func(kitex.NoProps) kitex.Node {
 		observer.set(Use[string, int]("key", nil))
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
 	mountWindTest(t, client, query())
@@ -691,14 +690,13 @@ type ChildProps struct {
 
 var ChildQueryComp = kitex.FC("ChildQueryComp", func(props ChildProps) kitex.Node {
 	res := Use(props.Key, props.Fetcher)
-	return kitex.Box(kitex.BoxProps{ID: "child"}, kitex.Text(res.Data))
+	return kitextest.Group(kitextest.Props{Value: "child"}, kitex.Text(res.Data))
 })
 
 func TestRequestDeduping(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 
@@ -713,13 +711,13 @@ func TestRequestDeduping(t *testing.T) {
 	}
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{},
+		return kitextest.Group(kitextest.Props{},
 			ChildQueryComp.Props(ChildProps{Key: "same_key", Fetcher: fetcher}),
 			ChildQueryComp.Props(ChildProps{Key: "same_key", Fetcher: fetcher}),
 		)
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	<-sched.startBackground()
 	sched.Flush()
@@ -730,10 +728,9 @@ func TestRequestDeduping(t *testing.T) {
 }
 
 func TestQueryInvalidation(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 
@@ -757,11 +754,11 @@ func TestQueryInvalidation(t *testing.T) {
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		res := Use("test_key", fetcher)
 		result.set(res)
-		return kitex.Box(kitex.BoxProps{ID: "box"}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{Value: "box"}, kitex.Text(res.Data))
 	})
 
 	// Render initially
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool { return result.get().Data == "value_1" }) {
 		t.Fatalf("expected initial data to be value_1, got %q", result.get().Data)
@@ -790,10 +787,9 @@ func TestQueryInvalidation(t *testing.T) {
 }
 
 func TestMutation(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 
@@ -811,10 +807,10 @@ func TestMutation(t *testing.T) {
 			return "mut_res", nil
 		}, mutOpts)
 		mutation.set(res)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if mutation.get().IsPending {
 		t.Fatal("expected mutation not to be pending initially")
@@ -873,9 +869,8 @@ func BenchmarkClient_InvalidateQueries(b *testing.B) {
 }
 
 func BenchmarkUseQuery(b *testing.B) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	fetcher := func(ctx context.Context, key string) (string, error) {
@@ -884,18 +879,17 @@ func BenchmarkUseQuery(b *testing.B) {
 
 	comp := kitex.FC("Comp", func(_ kitex.NoProps) kitex.Node {
 		res := Use("key", fetcher)
-		return kitex.Box(kitex.BoxProps{ID: res.Data})
+		return kitextest.Group(kitextest.Props{Value: res.Data})
 	})
 
 	for b.Loop() {
-		kitex.Render(Provider(ProviderProps{Client: client}, comp()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, comp()))
 	}
 }
 
 func BenchmarkUseMutation(b *testing.B) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	mutationFn := func(ctx context.Context, val int) (string, error) {
@@ -910,19 +904,18 @@ func BenchmarkUseMutation(b *testing.B) {
 		} else {
 			char = 'N'
 		}
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(string(char)))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(string(char)))
 	})
 
 	for b.Loop() {
-		kitex.Render(Provider(ProviderProps{Client: client}, comp()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, comp()))
 	}
 }
 
 func TestQueryInitialLoadingState(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 
@@ -935,11 +928,11 @@ func TestQueryInitialLoadingState(t *testing.T) {
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		res := Use("test_loading_key", fetcher)
 		observed.add(res)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
 	// Render initially. On this very first render, the hook should report IsLoading as true.
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	first := observed.all()[0]
 	if !first.IsLoading {
@@ -972,9 +965,7 @@ func TestQueryInitialLoadingState(t *testing.T) {
 }
 
 func TestStream_UnmountCancellation(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
+	hostRoot := kitextest.NewImmediateRoot()
 
 	client := NewClient()
 	ctxCancelled := make(chan struct{})
@@ -995,16 +986,16 @@ func TestStream_UnmountCancellation(t *testing.T) {
 		res := UseStream("stream_cancel", Stream[string, string]{
 			Source: source,
 		})
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
 	// Mount
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	time.Sleep(10 * time.Millisecond)
 
 	// Unmount
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 
 	select {
 	case <-ctxCancelled:
@@ -1015,10 +1006,9 @@ func TestStream_UnmountCancellation(t *testing.T) {
 }
 
 func TestStream_Deduplication(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	var streamCount int
@@ -1034,13 +1024,13 @@ func TestStream_Deduplication(t *testing.T) {
 	}
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
-		return kitex.Box(kitex.BoxProps{},
+		return kitextest.Group(kitextest.Props{},
 			ChildStreamComp.Props(ChildStreamProps{Key: "same_key", Source: source}),
 			ChildStreamComp.Props(ChildStreamProps{Key: "same_key", Source: source}),
 		)
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	time.Sleep(20 * time.Millisecond)
 
@@ -1062,14 +1052,13 @@ var ChildStreamComp = kitex.FC("ChildStreamComp", func(props ChildStreamProps) k
 	res := UseStream(props.Key, Stream[string, string]{
 		Source: props.Source,
 	})
-	return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+	return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 })
 
 func TestStream_Coalescing(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	// Set test scheduler
 	sched := &testScheduler{}
@@ -1101,10 +1090,10 @@ func TestStream_Coalescing(t *testing.T) {
 		renderCount++
 		lastData = res.Data
 		mu.Unlock()
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	// Wait for background events to queue their microtasks
 	time.Sleep(30 * time.Millisecond)
@@ -1130,10 +1119,9 @@ func TestStream_Coalescing(t *testing.T) {
 }
 
 func TestStream_InvalidationCoalescing(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	// Set test scheduler
 	sched := &testScheduler{}
@@ -1157,10 +1145,10 @@ func TestStream_InvalidationCoalescing(t *testing.T) {
 		res := UseStream("invalidate_key", Stream[string, string]{
 			Source: source,
 		})
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	// Wait and flush initial connection
 	time.Sleep(20 * time.Millisecond)
@@ -1196,10 +1184,9 @@ func TestStream_InvalidationCoalescing(t *testing.T) {
 }
 
 func TestStream_ManualReconnection(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	var startCount counter
@@ -1219,10 +1206,10 @@ func TestStream_ManualReconnection(t *testing.T) {
 			Source: source,
 		})
 		capturedResult.set(res)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool { return starts() == 1 }) {
 		t.Fatalf("expected stream to connect initially, got %d", starts())
@@ -1277,10 +1264,9 @@ func (s *testScheduler) Flush() {
 }
 
 func TestCacheEviction(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	client.GcTime = 10 * time.Millisecond
@@ -1291,11 +1277,11 @@ func TestCacheEviction(t *testing.T) {
 
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		res := Use("evict_key", fetcher)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
 	// Mount & fetch
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 	time.Sleep(20 * time.Millisecond)
 
 	// Verify it's in the cache
@@ -1307,7 +1293,7 @@ func TestCacheEviction(t *testing.T) {
 	}
 
 	// Unmount
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 
 	// Verify that the entry is NOT removed immediately if GcTime is not yet elapsed
 	client.mu.Lock()
@@ -1414,10 +1400,9 @@ func TestInvalidateQueries_PrefixAndPredicateMatching(t *testing.T) {
 }
 
 func TestInvalidateQueries_SequencesActiveFetch(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 
@@ -1439,11 +1424,11 @@ func TestInvalidateQueries_SequencesActiveFetch(t *testing.T) {
 	app := kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		res := Use("test_cancel_key", fetcher)
 		result.set(res)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
 	// Mount initially
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	// Wait for the first fetch to start in background
 	<-fetchStarted
@@ -1517,10 +1502,9 @@ func (s *singleSlotScheduler) Flush() {
 }
 
 func TestUse_SingleWorkerSlot_NoDeadlock(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	sched := newSingleSlotScheduler()
 	promise.SetScheduler(sched)
@@ -1535,10 +1519,10 @@ func TestUse_SingleWorkerSlot_NoDeadlock(t *testing.T) {
 			return "ok:" + key, nil
 		})
 		result.set(res)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	if !waitFor(t, func() bool {
 		sched.Flush()
@@ -1589,10 +1573,9 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 	})
 
 	t.Run("SetQueryData seeds before mount, updates live subscriber, and GCs unsubscribed key", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		doc.AppendChild(container)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		client.GcTime = 20 * time.Millisecond
@@ -1623,10 +1606,10 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 		app := kitex.FC("SeededApp", func(_ kitex.NoProps) kitex.Node {
 			r := Use("seeded_mount", fetcher, Options{StaleTime: time.Minute})
 			observed.add(r)
-			return kitex.Box(kitex.BoxProps{}, kitex.Text(r.Data))
+			return kitextest.Group(kitextest.Props{}, kitex.Text(r.Data))
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		first := observed.all()[0]
 		if first.Data != "initial_seed" || first.IsLoading {
@@ -1651,10 +1634,9 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 		promise.SetScheduler(sched)
 		defer promise.ClearSchedulerIf(sched)
 
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		doc.AppendChild(container)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -1668,10 +1650,10 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 			}, Options{StaleTime: time.Minute})
 			renders.inc()
 			latest.set(r.Data)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 		rendersBefore := renders.get()
 
 		for i := 1; i <= 100; i++ {
@@ -1727,10 +1709,9 @@ func TestSetGetUpdateQueryData(t *testing.T) {
 
 func TestCancelQueries(t *testing.T) {
 	t.Run("cancels active query and active stream by exact and prefix key", func(t *testing.T) {
-		doc := dom.NewDocument()
-		container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-		doc.AppendChild(container)
-		defer kitex.Render(nil, container)
+		hostRoot := kitextest.NewImmediateRoot()
+
+		defer hostRoot.Render(nil)
 
 		client := NewClient()
 		t.Cleanup(client.Close)
@@ -1783,10 +1764,10 @@ func TestCancelQueries(t *testing.T) {
 			})
 			otherRes.set(o)
 
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
 
-		kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 		<-queryStarted
 		<-streamStarted
@@ -1838,9 +1819,9 @@ func TestCancelQueries(t *testing.T) {
 
 			})
 			exactRes.set(r)
-			return kitex.Box(kitex.BoxProps{})
+			return kitextest.Group(kitextest.Props{})
 		})
-		kitex.Render(Provider(ProviderProps{Client: client}, exactApp()), container)
+		hostRoot.Render(Provider(ProviderProps{Client: client}, exactApp()))
 		<-exactStarted
 		client.CancelQueries("exact_cancel")
 		select {
@@ -1855,10 +1836,9 @@ func TestCancelQueries(t *testing.T) {
 }
 
 func TestRefetch_WhileFetchInFlight_QueuesFollowUp(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	t.Cleanup(client.Close)
@@ -1889,10 +1869,10 @@ func TestRefetch_WhileFetchInFlight_QueuesFollowUp(t *testing.T) {
 	app := kitex.FC("RefetchInFlightApp", func(_ kitex.NoProps) kitex.Node {
 		res := Use("refetch_in_flight_key", fetcher)
 		result.set(res)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, app()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, app()))
 
 	select {
 	case <-fetch1Started:
@@ -1926,10 +1906,9 @@ func TestRefetch_WhileFetchInFlight_QueuesFollowUp(t *testing.T) {
 }
 
 func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
-	doc := dom.NewDocument()
-	container := kitex.Div(kitex.BoxProps{}).Instantiate(doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer kitex.Render(nil, container)
+	hostRoot := kitextest.NewImmediateRoot()
+
+	defer hostRoot.Render(nil)
 
 	client := NewClient()
 	client.GcTime = 5 * time.Minute
@@ -1961,11 +1940,11 @@ func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
 	firstMountApp := kitex.FC("FirstMountApp", func(_ kitex.NoProps) kitex.Node {
 		res := Use("remount_err_key", fetcher)
 		firstMountRes.set(res)
-		return kitex.Box(kitex.BoxProps{})
+		return kitextest.Group(kitextest.Props{})
 	})
 
 	// 1. Mount and wait for initial error E1.
-	kitex.Render(Provider(ProviderProps{Client: client}, firstMountApp()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, firstMountApp()))
 	if !waitFor(t, func() bool {
 		r := firstMountRes.get()
 		return r.IsError && errors.Is(r.Error, errInitial) && !r.IsFetching
@@ -1974,7 +1953,7 @@ func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
 	}
 
 	// 2. Unmount within GcTime.
-	kitex.Render(nil, container)
+	hostRoot.Render(nil)
 
 	// 3. Remount with a UseEffect watching res.Error and recording every non-nil error.
 	var remountObserved recorder[Result[string]]
@@ -1987,10 +1966,10 @@ func TestUse_RemountAfterError_ClearsStaleErrorDuringRetry(t *testing.T) {
 				effectErrors.add(res.Error)
 			}
 		}, res.Error)
-		return kitex.Box(kitex.BoxProps{}, kitex.Text(res.Data))
+		return kitextest.Group(kitextest.Props{}, kitex.Text(res.Data))
 	})
 
-	kitex.Render(Provider(ProviderProps{Client: client}, remountApp()), container)
+	hostRoot.Render(Provider(ProviderProps{Client: client}, remountApp()))
 
 	// Wait for retry fetch #2 to be in flight.
 	select {

@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 	t.Run("WhiteSpaceNoWrap_OverflowHidden_Ellipsis", func(t *testing.T) {
-		env := testenv.New(t, 28, 6)
+		env := tuitest.New(t, 28, 6)
 		defer env.Close()
 
 		table := element.Table(
@@ -31,7 +31,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 		env.RenderFrame()
 
 		// Narrow viewport (28 cells): ID=4, Description=24 -> 23 chars + "…".
-		testenv.ExpectScreen(t, env).
+		tuitest.ExpectScreen(t, env).
 			ToContainText("ID").
 			ToContainText("A very long description…")
 
@@ -39,13 +39,13 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 		env.Resize(80, 6)
 		env.RenderFrame()
 
-		testenv.ExpectScreen(t, env).
+		tuitest.ExpectScreen(t, env).
 			ToContainText("A very long description that overflows narrow terminals").
 			ToNotContainText("…")
 	})
 
 	t.Run("WhiteSpacePre_OverflowHidden_Ellipsis", func(t *testing.T) {
-		env := testenv.New(t, 24, 6)
+		env := tuitest.New(t, 24, 6)
 		defer env.Close()
 
 		table := element.Table(
@@ -64,13 +64,13 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 		env.RenderFrame()
 
 		// ID=4, Description=20 -> 19 chars + "…".
-		testenv.ExpectScreen(t, env).
+		tuitest.ExpectScreen(t, env).
 			ToContainText("OK").
 			ToContainText("Preformatted   long…")
 	})
 
 	t.Run("AutoWidthTable_ShrinksToViewport", func(t *testing.T) {
-		env := testenv.New(t, 24, 6)
+		env := tuitest.New(t, 24, 6)
 		defer env.Close()
 
 		table := element.Table(
@@ -88,13 +88,13 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 		env.Mount(table)
 		env.RenderFrame()
 
-		testenv.ExpectScreen(t, env).
+		tuitest.ExpectScreen(t, env).
 			ToContainText("ID").
 			ToContainText("Flexible descriptio…")
 	})
 
 	t.Run("MinWidthZero_BorderedTable", func(t *testing.T) {
-		env := testenv.New(t, 24, 6)
+		env := tuitest.New(t, 24, 6)
 		defer env.Close()
 
 		cellBorder := style.SingleBorder()
@@ -115,7 +115,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 		env.Mount(table)
 		env.RenderFrame()
 
-		lines := testenv.ExpectScreen(t, env).Lines()
+		lines := tuitest.ExpectScreen(t, env).Lines()
 		if len(lines) < 3 {
 			t.Fatalf("expected at least 3 rendered lines, got %d", len(lines))
 		}

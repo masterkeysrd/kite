@@ -15,10 +15,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/backend"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 // -----------------------------------------------------------------------------
@@ -31,7 +31,7 @@ var (
 
 // overflowFrame runs one engine frame and returns the Buffer; it fatals if
 // no surface was produced.
-func overflowFrame(t *testing.T, env *testenv.Environment) *backend.Buffer {
+func overflowFrame(t *testing.T, env *tuitest.Environment) *backend.Buffer {
 	t.Helper()
 	env.RenderFrame()
 	fr := env.Backend.LastFrame()
@@ -41,7 +41,7 @@ func overflowFrame(t *testing.T, env *testenv.Environment) *backend.Buffer {
 	return fr.Surface
 }
 
-// (removed) use testenv.Region assertions instead of manual counting.
+// (removed) use tuitest.Region assertions instead of manual counting.
 
 // -----------------------------------------------------------------------------
 // TSK-027 – Regression: box with hidden overflow clips child content
@@ -51,7 +51,7 @@ func overflowFrame(t *testing.T, env *testenv.Environment) *backend.Buffer {
 // only paints inside its own boundary; the framebuffer cells beyond the right
 // edge of the content box remain at their pre-paint (zero/empty) value.
 func TestOverflowClip_BoxHiddenOverflow(t *testing.T) {
-	env := testenv.New(t, 40, 5)
+	env := tuitest.New(t, 40, 5)
 	defer env.Close()
 
 	// A 10-wide clipping box containing a 30-wide red child box.
@@ -65,15 +65,15 @@ func TestOverflowClip_BoxHiddenOverflow(t *testing.T) {
 	_ = overflowFrame(t, env)
 
 	// Cells 0..9 must carry the red background (painted inside clip).
-	testenv.ExpectScreen(t, env).Region(0, 0, 10, 1).ToHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(0, 0, 10, 1).ToHaveBackground(colorRed)
 	// Cells 10..29 must NOT carry red (clipped by the parent's overflow: hidden).
-	testenv.ExpectScreen(t, env).Region(10, 0, 20, 1).ToNotHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(10, 0, 20, 1).ToNotHaveBackground(colorRed)
 }
 
 // TestOverflowClip_BoxVisibleOverflow verifies that overflow: visible (default)
 // allows content to spill past the parent's boundary.
 func TestOverflowClip_BoxVisibleOverflow(t *testing.T) {
-	env := testenv.New(t, 40, 5)
+	env := tuitest.New(t, 40, 5)
 	defer env.Close()
 
 	root := element.Box(
@@ -86,13 +86,13 @@ func TestOverflowClip_BoxVisibleOverflow(t *testing.T) {
 	_ = overflowFrame(t, env)
 
 	// With visible overflow, the 30-wide child should paint beyond x=10.
-	testenv.ExpectScreen(t, env).Region(0, 0, 30, 1).ToHaveBackgroundCountGreaterThan(colorRed, 10)
+	tuitest.ExpectScreen(t, env).Region(0, 0, 30, 1).ToHaveBackgroundCountGreaterThan(colorRed, 10)
 }
 
 // TestOverflowClip_HiddenInsideVisible verifies that only the inner clip is
 // applied when a hidden-overflow box sits inside a visible-overflow box.
 func TestOverflowClip_HiddenInsideVisible(t *testing.T) {
-	env := testenv.New(t, 40, 5)
+	env := tuitest.New(t, 40, 5)
 	defer env.Close()
 
 	// outer (30 wide, visible) → inner (8 wide, hidden) → 30-wide red child.
@@ -108,16 +108,16 @@ func TestOverflowClip_HiddenInsideVisible(t *testing.T) {
 	_ = overflowFrame(t, env)
 
 	// Cells 0..7 must have red background (inside the inner clip).
-	testenv.ExpectScreen(t, env).Region(0, 0, 8, 1).ToHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(0, 0, 8, 1).ToHaveBackground(colorRed)
 	// Cells 8..29 must NOT have red (inner hidden-overflow clips them).
-	testenv.ExpectScreen(t, env).Region(8, 0, 21, 1).ToNotHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(8, 0, 21, 1).ToNotHaveBackground(colorRed)
 }
 
 // TestOverflowClip_BorderIntact verifies that a box with overflow: hidden and
 // a visible border retains its full border decoration; the border cells are NOT
 // eaten by the overflow clip.
 func TestOverflowClip_BorderIntact(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	// A 10×3 box with a single border and overflow: hidden. The inner child is
@@ -142,13 +142,13 @@ func TestOverflowClip_BorderIntact(t *testing.T) {
 	}
 
 	// Verify that red background does NOT appear beyond x=9 (the border's right edge).
-	testenv.ExpectScreen(t, env).Region(10, 1, 20, 1).ToNotHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(10, 1, 20, 1).ToNotHaveBackground(colorRed)
 }
 
 // TestOverflowClip_Asymmetric_HiddenX_VisibleY clips only horizontal overflow
 // and allows vertical spill.
 func TestOverflowClip_Asymmetric_HiddenX_VisibleY(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	// Clipping container: 6 wide, overflow-x: hidden, overflow-y: visible.
@@ -165,16 +165,16 @@ func TestOverflowClip_Asymmetric_HiddenX_VisibleY(t *testing.T) {
 	_ = overflowFrame(t, env)
 
 	// X >= 6 must not have red (horizontal clip).
-	testenv.ExpectScreen(t, env).Region(6, 0, 24, 1).ToNotHaveBackground(colorRed)
+	tuitest.ExpectScreen(t, env).Region(6, 0, 24, 1).ToNotHaveBackground(colorRed)
 	// At least some cells inside x<6 should have red background.
-	testenv.ExpectScreen(t, env).Region(0, 0, 6, 1).ToHaveBackgroundCountGreaterThan(colorRed, 0)
+	tuitest.ExpectScreen(t, env).Region(0, 0, 6, 1).ToHaveBackgroundCountGreaterThan(colorRed, 0)
 }
 
 // TestOverflow_MinSizeScrollContainer verifies that scroll/clip containers
 // have an automatic minimum main size of 0, allowing them to shrink to fit
 // within the available space.
 func TestOverflow_MinSizeScrollContainer(t *testing.T) {
-	env := testenv.New(t, 40, 10)
+	env := tuitest.New(t, 40, 10)
 	defer env.Close()
 
 	// Parent has height 5.

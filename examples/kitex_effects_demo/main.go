@@ -10,14 +10,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	st "github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	st "github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 type Styles struct {
@@ -158,19 +158,19 @@ var TimerComponent = kx.FC("TimerComponent", func(_ kx.NoProps) kx.Node {
 		btnBg = st.RGB(80, 180, 100)
 	}
 
-	return kx.Box.Style(styles.TimerBox,
-		kx.Box.Style(styles.SectionHeader,
+	return tui.Box.Style(styles.TimerBox,
+		tui.Box.Style(styles.SectionHeader,
 			kx.Text("⏳ 1. UseEffect Timer Demonstration"),
 		),
 
-		kx.Box.Style(styles.ContentRow,
+		tui.Box.Style(styles.ContentRow,
 			kx.Textf(
 				"Elapsed Time: %d seconds (%s)",
 				getSeconds(), statusText,
 			),
 		),
 
-		kx.Button(kx.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) {
 				setIsActive(!getIsActive())
 			},
@@ -194,16 +194,16 @@ var Subscription = kx.FC("Subscription", func(_ kx.NoProps) kx.Node {
 		return unsub
 	})
 
-	return kx.Box.Style(styles.SubscriptionBox,
-		kx.Box.Style(styles.SectionHeader,
+	return tui.Box.Style(styles.SubscriptionBox,
+		tui.Box.Style(styles.SectionHeader,
 			kx.Text("📢 2. UseEffect Subscription Demonstration"),
 		),
 
-		kx.Box.Style(styles.ContentRow,
+		tui.Box.Style(styles.ContentRow,
 			kx.Textf("Last Broadcast: %s", getMessage()),
 		),
 
-		kx.Box.Style(styles.ContentRow,
+		tui.Box.Style(styles.ContentRow,
 			kx.Textf("Total Messages Received: %d", getMsgCount()),
 		),
 	)
@@ -226,24 +226,24 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		broker.Publish(phrase)
 	}
 
-	return kx.Box.Style(styles.AppContainer,
-		kx.Box.Style(styles.AppTitle,
+	return tui.Box.Style(styles.AppContainer,
+		tui.Box.Style(styles.AppTitle,
 			kx.Text("⚡ Kitex Effect Hooks & Lifecycle Demo ⚡"),
 		),
 
-		kx.Box.Style(styles.AppDescription,
+		tui.Box.Style(styles.AppDescription,
 			kx.Text(
 				"Click buttons (or Tab + Space) to broadcast, pause, or unmount effects.",
 			),
 		),
 
-		kx.Box.Style(styles.ActionsPanel,
-			kx.Button(kx.ButtonProps{
+		tui.Box.Style(styles.ActionsPanel,
+			tui.Button(tui.ButtonProps{
 				OnClick: handlePublish,
 				Style:   styles.BroadcastBtn,
 			}, kx.Text(" Broadcast Phrase ")),
 
-			kx.Button(kx.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				OnClick: func(e *event.MouseEvent) {
 					setShowSub(!getShowSub())
 				},
@@ -271,10 +271,10 @@ func main() {
 		return
 	}
 
-	eng := kite.New(b)
+	eng := tui.New(b)
 
 	kx.EnableDevMode = true
-	root := kx.CreateRoot(eng)
+	root := tui.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("q / Ctrl+C", "quit"),
