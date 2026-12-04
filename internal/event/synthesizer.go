@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	pub "github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/key"
 )
 
 // FocusReader returns the currently focused render object. The Synthesizer
@@ -153,20 +152,20 @@ func (s *Synthesizer) processKey(raw *backend.RawKeyEvent) []pub.Event {
 	// Clipboard synthesis.
 	s.outBuf = append(s.outBuf, ke)
 
-	isPaste := !raw.Up && (raw.MatchString("ctrl+v") || raw.MatchString("cmd+v") || raw.MatchString("alt+v") || ke.Code == key.CtrlV)
-	isCopy := !raw.Up && (raw.MatchString("ctrl+c") || raw.MatchString("cmd+c") || raw.MatchString("alt+c") || ke.Code == key.CtrlC)
-	isCut := !raw.Up && (raw.MatchString("ctrl+x") || raw.MatchString("cmd+x") || raw.MatchString("alt+x") || ke.Code == key.CtrlX)
+	if raw.Up {
+		return s.outBuf
+	}
 
 	switch {
-	case isCopy:
+	case raw.MatchString("ctrl+c", "cmd+c", "alt+c"):
 		if ce := s.synthesizeCopy(ke); ce != nil {
 			s.outBuf = append(s.outBuf, ce)
 		}
-	case isCut:
+	case raw.MatchString("ctrl+x", "cmd+x", "alt+x"):
 		if ce := s.synthesizeCut(ke); ce != nil {
 			s.outBuf = append(s.outBuf, ce)
 		}
-	case isPaste:
+	case raw.MatchString("ctrl+v", "cmd+v", "alt+v"):
 		// Emit a paste event. The engine or document will handle fetching
 		// data from providers if the Items map is empty.
 		ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)

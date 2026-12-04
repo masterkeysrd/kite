@@ -182,6 +182,10 @@ func TestKey_MatchString_PrintableShiftedLetters(t *testing.T) {
 }
 
 func TestKey_MatchString_UnshiftedPrintableAndModifiers(t *testing.T) {
+	const (
+		endOfText         = 0x03
+		endOfTransmission = 0x04
+	)
 	tests := []struct {
 		name    string
 		pattern string
@@ -231,10 +235,10 @@ func TestKey_MatchString_UnshiftedPrintableAndModifiers(t *testing.T) {
 			want:    true,
 		},
 		{
-			name:    "ctrl+c matches ASCII 0x03 control code",
+			name:    "ctrl+c does not match endOfText",
 			pattern: "ctrl+c",
-			key:     key.Key{Code: 0x03},
-			want:    true,
+			key:     key.Key{Code: endOfText},
+			want:    false,
 		},
 		{
 			name:    "ctrl+c does not match unshifted 'c'",
@@ -249,10 +253,10 @@ func TestKey_MatchString_UnshiftedPrintableAndModifiers(t *testing.T) {
 			want:    true,
 		},
 		{
-			name:    "ctrl+d matches ASCII 0x04 control code",
+			name:    "ctrl+d does not match endOfTransmission",
 			pattern: "ctrl+d",
-			key:     key.Key{Code: 0x04},
-			want:    true,
+			key:     key.Key{Code: endOfTransmission},
+			want:    false,
 		},
 		{
 			name:    "ctrl+i matches Code 'i' with ModCtrl",
@@ -261,10 +265,10 @@ func TestKey_MatchString_UnshiftedPrintableAndModifiers(t *testing.T) {
 			want:    true,
 		},
 		{
-			name:    "ctrl+i matches ASCII 0x09 (Tab) control code",
+			name:    "ctrl+i does not match key.KeyTab",
 			pattern: "ctrl+i",
-			key:     key.Key{Code: 0x09},
-			want:    true,
+			key:     key.Key{Code: key.KeyTab},
+			want:    false,
 		},
 		{
 			name:    "alt+enter matches KeyEnter with ModAlt",

@@ -19,26 +19,9 @@ import (
 func translateEvent(ev uv.Event) (out backend.RawEvent) {
 	switch e := ev.(type) {
 	case uv.KeyPressEvent:
-		return &backend.RawKeyEvent{
-			Key: key.Key{
-				Text:     e.Text,
-				Code:     e.Code,
-				BaseCode: e.BaseCode,
-				IsRepeat: e.IsRepeat,
-				Mod:      translateModifiers(e.Mod),
-			},
-			Up: false,
-		}
+		return &backend.RawKeyEvent{Key: normalizeTerminalKey(uv.Key(e))}
 	case uv.KeyReleaseEvent:
-		return &backend.RawKeyEvent{
-			Key: key.Key{
-				Text:     e.Text,
-				Code:     e.Code,
-				BaseCode: e.BaseCode,
-				Mod:      translateModifiers(e.Mod),
-			},
-			Up: true,
-		}
+		return &backend.RawKeyEvent{Key: normalizeTerminalKey(uv.Key(e)), Up: true}
 	case uv.WindowSizeEvent:
 		return &backend.RawResizeEvent{
 			Width:  e.Width,
@@ -199,6 +182,19 @@ func parseOsc(s string) backend.RawEvent {
 	return &backend.RawOscEvent{
 		Code: code,
 		Data: data,
+	}
+}
+
+func normalizeTerminalKey(input uv.Key) key.Key {
+	switch input.Code {
+	case ansi.ETX, ansi.EOT, ansi.SYN, ansi.CAN:
+		input.Code = 'a' + (input.Code - ansi.SOH)
+		input.Mod |= uv.ModCtrl
+		input.Text = ""
+	}
+	return key.Key{
+		Code: input.Code, Text: input.Text, BaseCode: input.BaseCode,
+		Mod: translateModifiers(input.Mod), IsRepeat: input.IsRepeat,
 	}
 }
 

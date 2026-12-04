@@ -270,6 +270,11 @@ func TestKeyEvent_MatchString(t *testing.T) {
 		mods    key.Mod
 		want    bool
 	}{
+		{"ctrl+c", 'c', key.ModCtrl, true},
+		{"ctrl+d", 'd', key.ModCtrl, true},
+		{"tab", key.KeyTab, 0, true},
+		{"ctrl+i", key.KeyTab, 0, false},
+		{"ctrl+i", 'i', key.ModCtrl, true},
 		{"ctrl+s", 's', key.ModCtrl, true},
 		{"ctrl+s", 's', 0, false},
 		{"ctrl+shift+p", 'p', key.ModCtrl | key.ModShift, true},

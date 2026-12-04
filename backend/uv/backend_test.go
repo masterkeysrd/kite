@@ -18,6 +18,7 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -518,6 +519,36 @@ func TestBackend_Clear_DoesNotRestoreStaleFrame(t *testing.T) {
 	b.Clear()
 	if len(b.renderCh) != 0 {
 		t.Error("clear queued output after render loop stopped")
+	}
+}
+
+func TestTranslateTerminalShortcuts(t *testing.T) {
+	tests := []struct {
+		name  string
+		input uv.Key
+		want  key.Key
+	}{
+		{"end of text becomes Ctrl+C", uv.Key{Code: ansi.ETX}, key.Key{Code: 'c', Mod: key.ModCtrl}},
+		{"end of transmission becomes Ctrl+D", uv.Key{Code: ansi.EOT}, key.Key{Code: 'd', Mod: key.ModCtrl}},
+		{"paste control byte becomes Ctrl+V", uv.Key{Code: ansi.SYN}, key.Key{Code: 'v', Mod: key.ModCtrl}},
+		{"cut control byte becomes Ctrl+X", uv.Key{Code: ansi.CAN}, key.Key{Code: 'x', Mod: key.ModCtrl}},
+		{"horizontal tab stays Tab", uv.Key{Code: '\t'}, key.Key{Code: key.KeyTab}},
+		{"explicit Ctrl+Tab stays Ctrl+Tab", uv.Key{Code: uv.KeyTab, Mod: uv.ModCtrl}, key.Key{Code: key.KeyTab, Mod: key.ModCtrl}},
+		{"explicit Ctrl+I stays Ctrl+I", uv.Key{Code: 'i', Mod: uv.ModCtrl}, key.Key{Code: 'i', Mod: key.ModCtrl}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, up := range []bool{false, true} {
+				var input uv.Event = uv.KeyPressEvent(tc.input)
+				if up {
+					input = uv.KeyReleaseEvent(tc.input)
+				}
+				got, ok := translateEvent(input).(*backend.RawKeyEvent)
+				if !ok || got.Up != up || got.Key != tc.want {
+					t.Fatalf("translateEvent(%T) = %+v; want %+v, up=%t", input, got, tc.want, up)
+				}
+			}
+		})
 	}
 }
 
