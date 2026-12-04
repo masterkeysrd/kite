@@ -20,6 +20,8 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
@@ -70,11 +72,6 @@ const (
 	MouseModeTrack
 )
 
-type syncTask struct {
-	node dom.Node
-	ro   render.Object
-}
-
 // Engine orchestrates the five-phase frame pipeline (Tasks → Style → Layout →
 // Paint → Sync), the worker pool, and the macrotask / microtask queues.
 //
@@ -84,9 +81,6 @@ type syncTask struct {
 type Engine struct {
 	document   dom.Document
 	renderView *render.RenderView
-
-	// resolver drives the Style phase.
-	resolver *styler.Resolver[style.Style, style.Computed]
 
 	// paintEngine drives the Paint pipeline.
 	paintEngine *paint.PaintEngine
@@ -141,9 +135,6 @@ type Engine struct {
 	// RequestFrameAt). Zero means "as soon as possible".
 	nextFrameAt time.Time
 
-	// macroTaskBudget caps macrotasks per frame (count).
-	macroTaskBudget int
-
 	// shutdownTimeout bounds how long Stop waits for pending jobs.
 	shutdownTimeout time.Duration
 
@@ -175,20 +166,12 @@ type Engine struct {
 
 	profilerMu sync.RWMutex
 
-	pipeline Pipeline
+	pipeline *shared.LayoutPipeline[style.Style, style.Computed]
+	loop     frameloop.FrameLoop
 
 	tracer *trace.Tracer
 
-	rafMu          sync.Mutex
-	rafCallbacks   []*rafEntry
 	activeElements []internaldom.DirtyElement
-
-	renderMap      map[dom.Node]render.Object
-	isLayoutActive bool // Prevents infinite recursion during synchronous reflow
-
-	syncStack []syncTask
-	diffMaps  []map[render.Object]struct{}
-	diffDepth int
 
 	executing             atomic.Bool
 	repaintAfterExec      atomic.Bool
@@ -255,18 +238,13 @@ func New(b backend.Backend, opts Options) *Engine {
 		inline:          opts.Inline,
 		renderView:      render.NewRenderView(),
 		document:        dom.NewDocument(),
-		resolver:        styler.NewResolver(tui.StyleSpec()),
 		paintEngine:     paint.NewPaintEngine(),
 		backend:         b,
 		clock:           clk,
-		macroTaskBudget: macroTaskBudget,
-		diffMaps:        make([]map[render.Object]struct{}, 0, 4),
 		shutdownTimeout: shutdownTimeout,
 		mouseMode:       MouseModeDrag,
 		closeCh:         make(chan struct{}),
 		wheelMap:        make(map[event.EventTarget]*event.WheelEvent),
-		pipeline:        &StandardPipeline{},
-		renderMap:       make(map[dom.Node]render.Object),
 		dispatchPathBuf: make([]event.EventTarget, 0, 32),
 		scrollablesBuf:  make([]event.Scrollable, 0, 32),
 		textHitTester:   cursor.FragmentHitTester{},
@@ -281,6 +259,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	e.frameBuffer = paint.NewFrameBuffer(0, 0, size.Width, size.Height)
 
 	e.scheduler = newDefaultScheduler(numWorkers, clk, macroTaskDuration, e.RequestFrame)
+	e.installProfilerHooks()
 	promise.SetScheduler(e.scheduler)
 
 	if opts.Profiler {
@@ -290,7 +269,6 @@ func New(b backend.Backend, opts Options) *Engine {
 	e.dispatcher = event.NewDispatcher()
 
 	// Link document to render view
-	e.setRenderObject(e.document, e.renderView)
 	e.renderView.SetLogicalNode(e.document)
 	e.renderView.MediaDependent = tui.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
@@ -300,6 +278,25 @@ func New(b backend.Backend, opts Options) *Engine {
 	}
 	e.focusManager = focus.NewManager(e.document, e.dispatcher)
 
+	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
+		Document:  e.document,
+		View:      e.renderView,
+		Resolver:  styler.NewResolver(tui.StyleSpec()),
+		Context:   tui.NewLayoutContext(),
+		Focus:     e.focusManager,
+		Bounds:    (&domViewProxy{e: e}).LayoutBounds,
+		Presenter: tuiPresenter{e},
+	}
+	e.setRenderObject(e.document, e.renderView)
+	e.loop = frameloop.FrameLoop{
+		Runner:          e.pipeline,
+		Clock:           clk,
+		Done:            e.closeCh,
+		Requested:       e.frameRequested.Load,
+		Scheduler:       e.scheduler,
+		MacroTaskBudget: macroTaskBudget,
+		AfterFrame:      e.afterFrame,
+	}
 	e.document.SetFocusHandle(e.focusManager)
 	provider := opts.Clipboard
 	if provider == nil {
@@ -398,30 +395,16 @@ func WithProfiler(enabled bool) func(*Options) {
 	}
 }
 
-// StartProfiling dynamically enables profiling by wrapping the engine's active
-// pipeline with ProfilingPipeline (if not already wrapped) and starting a new tracer.
-func (e *Engine) StartProfiling() {
-	e.profilerMu.Lock()
-	defer e.profilerMu.Unlock()
-
-	e.tracer = trace.NewTracer()
-	if _, ok := e.pipeline.(*ProfilingPipeline); !ok {
-		e.pipeline = &ProfilingPipeline{wrapped: e.pipeline}
-	}
-
+func (e *Engine) installProfilerHooks() {
 	e.scheduler.onJobSubmit = func(name string) func() {
-		e.profilerMu.RLock()
-		tracer := e.tracer
-		e.profilerMu.RUnlock()
+		tracer := e.Tracer()
 		if tracer == nil {
 			return noop
 		}
 		return tracer.BeginThread("JobSubmit:"+name, 1)
 	}
 	e.scheduler.onJobRun = func(name string, workerID int) func() {
-		e.profilerMu.RLock()
-		tracer := e.tracer
-		e.profilerMu.RUnlock()
+		tracer := e.Tracer()
 		if tracer == nil {
 			return noop
 		}
@@ -429,8 +412,16 @@ func (e *Engine) StartProfiling() {
 	}
 }
 
-// StopProfiling dynamically disables profiling by reverting the engine's active
-// pipeline to the standard (unwrapped) pipeline and returning the accumulated tracer.
+// StartProfiling starts a new frame and background-job recording.
+func (e *Engine) StartProfiling() {
+	e.profilerMu.Lock()
+	defer e.profilerMu.Unlock()
+
+	e.tracer = trace.NewTracer()
+
+}
+
+// StopProfiling stops recording and returns the accumulated tracer.
 // If profiling was not active, it returns nil.
 func (e *Engine) StopProfiling() *trace.Tracer {
 	e.profilerMu.Lock()
@@ -438,13 +429,6 @@ func (e *Engine) StopProfiling() *trace.Tracer {
 
 	t := e.tracer
 	e.tracer = nil
-
-	if pp, ok := e.pipeline.(*ProfilingPipeline); ok {
-		e.pipeline = pp.wrapped
-	}
-
-	e.scheduler.onJobSubmit = nil
-	e.scheduler.onJobRun = nil
 
 	return t
 }
@@ -607,39 +591,10 @@ func (e *Engine) RequestFrame() {
 	e.frameRequested.Store(true)
 }
 
-type rafEntry struct {
-	fn atomic.Pointer[func(time.Time)]
-}
-
 func (e *Engine) RequestAnimationFrame(fn func(time.Time)) func() {
-	if fn == nil {
-		return noop
-	}
-	e.rafMu.Lock()
-	select {
-	case <-e.closeCh:
-		e.rafMu.Unlock()
-		return noop
-	default:
-	}
-	entry := &rafEntry{}
-	entry.fn.Store(&fn)
-	e.rafCallbacks = append(e.rafCallbacks, entry)
-	e.rafMu.Unlock()
-	return func() { entry.fn.Store(nil) }
+	return e.loop.RequestAnimationFrame(fn)
 }
-
-func (e *Engine) hasPendingRAF() bool {
-	e.rafMu.Lock()
-	defer e.rafMu.Unlock()
-	for _, entry := range e.rafCallbacks {
-		if entry.fn.Load() != nil {
-			return true
-		}
-	}
-	e.rafCallbacks = nil
-	return false
-}
+func (e *Engine) hasPendingRAF() bool { return e.loop.HasPendingRAF() }
 
 // OnFrameRendered registers a hook to be called after every frame is committed.
 func (e *Engine) OnFrameRendered(fn func()) {
@@ -817,59 +772,10 @@ func (e *Engine) Frame() {
 		e.frameCursorLive = false
 	}()
 
-	e.profilerMu.RLock()
-	pipe := e.pipeline
-	tracer := e.tracer
-	e.profilerMu.RUnlock()
+	e.loop.Frame(e.Tracer())
+}
 
-	var endFrame = noop
-	if tracer != nil {
-		endFrame = tracer.BeginThread("Frame", 1)
-	}
-	defer endFrame()
-
-	// 1. Drain tasks first so that any state updates they make are processed in the same frame.
-	pipe.Tasks(e)
-
-	e.rafMu.Lock()
-	batch := e.rafCallbacks
-	e.rafCallbacks = nil
-	e.rafMu.Unlock()
-	ranRAF := false
-	if len(batch) > 0 {
-		func() {
-			if tracer != nil {
-				defer tracer.BeginWithArgs("Phase:RAF", map[string]any{"count": len(batch)})()
-			}
-			now := e.clock.Now()
-			for _, entry := range batch {
-				select {
-				case <-e.closeCh:
-					return
-				default:
-				}
-				if fn := entry.fn.Swap(nil); fn != nil {
-					(*fn)(now)
-					ranRAF = true
-				}
-			}
-		}()
-	}
-
-	// 2. Check if a rendering frame is actually required.
-	dirty := e.cursorWasOverridden || e.hasDirtyUIState() || e.frameRequested.Load() || ranRAF || e.hasPendingRAF()
-	if !dirty {
-		return
-	}
-
-	e.isLayoutActive = true
-	pipe.Sync(e)
-	pipe.Style(e)
-	layoutRan := pipe.Layout(e)
-	e.isLayoutActive = false
-
-	pipe.Paint(e, layoutRan)
-
+func (e *Engine) afterFrame() {
 	e.cursorWasOverridden = e.cursor.active
 	e.frameCursorLive = false
 
@@ -939,191 +845,6 @@ func mapCursorShape(s style.CursorShape) backend.CursorShape {
 	}
 }
 
-// syncRenderTree walks the logical DOM and ensures the render tree matches
-// its structure.
-func (e *Engine) syncRenderTree(rootNode dom.Node, rootRO render.Object) {
-	e.syncStack = append(e.syncStack[:0], syncTask{node: rootNode, ro: rootRO})
-
-	for len(e.syncStack) > 0 {
-		idx := len(e.syncStack) - 1
-		task := e.syncStack[idx]
-		e.syncStack = e.syncStack[:idx]
-
-		dn := internaldom.AsDirty(task.node)
-		if dn.NeedsSync() {
-			if de := internaldom.AsDirtyElement(task.node); de != nil {
-				de.MarkStyleDirty()
-			}
-			if _, ok := task.node.(dom.Document); ok {
-				task.ro.MarkDirty(render.DirtyPaint)
-			} else {
-				task.ro.MarkDirty(render.DirtyLayout | render.DirtyPaint)
-			}
-			e.diffChildren(task.node, task.ro)
-		} else {
-			if dn.NeedsScrollSync() {
-				task.ro.MarkDirty(render.DirtyScroll)
-			}
-			if dn.ChildNeedsSync() {
-				for child := task.node.FirstChild(); child != nil; child = child.NextSibling() {
-					if childRO := e.RenderObject(child); childRO != nil {
-						e.syncStack = append(e.syncStack, syncTask{node: child, ro: childRO})
-					}
-				}
-				if el, ok := task.node.(dom.Element); ok {
-					if uaRoot := internaldom.UARoot(el); uaRoot != nil {
-						for child := uaRoot.FirstChild(); child != nil; child = child.NextSibling() {
-							if childRO := e.RenderObject(child); childRO != nil {
-								e.syncStack = append(e.syncStack, syncTask{node: child, ro: childRO})
-							}
-						}
-					}
-				}
-			}
-		}
-		dn.ClearSyncFlags()
-	}
-}
-
-func (e *Engine) syncOverlays(d dom.Document) {
-	var overlayROs []render.Object
-	for overlayEl := range d.Overlays() {
-		childRO := e.RenderObject(overlayEl)
-		if childRO == nil {
-			childRO = e.createRenderObject(overlayEl)
-			e.setRenderObject(overlayEl, childRO)
-		}
-
-		// If the child was already there, it might still need internal sync.
-		dn := internaldom.AsDirty(overlayEl)
-		if dn.NeedsSync() || dn.ChildNeedsSync() {
-			e.syncRenderTree(overlayEl, childRO)
-		}
-
-		overlayROs = append(overlayROs, childRO)
-	}
-	e.renderView.SetOverlays(overlayROs)
-}
-
-func (e *Engine) diffChild(child dom.Node, parentRO render.Object, existing map[render.Object]struct{}, lastRO render.Object) render.Object {
-	if el, ok := child.(dom.Element); ok && internaldom.IsOverlay(el) {
-		return lastRO
-	}
-	childRO := e.RenderObject(child)
-	if childRO == nil {
-		childRO = e.createRenderObject(child)
-		e.setRenderObject(child, childRO)
-	}
-
-	delete(existing, childRO)
-
-	// Ensure correct position in render tree.
-	if childRO.Parent() != parentRO || childRO.PreviousSibling() != lastRO {
-		render.Unlink(childRO)
-		var before render.Object
-		if lastRO == nil {
-			before = parentRO.FirstChild()
-		} else {
-			before = lastRO.NextSibling()
-		}
-		parentRO.InsertChild(childRO, before)
-	}
-
-	// If the child was already there, it might still need internal sync.
-	// If it was just created, createRenderObject already synced its children.
-	dn := internaldom.AsDirty(child)
-	if dn.NeedsSync() || dn.ChildNeedsSync() {
-		e.syncStack = append(e.syncStack, syncTask{node: child, ro: childRO})
-	}
-
-	return childRO
-}
-
-// diffChildren synchronizes the children of n into the render object ro.
-func (e *Engine) diffChildren(n dom.Node, parentRO render.Object) {
-	// Get or create a map for the current depth
-	if e.diffDepth >= len(e.diffMaps) {
-		e.diffMaps = append(e.diffMaps, make(map[render.Object]struct{}))
-	}
-	existing := e.diffMaps[e.diffDepth]
-	clear(existing)
-	e.diffDepth++
-	defer func() {
-		e.diffDepth--
-	}()
-
-	for childRO := parentRO.FirstChild(); childRO != nil; childRO = childRO.NextSibling() {
-		existing[childRO] = struct{}{}
-	}
-
-	var lastRO render.Object
-	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-		lastRO = e.diffChild(child, parentRO, existing, lastRO)
-	}
-	if el, ok := n.(dom.Element); ok {
-		if uaRoot := internaldom.UARoot(el); uaRoot != nil {
-			for child := uaRoot.FirstChild(); child != nil; child = child.NextSibling() {
-				lastRO = e.diffChild(child, parentRO, existing, lastRO)
-			}
-		}
-	}
-
-	// Remove orphaned render objects.
-	for orphaned := range existing {
-		e.clearRenderMapRecursive(orphaned)
-		render.Unlink(orphaned)
-	}
-}
-
-func (e *Engine) clearRenderMapRecursive(ro render.Object) {
-	if ro == nil {
-		return
-	}
-	for child := ro.FirstChild(); child != nil; child = child.NextSibling() {
-		e.clearRenderMapRecursive(child)
-	}
-	if ln := ro.LogicalNode(); ln != nil {
-		e.setRenderObject(ln, nil)
-		e.resolver.Invalidate(ln)
-	}
-}
-
-// createRenderObject creates a new render object for the given logical node.
-// It also recursively creates render objects for any existing children.
-func (e *Engine) createRenderObject(n dom.Node) render.Object {
-	var ro render.Object
-
-	if n.Kind() == dom.KindText {
-		ro = render.NewText(n, n.EventTarget())
-	} else if cp := unwrapProvider(n); cp != nil {
-		ro = cp.CreateRenderObject()
-	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
-		view := domViewProxy{e: e}
-		ro = render.NewOverlay(overlay, view.LayoutBounds)
-	} else {
-		// Fallback for nodes that don't implement CustomObjectProvider.
-		ro = render.NewBox(n, n.EventTarget())
-	}
-
-	e.setRenderObject(n, ro)
-
-	// Mark elements style-dirty so they get resolved in the next phase.
-	if de := internaldom.AsDirtyElement(n); de != nil {
-		de.MarkStyleDirty()
-	}
-
-	// Notify logical node of creation.
-	if h, ok := n.(render.RenderObjectHook); ok {
-		h.OnRenderObjectCreated(ro)
-	}
-
-	// Recursively build render subtree for existing DOM children
-	// (using LayoutChildren so UA subtrees are included).
-	e.diffChildren(n, ro)
-
-	return ro
-}
-
 // Clear clears the terminal and scrollback without unmounting the document,
 // and schedules a repaint of the active UI.
 func (e *Engine) Clear() {
@@ -1138,25 +859,9 @@ func (e *Engine) InsertAbove(node dom.Node) {
 	if node == nil {
 		return
 	}
-	ro := e.createRenderObject(node)
-	defer func() {
-		var cleanupRO func(obj render.Object)
-		cleanupRO = func(obj render.Object) {
-			if obj == nil {
-				return
-			}
-			if ln := obj.LogicalNode(); ln != nil {
-				e.setRenderObject(ln, nil)
-				e.resolver.Invalidate(ln)
-			}
-			for child := obj.FirstChild(); child != nil; child = child.NextSibling() {
-				cleanupRO(child)
-			}
-		}
-		cleanupRO(ro)
-	}()
-
-	e.resolver.ResolveTree(ro, nil, false)
+	ro := e.pipeline.CreateSubtree(node)
+	defer e.pipeline.ForgetSubtree(ro)
+	e.pipeline.Resolver.ResolveTree(ro, nil, false)
 
 	viewport := e.renderView.ViewportSize()
 	if viewport.Width <= 0 {
@@ -1359,13 +1064,8 @@ func (e *Engine) Stop() {
 		for _, fn := range hooks {
 			fn()
 		}
-		e.rafMu.Lock()
 		close(e.closeCh)
-		for _, entry := range e.rafCallbacks {
-			entry.fn.Store(nil)
-		}
-		e.rafCallbacks = nil
-		e.rafMu.Unlock()
+		e.loop.ClearRAF()
 		promise.ClearSchedulerIf(e.scheduler)
 		e.scheduler.stop(e.shutdownTimeout)
 	})
@@ -2184,34 +1884,7 @@ func (e *Engine) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
 
 // hasDirtyUIState returns true if the DOM, overlays, or render tree are dirty
 // and need to be synchronized, styled, laid out, or painted.
-func (e *Engine) hasDirtyUIState() bool {
-	dn := internaldom.AsDirty(e.document)
-	if dn.NeedsSync() || dn.ChildNeedsSync() || dn.HasDirtyStyleChild() {
-		return true
-	}
-	numOverlays := 0
-	if doc, ok := e.document.(*internaldom.Document); ok {
-		numOverlays = doc.NumOverlays()
-	}
-	if numOverlays > 0 {
-		for overlay := range e.document.Overlays() {
-			od := internaldom.AsDirty(overlay)
-			if od.NeedsSync() || od.ChildNeedsSync() || od.HasDirtyStyleChild() {
-				return true
-			}
-		}
-	}
-	rootFlags := e.renderView.Flags()
-	if rootFlags&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
-		return true
-	}
-	for _, overlay := range e.renderView.Overlays() {
-		if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout|render.DirtyPaint|render.DirtyScroll|render.ChildNeedsPaint) != 0 {
-			return true
-		}
-	}
-	return false
-}
+func (e *Engine) hasDirtyUIState() bool { return e.pipeline.NeedsFrame() }
 
 func (e *Engine) shouldRunFrame() bool {
 	if e.frameRequested.Load() {
@@ -2229,7 +1902,7 @@ func (e *Engine) shouldRunFrame() bool {
 	}
 
 	pending := e.scheduler.hasPendingTasks()
-	dirty := e.cursorWasOverridden || e.hasDirtyUIState()
+	dirty := e.hasDirtyUIState()
 
 	if dirty || pending {
 		kitelog.Debug("shouldRunFrame returning true due to dirty state",
@@ -2241,138 +1914,11 @@ func (e *Engine) shouldRunFrame() bool {
 	return false
 }
 
-func unwrapProvider(n dom.Node) render.CustomObjectProvider {
-	if n == nil {
-		return nil
-	}
-	if cp, ok := n.(render.CustomObjectProvider); ok {
-		return cp
-	}
-	return unwrapProvider(n.Unwrap())
-}
-
-func (e *Engine) RenderObject(n dom.Node) render.Object {
-	if n == nil {
-		return nil
-	}
-
-	curr := n
-	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
-	return e.renderMap[curr]
-}
-
-func (e *Engine) setRenderObject(n dom.Node, ro render.Object) {
-	if n == nil {
-		return
-	}
-
-	curr := n
-	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
-
-	if ro == nil {
-		delete(e.renderMap, curr)
-	} else {
-		e.renderMap[curr] = ro
-	}
-}
+func (e *Engine) RenderObject(n dom.Node) render.Object        { return e.pipeline.RenderObject(n) }
+func (e *Engine) setRenderObject(n dom.Node, ro render.Object) { e.pipeline.SetRenderObject(n, ro) }
 
 // EnsureFreshLayout forces an immediate Sync and Layout pass if the DOM or
 // Render tree is dirty. This guarantees that subsequent reads of layout data
 // (like element bounds or cursor positions) are accurate. This is analogous to
 // forced synchronous layout in web browsers.
-func (e *Engine) EnsureFreshLayout() {
-	if e.isLayoutActive {
-		return
-	}
-	if doc, ok := e.document.(*internaldom.Document); ok && doc.Mutating() {
-		return
-	}
-
-	dn := internaldom.AsDirty(e.document)
-	needsSync := dn.NeedsSync() || dn.ChildNeedsSync()
-	if !needsSync {
-		for overlay := range e.document.Overlays() {
-			od := internaldom.AsDirty(overlay)
-			if od.NeedsSync() || od.ChildNeedsSync() {
-				needsSync = true
-				break
-			}
-		}
-	}
-
-	needsStyle := dn.HasDirtyStyleChild()
-	if !needsStyle {
-		for overlay := range e.document.Overlays() {
-			od := internaldom.AsDirty(overlay)
-			if od.HasDirtyStyleChild() {
-				needsStyle = true
-				break
-			}
-		}
-	}
-
-	needsLayout := e.renderView.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
-	if !needsLayout {
-		for _, overlay := range e.renderView.Overlays() {
-			if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
-				needsLayout = true
-				break
-			}
-		}
-	}
-
-	if !needsSync && !needsStyle && !needsLayout {
-		return
-	}
-
-	e.isLayoutActive = true
-	defer func() { e.isLayoutActive = false }()
-
-	if needsSync {
-		e.syncRenderTree(e.document, e.renderView)
-		e.syncOverlays(e.document)
-	}
-
-	// Re-evaluate needsStyle / needsLayout after synchronization
-	if !needsStyle {
-		needsStyle = dn.HasDirtyStyleChild()
-		if !needsStyle {
-			for overlay := range e.document.Overlays() {
-				od := internaldom.AsDirty(overlay)
-				if od.HasDirtyStyleChild() {
-					needsStyle = true
-					break
-				}
-			}
-		}
-	}
-
-	if !needsLayout {
-		needsLayout = e.renderView.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0
-		if !needsLayout {
-			for _, overlay := range e.renderView.Overlays() {
-				if overlay.Flags()&(render.ChildNeedsStyle|render.DirtyStyle|render.DirtyLayout|render.ChildNeedsLayout) != 0 {
-					needsLayout = true
-					break
-				}
-			}
-		}
-	}
-
-	if needsLayout || needsStyle {
-		e.pipeline.Style(e)
-		e.pipeline.Layout(e)
-	}
-}
+func (e *Engine) EnsureFreshLayout() { e.pipeline.EnsureFreshLayout(e.Tracer()) }

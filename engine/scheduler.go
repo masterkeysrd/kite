@@ -7,9 +7,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/masterkeysrd/kite/internal/engine/frameloop"
 	kitelog "github.com/masterkeysrd/kite/log"
 	"github.com/masterkeysrd/kite/terminal"
 )
+
+var _ frameloop.Scheduler = (*defaultScheduler)(nil)
 
 type defaultScheduler struct {
 	taskMu     sync.Mutex
@@ -146,7 +149,7 @@ func (s *defaultScheduler) QueueMacrotask(task func()) {
 	}
 }
 
-func (s *defaultScheduler) drainMicrotasks() {
+func (s *defaultScheduler) DrainMicrotasks() {
 	for {
 		s.taskMu.Lock()
 		if len(s.microQueue) == 0 {
@@ -162,7 +165,7 @@ func (s *defaultScheduler) drainMicrotasks() {
 	}
 }
 
-func (s *defaultScheduler) drainMacrotasks(budget int) {
+func (s *defaultScheduler) DrainMacrotasks(budget int) {
 	var deadline time.Time
 	if s.macroTaskDuration > 0 {
 		deadline = s.clock.Now().Add(s.macroTaskDuration)
@@ -181,7 +184,7 @@ func (s *defaultScheduler) drainMacrotasks(budget int) {
 
 		task()
 		drained++
-		s.drainMicrotasks()
+		s.DrainMicrotasks()
 	}
 }
 

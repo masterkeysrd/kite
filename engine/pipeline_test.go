@@ -37,8 +37,8 @@ func BenchmarkPipeline_SyncAndLayout_100Nodes(b *testing.B) {
 			}
 		}
 
-		e.pipeline.Sync(e)
-		e.pipeline.Style(e)
-		e.pipeline.Layout(e)
+		e.pipeline.Sync()
+		e.pipeline.Style()
+		e.pipeline.Layout(e.Tracer())
 	}
 }

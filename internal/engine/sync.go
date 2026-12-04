@@ -1,0 +1,289 @@
+package engine
+
+import (
+	"github.com/masterkeysrd/kite/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/trace"
+)
+
+type treeState struct {
+	renderMap map[dom.Node]render.Object
+	syncStack []syncTask
+	diffMaps  []map[render.Object]struct{}
+	diffDepth int
+}
+
+type syncTask struct {
+	node dom.Node
+	ro   render.Object
+}
+
+// syncRenderTree walks the logical DOM and ensures the render tree matches
+// its structure.
+func (p *LayoutPipeline[S, C]) syncRenderTree(rootNode dom.Node, rootRO render.Object) {
+	p.syncStack = append(p.syncStack[:0], syncTask{node: rootNode, ro: rootRO})
+
+	for len(p.syncStack) > 0 {
+		idx := len(p.syncStack) - 1
+		task := p.syncStack[idx]
+		p.syncStack = p.syncStack[:idx]
+
+		dn := internaldom.AsDirty(task.node)
+		if dn.NeedsSync() {
+			if de := internaldom.AsDirtyElement(task.node); de != nil {
+				de.MarkStyleDirty()
+			}
+			if _, ok := task.node.(dom.Document); ok {
+				task.ro.MarkDirty(render.DirtyPaint)
+			} else {
+				task.ro.MarkDirty(render.DirtyLayout | render.DirtyPaint)
+			}
+			p.diffChildren(task.node, task.ro)
+		} else {
+			if dn.NeedsScrollSync() {
+				task.ro.MarkDirty(render.DirtyScroll)
+			}
+			if dn.ChildNeedsSync() {
+				for child := task.node.FirstChild(); child != nil; child = child.NextSibling() {
+					if childRO := p.RenderObject(child); childRO != nil {
+						p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
+					}
+				}
+				if el, ok := task.node.(dom.Element); ok {
+					if uaRoot := internaldom.UARoot(el); uaRoot != nil {
+						for child := uaRoot.FirstChild(); child != nil; child = child.NextSibling() {
+							if childRO := p.RenderObject(child); childRO != nil {
+								p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
+							}
+						}
+					}
+				}
+			}
+		}
+		dn.ClearSyncFlags()
+	}
+}
+
+func (p *LayoutPipeline[S, C]) syncOverlays(d dom.Document) {
+	var overlayROs []render.Object
+	for overlayEl := range d.Overlays() {
+		childRO := p.RenderObject(overlayEl)
+		if childRO == nil {
+			childRO = p.CreateSubtree(overlayEl)
+		}
+
+		// If the child was already there, it might still need internal sync.
+		dn := internaldom.AsDirty(overlayEl)
+		if dn.NeedsSync() || dn.ChildNeedsSync() {
+			p.syncRenderTree(overlayEl, childRO)
+		}
+
+		overlayROs = append(overlayROs, childRO)
+	}
+	p.View.SetOverlays(overlayROs)
+}
+
+func (p *LayoutPipeline[S, C]) diffChild(child dom.Node, parentRO render.Object, existing map[render.Object]struct{}, lastRO render.Object) render.Object {
+	if el, ok := child.(dom.Element); ok && internaldom.IsOverlay(el) {
+		return lastRO
+	}
+	childRO := p.RenderObject(child)
+	if childRO == nil {
+		childRO = p.CreateSubtree(child)
+	}
+
+	delete(existing, childRO)
+
+	// Ensure correct position in render tree.
+	if childRO.Parent() != parentRO || childRO.PreviousSibling() != lastRO {
+		render.Unlink(childRO)
+		var before render.Object
+		if lastRO == nil {
+			before = parentRO.FirstChild()
+		} else {
+			before = lastRO.NextSibling()
+		}
+		parentRO.InsertChild(childRO, before)
+	}
+
+	// If the child was already there, it might still need internal sync.
+	// If it was just created, CreateSubtree already synced its children.
+	dn := internaldom.AsDirty(child)
+	if dn.NeedsSync() || dn.ChildNeedsSync() {
+		p.syncStack = append(p.syncStack, syncTask{node: child, ro: childRO})
+	}
+
+	return childRO
+}
+
+// diffChildren synchronizes the children of n into the render object ro.
+func (p *LayoutPipeline[S, C]) diffChildren(n dom.Node, parentRO render.Object) {
+	// Get or create a map for the current depth
+	if p.diffDepth >= len(p.diffMaps) {
+		p.diffMaps = append(p.diffMaps, make(map[render.Object]struct{}))
+	}
+	existing := p.diffMaps[p.diffDepth]
+	clear(existing)
+	p.diffDepth++
+	defer func() {
+		p.diffDepth--
+	}()
+
+	for childRO := parentRO.FirstChild(); childRO != nil; childRO = childRO.NextSibling() {
+		existing[childRO] = struct{}{}
+	}
+
+	var lastRO render.Object
+	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+		lastRO = p.diffChild(child, parentRO, existing, lastRO)
+	}
+	if el, ok := n.(dom.Element); ok {
+		if uaRoot := internaldom.UARoot(el); uaRoot != nil {
+			for child := uaRoot.FirstChild(); child != nil; child = child.NextSibling() {
+				lastRO = p.diffChild(child, parentRO, existing, lastRO)
+			}
+		}
+	}
+
+	// Remove orphaned render objects.
+	for orphaned := range existing {
+		p.ForgetSubtree(orphaned)
+		render.Unlink(orphaned)
+	}
+}
+
+func (p *LayoutPipeline[S, C]) ForgetSubtree(ro render.Object) {
+	if ro == nil {
+		return
+	}
+	for child := ro.FirstChild(); child != nil; child = child.NextSibling() {
+		p.ForgetSubtree(child)
+	}
+	if ln := ro.LogicalNode(); ln != nil {
+		p.SetRenderObject(ln, nil)
+		p.Resolver.Invalidate(ln)
+	}
+}
+
+// CreateSubtree creates a new render object for the given logical node.
+// It also recursively creates render objects for any existing children.
+func (p *LayoutPipeline[S, C]) CreateSubtree(n dom.Node) render.Object {
+	var ro render.Object
+
+	if n.Kind() == dom.KindText {
+		ro = render.NewText(n, n.EventTarget())
+	} else if cp := unwrapProvider(n); cp != nil {
+		ro = cp.CreateRenderObject()
+	} else if overlay, ok := n.(dom.AnchoredOverlay); ok {
+		ro = render.NewOverlay(overlay, p.Bounds)
+	} else {
+		// Fallback for nodes that don't implement CustomObjectProvider.
+		ro = render.NewBox(n, n.EventTarget())
+	}
+
+	p.SetRenderObject(n, ro)
+
+	// Mark elements style-dirty so they get resolved in the next phase.
+	if de := internaldom.AsDirtyElement(n); de != nil {
+		de.MarkStyleDirty()
+	}
+
+	// Notify logical node of creation.
+	if h, ok := n.(render.RenderObjectHook); ok {
+		h.OnRenderObjectCreated(ro)
+	}
+
+	// Recursively build render subtree for existing DOM children
+	// (using LayoutChildren so UA subtrees are included).
+	p.diffChildren(n, ro)
+
+	return ro
+}
+
+func unwrapProvider(n dom.Node) render.CustomObjectProvider {
+	if n == nil {
+		return nil
+	}
+	if cp, ok := n.(render.CustomObjectProvider); ok {
+		return cp
+	}
+	return unwrapProvider(n.Unwrap())
+}
+
+func (p *LayoutPipeline[S, C]) RenderObject(n dom.Node) render.Object {
+	if n == nil {
+		return nil
+	}
+
+	curr := n
+	for {
+		if u := curr.Unwrap(); u != nil && u != curr {
+			curr = u
+		} else {
+			break
+		}
+	}
+	return p.renderMap[curr]
+}
+
+func (p *LayoutPipeline[S, C]) SetRenderObject(n dom.Node, ro render.Object) {
+	if n == nil {
+		return
+	}
+
+	curr := n
+	for {
+		if u := curr.Unwrap(); u != nil && u != curr {
+			curr = u
+		} else {
+			break
+		}
+	}
+
+	if ro == nil {
+		delete(p.renderMap, curr)
+	} else {
+		if p.renderMap == nil {
+			p.renderMap = make(map[dom.Node]render.Object)
+		}
+		p.renderMap[curr] = ro
+	}
+}
+
+func (p *LayoutPipeline[S, C]) EnsureFreshLayout(tracer *trace.Tracer) {
+	if p.active {
+		return
+	}
+	if doc, ok := p.Document.(*internaldom.Document); ok && doc.Mutating() {
+		return
+	}
+
+	needsSync, needsStyle := p.pendingDOMWork()
+	const layoutFlags = render.DirtyStyle | render.ChildNeedsStyle | render.DirtyLayout | render.ChildNeedsLayout
+	if !needsSync && !needsStyle && !p.View.HasDirty(layoutFlags) {
+		return
+	}
+	p.active = true
+	defer func() { p.active = false }()
+	if needsSync {
+		p.syncRenderTree(p.Document, p.View)
+		p.syncOverlays(p.Document)
+		_, needsStyle = p.pendingDOMWork()
+	}
+	if needsStyle || p.View.HasDirty(layoutFlags) {
+		p.Style()
+		p.Layout(tracer)
+	}
+}
+func (p *LayoutPipeline[S, C]) pendingDOMWork() (needsSync, needsStyle bool) {
+	root := internaldom.AsDirty(p.Document)
+	needsSync = root.NeedsSync() || root.ChildNeedsSync()
+	needsStyle = root.HasDirtyStyleChild()
+	for el := range p.Document.Overlays() {
+		overlay := internaldom.AsDirty(el)
+		needsSync = needsSync || overlay.NeedsSync() || overlay.ChildNeedsSync()
+		needsStyle = needsStyle || overlay.HasDirtyStyleChild()
+	}
+	return needsSync, needsStyle
+}
