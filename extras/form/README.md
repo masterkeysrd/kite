@@ -10,6 +10,12 @@ Form provides a high-level form state and validation engine for Kitex applicatio
 - 🚦 **Submission State**: Automatically tracks `IsSubmitting` state during async operations.
 - 🧩 **Manual Error Handling**: Set or clear arbitrary errors manually with `SetError`.
 
+## Controlled fields (no form ref)
+
+Read each control's value from `api.State().Values`. On change, call `api.SetField("name", value)` to update one field (using the same tags and conversions as DOM form data), or `api.SetValue(values)` to replace the typed value. Call `api.Touch("name")` when focus leaves that field. The configured validation mode controls when errors appear; blur validation shows errors only for touched fields and `root`.
+
+`api.Submit()` validates the current state, and `api.SubmitValues(values)` validates an explicit typed value. To save asynchronously, call `api.SubmitAsync(func(ctx context.Context, values UserForm) error { ... })`. It uses the same validation, duplicate-submit guard, error reporting and cancellation on reset/unmount as `HandleSubmitAsync`. The existing `Ref`, `HandleSubmit` and `HandleSubmitAsync` APIs still accept DOM form data.
+
 ## 🚀 Getting Started
 
 ### 1. Define your form structure

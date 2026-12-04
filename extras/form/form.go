@@ -15,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/extras/kitex"
 )
 
-// ValidationMode controls when Options.Validate runs for a form with Ref attached.
+// ValidationMode controls when Options.Validate runs for a form.
 type ValidationMode uint8
 
 const (
@@ -47,6 +47,12 @@ type Options[T any] struct {
 
 // API provides refs, state access, submission handlers, and error/reset helpers.
 type API[T any] struct {
+	SetValue          func(T)
+	SetField          func(string, any) error
+	Touch             func(string)
+	Submit            func()
+	SubmitValues      func(T)
+	SubmitAsync       func(func(context.Context, T) error)
 	Ref               kitex.Ref[*element.FormElement]
 	State             func() State[T]
 	HandleSubmit      func(func(T) error) func(map[string]any)
@@ -54,6 +60,36 @@ type API[T any] struct {
 	SetError          func(string, string)
 	ClearErrors       func(...string)
 	Reset             func(...T)
+}
+
+func (opts Options[T]) validate(v T) map[string]string {
+	errs := make(map[string]string)
+	if opts.Validate != nil {
+		maps.Copy(errs, opts.Validate(v))
+	}
+	return errs
+}
+
+func (opts Options[T]) validatesInteraction(blur bool) bool {
+	return (blur && opts.Mode == ValidateOnBlur) || (!blur && opts.Mode == ValidateOnChange)
+}
+
+func (s State[T]) interact(v T, field string, blur bool, errs map[string]string) State[T] {
+	s.Values = v
+	if blur {
+		s.Touched = maps.Clone(s.Touched)
+		s.Touched[field] = true
+	} else {
+		s.IsDirty = true
+	}
+	if errs != nil {
+		s.Errors = errs
+		if blur {
+			maps.DeleteFunc(s.Errors, func(k, _ string) bool { return k != "root" && !s.Touched[k] })
+		}
+		s.IsValid = len(s.Errors) == 0
+	}
+	return s
 }
 
 func initialState[T any](v T) State[T] {
@@ -114,7 +150,7 @@ func Use[T any](opts Options[T]) API[T] {
 		}
 	}
 
-	kitex.UseEffectCleanup(func() func() {
+	kitex.UseLayoutEffectCleanup(func() func() {
 		return func() {
 			cancelListeners()
 			guard.mu.Lock()
@@ -197,85 +233,126 @@ func Use[T any](opts Options[T]) API[T] {
 		set(initialState(target))
 		setResetSeq(gen)
 	}
-	submit := func(fn func(context.Context, T) error, async bool) func(map[string]any) {
-		return func(raw map[string]any) {
-			guard.mu.Lock()
-			if guard.closed || guard.cancel != nil {
-				guard.mu.Unlock()
-				return
-			}
-			curOpts := guard.opts
-			ctx, cancel := context.WithCancel(context.Background())
-			guard.cancel = cancel
+	submit := func(fn func(context.Context, T) error, async bool, raw map[string]any, values *T) {
+		guard.mu.Lock()
+		if guard.closed || guard.cancel != nil {
 			guard.mu.Unlock()
-			v, errs := curOpts.read(raw, true)
-			guard.mu.Lock()
+			return
+		}
+		curOpts := guard.opts
+		ctx, cancel := context.WithCancel(context.Background())
+		guard.cancel = cancel
+		guard.mu.Unlock()
+		var v T
+		var errs map[string]string
+		if values == nil {
+			v, errs = curOpts.read(raw, true)
+		} else {
+			v = *values
+			errs = curOpts.validate(v)
+		}
+		set.Update(func(s State[T]) State[T] {
 			if ctx.Err() != nil {
-				guard.mu.Unlock()
-				return
+				return s
+			}
+			s.SubmitCount++
+			s.IsDirty = s.IsDirty || !reflect.DeepEqual(s.Values, v)
+			s.Values = v
+			s.Errors = errs
+			s.IsValid = len(errs) == 0
+			s.IsSubmitting = s.IsValid
+			return s
+		})
+		if len(errs) > 0 {
+			guard.mu.Lock()
+			if ctx.Err() == nil {
+				guard.stop()
+			}
+			guard.mu.Unlock()
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		run := func() {
+			var err error
+			if fn != nil {
+				err = fn(ctx, v)
 			}
 			set.Update(func(s State[T]) State[T] {
-				s.SubmitCount++
-				s.IsDirty = s.IsDirty || !reflect.DeepEqual(s.Values, v)
-				s.Values = v
-				s.Errors = errs
-				s.IsValid = len(errs) == 0
-				s.IsSubmitting = s.IsValid
-				return s
-			})
-			if len(errs) > 0 {
-				guard.stop()
-				guard.mu.Unlock()
-				return
-			}
-			guard.mu.Unlock()
-			run := func() {
-				var err error
-				if fn != nil {
-					err = fn(ctx, v)
-				}
 				guard.mu.Lock()
 				defer guard.mu.Unlock()
 				if ctx.Err() != nil {
-					return
+					return s
 				}
 				guard.stop()
-				set.Update(func(s State[T]) State[T] {
-					s.IsSubmitting = false
-					if err != nil {
-						s.Errors = maps.Clone(s.Errors)
-						s.Errors["root"] = err.Error()
-						s.IsValid = false
-					}
-					return s
+				s.IsSubmitting = false
+				if err != nil {
+					s.Errors = maps.Clone(s.Errors)
+					s.Errors["root"] = err.Error()
+					s.IsValid = false
+				}
+				return s
+			})
+		}
+		if !async {
+			run()
+			return
+		}
+		if term := getTerm(); term != nil {
+			if sched := term.Scheduler(); sched != nil {
+				sched.Spawn(func(schedCtx context.Context) {
+					stopAfter := context.AfterFunc(schedCtx, cancel)
+					defer stopAfter()
+					run()
 				})
-			}
-			if !async {
-				run()
 				return
 			}
-			if term := getTerm(); term != nil {
-				if sched := term.Scheduler(); sched != nil {
-					sched.Spawn(func(schedCtx context.Context) {
-						stopAfter := context.AfterFunc(schedCtx, cancel)
-						defer stopAfter()
-						run()
-					})
-					return
+		}
+		go run()
+	}
+	api.HandleSubmitAsync = func(fn func(context.Context, T) error) func(map[string]any) {
+		return func(raw map[string]any) { submit(fn, true, raw, nil) }
+	}
+	api.HandleSubmit = func(fn func(T) error) func(map[string]any) {
+		return func(raw map[string]any) {
+			submit(func(_ context.Context, v T) error {
+				if fn == nil {
+					return nil
 				}
-			}
-			go run()
+				return fn(v)
+			}, false, raw, nil)
 		}
 	}
-	api.HandleSubmitAsync = func(fn func(context.Context, T) error) func(map[string]any) { return submit(fn, true) }
-	api.HandleSubmit = func(fn func(T) error) func(map[string]any) {
-		return submit(func(_ context.Context, v T) error {
-			if fn != nil {
-				return fn(v)
-			}
-			return nil
-		}, false)
+	api.SubmitValues = func(v T) { submit(nil, false, nil, &v) }
+	api.Submit = func() { api.SubmitValues(get().Values) }
+	api.SubmitAsync = func(fn func(context.Context, T) error) {
+		v := get().Values
+		submit(fn, true, nil, &v)
 	}
+	currentOptions := func() Options[T] {
+		guard.mu.Lock()
+		defer guard.mu.Unlock()
+		return guard.opts
+	}
+	interact := func(v T, field string, blur bool) {
+		opts := currentOptions()
+		var errs map[string]string
+		if opts.validatesInteraction(blur) {
+			errs = opts.validate(v)
+		}
+		set.Update(func(s State[T]) State[T] { return s.interact(v, field, blur, errs) })
+	}
+	api.SetValue = func(v T) { interact(v, "", false) }
+	api.SetField = func(field string, value any) error {
+		v := get().Values
+		if err := decodeFormData(map[string]any{field: value}, &v); err != nil {
+			return err
+		}
+		api.SetValue(v)
+		return nil
+	}
+	api.Touch = func(field string) { interact(get().Values, field, true) }
 
 	kitex.UseEffectEveryRender(func() {
 		f := ref.Current
@@ -298,28 +375,13 @@ func Use[T any](opts Options[T]) API[T] {
 			if blur && name == "" {
 				return
 			}
-			guard.mu.Lock()
-			curOpts := guard.opts
-			guard.mu.Unlock()
-			validate := blur && curOpts.Mode == ValidateOnBlur || !blur && curOpts.Mode == ValidateOnChange
-			v, errs := curOpts.read(f.Values(), validate)
-			set.Update(func(s State[T]) State[T] {
-				if blur {
-					s.Touched = maps.Clone(s.Touched)
-					s.Touched[name] = true
-				} else {
-					s.IsDirty = true
-				}
-				s.Values = v
-				if validate {
-					if blur {
-						maps.DeleteFunc(errs, func(k, _ string) bool { return k != "root" && !s.Touched[k] })
-					}
-					s.Errors = errs
-					s.IsValid = len(errs) == 0
-				}
-				return s
-			})
+			opts := currentOptions()
+			validate := opts.validatesInteraction(blur)
+			v, errs := opts.read(f.Values(), validate)
+			if !validate {
+				errs = nil
+			}
+			set.Update(func(s State[T]) State[T] { return s.interact(v, name, blur, errs) })
 		}
 		reset := func(e event.Event) {
 			if r, ok := e.(*element.FormResetEvent); ok && e.Target() == f {

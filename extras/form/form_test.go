@@ -1,4 +1,4 @@
-package form
+package form_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/extras/form"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitextest"
 	"github.com/masterkeysrd/kite/testenv"
@@ -22,11 +23,25 @@ type TestData struct {
 }
 
 func TestFormModesAndReset(t *testing.T) {
-	for _, mode := range []ValidationMode{ValidateOnSubmit, ValidateOnChange, ValidateOnBlur} {
-		var api API[TestData]
+	modes := []form.ValidationMode{
+		form.ValidateOnSubmit,
+		form.ValidateOnChange,
+		form.ValidateOnBlur,
+	}
+	for _, mode := range modes {
+		var api form.API[TestData]
 		comp := kitex.FC("form", func(kitex.NoProps) kitex.Node {
-			api = Use(Options[TestData]{Mode: mode, InitialValues: TestData{Name: "initial"}, Validate: func(TestData) map[string]string { return map[string]string{"name": "invalid"} }})
-			return kitex.Form(kitex.FormProps{Ref: api.Ref}, kitex.Input(kitex.InputProps{Name: "name", Value: "initial"}))
+			api = form.Use(form.Options[TestData]{
+				Mode:          mode,
+				InitialValues: TestData{Name: "initial"},
+				Validate: func(TestData) map[string]string {
+					return map[string]string{"name": "invalid"}
+				},
+			})
+			return kitex.Form(
+				kitex.FormProps{Ref: api.Ref},
+				kitex.Input(kitex.InputProps{Name: "name", Value: "initial"}),
+			)
 		})
 		h := kitextest.Render(t, comp())
 		f := api.Ref.Current
@@ -34,12 +49,13 @@ func TestFormModesAndReset(t *testing.T) {
 		inp.SetValue("edited")
 		inp.DispatchEvent(event.NewChange("edited"))
 		s := api.State()
-		if !s.IsDirty || s.Values.Name != "edited" || s.IsValid != (mode != ValidateOnChange) {
+		wantValid := mode != form.ValidateOnChange
+		if !s.IsDirty || s.Values.Name != "edited" || s.IsValid != wantValid {
 			t.Fatalf("mode %d after edit: %+v", mode, s)
 		}
 		inp.DispatchEvent(event.NewBaseEvent(event.EventFocusOut, inp, true))
 		s = api.State()
-		if !s.Touched["name"] || s.IsValid != (mode == ValidateOnSubmit) {
+		if !s.Touched["name"] || s.IsValid != (mode == form.ValidateOnSubmit) {
 			t.Fatalf("mode %d after blur: %+v", mode, s)
 		}
 		api.HandleSubmit(nil)(f.Values())
@@ -62,16 +78,131 @@ func TestFormModesAndReset(t *testing.T) {
 		}
 		f.Reset()
 		s = api.State()
-		if s.IsDirty || s.SubmitCount != 0 || s.IsSubmitting || len(s.Touched) != 0 || s.Values.Name != "initial" || inp.Value() != "initial" {
+		if s.IsDirty || s.SubmitCount != 0 || s.IsSubmitting || len(s.Touched) != 0 {
+			t.Fatalf("after reset: %+v", s)
+		}
+		if s.Values.Name != "initial" || inp.Value() != "initial" {
 			t.Fatal(s)
 		}
 		h.Unmount()
 	}
 }
 
+type profile struct {
+	Name string `form:"name"`
+	Age  int    `form:"age"`
+}
+
+func validateProfile(v profile) map[string]string {
+	errs := map[string]string{}
+	if v.Name == "" {
+		errs["name"] = "required"
+	}
+	if v.Age < 18 {
+		errs["age"] = "too young"
+	}
+	return errs
+}
+
+func TestControlledValidationModes(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		mode                     form.ValidationMode
+		changeErrors, blurErrors int
+	}{
+		{"submit", form.ValidateOnSubmit, 0, 0},
+		{"blur", form.ValidateOnBlur, 0, 1},
+		{"change", form.ValidateOnChange, 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var api form.API[profile]
+			initial := profile{Name: "initial", Age: 12}
+			component := kitex.FC("Profile", func(kitex.NoProps) kitex.Node {
+				api = form.Use(form.Options[profile]{
+					InitialValues: initial,
+					Mode:          tc.mode,
+					Validate:      validateProfile,
+				})
+				return kitex.Empty()
+			})
+			h := kitextest.RenderWithHost(t, component())
+			if err := api.SetField("name", ""); err != nil {
+				t.Fatal(err)
+			}
+			h.Flush()
+			s := api.State()
+			if len(s.Errors) != tc.changeErrors || !s.IsDirty || s.Values.Age != 12 {
+				t.Fatalf("after change: %+v", s)
+			}
+			api.Touch("name")
+			h.Flush()
+			s = api.State()
+			if len(s.Errors) != tc.blurErrors || !s.Touched["name"] {
+				t.Fatalf("after blur: %+v", s)
+			}
+			api.Submit()
+			s = api.State()
+			if s.SubmitCount != 1 || s.IsValid || len(s.Errors) != 2 {
+				t.Fatalf("after invalid submit: %+v", s)
+			}
+			valid := profile{Name: "ready", Age: 18}
+			api.SubmitValues(valid)
+			s = api.State()
+			if s.Values != valid || !s.IsValid || s.SubmitCount != 2 {
+				t.Fatalf("after valid submit: %+v", s)
+			}
+			api.Reset()
+			h.Flush()
+			s = api.State()
+			if s.Values != initial || s.IsDirty || !s.IsValid {
+				t.Fatalf("after reset: %+v", s)
+			}
+			if s.SubmitCount != 0 || len(s.Touched) != 0 {
+				t.Fatalf("after reset: %+v", s)
+			}
+		})
+	}
+}
+
+func TestControlledAsyncSubmission(t *testing.T) {
+	var api form.API[profile]
+	c := kitex.FC("Profile", func(kitex.NoProps) kitex.Node {
+		api = form.Use(form.Options[profile]{})
+		return kitex.Empty()
+	})
+	h := kitextest.RenderWithHost(t, c())
+	value := profile{Name: "Ada", Age: 30}
+	api.SetValue(value)
+	started := make(chan profile, 1)
+	release := make(chan struct{})
+	api.SubmitAsync(func(ctx context.Context, v profile) error {
+		started <- v
+		select {
+		case <-release:
+			return errors.New("save failed")
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	if v := <-started; v != value || !api.State().IsSubmitting {
+		t.Fatalf("pending submission: values=%+v, state=%+v", v, api.State())
+	}
+	close(release)
+	testenv.Eventually(t, func() bool {
+		return !api.State().IsSubmitting
+	}, time.Second)
+	h.Flush()
+	if s := api.State(); s.IsValid || s.Errors["root"] != "save failed" {
+		t.Fatalf("failed submission: %+v", s)
+	}
+}
+
 func TestAsyncSubmitLifecycle(t *testing.T) {
-	var api API[TestData]
-	comp := kitex.FC("async", func(kitex.NoProps) kitex.Node { api = Use(Options[TestData]{}); return kitex.Box(kitex.BoxProps{}) })
+	var api form.API[TestData]
+	comp := kitex.FC("async", func(kitex.NoProps) kitex.Node {
+		api = form.Use(form.Options[TestData]{})
+		return kitex.Box(kitex.BoxProps{})
+	})
 	h := kitextest.Render(t, comp())
 	started := make(chan context.Context, 2)
 	release := make(chan struct{})
@@ -91,11 +222,17 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 		t.Fatal(s)
 	}
 	close(release)
-	testenv.Eventually(t, func() bool { return !api.State().IsSubmitting }, time.Second)
+	testenv.Eventually(t, func() bool {
+		return !api.State().IsSubmitting
+	}, time.Second)
 	if api.State().Errors["root"] != "failed" {
 		t.Fatal(api.State())
 	}
-	submit = api.HandleSubmitAsync(func(ctx context.Context, _ TestData) error { started <- ctx; <-ctx.Done(); return ctx.Err() })
+	submit = api.HandleSubmitAsync(func(ctx context.Context, _ TestData) error {
+		started <- ctx
+		<-ctx.Done()
+		return ctx.Err()
+	})
 	submit(nil)
 	ctx := <-started
 	api.Reset()
@@ -113,11 +250,11 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 }
 
 func TestAsyncSubmitReset_MainThreadSafe(t *testing.T) {
-	var api API[TestData]
+	var api form.API[TestData]
 	done := make(chan struct{})
 
 	comp := kitex.FC("asyncReset", func(kitex.NoProps) kitex.Node {
-		f := Use(Options[TestData]{InitialValues: TestData{Name: ""}})
+		f := form.Use(form.Options[TestData]{InitialValues: TestData{Name: ""}})
 		api = f
 		return kitex.Form(
 			kitex.FormProps{
@@ -161,9 +298,9 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 		Notify *bool
 	}
 
-	var api API[Prefs]
+	var api form.API[Prefs]
 	comp := kitex.FC("prefs", func(kitex.NoProps) kitex.Node {
-		api = Use(Options[Prefs]{})
+		api = form.Use(form.Options[Prefs]{})
 		return kitex.Form(
 			kitex.FormProps{Ref: api.Ref},
 			kitex.RadioGroup(
@@ -199,7 +336,7 @@ func TestReset_UnselectedRadioAndNilBoolPointer(t *testing.T) {
 func TestFormHook(t *testing.T) {
 	doc := dom.NewDocument()
 
-	var formAPI API[TestData]
+	var formAPI form.API[TestData]
 	var onSubmitCalled bool
 	var submittedValues TestData
 
@@ -210,7 +347,7 @@ func TestFormHook(t *testing.T) {
 	}
 
 	myComp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
-		formAPI = Use(Options[TestData]{
+		formAPI = form.Use(form.Options[TestData]{
 			InitialValues: TestData{Name: "Default", Age: 18},
 			Validate: func(d TestData) map[string]string {
 				errs := make(map[string]string)
@@ -297,10 +434,10 @@ func TestFormHook(t *testing.T) {
 
 func TestFormSubmitError(t *testing.T) {
 	doc := dom.NewDocument()
-	var formAPI API[TestData]
+	var formAPI form.API[TestData]
 
 	myComp := kitex.FC("TestComp", func(_ kitex.NoProps) kitex.Node {
-		formAPI = Use(Options[TestData]{})
+		formAPI = form.Use(form.Options[TestData]{})
 		return kitex.Box(kitex.BoxProps{})
 	})
 
@@ -321,6 +458,17 @@ func TestFormSubmitError(t *testing.T) {
 	}
 }
 
+func renderForm[T any](t *testing.T) form.API[T] {
+	t.Helper()
+	var api form.API[T]
+	component := kitex.FC("Form", func(kitex.NoProps) kitex.Node {
+		api = form.Use(form.Options[T]{})
+		return kitex.Empty()
+	})
+	kitextest.Render(t, component())
+	return api
+}
+
 func TestDecodeFormData_TagsAndConversions(t *testing.T) {
 	type payload struct {
 		FormTagged string `form:"user_handle,omitempty" json:"ignored_json"`
@@ -338,8 +486,8 @@ func TestDecodeFormData_TagsAndConversions(t *testing.T) {
 		unexported string
 	}
 
-	var out payload
-	err := decodeFormData(map[string]any{
+	api := renderForm[payload](t)
+	api.HandleSubmit(nil)(map[string]any{
 		"user_handle":  "alice",
 		"display_name": "Alice",
 		"Ignored":      "should-not-bind",
@@ -353,10 +501,12 @@ func TestDecodeFormData_TagsAndConversions(t *testing.T) {
 		"score":        "3.5",
 		"precise":      "99.25",
 		"unexported":   "secret",
-	}, &out)
-	if err != nil {
-		t.Fatalf("unexpected decode error: %v", err)
+	})
+	state := api.State()
+	if !state.IsValid {
+		t.Fatalf("unexpected submission errors: %v", state.Errors)
 	}
+	out := state.Values
 
 	if out.FormTagged != "alice" {
 		t.Errorf("FormTagged = %q, want 'alice'", out.FormTagged)
@@ -365,7 +515,7 @@ func TestDecodeFormData_TagsAndConversions(t *testing.T) {
 		t.Errorf("JSONTagged = %q, want 'Alice'", out.JSONTagged)
 	}
 	if out.Ignored != "" || out.JSONSkip != "" {
-		t.Errorf("expected '-' tagged fields to be skipped, got Ignored=%q JSONSkip=%q", out.Ignored, out.JSONSkip)
+		t.Errorf("ignored fields were set: Ignored=%q JSONSkip=%q", out.Ignored, out.JSONSkip)
 	}
 	if out.Untagged != "exact" || out.CaseFold != "folded" {
 		t.Errorf("untagged/casefold mismatch: Untagged=%q CaseFold=%q", out.Untagged, out.CaseFold)
@@ -389,16 +539,18 @@ func TestDecodeFormData_DirectAssignableValues(t *testing.T) {
 		Ratio   float64 `form:"ratio"`
 	}
 
-	var out direct
-	err := decodeFormData(map[string]any{
+	api := renderForm[direct](t)
+	api.HandleSubmit(nil)(map[string]any{
 		"count":   7,
 		"enabled": true,
 		"tags":    []int{1, 2, 3},
 		"ratio":   42,
-	}, &out)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	})
+	state := api.State()
+	if !state.IsValid {
+		t.Fatalf("unexpected submission errors: %v", state.Errors)
 	}
+	out := state.Values
 	if out.Count != 7 || !out.Enabled || len(out.Tags) != 3 || out.Ratio != 42 {
 		t.Errorf("unexpected decoded values: %+v", out)
 	}
@@ -426,37 +578,15 @@ func TestDecodeFormData_ErrorsAndHandleSubmit(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var out nums
-			err := decodeFormData(tc.input, &out)
-			if err == nil {
-				t.Fatalf("expected error for %s, got nil", tc.name)
-			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("expected error to mention %q, got %q", tc.want, err.Error())
+			api := renderForm[nums](t)
+			api.HandleSubmit(func(nums) error {
+				t.Fatal("submit callback ran after a conversion error")
+				return nil
+			})(tc.input)
+			state := api.State()
+			if state.IsValid || !strings.Contains(state.Errors["root"], tc.want) {
+				t.Errorf("expected root error mentioning %q, got %+v", tc.want, state)
 			}
 		})
-	}
-
-	// Verify HandleSubmit surfaces conversion error as root error without calling onSubmit.
-	doc := dom.NewDocument()
-	var formAPI API[nums]
-	called := false
-	comp := kitex.FC("Comp", func(_ kitex.NoProps) kitex.Node {
-		formAPI = Use(Options[nums]{})
-		return kitex.Box(kitex.BoxProps{})
-	})
-	comp().Instantiate(doc)
-
-	formAPI.HandleSubmit(func(n nums) error {
-		called = true
-		return nil
-	})(map[string]any{"age": "not-a-number"})
-
-	if called {
-		t.Fatal("expected onSubmit not to be called on conversion error")
-	}
-	state := formAPI.State()
-	if state.IsValid || !strings.Contains(state.Errors["root"], "age") {
-		t.Errorf("expected root error mentioning 'age', got state=%+v", state)
 	}
 }
