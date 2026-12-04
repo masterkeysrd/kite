@@ -1604,7 +1604,7 @@ func (e *Engine) resolveSelection() []paint.SelectionRect {
 		return nil
 	}
 	nodeOrder := doc.PreorderOrders()
-	source := &selectionSourceAdapter{sel: sel, nodeOrder: nodeOrder}
+	source := render.NewSelectionSource(sel, nodeOrder)
 
 	overlays := e.renderView.Overlays()
 	ovSels := make([]render.OverlaySelection, len(overlays))
@@ -1617,7 +1617,7 @@ func (e *Engine) resolveSelection() []paint.SelectionRect {
 		}
 	}
 
-	rs := render.ResolveSelection(root, ovSels, source, nodeOrder)
+	rs := render.ResolveSelection(root, ovSels, source, nodeOrder, 1)
 	if len(rs) == 0 {
 		return nil
 	}
@@ -1631,109 +1631,6 @@ func (e *Engine) resolveSelection() []paint.SelectionRect {
 		}
 	}
 	return ps
-}
-
-type selectionSourceAdapter struct {
-	sel       dom.Selection
-	nodeOrder map[any]render.NodeOrder
-}
-
-func (a *selectionSourceAdapter) RangeCount() int {
-	return a.sel.RangeCount()
-}
-
-func (a *selectionSourceAdapter) GetRangeAt(idx int) render.SelectionRange {
-	r := a.sel.GetRangeAt(idx)
-	if r == nil {
-		return nil
-	}
-	return &selectionRangeAdapter{r: r, nodeOrder: a.nodeOrder}
-}
-
-type selectionRangeAdapter struct {
-	r         dom.Range
-	nodeOrder map[any]render.NodeOrder
-}
-
-func (a *selectionRangeAdapter) StartContainerAny() any {
-	return a.r.StartContainer()
-}
-func (a *selectionRangeAdapter) EndContainerAny() any {
-	return a.r.EndContainer()
-}
-func (a *selectionRangeAdapter) StartOffset() int  { return a.r.StartOffset() }
-func (a *selectionRangeAdapter) EndOffset() int    { return a.r.EndOffset() }
-func (a *selectionRangeAdapter) IsCollapsed() bool { return a.r.IsCollapsed() }
-
-func getBaseNode(n dom.Node) any {
-	if n == nil {
-		return nil
-	}
-	curr := n
-	for {
-		if u := internaldom.Unwrap(curr); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
-	return curr
-}
-
-func (a *selectionRangeAdapter) StartIndex() int {
-	startNode := a.r.StartContainer()
-	if startNode == nil {
-		return 0
-	}
-	baseStart := getBaseNode(startNode)
-	ord, ok := a.nodeOrder[baseStart]
-	if !ok {
-		return 0
-	}
-	if _, ok := baseStart.(dom.TextNode); ok {
-		return ord.First
-	}
-	// Element
-	var children []dom.Node
-	for child := range internaldom.LayoutChildren(startNode) {
-		children = append(children, child)
-	}
-	offset := a.r.StartOffset()
-	if offset < len(children) {
-		childBase := getBaseNode(children[offset])
-		if childOrd, ok := a.nodeOrder[childBase]; ok {
-			return childOrd.First
-		}
-	}
-	return ord.Last + 1
-}
-
-func (a *selectionRangeAdapter) EndIndex() int {
-	endNode := a.r.EndContainer()
-	if endNode == nil {
-		return 0
-	}
-	baseEnd := getBaseNode(endNode)
-	ord, ok := a.nodeOrder[baseEnd]
-	if !ok {
-		return 0
-	}
-	if _, ok := baseEnd.(dom.TextNode); ok {
-		return ord.Last + 1
-	}
-	// Element
-	var children []dom.Node
-	for child := range internaldom.LayoutChildren(endNode) {
-		children = append(children, child)
-	}
-	offset := a.r.EndOffset()
-	if offset < len(children) {
-		childBase := getBaseNode(children[offset])
-		if childOrd, ok := a.nodeOrder[childBase]; ok {
-			return childOrd.First
-		}
-	}
-	return ord.Last + 1
 }
 
 func (e *Engine) handleDefaultKeyAction(ev *event.KeyEvent) {

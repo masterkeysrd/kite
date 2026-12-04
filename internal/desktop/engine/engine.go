@@ -160,6 +160,10 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		MacroTaskBudget: math.MaxInt,
 	}
 	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{})
+	e.doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
+		e.tree.MarkDirty(render.DirtyPaint)
+		e.RequestFrame()
+	})
 	e.Resize(opts.Width, opts.Height, opts.ScaleFactor)
 	if opts.Profiler {
 		e.StartProfiling()
@@ -301,11 +305,55 @@ func (e *Engine) NeedsPresent(tree *render.RenderView) bool {
 	return tree.HasDirty(render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint)
 }
 
+// resolveSelection maps the document selection to logical-pixel highlight
+// rectangles for the painter.
+func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect {
+	sel := e.doc.Selection()
+	if sel == nil || sel.RangeCount() == 0 {
+		return nil
+	}
+	root := tree.Fragment()
+	if root == nil {
+		return nil
+	}
+	nodeOrder := e.doc.PreorderOrders()
+	source := render.NewSelectionSource(sel, nodeOrder)
+	overlays := tree.Overlays()
+	ovSels := make([]render.OverlaySelection, len(overlays))
+	for i, ov := range overlays {
+		el, _ := ov.LogicalNode().(dom.Element)
+		ovSels[i] = render.OverlaySelection{
+			Element:  el,
+			Fragment: ov.Fragment(),
+			Offset:   ov.Offset(),
+		}
+	}
+	rs := render.ResolveSelection(root, ovSels, source, nodeOrder, port.QuantumPerPixel)
+	if len(rs) == 0 {
+		return nil
+	}
+	out := make([]paint.SelectionRect, len(rs))
+	for i, r := range rs {
+		bg, ok := r.Bg.(style.Color)
+		if !ok {
+			bg = style.DefaultSelectionBackground
+		}
+		out[i] = paint.SelectionRect{
+			Rect: geom.Rect{
+				Origin: geom.Point{X: port.UnitToPx(r.Rect.Origin.X), Y: port.UnitToPx(r.Rect.Origin.Y)},
+				Size:   geom.Size{Width: port.UnitToPx(r.Rect.Size.Width), Height: port.UnitToPx(r.Rect.Size.Height)},
+			},
+			Bg: gpu.RGBA8(bg.R, bg.G, bg.B, bg.A),
+		}
+	}
+	return out
+}
+
 func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	if e.err != nil {
 		return
 	}
-	e.painter.Paint(tree)
+	e.painter.Paint(tree, e.resolveSelection(tree))
 	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
 		if e.err = e.driver.UploadAtlas(uploads); e.err != nil {
 			return

@@ -723,7 +723,7 @@ func TestInput_MaskedMouseClickAndDragSelection_UTF8(t *testing.T) {
 	inp := element.Input("aé🚀b").
 		WithID("pwd").
 		WithPassword(true).
-		Style(style.S().SelectionBackground(selBg))
+		Style(style.S().Selection(style.S().Background(selBg)))
 
 	env.Mount(inp)
 	env.Flush()

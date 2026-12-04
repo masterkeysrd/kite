@@ -50,13 +50,28 @@ func New(fonts *text.FontRegistry) *Painter {
 	}
 }
 
-func (p *Painter) Paint(tree *render.RenderView) {
+// SelectionRect is a resolved text-selection highlight in logical pixels.
+type SelectionRect struct {
+	Rect geom.Rect
+	Bg   gpu.Color
+}
+
+func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
 	p.Scene.Reset()
 	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
 	for _, o := range tree.Overlays() {
 		p.fragment(o.Fragment(), point(o.Offset()), 1, nil)
+	}
+	// Highlights paint last so translucent fills tint the glyphs beneath
+	// them; ResolveSelection has already clipped each rect to its scroll
+	// container's viewport.
+	for _, s := range selection {
+		if s.Rect.Size.Width <= 0 || s.Rect.Size.Height <= 0 {
+			continue
+		}
+		p.drawQuad(gpu.Quad{Bounds: s.Rect, Background: s.Bg})
 	}
 }
 
@@ -326,19 +341,7 @@ func (p *Painter) selection(
 		x, _, _ := hit.PositionForOffset(f.Children[0].Fragment, input.DisplayOffset(offset))
 		return content.Origin.X + port.UnitToPx(x) - scroll
 	}
-	start, end := input.SelectionRange()
-	if start != end {
-		a, b := position(start), position(end)
-		p.drawQuad(gpu.Quad{
-			Bounds: rect(
-				min(a, b),
-				content.Origin.Y,
-				max(a, b)-min(a, b),
-				content.Size.Height,
-			),
-			Background: color(style.RGBA(60, 130, 240, 110), alpha),
-		})
-	}
+	// Selection highlight itself is painted by the document selection pass.
 	return &gpu.Quad{
 		Bounds: rect(
 			position(input.CaretOffset()),

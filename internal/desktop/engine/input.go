@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/desktop/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -67,10 +68,14 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		case event.EventMouseDown:
 			change(&e.hover, n)
 			if m, ok := ev.(*event.MouseEvent); ok && m.Button == event.ButtonLeft {
+				e.setLocalMouseCoords(m, n)
 				change(&e.active, n)
 			}
 		case event.EventMouseUp:
 			change(&e.hover, n)
+			if m, ok := ev.(*event.MouseEvent); ok {
+				e.setLocalMouseCoords(m, n)
+			}
 			change(&e.active, nil)
 		case event.EventMouseMove, event.EventWheel:
 			change(&e.hover, n)
@@ -101,6 +106,21 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		}
 	}
 	e.RequestFrame()
+}
+
+// setLocalMouseCoords fills ev.Local with coordinates relative to the hit
+// node's border box, matching the terminal port. Text controls translate
+// their mousedown through Local to place the caret.
+func (e *Engine) setLocalMouseCoords(ev *event.MouseEvent, target dom.Node) {
+	if target == nil {
+		return
+	}
+	if bounds, found := e.view.GetBoundingClientRect(target); found {
+		ev.Local = geom.Point{
+			X: ev.Screen.X - bounds.Origin.X,
+			Y: ev.Screen.Y - bounds.Origin.Y,
+		}
+	}
 }
 
 func (e *Engine) deliver(n dom.Node, ev event.Event) {

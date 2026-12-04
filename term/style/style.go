@@ -105,13 +105,6 @@ type Style struct {
 	// Reverse swaps foreground and background colors.
 	reverse Optional[bool]
 
-	// --- Selection ------------------------------------------------------------
-
-	// SelectionForeground sets the text color of selected content.
-	selectionForeground Optional[color.Color]
-	// SelectionBackground sets the background color of selected content.
-	selectionBackground Optional[color.Color]
-
 	// --- Text -----------------------------------------------------------------
 
 	// TextAlign controls horizontal text alignment within the element.
@@ -249,12 +242,6 @@ func (s Style) Apply(base Computed) Computed {
 	if s.reverse.IsSet() {
 		base.Reverse = s.reverse.Value()
 	}
-	if s.selectionForeground.IsSet() {
-		base.SelectionForeground = s.selectionForeground.Value()
-	}
-	if s.selectionBackground.IsSet() {
-		base.SelectionBackground = s.selectionBackground.Value()
-	}
 	if s.cursor.IsSet() {
 		base.Cursor = base.Cursor.Merge(s.cursor.Value())
 	}
@@ -338,15 +325,13 @@ func (s Style) Merge(override Style) Style {
 		margin:    s.margin.Merge(override.margin),
 		border:    s.border.Merge(override.border),
 
-		foreground:          s.foreground.Merge(override.foreground),
-		background:          s.background.Merge(override.background),
-		bold:                s.bold.Merge(override.bold),
-		italic:              s.italic.Merge(override.italic),
-		underline:           s.underline.Merge(override.underline),
-		strikethrough:       s.strikethrough.Merge(override.strikethrough),
-		reverse:             s.reverse.Merge(override.reverse),
-		selectionForeground: s.selectionForeground.Merge(override.selectionForeground),
-		selectionBackground: s.selectionBackground.Merge(override.selectionBackground),
+		foreground:    s.foreground.Merge(override.foreground),
+		background:    s.background.Merge(override.background),
+		bold:          s.bold.Merge(override.bold),
+		italic:        s.italic.Merge(override.italic),
+		underline:     s.underline.Merge(override.underline),
+		strikethrough: s.strikethrough.Merge(override.strikethrough),
+		reverse:       s.reverse.Merge(override.reverse),
 
 		textAlign:    s.textAlign.Merge(override.textAlign),
 		textWrap:     s.textWrap.Merge(override.textWrap),
@@ -962,24 +947,6 @@ func (s Style) Reverse(v bool) Style {
 	return s
 }
 
-// SelectionForegroundOpt returns the optional value of SelectionForeground.
-func (s Style) SelectionForegroundOpt() Optional[color.Color] { return s.selectionForeground }
-
-// SelectionForeground sets the SelectionForeground property.
-func (s Style) SelectionForeground(v color.Color) Style {
-	s.selectionForeground = Some(v)
-	return s
-}
-
-// SelectionBackgroundOpt returns the optional value of SelectionBackground.
-func (s Style) SelectionBackgroundOpt() Optional[color.Color] { return s.selectionBackground }
-
-// SelectionBackground sets the SelectionBackground property.
-func (s Style) SelectionBackground(v color.Color) Style {
-	s.selectionBackground = Some(v)
-	return s
-}
-
 // TextAlignOpt returns the optional value of TextAlign.
 func (s Style) TextAlignOpt() Optional[TextAlign] { return s.textAlign }
 
@@ -1304,6 +1271,12 @@ const (
 	PseudoActive
 	// PseudoDisabled matches when a disableable element is disabled.
 	PseudoDisabled
+	// PseudoSelection matches the portion of the element covered by a text
+	// selection. Unlike the other states it is range-scoped: the rule is not
+	// evaluated by the main cascade but resolved into the computed
+	// SelectionForeground/SelectionBackground pair used to paint highlights
+	// (ADR-036).
+	PseudoSelection
 )
 
 // PseudoRule associates a [PseudoState] bitmask with an overriding [Style].
@@ -1340,6 +1313,35 @@ func (s Style) Disabled(ruleStyle Style) Style {
 	return s.Pseudo(PseudoDisabled, ruleStyle)
 }
 
+// Selection registers a style override applied to the portion of the element
+// covered by a text selection, mirroring CSS ::selection. Only Foreground and
+// Background are honored: they resolve into the computed selection colors used
+// to paint highlights (ADR-036). The rule applies to the element it is
+// declared on and inherits to descendants.
+func (s Style) Selection(ruleStyle Style) Style {
+	return s.Pseudo(PseudoSelection, ruleStyle)
+}
+
+// SelectionRuleOpt returns the merged rule style registered for
+// [PseudoSelection], if any.
+func (s Style) SelectionRuleOpt() Optional[Style] {
+	if !s.hasPseudoRules {
+		return Optional[Style]{}
+	}
+	var merged Style
+	found := false
+	for _, r := range s.pseudoRules {
+		if r.State == PseudoSelection {
+			merged = merged.Merge(r.Style)
+			found = true
+		}
+	}
+	if !found {
+		return Optional[Style]{}
+	}
+	return Some(merged)
+}
+
 // HasPseudoRules returns true if the style contains conditional pseudo-state rules.
 func (s Style) HasPseudoRules() bool {
 	return s.hasPseudoRules
@@ -1347,7 +1349,9 @@ func (s Style) HasPseudoRules() bool {
 
 // EvaluatePseudo matches all registered pseudo-rules against active, merges
 // matching rule styles in declaration order, and returns the resolved style
-// with pseudo-rules cleared.
+// with pseudo-rules cleared. PseudoSelection rules are range-scoped and never
+// evaluated here; style specs resolve them into the computed selection colors
+// via SelectionRuleOpt (ADR-036).
 func (s Style) EvaluatePseudo(active PseudoState) Style {
 	if !s.hasPseudoRules {
 		return s
@@ -1357,6 +1361,9 @@ func (s Style) EvaluatePseudo(active PseudoState) Style {
 	res.hasPseudoRules = false
 
 	for _, rule := range s.pseudoRules {
+		if rule.State == PseudoSelection {
+			continue
+		}
 		if active&rule.State == rule.State {
 			res = res.Merge(rule.Style)
 		}
@@ -1477,12 +1484,6 @@ func (s Style) Equal(other Style) bool {
 		return false
 	}
 	if s.reverse != other.reverse {
-		return false
-	}
-	if !equalOptionalColor(s.selectionForeground, other.selectionForeground) {
-		return false
-	}
-	if !equalOptionalColor(s.selectionBackground, other.selectionBackground) {
 		return false
 	}
 	if s.textAlign != other.textAlign {
@@ -1766,12 +1767,6 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	}
 	if s.reverse.IsSet() {
 		m["Reverse"] = s.reverse.Value()
-	}
-	if s.selectionForeground.IsSet() {
-		m["SelectionForeground"] = s.selectionForeground.Value()
-	}
-	if s.selectionBackground.IsSet() {
-		m["SelectionBackground"] = s.selectionBackground.Value()
 	}
 	if s.textAlign.IsSet() {
 		m["TextAlign"] = s.textAlign.Value()
