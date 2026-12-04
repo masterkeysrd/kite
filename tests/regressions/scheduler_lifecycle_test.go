@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/extras/trail"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/testenv"

@@ -14,7 +14,7 @@ import (
 	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/clipboard"
+	"github.com/masterkeysrd/kite/x/clipboard"
 	st "github.com/masterkeysrd/kite/style"
 )
 

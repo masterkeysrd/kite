@@ -10,7 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	kx "github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/extras/trail"
 	st "github.com/masterkeysrd/kite/style"
 )

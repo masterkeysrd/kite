@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestRegistryRegisterLookupList(t *testing.T) {

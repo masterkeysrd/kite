@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/testenv"
 )

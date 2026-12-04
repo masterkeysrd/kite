@@ -1,7 +1,7 @@
 package kitex
 
 import (
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 

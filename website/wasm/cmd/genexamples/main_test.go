@@ -164,8 +164,8 @@ func TestGenerateExample_KitexNodeAndShadowing(t *testing.T) {
 import (
 	"os"
 
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
 
 func main() {
@@ -204,7 +204,7 @@ func TestGenerateExample_KitexFCVar(t *testing.T) {
 	src := `package main
 
 import (
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 )
 
 func main() {

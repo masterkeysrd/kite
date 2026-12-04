@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/masterkeysrd/kite/extras/flight"
-	"github.com/masterkeysrd/kite/extras/form"
-	"github.com/masterkeysrd/kite/extras/kites"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/wind"
+	"github.com/masterkeysrd/kite/x/flight"
+	"github.com/masterkeysrd/kite/x/form"
+	"github.com/masterkeysrd/kite/x/kites"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/x/wind"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )

@@ -1,7 +1,7 @@
 package ecosystem
 
 import (
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )

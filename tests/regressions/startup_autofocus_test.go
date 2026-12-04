@@ -6,8 +6,8 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/extras/flight"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/x/flight"
+	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/testenv"
 )

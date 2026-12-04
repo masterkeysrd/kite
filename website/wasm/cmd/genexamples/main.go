@@ -270,7 +270,7 @@ func detectAppField(file *ast.File) (string, error) {
 			switch {
 			case (pkg.Name == "dom" || impPath == "github.com/masterkeysrd/kite/core/dom") && sel.Sel.Name == "Element":
 				return "Element", nil
-			case (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/extras/kitex") && sel.Sel.Name == "Node":
+			case (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/kitex") && sel.Sel.Name == "Node":
 				return "Node", nil
 			default:
 				return "", fmt.Errorf("unsupported func App return type %s.%s", pkg.Name, sel.Sel.Name)
@@ -321,7 +321,7 @@ func isKitexFCCall(expr ast.Expr, importsByAlias map[string]string) bool {
 		return false
 	}
 	impPath := importsByAlias[pkg.Name]
-	return (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/extras/kitex") && sel.Sel.Name == "FC"
+	return (pkg.Name == "kitex" || impPath == "github.com/masterkeysrd/kite/kitex") && sel.Sel.Name == "FC"
 }
 
 func collectUsedPackages(decls []ast.Decl) map[string]bool {

@@ -12,9 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/extras/flight"
-	kx "github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
+	"github.com/masterkeysrd/kite/x/flight"
+	kx "github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	st "github.com/masterkeysrd/kite/style"
 )
 

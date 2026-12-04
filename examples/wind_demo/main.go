@@ -12,10 +12,10 @@ import (
 	"github.com/masterkeysrd/kite/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	kx "github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/extras/wind"
-	"github.com/masterkeysrd/kite/extras/wind/winddt"
+	kx "github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitexdt"
+	"github.com/masterkeysrd/kite/x/wind"
+	"github.com/masterkeysrd/kite/x/wind/winddt"
 	st "github.com/masterkeysrd/kite/style"
 )
 

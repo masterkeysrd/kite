@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/extras/kitex"
+	"github.com/masterkeysrd/kite/kitex"
 )
 
 const (

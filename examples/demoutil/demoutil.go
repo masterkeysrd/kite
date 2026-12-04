@@ -9,7 +9,7 @@ import (
 	el "github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/core/event"
-	kx "github.com/masterkeysrd/kite/extras/kitex"
+	kx "github.com/masterkeysrd/kite/kitex"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	st "github.com/masterkeysrd/kite/style"
 )
