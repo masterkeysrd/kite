@@ -3,8 +3,6 @@ package animation
 import (
 	"image/color"
 	"time"
-
-	"github.com/masterkeysrd/kite/style"
 )
 
 // Animator represents an animation that can be ticked over time.
@@ -189,28 +187,4 @@ func (t *Tween[T]) cleanup() {
 	t.Interp = nil
 	t.OnUpdate = nil
 	t.onComplete = nil
-}
-
-// InterpolateGridTracks interpolates between two slices of GridTrackSize.
-// It iterates through the tracks matching by index.
-// If start and end tracks are of the same Kind, their values are interpolated based on progress.
-// If they are of different kinds, or if the slice lengths differ, it snaps to start (if progress < 0.5)
-// or end (if progress >= 0.5).
-func InterpolateGridTracks(start, end []style.GridTrackSize, progress float64) []style.GridTrackSize {
-	size := len(start)
-	if progress >= 0.5 {
-		size = len(end)
-	}
-	tracks := make([]style.GridTrackSize, size)
-	for i := range tracks {
-		switch {
-		case i >= len(start):
-			tracks[i] = end[i]
-		case i >= len(end):
-			tracks[i] = start[i]
-		default:
-			tracks[i] = dimension(start[i], end[i], progress)
-		}
-	}
-	return tracks
 }

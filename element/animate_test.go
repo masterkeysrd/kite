@@ -49,8 +49,11 @@ func TestAnimateStyle(t *testing.T) {
 			e.Frame()
 
 			width := el.RawStyle().WidthOpt().Value()
-			if width != style.Cells(16) || !el.RawStyle().BoldOpt().Value() {
-				t.Fatal("midpoint or author style incorrect", width)
+			if width != style.Cells(16) {
+				t.Fatalf("width halfway through default easing = %v; want 16 cells", width)
+			}
+			if !el.RawStyle().BoldOpt().Value() {
+				t.Fatal("animation overwrote bold set between frames")
 			}
 
 			wantWidth, wantCompleted := 16, 0

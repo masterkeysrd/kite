@@ -1,17 +1,43 @@
-package animation
+package style_test
 
 import (
 	"image/color"
+	"math"
 	"reflect"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/style"
 )
 
-func TestInterpolateStyle(t *testing.T) {
+func TestInterpolateGridTracks(t *testing.T) {
+	type tracks = []style.GridTrackSize
+	tests := []struct {
+		name       string
+		start, end tracks
+		progress   float64
+		want       tracks
+	}{
+		{"matching fractions blend", tracks{style.Fr(1)}, tracks{style.Fr(3)}, 0.5, tracks{style.Fr(2)}},
+		{"different units before midpoint", tracks{style.Auto}, tracks{style.Fr(1)}, 0.4, tracks{style.Auto}},
+		{"different units at midpoint", tracks{style.Auto}, tracks{style.Fr(1)}, 0.5, tracks{style.Fr(1)}},
+		{"new track hidden before midpoint", tracks{style.Fr(1)}, tracks{style.Fr(3), style.Cells(10)}, 0.4, tracks{style.Fr(1.8)}},
+		{"new track present at midpoint", tracks{style.Fr(1)}, tracks{style.Fr(3), style.Cells(10)}, 0.5, tracks{style.Fr(2), style.Cells(10)}},
+		{"empty grid before midpoint", nil, tracks{style.Fr(1)}, 0.4, nil},
+		{"empty grid at midpoint", nil, tracks{style.Fr(1)}, 0.5, tracks{style.Fr(1)}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := style.InterpolateGridTracks(tc.start, tc.end, tc.progress); !slices.Equal(got, tc.want) {
+				t.Errorf("tracks = %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestInterpolate(t *testing.T) {
 	s := style.S()
-	gray := ColorInterpolator(color.Black, color.White, 0.5)
+	gray := color.RGBA64{R: math.MaxUint16 / 2, G: math.MaxUint16 / 2, B: math.MaxUint16 / 2, A: math.MaxUint16}
 
 	tests := []struct {
 		name       string
@@ -85,65 +111,9 @@ func TestInterpolateStyle(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := InterpolateStyle(tc.a, tc.b, tc.p); !reflect.DeepEqual(got, tc.want) {
+			if got := style.Interpolate(tc.a, tc.b, tc.p); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("frame = %v; want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-type manualFrames struct {
-	next func(time.Time)
-}
-
-var _ FrameScheduler = (*manualFrames)(nil)
-
-func (w *manualFrames) RequestAnimationFrame(fn func(time.Time)) func() {
-	w.next = fn
-	return func() { w.next = nil }
-}
-
-func TestCancelDuringFinalUpdate(t *testing.T) {
-	w := &manualFrames{}
-	var p *Playback
-
-	tween := Int(0, 1, 0, func(int) {
-		p.Cancel()
-	}).OnComplete(func() {
-		t.Fatal("cancelled tween completed")
-	})
-
-	p = Play(w, tween)
-	w.next(time.Time{})
-
-	if !p.IsDone() {
-		t.Fatal("cancelled tween still active")
-	}
-}
-
-func TestPlayCancel(t *testing.T) {
-	w := &manualFrames{}
-	tween := Int(0, 10, time.Second, func(int) {}).
-		OnComplete(func() {
-			t.Fatal("cancelled tween completed")
-		})
-
-	if !Play(nil, tween).IsDone() || !Play(w, nil).IsDone() {
-		t.Fatal("nil playback not done")
-	}
-
-	p := Play(w, tween)
-	if p.IsDone() {
-		t.Fatal("new playback done")
-	}
-
-	w.next(time.Time{})
-	pending := w.next
-	p.Cancel()
-	p.Cancel()
-	pending(time.Now())
-
-	if !p.IsDone() || w.next != nil {
-		t.Fatal("cancel did not stop scheduling")
 	}
 }

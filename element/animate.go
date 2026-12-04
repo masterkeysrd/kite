@@ -33,7 +33,7 @@ func (b *elementBase[Self]) Animate(
 		to,
 		opts.Duration,
 		easing,
-		animation.InterpolateStyle,
+		style.Interpolate,
 		func(frame style.Style) {
 			if !b.IsConnected() {
 				playback.Cancel()

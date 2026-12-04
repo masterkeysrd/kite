@@ -42,4 +42,4 @@ For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.
 | `animation.IntInterpolator` | `Interpolator[int]` | Linearly interpolates `int` values (shorthand: `animation.Int`) |
 | `animation.FloatInterpolator` | `Interpolator[float64]` | Linearly interpolates `float64` values (shorthand: `animation.Float`) |
 | `animation.ColorInterpolator` | `Interpolator[color.Color]` | Interpolates alpha-premultiplied RGBA64 channels (shorthand: `animation.Color`) |
-| `animation.InterpolateGridTracks` | `Interpolator[[]style.GridTrackSize]` | Interpolates matching numeric grid tracks; snaps mismatched kinds or lengths at `0.5` |
+| `style.Interpolate` / `style.InterpolateGridTracks` | Style interpolators | Blend sparse `style.Style` values and matching numeric grid tracks (snapping discrete/mismatched kinds at `0.5`) |
