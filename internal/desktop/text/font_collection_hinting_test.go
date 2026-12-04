@@ -3,13 +3,88 @@ package text
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/desktop/style"
 	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goitalic"
+	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
 )
+
+func TestSystemFontRegistryStartsUnparsed(t *testing.T) {
+	r := NewSystemFontRegistry()
+	if got, want := len(r.records), len(NewFontRegistry().records); got != want {
+		t.Fatalf("initial face count = %d, want only the %d builtins", got, want)
+	}
+	sans, mono := systemFontPaths()
+	for family, paths := range map[string][]string{"sans-serif": sans, "monospace": mono} {
+		if !slices.Equal(r.pending[family], paths) {
+			t.Errorf("%s pending paths = %v, want %v", family, r.pending[family], paths)
+		}
+	}
+}
+
+func TestLazySystemFontPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	first, later := filepath.Join(dir, "first.ttc"), filepath.Join(dir, "later.ttc")
+	for path, data := range map[string][]byte{
+		first: makeHintingTestTTC(goregular.TTF, gomono.TTF),
+		later: makeHintingTestTTC(goregular.TTF, gobold.TTF, goitalic.TTF),
+	} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := NewFontRegistry()
+	r.pending = map[string][]string{"sans-serif": {first, later}}
+	register := func(weight style.FontWeight) FontID {
+		id, err := r.RegisterTTF("Go", weight, false, goregular.TTF)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	bold := register(700)
+	version := RegistryVersion(r)
+	if got := r.resolve("", 700, false); got.id != bold || len(r.pending["sans-serif"]) != 2 {
+		t.Fatal("exact user override should leave both paths pending")
+	}
+	regular := r.resolve("Go Regular", 0, false)
+	if !regular.font.IsMonospace() || !slices.Equal(r.pending["sans-serif"], []string{later}) {
+		t.Fatal("expected last matching TTC face without loading the later path")
+	}
+	if got := r.resolve("", 400, true); !got.italic || slices.Contains(r.builtins["sans-serif"], got) || len(r.pending["sans-serif"]) != 0 {
+		t.Fatal("italic request should discover the later face")
+	}
+	if r.resolve("", 400, false) != regular || r.resolve("", 700, false).id != bold || RegistryVersion(r) != version {
+		t.Fatal("discovery changed previous winners or the registry version")
+	}
+	if latest := register(400); r.resolve("", 400, false).id != latest {
+		t.Fatal("registration after discovery should win the tie")
+	}
+}
+
+func TestLazySystemFontFallback(t *testing.T) {
+	r := NewFontRegistry()
+	dir := t.TempDir()
+	invalid := filepath.Join(dir, "invalid.ttf")
+	if err := os.WriteFile(invalid, []byte("not a font"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	builtin := r.resolve("sans-serif", 400, false)
+	r.pending = map[string][]string{"sans-serif": {filepath.Join(dir, "missing.ttf"), invalid}}
+	if r.resolve("unknown family", 400, false) != builtin || len(r.pending["sans-serif"]) != 2 {
+		t.Fatal("unknown family should use the builtin without discovering system fonts")
+	}
+	if r.resolve("", 400, false) != builtin || len(r.pending["sans-serif"]) != 0 {
+		t.Fatal("missing and invalid paths should be exhausted before builtin fallback")
+	}
+}
 
 func TestRegisterTTCCollectionHinting(t *testing.T) {
 	const family = "collection hinting fixture"
