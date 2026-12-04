@@ -13,6 +13,26 @@ go run main.go
 
 ## 📋 Available Examples
 
+### Desktop GPU showcases
+
+Start with `App` in each demo’s `main.go` to see how its Kitex components fit together.
+The counter, for example, passes session state and two action buttons to `SessionCard`.
+Component definitions and the named `Styles` struct live in the same file;
+only window startup and headless export are shared.
+
+Run a demo from the repository root to open a native macOS window; on other platforms it prints a headless summary.
+Pass `-headless` for a summary on any platform, or export a frame without a window:
+
+```sh
+go run ./examples/desktop/dashboard -out preview.svg
+```
+
+| Example | Command | Features |
+| --- | --- | --- |
+| [Focus sessions](desktop/counter/) | `go run ./examples/desktop/counter` | Reactive Kites counter, theme switch, hover and keyboard focus |
+| [Profile editor](desktop/form_demo/) | `go run ./examples/desktop/form_demo` | Controlled fields, masked passphrase, text selection and submit validation |
+| [Station overview](desktop/dashboard/) | `go run ./examples/desktop/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
+
 ### Core Components
 - **[button](button/)**: Basic and styled buttons with click handlers.
 - **[input](input/)**: Single-line text input fields.
