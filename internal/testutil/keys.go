@@ -44,7 +44,7 @@ func chordParts(action string) []string {
 	return strings.Split(action[1:len(action)-1], "+")
 }
 
-func PlayDesktop(action string, send func(key.Key)) error {
+func PlayGfx(action string, send func(key.Key)) error {
 	parts := chordParts(action)
 	if parts == nil {
 		TypeText(action, send)

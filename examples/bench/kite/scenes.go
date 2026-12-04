@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/desktop/element"
-	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 const sceneRowHeight = 48

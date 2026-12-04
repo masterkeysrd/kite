@@ -1,12 +1,12 @@
 package main
 
 import (
-	"github.com/masterkeysrd/kite/desktop"
-	"github.com/masterkeysrd/kite/desktop/element"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/element"
 )
 
 func main() {
-	if err := desktop.RunElement(element.View("Hello, Kite!")); err != nil {
+	if err := gfx.RunElement(element.View("Hello, Kite!")); err != nil {
 		panic(err)
 	}
 }

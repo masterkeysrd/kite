@@ -7,6 +7,9 @@
 node_modules/
 dist/
 /website/public/demos.wasm
+/website/public/gfx-*.wasm
+/website/public/gfx-*.html
+/website/public/*-preview.svg
 /website/public/wasm_exec.js
 /website/wasm/demos/examples/
 .astro/

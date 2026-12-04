@@ -1,0 +1,480 @@
+package gfx_test
+
+import (
+	"image"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/form"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/text"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/kites"
+	"github.com/masterkeysrd/kite/kitex"
+	"golang.org/x/image/font/gofont/gomono"
+)
+
+type textClipboard struct{ text string }
+
+var _ gfx.Clipboard = (*textClipboard)(nil)
+
+func (c *textClipboard) ReadText() *promise.Promise[string] {
+	return promise.Resolved(c.text)
+}
+
+func (c *textClipboard) WriteText(s string) *promise.Promise[struct{}] {
+	c.text = s
+	return promise.Resolved(struct{}{})
+}
+
+func (c *textClipboard) ListFormats() *promise.Promise[[]string] {
+	return promise.Resolved([]string{"text/plain"})
+}
+
+func (c *textClipboard) Read(string) *promise.Promise[[]byte] {
+	return promise.Resolved([]byte(c.text))
+}
+
+func (c *textClipboard) Write(_ string, data []byte) *promise.Promise[struct{}] {
+	return c.WriteText(string(data))
+}
+
+func TestClipboardRoundTrip(t *testing.T) {
+	clip := new(textClipboard)
+	env := gfxtest.New(t, 200, 60, gfx.WithClipboard(clip))
+	field := element.TextInput("blue sky")
+	env.Mount(field)
+	field.Focus()
+	field.SetSelectionRange(0, 4)
+	env.Play("<Cmd+c>")
+	if clip.text != "blue" {
+		t.Fatalf("copy = %q, want blue", clip.text)
+	}
+	gfxtest.Expect(t, field).ToHaveValue("blue sky")
+	field.SetSelectionRange(5, 8)
+	env.Play("<Cmd+x>")
+	if clip.text != "sky" {
+		t.Fatalf("cut = %q, want sky", clip.text)
+	}
+	gfxtest.Expect(t, field).ToHaveValue("blue ")
+	env.Play("<Cmd+v>")
+	gfxtest.Expect(t, field).ToHaveValue("blue sky")
+}
+
+func TestPaintUsesSuppliedGlyphs(t *testing.T) {
+	fonts := gfx.NewFontRegistry()
+	env := gfxtest.New(t, 100, 60, gfx.WithFontRegistry(fonts))
+	c := style.DefaultStyle()
+	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
+	gid, ok := face.NominalGlyph('W')
+	if !ok {
+		t.Fatal("test font has no W")
+	}
+	line := &text.ShapedLine{AscentPx: 20, Glyphs: []text.PositionedGlyph{
+		{FontID: id, GlyphID: uint16(gid)},
+		{FontID: id, GlyphID: uint16(gid), X: 36},
+	}}
+	tree := render.NewRenderView()
+	tree.SetComputed(&c)
+	tree.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+		ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("i")}}, TextShape: line,
+	})
+	env.Engine.Present(nil, tree, false)
+	glyphs := env.LastScene().Glyphs
+	if len(glyphs) != 2 {
+		t.Fatalf("paint emitted %d glyphs; want the two supplied glyphs", len(glyphs))
+	}
+	if dx := glyphs[1].Bounds.Origin.X - glyphs[0].Bounds.Origin.X; dx != 36 || glyphs[0].Region != glyphs[1].Region {
+		t.Fatalf("supplied glyph positions or atlas reuse lost: %+v", glyphs)
+	}
+}
+
+func TestTextLeafClipKeepsPartialInk(t *testing.T) {
+	fonts := gfx.NewFontRegistry()
+	env := gfxtest.New(t, 100, 60, gfx.WithFontRegistry(fonts))
+	c := style.DefaultStyle()
+	c.OverflowX, c.OverflowY = style.OverflowClip, style.OverflowClip
+	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
+	gid, ok := face.NominalGlyph('W')
+	if !ok {
+		t.Fatal("test font has no W")
+	}
+	tree := render.NewRenderView()
+	tree.SetComputed(&c)
+	leaf := &layout.Fragment{ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("W")}},
+		TextShape: &text.ShapedLine{AscentPx: 16, Glyphs: []text.PositionedGlyph{{FontID: id, GlyphID: uint16(gid), X: -12.25}}}}
+	for _, scale := range []float32{1, 1.5, 2} {
+		env.Resize(100, 60, scale)
+		for _, tc := range []struct {
+			x    layout.Unit
+			want int
+		}{{40 * 64, 0}, {31*64 + 32, 1}, {40 * 64, 0}} {
+			inner := &layout.Fragment{Node: tree, Size: layout.Sz(100*64, 60*64), Children: []layout.FragmentLink{{Fragment: leaf, Offset: layout.Pt(tc.x, 0)}}}
+			outer := &layout.Fragment{Node: tree, Size: layout.Sz(20*64, 60*64), Children: []layout.FragmentLink{{Fragment: inner}}}
+			tree.SetCachedLayout(layout.ConstraintSpace{}, outer)
+			for range 2 {
+				env.Engine.Present(nil, tree, false)
+				if got := len(env.LastScene().Glyphs); got != tc.want {
+					t.Fatalf("scale %g, origin %g: got %d glyphs, want %d", scale, float32(tc.x)/64, got, tc.want)
+				}
+			}
+		}
+	}
+}
+
+func TestTextLeafClipFollowsScroll(t *testing.T) {
+	env := gfxtest.New(t, 120, 100)
+	first := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
+	last := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
+	scroll := element.View(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
+	env.Mount(scroll)
+	for _, scale := range []float32{1, 1.5, 2} {
+		env.Resize(120, 100, scale)
+		for _, y := range []float32{0, 60, 0} {
+			scroll.ScrollTo(0, y)
+			for range 2 {
+				env.Flush()
+				glyphs := env.LastScene().Glyphs
+				if len(glyphs) != 1 || (glyphs[0].Color.R == 1) != (y == 0) {
+					t.Fatalf("scale %g scroll %g: unexpected glyphs %+v", scale, y, glyphs)
+				}
+			}
+		}
+	}
+}
+
+func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
+	env := gfxtest.New(t, 160, 100)
+	label := func(value string, size float32, ink style.Color) kitex.Node {
+		s := style.S().WhiteSpace(style.WhiteSpacePre).FontSize(size).Color(ink)
+		return gfx.View(gfx.ViewProps{Style: s}, kitex.Text(value))
+	}
+	env.Render(label("W", 12, style.RGB(0, 0, 0)))
+	first := env.LastScene().Glyphs
+	if len(first) != 1 {
+		t.Fatalf("initial glyph count = %d; want 1", len(first))
+	}
+	env.Render(label("W\nW", 24, style.RGB(255, 0, 0)))
+	second := env.LastScene().Glyphs
+	if len(second) != 2 {
+		t.Fatalf("updated glyph count = %d; want 2", len(second))
+	}
+	if second[0].Bounds.Size.Height <= first[0].Bounds.Size.Height || second[0].Color.R != 1 || second[0].Color.G != 0 {
+		t.Fatalf("font size or color did not update: before %+v, after %+v", first[0], second[0])
+	}
+	if second[1].Bounds.Origin.Y <= second[0].Bounds.Origin.Y || second[1].Bounds.Origin.X != second[0].Bounds.Origin.X {
+		t.Fatalf("glyphs not on separate lines: %+v", second)
+	}
+}
+
+func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
+	env := gfxtest.New(t, 160, 240)
+	title := element.NewTextNode(env.Engine.Document(), "short")
+	first := element.View(title)
+	next := element.View("next")
+	column := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
+	env.Mount(element.View(element.View(first, next).Style(column.Width(style.Px(80)))).Style(column))
+	bounds := func(row *element.ViewElement) gfx.Rect {
+		t.Helper()
+		r, ok := row.GetBoundingClientRect()
+		if !ok || r.Size.Height <= 0 {
+			t.Fatalf("missing row bounds: %+v", r)
+		}
+		return r
+	}
+	initialFirst, initialNext := bounds(first), bounds(next)
+	for range 2 {
+		title.SetData("a longer title that must wrap over several lines")
+		env.Flush()
+		wrapped, moved := bounds(first), bounds(next)
+		if growth := wrapped.Size.Height - initialFirst.Size.Height; growth <= 0 || moved.Origin.Y-initialNext.Origin.Y != growth || moved.Size != initialNext.Size {
+			t.Fatalf("wrapped: first %+v → %+v, next %+v → %+v", initialFirst, wrapped, initialNext, moved)
+		}
+		title.SetData("short")
+		env.Flush()
+		if a, b := bounds(first), bounds(next); a != initialFirst || b != initialNext {
+			t.Fatalf("restored: first %+v, next %+v; want %+v, %+v", a, b, initialFirst, initialNext)
+		}
+	}
+}
+
+func TestTextInputPlaceholderInk(t *testing.T) {
+	env := gfxtest.New(t, 200, 60)
+	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
+	env.Mount(field)
+	for _, v := range []string{"", "X", ""} {
+		field.SetValue(v)
+		env.Flush()
+		glyphs := env.LastScene().Glyphs
+		if len(glyphs) != 1 {
+			t.Fatalf("value %q: got %d glyphs, want 1", v, len(glyphs))
+		}
+		ink := glyphs[0].Color
+		red := ink.R == 1 && ink.G == 0 && ink.B == 0
+		if red != (v != "") {
+			t.Errorf("value %q: glyph ink = %+v; only entered text should inherit red", v, ink)
+		}
+	}
+}
+
+func TestLiveFontRegistration(t *testing.T) {
+	fonts := gfx.NewFontRegistry()
+	env := gfxtest.New(t, 240, 150, gfx.WithFontRegistry(fonts))
+	label := func() *element.ViewElement {
+		return element.View(element.Text("ii").Style(style.S().FontFamily("live")))
+	}
+	env.Mount(element.View(label(), element.Overlay(label())))
+	before := env.LastScene().Glyphs
+	if len(before) != 4 {
+		t.Fatalf("initial scene has %d glyphs, want 4", len(before))
+	}
+	if _, err := fonts.RegisterTTF("live", style.FontWeightNormal, false, gomono.TTF); err != nil {
+		t.Fatal(err)
+	}
+	env.Flush()
+	after := env.LastScene().Glyphs
+	if len(after) != 4 {
+		t.Fatalf("updated scene has %d glyphs, want 4", len(after))
+	}
+	for _, i := range []int{0, 2} {
+		oldAdvance := before[i+1].Bounds.Origin.X - before[i].Bounds.Origin.X
+		newAdvance := after[i+1].Bounds.Origin.X - after[i].Bounds.Origin.X
+		if before[i].Region == after[i].Region || newAdvance <= oldAdvance {
+			t.Errorf("run %d: atlas region %v -> %v, advance %g -> %g; want new, wider monospace glyph", i/2, before[i].Region, after[i].Region, oldAdvance, newAdvance)
+		}
+	}
+}
+
+func TestFrameWake(t *testing.T) {
+	e := gfxtest.New(t, 100, 100).Engine
+	e.Flush()
+	wakes, frames := 0, 0
+	e.SetWaker(func() {
+		wakes++
+	})
+	e.RequestAnimationFrame(func(time.Time) {
+		frames++
+		e.RequestAnimationFrame(func(time.Time) {
+			frames++
+		})
+	})
+	e.RequestFrame()
+	if wakes != 1 {
+		t.Fatalf("before first frame: wakes = %d, want 1", wakes)
+	}
+
+	if !e.StepFrame() {
+		t.Fatal("first frame did not run")
+	}
+	if frames != 1 || wakes != 2 {
+		t.Fatalf("after first frame: frames = %d, wakes = %d; want 1, 2", frames, wakes)
+	}
+	if !e.StepFrame() || frames != 2 {
+		t.Fatalf("expected second frame, got %d callbacks", frames)
+	}
+	if e.StepFrame() {
+		t.Fatal("engine should be idle after the second frame")
+	}
+}
+
+func TestGfxReactiveApp(t *testing.T) {
+	env := gfxtest.New(t, 420, 320)
+	counter := kites.Create(0)
+	icon := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	var field form.API[string]
+	app := kitex.FC("Editor", func(kitex.NoProps) kitex.Node {
+		field = form.Use(form.Options[string]{})
+		increment := func() {
+			counter.Set(func(n int) int {
+				return n + 1
+			})
+		}
+		return gfx.View(gfx.ViewProps{},
+			gfx.Text(gfx.TextProps{ID: "count"},
+				kitex.Textf("Count: %d", counter.Use()),
+			),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "increment",
+				OnPress: increment,
+			}, kitex.Text("Increment")),
+			gfx.TextInput(gfx.TextInputProps{
+				ID:       "field",
+				Value:    field.State().Values,
+				OnChange: field.SetValue,
+			}),
+			gfx.ScrollView(gfx.ScrollViewProps{
+				ID:    "scroll",
+				Style: style.S().Height(style.Px(30)),
+			}, gfx.View(gfx.ViewProps{Style: style.S().Height(style.Px(100))})),
+			gfx.Image(gfx.ImageProps{Source: icon}),
+		)
+	})
+	env.Render(app())
+	for _, id := range []string{"increment", "field"} {
+		el := env.GetNodeByID(id)
+		gfxtest.Expect(t, el).ToHaveID(id)
+		r, ok := el.GetBoundingClientRect()
+		if !ok {
+			t.Fatalf("%s not laid out", id)
+		}
+		env.Click(r.Origin.X+2, r.Origin.Y+2)
+	}
+	gfxtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("Count: 1")
+	env.Play("hello", "<Shift+Left>")
+	gfxtest.Expect(t, env.GetNodeByID("field")).ToHaveValue("hello").ToBeFocused()
+	if field.State().Values != "hello" {
+		t.Fatalf("form state = %q", field.State().Values)
+	}
+	scroll := env.GetNodeByID("scroll")
+	r, _ := scroll.GetBoundingClientRect()
+	env.Wheel(r.Origin.X+2, r.Origin.Y+2, 0, 10)
+	if _, y := scroll.Scroll(); y != 10 {
+		t.Errorf("scroll offset = %g, want 10", y)
+	}
+	frame := env.LastScene()
+	if len(frame.Glyphs) == 0 {
+		t.Error("frame has no glyphs")
+	}
+	if got := len(frame.Images); got != 1 {
+		t.Errorf("frame has %d images, want 1", got)
+	}
+	if len(frame.Clips) == 0 {
+		t.Error("frame has no clips")
+	}
+	if env.AtlasUploadCount() == 0 {
+		t.Error("no atlas uploads recorded")
+	}
+	var selection, caret bool
+	for _, quad := range frame.Quads {
+		if quad.Background.A == float32(110)/255 && quad.Bounds.Size.Width > 0 {
+			selection = true
+		}
+		if quad.Bounds.Size.Width == 2 && quad.Bounds.Size.Height > 0 {
+			caret = true
+		}
+	}
+	if !selection || !caret {
+		t.Fatalf("selection highlight = %v, visible caret = %v", selection, caret)
+	}
+	snap := env.Engine.InspectorTarget().InspectionSnapshot()
+	if snap.DOM == nil || snap.Fragments == nil {
+		t.Error("missing inspector trees")
+	}
+	if !strings.Contains(env.DumpSVG(), "clipPath") {
+		t.Error("SVG missing clip path")
+	}
+}
+
+func TestGfxScaleAndInteraction(t *testing.T) {
+	env := gfxtest.New(t, 300, 150)
+	hover := style.RGB(20, 60, 80)
+	hoverStyle := style.S().Background(hover)
+	focusStyle := style.S().Color(style.RGB(10, 20, 30))
+	btn := element.Button("Scale").Style(style.S().Hover(&hoverStyle).Focus(&focusStyle))
+	container := style.S().Display(style.DisplayFlex).Padding(style.EdgesXY(7.5, 0))
+	env.Mount(element.View(btn).Style(container))
+	r, _ := btn.GetBoundingClientRect()
+	if r.Origin.X != 7.5 {
+		t.Errorf("button x = %g, want 7.5", r.Origin.X)
+	}
+	env.MoveTo(10, 2)
+	if c, _ := style.ComputedFor(btn); c.Background != hover {
+		t.Errorf("hover background = %v", c.Background)
+	}
+	btn.Focus()
+	env.Flush()
+	if c, _ := style.ComputedFor(btn); c.Color != style.RGB(10, 20, 30) {
+		t.Errorf("focus text color = %v", c.Color)
+	}
+	base := env.LastScene()
+	uploads := env.AtlasUploadCount()
+	env.Flush()
+	if env.AtlasUploadCount() != uploads {
+		t.Error("unchanged text uploaded twice")
+	}
+	env.Resize(300, 150, 2)
+	retina := env.LastScene()
+	if len(base.Glyphs) == 0 || len(base.Glyphs) != len(retina.Glyphs) {
+		t.Fatalf("glyph counts before and after resize: %d, %d", len(base.Glyphs), len(retina.Glyphs))
+	}
+	if retina.ScaleFactor != 2 {
+		t.Errorf("scale factor = %g, want 2", retina.ScaleFactor)
+	}
+	if env.AtlasUploadCount() <= uploads {
+		t.Error("device scale did not refresh the glyph atlas")
+	}
+	for i, g := range retina.Glyphs {
+		lo := base.Glyphs[i]
+		if g.Region.Format.BytesPerPixel() != 1 {
+			t.Errorf("glyph %d is not R8", i)
+		}
+		if g.Region.Width <= lo.Region.Width || g.Region.Height <= lo.Region.Height {
+			t.Errorf("glyph %d did not gain raster resolution", i)
+		}
+		scale := retina.ScaleFactor
+		physicalX := g.Bounds.Origin.X * scale
+		physicalY := g.Bounds.Origin.Y * scale
+		if physicalX != float32(int(physicalX)) || physicalY != float32(int(physicalY)) ||
+			g.Bounds.Size.Width*scale != float32(g.Region.Width) || g.Bounds.Size.Height*scale != float32(g.Region.Height) {
+			t.Errorf("glyph %d not aligned to device texels: %+v", i, g)
+		}
+		baseGutter := 2 / base.ScaleFactor
+		retinaGutter := 2 / scale
+		widthDelta := abs((g.Bounds.Size.Width - retinaGutter) - (lo.Bounds.Size.Width - baseGutter))
+		heightDelta := abs((g.Bounds.Size.Height - retinaGutter) - (lo.Bounds.Size.Height - baseGutter))
+		if widthDelta > 1 || heightDelta > 1 {
+			t.Errorf("glyph %d logical bounds changed from %v to %v", i, lo.Bounds, g.Bounds)
+		}
+	}
+}
+
+func abs(n float32) float32 {
+	return max(n, -n)
+}
+
+func TestDecorationsOutsideDescendantClip(t *testing.T) {
+	env := gfxtest.New(t, 160, 90)
+	ink := style.RGB(40, 80, 120)
+	box := style.S().
+		Width(style.Px(60)).
+		Padding(style.EdgesAll(4)).
+		Opacity(0.5).
+		Background(ink).
+		Border(style.BorderRounded(1, ink, 8)).
+		BoxShadow(style.BoxShadow{Color: ink, Blur: 6}).
+		OverflowY(style.OverflowClip)
+	text := element.Text("Ink").Style(style.S().Opacity(0.5))
+	env.Mount(element.View(text).Style(box))
+
+	frame := env.LastScene()
+	want := []gfxtest.CommandKind{
+		gfxtest.DrawShadow,
+		gfxtest.DrawQuad,
+		gfxtest.PushClip,
+		gfxtest.DrawGlyphs,
+		gfxtest.PopClip,
+	}
+	if len(frame.Commands) != len(want) {
+		t.Fatalf("commands = %v, want %v", frame.Commands, want)
+	}
+	for i, kind := range want {
+		if frame.Commands[i].Kind != kind {
+			t.Errorf("command %d = %v, want %v", i, frame.Commands[i].Kind, kind)
+		}
+	}
+	if clip := frame.Clips[0].Bounds; clip.Size.Width != 160 || clip.Origin.Y != 5 {
+		t.Errorf("asymmetric content clip = %v", clip)
+	}
+	if len(frame.Glyphs) == 0 {
+		t.Fatal("missing text run")
+	}
+	if alpha := frame.Glyphs[0].Color.A; alpha != 0.25 {
+		t.Errorf("nested text alpha = %g, want 0.25", alpha)
+	}
+}

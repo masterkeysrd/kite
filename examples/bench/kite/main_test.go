@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/desktop/desktoptest"
-	"github.com/masterkeysrd/kite/desktop/element"
 	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
 func TestBenchmarkSceneFrames(t *testing.T) {
@@ -21,7 +21,7 @@ func TestBenchmarkSceneFrames(t *testing.T) {
 		{name: "manual scroll", opts: frames.Flags{Scenario: "scroll"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := desktoptest.New(t, 800, 700)
+			env := gfxtest.New(t, 800, 700)
 			callbacks := 0
 			env.Render(benchmarkScene(tc.opts, func(now time.Time) {
 				callbacks++
