@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
@@ -248,53 +249,7 @@ func (e *Environment) SendKey(k key.Key) {
 
 // KeyPress simulates a key press by string name (e.g. "left", "a") with optional modifiers.
 func (e *Environment) KeyPress(keyOrChar string, mods ...key.Mod) {
-	var k key.Key
-	if len(keyOrChar) == 1 {
-		k = key.Key{
-			Code: rune(keyOrChar[0]),
-			Text: keyOrChar,
-		}
-	} else {
-		// Map common key names
-		switch strings.ToLower(keyOrChar) {
-		case "left":
-			k.Code = key.KeyLeft
-		case "right":
-			k.Code = key.KeyRight
-		case "up":
-			k.Code = key.KeyUp
-		case "down":
-			k.Code = key.KeyDown
-		case "home":
-			k.Code = key.KeyHome
-		case "end":
-			k.Code = key.KeyEnd
-		case "backspace":
-			k.Code = key.KeyBackspace
-		case "delete":
-			k.Code = key.KeyDelete
-		case "enter":
-			k.Code = key.KeyEnter
-		case "esc", "escape":
-			k.Code = key.KeyEscape
-		case "tab":
-			k.Code = key.KeyTab
-		case "space":
-			k.Code = key.KeySpace
-		default:
-			// Fallback to literal if it's longer than 1 but not matched
-			if len(keyOrChar) > 0 {
-				k.Code = rune(keyOrChar[0])
-				k.Text = keyOrChar
-			}
-		}
-	}
-
-	for _, m := range mods {
-		k.Mod |= m
-	}
-
-	e.SendKey(k)
+	e.SendKey(testutil.TerminalKey(keyOrChar, mods...))
 }
 
 // HasFocus reports whether the given logical node currently has focus.
@@ -313,12 +268,7 @@ func (e *Environment) CurrentFocus() dom.Node {
 
 // Type simulates typing the given text.
 func (e *Environment) Type(text string) {
-	for _, r := range text {
-		e.SendKey(key.Key{
-			Code: r,
-			Text: string(r),
-		})
-	}
+	testutil.TypeText(text, e.SendKey)
 }
 
 // Click simulates a mouse click at (x, y).
@@ -670,27 +620,7 @@ func (e *Environment) DumpText() string {
 // All other actions are typed literally.
 func (e *Environment) Play(actions ...string) {
 	for _, action := range actions {
-		if strings.HasPrefix(action, "<") && strings.HasSuffix(action, ">") {
-			keyStr := action[1 : len(action)-1]
-			parts := strings.Split(keyStr, "+")
-			var mods []key.Mod
-			keyName := parts[len(parts)-1]
-			for _, modStr := range parts[:len(parts)-1] {
-				switch strings.ToLower(strings.TrimSpace(modStr)) {
-				case "ctrl", "control":
-					mods = append(mods, key.ModCtrl)
-				case "alt", "option":
-					mods = append(mods, key.ModAlt)
-				case "shift":
-					mods = append(mods, key.ModShift)
-				case "meta", "super", "cmd", "command":
-					mods = append(mods, key.ModMeta)
-				}
-			}
-			e.KeyPress(keyName, mods...)
-		} else {
-			e.Type(action)
-		}
+		testutil.PlayTerminal(action, e.SendKey)
 	}
 }
 

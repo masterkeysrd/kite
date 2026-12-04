@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
@@ -318,17 +318,8 @@ func (a *ElementAssertion) ToHaveScroll(x, y float32, msgs ...any) *ElementAsser
 		a.t.Fatalf("node is nil")
 	}
 
-	// Prefer the node itself, but fall back to Unwrap() if it's a wrapper.
-	var el dom.Element
-	if e, ok := a.node.(dom.Element); ok {
-		el = e
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if e2, ok2 := un.(dom.Element); ok2 {
-			el = e2
-		}
-	}
-
-	if el == nil {
+	el, ok := testutil.Trait[dom.Element](a.node, testutil.UnwrapFallback)
+	if !ok {
 		a.t.Fatalf("node does not implement dom.Element (cannot check scroll)")
 	}
 
@@ -379,8 +370,7 @@ func (a *ElementAssertion) ToHaveTextContent(expected string, msgs ...any) *Elem
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	got := a.node.TextContent()
-	if got != expected {
+	if got, match := testutil.TextMatches(a.node, expected); !match {
 		suffix := ""
 		if len(msgs) > 0 {
 			suffix = ": " + fmt.Sprint(msgs...)
@@ -396,18 +386,8 @@ func (a *ElementAssertion) ToBeChecked(expected bool, msgs ...any) *ElementAsser
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	type checkedProvider interface {
-		Checked() bool
-	}
-	var provider checkedProvider
-	if p, ok := a.node.(checkedProvider); ok {
-		provider = p
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if p2, ok2 := un.(checkedProvider); ok2 {
-			provider = p2
-		}
-	}
-	if provider == nil {
+	provider, ok := testutil.Trait[interface{ Checked() bool }](a.node, testutil.UnwrapFallback)
+	if !ok {
 		a.t.Fatalf("expected node to support Checked state, but it does not")
 	}
 	got := provider.Checked()
@@ -427,21 +407,10 @@ func (a *ElementAssertion) ToBeDisabled(expected bool, msgs ...any) *ElementAsse
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	type disabledProvider interface {
-		IsDisabled() bool
-	}
-	var provider disabledProvider
-	if p, ok := a.node.(disabledProvider); ok {
-		provider = p
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if p2, ok2 := un.(disabledProvider); ok2 {
-			provider = p2
-		}
-	}
-	if provider == nil {
+	got, ok := testutil.UnwrapFallback.Disabled(a.node)
+	if !ok {
 		a.t.Fatalf("expected node to support IsDisabled check, but it does not")
 	}
-	got := provider.IsDisabled()
 	if got != expected {
 		suffix := ""
 		if len(msgs) > 0 {
@@ -458,18 +427,10 @@ func (a *ElementAssertion) ToHaveValue(expected any, msgs ...any) *ElementAssert
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	var control dom.FormControl
-	if p, ok := a.node.(dom.FormControl); ok {
-		control = p
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if p2, ok2 := un.(dom.FormControl); ok2 {
-			control = p2
-		}
-	}
-	if control == nil {
+	got, ok := testutil.UnwrapFallback.Value(a.node)
+	if !ok {
 		a.t.Fatalf("expected node to be a dom.FormControl, but it is not")
 	}
-	got := control.Value()
 	if got != expected {
 		suffix := ""
 		if len(msgs) > 0 {
@@ -486,18 +447,10 @@ func (a *ElementAssertion) ToHaveID(expected string, msgs ...any) *ElementAssert
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	var el dom.Element
-	if e, ok := a.node.(dom.Element); ok {
-		el = e
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if e2, ok2 := un.(dom.Element); ok2 {
-			el = e2
-		}
-	}
-	if el == nil {
+	got, ok := testutil.UnwrapFallback.ID(a.node)
+	if !ok {
 		a.t.Fatalf("node is not an Element (cannot check ID)")
 	}
-	got := el.ID()
 	if got != expected {
 		suffix := ""
 		if len(msgs) > 0 {
@@ -514,15 +467,8 @@ func (a *ElementAssertion) ToHaveClass(expected string, msgs ...any) *ElementAss
 	if a.node == nil {
 		a.t.Fatalf("node is nil")
 	}
-	var el dom.Element
-	if e, ok := a.node.(dom.Element); ok {
-		el = e
-	} else if un := internaldom.Unwrap(a.node); un != nil {
-		if e2, ok2 := un.(dom.Element); ok2 {
-			el = e2
-		}
-	}
-	if el == nil {
+	el, ok := testutil.Trait[dom.Element](a.node, testutil.UnwrapFallback)
+	if !ok {
 		a.t.Fatalf("node is not an Element (cannot check Class)")
 	}
 	got := el.Class()
