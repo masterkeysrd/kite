@@ -35,6 +35,7 @@ var (
 	selReplaceRegionMipmapLevelWithBytesBytesPerRow                  = objc.RegisterName("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
 	selSetBlendingEnabled                                            = objc.RegisterName("setBlendingEnabled:")
 	selSetClearColor                                                 = objc.RegisterName("setClearColor:")
+	selSetColorspace                                                 = objc.RegisterName("setColorspace:")
 	selSetContentsScale                                              = objc.RegisterName("setContentsScale:")
 	selSetDestinationAlphaBlendFactor                                = objc.RegisterName("setDestinationAlphaBlendFactor:")
 	selSetDestinationRGBBlendFactor                                  = objc.RegisterName("setDestinationRGBBlendFactor:")

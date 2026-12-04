@@ -3,7 +3,10 @@
 package mtl
 
 import (
+	"errors"
+	"runtime"
 	"sync"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -18,6 +21,33 @@ var (
 	clsCAMetalLayer                objc.ID
 	createDevice                   func() objc.ID
 )
+
+var srgbColorSpace *uintptr
+
+func loadSRGBColorSpace() error {
+	const path = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+	handle, err := purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		return err
+	}
+	nameSymbol, err := purego.Dlsym(handle, "kCGColorSpaceSRGB")
+	if err != nil {
+		return err
+	}
+	var createWithName func(uintptr) uintptr
+	var release func(uintptr)
+	purego.RegisterLibFunc(&createWithName, handle, "CGColorSpaceCreateWithName")
+	purego.RegisterLibFunc(&release, handle, "CGColorSpaceRelease")
+
+	name := *(**uintptr)(unsafe.Pointer(&nameSymbol))
+	space := createWithName(*name)
+	if space == 0 {
+		return errors.New("metal: could not create sRGB color space")
+	}
+	srgbColorSpace = &space
+	runtime.AddCleanup(srgbColorSpace, release, space)
+	return nil
+}
 
 var loadFrameworks = sync.OnceValue(func() error {
 	handle, err := purego.Dlopen("/System/Library/Frameworks/Metal.framework/Metal", purego.RTLD_NOW|purego.RTLD_LOCAL)
@@ -34,7 +64,7 @@ var loadFrameworks = sync.OnceValue(func() error {
 	clsMTLRenderPassDescriptor = class("MTLRenderPassDescriptor")
 	clsCAMetalLayer = class("CAMetalLayer")
 	purego.RegisterLibFunc(&createDevice, handle, "MTLCreateSystemDefaultDevice")
-	return nil
+	return loadSRGBColorSpace()
 })
 
 func class(name string) objc.ID {

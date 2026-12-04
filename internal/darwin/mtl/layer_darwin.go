@@ -48,6 +48,10 @@ func (l Layer) SetPixelFormat(format PixelFormat) {
 	foundation.Send1(l.id, selSetPixelFormat, uintptr(format))
 }
 
+func (l Layer) SetSRGBColorSpace() {
+	foundation.Send1(l.id, selSetColorspace, *srgbColorSpace)
+}
+
 func (l Layer) SetFramebufferOnly(enabled bool) {
 	foundation.Send1(l.id, selSetFramebufferOnly, foundation.BoolArg(enabled))
 }
