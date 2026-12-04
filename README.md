@@ -147,10 +147,10 @@ func main() {
 | Concern | Packages |
 | --- | --- |
 | Application lifecycle and terminal I/O | `kite` creates and configures the app; [`engine`](engine/) runs frames and schedules work; [`backend`](backend/) supplies input and receives frames; [`terminal`](terminal/) exposes host services such as the cursor and clipboard. |
-| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`style`](style/) describes appearance and layout; [`event`](event/) defines input and propagation. |
+| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`style`](style/) describes appearance and layout; [`event`](event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
 | Supporting tools | [`animation`](animation/) interpolates properties; [`promise`](promise/) represents async results; [`log`](log/) supports TUI-safe logging; [`testenv`](testenv/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
-**Internal pipeline packages** are implementation details, not application imports. Public geometry uses the plain cell types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta using an injected shaper and metrics. Render objects cache a port-independent `layout.Style`, and caret and byte-offset hit tests use shaped fragment geometry. `internal/tui` projects resolved styles into layout values and supplies terminal cell metrics and cached Unicode grapheme shaping, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
+**Internal pipeline packages** are implementation details, not application imports. Public geometry uses the float32 logical types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; cell buffers use integer `geom.CellPoint`, `geom.CellSize`, and `geom.CellRect`. Layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. Each frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta using an injected shaper and metrics. Render objects cache a port-independent `layout.Style`, and caret and byte-offset hit tests use shaped fragment geometry. `internal/tui` projects resolved styles into layout values and supplies terminal cell metrics and cached Unicode grapheme shaping, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
 
 ## 🧪 Headless Testing
 
@@ -275,7 +275,7 @@ func main() {
 
 ## 📋 Multi-MIME Clipboard
 
-The default terminal clipboard uses OSC 52 for plain text. For local apps that accept images, HTML, or URI lists, configure the [native provider](extras/clipboard/) when creating the engine. Widgets access it through their document's terminal:
+The default terminal clipboard uses OSC 52 for plain text. For local apps that accept images, HTML, or URI lists, configure the [native provider](extras/clipboard/) when creating the engine. The `dom.Clipboard` contract is also available as `terminal.Clipboard`. Widgets access it through their document's terminal:
 
 ```go
 package main
@@ -285,6 +285,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/extras/clipboard"
 	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 func newApp(b kite.Backend) *kite.Engine {
@@ -292,7 +293,7 @@ func newApp(b kite.Backend) *kite.Engine {
 }
 
 func readPNG(doc dom.Document) *promise.Promise[[]byte] {
-	return doc.Terminal().Clipboard().Read("image/png")
+	return terminal.FromDocument(doc).Clipboard().Read("image/png")
 }
 ```
 

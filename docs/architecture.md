@@ -28,7 +28,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 ### 3.1. DOM (Logical Tree)
 - **Strict Isolation:** The logical DOM has zero knowledge of the physical rendering pipeline. It does not contain any references to `render.Object`.
 - **View Proxy:** To query physical properties like `GetBoundingClientRect` or `ComputedStyle` without coupling, the DOM defines a `dom.View` interface. The `engine.Engine` implements this interface and injects itself into the `dom.Document`. Elements proxy layout queries up to this View.
-- **Terminal Context:** The DOM has no knowledge of OS clipboards or render loops. It exposes a `Terminal()` accessor that returns a `terminal.Terminal` interface, which is implemented by the Engine to bridge OS capabilities (Clipboard, Window frames, Hardware Cursor, Scheduler).
+- **Terminal Context:** The DOM has no knowledge of OS clipboards or render loops. It stores a port-agnostic host. `terminal.FromDocument(doc)` retrieves the TUI `terminal.Terminal` interface, which is implemented by the Engine to bridge OS capabilities (Clipboard, Window frames, Hardware Cursor, Scheduler).
 - **Hardware Cursor:** The hardware cursor is managed via a hybrid, style-driven model. Elements declare their cursor preferences (shape, color, blink) via a `Cursor` struct in their `style.Style`. By default, the Engine automatically translates a collapsed `dom.Selection` into physical coordinates and applies the focused element's cursor style. The legacy `cursor.Provider` interface has been removed.
 - **Responsibility:** Maintains the structural tree and interactivity states (`Focusable`, `Disabled`).
 - **Core Entities:** `Document`, `Element`, `TextNode`.

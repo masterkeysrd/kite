@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/engine"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 type mouseBackend struct {
@@ -49,7 +50,7 @@ func TestEngineOptions(t *testing.T) {
 	provider := engine.New(mock.New(80, 24), engine.Options{})
 	t.Cleanup(provider.Stop)
 
-	cb := provider.Document().Terminal().Clipboard()
+	cb := terminal.FromDocument(provider.Document()).Clipboard()
 	clk := RealClock()
 	base := Options{MacroTaskBudget: 13, NumWorkers: 7}
 	opts := []Option{
@@ -91,7 +92,7 @@ func TestEngineOptions(t *testing.T) {
 		t.Error("engine did not enable profiling")
 	}
 
-	if app.Document().Terminal().Clipboard() != cb {
+	if terminal.FromDocument(app.Document()).Clipboard() != cb {
 		t.Error("engine did not use the configured clipboard")
 	}
 }

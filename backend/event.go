@@ -111,3 +111,9 @@ func (RawFocusOutEvent) isRawEvent() {}
 type RawProgramStatusSupportEvent struct{}
 
 func (RawProgramStatusSupportEvent) isRawEvent() {}
+
+const (
+	UnknownClipboard = 0   // An unknown or unsupported clipboard type.
+	SystemClipboard  = 'c' // The system clipboard (e.g. Ctrl+C/Ctrl+V).
+	PrimaryClipboard = 'p' // The primary selection (e.g. mouse selection on Linux).
+)

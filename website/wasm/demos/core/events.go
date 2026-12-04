@@ -134,7 +134,7 @@ func ClickPropagation() dom.Element {
 		mu.Lock()
 		closed = false
 		if doc := root.OwnerDocument(); doc != nil {
-			if term := doc.Terminal(); term != nil {
+			if term := terminal.FromDocument(doc); term != nil {
 				sched = term.Scheduler()
 				mu.Unlock()
 				closeOnce.Do(func() {

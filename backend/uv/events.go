@@ -8,7 +8,6 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/key"
@@ -247,11 +246,11 @@ func translateClipboardEvent(e uv.ClipboardEvent) (backend.RawEvent, bool) {
 	var selection rune
 	switch e.Selection {
 	case uv.PrimaryClipboard:
-		selection = event.PrimaryClipboard
+		selection = backend.PrimaryClipboard
 	case uv.SystemClipboard:
-		selection = event.SystemClipboard
+		selection = backend.SystemClipboard
 	case 0:
-		selection = event.UnknownClipboard
+		selection = backend.UnknownClipboard
 	default:
 		if kitelog.Enabled(slog.LevelDebug) {
 			kitelog.Debug("UV: Unknown clipboard selection", "selection", e.Selection)

@@ -69,3 +69,12 @@ func UARoot(el Element) Node {
 func DefaultScroller(host Element) event.Scrollable {
 	return impl.DefaultScroller(host)
 }
+
+func HostAs[T any](doc Document) (T, bool) {
+	if doc == nil {
+		var zero T
+		return zero, false
+	}
+	h, ok := doc.Host().(T)
+	return h, ok
+}

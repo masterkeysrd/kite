@@ -1687,7 +1687,10 @@ func (m *mockTerminal) Window() terminal.Window {
 func TestUseTerminal(t *testing.T) {
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{}
-	doc.SetTerminal(mockTerm)
+	terminal.SetOnDocument(doc, mockTerm)
+	if doc.Host() != mockTerm {
+		t.Fatal("SetOnDocument did not store the terminal directly")
+	}
 
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -1748,7 +1751,7 @@ func (m *mockTitleBellTerminal) IsClosed() bool                                 
 func TestUseTitleAndUseBell(t *testing.T) {
 	doc := dom.NewDocument()
 	mockTerm := &mockTitleBellTerminal{}
-	doc.SetTerminal(mockTerm)
+	terminal.SetOnDocument(doc, mockTerm)
 
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 
@@ -2083,7 +2086,7 @@ func TestUseAsyncEffect_NilEffect(t *testing.T) {
 func TestUseProgramResume(t *testing.T) {
 	doc := dom.NewDocument()
 	mockTerm := &mockTerminal{}
-	doc.SetTerminal(mockTerm)
+	terminal.SetOnDocument(doc, mockTerm)
 
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer Render(nil, container)
@@ -2307,7 +2310,7 @@ func TestStateSetter_UnmountCleanup(t *testing.T) {
 
 func BenchmarkUseState_Set(b *testing.B) {
 	doc := dom.NewDocument()
-	doc.SetTerminal(&mockTerminal{})
+	terminal.SetOnDocument(doc, &mockTerminal{})
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer func() {
 		Render(nil, container)
@@ -2332,7 +2335,7 @@ func BenchmarkUseState_Set(b *testing.B) {
 
 func BenchmarkUseState_Update(b *testing.B) {
 	doc := dom.NewDocument()
-	doc.SetTerminal(&mockTerminal{})
+	terminal.SetOnDocument(doc, &mockTerminal{})
 	container := Div(BoxProps{}).Instantiate(doc)[0].(dom.Element)
 	defer func() {
 		Render(nil, container)

@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"slices"
 
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 )
 
@@ -1156,30 +1158,13 @@ func applyDefaultStyleIfVisible(b *Border, side string) {
 
 // --- Media Queries -----------------------------------------------------------
 
-// ColorScheme represents the host terminal or browser's preferred background
-// appearance (analogous to CSS prefers-color-scheme).
-type ColorScheme uint8
+type ColorScheme = event.ColorScheme
 
 const (
-	// ColorSchemeUnknown indicates the host did not report a preference.
-	ColorSchemeUnknown ColorScheme = iota
-	// ColorSchemeDark indicates a dark host background preference.
-	ColorSchemeDark
-	// ColorSchemeLight indicates a light host background preference.
-	ColorSchemeLight
+	ColorSchemeUnknown = event.ColorSchemeUnknown
+	ColorSchemeDark    = event.ColorSchemeDark
+	ColorSchemeLight   = event.ColorSchemeLight
 )
-
-// String returns "dark", "light", or "unknown".
-func (s ColorScheme) String() string {
-	switch s {
-	case ColorSchemeDark:
-		return "dark"
-	case ColorSchemeLight:
-		return "light"
-	default:
-		return "unknown"
-	}
-}
 
 // MediaContext bundles the host conditions evaluated against a [MediaQuery].
 type MediaContext struct {
@@ -1819,4 +1804,17 @@ func (s Style) MarshalJSON() ([]byte, error) {
 		m["Cursor"] = s.cursor.Value()
 	}
 	return json.Marshal(m)
+}
+
+type StyledElement interface {
+	RawStyle() Style
+	DefaultStyle() Style
+	IntrinsicStyle() Style
+}
+
+func GetComputedStyle(view dom.View, n dom.Node) *Computed {
+	if provider, ok := view.(interface{ GetComputedStyle(dom.Node) *Computed }); ok {
+		return provider.GetComputedStyle(n)
+	}
+	return nil
 }

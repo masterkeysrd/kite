@@ -1,10 +1,10 @@
 package flight
 
 import (
+	"github.com/masterkeysrd/kite/event"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/internal/focus"
 )

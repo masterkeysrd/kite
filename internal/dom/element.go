@@ -6,11 +6,11 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // Element is the concrete, exported implementation of Element.
 type Element struct {
+	conditionalStyle bool
 	BaseNode
 	tagName    string
 	id         string
@@ -25,10 +25,6 @@ type Element struct {
 
 	tabIndex    int
 	hasTabIndex bool
-
-	inDefaultStyle   bool
-	inRawStyle       bool
-	inIntrinsicStyle bool
 }
 
 type ScrollState struct {
@@ -203,65 +199,6 @@ func (e *Element) Children() iter.Seq[dom.Node] {
 	return e.ChildNodes()
 }
 
-// IntrinsicStyle returns the UA-mandated sparse style for this element.
-// It delegates to the user-visible wrapper (outer) if it's a specialized implementation.
-func (e *Element) IntrinsicStyle() style.Style {
-	if e.inIntrinsicStyle {
-		return style.S()
-	}
-	e.inIntrinsicStyle = true
-
-	var res style.Style
-	if e.outer != nil && e.outer != e {
-		type intrinsicProvider interface {
-			IntrinsicStyle() style.Style
-		}
-		if p, ok := e.outer.(intrinsicProvider); ok {
-			res = p.IntrinsicStyle()
-		}
-	}
-	e.inIntrinsicStyle = false
-	return res
-}
-
-func (e *Element) RawStyle() style.Style {
-	if e.inRawStyle {
-		return style.S()
-	}
-	e.inRawStyle = true
-
-	var res style.Style
-	if e.outer != nil && e.outer != e {
-		type rawProvider interface {
-			RawStyle() style.Style
-		}
-		if p, ok := e.outer.(rawProvider); ok {
-			res = p.RawStyle()
-		}
-	}
-	e.inRawStyle = false
-	return res
-}
-
-func (e *Element) DefaultStyle() style.Style {
-	if e.inDefaultStyle {
-		return style.S()
-	}
-	e.inDefaultStyle = true
-
-	var res style.Style
-	if e.outer != nil && e.outer != e {
-		type defaultProvider interface {
-			DefaultStyle() style.Style
-		}
-		if p, ok := e.outer.(defaultProvider); ok {
-			res = p.DefaultStyle()
-		}
-	}
-	e.inDefaultStyle = false
-	return res
-}
-
 func (e *Element) IsDirtyStyle() bool { return e.dirtyStyle }
 
 func (e *Element) MarkStyleDirty() {
@@ -289,12 +226,7 @@ func (e *Element) ClearStyleFlags() {
 	e.childNeedsStyle = false
 }
 
-func (e *Element) hasConditionalRules() bool {
-	if raw := e.RawStyle(); raw.HasPseudoRules() || raw.HasMediaRules() {
-		return true
-	}
-	return e.DefaultStyle().HasPseudoRules()
-}
+func (e *Element) SetConditionalStyle(v bool) { e.conditionalStyle = v }
 
 func (e *Element) IsHovered() bool { return e.hovered }
 
@@ -303,7 +235,7 @@ func (e *Element) SetHovered(v bool) {
 		return
 	}
 	e.hovered = v
-	if e.hasConditionalRules() {
+	if e.conditionalStyle {
 		e.MarkStyleDirty()
 	}
 }
@@ -315,7 +247,7 @@ func (e *Element) SetActive(v bool) {
 		return
 	}
 	e.active = v
-	if e.hasConditionalRules() {
+	if e.conditionalStyle {
 		e.MarkStyleDirty()
 	}
 }

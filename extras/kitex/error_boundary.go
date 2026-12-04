@@ -4,6 +4,7 @@ import (
 	"runtime/debug"
 
 	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ErrorBoundaryProps configures an ErrorBoundary.
@@ -60,7 +61,7 @@ func (f *boundaryFailure) flush() {
 		return
 	}
 	if doc := b.domParent.document(); doc != nil {
-		if term := doc.Terminal(); term != nil && term.IsClosed() {
+		if term := terminal.FromDocument(doc); term != nil && term.IsClosed() {
 			return
 		}
 	}

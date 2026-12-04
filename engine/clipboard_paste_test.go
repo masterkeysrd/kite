@@ -52,7 +52,7 @@ func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*Engine, *element.
 	t.Cleanup(eng.Stop)
 
 	doc := eng.Document()
-	if got := doc.Terminal().Clipboard(); got != cb {
+	if got := terminal.FromDocument(doc).Clipboard(); got != cb {
 		t.Fatalf("document clipboard = %T, want configured provider %T", got, cb)
 	}
 

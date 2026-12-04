@@ -3,7 +3,6 @@ package event
 import (
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // EventType is a typed string identifier for event.
@@ -11,38 +10,37 @@ type EventType string
 
 // Standard event type constants.
 const (
-	EventKeyDown              EventType = "keydown"
-	EventKeyUp                EventType = "keyup"
-	EventKeyPress             EventType = "keypress"
-	EventMouseDown            EventType = "mousedown"
-	EventMouseUp              EventType = "mouseup"
-	EventMouseMove            EventType = "mousemove"
-	EventMouseEnter           EventType = "mouseenter"
-	EventMouseLeave           EventType = "mouseleave"
-	EventMouseOver            EventType = "mouseover"
-	EventMouseOut             EventType = "mouseout"
-	EventClick                EventType = "click"
-	EventDrag                 EventType = "drag"
-	EventWheel                EventType = "wheel"
-	EventFocus                EventType = "focus"
-	EventBlur                 EventType = "blur"
-	EventFocusIn              EventType = "focusin"
-	EventFocusOut             EventType = "focusout"
-	EventColorSchemeChange    EventType = "colorschemechange"
-	EventResize               EventType = "resize"
-	EventWindowFocus          EventType = "windowfocus"
-	EventWindowBlur           EventType = "windowblur"
-	EventChange               EventType = "change"
-	EventInput                EventType = "input"
-	EventPaste                EventType = "paste"
-	EventCopy                 EventType = "copy"
-	EventCut                  EventType = "cut"
-	EventClipboard            EventType = "clipboard"
-	EventScroll               EventType = "scroll"
-	EventSelectionChange      EventType = "selectionchange"
-	EventReset                EventType = "reset"
-	EventSubmit               EventType = "submit"
-	EventProgramStatusSupport EventType = "programstatussupport"
+	EventKeyDown           EventType = "keydown"
+	EventKeyUp             EventType = "keyup"
+	EventKeyPress          EventType = "keypress"
+	EventMouseDown         EventType = "mousedown"
+	EventMouseUp           EventType = "mouseup"
+	EventMouseMove         EventType = "mousemove"
+	EventMouseEnter        EventType = "mouseenter"
+	EventMouseLeave        EventType = "mouseleave"
+	EventMouseOver         EventType = "mouseover"
+	EventMouseOut          EventType = "mouseout"
+	EventClick             EventType = "click"
+	EventDrag              EventType = "drag"
+	EventWheel             EventType = "wheel"
+	EventFocus             EventType = "focus"
+	EventBlur              EventType = "blur"
+	EventFocusIn           EventType = "focusin"
+	EventFocusOut          EventType = "focusout"
+	EventColorSchemeChange EventType = "colorschemechange"
+	EventResize            EventType = "resize"
+	EventWindowFocus       EventType = "windowfocus"
+	EventWindowBlur        EventType = "windowblur"
+	EventChange            EventType = "change"
+	EventInput             EventType = "input"
+	EventPaste             EventType = "paste"
+	EventCopy              EventType = "copy"
+	EventCut               EventType = "cut"
+	EventClipboard         EventType = "clipboard"
+	EventScroll            EventType = "scroll"
+	EventSelectionChange   EventType = "selectionchange"
+	EventReset             EventType = "reset"
+	EventSubmit            EventType = "submit"
 )
 
 // EventPhase represents the current dispatch phase.
@@ -299,15 +297,40 @@ func NewWindowFocusEvent(typ EventType) *WindowFocusEvent {
 	}
 }
 
+// ColorScheme represents the host terminal or browser's preferred background
+// appearance (analogous to CSS prefers-color-scheme).
+type ColorScheme uint8
+
+const (
+	// ColorSchemeUnknown indicates the host did not report a preference.
+	ColorSchemeUnknown ColorScheme = iota
+	// ColorSchemeDark indicates a dark host background preference.
+	ColorSchemeDark
+	// ColorSchemeLight indicates a light host background preference.
+	ColorSchemeLight
+)
+
+// String returns "dark", "light", or "unknown".
+func (s ColorScheme) String() string {
+	switch s {
+	case ColorSchemeDark:
+		return "dark"
+	case ColorSchemeLight:
+		return "light"
+	default:
+		return "unknown"
+	}
+}
+
 type ColorSchemeEvent struct {
 	BaseEvent
-	Scheme style.ColorScheme
+	Scheme ColorScheme
 }
 
 var _ Event = (*ColorSchemeEvent)(nil)
 var _ InternalEvent = (*ColorSchemeEvent)(nil)
 
-func NewColorSchemeEvent(scheme style.ColorScheme) *ColorSchemeEvent {
+func NewColorSchemeEvent(scheme ColorScheme) *ColorSchemeEvent {
 	return &ColorSchemeEvent{
 		BaseEvent: BaseEvent{typ: EventColorSchemeChange},
 		Scheme:    scheme,
@@ -331,19 +354,6 @@ func NewResizeEvent(width, height float32) *ResizeEvent {
 		BaseEvent: BaseEvent{typ: EventResize, bubbles: false},
 		Width:     width,
 		Height:    height,
-	}
-}
-
-// ProgramStatusSupportEvent is dispatched when the terminal confirms support
-// for the Program Status Protocol (OSC 7501). It does not bubble.
-type ProgramStatusSupportEvent struct {
-	BaseEvent
-}
-
-// NewProgramStatusSupportEvent creates a new ProgramStatusSupportEvent.
-func NewProgramStatusSupportEvent() *ProgramStatusSupportEvent {
-	return &ProgramStatusSupportEvent{
-		BaseEvent: BaseEvent{typ: EventProgramStatusSupport, bubbles: false},
 	}
 }
 
@@ -416,12 +426,6 @@ const (
 const (
 	// MimeTextPlain is the standard MIME type for plain text.
 	MimeTextPlain = "text/plain"
-)
-
-const (
-	UnknownClipboard = 0   // An unknown or unsupported clipboard type.
-	SystemClipboard  = 'c' // The system clipboard (e.g. Ctrl+C/Ctrl+V).
-	PrimaryClipboard = 'p' // The primary selection (e.g. mouse selection on Linux).
 )
 
 // ClipboardEvent is dispatched for copy, cut, and paste clipboard operations.

@@ -3,6 +3,7 @@ package element
 import (
 	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 // Animate interpolates style properties from start to end on the element over
@@ -14,11 +15,11 @@ func (b *elementBase[Self]) Animate(
 	opts animation.Options,
 ) *animation.Playback {
 	doc := b.OwnerDocument()
-	if !b.IsConnected() || doc == nil || doc.Terminal() == nil {
+	if !b.IsConnected() || doc == nil || terminal.FromDocument(doc) == nil {
 		return animation.Play(nil, nil)
 	}
 
-	win := doc.Terminal().Window()
+	win := terminal.FromDocument(doc).Window()
 	easing := opts.Easing
 	if easing == nil {
 		easing = animation.EaseOutQuad

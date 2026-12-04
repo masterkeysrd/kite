@@ -5,7 +5,6 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockView struct {
@@ -16,7 +15,6 @@ func (m *mockView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
-func (m *mockView) GetComputedStyle(n dom.Node) *style.Computed    { return nil }
 func (m *mockView) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
 func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
 func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {

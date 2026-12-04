@@ -8,8 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/collections"
-	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // idRegistrar is an unexported interface implemented by *Document.
@@ -36,7 +34,7 @@ type Document struct {
 	nextOrder int
 
 	focusHandle dom.FocusHandle
-	terminal    terminal.Terminal
+	host        any
 	defaultView dom.View
 
 	selection *Selection
@@ -54,9 +52,15 @@ type Document struct {
 	textNodesValid     bool
 	lastQueryRoot      dom.Node
 	lastQueryTextNodes []TextNodeRecord
-	preorderOrders     map[any]render.NodeOrder
+	preorderOrders     map[any]NodeOrder
 	preorderValid      bool
 	visited            map[any]bool
+}
+
+// NodeOrder tracks the pre-order traversal boundaries of a node's subtree.
+type NodeOrder struct {
+	First int
+	Last  int
 }
 
 type TextNodeRecord struct {
@@ -299,23 +303,14 @@ func (d *Document) Selection() dom.Selection {
 	return d.selection
 }
 
-func (d *Document) clipboard() terminal.Clipboard {
-	if d.terminal == nil {
-		return nil
+func (d *Document) clipboard() dom.Clipboard {
+	if host, ok := dom.HostAs[interface{ Clipboard() dom.Clipboard }](d); ok {
+		return host.Clipboard()
 	}
-
-	return d.terminal.Clipboard()
+	return nil
 }
-
-// Terminal returns the host environment, or nil if none is attached.
-func (d *Document) Terminal() terminal.Terminal {
-	return d.terminal
-}
-
-// SetTerminal attaches the host environment to the document.
-func (d *Document) SetTerminal(t terminal.Terminal) {
-	d.terminal = t
-}
+func (d *Document) Host() any        { return d.host }
+func (d *Document) SetHost(host any) { d.host = host }
 
 func (d *Document) DefaultView() dom.View     { return d.defaultView }
 func (d *Document) SetDefaultView(v dom.View) { d.defaultView = v }
@@ -668,7 +663,7 @@ func (d *Document) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.No
 }
 
 func (d *Document) computePreorderIndices() {
-	d.preorderOrders = make(map[any]render.NodeOrder)
+	d.preorderOrders = make(map[any]NodeOrder)
 	d.preorderValid = true
 	count := 0
 	clear(d.visited)
@@ -697,7 +692,7 @@ func (d *Document) computePreorderIndices() {
 		if _, ok := d.preorderOrders[identity]; !ok {
 			first := count
 			count++
-			d.preorderOrders[identity] = render.NodeOrder{First: first, Last: first}
+			d.preorderOrders[identity] = NodeOrder{First: first, Last: first}
 		}
 
 		for child := range LayoutChildren(n) {
@@ -719,7 +714,7 @@ func (d *Document) computePreorderIndices() {
 	walk(d)
 }
 
-func (d *Document) PreorderOrders() map[any]render.NodeOrder {
+func (d *Document) PreorderOrders() map[any]NodeOrder {
 	if !d.preorderValid {
 		d.computePreorderIndices()
 	}

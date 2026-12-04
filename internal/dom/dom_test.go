@@ -1,76 +1,10 @@
 package dom
 
 import (
-	"iter"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/event"
-
-	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/style"
 )
-
-// fakeRO is a test-only render.Object that counts MarkChildrenDirty calls.
-type fakeRO struct {
-	calls int
-}
-
-func (f *fakeRO) MarkChildrenDirty()             { f.calls++ }
-func (f *fakeRO) EventTarget() event.EventTarget { return nil }
-func (f *fakeRO) Parent() render.Object          { return nil }
-func (f *fakeRO) FirstChild() render.Object      { return nil }
-func (f *fakeRO) LastChild() render.Object       { return nil }
-func (f *fakeRO) NextSibling() render.Object     { return nil }
-func (f *fakeRO) PreviousSibling() render.Object { return nil }
-func (f *fakeRO) Children() iter.Seq[render.Object] {
-	return func(yield func(render.Object) bool) {}
-}
-func (f *fakeRO) Focusable() bool   { return false }
-func (f *fakeRO) Disabled() bool    { return false }
-func (f *fakeRO) SetDisabled(bool)  {}
-func (f *fakeRO) SetFocusable(bool) {}
-func (f *fakeRO) LayoutStyle() *layout.Style {
-	return nil
-}
-func (f *fakeRO) ComputedStyle() *style.Computed          { return nil }
-func (f *fakeRO) SetComputedStyle(*style.Computed)        {}
-func (f *fakeRO) Flags() render.DirtyFlag                 { return 0 }
-func (f *fakeRO) MarkDirty(render.DirtyFlag)              {}
-func (f *fakeRO) ClearDirty(render.DirtyFlag)             {}
-func (f *fakeRO) ClearDirtyRecursive(render.DirtyFlag)    {}
-func (f *fakeRO) IsDetached() bool                        { return false }
-func (f *fakeRO) Node() dom.Node                          { return nil }
-func (f *fakeRO) InsertChild(child, before render.Object) {}
-func (f *fakeRO) RemoveChild(child render.Object)         {}
-
-// layout.Node implementation
-func (f *fakeRO) FirstLayoutChild() layout.Node                            { return nil }
-func (f *fakeRO) NextLayoutSibling(layout.Node) layout.Node                { return nil }
-func (f *fakeRO) IsDirtyLayout() bool                                      { return false }
-func (f *fakeRO) IsDirtyPaint() bool                                       { return false }
-func (f *fakeRO) HasChildNeedsPaint() bool                                 { return false }
-func (f *fakeRO) ClearDirtyLayout()                                        {}
-func (f *fakeRO) Fragment() *layout.Fragment                               { return nil }
-func (f *fakeRO) CachedLayout(layout.ConstraintSpace) *layout.Fragment     { return nil }
-func (f *fakeRO) SetCachedLayout(layout.ConstraintSpace, *layout.Fragment) {}
-func (f *fakeRO) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.MinMaxSizes, bool) {
-	return layout.MinMaxSizes{}, false
-}
-func (f *fakeRO) SetCachedMinMaxSizes(layout.LayoutMetrics, layout.MinMaxSizes) {}
-func (f *fakeRO) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
-	return 0, false
-}
-func (f *fakeRO) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {}
-func (f *fakeRO) LogicalNode() dom.Node                                                      { return nil }
-
-func (f *fakeRO) Offset() layout.Point                  { return layout.Point{} }
-func (f *fakeRO) SetOffset(layout.Point)                {}
-func (f *fakeRO) IsAnonymous() bool                     { return false }
-func (f *fakeRO) MaxScroll() (layout.Unit, layout.Unit) { return 0, 0 }
-
-var _ render.Object = (*fakeRO)(nil)
 
 // requireNode fails the test if got != want.
 func requireNode(t *testing.T, label string, got, want dom.Node) {

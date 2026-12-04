@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/testenv"
 )

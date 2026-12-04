@@ -3,36 +3,14 @@ package dom
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/promise"
-	"github.com/masterkeysrd/kite/terminal"
 )
-
-type clipboardTerminal struct {
-	terminal.Terminal
-	provider terminal.Clipboard
-}
-
-var _ terminal.Terminal = (*clipboardTerminal)(nil)
-
-// Clipboard returns the test clipboard.
-func (ct *clipboardTerminal) Clipboard() terminal.Clipboard {
-	return ct.provider
-}
-
-// Cursor returns nil because this host does not render a hardware cursor.
-func (ct *clipboardTerminal) Cursor() terminal.Cursor {
-	return nil
-}
-
-// Window returns nil because this host has no rendering loop.
-func (ct *clipboardTerminal) Window() terminal.Window {
-	return nil
-}
 
 func TestDocumentWithoutTerminal(t *testing.T) {
 	doc := NewDocument()
-	if doc.Terminal() != nil {
+	if doc.Host() != nil {
 		t.Fatal("a standalone document should not have a terminal")
 	}
 
@@ -55,7 +33,9 @@ type mockClipboard struct {
 	data string
 }
 
-var _ terminal.Clipboard = (*mockClipboard)(nil)
+var _ dom.Clipboard = (*mockClipboard)(nil)
+
+func (m *mockClipboard) Clipboard() dom.Clipboard { return m }
 
 func (m *mockClipboard) ReadText() *promise.Promise[string] {
 	return promise.Resolved(m.data)
@@ -70,18 +50,18 @@ func (m *mockClipboard) ListFormats() *promise.Promise[[]string] {
 	if m.data == "" {
 		return promise.Resolved([]string(nil))
 	}
-	return promise.Resolved([]string{"text/plain"})
+	return promise.Resolved([]string{event.MimeTextPlain})
 }
 
 func (m *mockClipboard) Read(mime string) *promise.Promise[[]byte] {
-	if mime == "text/plain" {
+	if mime == event.MimeTextPlain {
 		return promise.Resolved([]byte(m.data))
 	}
 	return promise.Resolved([]byte(nil))
 }
 
 func (m *mockClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
-	if mime == "text/plain" {
+	if mime == event.MimeTextPlain {
 		m.data = string(data)
 	}
 	return promise.Resolved(struct{}{})
@@ -99,7 +79,7 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetTerminal(&clipboardTerminal{provider: cb})
+	doc.SetHost(cb)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 
 	// Manually dispatch to document handler
@@ -116,7 +96,7 @@ func TestDocument_ClipboardCopy(t *testing.T) {
 func TestDocument_ClipboardPasteFallback(t *testing.T) {
 	doc := NewDocument()
 	cb := &mockClipboard{data: "pasted from system"}
-	doc.SetTerminal(&clipboardTerminal{provider: cb})
+	doc.SetHost(cb)
 	ce := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 
 	// Initially event should have no items
@@ -143,7 +123,7 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	doc.Selection().AddRange(rng)
 
 	cb := &mockClipboard{}
-	doc.SetTerminal(&clipboardTerminal{provider: cb})
+	doc.SetHost(cb)
 	ce := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	// Simulate a focused element already populating the event
 	ce.Items[event.MimeTextPlain] = []byte("Local Selection")
@@ -156,5 +136,23 @@ func TestDocument_ClipboardCopy_PrioritizesExistingData(t *testing.T) {
 	}
 	if cb.data != "Local Selection" {
 		t.Errorf("expected system clipboard to be updated with 'Local Selection', got %q", cb.data)
+	}
+}
+
+func TestHostAs(t *testing.T) {
+	if _, ok := dom.HostAs[*mockClipboard](nil); ok {
+		t.Fatal("nil document reported a host")
+	}
+	doc := NewDocument()
+	if _, ok := dom.HostAs[*mockClipboard](doc); ok {
+		t.Fatal("empty document reported a host")
+	}
+	cb := &mockClipboard{}
+	doc.SetHost(cb)
+	if got, ok := dom.HostAs[*mockClipboard](doc); !ok || got != cb {
+		t.Fatal("typed lookup did not return the attached host")
+	}
+	if _, ok := dom.HostAs[string](doc); ok {
+		t.Fatal("typed lookup accepted an incompatible host")
 	}
 }

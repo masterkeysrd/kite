@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,7 +20,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
-	"image/color"
 )
 
 // ---------------------------------------------------------------------------
@@ -97,7 +97,7 @@ func newTestEngineWithCaps(t *testing.T, caps backend.Caps) (*engine.Engine, *mo
 func TestEngineColorSchemeEvents(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{ColorScheme: style.ColorSchemeDark})
 	defer e.Stop()
-	window := e.Document().Terminal().Window()
+	window := terminal.FromDocument(e.Document()).Window()
 	if window.ColorScheme() != style.ColorSchemeDark {
 		t.Fatalf("initial scheme: %s", window.ColorScheme())
 	}
@@ -690,7 +690,7 @@ func TestTerminalWindowRequestsEngineFrame(t *testing.T) {
 	e, _ := newTestEngineWithCaps(t, backend.Caps{})
 	t.Cleanup(e.Stop)
 
-	host := e.Document().Terminal()
+	host := terminal.FromDocument(e.Document())
 	if host == nil {
 		t.Fatal("engine did not attach a terminal to the document")
 	}
@@ -718,7 +718,7 @@ func TestTerminalProxy_SetTitleAndBell(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{Title: true, Bell: true, ProgressBar: true})
 	defer e.Stop()
 
-	term := e.Document().Terminal()
+	term := terminal.FromDocument(e.Document())
 	if term == nil {
 		t.Fatalf("expected terminal object on document")
 	}
@@ -769,8 +769,8 @@ func TestEngine_ProgramStatusSupportEvent(t *testing.T) {
 	}
 
 	received := false
-	e.Document().AddEventListener(event.EventProgramStatusSupport, func(ev event.Event) {
-		if ev.Type() == event.EventProgramStatusSupport {
+	e.Document().AddEventListener(terminal.EventProgramStatusSupport, func(ev event.Event) {
+		if ev.Type() == terminal.EventProgramStatusSupport {
 			received = true
 		}
 	})
@@ -786,7 +786,7 @@ func TestEngine_ProgramStatusSupportEvent(t *testing.T) {
 	}
 
 	// Now SetProgramStatus should work through TerminalProxy
-	term := e.Document().Terminal()
+	term := terminal.FromDocument(e.Document())
 	term.SetProgramStatus(&terminal.ProgramStatus{
 		State: terminal.ProgramStateWorking,
 		Title: "Building...",
@@ -825,7 +825,7 @@ func TestEngine_ProgramResume_CapabilityAndLifecycle(t *testing.T) {
 		b := mock.NewWithCaps(80, 24, backend.Caps{ProgramResume: true})
 		e := engine.New(b, engine.Options{})
 
-		term := e.Document().Terminal()
+		term := terminal.FromDocument(e.Document())
 		term.SetProgramResume(&terminal.ProgramResume{
 			Args: []string{"kite-app", "--session", "abc"},
 			Dir:  "/tmp",

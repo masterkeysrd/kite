@@ -6,13 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"image/color"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"iter"
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"

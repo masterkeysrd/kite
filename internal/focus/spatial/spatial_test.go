@@ -1,20 +1,18 @@
 package spatial_test
 
 import (
-	"github.com/masterkeysrd/kite/internal/tui"
 	"iter"
 	"testing"
 
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	_ "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ---------------------------------------------------------------------------
@@ -126,8 +124,8 @@ func (o *spatialObj) Overlays() iter.Seq[dom.Element]                        { r
 func (o *spatialObj) Selection() dom.Selection                               { return nil }
 func (o *spatialObj) CreateRange() dom.Range                                 { return nil }
 func (o *spatialObj) SetFocusHandle(handle dom.FocusHandle)                  {}
-func (o *spatialObj) Terminal() terminal.Terminal                            { return nil }
-func (o *spatialObj) SetTerminal(t terminal.Terminal)                        {}
+func (o *spatialObj) Host() any                                              { return nil }
+func (o *spatialObj) SetHost(any)                                            {}
 func (o *spatialObj) View() dom.View                                         { return nil }
 func (o *spatialObj) SetView(v dom.View)                                     {}
 func (o *spatialObj) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {

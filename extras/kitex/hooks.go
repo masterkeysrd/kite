@@ -664,7 +664,7 @@ func UseTerminal() func() terminal.Terminal {
 		if doc == nil {
 			return nil
 		}
-		return doc.Terminal()
+		return terminal.FromDocument(doc)
 	}
 }
 
@@ -1010,8 +1010,8 @@ func UseTimeout(handler func(), delay time.Duration, deps ...any) {
 			return nil
 		}
 		var sched terminal.Scheduler
-		if doc.Terminal() != nil {
-			sched = doc.Terminal().Scheduler()
+		if terminal.FromDocument(doc) != nil {
+			sched = terminal.FromDocument(doc).Scheduler()
 		} else {
 			sched = getInternalScheduler()
 		}
@@ -1041,8 +1041,8 @@ func UseInterval(handler func(), interval time.Duration, deps ...any) {
 			return nil
 		}
 		var sched terminal.Scheduler
-		if doc.Terminal() != nil {
-			sched = doc.Terminal().Scheduler()
+		if terminal.FromDocument(doc) != nil {
+			sched = terminal.FromDocument(doc).Scheduler()
 		} else {
 			sched = getInternalScheduler()
 		}
@@ -1077,8 +1077,8 @@ func UseColorScheme() style.ColorScheme {
 	comp := getCurrentComponent().(componentInstance)
 	doc := resolveComponentDocument(comp)
 	current := func(d dom.Document) style.ColorScheme {
-		if d != nil && d.Terminal() != nil {
-			if w := d.Terminal().Window(); w != nil {
+		if d != nil && terminal.FromDocument(d) != nil {
+			if w := terminal.FromDocument(d).Window(); w != nil {
 				return w.ColorScheme()
 			}
 		}

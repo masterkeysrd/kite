@@ -22,7 +22,7 @@ Easing defaults to `animation.EaseOutQuad`. Set `Options.Easing` to change the c
 For a counter or scroll position, pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the window's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish.
 
 ```go
-win := doc.Terminal().Window()
+win := terminal.FromDocument(doc).Window()
 tween := animation.Int(0, 100, time.Second, func(y int) {
     panel.ScrollTo(0, y)
 })

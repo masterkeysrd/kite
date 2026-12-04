@@ -5,7 +5,8 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/masterkeysrd/kite/promise"
+	"github.com/masterkeysrd/kite/dom"
+	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -139,33 +140,29 @@ type Scheduler interface {
 	QueueMacrotask(task func())
 }
 
-// Clipboard provides asynchronous access to plain text and MIME-typed data.
-type Clipboard interface {
-	// ReadText returns the current text content of the clipboard. If the clipboard is
-	// empty or unavailable, it returns an empty string and an error.
-	//
-	// This call blocks until the clipboard content is available and fails
-	// after 100ms if the clipboard is unavailable or access is denied.
-	ReadText() *promise.Promise[string]
-	// WriteText replaces the clipboard's plain-text content.
-	WriteText(text string) *promise.Promise[struct{}]
+type Clipboard = dom.Clipboard
 
-	// ListFormats returns a list of MIME types representing the formats currently available in
-	// the clipboard. If the clipboard is unavailable or access is denied, it returns an error.
-	ListFormats() *promise.Promise[[]string]
+const EventProgramStatusSupport event.EventType = "programstatussupport"
 
-	// Read returns the current content of the clipboard as a byte slice. If the clipboard is
-	// empty or unavailable, it returns an empty byte slice and an error.
-	//
-	// This call blocks until the clipboard content is available and fails
-	// after 100ms if the clipboard is unavailable or access is denied.
-	//
-	// E.g. Read("text/plain") returns the same content as ReadText() but as bytes.
-	// Read("image/png") would return PNG-encoded image data if the clipboard contains an image.
-	// Read("text/html") would return HTML content if the clipboard contains HTML.
-	// Read(mime string) ([]byte, error)
-	Read(mime string) *promise.Promise[[]byte]
-
-	// Write writes the given data to the clipboard with the specified MIME type. If the clipboard is unavailable or access is denied, it returns an error.
-	Write(mime string, data []byte) *promise.Promise[struct{}]
+// ProgramStatusSupportEvent is dispatched when the terminal confirms support
+// for the Program Status Protocol (OSC 7501). It does not bubble.
+type ProgramStatusSupportEvent struct {
+	event.BaseEvent
 }
+
+// NewProgramStatusSupportEvent creates a new ProgramStatusSupportEvent.
+func NewProgramStatusSupportEvent() *ProgramStatusSupportEvent {
+	return &ProgramStatusSupportEvent{
+		BaseEvent: *event.NewBaseEvent(EventProgramStatusSupport, nil, false),
+	}
+}
+
+var _ event.Event = (*ProgramStatusSupportEvent)(nil)
+var _ event.InternalEvent = (*ProgramStatusSupportEvent)(nil)
+
+func FromDocument(doc dom.Document) Terminal {
+	t, _ := dom.HostAs[Terminal](doc)
+	return t
+}
+
+func SetOnDocument(doc dom.Document, t Terminal) { doc.SetHost(t) }

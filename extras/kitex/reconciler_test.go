@@ -3,14 +3,13 @@ package kitex
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
-
-	"image/color"
-	"slices"
 
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
@@ -1138,7 +1137,7 @@ func TestReconciler_ComponentStyleUpdate(t *testing.T) {
 
 	Render(StyleComp(), container)
 
-	spanReal := container.FirstChild().(dom.Element)
+	spanReal := container.FirstChild().(element.Element)
 	if spanReal.ID() != "target" {
 		t.Fatalf("expected span with ID 'target'")
 	}

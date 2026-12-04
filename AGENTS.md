@@ -13,7 +13,7 @@ This document provides guidelines and architectural context for AI assistants an
 
 1.  **Strict Package Isolation:**
     *   The `/dom` package models the logical tree only. It **must not** contain layout algorithms, computed styles, or drawing logic. Interactivity state (`Focusable()`, `Disabled()`) belongs strictly to the DOM.
-    *   The `/style` package has **no dependencies** on other Kitex packages. Keep it isolated.
+    *   The `/style` package owns the TUI styling trait and computed-style lookup. Core DOM and event contracts must not import it.
     *   State bridging happens via `/render` objects. DOM nodes point to a `render.Object`, but they do not own the rendering lifecycle; they only carry structural synchronization flags (`NeedsSync`, `ChildNeedsSync`).
 2.  **Synchronize Phase (Pre-Layout):**
     *   The engine performs an explicit Sync Phase at the start of every frame.
@@ -107,13 +107,13 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Root `kite` facade, engine aliases, and constructor options** | `kite.go`, `doc.go`, `kite_test.go` |
 | **Runnable GoDoc examples** | `example_test.go`, `style/example_test.go`, `element/example_test.go`, `extras/kitex/example_test.go`, `testenv/example_test.go`, `promise/example_test.go` |
 | **DOM tree structure & node lifecycle** | `internal/dom/node.go`, `internal/dom/element.go`, `dom/interfaces.go` |
-| **DOM document & factory methods** | `internal/dom/document.go`, `dom/api.go` |
+| **DOM document, factory methods, typed host access & clipboard contract** | `internal/dom/document.go`, `dom/api.go`, `dom/interfaces.go`, `terminal/terminal.go` |
 | **UA shadow subtree primitives** | `internal/dom/ua.go` (ADR-009) |
 | **Element scroll state (Scroll/ScrollTo/ScrollBy)** | `internal/dom/scroll_controller.go` (ADR-012) |
 | **`outer` back-pointer / identity (ADR-0036)** | `internal/dom/outer.go` |
 | **Style Optional[T] wrapper** | `style/optional.go` |
 | **Preferred color scheme detection, media queries & repaint regression** | `backend/uv/caps.go`, `backend/wasm/services_js.go`, `backend/wasm/color_scheme_js_test.go`, `style/style.go`, `tests/regressions/color_scheme_test.go` |
-| **Style property declarations & pseudo-states** | `style/style.go`, `style/color.go` |
+| **TUI styled-element trait, computed-style lookup, property declarations & pseudo-states** | `style/style.go`, `style/color.go` |
 | **Computed style (post-resolver values)** | `style/computed.go` |
 | **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/cascade.go` (ADR-010, ADR-035) |
 | **Border fluent API & metadata** | `style/border.go` |
@@ -139,8 +139,8 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Paint engine & overflow clipping** | `internal/paint/engine.go` (ADR-011) |
 | **Paint framebuffer & surface** | `internal/paint/framebuffer.go`, `internal/paint/types.go` |
 | **Border intersection resolver** | `internal/paint/engine.go` (`ResolveBorders`) |
-| **Event types & interfaces** | `event/events.go` |
-| **Event dispatcher (capture/bubble)** | `internal/event/dispatcher.go` |
+| **Logical events, terminal protocol notifications, and OSC 52 targets** | `event/events.go`, `terminal/terminal.go`, `backend/event.go` |
+| **Public event dispatcher, listener target & propagation tests** | `event/dispatcher.go`, `event/target.go`, `event/dispatcher_test.go` |
 | **Raw-input → semantic event synthesis** | `internal/event/synthesizer.go` |
 | **Focus manager & tab navigation** | `internal/focus/focus.go` |
 | **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |

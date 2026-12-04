@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -170,7 +171,7 @@ func ServiceTable() dom.Element {
 
 		updateSummary()
 		if doc := root.OwnerDocument(); doc != nil {
-			if term := doc.Terminal(); term != nil {
+			if term := terminal.FromDocument(doc); term != nil {
 				if win := term.Window(); win != nil {
 					win.RequestFrame()
 				}
@@ -222,7 +223,7 @@ func ServiceTable() dom.Element {
 		if doc == nil {
 			return
 		}
-		term := doc.Terminal()
+		term := terminal.FromDocument(doc)
 		if term == nil {
 			return
 		}

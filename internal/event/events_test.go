@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ---------------------------------------------------------------------------
@@ -665,11 +666,11 @@ func TestSynthesizerProgramStatusSupport(t *testing.T) {
 	if len(evts) != 1 {
 		t.Fatalf("expected 1 event, got %d", len(evts))
 	}
-	pse, ok := evts[0].(*event.ProgramStatusSupportEvent)
+	pse, ok := evts[0].(*terminal.ProgramStatusSupportEvent)
 	if !ok {
-		t.Fatalf("expected *event.ProgramStatusSupportEvent, got %T", evts[0])
+		t.Fatalf("expected *terminal.ProgramStatusSupportEvent, got %T", evts[0])
 	}
-	if pse.Type() != event.EventProgramStatusSupport {
-		t.Errorf("expected event type %q, got %q", event.EventProgramStatusSupport, pse.Type())
+	if pse.Type() != terminal.EventProgramStatusSupport {
+		t.Errorf("expected event type %q, got %q", terminal.EventProgramStatusSupport, pse.Type())
 	}
 }

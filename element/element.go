@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	_ "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -16,8 +15,7 @@ import (
 type Element interface {
 	dom.Element
 
-	// RawStyle returns the author-set style for this element.
-	RawStyle() style.Style
+	style.StyledElement
 
 	// SetStyle replaces the author-set style for this element and marks style dirty.
 	SetStyle(s style.Style)

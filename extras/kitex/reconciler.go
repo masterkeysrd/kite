@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	kitelog "github.com/masterkeysrd/kite/log"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 var (
@@ -144,7 +145,7 @@ func (r *Root) runDirtyBatch() bool {
 			continue
 		}
 		if doc := parentEl.document(); doc != nil {
-			if term := doc.Terminal(); term != nil && term.IsClosed() {
+			if term := terminal.FromDocument(doc); term != nil && term.IsClosed() {
 				comp.ClearDirty()
 				continue
 			}
@@ -241,7 +242,7 @@ func (r *Root) reconcileTree(next Node) bool {
 	}
 	p := hostParent{r, r.container}
 	if doc := p.document(); doc != nil {
-		if term := doc.Terminal(); term != nil {
+		if term := terminal.FromDocument(doc); term != nil {
 			if term.IsClosed() {
 				return false
 			}

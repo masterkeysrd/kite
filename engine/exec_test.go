@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 func TestExecChild(t *testing.T) {
@@ -64,7 +65,7 @@ func TestExecProcessRunning(t *testing.T) {
 			defer signal.Close()
 			cmd.Stdout = signal
 			done := make(chan error, 1)
-			run := func() { done <- e.Document().Terminal().ExecProcess(ctx, cmd) }
+			run := func() { done <- terminal.FromDocument(e.Document()).ExecProcess(ctx, cmd) }
 			if callback {
 				e.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
 					if ev.(*event.KeyEvent).Code == 'a' {

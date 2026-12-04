@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/masterkeysrd/kite/cursor"
 	"image/color"
 	"log/slog"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/backend"
+	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
@@ -305,7 +305,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		provider = &ClipboardProxy{e: e}
 	}
 
-	e.document.SetTerminal(&TerminalProxy{e: e, clipboard: provider})
+	terminal.SetOnDocument(e.document, &TerminalProxy{e: e, clipboard: provider})
 	if d, ok := e.document.(*internaldom.Document); ok {
 		d.SetDefaultView(&domViewProxy{e: e})
 	}
@@ -1630,7 +1630,7 @@ func (e *Engine) dispatchEvent(ev event.Event) {
 		if e.document != nil {
 			e.document.DispatchTo(evt)
 		}
-	case *event.ProgramStatusSupportEvent:
+	case *terminal.ProgramStatusSupportEvent:
 		e.caps.ProgramStatus = true
 		if e.document != nil {
 			e.document.DispatchTo(evt)
@@ -1648,7 +1648,7 @@ func (e *Engine) dispatchClipboardEvent(ce *event.ClipboardEvent) {
 		return
 	}
 
-	host := e.document.Terminal()
+	host := terminal.FromDocument(e.document)
 	if host == nil {
 		e.dispatchGenericEvent(ce)
 		return

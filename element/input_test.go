@@ -21,6 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ---------------------------------------------------------------------------
@@ -145,7 +146,7 @@ func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 // into the buffer.
 func TestInput_HandlePaste(t *testing.T) {
 	doc := dom.NewDocument()
-	if doc.Terminal() != nil {
+	if terminal.FromDocument(doc) != nil {
 		t.Fatal("standalone input test requires a document without a host")
 	}
 

@@ -1,7 +1,6 @@
 package focus_test
 
 import (
-	"github.com/masterkeysrd/kite/internal/tui"
 	"iter"
 	"slices"
 	"testing"
@@ -9,12 +8,11 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	_ "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ---------------------------------------------------------------------------
@@ -121,8 +119,8 @@ func (o *testObject) Overlays() iter.Seq[dom.Element]                        { r
 func (o *testObject) Selection() dom.Selection                               { return nil }
 func (o *testObject) CreateRange() dom.Range                                 { return nil }
 func (o *testObject) SetFocusHandle(handle dom.FocusHandle)                  {}
-func (o *testObject) Terminal() terminal.Terminal                            { return nil }
-func (o *testObject) SetTerminal(t terminal.Terminal)                        {}
+func (o *testObject) Host() any                                              { return nil }
+func (o *testObject) SetHost(any)                                            {}
 func (o *testObject) View() dom.View                                         { return nil }
 func (o *testObject) SetView(v dom.View)                                     {}
 func (o *testObject) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {

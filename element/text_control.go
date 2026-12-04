@@ -248,7 +248,7 @@ func (b *TextControlBase[T]) CaretPosition() geom.Point {
 	var insetLeft, insetTop int
 	if doc := b.host.OwnerDocument(); doc != nil {
 		if v := doc.DefaultView(); v != nil {
-			if cs := v.GetComputedStyle(b.host); cs != nil {
+			if cs := style.GetComputedStyle(v, b.host); cs != nil {
 				bw := cs.Border.Widths()
 				insetLeft = bw.Left + cs.Padding.Left
 				insetTop = bw.Top + cs.Padding.Top
@@ -283,7 +283,7 @@ func (b *TextControlBase[T]) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	cs := v.GetComputedStyle(b.host)
+	cs := style.GetComputedStyle(v, b.host)
 	if cs == nil {
 		return
 	}
@@ -338,7 +338,7 @@ func (b *TextControlBase[T]) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	cs := v.GetComputedStyle(b.host)
+	cs := style.GetComputedStyle(v, b.host)
 	if cs == nil {
 		return
 	}
@@ -432,7 +432,7 @@ func (b *TextControlBase[T]) ScrollCursorIntoView() {
 	cx, cy := b.lastKnownCX, b.lastKnownCY
 
 	size, ok := v.GetSize(b.host)
-	cs := v.GetComputedStyle(b.host)
+	cs := style.GetComputedStyle(v, b.host)
 	if !ok || cs == nil {
 		if found {
 			b.lastKnownBounds = bounds

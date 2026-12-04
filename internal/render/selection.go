@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/dom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -34,11 +35,7 @@ type SelectionRange interface {
 	EndIndex() int
 }
 
-// NodeOrder tracks the pre-order traversal boundaries of a node's subtree.
-type NodeOrder struct {
-	First int
-	Last  int
-}
+type NodeOrder = internaldom.NodeOrder
 
 type OverlaySelection struct {
 	Element  dom.Element

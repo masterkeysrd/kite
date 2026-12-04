@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	pub "github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/masterkeysrd/kite/terminal"
 )
 
 // FocusReader returns the currently focused render object. The Synthesizer
@@ -402,7 +403,7 @@ func (s *Synthesizer) processClipboard(raw *backend.RawClipboardEvent) []pub.Eve
 		return nil
 	}
 
-	if raw.Selection != pub.SystemClipboard && raw.Selection != pub.UnknownClipboard {
+	if raw.Selection != backend.SystemClipboard && raw.Selection != backend.UnknownClipboard {
 		// We don't synthesize primary selection events, as they are not user-initiated.
 		// Primary is just mouse-driven and doesn't have a standard paste
 		//shortcut, so we can safely ignore it.
@@ -522,7 +523,7 @@ func (s *Synthesizer) processFocusOut(raw *backend.RawFocusOutEvent) []pub.Event
 }
 
 func (s *Synthesizer) processProgramStatusSupport(_ *backend.RawProgramStatusSupportEvent) []pub.Event {
-	pse := pub.NewProgramStatusSupportEvent()
+	pse := terminal.NewProgramStatusSupportEvent()
 	s.outBuf = append(s.outBuf, pse)
 	return s.outBuf
 }

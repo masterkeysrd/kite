@@ -5,8 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/style"
-	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/promise"
 )
 
 // Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine
@@ -223,13 +222,6 @@ type Element interface {
 	Blur()
 	// IsFocusable reports whether this element is currently focusable.
 	IsFocusable() bool
-
-	// RawStyle returns the author-set sparse style for this element.
-	RawStyle() style.Style
-	// DefaultStyle returns the element-type default style.
-	DefaultStyle() style.Style
-	// IntrinsicStyle returns the UA-mandated sparse style for this element.
-	IntrinsicStyle() style.Style
 }
 
 // TextNode is a leaf node that carries character data. It has no children.
@@ -386,10 +378,8 @@ type Document interface {
 	// SetFocusHandle injects the focus management implementation into the document.
 	SetFocusHandle(handle FocusHandle)
 
-	// Terminal returns the host environment, or nil if no host is attached.
-	Terminal() terminal.Terminal
-	// SetTerminal sets the terminal object for this document.
-	SetTerminal(t terminal.Terminal)
+	Host() any
+	SetHost(any)
 
 	// DefaultView returns the layout/style view for this document.
 	DefaultView() View
@@ -405,9 +395,6 @@ type View interface {
 	// GetBoundingClientRect returns the physical terminal rectangle occupied
 	// by the node.
 	GetBoundingClientRect(n Node) (geom.Rect, bool)
-
-	// GetComputedStyle returns the fully-resolved computed style for the node.
-	GetComputedStyle(n Node) *style.Computed
 
 	// GetSize returns the physical size of the node's layout fragment.
 	GetSize(n Node) (geom.Size, bool)
@@ -536,4 +523,35 @@ type FormControl interface {
 	Node
 	Name() string
 	Value() any
+}
+
+// Clipboard provides asynchronous access to plain text and MIME-typed data.
+type Clipboard interface {
+	// ReadText returns the current text content of the clipboard. If the clipboard is
+	// empty or unavailable, it returns an empty string and an error.
+	//
+	// This call blocks until the clipboard content is available and fails
+	// after 100ms if the clipboard is unavailable or access is denied.
+	ReadText() *promise.Promise[string]
+	// WriteText replaces the clipboard's plain-text content.
+	WriteText(text string) *promise.Promise[struct{}]
+
+	// ListFormats returns a list of MIME types representing the formats currently available in
+	// the clipboard. If the clipboard is unavailable or access is denied, it returns an error.
+	ListFormats() *promise.Promise[[]string]
+
+	// Read returns the current content of the clipboard as a byte slice. If the clipboard is
+	// empty or unavailable, it returns an empty byte slice and an error.
+	//
+	// This call blocks until the clipboard content is available and fails
+	// after 100ms if the clipboard is unavailable or access is denied.
+	//
+	// E.g. Read("text/plain") returns the same content as ReadText() but as bytes.
+	// Read("image/png") would return PNG-encoded image data if the clipboard contains an image.
+	// Read("text/html") would return HTML content if the clipboard contains HTML.
+	// Read(mime string) ([]byte, error)
+	Read(mime string) *promise.Promise[[]byte]
+
+	// Write writes the given data to the clipboard with the specified MIME type. If the clipboard is unavailable or access is denied, it returns an error.
+	Write(mime string, data []byte) *promise.Promise[struct{}]
 }

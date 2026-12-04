@@ -94,36 +94,15 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 
 	de := internaldom.AsDirtyElement(n)
 
-	var el *internaldom.Element
-	var isEl bool
-
-	type styleProvider interface {
-		RawStyle() style.Style
-		DefaultStyle() style.Style
-		IntrinsicStyle() style.Style
+	sp, ok := n.(style.StyledElement)
+	if !ok {
+		sp, _ = internaldom.Outer(n).(style.StyledElement)
 	}
-
-	var sp styleProvider
-
-	if el, isEl = n.(*internaldom.Element); !isEl {
-		if p, ok := n.(styleProvider); ok {
-			sp = p
-		} else if de != nil {
-			sp = de
-		} else if un := n.Unwrap(); un != nil {
-			if p, ok := un.(styleProvider); ok {
-				sp = p
-			}
+	if sp == nil && de == nil {
+		if parent != nil {
+			return parent
 		}
-
-		if sp == nil {
-			// Fallback for nodes that don't provide styles (e.g. text nodes if
-			// Resolve was called on them directly, though ResolveTree handles it).
-			if parent != nil {
-				return parent
-			}
-			return r.defaults
-		}
+		return r.defaults
 	}
 
 	// Cache hit: no dirty flag and same parent pointer → return cached result.
@@ -149,10 +128,11 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 
 	// Layer 2: element-type defaults (applied before inheritance so that
 	// parent colours can still override a Span's display default).
-	if isEl {
-		c = el.DefaultStyle().Apply(c)
-	} else {
-		c = sp.DefaultStyle().Apply(c)
+	var conditionalDefaults bool
+	if sp != nil {
+		defaults := sp.DefaultStyle()
+		conditionalDefaults = defaults.HasPseudoRules()
+		c = defaults.Apply(c)
 	}
 
 	// Layer 3: overlay inheritable fields from parent (mirrors Inheritable()).
@@ -177,10 +157,11 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 
 	// Layer 4: element's own author-set style — Optional fields only when IsSet.
 	var authorStyle style.Style
-	if isEl {
-		authorStyle = el.RawStyle()
-	} else {
+	if sp != nil {
 		authorStyle = sp.RawStyle()
+	}
+	if de != nil {
+		de.SetConditionalStyle(conditionalDefaults || authorStyle.HasPseudoRules() || authorStyle.HasMediaRules())
 	}
 	if authorStyle.HasMediaRules() {
 		var ctx style.MediaContext
@@ -195,7 +176,7 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 		authorStyle = authorStyle.EvaluateMediaContext(ctx)
 	}
 	if authorStyle.HasPseudoRules() {
-		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, el, de))
+		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, de))
 	}
 	c = authorStyle.Apply(c)
 
@@ -203,9 +184,7 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 	// override. Only applied when the element has intrinsic properties set
 	// (sparse: most elements return an empty style.S() and Apply is a no-op).
 	var intrinsic style.Style
-	if isEl {
-		intrinsic = el.IntrinsicStyle()
-	} else {
+	if sp != nil {
 		intrinsic = sp.IntrinsicStyle()
 	}
 	c = intrinsic.Apply(c)
@@ -238,17 +217,10 @@ func (r *Resolver) Resolve(ro render.Object, parent *style.Computed) *style.Comp
 // the next Resolve call regardless of the DirtyStyle flag.
 func (r *Resolver) Invalidate(n dom.Node) { delete(r.cache, n) }
 
-func computePseudoState(n dom.Node, el *internaldom.Element, de internaldom.DirtyElement) style.PseudoState {
+func computePseudoState(n dom.Node, de internaldom.DirtyElement) style.PseudoState {
 	var ps style.PseudoState
 
-	if el != nil {
-		if el.IsHovered() {
-			ps |= style.PseudoHover
-		}
-		if el.IsActive() {
-			ps |= style.PseudoActive
-		}
-	} else if de != nil {
+	if de != nil {
 		if de.IsHovered() {
 			ps |= style.PseudoHover
 		}

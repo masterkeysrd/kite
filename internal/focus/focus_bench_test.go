@@ -1,9 +1,9 @@
 package focus_test
 
 import (
+	"github.com/masterkeysrd/kite/event"
 	"testing"
 
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/focus"
 )
 

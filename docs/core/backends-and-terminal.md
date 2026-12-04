@@ -80,7 +80,7 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 ## Services on the document
 
-Use `doc.Terminal()` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
+Use `terminal.FromDocument(doc)` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
 
 | Method (`terminal.Terminal`) | Service |
 | --- | --- |

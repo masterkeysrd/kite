@@ -44,8 +44,8 @@ func (domHost) ParentOf(n HostNode) HostNode { return n.(dom.Node).Parent() }
 func (domHost) NextSiblingOf(n HostNode) HostNode { return n.(dom.Node).NextSibling() }
 
 func (h domHost) scheduler() terminal.Scheduler {
-	if doc := h.document(); doc != nil && doc.Terminal() != nil {
-		return doc.Terminal().Scheduler()
+	if doc := h.document(); doc != nil && terminal.FromDocument(doc) != nil {
+		return terminal.FromDocument(doc).Scheduler()
 	}
 	return nil
 }

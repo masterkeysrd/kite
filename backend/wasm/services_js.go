@@ -9,7 +9,6 @@ import (
 	"syscall/js"
 
 	"github.com/masterkeysrd/kite/backend"
-	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -36,7 +35,7 @@ func (c *clipboard) Request(mime string) {
 	value := c.data[mime]
 	c.mu.Unlock()
 
-	c.post(&backend.RawClipboardEvent{Content: value, Selection: event.SystemClipboard})
+	c.post(&backend.RawClipboardEvent{Content: value, Selection: backend.SystemClipboard})
 }
 
 func browserScheme(query js.Value) style.ColorScheme {

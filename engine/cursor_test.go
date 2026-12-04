@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 	"github.com/masterkeysrd/kite/testenv"
 )
 
@@ -111,8 +112,8 @@ func TestCursorPrecedence(t *testing.T) {
 	}
 
 	check(3, 0, backend.CursorBar)
-	cursor := env.Document().Terminal().Cursor()
-	env.Document().Terminal().Scheduler().QueueMicrotask(func() {
+	cursor := terminal.FromDocument(env.Document()).Cursor()
+	terminal.FromDocument(env.Document()).Scheduler().QueueMicrotask(func() {
 		cursor.SetPosition(15, 2)
 		cursor.SetShape(style.CursorUnderline)
 	})

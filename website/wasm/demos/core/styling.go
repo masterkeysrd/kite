@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/terminal"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -136,7 +137,7 @@ func simulateColorScheme(el dom.Element, scheme style.ColorScheme) {
 	if doc == nil {
 		return
 	}
-	term := doc.Terminal()
+	term := terminal.FromDocument(doc)
 	if term == nil {
 		return
 	}

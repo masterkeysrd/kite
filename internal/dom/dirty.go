@@ -2,7 +2,6 @@ package dom
 
 import (
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // DirtyNode defines the internal interface for tracking structural and
@@ -33,14 +32,11 @@ type DirtyElement interface {
 	IsDirtyStyle() bool
 	ClearDirtyStyle()
 
+	SetConditionalStyle(bool)
 	IsHovered() bool
 	SetHovered(bool)
 	IsActive() bool
 	SetActive(bool)
-
-	RawStyle() style.Style
-	DefaultStyle() style.Style
-	IntrinsicStyle() style.Style
 }
 
 // AsDirty returns the internal DirtyNode interface for the given node.

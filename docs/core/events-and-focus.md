@@ -96,10 +96,10 @@ doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
 })
 ```
 
-To use the host OS clipboard instead of the default OSC 52 terminal clipboard, configure the engine with `kite.WithClipboard(clipboard.New())` from `extras/clipboard`. Access the provider via `doc.Terminal().Clipboard()`, whose methods return `*promise.Promise[T]`:
+To use the host OS clipboard instead of the default OSC 52 terminal clipboard, configure the engine with `kite.WithClipboard(clipboard.New())` from `extras/clipboard`. Access the provider via `terminal.FromDocument(doc).Clipboard()`, whose methods return `*promise.Promise[T]`:
 
 ```go
-cb := doc.Terminal().Clipboard()
+cb := terminal.FromDocument(doc).Clipboard()
 
 // Copy plain text asynchronously, or store a custom MIME payload.
 cb.WriteText(doc.Selection().String()).Catch(logClipboardError)
