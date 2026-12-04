@@ -7,7 +7,7 @@ Set Padding 20
 Set Theme "Catppuccin Mocha"
 
 Hide
-Type "go run ./examples/kitex_demo"
+Type "go run ./examples/term/kitex_demo"
 Enter
 Sleep 1.5s
 Show

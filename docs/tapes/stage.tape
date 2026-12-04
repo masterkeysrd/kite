@@ -7,7 +7,7 @@ Set Padding 20
 Set Theme "Catppuccin Mocha"
 
 Hide
-Type "go run ./examples/stage"
+Type "go run ./examples/term/stage"
 Enter
 Sleep 1.5s
 Show

@@ -36,7 +36,7 @@ go test -timeout 30s ./tests/regressions -run '^TestExampleFlexGolden$' -update
 go test -timeout 30s ./tests/regressions -run '^TestExampleFlexGolden$'
 ```
 
-Inspect the snapshot diff before including it. For interactive debugging without writing logs over the TUI, run `KITE_LOG_FILE=/tmp/kite.log KITE_LOG_LEVEL=debug go run ./examples/stage`.
+Inspect the snapshot diff before including it. For interactive debugging without writing logs over the TUI, run `KITE_LOG_FILE=/tmp/kite.log KITE_LOG_LEVEL=debug go run ./examples/term/stage`.
 
 ## Performance changes
 

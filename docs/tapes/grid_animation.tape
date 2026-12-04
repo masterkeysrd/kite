@@ -7,7 +7,7 @@ Set Padding 20
 Set Theme "Catppuccin Mocha"
 
 Hide
-Type "go run ./examples/grid_animation"
+Type "go run ./examples/term/grid_animation"
 Enter
 Sleep 1.5s
 Show

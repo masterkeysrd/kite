@@ -588,7 +588,7 @@ await verify('stage', async (d, expect) => {
   assert(!d.contains('Submitted:'))
 })
 
-// Curated examples compiled from examples/*/main.go
+// Curated examples compiled from examples/term/*/main.go
 {
   const btn = mountTerminal('example-button')
   try {

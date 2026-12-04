@@ -1,14 +1,13 @@
 # 🚀 Kite Examples
 
-This directory contains a collection of examples demonstrating various features and components of the Kite terminal UI framework.
+Explore the [terminal examples](term/) and [desktop examples](desktop/).
 
 ## 🏃 Running Examples
 
-To run an example, navigate to its directory and use `go run`:
+Run a terminal example from the repository root:
 
 ```bash
-cd examples/button
-go run main.go
+go run ./examples/term/button
 ```
 
 ## 📋 Available Examples
@@ -34,34 +33,34 @@ go run ./examples/desktop/dashboard -out preview.svg
 | [Station overview](desktop/dashboard/) | `go run ./examples/desktop/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
 
 ### Core Components
-- **[button](button/)**: Basic and styled buttons with click handlers.
-- **[input](input/)**: Single-line text input fields.
-- **[textarea](textarea/)**: Multi-line text areas with scrolling and selection.
-- **[checkbox_radio](checkbox_radio/)**: Interactive checkboxes and radio buttons.
-- **[select](select/)**: Dropdown-style selection menus.
-- **[list](list/)**: Vertical list layouts.
-- **[table](table/)**: Data tables with borders and alignment.
+- **[button](term/button/)**: Basic and styled buttons with click handlers.
+- **[input](term/input/)**: Single-line text input fields.
+- **[textarea](term/textarea/)**: Multi-line text areas with scrolling and selection.
+- **[checkbox_radio](term/checkbox_radio/)**: Interactive checkboxes and radio buttons.
+- **[select](term/select/)**: Dropdown-style selection menus.
+- **[list](term/list/)**: Vertical list layouts.
+- **[table](term/table/)**: Data tables with borders and alignment.
 
 ### Layouts
-- **[flex](flex/)**: Demonstrates the Flexbox layout engine (rows, columns, alignment).
-- **[grid](grid/)**: Demonstrates the CSS-style Grid layout engine.
+- **[flex](term/flex/)**: Demonstrates the Flexbox layout engine (rows, columns, alignment).
+- **[grid](term/grid/)**: Demonstrates the CSS-style Grid layout engine.
 
 ### Advanced Features
-- **[animation](animation/)**: Property interpolation and easing.
-- **[grid_animation](grid_animation/)**: Animated grid layouts.
-- **[overlay](overlay/)**: Using the Top Layer Overlay API for tooltips and floating elements.
-- **[dialog](dialog/)**: Modal dialogs with focus management.
-- **[spatial_navigation](spatial_navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow key pad overlay.
-- **[clipboard](clipboard/)**: Integration with the system clipboard.
-- **[app1](app1/)**: A comprehensive application example combining multiple components.
+- **[animation](term/animation/)**: Property interpolation and easing.
+- **[grid_animation](term/grid_animation/)**: Animated grid layouts.
+- **[overlay](term/overlay/)**: Using the Top Layer Overlay API for tooltips and floating elements.
+- **[dialog](term/dialog/)**: Modal dialogs with focus management.
+- **[spatial_navigation](term/spatial_navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow key pad overlay.
+- **[clipboard](term/clipboard/)**: Integration with the system clipboard.
+- **[app1](term/app1/)**: A comprehensive application example combining multiple components.
 
 ### ⚛️ Kitex (Reactive) & Extras
-- **[kitex_demo](kitex_demo/)**: demonstrates the VDOM reconciler, functional components, and hooks (`UseState`).
-- **[kitex_ref_demo](kitex_ref_demo/)**: demonstrates using `UseRef` and `CreateRef` within functional components.
-- **[kitex_hooks](kitex_hooks/)**: demonstrates terminal-specific hooks (`UseFocus` and `UseKeyboard`).
-- **[kitex_autocomplete_demo](kitex_autocomplete_demo/)**: demonstrates an input-driven autocomplete menu opened with `Ctrl+Space`.
-- **[form_demo](form_demo/)**: demonstrates form elements (Inputs, Checkbox, RadioGroup, Select) and VDOM submission handler via `term.Form`.
-- **[trail_demo](trail_demo/)**: demonstrates Ink-like inline CLI apps with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
+- **[kitex_demo](term/kitex_demo/)**: demonstrates the VDOM reconciler, functional components, and hooks (`UseState`).
+- **[kitex_ref_demo](term/kitex_ref_demo/)**: demonstrates using `UseRef` and `CreateRef` within functional components.
+- **[kitex_hooks](term/kitex_hooks/)**: demonstrates terminal-specific hooks (`UseFocus` and `UseKeyboard`).
+- **[kitex_autocomplete_demo](term/kitex_autocomplete_demo/)**: demonstrates an input-driven autocomplete menu opened with `Ctrl+Space`.
+- **[form_demo](term/form_demo/)**: demonstrates form elements (Inputs, Checkbox, RadioGroup, Select) and VDOM submission handler via `term.Form`.
+- **[trail_demo](term/trail_demo/)**: demonstrates Ink-like inline CLI apps with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
 
 
 ---

@@ -169,7 +169,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Overlay configuration, render object, and positioning** | `term/element/overlay.go`, `internal/term/engine/engine.go`, `internal/term/engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
 | **Modal Dialogs** | `term/element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `core/log/logger.go` |
-| **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
+| **Shared example logging, exit bindings & shortcut bars** | `examples/term/demoutil/demoutil.go` |
 | **Frame loop and delegated frame runners** | `internal/engine/frameloop/doc.go`, `internal/engine/frameloop/loop.go`, `internal/engine/frameloop/loop_test.go`, `internal/term/engine/engine.go` |
 | **Layout frame runner and TUI presenter** | `internal/engine/doc.go`, `internal/engine/pipeline.go`, `internal/engine/sync.go`, `internal/term/engine/pipeline.go`, `internal/term/engine/pipeline_test.go` |
 | **Shared frame tracing** | `internal/trace/doc.go`, `internal/trace/trace.go`, `internal/trace/trace_test.go` |

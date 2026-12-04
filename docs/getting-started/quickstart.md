@@ -25,7 +25,7 @@ import (
 
     "github.com/masterkeysrd/kite/term"
     "github.com/masterkeysrd/kite/term/backend/uv"
-    "github.com/masterkeysrd/kite/examples/demoutil"
+    "github.com/masterkeysrd/kite/examples/term/demoutil"
     "github.com/masterkeysrd/kite/kitex"
 )
 
@@ -74,7 +74,7 @@ import (
     "github.com/masterkeysrd/kite/term"
     "github.com/masterkeysrd/kite/term/backend/uv"
     "github.com/masterkeysrd/kite/term/element"
-    "github.com/masterkeysrd/kite/examples/demoutil"
+    "github.com/masterkeysrd/kite/examples/term/demoutil"
 )
 
 func main() {

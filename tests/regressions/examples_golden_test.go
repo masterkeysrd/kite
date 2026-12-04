@@ -15,7 +15,7 @@ import (
 func TestExampleApp1Golden(t *testing.T) {
 	env := termtest.New(t, 80, 50)
 
-	// Replicate root from examples/app1/main.go
+	// Replicate root from examples/term/app1/main.go
 	flexItems := make([]any, 0, 6)
 	for i := 1; i <= 6; i++ {
 		item := element.Box(fmt.Sprintf("Flex Item %d", i)).Style(style.S().Width(style.Cells(12)).Height(style.Cells(3)).Background(color.RGBA{R: uint8(40 * i), G: 100, B: 150, A: 255}).Border(style.SingleBorder()).Flex(1, 1, style.Cells(10)))
