@@ -4,11 +4,16 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
+
+	"github.com/masterkeysrd/kite/animation"
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
@@ -18,6 +23,8 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/key"
+	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
@@ -93,6 +100,244 @@ func newTestEngineWithCaps(t *testing.T, caps backend.Caps) (*engine.Engine, *mo
 // ---------------------------------------------------------------------------
 // Phase-gate tests
 // ---------------------------------------------------------------------------
+
+type fakeMultiMIMEClipboard struct {
+	items map[string][]byte
+}
+
+var _ terminal.Clipboard = (*fakeMultiMIMEClipboard)(nil)
+
+func (f *fakeMultiMIMEClipboard) ReadText() *promise.Promise[string] {
+	return promise.Resolved(string(f.items["text/plain"]))
+}
+
+func (f *fakeMultiMIMEClipboard) WriteText(text string) *promise.Promise[struct{}] {
+	f.items["text/plain"] = []byte(text)
+	return promise.Resolved(struct{}{})
+}
+
+func (f *fakeMultiMIMEClipboard) ListFormats() *promise.Promise[[]string] {
+	var out []string
+	for k := range f.items {
+		out = append(out, k)
+	}
+	return promise.Resolved(out)
+}
+
+func (f *fakeMultiMIMEClipboard) Read(mime string) *promise.Promise[[]byte] {
+	return promise.Resolved(f.items[mime])
+}
+
+func (f *fakeMultiMIMEClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
+	f.items[mime] = append([]byte(nil), data...)
+	return promise.Resolved(struct{}{})
+}
+
+func newTestPasteEngine(t *testing.T, cb terminal.Clipboard) (*engine.Engine, *element.TextAreaElement) {
+	t.Helper()
+	b := mock.New(80, 24)
+	eng := engine.New(b, engine.Options{Clipboard: cb})
+	t.Cleanup(eng.Stop)
+
+	doc := eng.Document()
+	if got := terminal.FromDocument(doc).Clipboard(); got != cb {
+		t.Fatalf("document clipboard = %T, want configured provider %T", got, cb)
+	}
+
+	ta := element.TextArea("")
+	doc.AppendChild(ta)
+	ta.Focus()
+	return eng, ta
+}
+
+func TestTextAreaPasteAndCopyUseConfiguredClipboard(t *testing.T) {
+	cb := &fakeMultiMIMEClipboard{
+		items: map[string][]byte{"text/plain": []byte("clipboard text")},
+	}
+	eng, ta := newTestPasteEngine(t, cb)
+
+	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
+	eng.Frame()
+
+	if got := ta.Value(); got != "clipboard text" {
+		t.Fatalf("textarea after paste = %q, want clipboard text", got)
+	}
+
+	ta.SetSelectionRange(0, len("clip"))
+	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'c', Mod: key.ModCtrl}})
+	eng.Frame()
+
+	if got := string(cb.items["text/plain"]); got != "clip" {
+		t.Fatalf("clipboard after copy = %q, want selected text %q", got, "clip")
+	}
+}
+
+func TestEngine_KeyDownPreventDefaultCancelsPaste(t *testing.T) {
+	cb := &fakeMultiMIMEClipboard{
+		items: map[string][]byte{"text/plain": []byte("should not paste")},
+	}
+	eng, ta := newTestPasteEngine(t, cb)
+
+	pasteCount := 0
+	ta.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		e.PreventDefault()
+	})
+	ta.AddEventListener(event.EventPaste, func(e event.Event) {
+		pasteCount++
+	})
+
+	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
+	eng.Frame()
+
+	if pasteCount != 0 {
+		t.Fatalf("paste listener fired %d times, want 0", pasteCount)
+	}
+	if got := ta.Value(); got != "" {
+		t.Fatalf("textarea Value() = %q, want empty", got)
+	}
+}
+
+func TestEngine_CtrlV_PreloadsMultiMIME_AndPreventDefaultCancelsText(t *testing.T) {
+	cb := &fakeMultiMIMEClipboard{
+		items: map[string][]byte{
+			"image/png":  {0x89, 'P', 'N', 'G'},
+			"text/plain": []byte("screenshot.png"),
+		},
+	}
+	eng, ta := newTestPasteEngine(t, cb)
+
+	var gotImage []byte
+	var gotText string
+	ta.AddEventListener(event.EventPaste, func(e event.Event) {
+		ce, ok := e.(*event.ClipboardEvent)
+		if !ok {
+			return
+		}
+		gotImage = ce.Items["image/png"]
+		gotText = ce.Text()
+		if len(gotImage) > 0 {
+			ce.PreventDefault()
+		}
+	})
+
+	eng.ProcessRawEvent(&backend.RawKeyEvent{Key: key.Key{Code: 'v', Mod: key.ModCtrl}})
+	eng.Frame()
+
+	if string(gotImage) != "\x89PNG" {
+		t.Fatalf("got image/png = %q, want PNG header", gotImage)
+	}
+	if gotText != "screenshot.png" {
+		t.Fatalf("got text/plain = %q, want %q", gotText, "screenshot.png")
+	}
+	if got := ta.Value(); got != "" {
+		t.Fatalf("textarea Value() = %q, want empty because PreventDefault was called", got)
+	}
+}
+
+func TestEngine_BracketedPaste_EnrichesMultiMIME_AndPreventDefaultCancelsText(t *testing.T) {
+	cb := &fakeMultiMIMEClipboard{
+		items: map[string][]byte{
+			"image/png":  {0x89, 'P', 'N', 'G'},
+			"text/plain": []byte("screenshot.png"),
+		},
+	}
+	eng, ta := newTestPasteEngine(t, cb)
+
+	var gotImage []byte
+	var gotText string
+	ta.AddEventListener(event.EventPaste, func(e event.Event) {
+		ce, ok := e.(*event.ClipboardEvent)
+		if !ok {
+			return
+		}
+		gotImage = ce.Items["image/png"]
+		gotText = ce.Text()
+		if len(gotImage) > 0 {
+			ce.PreventDefault()
+		}
+	})
+
+	eng.ProcessRawEvent(&backend.RawBracketedPaste{Text: "screenshot.png"})
+	eng.Frame()
+
+	if string(gotImage) != "\x89PNG" {
+		t.Fatalf("got image/png = %q, want PNG header", gotImage)
+	}
+	if gotText != "screenshot.png" {
+		t.Fatalf("got text/plain = %q, want %q", gotText, "screenshot.png")
+	}
+	if got := ta.Value(); got != "" {
+		t.Fatalf("textarea Value() = %q, want empty because PreventDefault was called", got)
+	}
+}
+
+func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
+	b := mock.New(80, 24)
+	e := engine.New(b, engine.Options{})
+	defer e.Stop()
+
+	count := 0
+	div := element.NewBox(e.Document()).
+		Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	div.AddEventListener(event.EventMouseMove, func(ev event.Event) {
+		count++
+	})
+	e.Document().AppendChild(div)
+
+	// We need to trigger layout so hit testing works.
+	e.Frame()
+
+	// Push multiple mouse moves into the buffer.
+	for _, raw := range []backend.RawEvent{
+		&backend.RawMouseEvent{X: 1, Y: 1, Move: true},
+		&backend.RawMouseEvent{X: 2, Y: 2, Move: true},
+		&backend.RawMouseEvent{X: 3, Y: 3, Move: true},
+	} {
+		b.PostEvent(raw)
+	}
+	e.DrainBatchForTest(<-b.Events(), <-b.Events(), <-b.Events())
+
+	if count != 1 {
+		t.Errorf("expected 1 mousemove event, got %d", count)
+	}
+}
+
+func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
+	b := mock.New(80, 24)
+	e := engine.New(b, engine.Options{})
+	defer e.Stop()
+
+	var lastDeltaY int
+	count := 0
+	div := element.NewBox(e.Document()).
+		Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	div.AddEventListener(event.EventWheel, func(ev event.Event) {
+		we := ev.(*event.WheelEvent)
+		lastDeltaY = int(we.DeltaY)
+		count++
+	})
+	e.Document().AppendChild(div)
+
+	// Layout.
+	e.Frame()
+
+	// Push multiple wheel events.
+	for _, raw := range []backend.RawEvent{
+		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 1},
+		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 2},
+		&backend.RawMouseEvent{X: 1, Y: 1, DeltaY: 3},
+	} {
+		b.PostEvent(raw)
+	}
+	e.DrainBatchForTest(<-b.Events(), <-b.Events(), <-b.Events())
+
+	if count != 1 {
+		t.Errorf("expected 1 wheel event, got %d", count)
+	}
+	if lastDeltaY != 6 {
+		t.Errorf("expected deltaY 6, got %d", lastDeltaY)
+	}
+}
 
 func TestEngineColorSchemeEvents(t *testing.T) {
 	e, b := newTestEngineWithCaps(t, backend.Caps{ColorScheme: style.ColorSchemeDark})
@@ -175,6 +420,125 @@ func TestEngine_Frame_RunsAllPhases_WhenAllDirty(t *testing.T) {
 	if root.Flags()&render.DirtyLayout != 0 {
 		t.Error("layout engine did not clear DirtyLayout")
 	}
+}
+
+func TestRequestAnimationFrame(t *testing.T) {
+	start := time.Unix(100, 0)
+	clk := newFakeClock(start)
+	e, _ := newTestEngine(t, engine.Options{Clock: clk})
+	defer e.Stop()
+
+	var calls []int
+	var cancel func()
+	e.RequestAnimationFrame(func(now time.Time) {
+		if !now.Equal(start) {
+			t.Fatalf("first timestamp = %v, want %v", now, start)
+		}
+		clk.Advance(time.Second)
+		calls = append(calls, 1)
+		cancel()
+		e.RequestAnimationFrame(func(time.Time) { calls = append(calls, 3) })
+	})
+	cancel = e.RequestAnimationFrame(func(time.Time) { t.Fatal("cancelled during frame") })
+	e.RequestAnimationFrame(func(now time.Time) {
+		if !now.Equal(start) {
+			t.Fatalf("second timestamp = %v, want same frame time %v", now, start)
+		}
+		calls = append(calls, 2)
+	})
+	e.RequestAnimationFrame(func(time.Time) { t.Fatal("cancelled before frame") })()
+
+	e.Frame()
+	if !slices.Equal(calls, []int{1, 2}) {
+		t.Fatalf("first frame calls = %v, want [1 2]", calls)
+	}
+	e.Frame()
+	if !slices.Equal(calls, []int{1, 2, 3}) {
+		t.Fatalf("second frame calls = %v, want [1 2 3]", calls)
+	}
+	e.OnFrameRendered(func() { t.Error("rendered with no remaining callbacks") })
+	e.Frame()
+
+	e.RequestAnimationFrame(func(time.Time) { t.Fatal("queued callback ran after stop") })
+	e.Stop()
+	e.RequestAnimationFrame(func(time.Time) { t.Fatal("accepted callback after stop") })
+	e.Frame()
+}
+
+func TestConcurrentFrameRequests(t *testing.T) {
+	e, _ := newTestEngine(t)
+	defer e.Stop()
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				e.RequestAnimationFrame(func(time.Time) {})()
+			}
+		})
+	}
+	e.Frame()
+	wg.Wait()
+	e.Frame()
+}
+
+func TestFrameTween(t *testing.T) {
+	clk := newFakeClock(time.Unix(100, 0))
+	e, _ := newTestEngine(t, engine.Options{Clock: clk})
+	defer e.Stop()
+
+	var values []int
+	tween := animation.Int(0, 100, time.Second, func(v int) {
+		values = append(values, v)
+	}).Ease(animation.Linear)
+	p := animation.Play(e, tween)
+	for range 3 {
+		e.Frame()
+		clk.Advance(time.Second / 2)
+	}
+	if !p.IsDone() {
+		t.Fatal("tween did not finish")
+	}
+	e.OnFrameRendered(func() { t.Error("rendered another frame after tween finished") })
+	e.Frame()
+	if !slices.Equal(values, []int{0, 50, 100}) {
+		t.Fatalf("tween values = %v, want [0 50 100]", values)
+	}
+}
+
+func TestCancelledRAFSkipsFrameAndReleasesCallback(t *testing.T) {
+	e, _ := newTestEngine(t)
+	defer e.Stop()
+	e.Frame()
+	e.OnFrameRendered(func() { t.Error("rendered after cancelling the only callback") })
+
+	queue := func() (weak.Pointer[[64]byte], func()) {
+		payload := new([64]byte)
+		cancel := e.RequestAnimationFrame(func(time.Time) {
+			t.Fatalf("released callback ran: %v", payload)
+		})
+		return weak.Make(payload), cancel
+	}
+	assertReleased := func(ptr weak.Pointer[[64]byte]) {
+		t.Helper()
+		for range 4 {
+			runtime.GC()
+			if ptr.Value() == nil {
+				return
+			}
+		}
+		t.Fatal("engine retained callback payload")
+	}
+
+	cancelled, cancel := queue()
+	cancel()
+	e.Frame()
+	assertReleased(cancelled)
+
+	stopped, _ := queue()
+	e.Stop()
+	assertReleased(stopped)
+	runtime.KeepAlive(e)
 }
 
 // TestEngine_PhaseGate_StyleOnly verifies that only the style phase runs when
@@ -1198,5 +1562,249 @@ func TestEngine_InlineMode_OverflowClampsAndBottomAnchors(t *testing.T) {
 	}
 	if b.Cursor.Y != 18 {
 		t.Errorf("expected hardware cursor Y = 18, got %d", b.Cursor.Y)
+	}
+}
+
+func BenchmarkPipeline_Standard(b *testing.B) {
+	mockBackend := mock.New(80, 24)
+	e := engine.New(mockBackend, engine.Options{})
+	for b.Loop() {
+		e.Frame()
+	}
+}
+
+func BenchmarkPipeline_Profiling(b *testing.B) {
+	mockBackend := mock.New(80, 24)
+	e := engine.New(mockBackend, engine.Options{Profiler: true})
+	for b.Loop() {
+		e.Frame()
+	}
+}
+
+func BenchmarkEngine_RealisticApp_1000Nodes(b *testing.B) {
+	mockBackend := mock.New(120, 40)
+	e := engine.New(mockBackend, engine.Options{})
+
+	doc := e.Document()
+
+	// Header (1 box, 1 text)
+	header := element.NewBox(doc)
+	header.Style(style.S().
+		Width(style.Percent(100)).
+		Height(style.Cells(3)).
+		Background(color.RGBA{R: 20, G: 20, B: 20, A: 255}).
+		Border(style.SingleBorder()))
+	headerText := doc.CreateTextNode("Dashboard Header", nil)
+	header.AppendChild(headerText)
+
+	// Main content container
+	main := element.NewBox(doc)
+	main.Style(style.S().
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow))
+
+	// Sidebar (1 sidebar, 10 list boxes, 10 text nodes)
+	sidebar := element.NewBox(doc)
+	sidebar.Style(style.S().
+		Width(style.Cells(25)).
+		Height(style.Percent(100)).
+		Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}))
+	for i := range 10 {
+		item := element.NewBox(doc)
+		item.Style(style.S().
+			Padding(0, 1).
+			Border(style.SingleBorder()))
+		item.AppendChild(doc.CreateTextNode(fmt.Sprintf("Sidebar Link %d", i), nil))
+		sidebar.AppendChild(item)
+	}
+
+	// Content Area
+	content := element.NewBox(doc)
+	content.Style(style.S().
+		Flex(1, 1, style.Cells(0)).
+		Height(style.Percent(100)).
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Overflow(style.OverflowAuto))
+
+	// Add 240 row items.
+	// Each row has a container, titleBox (with dynamic text), badge (with text) = 5 nodes per row.
+	// Total content nodes: 240 * 5 = 1200 nodes.
+	var dynamicTextNodes []dom.TextNode
+	for i := range 240 {
+		row := element.NewBox(doc)
+		row.Style(style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			Padding(0, 1).
+			Border(style.SingleBorder()))
+
+		titleBox := element.NewBox(doc)
+		titleBox.Style(style.S().Width(style.Percent(50)))
+		txt := doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil)
+		titleBox.AppendChild(txt)
+		dynamicTextNodes = append(dynamicTextNodes, txt)
+
+		badge := element.NewBox(doc)
+		badge.Style(style.S().
+			Background(color.RGBA{R: 100, G: 200, B: 100, A: 255}).
+			Padding(0, 1))
+		badge.AppendChild(doc.CreateTextNode("ACTIVE", nil))
+
+		row.AppendChild(titleBox)
+		row.AppendChild(badge)
+		content.AppendChild(row)
+	}
+
+	main.AppendChild(sidebar)
+	main.AppendChild(content)
+
+	root := element.Box(header, main)
+	root.Style(style.S().
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn))
+
+	e.Mount(root)
+	e.Frame() // Initial sync, style, layout, paint
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		// Mutate a text node to trigger dirty state and full re-render
+		targetIdx := i % len(dynamicTextNodes)
+		dynamicTextNodes[targetIdx].SetData(fmt.Sprintf("Updated Title #%d (run %d)", targetIdx, i))
+
+		// Execute full pipeline frame
+		e.Frame()
+	}
+}
+
+func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
+	mockBackend := mock.New(120, 40)
+	e := engine.New(mockBackend, engine.Options{})
+
+	doc := e.Document()
+
+	// Content Area
+	content := element.NewBox(doc)
+	content.Style(style.S().
+		Width(style.Percent(100)).
+		Height(style.Percent(100)).
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Overflow(style.OverflowAuto))
+
+	// Add 200 row items to get around 1000 nodes total.
+	for i := range 200 {
+		row := element.NewBox(doc)
+		row.Style(style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			Padding(0, 1).
+			Border(style.SingleBorder()))
+
+		titleBox := element.NewBox(doc)
+		titleBox.Style(style.S().Width(style.Percent(50)))
+		txt := doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil)
+		titleBox.AppendChild(txt)
+
+		badge := element.NewBox(doc)
+		badge.Style(style.S().
+			Background(color.RGBA{R: 100, G: 200, B: 100, A: 255}).
+			Padding(0, 1))
+		badge.AppendChild(doc.CreateTextNode("ACTIVE", nil))
+
+		row.AppendChild(titleBox)
+		row.AppendChild(badge)
+		content.AppendChild(row)
+	}
+
+	e.Mount(content)
+	e.Frame() // Initial sync, style, layout, paint
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		// Change scroll to trigger a scroll update
+		content.ScrollTo(0, float32(i%100))
+
+		// Execute pipeline frame
+		e.Frame()
+	}
+}
+
+func BenchmarkEngine_HitTest_TextArea(b *testing.B) {
+	be := mock.New(80, 24)
+	e := engine.New(be, engine.Options{})
+	defer e.Stop()
+
+	// 500 lines.
+	var sb strings.Builder
+	for range 500 {
+		sb.WriteString("This is a reasonably long line of text for testing hit testing performance\n")
+	}
+	txa := element.NewTextArea(e.Document(), sb.String())
+	e.Document().AppendChild(txa)
+	e.Frame() // Layout
+
+	for b.Loop() {
+		// Hit test at the very last line to force walking all fragments if the implementation is linear.
+		e.HitTest(10, 20)
+	}
+}
+
+func BenchmarkEngine_ScrollBurst_Coalesced(b *testing.B) {
+	be := mock.New(80, 24)
+	e := engine.New(be, engine.Options{})
+	defer e.Stop()
+
+	var sb strings.Builder
+	for range 1000 {
+		sb.WriteString("Line content\n")
+	}
+	txa := element.NewTextArea(e.Document(), sb.String())
+	e.Document().AppendChild(txa)
+	e.Frame() // Initial layout
+
+	batch := make([]backend.RawEvent, 500)
+	for b.Loop() {
+		// Simulate 500 wheel ticks arriving before the 8ms ticker fires.
+		for i := range batch {
+			me := backend.AcquireRawMouseEvent()
+			me.X = 10
+			me.Y = 10
+			me.DeltaY = 1
+			batch[i] = me
+		}
+		e.DrainBatchForTest(batch...) // Coalesces 500 events into 1
+		e.Frame()                     // Process the 1 coalesced event
+	}
+}
+
+func BenchmarkEngine_ScrollBurst_NonCoalesced(b *testing.B) {
+	be := mock.New(80, 24)
+	e := engine.New(be, engine.Options{})
+	defer e.Stop()
+
+	var sb strings.Builder
+	for range 1000 {
+		sb.WriteString("Line content\n")
+	}
+	txa := element.NewTextArea(e.Document(), sb.String())
+	e.Document().AppendChild(txa)
+	e.Frame() // Initial layout
+
+	for b.Loop() {
+		// Simulate 500 wheel ticks, each triggering a frame (no coalescing).
+		for range 500 {
+			me := backend.AcquireRawMouseEvent()
+			me.X = 10
+			me.Y = 10
+			me.DeltaY = 1
+			e.DrainBatchForTest(me)
+			e.Frame()
+		}
 	}
 }

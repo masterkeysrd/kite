@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
+	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/event"
@@ -26,6 +27,32 @@ func TestTextArea_PublicChildren_HidesUANode(t *testing.T) {
 	}
 	if count != 0 {
 		t.Errorf("ChildNodes count = %d, want 0", count)
+	}
+}
+
+func TestTextArea_PlaceholderVisibility(t *testing.T) {
+	txa := element.TextArea("").WithPlaceholder("Notes...")
+	root := dom.UARoot(txa)
+	if root == nil || root.FirstChild() == nil {
+		t.Fatal("expected UA root with a child")
+	}
+	container := root.FirstChild()
+	if first := container.FirstChild(); first == nil || first.NodeName() != "ua-placeholder" {
+		t.Fatal("expected placeholder in empty textarea")
+	}
+
+	txa.SetValue("line 1")
+	if first := container.FirstChild(); first != nil && first.NodeName() == "ua-placeholder" {
+		t.Error("placeholder should be removed when textarea is not empty")
+	}
+
+	txa.SetValue("")
+	placeholder, ok := container.FirstChild().(element.Element)
+	if !ok || placeholder.NodeName() != "ua-placeholder" {
+		t.Fatal("placeholder should reappear when textarea is cleared")
+	}
+	if got, _ := placeholder.DefaultStyle().DisplayOpt().Get(); got != style.DisplayInline {
+		t.Errorf("placeholder display = %v, want inline", got)
 	}
 }
 
