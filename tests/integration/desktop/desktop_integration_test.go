@@ -12,8 +12,12 @@ import (
 	"github.com/masterkeysrd/kite/desktop/element"
 	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/form"
+	"github.com/masterkeysrd/kite/internal/desktop/text"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
+	"golang.org/x/image/font/gofont/gomono"
 )
 
 type textClipboard struct{ text string }
@@ -63,6 +67,89 @@ func TestClipboardRoundTrip(t *testing.T) {
 	desktoptest.Expect(t, field).ToHaveValue("blue sky")
 }
 
+func TestPaintUsesSuppliedGlyphs(t *testing.T) {
+	fonts := desktop.NewFontRegistry()
+	env := desktoptest.New(t, 100, 60, desktop.WithFontRegistry(fonts))
+	c := style.DefaultStyle()
+	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
+	gid, ok := face.NominalGlyph('W')
+	if !ok {
+		t.Fatal("test font has no W")
+	}
+	line := &text.ShapedLine{AscentPx: 20, Glyphs: []text.PositionedGlyph{
+		{FontID: id, GlyphID: uint16(gid)},
+		{FontID: id, GlyphID: uint16(gid), X: 36},
+	}}
+	tree := render.NewRenderView()
+	tree.SetComputed(&c)
+	tree.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{
+		ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("i")}}, TextShape: line,
+	})
+	env.Engine.Present(nil, tree, false)
+	glyphs := env.LastScene().Glyphs
+	if len(glyphs) != 2 {
+		t.Fatalf("paint emitted %d glyphs; want the two supplied glyphs", len(glyphs))
+	}
+	if dx := glyphs[1].Bounds.Origin.X - glyphs[0].Bounds.Origin.X; dx != 36 || glyphs[0].Region != glyphs[1].Region {
+		t.Fatalf("supplied glyph positions or atlas reuse lost: %+v", glyphs)
+	}
+}
+
+func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
+	env := desktoptest.New(t, 160, 100)
+	label := func(value string, size float32, ink style.Color) kitex.Node {
+		s := style.S().WhiteSpace(style.WhiteSpacePre).FontSize(size).Color(ink)
+		return desktop.View(desktop.ViewProps{Style: s}, kitex.Text(value))
+	}
+	env.Render(label("W", 12, style.RGB(0, 0, 0)))
+	first := env.LastScene().Glyphs
+	if len(first) != 1 {
+		t.Fatalf("initial glyph count = %d; want 1", len(first))
+	}
+	env.Render(label("W\nW", 24, style.RGB(255, 0, 0)))
+	second := env.LastScene().Glyphs
+	if len(second) != 2 {
+		t.Fatalf("updated glyph count = %d; want 2", len(second))
+	}
+	if second[0].Bounds.Size.Height <= first[0].Bounds.Size.Height || second[0].Color.R != 1 || second[0].Color.G != 0 {
+		t.Fatalf("font size or color did not update: before %+v, after %+v", first[0], second[0])
+	}
+	if second[1].Bounds.Origin.Y <= second[0].Bounds.Origin.Y || second[1].Bounds.Origin.X != second[0].Bounds.Origin.X {
+		t.Fatalf("glyphs not on separate lines: %+v", second)
+	}
+}
+
+func TestColumnFlexWrappedTitleMovesNextRow(t *testing.T) {
+	env := desktoptest.New(t, 160, 240)
+	title := element.NewTextNode(env.Engine.Document(), "short")
+	first := element.View(title)
+	next := element.View("next")
+	column := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
+	env.Mount(element.View(element.View(first, next).Style(column.Width(style.Px(80)))).Style(column))
+	bounds := func(row *element.ViewElement) desktop.Rect {
+		t.Helper()
+		r, ok := row.GetBoundingClientRect()
+		if !ok || r.Size.Height <= 0 {
+			t.Fatalf("missing row bounds: %+v", r)
+		}
+		return r
+	}
+	initialFirst, initialNext := bounds(first), bounds(next)
+	for range 2 {
+		title.SetData("a longer title that must wrap over several lines")
+		env.Flush()
+		wrapped, moved := bounds(first), bounds(next)
+		if growth := wrapped.Size.Height - initialFirst.Size.Height; growth <= 0 || moved.Origin.Y-initialNext.Origin.Y != growth || moved.Size != initialNext.Size {
+			t.Fatalf("wrapped: first %+v → %+v, next %+v → %+v", initialFirst, wrapped, initialNext, moved)
+		}
+		title.SetData("short")
+		env.Flush()
+		if a, b := bounds(first), bounds(next); a != initialFirst || b != initialNext {
+			t.Fatalf("restored: first %+v, next %+v; want %+v, %+v", a, b, initialFirst, initialNext)
+		}
+	}
+}
+
 func TestTextInputPlaceholderInk(t *testing.T) {
 	env := desktoptest.New(t, 200, 60)
 	field := element.TextInput("").Placeholder("X").Style(style.S().Color(style.RGB(255, 0, 0)))
@@ -78,6 +165,34 @@ func TestTextInputPlaceholderInk(t *testing.T) {
 		red := ink.R == 1 && ink.G == 0 && ink.B == 0
 		if red != (v != "") {
 			t.Errorf("value %q: glyph ink = %+v; only entered text should inherit red", v, ink)
+		}
+	}
+}
+
+func TestLiveFontRegistration(t *testing.T) {
+	fonts := desktop.NewFontRegistry()
+	env := desktoptest.New(t, 240, 150, desktop.WithFontRegistry(fonts))
+	label := func() *element.ViewElement {
+		return element.View(element.Text("ii").Style(style.S().FontFamily("live")))
+	}
+	env.Mount(element.View(label(), element.Overlay(label())))
+	before := env.LastScene().Glyphs
+	if len(before) != 4 {
+		t.Fatalf("initial scene has %d glyphs, want 4", len(before))
+	}
+	if _, err := fonts.RegisterTTF("live", style.FontWeightNormal, false, gomono.TTF); err != nil {
+		t.Fatal(err)
+	}
+	env.Flush()
+	after := env.LastScene().Glyphs
+	if len(after) != 4 {
+		t.Fatalf("updated scene has %d glyphs, want 4", len(after))
+	}
+	for _, i := range []int{0, 2} {
+		oldAdvance := before[i+1].Bounds.Origin.X - before[i].Bounds.Origin.X
+		newAdvance := after[i+1].Bounds.Origin.X - after[i].Bounds.Origin.X
+		if before[i].Region == after[i].Region || newAdvance <= oldAdvance {
+			t.Errorf("run %d: atlas region %v -> %v, advance %g -> %g; want new, wider monospace glyph", i/2, before[i].Region, after[i].Region, oldAdvance, newAdvance)
 		}
 	}
 }

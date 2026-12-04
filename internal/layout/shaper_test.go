@@ -196,6 +196,140 @@ func (testCellShaper) ShapeRun(source string, _ layout.Node) layout.ShapedRun {
 
 var _ layout.TextShaper = testCellShaper{}
 
+type retainingShaper struct {
+	testCellShaper
+	calls int
+}
+
+var _ layout.TextShaper = (*retainingShaper)(nil)
+var _ layout.FragmentTextShaper = (*retainingShaper)(nil)
+
+func (s *retainingShaper) ShapeRun(source string, node layout.Node) layout.ShapedRun {
+	run := s.testCellShaper.ShapeRun(source, node)
+	run.TextShape = "run:" + source
+	return run
+}
+
+func (s *retainingShaper) ShapeFragment(clusters []layout.ShapedCluster, node layout.Node) any {
+	s.calls++
+	return struct {
+		first *layout.ShapedCluster
+		node  layout.Node
+	}{&clusters[0], node}
+}
+
+func TestRetainedTextShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		width        layout.Unit
+		ellipsis     bool
+		want         []string
+		fallback     bool
+	}{
+		{"unchanged", "a b", 3, false, []string{"a b"}, false},
+		{"wrapped", "a b", 2, false, []string{"a ", "b"}, true},
+		{"collapsed", "a  b", 5, false, []string{"a  b"}, true},
+		{"ellipsis", "abcd", 3, true, []string{"ab", "…"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &retainingShaper{}
+			ctx := &layout.Context{Shaper: s}
+			n := newTextNode(tc.source)
+			block := shapedBlock(n)
+			if tc.ellipsis {
+				block.style.TextOverflow = layout.TextOverflowEllipsis
+			}
+			root := layout.GetAlgorithm(block).Layout(ctx, block, fixedWidth(tc.width))
+			i := 0
+			for _, line := range root.Children {
+				for _, link := range line.Fragment.Children {
+					f := link.Fragment
+					var source string
+					for _, c := range f.Text {
+						source += string(c.Bytes)
+					}
+					if i >= len(tc.want) || source != tc.want[i] {
+						t.Fatalf("unexpected fragment %d: %q", i, source)
+					}
+					if tc.fallback {
+						shape, ok := f.TextShape.(struct {
+							first *layout.ShapedCluster
+							node  layout.Node
+						})
+						if !ok || shape.first != &f.Text[0] || shape.node != n {
+							t.Fatalf("incorrect fallback shape for %q: %v", source, f.TextShape)
+						}
+					} else if f.TextShape != "run:"+source || s.calls != 0 {
+						t.Fatalf("whole run not reused: %v", f.TextShape)
+					}
+					i++
+				}
+			}
+			if i != len(tc.want) {
+				t.Fatalf("got %d fragments, want %d", i, len(tc.want))
+			}
+		})
+	}
+	s := &retainingShaper{}
+	item := scaleBox(layout.DisplayListItem)
+	item.style.ListStyleType = layout.ListStyleDisc
+	children := layout.GetAlgorithm(item).Layout(&layout.Context{Shaper: s}, item, fixedWidth(10)).Children
+	if len(children) != 1 || children[0].Fragment.TextShape != "run:• " || s.calls != 0 {
+		t.Fatal("marker did not reuse whole shape")
+	}
+}
+
+func TestFragmentShapeStyleOwnerAndSyntheticBreak(t *testing.T) {
+	s := &retainingShaper{}
+	ctx := &layout.Context{Shaper: s}
+	text := newTextNode("x")
+	parent := shapedBlock(text)
+	items := []layout.InlineItem{
+		{Type: layout.InlineText, Text: s.ShapeRun("x", text).Clusters, Node: text, ParentNode: parent},
+		{Type: layout.InlineBr, Node: parent},
+	}
+	breaker := layout.AcquireLineBreaker(items, 3, layout.TextAlignLeft, layout.AlignStart, layout.TextOverflowClip)
+	defer layout.ReleaseLineBreaker(breaker)
+	line, ok := breaker.NextLine(ctx)
+	if !ok {
+		t.Fatal("missing line")
+	}
+	children := line.ToFragment().Children
+	if len(children) != 2 {
+		t.Fatalf("got %d children, want text and break", len(children))
+	}
+	shape, ok := children[0].Fragment.TextShape.(struct {
+		first *layout.ShapedCluster
+		node  layout.Node
+	})
+	if !ok || shape.node != parent {
+		t.Fatal("fallback did not use inline parent's style")
+	}
+	br := children[1].Fragment
+	if br.TextShape != nil || len(br.Text) != 1 || string(br.Text[0].Bytes) != "\n" || s.calls != 1 {
+		t.Fatal("synthetic break should retain cursor bytes without paint data")
+	}
+}
+
+func BenchmarkRetainedTextShapes(b *testing.B) {
+	for _, width := range []struct {
+		name  string
+		width layout.Unit
+	}{{"whole", 60}, {"wrapped", 8}} {
+		b.Run(width.name, func(b *testing.B) {
+			ctx := &layout.Context{Shaper: &retainingShaper{}}
+			block := shapedBlock(newTextNode("several words on a single line"))
+			space := fixedWidth(width.width)
+			algo := layout.GetAlgorithm(block)
+			b.ReportAllocs()
+			for b.Loop() {
+				block.cachedFragment = nil
+				algo.Layout(ctx, block, space)
+			}
+		})
+	}
+}
+
 func testCellMetrics() layout.LayoutMetrics {
 	return layout.LayoutMetrics{
 		ScrollbarWidth: 1, ScrollbarHeight: 1,

@@ -8,6 +8,7 @@ type Context struct {
 	Metrics      *LayoutMetrics
 	Tracer       *trace.Tracer
 	InlineBuffer []Node
+	probing      bool
 }
 
 // Begin is a helper to start a trace span.

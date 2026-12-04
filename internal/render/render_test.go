@@ -102,6 +102,123 @@ func TestBaseRender_CachedLayout_Invalidation(t *testing.T) {
 	}
 }
 
+func TestIntrinsicProbeFinalFallback(t *testing.T) {
+	metrics := layout.LayoutMetrics{ScrollbarHeight: 1}
+	other := layout.LayoutMetrics{ScrollbarHeight: 2}
+	size := layout.Sz(20, layout.InfiniteBlockSize)
+	space := layout.ConstraintSpace{AvailableSize: size, ContainingSpace: size, ContainerSpace: size}
+	for _, tc := range []struct {
+		name        string
+		probe       *layout.LayoutMetrics
+		final       layout.LayoutMetrics
+		dirty       DirtyFlag
+		changeSpace bool
+		want        layout.Unit
+	}{
+		{name: "empty probe", final: metrics, want: 7},
+		{name: "wrong probe metrics", probe: &other, final: metrics, want: 7},
+		{name: "probe takes priority", probe: &metrics, final: metrics, want: 9},
+		{name: "dirty node", final: metrics, dirty: DirtyLayout},
+		{name: "dirty subtree", final: metrics, dirty: ChildNeedsLayout},
+		{name: "wrong final metrics", final: other},
+		{name: "wrong final constraints", final: metrics, changeSpace: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := NewBlock(nil, nil)
+			finalSpace := space
+			finalSpace.IsFixedInlineSize = tc.changeSpace
+			final := &layout.Fragment{Node: node, Metrics: tc.final, Size: layout.Sz(20, 7)}
+			node.SetCachedLayout(finalSpace, final)
+			node.ClearDirtyRecursive(node.Flags())
+			node.MarkDirty(tc.dirty)
+			var probe *layout.Fragment
+			if tc.probe != nil {
+				probe = &layout.Fragment{Node: node, Metrics: *tc.probe, Size: layout.Sz(20, 9)}
+				node.SetCachedProbe(space, probe)
+			}
+			flags := node.Flags()
+			if got := layout.IntrinsicBlockSize(&layout.Context{Metrics: &metrics}, node, size.Width); got != tc.want {
+				t.Errorf("height = %d, want %d", got, tc.want)
+			}
+			if node.Fragment() != final || node.cachedSpace != finalSpace || node.Flags() != flags {
+				t.Error("probe changed final geometry or dirty flags")
+			}
+			if tc.want != 0 && node.probeFrag != probe {
+				t.Error("cache hit replaced the probe entry")
+			}
+		})
+	}
+}
+
+func BenchmarkIntrinsicProbeFinalFallback(b *testing.B) {
+	node := NewBlock(nil, nil)
+	size := layout.Sz(20, layout.InfiniteBlockSize)
+	space := layout.ConstraintSpace{AvailableSize: size, ContainerSpace: size, ContainingSpace: size}
+	ctx := &layout.Context{}
+	LayoutSubtree(ctx, node, space)
+	for b.Loop() {
+		node.blockSizeValid = false
+		layout.IntrinsicBlockSize(ctx, node, size.Width)
+	}
+}
+
+func TestIntrinsicProbeAndFinalLayout(t *testing.T) {
+	ctx := &layout.Context{Metrics: &layout.LayoutMetrics{ScrollbarHeight: 1}}
+	root, stable, changed := NewBlock(nil, nil), NewBlock(nil, nil), NewBlock(nil, nil)
+	stable.SetLayoutStyle(layout.Style{Display: layout.DisplayBlock, Height: layout.Length(3)})
+	changed.SetLayoutStyle(*stable.LayoutStyle())
+	root.InsertChild(stable, nil)
+	root.InsertChild(changed, nil)
+	root.layoutStyle.ReserveScrollbarX = true
+	probe := func(w, want layout.Unit) {
+		t.Helper()
+		if got := layout.IntrinsicBlockSize(ctx, root, w); got != want {
+			t.Fatalf("intrinsic height at width %d = %d, want %d", w, got, want)
+		}
+	}
+	flags := root.Flags()
+	probe(20, 7)
+	if root.Fragment() != nil || stable.Fragment() != nil || root.Flags() != flags || !stable.IsDirtyLayout() {
+		t.Fatal("initial measurement published geometry or changed dirty flags")
+	}
+	stableProbe := stable.probeFrag
+	space := layout.ConstraintSpace{AvailableSize: layout.Sz(40, 5), IsFixedInlineSize: true, IsFixedBlockSize: true}
+	final := LayoutSubtree(ctx, root, space)
+	stableFinal := stable.Fragment()
+	root.ClearDirtyRecursive(DirtyLayout | DirtyPaint)
+	changed.SetLayoutStyle(layout.Style{Display: layout.DisplayBlock, Height: layout.Length(6)})
+	flags = root.Flags()
+	probe(20, 10)
+	if root.Flags() != flags || !changed.IsDirtyLayout() || stable.IsDirtyPaint() || root.Fragment() != final || stable.Fragment() != stableFinal {
+		t.Fatal("measurement changed committed state")
+	}
+	if stableProbe == nil || stable.probeFrag != stableProbe {
+		t.Fatal("clean sibling was rebuilt during measurement")
+	}
+	updated := LayoutSubtree(ctx, root, space)
+	if updated == final || stable.Fragment() != stableFinal || updated.Children[0].Fragment != stableFinal {
+		t.Fatal("final pass failed to reuse the unchanged sibling")
+	}
+	if bounds, ok := layout.AbsoluteBounds(updated, changed); !ok || bounds.Origin.Y != 3 || bounds.Size.Height != 6 {
+		t.Fatalf("updated bounds = %+v, found = %v", bounds, ok)
+	}
+	if _, y := root.MaxScroll(); y != 5 {
+		t.Fatalf("committed scroll extent = %d, want 5", y)
+	}
+	ctx.Metrics.ScrollbarHeight = 2
+	probe(20, 11)
+	if stable.probeFrag == stableProbe || root.Fragment() != updated {
+		t.Fatal("metric change failed to refresh probe independently")
+	}
+	old := stable.probeFrag
+	probe(21, 11)
+	if stable.probeFrag == old {
+		t.Fatal("probe reused a sibling with different constraints")
+	}
+	root.RemoveChild(changed)
+	probe(21, 5)
+}
+
 func TestRenderView_SetViewportSize_DirtyFlags(t *testing.T) {
 	view := NewRenderView()
 	view.ClearDirtyRecursive(DirtyLayout | DirtyPaint)

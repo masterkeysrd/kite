@@ -62,6 +62,23 @@ type Engine struct {
 	err                     error
 }
 
+type fontFrameRunner struct {
+	*shared.LayoutPipeline[style.Style, style.Computed]
+	fonts   *text.FontRegistry
+	version uint64
+}
+
+var _ frameloop.FrameRunner = (*fontFrameRunner)(nil)
+
+func (r *fontFrameRunner) RunFrame(t *trace.Tracer) {
+	if version := text.RegistryVersion(r.fonts); version != r.version {
+		r.version = version
+		r.Context.Shaper = text.NewShaper(r.fonts)
+		r.View.MarkDirty(render.DirtyLayout)
+	}
+	r.LayoutPipeline.RunFrame(t)
+}
+
 type view struct{ *shared.RenderView }
 
 func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
@@ -98,7 +115,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	internaldom.SetFocusHandle(e.doc, e.focus)
 	e.doc.SetHost(e)
 	shaper := text.NewShaper(opts.Fonts)
-	e.painter = paint.New(opts.Fonts, shaper)
+	e.painter = paint.New(opts.Fonts)
 	c := opts.ClearColor
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
 	metrics := port.DefaultLayoutMetrics()
@@ -132,7 +149,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	e.doc.SetDefaultView(e.view)
 	e.pipeline.Bounds = e.view.LayoutBounds
 	e.loop = frameloop.FrameLoop{
-		Runner:    e.pipeline,
+		Runner:    &fontFrameRunner{LayoutPipeline: e.pipeline, fonts: opts.Fonts, version: text.RegistryVersion(opts.Fonts)},
 		Clock:     clk,
 		Scheduler: e.sched,
 		Requested: func() bool {

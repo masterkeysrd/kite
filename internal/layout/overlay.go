@@ -24,6 +24,9 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 
 	// We use BlockAlgorithm for the content of the overlay itself (it acts as a BFC).
 	frag := blockAlgo.Layout(ctx, node, contentSpace)
+	if ctx != nil && ctx.probing {
+		return frag
+	}
 
 	// 2. Determine physical position
 	lever, ok := node.(OverlayLever)

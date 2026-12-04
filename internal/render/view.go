@@ -20,6 +20,8 @@ type BaseRender struct {
 	flags             DirtyFlag
 	cachedSpace       layout.ConstraintSpace
 	cachedFrag        *layout.Fragment
+	probeSpace        layout.ConstraintSpace
+	probeFrag         *layout.Fragment
 	cachedMinMax      layout.MinMaxSizes
 	minMaxMetrics     layout.LayoutMetrics
 	blockMetrics      layout.LayoutMetrics
@@ -56,6 +58,11 @@ func (b *BaseRender) Flags() DirtyFlag {
 }
 
 func (b *BaseRender) MarkDirty(f DirtyFlag) {
+	if f&(DirtyLayout|ChildNeedsLayout) != 0 {
+		b.probeFrag = nil
+		b.minMaxValid = false
+		b.blockSizeValid = false
+	}
 	b.flags |= f
 	if b.parent != nil {
 		relay := Clean
@@ -297,6 +304,20 @@ func (b *BaseRender) CachedLayout(space layout.ConstraintSpace) *layout.Fragment
 		return b.cachedFrag
 	}
 	return nil
+}
+
+var _ layout.ProbeCache = (*BaseRender)(nil)
+
+func (b *BaseRender) CachedProbe(space layout.ConstraintSpace) *layout.Fragment {
+	if b.probeSpace == space {
+		return b.probeFrag
+	}
+	return nil
+}
+
+func (b *BaseRender) SetCachedProbe(space layout.ConstraintSpace, frag *layout.Fragment) {
+	b.probeSpace = space
+	b.probeFrag = frag
 }
 
 func (b *BaseRender) SetCachedLayout(space layout.ConstraintSpace, frag *layout.Fragment) {

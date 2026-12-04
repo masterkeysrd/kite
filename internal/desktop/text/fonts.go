@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -32,11 +33,16 @@ type fontRecord struct {
 }
 
 type FontRegistry struct {
+	version  atomic.Uint64
 	mu       sync.RWMutex
 	families map[string][]*fontRecord
 	builtins map[string][]*fontRecord
 	aliases  map[string]string
 	records  []*fontRecord
+}
+
+func RegistryVersion(r *FontRegistry) uint64 {
+	return r.version.Load()
 }
 
 func NewFontRegistry() *FontRegistry {
@@ -106,6 +112,7 @@ func (r *FontRegistry) RegisterTTF(family string, weight style.FontWeight, itali
 	name := r.canonicalFamily(family)
 	record := r.addFace(face, weight, italic)
 	r.families[name] = append(r.families[name], record)
+	r.version.Add(1)
 	return record.id, nil
 }
 
@@ -141,6 +148,7 @@ func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error)
 	if len(ids) == 0 {
 		return nil, errors.New("font has no rasterizable outlines")
 	}
+	r.version.Add(1)
 	return ids, nil
 }
 

@@ -293,6 +293,67 @@ func TestFractionalFontSizeAndExplicitLineHeight(t *testing.T) {
 	}
 }
 
+func TestFragmentShapeUsesFinalizedTextAndSurvivesEviction(t *testing.T) {
+	shaper := NewShaper(nil)
+	parent := render.NewBox(nil, nil)
+	computed := style.S().FontSize(23).FontWeight(style.FontWeightBold).LineHeight(32).Apply(style.DefaultStyle())
+	parent.SetComputed(&computed)
+	n := dom.NewTextNode(nil, "untrimmed source outside the fragment", nil)
+	leaf := render.NewText(n, n)
+	defaults := style.DefaultStyle()
+	leaf.SetComputed(&defaults)
+	parent.InsertChild(leaf, nil)
+	clusters := []layout.ShapedCluster{
+		{Bytes: []byte("\roff")}, {Bytes: []byte("\r\n")}, {Bytes: []byte("ice ")},
+		{Bytes: []byte("אבג")}, {Bytes: []byte("…\n")},
+	}
+	const final = "office אבג…"
+	want := NewShaper(nil).ShapeGlyphs(final, &computed)
+	line, ok := shaper.ShapeFragment(clusters, parent).(*ShapedLine)
+	if !ok || line == nil {
+		t.Fatal("missing fragment line")
+	}
+	if shaper.ShapeFragment(clusters, parent) != line || shaper.ShapeRun(final, leaf).TextShape != line {
+		t.Fatal("whole run and identical fragments must share the cached line")
+	}
+	for i := range len(shaper.keys) {
+		shaper.ShapeRun(strconv.Itoa(i), nil)
+	}
+	if shaper.ShapeFragment(clusters, parent) == line {
+		t.Fatal("expected cache eviction")
+	}
+	if line.AscentPx != want.AscentPx || line.DescentPx != want.DescentPx || line.LineHeightPx != want.LineHeightPx || !slices.Equal(line.Glyphs, want.Glyphs) {
+		t.Fatalf("retained line = %+v; want %+v", line, want)
+	}
+}
+
+func TestFragmentOmitsCollapsedSpacesButKeepsCombiningMarks(t *testing.T) {
+	shaper := NewShaper(nil)
+	clusters := []layout.ShapedCluster{
+		{Bytes: []byte("A"), Advance: 1}, {Bytes: []byte(" "), Advance: 1},
+		{Bytes: []byte(" ")}, {Bytes: []byte("\t")},
+		{Bytes: []byte("e"), Advance: 1}, {Bytes: []byte("\u0301")}, {Bytes: []byte("z"), Advance: 1},
+	}
+	line, ok := shaper.ShapeFragment(clusters, nil).(*ShapedLine)
+	want := shaper.ShapeGlyphs("A e\u0301z", nil)
+	if !ok || line == nil || !slices.Equal(line.Glyphs, want.Glyphs) {
+		t.Fatalf("fragment shape = %+v; want positioned glyphs %+v", line, want.Glyphs)
+	}
+}
+
+func TestFragmentRestartsAfterMandatoryBreak(t *testing.T) {
+	shaper := NewShaper(nil)
+	for _, separator := range []string{"\r", "\n", "\r\n", "\f", "\u0085", "\u2028", "\u2029"} {
+		run := shaper.ShapeRun("a"+separator+"b", nil)
+		if run.TextShape != nil || len(run.Clusters) != 3 {
+			t.Fatalf("unexpected reusable shape or cluster count for %q", separator)
+		}
+		if got := shaper.ShapeFragment(run.Clusters[2:], nil); got != shaper.ShapeRun("b", nil).TextShape {
+			t.Fatalf("second paragraph after %q did not shape at line origin", separator)
+		}
+	}
+}
+
 func TestConcurrentShapingAndEviction(t *testing.T) {
 	shaper := NewShaper(nil)
 	var workers sync.WaitGroup

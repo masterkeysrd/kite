@@ -172,12 +172,17 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 
 // Layout executes the flex layout algorithm and returns an immutable Fragment.
 func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *Fragment {
-	if cached := ctx.cachedLayout(node, space); cached != nil {
+	comp := node.LayoutStyle()
+	cacheSpace := space
+	if space.IsFixedBlockSize && (comp.FlexDirection == FlexRow || comp.FlexDirection == FlexRowReverse) &&
+		comp.MinHeight.Kind() != KindPercent && comp.MaxHeight.Kind() != KindPercent {
+		cacheSpace.ContainerSpace.Height = 0
+		cacheSpace.ContainingSpace.Height = 0
+	}
+	if cached := ctx.cachedLayout(node, cacheSpace); cached != nil {
 		return cached
 	}
 	defer ctx.Begin("Layout(Flex)")()
-
-	comp := node.LayoutStyle()
 
 	// 1. Initial Scrollbar Decision
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
@@ -195,7 +200,7 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 		frag, _ = a.layoutInternal(ctx, node, space, hasScrollbarX || needX, hasScrollbarY || needY)
 	}
 
-	ctx.storeLayout(node, space, frag)
+	ctx.storeLayout(node, cacheSpace, frag)
 	return frag
 }
 
