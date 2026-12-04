@@ -1,6 +1,6 @@
 # 🚀 Kite Examples
 
-Explore the [terminal examples](term/), [desktop examples](desktop/), and [native performance harness](bench/).
+Explore the [terminal examples](term/), [GFX examples](gfx/), and [native performance harness](bench/).
 
 ## 🏃 Running Examples
 
@@ -12,7 +12,7 @@ go run ./examples/term/button
 
 ## 📋 Available Examples
 
-### Desktop GPU showcases
+### GFX GPU showcases
 
 Start with `App` in each demo’s `main.go` to see how its Kitex components fit together.
 The counter, for example, passes session state and two action buttons to `SessionCard`.
@@ -23,24 +23,24 @@ Run a demo from the repository root to open a native macOS window; on other plat
 Pass `-headless` for a summary on any platform, or export a frame without a window:
 
 ```sh
-go run ./examples/desktop/dashboard -out preview.svg
+go run ./examples/gfx/dashboard -out preview.svg
 ```
 
 | Example | Command | Features |
 | --- | --- | --- |
-| [Focus sessions](desktop/counter/) | `go run ./examples/desktop/counter` | Reactive Kites counter, theme switch, hover and keyboard focus |
-| [Profile editor](desktop/form_demo/) | `go run ./examples/desktop/form_demo` | Controlled fields, masked passphrase, text selection and submit validation |
-| [Station overview](desktop/dashboard/) | `go run ./examples/desktop/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
+| [Focus sessions](gfx/counter/) | `go run ./examples/gfx/counter` | Reactive Kites counter, theme switch, hover and keyboard focus |
+| [Profile editor](gfx/form_demo/) | `go run ./examples/gfx/form_demo` | Controlled fields, masked passphrase, text selection and submit validation |
+| [Station overview](gfx/dashboard/) | `go run ./examples/gfx/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
 
-### Desktop platform services
+### GFX platform services
 
 Run these examples from the repository root on macOS to try the native actions:
 
-- **[Clipboard](desktop/clipboard/)** — `go run ./examples/desktop/clipboard`.
+- **[Clipboard](gfx/clipboard/)** — `go run ./examples/gfx/clipboard`.
   Copy the editable draft, paste text into a separate preview, or list the MIME types
   offered by the clipboard. Copy replaces the current clipboard contents; Paste
   leaves the draft unchanged.
-- **[Resource launcher](desktop/open/)** — `go run ./examples/desktop/open`.
+- **[Resource launcher](gfx/open/)** — `go run ./examples/gfx/open`.
   Open the Kite documentation in your browser, open a local file in its default app,
   or reveal it in the file manager. The initial file is the repository’s `README.md`.
 

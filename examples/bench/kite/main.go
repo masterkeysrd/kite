@@ -9,17 +9,17 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/desktop"
 	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 func benchmarkScene(f frames.Flags, submitted func(time.Time)) kitex.Node {
 	return kitex.NewHostElement[kitex.NoProps]("benchmark", func(host kitex.Host) kitex.HostNode {
 		doc := host.(interface{ Document() dom.Document }).Document()
-		eng, ok := dom.HostAs[*desktop.Engine](doc)
+		eng, ok := dom.HostAs[*gfx.Engine](doc)
 		if !ok {
-			panic("benchmark requires a desktop engine")
+			panic("benchmark requires a GFX engine")
 		}
 		root, tick := newScene(f.Scenario)
 		var start time.Time
@@ -71,7 +71,7 @@ func run(args []string) error {
 			timer = time.AfterFunc(f.Duration, func() { finish(nil) })
 		}
 	})
-	err = desktop.Run(root, desktop.WithTitle("bench"), desktop.WithSize(800, 700), desktop.WithResizable(true))
+	err = gfx.Run(root, gfx.WithTitle("bench"), gfx.WithSize(800, 700), gfx.WithResizable(true))
 	if timer != nil {
 		timer.Stop()
 	}

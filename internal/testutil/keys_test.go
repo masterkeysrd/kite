@@ -46,26 +46,26 @@ func TestPlay(t *testing.T) {
 	literal := []key.Key{{Code: 'A', Text: "A"}, {Code: '界', Text: "界"}}
 	partial := []key.Key{{Code: '<', Text: "<"}, {Code: 'X', Text: "X"}}
 	for _, tc := range []struct {
-		action            string
-		desktop, terminal []key.Key
-		desktopErr        string
+		action        string
+		gfx, terminal []key.Key
+		gfxErr        string
 	}{
 		{action: ""},
-		{action: "A界", desktop: literal, terminal: literal},
-		{action: "<X", desktop: partial, terminal: partial},
+		{action: "A界", gfx: literal, terminal: literal},
+		{action: "<X", gfx: partial, terminal: partial},
 		{
 			action:   "<Ctrl+Shift+LEFT>",
-			desktop:  []key.Key{{Code: key.KeyLeft, Mod: key.ModCtrl | key.ModShift}},
+			gfx:      []key.Key{{Code: key.KeyLeft, Mod: key.ModCtrl | key.ModShift}},
 			terminal: []key.Key{{Code: key.KeyLeft, Mod: key.ModCtrl | key.ModShift}},
 		},
 		{
 			action:   "<Cmd+A>",
-			desktop:  []key.Key{{Code: 'a', Mod: key.ModSuper}},
+			gfx:      []key.Key{{Code: 'a', Mod: key.ModSuper}},
 			terminal: []key.Key{{Code: 'A', Text: "A", Mod: key.ModMeta}},
 		},
 		{
 			action:   "<Alt+Meta+É>",
-			desktop:  []key.Key{{Code: 'é', Mod: key.ModAlt | key.ModMeta}},
+			gfx:      []key.Key{{Code: 'é', Mod: key.ModAlt | key.ModMeta}},
 			terminal: []key.Key{{Code: 0xc3, Text: "É", Mod: key.ModAlt | key.ModMeta}},
 		},
 		{
@@ -74,32 +74,32 @@ func TestPlay(t *testing.T) {
 				Code: key.KeyEnter,
 				Mod:  key.ModCtrl | key.ModAlt | key.ModMeta,
 			}},
-			desktopErr: `unknown modifier " control "`,
+			gfxErr: `unknown modifier " control "`,
 		},
 		{
-			action:     "<Command+Tab>",
-			terminal:   []key.Key{{Code: key.KeyTab, Mod: key.ModMeta}},
-			desktopErr: `unknown modifier "command"`,
+			action:   "<Command+Tab>",
+			terminal: []key.Key{{Code: key.KeyTab, Mod: key.ModMeta}},
+			gfxErr:   `unknown modifier "command"`,
 		},
 		{
-			action:     "<Unknown+Ctrl+z>",
-			terminal:   []key.Key{{Code: 'z', Text: "z", Mod: key.ModCtrl}},
-			desktopErr: `unknown modifier "unknown"`,
+			action:   "<Unknown+Ctrl+z>",
+			terminal: []key.Key{{Code: 'z', Text: "z", Mod: key.ModCtrl}},
+			gfxErr:   `unknown modifier "unknown"`,
 		},
 		{
-			action:     "<Escape>",
-			terminal:   []key.Key{{Code: key.KeyEscape}},
-			desktopErr: `unknown key "escape"`,
+			action:   "<Escape>",
+			terminal: []key.Key{{Code: key.KeyEscape}},
+			gfxErr:   `unknown key "escape"`,
 		},
 		{
-			action:     "<Missing>",
-			terminal:   []key.Key{{Code: 'M', Text: "Missing"}},
-			desktopErr: `unknown key "missing"`,
+			action:   "<Missing>",
+			terminal: []key.Key{{Code: 'M', Text: "Missing"}},
+			gfxErr:   `unknown key "missing"`,
 		},
 		{
-			action:     "<>",
-			terminal:   []key.Key{{}},
-			desktopErr: `unknown key ""`,
+			action:   "<>",
+			terminal: []key.Key{{}},
+			gfxErr:   `unknown key ""`,
 		},
 	} {
 		t.Run(tc.action, func(t *testing.T) {
@@ -108,13 +108,13 @@ func TestPlay(t *testing.T) {
 				got = append(got, k)
 			}
 
-			err := PlayDesktop(tc.action, send)
-			wantErr := tc.desktopErr != ""
-			if (err != nil) != wantErr || (err != nil && err.Error() != tc.desktopErr) {
-				t.Errorf("desktop error = %v; want %q", err, tc.desktopErr)
+			err := PlayGfx(tc.action, send)
+			wantErr := tc.gfxErr != ""
+			if (err != nil) != wantErr || (err != nil && err.Error() != tc.gfxErr) {
+				t.Errorf("gfx error = %v; want %q", err, tc.gfxErr)
 			}
-			if !slices.Equal(got, tc.desktop) {
-				t.Errorf("desktop keys = %#v; want %#v", got, tc.desktop)
+			if !slices.Equal(got, tc.gfx) {
+				t.Errorf("gfx keys = %#v; want %#v", got, tc.gfx)
 			}
 			got = nil
 			PlayTerminal(tc.action, send)

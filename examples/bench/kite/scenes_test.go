@@ -7,9 +7,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/desktop/desktoptest"
-	"github.com/masterkeysrd/kite/desktop/element"
 	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
 
 func sceneRect(t *testing.T, n dom.Node) geom.Rect {
@@ -26,7 +26,7 @@ func sceneRect(t *testing.T, n dom.Node) geom.Rect {
 }
 
 func TestStartupScene(t *testing.T) {
-	env := desktoptest.New(t, 800, 700)
+	env := gfxtest.New(t, 800, 700)
 	root, tick := newScene("startup")
 	env.Mount(root)
 	panel := root.FirstChild()
@@ -66,7 +66,7 @@ func TestStaticListScenes(t *testing.T) {
 }
 
 func TestScrollScene(t *testing.T) {
-	env := desktoptest.New(t, 800, 700)
+	env := gfxtest.New(t, 800, 700)
 	root, tick := newScene("scroll")
 	list, ok := root.(*element.ScrollViewElement)
 	if !ok || tick == nil {
@@ -115,7 +115,7 @@ func TestScrollScene(t *testing.T) {
 }
 
 func TestAnimationScene(t *testing.T) {
-	env := desktoptest.New(t, 800, 700)
+	env := gfxtest.New(t, 800, 700)
 	root, tick := newScene("animate")
 	if tick == nil {
 		t.Fatal("animate scene must supply a frame callback")
