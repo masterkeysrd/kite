@@ -23,10 +23,11 @@ type Instance struct {
 	ClipBounds   [4]float32
 	ClipRadii    [4]float32
 
-	UV     [4]float32
-	Shadow [4]float32
-	Kind   float32
-	_      [3]float32
+	UV        [4]float32
+	Shadow    [4]float32
+	Kind      float32
+	GlyphSize [2]float32
+	_         float32
 }
 
 type DrawBatch struct {
@@ -122,10 +123,11 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 		case gpu.CmdGlyphs:
 			for _, g := range s.Glyphs()[cmd.Index : cmd.Index+cmd.Count] {
 				i := Instance{
-					Kind:   KindGlyph,
-					Bounds: rect(g.Bounds),
-					Box:    rect(g.Bounds),
-					Color:  color(g.Color),
+					Kind:      KindGlyph,
+					Bounds:    rect(g.Bounds),
+					Box:       rect(g.Bounds),
+					Color:     color(g.Color),
+					GlyphSize: [2]float32{float32(g.Region.Width), float32(g.Region.Height)},
 				}
 				if g.IsColor {
 					i.Kind = KindImage

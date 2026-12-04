@@ -53,6 +53,7 @@ type Driver struct {
 	vao         js.Value
 	instances   js.Value
 	viewport    js.Value
+	backingSize js.Value
 	scale       js.Value
 	base        js.Value
 	scratch     js.Value
@@ -115,15 +116,16 @@ func NewCanvasDriver(canvas js.Value) (*Driver, error) {
 		return gl.Call("getUniformLocation", program, name)
 	}
 	d := &Driver{
-		canvas:   canvas,
-		gl:       gl,
-		program:  program,
-		vao:      gl.Call("createVertexArray"),
-		viewport: uniform("uViewport"),
-		scale:    uniform("uScale"),
-		base:     uniform("uBaseInstance"),
-		maxRows:  gl.Call("getParameter", maxTextureSize).Int(),
-		pages:    make(map[pageKey]js.Value),
+		canvas:      canvas,
+		gl:          gl,
+		program:     program,
+		vao:         gl.Call("createVertexArray"),
+		viewport:    uniform("uViewport"),
+		backingSize: uniform("uBackingSize"),
+		scale:       uniform("uScale"),
+		base:        uniform("uBaseInstance"),
+		maxRows:     gl.Call("getParameter", maxTextureSize).Int(),
+		pages:       make(map[pageKey]js.Value),
 	}
 	if d.maxRows <= 0 {
 		_ = d.Close()
@@ -220,6 +222,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	gl.Call("clear", colorBufferBit)
 	viewport := scene.Viewport()
 	gl.Call("uniform2f", d.viewport, viewport.Width, viewport.Height)
+	gl.Call("uniform2f", d.backingSize, gl.Get("drawingBufferWidth"), gl.Get("drawingBufferHeight"))
 	gl.Call("uniform1f", d.scale, scene.ScaleFactor())
 	batches := d.batcher.Build(scene)
 	instances := d.batcher.Instances
