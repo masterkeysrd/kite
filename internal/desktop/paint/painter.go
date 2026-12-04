@@ -259,33 +259,45 @@ func (p *Painter) box(
 		}
 		p.Scene.PopClip()
 
-		thumb := gpu.Quad{
-			CornerRadii: gpu.UniformRadii(3),
-			Background:  gpu.RGBA8(80, 80, 80, uint8(120*alpha)),
-		}
 		if maxY > 0 && f.HasScrollbarY && c.ScrollbarY {
-			h := content.Size.Height
-			ratio := h / (h + maxY)
-			thumb.Bounds = rect(
-				content.Origin.X+content.Size.Width,
-				content.Origin.Y+y*ratio,
-				6,
-				h*ratio,
-			)
-			p.drawQuad(thumb)
+			p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarWidth), y, maxY, alpha, true)
 		}
 		if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
-			w := content.Size.Width
-			ratio := w / (w + maxX)
-			thumb.Bounds = rect(
-				content.Origin.X+x*ratio,
-				content.Origin.Y+content.Size.Height,
-				w*ratio,
-				6,
-			)
-			p.drawQuad(thumb)
+			p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
 		}
 	}
+}
+
+func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha float32, vertical bool) {
+	length := content.Size.Width
+	if vertical {
+		length = content.Size.Height
+	}
+	width := min(8, gutter)
+	if width <= 2 || length <= 0 {
+		return
+	}
+	bounds := func(offset, inset, span, thickness float32) geom.Rect {
+		inset += (gutter - width) / 2
+		if vertical {
+			return rect(content.Origin.X+content.Size.Width+inset, content.Origin.Y+offset, thickness, span)
+		}
+		return rect(content.Origin.X+offset, content.Origin.Y+content.Size.Height+inset, span, thickness)
+	}
+	p.drawQuad(gpu.Quad{
+		Bounds:       bounds(0, 0, length, width),
+		CornerRadii:  gpu.UniformRadii(4),
+		Background:   color(style.RGB(238, 242, 244), alpha),
+		BorderWidths: gpu.UniformBorder(1),
+		BorderColor:  color(style.RGB(220, 228, 232), alpha),
+	})
+	thumbLength := max(min(20, length), length*(length/(length+maxScroll)))
+	offset := (length - thumbLength) * (scroll / maxScroll)
+	p.drawQuad(gpu.Quad{
+		Bounds:      bounds(offset, 1, thumbLength, width-2),
+		CornerRadii: gpu.UniformRadii(3),
+		Background:  color(style.RGB(168, 180, 186), alpha),
+	})
 }
 
 func (p *Painter) selection(
