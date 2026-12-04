@@ -1,0 +1,28 @@
+//go:build windows
+
+package win32
+
+import (
+	"fmt"
+
+	"golang.org/x/sys/windows"
+)
+
+var (
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	ole32    = windows.NewLazySystemDLL("ole32.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
+)
+
+type HRESULT int32
+
+var _ error = HRESULT(0)
+
+func (hr HRESULT) Succeeded() bool {
+	return hr >= 0
+}
+
+func (hr HRESULT) Error() string {
+	return fmt.Sprintf("HRESULT 0x%08X", uint32(hr))
+}
