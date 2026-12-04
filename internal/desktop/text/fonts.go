@@ -63,6 +63,7 @@ type fontRecord struct {
 type FontRegistry struct {
 	version  atomic.Uint64
 	mu       sync.RWMutex
+	pending  map[string][]string
 	families map[string][]*fontRecord
 	builtins map[string][]*fontRecord
 	aliases  map[string]string
@@ -119,17 +120,8 @@ func NewFontRegistry() *FontRegistry {
 
 func NewSystemFontRegistry() *FontRegistry {
 	registry := NewFontRegistry()
-	load := func(family string, paths []string) {
-		for _, path := range slices.Backward(paths) {
-			data, err := os.ReadFile(path)
-			if err == nil {
-				_, _ = registry.RegisterTTC(family, data)
-			}
-		}
-	}
 	sans, mono := systemFontPaths()
-	load("sans-serif", sans)
-	load("monospace", mono)
+	registry.pending = map[string][]string{"sans-serif": sans, "monospace": mono}
 	return registry
 }
 
@@ -169,8 +161,7 @@ func hasOutline(face *font.Face) bool {
 	return false
 }
 
-func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error) {
-	data = bytes.Clone(data)
+func readCollection(data []byte) ([]fontSource, error) {
 	loaders, err := ot.NewLoaders(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -189,13 +180,25 @@ func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error)
 		return nil, errors.New("font has no rasterizable outlines")
 	}
 
+	return sources, nil
+}
+
+func (r *FontRegistry) addSource(source fontSource) *fontRecord {
+	aspect := source.font.Describe().Aspect
+	return r.addFace(source, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic)
+}
+
+func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error) {
+	sources, err := readCollection(bytes.Clone(data))
+	if err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name := r.canonicalFamily(family)
 	ids := make([]FontID, 0, len(sources))
 	for _, source := range sources {
-		aspect := source.font.Describe().Aspect
-		record := r.addFace(source, style.FontWeight(aspect.Weight), aspect.Style == font.StyleItalic)
+		record := r.addSource(source)
 		r.families[name] = append(r.families[name], record)
 		ids = append(ids, record.id)
 	}
@@ -233,20 +236,7 @@ func (r *FontRegistry) addFace(source fontSource, weight style.FontWeight, itali
 	return record
 }
 
-func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bool) *fontRecord {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	name := r.canonicalFamily(family)
-	choices := r.families[name]
-	if len(choices) == 0 {
-		choices = r.builtins[name]
-	}
-	if len(choices) == 0 {
-		choices = r.builtins["sans-serif"]
-	}
-	if weight == 0 {
-		weight = style.FontWeightNormal
-	}
+func matchFont(choices []*fontRecord, weight style.FontWeight, italic bool) (*fontRecord, int) {
 	var best *fontRecord
 	bestScore := int(^uint(0) >> 1)
 	for _, face := range choices {
@@ -263,6 +253,51 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 		if distance <= bestScore {
 			best, bestScore = face, distance
 		}
+	}
+	return best, bestScore
+}
+
+func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bool) *fontRecord {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	name := r.canonicalFamily(family)
+	if weight == 0 {
+		weight = style.FontWeightNormal
+	}
+	choices := r.families[name]
+	best, score := matchFont(choices, weight, italic)
+	for paths := r.pending[name]; len(paths) > 0 && score != 0; {
+		path := paths[0]
+		paths = paths[1:]
+		if len(paths) == 0 {
+			delete(r.pending, name)
+		} else {
+			r.pending[name] = paths
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		sources, err := readCollection(data)
+		if err != nil {
+			continue
+		}
+		batch := make([]*fontRecord, 0, len(sources)+len(choices))
+		for _, source := range sources {
+			batch = append(batch, r.addSource(source))
+		}
+		if candidate, distance := matchFont(batch, weight, italic); best == nil || distance < score {
+			best, score = candidate, distance
+		}
+		choices = append(batch, choices...)
+		r.families[name] = choices
+	}
+	if best == nil {
+		fallback := r.builtins[name]
+		if len(fallback) == 0 {
+			fallback = r.builtins["sans-serif"]
+		}
+		best, _ = matchFont(fallback, weight, italic)
 	}
 	if best.weights == nil {
 		return best
