@@ -1,0 +1,68 @@
+package style
+
+// Edges holds a value for each side of a box.
+type Edges struct {
+	// Top, Right, Bottom, and Left are pixel values in clockwise order from the top.
+	Top, Right, Bottom, Left float32
+}
+
+// EdgesAll sets all four sides to the same pixel value.
+func EdgesAll(v float32) Edges {
+	return Edges{v, v, v, v}
+}
+
+// EdgesXY sets the left and right sides to x and the top and bottom sides to y.
+func EdgesXY(x, y float32) Edges {
+	return Edges{y, x, y, x}
+}
+
+// EdgesTRBL sets the top, right, bottom, and left sides in that order.
+func EdgesTRBL(t, r, b, l float32) Edges {
+	return Edges{t, r, b, l}
+}
+
+// Gap separates adjacent layout tracks or items.
+type Gap struct {
+	// Row and Column are the spacings in pixels between adjacent rows and columns, respectively.
+	Row, Column float32
+}
+
+// CornerRadii describes the rounding of a box's corners.
+type CornerRadii struct {
+	// TopLeft, TopRight, BottomRight, and BottomLeft are pixel radii in clockwise order.
+	TopLeft, TopRight, BottomRight, BottomLeft float32
+}
+
+// RadiiAll sets all four corners to the same pixel radius.
+func RadiiAll(r float32) CornerRadii {
+	return CornerRadii{r, r, r, r}
+}
+
+// Border describes the stroke and corner shape of a box.
+type Border struct {
+	Widths Edges       // Stroke thickness on each side, in pixels.
+	Color  Color       // Stroke color shared by all sides.
+	Radius CornerRadii // Corner rounding, in pixels.
+}
+
+// BorderAll returns a square-cornered border of uniform width and color.
+func BorderAll(widthPx float32, c Color) Border {
+	return Border{Widths: EdgesAll(widthPx), Color: c}
+}
+
+// BorderRounded returns a uniform border with the same radius at each corner.
+func BorderRounded(widthPx float32, c Color, radiusPx float32) Border {
+	return Border{
+		Widths: EdgesAll(widthPx),
+		Color:  c,
+		Radius: RadiiAll(radiusPx),
+	}
+}
+
+// BoxShadow describes a shadow cast by a box. Its geometry is in pixels.
+type BoxShadow struct {
+	// OffsetX and OffsetY shift the shadow right and down, respectively, when positive.
+	// Blur softens the edges; Spread expands the shadow when positive or shrinks it when negative.
+	OffsetX, OffsetY, Blur, Spread float32
+	Color                          Color // Shadow color.
+}

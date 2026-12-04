@@ -1,0 +1,100 @@
+package desktop
+
+import (
+	"math"
+
+	"github.com/masterkeysrd/kite/desktop/style"
+	"github.com/masterkeysrd/kite/internal/layout"
+)
+
+func LayoutStyle(c *style.Computed) layout.Style {
+	if c == nil {
+		return layout.Style{}
+	}
+	return layout.Style{
+		Display:             layout.Display(c.Display),
+		ListStyleType:       layout.ListStyleType(c.ListStyleType),
+		FlexDirection:       layout.FlexDirection(c.FlexDirection),
+		FlexWrap:            layout.FlexWrap(c.FlexWrap),
+		JustifyContent:      layout.Justify(c.JustifyContent),
+		AlignItems:          layout.Align(c.AlignItems),
+		AlignContent:        layout.Align(c.AlignContent),
+		AlignSelf:           layout.Align(c.AlignSelf),
+		Gap:                 layout.Gap{Row: PxToUnit(c.Gap.Row), Column: PxToUnit(c.Gap.Column)},
+		Flex:                layout.FlexItem{Grow: c.Flex.Grow, Shrink: c.Flex.Shrink, Basis: dimension(c.Flex.Basis)},
+		Order:               c.Order,
+		GridTemplateColumns: tracks(c.GridTemplateColumns),
+		GridTemplateRows:    tracks(c.GridTemplateRows),
+		GridColumnGap:       PxToUnit(c.GridGap.Column),
+		GridRowGap:          PxToUnit(c.GridGap.Row),
+		GridColumn:          layout.GridPlacement(c.GridColumn),
+		GridRow:             layout.GridPlacement(c.GridRow),
+		Width:               dimension(c.Width),
+		Height:              dimension(c.Height),
+		MinWidth:            dimension(c.MinWidth),
+		MaxWidth:            dimension(c.MaxWidth),
+		MinHeight:           dimension(c.MinHeight),
+		MaxHeight:           dimension(c.MaxHeight),
+		Padding:             layoutEdges(c.Padding),
+		Margin:              layoutEdges(c.Margin),
+		TextAlign:           layout.TextAlign(c.TextAlign),
+		TextWrap:            layout.TextWrap(c.TextWrap),
+		TextOverflow:        layout.TextOverflow(c.TextOverflow),
+		WhiteSpace:          layout.WhiteSpace(c.WhiteSpace),
+		WordBreak:           layout.WordBreak(c.WordBreak),
+		OverflowWrap:        layout.OverflowWrap(c.OverflowWrap),
+		OverflowX:           layout.Overflow(c.OverflowX),
+		OverflowY:           layout.Overflow(c.OverflowY),
+		BorderWidth:         layoutEdges(c.Border.Widths),
+		ReserveScrollbarX:   c.ScrollbarX && c.OverflowX == style.OverflowScroll,
+		AutoScrollbarX:      c.ScrollbarX && c.OverflowX == style.OverflowAuto,
+		ReserveScrollbarY:   c.ScrollbarY && c.OverflowY == style.OverflowScroll,
+		AutoScrollbarY:      c.ScrollbarY && c.OverflowY == style.OverflowAuto,
+	}
+}
+
+func dimension(d style.Dimension) layout.Dimension {
+	switch d.Kind() {
+	case style.KindPx:
+		return layout.Length(PxToUnit(d.PxValue()))
+	case style.KindPercent:
+		return layout.Percent(d.PercentValue())
+	case style.KindContent:
+		return layout.Content()
+	case style.KindMaxContent:
+		return layout.MaxContent()
+	case style.KindFr:
+		return layout.Fr(d.FrValue())
+	default:
+		return layout.Auto()
+	}
+}
+
+func tracks(source []style.GridTrackSize) []layout.GridTrackSize {
+	if len(source) == 0 {
+		return nil
+	}
+	result := make([]layout.GridTrackSize, len(source))
+	for i, d := range source {
+		result[i] = dimension(d)
+	}
+	return result
+}
+
+func layoutEdges(e style.Edges) layout.Edges {
+	return layout.Edges{Top: PxToUnit(e.Top), Right: PxToUnit(e.Right), Bottom: PxToUnit(e.Bottom), Left: PxToUnit(e.Left)}
+}
+
+const QuantumPerPixel = 64
+
+func PxToUnit(px float32) layout.Unit { return layout.Unit(math.Round(float64(px) * QuantumPerPixel)) }
+func UnitToPx(u layout.Unit) float32  { return float32(u) / QuantumPerPixel }
+func DefaultLayoutMetrics() layout.LayoutMetrics {
+	return layout.LayoutMetrics{
+		ScrollbarWidth:    10 * QuantumPerPixel,
+		ScrollbarHeight:   10 * QuantumPerPixel,
+		DefaultLineHeight: 20 * QuantumPerPixel,
+		ListMarkerGap:     8 * QuantumPerPixel,
+		CaretWidth:        2 * QuantumPerPixel,
+	}
+}
