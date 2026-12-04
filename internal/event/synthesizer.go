@@ -36,7 +36,7 @@ type SynthesizerOptions struct {
 //
 // Synthesizer is not safe for concurrent use.
 type Synthesizer struct {
-	hit                pub.HitTester
+	hit                HitTester
 	focus              FocusReader
 	clickRadius        int
 	scrollableResolver func(pub.EventTarget) pub.Scrollable
@@ -53,7 +53,7 @@ type Synthesizer struct {
 
 // NewSynthesizer creates a Synthesizer with the given HitTester, FocusReader,
 // and options.
-func NewSynthesizer(hit pub.HitTester, focus FocusReader, opts SynthesizerOptions) *Synthesizer {
+func NewSynthesizer(hit HitTester, focus FocusReader, opts SynthesizerOptions) *Synthesizer {
 	radius := opts.ClickRadius
 	if radius <= 0 {
 		radius = 3
@@ -525,4 +525,10 @@ func (s *Synthesizer) processProgramStatusSupport(_ *backend.RawProgramStatusSup
 	pse := pub.NewProgramStatusSupportEvent()
 	s.outBuf = append(s.outBuf, pse)
 	return s.outBuf
+}
+
+// HitTester resolves the event target at a screen-space point. This is
+// typically implemented by the engine.
+type HitTester interface {
+	HitTest(x, y int) pub.EventTarget
 }

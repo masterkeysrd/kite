@@ -96,7 +96,7 @@ type Engine struct {
 	frameBuffer *paint.FrameBuffer
 
 	// dispatcher performs 3-phase event dispatch.
-	dispatcher event.Dispatcher
+	dispatcher *event.Dispatcher
 
 	// synthesizer converts raw backend input into structured events.
 	synthesizer *internalevent.Synthesizer

@@ -2,14 +2,12 @@ package event
 
 import (
 	"sync/atomic"
-
-	"github.com/masterkeysrd/kite/event"
 )
 
 // registration holds a single listener registration on an EventTarget.
 type registration struct {
 	id        uint64
-	fn        event.Listener
+	fn        Listener
 	capture   bool
 	once      bool
 	passive   bool
@@ -23,7 +21,7 @@ func (r *registration) SetPassive(v bool) { r.passive = v }
 // subscription wraps a *registration and the target it belongs to.
 type subscription struct {
 	reg    *registration
-	target event.EventTarget
+	target EventTarget
 }
 
 // Cancel removes the listener. Idempotent.
@@ -45,13 +43,15 @@ func nextRegID() uint64 { return regIDGen.Add(1) }
 // Target is not safe for concurrent use; it must be accessed from the
 // single main-loop goroutine.
 type Target struct {
-	listeners map[event.EventType][]*registration
+	listeners map[EventType][]*registration
 }
 
-var _ event.EventTarget = (*Target)(nil)
+func NewTarget() *Target { return &Target{} }
 
-// EventTarget implements event.EventTarget.
-func (t *Target) EventTarget() event.EventTarget {
+var _ EventTarget = (*Target)(nil)
+
+// EventTarget implements EventTarget.
+func (t *Target) EventTarget() EventTarget {
 	return nil
 }
 
@@ -59,7 +59,7 @@ func (t *Target) EventTarget() event.EventTarget {
 // target. Options control the phase (capture vs bubble), auto-cancellation
 // (once), and the passive hint. The returned Subscription can be used to
 // remove the listener without pointer comparison.
-func (t *Target) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
+func (t *Target) AddEventListener(typ EventType, fn Listener, opts ...Option) Subscription {
 	reg := &registration{
 		id: nextRegID(),
 		fn: fn,
@@ -68,7 +68,7 @@ func (t *Target) AddEventListener(typ event.EventType, fn event.Listener, opts .
 		o(reg)
 	}
 	if t.listeners == nil {
-		t.listeners = make(map[event.EventType][]*registration)
+		t.listeners = make(map[EventType][]*registration)
 	}
 	t.listeners[typ] = append(t.listeners[typ], reg)
 	return &subscription{reg: reg, target: t}
@@ -92,7 +92,7 @@ func (t *Target) RemoveRegistration(id uint64) {
 // DispatchTo fires listeners on this target for the given event. It
 // respects the phase and the once flag. Cancelled registrations are
 // purged after each call.
-func (t *Target) DispatchTo(e event.Event) {
+func (t *Target) DispatchTo(e Event) {
 	if isInteractionEvent(e.Type()) && isDisabled(e.CurrentTarget()) {
 		return
 	}
@@ -112,10 +112,10 @@ func (t *Target) DispatchTo(e event.Event) {
 			continue
 		}
 		// Only fire on the correct phase.
-		if phase == event.PhaseCapture && !reg.capture {
+		if phase == PhaseCapture && !reg.capture {
 			continue
 		}
-		if phase == event.PhaseBubble && reg.capture {
+		if phase == PhaseBubble && reg.capture {
 			continue
 		}
 		reg.fn(e)
@@ -145,7 +145,7 @@ func (t *Target) DispatchTo(e event.Event) {
 // bubble-registered listeners for the target phase. This mirrors the
 // DOM specification where the target phase fires capture listeners then
 // bubble listeners in registration order.
-func (t *Target) DispatchToTarget(e event.Event) {
+func (t *Target) DispatchToTarget(e Event) {
 	if isInteractionEvent(e.Type()) && isDisabled(e.CurrentTarget()) {
 		return
 	}
@@ -207,7 +207,7 @@ type disableable interface {
 	IsDisabled() bool
 }
 
-func isDisabled(et event.EventTarget) bool {
+func isDisabled(et EventTarget) bool {
 	if et == nil {
 		return false
 	}
@@ -222,17 +222,17 @@ func isDisabled(et event.EventTarget) bool {
 	return false
 }
 
-func isInteractionEvent(typ event.EventType) bool {
+func isInteractionEvent(typ EventType) bool {
 	switch typ {
-	case event.EventClick,
-		event.EventMouseDown,
-		event.EventMouseUp,
-		event.EventMouseMove,
-		event.EventDrag,
-		event.EventWheel,
-		event.EventKeyDown,
-		event.EventKeyUp,
-		event.EventKeyPress:
+	case EventClick,
+		EventMouseDown,
+		EventMouseUp,
+		EventMouseMove,
+		EventDrag,
+		EventWheel,
+		EventKeyDown,
+		EventKeyUp,
+		EventKeyPress:
 		return true
 	default:
 		return false

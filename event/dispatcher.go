@@ -1,17 +1,11 @@
 package event
 
-import (
-	"github.com/masterkeysrd/kite/event"
-)
-
 // Dispatcher performs 3-phase (capture → target → bubble) event dispatch.
 //
 // Dispatcher is not safe for concurrent use.
 type Dispatcher struct {
-	targetsBuf []event.EventTarget
+	targetsBuf []EventTarget
 }
-
-var _ event.Dispatcher = (*Dispatcher)(nil)
 
 // NewDispatcher creates a Dispatcher.
 func NewDispatcher() *Dispatcher {
@@ -21,7 +15,7 @@ func NewDispatcher() *Dispatcher {
 // Dispatch routes e through the ancestor chain described by path.
 // path must be ordered root → target (index 0 = root, last = target).
 // Dispatch modifies e's internal phase/target/currentTarget fields in-place.
-func (d *Dispatcher) Dispatch(e event.Event, path []event.EventTarget) {
+func (d *Dispatcher) Dispatch(e Event, path []EventTarget) {
 	if len(path) == 0 {
 		return
 	}
@@ -30,7 +24,7 @@ func (d *Dispatcher) Dispatch(e event.Event, path []event.EventTarget) {
 	targets := d.computeRetargeting(path)
 	realTarget := path[len(path)-1]
 
-	ie, ok := any(e).(event.InternalEvent)
+	ie, ok := any(e).(InternalEvent)
 	if !ok {
 		// If the event doesn't implement InternalEvent, we can't dispatch it
 		// properly because we can't set its phase/target.
@@ -41,21 +35,21 @@ func (d *Dispatcher) Dispatch(e event.Event, path []event.EventTarget) {
 
 	// Post-dispatch default action runs unless a listener called PreventDefault().
 	if !e.DefaultPrevented() {
-		if dh, ok := realTarget.(event.DefaultActionHandler); ok {
+		if dh, ok := realTarget.(DefaultActionHandler); ok {
 			dh.HandleDefaultAction(e)
 		}
 	}
 }
 
 func (d *Dispatcher) dispatchPhases(
-	e event.Event,
-	ie event.InternalEvent,
-	path []event.EventTarget,
-	targets []event.EventTarget,
-	realTarget event.EventTarget,
+	e Event,
+	ie InternalEvent,
+	path []EventTarget,
+	targets []EventTarget,
+	realTarget EventTarget,
 ) {
 	// Phase 1: Capture — root → target's parent.
-	ie.SetPhase(event.PhaseCapture)
+	ie.SetPhase(PhaseCapture)
 	for i, et := range path[:len(path)-1] {
 		if e.PropagationStopped() {
 			return
@@ -70,7 +64,7 @@ func (d *Dispatcher) dispatchPhases(
 	}
 
 	// Phase 2: Target — both capture and bubble listeners fire.
-	ie.SetPhase(event.PhaseTarget)
+	ie.SetPhase(PhaseTarget)
 	ie.SetTarget(realTarget)
 	ie.SetCurrentTarget(realTarget)
 	realTarget.DispatchToTarget(e)
@@ -80,7 +74,7 @@ func (d *Dispatcher) dispatchPhases(
 	}
 
 	// Phase 3: Bubble — target's parent → root.
-	ie.SetPhase(event.PhaseBubble)
+	ie.SetPhase(PhaseBubble)
 	for i := len(path) - 2; i >= 0; i-- {
 		if e.PropagationStopped() {
 			return
@@ -97,7 +91,7 @@ func (d *Dispatcher) dispatchPhases(
 // skipped silently.
 //
 // path must be ordered root → target.
-func (d *Dispatcher) DispatchWheel(e *event.WheelEvent, path []event.EventTarget, scrollables []event.Scrollable) {
+func (d *Dispatcher) DispatchWheel(e *WheelEvent, path []EventTarget, scrollables []Scrollable) {
 	if len(path) == 0 {
 		return
 	}
@@ -105,13 +99,13 @@ func (d *Dispatcher) DispatchWheel(e *event.WheelEvent, path []event.EventTarget
 	targets := d.computeRetargeting(path)
 	realTarget := path[len(path)-1]
 
-	ie, ok := any(e).(event.InternalEvent)
+	ie, ok := any(e).(InternalEvent)
 	if !ok {
 		return
 	}
 
 	// Capture.
-	ie.SetPhase(event.PhaseCapture)
+	ie.SetPhase(PhaseCapture)
 	for i, et := range path[:len(path)-1] {
 		if e.PropagationStopped() {
 			return
@@ -126,7 +120,7 @@ func (d *Dispatcher) DispatchWheel(e *event.WheelEvent, path []event.EventTarget
 	}
 
 	// Target.
-	ie.SetPhase(event.PhaseTarget)
+	ie.SetPhase(PhaseTarget)
 	ie.SetTarget(realTarget)
 	ie.SetCurrentTarget(realTarget)
 	realTarget.DispatchToTarget(e)
@@ -143,7 +137,7 @@ func (d *Dispatcher) DispatchWheel(e *event.WheelEvent, path []event.EventTarget
 	}
 
 	// Bubble — stop at first Scrollable ancestor that consumes it.
-	ie.SetPhase(event.PhaseBubble)
+	ie.SetPhase(PhaseBubble)
 	for i := len(path) - 2; i >= 0; i-- {
 		if e.PropagationStopped() {
 			return
@@ -165,9 +159,9 @@ func (d *Dispatcher) DispatchWheel(e *event.WheelEvent, path []event.EventTarget
 	}
 }
 
-func (d *Dispatcher) computeRetargeting(path []event.EventTarget) []event.EventTarget {
+func (d *Dispatcher) computeRetargeting(path []EventTarget) []EventTarget {
 	if cap(d.targetsBuf) < len(path) {
-		d.targetsBuf = make([]event.EventTarget, len(path))
+		d.targetsBuf = make([]EventTarget, len(path))
 	} else {
 		d.targetsBuf = d.targetsBuf[:len(path)]
 	}
@@ -215,10 +209,4 @@ func (d *Dispatcher) computeRetargeting(path []event.EventTarget) []event.EventT
 	}
 
 	return d.targetsBuf
-}
-
-// HitTester resolves the event target at a screen-space point. This is
-// typically implemented by the engine.
-type HitTester interface {
-	HitTest(x, y int) event.EventTarget
 }
