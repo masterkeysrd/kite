@@ -8,9 +8,8 @@ import (
 	"unicode"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 type hookDescriptor interface {
@@ -50,27 +49,19 @@ type VDOMSnapshot struct {
 	Children    []*VDOMSnapshot `json:"children,omitempty"`
 }
 
-func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
+func BuildDevToolsSnapshot(target interface{ InspectionBounds() map[dom.Node]geom.Rect }) []*VDOMSnapshot {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
-	boundsMap := make(map[layout.Node]layout.Rect)
-	if eng != nil {
-		rv := eng.RenderView()
-		if rv != nil {
-			computeAllBounds(rv.Fragment(), layout.Point{X: 0, Y: 0}, boundsMap)
-			for _, overlay := range rv.Overlays() {
-				offset := overlay.Offset()
-				computeAllBounds(overlay.Fragment(), offset, boundsMap)
-			}
-		}
+	var boundsMap map[dom.Node]geom.Rect
+	if target != nil {
+		boundsMap = target.InspectionBounds()
 	}
-
 	var roots []*VDOMSnapshot
 	counter := 0
 	for container, root := range activeRoots {
 		if root != nil {
-			snap := snapshotVDOMNode(eng, root.tree, container, boundsMap, &counter)
+			snap := snapshotVDOMNode(root.tree, container, boundsMap, &counter)
 			if snap != nil {
 				roots = append(roots, snap)
 			}
@@ -79,37 +70,7 @@ func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
 	return roots
 }
 
-func computeAllBounds(frag *layout.Fragment, origin layout.Point, m map[layout.Node]layout.Rect) {
-	if frag == nil {
-		return
-	}
-	rect := layout.Rect{Origin: origin, Size: frag.Size}
-	if frag.Node != nil {
-		if _, ok := m[frag.Node]; !ok {
-			m[frag.Node] = rect
-		} else {
-			existing := m[frag.Node]
-			newRect := layout.Rect{
-				Origin: layout.Point{
-					X: min(existing.Origin.X, rect.Origin.X),
-					Y: min(existing.Origin.Y, rect.Origin.Y),
-				},
-			}
-			newRect.Size = layout.Size{
-				Width:  max(existing.Origin.X+existing.Size.Width, rect.Origin.X+rect.Size.Width) - newRect.Origin.X,
-				Height: max(existing.Origin.Y+existing.Size.Height, rect.Origin.Y+rect.Size.Height) - newRect.Origin.Y,
-			}
-			m[frag.Node] = newRect
-		}
-	}
-	for _, child := range frag.Children {
-		offset := child.Offset
-		childOrigin := layout.Point{X: origin.X + offset.X, Y: origin.Y + offset.Y}
-		computeAllBounds(child.Fragment, childOrigin, m)
-	}
-}
-
-func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boundsMap map[layout.Node]layout.Rect, counter *int) *VDOMSnapshot {
+func snapshotVDOMNode(node Node, container dom.Element, boundsMap map[dom.Node]geom.Rect, counter *int) *VDOMSnapshot {
 	if node == nil {
 		return nil
 	}
@@ -133,13 +94,9 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 		if el, ok := refNode.(dom.Element); ok {
 			snap.DomID = el.ID()
 		}
-		if eng != nil {
-			if ro := eng.RenderObject(refNode); ro != nil {
-				if r, ok := boundsMap[ro]; ok {
-					snap.Rect = geom.Rect{Origin: geom.Point{X: float32(r.Origin.X), Y: float32(r.Origin.Y)}, Size: geom.Size{Width: float32(r.Size.Width), Height: float32(r.Size.Height)}}
-					snap.DomUniqueID = fmt.Sprintf("%s:%s:%s:%d,%d", refNode.Kind().String(), refNode.NodeName(), snap.DomID, r.Origin.X, r.Origin.Y)
-				}
-			}
+		if r, ok := boundsMap[refNode]; ok {
+			snap.Rect = r
+			snap.DomUniqueID = fmt.Sprintf("%s:%s:%s:%g,%g", refNode.Kind().String(), refNode.NodeName(), snap.DomID, r.Origin.X, r.Origin.Y)
 		}
 	}
 
@@ -187,7 +144,7 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 
 		rendered := ci.getRendered()
 		if rendered != nil {
-			childSnap := snapshotVDOMNode(eng, rendered, container, boundsMap, counter)
+			childSnap := snapshotVDOMNode(rendered, container, boundsMap, counter)
 			if childSnap != nil {
 				snap.Children = append(snap.Children, childSnap)
 			}
@@ -201,7 +158,7 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 			snap.Kind = "element"
 		}
 		for _, child := range node.Children() {
-			childSnap := snapshotVDOMNode(eng, child, container, boundsMap, counter)
+			childSnap := snapshotVDOMNode(child, container, boundsMap, counter)
 			if childSnap != nil {
 				snap.Children = append(snap.Children, childSnap)
 			}

@@ -4,7 +4,7 @@ import (
 	_ "embed"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/extras/kitex"
 )
 
@@ -23,7 +23,7 @@ func (k kitexExtension) Title() string {
 	return "Components"
 }
 
-func (k kitexExtension) GetPayload(eng *engine.Engine) any {
+func (k kitexExtension) GetPayload(eng inspector.Target) any {
 	return kitex.BuildDevToolsSnapshot(eng)
 }
 

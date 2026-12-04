@@ -2,15 +2,26 @@ package inspector
 
 import (
 	"encoding/json"
+	"io"
 	"sync"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/geom"
-	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/style"
 )
+
+type Target interface {
+	Document() dom.Document
+	InspectionSnapshot() *InspectorPayload
+	InspectionBounds() map[dom.Node]geom.Rect
+	DebugXRay() bool
+	SetDebugXRay(bool)
+	OnStop(func())
+	OnFrameRendered(func())
+	PostMacro(func())
+	RequestFrame()
+	StartProfiling()
+	WriteProfile(io.Writer) error
+}
 
 // Extension is implemented by all DevTools mini-plugins.
 // Each extension provides its ID (Name), tab label (Title), snapshot payload (GetPayload),
@@ -18,7 +29,7 @@ import (
 type Extension interface {
 	Name() string
 	Title() string
-	GetPayload(eng *engine.Engine) any
+	GetPayload(target Target) any
 	UIScript() []byte
 }
 
@@ -26,7 +37,7 @@ type Extension interface {
 // RPC actions dispatched from their mini-plugin UI (POST /extensions/{id}/action).
 type ActionExtension interface {
 	Extension
-	HandleAction(eng *engine.Engine, action string, params json.RawMessage) (any, error)
+	HandleAction(target Target, action string, params json.RawMessage) (any, error)
 }
 
 type ExtensionSnapshot struct {
@@ -37,19 +48,19 @@ type ExtensionSnapshot struct {
 
 type Inspector struct {
 	serverAddr string
-	eng        *engine.Engine
+	target     Target
 	mu         sync.RWMutex
 	extensions []Extension
 }
 
-func New(eng *engine.Engine) *Inspector {
-	return NewWithServerAddr(eng, "")
+func New(target Target) *Inspector {
+	return NewWithServerAddr(target, "")
 }
 
 // NewWithServerAddr creates an Inspector associated with a bound server address.
-func NewWithServerAddr(eng *engine.Engine, addr string) *Inspector {
+func NewWithServerAddr(target Target, addr string) *Inspector {
 	return &Inspector{
-		eng:        eng,
+		target:     target,
 		serverAddr: addr,
 	}
 }
@@ -119,41 +130,16 @@ type NodeSnapshot struct {
 	Disabled    bool              `json:"disabled,omitempty"`
 	Text        string            `json:"text,omitempty"`
 	TextContent string            `json:"textContent,omitempty"`
-	Computed    *style.Computed   `json:"computed,omitempty"`
-	Default     style.Style       `json:"default"`
-	Raw         style.Style       `json:"raw"`
-	Intrinsic   style.Style       `json:"intrinsic"`
+	Computed    map[string]string `json:"computed,omitempty"`
+	Default     json.RawMessage   `json:"default"`
+	Raw         json.RawMessage   `json:"raw"`
+	Intrinsic   json.RawMessage   `json:"intrinsic"`
 	Fragment    *FragmentSnapshot `json:"fragment,omitempty"`
 	Children    []*NodeSnapshot   `json:"children,omitempty"`
 }
 
 func (i *Inspector) TakeSnapshot() *InspectorPayload {
-	doc := i.eng.Document()
-	rv := i.eng.RenderView()
-
-	boundsMap := make(map[layout.Node]layout.Rect)
-	i.computeAllBounds(rv.Fragment(), layout.Point{X: 0, Y: 0}, boundsMap)
-
-	for _, overlay := range rv.Overlays() {
-		offset := overlay.Offset()
-		i.computeAllBounds(overlay.Fragment(), offset, boundsMap)
-	}
-
-	payload := &InspectorPayload{
-		DebugXRay: i.eng.DebugXRay(),
-		DOM:       i.snapshotNode(doc, boundsMap),
-		Fragments: i.snapshotFragment(rv.Fragment(), layout.Point{X: 0, Y: 0}),
-	}
-
-	for overlayEl := range doc.Overlays() {
-		payload.Overlays = append(payload.Overlays, i.snapshotNode(overlayEl, boundsMap))
-	}
-
-	for _, overlayRO := range rv.Overlays() {
-		offset := overlayRO.Offset()
-		payload.OverlayFrags = append(payload.OverlayFrags, i.snapshotFragment(overlayRO.Fragment(), offset))
-	}
-
+	payload := i.target.InspectionSnapshot()
 	i.mu.RLock()
 	exts := make([]Extension, len(i.extensions))
 	copy(exts, i.extensions)
@@ -163,150 +149,9 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 		payload.Extensions = append(payload.Extensions, ExtensionSnapshot{
 			ID:      ext.Name(),
 			Title:   ext.Title(),
-			Payload: ext.GetPayload(i.eng),
+			Payload: ext.GetPayload(i.target),
 		})
 	}
 
 	return payload
-}
-
-func (i *Inspector) snapshotFragment(f *layout.Fragment, offset layout.Point) *FragmentSnapshot {
-	if f == nil {
-		return nil
-	}
-	name := "Anonymous"
-	if f.Node != nil {
-		if ro, ok := f.Node.(render.Object); ok {
-			if et := ro.EventTarget(); et != nil {
-				if n, ok := et.(dom.Node); ok {
-					name = n.NodeName()
-					if el, ok := n.(dom.Element); ok {
-						if id := el.ID(); id != "" {
-							name += "#" + id
-						}
-					}
-				}
-			}
-		}
-	}
-	s := &FragmentSnapshot{Name: name, Offset: snapshotPoint(offset), Size: snapshotSize(f.Size)}
-	if len(f.Text) > 0 {
-		for _, c := range f.Text {
-			s.Clusters = append(s.Clusters, ClusterSnapshot{
-				Text:       string(c.Bytes),
-				Width:      int(c.Advance),
-				BreakClass: formatBreakClass(c.BreakClass),
-			})
-		}
-	}
-	if f.BreakToken != nil {
-		s.BreakToken = &BreakTokenSnapshot{ChildIndex: f.BreakToken.ChildIndex}
-	}
-	for _, child := range f.Children {
-		s.Children = append(s.Children, i.snapshotFragment(child.Fragment, child.Offset))
-	}
-	return s
-}
-
-func (i *Inspector) computeAllBounds(frag *layout.Fragment, origin layout.Point, m map[layout.Node]layout.Rect) {
-	if frag == nil {
-		return
-	}
-	rect := layout.Rect{Origin: origin, Size: frag.Size}
-	if frag.Node != nil {
-		if _, ok := m[frag.Node]; !ok {
-			m[frag.Node] = rect
-		} else {
-			existing := m[frag.Node]
-			newRect := layout.Rect{
-				Origin: layout.Point{
-					X: min(existing.Origin.X, rect.Origin.X),
-					Y: min(existing.Origin.Y, rect.Origin.Y),
-				},
-			}
-			newRect.Size = layout.Size{
-				Width:  max(existing.Origin.X+existing.Size.Width, rect.Origin.X+rect.Size.Width) - newRect.Origin.X,
-				Height: max(existing.Origin.Y+existing.Size.Height, rect.Origin.Y+rect.Size.Height) - newRect.Origin.Y,
-			}
-			m[frag.Node] = newRect
-		}
-	}
-	for _, child := range frag.Children {
-		offset := child.Offset
-		childOrigin := layout.Point{X: origin.X + offset.X, Y: origin.Y + offset.Y}
-		i.computeAllBounds(child.Fragment, childOrigin, m)
-	}
-}
-
-func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect) *NodeSnapshot {
-	s := &NodeSnapshot{
-		Kind:        n.Kind().String(),
-		Name:        n.NodeName(),
-		IsUA:        dom.IsUANode(n),
-		TextContent: n.TextContent(),
-	}
-	if el, ok := n.(dom.Element); ok {
-		s.ID = el.ID()
-		s.Class = el.Class()
-		s.ScrollX, s.ScrollY = el.Scroll()
-		if d, ok := el.(dom.Disableable); ok {
-			s.Disabled = d.IsDisabled()
-		}
-	}
-	if n.Kind() == dom.KindText {
-		if tn, ok := n.(dom.TextNode); ok {
-			s.Text = tn.Data()
-		}
-	}
-	if ro := i.eng.RenderObject(n); ro != nil {
-		s.Computed = ro.ComputedStyle()
-
-		type styleProvider interface {
-			RawStyle() style.Style
-			DefaultStyle() style.Style
-			IntrinsicStyle() style.Style
-		}
-
-		if sp, ok := n.(styleProvider); ok {
-			s.Default = sp.DefaultStyle()
-			s.Raw = sp.RawStyle()
-			s.Intrinsic = sp.IntrinsicStyle()
-		} else if un := n.Unwrap(); un != nil {
-			if sp, ok := un.(styleProvider); ok {
-				s.Default = sp.DefaultStyle()
-				s.Raw = sp.RawStyle()
-				s.Intrinsic = sp.IntrinsicStyle()
-			}
-		}
-		if rect, ok := boundsMap[ro]; ok {
-			s.Rect = geom.Rect{Origin: snapshotPoint(rect.Origin), Size: snapshotSize(rect.Size)}
-		}
-		if frag := ro.Fragment(); frag != nil {
-			s.Fragment = i.snapshotFragment(frag, boundsMap[ro].Origin)
-		}
-	}
-	for child := range dom.LayoutChildren(n) {
-		s.Children = append(s.Children, i.snapshotNode(child, boundsMap))
-	}
-	return s
-}
-
-func formatBreakClass(c layout.BreakClass) string {
-	switch c {
-	case layout.BreakNone:
-		return "None"
-	case layout.BreakSoft:
-		return "Soft"
-	case layout.BreakMandatory:
-		return "Mandatory"
-	case layout.BreakAnywhere:
-		return "Anywhere"
-	default:
-		return "Unknown"
-	}
-}
-
-func snapshotPoint(p layout.Point) geom.Point { return geom.Point{X: float32(p.X), Y: float32(p.Y)} }
-func snapshotSize(s layout.Size) geom.Size {
-	return geom.Size{Width: float32(s.Width), Height: float32(s.Height)}
 }

@@ -282,7 +282,14 @@ export function ComputedPanel({
   const [filter, setFilter] = useState('');
   const [showAll, setShowAll] = useState(false);
 
-  const computed = node.computed || {};
+  const computed = Object.fromEntries(Object.entries(node.computed ?? {}).map(([key, value]) => {
+    if (typeof value !== 'string') return [key, value];
+    try {
+      return [key, JSON.parse(value)];
+    } catch {
+      return [key, value];
+    }
+  }));
   const q = filter.trim().toLowerCase();
   const matches = declarationMatcher(q);
 
@@ -332,7 +339,7 @@ export function ComputedPanel({
 
   return (
     <div class="computed-tab-panel">
-      <BoxModel computed={node.computed} layout={node.rect} viewport={viewport} />
+      <BoxModel computed={computed} layout={node.rect} viewport={viewport} />
       <FilterBar
         value={filter}
         onInput={setFilter}

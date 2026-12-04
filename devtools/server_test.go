@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 )
 
 func TestDevToolsInstallServerLifecycle(t *testing.T) {
@@ -31,7 +31,7 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 	requested := occupied.Addr().String()
 
 	for cycle := range 2 {
-		eng := engine.New(mock.New(40, 10), engine.Options{})
+		eng := kite.New(mock.New(40, 10))
 		t.Cleanup(eng.Stop)
 
 		insp, err := devtools.Install(eng, devtools.Options{
@@ -107,7 +107,7 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 func TestDevToolsServer_Profiling(t *testing.T) {
 	// Initialize Engine with a mock backend.
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	// Initialize Inspector and DevToolsServer.
@@ -245,14 +245,14 @@ func (e *countingExtension) Name() string     { return "custom" }
 func (e *countingExtension) Title() string    { return "Custom Panel" }
 func (e *countingExtension) UIScript() []byte { return nil }
 
-func (e *countingExtension) GetPayload(eng *engine.Engine) any {
+func (e *countingExtension) GetPayload(eng inspector.Target) any {
 	e.calls.Add(1)
 	return map[string]any{"count": 1}
 }
 
 func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)
@@ -363,7 +363,7 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 
 func TestInspector_IncludesUAShadowSubtree(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	input := element.NewInput(eng.Document(), "alice")
@@ -393,6 +393,9 @@ func TestInspector_IncludesUAShadowSubtree(t *testing.T) {
 	inputSnap := findByID(payload.DOM, "name-input")
 	if inputSnap == nil {
 		t.Fatal("expected to find #name-input in DOM snapshot")
+	}
+	if width := inputSnap.Computed["width"]; width != "20px" {
+		t.Errorf("computed width = %q, want 20px", width)
 	}
 	if inputSnap.IsUA {
 		t.Error("expected host <input> not to have IsUA=true")
@@ -453,11 +456,11 @@ func (e *miniPluginMockExtension) Name() string     { return "mini-plugin" }
 func (e *miniPluginMockExtension) Title() string    { return "Mini Plugin" }
 func (e *miniPluginMockExtension) UIScript() []byte { return e.script }
 
-func (e *miniPluginMockExtension) GetPayload(eng *engine.Engine) any {
+func (e *miniPluginMockExtension) GetPayload(eng inspector.Target) any {
 	return map[string]any{"value": e.value.Load()}
 }
 
-func (e *miniPluginMockExtension) HandleAction(eng *engine.Engine, action string, params json.RawMessage) (any, error) {
+func (e *miniPluginMockExtension) HandleAction(eng inspector.Target, action string, params json.RawMessage) (any, error) {
 	switch action {
 	case "reset":
 		var p struct {
@@ -477,7 +480,7 @@ func (e *miniPluginMockExtension) HandleAction(eng *engine.Engine, action string
 
 func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)

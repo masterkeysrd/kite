@@ -7,19 +7,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/kitex/kitexdt"
 )
 
 func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	type counterProps struct {

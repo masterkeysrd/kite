@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/extras/kites"
 )
 
@@ -281,7 +281,7 @@ func (k *kitesExtension) Title() string {
 	return "Stores"
 }
 
-func (k *kitesExtension) GetPayload(_ *engine.Engine) any {
+func (k *kitesExtension) GetPayload(_ inspector.Target) any {
 	entries := defaultRegistry.snapshotEntries()
 	snapshots := make([]kites.StoreSnapshot, 0, len(entries))
 	for _, entry := range entries {
@@ -294,7 +294,7 @@ func (k *kitesExtension) UIScript() []byte {
 	return pluginJS
 }
 
-func (k *kitesExtension) HandleAction(_ *engine.Engine, action string, params json.RawMessage) (any, error) {
+func (k *kitesExtension) HandleAction(_ inspector.Target, action string, params json.RawMessage) (any, error) {
 	switch action {
 	case "reset":
 		var p struct {

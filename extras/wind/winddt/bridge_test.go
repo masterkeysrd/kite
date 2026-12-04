@@ -16,11 +16,11 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/extras/kitex"
 	"github.com/masterkeysrd/kite/extras/wind"
 	"github.com/masterkeysrd/kite/extras/wind/winddt"
@@ -105,7 +105,7 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 	defer winddt.ResetRegistry()
 
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{NumWorkers: 2})
+	eng := kite.New(b, kite.WithWorkers(2))
 	defer eng.Stop()
 
 	client := wind.NewClient()
@@ -303,7 +303,7 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	defer winddt.ResetRegistry()
 
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{NumWorkers: 2})
+	eng := kite.New(b, kite.WithWorkers(2))
 	defer eng.Stop()
 
 	client := wind.NewClient()

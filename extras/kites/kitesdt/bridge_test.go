@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/masterkeysrd/kite"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
 	"github.com/masterkeysrd/kite/extras/kites"
 	"github.com/masterkeysrd/kite/extras/kites/kitesdt"
 )
@@ -45,7 +45,7 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	defer kitesdt.ResetRegistry()
 
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	initial := CounterState{
@@ -294,7 +294,7 @@ func TestKitesDT_ActionNamesAndPrevState(t *testing.T) {
 	store.Reset()
 
 	b := mock.New(40, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)
@@ -338,7 +338,7 @@ func TestKitesDT_BoundedHistoryAndUntrack(t *testing.T) {
 	}
 
 	b := mock.New(40, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)
@@ -380,7 +380,7 @@ func TestKitesDT_ConcurrentUpdatesAndSnapshots(t *testing.T) {
 	kitesdt.Track("concurrent", s)
 
 	b := mock.New(40, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := kite.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)

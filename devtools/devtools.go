@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/event"
 	kitelog "github.com/masterkeysrd/kite/log"
 )
@@ -34,7 +34,7 @@ type Options struct {
 }
 
 // Install registers standard developer tools on the given engine.
-func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
+func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	if opts.XRayHotkey == "" {
 		opts.XRayHotkey = DefaultXRayHotkey
 	}
@@ -91,7 +91,7 @@ func Install(eng *engine.Engine, opts Options) (*inspector.Inspector, error) {
 	return insp, nil
 }
 
-func installHotkey(eng *engine.Engine, hotkey string, action func()) {
+func installHotkey(eng inspector.Target, hotkey string, action func()) {
 	eng.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
 		ke, ok := e.(*event.KeyEvent)
 		if !ok || !ke.MatchString(hotkey) {

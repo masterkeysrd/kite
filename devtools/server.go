@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/internal/collections"
 	kitelog "github.com/masterkeysrd/kite/log"
 )
@@ -23,14 +23,14 @@ var dashboardHTML []byte
 
 type DevToolsServer struct {
 	httpServer   *http.Server
-	eng          *engine.Engine
+	eng          inspector.Target
 	insp         *inspector.Inspector
 	mu           sync.RWMutex
 	clients      []chan []byte
 	lastSnapshot []byte
 }
 
-func NewDevToolsServer(eng *engine.Engine, insp *inspector.Inspector) *DevToolsServer {
+func NewDevToolsServer(eng inspector.Target, insp *inspector.Inspector) *DevToolsServer {
 	return &DevToolsServer{eng: eng, insp: insp}
 }
 
@@ -139,7 +139,7 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	if s.eng != nil {
-		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
+		s.eng.PostMacro(s.Broadcast)
 		s.eng.RequestFrame()
 	}
 
@@ -199,13 +199,9 @@ func (s *DevToolsServer) handleTraceStop(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tracer := s.eng.StopProfiling()
+
 	w.Header().Set("Content-Type", "application/json")
-	if tracer == nil {
-		w.Write([]byte(`[]`))
-		return
-	}
-	if err := tracer.WriteJSON(w); err != nil {
+	if err := s.eng.WriteProfile(w); err != nil {
 		http.Error(w, fmt.Sprintf("Failed to write trace: %v", err), http.StatusInternalServerError)
 	}
 }
@@ -295,7 +291,7 @@ func (s *DevToolsServer) handleExtensionAction(w http.ResponseWriter, r *http.Re
 	}
 
 	if s.eng != nil {
-		s.eng.Scheduler().QueueMacrotask(s.Broadcast)
+		s.eng.PostMacro(s.Broadcast)
 		s.eng.RequestFrame()
 	} else {
 		s.Broadcast()

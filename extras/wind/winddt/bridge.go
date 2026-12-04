@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/engine"
+
 	"github.com/masterkeysrd/kite/extras/wind"
 )
 
@@ -84,7 +84,7 @@ func (e *windExtension) UIScript() []byte {
 	return pluginJS
 }
 
-func (e *windExtension) GetPayload(_ *engine.Engine) any {
+func (e *windExtension) GetPayload(_ inspector.Target) any {
 	registryMu.RLock()
 	clients := slices.Clone(trackedClients)
 	registryMu.RUnlock()
@@ -109,7 +109,7 @@ func (e *windExtension) GetPayload(_ *engine.Engine) any {
 	return out
 }
 
-func (e *windExtension) HandleAction(_ *engine.Engine, action string, params json.RawMessage) (any, error) {
+func (e *windExtension) HandleAction(_ inspector.Target, action string, params json.RawMessage) (any, error) {
 	var p struct {
 		Key string `json:"key"`
 		ID  string `json:"id"`
