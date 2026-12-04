@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"cmp"
+	"math"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -658,6 +660,15 @@ func (a *FlexAlgorithm) isInlineLevel(node Node) bool {
 
 func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSpace, builder *FlexLineBuilder) {
 	allItems := builder.items[:0]
+	previousOrder := math.MinInt
+	ordered := true
+	appendItem := func(item flexLayoutItem) {
+		if item.Order < previousOrder {
+			ordered = false
+		}
+		previousOrder = item.Order
+		allItems = append(allItems, item)
+	}
 
 	// Refactored to avoid iter.Pull and closures, reusing context buffer
 	var bufferedInlines []Node
@@ -684,7 +695,7 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 			Grow:   childStyle.Flex.Grow,
 			Shrink: childStyle.Flex.Shrink,
 		}
-		allItems = append(allItems, item)
+		appendItem(item)
 	}
 
 	for child := node.FirstLayoutChild(); child != nil; child = node.NextLayoutSibling(child) {
@@ -709,15 +720,14 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 			Shrink: childStyle.Flex.Shrink,
 			Order:  childStyle.Order,
 		}
-		allItems = append(allItems, item)
+		appendItem(item)
 	}
 
 	processInlines()
 
-	// Sort by order
-	slices.SortFunc(allItems, func(a, b flexLayoutItem) int {
-		return a.Order - b.Order
-	})
+	if !ordered {
+		allItems = sortFlexOrders(allItems)
+	}
 
 	// Handle reverse directions
 	if builder.geom.direction == FlexRowReverse || builder.geom.direction == FlexColumnReverse {
@@ -728,4 +738,44 @@ func (a *FlexAlgorithm) collectItems(ctx *Context, node Node, space ConstraintSp
 		allItems = slices.Delete(allItems, 0, min(space.BreakToken.ChildIndex, len(allItems)))
 	}
 	builder.items = allItems
+}
+
+func sortFlexOrders(items []flexLayoutItem) []flexLayoutItem {
+	if len(items) <= 16 {
+		slices.SortStableFunc(items, func(a, b flexLayoutItem) int {
+			return cmp.Compare(a.Order, b.Order)
+		})
+		return items
+	}
+
+	lo, hi := items[0].Order, items[0].Order
+	for i := range items {
+		lo = min(lo, items[i].Order)
+		hi = max(hi, items[i].Order)
+	}
+	n := len(items)
+	items = slices.Grow(items, n)
+	scratch := items[n : n+n]
+	src, dst := items, scratch
+	for shift, span := uint(0), uint(hi)-uint(lo); span != 0; shift, span = shift+8, span>>8 {
+		var offsets [256]int
+		digit := func(order int) byte { return byte((uint(order) - uint(lo)) >> shift) }
+		for i := range src {
+			offsets[digit(src[i].Order)]++
+		}
+		pos := 0
+		for k, count := range offsets {
+			offsets[k] = pos
+			pos += count
+		}
+		for i := range src {
+			k := digit(src[i].Order)
+			dst[offsets[k]] = src[i]
+			offsets[k]++
+		}
+		src, dst = dst, src
+	}
+	copy(items, src)
+	clear(scratch)
+	return items
 }

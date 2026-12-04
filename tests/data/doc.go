@@ -19,10 +19,10 @@ type Dashboard struct {
 }
 
 func NewDashboard() Dashboard {
-	return newDashboard(2_000)
+	return NewDashboardRows(2_000)
 }
 
-func newDashboard(rows int) Dashboard {
+func NewDashboardRows(rows int) Dashboard {
 	d := Dashboard{Header: "Dashboard Header", Sidebar: make([]string, 10), Rows: make([]Row, rows)}
 	for i := range d.Sidebar {
 		d.Sidebar[i] = fmt.Sprintf("Sidebar Link %d", i)

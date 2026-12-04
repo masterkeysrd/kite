@@ -1,6 +1,8 @@
 package layout_test
 
 import (
+	"math"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -379,6 +381,102 @@ func TestFlexLayout_Order(t *testing.T) {
 	}
 	if frag.Children[2].Fragment.Node != layout.Node(c3) {
 		t.Errorf("expected third visual child to be c3")
+	}
+}
+
+func TestFlexLayout_StableOrder(t *testing.T) {
+	var wideOrders, wideWant []int
+	for range 8 {
+		wideOrders = append(wideOrders, math.MaxInt, 256, math.MinInt, -1, 255)
+	}
+	for _, start := range []int{2, 3, 4, 1, 0} {
+		for i := start; i < len(wideOrders); i += 5 {
+			wideWant = append(wideWant, i)
+		}
+	}
+	for _, tc := range []struct {
+		name                     string
+		orders                   []int
+		inlineStart, inlineCount int
+		direction                layout.FlexDirection
+		want                     []int
+	}{
+		{"full-width mixed ties", wideOrders, 0, 0, layout.FlexRow, wideWant},
+		{"equal", []int{5, 5, 5}, 0, 0, layout.FlexRow, []int{0, 1, 2}},
+		{"ordered reverse", []int{-1, -1, 0, 2}, 0, 0, layout.FlexColumnReverse, []int{3, 2, 1, 0}},
+		{"mixed ties", []int{2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1}, 0, 0, layout.FlexRow, []int{1, 4, 7, 10, 13, 2, 5, 8, 11, 14, 0, 3, 6, 9, 12}},
+		{"extremes reverse", []int{math.MaxInt, math.MinInt, math.MaxInt}, 0, 0, layout.FlexRowReverse, []int{2, 0, 1}},
+		{"trailing inline run", []int{0, 1, 7, 8}, 2, 2, layout.FlexRow, []int{0, 2, 1}},
+		{"leading inline run", []int{-7, -8, -1, 0}, 0, 2, layout.FlexRow, []int{2, 0, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := layout.DefaultStyle()
+			s.Display, s.FlexDirection = layout.DisplayFlex, tc.direction
+			parent := &mockNode{style: &s}
+			nodes := make([]layout.Node, len(tc.orders))
+			for i := len(nodes) - 1; i >= 0; i-- {
+				s := layout.DefaultStyle()
+				s.Width, s.Height, s.Order = layout.Length(1), layout.Length(1), tc.orders[i]
+				n := mockNode{style: &s, nextSibling: parent.firstChild}
+				if i >= tc.inlineStart && i < tc.inlineStart+tc.inlineCount {
+					s.Display = layout.DisplayInline
+					nodes[i] = &mockInlineNode{mockNode: n}
+				} else {
+					nodes[i] = &n
+				}
+				parent.firstChild = nodes[i]
+			}
+			space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+			frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
+			if len(frag.Children) != len(tc.want) {
+				t.Fatalf("got %d items, want %d", len(frag.Children), len(tc.want))
+			}
+			for i, want := range tc.want {
+				got := frag.Children[i].Fragment.Node
+				if tc.inlineCount > 0 && want == tc.inlineStart {
+					anon, ok := got.(*layout.AnonymousBlock)
+					if !ok || anon.FirstLayoutChild() != nodes[want] || anon.NextLayoutSibling(nodes[want]) != nodes[want+1] {
+						t.Fatalf("item %d: expected grouped inline children starting at %d", i, want)
+					}
+				} else if got != nodes[want] {
+					t.Fatalf("item %d: expected DOM child %d", i, want)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkFlexLayout_Order(b *testing.B) {
+	const count = 256
+	for _, name := range []string{"default", "reordered", "shuffled"} {
+		b.Run(name, func(b *testing.B) {
+			var shuffled []int
+			if name == "shuffled" {
+				shuffled = rand.New(rand.NewPCG(1, 2)).Perm(count)
+			}
+			s := layout.DefaultStyle()
+			s.Display = layout.DisplayFlex
+			parent := &mockNode{style: &s}
+			for i := range count {
+				child := layout.DefaultStyle()
+				child.Width = layout.Length(1)
+				if name == "reordered" {
+					child.Order = i % 8
+				} else if name == "shuffled" {
+					child.Order = (shuffled[i]%8 - 4) * 100
+				}
+				parent.firstChild = &mockNode{style: &child, nextSibling: parent.firstChild}
+			}
+			algo, ctx := layout.GetAlgorithm(parent), testCellContext()
+			if sizes := algo.ComputeMinMaxSizes(ctx, parent); sizes.Max != count {
+				b.Fatalf("max width %v, want %d", sizes.Max, count)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				parent.minMaxValid = false
+				algo.ComputeMinMaxSizes(ctx, parent)
+			}
+		})
 	}
 }
 

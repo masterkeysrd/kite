@@ -17,7 +17,7 @@ func RunTitleEditScaling(b *testing.B, mount func(*testing.B, Dashboard) ([]dom.
 			{"Wrap", "Item Title #0 with additional words that wrap across the fixed width title box onto another line", true},
 		} {
 			b.Run(fmt.Sprintf("rows=%d/%s", rows, edit.name), func(b *testing.B) {
-				d := newDashboard(rows)
+				d := NewDashboardRows(rows)
 				titles, frame := mount(b, d)
 				frame()
 				if len(titles) != rows {

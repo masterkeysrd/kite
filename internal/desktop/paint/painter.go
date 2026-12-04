@@ -23,24 +23,36 @@ type glyph struct {
 	bitmap text.GlyphBitmap
 }
 
+type clippedLeaf struct {
+	line        *text.ShapedLine
+	origin      geom.Point
+	clip        geom.Rect
+	scale, size float32
+}
+
 type Painter struct {
-	Scene  *gpu.Scene
-	Atlas  *gpu.Atlas
-	Fonts  *text.FontRegistry
-	glyphs map[gpu.AtlasKey]glyph
-	batch  []gpu.GlyphInstance
+	clipped, nextClipped map[clippedLeaf]struct{}
+	Scene                *gpu.Scene
+	Atlas                *gpu.Atlas
+	Fonts                *text.FontRegistry
+	glyphs               map[gpu.AtlasKey]glyph
+	batch                []gpu.GlyphInstance
 }
 
 func New(fonts *text.FontRegistry) *Painter {
 	return &Painter{
-		Scene:  gpu.NewScene(),
-		Atlas:  gpu.NewAtlas(atlasPageSize),
-		Fonts:  fonts,
-		glyphs: make(map[gpu.AtlasKey]glyph),
+		clipped:     make(map[clippedLeaf]struct{}),
+		nextClipped: make(map[clippedLeaf]struct{}),
+		Scene:       gpu.NewScene(),
+		Atlas:       gpu.NewAtlas(atlasPageSize),
+		Fonts:       fonts,
+		glyphs:      make(map[gpu.AtlasKey]glyph),
 	}
 }
 
 func (p *Painter) Paint(tree *render.RenderView) {
+	p.clipped, p.nextClipped = p.nextClipped, p.clipped
+	clear(p.nextClipped)
 	p.Scene.Reset()
 	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
 	for _, o := range tree.Overlays() {
@@ -375,6 +387,19 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		return
 	}
 	scale := p.Scene.ScaleFactor()
+	clip := geom.Rect{Size: p.Scene.Viewport()}
+	if current, ok := p.Scene.CurrentClip(); ok {
+		clip = clip.Intersect(current.Bounds)
+	}
+	if clip.Size.Width <= 0 || clip.Size.Height <= 0 {
+		return
+	}
+	key := clippedLeaf{line, o, clip, scale, c.FontSize}
+	if _, ok := p.clipped[key]; ok {
+		p.nextClipped[key] = struct{}{}
+		return
+	}
+	complete := true
 	ppem := c.FontSize * scale
 	p.batch = p.batch[:0]
 	for _, g := range line.Glyphs {
@@ -401,6 +426,7 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 					bmp.Pixels,
 				)
 				if err != nil {
+					complete = false
 					continue
 				}
 				bmp.Pixels = nil
@@ -424,5 +450,13 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 			Color:  color(c.Color, alpha),
 		})
 	}
-	p.Scene.DrawGlyphs(p.batch...)
+	for _, g := range p.batch {
+		if clip.Overlaps(g.Bounds) {
+			p.Scene.DrawGlyphs(p.batch...)
+			return
+		}
+	}
+	if complete {
+		p.nextClipped[key] = struct{}{}
+	}
 }

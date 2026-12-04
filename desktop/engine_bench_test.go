@@ -1,6 +1,7 @@
 package desktop_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -10,14 +11,17 @@ import (
 	"github.com/masterkeysrd/kite/tests/data"
 )
 
-type benchmarkDriver struct{}
+type benchmarkDriver struct{ glyphs int }
 
 var _ desktop.Driver = (*benchmarkDriver)(nil)
 
 func (*benchmarkDriver) Resize(int, int, float32) error          { return nil }
 func (*benchmarkDriver) UploadAtlas([]desktop.AtlasUpload) error { return nil }
-func (*benchmarkDriver) Render(*desktop.Scene) error             { return nil }
-func (*benchmarkDriver) Close() error                            { return nil }
+func (d *benchmarkDriver) Render(scene *desktop.Scene) error {
+	d.glyphs = len(scene.Glyphs())
+	return nil
+}
+func (*benchmarkDriver) Close() error { return nil }
 
 const (
 	cellWidth       = 8
@@ -26,8 +30,29 @@ const (
 	dashboardHeight = data.Lines * cellHeight
 )
 
+func BenchmarkEngine_RepaintScaling(b *testing.B) {
+	for _, rows := range []int{200, 2_000, 10_000} {
+		b.Run(fmt.Sprintf("rows=%d", rows), func(b *testing.B) {
+			driver := &benchmarkDriver{}
+			eng, _ := mountDashboardWithDriver(b, data.NewDashboardRows(rows), driver)
+			for range 2 {
+				eng.Flush()
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				eng.Flush()
+			}
+			b.ReportMetric(float64(driver.glyphs), "glyphs/frame")
+		})
+	}
+}
+
 func mountDashboard(tb testing.TB, d data.Dashboard) (*desktop.Engine, []dom.TextNode) {
-	eng := desktop.New(&benchmarkDriver{}, desktop.WithViewport(dashboardWidth, dashboardHeight))
+	return mountDashboardWithDriver(tb, d, &benchmarkDriver{})
+}
+
+func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*desktop.Engine, []dom.TextNode) {
+	eng := desktop.New(driver, desktop.WithViewport(dashboardWidth, dashboardHeight))
 	tb.Cleanup(eng.Close)
 
 	full := style.Percent(100)
