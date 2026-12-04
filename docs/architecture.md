@@ -95,7 +95,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **Inspector (`/devtools/inspector`):** A lightweight HTTP server utilizing Server-Sent Events (SSE) to stream the live logical DOM tree and computed styles. The frontend is built with **Preact and Vite** (ADR-020), compiled into a single embedded HTML file to provide a rich, component-based UI without requiring Node.js for end-users. It supports a generic `Extension` interface allowing external packages (like `kitex`) to inject additional inspection tabs and payloads out-of-band.
 - **Profiler:** A built-in performance tracing system using a **Hybrid Architecture** (ADR-019). The core engine delegates phases to a `Pipeline` interface wrapped in a Decorator to capture high-level phase times cleanly. For deep-tree granular timings (like specific layout algorithms), an inlineable `TraceContext` struct is injected into contexts (e.g., `LayoutContext`), ensuring zero allocations when disabled. DevTools features an internal Flamechart/Waterfall view and exports data in the Chrome Trace Event Format (JSON). Startup tracing can be activated via `engine.WithProfiler(true)`.
 - **X-Ray Mode:** An optional rendering flag built into the core `paint` engine but toggled via devtools. Overlays colored bounding boxes (margin, padding, content) for visual layout debugging.
-- **Test Environment (`/testenv`):** A headless testing harness that wraps the existing `backend/mock`. Provides high-level APIs for structural DOM assertions (`GetNodeByID`), simulated input routing (`Type`, `Click`), layout verification, and golden/visual snapshot testing (producing HTML or ANSI dumps).
+- **Test Environment (`/tuitest`):** A headless testing harness that wraps the existing `backend/mock`. Provides high-level APIs for structural DOM assertions (`GetNodeByID`), simulated input routing (`Type`, `Click`), layout verification, and golden/visual snapshot testing (producing HTML or ANSI dumps).
 
 ### 3.9. Overlay System
 - **Responsibility:** Management and rendering of out-of-flow components like dropdowns, tooltips, and modal dialogs.
@@ -109,7 +109,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **Paradigm:** The framework uses an explicit, imperative animation architecture (ADR-021) rather than declarative CSS transitions. This keeps the Style and Layout engines pure and stateless.
 - **Engine Integration:** Developers register generic `Tween[T]` objects with the `Engine`. The engine ticks active animations at the start of its frame loop. If animations are active, the engine automatically invokes `RequestFrame()` to maintain a continuous 60FPS loop, returning to an idle sleep state once all animations complete.
 
-### 3.11. Reactive UI Framework (`/extras/kitex`)
+### 3.11. Reactive UI Framework (`/kitex`)
 - **Responsibility:** Provide a high-level, React-like Virtual DOM architecture for complex application state management.
 - **Components:** Custom components are defined as pure functions strongly typed with Go Generics (`react.FC<P>`). The framework wraps them in lightweight VDOM boundary nodes.
 - **State Management:** Components declare reactive state using hook functions (e.g., `kitex.UseState`). The engine manages an internal execution stack to persist hook context implicitly, removing the need to pass context variables through rendering closures.
@@ -121,8 +121,8 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **Context System (ADR-026):** A React-style context API for sharing state without prop-drilling. `CreateContext[T](defaultValue)` produces a typed `Context[T]` identity. `ProviderNode[T]` pushes a `contextEntry` onto the context's internal stack during render; `UseContext[T]` reads from the stack on first mount (O(1)), then from a stored provider reference on re-renders (O(1)). Providers maintain subscriber sets and mark consumers dirty on value change, bypassing automatic memoization via a `!oldComp.IsDirty()` guard in `Update()`. The `lastSeenValue` on hook state prevents duplicate re-renders for consumers already processed during normal reconciliation.
 - **Component Lifecycle — `Destroy()`:** When the reconciler removes a component (unmount, tag mismatch), it calls `Destroy()` on the `ComponentNode` before DOM removal. `Destroy()` runs all effect cleanups, unsubscribes from context providers, and recursively destroys nested component subtrees.
 - **Reconciliation:** On state change, the component re-executes. A VDOM diffing engine compares the new lightweight tree against the previous frame and generates a minimal set of imperative patches (mutations) to the underlying logical `dom.Node` tree.
-- **VDOM Primitives:** The `kitex` package defines lightweight, fully-typed VDOM representations (e.g., `kitex.Button(kitex.ButtonProps{...})`) that map 1:1 to the real, heavy DOM nodes in the root `element` package. The reconciler translates these VDOM nodes into imperative updates on the underlying `element` nodes.
-- **Convenience Hooks (`/extras/kitex/hooks`):** Terminal-specific hooks built on the core primitives:
+- **VDOM Primitives:** The `kitex` package defines lightweight, fully-typed VDOM representations (e.g., `tui.Button(tui.ButtonProps{...})`) that map 1:1 to the real, heavy DOM nodes in the root `element` package. The reconciler translates these VDOM nodes into imperative updates on the underlying `element` nodes.
+- **Convenience Hooks (`/kitex/hooks`):** Terminal-specific hooks built on the core primitives:
   * `UseFocus(ref)`: Subscribes to focus/blur events and returns a reactive boolean.
   * `UseKeyboard(handler, deps)`: Registers scoped keyboard handlers.
   * `UseTitle(initialTitle)`: Sets and updates the terminal window title.
@@ -132,20 +132,20 @@ The framework operates via a central nervous system called the **Engine (`/engin
   These demonstrate composability and are shipped as a separate sub-package.
 
 
-### 3.12. Global State Management (`/extras/kites`)
+### 3.12. Global State Management (`/x/kites`)
 - **Responsibility:** Provide a thread-safe, external state management solution ("Kite Store") decoupled from the VDOM.
 - **Architecture:** Follows a Zustand/Redux-style "External Store" model. Global state is instantiated via `kites.Create[T](initialState)`, wrapping the state in a `sync.RWMutex`. This allows concurrent mutations from background goroutines or network handlers without data races.
 - **Kitex Integration:** Components subscribe to state slices using the `kites.Use(store, selector)` hook. The selector function extracts a specific slice of the global state.
 - **Render Optimization:** The `kites.Use` hook leverages Go's `comparable` constraint on the selector's return type. When the global store updates, the hook evaluates the new slice; it only triggers a component re-render if the new slice differs from the previous one, providing automatic performance bailouts for unaffected components.
 
-### 3.13. Navigation & Routing (`/extras/flight`)
+### 3.13. Navigation & Routing (`/x/flight`)
 - **Responsibility:** Provide a stack-based navigation system for switching between full-screen views in `kitex` applications.
 - **Architecture:** Bypasses web-style URL/Path routing in favor of a "Stack Navigator" paradigm, which is more natural for TUIs (drill-down and pop). The `flight.Stack` component maintains a history slice of pushed routes.
 - **Type Safety:** Routes are defined as an empty interface (`flight.Route`). Developers define routes using standard Go structs (e.g., `type ProfileRoute struct { ID string }`), ensuring strict type safety for route parameters without resorting to maps or generic dictionaries. The `RenderRoute` function resolves the component via a standard Go type switch.
 - **Explicit Interaction:** The framework does not magically hijack keys (like `Esc`) for navigation. Developers explicitly bind navigation actions using `kitex` keyboard hooks.
 - **Focus Isolation:** The `flight.Stack` automatically wraps the currently active route in an `element.FocusScope`. This guarantees that when a new screen is pushed, keyboard navigation (Tabbing) cannot accidentally interact with buttons on the hidden screens beneath it.
 
-### 3.14. Async Data Fetching & Caching (`/extras/wind`)
+### 3.14. Async Data Fetching & Caching (`/x/wind`)
 - **Responsibility:** Provide robust async data fetching, caching, and background refetching for Kitex components.
 - **Architecture:** Inspired by React Query. Uses a `QueryClient` provided via Kitex Context.
 - **Type-Safe Keys:** Uses Go's generic `comparable` constraint for cache keys (`K comparable`), ensuring strict type safety and zero-reflection performance when matching cache entries.
@@ -153,11 +153,11 @@ The framework operates via a central nervous system called the **Engine (`/engin
   - `UseQuery`: Manages the async state machine (`IsLoading`, `Data`, `Error`) and dedupes concurrent requests for the same key.
   - `UseMutation`: Executes side-effects (e.g., POST/DELETE) and injects a `MutationContext` into its `OnSuccess`/`OnError` callbacks. This context provides direct access to the `Client` so developers can call `Client.InvalidateQueries(exactKey)` without requiring additional hook lookups.
 
-### 3.15. Form Architecture & Validation (`/extras/form`)
+### 3.15. Form Architecture & Validation (`/x/form`)
 - **Responsibility:** Provide a unified pipeline from raw terminal input up to strongly-typed, validated Go structs.
 - **Low-Level DOM (`element.Form`):** The core engine implements a `<form>` primitive. Form controls (`<input>`, `<checkbox>`) implement `dom.FormControl` to expose `Name()` and `Value()`. The `element.Form` intercepts "Enter" keystrokes and `type="submit"` button clicks to implicitly gather all control values and dispatch a single `event.SubmitEvent` carrying a `map[string]any` payload.
-- **Kitex Integration:** Developers use `kitex.Form(kitex.FormProps{...})` to wrap their controls declaratively.
-- **High-Level Validation (`extras/form`):** Inspired by React Hook Form, this package provides the `form.Use[T]` API. It takes the raw `map[string]any` from the `kitex.Form`, securely maps it into the user's defined generic struct `T`, runs synchronous validation logic, and manages the meta-state (`IsSubmitting`, `Errors`, `IsValid`) during async submission.
+- **Kitex Integration:** Developers use `tui.Form(tui.FormProps{...})` to wrap their controls declaratively.
+- **High-Level Validation (`x/form`):** Inspired by React Hook Form, this package provides the `form.Use[T]` API. It takes the raw `map[string]any` from the `tui.Form`, securely maps it into the user's defined generic struct `T`, runs synchronous validation logic, and manages the meta-state (`IsSubmitting`, `Errors`, `IsValid`) during async submission.
 
 ### 3.16. Clipboard System
 - **Responsibility:** Managing global text selection and synchronizing data with the system clipboard.
@@ -166,7 +166,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **System Sync:** Uses the **OSC 52** escape sequence in supported backends to securely read from and write to the system clipboard across local and remote (SSH) sessions without external dependencies.
 - **Backend Architecture:** The backend provides native support for terminal-specific protocols (like OSC 52 or Kitty) through a dedicated `Clipboard()` interface.
 
-### 3.17. Inline CLI Mode (`/extras/trail`)
+### 3.17. Inline CLI Mode (`/ports/tui/trail`)
 - **Responsibility:** Provide an Ink-inspired, component-driven inline CLI runtime for building interactive command-line tools without full-screen takeover.
 - **Application Lifecycle (`trail.New` / `trail.Run`):** Initializes an engine instance in inline mode (`Inline: true`), mounts the root component to the engine document, provides an `AppHandle` context, and executes the event loop. Automatic Ctrl+C termination is enabled by default via `trail.WithCtrlCExit(true)`.
 - **`<Static>` Scrollback Flushing:** Ink-compatible `<Static>` component (`trail.Static[T]`) enables append-only items (e.g. completed task entries, log messages) to be permanently flushed to terminal scrollback. Internally, a component ref (`emitted`) tracks the index of already-flushed items. On layout effect (`UseLayoutEffect`), newly appended items are rendered into temporary DOM containers and flushed above via `app.InsertAbove(node)`. Because `Static` returns `nil` in the active VDOM, it occupies zero space in the live inline frame.

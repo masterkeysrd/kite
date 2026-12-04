@@ -1,6 +1,6 @@
 # 📦 Kites
 
-Kites is a lightweight, thread-safe external state store for global state management outside of the Virtual DOM (VDOM) tree, inspired by libraries like Zustand and Redux. It uses the **State-Method + Higher-Order Action** pattern directly on `*kites.Store[T]`, integrates with Kitex via selector-based hooks (`kites.Use`, `kites.UseContext`), and ships with a Redux/Zustand-style DevTools inspector (`extras/kites/kitesdt`) featuring automatic action names, field-level diffs, and time-travel debugging.
+Kites is a lightweight, thread-safe external state store for global state management outside of the Virtual DOM (VDOM) tree, inspired by libraries like Zustand and Redux. It uses the **State-Method + Higher-Order Action** pattern directly on `*kites.Store[T]`, integrates with Kitex via selector-based hooks (`kites.Use`, `kites.UseContext`), and ships with a Redux/Zustand-style DevTools inspector (`x/kites/kitesdt`) featuring automatic action names, field-level diffs, and time-travel debugging.
 
 ## ✨ Features
 
@@ -20,7 +20,7 @@ Keep your state `T` as pure serializable data. Define **read-only selectors as v
 ```go
 package store
 
-import "github.com/masterkeysrd/kite/extras/kites"
+import "github.com/masterkeysrd/kite/x/kites"
 
 type AppState struct {
 	Counter int
@@ -50,9 +50,10 @@ Pass value-receiver method expressions (or `kites.Select` for parameterized sele
 package store
 
 import (
-	"github.com/masterkeysrd/kite/extras/kites"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/x/kites"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node {
@@ -60,9 +61,9 @@ var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node
 	count := kites.UseContext(AppCtx, AppState.SelectCounter)
 	aboveTen := kites.UseContext(AppCtx, kites.Select(AppState.IsAbove, 10))
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		style.S().Padding(1),
-		kitex.Span.Style(style.S().Bold(true), kitex.Textf("Counter: %d (above 10: %t)", count, aboveTen)),
+		tui.Span.Style(style.S().Bold(true), kitex.Textf("Counter: %d (above 10: %t)", count, aboveTen)),
 	)
 })
 
@@ -70,14 +71,14 @@ var Controls = kitex.FC("Controls", func(_ kitex.NoProps) kitex.Node {
 	// Action-only: ctx.Action / ctx.Store() do NOT subscribe to state mutations.
 	addCount := kites.Action(AppCtx.Store(), (*AppState).AddCount)
 
-	return kitex.Box(kitex.BoxProps{},
-		kitex.Button(kitex.ButtonProps{
+	return tui.Box(tui.BoxProps{},
+		tui.Button(tui.ButtonProps{
 			OnPress: AppCtx.Action((*AppState).Increment),
 		}, kitex.Text("Increment")),
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnPress: AppCtx.Action(kites.Bind((*AppState).AddCount, 10)),
 		}, kitex.Text("+10")),
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnPress: func() { addCount(5) },
 		}, kitex.Text("+5")),
 	)
@@ -96,7 +97,7 @@ appStore.Update(
 // DevTools records action: "ResetCounter + Increment"
 ```
 
-### 4. DevTools Integration (`extras/kites/kitesdt`)
+### 4. DevTools Integration (`x/kites/kitesdt`)
 
 Register your store with `kitesdt.Track` and attach the extension to Kite's inspector:
 
@@ -197,7 +198,7 @@ defer unsubCounter()
 - **`SubscribeSelectorWith[T, U](s *Store[T], selector func(T) U, isEqual func(a, b U) bool, listener func(newVal, oldVal U)) func()`**: Same as `SubscribeSelector` with a custom `isEqual` comparator.
 - **`WaitFor[T](ctx context.Context, s *Store[T], predicate func(T) bool) (T, error)`**: Blocks until `predicate(state)` is true or `ctx` is canceled, returning the matching snapshot or `ctx.Err()`.
 
-### DevTools (`extras/kites/kitesdt`)
+### DevTools (`x/kites/kitesdt`)
 
 - **`kitesdt.Track[T](name string, store *kites.Store[T])`**: Registers a store for inspection and action-timeline recording.
 - **`kitesdt.Untrack[T](store *kites.Store[T])`**: Detaches a store from the DevTools registry.

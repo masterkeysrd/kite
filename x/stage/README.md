@@ -24,9 +24,10 @@ Create a standalone playground command file (e.g., `cmd/stage/main.go`):
 package main
 
 import (
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/stage"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/x/stage"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 func main() {
@@ -50,7 +51,7 @@ func main() {
 		wrapperStyle := style.S().Padding(2).Background(bgColor).
 			When(showBorder, style.S().Border(border))
 
-		return kitex.Box.Style(wrapperStyle, node)
+		return tui.Box.Style(wrapperStyle, node)
 	})
 
 	// 3. Register components and scenes
@@ -61,7 +62,7 @@ func main() {
 				text := c.Text("Label", "Click Me")
 				disabled := c.Bool("Disabled", false)
 
-				return kitex.Button(kitex.ButtonProps{
+				return tui.Button(tui.ButtonProps{
 					Disabled: disabled,
 					OnPress: func() {
 						c.Log("Button clicked!")
@@ -78,8 +79,8 @@ func main() {
 				// Integer controls render as steppers (+ / -) in the panel
 				count := c.Int("Limit", 10)
 
-				return kitex.Box(
-					kitex.BoxProps{},
+				return tui.Box(
+					tui.BoxProps{},
 					kitex.Textf("Limit: %d", count),
 				)
 			},

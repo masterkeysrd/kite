@@ -16,7 +16,7 @@ Kite's existing architecture assumed full-screen `altscreen` operation, fixed vi
 
 ## Decision
 
-We designed and implemented a three-tier solution across the backend, rendering engine, and a new `extras/trail` package:
+We designed and implemented a three-tier solution across the backend, rendering engine, and a new `ports/tui/trail` package:
 
 ### 1. Backend Inline Support (`SetInline`, `InsertAbove`)
 We extended the `backend.Backend` interface with two methods:
@@ -29,8 +29,8 @@ We extended the `backend.Backend` interface with two methods:
 - In `StandardPipeline.Paint`: The active frame buffer is dynamically resized to `frag.Size.Height` (clamped to the terminal viewport height). The surface from `backend.BeginFrame()` is resized directly (`surface.Resize(width, height)`) without overwriting the backend's knowledge of the full terminal dimensions.
 - Added `Engine.InsertAbove(node dom.Node)`: Creates a detached document, computes styling and layout constrained to the terminal width, executes fragment painting and border junction resolution, and forwards the resulting `*backend.Buffer` to `backend.InsertAbove`.
 
-### 3. The `extras/trail` Package
-We introduced `extras/trail`, an Ink-inspired inline CLI layer built on top of Kite and `extras/kitex`:
+### 3. The `ports/tui/trail` Package
+We introduced `ports/tui/trail`, an Ink-inspired inline CLI layer built on top of Kite and `kitex`:
 - **Lifecycle & Runners**: `trail.New` and `trail.Run` create and execute inline instances, automatically wiring `WithCtrlCExit(true)` and an `AppHandle` context (`UseApp()`).
 - **Mid-Frame Exit Guarantee**: Registered an `OnFrameRendered` engine hook ensuring that if a handler calls `app.Exit(nil)`, the final updated frame (including final static logs and summary views) is rendered before the engine halts.
 - **`<Static>` Scrollback Flushing**: `trail.Static[T]` tracks emitted items using a persistent `kitex.UseRef`. In `kitex.UseLayoutEffect`, newly appended items are rendered into temporary DOM containers and flushed above via `app.InsertAbove(node)`. Because `Static` returns `nil` in the active VDOM, it occupies zero height in the live inline frame.

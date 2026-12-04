@@ -2,7 +2,7 @@
 title: "Flight: move between screens"
 ---
 
-Use `extras/flight` when **Back** should mean “return to the previous destination.” For a temporary confirmation over the current screen, an overlay may be a better fit.
+Use `x/flight` when **Back** should mean “return to the previous destination.” For a temporary confirmation over the current screen, an overlay may be a better fit.
 
 ## Define destinations as data
 
@@ -15,7 +15,7 @@ Use `extras/flight` when **Back** should mean “return to the previous destinat
 Inside a screen component call `nav := flight.UseNavigation()`. Call its methods from event handlers, not during render. For example, an inbox row for `id` can return:
 
 ```go
-return kitex.Button(kitex.ButtonProps{
+return tui.Button(tui.ButtonProps{
     OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 }, kitex.Text("Read message"))
 ```

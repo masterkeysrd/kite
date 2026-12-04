@@ -22,13 +22,14 @@
 package main
 
 import (
+	"github.com/masterkeysrd/kite/ports/tui"
 	"context"
 	"time"
 
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/trail"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/trail"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -45,9 +46,9 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 		setCount.Update(func(n int) int { return n + 1 })
 	}, time.Second)
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		style.S().Padding(0, 1),
-		kitex.Span.Style(
+		tui.Span.Style(
 			style.S().Bold(true),
 			kitex.Textf("Counter: %d (press 'q' to exit)", count()),
 		),
@@ -74,11 +75,11 @@ Use `trail.Static` to permanently insert completed items above the active live U
 func TaskList(tasks []string) kitex.Node {
 	return kitex.Fragment(
 		trail.Static(tasks, func(task string, index int) kitex.Node {
-			return kitex.Box(kitex.BoxProps{},
+			return tui.Box(tui.BoxProps{},
 				kitex.Text("✔ " + task),
 			)
 		}),
-		kitex.Box(kitex.BoxProps{},
+		tui.Box(tui.BoxProps{},
 			kitex.Text("Working on next task..."),
 		),
 	)

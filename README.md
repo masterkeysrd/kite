@@ -21,13 +21,13 @@ The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets
 
 | What are you building? | Start here |
 | --- | --- |
-| Full-screen reactive app | `kite` + [`backend/uv`](backend/uv/) + [`extras/kitex`](extras/kitex/). Mount components with `kitex.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
-| SSH or custom PTY app | Use [`backend/uv`](backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
-| Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](backend/wasm/doc.go) to `kite.New`. The same Kite elements and Kitex components run on the canvas. |
-| Inline CLI with permanent scrollback | [`extras/trail`](extras/trail/) + [`extras/kitex`](extras/kitex/). Use `<Static>` for finished items and keep the current task live below them. |
-| Retained-mode DOM or custom widgets | `kite` + [`backend/uv`](backend/uv/) + [`element`](element/) + [`style`](style/). Use [`dom`](dom/) for node identity and traversal, [`event`](event/) for input. |
-| Optional app features | [`extras/kites`](extras/kites/) for global state, [`extras/wind`](extras/wind/) for async queries with prefetching, polling, and retries, streams, and optimistic mutations, [`extras/flight`](extras/flight/) for stack routing, [`extras/form`](extras/form/) for typed validation, in-place reset, and cancellable async submission. |
-| Optional tools and integrations | [`extras/stage`](extras/stage/) for a component playground, [`extras/clipboard`](extras/clipboard/) for the OS-native multi-MIME clipboard, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`testenv`](testenv/) and [`extras/kitex/kitextest`](extras/kitex/kitextest/) for headless and golden tests. |
+| Full-screen reactive app | `ports/tui` + [`ports/tui/backend/uv`](ports/tui/backend/uv/) + [`kitex`](kitex/). Mount components with `tui.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
+| SSH or custom PTY app | Use [`ports/tui/backend/uv`](ports/tui/backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
+| Browser canvas app | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](ports/tui/backend/wasm/doc.go) to `tui.New`. The same Kite elements and Kitex components run on the canvas. |
+| Inline CLI with permanent scrollback | [`ports/tui/trail`](ports/tui/trail/) + [`kitex`](kitex/). Use `<Static>` for finished items and keep the current task live below them. |
+| Retained-mode DOM or custom widgets | `ports/tui` + [`ports/tui/backend/uv`](ports/tui/backend/uv/) + [`ports/tui/element`](ports/tui/element/) + [`ports/tui/style`](ports/tui/style/). Use [`core/dom`](core/dom/) for node identity and traversal, [`core/event`](core/event/) for input. |
+| Optional app features | [`x/kites`](x/kites/) for global state, [`x/wind`](x/wind/) for async queries with prefetching, polling, and retries, streams, and optimistic mutations, [`x/flight`](x/flight/) for stack routing, [`x/form`](x/form/) for typed validation, in-place reset, and cancellable async submission. |
+| Optional tools and integrations | [`x/stage`](x/stage/) for a component playground, [`x/clipboard`](x/clipboard/) for the OS-native multi-MIME clipboard, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`ports/tui/tuitest`](ports/tui/tuitest/) and [`kitex/kitextest`](kitex/kitextest/) for headless TUI and port-free component tests, respectively. |
 
 ## 🚀 Getting Started
 
@@ -35,7 +35,7 @@ With **Go 1.26.1 or newer**, start in an empty directory:
 
 ```bash
 go mod init hello-kite
-go get github.com/masterkeysrd/kite
+go get github.com/masterkeysrd/kite/ports/tui
 ```
 
 Save **either** example below as `main.go`, then run `go mod tidy` and `go run .` in your terminal. Hover over the button to highlight it, click to increment the count, and press **Ctrl+C** to quit.
@@ -51,18 +51,18 @@ import (
 	"context"
 	"log"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 	count, setCount := kitex.UseState(0)
 	hover := style.S().Background(style.Hex("#334155"))
 
-	return kitex.Button(kitex.ButtonProps{
+	return tui.Button(tui.ButtonProps{
 		Style: style.S().Hover(hover),
 		OnPress: func() {
 			setCount(count() + 1)
@@ -76,8 +76,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
-	root := kitex.CreateRoot(app)
+	app := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
+	root := tui.CreateRoot(app)
 	root.Render(App())
 
 	app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
@@ -104,11 +104,11 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/backend/uv"
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 func main() {
@@ -117,7 +117,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+	app := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
 	count := 0
 	hover := style.S().Background(style.Hex("#334155"))
 	button := element.Button("Count: 0").Style(style.S().Hover(hover))
@@ -142,13 +142,15 @@ func main() {
 
 ## 🏗 Architecture Overview
 
+`kitex/` reconciles components through a host interface. `core/` defines shared contracts. `ports/tui/` supplies terminal rendering, elements, tags, and input hooks. `x/` provides port-independent libraries, `devtools/` exposes inspection, and `internal/` implements the shared engine.
+
 **Public packages** are the interfaces to build against:
 
 | Concern | Packages |
 | --- | --- |
-| Application lifecycle and terminal I/O | `kite` creates and configures the app; [`engine`](engine/) runs frames and schedules work; [`backend`](backend/) supplies input and receives frames; [`terminal`](terminal/) exposes host services such as the cursor and clipboard. |
-| UI and interaction | [`dom`](dom/) defines the tree; [`element`](element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`style`](style/) describes appearance and layout; [`event`](event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
-| Supporting tools | [`animation`](animation/) interpolates properties; [`promise`](promise/) represents async results; [`log`](log/) supports TUI-safe logging; [`testenv`](testenv/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
+| Application lifecycle and terminal I/O | `ports/tui` creates and configures the app; [`ports/tui/engine`](ports/tui/engine/) runs frames and schedules work; [`ports/tui/backend`](ports/tui/backend/) supplies input and receives frames; [`ports/tui/terminal`](ports/tui/terminal/) exposes host services such as the cursor and clipboard. |
+| UI and interaction | [`core/dom`](core/dom/) defines the tree; [`ports/tui/element`](ports/tui/element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`ports/tui/style`](ports/tui/style/) describes appearance and layout; [`core/event`](core/event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
+| Supporting tools | [`core/animation`](core/animation/) interpolates properties; [`core/promise`](core/promise/) represents async results; [`core/log`](core/log/) supports TUI-safe logging; [`ports/tui/tuitest`](ports/tui/tuitest/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
 **Internal pipeline packages** are implementation details, not application imports. Public geometry uses the float32 logical types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; cell buffers use integer `geom.CellPoint`, `geom.CellSize`, and `geom.CellRect`. Layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. `internal/engine/frameloop` schedules tasks and animations independently of rendering. Layout-driven ports use `internal/engine.LayoutPipeline` and a port-specific presenter; delegated ports supply their own frame runner. DevTools accepts an `inspector.Target`, including the TUI engine. Each layout frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta using an injected shaper and metrics. Render objects cache a port-independent `layout.Style`, and caret and byte-offset hit tests use shaped fragment geometry. `internal/tui` projects resolved styles into layout values and supplies terminal cell metrics and cached Unicode grapheme shaping, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
 
@@ -162,16 +164,16 @@ package main
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/testenv"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/ports/tui/tuitest"
 )
 
 func TestInput(t *testing.T) {
-	env := testenv.New(t, 32, 4)
+	env := tuitest.New(t, 32, 4)
 	env.Mount(element.Input("").WithID("name"))
 	env.Flush()
 
-	input := testenv.ByID[*element.InputElement](t, env, "name")
+	input := tuitest.ByID[*element.InputElement](t, env, "name")
 	input.Focus()
 	env.Type("Kite")
 	env.Flush()
@@ -191,11 +193,11 @@ Call this helper before `app.Run` in a development build and handle the returned
 package main
 
 import (
-	"github.com/masterkeysrd/kite"
+	"github.com/masterkeysrd/kite/ports/tui"
 	"github.com/masterkeysrd/kite/devtools"
 )
 
-func installTools(app *kite.Engine) error {
+func installTools(app *tui.Engine) error {
 	_, err := devtools.Install(app, devtools.Options{
 		ServerAddr: "127.0.0.1:8080",
 	})
@@ -215,8 +217,10 @@ Preview a component without starting the rest of your application. Change the la
 package main
 
 import (
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/stage"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/x/stage"
+	tuistage "github.com/masterkeysrd/kite/ports/tui/stage"
 )
 
 func main() {
@@ -226,7 +230,7 @@ func main() {
 			Name: "Default",
 			Render: func(c *stage.Context) kitex.Node {
 				label := c.Text("Label", "Save")
-				return kitex.Button(kitex.ButtonProps{
+				return tui.Button(tui.ButtonProps{
 					OnPress: func() {
 						c.Log("Save pressed")
 					},
@@ -234,7 +238,7 @@ func main() {
 			},
 		},
 	})
-	playground.Run()
+	tuistage.Run(playground)
 }
 ```
 
@@ -253,8 +257,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/trail"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/trail"
 )
 
 var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
@@ -275,21 +279,21 @@ func main() {
 
 ## 📋 Multi-MIME Clipboard
 
-The default terminal clipboard uses OSC 52 for plain text. For local apps that accept images, HTML, or URI lists, configure the [native provider](extras/clipboard/) when creating the engine. The `dom.Clipboard` contract is also available as `terminal.Clipboard`. Widgets access it through their document's terminal:
+The default terminal clipboard uses OSC 52 for plain text. For local apps that accept images, HTML, or URI lists, configure the [native provider](x/clipboard/) when creating the engine. The `dom.Clipboard` contract is also available as `terminal.Clipboard`. Widgets access it through their document's terminal:
 
 ```go
 package main
 
 import (
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/extras/clipboard"
-	"github.com/masterkeysrd/kite/promise"
-	"github.com/masterkeysrd/kite/terminal"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/x/clipboard"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/ports/tui/terminal"
 )
 
-func newApp(b kite.Backend) *kite.Engine {
-	return kite.New(b, kite.WithClipboard(clipboard.New()))
+func newApp(b tui.Backend) *tui.Engine {
+	return tui.New(b, tui.WithClipboard(clipboard.New()))
 }
 
 func readPNG(doc dom.Document) *promise.Promise[[]byte] {
@@ -309,7 +313,7 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 
 ## ⚡ Performance & Benchmarks
 
-[`BenchmarkEngine_RealisticApp_1000Nodes`](engine/engine_test.go) mounts a header, sidebar, and scrollable content area with over **1,200 nested nodes**. Each iteration changes a text node and runs a frame through sync, style, layout, and paint.
+[`BenchmarkEngine_RealisticApp_1000Nodes`](ports/tui/engine/engine_test.go) mounts a header, sidebar, and scrollable content area with over **1,200 nested nodes**. Each iteration changes a text node and runs a frame through sync, style, layout, and paint.
 
 ### Results (Tested on Apple M5 Max)
 
@@ -320,7 +324,7 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 Frame rate here is benchmark throughput, not a terminal refresh rate. To run it yourself:
 
 ```bash
-go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./engine
+go test -timeout 30s -bench=BenchmarkEngine_RealisticApp -benchmem ./ports/tui
 ```
 
 ## 📖 Documentation & Guides

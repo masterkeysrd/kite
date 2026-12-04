@@ -14,7 +14,7 @@ type RowProps struct {
 }
 
 var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
-    return kitex.Box(kitex.BoxProps{}, kitex.Text(p.Title))
+    return tui.Box(tui.BoxProps{}, kitex.Text(p.Title))
 })
 
 var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
@@ -102,8 +102,8 @@ func run(ctx context.Context) error {
     if err != nil {
         return err
     }
-    eng := kite.New(b)
-    root := kitex.CreateRoot(eng)
+    eng := tui.New(b)
+    root := tui.CreateRoot(eng)
     root.Render(taskCard())
     return eng.Run(ctx)
 }
@@ -111,4 +111,4 @@ func run(ctx context.Context) error {
 
 `CreateRoot` mounts a full-viewport container and registers cleanup on engine stop. `root.Container()` returns the underlying `dom.Element`. Call `root.Render(next)` to update the tree; `root.Render(nil)` clears it but leaves the root usable. `root.Unmount()` synchronously cleans up the tree and permanently closes the root. It doesn't detach the container; subsequent renders and repeated unmounts do nothing.
 
-For a pane in an existing UI, `root := kitex.CreateRootIn(container)` wraps a `dom.Element` without mounting it or registering engine-stop cleanup. Unmount that root when the pane closes. If you manage the lifecycle by container rather than by root handle, use the low-level pair `kitex.Render(node, container)` and `kitex.Unmount(container)`.
+For a pane in an existing UI, `root := tui.CreateRootIn(container)` wraps a `dom.Element` without mounting it or registering engine-stop cleanup. Unmount that root when the pane closes. If you manage the lifecycle by container rather than by root handle, use the low-level pair `tui.Render(node, container)` and `tui.Unmount(container)`.

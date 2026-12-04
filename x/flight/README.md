@@ -19,9 +19,9 @@ First, define your routes as structs. Concrete routes can hold parameters:
 package main
 
 import (
-	"github.com/masterkeysrd/kite/extras/flight"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/x/flight"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // Define your routes
@@ -56,10 +56,10 @@ Use the `flight.UseNavigation()` hook to access the `Navigator` interface and ex
 var HomeView = kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
 	nav := flight.UseNavigation()
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		style.S().Padding(1, 2),
-		kitex.Span.Style(style.S().Bold(true), kitex.Text("Welcome Home")),
-		kitex.Button(kitex.ButtonProps{
+		tui.Span.Style(style.S().Bold(true), kitex.Text("Welcome Home")),
+		tui.Button(tui.ButtonProps{
 			OnPress: func() {
 				// Push a new details route onto the stack
 				nav.Push(DetailsRoute{ItemID: "42"})
@@ -71,10 +71,10 @@ var HomeView = kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
 var DetailsView = kitex.FC("DetailsView", func(props string) kitex.Node {
 	nav := flight.UseNavigation()
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		style.S().Padding(1, 2),
 		kitex.Text("Item Details: " + props),
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnPress: func() {
 				// Pop the screen to return to the home screen
 				nav.Pop()

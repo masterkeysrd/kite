@@ -23,10 +23,10 @@ import (
     "errors"
     "log"
 
-    "github.com/masterkeysrd/kite"
-    "github.com/masterkeysrd/kite/backend/uv"
+    "github.com/masterkeysrd/kite/ports/tui"
+    "github.com/masterkeysrd/kite/ports/tui/backend/uv"
     "github.com/masterkeysrd/kite/examples/demoutil"
-    "github.com/masterkeysrd/kite/extras/kitex"
+    "github.com/masterkeysrd/kite/kitex"
 )
 
 var counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
@@ -35,7 +35,7 @@ var counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
         setCount.Update(func(n int) int { return n + 1 })
     }
 
-    return kitex.Button(kitex.ButtonProps{OnPress: increment},
+    return tui.Button(tui.ButtonProps{OnPress: increment},
         kitex.Textf("Count: %d", count()),
     )
 })
@@ -46,8 +46,8 @@ func main() {
         log.Fatal(err)
     }
 
-    app := kite.New(b)
-    root := kitex.CreateRoot(app)
+    app := tui.New(b)
+    root := tui.CreateRoot(app)
     root.Render(counter())
 
     ctx, cancel := demoutil.ExitContext(context.Background(), app, "q", "ctrl+c")
@@ -71,9 +71,9 @@ import (
     "fmt"
     "log"
 
-    "github.com/masterkeysrd/kite"
-    "github.com/masterkeysrd/kite/backend/uv"
-    "github.com/masterkeysrd/kite/element"
+    "github.com/masterkeysrd/kite/ports/tui"
+    "github.com/masterkeysrd/kite/ports/tui/backend/uv"
+    "github.com/masterkeysrd/kite/ports/tui/element"
     "github.com/masterkeysrd/kite/examples/demoutil"
 )
 
@@ -83,7 +83,7 @@ func main() {
         log.Fatal(err)
     }
 
-    app := kite.New(b)
+    app := tui.New(b)
     count := 0
     label := element.Text("Count: 0")
     button := element.Button(label).OnPress(func() {

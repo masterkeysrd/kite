@@ -6,7 +6,7 @@ Accepted
 ## Context
 Kite requires a mechanism for asynchronous operations (like network requests or heavy computations) that does not block the 60FPS UI thread, while ensuring that DOM mutations following those operations occur safely on the main thread.
 
-Historically, this was handled via `engine.Job` (a low-level struct interface) and ad-hoc `go func()` calls in packages like `extras/wind`. This resulted in unbounded goroutine growth, complex boilerplate, and a lack of a unified concurrency model. Furthermore, the `engine.Engine` struct was heavily bloated by managing worker pools, mutexes, and task queues internally.
+Historically, this was handled via `engine.Job` (a low-level struct interface) and ad-hoc `go func()` calls in packages like `x/wind`. This resulted in unbounded goroutine growth, complex boilerplate, and a lack of a unified concurrency model. Furthermore, the `engine.Engine` struct was heavily bloated by managing worker pools, mutexes, and task queues internally.
 
 ## Decision
 We will replace `engine.Job` with a Go-idiomatic `promise` package backed by a decoupled `terminal.Scheduler`.

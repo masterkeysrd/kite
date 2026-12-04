@@ -60,14 +60,14 @@ Use typed element builders rather than type-asserting raw `event.Event` values o
 
 <kite-example name="doc-events-key" title="Key matches" hint="Focus Search and press Enter or Esc."></kite-example>
 
-Select the minimum terminal mouse reporting your UI needs with `kite.WithMouseMode` (constants live in package `kite`):
+Select the minimum terminal mouse reporting your UI needs with `tui.WithMouseMode` (constants live in package `kite`):
 
 | Option | Reported mouse events |
 | --- | --- |
-| `kite.MouseModeOff` | Disables mouse reporting |
-| `kite.MouseModeClick` | Button press and release events only |
-| `kite.MouseModeDrag` | Clicks plus motion while a button is held (default) |
-| `kite.MouseModeTrack` | All mouse motion, including unpressed hover movement |
+| `tui.MouseModeOff` | Disables mouse reporting |
+| `tui.MouseModeClick` | Button press and release events only |
+| `tui.MouseModeDrag` | Clicks plus motion while a button is held (default) |
+| `tui.MouseModeTrack` | All mouse motion, including unpressed hover movement |
 
 ## Focus and FocusScope
 
@@ -96,7 +96,7 @@ doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
 })
 ```
 
-To use the host OS clipboard instead of the default OSC 52 terminal clipboard, configure the engine with `kite.WithClipboard(clipboard.New())` from `extras/clipboard`. Access the provider via `terminal.FromDocument(doc).Clipboard()`, whose methods return `*promise.Promise[T]`:
+To use the host OS clipboard instead of the default OSC 52 terminal clipboard, configure the engine with `tui.WithClipboard(clipboard.New())` from `x/clipboard`. Access the provider via `terminal.FromDocument(doc).Clipboard()`, whose methods return `*promise.Promise[T]`:
 
 ```go
 cb := terminal.FromDocument(doc).Clipboard()

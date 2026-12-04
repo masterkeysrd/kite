@@ -15,8 +15,8 @@ Call hooks at the top level of a Kitex component's render function, in the same 
 var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
     query, setQuery := kitex.UseState("")
     return kitex.Fragment(
-        kitex.Input(kitex.InputProps{Value: query(), OnValueChange: setQuery}),
-        kitex.Button(kitex.ButtonProps{OnPress: func() { setQuery("") }}, kitex.Text("Clear")),
+        tui.Input(tui.InputProps{Value: query(), OnValueChange: setQuery}),
+        tui.Button(tui.ButtonProps{OnPress: func() { setQuery("") }}, kitex.Text("Clear")),
     )
 })
 ```
@@ -44,7 +44,7 @@ func loadInitialItems() []string { return strings.Fields("build test release") }
 
 var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
     items, setItems := kitex.UseStateFunc(loadInitialItems)
-    return kitex.Button(kitex.ButtonProps{OnPress: func() { setItems(nil) }},
+    return tui.Button(tui.ButtonProps{OnPress: func() { setItems(nil) }},
         kitex.Textf("Clear queue (%d)", len(items())),
     )
 })
@@ -65,9 +65,9 @@ func turnPage(p Page, by Move) Page {
 var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
     page, dispatch := kitex.UseReducer(turnPage, Page{Number: 1})
     return kitex.Fragment(
-        kitex.Button(kitex.ButtonProps{OnPress: func() { dispatch(-1) }}, kitex.Text("Previous")),
+        tui.Button(tui.ButtonProps{OnPress: func() { dispatch(-1) }}, kitex.Text("Previous")),
         kitex.Textf("Page %d", page().Number),
-        kitex.Button(kitex.ButtonProps{OnPress: func() { dispatch(1) }}, kitex.Text("Next")),
+        tui.Button(tui.ButtonProps{OnPress: func() { dispatch(1) }}, kitex.Text("Next")),
     )
 })
 ```
@@ -107,7 +107,7 @@ Return the subscription's cancel function, **not the result of calling it**. Thi
 
 ```go
 var keyCount = kitex.FC("KeyCount", func(kitex.NoProps) kitex.Node {
-    document := kitex.UseDocument()
+    document := tui.UseDocument()
     count, setCount := kitex.UseState(0)
     kitex.UseEffectCleanup(func() func() {
         doc := document()
@@ -212,7 +212,7 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
     text := draft()
     kitex.UseTimeout(func() { setShown(text) }, 200*time.Millisecond, text)
     return kitex.Fragment(
-        kitex.Input(kitex.InputProps{Value: text, OnValueChange: setDraft}),
+        tui.Input(tui.InputProps{Value: text, OnValueChange: setDraft}),
         kitex.Text(shown()),
     )
 })

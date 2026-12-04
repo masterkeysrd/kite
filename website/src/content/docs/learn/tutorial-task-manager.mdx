@@ -13,10 +13,10 @@ In this tutorial you will build a **Task Manager** terminal app from scratch. Ea
   <ul>
     <li>A declarative card layout with <code>SingleBorder()</code> and Flexbox</li>
     <li>Interactive task toggling and <code>All / Open / Done</code> filters</li>
-    <li>A validated "Add task" form using <code>kitex.Form</code> and <code>extras/form</code></li>
-    <li>Shared application state with <code>extras/kites</code></li>
-    <li>Async data loading and refresh with <code>extras/wind</code></li>
-    <li>List-to-detail navigation with <code>extras/flight</code></li>
+    <li>A validated "Add task" form using <code>tui.Form</code> and <code>x/form</code></li>
+    <li>Shared application state with <code>x/kites</code></li>
+    <li>Async data loading and refresh with <code>x/wind</code></li>
+    <li>List-to-detail navigation with <code>x/flight</code></li>
     <li>Headless component and screen tests with <code>kitextest</code></li>
   </ul>
 </div>
@@ -34,7 +34,7 @@ type Task struct {
 }
 ```
 
-Next, build `TaskManager` as a functional component (`kitex.FC`). It reads the starter tasks and renders a bordered card (`kitex.Box`), a header row (`kitex.Span`), and each task line with `kitex.Map` and a stable `Key`:
+Next, build `TaskManager` as a functional component (`kitex.FC`). It reads the starter tasks and renders a bordered card (`tui.Box`), a header row (`tui.Span`), and each task line with `kitex.Map` and a stable `Key`:
 
 <DemoSplit name="learn-ui" title="Step 1 · UI" hint="Static task list rendered in terminal cells.">
 
@@ -43,14 +43,14 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	tasks := defaultTasks()
 	open, done := tasks.Counts()
 
-	return kitex.Box.Style(cardStyle,
-		kitex.Box.Style(headerStyle,
-			kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			kitex.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
+	return tui.Box.Style(cardStyle,
+		tui.Box.Style(headerStyle,
+			tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			tui.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
 		),
-		kitex.Box.Style(listStyle,
+		tui.Box.Style(listStyle,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
-				return kitex.Box(kitex.BoxProps{
+				return tui.Box(tui.BoxProps{
 					Key:   strconv.Itoa(item.ID),
 					Style: rowStyle(item),
 				}, kitex.Text(taskLabel(item)))
@@ -171,7 +171,7 @@ func rowBtnStyle(item Task) style.Style {
 
 ## Step 2: Add interactivity and filters
 
-Extract each row into a `TaskRow` component that renders a `kitex.Button` instead of a static `kitex.Box`. Keeping a stable `Key` lets Kitex preserve focus on the active row when tasks are toggled or filtered:
+Extract each row into a `TaskRow` component that renders a `tui.Button` instead of a static `tui.Box`. Keeping a stable `Key` lets Kitex preserve focus on the active row when tasks are toggled or filtered:
 
 ```go
 type TaskRowProps struct {
@@ -181,7 +181,7 @@ type TaskRowProps struct {
 }
 
 var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
-	return kitex.Button(kitex.ButtonProps{
+	return tui.Button(tui.ButtonProps{
 		Key:     p.Key,
 		Style:   rowBtnStyle(p.Task),
 		OnPress: p.OnPress,
@@ -198,13 +198,13 @@ type FilterBarProps struct {
 }
 
 var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
-	return kitex.Box.Style(rowGapStyle,
+	return tui.Box.Style(rowGapStyle,
 		kitex.Map([]string{"All", "Open", "Done"}, func(name string, _ int) kitex.Node {
 			s := btnStyle
 			if p.Active == name {
 				s = activeBtnStyle
 			}
-			return kitex.Button(kitex.ButtonProps{
+			return tui.Button(tui.ButtonProps{
 				Key:     name,
 				Style:   s,
 				OnPress: func() { p.OnSelect(name) },
@@ -226,13 +226,13 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 	open, done := tasks().Counts()
 	visible := filterTasks(tasks(), filter())
 
-	return kitex.Box.Style(cardStyle,
-		kitex.Box.Style(headerStyle,
-			kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			kitex.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
+	return tui.Box.Style(cardStyle,
+		tui.Box.Style(headerStyle,
+			tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			tui.Span.Style(mutedStyle, kitex.Textf("%d open · %d done", open, done)),
 		),
 		FilterBar.Props(FilterBarProps{Active: filter(), OnSelect: setFilter}),
-		kitex.Box.Style(listStyle,
+		tui.Box.Style(listStyle,
 			kitex.Map(visible, func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -284,7 +284,7 @@ func filterTasks(b TaskBoard, mode string) []Task {
 
 ## Step 3: Add tasks with a validated form
 
-Add `form` struct tags to `Task` so `extras/form` can decode the input and checkbox directly into a `Task` value, plus a small validator:
+Add `form` struct tags to `Task` so `x/form` can decode the input and checkbox directly into a `Task` value, plus a small validator:
 
 ```go
 type Task struct {
@@ -302,7 +302,7 @@ func validateTask(v Task) map[string]string {
 }
 ```
 
-Now create `AddTaskForm` with `form.Use`, `f.HandleSubmit(saveTask)`, and `f.Reset()`. Wrap the `Checkbox` in `kitex.Label` so clicking `"Urgent"` toggles it, and render `s.Errors["title"]` inline with `kitex.If`:
+Now create `AddTaskForm` with `form.Use`, `f.HandleSubmit(saveTask)`, and `f.Reset()`. Wrap the `Checkbox` in `tui.Label` so clicking `"Urgent"` toggles it, and render `s.Errors["title"]` inline with `kitex.If`:
 
 <DemoSplit name="learn-form" title="Step 3 · Form" hint="Click Add empty to see validation, then type a task title.">
 
@@ -322,25 +322,25 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 		return nil
 	}
 
-	return kitex.Box.Style(listStyle,
-		kitex.Form(kitex.FormProps{
+	return tui.Box.Style(listStyle,
+		tui.Form(tui.FormProps{
 			Ref:      f.Ref,
 			OnSubmit: f.HandleSubmit(saveTask),
 			Style:    formRowStyle,
 		},
-			kitex.Input(kitex.InputProps{
+			tui.Input(tui.InputProps{
 				Name:        "title",
 				Placeholder: "New task title",
 				Style:       inputStyle,
 			}),
-			kitex.Label(kitex.LabelProps{Style: checkboxRowStyle},
-				kitex.Checkbox(kitex.CheckboxProps{Name: "urgent"}),
+			tui.Label(tui.LabelProps{Style: checkboxRowStyle},
+				tui.Checkbox(tui.CheckboxProps{Name: "urgent"}),
 				kitex.Text("Urgent"),
 			),
-			kitex.Button(kitex.ButtonProps{Style: primaryBtnStyle}, kitex.Text("Add")),
+			tui.Button(tui.ButtonProps{Style: primaryBtnStyle}, kitex.Text("Add")),
 		),
 		kitex.If(s.Errors["title"] != "", func() kitex.Node {
-			return kitex.Box.Style(warnStyle.Margin(0, 0, 1, 0), kitex.Text(s.Errors["title"]))
+			return tui.Box.Style(warnStyle.Margin(0, 0, 1, 0), kitex.Text(s.Errors["title"]))
 		}),
 	)
 })
@@ -365,9 +365,9 @@ var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
 		return fmt.Sprintf("%d open · %d done", open, done)
 	})
 
-	return kitex.Box.Style(headerStyle,
-		kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-		kitex.Span.Style(successStyle, kitex.Text(summary)),
+	return tui.Box.Style(headerStyle,
+		tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+		tui.Span.Style(successStyle, kitex.Text(summary)),
 	)
 })
 ```
@@ -381,7 +381,7 @@ var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
 
-	return kitex.Box.Style(listStyle,
+	return tui.Box.Style(listStyle,
 		kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
 				Key:     strconv.Itoa(item.ID),
@@ -394,7 +394,7 @@ var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
 
 // Mount with an isolated store per session:
 // store := kites.Create(defaultTasks())
-// root.Render(boardCtx.Provider(store, kitex.Box.Style(cardStyle, Header(), TaskList())))
+// root.Render(boardCtx.Provider(store, tui.Box.Style(cardStyle, Header(), TaskList())))
 ```
 
 </DemoSplit>
@@ -435,11 +435,11 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 	var body kitex.Node
 	switch {
 	case query.IsLoading:
-		body = kitex.Box.Style(mutedStyle, kitex.Text("Loading tasks..."))
+		body = tui.Box.Style(mutedStyle, kitex.Text("Loading tasks..."))
 	case query.IsError:
-		body = kitex.Box.Style(warnStyle, kitex.Text(query.Error.Error()))
+		body = tui.Box.Style(warnStyle, kitex.Text(query.Error.Error()))
 	default:
-		body = kitex.Box.Style(listStyle,
+		body = tui.Box.Style(listStyle,
 			kitex.Map([]Task(query.Data), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:  strconv.Itoa(item.ID),
@@ -449,13 +449,13 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 		)
 	}
 
-	return kitex.Box.Style(cardStyle,
-		kitex.Box.Style(headerStyle,
-			kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			kitex.Span.Style(badgeStyle, kitex.Text(badge)),
+	return tui.Box.Style(cardStyle,
+		tui.Box.Style(headerStyle,
+			tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			tui.Span.Style(badgeStyle, kitex.Text(badge)),
 		),
-		kitex.Box.Style(rowGapStyle,
-			kitex.Button(kitex.ButtonProps{
+		tui.Box.Style(rowGapStyle,
+			tui.Button(tui.ButtonProps{
 				Style:   primaryBtnStyle,
 				OnPress: query.Refetch,
 			}, kitex.Text("Refresh")),
@@ -508,13 +508,13 @@ var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
 	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
 	open, done := tasks.Counts()
 
-	return kitex.Box.Style(cardStyle,
-		kitex.Box.Style(headerStyle,
-			kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			kitex.Span.Style(mutedStyle, kitex.Textf("List · %d open", open)),
+	return tui.Box.Style(cardStyle,
+		tui.Box.Style(headerStyle,
+			tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			tui.Span.Style(mutedStyle, kitex.Textf("List · %d open", open)),
 		),
-		kitex.Box.Style(mutedStyle.Margin(0, 0, 1, 0), kitex.Textf("Select a task to inspect (%d done):", done)),
-		kitex.Box.Style(listStyle,
+		tui.Box.Style(mutedStyle.Margin(0, 0, 1, 0), kitex.Textf("Select a task to inspect (%d done):", done)),
+		tui.Box.Style(listStyle,
 			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
 				return TaskRow.Props(TaskRowProps{
 					Key:     strconv.Itoa(item.ID),
@@ -539,7 +539,7 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 
 	item, ok := tasks.ByID(route.ID)
 	if !ok {
-		return kitex.Button(kitex.ButtonProps{
+		return tui.Button(tui.ButtonProps{
 			Style:   btnStyle,
 			OnPress: nav.Pop,
 		}, kitex.Text("← Back"))
@@ -554,19 +554,19 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 		priority = "Urgent"
 	}
 
-	return kitex.Box.Style(cardStyle,
-		kitex.Box.Style(headerStyle,
-			kitex.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
-			kitex.Span.Style(accentStyle, kitex.Text("Detail Screen")),
+	return tui.Box.Style(cardStyle,
+		tui.Box.Style(headerStyle,
+			tui.Span.Style(accentStyle, kitex.Text("● TASK MANAGER")),
+			tui.Span.Style(accentStyle, kitex.Text("Detail Screen")),
 		),
-		kitex.Box.Style(titleStyle, kitex.Text(item.Title)),
-		kitex.Box.Style(statusStyle.Margin(0, 0, 1, 0), kitex.Text(priority+" · "+status)),
-		kitex.Box.Style(rowGapStyle.Margin(0),
-			kitex.Button(kitex.ButtonProps{
+		tui.Box.Style(titleStyle, kitex.Text(item.Title)),
+		tui.Box.Style(statusStyle.Margin(0, 0, 1, 0), kitex.Text(priority+" · "+status)),
+		tui.Box.Style(rowGapStyle.Margin(0),
+			tui.Button(tui.ButtonProps{
 				Style:   primaryBtnStyle,
 				OnPress: func() { toggle(route.ID) },
 			}, kitex.Text("Toggle status")),
-			kitex.Button(kitex.ButtonProps{
+			tui.Button(tui.ButtonProps{
 				Style:   btnStyle,
 				OnPress: nav.Pop,
 			}, kitex.Text("← Back")),
@@ -579,12 +579,12 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 
 ## Step 7: Test headlessly without a terminal
 
-Verify components, navigation, and rendered cells in `go test` with `extras/kitex/kitextest` and `testenv`—no real TTY required:
+Verify components, navigation, and rendered cells in `go test` with `kitex/kitextest` and `tuitest`—no real TTY required:
 
 ```go
 func TestTaskManagerNavigation(t *testing.T) {
 	store := kites.Create(defaultTasks())
-	h := kitextest.Render(t, boardCtx.Provider(store, App()), kitextest.WithSize(52, 13))
+	h := tuitest.Render(t, boardCtx.Provider(store, App()), tuitest.WithSize(52, 13))
 
 	h.ExpectScreen().
 		ToContainText("TASK MANAGER").

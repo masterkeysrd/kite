@@ -40,9 +40,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/extras/form"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/x/form"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
@@ -70,32 +70,32 @@ var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
 
 ### 3. Connect to the UI
 
-Use `kitex.Form` or manually wire form elements to the `HandleSubmit` function:
+Use `tui.Form` or manually wire form elements to the `HandleSubmit` function:
 
 ```go
-	return kitex.Form(kitex.FormProps{
+	return tui.Form(tui.FormProps{
 		OnSubmit: formAPI.HandleSubmit(onSubmit),
 	},
-		kitex.Box.Style(
+		tui.Box.Style(
 			style.S().Margin(0, 0, 1, 0),
-			kitex.Input(kitex.InputProps{
+			tui.Input(tui.InputProps{
 				Name:  "name",
 				Value: state.Values.Name,
 			}),
 			kitex.If(state.Errors["name"] != "", func() kitex.Node {
-				return kitex.Span.Style(style.S().Foreground(style.Hex("#f87171")), kitex.Text(state.Errors["name"]))
+				return tui.Span.Style(style.S().Foreground(style.Hex("#f87171")), kitex.Text(state.Errors["name"]))
 			}),
 		),
 		
-		kitex.Box.Style(
+		tui.Box.Style(
 			style.S().Margin(0, 0, 1, 0),
-			kitex.Checkbox(kitex.CheckboxProps{
+			tui.Checkbox(tui.CheckboxProps{
 				Name:    "is_active",
 				Checked: state.Values.IsActive,
 			}),
 		),
 
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			Type:     "submit",
 			Disabled: state.IsSubmitting,
 		}, kitex.IfElse(state.IsSubmitting, kitex.Text("Saving..."), kitex.Text("Save"))),

@@ -4,32 +4,32 @@
 Accepted
 
 ## Context
-As Kite and `extras/kitex` have matured, real-world application and example code revealed several sources of repetitive boilerplate, weak typing, and architectural friction:
+As Kite and `kitex` have matured, real-world application and example code revealed several sources of repetitive boilerplate, weak typing, and architectural friction:
 
 1. **Verbose Style Declarations & Missing Pseudo-States (`style` / `styler`):**
    - Authoring colors requires verbose `color.RGBA{R: ..., G: ..., B: ..., A: 255}` struct literals everywhere because CSS-equivalent `#hex` and `rgb()` constructors are absent.
    - Conditional style merging breaks fluent chains into imperative `if` blocks.
    - Interactive visual states (`:hover`, `:focus`, `:active`, `:disabled`) cannot be expressed declaratively in `style.Style`. In `kitex`, authors must build stateful wrapper components (`UseState(false)` + `OnMouseEnter`/`OnMouseLeave`) just to change hover colors, triggering full VDOM re-renders for purely visual state transitions.
 2. **Incomplete `element.Element` Symmetry & Untyped Event Helpers (`element`):**
-   - `element.Element` exposes `RawStyle()` and `IsHidden()` getters without corresponding `SetStyle(style.Style)` and `SetHidden(bool)` mutators, forcing `extras/kitex` to maintain two 22-branch concrete type switches (`setStyle`, `setHidden`) that also prevent custom `element.Element` implementations from participating in VDOM reconciliation.
+   - `element.Element` exposes `RawStyle()` and `IsHidden()` getters without corresponding `SetStyle(style.Style)` and `SetHidden(bool)` mutators, forcing `kitex` to maintain two 22-branch concrete type switches (`setStyle`, `setHidden`) that also prevent custom `element.Element` implementations from participating in VDOM reconciliation.
    - `elementBase[Self]` only exposes `OnEvent(event.EventType, func(event.Event))`, forcing manual type assertions (`e.(*event.KeyEvent)`) at every call site.
    - Controlled value callbacks are inconsistent: `SelectElement` and `RadioGroupElement` expose `.OnChange(func(string))`, while `InputElement`, `TextAreaElement`, and `CheckboxElement` lack typed value-change callbacks and `InputElement`/`TextAreaElement` require going through `Value() any` or `TextContent() string`.
-3. **Untyped Events, Missing Controlled-Prop Parity, & Copy-Paste Drift in `extras/kitex`:**
+3. **Untyped Events, Missing Controlled-Prop Parity, & Copy-Paste Drift in `kitex`:**
    - Every event handler in `ElementProps` is typed as `func(event.Event)` rather than its concrete event type (`*event.KeyEvent`, `*event.MouseEvent`, `*event.WheelEvent`, `*event.FocusEvent`, `*event.ChangeEvent`, `*event.InputEvent`, `*event.ScrollEvent`).
    - `SelectProps` and `RadioGroupProps` expose `OnValueChange func(string)`, while `InputProps` and `TextAreaProps` lack `OnValueChange func(string)` and `CheckboxProps` lacks `OnCheckedChange func(bool)`.
    - Manual duplication of `ElementProps` fields across `*Props` structs caused a silent bug where `Attributes` is dropped in `elementProps()` for `CheckboxProps`, `RadioGroupProps`, `RadioProps`, `SelectProps`, `OptionProps`, `InputProps`, and `TextAreaProps`.
    - Formatted text requires `kitex.Text(fmt.Sprintf(...))`, and `UseState` lacks an atomic functional updater (`func(T) T`) for goroutine-safe read-modify-write transitions.
 
-At the same time, we must enforce **strict architectural boundaries** so opinionated UI components (`VStack`, `HStack`, `Spacer`, `Card`) or Tailwind-like style shortcuts (`Row()`, `Col()`, `.Center()`) never pollute Core or `extras/kitex`.
+At the same time, we must enforce **strict architectural boundaries** so opinionated UI components (`VStack`, `HStack`, `Spacer`, `Card`) or Tailwind-like style shortcuts (`Row()`, `Col()`, `.Center()`) never pollute Core or `kitex`.
 
 ## Decision
 
 ### 1. Strict Four-Layer Boundary Policy
 Every API addition is governed by a strict four-layer placement rule:
 
-1. **Layer 1 — Kite Core (`dom`, `style`, `element`, `event`, `engine`):** Models W3C/CSS-equivalent platform primitives and cascade rules; never imports `backend/uv` or `extras/kitex`, and never encodes design-system opinions.
-2. **Layer 2 — `extras/kitex`:** Models `react` + `react-dom` (`ADR-024`); maintains **strict 1:1 parity** with `element.*` primitives, typed DOM events, and core reconciler/hook primitives. Synthetic layout components (`VStack`, `HStack`, `Spacer`, `Label`) are explicitly excluded.
-3. **Layer 3 — `extras/<pkg>` (`extras/trail`, `extras/flight`, `extras/wind`, etc.):** Opt-in runtime and ecosystem integrations that layer cleanly without coupling lower layers.
+1. **Layer 1 — Kite Core (`dom`, `style`, `element`, `event`, `engine`):** Models W3C/CSS-equivalent platform primitives and cascade rules; never imports `backend/uv` or `kitex`, and never encodes design-system opinions.
+2. **Layer 2 — `kitex`:** Models `react` + `react-dom` (`ADR-024`); maintains **strict 1:1 parity** with `element.*` primitives, typed DOM events, and core reconciler/hook primitives. Synthetic layout components (`VStack`, `HStack`, `Spacer`, `Label`) are explicitly excluded.
+3. **Layer 3 — `extras/<pkg>` (`ports/tui/trail`, `x/flight`, `x/wind`, etc.):** Opt-in runtime and ecosystem integrations that layer cleanly without coupling lower layers.
 4. **Layer 4 — External / Userland Packages:** Opinionated component libraries (`VStack`, `HStack`, `Card`, `Badge`), style utility presets (`Row()`, `Col()`, `.Center()`, color themes), and pure composite hooks (`UseDebounce`, `UseToggle`).
 
 ### 2. Layer 1: Style Value Constructors, Conditional Merging, & Pseudo-State Cascade
@@ -54,7 +54,7 @@ Every API addition is governed by a strict four-layer placement rule:
   - Add `Text() string` and `OnChange(fn func(string)) *InputElement` to `InputElement` and `TextAreaElement` (invoked on user-initiated buffer edits alongside `event.NewInput`, never on programmatic `SetValue`).
   - Add `OnChange(fn func(bool)) *CheckboxElement` to `CheckboxElement` (invoked on user toggle, never on programmatic `SetChecked`).
 
-### 4. Layer 2: `extras/kitex` Typed Events, Controlled Props, `Textf`, & State Updaters
+### 4. Layer 2: `kitex` Typed Events, Controlled Props, `Textf`, & State Updaters
 - **Typed Intrinsic Event Props (Breaking Change):** Update `ElementProps` and all 1:1 element `*Props` structs to use concrete event pointers:
   - `OnKeyDown`, `OnKeyUp`, `OnKeyPress`: `func(*event.KeyEvent)`
   - `OnMouseDown`, `OnMouseUp`, `OnMouseMove`, `OnClick`, `OnDrag`, `OnMouseEnter`, `OnMouseLeave`, `OnMouseOver`, `OnMouseOut`: `func(*event.MouseEvent)`
@@ -72,18 +72,18 @@ Every API addition is governed by a strict four-layer placement rule:
 - **Text, Component API, & Hook Primitives:**
   - Add `kitex.Textf(format string, args ...any) Node` backed by `textNodePool`.
   - Unify functional components on two constructors: `FC[P any](name string, render func(P) Node) Component[P]` and `FCC[P any](name string, render func(P, ...Node) Node) Container[P]` (with `NoProps = struct{}`), removing `SimpleFC` and `SimpleFCC`. Callers invoke `comp()` / `cont(children...)` for zero-value `P` and `comp.Props(p)` / `cont.Props(p, children...)` for explicit props, backed by a weak-pointer `componentRegistry` (`weak.Pointer` + `runtime.AddCleanup`).
-  - Eliminate hot-path reflection in `extras/kitex`: remove `injectChildren` (passing `PassedChildren` directly to `RenderContainerFn`, bypassing memoization when passed children are non-empty), precompute `Key` field byte-offsets (`keyFn`) and `isSafelyComparable` (fast `any(old) == any(new)` before `deepEqualProps`) once at `FC`/`FCC` registration time, and replace `getRefSetter` reflection with the `refCarrier` interface on `ElementProps` and generated `*Props` structs.
-  - Provide `.Style(...)` shorthand on all built-in VDOM element constructors via generic `ContainerTag[P StylableProps[P]]` and `LeafTag[P StylableProps[P]]` function types (`StylableProps[P]` implemented on `ElementProps` and generated on all `*Props` structs). Callers can pass full props with `kitex.Box(kitex.BoxProps{...}, children...)` / `kitex.Input(kitex.InputProps{...})` or omit the props struct literal when only setting `Style` via `kitex.Box.Style(s, children...)` / `kitex.Input.Style(s)` with zero allocation overhead and accurate DevTools caller source tracking.
+  - Eliminate hot-path reflection in `kitex`: remove `injectChildren` (passing `PassedChildren` directly to `RenderContainerFn`, bypassing memoization when passed children are non-empty), precompute `Key` field byte-offsets (`keyFn`) and `isSafelyComparable` (fast `any(old) == any(new)` before `deepEqualProps`) once at `FC`/`FCC` registration time, and replace `getRefSetter` reflection with the `refCarrier` interface on `ElementProps` and generated `*Props` structs.
+  - Provide `.Style(...)` shorthand on all built-in VDOM element constructors via generic `ContainerTag[P StylableProps[P]]` and `LeafTag[P StylableProps[P]]` function types (`StylableProps[P]` implemented on `ElementProps` and generated on all `*Props` structs). Callers can pass full props with `tui.Box(tui.BoxProps{...}, children...)` / `tui.Input(tui.InputProps{...})` or omit the props struct literal when only setting `Style` via `tui.Box.Style(s, children...)` / `tui.Input.Style(s)` with zero allocation overhead and accurate DevTools caller source tracking.
   - Update `kitex.UseState[T any](initial T) (func() T, StateSetter[T])` where `type StateSetter[T any] func(T)` supports both direct replacement calls (`set(val)`) and atomic functional updates via `set.Update(func(T) T)` executing the transformation atomically under `hookState[T].mu` before calling `MarkDirty()`, while remaining directly assignable to `func(T)` callbacks.
-- **Internal File Modularization:** Split monolithic `extras/kitex/kitex.go` into focused files (`node.go`, `memo.go`, `listeners.go`, `elements.go`, `component.go`, `form.go`) without changing package boundaries.
+- **Internal File Modularization:** Split monolithic `kitex/kitex.go` into focused files (`node.go`, `memo.go`, `listeners.go`, `elements.go`, `component.go`, `form.go`) without changing package boundaries.
 
 ## Consequences
 
 ### Positive
 - **Dramatically Cleaner Call Sites:** Eliminates `color.RGBA` verbosity, `fmt.Sprintf` text wrappers, manual `*event.KeyEvent` / `*event.InputEvent` type assertions, and stateful `HoverButton` VDOM wrappers.
 - **Zero-Allocation / Zero-VDOM-Rerender Interactive States:** `:hover`, `:focus`, `:active`, and `:disabled` resolve directly in the C-speed style cascade without waking up the VDOM reconciler.
-- **Strict Layer Purity:** `engine` and `extras/kitex` remain completely decoupled from `backend/uv`, and neither Core nor `extras/kitex` accumulates opinionated design-system components (`VStack`, `HStack`, `Card`).
-- **Extensibility & Bug Elimination:** Custom `element.Element` types automatically work with `extras/kitex` via `SetStyle`/`SetHidden`, and dropped `Attributes` bugs in `*Props` are eliminated.
+- **Strict Layer Purity:** `engine` and `kitex` remain completely decoupled from `backend/uv`, and neither Core nor `kitex` accumulates opinionated design-system components (`VStack`, `HStack`, `Card`).
+- **Extensibility & Bug Elimination:** Custom `element.Element` types automatically work with `kitex` via `SetStyle`/`SetHidden`, and dropped `Attributes` bugs in `*Props` are eliminated.
 
 ### Negative / Trade-offs
-- **Breaking Event Signatures in `extras/kitex`:** Existing `ElementProps` listeners typed as `func(event.Event)` must update to concrete event pointers (`func(*event.MouseEvent)`, `func(*event.KeyEvent)`, etc.), or use `OnPress: func()` on buttons. All internal packages (`extras/*`), tests, and `examples/*` are migrated as part of this rollout.
+- **Breaking Event Signatures in `kitex`:** Existing `ElementProps` listeners typed as `func(event.Event)` must update to concrete event pointers (`func(*event.MouseEvent)`, `func(*event.KeyEvent)`, etc.), or use `OnPress: func()` on buttons. All internal packages (`extras/*`), tests, and `examples/*` are migrated as part of this rollout.

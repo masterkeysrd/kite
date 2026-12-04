@@ -3,7 +3,7 @@ title: Backends and terminal
 description: Configure an engine, choose a backend, and access host services.
 ---
 
-`kite.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
+`tui.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
 
 ```go
 b, err := uv.New()
@@ -11,22 +11,22 @@ if err != nil {
 	return err
 }
 
-app := kite.New(b,
-	kite.WithMouseMode(kite.MouseModeTrack),
-	kite.WithClipboard(clipboard.New()),
+app := tui.New(b,
+	tui.WithMouseMode(tui.MouseModeTrack),
+	tui.WithClipboard(clipboard.New()),
 )
 ```
 
-Options apply in order. Pass `kite.WithOptions` first when using a `kite.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
+Options apply in order. Pass `tui.WithOptions` first when using a `tui.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
 
 | Option (`kite`) | Purpose |
 | --- | --- |
-| `WithOptions(opts)` | Replace the baseline `kite.Options` struct without changing mouse mode |
+| `WithOptions(opts)` | Replace the baseline `tui.Options` struct without changing mouse mode |
 | `WithMouseMode(mode)` | Select mouse reporting (`MouseModeOff`, `MouseModeClick`, `MouseModeDrag`, `MouseModeTrack`) |
 | `WithClipboard(cb)` | Override the default OSC 52 clipboard provider (e.g. `clipboard.New()`) |
 | `WithInline(enabled)` | Render inline at the current cursor position instead of the alternate screen |
 | `WithProfiler(enabled)` | Enable phase profiling and tracing at startup |
-| `WithClock(clk)` | Supply a custom `kite.Clock` (defaults to `kite.RealClock()`) |
+| `WithClock(clk)` | Supply a custom `tui.Clock` (defaults to `tui.RealClock()`) |
 | `WithWorkers(n)` | Set the background worker pool size (defaults to `engine.DefaultWorkers`) |
 | `WithShutdownTimeout(d)` | Bound how long `Stop` waits for pending background jobs (defaults to 5s) |
 
@@ -71,7 +71,7 @@ func runSession(s ssh.Session) error {
 		}
 	}()
 
-	app := kite.New(b)
+	app := tui.New(b)
 	return app.Run(ctx)
 }
 ```

@@ -18,9 +18,9 @@ import (
     "log"
     "syscall/js"
 
-    "github.com/masterkeysrd/kite"
-    "github.com/masterkeysrd/kite/backend/wasm"
-    "github.com/masterkeysrd/kite/element"
+    "github.com/masterkeysrd/kite/ports/tui"
+    "github.com/masterkeysrd/kite/ports/tui/backend/wasm"
+    "github.com/masterkeysrd/kite/ports/tui/element"
 )
 
 func main() {
@@ -37,7 +37,7 @@ func main() {
         return
     }
 
-    app := kite.New(b, kite.WithMouseMode(kite.MouseModeTrack))
+    app := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
     app.Mount(element.Box("Hello, canvas!"))
     if err := app.Run(context.Background()); err != nil {
         log.Print(err)
@@ -45,7 +45,7 @@ func main() {
 }
 ```
 
-`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. The canvas renderer batches contiguous dirty background and text runs per row to minimize WASM↔JS calls, and reads `window.matchMedia("(prefers-color-scheme: dark)")` to drive `style.Query().ColorScheme(...)` media queries. To mount Kitex instead of retained elements, use `kitex.CreateRoot(app).Render(view)` before `Run`.
+`WithSize` sets the cell grid; `WithFont`, `WithLineHeight`, and `WithPadding` control its presentation. The canvas renderer batches contiguous dirty background and text runs per row to minimize WASM↔JS calls, and reads `window.matchMedia("(prefers-color-scheme: dark)")` to drive `style.Query().ColorScheme(...)` media queries. To mount Kitex instead of retained elements, use `tui.CreateRoot(app).Render(view)` before `Run`.
 
 ## Build and load the matching runtime
 

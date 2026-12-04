@@ -15,7 +15,7 @@ To enable devtools in your Kite application, use the `devtools.Install` function
 ```go
 import (
     "github.com/masterkeysrd/kite/devtools"
-    "github.com/masterkeysrd/kite/engine"
+    "github.com/masterkeysrd/kite/ports/tui/engine"
 )
 
 func main() {

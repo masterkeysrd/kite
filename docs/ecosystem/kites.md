@@ -2,7 +2,7 @@
 title: "Kites: share state between components"
 ---
 
-Use `extras/kites` when several screens read and write the same application data. A button's hover state can stay local; a team's task count should have one owner even if it appears on both the board and the dashboard.
+Use `x/kites` when several screens read and write the same application data. A button's hover state can stay local; a team's task count should have one owner even if it appears on both the board and the dashboard.
 
 ## Create a store and mutate safely
 
@@ -34,7 +34,7 @@ A button that shows the docs count doesn't need to render again when only the to
 var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
     count := kites.Use(store, kites.Select(Counters.Count, "docs"))
     press := store.Action(kites.Bind((*Counters).Increment, "docs"))
-    return kitex.Button(kitex.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
+    return tui.Button(tui.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
 })
 ```
 
@@ -75,7 +75,7 @@ var docsLabel = kitex.FC("DocsLabel", func(kitex.NoProps) kitex.Node {
 })
 
 var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
-    return kitex.Button(kitex.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
+    return tui.Button(tui.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
 })
 
 func board(s *kites.Store[Counters]) kitex.Node {
@@ -87,7 +87,7 @@ Without a provider, both components use the context's default store. For test is
 
 ## Inspect writes with DevTools
 
-After [installing DevTools](../tooling/devtools.md), register the Stores panel with your inspector and track the instance your UI actually uses. Import the bridge from `extras/kites/kitesdt`:
+After [installing DevTools](../tooling/devtools.md), register the Stores panel with your inspector and track the instance your UI actually uses. Import the bridge from `x/kites/kitesdt`:
 
 ```go
 func inspectCounters(insp *inspector.Inspector, s *kites.Store[Counters]) {

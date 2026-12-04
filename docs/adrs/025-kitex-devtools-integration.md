@@ -4,18 +4,18 @@
 Accepted
 
 ## Context
-The `extras/kitex` reactive framework (ADR-024) provides a React-style functional component and VDOM reconciler for building Kite TUI applications. However, the existing DevTools inspector (ADR-014, ADR-020) only exposes the raw logical DOM tree — it has no awareness of the higher-level VDOM component graph.
+The `kitex` reactive framework (ADR-024) provides a React-style functional component and VDOM reconciler for building Kite TUI applications. However, the existing DevTools inspector (ADR-014, ADR-020) only exposes the raw logical DOM tree — it has no awareness of the higher-level VDOM component graph.
 
 Developers debugging Kitex applications faced several pain points:
 
 1. **No component visibility**: The Elements tab shows real DOM nodes but not which functional component (`FC`) or which props/hooks are associated with a subtree.
 2. **No hook introspection**: There was no way to observe live `UseState` / `UseRef` values without adding `fmt.Println` statements.
-3. **No source attribution**: It was impossible to identify which line in user code created a particular native element (e.g. `kitex.Box`, `kitex.Button`).
+3. **No source attribution**: It was impossible to identify which line in user code created a particular native element (e.g. `tui.Box`, `tui.Button`).
 4. **No instantiation context**: Even for component nodes, the DevTools could not distinguish _where_ in the user's component tree a given element was used.
 
 ## Decision
 
-We extend the DevTools inspector with a **Components tab** specific to `extras/kitex`, driven by three coordinated sub-decisions:
+We extend the DevTools inspector with a **Components tab** specific to `kitex`, driven by three coordinated sub-decisions:
 
 ### 1. Inspector Extension API (`devtools/inspector`)
 We add a lightweight `Extension` interface to the inspector:
@@ -31,7 +31,7 @@ type Extension interface {
 
 `devtools.Install` is updated to return `(*inspector.Inspector, error)` so callers can hold the inspector pointer and register extensions after installation.
 
-### 2. VDOM Source Tracking (`extras/kitex`)
+### 2. VDOM Source Tracking (`kitex`)
 Every VDOM node (`elementNode[P]`, `textNode`, `ComponentNode[P]`) gains four source fields:
 
 ```go
@@ -41,7 +41,7 @@ instFile string  // file in user code that called the factory
 instLine int
 ```
 
-A `trackSource(node Node, skip int) Node` helper populates these fields using `runtime.Caller` **only when `kitex.EnableDevMode == true`**, making the cost strictly zero in production. For native element factories (`Box`, `Button`, `TD`, etc.) `skip=1` resolves: frame 0 = `trackSource`, frame 1 = the factory function itself (the declaration), and then it walks up the call stack skipping frames inside `extras/kitex` to find the first user-land frame (the instantiation site).
+A `trackSource(node Node, skip int) Node` helper populates these fields using `runtime.Caller` **only when `kitex.EnableDevMode == true`**, making the cost strictly zero in production. For native element factories (`Box`, `Button`, `TD`, etc.) `skip=1` resolves: frame 0 = `trackSource`, frame 1 = the factory function itself (the declaration), and then it walks up the call stack skipping frames inside `kitex` to find the first user-land frame (the instantiation site).
 
 `ComponentNode[P]` also exposes the `componentNodeInspector` interface:
 
@@ -64,7 +64,7 @@ type hookValuer interface {
 
 Both `hookState[T]` and `RefObject[T]` implement `hookValuer`.
 
-### 3. Kitex DevTools Bridge (`extras/kitex/kitexdt`)
+### 3. Kitex DevTools Bridge (`kitex/kitexdt`)
 A minimal bridge package `kitexdt` wraps everything behind a single call:
 
 ```go
@@ -86,7 +86,7 @@ The Preact frontend detects the presence of `payload.extensions.kitex` and rende
 
 **Positive:**
 - Zero overhead in production (`EnableDevMode` guard).
-- No coupling between the core `devtools` package and `extras/kitex`; the Extension API is fully generic.
+- No coupling between the core `devtools` package and `kitex`; the Extension API is fully generic.
 - Developers get React DevTools-quality component introspection including live hook state, source locations, and cross-linking to the DOM inspector.
 - All 18 native element factories are covered: `Text`, `Box`, `Div`, `Span`, `Button`, `Checkbox`, `RadioGroup`, `Radio`, `Select`, `Option`, `Input`, `TextArea`, `Table`, `THead`, `TBody`, `TFoot`, `TR`, `TD`, `Br`, `Overlay`, `Dialog`.
 
@@ -99,7 +99,7 @@ The Preact frontend detects the presence of `payload.extensions.kitex` and rende
 
 ```go
 kitex.EnableDevMode = true          // must be set before first Render
-kitex.Render(Root(Props{}), host)
+tui.Render(Root(Props{}), host)
 
 insp, _ := devtools.Install(eng, devtools.Options{})
 kitexdt.Register(insp)              // activates the Components tab

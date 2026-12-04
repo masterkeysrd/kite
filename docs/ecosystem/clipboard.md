@@ -2,10 +2,10 @@
 title: "Clipboard: choose the richest paste you can handle"
 ---
 
-A terminal app normally uses OSC 52 for plain text. That's a useful default over SSH: the terminal and the Go process may be on different machines. For a **local** app that accepts images or formatted text, install the optional `extras/clipboard` provider on the engine:
+A terminal app normally uses OSC 52 for plain text. That's a useful default over SSH: the terminal and the Go process may be on different machines. For a **local** app that accepts images or formatted text, install the optional `x/clipboard` provider on the engine:
 
 ```go
-app := kite.New(b, kite.WithClipboard(clipboard.New()))
+app := tui.New(b, tui.WithClipboard(clipboard.New()))
 ```
 
 The native provider reads the clipboard of the machine running the app. Formats vary by platform and available tools. On Linux, for example, Wayland needs `wl-paste`/`wl-copy`; X11 can use `xclip`, whereas `xsel` is text-only. Don't assume that a listed rich format is always present.

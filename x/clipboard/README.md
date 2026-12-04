@@ -1,8 +1,8 @@
-# `extras/clipboard`
+# `x/clipboard`
 
-Optional OS-native [`terminal.Clipboard`](../../terminal/terminal.go) provider for Kite with multi-MIME support (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
+Optional OS-native [`terminal.Clipboard`](../../ports/tui/terminal/terminal.go) provider for Kite with multi-MIME support (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
 
-By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../engine/terminal.go), which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `engine.Options{Clipboard: clipboard.New()}` when constructing the engine.
+By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../ports/tui/engine/terminal.go), which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `engine.Options{Clipboard: clipboard.New()}` when constructing the engine.
 
 ## Usage
 
@@ -10,8 +10,8 @@ By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../engine
 package main
 
 import (
-	"github.com/masterkeysrd/kite/element"
-	"github.com/masterkeysrd/kite/event"
+	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/core/event"
 )
 
 func setup(textarea *element.TextAreaElement, attachImage func(string, []byte)) {

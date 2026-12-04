@@ -68,7 +68,7 @@ The engine coordinates character-level text selection carets and spatial focus t
 
 ## Inline Mode & InsertAbove
 
-In addition to traditional fullscreen alternate-screen (`altscreen`) execution, the engine supports an **Inline Mode** tailored for interactive CLI utilities, deployment runners, and progress dashboards (such as [`extras/trail`](../extras/trail/)):
+In addition to traditional fullscreen alternate-screen (`altscreen`) execution, the engine supports an **Inline Mode** tailored for interactive CLI utilities, deployment runners, and progress dashboards (such as [`ports/tui/trail`](../ports/tui/trail/)):
 
 *   **Configuration:** Enabled by passing `engine.Options{Inline: true}` to `engine.New()`.
 *   **Auto-Height Layout:** When in inline mode, `RenderView` configures the root constraint space with `SetIsFixedBlockSize(false)`, allowing the layout engine to calculate the natural height of the UI tree constrained to the terminal width rather than forcing full terminal row dimensions.

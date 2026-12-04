@@ -13,7 +13,7 @@ In standard HTML/DOM, forms are native elements (`<form>`) that wrap form contro
 2. Implements a dedicated `Form` element in the low-level DOM (`element.FormElement`) that aggregates form controls under its logical subtree.
 3. Automatically handles implicit submission rules (Enter keystrokes on single-line inputs, and click events on submit buttons).
 4. Normalizes form submission via a semantic `SubmitEvent` carrying the aggregated form data.
-5. Integrates with the `kitex` VDOM package using a declarative `kitex.Form` wrapper.
+5. Integrates with the `kitex` VDOM package using a declarative `tui.Form` wrapper.
 
 ## Decision
 
@@ -52,8 +52,8 @@ The `FormElement` registers capture-phase event listeners to handle implicit sub
 - **Enter Key:** A capture-phase listener for `event.TypeKeyDown` checks if the target is a single-line input field (`element.InputElement`). If so, it calls `f.Submit()` and calls `StopPropagation()` to prevent the Enter key from causing unintended behaviors.
 - **Submit Button:** A capture-phase listener for `event.TypeClick` checks if the target is a button with `Type() == "submit"`. If so, it calls `f.Submit()` and calls `StopPropagation()`.
 
-### 4. Kitex VDOM Wrapper (`extras/kitex/form.go`)
-A declarative VDOM wrapper `kitex.Form` is implemented using `kitex.FCC`:
+### 4. Kitex VDOM Wrapper (`kitex/form.go`)
+A declarative VDOM wrapper `tui.Form` is implemented using `kitex.FCC`:
 - It accepts `FormProps` which includes standard element properties and an `OnSubmit func(map[string]any)` handler.
 - It instantiates a real `element.FormElement` and hooks up the `event.EventSubmit` event listener, forwarding the aggregated data payload to `OnSubmit`.
 

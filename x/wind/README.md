@@ -22,16 +22,16 @@ Before starting the engine, mount your views inside `wind.Provider`. Keep one cl
 package main
 
 import (
-	"github.com/masterkeysrd/kite"
-	"github.com/masterkeysrd/kite/extras/kitex"
-	"github.com/masterkeysrd/kite/extras/wind"
+	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/x/wind"
 )
 
-func mount(app *kite.Engine, view kitex.Node) {
+func mount(app *tui.Engine, view kitex.Node) {
 	client := wind.NewClient()
 	app.OnStop(client.Close)
 
-	root := kitex.CreateRoot(app)
+	root := tui.CreateRoot(app)
 	root.Render(wind.Provider(wind.ProviderProps{Client: client}, view))
 }
 ```
@@ -66,11 +66,11 @@ var PodViewer = kitex.FC("PodViewer", func(props PodKey) kitex.Node {
 		return kitex.Text("Error: " + res.Error.Error())
 	}
 
-	return kitex.Box.Style(
+	return tui.Box.Style(
 		style.S().Padding(1),
-		kitex.Span.Style(style.S().Bold(true), kitex.Text("Status: " + res.Data.Status)),
+		tui.Span.Style(style.S().Bold(true), kitex.Text("Status: " + res.Data.Status)),
 		kitex.Text("CPU Usage: " + res.Data.CPU),
-		kitex.Button(kitex.ButtonProps{
+		tui.Button(tui.ButtonProps{
 			OnClick: func(e *event.MouseEvent) { res.Refetch() },
 		}, kitex.Text("Manual Refresh")),
 	)
@@ -108,7 +108,7 @@ var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node 
 		text = "Deleting..."
 	}
 
-	return kitex.Button(kitex.ButtonProps{
+	return tui.Button(tui.ButtonProps{
 		OnClick: func(e *event.MouseEvent) {
 			mutation.Mutate(DeletePodVariables{
 				Namespace: props.Namespace,

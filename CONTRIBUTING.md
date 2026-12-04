@@ -27,7 +27,7 @@ Give every package a `doc.go`. Guard public interface implementations at compile
 
 ## Tests and snapshots
 
-Use [testenv](testenv/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](extras/kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
+Use [tuitest](tuitest/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
 
 For an intentional visual change, update only the affected `MatchGolden` test. For example:
 
@@ -64,5 +64,5 @@ From `website/`, run `npm run build` to compile all published pages, then `npm r
 
 ## Generated files
 
-- **Kitex props:** Change the [generator](extras/kitex/internal/genprops/main.go), run `go generate ./extras/kitex`, and include the resulting `extras/kitex/props_gen.go` diff. Do not hand-edit generated props.
+- **Kitex props:** Change the [generator](kitex/internal/genprops/main.go), run `go generate ./kitex`, and include the resulting `kitex/props_gen.go` diff. Do not hand-edit generated props.
 - **DevTools inspector:** From `devtools/ui`, run `npm install` and `npm run build`. Include the regenerated `devtools/static/index.html` that Go embeds. From the repository root, run `node devtools/ui/tests/browser-regressions.mjs` with Chrome installed (`CHROME_BIN` can override its location). See the [UI guide](devtools/ui/README.md) for local development and visual checks.

@@ -2,7 +2,7 @@
 title: "Wind: own the lifetime of async data"
 ---
 
-Use `extras/wind` for three different jobs: **query** a snapshot, **stream** a changing value, or **mutate** a resource on demand. Give each distinct resource and result type its own comparable key. A struct containing a workspace ID and task ID makes a useful detail key.
+Use `x/wind` for three different jobs: **query** a snapshot, **stream** a changing value, or **mutate** a resource on demand. Give each distinct resource and result type its own comparable key. A struct containing a workspace ID and task ID makes a useful detail key.
 
 ## Mount a cache and load a snapshot
 
@@ -77,7 +77,7 @@ m := wind.UseMutation(save,
         },
     },
 )
-return kitex.Button(kitex.ButtonProps{
+return tui.Button(tui.ButtonProps{
     Disabled: m.IsPending,
     OnPress:  func() { m.Mutate("Review notes") },
 }, kitex.Text("Save"))
@@ -128,4 +128,4 @@ n, found := wind.GetQueryData[string, int](client, "total")
 
 A read miss doesn't create an entry. The updater runs under the entry lock: return the new value instead of calling back into the same entry. Use `client.CancelQueries(key)` to stop matching in-flight reads or streams without destroying the client. `client.Close()` cancels work, clears the cache, and drains it; use it at shutdown, not on every render.
 
-To inspect active entries, register `winddt.Register(insp, client)` from `extras/wind/winddt` with the [DevTools inspector](../tooling/devtools.md). [Try async loading in the Task Manager tutorial →](../../website/src/content/docs/learn/tutorial-task-manager.mdx#step-5-load-async-data-with-wind)
+To inspect active entries, register `winddt.Register(insp, client)` from `x/wind/winddt` with the [DevTools inspector](../tooling/devtools.md). [Try async loading in the Task Manager tutorial →](../../website/src/content/docs/learn/tutorial-task-manager.mdx#step-5-load-async-data-with-wind)

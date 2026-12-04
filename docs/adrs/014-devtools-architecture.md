@@ -22,8 +22,8 @@ To solve immediate layout bugs visually, the core `paint` engine will add an opt
 - When toggled (via a devtools integration hotkey), the engine will draw explicit bounding boxes over components.
 - Coloring semantics: Content Box (Blue), Padding Box (Green), Margin Box (Red).
 
-### 3. Headless Test Environment (`testenv`)
-We will build a high-level wrapper around the existing `backend/mock` (located at `/testenv`). 
+### 3. Headless Test Environment (`tuitest`)
+We will build a high-level wrapper around the existing `backend/mock` (located at `ports/tui/tuitest`).
 - **DOM Queries:** Methods like `GetNodeByID` to traverse the logical DOM directly in tests.
 - **Event Simulation:** Methods like `Type()` and `Click()` that dispatch through Kite's standard synthetic event pipeline.
 - **Golden Testing:** It will snapshot the `paint.FrameBuffer` into `.golden` files to catch unintended visual regressions in automated tests.
@@ -33,7 +33,7 @@ We will build a high-level wrapper around the existing `backend/mock` (located a
 **Positive:**
 - Zero performance or binary size impact on the core `kite` production runtime.
 - SSE provides extremely low-latency DOM synchronization compared to constant polling.
-- `testenv` combined with Golden Testing provides strict layout regression guards.
+- `tuitest` combined with Golden Testing provides strict layout regression guards.
 
 **Negative:**
 - Requires maintaining a minimal HTML/JS dashboard alongside the Go codebase.
