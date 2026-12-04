@@ -46,10 +46,10 @@ type Backend interface {
 	// recovery; it must not block.
 	Restore()
 
-	Resize(geom.Size)
+	Resize(geom.CellSize)
 
 	// Size returns the current dimensions of the backend's output area.
-	Size() geom.Size
+	Size() geom.CellSize
 
 	// Writer returns the terminal's output writer. Used by terminal extensions
 	// to send initialization or protocol-specific sequences.
@@ -236,12 +236,12 @@ func (b *Buffer) Resize(width, height int) {
 	}
 }
 
-func (b *Buffer) Bounds() geom.Rect {
-	return geom.Rect{Size: b.Size()}
+func (b *Buffer) Bounds() geom.CellRect {
+	return geom.CellRect{Size: b.Size()}
 }
 
-func (b *Buffer) Size() geom.Size {
-	return geom.Size{Width: b.Width, Height: b.Height}
+func (b *Buffer) Size() geom.CellSize {
+	return geom.CellSize{Width: b.Width, Height: b.Height}
 }
 
 type Cell struct {

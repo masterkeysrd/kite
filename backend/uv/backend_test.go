@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/key"
@@ -809,7 +808,7 @@ func TestCustomSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := b.Size(); got != (geom.Size{Width: 100, Height: 30}) {
+	if got := b.Size(); got != (geom.CellSize{Width: 100, Height: 30}) {
 		t.Fatal(got)
 	}
 	if b.screen.SynchronizedUpdates() || !b.Caps().KittyGraphics || !b.Caps().TrueColor || b.profile != colorprofile.TrueColor {
@@ -818,10 +817,10 @@ func TestCustomSession(t *testing.T) {
 	if b.resumeToken != "session-token" || os.Getenv(ansi.ProgramResumeTokenEnv) != "host-token" {
 		t.Fatal("resume token crossed session boundary")
 	}
-	var callback geom.Size
-	b.SetResizeHandler(func(size geom.Size) { callback = size })
+	var callback geom.CellSize
+	b.SetResizeHandler(func(size geom.CellSize) { callback = size })
 	b.NotifyResize(101, 31)
-	if got := b.Size(); got != (geom.Size{Width: 101, Height: 31}) {
+	if got := b.Size(); got != (geom.CellSize{Width: 101, Height: 31}) {
 		t.Fatalf("pre-start NotifyResize size = %v, want 101x31", got)
 	}
 	if b.screen.Width() != 101 || b.screen.Height() != 31 {
@@ -855,7 +854,7 @@ func TestCustomSession(t *testing.T) {
 	b.NotifyResize(120, 40)
 	b.NotifyResize(0, 10)
 	b.NotifyResize(10, -1)
-	want := geom.Size{Width: 120, Height: 40}
+	want := geom.CellSize{Width: 120, Height: 40}
 	waitFor(func(e backend.RawEvent) bool {
 		r, ok := e.(*backend.RawResizeEvent)
 		return ok && r.Width == 120 && r.Height == 40
@@ -864,7 +863,7 @@ func TestCustomSession(t *testing.T) {
 		t.Fatalf("callback = %v, want %v", callback, want)
 	}
 	// Engine-owned b.Size() must remain at previous layout dimensions until b.Resize is called.
-	if got := b.Size(); got != (geom.Size{Width: 101, Height: 31}) {
+	if got := b.Size(); got != (geom.CellSize{Width: 101, Height: 31}) {
 		t.Fatalf("size before engine Resize = %v, want 101x31", got)
 	}
 	b.Resize(want)
@@ -909,7 +908,7 @@ func TestCustomInputClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Size() != (geom.Size{Width: 80, Height: 24}) || b.Caps().Title {
+	if b.Size() != (geom.CellSize{Width: 80, Height: 24}) || b.Caps().Title {
 		t.Fatalf("unexpected fallback: %v, %+v", b.Size(), b.Caps())
 	}
 	if err := b.Start(); err != nil {
@@ -974,7 +973,7 @@ func TestInlineNotifyResize_DiscardsStaleWideFrame(t *testing.T) {
 	}
 
 	// Wait for renderLoop to drain by shutting down after the engine catches up with a fresh 10-col frame.
-	b.Resize(geom.Size{Width: 10, Height: 6})
+	b.Resize(geom.CellSize{Width: 10, Height: 6})
 	fresh := b.BeginFrame()
 	for x, ch := range "FRESH-10C!" {
 		fresh.Set(x, 0, backend.Cell{Content: string(ch), Width: 1})
@@ -998,7 +997,7 @@ func TestCustomConsole_InitialSizeVsNotifyResizeOverride(t *testing.T) {
 		input:   strings.NewReader(""),
 		output:  io.Discard,
 		environ: []string{},
-		size:    geom.Size{Width: 96, Height: 28},
+		size:    geom.CellSize{Width: 96, Height: 28},
 	})
 
 	if c.inTTY != nil || c.outTTY != nil || c.tty != nil {
@@ -1008,7 +1007,7 @@ func TestCustomConsole_InitialSizeVsNotifyResizeOverride(t *testing.T) {
 		t.Fatalf("initial GetSize() = (%d, %d, %v), want (96, 28, nil)", w, h, err)
 	}
 
-	override := geom.Size{Width: 132, Height: 42}
+	override := geom.CellSize{Width: 132, Height: 42}
 	c.overrideSize.Store(&override)
 	if w, h, err := c.GetSize(); err != nil || w != 132 || h != 42 {
 		t.Fatalf("overridden GetSize() = (%d, %d, %v), want (132, 42, nil)", w, h, err)

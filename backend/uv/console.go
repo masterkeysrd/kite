@@ -11,9 +11,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/term"
-	"github.com/muesli/cancelreader"
-
 	"github.com/masterkeysrd/kite/geom"
+	"github.com/muesli/cancelreader"
 )
 
 // Option configures a single UV backend.
@@ -23,7 +22,7 @@ type consoleOptions struct {
 	input   io.Reader
 	output  io.Writer
 	environ []string
-	size    geom.Size
+	size    geom.CellSize
 }
 
 // WithInput uses r instead of standard input.
@@ -40,7 +39,7 @@ func WithEnviron(environ []string) Option {
 
 // WithSize sets the initial terminal size in cells.
 func WithSize(width, height int) Option {
-	return func(o *consoleOptions) { o.size = geom.Size{Width: width, Height: height} }
+	return func(o *consoleOptions) { o.size = geom.CellSize{Width: width, Height: height} }
 }
 
 type customConsole struct {
@@ -48,8 +47,8 @@ type customConsole struct {
 	inTTY            *os.File
 	outTTY           *os.File
 	tty              uv.Console
-	initialSize      geom.Size
-	overrideSize     atomic.Pointer[geom.Size]
+	initialSize      geom.CellSize
+	overrideSize     atomic.Pointer[geom.CellSize]
 	fileReader       cancelreader.CancelReader
 	relayInput       *os.File
 	relayDone        chan struct{}

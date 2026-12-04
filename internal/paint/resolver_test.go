@@ -265,9 +265,9 @@ func TestResolveBorders_StaleGridResizeBug(t *testing.T) {
 
 	// Resolve borders on a smaller clipped/sub-surface (5x5) to simulate partial updates
 	// or layout changes where ResolveBorders is called on a smaller surface.
-	clipSurface := fbLarge.Clip(geom.Rect{
-		Origin: geom.Point{X: 0, Y: 0},
-		Size:   geom.Size{Width: 5, Height: 5},
+	clipSurface := fbLarge.Clip(geom.CellRect{
+		Origin: geom.CellPoint{X: 0, Y: 0},
+		Size:   geom.CellSize{Width: 5, Height: 5},
 	})
 	pe.ResolveBorders(nil, clipSurface)
 

@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/key"
 )
 
-func buildDashboardSurface(size geom.Size, scrollOffset int) *Surface {
+func buildDashboardSurface(size geom.CellSize, scrollOffset int) *Surface {
 	s := NewSurface(size)
 
 	bgCanvas := color.RGBA{R: 11, G: 17, B: 32, A: 255}
@@ -112,7 +112,7 @@ func cloneSurface(src *Surface) *Surface {
 
 // countPerCellCanvasCalls mirrors the unbatched per-cell renderer_js.go path
 // so benchmarks can compare JS/Canvas call counts before and after batching.
-func countPerCellCanvasCalls(frame, previous *Surface, damage []geom.Point) (calls int) {
+func countPerCellCanvasCalls(frame, previous *Surface, damage []geom.CellPoint) (calls int) {
 	const (
 		defaultFG = "#e2e8f0"
 		defaultBG = "#0b1120"
@@ -196,7 +196,7 @@ func countPerCellCanvasCalls(frame, previous *Surface, damage []geom.Point) (cal
 
 // countBatchedCanvasCalls mirrors the batched renderer_js.go commit path and
 // returns both estimated JS/Canvas calls and total emitted runs.
-func countBatchedCanvasCalls(batcher *rowBatcher, colorCache map[color.NRGBA]string, frame, previous *Surface, damage []geom.Point) (calls, runs int) {
+func countBatchedCanvasCalls(batcher *rowBatcher, colorCache map[color.NRGBA]string, frame, previous *Surface, damage []geom.CellPoint) (calls, runs int) {
 	const (
 		defaultFG = "#e2e8f0"
 		defaultBG = "#0b1120"
@@ -315,7 +315,7 @@ func countBatchedCanvasCalls(batcher *rowBatcher, colorCache map[color.NRGBA]str
 }
 
 func BenchmarkSurfaceDiff_Clean_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 	prev := cloneSurface(frame)
 
 	b.ReportAllocs()
@@ -332,7 +332,7 @@ func BenchmarkSurfaceDiff_Clean_80x24(b *testing.B) {
 }
 
 func BenchmarkSurfaceDiff_Clean_200x60(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 0)
 	prev := cloneSurface(frame)
 
 	b.ReportAllocs()
@@ -349,7 +349,7 @@ func BenchmarkSurfaceDiff_Clean_200x60(b *testing.B) {
 }
 
 func BenchmarkSurfaceDiff_TypingAndCursor_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 	prev := cloneSurface(frame)
 	frame.SetCell(12, 5, backend.Cell{
 		Content: "x",
@@ -357,7 +357,7 @@ func BenchmarkSurfaceDiff_TypingAndCursor_80x24(b *testing.B) {
 		Fg:      color.RGBA{R: 255, G: 255, B: 255, A: 255},
 		Bg:      color.RGBA{R: 17, G: 26, B: 46, A: 255},
 	})
-	damage := []geom.Point{{X: 11, Y: 5}, {X: 12, Y: 5}}
+	damage := []geom.CellPoint{{X: 11, Y: 5}, {X: 12, Y: 5}}
 
 	b.ReportAllocs()
 
@@ -373,8 +373,8 @@ func BenchmarkSurfaceDiff_TypingAndCursor_80x24(b *testing.B) {
 }
 
 func BenchmarkSurfaceDiff_FullScroll_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 1)
-	prev := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 1)
+	prev := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 
 	b.ReportAllocs()
 
@@ -390,8 +390,8 @@ func BenchmarkSurfaceDiff_FullScroll_80x24(b *testing.B) {
 }
 
 func BenchmarkSurfaceDiff_FullScroll_200x60(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 1)
-	prev := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 1)
+	prev := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 0)
 
 	b.ReportAllocs()
 
@@ -407,7 +407,7 @@ func BenchmarkSurfaceDiff_FullScroll_200x60(b *testing.B) {
 }
 
 func BenchmarkRenderFrame_PerCell_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -419,8 +419,8 @@ func BenchmarkRenderFrame_PerCell_80x24(b *testing.B) {
 }
 
 func BenchmarkRenderFrame_PerCell_200x60(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 1)
-	prev := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 1)
+	prev := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 0)
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -432,7 +432,7 @@ func BenchmarkRenderFrame_PerCell_200x60(b *testing.B) {
 }
 
 func BenchmarkRowRuns_StyledDashboard_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 	var batcher rowBatcher
 
 	b.ReportAllocs()
@@ -447,8 +447,8 @@ func BenchmarkRowRuns_StyledDashboard_80x24(b *testing.B) {
 }
 
 func BenchmarkRowRuns_FullScroll_200x60(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 1)
-	prev := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 1)
+	prev := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 0)
 	var batcher rowBatcher
 
 	b.ReportAllocs()
@@ -463,7 +463,7 @@ func BenchmarkRowRuns_FullScroll_200x60(b *testing.B) {
 }
 
 func BenchmarkRenderFrame_Batched_80x24(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 	var batcher rowBatcher
 	colorCache := make(map[color.NRGBA]string, 32)
 
@@ -480,8 +480,8 @@ func BenchmarkRenderFrame_Batched_80x24(b *testing.B) {
 }
 
 func BenchmarkRenderFrame_Batched_200x60(b *testing.B) {
-	frame := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 1)
-	prev := buildDashboardSurface(geom.Size{Width: 200, Height: 60}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 1)
+	prev := buildDashboardSurface(geom.CellSize{Width: 200, Height: 60}, 0)
 	var batcher rowBatcher
 	colorCache := make(map[color.NRGBA]string, 32)
 

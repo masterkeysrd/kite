@@ -11,31 +11,31 @@ import (
 // Surface stores a terminal grid or an absolute-coordinate view of one.
 type Surface struct {
 	grid   *backend.Buffer
-	bounds geom.Rect
+	bounds geom.CellRect
 }
 
 var _ backend.Surface = (*Surface)(nil)
 
 // NewSurface allocates a blank terminal grid.
-func NewSurface(size geom.Size) *Surface {
+func NewSurface(size geom.CellSize) *Surface {
 	s := new(Surface)
 	s.Resize(size)
 	return s
 }
 
 // Resize replaces this surface with a blank, independently sized grid.
-func (s *Surface) Resize(size geom.Size) {
+func (s *Surface) Resize(size geom.CellSize) {
 	s.grid = backend.NewBuffer(max(0, size.Width), max(0, size.Height))
 	s.bounds = s.grid.Bounds()
 }
 
 // Size returns the dimensions of the visible region.
-func (s *Surface) Size() geom.Size {
+func (s *Surface) Size() geom.CellSize {
 	return s.bounds.Size
 }
 
 // Clip restricts reads and writes without translating coordinates.
-func (s *Surface) Clip(rect geom.Rect) *Surface {
+func (s *Surface) Clip(rect geom.CellRect) *Surface {
 	return &Surface{grid: s.grid, bounds: s.bounds.Intersect(rect)}
 }
 
@@ -46,7 +46,7 @@ func (s *Surface) Set(x, y int, cell backend.Cell) {
 
 // SetCell writes within the clip, truncating wide cells at its right edge.
 func (s *Surface) SetCell(x, y int, cell backend.Cell) {
-	if !s.bounds.Contains(geom.Point{X: x, Y: y}) {
+	if !s.bounds.Contains(geom.CellPoint{X: x, Y: y}) {
 		return
 	}
 
@@ -64,7 +64,7 @@ func (s *Surface) CellAt(x, y int) backend.Cell {
 
 // At returns a zero cell for points outside this surface.
 func (s *Surface) At(x, y int) backend.Cell {
-	if !s.bounds.Contains(geom.Point{X: x, Y: y}) {
+	if !s.bounds.Contains(geom.CellPoint{X: x, Y: y}) {
 		return backend.Cell{}
 	}
 
@@ -82,7 +82,7 @@ func (s *Surface) Clear() {
 
 // Diff visits changed glyph origins in row order. A nil previous frame forces
 // a full repaint. Damage points invalidate their entire containing glyph.
-func (s *Surface) Diff(previous *Surface, damage []geom.Point, visit func(int, int, backend.Cell)) {
+func (s *Surface) Diff(previous *Surface, damage []geom.CellPoint, visit func(int, int, backend.Cell)) {
 	if s.bounds.Size.Width <= 0 || s.bounds.Size.Height <= 0 {
 		return
 	}
@@ -242,7 +242,7 @@ type rowBatcher struct {
 
 func (b *rowBatcher) diffRows(
 	frame, previous *Surface,
-	damage []geom.Point,
+	damage []geom.CellPoint,
 	visitRow func(bg []bgRun, fg []fgRun, textBuf []byte),
 ) {
 	if frame.bounds.Size.Width <= 0 || frame.bounds.Size.Height <= 0 {

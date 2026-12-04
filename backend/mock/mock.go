@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/style"
@@ -372,7 +371,7 @@ func (b *Backend) Restore() {
 }
 
 // Resize updates the simulated terminal dimensions.
-func (b *Backend) Resize(size geom.Size) {
+func (b *Backend) Resize(size geom.CellSize) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.width = size.Width
@@ -380,10 +379,10 @@ func (b *Backend) Resize(size geom.Size) {
 }
 
 // Size returns the simulated dimensions.
-func (b *Backend) Size() geom.Size {
+func (b *Backend) Size() geom.CellSize {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	return geom.Size{Width: b.width, Height: b.height}
+	return geom.CellSize{Width: b.width, Height: b.height}
 }
 
 // Writer returns the mock output buffer.

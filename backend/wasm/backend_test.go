@@ -12,10 +12,10 @@ import (
 )
 
 func TestSurface(t *testing.T) {
-	s := NewSurface(geom.Size{Width: 4, Height: 2})
-	clip := s.Clip(geom.Rect{Origin: geom.Point{X: 1}, Size: geom.Size{Width: 5, Height: 1}})
-	nested := clip.Clip(geom.Rect{Size: geom.Size{Width: 3, Height: 2}})
-	if want := (geom.Size{Width: 2, Height: 1}); nested.Size() != want {
+	s := NewSurface(geom.CellSize{Width: 4, Height: 2})
+	clip := s.Clip(geom.CellRect{Origin: geom.CellPoint{X: 1}, Size: geom.CellSize{Width: 5, Height: 1}})
+	nested := clip.Clip(geom.CellRect{Size: geom.CellSize{Width: 3, Height: 2}})
+	if want := (geom.CellSize{Width: 2, Height: 1}); nested.Size() != want {
 		t.Fatalf("intersection size = %v, want %v", nested.Size(), want)
 	}
 
@@ -38,7 +38,7 @@ func TestSurface(t *testing.T) {
 		t.Errorf("clipped clear left %v", got)
 	}
 
-	size := geom.Size{Width: 1, Height: 3}
+	size := geom.CellSize{Width: 1, Height: 3}
 	s.Resize(size)
 	if s.Size() != size {
 		t.Fatalf("resized grid = %v, want %v", s.Size(), size)
@@ -49,13 +49,13 @@ func TestSurface(t *testing.T) {
 }
 
 func TestDirtyGlyphs(t *testing.T) {
-	size := geom.Size{Width: 4, Height: 1}
+	size := geom.CellSize{Width: 4, Height: 1}
 	frame, previous := NewSurface(size), NewSurface(size)
 	wide := backend.Cell{Content: "界", Width: 2}
 	frame.Set(1, 0, wide)
 	previous.Set(1, 0, wide)
 
-	check := func(damage []geom.Point, want ...int) {
+	check := func(damage []geom.CellPoint, want ...int) {
 		t.Helper()
 		var got []int
 		frame.Diff(previous, damage, func(x, y int, c backend.Cell) {
@@ -68,7 +68,7 @@ func TestDirtyGlyphs(t *testing.T) {
 	}
 
 	check(nil)
-	check([]geom.Point{{X: 2}, {X: 3}}, 1, 3)
+	check([]geom.CellPoint{{X: 2}, {X: 3}}, 1, 3)
 	frame.Clear()
 	check(nil, 1, 2)
 	previous = nil
@@ -117,7 +117,7 @@ func TestPixelToCell(t *testing.T) {
 		{17, 15, 1, 1, false}, {2, 27, 0, 1, false},
 	} {
 		col, row, inside := m.PixelToCell(tc.x, tc.y)
-		if got, want := (geom.Point{X: col, Y: row}), (geom.Point{X: tc.col, Y: tc.row}); got != want {
+		if got, want := (geom.CellPoint{X: col, Y: row}), (geom.CellPoint{X: tc.col, Y: tc.row}); got != want {
 			t.Errorf("point (%g,%g) hit %v, want %v", tc.x, tc.y, got, want)
 		}
 		if inside != tc.inside {
@@ -223,7 +223,7 @@ func TestFormatColor(t *testing.T) {
 }
 
 func TestRowBatcher_VisualEquivalenceAndCallReduction(t *testing.T) {
-	frame := buildDashboardSurface(geom.Size{Width: 80, Height: 24}, 0)
+	frame := buildDashboardSurface(geom.CellSize{Width: 80, Height: 24}, 0)
 	// Add edge cases: wide glyph, non-ASCII symbol, reverse-video, underline, concealed, translucent bg.
 	frame.SetCell(4, 4, backend.Cell{Content: "★", Width: 1, Fg: color.RGBA{R: 251, G: 191, B: 36, A: 255}, Bg: color.RGBA{R: 17, G: 26, B: 46, A: 255}})
 	frame.SetCell(6, 4, backend.Cell{Content: "漢", Width: 2, Fg: color.RGBA{R: 255, G: 255, B: 255, A: 255}, Bg: color.RGBA{R: 17, G: 26, B: 46, A: 255}})

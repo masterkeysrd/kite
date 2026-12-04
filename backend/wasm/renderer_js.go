@@ -13,7 +13,7 @@ import (
 )
 
 type cursorState struct {
-	pos     geom.Point
+	pos     geom.CellPoint
 	shape   backend.CursorShape
 	color   string
 	visible bool
@@ -50,7 +50,7 @@ func newRenderer(ctx js.Value, c config) *renderer {
 	}
 }
 
-func (r *renderer) resize(canvas js.Value, size geom.Size) {
+func (r *renderer) resize(canvas js.Value, size geom.CellSize) {
 	r.metrics.Cols, r.metrics.Rows = size.Width, size.Height
 	r.scale = 1
 	if ratio := js.Global().Get("devicePixelRatio"); ratio.Type() == js.TypeNumber && finitePositive(ratio.Float()) {
@@ -142,7 +142,7 @@ func (r *renderer) commit(frame, previous *Surface, full bool, old, cursor curso
 		r.fill(pixelRect{w: r.width, h: r.height}, r.config.DefaultBG)
 	}
 
-	var damage []geom.Point
+	var damage []geom.CellPoint
 	if old != cursor {
 		if old.visible {
 			damage = append(damage, old.pos)

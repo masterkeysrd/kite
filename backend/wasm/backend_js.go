@@ -88,7 +88,7 @@ func New(canvas js.Value, opts ...Option) (*Backend, error) {
 		b.scheme = browserScheme(b.schemeQuery)
 	}
 	b.cursor.color = c.CursorColor
-	b.reset(geom.Size{Width: c.Cols, Height: c.Rows})
+	b.reset(geom.CellSize{Width: c.Cols, Height: c.Rows})
 	return b, nil
 }
 
@@ -182,7 +182,7 @@ func (b *Backend) EndFrame() error {
 	return nil
 }
 
-func (b *Backend) reset(size geom.Size) {
+func (b *Backend) reset(size geom.CellSize) {
 	b.frame = NewSurface(size)
 	b.previous = NewSurface(size)
 	b.renderer.resize(b.canvas, size)
@@ -190,7 +190,7 @@ func (b *Backend) reset(size geom.Size) {
 }
 
 // Resize replaces the grid and notifies the engine when the size changes.
-func (b *Backend) Resize(size geom.Size) {
+func (b *Backend) Resize(size geom.CellSize) {
 	if size.Width <= 0 || size.Height <= 0 || size == b.Size() {
 		return
 	}
@@ -204,7 +204,7 @@ func (b *Backend) Resize(size geom.Size) {
 }
 
 // Size returns the current terminal grid size in cells.
-func (b *Backend) Size() geom.Size {
+func (b *Backend) Size() geom.CellSize {
 	return b.frame.Size()
 }
 

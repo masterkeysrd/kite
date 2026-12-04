@@ -373,7 +373,7 @@ func TestInlineTail_ResizePreservesStaticAndCursor(t *testing.T) {
 		t.Fatalf("resize misplaced composer cursor: (%d,%d), visible=%t", v.x, v.y, v.visible)
 	}
 
-	for _, size := range []geom.Size{
+	for _, size := range []geom.CellSize{
 		{Width: 20, Height: 10},
 		{Width: 16, Height: 5},
 		{Width: 24, Height: 12},
@@ -394,7 +394,7 @@ func TestInlineTail_ResizePreservesStaticAndCursor(t *testing.T) {
 	// A terminal may clamp the hardware cursor before the frame's last row
 	// fits. Repainting must not overwrite the newest static line.
 	v.resize(v.width, 4)
-	b.Resize(geom.Size{Width: v.width, Height: v.height})
+	b.Resize(geom.CellSize{Width: v.width, Height: v.height})
 	queueInlineFrame(b, "Composer", "Status")
 	drainInline(b)
 	assertInlineBottom(t, v)
@@ -435,7 +435,7 @@ func TestInlineTail_WidthReflowRecoversFrameOrigin(t *testing.T) {
 				paint("ABCDEFGHIJKLMNOPQR", "Composer", "Status")
 				paint("abcdefghijklmnopqr", "Composer", "Status")
 				v.resizeReflow(10, 8)
-				b.Resize(geom.Size{Width: 10, Height: 8})
+				b.Resize(geom.CellSize{Width: 10, Height: 8})
 				paint("abcdefghij", "klmnopqr", "Composer", "Status")
 
 				top := 2 // The static header itself reflows onto two rows.
@@ -483,7 +483,7 @@ func TestInlineTail_WidthReflowBeforeStaticOrEmptyFrame(t *testing.T) {
 			queueInlineFrame(b, "abcdefghijklmnopqr", "Composer", "Status")
 			drainInline(b)
 			v.resizeReflow(10, 8)
-			b.Resize(geom.Size{Width: 10, Height: 8})
+			b.Resize(geom.CellSize{Width: 10, Height: 8})
 			if insert {
 				b.InsertAboveForFrame(inlineBuffer(10, "New static"))
 				queueInlineFrame(b, "Composer", "Status")
@@ -521,7 +521,7 @@ func TestInlineTail_WidthReflowCursorInsideWrappedLine(t *testing.T) {
 	}
 	drainInline(b)
 	v.resizeReflow(10, 8)
-	b.Resize(geom.Size{Width: 10, Height: 8})
+	b.Resize(geom.CellSize{Width: 10, Height: 8})
 	b.current = inlineBuffer(10, "abcdefghij", "klmnopqr", "Status")
 	b.cursorState.X, b.cursorState.Y = 4, 1
 	if err := b.EndFrame(); err != nil {
@@ -546,11 +546,11 @@ func TestInlineTail_WidthReflowRoundTrip(t *testing.T) {
 	drainInline(b)
 	for range 3 {
 		v.resizeReflow(10, 10)
-		b.Resize(geom.Size{Width: 10, Height: 10})
+		b.Resize(geom.CellSize{Width: 10, Height: 10})
 		queueInlineFrame(b, "abcdefghij", "klmnopqr", "Composer", "Status")
 		drainInline(b)
 		v.resizeReflow(20, 10)
-		b.Resize(geom.Size{Width: 20, Height: 10})
+		b.Resize(geom.CellSize{Width: 20, Height: 10})
 		queueInlineFrame(b, "abcdefghijklmnopqr", "Composer", "Status")
 		drainInline(b)
 		for y, want := range []string{"Static header", "abcdefghijklmnopqr", "Composer", "Status", "", ""} {
@@ -572,7 +572,7 @@ func TestInlineTail_WidthReflowCoalescedResizes(t *testing.T) {
 	drainInline(b)
 	for _, width := range []int{10, 20} {
 		v.resizeReflow(width, 10)
-		b.Resize(geom.Size{Width: width, Height: 10})
+		b.Resize(geom.CellSize{Width: width, Height: 10})
 	}
 	queueInlineFrame(b, "abcdefghijklmnopqr", "Composer", "Status")
 	drainInline(b)
@@ -587,7 +587,7 @@ func TestInlineTail_WidthReflowCoalescedResizes(t *testing.T) {
 }
 
 func TestInlineTail_ShrinkDiscardsQueuedOldSizeFrames(t *testing.T) {
-	for _, size := range []geom.Size{
+	for _, size := range []geom.CellSize{
 		{Width: 10, Height: 8},
 		{Width: 20, Height: 6},
 		{Width: 10, Height: 6},
@@ -629,20 +629,20 @@ func TestInlineTail_PhysicalResizePrecedesEngineResize(t *testing.T) {
 	b := inlineBackend(v)
 	queueInlineFrame(b, "Initial", "Composer", "Status")
 	drainInline(b)
-	b.terminalSize.Store(&geom.Size{Width: 20, Height: 8})
+	b.terminalSize.Store(&geom.CellSize{Width: 20, Height: 8})
 	v.resizeReflow(10, 6)
 	// Both the cached observation and the engine request can lag the actual PTY.
-	b.Resize(geom.Size{Width: 20, Height: 8})
+	b.Resize(geom.CellSize{Width: 20, Height: 8})
 	queueInlineFrame(b, "obsolete", "Composer", "Status")
 	v.output.Reset()
 	drainInline(b)
 	if v.output.Len() != 0 {
 		t.Fatalf("painted before the engine caught up with the physical resize: %q", v.output.String())
 	}
-	if b.renderSize != (geom.Size{Width: 10, Height: 6}) {
+	if b.renderSize != (geom.CellSize{Width: 10, Height: 6}) {
 		t.Fatalf("render size followed the stale engine request: %v", b.renderSize)
 	}
-	b.Resize(geom.Size{Width: 10, Height: 6})
+	b.Resize(geom.CellSize{Width: 10, Height: 6})
 	queueInlineFrame(b, "Fresh", "Composer", "Status")
 	drainInline(b)
 	if v.line(0) != "Fresh" || v.line(1) != "Composer" || v.line(2) != "Status" {
@@ -657,7 +657,7 @@ func TestInlineTail_CoalescedClippingStillRepaints(t *testing.T) {
 	drainInline(b)
 	for _, width := range []int{10, 20} {
 		v.resize(width, 8)
-		b.Resize(geom.Size{Width: width, Height: 8})
+		b.Resize(geom.CellSize{Width: width, Height: 8})
 	}
 	queueInlineFrame(b, "abcdefghijklmnopqr", "Composer", "Status")
 	drainInline(b)
@@ -680,7 +680,7 @@ func TestInlineTail_ShrinkPreservesQueuedStaticAndClear(t *testing.T) {
 			}
 			b.InsertAboveForFrame(inlineBuffer(20, "static after shrink"))
 			v.resizeReflow(10, 6)
-			b.Resize(geom.Size{Width: 10, Height: 6})
+			b.Resize(geom.CellSize{Width: 10, Height: 6})
 			queueInlineFrame(b, "Fresh", "Composer", "Status")
 			v.output.Reset()
 			drainInline(b)
@@ -707,7 +707,7 @@ func TestInlineTail_ShrinkPreservesQueuedStaticAndClear(t *testing.T) {
 func TestInlineTail_ResizeDuringInsertDoesNotRestoreStaleFrame(t *testing.T) {
 	v := newInlineTerminal(t, 20, 8)
 	b := inlineBackend(v)
-	b.terminalSize.Store(&geom.Size{Width: 20, Height: 8})
+	b.terminalSize.Store(&geom.CellSize{Width: 20, Height: 8})
 	b.InsertAbove(inlineBuffer(20, "one", "two", "three", "four", "five", "six", "seven", "eight"))
 	queueInlineFrame(b, "cached live", "Composer", "Status")
 	drainInline(b)
@@ -715,7 +715,7 @@ func TestInlineTail_ResizeDuringInsertDoesNotRestoreStaleFrame(t *testing.T) {
 	v.onWrite = func(p []byte) {
 		if strings.Contains(string(p), "new static") {
 			v.resizeReflow(10, 6)
-			b.terminalSize.Store(&geom.Size{Width: 10, Height: 6})
+			b.terminalSize.Store(&geom.CellSize{Width: 10, Height: 6})
 			offset = v.output.Len()
 		}
 	}
@@ -729,7 +729,7 @@ func TestInlineTail_ResizeDuringInsertDoesNotRestoreStaleFrame(t *testing.T) {
 		strings.Contains(output, "Composer") || strings.Contains(output, "Status") {
 		t.Errorf("restored an old-size frame after the static write resized the terminal: %q", output)
 	}
-	b.Resize(geom.Size{Width: 10, Height: 6})
+	b.Resize(geom.CellSize{Width: 10, Height: 6})
 	queueInlineFrame(b, "Fresh", "Composer", "Status")
 	drainInline(b)
 	if v.line(3) != "Fresh" || v.line(4) != "Composer" || v.line(5) != "Status" {
@@ -806,7 +806,7 @@ func TestInlineTail_NaturalUntilFilledAndClearResets(t *testing.T) {
 		t.Fatal("short initial UI should keep natural inline positioning")
 	}
 	v.resize(20, 10)
-	b.Resize(geom.Size{Width: 20, Height: 10})
+	b.Resize(geom.CellSize{Width: 20, Height: 10})
 	queueInlineFrame(b, "Composer", "Status")
 	drainInline(b)
 	if v.line(0) != "Composer" || v.line(1) != "Status" {
@@ -916,7 +916,7 @@ func TestInlineRegion_RepeatedGrowthAndShrinkRemainAdjacent(t *testing.T) {
 			for _, height := range []int{0, 1, 30, 10, 0, 20, 10} {
 				paint(height)
 			}
-			for _, size := range []geom.Size{{Width: 20, Height: 40}, {Width: 40, Height: 25}} {
+			for _, size := range []geom.CellSize{{Width: 20, Height: 40}, {Width: 40, Height: 25}} {
 				v.resizeReflow(size.Width, size.Height)
 				b.Resize(size)
 				paint(10)
@@ -964,7 +964,7 @@ func TestInlineRegion_PreservesPrecedingShellOutput(t *testing.T) {
 	b.InsertAbove(inlineBuffer(20, "log"))
 	drainInline(b)
 	v.resize(20, 10)
-	b.Resize(geom.Size{Width: 20, Height: 10})
+	b.Resize(geom.CellSize{Width: 20, Height: 10})
 	queueInlineFrame(b, "Composer", "Status")
 	drainInline(b)
 	assertInlineRows(t, v, []string{"shell1", "shell2", "shell3", "log", "Composer", "Status"})
@@ -978,13 +978,13 @@ func TestInlineTail_ConcurrentResizeRequests(t *testing.T) {
 		width:      20,
 		height:     6,
 		inline:     true,
-		renderSize: geom.Size{Width: 20, Height: 6},
+		renderSize: geom.CellSize{Width: 20, Height: 6},
 	}
 	b.started.Store(true)
 	b.renderWG.Add(1)
 	go b.renderLoop()
 	for i := range 30 {
-		b.Resize(geom.Size{Width: 20 + i%3, Height: 6 + i%4})
+		b.Resize(geom.CellSize{Width: 20 + i%3, Height: 6 + i%4})
 		if i%7 == 0 {
 			b.Clear()
 		}
@@ -1010,7 +1010,7 @@ func TestInlineTail_HiddenCursorAndSteadyRepaint(t *testing.T) {
 	b.InsertAbove(inlineBuffer(20, "one", "two", "three", "four", "five", "six"))
 	paint("Composer")
 	v.resize(20, 10)
-	b.Resize(geom.Size{Width: 20, Height: 10})
+	b.Resize(geom.CellSize{Width: 20, Height: 10})
 	paint("Composer")
 	if v.visible || v.line(4) != "Composer" || v.line(5) != "Status" {
 		t.Fatal("resize should preserve the live origin without showing a hidden cursor")

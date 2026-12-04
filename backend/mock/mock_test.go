@@ -165,7 +165,7 @@ func TestBackend_Mock_ThreadSafety(t *testing.T) {
 	// Goroutine 8: Resizes and status updates
 	wg.Go(func() {
 		for i := range iterations {
-			b.Resize(geom.Size{Width: 80 + (i % 20), Height: 24 + (i % 10)})
+			b.Resize(geom.CellSize{Width: 80 + (i % 20), Height: 24 + (i % 10)})
 			_ = b.Size()
 			b.SetProgramStatus(&backend.ProgramStatus{State: backend.ProgramStateWorking})
 			_ = b.CurrentProgramStatus()

@@ -3,9 +3,7 @@ package geom
 // Scalar is a coordinate type supported by the shared geometry operations.
 type Scalar interface{ ~int | ~int32 | ~float32 }
 
-// PointOf, SizeOf, RectOf, and EdgesOf keep geometry and its arithmetic in one
-// place. Public DOM and event APIs use the plain integer aliases below; layout
-// uses its own quantum type without duplicating the rectangle operations.
+// PointOf is a 2D point in units of T.
 type PointOf[T Scalar] struct{ X, Y T }
 
 // SizeOf is a width and height in the same units.
@@ -20,12 +18,16 @@ type RectOf[T Scalar] struct {
 // EdgesOf holds the inset on each side of a rectangle.
 type EdgesOf[T Scalar] struct{ Top, Right, Bottom, Left T }
 
-// Point, Size, Rect, and Edges express geometry in terminal cells.
+// Point, Size, Rect, and Edges express logical geometry.
 type (
-	Point = PointOf[int]
-	Size  = SizeOf[int]
-	Rect  = RectOf[int]
-	Edges = EdgesOf[int]
+	Point     = PointOf[int]
+	Size      = SizeOf[int]
+	Rect      = RectOf[int]
+	Edges     = EdgesOf[int]
+	CellPoint = PointOf[int]
+	CellRect  = RectOf[int]
+	CellSize  = SizeOf[int]
+	CellEdges = EdgesOf[int]
 )
 
 // Contains includes the left and top edges but excludes the right and bottom.
@@ -52,7 +54,10 @@ func (r RectOf[T]) Intersect(other RectOf[T]) RectOf[T] {
 	if x2 <= x1 || y2 <= y1 {
 		return RectOf[T]{}
 	}
-	return RectOf[T]{Origin: PointOf[T]{x1, y1}, Size: SizeOf[T]{x2 - x1, y2 - y1}}
+	return RectOf[T]{
+		Origin: PointOf[T]{x1, y1},
+		Size:   SizeOf[T]{x2 - x1, y2 - y1},
+	}
 }
 
 // Overlaps reports whether the rectangles share a non-empty area.
@@ -75,3 +80,15 @@ const (
 	PlacementLeft
 	PlacementRight
 )
+
+func PointAs[T, U Scalar](p PointOf[U]) PointOf[T] {
+	return PointOf[T]{T(p.X), T(p.Y)}
+}
+
+func SizeAs[T, U Scalar](s SizeOf[U]) SizeOf[T] {
+	return SizeOf[T]{T(s.Width), T(s.Height)}
+}
+
+func RectAs[T, U Scalar](r RectOf[U]) RectOf[T] {
+	return RectOf[T]{PointAs[T](r.Origin), SizeAs[T](r.Size)}
+}

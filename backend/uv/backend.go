@@ -14,14 +14,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	kitelog "github.com/masterkeysrd/kite/log"
-
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/geom"
+	kitelog "github.com/masterkeysrd/kite/log"
 	"github.com/masterkeysrd/kite/terminal"
 )
 
@@ -45,7 +43,7 @@ type renderRequest struct {
 	insertAbove  *backend.Buffer
 	clear        bool
 	resize       bool
-	size         geom.Size
+	size         geom.CellSize
 	deferRestore bool
 }
 
@@ -62,7 +60,7 @@ type Backend struct {
 	custom       *customConsole
 	environ      []string
 	resizeMu     sync.RWMutex
-	resizeCh     chan geom.Size
+	resizeCh     chan geom.CellSize
 	streamEvents chan uv.Event
 	terminal     *uv.Terminal
 	screen       *uv.TerminalScreen
@@ -81,8 +79,8 @@ type Backend struct {
 	width, height int
 
 	// Physical terminal observations take precedence over queued engine resizes.
-	terminalSize  atomic.Pointer[geom.Size]
-	requestedSize atomic.Pointer[geom.Size]
+	terminalSize  atomic.Pointer[geom.CellSize]
+	requestedSize atomic.Pointer[geom.CellSize]
 
 	// renderCh carries frames from the main thread to the render goroutine.
 	renderCh chan renderRequest
@@ -107,7 +105,7 @@ type Backend struct {
 	stopCh chan struct{}
 
 	// onResize is called when the terminal is resized.
-	onResize func(geom.Size)
+	onResize func(geom.CellSize)
 
 	// cursorState is the buffered cursor state to be applied in the next frame.
 	cursorState       cursorRecord
@@ -128,7 +126,7 @@ type Backend struct {
 	lastInlineCursor cursorRecord
 
 	// These fields belong to the render loop, not the engine goroutine.
-	renderSize     geom.Size
+	renderSize     geom.CellSize
 	inlineResized  bool
 	inlineRenderer *uv.TerminalRenderer
 	inlineFrame    *uv.RenderBuffer
@@ -203,7 +201,7 @@ func New(options ...Option) (*Backend, error) {
 		profile:  profile,
 		custom:   custom,
 		environ:  console.Environ(),
-		resizeCh: make(chan geom.Size, 1),
+		resizeCh: make(chan geom.CellSize, 1),
 		width:    w,
 		height:   h,
 		eventCh:  make(chan backend.RawEvent),
@@ -233,7 +231,7 @@ func (b *Backend) configureCapabilitiesFromEnv(environ []string, getenv func(str
 
 // SetResizeHandler registers fn as the callback invoked when the terminal is
 // resized.
-func (b *Backend) SetResizeHandler(fn func(geom.Size)) {
+func (b *Backend) SetResizeHandler(fn func(geom.CellSize)) {
 	b.resizeMu.Lock()
 	defer b.resizeMu.Unlock()
 	b.onResize = fn
@@ -244,7 +242,7 @@ func (b *Backend) NotifyResize(width, height int) {
 	if width <= 0 || height <= 0 || b.stopped.Load() {
 		return
 	}
-	size := geom.Size{Width: width, Height: height}
+	size := geom.CellSize{Width: width, Height: height}
 	b.resizeMu.Lock()
 	if b.custom != nil {
 		b.custom.overrideSize.Store(&size)
@@ -340,7 +338,7 @@ func (b *Backend) Start() error {
 			b.height = h
 		}
 	}
-	size := geom.Size{Width: b.width, Height: b.height}
+	size := geom.CellSize{Width: b.width, Height: b.height}
 	b.renderSize = size
 	b.terminalSize.Store(&size)
 	b.started.Store(true)
@@ -483,13 +481,13 @@ func (b *Backend) resume() error {
 		return err
 	}
 	_, err = b.terminal.Write([]byte(ansi.SetModeFocusEvent))
-	if w, h, sizeErr := b.terminal.GetSize(); sizeErr == nil && b.Size() != (geom.Size{Width: w, Height: h}) {
+	if w, h, sizeErr := b.terminal.GetSize(); sizeErr == nil && b.Size() != (geom.CellSize{Width: w, Height: h}) {
 		b.resizeMu.Lock()
 		select {
 		case <-b.resizeCh:
 		default:
 		}
-		b.resizeCh <- geom.Size{Width: w, Height: h}
+		b.resizeCh <- geom.CellSize{Width: w, Height: h}
 		b.resizeMu.Unlock()
 	}
 	b.suspended.Store(false)
@@ -614,7 +612,7 @@ func (b *Backend) Events() <-chan backend.RawEvent {
 }
 
 // Resize updates the internal dimensions after a terminal resize event.
-func (b *Backend) Resize(size geom.Size) {
+func (b *Backend) Resize(size geom.CellSize) {
 	b.resizeMu.Lock()
 	b.width = size.Width
 	b.height = size.Height
@@ -632,10 +630,10 @@ func (b *Backend) Resize(size geom.Size) {
 }
 
 // Size returns the current terminal size.
-func (b *Backend) Size() geom.Size {
+func (b *Backend) Size() geom.CellSize {
 	b.resizeMu.RLock()
 	defer b.resizeMu.RUnlock()
-	return geom.Size{Width: b.width, Height: b.height}
+	return geom.CellSize{Width: b.width, Height: b.height}
 }
 
 // Writer returns the terminal output writer (the backend itself).
@@ -1127,7 +1125,7 @@ func (b *Backend) loopEvents() {
 		}
 
 		if size, ok := ev.(uv.WindowSizeEvent); ok && size.Width > 0 && size.Height > 0 {
-			b.terminalSize.Store(&geom.Size{Width: size.Width, Height: size.Height})
+			b.terminalSize.Store(&geom.CellSize{Width: size.Width, Height: size.Height})
 		}
 		if mr, ok := ev.(uv.ModeReportEvent); ok && mr.Mode == ansi.ModeUnicodeCore &&
 			(mr.Value.IsSet() || mr.Value == ansi.ModeReset) {
@@ -1173,14 +1171,14 @@ func (b *Backend) renderFrame(req renderRequest) {
 	b.paintScreen(buf, req.cursor)
 }
 
-func (b *Backend) renderDimensions() geom.Size {
+func (b *Backend) renderDimensions() geom.CellSize {
 	if b.renderSize.Width > 0 {
 		return b.renderSize
 	}
 	return b.Size()
 }
 
-func (b *Backend) outputSize(fallback geom.Size) geom.Size {
+func (b *Backend) outputSize(fallback geom.CellSize) geom.CellSize {
 	if size := b.terminalSize.Load(); size != nil {
 		// The engine and input loop may still be processing older resize events.
 		if b.terminal != nil {
@@ -1190,7 +1188,7 @@ func (b *Backend) outputSize(fallback geom.Size) geom.Size {
 			} else if w <= 0 || h <= 0 {
 				kitelog.Warn("uv: terminal reported invalid dimensions", "width", w, "height", h)
 			} else {
-				current := &geom.Size{Width: w, Height: h}
+				current := &geom.CellSize{Width: w, Height: h}
 				b.terminalSize.Store(current)
 				return *current
 			}

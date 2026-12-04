@@ -21,13 +21,13 @@ type Surface interface {
 
 	// Bounds returns the total drawable area of this surface in absolute
 	// terminal-cell coordinates.
-	Bounds() geom.Rect
+	Bounds() geom.CellRect
 
 	// Clip returns a new Surface whose drawable area is restricted to the
 	// intersection of this surface's bounds and r. Coordinates passed to
 	// Set on the returned surface are still in absolute terms so that the
 	// clip can be composed without coordinate translations.
-	Clip(r geom.Rect) Surface
+	Clip(r geom.CellRect) Surface
 }
 
 // CellAttrs holds the text-attribute bitmask for a terminal cell.
@@ -78,7 +78,7 @@ type Cell struct {
 
 // SelectionRect represents a physical rectangle of selected content.
 type SelectionRect struct {
-	Rect geom.Rect
+	Rect geom.CellRect
 	Fg   color.Color
 	Bg   color.Color
 }
