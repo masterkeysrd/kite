@@ -108,18 +108,58 @@ float4 shadeQuad(device const Instance& i, float2 p, float pixel) {
     return fill + border;
 }
 
-float shadowCoverage(device const Instance& i, float2 p) {
-    float spread = i.shadow.w;
-    float2 origin = i.box.xy + i.shadow.xy - spread;
-    float2 size = i.box.zw + 2.0f * spread;
-    float4 box(origin, size);
-    float distance = sdRoundedBox(p, box, i.radii + spread);
+float gaussianIntegral(float x, float sigma) {
+    float z = clamp(x / sigma, -8.0, 8.0);
+    return 0.5 + 0.5 * tanh(0.79788456 * z * (1.0 + 0.044715 * z * z));
+}
 
-    float sigma = max(i.shadow.z * 0.5f, 0.5f);
-    float z = clamp(distance / sigma, -8.0f, 8.0f);
-    float cubicTerm = 0.044715f * z * z * z;
-    float curve = tanh(0.79788456f * (z + cubicTerm));
-    return 0.5f * (1.0f - curve);
+float roundedExtent(float2 halfSize, float y, float radius) {
+    float dy = max(abs(y) - (halfSize.y - radius), 0.0);
+    return halfSize.x - radius + sqrt(max(radius * radius - dy * dy, 0.0));
+}
+
+float blurredShadow(float2 p, float2 halfSize, float4 radii, float sigma) {
+    float maxRadius = min(halfSize.x, halfSize.y);
+    if (maxRadius <= 0.0) {
+        return 0.0;
+    }
+    radii = clamp(radii, 0.0, maxRadius);
+    float lower = max(-halfSize.y, p.y - 3.5 * sigma);
+    float upper = min(halfSize.y, p.y + 3.5 * sigma);
+    if (lower >= upper) {
+        return 0.0;
+    }
+
+    float integralY = gaussianIntegral(halfSize.y - p.y, sigma)
+                    - gaussianIntegral(-halfSize.y - p.y, sigma);
+    if (lower >= -halfSize.y + max(radii.x, radii.y) &&
+        upper <= halfSize.y - max(radii.z, radii.w)) {
+        float integralX = gaussianIntegral(halfSize.x - p.x, sigma)
+                        - gaussianIntegral(-halfSize.x - p.x, sigma);
+        return integralX * integralY;
+    }
+
+    const float nodes[6] = {-0.9324695, -0.6612094, -0.2386192,
+                             0.2386192,  0.6612094,  0.9324695};
+    const float weights[6] = {0.1713245, 0.3607616, 0.4679139,
+                              0.4679139, 0.3607616, 0.1713245};
+    float midpoint = (lower + upper) * 0.5;
+    float halfRange = (upper - lower) * 0.5;
+    float weightedCoverage = 0.0;
+    float totalWeight = 0.0;
+    for (int j = 0; j < 6; ++j) {
+        float y = midpoint + halfRange * nodes[j];
+        float2 corners = y < 0.0 ? radii.xy : radii.wz;
+        float left = -roundedExtent(halfSize, y, corners.x);
+        float right = roundedExtent(halfSize, y, corners.y);
+        float integralX = gaussianIntegral(right - p.x, sigma)
+                        - gaussianIntegral(left - p.x, sigma);
+        float z = (y - p.y) / sigma;
+        float weight = weights[j] * exp(-0.5 * z * z);
+        weightedCoverage += weight * integralX;
+        totalWeight += weight;
+    }
+    return integralY * weightedCoverage / totalWeight;
 }
 
 float2 atlasUV(float2 uv, float4 region, texture2d<float> atlas) {
@@ -147,10 +187,19 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
     }
 
     case KindShadow: {
-        float shadow = shadowCoverage(i, v.logical);
-        float casterDistance = sdRoundedBox(v.logical, i.box, i.radii) + 1.5f * pixel;
+        float spread = i.shadow.w;
+        float4 shifted(i.box.xy + i.shadow.xy - spread, i.box.zw + 2.0f * spread);
+        float2 halfSize = shifted.zw * 0.5f;
+        float2 p = v.logical - (shifted.xy + halfSize);
+        float sigma = max(i.shadow.z * 0.5f, 0.001f);
+        float shadow = i.shadow.z <= 0.01f
+            ? coverage(sdRoundedBox(v.logical, shifted, i.radii + spread), pixel)
+            : blurredShadow(p, halfSize, i.radii + spread, sigma);
+
+        float casterDistance = sdRoundedBox(v.logical, i.box, i.radii) + 0.5f * pixel;
         float outsideCaster = smoothstep(-0.5f * pixel, 0.5f * pixel, casterDistance);
-        return premultiply(i.color) * (clip * shadow * outsideCaster);
+        float alpha = clamp(i.color.a * shadow * outsideCaster, 0.0f, 1.0f);
+        return float4(i.color.rgb * alpha, alpha) * clip;
     }
 
     case KindGlyph: {

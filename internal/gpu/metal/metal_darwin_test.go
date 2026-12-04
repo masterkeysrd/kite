@@ -116,7 +116,7 @@ func TestOffscreenScene(t *testing.T) {
 		}
 	}
 	tail := (30*width + 58) * 4
-	if red := pixels[tail]; red == 0 || red >= 20 {
-		t.Errorf("expected partial shadow outside original bounds, red = %d", red)
+	if red := pixels[tail]; red < 4 || red > 6 {
+		t.Errorf("shadow at 0.75 sigma inside the projected edge: red = %d, want 5 ± 1", red)
 	}
 }
