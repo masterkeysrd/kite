@@ -71,7 +71,7 @@ func BuildDevToolsSnapshot(eng *engine.Engine) []*VDOMSnapshot {
 	counter := 0
 	for container, root := range activeRoots {
 		if root != nil {
-			snap := snapshotVDOMNode(eng, root, container, boundsMap, &counter)
+			snap := snapshotVDOMNode(eng, root.tree, container, boundsMap, &counter)
 			if snap != nil {
 				roots = append(roots, snap)
 			}
@@ -126,7 +126,7 @@ func snapshotVDOMNode(eng *engine.Engine, node Node, container dom.Element, boun
 	if ni, ok := node.(nodeInternal); ok {
 		reals := ni.realNodes()
 		if len(reals) > 0 {
-			refNode = reals[0]
+			refNode, _ = reals[0].(dom.Node)
 		}
 	}
 

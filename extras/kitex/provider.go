@@ -14,12 +14,12 @@ type ProviderNode[T any] struct {
 	children   []Node
 	entry      *contextEntry[T]
 	pool       *sync.Pool
-	refs       []dom.Node
-	domParent  dom.Element
+	refs       []HostNode
+	domParent  hostParent
 	vdomParent Node
 }
 
-func (p *ProviderNode[T]) setDOMParent(parent dom.Element) {
+func (p *ProviderNode[T]) setDOMParent(parent hostParent) {
 	p.domParent = parent
 }
 
@@ -46,7 +46,7 @@ func (c *Context[T]) Provider(value T, children ...Node) *ProviderNode[T] {
 	p.entry = nil
 	p.pool = c.pool
 	p.refs = nil
-	p.domParent = nil
+	p.domParent = hostParent{}
 	p.vdomParent = nil
 	return p
 }
@@ -73,11 +73,11 @@ func (p *ProviderNode[T]) Key() string {
 }
 
 // realNodes returns the slice of DOM nodes representing the provider's children.
-func (p *ProviderNode[T]) realNodes() []dom.Node {
+func (p *ProviderNode[T]) realNodes() []HostNode {
 	return p.refs
 }
 
-func (p *ProviderNode[T]) setRefs(els []dom.Node) {
+func (p *ProviderNode[T]) setRefs(els []HostNode) {
 	p.refs = els
 }
 
@@ -157,15 +157,20 @@ func (e *contextEntry[T]) notifySubscribers(newValue T, safelyComparable bool) {
 
 // Instantiate instantiates all children of the provider and returns them as a slice of DOM nodes.
 func (p *ProviderNode[T]) Instantiate(doc dom.Document) []dom.Node {
+	return domNodes(p.mountHost(standaloneParent(doc)))
+}
+
+func (p *ProviderNode[T]) mountHost(parent hostParent) []HostNode {
+	p.domParent = parent
 	p.initEntry()
 	p.pushEntry()
 	defer p.popEntry()
 
-	var reals []dom.Node
+	var reals []HostNode
 	for _, child := range p.children {
 		if child != nil {
 			bindChild(child, p.domParent, p)
-			reals = append(reals, child.Instantiate(doc)...)
+			reals = append(reals, parent.mount(child)...)
 		}
 	}
 	p.refs = reals
@@ -173,7 +178,9 @@ func (p *ProviderNode[T]) Instantiate(doc dom.Document) []dom.Node {
 }
 
 // Update is called when updating a provider node.
-func (p *ProviderNode[T]) Update(els []dom.Node, old Node) {
+func (p *ProviderNode[T]) Update(els []dom.Node, old Node) { p.updateHost(hostNodes(els), old) }
+
+func (p *ProviderNode[T]) updateHost(els []HostNode, old Node) {
 	p.refs = els
 
 	var oldProv *ProviderNode[T]
@@ -196,6 +203,6 @@ func (p *ProviderNode[T]) Update(els []dom.Node, old Node) {
 		bindChild(child, p.domParent, p)
 	}
 	if len(p.children) == 1 && oldProv != nil && len(oldProv.children) == 1 {
-		p.children[0].Update(els, oldProv.children[0])
+		p.children[0].(nodeInternal).updateHost(els, oldProv.children[0])
 	}
 }

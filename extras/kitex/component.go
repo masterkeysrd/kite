@@ -23,8 +23,20 @@ type componentRef struct {
 	node componentInstance
 }
 
+func (r *componentRef) notifyChange() {
+	r.mu.Lock()
+	active := r.node
+	if active != nil {
+		active.flagDirty()
+	}
+	r.mu.Unlock()
+	if active != nil && OnComponentDirty != nil {
+		OnComponentDirty(active)
+	}
+}
+
 type passthroughNode interface {
-	setDOMParent(dom.Element)
+	setDOMParent(hostParent)
 	setVDOMParent(Node)
 	getVDOMParent() Node
 }
@@ -38,18 +50,22 @@ type componentInstance interface {
 	setHookState(index int, val any)
 	incrementHookIndex() int
 	MarkDirty()
+	flagDirty()
 	IsDirty() bool
 	ClearDirty()
 	getRef() *componentRef
-	realNodes() []dom.Node
-	setRefs([]dom.Node)
+	getRoot() *Root
+	mountHost(hostParent) []HostNode
+	updateHost([]HostNode, Node)
+	realNodes() []HostNode
+	setRefs([]HostNode)
 	Rendered() Node
 	ReRender() Node
 	Destroy()
 	restoreContexts() func()
-	getDOMParent() dom.Element
-	setDOMAnchor(dom.Node)
-	getDOMAnchor() dom.Node
+	getDOMParent() hostParent
+	setDOMAnchor(HostNode)
+	getDOMAnchor() HostNode
 }
 
 // ComponentNode represents a declarative functional component in the VDOM tree.
@@ -63,16 +79,17 @@ type ComponentNode[P any] struct {
 
 	// Internal state
 	rendered         Node
-	refs             []dom.Node
+	refs             []HostNode
 	hooks            []any
 	hookIndex        int
 	isFirst          bool
 	dirty            atomic.Bool
+	owner            atomic.Pointer[Root]
 	componentRef     *componentRef
 	key              string
 	contextSnap      contextSnapshot
-	domParent        dom.Element
-	domAnchor        dom.Node
+	domParent        hostParent
+	domAnchor        HostNode
 	vdomParent       Node
 	safelyComparable bool
 
@@ -88,19 +105,19 @@ type ComponentNode[P any] struct {
 	instLine int
 }
 
-func (c *ComponentNode[P]) setDOMParent(parent dom.Element) {
+func (c *ComponentNode[P]) setDOMParent(parent hostParent) {
 	c.domParent = parent
 }
 
-func (c *ComponentNode[P]) getDOMParent() dom.Element {
+func (c *ComponentNode[P]) getDOMParent() hostParent {
 	return c.domParent
 }
 
-func (c *ComponentNode[P]) setDOMAnchor(anchor dom.Node) {
+func (c *ComponentNode[P]) setDOMAnchor(anchor HostNode) {
 	c.domAnchor = anchor
 }
 
-func (c *ComponentNode[P]) getDOMAnchor() dom.Node {
+func (c *ComponentNode[P]) getDOMAnchor() HostNode {
 	return c.domAnchor
 }
 
@@ -176,6 +193,12 @@ func (c *ComponentNode[P]) propsEqual(oldProps, newProps P) bool {
 }
 
 func (c *ComponentNode[P]) Instantiate(doc dom.Document) []dom.Node {
+	return domNodes(c.mountHost(standaloneParent(doc)))
+}
+
+func (c *ComponentNode[P]) mountHost(parent hostParent) []HostNode {
+	c.domParent = parent
+	c.owner.Store(parent.root)
 	cr := &componentRef{}
 	cr.node = c
 	c.componentRef = cr
@@ -191,16 +214,19 @@ func (c *ComponentNode[P]) Instantiate(doc dom.Document) []dom.Node {
 
 	if c.rendered != nil {
 		bindChild(c.rendered, c.domParent, c)
-		c.refs = c.rendered.Instantiate(doc)
+		c.refs = parent.mount(c.rendered)
 	}
 	return c.refs
 }
 
-func (c *ComponentNode[P]) Update(els []dom.Node, old Node) {
+func (c *ComponentNode[P]) Update(els []dom.Node, old Node) { c.updateHost(hostNodes(els), old) }
+
+func (c *ComponentNode[P]) updateHost(els []HostNode, old Node) {
 	oldComp, ok := old.(*ComponentNode[P])
 	if !ok {
 		return
 	}
+	c.owner.Store(oldComp.getRoot())
 	// Transfer state
 	c.hooks = oldComp.hooks
 	c.isFirst = false
@@ -272,11 +298,11 @@ func (c *ComponentNode[P]) getRef() *componentRef {
 	return c.componentRef
 }
 
-func (c *ComponentNode[P]) realNodes() []dom.Node {
+func (c *ComponentNode[P]) realNodes() []HostNode {
 	return c.refs
 }
 
-func (c *ComponentNode[P]) setRefs(els []dom.Node) {
+func (c *ComponentNode[P]) setRefs(els []HostNode) {
 	c.refs = els
 }
 
@@ -354,8 +380,10 @@ func (c *ComponentNode[P]) ClearDirty() {
 // reconciler: the flag alone does not prove the component is queued, since it
 // can be raised while the component is already mid-render and therefore already
 // removed from the dirty list.
+func (c *ComponentNode[P]) flagDirty() { c.dirty.Store(true) }
+
 func (c *ComponentNode[P]) MarkDirty() {
-	c.dirty.Store(true)
+	c.flagDirty()
 	if OnComponentDirty != nil {
 		OnComponentDirty(c)
 	}
@@ -785,3 +813,5 @@ func checkKeylessList(compName string, node Node, file string, line int) {
 		}
 	}
 }
+
+func (c *ComponentNode[P]) getRoot() *Root { return c.owner.Load() }

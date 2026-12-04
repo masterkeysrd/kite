@@ -96,7 +96,7 @@ func (h *hookState[T]) update(fn func(T) T) {
 	h.mu.Lock()
 	h.value = fn(h.value)
 	h.mu.Unlock()
-	activeNode.MarkDirty()
+	h.ref.notifyChange()
 }
 
 func (h *hookState[T]) cleanHook() {
@@ -177,7 +177,7 @@ func initHookState[T any](comp componentInstance, idx int, initial T) (func() T,
 		}
 
 		hs.store(newVal)
-		activeNode.MarkDirty()
+		ref.notifyChange()
 	})
 
 	setterKey := *(*uintptr)(unsafe.Pointer(&set))
@@ -527,10 +527,6 @@ func (e *effectHookState) hookValue() any {
 }
 
 var (
-	pendingLayoutEffects []*effectHookState
-	pendingEffects       []*effectHookState
-	effectsMutex         sync.Mutex
-
 	// schedulerMu guards the internal scheduler and bound-terminal tracking,
 	// which Render assigns from the host document while effect scheduling reads
 	// it from any goroutine.
@@ -577,19 +573,6 @@ func unbindTerminalScheduler(term terminal.Terminal, sched terminal.Scheduler) {
 	schedulerMu.Unlock()
 }
 
-func clearInternalSchedulerIf(s terminal.Scheduler) bool {
-	if s == nil {
-		return false
-	}
-	schedulerMu.Lock()
-	defer schedulerMu.Unlock()
-	if scheduler == s {
-		scheduler = nil
-		return true
-	}
-	return false
-}
-
 func getInternalScheduler() terminal.Scheduler {
 	schedulerMu.Lock()
 	defer schedulerMu.Unlock()
@@ -606,69 +589,13 @@ func PostMacro(fn func()) {
 	}
 }
 
-func scheduleEffectFlush() {
-	if sched := getInternalScheduler(); sched != nil {
-		sched.QueueMacrotask(flushPendingEffects)
-	}
-}
-
 func resolveComponentDocument(comp componentInstance) dom.Document {
-	if comp == nil {
+	if comp == nil || comp.getRoot() == nil {
 		return nil
 	}
-
-	node := comp
-	if ref := comp.getRef(); ref != nil {
-		ref.mu.Lock()
-		activeNode := ref.node
-		ref.mu.Unlock()
-		if activeNode != nil {
-			node = activeNode
-		}
+	if h, ok := comp.getRoot().host.(domHost); ok {
+		return h.document()
 	}
-
-	for _, realNode := range node.realNodes() {
-		if realNode != nil {
-			if doc := realNode.OwnerDocument(); doc != nil {
-				return doc
-			}
-		}
-	}
-
-	if parent := node.getDOMParent(); parent != nil {
-		if doc := parent.OwnerDocument(); doc != nil {
-			return doc
-		}
-	}
-
-	type domParentGetter interface {
-		getDOMParent() dom.Element
-	}
-
-	for vparent := node.getVDOMParent(); vparent != nil; {
-		if pg, ok := vparent.(domParentGetter); ok {
-			if parent := pg.getDOMParent(); parent != nil {
-				if doc := parent.OwnerDocument(); doc != nil {
-					return doc
-				}
-			}
-		}
-		if ni, ok := vparent.(nodeInternal); ok {
-			for _, realNode := range ni.realNodes() {
-				if realNode != nil {
-					if doc := realNode.OwnerDocument(); doc != nil {
-						return doc
-					}
-				}
-			}
-		}
-		if pn, ok := vparent.(passthroughNode); ok {
-			vparent = pn.getVDOMParent()
-		} else {
-			break
-		}
-	}
-
 	return nil
 }
 
@@ -722,7 +649,8 @@ func UseElement() func() dom.Node {
 
 		reals := activeNode.realNodes()
 		if len(reals) > 0 {
-			return reals[0]
+			el, _ := reals[0].(dom.Node)
+			return el
 		}
 		return nil
 	}
@@ -754,16 +682,7 @@ func runEffectHook(comp componentInstance, isLayout bool, alwaysRun bool, simple
 			cleanupFn: cleanupFn,
 		}
 		comp.setHookState(idx, hs)
-		effectsMutex.Lock()
-		if isLayout {
-			pendingLayoutEffects = append(pendingLayoutEffects, hs)
-		} else {
-			pendingEffects = append(pendingEffects, hs)
-		}
-		effectsMutex.Unlock()
-		if !isLayout {
-			scheduleEffectFlush()
-		}
+		comp.getRoot().queueEffect(hs, isLayout)
 		return
 	}
 
@@ -780,16 +699,7 @@ func runEffectHook(comp componentInstance, isLayout bool, alwaysRun bool, simple
 	hs.mu.Unlock()
 
 	if changed {
-		effectsMutex.Lock()
-		if isLayout {
-			pendingLayoutEffects = append(pendingLayoutEffects, hs)
-		} else {
-			pendingEffects = append(pendingEffects, hs)
-		}
-		effectsMutex.Unlock()
-		if !isLayout {
-			scheduleEffectFlush()
-		}
+		comp.getRoot().queueEffect(hs, isLayout)
 	}
 }
 
@@ -836,6 +746,7 @@ func UseEffectEveryRenderCleanup(effect func() func()) {
 // attached). The context passed to effect is cancelled before re-running when
 // deps change, when the component unmounts, and when the scheduler stops.
 func UseAsyncEffect(effect func(ctx context.Context), deps ...any) {
+	root := getCurrentComponent().(componentInstance).getRoot()
 	UseEffectCleanup(func() func() {
 		if effect == nil {
 			return nil
@@ -853,7 +764,16 @@ func UseAsyncEffect(effect func(ctx context.Context), deps ...any) {
 			effect(ctx)
 		}
 
-		if sched := getInternalScheduler(); sched != nil {
+		h, isDOM := root.host.(domHost)
+		if !isDOM {
+			go task(ctx)
+			return cancel
+		}
+		sched := h.scheduler()
+		if sched == nil {
+			sched = getInternalScheduler()
+		}
+		if sched != nil {
 			if ts, ok := sched.(interface {
 				TrySpawn(func(context.Context)) bool
 			}); ok {
@@ -953,27 +873,55 @@ func runEffectState(state *effectHookState) {
 	state.mu.Unlock()
 }
 
-// flushPendingEffects runs all pending post-commit effect functions and registers their cleanups.
-func flushPendingEffects() {
-	effectsMutex.Lock()
-	queue := pendingEffects
-	pendingEffects = nil
-	effectsMutex.Unlock()
+func (r *Root) queueEffect(e *effectHookState, layout bool) {
+	r.effectsMu.Lock()
+	defer r.effectsMu.Unlock()
 
-	for _, state := range queue {
-		runEffectState(state)
+	if layout {
+		r.layoutEffects = append(r.layoutEffects, e)
+	} else {
+		r.effects = append(r.effects, e)
 	}
 }
 
-// drainLayoutEffects runs all pending layout effect functions synchronously and registers their cleanups.
-func drainLayoutEffects() {
-	effectsMutex.Lock()
-	queue := pendingLayoutEffects
-	pendingLayoutEffects = nil
-	effectsMutex.Unlock()
+func (r *Root) afterCommit() {
+	r.effectsMu.Lock()
+	queue := r.layoutEffects
+	r.layoutEffects = nil
+	r.effectsMu.Unlock()
 
-	for _, state := range queue {
-		runEffectState(state)
+	for _, e := range queue {
+		runEffectState(e)
+	}
+
+	r.effectsMu.Lock()
+	schedule := len(r.effects) > 0 && !r.effectsScheduled
+	if schedule {
+		r.effectsScheduled = true
+	}
+	r.effectsMu.Unlock()
+
+	if schedule {
+		if h, ok := r.host.(domHost); ok && h.scheduler() == nil {
+			if s := getInternalScheduler(); s != nil {
+				s.QueueMacrotask(r.flushEffects)
+				return
+			}
+		}
+
+		r.host.Schedule(r.flushEffects)
+	}
+}
+
+func (r *Root) flushEffects() {
+	r.effectsMu.Lock()
+	queue := r.effects
+	r.effects = nil
+	r.effectsScheduled = false
+	r.effectsMu.Unlock()
+
+	for _, e := range queue {
+		runEffectState(e)
 	}
 }
 

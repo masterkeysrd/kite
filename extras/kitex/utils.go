@@ -89,19 +89,25 @@ func If(cond bool, fn func() Node) Node {
 // conditional nodes mount or unmount.
 type emptyNode struct{}
 
-func (e emptyNode) Instantiate(doc dom.Document) []dom.Node { return nil }
-func (e emptyNode) Update(els []dom.Node, old Node)         {}
-func (e emptyNode) Children() []Node                        { return nil }
-func (e emptyNode) Props() any                              { return nil }
-func (e emptyNode) TagName() string                         { return "#empty" }
-func (e emptyNode) Key() string                             { return "" }
-func (e emptyNode) Release()                                {}
-func (e emptyNode) realNodes() []dom.Node                   { return nil }
-func (e emptyNode) setRefs(refs []dom.Node)                 {}
-func (e emptyNode) complexity() int                         { return 0 }
-func (e emptyNode) containsProvider() bool                  { return false }
-func (e emptyNode) isProvider() bool                        { return false }
-func (e emptyNode) hasDirectProvider() bool                 { return false }
+func (e emptyNode) Instantiate(doc dom.Document) []dom.Node {
+	return domNodes(e.mountHost(standaloneParent(doc)))
+}
+
+func (e emptyNode) mountHost(parent hostParent) []HostNode { return nil }
+func (e emptyNode) Update(els []dom.Node, old Node)        { e.updateHost(hostNodes(els), old) }
+
+func (e emptyNode) updateHost(els []HostNode, old Node) {}
+func (e emptyNode) Children() []Node                    { return nil }
+func (e emptyNode) Props() any                          { return nil }
+func (e emptyNode) TagName() string                     { return "#empty" }
+func (e emptyNode) Key() string                         { return "" }
+func (e emptyNode) Release()                            {}
+func (e emptyNode) realNodes() []HostNode               { return nil }
+func (e emptyNode) setRefs(refs []HostNode)             {}
+func (e emptyNode) complexity() int                     { return 0 }
+func (e emptyNode) containsProvider() bool              { return false }
+func (e emptyNode) isProvider() bool                    { return false }
+func (e emptyNode) hasDirectProvider() bool             { return false }
 
 // Empty returns a placeholder node that renders nothing, used by conditionals like If.
 func Empty() Node {
@@ -166,12 +172,12 @@ func Fragment(children ...Node) Node {
 
 type fragmentNode struct {
 	children   []Node
-	refs       []dom.Node
-	domParent  dom.Element
+	refs       []HostNode
+	domParent  hostParent
 	vdomParent Node
 }
 
-func (f *fragmentNode) setDOMParent(parent dom.Element) {
+func (f *fragmentNode) setDOMParent(parent hostParent) {
 	f.domParent = parent
 }
 
@@ -188,18 +194,25 @@ var _ nodeInternal = (*fragmentNode)(nil)
 var _ passthroughNode = (*fragmentNode)(nil)
 
 func (f *fragmentNode) Instantiate(doc dom.Document) []dom.Node {
-	var reals []dom.Node
+	return domNodes(f.mountHost(standaloneParent(doc)))
+}
+
+func (f *fragmentNode) mountHost(parent hostParent) []HostNode {
+	f.domParent = parent
+	var reals []HostNode
 	for _, child := range f.children {
 		if child != nil {
 			bindChild(child, f.domParent, f)
-			reals = append(reals, child.Instantiate(doc)...)
+			reals = append(reals, parent.mount(child)...)
 		}
 	}
 	f.refs = reals
 	return reals
 }
 
-func (f *fragmentNode) Update(els []dom.Node, old Node) {
+func (f *fragmentNode) Update(els []dom.Node, old Node) { f.updateHost(hostNodes(els), old) }
+
+func (f *fragmentNode) updateHost(els []HostNode, old Node) {
 	f.refs = els
 	if oldFrag, ok := old.(*fragmentNode); ok {
 		f.domParent = oldFrag.domParent
@@ -212,7 +225,7 @@ func (f *fragmentNode) Update(els []dom.Node, old Node) {
 	}
 }
 
-func (f *fragmentNode) setRefs(els []dom.Node) {
+func (f *fragmentNode) setRefs(els []HostNode) {
 	f.refs = els
 }
 
@@ -225,7 +238,7 @@ func (f *fragmentNode) Release() {
 	f.vdomParent = nil
 }
 
-func (f *fragmentNode) realNodes() []dom.Node {
+func (f *fragmentNode) realNodes() []HostNode {
 	return f.refs
 }
 

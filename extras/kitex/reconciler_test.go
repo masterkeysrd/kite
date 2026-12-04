@@ -1420,7 +1420,7 @@ func TestReconcilerStaleParentRefsPropagation(t *testing.T) {
 	// 2. Trigger Child state change: swaps key from "A" to "B"
 	setStep(2)
 	// Flush updates
-	flushDirtyComponents()
+	activeRoots[container].flush()
 
 	if container.FirstChild() == nil || container.FirstChild().(dom.Element).ID() != "child-b" {
 		t.Fatalf("expected child-b after update, got %v", container.FirstChild())
@@ -1433,7 +1433,7 @@ func TestReconcilerStaleParentRefsPropagation(t *testing.T) {
 	// 3. Trigger App state change: transitions from "parent" to "other-screen"
 	setScreen("other")
 	// Flush updates
-	flushDirtyComponents()
+	activeRoots[container].flush()
 
 	// Verify that the container has transitioned and the child-b DOM element is removed
 	if container.FirstChild() == nil || container.FirstChild().(dom.Element).ID() != "other-screen" {

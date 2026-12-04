@@ -6,24 +6,11 @@ import (
 
 	"github.com/masterkeysrd/kite/dom"
 	kitelog "github.com/masterkeysrd/kite/log"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 var (
 	renderMutex sync.Mutex
-
-	// flushMu guards the dirty-set globals. It is deliberately separate from
-	// renderMutex: components are flagged dirty from promise callbacks, stream
-	// iterators and timers, so the queue is written by worker goroutines while
-	// the main thread drains it.
-	flushMu            sync.Mutex
-	flushingDepth      int
-	activeRoots        = make(map[dom.Element]Node)
-	dirtyComponents    []dirtyWork
-	dirtyBuffer        []dirtyWork
-	updateScheduled    bool
-	scheduledScheduler terminal.Scheduler
-	updateScheduledMu  sync.Mutex
+	activeRoots = make(map[dom.Element]*Root)
 )
 
 // flushPassBudget bounds how many full dirty-list drains a single flush may
@@ -31,177 +18,108 @@ var (
 // hold the flush guard forever.
 const flushPassBudget = 10
 
-type dirtyWork interface{ getDOMParent() dom.Element }
+type dirtyWork interface {
+	getRoot() *Root
+}
 
-func resolveComponentScheduler(comp dirtyWork) terminal.Scheduler {
-	parent := comp.getDOMParent()
-	if parent != nil && parent.OwnerDocument() != nil && parent.OwnerDocument().Terminal() != nil {
-		if sched := parent.OwnerDocument().Terminal().Scheduler(); sched != nil {
-			return sched
+func init() {
+	OnComponentDirty = func(node Node) {
+		comp, ok := node.(componentInstance)
+		if !ok {
+			return
 		}
-		return getInternalScheduler()
-	}
-	return nil
-}
 
-func scheduleDirtyFlush(sched terminal.Scheduler) {
-	if sched != nil {
-		sched.QueueMacrotask(flushDirtyComponents)
-	} else {
-		flushDirtyComponents()
+		root := comp.getRoot()
+		if root != nil && root.container != nil {
+			root.enqueue(comp)
+		}
 	}
 }
 
-func flushDirtyComponents() {
-	updateScheduledMu.Lock()
-	updateScheduled = false
-	scheduledScheduler = nil
-	updateScheduledMu.Unlock()
+func (r *Root) enqueue(work dirtyWork) {
+	r.flushMu.Lock()
+	if !slices.Contains(r.dirty, work) {
+		r.dirty = append(r.dirty, work)
+	}
+	schedule := r.flushingDepth == 0 && !r.scheduled
+	if schedule {
+		r.scheduled = true
+	}
+	r.flushMu.Unlock()
+	if schedule {
+		r.host.Schedule(r.flush)
+	}
+}
 
-	flushPendingEffects()
-
-	flushMu.Lock()
-	if flushingDepth > 0 {
-		flushMu.Unlock()
+func (r *Root) flush() {
+	r.flushMu.Lock()
+	r.scheduled = false
+	if r.flushingDepth > 0 {
+		r.flushMu.Unlock()
 		return
 	}
-	flushingDepth++
-	flushMu.Unlock()
-
-	finishFlush()
+	r.flushingDepth++
+	r.flushMu.Unlock()
+	r.flushEffects()
+	r.finishFlush()
 }
 
-// finishFlush drains the dirty list until one full pass finds nothing queued,
-// then releases the flush guard inside that same critical section. Clearing the
-// guard outside that check would let a worker goroutine that flags a component
-// in between observe an active flush, skip scheduling, and have its update
-// dropped, because the flush had already completed its last pass.
-//
-// Layout effects run outside renderMutex so reentrant Stop or Unmount calls
-// from inside an effect can acquire renderMutex without deadlocking while
-// concurrent callers still block until reconciliation finishes.
-//
-// When the pass budget runs out with dirty components still queued, finishFlush
-// releases its flush depth and schedules a continuation macrotask on the active
-// scheduler so updates queued during the final pass are never stranded.
-func finishFlush() {
+func (r *Root) finishFlush() {
 	released := false
 	defer func() {
 		if !released {
-			flushMu.Lock()
-			flushingDepth--
-			flushMu.Unlock()
+			r.flushMu.Lock()
+			r.flushingDepth--
+			r.flushMu.Unlock()
 		}
 	}()
 
 	for range flushPassBudget {
-		drained := runDirtyBatch()
-		if !drained {
+		if !r.runDirtyBatch() {
 			released = true
 			return
 		}
 
-		drainLayoutEffects()
+		// Layout effects can unmount the root, so they must run after
+		// runDirtyBatch releases renderMutex.
+		r.afterCommit()
 	}
 
-	// Budget exhausted with remaining dirty components: release our flush depth
-	// and schedule a continuation macrotask when a scheduler is present so
-	// updates queued during the final pass are not stranded.
-	flushMu.Lock()
-	var first dirtyWork
-	if len(dirtyComponents) > 0 {
-		first = dirtyComponents[0]
-	}
-	flushingDepth--
+	// Yield after the final pass. If work remains, arrange another flush
+	// unless an outer flush owns it or the DOM host has no scheduler.
+	r.flushMu.Lock()
+	r.flushingDepth--
 	released = true
-	flushMu.Unlock()
-
-	if first != nil {
-		if targetSched := resolveComponentScheduler(first); targetSched != nil {
-			updateScheduledMu.Lock()
-			alreadyScheduled := updateScheduled && scheduledScheduler == targetSched
-			if !alreadyScheduled {
-				updateScheduled = true
-				scheduledScheduler = targetSched
-			}
-			updateScheduledMu.Unlock()
-
-			if !alreadyScheduled {
-				scheduleDirtyFlush(targetSched)
-			}
-		}
+	schedule := len(r.dirty) > 0 && r.flushingDepth == 0 && !r.scheduled
+	if h, ok := r.host.(domHost); ok && h.scheduler() == nil {
+		schedule = false
+	}
+	if schedule {
+		r.scheduled = true
+	}
+	r.flushMu.Unlock()
+	if schedule {
+		r.host.Schedule(r.flush)
 	}
 }
 
-func init() {
-	dirtyComponents = make([]dirtyWork, 0, 16)
-	dirtyBuffer = make([]dirtyWork, 0, 16)
-
-	OnComponentDirty = func(node Node) {
-		compInstance, ok := node.(componentInstance)
-		if !ok {
-			return
-		}
-		if compInstance.getDOMParent() == nil {
-			return
-		}
-
-		enqueueDirty(compInstance, resolveComponentScheduler(compInstance))
-	}
-}
-
-func enqueueDirty(work dirtyWork, targetSched terminal.Scheduler) {
-	flushMu.Lock()
-	exists := slices.Contains(dirtyComponents, work)
-	if !exists {
-		dirtyComponents = append(dirtyComponents, work)
-	}
-	alreadyFlushing := flushingDepth > 0
-	flushMu.Unlock()
-
-	if alreadyFlushing {
-		return
-	}
-
-	updateScheduledMu.Lock()
-	if updateScheduled && scheduledScheduler == targetSched {
-		updateScheduledMu.Unlock()
-		return
-	}
-	updateScheduled = true
-	scheduledScheduler = targetSched
-	updateScheduledMu.Unlock()
-
-	scheduleDirtyFlush(targetSched)
-}
-
-// runDirtyBatch renders every component currently queued as dirty exactly once
-// under renderMutex. When the queue is empty, it decrements flushingDepth inside
-// the same flushMu critical section and reports false so finishFlush can return.
-func runDirtyBatch() bool {
+// runDirtyBatch processes one snapshot of the root's dirty queue.
+func (r *Root) runDirtyBatch() bool {
 	renderMutex.Lock()
 	defer renderMutex.Unlock()
 
-	updateScheduledMu.Lock()
-	updateScheduled = false
-	scheduledScheduler = nil
-	updateScheduledMu.Unlock()
-
-	flushMu.Lock()
-	if len(dirtyComponents) == 0 {
-		flushingDepth--
-		flushMu.Unlock()
+	r.flushMu.Lock()
+	if len(r.dirty) == 0 {
+		// Release the guard before unlocking. Otherwise a worker could enqueue
+		// work, see an active flush, and leave that work unscheduled.
+		r.flushingDepth--
+		r.flushMu.Unlock()
 		return false
 	}
-
-	currentDirty := dirtyComponents
-	if cap(dirtyBuffer) < cap(currentDirty) {
-		dirtyBuffer = make([]dirtyWork, 0, cap(currentDirty))
-	}
-	dirtyComponents = dirtyBuffer[:0]
-	dirtyBuffer = currentDirty
-	flushMu.Unlock()
-
+	currentDirty := r.dirty
+	r.dirty = r.buffer[:0]
+	r.buffer = currentDirty
+	r.flushMu.Unlock()
 	for _, work := range currentDirty {
 		if f, ok := work.(*boundaryFailure); ok {
 			f.flush()
@@ -222,10 +140,10 @@ func runDirtyBatch() bool {
 			continue
 		}
 		parentEl := comp.getDOMParent()
-		if parentEl == nil {
+		if parentEl.node == nil {
 			continue
 		}
-		if doc := parentEl.OwnerDocument(); doc != nil {
+		if doc := parentEl.document(); doc != nil {
 			if term := doc.Terminal(); term != nil && term.IsClosed() {
 				comp.ClearDirty()
 				continue
@@ -248,139 +166,123 @@ func runDirtyBatch() bool {
 			handleDirtyPanic(comp, err, stack)
 		}
 	}
-	for i := range currentDirty {
-		currentDirty[i] = nil
-	}
+	clear(currentDirty)
 
 	return true
 }
 
 // Render mounts or reconciles a Virtual DOM root node into the specified host container.
 func Render(root Node, container dom.Element) {
-	renderTree(root, container, nil)
-}
-
-func renderTree(root Node, container dom.Element, handle *Root) {
-	if root == nil {
-		unmountTree(container)
-		return
-	}
-
-	if !reconcileRoot(root, container, handle) {
-		return
-	}
-
-	finished := false
-	defer func() {
-		if !finished {
-			flushMu.Lock()
-			flushingDepth--
-			flushMu.Unlock()
-		}
-	}()
-
-	drainLayoutEffects()
-	finished = true
-	finishFlush()
-}
-
-func unmountTree(container dom.Element) {
-	renderMutex.Lock()
-	defer renderMutex.Unlock()
-
 	if container == nil {
 		return
 	}
-
-	oldRoot := activeRoots[container]
-	delete(activeRoots, container)
-	if oldRoot != nil {
-		realNodes := oldRoot.(nodeInternal).realNodes()
-		destroyNode(oldRoot)
-		for _, realNode := range realNodes {
-			if realNode != nil {
-				if isParent(realNode, container) {
-					container.RemoveChild(realNode)
-				}
-				ClearAllSubscriptions(realNode)
-			}
-		}
-	}
-
-	if doc := container.OwnerDocument(); doc != nil {
-		if term := doc.Terminal(); term != nil && term.IsClosed() {
-			clearInternalSchedulerIf(term.Scheduler())
-		}
-	}
-}
-
-func reconcileRoot(root Node, container dom.Element, handle *Root) bool {
 	renderMutex.Lock()
-	defer renderMutex.Unlock()
-
-	if container == nil {
-		return false
+	r := activeRoots[container]
+	if r == nil && root == nil {
+		renderMutex.Unlock()
+		return
 	}
-	if handle != nil && handle.unmounted.Load() {
-		return false
+	if r == nil {
+		r = CreateRootIn(container)
+		r.closeWithTerminal = true
+		activeRoots[container] = r
 	}
-
-	var term terminal.Terminal
-	if doc := container.OwnerDocument(); doc != nil {
-		term = doc.Terminal()
-	}
-
-	oldRoot := activeRoots[container]
-	if oldRoot == nil && term != nil && term.IsClosed() {
-		return false
-	}
-
-	if term != nil && !term.IsClosed() {
-		bindTerminalScheduler(term)
-	}
-
-	flushMu.Lock()
-	flushingDepth++
-	flushMu.Unlock()
-
-	committed := false
-	defer func() {
-		if !committed {
-			flushMu.Lock()
-			flushingDepth--
-			flushMu.Unlock()
-		}
-	}()
-
-	activeRoots[container] = root
-	setDOMParent(root, container)
-	if oldRoot != nil {
-		reconcile(container, oldRoot, root, oldRoot.(nodeInternal).realNodes(), nil)
-	} else {
-		if term != nil && handle == nil {
-			term.OnClose(func() {
-				Render(nil, container)
-			})
-		}
-
-		realNodes := root.Instantiate(container.OwnerDocument())
-		for _, realNode := range realNodes {
-			if realNode != nil {
-				container.AppendChild(realNode)
-			}
-		}
-	}
-
-	committed = true
-	return true
+	renderMutex.Unlock()
+	r.renderTree(root)
 }
 
-// Unmount unmounts and destroys the Virtual DOM tree in container.
+// Unmount destroys the Virtual DOM tree in container without removing the container.
 func Unmount(container dom.Element) {
 	Render(nil, container)
 }
 
-func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, anchor dom.Node) []dom.Node {
+func (r *Root) clearTree() {
+	renderMutex.Lock()
+	defer renderMutex.Unlock()
+	p := hostParent{r, r.container}
+	if el := r.Container(); el != nil && activeRoots[el] == r {
+		delete(activeRoots, el)
+	}
+	if r.tree != nil {
+		reconcile(p, r.tree, nil, r.tree.(nodeInternal).realNodes(), nil)
+		r.tree = nil
+	}
+}
+
+func (r *Root) renderTree(next Node) {
+	if r.container == nil || r.host == nil {
+		return
+	}
+	if next == nil {
+		r.clearTree()
+		return
+	}
+	if !r.reconcileTree(next) {
+		return
+	}
+	finished := false
+	defer func() {
+		if !finished {
+			r.flushMu.Lock()
+			r.flushingDepth--
+			r.flushMu.Unlock()
+		}
+	}()
+	r.afterCommit()
+	finished = true
+	r.finishFlush()
+}
+
+func (r *Root) reconcileTree(next Node) bool {
+	renderMutex.Lock()
+	defer renderMutex.Unlock()
+	if r.unmounted.Load() {
+		return false
+	}
+	p := hostParent{r, r.container}
+	if doc := p.document(); doc != nil {
+		if term := doc.Terminal(); term != nil {
+			if term.IsClosed() {
+				return false
+			}
+			bindTerminalScheduler(term)
+			if r.closeWithTerminal {
+				r.closeWithTerminal = false
+				term.OnClose(r.Unmount)
+			}
+		}
+	}
+	r.flushMu.Lock()
+	r.flushingDepth++
+	r.flushMu.Unlock()
+	committed := false
+	defer func() {
+		if !committed {
+			r.flushMu.Lock()
+			r.flushingDepth--
+			r.flushMu.Unlock()
+		}
+	}()
+	old := r.tree
+	r.tree = next
+	if el := r.Container(); el != nil {
+		activeRoots[el] = r
+	}
+	setDOMParent(next, p)
+	if old != nil {
+		reconcile(p, old, next, old.(nodeInternal).realNodes(), nil)
+	} else {
+		for _, n := range p.mount(next) {
+			if n != nil {
+				r.host.AppendChild(r.container, n)
+			}
+		}
+	}
+	committed = true
+	return true
+}
+
+func reconcile(parent hostParent, oldNode, newNode Node, realNodes []HostNode, anchor HostNode) []HostNode {
 	if oldNode == nil && newNode == nil {
 		return nil
 	}
@@ -395,7 +297,7 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 
 	// 1. Mount
 	if oldNode == nil && newNode != nil {
-		newReals := newNode.Instantiate(parent.OwnerDocument())
+		newReals := parent.mount(newNode)
 		for _, newReal := range newReals {
 			safeInsertBefore(parent, newReal, anchor)
 		}
@@ -407,10 +309,10 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 		destroyNode(oldNode)
 		for _, realNode := range realNodes {
 			if realNode != nil {
-				if isParent(realNode, parent) {
-					parent.RemoveChild(realNode)
+				if parent.contains(realNode) {
+					parent.remove(realNode)
 				}
-				ClearAllSubscriptions(realNode)
+				clearHostSubscriptions(realNode)
 			}
 		}
 		return nil
@@ -420,29 +322,29 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 	if oldNode.TagName() != newNode.TagName() || oldNode.Key() != newNode.Key() {
 		if EnableDevMode && oldNode.TagName() != newNode.TagName() && oldNode.Key() == "" && newNode.Key() == "" {
 			kitelog.Warn("Keyless type mismatch replacement detected. This can cause visual ordering swap or cell position leaks in dynamic lists. Consider adding unique keys.",
-				"parent", parent.TagName(),
+				"parent", parent.node,
 				"oldTag", oldNode.TagName(),
 				"newTag", newNode.TagName(),
 			)
 		}
 		destroyNode(oldNode)
 		if len(realNodes) > 0 {
-			nextSibling := realNodes[len(realNodes)-1].NextSibling()
+			nextSibling := parent.root.host.NextSiblingOf(realNodes[len(realNodes)-1])
 			for _, oldReal := range realNodes {
 				if oldReal != nil {
-					if isParent(oldReal, parent) {
-						parent.RemoveChild(oldReal)
+					if parent.contains(oldReal) {
+						parent.remove(oldReal)
 					}
-					ClearAllSubscriptions(oldReal)
+					clearHostSubscriptions(oldReal)
 				}
 			}
-			newReals := newNode.Instantiate(parent.OwnerDocument())
+			newReals := parent.mount(newNode)
 			for _, newReal := range newReals {
 				safeInsertBefore(parent, newReal, nextSibling)
 			}
 			return newReals
 		} else {
-			newReals := newNode.Instantiate(parent.OwnerDocument())
+			newReals := parent.mount(newNode)
 			for _, newReal := range newReals {
 				safeInsertBefore(parent, newReal, anchor)
 			}
@@ -489,8 +391,8 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 		newComp := newNode.(componentInstance)
 
 		oldRendered := oldComp.Rendered()
-		newNode.Update(realNodes, oldNode)
 		newComp.ClearDirty()
+		newNode.(nodeInternal).updateHost(realNodes, oldNode)
 		newComp.setDOMAnchor(anchor)
 
 		newReals := reconcile(parent, oldRendered, newComp.Rendered(), realNodes, anchor)
@@ -500,14 +402,14 @@ func reconcile(parent dom.Element, oldNode, newNode Node, realNodes []dom.Node, 
 
 	// Text Node:
 	if oldNode.TagName() == "#text" {
-		newNode.Update(realNodes, oldNode)
+		newNode.(nodeInternal).updateHost(realNodes, oldNode)
 		return realNodes
 	}
 
 	// Element Node:
-	newNode.Update(realNodes, oldNode)
+	newNode.(nodeInternal).updateHost(realNodes, oldNode)
 	if len(realNodes) > 0 && realNodes[0] != nil {
-		el := realNodes[0].(dom.Element)
+		el := hostParent{parent.root, realNodes[0]}
 		for _, child := range newNode.Children() {
 			bindChild(child, el, newNode)
 		}
@@ -566,7 +468,7 @@ func flattenNodesRec(nodes []Node, activeProviders []providerInstance, out []fla
 	return out
 }
 
-func reconcileFlat(parent dom.Element, oldFlat, newFlat flatNode, realNodes []dom.Node, anchor dom.Node) []dom.Node {
+func reconcileFlat(parent hostParent, oldFlat, newFlat flatNode, realNodes []HostNode, anchor HostNode) []HostNode {
 	for i := 0; i < len(newFlat.providers); i++ {
 		newProv := newFlat.providers[i]
 		setDOMParent(newProv, parent)
@@ -583,7 +485,7 @@ func reconcileFlat(parent dom.Element, oldFlat, newFlat flatNode, realNodes []do
 	return reconcile(parent, oldFlat.node, newFlat.node, realNodes, anchor)
 }
 
-func instantiateFlat(parent dom.Element, newFlat flatNode) []dom.Node {
+func instantiateFlat(parent hostParent, newFlat flatNode) []HostNode {
 	for _, prov := range newFlat.providers {
 		setDOMParent(prov, parent)
 		prov.initEntry()
@@ -595,7 +497,7 @@ func instantiateFlat(parent dom.Element, newFlat flatNode) []dom.Node {
 		}
 	}()
 	setDOMParent(newFlat.node, parent)
-	return newFlat.node.Instantiate(parent.OwnerDocument())
+	return parent.mount(newFlat.node)
 }
 
 var keyMapPool = sync.Pool{
@@ -632,11 +534,11 @@ var flatNodeSlicePool = sync.Pool{
 
 var nodeSliceMapPool = sync.Pool{
 	New: func() any {
-		return make(map[Node][]dom.Node, 32)
+		return make(map[Node][]HostNode, 32)
 	},
 }
 
-func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildren, newChildren []Node, anchor dom.Node) {
+func reconcileChildren(parent hostParent, oldParent, newParent Node, oldChildren, newChildren []Node, anchor HostNode) {
 	hasP := false
 	if op, ok := oldParent.(nodeInternal); ok && op.hasDirectProvider() {
 		hasP = true
@@ -653,7 +555,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		for i := range newChildren {
 			if newChildren[i] != nil {
 				setDOMParent(newChildren[i], parent)
-				newReals := newChildren[i].Instantiate(parent.OwnerDocument())
+				newReals := parent.mount(newChildren[i])
 				for _, newReal := range newReals {
 					safeInsertBefore(parent, newReal, anchor)
 				}
@@ -669,10 +571,10 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 				destroyNode(oldChildren[i])
 				for _, realNode := range realNodes {
 					if realNode != nil {
-						if isParent(realNode, parent) {
-							parent.RemoveChild(realNode)
+						if parent.contains(realNode) {
+							parent.remove(realNode)
 						}
-						ClearAllSubscriptions(realNode)
+						clearHostSubscriptions(realNode)
 					}
 				}
 			}
@@ -684,7 +586,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		oldChild := oldChildren[0]
 		newChild := newChildren[0]
 		if sameNode(oldChild, newChild) {
-			var realNodes []dom.Node
+			var realNodes []HostNode
 			if oldChild != nil {
 				realNodes = oldChild.(nodeInternal).realNodes()
 			}
@@ -731,7 +633,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 	}()
 
 	insertBeforeRef := anchor
-	var nodeMap map[Node][]dom.Node
+	var nodeMap map[Node][]HostNode
 
 	for oldStartIdx <= oldEndIdx && newStartIdx <= newEndIdx {
 		for oldStartIdx <= oldEndIdx && oldS[oldStartIdx] == nil {
@@ -757,7 +659,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 
 		// Case 1: Old Start == New Start (no move needed)
 		if sameNode(oldStartNode, newStartNode) {
-			var realNodes []dom.Node
+			var realNodes []HostNode
 			if nodeMap != nil {
 				realNodes = nodeMap[oldStartNode]
 			} else {
@@ -773,7 +675,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 
 		// Case 2: Old End == New End (no move needed)
 		if sameNode(oldEndNode, newEndNode) {
-			var realNodes []dom.Node
+			var realNodes []HostNode
 			if nodeMap != nil {
 				realNodes = nodeMap[oldEndNode]
 			} else {
@@ -792,7 +694,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 
 		// Case 3-5: Move needed. Ensure map is populated.
 		if nodeMap == nil {
-			nodeMap = nodeSliceMapPool.Get().(map[Node][]dom.Node)
+			nodeMap = nodeSliceMapPool.Get().(map[Node][]HostNode)
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if oldS[i] != nil {
 					nodeMap[oldS[i]] = oldS[i].(nodeInternal).realNodes()
@@ -803,10 +705,10 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		// Case 3: Old Start goes to New End -> move it after current oldEnd
 		if sameNode(oldStartNode, newEndNode) {
 			domNodes := nodeMap[oldStartNode]
-			var afterEndRef dom.Node
+			var afterEndRef HostNode
 			endNodes := nodeMap[oldEndNode]
 			if len(endNodes) > 0 {
-				afterEndRef = endNodes[len(endNodes)-1].NextSibling()
+				afterEndRef = parent.root.host.NextSiblingOf(endNodes[len(endNodes)-1])
 			} else {
 				afterEndRef = findNextDOMAnchor(oldS, oldEndIdx+1, n-1, nodeMap, oldChildren, insertBeforeRef)
 			}
@@ -826,10 +728,10 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		// Case 4: Old End goes to New Start -> move it before current oldStart
 		if sameNode(oldEndNode, newStartNode) {
 			domNodes := nodeMap[oldEndNode]
-			var refNode dom.Node
+			var refNode HostNode
 			for i := oldStartIdx; i < oldEndIdx; i++ {
 				if oldS[i] != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i]]
 					} else {
@@ -900,19 +802,19 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		if matchedIdx != -1 {
 			if EnableDevMode && newKey == "" {
 				kitelog.Warn("Keyless node shifting detected during reconciliation. This can cause layout corruption and visual ordering issues. Consider adding a unique 'Key' property.",
-					"parent", parent.TagName(),
+					"parent", parent.node,
 					"child", newStartNode.TagName(),
 				)
 			}
 			matchedNode := oldS[matchedIdx]
 			matchedReal := nodeMap[matchedNode]
-			var refNode dom.Node
+			var refNode HostNode
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if i == matchedIdx {
 					continue
 				}
 				if oldS[i] != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i]]
 					} else {
@@ -937,8 +839,8 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 			oldS[matchedIdx] = nil
 		} else {
 			setDOMParent(newStartNode, parent)
-			newReals := newStartNode.Instantiate(parent.OwnerDocument())
-			var refNode dom.Node
+			newReals := parent.mount(newStartNode)
+			var refNode HostNode
 			// We cannot just blindly use `insertBeforeRef` here. If the previous `oldStartNode`
 			// was an `emptyNode` (which generates no real DOM nodes), it would fail to provide
 			// a valid DOM anchor and default to `nil`, incorrectly appending the new nodes at the end.
@@ -946,7 +848,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 			// that has actual real DOM nodes attached to it, and use that as our anchor.
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if oldS[i] != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i]]
 					} else {
@@ -970,10 +872,10 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 
 	// Insert remaining new nodes at the end
 	if newStartIdx <= newEndIdx {
-		var refNode dom.Node
+		var refNode HostNode
 		for i := oldStartIdx; i <= oldEndIdx; i++ {
 			if oldS[i] != nil {
-				var oldReals []dom.Node
+				var oldReals []HostNode
 				if nodeMap != nil {
 					oldReals = nodeMap[oldS[i]]
 				} else {
@@ -991,7 +893,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 		for newStartIdx <= newEndIdx {
 			if newChildren[newStartIdx] != nil {
 				setDOMParent(newChildren[newStartIdx], parent)
-				newReals := newChildren[newStartIdx].Instantiate(parent.OwnerDocument())
+				newReals := parent.mount(newChildren[newStartIdx])
 				for _, newReal := range newReals {
 					safeInsertBefore(parent, newReal, refNode)
 				}
@@ -1003,7 +905,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 	// Remove remaining unmatched old nodes
 	for i := oldStartIdx; i <= oldEndIdx; i++ {
 		if oldS[i] != nil {
-			var oldReals []dom.Node
+			var oldReals []HostNode
 			if nodeMap != nil {
 				oldReals = nodeMap[oldS[i]]
 			} else {
@@ -1012,10 +914,10 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 			destroyNode(oldS[i])
 			for _, oldReal := range oldReals {
 				if oldReal != nil {
-					if isParent(oldReal, parent) {
-						parent.RemoveChild(oldReal)
+					if parent.contains(oldReal) {
+						parent.remove(oldReal)
 					}
-					ClearAllSubscriptions(oldReal)
+					clearHostSubscriptions(oldReal)
 				}
 			}
 		}
@@ -1034,7 +936,7 @@ func reconcileChildren(parent dom.Element, oldParent, newParent Node, oldChildre
 	}
 }
 
-func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, anchor dom.Node) {
+func reconcileChildrenFlat(parent hostParent, oldChildren, newChildren []Node, anchor HostNode) {
 	capacityOld := countFlatNodes(oldChildren)
 	capacityNew := countFlatNodes(newChildren)
 
@@ -1094,10 +996,10 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 			destroyNode(flatOld[i].node)
 			for _, realNode := range realNodes {
 				if realNode != nil {
-					if isParent(realNode, parent) {
-						parent.RemoveChild(realNode)
+					if parent.contains(realNode) {
+						parent.remove(realNode)
 					}
-					ClearAllSubscriptions(realNode)
+					clearHostSubscriptions(realNode)
 				}
 			}
 		}
@@ -1150,7 +1052,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 	}()
 
 	insertBeforeRef := anchor
-	var nodeMap map[Node][]dom.Node
+	var nodeMap map[Node][]HostNode
 
 	for oldStartIdx <= oldEndIdx && newStartIdx <= newEndIdx {
 		for oldStartIdx <= oldEndIdx && oldS[oldStartIdx].node == nil {
@@ -1170,7 +1072,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 
 		// Case 1: Old Start == New Start (no move needed)
 		if sameNode(oldStartNode.node, newStartNode.node) {
-			var realNodes []dom.Node
+			var realNodes []HostNode
 			if nodeMap != nil {
 				realNodes = nodeMap[oldStartNode.node]
 			} else {
@@ -1186,7 +1088,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 
 		// Case 2: Old End == New End (no move needed)
 		if sameNode(oldEndNode.node, newEndNode.node) {
-			var realNodes []dom.Node
+			var realNodes []HostNode
 			if nodeMap != nil {
 				realNodes = nodeMap[oldEndNode.node]
 			} else {
@@ -1205,7 +1107,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 
 		// Case 3-5: Move needed. Ensure map is populated.
 		if nodeMap == nil {
-			nodeMap = nodeSliceMapPool.Get().(map[Node][]dom.Node)
+			nodeMap = nodeSliceMapPool.Get().(map[Node][]HostNode)
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if oldS[i].node != nil {
 					nodeMap[oldS[i].node] = oldS[i].node.(nodeInternal).realNodes()
@@ -1216,10 +1118,10 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 		// Case 3: Old Start goes to New End -> move it after current oldEnd
 		if sameNode(oldStartNode.node, newEndNode.node) {
 			domNodes := nodeMap[oldStartNode.node]
-			var afterEndRef dom.Node
+			var afterEndRef HostNode
 			endNodes := nodeMap[oldEndNode.node]
 			if len(endNodes) > 0 {
-				afterEndRef = endNodes[len(endNodes)-1].NextSibling()
+				afterEndRef = parent.root.host.NextSiblingOf(endNodes[len(endNodes)-1])
 			} else {
 				afterEndRef = findNextDOMAnchorFlat(oldS, oldEndIdx+1, n-1, nodeMap, flatOld, insertBeforeRef)
 			}
@@ -1239,10 +1141,10 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 		// Case 4: Old End goes to New Start -> move it before current oldStart
 		if sameNode(oldEndNode.node, newStartNode.node) {
 			domNodes := nodeMap[oldEndNode.node]
-			var refNode dom.Node
+			var refNode HostNode
 			for i := oldStartIdx; i < oldEndIdx; i++ {
 				if oldS[i].node != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i].node]
 					} else {
@@ -1313,19 +1215,19 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 		if matchedIdx != -1 {
 			if EnableDevMode && newKey == "" {
 				kitelog.Warn("Keyless node shifting detected during flat reconciliation. This can cause layout corruption and visual ordering issues. Consider adding a unique 'Key' property.",
-					"parent", parent.TagName(),
+					"parent", parent.node,
 					"child", newStartNode.node.TagName(),
 				)
 			}
 			matchedNode := oldS[matchedIdx]
 			matchedReal := nodeMap[matchedNode.node]
-			var refNode dom.Node
+			var refNode HostNode
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if i == matchedIdx {
 					continue
 				}
 				if oldS[i].node != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i].node]
 					} else {
@@ -1350,7 +1252,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 			oldS[matchedIdx] = flatNode{}
 		} else {
 			newReals := instantiateFlat(parent, newStartNode)
-			var refNode dom.Node
+			var refNode HostNode
 			// We cannot just blindly use `insertBeforeRef` here. If the previous `oldStartNode`
 			// was an `emptyNode` (which generates no real DOM nodes), it would fail to provide
 			// a valid DOM anchor and default to `nil`, incorrectly appending the new nodes at the end.
@@ -1358,7 +1260,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 			// that has actual real DOM nodes attached to it, and use that as our anchor.
 			for i := oldStartIdx; i <= oldEndIdx; i++ {
 				if oldS[i].node != nil {
-					var oldReals []dom.Node
+					var oldReals []HostNode
 					if nodeMap != nil {
 						oldReals = nodeMap[oldS[i].node]
 					} else {
@@ -1382,10 +1284,10 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 
 	// Insert remaining new nodes at the end
 	if newStartIdx <= newEndIdx {
-		var refNode dom.Node
+		var refNode HostNode
 		for i := oldStartIdx; i <= oldEndIdx; i++ {
 			if oldS[i].node != nil {
-				var oldReals []dom.Node
+				var oldReals []HostNode
 				if nodeMap != nil {
 					oldReals = nodeMap[oldS[i].node]
 				} else {
@@ -1412,7 +1314,7 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 	// Remove remaining unmatched old nodes
 	for i := oldStartIdx; i <= oldEndIdx; i++ {
 		if oldS[i].node != nil {
-			var oldReals []dom.Node
+			var oldReals []HostNode
 			if nodeMap != nil {
 				oldReals = nodeMap[oldS[i].node]
 			} else {
@@ -1421,10 +1323,10 @@ func reconcileChildrenFlat(parent dom.Element, oldChildren, newChildren []Node, 
 			destroyNode(oldS[i].node)
 			for _, oldReal := range oldReals {
 				if oldReal != nil {
-					if isParent(oldReal, parent) {
-						parent.RemoveChild(oldReal)
+					if parent.contains(oldReal) {
+						parent.remove(oldReal)
 					}
-					ClearAllSubscriptions(oldReal)
+					clearHostSubscriptions(oldReal)
 				}
 			}
 		}
@@ -1444,10 +1346,10 @@ func sameNode(n1, n2 Node) bool {
 }
 
 type componentDOMParentSetter interface {
-	setDOMParent(dom.Element)
+	setDOMParent(hostParent)
 }
 
-func setDOMParent(n Node, parent dom.Element) {
+func setDOMParent(n Node, parent hostParent) {
 	if n == nil {
 		return
 	}
@@ -1456,46 +1358,20 @@ func setDOMParent(n Node, parent dom.Element) {
 	}
 }
 
-func unwrapNode(n dom.Node) dom.Node {
-	if n == nil {
-		return nil
-	}
-	curr := n
-	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
-			curr = u
-		} else {
-			break
-		}
-	}
-	return curr
-}
-
-func isParent(child dom.Node, parent dom.Node) bool {
-	if child == nil || parent == nil {
-		return false
-	}
-	p := child.Parent()
-	if p == nil {
-		return false
-	}
-	return unwrapNode(p) == unwrapNode(parent)
-}
-
-func safeInsertBefore(parent dom.Element, newReal, refNode dom.Node) {
+func safeInsertBefore(parent hostParent, newReal, refNode HostNode) {
 	if newReal == nil {
 		return
 	}
-	if refNode != nil && !isParent(refNode, parent) {
+	if refNode != nil && !parent.contains(refNode) {
 		refNode = nil
 	}
-	parent.InsertBefore(newReal, refNode)
+	parent.root.host.InsertBefore(parent.node, newReal, refNode)
 }
 
-func findNextDOMAnchor(oldS []Node, startIdx, endIdx int, nodeMap map[Node][]dom.Node, oldChildren []Node, insertBeforeRef dom.Node) dom.Node {
+func findNextDOMAnchor(oldS []Node, startIdx, endIdx int, nodeMap map[Node][]HostNode, oldChildren []Node, insertBeforeRef HostNode) HostNode {
 	for i := startIdx; i <= endIdx; i++ {
 		if i >= 0 && i < len(oldS) && oldS[i] != nil {
-			var oldReals []dom.Node
+			var oldReals []HostNode
 			if nodeMap != nil {
 				oldReals = nodeMap[oldS[i]]
 			} else {
@@ -1509,10 +1385,10 @@ func findNextDOMAnchor(oldS []Node, startIdx, endIdx int, nodeMap map[Node][]dom
 	return insertBeforeRef
 }
 
-func findNextDOMAnchorFlat(oldS []flatNode, startIdx, endIdx int, nodeMap map[Node][]dom.Node, flatOld []flatNode, insertBeforeRef dom.Node) dom.Node {
+func findNextDOMAnchorFlat(oldS []flatNode, startIdx, endIdx int, nodeMap map[Node][]HostNode, flatOld []flatNode, insertBeforeRef HostNode) HostNode {
 	for i := startIdx; i <= endIdx; i++ {
 		if i >= 0 && i < len(oldS) && oldS[i].node != nil {
-			var oldReals []dom.Node
+			var oldReals []HostNode
 			if nodeMap != nil {
 				oldReals = nodeMap[oldS[i].node]
 			} else {
@@ -1526,7 +1402,7 @@ func findNextDOMAnchorFlat(oldS []flatNode, startIdx, endIdx int, nodeMap map[No
 	return insertBeforeRef
 }
 
-func bindChild(child Node, domParent dom.Element, vdomParent Node) {
+func bindChild(child Node, domParent hostParent, vdomParent Node) {
 	if child == nil {
 		return
 	}
@@ -1561,7 +1437,7 @@ func isPassthroughVDOMNode(n Node) bool {
 	return ok
 }
 
-func collectChildrenRealNodes(children []Node) []dom.Node {
+func collectChildrenRealNodes(children []Node) []HostNode {
 	count := 0
 	for _, child := range children {
 		if child != nil {
@@ -1571,7 +1447,7 @@ func collectChildrenRealNodes(children []Node) []dom.Node {
 	if count == 0 {
 		return nil
 	}
-	reals := make([]dom.Node, 0, count)
+	reals := make([]HostNode, 0, count)
 	for _, child := range children {
 		if child != nil {
 			reals = append(reals, child.(nodeInternal).realNodes()...)
@@ -1608,25 +1484,25 @@ func updateAncestorRefs(n Node) {
 	}
 }
 
-func resolveDOMAnchor(comp Node, parentEl dom.Element, realNodes []dom.Node) dom.Node {
+func resolveDOMAnchor(comp Node, parentEl hostParent, realNodes []HostNode) HostNode {
 	if len(realNodes) > 0 {
 		last := realNodes[len(realNodes)-1]
-		if last != nil && isParent(last, parentEl) {
-			return last.NextSibling()
+		if last != nil && parentEl.contains(last) {
+			return parentEl.root.host.NextSiblingOf(last)
 		}
 	}
 	if getVDOMParent(comp) != nil {
 		return findNextVDOMSiblingDOMNode(comp, parentEl)
 	}
 	if c, ok := comp.(componentInstance); ok {
-		if anchor := c.getDOMAnchor(); anchor != nil && isParent(anchor, parentEl) {
+		if anchor := c.getDOMAnchor(); anchor != nil && parentEl.contains(anchor) {
 			return anchor
 		}
 	}
 	return nil
 }
 
-func findNextVDOMSiblingDOMNode(target Node, parentEl dom.Element) dom.Node {
+func findNextVDOMSiblingDOMNode(target Node, parentEl hostParent) HostNode {
 	curr := target
 	for curr != nil {
 		parent := getVDOMParent(curr)
@@ -1657,13 +1533,13 @@ func findNextVDOMSiblingDOMNode(target Node, parentEl dom.Element) dom.Node {
 	return nil
 }
 
-func firstMountedDOMNode(n Node, parentEl dom.Element) dom.Node {
+func firstMountedDOMNode(n Node, parentEl hostParent) HostNode {
 	if n == nil {
 		return nil
 	}
 	if ni, ok := n.(nodeInternal); ok {
 		for _, r := range ni.realNodes() {
-			if r != nil && isParent(r, parentEl) {
+			if r != nil && parentEl.contains(r) {
 				return r
 			}
 		}
@@ -1677,4 +1553,19 @@ func firstMountedDOMNode(n Node, parentEl dom.Element) dom.Node {
 		}
 	}
 	return nil
+}
+
+func unwrapNode(n dom.Node) dom.Node {
+	if n == nil {
+		return nil
+	}
+	curr := n
+	for {
+		if u := curr.Unwrap(); u != nil && u != curr {
+			curr = u
+		} else {
+			break
+		}
+	}
+	return curr
 }

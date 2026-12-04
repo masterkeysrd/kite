@@ -4,7 +4,6 @@ import (
 	"runtime/debug"
 
 	"github.com/masterkeysrd/kite/dom"
-	"github.com/masterkeysrd/kite/terminal"
 )
 
 // ErrorBoundaryProps configures an ErrorBoundary.
@@ -39,29 +38,28 @@ var _ nodeInternal = (*ErrorBoundaryNode)(nil)
 var _ passthroughNode = (*ErrorBoundaryNode)(nil)
 
 type boundaryFailure struct {
-	value     any
-	owner     *ErrorBoundaryNode
-	parent    dom.Element
-	scheduler terminal.Scheduler
+	value  any
+	owner  *ErrorBoundaryNode
+	parent hostParent
 }
 
 var _ dirtyWork = (*boundaryFailure)(nil)
 
-func (f *boundaryFailure) getDOMParent() dom.Element { return f.parent }
+func (f *boundaryFailure) getRoot() *Root { return f.parent.root }
 
 func (f *boundaryFailure) reset() {
-	if f.parent == nil {
+	if f.parent.root == nil {
 		return
 	}
-	enqueueDirty(f, f.scheduler)
+	f.parent.root.enqueue(f)
 }
 
 func (f *boundaryFailure) flush() {
 	b := f.owner
-	if b == nil || b.domParent == nil {
+	if b == nil || b.domParent.node == nil {
 		return
 	}
-	if doc := b.domParent.OwnerDocument(); doc != nil {
+	if doc := b.domParent.document(); doc != nil {
 		if term := doc.Terminal(); term != nil && term.IsClosed() {
 			return
 		}
@@ -90,38 +88,45 @@ func (b *ErrorBoundaryNode) TagName() string { return "#error-boundary" }
 
 // Instantiate mounts the children or, on failure, the fallback.
 func (b *ErrorBoundaryNode) Instantiate(doc dom.Document) []dom.Node {
+	return domNodes(b.mountHost(standaloneParent(doc)))
+}
+
+func (b *ErrorBoundaryNode) mountHost(parent hostParent) []HostNode {
+	b.domParent = parent
 	b.contexts = captureContexts()
 	b.children = b.content
-	err, stack := catchRender(func() { b.mount(doc) })
+	err, stack := catchRender(func() { b.mount(parent) })
 	if err != nil {
 		b.fail(err, stack)
-		b.mount(doc)
+		b.mount(parent)
 	}
 	return b.refs
 }
 
-func (b *ErrorBoundaryNode) mount(doc dom.Document) {
+func (b *ErrorBoundaryNode) mount(parent hostParent) {
 	b.refs = nil
 	for _, n := range b.children {
 		if n != nil {
 			bindChild(n, b.domParent, b)
-			b.refs = append(b.refs, n.Instantiate(doc)...)
+			b.refs = append(b.refs, parent.mount(n)...)
 		}
 	}
 }
 
 // Update reconciles the active branch with a previous boundary.
-func (b *ErrorBoundaryNode) Update(_ []dom.Node, old Node) {
+func (b *ErrorBoundaryNode) Update(els []dom.Node, old Node) { b.updateHost(hostNodes(els), old) }
+
+func (b *ErrorBoundaryNode) updateHost(els []HostNode, old Node) {
 	prev := old.(*ErrorBoundaryNode)
 	b.update(prev, findNextVDOMSiblingDOMNode(prev, prev.domParent))
 }
 
-func (b *ErrorBoundaryNode) update(old *ErrorBoundaryNode, anchor dom.Node) {
+func (b *ErrorBoundaryNode) update(old *ErrorBoundaryNode, anchor HostNode) {
 	b.contexts = captureContexts()
 	b.refs = old.refs
 	b.domParent = old.domParent
 	if len(b.refs) > 0 {
-		anchor = b.refs[len(b.refs)-1].NextSibling()
+		anchor = b.domParent.root.host.NextSiblingOf(b.refs[len(b.refs)-1])
 	}
 
 	b.failure = old.failure
@@ -162,12 +167,12 @@ func (b *ErrorBoundaryNode) discard() {
 	b.refs = nil
 }
 
-func discardBranch(n Node, parent dom.Element) {
+func discardBranch(n Node, parent hostParent) {
 	detachBranch(n, parent)
 	destroyNode(n)
 }
 
-func detachBranch(n Node, parent dom.Element) {
+func detachBranch(n Node, parent hostParent) {
 	if n == nil {
 		return
 	}
@@ -176,10 +181,10 @@ func detachBranch(n Node, parent dom.Element) {
 			if real == nil {
 				continue
 			}
-			if parent != nil && isParent(real, parent) {
-				parent.RemoveChild(real)
+			if parent.contains(real) {
+				parent.remove(real)
 			}
-			ClearAllSubscriptions(real)
+			clearHostSubscriptions(real)
 		}
 	}
 	for _, child := range n.Children() {
@@ -200,7 +205,7 @@ func (b *ErrorBoundaryNode) fail(err any, stack []byte) {
 	b.children = nil
 
 	f := &boundaryFailure{value: err, owner: b, parent: b.domParent}
-	f.scheduler = resolveComponentScheduler(f)
+
 	b.failure = f
 
 	if b.props.OnError != nil {
@@ -209,14 +214,14 @@ func (b *ErrorBoundaryNode) fail(err any, stack []byte) {
 	b.selectFallback()
 }
 
-func (b *ErrorBoundaryNode) insert(anchor dom.Node) {
-	b.mount(b.domParent.OwnerDocument())
+func (b *ErrorBoundaryNode) insert(anchor HostNode) {
+	b.mount(b.domParent)
 	for _, r := range b.refs {
 		safeInsertBefore(b.domParent, r, anchor)
 	}
 }
 
-func (b *ErrorBoundaryNode) retry(anchor dom.Node) {
+func (b *ErrorBoundaryNode) retry(anchor HostNode) {
 	b.failure.owner = nil
 	b.failure = nil
 	b.discard()

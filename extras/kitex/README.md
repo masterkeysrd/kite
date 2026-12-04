@@ -15,6 +15,14 @@ Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provi
 - 🔑 **Keyed Lists**: Optimized list updates using unique keys to track element identity.
 - 🛠 **DevTools Integration**: Deep integration with the Kite Web Inspector, including a dedicated **Components** tab.
 
+## Custom hosts
+
+Use `kitex.CreateHostRoot(host, container)` for a non-DOM tree. A `kitex.HostNode` is the port's own node handle, typically a pointer: handles must have comparable identity, and absent parents and siblings must be returned as `nil`. `InsertBefore` moves existing children and appends when the anchor is `nil`. `Schedule` must be safe to call from workers and enqueue the callback on the owning window's event loop.
+
+Define port-specific elements with `kitex.NewHostElement(tag, create, update)`. The constructor it returns accepts typed props and optional children; a string `Key` field supplies reconciliation identity. `create` receives the host, and `update` receives the native handle and old/new props (`old == nil` on mount). Components, contexts, fragments and boundaries work on these elements without a document. The built-in `Box`, `Text` and other terminal elements remain DOM-specific.
+
+For tests, `kitextest.RenderWithHost(t, component())` mounts into a `*kitextest.MemoryNode`. Inspect `h.Container.Children` and call `h.Flush()` to drain only that host's queued tasks.
+
 ## 🚀 Getting Started
 
 ### Basic Usage

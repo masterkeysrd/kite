@@ -43,8 +43,12 @@ type Node interface {
 // nodeInternal is an unexported interface for internal framework access to the real DOM node.
 type nodeInternal interface {
 	Node
-	realNodes() []dom.Node
-	setRefs([]dom.Node)
+
+	mountHost(hostParent) []HostNode
+	updateHost([]HostNode, Node)
+	realNodes() []HostNode
+	setRefs([]HostNode)
+
 	// complexity returns the approximate node-count of the subtree rooted at this
 	// node (including itself). It is computed bottom-up at construction time in
 	// O(N) and is used by ComponentNode to decide whether memoization is worth
@@ -169,15 +173,19 @@ func (t LeafTag[P]) Style(s style.Style) Node {
 
 // elementNode is the base implementation of Node for element VDOM nodes.
 type elementNode[P any] struct {
-	vdomParent  Node
-	tagName     string
-	props       P
-	children    []Node
+	vdomParent Node
+	tagName    string
+	props      P
+	children   []Node
+
+	createHost  func(Host) HostNode
+	applyHost   func(HostNode, *P, *P)
 	instantiate func(doc dom.Document) dom.Node
 	update      func(el dom.Node, old, new *P)
-	key         string
-	ref         dom.Node
-	refs        []dom.Node
+
+	key  string
+	ref  HostNode
+	refs []HostNode
 
 	// score is the pre-computed node count of the subtree rooted at this element
 	// (1 for self + sum of children's complexity). Set once at construction time.
@@ -203,15 +211,18 @@ func (n *elementNode[P]) TagName() string  { return n.tagName }
 func (n *elementNode[P]) Props() any       { return n.props }
 func (n *elementNode[P]) Children() []Node { return n.children }
 func (n *elementNode[P]) Key() string      { return n.key }
-func (n *elementNode[P]) realNodes() []dom.Node {
+
+func (n *elementNode[P]) realNodes() []HostNode {
 	return n.refs
 }
-func (n *elementNode[P]) setRefs(els []dom.Node) {
+
+func (n *elementNode[P]) setRefs(els []HostNode) {
 	n.refs = els
 	if len(els) > 0 {
 		n.ref = els[0]
 	}
 }
+
 func (n *elementNode[P]) complexity() int         { return n.score }
 func (n *elementNode[P]) containsProvider() bool  { return n.hasProvider }
 func (n *elementNode[P]) isProvider() bool        { return false }
@@ -231,20 +242,30 @@ func (n *elementNode[P]) setSource(declFile string, declLine int, instFile strin
 }
 
 func (n *elementNode[P]) Instantiate(doc dom.Document) []dom.Node {
-	n.ref = n.instantiate(doc)
-	n.refs = []dom.Node{n.ref}
-	n.update(n.ref, nil, &n.props)
-	parentEl := n.ref.(dom.Element)
+	return domNodes(n.mountHost(standaloneParent(doc)))
+}
+
+func (n *elementNode[P]) mountHost(parent hostParent) []HostNode {
+	if n.createHost != nil {
+		n.ref = n.createHost(parent.root.host)
+	} else {
+		n.ref = n.instantiate(parent.document())
+	}
+	n.refs = []HostNode{n.ref}
+	n.apply(nil)
+
+	parentEl := hostParent{parent.root, n.ref}
 	if n.hasDirectP {
 		for _, child := range n.children {
 			bindChild(child, parentEl, n)
 		}
+
 		flatChildren := flattenNodes(n.children, nil, nil)
 		for _, childFlat := range flatChildren {
 			childReals := instantiateFlat(parentEl, childFlat)
 			for _, childReal := range childReals {
 				if childReal != nil {
-					n.ref.AppendChild(childReal)
+					parent.root.host.AppendChild(n.ref, childReal)
 				}
 			}
 		}
@@ -252,24 +273,31 @@ func (n *elementNode[P]) Instantiate(doc dom.Document) []dom.Node {
 		for _, child := range n.children {
 			if child != nil {
 				bindChild(child, parentEl, n)
-				childReals := child.Instantiate(doc)
+				childReals := parentEl.mount(child)
 				for _, childReal := range childReals {
 					if childReal != nil {
-						n.ref.AppendChild(childReal)
+						parent.root.host.AppendChild(n.ref, childReal)
 					}
 				}
 			}
 		}
 	}
+
 	if carrier, ok := any(&n.props).(refCarrier); ok {
 		if setter := carrier.getRefSetter(); setter != nil {
-			setter.set(n.ref)
+			if el, ok := n.ref.(dom.Node); ok {
+				setter.set(el)
+			}
 		}
 	}
 	return n.refs
 }
 
 func (n *elementNode[P]) Update(els []dom.Node, old Node) {
+	n.updateHost(hostNodes(els), old)
+}
+
+func (n *elementNode[P]) updateHost(els []HostNode, old Node) {
 	n.refs = els
 	if len(els) > 0 {
 		n.ref = els[0]
@@ -277,16 +305,20 @@ func (n *elementNode[P]) Update(els []dom.Node, old Node) {
 	if n.ref == nil {
 		return
 	}
+
 	var oldProps *P
 	if old != nil {
 		if oldEl, ok := old.(*elementNode[P]); ok {
 			oldProps = &oldEl.props
 		}
 	}
-	n.update(n.ref, oldProps, &n.props)
+	n.apply(oldProps)
+
 	if carrier, ok := any(&n.props).(refCarrier); ok {
 		if setter := carrier.getRefSetter(); setter != nil {
-			setter.set(n.ref)
+			if el, ok := n.ref.(dom.Node); ok {
+				setter.set(el)
+			}
 		}
 	}
 }
@@ -294,8 +326,8 @@ func (n *elementNode[P]) Update(els []dom.Node, old Node) {
 // textNode is the implementation of Node for VDOM text leaf nodes.
 type textNode struct {
 	content string
-	ref     dom.Node
-	refs    []dom.Node
+	ref     HostNode
+	refs    []HostNode
 
 	declFile string
 	declLine int
@@ -310,15 +342,18 @@ func (t *textNode) TagName() string  { return "#text" }
 func (t *textNode) Props() any       { return t.content }
 func (t *textNode) Children() []Node { return nil }
 func (t *textNode) Key() string      { return "" }
-func (t *textNode) realNodes() []dom.Node {
+
+func (t *textNode) realNodes() []HostNode {
 	return t.refs
 }
-func (t *textNode) setRefs(els []dom.Node) {
+
+func (t *textNode) setRefs(els []HostNode) {
 	t.refs = els
 	if len(els) > 0 {
 		t.ref = els[0]
 	}
 }
+
 func (t *textNode) containsProvider() bool  { return false }
 func (t *textNode) isProvider() bool        { return false }
 func (t *textNode) hasDirectProvider() bool { return false }
@@ -337,26 +372,37 @@ func (t *textNode) setSource(declFile string, declLine int, instFile string, ins
 }
 
 func (t *textNode) Instantiate(doc dom.Document) []dom.Node {
-	t.ref = element.NewText(doc, t.content)
-	t.refs = []dom.Node{t.ref}
+	return domNodes(t.mountHost(standaloneParent(doc)))
+}
+
+func (t *textNode) mountHost(parent hostParent) []HostNode {
+	t.ref = element.NewText(parent.document(), t.content)
+	t.refs = []HostNode{t.ref}
 	return t.refs
 }
 
 func (t *textNode) Update(els []dom.Node, old Node) {
+	t.updateHost(hostNodes(els), old)
+}
+
+func (t *textNode) updateHost(els []HostNode, old Node) {
 	t.refs = els
 	if len(els) > 0 {
 		t.ref = els[0]
 	}
+
 	txt, ok := t.ref.(*element.TextElement)
 	if !ok {
 		return
 	}
+
 	var oldContent string
 	if old != nil {
 		if oldTxt, ok := old.(*textNode); ok {
 			oldContent = oldTxt.content
 		}
 	}
+
 	if oldContent != t.content {
 		txt.SetData(t.content)
 	}
@@ -431,4 +477,15 @@ func ReleaseTree(n Node) {
 		ReleaseTree(child)
 	}
 	n.Release()
+}
+
+func (n *elementNode[P]) apply(old *P) {
+	if n.createHost != nil {
+		if n.applyHost != nil {
+			n.applyHost(n.ref, old, &n.props)
+		}
+		return
+	}
+
+	n.update(n.ref.(dom.Node), old, &n.props)
 }

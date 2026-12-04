@@ -617,7 +617,7 @@ func TestSimpleComponents(t *testing.T) {
 
 func TestBuildDevToolsSnapshot(t *testing.T) {
 	oldRoots := activeRoots
-	activeRoots = make(map[dom.Element]Node)
+	activeRoots = make(map[dom.Element]*Root)
 	defer func() { activeRoots = oldRoots }()
 
 	EnableDevMode = true

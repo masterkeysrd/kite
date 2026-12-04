@@ -1242,19 +1242,12 @@ func BenchmarkLayoutEffectReRender(b *testing.B) {
 }
 
 func BenchmarkFlushBeforeRender(b *testing.B) {
+	r := new(Root)
 	for b.Loop() {
-		effectsMutex.Lock()
-		pendingEffects = pendingEffects[:0]
-		// Mock state to avoid large allocations in loop
-		mockState := &effectHookState{
-			pending:  true,
-			simpleFn: func() {},
-		}
 		for range 100 {
-			pendingEffects = append(pendingEffects, mockState)
+			r.queueEffect(&effectHookState{pending: true, simpleFn: func() {}}, false)
 		}
-		effectsMutex.Unlock()
-		testScheduler.flushMacrotasks()
+		r.flushEffects()
 	}
 }
 
