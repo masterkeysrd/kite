@@ -85,6 +85,18 @@ type capturedOffsetNode struct {
 
 func (m *capturedOffsetNode) SetOffset(p layout.Point) { m.offset = p }
 
+func TestOverlayProbePreservesOffset(t *testing.T) {
+	node := &capturedOffsetNode{}
+	node.style = &layout.Style{Height: layout.Length(4)}
+	node.offset = layout.Pt(3, 7)
+	if h := layout.IntrinsicBlockSize(nil, node, 12); h != 4 {
+		t.Fatalf("probe height = %d, want 4", h)
+	}
+	if node.Fragment() != nil || node.offset != layout.Pt(3, 7) {
+		t.Fatal("probe published overlay geometry")
+	}
+}
+
 func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 	viewport := layout.Sz(80, 24)
 	space := layout.NewConstraintSpaceBuilder(viewport).

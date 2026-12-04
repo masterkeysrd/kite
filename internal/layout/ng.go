@@ -26,7 +26,8 @@ type Fragment struct {
 	Children []FragmentLink
 
 	// Text contains the shaped clusters if this fragment represents a text run.
-	Text []ShapedCluster
+	Text      []ShapedCluster
+	TextShape any
 
 	// ParentNode is the containing inline element for text fragments (for style inheritance).
 	ParentNode Node
@@ -290,6 +291,12 @@ func IntrinsicBlockSize(ctx *Context, node Node, availableWidth Unit) Unit {
 		SetContainerSpace(probeSize).
 		SetContainingSpace(probeSize).
 		ToConstraintSpace()
+	if ctx == nil {
+		ctx = &Context{}
+	}
+	wasProbing := ctx.probing
+	ctx.probing = true
+	defer func() { ctx.probing = wasProbing }()
 	height := GetAlgorithm(node).Layout(ctx, node, space).Size.Height
 
 	if node != nil {
@@ -486,9 +493,20 @@ func (f *Fragment) layoutMetrics() LayoutMetrics {
 	return f.Metrics
 }
 
+type ProbeCache interface {
+	CachedProbe(ConstraintSpace) *Fragment
+	SetCachedProbe(ConstraintSpace, *Fragment)
+}
+
 func (c *Context) cachedLayout(node Node, space ConstraintSpace) *Fragment {
-	frag := node.CachedLayout(space)
-	if frag != nil && frag.Metrics == c.metrics() {
+	if c != nil && c.probing {
+		if cache, ok := node.(ProbeCache); ok {
+			if frag := cache.CachedProbe(space); frag != nil && frag.Metrics == c.metrics() {
+				return frag
+			}
+		}
+	}
+	if frag := node.CachedLayout(space); frag != nil && frag.Metrics == c.metrics() {
 		return frag
 	}
 	return nil
@@ -496,6 +514,12 @@ func (c *Context) cachedLayout(node Node, space ConstraintSpace) *Fragment {
 
 func (c *Context) storeLayout(node Node, space ConstraintSpace, frag *Fragment) {
 	frag.Metrics = c.metrics()
+	if c != nil && c.probing {
+		if cache, ok := node.(ProbeCache); ok {
+			cache.SetCachedProbe(space, frag)
+		}
+		return
+	}
 	node.SetCachedLayout(space, frag)
 }
 

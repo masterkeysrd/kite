@@ -71,6 +71,57 @@ func TestFlexLayout_RetainedFragments(t *testing.T) {
 	assertFixedItemFlexLayout(t, last, lastNodes, 9, 2)
 }
 
+func TestFlexRowParentHeightCache(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		fixed                        bool
+		height, minHeight, maxHeight layout.Dimension
+		first, second                layout.Unit
+		reuse                        bool
+	}{
+		{"fixed row", true, layout.Percent(50), layout.Auto(), layout.Auto(), 20, 20, true},
+		{"percentage height", false, layout.Percent(50), layout.Auto(), layout.Auto(), 20, 40, false},
+		{"percentage minimum", true, layout.Auto(), layout.Percent(75), layout.Auto(), 30, 60, false},
+		{"percentage maximum", true, layout.Auto(), layout.Auto(), layout.Percent(25), 10, 20, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := layout.DefaultStyle()
+			s.Display, s.FlexDirection = layout.DisplayFlex, layout.FlexRow
+			s.Height, s.MinHeight, s.MaxHeight = tc.height, tc.minHeight, tc.maxHeight
+			child := layout.DefaultStyle()
+			child.Height = layout.Percent(50)
+			row := &mockNode{style: &s, firstChild: &mockNode{style: &child}}
+			space := layout.ConstraintSpace{AvailableSize: layout.Sz(80, 20), ContainerSpace: layout.Sz(80, 40), ContainingSpace: layout.Sz(82, 42), IsFixedBlockSize: tc.fixed}
+			algo, ctx := layout.GetAlgorithm(row), testCellContext()
+			first := algo.Layout(ctx, row, space)
+			space.ContainerSpace.Height, space.ContainingSpace.Height = 80, 82
+			second := algo.Layout(ctx, row, space)
+			if (first == second) != tc.reuse || first.Size.Height != tc.first || second.Size.Height != tc.second {
+				t.Fatalf("reuse=%t, heights %d -> %d; want %t, %d -> %d", first == second, first.Size.Height, second.Size.Height, tc.reuse, tc.first, tc.second)
+			}
+			if tc.reuse && first.Children[0].Fragment.Size.Height != 10 {
+				t.Fatalf("percentage child height = %d, want 10", first.Children[0].Fragment.Size.Height)
+			}
+		})
+	}
+}
+
+func TestFlexRowFixedHeightScrollbarCache(t *testing.T) {
+	s := layout.DefaultStyle()
+	s.Display, s.AutoScrollbarY = layout.DisplayFlex, true
+	child := layout.DefaultStyle()
+	child.Height = layout.Length(15)
+	row := &mockNode{style: &s, firstChild: &mockNode{style: &child}}
+	space := layout.ConstraintSpace{AvailableSize: layout.Sz(80, 10), IsFixedBlockSize: true}
+	algo, ctx := layout.GetAlgorithm(row), testCellContext()
+	first := algo.Layout(ctx, row, space)
+	space.AvailableSize.Height = 20
+	second := algo.Layout(ctx, row, space)
+	if first == second || !first.HasScrollbarY || second.HasScrollbarY || second.Size.Height != 20 {
+		t.Fatalf("height change: reused=%t, scrollbar %t -> %t, height=%d", first == second, first.HasScrollbarY, second.HasScrollbarY, second.Size.Height)
+	}
+}
+
 func TestRegression_FlexLayoutAfterDRY(t *testing.T) {
 	childStyle := layout.DefaultStyle()
 	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1, Basis: layout.Auto()}

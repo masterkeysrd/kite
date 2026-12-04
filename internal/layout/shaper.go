@@ -2,6 +2,7 @@ package layout
 
 // ShapedRun keeps baseline metrics shared by all clusters in the run.
 type ShapedRun struct {
+	TextShape                   any
 	Clusters                    []ShapedCluster
 	Ascent, Descent, LineHeight Unit
 }
@@ -44,6 +45,22 @@ type ShapedCluster struct {
 // shaper participates in layout cache keys.
 type TextShaper interface {
 	ShapeRun(text string, node Node) ShapedRun
+}
+
+type FragmentTextShaper interface {
+	ShapeFragment(clusters []ShapedCluster, node Node) any
+}
+
+func (c *Context) shapeFragment(clusters []ShapedCluster, node Node, retained any) any {
+	if retained != nil {
+		return retained
+	}
+	if c != nil && node != nil && len(clusters) != 0 {
+		if shaper, ok := c.Shaper.(FragmentTextShaper); ok {
+			return shaper.ShapeFragment(clusters, node)
+		}
+	}
+	return nil
 }
 
 func (c *Context) shaper() TextShaper {

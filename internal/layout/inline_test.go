@@ -117,6 +117,54 @@ func newTextNodeWS(data string, ws layout.WhiteSpace) *mockTextNode {
 	}
 }
 
+type cachedCellRuns map[string]layout.ShapedRun
+
+var _ layout.TextShaper = (*cachedCellRuns)(nil)
+
+func (runs *cachedCellRuns) ShapeRun(source string, _ layout.Node) layout.ShapedRun {
+	return (*runs)[source]
+}
+
+func TestInlineItemsBuilder_FirstItemSharing(t *testing.T) {
+	runs := cachedCellRuns{}
+	for _, source := range []string{"ab ", " ab"} {
+		runs[source] = testCellShaper{}.ShapeRun(source, nil)
+	}
+	for _, tc := range []struct {
+		source  string
+		shared  bool
+		advance layout.Unit
+	}{{"ab ", true, 1}, {" ab", false, 0}} {
+		n := newTextNode(tc.source)
+		items := layout.NewInlineItemsBuilder(&runs, n).Build(n)
+		cached := runs[tc.source].Clusters
+		if len(items) != 1 || len(items[0].Text) != len(cached) {
+			t.Fatalf("%q: expected one complete text run", tc.source)
+		}
+		first := &items[0].Text[0]
+		if (first == &cached[0]) != tc.shared || first.Advance != tc.advance || first.BreakClass != layout.BreakNone {
+			t.Errorf("%q: shared=%v, first cluster=%+v", tc.source, first == &cached[0], first)
+		}
+		if cached[0].Advance != 1 || cached[0].BreakClass != layout.BreakNone {
+			t.Errorf("%q: cached first cluster changed: %+v", tc.source, cached[0])
+		}
+	}
+
+	block := shapedBlock(newTextNode("ab "), newTextNode("ab "))
+	ctx := &layout.Context{Shaper: &runs}
+	algo := layout.GetAlgorithm(block)
+	if sizes := algo.ComputeMinMaxSizes(ctx, block); sizes != (layout.MinMaxSizes{Min: 3, Max: 6}) {
+		t.Errorf("intrinsic widths = %+v, want min 3, max 6", sizes)
+	}
+	lines := algo.Layout(ctx, block, fixedWidth(4)).Children
+	if len(lines) != 2 || lines[0].Fragment.Size.Width != 3 || lines[1].Fragment.Size.Width != 3 {
+		t.Fatal("expected two three-cell lines split at the item boundary")
+	}
+	if runs["ab "].Clusters[0].BreakClass != layout.BreakNone {
+		t.Error("cross-item break promotion mutated the shared run")
+	}
+}
+
 // TestInlineItemsBuilder_SingleNode_BreakSoftWithinWord verifies that the shaper
 // correctly assigns BreakSoft to the non-space cluster that immediately follows a
 // space within a single text node. This is pre-existing behaviour and serves as a

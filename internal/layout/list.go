@@ -76,6 +76,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 				Height: height,
 			},
 			Text:       run.Clusters,
+			TextShape:  ctx.shapeFragment(run.Clusters, node, run.TextShape),
 			ParentNode: node,
 		}
 		markerWidth = markerFrag.Size.Width

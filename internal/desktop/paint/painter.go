@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/draw"
 	"math"
-	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -28,17 +27,15 @@ type Painter struct {
 	Scene  *gpu.Scene
 	Atlas  *gpu.Atlas
 	Fonts  *text.FontRegistry
-	Shaper *text.Shaper
 	glyphs map[gpu.AtlasKey]glyph
 	batch  []gpu.GlyphInstance
 }
 
-func New(fonts *text.FontRegistry, shaper *text.Shaper) *Painter {
+func New(fonts *text.FontRegistry) *Painter {
 	return &Painter{
 		Scene:  gpu.NewScene(),
 		Atlas:  gpu.NewAtlas(atlasPageSize),
 		Fonts:  fonts,
-		Shaper: shaper,
 		glyphs: make(map[gpu.AtlasKey]glyph),
 	}
 }
@@ -373,12 +370,10 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.
 }
 
 func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alpha float32) {
-	var run strings.Builder
-	for _, cluster := range f.Text {
-		run.WriteString(strings.Trim(string(cluster.Bytes), "\r\n"))
+	line, _ := f.TextShape.(*text.ShapedLine)
+	if line == nil {
+		return
 	}
-
-	line := p.Shaper.ShapeGlyphs(run.String(), c)
 	scale := p.Scene.ScaleFactor()
 	ppem := c.FontSize * scale
 	p.batch = p.batch[:0]

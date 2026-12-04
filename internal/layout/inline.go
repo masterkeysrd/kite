@@ -27,11 +27,7 @@ func AcquireInlineItemsBuilder(shaper TextShaper, block Node) *InlineItemsBuilde
 func ReleaseInlineItemsBuilder(b *InlineItemsBuilder) {
 	b.shaper = nil
 	b.blockContainer = nil
-	for i := range b.items {
-		b.items[i].Node = nil
-		b.items[i].ParentNode = nil
-		b.items[i].Text = nil
-	}
+	clear(b.items[:cap(b.items)])
 	b.items = b.items[:0]
 	for i := range b.parentStack {
 		b.parentStack[i] = nil
@@ -64,6 +60,7 @@ func (lb *LineBox) ToFragment() *Fragment {
 		Size:      lb.Size,
 		Children:  children,
 	}
+	clear(lb.Children)
 	lb.Children = lb.Children[:0]
 	lineBoxPool.Put(lb)
 	return frag
@@ -107,6 +104,7 @@ type InlineItem struct {
 
 	// Text contains the shaped clusters for InlineText items.
 	Text           []ShapedCluster
+	textShape      any
 	ascent, height Unit
 
 	// Node is the layout node that generated this item.
@@ -251,18 +249,23 @@ func (b *InlineItemsBuilder) collectText(data string, node Node) {
 	if ws == WhiteSpacePre || ws == WhiteSpacePreWrap {
 		b.lastWasSpace = isSpaceCluster(clusters[len(clusters)-1])
 	} else {
-		clusters = b.collapseSpaces(clusters)
+		var changed bool
+		clusters, changed = b.collapseSpaces(clusters)
+		if changed {
+			run.TextShape = nil
+		}
 	}
 	ascent, height := runMetrics(run)
 	b.items = append(b.items, InlineItem{
 		Type: InlineText, Node: node, ParentNode: b.currentParent(),
-		Text: clusters, ascent: ascent, height: height,
+		Text: clusters, textShape: run.TextShape, ascent: ascent, height: height,
 	})
 }
 
 // collapseSpaces preserves original byte offsets and never mutates shared shaper output.
-func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) []ShapedCluster {
-	crossItemBreak := b.lastWasSpace
+func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) ([]ShapedCluster, bool) {
+	changedAdvance := false
+	crossItemBreak := b.lastWasSpace && len(b.items) != 0
 	copied := false
 	for i, cluster := range clusters {
 		space := isSpaceCluster(cluster)
@@ -274,6 +277,7 @@ func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) []ShapedCl
 				copied = true
 			}
 			if collapse {
+				changedAdvance = true
 				clusters[i].Advance = 0
 			} else {
 				clusters[i].BreakClass = BreakSoft
@@ -284,7 +288,7 @@ func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) []ShapedCl
 		}
 		b.lastWasSpace = space
 	}
-	return clusters
+	return clusters, changedAdvance
 }
 
 // suppressLeadingSpaces hides spaces after a wrap without losing cursor offsets.
@@ -310,13 +314,22 @@ func suppressLeadingSpaces(comp *Style, clusters []ShapedCluster) []ShapedCluste
 }
 
 type lineItem struct {
-	node   Node
-	parent Node // To inherit styles for text
-	text   []ShapedCluster
-	frag   *Fragment
-	width  Unit
-	height Unit
-	ascent Unit
+	node      Node
+	parent    Node // To inherit styles for text
+	text      []ShapedCluster
+	textShape any
+	frag      *Fragment
+	width     Unit
+	height    Unit
+	ascent    Unit
+}
+
+func (item InlineItem) textLine(clusters []ShapedCluster, width Unit) lineItem {
+	li := lineItem{node: item.Node, parent: item.ParentNode, text: clusters, width: width, height: item.height, ascent: item.ascent}
+	if len(clusters) != 0 && len(clusters) == len(item.Text) && &clusters[0] == &item.Text[0] {
+		li.textShape = item.textShape
+	}
+	return li
 }
 
 // LineBreaker packs InlineItems into physical lines.
@@ -456,14 +469,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 			count, tookWidth, forceBreak := l.findFittingClusters(item, remainingClusters, l.width-currentX)
 
 			if count > 0 {
-				l.lineItems = append(l.lineItems, lineItem{
-					node:   item.Node,
-					parent: item.ParentNode,
-					text:   remainingClusters[:count],
-					width:  tookWidth,
-					height: item.height,
-					ascent: item.ascent,
-				})
+				l.lineItems = append(l.lineItems, item.textLine(remainingClusters[:count], tookWidth))
 				currentX += tookWidth
 				l.clusterIndex += count
 
@@ -491,14 +497,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 
 					if len(remainingClusters) > 0 && (ow == OverflowWrapBreakWord || ow == OverflowWrapAnywhere) {
 						cWidth := remainingClusters[0].Advance
-						l.lineItems = append(l.lineItems, lineItem{
-							node:   item.Node,
-							parent: item.ParentNode,
-							text:   remainingClusters[:1],
-							width:  cWidth,
-							height: item.height,
-							ascent: item.ascent,
-						})
+						l.lineItems = append(l.lineItems, item.textLine(remainingClusters[:1], cWidth))
 						currentX += cWidth
 						l.clusterIndex++
 						if l.clusterIndex >= len(item.Text) {
@@ -513,14 +512,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					for _, c := range remainingClusters {
 						tookWidth += c.Advance
 					}
-					l.lineItems = append(l.lineItems, lineItem{
-						node:   item.Node,
-						parent: item.ParentNode,
-						text:   remainingClusters,
-						width:  tookWidth,
-						height: item.height,
-						ascent: item.ascent,
-					})
+					l.lineItems = append(l.lineItems, item.textLine(remainingClusters, tookWidth))
 					currentX += tookWidth
 					l.currentIndex++
 					l.clusterIndex = 0
@@ -569,10 +561,12 @@ lineEnded:
 
 		if truncatedIdx >= 0 {
 			// Truncate at the target item and discard subsequent items.
+			clear(l.lineItems[truncatedIdx+1:])
 			l.lineItems = l.lineItems[:truncatedIdx+1]
 
 			li := &l.lineItems[truncatedIdx]
 			if li.text != nil {
+				li.textShape = nil
 				li.text = truncatedText
 				li.width = truncatedWidth
 			} else {
@@ -619,10 +613,15 @@ lineEnded:
 		if li.frag != nil {
 			frag = li.frag
 		} else {
+			styleNode := li.parent
+			if styleNode == nil {
+				styleNode = li.node
+			}
 			frag = &Fragment{
 				Size:       Size{Width: li.width, Height: li.height},
 				Node:       li.node,
 				Text:       li.text,
+				TextShape:  ctx.shapeFragment(li.text, styleNode, li.textShape),
 				ParentNode: li.parent,
 			}
 		}

@@ -22,8 +22,8 @@ Unlike traditional layout engines that mutate the state of logical DOM nodes or 
 ## The Layout Flow
 
 Every layout operation broadly follows these steps:
-1.  **Cache Check:** If the `Node` is clean and the `ConstraintSpace` exactly matches the previous run, return the cached `Fragment`.
-2.  **Measurement Pass (Intrinsic Sizing):** The algorithm calculates the minimum and maximum sizes of its children to determine how to distribute space (crucial for Flexbox and Auto-sized blocks).
+1.  **Cache Check:** A clean node can reuse a fragment when its layout inputs match. For a flex row with a fixed assigned height, the enclosing box can grow without changing the row or its children. The row can then reuse its fragment at a new offset. Percentage height limits that read the enclosing box’s height must still match; a changed assigned size is not a position-only change.
+2.  **Measurement Pass (Intrinsic Sizing):** Flex layout may probe a subtree with unconstrained height before assigning its final size. Probe results are stored separately. On a probe-cache miss, measurement may read the clean final fragment if its constraints and layout metrics match. It never replaces final geometry with temporary probe geometry, so paint, scrolling, and hit testing still see the committed layout.
 3.  **Constraint Resolution:** The algorithm resolves percentage sizes and auto margins against the `ConstraintSpace`.
 4.  **Child Layout:** The algorithm loops over its children, creates a new `ConstraintSpace` for each, and calls `Layout()` on them.
 5.  **Assembly:** Children fragments are placed at specific X/Y coordinates via `builder.AddChild()`.
@@ -80,7 +80,7 @@ The Inline Formatting Context (IFC) is highly specialized for text handling, ope
 1. **Anonymous Wrapping**: The engine enforces that inline elements cannot be direct children of Flex or standard Block contexts without an intermediary. The parent engine creates an `AnonymousBlock`, which then delegates entirely to the Inline algorithm.
 2. **Pre-Layout Collection**: Instead of walking a deep tree recursively during layout, the algorithm flattens all inline children (`<span>`, `<text>`, `<icon>`) into an array of `InlineItem`s.
 3. **Whitespace Collapsing**: Based on `white-space` rules, consecutive spaces, tabs, and newlines are collapsed or preserved.
-4. **Shaping & Measurement**: The host supplies a `TextShaper` that returns cluster advances, break opportunities, and vertical run metrics in layout quanta. `TextHitTester` maps byte offsets to and from fragment coordinates using those advances and line heights. The terminal implementation caches shaped graphemes in `internal/term/text`.
+4. **Shaping & Measurement**: The host supplies a `TextShaper` that returns cluster advances, break opportunities, and vertical run metrics in layout quanta. `TextHitTester` maps byte offsets to and from fragment coordinates using those advances and line heights. Terminal uses the clusters directly. Desktop also retains an immutable positioned glyph run on the finalized text fragment: a whole line can reuse the measurement result, while a wrapped or truncated fragment gets a run for its final text. Paint consumes the reference without reshaping the string.
 5. **Line Breaking**: The algorithm iterates through the `InlineItem`s, accumulating their advances.
    - When the accumulated width exceeds the `ConstraintSpace.AvailableSize`, the algorithm looks backwards for the nearest valid "soft break" opportunity (usually a space or hyphen).
    - The line is split at that index.

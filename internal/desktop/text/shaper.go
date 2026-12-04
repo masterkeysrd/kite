@@ -1,8 +1,10 @@
 package text
 
 import (
+	"bytes"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
@@ -13,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/internal/desktop"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/text/unicode/bidi"
 )
@@ -41,7 +44,7 @@ type shapeKey struct {
 
 type cachedShape struct {
 	run  layout.ShapedRun
-	line ShapedLine
+	line *ShapedLine
 }
 
 type Shaper struct {
@@ -57,6 +60,7 @@ type Shaper struct {
 }
 
 var _ layout.TextShaper = (*Shaper)(nil)
+var _ layout.FragmentTextShaper = (*Shaper)(nil)
 
 func NewShaper(reg *FontRegistry) *Shaper {
 	if reg == nil {
@@ -72,26 +76,47 @@ func NewShaper(reg *FontRegistry) *Shaper {
 }
 
 func (s *Shaper) ShapeRun(text string, node layout.Node) layout.ShapedRun {
+	return s.shape(text, typography(node)).run
+}
+
+func (s *Shaper) ShapeFragment(clusters []layout.ShapedCluster, node layout.Node) any {
+	var text strings.Builder
+	for _, cluster := range clusters {
+		b := cluster.Bytes
+		if cluster.Advance == 0 && len(b) == 1 && (b[0] == ' ' || b[0] == '\t' || b[0] == '\v') {
+			continue
+		}
+		text.Write(bytes.Trim(b, "\r\n"))
+	}
+	return s.shape(text.String(), typography(node)).line
+}
+
+func typography(node layout.Node) *style.Computed {
+	if text, ok := node.(*render.Text); ok && text.Parent() != nil {
+		if c, ok := text.Parent().Computed().(*style.Computed); ok && c != nil {
+			return c
+		}
+	}
 	if node != nil {
 		if ro, ok := node.(interface{ Computed() any }); ok {
 			if c, ok := ro.Computed().(*style.Computed); ok && c != nil {
-				return s.shape(text, c).run
+				return c
 			}
 		}
 		if n := node.LogicalNode(); n != nil {
 			if c, ok := style.ComputedFor(n); ok {
-				return s.shape(text, &c).run
+				return &c
 			}
 			if c, ok := style.ComputedFor(n.Parent()); ok {
-				return s.shape(text, &c).run
+				return &c
 			}
 		}
 	}
-	return s.shape(text, nil).run
+	return nil
 }
 
 func (s *Shaper) ShapeGlyphs(text string, c *style.Computed) ShapedLine {
-	return s.shape(text, c).line
+	return *s.shape(text, c).line
 }
 
 func (s *Shaper) shape(text string, c *style.Computed) cachedShape {
@@ -157,7 +182,7 @@ func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
 	if run.LineHeight <= 0 {
 		run.LineHeight = run.Ascent + run.Descent + metric(extents.LineGap)
 	}
-	result.line = ShapedLine{
+	result.line = &ShapedLine{
 		AscentPx:     desktop.UnitToPx(run.Ascent),
 		DescentPx:    desktop.UnitToPx(run.Descent),
 		LineHeightPx: desktop.UnitToPx(run.LineHeight),
@@ -183,6 +208,9 @@ func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
 		y += result.line.LineHeightPx
 	}
 	s.shapeParagraph(key.text[start:], key, face, y, &result)
+	if start == 0 {
+		run.TextShape = result.line
+	}
 	return result
 }
 
