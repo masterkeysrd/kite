@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -184,7 +185,7 @@ func (e *Engine) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect)
 		}
 	}
 	if ro := e.RenderObject(n); ro != nil {
-		s.Computed = inspectStyle(ro.ComputedStyle())
+		s.Computed = inspectStyle(tui.ComputedStyle(ro))
 
 		type styleProvider interface {
 			RawStyle() style.Style

@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // SelectionRect represents a physical rectangle of selected content.
@@ -339,17 +338,16 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 		return nil
 	}
 
-	var comp *style.Computed
-	if ro, ok := frag.Node.(Object); ok {
-		comp = ro.ComputedStyle()
-	}
-	if comp == nil {
+	ro, ok := frag.Node.(Object)
+	if !ok {
 		return nil
 	}
-
-	return &SelectionRect{
-		Rect: resRect,
-		Fg:   comp.SelectionForeground,
-		Bg:   comp.SelectionBackground,
+	colors, ok := ro.Computed().(interface {
+		SelectionColors() (color.Color, color.Color)
+	})
+	if !ok {
+		return nil
 	}
+	fg, bg := colors.SelectionColors()
+	return &SelectionRect{Rect: resRect, Fg: fg, Bg: bg}
 }

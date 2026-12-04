@@ -20,6 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/focus"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/key"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
@@ -129,7 +130,7 @@ func TestInput_AuthorStyle_OverridesDefault(t *testing.T) {
 	if ro == nil {
 		t.Fatal("InputElement has no render object after Frame")
 	}
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	if cs == nil {
 		t.Fatal("computed style is nil")
 	}

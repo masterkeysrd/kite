@@ -253,7 +253,11 @@ func (r *spatialRender) ComputedStyle() *style.Computed {
 	}
 	return r.node.computedStyle
 }
-func (r *spatialRender) SetComputedStyle(s *style.Computed)     { r.node.computedStyle = s }
+func (r *spatialRender) Computed() any { return r.ComputedStyle() }
+func (r *spatialRender) SetComputed(value any) {
+	r.node.computedStyle = value.(*style.Computed)
+}
+func (r *spatialRender) SetLayoutStyle(layout.Style) {}
 func (r *spatialRender) Flags() render.DirtyFlag                { return 0 }
 func (r *spatialRender) MarkDirty(_ render.DirtyFlag)           {}
 func (r *spatialRender) ClearDirty(_ render.DirtyFlag)          {}

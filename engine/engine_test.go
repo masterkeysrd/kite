@@ -14,6 +14,7 @@ import (
 	"weak"
 
 	"github.com/masterkeysrd/kite/animation"
+	"github.com/masterkeysrd/kite/internal/tui"
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
@@ -1026,8 +1027,8 @@ func TestEngine_DynamicStyleChange(t *testing.T) {
 	if ro == nil {
 		t.Fatalf("expected render object for box")
 	}
-	if ro.ComputedStyle().Foreground != red {
-		t.Fatalf("expected foreground to be red, got %v", ro.ComputedStyle().Foreground)
+	if tui.ComputedStyle(ro).Foreground != red {
+		t.Fatalf("expected foreground to be red, got %v", tui.ComputedStyle(ro).Foreground)
 	}
 
 	b.BeginFrameCalls = 0
@@ -1040,8 +1041,8 @@ func TestEngine_DynamicStyleChange(t *testing.T) {
 	e.Frame() // Second frame
 
 	// Verify updated computed style
-	if ro.ComputedStyle().Foreground != blue {
-		t.Errorf("expected foreground to be updated to blue, got %v", ro.ComputedStyle().Foreground)
+	if tui.ComputedStyle(ro).Foreground != blue {
+		t.Errorf("expected foreground to be updated to blue, got %v", tui.ComputedStyle(ro).Foreground)
 	}
 
 	// Verify that it repainted!

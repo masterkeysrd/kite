@@ -16,6 +16,8 @@ package engine
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/internal/tui"
+
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
@@ -58,7 +60,7 @@ func plantFocusable(eng *Engine, tag string, yOffset int) (*focusableWiringEleme
 	fe.Element = el
 
 	ro := render.NewBox(fe, fe)
-	ro.SetComputedStyle(&style.Computed{Display: style.DisplayBlock})
+	tui.SetComputedStyle(ro, &style.Computed{Display: style.DisplayBlock})
 
 	frag := &layout.Fragment{
 		Node: ro,
@@ -150,7 +152,7 @@ func TestDispatchMouseEvent_NonFocusable_BlursExistingFocus(t *testing.T) {
 	// Plain non-focusable element at y=2.
 	plainEl := eng.document.CreateElement("div", nil)
 	plainRO := render.NewBox(plainEl, plainEl)
-	plainRO.SetComputedStyle(&style.Computed{Display: style.DisplayBlock})
+	tui.SetComputedStyle(plainRO, &style.Computed{Display: style.DisplayBlock})
 	plainFrag := &layout.Fragment{Node: plainRO, Size: layout.Sz(10, 1)}
 	plainRO.SetCachedLayout(layout.ConstraintSpace{}, plainFrag)
 	eng.setRenderObject(plainEl, plainRO)

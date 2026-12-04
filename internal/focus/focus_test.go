@@ -245,13 +245,15 @@ func (r *testRender) RemoveChild(child render.Object)         {}
 func (r *testRender) ComputedStyle() *style.Computed {
 	return &style.Computed{Display: r.node.display}
 }
-func (r *testRender) SetComputedStyle(*style.Computed)     {}
-func (r *testRender) Flags() render.DirtyFlag              { return 0 }
-func (r *testRender) MarkDirty(f render.DirtyFlag)         { r.dirty++ }
-func (r *testRender) ClearDirty(render.DirtyFlag)          {}
-func (r *testRender) MarkChildrenDirty()                   {}
-func (r *testRender) ClearDirtyRecursive(render.DirtyFlag) {}
-func (r *testRender) IsDetached() bool                     { return false }
+func (r *testRender) Computed() any                { return r.ComputedStyle() }
+func (r *testRender) SetComputed(any)              {}
+func (r *testRender) SetLayoutStyle(layout.Style)  {}
+func (r *testRender) Flags() render.DirtyFlag                          { return 0 }
+func (r *testRender) MarkDirty(f render.DirtyFlag)                     { r.dirty++ }
+func (r *testRender) ClearDirty(render.DirtyFlag)                      {}
+func (r *testRender) MarkChildrenDirty()                               {}
+func (r *testRender) ClearDirtyRecursive(render.DirtyFlag)             {}
+func (r *testRender) IsDetached() bool                                 { return false }
 
 // layout.Node implementation
 func (r *testRender) LayoutStyle() *layout.Style {

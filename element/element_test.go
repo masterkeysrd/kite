@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 
 	"github.com/masterkeysrd/kite/animation"
 	"github.com/masterkeysrd/kite/backend/mock"
@@ -547,8 +548,8 @@ func TestDisableable_SetDisabled_MarksStyleDirtyAndEvaluatesPseudo(t *testing.T)
 	}
 
 	for _, c := range controls {
-		if ro := env.RenderObject(c.el); ro.ComputedStyle().Background != cBase {
-			t.Fatalf("%s initial Background = %v, want %v", c.name, ro.ComputedStyle().Background, cBase)
+		if ro := env.RenderObject(c.el); tui.ComputedStyle(ro).Background != cBase {
+			t.Fatalf("%s initial Background = %v, want %v", c.name, tui.ComputedStyle(ro).Background, cBase)
 		}
 		c.dis.SetDisabled(true)
 	}
@@ -559,16 +560,16 @@ func TestDisableable_SetDisabled_MarksStyleDirtyAndEvaluatesPseudo(t *testing.T)
 
 	env.Flush()
 	for _, c := range controls {
-		if ro := env.RenderObject(c.el); ro.ComputedStyle().Background != cDis {
-			t.Fatalf("%s disabled Background = %v, want %v", c.name, ro.ComputedStyle().Background, cDis)
+		if ro := env.RenderObject(c.el); tui.ComputedStyle(ro).Background != cDis {
+			t.Fatalf("%s disabled Background = %v, want %v", c.name, tui.ComputedStyle(ro).Background, cDis)
 		}
 		c.dis.SetDisabled(false)
 	}
 
 	env.Flush()
 	for _, c := range controls {
-		if ro := env.RenderObject(c.el); ro.ComputedStyle().Background != cBase {
-			t.Fatalf("%s re-enabled Background = %v, want %v", c.name, ro.ComputedStyle().Background, cBase)
+		if ro := env.RenderObject(c.el); tui.ComputedStyle(ro).Background != cBase {
+			t.Fatalf("%s re-enabled Background = %v, want %v", c.name, tui.ComputedStyle(ro).Background, cBase)
 		}
 	}
 }
@@ -731,7 +732,7 @@ func TestIntrinsicStyle_Integration_InlineBlockForced(t *testing.T) {
 		t.Fatal("render object not created for intrinsicElement")
 	}
 
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	if cs == nil {
 		t.Fatal("computed style is nil after engine frame")
 	}

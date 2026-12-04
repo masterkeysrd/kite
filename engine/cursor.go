@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
 )
@@ -125,7 +126,7 @@ func (e *Engine) resolveCursor() cursorRecord {
 		return cursorRecord{}
 	}
 
-	appearance := host.ComputedStyle().Cursor
+	appearance := tui.ComputedStyle(host).Cursor
 	return cursorRecord{
 		Visible: true,
 		X:       cell.X,
@@ -159,7 +160,7 @@ func selectionLayoutOffset(target render.Object, offset int) (render.Object, int
 		}
 	}
 
-	for isText || target.Fragment() == nil || target.ComputedStyle().Display == style.DisplayInline {
+	for isText || target.Fragment() == nil || tui.ComputedStyle(target).Display == style.DisplayInline {
 		parent := target.Parent()
 		if parent == nil {
 			return nil, 0

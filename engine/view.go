@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 
+	"github.com/masterkeysrd/kite/internal/tui"
+
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -38,7 +40,7 @@ func (p *domViewProxy) GetComputedStyle(n dom.Node) *style.Computed {
 	if ro == nil {
 		return nil
 	}
-	return ro.ComputedStyle()
+	return tui.ComputedStyle(ro)
 }
 
 func (p *domViewProxy) GetSize(n dom.Node) (geom.Size, bool) {

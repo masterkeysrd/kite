@@ -1,9 +1,10 @@
 package paint
 
 import (
-	"github.com/masterkeysrd/kite/internal/tui"
 	"image/color"
 	"testing"
+
+	"github.com/masterkeysrd/kite/internal/tui"
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/dom"
@@ -16,9 +17,9 @@ type mockNode struct {
 	s *style.Computed
 }
 
-func (m *mockNode) ComputedStyle() *style.Computed { return m.s }
+func (m *mockNode) Computed() any { return m.s }
 func (m *mockNode) LayoutStyle() *layout.Style {
-	projected := tui.LayoutStyle(m.ComputedStyle())
+	projected := tui.LayoutStyle(m.s)
 	return &projected
 }
 func (m *mockNode) LogicalNode() dom.Node { return nil }

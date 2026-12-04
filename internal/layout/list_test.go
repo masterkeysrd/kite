@@ -9,6 +9,21 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+func TestRegression_ListNoChildrenNoCrash(t *testing.T) {
+	node := &mockNode{style: &layout.Style{
+		Display:       layout.DisplayListItem,
+		ListStyleType: layout.ListStyleDisc,
+	}}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	frag := layout.GetAlgorithm(node).Layout(nil, node, space)
+	if frag == nil {
+		t.Fatal("expected list item fragment")
+	}
+	if len(frag.Children) != 1 {
+		t.Errorf("expected only the marker, got %d children", len(frag.Children))
+	}
+}
+
 func TestListLayout_MarkerSynthesis(t *testing.T) {
 	tests := []struct {
 		name       string

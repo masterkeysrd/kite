@@ -3,6 +3,8 @@ package element_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/internal/tui"
+
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/element"
 	"github.com/masterkeysrd/kite/engine"
@@ -64,11 +66,11 @@ func TestListComponents_Inheritance(t *testing.T) {
 	eng.Frame()
 
 	// Verify li1 and li2 inherited Decimal from ol
-	if eng.RenderObject(li1).ComputedStyle().ListStyleType != style.ListStyleDecimal {
-		t.Errorf("li1 should inherit Decimal, got %v", eng.RenderObject(li1).ComputedStyle().ListStyleType)
+	if tui.ComputedStyle(eng.RenderObject(li1)).ListStyleType != style.ListStyleDecimal {
+		t.Errorf("li1 should inherit Decimal, got %v", tui.ComputedStyle(eng.RenderObject(li1)).ListStyleType)
 	}
-	if eng.RenderObject(li2).ComputedStyle().ListStyleType != style.ListStyleDecimal {
-		t.Errorf("li2 should inherit Decimal, got %v", eng.RenderObject(li2).ComputedStyle().ListStyleType)
+	if tui.ComputedStyle(eng.RenderObject(li2)).ListStyleType != style.ListStyleDecimal {
+		t.Errorf("li2 should inherit Decimal, got %v", tui.ComputedStyle(eng.RenderObject(li2)).ListStyleType)
 	}
 
 	// Change ol to Square
@@ -77,8 +79,8 @@ func TestListComponents_Inheritance(t *testing.T) {
 	// Resolve styles again
 	eng.Frame()
 
-	if eng.RenderObject(li1).ComputedStyle().ListStyleType != style.ListStyleSquare {
-		t.Errorf("li1 should now be Square, got %v", eng.RenderObject(li1).ComputedStyle().ListStyleType)
+	if tui.ComputedStyle(eng.RenderObject(li1)).ListStyleType != style.ListStyleSquare {
+		t.Errorf("li1 should now be Square, got %v", tui.ComputedStyle(eng.RenderObject(li1)).ListStyleType)
 	}
 }
 
@@ -95,10 +97,10 @@ func TestListComponents_NestedInheritance(t *testing.T) {
 
 	eng.Frame()
 
-	if eng.RenderObject(li).ComputedStyle().ListStyleType != style.ListStyleDisc {
+	if tui.ComputedStyle(eng.RenderObject(li)).ListStyleType != style.ListStyleDisc {
 		t.Errorf("li should be Disc")
 	}
-	if eng.RenderObject(innerLi).ComputedStyle().ListStyleType != style.ListStyleDecimal {
+	if tui.ComputedStyle(eng.RenderObject(innerLi)).ListStyleType != style.ListStyleDecimal {
 		t.Errorf("innerLi should be Decimal, overriding inherited Disc")
 	}
 }

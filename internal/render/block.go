@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
-	"github.com/masterkeysrd/kite/style"
+	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 // Block represents a standard block-level formatting object.
@@ -18,6 +18,6 @@ func NewBlock(logicalNode dom.Node, target event.EventTarget) *Block {
 	b := &Block{}
 	b.Init(b, logicalNode, target)
 	// Default block style
-	b.SetComputedStyle(&style.Computed{Display: style.DisplayBlock})
+	b.layoutStyle.Display = layout.DisplayBlock
 	return b
 }

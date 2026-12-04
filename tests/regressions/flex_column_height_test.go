@@ -66,7 +66,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	s.Padding = style.EdgeValues[int]{Top: 1, Bottom: 1, Left: 2, Right: 2}
 	s.Gap = style.Gap(1, 0) // Row gap 1
 	s.AlignItems = style.AlignEnd
-	container.SetComputedStyle(&s)
+	tui.SetComputedStyle(container, &s)
 
 	for i := 1; i <= 3; i++ {
 		textData := "Column Item 1 (Stays Right) and some more text to force wrapping to multiple lines"
@@ -74,7 +74,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		st := style.DefaultStyle()
 		st.Display = style.DisplayInline
 		st.WhiteSpace = style.WhiteSpaceNormal
-		textRender.SetComputedStyle(&st)
+		tui.SetComputedStyle(textRender, &st)
 
 		childBox := render.NewBlock(nil, nil)
 		st = style.DefaultStyle()
@@ -82,7 +82,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		st.Padding = style.EdgeValues[int]{Left: 2, Right: 2}
 		st.Width = style.Auto
 		st.Height = style.Auto
-		childBox.SetComputedStyle(&st)
+		tui.SetComputedStyle(childBox, &st)
 		childBox.InsertChild(textRender, nil)
 		container.InsertChild(childBox, nil)
 	}

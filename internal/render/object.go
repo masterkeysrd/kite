@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/event"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // RenderObjectHook is an optional interface that logical nodes can implement
@@ -38,8 +37,9 @@ type Object interface {
 	InsertChild(child, before Object)
 	RemoveChild(child Object)
 
-	ComputedStyle() *style.Computed
-	SetComputedStyle(*style.Computed)
+	Computed() any
+	SetComputed(computed any)
+	SetLayoutStyle(style layout.Style)
 	Flags() DirtyFlag
 	MarkDirty(DirtyFlag)
 	ClearDirty(DirtyFlag)

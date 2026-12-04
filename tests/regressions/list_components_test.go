@@ -1,6 +1,7 @@
 package regressions
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
@@ -21,8 +22,8 @@ func TestRegression_DynamicListStyleUpdate(t *testing.T) {
 
 	// First frame: should be Disc (default)
 	eng.Frame()
-	if eng.RenderObject(li).ComputedStyle().ListStyleType != style.ListStyleDisc {
-		t.Fatalf("expected initial Disc, got %v", eng.RenderObject(li).ComputedStyle().ListStyleType)
+	if tui.ComputedStyle(eng.RenderObject(li)).ListStyleType != style.ListStyleDisc {
+		t.Fatalf("expected initial Disc, got %v", tui.ComputedStyle(eng.RenderObject(li)).ListStyleType)
 	}
 
 	// Update UL style
@@ -30,7 +31,7 @@ func TestRegression_DynamicListStyleUpdate(t *testing.T) {
 
 	// Second frame: should resolve to Square
 	eng.Frame()
-	if eng.RenderObject(li).ComputedStyle().ListStyleType != style.ListStyleSquare {
-		t.Fatalf("expected updated Square, got %v", eng.RenderObject(li).ComputedStyle().ListStyleType)
+	if tui.ComputedStyle(eng.RenderObject(li)).ListStyleType != style.ListStyleSquare {
+		t.Fatalf("expected updated Square, got %v", tui.ComputedStyle(eng.RenderObject(li)).ListStyleType)
 	}
 }

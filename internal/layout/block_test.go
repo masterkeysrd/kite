@@ -161,6 +161,29 @@ func (m *mockTextNode) Kind() dom.Kind {
 }
 func (m *mockTextNode) IsInlineLevel() bool { return true }
 
+func TestRegression_MultipleChildrenBlock(t *testing.T) {
+	childStyle := layout.DefaultStyle()
+	childStyle.Height = layout.Length(1)
+	second := &mockNode{style: &childStyle}
+	first := &mockNode{style: &childStyle, nextSibling: second}
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayBlock
+	parent := &mockNode{style: &parentStyle, firstChild: first}
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(80, 24)).ToConstraintSpace()
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
+	if frag == nil {
+		t.Fatal("expected block fragment")
+	}
+	if len(frag.Children) != 2 {
+		t.Fatalf("expected 2 block children, got %d", len(frag.Children))
+	}
+	for i, child := range frag.Children {
+		if child.Offset.Y != layout.Unit(i) {
+			t.Errorf("child %d: got Y=%d, want %d", i, child.Offset.Y, i)
+		}
+	}
+}
+
 func TestBlockLayout_VerticalStacking(t *testing.T) {
 	// Create a parent with 3 children, each 10x2
 	childStyle := &layout.Style{

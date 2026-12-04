@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 var _ layout.InlineLever = (*Text)(nil)
@@ -23,7 +22,7 @@ func NewText(logicalNode dom.Node, target event.EventTarget) *Text {
 	t := &Text{}
 	t.Init(t, logicalNode, target)
 	// Text nodes inherit styles and typically have inline display
-	t.SetComputedStyle(&style.Computed{Display: style.DisplayInline})
+	t.layoutStyle.Display = layout.DisplayInline
 	return t
 }
 

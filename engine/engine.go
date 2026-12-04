@@ -86,7 +86,7 @@ type Engine struct {
 	renderView *render.RenderView
 
 	// resolver drives the Style phase.
-	resolver *styler.Resolver
+	resolver *styler.Resolver[style.Style, style.Computed]
 
 	// paintEngine drives the Paint pipeline.
 	paintEngine *paint.PaintEngine
@@ -255,7 +255,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		inline:          opts.Inline,
 		renderView:      render.NewRenderView(),
 		document:        dom.NewDocument(),
-		resolver:        styler.NewResolver(),
+		resolver:        styler.NewResolver(tui.StyleSpec()),
 		paintEngine:     paint.NewPaintEngine(),
 		backend:         b,
 		clock:           clk,
@@ -292,6 +292,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	// Link document to render view
 	e.setRenderObject(e.document, e.renderView)
 	e.renderView.SetLogicalNode(e.document)
+	e.renderView.MediaDependent = tui.HasMediaRules
 	e.renderView.SetViewportSize(geom.SizeAs[float32](b.Size()))
 
 	if d := internaldom.AsDirty(e.document); d != nil {
@@ -1796,7 +1797,7 @@ func (e *Engine) resolveScrollable(target event.EventTarget) event.Scrollable {
 		return nil
 	}
 
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	if cs == nil {
 		return nil
 	}

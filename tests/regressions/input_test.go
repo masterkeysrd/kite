@@ -7,6 +7,7 @@
 package regressions
 
 import (
+	"github.com/masterkeysrd/kite/internal/tui"
 	"testing"
 
 	"github.com/masterkeysrd/kite/backend/mock"
@@ -65,7 +66,7 @@ func TestInput_Regression_IntrinsicStyleWins(t *testing.T) {
 	if ro == nil {
 		t.Fatal("no render object on input after Frame")
 	}
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	if cs == nil {
 		t.Fatal("computed style is nil")
 	}

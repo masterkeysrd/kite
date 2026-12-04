@@ -7,8 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // BaseRender provides a default implementation for many render.Object methods.
@@ -32,7 +30,7 @@ type BaseRender struct {
 
 	logicalNode   dom.Node
 	eventTarget   event.EventTarget
-	computedStyle *style.Computed
+	computedStyle any
 	layoutStyle   layout.Style
 	offset        layout.Point
 }
@@ -53,7 +51,9 @@ func (b *BaseRender) selfObject() Object {
 	return nil
 }
 
-func (b *BaseRender) Flags() DirtyFlag { return b.flags }
+func (b *BaseRender) Flags() DirtyFlag {
+	return b.flags
+}
 
 func (b *BaseRender) MarkDirty(f DirtyFlag) {
 	b.flags |= f
@@ -105,29 +105,53 @@ func (b *BaseRender) MarkChildrenDirty() {
 	b.MarkDirty(DirtyLayout | DirtyStyle)
 }
 
-func (b *BaseRender) Parent() Object      { return b.parent }
-func (b *BaseRender) FirstChild() Object  { return b.firstChild }
-func (b *BaseRender) LastChild() Object   { return b.lastChild }
-func (b *BaseRender) NextSibling() Object { return b.next }
+func (b *BaseRender) Parent() Object {
+	return b.parent
+}
+
+func (b *BaseRender) FirstChild() Object {
+	return b.firstChild
+}
+
+func (b *BaseRender) LastChild() Object {
+	return b.lastChild
+}
+
+func (b *BaseRender) NextSibling() Object {
+	return b.next
+}
+
 func (b *BaseRender) PreviousSibling() Object {
 	return b.prev
 }
 
-func (b *BaseRender) EventTarget() event.EventTarget { return b.eventTarget }
+func (b *BaseRender) EventTarget() event.EventTarget {
+	return b.eventTarget
+}
 
-func (b *BaseRender) IsDetached() bool               { return b.parent == nil }
-func (b *BaseRender) LogicalNode() dom.Node          { return b.logicalNode }
-func (b *BaseRender) ComputedStyle() *style.Computed { return b.computedStyle }
-func (b *BaseRender) LayoutStyle() *layout.Style     { return &b.layoutStyle }
+func (b *BaseRender) IsDetached() bool {
+	return b.parent == nil
+}
 
-func (b *BaseRender) SetComputedStyle(c *style.Computed) {
-	if b.computedStyle == nil || b.computedStyle.AffectsLayout(c) {
-		b.layoutStyle = tui.LayoutStyle(c)
-		b.MarkDirty(DirtyLayout | DirtyPaint)
-	} else if b.computedStyle.AffectsPaint(c) {
-		b.MarkDirty(DirtyPaint)
-	}
+func (b *BaseRender) LogicalNode() dom.Node {
+	return b.logicalNode
+}
+
+func (b *BaseRender) Computed() any {
+	return b.computedStyle
+}
+
+func (b *BaseRender) LayoutStyle() *layout.Style {
+	return &b.layoutStyle
+}
+
+func (b *BaseRender) SetComputed(c any) {
 	b.computedStyle = c
+}
+
+func (b *BaseRender) SetLayoutStyle(s layout.Style) {
+	b.layoutStyle = s
+	b.MarkDirty(DirtyLayout | DirtyPaint)
 }
 
 func (b *BaseRender) IsDirtyPaint() bool       { return b.Flags()&(DirtyPaint|DirtyScroll) != 0 }
@@ -318,6 +342,7 @@ func (b *BaseRender) SetCachedBlockSize(metrics layout.LayoutMetrics, width, hei
 
 // RenderView is the root of a render tree. It represents the viewport.
 type RenderView struct {
+	MediaDependent func(dom.Node) bool
 	BaseRender
 	viewportSize geom.Size
 	overlays     []Object
@@ -358,9 +383,12 @@ func (v *RenderView) SetViewportSize(sz geom.Size) {
 }
 
 func (v *RenderView) InvalidateMediaStyles() {
-	invalidateMediaStyles(v)
+	if v.MediaDependent == nil {
+		return
+	}
+	v.invalidateMediaStyles(v)
 	for _, overlay := range v.overlays {
-		invalidateMediaStyles(overlay)
+		v.invalidateMediaStyles(overlay)
 	}
 }
 
@@ -369,26 +397,36 @@ func (v *RenderView) Overlays() []Object {
 	return v.overlays
 }
 
+func (v *RenderView) HasDirty(mask DirtyFlag) bool {
+	if v.Flags()&mask != 0 {
+		return true
+	}
+	for _, overlay := range v.overlays {
+		if overlay.Flags()&mask != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // SetOverlays replaces the list of overlay render trees.
 func (v *RenderView) SetOverlays(overlays []Object) {
 	v.overlays = overlays
 	v.MarkDirty(DirtyLayout | DirtyPaint)
 }
 
-func (v *RenderView) ComputedStyle() *style.Computed {
-	return &style.Computed{Display: style.DisplayBlock}
+func (v *RenderView) IsDetached() bool {
+	return false
 }
 
-func (v *RenderView) SetComputedStyle(*style.Computed) {}
-
-func (v *RenderView) IsDetached() bool { return false }
-
-func (v *RenderView) SetLogicalNode(n dom.Node) { v.logicalNode = n }
+func (v *RenderView) SetLogicalNode(n dom.Node) {
+	v.logicalNode = n
+}
 
 // LayoutSubtree lays out a render subtree with the given constraint space.
 func LayoutSubtree(ctx *layout.Context, root Object, space layout.ConstraintSpace) *layout.Fragment {
 	if ctx == nil {
-		ctx = tui.NewLayoutContext()
+		ctx = &layout.Context{}
 	}
 	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(ctx, root, space)
@@ -419,7 +457,7 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 	// 3. Layout overlays.
 	if rv, ok := root.(*RenderView); ok {
 		for _, overlay := range rv.Overlays() {
-			comp := overlay.ComputedStyle()
+			comp := overlay.LayoutStyle()
 			avail := viewport
 			if comp != nil {
 				avail.Width = max(0, avail.Width-layout.Unit(comp.Margin.Left+comp.Margin.Right))
@@ -431,10 +469,10 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 				SetContainerSpace(viewport)
 
 			if comp != nil {
-				if comp.Width.Kind() == style.KindPercent && comp.Width.PercentValue() == 100 {
+				if comp.Width.Kind() == layout.KindPercent && comp.Width.PercentValue() == 100 {
 					osb.SetIsFixedInlineSize(true)
 				}
-				if comp.Height.Kind() == style.KindPercent && comp.Height.PercentValue() == 100 {
+				if comp.Height.Kind() == layout.KindPercent && comp.Height.PercentValue() == 100 {
 					osb.SetIsFixedBlockSize(true)
 				}
 			}
@@ -446,7 +484,7 @@ func LayoutPhase(ctx *layout.Context, root Object, available geom.Size) {
 			// If the overlay doesn't have a custom positioner (like OverlayAlgorithm),
 			// we fallback to margin-based positioning relative to the viewport.
 			if _, ok := overlay.(layout.OverlayLever); !ok {
-				if cs := overlay.ComputedStyle(); cs != nil {
+				if cs := overlay.LayoutStyle(); cs != nil {
 					// Use margins for absolute positioning relative to viewport.
 					x, y := cs.Margin.Left, cs.Margin.Top
 					overlay.SetOffset(layout.Pt(layout.Unit(x), layout.Unit(y)))
@@ -485,28 +523,14 @@ func Unlink(obj Object) {
 	obj.Parent().RemoveChild(obj)
 }
 
-func invalidateMediaStyles(obj Object) {
+func (v *RenderView) invalidateMediaStyles(obj Object) {
 	if obj == nil {
 		return
 	}
-	n := obj.LogicalNode()
-	if n != nil {
-		type styleProvider interface {
-			RawStyle() style.Style
-		}
-		var sp styleProvider
-		if p, ok := n.(styleProvider); ok {
-			sp = p
-		} else if un := n.Unwrap(); un != nil {
-			if p, ok := un.(styleProvider); ok {
-				sp = p
-			}
-		}
-		if sp != nil && sp.RawStyle().HasMediaRules() {
-			obj.MarkDirty(DirtyStyle)
-		}
+	if n := obj.LogicalNode(); n != nil && v.MediaDependent(n) {
+		obj.MarkDirty(DirtyStyle)
 	}
 	for child := obj.FirstChild(); child != nil; child = child.NextSibling() {
-		invalidateMediaStyles(child)
+		v.invalidateMediaStyles(child)
 	}
 }

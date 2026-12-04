@@ -154,3 +154,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Scrollbar.ThumbColor != other.Scrollbar.ThumbColor ||
 		c.Cursor.Color != other.Cursor.Color
 }
+
+func (c *Computed) SelectionColors() (color.Color, color.Color) {
+	return c.SelectionForeground, c.SelectionBackground
+}

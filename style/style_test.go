@@ -8,6 +8,25 @@ import (
 	"github.com/masterkeysrd/kite/geom"
 )
 
+func TestStyle_ScrollbarCascade(t *testing.T) {
+	base := S().ScrollbarY(true).ScrollbarThumb('+', color.White)
+	override := S().ScrollbarX(true).ScrollbarTrack('.', color.Black)
+
+	sb := base.Merge(override).ScrollbarOpt().Value()
+	if !sb.Y.UnwrapOr(false) {
+		t.Error("expected Y to be true")
+	}
+	if !sb.X.UnwrapOr(false) {
+		t.Error("expected X to be true")
+	}
+	if sb.ThumbGlyph.Value() != '+' {
+		t.Errorf("expected ThumbGlyph to be '+', got %c", sb.ThumbGlyph.Value())
+	}
+	if sb.TrackGlyph.Value() != '.' {
+		t.Errorf("expected TrackGlyph to be '.', got %c", sb.TrackGlyph.Value())
+	}
+}
+
 // ---------------------------------------------------------------------------
 // TestOptional_Merge
 // ---------------------------------------------------------------------------

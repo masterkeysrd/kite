@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/internal/tui"
+
 	"github.com/masterkeysrd/kite/backend/mock"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/element"
@@ -122,7 +124,7 @@ func TestTextArea_AuthorStyle_OverridesDisplay(t *testing.T) {
 	if ro == nil {
 		t.Fatal("no render object")
 	}
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	if cs.Display != style.DisplayBlock {
 		t.Errorf("Display = %v, want DisplayBlock", cs.Display)
 	}
@@ -144,7 +146,7 @@ func TestTextArea_IntrinsicStyle_Wins(t *testing.T) {
 	if ro == nil {
 		t.Fatal("no render object")
 	}
-	cs := ro.ComputedStyle()
+	cs := tui.ComputedStyle(ro)
 	// overflow-y: auto must always be forced by the intrinsic style.
 	if cs.OverflowY != style.OverflowAuto {
 		t.Errorf("OverflowY = %v, want OverflowAuto (intrinsic must win)", cs.OverflowY)

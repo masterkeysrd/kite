@@ -22,7 +22,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	s.FlexDirection = style.FlexRow
 	s.Width = style.Cells(100)
 	s.Height = style.Auto
-	container.SetComputedStyle(&s)
+	tui.SetComputedStyle(container, &s)
 
 	// Child 1: Span-like element (inline)
 	span := render.NewBlock(nil, nil)
@@ -30,7 +30,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	sSpan.Display = style.DisplayInline
 	sSpan.Width = style.Cells(10)
 	sSpan.Height = style.Cells(1)
-	span.SetComputedStyle(&sSpan)
+	tui.SetComputedStyle(span, &sSpan)
 	container.InsertChild(span, nil)
 
 	// Child 2: Input-like element (inline-block)
@@ -39,7 +39,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	sInput.Display = style.DisplayInlineBlock
 	sInput.Flex = style.FlexItemValue{Grow: 1, Shrink: 1, Basis: style.Auto}
 	sInput.Height = style.Cells(1)
-	input.SetComputedStyle(&sInput)
+	tui.SetComputedStyle(input, &sInput)
 	container.InsertChild(input, nil)
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 24)).

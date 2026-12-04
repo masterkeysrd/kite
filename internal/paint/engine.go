@@ -1062,8 +1062,9 @@ func isTransparent(c color.Color) bool {
 }
 
 func computedStyle(node layout.Node) *style.Computed {
-	if provider, ok := node.(interface{ ComputedStyle() *style.Computed }); ok {
-		return provider.ComputedStyle()
+	if provider, ok := node.(interface{ Computed() any }); ok {
+		c, _ := provider.Computed().(*style.Computed)
+		return c
 	}
 	return nil
 }

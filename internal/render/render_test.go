@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 type mockTarget struct{}
@@ -23,8 +22,8 @@ func TestTextRenderObject(t *testing.T) {
 	target := &mockTarget{}
 	text := NewText(nil, target)
 
-	if text.ComputedStyle().Display != style.DisplayInline {
-		t.Errorf("expected DisplayInline, got %v", text.ComputedStyle().Display)
+	if text.LayoutStyle().Display != layout.DisplayInline {
+		t.Errorf("expected DisplayInline, got %v", text.LayoutStyle().Display)
 	}
 
 	if text.LayoutChildren() == nil {

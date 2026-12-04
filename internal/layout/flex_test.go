@@ -6,6 +6,33 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
+func TestRegression_FlexLayoutAfterDRY(t *testing.T) {
+	childStyle := layout.DefaultStyle()
+	childStyle.Flex = layout.FlexItem{Grow: 1, Shrink: 1, Basis: layout.Auto()}
+	second := &mockNode{style: &childStyle}
+	first := &mockNode{style: &childStyle, nextSibling: second}
+
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.Width = layout.Percent(100)
+	parentStyle.Height = layout.Percent(100)
+	parent := &mockNode{style: &parentStyle, firstChild: first}
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).SetContainerSpace(viewport).ToConstraintSpace()
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
+	if frag == nil {
+		t.Fatal("expected flex fragment")
+	}
+	if len(frag.Children) != 2 {
+		t.Fatalf("expected 2 flex children, got %d", len(frag.Children))
+	}
+	for i, child := range frag.Children {
+		if child.Offset.X != layout.Unit(i)*40 || child.Fragment.Size.Width != 40 {
+			t.Errorf("child %d: got X=%d width=%d, want X=%d width=40", i, child.Offset.X, child.Fragment.Size.Width, i*40)
+		}
+	}
+}
+
 func TestFlexLayout_RowDirection(t *testing.T) {
 	// 3 children, each 10x2, flex-grow: 1
 	childStyle := layout.DefaultStyle()

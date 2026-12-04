@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/style"
 )
 
 // Overlay represents an anchored overlay render object.
@@ -21,7 +20,7 @@ var _ layout.OverlayLever = (*Overlay)(nil)
 func NewOverlay(node dom.AnchoredOverlay, bounds func(dom.Node) (layout.Rect, bool)) *Overlay {
 	o := &Overlay{config: node, bounds: bounds}
 	o.Init(o, node, node.EventTarget())
-	o.SetComputedStyle(&style.Computed{Display: style.DisplayInlineBlock})
+	o.layoutStyle.Display = layout.DisplayInlineBlock
 	return o
 }
 
