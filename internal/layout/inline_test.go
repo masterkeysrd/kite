@@ -545,6 +545,45 @@ func TestInlineLayout_AtomicInline(t *testing.T) {
 	}
 }
 
+func TestInlineBlockPercentageWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		percent float32
+		want    layout.Unit
+	}{
+		{"full", 100, 80},
+		{"half", 50, 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			child := &mockNode{
+				style: &layout.Style{
+					Display: layout.DisplayInlineBlock,
+					Width:   layout.Percent(tc.percent),
+					Height:  layout.Length(1),
+				},
+			}
+			parent := &mockNode{
+				style:      blockStyleW(80),
+				firstChild: child,
+			}
+
+			space := layout.
+				NewConstraintSpaceBuilder(layout.Sz(120, 10)).
+				ToConstraintSpace()
+			frag := layout.
+				GetAlgorithm(parent).
+				Layout(testCellContext(), parent, space)
+
+			if len(frag.Children) != 1 || len(frag.Children[0].Fragment.Children) != 1 {
+				t.Fatal("expected one line containing the inline-block")
+			}
+			if got := frag.Children[0].Fragment.Children[0].Fragment.Size.Width; got != tc.want {
+				t.Errorf("inline-block width = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 	// A flex container as an atomic inline
 	child := &mockNode{
@@ -1159,7 +1198,6 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 		if s.Display == layout.DisplayInline {
 			mtn := &mockTextNode{
 				mockNode: mockNode{style: s},
-				data:     "text ",
 			}
 			curr = &mtn.mockNode
 		} else {
@@ -1216,7 +1254,6 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 		// Child 1: text
 		t1 := &mockTextNode{
 			mockNode: mockNode{style: styles[1]},
-			data:     "outer ",
 		}
 		outer.firstChild = &t1.mockNode
 
@@ -1227,14 +1264,12 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 		// Child 3: inner text
 		t2 := &mockTextNode{
 			mockNode: mockNode{style: styles[0]},
-			data:     "inner ",
 		}
 		inner.firstChild = &t2.mockNode
 
 		// Child 4: outer trailing text
 		t3 := &mockTextNode{
 			mockNode: mockNode{style: styles[1]},
-			data:     "trailing ",
 		}
 		inner.nextSibling = &t3.mockNode
 
@@ -1278,7 +1313,6 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 
 		mtn := &mockTextNode{
 			mockNode: mockNode{style: s},
-			data:     "text ",
 		}
 		curr := &mtn.mockNode
 

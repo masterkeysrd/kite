@@ -422,7 +422,9 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 
 		case InlineAtomic:
 			childSpace := ConstraintSpace{
-				AvailableSize: Size{Width: l.width, Height: InfiniteBlockSize},
+				AvailableSize:   Size{Width: l.width, Height: InfiniteBlockSize},
+				ContainerSpace:  Size{Width: l.width, Height: InfiniteBlockSize},
+				ContainingSpace: Size{Width: l.width, Height: InfiniteBlockSize},
 			}
 			childAlgo := GetAlgorithm(item.Node)
 			frag := childAlgo.Layout(ctx, item.Node, childSpace)
