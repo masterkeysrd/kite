@@ -32,6 +32,21 @@ go run ./examples/desktop/dashboard -out preview.svg
 | [Profile editor](desktop/form_demo/) | `go run ./examples/desktop/form_demo` | Controlled fields, masked passphrase, text selection and submit validation |
 | [Station overview](desktop/dashboard/) | `go run ./examples/desktop/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
 
+### Desktop platform services
+
+Run these examples from the repository root on macOS to try the native actions:
+
+- **[Clipboard](desktop/clipboard/)** — `go run ./examples/desktop/clipboard`.
+  Copy the editable draft, paste text into a separate preview, or list the MIME types
+  offered by the clipboard. Copy replaces the current clipboard contents; Paste
+  leaves the draft unchanged.
+- **[Resource launcher](desktop/open/)** — `go run ./examples/desktop/open`.
+  Open the Kite documentation in your browser, open a local file in its default app,
+  or reveal it in the file manager. The initial file is the repository’s `README.md`.
+
+Both support `-headless` and `-out preview.svg`. Rendering a preview does not read
+or write the system clipboard, open a browser, or launch a file handler.
+
 ### Core Components
 - **[button](term/button/)**: Basic and styled buttons with click handlers.
 - **[input](term/input/)**: Single-line text input fields.
