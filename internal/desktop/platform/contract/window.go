@@ -7,6 +7,7 @@ import (
 )
 
 type WindowOptions struct {
+	CanvasID            string
 	Title               string
 	Width, Height       float32
 	MinWidth, MinHeight float32
