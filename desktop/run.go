@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/desktop/style"
 	"github.com/masterkeysrd/kite/internal/desktop/platform"
-	"github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
@@ -149,10 +148,7 @@ func runWindow(mount func(*Engine), opts []WindowOption) (err error) {
 	eng.SetWaker(win.Wake)
 	mount(eng)
 	return win.Run(platform.Handler{
-		OnInput: func(raw event.RawInput) {
-			eng.HandleInput(raw)
-			eng.RequestFrame()
-		},
+		OnInput:  eng.HandleInput,
 		OnResize: eng.Resize,
 		OnFrame: func() {
 			eng.StepFrame()

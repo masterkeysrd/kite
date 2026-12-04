@@ -60,6 +60,7 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 	case *input.RawColorScheme:
 		e.options.ColorScheme = raw.Scheme
 	}
+	previousHover := e.hover
 	for _, ev := range slices.Clone(e.synth.Process(raw)) {
 		n, _ := ev.Target().(dom.Node)
 		switch ev.Type() {
@@ -92,6 +93,14 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		}
 		e.deliver(n, ev)
 	}
+	if m, ok := raw.(*input.RawMouse); ok && previousHover == e.hover {
+		motion := m.Move && m.Button == event.ButtonNone
+		wheel := m.DeltaX != 0 || m.DeltaY != 0
+		if (motion || wheel) && !e.pipeline.NeedsFrame() {
+			return
+		}
+	}
+	e.RequestFrame()
 }
 
 func (e *Engine) deliver(n dom.Node, ev event.Event) {
