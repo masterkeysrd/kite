@@ -1,18 +1,25 @@
 package kitextest
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/masterkeysrd/kite/core/promise"
 
 	"github.com/masterkeysrd/kite/kitex"
 )
 
 type MemoryNode struct {
+	Tag      string
+	NodeID   string
 	Value    string
 	Parent   *MemoryNode
 	Children []*MemoryNode
 }
+
+func (n *MemoryNode) ID() string { return n.NodeID }
 
 type MemoryHost struct {
 	mu    sync.Mutex
@@ -128,3 +135,21 @@ var _ kitex.Host = (*immediateHost)(nil)
 
 func (*immediateHost) Schedule(task func()) { task() }
 func NewImmediateRoot() *kitex.Root         { return kitex.CreateRoot(new(immediateHost), new(MemoryNode)) }
+
+type Scheduler struct{ MemoryHost }
+
+var _ promise.Scheduler = (*Scheduler)(nil)
+
+func (*Scheduler) RunBackground(task func(context.Context)) { go task(context.Background()) }
+func (s *Scheduler) Spawn(task func(context.Context))       { s.RunBackground(task) }
+func (*Scheduler) QueueMicrotask(task func())               { task() }
+func (s *Scheduler) QueueMacrotask(task func())             { s.Schedule(task) }
+
+func InstallScheduler(t testing.TB) *Scheduler {
+	t.Helper()
+	previous := kitex.CurrentScheduler()
+	scheduler := new(Scheduler)
+	kitex.SetScheduler(scheduler)
+	t.Cleanup(func() { kitex.SetScheduler(previous) })
+	return scheduler
+}

@@ -5,43 +5,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
+	"github.com/masterkeysrd/kite/x/internal/inspectortest"
 	"github.com/masterkeysrd/kite/x/wind"
 	"github.com/masterkeysrd/kite/x/wind/winddt"
 )
-
-type capture[T any] struct {
-	mu    sync.Mutex
-	value T
-}
-
-func (c *capture[T]) set(v T) {
-	c.mu.Lock()
-	c.value = v
-	c.mu.Unlock()
-}
-
-func (c *capture[T]) get() T {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.value
-}
 
 func waitFor(t *testing.T, cond func() bool) bool {
 	t.Helper()
@@ -63,7 +42,7 @@ type userPayload struct {
 	Ptr    unsafe.Pointer
 }
 
-func postAction(t *testing.T, baseURL string, action string, params any) (*http.Response, map[string]any) {
+func postAction(t *testing.T, mux http.Handler, action string, params any) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
 	bodyBytes, err := json.Marshal(map[string]any{
 		"action": action,
@@ -72,11 +51,7 @@ func postAction(t *testing.T, baseURL string, action string, params any) (*http.
 	if err != nil {
 		t.Fatalf("failed to marshal action body: %v", err)
 	}
-	resp, err := http.Post(baseURL+"/extensions/wind/action", "application/json", bytes.NewReader(bodyBytes))
-	if err != nil {
-		t.Fatalf("POST /extensions/wind/action failed: %v", err)
-	}
-	defer resp.Body.Close()
+	resp := inspectortest.Request(mux, http.MethodPost, "/extensions/wind/action", bytes.NewReader(bodyBytes))
 
 	var decoded map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&decoded); err != nil {
@@ -104,12 +79,8 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 	winddt.ResetRegistry()
 	defer winddt.ResetRegistry()
 
-	b := mock.New(80, 24)
-	eng := tui.New(b, tui.WithWorkers(2))
-	defer eng.Stop()
-
 	client := wind.NewClient()
-	defer client.Close()
+	t.Cleanup(client.Close)
 
 	var fetchCount atomic.Int64
 	var dummyVal int
@@ -124,27 +95,24 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		}, nil
 	}
 
-	var latest capture[wind.Result[userPayload]]
+	var latest wind.Result[userPayload]
 	App := kitex.FC("UsersApp", func(_ kitex.NoProps) kitex.Node {
 		res := wind.Use("users", fetcher)
-		latest.set(res)
-		return tui.Box(tui.BoxProps{ID: "users-box"}, kitex.Text(fmt.Sprintf("%s-%d", res.Data.Name, res.Data.FetchN)))
+		latest = res
+		return kitex.Empty()
 	})
 
-	container := element.Box()
-	eng.Document().AppendChild(container)
-	tui.Render(wind.Provider(wind.ProviderProps{Client: client}, App()), container)
-	defer tui.Render(nil, container)
+	h := kitextest.Render(t, wind.Provider(wind.ProviderProps{Client: client}, App()))
 
 	if !waitFor(t, func() bool {
-		eng.Frame()
-		r := latest.get()
+		h.Flush()
+		r := latest
 		return !r.IsLoading && !r.IsFetching && r.Data.FetchN == 1
 	}) {
-		t.Fatalf("timed out waiting for initial query to resolve, got %+v", latest.get())
+		t.Fatalf("timed out waiting for initial query to resolve, got %+v", latest)
 	}
 
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	winddt.Register(insp, client)
 
 	ext := insp.GetExtension("wind")
@@ -214,48 +182,34 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Errorf("expected unsafe.Pointer field Ptr to be stripped from snapshot Data")
 	}
 
-	srv := devtools.NewDevToolsServer(eng, insp)
-	mux := http.NewServeMux()
-	srv.SetupRoutes(mux)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
+	mux := inspectortest.Routes(insp)
 
-	// 1. Verify GET /extensions/wind/plugin.js serves plugin.js with 200 OK.
-	resp, err := http.Get(ts.URL + "/extensions/wind/plugin.js")
-	if err != nil {
-		t.Fatalf("GET /extensions/wind/plugin.js failed: %v", err)
-	}
-	defer resp.Body.Close()
+	resp := inspectortest.Request(mux, http.MethodGet, "/extensions/wind/plugin.js", nil)
 
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", resp.StatusCode)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", resp.Code)
 	}
-	if ct := resp.Header.Get("Content-Type"); ct != "application/javascript; charset=utf-8" {
+	if ct := resp.Header().Get("Content-Type"); ct != "application/javascript; charset=utf-8" {
 		t.Errorf("expected Content-Type 'application/javascript; charset=utf-8', got %q", ct)
 	}
-	scriptBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("failed reading plugin.js response body: %v", err)
-	}
-	script := string(scriptBytes)
+	script := resp.Body.String()
 	for _, needle := range []string{"registerPlugin", "id: 'wind'", "Sidebar", "Details"} {
 		if !strings.Contains(script, needle) {
 			t.Errorf("expected plugin.js to contain %q", needle)
 		}
 	}
 
-	// 2. Verify POST /extensions/wind/action with "invalidate" triggers a refetch and updates data.
-	actResp, actBody := postAction(t, ts.URL, "invalidate", map[string]string{"key": "users"})
-	if actResp.StatusCode != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected invalidate action to succeed, status=%d body=%+v", actResp.StatusCode, actBody)
+	actResp, actBody := postAction(t, mux, "invalidate", map[string]string{"key": "users"})
+	if actResp.Code != http.StatusOK || actBody["ok"] != true {
+		t.Fatalf("expected invalidate action to succeed, status=%d body=%+v", actResp.Code, actBody)
 	}
 
 	if !waitFor(t, func() bool {
-		eng.Frame()
-		r := latest.get()
+		h.Flush()
+		r := latest
 		return !r.IsFetching && r.Data.FetchN == 2
 	}) {
-		t.Fatalf("timed out waiting for invalidate refetch to complete, got %+v", latest.get())
+		t.Fatalf("timed out waiting for invalidate refetch to complete, got %+v", latest)
 	}
 
 	snaps = findWindSnapshot(t, insp.TakeSnapshot())
@@ -263,35 +217,34 @@ func TestWindDT_MiniPluginAndActions(t *testing.T) {
 		t.Errorf("expected snapshot Data FetchN=2 after invalidate, got %+v", snaps[0].Data)
 	}
 
-	// 3. Verify POST /extensions/wind/action with "refetch" triggers another refetch.
-	actResp, actBody = postAction(t, ts.URL, "refetch", map[string]string{"key": "users"})
-	if actResp.StatusCode != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected refetch action to succeed, status=%d body=%+v", actResp.StatusCode, actBody)
+	actResp, actBody = postAction(t, mux, "refetch", map[string]string{"key": "users"})
+	if actResp.Code != http.StatusOK || actBody["ok"] != true {
+		t.Fatalf("expected refetch action to succeed, status=%d body=%+v", actResp.Code, actBody)
 	}
 
 	if !waitFor(t, func() bool {
-		eng.Frame()
-		r := latest.get()
+		h.Flush()
+		r := latest
 		return !r.IsFetching && r.Data.FetchN == 3
 	}) {
-		t.Fatalf("timed out waiting for refetch action to complete, got %+v", latest.get())
+		t.Fatalf("timed out waiting for refetch action to complete, got %+v", latest)
 	}
 
 	// 4. Unmount component (entry remains cached until GcTime) and remove via action.
-	tui.Render(nil, container)
-	eng.Frame()
+	h.Root.Unmount()
+	h.Flush()
 
 	snaps = findWindSnapshot(t, insp.TakeSnapshot())
 	if len(snaps) != 1 || snaps[0].Subscribers != 0 {
 		t.Fatalf("expected 1 cached entry with 0 subscribers after unmount, got %+v", snaps)
 	}
 
-	actResp, actBody = postAction(t, ts.URL, "remove", map[string]string{"key": "users"})
-	if actResp.StatusCode != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected remove action to succeed, status=%d body=%+v", actResp.StatusCode, actBody)
+	actResp, actBody = postAction(t, mux, "remove", map[string]string{"key": "users"})
+	if actResp.Code != http.StatusOK || actBody["ok"] != true {
+		t.Fatalf("expected remove action to succeed, status=%d body=%+v", actResp.Code, actBody)
 	}
 
-	eng.Frame()
+	h.Flush()
 	snaps = findWindSnapshot(t, insp.TakeSnapshot())
 	if len(snaps) != 0 {
 		t.Fatalf("expected 0 cached entries after remove, got %+v", snaps)
@@ -302,21 +255,13 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	winddt.ResetRegistry()
 	defer winddt.ResetRegistry()
 
-	b := mock.New(80, 24)
-	eng := tui.New(b, tui.WithWorkers(2))
-	defer eng.Stop()
-
 	client := wind.NewClient()
-	defer client.Close()
+	t.Cleanup(client.Close)
 
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	winddt.Register(insp, client)
 
-	srv := devtools.NewDevToolsServer(eng, insp)
-	mux := http.NewServeMux()
-	srv.SetupRoutes(mux)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
+	mux := inspectortest.Routes(insp)
 
 	// Seed deterministic sorting test entries and an error entry.
 	wind.SetQueryData(client, "zeta", map[string]any{"n": 2})
@@ -335,18 +280,15 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 		return "", ctx.Err()
 	}
 
-	var errRes capture[wind.Result[string]]
+	var errRes wind.Result[string]
 	Comp := kitex.FC("Comp", func(_ kitex.NoProps) kitex.Node {
 		r1 := wind.Use("beta-err", errFetcher)
-		r2 := wind.Use("mid-slow", slowFetcher)
-		errRes.set(r1)
-		return tui.Box(tui.BoxProps{}, kitex.Text(r2.Data))
+		wind.Use("mid-slow", slowFetcher)
+		errRes = r1
+		return kitex.Empty()
 	})
 
-	container := element.Box()
-	eng.Document().AppendChild(container)
-	tui.Render(wind.Provider(wind.ProviderProps{Client: client}, Comp()), container)
-	defer tui.Render(nil, container)
+	h := kitextest.Render(t, wind.Provider(wind.ProviderProps{Client: client}, Comp()))
 
 	select {
 	case <-started:
@@ -355,10 +297,10 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	}
 
 	if !waitFor(t, func() bool {
-		eng.Frame()
-		return errRes.get().IsError
+		h.Flush()
+		return errRes.IsError
 	}) {
-		t.Fatalf("expected error query to fail, got %+v", errRes.get())
+		t.Fatalf("expected error query to fail, got %+v", errRes)
 	}
 
 	snaps := findWindSnapshot(t, insp.TakeSnapshot())
@@ -381,9 +323,9 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	}
 
 	// Cancel in-flight query via HTTP action.
-	actResp, actBody := postAction(t, ts.URL, "cancel", map[string]string{"id": "mid-slow"})
-	if actResp.StatusCode != http.StatusOK || actBody["ok"] != true {
-		t.Fatalf("expected cancel action to succeed, status=%d body=%+v", actResp.StatusCode, actBody)
+	actResp, actBody := postAction(t, mux, "cancel", map[string]string{"id": "mid-slow"})
+	if actResp.Code != http.StatusOK || actBody["ok"] != true {
+		t.Fatalf("expected cancel action to succeed, status=%d body=%+v", actResp.Code, actBody)
 	}
 
 	select {
@@ -398,13 +340,46 @@ func TestWindDT_CancelSortingErrorAndValidation(t *testing.T) {
 	}
 
 	// Invalid / missing actions return 400 Bad Request.
-	badResp, badBody := postAction(t, ts.URL, "unknown", map[string]string{"key": "alpha"})
-	if badResp.StatusCode != http.StatusBadRequest || badBody["ok"] != false {
-		t.Errorf("expected 400 for unknown action, got status=%d body=%+v", badResp.StatusCode, badBody)
+	badResp, badBody := postAction(t, mux, "unknown", map[string]string{"key": "alpha"})
+	if badResp.Code != http.StatusBadRequest || badBody["ok"] != false {
+		t.Errorf("expected 400 for unknown action, got status=%d body=%+v", badResp.Code, badBody)
 	}
 
-	missingResp, missingBody := postAction(t, ts.URL, "invalidate", map[string]string{"key": "does-not-exist"})
-	if missingResp.StatusCode != http.StatusBadRequest || missingBody["ok"] != false {
-		t.Errorf("expected 400 for missing key, got status=%d body=%+v", missingResp.StatusCode, missingBody)
+	missingResp, missingBody := postAction(t, mux, "invalidate", map[string]string{"key": "does-not-exist"})
+	if missingResp.Code != http.StatusBadRequest || missingBody["ok"] != false {
+		t.Errorf("expected 400 for missing key, got status=%d body=%+v", missingResp.Code, missingBody)
+	}
+}
+
+func TestWindDTStreamSnapshot(t *testing.T) {
+	winddt.ResetRegistry()
+	t.Cleanup(winddt.ResetRegistry)
+	client := wind.NewClient()
+	t.Cleanup(client.Close)
+	insp := inspector.New(inspectortest.Target{})
+	winddt.Register(insp, client)
+	source := func(ctx context.Context, _ string) iter.Seq2[string, error] {
+		return func(yield func(string, error) bool) {
+			if yield("connected", nil) {
+				<-ctx.Done()
+			}
+		}
+	}
+	var stream wind.StreamResult[string]
+	view := kitex.FC("LiveStream", func(kitex.NoProps) kitex.Node {
+		stream = wind.UseStream("events", wind.Stream[string, string]{Source: source})
+		return kitex.Empty()
+	})
+	h := kitextest.Render(t, wind.Provider(wind.ProviderProps{Client: client}, view()))
+	if !waitFor(t, func() bool { h.Flush(); return stream.Status == "open" && stream.Data == "connected" }) {
+		t.Fatalf("expected open stream, got %+v", stream)
+	}
+	snapshots := findWindSnapshot(t, insp.TakeSnapshot())
+	if len(snapshots) != 1 {
+		t.Fatalf("expected one stream snapshot, got %+v", snapshots)
+	}
+	snap := snapshots[0]
+	if snap.Key != "events" || !snap.HasData || snap.Data != "connected" || snap.Subscribers != 1 {
+		t.Fatalf("unexpected live stream snapshot: %+v", snap)
 	}
 }

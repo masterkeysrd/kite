@@ -1,0 +1,40 @@
+package inspectortest
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+
+	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/devtools/inspector"
+)
+
+type Target struct{}
+
+var _ inspector.Target = Target{}
+
+func (Target) InspectionSnapshot() *inspector.InspectorPayload { return &inspector.InspectorPayload{} }
+func (Target) DebugXRay() bool                                 { return false }
+func (Target) SetDebugXRay(bool)                               {}
+func (Target) OnStop(func())                                   {}
+func (Target) OnFrameRendered(func())                          {}
+func (Target) PostMacro(fn func())                             { fn() }
+func (Target) RequestFrame()                                   {}
+func (Target) StartProfiling()                                 {}
+func (Target) WriteProfile(io.Writer) error                    { return nil }
+
+func Routes(insp *inspector.Inspector) *http.ServeMux {
+	mux := http.NewServeMux()
+	devtools.NewDevToolsServer(Target{}, insp).SetupRoutes(mux)
+	return mux
+}
+
+func Request(handler http.Handler, method, path string, body io.Reader) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, body)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	return resp
+}

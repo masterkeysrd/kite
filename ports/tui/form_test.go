@@ -1,4 +1,4 @@
-package reactive_test
+package tui_test
 
 import (
 	"testing"

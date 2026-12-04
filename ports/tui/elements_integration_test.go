@@ -1,10 +1,9 @@
-package reactive_test
+package tui_test
 
 import (
 	"reflect"
 	"runtime"
 	"testing"
-	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -12,12 +11,13 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 	"github.com/masterkeysrd/kite/ports/tui"
 	"github.com/masterkeysrd/kite/ports/tui/element"
 	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
-func instOne(n kitex.Node, doc dom.Document) dom.Node {
+func instantiateElement(n kitex.Node, doc dom.Document) dom.Node {
 	reals := tui.Instantiate(n, doc)
 	if len(reals) == 0 {
 		return nil
@@ -25,23 +25,11 @@ func instOne(n kitex.Node, doc dom.Document) dom.Node {
 	return reals[0]
 }
 
-func upd(n kitex.Node, el dom.Node, old kitex.Node) {
+func updateElement(n kitex.Node, el dom.Node, old kitex.Node) {
 	tui.Update(n, []dom.Node{el}, old)
 }
 
-func TestFactoryFunctions(t *testing.T) {
-	// Test Text node factory
-	textNode := kitex.Text("hello")
-	if textNode.TagName() != "#text" {
-		t.Errorf("expected tag name #text, got %s", textNode.TagName())
-	}
-	if textNode.Props().(string) != "hello" {
-		t.Errorf("expected content hello, got %v", textNode.Props())
-	}
-	if len(textNode.Children()) != 0 {
-		t.Errorf("expected 0 children for text node, got %d", len(textNode.Children()))
-	}
-
+func TestElementFactories(t *testing.T) {
 	// Test Element node factory (Button)
 	btnProps := tui.ButtonProps{
 		ID:       "btn1",
@@ -101,7 +89,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Active:   true,
 		}
 		btnNode := tui.Button(btnProps)
-		realNode := instOne(btnNode, doc)
+		realNode := instantiateElement(btnNode, doc)
 
 		btnEl, ok := realNode.(*element.ButtonElement)
 		if !ok {
@@ -130,7 +118,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Active:   false,
 		}
 		newBtnNode := tui.Button(newBtnProps)
-		upd(newBtnNode, realNode, btnNode)
+		updateElement(newBtnNode, realNode, btnNode)
 
 		if btnEl.ID() != "btn2" {
 			t.Errorf("expected updated ID btn2, got %s", btnEl.ID())
@@ -154,7 +142,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			CheckedGlyph:   "[on]",
 		}
 		cbNode := tui.Checkbox(cbProps)
-		realNode := instOne(cbNode, doc)
+		realNode := instantiateElement(cbNode, doc)
 
 		cbEl, ok := realNode.(*element.CheckboxElement)
 		if !ok {
@@ -173,7 +161,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			CheckedGlyph:   "[on]",
 		}
 		newCbNode := tui.Checkbox(newCbProps)
-		upd(newCbNode, realNode, cbNode)
+		updateElement(newCbNode, realNode, cbNode)
 
 		if !cbEl.Checked() {
 			t.Errorf("expected checkbox to be checked after update")
@@ -187,7 +175,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Style: style.S().ListStyleType(style.ListStyleSquare),
 		}
 		ulNode := tui.UL(ulProps, tui.LI(tui.LIProps{}, kitex.Text("one")))
-		realNode := instOne(ulNode, doc)
+		realNode := instantiateElement(ulNode, doc)
 
 		ulEl, ok := realNode.(*element.UnorderedListElement)
 		if !ok {
@@ -210,7 +198,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Style: style.S().ListStyleType(style.ListStyleCircle),
 		}
 		newULNode := tui.UL(newULProps, tui.LI(tui.LIProps{}, kitex.Text("one")))
-		upd(newULNode, realNode, ulNode)
+		updateElement(newULNode, realNode, ulNode)
 
 		if ulEl.ID() != "list2" {
 			t.Errorf("expected updated ID list2, got %s", ulEl.ID())
@@ -229,7 +217,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "initial input",
 		}
 		inpNode := tui.Input(inpProps)
-		realInp := instOne(inpNode, doc).(*element.InputElement)
+		realInp := instantiateElement(inpNode, doc).(*element.InputElement)
 
 		if realInp.Value() != "initial input" {
 			t.Errorf("expected value 'initial input', got %s", realInp.Value())
@@ -240,7 +228,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "updated input",
 		}
 		newInpNode := tui.Input(newInpProps)
-		upd(newInpNode, realInp, inpNode)
+		updateElement(newInpNode, realInp, inpNode)
 
 		if realInp.Value() != "updated input" {
 			t.Errorf("expected updated value 'updated input', got %s", realInp.Value())
@@ -252,7 +240,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "initial text",
 		}
 		txaNode := tui.TextArea(txaProps)
-		realTxa := instOne(txaNode, doc).(*element.TextAreaElement)
+		realTxa := instantiateElement(txaNode, doc).(*element.TextAreaElement)
 
 		if realTxa.Value() != "initial text" {
 			t.Errorf("expected value 'initial text', got %s", realTxa.Value())
@@ -263,7 +251,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "updated text",
 		}
 		newTxaNode := tui.TextArea(newTxaProps)
-		upd(newTxaNode, realTxa, txaNode)
+		updateElement(newTxaNode, realTxa, txaNode)
 
 		if realTxa.Value() != "updated text" {
 			t.Errorf("expected updated value 'updated text', got %s", realTxa.Value())
@@ -276,7 +264,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		rNode := tui.Radio(rProps)
-		realRadio := instOne(rNode, doc).(*element.RadioElement)
+		realRadio := instantiateElement(rNode, doc).(*element.RadioElement)
 
 		if realRadio.Value() != "val1" {
 			t.Errorf("expected value val1, got %s", realRadio.Value())
@@ -288,7 +276,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val2",
 		}
 		newRNode := tui.Radio(newRProps)
-		upd(newRNode, realRadio, rNode)
+		updateElement(newRNode, realRadio, rNode)
 
 		if realRadio.Value() != "val2" {
 			t.Errorf("expected updated value val2, got %s", realRadio.Value())
@@ -302,7 +290,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		optNode := tui.Option(optProps)
-		realOpt := instOne(optNode, doc).(*element.OptionElement)
+		realOpt := instantiateElement(optNode, doc).(*element.OptionElement)
 
 		// Reflection updates text/value
 		newOptProps := tui.OptionProps{
@@ -311,7 +299,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1_new",
 		}
 		newOptNode := tui.Option(newOptProps)
-		upd(newOptNode, realOpt, optNode)
+		updateElement(newOptNode, realOpt, optNode)
 
 		// Check unexported fields using reflection in test
 		optVal := reflect.ValueOf(realOpt).Elem()
@@ -328,7 +316,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val1",
 		}
 		selNode := tui.Select(selProps)
-		realSel := instOne(selNode, doc).(*element.SelectElement)
+		realSel := instantiateElement(selNode, doc).(*element.SelectElement)
 
 		if realSel.Value() != "val1" {
 			t.Errorf("expected select value val1, got %s", realSel.Value())
@@ -340,7 +328,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Value: "val2",
 		}
 		newSelNode := tui.Select(newSelProps)
-		upd(newSelNode, realSel, selNode)
+		updateElement(newSelNode, realSel, selNode)
 
 		if realSel.Value() != "val2" {
 			t.Errorf("expected updated select value val2, got %s", realSel.Value())
@@ -348,7 +336,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 	})
 
 	t.Run("Select VDOM children option synchronization", func(t *testing.T) {
-		container := instOne(tui.Div(tui.BoxProps{}), doc).(dom.Element)
+		container := instantiateElement(tui.Div(tui.BoxProps{}), doc).(dom.Element)
 
 		selNode := tui.Select(tui.SelectProps{
 			Name:  "role",
@@ -378,7 +366,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			RowSpan: 3,
 		}
 		tdNode := tui.TD(tdProps)
-		realTd := instOne(tdNode, doc).(*element.TableCellElement)
+		realTd := instantiateElement(tdNode, doc).(*element.TableCellElement)
 
 		if realTd.ColSpan() != 2 {
 			t.Errorf("expected colSpan 2, got %d", realTd.ColSpan())
@@ -393,7 +381,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			RowSpan: 1,
 		}
 		newTdNode := tui.TD(newTdProps)
-		upd(newTdNode, realTd, tdNode)
+		updateElement(newTdNode, realTd, tdNode)
 
 		if realTd.ColSpan() != 1 {
 			t.Errorf("expected updated colSpan 1, got %d", realTd.ColSpan())
@@ -411,7 +399,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Flip:      true,
 		}
 		overlayNode := tui.Overlay(overlayProps, nil)
-		realOverlay := instOne(overlayNode, doc).(*element.OverlayElement)
+		realOverlay := instantiateElement(overlayNode, doc).(*element.OverlayElement)
 
 		if realOverlay.Placement() != geom.PlacementTop {
 			t.Errorf("expected overlay placement top")
@@ -424,7 +412,7 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			Flip:      false,
 		}
 		newOverlayNode := tui.Overlay(newOverlayProps, nil)
-		upd(newOverlayNode, realOverlay, overlayNode)
+		updateElement(newOverlayNode, realOverlay, overlayNode)
 
 		if realOverlay.Placement() != geom.PlacementBottom {
 			t.Errorf("expected updated overlay placement bottom")
@@ -436,14 +424,14 @@ func TestInstantiateAndUpdate(t *testing.T) {
 			ZIndex: 50,
 		}
 		dialogNode := tui.Dialog(dialogProps, nil)
-		realDialog := instOne(dialogNode, doc).(*element.DialogElement)
+		realDialog := instantiateElement(dialogNode, doc).(*element.DialogElement)
 
 		newDialogProps := tui.DialogProps{
 			ID:     "dial1",
 			ZIndex: 100,
 		}
 		newDialogNode := tui.Dialog(newDialogProps, nil)
-		upd(newDialogNode, realDialog, dialogNode)
+		updateElement(newDialogNode, realDialog, dialogNode)
 
 		dialVal := reflect.ValueOf(realDialog).Elem()
 		if dialVal.FieldByName("zIndex").Int() != 100 {
@@ -462,7 +450,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode1 := tui.Button(tui.ButtonProps{
 		OnClick: fn1,
 	})
-	realBtn := instOne(btnNode1, doc).(*element.ButtonElement)
+	realBtn := instantiateElement(btnNode1, doc).(*element.ButtonElement)
 
 	// Trigger click on realBtn
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -474,7 +462,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode2 := tui.Button(tui.ButtonProps{
 		OnClick: fn2,
 	})
-	upd(btnNode2, realBtn, btnNode1)
+	updateElement(btnNode2, realBtn, btnNode1)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -489,7 +477,7 @@ func TestEventListenersUpdate(t *testing.T) {
 	btnNode3 := tui.Button(tui.ButtonProps{
 		OnClick: nil,
 	})
-	upd(btnNode3, realBtn, btnNode2)
+	updateElement(btnNode3, realBtn, btnNode2)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -514,7 +502,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 	}
 
 	btnNode1 := makeBtn(10)
-	realBtn := instOne(btnNode1, doc).(*element.ButtonElement)
+	realBtn := instantiateElement(btnNode1, doc).(*element.ButtonElement)
 
 	// Trigger click on realBtn
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -524,7 +512,7 @@ func TestEventListenersClosureUpdate(t *testing.T) {
 
 	// Update to a new button rendering with a new closure capturing 20
 	btnNode2 := makeBtn(20)
-	upd(btnNode2, realBtn, btnNode1)
+	updateElement(btnNode2, realBtn, btnNode1)
 
 	// Trigger click on realBtn again
 	realBtn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
@@ -545,7 +533,7 @@ func TestElementRefWiring(t *testing.T) {
 		Ref: boxRef,
 		ID:  "my-box",
 	})
-	realBox := instOne(boxNode, doc)
+	realBox := instantiateElement(boxNode, doc)
 	if boxRef.Current == nil {
 		t.Fatalf("expected boxRef.Current to be populated")
 	}
@@ -559,7 +547,7 @@ func TestElementRefWiring(t *testing.T) {
 		Ref: btnRef,
 		ID:  "my-btn",
 	})
-	realBtn := instOne(btnNode, doc)
+	realBtn := instantiateElement(btnNode, doc)
 	if btnRef.Current == nil {
 		t.Fatalf("expected btnRef.Current to be populated")
 	}
@@ -568,7 +556,7 @@ func TestElementRefWiring(t *testing.T) {
 	}
 
 	// 3. Test Ref with reconciler Render()
-	container := instOne(tui.Div(tui.BoxProps{}), doc).(dom.Element)
+	container := instantiateElement(tui.Div(tui.BoxProps{}), doc).(dom.Element)
 	reconcileRef := kitex.CreateRef[dom.Element]()
 
 	tui.Render(tui.Box(tui.BoxProps{
@@ -585,269 +573,6 @@ func TestElementRefWiring(t *testing.T) {
 	}
 }
 
-func TestSimpleComponents(t *testing.T) {
-	doc := dom.NewDocument()
-
-	t.Run("FC with NoProps", func(t *testing.T) {
-		simple := kitex.FC("Simple", func(_ kitex.NoProps) kitex.Node {
-			return tui.Box(tui.BoxProps{ID: "simple-box"})
-		})
-		node := simple()
-		realNode := instOne(node, doc).(*element.BoxElement)
-		if realNode.ID() != "simple-box" {
-			t.Errorf("expected ID simple-box, got %s", realNode.ID())
-		}
-	})
-
-	t.Run("FCC with NoProps", func(t *testing.T) {
-		simpleWithChildren := kitex.FCC("SimpleChildren", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
-			return tui.Box(tui.BoxProps{ID: "container"}, children...)
-		})
-		child := kitex.Text("hello")
-		nodeWithChildren := simpleWithChildren(child)
-		realContainer := instOne(nodeWithChildren, doc).(*element.BoxElement)
-		if realContainer.ID() != "container" {
-			t.Errorf("expected ID container, got %s", realContainer.ID())
-		}
-		if !realContainer.HasChildNodes() {
-			t.Errorf("expected children, but found none")
-		}
-	})
-}
-
-func TestBuildDevToolsSnapshot(t *testing.T) {
-
-	kitex.EnableDevMode = true
-	defer func() { kitex.EnableDevMode = false }()
-
-	doc := dom.NewDocument()
-	container := instOne(tui.Div(tui.BoxProps{}), doc).(dom.Element)
-
-	type MyProps struct {
-		Val string
-	}
-
-	MyComp := kitex.FC("MyComp", func(props MyProps) kitex.Node {
-		state, _ := kitex.UseState(props.Val)
-		return tui.Box(tui.BoxProps{ID: "child-box"}, kitex.Text(state()))
-	})
-
-	tui.Render(MyComp.Props(MyProps{Val: "test-vdom"}), container)
-	defer tui.Render(nil, container)
-
-	roots := matchingComponents("MyComp")
-
-	if len(roots) != 1 {
-		t.Fatalf("expected 1 root, got %d", len(roots))
-	}
-
-	root := roots[0]
-	if root.Name != "MyComp" {
-		t.Errorf("expected root name MyComp, got %s", root.Name)
-	}
-
-	propsMap, ok := root.Props.(map[string]any)
-	if !ok {
-		t.Fatalf("expected props to be map[string]any, got %T", root.Props)
-	}
-	if propsMap["Val"] != "test-vdom" {
-		t.Errorf("expected prop Val to be 'test-vdom', got %v", propsMap["Val"])
-	}
-
-	if len(root.State) != 1 {
-		t.Errorf("expected 1 state hook, got %d", len(root.State))
-	} else {
-		stateVal := root.State[0]
-		if stateVal != "test-vdom" {
-			t.Errorf("expected state hook value to be 'test-vdom', got %v", stateVal)
-		}
-	}
-
-	if len(root.Hooks) != 1 {
-		t.Errorf("expected 1 typed hook, got %d", len(root.Hooks))
-	} else if root.Hooks[0].Kind != "State" || root.Hooks[0].Index != 0 || root.Hooks[0].Value != "test-vdom" {
-		t.Errorf("unexpected hook snapshot: %+v", root.Hooks[0])
-	}
-
-	if root.DeclFile == "" {
-		t.Errorf("expected DeclFile to be populated")
-	}
-	if root.DeclLine == 0 {
-		t.Errorf("expected DeclLine to be non-zero")
-	}
-	if root.InstFile == "" {
-		t.Errorf("expected InstFile to be populated")
-	}
-	if root.InstLine == 0 {
-		t.Errorf("expected InstLine to be non-zero")
-	}
-
-	if len(root.Children) != 1 {
-		t.Fatalf("expected 1 child, got %d", len(root.Children))
-	}
-
-	child := root.Children[0]
-	if child.Name != "box" {
-		t.Errorf("expected child name box, got %s", child.Name)
-	}
-	if child.DomID != "child-box" {
-		t.Errorf("expected child DomID child-box, got %s", child.DomID)
-	}
-}
-
-// --- kitex.InspectDeepEqual tests -----------------------------------------------------
-
-// --- Automatic memoization integration tests ----------------------------------
-
-// --- UseMemo hook tests -------------------------------------------------------
-
-// TestUseMemoCallsFactoryOnFirstRender ensures factory is called on the initial render.
-func TestUseMemoCallsFactoryOnFirstRender(t *testing.T) {
-	doc := dom.NewDocument()
-	callCount := 0
-
-	myComp := kitex.FC("MemoComp", func(props kitex.NoProps) kitex.Node {
-		val := kitex.UseMemo(func() int {
-			callCount++
-			return 42
-		})
-		_ = val
-		return tui.Box(tui.BoxProps{})
-	})
-
-	node := myComp()
-	_ = tui.Instantiate(node, doc)
-
-	if callCount != 1 {
-		t.Errorf("expected factory to be called once on first render, got %d", callCount)
-	}
-}
-
-// TestUseMemoReturnsCachedValueWhenDepsUnchanged verifies factory is NOT called again
-// when deps are the same between renders.
-func TestUseMemoReturnsCachedValueWhenDepsUnchanged(t *testing.T) {
-	doc := dom.NewDocument()
-	callCount := 0
-	var lastVal int
-
-	type P struct{ Dep int }
-
-	myComp := kitex.FC("MemoComp", func(props P) kitex.Node {
-		val := kitex.UseMemo(func() int {
-			callCount++
-			return props.Dep * 10
-		}, props.Dep)
-		lastVal = val
-		return tui.Box(tui.BoxProps{})
-	})
-
-	// Initial render: dep=5
-	node1 := myComp.Props(P{Dep: 5})
-	realNode := instOne(node1, doc)
-	if callCount != 1 || lastVal != 50 {
-		t.Fatalf("initial render: callCount=%d lastVal=%d, want 1 / 50", callCount, lastVal)
-	}
-
-	// Re-render with same dep → factory should NOT be called.
-	node2 := myComp.Props(P{Dep: 5})
-	upd(node2, realNode, node1)
-	if callCount != 1 {
-		t.Errorf("same deps: factory should not be called again, got callCount=%d", callCount)
-	}
-	if lastVal != 50 {
-		t.Errorf("expected cached value 50, got %d", lastVal)
-	}
-
-	// Re-render with changed dep → factory MUST be called.
-	node3 := myComp.Props(P{Dep: 7})
-	upd(node3, realNode, node2)
-	if callCount != 2 {
-		t.Errorf("changed deps: factory should be called, got callCount=%d", callCount)
-	}
-	if lastVal != 70 {
-		t.Errorf("expected new value 70, got %d", lastVal)
-	}
-}
-
-// TestUseMemoMultipleDeps verifies that all deps are checked; changing any one triggers re-eval.
-func TestUseMemoMultipleDeps(t *testing.T) {
-	doc := dom.NewDocument()
-	callCount := 0
-
-	type P struct {
-		A int
-		B string
-	}
-
-	myComp := kitex.FC("MultiDep", func(props P) kitex.Node {
-		_ = kitex.UseMemo(func() string {
-			callCount++
-			return "computed"
-		}, props.A, props.B)
-		return tui.Box(tui.BoxProps{})
-	})
-
-	node1 := myComp.Props(P{A: 1, B: "x"})
-	realNode := instOne(node1, doc)
-	if callCount != 1 {
-		t.Fatalf("initial: callCount=%d, want 1", callCount)
-	}
-
-	// Same deps → no re-eval.
-	node2 := myComp.Props(P{A: 1, B: "x"})
-	upd(node2, realNode, node1)
-	if callCount != 1 {
-		t.Errorf("same deps: callCount=%d, want 1", callCount)
-	}
-
-	// Changing B only → re-eval.
-	node3 := myComp.Props(P{A: 1, B: "y"})
-	upd(node3, realNode, node2)
-	if callCount != 2 {
-		t.Errorf("changed B: callCount=%d, want 2", callCount)
-	}
-}
-
-// TestUseMemoEmptyDeps verifies that an empty dep slice never re-triggers the factory
-// (equivalent to "run once" semantics).
-func TestUseMemoEmptyDeps(t *testing.T) {
-	doc := dom.NewDocument()
-	callCount := 0
-
-	myComp := kitex.FC("EmptyDeps", func(props kitex.NoProps) kitex.Node {
-		_ = kitex.UseMemo(func() int {
-			callCount++
-			return 99
-		})
-		return tui.Box(tui.BoxProps{})
-	})
-
-	node1 := myComp()
-	realNode := instOne(node1, doc)
-	if callCount != 1 {
-		t.Fatalf("initial: callCount=%d, want 1", callCount)
-	}
-
-	node2 := myComp()
-	upd(node2, realNode, node1)
-	node3 := myComp()
-	upd(node3, realNode, node2)
-	if callCount != 1 {
-		t.Errorf("empty deps: factory should run only once, got callCount=%d", callCount)
-	}
-}
-
-// TestUseMemoOutsideRenderPanics verifies that UseMemo panics when called outside a render cycle.
-func TestUseMemoOutsideRenderPanics(t *testing.T) {
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected UseMemo to panic when called outside a component render phase")
-		}
-	}()
-	kitex.UseMemo(func() int { return 0 })
-}
-
-// BenchmarkVDOMConstruction measures the performance of constructing a standard VDOM tree.
 func BenchmarkVDOMConstruction(b *testing.B) {
 	kitex.EnableDevMode = false
 
@@ -867,145 +592,8 @@ func BenchmarkVDOMConstruction(b *testing.B) {
 	}
 }
 
-// BenchmarkComponentInstantiation measures functional component rendering and instantiation overhead.
-func BenchmarkComponentInstantiation(b *testing.B) {
-	kitex.EnableDevMode = false
-	doc := dom.NewDocument()
-
-	type MyButtonProps struct {
-		Label string
-	}
-
-	myButton := kitex.FC("MyButton", func(props MyButtonProps) kitex.Node {
-		return tui.Button(tui.ButtonProps{
-			Class: "fancy-btn",
-		}, kitex.Text(props.Label))
-	})
-
-	for b.Loop() {
-		compNode := myButton.Props(MyButtonProps{Label: "click me"})
-		_ = tui.Instantiate(compNode, doc)
-	}
-}
-
-// BenchmarkComponentHooks measures the performance of rendering a component that uses UseState hooks.
-func BenchmarkComponentHooks(b *testing.B) {
-	doc := dom.NewDocument()
-
-	myCounter := kitex.FC("Counter", func(props kitex.NoProps) kitex.Node {
-		getVal1, setVal1 := kitex.UseState(0)
-		getVal2, setVal2 := kitex.UseState("hello")
-
-		if getVal1() == 0 {
-			setVal1(1)
-		}
-		if getVal2() == "hello" {
-			setVal2("world")
-		}
-
-		return tui.Box(tui.BoxProps{})
-	})
-
-	for b.Loop() {
-		compNode := myCounter()
-		_ = tui.Instantiate(compNode, doc)
-	}
-}
-
-// BenchmarkComponentUpdate measures the performance of calling Update on a component with hooks.
-func BenchmarkComponentUpdate(b *testing.B) {
-	doc := dom.NewDocument()
-
-	myCounter := kitex.FC("Counter", func(props kitex.NoProps) kitex.Node {
-		getVal, setVal := kitex.UseState(0)
-		if getVal() < 100 {
-			setVal(getVal() + 1)
-		}
-		return tui.Box(tui.BoxProps{})
-	})
-
-	// Initial render
-	node1 := myCounter()
-	realNode := instOne(node1, doc)
-
-	for b.Loop() {
-		node2 := myCounter()
-		upd(node2, realNode, node1)
-		node1 = node2
-	}
-}
-
-// --- Memoization benchmarks ---------------------------------------------------
-
-// buildRichTree creates a component that renders a deeply nested tree with score > 5.
-// This simulates a realistic "complex" component that would benefit from memoization.
-func buildRichTree(label string) kitex.Node {
-	return tui.Box(tui.BoxProps{},
-		tui.Span(tui.SpanProps{}, kitex.Text(label)),
-		tui.Box(tui.BoxProps{},
-			kitex.Text("row1-col1"), kitex.Text("row1-col2"),
-		),
-		tui.Box(tui.BoxProps{},
-			kitex.Text("row2-col1"), kitex.Text("row2-col2"),
-		),
-	)
-}
-
-// BenchmarkMemoizedUpdateChangedProps measures the cost of Update() when props
-// differ and the RenderFn must execute. This is the baseline (no memo saving).
-func BenchmarkMemoizedUpdateChangedProps(b *testing.B) {
-	doc := dom.NewDocument()
-
-	type RichProps struct{ Label string }
-
-	myComp := kitex.FC("RichComp", func(props RichProps) kitex.Node {
-		return buildRichTree(props.Label)
-	})
-
-	node1 := myComp.Props(RichProps{Label: "hello"})
-	realNode := instOne(node1, doc)
-
-	for i := 0; b.Loop(); i++ {
-		// Alternate labels so props always differ, defeating the memo.
-		label := "hello"
-		if i%2 == 0 {
-			label = "world"
-		}
-		node2 := myComp.Props(RichProps{Label: label})
-		upd(node2, realNode, node1)
-		kitex.ReleaseTree(node1)
-		node1 = node2
-	}
-}
-
-// BenchmarkUseMemoHitRate measures how fast UseMemo returns a cached value
-// when deps do not change between renders (the common hot path).
-func BenchmarkUseMemoHitRate(b *testing.B) {
-	doc := dom.NewDocument()
-
-	myComp := kitex.FC("UseMemoComp", func(props kitex.NoProps) kitex.Node {
-		_ = kitex.UseMemo(func() []int {
-			// Simulated "expensive" computation.
-			out := make([]int, 100)
-			for i := range out {
-				out[i] = i * i
-			}
-			return out
-		}, "stable-key")
-		return tui.Box(tui.BoxProps{})
-	})
-
-	node1 := myComp()
-	realNode := instOne(node1, doc)
-
-	for b.Loop() {
-		node2 := myComp()
-		upd(node2, realNode, node1)
-		node1 = node2
-	}
-}
-
 func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
+	scheduler := kitextest.InstallScheduler(t)
 	doc := dom.NewDocument()
 	fm := focus.NewManager(doc, event.NewDispatcher())
 	doc.SetFocusHandle(fm)
@@ -1025,7 +613,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	container := doc.CreateElement("container", nil)
 	doc.AppendChild(container)
 	tui.Render(App(), container)
-	testScheduler.flushMacrotasks()
+	scheduler.Flush()
 
 	realInp := container.FirstChild().(*element.InputElement)
 
@@ -1038,7 +626,7 @@ func TestInput_ProgrammaticClearFocusReconciliation(t *testing.T) {
 	// Change state value to empty (clear programmatically) and re-render
 	state.value = ""
 	tui.Render(App(), container)
-	testScheduler.flushMacrotasks()
+	scheduler.Flush()
 
 	// Verify it remains focused
 	if fm.Current() != realInp {
@@ -1056,7 +644,7 @@ func TestVDOMAttributes(t *testing.T) {
 			"name": "submit-btn",
 		},
 	})
-	realNode := instOne(boxNode, doc)
+	realNode := instantiateElement(boxNode, doc)
 	if realNode == nil {
 		t.Fatal("expected real DOM node")
 	}
@@ -1082,7 +670,7 @@ func TestVDOMAttributes(t *testing.T) {
 			"value": "go",
 		},
 	})
-	upd(newBoxNode, realNode, boxNode)
+	updateElement(newBoxNode, realNode, boxNode)
 
 	// 'type' should be updated to 'submit'
 	val, ok = el.Attribute("type")
@@ -1111,7 +699,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	inpNode := tui.Input(inpProps)
-	realInp := instOne(inpNode, doc).(*element.InputElement)
+	realInp := instantiateElement(inpNode, doc).(*element.InputElement)
 
 	// Set selection/cursor position in the middle
 	realInp.SetSelectionRange(2, 2)
@@ -1126,7 +714,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	newInpNode := tui.Input(newInpProps)
-	upd(newInpNode, realInp, inpNode)
+	updateElement(newInpNode, realInp, inpNode)
 
 	// Cursor position should be preserved (not reset to 5)
 	start, end = realInp.SelectionRange()
@@ -1140,7 +728,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	txaNode := tui.TextArea(txaProps)
-	realTxa := instOne(txaNode, doc).(*element.TextAreaElement)
+	realTxa := instantiateElement(txaNode, doc).(*element.TextAreaElement)
 
 	// Set selection/cursor position in the middle
 	realTxa.SetSelectionRange(2, 2)
@@ -1155,7 +743,7 @@ func TestInputAndTextAreaCursorPreservation(t *testing.T) {
 		Value: "hello",
 	}
 	newTxaNode := tui.TextArea(newTxaProps)
-	upd(newTxaNode, realTxa, txaNode)
+	updateElement(newTxaNode, realTxa, txaNode)
 
 	// Cursor position should be preserved (not reset to 5)
 	start, end = realTxa.SelectionRange()
@@ -1184,7 +772,7 @@ func TestAttributesForwardingOnAllProps(t *testing.T) {
 	}
 
 	for _, n := range nodes {
-		el := instOne(n, doc).(dom.Element)
+		el := instantiateElement(n, doc).(dom.Element)
 		if got, ok := el.Attribute("data-test"); !ok || got != "ok" {
 			t.Errorf("%s dropped data-test attribute: got (%q, %v)", n.TagName(), got, ok)
 		}
@@ -1204,7 +792,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnClick: func(e *event.MouseEvent) { clicks++ },
 			OnPress: func() { presses++ },
 		})
-		btn := instOne(btnNode, doc).(*element.ButtonElement)
+		btn := instantiateElement(btnNode, doc).(*element.ButtonElement)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
 		btn.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyEnter}))
 		if clicks != 2 || presses != 2 {
@@ -1216,7 +804,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnClick: nil,
 			OnPress: btnNode.Props().(tui.ButtonProps).OnPress,
 		})
-		upd(btnNode2, btn, btnNode)
+		updateElement(btnNode2, btn, btnNode)
 		btn.DispatchEvent(event.NewMouseEvent(event.EventClick, geom.Point{}, event.ButtonLeft, 0))
 		if clicks != 2 || presses != 3 {
 			t.Fatalf("expected clicks=2 presses=3 after removing OnClick, got clicks=%d presses=%d", clicks, presses)
@@ -1231,7 +819,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnValueChange: func(v string) { vals = append(vals, v) },
 			OnInput:       func(e *event.InputEvent) { inputs = append(inputs, e.Value) },
 		})
-		inp := instOne(inpNode, doc).(*element.InputElement)
+		inp := instantiateElement(inpNode, doc).(*element.InputElement)
 		inp.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'b', Text: "b"}))
 		if len(vals) != 1 || vals[0] != "ab" {
 			t.Fatalf("expected OnValueChange [\"ab\"], got %v", vals)
@@ -1249,7 +837,7 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			OnValueChange: func(v string) { vals = append(vals, v) },
 			OnInput:       func(e *event.InputEvent) { inputs = append(inputs, e.Value) },
 		})
-		txa := instOne(txaNode, doc).(*element.TextAreaElement)
+		txa := instantiateElement(txaNode, doc).(*element.TextAreaElement)
 		txa.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'y', Text: "y"}))
 		if len(vals) != 1 || vals[0] != "xy" {
 			t.Fatalf("expected OnValueChange [\"xy\"], got %v", vals)
@@ -1265,284 +853,12 @@ func TestControlledPropParity_AndTypedEvents(t *testing.T) {
 			Checked:         false,
 			OnCheckedChange: func(checked bool) { states = append(states, checked) },
 		})
-		cb := instOne(cbNode, doc).(*element.CheckboxElement)
+		cb := instantiateElement(cbNode, doc).(*element.CheckboxElement)
 		cb.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: ' '}))
 		if len(states) != 1 || states[0] != true {
 			t.Fatalf("expected OnCheckedChange [true], got %v", states)
 		}
 	})
-}
-
-func TestComponentAndContainerAPI(t *testing.T) {
-	doc := dom.NewDocument()
-
-	t.Run("Component zero-props and explicit props", func(t *testing.T) {
-		type LabelProps struct {
-			Text string
-		}
-		Label := kitex.FC("Label", func(p LabelProps) kitex.Node {
-			if p.Text == "" {
-				return kitex.Text("default")
-			}
-			return kitex.Text(p.Text)
-		})
-
-		elZero := instOne(Label(), doc).(*element.TextElement)
-		if elZero.Data() != "default" {
-			t.Fatalf("Label() = %q, want %q", elZero.Data(), "default")
-		}
-
-		elExplicit := instOne(Label.Props(LabelProps{Text: "custom"}), doc).(*element.TextElement)
-		if elExplicit.Data() != "custom" {
-			t.Fatalf("Label.Props(...) = %q, want %q", elExplicit.Data(), "custom")
-		}
-	})
-
-	t.Run("Container zero-props and explicit props", func(t *testing.T) {
-		type PanelProps struct {
-			ID string
-		}
-		Panel := kitex.FCC("Panel", func(p PanelProps, children ...kitex.Node) kitex.Node {
-			id := p.ID
-			if id == "" {
-				id = "default-panel"
-			}
-			return tui.Box(tui.BoxProps{ID: id}, children...)
-		})
-
-		countChildren := func(el dom.Element) int {
-			n := 0
-			for range el.ChildNodes() {
-				n++
-			}
-			return n
-		}
-
-		elZero := instOne(Panel(kitex.Text("a"), kitex.Text("b")), doc).(*element.BoxElement)
-		if elZero.ID() != "default-panel" || countChildren(elZero) != 2 {
-			t.Fatalf("Panel(...) got id=%q children=%d", elZero.ID(), countChildren(elZero))
-		}
-
-		elExplicit := instOne(Panel.Props(PanelProps{ID: "custom-panel"}, kitex.Text("x")), doc).(*element.BoxElement)
-		if elExplicit.ID() != "custom-panel" || countChildren(elExplicit) != 1 {
-			t.Fatalf("Panel.Props(...) got id=%q children=%d", elExplicit.ID(), countChildren(elExplicit))
-		}
-	})
-
-	t.Run("Nil receiver guards", func(t *testing.T) {
-		var nilComp kitex.Component[int]
-		if n := nilComp.Props(42); n == nil || n.TagName() != "#empty" {
-			t.Fatalf("nilComp.Props() = %v, want Empty()", n)
-		}
-
-		var nilCont kitex.Container[int]
-		if n := nilCont.Props(42, kitex.Text("x")); n == nil || n.TagName() != "#empty" {
-			t.Fatalf("nilCont.Props() = %v, want Empty()", n)
-		}
-	})
-}
-
-func TestDevToolsSourceLines_FC_And_FCC(t *testing.T) {
-	kitex.EnableDevMode = true
-	defer func() { kitex.EnableDevMode = false }()
-
-	type P struct{ V string }
-	_, _, expectedFCDeclLine, _ := runtime.Caller(0)
-	Comp := kitex.FC("LineComp", func(p P) kitex.Node {
-		return kitex.Text(p.V)
-	})
-	_, _, expectedFCCDeclLine, _ := runtime.Caller(0)
-	Cont := kitex.FCC("LineCont", func(p P, children ...kitex.Node) kitex.Node {
-		return tui.Box(tui.BoxProps{ID: p.V}, children...)
-	})
-
-	_, _, expectedCompCallLine, _ := runtime.Caller(0)
-	n1 := Comp()
-	_, _, expectedCompPropsLine, _ := runtime.Caller(0)
-	n2 := Comp.Props(P{V: "hi"})
-	_, _, expectedContCallLine, _ := runtime.Caller(0)
-	n3 := Cont(kitex.Text("c1"))
-	_, _, expectedContPropsLine, _ := runtime.Caller(0)
-	n4 := Cont.Props(P{V: "id"}, kitex.Text("c2"))
-	_, _, expectedBoxStyleLine, _ := runtime.Caller(0)
-	n5 := tui.Box.Style(style.S().Bold(true), kitex.Text("styled"))
-	_, _, expectedInputStyleLine, _ := runtime.Caller(0)
-	n6 := tui.Input.Style(style.S().Padding(0, 1))
-
-	cases := []struct {
-		name          string
-		node          kitex.Node
-		checkDeclLine bool
-		declLine      int
-		instLine      int
-	}{
-		{"Comp()", n1, true, expectedFCDeclLine + 1, expectedCompCallLine + 1},
-		{"Comp.Props()", n2, true, expectedFCDeclLine + 1, expectedCompPropsLine + 1},
-		{"Cont()", n3, true, expectedFCCDeclLine + 1, expectedContCallLine + 1},
-		{"Cont.Props()", n4, true, expectedFCCDeclLine + 1, expectedContPropsLine + 1},
-		{"Box.Style()", n5, false, 0, expectedBoxStyleLine + 1},
-		{"Input.Style()", n6, false, 0, expectedInputStyleLine + 1},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			st := tc.node
-			declFile, declLine, instFile, instLine := kitex.SourceOf(st)
-			if declFile == "" || instFile == "" {
-				t.Fatalf("expected non-empty files, got decl=%q inst=%q", declFile, instFile)
-			}
-			if tc.checkDeclLine && declLine != tc.declLine {
-				t.Errorf("declLine = %d, want %d", declLine, tc.declLine)
-			}
-			if instLine != tc.instLine {
-				t.Errorf("instLine = %d, want %d", instLine, tc.instLine)
-			}
-		})
-	}
-}
-
-func TestZeroReflectionKeyExtraction(t *testing.T) {
-	t.Run("Direct Key field", func(t *testing.T) {
-		type P struct {
-			Pad int
-			Key string
-		}
-		comp := kitex.FC("DirectKey", func(p P) kitex.Node { return kitex.Text(p.Key) })
-		if got := comp.Props(P{Pad: 1, Key: "k-direct"}).Key(); got != "k-direct" {
-			t.Fatalf("Key() = %q, want %q", got, "k-direct")
-		}
-	})
-
-	t.Run("Embedded ElementProps Key", func(t *testing.T) {
-		type P struct {
-			Pad int
-			tui.ElementProps
-		}
-		comp := kitex.FC("EmbeddedKey", func(p P) kitex.Node { return kitex.Text(p.Key) })
-		if got := comp.Props(P{Pad: 1, ElementProps: tui.ElementProps{Key: "k-embed"}}).Key(); got != "k-embed" {
-			t.Fatalf("Key() = %q, want %q", got, "k-embed")
-		}
-	})
-
-	t.Run("Nested ElementProps field", func(t *testing.T) {
-		type P struct {
-			Pad          int
-			ElementProps tui.ElementProps
-		}
-		comp := kitex.FC("NestedKey", func(p P) kitex.Node { return kitex.Text(p.ElementProps.Key) })
-		if got := comp.Props(P{Pad: 1, ElementProps: tui.ElementProps{Key: "k-nested"}}).Key(); got != "k-nested" {
-			t.Fatalf("Key() = %q, want %q", got, "k-nested")
-		}
-	})
-
-	t.Run("Pointer struct props", func(t *testing.T) {
-		type P struct {
-			Key string
-		}
-		comp := kitex.FC("PtrKey", func(p *P) kitex.Node { return tui.Box(tui.BoxProps{}) })
-		if got := comp.Props(nil).Key(); got != "" {
-			t.Fatalf("nil ptr Key() = %q, want empty", got)
-		}
-		if got := comp.Props(&P{Key: "k-ptr"}).Key(); got != "k-ptr" {
-			t.Fatalf("ptr Key() = %q, want %q", got, "k-ptr")
-		}
-	})
-
-	t.Run("No Key field", func(t *testing.T) {
-		comp := kitex.FC("NoKey", func(_ kitex.NoProps) kitex.Node { return tui.Box(tui.BoxProps{}) })
-		if got := comp().Key(); got != "" {
-			t.Fatalf("NoProps Key() = %q, want empty", got)
-		}
-	})
-}
-
-func TestFCC_PassedChildrenBypassMemoWhenPropsUnchanged(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
-	doc.AppendChild(container)
-	defer tui.Render(nil, container)
-
-	type CardProps struct {
-		Title string
-	}
-
-	renderCount := 0
-	Card := kitex.FCC("Card", func(p CardProps, children ...kitex.Node) kitex.Node {
-		renderCount++
-		// Make subtree score > kitex.InspectMemoThreshold so shouldMemo activates.
-		return tui.Box(tui.BoxProps{ID: "card"},
-			kitex.Text(p.Title),
-			kitex.Text("1"), kitex.Text("2"), kitex.Text("3"), kitex.Text("4"), kitex.Text("5"),
-			tui.Box(tui.BoxProps{ID: "body"}, children...),
-		)
-	})
-
-	tui.Render(Card.Props(CardProps{Title: "Header"}, kitex.Text("first")), container)
-	if renderCount != 1 {
-		t.Fatalf("expected 1 initial render, got %d", renderCount)
-	}
-	body := doc.GetElementByID("body")
-	if body == nil || body.FirstChild().TextContent() != "first" {
-		t.Fatalf("expected initial child text 'first'")
-	}
-
-	// Props are identical, but PassedChildren changed -> must NOT skip render!
-	tui.Render(Card.Props(CardProps{Title: "Header"}, kitex.Text("second")), container)
-	if renderCount != 2 {
-		t.Fatalf("expected renderCount=2 when PassedChildren exist and props unchanged, got %d", renderCount)
-	}
-	body = doc.GetElementByID("body")
-	if body == nil || body.FirstChild().TextContent() != "second" {
-		t.Fatalf("expected updated child text 'second', got %q", body.FirstChild().TextContent())
-	}
-}
-
-func BenchmarkFC_NoProps(b *testing.B) {
-	kitex.EnableDevMode = false
-	comp := kitex.FC("NoPropsComp", func(_ kitex.NoProps) kitex.Node {
-		return tui.Box(tui.BoxProps{ID: "box"}, kitex.Text("ok"))
-	})
-
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = comp()
-	}
-}
-
-func BenchmarkFC_WithProps(b *testing.B) {
-	kitex.EnableDevMode = false
-	type BenchProps struct {
-		Key   string
-		Label string
-	}
-	comp := kitex.FC("PropsComp", func(p BenchProps) kitex.Node {
-		return tui.Box(tui.BoxProps{ID: p.Label}, kitex.Text(p.Label))
-	})
-
-	p := BenchProps{Key: "k1", Label: "hello"}
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = comp.Props(p)
-	}
-}
-
-func BenchmarkFCC_WithPropsAndChildren(b *testing.B) {
-	kitex.EnableDevMode = false
-	type BenchProps struct {
-		Key   string
-		Title string
-	}
-	comp := kitex.FCC("ContainerComp", func(p BenchProps, children ...kitex.Node) kitex.Node {
-		return tui.Box(tui.BoxProps{ID: p.Title}, children...)
-	})
-
-	p := BenchProps{Key: "k1", Title: "title"}
-	c1 := kitex.Text("one")
-	c2 := kitex.Text("two")
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = comp.Props(p, c1, c2)
-	}
 }
 
 func BenchmarkBox_Props(b *testing.B) {
@@ -1661,7 +977,42 @@ func matchingComponents(name string) []*kitex.VDOMSnapshot {
 	}
 	return out
 }
+
 func hasComponent(name string) bool { return len(matchingComponents(name)) > 0 }
-func sameFunction[F ~func(T), T any](a, b F) bool {
-	return *(*unsafe.Pointer)(unsafe.Pointer(&a)) == *(*unsafe.Pointer)(unsafe.Pointer(&b))
+
+func TestStyleSourceLines(t *testing.T) {
+	kitex.EnableDevMode = true
+	defer func() { kitex.EnableDevMode = false }()
+	_, _, expectedBoxStyleLine, _ := runtime.Caller(0)
+	n5 := tui.Box.Style(style.S().Bold(true), kitex.Text("styled"))
+	_, _, expectedInputStyleLine, _ := runtime.Caller(0)
+	n6 := tui.Input.Style(style.S().Padding(0, 1))
+
+	cases := []struct {
+		name          string
+		node          kitex.Node
+		checkDeclLine bool
+		declLine      int
+		instLine      int
+	}{
+
+		{"Box.Style()", n5, false, 0, expectedBoxStyleLine + 1},
+		{"Input.Style()", n6, false, 0, expectedInputStyleLine + 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := tc.node
+			declFile, declLine, instFile, instLine := kitex.SourceOf(st)
+			if declFile == "" || instFile == "" {
+				t.Fatalf("expected non-empty files, got decl=%q inst=%q", declFile, instFile)
+			}
+			if tc.checkDeclLine && declLine != tc.declLine {
+				t.Errorf("declLine = %d, want %d", declLine, tc.declLine)
+			}
+			if instLine != tc.instLine {
+				t.Errorf("instLine = %d, want %d", instLine, tc.instLine)
+			}
+		})
+	}
 }

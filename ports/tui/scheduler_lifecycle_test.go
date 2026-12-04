@@ -1,8 +1,7 @@
-package reactive_test
+package tui_test
 
 import (
 	"context"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,52 +66,6 @@ func TestRender_UnmountDoesNotClobberNewerEngineScheduler(t *testing.T) {
 	e2.Stop()
 	if kitex.CurrentScheduler() != nil {
 		t.Fatal("expected internalScheduler to be nil after e2.Stop()")
-	}
-}
-
-func TestUseAsyncEffect_SchedulerStopCancelsAndDrains(t *testing.T) {
-	prevSched := kitex.CurrentScheduler()
-	defer kitex.SetScheduler(prevSched)
-
-	b := mock.New(80, 24)
-	e := engine.New(b, engine.Options{NumWorkers: 2})
-	c := element.NewBox(e.Document())
-	e.Mount(c)
-
-	started := make(chan struct{})
-	cancelled := make(chan struct{})
-	var exited atomic.Bool
-
-	comp := kitex.FC("AsyncStopComp", func(_ kitex.NoProps) kitex.Node {
-		kitex.UseAsyncEffect(func(ctx context.Context) {
-			close(started)
-			<-ctx.Done()
-			time.Sleep(5 * time.Millisecond)
-			exited.Store(true)
-			close(cancelled)
-		})
-		return tui.Box(tui.BoxProps{})
-	})
-
-	tui.Render(comp(), c)
-	e.Frame()
-
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("expected UseAsyncEffect to start via scheduler.Spawn")
-	}
-
-	// Stop engine BEFORE unmounting component.
-	e.Stop()
-
-	select {
-	case <-cancelled:
-	default:
-		t.Fatal("expected e.Stop() to cancel UseAsyncEffect context and drain before returning")
-	}
-	if !exited.Load() {
-		t.Fatal("expected UseAsyncEffect goroutine to finish before e.Stop() returned")
 	}
 }
 

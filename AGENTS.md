@@ -166,7 +166,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Browser canvas backend, dirty-cell renderer and input** | `ports/tui/backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `ports/tui/backend/wasm/`) |
 | **UV terminal backend, custom session streams and PTY resize hooks** | `ports/tui/backend/uv/backend.go`, `ports/tui/backend/uv/console.go`, `ports/tui/backend/uv/console_unix.go`, `ports/tui/backend/uv/console_other.go`, `ports/tui/backend/uv/caps.go` |
 | **Mock backend (for tests)** | `ports/tui/backend/mock/mock.go` |
-| **Form control labels and activation** | `ports/tui/element/label.go`, `ports/tui/element/label_test.go`, `tests/reactive/label_test.go` |
+| **Form control labels and activation** | `ports/tui/element/label.go`, `ports/tui/element/label_test.go`, `ports/tui/label_test.go` |
 | **Element base & fluent API** | `ports/tui/element/element.go` |
 | **Shared text-control mechanics** | `ports/tui/element/text_control.go` (ADR-013) |
 | **`<input>` element** | `ports/tui/element/input.go` |
@@ -187,8 +187,8 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Headless test environment, text queries & screen assertions** | `ports/tui/tuitest/testenv.go`, `ports/tui/tuitest/queries.go`, `ports/tui/tuitest/assertions.go`, `ports/tui/tuitest/screen_assertions.go` |
 | **Kitex component test harness (`kitextest.Render`)** | `ports/tui/tuitest/components.go`, `kitex/kitextest/host.go` |
 | **Kitex DevTools mini-plugin (`kitexdt`)** | `kitex/kitexdt/bridge.go`, `kitex/kitexdt/plugin.js`, `kitex/devtools.go` |
-| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `ports/tui/host.go`, `kitex/reconciler.go`, `tests/reactive/root_test.go` |
-| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `tests/reactive/error_boundary_test.go` |
+| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `ports/tui/host.go`, `kitex/reconciler.go`, `kitex/root_test.go`, `ports/tui/root_test.go` |
+| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `kitex/error_boundary_test.go`, `ports/tui/error_boundary_test.go` |
 | **VDOM primitive wrappers & API** | `kitex/node.go`, `ports/tui/elements.go`, `ports/tui/props_gen.go`, `ports/tui/internal/genprops/main.go`, `kitex/component.go`, `ports/tui/listeners.go`, `ports/tui/form.go` |
 | **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `kitex/hooks.go`, `ports/tui/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `kitex/context.go`, `kitex/provider.go` |
@@ -212,7 +212,7 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
 | **OS-native multi-MIME clipboard provider** | `x/clipboard/clipboard.go` |
 | **Story registry, controls and terminal viewer** | `x/stage/registry.go`, `x/stage/context.go`, `ports/tui/stage/ui.go`, `ports/tui/stage/stage.go` |
-| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `tests/reactive/`, `tests/form/`, `tests/flight/` |
+| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `ports/tui/elements_integration_test.go`, `ports/tui/props_integration_test.go`, `ports/tui/form_integration_test.go`, `x/flight/stack_test.go` |
 | **Full TUI frame allocation benchmark** | `ports/tui/engine_bench_test.go` |
 
 ## 📋 Task Workflow

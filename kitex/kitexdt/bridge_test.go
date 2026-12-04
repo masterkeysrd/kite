@@ -7,45 +7,33 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
 func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
-	b := mock.New(80, 24)
-	eng := tui.New(b)
-	defer eng.Stop()
-
 	type counterProps struct {
 		Initial int
 	}
 
+	box := kitex.NewHostElement("box",
+		func(kitex.Host) kitex.HostNode { return &kitextest.MemoryNode{NodeID: "counter-box"} },
+		func(kitex.HostNode, *kitex.NoProps, *kitex.NoProps) {},
+	)
 	Counter := kitex.FC("Counter", func(p counterProps) kitex.Node {
 		count, _ := kitex.UseState(p.Initial)
-		boxRef := kitex.UseRef[dom.Element](nil)
+		kitex.UseRef[*kitextest.MemoryNode](nil)
 		kitex.UseEffect(func() {}, count())
 
-		return tui.Box(tui.BoxProps{
-			ID:  "counter-box",
-			Ref: boxRef,
-		}, kitex.Text("count"))
+		return box(kitex.NoProps{}, kitex.Text("count"))
 	})
 
-	container := element.Box()
-	eng.Document().AppendChild(container)
-
-	tui.Render(Counter.Props(counterProps{Initial: 42}), container)
-	defer tui.Render(nil, container)
-
-	eng.Frame()
-
-	insp := inspector.New(eng)
+	kitextest.Render(t, Counter.Props(counterProps{Initial: 42}))
+	target := &inspectionTarget{}
+	insp := inspector.New(target)
 	kitexdt.Register(insp)
 
 	ext := insp.GetExtension("kitex")
@@ -105,26 +93,18 @@ func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
 		t.Errorf("expected non-empty DeclFile/DeclLine, got %q:%d", root.DeclFile, root.DeclLine)
 	}
 
-	if len(root.Children) != 1 || root.Children[0].Name != "box" {
-		t.Errorf("expected child 'box', got %+v", root.Children)
-	}
-	if root.Children[0].DomID != "counter-box" {
-		t.Errorf("expected child DomID 'counter-box', got %q", root.Children[0].DomID)
+	if len(root.Children) != 1 || root.Children[0].Name != "box" || root.Children[0].DomID != "counter-box" {
+		t.Errorf("expected child 'box' with ID counter-box, got %+v", root.Children)
 	}
 
 	// Verify GET /extensions/kitex/plugin.js serves plugin.js with 200 OK.
-	srv := devtools.NewDevToolsServer(eng, insp)
+	srv := devtools.NewDevToolsServer(target, insp)
 	mux := http.NewServeMux()
 	srv.SetupRoutes(mux)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/extensions/kitex/plugin.js")
-	if err != nil {
-		t.Fatalf("GET /extensions/kitex/plugin.js failed: %v", err)
-	}
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/extensions/kitex/plugin.js", nil))
+	resp := recorder.Result()
 	defer resp.Body.Close()
-
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.StatusCode)
 	}
@@ -144,3 +124,19 @@ func TestKitexDT_MiniPluginAndTypedHooks(t *testing.T) {
 		t.Errorf("expected plugin.js to define Sidebar and Details")
 	}
 }
+
+type inspectionTarget struct{}
+
+var _ inspector.Target = (*inspectionTarget)(nil)
+
+func (*inspectionTarget) InspectionSnapshot() *inspector.InspectorPayload {
+	return new(inspector.InspectorPayload)
+}
+func (*inspectionTarget) DebugXRay() bool              { return false }
+func (*inspectionTarget) SetDebugXRay(bool)            {}
+func (*inspectionTarget) OnStop(func())                {}
+func (*inspectionTarget) OnFrameRendered(func())       {}
+func (*inspectionTarget) PostMacro(f func())           { f() }
+func (*inspectionTarget) RequestFrame()                {}
+func (*inspectionTarget) StartProfiling()              {}
+func (*inspectionTarget) WriteProfile(io.Writer) error { return nil }

@@ -3,19 +3,14 @@ package kitesdt_test
 import (
 	"encoding/json"
 	"fmt"
-	"io"
+	"github.com/masterkeysrd/kite/devtools/inspector"
+	"github.com/masterkeysrd/kite/x/internal/inspectortest"
+	"github.com/masterkeysrd/kite/x/kites"
+	"github.com/masterkeysrd/kite/x/kites/kitesdt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/x/kites"
-	"github.com/masterkeysrd/kite/x/kites/kitesdt"
 )
 
 type CounterState struct {
@@ -44,10 +39,6 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	kitesdt.ResetRegistry()
 	defer kitesdt.ResetRegistry()
 
-	b := mock.New(80, 24)
-	eng := tui.New(b)
-	defer eng.Stop()
-
 	initial := CounterState{
 		Count:    0,
 		Label:    "init",
@@ -70,7 +61,7 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 	increment("step-2")
 	store.Update(kites.Bind((*CounterState).Increment, "step-3"))
 
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	kitesdt.Register(insp)
 
 	ext := insp.GetExtension("kites")
@@ -167,31 +158,17 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Fatalf("json.Marshal(payload) failed: %v", err)
 	}
 
-	// Start DevTools HTTP server for plugin.js and action endpoint tests.
-	srv := devtools.NewDevToolsServer(eng, insp)
-	mux := http.NewServeMux()
-	srv.SetupRoutes(mux)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
+	mux := inspectortest.Routes(insp)
 
-	// 1. Verify GET /extensions/kites/plugin.js returns 200 OK.
-	resp, err := http.Get(ts.URL + "/extensions/kites/plugin.js")
-	if err != nil {
-		t.Fatalf("GET /extensions/kites/plugin.js failed: %v", err)
-	}
-	defer resp.Body.Close()
+	resp := inspectortest.Request(mux, http.MethodGet, "/extensions/kites/plugin.js", nil)
 
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", resp.StatusCode)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", resp.Code)
 	}
-	if ct := resp.Header.Get("Content-Type"); ct != "application/javascript; charset=utf-8" {
+	if ct := resp.Header().Get("Content-Type"); ct != "application/javascript; charset=utf-8" {
 		t.Errorf("expected Content-Type 'application/javascript; charset=utf-8', got %q", ct)
 	}
-	bodyBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("failed reading plugin.js response body: %v", err)
-	}
-	body := string(bodyBytes)
+	body := resp.Body.String()
 	for _, want := range []string{
 		"registerPlugin",
 		"Sidebar",
@@ -210,15 +187,10 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		}
 	}
 
-	// 2. Verify POST /extensions/kites/action "revert" time-travels to snapshot #1.
 	revertBody := fmt.Sprintf(`{"action":"revert","params":{"storeId":%q,"seq":1}}`, snap.ID)
-	revertResp, err := http.Post(ts.URL+"/extensions/kites/action", "application/json", strings.NewReader(revertBody))
-	if err != nil {
-		t.Fatalf("POST revert failed: %v", err)
-	}
-	revertResp.Body.Close()
-	if revertResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK for revert, got %d", revertResp.StatusCode)
+	revertResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(revertBody))
+	if revertResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for revert, got %d", revertResp.Code)
 	}
 
 	reverted := store.Get()
@@ -229,15 +201,10 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Error("expected strongly-typed OnChange func to be preserved on revert")
 	}
 
-	// 3. Verify POST /extensions/kites/action "reset" restores initial state.
 	resetBody := fmt.Sprintf(`{"action":"reset","params":{"storeId":%q}}`, snap.ID)
-	resetResp, err := http.Post(ts.URL+"/extensions/kites/action", "application/json", strings.NewReader(resetBody))
-	if err != nil {
-		t.Fatalf("POST reset failed: %v", err)
-	}
-	resetResp.Body.Close()
-	if resetResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK for reset, got %d", resetResp.StatusCode)
+	resetResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(resetBody))
+	if resetResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for reset, got %d", resetResp.Code)
 	}
 
 	resetState := store.Get()
@@ -245,15 +212,10 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Fatalf("expected store reset to initial state, got %+v", resetState)
 	}
 
-	// 4. Verify POST /extensions/kites/action "clear_history" clears recorded history.
 	clearBody := fmt.Sprintf(`{"action":"clear_history","params":{"storeId":%q}}`, snap.ID)
-	clearResp, err := http.Post(ts.URL+"/extensions/kites/action", "application/json", strings.NewReader(clearBody))
-	if err != nil {
-		t.Fatalf("POST clear_history failed: %v", err)
-	}
-	clearResp.Body.Close()
-	if clearResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK for clear_history, got %d", clearResp.StatusCode)
+	clearResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(clearBody))
+	if clearResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for clear_history, got %d", clearResp.Code)
 	}
 
 	afterClear := insp.TakeSnapshot().Extensions[0].Payload.([]kites.StoreSnapshot)[0]
@@ -261,7 +223,6 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		t.Errorf("expected history cleared (0 entries), got %d", len(afterClear.History))
 	}
 
-	// 5. Verify invalid action / seq / storeId return 400 Bad Request.
 	for _, tc := range []struct {
 		name string
 		body string
@@ -271,13 +232,9 @@ func TestKitesDT_SnapshotPluginAndActions(t *testing.T) {
 		{"unknown storeId", `{"action":"reset","params":{"storeId":"store-999"}}`},
 		{"unknown seq", fmt.Sprintf(`{"action":"revert","params":{"storeId":%q,"seq":9999}}`, snap.ID)},
 	} {
-		errResp, err := http.Post(ts.URL+"/extensions/kites/action", "application/json", strings.NewReader(tc.body))
-		if err != nil {
-			t.Fatalf("%s POST failed: %v", tc.name, err)
-		}
-		errResp.Body.Close()
-		if errResp.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s: expected 400 Bad Request, got %d", tc.name, errResp.StatusCode)
+		errResp := inspectortest.Request(mux, http.MethodPost, "/extensions/kites/action", strings.NewReader(tc.body))
+		if errResp.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400 Bad Request, got %d", tc.name, errResp.Code)
 		}
 	}
 }
@@ -293,11 +250,7 @@ func TestKitesDT_ActionNamesAndPrevState(t *testing.T) {
 	store.Update(kites.Bind((*BearState).UpdateBears, 10))
 	store.Reset()
 
-	b := mock.New(40, 10)
-	eng := tui.New(b)
-	defer eng.Stop()
-
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	kitesdt.Register(insp)
 
 	snaps := insp.TakeSnapshot().Extensions[0].Payload.([]kites.StoreSnapshot)
@@ -337,11 +290,7 @@ func TestKitesDT_BoundedHistoryAndUntrack(t *testing.T) {
 		s.SetState(i)
 	}
 
-	b := mock.New(40, 10)
-	eng := tui.New(b)
-	defer eng.Stop()
-
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	kitesdt.Register(insp)
 
 	payload := insp.TakeSnapshot()
@@ -379,11 +328,7 @@ func TestKitesDT_ConcurrentUpdatesAndSnapshots(t *testing.T) {
 	s := kites.Create(map[string]int{"n": 0})
 	kitesdt.Track("concurrent", s)
 
-	b := mock.New(40, 10)
-	eng := tui.New(b)
-	defer eng.Stop()
-
-	insp := inspector.New(eng)
+	insp := inspector.New(inspectortest.Target{})
 	kitesdt.Register(insp)
 
 	var wg sync.WaitGroup

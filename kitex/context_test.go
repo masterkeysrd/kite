@@ -1,4 +1,4 @@
-package reactive_test
+package kitex_test
 
 import (
 	"bytes"
@@ -7,9 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
 )
 
 type contextData struct {
@@ -34,18 +32,18 @@ func (r contextRevision) Equal(other any) bool {
 
 func TestContextCompositeUpdates(t *testing.T) {
 	ctx := kitex.CreateContext[any](nil)
-	container := dom.NewDocument().CreateElement("container", nil)
-	defer tui.Render(nil, container)
+	root := newTestRoot(t)
+
 	var seen any
 	renders := 0
 	consumer := kitex.FC("CompositeConsumer", func(kitex.NoProps) kitex.Node {
 		renders++
 		seen = kitex.UseContext(ctx)
-		return tui.Box(tui.BoxProps{}, kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
+		return testBox(kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
 	})
 	render := func(value any, want int) {
 		t.Helper()
-		tui.Render(ctx.Provider(value, consumer()), container)
+		root.Render(ctx.Provider(value, consumer()))
 		if renders != want {
 			t.Fatalf("%T: got %d consumer renders, want %d", value, renders, want)
 		}
@@ -89,24 +87,24 @@ func TestContextPointerIdentity(t *testing.T) {
 	first := &handle{state: 1, callback: func() {}}
 	second := &handle{state: 2, callback: first.callback}
 	ctx := kitex.CreateContext[any](nil)
-	container := dom.NewDocument().CreateElement("container", nil)
-	defer tui.Render(nil, container)
+	root := newTestRoot(t)
+
 	var seen any
 	renders := 0
 	consumer := kitex.FC("HandleConsumer", func(kitex.NoProps) kitex.Node {
 		renders++
 		seen = kitex.UseContext(ctx)
-		return tui.Box(tui.BoxProps{}, kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
+		return testBox(kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
 	})
-	tui.Render(ctx.Provider(first, consumer()), container)
+	root.Render(ctx.Provider(first, consumer()))
 	first.mu.Lock()
 	first.state = 3
 	first.mu.Unlock()
-	tui.Render(ctx.Provider(first, consumer()), container)
+	root.Render(ctx.Provider(first, consumer()))
 	if renders != 1 || seen != first {
 		t.Fatalf("same handle: got %d renders, want 1 with first handle", renders)
 	}
-	tui.Render(ctx.Provider(second, consumer()), container)
+	root.Render(ctx.Provider(second, consumer()))
 	if renders != 2 || seen != second {
 		t.Fatalf("changed handle: got %d renders, want 2 with second handle", renders)
 	}
@@ -114,19 +112,19 @@ func TestContextPointerIdentity(t *testing.T) {
 
 func TestContextUseCallback(t *testing.T) {
 	ctx := kitex.CreateContext[func() int](nil)
-	container := dom.NewDocument().CreateElement("container", nil)
-	defer tui.Render(nil, container)
+	root := newTestRoot(t)
+
 	var seen []int
 	consumer := kitex.FC("CallbackConsumer", func(kitex.NoProps) kitex.Node {
 		seen = append(seen, kitex.UseContext(ctx)())
-		return tui.Box(tui.BoxProps{}, kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
+		return testBox(kitex.Text("a"), kitex.Text("b"), kitex.Text("c"), kitex.Text("d"), kitex.Text("e"))
 	})
 	type props struct{ Value, Tick int }
 	app := kitex.FC("CallbackProvider", func(p props) kitex.Node {
 		return ctx.Provider(kitex.UseCallback(func() int { return p.Value }, p.Value), consumer())
 	})
 	for _, p := range []props{{1, 0}, {1, 1}, {2, 2}} {
-		tui.Render(app.Props(p), container)
+		root.Render(app.Props(p))
 	}
 	if len(seen) != 2 || seen[0] != 1 || seen[1] != 2 {
 		t.Fatalf("consumer rendered with %v", seen)
@@ -134,8 +132,7 @@ func TestContextUseCallback(t *testing.T) {
 }
 
 func TestCreateContext_DefaultValue(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -145,15 +142,14 @@ func TestCreateContext_DefaultValue(t *testing.T) {
 		return kitex.Text(themeVal)
 	})
 
-	tui.Render(Consumer(), container)
+	root.Render(Consumer())
 	if themeVal != "light" {
 		t.Errorf("expected default value 'light', got %s", themeVal)
 	}
 }
 
 func TestProvider_ProvidesValue(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -164,7 +160,7 @@ func TestProvider_ProvidesValue(t *testing.T) {
 	})
 
 	app := themeCtx.Provider("dark", Consumer())
-	tui.Render(app, container)
+	root.Render(app)
 
 	if themeVal != "dark" {
 		t.Errorf("expected provided value 'dark', got %s", themeVal)
@@ -172,8 +168,7 @@ func TestProvider_ProvidesValue(t *testing.T) {
 }
 
 func TestProvider_NestedProviders(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -184,14 +179,13 @@ func TestProvider_NestedProviders(t *testing.T) {
 	})
 	OuterConsumer := kitex.FC("OuterConsumer", func(_ kitex.NoProps) kitex.Node {
 		outerTheme = kitex.UseContext(themeCtx)
-		return tui.Box(tui.BoxProps{},
-			kitex.Text(outerTheme),
+		return testBox(kitex.Text(outerTheme),
 			themeCtx.Provider("blue", InnerConsumer()),
 		)
 	})
 
 	app := themeCtx.Provider("dark", OuterConsumer())
-	tui.Render(app, container)
+	root.Render(app)
 
 	if outerTheme != "dark" {
 		t.Errorf("expected outer theme 'dark', got %s", outerTheme)
@@ -202,8 +196,7 @@ func TestProvider_NestedProviders(t *testing.T) {
 }
 
 func TestProvider_ValueChange_TriggersConsumerReRender(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -220,7 +213,7 @@ func TestProvider_ValueChange_TriggersConsumerReRender(t *testing.T) {
 		return themeCtx.Provider(val(), Consumer())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	if themeVal != "dark" {
 		t.Errorf("expected initial theme 'dark', got %s", themeVal)
 	}
@@ -232,8 +225,7 @@ func TestProvider_ValueChange_TriggersConsumerReRender(t *testing.T) {
 }
 
 func TestProvider_ValueChange_BypassesMemoization(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -245,17 +237,7 @@ func TestProvider_ValueChange_BypassesMemoization(t *testing.T) {
 
 	Wrapper := kitex.FC("Wrapper", func(_ kitex.NoProps) kitex.Node {
 		// Render >= 5 nodes to trigger c.MemoEnabled() = true
-		return tui.Box(tui.BoxProps{},
-			tui.Box(tui.BoxProps{},
-				tui.Box(tui.BoxProps{},
-					tui.Box(tui.BoxProps{},
-						tui.Box(tui.BoxProps{},
-							Consumer(),
-						),
-					),
-				),
-			),
-		)
+		return testBox(testBox(testBox(testBox(testBox(Consumer())))))
 	})
 
 	var setProviderValue func(string)
@@ -265,7 +247,7 @@ func TestProvider_ValueChange_BypassesMemoization(t *testing.T) {
 		return themeCtx.Provider(val(), Wrapper())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	if themeVal != "dark" {
 		t.Errorf("expected initial theme 'dark', got %s", themeVal)
 	}
@@ -277,8 +259,7 @@ func TestProvider_ValueChange_BypassesMemoization(t *testing.T) {
 }
 
 func TestProvider_Deduplication(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -296,7 +277,7 @@ func TestProvider_Deduplication(t *testing.T) {
 		return themeCtx.Provider(val(), Consumer())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	renderCountBefore := renderCount
 
 	setProviderValue("blue")
@@ -307,8 +288,7 @@ func TestProvider_Deduplication(t *testing.T) {
 }
 
 func TestProvider_MultipleConsumers(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -326,13 +306,12 @@ func TestProvider_MultipleConsumers(t *testing.T) {
 	ProviderWrapper := kitex.FC("ProviderWrapper", func(_ kitex.NoProps) kitex.Node {
 		val, setVal := kitex.UseState("dark")
 		setProviderValue = setVal
-		return themeCtx.Provider(val(), tui.Box(tui.BoxProps{},
-			Consumer1(),
+		return themeCtx.Provider(val(), testBox(Consumer1(),
 			Consumer2(),
 		))
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	if val1 != "dark" || val2 != "dark" {
 		t.Errorf("expected both to be 'dark', got %s and %s", val1, val2)
 	}
@@ -344,8 +323,7 @@ func TestProvider_MultipleConsumers(t *testing.T) {
 }
 
 func TestProvider_Unmount_Unsubscribes(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -366,10 +344,10 @@ func TestProvider_Unmount_Unsubscribes(t *testing.T) {
 		if show() {
 			return themeCtx.Provider(val(), Consumer())
 		}
-		return themeCtx.Provider(val(), tui.Box(tui.BoxProps{}, kitex.Text("Empty")))
+		return themeCtx.Provider(val(), testBox(kitex.Text("Empty")))
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	if themeVal != "dark" {
 		t.Errorf("expected initial value 'dark', got %s", themeVal)
 	}
@@ -385,8 +363,7 @@ func TestProvider_Unmount_Unsubscribes(t *testing.T) {
 }
 
 func TestUseContext_StableAcrossReRenders(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -404,7 +381,7 @@ func TestUseContext_StableAcrossReRenders(t *testing.T) {
 		return themeCtx.Provider("dark", Consumer())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 	// Trigger re-render of Consumer directly via parent re-render (without provider value change).
 	// On subsequent renders, UseContext should read from stored reference.
 	triggerUpdate()
@@ -415,8 +392,7 @@ func TestUseContext_StableAcrossReRenders(t *testing.T) {
 }
 
 func TestProvider_DifferentContextTypes(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 	countCtx := kitex.CreateContext(100)
@@ -434,7 +410,7 @@ func TestProvider_DifferentContextTypes(t *testing.T) {
 			Consumer(),
 		),
 	)
-	tui.Render(app, container)
+	root.Render(app)
 
 	if themeVal != "dark" {
 		t.Errorf("expected theme 'dark', got %s", themeVal)
@@ -447,8 +423,7 @@ func TestProvider_DifferentContextTypes(t *testing.T) {
 // BenchmarkContextRead measures the cost of UseContext lookup on subsequent renders (the O(1) path).
 func BenchmarkContextRead(b *testing.B) {
 	kitex.EnableDevMode = false
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Box(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(b)
 
 	ctx := kitex.CreateContext("value")
 
@@ -464,7 +439,7 @@ func BenchmarkContextRead(b *testing.B) {
 		return ctx.Provider("value", Consumer())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 
 	b.ResetTimer()
 	for b.Loop() {
@@ -476,8 +451,7 @@ func BenchmarkContextRead(b *testing.B) {
 // triggering subscriber dirty propagation and component re-render.
 func BenchmarkContextPropagation(b *testing.B) {
 	kitex.EnableDevMode = false
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Box(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(b)
 
 	ctx := kitex.CreateContext("value")
 
@@ -494,7 +468,7 @@ func BenchmarkContextPropagation(b *testing.B) {
 		return ctx.Provider(val(), Consumer())
 	})
 
-	tui.Render(ProviderWrapper(), container)
+	root.Render(ProviderWrapper())
 
 	for i := 0; b.Loop(); i++ {
 		state = i % 2
@@ -507,8 +481,7 @@ func BenchmarkContextPropagation(b *testing.B) {
 }
 
 func TestContextPropagation_DirtyComponentRerender(t *testing.T) {
-	doc := dom.NewDocument()
-	container := tui.Instantiate(tui.Div(tui.BoxProps{}), doc)[0].(dom.Element)
+	root := newTestRoot(t)
 
 	themeCtx := kitex.CreateContext("light")
 
@@ -531,7 +504,7 @@ func TestContextPropagation_DirtyComponentRerender(t *testing.T) {
 	})
 
 	app := themeCtx.Provider("dark", MiddleComponent())
-	tui.Render(app, container)
+	root.Render(app)
 
 	if themeVal != "" {
 		t.Errorf("expected Consumer not to be rendered yet, got themeVal=%q", themeVal)
@@ -544,3 +517,80 @@ func TestContextPropagation_DirtyComponentRerender(t *testing.T) {
 		t.Errorf("expected Consumer to receive 'dark' context, got %q", themeVal)
 	}
 }
+
+func TestContextCollectionIdentity(t *testing.T) {
+	type item struct{ callback func() }
+	s := []item{{func() {}}}
+	m := map[int]item{0: s[0]}
+	for _, tt := range []struct {
+		name string
+		a, b any
+		want bool
+	}{
+		{"same slice", s, s, true},
+		{"different length", s, s[:0], false},
+		{"nil and empty slice", []item(nil), []item{}, false},
+		{"same map", m, m, true},
+		{"nil and empty map", map[int]item(nil), map[int]item{}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := kitex.InspectContextEqual(tt.a, tt.b, false); got != tt.want {
+				t.Errorf("context equality = %t, want %t", got, tt.want)
+			}
+			if got := kitex.InspectDeepEqual(tt.a, tt.b, 1); got != tt.want {
+				t.Errorf("props equality = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContextCycle(t *testing.T) {
+	type link struct {
+		Next  *link
+		Items []int
+	}
+	a, b := &link{Items: []int{1}}, &link{Items: []int{1}}
+	a.Next = a
+	b.Next = b
+	if payload, err := json.Marshal(kitex.InspectCleanProps(a)); err != nil || !bytes.Contains(payload, []byte(`"Next":"[Circular]"`)) {
+		t.Fatalf("unexpected cyclic snapshot: %s, %v", payload, err)
+	}
+	ctx := kitex.CreateContext[any](nil)
+	old, updated := ctx.Provider(a), ctx.Provider(b)
+	old.InitInspectEntry()
+	updated.UpdateInspectEntry(old)
+	if updated.InspectEntryValue() != a {
+		t.Fatal("equal cycles triggered update")
+	}
+	b.Items = []int{2}
+	updated.UpdateInspectEntry(old)
+	if updated.InspectEntryValue() != b {
+		t.Fatal("changed cyclic value lost")
+	}
+}
+
+func BenchmarkContextProviderUpdate(b *testing.B) {
+	b.Run("comparable", func(b *testing.B) { benchmarkContextUpdate(b, 1, 2) })
+	b.Run("composite", func(b *testing.B) {
+		benchmarkContextUpdate(b, benchmarkContextData{[]string{"a"}, map[string]int{"n": 1}, benchmarkConstant}, benchmarkContextData{[]string{"a"}, map[string]int{"n": 2}, benchmarkConstant})
+	})
+}
+
+func benchmarkContextUpdate[T any](b *testing.B, first, second T) {
+	ctx := kitex.CreateContext(first)
+	prev, next := ctx.Provider(first), ctx.Provider(second)
+	prev.InitInspectEntry()
+	b.ReportAllocs()
+	for b.Loop() {
+		next.UpdateInspectEntry(prev)
+		prev, next = next, prev
+	}
+}
+
+type benchmarkContextData struct {
+	items    []string
+	counts   map[string]int
+	callback func() int
+}
+
+func benchmarkConstant() int { return 1 }

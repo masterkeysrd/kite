@@ -11,6 +11,269 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
+func BenchmarkComponentInstantiation(b *testing.B) {
+	kitex.EnableDevMode = false
+	host := new(kitextest.MemoryHost)
+
+	type MyButtonProps struct {
+		Label string
+	}
+
+	myButton := kitex.FC("MyButton", func(props MyButtonProps) kitex.Node {
+		return testBox(kitex.Text(props.Label))
+	})
+
+	for b.Loop() {
+		compNode := myButton.Props(MyButtonProps{Label: "click me"})
+		_ = kitex.Instantiate(host, compNode)
+	}
+}
+
+// BenchmarkComponentHooks measures the performance of rendering a component that uses UseState hooks.
+func BenchmarkComponentHooks(b *testing.B) {
+	host := new(kitextest.MemoryHost)
+
+	myCounter := kitex.FC("Counter", func(props kitex.NoProps) kitex.Node {
+		getVal1, setVal1 := kitex.UseState(0)
+		getVal2, setVal2 := kitex.UseState("hello")
+
+		if getVal1() == 0 {
+			setVal1(1)
+		}
+		if getVal2() == "hello" {
+			setVal2("world")
+		}
+
+		return testBox()
+	})
+
+	for b.Loop() {
+		compNode := myCounter()
+		_ = kitex.Instantiate(host, compNode)
+	}
+}
+
+// BenchmarkComponentUpdate measures the performance of calling Update on a component with hooks.
+func BenchmarkComponentUpdate(b *testing.B) {
+	host := new(kitextest.MemoryHost)
+
+	myCounter := kitex.FC("Counter", func(props kitex.NoProps) kitex.Node {
+		getVal, setVal := kitex.UseState(0)
+		if getVal() < 100 {
+			setVal(getVal() + 1)
+		}
+		return testBox()
+	})
+
+	// Initial render
+	node1 := myCounter()
+	realNode := kitex.Instantiate(host, node1)
+
+	for b.Loop() {
+		node2 := myCounter()
+		kitex.Update(node2, realNode, node1)
+		node1 = node2
+	}
+}
+
+// buildRichTree creates a component that renders a deeply nested tree with score > 5.
+// This simulates a realistic "complex" component that would benefit from memoization.
+
+func buildRichTree(label string) kitex.Node {
+	return testBox(testSpan(testProps{}, kitex.Text(label)),
+		testBox(kitex.Text("row1-col1"), kitex.Text("row1-col2")),
+		testBox(kitex.Text("row2-col1"), kitex.Text("row2-col2")),
+	)
+}
+
+// BenchmarkMemoizedUpdateChangedProps measures the cost of Update() when props
+// differ and the RenderFn must execute. This is the baseline (no memo saving).
+func BenchmarkMemoizedUpdateChangedProps(b *testing.B) {
+	host := new(kitextest.MemoryHost)
+
+	type RichProps struct{ Label string }
+
+	myComp := kitex.FC("RichComp", func(props RichProps) kitex.Node {
+		return buildRichTree(props.Label)
+	})
+
+	node1 := myComp.Props(RichProps{Label: "hello"})
+	realNode := kitex.Instantiate(host, node1)
+
+	for i := 0; b.Loop(); i++ {
+		// Alternate labels so props always differ, defeating the memo.
+		label := "hello"
+		if i%2 == 0 {
+			label = "world"
+		}
+		node2 := myComp.Props(RichProps{Label: label})
+		kitex.Update(node2, realNode, node1)
+		kitex.ReleaseTree(node1)
+		node1 = node2
+	}
+}
+
+func TestDevToolsSourceLines_FC_And_FCC(t *testing.T) {
+	kitex.EnableDevMode = true
+	defer func() { kitex.EnableDevMode = false }()
+
+	type P struct{ V string }
+	_, _, expectedFCDeclLine, _ := runtime.Caller(0)
+	Comp := kitex.FC("LineComp", func(p P) kitex.Node {
+		return kitex.Text(p.V)
+	})
+	_, _, expectedFCCDeclLine, _ := runtime.Caller(0)
+	Cont := kitex.FCC("LineCont", func(p P, children ...kitex.Node) kitex.Node {
+		return boxWith(testProps{ID: p.V}, children...)
+	})
+
+	_, _, expectedCompCallLine, _ := runtime.Caller(0)
+	n1 := Comp()
+	_, _, expectedCompPropsLine, _ := runtime.Caller(0)
+	n2 := Comp.Props(P{V: "hi"})
+	_, _, expectedContCallLine, _ := runtime.Caller(0)
+	n3 := Cont(kitex.Text("c1"))
+	_, _, expectedContPropsLine, _ := runtime.Caller(0)
+	n4 := Cont.Props(P{V: "id"}, kitex.Text("c2"))
+
+	cases := []struct {
+		name          string
+		node          kitex.Node
+		checkDeclLine bool
+		declLine      int
+		instLine      int
+	}{
+		{"Comp()", n1, true, expectedFCDeclLine + 1, expectedCompCallLine + 1},
+		{"Comp.Props()", n2, true, expectedFCDeclLine + 1, expectedCompPropsLine + 1},
+		{"Cont()", n3, true, expectedFCCDeclLine + 1, expectedContCallLine + 1},
+		{"Cont.Props()", n4, true, expectedFCCDeclLine + 1, expectedContPropsLine + 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := tc.node
+			declFile, declLine, instFile, instLine := kitex.SourceOf(st)
+			if declFile == "" || instFile == "" {
+				t.Fatalf("expected non-empty files, got decl=%q inst=%q", declFile, instFile)
+			}
+			if tc.checkDeclLine && declLine != tc.declLine {
+				t.Errorf("declLine = %d, want %d", declLine, tc.declLine)
+			}
+			if instLine != tc.instLine {
+				t.Errorf("instLine = %d, want %d", instLine, tc.instLine)
+			}
+		})
+	}
+}
+
+func TestZeroReflectionKeyExtraction(t *testing.T) {
+	type ElementProps struct{ Key string }
+	t.Run("Direct Key field", func(t *testing.T) {
+		type P struct {
+			Pad int
+			Key string
+		}
+		comp := kitex.FC("DirectKey", func(p P) kitex.Node { return kitex.Text(p.Key) })
+		if got := comp.Props(P{Pad: 1, Key: "k-direct"}).Key(); got != "k-direct" {
+			t.Fatalf("Key() = %q, want %q", got, "k-direct")
+		}
+	})
+
+	t.Run("Embedded ElementProps Key", func(t *testing.T) {
+		type P struct {
+			Pad int
+			ElementProps
+		}
+		comp := kitex.FC("EmbeddedKey", func(p P) kitex.Node { return kitex.Text(p.Key) })
+		if got := comp.Props(P{Pad: 1, ElementProps: ElementProps{Key: "k-embed"}}).Key(); got != "k-embed" {
+			t.Fatalf("Key() = %q, want %q", got, "k-embed")
+		}
+	})
+
+	t.Run("Nested ElementProps field", func(t *testing.T) {
+		type P struct {
+			Pad          int
+			ElementProps ElementProps
+		}
+		comp := kitex.FC("NestedKey", func(p P) kitex.Node { return kitex.Text(p.ElementProps.Key) })
+		if got := comp.Props(P{Pad: 1, ElementProps: ElementProps{Key: "k-nested"}}).Key(); got != "k-nested" {
+			t.Fatalf("Key() = %q, want %q", got, "k-nested")
+		}
+	})
+
+	t.Run("Pointer struct props", func(t *testing.T) {
+		type P struct {
+			Key string
+		}
+		comp := kitex.FC("PtrKey", func(p *P) kitex.Node { return testBox() })
+		if got := comp.Props(nil).Key(); got != "" {
+			t.Fatalf("nil ptr Key() = %q, want empty", got)
+		}
+		if got := comp.Props(&P{Key: "k-ptr"}).Key(); got != "k-ptr" {
+			t.Fatalf("ptr Key() = %q, want %q", got, "k-ptr")
+		}
+	})
+
+	t.Run("No Key field", func(t *testing.T) {
+		comp := kitex.FC("NoKey", func(_ kitex.NoProps) kitex.Node { return testBox() })
+		if got := comp().Key(); got != "" {
+			t.Fatalf("NoProps Key() = %q, want empty", got)
+		}
+	})
+}
+
+func BenchmarkFC_NoProps(b *testing.B) {
+	kitex.EnableDevMode = false
+	comp := kitex.FC("NoPropsComp", func(_ kitex.NoProps) kitex.Node {
+		return boxWith(testProps{ID: "box"}, kitex.Text("ok"))
+	})
+
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = comp()
+	}
+}
+
+func BenchmarkFC_WithProps(b *testing.B) {
+	kitex.EnableDevMode = false
+	type BenchProps struct {
+		Key   string
+		Label string
+	}
+	comp := kitex.FC("PropsComp", func(p BenchProps) kitex.Node {
+		return boxWith(testProps{ID: p.Label}, kitex.Text(p.Label))
+	})
+
+	p := BenchProps{Key: "k1", Label: "hello"}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = comp.Props(p)
+	}
+}
+
+func BenchmarkFCC_WithPropsAndChildren(b *testing.B) {
+	kitex.EnableDevMode = false
+	type BenchProps struct {
+		Key   string
+		Title string
+	}
+	comp := kitex.FCC("ContainerComp", func(p BenchProps, children ...kitex.Node) kitex.Node {
+		return boxWith(testProps{ID: p.Title}, children...)
+	})
+
+	p := BenchProps{Key: "k1", Title: "title"}
+	c1 := kitex.Text("one")
+	c2 := kitex.Text("two")
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = comp.Props(p, c1, c2)
+	}
+}
+
+func sameFunction[F ~func(T), T any](a, b F) bool {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&a)) == *(*unsafe.Pointer)(unsafe.Pointer(&b))
+}
+
 func TestComplexityTextNode(t *testing.T) {
 	n := kitex.Text("hello")
 	if got := kitex.InspectComplexityOf(n); got != 1 {
@@ -20,7 +283,7 @@ func TestComplexityTextNode(t *testing.T) {
 
 // TestComplexityElementNodeLeaf verifies that a leaf element has score 1.
 func TestComplexityElementNodeLeaf(t *testing.T) {
-	n := kitextest.Group(kitextest.Props{})
+	n := testBox()
 	ni := n
 	if got := kitex.InspectComplexityOf(ni); got != 1 {
 		t.Errorf("leaf Box complexity = %d, want 1", got)
@@ -30,7 +293,7 @@ func TestComplexityElementNodeLeaf(t *testing.T) {
 // TestComplexityElementNodeWithChildren verifies that parent accumulates children scores.
 func TestComplexityElementNodeWithChildren(t *testing.T) {
 	// Box(1) + Text(1) + Text(1) = 3
-	n := kitextest.Group(kitextest.Props{}, kitex.Text("a"), kitex.Text("b"))
+	n := testBox(kitex.Text("a"), kitex.Text("b"))
 	ni := n
 	if got := kitex.InspectComplexityOf(ni); got != 3 {
 		t.Errorf("Box with 2 texts: complexity = %d, want 3", got)
@@ -40,7 +303,7 @@ func TestComplexityElementNodeWithChildren(t *testing.T) {
 // TestComplexityNilChildrenIgnored verifies nil children contribute 0 to score.
 func TestComplexityNilChildrenIgnored(t *testing.T) {
 	// Box(1) + nil + Text(1) = 2
-	n := kitextest.Group(kitextest.Props{}, nil, kitex.Text("x"))
+	n := testBox(nil, kitex.Text("x"))
 	ni := n
 	if got := kitex.InspectComplexityOf(ni); got != 2 {
 		t.Errorf("Box with nil + text: complexity = %d, want 2", got)
@@ -50,9 +313,9 @@ func TestComplexityNilChildrenIgnored(t *testing.T) {
 // TestComplexityDeepNesting verifies bottom-up accumulation for deeply nested trees.
 func TestComplexityDeepNesting(t *testing.T) {
 	// Box(1) + Box(1+Text(1)) + Box(1+Text(1)+Text(1)) = 1+2+3 = 6
-	inner1 := kitextest.Group(kitextest.Props{}, kitex.Text("a"))                  // score=2
-	inner2 := kitextest.Group(kitextest.Props{}, kitex.Text("b"), kitex.Text("c")) // score=3
-	outer := kitextest.Group(kitextest.Props{}, inner1, inner2)                    // score=1+2+3=6
+	inner1 := testBox(kitex.Text("a"))                  // score=2
+	inner2 := testBox(kitex.Text("b"), kitex.Text("c")) // score=3
+	outer := testBox(inner1, inner2)                    // score=1+2+3=6
 	ni := outer
 	if got := kitex.InspectComplexityOf(ni); got != 6 {
 		t.Errorf("nested Box complexity = %d, want 6", got)
@@ -66,7 +329,7 @@ func TestComponentNodeComplexityAfterInstantiate(t *testing.T) {
 
 	// Render 6 text nodes → complexity = Box(1) + 6*Text(1) = 7
 	myComp := kitex.FC("richComp", func(props kitex.NoProps) kitex.Node {
-		return kitextest.Group(kitextest.Props{},
+		return testBox(
 			kitex.Text("1"), kitex.Text("2"), kitex.Text("3"),
 			kitex.Text("4"), kitex.Text("5"), kitex.Text("6"),
 		)
@@ -90,7 +353,7 @@ func TestComponentNodeComplexityBelowThreshold(t *testing.T) {
 	host := new(kitextest.MemoryHost)
 
 	myComp := kitex.FC("smallComp", func(props kitex.NoProps) kitex.Node {
-		return kitextest.Group(kitextest.Props{}, kitex.Text("hi")) // score=2
+		return testBox(kitex.Text("hi")) // score=2
 	})
 
 	node := myComp()
@@ -273,7 +536,7 @@ func TestMemoSkipsRenderOnEqualProps(t *testing.T) {
 	myComp := kitex.FC("RichComp", func(props RichProps) kitex.Node {
 		renderCount++
 		// Build a subtree with score > 5 so shouldMemo activates.
-		return kitextest.Group(kitextest.Props{},
+		return testBox(
 			kitex.Text("1"), kitex.Text("2"), kitex.Text("3"),
 			kitex.Text("4"), kitex.Text("5"), kitex.Text("6"),
 		)
@@ -341,12 +604,6 @@ func TestMemoDoesNotActivateForSmallTree(t *testing.T) {
 }
 
 // TestUseMemoNilDepsSliceLength verifies nil and empty slices are not equal (length differs).
-func TestUseMemoNilVsEmptyDeps(t *testing.T) {
-	// nil and []any{} have different lengths (0 == 0), so they are equal by kitex.InspectDepsEqual.
-	if !kitex.InspectDepsEqual(nil, []any{}) {
-		t.Errorf("nil and empty slice should be equal by kitex.InspectDepsEqual (both length 0)")
-	}
-}
 
 // BenchmarkMemoizedUpdateIdenticalProps measures the cost of Update() when
 // memoization fires — i.e., shouldMemo=true and props are deeply equal.
@@ -361,7 +618,7 @@ func BenchmarkMemoizedUpdateIdenticalProps(b *testing.B) {
 	type RichProps struct{ Label string }
 
 	myComp := kitex.FC("RichComp", func(props RichProps) kitex.Node {
-		return kitextest.Group(kitextest.Props{}, kitex.Text(props.Label), kitex.Text("2"), kitex.Text("3"), kitex.Text("4"), kitex.Text("5"), kitex.Text("6"))
+		return testBox(kitex.Text(props.Label), kitex.Text("2"), kitex.Text("3"), kitex.Text("4"), kitex.Text("5"), kitex.Text("6"))
 	})
 
 	node1 := myComp.Props(RichProps{Label: "hello"})
@@ -446,7 +703,7 @@ func TestIsSafelyComparable_AndMemoSafety(t *testing.T) {
 	// Verify an interface holding an uncomparable slice never panics during memoized Update.
 	root := kitextest.NewImmediateRoot()
 	comp := kitex.FC("IfaceMemo", func(p InterfaceFieldProps) kitex.Node {
-		return kitextest.Group(kitextest.Props{},
+		return testBox(
 			kitex.Text("1"), kitex.Text("2"), kitex.Text("3"),
 			kitex.Text("4"), kitex.Text("5"), kitex.Text("6"),
 		)
@@ -489,3 +746,228 @@ type equalValue struct{ value int }
 
 func (v equalValue) withValue(i int) equalValue { v.value = i; return v }
 func (v equalValue) EqualValue(other any) bool  { w, ok := other.(equalValue); return ok && v == w }
+
+func TestSimpleComponents(t *testing.T) {
+
+	t.Run("FC with NoProps", func(t *testing.T) {
+		simple := kitex.FC("Simple", func(_ kitex.NoProps) kitex.Node {
+			return boxWith(testProps{ID: "simple-box"})
+		})
+		node := simple()
+		realNode := kitextest.Render(t, node).Container.Children[0]
+		if realNode.ID() != "simple-box" {
+			t.Errorf("expected ID simple-box, got %s", realNode.ID())
+		}
+	})
+
+	t.Run("FCC with NoProps", func(t *testing.T) {
+		simpleWithChildren := kitex.FCC("SimpleChildren", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
+			return boxWith(testProps{ID: "container"}, children...)
+		})
+		child := kitex.Text("hello")
+		nodeWithChildren := simpleWithChildren(child)
+		realContainer := kitextest.Render(t, nodeWithChildren).Container.Children[0]
+		if realContainer.ID() != "container" {
+			t.Errorf("expected ID container, got %s", realContainer.ID())
+		}
+		if len(realContainer.Children) == 0 {
+			t.Errorf("expected children, but found none")
+		}
+	})
+}
+
+func TestComponentAndContainerAPI(t *testing.T) {
+
+	t.Run("Component zero-props and explicit props", func(t *testing.T) {
+		type LabelProps struct {
+			Text string
+		}
+		Label := kitex.FC("Label", func(p LabelProps) kitex.Node {
+			if p.Text == "" {
+				return kitex.Text("default")
+			}
+			return kitex.Text(p.Text)
+		})
+
+		elZero := kitextest.Render(t, Label()).Container.Children[0]
+		if elZero.Value != "default" {
+			t.Fatalf("Label() = %q, want %q", elZero.Value, "default")
+		}
+
+		elExplicit := kitextest.Render(t, Label.Props(LabelProps{Text: "custom"})).Container.Children[0]
+		if elExplicit.Value != "custom" {
+			t.Fatalf("Label.Props(...) = %q, want %q", elExplicit.Value, "custom")
+		}
+	})
+
+	t.Run("Container zero-props and explicit props", func(t *testing.T) {
+		type PanelProps struct {
+			ID string
+		}
+		Panel := kitex.FCC("Panel", func(p PanelProps, children ...kitex.Node) kitex.Node {
+			id := p.ID
+			if id == "" {
+				id = "default-panel"
+			}
+			return boxWith(testProps{ID: id}, children...)
+		})
+
+		elZero := kitextest.Render(t, Panel(kitex.Text("a"), kitex.Text("b"))).Container.Children[0]
+		if elZero.ID() != "default-panel" || len(elZero.Children) != 2 {
+			t.Fatalf("Panel(...) got id=%q children=%d", elZero.ID(), len(elZero.Children))
+		}
+
+		elExplicit := kitextest.Render(t, Panel.Props(PanelProps{ID: "custom-panel"}, kitex.Text("x"))).Container.Children[0]
+		if elExplicit.ID() != "custom-panel" || len(elExplicit.Children) != 1 {
+			t.Fatalf("Panel.Props(...) got id=%q children=%d", elExplicit.ID(), len(elExplicit.Children))
+		}
+	})
+
+	t.Run("Nil receiver guards", func(t *testing.T) {
+		var nilComp kitex.Component[int]
+		if n := nilComp.Props(42); n == nil || n.TagName() != "#empty" {
+			t.Fatalf("nilComp.Props() = %v, want Empty()", n)
+		}
+
+		var nilCont kitex.Container[int]
+		if n := nilCont.Props(42, kitex.Text("x")); n == nil || n.TagName() != "#empty" {
+			t.Fatalf("nilCont.Props() = %v, want Empty()", n)
+		}
+	})
+}
+
+func TestFCC_PassedChildrenBypassMemoWhenPropsUnchanged(t *testing.T) {
+	h := newTestRoot(t)
+
+	type CardProps struct {
+		Title string
+	}
+
+	renderCount := 0
+	Card := kitex.FCC("Card", func(p CardProps, children ...kitex.Node) kitex.Node {
+		renderCount++
+		// Make subtree score > kitex.InspectMemoThreshold so shouldMemo activates.
+		return boxWith(testProps{ID: "card"},
+			kitex.Text(p.Title),
+			kitex.Text("1"), kitex.Text("2"), kitex.Text("3"), kitex.Text("4"), kitex.Text("5"),
+			boxWith(testProps{ID: "body"}, children...),
+		)
+	})
+
+	h.Render(Card.Props(CardProps{Title: "Header"}, kitex.Text("first")))
+	if renderCount != 1 {
+		t.Fatalf("expected 1 initial render, got %d", renderCount)
+	}
+	body := findNode(h.container, "body")
+	if body == nil || nodeText(body) != "first" {
+		t.Fatalf("expected initial child text 'first'")
+	}
+
+	// Props are identical, but PassedChildren changed -> must NOT skip render!
+	h.Render(Card.Props(CardProps{Title: "Header"}, kitex.Text("second")))
+	if renderCount != 2 {
+		t.Fatalf("expected renderCount=2 when PassedChildren exist and props unchanged, got %d", renderCount)
+	}
+	body = findNode(h.container, "body")
+	if body == nil || nodeText(body) != "second" {
+		t.Fatalf("expected updated child text 'second', got %q", nodeText(body))
+	}
+}
+
+func TestBuildDevToolsSnapshot(t *testing.T) {
+
+	kitex.EnableDevMode = true
+	defer func() { kitex.EnableDevMode = false }()
+
+	h := newTestRoot(t)
+
+	type MyProps struct {
+		Val string
+	}
+
+	MyComp := kitex.FC("MyComp", func(props MyProps) kitex.Node {
+		state, _ := kitex.UseState(props.Val)
+		return boxWith(testProps{ID: "child-box"}, kitex.Text(state()))
+	})
+
+	h.Render(MyComp.Props(MyProps{Val: "test-vdom"}))
+
+	var roots []*kitex.VDOMSnapshot
+	for _, snapshot := range kitex.BuildDevToolsSnapshot(nil) {
+		if snapshot.Name == "MyComp" {
+			roots = append(roots, snapshot)
+		}
+	}
+
+	if len(roots) != 1 {
+		t.Fatalf("expected 1 root, got %d", len(roots))
+	}
+
+	root := roots[0]
+	if root.Name != "MyComp" {
+		t.Errorf("expected root name MyComp, got %s", root.Name)
+	}
+
+	propsMap, ok := root.Props.(map[string]any)
+	if !ok {
+		t.Fatalf("expected props to be map[string]any, got %T", root.Props)
+	}
+	if propsMap["Val"] != "test-vdom" {
+		t.Errorf("expected prop Val to be 'test-vdom', got %v", propsMap["Val"])
+	}
+
+	if len(root.State) != 1 {
+		t.Errorf("expected 1 state hook, got %d", len(root.State))
+	} else {
+		stateVal := root.State[0]
+		if stateVal != "test-vdom" {
+			t.Errorf("expected state hook value to be 'test-vdom', got %v", stateVal)
+		}
+	}
+
+	if len(root.Hooks) != 1 {
+		t.Errorf("expected 1 typed hook, got %d", len(root.Hooks))
+	} else if root.Hooks[0].Kind != "State" || root.Hooks[0].Index != 0 || root.Hooks[0].Value != "test-vdom" {
+		t.Errorf("unexpected hook snapshot: %+v", root.Hooks[0])
+	}
+
+	if root.DeclFile == "" {
+		t.Errorf("expected DeclFile to be populated")
+	}
+	if root.DeclLine == 0 {
+		t.Errorf("expected DeclLine to be non-zero")
+	}
+	if root.InstFile == "" {
+		t.Errorf("expected InstFile to be populated")
+	}
+	if root.InstLine == 0 {
+		t.Errorf("expected InstLine to be non-zero")
+	}
+
+	if len(root.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(root.Children))
+	}
+
+	child := root.Children[0]
+	if child.Name != "box" {
+		t.Errorf("expected child name box, got %s", child.Name)
+	}
+	if child.DomID != "child-box" {
+		t.Errorf("expected child DomID child-box, got %s", child.DomID)
+	}
+}
+
+func TestTextNodeFactory(t *testing.T) {
+	// Test Text node factory
+	textNode := kitex.Text("hello")
+	if textNode.TagName() != "#text" {
+		t.Errorf("expected tag name #text, got %s", textNode.TagName())
+	}
+	if textNode.Props().(string) != "hello" {
+		t.Errorf("expected content hello, got %v", textNode.Props())
+	}
+	if len(textNode.Children()) != 0 {
+		t.Errorf("expected 0 children for text node, got %d", len(textNode.Children()))
+	}
+
+}

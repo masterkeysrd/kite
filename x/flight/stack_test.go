@@ -2,8 +2,12 @@ package flight
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
+
+	"github.com/masterkeysrd/kite/core/event"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitextest"
@@ -12,131 +16,145 @@ import (
 type HomeRoute struct{}
 type DetailsRoute struct{ ID string }
 
-func TestNavigator_CurrentDepthAndPopToTop(t *testing.T) {
-	hostRoot := kitextest.NewImmediateRoot()
-
-	defer hostRoot.Unmount()
-
+func TestStackNavigation(t *testing.T) {
 	var nav Navigator
-
-	HomeView := kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
+	screen := kitex.FC("Screen", func(route string) kitex.Node {
 		nav = UseNavigation()
-		return kitextest.Group(kitextest.Props{Value: "home"})
+		return kitex.Text(route)
 	})
-
-	DetailsView := kitex.FC("DetailsView", func(props struct{ ID string }) kitex.Node {
-		nav = UseNavigation()
-		return kitextest.Group(kitextest.Props{Value: "details_" + props.ID})
-	})
-
-	stack := Stack(StackProps{
-		InitialRoute: HomeRoute{},
-		RenderRoute: func(r Route) kitex.Node {
-			switch route := r.(type) {
-			case HomeRoute:
-				return HomeView()
-			case DetailsRoute:
-				return DetailsView.Props(struct{ ID string }{ID: route.ID})
-			default:
-				return kitextest.Group(kitextest.Props{Value: "unknown"})
-			}
+	h := kitextest.Render(t, Stack(StackProps{
+		InitialRoute: "home",
+		RenderRoute: func(route Route) kitex.Node {
+			return screen.Props(route.(string))
 		},
-	})
-
-	hostRoot.Render(stack)
-
-	// Depth 1: initial root route.
-	if nav.Depth() != 1 {
-		t.Fatalf("expected initial Depth() == 1, got %d", nav.Depth())
-	}
-	if nav.Current() != (HomeRoute{}) {
-		t.Fatalf("expected initial Current() == HomeRoute{}, got %#v", nav.Current())
+	}))
+	if nav == nil {
+		t.Fatal("screen did not receive navigator")
 	}
 
-	// PopToTop at depth 1 is a safe no-op.
+	assertScreen := func(want string, depth int) {
+		t.Helper()
+		h.Flush()
+
+		if got := nav.Current(); got != want {
+			t.Fatalf("current route = %v, want %q", got, want)
+		}
+		if got := nav.Depth(); got != depth {
+			t.Fatalf("depth at %q = %d, want %d", want, got, depth)
+		}
+		if got, wantPop := nav.CanPop(), depth > 1; got != wantPop {
+			t.Fatalf("can pop at %q = %t, want %t", want, got, wantPop)
+		}
+
+		children := h.Container.Children
+		if len(children) != 1 {
+			t.Fatalf("rendered %d screens, want one", len(children))
+		}
+		if got := children[0].Value; got != want {
+			t.Fatalf("rendered screen = %q, want %q", got, want)
+		}
+	}
+
+	assertScreen("home", 1)
 	nav.PopToTop()
-	if nav.Depth() != 1 {
-		t.Fatalf("expected Depth() == 1 after no-op PopToTop, got %d", nav.Depth())
-	}
-	if nav.Current() != (HomeRoute{}) {
-		t.Fatalf("expected Current() == HomeRoute{} after no-op PopToTop, got %#v", nav.Current())
-	}
+	assertScreen("home", 1)
 
-	// Push: depth 1 -> 2 -> 3.
-	nav.Push(DetailsRoute{ID: "1"})
-	if nav.Depth() != 2 {
-		t.Fatalf("expected Depth() == 2 after first Push, got %d", nav.Depth())
-	}
-	if nav.Current() != (DetailsRoute{ID: "1"}) {
-		t.Fatalf("expected Current() == DetailsRoute{1}, got %#v", nav.Current())
-	}
-
-	nav.Push(DetailsRoute{ID: "2"})
-	if nav.Depth() != 3 {
-		t.Fatalf("expected Depth() == 3 after second Push, got %d", nav.Depth())
-	}
-	if nav.Current() != (DetailsRoute{ID: "2"}) {
-		t.Fatalf("expected Current() == DetailsRoute{2}, got %#v", nav.Current())
-	}
-
-	// Replace: depth stays 3, Current() updates.
-	nav.Replace(DetailsRoute{ID: "3"})
-	if nav.Depth() != 3 {
-		t.Fatalf("expected Depth() == 3 after Replace, got %d", nav.Depth())
-	}
-	if nav.Current() != (DetailsRoute{ID: "3"}) {
-		t.Fatalf("expected Current() == DetailsRoute{3} after Replace, got %#v", nav.Current())
-	}
-
-	// Pop: depth 3 -> 2.
+	nav.Push("details_42")
+	assertScreen("details_42", 2)
 	nav.Pop()
-	if nav.Depth() != 2 {
-		t.Fatalf("expected Depth() == 2 after Pop, got %d", nav.Depth())
-	}
-	if nav.Current() != (DetailsRoute{ID: "1"}) {
-		t.Fatalf("expected Current() == DetailsRoute{1} after Pop, got %#v", nav.Current())
-	}
+	assertScreen("home", 1)
+	nav.Pop()
+	assertScreen("home", 1)
 
-	// Push back to depth 3, then PopToTop: depth 3 -> 1.
-	nav.Push(DetailsRoute{ID: "4"})
-	if nav.Depth() != 3 {
-		t.Fatalf("expected Depth() == 3 before PopToTop, got %d", nav.Depth())
-	}
+	nav.Replace("details_99")
+	assertScreen("details_99", 1)
+	nav.Push("other")
+	assertScreen("other", 2)
+	nav.Reset("home")
+	assertScreen("home", 1)
 
+	button := internaldom.NewDocument().CreateElement("button", nil)
+	button.AddEventListener(event.EventClick, func(event.Event) {
+		nav.Push("first")
+		nav.Push("second")
+	})
+	button.DispatchToTarget(event.NewBaseEvent(event.EventClick, button, true))
+	assertScreen("second", 3)
+
+	nav.Replace("replacement")
+	assertScreen("replacement", 3)
+	nav.Pop()
+	assertScreen("first", 2)
+
+	nav.Push("last")
+	assertScreen("last", 3)
 	nav.PopToTop()
-	if nav.Depth() != 1 {
-		t.Fatalf("expected Depth() == 1 after PopToTop, got %d", nav.Depth())
+	assertScreen("home", 1)
+}
+
+func TestEmptyNavigator(t *testing.T) {
+	nav := &stackNavigator{getStack: func() []Route { return nil }}
+	if nav.Current() != nil || nav.Depth() != 0 {
+		t.Fatalf("empty route=%v depth=%d", nav.Current(), nav.Depth())
 	}
-	if nav.Current() != (HomeRoute{}) {
-		t.Fatalf("expected Current() == HomeRoute{} after PopToTop, got %#v", nav.Current())
+}
+
+type focusHost struct {
+	kitextest.MemoryHost
+	scope, focused *kitextest.MemoryNode
+}
+
+var _ kitex.Host = (*focusHost)(nil)
+
+func (h *focusHost) PushFocusScope(n kitex.HostNode) func() {
+	previousScope, previousFocus := h.scope, h.focused
+	h.scope = n.(*kitextest.MemoryNode)
+	return func() { h.scope, h.focused = previousScope, previousFocus }
+}
+
+func (h *focusHost) nextFocus() {
+	buttons := h.scope.Children
+	next := (slices.Index(buttons, h.focused) + 1) % len(buttons)
+	h.focused = buttons[next]
+}
+
+func TestFocusScopeIsolation(t *testing.T) {
+	outer := &kitextest.MemoryNode{Value: "outer"}
+	container := new(kitextest.MemoryNode)
+	host := &focusHost{focused: outer, scope: container}
+	host.AppendChild(container, outer)
+	root := kitex.CreateHostRoot(host, container)
+	defer root.Unmount()
+	root.Render(Stack(StackProps{
+		InitialRoute: "home",
+		RenderRoute: func(Route) kitex.Node {
+			return kitextest.Group(kitextest.Props{Value: "screen"},
+				kitex.Text("first"),
+				kitex.Text("second"),
+			)
+		},
+	}))
+	host.Flush()
+
+	if got := len(container.Children); got != 2 {
+		t.Fatalf("container has %d children, want 2", got)
 	}
-	if nav.CanPop() {
-		t.Error("expected CanPop() to be false after PopToTop")
+	if host.scope != container.Children[1] {
+		t.Fatal("screen is not the active focus scope")
 	}
-	screen := hostRoot.Container().(*kitextest.MemoryNode).Children[0]
-	if screen.Value != "home" {
-		t.Errorf("expected active screen 'home' after PopToTop, got %q", screen.Value)
+	if got := len(host.scope.Children); got != 2 {
+		t.Fatalf("screen has %d children, want 2", got)
 	}
 
-	// Reset: depth 1, Current() is the reset route.
-	nav.Push(DetailsRoute{ID: "5"})
-	nav.Reset(DetailsRoute{ID: "99"})
-	if nav.Depth() != 1 {
-		t.Fatalf("expected Depth() == 1 after Reset, got %d", nav.Depth())
+	for _, want := range []string{"first", "second", "first"} {
+		host.nextFocus()
+		if host.focused.Value != want {
+			t.Fatalf("focused %q, want %q", host.focused.Value, want)
+		}
 	}
-	if nav.Current() != (DetailsRoute{ID: "99"}) {
-		t.Fatalf("expected Current() == DetailsRoute{99} after Reset, got %#v", nav.Current())
-	}
-
-	// Empty stack guard on Current() and Depth().
-	emptyNav := &stackNavigator{
-		getStack: func() []Route { return nil },
-	}
-	if emptyNav.Current() != nil {
-		t.Errorf("expected Current() == nil on empty stack, got %#v", emptyNav.Current())
-	}
-	if emptyNav.Depth() != 0 {
-		t.Errorf("expected Depth() == 0 on empty stack, got %d", emptyNav.Depth())
+	root.Unmount()
+	if host.focused != outer || host.scope != container {
+		t.Fatal("unmount did not restore outer focus scope")
 	}
 }
 

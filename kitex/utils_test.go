@@ -1,15 +1,13 @@
-package reactive_test
+package kitex_test
 
 import (
 	"fmt"
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
-// --- Map ---
 
 func TestMap_Basic(t *testing.T) {
 	items := []string{"a", "b", "c"}
@@ -78,7 +76,6 @@ func TestMap_IndexProvided(t *testing.T) {
 	}
 }
 
-// --- Nodes ---
 
 func TestNodes_MergesGroups(t *testing.T) {
 	g1 := kitex.Fragment(kitex.Text("a"), kitex.Text("b"))
@@ -125,7 +122,6 @@ func TestNodes_Empty(t *testing.T) {
 	}
 }
 
-// --- If ---
 
 func TestIf_True(t *testing.T) {
 	n := kitex.If(true, func() kitex.Node { return kitex.Text("visible") })
@@ -149,7 +145,6 @@ func TestIf_NilNodePassthrough(t *testing.T) {
 	}
 }
 
-// --- IfElse ---
 
 func TestIfElse_True(t *testing.T) {
 	n := kitex.IfElse(true, kitex.Text("then"), kitex.Text("else"))
@@ -165,7 +160,6 @@ func TestIfElse_False(t *testing.T) {
 	}
 }
 
-// --- IfElseFn ---
 
 func TestIfElseFn_LazyEvaluation(t *testing.T) {
 	t.Run("true branch only invokes thenFn", func(t *testing.T) {
@@ -209,7 +203,6 @@ func TestIfElseFn_LazyEvaluation(t *testing.T) {
 	})
 }
 
-// --- Fragment ---
 
 func TestFragment_Basic(t *testing.T) {
 	nodes := kitex.Fragment(kitex.Text("a"), kitex.Text("b"), kitex.Text("c")).Children()
@@ -232,10 +225,9 @@ func TestFragment_Empty(t *testing.T) {
 	}
 }
 
-// --- Integration: Map + spread into Box ---
 
 func TestMap_SpreadIntoBox(t *testing.T) {
-	doc := dom.NewDocument()
+	host := new(kitextest.MemoryHost)
 
 	type Row struct {
 		Key  string
@@ -247,39 +239,31 @@ func TestMap_SpreadIntoBox(t *testing.T) {
 		{Key: "3", Text: "Third"},
 	}
 
-	vdom := tui.Box(tui.BoxProps{},
-		kitex.Map(rows, func(r Row, _ int) kitex.Node {
-			return tui.Span(tui.SpanProps{Key: r.Key}, kitex.Text(r.Text))
-		}),
+	vdom := testBox(kitex.Map(rows, func(r Row, _ int) kitex.Node {
+		return testSpan(testProps{Key: r.Key}, kitex.Text(r.Text))
+	}),
 	)
 
-	real := tui.Instantiate(vdom, doc)[0].(dom.Element)
-	count := 0
-	for child := real.FirstChild(); child != nil; child = child.NextSibling() {
-		count++
-	}
+	real := kitex.Instantiate(host, vdom)[0].(*kitextest.MemoryNode)
+	count := len(real.Children)
 	if count != 3 {
 		t.Fatalf("expected 3 rendered children, got %d", count)
 	}
 }
 
 func TestIf_SpreadIntoBox(t *testing.T) {
-	doc := dom.NewDocument()
+	host := new(kitextest.MemoryHost)
 
-	render := func(show bool) dom.Element {
-		vdom := tui.Box(tui.BoxProps{},
-			kitex.Text("always"),
+	render := func(show bool) *kitextest.MemoryNode {
+		vdom := testBox(kitex.Text("always"),
 			kitex.If(show, func() kitex.Node { return kitex.Text("conditional") }),
 		)
-		return tui.Instantiate(vdom, doc)[0].(dom.Element)
+		return kitex.Instantiate(host, vdom)[0].(*kitextest.MemoryNode)
 	}
 
 	// With show=true: 2 children
 	el := render(true)
-	count := 0
-	for c := el.FirstChild(); c != nil; c = c.NextSibling() {
-		count++
-	}
+	count := len(el.Children)
 	if count != 2 {
 		t.Fatalf("show=true: expected 2 children, got %d", count)
 	}

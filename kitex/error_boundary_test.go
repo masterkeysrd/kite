@@ -1,18 +1,13 @@
-package reactive_test
+package kitex_test
 
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
-func TestErrorBoundary_CatchesMountPanicAndResetsOnClick(t *testing.T) {
+func TestErrorBoundary_CatchesMountPanicAndRetries(t *testing.T) {
 	shouldPanic := true
 	errorReports := 0
 	childLayoutEffects := 0
@@ -42,10 +37,7 @@ func TestErrorBoundary_CatchesMountPanicAndResetsOnClick(t *testing.T) {
 			}
 		})
 
-		return tui.Button(
-			tui.ButtonProps{OnPress: resetFn},
-			kitex.Text("retry"),
-		)
+		return kitex.Text("retry")
 	})
 
 	props := kitex.ErrorBoundaryProps{
@@ -67,11 +59,10 @@ func TestErrorBoundary_CatchesMountPanicAndResetsOnClick(t *testing.T) {
 		kitex.Text(" after"),
 	)
 
-	h := tuitest.Render(t, tree)
-	defer h.Unmount()
+	h := kitextest.Render(t, tree)
 
 	// Sibling nodes render normally while the failed subtree shows its fallback.
-	h.Expect(h.Container).ToHaveTextContent("before retry after")
+	expectText(t, h, "before retry after")
 	if errorReports != 1 || childLayoutEffects != 0 || childEffects != 0 {
 		t.Fatalf(
 			"unexpected counts on crash: reports=%d layouts=%d effects=%d",
@@ -79,11 +70,11 @@ func TestErrorBoundary_CatchesMountPanicAndResetsOnClick(t *testing.T) {
 		)
 	}
 
-	// Recover by clicking the fallback's Retry button.
 	shouldPanic = false
-	h.ClickByText("retry")
+	resetFn()
+	h.Flush()
 
-	h.Expect(h.Container).ToHaveTextContent("before ready after")
+	expectText(t, h, "before ready after")
 	if childLayoutEffects != 1 || childEffects != 1 || fallbackCleanups != 1 {
 		t.Fatalf(
 			"unexpected counts after reset: layouts=%d effects=%d fallbackCleanups=%d",
@@ -110,10 +101,9 @@ func TestErrorBoundary_ResetFromBackgroundGoroutine(t *testing.T) {
 		},
 	}
 
-	h := tuitest.Render(t, kitex.ErrorBoundary(props, panel()))
-	defer h.Unmount()
+	h := kitextest.Render(t, kitex.ErrorBoundary(props, panel()))
 
-	h.Expect(h.Container).ToHaveTextContent("fallback")
+	expectText(t, h, "fallback")
 
 	// Calling reset() from another goroutine must safely schedule recovery on the main loop.
 	shouldPanic = false
@@ -125,7 +115,7 @@ func TestErrorBoundary_ResetFromBackgroundGoroutine(t *testing.T) {
 	<-done
 
 	h.Flush()
-	h.Expect(h.Container).ToHaveTextContent("recovered")
+	expectText(t, h, "recovered")
 }
 
 func TestErrorBoundary_ResetsWhenResetKeysChange(t *testing.T) {
@@ -148,19 +138,18 @@ func TestErrorBoundary_ResetsWhenResetKeysChange(t *testing.T) {
 		return kitex.ErrorBoundary(props, panel())
 	}
 
-	h := tuitest.Render(t, renderTree(1))
-	defer h.Unmount()
+	h := kitextest.Render(t, renderTree(1))
 
-	h.Expect(h.Container).ToHaveTextContent("error")
+	expectText(t, h, "error")
 
 	// Re-rendering with identical ResetKeys keeps showing the fallback.
 	shouldPanic = false
-	h.Rerender(renderTree(1))
-	h.Expect(h.Container).ToHaveTextContent("error")
+	h.Root.Render(renderTree(1))
+	expectText(t, h, "error")
 
 	// Changing ResetKeys automatically resets the boundary and re-mounts children.
-	h.Rerender(renderTree(2))
-	h.Expect(h.Container).ToHaveTextContent("loaded")
+	h.Root.Render(renderTree(2))
+	expectText(t, h, "loaded")
 }
 
 func TestErrorBoundary_CatchesDirtyChildRerenderPanic(t *testing.T) {
@@ -211,19 +200,19 @@ func TestErrorBoundary_CatchesDirtyChildRerenderPanic(t *testing.T) {
 				return fallback()
 			},
 		},
-		tui.Box(tui.BoxProps{}, child()),
+		testBox(child()),
 	)
 
-	h := tuitest.Render(t, kitex.Fragment(boundary, sibling()))
+	h := kitextest.Render(t, kitex.Fragment(boundary, sibling()))
 
 	// Both the boundary's child and an outside sibling update in the same batch.
 	setCrash(true)
 	setSiblingDone(true)
 	h.Flush()
 
-	h.Expect(h.Container).ToHaveTextContent("failed sibling-ok")
+	expectText(t, h, "failed sibling-ok")
 
-	h.Unmount()
+	h.Root.Unmount()
 	if childCleanups != 1 || fallbackCleanups != 1 {
 		t.Fatalf("cleanups: child=%d fallback=%d, want 1 and 1", childCleanups, fallbackCleanups)
 	}
@@ -253,10 +242,9 @@ func TestErrorBoundary_FallbackPanicPropagatesToOuterBoundary(t *testing.T) {
 			inner,
 		)
 
-		h := tuitest.Render(t, outer)
-		defer h.Unmount()
+		h := kitextest.Render(t, outer)
 
-		h.Expect(h.Container).ToHaveTextContent("outer caught: fallback crash")
+		expectText(t, h, "outer caught: fallback crash")
 	})
 
 	t.Run("during dirty child rerender", func(t *testing.T) {
@@ -290,13 +278,12 @@ func TestErrorBoundary_FallbackPanicPropagatesToOuterBoundary(t *testing.T) {
 			inner,
 		)
 
-		h := tuitest.Render(t, outer)
-		defer h.Unmount()
+		h := kitextest.Render(t, outer)
 
 		triggerCrash(true)
 		h.Flush()
 
-		h.Expect(h.Container).ToHaveTextContent("outer caught: fallback crash")
+		expectText(t, h, "outer caught: fallback crash")
 	})
 }
 
@@ -317,18 +304,16 @@ func TestErrorBoundary_CatchesParentUpdatePanicWithNilFallback(t *testing.T) {
 		return kitex.Fragment(kitex.Text("a-"), boundary, kitex.Text("-z"))
 	}
 
-	h := tuitest.Render(t, renderTree(false))
-	defer h.Unmount()
+	h := kitextest.Render(t, renderTree(false))
 
-	h.Expect(h.Container).ToHaveTextContent("a-inside child-z")
+	expectText(t, h, "a-inside child-z")
 
-	h.Rerender(renderTree(true))
-	h.Expect(h.Container).ToHaveTextContent("a--z")
+	h.Root.Render(renderTree(true))
+	expectText(t, h, "a--z")
 }
 
 func TestErrorBoundary_PropagatesPanicWithoutBoundary(t *testing.T) {
-	h := tuitest.Render(t, kitex.Empty())
-	defer h.Unmount()
+	h := kitextest.Render(t, kitex.Empty())
 
 	defer func() {
 		if got := recover(); got != "unhandled" {
@@ -339,86 +324,5 @@ func TestErrorBoundary_PropagatesPanicWithoutBoundary(t *testing.T) {
 	crashing := kitex.FC("NoBoundary", func(kitex.NoProps) kitex.Node {
 		panic("unhandled")
 	})
-	h.Rerender(crashing())
-}
-
-func TestErrorBoundary_ResetInDOMOnlyTree(t *testing.T) {
-	doc := dom.NewDocument()
-	container := element.NewBox(doc)
-	doc.AppendChild(container)
-	defer tui.Unmount(container)
-
-	shouldPanic := true
-	var resetFn func()
-
-	child := kitex.FC("Child", func(kitex.NoProps) kitex.Node {
-		if shouldPanic {
-			panic("boom")
-		}
-		return kitex.Text("recovered")
-	})
-
-	tree := kitex.ErrorBoundary(
-		kitex.ErrorBoundaryProps{
-			Fallback: func(_ any, reset func()) kitex.Node {
-				resetFn = reset
-				return kitex.Text("fallback")
-			},
-		},
-		child(),
-	)
-
-	tui.Render(tree, container)
-	if got := container.TextContent(); got != "fallback" {
-		t.Fatalf("initial text = %q, want %q", got, "fallback")
-	}
-
-	// Without a terminal scheduler, reset() must flush synchronously.
-	shouldPanic = false
-	resetFn()
-
-	if got := container.TextContent(); got != "recovered" {
-		t.Fatalf("text after reset = %q, want %q", got, "recovered")
-	}
-}
-
-func TestErrorBoundary_SkipsResetOnClosedTerminal(t *testing.T) {
-	eng := engine.New(mock.New(40, 10), engine.Options{})
-	container := element.NewBox(eng.Document())
-	eng.Document().AppendChild(container)
-
-	root := tui.CreateRootIn(container)
-	defer root.Unmount()
-
-	shouldPanic := true
-	remounted := false
-	var resetFn func()
-
-	child := kitex.FC("Child", func(kitex.NoProps) kitex.Node {
-		if shouldPanic {
-			panic("boom")
-		}
-		remounted = true
-		return kitex.Text("recovered")
-	})
-
-	root.Render(kitex.ErrorBoundary(
-		kitex.ErrorBoundaryProps{
-			Fallback: func(_ any, reset func()) kitex.Node {
-				resetFn = reset
-				return kitex.Text("fallback")
-			},
-		},
-		child(),
-	))
-
-	shouldPanic = false
-	resetFn()
-	eng.Stop()
-
-	// Drain any queued dirty flush after Stop() — the closed terminal must skip retry.
-	eng.Frame()
-	if remounted {
-		t.Fatal("expected boundary retry to be skipped on a closed terminal")
-	}
+	h.Root.Render(crashing())
 }

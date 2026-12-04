@@ -65,35 +65,69 @@ func TestControlledValidationModes(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.Flush()
-			s := api.State()
-			if len(s.Errors) != tc.changeErrors || !s.IsDirty || s.Values.Age != 12 {
-				t.Fatalf("after change: %+v", s)
+			state := api.State()
+			if len(state.Errors) != tc.changeErrors {
+				t.Fatalf("after change: got errors %v, want %d errors", state.Errors, tc.changeErrors)
 			}
+			if !state.IsDirty {
+				t.Fatal("form is not dirty after name change")
+			}
+			if state.Values.Age != initial.Age {
+				t.Fatalf("age after name change = %d, want %d", state.Values.Age, initial.Age)
+			}
+
 			api.Touch("name")
 			h.Flush()
-			s = api.State()
-			if len(s.Errors) != tc.blurErrors || !s.Touched["name"] {
-				t.Fatalf("after blur: %+v", s)
+			state = api.State()
+			if len(state.Errors) != tc.blurErrors {
+				t.Fatalf("after blur: got errors %v, want %d errors", state.Errors, tc.blurErrors)
 			}
+			if !state.Touched["name"] {
+				t.Fatal("name is not touched after blur")
+			}
+
 			api.Submit()
-			s = api.State()
-			if s.SubmitCount != 1 || s.IsValid || len(s.Errors) != 2 {
-				t.Fatalf("after invalid submit: %+v", s)
+			state = api.State()
+			if state.SubmitCount != 1 {
+				t.Fatalf("submit count after invalid submit = %d, want 1", state.SubmitCount)
 			}
+			if state.IsValid {
+				t.Fatal("invalid submission marked valid")
+			}
+			if len(state.Errors) != 2 {
+				t.Fatalf("after invalid submit: got errors %v, want 2 errors", state.Errors)
+			}
+
 			valid := profile{Name: "ready", Age: 18}
 			api.SubmitValues(valid)
-			s = api.State()
-			if s.Values != valid || !s.IsValid || s.SubmitCount != 2 {
-				t.Fatalf("after valid submit: %+v", s)
+			state = api.State()
+			if state.Values != valid {
+				t.Fatalf("submitted values = %+v, want %+v", state.Values, valid)
 			}
+			if !state.IsValid {
+				t.Fatalf("valid submission rejected: %v", state.Errors)
+			}
+			if state.SubmitCount != 2 {
+				t.Fatalf("submit count after valid submit = %d, want 2", state.SubmitCount)
+			}
+
 			api.Reset()
 			h.Flush()
-			s = api.State()
-			if s.Values != initial || s.IsDirty || !s.IsValid {
-				t.Fatalf("after reset: %+v", s)
+			state = api.State()
+			if state.Values != initial {
+				t.Fatalf("values after reset = %+v, want %+v", state.Values, initial)
 			}
-			if s.SubmitCount != 0 || len(s.Touched) != 0 {
-				t.Fatalf("after reset: %+v", s)
+			if state.IsDirty {
+				t.Fatal("form is dirty after reset")
+			}
+			if !state.IsValid {
+				t.Fatalf("form is invalid after reset: %v", state.Errors)
+			}
+			if state.SubmitCount != 0 {
+				t.Fatalf("submit count after reset = %d, want 0", state.SubmitCount)
+			}
+			if len(state.Touched) != 0 {
+				t.Fatalf("touched fields after reset = %v, want none", state.Touched)
 			}
 		})
 	}
@@ -119,16 +153,24 @@ func TestControlledAsyncSubmission(t *testing.T) {
 			return ctx.Err()
 		}
 	})
-	if v := <-started; v != value || !api.State().IsSubmitting {
-		t.Fatalf("pending submission: values=%+v, state=%+v", v, api.State())
+	if got := <-started; got != value {
+		t.Fatalf("pending submission values = %+v, want %+v", got, value)
 	}
+	if !api.State().IsSubmitting {
+		t.Fatal("form is not submitting while callback waits for release")
+	}
+
 	close(release)
 	eventually(t, func() bool {
 		return !api.State().IsSubmitting
 	}, time.Second)
 	h.Flush()
-	if s := api.State(); s.IsValid || s.Errors["root"] != "save failed" {
-		t.Fatalf("failed submission: %+v", s)
+	state := api.State()
+	if state.IsValid {
+		t.Fatal("failed submission marked valid")
+	}
+	if got := state.Errors["root"]; got != "save failed" {
+		t.Fatalf("root error after failed submission = %q, want %q", got, "save failed")
 	}
 }
 
@@ -153,16 +195,22 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 	<-started
 	submit(nil)
 	h.Flush()
-	if s := api.State(); !s.IsSubmitting || s.SubmitCount != 1 {
-		t.Fatal(s)
+	state := api.State()
+	if !state.IsSubmitting {
+		t.Fatal("form stopped submitting before release")
 	}
+	if state.SubmitCount != 1 {
+		t.Fatalf("submit count after duplicate submit = %d, want 1", state.SubmitCount)
+	}
+
 	close(release)
 	eventually(t, func() bool {
 		return !api.State().IsSubmitting
 	}, time.Second)
-	if api.State().Errors["root"] != "failed" {
-		t.Fatal(api.State())
+	if got := api.State().Errors["root"]; got != "failed" {
+		t.Fatalf("root error after release = %q, want %q", got, "failed")
 	}
+
 	submit = api.HandleSubmitAsync(func(ctx context.Context, _ TestData) error {
 		started <- ctx
 		<-ctx.Done()
@@ -171,9 +219,13 @@ func TestAsyncSubmitLifecycle(t *testing.T) {
 	submit(nil)
 	ctx := <-started
 	api.Reset()
-	if ctx.Err() == nil || api.State().IsSubmitting {
-		t.Fatal("reset did not cancel")
+	if ctx.Err() == nil {
+		t.Fatal("reset did not cancel the submission context")
 	}
+	if api.State().IsSubmitting {
+		t.Fatal("form is still submitting after reset")
+	}
+
 	submit(nil)
 	ctx = <-started
 	h.Root.Unmount()
@@ -216,9 +268,8 @@ func TestFormHook(t *testing.T) {
 
 	// Verify initial state
 	state := formAPI.State()
-	if state.Values.Name != "Default" || state.Values.Age != 18 {
-		t.Errorf("expected initial values, got %+v", state.Values)
-	}
+	checkField(t, "initial name", state.Values.Name, "Default")
+	checkField(t, "initial age", state.Values.Age, 18)
 	if !state.IsValid {
 		t.Errorf("expected initial state to be valid")
 	}
@@ -259,9 +310,9 @@ func TestFormHook(t *testing.T) {
 	if !onSubmitCalled {
 		t.Errorf("expected OnSubmit to be called")
 	}
-	if submittedValues.Name != "John" || submittedValues.Age != 30 || !submittedValues.IsActive {
-		t.Errorf("submitted values do not match: %+v", submittedValues)
-	}
+	checkField(t, "submitted name", submittedValues.Name, "John")
+	checkField(t, "submitted age", submittedValues.Age, 30)
+	checkField(t, "submitted is_active", submittedValues.IsActive, true)
 
 	// 3. Test SetError
 	formAPI.SetError("manual", "Something went wrong")
@@ -305,6 +356,13 @@ func TestFormSubmitError(t *testing.T) {
 	}
 	if state.IsValid {
 		t.Errorf("expected IsValid false after submit error")
+	}
+}
+
+func checkField[T comparable](t *testing.T, field string, got, want T) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s = %#v, want %#v", field, got, want)
 	}
 }
 
@@ -358,27 +416,21 @@ func TestDecodeFormData_TagsAndConversions(t *testing.T) {
 	}
 	out := state.Values
 
-	if out.FormTagged != "alice" {
-		t.Errorf("FormTagged = %q, want 'alice'", out.FormTagged)
-	}
-	if out.JSONTagged != "Alice" {
-		t.Errorf("JSONTagged = %q, want 'Alice'", out.JSONTagged)
-	}
-	if out.Ignored != "" || out.JSONSkip != "" {
-		t.Errorf("ignored fields were set: Ignored=%q JSONSkip=%q", out.Ignored, out.JSONSkip)
-	}
-	if out.Untagged != "exact" || out.CaseFold != "folded" {
-		t.Errorf("untagged/casefold mismatch: Untagged=%q CaseFold=%q", out.Untagged, out.CaseFold)
-	}
-	if !out.Flag || out.Count != -42 || out.SmallInt != 127 || out.Unsigned != 9001 {
-		t.Errorf("primitive conversion mismatch: %+v", out)
-	}
-	if out.Score != 3.5 || out.Precise != 99.25 {
-		t.Errorf("float conversion mismatch: Score=%v Precise=%v", out.Score, out.Precise)
-	}
-	if out.unexported != "" {
-		t.Errorf("expected unexported field to remain empty, got %q", out.unexported)
-	}
+	checkField(t, "FormTagged", out.FormTagged, "alice")
+	checkField(t, "JSONTagged", out.JSONTagged, "Alice")
+	checkField(t, "Untagged", out.Untagged, "exact")
+	checkField(t, "CaseFold", out.CaseFold, "folded")
+
+	checkField(t, "Ignored", out.Ignored, "")
+	checkField(t, "JSONSkip", out.JSONSkip, "")
+	checkField(t, "unexported", out.unexported, "")
+
+	checkField(t, "Flag", out.Flag, true)
+	checkField(t, "Count", out.Count, -42)
+	checkField(t, "SmallInt", out.SmallInt, 127)
+	checkField(t, "Unsigned", out.Unsigned, 9001)
+	checkField(t, "Score", out.Score, 3.5)
+	checkField(t, "Precise", out.Precise, 99.25)
 }
 
 func TestDecodeFormData_DirectAssignableValues(t *testing.T) {
@@ -401,9 +453,10 @@ func TestDecodeFormData_DirectAssignableValues(t *testing.T) {
 		t.Fatalf("unexpected submission errors: %v", state.Errors)
 	}
 	out := state.Values
-	if out.Count != 7 || !out.Enabled || len(out.Tags) != 3 || out.Ratio != 42 {
-		t.Errorf("unexpected decoded values: %+v", out)
-	}
+	checkField(t, "Count", out.Count, 7)
+	checkField(t, "Enabled", out.Enabled, true)
+	checkField(t, "tag count", len(out.Tags), 3)
+	checkField(t, "Ratio", out.Ratio, 42)
 }
 
 func TestDecodeFormData_ErrorsAndHandleSubmit(t *testing.T) {
@@ -459,10 +512,81 @@ type memoryForm struct {
 
 var _ dom.FormElement = (*memoryForm)(nil)
 
-func (f *memoryForm) Values() map[string]any          { return maps.Clone(f.values) }
-func (f *memoryForm) SetValues(values map[string]any) { f.values = maps.Clone(values) }
-func (f *memoryForm) Reset()                          { clear(f.values) }
-func (f *memoryForm) Submit()                         { f.DispatchToTarget(event.NewSubmitEvent(f.Values())) }
+func (f *memoryForm) Values() map[string]any {
+	return maps.Clone(f.values)
+}
+
+func (f *memoryForm) SetValues(values map[string]any) {
+	f.values = maps.Clone(values)
+}
+
+func (f *memoryForm) Submit() {
+	f.DispatchToTarget(event.NewSubmitEvent(f.Values()))
+}
+
+func (f *memoryForm) Reset() {
+	e := &formReset{BaseEvent: event.NewBaseEvent(event.EventReset, f, true)}
+	event.NewDispatcher().Dispatch(e, []event.EventTarget{f})
+	if !e.DefaultPrevented() {
+		clear(f.values)
+		if e.after != nil {
+			e.after()
+		}
+	}
+}
+
+type formReset struct {
+	*event.BaseEvent
+	after func()
+}
+
+func (e *formReset) AfterReset(fn func()) { e.after = fn }
+
+type nameControl struct {
+	dom.Element
+	form *memoryForm
+}
+
+var _ dom.FormControl = (*nameControl)(nil)
+
+func (*nameControl) Name() string { return "name" }
+func (c *nameControl) Value() any { return c.form.values[c.Name()] }
+
+func TestFormRefChangeBlurAndReset(t *testing.T) {
+	doc := internaldom.NewDocument()
+	node := &memoryForm{}
+	node.Element = doc.CreateElement("form", node)
+	input := &nameControl{form: node}
+	input.Element = doc.CreateElement("input", input)
+	doc.AppendChild(node.Element)
+	node.AppendChild(input.Element)
+	var api form.API[profile]
+	app := kitex.FC("FormEvents", func(kitex.NoProps) kitex.Node {
+		api = form.Use(form.Options[profile]{Mode: form.ValidateOnBlur, Validate: validateProfile})
+		api.Ref.Current = node
+		return kitex.Empty()
+	})
+	h := kitextest.Render(t, app())
+	path := []event.EventTarget{doc, node, input}
+	dispatcher := event.NewDispatcher()
+	node.SetValues(map[string]any{"name": "Ada", "age": 12})
+	dispatcher.Dispatch(event.NewChange("Ada"), path)
+	h.Flush()
+	if state := api.State(); state.Values != (profile{Name: "Ada", Age: 12}) || !state.IsDirty || len(state.Errors) != 0 || state.Touched["name"] {
+		t.Fatalf("after change: %+v", state)
+	}
+	dispatcher.Dispatch(event.NewFocusEvent(event.EventFocusOut, nil), path)
+	h.Flush()
+	if state := api.State(); !state.Touched["name"] || state.Errors["name"] != "" {
+		t.Fatalf("after blur: %+v", state)
+	}
+	node.Reset()
+	h.Flush()
+	if state := api.State(); len(node.Values()) != 0 || state.Values != (profile{}) || state.IsDirty || len(state.Touched) != 0 {
+		t.Fatalf("after reset: form=%v state=%+v", node.Values(), state)
+	}
+}
+
 func TestResetSynchronizesOptionalFormRef(t *testing.T) {
 	node := &memoryForm{values: map[string]any{"name": "before"}}
 	node.Element = internaldom.NewDocument().CreateElement("form", node)
