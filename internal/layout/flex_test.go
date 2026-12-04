@@ -460,9 +460,10 @@ func BenchmarkFlexLayout_Order(b *testing.B) {
 			for i := range count {
 				child := layout.DefaultStyle()
 				child.Width = layout.Length(1)
-				if name == "reordered" {
+				switch name {
+				case "reordered":
 					child.Order = i % 8
-				} else if name == "shuffled" {
+				case "shuffled":
 					child.Order = (shuffled[i]%8 - 4) * 100
 				}
 				parent.firstChild = &mockNode{style: &child, nextSibling: parent.firstChild}
