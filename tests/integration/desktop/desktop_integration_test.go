@@ -95,6 +95,60 @@ func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 	}
 }
 
+func TestTextLeafClipKeepsPartialInk(t *testing.T) {
+	fonts := desktop.NewFontRegistry()
+	env := desktoptest.New(t, 100, 60, desktop.WithFontRegistry(fonts))
+	c := style.DefaultStyle()
+	c.OverflowX, c.OverflowY = style.OverflowClip, style.OverflowClip
+	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
+	gid, ok := face.NominalGlyph('W')
+	if !ok {
+		t.Fatal("test font has no W")
+	}
+	tree := render.NewRenderView()
+	tree.SetComputed(&c)
+	leaf := &layout.Fragment{ParentNode: tree, Text: []layout.ShapedCluster{{Bytes: []byte("W")}},
+		TextShape: &text.ShapedLine{AscentPx: 16, Glyphs: []text.PositionedGlyph{{FontID: id, GlyphID: uint16(gid), X: -12.25}}}}
+	for _, scale := range []float32{1, 1.5, 2} {
+		env.Resize(100, 60, scale)
+		for _, tc := range []struct {
+			x    layout.Unit
+			want int
+		}{{40 * 64, 0}, {31*64 + 32, 1}, {40 * 64, 0}} {
+			inner := &layout.Fragment{Node: tree, Size: layout.Sz(100*64, 60*64), Children: []layout.FragmentLink{{Fragment: leaf, Offset: layout.Pt(tc.x, 0)}}}
+			outer := &layout.Fragment{Node: tree, Size: layout.Sz(20*64, 60*64), Children: []layout.FragmentLink{{Fragment: inner}}}
+			tree.SetCachedLayout(layout.ConstraintSpace{}, outer)
+			for range 2 {
+				env.Engine.Present(nil, tree, false)
+				if got := len(env.LastScene().Glyphs); got != tc.want {
+					t.Fatalf("scale %g, origin %g: got %d glyphs, want %d", scale, float32(tc.x)/64, got, tc.want)
+				}
+			}
+		}
+	}
+}
+
+func TestTextLeafClipFollowsScroll(t *testing.T) {
+	env := desktoptest.New(t, 120, 100)
+	first := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(255, 0, 0)))
+	last := element.View("W").Style(style.S().Height(style.Px(60)).Color(style.RGB(0, 0, 255)))
+	scroll := element.View(first, last).Style(style.S().Height(style.Px(40)).OverflowY(style.OverflowScroll))
+	env.Mount(scroll)
+	for _, scale := range []float32{1, 1.5, 2} {
+		env.Resize(120, 100, scale)
+		for _, y := range []float32{0, 60, 0} {
+			scroll.ScrollTo(0, y)
+			for range 2 {
+				env.Flush()
+				glyphs := env.LastScene().Glyphs
+				if len(glyphs) != 1 || (glyphs[0].Color.R == 1) != (y == 0) {
+					t.Fatalf("scale %g scroll %g: unexpected glyphs %+v", scale, y, glyphs)
+				}
+			}
+		}
+	}
+}
+
 func TestTextPaintAfterContentAndStyleChange(t *testing.T) {
 	env := desktoptest.New(t, 160, 100)
 	label := func(value string, size float32, ink style.Color) kitex.Node {
