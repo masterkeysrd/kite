@@ -18,15 +18,16 @@ import (
 )
 
 type Window struct {
-	app     appkit.Application
-	native  appkit.Window
-	view    appkit.View
-	layer   mtl.Layer
-	handler contract.Handler
-	cursor  style.CursorShape
-	batch   wakeBatch
-	closed  atomic.Bool
-	running bool
+	app       appkit.Application
+	native    appkit.Window
+	view      appkit.View
+	layer     mtl.Layer
+	handler   contract.Handler
+	cursor    style.CursorShape
+	batch     wakeBatch
+	closed    atomic.Bool
+	running   bool
+	cursorSet bool
 }
 
 var _ contract.Window = (*Window)(nil)
