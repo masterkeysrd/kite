@@ -27,12 +27,12 @@ import (
 	"github.com/masterkeysrd/kite/internal/paint"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
+	"github.com/masterkeysrd/kite/internal/trace"
 	"github.com/masterkeysrd/kite/internal/tui"
 	kitelog "github.com/masterkeysrd/kite/log"
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
 	"github.com/masterkeysrd/kite/terminal"
-	"github.com/masterkeysrd/kite/trace"
 )
 
 // DefaultWorkers is the number of worker goroutines in the pool when not

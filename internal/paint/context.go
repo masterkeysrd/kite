@@ -1,7 +1,7 @@
 package paint
 
 import (
-	"github.com/masterkeysrd/kite/trace"
+	"github.com/masterkeysrd/kite/internal/trace"
 )
 
 // Context carries state and utilities through the paint tree.

@@ -1,0 +1,115 @@
+package frameloop
+
+import (
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/masterkeysrd/kite/internal/trace"
+)
+
+type FrameRunner interface {
+	NeedsFrame() bool
+	RunFrame(*trace.Tracer)
+}
+
+type Scheduler interface {
+	DrainMacrotasks(budget int)
+	DrainMicrotasks()
+}
+
+type FrameLoop struct {
+	Runner          FrameRunner
+	Clock           interface{ Now() time.Time }
+	Scheduler       Scheduler
+	MacroTaskBudget int
+	Requested       func() bool
+	AfterFrame      func()
+	Done            <-chan struct{}
+	rafMu           sync.Mutex
+	rafCallbacks    []*rafEntry
+}
+
+func (l *FrameLoop) Frame(tracer *trace.Tracer) {
+	defer tracer.BeginThread("Frame", 1)()
+	endTasks := tracer.Begin("Phase:Tasks")
+	l.Scheduler.DrainMacrotasks(l.MacroTaskBudget)
+	l.Scheduler.DrainMicrotasks()
+	endTasks()
+	ranRAF := l.runAnimationFrames(tracer)
+	if !l.Runner.NeedsFrame() && !l.Requested() && !ranRAF && !l.HasPendingRAF() {
+		return
+	}
+	l.Runner.RunFrame(tracer)
+	l.AfterFrame()
+}
+
+func (l *FrameLoop) runAnimationFrames(tracer *trace.Tracer) bool {
+	l.rafMu.Lock()
+	batch := l.rafCallbacks
+	l.rafCallbacks = nil
+	l.rafMu.Unlock()
+	if len(batch) == 0 {
+		return false
+	}
+	ranRAF := false
+	if tracer != nil {
+		defer tracer.BeginWithArgs("Phase:RAF", map[string]any{"count": len(batch)})()
+	}
+	now := l.Clock.Now()
+	for _, entry := range batch {
+		select {
+		case <-l.Done:
+			return ranRAF
+		default:
+		}
+		if fn := entry.fn.Swap(nil); fn != nil {
+			(*fn)(now)
+			ranRAF = true
+		}
+	}
+	return ranRAF
+}
+
+func (l *FrameLoop) ClearRAF() {
+	l.rafMu.Lock()
+	defer l.rafMu.Unlock()
+	for _, entry := range l.rafCallbacks {
+		entry.fn.Store(nil)
+	}
+	l.rafCallbacks = nil
+}
+
+type rafEntry struct {
+	fn atomic.Pointer[func(time.Time)]
+}
+
+func (l *FrameLoop) RequestAnimationFrame(fn func(time.Time)) func() {
+	if fn == nil {
+		return trace.Noop()
+	}
+	l.rafMu.Lock()
+	select {
+	case <-l.Done:
+		l.rafMu.Unlock()
+		return trace.Noop()
+	default:
+	}
+	entry := &rafEntry{}
+	entry.fn.Store(&fn)
+	l.rafCallbacks = append(l.rafCallbacks, entry)
+	l.rafMu.Unlock()
+	return func() { entry.fn.Store(nil) }
+}
+
+func (l *FrameLoop) HasPendingRAF() bool {
+	l.rafMu.Lock()
+	defer l.rafMu.Unlock()
+	for _, entry := range l.rafCallbacks {
+		if entry.fn.Load() != nil {
+			return true
+		}
+	}
+	l.rafCallbacks = nil
+	return false
+}

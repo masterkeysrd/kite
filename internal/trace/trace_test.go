@@ -75,3 +75,34 @@ func TestNilTracer(t *testing.T) {
 		t.Errorf("Expected empty buffer for nil tracer, got %q", buf.String())
 	}
 }
+
+func TestTracerRecord(t *testing.T) {
+	t.Run("nil tracer runs callback directly", func(t *testing.T) {
+		var tr *Tracer
+		ran := false
+		tr.Record("Phase:Sync", func() { ran = true })
+		if !ran {
+			t.Fatal("expected callback to run when tracer is nil")
+		}
+	})
+
+	t.Run("active tracer closes span even on panic", func(t *testing.T) {
+		tr := NewTracer()
+		func() {
+			defer func() { _ = recover() }()
+			tr.Record("Phase:Layout", func() { panic("boom") })
+		}()
+
+		var buf bytes.Buffer
+		if err := tr.WriteJSON(&buf); err != nil {
+			t.Fatalf("WriteJSON failed: %v", err)
+		}
+		var events []Event
+		if err := json.Unmarshal(buf.Bytes(), &events); err != nil {
+			t.Fatalf("Unmarshal failed: %v", err)
+		}
+		if len(events) != 2 || events[0].Ph != Begin || events[1].Ph != End {
+			t.Fatalf("expected Begin and End events after panic, got %+v", events)
+		}
+	})
+}

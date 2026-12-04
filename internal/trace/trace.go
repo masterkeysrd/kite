@@ -39,6 +39,34 @@ func NewTracer() *Tracer {
 	}
 }
 
+// Record runs fn inside a named trace span when t is non-nil, or calls fn
+// directly with zero overhead when tracing is disabled.
+func (t *Tracer) Record(name string, fn func()) {
+	if t == nil {
+		fn()
+		return
+	}
+	t.record(name, fn)
+}
+
+func (t *Tracer) record(name string, fn func()) {
+	t.emit(name, Begin)
+	defer t.emit(name, End)
+	fn()
+}
+
+func (t *Tracer) emit(name string, ph EventType) {
+	t.mu.Lock()
+	t.events = append(t.events, Event{
+		Name: name,
+		Ph:   ph,
+		TS:   time.Since(t.start).Microseconds(),
+		Pid:  1,
+		Tid:  1,
+	})
+	t.mu.Unlock()
+}
+
 // Begin starts a new synchronous trace event.
 // It returns a function that, when called, records the end of the event.
 //
@@ -48,26 +76,9 @@ func (t *Tracer) Begin(name string) func() {
 		return Noop()
 	}
 
-	t.mu.Lock()
-	t.events = append(t.events, Event{
-		Name: name,
-		Ph:   Begin,
-		TS:   time.Since(t.start).Microseconds(),
-		Pid:  1,
-		Tid:  1,
-	})
-	t.mu.Unlock()
-
+	t.emit(name, Begin)
 	return func() {
-		t.mu.Lock()
-		t.events = append(t.events, Event{
-			Name: name,
-			Ph:   End,
-			TS:   time.Since(t.start).Microseconds(),
-			Pid:  1,
-			Tid:  1,
-		})
-		t.mu.Unlock()
+		t.emit(name, End)
 	}
 }
 
