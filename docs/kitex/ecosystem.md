@@ -6,13 +6,13 @@ Start with plain Kitex components. Add a package when you have a specific job fo
 
 | I want to… | Package | Guide |
 | --- | --- | --- |
-| Share application state across screens | `x/kites` | [Kites](../ecosystem/kites.md) |
-| Fetch, cache, or stream data | `x/wind` | [Wind](../ecosystem/wind.md) |
-| Navigate to details and back | `x/flight` | [Flight](../ecosystem/flight.md) |
-| Validate submitted controls as a Go struct | `x/form` | [Form](../ecosystem/form.md) |
-| Keep finished output in scrollback with `<Static>` while inline progress updates | `ports/tui/trail` | [Trail](../inline-cli/trail.md) |
+| Share application state across screens | `kites` | [Kites](../ecosystem/kites.md) |
+| Fetch, cache, or stream data | `wind` | [Wind](../ecosystem/wind.md) |
+| Navigate to details and back | `flight` | [Flight](../ecosystem/flight.md) |
+| Validate submitted controls as a Go struct | `form` | [Form](../ecosystem/form.md) |
+| Keep finished output in scrollback with `<Static>` while inline progress updates | `trail` | [Trail](../inline-cli/trail.md) |
 | Preview components with adjustable inputs | `x/stage` | [Stage](../ecosystem/stage.md) |
-| Accept rich clipboard data in a terminal | `x/clipboard` | [Clipboard](../ecosystem/clipboard.md) |
+| Accept rich clipboard data in a terminal | `platform/clipboard` | [Clipboard](../ecosystem/clipboard.md) |
 | Run a Kite app in a browser canvas | `backend/wasm` | [WebAssembly](../ecosystem/wasm.md) |
 
 ## Choosing where state lives

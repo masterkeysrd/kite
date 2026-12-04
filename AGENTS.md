@@ -12,7 +12,7 @@ This document provides guidelines and architectural context for AI assistants an
 ## 🏛 Architectural Rules
 
 1.  **Strict Package Isolation:**
-    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `x/` libraries never import ports, including in tests; TUI integration suites belong in `tests/` or `ports/tui/`.
+    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, and `x/stage` never import `term`, including in tests; TUI integration suites belong in `tests/` or `term/`.
     *   The `/dom` package models the logical tree only. It **must not** contain layout algorithms, computed styles, or drawing logic. Interactivity state (`Focusable()`, `Disabled()`) belongs strictly to the DOM.
     *   The `/style` package owns the TUI styling trait and computed-style lookup. Core DOM and event contracts must not import it.
     *   State bridging happens via `/render` objects. DOM nodes point to a `render.Object`, but they do not own the rendering lifecycle; they only carry structural synchronization flags (`NeedsSync`, `ChildNeedsSync`).
@@ -21,7 +21,7 @@ This document provides guidelines and architectural context for AI assistants an
     *   It walks the logical DOM tree and projects it into the render tree.
     *   Structural changes (insertions/removals) in the DOM trigger synchronization flags that propagate to the document root.
     *   The engine creates/removes `render.Box` or `render.Text` objects on the fly during this phase. There is no `render.Block` or `render.Flex`—the engine uses a unified `render.Box` which delegates to the appropriate algorithm at layout time based on `ComputedStyle.Display`.
-    *   **Custom Render Objects:** The engine supports `render.CustomObjectProvider` for custom render objects. Built-in `ports/tui/element/` code never imports `internal/render` or `internal/layout`: the engine creates `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
+    *   **Custom Render Objects:** The engine supports `render.CustomObjectProvider` for custom render objects. Built-in `term/element/` code never imports `internal/render` or `internal/layout`: the engine creates `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
 3.  **Element Identity & Adoption:**
     *   Every `dom.Element` carries an `outer` back-pointer. This pointer ensures that when widgets wrap standard elements, functions like `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost, user-visible wrapper.
     *   Do not reset the `outer` pointer to `nil` on detach. The identity must remain stable.
@@ -65,7 +65,7 @@ This document provides guidelines and architectural context for AI assistants an
 11. **UA Shadow Subtree (ADR-009):**
     *   Host elements (replaced or compound widgets) attach a closed UA shadow subtree via `Element.AttachUARoot(root)` in their constructor.
     *   **Public traversal APIs must never expose UA-subtree nodes.** `ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()` are always UA-invisible; author code has no path to reach UA internals.
-    *   **Engine phases use `dom.LayoutChildren(n)`** (not `n.ChildNodes()`) to walk the union of public children and UA root's children. This iterator is the single authoritative walker for Sync, Style, Layout, and Paint; it must never be used in author-facing code.
+    *   **Engine phases use `internaldom.LayoutChildren(n)`** (not `n.ChildNodes()`) to walk the union of public children and UA root's children. This iterator is the single authoritative walker for Sync, Style, Layout, and Paint; it must never be used in author-facing code.
     *   Every node in the UA subtree has its `self` back-pointer set to the host element (`setOuterRecursive`) so `event.Target()` and identity queries always collapse to the host (reuses ADR-0036).
     *   UA nodes must never implement `dom.Focusable`. `focus.Manager` uses the public `Children()` iterator and therefore inherently skips UA nodes — no focus-engine changes are needed.
     *   `dom.IsUANode(n)` reports `true` for any node stamped by `AttachUARoot`. O(1) via the `inUASubtree` flag on `baseNode`.
@@ -88,7 +88,7 @@ This document provides guidelines and architectural context for AI assistants an
     *   `element.Dialog` provides a full-screen modal that uses the overlay system and traps keyboard focus via `focus.Scope`.
     *   The engine respects the calculated physical offsets of overlays during the paint phase. Standard elements used as overlays (without a custom positioner) fall back to margin-based absolute positioning relative to the viewport.
 15. **Animation System (ADR-021):**
-    *   `terminal.Window.RequestAnimationFrame` schedules cancellable one-shot callbacks. The engine snapshots the queue per frame and supplies one host timestamp to the entire batch.
+    *   `term.Window.RequestAnimationFrame` schedules cancellable one-shot callbacks. The engine snapshots the queue per frame and supplies one host timestamp to the entire batch.
     *   `animation.Play(win, animator)` drives custom tweens from frame timestamps. The engine does not own animator state.
     *   Elements expose `Animate(from, to, opts)` for sparse style interpolation; it preserves unrelated author styles and stops when disconnected.
 16. **Kitex Component Model & Reconciler Threading Model:**
@@ -105,30 +105,31 @@ Use this table as the first lookup before grepping. It maps the most common engi
 
 | Concern | Primary File(s) |
 |---|---|
-| **`ports/tui` facade, engine aliases, and constructor options** | `ports/tui/kite.go`, `ports/tui/doc.go`, `ports/tui/kite_test.go` |
-| **Runnable GoDoc examples** | `ports/tui/example_test.go`, `ports/tui/style/example_test.go`, `ports/tui/element/example_test.go`, `ports/tui/component_example_test.go`, `ports/tui/tuitest/example_test.go`, `core/promise/example_test.go` |
+| **`term` facade, engine aliases, and constructor options** | `term/kite.go`, `term/doc.go`, `term/kite_test.go` |
+| **Runnable GoDoc examples** | `term/example_test.go`, `term/style/example_test.go`, `term/element/example_test.go`, `term/component_example_test.go`, `term/termtest/example_test.go`, `core/promise/example_test.go` |
 | **DOM tree structure & node lifecycle** | `internal/dom/node.go`, `internal/dom/element.go`, `core/dom/interfaces.go` |
-| **DOM document, factory methods, typed host access & clipboard contract** | `internal/dom/document.go`, `core/dom/api.go`, `core/dom/interfaces.go`, `ports/tui/terminal/terminal.go` |
+| **DOM document, factory methods, and typed host access** | `internal/dom/document.go`, `core/dom/api.go`, `core/dom/interfaces.go`, `internal/term/terminal/terminal.go` |
 | **UA shadow subtree primitives** | `internal/dom/ua.go` (ADR-009) |
 | **Element scroll state (Scroll/ScrollTo/ScrollBy)** | `internal/dom/scroll_controller.go` (ADR-012) |
 | **`outer` back-pointer / identity (ADR-0036)** | `internal/dom/outer.go` |
-| **Style Optional[T] wrapper** | `ports/tui/style/optional.go` |
-| **Preferred color scheme detection, media queries & repaint regression** | `ports/tui/backend/uv/caps.go`, `ports/tui/backend/wasm/services_js.go`, `ports/tui/backend/wasm/color_scheme_js_test.go`, `ports/tui/style/style.go`, `tests/regressions/color_scheme_test.go` |
-| **TUI styled-element trait, computed-style lookup, property declarations & pseudo-states** | `ports/tui/style/style.go`, `ports/tui/style/color.go` |
-| **Computed style (post-resolver values)** | `ports/tui/style/computed.go` |
-| **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/resolver_test.go`, `internal/styler/cascade.go`, `internal/tui/style_spec.go` (ADR-010, ADR-035) |
-| **TUI cascade, cursor inheritance, media rules and scrollbar defaults** | `internal/tui/style_spec.go`, `internal/tui/style_spec_test.go` |
-| **Stylesheet validation and style merging** | `ports/tui/style/sheet.go`, `ports/tui/style/sheet_test.go`, `ports/tui/style/style.go`, `ports/tui/style/style_test.go` |
-| **Border fluent API & metadata** | `ports/tui/style/border.go` |
-| **Grid style properties and aliases** | `ports/tui/style/grid.go` |
-| **Subprocess suspension and TTY hand-off** | `ports/tui/engine/terminal.go`, `ports/tui/engine/exec_test.go`, `ports/tui/backend/uv/backend.go`, `ports/tui/backend/uv/console.go`, `ports/tui/backend/uv/console_unix.go`, `ports/tui/backend/uv/console_windows.go`, `ports/tui/backend/uv/console_other.go` |
-| **Terminal host context, frame requests, and clipboard configuration** | `ports/tui/terminal/terminal.go`, `ports/tui/engine/terminal.go`, `ports/tui/engine/engine.go` |
+| **Style Optional[T] wrapper** | `term/style/optional.go` |
+| **Preferred color scheme detection, media queries & repaint regression** | `term/backend/uv/caps.go`, `term/backend/wasm/services_js.go`, `term/backend/wasm/color_scheme_js_test.go`, `term/style/style.go`, `tests/regressions/color_scheme_test.go` |
+| **TUI styled-element trait, computed-style lookup, property declarations & pseudo-states** | `term/style/style.go`, `term/style/color.go` |
+| **Computed style (post-resolver values)** | `term/style/computed.go` |
+| **Style cascade & resolver** | `internal/styler/resolver.go`, `internal/styler/resolver_test.go`, `internal/styler/cascade.go`, `internal/term/style_spec.go` (ADR-010, ADR-035) |
+| **TUI cascade, cursor inheritance, media rules and scrollbar defaults** | `internal/term/style_spec.go`, `internal/term/style_spec_test.go` |
+| **Stylesheet validation and style merging** | `term/style/sheet.go`, `term/style/sheet_test.go`, `term/style/style.go`, `term/style/style_test.go` |
+| **Border fluent API & metadata** | `term/style/border.go` |
+| **Grid style properties and aliases** | `term/style/grid.go` |
+| **Subprocess suspension and TTY hand-off** | `internal/term/engine/terminal.go`, `internal/term/engine/exec_test.go`, `term/backend/uv/backend.go`, `term/backend/uv/console.go`, `term/backend/uv/console_unix.go`, `term/backend/uv/console_windows.go`, `term/backend/uv/console_other.go` |
+| **Terminal host context, frame requests, and clipboard configuration** | `internal/term/terminal/terminal.go`, `internal/term/engine/terminal.go`, `internal/term/engine/engine.go` |
 | **Render object interfaces & dirty flags** | `internal/render/object.go`, `internal/render/dirty.go` |
 | **Render box / text nodes** | `internal/render/box.go`, `internal/render/text.go` |
+| **Scale-aware DOM geometry and hit testing** | `internal/engine/view.go`, `internal/engine/view_test.go`, `internal/term/engine/view.go` |
 | **Render view (root container)** | `internal/render/view.go` |
 | **Custom render object hook** | `internal/render/object.go` (CustomObjectProvider) |
 | **Shared geometry and scalar operations** | `core/geom/geometry.go`, `core/geom/geometry_test.go` |
-| **Port-agnostic layout style and TUI projection** | `internal/layout/style.go`, `internal/tui/style.go`, `internal/tui/style_test.go`, `internal/render/view.go` |
+| **Port-agnostic layout style and TUI projection** | `internal/layout/style.go`, `internal/term/style.go`, `internal/term/style_test.go`, `internal/render/view.go` |
 | **Quantum layout geometry, port metrics, and scale-invariance tests** | `internal/layout/geometry.go`, `internal/layout/geometry_test.go`, `internal/layout/context.go`, `internal/layout/metrics_scale_test.go` |
 | **Block layout and scrollbar space reservation** | `internal/layout/block.go`, `internal/layout/block_test.go` |
 | **Inline layout / IFC and cross-item line breaks** | `internal/layout/inline.go`, `internal/layout/inline_test.go` |
@@ -139,81 +140,82 @@ Use this table as the first lookup before grepping. It maps the most common engi
 | **Table layout algorithm** | `internal/layout/table.go`, `internal/layout/table_builder.go` |
 | **Layout entry-point (NG dispatcher)** | `internal/layout/ng.go` |
 | **Layout child constraint space builder** | `internal/layout/resolve.go`, `internal/layout/resolve_test.go` (BuildChildSpace, ADR-018) |
-| **Paint engine & overflow clipping** | `internal/paint/engine.go` (ADR-011) |
-| **Paint framebuffer & surface** | `internal/paint/framebuffer.go`, `internal/paint/types.go` |
-| **Border intersection resolver** | `internal/paint/engine.go` (`ResolveBorders`) |
-| **Logical events, terminal protocol notifications, and OSC 52 targets** | `core/event/events.go`, `ports/tui/terminal/terminal.go`, `ports/tui/backend/event.go` |
+| **Paint engine & overflow clipping** | `internal/term/paint/engine.go` (ADR-011) |
+| **Paint framebuffer & surface** | `internal/term/paint/framebuffer.go`, `internal/term/paint/types.go` |
+| **Border intersection resolver** | `internal/term/paint/engine.go` (`ResolveBorders`) |
+| **Logical events, terminal protocol notifications, and OSC 52 targets** | `core/event/events.go`, `term/terminal.go`, `internal/term/terminal/terminal.go`, `term/backend/protocol.go`, `term/backend/event.go` |
 | **Public event dispatcher, listener target & propagation tests** | `core/event/dispatcher.go`, `core/event/target.go`, `core/event/dispatcher_test.go` |
-| **Raw-input → semantic event synthesis** | `internal/event/synthesizer.go` |
+| **Host input normalization and semantic event synthesis** | `internal/term/engine/input.go`, `internal/event/input.go`, `internal/event/synthesizer.go` |
 | **Focus manager & tab navigation** | `internal/focus/focus.go` |
 | **Spatial (arrow-key) navigation** | `internal/focus/spatial/spatial.go` |
-| **Imperative per-frame cursor API** | `ports/tui/terminal/terminal.go`, `ports/tui/engine/terminal.go` |
-| **Cursor from IFC fragment** | `internal/tui/cursor/from_text_fragment.go` |
-| **TextHitTester contract, proportional and cell hit testing** | `internal/layout/shaper.go`, `internal/tui/cursor/from_text_fragment.go`, `internal/tui/cursor/offset_at_point.go`, `internal/tui/cursor/offset_at_point_test.go`, `ports/tui/engine/view.go`, `ports/tui/engine/cursor.go` |
+| **Imperative per-frame cursor API** | `internal/term/terminal/terminal.go`, `internal/term/engine/terminal.go` |
+| **Cursor from IFC fragment** | `internal/term/cursor/from_text_fragment.go` |
+| **TextHitTester contract, proportional and cell hit testing** | `internal/layout/shaper.go`, `internal/term/cursor/from_text_fragment.go`, `internal/term/cursor/offset_at_point.go`, `internal/term/cursor/offset_at_point_test.go`, `internal/term/engine/view.go`, `internal/term/engine/cursor.go` |
 | **Editor buffer (text model)** | `internal/text/buffer.go` |
-| **Overlay configuration, render object, and positioning** | `ports/tui/element/overlay.go`, `ports/tui/engine/engine.go`, `ports/tui/engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
-| **Modal Dialogs** | `ports/tui/element/dialog.go` |
+| **Overlay configuration, render object, and positioning** | `term/element/overlay.go`, `internal/term/engine/engine.go`, `internal/term/engine/view.go`, `internal/render/overlay.go`, `internal/layout/overlay.go` (ADR-008) |
+| **Modal Dialogs** | `term/element/dialog.go` |
 | **Structured TUI-safe logging & `KITE_LOG_FILE` env init** | `core/log/logger.go` |
 | **Shared example logging, exit bindings & shortcut bars** | `examples/demoutil/demoutil.go` |
-| **Frame loop and delegated frame runners** | `internal/engine/frameloop/doc.go`, `internal/engine/frameloop/loop.go`, `internal/engine/frameloop/loop_test.go`, `ports/tui/engine/engine.go` |
-| **Layout frame runner and TUI presenter** | `internal/engine/doc.go`, `internal/engine/pipeline.go`, `internal/engine/sync.go`, `ports/tui/engine/pipeline.go`, `ports/tui/engine/pipeline_test.go` |
+| **Frame loop and delegated frame runners** | `internal/engine/frameloop/doc.go`, `internal/engine/frameloop/loop.go`, `internal/engine/frameloop/loop_test.go`, `internal/term/engine/engine.go` |
+| **Layout frame runner and TUI presenter** | `internal/engine/doc.go`, `internal/engine/pipeline.go`, `internal/engine/sync.go`, `internal/term/engine/pipeline.go`, `internal/term/engine/pipeline_test.go` |
 | **Shared frame tracing** | `internal/trace/doc.go`, `internal/trace/trace.go`, `internal/trace/trace_test.go` |
-| **Animation scheduling, tweens and element styles** | `ports/tui/engine/engine_test.go`, `core/animation/animation.go`, `core/animation/play.go`, `ports/tui/style/interpolate.go`, `ports/tui/style/interpolate_test.go`, `ports/tui/element/animate.go`, `ports/tui/element/animate_test.go` |
-| **Selection-based cursor resolution and per-frame overrides** | `ports/tui/engine/cursor.go` |
-| **Scheduler (Background, Spawn & Tasks)** | `ports/tui/engine/scheduler.go` |
+| **Animation scheduling, tweens and element styles** | `internal/term/engine/engine_test.go`, `core/animation/animation.go`, `core/animation/play.go`, `term/style/interpolate.go`, `term/style/interpolate_test.go`, `term/element/animate.go`, `term/element/animate_test.go` |
+| **Selection-based cursor resolution and per-frame overrides** | `internal/term/engine/cursor.go` |
+| **Clipboard contract** | `core/clipboard/clipboard.go` |
+| **Shared scheduler, clocks and timers** | `core/scheduler/scheduler.go`, `internal/engine/scheduler.go`, `internal/engine/clock.go`, `internal/term/engine/scheduler.go` |
 | **Promise async primitive (`Promise`, `Spawn`)** | `core/promise/promise.go` |
-| **Backend interface & capabilities (`ProgramResume`)** | `ports/tui/backend/backend.go` |
-| **Browser canvas backend, dirty-cell renderer and input** | `ports/tui/backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `ports/tui/backend/wasm/`) |
-| **UV terminal backend, custom session streams and PTY resize hooks** | `ports/tui/backend/uv/backend.go`, `ports/tui/backend/uv/console.go`, `ports/tui/backend/uv/console_unix.go`, `ports/tui/backend/uv/console_other.go`, `ports/tui/backend/uv/caps.go` |
-| **Mock backend (for tests)** | `ports/tui/backend/mock/mock.go` |
-| **Form control labels and activation** | `ports/tui/element/label.go`, `ports/tui/element/label_test.go`, `ports/tui/label_test.go` |
-| **Element base & fluent API** | `ports/tui/element/element.go` |
-| **Shared text-control mechanics** | `ports/tui/element/text_control.go` (ADR-013) |
-| **`<input>` element** | `ports/tui/element/input.go` |
-| `<textarea>` element | `ports/tui/element/textarea.go` |
-| `<select>` element | `ports/tui/element/select.go` |
-| `<box>` / `<span>` elements | `ports/tui/element/box.go`, `ports/tui/element/span.go` |
-| **`<br>` element** | `ports/tui/element/br.go` |
-| **List elements (ul/ol/li)** | `ports/tui/element/list.go` |
-| **Table elements (table/tr/td/…)** | `ports/tui/element/table.go` |
-| **Text element** | `ports/tui/element/text.go` |
-| **Text shaping (grapheme clusters)** | `internal/layout/shaper.go`, `internal/tui/text/shape.go`, `internal/tui/text/shaper.go`, `internal/tui/metrics.go` |
+| **Backend interface & capabilities (`ProgramResume`)** | `term/backend/backend.go` |
+| **Browser canvas backend, dirty-cell renderer and input** | `term/backend/wasm/backend_js.go`, `renderer_js.go`, `borders_js.go`, `listeners_js.go`, `services_js.go`; portable `surface.go`, `boxdrawing.go`, `color.go`, `events.go`, `options.go` (all under `term/backend/wasm/`) |
+| **UV terminal backend, custom session streams and PTY resize hooks** | `term/backend/uv/backend.go`, `term/backend/uv/console.go`, `term/backend/uv/console_unix.go`, `term/backend/uv/console_other.go`, `term/backend/uv/caps.go` |
+| **Mock backend (for tests)** | `term/backend/mock/mock.go` |
+| **Form control labels and activation** | `term/element/label.go`, `term/element/label_test.go`, `term/label_test.go` |
+| **Element base & fluent API** | `term/element/element.go` |
+| **Shared text-control mechanics** | `internal/text/controller.go`, `internal/text/controller_test.go`, `internal/text/view.go`, `term/element/text_control.go` (ADR-013) |
+| **`<input>` element** | `term/element/input.go` |
+| `<textarea>` element | `term/element/textarea.go` |
+| `<select>` element | `term/element/select.go` |
+| `<box>` / `<span>` elements | `term/element/box.go`, `term/element/span.go` |
+| **`<br>` element** | `term/element/br.go` |
+| **List elements (ul/ol/li)** | `term/element/list.go` |
+| **Table elements (table/tr/td/…)** | `term/element/table.go` |
+| **Text element** | `term/element/text.go` |
+| **Text shaping (grapheme clusters)** | `internal/layout/shaper.go`, `internal/term/text/shape.go`, `internal/term/text/shaper.go`, `internal/term/metrics.go` |
 | **Key codes, `BaseCode`, & modifiers** | `core/key/key.go`, `core/key/mod.go` |
 | **Regression test suite** | `tests/regressions/` |
 | **ADR documents** | `docs/adrs/` |
-| **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `ports/tui/engine/inspector.go`, `devtools/server_test.go`, `tests/regressions/devtools_test.go` |
+| **DevTools Server, inspector & mini-plugin host** | `devtools/devtools.go`, `devtools/server.go`, `devtools/inspector/data.go`, `internal/term/engine/inspector.go`, `devtools/server_test.go`, `tests/regressions/devtools_test.go` |
 | **DevTools browser launch and cancellation** | `devtools/browser.go`, `devtools/browser_unix.go`, `devtools/browser_nonunix.go` |
 | **DevTools web inspector UI** | `devtools/ui/src/app.tsx`, `devtools/ui/src/app.css`, `devtools/ui/src/components/` (DOM and fragment trees, selected geometry, profiler), `devtools/ui/tests/browser-regressions.mjs` |
-| **Headless test environment, text queries & screen assertions** | `ports/tui/tuitest/testenv.go`, `ports/tui/tuitest/queries.go`, `ports/tui/tuitest/assertions.go`, `ports/tui/tuitest/screen_assertions.go` |
-| **Kitex component test harness (`kitextest.Render`)** | `ports/tui/tuitest/components.go`, `kitex/kitextest/host.go` |
+| **Headless test environment, text queries & screen assertions** | `term/termtest/testenv.go`, `term/termtest/queries.go`, `term/termtest/assertions.go`, `term/termtest/screen_assertions.go` |
+| **Kitex component test harness (`kitextest.Render`)** | `term/termtest/components.go`, `kitex/kitextest/host.go` |
 | **Kitex DevTools mini-plugin (`kitexdt`)** | `kitex/kitexdt/bridge.go`, `kitex/kitexdt/plugin.js`, `kitex/devtools.go` |
-| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `ports/tui/host.go`, `kitex/reconciler.go`, `kitex/root_test.go`, `ports/tui/root_test.go` |
-| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `kitex/error_boundary_test.go`, `ports/tui/error_boundary_test.go` |
-| **VDOM primitive wrappers & API** | `kitex/node.go`, `ports/tui/elements.go`, `ports/tui/props_gen.go`, `ports/tui/internal/genprops/main.go`, `kitex/component.go`, `ports/tui/listeners.go`, `ports/tui/form.go` |
-| **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `kitex/hooks.go`, `ports/tui/hooks.go` |
+| **Kitex root lifecycle (`CreateRoot`, `CreateRootIn`, `Root`)** | `kitex/host.go`, `kitex/root.go`, `term/host.go`, `kitex/reconciler.go`, `kitex/root_test.go`, `term/root_test.go` |
+| **Kitex subtree panic recovery and retry** | `kitex/error_boundary.go`, `kitex/error_boundary_test.go`, `term/error_boundary_test.go` |
+| **VDOM primitive wrappers & API** | `kitex/node.go`, `term/elements.go`, `term/props_gen.go`, `internal/term/genprops/main.go`, `kitex/component.go`, `internal/term/vdom/listeners.go`, `internal/term/vdom/elements.go`, `internal/term/vdom/host.go` |
+| **Kitex hooks (UseState, UseStateFunc, StateSetter, UseKey, UseRef, UseMemo, UseEffect, UseEffectCleanup, UseEffectEveryRender, UseEffectEveryRenderCleanup, UseAsyncEffect, UseLayoutEffect, UseLayoutEffectCleanup, UseLayoutEffectEveryRender, UseLayoutEffectEveryRenderCleanup, UseReducer, UseCallback, UseKeyboard, UseTimeout, UseInterval, UseProgramResume)** | `kitex/hooks.go`, `term/hooks.go` |
 | **Kitex Context System (CreateContext, UseContext, Provider)** | `kitex/context.go`, `kitex/provider.go` |
 | **Kitex automatic memoization & prop equality (`complexity`, `isSafelyComparable`, `deepEqualProps`)** | `kitex/memo.go`, `kitex/component.go` |
-| **Controlled forms** | `x/form/form.go`, `x/form/form_test.go` |
-| **Global state store & subscriber API** | `x/kites/store.go`, `x/kites/subscribe.go`, `x/kites/devtools.go` |
-| **Kites global state integration hooks & context** | `x/kites/hooks.go`, `x/kites/context.go` |
-| **Kites DevTools mini-plugin (`kitesdt`)** | `x/kites/kitesdt/bridge.go`, `x/kites/kitesdt/plugin.js` |
-| **Stack Navigation component & interfaces** | `x/flight/flight.go`, `x/flight/stack.go` |
-| **Navigation context & hooks** | `x/flight/hooks.go` |
-| **Wind query cache client, lifecycle, predicate invalidation and cancellation (`Where` / `Of`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `x/wind/client.go`, `x/wind/devtools.go` |
-| **Wind DevTools mini-plugin (`winddt`)** | `x/wind/winddt/bridge.go`, `x/wind/winddt/plugin.js` |
-| **Wind optional value wrapper (`Optional[T]`)** | `x/wind/optional.go` |
-| **Wind query hook and prefetch (`Use`, `PrefetchQuery`), placeholder results (`KeepPreviousData`, `IsPlaceholderData`), polling (`RefetchInterval`), and backoff (`Retry`, `RetryDelay`)** | `x/wind/query.go` |
-| **Wind stream hook & config (`UseStream`, `Stream`, `Latest`, `RefetchMode`)** | `x/wind/stream.go` |
-| **Wind mutation hook and optimistic lifecycle (`UseMutation`, `OnMutate`, `OnSettled`)** | `x/wind/mutation.go` |
-| **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `ports/tui/engine/engine.go`, `ports/tui/engine/pipeline.go`, `internal/render/view.go`, `ports/tui/backend/backend.go`, `ports/tui/backend/uv/backend.go` |
-| **Trail inline CLI runtime & `<Static>` component** | `ports/tui/trail/trail.go`, `ports/tui/trail/components.go`, `ports/tui/trail/hooks.go` |
+| **Controlled forms** | `form/form.go`, `form/form_test.go` |
+| **Global state store & subscriber API** | `kites/store.go`, `kites/subscribe.go`, `kites/devtools.go` |
+| **Kites global state integration hooks & context** | `kites/hooks.go`, `kites/context.go` |
+| **Kites DevTools mini-plugin (`kitesdt`)** | `kites/kitesdt/bridge.go`, `kites/kitesdt/plugin.js` |
+| **Stack Navigation component & interfaces** | `flight/flight.go`, `flight/stack.go` |
+| **Navigation context & hooks** | `flight/hooks.go` |
+| **Wind query cache client, lifecycle, predicate invalidation and cancellation (`Where` / `Of`), imperative cache helpers (`GetQueryData`, `SetQueryData`, `UpdateQueryData`), & context** | `wind/client.go`, `wind/devtools.go` |
+| **Wind DevTools mini-plugin (`winddt`)** | `wind/winddt/bridge.go`, `wind/winddt/plugin.js`, `internal/inspectortest/` |
+| **Wind optional value wrapper (`Optional[T]`)** | `wind/optional.go` |
+| **Wind query hook and prefetch (`Use`, `PrefetchQuery`), placeholder results (`KeepPreviousData`, `IsPlaceholderData`), polling (`RefetchInterval`), and backoff (`Retry`, `RetryDelay`)** | `wind/query.go` |
+| **Wind stream hook & config (`UseStream`, `Stream`, `Latest`, `RefetchMode`)** | `wind/stream.go` |
+| **Wind mutation hook and optimistic lifecycle (`UseMutation`, `OnMutate`, `OnSettled`)** | `wind/mutation.go` |
+| **Inline mode & scrollback insertion (`InsertAbove`, `SetInline`)** | `internal/term/engine/engine.go`, `internal/term/engine/pipeline.go`, `internal/render/view.go`, `term/backend/backend.go`, `term/backend/uv/backend.go` |
+| **Trail inline CLI runtime & `<Static>` component** | `trail/trail.go`, `trail/components.go`, `trail/hooks.go` |
 | **Documentation landing page and live WASM previews** | `website/src/content/docs/index.mdx`, `website/src/components/HomeShowcase.astro`, `website/src/components/KiteDemo.tsx`, `website/src/lib/wasmLoader.ts`, `website/src/styles/custom.css`, `website/wasm/demos/`, `website/wasm/demo/registry.go`, `website/scripts/build-wasm.mjs`, `website/scripts/test-wasm.mjs` |
 | **Docs header, section tabs and scoped sidebar** | `website/src/components/Header.astro`, `website/src/components/Sidebar.astro`, `website/src/components/SectionTabs.astro`, `website/src/lib/sections.ts`, `website/src/routeMiddleware.ts` |
 | **Astro Starlight site and user guides** | `website/astro.config.mjs`, `website/src/content.config.ts`, `website/tsconfig.json`, `website/package.json`, `website/go.mod`, `docs/`, `website/src/content/docs/` |
-| **OS-native multi-MIME clipboard provider** | `x/clipboard/clipboard.go` |
-| **Story registry, controls and terminal viewer** | `x/stage/registry.go`, `x/stage/context.go`, `ports/tui/stage/ui.go`, `ports/tui/stage/stage.go` |
-| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `ports/tui/elements_integration_test.go`, `ports/tui/props_integration_test.go`, `ports/tui/form_integration_test.go`, `x/flight/stack_test.go` |
-| **Full TUI frame allocation benchmark** | `ports/tui/engine_bench_test.go` |
+| **OS-native multi-MIME clipboard provider** | `platform/clipboard/clipboard.go` |
+| **Story registry, controls and terminal viewer** | `x/stage/registry.go`, `x/stage/context.go`, `x/stage/term/ui.go`, `x/stage/term/stage.go` |
+| **Host-only rendering and integration coverage** | `kitex/kitextest/host.go`, `kitex/host_test.go`, `kitex/kitex_test.go`, `term/elements_integration_test.go`, `term/props_integration_test.go`, `flight/stack_test.go` |
+| **Full TUI frame allocation benchmark** | `term/engine_bench_test.go` |
 
 ## 📋 Task Workflow
 
@@ -244,7 +246,7 @@ At the **end** of every task the agent must:
 ## 🧪 Testing Strategy
 
 1.  **Table-Driven Tests:** Prefer table-driven structures using the standard `testing` package.
-2.  **Mocking:** Use the `ports/tui/backend/mock` package for testing the Render and Paint pipelines without requiring a physical TTY or terminal emulator.
+2.  **Mocking:** Use the `term/backend/mock` package for testing the Render and Paint pipelines without requiring a physical TTY or terminal emulator.
 3.  **Benchmarks:** Any changes to `/layout`, `/style` resolving, or `/paint` logic must be accompanied by `testing.B` benchmarks, as performance is critical in a 60FPS UI loop.
 4.  **No Panics:** Ensure test assertions do not result in raw panics. Handled disconnected/nil states gracefully in DOM manipulation tests.
 5.  **Always run tests with a timeout:** Use `go test -timeout 30s ./...` (or a per-package equivalent) so that a deadlock or hung goroutine causes a clean failure instead of blocking the terminal indefinitely. Never invoke `go test` without `-timeout`.
@@ -262,44 +264,47 @@ This source map summarises the repository packages, their responsibilities, and 
 
 ### Packages
 
-The six library roots are `kitex/`, `core/`, `ports/`, `x/`, `devtools/`, and `internal/`. `ports/tui` owns the terminal facade, DOM host, tags, and terminal hooks. `devtools` exposes the inspector protocol; `internal` contains shared engine implementation.
+`kitex`, `core`, `wind`, `kites`, `flight`, and `form` are port-neutral. `platform/clipboard` supplies native clipboard access; `trail` builds on `term` for inline CLIs. Only experimental Stage packages live under `x/`. `term` owns the runtime facade, typed props, tags, and terminal hooks. `internal/term/engine` runs frames; `internal/term/vdom` adapts Kitex to the DOM. `x/stage/term` is the terminal viewer for the port-neutral story registry. `devtools` exposes the inspector protocol; `internal` contains shared engine implementation.
 
 - **animation** — Path: `core/animation/`
     - Description: Imperative property interpolation, easing functions, and tweening utilities. (See `core/animation/doc.go`)
     - Key files: `core/animation/doc.go`, `animation.go`, tests
 
-- **backend** — Path: `ports/tui/backend/`
-    - Description: Defines the `Backend` interface and frame lifecycle hooks; supplies `Surface` for paint engine. (See `ports/tui/backend/doc.go`)
-    - Key files: `ports/tui/backend/doc.go`, `backend.go`, `mock/`, `uv/`, `wasm/` (HTML canvas backend with a portable cell grid and input translators)
+- **backend** — Path: `term/backend/`
+    - Description: Defines the `Backend` interface and frame lifecycle hooks; supplies `Surface` for paint engine. (See `term/backend/doc.go`)
+    - Key files: `term/backend/doc.go`, `backend.go`, `mock/`, `uv/`, `wasm/` (HTML canvas backend with a portable cell grid and input translators)
 
-- **cursor** — Path: `internal/tui/cursor/`
-    - Description: Text fragment geometry helpers (`FromTextFragment`) for translating byte offsets to cell coordinates. (See `internal/tui/cursor/doc.go`)
-    - Key files: `internal/tui/cursor/doc.go`, `offset_at_point.go`, `from_text_fragment.go`, tests
+- **cursor** — Path: `internal/term/cursor/`
+    - Description: Text fragment geometry helpers (`FromTextFragment`) for translating byte offsets to cell coordinates. (See `internal/term/cursor/doc.go`)
+    - Key files: `internal/term/cursor/doc.go`, `offset_at_point.go`, `from_text_fragment.go`, tests
 
 - **dom** — Path: `core/dom/`
     - Description: Logical DOM node tree, lifecycle, adoption, UA shadow subtree, and scroll semantics. (See `core/dom/doc.go`)
     - Key files: `core/dom/doc.go`, `core/dom/interfaces.go`, `core/dom/api.go`; implementation in `internal/dom/` (see `internal/dom/doc.go`)
 
-- **internal/text** — Path: `internal/text/`
-    - Description: Unicode-aware gap buffer for editing text. (See `internal/text/doc.go`)
-    - Key file: `internal/text/buffer.go`
+- **core/clipboard** — Asynchronous text and MIME clipboard access: `core/clipboard/clipboard.go`.
+- **core/scheduler** — Background workers and main-thread task queues: `core/scheduler/scheduler.go`.
 
-- **internal/tui/text** — Path: `internal/tui/text/`
-    - Description: Grapheme segmentation, shaping, cell widths, and line-break classification. (See `internal/tui/text/doc.go`)
-    - Key files: `internal/layout/shaper.go`, `internal/tui/metrics.go`, `internal/tui/text/shaper.go`, `internal/tui/text/shape.go`
+- **internal/text** — Path: `internal/text/`
+    - Description: Unicode-aware editing, selection, clipboard events and caret scrolling. (See `internal/text/doc.go`)
+    - Key files: `internal/text/buffer.go`, `internal/text/controller.go`, `internal/text/view.go`
+
+- **internal/term/text** — Path: `internal/term/text/`
+    - Description: Grapheme segmentation, shaping, cell widths, and line-break classification. (See `internal/term/text/doc.go`)
+    - Key files: `internal/layout/shaper.go`, `internal/term/metrics.go`, `internal/term/text/shaper.go`, `internal/term/text/shape.go`
 
 - **kitex** — Host abstraction and per-root scheduling: `kitex/host.go`, `kitex/root.go`, `kitex/reconciler.go`.
 
-- **style** — Style values and interpolation: `ports/tui/style/style.go`, `ports/tui/style/interpolate.go`.
+- **style** — Style values and interpolation: `term/style/style.go`, `term/style/interpolate.go`.
 
-- **ports/tui/trail** — Path: `ports/tui/trail/`
-    - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. (See `ports/tui/trail/doc.go`)
-    - Key files: `ports/tui/trail/doc.go`, `trail.go`, `components.go`, `hooks.go`
+- **trail** — Path: `trail/`
+    - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. (See `trail/doc.go`)
+    - Key files: `trail/doc.go`, `trail.go`, `components.go`, `hooks.go`
     - Inline positioning: the UV renderer uses a relative origin immediately after Static output, not sticky-bottom anchoring. Live growth scrolls naturally; shrink erases trailing rows without moving the origin downward.
 
-- **x/clipboard** — Path: `x/clipboard/`
-    - Description: Optional OS-native `terminal.Clipboard` implementation supporting multi-MIME `ListFormats`, `Read`, and `Write` on macOS, Linux, and Windows. (See `x/clipboard/doc.go`)
-    - Key files: `x/clipboard/doc.go`, `clipboard.go`, `clipboard_darwin.go`, `clipboard_linux.go`, `clipboard_windows.go`, `clipboard_other.go`
+- **platform/clipboard** — Path: `platform/clipboard/`
+    - Description: Optional OS-native `core/clipboard.Clipboard` implementation supporting multi-MIME `ListFormats`, `Read`, and `Write` on macOS, Linux, and Windows. (See `platform/clipboard/doc.go`)
+    - Key files: `platform/clipboard/doc.go`, `clipboard.go`, `clipboard_darwin.go`, `clipboard_linux.go`, `clipboard_windows.go`, `clipboard_other.go`
 
 
 ### Docs and Project Files

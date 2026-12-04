@@ -18,13 +18,13 @@ We establish a new `terminal` package to act as the Host Environment Context (co
    - **Selection State:** `Selection`, `CreateRange` (Selection references logical text offsets).
    - **Layout Queries:** `DefaultView()` (via ADR-029).
 
-2. **`terminal.Terminal` assumes Host Environment Capabilities:**
-   - **Clipboard (`terminal.Clipboard`):** Synchronizes with the OS/TTY clipboard (OSC 52). 
-   - **Window (`terminal.Window`):** Interfaces with the engine's frame loop, exposing methods like `RequestFrame()` for animations.
+2. **`term.Terminal` assumes Host Environment Capabilities:**
+   - **Clipboard (`term.Clipboard`):** Synchronizes with the OS/TTY clipboard (OSC 52).
+   - **Window (`term.Window`):** Interfaces with the engine's frame loop, exposing methods like `RequestFrame()` for animations.
 
 ### Implementation
-- The `dom.Document` interface will expose a `Terminal() terminal.Terminal` method.
-- The `engine.Engine` will implement the `terminal.Terminal` interface and inject itself into the Document during initialization.
+- The `dom.Document` interface will expose a `Terminal() term.Terminal` method.
+- The `term.Engine` will implement the `term.Terminal` interface and inject itself into the Document during initialization.
 - We will remove clipboard-related methods from `dom.Document` and `dom.View`.
 - The draft `Layout` interface currently sitting in the `terminal` package will be deleted, as layout queries are properly handled by `dom.View` (ADR-029).
 
@@ -32,7 +32,7 @@ We establish a new `terminal` package to act as the Host Environment Context (co
 ### Positive
 * **Purity:** `dom.Document` is stripped of host-level concerns, making it a pure structural and semantic root.
 * **Separation of Concerns:** External hardware or OS interactions are strictly routed through the `terminal` package.
-* **Capability Expansion:** If we need to add window resizing events, terminal bell ringing, or title setting in the future, the `terminal.Window` interface provides an obvious, isolated home for those capabilities.
+* **Capability Expansion:** If we need to add window resizing events, terminal bell ringing, or title setting in the future, the `term.Window` interface provides an obvious, isolated home for those capabilities.
 
 ### Negative
 * Components must perform a slightly longer chain to access the clipboard (`el.OwnerDocument().Terminal().Clipboard().WriteText(...)`), though this matches web standards (`window.navigator.clipboard`).

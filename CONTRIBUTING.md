@@ -27,7 +27,7 @@ Give every package a `doc.go`. Guard public interface implementations at compile
 
 ## Tests and snapshots
 
-Use [tuitest](tuitest/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
+Use [termtest](termtest/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
 
 For an intentional visual change, update only the affected `MatchGolden` test. For example:
 

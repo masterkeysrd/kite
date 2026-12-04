@@ -10,12 +10,12 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/trail"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+
+	"github.com/masterkeysrd/kite/term/termtest"
+	"github.com/masterkeysrd/kite/trail"
 )
 
 func TestIssue17_SequentialTeardownDoesNotDeadlockPromises(t *testing.T) {
@@ -80,16 +80,16 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 	// reproduce wall-clock expiry between Macrotask 1 (flushDirtyComponents)
 	// and Macrotask 2 (flushPendingEffects attaching UseKeyboard).
 	b := mock.New(80, 10)
-	eng := engine.New(b, engine.Options{
+	eng := term.New(b, term.WithOptions(term.Options{
 		MacroTaskDuration: time.Nanosecond,
-	})
-	env := tuitest.New(t, 80, 10, tuitest.WithEngine(eng), tuitest.WithBackend(b))
+	}))
+	env := termtest.New(t, 80, 10, termtest.WithEngine(eng), termtest.WithBackend(b))
 
 	var keyCount atomic.Int32
 	var openChild func(bool)
 
 	Child := kitex.FC("KeyChild", func(_ kitex.NoProps) kitex.Node {
-		tui.UseKeyboard(func(ke event.KeyEvent) {
+		term.UseKeyboard(func(ke event.KeyEvent) {
 			if ke.Text == "x" {
 				keyCount.Add(1)
 			}
@@ -108,7 +108,7 @@ func TestIssue17_FlushDrainsPassiveUseKeyboardDespiteTinyMacroTaskDuration(t *te
 
 	container := element.NewBox(env.Document())
 	env.Mount(container)
-	tui.Render(App(), container)
+	term.Render(App(), container)
 	env.Flush()
 
 	// Trigger state update that mounts Child in Macrotask 1, which queues

@@ -1,15 +1,11 @@
 package event
 
 import (
-	"encoding/base64"
 	"slices"
-	"strings"
 
-	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/dom"
 	pub "github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/ports/tui/terminal"
 )
 
 // FocusReader returns the currently focused render object. The Synthesizer
@@ -21,7 +17,7 @@ type FocusReader interface {
 
 // SynthesizerOptions configures a Synthesizer.
 type SynthesizerOptions struct {
-	// ClickRadius is the maximum cell distance that the mouse may move
+	// ClickRadius is the maximum logical distance that the mouse may move
 	// between mousedown and mouseup and still be synthesized as a click.
 	// Default is 3.
 	ClickRadius int
@@ -31,7 +27,7 @@ type SynthesizerOptions struct {
 	ScrollableResolver func(pub.EventTarget) pub.Scrollable
 }
 
-// Synthesizer converts raw backend input (backend.RawEvent) into structured events
+// Synthesizer converts raw backend input (RawInput) into structured events
 // ready for dispatch. Click and drag synthesis applies movement tolerance.
 // Hit testing assigns the target render object.
 //
@@ -83,60 +79,33 @@ func (s *Synthesizer) ResolveScrollables(path []pub.EventTarget) map[pub.EventTa
 }
 
 // Process converts a raw backend event into zero or more high-level events.
-func (s *Synthesizer) Process(raw backend.RawEvent) []pub.Event {
+func (s *Synthesizer) Process(raw RawInput) []pub.Event {
 	s.outBuf = s.outBuf[:0]
 	switch e := raw.(type) {
-	case *backend.RawMouseEvent:
+	case *RawMouse:
 		return s.processMouse(e)
-	case *backend.RawKeyEvent:
+	case *RawKey:
 		return s.processKey(e)
-	case *backend.RawColorSchemeEvent:
+	case *RawColorScheme:
 		s.outBuf = append(s.outBuf, pub.NewColorSchemeEvent(e.Scheme))
 		return s.outBuf
-	case *backend.RawResizeEvent:
+	case *RawResize:
 		return s.processResize(e)
-	case *backend.RawFocusInEvent:
-		return s.processFocusIn(e)
-	case *backend.RawFocusOutEvent:
-		return s.processFocusOut(e)
-	case *backend.RawBracketedPaste:
+	case *RawFocusIn:
+		return s.processFocusIn()
+	case *RawFocusOut:
+		return s.processFocusOut()
+	case *RawPaste:
 		return s.processBracketedPaste(e)
-	case *backend.RawClipboardEvent:
+	case *RawClipboard:
 		return s.processClipboard(e)
-	case *backend.RawProgramStatusSupportEvent:
-		return s.processProgramStatusSupport(e)
-	case *backend.RawOscEvent:
-		if e.Code == 52 {
-			return s.processOsc52(e)
-		}
 	}
 	return nil
 }
 
-func (s *Synthesizer) processOsc52(e *backend.RawOscEvent) []pub.Event {
-	// Data format is "c;<base64>" or "p;<base64>" etc.
-	parts := strings.SplitN(e.Data, ";", 2)
-	if len(parts) == 2 {
-		b64 := parts[1]
-		decoded, err := base64.StdEncoding.DecodeString(b64)
-		if err == nil {
-			ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
-			ce.SetText(string(decoded))
-			if s.focus != nil {
-				if ie, ok := any(ce).(pub.InternalEvent); ok {
-					ie.SetTarget(s.focus.FocusedTarget())
-				}
-			}
-			s.outBuf = append(s.outBuf, ce)
-			return s.outBuf
-		}
-	}
-	return nil
-}
-
-// processKey converts a backend.RawKeyEvent into a KeyEvent, and optionally a
+// processKey converts a RawKey into a KeyEvent, and optionally a
 // ClipboardEvent when Ctrl+C / Ctrl+X / Ctrl+V is pressed.
-func (s *Synthesizer) processKey(raw *backend.RawKeyEvent) []pub.Event {
+func (s *Synthesizer) processKey(raw *RawKey) []pub.Event {
 	typ := pub.EventKeyDown
 	if raw.Up {
 		typ = pub.EventKeyUp
@@ -221,10 +190,10 @@ func (s *Synthesizer) synthesizeCut(_ *pub.KeyEvent) *pub.ClipboardEvent {
 	return ce
 }
 
-// processMouse converts a backend.RawMouseEvent into mouse events, synthesizing click
+// processMouse converts a RawMouse into mouse events, synthesizing click
 // and drag as appropriate.
-func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
-	pos := geom.Point{X: float32(raw.X), Y: float32(raw.Y)}
+func (s *Synthesizer) processMouse(raw *RawMouse) []pub.Event {
+	pos := geom.Point{X: raw.X, Y: raw.Y}
 	hitTarget := s.hitTest(pos)
 
 	// Pre-calculate count of hover events to make a single slice allocation
@@ -295,7 +264,7 @@ func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
 
 	if raw.DeltaX != 0 || raw.DeltaY != 0 {
 		// Wheel event.
-		we := pub.NewWheelEvent(pos, float32(raw.DeltaX), float32(raw.DeltaY), raw.Mod)
+		we := pub.NewWheelEvent(pos, raw.DeltaX, raw.DeltaY, raw.Mod)
 		if ie, ok := any(we).(pub.InternalEvent); ok {
 			ie.SetTarget(hitTarget)
 		}
@@ -366,15 +335,15 @@ func (s *Synthesizer) processMouse(raw *backend.RawMouseEvent) []pub.Event {
 	return s.outBuf
 }
 
-func (s *Synthesizer) processResize(raw *backend.RawResizeEvent) []pub.Event {
-	re := pub.NewResizeEvent(float32(raw.Width), float32(raw.Height))
+func (s *Synthesizer) processResize(raw *RawResize) []pub.Event {
+	re := pub.NewResizeEvent(raw.Width, raw.Height)
 	s.outBuf = append(s.outBuf, re)
 	return s.outBuf
 }
 
-// processBracketedPaste converts a backend.RawBracketedPaste into a PasteEvent and
+// processBracketedPaste converts a RawPaste into a PasteEvent and
 // a ClipboardEvent.
-func (s *Synthesizer) processBracketedPaste(raw *backend.RawBracketedPaste) []pub.Event {
+func (s *Synthesizer) processBracketedPaste(raw *RawPaste) []pub.Event {
 	pe := pub.NewPasteEvent(raw.Text)
 	if s.focus != nil {
 		if ie, ok := any(pe).(pub.InternalEvent); ok {
@@ -392,24 +361,10 @@ func (s *Synthesizer) processBracketedPaste(raw *backend.RawBracketedPaste) []pu
 	return s.outBuf
 }
 
-// processClipboard converts a backend.RawClipboardEvent into a ClipboardEvent.
+// processClipboard converts a RawClipboard into a ClipboardEvent.
 //
-// This happend when the terminal sends us clipboard content directly in response of an OSC 52 request.
-func (s *Synthesizer) processClipboard(raw *backend.RawClipboardEvent) []pub.Event {
-	content := strings.TrimSpace(raw.Content)
-	if len(content) == 0 {
-		// OSC 52 response with empty content is sent when the clipboard is empty or
-		// unsupported. We ignore these.
-		return nil
-	}
-
-	if raw.Selection != backend.SystemClipboard && raw.Selection != backend.UnknownClipboard {
-		// We don't synthesize primary selection events, as they are not user-initiated.
-		// Primary is just mouse-driven and doesn't have a standard paste
-		//shortcut, so we can safely ignore it.
-		return nil
-	}
-
+// Hosts decode their clipboard protocols before calling the synthesizer.
+func (s *Synthesizer) processClipboard(raw *RawClipboard) []pub.Event {
 	ce := pub.NewClipboardEvent(pub.EventPaste, pub.ClipboardPaste)
 	if s.focus != nil {
 		if ie, ok := any(ce).(pub.InternalEvent); ok {
@@ -427,7 +382,7 @@ func (s *Synthesizer) hitTest(p geom.Point) pub.EventTarget {
 	if s.hit == nil {
 		return nil
 	}
-	return s.hit.HitTest(int(p.X), int(p.Y))
+	return s.hit.HitTest(p.X, p.Y)
 }
 
 // beyondTolerance reports whether b is outside the click radius relative to a.
@@ -510,26 +465,20 @@ func (s *Synthesizer) appendHoverTransition(
 	return events
 }
 
-func (s *Synthesizer) processFocusIn(raw *backend.RawFocusInEvent) []pub.Event {
+func (s *Synthesizer) processFocusIn() []pub.Event {
 	fe := pub.NewWindowFocusEvent(pub.EventWindowFocus)
 	s.outBuf = append(s.outBuf, fe)
 	return s.outBuf
 }
 
-func (s *Synthesizer) processFocusOut(raw *backend.RawFocusOutEvent) []pub.Event {
+func (s *Synthesizer) processFocusOut() []pub.Event {
 	be := pub.NewWindowFocusEvent(pub.EventWindowBlur)
 	s.outBuf = append(s.outBuf, be)
-	return s.outBuf
-}
-
-func (s *Synthesizer) processProgramStatusSupport(_ *backend.RawProgramStatusSupportEvent) []pub.Event {
-	pse := terminal.NewProgramStatusSupportEvent()
-	s.outBuf = append(s.outBuf, pse)
 	return s.outBuf
 }
 
 // HitTester resolves the event target at a screen-space point. This is
 // typically implemented by the engine.
 type HitTester interface {
-	HitTest(x, y int) pub.EventTarget
+	HitTest(x, y float32) pub.EventTarget
 }

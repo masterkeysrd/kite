@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/ports/tui/backend"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestPaste_CtrlV(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	// Set initial clipboard content in backend.

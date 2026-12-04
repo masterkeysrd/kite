@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // Scope is a type alias for dom.FocusScope to preserve backwards compatibility.
@@ -43,7 +42,7 @@ type Manager struct {
 	initialFocusDone bool
 }
 
-var _ dom.FocusHandle = (*Manager)(nil)
+var _ internaldom.FocusHandle = (*Manager)(nil)
 
 // NewManager creates a Manager backed by dispatcher.
 // A default root scope covering the entire tree (with root as Root) is
@@ -101,7 +100,7 @@ func (m *Manager) ActiveScopeInternal() *dom.FocusScope {
 	return m.scopes[len(m.scopes)-1]
 }
 
-// ActiveScope implements dom.FocusHandle.
+// ActiveScope implements internaldom.FocusHandle.
 func (m *Manager) ActiveScope() *dom.FocusScope {
 	return m.ActiveScopeInternal()
 }
@@ -131,7 +130,7 @@ func (m *Manager) SetFocus(el dom.Element, reason Reason) bool {
 	return true
 }
 
-// Focus implements dom.FocusHandle.
+// Focus implements internaldom.FocusHandle.
 func (m *Manager) Focus(el dom.Element) {
 	m.SetFocus(el, ReasonProgrammatic)
 }
@@ -341,13 +340,9 @@ func (m *Manager) IsFocusable(el dom.Element, scope *dom.FocusScope) bool {
 		return false
 	}
 
-	// 3. Check Render object and style if they exist.
-	// If the render object hasn't been created yet (e.g. before the first
-	// frame sync), we allow focus to be set based on logical state alone.
-	// This ensures initial focus can be established at startup.
+	// Before a view is attached, only logical focus state is available.
 	if m.doc != nil && m.doc.DefaultView() != nil {
-		cs := style.GetComputedStyle(m.doc.DefaultView(), el)
-		if cs != nil && cs.Display == style.DisplayNone {
+		if view, ok := m.doc.DefaultView().(interface{ IsRendered(dom.Node) bool }); ok && !view.IsRendered(el) {
 			return false
 		}
 	}
@@ -368,7 +363,7 @@ func isDescendantOrEqual(n, root dom.Node) bool {
 
 	rootBase := root
 	for {
-		if u := rootBase.Unwrap(); u != nil {
+		if u := internaldom.Unwrap(rootBase); u != nil {
 			rootBase = u
 		} else {
 			break
@@ -378,7 +373,7 @@ func isDescendantOrEqual(n, root dom.Node) bool {
 	for cur := n; cur != nil; cur = cur.Parent() {
 		curBase := cur
 		for {
-			if u := curBase.Unwrap(); u != nil {
+			if u := internaldom.Unwrap(curBase); u != nil {
 				curBase = u
 			} else {
 				break
@@ -466,7 +461,7 @@ func ancestorPath(n dom.Node) []event.EventTarget {
 	return chain
 }
 
-// NavigateFocus implements dom.FocusHandle.
+// NavigateFocus implements internaldom.FocusHandle.
 func (m *Manager) NavigateFocus(dir dom.Direction) bool {
 	if SpatialNavigateFunc != nil {
 		return SpatialNavigateFunc(m, dir)
@@ -474,7 +469,7 @@ func (m *Manager) NavigateFocus(dir dom.Direction) bool {
 	return false
 }
 
-// MoveCaret implements dom.FocusHandle.
+// MoveCaret implements internaldom.FocusHandle.
 func (m *Manager) MoveCaret(dir dom.Direction) bool {
 	if cur := m.Current(); cur != nil {
 		if sc, ok := cur.(dom.SpatialCaret); ok {

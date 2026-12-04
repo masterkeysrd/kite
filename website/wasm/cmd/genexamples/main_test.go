@@ -18,13 +18,13 @@ import (
 	"image/color"
 	"os"
 
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
+	"github.com/masterkeysrd/kite/term/backend/uv"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 var titleStyle = style.S().Foreground(color.White).Bold(true)
@@ -37,7 +37,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	_, _ = devtools.Install(eng, devtools.Options{})
 	_ = context.Background()
 	eng.Mount(App())
@@ -71,8 +71,8 @@ func App() dom.Element {
 		`"fmt"`,
 		`"image/color"`,
 		`"github.com/masterkeysrd/kite/core/dom"`,
-		`"github.com/masterkeysrd/kite/ports/tui/element"`,
-		`"github.com/masterkeysrd/kite/ports/tui/style"`,
+		`"github.com/masterkeysrd/kite/term/element"`,
+		`"github.com/masterkeysrd/kite/term/style"`,
 		`"github.com/masterkeysrd/kite/website/wasm/demo"`,
 		`Name:    "example-button"`,
 		`Cols:    52`,
@@ -96,7 +96,7 @@ func App() dom.Element {
 		"examples/demoutil",
 		`"context"`,
 		`"os"`,
-		`"github.com/masterkeysrd/kite/ports/tui/engine"`,
+		`"github.com/masterkeysrd/kite/term"`,
 		"CursorBlink:",
 	} {
 		if strings.Contains(got, unwanted) {
@@ -109,7 +109,7 @@ func TestGenerateExample_CursorBlink(t *testing.T) {
 	src := `package main
 
 import "github.com/masterkeysrd/kite/core/dom"
-import "github.com/masterkeysrd/kite/ports/tui/element"
+import "github.com/masterkeysrd/kite/term/element"
 
 func App() dom.Element {
 	return element.Input("")
@@ -135,7 +135,7 @@ func TestGenerateExample_KeywordDir(t *testing.T) {
 	src := `package main
 
 import "github.com/masterkeysrd/kite/core/dom"
-import "github.com/masterkeysrd/kite/ports/tui/element"
+import "github.com/masterkeysrd/kite/term/element"
 
 func App() dom.Element {
 	return element.Select()

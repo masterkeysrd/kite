@@ -135,7 +135,6 @@ func (m *mockNode) ChildNodes() iter.Seq[dom.Node] {
 }
 func (m *mockNode) Unwrap() dom.Node               { return nil }
 func (m *mockNode) TextContent() string            { return "" }
-func (m *mockNode) CloneNode(bool) dom.Node        { return nil }
 func (m *mockNode) NeedsSync() bool                { return false }
 func (m *mockNode) ChildNeedsSync() bool           { return false }
 func (m *mockNode) MarkNeedsSync()                 {}

@@ -9,7 +9,7 @@ Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provi
 ## ✨ Features
 
 - 🧩 **Functional Components**: Define reusable UI logic using `kitex.FC` (leaf components) or `kitex.FCC` (container components accepting `children ...kitex.Node`), with `kitex.NoProps` for components without props. Call `Comp()` / `Cont(children...)` for zero-value props or `Comp.Props(p)` / `Cont.Props(p, children...)` for explicit props.
-- 🧱 **Typed Element Wrappers**: Build UIs with typed `ContainerTag` and `LeafTag` constructors for Kite elements such as `Box`, `Span`, `Button`, `Table`, `UL`, `OL`, and `LI`. Call `tui.Box(tui.BoxProps{...}, children...)` for full props, or `tui.Box.Style(s, children...)` / `tui.Span.Style(s, children...)` / `tui.Input.Style(s)` when only setting `Style`.
+- 🧱 **Typed Element Wrappers**: Build UIs with typed `ContainerTag` and `LeafTag` constructors for Kite elements such as `Box`, `Span`, `Button`, `Table`, `UL`, `OL`, and `LI`. Call `term.Box(term.BoxProps{...}, children...)` for full props, or `term.Box.Style(s, children...)` / `term.Span.Style(s, children...)` / `term.Input.Style(s)` when only setting `Style`.
 - 🪝 **Hooks**: Manage state and lifecycle with `UseState`, `UseRef`, `UseMemo`, `UseReducer`, and `UseCallback`.
 - 🔄 **Efficient Reconciliation**: A high-performance diffing algorithm that updates only what changed in the real DOM.
 - 🔑 **Keyed Lists**: Optimized list updates using unique keys to track element identity.
@@ -34,11 +34,11 @@ import (
     "context"
     "log"
 
-    "github.com/masterkeysrd/kite/ports/tui"
-    "github.com/masterkeysrd/kite/ports/tui/backend/uv"
+    "github.com/masterkeysrd/kite/term"
+    "github.com/masterkeysrd/kite/term/backend/uv"
     "github.com/masterkeysrd/kite/core/event"
     "github.com/masterkeysrd/kite/kitex"
-    "github.com/masterkeysrd/kite/ports/tui/style"
+    "github.com/masterkeysrd/kite/term/style"
 )
 
 // Define a functional component with no props
@@ -46,10 +46,10 @@ var Counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
     // Use state hook
     count, setCount := kitex.UseState(0)
 
-    return tui.Box.Style(
+    return term.Box.Style(
         style.S().Padding(1, 1),
         kitex.Textf("Count: %d", count()),
-        tui.Button(tui.ButtonProps{
+        term.Button(term.ButtonProps{
             OnPress: func() {
                 setCount.Update(func(previous int) int {
                     return previous + 1
@@ -75,16 +75,16 @@ type ContainerProps struct {
 }
 
 var TitledContainer = kitex.FCC("TitledContainer", func(props ContainerProps, children ...kitex.Node) kitex.Node {
-    return tui.Box.Style(
+    return term.Box.Style(
         style.S().Border(style.SingleBorder()),
-        tui.Span.Style(style.S().Bold(true), kitex.Text(props.Title)),
-        tui.Box(tui.BoxProps{}, children...),
+        term.Span.Style(style.S().Bold(true), kitex.Text(props.Title)),
+        term.Box(term.BoxProps{}, children...),
     )
 })
 
 // Container component with no props
 var Centered = kitex.FCC("Centered", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
-    return tui.Box.Style(
+    return term.Box.Style(
         style.S().AlignItems(style.AlignCenter),
         children...,
     )
@@ -96,8 +96,8 @@ func main() {
         log.Fatal(err)
     }
 
-    app := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
-    root := tui.CreateRoot(app)
+    app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
+    root := term.CreateRoot(app)
     root.Render(Centered(
         Greeting.Props(GreetingProps{Name: "Kite"}),
         TitledContainer.Props(ContainerProps{Title: "Stats"}, Counter()),
@@ -115,9 +115,9 @@ func main() {
 }
 ```
 
-`CreateRoot` mounts a 100% × 100% container and unmounts its tree when the engine stops. Pass `tui.WithContainerStyle(s)` to replace the default style, or use `root.Container()` to access the underlying DOM element.
+`CreateRoot` mounts a 100% × 100% container and unmounts its tree when the engine stops. Pass `term.WithContainerStyle(s)` to replace the default style, or use `root.Container()` to access the underlying DOM element.
 
-To embed a component in an existing DOM layout, use `root := tui.CreateRootIn(container)` and call `root.Unmount()` when done. `root.Render(nil)` clears the tree but allows another render; `root.Unmount()` permanently closes the root without detaching the container. The lower-level `tui.Render(node, container)` and `tui.Unmount(container)` remain available.
+To embed a component in an existing DOM layout, use `root := term.CreateRootIn(container)` and call `root.Unmount()` when done. `root.Render(nil)` clears the tree but allows another render; `root.Unmount()` permanently closes the root without detaching the container. The lower-level `term.Render(node, container)` and `term.Unmount(container)` remain available.
 
 ## 🪝 Hooks
 
@@ -177,7 +177,7 @@ Call `UseContext` inside any functional component in the subtree:
 ```go
 var Button = kitex.FC("Button", func(_ kitex.NoProps) kitex.Node {
     theme := kitex.UseContext(ThemeContext)
-    return tui.Box(tui.BoxProps{}, kitex.Text(string(theme)))
+    return term.Box(term.BoxProps{}, kitex.Text(string(theme)))
 })
 ```
 
@@ -185,7 +185,7 @@ When the provider value changes, only the components consuming the context (via 
 
 ## 📝 Forms
 
-Kitex provides a declarative `<form>` wrapper via `tui.Form` to handle form submission and value collection. Form controls (such as `tui.Input`, `tui.Checkbox`, `tui.Radio`, and `tui.Select`) must specify a `Name` attribute. When the form is submitted (either by pressing `Enter` on a single-line input field or clicking a button with `Type: "submit"`), the form automatically gathers the name-value mappings of all descendants and triggers `OnSubmit`.
+Kitex provides a declarative `<form>` wrapper via `term.Form` to handle form submission and value collection. Form controls (such as `term.Input`, `term.Checkbox`, `term.Radio`, and `term.Select`) must specify a `Name` attribute. When the form is submitted (either by pressing `Enter` on a single-line input field or clicking a button with `Type: "submit"`), the form automatically gathers the name-value mappings of all descendants and triggers `OnSubmit`.
 
 ### Example Form
 
@@ -195,18 +195,18 @@ var UserForm = kitex.FC("UserForm", func(_ kitex.NoProps) kitex.Node {
         fmt.Printf("Form submitted: %v\n", data)
     }
 
-    return tui.Form(tui.FormProps{
+    return term.Form(term.FormProps{
         OnSubmit: handleSubmit,
     },
-        tui.Input(tui.InputProps{
+        term.Input(term.InputProps{
             Name:  "username",
             Value: "default_user",
         }),
-        tui.Checkbox(tui.CheckboxProps{
+        term.Checkbox(term.CheckboxProps{
             Name:    "agree",
             Checked: false,
         }),
-        tui.Button(tui.ButtonProps{
+        term.Button(term.ButtonProps{
             Type: "submit",
         }, kitex.Text("Submit")),
     )
@@ -228,12 +228,12 @@ Kitex provides several ergonomic helpers to make VDOM construction cleaner, espe
 
 ```go
 var ItemList = kitex.FC("ItemList", func(props struct{ Items []string }) kitex.Node {
-    return tui.Box(tui.BoxProps{},
+    return term.Box(term.BoxProps{},
         kitex.If(len(props.Items) == 0, func() kitex.Node {
             return kitex.Text("No items found.")
         }),
         
-        tui.Box(tui.BoxProps{},
+        term.Box(term.BoxProps{},
             kitex.Map(props.Items, func(item string, idx int) kitex.Node {
                 return kitex.Textf("%d: %s", idx, item)
             }),
@@ -257,13 +257,13 @@ When using Kitex, you can enable the **Components** inspector in the Kite Web In
 package main
 
 import (
-	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
 
-func installTools(app *tui.Engine) error {
+func installTools(app *term.Engine) error {
 	kitex.EnableDevMode = true
 	insp, err := devtools.Install(app, devtools.Options{})
 	if err != nil {

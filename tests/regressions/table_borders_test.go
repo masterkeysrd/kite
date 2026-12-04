@@ -3,13 +3,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestTableBorders(t *testing.T) {
-	env := tuitest.New(t, 40, 10)
+	env := termtest.New(t, 40, 10)
 	defer env.Close()
 
 	// Table with borders on every cell, no manual margins
@@ -30,5 +30,5 @@ func TestTableBorders(t *testing.T) {
 	env.RenderFrame()
 
 	// Expect a border junction character somewhere in the rendered frame.
-	tuitest.Expect(t, root).ToHaveCellContentInFrame(env, "┼")
+	termtest.Expect(t, root).ToHaveCellContentInFrame(env, "┼")
 }

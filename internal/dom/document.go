@@ -5,6 +5,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/collections"
@@ -27,13 +28,12 @@ type OverlayRecord struct {
 // Document is the concrete, exported implementation of Document.
 type Document struct {
 	BaseNode
-	byID    map[string]dom.Element
-	anchors map[string]dom.Element
+	byID map[string]dom.Element
 
 	overlays  []OverlayRecord
 	nextOrder int
 
-	focusHandle dom.FocusHandle
+	focusHandle FocusHandle
 	host        any
 	defaultView dom.View
 
@@ -76,8 +76,8 @@ var _ dom.Document = (*Document)(nil)
 // The document itself is always connected.
 func NewDocument() *Document {
 	d := &Document{
-		byID:    make(map[string]dom.Element),
-		anchors: make(map[string]dom.Element),
+		byID: make(map[string]dom.Element),
+
 		visited: make(map[any]bool),
 	}
 	d.self = d
@@ -112,24 +112,6 @@ func (d *Document) CreateTextNode(data string, self dom.Node) dom.TextNode {
 // GetElementByID returns the Element whose ID equals id, or nil.
 func (d *Document) GetElementByID(id string) dom.Element {
 	return d.byID[id]
-}
-
-// FindAnchor returns the Element registered under name in the anchor registry,
-// or nil.
-func (d *Document) FindAnchor(name string) dom.Element {
-	return d.anchors[name]
-}
-
-// RegisterAnchor adds el to the anchor registry under name.
-func (d *Document) RegisterAnchor(name string, el dom.Element) {
-	if name != "" {
-		d.anchors[name] = el
-	}
-}
-
-// UnregisterAnchor removes the entry for name from the anchor registry.
-func (d *Document) UnregisterAnchor(name string) {
-	delete(d.anchors, name)
 }
 
 func (d *Document) Body() dom.Element {
@@ -295,16 +277,18 @@ func (d *Document) MoveCaret(dir dom.Direction) bool {
 	return false
 }
 
-func (d *Document) SetFocusHandle(handle dom.FocusHandle) {
-	d.focusHandle = handle
+func SetFocusHandle(doc dom.Document, handle FocusHandle) {
+	if d, ok := doc.(*Document); ok {
+		d.focusHandle = handle
+	}
 }
 
 func (d *Document) Selection() dom.Selection {
 	return d.selection
 }
 
-func (d *Document) clipboard() dom.Clipboard {
-	if host, ok := dom.HostAs[interface{ Clipboard() dom.Clipboard }](d); ok {
+func (d *Document) clipboard() clipboard.Clipboard {
+	if host, ok := dom.HostAs[interface{ Clipboard() clipboard.Clipboard }](d); ok {
 		return host.Clipboard()
 	}
 	return nil
@@ -372,11 +356,14 @@ func (d *Document) handleMouseDown(ev event.Event) {
 		return
 	}
 
-	if d.defaultView == nil {
+	hitTest, ok := d.defaultView.(interface {
+		NodeAtPoint(x, y float32) (dom.Node, int)
+	})
+	if !ok {
 		return
 	}
 
-	node, runeOffset := d.defaultView.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
+	node, runeOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
 	if node == nil {
 		d.selectionDragging = false
 		d.selection.RemoveAllRanges()
@@ -410,11 +397,14 @@ func (d *Document) handleMouseMove(ev event.Event) {
 		return
 	}
 
-	if d.defaultView == nil {
+	hitTest, ok := d.defaultView.(interface {
+		NodeAtPoint(x, y float32) (dom.Node, int)
+	})
+	if !ok {
 		return
 	}
 
-	currNode, currRuneOffset := d.defaultView.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
+	currNode, currRuneOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
 	if currNode == nil {
 		return
 	}
@@ -456,7 +446,14 @@ func (d *Document) PreorderValid() bool {
 	return d.preorderValid
 }
 
-func (d *Document) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
+func FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
+	if root == nil {
+		return nil, 0
+	}
+	d, ok := root.OwnerDocument().(*Document)
+	if !ok {
+		return nil, 0
+	}
 	if root == d {
 		if !d.textNodesValid {
 			// Build the cache
@@ -471,7 +468,7 @@ func (d *Document) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.No
 				identity := n
 				curr := n
 				for {
-					if u := curr.Unwrap(); u != nil && u != curr {
+					if u := Unwrap(curr); u != nil && u != curr {
 						curr = u
 						identity = u
 						continue
@@ -573,7 +570,7 @@ func (d *Document) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.No
 			identity := n
 			curr := n
 			for {
-				if u := curr.Unwrap(); u != nil && u != curr {
+				if u := Unwrap(curr); u != nil && u != curr {
 					curr = u
 					identity = u
 					continue
@@ -676,7 +673,7 @@ func (d *Document) computePreorderIndices() {
 		identity := n
 		curr := n
 		for {
-			if u := curr.Unwrap(); u != nil && u != curr {
+			if u := Unwrap(curr); u != nil && u != curr {
 				curr = u
 				identity = u
 				continue
@@ -730,7 +727,7 @@ func (d *Document) comparePositions(nodeA dom.Node, offsetA int, nodeB dom.Node,
 	unwrap := func(n dom.Node) dom.Node {
 		curr := n
 		for {
-			if u := curr.Unwrap(); u != nil && u != curr {
+			if u := Unwrap(curr); u != nil && u != curr {
 				curr = u
 				continue
 			}
@@ -960,4 +957,20 @@ func (d *Document) handlePaste(ev event.Event) {
 			// Ignore errors for now.
 		})
 	}
+}
+
+// FocusHandle is the interface for the focus management implementation injected
+// by the engine. It decouples the logical DOM from the focus package.
+type FocusHandle interface {
+	Focus(el dom.Element)
+	IsFocused(el dom.Element) bool
+	PushScope(scope *dom.FocusScope)
+	PopScope()
+	ActiveScope() *dom.FocusScope
+	Current() dom.Element
+	Next() bool
+	Previous() bool
+
+	NavigateFocus(dir dom.Direction) bool
+	MoveCaret(dir dom.Direction) bool
 }

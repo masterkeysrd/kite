@@ -185,13 +185,13 @@ func TestFindNodeAtByteOffset_Overlays(t *testing.T) {
 	doc.InvalidateTextNodeCache()
 
 	// Find node at offset 2 (should be in t1, "Hello")
-	node, offset := doc.FindNodeAtByteOffset(doc, 2)
+	node, offset := FindNodeAtByteOffset(doc, 2)
 	if node != t1 || offset != 2 {
 		t.Errorf("expected t1 at offset 2, got %v with offset %d", node, offset)
 	}
 
 	// Find node at offset 7 (should be in t2, "World", since t1 is 5 bytes and t2 starts at 5)
-	node, offset = doc.FindNodeAtByteOffset(doc, 7)
+	node, offset = FindNodeAtByteOffset(doc, 7)
 	if node != t2 || offset != 2 {
 		t.Errorf("expected t2 at offset 2 (total offset 7), got %v with offset %d", node, offset)
 	}
@@ -212,7 +212,7 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 	body.AppendChild(t1)
 
 	// Trigger cache build
-	node, offset := doc.FindNodeAtByteOffset(doc, 2)
+	node, offset := FindNodeAtByteOffset(doc, 2)
 	if node != t1 || offset != 2 {
 		t.Errorf("expected t1 at offset 2, got %v with offset %d", node, offset)
 	}
@@ -223,12 +223,12 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 
 	// Cache should be automatically invalidated by InsertBefore.
 	// Now t0 is bytes 0-2 ("AB"), t1 is bytes 2-7 ("Hello").
-	node, offset = doc.FindNodeAtByteOffset(doc, 1)
+	node, offset = FindNodeAtByteOffset(doc, 1)
 	if node != t0 || offset != 1 {
 		t.Errorf("expected t0 at offset 1, got %v with offset %d", node, offset)
 	}
 
-	node, offset = doc.FindNodeAtByteOffset(doc, 4) // 4 is index 2 in "Hello"
+	node, offset = FindNodeAtByteOffset(doc, 4) // 4 is index 2 in "Hello"
 	if node != t1 || offset != 2 {
 		t.Errorf("expected t1 at offset 4, got %v with offset %d", node, offset)
 	}
@@ -238,7 +238,7 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 
 	// Cache should be invalidated by RemoveChild.
 	// t1 is back to being bytes 0-5.
-	node, offset = doc.FindNodeAtByteOffset(doc, 2)
+	node, offset = FindNodeAtByteOffset(doc, 2)
 	if node != t1 || offset != 2 {
 		t.Errorf("expected t1 at offset 2 after removal, got %v with offset %d", node, offset)
 	}
@@ -251,7 +251,7 @@ func TestTextNodeCacheInvalidation(t *testing.T) {
 
 	// Cache should be invalidated by ShowOverlay.
 	// t1 is bytes 0-5, to is bytes 5-10.
-	node, offset = doc.FindNodeAtByteOffset(doc, 6)
+	node, offset = FindNodeAtByteOffset(doc, 6)
 	if node != to || offset != 1 {
 		t.Errorf("expected overlay node at offset 6, got %v with offset %d", node, offset)
 	}

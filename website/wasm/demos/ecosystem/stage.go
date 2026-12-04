@@ -2,10 +2,10 @@ package ecosystem
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	tuistage "github.com/masterkeysrd/kite/ports/tui/stage"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 	"github.com/masterkeysrd/kite/x/stage"
+	termstage "github.com/masterkeysrd/kite/x/stage/term"
 )
 
 func init() {
@@ -28,7 +28,7 @@ func TaskStage() kitex.Node {
 			disabled := c.Bool("Disabled", false)
 			priority := c.Select("Priority", []string{"Normal", "High"}, "Normal")
 
-			return tui.Button(tui.ButtonProps{
+			return term.Button(term.ButtonProps{
 				Style:    demo.Default.PrimaryButton,
 				Disabled: disabled,
 				OnPress:  func() { c.Log("Submitted: " + priority) },
@@ -36,7 +36,7 @@ func TaskStage() kitex.Node {
 		},
 	}})
 
-	return tuistage.Root(s)
+	return termstage.Root(s)
 }
 
 //snippet:end

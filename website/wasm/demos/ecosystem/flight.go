@@ -1,10 +1,10 @@
 package ecosystem
 
 import (
+	"github.com/masterkeysrd/kite/flight"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
-	"github.com/masterkeysrd/kite/x/flight"
 )
 
 func init() {
@@ -28,28 +28,28 @@ var Inbox = kitex.FC("Inbox", func(kitex.NoProps) kitex.Node {
 	messages := []string{"Build passed", "Review requested"}
 
 	rows := kitex.Map(messages, func(id string, _ int) kitex.Node {
-		read := tui.Button(tui.ButtonProps{
+		read := term.Button(term.ButtonProps{
 			Style:   demo.Default.Button,
 			OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 		}, kitex.Text("Read message"))
 
-		return tui.Box(
-			tui.BoxProps{Key: id, Style: demo.Default.ButtonRow},
+		return term.Box(
+			term.BoxProps{Key: id, Style: demo.Default.ButtonRow},
 			kitex.Text(id),
 			read,
 		)
 	})
 
-	return tui.Box.Style(demo.Default.Column(), kitex.Text("Inbox"), rows)
+	return term.Box.Style(demo.Default.Column(), kitex.Text("Inbox"), rows)
 })
 
 var Message = kitex.FC("Message", func(p MessageRoute) kitex.Node {
 	nav := flight.UseNavigation()
 
-	return tui.Box.Style(
+	return term.Box.Style(
 		demo.Default.Column(),
 		kitex.Text("Message: "+p.ID),
-		tui.Button(tui.ButtonProps{
+		term.Button(term.ButtonProps{
 			Style:   demo.Default.Button,
 			OnPress: func() { nav.Pop() },
 		}, kitex.Text("← Back")),

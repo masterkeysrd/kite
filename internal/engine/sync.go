@@ -208,7 +208,7 @@ func unwrapProvider(n dom.Node) render.CustomObjectProvider {
 	if cp, ok := n.(render.CustomObjectProvider); ok {
 		return cp
 	}
-	return unwrapProvider(n.Unwrap())
+	return unwrapProvider(internaldom.Unwrap(n))
 }
 
 func (p *LayoutPipeline[S, C]) RenderObject(n dom.Node) render.Object {
@@ -218,7 +218,7 @@ func (p *LayoutPipeline[S, C]) RenderObject(n dom.Node) render.Object {
 
 	curr := n
 	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
+		if u := internaldom.Unwrap(curr); u != nil && u != curr {
 			curr = u
 		} else {
 			break
@@ -234,7 +234,7 @@ func (p *LayoutPipeline[S, C]) SetRenderObject(n dom.Node, ro render.Object) {
 
 	curr := n
 	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
+		if u := internaldom.Unwrap(curr); u != nil && u != curr {
 			curr = u
 		} else {
 			break

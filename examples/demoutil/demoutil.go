@@ -9,10 +9,10 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	kx "github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	el "github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	el "github.com/masterkeysrd/kite/term/element"
+
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 func SetupLogging() func() {
@@ -28,7 +28,7 @@ func SetupLogging() func() {
 	}
 }
 
-func ExitContext(parent context.Context, eng *engine.Engine, keys ...string) (context.Context, context.CancelFunc) {
+func ExitContext(parent context.Context, eng *term.Engine, keys ...string) (context.Context, context.CancelFunc) {
 	if len(keys) == 0 {
 		keys = []string{"ctrl+c"}
 	}
@@ -100,14 +100,14 @@ func WithExitBar(app dom.Element, hints ...Hint) *el.BoxElement {
 func KitexExitBar(hints ...Hint) kx.Node {
 	var items []kx.Node
 	for _, h := range barHints(hints) {
-		items = append(items, tui.Box(tui.BoxProps{}, tui.Span.Style(keyStyle, kx.Text("["+h.Key+"]")), kx.Text(" "+h.Label)))
+		items = append(items, term.Box(term.BoxProps{}, term.Span.Style(keyStyle, kx.Text("["+h.Key+"]")), kx.Text(" "+h.Label)))
 	}
-	return tui.Box.Style(barStyle, items...)
+	return term.Box.Style(barStyle, items...)
 }
 
 func KitexWithExitBar(app kx.Node, hints ...Hint) kx.Node {
-	return tui.Box.Style(shellStyle,
-		tui.Box.Style(contentStyle, app),
-		tui.Box.Style(barWrapStyle, KitexExitBar(hints...)),
+	return term.Box.Style(shellStyle,
+		term.Box.Style(contentStyle, app),
+		term.Box.Style(barWrapStyle, KitexExitBar(hints...)),
 	)
 }

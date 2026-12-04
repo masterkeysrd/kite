@@ -5,7 +5,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/core/promise"
 )
 
 // Kind identifies the type of a Node. It is used by Node.Kind() to allow callers to determine
@@ -107,24 +106,22 @@ type Node interface {
 	// ChildNodes returns an iterator over direct children in document order.
 	ChildNodes() iter.Seq[Node]
 
-	// Unwrap returns the underlying Node being decorated by this wrapper, or nil
-	// if this node is a base implementation.
-	Unwrap() Node
-
 	// TextContent returns the concatenation of all text content in this node's subtree. For Text
 	// nodes it is the same as Data(). For Element and Document nodes it is the concatenation of
 	// the TextContent of all descendant Text nodes in document order.
 	TextContent() string
 
-	// CloneNode returns a new Node that is a copy of this node. If deep is true, the clone also
-	// includes clones of all descendant nodes; otherwise the clone has no children. The returned
-	// node is detached (no parent).
-	CloneNode(deep bool) Node
-
 	// EventTarget returns the user-visible event target for this node. For
 	// nodes in a UA shadow subtree, this returns the host element; otherwise
 	// it returns the node itself (ADR-0036).
 	EventTarget() event.EventTarget
+}
+
+type Wrapper interface{ Unwrap() Node }
+
+type CaretOwner interface {
+	ProvidesCursor() bool
+	ScrollCursorIntoView()
 }
 
 // Element extends Node with identity (tag name, id).
@@ -164,7 +161,7 @@ type Element interface {
 	EachAttribute(fn func(name, value string) bool)
 
 	// QuerySelector returns the first element matching the selector in this element's subtree.
-	// It pierces UA shadow subtrees.
+	// It searches public children only.
 	QuerySelector(selector string) Element
 
 	// ReplaceWith replaces this element with the given nodes and returns this
@@ -176,7 +173,7 @@ type Element interface {
 	// The UA subtree is invisible to all public traversal APIs (Children(),
 	// FirstChild(), LastChild(), ChildNodes(), GetElementByID()) but is walked
 	// by the engine during Sync, Style, Layout, and Paint phases via
-	// dom.LayoutChildren().
+	// internal traversal.
 	//
 	// AttachUARoot recursively sets the outer back-pointer on every node in
 	// root's subtree to this host element, so event.Target() and similar
@@ -188,7 +185,7 @@ type Element interface {
 	// same Document as the host. Calling AttachUARoot more than once panics.
 	AttachUARoot(root Node)
 
-	// Scroll returns the current raw scroll offset (x, y) in terminal cells.
+	// Scroll returns the current raw scroll offset (x, y) in logical port units (TUI cells or GUI pixels).
 	Scroll() (x, y float32)
 
 	// ScrollTo sets the raw scroll offset to (x, y) and marks the element
@@ -198,17 +195,8 @@ type Element interface {
 	// ScrollBy shifts the raw scroll offset by (dx, dy).
 	ScrollBy(dx, dy float32)
 
-	// ScrollCursorIntoView scrolls the element so that the cursor (caret) is
-	// visible within the content box. It is typically called by the engine
-	// after layout if the element is focused.
-	ScrollCursorIntoView()
-
-	// ProvidesCursor reports whether this element provides a text cursor.
-	// Used by the layout and paint engines to adjust scroll clamping.
-	ProvidesCursor() bool
-
-	// GetBoundingClientRect returns the physical terminal rectangle occupied
-	// by this element. It returns (rect, true) if the element is connected
+	// GetBoundingClientRect returns this element's scrolled border box
+	// in logical port units. It returns (rect, true) if the element is connected
 	// and has been laid out; otherwise it returns (Rect{}, false).
 	GetBoundingClientRect() (geom.Rect, bool)
 
@@ -294,8 +282,6 @@ type Focusable interface {
 }
 
 // Document is the root of a DOM tree and the factory for all new nodes.
-// Tree-global concerns such as focus management, and the task
-// scheduler are out of scope here and will be added in later tasks.
 type Document interface {
 	Node
 
@@ -314,20 +300,6 @@ type Document interface {
 	// such element exists in this document. The lookup is O(1); the registry
 	// is maintained by SetID and RemoveChild.
 	GetElementByID(id string) Element
-
-	// FindAnchor returns the Element registered under name in the anchor
-	// registry, or nil if no anchor with that name is known. The anchor
-	// registry is separate from the ID registry so that anchor names and
-	// element IDs do not shadow each other.
-	FindAnchor(name string) Element
-
-	// RegisterAnchor adds el to the anchor registry under name. Called by
-	// Anchor elements (Task 18) when their Name property is set.
-	RegisterAnchor(name string, el Element)
-
-	// UnregisterAnchor removes the entry for name from the anchor registry.
-	// Called by Anchor elements when they are destroyed or their name changes.
-	UnregisterAnchor(name string)
 
 	// Body returns the root element of the document (similar to <body>).
 	// If no body is mounted, it returns nil.
@@ -350,7 +322,7 @@ type Document interface {
 	MoveCaret(dir Direction) bool
 
 	// QuerySelector returns the first element matching the selector in this document's subtree.
-	// It pierces UA shadow subtrees.
+	// It searches public children only.
 	QuerySelector(selector string) Element
 
 	// ShowOverlay adds el to the top layer at the specified z-index.
@@ -375,76 +347,33 @@ type Document interface {
 	// CreateRange creates a new Range for this document.
 	CreateRange() Range
 
-	// SetFocusHandle injects the focus management implementation into the document.
-	SetFocusHandle(handle FocusHandle)
-
 	Host() any
 	SetHost(any)
 
-	// DefaultView returns the layout/style view for this document.
+	// DefaultView returns the geometry view for this document.
 	DefaultView() View
-
-	// FindNodeAtByteOffset performs a structural walk to find the text node
-	// and rune offset corresponding to a flat byte offset in the document.
-	FindNodeAtByteOffset(root Node, targetOffset int) (Node, int)
 }
 
-// View provides read-only access to computed style and layout information
-// for a DOM tree without coupling the DOM to the render engine.
+// View provides read-only geometry and scroll measurements in logical port units.
 type View interface {
-	// GetBoundingClientRect returns the physical terminal rectangle occupied
-	// by the node.
+	// GetContentRect returns the scrolled content box, excluding reserved scrollbars.
+	GetContentRect(n Node) (geom.Rect, bool)
+
+	// GetBoundingClientRect returns the scrolled border box in logical port units.
 	GetBoundingClientRect(n Node) (geom.Rect, bool)
 
-	// GetSize returns the physical size of the node's layout fragment.
+	// GetSize returns the logical size of the node's layout fragment.
 	GetSize(n Node) (geom.Size, bool)
 
-	// ScrollbarSize returns the space reserved for scrollbars in terminal cells.
+	// ScrollbarSize returns the space reserved for scrollbars in logical port units (TUI cells or GUI pixels).
 	ScrollbarSize(n Node) geom.Size
 
 	// GetMaxScroll returns the maximum horizontal and vertical scroll offsets
 	// for the node.
 	GetMaxScroll(n Node) (x, y float32)
 
-	// GetCaretPosition returns the content-relative coordinates (relative to
-	// the content box origin) for the given rune offset in the node.
-	GetCaretPosition(n Node, offset int) (geom.Point, bool)
-
-	// MoveCursorVertically returns the new rune offset after moving up (delta < 0)
-	// or down (delta > 0) from the current offset. x and y are the current
-	// content-relative coordinates used for vertical tracking.
-	MoveCursorVertically(n Node, offset int, delta int, x, y float32) int
-
-	// ByteOffsetAtPoint returns the byte offset within the node at the given
-	// content-relative coordinates.
-	ByteOffsetAtPoint(n Node, x, y float32) int
-
-	// NodeAtPoint returns the leaf node and its rune offset at the given
-	// screen coordinates.
-	NodeAtPoint(x, y float32) (Node, int)
-
-	// ViewportSize returns the current viewport size (terminal dimensions).
+	// ViewportSize returns the current viewport size in logical port units.
 	ViewportSize() geom.Size
-
-	// LayoutVersion returns a monotonic version number of the layout state.
-	// Incrementing this means the layout has been recomputed.
-	LayoutVersion() uint64
-}
-
-// FocusHandle is the interface for the focus management implementation injected
-// by the engine. It decouples the logical DOM from the focus package.
-type FocusHandle interface {
-	Focus(el Element)
-	IsFocused(el Element) bool
-	PushScope(scope *FocusScope)
-	PopScope()
-	ActiveScope() *FocusScope
-	Current() Element
-	Next() bool
-	Previous() bool
-
-	NavigateFocus(dir Direction) bool
-	MoveCaret(dir Direction) bool
 }
 
 // Direction represents the four cardinal directions for spatial navigation.
@@ -524,38 +453,6 @@ type FormControl interface {
 	Name() string
 	Value() any
 }
-
-// Clipboard provides asynchronous access to plain text and MIME-typed data.
-type Clipboard interface {
-	// ReadText returns the current text content of the clipboard. If the clipboard is
-	// empty or unavailable, it returns an empty string and an error.
-	//
-	// This call blocks until the clipboard content is available and fails
-	// after 100ms if the clipboard is unavailable or access is denied.
-	ReadText() *promise.Promise[string]
-	// WriteText replaces the clipboard's plain-text content.
-	WriteText(text string) *promise.Promise[struct{}]
-
-	// ListFormats returns a list of MIME types representing the formats currently available in
-	// the clipboard. If the clipboard is unavailable or access is denied, it returns an error.
-	ListFormats() *promise.Promise[[]string]
-
-	// Read returns the current content of the clipboard as a byte slice. If the clipboard is
-	// empty or unavailable, it returns an empty byte slice and an error.
-	//
-	// This call blocks until the clipboard content is available and fails
-	// after 100ms if the clipboard is unavailable or access is denied.
-	//
-	// E.g. Read("text/plain") returns the same content as ReadText() but as bytes.
-	// Read("image/png") would return PNG-encoded image data if the clipboard contains an image.
-	// Read("text/html") would return HTML content if the clipboard contains HTML.
-	// Read(mime string) ([]byte, error)
-	Read(mime string) *promise.Promise[[]byte]
-
-	// Write writes the given data to the clipboard with the specified MIME type. If the clipboard is unavailable or access is denied, it returns an error.
-	Write(mime string, data []byte) *promise.Promise[struct{}]
-}
-
 type FormElement interface {
 	Element
 	Submit()

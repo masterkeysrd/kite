@@ -3,13 +3,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestPaint_ScrollbarRendering(t *testing.T) {
-	env := tuitest.New(t, 20, 10)
+	env := termtest.New(t, 20, 10)
 	defer env.Close()
 
 	// Create a scrollable box with a scrollbar.
@@ -23,7 +23,7 @@ func TestPaint_ScrollbarRendering(t *testing.T) {
 
 	// Initial state: thumb should be at the top.
 	// The track is at X=9 (width 10, index 9).
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(9, 0).ToHaveContent("┃").
 		CellAt(9, 1).ToHaveContent("│").
 		CellAt(9, 2).ToHaveContent("│").
@@ -35,7 +35,7 @@ func TestPaint_ScrollbarRendering(t *testing.T) {
 	env.Flush()
 
 	// After scroll: thumb should be at the bottom.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(9, 0).ToHaveContent("│").
 		CellAt(9, 1).ToHaveContent("│").
 		CellAt(9, 2).ToHaveContent("│").
@@ -44,7 +44,7 @@ func TestPaint_ScrollbarRendering(t *testing.T) {
 }
 
 func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
-	env := tuitest.New(t, 20, 10)
+	env := termtest.New(t, 20, 10)
 	defer env.Close()
 
 	// Create a horizontally scrollable box.
@@ -58,7 +58,7 @@ func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
 	// Initial state: thumb at the left.
 	// The track is at Y=4 (height 5, index 4).
 	// viewWidth = 10, extentWidth = 20 -> thumbWidth = 10*10/20 = 5.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(0, 4).ToHaveContent("━").
 		CellAt(1, 4).ToHaveContent("━").
 		CellAt(2, 4).ToHaveContent("━").
@@ -71,7 +71,7 @@ func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
 	env.Flush()
 
 	// After scroll: thumb at the right.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(4, 4).ToHaveContent("─").
 		CellAt(5, 4).ToHaveContent("━").
 		CellAt(6, 4).ToHaveContent("━").
@@ -81,7 +81,7 @@ func TestPaint_HorizontalScrollbarRendering(t *testing.T) {
 }
 
 func TestPaint_ScrollbarAutoHidden(t *testing.T) {
-	env := tuitest.New(t, 20, 10)
+	env := termtest.New(t, 20, 10)
 	defer env.Close()
 
 	// Create a box with OverflowAuto and ScrollbarY=true, but NO overflow.
@@ -94,12 +94,12 @@ func TestPaint_ScrollbarAutoHidden(t *testing.T) {
 
 	// Should NOT have a scrollbar at X=9.
 	// We check if it is empty.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(9, 0).ToHaveContent("")
 }
 
 func TestPaint_ScrollbarAutoShown(t *testing.T) {
-	env := tuitest.New(t, 20, 10)
+	env := termtest.New(t, 20, 10)
 	defer env.Close()
 
 	// Create a box with OverflowAuto and ScrollbarY=true, WITH overflow.
@@ -111,12 +111,12 @@ func TestPaint_ScrollbarAutoShown(t *testing.T) {
 	env.Flush()
 
 	// SHOULD have a scrollbar at X=9.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(9, 0).ToHaveContent("┃")
 }
 
 func TestPaint_ScrollbarWithBorderPadding(t *testing.T) {
-	env := tuitest.New(t, 20, 10)
+	env := termtest.New(t, 20, 10)
 	defer env.Close()
 
 	// Create a box with border, padding and overflow.
@@ -131,6 +131,6 @@ func TestPaint_ScrollbarWithBorderPadding(t *testing.T) {
 	// Border width = 1 on each side.
 	// trackX = origin.X + 10 - 1 (right border) - 1 = 8.
 	// The track should be at X=8.
-	tuitest.ExpectScreen(t, env).
+	termtest.ExpectScreen(t, env).
 		CellAt(8, 1).ToHaveContent("┃") // Y=1 because Y=0 is top border
 }

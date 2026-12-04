@@ -323,27 +323,6 @@ func TestElement_CrossDocumentAppend_PanicsForConnected(t *testing.T) {
 	doc1.AppendChild(foreign)
 }
 
-// --- anchor registry --------------------------------------------------------
-
-func TestAnchor_Name_BeforeAttach_RegistersOnAttach(t *testing.T) {
-	doc := NewDocument()
-	el := newElement("anchor", doc, nil)
-
-	if doc.FindAnchor("nav") != nil {
-		t.Error("anchor must not be in registry before attach")
-	}
-	doc.AppendChild(el)
-	doc.RegisterAnchor("nav", el)
-	if got := doc.FindAnchor("nav"); got != el {
-		t.Errorf("FindAnchor after register = %v, want %v", got, el)
-	}
-	doc.RemoveChild(el)
-	doc.UnregisterAnchor("nav")
-	if doc.FindAnchor("nav") != nil {
-		t.Error("anchor must not be in registry after unregister")
-	}
-}
-
 // --- RegistersSubtreeIDs ---------------------------------------------------
 
 func TestElement_AppendChild_RegistersSubtreeIDs(t *testing.T) {

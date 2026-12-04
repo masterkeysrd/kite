@@ -3,7 +3,6 @@ package event_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/backend"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -65,7 +64,7 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 	for i := range b.N {
 		x := i % cols
 		y := (i / cols) % rows
-		_ = ht.HitTest(x, y)
+		_ = ht.HitTest(float32(x), float32(y))
 	}
 }
 
@@ -78,8 +77,8 @@ func BenchmarkSynthesizer_ClickStream_1k(b *testing.B) {
 
 	for b.Loop() {
 		for range 1000 {
-			s.Process(&backend.RawMouseEvent{X: 5, Y: 5, Button: event.ButtonLeft})
-			s.Process(&backend.RawMouseEvent{X: 5, Y: 5, Button: event.ButtonLeft, Up: true})
+			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft})
+			s.Process(&internal.RawMouse{X: 5, Y: 5, Button: event.ButtonLeft, Up: true})
 		}
 	}
 }
@@ -103,7 +102,7 @@ func BenchmarkSynthesizer_HoverTransition_Sibling(b *testing.B) {
 		} else {
 			hit.result = siblingB
 		}
-		_ = s.Process(&backend.RawMouseEvent{X: 1, Y: 1, Move: true})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
 	}
 }
 
@@ -137,6 +136,6 @@ func BenchmarkSynthesizer_HoverTransition_DeepTree(b *testing.B) {
 		} else {
 			hit.result = lastB
 		}
-		_ = s.Process(&backend.RawMouseEvent{X: 1, Y: 1, Move: true})
+		_ = s.Process(&internal.RawMouse{X: 1, Y: 1, Move: true})
 	}
 }

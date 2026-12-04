@@ -40,8 +40,8 @@ go run main.go
 - **[kitex_ref_demo](kitex_ref_demo/)**: demonstrates using `UseRef` and `CreateRef` within functional components.
 - **[kitex_hooks](kitex_hooks/)**: demonstrates terminal-specific hooks (`UseFocus` and `UseKeyboard`).
 - **[kitex_autocomplete_demo](kitex_autocomplete_demo/)**: demonstrates an input-driven autocomplete menu opened with `Ctrl+Space`.
-- **[form_demo](form_demo/)**: demonstrates form elements (Inputs, Checkbox, RadioGroup, Select) and VDOM submission handler via `tui.Form`.
-- **[trail_demo](trail_demo/)**: demonstrates Ink-like inline CLI apps with `ports/tui/trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
+- **[form_demo](form_demo/)**: demonstrates form elements (Inputs, Checkbox, RadioGroup, Select) and VDOM submission handler via `term.Form`.
+- **[trail_demo](trail_demo/)**: demonstrates Ink-like inline CLI apps with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
 
 
 ---

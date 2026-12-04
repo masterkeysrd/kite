@@ -11,11 +11,11 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	el "github.com/masterkeysrd/kite/ports/tui/element"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/x/clipboard"
+	"github.com/masterkeysrd/kite/platform/clipboard"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	el "github.com/masterkeysrd/kite/term/element"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -167,7 +167,7 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b, tui.WithClipboard(clipboard.New()))
+	eng := term.New(b, term.WithClipboard(clipboard.New()))
 	eng.Mount(demoutil.WithExitBar(App(),
 		demoutil.H("Ctrl+C", "copy"),
 		demoutil.H("Ctrl+V", "paste"),

@@ -3,7 +3,7 @@ title: Backends and terminal
 description: Configure an engine, choose a backend, and access host services.
 ---
 
-`tui.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
+`term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
 
 ```go
 b, err := uv.New()
@@ -11,22 +11,22 @@ if err != nil {
 	return err
 }
 
-app := tui.New(b,
-	tui.WithMouseMode(tui.MouseModeTrack),
-	tui.WithClipboard(clipboard.New()),
+app := term.New(b,
+	term.WithMouseMode(term.MouseModeTrack),
+	term.WithClipboard(clipboard.New()),
 )
 ```
 
-Options apply in order. Pass `tui.WithOptions` first when using a `tui.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
+Options apply in order. Pass `term.WithOptions` first when using a `term.Options` struct as a baseline (for example, to set `MacroTaskBudget` or `MacroTaskDuration`).
 
 | Option (`kite`) | Purpose |
 | --- | --- |
-| `WithOptions(opts)` | Replace the baseline `tui.Options` struct without changing mouse mode |
+| `WithOptions(opts)` | Replace the baseline `term.Options` struct without changing mouse mode |
 | `WithMouseMode(mode)` | Select mouse reporting (`MouseModeOff`, `MouseModeClick`, `MouseModeDrag`, `MouseModeTrack`) |
 | `WithClipboard(cb)` | Override the default OSC 52 clipboard provider (e.g. `clipboard.New()`) |
 | `WithInline(enabled)` | Render inline at the current cursor position instead of the alternate screen |
 | `WithProfiler(enabled)` | Enable phase profiling and tracing at startup |
-| `WithClock(clk)` | Supply a custom `tui.Clock` (defaults to `tui.RealClock()`) |
+| `WithClock(clk)` | Supply a custom `term.Clock` (defaults to `term.RealClock()`) |
 | `WithWorkers(n)` | Set the background worker pool size (defaults to `engine.DefaultWorkers`) |
 | `WithShutdownTimeout(d)` | Bound how long `Stop` waits for pending background jobs (defaults to 5s) |
 
@@ -71,7 +71,7 @@ func runSession(s ssh.Session) error {
 		}
 	}()
 
-	app := tui.New(b)
+	app := term.New(b)
 	return app.Run(ctx)
 }
 ```
@@ -80,9 +80,9 @@ For a pipe, pass its read end to `WithInput`. If a non-file reader can block ind
 
 ## Services on the document
 
-Use `terminal.FromDocument(doc)` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
+Use `term.TerminalFrom(doc)` rather than writing terminal escapes into standard output. Do not rely on host integration as the only way to show an important message, as terminals vary in which protocols they support.
 
-| Method (`terminal.Terminal`) | Service |
+| Method (`term.Terminal`) | Service |
 | --- | --- |
 | `Cursor()` | Per-frame hardware cursor control (`SetPosition`, `SetShape`, `Hide`) |
 | `Clipboard()` | Asynchronous plain-text and MIME-typed clipboard (`ReadText`, `WriteText`, `ListFormats`, `Read`, `Write`) |
@@ -91,8 +91,8 @@ Use `terminal.FromDocument(doc)` rather than writing terminal escapes into stand
 | `SetTitle(title)` | Change the terminal window title (no-op if unsupported) |
 | `Bell()` | Ring the terminal bell (no-op if unsupported) |
 | `SetProgressBar(state, percentage)` | Update the terminal's native progress bar (`ProgressBarHide`, `ProgressBarNormal`, `ProgressBarError`, `ProgressBarIndeterminate`, `ProgressBarPaused`) |
-| `SetProgramStatus(status)` | Report structured status via OSC 7501 (`*terminal.ProgramStatus`; pass `nil` to clear) |
-| `SetProgramResume(resume)` | Register a restart command via OSC 7577 (`*terminal.ProgramResume`; pass `nil` to clear) |
+| `SetProgramStatus(status)` | Report structured status via OSC 7501 (`*term.ProgramStatus`; pass `nil` to clear) |
+| `SetProgramResume(resume)` | Register a restart command via OSC 7577 (`*term.ProgramResume`; pass `nil` to clear) |
 | `ExecProcess(ctx, cmd)` | Suspend the backend, run an interactive subprocess, and resume rendering |
 | `OnClose(fn)` / `IsClosed()` | Register a host shutdown callback and query shutdown state |
 
@@ -101,7 +101,7 @@ Use `terminal.FromDocument(doc)` rather than writing terminal escapes into stand
 `ExecProcess` lends the terminal to a child and waits for it to exit. Call it from an event handler or a background goroutine. For example, to edit a file with an editor executable selected by the user:
 
 ```go
-func edit(ctx context.Context, term terminal.Terminal, path string) error {
+func edit(ctx context.Context, term term.Terminal, path string) error {
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		editor = "vi"
@@ -110,7 +110,7 @@ func edit(ctx context.Context, term terminal.Terminal, path string) error {
 }
 ```
 
-Kite restores cooked input and the normal screen for the child, then resumes the UI and repaints it even if the command fails. Unset command streams inherit the session streams; explicit streams are preserved. Cancel `ctx` to terminate the child. Concurrent calls return `engine.ErrExecBusy`. The backend must implement the optional `backend.Suspender` interface (`Suspend` and `Resume`); otherwise the call returns `engine.ErrExecUnsupported`, as on the browser backend. In Kitex, obtain the terminal using the getter returned by `UseTerminal()`.
+Kite restores cooked input and the normal screen for the child, then resumes the UI and repaints it even if the command fails. Unset command streams inherit the session streams; explicit streams are preserved. Cancel `ctx` to terminate the child. Concurrent calls return `term.ErrExecBusy`. The backend must implement the optional `backend.Suspender` interface (`Suspend` and `Resume`); otherwise the call returns `term.ErrExecUnsupported`, as on the browser backend. In Kitex, obtain the terminal using the getter returned by `UseTerminal()`.
 
 ## Shutdown
 

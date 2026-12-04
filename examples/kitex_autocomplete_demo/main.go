@@ -14,9 +14,9 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -170,18 +170,18 @@ func AutocompleteMenu(
 	selectedIndex int,
 	applySuggestion func(suggestion),
 ) kx.Node {
-	return tui.Box.Style(styles.OverlayCard,
-		tui.Box.Style(styles.MenuTitle, kx.Text("Autocomplete")),
+	return term.Box.Style(styles.OverlayCard,
+		term.Box.Style(styles.MenuTitle, kx.Text("Autocomplete")),
 		kx.IfElse(len(filtered) == 0,
-			tui.Box.Style(styles.NoMatch,
+			term.Box.Style(styles.NoMatch,
 				kx.Text("No matches for the current query."),
 			),
-			tui.UL.Style(styles.MenuList,
+			term.UL.Style(styles.MenuList,
 				kx.Map(filtered, func(item suggestion, idx int) kx.Node {
 					rowStyle := styles.MenuRow.
 						Merge(styles.MenuRowIdle).
 						When(idx == selectedIndex, styles.MenuRowActive)
-					return tui.LI(tui.LIProps{
+					return term.LI(term.LIProps{
 						Key:   fmt.Sprintf("%s-%d", item.Label, idx),
 						Style: rowStyle,
 						OnClick: func(*event.MouseEvent) {
@@ -189,7 +189,7 @@ func AutocompleteMenu(
 						},
 					},
 						kx.Text(item.Label),
-						tui.Box.Style(styles.MenuDetail, kx.Text(item.Detail)),
+						term.Box.Style(styles.MenuDetail, kx.Text(item.Detail)),
 					)
 				}),
 			),
@@ -268,7 +268,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
 	menu := kx.Empty()
 	if getMenuOpen() && inputRef.Current != nil {
-		menu = tui.Overlay(tui.OverlayProps{
+		menu = term.Overlay(term.OverlayProps{
 			Anchor:    inputRef.Current,
 			Placement: geom.PlacementBottom,
 			Flip:      true,
@@ -276,17 +276,17 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		}, AutocompleteMenu(filtered, selectedIndex, applySuggestion))
 	}
 
-	return tui.Box.Style(styles.Root,
-		tui.Box.Style(styles.Card,
-			tui.Box.Style(styles.Title, kx.Text("Kitex Autocomplete Demo")),
-			tui.Box.Style(styles.BodyText,
+	return term.Box.Style(styles.Root,
+		term.Box.Style(styles.Card,
+			term.Box.Style(styles.Title, kx.Text("Kitex Autocomplete Demo")),
+			term.Box.Style(styles.BodyText,
 				kx.Text(
 					"Type to filter shell-style commands. Press Ctrl+Space "+
 						"while the input is focused to open the autocomplete "+
 						"menu.",
 				),
 			),
-			tui.Input(tui.InputProps{
+			term.Input(term.InputProps{
 				Ref:         inputRef,
 				Value:       getQuery(),
 				Placeholder: "Try: git, go, docker, kubectl...",
@@ -333,7 +333,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			}),
 			menu,
 
-			tui.Box.Style(styles.Status, kx.Text(statusText)),
+			term.Box.Style(styles.Status, kx.Text(statusText)),
 		),
 	)
 })
@@ -347,10 +347,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Ctrl+Space", "open menu"),

@@ -10,7 +10,7 @@ Developers debugging Kitex applications faced several pain points:
 
 1. **No component visibility**: The Elements tab shows real DOM nodes but not which functional component (`FC`) or which props/hooks are associated with a subtree.
 2. **No hook introspection**: There was no way to observe live `UseState` / `UseRef` values without adding `fmt.Println` statements.
-3. **No source attribution**: It was impossible to identify which line in user code created a particular native element (e.g. `tui.Box`, `tui.Button`).
+3. **No source attribution**: It was impossible to identify which line in user code created a particular native element (e.g. `term.Box`, `term.Button`).
 4. **No instantiation context**: Even for component nodes, the DevTools could not distinguish _where_ in the user's component tree a given element was used.
 
 ## Decision
@@ -23,7 +23,7 @@ We add a lightweight `Extension` interface to the inspector:
 ```go
 type Extension interface {
     Name() string
-    GetPayload(eng *engine.Engine) any
+    GetPayload(eng *term.Engine) any
 }
 ```
 
@@ -99,7 +99,7 @@ The Preact frontend detects the presence of `payload.extensions.kitex` and rende
 
 ```go
 kitex.EnableDevMode = true          // must be set before first Render
-tui.Render(Root(Props{}), host)
+term.Render(Root(Props{}), host)
 
 insp, _ := devtools.Install(eng, devtools.Options{})
 kitexdt.Register(insp)              // activates the Components tab

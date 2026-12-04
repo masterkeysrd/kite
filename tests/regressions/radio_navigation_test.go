@@ -6,13 +6,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestRadioArrowNavigationFocus(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	cb := element.Checkbox(false)

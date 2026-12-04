@@ -147,7 +147,7 @@ func (p *LayoutPipeline[S, C]) Layout(tracer *trace.Tracer) bool {
 
 	focused := p.Focus.Current()
 	if focused != nil {
-		if el, ok := focused.(interface{ ScrollCursorIntoView() }); ok {
+		if el, ok := focused.(dom.CaretOwner); ok {
 			el.ScrollCursorIntoView()
 		}
 	}
@@ -169,7 +169,7 @@ func clampScrollOffsets(ro render.Object) {
 	}
 	if n := ro.LogicalNode(); n != nil {
 		if el, ok := n.(dom.Element); ok {
-			if !el.ProvidesCursor() {
+			if owner, ok := el.(dom.CaretOwner); !ok || !owner.ProvidesCursor() {
 				currX, currY := el.Scroll()
 				if currX != 0 || currY != 0 {
 					maxSX, maxSY := ro.MaxScroll()

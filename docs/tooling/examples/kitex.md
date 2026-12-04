@@ -38,7 +38,7 @@ Run `go run ./examples/kitex_effects_demo` to manage background tickers and pub/
 
 ## Autocomplete (`examples/kitex_autocomplete_demo`)
 
-Run `go run ./examples/kitex_autocomplete_demo` to filter commands and select suggestions inside an anchored `tui.Overlay`.
+Run `go run ./examples/kitex_autocomplete_demo` to filter commands and select suggestions inside an anchored `term.Overlay`.
 
 <kite-example name="example-kitex_autocomplete_demo" title="examples/kitex_autocomplete_demo" hint="Type a filter like git or go, press Ctrl+Space, then Up/Down and Enter." layout="tabs"></kite-example>
 

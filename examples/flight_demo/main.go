@@ -10,12 +10,12 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
+	"github.com/masterkeysrd/kite/flight"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/x/flight"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -90,24 +90,24 @@ type DetailsRoute struct {
 var HomeView = kx.FC("HomeView", func(_ kx.NoProps) kx.Node {
 	nav := flight.UseNavigation()
 
-	tui.UseKeyboard(func(e event.KeyEvent) {
+	term.UseKeyboard(func(e event.KeyEvent) {
 		if e.MatchString("enter") {
 			nav.Push(DetailsRoute{ID: "42"})
 		}
 	}, nav)
 
-	return tui.Box.Style(styles.HomeCard,
+	return term.Box.Style(styles.HomeCard,
 		// Title
-		tui.Box.Style(styles.HomeTitle,
+		term.Box.Style(styles.HomeTitle,
 			kx.Text("🏠 Home Screen"),
 		),
 
 		// Body text
-		tui.Box.Style(styles.BodyText,
+		term.Box.Style(styles.BodyText,
 			kx.Text("Press 'Enter' or click the button below to view details for Item #42."),
 		),
 
-		tui.Button(tui.ButtonProps{
+		term.Button(term.ButtonProps{
 			OnPress: func() {
 				nav.Push(DetailsRoute{ID: "42"})
 			},
@@ -119,23 +119,23 @@ var HomeView = kx.FC("HomeView", func(_ kx.NoProps) kx.Node {
 var DetailsView = kx.FC("DetailsView", func(props struct{ ID string }) kx.Node {
 	nav := flight.UseNavigation()
 
-	tui.UseKeyboard(func(e event.KeyEvent) {
+	term.UseKeyboard(func(e event.KeyEvent) {
 		if (e.MatchString("escape") || e.MatchString("esc")) && nav.CanPop() {
 			nav.Pop()
 		}
 	}, nav)
 
-	return tui.Box.Style(styles.DetailsCard,
-		tui.Box.Style(styles.DetailsTitle,
+	return term.Box.Style(styles.DetailsCard,
+		term.Box.Style(styles.DetailsTitle,
 			kx.Textf("ℹ️ Details Screen (Item ID: %s)", props.ID),
 		),
 
-		tui.Box.Style(styles.BodyText,
+		term.Box.Style(styles.BodyText,
 			kx.Text("You are viewing details of item #42. Press 'Esc' or click below to go back."),
 		),
 
 		kx.If(nav.CanPop(), func() kx.Node {
-			return tui.Button(tui.ButtonProps{
+			return term.Button(term.ButtonProps{
 				OnPress: func() {
 					nav.Pop()
 				},
@@ -146,8 +146,8 @@ var DetailsView = kx.FC("DetailsView", func(props struct{ ID string }) kx.Node {
 })
 
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
-	return tui.Box.Style(styles.AppContainer,
-		tui.Box.Style(styles.AppHeader,
+	return term.Box.Style(styles.AppContainer,
+		term.Box.Style(styles.AppHeader,
 			kx.Text("✈️ Kite Stack Navigation Demo (extras/flight)"),
 		),
 
@@ -160,7 +160,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				case DetailsRoute:
 					return DetailsView.Props(struct{ ID string }{ID: route.ID})
 				default:
-					return tui.Box(tui.BoxProps{})
+					return term.Box(term.BoxProps{})
 				}
 			},
 		}),
@@ -176,11 +176,11 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
 
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

@@ -3,12 +3,12 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/tui"
+	"github.com/masterkeysrd/kite/internal/term"
 
 	"github.com/masterkeysrd/kite/core/dom"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 type mockNode struct {
@@ -18,7 +18,7 @@ type mockNode struct {
 }
 
 func (m *mockNode) LayoutStyle() *layout.Style {
-	projected := tui.LayoutStyle(m.style)
+	projected := term.LayoutStyle(m.style)
 	return &projected
 }
 

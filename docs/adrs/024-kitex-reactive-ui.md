@@ -28,9 +28,9 @@ var Card = react.FCWithChildren("Card", func(props CardProps, children []react.N
 * **Why:** This forces components to be strictly pure functions while allowing the engine to return a specific `ComponentNode[T]` wrapper. The wrapper acts as a clear VDOM boundary for the diffing engine to track component identity and re-renders.
 
 ### 2. Kitex VDOM Primitives
-The `kitex` package will define lightweight, fully-typed Virtual DOM representations for every element in the root `element` package (e.g., `tui.Button`, `tui.Div`).
+The `kitex` package will define lightweight, fully-typed Virtual DOM representations for every element in the root `element` package (e.g., `term.Button`, `term.Div`).
 * **Why:** The root `element` package contains heavy, real DOM element wrappers (e.g., `element.Button`). To keep the VDOM diffing extremely fast and garbage-collection friendly, `kitex` needs its own lightweight structures.
-* **Mapping:** `tui.Button(tui.ButtonProps{...})` creates a VDOM node. During the mount/reconciliation phase, the `kitex` engine maps this VDOM node 1:1 to instantiate and update a real `element.Button` under the hood. This provides a fully typed developer experience without polluting or mutating the base `element` package API.
+* **Mapping:** `term.Button(term.ButtonProps{...})` creates a VDOM node. During the mount/reconciliation phase, the `kitex` engine maps this VDOM node 1:1 to instantiate and update a real `element.Button` under the hood. This provides a fully typed developer experience without polluting or mutating the base `element` package API.
 
 ### 3. Implicit Hook Context (Internal Execution Stack)
 React-style Hooks (e.g., `react.UseState`) will not require passing a `Context` argument down through every component function.

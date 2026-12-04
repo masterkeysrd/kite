@@ -1,0 +1,83 @@
+package text
+
+import (
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
+)
+
+type editorHost struct{ dom.Element }
+
+func (h editorHost) DispatchEvent(ev event.Event) {
+	event.NewDispatcher().Dispatch(ev, []event.EventTarget{h.Element})
+}
+
+func newTestEditor(value string) (*Controller, editorHost, *internaldom.Document) {
+	doc := internaldom.NewDocument()
+	host := editorHost{doc.CreateElement("editor", nil)}
+	content := doc.CreateElement("content", nil)
+	editor := &Controller{}
+	editor.Init(host, content, NewBuffer(value), false, editor.UpdateSelectionRange)
+	editor.WireTextControlEvents()
+	return editor, host, doc
+}
+
+func TestTypingReplacesShiftArrowSelection(t *testing.T) {
+	editor, host, _ := newTestEditor("a🌲")
+	host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: key.KeyLeft, Mod: key.ModShift}))
+	if got := editor.SelectedText(); got != "🌲" {
+		t.Fatalf("selected %q, want tree emoji", got)
+	}
+	host.DispatchEvent(event.NewKeyEvent(event.EventKeyDown, key.Key{Code: 'b', Text: "b"}))
+	if got := editor.Buffer().Value(); got != "ab" {
+		t.Errorf("buffer = %q, want ab", got)
+	}
+}
+
+func TestClipboardEventsUseTheLocalSelection(t *testing.T) {
+	editor, host, _ := newTestEditor("blue sky")
+	editor.SetSelectionRange(0, 4)
+	copied := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
+	host.DispatchEvent(copied)
+	if copied.Text() != "blue" || editor.Buffer().Value() != "blue sky" {
+		t.Fatal("copy must preserve the selected text and buffer")
+	}
+	cut := event.NewClipboardEvent(event.EventCut, event.ClipboardCut)
+	host.DispatchEvent(cut)
+	if cut.Text() != "blue" || editor.Buffer().Value() != " sky" {
+		t.Fatal("cut must transfer and remove the selected text")
+	}
+	pasted := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+	pasted.SetText("night")
+	editor.HandleDefaultAction(pasted)
+	if got := editor.Buffer().Value(); got != "night sky" {
+		t.Errorf("after paste: got %q, want night sky", got)
+	}
+}
+
+type singleLineView struct{ CaretView }
+
+func (singleLineView) GetContentRect(dom.Node) (geom.Rect, bool) {
+	return geom.Rect{Size: geom.Size{Width: 4, Height: 1}}, true
+}
+func (v singleLineView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
+	return v.GetContentRect(n)
+}
+func (singleLineView) GetCaretPosition(_ dom.Node, offset int) (geom.Point, bool) {
+	return geom.Point{X: float32(offset)}, true
+}
+func (singleLineView) GetMaxScroll(dom.Node) (float32, float32) { return 10, 0 }
+
+func TestCaretScrollKeepsTheInsertionPointVisible(t *testing.T) {
+	editor, host, doc := newTestEditor("abcdef")
+	doc.SetDefaultView(singleLineView{})
+	editor.RequestCaretScroll()
+	editor.ScrollCursorIntoView()
+	if x, y := host.Scroll(); x != 3 || y != 0 {
+		t.Errorf("scroll = (%v,%v), want (3,0)", x, y)
+	}
+}

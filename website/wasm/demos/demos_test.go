@@ -3,8 +3,8 @@ package demos_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/demos/core"
 	_ "github.com/masterkeysrd/kite/website/wasm/demos/ecosystem"
@@ -33,7 +33,7 @@ func TestAllDemosMountAndRender(t *testing.T) {
 			}
 
 			b := mock.New(spec.Cols, spec.Rows)
-			eng := tui.New(b, tui.WithMouseMode(tui.MouseModeTrack))
+			eng := term.New(b, term.WithMouseMode(term.MouseModeTrack))
 			t.Cleanup(eng.Stop)
 
 			demo.Mount(spec, eng)

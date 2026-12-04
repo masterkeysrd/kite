@@ -2,7 +2,7 @@
 title: "Form: validate named controls as a Go struct"
 ---
 
-`tui.Form` collects named controls and passes a `map[string]any` to `OnSubmit`. Use `x/form` when the rest of your program should receive a typed value. You don't need a state setter for each keystroke.
+`term.Form` collects named controls and passes a `map[string]any` to `OnSubmit`. Use `form` when the rest of your program should receive a typed value. You don't need a state setter for each keystroke.
 
 ## Match controls to fields
 

@@ -4,13 +4,13 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestFlexWrapItemsVisible(t *testing.T) {
-	ev := tuitest.New(t, 80, 24)
+	ev := termtest.New(t, 80, 24)
 	defer ev.Close()
 
 	// 80 wide. items are 17 wide.
@@ -49,11 +49,11 @@ func TestFlexWrapItemsVisible(t *testing.T) {
 	// Wait, Border is at (2, 5), text "Long Item 5" is at (3, 6).
 	// Actually, x=2 (container padding left) + 1 (item border left) = 3.
 	// y=5 (as calculated above) + 1 (item border top) = 6.
-	tuitest.ExpectScreen(t, ev).CellAt(5, 6).ToHaveContent("L")
+	termtest.ExpectScreen(t, ev).CellAt(5, 6).ToHaveContent("L")
 }
 
 func TestFlexWrapStretchToLineHeight(t *testing.T) {
-	ev := tuitest.New(t, 80, 24)
+	ev := termtest.New(t, 80, 24)
 	defer ev.Close()
 
 	containerStyle := style.S().
@@ -77,7 +77,7 @@ func TestFlexWrapStretchToLineHeight(t *testing.T) {
 
 	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
 	// "Tall" is 3 high.
-	tuitest.ExpectScreen(t, ev).Region(0, 0, 4, 3).ToHaveBackground(red)
+	termtest.ExpectScreen(t, ev).Region(0, 0, 4, 3).ToHaveBackground(red)
 	// "Short" should stretch to 3 high.
-	tuitest.ExpectScreen(t, ev).Region(4, 0, 5, 3).ToHaveBackground(red)
+	termtest.ExpectScreen(t, ev).Region(4, 0, 5, 3).ToHaveBackground(red)
 }

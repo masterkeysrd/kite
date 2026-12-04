@@ -7,16 +7,16 @@ import (
 	"image/color"
 	"os"
 
-	tuistage "github.com/masterkeysrd/kite/ports/tui/stage"
+	termstage "github.com/masterkeysrd/kite/x/stage/term"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/x/stage"
 )
 
@@ -179,7 +179,7 @@ func NewStage() *stage.Stage {
 	stg.GlobalBool("Show Border", true)
 
 	stg.WithContextDecorator(func(c *stage.Context, node kx.Node) kx.Node {
-		return tui.Box.Style(wrapperStyle(c.GlobalString("Theme", "Dark"), c.GlobalBool("Show Border", true)), node)
+		return term.Box.Style(wrapperStyle(c.GlobalString("Theme", "Dark"), c.GlobalBool("Show Border", true)), node)
 	})
 
 	stg.Register("DesignSystem/Buttons/Button", []stage.Scene{
@@ -189,8 +189,8 @@ func NewStage() *stage.Stage {
 				label := c.Text("Label Text", "Submit Form")
 				disabled := c.Bool("Disabled", false)
 
-				return tui.Button(
-					tui.ButtonProps{
+				return term.Button(
+					term.ButtonProps{
 						Disabled: disabled,
 						Style:    buttonStyle(disabled),
 						OnClick: func(e *event.MouseEvent) {
@@ -206,8 +206,8 @@ func NewStage() *stage.Stage {
 			Render: func(c *stage.Context) kx.Node {
 				label := c.Text("Danger Label", "Delete Account")
 
-				return tui.Button(
-					tui.ButtonProps{
+				return term.Button(
+					term.ButtonProps{
 						Style: styles.DangerButton,
 						OnClick: func(e *event.MouseEvent) {
 							c.Log("Danger Button clicked!")
@@ -226,9 +226,9 @@ func NewStage() *stage.Stage {
 				placeholder := c.Text("Placeholder Text", "Enter username...")
 				val := c.Text("Value String", "")
 
-				return tui.Box.Style(
+				return term.Box.Style(
 					styles.Column,
-					tui.Input(tui.InputProps{
+					term.Input(term.InputProps{
 						Value:       val,
 						Placeholder: placeholder,
 						Style:       styles.Input,
@@ -248,7 +248,7 @@ func NewStage() *stage.Stage {
 				statusOptions := []string{"Success", "Warning", "Error"}
 				selectedStatus := c.Select("Status Selection", statusOptions, "Success")
 
-				return tui.Box.Style(badgeStyle(selectedStatus), kx.Text(selectedStatus))
+				return term.Box.Style(badgeStyle(selectedStatus), kx.Text(selectedStatus))
 			},
 		},
 	})
@@ -259,14 +259,14 @@ func NewStage() *stage.Stage {
 			Render: func(c *stage.Context) kx.Node {
 				count := c.Int("Count", 0)
 
-				return tui.Box.Style(styles.Counter,
-					tui.Box.Style(styles.CounterLabel,
+				return term.Box.Style(styles.Counter,
+					term.Box.Style(styles.CounterLabel,
 						kx.Text("Current Count"),
 					),
-					tui.Box.Style(styles.Count, kx.Textf("%d", count)),
-					tui.Box.Style(styles.CounterActions,
-						tui.Button(
-							tui.ButtonProps{
+					term.Box.Style(styles.Count, kx.Textf("%d", count)),
+					term.Box.Style(styles.CounterActions,
+						term.Button(
+							term.ButtonProps{
 								Style: styles.LogButton,
 								OnClick: func(e *event.MouseEvent) {
 									c.Log(fmt.Sprintf("Count is %d", count))
@@ -284,14 +284,14 @@ func NewStage() *stage.Stage {
 				progress := c.Int("Progress (0-100)", 42)
 				progress = max(0, min(100, progress))
 
-				return tui.Box.Style(styles.Column,
-					tui.Box.Style(styles.ProgressHeader,
+				return term.Box.Style(styles.Column,
+					term.Box.Style(styles.ProgressHeader,
 						kx.Text("Progress"),
 						kx.Textf("%d%%", progress),
 					),
 
-					tui.Box.Style(styles.ProgressTrack,
-						tui.Box.Style(progressStyle(progress),
+					term.Box.Style(styles.ProgressTrack,
+						term.Box.Style(progressStyle(progress),
 							kx.Text(" "),
 						),
 					),
@@ -324,18 +324,18 @@ func NewStage() *stage.Stage {
 			card := cardStyle(themeColor)
 
 			var children []kx.Node
-			children = append(children, tui.Box.Style(
+			children = append(children, term.Box.Style(
 				cardTitleStyle(themeColor),
 				kx.Text(props.Title),
 			))
 			children = append(children, kx.Text(props.Subtitle))
 
 			if props.ShowAction {
-				children = append(children, tui.Box.Style(
+				children = append(children, term.Box.Style(
 					styles.Spacer,
 				))
-				children = append(children, tui.Button(
-					tui.ButtonProps{
+				children = append(children, term.Button(
+					term.ButtonProps{
 						Style: cardActionStyle(themeColor),
 						OnClick: func(e *event.MouseEvent) {
 							c.Log("Card action clicked!")
@@ -345,7 +345,7 @@ func NewStage() *stage.Stage {
 				))
 			}
 
-			return tui.Box.Style(card, children...)
+			return term.Box.Style(card, children...)
 		},
 		Scenes: []stage.SceneConfig[CardProps]{
 			{
@@ -367,7 +367,7 @@ func NewStage() *stage.Stage {
 
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	stg := kx.UseMemo(NewStage)
-	return tuistage.Root(stg)
+	return termstage.Root(stg)
 })
 
 func main() {
@@ -379,10 +379,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	root.Render(App())
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng)

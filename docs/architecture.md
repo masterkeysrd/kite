@@ -9,14 +9,14 @@ This document serves as the high-level architectural overview for Kite (v2) base
 - **Terminal UI Framework:** A modern, DOM-like terminal UI framework for Go. It brings web-like development paradigms to the terminal environment.
 - **In-memory operation:** No external database/storage requirements.
 - **Clear Separation of Concerns:** Strict package isolation between DOM, Style, Layout, Paint, and Render layers to maintain an efficient rendering pipeline.
-- **Performance-Oriented:** The pipeline targets 60FPS on the main thread, with expensive or asynchronous operations handled in a concurrent worker pool managed by a global `terminal.Scheduler`. Promises seamlessly bridge background work back to the main thread via microtasks.
+- **Performance-Oriented:** The pipeline targets 60FPS on the main thread, with expensive or asynchronous operations handled in a concurrent worker pool managed by a global `term.Scheduler`. Promises seamlessly bridge background work back to the main thread via microtasks.
 
 ## 2. Rendering Pipeline Overview
 
 The framework operates via a central nervous system called the **Engine (`/engine`)**. The engine acts purely as a coordinator, running a continuous frame loop that orchestrates a unified pipeline:
 
 1. **Input Buffering & Coalescing:** Collect raw input events from the backend into a buffer. Just before the frame renders, drain the buffer and coalesce high-frequency events (e.g., aggregate wheel deltas, squash mouse moves) into semantic events, dispatching them through the DOM.
-2. **Task Draining:** The engine coordinates with the `terminal.Scheduler` to drain macrotasks (budget-capped) and microtasks (drained completely) on the main thread. This executes user events, effect hooks, and resolved Promise callbacks.
+2. **Task Draining:** The engine coordinates with the `term.Scheduler` to drain macrotasks (budget-capped) and microtasks (drained completely) on the main thread. This executes user events, effect hooks, and resolved Promise callbacks.
 3. **Synchronize Phase (Pre-Layout):** Walk the logical DOM and project structural changes into the render tree. The Engine uses an internal map (`map[dom.Node]render.Object`) to link the independent logical and physical trees. It flags dirty layout and style nodes.
 4. **Style Phase:** Traverse the render tree to resolve inherited and explicit styles into `Computed` values.
 5. **Layout Phase:** Traverse the dirty nodes, executing LayoutNG-inspired algorithms (Block, Flex, Inline) to produce immutable physical `Fragment` trees.
@@ -27,8 +27,8 @@ The framework operates via a central nervous system called the **Engine (`/engin
 
 ### 3.1. DOM (Logical Tree)
 - **Strict Isolation:** The logical DOM has zero knowledge of the physical rendering pipeline. It does not contain any references to `render.Object`.
-- **View Proxy:** To query physical properties like `GetBoundingClientRect` or `ComputedStyle` without coupling, the DOM defines a `dom.View` interface. The `engine.Engine` implements this interface and injects itself into the `dom.Document`. Elements proxy layout queries up to this View.
-- **Terminal Context:** The DOM has no knowledge of OS clipboards or render loops. It stores a port-agnostic host. `terminal.FromDocument(doc)` retrieves the TUI `terminal.Terminal` interface, which is implemented by the Engine to bridge OS capabilities (Clipboard, Window frames, Hardware Cursor, Scheduler).
+- **View Proxy:** To query physical properties like `GetBoundingClientRect` or `ComputedStyle` without coupling, the DOM defines a `dom.View` interface. The `term.Engine` implements this interface and injects itself into the `dom.Document`. Elements proxy layout queries up to this View.
+- **Terminal Context:** The DOM has no knowledge of OS clipboards or render loops. It stores a port-agnostic host. `term.TerminalFrom(doc)` retrieves the TUI `term.Terminal` interface, which is implemented by the Engine to bridge OS capabilities (Clipboard, Window frames, Hardware Cursor, Scheduler).
 - **Hardware Cursor:** The hardware cursor is managed via a hybrid, style-driven model. Elements declare their cursor preferences (shape, color, blink) via a `Cursor` struct in their `style.Style`. By default, the Engine automatically translates a collapsed `dom.Selection` into physical coordinates and applies the focused element's cursor style. The legacy `cursor.Provider` interface has been removed.
 - **Responsibility:** Maintains the structural tree and interactivity states (`Focusable`, `Disabled`).
 - **Core Entities:** `Document`, `Element`, `TextNode`.
@@ -60,7 +60,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
   - **Inline Formatting Context (IFC):** Lays out text and atomic inlines horizontally, wrapping them into line boxes. Uses a flat representation of `InlineItem`s.
 
 ### 3.4. Render Pipeline (`/render`)
-- **Engine Mapping:** The physical Render Tree is completely detached from the logical DOM Tree. The `engine.Engine` maintains the mapping between them using a dictionary structure. `render.Object` maintains a strongly-typed back-pointer to its source `dom.Node`.
+- **Engine Mapping:** The physical Render Tree is completely detached from the logical DOM Tree. The `term.Engine` maintains the mapping between them using a dictionary structure. `render.Object` maintains a strongly-typed back-pointer to its source `dom.Node`.
 - **Replaced & Compound Elements:** Form controls and other compound widgets compose their visuals as a closed UA Shadow Subtree on the logical element (ADR-009). They get a plain `render.Box` and rely on standard formatting contexts — no per-widget render object or layout algorithm. Text-based form controls (`<input>`, `<textarea>`) share a common `textControlBase`. Toggle controls (`<checkbox>`, `<radio>`) manage hidden text nodes for their glyphs. Buttons (`<button>`) handle click semantics and provide visual feedback for active/pressed states. Complex composites like `<select>` combine a shadow trigger button with dynamic, out-of-flow `element.Overlay` popups and temporary `focus.Scope` trapping.
 - **Selection Resolution:** Implements a decoupled "Push Model" for text selection. The active `dom.Selection` is resolved against the layout fragment tree to produce an independent list of physical `paint.Rect`s *before* the paint phase begins. This avoids $O(N)$ DOM lookups during text rasterization and ensures immutable layout fragments remain perfectly cacheable.
 - **Responsibility:** The visual bridge between the logical DOM and physical layout.
@@ -88,14 +88,14 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **Selection Masking:** The paint context accepts a pre-calculated list of selection bounding rectangles. When rendering cells, it acts as an overlay mask, inverting or restyling colors for any cell that intersects a selection rect.
 - **Border Post-Processing:** To automatically form correct Unicode junctions (e.g., `┼`, `├`) without manual coordinate math in layout, the `PaintEngine` runs a global $O(W \times H)$ post-processing pass over the framebuffer. Every cell explicitly tagged as a border is resolved against its cardinal neighbors. Junction merging for overlapping borders of varying weights is handled via a strict "Heaviest Style Wins" precedence rule (using an explicit `BorderStyle` enum stored per-cell). The resolver runs once on the root surface only; it must never be invoked on a clipped sub-surface.
 - **Backend:** Decouples Kite from the actual terminal emulator. The `backend` package is completely agnostic of internal types (like `paint.Cell` or `style.Cursor`). Implementations like `ultraviolet` and `mock` consume a generic `backend.Buffer` populated by the `Engine` at the end of each frame. This strict isolation allows backends to focus purely on I/O and protocol translation.
-- **Inline Mode & Scrollback Insertion (`InsertAbove`):** Configured via `engine.Options{Inline: true}`. When enabled, the engine configures `RenderView` with `SetIsFixedBlockSize(false)`, enabling auto-height layout constrained to the terminal viewport width rather than forcing fullscreen height. The pipeline dynamically adjusts the rendered frame buffer height per frame without entering the terminal alternate screen buffer (`altscreen`), ensuring terminal cursor positioning is relative and scrollback is preserved. To support terminal scrollback logging above the active inline frame, `Engine.InsertAbove(dom.Node)` lays out, paints, and resolves borders for a detached DOM node subtree and forwards the rendered `*backend.Buffer` to `Backend.InsertAbove(*Buffer)`, permanently committing it into the terminal scrollback buffer directly above the live inline viewport.
+- **Inline Mode & Scrollback Insertion (`InsertAbove`):** Configured via `term.Options{Inline: true}`. When enabled, the engine configures `RenderView` with `SetIsFixedBlockSize(false)`, enabling auto-height layout constrained to the terminal viewport width rather than forcing fullscreen height. The pipeline dynamically adjusts the rendered frame buffer height per frame without entering the terminal alternate screen buffer (`altscreen`), ensuring terminal cursor positioning is relative and scrollback is preserved. To support terminal scrollback logging above the active inline frame, `Engine.InsertAbove(dom.Node)` lays out, paints, and resolves borders for a detached DOM node subtree and forwards the rendered `*backend.Buffer` to `Backend.InsertAbove(*Buffer)`, permanently committing it into the terminal scrollback buffer directly above the live inline viewport.
 
 ### 3.8. Developer Tools (`/devtools`)
 - **Responsibility:** Provide utilities to inspect, test, and debug Kite applications without bloating the core runtime.
 - **Inspector (`/devtools/inspector`):** A lightweight HTTP server utilizing Server-Sent Events (SSE) to stream the live logical DOM tree and computed styles. The frontend is built with **Preact and Vite** (ADR-020), compiled into a single embedded HTML file to provide a rich, component-based UI without requiring Node.js for end-users. It supports a generic `Extension` interface allowing external packages (like `kitex`) to inject additional inspection tabs and payloads out-of-band.
 - **Profiler:** A built-in performance tracing system using a **Hybrid Architecture** (ADR-019). The core engine delegates phases to a `Pipeline` interface wrapped in a Decorator to capture high-level phase times cleanly. For deep-tree granular timings (like specific layout algorithms), an inlineable `TraceContext` struct is injected into contexts (e.g., `LayoutContext`), ensuring zero allocations when disabled. DevTools features an internal Flamechart/Waterfall view and exports data in the Chrome Trace Event Format (JSON). Startup tracing can be activated via `engine.WithProfiler(true)`.
 - **X-Ray Mode:** An optional rendering flag built into the core `paint` engine but toggled via devtools. Overlays colored bounding boxes (margin, padding, content) for visual layout debugging.
-- **Test Environment (`/tuitest`):** A headless testing harness that wraps the existing `backend/mock`. Provides high-level APIs for structural DOM assertions (`GetNodeByID`), simulated input routing (`Type`, `Click`), layout verification, and golden/visual snapshot testing (producing HTML or ANSI dumps).
+- **Test Environment (`/termtest`):** A headless testing harness that wraps the existing `backend/mock`. Provides high-level APIs for structural DOM assertions (`GetNodeByID`), simulated input routing (`Type`, `Click`), layout verification, and golden/visual snapshot testing (producing HTML or ANSI dumps).
 
 ### 3.9. Overlay System
 - **Responsibility:** Management and rendering of out-of-flow components like dropdowns, tooltips, and modal dialogs.
@@ -121,7 +121,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **Context System (ADR-026):** A React-style context API for sharing state without prop-drilling. `CreateContext[T](defaultValue)` produces a typed `Context[T]` identity. `ProviderNode[T]` pushes a `contextEntry` onto the context's internal stack during render; `UseContext[T]` reads from the stack on first mount (O(1)), then from a stored provider reference on re-renders (O(1)). Providers maintain subscriber sets and mark consumers dirty on value change, bypassing automatic memoization via a `!oldComp.IsDirty()` guard in `Update()`. The `lastSeenValue` on hook state prevents duplicate re-renders for consumers already processed during normal reconciliation.
 - **Component Lifecycle — `Destroy()`:** When the reconciler removes a component (unmount, tag mismatch), it calls `Destroy()` on the `ComponentNode` before DOM removal. `Destroy()` runs all effect cleanups, unsubscribes from context providers, and recursively destroys nested component subtrees.
 - **Reconciliation:** On state change, the component re-executes. A VDOM diffing engine compares the new lightweight tree against the previous frame and generates a minimal set of imperative patches (mutations) to the underlying logical `dom.Node` tree.
-- **VDOM Primitives:** The `kitex` package defines lightweight, fully-typed VDOM representations (e.g., `tui.Button(tui.ButtonProps{...})`) that map 1:1 to the real, heavy DOM nodes in the root `element` package. The reconciler translates these VDOM nodes into imperative updates on the underlying `element` nodes.
+- **VDOM Primitives:** The `kitex` package defines lightweight, fully-typed VDOM representations (e.g., `term.Button(term.ButtonProps{...})`) that map 1:1 to the real, heavy DOM nodes in the root `element` package. The reconciler translates these VDOM nodes into imperative updates on the underlying `element` nodes.
 - **Convenience Hooks (`/kitex/hooks`):** Terminal-specific hooks built on the core primitives:
   * `UseFocus(ref)`: Subscribes to focus/blur events and returns a reactive boolean.
   * `UseKeyboard(handler, deps)`: Registers scoped keyboard handlers.
@@ -132,20 +132,20 @@ The framework operates via a central nervous system called the **Engine (`/engin
   These demonstrate composability and are shipped as a separate sub-package.
 
 
-### 3.12. Global State Management (`/x/kites`)
+### 3.12. Global State Management (`/kites`)
 - **Responsibility:** Provide a thread-safe, external state management solution ("Kite Store") decoupled from the VDOM.
 - **Architecture:** Follows a Zustand/Redux-style "External Store" model. Global state is instantiated via `kites.Create[T](initialState)`, wrapping the state in a `sync.RWMutex`. This allows concurrent mutations from background goroutines or network handlers without data races.
 - **Kitex Integration:** Components subscribe to state slices using the `kites.Use(store, selector)` hook. The selector function extracts a specific slice of the global state.
 - **Render Optimization:** The `kites.Use` hook leverages Go's `comparable` constraint on the selector's return type. When the global store updates, the hook evaluates the new slice; it only triggers a component re-render if the new slice differs from the previous one, providing automatic performance bailouts for unaffected components.
 
-### 3.13. Navigation & Routing (`/x/flight`)
+### 3.13. Navigation & Routing (`/flight`)
 - **Responsibility:** Provide a stack-based navigation system for switching between full-screen views in `kitex` applications.
 - **Architecture:** Bypasses web-style URL/Path routing in favor of a "Stack Navigator" paradigm, which is more natural for TUIs (drill-down and pop). The `flight.Stack` component maintains a history slice of pushed routes.
 - **Type Safety:** Routes are defined as an empty interface (`flight.Route`). Developers define routes using standard Go structs (e.g., `type ProfileRoute struct { ID string }`), ensuring strict type safety for route parameters without resorting to maps or generic dictionaries. The `RenderRoute` function resolves the component via a standard Go type switch.
 - **Explicit Interaction:** The framework does not magically hijack keys (like `Esc`) for navigation. Developers explicitly bind navigation actions using `kitex` keyboard hooks.
 - **Focus Isolation:** The `flight.Stack` automatically wraps the currently active route in an `element.FocusScope`. This guarantees that when a new screen is pushed, keyboard navigation (Tabbing) cannot accidentally interact with buttons on the hidden screens beneath it.
 
-### 3.14. Async Data Fetching & Caching (`/x/wind`)
+### 3.14. Async Data Fetching & Caching (`/wind`)
 - **Responsibility:** Provide robust async data fetching, caching, and background refetching for Kitex components.
 - **Architecture:** Inspired by React Query. Uses a `QueryClient` provided via Kitex Context.
 - **Type-Safe Keys:** Uses Go's generic `comparable` constraint for cache keys (`K comparable`), ensuring strict type safety and zero-reflection performance when matching cache entries.
@@ -153,11 +153,11 @@ The framework operates via a central nervous system called the **Engine (`/engin
   - `UseQuery`: Manages the async state machine (`IsLoading`, `Data`, `Error`) and dedupes concurrent requests for the same key.
   - `UseMutation`: Executes side-effects (e.g., POST/DELETE) and injects a `MutationContext` into its `OnSuccess`/`OnError` callbacks. This context provides direct access to the `Client` so developers can call `Client.InvalidateQueries(exactKey)` without requiring additional hook lookups.
 
-### 3.15. Form Architecture & Validation (`/x/form`)
+### 3.15. Form Architecture & Validation (`/form`)
 - **Responsibility:** Provide a unified pipeline from raw terminal input up to strongly-typed, validated Go structs.
 - **Low-Level DOM (`element.Form`):** The core engine implements a `<form>` primitive. Form controls (`<input>`, `<checkbox>`) implement `dom.FormControl` to expose `Name()` and `Value()`. The `element.Form` intercepts "Enter" keystrokes and `type="submit"` button clicks to implicitly gather all control values and dispatch a single `event.SubmitEvent` carrying a `map[string]any` payload.
-- **Kitex Integration:** Developers use `tui.Form(tui.FormProps{...})` to wrap their controls declaratively.
-- **High-Level Validation (`x/form`):** Inspired by React Hook Form, this package provides the `form.Use[T]` API. It takes the raw `map[string]any` from the `tui.Form`, securely maps it into the user's defined generic struct `T`, runs synchronous validation logic, and manages the meta-state (`IsSubmitting`, `Errors`, `IsValid`) during async submission.
+- **Kitex Integration:** Developers use `term.Form(term.FormProps{...})` to wrap their controls declaratively.
+- **High-Level Validation (`form`):** Inspired by React Hook Form, this package provides the `form.Use[T]` API. It takes the raw `map[string]any` from the `term.Form`, securely maps it into the user's defined generic struct `T`, runs synchronous validation logic, and manages the meta-state (`IsSubmitting`, `Errors`, `IsValid`) during async submission.
 
 ### 3.16. Clipboard System
 - **Responsibility:** Managing global text selection and synchronizing data with the system clipboard.
@@ -166,7 +166,7 @@ The framework operates via a central nervous system called the **Engine (`/engin
 - **System Sync:** Uses the **OSC 52** escape sequence in supported backends to securely read from and write to the system clipboard across local and remote (SSH) sessions without external dependencies.
 - **Backend Architecture:** The backend provides native support for terminal-specific protocols (like OSC 52 or Kitty) through a dedicated `Clipboard()` interface.
 
-### 3.17. Inline CLI Mode (`/ports/tui/trail`)
+### 3.17. Inline CLI Mode (`/trail`)
 - **Responsibility:** Provide an Ink-inspired, component-driven inline CLI runtime for building interactive command-line tools without full-screen takeover.
 - **Application Lifecycle (`trail.New` / `trail.Run`):** Initializes an engine instance in inline mode (`Inline: true`), mounts the root component to the engine document, provides an `AppHandle` context, and executes the event loop. Automatic Ctrl+C termination is enabled by default via `trail.WithCtrlCExit(true)`.
 - **`<Static>` Scrollback Flushing:** Ink-compatible `<Static>` component (`trail.Static[T]`) enables append-only items (e.g. completed task entries, log messages) to be permanently flushed to terminal scrollback. Internally, a component ref (`emitted`) tracks the index of already-flushed items. On layout effect (`UseLayoutEffect`), newly appended items are rendered into temporary DOM containers and flushed above via `app.InsertAbove(node)`. Because `Static` returns `nil` in the active VDOM, it occupies zero space in the live inline frame.

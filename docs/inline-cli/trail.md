@@ -4,7 +4,7 @@ description: Keep live progress below permanent output in the user's own termina
 ---
 
 
-Use `ports/tui/trail` when finished work should stay in terminal scrollback while a smaller live region updates beneath it. Start an application with `trail.Run(ctx, app, trail.WithInterceptLog(true))`. The option redirects the standard Go logger above the live frame during the run and restores its writer on return; it does not intercept arbitrary writes to stdout.
+Use `trail` when finished work should stay in terminal scrollback while a smaller live region updates beneath it. Start an application with `trail.Run(ctx, app, trail.WithInterceptLog(true))`. The option redirects the standard Go logger above the live frame during the run and restores its writer on return; it does not intercept arbitrary writes to stdout.
 
 ## Separate history from live state
 
@@ -16,7 +16,7 @@ func progress(completed []string, current string) kitex.Node {
         return kitex.Textf("Done: %s", name)
     })
 
-    return tui.Box(tui.BoxProps{},
+    return term.Box(term.BoxProps{},
         history,
         kitex.Textf("Working on %s…", current),
     )

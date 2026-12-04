@@ -5,14 +5,14 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 // TestDialogInteraction ensures that the dialog correctly handles focus and
 // closing events (Enter/Esc).
 func TestDialogInteraction(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 
 	var activeDialog *element.DialogElement
 

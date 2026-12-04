@@ -22,9 +22,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 // ---------------------------------------------------------------------------
@@ -38,10 +38,10 @@ import (
 // The inputs are created against the engine's document so they are correctly
 // adopted on Mount. After Frame() both have render objects and pass the
 // focus.IsFocusable check.
-func newEngineWithTwoInputs(t *testing.T) (*engine.Engine, *element.InputElement, *element.InputElement, func()) {
+func newEngineWithTwoInputs(t *testing.T) (*term.Engine, *element.InputElement, *element.InputElement, func()) {
 	t.Helper()
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 
 	doc := eng.Document()
 	username := element.NewInput(doc, "")
@@ -65,7 +65,7 @@ func newEngineWithTwoInputs(t *testing.T) (*engine.Engine, *element.InputElement
 // assertion: type in username, switch to password via Tab, type there.
 func TestRegression_MousedownFocusesInput(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -135,7 +135,7 @@ func TestRegression_FocusReasonIsPointerAfterMousedown(t *testing.T) {
 // keystrokes go to the correct element.
 func TestRegression_TabSwitchesFocusAfterMousedown(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -179,7 +179,7 @@ func TestRegression_TabSwitchesFocusAfterMousedown(t *testing.T) {
 // focusable input (username) and the character lands in its buffer.
 func TestRegression_FirstKeyFocusesFirstInput(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -216,7 +216,7 @@ func TestRegression_FirstKeyFocusesFirstInput(t *testing.T) {
 // auto-focus picked candidates[last] the password would receive the first key.
 func TestRegression_FirstKeyFocusesFirst_NotSecond(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -240,7 +240,7 @@ func TestRegression_FirstKeyFocusesFirst_NotSecond(t *testing.T) {
 // input and do not re-trigger auto-focus.
 func TestRegression_SecondKeyStillGoesToSameInput(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -280,7 +280,7 @@ func TestRegression_SecondKeyStillGoesToSameInput(t *testing.T) {
 // (regression guard: the auto-focus path must degrade gracefully).
 func TestRegression_NoFocusable_KeyGoesToDocument(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()

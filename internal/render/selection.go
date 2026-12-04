@@ -2,7 +2,6 @@ package render
 
 import (
 	"image/color"
-	"reflect"
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -226,7 +225,7 @@ func getBase(n any) any {
 	if dn, ok := n.(dom.Node); ok {
 		curr := dn
 		for {
-			if u := curr.Unwrap(); u != nil && u != curr {
+			if u := internaldom.Unwrap(curr); u != nil && u != curr {
 				curr = u
 			} else {
 				break
@@ -234,30 +233,7 @@ func getBase(n any) any {
 		}
 		return curr
 	}
-	return getBaseReflect(n)
-}
-
-func getBaseReflect(n any) any {
-	v := reflect.ValueOf(n)
-	for {
-		method := v.MethodByName("Unwrap")
-		if !method.IsValid() {
-			break
-		}
-		if method.Type().NumIn() != 0 || method.Type().NumOut() == 0 {
-			break
-		}
-		results := method.Call(nil)
-		if len(results) == 0 {
-			break
-		}
-		next := results[0].Interface()
-		if next == nil || next == v.Interface() {
-			break
-		}
-		v = reflect.ValueOf(next)
-	}
-	return v.Interface()
+	return n
 }
 
 func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip layout.Rect, node any, s *walkState) *SelectionRect {

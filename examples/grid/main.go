@@ -11,10 +11,10 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	el "github.com/masterkeysrd/kite/ports/tui/element"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	el "github.com/masterkeysrd/kite/term/element"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -388,7 +388,7 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 	eng.Mount(demoutil.WithExitBar(App(),
 		demoutil.H("1–6", "select view"),
 		demoutil.H("Space / n / p", "next / prev"),

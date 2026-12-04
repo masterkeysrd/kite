@@ -4,24 +4,24 @@ description: Test logical state, rendered cells, and input without a terminal em
 ---
 
 
-Choose a fixed viewport with `tuitest.New`, mount the tree, then `Flush` before reading geometry or screen contents. Assert logical state with `Expect` and painted output with `ExpectScreen`: a value can exist in the DOM yet be clipped off screen.
+Choose a fixed viewport with `termtest.New`, mount the tree, then `Flush` before reading geometry or screen contents. Assert logical state with `Expect` and painted output with `ExpectScreen`: a value can exist in the DOM yet be clipped off screen.
 
 ```go
 func TestGreeting(t *testing.T) {
-    env := tuitest.New(t, 24, 4)
+    env := termtest.New(t, 24, 4)
     label := element.Box("Ready")
 
     env.Mount(label)
     env.Flush()
 
-    tuitest.Expect(t, label).ToHaveTextContent("Ready")
-    tuitest.ExpectScreen(t, env).ToContainText("Ready")
+    termtest.Expect(t, label).ToHaveTextContent("Ready")
+    termtest.ExpectScreen(t, env).ToContainText("Ready")
 }
 ```
 
 ## Drive input
 
-Focus a control before calling `env.Type("hello")`. Use `env.Play("<Tab>", "<Enter>")` for key sequences, or `env.Click(x, y)` for a mouse interaction in terminal cells. Flush again before assertions. Attach `tuitest.SpyEvents(t, target, eventType)` **before** sending input, then use `AssertFiredCount` to distinguish one activation from two. For asynchronous work, use `tuitest.Eventually(t, predicate, timeout)` rather than sleeping for a fixed delay.
+Focus a control before calling `env.Type("hello")`. Use `env.Play("<Tab>", "<Enter>")` for key sequences, or `env.Click(x, y)` for a mouse interaction in terminal cells. Flush again before assertions. Attach `termtest.SpyEvents(t, target, eventType)` **before** sending input, then use `AssertFiredCount` to distinguish one activation from two. For asynchronous work, use `termtest.Eventually(t, predicate, timeout)` rather than sleeping for a fixed delay.
 
 ## Diagnose visual regressions
 
@@ -30,8 +30,8 @@ Focus a control before calling `env.Type("hello")`. Use `env.Play("<Tab>", "<Ent
 For Kitex components use `kitex/kitextest` instead of setting up a root yourself:
 
 ```go
-harness := tuitest.Render(t, kitex.Text("Ready"))
-tuitest.ExpectScreen(t, harness.Env).ToContainText("Ready")
+harness := termtest.Render(t, kitex.Text("Ready"))
+termtest.ExpectScreen(t, harness.Env).ToContainText("Ready")
 ```
 
 `Render` flushes the first frame and arranges cleanup. Use `harness.Rerender(node)` to test new props in the same container.

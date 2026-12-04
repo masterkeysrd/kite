@@ -8,8 +8,8 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/internal/term"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 type mockTextSource struct {
@@ -37,7 +37,6 @@ func (m *mockTextSource) Contains(dom.Node) bool                   { return fals
 func (m *mockTextSource) ChildNodes() iter.Seq[dom.Node]           { return nil }
 func (m *mockTextSource) Unwrap() dom.Node                         { return nil }
 func (m *mockTextSource) TextContent() string                      { return m.data }
-func (m *mockTextSource) CloneNode(bool) dom.Node                  { return nil }
 func (m *mockTextSource) NeedsSync() bool                          { return false }
 func (m *mockTextSource) ChildNeedsSync() bool                     { return false }
 func (m *mockTextSource) MarkNeedsSync()                           {}
@@ -66,7 +65,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 	s.Padding = style.EdgeValues[int]{Top: 1, Bottom: 1, Left: 2, Right: 2}
 	s.Gap = style.Gap(1, 0) // Row gap 1
 	s.AlignItems = style.AlignEnd
-	tui.SetComputedStyle(container, &s)
+	term.SetComputedStyle(container, &s)
 
 	for i := 1; i <= 3; i++ {
 		textData := "Column Item 1 (Stays Right) and some more text to force wrapping to multiple lines"
@@ -74,7 +73,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		st := style.DefaultStyle()
 		st.Display = style.DisplayInline
 		st.WhiteSpace = style.WhiteSpaceNormal
-		tui.SetComputedStyle(textRender, &st)
+		term.SetComputedStyle(textRender, &st)
 
 		childBox := render.NewBlock(nil, nil)
 		st = style.DefaultStyle()
@@ -82,7 +81,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		st.Padding = style.EdgeValues[int]{Left: 2, Right: 2}
 		st.Width = style.Auto
 		st.Height = style.Auto
-		tui.SetComputedStyle(childBox, &st)
+		term.SetComputedStyle(childBox, &st)
 		childBox.InsertChild(textRender, nil)
 		container.InsertChild(childBox, nil)
 	}
@@ -93,7 +92,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(container)
-	frag := algo.Layout(tui.NewLayoutContext(), container, space)
+	frag := algo.Layout(term.NewLayoutContext(), container, space)
 
 	// Each item should have height > 1.
 	for i, childLink := range frag.Children {

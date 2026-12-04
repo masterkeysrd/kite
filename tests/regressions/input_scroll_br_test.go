@@ -8,10 +8,10 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // --- Input scroll regression tests -------------------------------------------
@@ -21,7 +21,7 @@ import (
 // so that the cursor remains visible.
 func TestInput_Regression_ScrollWhenTextOverflows(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -60,7 +60,7 @@ func TestInput_Regression_ScrollWhenTextOverflows(t *testing.T) {
 // CursorState correctly adds border+padding inset to the IFC-local cursor X.
 func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "abc")
@@ -97,7 +97,7 @@ func TestInput_Regression_CursorState_AccountsForBorderAndPadding(t *testing.T) 
 // rendered fragment (the <br> model).
 func TestTextArea_Regression_EnterInsertsBr(t *testing.T) {
 	b := mock.New(80, 20)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	txa := element.NewTextArea(eng.Document(), "hi")
@@ -123,7 +123,7 @@ func TestTextArea_Regression_EnterInsertsBr(t *testing.T) {
 // works correctly with the <br>-based model.
 func TestTextArea_Regression_MultilineNavigation(t *testing.T) {
 	b := mock.New(80, 20)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	txa := element.NewTextArea(eng.Document(), "abc\ndef")
@@ -179,7 +179,7 @@ func dispatchKeyToInput(inp *element.InputElement, k key.Key) {
 
 // dispatchKeyToTarget sends a key down event to an arbitrary EventTarget by
 // building the ancestor path (root -> target) and dispatching through the
-// event system. This mirrors tuitest.Environment.DispatchKey for engine-based
+// event system. This mirrors termtest.Environment.DispatchKey for engine-based
 // tests that don't use the higher-level test environment.
 func dispatchKeyToTarget(target event.EventTarget, k key.Key) {
 	ev := event.NewKeyEvent(event.EventKeyDown, k)

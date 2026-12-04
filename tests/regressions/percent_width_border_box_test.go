@@ -9,9 +9,9 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 var colorGreen = color.RGBA{0, 200, 0, 255}
@@ -28,7 +28,7 @@ var colorGreen = color.RGBA{0, 200, 0, 255}
 // Green cells [1..9] at row 1 confirm the width is 9 (content-box percent).
 // Cells at x=10..17 inside the content area must NOT be green.
 func TestRegression_PercentWidthContentBox(t *testing.T) {
-	env := tuitest.New(t, 40, 5)
+	env := termtest.New(t, 40, 5)
 	defer env.Close()
 
 	inner := element.Box().Style(style.S().Width(style.Percent(50)).Height(style.Cells(1)).Background(colorGreen))
@@ -40,9 +40,9 @@ func TestRegression_PercentWidthContentBox(t *testing.T) {
 
 	// content-box = 20 - 2 (border L+R) = 18 → 50% = 9
 	// inner starts at x=1 (border), y=1 (border); width=9 → cols 1..9 are green.
-	tuitest.ExpectScreen(t, env).Region(1, 1, 9, 1).ToHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(1, 1, 9, 1).ToHaveBackground(colorGreen)
 	// cols 10..18 inside the content area must NOT be green.
-	tuitest.ExpectScreen(t, env).Region(10, 1, 9, 1).ToNotHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(10, 1, 9, 1).ToNotHaveBackground(colorGreen)
 }
 
 // TestRegression_PercentWidth100_NoOverflow verifies that width:100% on a child
@@ -52,7 +52,7 @@ func TestRegression_PercentWidthContentBox(t *testing.T) {
 // with width:100% were overflowing the card's right border because percent was
 // resolved against the border-box (55) instead of the content-box (49).
 func TestRegression_PercentWidth100_NoOverflow(t *testing.T) {
-	env := tuitest.New(t, 40, 5)
+	env := termtest.New(t, 40, 5)
 	defer env.Close()
 
 	// inner fills 100% of outer's content area.  With border=1 and padding=2 on each
@@ -66,9 +66,9 @@ func TestRegression_PercentWidth100_NoOverflow(t *testing.T) {
 	env.RenderFrame()
 
 	// content = 20-2-4=14; inner at x=3 (border+padding), width=14 → cols 3..16 green.
-	tuitest.ExpectScreen(t, env).Region(3, 3, 14, 1).ToHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(3, 3, 14, 1).ToHaveBackground(colorGreen)
 	// The right border column (x=19) must NOT be overwritten with green.
-	tuitest.ExpectScreen(t, env).Region(17, 3, 3, 1).ToNotHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(17, 3, 3, 1).ToNotHaveBackground(colorGreen)
 }
 
 // TestRegression_NestedPercentResolution verifies correct cascading of
@@ -80,7 +80,7 @@ func TestRegression_PercentWidth100_NoOverflow(t *testing.T) {
 //	  level2 – width:50%                  → must be 20 (50% of 40)
 //	    level3 – width:50%                → must be 10 (50% of 20)
 func TestRegression_NestedPercentResolution(t *testing.T) {
-	env := tuitest.New(t, 60, 5)
+	env := termtest.New(t, 60, 5)
 	defer env.Close()
 
 	level3 := element.Box().Style(style.S().Width(style.Percent(50)).Height(style.Cells(1)).Background(colorGreen))
@@ -93,6 +93,6 @@ func TestRegression_NestedPercentResolution(t *testing.T) {
 	env.RenderFrame()
 
 	// level2=20, level3=10; all start at x=0 (no borders/padding).
-	tuitest.ExpectScreen(t, env).Region(0, 0, 10, 1).ToHaveBackground(colorGreen)
-	tuitest.ExpectScreen(t, env).Region(10, 0, 10, 1).ToNotHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(0, 0, 10, 1).ToHaveBackground(colorGreen)
+	termtest.ExpectScreen(t, env).Region(10, 0, 10, 1).ToNotHaveBackground(colorGreen)
 }

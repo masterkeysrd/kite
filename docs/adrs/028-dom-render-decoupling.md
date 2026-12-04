@@ -12,10 +12,10 @@ To prepare for the beta release and ensure the engine acts strictly as a coordin
 
 ## Decision
 1. **Remove Render Pointers from DOM:** We will remove `renderObject`, `RenderObject()`, and `SetRenderObject()` from `internal/dom.BaseNode` and the `dom.Node` interface. The `dom` package will have zero imports or knowledge of the `render` package.
-2. **Engine-Level Mapping:** The `engine.Engine` will maintain an internal `map[dom.Node]render.Object`. This map will be used during the Sync Phase to O(1) lookup physical nodes from logical nodes without polluting the DOM structure.
+2. **Engine-Level Mapping:** The `term.Engine` will maintain an internal `map[dom.Node]render.Object`. This map will be used during the Sync Phase to O(1) lookup physical nodes from logical nodes without polluting the DOM structure.
 3. **Strongly-Typed Back-Pointers:** The `render.Object` will update its `LogicalNode()` method to return a strongly-typed `dom.Node` (imported from the `dom` package) rather than an `any` interface.
 4. **Interface Segregation (Style Proxying):** The `render.Object` interface will be simplified. It will no longer implement the declarative style methods (`RawStyle()`, `DefaultStyle()`, `IntrinsicStyle()`). The Style Engine (`style.Resolver`) will pull these declarative styles directly from the strongly-typed `dom.Node`. The Render Object will only be responsible for holding the resulting `*style.Computed` state.
-5. **Engine as Coordinator:** This shift delegates specific styling and layout data logic to their respective domains, positioning the `engine.Engine` as a pure pipeline coordinator.
+5. **Engine as Coordinator:** This shift delegates specific styling and layout data logic to their respective domains, positioning the `term.Engine` as a pure pipeline coordinator.
 
 ## Consequences
 ### Positive

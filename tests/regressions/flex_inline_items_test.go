@@ -7,8 +7,8 @@ import (
 
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/internal/term"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
@@ -22,7 +22,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	s.FlexDirection = style.FlexRow
 	s.Width = style.Cells(100)
 	s.Height = style.Auto
-	tui.SetComputedStyle(container, &s)
+	term.SetComputedStyle(container, &s)
 
 	// Child 1: Span-like element (inline)
 	span := render.NewBlock(nil, nil)
@@ -30,7 +30,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	sSpan.Display = style.DisplayInline
 	sSpan.Width = style.Cells(10)
 	sSpan.Height = style.Cells(1)
-	tui.SetComputedStyle(span, &sSpan)
+	term.SetComputedStyle(span, &sSpan)
 	container.InsertChild(span, nil)
 
 	// Child 2: Input-like element (inline-block)
@@ -39,7 +39,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 	sInput.Display = style.DisplayInlineBlock
 	sInput.Flex = style.FlexItemValue{Grow: 1, Shrink: 1, Basis: style.Auto}
 	sInput.Height = style.Cells(1)
-	tui.SetComputedStyle(input, &sInput)
+	term.SetComputedStyle(input, &sInput)
 	container.InsertChild(input, nil)
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 24)).
@@ -48,7 +48,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(container)
-	frag := algo.Layout(tui.NewLayoutContext(), container, space)
+	frag := algo.Layout(term.NewLayoutContext(), container, space)
 
 	// Check that the container has exactly 2 direct children, not 1 AnonymousBlock.
 	if len(frag.Children) != 2 {

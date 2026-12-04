@@ -10,9 +10,9 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -183,18 +183,18 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
 	state := getState()
 
-	return tui.Box.Style(styles.Root,
-		tui.Box.Style(styles.Card,
+	return term.Box.Style(styles.Root,
+		term.Box.Style(styles.Card,
 
-			tui.Box.Style(styles.Title,
+			term.Box.Style(styles.Title,
 				kx.Text("⚡ Kitex VDOM UseReducer Form Demo ⚡"),
 			),
 
-			tui.Box.Style(styles.FieldRow,
-				tui.Span.Style(styles.Label,
+			term.Box.Style(styles.FieldRow,
+				term.Span.Style(styles.Label,
 					kx.Text("Name: "),
 				),
-				tui.Input(tui.InputProps{
+				term.Input(term.InputProps{
 					Value: state.Name,
 					OnValueChange: func(value string) {
 						dispatch(Action{
@@ -206,11 +206,11 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				}),
 			),
 
-			tui.Box.Style(styles.FieldRow,
-				tui.Span.Style(styles.Label,
+			term.Box.Style(styles.FieldRow,
+				term.Span.Style(styles.Label,
 					kx.Text("Email: "),
 				),
-				tui.Input(tui.InputProps{
+				term.Input(term.InputProps{
 					Value: state.Email,
 					OnValueChange: func(value string) {
 						dispatch(Action{
@@ -222,12 +222,12 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				}),
 			),
 
-			tui.Box.Style(styles.FieldRow,
-				tui.Span.Style(styles.Label,
+			term.Box.Style(styles.FieldRow,
+				term.Span.Style(styles.Label,
 					kx.Text("Role: "),
 				),
-				tui.Box.Style(styles.RolesContainer,
-					tui.Button(tui.ButtonProps{
+				term.Box.Style(styles.RolesContainer,
+					term.Button(term.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
@@ -236,7 +236,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 						},
 						Style: styles.RoleButton.When(state.Role == "Developer", styles.Selected),
 					}, kx.Text(" Developer ")),
-					tui.Button(tui.ButtonProps{
+					term.Button(term.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
@@ -245,7 +245,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 						},
 						Style: styles.RoleButton.When(state.Role == "Designer", styles.Selected),
 					}, kx.Text(" Designer ")),
-					tui.Button(tui.ButtonProps{
+					term.Button(term.ButtonProps{
 						OnPress: func() {
 							dispatch(Action{
 								Type:  "SET_ROLE",
@@ -257,14 +257,14 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				),
 			),
 
-			tui.Box.Style(styles.ButtonRow,
-				tui.Button(tui.ButtonProps{
+			term.Box.Style(styles.ButtonRow,
+				term.Button(term.ButtonProps{
 					OnPress: func() {
 						dispatch(Action{Type: "SUBMIT"})
 					},
 					Style: styles.Submit,
 				}, kx.Text(" SUBMIT ")),
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					OnPress: func() {
 						dispatch(Action{Type: "RESET"})
 					},
@@ -272,16 +272,16 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				}, kx.Text(" RESET ")),
 			),
 
-			tui.Box.Style(styles.Preview,
-				tui.Box.Style(styles.PreviewTitle,
+			term.Box.Style(styles.Preview,
+				term.Box.Style(styles.PreviewTitle,
 					kx.Text("State Live Preview:"),
 				),
-				tui.Box(tui.BoxProps{}, kx.Textf("Name:  %s", state.Name)),
-				tui.Box(tui.BoxProps{}, kx.Textf("Email: %s", state.Email)),
-				tui.Box(tui.BoxProps{}, kx.Textf("Role:  %s", state.Role)),
+				term.Box(term.BoxProps{}, kx.Textf("Name:  %s", state.Name)),
+				term.Box(term.BoxProps{}, kx.Textf("Email: %s", state.Email)),
+				term.Box(term.BoxProps{}, kx.Textf("Role:  %s", state.Role)),
 				func() kx.Node {
 					if state.Submitted {
-						return tui.Box.Style(styles.Success,
+						return term.Box.Style(styles.Success,
 							kx.Text("✓ Form Submitted Successfully!"),
 						)
 					}
@@ -301,10 +301,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

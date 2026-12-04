@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestClipboardListenersFollowApp(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	root := App()
@@ -20,21 +20,21 @@ func TestClipboardListenersFollowApp(t *testing.T) {
 	copyEvent := event.NewClipboardEvent(event.EventCopy, event.ClipboardCopy)
 	copyEvent.SetText("hello")
 	shell.DispatchEvent(copyEvent)
-	tuitest.Expect(t, status).ToHaveTextContent(`Copied: "hello"`)
+	termtest.Expect(t, status).ToHaveTextContent(`Copied: "hello"`)
 
 	pasteEvent := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
 	pasteEvent.SetText("world")
 	shell.DispatchEvent(pasteEvent)
-	tuitest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	termtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
 
 	shell.RemoveChild(root)
 	shell.DispatchEvent(copyEvent)
-	tuitest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	termtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
 	pasteEvent.SetText("detached")
 	shell.DispatchEvent(pasteEvent)
-	tuitest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
+	termtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "world"`)
 
 	shell.AppendChild(root)
 	shell.DispatchEvent(pasteEvent)
-	tuitest.Expect(t, status).ToHaveTextContent(`Pasted Text: "detached"`)
+	termtest.Expect(t, status).ToHaveTextContent(`Pasted Text: "detached"`)
 }

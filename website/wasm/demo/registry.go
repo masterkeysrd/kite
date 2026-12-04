@@ -7,7 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/term"
 )
 
 const (
@@ -99,11 +99,11 @@ func List() []string {
 	return defaultRegistry.list()
 }
 
-// Mount mounts spec onto eng using either spec.Element or tui.CreateRoot.
-func Mount(spec Spec, eng *tui.Engine) {
+// Mount mounts spec onto eng using either spec.Element or term.CreateRoot.
+func Mount(spec Spec, eng *term.Engine) {
 	if spec.Element != nil {
 		eng.Mount(spec.Element())
 		return
 	}
-	tui.CreateRoot(eng).Render(spec.Node())
+	term.CreateRoot(eng).Render(spec.Node())
 }

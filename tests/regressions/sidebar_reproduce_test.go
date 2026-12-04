@@ -4,14 +4,14 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 	// Total width 40, height 10.
-	env := tuitest.New(t, 40, 10)
+	env := termtest.New(t, 40, 10)
 	defer env.Close()
 
 	colorSidebar := color.RGBA{100, 100, 100, 255}
@@ -60,7 +60,7 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 
 	// 1. Verify initial layout state (sidebar visible).
 	// Sidebar is at columns 0..9.
-	tuitest.ExpectScreen(t, env).Region(0, 0, 10, 10).ToHaveBackground(colorSidebar)
+	termtest.ExpectScreen(t, env).Region(0, 0, 10, 10).ToHaveBackground(colorSidebar)
 	// Content area is at columns 10..39.
 	// Inner box is inside content area. With width:100% and contentArea having flex:1 (consuming remaining 30 cells),
 	// innerBox should be 30 cells wide, starting at col 10.
@@ -94,7 +94,7 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 	// Left: x=0 (all y)
 	// Right: x=39 (all y)
 	// The background region (x=1..38, y=1..2) must have colorInner.
-	tuitest.ExpectScreen(t, env).Region(1, 1, 38, 2).ToHaveBackground(colorInner)
+	termtest.ExpectScreen(t, env).Region(1, 1, 38, 2).ToHaveBackground(colorInner)
 
 	// The borders should contain the correct border characters.
 	// Let's assert single border horizontal and vertical corners/glyphs.
@@ -105,14 +105,14 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 		expectedTopChar := string(topLineRunes[x])
 		expectedBottomChar := string(bottomLineRunes[x])
 
-		tuitest.ExpectScreen(t, env).CellAt(x, 0).ToHaveContent(expectedTopChar)
-		tuitest.ExpectScreen(t, env).CellAt(x, 3).ToHaveContent(expectedBottomChar)
+		termtest.ExpectScreen(t, env).CellAt(x, 0).ToHaveContent(expectedTopChar)
+		termtest.ExpectScreen(t, env).CellAt(x, 3).ToHaveContent(expectedBottomChar)
 	}
 
 	// Check vertical borders at cols 0 and 39 (rows 1 and 2).
 	for y := 1; y <= 2; y++ {
-		tuitest.ExpectScreen(t, env).CellAt(0, y).ToHaveContent("│")
-		tuitest.ExpectScreen(t, env).CellAt(39, y).ToHaveContent("│")
+		termtest.ExpectScreen(t, env).CellAt(0, y).ToHaveContent("│")
+		termtest.ExpectScreen(t, env).CellAt(39, y).ToHaveContent("│")
 	}
 }
 
@@ -125,7 +125,7 @@ func repeatString(s string, count int) string {
 }
 
 func TestRegression_OverlayJunctionBug(t *testing.T) {
-	env := tuitest.New(t, 10, 5)
+	env := termtest.New(t, 10, 5)
 	defer env.Close()
 
 	// Outer box with border.
@@ -140,5 +140,5 @@ func TestRegression_OverlayJunctionBug(t *testing.T) {
 	env.RenderFrame()
 
 	// The top-left corner at (0,0) must be resolved to "┌".
-	tuitest.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("┌")
+	termtest.ExpectScreen(t, env).CellAt(0, 0).ToHaveContent("┌")
 }

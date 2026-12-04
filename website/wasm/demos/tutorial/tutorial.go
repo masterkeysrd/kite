@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/masterkeysrd/kite/flight"
+	"github.com/masterkeysrd/kite/form"
+	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
-	"github.com/masterkeysrd/kite/x/flight"
-	"github.com/masterkeysrd/kite/x/form"
-	"github.com/masterkeysrd/kite/x/kites"
-	"github.com/masterkeysrd/kite/x/wind"
+	"github.com/masterkeysrd/kite/wind"
 )
 
 func init() {
@@ -170,19 +170,19 @@ func LearnShell(
 	badgeStyle style.Style,
 	children ...kitex.Node,
 ) kitex.Node {
-	header := tui.Box.Style(
+	header := term.Box.Style(
 		learnStyles.headerRow,
-		tui.Span.Style(
+		term.Span.Style(
 			demo.Default.SectionLabel.Margin(0),
 			kitex.Text("● TASK MANAGER"),
 		),
-		tui.Span.Style(badgeStyle, kitex.Text(rightBadge)),
+		term.Span.Style(badgeStyle, kitex.Text(rightBadge)),
 	)
 
 	content := append([]kitex.Node{header}, children...)
-	return tui.Box.Style(
+	return term.Box.Style(
 		demo.Default.Container,
-		tui.Box.Style(learnStyles.shell, content...),
+		term.Box.Style(learnStyles.shell, content...),
 	)
 }
 
@@ -204,7 +204,7 @@ func LearnTaskRows(tasks taskBoard, filter string, onSelect func(int)) kitex.Nod
 			rowStyle = rowStyle.Foreground(demo.Default.Colors.Warn)
 		}
 
-		rows = append(rows, tui.Button(tui.ButtonProps{
+		rows = append(rows, term.Button(term.ButtonProps{
 			Key:   strconv.Itoa(index),
 			Style: rowStyle,
 			OnPress: func() {
@@ -214,13 +214,13 @@ func LearnTaskRows(tasks taskBoard, filter string, onSelect func(int)) kitex.Nod
 	}
 
 	if len(rows) == 0 {
-		rows = append(rows, tui.Box.Style(
+		rows = append(rows, term.Box.Style(
 			demo.Default.MutedText,
 			kitex.Text("No matching tasks."),
 		))
 	}
 
-	return tui.Box.Style(learnStyles.list, rows...)
+	return term.Box.Style(learnStyles.list, rows...)
 }
 
 // Step 1: Static Task Manager UI
@@ -238,7 +238,7 @@ var LearnUIDemo = kitex.FC("LearnUIDemo", func(_ kitex.NoProps) kitex.Node {
 			rowStyle = rowStyle.Foreground(demo.Default.Colors.Warn)
 		}
 
-		rows = append(rows, tui.Box(tui.BoxProps{
+		rows = append(rows, term.Box(term.BoxProps{
 			Key:   strconv.Itoa(i),
 			Style: rowStyle,
 		}, kitex.Text(taskRowText(item))))
@@ -247,7 +247,7 @@ var LearnUIDemo = kitex.FC("LearnUIDemo", func(_ kitex.NoProps) kitex.Node {
 	return LearnShell(
 		badge,
 		demo.Default.MutedText,
-		tui.Box.Style(learnStyles.list, rows...),
+		term.Box.Style(learnStyles.list, rows...),
 	)
 })
 
@@ -266,7 +266,7 @@ var LearnInteractiveDemo = kitex.FC(
 			if filter() == name {
 				s = demo.Default.ActiveButton
 			}
-			return tui.Button(tui.ButtonProps{
+			return term.Button(term.ButtonProps{
 				Style: s,
 				OnPress: func() {
 					setFilter(name)
@@ -277,7 +277,7 @@ var LearnInteractiveDemo = kitex.FC(
 		return LearnShell(
 			badge,
 			demo.Default.MutedText,
-			tui.Box.Style(
+			term.Box.Style(
 				demo.Default.ButtonRow.Margin(0, 0, 1, 0),
 				filterBtn("All"),
 				filterBtn("Open"),
@@ -292,7 +292,7 @@ var LearnInteractiveDemo = kitex.FC(
 	},
 )
 
-// Step 3: Validated Add Task form (extras/form + tui.Form)
+// Step 3: Validated Add Task form (extras/form + term.Form)
 var LearnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 	tasks, setTasks := kitex.UseState(defaultTasks())
 
@@ -321,8 +321,8 @@ var LearnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 	return LearnShell(
 		badge,
 		demo.Default.MutedText,
-		tui.Form(
-			tui.FormProps{
+		term.Form(
+			term.FormProps{
 				Ref:      f.Ref,
 				OnSubmit: f.HandleSubmit(saveTask),
 				Style: style.S().
@@ -332,22 +332,22 @@ var LearnFormDemo = kitex.FC("LearnFormDemo", func(_ kitex.NoProps) kitex.Node {
 					Gap(0, 1).
 					Margin(0, 0, 1, 0),
 			},
-			tui.Input(tui.InputProps{
+			term.Input(term.InputProps{
 				Name:        "title",
 				Placeholder: "New task title",
 				Style:       learnStyles.input,
 			}),
-			tui.Label(
-				tui.LabelProps{Style: learnStyles.checkboxRow},
-				tui.Checkbox(tui.CheckboxProps{Name: "urgent"}),
+			term.Label(
+				term.LabelProps{Style: learnStyles.checkboxRow},
+				term.Checkbox(term.CheckboxProps{Name: "urgent"}),
 				kitex.Text("Urgent"),
 			),
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				Style: demo.Default.PrimaryButton,
 			}, kitex.Text("Add")),
 		),
 		kitex.If(errMsg != "", func() kitex.Node {
-			return tui.Box.Style(
+			return term.Box.Style(
 				demo.Default.StatusWarn.Margin(0, 0, 1, 0),
 				kitex.Text(errMsg),
 			)
@@ -370,9 +370,9 @@ var LearnStateDemo = kitex.FC("LearnStateDemo", func(_ kitex.NoProps) kitex.Node
 
 	return learnBoardCtx.Provider(
 		store,
-		tui.Box.Style(
+		term.Box.Style(
 			demo.Default.Container,
-			tui.Box.Style(
+			term.Box.Style(
 				learnStyles.shell,
 				LearnSharedHeader(),
 				LearnSharedBody(),
@@ -387,13 +387,13 @@ var LearnSharedHeader = kitex.FC("LearnSharedHeader", func(_ kitex.NoProps) kite
 		return fmt.Sprintf("%d open · %d done", openCount, doneCount)
 	})
 
-	return tui.Box.Style(
+	return term.Box.Style(
 		learnStyles.headerRow,
-		tui.Span.Style(
+		term.Span.Style(
 			demo.Default.SectionLabel.Margin(0),
 			kitex.Text("● TASK MANAGER"),
 		),
-		tui.Span.Style(demo.Default.StatusSuccess, kitex.Text(summary)),
+		term.Span.Style(demo.Default.StatusSuccess, kitex.Text(summary)),
 	)
 })
 
@@ -446,7 +446,7 @@ var LearnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 		badgeStyle = demo.Default.StatusWarn
 	}
 
-	listNode := tui.Box.Style(
+	listNode := term.Box.Style(
 		demo.Default.MutedText,
 		kitex.Text("Loading tasks..."),
 	)
@@ -457,9 +457,9 @@ var LearnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 	return LearnShell(
 		badge,
 		badgeStyle,
-		tui.Box.Style(
+		term.Box.Style(
 			demo.Default.ButtonRow.Margin(0, 0, 1, 0),
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				Style: demo.Default.PrimaryButton,
 				OnPress: func() {
 					query.Refetch()
@@ -509,7 +509,7 @@ var LearnNavListScreen = kitex.FC(
 		return LearnShell(
 			fmt.Sprintf("List · %d open", openCount),
 			demo.Default.MutedText,
-			tui.Box.Style(
+			term.Box.Style(
 				demo.Default.MutedText.Margin(0, 0, 1, 0),
 				kitex.Text(fmt.Sprintf("Select a task to inspect (%d done):", doneCount)),
 			),
@@ -545,23 +545,23 @@ var LearnNavDetailScreen = kitex.FC(
 		return LearnShell(
 			"Detail Screen",
 			style.S().Foreground(demo.Default.Colors.Accent).Bold(true),
-			tui.Box.Style(
+			term.Box.Style(
 				style.S().Foreground(style.Hex("#ffffff")).Bold(true),
 				kitex.Text(item.Title),
 			),
-			tui.Box.Style(
+			term.Box.Style(
 				style.S().Foreground(statusColor).Margin(0, 0, 1, 0),
 				kitex.Text(priority+" · "+status),
 			),
-			tui.Box.Style(
+			term.Box.Style(
 				demo.Default.ButtonRow,
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					Style: demo.Default.PrimaryButton,
 					OnPress: func() {
 						toggle(route.ID)
 					},
 				}, kitex.Text("Toggle status")),
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					Style: demo.Default.Button,
 					OnPress: func() {
 						nav.Pop()

@@ -43,7 +43,7 @@ func asBase(n dom.Node) *BaseNode {
 	}
 
 	// Otherwise, it's a wrapper, so unwrap it and try again.
-	if unwrapped := n.Unwrap(); unwrapped != nil {
+	if unwrapped := Unwrap(n); unwrapped != nil {
 		return asBase(unwrapped)
 	}
 	return nil
@@ -151,8 +151,6 @@ func (b *BaseNode) EventTarget() event.EventTarget {
 	}
 	return b.self
 }
-
-func (b *BaseNode) Unwrap() dom.Node { return nil }
 
 func (b *BaseNode) FirstChild() dom.Node { return b.firstChild }
 func (b *BaseNode) LastChild() dom.Node  { return b.lastChild }
@@ -325,32 +323,6 @@ func (b *BaseNode) TextContent() string {
 	return sb.String()
 }
 
-func (b *BaseNode) CloneNode(deep bool) dom.Node {
-	var clone dom.Node
-	switch b.kind {
-	case dom.KindDocument:
-		// Cloning a document is usually not supported or returns a special copy.
-		// Kite v2 interfaces suggest Document is special.
-		panic("dom: cloning document is not supported")
-	case dom.KindElement:
-		el := b.self.(dom.Element)
-		clone = b.ownerDocument.CreateElement(el.TagName(), nil)
-		if el.ID() != "" {
-			clone.(dom.Element).SetID(el.ID())
-		}
-	case dom.KindText:
-		tn := b.self.(dom.TextNode)
-		clone = b.ownerDocument.CreateTextNode(tn.Data(), nil)
-	}
-
-	if deep {
-		for child := range b.ChildNodes() {
-			clone.AppendChild(child.CloneNode(true))
-		}
-	}
-	return clone
-}
-
 func (b *BaseNode) notifyStructureChange() {
 	b.MarkNeedsSync()
 	if d, ok := b.ownerDocument.(*Document); ok && d != nil {
@@ -371,13 +343,14 @@ func (b *BaseNode) adopt(newDoc dom.Document) {
 	}
 
 	// ADR-009: If this is an element with a UA shadow subtree, adopt it too.
-	if b.kind == dom.KindElement {
-		// Use a type assertion to check for element-specific uaRoot.
-		// We use the same pattern as asBase() to pierce wrappers.
-		if el, ok := b.self.(interface{ UARoot() dom.Node }); ok {
-			if uaRoot := el.UARoot(); uaRoot != nil {
-				asBase(uaRoot).adopt(newDoc)
-			}
-		}
+	if el, ok := b.self.(*Element); ok && el.uaRoot != nil {
+		asBase(el.uaRoot).adopt(newDoc)
 	}
+}
+
+func Unwrap(n dom.Node) dom.Node {
+	if w, ok := n.(dom.Wrapper); ok {
+		return w.Unwrap()
+	}
+	return nil
 }

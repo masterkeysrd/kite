@@ -5,9 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestScroll_PreservedAcrossMoves(t *testing.T) {
@@ -23,7 +23,7 @@ func TestScroll_PreservedAcrossMoves(t *testing.T) {
 	parent1.RemoveChild(el)
 	parent2.AppendChild(el)
 
-	tuitest.Expect(t, el).ToHaveScroll(10, 20)
+	termtest.Expect(t, el).ToHaveScroll(10, 20)
 }
 
 func TestScroll_PreservedAcrossOverflowToggle(t *testing.T) {
@@ -37,7 +37,7 @@ func TestScroll_PreservedAcrossOverflowToggle(t *testing.T) {
 	// Toggle overflow to visible (non-container)
 	el.Style(style.S().Overflow(style.OverflowVisible))
 
-	tuitest.Expect(t, el.Unwrap().(dom.Element)).ToHaveScroll(10, 20)
+	termtest.Expect(t, el.Unwrap().(dom.Element)).ToHaveScroll(10, 20)
 }
 
 func TestScroll_EventBubbling(t *testing.T) {
@@ -46,7 +46,7 @@ func TestScroll_EventBubbling(t *testing.T) {
 	child := doc.CreateElement("div", nil)
 	parent.AppendChild(child)
 
-	tuitest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
+	termtest.ExpectEvent(t, parent, event.EventScroll).ToFireWhen(func() {
 		child.ScrollTo(1, 1)
 	})
 }

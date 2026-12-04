@@ -7,8 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/devtools"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestDevToolsXRayWithoutServer(t *testing.T) {
@@ -22,7 +22,7 @@ func TestDevToolsXRayWithoutServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			env := tuitest.New(t, 40, 10)
+			env := termtest.New(t, 40, 10)
 			defer env.Close()
 
 			box := element.Box()

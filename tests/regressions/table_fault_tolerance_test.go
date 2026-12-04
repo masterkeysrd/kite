@@ -3,14 +3,14 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 func TestRegression_TableFaultToleranceAndInvalidation(t *testing.T) {
 	be := mock.New(80, 24)
-	eng := engine.New(be, engine.Options{})
+	eng := term.New(be)
 	doc := eng.Document()
 
 	// Create a malformed table: direct child is TableCell (no TableRow)

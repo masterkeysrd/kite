@@ -8,11 +8,10 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // ---------------------------------------------------------------------------
@@ -28,7 +27,7 @@ type testObject struct {
 	focusable    bool
 	disabled     bool
 	disconnected bool
-	display      style.Display
+	display      layout.Display
 	render       *testRender
 	tabIndex     int
 }
@@ -40,14 +39,14 @@ type testRender struct {
 
 // newFocusable returns a testObject that can receive focus (display=Block).
 func newFocusable() *testObject {
-	obj := &testObject{focusable: true, display: style.DisplayBlock, target: event.NewTarget()}
+	obj := &testObject{focusable: true, display: layout.DisplayBlock, target: event.NewTarget()}
 	obj.render = &testRender{node: obj}
 	return obj
 }
 
 // newNonFocusable returns a testObject that cannot receive focus.
 func newNonFocusable() *testObject {
-	obj := &testObject{focusable: false, display: style.DisplayBlock, target: event.NewTarget()}
+	obj := &testObject{focusable: false, display: layout.DisplayBlock, target: event.NewTarget()}
 	obj.render = &testRender{node: obj}
 	return obj
 }
@@ -101,9 +100,6 @@ func (o *testObject) AppendChild(n dom.Node) dom.Node {
 func (o *testObject) CreateElement(tag string, self dom.Node) dom.Element    { return nil }
 func (o *testObject) CreateTextNode(data string, self dom.Node) dom.TextNode { return nil }
 func (o *testObject) GetElementByID(id string) dom.Element                   { return nil }
-func (o *testObject) FindAnchor(name string) dom.Element                     { return nil }
-func (o *testObject) RegisterAnchor(name string, el dom.Element)             {}
-func (o *testObject) UnregisterAnchor(name string)                           {}
 func (o *testObject) Body() dom.Element                                      { return nil }
 func (o *testObject) IsFocused(el dom.Element) bool                          { return false }
 func (o *testObject) PushScope(scope *dom.FocusScope)                        {}
@@ -118,14 +114,10 @@ func (o *testObject) HideOverlay(el dom.Element)                             {}
 func (o *testObject) Overlays() iter.Seq[dom.Element]                        { return nil }
 func (o *testObject) Selection() dom.Selection                               { return nil }
 func (o *testObject) CreateRange() dom.Range                                 { return nil }
-func (o *testObject) SetFocusHandle(handle dom.FocusHandle)                  {}
 func (o *testObject) Host() any                                              { return nil }
 func (o *testObject) SetHost(any)                                            {}
 func (o *testObject) View() dom.View                                         { return nil }
 func (o *testObject) SetView(v dom.View)                                     {}
-func (o *testObject) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
-	return nil, 0
-}
 
 func (o *testObject) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *testObject) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -161,13 +153,12 @@ func (o *testObject) ChildNodes() iter.Seq[dom.Node] {
 	}
 }
 
-func (o *testObject) Unwrap() dom.Node        { return nil }
-func (o *testObject) TextContent() string     { return "" }
-func (o *testObject) CloneNode(bool) dom.Node { return nil }
-func (o *testObject) NeedsSync() bool         { return false }
-func (o *testObject) ChildNeedsSync() bool    { return false }
-func (o *testObject) MarkNeedsSync()          {}
-func (o *testObject) ClearSyncFlags()         {}
+func (o *testObject) Unwrap() dom.Node     { return nil }
+func (o *testObject) TextContent() string  { return "" }
+func (o *testObject) NeedsSync() bool      { return false }
+func (o *testObject) ChildNeedsSync() bool { return false }
+func (o *testObject) MarkNeedsSync()       {}
+func (o *testObject) ClearSyncFlags()      {}
 func (o *testObject) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
 	return o.target.AddEventListener(typ, fn, opts...)
 }
@@ -242,23 +233,22 @@ func (r *testRender) Children() iter.Seq[render.Object] {
 }
 func (r *testRender) InsertChild(child, before render.Object) {}
 func (r *testRender) RemoveChild(child render.Object)         {}
-func (r *testRender) ComputedStyle() *style.Computed {
-	return &style.Computed{Display: r.node.display}
+func (r *testRender) ComputedStyle() *layout.Style {
+	return &layout.Style{Display: r.node.display}
 }
-func (r *testRender) Computed() any                { return r.ComputedStyle() }
-func (r *testRender) SetComputed(any)              {}
-func (r *testRender) SetLayoutStyle(layout.Style)  {}
-func (r *testRender) Flags() render.DirtyFlag                          { return 0 }
-func (r *testRender) MarkDirty(f render.DirtyFlag)                     { r.dirty++ }
-func (r *testRender) ClearDirty(render.DirtyFlag)                      {}
-func (r *testRender) MarkChildrenDirty()                               {}
-func (r *testRender) ClearDirtyRecursive(render.DirtyFlag)             {}
-func (r *testRender) IsDetached() bool                                 { return false }
+func (r *testRender) Computed() any                        { return r.ComputedStyle() }
+func (r *testRender) SetComputed(any)                      {}
+func (r *testRender) SetLayoutStyle(layout.Style)          {}
+func (r *testRender) Flags() render.DirtyFlag              { return 0 }
+func (r *testRender) MarkDirty(f render.DirtyFlag)         { r.dirty++ }
+func (r *testRender) ClearDirty(render.DirtyFlag)          {}
+func (r *testRender) MarkChildrenDirty()                   {}
+func (r *testRender) ClearDirtyRecursive(render.DirtyFlag) {}
+func (r *testRender) IsDetached() bool                     { return false }
 
 // layout.Node implementation
 func (r *testRender) LayoutStyle() *layout.Style {
-	projected := tui.LayoutStyle(r.ComputedStyle())
-	return &projected
+	return r.ComputedStyle()
 }
 func (r *testRender) FirstLayoutChild() layout.Node {
 	if len(r.node.children) == 0 {
@@ -316,19 +306,19 @@ type testView struct {
 	dom.View // stub
 }
 
-func (v *testView) GetComputedStyle(n dom.Node) *style.Computed {
+func (v *testView) IsRendered(n dom.Node) bool {
 	curr := n
 	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
+		if u := internaldom.Unwrap(curr); u != nil && u != curr {
 			curr = u
 		} else {
 			break
 		}
 	}
 	if to, ok := curr.(*testObject); ok {
-		return to.render.ComputedStyle()
+		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
-	return nil
+	return false
 }
 
 func (v *testView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
@@ -538,7 +528,7 @@ func TestManager_SkipsDisplayNone(t *testing.T) {
 	root := newNonFocusable()
 	a := newFocusable()
 	hidden := newFocusable()
-	hidden.display = style.DisplayNone
+	hidden.display = layout.DisplayNone
 	b := newFocusable()
 	link(root, a)
 	link(root, hidden)

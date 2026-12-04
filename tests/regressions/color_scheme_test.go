@@ -4,13 +4,13 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestColorSchemeRepaintsNestedMediaRules(t *testing.T) {
-	env := tuitest.New(t, 20, 5)
+	env := termtest.New(t, 20, 5)
 	defer env.Close()
 
 	dark, light := style.RGB(20, 30, 40), style.RGB(240, 230, 220)
@@ -28,6 +28,6 @@ func TestColorSchemeRepaintsNestedMediaRules(t *testing.T) {
 		if scheme == style.ColorSchemeLight {
 			want = light
 		}
-		tuitest.ExpectScreen(t, env).Region(0, 0, 4, 1).ToHaveBackground(want)
+		termtest.ExpectScreen(t, env).Region(0, 0, 4, 1).ToHaveBackground(want)
 	}
 }

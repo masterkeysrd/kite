@@ -8,12 +8,12 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
+	"github.com/masterkeysrd/kite/form"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/x/form"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -206,108 +206,108 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
 	s := f.State()
 
-	return tui.Box.Style(styles.Page,
-		tui.Box.Style(styles.Card,
+	return term.Box.Style(styles.Page,
+		term.Box.Style(styles.Card,
 			kx.If(notification() != "", func() kx.Node {
-				return tui.Box.Style(styles.Notification,
+				return term.Box.Style(styles.Notification,
 					kx.Text(notification()),
 				)
 			}),
 
-			tui.Box.Style(styles.Title,
+			term.Box.Style(styles.Title,
 				kx.Text("   Create Cyber Profile   "),
 			),
 
-			tui.Box.Style(styles.TopDivider),
+			term.Box.Style(styles.TopDivider),
 
-			tui.Form(tui.FormProps{
+			term.Form(term.FormProps{
 				Style:    styles.FlexCol,
 				OnSubmit: f.HandleSubmit(onSubmit),
 			},
-				tui.Box.Style(styles.FieldWrapper,
-					tui.Span.Style(styles.Label,
+				term.Box.Style(styles.FieldWrapper,
+					term.Span.Style(styles.Label,
 						kx.Text("Username"),
 					),
-					tui.Input(tui.InputProps{
+					term.Input(term.InputProps{
 						Style:    styles.Input,
 						Name:     "username",
 						Value:    s.Values.Username,
 						Disabled: s.IsSubmitting,
 					}),
 					kx.If(s.Errors["username"] != "", func() kx.Node {
-						return tui.Span.Style(styles.Error,
+						return term.Span.Style(styles.Error,
 							kx.Text(s.Errors["username"]),
 						)
 					}),
 				),
 
-				tui.Box.Style(styles.FieldWrapper,
-					tui.Span.Style(styles.Label,
+				term.Box.Style(styles.FieldWrapper,
+					term.Span.Style(styles.Label,
 						kx.Text("Access Class"),
 					),
-					tui.Select(tui.SelectProps{
+					term.Select(term.SelectProps{
 						Name:     "access_class",
 						Value:    s.Values.AccessClass,
 						Disabled: s.IsSubmitting,
 						Style:    styles.FullWidth,
 					},
-						tui.Option(tui.OptionProps{
+						term.Option(term.OptionProps{
 							Text:  "Administrator",
 							Value: "admin",
 						}),
-						tui.Option(tui.OptionProps{
+						term.Option(term.OptionProps{
 							Text:  "Operator",
 							Value: "operator",
 						}),
-						tui.Option(tui.OptionProps{
+						term.Option(term.OptionProps{
 							Text:  "Infiltrator",
 							Value: "infiltrator",
 						}),
 					),
 				),
 
-				tui.Box.Style(styles.FieldWrapper,
-					tui.Span.Style(styles.Label,
+				term.Box.Style(styles.FieldWrapper,
+					term.Span.Style(styles.Label,
 						kx.Text("Visual Spectrum"),
 					),
-					tui.RadioGroup(tui.RadioGroupProps{
+					term.RadioGroup(term.RadioGroupProps{
 						Value:    s.Values.Theme,
 						Disabled: s.IsSubmitting,
 						Style:    styles.FlexRow,
 					},
-						tui.Box.Style(styles.RadioOptionWrapper,
-							tui.Radio(tui.RadioProps{
+						term.Box.Style(styles.RadioOptionWrapper,
+							term.Radio(term.RadioProps{
 								Name:  "theme",
 								Value: "emerald",
 							}),
-							tui.Span.Style(styles.OptionLabel,
+							term.Span.Style(styles.OptionLabel,
 								kx.Text("Emerald"),
 							),
 						),
-						tui.Box.Style(styles.RadioOptionAlign,
-							tui.Radio(tui.RadioProps{
+						term.Box.Style(styles.RadioOptionAlign,
+							term.Radio(term.RadioProps{
 								Name:  "theme",
 								Value: "amber",
 							}),
-							tui.Span.Style(styles.OptionLabel,
+							term.Span.Style(styles.OptionLabel,
 								kx.Text("Amber"),
 							),
 						),
 					),
 				),
 
-				tui.Box.Style(styles.CheckboxWrapper,
-					tui.Checkbox(tui.CheckboxProps{
+				term.Box.Style(styles.CheckboxWrapper,
+					term.Checkbox(term.CheckboxProps{
 						Name:     "newsletter",
 						Checked:  s.Values.Newsletter,
 						Disabled: s.IsSubmitting,
 					}),
-					tui.Span.Style(styles.OptionLabel,
+					term.Span.Style(styles.OptionLabel,
 						kx.Text("Subscribe to intel feed"),
 					),
 				),
 
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					Type:     "submit",
 					Disabled: s.IsSubmitting,
 					Style:    styles.Submit,
@@ -319,10 +319,10 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				}())),
 			),
 
-			tui.Box.Style(styles.BottomDivider),
+			term.Box.Style(styles.BottomDivider),
 
-			tui.Box.Style(styles.FlexCol,
-				tui.Span.Style(styles.PayloadTitle,
+			term.Box.Style(styles.FlexCol,
+				term.Span.Style(styles.PayloadTitle,
 					kx.Text("Decrypted Transmission Payload:"),
 				),
 
@@ -338,12 +338,12 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 						if s.IsSubmitting {
 							msg = "Encrypting packet..."
 						}
-						return tui.Span.Style(styles.Payload,
+						return term.Span.Style(styles.Payload,
 							kx.Text(msg),
 						)
 					},
 					func() kx.Node {
-						return tui.Span.Style(styles.Placeholder,
+						return term.Span.Style(styles.Placeholder,
 							kx.Text("Awaiting submission..."),
 						)
 					},
@@ -362,10 +362,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App()))
 

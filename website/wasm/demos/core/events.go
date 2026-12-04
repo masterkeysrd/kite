@@ -7,9 +7,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/terminal"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -38,7 +38,7 @@ func ClickPropagation() dom.Element {
 	var (
 		mu     sync.Mutex
 		timers []*time.Timer
-		sched  terminal.Scheduler
+		sched  term.Scheduler
 		closed bool
 	)
 
@@ -134,7 +134,7 @@ func ClickPropagation() dom.Element {
 		mu.Lock()
 		closed = false
 		if doc := root.OwnerDocument(); doc != nil {
-			if term := terminal.FromDocument(doc); term != nil {
+			if term := term.TerminalFrom(doc); term != nil {
 				sched = term.Scheduler()
 				mu.Unlock()
 				closeOnce.Do(func() {

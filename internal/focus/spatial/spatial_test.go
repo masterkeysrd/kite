@@ -7,12 +7,11 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/focus/spatial"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/internal/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
 )
 
 // ---------------------------------------------------------------------------
@@ -27,9 +26,9 @@ type spatialObj struct {
 	children      []*spatialObj
 	focusable     bool
 	disabled      bool
-	display       style.Display
+	display       layout.Display
 	bounds        geom.Rect
-	computedStyle *style.Computed // cached to avoid per-call allocs
+	computedStyle *layout.Style // cached to avoid per-call allocs
 	render        *spatialRender
 	tabIndex      int
 }
@@ -42,7 +41,7 @@ type spatialRender struct {
 func newFocusable(b geom.Rect) *spatialObj {
 	obj := &spatialObj{
 		focusable: true,
-		display:   style.DisplayBlock,
+		display:   layout.DisplayBlock,
 		bounds:    b,
 		target:    event.NewTarget(),
 	}
@@ -52,7 +51,7 @@ func newFocusable(b geom.Rect) *spatialObj {
 
 // newContainer creates a non-focusable spatialObj (container / root).
 func newContainer() *spatialObj {
-	obj := &spatialObj{display: style.DisplayBlock, target: event.NewTarget()}
+	obj := &spatialObj{display: layout.DisplayBlock, target: event.NewTarget()}
 	obj.render = &spatialRender{node: obj}
 	return obj
 }
@@ -106,9 +105,6 @@ func (o *spatialObj) AppendChild(n dom.Node) dom.Node {
 func (o *spatialObj) CreateElement(tag string, self dom.Node) dom.Element    { return nil }
 func (o *spatialObj) CreateTextNode(data string, self dom.Node) dom.TextNode { return nil }
 func (o *spatialObj) GetElementByID(id string) dom.Element                   { return nil }
-func (o *spatialObj) FindAnchor(name string) dom.Element                     { return nil }
-func (o *spatialObj) RegisterAnchor(name string, el dom.Element)             {}
-func (o *spatialObj) UnregisterAnchor(name string)                           {}
 func (o *spatialObj) Body() dom.Element                                      { return nil }
 func (o *spatialObj) IsFocused(el dom.Element) bool                          { return false }
 func (o *spatialObj) PushScope(scope *dom.FocusScope)                        {}
@@ -123,14 +119,10 @@ func (o *spatialObj) HideOverlay(el dom.Element)                             {}
 func (o *spatialObj) Overlays() iter.Seq[dom.Element]                        { return nil }
 func (o *spatialObj) Selection() dom.Selection                               { return nil }
 func (o *spatialObj) CreateRange() dom.Range                                 { return nil }
-func (o *spatialObj) SetFocusHandle(handle dom.FocusHandle)                  {}
 func (o *spatialObj) Host() any                                              { return nil }
 func (o *spatialObj) SetHost(any)                                            {}
 func (o *spatialObj) View() dom.View                                         { return nil }
 func (o *spatialObj) SetView(v dom.View)                                     {}
-func (o *spatialObj) FindNodeAtByteOffset(root dom.Node, targetOffset int) (dom.Node, int) {
-	return nil, 0
-}
 
 func (o *spatialObj) InsertBefore(n, ref dom.Node) dom.Node             { return nil }
 func (o *spatialObj) RemoveChild(n dom.Node) dom.Node                   { return nil }
@@ -166,13 +158,12 @@ func (o *spatialObj) ChildNodes() iter.Seq[dom.Node] {
 	}
 }
 
-func (o *spatialObj) Unwrap() dom.Node        { return nil }
-func (o *spatialObj) TextContent() string     { return "" }
-func (o *spatialObj) CloneNode(bool) dom.Node { return nil }
-func (o *spatialObj) NeedsSync() bool         { return false }
-func (o *spatialObj) ChildNeedsSync() bool    { return false }
-func (o *spatialObj) MarkNeedsSync()          {}
-func (o *spatialObj) ClearSyncFlags()         {}
+func (o *spatialObj) Unwrap() dom.Node     { return nil }
+func (o *spatialObj) TextContent() string  { return "" }
+func (o *spatialObj) NeedsSync() bool      { return false }
+func (o *spatialObj) ChildNeedsSync() bool { return false }
+func (o *spatialObj) MarkNeedsSync()       {}
+func (o *spatialObj) ClearSyncFlags()      {}
 func (o *spatialObj) AddEventListener(typ event.EventType, fn event.Listener, opts ...event.Option) event.Subscription {
 	return o.target.AddEventListener(typ, fn, opts...)
 }
@@ -247,17 +238,17 @@ func (r *spatialRender) Children() iter.Seq[render.Object] {
 }
 func (r *spatialRender) InsertChild(child, before render.Object) {}
 func (r *spatialRender) RemoveChild(child render.Object)         {}
-func (r *spatialRender) ComputedStyle() *style.Computed {
+func (r *spatialRender) ComputedStyle() *layout.Style {
 	if r.node.computedStyle == nil {
-		r.node.computedStyle = &style.Computed{Display: r.node.display}
+		r.node.computedStyle = &layout.Style{Display: r.node.display}
 	}
 	return r.node.computedStyle
 }
 func (r *spatialRender) Computed() any { return r.ComputedStyle() }
 func (r *spatialRender) SetComputed(value any) {
-	r.node.computedStyle = value.(*style.Computed)
+	r.node.computedStyle = value.(*layout.Style)
 }
-func (r *spatialRender) SetLayoutStyle(layout.Style) {}
+func (r *spatialRender) SetLayoutStyle(layout.Style)            {}
 func (r *spatialRender) Flags() render.DirtyFlag                { return 0 }
 func (r *spatialRender) MarkDirty(_ render.DirtyFlag)           {}
 func (r *spatialRender) ClearDirty(_ render.DirtyFlag)          {}
@@ -267,8 +258,7 @@ func (r *spatialRender) IsDetached() bool                       { return false }
 
 // layout.Node implementation
 func (r *spatialRender) LayoutStyle() *layout.Style {
-	projected := tui.LayoutStyle(r.ComputedStyle())
-	return &projected
+	return r.ComputedStyle()
 }
 func (r *spatialRender) FirstLayoutChild() layout.Node {
 	if len(r.node.children) == 0 {
@@ -354,7 +344,7 @@ type testView struct {
 func (v *testView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	curr := n
 	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
+		if u := internaldom.Unwrap(curr); u != nil && u != curr {
 			curr = u
 		} else {
 			break
@@ -366,19 +356,19 @@ func (v *testView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 
-func (v *testView) GetComputedStyle(n dom.Node) *style.Computed {
+func (v *testView) IsRendered(n dom.Node) bool {
 	curr := n
 	for {
-		if u := curr.Unwrap(); u != nil && u != curr {
+		if u := internaldom.Unwrap(curr); u != nil && u != curr {
 			curr = u
 		} else {
 			break
 		}
 	}
 	if to, ok := curr.(*spatialObj); ok {
-		return to.render.ComputedStyle()
+		return to.render != nil && to.render.LayoutStyle().Display != layout.DisplayNone
 	}
-	return nil
+	return false
 }
 
 var _ dom.Element = (*spatialObj)(nil)

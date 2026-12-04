@@ -2,8 +2,8 @@ package ecosystem
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -28,28 +28,28 @@ var TrailProgress = kitex.FC("TrailProgress", func(kitex.NoProps) kitex.Node {
 	}
 
 	history := kitex.Map(steps[:n], func(name string, _ int) kitex.Node {
-		return tui.Box(tui.BoxProps{
+		return term.Box(term.BoxProps{
 			Key:   name,
 			Style: demo.Default.MutedText,
 		}, kitex.Text("Done: "+name))
 	})
 
-	complete := tui.Button(tui.ButtonProps{
+	complete := term.Button(term.ButtonProps{
 		Style:    demo.Default.PrimaryButton,
 		Disabled: n == len(steps),
 		OnPress:  func() { setCompleted(n + 1) },
 	}, kitex.Text("Complete step"))
 
-	reset := tui.Button(tui.ButtonProps{
+	reset := term.Button(term.ButtonProps{
 		Style:   demo.Default.Button,
 		OnPress: func() { setCompleted(0) },
 	}, kitex.Text("Reset"))
 
-	return tui.Box.Style(
+	return term.Box.Style(
 		demo.Default.Container,
 		history,
-		tui.Box.Style(style.S().BorderTop(true), kitex.Text(current)),
-		tui.Box.Style(demo.Default.ButtonRow, complete, reset),
+		term.Box.Style(style.S().BorderTop(true), kitex.Text(current)),
+		term.Box.Style(demo.Default.ButtonRow, complete, reset),
 	)
 })
 

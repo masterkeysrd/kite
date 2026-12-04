@@ -12,10 +12,10 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	el "github.com/masterkeysrd/kite/ports/tui/element"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	el "github.com/masterkeysrd/kite/term/element"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -130,15 +130,15 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		}
 	}
 
-	return tui.Box.Style(
+	return term.Box.Style(
 		styles.AppContainer,
 
-		tui.Box.Style(
+		term.Box.Style(
 			styles.AppTitle,
 			kx.Text("✨ Kitex Ref & Hook Demonstration ✨"),
 		),
 
-		tui.Box.Style(
+		term.Box.Style(
 			styles.AppDescription,
 			kx.Text(
 				"This demo shows how UseRef stores persistent mutable "+
@@ -147,14 +147,14 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			),
 		),
 
-		tui.Box.Style(
+		term.Box.Style(
 			styles.Card1,
-			tui.Box.Style(
+			term.Box.Style(
 				styles.SectionHeader,
 				kx.Text("1. Non-Rendering Ref State"),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.ContentRow,
 				kx.Textf(
 					"Ref Clicks (won't update UI directly): %d",
@@ -162,7 +162,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.ContentRow,
 				kx.Textf(
 					"Total Renders (force-render to update UI): %d",
@@ -170,28 +170,28 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.ButtonRow,
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					OnClick: handleRefClick,
 					Style:   styles.IncrementBtn,
 				}, kx.Text(" Increment Ref Clicks ")),
 
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					OnClick: handleForceRender,
 					Style:   styles.ForceRenderBtn,
 				}, kx.Text(" Force Render ")),
 			),
 		),
 
-		tui.Box.Style(
+		term.Box.Style(
 			styles.Card2,
-			tui.Box.Style(
+			term.Box.Style(
 				styles.SectionHeader,
 				kx.Text("2. DOM Element Ref Wiring & Programmatic Focus"),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.ContentRow,
 				kx.Text(
 					"Use the button below to programmatically focus the "+
@@ -199,18 +199,18 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 				),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.InputRow,
-				tui.Input(tui.InputProps{
+				term.Input(term.InputProps{
 					Ref:   inputRef,
 					Value: "Focus me programmatically!",
 					Style: styles.InputField,
 				}),
 			),
 
-			tui.Box.Style(
+			term.Box.Style(
 				styles.ButtonRow,
-				tui.Button(tui.ButtonProps{
+				term.Button(term.ButtonProps{
 					OnClick: handleFocusInput,
 					Style:   styles.FocusBtn,
 				}, kx.Text(" Focus Input Field via Ref ")),
@@ -228,10 +228,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("q / Ctrl+C", "quit"),

@@ -2,7 +2,7 @@ package kitex
 
 import (
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -21,7 +21,7 @@ func init() {
 }
 
 func ActionButton(label string, press func()) kitex.Node {
-	return tui.Button(tui.ButtonProps{
+	return term.Button(term.ButtonProps{
 		Style:   demo.Default.Button,
 		OnPress: press,
 	}, kitex.Text(label))
@@ -33,11 +33,11 @@ type CardProps struct {
 }
 
 var Card = kitex.FCC("Card", func(p CardProps, children ...kitex.Node) kitex.Node {
-	heading := tui.Box.Style(
+	heading := term.Box.Style(
 		demo.Default.SectionLabel.Margin(0),
 		kitex.Text(p.Title),
 	)
-	return tui.Box.Style(
+	return term.Box.Style(
 		demo.Default.Column(),
 		heading,
 		kitex.Fragment(children...),
@@ -55,7 +55,7 @@ var CardDemo = kitex.FC("CardDemo", func(kitex.NoProps) kitex.Node {
 	return Card.Props(
 		CardProps{Title: "Tasks"},
 		kitex.Map(items(), func(item string, _ int) kitex.Node {
-			return tui.Box(tui.BoxProps{Key: item}, kitex.Text(item))
+			return term.Box(term.BoxProps{Key: item}, kitex.Text(item))
 		}),
 		ActionButton("Reorder", rotate),
 	)
@@ -74,7 +74,7 @@ var Preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 		panic("preview failed")
 	}
 
-	return tui.Button(tui.ButtonProps{
+	return term.Button(term.ButtonProps{
 		Style:   demo.Default.PrimaryButton,
 		OnPress: func() { setFailed(true) },
 	}, kitex.Text("Crash preview"))
@@ -85,14 +85,14 @@ func PreviewPane(
 	child kitex.Node,
 	report func(any, []byte),
 ) kitex.Node {
-	return tui.Box.Style(
+	return term.Box.Style(
 		demo.Default.Column(),
 		kitex.ErrorBoundary(kitex.ErrorBoundaryProps{
 			Key:       "preview",
 			ResetKeys: []any{documentID},
 			OnError:   report,
 			Fallback: func(err any, reset func()) kitex.Node {
-				return tui.Button(tui.ButtonProps{
+				return term.Button(term.ButtonProps{
 					Style:   demo.Default.PrimaryButton,
 					OnPress: reset,
 				}, kitex.Text("Retry preview"))

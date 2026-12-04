@@ -16,10 +16,10 @@ func init() {
 		NewTextNode: func(doc dom.Document, data string, self dom.Node) dom.TextNode {
 			return NewTextNode(doc, data, self)
 		},
-		LayoutChildren: LayoutChildren,
-		Outer:          Outer,
-		IsUANode:       IsUANode,
-		UARoot:         UARoot,
+
+		Outer:    Outer,
+		IsUANode: IsUANode,
+
 		DefaultScroller: func(host dom.Element) event.Scrollable {
 			return DefaultScroller(host)
 		},

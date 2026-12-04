@@ -51,7 +51,7 @@ panel.Animate(
 For other values, schedule an `Animator` on the document window:
 
 ```go
-win := terminal.FromDocument(doc).Window()
+win := term.TerminalFrom(doc).Window()
 playback := animation.Play(win, animation.Int(0, 100, time.Second, updateCount))
 ```
 

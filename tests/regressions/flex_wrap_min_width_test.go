@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 // TestFlexWrapMinWidthAuto verifies that flex items with default min-width (auto)
@@ -14,7 +14,7 @@ import (
 // distribution are handled correctly.
 func TestFlexWrapMinWidthAuto(t *testing.T) {
 	// Total width 64
-	env := tuitest.New(t, 64, 20)
+	env := termtest.New(t, 64, 20)
 	defer env.Close()
 
 	// 6 items with base-size 10 and min-size auto (which should resolve to content size).

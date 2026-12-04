@@ -11,9 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/trail"
+	"github.com/masterkeysrd/kite/term"
+	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/trail"
 )
 
 type Styles struct {
@@ -210,14 +210,14 @@ var App = kx.FC("TrailDemoApp", func(_ kx.NoProps) kx.Node {
 
 	// Static logs: Permanently flush completed tasks above into terminal scrollback
 	staticLogs := trail.Static(completed(), func(item BuildStep, index int) kx.Node {
-		return tui.Box.Style(styles.CenteredRow,
-			tui.Span.Style(styles.Success,
+		return term.Box.Style(styles.CenteredRow,
+			term.Span.Style(styles.Success,
 				kx.Text("✔ "),
 			),
-			tui.Span.Style(styles.StepName,
+			term.Span.Style(styles.StepName,
 				kx.Text(item.Name),
 			),
-			tui.Span.Style(styles.Detail,
+			term.Span.Style(styles.Detail,
 				kx.Textf(" (%s)", item.Duration),
 			),
 		)
@@ -225,30 +225,30 @@ var App = kx.FC("TrailDemoApp", func(_ kx.NoProps) kx.Node {
 
 	// Final summary box rendered upon completion
 	if done() {
-		summaryBox := tui.Box.Style(styles.Summary,
-			tui.Box.Style(styles.CenteredRow,
-				tui.Span.Style(styles.Success,
+		summaryBox := term.Box.Style(styles.Summary,
+			term.Box.Style(styles.CenteredRow,
+				term.Span.Style(styles.Success,
 					kx.Text("🎉 Deployment Pipeline Complete! "),
 				),
-				tui.Span.Style(styles.Detail,
+				term.Span.Style(styles.Detail,
 					kx.Text("(10/10 tasks finished in 3.2s)"),
 				),
 			),
 			trail.Newline(1),
-			tui.Box.Style(styles.Row,
-				tui.Span.Style(
+			term.Box.Style(styles.Row,
+				term.Span.Style(
 					styles.SummaryText,
 					kx.Text("   Target:  production-cluster (us-east-1)  •  Release: v1.2.0"),
 				),
 			),
-			tui.Box.Style(styles.Row,
-				tui.Span.Style(styles.SummaryText,
+			term.Box.Style(styles.Row,
+				term.Span.Style(styles.SummaryText,
 					kx.Text("   Status:  All health probes passed  •  100% traffic routed"),
 				),
 			),
 			trail.Newline(1),
-			tui.Box.Style(styles.Row,
-				tui.Span.Style(styles.Muted,
+			term.Box.Style(styles.Row,
+				term.Span.Style(styles.Muted,
 					kx.Text("   (Execution log flushed above into terminal scrollback)"),
 				),
 			),
@@ -268,49 +268,49 @@ var App = kx.FC("TrailDemoApp", func(_ kx.NoProps) kx.Node {
 
 	var pauseBadge kx.Node
 	if paused() {
-		pauseBadge = tui.Span.Style(styles.Paused,
+		pauseBadge = term.Span.Style(styles.Paused,
 			kx.Text("[PAUSED]"),
 		)
 	}
 
-	activeBox := tui.Box.Style(styles.Active,
+	activeBox := term.Box.Style(styles.Active,
 		// Title & Pause indicator line
-		tui.Box.Style(styles.CenteredRow,
-			tui.Span.Style(styles.Highlight,
+		term.Box.Style(styles.CenteredRow,
+			term.Span.Style(styles.Highlight,
 				kx.Text("⚡ Kite Deploy v1.2.0"),
 			),
 			pauseBadge,
 			trail.Spacer(),
-			tui.Span.Style(styles.Muted,
+			term.Span.Style(styles.Muted,
 				kx.Textf("%d/%d steps", completedCount, totalCount),
 			),
 		),
 		trail.Newline(1),
 		// Current active step with animated spinner
-		tui.Box.Style(styles.CenteredRow,
-			tui.Span.Style(styles.Highlight,
+		term.Box.Style(styles.CenteredRow,
+			term.Span.Style(styles.Highlight,
 				kx.Text(spFrame+" "),
 			),
-			tui.Span.Style(styles.StepName,
+			term.Span.Style(styles.StepName,
 				kx.Textf("Step %d/%d: %s...", stepIndex+1, totalCount, currStep.Name),
 			),
 		),
 		// Step detail subtitle
-		tui.Box.Style(styles.DetailIndent,
-			tui.Span.Style(styles.Detail,
+		term.Box.Style(styles.DetailIndent,
+			term.Span.Style(styles.Detail,
 				kx.Text("└─ "+currStep.Details),
 			),
 		),
 		trail.Newline(1),
 		// Progress bar & percentage
-		tui.Box.Style(styles.CenteredRow,
-			tui.Span.Style(styles.SummaryText,
+		term.Box.Style(styles.CenteredRow,
+			term.Span.Style(styles.SummaryText,
 				kx.Text("Progress: "),
 			),
-			tui.Span.Style(styles.ProgressBar,
+			term.Span.Style(styles.ProgressBar,
 				kx.Text("["+bar+"]"),
 			),
-			tui.Span.Style(styles.Percentage,
+			term.Span.Style(styles.Percentage,
 				kx.Textf("%3d%%", pct),
 			),
 		),

@@ -11,9 +11,9 @@ import (
 
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestExitContext(t *testing.T) {
@@ -23,7 +23,7 @@ func TestExitContext(t *testing.T) {
 		ignored, exit string
 	}{{"default", nil, "q", "<Ctrl+c>"}, {"clipboard", []string{"q"}, "<Ctrl+c>", "q"}, {"multiple", []string{"q", "escape"}, "a", "<Esc>"}} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := tuitest.New(t, 60, 3)
+			env := termtest.New(t, 60, 3)
 			defer env.Close()
 			env.Mount(element.Box("demo"))
 			ctx, cancel := ExitContext(t.Context(), env.Engine, tc.keys...)
@@ -50,12 +50,12 @@ func TestExitBars(t *testing.T) {
 	}{{"default", nil, "[Ctrl+C] quit"}, {"custom", []Hint{H("Tab", "focus"), H("q", "quit")}, "[Tab] focus [q] quit"}} {
 		for _, vdom := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/kitex=%t", tc.name, vdom), func(t *testing.T) {
-				env := tuitest.New(t, 60, 3)
+				env := termtest.New(t, 60, 3)
 				defer env.Close()
 				if vdom {
 					root := element.Box()
 					env.Mount(root)
-					tui.Render(KitexExitBar(tc.hints...), root)
+					term.Render(KitexExitBar(tc.hints...), root)
 				} else {
 					env.Mount(ExitBar(tc.hints...))
 				}
@@ -79,7 +79,7 @@ func TestSetupLogging(t *testing.T) {
 
 func TestWithExitBars(t *testing.T) {
 	t.Run("dom", func(t *testing.T) {
-		env := tuitest.New(t, 40, 4)
+		env := termtest.New(t, 40, 4)
 		defer env.Close()
 
 		env.Mount(WithExitBar(element.Box("hello"), H("q", "quit")))
@@ -92,12 +92,12 @@ func TestWithExitBars(t *testing.T) {
 	})
 
 	t.Run("kitex", func(t *testing.T) {
-		env := tuitest.New(t, 40, 4)
+		env := termtest.New(t, 40, 4)
 		defer env.Close()
 
 		root := element.Box()
 		env.Mount(root)
-		tui.Render(KitexWithExitBar(tui.Box(tui.BoxProps{}, kitex.Text("hello")), H("q", "quit")), root)
+		term.Render(KitexWithExitBar(term.Box(term.BoxProps{}, kitex.Text("hello")), H("q", "quit")), root)
 		env.Flush()
 
 		got := env.DumpText()
@@ -107,7 +107,7 @@ func TestWithExitBars(t *testing.T) {
 	})
 
 	t.Run("tall_content_keeps_exit_bar_visible", func(t *testing.T) {
-		env := tuitest.New(t, 40, 4)
+		env := termtest.New(t, 40, 4)
 		defer env.Close()
 
 		var rows []any

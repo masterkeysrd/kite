@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestSelectionInteraction(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 
 	env.Mount(element.Box(
 		element.Text("Hello World"),
@@ -65,7 +65,7 @@ func TestSelectionInteraction(t *testing.T) {
 }
 
 func TestSelectionInteraction_Reverse(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 
 	env.Mount(element.Box(
 		element.Text("Hello World"),
@@ -91,7 +91,7 @@ func TestSelectionInteraction_Reverse(t *testing.T) {
 }
 
 func TestSelectionInteraction_ClearOnClick(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 
 	env.Mount(element.Box(
 		element.Text("Hello World"),
@@ -119,7 +119,7 @@ func TestSelectionInteraction_ClearOnClick(t *testing.T) {
 }
 
 func TestSelectionInteraction_MultiLine(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 
 	// Box with fixed width to force wrapping
 	env.Mount(element.Box(

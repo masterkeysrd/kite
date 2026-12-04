@@ -1,0 +1,768 @@
+package text
+
+import (
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
+)
+
+type Host interface {
+	dom.Element
+	DispatchEvent(event.Event)
+}
+
+type Controller struct {
+	host           Host
+	ContentElement dom.Element
+	buf            *Buffer
+	isMultiline    bool
+	syncCallback   func()
+
+	// lastKnownCX/Y track the caret position in content-box coordinates at the
+	// time of the last layout.
+	lastKnownCX float32
+	lastKnownCY float32
+
+	// needsScrollIntoView is a flag set after a mutation or cursor move;
+	// it triggers a ScrollCursorIntoView call during the commit/paint phase.
+	needsScrollIntoView bool
+
+	// lastSyncedOffset tracks the buffer offset at the time lastKnownCX/Y
+	// were computed.
+	lastSyncedOffset int
+
+	// selectionStart and selectionEnd track the current local selection in
+	// byte offsets. If selectionStart == selectionEnd, there is no selection.
+	selectionStart int
+	selectionEnd   int
+
+	// lastNotifiedSelStart and lastNotifiedSelEnd track the last (selectionStart,
+	// selectionEnd) offsets dispatched via EventSelectionChange on b.host.
+	lastNotifiedSelStart int
+	lastNotifiedSelEnd   int
+
+	// isDragging is true during a mouse selection drag.
+	isDragging bool
+
+	// mouseMoveSub and mouseUpSub track the global document listeners during
+	// a drag operation.
+	mouseMoveSub event.Subscription
+	mouseUpSub   event.Subscription
+
+	// lastRenderedVersion tracks the buffer.Version() at the time of the last
+	// paint phase.
+	lastRenderedVersion int64
+
+	// lastKnownBounds tracks the layout bounding box of the text control to detect
+	// position and size changes (such as when a sidebar collapses/expands).
+	lastKnownBounds geom.Rect
+
+	// onChange is invoked on user-initiated buffer edits (never programmatic SetValue).
+	onChange func(string)
+
+	toDisplayOffsetFn   func(int) int
+	fromDisplayOffsetFn func(int) int
+	isMaskedFn          func() bool
+}
+
+func (b *Controller) bufferToDisplayOffset(offset int) int {
+	if b.toDisplayOffsetFn != nil {
+		return b.toDisplayOffsetFn(offset)
+	}
+	return offset
+}
+
+func (b *Controller) displayToBufferOffset(offset int) int {
+	if b.fromDisplayOffsetFn != nil {
+		return b.fromDisplayOffsetFn(offset)
+	}
+	return offset
+}
+
+func (b *Controller) isMasked() bool {
+	return b.isMaskedFn != nil && b.isMaskedFn()
+}
+
+func (b *Controller) emitInput() {
+	val := b.buf.Value()
+	if b.onChange != nil {
+		b.onChange(val)
+	}
+	b.host.DispatchEvent(event.NewInput(val))
+}
+
+// Init initialises the base with its dependencies.
+// host is the outer dom.Element (the shadow host for the control).
+// ContentElement is the inner block element whose IFC children form the text layout.
+// buf is the editor buffer.
+// isMultiline distinguishes textarea (true) from input (false).
+// sync is the concrete element's sync callback.
+func (b *Controller) Init(
+	host Host,
+	content dom.Element,
+	buf *Buffer,
+	isMultiline bool,
+	sync func(),
+) {
+	b.host = host
+	b.ContentElement = content
+	b.buf = buf
+	b.isMultiline = isMultiline
+	b.syncCallback = sync
+	b.lastRenderedVersion = -1 // force first paint
+	b.lastSyncedOffset = -1    // force first cursor calc
+	b.selectionStart = buf.ByteOffset()
+	b.selectionEnd = buf.ByteOffset()
+	b.lastNotifiedSelStart = b.selectionStart
+	b.lastNotifiedSelEnd = b.selectionEnd
+}
+
+// WireTextControlEvents wires up default key bindings and mouse events.
+func (b *Controller) WireTextControlEvents() {
+	b.host.AddEventListener(event.EventFocus, func(event.Event) {
+		b.needsScrollIntoView = true
+		b.UpdateSelectionRange()
+	})
+
+	b.host.AddEventListener(event.EventMouseDown, b.handleMouseDown)
+	b.host.AddEventListener(event.EventKeyDown, b.handleKeyDown)
+	b.host.AddEventListener(event.EventCopy, b.handleCopy)
+	b.host.AddEventListener(event.EventCut, b.handleCut)
+}
+
+// HandleDefaultAction performs post-dispatch default actions for the text
+// control (e.g., inserting pasted text) unless a listener called PreventDefault().
+func (b *Controller) HandleDefaultAction(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	if ev.Type() == event.EventPaste {
+		b.handlePaste(ev)
+	}
+}
+
+// SetSelectionRange sets the selection to the given byte offsets.
+// It moves the cursor to end and triggers a sync.
+func (b *Controller) SetSelectionRange(start, end int) {
+	maxLen := len(b.buf.Value())
+	if start < 0 {
+		start = 0
+	}
+	if start > maxLen {
+		start = maxLen
+	}
+	if end < 0 {
+		end = 0
+	}
+	if end > maxLen {
+		end = maxLen
+	}
+
+	b.selectionStart = start
+	b.selectionEnd = end
+	b.buf.SetOffset(end)
+	b.syncCallback()
+}
+
+// SelectionRange returns the current selection start and end byte offsets.
+func (b *Controller) SelectionRange() (int, int) {
+	return b.selectionStart, b.selectionEnd
+}
+
+// SelectedText returns the text currently covered by the local selection.
+func (b *Controller) SelectedText() string {
+	if b.isMasked() {
+		return ""
+	}
+	if b.selectionStart == b.selectionEnd {
+		return ""
+	}
+	start, end := b.selectionStart, b.selectionEnd
+	if start > end {
+		start, end = end, start
+	}
+	val := b.buf.Value()
+	if start < 0 || end > len(val) {
+		return ""
+	}
+	return val[start:end]
+}
+
+// CaretPosition returns the unscrolled caret cell relative to the control's border box.
+func (b *Controller) CaretPosition() geom.Point {
+	view := b.caretView()
+	if view == nil {
+		return geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
+	}
+	border, ok := view.GetBoundingClientRect(b.host)
+	b.updateCaret(view, ok && border.Size != b.lastKnownBounds.Size)
+	content, hasContent := view.GetContentRect(b.host)
+	caret := geom.Point{X: b.lastKnownCX, Y: b.lastKnownCY}
+	if ok && hasContent {
+		caret.X += content.Origin.X - border.Origin.X
+		caret.Y += content.Origin.Y - border.Origin.Y
+	}
+	return caret
+}
+
+func (b *Controller) caretView() CaretView {
+	doc := b.host.OwnerDocument()
+	if doc == nil {
+		return nil
+	}
+	return CaretViewOf(doc.DefaultView())
+}
+
+func (b *Controller) updateCaret(view CaretView, resized bool) {
+	offset, version := b.buf.ByteOffset(), b.buf.Version()
+	if !resized && offset == b.lastSyncedOffset && version == b.lastRenderedVersion {
+		return
+	}
+	position, ok := view.GetCaretPosition(b.ContentElement, b.bufferToDisplayOffset(offset))
+	if !ok {
+		return
+	}
+	b.lastKnownCX = position.X
+	b.lastKnownCY = position.Y
+	b.lastSyncedOffset = offset
+	b.lastRenderedVersion = version
+}
+
+// handleMouseDown handles a left-button mouse-down event, translating the
+// screen-space click coordinates to a buffer byte offset while accounting for
+// the host's border+padding inset and current scroll offset.
+func (b *Controller) handleMouseDown(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	me, ok := ev.(*event.MouseEvent)
+	if !ok {
+		return
+	}
+	if me.Button != event.ButtonLeft {
+		return
+	}
+
+	// Stop propagation to prevent the Document from starting its own generic
+	// selection drag.
+	ev.StopPropagation()
+
+	v := b.caretView()
+	if v == nil {
+		return
+	}
+
+	border, hasBorder := v.GetBoundingClientRect(b.host)
+	content, hasContent := v.GetContentRect(b.host)
+	if !hasBorder || !hasContent {
+		return
+	}
+	inset := geom.Point{X: content.Origin.X - border.Origin.X, Y: content.Origin.Y - border.Origin.Y}
+
+	scrollX, scrollY := b.host.Scroll()
+
+	targetX := me.Local.X - inset.X + scrollX
+	targetY := me.Local.Y - inset.Y + scrollY
+
+	offset := b.displayToBufferOffset(v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY))
+
+	// Clamp to buffer length. Multiline controls have a trailing <br> in the
+	// UA tree that can produce an off-by-one offset; single-line controls are
+	// naturally bounded.
+	if maxLen := len(b.buf.Value()); offset > maxLen {
+		offset = maxLen
+	}
+
+	b.buf.SetOffset(offset)
+	b.selectionStart = offset
+	b.selectionEnd = offset
+	b.isDragging = true
+
+	// Register global document listeners for dragging.
+	doc := b.host.OwnerDocument()
+	b.clearDragSubscriptions()
+	b.mouseMoveSub = doc.AddEventListener(event.EventMouseMove, b.handleMouseMove)
+	b.mouseUpSub = doc.AddEventListener(event.EventMouseUp, b.handleMouseUp)
+
+	b.syncCallback()
+}
+
+func (b *Controller) handleMouseMove(ev event.Event) {
+	if !b.isDragging {
+		return
+	}
+	me, ok := ev.(*event.MouseEvent)
+	if !ok {
+		return
+	}
+	if me.Button != event.ButtonLeft {
+		b.isDragging = false
+		b.clearDragSubscriptions()
+		return
+	}
+
+	v := b.caretView()
+	if v == nil {
+		return
+	}
+
+	scrollX, scrollY := b.host.Scroll()
+	content, ok := v.GetContentRect(b.host)
+	if !ok {
+		return
+	}
+	targetX := me.Screen.X - content.Origin.X + scrollX
+	targetY := me.Screen.Y - content.Origin.Y + scrollY
+
+	offset := b.displayToBufferOffset(v.ByteOffsetAtPoint(b.ContentElement, targetX, targetY))
+	if maxLen := len(b.buf.Value()); offset > maxLen {
+		offset = maxLen
+	}
+
+	b.selectionEnd = offset
+	b.buf.SetOffset(offset)
+	b.needsScrollIntoView = true
+	b.syncCallback()
+}
+
+func (b *Controller) handleMouseUp(_ event.Event) {
+	if !b.isDragging {
+		return
+	}
+	b.isDragging = false
+	b.clearDragSubscriptions()
+}
+
+func (b *Controller) clearDragSubscriptions() {
+	if b.mouseMoveSub != nil {
+		b.mouseMoveSub.Cancel()
+		b.mouseMoveSub = nil
+	}
+	if b.mouseUpSub != nil {
+		b.mouseUpSub.Cancel()
+		b.mouseUpSub = nil
+	}
+}
+
+// ProvidesCursor implements dom.CaretOwner.
+func (b *Controller) ProvidesCursor() bool {
+	return true
+}
+
+// ScrollCursorIntoView implements dom.CaretOwner.
+func (b *Controller) ScrollCursorIntoView() {
+	view := b.caretView()
+	if view == nil {
+		return
+	}
+	var bounds, clip geom.Rect
+	var hasClip bool
+	if clipped, ok := view.(interface {
+		GetScrolledAbsoluteBounds(dom.Node) (geom.Rect, geom.Rect, bool)
+	}); ok {
+		bounds, clip, hasClip = clipped.GetScrolledAbsoluteBounds(b.host)
+	}
+	previous := b.lastKnownBounds
+	if hasClip {
+		b.lastKnownBounds = bounds
+	}
+	moved := hasClip && previous.Size.Width > 0 && previous.Size.Height > 0 && bounds != previous
+	if !moved && !b.needsScrollIntoView {
+		return
+	}
+	b.needsScrollIntoView = false
+	content, ok := view.GetContentRect(b.host)
+	if !ok {
+		return
+	}
+	b.updateCaret(view, hasClip && bounds.Size != previous.Size)
+	visible := content
+	if hasClip {
+		viewport := view.ViewportSize()
+		if viewport.Width > 0 && viewport.Height > 0 {
+			visible = content.Intersect(clip.Intersect(geom.Rect{Size: viewport}))
+		}
+	}
+	x, y := b.host.Scroll()
+	nextX, nextY := x, y
+	if visible.Size.Width > 0 && visible.Size.Height > 0 {
+		nextX = scrollToReveal(x, content.Origin.X+b.lastKnownCX-visible.Origin.X, visible.Size.Width)
+		nextY = scrollToReveal(y, content.Origin.Y+b.lastKnownCY-visible.Origin.Y, visible.Size.Height)
+		if b.isMultiline {
+			nextX = 0
+		}
+	}
+	maxX, maxY := view.GetMaxScroll(b.host)
+	nextX = max(0, min(nextX, maxX+content.Size.Width-visible.Size.Width))
+	nextY = max(0, min(nextY, maxY+content.Size.Height-visible.Size.Height))
+	if x != nextX || y != nextY {
+		b.host.ScrollTo(nextX, nextY)
+	}
+}
+
+func scrollToReveal(scroll, caret, visibleSize float32) float32 {
+	return max(caret-visibleSize+1, min(scroll, caret))
+}
+
+// handleKeyDown processes a keydown event and routes it to the appropriate
+// buffer operation.
+func (b *Controller) handleKeyDown(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	ke, ok := ev.(*event.KeyEvent)
+	if !ok {
+		return
+	}
+
+	shift := ke.Mod&key.ModShift != 0
+	ctrl := ke.Mod&key.ModCtrl != 0
+
+	switch {
+	case ke.MatchString("backspace"):
+		b.deleteText(ke, b.buf.DeletePrevious)
+	case ke.MatchString("delete"):
+		b.deleteText(ke, b.buf.DeleteNext)
+	case ke.Code == key.KeyLeft:
+		b.buf.MoveLeft()
+		b.syncCaretSelection(shift)
+		ke.PreventDefault()
+	case ke.Code == key.KeyRight:
+		b.buf.MoveRight()
+		b.syncCaretSelection(shift)
+		ke.PreventDefault()
+	case ke.Code == key.KeyUp:
+		if b.isMultiline {
+			b.moveVertically(-1)
+			b.syncCaretSelection(shift)
+		}
+		ke.PreventDefault()
+	case ke.Code == key.KeyDown:
+		if b.isMultiline {
+			b.moveVertically(1)
+			b.syncCaretSelection(shift)
+		}
+		ke.PreventDefault()
+	case ke.Code == key.KeyEnter:
+		if b.isMultiline {
+			b.deleteSelection()
+			b.buf.Insert("\n")
+			b.selectionStart = b.buf.ByteOffset()
+			b.selectionEnd = b.buf.ByteOffset()
+			b.syncCallback()
+			b.emitInput()
+			ke.PreventDefault()
+		}
+		// single-line: do not prevent so the engine can handle submit
+	case ke.Code == key.KeyHome:
+		b.buf.MoveToStart()
+		b.syncCaretSelection(shift)
+		ke.PreventDefault()
+	case ke.Code == key.KeyEnd:
+		b.buf.MoveToEnd()
+		b.syncCaretSelection(shift)
+		ke.PreventDefault()
+	case (ke.Code == 'a' || ke.Code == 'A') && ctrl:
+		b.selectionStart = 0
+		b.selectionEnd = len(b.buf.Value())
+		b.buf.SetOffset(b.selectionEnd)
+		b.syncCallback()
+		ke.PreventDefault()
+	case ke.MatchString("ctrl+w"), ke.MatchString("alt+backspace"):
+		b.deleteText(ke, b.buf.DeleteWordPrevious)
+	case ke.MatchString("ctrl+k"):
+		b.deleteText(ke, b.buf.DeleteWordNext)
+	case ke.MatchString("ctrl+u"):
+		b.deleteText(ke, b.buf.DeleteWordPrevious)
+	default:
+		// Printable character: insert if non-empty Text field and no ctrl/alt.
+		if ke.Text != "" && !ctrl && ke.Mod&key.ModAlt == 0 && ke.Mod&key.ModMeta == 0 {
+			b.deleteSelection()
+			b.buf.Insert(ke.Text)
+			b.selectionStart = b.buf.ByteOffset()
+			b.selectionEnd = b.buf.ByteOffset()
+			b.syncCallback()
+			b.emitInput()
+			ke.PreventDefault()
+		}
+	}
+}
+
+func (b *Controller) syncCaretSelection(extend bool) {
+	b.selectionEnd = b.buf.ByteOffset()
+	if !extend {
+		b.selectionStart = b.selectionEnd
+	}
+	b.syncCallback()
+}
+
+func (b *Controller) deleteText(ke *event.KeyEvent, deleteAtCursor func()) {
+	ke.PreventDefault()
+
+	previousLength := b.buf.Len()
+	if !b.deleteSelection() {
+		deleteAtCursor()
+	}
+
+	if b.buf.Len() == previousLength {
+		return
+	}
+
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.selectionStart
+	b.syncCallback()
+	b.emitInput()
+}
+
+func (b *Controller) handlePaste(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	ce, ok := ev.(*event.ClipboardEvent)
+	if !ok {
+		return
+	}
+
+	text := ce.Text()
+	if text == "" {
+		return
+	}
+
+	b.deleteSelection()
+	b.buf.Insert(text)
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.buf.ByteOffset()
+	b.syncCallback()
+
+	// Dispatch TypeInput
+	b.emitInput()
+
+	ev.PreventDefault()
+}
+
+func (b *Controller) handleCopy(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	ce, ok := ev.(*event.ClipboardEvent)
+	if !ok {
+		return
+	}
+	if b.isMasked() {
+		delete(ce.Items, event.MimeTextPlain)
+		ev.PreventDefault()
+		ev.StopPropagation()
+		return
+	}
+
+	text := b.SelectedText()
+	if text != "" {
+		ce.SetText(text)
+		ev.PreventDefault()
+	}
+}
+
+func (b *Controller) handleCut(ev event.Event) {
+	if ev.DefaultPrevented() {
+		return
+	}
+	ce, ok := ev.(*event.ClipboardEvent)
+	if !ok {
+		return
+	}
+	if b.isMasked() {
+		delete(ce.Items, event.MimeTextPlain)
+		ev.PreventDefault()
+		ev.StopPropagation()
+		return
+	}
+
+	text := b.SelectedText()
+	if text == "" {
+		return
+	}
+
+	ce.SetText(text)
+	b.buf.DeleteRange(b.selectionStart, b.selectionEnd)
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.buf.ByteOffset()
+	b.syncCallback()
+
+	// Dispatch TypeInput
+	b.emitInput()
+
+	ev.PreventDefault()
+}
+
+func (b *Controller) deleteSelection() bool {
+	if b.selectionStart == b.selectionEnd {
+		return false
+	}
+	b.buf.DeleteRange(b.selectionStart, b.selectionEnd)
+	return true
+}
+
+func (b *Controller) notifySelectionChange() {
+	if b.selectionStart == b.lastNotifiedSelStart && b.selectionEnd == b.lastNotifiedSelEnd {
+		return
+	}
+	b.lastNotifiedSelStart = b.selectionStart
+	b.lastNotifiedSelEnd = b.selectionEnd
+	b.host.DispatchEvent(event.NewSelectionChange(b.selectionStart, b.selectionEnd))
+}
+
+// UpdateSelectionRange programmatically updates the document's selection
+// based on the control's local selectionStart/selectionEnd offsets.
+// It maps byte offsets to (Node, runeOffset) pairs within the UA subtree.
+func (b *Controller) UpdateSelectionRange() {
+	maxLen := len(b.buf.Value())
+	if b.selectionStart < 0 {
+		b.selectionStart = 0
+	} else if b.selectionStart > maxLen {
+		b.selectionStart = maxLen
+	}
+	if b.selectionEnd < 0 {
+		b.selectionEnd = 0
+	} else if b.selectionEnd > maxLen {
+		b.selectionEnd = maxLen
+	}
+
+	if b.selectionStart == b.selectionEnd {
+		// Ensure local selection state stays in sync with the buffer's cursor
+		// position for programmatic moves (SetValue, manual Buffer().SetOffset).
+		b.selectionStart = b.buf.ByteOffset()
+		b.selectionEnd = b.buf.ByteOffset()
+	}
+
+	if doc := b.host.OwnerDocument(); doc != nil && doc.IsFocused(b.host) {
+		sel := doc.Selection()
+		startOffset := b.selectionStart
+		endOffset := b.selectionEnd
+		if startOffset > endOffset {
+			startOffset, endOffset = endOffset, startOffset
+		}
+
+		startNode, startRune := b.resolveOffset(b.bufferToDisplayOffset(startOffset))
+		endNode, endRune := b.resolveOffset(b.bufferToDisplayOffset(endOffset))
+
+		if startNode != nil && endNode != nil {
+			// Optimization: Create the range and set its bounds BEFORE adding it to the
+			// selection. This ensures we only trigger one 'selectionchange' event and
+			// avoid redundant snapshot allocations in the dispatcher.
+			r := doc.CreateRange()
+			r.SetStart(startNode, startRune)
+			r.SetEnd(endNode, endRune)
+
+			sel.RemoveAllRanges()
+			sel.AddRange(r)
+		}
+	}
+	b.notifySelectionChange()
+}
+
+type isPlaceholderElement interface {
+	IsPlaceholder() bool
+}
+
+func (b *Controller) resolveOffset(targetByteOffset int) (dom.Node, int) {
+	if b.buf.Value() == "" {
+		return b.ContentElement, 0
+	}
+
+	currByte := 0
+	childIdx := 0
+
+	for child := b.ContentElement.FirstChild(); child != nil; child = child.NextSibling() {
+		// Skip visual placeholder elements (e.g. gray placeholder text).
+		if p, ok := child.(isPlaceholderElement); ok && p.IsPlaceholder() {
+			continue
+		}
+
+		if t, ok := child.(dom.TextNode); ok {
+			data := t.Data()
+			byteLen := len(data)
+
+			if targetByteOffset >= currByte && targetByteOffset <= currByte+byteLen {
+				// At start or strictly inside.
+				rel := targetByteOffset - currByte
+				runeOffset := 0
+				for i := range data {
+					if i >= rel {
+						break
+					}
+					runeOffset++
+				}
+				return t, runeOffset
+			}
+			currByte += byteLen
+		} else if el, ok := child.(dom.Element); ok && el.TagName() == "br" {
+			// Content <br> represents exactly 1 byte (\n).
+			// Placeholder <br> is 0 bytes.
+			isPlaceholderBr := false
+			if p, ok := el.(interface{ IsPlaceholderBr() bool }); ok {
+				isPlaceholderBr = p.IsPlaceholderBr()
+			}
+
+			if !isPlaceholderBr {
+				if currByte == targetByteOffset {
+					// Position before this \n.
+					return b.ContentElement, childIdx
+				}
+				currByte++ // \n
+			} else {
+				// Placeholder <br>.
+				if currByte == targetByteOffset {
+					return b.ContentElement, childIdx
+				}
+			}
+		}
+		childIdx++
+	}
+
+	// Fallback to end of ContentElement.
+	return b.ContentElement, childIdx
+}
+
+func (b *Controller) moveVertically(delta int) {
+	view := b.caretView()
+	if view == nil {
+		return
+	}
+	b.CaretPosition()
+	offset := view.MoveCursorVertically(b.ContentElement, b.buf.ByteOffset(), delta, b.lastKnownCX, b.lastKnownCY)
+	b.buf.SetOffset(offset)
+}
+
+// Buffer returns the underlying editor buffer.
+func (b *Controller) Buffer() *Buffer {
+	return b.buf
+}
+
+// SyncBuffer propagates the current buffer state to the UA text node and marks
+// layout dirty. Call this after any direct mutation of Buffer().
+func (b *Controller) SyncBuffer() {
+	if b.syncCallback != nil {
+		b.syncCallback()
+	}
+}
+
+func (b *Controller) InvalidateCaret() {
+	b.lastRenderedVersion = -1
+	b.lastSyncedOffset = -1
+}
+func (b *Controller) RequestCaretScroll() { b.needsScrollIntoView = true }
+func (b *Controller) ResetBuffer(value string) {
+	b.buf = NewBuffer(value)
+	b.selectionStart = b.buf.ByteOffset()
+	b.selectionEnd = b.selectionStart
+	b.InvalidateCaret()
+}
+func (b *Controller) SetChangeHandler(fn func(string)) { b.onChange = fn }
+func (b *Controller) SetDisplayMapping(toDisplay, fromDisplay func(int) int, masked func() bool) {
+	b.toDisplayOffsetFn = toDisplay
+	b.fromDisplayOffsetFn = fromDisplay
+	b.isMaskedFn = masked
+}
+
+var _ dom.CaretOwner = (*Controller)(nil)

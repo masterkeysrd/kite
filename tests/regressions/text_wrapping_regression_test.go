@@ -7,14 +7,14 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	// A viewport of width 40, height 20.
-	e := tuitest.New(t, 40, 20)
+	e := termtest.New(t, 40, 20)
 	defer e.Close()
 
 	var textRef kitex.Ref[dom.Element]
@@ -27,7 +27,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 		//   -> Message Row (Flex row, width: 100%)
 		//        -> Message Bubble (Flex column/block, flex-grow: 1, OverflowWrapBreakWord)
 		//             -> Text Element (long string)
-		return tui.Box(tui.BoxProps{
+		return term.Box(term.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -35,20 +35,20 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 				Width(style.Cells(40)).
 				Height(style.Cells(20)),
 		},
-			tui.Box(tui.BoxProps{
+			term.Box(term.BoxProps{
 				Style: style.S().
 					Display(style.DisplayFlex).
 					FlexDirection(style.FlexRow).
 					Width(style.Percent(100)),
 			},
-				tui.Box(tui.BoxProps{
+				term.Box(term.BoxProps{
 					Style: style.S().
 						Display(style.DisplayFlex).
 						FlexDirection(style.FlexColumn).
 						Flex(1).
 						OverflowWrap(style.OverflowWrapAnywhere),
 				},
-					tui.Box(tui.BoxProps{
+					term.Box(term.BoxProps{
 						Ref: textRef,
 						Style: style.S().
 							OverflowWrap(style.OverflowWrapAnywhere),
@@ -63,7 +63,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	tui.Render(App(), container)
+	term.Render(App(), container)
 	e.RenderFrame()
 
 	ro := e.RenderObject(textRef.Current)

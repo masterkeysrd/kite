@@ -9,15 +9,15 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/tui"
+	tuicore "github.com/masterkeysrd/kite/internal/term"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // --- helpers -----------------------------------------------------------------
@@ -52,7 +52,7 @@ func TestInput_Regression_PublicChildrenEmpty(t *testing.T) {
 // the author sets conflicting values. Display is NOT intrinsic and can be overridden.
 func TestInput_Regression_IntrinsicStyleWins(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.Input("hi")
@@ -67,7 +67,7 @@ func TestInput_Regression_IntrinsicStyleWins(t *testing.T) {
 	if ro == nil {
 		t.Fatal("no render object on input after Frame")
 	}
-	cs := tui.ComputedStyle(ro)
+	cs := tuicore.ComputedStyle(ro)
 	if cs == nil {
 		t.Fatal("computed style is nil")
 	}
@@ -114,7 +114,7 @@ func TestInput_Regression_BackspaceDeletes(t *testing.T) {
 // (focus.Manager.Next) focuses the InputElement host, not a UA child.
 func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -141,7 +141,7 @@ func TestInput_Regression_FocusLandsOnHost(t *testing.T) {
 // renders a frame without panicking.
 func TestInput_Regression_EngineFrameWithText(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.Input("hello world")
@@ -159,7 +159,7 @@ func TestInput_Regression_EngineFrameWithText(t *testing.T) {
 // produce a frame after keyboard input is applied.
 func TestInput_Regression_EngineFrameAfterTyping(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.Input("")
@@ -186,7 +186,7 @@ func TestInput_Regression_EngineFrameAfterTyping(t *testing.T) {
 // empty buffer (start and end positions are both (0,0)).
 func TestInput_Regression_CursorState_EmptyBuffer(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.Input("")
@@ -208,7 +208,7 @@ func TestInput_Regression_CursorState_EmptyBuffer(t *testing.T) {
 // cursor X is positive (past the last character).
 func TestInput_Regression_CursorState_AtEnd(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.Input("abc")
@@ -244,7 +244,7 @@ func TestInput_Regression_CursorState_AtEnd(t *testing.T) {
 //	└────────┘
 func TestInput_Regression_EmptyBorderedInput_Height(t *testing.T) {
 	b := mock.New(80, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -280,7 +280,7 @@ func TestInput_Regression_EmptyBorderedInput_Height(t *testing.T) {
 // tall (the single reserved content row).
 func TestInput_Regression_EmptyUnborderedInput_Height(t *testing.T) {
 	b := mock.New(80, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -311,7 +311,7 @@ func TestInput_Regression_EmptyUnborderedInput_Height(t *testing.T) {
 // the text rather than the implicit reserve, but the total stays the same).
 func TestInput_Regression_NonEmptyBorderedInput_Height(t *testing.T) {
 	b := mock.New(80, 10)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello")
@@ -345,7 +345,7 @@ func TestInput_Regression_NonEmptyBorderedInput_Height(t *testing.T) {
 // applies it to the backend.
 func TestInput_Regression_EngineCursorIntegration(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello")
@@ -373,7 +373,7 @@ func TestInput_Regression_EngineCursorIntegration(t *testing.T) {
 // the cursor stays at the end of the content box (no empty space).
 func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	// Create an input with a fixed width of 10 cells.
@@ -412,7 +412,7 @@ func TestInput_Regression_ScrollBackOnBackspace(t *testing.T) {
 
 func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello")
@@ -438,7 +438,7 @@ func TestInput_Regression_ProgrammaticClearKeepFocus(t *testing.T) {
 
 func TestInput_Regression_ProgrammaticClearSelectionReset(t *testing.T) {
 	b := mock.New(80, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello")

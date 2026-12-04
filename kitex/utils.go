@@ -13,7 +13,7 @@ package kitex
 //
 // Example — render a keyed list of items:
 //
-//	tui.Box(tui.BoxProps{},
+//	term.Box(term.BoxProps{},
 //	    kitex.Map(items, func(item Item, i int) kitex.Node {
 //	        return ItemCard(ItemCardProps{Key: item.ID, Title: item.Name})
 //	    }),
@@ -34,7 +34,7 @@ func Map[D any](items []D, fn func(item D, i int) Node) Node {
 //
 // Example:
 //
-//	tui.Box(tui.BoxProps{},
+//	term.Box(term.BoxProps{},
 //	    kitex.Nodes(
 //	        kitex.Map(items, renderItem),
 //	        footer,
@@ -65,7 +65,7 @@ func Nodes(nodes ...Node) Node {
 //
 // Example:
 //
-//	tui.Box(tui.BoxProps{},
+//	term.Box(term.BoxProps{},
 //	    kitex.If(isLoggedIn, func() kitex.Node { return UserMenu(UserMenuProps{}) }),
 //	    kitex.Text("Welcome"),
 //	)
@@ -153,8 +153,8 @@ func IfElseFn(cond bool, thenFn, elseFn func() Node) Node {
 //
 //	var MyComp = kitex.FC("MyComp", func(_ kitex.NoProps) kitex.Node {
 //	    return kitex.Fragment(
-//	        tui.Box.Style(boldStyle, kitex.Text("Title")),
-//	        tui.Box.Style(mutedStyle, kitex.Text("Subtitle")),
+//	        term.Box.Style(boldStyle, kitex.Text("Title")),
+//	        term.Box.Style(mutedStyle, kitex.Text("Subtitle")),
 //	    )
 //	})
 func Fragment(children ...Node) Node {

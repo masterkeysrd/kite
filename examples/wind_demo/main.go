@@ -12,11 +12,11 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/x/wind"
-	"github.com/masterkeysrd/kite/x/wind/winddt"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/wind"
+	"github.com/masterkeysrd/kite/wind/winddt"
 )
 
 type Styles struct {
@@ -152,24 +152,24 @@ var PodStatusView = kx.FC("PodStatusView", func(_ kx.NoProps) kx.Node {
 		mutationText = "Restarting Pod..."
 	}
 
-	return tui.Box.Style(styles.PodCard,
-		tui.Box.Style(styles.KeyInfo,
+	return term.Box.Style(styles.PodCard,
+		term.Box.Style(styles.KeyInfo,
 			kx.Textf(
 				"🔑 Query Key: PodKey{Namespace: %q, ID: %q}",
 				key.Namespace, key.ID,
 			),
 		),
 
-		tui.Box.Style(styles.StatusRow,
+		term.Box.Style(styles.StatusRow,
 			kx.Text("Current Status: "),
-			tui.Box.Style(statusStyle(textColor),
+			term.Box.Style(statusStyle(textColor),
 				kx.Text(statusText),
 			),
-			tui.Box.Style(styles.BgFetchText, kx.Text(bgStateText)),
+			term.Box.Style(styles.BgFetchText, kx.Text(bgStateText)),
 		),
 
-		tui.Box.Style(styles.ButtonsRow,
-			tui.Button(tui.ButtonProps{
+		term.Box.Style(styles.ButtonsRow,
+			term.Button(term.ButtonProps{
 				Style: styles.RestartBtn,
 				OnPress: func() {
 					if !mutation.IsPending {
@@ -178,7 +178,7 @@ var PodStatusView = kx.FC("PodStatusView", func(_ kx.NoProps) kx.Node {
 				},
 			}, kx.Textf(" 🔄 %s ", mutationText)),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				Style: styles.RefetchBtn,
 				OnPress: func() {
 					query.Refetch()
@@ -204,8 +204,8 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		}
 	})
 
-	return tui.Box.Style(styles.AppContainer,
-		tui.Box.Style(styles.AppHeader,
+	return term.Box.Style(styles.AppContainer,
+		term.Box.Style(styles.AppHeader,
 			kx.Text("💨 Kite Async Data Fetching Demo (extras/wind)"),
 		),
 
@@ -222,14 +222,14 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 	track := func(client *wind.Client) func() {
 		winddt.TrackClient(client)
 		return func() { winddt.UntrackClient(client) }
 	}
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
 		demoutil.H("Tab", "focus"),

@@ -15,8 +15,8 @@ Call hooks at the top level of a Kitex component's render function, in the same 
 var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
     query, setQuery := kitex.UseState("")
     return kitex.Fragment(
-        tui.Input(tui.InputProps{Value: query(), OnValueChange: setQuery}),
-        tui.Button(tui.ButtonProps{OnPress: func() { setQuery("") }}, kitex.Text("Clear")),
+        term.Input(term.InputProps{Value: query(), OnValueChange: setQuery}),
+        term.Button(term.ButtonProps{OnPress: func() { setQuery("") }}, kitex.Text("Clear")),
     )
 })
 ```
@@ -44,7 +44,7 @@ func loadInitialItems() []string { return strings.Fields("build test release") }
 
 var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
     items, setItems := kitex.UseStateFunc(loadInitialItems)
-    return tui.Button(tui.ButtonProps{OnPress: func() { setItems(nil) }},
+    return term.Button(term.ButtonProps{OnPress: func() { setItems(nil) }},
         kitex.Textf("Clear queue (%d)", len(items())),
     )
 })
@@ -65,9 +65,9 @@ func turnPage(p Page, by Move) Page {
 var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
     page, dispatch := kitex.UseReducer(turnPage, Page{Number: 1})
     return kitex.Fragment(
-        tui.Button(tui.ButtonProps{OnPress: func() { dispatch(-1) }}, kitex.Text("Previous")),
+        term.Button(term.ButtonProps{OnPress: func() { dispatch(-1) }}, kitex.Text("Previous")),
         kitex.Textf("Page %d", page().Number),
-        tui.Button(tui.ButtonProps{OnPress: func() { dispatch(1) }}, kitex.Text("Next")),
+        term.Button(term.ButtonProps{OnPress: func() { dispatch(1) }}, kitex.Text("Next")),
     )
 })
 ```
@@ -107,7 +107,7 @@ Return the subscription's cancel function, **not the result of calling it**. Thi
 
 ```go
 var keyCount = kitex.FC("KeyCount", func(kitex.NoProps) kitex.Node {
-    document := tui.UseDocument()
+    document := term.UseDocument()
     count, setCount := kitex.UseState(0)
     kitex.UseEffectCleanup(func() func() {
         doc := document()
@@ -212,7 +212,7 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
     text := draft()
     kitex.UseTimeout(func() { setShown(text) }, 200*time.Millisecond, text)
     return kitex.Fragment(
-        tui.Input(tui.InputProps{Value: text, OnValueChange: setDraft}),
+        term.Input(term.InputProps{Value: text, OnValueChange: setDraft}),
         kitex.Text(shown()),
     )
 })
@@ -230,8 +230,8 @@ Call the hook during render. For hooks that return a getter, resolve the handle 
 | `UseColorScheme() style.ColorScheme` | Read the host's preferred scheme and follow changes; it can be unknown. |
 | `UseElement() func() dom.Node` | Get the component's first real DOM node, if any. For a particular descendant, attach a ref. |
 | `UseDocument() func() dom.Document` | Resolve the owning document, for example to subscribe in an effect. |
-| `UseTerminal() func() terminal.Terminal` | Resolve the document's terminal to access host services. |
+| `UseTerminal() func() term.Terminal` | Resolve the document's terminal to access host services. |
 | `UseTitle(initialTitle string) (func() string, func(string))` | Read and set the title; Kitex applies changes to the terminal window. |
 | `UseBell() func()` | Get a bell callback during render; invoke it in a handler, **not** during render. |
-| `UseProgressBar() func(state terminal.ProgressBarState, percentage int)` | Update the host's native progress indicator. |
-| `UseProgramResume() func(resume *terminal.ProgramResume)` | Register a resume command on a supporting terminal; pass `nil` to clear it. |
+| `UseProgressBar() func(state term.ProgressBarState, percentage int)` | Update the host's native progress indicator. |
+| `UseProgramResume() func(resume *term.ProgramResume)` | Register a resume command on a supporting terminal; pass `nil` to clear it. |

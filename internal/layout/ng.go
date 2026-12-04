@@ -328,18 +328,23 @@ func AbsoluteBounds(root *Fragment, target Node) (Rect, bool) {
 //     ancestor (intersected with all further clipping ancestors).
 //   - found: true if target was found in the subtree.
 func ScrolledAbsoluteBounds(root *Fragment, target Node) (rect Rect, clip Rect, found bool) {
-	return scrolledAbsoluteBounds(root, target, Point{X: 0, Y: 0}, InfiniteRect(), nil)
+	return scrolledAbsoluteBounds(root, target, Point{X: 0, Y: 0}, InfiniteRect(), nil, 1)
 }
 
 func ScrolledAbsoluteBoundsPath(root *Fragment, target Node, path []Node) (rect Rect, clip Rect, found bool) {
-	return scrolledAbsoluteBounds(root, target, Point{X: 0, Y: 0}, InfiniteRect(), path)
+	return ScrolledBoundsAtScale(root, target, path, 1)
+}
+
+// ScrolledBoundsAtScale translates logical scroll offsets to quanta while walking the fragment path.
+func ScrolledBoundsAtScale(root *Fragment, target Node, path []Node, scale float32) (Rect, Rect, bool) {
+	return scrolledAbsoluteBounds(root, target, Point{}, InfiniteRect(), path, scale)
 }
 
 type scrollableElement interface {
 	Scroll() (x, y float32)
 }
 
-func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentClip Rect, path []Node) (Rect, Rect, bool) {
+func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentClip Rect, path []Node, scale float32) (Rect, Rect, bool) {
 	if frag == nil {
 		return Rect{}, Rect{}, false
 	}
@@ -357,7 +362,7 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 		}
 	}
 
-	childBase, newClip := frag.ChildViewport(origin, currentClip)
+	childBase, newClip := frag.childViewport(origin, currentClip, scale)
 
 	// 4. Recurse.
 	for _, childLink := range frag.Children {
@@ -365,7 +370,7 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 			X: childBase.X + childLink.Offset.X,
 			Y: childBase.Y + childLink.Offset.Y,
 		}
-		if r, c, found := scrolledAbsoluteBounds(childLink.Fragment, target, childOrigin, newClip, path); found {
+		if r, c, found := scrolledAbsoluteBounds(childLink.Fragment, target, childOrigin, newClip, path, scale); found {
 			return r, c, true
 		}
 	}
@@ -375,6 +380,9 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 
 // ChildViewport returns the scrolled origin and clip for a fragment's children.
 func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
+	return f.childViewport(origin, currentClip, 1)
+}
+func (f *Fragment) childViewport(origin Point, currentClip Rect, scale float32) (Point, Rect) {
 	newClip := currentClip
 	var scrollX, scrollY Unit
 
@@ -420,8 +428,8 @@ func (f *Fragment) ChildViewport(origin Point, currentClip Rect) (Point, Rect) {
 			if el, ok := f.Node.LogicalNode().(scrollableElement); ok {
 				rawX, rawY := el.Scroll()
 				maxSX, maxSY := MaxScroll(f)
-				scrollX = Unit(max(0, min(rawX, float32(maxSX))))
-				scrollY = Unit(max(0, min(rawY, float32(maxSY))))
+				scrollX = Unit(max(0, min(rawX*scale, float32(maxSX))))
+				scrollY = Unit(max(0, min(rawY*scale, float32(maxSY))))
 			}
 		}
 	}

@@ -1,3 +1,3 @@
-// Package text provides the Unicode-aware gap buffer used by Kite's text
-// controls for editing and caret movement.
+// Package text provides the shared editor buffer and controller for editing,
+// selection, clipboard events, and caret scrolling.
 package text

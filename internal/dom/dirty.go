@@ -48,7 +48,7 @@ func AsDirty(n dom.Node) DirtyNode {
 		return b.asBase()
 	}
 	// Fallback for wrappers.
-	if unwrapped := n.Unwrap(); unwrapped != nil {
+	if unwrapped := Unwrap(n); unwrapped != nil {
 		return AsDirty(unwrapped)
 	}
 	return nil
@@ -64,7 +64,7 @@ func AsDirtyElement(n dom.Node) DirtyElement {
 		return el
 	}
 	// Check for wrappers that wrap an *Element.
-	if unwrapped := n.Unwrap(); unwrapped != nil {
+	if unwrapped := Unwrap(n); unwrapped != nil {
 		return AsDirtyElement(unwrapped)
 	}
 	return nil

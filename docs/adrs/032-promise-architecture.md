@@ -6,12 +6,12 @@ Accepted
 ## Context
 Kite requires a mechanism for asynchronous operations (like network requests or heavy computations) that does not block the 60FPS UI thread, while ensuring that DOM mutations following those operations occur safely on the main thread.
 
-Historically, this was handled via `engine.Job` (a low-level struct interface) and ad-hoc `go func()` calls in packages like `x/wind`. This resulted in unbounded goroutine growth, complex boilerplate, and a lack of a unified concurrency model. Furthermore, the `engine.Engine` struct was heavily bloated by managing worker pools, mutexes, and task queues internally.
+Historically, this was handled via `engine.Job` (a low-level struct interface) and ad-hoc `go func()` calls in packages like `wind`. This resulted in unbounded goroutine growth, complex boilerplate, and a lack of a unified concurrency model. Furthermore, the `term.Engine` struct was heavily bloated by managing worker pools, mutexes, and task queues internally.
 
 ## Decision
-We will replace `engine.Job` with a Go-idiomatic `promise` package backed by a decoupled `terminal.Scheduler`.
+We will replace `engine.Job` with a Go-idiomatic `promise` package backed by a decoupled `term.Scheduler`.
 
-### 1. The `terminal.Scheduler` Interface
+### 1. The `term.Scheduler` Interface
 We will define a `Scheduler` capability within the `terminal` package to centralize concurrency limits and main-thread synchronization.
 ```go
 type Scheduler interface {
@@ -25,7 +25,7 @@ The concrete implementation of this Scheduler will live in the `engine` package 
 
 ### 2. Idiomatic Go Promises (`promise`)
 We will introduce an `promise` package.
-- **Global Context:** It will hold a global reference to the `terminal.Scheduler` (set at application boot) to avoid passing the scheduler into every promise creation.
+- **Global Context:** It will hold a global reference to the `term.Scheduler` (set at application boot) to avoid passing the scheduler into every promise creation.
 - **Idiomatic Executor:** Instead of JavaScript-style `resolve`/`reject` callbacks, the `promise.New` executor will return a standard Go tuple `(T, error)`.
 ```go
 promise.New(ctx, func(ctx context.Context) (User, error) {

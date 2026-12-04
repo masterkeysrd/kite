@@ -2,9 +2,9 @@ package core
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/terminal"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 	"github.com/masterkeysrd/kite/website/wasm/demo"
 )
 
@@ -137,7 +137,7 @@ func simulateColorScheme(el dom.Element, scheme style.ColorScheme) {
 	if doc == nil {
 		return
 	}
-	term := terminal.FromDocument(doc)
+	term := term.TerminalFrom(doc)
 	if term == nil {
 		return
 	}

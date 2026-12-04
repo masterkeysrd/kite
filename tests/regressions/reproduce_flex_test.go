@@ -5,13 +5,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestFragmentLayout_NegativeShrink(t *testing.T) {
-	e := tuitest.New(t, 160, 80)
+	e := termtest.New(t, 160, 80)
 	defer e.Close()
 
 	var child4Ref kitex.Ref[dom.Element]
@@ -21,7 +21,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 		child4Ref = kitex.UseRef[dom.Element](nil)
 		child5Ref = kitex.UseRef[dom.Element](nil)
 
-		return tui.Box(tui.BoxProps{
+		return term.Box(term.BoxProps{
 			Style: style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
@@ -31,15 +31,15 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 				Height(style.Cells(59)).
 				Gap(1),
 		},
-			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
-			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
-			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
-			tui.Box(tui.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
-			tui.Box(tui.BoxProps{
+			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(5)).Width(style.Cells(100))}),
+			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(68)).Width(style.Cells(100))}),
+			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(20)).Width(style.Cells(100))}),
+			term.Box(term.BoxProps{Style: style.S().Height(style.Cells(3)).Width(style.Cells(100))}),
+			term.Box(term.BoxProps{
 				Ref:   child4Ref,
 				Style: style.S().Width(style.Cells(100)), // height is auto (0)
 			}),
-			tui.Box(tui.BoxProps{
+			term.Box(term.BoxProps{
 				Ref:   child5Ref,
 				Style: style.S().Height(style.Cells(4)).Width(style.Cells(100)),
 			}),
@@ -49,7 +49,7 @@ func TestFragmentLayout_NegativeShrink(t *testing.T) {
 	container := e.Document().CreateElement("div", nil)
 	e.Document().AppendChild(container)
 
-	tui.Render(App(), container)
+	term.Render(App(), container)
 	e.RenderFrame()
 
 	ro4 := e.RenderObject(child4Ref.Current)

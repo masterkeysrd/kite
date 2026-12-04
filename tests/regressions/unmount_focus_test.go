@@ -3,14 +3,14 @@ package regressions
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 // TestUnmountFocusReset verifies that if the currently focused element is
 // unmounted and no other element remains in the document, focus is cleared to nil.
 func TestUnmountFocusReset(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	doc := env.Engine.Document()
@@ -39,7 +39,7 @@ func TestUnmountFocusReset(t *testing.T) {
 // TestUnmountFocusResetsToNilIfNoFocusableAncestor verifies that if a focused element is unmounted
 // and no focusable parent exists in its ancestry, focus is cleared to nil (allowing autofocus recovery).
 func TestUnmountFocusResetsToNilIfNoFocusableAncestor(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	doc := env.Engine.Document()
@@ -72,7 +72,7 @@ func TestUnmountFocusResetsToNilIfNoFocusableAncestor(t *testing.T) {
 // but a parent container in the unmounted path's parent chain is focusable, focus falls back
 // to that nearest focusable ancestor instead of the root Box.
 func TestUnmountFocusFallbackToFocusableAncestor(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	doc := env.Engine.Document()

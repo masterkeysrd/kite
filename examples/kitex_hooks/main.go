@@ -12,9 +12,9 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -53,10 +53,10 @@ var styles = Styles{
 
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	buttonRef := kx.UseRef[dom.Element](nil)
-	isFocused := tui.UseFocus(buttonRef)
+	isFocused := term.UseFocus(buttonRef)
 	getLastKey, setLastKey := kx.UseState("None")
 
-	tui.UseKeyboard(func(e event.KeyEvent) {
+	term.UseKeyboard(func(e event.KeyEvent) {
 		setLastKey(e.Text)
 	})
 
@@ -65,19 +65,19 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		borderColor = st.RGB(255, 0, 0)
 	}
 
-	return tui.Box.Style(
+	return term.Box.Style(
 		styles.AppContainer,
-		tui.Box.Style(styles.Card,
-			tui.Span.Style(styles.Title,
+		term.Box.Style(styles.Card,
+			term.Span.Style(styles.Title,
 				kx.Text("⚡ Kitex Convenience Hooks Demo ⚡"),
 			),
 			kx.Text("Press any key to update · [Tab] toggles focus."),
 
-			tui.Box.Style(styles.LastKeyBox,
+			term.Box.Style(styles.LastKeyBox,
 				kx.Textf("Last key: %s", getLastKey()),
 			),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				Ref: buttonRef,
 				Style: st.S().
 					Width(st.Cells(25)).
@@ -99,10 +99,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),

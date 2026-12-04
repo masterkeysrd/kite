@@ -9,10 +9,10 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/focus"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // ---- test host element ------------------------------------------------------
@@ -84,7 +84,7 @@ func TestUASubtree_GetElementByID_InvisibleToAuthor(t *testing.T) {
 // the render tree includes render objects for UA-subtree nodes.
 func TestUASubtree_Engine_RenderTreeContainsUANodes(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()
@@ -95,7 +95,7 @@ func TestUASubtree_Engine_RenderTreeContainsUANodes(t *testing.T) {
 	eng.Frame()
 
 	// After the frame, the UA text node (child of uaInner) should have a
-	// render object. dom.LayoutChildren(host) yields children of uaInner, not
+	// render object. internaldom.LayoutChildren(host) yields children of uaInner, not
 	// uaInner itself (per spec step 4: "children of uaRoot").
 	uaText := h.uaInner.FirstChild()
 	if uaText == nil {
@@ -110,7 +110,7 @@ func TestUASubtree_Engine_RenderTreeContainsUANodes(t *testing.T) {
 // the host element is picked up by the layout engine correctly.
 func TestUASubtree_Engine_HostStyleApplied(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	doc := eng.Document()

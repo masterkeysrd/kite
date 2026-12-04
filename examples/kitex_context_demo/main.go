@@ -11,9 +11,9 @@ import (
 	"github.com/masterkeysrd/kite/examples/demoutil"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -89,7 +89,7 @@ var ConsumerComponent = kx.FC("ConsumerComponent", func(_ kx.NoProps) kx.Node {
 	theme := kx.UseContext(ThemeContext)
 	themeStyle := getThemeStyle(theme)
 
-	return tui.Box.Style(themeStyle,
+	return term.Box.Style(themeStyle,
 		kx.Textf("Consumer (Current Theme: %s)", theme),
 	)
 })
@@ -100,7 +100,7 @@ var DefaultConsumer = kx.FC("DefaultConsumer", func(_ kx.NoProps) kx.Node {
 
 	themeStyle = themeStyle.Border(st.DoubleBorder())
 
-	return tui.Box.Style(themeStyle,
+	return term.Box.Style(themeStyle,
 		kx.Textf("Default Consumer - Outside Provider (Theme: %s)", theme),
 	)
 })
@@ -131,17 +131,17 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		}
 	}
 
-	return tui.Box.Style(styles.AppContainer,
+	return term.Box.Style(styles.AppContainer,
 
-		tui.Box.Style(styles.AppTitle, kx.Text("⚛️ Kitex Context System Demo")),
+		term.Box.Style(styles.AppTitle, kx.Text("⚛️ Kitex Context System Demo")),
 
-		tui.Box.Style(styles.ButtonRow,
-			tui.Button(tui.ButtonProps{
+		term.Box.Style(styles.ButtonRow,
+			term.Button(term.ButtonProps{
 				OnPress: toggleOuter,
 				Style:   styles.Btn,
 			}, kx.Text("Toggle Outer Theme")),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				OnPress: toggleInner,
 				Style:   styles.Btn,
 			}, kx.Text("Toggle Inner Theme")),
@@ -150,13 +150,13 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		DefaultConsumer(),
 
 		ThemeContext.Provider(outerTheme(),
-			tui.Box.Style(styles.ProviderBox,
+			term.Box.Style(styles.ProviderBox,
 				kx.Textf("Outer Provider (Providing: %s)", outerTheme()),
 
 				ConsumerComponent(),
 
 				ThemeContext.Provider(innerTheme(),
-					tui.Box.Style(styles.ProviderBox,
+					term.Box.Style(styles.ProviderBox,
 						kx.Textf(
 							"Nested Inner Provider (Providing: %s)",
 							innerTheme(),
@@ -179,10 +179,10 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("q / Ctrl+C", "quit"),

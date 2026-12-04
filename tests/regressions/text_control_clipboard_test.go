@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 func TestTextControl_Copy(t *testing.T) {

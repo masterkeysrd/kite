@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitextest"
 )
 
-
 func TestMap_Basic(t *testing.T) {
 	items := []string{"a", "b", "c"}
 	node := kitex.Map(items, func(item string, i int) kitex.Node {
@@ -76,7 +75,6 @@ func TestMap_IndexProvided(t *testing.T) {
 	}
 }
 
-
 func TestNodes_MergesGroups(t *testing.T) {
 	g1 := kitex.Fragment(kitex.Text("a"), kitex.Text("b"))
 	g2 := kitex.Text("c")
@@ -122,7 +120,6 @@ func TestNodes_Empty(t *testing.T) {
 	}
 }
 
-
 func TestIf_True(t *testing.T) {
 	n := kitex.If(true, func() kitex.Node { return kitex.Text("visible") })
 	if n == nil {
@@ -145,7 +142,6 @@ func TestIf_NilNodePassthrough(t *testing.T) {
 	}
 }
 
-
 func TestIfElse_True(t *testing.T) {
 	n := kitex.IfElse(true, kitex.Text("then"), kitex.Text("else"))
 	if n == nil || n.Props().(string) != "then" {
@@ -159,7 +155,6 @@ func TestIfElse_False(t *testing.T) {
 		t.Fatal("IfElse(false,...) should return else-node")
 	}
 }
-
 
 func TestIfElseFn_LazyEvaluation(t *testing.T) {
 	t.Run("true branch only invokes thenFn", func(t *testing.T) {
@@ -203,7 +198,6 @@ func TestIfElseFn_LazyEvaluation(t *testing.T) {
 	})
 }
 
-
 func TestFragment_Basic(t *testing.T) {
 	nodes := kitex.Fragment(kitex.Text("a"), kitex.Text("b"), kitex.Text("c")).Children()
 	if len(nodes) != 3 {
@@ -224,7 +218,6 @@ func TestFragment_Empty(t *testing.T) {
 		t.Fatalf("expected empty fragment, got %d", len(nodes))
 	}
 }
-
 
 func TestMap_SpreadIntoBox(t *testing.T) {
 	host := new(kitextest.MemoryHost)

@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
-	"github.com/masterkeysrd/kite/ports/tui/element"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 func TestDevToolsInstallServerLifecycle(t *testing.T) {
@@ -31,7 +31,7 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 	requested := occupied.Addr().String()
 
 	for cycle := range 2 {
-		eng := tui.New(mock.New(40, 10))
+		eng := term.New(mock.New(40, 10))
 		t.Cleanup(eng.Stop)
 
 		insp, err := devtools.Install(eng, devtools.Options{
@@ -107,7 +107,7 @@ func TestDevToolsInstallServerLifecycle(t *testing.T) {
 func TestDevToolsServer_Profiling(t *testing.T) {
 	// Initialize Engine with a mock backend.
 	b := mock.New(80, 24)
-	eng := tui.New(b)
+	eng := term.New(b)
 	defer eng.Stop()
 
 	// Initialize Inspector and DevToolsServer.
@@ -252,7 +252,7 @@ func (e *countingExtension) GetPayload(eng inspector.Target) any {
 
 func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := tui.New(b)
+	eng := term.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)
@@ -363,7 +363,7 @@ func TestDevToolsServer_IdleBroadcastNoOpAndCustomExtension(t *testing.T) {
 
 func TestInspector_IncludesUAShadowSubtree(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := tui.New(b)
+	eng := term.New(b)
 	defer eng.Stop()
 
 	input := element.NewInput(eng.Document(), "alice")
@@ -480,7 +480,7 @@ func (e *miniPluginMockExtension) HandleAction(eng inspector.Target, action stri
 
 func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := tui.New(b)
+	eng := term.New(b)
 	defer eng.Stop()
 
 	insp := inspector.New(eng)

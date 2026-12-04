@@ -6,17 +6,18 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/flight"
+	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
-	"github.com/masterkeysrd/kite/x/flight"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 // TestRegression_StartupAutofocus verifies that the first focusable element
 // is automatically focused on the first frame, and its cursor is shown.
 func TestRegression_StartupAutofocus(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	inp := element.NewInput(env.Document(), "initial")
@@ -31,17 +32,17 @@ func TestRegression_StartupAutofocus(t *testing.T) {
 	env.RenderFrame()
 
 	// 1. Focus should be on the input.
-	tuitest.Expect(t, inp).ToHaveFocus(env)
+	termtest.Expect(t, inp).ToHaveFocus(env)
 
 	// 2. The hardware cursor should be visible in the backend.
-	tuitest.Expect(t, inp).ExpectHardwareCursorVisible(env)
+	termtest.Expect(t, inp).ExpectHardwareCursorVisible(env)
 }
 
 // TestRegression_StackNavigation_FocusTransition verifies that when navigation swaps screens,
 // the focus manager blurs the disconnected element and automatically focuses the first
 // focusable child in the new scope even if the autofocus target (the route root) is not focusable.
 func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	// 1. Initial screen structure
@@ -69,7 +70,7 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 	// Mimic flight.Stack pushing the new route's scope
 	var rawEl dom.Node = screen2
 	for {
-		if unwrapped := rawEl.Unwrap(); unwrapped != nil {
+		if unwrapped := internaldom.Unwrap(rawEl); unwrapped != nil {
 			rawEl = unwrapped
 		} else {
 			break
@@ -94,7 +95,7 @@ func TestRegression_StackNavigation_FocusTransition(t *testing.T) {
 // TestRegression_StackNavigation_UseKeyboard verifies that key hooks inside
 // routed screens are registered correctly and handle keystrokes like Esc.
 func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
-	env := tuitest.New(t, 80, 24)
+	env := termtest.New(t, 80, 24)
 	defer env.Close()
 
 	container := element.NewBox(env.Document())
@@ -107,7 +108,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 
 	View1 := kitex.FC("View1", func(_ kitex.NoProps) kitex.Node {
 		nav = flight.UseNavigation()
-		tui.UseKeyboard(func(e event.KeyEvent) {
+		term.UseKeyboard(func(e event.KeyEvent) {
 			t.Logf("View1 received key: %s (code: %d)", e.Text, e.Code)
 			if e.MatchString("enter") {
 				t.Log("View1 enter matched, pushing Route2")
@@ -115,8 +116,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			}
 		}, nav)
 
-		return tui.Box(tui.BoxProps{},
-			tui.Button(tui.ButtonProps{
+		return term.Box(term.BoxProps{},
+			term.Button(term.ButtonProps{
 				ID: "btn1",
 				OnClick: func(e *event.MouseEvent) {
 					nav.Push(Route2{})
@@ -127,7 +128,7 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 
 	View2 := kitex.FC("View2", func(_ kitex.NoProps) kitex.Node {
 		nav = flight.UseNavigation()
-		tui.UseKeyboard(func(e event.KeyEvent) {
+		term.UseKeyboard(func(e event.KeyEvent) {
 			t.Logf("View2 received key: %s (code: %d)", e.Text, e.Code)
 			if e.MatchString("esc") || e.MatchString("escape") {
 				t.Log("View2 esc matched, popping")
@@ -135,8 +136,8 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			}
 		}, nav)
 
-		return tui.Box(tui.BoxProps{},
-			tui.Button(tui.ButtonProps{
+		return term.Box(term.BoxProps{},
+			term.Button(term.ButtonProps{
 				ID: "btn2",
 				OnClick: func(e *event.MouseEvent) {
 					nav.Pop()
@@ -154,12 +155,12 @@ func TestRegression_StackNavigation_UseKeyboard(t *testing.T) {
 			case Route2:
 				return View2()
 			default:
-				return tui.Box(tui.BoxProps{})
+				return term.Box(term.BoxProps{})
 			}
 		},
 	})
 
-	tui.Render(app, container)
+	term.Render(app, container)
 	env.Flush()
 
 	// Initial screen should render and focus btn1

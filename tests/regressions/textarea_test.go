@@ -7,14 +7,14 @@ import (
 
 	"github.com/masterkeysrd/kite/core/key"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/internal/paint"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/ports/tui/tuitest"
+	"github.com/masterkeysrd/kite/internal/term/paint"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestTextArea_DeleteOnlyNotifiesOnEdits(t *testing.T) {
-	env := tuitest.New(t, 40, 8)
+	env := termtest.New(t, 40, 8)
 	defer env.Close()
 
 	var changes []string
@@ -51,7 +51,7 @@ func TestTextArea_DeleteOnlyNotifiesOnEdits(t *testing.T) {
 }
 
 func TestTextArea_Regression_Nav(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	// 10 cells wide to force wrapping
@@ -62,21 +62,21 @@ func TestTextArea_Regression_Nav(t *testing.T) {
 	e.RenderFrame()
 
 	// Initial cursor is at end of "line1\nline2" (offset 11)
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 1)
 
 	// Up to line 1
 	e.DispatchKey(txa, key.Key{Code: key.KeyUp})
 	e.RenderFrame()
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 0)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 0)
 
 	// Down to line 2
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 1)
 }
 
 func TestTextArea_Regression_SoftWrapNav(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "123456789012345")
@@ -85,16 +85,16 @@ func TestTextArea_Regression_SoftWrapNav(t *testing.T) {
 	e.Mount(root)
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 1)
 
 	// Up to line 0
 	e.DispatchKey(txa, key.Key{Code: key.KeyUp})
 	e.RenderFrame()
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 0)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 0)
 }
 
 func TestTextArea_Bug1_UpFromLastChar(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "abc\ndef")
@@ -107,16 +107,16 @@ func TestTextArea_Bug1_UpFromLastChar(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(3, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(3, 1)
 
 	e.DispatchKey(txa, key.Key{Code: key.KeyUp})
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(3, 0)
+	termtest.Expect(t, txa).ToHaveCursorAt(3, 0)
 }
 
 func TestTextArea_Bug2_WithPadding(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "abc\ndef")
@@ -129,16 +129,16 @@ func TestTextArea_Bug2_WithPadding(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(3, 2)
+	termtest.Expect(t, txa).ToHaveCursorAt(3, 2)
 
 	e.DispatchKey(txa, key.Key{Code: key.KeyUp})
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(3, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(3, 1)
 }
 
 func TestTextArea_Bug3_StuckInThirdLine(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	initialText := "Welcome!\n\nThird line"
@@ -152,12 +152,12 @@ func TestTextArea_Bug3_StuckInThirdLine(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(0, 2)
+	termtest.Expect(t, txa).ToHaveCursorAt(0, 2)
 
 	e.DispatchKey(txa, key.Key{Code: key.KeyUp})
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(0, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(0, 1)
 }
 
 // TestTextArea_Bug4_DownFromLastRowStaysOnLastRow verifies that pressing Down
@@ -167,7 +167,7 @@ func TestTextArea_Bug3_StuckInThirdLine(t *testing.T) {
 // Regression for: pressing Down from mid-last-row moves buffer offset to the
 // end of the last line (perceived as cursor jumping to last+1).
 func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	// Two lines: move cursor to the START of the last line (not the end).
@@ -182,7 +182,7 @@ func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(0, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(0, 1)
 	beforeOffset := txa.Buffer().ByteOffset()
 	beforeY := txa.CaretPosition().Y
 
@@ -190,7 +190,7 @@ func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
+	termtest.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
 	// The buffer offset must not change either — pressing Down on the last line
 	// must be a strict no-op, not a jump-to-end-of-line.
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
@@ -201,7 +201,7 @@ func TestTextArea_Bug4_DownFromLastRowStaysOnLastRow(t *testing.T) {
 // TestTextArea_Bug4_DownFromLastRowSoftWrap verifies the same invariant when
 // the last line is produced by soft-wrap rather than a hard newline.
 func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	// Single long line that soft-wraps at column 10 → produces two visual rows.
@@ -217,7 +217,7 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(0, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(0, 1)
 	beforeOffset := txa.Buffer().ByteOffset()
 	beforeY := txa.CaretPosition().Y
 
@@ -225,7 +225,7 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 	e.DispatchKey(txa, key.Key{Code: key.KeyDown})
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
+	termtest.Expect(t, txa).ToHaveCursorAt(float32(txa.CaretPosition().X), float32(beforeY))
 	if got := txa.Buffer().ByteOffset(); got != beforeOffset {
 		t.Errorf("Down from last soft-wrap row: buffer offset changed from %d to %d, want no change", beforeOffset, got)
 	}
@@ -236,7 +236,7 @@ func TestTextArea_Bug4_DownFromLastRowSoftWrap(t *testing.T) {
 // and a non-zero scroll offset is in effect. The mid-row variant checks that
 // the buffer offset does not jump to the end of the line.
 func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	// 12 lines in a 4-row viewport — forces scrolling.
@@ -308,7 +308,7 @@ func TestTextArea_Bug4_DownFromLastRowWhenOverflow(t *testing.T) {
 // bar incorrectly showed Pos:(insetLeft,insetTop) instead of the real cursor
 // position, making subsequent navigation appear to jump.
 func TestTextArea_Bug5_CursorStateStaleFragment(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "hello\nworld")
@@ -319,7 +319,7 @@ func TestTextArea_Bug5_CursorStateStaleFragment(t *testing.T) {
 
 	// After the first frame, buffer is at end (offset 11), cursor is at
 	// uaDiv Y=1 (last line). CaretPosition() should be (5,1).
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 1)
 
 	// Now simulate a keydown listener reading CaretPosition() immediately after
 	// a buffer mutation, but BEFORE the next layout pass. We do this by:
@@ -334,18 +334,18 @@ func TestTextArea_Bug5_CursorStateStaleFragment(t *testing.T) {
 	// Do NOT call SyncBuffer / e.RenderFrame() — fragment is still for the old value.
 
 	// With the fix: should return last known good position (5,1), not (0,0).
-	tuitest.Expect(t, txa).ToHaveCursorAt(5, 1)
+	termtest.Expect(t, txa).ToHaveCursorAt(5, 1)
 
 	// After the next frame the fragment is refreshed; cursor is now at the
 	// start of the new empty line (offset 12 → uaDiv Y=2, X=0).
 	txa.SyncBuffer()
 	e.RenderFrame()
 
-	tuitest.Expect(t, txa).ToHaveCursorAt(0, 2)
+	termtest.Expect(t, txa).ToHaveCursorAt(0, 2)
 }
 
 func TestTextArea_CrashOverflow(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "line1")
@@ -359,14 +359,14 @@ func TestTextArea_CrashOverflow(t *testing.T) {
 		e.RenderFrame()
 	}
 
-	tuitest.Expect(t, txa).ToHaveFragmentHeight(3)
+	termtest.Expect(t, txa).ToHaveFragmentHeight(3)
 
 	fb := paint.NewFrameBuffer(0, 0, 80, 20)
 	e.Engine.PaintEngine().Paint(nil, e.Engine.RenderView().Fragment(), fb)
 }
 
 func TestTextArea_IsFocusable(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "")
@@ -376,7 +376,7 @@ func TestTextArea_IsFocusable(t *testing.T) {
 }
 
 func TestTextArea_AutoFocus_And_Sync(t *testing.T) {
-	e := tuitest.New(t, 80, 20)
+	e := termtest.New(t, 80, 20)
 	defer e.Close()
 
 	txa := element.NewTextArea(e.Document(), "")
@@ -411,7 +411,7 @@ func TestTextArea_AutoFocus_And_Sync(t *testing.T) {
 // This handles the regression where content was panned incorrectly relative
 // to the cursor due to border/padding insets in the paint engine's clamping logic.
 func TestTextArea_Regression_ScrollCursorPos(t *testing.T) {
-	e := tuitest.New(t, 80, 26)
+	e := termtest.New(t, 80, 26)
 	defer e.Close()
 
 	// 5 lines of text
@@ -436,17 +436,17 @@ func TestTextArea_Regression_ScrollCursorPos(t *testing.T) {
 	// state.Y = insetTop + localY = 2 + 2 = 4.
 	// Initial scroll is (0,0) because Line 3 fits in contentH=3.
 
-	tuitest.Expect(t, txa).
+	termtest.Expect(t, txa).
 		ExpectHardwareCursorVisible(e).
 		ExpectHardwareCursorY(e, 4)
 
 	// Scroll down by 1 line.
 	txa.ScrollTo(0, 1)
 	e.RenderFrame()
-	tuitest.Expect(t, txa).ExpectHardwareCursorY(e, 3)
+	termtest.Expect(t, txa).ExpectHardwareCursorY(e, 3)
 
 	// Scroll down by 2 lines.
 	txa.ScrollTo(0, 2)
 	e.RenderFrame()
-	tuitest.Expect(t, txa).ExpectHardwareCursorY(e, 2)
+	termtest.Expect(t, txa).ExpectHardwareCursorY(e, 2)
 }

@@ -5,16 +5,16 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/ports/tui/backend"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 func TestInput_ClickToSetCursor(t *testing.T) {
 	be := mock.New(80, 24)
-	eng := engine.New(be, engine.Options{})
+	eng := term.New(be)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello world")
@@ -50,7 +50,7 @@ func TestInput_ClickToSetCursor(t *testing.T) {
 
 func TestTextArea_ClickToSetCursor(t *testing.T) {
 	be := mock.New(80, 24)
-	eng := engine.New(be, engine.Options{})
+	eng := term.New(be)
 	defer eng.Stop()
 
 	txa := element.NewTextArea(eng.Document(), "line1\nline2")
@@ -92,7 +92,7 @@ func TestTextArea_ClickToSetCursor(t *testing.T) {
 
 func TestOverlay_ClickToSetCursor(t *testing.T) {
 	be := mock.New(80, 24)
-	eng := engine.New(be, engine.Options{})
+	eng := term.New(be)
 	defer eng.Stop()
 
 	// 1. Create a main background input

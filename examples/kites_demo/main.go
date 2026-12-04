@@ -10,13 +10,13 @@ import (
 
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/demoutil"
+	"github.com/masterkeysrd/kite/kites"
+	"github.com/masterkeysrd/kite/kites/kitesdt"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
-	"github.com/masterkeysrd/kite/ports/tui"
-	"github.com/masterkeysrd/kite/ports/tui/backend/uv"
-	st "github.com/masterkeysrd/kite/ports/tui/style"
-	"github.com/masterkeysrd/kite/x/kites"
-	"github.com/masterkeysrd/kite/x/kites/kitesdt"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/uv"
+	st "github.com/masterkeysrd/kite/term/style"
 )
 
 type Styles struct {
@@ -140,10 +140,10 @@ var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
 
 	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
 
-	return tui.Box.Style(styles.CardA,
-		tui.Box.Style(styles.CardATitle, kx.Text("Component A (Slices CountA)")),
-		tui.Box.Style(styles.CardBody, kx.Textf("Count A: %d", countA)),
-		tui.Box.Style(styles.CardRendersText,
+	return term.Box.Style(styles.CardA,
+		term.Box.Style(styles.CardATitle, kx.Text("Component A (Slices CountA)")),
+		term.Box.Style(styles.CardBody, kx.Textf("Count A: %d", countA)),
+		term.Box.Style(styles.CardRendersText,
 			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
@@ -155,10 +155,10 @@ var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
 
 	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
 
-	return tui.Box.Style(styles.CardB,
-		tui.Box.Style(styles.CardBTitle, kx.Text("Component B (Slices CountB)")),
-		tui.Box.Style(styles.CardBody, kx.Textf("Count B: %d", countB)),
-		tui.Box.Style(styles.CardRendersText,
+	return term.Box.Style(styles.CardB,
+		term.Box.Style(styles.CardBTitle, kx.Text("Component B (Slices CountB)")),
+		term.Box.Style(styles.CardBody, kx.Textf("Count B: %d", countB)),
+		term.Box.Style(styles.CardRendersText,
 			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
@@ -184,14 +184,14 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
 	addB := kites.Action(store, (*AppState).AddB)
 
-	return tui.Box.Style(styles.AppContainer,
+	return term.Box.Style(styles.AppContainer,
 		// Title
-		tui.Box.Style(styles.AppHeader,
+		term.Box.Style(styles.AppHeader,
 			kx.Text("🛰️ Kite Global State Manager Demo (extras/kites)"),
 		),
 
 		// Description
-		tui.Box.Style(styles.AppDescription,
+		term.Box.Style(styles.AppDescription,
 			kx.Text(
 				"This app proves selector-based re-rendering. "+
 					"Incrementing A doesn't trigger B, and "+
@@ -202,27 +202,27 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 
 		// Components side-by-side
 		storeContext.Provider(store,
-			tui.Box.Style(styles.CardsRow, CompA(), CompB()),
+			term.Box.Style(styles.CardsRow, CompA(), CompB()),
 		),
 
 		// Buttons control panel
-		tui.Box.Style(styles.ButtonsRow,
-			tui.Button(tui.ButtonProps{
+		term.Box.Style(styles.ButtonsRow,
+			term.Button(term.ButtonProps{
 				OnPress: store.Action((*AppState).IncrementA),
 				Style:   styles.BtnA,
 			}, kx.Text(" Increment A ")),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				OnPress: store.Action((*AppState).IncrementB),
 				Style:   styles.BtnB,
 			}, kx.Text(" Increment B ")),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				OnPress: store.Action(kites.Bind((*AppState).AddB, 10)),
 				Style:   styles.BtnAddB,
 			}, kx.Text(" +10 B ")),
 
-			tui.Button(tui.ButtonProps{
+			term.Button(term.ButtonProps{
 				OnPress: func() {
 					go func() {
 						select {
@@ -247,7 +247,7 @@ func main() {
 		return
 	}
 
-	eng := tui.New(b)
+	eng := term.New(b)
 
 	ctx, cancel := demoutil.ExitContext(context.Background(), eng, "q", "ctrl+c")
 	defer cancel()
@@ -258,7 +258,7 @@ func main() {
 	}
 
 	kx.EnableDevMode = true
-	root := tui.CreateRoot(eng)
+	root := term.CreateRoot(eng)
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(observe.Provider(track, App()),
 		demoutil.H("q / Ctrl+C", "quit"),

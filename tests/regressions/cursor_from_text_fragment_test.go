@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/tui/cursor"
+	"github.com/masterkeysrd/kite/internal/term/cursor"
 )
 
 // ---------------------------------------------------------------------------

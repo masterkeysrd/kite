@@ -11,10 +11,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/render"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // ---------------------------------------------------------------------------
@@ -61,7 +61,7 @@ func (e *intrinsicClipElement) CreateRenderObject() render.Object {
 // clipped in the output framebuffer.
 func TestIntrinsicStyle_OverflowClipResistsAuthorOverride(t *testing.T) {
 	b := mock.New(40, 5)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	// Author tries to set OverflowX:Visible — intrinsic layer must override.

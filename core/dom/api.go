@@ -1,8 +1,6 @@
 package dom
 
 import (
-	"iter"
-
 	"github.com/masterkeysrd/kite/core/event"
 )
 
@@ -12,10 +10,8 @@ type Implementation struct {
 	NewDocument     func() Document
 	NewElement      func(doc Document, tag string, self Node) Element
 	NewTextNode     func(doc Document, data string, self Node) TextNode
-	LayoutChildren  func(n Node) iter.Seq[Node]
 	Outer           func(n Node) Node
 	IsUANode        func(n Node) bool
-	UARoot          func(el Element) Node
 	DefaultScroller func(host Element) event.Scrollable
 }
 
@@ -45,11 +41,6 @@ func NewTextNode(doc Document, data string, self Node) TextNode {
 	return impl.NewTextNode(doc, data, self)
 }
 
-// LayoutChildren returns an iterator that yields the engine-visible children of n.
-func LayoutChildren(n Node) iter.Seq[Node] {
-	return impl.LayoutChildren(n)
-}
-
 // Outer returns the self wrapper for el when one has been adopted.
 func Outer(n Node) Node {
 	return impl.Outer(n)
@@ -58,11 +49,6 @@ func Outer(n Node) Node {
 // IsUANode reports whether n is part of a UA shadow subtree.
 func IsUANode(n Node) bool {
 	return impl.IsUANode(n)
-}
-
-// UARoot returns the UA shadow subtree root attached to el, or nil.
-func UARoot(el Element) Node {
-	return impl.UARoot(el)
 }
 
 // DefaultScroller returns a new Scrollable implementation for the given host.

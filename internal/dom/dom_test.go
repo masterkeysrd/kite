@@ -194,42 +194,6 @@ func TestElement_TextContent(t *testing.T) {
 	}
 }
 
-func TestElement_CloneNode(t *testing.T) {
-	doc := NewDocument()
-	parent := doc.CreateElement("div", nil)
-	parent.SetID("root")
-	child := doc.CreateElement("span", nil)
-	child.AppendChild(doc.CreateTextNode("foo", nil))
-	parent.AppendChild(child)
-
-	t.Run("Shallow", func(t *testing.T) {
-		clone := parent.CloneNode(false).(*Element)
-		if clone.TagName() != "div" {
-			t.Errorf("CloneTagName: got %q, want %q", clone.TagName(), "div")
-		}
-		if clone.ID() != "root" {
-			t.Errorf("CloneID: got %q, want %q", clone.ID(), "root")
-		}
-		if clone.HasChildNodes() {
-			t.Error("Shallow clone should have no children")
-		}
-	})
-
-	t.Run("Deep", func(t *testing.T) {
-		clone := parent.CloneNode(true).(*Element)
-		if !clone.HasChildNodes() {
-			t.Fatal("Deep clone should have children")
-		}
-		c := clone.FirstChild().(dom.Element)
-		if c.TagName() != "span" {
-			t.Errorf("ChildTagName: got %q, want %q", c.TagName(), "span")
-		}
-		if c.TextContent() != "foo" {
-			t.Errorf("ChildText: got %q, want %q", c.TextContent(), "foo")
-		}
-	})
-}
-
 func TestElement_NeedsSync_OnMutation(t *testing.T) {
 	doc := NewDocument()
 	parent := doc.CreateElement("div", nil)
@@ -359,7 +323,7 @@ func (m *mockFocusHandle) MoveCaret(dir dom.Direction) bool     { return false }
 func TestDocument_UnmountFocusReset(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	doc.SetFocusHandle(focusHandle)
+	SetFocusHandle(doc, focusHandle)
 
 	container := doc.CreateElement("div", nil)
 	btn := doc.CreateElement("button", nil)
@@ -381,7 +345,7 @@ func TestDocument_UnmountFocusReset(t *testing.T) {
 func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	doc.SetFocusHandle(focusHandle)
+	SetFocusHandle(doc, focusHandle)
 
 	rootBox := doc.CreateElement("div", nil)
 
@@ -412,7 +376,7 @@ func TestDocument_UnmountFocusFallbackToAncestor(t *testing.T) {
 func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
 	doc := NewDocument()
 	focusHandle := &mockFocusHandle{}
-	doc.SetFocusHandle(focusHandle)
+	SetFocusHandle(doc, focusHandle)
 
 	rootBox := doc.CreateElement("div", nil)
 	doc.AppendChild(rootBox)
@@ -423,5 +387,21 @@ func TestDocument_CurrentFocusFallbackToRoot(t *testing.T) {
 	// CurrentFocus() should return nil
 	if doc.CurrentFocus() != nil {
 		t.Fatalf("expected CurrentFocus to be nil, got %v", doc.CurrentFocus())
+	}
+}
+
+func TestQuerySelectorSkipsClosedSubtree(t *testing.T) {
+	doc := NewDocument()
+	host := doc.CreateElement("input", nil)
+	doc.AppendChild(host)
+	root := doc.CreateElement("shadow", nil)
+	root.AppendChild(doc.CreateElement("private", nil))
+	host.AttachUARoot(root)
+	public := doc.CreateElement("public", nil)
+	host.AppendChild(public)
+	for _, query := range []func(string) dom.Element{doc.QuerySelector, host.QuerySelector} {
+		if query("private") != nil || query("public") != public {
+			t.Fatal("selector crossed the public tree boundary")
+		}
 	}
 }

@@ -274,9 +274,6 @@ func (e *Element) AttachUARoot(root dom.Node) {
 	e.MarkNeedsSync()
 }
 
-// UARoot returns the closed UA shadow subtree root, or nil.
-func (e *Element) UARoot() dom.Node { return e.uaRoot }
-
 func (e *Element) Scroll() (x, y float32) {
 	if e.scroll == nil {
 		return 0, 0
@@ -292,7 +289,8 @@ func (e *Element) ScrollTo(x, y float32) {
 	if doc := e.OwnerDocument(); doc != nil {
 		if view := doc.DefaultView(); view != nil {
 			maxSX, maxSY := view.GetMaxScroll(e.self)
-			isCursorProvider := e.ProvidesCursor()
+			owner, hasCaret := e.outer.(dom.CaretOwner)
+			isCursorProvider := !e.inUASubtree && hasCaret && owner.ProvidesCursor()
 			if !isCursorProvider {
 				x = max(0, min(x, maxSX))
 				y = max(0, min(y, maxSY))
@@ -329,15 +327,6 @@ func (e *Element) ScrollTo(x, y float32) {
 func (e *Element) ScrollBy(dx, dy float32) {
 	x, y := e.Scroll()
 	e.ScrollTo(x+dx, y+dy)
-}
-
-func (e *Element) ScrollCursorIntoView() {
-	// Base implementation is a no-op. Elements with a cursor (input, textarea)
-	// override this to ensure the caret remains visible after layout.
-}
-
-func (e *Element) ProvidesCursor() bool {
-	return e.tagName == "input" || e.tagName == "textarea"
 }
 
 func (e *Element) GetBoundingClientRect() (geom.Rect, bool) {

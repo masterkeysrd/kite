@@ -3,6 +3,7 @@ package dom
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/clipboard"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/promise"
@@ -33,9 +34,9 @@ type mockClipboard struct {
 	data string
 }
 
-var _ dom.Clipboard = (*mockClipboard)(nil)
+var _ clipboard.Clipboard = (*mockClipboard)(nil)
 
-func (m *mockClipboard) Clipboard() dom.Clipboard { return m }
+func (m *mockClipboard) Clipboard() clipboard.Clipboard { return m }
 
 func (m *mockClipboard) ReadText() *promise.Promise[string] {
 	return promise.Resolved(m.data)

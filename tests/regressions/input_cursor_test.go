@@ -4,17 +4,17 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/ports/tui/backend/mock"
-	"github.com/masterkeysrd/kite/ports/tui/element"
-	"github.com/masterkeysrd/kite/ports/tui/engine"
-	"github.com/masterkeysrd/kite/ports/tui/style"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/mock"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // TestRegression_InputCursorPosition verifies that the hardware cursor is placed
 // correctly inside the input field's content box, accounting for border and padding.
 func TestRegression_InputCursorPosition(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello")
@@ -53,7 +53,7 @@ func TestRegression_InputCursorPosition(t *testing.T) {
 // inside the content box even when the input is empty.
 func TestRegression_EmptyInputCursorPosition(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -79,7 +79,7 @@ func TestRegression_EmptyInputCursorPosition(t *testing.T) {
 // because byteOffset exceeded the total fragment byte count.
 func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "")
@@ -123,7 +123,7 @@ func TestRegression_InputDoubleSpaceCursorNotLocked(t *testing.T) {
 // to return (0,0,false) and subsequent backspace operations to be misrouted.
 func TestRegression_InputTrailingSpaceBackspace(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	inp := element.NewInput(eng.Document(), "hello  ")
@@ -161,7 +161,7 @@ func TestRegression_InputTrailingSpaceBackspace(t *testing.T) {
 // cursor.FromTextFragment and causing the hardware cursor to stall.
 func TestRegression_InputSpaceCursorAdvancesWithEchoLabel(t *testing.T) {
 	b := mock.New(80, 24)
-	eng := engine.New(b, engine.Options{})
+	eng := term.New(b)
 	defer eng.Stop()
 
 	// The echo label uses WhiteSpaceNormal (the default). It mirrors the input

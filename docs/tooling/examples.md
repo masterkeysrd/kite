@@ -12,13 +12,13 @@ From the repository root, run `go run ./examples/<name>` in an interactive termi
 | [Controls & Overlays](examples/controls.md) | 8 demos (`button`, `input`, `textarea`, `checkbox_radio`, `select`, `dialog`, `overlay`, `overlay_tweaks`) | Form inputs, selections, modal dialogs, and anchored overlays |
 | [Layout, Focus & Animation](examples/layout.md) | 9 demos (`flex`, `grid`, `table`, `list`, `responsive`, `opacity`, `spatial_navigation`, `animation`, `grid_animation`) | Flex, CSS Grid, tables, lists, media queries, alpha blending, focus navigation, and tweens |
 | [Kitex](examples/kitex.md) | 7 demos (`kitex_demo`, `kitex_hooks`, `kitex_context_demo`, `kitex_ref_demo`, `kitex_effects_demo`, `kitex_autocomplete_demo`, `reducer`) | Functional components, hooks, context providers, refs, effects, overlays, and reducers |
-| [Ecosystem & Apps](examples/ecosystem.md) | 6 demos (`form_demo`, `kites_demo`, `wind_demo`, `flight_demo`, `stage`, `app1`) | `x/form`, `x/kites`, `x/wind`, `x/flight`, `x/stage`, and full-layout showcases |
+| [Ecosystem & Apps](examples/ecosystem.md) | 6 demos (`form_demo`, `kites_demo`, `wind_demo`, `flight_demo`, `stage`, `app1`) | `form`, `kites`, `wind`, `flight`, `x/stage`, and full-layout showcases |
 
 ## Terminal-only examples
 
 Two programs under `examples/` require a host terminal or OS desktop environment and are run natively rather than in the browser:
 
-- `go run ./examples/clipboard` — reads and writes multi-MIME clipboard contents via the OS-native `x/clipboard` provider.
+- `go run ./examples/clipboard` — reads and writes multi-MIME clipboard contents via the OS-native `platform/clipboard` provider.
 - `go run ./examples/trail_demo` — streams completed task lines above a live inline region on a real TTY scrollback buffer.
 
 ## Debug without overwriting the UI

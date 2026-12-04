@@ -15,6 +15,8 @@ func (m *mockView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
 	r, ok := m.rects[n]
 	return r, ok
 }
+func (m *mockView) IsRendered(n dom.Node) bool                     { _, ok := m.rects[n]; return ok }
+func (m *mockView) GetContentRect(n dom.Node) (geom.Rect, bool)    { return m.GetBoundingClientRect(n) }
 func (m *mockView) NodeAtPoint(x, y float32) (dom.Node, int)       { return nil, 0 }
 func (m *mockView) ByteOffsetAtPoint(n dom.Node, x, y float32) int { return 0 }
 func (m *mockView) GetCaretPosition(n dom.Node, offset int) (geom.Point, bool) {
