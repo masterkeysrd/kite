@@ -2,7 +2,6 @@ package cursor
 
 import (
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 )
 
 // FromTextFragment translates a byte offset within an IFC fragment tree into a
@@ -25,7 +24,7 @@ import (
 // byte total causes the running byte sum to reach or exceed byteOffset yields y.
 //
 // X-axis: within the matching line box, text-fragment children are walked in
-// order. For each text.Cluster, CellWidth is accumulated until the cluster
+// order. For each layout.ShapedCluster, Advance is accumulated until the cluster
 // whose byte range encloses byteOffset is reached. The accumulated cell-width
 // before that cluster is x.
 //
@@ -221,9 +220,6 @@ func resolveX(lineBox *layout.Fragment, relOffset int) layout.Unit {
 
 // clusterWidth returns the display cell width for a single text cluster,
 // clamped to a minimum of 0.
-func clusterWidth(c text.Cluster) layout.Unit {
-	if c.CellWidth < 0 {
-		return 0
-	}
-	return layout.Unit(c.CellWidth)
+func clusterWidth(c layout.ShapedCluster) layout.Unit {
+	return max(0, c.Advance)
 }

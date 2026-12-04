@@ -15,7 +15,7 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	defer ctx.Begin("Layout(Grid)")()
 
 	comp := node.Style()
-	decor := ctx.metrics().decorations(node, false, false)
+	decor := ctx.metrics().ResolveDecorations(node, false, false)
 
 	builder := AcquireGridBuilder(node, space)
 	builder.PlaceItems()
@@ -34,7 +34,7 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	if !space.IsFixedInlineSize || comp.Width.Kind() == style.KindMaxContent {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedWidth = space.ContainerSpace.Width.percent(comp.Width.PercentValue())
+			resolvedWidth = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
 		case style.KindCells:
 			resolvedWidth = Unit(comp.Width.CellsValue())
 		case style.KindAuto:
@@ -69,7 +69,7 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 		} else {
 			switch comp.Height.Kind() {
 			case style.KindPercent:
-				resolvedHeight = space.ContainerSpace.Height.percent(comp.Height.PercentValue())
+				resolvedHeight = space.ContainerSpace.Height.Percent(comp.Height.PercentValue())
 			case style.KindCells:
 				resolvedHeight = Unit(comp.Height.CellsValue())
 			}

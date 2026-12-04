@@ -9,7 +9,7 @@ import (
 
 func measuredCell(min, max layout.Unit) *mockTableCellNode {
 	cell := &mockTableCellNode{mockNode: mockNode{style: &style.Computed{Display: style.DisplayTableCell}}}
-	cell.SetCachedMinMaxSizes(layout.DefaultTUIMetrics(), layout.MinMaxSizes{Min: min, Max: max})
+	cell.SetCachedMinMaxSizes(testCellMetrics(), layout.MinMaxSizes{Min: min, Max: max})
 	return cell
 }
 
@@ -26,7 +26,8 @@ func layoutMeasuredRows(width int, rows ...*mockNode) *layout.Fragment {
 	}
 	table := &mockNode{style: &style.Computed{Display: style.DisplayTable, Width: style.Cells(width)}, firstChild: rows[0]}
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(layout.Unit(width), 20)).ToConstraintSpace()
-	frag := (&layout.TableAlgorithm{}).Layout(nil, table, space)
+	metrics := testCellMetrics()
+	frag := (&layout.TableAlgorithm{}).Layout(&layout.Context{Metrics: &metrics}, table, space)
 	return frag.Children[0].Fragment
 }
 

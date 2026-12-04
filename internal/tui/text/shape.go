@@ -5,24 +5,25 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/rivo/uniseg"
 )
 
 // Shape segments text into extended grapheme clusters, assigns
 // East-Asian-Width cell widths, and classifies line-break opportunities.
 //
-// The Bytes field of each returned Cluster aliases text's backing memory
+// The Bytes field of each returned layout.ShapedCluster aliases text's backing memory
 // without copying. text must outlive the returned slice.
 //
 // Returns nil for an empty string.
-func Shape(text string) []Cluster {
+func Shape(text string) []layout.ShapedCluster {
 	if text == "" {
 		return nil
 	}
 
 	// Fast path: for short strings, build on stack first to avoid capacity overallocation.
 	if len(text) <= 64 {
-		var localBuf [64]Cluster
+		var localBuf [64]layout.ShapedCluster
 		count := 0
 		remaining := text
 		state := -1
@@ -41,9 +42,9 @@ func Shape(text string) []Cluster {
 				cWidth = 8
 			}
 
-			localBuf[count] = Cluster{
+			localBuf[count] = layout.ShapedCluster{
 				Bytes:      unsafeStringBytes(clusterStr),
-				CellWidth:  cWidth,
+				Advance:    layout.Unit(cWidth),
 				BreakClass: bc,
 			}
 			count++
@@ -51,14 +52,14 @@ func Shape(text string) []Cluster {
 		}
 
 		// Allocate exactly count items.
-		clusters := make([]Cluster, count)
+		clusters := make([]layout.ShapedCluster, count)
 		copy(clusters, localBuf[:count])
 		return clusters
 	}
 
 	// For long strings, estimate capacity using rune count instead of byte length.
 	runeCount := utf8.RuneCountInString(text)
-	clusters := make([]Cluster, 0, runeCount)
+	clusters := make([]layout.ShapedCluster, 0, runeCount)
 
 	remaining := text
 	state := -1
@@ -77,9 +78,9 @@ func Shape(text string) []Cluster {
 			cWidth = 8
 		}
 
-		clusters = append(clusters, Cluster{
+		clusters = append(clusters, layout.ShapedCluster{
 			Bytes:      unsafeStringBytes(clusterStr),
-			CellWidth:  cWidth,
+			Advance:    layout.Unit(cWidth),
 			BreakClass: bc,
 		})
 
@@ -88,7 +89,7 @@ func Shape(text string) []Cluster {
 
 	// Shrink capacity to match exact length to prevent cache memory bloat.
 	if cap(clusters) > len(clusters) {
-		exactClusters := make([]Cluster, len(clusters))
+		exactClusters := make([]layout.ShapedCluster, len(clusters))
 		copy(exactClusters, clusters)
 		return exactClusters
 	}
@@ -107,30 +108,30 @@ func unsafeStringBytes(s string) []byte {
 
 // classifyBreak returns the BreakClass for a cluster whose first rune is r,
 // given whether the immediately-preceding cluster was a breakable space.
-func classifyBreak(r rune, prevWasBreakableSpace bool) BreakClass {
+func classifyBreak(r rune, prevWasBreakableSpace bool) layout.BreakClass {
 	// Mandatory line-break characters.
 	switch r {
 	case '\n', '\r', '\f', '\u0085', '\u2028', '\u2029':
-		return BreakMandatory
+		return layout.BreakMandatory
 	}
 
 	// Soft hyphen: discretionary break point.
 	if r == '\u00AD' {
-		return BreakSoft
+		return layout.BreakSoft
 	}
 
 	// CJK / emoji: every cluster boundary is a break opportunity.
 	if isCJKOrEmoji(r) {
-		return BreakAnywhere
+		return layout.BreakAnywhere
 	}
 
 	// Word boundary: non-space cluster that immediately follows a breakable
 	// space cluster. This models the "between whitespace and non-whitespace".
 	if prevWasBreakableSpace && !isBreakableSpace(r) {
-		return BreakSoft
+		return layout.BreakSoft
 	}
 
-	return BreakNone
+	return layout.BreakNone
 }
 
 // isBreakableSpace reports whether r is a whitespace character that introduces
@@ -151,7 +152,7 @@ func isBreakableSpace(r rune) bool {
 }
 
 // isCJKOrEmoji reports whether r belongs to a CJK ideograph, CJK-adjacent
-// syllabary, or emoji range that warrants BreakAnywhere treatment.
+// syllabary, or emoji range that warrants layout.BreakAnywhere treatment.
 func isCJKOrEmoji(r rune) bool {
 	// Guard: the lowest CJK/emoji range block is Miscellaneous Symbols (U+2600).
 	if r < 0x2600 {

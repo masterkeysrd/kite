@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -30,7 +29,7 @@ func TestInlineLayout_BasicText(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have one child (the LineBox fragment)
 	if len(frag.Children) != 1 {
@@ -64,7 +63,7 @@ func blockStyleW(w int) *style.Computed {
 }
 
 func buildItemsFromBlock(blockNode layout.Node) []layout.InlineItem {
-	b := layout.NewInlineItemsBuilder(text.NewShaper(0), blockNode)
+	b := layout.NewInlineItemsBuilder(testCellShaper{}, blockNode)
 	return b.Build(blockNode)
 }
 
@@ -101,7 +100,7 @@ func runIFCLayout(t *testing.T, width layout.Unit, nodes ...*mockTextNode) *layo
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(width, 1000)).
 		SetIsFixedInlineSize(true).
 		ToConstraintSpace()
-	return layout.GetAlgorithm(parent).Layout(nil, parent, space)
+	return layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
 }
 
 // newTextNode creates a mockTextNode with DisplayInline style and the given text.
@@ -140,10 +139,10 @@ func TestInlineItemsBuilder_SingleNode_BreakSoftWithinWord(t *testing.T) {
 
 	clusters := items[0].Text
 	// h=0 e=1 l=2 l=3 o=4 ' '=5 w=6 …
-	if clusters[6].BreakClass != text.BreakSoft {
+	if clusters[6].BreakClass != layout.BreakSoft {
 		t.Errorf("cluster[6] ('w'): BreakClass = %v, want BreakSoft", clusters[6].BreakClass)
 	}
-	if clusters[0].BreakClass != text.BreakNone {
+	if clusters[0].BreakClass != layout.BreakNone {
 		t.Errorf("cluster[0] ('h'): BreakClass = %v, want BreakNone", clusters[0].BreakClass)
 	}
 }
@@ -164,7 +163,7 @@ func TestInlineItemsBuilder_CrossItem_BreakSoftAfterSpace(t *testing.T) {
 		t.Fatalf("expected 2 InlineText items, got %d", len(items))
 	}
 
-	if items[1].Text[0].BreakClass != text.BreakSoft {
+	if items[1].Text[0].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[0] ('b'): BreakClass = %v, want BreakSoft (cross-item word boundary missing)", items[1].Text[0].BreakClass)
 	}
 }
@@ -184,7 +183,7 @@ func TestInlineItemsBuilder_CrossItem_NoBreakWhenNoTrailingSpace(t *testing.T) {
 		t.Fatalf("expected 2 InlineText items, got %d", len(items))
 	}
 
-	if items[1].Text[0].BreakClass != text.BreakNone {
+	if items[1].Text[0].BreakClass != layout.BreakNone {
 		t.Errorf("node2 cluster[0]: BreakClass = %v, want BreakNone (no trailing space on node1)", items[1].Text[0].BreakClass)
 	}
 }
@@ -207,7 +206,7 @@ func TestInlineItemsBuilder_CrossItem_NoBreakForPreNode(t *testing.T) {
 
 	// The pre node is shaped verbatim; prevWasBreakableSpace=false for the shaper
 	// so 'b' carries BreakNone from the shaper, and the builder injects nothing.
-	if items[1].Text[0].BreakClass != text.BreakNone {
+	if items[1].Text[0].BreakClass != layout.BreakNone {
 		t.Errorf("node2 (pre) cluster[0]: BreakClass = %v, want BreakNone (pre bypasses injection)", items[1].Text[0].BreakClass)
 	}
 }
@@ -229,10 +228,10 @@ func TestInlineItemsBuilder_CrossItem_ThreeNodes(t *testing.T) {
 		t.Fatalf("expected 3 InlineText items, got %d", len(items))
 	}
 
-	if items[1].Text[0].BreakClass != text.BreakSoft {
+	if items[1].Text[0].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[0] ('b'): BreakClass = %v, want BreakSoft", items[1].Text[0].BreakClass)
 	}
-	if items[2].Text[0].BreakClass != text.BreakSoft {
+	if items[2].Text[0].BreakClass != layout.BreakSoft {
 		t.Errorf("node3 cluster[0] ('c'): BreakClass = %v, want BreakSoft", items[2].Text[0].BreakClass)
 	}
 }
@@ -255,14 +254,14 @@ func TestInlineItemsBuilder_CrossItem_EmptyMiddleNode(t *testing.T) {
 		t.Fatalf("expected 2 InlineText items (empty node contributes none), got %d", len(items))
 	}
 
-	if items[1].Text[0].BreakClass != text.BreakSoft {
+	if items[1].Text[0].BreakClass != layout.BreakSoft {
 		t.Errorf("node3 cluster[0] ('b'): BreakClass = %v, want BreakSoft (lastWasSpace survives empty middle node)", items[1].Text[0].BreakClass)
 	}
 }
 
 // TestInlineItemsBuilder_CrossItem_LeadingSpaceOnSecondNode verifies that when
 // node1 ends with a space and node2 starts with additional spaces, the leading
-// spaces of node2 are collapsed (CellWidth=0) and the injection targets the first
+// spaces of node2 are collapsed (Advance=0) and the injection targets the first
 // non-space cluster, not the collapsed spaces.
 func TestInlineItemsBuilder_CrossItem_LeadingSpaceOnSecondNode(t *testing.T) {
 	// node1: "foo " → node2: "  bar"
@@ -281,14 +280,14 @@ func TestInlineItemsBuilder_CrossItem_LeadingSpaceOnSecondNode(t *testing.T) {
 
 	node2Clusters := items[1].Text
 	// [0]=' ' [1]=' ' [2]='b' [3]='a' [4]='r'
-	if node2Clusters[0].CellWidth != 0 {
-		t.Errorf("node2 cluster[0] (1st space): CellWidth = %d, want 0 (collapsed)", node2Clusters[0].CellWidth)
+	if node2Clusters[0].Advance != 0 {
+		t.Errorf("node2 cluster[0] (1st space): Advance = %d, want 0 (collapsed)", node2Clusters[0].Advance)
 	}
-	if node2Clusters[1].CellWidth != 0 {
-		t.Errorf("node2 cluster[1] (2nd space): CellWidth = %d, want 0 (collapsed)", node2Clusters[1].CellWidth)
+	if node2Clusters[1].Advance != 0 {
+		t.Errorf("node2 cluster[1] (2nd space): Advance = %d, want 0 (collapsed)", node2Clusters[1].Advance)
 	}
 	// The 'b' at index 2 is the first non-space; it should be BreakSoft.
-	if node2Clusters[2].BreakClass != text.BreakSoft {
+	if node2Clusters[2].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[2] ('b'): BreakClass = %v, want BreakSoft", node2Clusters[2].BreakClass)
 	}
 }
@@ -314,11 +313,11 @@ func TestInlineItemsBuilder_CrossItem_IntraNodeBreakUntouched(t *testing.T) {
 
 	clusters := items[1].Text
 	// Cross-item injection: 'h' at [0] must be BreakSoft.
-	if clusters[0].BreakClass != text.BreakSoft {
+	if clusters[0].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[0] ('h'): BreakClass = %v, want BreakSoft (cross-item)", clusters[0].BreakClass)
 	}
 	// Intra-node: 'w' at [6] must still be BreakSoft.
-	if clusters[6].BreakClass != text.BreakSoft {
+	if clusters[6].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[6] ('w'): BreakClass = %v, want BreakSoft (intra-node, must be preserved)", clusters[6].BreakClass)
 	}
 }
@@ -340,17 +339,17 @@ func TestInlineItemsBuilder_CrossItem_PreTrailingSpace(t *testing.T) {
 	}
 
 	// node1 (pre) trailing space is visible
-	if items[0].Text[3].CellWidth != 1 {
-		t.Errorf("node1 (pre) trailing space CellWidth = %d, want 1", items[0].Text[3].CellWidth)
+	if items[0].Text[3].Advance != 1 {
+		t.Errorf("node1 (pre) trailing space Advance = %d, want 1", items[0].Text[3].Advance)
 	}
 
-	// node2 (normal) leading space should be collapsed to CellWidth = 0
-	if items[1].Text[0].CellWidth != 0 {
-		t.Errorf("node2 (normal) leading space CellWidth = %d, want 0 (collapsed)", items[1].Text[0].CellWidth)
+	// node2 (normal) leading space should be collapsed to Advance = 0
+	if items[1].Text[0].Advance != 0 {
+		t.Errorf("node2 (normal) leading space Advance = %d, want 0 (collapsed)", items[1].Text[0].Advance)
 	}
 
 	// node2 first non-space cluster ('b' at index 1) should be BreakSoft
-	if items[1].Text[1].BreakClass != text.BreakSoft {
+	if items[1].Text[1].BreakClass != layout.BreakSoft {
 		t.Errorf("node2 cluster[1] ('b') BreakClass = %v, want BreakSoft", items[1].Text[1].BreakClass)
 	}
 }
@@ -488,7 +487,7 @@ func TestInlineLayout_Wrapping(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have two LineBox fragments
 	if len(frag.Children) != 2 {
@@ -531,7 +530,7 @@ func TestInlineLayout_AtomicInline(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have one LineBox fragment
 	if len(frag.Children) != 1 {
@@ -585,7 +584,7 @@ func TestInlineLayout_InlineFlexAtomic(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have one LineBox fragment
 	if len(frag.Children) != 1 {
@@ -632,7 +631,7 @@ func TestInlineLayout_NoWrap(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have one LineBox fragment (even though it overflows)
 	if len(frag.Children) != 1 {
@@ -664,7 +663,7 @@ func TestInlineLayout_Alignment(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 1)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	lineBox := frag.Children[0].Fragment
 	textLink := lineBox.Children[0]
@@ -699,7 +698,7 @@ func TestInlineLayout_Alignment(t *testing.T) {
 	}
 
 	algo2 := layout.GetAlgorithm(parent2)
-	frag2 := algo2.Layout(nil, parent2, space)
+	frag2 := algo2.Layout(testCellContext(), parent2, space)
 
 	lineBox2 := frag2.Children[0].Fragment
 	if lineBox2.Size.Height != 3 {
@@ -731,17 +730,17 @@ func TestInlineLayout_SpaceCollapsing(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 1)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	lineBox := frag.Children[0].Fragment
 	textFrag := lineBox.Children[0].Fragment
 
-	// Leading spaces should be visually collapsed (CellWidth=0) but their
+	// Leading spaces should be visually collapsed (Advance=0) but their
 	// bytes must remain in the fragment for cursor byte-offset tracking.
 	for i, c := range textFrag.Text {
 		if len(c.Bytes) == 1 && c.Bytes[0] == ' ' {
-			if c.CellWidth != 0 {
-				t.Errorf("leading space cluster %d: CellWidth=%d, want 0 (collapsed)", i, c.CellWidth)
+			if c.Advance != 0 {
+				t.Errorf("leading space cluster %d: Advance=%d, want 0 (collapsed)", i, c.Advance)
 			}
 		} else {
 			// First non-space cluster must be 'L'.
@@ -772,8 +771,9 @@ func BenchmarkInlineLayout(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(50, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -796,8 +796,9 @@ func BenchmarkInlineLayout_Wrapping(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -828,8 +829,9 @@ func BenchmarkInlineLayout_Atomic(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -852,8 +854,9 @@ func BenchmarkInlineLayout_SpaceCollapsing(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 1)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -877,8 +880,9 @@ func BenchmarkInlineLayout_Alignment(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 1)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -920,8 +924,9 @@ func BenchmarkInlineLayoutComplex(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -944,8 +949,9 @@ func BenchmarkInlineLayout_Caching(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -969,8 +975,9 @@ func BenchmarkInlineBlockLayout(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1001,8 +1008,9 @@ func BenchmarkMixedInlineBlockLayout(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1031,8 +1039,9 @@ func BenchmarkInlineLayout_DeeplyNested(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1061,8 +1070,9 @@ func BenchmarkInlineLayout_LargeText(b *testing.B) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(50, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
 
+	ctx := testCellContext()
 	for b.Loop() {
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 func TestInlineLayout_VerticalAlignment(t *testing.T) {
@@ -1103,7 +1113,7 @@ func TestInlineLayout_VerticalAlignment(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Line height should be 3
 	if len(frag.Children) == 0 {
@@ -1176,11 +1186,12 @@ func BenchmarkComplexInlineLayout_100k(b *testing.B) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
+	ctx := testCellContext()
 	for b.Loop() {
 		// Clear cache to force full layout pass
 		parent.cachedFragment = nil
 		algo := layout.GetAlgorithm(parent)
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1247,10 +1258,11 @@ func BenchmarkComplexInlineLayout_Nested_100k(b *testing.B) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
+	ctx := testCellContext()
 	for b.Loop() {
 		parent.cachedFragment = nil
 		algo := layout.GetAlgorithm(parent)
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1293,10 +1305,11 @@ func BenchmarkComplexInlineLayout_DistinctStyles_100k(b *testing.B) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100000)).ToConstraintSpace()
 
+	ctx := testCellContext()
 	for b.Loop() {
 		parent.cachedFragment = nil
 		algo := layout.GetAlgorithm(parent)
-		algo.Layout(nil, parent, space)
+		algo.Layout(ctx, parent, space)
 	}
 }
 
@@ -1321,7 +1334,7 @@ func TestInlineLayout_MandatoryBreak(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have exactly two LineBox fragments
 	if len(frag.Children) != 2 {
@@ -1357,7 +1370,7 @@ func TestInlineLayout_TrailingNewline(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have exactly two LineBox fragments (one for "line1\n", one empty for after \n)
 	if len(frag.Children) != 2 {
@@ -1394,7 +1407,7 @@ func TestInlineLayout_EmergencyBreak(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(10, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have two LineBox fragments
 	// Line 0: "1234567890" (10 chars)
@@ -1432,7 +1445,7 @@ func TestInlineLayout_TextAlignCenterTwoLines(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// We expect 2 lines (LineBoxes).
 	if len(frag.Children) != 2 {
@@ -1482,7 +1495,7 @@ func TestInlineLayout_TextOverflowEllipsis(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(8, 10)).SetIsFixedInlineSize(true).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Should have one LineBox fragment (since wrapping is disabled)
 	if len(frag.Children) != 1 {
@@ -1528,7 +1541,7 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapAnywhere(t *testing.T
 		data: "abcdefghijklmnopqrstuvwxyz",
 	}
 
-	builder := layout.AcquireInlineItemsBuilder(text.NewShaper(0), textNode)
+	builder := layout.AcquireInlineItemsBuilder(testCellShaper{}, textNode)
 	defer layout.ReleaseInlineItemsBuilder(builder)
 
 	minMax := layout.ComputeInlineMinMaxSizes(nil, builder.Build(textNode))
@@ -1552,7 +1565,7 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapBreakWord(t *testing.
 		data: "abcdefghijklmnopqrstuvwxyz",
 	}
 
-	builder := layout.AcquireInlineItemsBuilder(text.NewShaper(0), textNode)
+	builder := layout.AcquireInlineItemsBuilder(testCellShaper{}, textNode)
 	defer layout.ReleaseInlineItemsBuilder(builder)
 
 	minMax := layout.ComputeInlineMinMaxSizes(nil, builder.Build(textNode))

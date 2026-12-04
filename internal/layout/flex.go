@@ -98,7 +98,7 @@ func (a *AnonymousBlock) IsAnonymous() bool {
 
 func (a *AnonymousBlock) ComputeMinMaxSizes(ctx *Context) MinMaxSizes {
 	// BlockAlgorithm's ComputeMinMaxSizes logic for IFC:
-	inlineBuilder := AcquireInlineItemsBuilder(defaultShaper, a)
+	inlineBuilder := AcquireInlineItemsBuilder(ctx.shaper(), a)
 	defer ReleaseInlineItemsBuilder(inlineBuilder)
 	for child := a.FirstLayoutChild(); child != nil; child = a.NextLayoutSibling(child) {
 		inlineBuilder.collect(child)
@@ -115,7 +115,7 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 
 	comp := node.Style()
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	gap := comp.Gap
 
@@ -194,7 +194,7 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	frag, contentSize := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
 	// 2. Check for Auto Scrollbars
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
 	needY := !hasScrollbarY && comp.Scrollbar.Y.UnwrapOr(false) && comp.OverflowY == style.OverflowAuto && contentSize.Height > viewport.Height
@@ -211,7 +211,7 @@ func (a *FlexAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, Size) {
 	comp := node.Style()
 	geom := flexGeometry{direction: comp.FlexDirection}
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	// 1. Resolve Container Main/Cross Sizes
 	var minMax MinMaxSizes
@@ -223,7 +223,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	if !space.IsFixedInlineSize {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedWidth = space.ContainerSpace.Width.roundedPercent(comp.Width.PercentValue())
+			resolvedWidth = space.ContainerSpace.Width.RoundedPercent(comp.Width.PercentValue())
 		case style.KindCells:
 			resolvedWidth = Unit(comp.Width.CellsValue())
 		case style.KindContent:
@@ -244,7 +244,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		switch comp.Height.Kind() {
 		case style.KindPercent:
 			if space.ContainerSpace.Height < InfiniteBlockSize {
-				resolvedHeight = space.ContainerSpace.Height.roundedPercent(comp.Height.PercentValue())
+				resolvedHeight = space.ContainerSpace.Height.RoundedPercent(comp.Height.PercentValue())
 			}
 		case style.KindCells:
 			resolvedHeight = Unit(comp.Height.CellsValue())
@@ -290,7 +290,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 		if basis.Kind() == style.KindCells {
 			baseSize = Unit(basis.CellsValue())
 		} else if basis.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-			baseSize = contentMainSize.roundedPercent(basis.PercentValue())
+			baseSize = contentMainSize.RoundedPercent(basis.PercentValue())
 		} else if basis.Kind() == style.KindContent {
 			if geom.direction == style.FlexRow || geom.direction == style.FlexRowReverse {
 				baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
@@ -303,7 +303,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				if childStyle.Width.Kind() == style.KindCells {
 					baseSize = Unit(childStyle.Width.CellsValue())
 				} else if childStyle.Width.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-					baseSize = contentMainSize.roundedPercent(childStyle.Width.PercentValue())
+					baseSize = contentMainSize.RoundedPercent(childStyle.Width.PercentValue())
 				} else {
 					baseSize = IntrinsicMinMaxSizes(ctx, item.Node).Max
 				}
@@ -311,7 +311,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				if childStyle.Height.Kind() == style.KindCells {
 					baseSize = Unit(childStyle.Height.CellsValue())
 				} else if childStyle.Height.Kind() == style.KindPercent && contentMainSize < InfiniteBlockSize {
-					baseSize = contentMainSize.roundedPercent(childStyle.Height.PercentValue())
+					baseSize = contentMainSize.RoundedPercent(childStyle.Height.PercentValue())
 				} else {
 					probeWidth := contentCrossSizeForItems
 					if comp.AlignItems != style.AlignStretch && childStyle.Width.Kind() == style.KindAuto {

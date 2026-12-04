@@ -185,7 +185,7 @@ func TestBlockLayout_VerticalStacking(t *testing.T) {
 	}).ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 	parent.SetCachedLayout(space, frag)
 
 	// Parent should be 100x6 (stretched to available width)
@@ -235,7 +235,7 @@ func TestBlockLayout_PaddingAndBorder(t *testing.T) {
 	).ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 	parent.SetCachedLayout(space, frag)
 
 	// Total width: stretches to available width (100)
@@ -298,7 +298,7 @@ func TestBlockLayout_VerticalScrollbar(t *testing.T) {
 				firstChild: &mockNode{style: &childStyle},
 			}
 
-			frag := layout.GetAlgorithm(root).Layout(nil, root, space)
+			frag := layout.GetAlgorithm(root).Layout(testCellContext(), root, space)
 			if frag.HasScrollbarY != tc.wantScrollbar {
 				t.Errorf("HasScrollbarY = %t, want %t",
 					frag.HasScrollbarY, tc.wantScrollbar)
@@ -332,7 +332,7 @@ func TestBlockLayout_Margins(t *testing.T) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 	parent.SetCachedLayout(space, frag)
 
 	// Parent width: stretches to available width (100)
@@ -367,7 +367,7 @@ func TestBlockLayout_FixedHeightRespected(t *testing.T) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// Parent height should be exactly 5, despite child wanting 10
 	if frag.Size.Height != 5 {
@@ -390,7 +390,7 @@ func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(200, 200)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(node)
-	frag := algo.Layout(nil, node, space)
+	frag := algo.Layout(testCellContext(), node, space)
 
 	if frag.Size.Width != 80 {
 		t.Errorf("expected width clamped to MaxWidth 80, got %d", frag.Size.Width)
@@ -412,7 +412,7 @@ func TestBlockLayout_MinMaxDimensionsClamped(t *testing.T) {
 		style: &nodeStyle2,
 	}
 
-	frag2 := algo.Layout(nil, node2, space)
+	frag2 := algo.Layout(testCellContext(), node2, space)
 	if frag2.Size.Width != 25 {
 		t.Errorf("expected width clamped to MinWidth 25, got %d", frag2.Size.Width)
 	}
@@ -440,7 +440,7 @@ func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 	algo := layout.GetAlgorithm(parent)
 
 	// First layout should compute intrinsic size.
-	algo.Layout(nil, parent, space)
+	algo.Layout(testCellContext(), parent, space)
 	if !parent.minMaxValid {
 		t.Error("expected intrinsic sizes to be cached after first layout")
 	}
@@ -451,7 +451,7 @@ func TestBlockLayout_IntrinsicSizeCaching(t *testing.T) {
 	space2 := layout.NewConstraintSpaceBuilder(layout.Sz(200, 100)).ToConstraintSpace()
 	algo2 := layout.GetAlgorithm(parent)
 
-	algo2.Layout(nil, parent, space2)
+	algo2.Layout(testCellContext(), parent, space2)
 	if !parent.minMaxValid {
 		t.Error("expected intrinsic sizes to remain valid")
 	}
@@ -478,6 +478,7 @@ func BenchmarkBlockLayout_DeepTree(b *testing.B) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 1000)).ToConstraintSpace()
 
+	ctx := testCellContext()
 	for b.Loop() {
 		// Mark everything dirty to force full re-layout
 		curr := root
@@ -491,7 +492,7 @@ func BenchmarkBlockLayout_DeepTree(b *testing.B) {
 		}
 
 		algo := layout.GetAlgorithm(root)
-		algo.Layout(nil, root, space)
+		algo.Layout(ctx, root, space)
 	}
 }
 
@@ -524,7 +525,7 @@ func TestBlockLayout_PercentageResolution(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(root)
-	frag := algo.Layout(nil, root, space)
+	frag := algo.Layout(testCellContext(), root, space)
 
 	// Root should be 80x24
 	if frag.Size.Width != 80 || frag.Size.Height != 24 {
@@ -567,7 +568,7 @@ func TestBlockLayout_AutoStretch(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(root)
-	frag := algo.Layout(nil, root, space)
+	frag := algo.Layout(testCellContext(), root, space)
 
 	childFrag := frag.Children[0].Fragment
 	if childFrag.Size.Width != 80 {
@@ -597,7 +598,7 @@ func TestBlockLayout_FixedBlockSizePercentage(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(root)
-	frag := algo.Layout(nil, root, space)
+	frag := algo.Layout(testCellContext(), root, space)
 
 	childFrag := frag.Children[0].Fragment
 	if childFrag.Size.Height != 10 {
@@ -629,7 +630,7 @@ func TestBlockLayout_EmptyIFC_MinimumLineHeight(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// The block must be exactly 1 row tall (content only, no border/padding).
 	if frag.Size.Height != 1 {
@@ -666,7 +667,7 @@ func TestBlockLayout_EmptyIFC_WithBorder(t *testing.T) {
 
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(20, 10)).ToConstraintSpace()
 	algo := layout.GetAlgorithm(parent)
-	frag := algo.Layout(nil, parent, space)
+	frag := algo.Layout(testCellContext(), parent, space)
 
 	// border.Top(1) + content(1) + border.Bottom(1) = 3.
 	// Before the fix this was 2 (border.Top + border.Bottom only).
@@ -703,7 +704,7 @@ func TestPercentResolvesAgainstContentBox(t *testing.T) {
 		ContainerSpace:  layout.Sz(100, 100),
 	}
 
-	frag := layout.GetAlgorithm(parent).Layout(nil, parent, space)
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
 
 	// Parent content-box = 20 - 2(border) - 4(padding) = 14. Child = 50% of 14 = 7.
 	if len(frag.Children) == 0 {
@@ -742,7 +743,7 @@ func TestContainerSpaceFlowsToGrandchild(t *testing.T) {
 		ContainerSpace:  layout.Sz(100, 100),
 	}
 
-	rootFrag := layout.GetAlgorithm(root).Layout(nil, root, space)
+	rootFrag := layout.GetAlgorithm(root).Layout(testCellContext(), root, space)
 
 	if len(rootFrag.Children) == 0 {
 		t.Fatal("root has no children")
@@ -784,7 +785,7 @@ func TestBlockChildUsesContainerSpace(t *testing.T) {
 		ContainerSpace:  layout.Sz(100, 100),
 	}
 
-	frag := layout.GetAlgorithm(parent).Layout(nil, parent, space)
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
 
 	if len(frag.Children) == 0 {
 		t.Fatal("expected child fragment")
@@ -832,6 +833,7 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 		IsFixedInlineSize: true,
 	}
 
+	ctx := testCellContext()
 	for b.Loop() {
 		root.cachedFragment = nil
 		// Invalidate children caches too.
@@ -840,6 +842,6 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 			mn.cachedFragment = nil
 			n = mn.nextSibling
 		}
-		_ = layout.GetAlgorithm(root).Layout(nil, root, space)
+		_ = layout.GetAlgorithm(root).Layout(ctx, root, space)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -92,7 +93,7 @@ func TestFlexColumnGrowingHeightWithWrappingChildren(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(container)
-	frag := algo.Layout(nil, container, space)
+	frag := algo.Layout(tui.NewLayoutContext(), container, space)
 
 	// Each item should have height > 1.
 	for i, childLink := range frag.Children {

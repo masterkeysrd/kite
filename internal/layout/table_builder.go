@@ -53,7 +53,7 @@ func AcquireTableFragmentBuilder(node Node, space ConstraintSpace) *TableFragmen
 
 	b := tableBuilderPool.Get().(*TableFragmentBuilder)
 	b.node = node
-	b.overlap = DefaultTUIMetrics().BorderOverlap
+	b.overlap = 0
 	b.space = space
 	b.boxBuilder = AcquireBoxFragmentBuilder(node, space)
 
@@ -232,7 +232,7 @@ func effectiveCellMinMax(ctx *Context, cell Node) MinMaxSizes {
 	}
 
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
-	decor := ctx.metrics().decorations(cell, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(cell, hasScrollbarX, hasScrollbarY)
 	chromeWidth := decor.Insets.Left + decor.Insets.Right
 
 	if comp.MinWidth.Kind() == style.KindCells {

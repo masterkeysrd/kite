@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -20,7 +19,7 @@ func buildBenchTree(n int, rootStyle *style.Computed) *layout.Fragment {
 			Fragment: &layout.Fragment{
 				Size: layout.Sz(1, 1),
 				Node: &mockNode{s: childStyle},
-				Text: []text.Cluster{{Bytes: []byte("x"), CellWidth: 1}},
+				Text: []layout.ShapedCluster{{Bytes: []byte("x"), Advance: 1}},
 			},
 		}
 	}
@@ -44,7 +43,7 @@ func buildDeepBenchTree(depth, nLeaves int, wrapStyle, leafStyle *style.Computed
 			Fragment: &layout.Fragment{
 				Size: layout.Sz(1, 1),
 				Node: &mockNode{s: leafStyle},
-				Text: []text.Cluster{{Bytes: []byte("x"), CellWidth: 1}},
+				Text: []layout.ShapedCluster{{Bytes: []byte("x"), Advance: 1}},
 			},
 		}
 	}

@@ -1,6 +1,11 @@
 package text
 
-import "container/list"
+import (
+	"container/list"
+	"sync"
+
+	"github.com/masterkeysrd/kite/internal/layout"
+)
 
 const defaultBudgetBytes = 256 * 1024 // 256 KiB
 
@@ -13,7 +18,7 @@ type cacheKey struct {
 // cacheEntry holds the cached clusters for one (text, fontSubsetID) pair.
 type cacheEntry struct {
 	key      cacheKey
-	clusters []Cluster
+	clusters []layout.ShapedCluster
 	cost     int // estimated byte cost toward the budget
 }
 
@@ -21,8 +26,9 @@ type cacheEntry struct {
 // (text, fontSubsetID) under a configurable byte-budget LRU policy.
 // fontSubsetID is always 0 in kitex v2 (single font subset).
 //
-// Shaper is not safe for concurrent use.
+// Cached cluster slices are immutable and can be shared across layout passes.
 type Shaper struct {
+	mu          sync.Mutex
 	budgetBytes int
 	usedBytes   int
 	index       map[cacheKey]*list.Element // key → list element
@@ -43,9 +49,16 @@ func NewShaper(budgetBytes int) *Shaper {
 }
 
 // Shape returns the grapheme clusters for text, using fontSubsetID 0.
-// The same []Cluster pointer is returned on every cache hit.
-func (s *Shaper) Shape(text string) []Cluster {
+// The same []layout.ShapedCluster pointer is returned on every cache hit.
+func (s *Shaper) Shape(text string) []layout.ShapedCluster {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.shapeWith(text, 0)
+}
+
+// ShapeRun adapts terminal cells to the layout run contract without copying clusters.
+func (s *Shaper) ShapeRun(text string, _ layout.Node) layout.ShapedRun {
+	return layout.ShapedRun{Clusters: s.Shape(text), Ascent: 1, LineHeight: 1}
 }
 
 // MeasureRun returns the total display cell width of text, reusing the
@@ -53,12 +66,12 @@ func (s *Shaper) Shape(text string) []Cluster {
 func (s *Shaper) MeasureRun(text string) int {
 	total := 0
 	for _, c := range s.Shape(text) {
-		total += c.CellWidth
+		total += int(c.Advance)
 	}
 	return total
 }
 
-func (s *Shaper) shapeWith(text string, fontSubsetID int) []Cluster {
+func (s *Shaper) shapeWith(text string, fontSubsetID int) []layout.ShapedCluster {
 	key := cacheKey{text: text, fontSubsetID: fontSubsetID}
 	if elem, ok := s.index[key]; ok {
 		s.lru.MoveToFront(elem)
@@ -90,11 +103,9 @@ func (s *Shaper) shapeWith(text string, fontSubsetID int) []Cluster {
 }
 
 // entryCost estimates the byte budget consumed by a single cache entry.
-//
-//   - Key: len(text) bytes for the string content.
-//   - Value: each Cluster is 3 fields; on 64-bit systems a Cluster struct is
-//     approximately 40 bytes ([]byte header = 24 B, int = 8 B, BreakClass
-//     (int) = 8 B).
-func entryCost(text string, clusters []Cluster) int {
-	return len(text) + len(clusters)*40
+// Each cluster occupies 32 bytes on a 64-bit host.
+func entryCost(text string, clusters []layout.ShapedCluster) int {
+	return len(text) + len(clusters)*32
 }
+
+var _ layout.TextShaper = (*Shaper)(nil)

@@ -4,6 +4,7 @@ import "github.com/masterkeysrd/kite/trace"
 
 // Context carries state and utilities through the layout tree.
 type Context struct {
+	Shaper       TextShaper
 	Metrics      *LayoutMetrics
 	Tracer       *trace.Tracer
 	InlineBuffer []Node
@@ -18,6 +19,7 @@ func (c *Context) Begin(name string) func() {
 }
 
 type LayoutMetrics struct {
+	shaper                           TextShaper
 	ScrollbarWidth, ScrollbarHeight  Unit
 	DefaultLineHeight, ListMarkerGap Unit
 	CollapseCellBorders              bool
@@ -25,18 +27,16 @@ type LayoutMetrics struct {
 	CaretWidth                       Unit
 }
 
-func DefaultTUIMetrics() LayoutMetrics {
-	return LayoutMetrics{
-		ScrollbarWidth: 1, ScrollbarHeight: 1,
-		DefaultLineHeight: 1, ListMarkerGap: 1, CaretWidth: 1,
-		CollapseCellBorders: true, BorderOverlap: 1,
-	}
-}
 func (c *Context) metrics() LayoutMetrics {
-	if c == nil || c.Metrics == nil {
-		return DefaultTUIMetrics()
+	var m LayoutMetrics
+	if c == nil {
+		return m
 	}
-	return *c.Metrics
+	if c.Metrics != nil {
+		m = *c.Metrics
+	}
+	m.shaper = c.Shaper
+	return m
 }
 func (m LayoutMetrics) overlap() Unit {
 	if !m.CollapseCellBorders {

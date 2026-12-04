@@ -119,7 +119,7 @@ func ResolveTrackSizes(templates []style.GridTrackSize, available Unit, gap Unit
 			resolved[i] = Unit(t.CellsValue())
 		case style.KindPercent:
 			if available < InfiniteBlockSize {
-				resolved[i] = contentAvailable.percent(t.PercentValue())
+				resolved[i] = contentAvailable.Percent(t.PercentValue())
 			} else {
 				resolved[i] = 0
 			}

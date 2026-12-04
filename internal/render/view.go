@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/event"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -393,6 +394,9 @@ func (v *RenderView) SetLogicalNode(n dom.Node) { v.logicalNode = n }
 
 // LayoutSubtree lays out a render subtree with the given constraint space.
 func LayoutSubtree(ctx *layout.Context, root Object, space layout.ConstraintSpace) *layout.Fragment {
+	if ctx == nil {
+		ctx = tui.NewLayoutContext()
+	}
 	algo := layout.GetAlgorithm(root)
 	frag := algo.Layout(ctx, root, space)
 	propagateOffsets(frag)

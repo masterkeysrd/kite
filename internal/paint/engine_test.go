@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -147,7 +146,7 @@ func TestPaint_InheritedStyle(t *testing.T) {
 // -----------------------------------------------------------------------------
 
 // makeTextFrag creates a simple fragment with a text cluster at the given
-// size/offset. The text cluster has CellWidth == len(content) to keep things
+// size/offset. The text cluster has Advance == len(content) to keep things
 // simple for testing. The node carries the given computed style.
 func makeBoxFrag(size layout.Size, s *style.Computed, children ...layout.FragmentLink) *layout.Fragment {
 	return &layout.Fragment{
@@ -158,10 +157,10 @@ func makeBoxFrag(size layout.Size, s *style.Computed, children ...layout.Fragmen
 }
 
 func makeTextFrag(content string, s *style.Computed) *layout.Fragment {
-	var clusters []text.Cluster
+	var clusters []layout.ShapedCluster
 	for i, r := range content {
 		_ = i
-		clusters = append(clusters, text.Cluster{Bytes: []byte(string(r)), CellWidth: 1})
+		clusters = append(clusters, layout.ShapedCluster{Bytes: []byte(string(r)), Advance: 1})
 	}
 	return &layout.Fragment{
 		Size: layout.Sz(layout.Unit(len(content)), 1),

@@ -51,7 +51,7 @@ func tableTextCell(label string, colSpan, rowSpan int, cellStyle *style.Computed
 
 func layoutTestTable(table layout.Node) *layout.Fragment {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
-	return (&layout.TableAlgorithm{}).Layout(nil, table, space)
+	return (&layout.TableAlgorithm{}).Layout(testCellContext(), table, space)
 }
 
 func TestTableLayout_UniformGrid(t *testing.T) {
@@ -382,7 +382,7 @@ func TestTableLayout_ShrinkableTD_OverflowHiddenEllipsis(t *testing.T) {
 			if tc.tableWidth.Kind() == style.KindPercent {
 				narrowSpace = layout.BuildChildSpace(table, layout.Sz(20, 10), layout.Sz(20, 10), narrowSpace)
 			}
-			frag := (&layout.TableAlgorithm{}).Layout(nil, table, narrowSpace)
+			frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, narrowSpace)
 
 			if frag.Size.Width != 20 {
 				t.Fatalf("expected narrow table width 20, got %d", frag.Size.Width)
@@ -440,7 +440,7 @@ func TestTableLayout_ShrinkableTD_MinWidthPolicy(t *testing.T) {
 			SetContainerSpace(layout.Sz(15, 10)).
 			SetIsFixedInlineSize(true).
 			ToConstraintSpace()
-		frag := (&layout.TableAlgorithm{}).Layout(nil, table, space)
+		frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, space)
 
 		if frag.Size.Width != 15 {
 			t.Fatalf("expected table width 15, got %d", frag.Size.Width)
@@ -484,7 +484,7 @@ func TestTableLayout_ShrinkableTD_MinWidthPolicy(t *testing.T) {
 			SetContainerSpace(layout.Sz(12, 10)).
 			SetIsFixedInlineSize(true).
 			ToConstraintSpace()
-		frag := (&layout.TableAlgorithm{}).Layout(nil, table, space)
+		frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, space)
 
 		// Minimum table width is 8 + 10 = 18.
 		if frag.Size.Width != 18 {
@@ -547,7 +547,7 @@ func TestTableLayout_ShrinkableTD_BordersAndPadding(t *testing.T) {
 		SetContainerSpace(layout.Sz(20, 10)).
 		SetIsFixedInlineSize(true).
 		ToConstraintSpace()
-	frag := (&layout.TableAlgorithm{}).Layout(nil, table, space)
+	frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, space)
 
 	if frag.Size.Width != 20 {
 		t.Fatalf("expected table width 20, got %d", frag.Size.Width)
@@ -621,7 +621,7 @@ func TestTableLayout_ShrinkableTD_ColSpan(t *testing.T) {
 		SetContainerSpace(layout.Sz(20, 10)).
 		SetIsFixedInlineSize(true).
 		ToConstraintSpace()
-	frag := (&layout.TableAlgorithm{}).Layout(nil, table, space)
+	frag := (&layout.TableAlgorithm{}).Layout(testCellContext(), table, space)
 
 	if frag.Size.Width != 20 {
 		t.Fatalf("expected table width 20, got %d", frag.Size.Width)
@@ -1047,7 +1047,7 @@ func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testin
 	algo := &layout.TableAlgorithm{}
 
 	// Initial layout caches THead at the wider column widths (including "▲ Degraded").
-	algo.Layout(nil, table, space)
+	algo.Layout(testCellContext(), table, space)
 
 	// Remove Worker from TBody while leaving THead clean, then re-layout.
 	gateway.nextSibling = cache
@@ -1056,7 +1056,7 @@ func TestTableLayout_SectionRealignsWhenSiblingSectionChangesColWidths(t *testin
 	table.dirty = true
 	table.cachedFragment = nil
 
-	frag := algo.Layout(nil, table, space)
+	frag := algo.Layout(testCellContext(), table, space)
 
 	headerCells := frag.Children[0].Fragment.Children[0].Fragment.Children
 	bodyRows := frag.Children[1].Fragment.Children
@@ -1111,7 +1111,7 @@ func TestTableLayout_RowSpan_MultiSectionIsolation_CachedTHead(t *testing.T) {
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
 
 	algo := &layout.TableAlgorithm{}
-	frag1 := algo.Layout(nil, table, space)
+	frag1 := algo.Layout(testCellContext(), table, space)
 	if frag1.Size.Height != 5 {
 		t.Fatalf("frame 1 expected table height 5, got %d", frag1.Size.Height)
 	}
@@ -1134,7 +1134,7 @@ func TestTableLayout_RowSpan_MultiSectionIsolation_CachedTHead(t *testing.T) {
 	table.cachedFragment = nil
 	table.minMaxValid = false
 
-	frag2 := algo.Layout(nil, table, space)
+	frag2 := algo.Layout(testCellContext(), table, space)
 	if frag2.Size.Height != 6 {
 		t.Fatalf("frame 2 expected table height 6, got %d", frag2.Size.Height)
 	}
@@ -1374,7 +1374,7 @@ func benchmarkTableRows(
 		table.cachedFragment = nil
 
 		algo := layout.GetAlgorithm(table)
-		_ = algo.Layout(nil, table, space)
+		_ = algo.Layout(testCellContext(), table, space)
 	}
 }
 
@@ -1507,8 +1507,9 @@ func BenchmarkTableLayoutRowSpan(b *testing.B) {
 		table.cachedFragment = nil
 	}
 
+	ctx := testCellContext()
 	for b.Loop() {
 		reset()
-		_ = algo.Layout(nil, table, space)
+		_ = algo.Layout(ctx, table, space)
 	}
 }

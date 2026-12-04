@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -47,7 +48,7 @@ func TestFlexRowInlineChildrenDoNotGroup(t *testing.T) {
 		ToConstraintSpace()
 
 	algo := layout.GetAlgorithm(container)
-	frag := algo.Layout(nil, container, space)
+	frag := algo.Layout(tui.NewLayoutContext(), container, space)
 
 	// Check that the container has exactly 2 direct children, not 1 AnonymousBlock.
 	if len(frag.Children) != 2 {

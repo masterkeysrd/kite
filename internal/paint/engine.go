@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/dom"
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -222,14 +221,15 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 
 		currentX := origin.X
 		for _, cluster := range frag.Text {
-			if cluster.BreakClass == text.BreakMandatory {
+			if cluster.BreakClass == layout.BreakMandatory {
 				continue
 			}
 			// Use unsafe to avoid allocation for string conversion.
+			cellWidth := int(cluster.Advance)
 			content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
 			if content == "\t" {
 				// Expand tab into space cells of width 1.
-				for w := 0; w < cluster.CellWidth; w++ {
+				for w := range cellWidth {
 					p.setCell(currentX+w, origin.Y, Cell{
 						Cell: backend.Cell{
 							Content: " ",
@@ -244,14 +244,14 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 				p.setCell(currentX, origin.Y, Cell{
 					Cell: backend.Cell{
 						Content: content,
-						Width:   cluster.CellWidth,
+						Width:   cellWidth,
 						Fg:      fg,
 						Bg:      textBg,
 						Style:   attrs,
 					},
 				})
 			}
-			currentX += cluster.CellWidth
+			currentX += cellWidth
 		}
 	}
 

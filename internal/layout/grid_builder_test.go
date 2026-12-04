@@ -1,7 +1,7 @@
 package layout_test
 
 import (
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -51,7 +51,7 @@ func TestResolveTrackSizes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := layout.ResolveTrackSizes(tt.templates, tt.available, tt.gap)
-			if !reflect.DeepEqual(got, tt.want) {
+			if !slices.Equal(got, tt.want) {
 				t.Errorf("ResolveTrackSizes() = %v, want %v", got, tt.want)
 			}
 		})

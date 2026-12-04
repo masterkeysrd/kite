@@ -4,7 +4,6 @@ import (
 	"math"
 	"slices"
 
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -18,7 +17,7 @@ const InfiniteBlockSize Unit = math.MaxInt32 / 4
 // Once created, a Fragment's fields must never be modified. This immutability
 // allows fragments to be cached and reused across layout passes.
 type Fragment struct {
-	metrics *LayoutMetrics
+	Metrics LayoutMetrics
 	// Size is the computed physical dimensions of this fragment in layout quanta.
 	Size Size
 
@@ -29,7 +28,7 @@ type Fragment struct {
 	Children []FragmentLink
 
 	// Text contains the shaped clusters if this fragment represents a text run.
-	Text []text.Cluster
+	Text []ShapedCluster
 
 	// ParentNode is the containing inline element for text fragments (for style inheritance).
 	ParentNode Node
@@ -116,10 +115,7 @@ type ResolvedDecorations struct {
 
 // ResolveDecorations computes the decoration sizes for a node based on its style
 // and whether scrollbars have been requested/forced by the layout algorithm.
-func ResolveDecorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
-	return DefaultTUIMetrics().decorations(node, scrollX, scrollY)
-}
-func (m LayoutMetrics) decorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
+func (m LayoutMetrics) ResolveDecorations(node Node, scrollX, scrollY bool) ResolvedDecorations {
 	s := node.Style()
 	bw := edges(s.Border.Widths())
 	p := edges(s.Padding)
@@ -446,7 +442,7 @@ func MaxScroll(frag *Fragment) (x, y Unit) {
 		return 0, 0
 	}
 
-	decor := frag.layoutMetrics().decorations(frag.Node, frag.HasScrollbarX, frag.HasScrollbarY)
+	decor := frag.layoutMetrics().ResolveDecorations(frag.Node, frag.HasScrollbarX, frag.HasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
 	// Content extent (union of child fragments).
@@ -483,23 +479,19 @@ func MaxScroll(frag *Fragment) (x, y Unit) {
 }
 
 func (f *Fragment) layoutMetrics() LayoutMetrics {
-	if f.metrics == nil {
-		return DefaultTUIMetrics()
-	}
-	return *f.metrics
+	return f.Metrics
 }
+
 func (c *Context) cachedLayout(node Node, space ConstraintSpace) *Fragment {
 	frag := node.CachedLayout(space)
-	if frag != nil && frag.layoutMetrics() == c.metrics() {
+	if frag != nil && frag.Metrics == c.metrics() {
 		return frag
 	}
 	return nil
 }
+
 func (c *Context) storeLayout(node Node, space ConstraintSpace, frag *Fragment) {
-	if c != nil && c.Metrics != nil {
-		metrics := *c.Metrics
-		frag.metrics = &metrics
-	}
+	frag.Metrics = c.metrics()
 	node.SetCachedLayout(space, frag)
 }
 

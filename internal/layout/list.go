@@ -3,7 +3,6 @@ package layout
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/masterkeysrd/kite/style"
 )
@@ -44,7 +43,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	} else {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedInlineSize = space.ContainerSpace.Width.percent(comp.Width.PercentValue())
+			resolvedInlineSize = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
 		case style.KindCells:
 			resolvedInlineSize = Unit(comp.Width.CellsValue())
 		case style.KindAuto:
@@ -69,13 +68,14 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	var markerWidth Unit
 	if markerText != "" {
 		// Use shaper to create marker fragment
-		shaped := defaultShaper.Shape(markerText)
+		run, width := shapeMarker(ctx, node, markerText)
+		_, height := runMetrics(run)
 		markerFrag = &Fragment{
 			Size: Size{
-				Width:  markerColumnWidth(markerText, ctx.metrics().ListMarkerGap),
-				Height: ctx.metrics().DefaultLineHeight,
+				Width:  width,
+				Height: height,
 			},
-			Text:       shaped,
+			Text:       run.Clusters,
 			ParentNode: node,
 		}
 		markerWidth = markerFrag.Size.Width
@@ -107,7 +107,7 @@ func (a *ListAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 			return
 		}
 		if inlineBuilder == nil {
-			inlineBuilder = AcquireInlineItemsBuilder(defaultShaper, node)
+			inlineBuilder = AcquireInlineItemsBuilder(ctx.shaper(), node)
 		}
 		inlineBuilder.Reset()
 		for _, child := range bufferedInlines {
@@ -205,7 +205,7 @@ func (a *ListAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	markerText := a.getMarkerText(node)
 	var markerWidth Unit
 	if markerText != "" {
-		markerWidth = markerColumnWidth(markerText, ctx.metrics().ListMarkerGap)
+		_, markerWidth = shapeMarker(ctx, node, markerText)
 	}
 
 	sizes := MinMaxSizes{Min: markerWidth, Max: markerWidth}
@@ -281,7 +281,11 @@ func (a *ListAlgorithm) computeOrdinal(node Node) int {
 	return ordinal
 }
 
-func markerColumnWidth(marker string, gap Unit) Unit {
-	glyphs := strings.TrimSuffix(marker, " ")
-	return Unit(defaultShaper.MeasureRun(glyphs)) + gap
+func shapeMarker(ctx *Context, node Node, marker string) (ShapedRun, Unit) {
+	run := shapeNode(ctx.shaper(), marker, node)
+	glyphs := run.Clusters
+	if n := len(glyphs); n > 0 && string(glyphs[n-1].Bytes) == " " {
+		glyphs = glyphs[:n-1]
+	}
+	return run, runWidth(glyphs) + ctx.metrics().ListMarkerGap
 }

@@ -6,7 +6,6 @@ import (
 
 	"github.com/masterkeysrd/kite/backend"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -34,7 +33,7 @@ func BenchmarkPaint_All(b *testing.B) {
 		child := &layout.Fragment{
 			Size: layout.Sz(20, 1),
 			Node: &mockNode{s: s},
-			Text: []text.Cluster{{Bytes: []byte("hello world"), CellWidth: 11}},
+			Text: []layout.ShapedCluster{{Bytes: []byte("hello world"), Advance: 11}},
 		}
 
 		root.Children = append(root.Children, layout.FragmentLink{

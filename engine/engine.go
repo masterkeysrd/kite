@@ -26,6 +26,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/paint"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
+	"github.com/masterkeysrd/kite/internal/tui"
 	kitelog "github.com/masterkeysrd/kite/log"
 	"github.com/masterkeysrd/kite/promise"
 	"github.com/masterkeysrd/kite/style"
@@ -1175,9 +1176,9 @@ func (e *Engine) InsertAbove(node dom.Node) {
 		SetIsFixedBlockSize(false).
 		ToConstraintSpace()
 
-	var layoutCtx layout.Context
+	layoutCtx := tui.NewLayoutContext()
 	layoutCtx.Tracer = e.Tracer()
-	frag := render.LayoutSubtree(&layoutCtx, ro, space)
+	frag := render.LayoutSubtree(layoutCtx, ro, space)
 
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
 		height := int(frag.Size.Height)

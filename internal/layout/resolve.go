@@ -40,7 +40,7 @@ func BuildChildSpace(child Node, containerSpace Size, containingSpace Size, pare
 		// content area — not its border-box. Using the border-box would cause
 		// width:100% children to overflow past the parent's border/padding.
 		space.IsFixedInlineSize = true
-		space.AvailableSize.Width = containerSpace.Width.percent(childStyle.Width.PercentValue())
+		space.AvailableSize.Width = containerSpace.Width.Percent(childStyle.Width.PercentValue())
 	case style.KindAuto:
 		// Tables shrink-wrap; all other block-level elements stretch to fill.
 		if childStyle.Display != style.DisplayTable {
@@ -62,7 +62,7 @@ func BuildChildSpace(child Node, containerSpace Size, containingSpace Size, pare
 		// as percentage widths. Only defined when the parent has a fixed block size.
 		if parentSpace.IsFixedBlockSize {
 			space.IsFixedBlockSize = true
-			space.AvailableSize.Height = containerSpace.Height.percent(childStyle.Height.PercentValue())
+			space.AvailableSize.Height = containerSpace.Height.Percent(childStyle.Height.PercentValue())
 		}
 	}
 
@@ -84,14 +84,14 @@ func ClampWidth(node Node, width Unit, parentSpace ConstraintSpace) Unit {
 		width = max(width, Unit(comp.MinWidth.CellsValue()))
 	} else if comp.MinWidth.Kind() == style.KindPercent {
 		ref := parentSpace.ContainerSpace.Width
-		width = max(width, ref.roundedPercent(comp.MinWidth.PercentValue()))
+		width = max(width, ref.RoundedPercent(comp.MinWidth.PercentValue()))
 	}
 	// Clamp MaxWidth
 	if comp.MaxWidth.Kind() == style.KindCells {
 		width = min(width, Unit(comp.MaxWidth.CellsValue()))
 	} else if comp.MaxWidth.Kind() == style.KindPercent {
 		ref := parentSpace.ContainerSpace.Width
-		width = min(width, ref.roundedPercent(comp.MaxWidth.PercentValue()))
+		width = min(width, ref.RoundedPercent(comp.MaxWidth.PercentValue()))
 	}
 	return width
 }
@@ -107,14 +107,14 @@ func ClampHeight(node Node, height Unit, parentSpace ConstraintSpace) Unit {
 		height = max(height, Unit(comp.MinHeight.CellsValue()))
 	} else if comp.MinHeight.Kind() == style.KindPercent && parentSpace.ContainerSpace.Height < InfiniteBlockSize {
 		ref := parentSpace.ContainerSpace.Height
-		height = max(height, ref.roundedPercent(comp.MinHeight.PercentValue()))
+		height = max(height, ref.RoundedPercent(comp.MinHeight.PercentValue()))
 	}
 	// Clamp MaxHeight
 	if comp.MaxHeight.Kind() == style.KindCells {
 		height = min(height, Unit(comp.MaxHeight.CellsValue()))
 	} else if comp.MaxHeight.Kind() == style.KindPercent && parentSpace.ContainerSpace.Height < InfiniteBlockSize {
 		ref := parentSpace.ContainerSpace.Height
-		height = min(height, ref.roundedPercent(comp.MaxHeight.PercentValue()))
+		height = min(height, ref.RoundedPercent(comp.MaxHeight.PercentValue()))
 	}
 	return height
 }

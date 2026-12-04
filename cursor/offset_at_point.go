@@ -2,7 +2,6 @@ package cursor
 
 import (
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -97,7 +96,7 @@ func resolveXOffset(lineBox *layout.Fragment, targetX layout.Unit) int {
 	if len(lineBox.Text) > 0 {
 		var x layout.Unit
 		for _, c := range lineBox.Text {
-			if c.BreakClass == text.BreakMandatory {
+			if c.BreakClass == layout.BreakMandatory {
 				return bytesSeen
 			}
 			if x >= targetX {
@@ -128,7 +127,7 @@ func resolveXOffset(lineBox *layout.Fragment, targetX layout.Unit) int {
 				// logical position is on this line, but its visual position
 				// is effectively "after" the line. Offset-wise, the byte
 				// after \n belongs to the next line.
-				if c.BreakClass == text.BreakMandatory {
+				if c.BreakClass == layout.BreakMandatory {
 					return bytesSeen
 				}
 

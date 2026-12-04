@@ -4,7 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/layout/text"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/tui/text"
 )
 
 // BenchmarkShape_1kASCII measures the cost of shaping 1 000 ASCII characters
@@ -72,5 +73,15 @@ func BenchmarkMeasureRun_LongLatinParagraph(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		_ = s.MeasureRun(paragraph)
+	}
+}
+
+func BenchmarkCachedCellRun(b *testing.B) {
+	var shaper layout.TextShaper = text.NewShaper(0)
+	const label = "Search"
+	shaper.ShapeRun(label, nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		shaper.ShapeRun(label, nil)
 	}
 }

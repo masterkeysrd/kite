@@ -4,11 +4,20 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/geom"
+
 	"github.com/masterkeysrd/kite/style"
 )
 
 // Unit measures layout quanta, distinct from public terminal-cell coordinates.
 type Unit int32
+
+func (u Unit) Percent(value float32) Unit {
+	return Unit(float64(u) * float64(value) / 100)
+}
+
+func (u Unit) RoundedPercent(value float32) Unit {
+	return Unit(float64(u)*float64(value)/100 + 0.5)
+}
 
 // Point, Size, Rect, and Edges specialize geom's shared geometry for Unit.
 // Aliasing RectOf[Unit] makes mixing quanta and cells a compile-time error
@@ -59,14 +68,4 @@ func InfiniteRect() Rect {
 		Origin: Pt(-inf, -inf),
 		Size:   Sz(2*inf, 2*inf),
 	}
-}
-
-// percent truncates a percentage of u to whole quanta.
-func (u Unit) percent(value float32) Unit {
-	return Unit(float64(u) * float64(value) / 100)
-}
-
-// roundedPercent rounds a nonnegative percentage extent to the nearest quantum.
-func (u Unit) roundedPercent(value float32) Unit {
-	return Unit(float64(u)*float64(value)/100 + 0.5)
 }

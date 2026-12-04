@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/paint"
 	"github.com/masterkeysrd/kite/internal/render"
+	"github.com/masterkeysrd/kite/internal/tui"
 	kitelog "github.com/masterkeysrd/kite/log"
 )
 
@@ -23,7 +24,7 @@ type Pipeline interface {
 // StandardPipeline is the default implementation of the Kite rendering pipeline.
 type StandardPipeline struct {
 	styleStack []render.Object
-	layoutCtx  layout.Context
+	layoutCtx  *layout.Context
 }
 
 func (p *StandardPipeline) Sync(e *Engine) {
@@ -143,7 +144,10 @@ func (p *StandardPipeline) Layout(e *Engine) bool {
 	if anyOverlayDirty || rootFlags&(render.DirtyLayout|render.ChildNeedsLayout) != 0 {
 		layoutRan = true
 		viewport := root.ViewportSize()
-		ctx := &p.layoutCtx
+		if p.layoutCtx == nil {
+			p.layoutCtx = tui.NewLayoutContext()
+		}
+		ctx := p.layoutCtx
 		ctx.Tracer = e.Tracer()
 		render.LayoutPhase(ctx, root, viewport)
 

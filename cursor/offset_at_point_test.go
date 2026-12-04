@@ -3,7 +3,7 @@ package cursor
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/layout/text"
+	"github.com/masterkeysrd/kite/internal/layout"
 )
 
 // TestByteOffsetAtPoint_NilRoot verifies that a nil root returns 0.
@@ -48,11 +48,11 @@ func TestByteOffsetAtPoint_SingleLine_ASCII(t *testing.T) {
 // TestByteOffsetAtPoint_TwoLines_HardBreak verifies point mapping for two lines
 // split by a mandatory newline.
 func TestByteOffsetAtPoint_TwoLines_HardBreak(t *testing.T) {
-	// Line 0: "hi\n"  → 3 bytes. The "\n" cluster has CellWidth 0 and BreakMandatory.
-	line0Clusters := []text.Cluster{
-		{Bytes: []byte{'h'}, CellWidth: 1},
-		{Bytes: []byte{'i'}, CellWidth: 1},
-		{Bytes: []byte{'\n'}, CellWidth: 0, BreakClass: text.BreakMandatory},
+	// Line 0: "hi\n"  → 3 bytes. The "\n" cluster has Advance 0 and BreakMandatory.
+	line0Clusters := []layout.ShapedCluster{
+		{Bytes: []byte{'h'}, Advance: 1},
+		{Bytes: []byte{'i'}, Advance: 1},
+		{Bytes: []byte{'\n'}, Advance: 0, BreakClass: layout.BreakMandatory},
 	}
 	// Line 1: "go" → 2 bytes, 2 cells.
 	line1Clusters := shapedASCII("go")

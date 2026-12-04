@@ -3,7 +3,8 @@ package text_test
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/layout/text"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/tui/text"
 )
 
 // ---------------------------------------------------------------------------
@@ -24,8 +25,8 @@ func TestShape_ASCII_OneClusterPerByte(t *testing.T) {
 		if c.Bytes[0] != input[i] {
 			t.Errorf("cluster[%d]: byte = %q, want %q", i, c.Bytes[0], input[i])
 		}
-		if c.CellWidth != 1 {
-			t.Errorf("cluster[%d]: width = %d, want 1", i, c.CellWidth)
+		if c.Advance != 1 {
+			t.Errorf("cluster[%d]: width = %d, want 1", i, c.Advance)
 		}
 	}
 }
@@ -43,10 +44,10 @@ func TestShape_CJK_TwoCellsEach(t *testing.T) {
 		t.Fatalf("got %d clusters for %q, want 2", len(clusters), input)
 	}
 	for i, c := range clusters {
-		if c.CellWidth != 2 {
-			t.Errorf("cluster[%d]: width = %d, want 2", i, c.CellWidth)
+		if c.Advance != 2 {
+			t.Errorf("cluster[%d]: width = %d, want 2", i, c.Advance)
 		}
-		if c.BreakClass != text.BreakAnywhere {
+		if c.BreakClass != layout.BreakAnywhere {
 			t.Errorf("cluster[%d]: BreakClass = %v, want BreakAnywhere", i, c.BreakClass)
 		}
 	}
@@ -65,11 +66,11 @@ func TestShape_Emoji_ZWJSequence_OneCluster(t *testing.T) {
 	if len(clusters) != 1 {
 		t.Fatalf("ZWJ sequence shaped into %d clusters, want 1", len(clusters))
 	}
-	if clusters[0].CellWidth < 1 {
-		t.Errorf("cluster width = %d, want >= 1", clusters[0].CellWidth)
+	if clusters[0].Advance < 1 {
+		t.Errorf("cluster width = %d, want >= 1", clusters[0].Advance)
 	}
 	// First rune U+1F468 (Man) is in the emoji range → BreakAnywhere.
-	if clusters[0].BreakClass != text.BreakAnywhere {
+	if clusters[0].BreakClass != layout.BreakAnywhere {
 		t.Errorf("BreakClass = %v, want BreakAnywhere", clusters[0].BreakClass)
 	}
 	// Bytes must reference the source string (same length, no allocation).
@@ -90,8 +91,8 @@ func TestShape_CombiningMark_ZeroWidth(t *testing.T) {
 	if len(clusters) != 1 {
 		t.Fatalf("\"e\\u0301\" shaped into %d clusters, want 1", len(clusters))
 	}
-	if clusters[0].CellWidth != 1 {
-		t.Errorf("\"e\\u0301\" width = %d, want 1", clusters[0].CellWidth)
+	if clusters[0].Advance != 1 {
+		t.Errorf("\"e\\u0301\" width = %d, want 1", clusters[0].Advance)
 	}
 
 	// A standalone combining grave accent (U+0300) at the start of a string
@@ -101,8 +102,8 @@ func TestShape_CombiningMark_ZeroWidth(t *testing.T) {
 	if len(single) != 1 {
 		t.Fatalf("standalone combining mark shaped into %d clusters, want 1", len(single))
 	}
-	if single[0].CellWidth != 0 {
-		t.Errorf("standalone combining mark width = %d, want 0", single[0].CellWidth)
+	if single[0].Advance != 0 {
+		t.Errorf("standalone combining mark width = %d, want 0", single[0].Advance)
 	}
 }
 
@@ -129,7 +130,7 @@ func TestBreakClass_NewlineMandatory(t *testing.T) {
 			if len(clusters) == 0 {
 				t.Fatal("got 0 clusters, want >= 1")
 			}
-			if clusters[0].BreakClass != text.BreakMandatory {
+			if clusters[0].BreakClass != layout.BreakMandatory {
 				t.Errorf("BreakClass = %v, want BreakMandatory", clusters[0].BreakClass)
 			}
 		})
@@ -145,7 +146,7 @@ func TestBreakClass_SoftHyphenSoft(t *testing.T) {
 	if len(clusters) != 1 {
 		t.Fatalf("got %d clusters, want 1", len(clusters))
 	}
-	if clusters[0].BreakClass != text.BreakSoft {
+	if clusters[0].BreakClass != layout.BreakSoft {
 		t.Errorf("BreakClass = %v, want BreakSoft", clusters[0].BreakClass)
 	}
 }
@@ -158,7 +159,7 @@ func TestBreakClass_CJKAnywhere(t *testing.T) {
 	// "中文" — two CJK ideographs, each gets BreakAnywhere.
 	clusters := text.Shape("中文")
 	for i, c := range clusters {
-		if c.BreakClass != text.BreakAnywhere {
+		if c.BreakClass != layout.BreakAnywhere {
 			t.Errorf("cluster[%d]: BreakClass = %v, want BreakAnywhere", i, c.BreakClass)
 		}
 	}
@@ -189,10 +190,8 @@ func TestShaper_CacheHit(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestShaper_LRUEviction(t *testing.T) {
-	// Each single-ASCII-char entry costs: len("x")=1 + 1*40=40 → 41 bytes.
-	// A budget of 100 bytes holds exactly 2 entries (2*41=82 ≤ 100).
-	// Inserting a third entry triggers eviction of the LRU entry.
-	s := text.NewShaper(100)
+	const twoSingleClusterEntries = 2 * (1 + 32)
+	s := text.NewShaper(twoSingleClusterEntries)
 
 	first := s.Shape("a") // entry 1; LRU order: [a]
 	_ = s.Shape("b")      // entry 2; LRU order: [b, a]
@@ -219,15 +218,15 @@ func TestShape_Tab_Width(t *testing.T) {
 	if len(clusters) != 1 {
 		t.Fatalf("got %d clusters for %q, want 1", len(clusters), input)
 	}
-	if clusters[0].CellWidth != 8 {
-		t.Errorf("expected tab cell width to be 8, got %d", clusters[0].CellWidth)
+	if clusters[0].Advance != 8 {
+		t.Errorf("expected tab cell width to be 8, got %d", clusters[0].Advance)
 	}
 }
 
 func TestShape_Emoji_And_CJK_Width(t *testing.T) {
 	testCases := []struct {
 		char          string
-		expectedWidth int
+		expectedWidth layout.Unit
 	}{
 		{"中", 2},
 		{"⚡", 2},
@@ -240,8 +239,22 @@ func TestShape_Emoji_And_CJK_Width(t *testing.T) {
 		if len(clusters) != 1 {
 			t.Fatalf("got %d clusters for %q, want 1", len(clusters), tc.char)
 		}
-		if clusters[0].CellWidth != tc.expectedWidth {
-			t.Errorf("expected width for %q to be %d, got %d", tc.char, tc.expectedWidth, clusters[0].CellWidth)
+		if clusters[0].Advance != tc.expectedWidth {
+			t.Errorf("expected width for %q to be %d, got %d", tc.char, tc.expectedWidth, clusters[0].Advance)
 		}
+	}
+}
+
+func TestShapeRunTerminalMetrics(t *testing.T) {
+	shaper := text.NewShaper(0)
+	run := shaper.ShapeRun("界", nil)
+	if run.Ascent != 1 || run.Descent != 0 || run.LineHeight != 1 {
+		t.Errorf("run metrics (ascent, descent, height) = (%d, %d, %d), want (1, 0, 1)", run.Ascent, run.Descent, run.LineHeight)
+	}
+	if len(run.Clusters) != 1 {
+		t.Fatalf("got %d clusters, want 1", len(run.Clusters))
+	}
+	if got := run.Clusters[0].Advance; got != 2 {
+		t.Errorf("wide character advance = %d, want 2", got)
 	}
 }

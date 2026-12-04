@@ -78,7 +78,7 @@ func (a *TableAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	} else {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedInlineSize = space.ContainerSpace.Width.percent(comp.Width.PercentValue())
+			resolvedInlineSize = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
 		case style.KindCells:
 			resolvedInlineSize = Unit(comp.Width.CellsValue())
 		case style.KindAuto:
@@ -889,5 +889,5 @@ func tableRowInsets(ctx *Context, row Node) Edges {
 	if ctx.metrics().CollapseCellBorders {
 		return Edges{Bottom: Unit(s.Padding.Bottom)}
 	}
-	return ctx.metrics().decorations(row, false, false).Insets
+	return ctx.metrics().ResolveDecorations(row, false, false).Insets
 }

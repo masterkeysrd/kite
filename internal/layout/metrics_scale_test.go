@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
 
@@ -22,7 +21,7 @@ func scaleBox(display style.Display, children ...*mockNode) *mockNode {
 
 func TestLayoutAtDifferentScales(t *testing.T) {
 	const px layout.Unit = 64
-	gui := layout.DefaultTUIMetrics()
+	gui := testCellMetrics()
 	gui.ScrollbarWidth = 12 * px
 	gui.ScrollbarHeight = 10 * px
 	gui.DefaultLineHeight = 16 * px
@@ -38,15 +37,16 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 	}{
 		{
 			name:       "terminal cells",
+			ctx:        *testCellContext(),
 			scale:      1,
 			firstHalf:  7,
 			secondHalf: 8,
-			metrics:    layout.DefaultTUIMetrics(),
+			metrics:    testCellMetrics(),
 		},
 		{
 			name:       "GUI subpixels",
 			scale:      px,
-			ctx:        layout.Context{Metrics: &gui},
+			ctx:        layout.Context{Metrics: &gui, Shaper: testCellShaper{}},
 			firstHalf:  480,
 			secondHalf: 480,
 			metrics:    gui,
@@ -136,7 +136,7 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 				if len(frag.Children) != 2 {
 					t.Fatalf("expected marker and content; got %d children", len(frag.Children))
 				}
-				markerAdvance := layout.Unit(text.NewShaper(0).MeasureRun("•"))
+				markerAdvance := layout.Unit(1)
 				gap := frag.Children[1].Offset.X - markerAdvance
 				if gap != tc.metrics.ListMarkerGap {
 					t.Errorf("marker gap = %d; want %d", gap, tc.metrics.ListMarkerGap)

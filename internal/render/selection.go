@@ -289,7 +289,7 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 		firstSelectedX = 0
 		lastSelectedX = 0
 		for _, c := range frag.Text {
-			lastSelectedX += layout.Unit(c.CellWidth)
+			lastSelectedX += c.Advance
 		}
 	} else {
 		var x layout.Unit
@@ -298,7 +298,7 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 
 		for _, c := range frag.Text {
 			cRunes := utf8.RuneCount(c.Bytes)
-			cWidth := layout.Unit(c.CellWidth)
+			cWidth := c.Advance
 
 			clusterStart := currentRuneOffset + runesSeen
 			clusterEnd := clusterStart + cRunes

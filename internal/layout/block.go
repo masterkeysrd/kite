@@ -25,7 +25,7 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 	frag, contentHeight := a.layoutInternal(ctx, node, space, hasScrollbarX, hasScrollbarY)
 
 	// 2. Check for Auto Scrollbars
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 	viewport := decor.ViewportSize(frag.Size)
 
 	// Calculate content width from children for horizontal auto-scrollbar detection.
@@ -47,7 +47,7 @@ func (a *BlockAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) 
 
 func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space ConstraintSpace, hasScrollbarX, hasScrollbarY bool) (*Fragment, Unit) {
 	comp := node.Style()
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	// 2. Intrinsic Sizing: If inline size is not fixed, use ComputeMinMaxSizes.
 	var minMax MinMaxSizes
@@ -62,7 +62,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 	} else {
 		switch comp.Width.Kind() {
 		case style.KindPercent:
-			resolvedInlineSize = space.ContainerSpace.Width.percent(comp.Width.PercentValue())
+			resolvedInlineSize = space.ContainerSpace.Width.Percent(comp.Width.PercentValue())
 		case style.KindCells:
 			resolvedInlineSize = Unit(comp.Width.CellsValue())
 		case style.KindAuto:
@@ -119,7 +119,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 		}
 
 		if inlineBuilder == nil {
-			inlineBuilder = AcquireInlineItemsBuilder(defaultShaper, node)
+			inlineBuilder = AcquireInlineItemsBuilder(ctx.shaper(), node)
 		}
 
 		inlineBuilder.Reset()
@@ -229,7 +229,7 @@ func (a *BlockAlgorithm) layoutInternal(ctx *Context, node Node, space Constrain
 			resolvedHeight = Unit(comp.Height.CellsValue())
 		case style.KindPercent:
 			if space.ContainerSpace.Height < InfiniteBlockSize {
-				resolvedHeight = space.ContainerSpace.Height.percent(comp.Height.PercentValue())
+				resolvedHeight = space.ContainerSpace.Height.Percent(comp.Height.PercentValue())
 			} else {
 				resolvedHeight = builder.CurrentBlockOffset()
 			}
@@ -254,7 +254,7 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 
 	comp := node.Style()
 	hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(comp)
-	decor := ctx.metrics().decorations(node, hasScrollbarX, hasScrollbarY)
+	decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
 
 	var result MinMaxSizes
 
@@ -285,7 +285,7 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 			return
 		}
 		if inlineBuilder == nil {
-			inlineBuilder = AcquireInlineItemsBuilder(defaultShaper, node)
+			inlineBuilder = AcquireInlineItemsBuilder(ctx.shaper(), node)
 		}
 		inlineBuilder.Reset()
 		for _, child := range bufferedInlines {

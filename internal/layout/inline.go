@@ -4,11 +4,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/style"
 )
-
-var defaultShaper = text.NewShaper(0)
 
 var inlineBuilderPool = sync.Pool{
 	New: func() any {
@@ -20,7 +17,7 @@ var inlineBuilderPool = sync.Pool{
 }
 
 // AcquireInlineItemsBuilder gets a builder from the pool and initializes it.
-func AcquireInlineItemsBuilder(shaper *text.Shaper, block Node) *InlineItemsBuilder {
+func AcquireInlineItemsBuilder(shaper TextShaper, block Node) *InlineItemsBuilder {
 	b := inlineBuilderPool.Get().(*InlineItemsBuilder)
 	b.shaper = shaper
 	b.blockContainer = block
@@ -73,7 +70,7 @@ func (lb *LineBox) ToFragment() *Fragment {
 	return frag
 }
 
-func isSpaceCluster(c text.Cluster) bool {
+func isSpaceCluster(c ShapedCluster) bool {
 	if len(c.Bytes) != 1 {
 		return false
 	}
@@ -110,7 +107,8 @@ type InlineItem struct {
 	Type InlineItemType
 
 	// Text contains the shaped clusters for InlineText items.
-	Text []text.Cluster
+	Text           []ShapedCluster
+	ascent, height Unit
 
 	// Node is the layout node that generated this item.
 	// For InlineAtomic, this is the element itself.
@@ -123,7 +121,7 @@ type InlineItem struct {
 
 // InlineItemsBuilder flattens a tree of layout nodes into a 1D array of InlineItems.
 type InlineItemsBuilder struct {
-	shaper *text.Shaper
+	shaper TextShaper
 	items  []InlineItem
 
 	// Current state for whitespace collapsing
@@ -136,7 +134,7 @@ type InlineItemsBuilder struct {
 	blockContainer Node
 }
 
-func NewInlineItemsBuilder(shaper *text.Shaper, block Node) *InlineItemsBuilder {
+func NewInlineItemsBuilder(shaper TextShaper, block Node) *InlineItemsBuilder {
 	return &InlineItemsBuilder{
 		shaper:         shaper,
 		blockContainer: block,
@@ -246,144 +244,80 @@ func (b *InlineItemsBuilder) collectText(data string, node Node) {
 		ws = comp.WhiteSpace
 	}
 
-	// For pre / pre-wrap: shape the original bytes with no collapsing.
+	run := shapeNode(b.shaper, data, node)
+	clusters := run.Clusters
+	if len(clusters) == 0 {
+		return
+	}
 	if ws == style.WhiteSpacePre || ws == style.WhiteSpacePreWrap {
-		var clusters []text.Cluster
-		if cache, ok := node.(ShapedTextCache); ok && cache.CachedText() == data {
-			clusters = cache.CachedClusters()
-		} else {
-			clusters = b.shaper.Shape(data)
-			if cache, ok := node.(ShapedTextCache); ok {
-				cache.SetCachedClusters(data, clusters)
-			}
-		}
-		if len(clusters) == 0 {
-			return
-		}
 		b.lastWasSpace = isSpaceCluster(clusters[len(clusters)-1])
-		b.items = append(b.items, InlineItem{
-			Type:       InlineText,
-			Text:       clusters,
-			Node:       node,
-			ParentNode: b.currentParent(),
-		})
-		return
-	}
-
-	// For Normal / NoWrap: shape the ORIGINAL string, then mark clusters that
-	// CSS whitespace collapsing would remove or merge as CellWidth=0.
-	//
-	// This preserves the byte-offset invariant that cursor.FromTextFragment
-	// depends on: Cluster.Bytes must reference original string bytes so that
-	// summing len(c.Bytes) across all clusters equals len(data), keeping the
-	// buffer's byteOffset in sync with the fragment's byte count.
-	//
-	// Collapsing rules applied here (CSS §white-space: normal / nowrap):
-	//   • A run of whitespace is represented as a single visible space; any
-	//     additional spaces in that run become CellWidth=0 (invisible).
-	//   • Leading whitespace (when b.lastWasSpace is true on entry) is
-	//     entirely invisible (every space → CellWidth=0).
-	//
-	// IMPORTANT: the shaper returns a cached slice shared across all callers.
-	// We must COPY the slice before mutating any CellWidth field to avoid
-	// poisoning the cache for other callers (e.g. a pre-whitespace text node
-	// that renders the same string without collapsing).
-	var shaped []text.Cluster
-	if cache, ok := node.(ShapedTextCache); ok && cache.CachedText() == data {
-		shaped = cache.CachedClusters()
 	} else {
-		shaped = b.shaper.Shape(data)
-		if cache, ok := node.(ShapedTextCache); ok {
-			cache.SetCachedClusters(data, shaped)
-		}
+		clusters = b.collapseSpaces(clusters)
 	}
-	if len(shaped) == 0 {
-		return
-	}
-
-	// Determine whether any clusters need collapsing before copying.
-	// Also determine whether a cross-item word-boundary break opportunity needs
-	// to be injected. The shaper operates per-text-node and cannot see across
-	// node boundaries, so a space at the end of one text node does not cause the
-	// first cluster of the next to be marked BreakSoft. We correct that here
-	// using the builder's lastWasSpace flag (copy-on-write to protect the cache).
-	needsCopy := false
-	lws := b.lastWasSpace
-
-	// crossItemBreakIdx is the index of the first non-space cluster that should
-	// be promoted to BreakSoft due to a trailing space on the previous text node.
-	// -1 means no injection is needed.
-	crossItemBreakIdx := -1
-	if b.lastWasSpace && (ws == style.WhiteSpaceNormal || ws == style.WhiteSpaceNoWrap) {
-		for i, c := range shaped {
-			if !isSpaceCluster(c) {
-				if c.BreakClass == text.BreakNone {
-					// This cluster is a word-boundary break point because the
-					// previous item ended with a space. Record it for fixup.
-					crossItemBreakIdx = i
-					needsCopy = true
-				}
-				break
-			}
-		}
-	}
-
-	for _, c := range shaped {
-		if isSpaceCluster(c) {
-			if lws {
-				needsCopy = true
-				break
-			}
-			lws = true
-		} else {
-			lws = false
-		}
-	}
-
-	var clusters []text.Cluster
-	if needsCopy {
-		clusters = make([]text.Cluster, len(shaped))
-		copy(clusters, shaped)
-	} else {
-		clusters = shaped
-	}
-
-	// Apply the cross-item word-boundary break injection.
-	if crossItemBreakIdx >= 0 {
-		clusters[crossItemBreakIdx].BreakClass = text.BreakSoft
-	}
-
-	for i := range clusters {
-		c := &clusters[i]
-		if isSpaceCluster(*c) {
-			if b.lastWasSpace {
-				// Collapsed: keep bytes but make visually invisible.
-				c.CellWidth = 0
-			} else {
-				// First space in a run: keep as a visible space.
-				b.lastWasSpace = true
-				// CellWidth remains as shaped (1 for ASCII space).
-			}
-		} else {
-			b.lastWasSpace = false
-		}
-	}
-
+	ascent, height := runMetrics(run)
 	b.items = append(b.items, InlineItem{
-		Type:       InlineText,
-		Text:       clusters,
-		Node:       node,
-		ParentNode: b.currentParent(),
+		Type: InlineText, Node: node, ParentNode: b.currentParent(),
+		Text: clusters, ascent: ascent, height: height,
 	})
+}
+
+// collapseSpaces preserves original byte offsets and never mutates shared shaper output.
+func (b *InlineItemsBuilder) collapseSpaces(clusters []ShapedCluster) []ShapedCluster {
+	crossItemBreak := b.lastWasSpace
+	copied := false
+	for i, cluster := range clusters {
+		space := isSpaceCluster(cluster)
+		collapse := space && b.lastWasSpace && cluster.Advance != 0
+		promote := !space && crossItemBreak && cluster.BreakClass == BreakNone
+		if collapse || promote {
+			if !copied {
+				clusters = slices.Clone(clusters)
+				copied = true
+			}
+			if collapse {
+				clusters[i].Advance = 0
+			} else {
+				clusters[i].BreakClass = BreakSoft
+			}
+		}
+		if !space {
+			crossItemBreak = false
+		}
+		b.lastWasSpace = space
+	}
+	return clusters
+}
+
+// suppressLeadingSpaces hides spaces after a wrap without losing cursor offsets.
+func suppressLeadingSpaces(comp *style.Computed, clusters []ShapedCluster) []ShapedCluster {
+	if comp != nil && comp.WhiteSpace != style.WhiteSpaceNormal && comp.WhiteSpace != style.WhiteSpaceNoWrap {
+		return clusters
+	}
+	copied := false
+	for i, cluster := range clusters {
+		if !isSpaceCluster(cluster) {
+			break
+		}
+		if cluster.Advance == 0 {
+			continue
+		}
+		if !copied {
+			clusters = slices.Clone(clusters)
+			copied = true
+		}
+		clusters[i].Advance = 0
+	}
+	return clusters
 }
 
 type lineItem struct {
 	node   Node
 	parent Node // To inherit styles for text
-	text   []text.Cluster
+	text   []ShapedCluster
 	frag   *Fragment
 	width  Unit
 	height Unit
+	ascent Unit
 }
 
 // LineBreaker packs InlineItems into physical lines.
@@ -449,7 +383,6 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 	line.Size = Size{}
 	line.Children = line.Children[:0]
 	var currentX Unit
-	lineHeight := ctx.metrics().DefaultLineHeight // Minimum height of a line
 
 	// Clear the pre-allocated slice from previous run to avoid leaking
 	for i := range l.lineItems {
@@ -469,13 +402,13 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 			// Content <br>: forces an immediate line break and emits a virtual
 			// '\n' cluster so cursor.FromTextFragment counts the byte.
 			l.lineItems = append(l.lineItems, lineItem{
-				text: []text.Cluster{{
+				text: []ShapedCluster{{
 					Bytes:      []byte{'\n'},
-					CellWidth:  0,
-					BreakClass: text.BreakMandatory,
+					BreakClass: BreakMandatory,
 				}},
 				width:  0,
 				height: ctx.metrics().DefaultLineHeight,
+				ascent: ctx.metrics().DefaultLineHeight,
 			})
 			l.currentIndex++
 			goto lineEnded
@@ -507,42 +440,16 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 				frag:   frag,
 				width:  itemWidth,
 				height: itemHeight,
+				ascent: itemHeight,
 			})
 			currentX += itemWidth
-			lineHeight = max(lineHeight, itemHeight)
 			l.currentIndex++
 
 		case InlineText:
 			remainingClusters := item.Text[l.clusterIndex:]
 
-			// Suppress leading visible spaces at the start of a wrapped line.
-			//
-			// Spaces that collectText already collapsed have CellWidth=0 and are
-			// present in the slice for byte-offset tracking — they need no action.
-			// A space with CellWidth>0 that arrives at the start of a new wrapped
-			// line must become invisible; we copy it before zeroing to avoid
-			// mutating the shaper's cached cluster slice.
 			if currentX == 0 {
-				comp := item.Node.Style()
-				ws := style.WhiteSpaceNormal
-				if comp != nil {
-					ws = comp.WhiteSpace
-				}
-				if ws == style.WhiteSpaceNormal || ws == style.WhiteSpaceNoWrap {
-					for i := range remainingClusters {
-						if !isSpaceCluster(remainingClusters[i]) {
-							break
-						}
-						if remainingClusters[i].CellWidth > 0 {
-							// Copy-on-write: replace the shared slice with a fresh
-							// copy before mutating, so the shaper cache is not poisoned.
-							copied := make([]text.Cluster, len(remainingClusters))
-							copy(copied, remainingClusters)
-							remainingClusters = copied
-							remainingClusters[i].CellWidth = 0
-						}
-					}
-				}
+				remainingClusters = suppressLeadingSpaces(item.Node.Style(), remainingClusters)
 			}
 
 			count, tookWidth, forceBreak := l.findFittingClusters(item, remainingClusters, l.width-currentX)
@@ -553,7 +460,8 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					parent: item.ParentNode,
 					text:   remainingClusters[:count],
 					width:  tookWidth,
-					height: ctx.metrics().DefaultLineHeight,
+					height: item.height,
+					ascent: item.ascent,
 				})
 				currentX += tookWidth
 				l.clusterIndex += count
@@ -581,13 +489,14 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					}
 
 					if len(remainingClusters) > 0 && (ow == style.OverflowWrapBreakWord || ow == style.OverflowWrapAnywhere) {
-						cWidth := Unit(remainingClusters[0].CellWidth)
+						cWidth := remainingClusters[0].Advance
 						l.lineItems = append(l.lineItems, lineItem{
 							node:   item.Node,
 							parent: item.ParentNode,
 							text:   remainingClusters[:1],
 							width:  cWidth,
-							height: ctx.metrics().DefaultLineHeight,
+							height: item.height,
+							ascent: item.ascent,
 						})
 						currentX += cWidth
 						l.clusterIndex++
@@ -601,14 +510,15 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					// OverflowWrapNormal or no clusters: take everything and overflow.
 					var tookWidth Unit
 					for _, c := range remainingClusters {
-						tookWidth += Unit(c.CellWidth)
+						tookWidth += c.Advance
 					}
 					l.lineItems = append(l.lineItems, lineItem{
 						node:   item.Node,
 						parent: item.ParentNode,
 						text:   remainingClusters,
 						width:  tookWidth,
-						height: ctx.metrics().DefaultLineHeight,
+						height: item.height,
+						ascent: item.ascent,
 					})
 					currentX += tookWidth
 					l.currentIndex++
@@ -622,12 +532,15 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 lineEnded:
 	// Apply text-overflow ellipsis if the line overflows and ellipsis is enabled.
 	if l.textOverflow == style.TextOverflowEllipsis && currentX > l.width && l.width > 0 {
-		ellipsis := defaultShaper.Shape("…")
-		ellipsisWidth := Unit(ellipsis[0].CellWidth)
+		last := l.lineItems[len(l.lineItems)-1]
+		run := shapeNode(ctx.shaper(), "…", last.node)
+		ellipsis := run.Clusters
+		ellipsisWidth := runWidth(ellipsis)
+		ascent, height := runMetrics(run)
 		targetWidth := l.width - ellipsisWidth
 		var accumulatedWidth Unit
 		truncatedIdx := -1
-		var truncatedText []text.Cluster
+		var truncatedText []ShapedCluster
 		var truncatedWidth Unit
 
 		for i, li := range l.lineItems {
@@ -636,12 +549,12 @@ lineEnded:
 			} else {
 				truncatedIdx = i
 				if li.text != nil {
-					var itemClusters []text.Cluster
+					var itemClusters []ShapedCluster
 					var itemWidth Unit
 					for _, c := range li.text {
-						if accumulatedWidth+itemWidth+Unit(c.CellWidth) <= targetWidth {
+						if accumulatedWidth+itemWidth+c.Advance <= targetWidth {
 							itemClusters = append(itemClusters, c)
-							itemWidth += Unit(c.CellWidth)
+							itemWidth += c.Advance
 						} else {
 							break
 						}
@@ -666,34 +579,7 @@ lineEnded:
 				l.lineItems = l.lineItems[:truncatedIdx]
 			}
 
-			// Append the ellipsis character "…"
-			var parentNode, node Node
-			if len(l.lineItems) > 0 {
-				parentNode = l.lineItems[len(l.lineItems)-1].parent
-				node = l.lineItems[len(l.lineItems)-1].node
-			}
-			l.lineItems = append(l.lineItems, lineItem{
-				node:   node,
-				parent: parentNode,
-				text:   ellipsis,
-				width:  ellipsisWidth,
-				height: ctx.metrics().DefaultLineHeight,
-			})
-		} else if len(l.lineItems) > 0 {
-			// Fallback: truncate the first item
-			l.lineItems = l.lineItems[:1]
-			li := &l.lineItems[0]
-			if li.text != nil {
-				li.text = nil
-				li.width = 0
-			}
-			l.lineItems = append(l.lineItems, lineItem{
-				node:   li.node,
-				parent: li.parent,
-				text:   ellipsis,
-				width:  ellipsisWidth,
-				height: ctx.metrics().DefaultLineHeight,
-			})
+			l.lineItems = append(l.lineItems, lineItem{node: last.node, parent: last.parent, text: ellipsis, width: ellipsisWidth, ascent: ascent, height: height})
 		}
 
 		// Recompute line width
@@ -703,6 +589,15 @@ lineEnded:
 		}
 	}
 
+	var lineAscent, lineDescent Unit
+	for _, li := range l.lineItems {
+		lineAscent = max(lineAscent, li.ascent)
+		lineDescent = max(lineDescent, li.height-li.ascent)
+	}
+	lineHeight := lineAscent + lineDescent
+	if lineHeight == 0 {
+		lineHeight = ctx.metrics().DefaultLineHeight
+	}
 	line.Size = Size{Width: currentX, Height: lineHeight}
 
 	// Horizontal Alignment (text-align)
@@ -748,10 +643,8 @@ lineEnded:
 			offsetY = (lineHeight - li.height) / 2
 		case style.AlignEnd:
 			offsetY = lineHeight - li.height
-		case style.AlignStart:
-			offsetY = 0
 		default:
-			offsetY = 0
+			offsetY = lineAscent - li.ascent
 		}
 
 		line.Children = append(line.Children, FragmentLink{
@@ -764,7 +657,7 @@ lineEnded:
 	return line, true
 }
 
-func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Cluster, availableWidth Unit) (count int, width Unit, forceBreak bool) {
+func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []ShapedCluster, availableWidth Unit) (count int, width Unit, forceBreak bool) {
 	comp := item.Node.Style()
 	ws := style.WhiteSpaceNormal
 	if comp != nil {
@@ -779,12 +672,12 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 
 	if canWrap {
 		for i, c := range clusters {
-			if c.BreakClass == text.BreakSoft || c.BreakClass == text.BreakAnywhere {
+			if c.BreakClass == BreakSoft || c.BreakClass == BreakAnywhere {
 				lastBreakOp = i
 				lastBreakWidth = currentWidth
 			}
 
-			if currentWidth+Unit(c.CellWidth) > availableWidth {
+			if currentWidth+c.Advance > availableWidth {
 				if lastBreakOp > 0 || (lastBreakOp == 0 && availableWidth < l.width) {
 					return lastBreakOp, lastBreakWidth, false
 				}
@@ -805,7 +698,7 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 					// If we are at the START of the line, we MUST take one cluster
 					// to make progress.
 					if availableWidth >= l.width {
-						return 1, Unit(c.CellWidth), false
+						return 1, c.Advance, false
 					}
 
 					// Not at start of line: return 0 to trigger line-end and retry
@@ -817,17 +710,17 @@ func (l *LineBreaker) findFittingClusters(item InlineItem, clusters []text.Clust
 				// break opportunity (mandatory or end of run).
 			}
 
-			currentWidth += Unit(c.CellWidth)
+			currentWidth += c.Advance
 
-			if c.BreakClass == text.BreakMandatory {
+			if c.BreakClass == BreakMandatory {
 				return i + 1, currentWidth, true
 			}
 		}
 	} else {
 		for i, c := range clusters {
-			currentWidth += Unit(c.CellWidth)
+			currentWidth += c.Advance
 
-			if c.BreakClass == text.BreakMandatory {
+			if c.BreakClass == BreakMandatory {
 				return i + 1, currentWidth, true
 			}
 		}
@@ -855,26 +748,26 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 			var unbreakableRun Unit
 			if canWrap {
 				if comp != nil && comp.OverflowWrap == style.OverflowWrapAnywhere {
-					var maxCellWidth Unit
+					var maxAdvance Unit
 					for _, c := range item.Text {
-						maxCellWidth = max(maxCellWidth, Unit(c.CellWidth))
-						if c.BreakClass != text.BreakMandatory {
-							currentLineMax += Unit(c.CellWidth)
+						maxAdvance = max(maxAdvance, c.Advance)
+						if c.BreakClass != BreakMandatory {
+							currentLineMax += c.Advance
 						} else {
 							result.Max = max(result.Max, currentLineMax)
 							currentLineMax = 0
 						}
 					}
-					result.Min = max(result.Min, maxCellWidth)
+					result.Min = max(result.Min, maxAdvance)
 				} else {
 					for _, c := range item.Text {
-						if c.BreakClass == text.BreakSoft || c.BreakClass == text.BreakMandatory || c.BreakClass == text.BreakAnywhere {
+						if c.BreakClass == BreakSoft || c.BreakClass == BreakMandatory || c.BreakClass == BreakAnywhere {
 							result.Min = max(result.Min, unbreakableRun)
 							unbreakableRun = 0
 						}
-						if c.BreakClass != text.BreakMandatory {
-							unbreakableRun += Unit(c.CellWidth)
-							currentLineMax += Unit(c.CellWidth)
+						if c.BreakClass != BreakMandatory {
+							unbreakableRun += c.Advance
+							currentLineMax += c.Advance
 						} else {
 							result.Max = max(result.Max, currentLineMax)
 							currentLineMax = 0
@@ -884,9 +777,9 @@ func ComputeInlineMinMaxSizes(ctx *Context, items []InlineItem) MinMaxSizes {
 				}
 			} else {
 				for _, c := range item.Text {
-					if c.BreakClass != text.BreakMandatory {
-						unbreakableRun += Unit(c.CellWidth)
-						currentLineMax += Unit(c.CellWidth)
+					if c.BreakClass != BreakMandatory {
+						unbreakableRun += c.Advance
+						currentLineMax += c.Advance
 					} else {
 						result.Max = max(result.Max, currentLineMax)
 						currentLineMax = 0

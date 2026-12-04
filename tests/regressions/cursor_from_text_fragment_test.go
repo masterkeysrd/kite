@@ -16,20 +16,19 @@ import (
 
 	"github.com/masterkeysrd/kite/cursor"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 )
 
 // ---------------------------------------------------------------------------
 // Fragment construction helpers (local, mirrors those in cursor package tests)
 // ---------------------------------------------------------------------------
 
-func cftTextFrag(clusters []text.Cluster) *layout.Fragment {
-	w := 0
+func cftTextFrag(clusters []layout.ShapedCluster) *layout.Fragment {
+	var width layout.Unit
 	for _, c := range clusters {
-		w += c.CellWidth
+		width += c.Advance
 	}
 	return &layout.Fragment{
-		Size: layout.Sz(layout.Unit(w), 1),
+		Size: layout.Sz(width, 1),
 		Text: clusters,
 	}
 }
@@ -66,12 +65,12 @@ func cftRoot(lines ...*layout.Fragment) *layout.Fragment {
 	}
 }
 
-func cftASCII(s string) []text.Cluster {
-	clusters := make([]text.Cluster, len(s))
+func cftASCII(s string) []layout.ShapedCluster {
+	clusters := make([]layout.ShapedCluster, len(s))
 	for i := range s {
-		clusters[i] = text.Cluster{
-			Bytes:     []byte{s[i]},
-			CellWidth: 1,
+		clusters[i] = layout.ShapedCluster{
+			Bytes:   []byte{s[i]},
+			Advance: 1,
 		}
 	}
 	return clusters
@@ -89,15 +88,15 @@ func cftASCII(s string) []text.Cluster {
 // hand-calculated baseline.
 func TestCursorFromTextFragment_HelloWorld(t *testing.T) {
 	// IFC produces two line boxes:
-	//   Line 0: "hello\n" → clusters h,e,l,l,o,\n (6 bytes; \n has CellWidth 0)
+	//   Line 0: "hello\n" → clusters h,e,l,l,o,\n (6 bytes; \n has Advance 0)
 	//   Line 1: "world"   → clusters w,o,r,l,d   (5 bytes; 5 cells)
-	line0 := []text.Cluster{
-		{Bytes: []byte{'h'}, CellWidth: 1},
-		{Bytes: []byte{'e'}, CellWidth: 1},
-		{Bytes: []byte{'l'}, CellWidth: 1},
-		{Bytes: []byte{'l'}, CellWidth: 1},
-		{Bytes: []byte{'o'}, CellWidth: 1},
-		{Bytes: []byte{'\n'}, CellWidth: 0},
+	line0 := []layout.ShapedCluster{
+		{Bytes: []byte{'h'}, Advance: 1},
+		{Bytes: []byte{'e'}, Advance: 1},
+		{Bytes: []byte{'l'}, Advance: 1},
+		{Bytes: []byte{'l'}, Advance: 1},
+		{Bytes: []byte{'o'}, Advance: 1},
+		{Bytes: []byte{'\n'}, Advance: 0},
 	}
 	line1 := cftASCII("world")
 
@@ -147,12 +146,12 @@ func TestCursorFromTextFragment_HelloWorld(t *testing.T) {
 // the final line box ends with a mandatory-break cluster (\n), the trailing
 // offset (total bytes) is still resolved correctly as one past the end.
 func TestCursorFromTextFragment_MandatoryBreakAtEndOfLastLine(t *testing.T) {
-	// Single line: "abc\n" — 4 bytes. The \n has CellWidth 0.
-	clusters := []text.Cluster{
-		{Bytes: []byte{'a'}, CellWidth: 1},
-		{Bytes: []byte{'b'}, CellWidth: 1},
-		{Bytes: []byte{'c'}, CellWidth: 1},
-		{Bytes: []byte{'\n'}, CellWidth: 0},
+	// Single line: "abc\n" — 4 bytes. The \n has Advance 0.
+	clusters := []layout.ShapedCluster{
+		{Bytes: []byte{'a'}, Advance: 1},
+		{Bytes: []byte{'b'}, Advance: 1},
+		{Bytes: []byte{'c'}, Advance: 1},
+		{Bytes: []byte{'\n'}, Advance: 0},
 	}
 	root := cftRoot(cftLineFrag(cftTextFrag(clusters)))
 

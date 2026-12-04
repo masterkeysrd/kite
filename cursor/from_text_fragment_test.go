@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 )
 
 // ---------------------------------------------------------------------------
@@ -12,13 +11,13 @@ import (
 // ---------------------------------------------------------------------------
 
 // textFrag builds a text-only Fragment from pre-shaped clusters.
-func textFrag(clusters []text.Cluster) *layout.Fragment {
-	w := 0
+func textFrag(clusters []layout.ShapedCluster) *layout.Fragment {
+	var width layout.Unit
 	for _, c := range clusters {
-		w += c.CellWidth
+		width += c.Advance
 	}
 	return &layout.Fragment{
-		Size: layout.Sz(layout.Unit(w), 1),
+		Size: layout.Sz(width, 1),
 		Text: clusters,
 	}
 }
@@ -65,12 +64,12 @@ func ifcRoot(lines ...*layout.Fragment) *layout.Fragment {
 }
 
 // shapedASCII shapes a plain ASCII string into clusters (1 byte, 1 cell each).
-func shapedASCII(s string) []text.Cluster {
-	clusters := make([]text.Cluster, len(s))
+func shapedASCII(s string) []layout.ShapedCluster {
+	clusters := make([]layout.ShapedCluster, len(s))
 	for i := range s {
-		clusters[i] = text.Cluster{
-			Bytes:     []byte{s[i]},
-			CellWidth: 1,
+		clusters[i] = layout.ShapedCluster{
+			Bytes:   []byte{s[i]},
+			Advance: 1,
 		}
 	}
 	return clusters
@@ -141,11 +140,11 @@ func TestFromTextFragment_SingleLine_ASCII(t *testing.T) {
 // Simulates "hi\ngo" where the newline cluster contributes 1 byte (len("\n")==1)
 // and the IFC emits it inside the first line box.
 func TestFromTextFragment_TwoLines_HardBreak(t *testing.T) {
-	// Line 0: "hi\n"  → 3 bytes. The "\n" cluster has CellWidth 0.
-	line0Clusters := []text.Cluster{
-		{Bytes: []byte{'h'}, CellWidth: 1},
-		{Bytes: []byte{'i'}, CellWidth: 1},
-		{Bytes: []byte{'\n'}, CellWidth: 0}, // mandatory break cluster
+	// Line 0: "hi\n"  → 3 bytes. The "\n" cluster has Advance 0.
+	line0Clusters := []layout.ShapedCluster{
+		{Bytes: []byte{'h'}, Advance: 1},
+		{Bytes: []byte{'i'}, Advance: 1},
+		{Bytes: []byte{'\n'}, Advance: 0}, // mandatory break cluster
 	}
 	// Line 1: "go" → 2 bytes, 2 cells.
 	line1Clusters := shapedASCII("go")
@@ -213,16 +212,16 @@ func TestFromTextFragment_SoftWrap(t *testing.T) {
 	}
 }
 
-// TestFromTextFragment_WideCJK verifies that wide CJK characters (CellWidth==2)
+// TestFromTextFragment_WideCJK verifies that wide CJK characters (Advance==2)
 // accumulate correctly so that byte-offset→cell-offset math is accurate.
 func TestFromTextFragment_WideCJK(t *testing.T) {
 	// Three CJK characters: each is 3 UTF-8 bytes, 2 cells wide.
 	// Total: 9 bytes, 6 cells.
-	cjk := func(r rune) text.Cluster {
+	cjk := func(r rune) layout.ShapedCluster {
 		b := []byte(string(r))
-		return text.Cluster{Bytes: b, CellWidth: 2}
+		return layout.ShapedCluster{Bytes: b, Advance: 2}
 	}
-	clusters := []text.Cluster{
+	clusters := []layout.ShapedCluster{
 		cjk('中'), // bytes 0-2
 		cjk('文'), // bytes 3-5
 		cjk('字'), // bytes 6-8
@@ -249,14 +248,14 @@ func TestFromTextFragment_WideCJK(t *testing.T) {
 }
 
 // TestFromTextFragment_MultiClusterGrapheme verifies that a ZWJ emoji sequence
-// (multiple bytes, single CellWidth) contributes its single cell width once.
+// (multiple bytes, single Advance) contributes its single cell width once.
 func TestFromTextFragment_MultiClusterGrapheme(t *testing.T) {
 	// Family emoji (👨‍👩‍👧‍👦): one grapheme cluster, 25 bytes, 2 cells wide.
 	emoji := "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466"
 	emojiBytes := []byte(emoji)
-	clusters := []text.Cluster{
-		{Bytes: emojiBytes, CellWidth: 2},
-		{Bytes: []byte{'!'}, CellWidth: 1},
+	clusters := []layout.ShapedCluster{
+		{Bytes: emojiBytes, Advance: 2},
+		{Bytes: []byte{'!'}, Advance: 1},
 	}
 	root := ifcRoot(lineFrag(textFrag(clusters)))
 

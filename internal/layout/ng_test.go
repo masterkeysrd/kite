@@ -68,9 +68,11 @@ func TestMaxScroll_CursorProvider(t *testing.T) {
 		Node: node,
 	}
 
+	metrics := testCellMetrics()
 	frag := &layout.Fragment{
-		Size: layout.Sz(10, 1),
-		Node: node,
+		Metrics: metrics,
+		Size:    layout.Sz(10, 1),
+		Node:    node,
 		Children: []layout.FragmentLink{
 			{Offset: layout.Pt(0, 0), Fragment: textFrag},
 		},
@@ -88,8 +90,9 @@ func TestMaxScroll_CursorProvider(t *testing.T) {
 		Node: node,
 	}
 	fragSmall := &layout.Fragment{
-		Size: layout.Sz(10, 1),
-		Node: node,
+		Metrics: metrics,
+		Size:    layout.Sz(10, 1),
+		Node:    node,
 		Children: []layout.FragmentLink{
 			{Offset: layout.Pt(0, 0), Fragment: textFragSmall},
 		},
@@ -110,7 +113,7 @@ func TestResolveDecorations(t *testing.T) {
 	}
 
 	// 1. No scrollbars
-	decor := layout.ResolveDecorations(node, false, false)
+	decor := testCellMetrics().ResolveDecorations(node, false, false)
 	// Insets = Border(1) + Padding(1) = 2 all sides
 	expected := layout.Edges{Top: 2, Right: 2, Bottom: 2, Left: 2}
 	if decor.Insets != expected {
@@ -118,21 +121,21 @@ func TestResolveDecorations(t *testing.T) {
 	}
 
 	// 2. Vertical scrollbar
-	decorY := layout.ResolveDecorations(node, false, true)
+	decorY := testCellMetrics().ResolveDecorations(node, false, true)
 	// Insets.Right should increment by 1
 	if decorY.Insets.Right != 3 {
 		t.Errorf("expected right inset 3 with scrollbarY, got %d", decorY.Insets.Right)
 	}
 
 	// 3. Horizontal scrollbar
-	decorX := layout.ResolveDecorations(node, true, false)
+	decorX := testCellMetrics().ResolveDecorations(node, true, false)
 	// Insets.Bottom should increment by 1
 	if decorX.Insets.Bottom != 3 {
 		t.Errorf("expected bottom inset 3 with scrollbarX, got %d", decorX.Insets.Bottom)
 	}
 
 	// 4. Both scrollbars
-	decorXY := layout.ResolveDecorations(node, true, true)
+	decorXY := testCellMetrics().ResolveDecorations(node, true, true)
 	if decorXY.Insets.Right != 3 || decorXY.Insets.Bottom != 3 {
 		t.Errorf("expected insets {R:3, B:3} with both scrollbars, got %v", decorXY.Insets)
 	}
@@ -277,7 +280,7 @@ func TestIntrinsicBlockSize_PercentWidthChild(t *testing.T) {
 		},
 	}
 
-	h := layout.IntrinsicBlockSize(nil, node, 30)
+	h := layout.IntrinsicBlockSize(testCellContext(), node, 30)
 	if h != 1 {
 		t.Errorf("expected IntrinsicBlockSize=1 for single-line percent-width node, got %d "+
 			"(ContainerSpace not propagated in probe?)", h)

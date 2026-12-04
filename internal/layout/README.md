@@ -80,8 +80,8 @@ The Inline Formatting Context (IFC) is highly specialized for text handling, ope
 1. **Anonymous Wrapping**: The engine enforces that inline elements cannot be direct children of Flex or standard Block contexts without an intermediary. The parent engine creates an `AnonymousBlock`, which then delegates entirely to the Inline algorithm.
 2. **Pre-Layout Collection**: Instead of walking a deep tree recursively during layout, the algorithm flattens all inline children (`<span>`, `<text>`, `<icon>`) into an array of `InlineItem`s.
 3. **Whitespace Collapsing**: Based on `white-space` rules, consecutive spaces, tabs, and newlines are collapsed or preserved.
-4. **Shaping & Measurement**: Text runs are sent to the `uniseg` shaper. The shaper determines exactly how many terminal cells each grapheme cluster requires. The results are heavily cached to prevent recalculating static text on every frame.
-5. **Line Breaking**: The algorithm iterates through the `InlineItem`s, accumulating their cell widths. 
+4. **Shaping & Measurement**: The host supplies a `TextShaper` that returns cluster advances, break opportunities, and vertical run metrics in layout quanta. The terminal implementation caches shaped graphemes in `internal/tui/text`.
+5. **Line Breaking**: The algorithm iterates through the `InlineItem`s, accumulating their advances.
    - When the accumulated width exceeds the `ConstraintSpace.AvailableSize`, the algorithm looks backwards for the nearest valid "soft break" opportunity (usually a space or hyphen).
    - The line is split at that index.
 6. **Line Box Construction**: For each broken line, a `LineBox` fragment is generated. The text elements inside are aligned vertically (handling varying font heights or inline-block vertical alignment, like `baseline` or `middle`). 

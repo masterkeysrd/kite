@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/geom"
 	"github.com/masterkeysrd/kite/internal/layout"
-	"github.com/masterkeysrd/kite/internal/layout/text"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/style"
 )
@@ -196,7 +195,7 @@ func (i *Inspector) snapshotFragment(f *layout.Fragment, offset layout.Point) *F
 		for _, c := range f.Text {
 			s.Clusters = append(s.Clusters, ClusterSnapshot{
 				Text:       string(c.Bytes),
-				Width:      c.CellWidth,
+				Width:      int(c.Advance),
 				BreakClass: formatBreakClass(c.BreakClass),
 			})
 		}
@@ -293,15 +292,15 @@ func (i *Inspector) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Re
 	return s
 }
 
-func formatBreakClass(c text.BreakClass) string {
+func formatBreakClass(c layout.BreakClass) string {
 	switch c {
-	case text.BreakNone:
+	case layout.BreakNone:
 		return "None"
-	case text.BreakSoft:
+	case layout.BreakSoft:
 		return "Soft"
-	case text.BreakMandatory:
+	case layout.BreakMandatory:
 		return "Mandatory"
-	case text.BreakAnywhere:
+	case layout.BreakAnywhere:
 		return "Anywhere"
 	default:
 		return "Unknown"
