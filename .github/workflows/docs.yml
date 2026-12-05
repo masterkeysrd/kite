@@ -66,12 +66,16 @@ jobs:
 
       - name: Generate and verify website Go packages
         run: |
-          GOOS=js GOARCH=wasm go vet ./backend/wasm
-          (cd website && go run ./wasm/cmd/genexamples && go vet ./... && GOOS=js GOARCH=wasm go vet ./wasm && go test -race -timeout 30s ./...)
+          GOOS=js GOARCH=wasm go vet ./term/backend/wasm
+          (cd website && go run ./wasm/cmd/genexamples && go vet ./... && GOOS=js GOARCH=wasm go vet ./wasm/term ./wasm/gfx && go test -race -timeout 30s ./...)
 
-      - name: Run docs snippet tests
+      - name: Run docs tooling tests
         working-directory: website
-        run: node --test scripts/snippets.test.mjs
+        run: npm run test:docs
+
+      - name: Check documentation structure
+        working-directory: website
+        run: npm run check:docs
 
       - name: Build and verify WASM demos
         working-directory: website
