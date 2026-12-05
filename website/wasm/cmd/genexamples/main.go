@@ -60,13 +60,8 @@ func (s exampleSpec) target() target {
 }
 
 var manifest = []exampleSpec{
-	// Controls & Overlays (8)
-	{dir: "button", demoName: "example-button", cols: 52, rows: 21},
-	{dir: "input", demoName: "example-input", cols: 80, rows: 24, cursorBlink: true},
-	{dir: "textarea", demoName: "example-textarea", cols: 80, rows: 24, cursorBlink: true},
-	{dir: "checkbox_radio", demoName: "example-checkbox_radio", cols: 80, rows: 24},
-	{dir: "select", demoName: "example-select", cols: 80, rows: 24},
-	{dir: "dialog", demoName: "example-dialog", cols: 80, rows: 24},
+	// Controls & Overlays (3)
+	{dir: "widgets", demoName: "example-widgets", cols: 120, rows: 40, cursorBlink: true},
 	{dir: "overlay", demoName: "example-overlay", cols: 80, rows: 24},
 	{dir: "overlay_tweaks", demoName: "example-overlay_tweaks", cols: 80, rows: 24},
 

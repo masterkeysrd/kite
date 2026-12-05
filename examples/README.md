@@ -7,7 +7,7 @@ Explore the [terminal examples](term/), [GFX examples](gfx/), and [native perfor
 Run a terminal example from the repository root:
 
 ```bash
-go run ./examples/term/button
+go run ./examples/term/widgets
 ```
 
 ## 📋 Available Examples
@@ -53,11 +53,7 @@ Both support `-headless` and `-out preview.svg`. Rendering a preview does not re
 or write the system clipboard, open a browser, or launch a file handler.
 
 ### Core Components
-- **[button](term/button/)**: Basic and styled buttons with click handlers.
-- **[input](term/input/)**: Single-line text input fields.
-- **[textarea](term/textarea/)**: Multi-line text areas with scrolling and selection.
-- **[checkbox_radio](term/checkbox_radio/)**: Interactive checkboxes and radio buttons.
-- **[select](term/select/)**: Dropdown-style selection menus.
+- **[widgets](term/widgets/)**: A component gallery with a live card for every element: `Box`, `Span`, `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`.
 - **[list](term/list/)**: Vertical list layouts.
 - **[table](term/table/)**: Data tables with borders and alignment.
 
@@ -69,7 +65,6 @@ or write the system clipboard, open a browser, or launch a file handler.
 - **[animation](term/animation/)**: Property interpolation and easing.
 - **[grid_animation](term/grid_animation/)**: Animated grid layouts.
 - **[overlay](term/overlay/)**: Using the Top Layer Overlay API for tooltips and floating elements.
-- **[dialog](term/dialog/)**: Modal dialogs with focus management.
 - **[spatial_navigation](term/spatial_navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow key pad overlay.
 - **[clipboard](term/clipboard/)**: Integration with the system clipboard.
 - **[app1](term/app1/)**: A comprehensive application example combining multiple components.
