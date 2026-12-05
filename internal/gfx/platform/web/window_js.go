@@ -32,6 +32,12 @@ type Window struct {
 	width       float32
 	height      float32
 	scale       float32
+	// devicePx is the canvas's exact size in device pixels as reported by a
+	// ResizeObserver, valid once devicePxKnown is set. Unlike clientWidth it is
+	// not rounded to whole CSS pixels, so the backing store always matches the
+	// pixels the browser composites and the canvas is never resampled.
+	devicePx      [2]float64
+	devicePxKnown bool
 }
 
 var _ contract.Window = (*Window)(nil)
@@ -119,12 +125,20 @@ opacity: 0;
 		w.measure()
 	})
 	if ctor := browser.Get("ResizeObserver"); ctor.Type() == js.TypeFunction {
-		cb := js.FuncOf(func(js.Value, []js.Value) any {
+		exact := supportsDevicePixelBox(browser)
+		cb := js.FuncOf(func(_ js.Value, args []js.Value) any {
+			if exact && len(args) > 0 {
+				w.recordDevicePixels(args[0])
+			}
 			w.measure()
 			return nil
 		})
 		observer := ctor.New(cb)
-		observer.Call("observe", canvas)
+		if exact {
+			observer.Call("observe", canvas, map[string]any{"box": "device-pixel-content-box"})
+		} else {
+			observer.Call("observe", canvas)
+		}
 		w.cleanup = append(w.cleanup, func() {
 			observer.Call("disconnect")
 			cb.Release()
@@ -154,12 +168,40 @@ func (w *Window) listen(target js.Value, name string, handle func(js.Value)) {
 	})
 }
 
+// supportsDevicePixelBox reports whether ResizeObserver entries expose
+// devicePixelContentBoxSize. The property is probed with Reflect.has because
+// reading an accessor on the prototype itself throws.
+func supportsDevicePixelBox(browser js.Value) bool {
+	entry := browser.Get("ResizeObserverEntry")
+	reflect := js.Global().Get("Reflect")
+	if !entry.Truthy() || !reflect.Truthy() {
+		return false
+	}
+	return reflect.Call("has", entry.Get("prototype"), "devicePixelContentBoxSize").Bool()
+}
+
+func (w *Window) recordDevicePixels(entries js.Value) {
+	if entries.Get("length").Int() == 0 {
+		return
+	}
+	sizes := entries.Index(0).Get("devicePixelContentBoxSize")
+	if !sizes.Truthy() || sizes.Get("length").Int() == 0 {
+		return
+	}
+	size := sizes.Index(0)
+	w.devicePx = [2]float64{size.Get("inlineSize").Float(), size.Get("blockSize").Float()}
+	w.devicePxKnown = true
+}
+
 func (w *Window) measure() {
 	width := float32(w.canvas.Get("clientWidth").Float())
 	height := float32(w.canvas.Get("clientHeight").Float())
 	scale := float32(1)
 	if value := w.browser.Get("devicePixelRatio"); value.Type() == js.TypeNumber && value.Float() > 0 {
 		scale = float32(value.Float())
+	}
+	if w.devicePxKnown {
+		width, height = float32(w.devicePx[0])/scale, float32(w.devicePx[1])/scale
 	}
 	if width == w.width && height == w.height && scale == w.scale {
 		return
