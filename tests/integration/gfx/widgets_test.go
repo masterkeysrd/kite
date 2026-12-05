@@ -3,9 +3,12 @@ package gfx_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/style"
 	internalDOM "github.com/masterkeysrd/kite/internal/dom"
 )
 
@@ -60,4 +63,142 @@ func TestButtonActivation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Regression: focused GFX text inputs painted their text at the top of the
+// content box and a fixed 2px caret as tall as the whole line box. The text
+// must be vertically centered, and the caret must hug the glyphs and scale
+// with the font size.
+func TestTextInputTextAndCaretAlignment(t *testing.T) {
+	span := func(env *gfxtest.Environment) (text geom.Rect, caret geom.Rect) {
+		scene := env.LastScene()
+		top, bottom := float32(1e9), float32(-1e9)
+		var right float32
+		for _, g := range scene.Glyphs {
+			top, bottom = min(top, g.Bounds.Origin.Y), max(bottom, g.Bounds.Origin.Y+g.Bounds.Size.Height)
+			right = max(right, g.Bounds.Origin.X+g.Bounds.Size.Width)
+		}
+		text = geom.Rect{Origin: geom.Point{Y: top}, Size: geom.Size{Width: right, Height: bottom - top}}
+		for _, q := range scene.Quads[1:] {
+			caret = q.Bounds
+		}
+		return text, caret
+	}
+	for _, tc := range []struct {
+		name  string
+		style style.Style
+	}{
+		{"default", style.S()},
+		{"tall", style.S().Height(style.Px(60))},
+		{"large font", style.S().FontSize(28)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := gfxtest.New(t, 300, 150)
+			input := element.TextInput("Hello").Style(tc.style)
+			env.Mount(input)
+			input.Focus()
+			env.Flush()
+			box, _ := input.GetBoundingClientRect()
+			text, caret := span(env)
+			boxMid, textMid := box.Origin.Y+box.Size.Height/2, text.Origin.Y+text.Size.Height/2
+			if d := textMid - boxMid; d < -2 || d > 2 {
+				t.Errorf("text center %g, input center %g", textMid, boxMid)
+			}
+			caretMid := caret.Origin.Y + caret.Size.Height/2
+			if d := caretMid - textMid; d < -3 || d > 3 {
+				t.Errorf("caret center %g, text center %g", caretMid, textMid)
+			}
+			if caret.Size.Height < text.Size.Height || caret.Size.Height > text.Size.Height*1.6 {
+				t.Errorf("caret height %g, text height %g", caret.Size.Height, text.Size.Height)
+			}
+			if d := caret.Origin.X - text.Size.Width; d < -3 || d > 3 {
+				t.Errorf("caret x %g, text end %g", caret.Origin.X, text.Size.Width)
+			}
+		})
+	}
+
+	small, large := gfxtest.New(t, 300, 150), gfxtest.New(t, 300, 150)
+	for env, size := range map[*gfxtest.Environment]float32{small: 14, large: 40} {
+		input := element.TextInput("Hi").Style(style.S().FontSize(size))
+		env.Mount(input)
+		input.Focus()
+		env.Flush()
+	}
+	_, a := span(small)
+	_, b := span(large)
+	if b.Size.Height <= a.Size.Height*2 || b.Size.Width <= a.Size.Width {
+		t.Errorf("caret does not scale with font size: %+v vs %+v", a, b)
+	}
+}
+
+// Regression: password inputs drew the font's bullet glyph, which is small and
+// sits at a font-dependent height, so the dots looked off-center next to a
+// full-height caret. Dots are now drawn as discs centered on the font box.
+func TestPasswordInputDiscsAreCentered(t *testing.T) {
+	env := gfxtest.New(t, 300, 150)
+	input := element.TextInput("secret").Password(true).Placeholder("Password")
+	env.Mount(input)
+	input.Focus()
+	env.Flush()
+	scene := env.LastScene()
+	if len(scene.Glyphs) != 0 {
+		t.Fatalf("password value painted %d glyphs", len(scene.Glyphs))
+	}
+	var discs []geom.Rect
+	var caret geom.Rect
+	for _, q := range scene.Quads[1:] {
+		if q.Bounds.Size.Width <= 1 {
+			caret = q.Bounds
+		} else {
+			discs = append(discs, q.Bounds)
+		}
+	}
+	if len(discs) != len("secret") {
+		t.Fatalf("got %d discs, want one per character", len(discs))
+	}
+	caretMid := caret.Origin.Y + caret.Size.Height/2
+	for i, d := range discs {
+		if d.Size.Width != d.Size.Height {
+			t.Errorf("disc %d is not round: %+v", i, d.Size)
+		}
+		if mid := d.Origin.Y + d.Size.Height/2; mid < caretMid-2 || mid > caretMid+2 {
+			t.Errorf("disc %d center %g, caret center %g", i, mid, caretMid)
+		}
+		if i > 0 && d.Origin.X <= discs[i-1].Origin.X+discs[i-1].Size.Width-1 {
+			t.Errorf("disc %d overlaps its neighbor", i)
+		}
+	}
+	if last := discs[len(discs)-1]; caret.Origin.X < last.Origin.X+last.Size.Width {
+		t.Errorf("caret %g sits inside the last disc ending at %g", caret.Origin.X, last.Origin.X+last.Size.Width)
+	}
+
+	input.SetValue("")
+	env.Flush()
+	if len(env.LastScene().Glyphs) == 0 {
+		t.Error("placeholder must be painted as text, not masked")
+	}
+}
+
+// Regression: clicking outside every focusable element left the previously
+// focused control focused, so its caret kept rendering and it kept receiving keys.
+func TestClickOutsideBlursFocusedInput(t *testing.T) {
+	env := gfxtest.New(t, 300, 150)
+	input := element.TextInput("Hello")
+	env.Mount(input)
+	r, _ := input.GetBoundingClientRect()
+
+	env.Click(r.Origin.X+10, r.Origin.Y+10)
+	gfxtest.Expect(t, input).ToBeFocused()
+
+	env.Click(280, 140)
+	if env.Engine.FocusedTarget() != nil && env.Engine.FocusedTarget() == dom.Element(input) {
+		t.Fatal("input kept focus after clicking outside")
+	}
+	for _, q := range env.LastScene().Quads[1:] {
+		if q.Bounds.Size.Width < 3 {
+			t.Fatal("caret still painted after the input lost focus")
+		}
+	}
+	env.Play("x")
+	gfxtest.Expect(t, input).ToHaveValue("Hello")
 }

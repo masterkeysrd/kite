@@ -60,6 +60,21 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		e.Resize(raw.Width, raw.Height, e.ScaleFactor())
 	case *input.RawColorScheme:
 		e.options.ColorScheme = raw.Scheme
+	case *input.RawKey, *input.RawPaste:
+		e.restartCaretBlink()
+	case *input.RawMouse:
+		if raw.Button != event.ButtonNone {
+			e.blink.pressed.Store(!raw.Up)
+			e.restartCaretBlink()
+		} else if raw.Move {
+			e.blink.pressed.Store(false)
+		}
+	case *input.RawFocusIn:
+		e.blink.windowBlurred.Store(false)
+		e.restartCaretBlink()
+	case *input.RawFocusOut:
+		e.blink.windowBlurred.Store(true)
+		e.restartCaretBlink()
 	}
 	previousHover := e.hover
 	for _, ev := range slices.Clone(e.synth.Process(raw)) {
@@ -143,10 +158,14 @@ func (e *Engine) deliver(n dom.Node, ev event.Event) {
 	switch v := ev.(type) {
 	case *event.MouseEvent:
 		if v.Type() == event.EventMouseDown && v.Button == event.ButtonLeft {
-			for cur := n; cur != nil; cur = cur.Parent() {
-				if el, ok := cur.(dom.Element); ok && e.focus.SetFocus(el, focus.ReasonPointer) {
-					break
+			focused := false
+			for cur := n; cur != nil && !focused; cur = cur.Parent() {
+				if el, ok := cur.(dom.Element); ok {
+					focused = e.focus.SetFocus(el, focus.ReasonPointer)
 				}
+			}
+			if !focused {
+				e.focus.Blur()
 			}
 		}
 	case *event.ClipboardEvent:

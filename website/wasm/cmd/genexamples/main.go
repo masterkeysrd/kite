@@ -1,5 +1,5 @@
 // Command genexamples compiles curated single-file programs under examples/term/
-// into portable WASM demo packages under website/wasm/demos/examples/.
+// into portable WASM demo packages under website/wasm/term/examples/.
 package main
 
 import (
@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	demoPkgPath     = "github.com/masterkeysrd/kite/website/wasm/demo"
-	examplesImport  = "github.com/masterkeysrd/kite/website/wasm/demos/examples"
+	demoPkgPath     = "github.com/masterkeysrd/kite/website/wasm/term/demo"
+	examplesImport  = "github.com/masterkeysrd/kite/website/wasm/term/examples"
 	termExamplesDir = "examples/term"
 )
 
@@ -79,7 +79,7 @@ func main() {
 	}
 
 	examplesDir := filepath.Join(repoRoot, termExamplesDir)
-	outDir := filepath.Join(repoRoot, "website", "wasm", "demos", "examples")
+	outDir := filepath.Join(repoRoot, "website", "wasm", "term", "examples")
 	if err := run(examplesDir, outDir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

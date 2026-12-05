@@ -293,6 +293,25 @@ func TestFractionalFontSizeAndExplicitLineHeight(t *testing.T) {
 	}
 }
 
+func TestBaselineIncludesHalfLeading(t *testing.T) {
+	shaper := NewShaper(nil)
+	natural := style.DefaultStyle()
+	tall := style.S().LineHeight(40).Apply(style.DefaultStyle())
+	short := style.S().LineHeight(1).Apply(style.DefaultStyle())
+	base := shaper.ShapeGlyphs("W", &natural)
+	got := shaper.ShapeGlyphs("W", &tall)
+	if got.FontAscentPx != base.FontAscentPx || got.DescentPx != base.DescentPx {
+		t.Fatalf("font metrics changed with line height: %+v vs %+v", got, base)
+	}
+	wantLeading := (40 - got.FontAscentPx - got.DescentPx) / 2
+	if d := got.AscentPx - got.FontAscentPx - wantLeading; d < -0.02 || d > 0.02 {
+		t.Errorf("baseline %g lacks half-leading %g over ascent %g", got.AscentPx, wantLeading, got.FontAscentPx)
+	}
+	if line := shaper.ShapeGlyphs("W", &short); line.AscentPx != line.FontAscentPx {
+		t.Errorf("a line height below the font height must not shift the baseline: %+v", line)
+	}
+}
+
 func TestFragmentShapeUsesFinalizedTextAndSurvivesEviction(t *testing.T) {
 	shaper := NewShaper(nil)
 	parent := render.NewBox(nil, nil)

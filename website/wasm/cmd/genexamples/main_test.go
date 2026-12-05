@@ -74,7 +74,7 @@ func App() dom.Element {
 		`"github.com/masterkeysrd/kite/core/dom"`,
 		`"github.com/masterkeysrd/kite/term/element"`,
 		`"github.com/masterkeysrd/kite/term/style"`,
-		`"github.com/masterkeysrd/kite/website/wasm/demo"`,
+		`"github.com/masterkeysrd/kite/website/wasm/term/demo"`,
 		`Name:    "example-button"`,
 		`Cols:    52`,
 		`Rows:    21`,
