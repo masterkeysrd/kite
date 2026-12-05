@@ -27,18 +27,20 @@ func (b *styledBox) IsDisabled() bool            { return b.disabled }
 func (b *styledBox) SetDisabled(v bool)          { b.disabled = v }
 func (b *styledBox) IsHidden() bool              { return b.hidden }
 
-type interaction struct{ hover, focus, active bool }
+type interaction struct{ hover, focus, focusVisible, active bool }
 
 var _ InteractionState = interaction{}
 
-func (i interaction) IsFocused(dom.Node) bool { return i.focus }
-func (i interaction) IsHovered(dom.Node) bool { return i.hover }
-func (i interaction) IsActive(dom.Node) bool  { return i.active }
+func (i interaction) IsFocused(dom.Node) bool      { return i.focus || i.focusVisible }
+func (i interaction) IsFocusVisible(dom.Node) bool { return i.focusVisible }
+func (i interaction) IsHovered(dom.Node) bool      { return i.hover }
+func (i interaction) IsActive(dom.Node) bool       { return i.active }
 func TestCascade(t *testing.T) {
 	hover := style.S().FontSize(16)
 	focus := style.S().FontSize(17)
 	active := style.S().FontSize(18)
 	disabled := style.S().FontSize(19)
+	focusVisible := style.S().FontSize(20)
 	for _, tc := range []struct {
 		name             string
 		state            interaction
@@ -48,13 +50,15 @@ func TestCascade(t *testing.T) {
 		{"author", interaction{}, false, false, 15},
 		{"hover", interaction{hover: true}, false, false, 16},
 		{"focus overrides hover", interaction{hover: true, focus: true}, false, false, 17},
+		{"focus-visible overrides focus", interaction{focusVisible: true}, false, false, 20},
 		{"active overrides focus", interaction{focus: true, active: true}, false, false, 18},
+		{"active overrides focus-visible", interaction{focusVisible: true, active: true}, false, false, 18},
 		{"disabled overrides active", interaction{active: true}, true, true, 19},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			box := &styledBox{
 				defaults:  style.S().FontSize(13).FontFamily("Go"),
-				author:    style.S().FontSize(15).Opacity(0).Hover(&hover).Focus(&focus).Active(&active).Disabled(&disabled),
+				author:    style.S().FontSize(15).Opacity(0).Hover(&hover).Focus(&focus).FocusVisible(&focusVisible).Active(&active).Disabled(&disabled),
 				intrinsic: style.S().Opacity(1),
 				hidden:    tc.hidden,
 				disabled:  tc.disabled,

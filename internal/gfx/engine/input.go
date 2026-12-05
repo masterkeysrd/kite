@@ -18,6 +18,10 @@ func (e *Engine) IsFocused(n dom.Node) bool {
 	return e.focus.Current() == n
 }
 
+func (e *Engine) IsFocusVisible(n dom.Node) bool {
+	return e.focus.Current() == n && e.focus.Reason() == focus.ReasonKeyboard
+}
+
 func (e *Engine) IsHovered(n dom.Node) bool {
 	return e.hover != nil && (e.hover == n || n.Contains(e.hover))
 }
@@ -202,7 +206,9 @@ func (e *Engine) scroll(n dom.Node, w *event.WheelEvent) {
 		if !ok {
 			continue
 		}
-		if s, ok := el.(event.Scrollable); ok {
+		// Parent can return the raw inner element; the wrapper is what
+		// implements Scrollable (ADR-0036).
+		if s, ok := internaldom.Outer(n).(event.Scrollable); ok {
 			s.OnWheel(w)
 			return
 		}

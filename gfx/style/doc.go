@@ -3,7 +3,7 @@
 // new value, so a base style can be reused for several widgets:
 //
 //	card := style.S().Padding(style.EdgesAll(16)).Background(style.White)
-//	selected := card.Border(style.BorderRounded(2, style.Hex("#116f73"), 8))
+//	selected := card.Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#116f73")})
 //
 // A Style contains only the properties that were explicitly set. For example,
 // card.OpacityOpt().IsSet() is false, but card.Opacity(0).OpacityOpt().IsSet()

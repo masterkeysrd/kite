@@ -127,7 +127,7 @@ var (
 				FontSize(14).
 				FontWeight(style.FontWeightBold).
 				Cursor(style.CursorPointer).
-				Focus(&packageCardButtonFocus).
+				FocusVisible(&packageCardButtonFocus).
 				Hover(&packageCardButtonHover).
 				Background(style.Hex("#253946")).
 				Border(style.BorderRounded(1, style.Hex("#466475"), 7))

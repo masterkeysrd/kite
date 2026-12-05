@@ -10,6 +10,7 @@ import (
 
 type InteractionState interface {
 	IsFocused(dom.Node) bool
+	IsFocusVisible(dom.Node) bool
 	IsHovered(dom.Node) bool
 	IsActive(dom.Node) bool
 }
@@ -70,15 +71,23 @@ func elementDefaults(n dom.Node, c style.Computed, _ *style.Computed) style.Comp
 func resolve(n dom.Node, c style.Computed, state InteractionState) style.Computed {
 	outer := internalDOM.Outer(n)
 	if el := styled(n); el != nil {
-		defaultFocus := el.DefaultStyle().FocusOpt().Value()
-		if defaultFocus != nil && state != nil && state.IsFocused(n) {
-			c = defaultFocus.Apply(c)
+		defaultStyle := el.DefaultStyle()
+		defaultFocus := defaultStyle.FocusOpt().Value()
+		defaultFocusVisible := defaultStyle.FocusVisibleOpt().Value()
+		if state != nil {
+			if defaultFocus != nil && state.IsFocused(n) {
+				c = defaultFocus.Apply(c)
+			}
+			if defaultFocusVisible != nil && state.IsFocusVisible(n) {
+				c = defaultFocusVisible.Apply(c)
+			}
 		}
 		s := el.RawStyle()
 		c = s.Apply(c)
-		hover, focus, active, disabled := s.HoverOpt().Value(), s.FocusOpt().Value(), s.ActiveOpt().Value(), s.DisabledOpt().Value()
+		hover, focus, focusVisible := s.HoverOpt().Value(), s.FocusOpt().Value(), s.FocusVisibleOpt().Value()
+		active, disabled := s.ActiveOpt().Value(), s.DisabledOpt().Value()
 		if dirty := internalDOM.AsDirtyElement(n); dirty != nil {
-			dirty.SetConditionalStyle(defaultFocus != nil || hover != nil || focus != nil || active != nil || disabled != nil)
+			dirty.SetConditionalStyle(defaultFocus != nil || defaultFocusVisible != nil || hover != nil || focus != nil || focusVisible != nil || active != nil || disabled != nil)
 		}
 		if state != nil {
 			if hover != nil && state.IsHovered(n) {
@@ -86,6 +95,9 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 			}
 			if focus != nil && state.IsFocused(n) {
 				c = focus.Apply(c)
+			}
+			if focusVisible != nil && state.IsFocusVisible(n) {
+				c = focusVisible.Apply(c)
 			}
 			if active != nil && state.IsActive(n) {
 				c = active.Apply(c)

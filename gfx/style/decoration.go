@@ -66,3 +66,16 @@ type BoxShadow struct {
 	OffsetX, OffsetY, Blur, Spread float32
 	Color                          Color // Shadow color.
 }
+
+// Outline describes a ring drawn outside a box's border edge. It follows the
+// box's corner radii and never takes part in layout, so adding or removing one
+// (a focus ring, for example) cannot move the box, its content, or its
+// neighbors. Prefer an outline over a wider border for any state change.
+type Outline struct {
+	// Width is the ring's thickness in pixels. Zero or less draws nothing.
+	Width float32
+	// Offset is the gap in pixels between the border edge and the ring.
+	Offset float32
+	// Color is the ring's stroke color.
+	Color Color
+}

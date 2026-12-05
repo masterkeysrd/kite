@@ -16,7 +16,7 @@ const caretBlinkPeriod = 500 * time.Millisecond
 // caret is solid for a full period after focus, caret movement, or typing, then
 // alternates between hidden and visible.
 type caretBlink struct {
-	input  *element.TextInputElement
+	input  element.TextControl
 	offset int
 	epoch  time.Time
 	timer  *shared.Timer
@@ -48,7 +48,7 @@ func (e *Engine) restartCaretBlink() {
 func (e *Engine) updateCaretBlink() {
 	b := &e.blink
 	b.stopTimer()
-	input, _ := e.FocusedTarget().(*element.TextInputElement)
+	input, _ := e.FocusedTarget().(element.TextControl)
 	restart := b.reset.Swap(false)
 	if input == nil || input.IsDisabled() {
 		b.input = nil

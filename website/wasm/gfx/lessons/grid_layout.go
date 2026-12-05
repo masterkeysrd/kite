@@ -143,7 +143,7 @@ var (
 				Cursor(style.CursorPointer).
 				Background(style.Hex("#253946")).
 				Border(style.BorderRounded(1, style.Hex("#466475"), 7)).
-				Focus(&gridLayoutButtonFocus).
+				FocusVisible(&gridLayoutButtonFocus).
 				Hover(&gridLayoutButtonHover)
 	gridLayoutButtonFocus  = style.S().Border(style.BorderRounded(1, style.Hex("#fae3a1"), 7))
 	gridLayoutButtonHover  = style.S().Color(style.Hex("#ffffff"))

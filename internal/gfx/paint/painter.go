@@ -42,6 +42,7 @@ type Painter struct {
 	maskText             bool
 	selection            []SelectionRect
 	selectionDrawn       []bool
+	outlines             []pendingOutline
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -72,8 +73,10 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.selectionDrawn = slices.Grow(p.selectionDrawn[:0], len(selection))[:len(selection)]
 	clear(p.selectionDrawn)
 	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
+	p.flushOutlines()
 	for _, o := range tree.Overlays() {
 		p.fragment(o.Fragment(), point(o.Offset()), 1, nil)
+		p.flushOutlines()
 	}
 	// Highlights normally paint inside text(), under the glyphs they cover so
 	// selected text keeps its own color. Any rect that matched no text
@@ -85,6 +88,62 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		}
 	}
 	p.selection = nil
+}
+
+// pendingOutline is an outline waiting for the rest of its root to paint.
+type pendingOutline struct {
+	quad    gpu.Quad
+	clip    gpu.Clip
+	clipped bool
+}
+
+// queueOutline records the outline of a box so it can paint above the box's
+// neighbors, as browsers do, while keeping the clip of the box's ancestors.
+// The ring lies outside the border edge and follows the border's corner radii.
+func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
+	grow := o.Offset + o.Width
+	if o.Width <= 0 || grow <= 0 || o.Color.IsTransparent() {
+		return
+	}
+	expand := func(r float32) float32 {
+		if r <= 0 {
+			return 0
+		}
+		return r + grow
+	}
+	pending := pendingOutline{quad: gpu.Quad{
+		Bounds: rect(
+			bounds.Origin.X-grow,
+			bounds.Origin.Y-grow,
+			bounds.Size.Width+2*grow,
+			bounds.Size.Height+2*grow,
+		),
+		BorderWidths: gpu.UniformBorder(o.Width),
+		BorderColor:  color(o.Color, alpha),
+		CornerRadii: gpu.CornerRadii{
+			TopLeft:     expand(radii.TopLeft),
+			TopRight:    expand(radii.TopRight),
+			BottomLeft:  expand(radii.BottomLeft),
+			BottomRight: expand(radii.BottomRight),
+		},
+	}}
+	pending.clip, pending.clipped = p.Scene.CurrentClip()
+	p.outlines = append(p.outlines, pending)
+}
+
+// flushOutlines paints the queued outlines. Each one is clipped to the region
+// that clipped its box, so a ring never escapes a scroll container.
+func (p *Painter) flushOutlines() {
+	for _, o := range p.outlines {
+		if o.clipped {
+			p.Scene.PushClip(o.clip.Bounds, o.clip.Radii)
+		}
+		p.drawQuad(o.quad)
+		if o.clipped {
+			p.Scene.PopClip()
+		}
+	}
+	p.outlines = p.outlines[:0]
 }
 
 func (p *Painter) drawSelection(s SelectionRect) {
@@ -250,6 +309,7 @@ func (p *Painter) box(
 			CornerRadii:  radii,
 		})
 	}
+	p.queueOutline(c.Outline, bounds, radii, alpha)
 
 	l, t, r, bt := b.Left+c.Padding.Left,
 		b.Top+c.Padding.Top,
@@ -296,7 +356,7 @@ func (p *Painter) box(
 	}
 	mx, my := ro.MaxScroll()
 	maxX, maxY := port.UnitToPx(mx), port.UnitToPx(my)
-	input, _ := el.(*element.TextInputElement)
+	input, _ := el.(element.TextControl)
 	if input == nil && c.OverflowX != style.OverflowAuto && c.OverflowX != style.OverflowScroll {
 		x = 0
 	}
@@ -369,7 +429,7 @@ func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha 
 // is taller than the text. o is the input's scrolled origin; the caret is
 // positioned the same way the painter places the content fragment.
 func (p *Painter) caret(
-	input *element.TextInputElement,
+	input element.TextControl,
 	f *layout.Fragment,
 	o geom.Point,
 	c *style.Computed,

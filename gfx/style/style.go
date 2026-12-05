@@ -87,10 +87,12 @@ type Style struct {
 	background          Optional[Color]
 	border              Optional[Border]
 	boxShadow           Optional[BoxShadow]
+	outline             Optional[Outline]
 	opacity             Optional[float32]
 	cursor              Optional[CursorShape]
 	hover               Optional[*Style]
 	focus               Optional[*Style]
+	focusVisible        Optional[*Style]
 	active              Optional[*Style]
 	disabled            Optional[*Style]
 	selection           Optional[*Style]
@@ -577,6 +579,18 @@ func (s Style) BoxShadowOpt() Optional[BoxShadow] {
 	return s.boxShadow
 }
 
+// Outline sets a ring drawn outside the border edge. Unlike a border it takes
+// no layout space, which makes it the right way to show focus.
+func (s Style) Outline(v Outline) Style {
+	s.outline = Some(v)
+	return s
+}
+
+// OutlineOpt returns the optional outline specification.
+func (s Style) OutlineOpt() Optional[Outline] {
+	return s.outline
+}
+
 // Opacity sets the painting alpha multiplier, with 0 transparent and 1 unchanged.
 func (s Style) Opacity(v float32) Style {
 	s.opacity = Some(v)
@@ -621,6 +635,23 @@ func (s Style) Focus(v *Style) Style {
 // FocusOpt returns the optional focus override, which may be set to nil.
 func (s Style) FocusOpt() Optional[*Style] {
 	return s.focus
+}
+
+// FocusVisible sets the style override for the keyboard-focused state. It
+// applies only while the element is focused through the keyboard (Tab or
+// arrow-key navigation), never after a mouse click or a programmatic Focus
+// call, matching CSS :focus-visible. It is applied after Focus, so it wins
+// when both set the same property. A nil v records an explicitly absent
+// override.
+func (s Style) FocusVisible(v *Style) Style {
+	s.focusVisible = Some(v)
+	return s
+}
+
+// FocusVisibleOpt returns the optional focus-visible override, which may be
+// set to nil.
+func (s Style) FocusVisibleOpt() Optional[*Style] {
+	return s.focusVisible
 }
 
 // Active sets the style override for the active state. A nil v records an
@@ -708,10 +739,12 @@ func (s Style) Merge(other Style) Style {
 	s.background = s.background.Merge(other.background)
 	s.border = s.border.Merge(other.border)
 	s.boxShadow = s.boxShadow.Merge(other.boxShadow)
+	s.outline = s.outline.Merge(other.outline)
 	s.opacity = s.opacity.Merge(other.opacity)
 	s.cursor = s.cursor.Merge(other.cursor)
 	s.hover = s.hover.Merge(other.hover)
 	s.focus = s.focus.Merge(other.focus)
+	s.focusVisible = s.focusVisible.Merge(other.focusVisible)
 	s.active = s.active.Merge(other.active)
 	s.disabled = s.disabled.Merge(other.disabled)
 	s.selection = s.selection.Merge(other.selection)
@@ -765,6 +798,7 @@ func (s Style) Apply(base Computed) Computed {
 	base.Background = s.background.UnwrapOr(base.Background)
 	base.Border = s.border.UnwrapOr(base.Border)
 	base.BoxShadow = s.boxShadow.UnwrapOr(base.BoxShadow)
+	base.Outline = s.outline.UnwrapOr(base.Outline)
 	base.Opacity = s.opacity.UnwrapOr(base.Opacity)
 	base.Cursor = s.cursor.UnwrapOr(base.Cursor)
 	return base
