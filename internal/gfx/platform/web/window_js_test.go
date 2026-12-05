@@ -55,7 +55,20 @@ func installBrowser(t *testing.T) js.Value {
 			body: { appendChild() {} }
 		};
 
+		let observerCallback = null;
+		let observedBox = null;
+		class ResizeObserverEntry {
+			get devicePixelContentBoxSize() { return []; }
+		}
+		class ResizeObserver {
+			constructor(callback) { observerCallback = callback; }
+			observe(_, options) { observedBox = options && options.box; }
+			disconnect() {}
+		}
+
 		const window = Object.assign(new Element(), {
+			ResizeObserver,
+			ResizeObserverEntry,
 			devicePixelRatio: 2,
 			requestAnimationFrame(callback) {
 				this.frame = callback;
@@ -69,6 +82,8 @@ func installBrowser(t *testing.T) js.Value {
 		return {
 			window,
 			document,
+			resize: (inline, block) => observerCallback([{ devicePixelContentBoxSize: [{ inlineSize: inline, blockSize: block }] }]),
+			observedBox: () => observedBox,
 			listeners: () => activeListeners,
 			scheduled: () => scheduledFrames,
 			removed: () => removedElements
@@ -148,5 +163,28 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 	}
 	if browser.Get("window").Get("frame").Truthy() {
 		t.Error("animation callback still scheduled")
+	}
+}
+
+func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
+	browser := installBrowser(t)
+	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer window.Close()
+
+	if got := browser.Call("observedBox").String(); got != "device-pixel-content-box" {
+		t.Fatalf("observed box %q, want device-pixel-content-box", got)
+	}
+	var resized [3]float32
+	window.handler.OnResize = func(w, h, s float32) { resized = [3]float32{w, h, s} }
+
+	// 175 × 121 device pixels at ratio 2 is 87.5 × 60.5 CSS pixels. clientWidth
+	// would have rounded this to 88 × 61 and left the canvas one pixel off.
+	browser.Call("resize", 175, 121)
+	width, height, scale := window.Size()
+	if width != 87.5 || height != 60.5 || scale != 2 || resized != [3]float32{87.5, 60.5, 2} {
+		t.Fatalf("size %g × %g at scale %g, resize callback %v", width, height, scale, resized)
 	}
 }

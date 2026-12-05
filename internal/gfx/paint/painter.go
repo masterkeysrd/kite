@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/draw"
 	"math"
+	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -39,6 +40,8 @@ type Painter struct {
 	batch                []gpu.GlyphInstance
 	shaper               *text.Shaper
 	maskText             bool
+	selection            []SelectionRect
+	selectionDrawn       []bool
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -65,18 +68,47 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
 	p.Scene.Reset()
+	p.selection = selection
+	p.selectionDrawn = slices.Grow(p.selectionDrawn[:0], len(selection))[:len(selection)]
+	clear(p.selectionDrawn)
 	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
 	for _, o := range tree.Overlays() {
 		p.fragment(o.Fragment(), point(o.Offset()), 1, nil)
 	}
-	// Highlights paint last so translucent fills tint the glyphs beneath
-	// them; ResolveSelection has already clipped each rect to its scroll
-	// container's viewport.
-	for _, s := range selection {
-		if s.Rect.Size.Width <= 0 || s.Rect.Size.Height <= 0 {
+	// Highlights normally paint inside text(), under the glyphs they cover so
+	// selected text keeps its own color. Any rect that matched no text
+	// fragment paints last; ResolveSelection has already clipped each rect to
+	// its scroll container's viewport.
+	for i, s := range selection {
+		if !p.selectionDrawn[i] {
+			p.drawSelection(s)
+		}
+	}
+	p.selection = nil
+}
+
+func (p *Painter) drawSelection(s SelectionRect) {
+	if s.Rect.Size.Width <= 0 || s.Rect.Size.Height <= 0 {
+		return
+	}
+	p.drawQuad(gpu.Quad{Bounds: s.Rect, Background: s.Bg})
+}
+
+// drawSelectionUnder paints the highlights that belong to the text fragment of
+// size (w, h) at o. Selection rects are cut from text fragments, so each one
+// shares its fragment's top edge and lies within its horizontal extent.
+func (p *Painter) drawSelectionUnder(o geom.Point, w, h float32) {
+	const eps = 0.05
+	for i, s := range p.selection {
+		r := s.Rect
+		if p.selectionDrawn[i] ||
+			r.Origin.Y < o.Y-eps || r.Origin.Y > o.Y+eps ||
+			r.Size.Height > h+eps ||
+			r.Origin.X < o.X-eps || r.Origin.X+r.Size.Width > o.X+w+eps {
 			continue
 		}
-		p.drawQuad(gpu.Quad{Bounds: s.Rect, Background: s.Bg})
+		p.selectionDrawn[i] = true
+		p.drawSelection(s)
 	}
 }
 
@@ -429,6 +461,7 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 	if line == nil {
 		return
 	}
+	p.drawSelectionUnder(o, port.UnitToPx(f.Size.Width), port.UnitToPx(f.Size.Height))
 	if p.maskText {
 		p.maskDiscs(line, o, c, alpha)
 		return
