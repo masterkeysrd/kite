@@ -100,10 +100,20 @@ type pendingOutline struct {
 // queueOutline records the outline of a box so it can paint above the box's
 // neighbors, as browsers do, while keeping the clip of the box's ancestors.
 // The ring lies outside the border edge and follows the border's corner radii.
+//
+// A flush ring (no offset) shares its inner edge with the box's outer edge. Both
+// edges are anti-aliased along rounded corners and are composited separately, so
+// the page behind them would show through as a light sliver where each covers
+// about half a pixel. The ring is therefore widened half a device pixel inward,
+// under the box's edge, which it paints over.
 func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
 	grow := o.Offset + o.Width
 	if o.Width <= 0 || grow <= 0 || o.Color.IsTransparent() {
 		return
+	}
+	var overlap float32
+	if scale := p.Scene.ScaleFactor(); o.Offset == 0 && scale > 0 {
+		overlap = min(0.5/scale, o.Width)
 	}
 	expand := func(r float32) float32 {
 		if r <= 0 {
@@ -118,7 +128,7 @@ func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii gpu.Corn
 			bounds.Size.Width+2*grow,
 			bounds.Size.Height+2*grow,
 		),
-		BorderWidths: gpu.UniformBorder(o.Width),
+		BorderWidths: gpu.UniformBorder(o.Width + overlap),
 		BorderColor:  color(o.Color, alpha),
 		CornerRadii: gpu.CornerRadii{
 			TopLeft:     expand(radii.TopLeft),
