@@ -308,9 +308,9 @@ func TestGfxReactiveApp(t *testing.T) {
 				Value:    field.State().Values,
 				OnChange: field.SetValue,
 			}),
-			gfx.ScrollView(gfx.ScrollViewProps{
+			gfx.View(gfx.ViewProps{
 				ID:    "scroll",
-				Style: style.S().Height(style.Px(30)),
+				Style: style.S().Height(style.Px(30)).OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden),
 			}, gfx.View(gfx.ViewProps{Style: style.S().Height(style.Px(100))})),
 			gfx.Image(gfx.ImageProps{Source: icon}),
 		)

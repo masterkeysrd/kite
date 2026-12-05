@@ -48,7 +48,7 @@ func TestStaticListScenes(t *testing.T) {
 	for _, name := range []string{"idle", "resize"} {
 		t.Run(name, func(t *testing.T) {
 			root, tick := newScene(name)
-			if _, ok := root.(*element.ScrollViewElement); !ok || tick != nil {
+			if _, ok := root.(*element.ViewElement); !ok || tick != nil {
 				t.Fatalf("%s should use a static scroll view, got %T", name, root)
 			}
 			count := 0
@@ -68,7 +68,7 @@ func TestStaticListScenes(t *testing.T) {
 func TestScrollScene(t *testing.T) {
 	env := gfxtest.New(t, 800, 700)
 	root, tick := newScene("scroll")
-	list, ok := root.(*element.ScrollViewElement)
+	list, ok := root.(*element.ViewElement)
 	if !ok || tick == nil {
 		t.Fatalf("scroll should use a scroll view and a callback, got %T", root)
 	}

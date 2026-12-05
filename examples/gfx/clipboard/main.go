@@ -41,7 +41,7 @@ type Styles struct {
 var (
 	accent         = style.Hex("#116f73")
 	actionHover    = style.S().Background(style.Hex("#0a5559"))
-	actionFocus    = style.S().Border(style.BorderRounded(2, style.Hex("#f1ae58"), 7))
+	actionFocus    = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 	actionDisabled = style.S().Background(style.Hex("#526d72"))
 	statusStyle    = style.S().
 			Color(style.Hex("#305560")).
@@ -93,7 +93,7 @@ var styles = Styles{
 		Border(style.BorderRounded(1, accent, 7)).
 		Padding(style.EdgesXY(13, 7)).
 		Hover(&actionHover).
-		Focus(&actionFocus).
+		FocusVisible(&actionFocus).
 		Disabled(&actionDisabled),
 	Status: statusStyle,
 	Error: statusStyle.
@@ -110,6 +110,8 @@ var styles = Styles{
 		Margin(style.EdgesTRBL(4, 0, 0, 0)).
 		Background(style.Hex("#f5f8fa")).
 		Border(style.BorderRounded(1, style.Hex("#dbe6e9"), 7)).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden).
 		ScrollbarY(true),
 	Output: style.S().
 		FontFamily("monospace").
@@ -154,7 +156,7 @@ type ReadoutProps struct {
 var Readout = kitex.FC("ClipboardReadout", func(p ReadoutProps) kitex.Node {
 	return gfx.View(gfx.ViewProps{},
 		gfx.View(gfx.ViewProps{Style: styles.Label}, kitex.Text(p.Label)),
-		gfx.ScrollView(gfx.ScrollViewProps{ID: p.ID, Style: styles.Well},
+		gfx.View(gfx.ViewProps{ID: p.ID, Style: styles.Well},
 			gfx.View(gfx.ViewProps{Style: styles.Output}, kitex.Text(p.Value)),
 		),
 	)

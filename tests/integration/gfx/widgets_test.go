@@ -80,6 +80,9 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 		}
 		text = geom.Rect{Origin: geom.Point{Y: top}, Size: geom.Size{Width: right, Height: bottom - top}}
 		for _, q := range scene.Quads[1:] {
+			if q.Background.A == 0 {
+				continue // the focus ring is an outline, not the caret
+			}
 			caret = q.Bounds
 		}
 		return text, caret
@@ -147,9 +150,12 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	var discs []geom.Rect
 	var caret geom.Rect
 	for _, q := range scene.Quads[1:] {
-		if q.Bounds.Size.Width <= 1 {
+		switch {
+		case q.Background.A == 0:
+			// The focus ring is an outline, not a dot or the caret.
+		case q.Bounds.Size.Width <= 1:
 			caret = q.Bounds
-		} else {
+		default:
 			discs = append(discs, q.Bounds)
 		}
 	}
@@ -230,5 +236,143 @@ func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 	}
 	if highlight > glyphs {
 		t.Fatal("selection highlight was painted after the glyphs, tinting the text")
+	}
+}
+
+// Regression: a focus style that changed border width resized the focused
+// control, moving its text and every element laid out after it. Focus rings
+// must be outlines, which are painted outside the box and take no layout space.
+func TestFocusDoesNotShiftLayout(t *testing.T) {
+	ring := style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
+	button := element.Button("Save").Style(style.S().
+		Padding(style.EdgesXY(14, 8)).
+		Border(style.BorderRounded(1, style.Hex("#116f73"), 7)).
+		FocusVisible(&ring))
+	neighbor := element.Button("Next")
+	input := element.TextInput("Hello")
+	below := element.View("below")
+
+	env := gfxtest.New(t, 400, 200)
+	env.Mount(element.View(element.View(button, neighbor), input, below))
+	env.Flush()
+
+	type layout struct {
+		button, neighbor, input, below geom.Rect
+		firstGlyph, lastGlyph          geom.Point
+	}
+	measure := func() layout {
+		rect := func(el dom.Element) geom.Rect { r, _ := el.GetBoundingClientRect(); return r }
+		glyphs := env.LastScene().Glyphs
+		return layout{
+			rect(button), rect(neighbor), rect(input), rect(below),
+			glyphs[0].Bounds.Origin, glyphs[len(glyphs)-1].Bounds.Origin,
+		}
+	}
+
+	env.Click(390, 190)
+	rest := measure()
+	for name, focus := range map[string]func(){
+		"button via keyboard": func() { env.Play("<Tab>") },
+		"input via keyboard":  func() { env.Play("<Tab>", "<Tab>") },
+		"input via pointer": func() {
+			r := rest.input
+			env.Click(r.Origin.X+20, r.Origin.Y+10)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env.Click(390, 190)
+			focus()
+			if got := measure(); got != rest {
+				t.Errorf("focusing moved the layout:\n  unfocused %+v\n  focused   %+v", rest, got)
+			}
+		})
+	}
+}
+
+func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
+	red := style.Hex("#ff0000")
+	outlined := element.View().Style(style.S().
+		Width(style.Px(100)).Height(style.Px(40)).
+		Margin(style.EdgesAll(20)).
+		Background(style.Hex("#ffffff")).
+		Border(style.BorderRounded(1, style.Hex("#000000"), 8)).
+		Outline(style.Outline{Width: 2, Offset: 1, Color: red}))
+	overlapping := element.View().Style(style.S().
+		Width(style.Px(100)).Height(style.Px(40)).
+		Margin(style.EdgesTRBL(-22, 20, 0, 20)).
+		Background(style.Hex("#00ff00")))
+	env := gfxtest.New(t, 300, 200)
+	env.Mount(element.View(outlined, overlapping))
+	env.Flush()
+
+	scene := env.LastScene()
+	ring, later := -1, -1
+	for i, cmd := range scene.Commands {
+		if cmd.Kind != gfxtest.DrawQuad {
+			continue
+		}
+		q := scene.Quads[cmd.Index]
+		switch {
+		case q.Background.A == 0 && q.BorderColor.R == 1 && q.BorderColor.A == 1:
+			ring = i
+			want := geom.Rect{Origin: geom.Point{X: 17, Y: 17}, Size: geom.Size{Width: 106, Height: 46}}
+			if q.Bounds != want {
+				t.Errorf("ring bounds %+v, want %+v (box grown by offset+width)", q.Bounds, want)
+			}
+			if q.CornerRadii.TopLeft != 11 {
+				t.Errorf("ring radius %g, want the border radius grown by offset+width = 11", q.CornerRadii.TopLeft)
+			}
+		case q.Background.G == 1 && q.Background.R == 0:
+			later = i
+		}
+	}
+	if ring < 0 || later < 0 {
+		t.Fatalf("ring command %d, neighbor command %d", ring, later)
+	}
+	if ring < later {
+		t.Error("the outline was painted under a later sibling instead of above it")
+	}
+	if r, _ := outlined.GetBoundingClientRect(); r.Size != (geom.Size{Width: 100, Height: 40}) {
+		t.Errorf("outline changed the box size to %+v", r.Size)
+	}
+}
+
+func TestOutlineIsClippedByScrollContainers(t *testing.T) {
+	inner := element.View().Style(style.S().
+		Width(style.Px(60)).Height(style.Px(30)).
+		Outline(style.Outline{Width: 3, Color: style.Hex("#ff0000")}))
+	frame := element.View(inner).Style(style.S().
+		Width(style.Px(60)).Height(style.Px(30)).
+		Margin(style.EdgesAll(20)).
+		OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
+		Outline(style.Outline{Width: 3, Color: style.Hex("#0000ff")}))
+	env := gfxtest.New(t, 200, 120)
+	env.Mount(element.View(frame))
+	env.Flush()
+
+	scene := env.LastScene()
+	depth, innerRing, frameRing := 0, -1, -1
+	for _, cmd := range scene.Commands {
+		switch cmd.Kind {
+		case gfxtest.PushClip:
+			depth++
+		case gfxtest.PopClip:
+			depth--
+		case gfxtest.DrawQuad:
+			q := scene.Quads[cmd.Index]
+			switch {
+			case q.Background.A != 0:
+			case q.BorderColor.R == 1:
+				innerRing = depth
+			case q.BorderColor.B == 1:
+				frameRing = depth
+			}
+		}
+	}
+	if innerRing != 1 {
+		t.Errorf("a child's ring is inside %d clips, want 1: the frame must clip it", innerRing)
+	}
+	if frameRing != 0 {
+		t.Errorf("the frame's own ring is inside %d clips, want 0: its clip must not hide its own outline", frameRing)
 	}
 }

@@ -10,7 +10,7 @@ import (
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/lessons"
 )
 
-const expectedDemoCount = 7
+const expectedDemoCount = 12
 
 func TestAllDemosMountAndRender(t *testing.T) {
 	names := demo.List()

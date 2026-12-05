@@ -19,5 +19,40 @@
     "topic": "Forms",
     "headline": "Give a form useful feedback.",
     "intro": "Edit the name and save the profile. Try a short passphrase to see validation, then enter eight characters. Use sample text only; nothing is sent."
+  },
+  {
+    "id": "dropdown",
+    "title": "Switch project",
+    "topic": "Overlays",
+    "headline": "Anchor a menu to the control that opens it.",
+    "intro": "Open a menu with the mouse, Enter, or the Down arrow. Move with the arrow keys, pick with Enter, and close with Escape or a click outside. The lower menu opens upward because there is no room below it."
+  },
+  {
+    "id": "toasts",
+    "title": "Notifications",
+    "topic": "Animation",
+    "headline": "Stack short-lived messages above the page.",
+    "intro": "Press a button to raise a notification. Each one fades in, closes itself after a few seconds, and can be dismissed early. At most four stay on screen."
+  },
+  {
+    "id": "todo",
+    "title": "Todo list",
+    "topic": "Lists",
+    "headline": "Edit a list in place.",
+    "intro": "Add tasks with Enter, tick them off, filter by status, and use Edit to rename a task. Enter saves, Escape cancels, and saving an empty name deletes the task."
+  },
+  {
+    "id": "theme",
+    "title": "Theme",
+    "topic": "System settings",
+    "headline": "Follow the operating system until the user decides.",
+    "intro": "System tracks your OS light or dark mode and restyles when it changes. Pick Light or Dark to override it, and System to follow it again."
+  },
+  {
+    "id": "gallery",
+    "title": "Gallery",
+    "topic": "Images",
+    "headline": "Browse images and open them full-window.",
+    "intro": "Filter the grid by name, then open a photo. Use the arrow keys to move between photos, plus and minus to zoom, scroll to pan a zoomed photo, and Escape to close."
   }
 ]

@@ -1,0 +1,24 @@
+package element
+
+// TextControl is implemented by the editable text widgets, [TextInputElement]
+// and [TextAreaElement]. The painter and the caret blink use it to draw the
+// caret of whichever control has focus.
+type TextControl interface {
+	Element
+	// IsDisabled reports whether the control ignores input.
+	IsDisabled() bool
+	// CaretOffset returns the caret's byte offset in the unmasked value.
+	CaretOffset() int
+	// DisplayOffset maps a byte offset in the value to one in the displayed text.
+	DisplayOffset(bufferOffset int) int
+	// MaskedText reports whether the displayed text replaces the value, as a
+	// password mask does.
+	MaskedText() bool
+	// SelectionRange returns the selection's start and end byte offsets.
+	SelectionRange() (start, end int)
+}
+
+var (
+	_ TextControl = (*TextInputElement)(nil)
+	_ TextControl = (*TextAreaElement)(nil)
+)

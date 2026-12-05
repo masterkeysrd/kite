@@ -45,28 +45,3 @@ func NewText(doc dom.Document, children ...any) *TextElement {
 func Text(children ...any) *TextElement {
 	return NewText(orphanDocument, children...)
 }
-
-// ScrollViewElement scrolls overflowing content vertically and hides horizontal
-// overflow by default.
-type ScrollViewElement struct {
-	elementBase[ScrollViewElement]
-}
-
-var _ Element = (*ScrollViewElement)(nil)
-
-// NewScrollView creates a detached scroll container in doc with the given children.
-func NewScrollView(doc dom.Document, children ...any) *ScrollViewElement {
-	el := &ScrollViewElement{}
-	el.initBase(
-		doc.CreateElement("scroll-view", el), el,
-		style.S().
-			OverflowY(style.OverflowAuto).
-			OverflowX(style.OverflowHidden),
-	)
-	return el.AddChild(children...)
-}
-
-// ScrollView creates a detached scroll container with the given children.
-func ScrollView(children ...any) *ScrollViewElement {
-	return NewScrollView(orphanDocument, children...)
-}
