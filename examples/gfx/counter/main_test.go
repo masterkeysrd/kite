@@ -10,7 +10,7 @@ import (
 func TestSessionActions(t *testing.T) {
 	env := gfxtest.New(t, 460, 260)
 	store := kites.Create(session{})
-	env.Render(App.Props(store))
+	env.Render(SessionCounter.Props(store))
 	for _, id := range []string{"increment", "theme"} {
 		el := env.GetNodeByID(id)
 		gfxtest.Expect(t, el).ToHaveID(id)

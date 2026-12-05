@@ -111,7 +111,7 @@ var SessionCard = kitex.FCC("SessionCard", func(s session, actions ...kitex.Node
 	)
 })
 
-var App = kitex.FC("SessionCounter", func(store *kites.Store[session]) kitex.Node {
+var SessionCounter = kitex.FC("SessionCounter", func(store *kites.Store[session]) kitex.Node {
 	state := store.Use()
 
 	increment := func() {
@@ -143,7 +143,13 @@ var App = kitex.FC("SessionCounter", func(store *kites.Store[session]) kitex.Nod
 	)
 })
 
+var App = kitex.FC("App", func(kitex.NoProps) kitex.Node {
+	store := kitex.UseMemo(func() *kites.Store[session] {
+		return kites.Create(session{Count: 3})
+	})
+	return SessionCounter.Props(store)
+})
+
 func main() {
-	store := kites.Create(session{Count: 3})
-	preview.Run("Focus sessions", 460, 260, App.Props(store))
+	preview.Run("Focus sessions", 460, 260, App())
 }
