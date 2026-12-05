@@ -202,3 +202,33 @@ func TestClickOutsideBlursFocusedInput(t *testing.T) {
 	env.Play("x")
 	gfxtest.Expect(t, input).ToHaveValue("Hello")
 }
+
+// Regression: the translucent selection highlight was painted over the glyphs,
+// tinting selected text blue. It must be drawn under the text it covers.
+func TestSelectionHighlightPaintsUnderText(t *testing.T) {
+	env := gfxtest.New(t, 300, 150)
+	input := element.TextInput("Hello")
+	env.Mount(input)
+	input.Focus()
+	input.SetSelectionRange(0, 5)
+	env.Flush()
+
+	scene := env.LastScene()
+	highlight, glyphs := -1, -1
+	for i, cmd := range scene.Commands {
+		switch cmd.Kind {
+		case gfxtest.DrawQuad:
+			if scene.Quads[cmd.Index].Background.A == float32(110)/255 {
+				highlight = i
+			}
+		case gfxtest.DrawGlyphs:
+			glyphs = i
+		}
+	}
+	if highlight < 0 || glyphs < 0 {
+		t.Fatalf("highlight command %d, glyph command %d", highlight, glyphs)
+	}
+	if highlight > glyphs {
+		t.Fatal("selection highlight was painted after the glyphs, tinting the text")
+	}
+}

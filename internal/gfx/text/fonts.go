@@ -236,14 +236,45 @@ func (r *FontRegistry) addFace(source fontSource, weight style.FontWeight, itali
 	return record
 }
 
+// weightDistance ranks how far a face of weight have is from the desired
+// weight, in the order CSS font matching tries faces: a desired weight from 400
+// to 500 prefers the next heavier face up to 500, then lighter faces, then
+// heavier ones; lighter weights prefer lighter faces first; heavier weights
+// prefer heavier faces first. A weight of 500 therefore resolves to Regular
+// instead of tying with a 600-weight Bold.
+func weightDistance(desired, have int) int {
+	if desired == have {
+		return 0
+	}
+	const wrong = 1000
+	switch {
+	case desired >= 400 && desired <= 500:
+		switch {
+		case have > desired && have <= 500:
+			return have - desired
+		case have < desired:
+			return wrong + desired - have
+		default:
+			return 2*wrong + have - 500
+		}
+	case desired < 400:
+		if have < desired {
+			return desired - have
+		}
+		return wrong + have - desired
+	default:
+		if have > desired {
+			return have - desired
+		}
+		return wrong + desired - have
+	}
+}
+
 func matchFont(choices []*fontRecord, weight style.FontWeight, italic bool) (*fontRecord, int) {
 	var best *fontRecord
 	bestScore := int(^uint(0) >> 1)
 	for _, face := range choices {
-		distance := int(weight) - int(face.weight)
-		if distance < 0 {
-			distance = -distance
-		}
+		distance := weightDistance(int(weight), int(face.weight))
 		if face.weights != nil {
 			distance = 0
 		}
