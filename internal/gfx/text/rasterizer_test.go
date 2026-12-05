@@ -199,3 +199,20 @@ func TestBuiltinHintFontCache(t *testing.T) {
 		}
 	}
 }
+
+func TestWeightMatchingFollowsCSSOrder(t *testing.T) {
+	r := NewFontRegistry()
+	regular := r.resolve("sans-serif", style.FontWeightNormal, false)
+	bold := r.resolve("sans-serif", style.FontWeightBold, false)
+	for _, tc := range []struct {
+		weight style.FontWeight
+		want   *fontRecord
+	}{
+		{100, regular}, {300, regular}, {400, regular}, {500, regular},
+		{600, bold}, {700, bold}, {900, bold},
+	} {
+		if got := r.resolve("sans-serif", tc.weight, false); got != tc.want {
+			t.Errorf("weight %d resolved to weight %d, want %d", tc.weight, got.weight, tc.want.weight)
+		}
+	}
+}
