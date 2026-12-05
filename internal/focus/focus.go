@@ -148,7 +148,13 @@ func (m *Manager) Blur() {
 // It emits focus event and marks paint-dirty on the affected nodes.
 func (m *Manager) setFocus(next dom.Element, reason Reason) {
 	if m.current == next {
-		// Re-focusing the same element still updates the reason.
+		// Re-focusing the same element still updates the reason. Styles
+		// keyed on the reason (focus-visible) must be re-resolved.
+		if m.reason != reason && next != nil {
+			if de := internaldom.AsDirtyElement(next); de != nil {
+				de.MarkStyleDirty()
+			}
+		}
 		m.reason = reason
 		return
 	}
@@ -202,6 +208,10 @@ func (m *Manager) setFocus(next dom.Element, reason Reason) {
 // left-to-right) within the active scope, wrapping to the first focusable if
 // at the end. Returns false if no focusable candidate exists.
 func (m *Manager) Next() bool {
+	return m.advance(ReasonKeyboard)
+}
+
+func (m *Manager) advance(reason Reason) bool {
 	scope := m.ActiveScopeInternal()
 	if scope == nil {
 		return false
@@ -211,7 +221,7 @@ func (m *Manager) Next() bool {
 		return false
 	}
 	next := findNext(candidates, m.current)
-	m.setFocus(next, ReasonKeyboard)
+	m.setFocus(next, reason)
 	return true
 }
 
@@ -303,13 +313,15 @@ func (m *Manager) ResetScope() {
 
 // SetInitialFocus establishes the initial focus on startup or mount.
 // It is a no-op if initial focus has already been set since the last reset.
+// The focus is programmatic, so focus-visible styles stay hidden until the
+// user navigates with the keyboard.
 func (m *Manager) SetInitialFocus() {
 	if m.initialFocusDone {
 		return
 	}
 	m.initialFocusDone = true
 	if m.current == nil {
-		m.Next()
+		m.advance(ReasonProgrammatic)
 	}
 }
 

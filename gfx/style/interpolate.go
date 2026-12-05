@@ -74,6 +74,14 @@ func border(a, b Border, t float64) Border {
 	}
 }
 
+func outline(a, b Outline, t float64) Outline {
+	return Outline{
+		Width:  scalar(a.Width, b.Width, t),
+		Offset: scalar(a.Offset, b.Offset, t),
+		Color:  tint(a.Color, b.Color, t),
+	}
+}
+
 // Interpolate returns a style between from and to at progress t. Values at or
 // below 0 return from; values at or above 1 return to. Colors, font size,
 // opacity, edges, borders, shadows, and like-unit pixel or percentage sizes
@@ -102,6 +110,7 @@ func Interpolate(from, to Style, t float64) Style {
 	frame.background = blend(from.background, to.background, t, tint)
 	frame.border = blend(from.border, to.border, t, border)
 	frame.boxShadow = blend(from.boxShadow, to.boxShadow, t, shadow)
+	frame.outline = blend(from.outline, to.outline, t, outline)
 	frame.fontSize = blend(from.fontSize, to.fontSize, t, scalar)
 	frame.opacity = blend(from.opacity, to.opacity, t, scalar)
 	return frame
