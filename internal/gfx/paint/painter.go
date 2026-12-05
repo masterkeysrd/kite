@@ -37,6 +37,11 @@ type Painter struct {
 	Fonts                *text.FontRegistry
 	glyphs               map[gpu.AtlasKey]glyph
 	batch                []gpu.GlyphInstance
+	shaper               *text.Shaper
+	maskText             bool
+
+	// CaretHidden suppresses the text input caret for the blink's off phase.
+	CaretHidden bool
 }
 
 func New(fonts *text.FontRegistry) *Painter {
@@ -274,10 +279,12 @@ func (p *Painter) box(
 	ro.ClearDirty(render.DirtyScroll)
 
 	var caret *gpu.Quad
-	if input != nil && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
-		caret = p.selection(input, f, content, x, c, alpha)
+	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
+		caret = p.caret(input, f, o, c, alpha)
 	}
+	p.maskText = input != nil && input.MaskedText()
 	return o, func() {
+		p.maskText = false
 		if caret != nil {
 			p.drawQuad(*caret)
 		}
@@ -324,30 +331,45 @@ func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha 
 	})
 }
 
-func (p *Painter) selection(
+// caret builds the insertion caret for a focused input. It spans the font's
+// ascent and descent around the text baseline, so its height and thickness
+// follow the font size and it stays aligned with the glyphs when the line box
+// is taller than the text. o is the input's scrolled origin; the caret is
+// positioned the same way the painter places the content fragment.
+func (p *Painter) caret(
 	input *element.TextInputElement,
 	f *layout.Fragment,
-	content geom.Rect,
-	scroll float32,
+	o geom.Point,
 	c *style.Computed,
 	alpha float32,
 ) *gpu.Quad {
 	if len(f.Children) == 0 {
 		return nil
 	}
+	link := f.Children[0]
+	ink := c
+	if ro, ok := link.Fragment.Node.(render.Object); ok {
+		if cc, ok := ro.Computed().(*style.Computed); ok && cc != nil {
+			ink = cc
+		}
+	}
+	if p.shaper == nil {
+		p.shaper = text.NewShaper(p.Fonts)
+	}
+	line := p.shaper.ShapeGlyphs("", ink)
 
 	hit := text.HitTester{}
-	position := func(offset int) float32 {
-		x, _, _ := hit.PositionForOffset(f.Children[0].Fragment, input.DisplayOffset(offset))
-		return content.Origin.X + port.UnitToPx(x) - scroll
-	}
+	x, y, _ := hit.PositionForOffset(link.Fragment, input.DisplayOffset(input.CaretOffset()))
+	origin := point(link.Offset)
+	baseline := o.Y + origin.Y + port.UnitToPx(y) + line.AscentPx
+	width := max(1, ink.FontSize/14)
 	// Selection highlight itself is painted by the document selection pass.
 	return &gpu.Quad{
 		Bounds: rect(
-			position(input.CaretOffset()),
-			content.Origin.Y,
-			2,
-			content.Size.Height,
+			o.X+origin.X+port.UnitToPx(x),
+			baseline-line.FontAscentPx,
+			width,
+			line.FontAscentPx+line.DescentPx,
 		),
 		Background: color(c.Color, alpha),
 	}
@@ -384,9 +406,31 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.
 	})
 }
 
+// maskDiscs draws one disc per shaped cluster of a password mask, centered on
+// the font box and on the cluster's advance. Drawing them instead of the font's
+// bullet glyph keeps the dots the same size and height in every font.
+func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Computed, alpha float32) {
+	scale := p.Scene.ScaleFactor()
+	snap := func(v float32) float32 { return float32(math.Round(float64(v*scale))) / scale }
+	cy := o.Y + line.AscentPx + (line.DescentPx-line.FontAscentPx)/2
+	for _, g := range line.Glyphs {
+		d := max(1/scale, snap(min(c.FontSize*0.4, g.Advance*0.8)))
+		cx := o.X + g.X + g.Advance/2
+		p.drawQuad(gpu.Quad{
+			Bounds:      rect(snap(cx-d/2), snap(cy+g.Y-d/2), d, d),
+			Background:  color(c.Color, alpha),
+			CornerRadii: gpu.UniformRadii(d / 2),
+		})
+	}
+}
+
 func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alpha float32) {
 	line, _ := f.TextShape.(*text.ShapedLine)
 	if line == nil {
+		return
+	}
+	if p.maskText {
+		p.maskDiscs(line, o, c, alpha)
 		return
 	}
 	scale := p.Scene.ScaleFactor()

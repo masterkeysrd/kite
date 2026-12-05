@@ -29,8 +29,12 @@ type PositionedGlyph struct {
 }
 
 type ShapedLine struct {
-	Glyphs       []PositionedGlyph
-	AscentPx     float32
+	Glyphs []PositionedGlyph
+	// AscentPx is the baseline offset from the top of the line box,
+	// including half-leading when the line height exceeds the font height.
+	AscentPx float32
+	// FontAscentPx is the font's own ascent, excluding half-leading.
+	FontAscentPx float32
 	DescentPx    float32
 	LineHeightPx float32
 }
@@ -182,8 +186,11 @@ func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
 	if run.LineHeight <= 0 {
 		run.LineHeight = run.Ascent + run.Descent + metric(extents.LineGap)
 	}
+	height := max(run.Ascent+run.Descent, run.LineHeight)
+	baseline := run.Ascent + (height-run.Ascent-run.Descent)/2
 	result.line = &ShapedLine{
-		AscentPx:     gfx.UnitToPx(run.Ascent),
+		AscentPx:     gfx.UnitToPx(baseline),
+		FontAscentPx: gfx.UnitToPx(run.Ascent),
 		DescentPx:    gfx.UnitToPx(run.Descent),
 		LineHeightPx: gfx.UnitToPx(run.LineHeight),
 	}

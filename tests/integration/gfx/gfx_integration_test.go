@@ -351,16 +351,17 @@ func TestGfxReactiveApp(t *testing.T) {
 		t.Error("no atlas uploads recorded")
 	}
 	var selection, caret bool
+	// The caret is hidden while a range is selected.
 	for _, quad := range frame.Quads {
 		if quad.Background.A == float32(110)/255 && quad.Bounds.Size.Width > 0 {
 			selection = true
 		}
-		if quad.Bounds.Size.Width == 2 && quad.Bounds.Size.Height > 0 {
+		if quad.Bounds.Size.Width == 1 && quad.Bounds.Size.Height > 0 {
 			caret = true
 		}
 	}
-	if !selection || !caret {
-		t.Fatalf("selection highlight = %v, visible caret = %v", selection, caret)
+	if !selection || caret {
+		t.Fatalf("selection highlight = %v, visible caret = %v; want highlight without caret", selection, caret)
 	}
 	snap := env.Engine.InspectorTarget().InspectionSnapshot()
 	if snap.DOM == nil || snap.Fragments == nil {

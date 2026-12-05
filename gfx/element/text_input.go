@@ -44,11 +44,17 @@ var (
 	_ text.Host                  = (*TextInputElement)(nil)
 )
 
+// passwordMask is the placeholder text laid out for each grapheme cluster of a
+// password. It only reserves the advance: the painter draws discs over it, so
+// the dots do not depend on the font's bullet glyph.
+const passwordMask = "•"
+
 var textInputStyles = struct {
 	base, focus, intrinsic, content, placeholder style.Style
 }{
 	base: style.S().
-		Display(style.DisplayInlineBlock).
+		Display(style.DisplayInlineFlex).
+		AlignItems(style.AlignCenter).
 		Width(style.Px(180)).
 		Padding(style.EdgesXY(8, 6)).
 		Border(controlBorder).
@@ -62,6 +68,8 @@ var textInputStyles = struct {
 		WhiteSpace(style.WhiteSpacePre),
 	content: style.S().
 		Width(style.MaxContent()).
+		Flex(style.FlexItem{Basis: style.Auto()}).
+		LineHeight(20).
 		MinHeight(style.Px(20)),
 	placeholder: style.S().Color(style.Hex("#7c9099")),
 }
@@ -109,7 +117,7 @@ func (el *TextInputElement) syncText() {
 	if placeholder {
 		v = el.placeholder
 	} else if el.password {
-		v = strings.Repeat("•", uniseg.GraphemeClusterCount(v))
+		v = strings.Repeat(passwordMask, uniseg.GraphemeClusterCount(v))
 	}
 	if el.valueNode.Data() != v {
 		el.valueNode.SetData(v)
@@ -131,7 +139,7 @@ func (el *TextInputElement) DisplayOffset(offset int) int {
 		if end > offset {
 			break
 		}
-		n += len("•")
+		n += len(passwordMask)
 	}
 	return n
 }
@@ -142,7 +150,7 @@ func (el *TextInputElement) bufferOffset(offset int) int {
 	}
 	clusters := uniseg.NewGraphemes(el.editor.Buffer().Value())
 	end := 0
-	for i := 0; i < offset/len("•") && clusters.Next(); i++ {
+	for i := 0; i < offset/len(passwordMask) && clusters.Next(); i++ {
 		_, end = clusters.Positions()
 	}
 	return end
@@ -151,6 +159,12 @@ func (el *TextInputElement) bufferOffset(offset int) int {
 // CaretOffset returns the caret's byte offset in the unmasked value.
 func (el *TextInputElement) CaretOffset() int {
 	return el.editor.Buffer().ByteOffset()
+}
+
+// MaskedText reports whether the displayed text is a password mask rather than
+// the value or the placeholder.
+func (el *TextInputElement) MaskedText() bool {
+	return el.password && el.editor.Buffer().Value() != ""
 }
 
 // Value returns the input's string value, even when password masking is enabled.

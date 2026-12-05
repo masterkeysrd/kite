@@ -73,6 +73,8 @@ type Engine struct {
 	running                 atomic.Bool
 	hover, active           dom.Node
 	err                     error
+	clock                   shared.Clock
+	blink                   caretBlink
 }
 
 type fontFrameRunner struct {
@@ -127,6 +129,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		stopReq:  make(chan struct{}),
 	}
 	clk := shared.RealClock()
+	e.clock = clk
 	e.sched = shared.NewScheduler(2, clk, 0, e.RequestFrame)
 	e.focus = focus.NewManager(e.doc, e.dispatch)
 	internaldom.SetFocusHandle(e.doc, e.focus)
@@ -178,7 +181,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	}
 	e.synth = input.NewSynthesizer(e.view, e, input.SynthesizerOptions{})
 	e.doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
-		e.tree.MarkDirty(render.DirtyPaint)
+		e.restartCaretBlink()
 		e.RequestFrame()
 	})
 	e.Resize(opts.Width, opts.Height, opts.ScaleFactor)
@@ -309,6 +312,7 @@ func (e *Engine) shutdown() {
 		return
 	}
 	close(e.done)
+	e.blink.stopTimer()
 	e.loop.ClearRAF()
 	e.mu.Lock()
 	callbacks := e.stop
@@ -436,6 +440,7 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	if e.err != nil || e.driver == nil {
 		return
 	}
+	e.updateCaretBlink()
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
 		if e.err = e.driver.UploadAtlas(uploads); e.err != nil {
