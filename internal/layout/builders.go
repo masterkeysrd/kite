@@ -46,6 +46,13 @@ func (b *ConstraintSpaceBuilder) SetIsFixedBlockSize(fixed bool) *ConstraintSpac
 	return b
 }
 
+// SetIsFragmenting sets whether the node is laid out into a fragmentainer that
+// continues in the next one.
+func (b *ConstraintSpaceBuilder) SetIsFragmenting(fragmenting bool) *ConstraintSpaceBuilder {
+	b.space.IsFragmenting = fragmenting
+	return b
+}
+
 // ToConstraintSpace returns the constructed ConstraintSpace.
 func (b *ConstraintSpaceBuilder) ToConstraintSpace() ConstraintSpace {
 	return b.space

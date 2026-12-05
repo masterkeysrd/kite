@@ -499,7 +499,7 @@ func TestFlexLayout_BreakTokenResumesOrderedReverseItems(t *testing.T) {
 	}
 	parent.firstChild = items[0]
 
-	space := layout.NewConstraintSpaceBuilder(layout.Sz(4, 1)).SetIsFixedBlockSize(true).ToConstraintSpace()
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(4, 1)).SetIsFixedBlockSize(true).SetIsFragmenting(true).ToConstraintSpace()
 	algo, ctx := layout.GetAlgorithm(parent), testCellContext()
 	for page, want := range []*mockNode{items[1], items[2], items[0]} {
 		frag := algo.Layout(ctx, parent, space)
@@ -519,6 +519,32 @@ func TestFlexLayout_BreakTokenResumesOrderedReverseItems(t *testing.T) {
 	space.BreakToken = &layout.BreakToken{Node: parent, ChildIndex: len(items)}
 	if frag := algo.Layout(ctx, parent, space); len(frag.Children) != 0 || frag.BreakToken != nil {
 		t.Fatalf("end-of-list resume: got %d children and token %+v, want neither", len(frag.Children), frag.BreakToken)
+	}
+}
+
+// A fixed-height wrapping container that is not fragmenting keeps every line:
+// the overflow belongs to the box, not to a continuation that never comes.
+func TestFlexLayout_OverflowingLinesStayWithoutFragmentation(t *testing.T) {
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexWrap = layout.FlexWrapOn
+	parent := &mockNode{style: &parentStyle}
+	var items [3]*mockNode
+	for i := range items {
+		s := layout.DefaultStyle()
+		s.Width, s.Height = layout.Length(4), layout.Length(1)
+		items[i] = &mockNode{style: &s}
+		if i > 0 {
+			items[i-1].nextSibling = items[i]
+		}
+	}
+	parent.firstChild = items[0]
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(4, 1)).SetIsFixedBlockSize(true).ToConstraintSpace()
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
+	if len(frag.Children) != len(items) || frag.BreakToken != nil {
+		t.Fatalf("got %d children and token %+v, want all %d children and no token",
+			len(frag.Children), frag.BreakToken, len(items))
 	}
 }
 

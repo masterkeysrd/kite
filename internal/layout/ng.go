@@ -91,6 +91,13 @@ type ConstraintSpace struct {
 	// IsFixedBlockSize indicates the block size (height) is pre-determined.
 	IsFixedBlockSize bool
 
+	// IsFragmenting indicates the node is laid out into a fragmentainer (a
+	// page or column) that continues in the next one, so content that does not
+	// fit is deferred through a BreakToken. Without it, content that overflows a
+	// fixed block size stays in the fragment tree and overflows the box, where
+	// the box's overflow decides whether it is clipped or scrolled.
+	IsFragmenting bool
+
 	// BreakToken is the token to resume layout from.
 	BreakToken *BreakToken
 }
