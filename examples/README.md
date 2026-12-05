@@ -31,6 +31,11 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Focus sessions](gfx/counter/) | `go run ./examples/gfx/counter` | Reactive Kites counter, theme switch, hover and keyboard focus |
 | [Profile editor](gfx/form_demo/) | `go run ./examples/gfx/form_demo` | Controlled fields, masked passphrase, text selection and submit validation |
 | [Station overview](gfx/dashboard/) | `go run ./examples/gfx/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
+| [Notifications](gfx/toasts/) | `go run ./examples/gfx/toasts` | Stacked overlay toasts, fade-in animation, auto-dismiss timers and a reducer |
+| [Todo list](gfx/todo/) | `go run ./examples/gfx/todo` | Keyed rows, inline editing, filters, scrolling list and keyboard-only use |
+| [Theme](gfx/theme/) | `go run ./examples/gfx/theme` | `gfx.UseColorScheme`, following the OS light or dark mode with a manual override |
+| [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
+| [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
 
 ### GFX platform services
 

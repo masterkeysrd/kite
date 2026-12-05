@@ -34,9 +34,9 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../core/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Widgets](../gfx/widgets.md)) |
 | Style package | `term/style` ([Styling](../core/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Percent`, `style.Fr` |
-| Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid |
-| Form controls | Input, textarea, select, checkbox, radio, label | Text input, button |
-| Other elements | Lists, tables, dialogs, overlays | Scroll view, image, overlay |
+| Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid, table, list |
+| Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
+| Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
 | Headless testing | `term/termtest` ([Testing](../tooling/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |

@@ -166,3 +166,14 @@ var TD = registerContainer("td", vdom.NewTD, vdom.ApplyTableCell,
 var TH = registerContainer("th", vdom.NewTH, vdom.ApplyTableCell,
 	func(p *TableCellProps) *vdom.TableCellProps { return (*vdom.TableCellProps)(p) },
 )
+
+// Select lets the user pick one [Option] from a menu.
+var Select = registerContainer("select", vdom.NewSelect, vdom.ApplySelect,
+	func(p *SelectProps) *vdom.SelectProps { return (*vdom.SelectProps)(p) },
+)
+
+// SelectOption is one choice in a [Select]. It has no children; its label comes
+// from [SelectOptionProps].
+var SelectOption = registerContainer("option", vdom.NewOption, vdom.ApplyOption,
+	func(p *SelectOptionProps) *vdom.OptionProps { return (*vdom.OptionProps)(p) },
+)

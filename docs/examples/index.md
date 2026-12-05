@@ -35,7 +35,7 @@ Run `go run ./examples/gfx/<name>` to open a native window on macOS. Add `-out p
 
 | Page | Examples | Focus |
 | --- | --- | --- |
-| [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 3 apps (`dashboard`, `counter`, `form_demo`) | Component composition, reactive state, and form validation |
+| [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 8 apps (`dashboard`, `counter`, `form_demo`, `toasts`, `todo`, `theme`, `gallery`, `widgets`) | Component composition, reactive state, forms, overlays, animation, lists, system color scheme, images, and a gallery of every element |
 
 Two more programs under `examples/gfx/` use native platform services, so they run only in a window and have no browser preview:
 
