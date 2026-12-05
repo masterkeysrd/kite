@@ -1,12 +1,12 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data'
 import { sectionFor } from './lib/sections'
 
-const reference = ['Core', 'Kitex', 'Inline CLI', 'Tooling', 'Architecture']
+const reference = ['Core', 'GFX', 'Kitex', 'Inline CLI', 'Tooling', 'Architecture']
 const groups = {
-  Learn: ['Get Started', 'Learn Kite'],
+  Learn: ['Platforms', 'Get Started', 'Learn Kite'],
   Reference: reference,
   Ecosystem: ['Ecosystem'],
-  Examples: reference,
+  Examples: ['Examples'],
 }
 
 export const onRequest = defineRouteMiddleware(({ locals }) => {

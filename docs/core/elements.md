@@ -1,7 +1,10 @@
 ---
 title: Elements
 description: Compose retained trees from text, form controls, lists, tables, and overlays.
+platforms: [Terminal]
 ---
+
+> Building a GFX app? See [GFX widgets](../gfx/widgets.md) for the elements the GFX port provides.
 
 ## Build a login form
 

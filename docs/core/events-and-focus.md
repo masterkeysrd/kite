@@ -1,7 +1,9 @@
 ---
 title: Events and focus
-description: Handle activation, key combinations, focus movement, and clipboard data.
+description: Handle activation, key combinations, focus movement, and clipboard data on the terminal and GFX ports.
 ---
+
+The event model is shared by the terminal and GFX ports: both dispatch the same `core/event` types through the same logical DOM. Sections that differ by port use tabs. Live previews run the terminal port.
 
 Input travels through the logical DOM tree in three phases: **capture** walks ancestors from the `dom.Document` down to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the document for bubbling events.
 
@@ -24,12 +26,35 @@ shortcutSub := doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
 }, event.Capture())
 defer shortcutSub.Cancel()
 
-// Stop Escape inside a modal panel from bubbling to outer document handlers.
+```
+
+To stop Escape inside a modal panel from bubbling to outer document handlers:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
 modal := element.Box().OnKey("esc", func(ke *event.KeyEvent) {
 	closeModal()
 	ke.StopPropagation()
 })
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+modal := gfx.View(gfx.ViewProps{
+	OnKeyDown: func(ke *event.KeyEvent) {
+		if ke.MatchString("esc") {
+			closeModal()
+			ke.StopPropagation()
+		}
+	},
+})
+```
+
+</kite-platforms>
 
 To see all three phases in order, click the button inside this panel:
 
@@ -38,8 +63,8 @@ To see all three phases in order, click the button inside this panel:
 Built-in default behavior runs through three distinct mechanisms:
 
 - **`event.DefaultActionHandler`**: runs post-dispatch when `!e.DefaultPrevented()` (used by text controls for `EventPaste`).
-- **Engine-level post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key caret/spatial navigation also run after dispatch unless `PreventDefault()` was called.
-- **Built-in control listeners**: behaviors such as text-control keydown editing and checkbox click/`Space` toggling are registered on the control at construction. Intercept them in the **capture** phase (`event.Capture()`) with `PreventDefault()` (for text-control keydown) and/or `StopPropagation()` (required for checkboxes).
+- **Engine-level post-dispatch key actions**: `Tab`/`Shift+Tab` focus traversal and arrow-key navigation also run after dispatch. The terminal engine skips them when `PreventDefault()` was called; the GFX engine skips them when `StopPropagation()` was called.
+- **Built-in control listeners**: behaviors such as text-control keydown editing and checkbox click/`Space` toggling (terminal port) are registered on the control at construction. Intercept them in the **capture** phase (`event.Capture()`) with `PreventDefault()` (for text-control keydown) and/or `StopPropagation()` (required for checkboxes).
 
 | Method | Stops current target listeners? | Stops ancestor phases? | Suppresses built-in default action? |
 | --- | --- | --- | --- |
@@ -48,17 +73,39 @@ Built-in default behavior runs through three distinct mechanisms:
 
 Some events do not bubble (`e.Bubbles()` is `false`): for example, `EventFocus`, `EventBlur`, `EventMouseEnter`, `EventMouseLeave`, `EventPaste`, and `EventSelectionChange`. Listen for `EventFocusIn` and `EventFocusOut` when a parent needs to observe descendant focus changes.
 
-## Typed listeners and mouse reporting
+## Typed listeners
 
-Use typed element builders rather than type-asserting raw `event.Event` values on common controls:
+Use typed handlers rather than type-asserting raw `event.Event` values on common controls. `key.Key.MatchString(s ...string)` matches one or more key combinations such as `ke.MatchString("esc", "ctrl+c")` on both ports.
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+Use the typed element builders:
 
 - `OnPress(func())`: activates on primary click or keyboard `Enter`/`Space` on buttons.
 - `OnClick(func(*event.MouseEvent))`: receives screen/local coordinates, `Button`, and `Mods`.
 - `OnChange(...)`: delivers `string` on `InputElement`, `TextAreaElement`, `SelectElement`, and `RadioGroupElement`, or `bool` on `CheckboxElement`.
 - `OnKeyDown(func(*event.KeyEvent))`: receives every keydown event; `OnKey(combo, fn)` filters by `MatchString(combo)`.
-- `key.Key.MatchString(s ...string)`: matches one or more key combinations such as `ke.MatchString("esc", "ctrl+c")`.
 
 <kite-example name="doc-events-key" title="Key matches" hint="Focus Search and press Enter or Esc."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+Pass handlers as props on the tag, or use the matching methods on `gfx/element` widgets:
+
+| Prop | Receives |
+| --- | --- |
+| `OnPress func()` | A click, or Space or Enter on a focused `Button` |
+| `OnClick func(*event.MouseEvent)` | A click, with position, button, and modifiers |
+| `OnKeyDown func(*event.KeyEvent)` | Every key press on the focused widget; filter with `ke.MatchString(combo)` |
+| `OnChange func(string)` | The new text of a `TextInput` after each edit |
+| `OnMouseDown`, `OnMouseUp`, `OnWheel` | Pointer and wheel input |
+| `OnFocus`, `OnBlur` | Focus changes |
+
+</kite-platforms>
+
+## Mouse reporting (terminal only)
 
 Select the minimum terminal mouse reporting your UI needs with `term.WithMouseMode` (constants live in package `kite`):
 
@@ -71,36 +118,60 @@ Select the minimum terminal mouse reporting your UI needs with `term.WithMouseMo
 
 ## Focus and FocusScope
 
-Controls can be focused or blurred programmatically (`el.Focus()`, `el.Blur()`), or queried on the document (`doc.CurrentFocus()`, `doc.IsFocused(el)`). Sequential `Tab` and `Shift+Tab` navigation visits eligible controls with `TabIndex() >= 0` in DOM tree order; set `WithTabIndex(-1)` to keep a control programmatically focusable while excluding it from `Tab`, and call `Disabled(true)` rather than styling a control gray so focus and interaction skip it.
+Controls can be focused or blurred programmatically (`el.Focus()`, `el.Blur()`), or queried on the document (`doc.CurrentFocus()`, `doc.IsFocused(el)`). Sequential `Tab` and `Shift+Tab` navigation visits eligible controls with `TabIndex() >= 0` in DOM tree order; set `WithTabIndex(-1)` on an element to keep it programmatically focusable while excluding it from `Tab` (GFX tags have no tab-index prop, so call it on an element reached through a `Ref`), and disable a control (`Disabled(true)`, or the `Disabled` prop on GFX tags) rather than styling it gray so focus and interaction skip it.
 
-Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft`, `dom.DirectionRight`). Text controls implement `dom.SpatialCaret`, so `doc.MoveCaret(dir)` moves the caret inside the control first and only shifts focus spatially once the caret hits an edge.
+Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.DirectionUp`, `dom.DirectionDown`, `dom.DirectionLeft`, `dom.DirectionRight`) on both ports. In the terminal port, text controls implement `dom.SpatialCaret`, so `doc.MoveCaret(dir)` moves the caret inside the control first and only shifts focus spatially once the caret hits an edge.
 
 Use `dom.FocusScope` to trap focus within a modal or drawer subtree (`focus.Scope` is an internal alias, not an application import):
 
 <kite-example name="doc-events-focus" title="Focus scope" hint="Open the drawer, cycle with Tab, then cancel."></kite-example>
 
-`scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). `element.Dialog` automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. For custom overlays or sub-panes, call `doc.PushScope` when opening and `doc.PopScope` when closing.
+`scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). In the terminal port, `element.Dialog` automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. The GFX port has no dialog widget, so call `doc.PushScope` when opening a panel or overlay and `doc.PopScope` when closing; `PopScope` restores the previous focus. The scope works the same on both ports.
 
 ## Selection and clipboard
 
-Focus identifies a control; selection identifies a range of text. Read `doc.Selection()` or subscribe to `event.EventSelectionChange` rather than inferring selected text from the focused control. Note that `EventSelectionChange` does not bubble: attach `input.OnSelectionChange(...)` for caret/selection byte offsets inside a text control, or listen on `doc` for document selection range updates.
+Focus identifies a control; selection identifies a range of text. Read `doc.Selection()` or subscribe to `event.EventSelectionChange` rather than inferring selected text from the focused control. Note that `EventSelectionChange` does not bubble: listen on `doc` for document selection range updates. In the terminal port, `input.OnSelectionChange(...)` also reports caret and selection byte offsets inside a text control.
 
 ```go
-editor := element.Input("hello world").OnSelectionChange(func(e *event.SelectionChangeEvent) {
-	updateStatusBar(e.Start, e.End)
-})
-
 doc.AddEventListener(event.EventSelectionChange, func(event.Event) {
 	selected := doc.Selection().String()
 	_ = selected
 })
 ```
 
-To use the host OS clipboard instead of the default OSC 52 terminal clipboard, configure the engine with `term.WithClipboard(clipboard.New())` from `platform/clipboard`. Access the provider via `term.TerminalFrom(doc).Clipboard()`, whose methods return `*promise.Promise[T]`:
+Terminal text controls report their own offsets:
+
+```go
+editor := element.Input("hello world").OnSelectionChange(func(e *event.SelectionChangeEvent) {
+	updateStatusBar(e.Start, e.End)
+})
+```
+
+Both ports expose the clipboard through the same `core/clipboard.Clipboard` interface, whose methods return `*promise.Promise[T]`. How you get the provider differs:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+The terminal defaults to the OSC 52 clipboard. To use the host OS clipboard instead, configure the engine with `term.WithClipboard(clipboard.New())` from `platform/clipboard`, then read the provider from the document:
 
 ```go
 cb := term.TerminalFrom(doc).Clipboard()
+```
 
+<kite-platform label="GFX"></kite-platform>
+
+`gfx.Window` already installs the OS clipboard from `platform/clipboard`. Create the same provider to call it yourself, or pass a different one with `gfx.WithClipboard`:
+
+```go
+cb := clipboard.New()
+```
+
+</kite-platforms>
+
+Then use the provider the same way on either port:
+
+```go
 // Copy plain text asynchronously, or store a custom MIME payload.
 cb.WriteText(doc.Selection().String()).Catch(logClipboardError)
 cb.Write("text/markdown", []byte("**selected**")).Catch(logClipboardError)

@@ -132,14 +132,73 @@ func TestRenderHTMLHarnessReport(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if n := strings.Count(html, "<svg"); n != 2 {
-		t.Errorf("svg count = %d, want 2 (startup run has no window)", n)
+	if n := strings.Count(html, "<svg"); n != 4 {
+		t.Errorf("svg count = %d, want 4 (timeline and histogram per windowed run)", n)
 	}
 	if strings.Contains(html, "NaN") || strings.Contains(html, "&lt;svg") {
 		t.Error("escaping or numeric leak")
 	}
 	if !strings.Contains(html, "frame chart unavailable") {
 		t.Error("startup run without window should note missing chart")
+	}
+	if !strings.Contains(html, "Comparison") || !strings.Contains(html, `class="bar-fill" style="width: 100.0%"`) {
+		t.Error("comparison section missing or unscaled")
+	}
+}
+
+func TestChartClipsOutliers(t *testing.T) {
+	marks := []int64{0}
+	at := int64(0)
+	for range 200 {
+		at += 16_000_000
+		marks = append(marks, at)
+	}
+	at += 900_000_000
+	marks = append(marks, at)
+	html := string(chartSVG(marks, []int64{0, at + 1}))
+	if !strings.Contains(html, "1 interval(s) above axis max, clipped") {
+		t.Fatal("stall not flagged as clipped")
+	}
+	if !strings.Contains(html, `stroke="#f85149" stroke-width="1.2"><title>interval 201: 900.00 ms`) {
+		t.Fatal("clipped interval not drawn in outlier color")
+	}
+}
+
+func TestHistogramBins(t *testing.T) {
+	gaps := []int64{500_000, 16_000_000, 16_500_000, 2_000_000_000}
+	html := string(histogramSVG(gaps))
+	if !strings.Contains(html, "&lt;1 ms") {
+		t.Fatal("first bin label not escaped")
+	}
+	if !strings.Contains(html, "≥1000 ms") {
+		t.Fatal("missing overflow bin label")
+	}
+	if histBin(16) != 5 || histBin(0.5) != 0 || histBin(2000) != len(histEdgesMS) {
+		t.Fatal("bin indices wrong")
+	}
+	if !strings.Contains(html, `>2</text>`) {
+		t.Fatal("bar count label for the 16 ms bin missing")
+	}
+	if !strings.Contains(string(histogramSVG(nil)), "No frame intervals") {
+		t.Fatal("empty histogram should explain itself")
+	}
+}
+
+func TestBuildComparisonSkipsAbsentMetrics(t *testing.T) {
+	raw := `{"scenarios":{
+		"scroll":{"runs":[{"metrics":{"fps":60,"p99_ms":20}}],"medians":{"fps":60,"p99_ms":20}},
+		"idle":{"runs":[{"metrics":{"fps":0}}],"medians":{"fps":0}}
+	}}`
+	d, err := parseReport([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := buildComparison(d.Scenarios)
+	if len(rows) != 2 || rows[0].Metric != "fps" || rows[1].Metric != "p99_ms" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if rows[1].Bars[1].Label != "—" {
+		t.Fatalf("missing value should render as a dash: %+v", rows[1].Bars)
 	}
 }
 

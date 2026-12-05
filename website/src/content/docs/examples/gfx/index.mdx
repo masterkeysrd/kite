@@ -1,0 +1,15 @@
+---
+title: GFX apps
+description: Try three live Kite GFX apps and run the same Go programs locally.
+platforms: [GFX]
+---
+
+import GfxGallery from "../../../../components/GfxGallery.astro"
+
+← [All examples](../) · Run any app natively with `go run ./examples/gfx/<name>`.
+
+These full GFX apps run in the browser using Go WebAssembly and WebGL2. To leave a preview with the keyboard, press **Escape** to return focus to the preview frame.
+
+Run the commands below from the Kite repository root with Go 1.26.1 or later. On macOS they open a native window; add `-out preview.svg` to any command to save a snapshot without opening a window.
+
+<GfxGallery />

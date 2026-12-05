@@ -1139,3 +1139,66 @@ body:has(.kh-home) main > .content-panel:first-child:has(h1) {
 .kd-window :is(header, b, span, canvas, figcaption, kbd, div) {
   margin-block: 0;
 }
+
+/* --- Platform badges & tabs -------------------------------------------------- */
+
+.platform-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0 !important;
+  padding: 0;
+  list-style: none;
+}
+
+.platform-badge {
+  margin: 0 !important;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--docs-surface-border);
+  border-radius: 999px;
+  background: var(--docs-accent-soft);
+  color: var(--sl-color-text-accent);
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+kite-platforms {
+  display: block;
+  margin: 1.25rem 0;
+}
+
+.platform-tablist {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--sl-color-hairline);
+}
+
+.platform-tab {
+  margin-bottom: -1px;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--sl-color-gray-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.platform-tab:hover {
+  color: var(--sl-color-white);
+}
+
+.platform-tab[aria-selected='true'] {
+  border-bottom-color: var(--docs-accent);
+  color: var(--sl-color-white);
+}
+
+.platform-panel[hidden] {
+  display: none;
+}
+
+.platform-panel > :first-child {
+  margin-top: 1rem;
+}

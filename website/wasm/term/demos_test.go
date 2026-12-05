@@ -5,8 +5,8 @@ import (
 
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/mock"
-	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/core"
+	"github.com/masterkeysrd/kite/website/wasm/term/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/ecosystem"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/examples"
 	_ "github.com/masterkeysrd/kite/website/wasm/term/kitex"

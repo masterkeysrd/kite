@@ -1,0 +1,41 @@
+---
+import GfxPreview from './GfxPreview.astro'
+import gfxExamples from '../lib/gfx-examples.json'
+import sizes from '../lib/gfx-sizes.generated.json'
+
+const sourceBase = 'https://github.com/masterkeysrd/kite/tree/next/examples/gfx'
+const sizeOf = (id: string) => (sizes as Record<string, { width: number; height: number }>)[id]
+---
+
+<div class="gfx-gallery">
+  {gfxExamples.map(demo => (
+    <section aria-labelledby={`example-${demo.id}`}>
+      <h2 id={`example-${demo.id}`}>{demo.title}</h2>
+      <p>{demo.intro}</p>
+      <GfxPreview demo={demo} />
+      <p class="example-details">
+        <span>Preview: {sizeOf(demo.id).width} × {sizeOf(demo.id).height}</span>
+        <a href={`${sourceBase}/${demo.id}/main.go`}>Source for {demo.title}</a>
+      </p>
+      <p>Run locally: <code>go run ./examples/gfx/{demo.id}</code></p>
+    </section>
+  ))}
+</div>
+
+<style>
+  .gfx-gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .example-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  code {
+    overflow-wrap: anywhere;
+  }
+</style>

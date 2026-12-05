@@ -41,7 +41,7 @@ export default defineConfig({
     preact(),
     starlight({
       title: 'Kite',
-      description: 'Build terminal interfaces in Go with elements, reactive components, and inline output.',
+      description: 'Build interfaces in Go with reactive components, flexible layouts, and events.',
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/website/` },
       markdown: { processedDirs: ['../docs/'] },
@@ -70,6 +70,7 @@ export default defineConfig({
       },
       components: {
         Header: './src/components/Header.astro',
+        PageTitle: './src/components/PageTitle.astro',
         Sidebar: './src/components/Sidebar.astro',
       },
       routeMiddleware: './src/routeMiddleware.ts',
@@ -78,8 +79,10 @@ export default defineConfig({
           ['Quick Start', ''],
           ['Tutorial: Task Manager', 'tutorial-task-manager'],
         ]),
+        section('Platforms', 'platforms', [['Choose a platform', '']]),
         section('Get Started', 'getting-started', [
-          ['Installation & Setup', 'quickstart'],
+          ['Terminal quickstart', 'quickstart'],
+          ['GFX quickstart', 'gfx'],
           ['Thinking in Kite', 'concepts'],
         ]),
         section('Core', 'core', [
@@ -89,6 +92,12 @@ export default defineConfig({
           ['Events and focus', 'events-and-focus'],
           ['Animation', 'animation'],
           ['Backends and terminal', 'backends-and-terminal'],
+        ]),
+        section('GFX', 'gfx', [
+          ['Widgets', 'widgets'],
+          ['Styling and units', 'styling'],
+          ['Windows, fonts, and services', 'services'],
+          ['Testing', 'testing'],
         ]),
         section('Kitex', 'kitex', [
           ['Components', 'components'],
@@ -110,15 +119,24 @@ export default defineConfig({
           items: [
             { label: 'Testing', slug: 'tooling/testing' },
             { label: 'DevTools', slug: 'tooling/devtools' },
+          ],
+        },
+        {
+          label: 'Examples',
+          items: [
+            { label: 'Overview', slug: 'examples' },
             {
-              label: 'Examples',
+              label: 'Terminal',
               items: [
-                { label: 'Overview', slug: 'tooling/examples' },
-                { label: 'Controls & Overlays', slug: 'tooling/examples/controls' },
-                { label: 'Layout, Focus & Animation', slug: 'tooling/examples/layout' },
-                { label: 'Kitex', slug: 'tooling/examples/kitex' },
-                { label: 'Ecosystem & Apps', slug: 'tooling/examples/ecosystem' },
+                { label: 'Controls & Overlays', slug: 'examples/term/controls' },
+                { label: 'Layout, Focus & Animation', slug: 'examples/term/layout' },
+                { label: 'Kitex', slug: 'examples/term/kitex' },
+                { label: 'Ecosystem & Apps', slug: 'examples/term/ecosystem' },
               ],
+            },
+            {
+              label: 'GFX',
+              items: [{ label: 'Apps', slug: 'examples/gfx' }],
             },
           ],
         },

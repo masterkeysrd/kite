@@ -1,0 +1,121 @@
+---
+title: Testing GFX apps
+description: Drive a GFX app without a window using gfxtest, send clicks and keys, assert on widgets, and inspect what the engine drew.
+platforms: [GFX]
+---
+
+`gfx/gfxtest` runs the GFX engine with an in-memory driver. It records what the engine asks the GPU to draw instead of opening a window or reading pixels, so tests are fast and run on every operating system.
+
+## A first test
+
+Given a component with a name field and a greeting:
+
+```go
+var Greeter = kitex.FC("Greeter", func(kitex.NoProps) kitex.Node {
+	name, setName := kitex.UseState("")
+	return gfx.View(gfx.ViewProps{},
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "name",
+			AccessibleLabel: "Name",
+			OnChange:        func(v string) { setName(v) },
+		}),
+		gfx.Text(gfx.TextProps{ID: "greeting"},
+			kitex.Textf("Hello, %s", name()),
+		),
+	)
+})
+```
+
+Create an environment with a viewport in logical pixels, render the component, focus the field, and type:
+
+```go
+func TestGreeter(t *testing.T) {
+	env := gfxtest.New(t, 320, 120)
+	env.Render(Greeter())
+
+	field := env.GetNodeByID("name")
+	bounds, ok := field.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("name field has no layout")
+	}
+	env.Click(bounds.Origin.X+4, bounds.Origin.Y+4)
+	env.Play("Ada")
+
+	gfxtest.Expect(t, field).ToHaveValue("Ada").ToBeFocused()
+	gfxtest.Expect(t, env.GetNodeByID("greeting")).ToHaveTextContent("Hello, Ada")
+}
+```
+
+`gfxtest.New` registers cleanup with `t`, so there is nothing to close. Every input helper flushes the engine afterwards, so assertions see the finished state.
+
+## Mount a tree
+
+| Method | Use it to |
+| --- | --- |
+| `env.Render(node)` | Mount a Kitex node, or re-render it with new props |
+| `env.Mount(element)` | Mount an imperative `gfx/element` tree instead |
+| `env.Flush()` | Process pending work after a change you made outside the helpers |
+| `env.Resize(w, h, scale)` | Change the viewport and scale factor |
+
+`gfxtest.New(t, w, h, opts...)` builds its engine with `gfx.Custom` and accepts engine options. `gfxtest.WithScaleFactor(2)` renders at twice the density, and `gfx.WithClipboard(fake)` supplies a fake clipboard.
+
+## Send input
+
+| Method | Sends |
+| --- | --- |
+| `env.Click(x, y)` | Press and release the left button at a point |
+| `env.DoubleClick(x, y)` | Two quick clicks, for example to select a word |
+| `env.MoveTo(x, y)` | Move the pointer, to test `Hover` styles |
+| `env.DragAndDrop(x, y, x2, y2)` | Press, move, and release |
+| `env.Wheel(x, y, dx, dy)` | Scroll at a point |
+| `env.Play(actions...)` | Type text, or send key chords |
+
+Coordinates are logical pixels in window space. Find a widget's position with `GetBoundingClientRect()` and click inside it, as in the first test.
+
+`Play` treats an ordinary string as typed text and a string in angle brackets as a chord: `env.Play("notes", "<Backspace>", "<Cmd+a>")`. It fails the test on an unknown key or modifier.
+
+## Assert on widgets
+
+`gfxtest.Expect(t, node)` starts a chain. Each method reports a failure and returns the assertion, so calls can be chained:
+
+| Method | Checks |
+| --- | --- |
+| `ToHaveID(id)` | The element's ID |
+| `ToHaveTextContent(text)` | The text of the node and its descendants |
+| `ToHaveValue(v)` | The value of a form control such as `TextInput` |
+| `ToBeDisabled(want)` | Whether a disableable widget is disabled |
+| `ToBeFocused()` | That the node holds focus |
+
+`env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Give widgets an `ID` when a test needs to find them. `Expect` fails the test immediately on a nil node instead of panicking.
+
+## Inspect what was drawn
+
+A widget can exist in the DOM and still be clipped, covered, or drawn with the wrong style. `env.LastScene()` returns the most recent frame:
+
+```go
+scene := env.LastScene()
+if len(scene.Shadows) == 0 {
+	t.Error("card shadow missing")
+}
+if len(scene.Glyphs) == 0 {
+	t.Error("no text was drawn")
+}
+```
+
+A scene holds the viewport, scale factor, clear color, draw commands, quads, shadows, glyphs, images, and clips, plus `CommandCount`. `env.FrameCount()` and `env.AtlasUploadCount()` count frames and texture uploads, which is useful for checking that an idle app doesn't redraw.
+
+When a drawing assertion fails, call `env.DumpSVG()`. It returns the last frame as an SVG string you can write to a file and open in a browser:
+
+```go
+if err := os.WriteFile("frame.svg", []byte(env.DumpSVG()), 0o644); err != nil {
+	t.Fatal(err)
+}
+```
+
+From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` produces the same kind of snapshot for a full example app.
+
+## Test logic without a renderer
+
+Hooks and state logic that don't draw can use `kitex/kitextest`, which has no port at all. Put shared logic in port-free Kitex functions, as in [Choose a platform](../platforms/index.md#share-logic-write-a-view-per-port), and test it there. Use `gfxtest` for what only the GFX port can show: input, focus, layout, and painted output.
+
+Run every test with a timeout so a hung engine fails cleanly: `go test -timeout 30s ./...`.

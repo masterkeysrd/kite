@@ -1,7 +1,9 @@
 ---
 title: Hooks
-description: Manage state, effects, context, and terminal services from a component.
+description: Manage state, effects, context, and host services from a component.
 ---
+
+> `kitex.Use*` hooks work on every port. Examples that need port elements show Terminal and GFX tabs. Hooks in the `term` package, such as `term.UseKeyboard` and `term.UseColorScheme`, are terminal-only; the GFX port has no equivalents yet. Listen to GFX input with element handlers such as `OnKeyDown` instead.
 
 ## Rules of hooks
 
@@ -10,6 +12,10 @@ Call hooks at the top level of a Kitex component's render function, in the same 
 ## State: replace a value or update the current one
 
 `UseState(initial)` returns a **getter** (`func() T`) and a **setter** (`kitex.StateSetter[T]`). Read with `query()`, not `query`. The setter is callable and assignable directly to a `func(T)` callback; no wrapper is needed for an input:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
@@ -20,6 +26,20 @@ var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
     )
 })
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var filter = kitex.FC("Filter", func(kitex.NoProps) kitex.Node {
+    query, setQuery := kitex.UseState("")
+    return kitex.Fragment(
+        gfx.TextInput(gfx.TextInputProps{Value: query(), OnChange: setQuery}),
+        gfx.Button(gfx.ButtonProps{OnPress: func() { setQuery("") }}, kitex.Text("Clear")),
+    )
+})
+```
+
+</kite-platforms>
 
 Use `set(next)` when you know the replacement. When the next value depends on the previous one, use `set.Update`: it reads, transforms, and writes under one lock, so concurrent goroutines don't lose increments. A separate `set(count() + 1)` is not atomic. Keep the transformation short and don't call the same slot's getter or setter from inside it.
 
@@ -39,6 +59,10 @@ var clock = kitex.FC("Clock", func(kitex.NoProps) kitex.Node {
 
 Go evaluates `UseState(loadInitialItems())` on **every render**, even though Kitex only uses the first value. Pass the function itself to `UseStateFunc` for expensive synchronous initialization. A non-nil initializer runs once per mount. Passing a `nil` initializer panics on any render, even after the state has been initialized. The getter and `StateSetter` are identical to `UseState`'s. For blocking I/O, use an async effect instead.
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 ```go
 func loadInitialItems() []string { return strings.Fields("build test release") }
 
@@ -50,9 +74,28 @@ var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
 })
 ```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+func loadInitialItems() []string { return strings.Fields("build test release") }
+
+var queue = kitex.FC("Queue", func(kitex.NoProps) kitex.Node {
+    items, setItems := kitex.UseStateFunc(loadInitialItems)
+    return gfx.Button(gfx.ButtonProps{OnPress: func() { setItems(nil) }},
+        kitex.Textf("Clear queue (%d)", len(items())),
+    )
+})
+```
+
+</kite-platforms>
+
 ### Group transitions with a reducer
 
 `UseReducer(reducer, initial)` returns a state getter and `dispatch(action)`. Use it when a transition has rules worth testing independently of the UI:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 type Page struct{ Number int }
@@ -71,6 +114,28 @@ var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
     )
 })
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+type Page struct{ Number int }
+type Move int
+
+func turnPage(p Page, by Move) Page {
+    return Page{Number: max(1, p.Number + int(by))}
+}
+
+var pager = kitex.FC("Pager", func(kitex.NoProps) kitex.Node {
+    page, dispatch := kitex.UseReducer(turnPage, Page{Number: 1})
+    return kitex.Fragment(
+        gfx.Button(gfx.ButtonProps{OnPress: func() { dispatch(-1) }}, kitex.Text("Previous")),
+        kitex.Textf("Page %d", page().Number),
+        gfx.Button(gfx.ButtonProps{OnPress: func() { dispatch(1) }}, kitex.Text("Next")),
+    )
+})
+```
+
+</kite-platforms>
 
 ## Memoized values, callbacks, and refs
 
@@ -103,23 +168,18 @@ Publish a new slice when data changes: mutating the old backing array also chang
 | `UseLayoutEffectEveryRender` / `UseLayoutEffectEveryRenderCleanup` | Synchronously after reconciliation on each render | Same cleanup rule; no dependency arguments |
 | `UseAsyncEffect` | Starts background work after commit, on mount and changed dependencies | Kitex cancels its `context.Context` before restarting, on unmount, or when the scheduler stops |
 
-Return the subscription's cancel function, **not the result of calling it**. This component counts document keydowns for as long as it is mounted:
+Return the subscription's cancel function, **not the result of calling it**. This component counts updates from an application-owned `feed` for as long as it is mounted. `feed.Subscribe` returns a function that cancels the subscription:
 
 ```go
-var keyCount = kitex.FC("KeyCount", func(kitex.NoProps) kitex.Node {
-    document := term.UseDocument()
+var updateCount = kitex.FC("UpdateCount", func(kitex.NoProps) kitex.Node {
     count, setCount := kitex.UseState(0)
     kitex.UseEffectCleanup(func() func() {
-        doc := document()
-        if doc == nil {
-            return nil
-        }
-        sub := doc.AddEventListener(event.EventKeyDown, func(event.Event) {
+        cancel := feed.Subscribe(func() {
             setCount.Update(func(n int) int { return n + 1 })
         })
-        return sub.Cancel
+        return cancel
     })
-    return kitex.Textf("Keydowns: %d", count())
+    return kitex.Textf("Updates: %d", count())
 })
 ```
 
@@ -193,7 +253,7 @@ Export `func` fields and fields that implement `EquatableProps` on context struc
 
 ## Keyboard shortcuts and timers
 
-Use `UseKey` for a single document keydown combo. For example, an editor can pass its save and quit actions as props:
+Use `term.UseKey` (terminal port) for a single document keydown combo. For example, an editor can pass its save and quit actions as props:
 
 <kite-example name="doc-kitex-usekey" title="Editor shortcuts" hint="Type q in the input, press Ctrl+S to save, then focus Save and press q."></kite-example>
 
@@ -201,9 +261,13 @@ Supply a non-nil `Save` in this example. Typing `q` into the focused input edits
 
 Without dependencies, an enabled shortcut keeps its original handler while the combo stays the same. Include captured values that can change; a state getter such as `draft()` reads the current value **when invoked**, so edits don't need to be dependencies. The function props above deliberately cause re-subscription on render because of Go's deep-equality rule for functions.
 
-Use `UseKeyboard(handler func(event.KeyEvent), deps ...any)` to inspect the full keydown or handle several keys in one listener. Unlike `UseKey`, it doesn't filter prevented events for you; check `e.DefaultPrevented()` if controls should get first refusal.
+Use `term.UseKeyboard(handler func(event.KeyEvent), deps ...any)` to inspect the full keydown or handle several keys in one listener. Unlike `UseKey`, it doesn't filter prevented events for you; check `e.DefaultPrevented()` if controls should get first refusal.
 
 `UseTimeout(handler, delay, deps...)` queues a one-shot callback; `UseInterval(handler, interval, deps...)` queues repeated callbacks (use a positive interval). Both stop the timer on unmount and replace it when the duration or dependencies change. The clock above uses an interval; for a debounced preview, restart a timeout on each text change:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
@@ -218,11 +282,28 @@ var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-## DOM, focus, and terminal reference
+<kite-platform label="GFX"></kite-platform>
 
-Call the hook during render. For hooks that return a getter, resolve the handle when needed and check for `nil`, especially before mount or after unmount.
+```go
+var preview = kitex.FC("Preview", func(kitex.NoProps) kitex.Node {
+    draft, setDraft := kitex.UseState("")
+    shown, setShown := kitex.UseState("")
+    text := draft()
+    kitex.UseTimeout(func() { setShown(text) }, 200*time.Millisecond, text)
+    return kitex.Fragment(
+        gfx.TextInput(gfx.TextInputProps{Value: text, OnChange: setDraft}),
+        kitex.Text(shown()),
+    )
+})
+```
 
-| Signature (in `kitex`) | Use |
+</kite-platforms>
+
+## Terminal-only hooks
+
+These hooks live in the `term` package. Call the hook during render. For hooks that return a getter, resolve the handle when needed and check for `nil`, especially before mount or after unmount.
+
+| Signature (in `term`) | Use |
 | --- | --- |
 | `UseFocus(ref Ref[dom.Element]) bool` | Track focus and blur of the referenced element. Use `UseRef[dom.Element](nil)` for this signature. |
 | `UseWindowFocus() bool` | Track focus of the terminal window, not of an individual control. |

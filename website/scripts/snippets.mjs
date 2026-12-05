@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const DEFAULT_DEMOS_DIR = fileURLToPath(new URL('../wasm/demos', import.meta.url))
+const DEFAULT_DEMOS_DIR = fileURLToPath(new URL('../wasm/term', import.meta.url))
 const START_RE = /^\s*\/\/snippet:start(?:\s+(.*))?$/
 const END_RE = /^\s*\/\/snippet:end(?:\s+(.*))?$/
 const EXAMPLE_ATTRS = ['name', 'title', 'file', 'hint', 'min-height']

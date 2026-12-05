@@ -1,6 +1,11 @@
 ---
-import { Code } from '@astrojs/starlight/components'
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components'
 import KiteDemo from './KiteDemo'
+import GfxPreview from './GfxPreview.astro'
+import gfxLessons from '../lib/gfx-lessons.json'
+import { loadSnippets, resolveSnippet } from '../../scripts/snippets.mjs'
+
+const lessonSnippets = loadSnippets('wasm/gfx/lessons')
 
 const withBase = (path: string) =>
   import.meta.env.BASE_URL.replace(/\/$/, '') + path.replace(/\/?$/, '/')
@@ -60,7 +65,7 @@ const snippets = [
 			btnStyle = starredButtonStyle
 		}
 
-		return kitex.Button(kitex.ButtonProps{
+		return term.Button(term.ButtonProps{
 			Style: btnStyle,
 			OnPress: func() {
 				setStarred(!starred())
@@ -86,14 +91,14 @@ play = grid.Animate(from, to, opts)`,
 	Focus(style.S().
 		Border(style.SingleBorder().Color(colorAccent)))
 
-kitex.Form(kitex.FormProps{OnSubmit: handleSubmit},
-	kitex.Input(kitex.InputProps{
+term.Form(term.FormProps{OnSubmit: handleSubmit},
+	term.Input(term.InputProps{
 		Name:        "name",
 		Placeholder: "Your name",
 		Style:       inputStyle,
 	}),
-	kitex.Checkbox(kitex.CheckboxProps{Name: "updates"}),
-	kitex.Button(kitex.ButtonProps{
+	term.Checkbox(term.CheckboxProps{Name: "updates"}),
+	term.Button(term.ButtonProps{
 		Style: primaryButtonStyle,
 	}, kitex.Text("Join")),
 )`,
@@ -116,37 +121,74 @@ for i, row := range rows {
 	}
 }`,
 ]
+const tracks = [
+  {
+    label: 'Terminal',
+    quickstart: '/getting-started/quickstart/',
+    lessons: exhibits.map(([id, topic, headline, intro, file, hint], i) => ({
+      id, topic, headline, intro, file, hint, code: snippets[i],
+      title: file.replace('.go', ''),
+    })),
+  },
+  {
+    label: 'GFX',
+    quickstart: '/getting-started/gfx/',
+    lessons: gfxLessons.map(lesson => ({
+      ...lesson, hint: lesson.intro, code: resolveSnippet(lessonSnippets, `gfx-${lesson.id}`),
+    })),
+  },
+]
+
 ---
 
 <div class="kh-home">
   <section class="kh-hero">
     <div class="kh-badge"><span aria-hidden="true">◇</span> KITE / GO UI TOOLKIT</div>
-    <h1>Build terminal interfaces <em>like the web.</em></h1>
-    <p>Compose Go components, lay them out in terminal cells, and bring them to life with the keyboard and mouse.</p>
+    <h1>Build interfaces in Go <em>like the web.</em></h1>
+    <p>Compose views from components, arrange them with Flexbox and Grid, and use state and events to make them interactive.</p>
     <div class="kh-actions">
       <a href={withBase('/learn/')}>Learn Kite →</a>
-      <a href={withBase('/learn/tutorial-task-manager/')}>Task Manager Tutorial</a>
+      <a href={withBase('/kitex/components/')}>Explore components</a>
     </div>
-    <small>DOM &amp; Events · Flexbox &amp; Grid · Reactive Kitex · Headless Testing</small>
   </section>
 
-  {exhibits.map(([name, topic, headline, intro, file, hint], i) => (
-    <section class="kh-exhibit" data-topic={name}>
-      <div class="kh-intro">
-        <small>FIELD GUIDE / 0{i + 1} &nbsp; · &nbsp; {topic}</small>
-        <h2>{headline}</h2>
-        <p>{intro}</p>
-      </div>
-      <div class="kh-pair">
-        <div class="kh-code">
-          <Code code={snippets[i]} lang="go" title={file} />
-        </div>
-        <div class="kh-glow">
-          <KiteDemo client:visible name={name} title={file.replace('.go', '')} hint={hint} />
-        </div>
-      </div>
-    </section>
-  ))}
+  <section class="platform-examples" aria-label="Examples by platform" id="platform-examples">
+    <Tabs>
+      {tracks.map(({ label, quickstart, lessons }) => (
+        <TabItem label={label} icon={label === 'Terminal' ? 'window' : 'laptop'}>
+          {lessons.map((lesson, i) => (
+            <section class="kh-exhibit" data-topic={exhibits[i][0]}>
+              <div class="kh-intro">
+                <small>Field guide / 0{i + 1} &nbsp; · &nbsp; {lesson.topic}</small>
+                <h2>{lesson.headline}</h2>
+                <p>{lesson.intro}</p>
+              </div>
+              <div class="kh-pair">
+                <div class="kh-code">
+                  <Code code={lesson.code} lang="go" title={lesson.file} />
+                </div>
+                <div class={label === 'Terminal' ? 'kh-glow' : 'gfx-stage'}>
+                  {label === 'Terminal' ? (
+                    <KiteDemo client:visible name={lesson.id} title={lesson.title} hint={lesson.hint} />
+                  ) : (
+                    <GfxPreview demo={lesson} />
+                  )}
+                </div>
+              </div>
+            </section>
+          ))}
+          <div class="kh-actions">
+            <a href={withBase(quickstart)}>{label} quickstart →</a>
+            {label === 'Terminal' ? (
+              <a href={withBase('/learn/tutorial-task-manager/')}>Task Manager Tutorial</a>
+            ) : (
+              <a href={withBase('/examples/gfx/')}>Explore GFX examples</a>
+            )}
+          </div>
+        </TabItem>
+      ))}
+    </Tabs>
+  </section>
 
   <section class="kh-closing">
     <small>NEXT STEPS</small>
@@ -163,3 +205,86 @@ for i, row := range rows {
     <a class="kh-inspect" href={withBase('/tooling/devtools')}>Open the DevTools guide →</a>
   </section>
 </div>
+
+<style>
+  .kh-hero { padding-block: clamp(2rem, 4vw, 4rem) 1.25rem; }
+  .kh-hero .kh-actions { margin-block: 1.5rem 0; }
+  .kh-exhibit, .kh-closing { padding-block: clamp(1.5rem, 3vw, 3rem); }
+  .kh-pair { margin-top: 1.5rem; }
+
+  .platform-examples {
+    --segment-fill: var(--sl-color-bg);
+    --segment-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 14%, transparent);
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+
+  :global([data-theme='dark']) .platform-examples {
+    --segment-fill: var(--docs-code-bg);
+    --segment-shadow: none;
+  }
+
+  .platform-examples :global(starlight-tabs > .tablist-wrapper) {
+    display: flex;
+    justify-content: center;
+    position: sticky;
+    top: var(--sl-nav-height);
+    z-index: 3;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: .375rem .5rem;
+    overflow: visible;
+  }
+
+  .platform-examples :global([role='tablist']) {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    max-width: 100%;
+    margin: 0;
+    padding: 3px;
+    border: 1px solid var(--docs-card-border);
+    border-radius: 12px;
+    background: var(--docs-surface);
+  }
+
+  .platform-examples :global([role='tab']) {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+    gap: .45rem;
+    padding: .375rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    box-shadow: none;
+    color: var(--sl-color-gray-2);
+    font-size: .875rem;
+    font-weight: 550;
+  }
+
+  .platform-examples :global([role='tab']:hover) { color: var(--ink); }
+  .platform-examples :global([role='tab'][aria-selected='true']) {
+    background: var(--segment-fill);
+    border-color: color-mix(in srgb, var(--docs-card-border) 65%, transparent);
+    box-shadow: var(--segment-shadow);
+    color: var(--ink);
+    font-weight: 650;
+  }
+
+  .platform-examples :global([role='tab'] svg) { width: 1rem; height: 1rem; }
+  .platform-examples :global([role='tab']:focus-visible) {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: -3px;
+  }
+
+  @media (forced-colors: active) {
+    .platform-examples :global([role='tab'][aria-selected='true']) { outline: 2px solid Highlight; }
+  }
+
+  .platform-examples :global([role='tabpanel']) { margin-top: 0; }
+  .kh-code :global(.expressive-code .code) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

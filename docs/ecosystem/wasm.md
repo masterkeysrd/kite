@@ -1,5 +1,6 @@
 ---
 title: "WebAssembly: mount Kite on a browser canvas"
+platforms: [Terminal]
 ---
 
 Use `backend/wasm` instead of a terminal backend when the host is a web page. The screen is still measured in rows and columns. Keep your components portable; put `syscall/js` and canvas setup in a browser-specific entry point such as `main_js.go`.

@@ -25,7 +25,7 @@ async function boot(): Promise<Demos> {
     })
   }
   const go = new window.Go()
-  const response = await fetch(asset('demos.wasm'))
+  const response = await fetch(asset('term.wasm'))
   if (!response.ok) throw new Error(`Demo download failed (${response.status}).`)
   let result: WebAssembly.WebAssemblyInstantiatedSource
   try {

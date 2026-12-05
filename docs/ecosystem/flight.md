@@ -14,11 +14,25 @@ Use `flight` when **Back** should mean “return to the previous destination.”
 
 Inside a screen component call `nav := flight.UseNavigation()`. Call its methods from event handlers, not during render. For example, an inbox row for `id` can return:
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 ```go
 return term.Button(term.ButtonProps{
     OnPress: func() { nav.Push(MessageRoute{ID: id}) },
 }, kitex.Text("Read message"))
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+return gfx.Button(gfx.ButtonProps{
+    OnPress: func() { nav.Push(MessageRoute{ID: id}) },
+}, kitex.Text("Read message"))
+```
+
+</kite-platforms>
 
 | Operation | Use it when… |
 | --- | --- |

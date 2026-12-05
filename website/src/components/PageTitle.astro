@@ -1,0 +1,18 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro'
+import type { Platform } from '../lib/platforms'
+
+const data = Astro.locals.starlightRoute.entry.data as { platforms?: Platform[] }
+const pagePlatforms = data.platforms ?? []
+---
+
+<Default {...Astro.props}><slot /></Default>
+{
+  pagePlatforms.length > 0 && (
+    <ul class="platform-badges" aria-label="Applies to">
+      {pagePlatforms.map(name => (
+        <li class:list={['platform-badge', `platform-badge--${name.toLowerCase()}`]}>{name}</li>
+      ))}
+    </ul>
+  )
+}

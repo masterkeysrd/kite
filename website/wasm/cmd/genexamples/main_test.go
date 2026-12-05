@@ -315,3 +315,138 @@ func TestRun_GeneratesAllManifestPackages(t *testing.T) {
 		t.Fatalf("invalid Go in %s: %v", regPath, err)
 	}
 }
+
+const gfxProgram = `package main
+
+import (
+	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+var App = kitex.FC("Card", func(kitex.NoProps) kitex.Node {
+	return gfx.Text(gfx.TextProps{}, kitex.Text("hi"))
+})
+
+func main() {
+	preview.Run("Card", 300, 200, App())
+}
+`
+
+func TestGenerateExample_GFX(t *testing.T) {
+	out, err := generateExample([]byte(gfxProgram), exampleSpec{
+		dir: "card", demoName: "example-card", gfx: true, width: 300, height: 200,
+	})
+	if err != nil {
+		t.Fatalf("generateExample failed: %v", err)
+	}
+	got := string(out)
+	for _, want := range []string{
+		`"github.com/masterkeysrd/kite/website/wasm/gfx/demo"`,
+		"Width:  300",
+		"Height: 200",
+		"Node:   App,",
+		"generated WASM demo for examples/gfx/card",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated file missing %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"Cols:", "Rows:", "preview.Run", "func main"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("generated file contains %q:\n%s", unwanted, got)
+		}
+	}
+}
+
+func TestGenerateExample_GFXRequiresApp(t *testing.T) {
+	src := strings.Replace(gfxProgram, "var App", "var Other", 1)
+	if _, err := generateExample([]byte(src), exampleSpec{
+		dir: "card", demoName: "example-card", gfx: true, width: 300, height: 200,
+	}); err == nil {
+		t.Fatal("expected an error when App is not declared")
+	}
+}
+
+func TestRunSpecs_GeneratesGFXManifestPackages(t *testing.T) {
+	repoRoot, err := findRepoRoot()
+	if err != nil {
+		t.Fatalf("findRepoRoot: %v", err)
+	}
+
+	outDir := t.TempDir()
+	if err := runSpecs(gfxManifest, filepath.Join(repoRoot, "examples", "gfx"), outDir); err != nil {
+		t.Fatalf("runSpecs failed: %v", err)
+	}
+
+	for _, spec := range gfxManifest {
+		genPath := filepath.Join(outDir, spec.dir, "example_gen.go")
+		data, err := os.ReadFile(genPath)
+		if err != nil {
+			t.Fatalf("missing generated file %s: %v", genPath, err)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), genPath, data, parser.AllErrors); err != nil {
+			t.Fatalf("invalid Go in %s: %v", genPath, err)
+		}
+	}
+
+	reg, err := os.ReadFile(filepath.Join(outDir, "register_gen.go"))
+	if err != nil {
+		t.Fatalf("missing registry file: %v", err)
+	}
+	for _, spec := range gfxManifest {
+		want := gfxExamplesImport + "/" + spec.dir
+		if !strings.Contains(string(reg), want) {
+			t.Errorf("registry does not import %s", want)
+		}
+	}
+}
+
+func TestManifestsCoverExampleDirs(t *testing.T) {
+	repoRoot, err := findRepoRoot()
+	if err != nil {
+		t.Fatalf("findRepoRoot: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		dir     string
+		specs   []exampleSpec
+		skipped []string
+	}{
+		{"term", termExamplesDir, manifest, []string{"clipboard", "demoutil", "trail_demo"}},
+		{"gfx", gfxExamplesDir, gfxManifest, []string{"clipboard", "internal", "open"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			listed := make(map[string]bool)
+			names := make(map[string]bool)
+			for _, spec := range tc.specs {
+				if listed[spec.dir] {
+					t.Errorf("duplicate manifest dir %q", spec.dir)
+				}
+				if names[spec.demoName] {
+					t.Errorf("duplicate demo name %q", spec.demoName)
+				}
+				listed[spec.dir], names[spec.demoName] = true, true
+				if !fileExists(filepath.Join(repoRoot, tc.dir, spec.dir, "main.go")) {
+					t.Errorf("manifest dir %q has no main.go under %s", spec.dir, tc.dir)
+				}
+			}
+
+			skipped := make(map[string]bool)
+			for _, dir := range tc.skipped {
+				skipped[dir] = true
+			}
+			entries, err := os.ReadDir(filepath.Join(repoRoot, tc.dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if entry.IsDir() && !listed[entry.Name()] && !skipped[entry.Name()] {
+					t.Errorf("%s/%s is neither in the manifest nor in the skip list", tc.dir, entry.Name())
+				}
+			}
+		})
+	}
+}

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <style>
+    :root { color-scheme: light dark; font: 1rem/1.4 system-ui, sans-serif; }
+    body { margin: 0; background: Canvas; color: CanvasText; }
+    #stage { position: relative; overflow: hidden; width: 100%; height: 100vh; }
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      visibility: hidden;
+    }
+    #stage[data-ready] canvas { visibility: visible; }
+    #snapshot { width: 100%; height: auto; }
+    .overlay { position: absolute; inset: auto 0 0; margin: 0; padding: .4rem .6rem; background: Canvas; color: CanvasText; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #stage:focus-visible::after, #stage:focus-within::after, body:has(> textarea:focus-visible) #stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border: 3px solid #164e91;
+      pointer-events: none;
+    }
+  </style>
+  <noscript><style>#status { display: none; } #snapshot[hidden] { display: block; }</style></noscript>
+</head>
+<body>
+  <main id="stage" tabindex="-1" data-binary="{{binary}}" data-demo="{{demo}}" aria-label="{{title}} preview">
+    <canvas width="{{width}}" height="{{height}}" tabindex="0" aria-label="{{title}}" aria-describedby="description">
+      This Go example draws its interface on a canvas.
+    </canvas>
+    <span id="description" class="sr-only">{{intro}} Press Escape to leave the preview.</span>
+    <img id="snapshot" src="./{{id}}-preview.svg" width="{{width}}" height="{{height}}" alt="{{title}} preview" hidden>
+    <p id="status" class="overlay" role="status">Loading preview…</p>
+    <noscript><p class="overlay">Static snapshot — JavaScript is disabled.</p></noscript>
+  </main>
+  <script src="./wasm_exec.js"></script>
+  <script>
+    (() => {
+      const stage = document.getElementById('stage');
+      const canvas = stage.querySelector('canvas');
+      const status = document.getElementById('status');
+      const input = () => document.querySelector('body > textarea');
+      const isDashboardInput = (el) => el === canvas || el === input();
+      let failed = false;
+      let running = false;
+
+      function showSnapshot(message, error) {
+        if (failed) return;
+        failed = true;
+        if (isDashboardInput(document.activeElement)) stage.focus();
+        stage.removeAttribute('data-ready');
+        document.getElementById('snapshot').hidden = false;
+        status.className = 'overlay';
+        status.textContent = `Static snapshot — ${message}`;
+        if (error) console.error('GFX dashboard:', error);
+      }
+
+      function leaveDashboard() {
+        try {
+          const preview = window.frameElement?.closest('figure');
+          preview?.focus();
+          if (preview && preview.ownerDocument.activeElement === preview) return;
+        } catch {}
+        stage.focus();
+      }
+
+      document.addEventListener('keydown', (event) => {
+        if (!isDashboardInput(event.target) || event.isComposing) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          leaveDashboard();
+        }
+      }, true);
+
+      function watchDensity() {
+        matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+          window.dispatchEvent(new Event('resize'));
+          watchDensity();
+        }, { once: true });
+      }
+      watchDensity();
+
+      canvas.addEventListener('webglcontextlost', () => showSnapshot('The WebGL 2 context was lost.'));
+      window.addEventListener('error', (event) => {
+        if (running) showSnapshot('The example stopped unexpectedly.', event.error);
+      });
+
+      async function start() {
+        let gl;
+        try {
+          gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+        } catch (error) {
+          showSnapshot('WebGL 2 is unavailable in this browser.', error);
+          return;
+        }
+        if (!gl) return showSnapshot('WebGL 2 is unavailable in this browser.');
+        if (typeof Go !== 'function' || typeof WebAssembly !== 'object') {
+          return showSnapshot('The Go WebAssembly runtime is unavailable.');
+        }
+
+        let bytes;
+        try {
+          const response = await fetch(stage.dataset.binary);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          bytes = await response.arrayBuffer();
+        } catch (error) {
+          return showSnapshot('The example could not be downloaded.', error);
+        }
+
+        const go = new Go();
+        if (stage.dataset.demo) go.argv.push('-demo', stage.dataset.demo);
+        go.exit = (code) => queueMicrotask(() => {
+          showSnapshot(code === 0 ? 'The Go example exited.' : `The Go example failed (exit code ${code}).`);
+        });
+        const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+        if (failed) return;
+        running = true;
+        const done = go.run(instance);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (failed) return;
+          if (!input() || gl.isContextLost()) return showSnapshot('The example did not initialize.');
+          stage.setAttribute('data-ready', '');
+          status.className = 'sr-only';
+          status.textContent = 'Interactive preview ready.';
+        }));
+        await done;
+        showSnapshot('The Go example exited.');
+      }
+
+      start().catch((error) => showSnapshot('The Go example could not run.', error));
+    })();
+  </script>
+</body>
+</html>

@@ -77,11 +77,31 @@ m := wind.UseMutation(save,
         },
     },
 )
+```
+
+Then render a button that starts it:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
 return term.Button(term.ButtonProps{
     Disabled: m.IsPending,
     OnPress:  func() { m.Mutate("Review notes") },
 }, kitex.Text("Save"))
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+return gfx.Button(gfx.ButtonProps{
+    Disabled: m.IsPending,
+    OnPress:  func() { m.Mutate("Review notes") },
+}, kitex.Text("Save"))
+```
+
+</kite-platforms>
 
 Read `m.Error` when `m.IsError`. Unmounting cancels the mutation context and suppresses subsequent callbacks; your write function must honor the context.
 

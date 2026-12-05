@@ -1,0 +1,126 @@
+---
+title: Choose a platform
+description: Compare Kite's terminal and GFX ports, see what code you can share between them, and find the guide for each.
+---
+
+Kite is one component and event model with several **ports**. A port supplies the elements, style values, layout units, and host (window, terminal, or canvas) for one kind of screen. Everything above the port is shared.
+
+| Port | Package | Renders to | Status |
+| --- | --- | --- | --- |
+| **Terminal** | `term` | A terminal through `term/backend/uv`, or a browser canvas through `term/backend/wasm` | Available |
+| **GFX** | `gfx` | A macOS Metal window (a desktop app), or a browser WebGL2 canvas | Available |
+| **Web view** | — | An embedded browser view | Planned; no API yet |
+| **Native** | — | Platform-native controls | Planned; no API yet |
+
+GFX is the port where Kite draws every pixel itself, with its own layout engine and GPU renderer. A web view port would delegate drawing to an embedded browser, and a native port to the operating system's controls.
+
+## What you share between ports
+
+These packages never import a port, so the same code runs on every port.
+
+- **Components and hooks:** `kitex` (`FC`, `FCC`, `UseState`, `UseEffect`, context, refs, error boundaries).
+- **State and data:** `kites` for application state, `wind` for queries and mutations, `flight` for stack navigation, `form` for validation.
+- **Event model:** capture, target, and bubble through `core/event`, with the same key and mouse event types.
+- **Logical DOM:** `core/dom` nodes, identity, traversal, scrolling, and selection.
+- **Core services:** `core/promise`, `core/scheduler`, `core/animation`, and the `core/clipboard` contract.
+
+## What belongs to a port
+
+Each port has its own elements and style package, because a terminal cell and a pixel are not interchangeable. Share component logic; keep the view layer per port.
+
+| | Terminal | GFX |
+| --- | --- | --- |
+| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.New(gfx.Window(...))` + `gfx.CreateRoot` + `app.Run` |
+| Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../core/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Widgets](../gfx/widgets.md)) |
+| Style package | `term/style` ([Styling](../core/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
+| Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Percent`, `style.Fr` |
+| Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid |
+| Form controls | Input, textarea, select, checkbox, radio, label | Text input, button |
+| Other elements | Lists, tables, dialogs, overlays | Scroll view, image, overlay |
+| Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
+| Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
+| Headless testing | `term/termtest` ([Testing](../tooling/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
+| Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
+| Inline CLI with scrollback | `trail` | — |
+| Web inspector (DevTools) | Supported | — |
+
+A dash means the port does not offer the feature today.
+
+## Share logic, write a view per port
+
+Put state and behavior in a plain Kitex function that returns Go values. Each port then supplies a thin view. This hook has no port imports, so both ports use it unchanged:
+
+```go
+package counter
+
+import "github.com/masterkeysrd/kite/kitex"
+
+func UseCounter() (count func() int, increment func()) {
+	value, setValue := kitex.UseState(0)
+	return value, func() { setValue.Update(func(n int) int { return n + 1 }) }
+}
+```
+
+Your choice of port is remembered across the docs.
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
+var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
+	count, increment := counter.UseCounter()
+	return term.Button(term.ButtonProps{OnPress: increment},
+		kitex.Textf("Count: %d", count()),
+	)
+})
+
+func main() {
+	b, err := uv.New()
+	if err != nil {
+		log.Fatal(err)
+	}
+	app := term.New(b)
+	term.CreateRoot(app).Render(Counter())
+	if err := app.Run(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
+		log.Print(err)
+	}
+}
+```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
+	count, increment := counter.UseCounter()
+	return gfx.Button(gfx.ButtonProps{OnPress: increment},
+		kitex.Textf("Count: %d", count()),
+	)
+})
+
+func main() {
+	app := gfx.New(gfx.Window(gfx.WithTitle("Counter")))
+	gfx.CreateRoot(app).Render(Counter())
+	if err := app.Run(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+</kite-platforms>
+
+Styling and units still differ: a terminal gap of `1` is one cell, while a GFX gap is measured in pixels. Keep style definitions next to each view.
+
+## Pick a port
+
+- **Choose Terminal** for command-line tools, SSH apps, dashboards in a terminal, or inline CLIs that keep finished output in scrollback. Start with the [Terminal quickstart](../getting-started/quickstart.md).
+- **Choose GFX** for a desktop-style app that runs in its own window, or in a browser canvas, with pixel layout and system fonts. Start with the [GFX quickstart](../getting-started/gfx.md), then read [Widgets](../gfx/widgets.md).
+- **Need both?** Put state, data fetching, and component logic in port-neutral Kitex components. Keep a thin view layer for each port, and test the shared logic with `kitex/kitextest`.
+
+## Where to read next
+
+- [Thinking in Kite](../getting-started/concepts.md) explains the frame pipeline and event flow.
+- GFX guides: [Widgets](../gfx/widgets.md), [Styling and units](../gfx/styling.md), [Windows, fonts, and services](../gfx/services.md), and [Testing](../gfx/testing.md).
+- [Components](../kitex/components.md) and [Hooks](../kitex/hooks.md) cover the shared Kitex model.
+- [Choose an ecosystem package](../kitex/ecosystem.md) lists the state, data, and routing packages.
+- [Examples](../examples/index.md) include terminal demos and GFX apps with live browser previews.

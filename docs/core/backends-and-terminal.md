@@ -1,7 +1,10 @@
 ---
 title: Backends and terminal
 description: Configure an engine, choose a backend, and access host services.
+platforms: [Terminal]
 ---
+
+> Looking for the GFX window and renderer? See [Windows, fonts, and services](../gfx/services.md).
 
 `term.New(b, opts...)` takes a `backend.Backend` and returns an engine. The backend receives rendered frames and supplies raw terminal input. Use `backend/uv` for a real terminal; use `backend/mock` or the [test environment](../tooling/testing.md) for deterministic headless interaction.
 

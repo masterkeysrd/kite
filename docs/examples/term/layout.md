@@ -2,9 +2,10 @@
 title: Layout, Focus & Animation
 description: Flexbox, CSS Grid, tables, lists, responsive media queries, alpha blending, spatial focus navigation, and animations.
 tableOfContents: false
+platforms: [Terminal]
 ---
 
-← [All examples](../examples.md) · Run any demo natively with `go run ./examples/term/<name>`.
+← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
 ## Flex (`examples/term/flex`)
 

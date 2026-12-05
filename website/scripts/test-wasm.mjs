@@ -9,7 +9,7 @@ globalThis.dispatchEvent = () => true
 runInThisContext(await readFile(new URL('wasm_exec.js', assets), 'utf8'))
 
 const go = new Go()
-const binary = await readFile(new URL('demos.wasm', assets))
+const binary = await readFile(new URL('term.wasm', assets))
 const { instance } = await WebAssembly.instantiate(binary, go.importObject)
 go.run(instance)
 

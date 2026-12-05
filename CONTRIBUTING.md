@@ -62,6 +62,24 @@ Both `npm run dev` and `npm run build` automatically run `build:wasm`. This comp
 
 From `website/`, run `npm run build` to compile all published pages, then `npm run preview` to inspect the production build. Set `DOCS_BASE=/` to build for a domain root instead of `/kite/`.
 
+### Document platforms
+
+Kite documents one shared model and one section per port (see [Choose a platform](docs/platforms/index.md)).
+
+- Mark a page that applies to a single port with `platforms: [Terminal]` or `platforms: [GFX]` in its frontmatter. The site shows a badge under the title. Leave `platforms` out for pages that apply to every port, such as Kitex, Kites, and Wind.
+- Show port-specific code side by side with `<kite-platforms>`. Put a `<kite-platform label="Terminal"></kite-platform>` marker on its own line before each tab's content, and close with `</kite-platforms>`. Separate each tag from Markdown with a blank line. The site remembers the reader's choice across pages. Without JavaScript the tabs appear as consecutive blocks.
+- Add a platform name to `website/src/lib/platforms.ts` when a new port ships, and update the table in `docs/platforms/index.md`. The same file lists the page each platform provides for the quickstart, elements, styling, host, and testing roles. Fill in every role for the new platform.
+
+From `website/`, run `npm run check:docs` to verify this structure and `npm run test:docs` for the checker's own tests. CI runs both, and `npm run build` finishes by checking every internal link and anchor in `dist/`. The structure check fails when:
+
+- a page's `platforms` names an unknown platform, or a page in `docs/<platform>/` omits its badge
+- a `<kite-platforms>` block is unclosed, has fewer than two tabs, repeats a tab, or uses an unknown label
+- a platform's role page is missing or doesn't declare that platform
+- a page isn't in the sidebar, a sidebar entry has no page, or a `docs/` directory isn't published by `website/src/content.config.ts`
+- a page without `platforms` shows `term` or `gfx` code outside tabs
+
+Every shared guide now shows both ports, so `website/scripts/docs-check-baseline.json` is empty. Don't add entries: give a new shared page Terminal and GFX tabs, or declare its `platforms`. The check still fails if a listed page no longer needs its entry.
+
 ## Generated files
 
 - **Kitex props:** Change the [generator](kitex/internal/genprops/main.go), run `go generate ./kitex`, and include the resulting `kitex/props_gen.go` diff. Do not hand-edit generated props.

@@ -2,9 +2,10 @@
 title: Controls & Overlays
 description: Interactive form controls, selections, modal dialogs, and anchored overlays.
 tableOfContents: false
+platforms: [Terminal]
 ---
 
-← [All examples](../examples.md) · Run any demo natively with `go run ./examples/term/<name>`.
+← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
 ## Button (`examples/term/button`)
 

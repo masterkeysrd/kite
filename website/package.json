@@ -9,6 +9,10 @@
     "prebuild": "npm run build:wasm",
     "dev": "astro dev --force",
     "build": "astro build --force",
+    "postbuild": "node scripts/docs-check.mjs --links",
+    "check:docs": "node scripts/docs-check.mjs",
+    "check:links": "node scripts/docs-check.mjs --links",
+    "test:docs": "node --test scripts/docs-check.test.mjs scripts/snippets.test.mjs",
     "preview": "astro preview"
   },
   "dependencies": {
