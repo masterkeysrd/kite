@@ -1,47 +1,17 @@
 ---
 title: Controls & Overlays
-description: Interactive form controls, selections, modal dialogs, and anchored overlays.
+description: A gallery of every terminal element, plus modal and anchored overlay demos.
 tableOfContents: false
 platforms: [Terminal]
 ---
 
 ← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
-## Button (`examples/term/button`)
+## Component gallery (`examples/term/widgets`)
 
-Run `go run ./examples/term/button` to test click counters, reset actions, disabled controls, and hover styles.
+Run `go run ./examples/term/widgets` to browse one live card for every terminal element: `Box`, `Span` and `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`. Pick a category in the sidebar or search by name. Press `Tab` to move between controls, and `Ctrl+C` to quit. For the GFX version, see [GFX apps](../../../website/src/content/docs/examples/gfx/index.mdx).
 
-<kite-example name="example-button" title="examples/term/button" hint="Click Click Me or DANGER, or hover Hover Me." layout="tabs"></kite-example>
-
-## Input (`examples/term/input`)
-
-Run `go run ./examples/term/input` to test single-line text fields, placeholders, `Tab` focus movement, and live change echoes.
-
-<kite-example name="example-input" title="examples/term/input" hint="Click Username or Password, type text, and use Tab to switch fields." layout="tabs"></kite-example>
-
-## TextArea (`examples/term/textarea`)
-
-Run `go run ./examples/term/textarea` to explore multi-line editing, soft-wrapping, and live caret coordinates.
-
-<kite-example name="example-textarea" title="examples/term/textarea" hint="Click the editor and type multi-line text with Enter and Arrow keys." layout="tabs"></kite-example>
-
-## Checkbox & Radio (`examples/term/checkbox_radio`)
-
-Run `go run ./examples/term/checkbox_radio` to toggle a checkbox and switch selections inside a radio group.
-
-<kite-example name="example-checkbox_radio" title="examples/term/checkbox_radio" hint="Click the checkbox or radio options, or press Tab and Space." layout="tabs"></kite-example>
-
-## Select (`examples/term/select`)
-
-Run `go run ./examples/term/select` to open a dropdown overlay and pick an option with keyboard or mouse.
-
-<kite-example name="example-select" title="examples/term/select" hint="Click the select box to open options, then choose a language." layout="tabs"></kite-example>
-
-## Dialog (`examples/term/dialog`)
-
-Run `go run ./examples/term/dialog` to open and dismiss a modal `element.Dialog` with focus trapping.
-
-<kite-example name="example-dialog" title="examples/term/dialog" hint="Press d to open the modal dialog, then Enter or Esc to close it." layout="tabs"></kite-example>
+<kite-example name="example-widgets" title="examples/term/widgets" hint="Click a category, search for a component, and try each card." layout="tabs"></kite-example>
 
 ## Overlay (`examples/term/overlay`)
 

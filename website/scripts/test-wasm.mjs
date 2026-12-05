@@ -590,21 +590,6 @@ await verify('stage', async (d, expect) => {
 
 // Curated examples compiled from examples/term/*/main.go
 {
-  const btn = mountTerminal('example-button')
-  try {
-    await wait(100)
-    assert(btn.contains('Button Component Demonstration'), 'example-button title missing')
-    assert(btn.contains('Clicks: 0'), 'example-button initial counter missing')
-    assert(btn.contains('DANGER'), 'example-button DANGER button clipped')
-    await btn.press('Click Me')
-    assert(btn.contains('Clicks: 1'), 'example-button Click Me did not increment')
-    await btn.press('DANGER')
-    assert(btn.contains('Clicks: 0 (Reset!)'), 'example-button DANGER did not reset')
-  } finally {
-    btn.close()
-  }
-}
-{
   const ga = mountTerminal('example-grid_animation')
   try {
     await wait(100)
@@ -679,20 +664,11 @@ async function verifyExample(slug, expectedLabels, exercise) {
   }
 }
 
-// Controls & Overlays (remaining 7)
-await verifyExample('input', ['Sign In', 'Username value: (empty)'], async (d, expect) => {
-  await d.press('Type username...')
-  await d.type('ada')
-  expect('Username value: ada')
-})
-await verifyExample('textarea', ['Kite Text Editor', 'Pos: (0, 0)'])
-await verifyExample('checkbox_radio', ['Checkbox and Radio Components', 'Unchecked', 'None selected'])
-await verifyExample('select', ['Select Component Demo', 'Selected: (none)'])
-await verifyExample('dialog', ['Dialog Example'], async (d, expect) => {
-  await d.pressKey('d')
-  expect('Hello! I am a Dialog.')
-  await d.pressKey('Escape')
-  assert(!d.contains('Hello! I am a Dialog.'), 'example-dialog did not close on Escape')
+// Controls & Overlays (remaining 3)
+await verifyExample('widgets', ['Component gallery', '13 of 13 components', 'Span and Br'], async (d, expect) => {
+  await d.press('Forms')
+  expect('6 of 13 components')
+  assert(!d.contains('Span and Br'), 'example-widgets Forms category kept a text card')
 })
 await verifyExample('overlay', ['Overlay API Example'], async (d, expect) => {
   await d.pressKey('o')
@@ -771,7 +747,7 @@ await verifyExample('stage', ['SCENES', 'Basic Counter', 'Current Count', 'Log V
 await verifyExample('app1', ['Kite Layout Engine Test', 'Full LayoutNG engine'])
 
 const registered = kiteDemos.list()
-assert.equal(registered.length, 69, `Expected 69 registered demos, got ${registered.length}`)
+assert.equal(registered.length, 64, `Expected 64 registered demos, got ${registered.length}`)
 for (const name of registered) {
   assert(testedDemos.has(name), `Demo "${name}" in kiteDemos.list() was never tested`)
 }

@@ -14,7 +14,7 @@ import (
 	_ "github.com/masterkeysrd/kite/website/wasm/term/tutorial"
 )
 
-const expectedDemoCount = 69
+const expectedDemoCount = 64
 
 func TestAllDemosMountAndRender(t *testing.T) {
 	names := demo.List()

@@ -1,6 +1,6 @@
 ---
 title: Examples
-description: Browse and run runnable Kite examples for each port, from 30 terminal demos to three GFX apps, all with live browser previews.
+description: Browse and run runnable Kite examples for each port, from 25 terminal demos to eight GFX apps, all with live browser previews.
 ---
 
 Every example is a standalone Go program you can run from the repository root. The browser previews on this site compile the same source to WebAssembly, so what you see here is what `go run` opens locally.
@@ -11,7 +11,7 @@ Run `go run ./examples/term/<name>` in an interactive terminal. Each browser-ena
 
 | Category | Examples | Focus |
 | --- | --- | --- |
-| [Controls & Overlays](term/controls.md) | 8 demos (`button`, `input`, `textarea`, `checkbox_radio`, `select`, `dialog`, `overlay`, `overlay_tweaks`) | Form inputs, selections, modal dialogs, and anchored overlays |
+| [Controls & Overlays](term/controls.md) | 3 demos (`widgets`, `overlay`, `overlay_tweaks`) | A gallery of every element, plus modal and anchored overlays |
 | [Layout, Focus & Animation](term/layout.md) | 9 demos (`flex`, `grid`, `table`, `list`, `responsive`, `opacity`, `spatial_navigation`, `animation`, `grid_animation`) | Flex, CSS Grid, tables, lists, media queries, alpha blending, focus navigation, and tweens |
 | [Kitex](term/kitex.md) | 7 demos (`kitex_demo`, `kitex_hooks`, `kitex_context_demo`, `kitex_ref_demo`, `kitex_effects_demo`, `kitex_autocomplete_demo`, `reducer`) | Functional components, hooks, context providers, refs, effects, overlays, and reducers |
 | [Ecosystem & Apps](term/ecosystem.md) | 6 demos (`form_demo`, `kites_demo`, `wind_demo`, `flight_demo`, `stage`, `app1`) | `form`, `kites`, `wind`, `flight`, `x/stage`, and full-layout showcases |
