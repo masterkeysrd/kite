@@ -2,63 +2,60 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/examples"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/lessons"
 )
 
-const guideWidth, guideHeight = 520, 300
+const svgScale = 2
+
+type listing struct {
+	Name   string  `json:"name"`
+	Width  float32 `json:"width"`
+	Height float32 `json:"height"`
+}
 
 func run(name, output string) error {
-	var fontOptions []gfx.Option
-	var component kitex.Node
-	var root dom.Element
-	switch name {
-	case "components":
-		newRegistry := gfx.NewFontRegistry
-		if output == "" {
-			newRegistry = gfx.NewSystemFontRegistry
-		}
-		registry := newRegistry()
-		if err := registerPackageSymbols(registry); err != nil {
-			return err
-		}
-		fontOptions = append(fontOptions, gfx.WithFontRegistry(registry))
-		component = packageCard()
-	case "layout":
-		root = gridLayout()
-	case "forms":
-		component = signupForm()
-	case "rendering":
-		root = serviceTable()
-	default:
-		return fmt.Errorf("unknown GFX lesson %q", name)
+	spec, ok := demo.Lookup(name)
+	if !ok {
+		return fmt.Errorf("unknown GFX demo %q (available: %s)", name, strings.Join(demo.List(), ", "))
 	}
 
-	var host gfx.Host
-	var recorder *gfxtest.Recorder
+	var (
+		host     gfx.Host
+		recorder *gfxtest.Recorder
+		opts     []gfx.Option
+	)
 	if output == "" {
-		host = gfx.Window(
-			gfx.WithTitle("Kite GFX field guide"),
-			gfx.WithSize(guideWidth, guideHeight),
-		)
+		host = gfx.Window(gfx.WithTitle(spec.Name), gfx.WithSize(spec.Width, spec.Height))
 	} else {
 		recorder = new(gfxtest.Recorder)
-		host = gfx.Custom(recorder, guideWidth, guideHeight)
+		host = gfx.Custom(recorder, spec.Width, spec.Height)
+		opts = append(opts, gfx.WithScaleFactor(svgScale))
 	}
-	engine := gfx.New(host, fontOptions...)
+	if spec.Fonts != nil {
+		registry := gfx.NewFontRegistry()
+		if output == "" {
+			registry = gfx.NewSystemFontRegistry()
+		}
+		if err := spec.Fonts(registry); err != nil {
+			return err
+		}
+		opts = append(opts, gfx.WithFontRegistry(registry))
+	}
+
+	engine := gfx.New(host, opts...)
 	defer engine.Close()
-	if root != nil {
-		engine.Mount(root)
-	} else {
-		gfx.CreateRoot(engine).Render(component)
-	}
+	demo.Mount(spec, engine)
 	if recorder == nil {
 		return engine.Run(context.Background())
 	}
@@ -69,11 +66,28 @@ func run(name, output string) error {
 	return os.WriteFile(output, []byte(recorder.DumpSVG()), 0o644)
 }
 
+func printList() error {
+	names := demo.List()
+	out := make([]listing, 0, len(names))
+	for _, name := range names {
+		spec, _ := demo.Lookup(name)
+		out = append(out, listing{Name: name, Width: spec.Width, Height: spec.Height})
+	}
+	return json.NewEncoder(os.Stdout).Encode(out)
+}
+
 func main() {
-	lesson := flag.String("lesson", "components", "components, layout, forms, or rendering")
+	name := flag.String("demo", "components", "registered demo name; see -list")
 	out := flag.String("out", "", "export a headless SVG instead of opening a window")
+	list := flag.Bool("list", false, "print the registered demos and their sizes as JSON")
 	flag.Parse()
-	if err := run(*lesson, *out); err != nil {
+	if *list {
+		if err := printList(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if err := run(*name, *out); err != nil {
 		log.Fatal(err)
 	}
 }

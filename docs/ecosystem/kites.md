@@ -30,6 +30,10 @@ Both increments run in order on one writable draft under one lock. Subscribers a
 
 A button that shows the docs count doesn't need to render again when only the tools count changes. `kites.Select` binds the team name to the selector; `kites.Use` reads its result and subscribes. `store.Action` builds a handler during render but waits until the press to update:
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 ```go
 var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
     count := kites.Use(store, kites.Select(Counters.Count, "docs"))
@@ -37,6 +41,18 @@ var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
     return term.Button(term.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
 })
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var docsButton = kitex.FC("DocsCount", func(kitex.NoProps) kitex.Node {
+    count := kites.Use(store, kites.Select(Counters.Count, "docs"))
+    press := store.Action(kites.Bind((*Counters).Increment, "docs"))
+    return gfx.Button(gfx.ButtonProps{OnPress: press}, kitex.Textf("Docs: %d", count))
+})
+```
+
+</kite-platforms>
 
 Use `store.Use()` when the component needs the entire snapshot. For a selector returning a map, the default comparison uses `reflect.DeepEqual`. Use `kites.UseWith` when a different comparison matches the display: this summary treats an empty map and a nil map alike.
 
@@ -73,11 +89,33 @@ var docsLabel = kitex.FC("DocsLabel", func(kitex.NoProps) kitex.Node {
     count := kites.UseContext(ctx, kites.Select(Counters.Count, "docs"))
     return kitex.Textf("Docs: %d", count)
 })
+```
 
+The reset button reads the store from the context without subscribing to it:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
 var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
     return term.Button(term.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
 })
+```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var clearButton = kitex.FC("ClearCounts", func(kitex.NoProps) kitex.Node {
+    return gfx.Button(gfx.ButtonProps{OnPress: ctx.Store().Reset}, kitex.Text("Reset counts"))
+})
+```
+
+</kite-platforms>
+
+Provide the store above both components:
+
+```go
 func board(s *kites.Store[Counters]) kitex.Node {
     return ctx.Provider(s, kitex.Fragment(docsLabel(), clearButton()))
 }

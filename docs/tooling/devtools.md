@@ -1,6 +1,7 @@
 ---
 title: DevTools
 description: Inspect layout, record frame timings, and expose component or cache state.
+platforms: [Terminal]
 ---
 
 

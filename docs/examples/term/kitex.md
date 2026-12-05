@@ -2,9 +2,10 @@
 title: Kitex
 description: Functional components, hooks, context providers, DOM refs, effect cleanup, overlays, and useReducer.
 tableOfContents: false
+platforms: [Terminal]
 ---
 
-← [All examples](../examples.md) · Run any demo natively with `go run ./examples/term/<name>`.
+← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
 ## Kitex Dashboard (`examples/term/kitex_demo`)
 

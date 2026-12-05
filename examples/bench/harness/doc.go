@@ -1,4 +1,4 @@
-// Command harness measures a prebuilt desktop benchmark process on macOS.
+// Command harness measures a prebuilt GFX benchmark process on macOS.
 // It samples CPU (100% per core), resident size and physical footprint in a
 // sustained window after READY and warmup; only the wait4 RSS peak is lifetime.
 // Frame rate uses the full window, and nearest-rank p99 uses only frame gaps

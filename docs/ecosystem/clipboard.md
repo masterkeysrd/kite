@@ -2,11 +2,29 @@
 title: "Clipboard: choose the richest paste you can handle"
 ---
 
+Where the clipboard comes from depends on the port. Both ports share the same `core/clipboard` contract, so the paste handling and explicit reads below work unchanged.
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 A terminal app normally uses OSC 52 for plain text. That's a useful default over SSH: the terminal and the Go process may be on different machines. For a **local** app that accepts images or formatted text, install the optional `platform/clipboard` provider on the engine:
 
 ```go
 app := term.New(b, term.WithClipboard(clipboard.New()))
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+A GFX window already uses the OS clipboard: `gfx.Window` installs `platform/clipboard`, so images and formatted text work with no setup. `gfx.Headless` and `gfx.Custom` hosts have no clipboard. Pass a provider when you want one there, such as a fake in tests:
+
+```go
+app := gfx.New(gfx.Headless(400, 300), gfx.WithClipboard(fake))
+```
+
+Here `fake` is any `core/clipboard.Clipboard`. See [Windows, fonts, and services](../gfx/services.md#clipboard) for details.
+
+</kite-platforms>
 
 The native provider reads the clipboard of the machine running the app. Formats vary by platform and available tools. On Linux, for example, Wayland needs `wl-paste`/`wl-copy`; X11 can use `xclip`, whereas `xsel` is text-only. Don't assume that a listed rich format is always present.
 
@@ -28,7 +46,7 @@ func handlePaste(e event.Event, attach func(string, []byte)) {
 }
 ```
 
-Register it with `editor.AddEventListener(event.EventPaste, func(e event.Event) { handlePaste(e, attach) })`. Here `attach` is your application's attachment handler. Treat HTML as untrusted data; don't execute it. Only call `PreventDefault()` when taking responsibility for the paste. Otherwise a focused `<input>` or `<textarea>` inserts `text/plain` via `paste.Text()` as its normal default action. Canceling the earlier paste keydown instead can prevent the paste event entirely.
+Register it with `editor.AddEventListener(event.EventPaste, func(e event.Event) { handlePaste(e, attach) })`. Here `attach` is your application's attachment handler. Treat HTML as untrusted data; don't execute it. Only call `PreventDefault()` when taking responsibility for the paste. Otherwise a focused text control (`<input>` or `<textarea>` in the terminal port, `TextInput` in GFX) inserts `text/plain` via `paste.Text()` as its normal default action. Canceling the earlier paste keydown instead can prevent the paste event entirely.
 
 ## Read or write explicitly
 

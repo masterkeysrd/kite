@@ -1,6 +1,7 @@
 ---
 title: Inline CLIs with Trail
 description: Keep live progress below permanent output in the user's own terminal.
+platforms: [Terminal]
 ---
 
 

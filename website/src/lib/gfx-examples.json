@@ -1,0 +1,23 @@
+[
+  {
+    "id": "dashboard",
+    "title": "Station overview",
+    "topic": "Composition",
+    "headline": "One card, three metrics.",
+    "intro": "Build a card from a label and a value, then reuse it across a grid. Scroll the station list in the preview."
+  },
+  {
+    "id": "counter",
+    "title": "Focus sessions",
+    "topic": "State",
+    "headline": "Make a button update the view.",
+    "intro": "Click Log session to increment the count, or Switch theme to change the card. Both actions update the same store."
+  },
+  {
+    "id": "form_demo",
+    "title": "Profile editor",
+    "topic": "Forms",
+    "headline": "Give a form useful feedback.",
+    "intro": "Edit the name and save the profile. Try a short passphrase to see validation, then enter eight characters. Use sample text only; nothing is sent."
+  }
+]

@@ -3,9 +3,15 @@ title: Components
 description: Define Kitex components, reconcile keyed children, and manage root lifetime.
 ---
 
+> The component model is the same on every port. Examples that need port elements show Terminal and GFX tabs; see [GFX widgets](../gfx/widgets.md) for the GFX tags.
+
 ## Declare a component, then create nodes
 
 `kitex.FC` defines a component. Its render function takes one props value and returns a `kitex.Node` describing the UI. Calling the resulting component creates a node; Kitex calls the render function when it needs the subtree. Declare the component once, usually in a package variable. Re-registering it inside another render repeats setup such as inspecting the props type for a key.
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 type RowProps struct {
@@ -22,6 +28,25 @@ var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
 })
 ```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+type RowProps struct {
+    Key   string
+    Title string
+}
+
+var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
+    return gfx.View(gfx.ViewProps{}, kitex.Text(p.Title))
+})
+
+var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
+    return kitex.Text("Tasks")
+})
+```
+
+</kite-platforms>
+
 Call `heading()` for a component with no props (`kitex.NoProps` is `struct{}`). Call `row.Props(RowProps{Key: "t1", Title: "Review patch"})` to pass props. `row()` is also valid: it passes the zero value of `RowProps`, not the last props used.
 
 ## Accept children with FCC
@@ -30,7 +55,7 @@ Use `kitex.FCC` when the caller supplies part of the UI. Children are variadic n
 
 <kite-example name="doc-kitex-card" title="Keyed task card" hint="Move the last task to the front."></kite-example>
 
-`card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` instead when the group needs its own layout or event listeners.
+`card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` (`View` in GFX) instead when the group needs its own layout or event listeners.
 
 ## Render conditionals and keyed lists
 
@@ -94,7 +119,11 @@ Wrap a subtree that should fail independently. Here `documentID` identifies the 
 
 ## Root ownership
 
-To start the `taskCard` component above with the terminal backend, pass a context whose cancellation ends the event loop:
+To start the `taskCard` component above, create an engine for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 func run(ctx context.Context) error {
@@ -109,6 +138,19 @@ func run(ctx context.Context) error {
 }
 ```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+func run(ctx context.Context) error {
+    app := gfx.New(gfx.Window(gfx.WithTitle("Tasks")))
+    root := gfx.CreateRoot(app)
+    root.Render(taskCard())
+    return app.Run(ctx)
+}
+```
+
+</kite-platforms>
+
 `CreateRoot` mounts a full-viewport container and registers cleanup on engine stop. `root.Container()` returns the underlying `dom.Element`. Call `root.Render(next)` to update the tree; `root.Render(nil)` clears it but leaves the root usable. `root.Unmount()` synchronously cleans up the tree and permanently closes the root. It doesn't detach the container; subsequent renders and repeated unmounts do nothing.
 
-For a pane in an existing UI, `root := term.CreateRootIn(container)` wraps a `dom.Element` without mounting it or registering engine-stop cleanup. Unmount that root when the pane closes. If you manage the lifecycle by container rather than by root handle, use the low-level pair `term.Render(node, container)` and `term.Unmount(container)`.
+For a pane in an existing UI, `root := term.CreateRootIn(container)` (or `gfx.CreateRootIn`) wraps a `dom.Element` without mounting it or registering engine-stop cleanup. Unmount that root when the pane closes. If you manage the lifecycle by container rather than by root handle, use the low-level pair `Render(node, container)` and `Unmount(container)` from your port package.

@@ -2,9 +2,10 @@
 title: Ecosystem & Apps
 description: Demos for form, kites, wind, flight, x/stage, and full-layout showcases.
 tableOfContents: false
+platforms: [Terminal]
 ---
 
-← [All examples](../examples.md) · Run any demo natively with `go run ./examples/term/<name>`.
+← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
 ## Form (`examples/term/form_demo`)
 

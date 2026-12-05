@@ -40,7 +40,7 @@ caffeinate -d -i /tmp/kite-harness -bin /tmp/kite-bench -scenario all -runs 3 -o
 /tmp/kite-harness -view animate.json -html animate.html
 ```
 
-Pass `-html report.html` to write a self-contained HTML report alongside the JSON: metric tables plus per-run frame-interval charts with p50/p99 guides, with no scripts or external assets, openable directly in a browser. `-view FILE -html OUT` renders an existing harness results JSON or a standalone frame timestamp array (written by the app's `-out`) without measuring anything, so reports can be produced from saved artifacts on any machine.
+Pass `-html report.html` to write a self-contained HTML report alongside the JSON: a summary table, a cross-scenario comparison of fps, p99, CPU and footprint, and per-run charts. Each run shows a frame-interval timeline with p50/p99 guides (gaps above the axis maximum are drawn in red and counted rather than squashing the rest) and a log-bucketed histogram of the same intervals. The file has no scripts or external assets and opens directly in a browser. `-view FILE -html OUT` renders an existing harness results JSON or a standalone frame timestamp array (written by the app's `-out`) without measuring anything, so reports can be produced from saved artifacts on any machine.
 
 ## Standalone app and size
 

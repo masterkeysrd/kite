@@ -1,0 +1,34 @@
+[
+  {
+    "id": "components",
+    "title": "Package card",
+    "file": "package_card.go",
+    "topic": "Composition",
+    "headline": "Create desktop UIs from components",
+    "intro": "Give the star button its own state, then compose it into a package card. Star the package or mark it installed."
+  },
+  {
+    "id": "layout",
+    "title": "Cluster monitor",
+    "file": "grid_layout.go",
+    "topic": "Geometry",
+    "headline": "Give a grid room to move",
+    "intro": "Two panels share the available width. Choose Compact, Split, or Wide to see how their proportions change."
+  },
+  {
+    "id": "forms",
+    "title": "Flight school enrollment",
+    "file": "signup_form.go",
+    "topic": "Interaction",
+    "headline": "Connect input, focus, and validation",
+    "intro": "Try joining with an empty name, then enter a name and choose whether to receive release notes. Everything stays in the preview."
+  },
+  {
+    "id": "rendering",
+    "title": "Service health",
+    "file": "service_table.go",
+    "topic": "Rendering",
+    "headline": "Update the rows, not the whole view",
+    "intro": "Keep references to service rows and their latency labels. Filter the list or refresh the readings without rebuilding the interface."
+  }
+]

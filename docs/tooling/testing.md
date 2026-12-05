@@ -1,8 +1,10 @@
 ---
 title: Headless testing
 description: Test logical state, rendered cells, and input without a terminal emulator.
+platforms: [Terminal]
 ---
 
+> Testing a GFX app? See [Testing GFX apps](../gfx/testing.md) for `gfxtest`.
 
 Choose a fixed viewport with `termtest.New`, mount the tree, then `Flush` before reading geometry or screen contents. Assert logical state with `Expect` and painted output with `ExpectScreen`: a value can exist in the DOM yet be clipped off screen.
 

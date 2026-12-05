@@ -49,6 +49,16 @@ type Clipboard = clipboard.Clipboard
 // ColorScheme is the host's preferred background appearance.
 type ColorScheme = event.ColorScheme
 
+// The color schemes a host can report.
+const (
+	// ColorSchemeUnknown means the host did not report a preference.
+	ColorSchemeUnknown = event.ColorSchemeUnknown
+	// ColorSchemeDark means the host prefers a dark appearance.
+	ColorSchemeDark = event.ColorSchemeDark
+	// ColorSchemeLight means the host prefers a light appearance.
+	ColorSchemeLight = event.ColorSchemeLight
+)
+
 // KeyEvent reports a key press, key down, or key up.
 type KeyEvent = event.KeyEvent
 

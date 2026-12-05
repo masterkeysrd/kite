@@ -3,9 +3,11 @@ title: Thinking in Kite
 description: Follow a frame from logical DOM nodes through style, layout, and paint—and trace events back through capture, target, and bubble.
 ---
 
-Kite brings the browser's rendering and event model to terminal cells. Every frame moves cleanly through five isolated stages, and every user interaction flows back through the same logical tree.
+Kite brings the browser's rendering and event model to Go UIs. Every frame moves cleanly through five isolated stages, and every user interaction flows back through the same logical tree. Both the terminal and GFX ports use the logical DOM, the same cascade layers, Flexbox, Grid and table layout, and the same event model; units, paint, and host differ. See [Choose a platform](../platforms/index.md) for what each port provides.
 
 ## The 60FPS frame pipeline
+
+The diagram shows the terminal port, which paints to cells through a backend. The GFX port follows the same stages with pixel units, then paints glyphs and shapes to a GPU driver (Metal or WebGL2).
 
 <figure class="kite-diagram">
   <svg viewBox="0 0 760 140" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kite 5-phase frame pipeline diagram">

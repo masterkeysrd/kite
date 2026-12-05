@@ -1,5 +1,6 @@
 ---
 title: "Stage: exercise a component in isolation"
+platforms: [Terminal]
 ---
 
 Use `x/stage` for questions that are awkward to answer in the main app: does the label still fit when it's longer? Can the disabled control still fire? A named scene fixes the starting conditions; knobs let you vary one input without rebuilding.

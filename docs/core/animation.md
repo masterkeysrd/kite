@@ -1,17 +1,51 @@
 ---
 title: Animation
-description: Animate values and grid tracks using the engine frame clock.
+description: Animate values and styles on the terminal and GFX ports using the engine frame clock.
 ---
+
+Animation is shared by the terminal and GFX ports. `core/animation` supplies tweens, easings, and `animation.Play`. Each port supplies its own style package, so the style you animate and the units differ. The live previews on this page run the terminal port, where lengths are in cells.
 
 ## Animate element styles
 
-Pass two sparse styles to `el.Animate(from, to, animation.Options{Duration: time.Second})`. Only the animated properties are merged into the current author style on each frame. Matching dimensions, colors, spacing and grid tracks interpolate; discrete properties and mismatched units switch halfway through eased progress.
+Pass two sparse styles to `el.Animate(from, to, animation.Options{Duration: time.Second})`. Only the animated properties are merged into the current author style on each frame. Matching dimensions, colors, and spacing interpolate on both ports; discrete properties and mismatched units switch halfway through eased progress. The element must be connected to a running engine, or nothing plays.
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+Import `term/style`. Lengths are in cells, and grid tracks also interpolate.
+
+```go
+panel.Animate(
+	style.S().Width(style.Cells(8)),
+	style.S().Width(style.Cells(32)),
+	animation.Options{Duration: time.Second},
+)
+```
 
 For an entrance animation, register `panel.OnConnect(replay)` before mounting. The panel can call `Animate` from that callback without an engine reference, and the same callback can power a Replay button.
+
+<kite-platform label="GFX"></kite-platform>
+
+Import `gfx/style`. Lengths are in pixels. Width, height, min and max sizes, padding, margin, colors, borders, shadows, font size, and opacity interpolate; grid tracks do not (see below).
+
+```go
+panel.Animate(
+	style.S().Width(style.Px(120)).Opacity(0),
+	style.S().Width(style.Px(480)).Opacity(1),
+	animation.Options{Duration: 300 * time.Millisecond},
+)
+```
+
+GFX elements have no `OnConnect`. Start the animation from an effect or event handler after the element is mounted.
+
+</kite-platforms>
 
 <kite-example name="doc-animation" title="Loading" hint="Replay the 8-to-32-cell width tween."></kite-example>
 
 Easing defaults to `animation.EaseOutQuad`. Set `Options.Easing` to change the curve or `Options.OnComplete` to run code after the final update. Keep the returned playback and call `Cancel()` before replaying. Cancellation leaves the last applied style in place and skips completion. A disconnected element stops updating on its next tick.
+
+The two previews below show a color tween and animated grid tracks in the terminal port. On GFX, `style.Interpolate` doesn't blend grid tracks. Tween a number with `animation.Float` and rebuild the tracks in its update callback instead.
 
 <kite-example name="doc-animation-color" title="Color tween" hint="Replay the deployment transition."></kite-example>
 
@@ -19,7 +53,11 @@ Easing defaults to `animation.EaseOutQuad`. Set `Options.Easing` to change the c
 
 ## Drive a custom value or schedule a single frame
 
-For a counter or scroll position, pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the window's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish.
+For a counter or scroll position, pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the host's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish. Each port gives you the frame scheduler in a different way:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 win := term.TerminalFrom(doc).Window()
@@ -28,6 +66,21 @@ tween := animation.Int(0, 100, time.Second, func(y int) {
 })
 playback := animation.Play(win, tween)
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+win, ok := dom.HostAs[animation.FrameScheduler](panel.OwnerDocument())
+if !ok {
+    return
+}
+tween := animation.Int(0, 100, time.Second, func(y int) {
+    panel.ScrollTo(0, float32(y))
+})
+playback := animation.Play(win, tween)
+```
+
+</kite-platforms>
 
 For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.Time) { ... })`. Call `cancel()` before execution to skip it. All callbacks in a frame receive the same timestamp; requesting another frame inside a callback schedules it for the next frame.
 
@@ -42,4 +95,5 @@ For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.
 | `animation.IntInterpolator` | `Interpolator[int]` | Linearly interpolates `int` values (shorthand: `animation.Int`) |
 | `animation.FloatInterpolator` | `Interpolator[float64]` | Linearly interpolates `float64` values (shorthand: `animation.Float`) |
 | `animation.ColorInterpolator` | `Interpolator[color.Color]` | Interpolates alpha-premultiplied RGBA64 channels (shorthand: `animation.Color`) |
-| `style.Interpolate` / `style.InterpolateGridTracks` | Style interpolators | Blend sparse `style.Style` values and matching numeric grid tracks (snapping discrete/mismatched kinds at `0.5`) |
+| `style.Interpolate` | Style interpolator in `term/style` and `gfx/style` | Blends sparse `style.Style` values, snapping discrete or mismatched kinds at `0.5` |
+| `style.InterpolateGridTracks` | Style interpolator in `term/style` only | Blends matching numeric grid tracks |

@@ -10,11 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"html/template"
 	"io"
 	"maps"
 	"math"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -273,10 +275,10 @@ func chartSVG(marks []int64, window []int64) template.HTML {
 	med := sorted[(50*len(sorted)-1)/100]
 	p99 := sorted[(99*len(sorted)-1)/100]
 	span := window[1] - window[0]
-	ceil := max(slices.Max(gaps), med*4, 1)
+	ceil := max(p99*3/2, med*4, 1)
 	plotW := float64(chartW - chartLeft - 14)
 	plotH := float64(chartH - chartTop - 32)
-	y := func(g int64) float64 { return chartTop + plotH*(1-float64(g)/float64(ceil)) }
+	y := func(g int64) float64 { return chartTop + plotH*(1-float64(min(g, ceil))/float64(ceil)) }
 	x := func(t int64) float64 { return float64(chartLeft) + plotW*float64(t-window[0])/float64(span) }
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg viewBox="0 0 %d %d" role="img" aria-label="Frame interval chart">`, chartW, chartH)
@@ -289,9 +291,18 @@ func chartSVG(marks []int64, window []int64) template.HTML {
 	if p99 != med {
 		guide(p99, "#f85149", "p99")
 	}
+	clipped := 0
 	for i, g := range gaps {
-		fmt.Fprintf(&b, `<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="#58a6ff" stroke-width="1.2"><title>interval %d: %.2f ms</title></line>`,
-			x(stamps[i]), x(stamps[i]), y(g), chartTop+plotH, i+1, float64(g)/1e6)
+		color := "#58a6ff"
+		if g > ceil {
+			color = "#f85149"
+			clipped++
+		}
+		fmt.Fprintf(&b, `<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2"><title>interval %d: %.2f ms</title></line>`,
+			x(stamps[i]), x(stamps[i]), y(g), chartTop+plotH, color, i+1, float64(g)/1e6)
+	}
+	if clipped > 0 {
+		fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#f85149" font-size="10">%d interval(s) above axis max, clipped</text>`, chartLeft+4, chartTop+12, clipped)
 	}
 	fmt.Fprintf(&b, `<text x="%d" y="%.1f" fill="#8b949e" font-size="10" text-anchor="end">%.1f</text><text x="%d" y="%.1f" fill="#8b949e" font-size="10" text-anchor="end">0 ms</text>`,
 		chartLeft-6, y(ceil)+3, float64(ceil)/1e6, chartLeft-6, chartTop+plotH+3)
@@ -306,7 +317,121 @@ type runView struct {
 	Metrics  []kv
 	Meta     string
 	Chart    template.HTML
+	Hist     template.HTML
 	Interval int
+}
+
+var histEdgesMS = []float64{1, 2, 4, 8, 16, 25, 33, 50, 100, 250, 500, 1000}
+
+func histBinLabel(i int) string {
+	switch {
+	case i == 0:
+		return fmt.Sprintf("<%g", histEdgesMS[0])
+	case i == len(histEdgesMS):
+		return fmt.Sprintf("≥%g", histEdgesMS[len(histEdgesMS)-1])
+	default:
+		return fmt.Sprintf("%g–%g", histEdgesMS[i-1], histEdgesMS[i])
+	}
+}
+
+func histBin(ms float64) int {
+	return sort.Search(len(histEdgesMS), func(i int) bool { return ms < histEdgesMS[i] })
+}
+
+func histogramSVG(gaps []int64) template.HTML {
+	if len(gaps) == 0 {
+		return template.HTML(`<div class="muted small">No frame intervals to histogram.</div>`)
+	}
+	sorted := slices.Clone(gaps)
+	slices.Sort(sorted)
+	medBin := histBin(float64(sorted[(50*len(sorted)-1)/100]) / 1e6)
+	p99Bin := histBin(float64(sorted[(99*len(sorted)-1)/100]) / 1e6)
+	counts := make([]int, len(histEdgesMS)+1)
+	for _, g := range gaps {
+		counts[histBin(float64(g)/1e6)]++
+	}
+	peak := max(slices.Max(counts), 1)
+	const (
+		w, h   = 760, 170
+		left   = 40
+		bottom = 36
+		top    = 16
+	)
+	binW := float64(w-left-14) / float64(len(counts))
+	plotH := float64(h - top - bottom)
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg viewBox="0 0 %d %d" role="img" aria-label="Frame interval histogram">`, w, h)
+	fmt.Fprintf(&b, `<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#30363d"/>`, left, w-14, float64(top)+plotH, float64(top)+plotH)
+	for i, c := range counts {
+		if c == 0 {
+			continue
+		}
+		bh := plotH * float64(c) / float64(peak)
+		bx := float64(left) + binW*float64(i) + 2
+		color := "#388bfd"
+		switch i {
+		case p99Bin:
+			color = "#f85149"
+		case medBin:
+			color = "#3fb950"
+		}
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>`, bx, float64(top)+plotH-bh, binW-4, bh, color)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" fill="#e6edf3" font-size="10" text-anchor="middle">%d</text>`, bx+(binW-4)/2, float64(top)+plotH-bh-3, c)
+	}
+	for i := range counts {
+		fmt.Fprintf(&b, `<text x="%.1f" y="%d" fill="#8b949e" font-size="10" text-anchor="middle">%s ms</text>`, float64(left)+binW*(float64(i)+0.5), h-18, html.EscapeString(histBinLabel(i)))
+	}
+	fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#8b949e" font-size="10" text-anchor="end">frames</text>`, left-6, top+10)
+	fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#8b949e" font-size="10" text-anchor="start">green = p50 bin, red = p99 bin</text>`, left, h-4)
+	b.WriteString(`</svg>`)
+	return template.HTML(b.String())
+}
+
+type bar struct {
+	Name  string
+	Label string
+	Pct   float64
+}
+
+type compareRow struct {
+	Metric string
+	Hint   string
+	Bars   []bar
+}
+
+var comparisonMetrics = []struct {
+	Key, Hint string
+}{
+	{"fps", "higher is better"},
+	{"p99_ms", "lower is better"},
+	{"cpu_pct", "lower is better"},
+	{"sampled_peak_footprint_bytes", "lower is better"},
+}
+
+func buildComparison(scenarios []seriesPair) []compareRow {
+	var rows []compareRow
+	for _, cm := range comparisonMetrics {
+		var maxV float64
+		for _, sp := range scenarios {
+			if v := sp.Series.Medians[cm.Key]; v != nil && !math.IsNaN(*v) {
+				maxV = math.Max(maxV, *v)
+			}
+		}
+		if maxV <= 0 {
+			continue
+		}
+		row := compareRow{Metric: cm.Key, Hint: cm.Hint}
+		for _, sp := range scenarios {
+			v := sp.Series.Medians[cm.Key]
+			if v == nil || math.IsNaN(*v) {
+				row.Bars = append(row.Bars, bar{Name: sp.Name, Label: "—"})
+				continue
+			}
+			row.Bars = append(row.Bars, bar{Name: sp.Name, Label: formatMetric(cm.Key, v), Pct: 100 * *v / maxV})
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 type scenarioView struct {
@@ -330,6 +455,7 @@ type report struct {
 	Generated   string
 	SummaryKeys []string
 	Columns     []column
+	Compare     []compareRow
 	Scenarios   []scenarioView
 }
 
@@ -351,6 +477,7 @@ func build(d *doc) *report {
 		}
 		rep.Columns = append(rep.Columns, column{Name: sp.Name, Summary: sum})
 	}
+	rep.Compare = buildComparison(d.Scenarios)
 	for _, sp := range d.Scenarios {
 		keys := metricKeys(sp.Series.Medians)
 		sv := scenarioView{Name: sp.Name, RunCount: len(sp.Series.Runs), Medians: summarize(sp.Series.Medians, keys)}
@@ -371,6 +498,7 @@ func build(d *doc) *report {
 			rv.Meta = strings.Join(meta, " · ")
 			rv.Interval = len(intervals(r))
 			rv.Chart = chartSVG(r.Marks, r.Window)
+			rv.Hist = histogramSVG(intervals(r))
 			sv.RunViews = append(sv.RunViews, rv)
 		}
 		if sv.HasWindows {
@@ -405,6 +533,13 @@ svg { width: 100%; height: auto; background: #0d1117; border: 1px solid #21262d;
 .metrics { color: #8b949e; font-size: 12.5px; margin: 0 0 4px; }
 .muted { color: #8b949e; }
 .small { font-size: 13px; }
+.bar { display: grid; grid-template-columns: 150px 1fr 150px; gap: 10px; align-items: center; margin: 4px 0; font-size: 13px; }
+.bar-name { color: #8b949e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { display: block; height: 14px; background: #161b22; border-radius: 4px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: #1f6feb; }
+.bar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.hint { color: #8b949e; font-weight: 400; font-size: 12.5px; }
+.howto { color: #8b949e; font-size: 13px; border-left: 3px solid #30363d; padding: 2px 0 2px 12px; margin: 16px 0 0; }
 footer { margin-top: 48px; color: #8b949e; font-size: 12.5px; border-top: 1px solid #21262d; padding-top: 10px; }
 </style>
 </head>
@@ -412,6 +547,7 @@ footer { margin-top: 48px; color: #8b949e; font-size: 12.5px; border-top: 1px so
 <main>
 <h1>Kite bench report</h1>
 <p class="meta">Binary: {{.Binary}}<br>Platform: {{.Platform}} &middot; Generated {{.Generated}}</p>
+<p class="howto">Each sustained run plots frame-to-frame gaps across its measurement window (blue; red where a gap exceeds the axis maximum). Histograms bucket the same gaps on a log-style scale: the green bin holds p50, the red bin holds p99. Lower frame gaps and higher fps are better; CPU is one core per 100%.</p>
 
 <h2>Summary (medians)</h2>
 <table>
@@ -420,6 +556,15 @@ footer { margin-top: 48px; color: #8b949e; font-size: 12.5px; border-top: 1px so
 {{range $i, $k := .SummaryKeys}}<tr><th>{{$k}}</th>{{range $.Columns}}<td>{{index .Summary $i}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
+
+{{if .Compare}}
+<h2>Comparison</h2>
+<p class="small muted">Bars are scaled to the best-scoring scenario in each row's metric (largest median value).</p>
+{{range .Compare}}
+<h3>{{.Metric}} <span class="hint">{{.Hint}}</span></h3>
+{{range .Bars}}<div class="bar"><span class="bar-name">{{.Name}}</span><span class="bar-track"><span class="bar-fill" style="width: {{printf "%.1f" .Pct}}%"></span></span><span class="bar-val">{{.Label}}</span></div>
+{{end}}{{end}}
+{{end}}
 
 {{range .Scenarios}}
 <h2>{{.Name}}</h2>
@@ -431,6 +576,7 @@ footer { margin-top: 48px; color: #8b949e; font-size: 12.5px; border-top: 1px so
 {{if .Meta}}<p class="runmeta">{{.Meta}}</p>{{end}}
 <p class="metrics">{{range $i, $m := .Metrics}}{{if $i}} &middot; {{end}}{{$m.Key}} {{$m.Value}}{{end}}</p>
 {{.Chart}}
+{{.Hist}}
 {{end}}
 {{end}}
 <footer>Generated by examples/bench/harness. 100% CPU is one core; sampled memory peaks can miss brief spikes; frame marks are submissions, not display scanouts.</footer>
