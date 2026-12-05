@@ -106,12 +106,6 @@ type ButtonProps struct {
 // HostRef returns the ref setter for the [Button] host element.
 func (p ButtonProps) HostRef() kitex.RefSetter { return p.Ref }
 
-// ScrollViewProps configures a [ScrollView] element.
-type ScrollViewProps ElementProps
-
-// HostRef returns the ref setter for the [ScrollView] host element.
-func (p ScrollViewProps) HostRef() kitex.RefSetter { return p.Ref }
-
 // TextInputProps configures a [TextInput] element.
 type TextInputProps struct {
 	// Key identifies this element among its siblings during reconciliation.

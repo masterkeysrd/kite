@@ -49,6 +49,10 @@ var (
 // the dots do not depend on the font's bullet glyph.
 const passwordMask = "•"
 
+// focusColor tints the border and outline of a focused input. The border keeps
+// its resting width so focusing never changes the input's size.
+var focusColor = style.Hex("#116f73")
+
 var textInputStyles = struct {
 	base, focus, intrinsic, content, placeholder style.Style
 }{
@@ -61,7 +65,8 @@ var textInputStyles = struct {
 		Background(style.White).
 		Cursor(style.CursorText),
 	focus: style.S().
-		Border(style.BorderRounded(1.5, style.Hex("#116f73"), 6)),
+		Border(style.BorderRounded(1, focusColor, 4)).
+		Outline(style.Outline{Width: 1, Color: focusColor}),
 	intrinsic: style.S().
 		OverflowX(style.OverflowClip).
 		OverflowY(style.OverflowClip).

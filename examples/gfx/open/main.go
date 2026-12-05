@@ -24,7 +24,7 @@ type Styles struct {
 var (
 	accent = style.Hex("#1e5b68")
 	hover  = style.S().Background(style.Hex("#164550"))
-	focus  = style.S().Border(style.BorderRounded(2, style.Hex("#db9b4b"), 7))
+	focus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#db9b4b")})
 )
 
 var styles = Styles{
@@ -55,7 +55,7 @@ var styles = Styles{
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, accent, 7)).
 		Padding(style.EdgesXY(12, 6)).
-		Focus(&focus).
+		FocusVisible(&focus).
 		Hover(&hover),
 	Status: style.S().
 		Color(style.Hex("#486670")).

@@ -48,13 +48,6 @@ var Button = registerContainer("button", vdom.NewButton, vdom.ApplyButton,
 	},
 )
 
-// ScrollView creates a container that scrolls vertically when its content overflows.
-var ScrollView = registerContainer("scrollview", vdom.NewScrollView, vdom.ApplyScrollView,
-	func(p *ScrollViewProps) *vdom.ScrollViewProps {
-		return (*vdom.ScrollViewProps)(p)
-	},
-)
-
 // TextInput creates an editable text field configured by [TextInputProps].
 var TextInput = registerContainer("textinput", vdom.NewTextInput, vdom.ApplyTextInput,
 	func(p *TextInputProps) *vdom.TextInputProps {
@@ -79,5 +72,97 @@ var Image = registerContainer("image", vdom.NewImage, vdom.ApplyImage,
 // Div is an alternative name for [View].
 var Div = View
 
-// Span is an alternative name for [Text].
-var Span = Text
+// Span creates an inline container, like an HTML span.
+var Span = registerContainer("span", vdom.NewSpan, vdom.ApplySpan,
+	func(p *SpanProps) *vdom.SpanProps { return (*vdom.SpanProps)(p) },
+)
+
+// Br forces a line break inside inline content.
+var Br = registerContainer("br", vdom.NewBr, vdom.ApplyBr,
+	func(p *BrProps) *vdom.BrProps { return (*vdom.BrProps)(p) },
+)
+
+// Label captions a control, and activates it when clicked.
+var Label = registerContainer("label", vdom.NewLabel, vdom.ApplyLabel,
+	func(p *LabelProps) *vdom.LabelProps { return (*vdom.LabelProps)(p) },
+)
+
+// Checkbox creates a control with an on and an off state.
+var Checkbox = registerContainer("checkbox", vdom.NewCheckbox, vdom.ApplyCheckbox,
+	func(p *CheckboxProps) *vdom.CheckboxProps { return (*vdom.CheckboxProps)(p) },
+)
+
+// RadioGroup owns a set of [Radio] elements and keeps one of them selected.
+var RadioGroup = registerContainer("radiogroup", vdom.NewRadioGroup, vdom.ApplyRadioGroup,
+	func(p *RadioGroupProps) *vdom.RadioGroupProps { return (*vdom.RadioGroupProps)(p) },
+)
+
+// Radio is one choice in a [RadioGroup].
+var Radio = registerContainer("radio", vdom.NewRadio, vdom.ApplyRadio,
+	func(p *RadioProps) *vdom.RadioProps { return (*vdom.RadioProps)(p) },
+)
+
+// Progress shows how far a task has come.
+var Progress = registerContainer("progress", vdom.NewProgress, vdom.ApplyProgress,
+	func(p *ProgressProps) *vdom.ProgressProps { return (*vdom.ProgressProps)(p) },
+)
+
+// Dialog is a modal layer that centers its child and traps focus.
+var Dialog = registerContainer("dialog", vdom.NewDialog, vdom.ApplyDialog,
+	func(p *DialogProps) *vdom.DialogProps { return (*vdom.DialogProps)(p) },
+)
+
+// TextArea creates an editable multi-line text field configured by [TextAreaProps].
+var TextArea = registerContainer("textarea", vdom.NewTextArea, vdom.ApplyTextArea,
+	func(p *TextAreaProps) *vdom.TextAreaProps { return (*vdom.TextAreaProps)(p) },
+)
+
+// UL creates a bulleted list.
+var UL = registerContainer("ul", vdom.NewUL, vdom.ApplyUL,
+	func(p *ULProps) *vdom.ULProps { return (*vdom.ULProps)(p) },
+)
+
+// OL creates a numbered list.
+var OL = registerContainer("ol", vdom.NewOL, vdom.ApplyOL,
+	func(p *OLProps) *vdom.OLProps { return (*vdom.OLProps)(p) },
+)
+
+// LI creates a list item.
+var LI = registerContainer("li", vdom.NewLI, vdom.ApplyLI,
+	func(p *LIProps) *vdom.LIProps { return (*vdom.LIProps)(p) },
+)
+
+// Table lays its rows and cells out as a grid.
+var Table = registerContainer("table", vdom.NewTable, vdom.ApplyTable,
+	func(p *TableProps) *vdom.TableProps { return (*vdom.TableProps)(p) },
+)
+
+// THead groups the header rows of a [Table].
+var THead = registerContainer("thead", vdom.NewTHead, vdom.ApplyTableGroup,
+	func(p *TableGroupProps) *vdom.TableGroupProps { return (*vdom.TableGroupProps)(p) },
+)
+
+// TBody groups the body rows of a [Table].
+var TBody = registerContainer("tbody", vdom.NewTBody, vdom.ApplyTableGroup,
+	func(p *TableGroupProps) *vdom.TableGroupProps { return (*vdom.TableGroupProps)(p) },
+)
+
+// TFoot groups the footer rows of a [Table].
+var TFoot = registerContainer("tfoot", vdom.NewTFoot, vdom.ApplyTableGroup,
+	func(p *TableGroupProps) *vdom.TableGroupProps { return (*vdom.TableGroupProps)(p) },
+)
+
+// TR is one row of a [Table].
+var TR = registerContainer("tr", vdom.NewTR, vdom.ApplyTR,
+	func(p *TableRowProps) *vdom.TableRowProps { return (*vdom.TableRowProps)(p) },
+)
+
+// TD is a data cell of a [Table] row.
+var TD = registerContainer("td", vdom.NewTD, vdom.ApplyTableCell,
+	func(p *TableCellProps) *vdom.TableCellProps { return (*vdom.TableCellProps)(p) },
+)
+
+// TH is a header cell of a [Table] row.
+var TH = registerContainer("th", vdom.NewTH, vdom.ApplyTableCell,
+	func(p *TableCellProps) *vdom.TableCellProps { return (*vdom.TableCellProps)(p) },
+)

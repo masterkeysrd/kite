@@ -26,7 +26,7 @@ type Styles struct {
 var (
 	submitAccent = style.Hex("#116f73")
 	submitHover  = style.S().Background(style.Hex("#0a5559"))
-	submitFocus  = style.S().Border(style.BorderRounded(2, style.Hex("#f1ae58"), 7))
+	submitFocus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 )
 
 var styles = Styles{
@@ -72,7 +72,7 @@ var styles = Styles{
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, submitAccent, 7)).
 		Padding(style.EdgesXY(14, 8)).
-		Focus(&submitFocus).
+		FocusVisible(&submitFocus).
 		Hover(&submitHover),
 }
 

@@ -105,6 +105,11 @@ var gfxManifest = []exampleSpec{
 	{dir: "dashboard", demoName: "example-dashboard", gfx: true, width: 640, height: 420},
 	{dir: "counter", demoName: "example-counter", gfx: true, width: 460, height: 260},
 	{dir: "form_demo", demoName: "example-form_demo", gfx: true, width: 440, height: 390},
+	{dir: "dropdown", demoName: "example-dropdown", gfx: true, width: 420, height: 440},
+	{dir: "toasts", demoName: "example-toasts", gfx: true, width: 600, height: 380},
+	{dir: "todo", demoName: "example-todo", gfx: true, width: 460, height: 540},
+	{dir: "theme", demoName: "example-theme", gfx: true, width: 520, height: 470},
+	{dir: "gallery", demoName: "example-gallery", gfx: true, width: 640, height: 520},
 }
 
 func main() {

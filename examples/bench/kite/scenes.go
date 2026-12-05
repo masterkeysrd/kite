@@ -53,7 +53,7 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 	}
 }
 
-func listScene(count int) *element.ScrollViewElement {
+func listScene(count int) *element.ViewElement {
 	row := style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
 		Height(style.Px(sceneRowHeight)).Padding(style.EdgesXY(20, 0))
 	stripe := row.Background(style.Hex("#12212e"))
@@ -77,7 +77,7 @@ func listScene(count int) *element.ScrollViewElement {
 			element.Text(strconv.Itoa(1200+i%800)+" mV  /  "+status).Style(readingStyle),
 		).Style(rowStyle)
 	}
-	return element.ScrollView(entries...).Style(sceneViewport.OverflowY(style.OverflowAuto))
+	return element.View(entries...).Style(sceneViewport.OverflowY(style.OverflowAuto))
 }
 
 func animationScene() (dom.Element, func(time.Duration)) {

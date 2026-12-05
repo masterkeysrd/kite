@@ -83,6 +83,8 @@ var styles = Styles{
 
 	StationList: style.S().
 		Height(style.Px(112)).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden).
 		ScrollbarY(true),
 
 	StationRow: style.S().
@@ -169,7 +171,7 @@ var StationList = kitex.FC("StationList", func(kitex.NoProps) kitex.Node {
 		gfx.View(gfx.ViewProps{Style: styles.StationTitle},
 			kitex.Text("Reporting stations"),
 		),
-		gfx.ScrollView(gfx.ScrollViewProps{
+		gfx.View(gfx.ViewProps{
 			ID:    "stations",
 			Style: styles.StationList,
 		}, entries...),

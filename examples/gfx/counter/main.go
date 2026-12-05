@@ -32,7 +32,7 @@ var lightCard = style.S().
 var (
 	actionAccent = style.Hex("#116f73")
 	actionHover  = style.S().Background(style.Hex("#0a5559"))
-	actionFocus  = style.S().Border(style.BorderRounded(2, style.Hex("#f1ae58"), 7))
+	actionFocus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 )
 
 var styles = Styles{
@@ -69,7 +69,7 @@ var styles = Styles{
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, actionAccent, 7)).
 		Padding(style.EdgesXY(14, 8)).
-		Focus(&actionFocus).
+		FocusVisible(&actionFocus).
 		Hover(&actionHover),
 }
 

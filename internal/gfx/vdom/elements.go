@@ -115,17 +115,6 @@ func ApplyButton(n dom.Node, old, p *ButtonProps) {
 	listenPress(el, p.OnPress)
 }
 
-type ScrollViewProps ElementProps
-
-func NewScrollView(doc dom.Document, p *ScrollViewProps) dom.Node {
-	return element.NewScrollView(doc)
-}
-
-func ApplyScrollView(n dom.Node, old, p *ScrollViewProps) {
-	el := n.(*element.ScrollViewElement)
-	apply(el, ElementProps(*p))
-}
-
 type TextInputProps struct {
 	Key, ID, Class, Role, AccessibleLabel string
 	Style                                 style.Style
