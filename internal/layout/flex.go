@@ -600,7 +600,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 	var breakToken *BreakToken
 	extraCross := contentCrossSizeForItems - totalSumLineCross
 
-	if extraCross < 0 && space.IsFixedBlockSize {
+	if extraCross < 0 && space.IsFixedBlockSize && space.IsFragmenting {
 		var currentTotalCross Unit
 		breakLineIndex := -1
 		itemsToSkip := 0
