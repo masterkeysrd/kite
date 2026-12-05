@@ -19,6 +19,17 @@ func TestTextInputFocusStyleIsPerInstance(t *testing.T) {
 	}
 }
 
+func TestSelectFocusStyleIsPerInstance(t *testing.T) {
+	first := element.Select().DefaultStyle().FocusVisibleOpt().Value()
+	second := element.Select().DefaultStyle().FocusVisibleOpt().Value()
+	if first == nil || second == nil {
+		t.Fatal("expected both selects to have a focus-visible style")
+	}
+	if first == second {
+		t.Fatal("selects share a mutable focus-visible style")
+	}
+}
+
 func TestImageNaturalSize(t *testing.T) {
 	el := element.Image(nil)
 	cases := []struct {

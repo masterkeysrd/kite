@@ -52,7 +52,7 @@ By default a box is `DisplayBlock`, `MaxWidth` and `MaxHeight` are `Content()`, 
 
 ## Overflow and scrolling
 
-`OverflowX` and `OverflowY` take `OverflowVisible`, `OverflowHidden`, `OverflowClip`, `OverflowScroll`, or `OverflowAuto`. The `Scroll` and `Auto` modes make the element a scroll container. `ScrollbarX` and `ScrollbarY` (both on by default) control whether a scrollbar is drawn in those modes. `gfx.ScrollView` sets vertical auto-scroll for you.
+`OverflowX` and `OverflowY` take `OverflowVisible`, `OverflowHidden`, `OverflowClip`, `OverflowScroll`, or `OverflowAuto`. The `Scroll` and `Auto` modes make the element a scroll container. `ScrollbarX` and `ScrollbarY` (both on by default) control whether a scrollbar is drawn in those modes. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll widget.
 
 ## Typography
 
@@ -65,17 +65,20 @@ Typography properties are **inherited**. Set them once on a parent `View` and ch
 - `Background(color)`; build colors with `style.Hex("#116f73")`, `style.RGB(r, g, b)`, `style.RGBA(r, g, b, a)`, or `style.White`, `style.Black`, and `style.Transparent`. `Color.WithAlpha(0.5)` changes only the opacity.
 - `Border(style.Border{Widths, Color, Radius})`, or the shortcuts `BorderAll(width, color)` and `BorderRounded(width, color, radius)`.
 - `BoxShadow(style.BoxShadow{OffsetX, OffsetY, Blur, Spread, Color})`.
+- `Outline(style.Outline{Width, Offset, Color})` draws a ring outside the border edge, following its corner radii. Unlike a border it takes no layout space, so showing or hiding one never moves the element or its neighbors. Use it for focus and selection rings.
 - `Opacity(v)` between 0 and 1 applies to the element and its descendants.
 - `Cursor` selects the pointer: `CursorDefault`, `CursorPointer`, `CursorText`, `CursorNotAllowed`, `CursorGrab`, `CursorResizeEW`, or `CursorResizeNS`.
 
 ## Interaction states
 
-`Hover`, `Focus`, `Active`, and `Disabled` each take a pointer to a style that overlays the base style while that state applies:
+`Hover`, `Focus`, `FocusVisible`, `Active`, and `Disabled` each take a pointer to a style that overlays the base style while that state applies. They apply in that order, so a later state wins when two set the same property.
+
+`Focus` applies whenever the element has focus, however it got it. `FocusVisible` applies only when focus came from the keyboard (Tab, Shift+Tab, or arrow-key navigation), like CSS `:focus-visible`. It doesn't apply after a mouse click, after a programmatic `Focus()` call, or to the element focused when the window first opens. Use `FocusVisible` for focus rings on buttons and other controls that don't take text. Keep `Focus` for text inputs, which show their focus state on click too.
 
 ```go
 var (
 	hover = style.S().Background(style.Hex("#0a5559"))
-	focus = style.S().Border(style.BorderRounded(2, style.Hex("#f1ae58"), 7))
+	focus = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 )
 
 action := style.S().
@@ -83,14 +86,16 @@ action := style.S().
 	Color(style.White).
 	Cursor(style.CursorPointer).
 	Hover(&hover).
-	Focus(&focus)
+	FocusVisible(&focus)
 ```
+
+Don't change a border's width in a state override. Borders take part in layout: an auto-sized element grows by the difference and pushes its neighbors, and a fixed-size element's content shifts inward. Change the border's color, or add an outline, instead.
 
 When you `Merge` two styles, the second style's state override replaces the first's entirely instead of combining with it, so repeat every property you want in that state.
 
 ## Animate
 
-Every element has `Animate(from, to, opts)`. It blends width, height, min and max sizes, padding, margin, colors, borders, shadows, font size, and opacity when both styles set them with matching units. Other properties switch halfway through. Unrelated author styles are preserved. It stops if the element is disconnected, and needs a mounted element in a running engine:
+Every element has `Animate(from, to, opts)`. It blends width, height, min and max sizes, padding, margin, colors, borders, shadows, outlines, font size, and opacity when both styles set them with matching units. Other properties switch halfway through. Unrelated author styles are preserved. It stops if the element is disconnected, and needs a mounted element in a running engine:
 
 ```go
 card.Animate(
@@ -102,5 +107,5 @@ card.Animate(
 
 ## What GFX styles don't have
 
-- **Media queries.** The GFX style has no media rules, and no hook reports the host's color scheme yet. `gfx.Window` passes the window's scheme to the engine (`gfx.WithColorScheme` sets it for `Headless` and `Custom` hosts), but styles can't query it. Keep the theme in Kitex state.
+- **Media queries.** The GFX style has no media rules, so styles can't query the host's color scheme. Read it in a component with `gfx.UseColorScheme()`, which re-renders when the user switches between light and dark mode, and build the styles from the result. See the `theme` example. `gfx.Window` passes the window's scheme to the engine, and `gfx.WithColorScheme` sets it for `Headless` and `Custom` hosts.
 - **Terminal cells.** There are no cell-based borders. Borders are stroked shapes with optional corner radii.

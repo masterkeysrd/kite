@@ -264,3 +264,58 @@ type TextAreaProps struct {
 
 // HostRef returns the ref setter for the [TextArea] host element.
 func (p TextAreaProps) HostRef() kitex.RefSetter { return p.Ref }
+
+// SelectProps configures a [Select] element. The fields before Value are the
+// shared [ElementProps].
+type SelectProps struct {
+	Key, ID, Class, Role, AccessibleLabel string
+	Style                                 style.Style
+	Hidden, Disabled                      bool
+	Ref                                   kitex.RefSetter
+	OnClick                               func(*event.MouseEvent)
+	OnKeyDown                             func(*event.KeyEvent)
+	OnMouseDown                           func(*event.MouseEvent)
+	OnMouseUp                             func(*event.MouseEvent)
+	OnWheel                               func(*event.WheelEvent)
+	OnFocus                               func(*event.FocusEvent)
+	OnBlur                                func(*event.FocusEvent)
+	OnInput                               func(*event.InputEvent)
+	OnScroll                              func(*event.ScrollEvent)
+	// Value is the value of the selected option. It replaces the selection
+	// whenever the prop changes.
+	Value string
+	// Placeholder is shown while no option is selected. Empty means "Select…".
+	Placeholder string
+	// Name identifies the control to a form.
+	Name string
+	// OnChange receives the value of the option the user chooses.
+	OnChange func(string)
+}
+
+// HostRef returns the ref setter for the [Select] host element.
+func (p SelectProps) HostRef() kitex.RefSetter { return p.Ref }
+
+// SelectOptionProps configures a [SelectOption] element. The fields before
+// Value are the shared [ElementProps].
+type SelectOptionProps struct {
+	Key, ID, Class, Role, AccessibleLabel string
+	Style                                 style.Style
+	Hidden, Disabled                      bool
+	Ref                                   kitex.RefSetter
+	OnClick                               func(*event.MouseEvent)
+	OnKeyDown                             func(*event.KeyEvent)
+	OnMouseDown                           func(*event.MouseEvent)
+	OnMouseUp                             func(*event.MouseEvent)
+	OnWheel                               func(*event.WheelEvent)
+	OnFocus                               func(*event.FocusEvent)
+	OnBlur                                func(*event.FocusEvent)
+	OnInput                               func(*event.InputEvent)
+	OnScroll                              func(*event.ScrollEvent)
+	// Value is what the option reports to its select.
+	Value string
+	// Label is the text shown for the option.
+	Label string
+}
+
+// HostRef returns the ref setter for the [SelectOption] host element.
+func (p SelectOptionProps) HostRef() kitex.RefSetter { return p.Ref }

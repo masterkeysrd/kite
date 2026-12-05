@@ -21,13 +21,6 @@
     "intro": "Edit the name and save the profile. Try a short passphrase to see validation, then enter eight characters. Use sample text only; nothing is sent."
   },
   {
-    "id": "dropdown",
-    "title": "Switch project",
-    "topic": "Overlays",
-    "headline": "Anchor a menu to the control that opens it.",
-    "intro": "Open a menu with the mouse, Enter, or the Down arrow. Move with the arrow keys, pick with Enter, and close with Escape or a click outside. The lower menu opens upward because there is no room below it."
-  },
-  {
     "id": "toasts",
     "title": "Notifications",
     "topic": "Animation",
@@ -54,5 +47,12 @@
     "topic": "Images",
     "headline": "Browse images and open them full-window.",
     "intro": "Filter the grid by name, then open a photo. Use the arrow keys to move between photos, plus and minus to zoom, scroll to pan a zoomed photo, and Escape to close."
+  },
+  {
+    "id": "widgets",
+    "title": "Component gallery",
+    "topic": "Components",
+    "headline": "Every GFX element, live, in one place.",
+    "intro": "Browse a card for each element: layout, text, forms, progress, tables, images, overlays and dialogs. Pick a category, search by name, and try each demo."
   }
 ]
