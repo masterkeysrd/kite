@@ -158,14 +158,14 @@ This source map summarises the repository packages, their responsibilities, and 
 - **`internal/darwin/appkit`** — Typed native windows, views, menus, cursors, and events for Cocoa.
 - **`internal/gpu/webgl`** — WebGL2 instanced scene rendering and atlas uploads for WASM.
 - **`internal/gfx/platform/web`** — Browser canvas ownership, DPI, input, and animation-frame scheduling.
-- **`internal/gpu/metal`** — Metal layer and offscreen rendering, atlas uploads, and RGBA readback.
+- **`internal/gpu/metal`** — Metal layer and offscreen rendering (reused render pass descriptor + 2-slot frame buffer ring), atlas uploads, and RGBA readback.
 - **`internal/gpu/vulkan`** — Vulkan driver (`vk_abi.go` and `vk_api.go` generated from headers by the unified Go tool `internal/gpu/vulkan/gen` + `gen/abi` — pointer-free API wrappers reuse `api.args` for zero-alloc `purego.SyscallN` dispatch, while pointer-taking wrappers pass `uintptr(unsafe.Pointer(p))` directly for Go Rule 4 safety; `vk_abi_layout.go` clang-measured ground truth; `vk_generate_test.go` verifies both in memory when headers exist; `vk_entry.go` loader; `device.go`, `pipeline.go`, `resources.go`, `atlas.go`, `target.go`, `surface.go`, `surface_darwin.go` (`VK_EXT_metal_surface` / `NewMetalLayerDriver`), `surface_linux.go` (`VK_KHR_wayland_surface` / `NewWaylandDriver`, `VK_KHR_xlib_surface` / `NewXlibDriver`), `frame.go`, `batch.go`, `vulkan.go`; offscreen and swapchain rendering and RGBA readback on 64-bit macOS and Linux). GLSL 450 sources and committed SPIR-V live in `internal/gpu/vulkan/shaders/` (`go:generate` via `../gen shaders` + `glslc`, with `shaders_test.go` drift and `spirv-val` checks); `vulkan_other.go` stubs other platforms. App-level smoke test: `tests/integration/gfx/vulkan_test.go`.
 - **`internal/gpu/d3d11`** — Pure-Go (`CGO_ENABLED=0`, `syscall`) Windows Direct3D 11 + DXGI flip-model renderer (`com_windows.go`, `d3d11_windows.go`, `batch.go`, embedded SM 5.0 `shaders.hlsl` compiled via inbox `d3dcompiler_47.dll`, hardware + WARP fallback, offscreen `ReadRGBA`, and `d3d11_other.go` stub on non-Windows). App-level smoke test: `tests/integration/gfx/d3d11_windows_test.go`.
 - **`gfx/element`** — Imperative GFX widgets.
-- **`gfx/style`** — GFX style values.
+- **`gfx/style`** — GFX style values, paint-only `Transform` (`Translate`/`TranslateX`/`TranslateY`), and declarative visibility-gated `Animation`.
 - **`gfx/gfxtest`** — Headless GFX testing.
 - **`internal/gfx`** — GFX frame pipeline and typography.
-- **`internal/win32`** — Windows clipboard formats, shell dispatch, and Explorer selection.
+- **`internal/win32`** — Windows clipboard formats, shell dispatch, Explorer selection, and system font discovery (`fonts.go`/`fonts_windows.go`, preferring `Segoe UI Variable` and `Cascadia Mono`/`Consolas` with strict style-suffix matching).
 - **`internal/xdg`** — Linux desktop opener, file manager selection, and file URI encoding.
 - **`platform/open`** — Port-independent URL, path, and file manager operations; `open_js.go` opens URLs only.
 

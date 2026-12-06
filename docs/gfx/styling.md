@@ -34,7 +34,7 @@ A logical pixel is independent of the display. On a high-density screen the engi
 
 ## Layout
 
-`Display` supports block, inline, inline-block, flex, inline-flex, and grid, or `DisplayNone` to remove an element from layout. The style package defines table and list-item display modes too, but there are no table or list widgets, and plain `View` elements don't lay out as tables, so build tabular data with grid. The flex and grid properties follow the same model as the terminal port:
+`Display` supports block, inline, inline-block, flex, inline-flex, grid, list-item, and table (`DisplayTable`, `DisplayTableRow`, `DisplayTableCell`), or `DisplayNone` to remove an element from layout. The flex and grid properties follow the same model as the terminal port:
 
 - **Flex:** `FlexDirection`, `FlexWrap`, `JustifyContent`, `AlignItems`, `AlignContent`, `AlignSelf`, `Gap`, `Order`, and `Flex(style.FlexItem{Grow, Shrink, Basis})`.
 - **Grid:** `GridTemplateColumns`, `GridTemplateRows`, `GridColumn`, `GridRow`, and `GridGap`. Tracks are `style.Fr`, `style.Px`, and the other dimensions.
@@ -66,6 +66,7 @@ Typography properties are **inherited**. Set them once on a parent `View` and ch
 - `Border(style.Border{Widths, Color, Radius})`, or the shortcuts `BorderAll(width, color)` and `BorderRounded(width, color, radius)`.
 - `BoxShadow(style.BoxShadow{OffsetX, OffsetY, Blur, Spread, Color})`.
 - `Outline(style.Outline{Width, Offset, Color})` draws a ring outside the border edge, following its corner radii. Unlike a border it takes no layout space, so showing or hiding one never moves the element or its neighbors. Use it for focus and selection rings.
+- `Transform(style.Translate(x, y))` (or `TranslateX`, `TranslateY`) shifts an element at paint time without affecting layout. `style.Percent` resolves against the element's own border box width and height, matching CSS `transform: translate()`.
 - `Opacity(v)` between 0 and 1 applies to the element and its descendants.
 - `Cursor` selects the pointer: `CursorDefault`, `CursorPointer`, `CursorText`, `CursorNotAllowed`, `CursorGrab`, `CursorResizeEW`, or `CursorResizeNS`.
 
@@ -95,7 +96,26 @@ When you `Merge` two styles, the second style's state override replaces the firs
 
 ## Animate
 
-Every element has `Animate(from, to, opts)`. It blends width, height, min and max sizes, padding, margin, colors, borders, shadows, outlines, font size, and opacity when both styles set them with matching units. Other properties switch halfway through. Unrelated author styles are preserved. It stops if the element is disconnected, and needs a mounted element in a running engine:
+### Declarative paint-only animations (`style.Animation`)
+
+For repeating or paint-only motion (such as progress sweeps, shimmer indicators, or smooth opacity fades), attach a `*style.Animation` directly to a style. It interpolates paint-only properties (`Transform`, `Opacity`, `Color`, `Background`, `Border` color/radius, `BoxShadow`, and `Outline`) without triggering layout, and the painter automatically pauses it whenever the element is clipped outside the viewport:
+
+```go
+var sweep = &style.Animation{
+	From:      style.S().Transform(style.TranslateX(style.Percent(0))),
+	To:        style.S().Transform(style.TranslateX(style.Percent(150))),
+	Duration:  900 * time.Millisecond,
+	Ease:      animation.EaseInOutCubic,
+	Direction: style.AnimationAlternate,
+	Infinite:  true,
+}
+
+bar := style.S().Width(style.Percent(40)).Animation(sweep)
+```
+
+### Imperative element animations (`el.Animate`)
+
+Every element also has `Animate(from, to, opts)`. It blends width, height, min and max sizes, padding, margin, colors, borders, shadows, outlines, transforms, font size, and opacity when both styles set them with matching units. Other properties switch halfway through. Unrelated author styles are preserved. It stops if the element is disconnected, and needs a mounted element in a running engine:
 
 ```go
 card.Animate(
