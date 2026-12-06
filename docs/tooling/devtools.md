@@ -31,4 +31,4 @@ Leave `ServerAddr` unset for the default `localhost:8080`, or request a loopback
 
 ## Mini-plugins
 
-Register the plugins for the layers your app uses, passing the inspector returned by `Install`: `kitexdt.Register(inspector)` for component state, `kitesdt.Register(inspector)` for stores, and `winddt.Register(inspector, client)` for a Wind cache. Their import paths are `kitex/kitexdt`, `kites/kitesdt`, and `wind/winddt` under the Kite module.
+Register the plugins for the layers your app uses, passing the inspector returned by `Install`: `kitexdt.Register(inspector)` for component state, `kitesdt.Register(inspector)` for stores, `winddt.Register(inspector, client)` for a Wind cache, and `traildt.Register(inspector, inst)` for inline `trail` frame metrics and `<Static>` scrollback flushes. Their import paths are `kitex/kitexdt`, `kites/kitesdt`, `wind/winddt`, and `trail/traildt` under the Kite module.
