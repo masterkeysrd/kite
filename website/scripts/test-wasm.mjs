@@ -590,51 +590,14 @@ await verify('stage', async (d, expect) => {
 
 // Curated examples compiled from examples/term/*/main.go
 {
-  const ga = mountTerminal('example-grid_animation')
+  const fl = mountTerminal('example-flight')
   try {
     await wait(100)
-    assert(ga.contains('Grid Animation Interpolator Showcase'), 'example-grid_animation title missing')
-    assert(ga.contains('Item 1') && ga.contains('Item 6'), 'example-grid_animation grid items missing')
-    assert(ga.contains('Animate Grid Tracks'), 'example-grid_animation button clipped')
-    const initialCol2 = ga.column('Item 2')
-    await ga.press('Animate Grid Tracks')
-    await wait(1150)
-    assert(ga.column('Item 2') > initialCol2, 'example-grid_animation did not expand first grid column')
-    assert(ga.contains('Animate Grid Tracks'), 'example-grid_animation button did not restore label')
-  } finally {
-    ga.close()
-  }
-}
-{
-  const tbl = mountTerminal('example-table')
-  try {
-    await wait(100)
-    for (const label of [
-      'Well-formed Table',
-      'Alice',
-      'Total Users: 1 (Spanning)',
-      'Malformed Table (Cells without Rows)',
-      'Direct Cell 1',
-      'Grouped Table (thead, tbody, tfoot)',
-      'Body Row 2, C1',
-      'Footer 1',
-      'Footer 2',
-    ]) {
-      assert(tbl.contains(label), `example-table missing "${label}"\n${tbl.lines().join('\n')}`)
-    }
-  } finally {
-    tbl.close()
-  }
-}
-{
-  const fl = mountTerminal('example-flight_demo')
-  try {
-    await wait(100)
-    assert(fl.contains('Home Screen'), 'example-flight_demo Home Screen missing')
+    assert(fl.contains('Home Screen'), 'example-flight Home Screen missing')
     await fl.press('View Details (ID: 42)')
-    assert(fl.contains('Details Screen'), 'example-flight_demo Details Screen missing')
+    assert(fl.contains('Details Screen'), 'example-flight Details Screen missing')
     await fl.press('Go Back Home (Esc)')
-    assert(fl.contains('Home Screen'), 'example-flight_demo back navigation failed')
+    assert(fl.contains('Home Screen'), 'example-flight back navigation failed')
   } finally {
     fl.close()
   }
@@ -664,67 +627,123 @@ async function verifyExample(slug, expectedLabels, exercise) {
   }
 }
 
-// Controls & Overlays (remaining 3)
+// Controls & Text (2)
 await verifyExample('widgets', ['Component gallery', '13 of 13 components', 'Span and Br'], async (d, expect) => {
   await d.press('Forms')
   expect('6 of 13 components')
   assert(!d.contains('Span and Br'), 'example-widgets Forms category kept a text card')
 })
-await verifyExample('overlay', ['Overlay API Example'], async (d, expect) => {
-  await d.pressKey('o')
-  expect('I am an Overlay!')
-  await d.pressKey('o')
-  assert(!d.contains('I am an Overlay!'), 'example-overlay did not hide on o')
-})
-await verifyExample('overlay_tweaks', ['Overlay Tweaks Example', 'Placement: Bottom | Flip: true', 'I am an Overlay'], async (d, expect) => {
-  await d.pressKey('1')
-  expect('Placement: Top | Flip: true')
-})
+await verifyExample('text', ['Terminal Text & Unicode Showcase', 'KITE / TERM', 'Combining marks'])
 
-// Layout, Focus & Animation (remaining 7)
-await verifyExample('flex', ['1. Inline Flex', '6. Flex Wrap', 'Long Item 6'])
-await verifyExample('grid', ['1. Basic 2x2 Grid', '[1] Basic', 'Next >'], async (d, expect) => {
+// Layout, Styling, Capabilities, Focus & Animation (5)
+await verifyExample('layout', ['Layout Algorithms & Responsive Showcase', '1. Inline Flex', '6. Flex Wrap'], async (d, expect) => {
+  await d.press('2: Grid')
+  expect('1. Basic 2x2 Grid')
   await d.pressKey('n')
   expect('2. Spanning Grid')
-  await d.press('[3] Auto')
-  expect('3. Auto Placement')
-  await d.press('Next >')
-  expect('4. Mixed Tracks')
-  await d.press('< Prev')
-  expect('3. Auto Placement')
-  await d.pressKey('6')
+  await d.press('Grail')
   expect('6. Holy Grail Layout')
+
+  await d.press('3: Table')
+  expect('Well-formed Table', 'Total Users: 1 (Spanning)', 'Grouped Table (thead, tbody, tfoot)')
+
+  await d.press('4: List')
+  expect('Kite List Components Demonstration', 'Initialize engine', 'Another parent item')
+
+  await d.press('5: Responsive')
+  expect('Responsive Styling & Hook Demo', 'WIDE SCREEN DETECTED (100 cells wide)')
 })
-await verifyExample('list', ['Kite List Components Demonstration', '• First item', '1. Initialize engine', 'Another parent item'])
-await verifyExample('responsive', ['Responsive Styling & Hook Demo', 'WIDE SCREEN DETECTED (84 cells wide)'])
-await verifyExample('opacity', ['Opacity & Color Blending Demonstration', 'Press [o] to toggle overlay', 'RED BAND'], async (d, expect) => {
+await verifyExample('styling', ['Kite Term Styling', 'RGBA Opacity & Color Blending', 'RED BAND'], async (d, expect) => {
   await d.pressKey('o')
   expect('Semi-Transparent Dialog')
-})
-await verifyExample('spatial_navigation', ['SIDEBAR MENU', 'LOG CONSOLE', 'Arrow keys', 'Last Key: None'])
-await verifyExample('animation', ['KITE INTERACTIVE ANIMATION SHOWCASE', 'EaseInOutCubic', 'Run Animation (Forward)', 'Status: Idle (At Start)', 'Kite Engine'])
+  await d.press('Close')
+  assert(!d.contains('Semi-Transparent Dialog'), 'example-styling did not close opacity overlay')
 
-// Kitex (7)
-await verifyExample('kitex_demo', ['Kitex VDOM Reconciler Dashboard', 'Item A (Clicks: 0)'], async (d, expect) => {
+  await d.press('2: Overlays')
+  expect('Top-Layer & Anchored Overlays', 'Placement: Bottom | Flip: true', 'ANCHOR', 'I am an Overlay')
+  await d.press(' Top ')
+  expect('Placement: Top | Flip: true')
+
+  await d.press('3: Borders & Scroll')
+  expect('Border Styles & Junction Merging', 'Top-Left Cell', 'Log entry #01', 'ScrollY: 0')
+  await d.press('Scroll Down')
+  expect('ScrollY: 3', 'Log entry #07')
+
+  await d.press('4: Pseudo-States')
+  expect(':hover, :focus & :active', ':focus-within Container', 'Disabled Action')
+  await d.press('Hover / Focus / Press Me')
+  expect('Presses: 1')
+  await d.press('Toggle Disabled')
+  expect('Enabled Action')
+})
+await verifyExample('capabilities', ['Terminal Protocol & Host Capabilities', 'Terminal Bell (BEL)', 'Native Progress Bar (OSC 9;4)', 'State: Hide | Progress: 40%'], async (d, expect) => {
+  await d.press('Ring Terminal Bell')
+  expect('Rings: 1')
+
+  await d.press('Set 50%')
+  expect('State: Normal | Progress: 50%')
+  await d.press('Indeterminate')
+  expect('State: Indeterminate | Progress: 50%')
+  await d.press('Error')
+  expect('State: Error | Progress: 50%')
+  await d.press('Paused')
+  expect('State: Paused | Progress: 50%')
+  await d.press('Hide')
+  expect('State: Hide | Progress: 50%')
+
+  await d.press('2: Title & Viewport')
+  expect('Window Title (OSC 2) & Viewport', 'Active Title: Kite Capabilities', 'Viewport: 100 x 42 cells', 'Kite Terminal Backend Capabilities')
+  await d.press('Build Running')
+  expect('Active Title: Build Running')
+
+  await d.press('3: Input & Mouse')
+  expect('Keyboard & Mouse Event Monitor', 'Target Clicks: 0')
+  await d.pressKey('k', { ctrlKey: true })
+  expect('Key: k', 'Mods: Ctrl')
+  await d.press('Interactive Mouse Target')
+  expect('Target Clicks: 1', 'Event: click')
+})
+await verifyExample('navigation', ['SIDEBAR MENU', 'LOG CONSOLE', 'Arrow keys', 'Last Key: None'])
+await verifyExample('animation', ['KITE INTERACTIVE ANIMATION SHOWCASE', 'EaseInOutCubic', 'Run Animation (Forward)', 'Status: Idle (At Start)', 'Kite Engine'], async (d, expect) => {
+  await d.press('2: Grid Tracks')
+  expect('Grid Animation Interpolator Showcase', 'Item 1', 'Item 6', 'Animate Grid Tracks')
+  const initialCol2 = d.column('Item 2')
+  await d.press('Animate Grid Tracks')
+  await wait(1150)
+  assert(d.column('Item 2') > initialCol2, 'example-animation Grid Tracks did not expand first grid column')
+  assert(d.contains('Animate Grid Tracks'), 'example-animation Grid Tracks button did not restore label')
+})
+
+// Kitex (2)
+await verifyExample('kitex', ['Kitex Reactive Components Showcase', 'Kitex VDOM Reconciler Dashboard', 'Item A (Clicks: 0)'], async (d, expect) => {
   await d.press('Add Item')
   expect('Item D (Clicks: 0)')
-})
-await verifyExample('kitex_hooks', ['Kitex Convenience Hooks Demo', 'Last key: None'])
-await verifyExample('kitex_context_demo', ['Kitex Context System Demo', 'Default Consumer - Outside Provider (Theme: light)'])
-await verifyExample('kitex_ref_demo', ['Kitex Ref & Hook Demonstration', "Ref Clicks (won't update UI directly): 0", 'Focus Input Field via Ref'])
-await verifyExample('kitex_effects_demo', ['Kitex Effect Hooks & Lifecycle Demo', 'Elapsed Time:', 'Total Messages Received: 0'])
-await verifyExample('kitex_autocomplete_demo', ['Kitex Autocomplete Demo', 'Ctrl+Space opens autocomplete'])
-await verifyExample('reducer', ['Kitex VDOM UseReducer Form Demo', 'Role: Developer'], async (d, expect) => {
+
+  await d.press('2: Hooks')
+  expect('Kitex Convenience Hooks Demo', 'Last key: None')
+
+  await d.press('3: Context')
+  expect('Kitex Context System Demo', 'Default Consumer - Outside Provider (Theme: light)')
+
+  await d.press('4: Refs')
+  expect('Kitex Ref & Hook Demonstration', "Ref Clicks (won't update UI directly): 0", 'Focus Input Field via Ref')
+
+  await d.press('5: Effects')
+  expect('Kitex Effect Hooks & Lifecycle Demo', 'Elapsed Time:', 'Total Messages Received: 0')
+
+  await d.press('6: Reducer')
+  expect('Kitex VDOM UseReducer Form Demo', 'Role: Developer')
   await d.press('SUBMIT')
   expect('Form Submitted Successfully!')
 })
+await verifyExample('autocomplete', ['Kitex Autocomplete Demo', 'Ctrl+Space opens autocomplete'])
 
-// Ecosystem & Apps (remaining 5)
-await verifyExample('form_demo', ['Create Cyber Profile', 'Awaiting submission...'], async (d, expect) => {
+// Ecosystem & Apps (remaining 4)
+await verifyExample('form', ['Create Cyber Profile', 'Awaiting submission...'], async (d, expect) => {
   await d.press('Initialize Profile')
   expect("SUCCESS: Profile for 'neo' initialized.", 'Username: neo | Access: operator')
 })
-await verifyExample('kites_demo', ['Kite Global State Manager Demo', 'Count A: 0', 'Count B: 0'], async (d, expect) => {
+await verifyExample('kites', ['Kite Global State Manager Demo', 'Count A: 0', 'Count B: 0'], async (d, expect) => {
   await d.press('Increment A')
   expect('Count A: 1')
   await d.press('Increment B')
@@ -732,7 +751,7 @@ await verifyExample('kites_demo', ['Kite Global State Manager Demo', 'Count A: 0
   await d.press('+10 B')
   expect('Count B: 11')
 })
-await verifyExample('wind_demo', ['Kite Async Data Fetching Demo', 'Loading initial status...'], async (d, expect) => {
+await verifyExample('wind', ['Kite Async Data Fetching Demo', 'Loading initial status...'], async (d, expect) => {
   await wait(1150)
   expect('Running (updated at')
   await d.press('Restart Pod')
@@ -744,10 +763,9 @@ await verifyExample('stage', ['SCENES', 'Basic Counter', 'Current Count', 'Log V
   await d.press('Log Value')
   expect('Count is 0')
 })
-await verifyExample('app1', ['Kite Layout Engine Test', 'Full LayoutNG engine'])
 
 const registered = kiteDemos.list()
-assert.equal(registered.length, 64, `Expected 64 registered demos, got ${registered.length}`)
+assert.equal(registered.length, 53, `Expected 53 registered demos, got ${registered.length}`)
 for (const name of registered) {
   assert(testedDemos.has(name), `Demo "${name}" in kiteDemos.list() was never tested`)
 }

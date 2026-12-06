@@ -60,38 +60,27 @@ func (s exampleSpec) target() target {
 }
 
 var manifest = []exampleSpec{
-	// Controls & Overlays (3)
+	// Controls & Text (2)
 	{dir: "widgets", demoName: "example-widgets", cols: 120, rows: 40, cursorBlink: true},
-	{dir: "overlay", demoName: "example-overlay", cols: 80, rows: 24},
-	{dir: "overlay_tweaks", demoName: "example-overlay_tweaks", cols: 80, rows: 24},
+	{dir: "text", demoName: "example-text", cols: 100, rows: 40, cursorBlink: true},
 
-	// Layout, Focus & Animation (9)
-	{dir: "flex", demoName: "example-flex", cols: 80, rows: 57},
-	{dir: "grid", demoName: "example-grid", cols: 92, rows: 24},
-	{dir: "table", demoName: "example-table", cols: 56, rows: 42},
-	{dir: "list", demoName: "example-list", cols: 80, rows: 33},
-	{dir: "responsive", demoName: "example-responsive", cols: 84, rows: 24},
-	{dir: "opacity", demoName: "example-opacity", cols: 80, rows: 33},
-	{dir: "spatial_navigation", demoName: "example-spatial_navigation", cols: 86, rows: 33},
+	// Layout, Styling, Capabilities, Focus & Animation (5)
+	{dir: "layout", demoName: "example-layout", cols: 100, rows: 42},
+	{dir: "styling", demoName: "example-styling", cols: 100, rows: 42},
+	{dir: "capabilities", demoName: "example-capabilities", cols: 100, rows: 42},
+	{dir: "navigation", demoName: "example-navigation", cols: 86, rows: 33},
 	{dir: "animation", demoName: "example-animation", cols: 120, rows: 37},
-	{dir: "grid_animation", demoName: "example-grid_animation", cols: 56, rows: 22},
 
-	// Kitex (7)
-	{dir: "kitex_demo", demoName: "example-kitex_demo", cols: 80, rows: 38},
-	{dir: "kitex_hooks", demoName: "example-kitex_hooks", cols: 64, rows: 18},
-	{dir: "kitex_context_demo", demoName: "example-kitex_context_demo", cols: 80, rows: 45},
-	{dir: "kitex_ref_demo", demoName: "example-kitex_ref_demo", cols: 88, rows: 39, cursorBlink: true},
-	{dir: "kitex_effects_demo", demoName: "example-kitex_effects_demo", cols: 80, rows: 34},
-	{dir: "kitex_autocomplete_demo", demoName: "example-kitex_autocomplete_demo", cols: 76, rows: 52, cursorBlink: true},
-	{dir: "reducer", demoName: "example-reducer", cols: 96, rows: 36, cursorBlink: true},
+	// Kitex (2)
+	{dir: "kitex", demoName: "example-kitex", cols: 100, rows: 42, cursorBlink: true},
+	{dir: "autocomplete", demoName: "example-autocomplete", cols: 76, rows: 52, cursorBlink: true},
 
-	// Ecosystem & Apps (6)
-	{dir: "form_demo", demoName: "example-form_demo", cols: 68, rows: 40, cursorBlink: true},
-	{dir: "kites_demo", demoName: "example-kites_demo", cols: 96, rows: 26},
-	{dir: "wind_demo", demoName: "example-wind_demo", cols: 80, rows: 22},
-	{dir: "flight_demo", demoName: "example-flight_demo", cols: 56, rows: 20},
+	// Ecosystem & Apps (5)
+	{dir: "form", demoName: "example-form", cols: 68, rows: 40, cursorBlink: true},
+	{dir: "kites", demoName: "example-kites", cols: 96, rows: 26},
+	{dir: "wind", demoName: "example-wind", cols: 80, rows: 22},
+	{dir: "flight", demoName: "example-flight", cols: 56, rows: 20},
 	{dir: "stage", demoName: "example-stage", cols: 128, rows: 44, cursorBlink: true},
-	{dir: "app1", demoName: "example-app1", cols: 100, rows: 48},
 }
 
 // gfxManifest lists the examples/gfx programs published on the website. The

@@ -180,8 +180,8 @@ func App() kitex.Node {
 `
 
 	out, err := generateExample([]byte(src), exampleSpec{
-		dir:      "flight_demo",
-		demoName: "example-flight_demo",
+		dir:      "flight",
+		demoName: "example-flight",
 		cols:     56,
 		rows:     20,
 	})
@@ -219,8 +219,8 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 `
 
 	out, err := generateExample([]byte(src), exampleSpec{
-		dir:      "flight_demo",
-		demoName: "example-flight_demo",
+		dir:      "flight",
+		demoName: "example-flight",
 		cols:     56,
 		rows:     20,
 	})
@@ -414,8 +414,8 @@ func TestManifestsCoverExampleDirs(t *testing.T) {
 		specs   []exampleSpec
 		skipped []string
 	}{
-		{"term", termExamplesDir, manifest, []string{"clipboard", "demoutil", "trail_demo"}},
-		{"gfx", gfxExamplesDir, gfxManifest, []string{"clipboard", "internal", "open"}},
+		{"term", termExamplesDir, manifest, []string{"clipboard", "demoutil", "trail"}},
+		{"gfx", gfxExamplesDir, gfxManifest, []string{"clipboard", "internal", "open", "text"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
