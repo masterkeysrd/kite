@@ -1,0 +1,450 @@
+//go:build (darwin || linux) && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
+package vulkan
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"unsafe"
+
+	"github.com/masterkeysrd/kite/internal/gpu"
+)
+
+// ErrNoDevice reports that a loader was found but no usable Vulkan device exists.
+var ErrNoDevice = errors.New("vulkan: no suitable Vulkan device")
+
+// IsUnavailable reports whether an error from this package means the machine simply cannot
+// run Vulkan (no loader, no driver, unsupported platform) as opposed to the driver rejecting
+// a valid request. Callers such as optional backends use it to skip rather than fail.
+func IsUnavailable(err error) bool {
+	return errors.Is(err, ErrUnsupported) || errors.Is(err, ErrNoDevice) || errors.Is(err, errNoLoader)
+}
+
+// Driver-side sentinel errors whose wording mirrors the Metal driver so engine-side handling
+// stays identical across backends.
+var (
+	errClosed             = errors.New("vulkan: driver closed")
+	errNilScene           = errors.New("vulkan: nil scene")
+	errInvalidAtlasUpload = errors.New("vulkan: invalid atlas upload")
+	errShortReadback      = errors.New("vulkan: short RGBA destination")
+	errNoOffscreenTarget  = errors.New("vulkan: readback requires offscreen target")
+	errNoSwapchain        = errors.New("vulkan: driver has no swapchain")
+)
+
+// quadVertexCount is the vertex count of the triangle strip each instance draws.
+const quadVertexCount = 4
+
+// viewportUniform is the Viewport uniform block shared with the shaders: vec2 size, float
+// scale and one padding float, totalling 16 bytes.
+type viewportUniform struct {
+	Size    [2]float32
+	Scale   float32
+	Padding float32
+}
+
+// Driver renders GPU scenes with Vulkan, either into an offscreen image or onto a surface
+// supplied by an outer port. It keeps at most one submission in flight, which is why a single
+// command buffer, fence and descriptor set cover every frame.
+type Driver struct {
+	loader   *loader
+	api      *api
+	device   *device
+	alloc    *allocator
+	atlas    *atlas
+	pipeline *pipeline
+	commands *commandBuffers
+	fence    *frameFence
+
+	// buffer holds the viewport uniform followed by the instance storage range, and capacity
+	// is its byte length.
+	buffer   *allocation
+	capacity int
+
+	target     *offscreen
+	swapchain  *swapchain
+	surface    Surface
+	extensions []string
+
+	width  int
+	height int
+
+	viewport viewport
+	scissor  rect2D
+
+	batcher Batcher
+	closed  bool
+}
+
+var _ gpu.Driver = (*Driver)(nil)
+
+// NewOffscreenDriver renders into a driver-owned image that ReadRGBA can read back.
+func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
+	return newDriver(nil, nil, widthPx, heightPx, scaleFactor)
+}
+
+// NewSurfaceDriver renders onto a surface created by an outer port. surface.InstanceExtension
+// names the extension that created the handle, so the instance enables exactly what is needed.
+func NewSurfaceDriver(surface Surface, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
+	if surface.Handle == 0 {
+		return nil, errors.New("vulkan: nil surface handle")
+	}
+	return newDriver(&surface, surface.Extensions(), widthPx, heightPx, scaleFactor)
+}
+
+// newDriver brings up instance, device, pipeline and target. A nil surface selects the
+// offscreen target sized by width/height/scale.
+func newDriver(surface *Surface, instanceExtensions []string, width, height int, scale float32) (*Driver, error) {
+	l, err := openLoader()
+	if err != nil {
+		return nil, err
+	}
+	instance, err := createInstance(l, instanceExtensions, validationRequested())
+	if err != nil {
+		return nil, err
+	}
+	a, err := l.bindAPI(instance)
+	if err != nil {
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+
+	d := &device{instance: instance}
+	var surfaceHandle uintptr
+	if surface != nil {
+		surfaceHandle = surface.Handle
+	}
+	if err := d.pickPhysicalDevice(a, surfaceHandle); err != nil {
+		l.destroyInstance(instance, 0)
+		return nil, fmt.Errorf("vulkan: %w", err)
+	}
+	if err := d.checkLimits(); err != nil {
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+	if err := d.createLogical(a, surfaceHandle); err != nil {
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+
+	driver := &Driver{
+		loader:     l,
+		api:        a,
+		device:     d,
+		extensions: instanceExtensions,
+	}
+	driver.alloc = newAllocator(d, a)
+	driver.atlas = newAtlas(driver.alloc)
+
+	var initErr error
+	driver.pipeline, initErr = d.newPipeline(a, driver.alloc)
+	if initErr == nil {
+		driver.commands, initErr = d.newCommandBuffers(a)
+	}
+	if initErr == nil {
+		driver.fence, initErr = newFrameFence(a, d)
+	}
+	if initErr == nil {
+		if surface != nil {
+			driver.surface = *surface
+			initErr = driver.createSwapchain(uint32(max(width, 1)), uint32(max(height, 1)))
+		} else {
+			initErr = driver.Resize(width, height, scale)
+		}
+	}
+	if initErr != nil {
+		driver.Close()
+		return nil, initErr
+	}
+	return driver, nil
+}
+
+// validationRequested reports whether the caller asked for validation layers. The Metal port
+// has no equivalent switch; validation here is opt-in because layer overhead is measurable.
+func validationRequested() bool {
+	return os.Getenv(validationEnvVar) != ""
+}
+
+// validationEnvVar enables the Khronos validation layer when set to any non-empty value.
+const validationEnvVar = "KITE_VULKAN_VALIDATION"
+
+// Resize updates the render target. For a surface it recreates the swapchain when the extent
+// changes; offscreen it rebuilds the colour image, pass and framebuffer.
+func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
+	if d.closed {
+		return errClosed
+	}
+	if widthPx <= 0 || heightPx <= 0 || scaleFactor <= 0 ||
+		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
+		return errors.New("vulkan: invalid target dimensions or scale")
+	}
+	if err := d.finishFrame(); err != nil {
+		return err
+	}
+	if d.swapchain != nil {
+		if d.width == widthPx && d.height == heightPx {
+			return nil
+		}
+		if err := d.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
+			return err
+		}
+		d.width, d.height = widthPx, heightPx
+		return nil
+	}
+	if d.target != nil && d.width == widthPx && d.height == heightPx {
+		return nil
+	}
+	target, err := newOffscreen(d.api, d.device, d.alloc, uint32(widthPx), uint32(heightPx))
+	if err != nil {
+		return err
+	}
+	d.target.destroy(d.api, d.device, d.alloc)
+	d.target = target
+	d.width, d.height = widthPx, heightPx
+	return nil
+}
+
+// createSwapchain replaces the swapchain, destroying the previous one first.
+func (d *Driver) createSwapchain(width, height uint32) error {
+	if d.device.logical == 0 {
+		return errClosed
+	}
+	chain, err := newSwapchain(d.api, d.device, d.surface, width, height)
+	if err != nil {
+		return err
+	}
+	d.swapchain.destroy(d.api, d.device)
+	d.swapchain = chain
+	return nil
+}
+
+// UploadAtlas validates and copies glyph and image atlas regions into device images.
+func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+	if d.closed {
+		return errClosed
+	}
+	if len(uploads) == 0 {
+		return nil
+	}
+	if err := d.finishFrame(); err != nil {
+		return err
+	}
+	for _, upload := range uploads {
+		if err := d.atlas.upload(upload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Render records and submits one frame for the scene.
+func (d *Driver) Render(scene *gpu.Scene) error {
+	if d.closed {
+		return errClosed
+	}
+	if scene == nil {
+		return errNilScene
+	}
+	if err := d.finishFrame(); err != nil {
+		return err
+	}
+	batches := d.batcher.Build(scene)
+	for _, batch := range batches {
+		if !batch.Textured {
+			continue
+		}
+		if d.atlas.get(batch.Format, batch.Page) == 0 {
+			return fmt.Errorf("vulkan: atlas page %d format %d not uploaded", batch.Page, batch.Format)
+		}
+	}
+	if err := d.prepareBuffer(scene); err != nil {
+		return err
+	}
+
+	if d.swapchain != nil {
+		if err := d.swapchain.acquire(d.api, d.device); err != nil {
+			return err
+		}
+		image := d.swapchain.images[d.swapchain.current]
+		if err := d.recordFrame(scene, d.swapchain.renderPass, image.framebuffer,
+			d.swapchain.width, d.swapchain.height); err != nil {
+			return err
+		}
+		if err := submitAsync(d.device, d.api, d.commands, d.fence,
+			d.swapchain.acquired, d.swapchain.rendered); err != nil {
+			return err
+		}
+		return d.swapchain.present(d.api, d.device)
+	}
+	if d.target == nil {
+		return errNoOffscreenTarget
+	}
+	if err := d.recordFrame(scene, d.target.renderPass, d.target.framebuffer,
+		d.target.width, d.target.height); err != nil {
+		return err
+	}
+	return submitAndWait(d.device, d.api, d.commands, d.fence)
+}
+
+// recordFrame records the clear, the pipeline state and one draw per batch.
+func (d *Driver) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, width, height uint32) error {
+	if err := d.commands.begin(d.api); err != nil {
+		return err
+	}
+	if err := d.pipeline.createGraphics(d.api, d.device, renderPass, d.colorFormat()); err != nil {
+		return err
+	}
+	if err := d.pipeline.beginFrame(d.api, d.device, len(d.batcher.Batches)); err != nil {
+		return err
+	}
+	if err := d.pipeline.writeBatches(d.api, d.device, d.batcher.Batches, d.atlas,
+		d.buffer.buffer, d.instanceBytes()); err != nil {
+		return err
+	}
+
+	beginRenderPass(d.api, d.commands, renderPass, framebuffer, width, height, scene.ClearColor())
+	d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, d.pipeline.graphics)
+	// Both are dynamic state, so the target extent is supplied per frame rather than baked
+	// into the pipeline.
+	d.viewport = viewportOf(width, height)
+	d.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
+	d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
+	d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
+
+	for index, batch := range d.batcher.Batches {
+		if err := d.pipeline.bindBatch(d.api, d.commands, index); err != nil {
+			return err
+		}
+		d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+	}
+	d.api.cmdEndRenderPass(d.commands.buffer)
+	return nil
+}
+
+// colorFormat is the format the current render pass targets.
+func (d *Driver) colorFormat() uint32 {
+	if d.swapchain != nil {
+		return d.swapchain.format
+	}
+	return offscreenFormat
+}
+
+// instanceBytes is the byte length of the instance storage range for the built batch.
+func (d *Driver) instanceBytes() uint64 {
+	return uint64(len(d.batcher.Instances)) * uint64(unsafe.Sizeof(Instance{}))
+}
+
+// prepareBuffer grows the combined uniform/instance buffer when needed and writes this
+// frame's contents into it.
+func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
+	instances := d.batcher.Instances
+	required := instanceOffset + len(instances)*int(unsafe.Sizeof(Instance{}))
+	if required > d.capacity {
+		capacity := max(required, 2*d.capacity)
+		if capacity < minFrameBufferCapacity {
+			capacity = minFrameBufferCapacity
+		}
+		block, err := d.alloc.newBuffer(uint64(capacity),
+			bufferUsageUniformBufferBit|bufferUsageStorageBufferBit, true)
+		if err != nil {
+			return fmt.Errorf("vulkan: frame buffer of %d bytes: %w", capacity, err)
+		}
+		d.alloc.free(d.buffer)
+		d.buffer = block
+		d.capacity = capacity
+	}
+	if d.buffer == nil || d.buffer.mapped == nil {
+		return errors.New("vulkan: frame buffer unavailable")
+	}
+
+	viewport := viewportUniform{
+		Size:  [2]float32{scene.Viewport().Width, scene.Viewport().Height},
+		Scale: scene.ScaleFactor(),
+	}
+	uniform := mappedSlice[viewportUniform](d.buffer.mapped, 1)
+	uniform[0] = viewport
+	copy(mappedSlice[Instance](unsafe.Add(d.buffer.mapped, instanceOffset), len(instances)), instances)
+	return d.alloc.flush(d.buffer, 0, uint64(required))
+}
+
+// minFrameBufferCapacity is the size allocated on first use, so a handful of glyphs does not
+// force a reallocation on the next frame.
+const minFrameBufferCapacity = 64 * 1024
+
+// viewportOf builds the viewport covering a whole target. Vulkan's depth range is 0..1.
+func viewportOf(width, height uint32) viewport {
+	return viewport{Width: float32(width), Height: float32(height), MinDepth: 0, MaxDepth: 1}
+}
+
+// finishFrame waits for the submission in flight, if any.
+func (d *Driver) finishFrame() error {
+	if d.fence == nil {
+		return nil
+	}
+	return d.fence.wait(d.api)
+}
+
+// ReadRGBA copies the offscreen target into dst as RGBA8.
+func (d *Driver) ReadRGBA(dst []byte) error {
+	if d.closed {
+		return errClosed
+	}
+	if d.target == nil {
+		return errNoOffscreenTarget
+	}
+	if err := d.finishFrame(); err != nil {
+		return err
+	}
+	return d.device.readback(d.api, d.alloc, d.target, dst)
+}
+
+// Close releases every Vulkan object the driver owns and destroys the instance.
+func (d *Driver) Close() error {
+	if d.closed || d.loader == nil {
+		return nil
+	}
+	err := d.finishFrame()
+	d.closed = true
+	logical := d.device != nil && d.device.logical != 0
+
+	if logical {
+		// Everything submitted must be complete before the objects it references die.
+		if waitErr := resultError("vkDeviceWaitIdle", d.api.deviceWaitIdle(d.device.logical)); waitErr != nil && err == nil {
+			err = waitErr
+		}
+		d.swapchain.destroy(d.api, d.device)
+		d.swapchain = nil
+		d.target.destroy(d.api, d.device, d.alloc)
+		d.target = nil
+		d.atlas.destroy()
+		d.commands.destroy(d.api, d.device)
+		d.commands = nil
+		d.fence.destroy(d.api, d.device)
+		d.fence = nil
+		d.alloc.free(d.buffer)
+		d.buffer = nil
+		d.capacity = 0
+		if d.pipeline != nil {
+			d.pipeline.destroy(d.api, d.device)
+			d.pipeline = nil
+		}
+		d.alloc.freePlaceholders()
+	}
+
+	if d.device != nil && d.device.logical != 0 && d.api.destroyDeviceProc != 0 {
+		d.api.destroyDevice(d.device.logical, 0)
+		d.device.logical = 0
+	}
+	if d.surface.Handle != 0 && d.api.destroySurfaceKHRProc != 0 {
+		d.api.destroySurfaceKHR(d.device.instance, d.surface.Handle, 0)
+		d.surface.Handle = 0
+	}
+	if d.device != nil && d.device.instance != 0 {
+		d.loader.destroyInstance(d.device.instance, 0)
+		d.device.instance = 0
+	}
+	d.loader.handle = 0
+	*d = Driver{closed: true}
+	return err
+}
