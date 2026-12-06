@@ -43,14 +43,27 @@ jobs:
       - name: Build examples
         run: go build ./examples/...
 
-      - name: Verify WASM backend
+      - name: Verify WASM builds
         if: runner.os == 'Linux'
         env:
+          CGO_ENABLED: '0'
           GOOS: js
           GOARCH: wasm
         run: |
-          go vet ./backend/wasm
-          go build ./backend/wasm
+          go vet ./term/backend/wasm/... ./gfx/... ./internal/gfx/platform/web/... ./internal/gpu/webgl/...
+          go build ./term/backend/wasm/... ./gfx/... ./internal/gfx/platform/web/... ./internal/gpu/webgl/...
+
+      - name: Verify cross-platform pure-Go builds
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=windows GOARCH=amd64 go build ./...
+          GOOS=windows GOARCH=arm64 go vet ./...
+          GOOS=windows GOARCH=arm64 go build ./...
+          GOOS=linux GOARCH=arm64 go vet ./...
+          GOOS=linux GOARCH=arm64 go build ./...
 
       - name: Run tests with race detector
         if: runner.os != 'Windows'
