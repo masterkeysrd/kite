@@ -221,6 +221,67 @@ func TestSurfaceRequiresHandle(t *testing.T) {
 	if _, err := NewSurfaceDriver(Surface{}, 16, 16, 1); err == nil {
 		t.Fatal("nil surface accepted")
 	}
+	if _, err := NewSurfaceDriver(Surface{Handle: 1}, -1, 16, 1); err == nil {
+		t.Fatal("negative width accepted")
+	}
+	if _, err := NewSurfaceDriver(Surface{Handle: 1}, 16, 16, 0); err == nil {
+		t.Fatal("non-positive scale for non-zero surface accepted")
+	}
+}
+
+func TestResolveSurfaceExtent(t *testing.T) {
+	const undef = ^uint32(0)
+	got := resolveSurfaceExtent(800, 600, surfaceCapabilitiesKHR{
+		CurrentExtent: extent2D{Width: undef, Height: undef},
+	})
+	if got != (extent2D{Width: 800, Height: 600}) {
+		t.Fatalf("undefined currentExtent: got %+v, want 800x600", got)
+	}
+
+	got = resolveSurfaceExtent(800, 600, surfaceCapabilitiesKHR{
+		CurrentExtent: extent2D{Width: 0, Height: 0},
+	})
+	if got != (extent2D{Width: 800, Height: 600}) {
+		t.Fatalf("zero currentExtent: got %+v, want 800x600", got)
+	}
+
+	got = resolveSurfaceExtent(800, 600, surfaceCapabilitiesKHR{
+		CurrentExtent: extent2D{Width: 1280, Height: 720},
+	})
+	if got != (extent2D{Width: 1280, Height: 720}) {
+		t.Fatalf("fixed currentExtent: got %+v, want 1280x720", got)
+	}
+}
+
+func TestPickCompositeAlpha(t *testing.T) {
+	if got := pickCompositeAlpha(compositeAlphaPreMultipliedBitKhr | compositeAlphaInheritBitKhr); got != compositeAlphaPreMultipliedBitKhr {
+		t.Fatalf("got %d, want pre-multiplied (%d)", got, compositeAlphaPreMultipliedBitKhr)
+	}
+	if got := pickCompositeAlpha(compositeAlphaOpaqueBitKhr | compositeAlphaPreMultipliedBitKhr); got != compositeAlphaOpaqueBitKhr {
+		t.Fatalf("got %d, want opaque (%d)", got, compositeAlphaOpaqueBitKhr)
+	}
+}
+
+func TestPreferredSwapchainFormat(t *testing.T) {
+	f, cs, err := preferredSwapchainFormat([]surfaceFormatKHR{{Format: formatUndefined}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f != formatB8G8R8A8Unorm || cs != colorSpaceSrgbNonlinearKhr {
+		t.Fatalf("undefined fallback: got (%d, %d), want (%d, %d)",
+			f, cs, formatB8G8R8A8Unorm, colorSpaceSrgbNonlinearKhr)
+	}
+
+	f, cs, err = preferredSwapchainFormat([]surfaceFormatKHR{
+		{Format: formatR8G8B8A8Srgb, ColorSpace: 42},
+		{Format: formatB8G8R8A8Unorm, ColorSpace: colorSpaceSrgbNonlinearKhr},
+	}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f != formatB8G8R8A8Unorm || cs != colorSpaceSrgbNonlinearKhr {
+		t.Fatalf("preferred BGRA8: got (%d, %d)", f, cs)
+	}
 }
 
 func TestSurfaceExtensions(t *testing.T) {

@@ -17,11 +17,6 @@ const (
 	// channel swap the way the BGRA Metal target needs one.
 	offscreenFormat = formatR8G8B8A8Unorm
 
-	// colorSpaceSRGB is VK_COLOR_SPACE_SRGB_NONLINEAR_KHR. It is declared in the KHR
-	// surface extension's enumerant block, so it is named here rather than taken from the
-	// generated core constants.
-	colorSpaceSRGB = 0
-
 	// subpassContentsInline is VK_SUBPASS_CONTENTS_INLINE: draw commands are recorded
 	// directly into the primary command buffer.
 	subpassContentsInline = 0

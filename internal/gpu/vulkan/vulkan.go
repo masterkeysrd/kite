@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -73,8 +74,10 @@ type Driver struct {
 	viewport viewport
 	scissor  rect2D
 
-	batcher Batcher
-	closed  bool
+	batcher  Batcher
+	onResize func(widthPx, heightPx int, scaleFactor float32)
+	onClose  func()
+	closed   bool
 }
 
 var _ gpu.Driver = (*Driver)(nil)
@@ -84,17 +87,24 @@ func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, er
 	return newDriver(nil, nil, widthPx, heightPx, scaleFactor)
 }
 
-// NewSurfaceDriver renders onto a surface created by an outer port. surface.InstanceExtension
-// names the extension that created the handle, so the instance enables exactly what is needed.
+// NewSurfaceDriver renders onto a surface supplied by an outer port. When widthPx or
+// heightPx is zero, the driver defers swapchain creation until the first non-zero Resize.
 func NewSurfaceDriver(surface Surface, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	if surface.Handle == 0 {
+	if surface.Handle == 0 && surface.Create == nil {
 		return nil, errors.New("vulkan: nil surface handle")
+	}
+	if widthPx < 0 || heightPx < 0 || scaleFactor < 0 ||
+		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
+		return nil, errors.New("vulkan: invalid target dimensions or scale")
+	}
+	if widthPx > 0 && heightPx > 0 && scaleFactor <= 0 {
+		return nil, errors.New("vulkan: invalid target dimensions or scale")
 	}
 	return newDriver(&surface, surface.Extensions(), widthPx, heightPx, scaleFactor)
 }
 
-// newDriver brings up instance, device, pipeline and target. A nil surface selects the
-// offscreen target sized by width/height/scale.
+// newDriver brings up instance, optional surface, device, pipeline and target. A nil
+// surface selects the offscreen target sized by width/height/scale.
 func newDriver(surface *Surface, instanceExtensions []string, width, height int, scale float32) (*Driver, error) {
 	l, err := openLoader()
 	if err != nil {
@@ -110,21 +120,47 @@ func newDriver(surface *Surface, instanceExtensions []string, width, height int,
 		return nil, err
 	}
 
-	d := &device{instance: instance}
 	var surfaceHandle uintptr
+	var surfaceCreated bool
 	if surface != nil {
 		surfaceHandle = surface.Handle
+		if surfaceHandle == 0 && surface.Create != nil {
+			resolve := func(name string) uintptr {
+				cName := cString(name)
+				defer runtime.KeepAlive(cName)
+				return l.getInstanceProcAddr(instance, &cName[0])
+			}
+			surfaceHandle, err = surface.Create(instance, resolve)
+			if err != nil {
+				l.destroyInstance(instance, 0)
+				return nil, err
+			}
+			if surfaceHandle == 0 {
+				l.destroyInstance(instance, 0)
+				return nil, errors.New("vulkan: surface factory returned nil handle")
+			}
+			surfaceCreated = true
+		}
 	}
-	if err := d.pickPhysicalDevice(a, surfaceHandle); err != nil {
+
+	cleanupPreDriver := func() {
+		if surfaceCreated && surfaceHandle != 0 && a.destroySurfaceKHRProc != 0 {
+			a.destroySurfaceKHR(instance, surfaceHandle, 0)
+		}
 		l.destroyInstance(instance, 0)
+	}
+
+	d := &device{instance: instance}
+	if err := d.pickPhysicalDevice(a, surfaceHandle); err != nil {
+		cleanupPreDriver()
 		return nil, fmt.Errorf("vulkan: %w", err)
 	}
 	if err := d.checkLimits(); err != nil {
-		l.destroyInstance(instance, 0)
+		cleanupPreDriver()
 		return nil, err
 	}
 	if err := d.createLogical(a, surfaceHandle); err != nil {
-		l.destroyInstance(instance, 0)
+		cleanupPreDriver()
 		return nil, err
 	}
 
@@ -133,6 +169,10 @@ func newDriver(surface *Surface, instanceExtensions []string, width, height int,
 		api:        a,
 		device:     d,
 		extensions: instanceExtensions,
+	}
+	if surface != nil {
+		driver.surface = *surface
+		driver.surface.Handle = surfaceHandle
 	}
 	driver.alloc = newAllocator(d, a)
 	driver.atlas = newAtlas(driver.alloc)
@@ -147,8 +187,9 @@ func newDriver(surface *Surface, instanceExtensions []string, width, height int,
 	}
 	if initErr == nil {
 		if surface != nil {
-			driver.surface = *surface
-			initErr = driver.createSwapchain(uint32(max(width, 1)), uint32(max(height, 1)))
+			if width > 0 && height > 0 {
+				initErr = driver.Resize(width, height, scale)
+			}
 		} else {
 			initErr = driver.Resize(width, height, scale)
 		}
@@ -182,9 +223,12 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	if err := d.finishFrame(); err != nil {
 		return err
 	}
-	if d.swapchain != nil {
-		if d.width == widthPx && d.height == heightPx {
+	if d.surface.Handle != 0 {
+		if d.swapchain != nil && d.width == widthPx && d.height == heightPx {
 			return nil
+		}
+		if d.onResize != nil {
+			d.onResize(widthPx, heightPx, scaleFactor)
 		}
 		if err := d.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
 			return err
@@ -205,17 +249,38 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	return nil
 }
 
-// createSwapchain replaces the swapchain, destroying the previous one first.
+// createSwapchain replaces the swapchain, retiring any previous one via oldSwapchain.
 func (d *Driver) createSwapchain(width, height uint32) error {
 	if d.device.logical == 0 {
 		return errClosed
 	}
-	chain, err := newSwapchain(d.api, d.device, d.surface, width, height)
+	var oldHandle uintptr
+	if d.swapchain != nil {
+		if err := resultError("vkDeviceWaitIdle", d.api.deviceWaitIdle(d.device.logical)); err != nil {
+			return err
+		}
+		oldHandle = d.swapchain.handle
+	}
+	chain, err := newSwapchain(d.api, d.device, d.surface, width, height, oldHandle)
 	if err != nil {
 		return err
 	}
 	d.swapchain.destroy(d.api, d.device)
 	d.swapchain = chain
+	return nil
+}
+
+// rebuildSwapchain recreates the swapchain using the current surface capabilities or last
+// known dimensions and updates Driver.width/height to the resulting extent.
+func (d *Driver) rebuildSwapchain() error {
+	if err := d.finishFrame(); err != nil {
+		return err
+	}
+	w, h := uint32(max(d.width, 1)), uint32(max(d.height, 1))
+	if err := d.createSwapchain(w, h); err != nil {
+		return err
+	}
+	d.width, d.height = int(d.swapchain.width), int(d.swapchain.height)
 	return nil
 }
 
@@ -246,6 +311,12 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	if scene == nil {
 		return errNilScene
 	}
+	if d.surface.Handle != 0 && d.swapchain == nil {
+		return errNoSwapchain
+	}
+	if d.surface.Handle == 0 && d.target == nil {
+		return errNoOffscreenTarget
+	}
 	if err := d.finishFrame(); err != nil {
 		return err
 	}
@@ -262,10 +333,28 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		return err
 	}
 
-	if d.swapchain != nil {
-		if err := d.swapchain.acquire(d.api, d.device); err != nil {
+	if d.surface.Handle != 0 {
+		if d.swapchain == nil {
+			return errNoSwapchain
+		}
+		state, err := d.swapchain.acquire(d.api, d.device)
+		if err != nil {
 			return err
 		}
+		if state == swapchainOutOfDate {
+			if err := d.rebuildSwapchain(); err != nil {
+				return err
+			}
+			state, err = d.swapchain.acquire(d.api, d.device)
+			if err != nil {
+				return err
+			}
+			if state == swapchainOutOfDate {
+				return resultError("vkAcquireNextImageKHR", errorOutOfDateKhr)
+			}
+		}
+		needsRebuild := state == swapchainSuboptimal
+
 		image := d.swapchain.images[d.swapchain.current]
 		if err := d.recordFrame(scene, d.swapchain.renderPass, image.framebuffer,
 			d.swapchain.width, d.swapchain.height); err != nil {
@@ -275,7 +364,14 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 			d.swapchain.acquired, d.swapchain.rendered); err != nil {
 			return err
 		}
-		return d.swapchain.present(d.api, d.device)
+		presentState, err := d.swapchain.present(d.api, d.device)
+		if err != nil {
+			return err
+		}
+		if needsRebuild || presentState != swapchainReady {
+			return d.rebuildSwapchain()
+		}
+		return nil
 	}
 	if d.target == nil {
 		return errNoOffscreenTarget
@@ -439,6 +535,10 @@ func (d *Driver) Close() error {
 	if d.surface.Handle != 0 && d.api.destroySurfaceKHRProc != 0 {
 		d.api.destroySurfaceKHR(d.device.instance, d.surface.Handle, 0)
 		d.surface.Handle = 0
+	}
+	if d.onClose != nil {
+		d.onClose()
+		d.onClose = nil
 	}
 	if d.device != nil && d.device.instance != 0 {
 		d.loader.destroyInstance(d.device.instance, 0)

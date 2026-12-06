@@ -5,6 +5,7 @@ package vulkan
 import (
 	"errors"
 	"fmt"
+	"math/bits"
 	"runtime"
 	"slices"
 	"unsafe"
@@ -15,15 +16,19 @@ import (
 // X11 or Wayland itself.
 const surfaceExtensionName = "VK_KHR_surface"
 
-// Surface describes a window-system surface an outer port has already created. The driver
-// never creates one: a port that owns a window passes the handle plus the instance extension
-// its creation function belongs to, and this package drives the swapchain.
+// Surface describes a window-system presentation surface. An outer port can supply either
+// an already-created Handle or a Create callback that builds VkSurfaceKHR once the driver
+// has created VkInstance.
 type Surface struct {
-	// Handle is the VkSurfaceKHR created by the port.
+	// Handle is the VkSurfaceKHR created by the port, or 0 when Create builds it after
+	// vkCreateInstance.
 	Handle uintptr
-	// InstanceExtension is the extension that created the handle, for example
-	// VK_KHR_xlib_surface. VK_KHR_surface is added automatically.
+	// InstanceExtension is the extension that creates the surface, for example
+	// VK_EXT_metal_surface or VK_KHR_xlib_surface. VK_KHR_surface is added automatically.
 	InstanceExtension string
+	// Create builds the VkSurfaceKHR once the driver has created VkInstance.
+	// resolve looks up an instance entry point via vkGetInstanceProcAddr.
+	Create func(instance uintptr, resolve func(name string) uintptr) (uintptr, error)
 }
 
 // Extensions returns the instance extensions a driver presenting to this surface needs.
@@ -60,9 +65,19 @@ type swapchain struct {
 	hasCurrent bool
 }
 
+// swapchainState reports whether an acquire or present completed cleanly or needs a
+// swapchain rebuild.
+type swapchainState uint8
+
+const (
+	swapchainReady swapchainState = iota
+	swapchainSuboptimal
+	swapchainOutOfDate
+)
+
 // newSwapchain creates a swapchain for a surface at a pixel extent. The caller must have
 // enabled VK_KHR_swapchain on the logical device.
-func newSwapchain(a *api, d *device, surface Surface, width, height uint32) (*swapchain, error) {
+func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldSwapchain uintptr) (*swapchain, error) {
 	if a.createSwapchainKHRProc == 0 || a.acquireNextImageKHRProc == 0 || a.queuePresentKHRProc == 0 {
 		return nil, errors.New("vulkan: swapchain entry points unavailable (VK_KHR_swapchain not enabled)")
 	}
@@ -73,7 +88,7 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32) (*sw
 		return nil, fmt.Errorf("vulkan: invalid swapchain extent %dx%d", width, height)
 	}
 
-	format, err := pickSurfaceFormat(a, d, surface.Handle)
+	format, colorSpace, err := pickSurfaceFormat(a, d, surface.Handle)
 	if err != nil {
 		return nil, err
 	}
@@ -81,31 +96,36 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32) (*sw
 	if err != nil {
 		return nil, err
 	}
-	extent := extent2D{Width: width, Height: height}
-	if capabilities.CurrentExtent.Width != 0 || capabilities.CurrentExtent.Height != 0 {
-		// A surface with a fixed size dictates it; currentExtent is (0,0) only when the
-		// window size is still up to us.
-		extent = capabilities.CurrentExtent
-	}
+	extent := resolveSurfaceExtent(width, height, capabilities)
 	if err := clampToCapabilities(&extent, capabilities); err != nil {
 		return nil, err
+	}
+
+	imageCount := maxUint32(capabilities.MinImageCount, 2)
+	if capabilities.MaxImageCount > 0 && imageCount > capabilities.MaxImageCount {
+		imageCount = capabilities.MaxImageCount
+	}
+	preTransform := capabilities.CurrentTransform
+	if capabilities.SupportedTransforms&surfaceTransformIdentityBitKhr != 0 {
+		preTransform = surfaceTransformIdentityBitKhr
 	}
 
 	presentMode := pickPresentMode(a, d, surface.Handle)
 	info := swapchainCreateInfoKHR{
 		SType:            structureTypeSwapchainCreateInfoKhr,
 		Surface:          surface.Handle,
-		MinImageCount:    maxUint32(capabilities.MinImageCount, 2),
+		MinImageCount:    imageCount,
 		ImageFormat:      format,
-		ImageColorSpace:  colorSpaceSRGB,
+		ImageColorSpace:  colorSpace,
 		ImageExtent:      extent,
 		ImageArrayLayers: 1,
 		ImageUsage:       imageUsageColorAttachmentBit,
 		ImageSharingMode: sharingModeExclusive,
-		PreTransform:     surfaceTransformIdentityBitKhr,
-		CompositeAlpha:   compositeAlphaOpaqueBitKhr,
+		PreTransform:     preTransform,
+		CompositeAlpha:   pickCompositeAlpha(capabilities.SupportedCompositeAlpha),
 		PresentMode:      presentMode,
 		Clipped:          vkTrue,
+		OldSwapchain:     oldSwapchain,
 	}
 	var handle uintptr
 	if err := resultError("vkCreateSwapchainKHR",
@@ -171,7 +191,6 @@ func (s *swapchain) createSemaphores(a *api, d *device) error {
 	}
 	if err := resultError("vkCreateSemaphore",
 		a.createSemaphore(d.logical, &info, 0, &s.rendered)); err != nil {
-		s.destroy(a, d)
 		return err
 	}
 	runtime.KeepAlive(info)
@@ -180,19 +199,28 @@ func (s *swapchain) createSemaphores(a *api, d *device) error {
 
 // acquire waits for the next image and records its index. noTimeout is used because the
 // driver never has more than one frame in flight.
-func (s *swapchain) acquire(a *api, d *device) error {
+func (s *swapchain) acquire(a *api, d *device) (swapchainState, error) {
 	result := a.acquireNextImageKHR(d.logical, s.handle, noTimeout, s.acquired, 0, &s.current)
-	if !resultOK(result, success, suboptimalKhr) {
-		return resultError("vkAcquireNextImageKHR", result)
+	switch result {
+	case success:
+		s.hasCurrent = true
+		return swapchainReady, nil
+	case suboptimalKhr:
+		s.hasCurrent = true
+		return swapchainSuboptimal, nil
+	case errorOutOfDateKhr:
+		s.hasCurrent = false
+		return swapchainOutOfDate, nil
+	default:
+		s.hasCurrent = false
+		return swapchainReady, resultError("vkAcquireNextImageKHR", result)
 	}
-	s.hasCurrent = true
-	return nil
 }
 
 // present submits the rendered image to the surface.
-func (s *swapchain) present(a *api, d *device) error {
+func (s *swapchain) present(a *api, d *device) (swapchainState, error) {
 	if !s.hasCurrent {
-		return nil
+		return swapchainReady, nil
 	}
 	swapchains := [1]uintptr{s.handle}
 	indices := [1]uint32{s.current}
@@ -210,10 +238,17 @@ func (s *swapchain) present(a *api, d *device) error {
 	runtime.KeepAlive(indices)
 	runtime.KeepAlive(waits)
 	runtime.KeepAlive(info)
-	if !resultOK(result, success, suboptimalKhr) {
-		return resultError("vkQueuePresentKHR", result)
+	s.hasCurrent = false
+	switch result {
+	case success:
+		return swapchainReady, nil
+	case suboptimalKhr:
+		return swapchainSuboptimal, nil
+	case errorOutOfDateKhr:
+		return swapchainOutOfDate, nil
+	default:
+		return swapchainReady, resultError("vkQueuePresentKHR", result)
 	}
-	return nil
 }
 
 // destroy releases the swapchain and everything derived from it. The swapchain owns its
@@ -251,40 +286,82 @@ func (s *swapchain) destroy(a *api, d *device) {
 
 // pickSurfaceFormat prefers an unorm RGBA/BGRA format over a signed or floating-point one,
 // because the shaders emit 8-bit-precision premultiplied colour.
-func pickSurfaceFormat(a *api, d *device, surface uintptr) (uint32, error) {
+func pickSurfaceFormat(a *api, d *device, surface uintptr) (uint32, uint32, error) {
 	if a.getPhysicalDeviceSurfaceFormatsKHRProc == 0 {
-		return 0, errors.New("vulkan: surface format query unavailable")
+		return 0, 0, errors.New("vulkan: surface format query unavailable")
 	}
 	var count uint32
 	if err := resultError("vkGetPhysicalDeviceSurfaceFormatsKHR",
 		a.getPhysicalDeviceSurfaceFormatsKHR(d.physical, surface, &count, nil)); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if count == 0 {
-		return 0, errors.New("vulkan: surface supports no formats")
+		return 0, 0, errors.New("vulkan: surface supports no formats")
 	}
 	formats := make([]surfaceFormatKHR, count)
 	if err := resultError("vkGetPhysicalDeviceSurfaceFormatsKHR",
 		a.getPhysicalDeviceSurfaceFormatsKHR(d.physical, surface, &count, sliceData(formats))); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	// A surface reporting a single Undefined format leaves the choice to the application,
-	// which preferredSwapchainFormat still resolves against the listed entries.
 	return preferredSwapchainFormat(formats, count)
 }
 
 // preferredSwapchainFormat picks the first format the driver can render into without a
 // conversion, defaulting to whatever the surface listed first.
-func preferredSwapchainFormat(formats []surfaceFormatKHR, count uint32) (uint32, error) {
+func preferredSwapchainFormat(formats []surfaceFormatKHR, count uint32) (uint32, uint32, error) {
+	if count == 0 {
+		return 0, 0, errors.New("vulkan: surface supports no formats")
+	}
+	if count == 1 && formats[0].Format == formatUndefined {
+		return formatB8G8R8A8Unorm, colorSpaceSrgbNonlinearKhr, nil
+	}
 	wanted := []uint32{formatB8G8R8A8Unorm, formatR8G8B8A8Unorm}
 	for _, candidate := range wanted {
 		for _, format := range formats[:count] {
-			if format.Format == candidate {
-				return candidate, nil
+			if format.Format == candidate && format.ColorSpace == colorSpaceSrgbNonlinearKhr {
+				return format.Format, format.ColorSpace, nil
 			}
 		}
 	}
-	return formats[0].Format, nil
+	for _, candidate := range wanted {
+		for _, format := range formats[:count] {
+			if format.Format == candidate {
+				return format.Format, format.ColorSpace, nil
+			}
+		}
+	}
+	return formats[0].Format, formats[0].ColorSpace, nil
+}
+
+// resolveSurfaceExtent chooses the swapchain pixel extent from the surface capabilities. Per
+// the Vulkan spec, 0xFFFFFFFF in currentExtent means the surface size is determined by the
+// swapchain extent; MoltenVK also reports (0, 0) for an unattached CAMetalLayer with empty
+// bounds. Any other extent is dictated by the surface itself.
+func resolveSurfaceExtent(width, height uint32, capabilities surfaceCapabilitiesKHR) extent2D {
+	const undefinedExtent = ^uint32(0)
+	cw, ch := capabilities.CurrentExtent.Width, capabilities.CurrentExtent.Height
+	if cw != 0 && ch != 0 && cw != undefinedExtent && ch != undefinedExtent {
+		return capabilities.CurrentExtent
+	}
+	return extent2D{Width: width, Height: height}
+}
+
+// pickCompositeAlpha selects a supported composite alpha mode from the surface capabilities.
+func pickCompositeAlpha(supported uint32) uint32 {
+	for _, candidate := range []uint32{
+		compositeAlphaOpaqueBitKhr,
+		compositeAlphaPreMultipliedBitKhr,
+		compositeAlphaPostMultipliedBitKhr,
+		compositeAlphaInheritBitKhr,
+	} {
+		if supported&candidate != 0 {
+			return candidate
+		}
+	}
+	if supported != 0 {
+		return 1 << bits.TrailingZeros32(supported)
+	}
+	return compositeAlphaOpaqueBitKhr
 }
 
 // surfaceCapabilities reads the surface's size constraints.

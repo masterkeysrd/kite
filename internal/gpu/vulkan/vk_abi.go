@@ -1011,6 +1011,7 @@ const (
 	structureTypePhysicalDeviceProperties2            uint32   = 1000059001
 	structureTypeExternalMemoryImageCreateInfo        uint32   = 1000072001
 	structureTypeImportMemoryHostPointerInfoExt       uint32   = 1000178000
+	structureTypeMetalSurfaceCreateInfoExt            uint32   = 1000217000
 	formatUndefined                                   uint32   = 0
 	formatR8Unorm                                     uint32   = 9
 	formatR8G8B8A8Unorm                               uint32   = 37
@@ -1126,6 +1127,9 @@ const (
 	presentModeImmediateKhr                           uint32   = 0
 	surfaceTransformIdentityBitKhr                    uint32   = 1
 	compositeAlphaOpaqueBitKhr                        uint32   = 1
+	compositeAlphaPreMultipliedBitKhr                 uint32   = 2
+	compositeAlphaPostMultipliedBitKhr                uint32   = 4
+	compositeAlphaInheritBitKhr                       uint32   = 8
 	swapchainCreateProtectedBitKhr                    uint32   = 2
 	colorSpaceSrgbNonlinearKhr                        uint32   = 0
 	maxMemoryTypes                                    uint32   = 32

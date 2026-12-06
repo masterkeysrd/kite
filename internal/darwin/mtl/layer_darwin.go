@@ -60,6 +60,10 @@ func (l Layer) SetDisplaySyncEnabled(enabled bool) {
 	foundation.Send1(l.id, selSetDisplaySyncEnabled, foundation.BoolArg(enabled))
 }
 
+func (l Layer) SetBounds(bounds foundation.Rect) {
+	msgSetBounds(l.id, selSetBounds, bounds)
+}
+
 func (l Layer) SetContentsScale(scale float64) {
 	msgSetScale(l.id, selSetContentsScale, scale)
 }

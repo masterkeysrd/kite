@@ -32,6 +32,7 @@ func IsUnavailable(err error) bool {
 type Surface struct {
 	Handle            uintptr
 	InstanceExtension string
+	Create            func(instance uintptr, resolve func(name string) uintptr) (uintptr, error)
 }
 
 // Extensions returns the instance extensions a surface needs.

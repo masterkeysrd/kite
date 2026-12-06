@@ -34,6 +34,7 @@ var (
 	selRenderPassDescriptor                                          = objc.RegisterName("renderPassDescriptor")
 	selReplaceRegionMipmapLevelWithBytesBytesPerRow                  = objc.RegisterName("replaceRegion:mipmapLevel:withBytes:bytesPerRow:")
 	selSetBlendingEnabled                                            = objc.RegisterName("setBlendingEnabled:")
+	selSetBounds                                                     = objc.RegisterName("setBounds:")
 	selSetClearColor                                                 = objc.RegisterName("setClearColor:")
 	selSetColorspace                                                 = objc.RegisterName("setColorspace:")
 	selSetContentsScale                                              = objc.RegisterName("setContentsScale:")
