@@ -1,0 +1,266 @@
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
+package wayland
+
+import (
+	"os"
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+)
+
+func TestWaylandABILayouts(t *testing.T) {
+	if got := unsafe.Sizeof(wlMessage{}); got != 24 {
+		t.Errorf("sizeof(wl_message) = %d, want 24", got)
+	}
+	if got := unsafe.Sizeof(wlInterface{}); got != 40 {
+		t.Errorf("sizeof(wl_interface) = %d, want 40", got)
+	}
+	if got := unsafe.Offsetof(wlInterface{}.Methods); got != 16 {
+		t.Errorf("offsetof(wl_interface.methods) = %d, want 16", got)
+	}
+	if got := unsafe.Offsetof(wlInterface{}.Events); got != 32 {
+		t.Errorf("offsetof(wl_interface.events) = %d, want 32", got)
+	}
+	if got := unsafe.Sizeof(wlArg(0)); got != 8 {
+		t.Errorf("sizeof(wl_argument) = %d, want 8", got)
+	}
+	if got := unsafe.Sizeof(wlCursor{}); got != 24 {
+		t.Errorf("sizeof(wl_cursor) = %d, want 24", got)
+	}
+	if got := unsafe.Sizeof(wlCursorImage{}); got != 20 {
+		t.Errorf("sizeof(wl_cursor_image) = %d, want 20", got)
+	}
+	if got := unsafe.Sizeof(wlArray{}); got != 24 {
+		t.Errorf("sizeof(wl_array) = %d, want 24", got)
+	}
+	if got := unsafe.Offsetof(wlArray{}.Data); got != 16 {
+		t.Errorf("offsetof(wl_array.data) = %d, want 16", got)
+	}
+	if got := unsafe.Sizeof(libdecorInterface{}); got != 88 {
+		t.Errorf("sizeof(libdecor_interface) = %d, want 88", got)
+	}
+	if got := unsafe.Offsetof(libdecorInterface{}.Error); got != 0 {
+		t.Errorf("offsetof(libdecor_interface.error) = %d, want 0", got)
+	}
+	if got := unsafe.Offsetof(libdecorInterface{}.Reserved); got != 8 {
+		t.Errorf("offsetof(libdecor_interface.reserved) = %d, want 8", got)
+	}
+	if got := unsafe.Sizeof(libdecorFrameInterface{}); got != 112 {
+		t.Errorf("sizeof(libdecor_frame_interface) = %d, want 112", got)
+	}
+	if got := unsafe.Offsetof(libdecorFrameInterface{}.Configure); got != 0 {
+		t.Errorf("offsetof(libdecor_frame_interface.configure) = %d, want 0", got)
+	}
+	if got := unsafe.Offsetof(libdecorFrameInterface{}.Close); got != 8 {
+		t.Errorf("offsetof(libdecor_frame_interface.close) = %d, want 8", got)
+	}
+	if got := unsafe.Offsetof(libdecorFrameInterface{}.Commit); got != 16 {
+		t.Errorf("offsetof(libdecor_frame_interface.commit) = %d, want 16", got)
+	}
+	if got := unsafe.Offsetof(libdecorFrameInterface{}.DismissPopup); got != 24 {
+		t.Errorf("offsetof(libdecor_frame_interface.dismiss_popup) = %d, want 24", got)
+	}
+	if got := unsafe.Offsetof(libdecorFrameInterface{}.Reserved); got != 32 {
+		t.Errorf("offsetof(libdecor_frame_interface.reserved) = %d, want 32", got)
+	}
+}
+
+func TestLibdecorActivation(t *testing.T) {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		t.Skip("no WAYLAND_DISPLAY available")
+	}
+
+	win, err := OpenWindow(contract.WindowOptions{
+		Title:     "libdecor-smoke",
+		Width:     320,
+		Height:    200,
+		Resizable: true,
+	})
+	if err != nil {
+		t.Fatalf("OpenWindow: %v", err)
+	}
+	w, ok := win.(*Window)
+	if !ok {
+		win.Close()
+		t.Fatalf("OpenWindow returned %T, want *Window", win)
+	}
+
+	if w.decorManager == 0 && initLibdecor() == nil {
+		if w.libdecorCtx == 0 || w.libdecorFrame == 0 {
+			w.Close()
+			t.Fatalf("expected libdecor to activate when decorManager==0 and libdecor-0 is installed (ctx=%v, frame=%v)",
+				w.libdecorCtx, w.libdecorFrame)
+		}
+		if w.xdgSurface != 0 || w.xdgToplevel != 0 {
+			w.Close()
+			t.Fatalf("expected libdecor to own xdg_surface/xdg_toplevel (xdgSurface=%v, xdgToplevel=%v)",
+				w.xdgSurface, w.xdgToplevel)
+		}
+	}
+	if !w.configured {
+		w.Close()
+		t.Fatal("expected initial configure before OpenWindow returned")
+	}
+	lw, lh, _ := w.Size()
+	if lw <= 0 || lh <= 0 {
+		w.Close()
+		t.Fatalf("expected positive configured size, got (%v, %v)", lw, lh)
+	}
+	t.Logf("wayland window state: decorManager=%#x libdecorCtx=%#x libdecorFrame=%#x libdecorFD=%d size=(%v,%v)",
+		w.decorManager, w.libdecorCtx, w.libdecorFrame, w.libdecorFD, lw, lh)
+	w.SetTitle("libdecor-updated")
+
+	var frames int
+	time.AfterFunc(40*time.Millisecond, w.Close)
+	if err := w.Run(contract.Handler{
+		OnFrame: func() { frames++ },
+	}); err != nil {
+		w.Close()
+		t.Fatalf("w.Run: %v", err)
+	}
+	w.Close()
+	if frames == 0 {
+		t.Fatal("expected at least one OnFrame callback")
+	}
+
+	// Frameless windows must bypass libdecor and use raw xdg-shell.
+	framelessWin, err := OpenWindow(contract.WindowOptions{
+		Title:     "frameless-smoke",
+		Width:     240,
+		Height:    160,
+		Frameless: true,
+	})
+	if err != nil {
+		t.Fatalf("OpenWindow(Frameless): %v", err)
+	}
+	fw := framelessWin.(*Window)
+	if fw.libdecorFrame != 0 || fw.libdecorCtx != 0 {
+		fw.Close()
+		t.Fatalf("frameless window must not use libdecor (ctx=%v, frame=%v)", fw.libdecorCtx, fw.libdecorFrame)
+	}
+	if fw.xdgToplevel == 0 {
+		fw.Close()
+		t.Fatal("frameless window missing xdg_toplevel")
+	}
+	fw.Close()
+}
+
+func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		t.Skip("no WAYLAND_DISPLAY available")
+	}
+	// Point libdecor at an empty plugin directory so libdecor-0 loads its built-in dummy
+	// plugin (same behavior as Ubuntu when libdecor-0-plugin-1-gtk/cairo is absent).
+	t.Setenv("LIBDECOR_PLUGIN_DIR", t.TempDir())
+	t.Setenv("KITE_WAYLAND_DECOR", "auto")
+
+	win, err := OpenWindow(contract.WindowOptions{
+		Title:     "dummy-fallback-smoke",
+		Width:     320,
+		Height:    200,
+		Resizable: true,
+	})
+	if err != nil {
+		t.Fatalf("OpenWindow: %v", err)
+	}
+	w := win.(*Window)
+	defer w.Close()
+
+	if w.decorManager != 0 {
+		t.Skip("compositor advertises server-side decorations; dummy libdecor fallback not exercised")
+	}
+	if w.decorMode != decorationBuiltinCSD {
+		t.Fatalf("decorMode = %v, want decorationBuiltinCSD (libdecorFrame=%#x csd=%v)", w.decorMode, w.libdecorFrame, w.csd)
+	}
+	if w.libdecorFrame != 0 || w.libdecorCtx != 0 {
+		t.Fatalf("expected dummy libdecor torn down, got ctx=%#x frame=%#x", w.libdecorCtx, w.libdecorFrame)
+	}
+	if w.csd == nil || w.csd.titleSurface == 0 || w.csd.titleBuf == nil {
+		t.Fatalf("expected active builtinCSD fallback, got %+v", w.csd)
+	}
+	if w.surface == 0 || w.xdgToplevel == 0 {
+		t.Fatalf("expected fresh wl_surface (%#x) and xdg_toplevel (%#x)", w.surface, w.xdgToplevel)
+	}
+
+	var frames int
+	time.AfterFunc(40*time.Millisecond, w.Close)
+	if err := w.Run(contract.Handler{
+		OnFrame: func() { frames++ },
+	}); err != nil {
+		t.Fatalf("w.Run: %v", err)
+	}
+	if frames == 0 {
+		t.Fatal("expected at least one OnFrame callback")
+	}
+}
+
+func TestBuiltinCSDActivation(t *testing.T) {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		t.Skip("no WAYLAND_DISPLAY available")
+	}
+
+	t.Setenv("KITE_WAYLAND_DECOR", "builtin")
+
+	win, err := OpenWindow(contract.WindowOptions{
+		Title:     "builtin-csd-smoke",
+		Width:     320,
+		Height:    200,
+		Resizable: true,
+	})
+	if err != nil {
+		t.Fatalf("OpenWindow: %v", err)
+	}
+	w, ok := win.(*Window)
+	if !ok {
+		win.Close()
+		t.Fatalf("OpenWindow returned %T, want *Window", win)
+	}
+
+	if w.decorMode != decorationBuiltinCSD {
+		w.Close()
+		t.Fatalf("w.decorMode = %v, want decorationBuiltinCSD", w.decorMode)
+	}
+	if w.csd == nil {
+		w.Close()
+		t.Fatal("expected w.csd != nil")
+	}
+	if w.csd.titleSurface == 0 {
+		w.Close()
+		t.Fatal("expected w.csd.titleSurface != 0")
+	}
+	if w.csd.titleBuf == nil || w.csd.titleBuf.buf == 0 {
+		w.Close()
+		t.Fatalf("expected w.csd.titleBuf != nil with valid wl_buffer, got %+v", w.csd.titleBuf)
+	}
+	if !w.configured {
+		w.Close()
+		t.Fatal("expected initial configure before OpenWindow returned")
+	}
+	lw, lh, _ := w.Size()
+	if lw <= 0 || lh <= 0 {
+		w.Close()
+		t.Fatalf("expected positive configured size, got (%v, %v)", lw, lh)
+	}
+
+	w.SetTitle("Updated")
+	if w.csd.title != "Updated" {
+		w.Close()
+		t.Fatalf("w.csd.title = %q, want %q", w.csd.title, "Updated")
+	}
+
+	var frames int
+	time.AfterFunc(40*time.Millisecond, w.Close)
+	if err := w.Run(contract.Handler{
+		OnFrame: func() { frames++ },
+	}); err != nil {
+		w.Close()
+		t.Fatalf("w.Run: %v", err)
+	}
+	w.Close()
+	if frames == 0 {
+		t.Fatal("expected at least one OnFrame callback")
+	}
+}
