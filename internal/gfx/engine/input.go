@@ -15,14 +15,25 @@ import (
 )
 
 func (e *Engine) IsFocused(n dom.Node) bool {
-	return e.focus.Current() == n
+	return e.focus.Current() == n || e.ForcedPseudo(n)&style.PseudoFocus != 0
 }
 
 func (e *Engine) IsFocusVisible(n dom.Node) bool {
-	return e.focus.Current() == n && e.focus.Reason() == focus.ReasonKeyboard
+	return (e.focus.Current() == n && e.focus.Reason() == focus.ReasonKeyboard) || e.ForcedPseudo(n)&style.PseudoFocusVisible != 0
+}
+
+func (e *Engine) IsFocusWithin(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoFocusWithin != 0 {
+		return true
+	}
+	cur := e.focus.Current()
+	return cur != nil && (cur == n || n.Contains(cur))
 }
 
 func (e *Engine) IsHovered(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoHover != 0 {
+		return true
+	}
 	return e.hover != nil && (e.hover == n || n.Contains(e.hover))
 }
 
@@ -36,6 +47,9 @@ func (e *Engine) HoveredCursor() style.CursorShape {
 }
 
 func (e *Engine) IsActive(n dom.Node) bool {
+	if e.ForcedPseudo(n)&style.PseudoActive != 0 {
+		return true
+	}
 	return e.active != nil && (e.active == n || n.Contains(e.active))
 }
 

@@ -13,8 +13,8 @@ import (
 
 type styledBox struct {
 	*internaldom.Element
-	defaults, author, intrinsic style.Style
-	disabled, hidden            bool
+	defaults, author, intrinsic      style.Style
+	disabled, hidden, checked, indet bool
 }
 
 var _ style.StyledElement = (*styledBox)(nil)
@@ -26,15 +26,23 @@ func (b *styledBox) IntrinsicStyle() style.Style { return b.intrinsic }
 func (b *styledBox) IsDisabled() bool            { return b.disabled }
 func (b *styledBox) SetDisabled(v bool)          { b.disabled = v }
 func (b *styledBox) IsHidden() bool              { return b.hidden }
+func (b *styledBox) Checked() bool               { return b.checked }
+func (b *styledBox) Indeterminate() bool         { return b.indet }
 
-type interaction struct{ hover, focus, focusVisible, active bool }
+type interaction struct {
+	hover, focus, focusVisible, focusWithin, active bool
+	forced                                          style.PseudoState
+}
 
 var _ InteractionState = interaction{}
+var _ ForcedPseudoProvider = interaction{}
 
-func (i interaction) IsFocused(dom.Node) bool      { return i.focus || i.focusVisible }
-func (i interaction) IsFocusVisible(dom.Node) bool { return i.focusVisible }
-func (i interaction) IsHovered(dom.Node) bool      { return i.hover }
-func (i interaction) IsActive(dom.Node) bool       { return i.active }
+func (i interaction) IsFocused(dom.Node) bool                 { return i.focus || i.focusVisible }
+func (i interaction) IsFocusVisible(dom.Node) bool            { return i.focusVisible }
+func (i interaction) IsFocusWithin(dom.Node) bool             { return i.focusWithin || i.focus || i.focusVisible }
+func (i interaction) IsHovered(dom.Node) bool                 { return i.hover }
+func (i interaction) IsActive(dom.Node) bool                  { return i.active }
+func (i interaction) ForcedPseudo(dom.Node) style.PseudoState { return i.forced }
 func TestCascade(t *testing.T) {
 	hover := style.S().FontSize(16)
 	focus := style.S().FontSize(17)
@@ -120,5 +128,84 @@ func TestInvalidation(t *testing.T) {
 				t.Fatalf("wrong invalidation for %s", tc.name)
 			}
 		})
+	}
+}
+
+func TestExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
+	defHover := style.S().Background(style.Hex("#101010"))
+	defChecked := style.S().Background(style.Hex("#202020"))
+	rawFocusWithin := style.S().FontSize(21)
+	rawChecked := style.S().FontSize(22)
+	rawIndet := style.S().FontSize(23)
+	rawDisabled := style.S().FontSize(24)
+
+	box := &styledBox{
+		defaults: style.S().
+			FontSize(14).
+			Background(style.White).
+			Hover(&defHover).
+			Checked(&defChecked),
+		author: style.S().
+			FocusWithin(&rawFocusWithin).
+			Checked(&rawChecked).
+			Indeterminate(&rawIndet).
+			Disabled(&rawDisabled),
+	}
+	box.Element = internaldom.NewElement(nil, "box", box)
+
+	// DefaultStyle :hover applies when RawStyle does not override Background.
+	r := styler.NewResolver(NewStyleSpec(interaction{hover: true}))
+	got := r.Resolve(render.NewBox(box, box), nil)
+	if got.Background != style.Hex("#101010") {
+		t.Fatalf("default :hover Background = %v, want #101010", got.Background)
+	}
+
+	// :focus-within
+	r = styler.NewResolver(NewStyleSpec(interaction{focusWithin: true}))
+	got = r.Resolve(render.NewBox(box, box), nil)
+	if got.FontSize != 21 {
+		t.Fatalf(":focus-within FontSize = %v, want 21", got.FontSize)
+	}
+
+	// :checked (both default and raw)
+	box.checked = true
+	r = styler.NewResolver(NewStyleSpec(interaction{}))
+	got = r.Resolve(render.NewBox(box, box), nil)
+	if got.Background != style.Hex("#202020") || got.FontSize != 22 {
+		t.Fatalf(":checked got bg=%v size=%v, want #202020 / 22", got.Background, got.FontSize)
+	}
+
+	// :indeterminate overrides :checked
+	box.indet = true
+	got = r.Resolve(render.NewBox(box, box), nil)
+	if got.FontSize != 23 {
+		t.Fatalf(":indeterminate FontSize = %v, want 23", got.FontSize)
+	}
+
+	// Forced :disabled overrides even when box.disabled == false
+	box.checked = false
+	box.indet = false
+	r = styler.NewResolver(NewStyleSpec(interaction{forced: style.PseudoDisabled}))
+	got = r.Resolve(render.NewBox(box, box), nil)
+	if got.FontSize != 24 {
+		t.Fatalf("forced :disabled FontSize = %v, want 24", got.FontSize)
+	}
+}
+
+func BenchmarkResolve_PseudoStates(b *testing.B) {
+	hover := style.S().Background(style.Hex("#111111"))
+	focus := style.S().Outline(style.Outline{Width: 2, Color: style.Hex("#116f73")})
+	disabled := style.S().Opacity(0.5)
+	box := &styledBox{
+		defaults: style.S().FontSize(14).Background(style.White),
+		author:   style.S().Hover(&hover).FocusVisible(&focus).Disabled(&disabled),
+	}
+	box.Element = internaldom.NewElement(nil, "box", box)
+	ro := render.NewBox(box, box)
+	r := styler.NewResolver(NewStyleSpec(interaction{hover: true, focusVisible: true}))
+	b.ReportAllocs()
+	for b.Loop() {
+		ro.MarkDirty(render.DirtyStyle)
+		_ = r.Resolve(ro, nil)
 	}
 }

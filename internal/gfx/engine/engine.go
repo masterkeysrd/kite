@@ -76,6 +76,13 @@ type Engine struct {
 	clock                   shared.Clock
 	blink                   caretBlink
 	animCancel              func()
+	debugMu                 sync.RWMutex
+	debugGrid               float32
+	highlightedNode         dom.Node
+	nodeKeys                map[dom.Node]string
+	nodesByKey              map[string]dom.Node
+	nextNodeKey             uint64
+	forcedPseudo            map[dom.Node]style.PseudoState
 }
 
 type fontFrameRunner struct {
@@ -111,6 +118,7 @@ var _ shared.LayoutView = (*view)(nil)
 var _ dom.View = (*view)(nil)
 var _ shared.Presenter = (*Engine)(nil)
 var _ port.InteractionState = (*Engine)(nil)
+var _ port.ForcedPseudoProvider = (*Engine)(nil)
 var _ input.FocusReader = (*Engine)(nil)
 
 // New returns an engine presenting through driver. A nil driver is allowed
@@ -446,6 +454,13 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 		return
 	}
 	e.updateCaretBlink()
+	e.painter.DebugXRay = e.xray.Load()
+	e.painter.DebugGrid = e.DebugGrid()
+	if hl := e.HighlightedNode(); hl != nil {
+		e.painter.HighlightTarget = e.pipeline.RenderObject(hl)
+	} else {
+		e.painter.HighlightTarget = nil
+	}
 	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
@@ -503,6 +518,7 @@ func (e *Engine) DebugXRay() bool {
 
 func (e *Engine) SetDebugXRay(v bool) {
 	e.xray.Store(v)
+	e.tree.MarkDirty(render.DirtyPaint)
 	e.RequestFrame()
 }
 

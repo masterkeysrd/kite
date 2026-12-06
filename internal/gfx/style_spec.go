@@ -11,8 +11,15 @@ import (
 type InteractionState interface {
 	IsFocused(dom.Node) bool
 	IsFocusVisible(dom.Node) bool
+	IsFocusWithin(dom.Node) bool
 	IsHovered(dom.Node) bool
 	IsActive(dom.Node) bool
+}
+
+// ForcedPseudoProvider is an optional interface implemented by an
+// InteractionState to supply DevTools-forced pseudo-state flags for a node.
+type ForcedPseudoProvider interface {
+	ForcedPseudo(dom.Node) style.PseudoState
 }
 
 func NewStyleSpec(state InteractionState) styler.Spec[style.Style, style.Computed] {
@@ -68,47 +75,153 @@ func elementDefaults(n dom.Node, c style.Computed, _ *style.Computed) style.Comp
 	return c
 }
 
+func hasPseudoRules(s style.Style) bool {
+	return s.HoverOpt().Value() != nil ||
+		s.FocusWithinOpt().Value() != nil ||
+		s.FocusOpt().Value() != nil ||
+		s.FocusVisibleOpt().Value() != nil ||
+		s.ActiveOpt().Value() != nil ||
+		s.CheckedOpt().Value() != nil ||
+		s.IndeterminateOpt().Value() != nil ||
+		s.DisabledOpt().Value() != nil
+}
+
+// ResolvePseudoState computes the complete active PseudoState bitmask for n
+// from live interaction state, semantic element state, and any DevTools-forced
+// pseudo-states.
+func ResolvePseudoState(n dom.Node, state InteractionState) style.PseudoState {
+	if n == nil || n.Kind() != dom.KindElement {
+		return style.PseudoNone
+	}
+	var ps style.PseudoState
+	if state != nil {
+		if state.IsHovered(n) {
+			ps |= style.PseudoHover
+		}
+		if state.IsFocusWithin(n) {
+			ps |= style.PseudoFocusWithin
+		}
+		if state.IsFocused(n) {
+			ps |= style.PseudoFocus
+		}
+		if state.IsFocusVisible(n) {
+			ps |= style.PseudoFocusVisible
+		}
+		if state.IsActive(n) {
+			ps |= style.PseudoActive
+		}
+		if fp, ok := state.(ForcedPseudoProvider); ok {
+			ps |= fp.ForcedPseudo(n)
+		}
+	}
+
+	var outer dom.Node
+	if !internalDOM.IsUANode(n) {
+		if o := internalDOM.Outer(n); o != nil && o != n {
+			outer = o
+		}
+	}
+
+	if isDisabledNode(n) || (outer != nil && isDisabledNode(outer)) {
+		ps |= style.PseudoDisabled
+	}
+	if isCheckedNode(n) || (outer != nil && isCheckedNode(outer)) {
+		ps |= style.PseudoChecked
+	}
+	if isIndeterminateNode(n) || (outer != nil && isIndeterminateNode(outer)) {
+		ps |= style.PseudoIndeterminate
+	}
+	return ps
+}
+
+func isDisabledNode(n dom.Node) bool {
+	d, ok := n.(dom.Disableable)
+	return ok && d.IsDisabled()
+}
+
+func isCheckedNode(n dom.Node) bool {
+	if c, ok := n.(interface{ Checked() bool }); ok && c.Checked() {
+		return true
+	}
+	if c, ok := n.(interface{ IsChecked() bool }); ok && c.IsChecked() {
+		return true
+	}
+	return false
+}
+
+func isIndeterminateNode(n dom.Node) bool {
+	ind, ok := n.(interface{ Indeterminate() bool })
+	return ok && ind.Indeterminate()
+}
+
+func applyPseudo(s style.Style, c style.Computed, ps style.PseudoState) style.Computed {
+	if ps == style.PseudoNone {
+		return c
+	}
+	if ps&style.PseudoHover != 0 {
+		if rule := s.HoverOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoFocusWithin != 0 {
+		if rule := s.FocusWithinOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoFocus != 0 {
+		if rule := s.FocusOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoFocusVisible != 0 {
+		if rule := s.FocusVisibleOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoActive != 0 {
+		if rule := s.ActiveOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoChecked != 0 {
+		if rule := s.CheckedOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoIndeterminate != 0 {
+		if rule := s.IndeterminateOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	if ps&style.PseudoDisabled != 0 {
+		if rule := s.DisabledOpt().Value(); rule != nil {
+			c = rule.Apply(c)
+		}
+	}
+	return c
+}
+
 func resolve(n dom.Node, c style.Computed, state InteractionState) style.Computed {
 	outer := internalDOM.Outer(n)
 	if el := styled(n); el != nil {
 		defaultStyle := el.DefaultStyle()
-		defaultFocus := defaultStyle.FocusOpt().Value()
-		defaultFocusVisible := defaultStyle.FocusVisibleOpt().Value()
-		if state != nil {
-			if defaultFocus != nil && state.IsFocused(n) {
-				c = defaultFocus.Apply(c)
-			}
-			if defaultFocusVisible != nil && state.IsFocusVisible(n) {
-				c = defaultFocusVisible.Apply(c)
-			}
-		}
 		s := el.RawStyle()
-		c = s.Apply(c)
-		hover, focus, focusVisible := s.HoverOpt().Value(), s.FocusOpt().Value(), s.FocusVisibleOpt().Value()
-		active, disabled := s.ActiveOpt().Value(), s.DisabledOpt().Value()
+		defaultHasPseudo := hasPseudoRules(defaultStyle)
+		rawHasPseudo := hasPseudoRules(s)
+		conditional := defaultHasPseudo || rawHasPseudo
 		if dirty := internalDOM.AsDirtyElement(n); dirty != nil {
-			dirty.SetConditionalStyle(defaultFocus != nil || defaultFocusVisible != nil || hover != nil || focus != nil || focusVisible != nil || active != nil || disabled != nil)
+			dirty.SetConditionalStyle(conditional)
 		}
-		if state != nil {
-			if hover != nil && state.IsHovered(n) {
-				c = hover.Apply(c)
-			}
-			if focus != nil && state.IsFocused(n) {
-				c = focus.Apply(c)
-			}
-			if focusVisible != nil && state.IsFocusVisible(n) {
-				c = focusVisible.Apply(c)
-			}
-			if active != nil && state.IsActive(n) {
-				c = active.Apply(c)
-			}
+		var ps style.PseudoState
+		if conditional {
+			ps = ResolvePseudoState(n, state)
 		}
-		dis, ok := n.(dom.Disableable)
-		if !ok {
-			dis, ok = outer.(dom.Disableable)
+		if defaultHasPseudo {
+			c = applyPseudo(defaultStyle, c, ps)
 		}
-		if disabled != nil && ok && dis.IsDisabled() {
-			c = disabled.Apply(c)
+		c = s.Apply(c)
+		if rawHasPseudo {
+			c = applyPseudo(s, c, ps)
 		}
 		// Selection rules are range-scoped (ADR-036): they are not part of
 		// the interaction-state applies above. Only Background is honored —

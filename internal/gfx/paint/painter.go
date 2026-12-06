@@ -53,6 +53,18 @@ type Painter struct {
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
+	// DebugXRay overlays translucent margin, padding, and content bounds on
+	// painted boxes for DevTools visual layout inspection.
+	DebugXRay bool
+	// DebugGrid draws a translucent alignment grid across the viewport every
+	// DebugGrid logical pixels when > 0.
+	DebugGrid float32
+	// HighlightTarget isolates a single render object for DevTools box-model
+	// highlighting and full-viewport edge alignment guides.
+	HighlightTarget render.Object
+	highlightBounds geom.Rect
+	highlightStyle  style.Computed
+	highlightFound  bool
 	// Now is the current frame timestamp used by paint-driven animations.
 	Now time.Time
 	// HasActiveAnimation reports whether the last Paint call drew any visible
@@ -80,6 +92,7 @@ type SelectionRect struct {
 
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.HasActiveAnimation = false
+	p.highlightFound = false
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
 	p.Scene.Reset()
@@ -102,6 +115,12 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		}
 	}
 	p.selection = nil
+	if p.DebugGrid > 0 {
+		p.drawGrid(p.DebugGrid)
+	}
+	if p.highlightFound {
+		p.drawHighlight(p.highlightBounds, &p.highlightStyle)
+	}
 	p.pruneAnimations(tree)
 }
 
@@ -280,6 +299,148 @@ func (p *Painter) drawQuad(quad gpu.Quad) {
 	p.Scene.DrawQuad(quad)
 }
 
+func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.Rect) {
+	m := c.Margin
+	if m.Top > 0 || m.Right > 0 || m.Bottom > 0 || m.Left > 0 {
+		marginRect := rect(
+			bounds.Origin.X-m.Left,
+			bounds.Origin.Y-m.Top,
+			bounds.Size.Width+m.Left+m.Right,
+			bounds.Size.Height+m.Top+m.Bottom,
+		)
+		if activeClip.Overlaps(marginRect) {
+			p.drawQuad(gpu.Quad{
+				Bounds:     marginRect,
+				Background: gpu.RGBA8(246, 178, 107, 45),
+			})
+		}
+	}
+	if !activeClip.Overlaps(bounds) {
+		return
+	}
+	bw := c.Border.Widths
+	pad := c.Padding
+	padRect := rect(
+		bounds.Origin.X+bw.Left,
+		bounds.Origin.Y+bw.Top,
+		max(0, bounds.Size.Width-bw.Left-bw.Right),
+		max(0, bounds.Size.Height-bw.Top-bw.Bottom),
+	)
+	if pad.Top > 0 || pad.Right > 0 || pad.Bottom > 0 || pad.Left > 0 {
+		p.drawQuad(gpu.Quad{
+			Bounds:     padRect,
+			Background: gpu.RGBA8(147, 196, 125, 45),
+		})
+	}
+	contentRect := rect(
+		padRect.Origin.X+pad.Left,
+		padRect.Origin.Y+pad.Top,
+		max(0, padRect.Size.Width-pad.Left-pad.Right),
+		max(0, padRect.Size.Height-pad.Top-pad.Bottom),
+	)
+	p.drawQuad(gpu.Quad{
+		Bounds:       contentRect,
+		Background:   gpu.RGBA8(111, 168, 220, 35),
+		BorderWidths: gpu.UniformBorder(1),
+		BorderColor:  gpu.RGBA8(61, 133, 198, 180),
+	})
+}
+
+func (p *Painter) drawGrid(step float32) {
+	step = max(step, 4)
+	vp := p.Scene.Viewport()
+	if vp.Width <= 0 || vp.Height <= 0 {
+		return
+	}
+	scale := p.Scene.ScaleFactor()
+	lineW := float32(1)
+	if scale > 0 {
+		lineW = 1 / scale
+	}
+	minor := gpu.RGBA8(59, 130, 246, 24)
+	major := gpu.RGBA8(59, 130, 246, 56)
+
+	for i := 1; ; i++ {
+		x := float32(i) * step
+		if x >= vp.Width {
+			break
+		}
+		col := minor
+		if i%4 == 0 {
+			col = major
+		}
+		p.drawQuad(gpu.Quad{
+			Bounds:     rect(x, 0, lineW, vp.Height),
+			Background: col,
+		})
+	}
+	for i := 1; ; i++ {
+		y := float32(i) * step
+		if y >= vp.Height {
+			break
+		}
+		col := minor
+		if i%4 == 0 {
+			col = major
+		}
+		p.drawQuad(gpu.Quad{
+			Bounds:     rect(0, y, vp.Width, lineW),
+			Background: col,
+		})
+	}
+}
+
+func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
+	vp := p.Scene.Viewport()
+	scale := p.Scene.ScaleFactor()
+	lineW := float32(1)
+	if scale > 0 {
+		lineW = 1 / scale
+	}
+	guideCol := gpu.RGBA8(14, 165, 233, 130)
+
+	// Full-viewport alignment guides extending from all four border-box edges.
+	p.drawQuad(gpu.Quad{Bounds: rect(bounds.Origin.X, 0, lineW, vp.Height), Background: guideCol})
+	p.drawQuad(gpu.Quad{Bounds: rect(bounds.Origin.X+bounds.Size.Width, 0, lineW, vp.Height), Background: guideCol})
+	p.drawQuad(gpu.Quad{Bounds: rect(0, bounds.Origin.Y, vp.Width, lineW), Background: guideCol})
+	p.drawQuad(gpu.Quad{Bounds: rect(0, bounds.Origin.Y+bounds.Size.Height, vp.Width, lineW), Background: guideCol})
+
+	// Box-model tints (margin, padding, content) + crisp highlight border.
+	m := c.Margin
+	if m.Top > 0 || m.Right > 0 || m.Bottom > 0 || m.Left > 0 {
+		marginRect := rect(
+			bounds.Origin.X-m.Left,
+			bounds.Origin.Y-m.Top,
+			bounds.Size.Width+m.Left+m.Right,
+			bounds.Size.Height+m.Top+m.Bottom,
+		)
+		p.drawQuad(gpu.Quad{Bounds: marginRect, Background: gpu.RGBA8(246, 178, 107, 65)})
+	}
+	bw := c.Border.Widths
+	pad := c.Padding
+	padRect := rect(
+		bounds.Origin.X+bw.Left,
+		bounds.Origin.Y+bw.Top,
+		max(0, bounds.Size.Width-bw.Left-bw.Right),
+		max(0, bounds.Size.Height-bw.Top-bw.Bottom),
+	)
+	if pad.Top > 0 || pad.Right > 0 || pad.Bottom > 0 || pad.Left > 0 {
+		p.drawQuad(gpu.Quad{Bounds: padRect, Background: gpu.RGBA8(147, 196, 125, 65)})
+	}
+	contentRect := rect(
+		padRect.Origin.X+pad.Left,
+		padRect.Origin.Y+pad.Top,
+		max(0, padRect.Size.Width-pad.Left-pad.Right),
+		max(0, padRect.Size.Height-pad.Top-pad.Bottom),
+	)
+	p.drawQuad(gpu.Quad{Bounds: contentRect, Background: gpu.RGBA8(111, 168, 220, 55)})
+	p.drawQuad(gpu.Quad{
+		Bounds:       bounds,
+		BorderWidths: gpu.UniformBorder(1),
+		BorderColor:  gpu.RGBA8(37, 99, 235, 220),
+	})
+}
+
 func color(c style.Color, alpha float32) gpu.Color {
 	v := gpu.RGBA8(c.R, c.G, c.B, c.A)
 	v.A *= alpha
@@ -441,6 +602,14 @@ func (p *Painter) box(
 		if activeClip.Overlaps(outlineBounds) {
 			p.queueOutline(c.Outline, bounds, radii, alpha)
 		}
+	}
+	if p.DebugXRay {
+		p.drawXRay(bounds, c, activeClip)
+	}
+	if p.HighlightTarget != nil && ro == p.HighlightTarget {
+		p.highlightBounds = bounds
+		p.highlightStyle = *c
+		p.highlightFound = true
 	}
 
 	l, t, r, bt := b.Left+c.Padding.Left,
