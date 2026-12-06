@@ -102,7 +102,7 @@ func TestOffscreenScene(t *testing.T) {
 		{"outside clip", 76, 20, [4]byte{20, 40, 60, 255}, 0},
 		{"clip corner", 80, 12, [4]byte{20, 40, 60, 255}, 1},
 		{"inside clip", 90, 20, [4]byte{255, 255, 255, 255}, 0},
-		{"glyph", 20, 90, [4]byte{138, 148, 158, 255}, 1},
+		{"glyph", 20, 90, [4]byte{161, 169, 177, 255}, 1},
 		{"image", 74, 90, [4]byte{190, 120, 60, 255}, 0},
 	} {
 		off := (p.y*width + p.x) * 4

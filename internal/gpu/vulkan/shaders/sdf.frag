@@ -201,10 +201,10 @@ void main() {
 
     case KindGlyph: {
         vec2 uv = atlasUV(texCoord, i.uv, textureSize(glyphs, 0));
-        float glyphAlpha = texture(glyphs, uv).r;
+        float c = clamp(texture(glyphs, uv).r, 0.0, 1.0);
         float luminance = dot(i.color.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float gamma = mix(1.35, 1.0, clamp(luminance, 0.0, 1.0));
-        glyphAlpha = pow(clamp(glyphAlpha, 0.0, 1.0), 1.0 / gamma);
+        float gamma = mix(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
+        float glyphAlpha = pow(c, 1.0 / gamma);
         outputColor = premultiply(i.color) * (clip * glyphAlpha);
         return;
     }

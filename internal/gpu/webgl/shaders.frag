@@ -152,9 +152,10 @@ vec4 fragmentMain() {
     }
 
     case KindGlyph: {
+        float c = clamp(atlasSample(uGlyphs).r, 0.0, 1.0);
         float luminance = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float gamma = mix(1.35, 1.0, clamp(luminance, 0.0, 1.0));
-        float alpha = pow(clamp(atlasSample(uGlyphs).r, 0.0, 1.0), 1.0 / gamma);
+        float gamma = mix(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
+        float alpha = pow(c, 1.0 / gamma);
         return premultiply(color) * (clip * alpha);
     }
 

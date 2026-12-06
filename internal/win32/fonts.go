@@ -124,3 +124,63 @@ func monoFamilyOrder(consoleFont string) []string {
 	}
 	return out
 }
+
+var fallbackFamilies = []string{
+	"Segoe UI Emoji",
+	"Segoe UI Symbol",
+	"Yu Gothic UI",
+	"Microsoft YaHei UI",
+	"Malgun Gothic",
+	"Nirmala UI",
+	"Leelawadee UI",
+	"Segoe UI Historic",
+	"Arial",
+}
+
+// selectFallbackFontFiles resolves one primary font file per requested fallback
+// family in priority order, preferring the regular face over bold/italic variants.
+func selectFallbackFontFiles(entries map[string]string, families []string) []string {
+	if len(entries) == 0 || len(families) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	var result []string
+	for _, family := range families {
+		family = strings.TrimSpace(family)
+		if family == "" {
+			continue
+		}
+		lowerFamily := strings.ToLower(family)
+		var regular, fallback string
+		for _, name := range names {
+			if !matchRegistryFontFamily(name, family) {
+				continue
+			}
+			file := strings.TrimSpace(entries[name])
+			if file == "" {
+				continue
+			}
+			label, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(name)), " (")
+			if label == lowerFamily || label == lowerFamily+" regular" {
+				regular = file
+				break
+			}
+			if fallback == "" {
+				fallback = file
+			}
+		}
+		chosen := regular
+		if chosen == "" {
+			chosen = fallback
+		}
+		if chosen != "" && !slices.Contains(result, chosen) {
+			result = append(result, chosen)
+		}
+	}
+	return result
+}

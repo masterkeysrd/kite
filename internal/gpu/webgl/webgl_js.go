@@ -41,26 +41,51 @@ const (
 	floatType    = 0x1406
 )
 
+var (
+	argTexture2D      any = texture2D
+	argColorBufferBit any = colorBufferBit
+	argRGBA32F        any = rgba32f
+	argRGBA8          any = rgba8
+	argR8             any = r8
+	argRed            any = red
+	argRGBA           any = rgba
+	argUnsignedByte   any = unsignedByte
+	argFloatType      any = floatType
+	argTextureUnit        = [3]any{texture0, texture0 + 1, texture0 + 2}
+)
+
 type pageKey struct {
 	format gpu.TextureFormat
 	page   uint16
 }
 
 type Driver struct {
-	canvas      js.Value
-	gl          js.Value
-	program     js.Value
-	vao         js.Value
-	instances   js.Value
-	viewport    js.Value
-	backingSize js.Value
-	scale       js.Value
-	base        js.Value
-	scratch     js.Value
-	scratchSize int
-	maxRows     int
-	pages       map[pageKey]js.Value
-	batcher     Batcher
+	canvas        js.Value
+	gl            js.Value
+	program       js.Value
+	vao           js.Value
+	instances     js.Value
+	viewport      js.Value
+	backingSize   js.Value
+	backingW      int
+	backingH      int
+	lastViewportW float32
+	lastViewportH float32
+	lastBackingW  int
+	lastBackingH  int
+	lastScale     float32
+	lastClear     gpu.Color
+	hasClear      bool
+	activeUnit    int
+	boundTex      [3]js.Value
+	scale         js.Value
+	base          js.Value
+	scratch       js.Value
+	scratchFloats js.Value
+	scratchSize   int
+	maxRows       int
+	pages         map[pageKey]js.Value
+	batcher       Batcher
 }
 
 var _ gpu.Driver = (*Driver)(nil)
@@ -124,6 +149,7 @@ func NewCanvasDriver(canvas js.Value) (*Driver, error) {
 		backingSize: uniform("uBackingSize"),
 		scale:       uniform("uScale"),
 		base:        uniform("uBaseInstance"),
+		activeUnit:  -1,
 		maxRows:     gl.Call("getParameter", maxTextureSize).Int(),
 		pages:       make(map[pageKey]js.Value),
 	}
@@ -143,15 +169,28 @@ func NewCanvasDriver(canvas js.Value) (*Driver, error) {
 	return d, nil
 }
 
+func (d *Driver) bindTexture(unit int, texture js.Value) {
+	if d.activeUnit == unit && d.boundTex[unit].Equal(texture) {
+		return
+	}
+	if d.activeUnit != unit {
+		d.gl.Call("activeTexture", argTextureUnit[unit])
+		d.activeUnit = unit
+	}
+	if !d.boundTex[unit].Equal(texture) {
+		d.gl.Call("bindTexture", argTexture2D, texture)
+		d.boundTex[unit] = texture
+	}
+}
+
 func (d *Driver) newTexture(unit, filter int) js.Value {
 	gl := d.gl
 	texture := gl.Call("createTexture")
-	gl.Call("activeTexture", texture0+unit)
-	gl.Call("bindTexture", texture2D, texture)
-	gl.Call("texParameteri", texture2D, textureMinFilter, filter)
-	gl.Call("texParameteri", texture2D, textureMagFilter, filter)
-	gl.Call("texParameteri", texture2D, textureWrapS, clampEdge)
-	gl.Call("texParameteri", texture2D, textureWrapT, clampEdge)
+	d.bindTexture(unit, texture)
+	gl.Call("texParameteri", argTexture2D, textureMinFilter, filter)
+	gl.Call("texParameteri", argTexture2D, textureMagFilter, filter)
+	gl.Call("texParameteri", argTexture2D, textureWrapS, clampEdge)
+	gl.Call("texParameteri", argTexture2D, textureWrapT, clampEdge)
 	return texture
 }
 
@@ -165,14 +204,18 @@ func (d *Driver) Resize(widthPx, heightPx int, _ float32) error {
 	if d.canvas.Get("height").Int() != heightPx {
 		d.canvas.Set("height", heightPx)
 	}
+	d.backingW = widthPx
+	d.backingH = heightPx
 	d.gl.Call("viewport", 0, 0, widthPx, heightPx)
 	return nil
 }
 
 func (d *Driver) copyBytes(data []byte) js.Value {
 	if len(data) > d.scratchSize {
-		d.scratch = js.Global().Get("Uint8Array").New(len(data))
-		d.scratchSize = len(data)
+		size := (len(data) + 3) &^ 3
+		d.scratch = js.Global().Get("Uint8Array").New(size)
+		d.scratchFloats = js.Global().Get("Float32Array").New(d.scratch.Get("buffer"))
+		d.scratchSize = size
 	}
 	js.CopyBytesToJS(d.scratch, data)
 	return d.scratch
@@ -183,9 +226,9 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 		return errClosed
 	}
 	for _, u := range uploads {
-		internal, format, unit := r8, red, 1
+		internal, format, unit := argR8, argRed, 1
 		if u.Format == gpu.FormatRGBA8 {
-			internal, format, unit = rgba8, rgba, 2
+			internal, format, unit = argRGBA8, argRGBA, 2
 		}
 		bytesPerPixel := u.Format.BytesPerPixel()
 		expectedBytes := int(u.Width) * int(u.Height) * bytesPerPixel
@@ -198,15 +241,14 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 		texture, exists := d.pages[key]
 		if !exists {
 			d.pages[key] = d.newTexture(unit, linear)
-			d.gl.Call("texImage2D", texture2D, 0, internal,
-				u.PageWidth, u.PageHeight, 0, format, unsignedByte, js.Null(),
+			d.gl.Call("texImage2D", argTexture2D, 0, internal,
+				u.PageWidth, u.PageHeight, 0, format, argUnsignedByte, js.Null(),
 			)
 		} else {
-			d.gl.Call("activeTexture", texture0+unit)
-			d.gl.Call("bindTexture", texture2D, texture)
+			d.bindTexture(unit, texture)
 		}
-		d.gl.Call("texSubImage2D", texture2D, 0, u.X, u.Y,
-			u.Width, u.Height, format, unsignedByte, d.copyBytes(u.Pixels),
+		d.gl.Call("texSubImage2D", argTexture2D, 0, u.X, u.Y,
+			u.Width, u.Height, format, argUnsignedByte, d.copyBytes(u.Pixels),
 		)
 	}
 	return nil
@@ -217,13 +259,35 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		return errClosed
 	}
 	gl := d.gl
-	clear := scene.ClearColor().Premultiplied()
-	gl.Call("clearColor", clear.R, clear.G, clear.B, clear.A)
-	gl.Call("clear", colorBufferBit)
+	clearColor := scene.ClearColor()
+	if !d.hasClear || clearColor != d.lastClear {
+		c := clearColor.Premultiplied()
+		gl.Call("clearColor", c.R, c.G, c.B, c.A)
+		d.lastClear = clearColor
+		d.hasClear = true
+	}
+	gl.Call("clear", argColorBufferBit)
 	viewport := scene.Viewport()
-	gl.Call("uniform2f", d.viewport, viewport.Width, viewport.Height)
-	gl.Call("uniform2f", d.backingSize, gl.Get("drawingBufferWidth"), gl.Get("drawingBufferHeight"))
-	gl.Call("uniform1f", d.scale, scene.ScaleFactor())
+	if viewport.Width != d.lastViewportW || viewport.Height != d.lastViewportH {
+		gl.Call("uniform2f", d.viewport, viewport.Width, viewport.Height)
+		d.lastViewportW = viewport.Width
+		d.lastViewportH = viewport.Height
+	}
+	backingW, backingH := d.backingW, d.backingH
+	if backingW <= 0 || backingH <= 0 {
+		backingW = gl.Get("drawingBufferWidth").Int()
+		backingH = gl.Get("drawingBufferHeight").Int()
+	}
+	if backingW != d.lastBackingW || backingH != d.lastBackingH {
+		gl.Call("uniform2f", d.backingSize, backingW, backingH)
+		d.lastBackingW = backingW
+		d.lastBackingH = backingH
+	}
+	scale := scene.ScaleFactor()
+	if scale != d.lastScale {
+		gl.Call("uniform1f", d.scale, scale)
+		d.lastScale = scale
+	}
 	batches := d.batcher.Build(scene)
 	instances := d.batcher.Instances
 	batchIndex := 0
@@ -232,11 +296,13 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		chunk := instances[start:end]
 		byteCount := len(chunk) * int(unsafe.Sizeof(Instance{}))
 		bytes := unsafe.Slice((*byte)(unsafe.Pointer(&chunk[0])), byteCount)
-		buffer := d.copyBytes(bytes).Get("buffer")
-		floats := js.Global().Get("Float32Array").New(buffer, 0, len(bytes)/4)
-		gl.Call("activeTexture", texture0)
-		gl.Call("bindTexture", texture2D, d.instances)
-		gl.Call("texImage2D", texture2D, 0, rgba32f, 11, len(chunk), 0, rgba, floatType, floats)
+		d.copyBytes(bytes)
+		floats := d.scratchFloats
+		if len(bytes) < d.scratchSize {
+			floats = d.scratchFloats.Call("subarray", 0, len(bytes)/4)
+		}
+		d.bindTexture(0, d.instances)
+		gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, 11, len(chunk), 0, argRGBA, argFloatType, floats)
 		for batchIndex < len(batches) {
 			batch := batches[batchIndex]
 			if batch.First >= end {
@@ -251,8 +317,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 				if batch.Format == gpu.FormatRGBA8 {
 					unit = 2
 				}
-				gl.Call("activeTexture", texture0+unit)
-				gl.Call("bindTexture", texture2D, texture)
+				d.bindTexture(unit, texture)
 			}
 			first := max(start, batch.First)
 			last := batch.First + batch.Count

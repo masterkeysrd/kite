@@ -59,8 +59,9 @@ A cancelled context or `app.Close()` ends `Run` without an error. To drive the e
 
 A `FontRegistry` resolves a font family, weight, and italic flag to a face. The registry you get depends on how the app starts:
 
-- `gfx.Window` uses `gfx.NewSystemFontRegistry()`, which prefers the operating system's sans-serif and monospace fonts and loads font files on demand.
+- `gfx.Window` uses `gfx.NewSystemFontRegistry()`, which prefers the operating system's sans-serif and monospace fonts, discovers OS fallback fonts (CJK, RTL, symbols, and color emoji via `sbix`/`CBDT`/`COLR`) lazily on demand, and loads font files only when a rune needs them.
 - `gfx.Headless`, `gfx.Custom` and `gfxtest.New` use `gfx.NewFontRegistry()`, which holds only the embedded Go sans-serif and monospace fonts. Tests then render identically on every machine.
+- Run `go run ./examples/gfx/text` to inspect multi-script fallback, inline color emoji, weights, and live IME candidate positioning across macOS (`NSTextInputClient`), Windows (`IMM32`), and Linux Wayland (`zwp_text_input_v3`).
 
 Register your own faces and pass the registry as an engine option:
 

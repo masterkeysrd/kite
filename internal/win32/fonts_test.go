@@ -73,3 +73,35 @@ func TestSelectFontFilesWin11AndWin10(t *testing.T) {
 		t.Fatalf("Win10 mono = %v, want %v", got, want)
 	}
 }
+
+func TestSelectFallbackFontFiles(t *testing.T) {
+	entries := map[string]string{
+		"Segoe UI (TrueType)":                "segoeui.ttf",
+		"Segoe UI Emoji (TrueType)":          "seguiemj.ttf",
+		"Segoe UI Symbol (TrueType)":         "seguisym.ttf",
+		"Yu Gothic UI Regular (TrueType)":    "YuGothR.ttc",
+		"Yu Gothic UI Bold (TrueType)":       "YuGothB.ttc",
+		"Microsoft YaHei UI (TrueType)":      "msyh.ttc",
+		"Microsoft YaHei UI Bold (TrueType)": "msyhbd.ttc",
+		"Malgun Gothic (TrueType)":           "malgun.ttf",
+		"Malgun Gothic Bold (TrueType)":      "malgunbd.ttf",
+		"Nirmala UI (TrueType)":              "Nirmala.ttf",
+		"Segoe UI Historic (TrueType)":       "seguihis.ttf",
+		"Arial (TrueType)":                   "arial.ttf",
+		"Arial Bold (TrueType)":              "arialbd.ttf",
+	}
+	got := selectFallbackFontFiles(entries, fallbackFamilies)
+	want := []string{
+		"seguiemj.ttf",
+		"seguisym.ttf",
+		"YuGothR.ttc",
+		"msyh.ttc",
+		"malgun.ttf",
+		"Nirmala.ttf",
+		"seguihis.ttf",
+		"arial.ttf",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("selectFallbackFontFiles = %v, want %v", got, want)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -21,9 +22,16 @@ import (
 
 type FontID uint32
 
+type fontOrigin struct {
+	path      string
+	faceIndex int
+	data      []byte // set only for in-memory/embedded fonts; nil for path-backed system fonts!
+}
+
 type fontSource struct {
 	font      *font.Font
 	loadHints func() *hintedFont
+	origin    fontOrigin
 }
 
 func (source fontSource) hintedFont() *hintedFont {
@@ -33,12 +41,12 @@ func (source fontSource) hintedFont() *hintedFont {
 	return source.loadHints()
 }
 
-func readFontSource(loader *ot.Loader, data []byte) (fontSource, error) {
+func readFontSource(loader *ot.Loader, data []byte, origin fontOrigin) (fontSource, error) {
 	parsed, err := font.NewFont(loader)
 	if err != nil {
 		return fontSource{}, err
 	}
-	return fontSource{font: parsed, loadHints: hintSource(loader, data)}, nil
+	return fontSource{font: parsed, loadHints: hintSource(loader, data), origin: origin}, nil
 }
 
 func readSingleFont(data []byte) (fontSource, error) {
@@ -46,28 +54,46 @@ func readSingleFont(data []byte) (fontSource, error) {
 	if err != nil {
 		return fontSource{}, err
 	}
-	return readFontSource(loader, data)
+	return readFontSource(loader, data, fontOrigin{data: data})
 }
 
 type fontRecord struct {
 	fontSource
-	id         FontID
-	weight     style.FontWeight
-	italic     bool
-	weights    map[style.FontWeight]*fontRecord
-	rasterMu   sync.Mutex
-	rasterFace *font.Face
-	rasterSize float32
+	id          FontID
+	weight      style.FontWeight
+	italic      bool
+	isColor     bool
+	weights     map[style.FontWeight]*fontRecord
+	rasterMu    sync.Mutex
+	rasterFace  *font.Face
+	rasterSize  float32
+	native      nativeFace
+	nativeTried bool
+}
+
+func (record *fontRecord) ensureNativeFace() nativeFace {
+	if !record.nativeTried {
+		record.nativeTried = true
+		if nf := openNativeFace(record.origin, record.weight, record.italic, record.isColor); nf != nil {
+			record.native = nf
+			runtime.AddCleanup(record, func(f nativeFace) {
+				f.Close()
+			}, nf)
+		}
+	}
+	return record.native
 }
 
 type FontRegistry struct {
-	version  atomic.Uint64
-	mu       sync.RWMutex
-	pending  map[string][]string
-	families map[string][]*fontRecord
-	builtins map[string][]*fontRecord
-	aliases  map[string]string
-	records  []*fontRecord
+	version         atomic.Uint64
+	mu              sync.RWMutex
+	pending         map[string][]string
+	pendingFallback []string
+	fallbacks       []*fontRecord
+	families        map[string][]*fontRecord
+	builtins        map[string][]*fontRecord
+	aliases         map[string]string
+	records         []*fontRecord
 }
 
 func RegistryVersion(r *FontRegistry) uint64 {
@@ -122,6 +148,7 @@ func NewSystemFontRegistry() *FontRegistry {
 	registry := NewFontRegistry()
 	sans, mono := systemFontPaths()
 	registry.pending = map[string][]string{"sans-serif": sans, "monospace": mono}
+	registry.pendingFallback = systemFallbackFontPaths()
 	return registry
 }
 
@@ -150,37 +177,146 @@ func (r *FontRegistry) RegisterTTF(family string, weight style.FontWeight, itali
 	return record.id, nil
 }
 
-func hasOutline(face *font.Face) bool {
+func isColorFont(face *font.Face) bool {
+	if face.COLR != nil && len(face.CPAL) > 0 {
+		return true
+	}
+	if len(face.BitmapSizes()) == 0 {
+		return false
+	}
 	for chars := face.Cmap.Iter(); chars.Next(); {
 		_, glyph := chars.Char()
-		outline, ok := face.GlyphData(glyph).(font.GlyphOutline)
-		if ok && len(outline.Segments) > 0 {
+		bmp, ok := face.GlyphDataBitmap(glyph)
+		if !ok {
+			continue
+		}
+		switch bmp.Format {
+		case font.PNG, font.JPG, font.TIFF:
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func hasRasterizableGlyphs(face *font.Face) bool {
+	if face.COLR != nil && len(face.CPAL) > 0 {
+		return true
+	}
+	if len(face.BitmapSizes()) > 0 {
+		return true
+	}
+	for chars := face.Cmap.Iter(); chars.Next(); {
+		_, glyph := chars.Char()
+		switch data := face.GlyphData(glyph).(type) {
+		case font.GlyphOutline:
+			if len(data.Segments) > 0 {
+				return true
+			}
+		case font.GlyphBitmap:
+			if len(data.Data) > 0 && data.Width > 0 && data.Height > 0 {
+				return true
+			}
+		case font.GlyphColor:
 			return true
 		}
 	}
 	return false
 }
 
-func readCollection(data []byte) ([]fontSource, error) {
+func readCollection(data []byte, path string) ([]fontSource, error) {
 	loaders, err := ot.NewLoaders(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	var sources []fontSource
-	for _, loader := range loaders {
-		source, err := readFontSource(loader, data)
+	for i, loader := range loaders {
+		origin := fontOrigin{faceIndex: i, path: path}
+		if path == "" {
+			origin.data = data
+		}
+		source, err := readFontSource(loader, data, origin)
 		if err != nil {
 			return nil, err
 		}
-		if hasOutline(font.NewFace(source.font)) {
+		if hasRasterizableGlyphs(font.NewFace(source.font)) {
 			sources = append(sources, source)
 		}
 	}
 	if len(sources) == 0 {
-		return nil, errors.New("font has no rasterizable outlines")
+		return nil, errors.New("font has no rasterizable glyphs")
 	}
 
 	return sources, nil
+}
+
+func orderFallbackSources(sources []fontSource) {
+	if len(sources) <= 1 {
+		return
+	}
+	score := func(source fontSource) int {
+		aspect := source.font.Describe().Aspect
+		weight := int(aspect.Weight)
+		if weight == 0 {
+			weight = int(style.FontWeightNormal)
+		}
+		dist := weightDistance(int(style.FontWeightNormal), weight)
+		if aspect.Style == font.StyleItalic {
+			dist += 1 << 16
+		}
+		return dist
+	}
+	slices.SortStableFunc(sources, func(a, b fontSource) int {
+		return score(a) - score(b)
+	})
+}
+
+func (r *FontRegistry) RegisterFallbackTTF(ttf []byte) (FontID, error) {
+	source, err := readSingleFont(bytes.Clone(ttf))
+	if err != nil {
+		return 0, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	record := r.addSource(source)
+	r.fallbacks = append(r.fallbacks, record)
+	r.version.Add(1)
+	return record.id, nil
+}
+
+func (r *FontRegistry) RegisterFallbackTTC(data []byte) ([]FontID, error) {
+	sources, err := readCollection(bytes.Clone(data), "")
+	if err != nil {
+		return nil, err
+	}
+	orderFallbackSources(sources)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ids := make([]FontID, 0, len(sources))
+	for _, source := range sources {
+		record := r.addSource(source)
+		r.fallbacks = append(r.fallbacks, record)
+		ids = append(ids, record.id)
+	}
+	r.version.Add(1)
+	return ids, nil
+}
+
+func (r *FontRegistry) AddFallbackPaths(paths ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	added := false
+	for _, path := range paths {
+		if path == "" || slices.Contains(r.pendingFallback, path) {
+			continue
+		}
+		r.pendingFallback = append(r.pendingFallback, path)
+		added = true
+	}
+	if added {
+		r.version.Add(1)
+	}
 }
 
 func (r *FontRegistry) addSource(source fontSource) *fontRecord {
@@ -189,7 +325,7 @@ func (r *FontRegistry) addSource(source fontSource) *fontRecord {
 }
 
 func (r *FontRegistry) RegisterTTC(family string, data []byte) ([]FontID, error) {
-	sources, err := readCollection(bytes.Clone(data))
+	sources, err := readCollection(bytes.Clone(data), "")
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +360,7 @@ func (r *FontRegistry) addFace(source fontSource, weight style.FontWeight, itali
 		id:         FontID(len(r.records) + 1),
 		weight:     weight,
 		italic:     italic,
+		isColor:    isColorFont(face),
 		fontSource: source,
 	}
 	face.SetVariations([]font.Variation{{Tag: weightTag, Value: 1}})
@@ -309,7 +446,7 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 		if err != nil {
 			continue
 		}
-		sources, err := readCollection(data)
+		sources, err := readCollection(data, path)
 		if err != nil {
 			continue
 		}
@@ -341,10 +478,80 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 		fontSource: best.fontSource,
 		weight:     weight,
 		italic:     best.italic,
+		isColor:    best.isColor,
 	}
 	best.weights[weight] = instance
 	r.records = append(r.records, instance)
 	return instance
+}
+
+func matchFallbackRecord(records []*fontRecord, ch rune, colorOnly bool) *fontRecord {
+	for _, rec := range records {
+		if colorOnly && !rec.isColor {
+			continue
+		}
+		if _, ok := rec.font.NominalGlyph(ch); ok {
+			return rec
+		}
+	}
+	return nil
+}
+
+func (r *FontRegistry) resolveFallback(ch rune, primary *fontRecord, preferColor bool) *fontRecord {
+	r.mu.RLock()
+	if rec := matchFallbackRecord(r.fallbacks, ch, preferColor); rec != nil {
+		r.mu.RUnlock()
+		return rec
+	}
+	if len(r.pendingFallback) == 0 {
+		if preferColor {
+			if _, ok := primary.font.NominalGlyph(ch); ok {
+				r.mu.RUnlock()
+				return primary
+			}
+			rec := matchFallbackRecord(r.fallbacks, ch, false)
+			r.mu.RUnlock()
+			return rec
+		}
+		r.mu.RUnlock()
+		return nil
+	}
+	r.mu.RUnlock()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if rec := matchFallbackRecord(r.fallbacks, ch, preferColor); rec != nil {
+		return rec
+	}
+	for len(r.pendingFallback) > 0 {
+		path := r.pendingFallback[0]
+		r.pendingFallback = r.pendingFallback[1:]
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		sources, err := readCollection(data, path)
+		if err != nil {
+			continue
+		}
+		orderFallbackSources(sources)
+		batch := make([]*fontRecord, 0, len(sources))
+		for _, source := range sources {
+			rec := r.addSource(source)
+			r.fallbacks = append(r.fallbacks, rec)
+			batch = append(batch, rec)
+		}
+		if rec := matchFallbackRecord(batch, ch, preferColor); rec != nil {
+			return rec
+		}
+	}
+	if preferColor {
+		if _, ok := primary.font.NominalGlyph(ch); ok {
+			return primary
+		}
+		return matchFallbackRecord(r.fallbacks, ch, false)
+	}
+	return nil
 }
 
 func (r *FontRegistry) ResolveFace(family string, weight style.FontWeight, italic bool) (FontID, *font.Face) {

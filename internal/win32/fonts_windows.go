@@ -1,6 +1,7 @@
 package win32
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
@@ -67,19 +68,19 @@ func consoleFontName() string {
 	return strings.TrimPrefix(name, "*")
 }
 
-func SystemFontPaths() (sansPaths, monoPaths []string) {
+func readRegistryFontEntries() map[string]string {
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts`, registry.QUERY_VALUE)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	defer key.Close()
 	names, err := key.ReadValueNames(-1)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	directory, err := windows.GetWindowsDirectory()
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	entries := make(map[string]string, len(names))
 	for _, name := range names {
@@ -92,6 +93,29 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 		}
 		entries[name] = file
 	}
+	return entries
+}
+
+func SystemFontPaths() (sansPaths, monoPaths []string) {
+	entries := readRegistryFontEntries()
+	if len(entries) == 0 {
+		return nil, nil
+	}
 	return selectFontFiles(entries, sansFamilyOrder(messageFontName())),
 		selectFontFiles(entries, monoFamilyOrder(consoleFontName()))
+}
+
+func FallbackFontPaths() []string {
+	entries := readRegistryFontEntries()
+	if len(entries) == 0 {
+		return nil
+	}
+	candidates := selectFallbackFontFiles(entries, fallbackFamilies)
+	var existing []string
+	for _, path := range candidates {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			existing = append(existing, path)
+		}
+	}
+	return existing
 }

@@ -256,3 +256,102 @@ func TestGlyphTexelAlignment(t *testing.T) {
 		})
 	}
 }
+
+func noopCanvas() js.Value {
+	return js.Global().Get("Function").New(`
+		const dummy = {};
+		const noop = () => dummy;
+		const getParam = () => 4;
+		const getUniform = (_, name) => name;
+		const context = new Proxy({}, {
+			get(target, name) {
+				if (name === 'drawingBufferWidth') return canvas.width;
+				if (name === 'drawingBufferHeight') return canvas.height;
+				if (name === 'getParameter') return getParam;
+				if (name === 'getUniformLocation') return getUniform;
+				return noop;
+			}
+		});
+		const canvas = {
+			width: 0,
+			height: 0,
+			getContext: () => context
+		};
+		return canvas;
+	`).Invoke()
+}
+
+func BenchmarkDriverRender(b *testing.B) {
+	canvas := noopCanvas()
+	driver, err := NewCanvasDriver(canvas)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer driver.Close()
+
+	if err := driver.Resize(800, 600, 1); err != nil {
+		b.Fatal(err)
+	}
+	for _, page := range []pageKey{
+		{format: gpu.FormatR8, page: 2},
+		{format: gpu.FormatR8, page: 3},
+		{format: gpu.FormatRGBA8, page: 3},
+	} {
+		upload := gpu.AtlasUpload{
+			Format:     page.format,
+			Page:       page.page,
+			PageWidth:  64,
+			PageHeight: 64,
+			Width:      4,
+			Height:     4,
+			Pixels:     make([]byte, 16*page.format.BytesPerPixel()),
+		}
+		if err := driver.UploadAtlas([]gpu.AtlasUpload{upload}); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	scene := mixedScene()
+	scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
+	if err := driver.Render(scene); err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := driver.Render(scene); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkDriverUploadAtlas(b *testing.B) {
+	canvas := noopCanvas()
+	driver, err := NewCanvasDriver(canvas)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer driver.Close()
+
+	uploads := []gpu.AtlasUpload{{
+		Format:     gpu.FormatR8,
+		Page:       0,
+		PageWidth:  256,
+		PageHeight: 256,
+		X:          8,
+		Y:          8,
+		Width:      16,
+		Height:     16,
+		Pixels:     make([]byte, 16*16),
+	}}
+	if err := driver.UploadAtlas(uploads); err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := driver.UploadAtlas(uploads); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

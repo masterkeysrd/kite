@@ -93,3 +93,22 @@ func TestDesktopLaunchers(t *testing.T) {
 		})
 	}
 }
+
+func TestFallbackFontPaths(t *testing.T) {
+	paths := FallbackFontPaths()
+	if runtime.GOOS != "linux" {
+		if len(paths) != 0 {
+			t.Fatalf("expected no Linux fallback paths on %s, got %v", runtime.GOOS, paths)
+		}
+		return
+	}
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			t.Fatalf("fallback font path %q is not absolute", p)
+		}
+		info, err := os.Stat(p)
+		if err != nil || info.IsDir() {
+			t.Fatalf("fallback font path %q is not an existing file: %v", p, err)
+		}
+	}
+}

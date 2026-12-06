@@ -44,6 +44,7 @@ type shapeKey struct {
 	id         FontID
 	size       fixed.Int26_6
 	lineHeight layout.Unit
+	version    uint64
 }
 
 type cachedShape struct {
@@ -58,6 +59,8 @@ type Shaper struct {
 	segmenter shaping.Segmenter
 	faceSizes map[FontID]float32
 	faces     map[FontID]*font.Face
+	faceIDs   map[*font.Face]FontID
+	fontmap   fallbackFontmap
 	cache     map[shapeKey]cachedShape
 	keys      [256]shapeKey
 	next      int
@@ -75,6 +78,7 @@ func NewShaper(reg *FontRegistry) *Shaper {
 		hb:        make(map[FontID]*shaping.HarfbuzzShaper),
 		faceSizes: make(map[FontID]float32),
 		faces:     make(map[FontID]*font.Face),
+		faceIDs:   make(map[*font.Face]FontID),
 		cache:     make(map[shapeKey]cachedShape),
 	}
 }
@@ -142,20 +146,15 @@ func (s *Shaper) shape(text string, c *style.Computed) cachedShape {
 		record.id,
 		fixed.Int26_6(gfx.PxToUnit(size)),
 		gfx.PxToUnit(c.LineHeight),
+		RegistryVersion(s.registry),
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if result, ok := s.cache[key]; ok {
 		return result
 	}
-	face := s.faces[record.id]
-	if face == nil || s.faceSizes[record.id] != size {
-		face = record.newFace(size)
-		s.faceSizes[record.id] = size
-		s.hb[record.id] = new(shaping.HarfbuzzShaper)
-		s.faces[record.id] = face
-	}
-	result := s.shapeText(key, face)
+	face := s.faceForRecord(record, size)
+	result := s.shapeText(key, record, face, size)
 	delete(s.cache, s.keys[s.next])
 	s.keys[s.next] = key
 	s.next = (s.next + 1) % len(s.keys)
@@ -163,17 +162,99 @@ func (s *Shaper) shape(text string, c *style.Computed) cachedShape {
 	return result
 }
 
-type singleFace struct {
-	face *font.Face
+func (s *Shaper) faceForRecord(record *fontRecord, size float32) *font.Face {
+	face := s.faces[record.id]
+	if face == nil || s.faceSizes[record.id] != size {
+		if face != nil {
+			delete(s.faceIDs, face)
+		}
+		face = record.newFace(size)
+		s.faceSizes[record.id] = size
+		s.hb[record.id] = new(shaping.HarfbuzzShaper)
+		s.faces[record.id] = face
+		s.faceIDs[face] = record.id
+	}
+	return face
 }
 
-var _ shaping.Fontmap = singleFace{}
-
-func (f singleFace) ResolveFace(rune) *font.Face {
-	return f.face
+func (s *Shaper) faceID(face *font.Face, fallback FontID) FontID {
+	if id := s.faceIDs[face]; id != 0 {
+		return id
+	}
+	return fallback
 }
 
-func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
+type fallbackFontmap struct {
+	shaper      *Shaper
+	primary     *fontRecord
+	primaryFace *font.Face
+	size        float32
+}
+
+var _ shaping.Fontmap = (*fallbackFontmap)(nil)
+
+func (m *fallbackFontmap) ResolveFace(r rune) *font.Face {
+	preferColor := r >= 0x2000 && !m.primary.isColor && prefersColorEmoji(r)
+	if !preferColor {
+		if _, ok := m.primaryFace.NominalGlyph(r); ok {
+			return m.primaryFace
+		}
+	}
+	if rec := m.shaper.registry.resolveFallback(r, m.primary, preferColor); rec != nil && rec != m.primary {
+		return m.shaper.faceForRecord(rec, m.size)
+	}
+	return m.primaryFace
+}
+
+func prefersColorEmoji(r rune) bool {
+	if r >= 0x1F300 && r <= 0x1FAFF {
+		return true
+	}
+	if r >= 0x1F000 && r <= 0x1F2FF {
+		switch {
+		case r == 0x1F004 || r == 0x1F0CF || r == 0x1F18E:
+			return true
+		case r >= 0x1F191 && r <= 0x1F19A:
+			return true
+		case r >= 0x1F1E6 && r <= 0x1F1FF:
+			return true
+		case r == 0x1F201 || r == 0x1F21A || r == 0x1F22F:
+			return true
+		case r >= 0x1F232 && r <= 0x1F236:
+			return true
+		case r >= 0x1F238 && r <= 0x1F23A:
+			return true
+		case r == 0x1F250 || r == 0x1F251:
+			return true
+		}
+		return false
+	}
+	switch {
+	case r == 0x231A || r == 0x231B || r == 0x23F0 || r == 0x23F3:
+		return true
+	case r >= 0x23E9 && r <= 0x23EC:
+		return true
+	case r == 0x25FD || r == 0x25FE:
+		return true
+	case r == 0x2614 || r == 0x2615 || (r >= 0x2648 && r <= 0x2653):
+		return true
+	case r == 0x267F || r == 0x2693 || r == 0x26A1 || r == 0x26AA || r == 0x26AB:
+		return true
+	case r == 0x26BD || r == 0x26BE || r == 0x26C4 || r == 0x26C5 || r == 0x26CE:
+		return true
+	case r == 0x26D4 || r == 0x26EA || r == 0x26F2 || r == 0x26F3 || r == 0x26F5 || r == 0x26FA || r == 0x26FD:
+		return true
+	case r == 0x2705 || r == 0x270A || r == 0x270B || r == 0x2728 || r == 0x274C || r == 0x274E:
+		return true
+	case (r >= 0x2753 && r <= 0x2755) || r == 0x2757 || (r >= 0x2795 && r <= 0x2797):
+		return true
+	case r == 0x27B0 || r == 0x27BF || r == 0x2B1B || r == 0x2B1C || r == 0x2B50 || r == 0x2B55:
+		return true
+	}
+	return false
+}
+
+func (s *Shaper) shapeText(key shapeKey, record *fontRecord, face *font.Face, size float32) cachedShape {
 	var result cachedShape
 	extents, _ := face.FontHExtents()
 	scale := float64(key.size) / float64(face.Upem())
@@ -202,7 +283,7 @@ func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
 			i += n
 			continue
 		}
-		s.shapeParagraph(key.text[start:i], key, face, y, &result)
+		s.shapeParagraph(key.text[start:i], key, record, face, size, y, &result)
 		if r == '\r' && i+n < len(key.text) && key.text[i+n] == '\n' {
 			n++
 		}
@@ -214,7 +295,7 @@ func (s *Shaper) shapeText(key shapeKey, face *font.Face) cachedShape {
 		start = i
 		y += result.line.LineHeightPx
 	}
-	s.shapeParagraph(key.text[start:], key, face, y, &result)
+	s.shapeParagraph(key.text[start:], key, record, face, size, y, &result)
 	if start == 0 {
 		run.TextShape = result.line
 	}
@@ -263,7 +344,9 @@ func paragraphDirection(text []rune) di.Direction {
 func (s *Shaper) shapeParagraph(
 	text string,
 	key shapeKey,
+	record *fontRecord,
 	face *font.Face,
+	size float32,
 	y float32,
 	result *cachedShape,
 ) {
@@ -288,8 +371,20 @@ func (s *Shaper) shapeParagraph(
 	advances := make([]layout.Unit, len(runes))
 	starts := make([]bool, len(runes))
 	starts[0] = true
-	for _, part := range s.segmenter.Split(input, singleFace{face}) {
-		out := s.hb[key.id].Shape(part)
+	s.fontmap = fallbackFontmap{
+		shaper:      s,
+		primary:     record,
+		primaryFace: face,
+		size:        size,
+	}
+	for _, part := range splitFallbackSpaces(s.segmenter.Split(input, &s.fontmap), face) {
+		partID := s.faceID(part.Face, key.id)
+		hb := s.hb[partID]
+		if hb == nil {
+			hb = new(shaping.HarfbuzzShaper)
+			s.hb[partID] = hb
+		}
+		out := hb.Shape(part)
 		applyFractionalSize(&out, key.size)
 		outputs = append(outputs, out)
 		for _, g := range out.Glyphs {
@@ -336,12 +431,13 @@ func (s *Shaper) shapeParagraph(
 			return int(a.VisualIndex - b.VisualIndex)
 		})
 		for _, out := range line {
+			outID := s.faceID(out.Face, key.id)
 			for _, g := range out.Glyphs {
 				if g.GlyphID <= math.MaxUint16 {
 					result.line.Glyphs = append(
 						result.line.Glyphs,
 						PositionedGlyph{
-							FontID:  key.id,
+							FontID:  outID,
 							GlyphID: uint16(g.GlyphID),
 							X:       float32(x+g.XOffset) / 64,
 							Y:       y - float32(g.YOffset)/64,
@@ -353,4 +449,49 @@ func (s *Shaper) shapeParagraph(
 			}
 		}
 	}
+}
+
+func splitFallbackSpaces(parts []shaping.Input, primaryFace *font.Face) []shaping.Input {
+	if len(parts) == 0 || primaryFace == nil {
+		return parts
+	}
+	hasFallbackSpace := false
+	for i := range parts {
+		p := &parts[i]
+		if p.Face != primaryFace && slices.Contains(p.Text[p.RunStart:p.RunEnd], ' ') {
+			hasFallbackSpace = true
+			break
+		}
+	}
+	if !hasFallbackSpace {
+		return parts
+	}
+	if _, ok := primaryFace.NominalGlyph(' '); !ok {
+		return parts
+	}
+	out := make([]shaping.Input, 0, len(parts)+2)
+	for _, part := range parts {
+		if part.Face == primaryFace || part.RunStart >= part.RunEnd {
+			out = append(out, part)
+			continue
+		}
+		runes := part.Text
+		pos := part.RunStart
+		for pos < part.RunEnd {
+			isSpace := runes[pos] == ' '
+			end := pos + 1
+			for end < part.RunEnd && (runes[end] == ' ') == isSpace {
+				end++
+			}
+			sub := part
+			sub.RunStart = pos
+			sub.RunEnd = end
+			if isSpace {
+				sub.Face = primaryFace
+			}
+			out = append(out, sub)
+			pos = end
+		}
+	}
+	return out
 }

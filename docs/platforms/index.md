@@ -42,6 +42,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Headless testing | `term/termtest` ([Testing](../tooling/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
 | Inline CLI with scrollback | `trail` | — |
+| Text rasterization | Terminal emulator fonts (`uniseg` grapheme cell widths) | Native OS rasterizers (macOS CoreText, Windows DirectWrite, Linux FreeType) with pure-Go fallback (`KITE_GFX_RASTERIZER=native\|go`) |
 | Web inspector (DevTools) | Supported | Supported |
 
 A dash means the port does not offer the feature today.

@@ -214,10 +214,10 @@ float4 PSMain(VSOut input) : SV_Target {
         uint w, h;
         glyphs.GetDimensions(w, h);
         float2 uv = atlasUV(input.texCoord, i.uv, uint2(w, h));
-        float glyphAlpha = glyphs.SampleLevel(linearSampler, uv, 0.0);
+        float c = saturate(glyphs.SampleLevel(linearSampler, uv, 0.0));
         float luminance = dot(i.color.rgb, float3(0.2126, 0.7152, 0.0722));
-        float gamma = lerp(1.35, 1.0, saturate(luminance));
-        glyphAlpha = glyphAlpha > 0.0 ? pow(saturate(glyphAlpha), 1.0 / gamma) : 0.0;
+        float gamma = lerp(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
+        float glyphAlpha = c > 0.0 ? pow(c, 1.0 / gamma) : 0.0;
         return premultiply(i.color) * (clipAlpha * glyphAlpha);
     }
 

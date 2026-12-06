@@ -112,7 +112,11 @@ func (tester HitTester) OffsetAtPoint(root *layout.Fragment, point layout.Point)
 			if i+1 < len(root.Children) {
 				nextLink := root.Children[i+1]
 				nextY := nextLink.Offset.Y - scrollY
-				if nextY >= childY && nextY < lineBottom {
+				nextBottom := nextY
+				if nextLink.Fragment != nil {
+					nextBottom += nextLink.Fragment.Size.Height
+				}
+				if nextY < lineBottom && nextBottom > childY {
 					isLastOnLine = false
 				}
 			}
@@ -121,7 +125,9 @@ func (tester HitTester) OffsetAtPoint(root *layout.Fragment, point layout.Point)
 				childPoint := layout.Pt(targetX-childX, targetY-childY)
 				return runningBytes + tester.OffsetAtPoint(lineBox, childPoint)
 			}
-		} else if childY > targetY {
+		} else if childY > targetY && root.Node != nil && root.Node.LayoutStyle() != nil &&
+			root.Node.LayoutStyle().FlexDirection != layout.FlexRow &&
+			root.Node.LayoutStyle().FlexDirection != layout.FlexRowReverse {
 			return runningBytes
 		}
 

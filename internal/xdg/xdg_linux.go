@@ -5,6 +5,7 @@ package xdg
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,58 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 		return paths
 	}
 	return match("sans-serif", "sans-serif:bold", "sans-serif:italic"), match("monospace", "monospace:bold")
+}
+
+var linuxFallbackFontCandidates = []string{
+	"/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+	"/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf",
+	"/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf",
+	"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+	"/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+	"/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+	"/usr/share/fonts/TTF/DejaVuSans.ttf",
+	"/usr/share/fonts/dejavu/DejaVuSans.ttf",
+}
+
+func FallbackFontPaths() []string {
+	var paths []string
+	appendExisting := func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" || !filepath.IsAbs(path) || slices.Contains(paths, path) {
+			return
+		}
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			paths = append(paths, path)
+		}
+	}
+	if binary, err := exec.LookPath("fc-match"); err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for _, pattern := range []string{
+			"emoji:color=true",
+			"Noto Color Emoji",
+			":lang=ja",
+			":lang=zh-cn",
+			":lang=ko",
+			":lang=ar",
+			":lang=he",
+			"Noto Sans Symbols 2",
+			"DejaVu Sans",
+		} {
+			output, err := exec.CommandContext(ctx, binary, "--format=%{file}", pattern).Output()
+			if err == nil {
+				appendExisting(string(output))
+			}
+		}
+	}
+	for _, path := range linuxFallbackFontCandidates {
+		appendExisting(path)
+	}
+	return paths
 }
 
 func Open(ctx context.Context, target string) error {

@@ -87,6 +87,7 @@ func TestLazySystemFontFallback(t *testing.T) {
 }
 
 func TestRegisterTTCCollectionHinting(t *testing.T) {
+	withGoRasterizer(t)
 	const family = "collection hinting fixture"
 	registry := NewFontRegistry()
 	data := makeHintingTestTTC(goregular.TTF, gobold.TTF)
@@ -125,6 +126,7 @@ func TestRegisterTTCCollectionHinting(t *testing.T) {
 }
 
 func TestRegisterTTCStandaloneHinting(t *testing.T) {
+	withGoRasterizer(t)
 	const family = "non-collection hinting fixture"
 	registry := NewFontRegistry()
 	data := bytes.Clone(goregular.TTF)

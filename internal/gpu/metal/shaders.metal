@@ -204,10 +204,10 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
 
     case KindGlyph: {
         float2 uv = atlasUV(v.uv, i.uv, glyphs);
-        float glyphAlpha = glyphs.sample(linearClamp, uv).r;
+        float c = clamp(glyphs.sample(linearClamp, uv).r, 0.0f, 1.0f);
         float luminance = dot(i.color.rgb, float3(0.2126f, 0.7152f, 0.0722f));
-        float gamma = mix(1.35f, 1.0f, clamp(luminance, 0.0f, 1.0f));
-        glyphAlpha = pow(clamp(glyphAlpha, 0.0f, 1.0f), 1.0f / gamma);
+        float gamma = mix(1.05f, 1.35f, smoothstep(0.15f, 0.85f, luminance));
+        float glyphAlpha = pow(c, 1.0f / gamma);
         return premultiply(i.color) * (clip * glyphAlpha);
     }
 

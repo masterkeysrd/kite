@@ -11,6 +11,10 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 	return nil, nil
 }
 
+func FallbackFontPaths() []string {
+	return nil
+}
+
 func Open(context.Context, string) error {
 	return errors.ErrUnsupported
 }
