@@ -276,6 +276,10 @@ func (b *Backend) SetMouseMode(mode backend.MouseSupport) {
 	if b.screen == nil {
 		return
 	}
+	if b.inline {
+		b.screen.SetMouseMode(uv.MouseModeNone)
+		return
+	}
 
 	switch mode {
 	case backend.MouseSupportNone:
@@ -291,6 +295,8 @@ func (b *Backend) SetMouseMode(mode backend.MouseSupport) {
 
 // SetInline configures the backend to run in inline mode.
 func (b *Backend) SetInline(inline bool) {
+	b.block.Lock()
+	defer b.block.Unlock()
 	b.inline = inline
 	if inline && b.screen != nil {
 		b.screen.SetMouseMode(uv.MouseModeNone)

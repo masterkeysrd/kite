@@ -1210,3 +1210,20 @@ func TestInlineTail_DeferredInsertsRespectClear(t *testing.T) {
 			v.history, v.line(0), v.line(1), v.line(2))
 	}
 }
+
+func TestInline_SetMouseModeKeepsMouseModeNone(t *testing.T) {
+	v := newInlineTerminal(t, 40, 12)
+	b := inlineBackend(v)
+	b.SetInline(true)
+
+	for _, mode := range []backend.MouseSupport{
+		backend.MouseSupportClick,
+		backend.MouseSupportDrag,
+		backend.MouseSupportTrack,
+	} {
+		b.SetMouseMode(mode)
+		if got := b.screen.MouseMode(); got != uv.MouseModeNone {
+			t.Fatalf("SetMouseMode(%v) in inline mode: got %v, want %v", mode, got, uv.MouseModeNone)
+		}
+	}
+}
