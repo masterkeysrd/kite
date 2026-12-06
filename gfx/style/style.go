@@ -88,6 +88,8 @@ type Style struct {
 	border              Optional[Border]
 	boxShadow           Optional[BoxShadow]
 	outline             Optional[Outline]
+	transform           Optional[Transform]
+	animation           Optional[*Animation]
 	opacity             Optional[float32]
 	cursor              Optional[CursorShape]
 	hover               Optional[*Style]
@@ -591,6 +593,29 @@ func (s Style) OutlineOpt() Optional[Outline] {
 	return s.outline
 }
 
+// Transform sets a paint-time geometric offset that does not affect layout.
+func (s Style) Transform(v Transform) Style {
+	s.transform = Some(v)
+	return s
+}
+
+// TransformOpt returns the optional paint-time transform.
+func (s Style) TransformOpt() Optional[Transform] {
+	return s.transform
+}
+
+// Animation sets a declarative paint-only style animation evaluated while the
+// element is visible. A nil v clears any inherited or default animation.
+func (s Style) Animation(v *Animation) Style {
+	s.animation = Some(v)
+	return s
+}
+
+// AnimationOpt returns the optional paint-only animation.
+func (s Style) AnimationOpt() Optional[*Animation] {
+	return s.animation
+}
+
 // Opacity sets the painting alpha multiplier, with 0 transparent and 1 unchanged.
 func (s Style) Opacity(v float32) Style {
 	s.opacity = Some(v)
@@ -740,6 +765,8 @@ func (s Style) Merge(other Style) Style {
 	s.border = s.border.Merge(other.border)
 	s.boxShadow = s.boxShadow.Merge(other.boxShadow)
 	s.outline = s.outline.Merge(other.outline)
+	s.transform = s.transform.Merge(other.transform)
+	s.animation = s.animation.Merge(other.animation)
 	s.opacity = s.opacity.Merge(other.opacity)
 	s.cursor = s.cursor.Merge(other.cursor)
 	s.hover = s.hover.Merge(other.hover)
@@ -799,6 +826,8 @@ func (s Style) Apply(base Computed) Computed {
 	base.Border = s.border.UnwrapOr(base.Border)
 	base.BoxShadow = s.boxShadow.UnwrapOr(base.BoxShadow)
 	base.Outline = s.outline.UnwrapOr(base.Outline)
+	base.Transform = s.transform.UnwrapOr(base.Transform)
+	base.Animation = s.animation.UnwrapOr(base.Animation)
 	base.Opacity = s.opacity.UnwrapOr(base.Opacity)
 	base.Cursor = s.cursor.UnwrapOr(base.Cursor)
 	return base

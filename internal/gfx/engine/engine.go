@@ -75,6 +75,7 @@ type Engine struct {
 	err                     error
 	clock                   shared.Clock
 	blink                   caretBlink
+	animCancel              func()
 }
 
 type fontFrameRunner struct {
@@ -313,6 +314,10 @@ func (e *Engine) shutdown() {
 	}
 	close(e.done)
 	e.blink.stopTimer()
+	if e.animCancel != nil {
+		e.animCancel()
+		e.animCancel = nil
+	}
 	e.loop.ClearRAF()
 	e.mu.Lock()
 	callbacks := e.stop
@@ -441,6 +446,7 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 		return
 	}
 	e.updateCaretBlink()
+	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
 		if e.err = e.driver.UploadAtlas(uploads); e.err != nil {
@@ -453,6 +459,24 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	for _, o := range tree.Overlays() {
 		o.ClearDirtyRecursive(flags)
 	}
+	e.updatePaintAnimations()
+}
+
+func (e *Engine) updatePaintAnimations() {
+	if !e.painter.HasActiveAnimation {
+		if e.animCancel != nil {
+			e.animCancel()
+			e.animCancel = nil
+		}
+		return
+	}
+	if e.animCancel != nil {
+		return
+	}
+	e.animCancel = e.RequestAnimationFrame(func(time.Time) {
+		e.animCancel = nil
+		e.tree.MarkDirty(render.DirtyPaint)
+	})
 }
 
 func (e *Engine) Err() error {

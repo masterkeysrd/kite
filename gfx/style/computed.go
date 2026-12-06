@@ -62,6 +62,8 @@ type Computed struct {
 	Border              Border      // Box stroke and corner shape.
 	BoxShadow           BoxShadow   // Shadow cast by the box.
 	Outline             Outline     // Ring drawn outside the border edge; never affects layout.
+	Transform           Transform   // Paint-time translation; never affects layout.
+	Animation           *Animation  // Optional declarative paint-only animation evaluated when visible.
 	Opacity             float32     // Opacity multiplier for the element and its descendants; 1 is opaque.
 	Cursor              CursorShape // Pointer shape over the element.
 }
@@ -164,6 +166,8 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.SelectionBackground != other.SelectionBackground ||
 		c.BoxShadow != other.BoxShadow ||
 		c.Outline != other.Outline ||
+		c.Transform != other.Transform ||
+		c.Animation != other.Animation ||
 		c.Opacity != other.Opacity ||
 		c.Border != other.Border ||
 		c.Cursor != other.Cursor

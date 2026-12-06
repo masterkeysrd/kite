@@ -5,6 +5,7 @@ import (
 	"image/draw"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -31,8 +32,14 @@ type clippedLeaf struct {
 	scale, size float32
 }
 
+type animEpoch struct {
+	anim  *style.Animation
+	start time.Time
+}
+
 type Painter struct {
 	clipped, nextClipped map[clippedLeaf]struct{}
+	animEpochs           map[render.Object]animEpoch
 	Scene                *gpu.Scene
 	Atlas                *gpu.Atlas
 	Fonts                *text.FontRegistry
@@ -46,6 +53,12 @@ type Painter struct {
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
+	// Now is the current frame timestamp used by paint-driven animations.
+	Now time.Time
+	// HasActiveAnimation reports whether the last Paint call drew any visible
+	// element with an active declarative style animation. Offscreen elements are
+	// culled and do not set this flag.
+	HasActiveAnimation bool
 }
 
 func New(fonts *text.FontRegistry) *Painter {
@@ -66,6 +79,7 @@ type SelectionRect struct {
 }
 
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
+	p.HasActiveAnimation = false
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
 	p.Scene.Reset()
@@ -88,6 +102,49 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 		}
 	}
 	p.selection = nil
+	p.pruneAnimations(tree)
+}
+
+func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
+	if ro == nil || tree == nil {
+		return false
+	}
+	cur := ro
+	for cur.Parent() != nil {
+		cur = cur.Parent()
+	}
+	if cur == tree {
+		return true
+	}
+	for _, ov := range tree.Overlays() {
+		if cur == ov {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Painter) pruneAnimations(tree *render.RenderView) {
+	for ro, ep := range p.animEpochs {
+		if !isRenderAttached(ro, tree) {
+			delete(p.animEpochs, ro)
+			continue
+		}
+		if c, ok := ro.Computed().(*style.Computed); !ok || c == nil || c.Animation != ep.anim {
+			delete(p.animEpochs, ro)
+		}
+	}
+}
+
+func resolveTransformAxis(d style.Dimension, extent float32) float32 {
+	switch d.Kind() {
+	case style.KindPx:
+		return d.PxValue()
+	case style.KindPercent:
+		return extent * d.PercentValue() / 100
+	default:
+		return 0
+	}
 }
 
 // pendingOutline is an outline waiting for the rest of its root to paint.
@@ -229,6 +286,14 @@ func color(c style.Color, alpha float32) gpu.Color {
 	return v
 }
 
+func (p *Painter) visibleClip() geom.Rect {
+	clip := geom.Rect{Size: p.Scene.Viewport()}
+	if current, ok := p.Scene.CurrentClip(); ok {
+		clip = clip.Intersect(current.Bounds)
+	}
+	return clip
+}
+
 func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, painted render.Object) {
 	if f == nil {
 		return
@@ -247,25 +312,28 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 	}
 
 	var after func()
+	var skipChildren bool
 	if ro != nil && !f.IsLineBox {
 		if c, ok := ro.Computed().(*style.Computed); ok {
-			alpha = accumulatedOpacity(ro, painted, alpha)
+			parentAlpha := accumulatedOpacity(ro.Parent(), painted, alpha)
 			painted = ro
-			o, after = p.box(f, o, c, ro, alpha)
+			o, alpha, after, skipChildren = p.box(f, o, c, ro, parentAlpha)
 		}
 	}
 
-	for _, child := range f.Children {
-		offset := point(child.Offset)
-		p.fragment(
-			child.Fragment,
-			geom.Point{
-				X: o.X + offset.X,
-				Y: o.Y + offset.Y,
-			},
-			alpha,
-			painted,
-		)
+	if !skipChildren {
+		for _, child := range f.Children {
+			offset := point(child.Offset)
+			p.fragment(
+				child.Fragment,
+				geom.Point{
+					X: o.X + offset.X,
+					Y: o.Y + offset.Y,
+				},
+				alpha,
+				painted,
+			)
+		}
 	}
 	if after != nil {
 		after()
@@ -286,31 +354,75 @@ func (p *Painter) box(
 	o geom.Point,
 	c *style.Computed,
 	ro render.Object,
-	alpha float32,
-) (geom.Point, func()) {
+	parentAlpha float32,
+) (geom.Point, float32, func(), bool) {
+	var animActive bool
+	if c.Animation != nil {
+		now := p.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		if p.animEpochs == nil {
+			p.animEpochs = make(map[render.Object]animEpoch)
+		}
+		ep, ok := p.animEpochs[ro]
+		if !ok || ep.anim != c.Animation || now.Before(ep.start) {
+			ep = animEpoch{anim: c.Animation, start: now}
+			p.animEpochs[ro] = ep
+		}
+		var t float64
+		t, animActive = c.Animation.Progress(now.Sub(ep.start))
+		animated := c.Animation.ApplyPaint(*c, t)
+		c = &animated
+	} else if len(p.animEpochs) > 0 {
+		delete(p.animEpochs, ro)
+	}
+
+	alpha := parentAlpha * c.Opacity
 	bounds := rect(
 		o.X,
 		o.Y,
 		port.UnitToPx(f.Size.Width),
 		port.UnitToPx(f.Size.Height),
 	)
+	if !c.Transform.IsZero() {
+		tx := resolveTransformAxis(c.Transform.TranslateX, bounds.Size.Width)
+		ty := resolveTransformAxis(c.Transform.TranslateY, bounds.Size.Height)
+		o.X += tx
+		o.Y += ty
+		bounds.Origin.X += tx
+		bounds.Origin.Y += ty
+	}
+	activeClip := p.visibleClip()
+	if animActive && activeClip.Overlaps(bounds) {
+		p.HasActiveAnimation = true
+	}
 	radii := gpu.CornerRadii(c.Border.Radius)
 
 	s := c.BoxShadow
 	if !s.Color.IsTransparent() &&
 		(s.Blur > 0 || s.Spread != 0 || s.OffsetX != 0 || s.OffsetY != 0) {
-		p.Scene.DrawShadow(gpu.Shadow{
-			Bounds:       snapRect(bounds, p.Scene.ScaleFactor()),
-			Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
-			BlurRadius:   s.Blur,
-			SpreadRadius: s.Spread,
-			CornerRadii:  radii,
-			Color:        color(s.Color, alpha),
-		})
+		pad := max(s.Spread, 0) + 3*max(s.Blur, 0)
+		shadowBounds := rect(
+			bounds.Origin.X+s.OffsetX-pad,
+			bounds.Origin.Y+s.OffsetY-pad,
+			bounds.Size.Width+2*pad,
+			bounds.Size.Height+2*pad,
+		)
+		if activeClip.Overlaps(shadowBounds) {
+			p.Scene.DrawShadow(gpu.Shadow{
+				Bounds:       snapRect(bounds, p.Scene.ScaleFactor()),
+				Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
+				BlurRadius:   s.Blur,
+				SpreadRadius: s.Spread,
+				CornerRadii:  radii,
+				Color:        color(s.Color, alpha),
+			})
+		}
 	}
 
 	b := c.Border.Widths
-	if !c.Background.IsTransparent() || b != (style.Edges{}) {
+	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
 		p.drawQuad(gpu.Quad{
 			Bounds:       bounds,
 			Background:   color(c.Background, alpha),
@@ -319,7 +431,17 @@ func (p *Painter) box(
 			CornerRadii:  radii,
 		})
 	}
-	p.queueOutline(c.Outline, bounds, radii, alpha)
+	if grow := c.Outline.Offset + c.Outline.Width; c.Outline.Width > 0 && grow > 0 {
+		outlineBounds := rect(
+			bounds.Origin.X-grow,
+			bounds.Origin.Y-grow,
+			bounds.Size.Width+2*grow,
+			bounds.Size.Height+2*grow,
+		)
+		if activeClip.Overlaps(outlineBounds) {
+			p.queueOutline(c.Outline, bounds, radii, alpha)
+		}
+	}
 
 	l, t, r, bt := b.Left+c.Padding.Left,
 		b.Top+c.Padding.Top,
@@ -340,14 +462,16 @@ func (p *Painter) box(
 
 	inner := insetRadii(radii, l, t, r, bt)
 	el, _ := ro.LogicalNode().(dom.Element)
-	if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
-		id, src := img.ImageSource()
-		borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
-		p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+	if activeClip.Overlaps(content) {
+		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
+			id, src := img.ImageSource()
+			borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+			p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+		}
 	}
 
 	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
-		return o, nil
+		return o, alpha, nil, false
 	}
 	clip := content
 	if c.OverflowX == style.OverflowVisible {
@@ -358,7 +482,7 @@ func (p *Painter) box(
 		clip.Origin.Y = 0
 		clip.Size.Height = p.Scene.Viewport().Height
 	}
-	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
+	childVisible := activeClip.Intersect(clip)
 
 	var x, y float32
 	if el != nil {
@@ -376,16 +500,30 @@ func (p *Painter) box(
 
 	x = min(max(0, x), maxX)
 	y = min(max(0, y), maxY)
+	ro.ClearDirty(render.DirtyScroll)
+
+	if childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0 {
+		if activeClip.Overlaps(bounds) {
+			if maxY > 0 && f.HasScrollbarY && c.ScrollbarY {
+				p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarWidth), y, maxY, alpha, true)
+			}
+			if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
+				p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
+			}
+		}
+		return o, alpha, nil, true
+	}
+
+	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 	o.X -= x
 	o.Y -= y
-	ro.ClearDirty(render.DirtyScroll)
 
 	var caret *gpu.Quad
 	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
 		caret = p.caret(input, f, o, c, alpha)
 	}
 	p.maskText = input != nil && input.MaskedText()
-	return o, func() {
+	return o, alpha, func() {
 		p.maskText = false
 		if caret != nil {
 			p.drawQuad(*caret)
@@ -398,7 +536,7 @@ func (p *Painter) box(
 		if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
 			p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
 		}
-	}
+	}, false
 }
 
 func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha float32, vertical bool) {

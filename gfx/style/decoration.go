@@ -79,3 +79,32 @@ type Outline struct {
 	// Color is the ring's stroke color.
 	Color Color
 }
+
+// Transform describes a paint-time geometric offset applied without affecting
+// layout. Percentage values resolve against the element's own border box width
+// (TranslateX) and height (TranslateY), matching CSS transform: translate().
+type Transform struct {
+	TranslateX Dimension
+	TranslateY Dimension
+}
+
+// Translate returns a Transform that shifts an element by (x, y) at paint time.
+func Translate(x, y Dimension) Transform {
+	return Transform{TranslateX: x, TranslateY: y}
+}
+
+// TranslateX returns a Transform that shifts an element horizontally at paint time.
+func TranslateX(x Dimension) Transform {
+	return Transform{TranslateX: x}
+}
+
+// TranslateY returns a Transform that shifts an element vertically at paint time.
+func TranslateY(y Dimension) Transform {
+	return Transform{TranslateY: y}
+}
+
+// IsZero reports whether both translation axes are unset or zero.
+func (t Transform) IsZero() bool {
+	return (t.TranslateX.kind == KindAuto || t.TranslateX.value == 0) &&
+		(t.TranslateY.kind == KindAuto || t.TranslateY.value == 0)
+}
