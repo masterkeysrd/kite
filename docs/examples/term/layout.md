@@ -1,62 +1,38 @@
 ---
-title: Layout, Focus & Animation
-description: Flexbox, CSS Grid, tables, lists, responsive media queries, alpha blending, spatial focus navigation, and animations.
+title: Layout, Styling, Capabilities & Animation
+description: Flexbox, CSS Grid, tables, lists, responsive media queries, RGBA opacity, overlays, borders/scrolling, pseudo-states, terminal protocols (BEL, OSC 9;4, OSC 2, input/mouse), spatial focus navigation, and animations.
 tableOfContents: false
 platforms: [Terminal]
 ---
 
 ← [All examples](../index.md) · Run any demo natively with `go run ./examples/term/<name>`.
 
-## Flex (`examples/term/flex`)
+## Layout Algorithms (`examples/term/layout`)
 
-Run `go run ./examples/term/flex` to inspect inline-flex, `space-between`, column alignment, `row-reverse`, `order`, and `flex-wrap`.
+Run `go run ./examples/term/layout` to explore all five layout subsystems in one tabbed showcase: `1: Flex`, `2: Grid` (six presets), `3: Table` (well-formed, direct-cell, and grouped `thead`/`tbody`/`tfoot`), `4: List` (disc, decimal, square, nested), and `5: Responsive` (`@media` `MinWidth` breakpoints and viewport hooks).
 
-<kite-example name="example-flex" title="examples/term/flex" hint="Inspect flex direction, ordering, alignment, and wrapped rows." layout="tabs"></kite-example>
+<kite-example name="example-layout" title="examples/term/layout" hint="Click tabs or press 1–5 to switch between Flex, Grid, Table, List, and Responsive." layout="tabs"></kite-example>
 
-## Grid (`examples/term/grid`)
+## Styling & Layers (`examples/term/styling`)
 
-Run `go run ./examples/term/grid` to cycle through six CSS Grid examples from `1fr` tracks to a Holy Grail layout.
+Run `go run ./examples/term/styling` to explore terminal styling and layering across four tabs: `1: Opacity` (RGBA alpha blending with adjustable translucent overlay), `2: Overlays` (top-layer centered `ShowOverlay` + anchored `term.Overlay` with smart flipping), `3: Borders & Scroll` (border styles, junction merging, and `OverflowAuto` scrolling), and `4: Pseudo-States` (`:hover`, `:focus`, `:focus-within`, `:active`, `:disabled`, `:checked`).
 
-<kite-example name="example-grid" title="examples/term/grid" hint="Press Space or n to cycle through all 6 CSS Grid views." layout="tabs"></kite-example>
+<kite-example name="example-styling" title="examples/term/styling" hint="Click tabs or press 1–4; press o for overlays, +/- for alpha, or interact with scroll and pseudo-state controls." layout="tabs"></kite-example>
 
-## Table (`examples/term/table`)
+## Terminal Capabilities (`examples/term/capabilities`)
 
-Run `go run ./examples/term/table` to compare well-formed tables, implicit cell rows, and `thead`/`tbody`/`tfoot` border collapse.
+Run `go run ./examples/term/capabilities` to exercise true terminal host and protocol capabilities across three tabs: `1: Bell & Progress` (BEL audio/visual bell + all five OSC 9;4 native taskbar/tab progress bar states), `2: Title & Viewport` (live OSC 2 window title presets & editable input, `UseViewportSize`, and backend capability matrix), and `3: Input & Mouse` (live keyboard modifier/rune monitor and mouse click/move/wheel target).
 
-<kite-example name="example-table" title="examples/term/table" hint="Compare well-formed, direct-cell, and grouped tables." layout="tabs"></kite-example>
+<kite-example name="example-capabilities" title="examples/term/capabilities" hint="Click tabs or press 1–3 to test BEL bell, OSC 9;4 progress states, OSC 2 window title, and keyboard/mouse input." layout="tabs"></kite-example>
 
-## List (`examples/term/list`)
+## Spatial Navigation (`examples/term/navigation`)
 
-Run `go run ./examples/term/list` to inspect unordered, ordered, square-marker, and nested lists with wrapped markers.
+Run `go run ./examples/term/navigation` to move focus geometrically across sidebar links, header tabs, and cards.
 
-<kite-example name="example-list" title="examples/term/list" hint="Inspect virtual disc, decimal, square, and nested list markers." layout="tabs"></kite-example>
-
-## Responsive (`examples/term/responsive`)
-
-Run `go run ./examples/term/responsive` to see `@media` `MinWidth` breakpoints, viewport size hooks, and live progress updates.
-
-<kite-example name="example-responsive" title="examples/term/responsive" hint="Wide viewport (>= 80 cols) activates the green media query background." layout="tabs"></kite-example>
-
-## Opacity (`examples/term/opacity`)
-
-Run `go run ./examples/term/opacity` to test RGBA alpha blending on hover buttons and an adjustable translucent overlay.
-
-<kite-example name="example-opacity" title="examples/term/opacity" hint="Hover buttons, or press o to show the translucent overlay and +/- to tune alpha." layout="tabs"></kite-example>
-
-## Spatial Navigation (`examples/term/spatial_navigation`)
-
-Run `go run ./examples/term/spatial_navigation` to move focus geometrically across sidebar links, header tabs, and cards.
-
-<kite-example name="example-spatial_navigation" title="examples/term/spatial_navigation" hint="Press Tab or Arrow keys to navigate spatially between buttons and cards." layout="tabs"></kite-example>
+<kite-example name="example-navigation" title="examples/term/navigation" hint="Press Tab or Arrow keys to navigate spatially between buttons and cards." layout="tabs"></kite-example>
 
 ## Animation (`examples/term/animation`)
 
-Run `go run ./examples/term/animation` to mix easing curves, durations, and width/height/color tweens on a stage box.
+Run `go run ./examples/term/animation` to mix easing curves, durations, and width/height/color tweens on a stage box (`1: Box Tweens`), or interpolate CSS Grid column tracks (`2: Grid Tracks`).
 
-<kite-example name="example-animation" title="examples/term/animation" hint="Pick an easing curve, duration, or property, then click Run Animation." layout="tabs"></kite-example>
-
-## Grid Animation (`examples/term/grid_animation`)
-
-Run `go run ./examples/term/grid_animation` to interpolate CSS Grid column widths between `10` and `25` cells.
-
-<kite-example name="example-grid_animation" title="examples/term/grid_animation" hint="Click Animate Grid Tracks to interpolate columns." layout="tabs"></kite-example>
+<kite-example name="example-animation" title="examples/term/animation" hint="Switch between 1: Box Tweens and 2: Grid Tracks, then run an animation." layout="tabs"></kite-example>

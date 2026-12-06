@@ -1,6 +1,6 @@
 ---
-title: Controls & Overlays
-description: A gallery of every terminal element, plus modal and anchored overlay demos.
+title: Controls & Text
+description: A gallery of every terminal element, plus cell attributes, Unicode/CJK graphemes, wrapping, and interactive text editing.
 tableOfContents: false
 platforms: [Terminal]
 ---
@@ -13,14 +13,8 @@ Run `go run ./examples/term/widgets` to browse one live card for every terminal 
 
 <kite-example name="example-widgets" title="examples/term/widgets" hint="Click a category, search for a component, and try each card." layout="tabs"></kite-example>
 
-## Overlay (`examples/term/overlay`)
+## Text & Unicode (`examples/term/text`)
 
-Run `go run ./examples/term/overlay` to toggle a centered top-layer overlay via `doc.ShowOverlay` and `doc.HideOverlay`.
+Run `go run ./examples/term/text` to inspect terminal text attributes (`Bold`, `Italic`, `Underline`, `Strikethrough`, `Reverse`), `::selection` highlighting, wide CJK/emoji grapheme alignment, `TextAlign`/`TextOverflow`/`WhiteSpace`/`OverflowWrap` modes, and an interactive multi-script editing sandbox.
 
-<kite-example name="example-overlay" title="examples/term/overlay" hint="Press o to show or hide the top-layer overlay." layout="tabs"></kite-example>
-
-## Overlay Tweaks (`examples/term/overlay_tweaks`)
-
-Run `go run ./examples/term/overlay_tweaks` to switch `element.Overlay` anchor placement (`Top`, `Bottom`, `Left`, `Right`) and toggle edge flipping.
-
-<kite-example name="example-overlay_tweaks" title="examples/term/overlay_tweaks" hint="Press 1–4 to change placement around ANCHOR, and f to toggle flipping." layout="tabs"></kite-example>
+<kite-example name="example-text" title="examples/term/text" hint="Toggle demo box widths or edit CJK, combining marks, and emoji in the sandbox." layout="tabs"></kite-example>

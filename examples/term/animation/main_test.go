@@ -8,15 +8,34 @@ import (
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
-func TestAppRendersControls(t *testing.T) {
+func TestAppRendersControlsAndTabs(t *testing.T) {
 	env := termtest.New(t, 120, 40)
 	defer env.Close()
 	env.Mount(App())
 	env.Flush()
 
 	termtest.ExpectScreen(t, env).
+		ToContainText("KITE INTERACTIVE ANIMATION SHOWCASE").
+		ToContainText("1: Box Tweens").
+		ToContainText("2: Grid Tracks").
 		ToContainText("Run Animation (Forward)").
-		ToContainText("Status: Idle (At Start)")
+		ToContainText("Status: Idle (At Start)").
+		ToContainText("Kite Engine")
+
+	env.KeyPress("2")
+	env.Flush()
+
+	termtest.ExpectScreen(t, env).
+		ToContainText("Grid Animation Interpolator Showcase").
+		ToContainText("Item 1").
+		ToContainText("Item 6").
+		ToContainText("Animate Grid Tracks")
+
+	env.ClickByID(t, "tab-box-tweens")
+	env.Flush()
+
+	termtest.ExpectScreen(t, env).
+		ToContainText("Run Animation (Forward)")
 }
 
 func TestAnimationStyles(t *testing.T) {

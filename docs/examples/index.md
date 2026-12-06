@@ -1,6 +1,6 @@
 ---
 title: Examples
-description: Browse and run runnable Kite examples for each port, from 25 terminal demos to eight GFX apps, all with live browser previews.
+description: Browse and run runnable Kite examples for each port, from 14 terminal browser previews to eight GFX apps.
 ---
 
 Every example is a standalone Go program you can run from the repository root. The browser previews on this site compile the same source to WebAssembly, so what you see here is what `go run` opens locally.
@@ -11,15 +11,15 @@ Run `go run ./examples/term/<name>` in an interactive terminal. Each browser-ena
 
 | Category | Examples | Focus |
 | --- | --- | --- |
-| [Controls & Overlays](term/controls.md) | 3 demos (`widgets`, `overlay`, `overlay_tweaks`) | A gallery of every element, plus modal and anchored overlays |
-| [Layout, Focus & Animation](term/layout.md) | 9 demos (`flex`, `grid`, `table`, `list`, `responsive`, `opacity`, `spatial_navigation`, `animation`, `grid_animation`) | Flex, CSS Grid, tables, lists, media queries, alpha blending, focus navigation, and tweens |
-| [Kitex](term/kitex.md) | 7 demos (`kitex_demo`, `kitex_hooks`, `kitex_context_demo`, `kitex_ref_demo`, `kitex_effects_demo`, `kitex_autocomplete_demo`, `reducer`) | Functional components, hooks, context providers, refs, effects, overlays, and reducers |
-| [Ecosystem & Apps](term/ecosystem.md) | 6 demos (`form_demo`, `kites_demo`, `wind_demo`, `flight_demo`, `stage`, `app1`) | `form`, `kites`, `wind`, `flight`, `x/stage`, and full-layout showcases |
+| [Controls & Text](term/controls.md) | 2 demos (`widgets`, `text`) | Component gallery of every element, plus cell attributes, Unicode/CJK graphemes, wrapping, and interactive text editing |
+| [Layout, Styling, Capabilities & Animation](term/layout.md) | 5 demos (`layout`, `styling`, `capabilities`, `navigation`, `animation`) | Flexbox, CSS Grid, tables, lists, responsive `@media`, RGBA opacity, overlays, borders/scrolling, pseudo-states, terminal protocols (BEL, OSC 9;4, OSC 2, input/mouse), spatial focus, and tweens |
+| [Kitex](term/kitex.md) | 2 demos (`kitex`, `autocomplete`) | Functional components, keyed lists, hooks, context providers, refs, effects, reducers, and anchored autocomplete |
+| [Ecosystem & Apps](term/ecosystem.md) | 5 demos (`form`, `kites`, `wind`, `flight`, `stage`) | `form`, `kites`, `wind`, `flight`, and `x/stage` |
 
 Two programs under `examples/term/` need a host terminal or OS desktop environment, so they run natively and have no browser preview:
 
 - `go run ./examples/term/clipboard` reads and writes multi-MIME clipboard contents through the OS-native `platform/clipboard` provider.
-- `go run ./examples/term/trail_demo` streams completed task lines above a live inline region on a real TTY scrollback buffer.
+- `go run ./examples/term/trail` streams completed task lines above a live inline region on a real TTY scrollback buffer.
 
 ### Debug without overwriting the UI
 
@@ -27,7 +27,7 @@ Two programs under `examples/term/` need a host terminal or OS desktop environme
 KITE_LOG_FILE=/tmp/kite.log KITE_LOG_LEVEL=debug go run ./examples/term/stage
 ```
 
-Read the log in another terminal while interacting with the demo. `examples/term/demoutil` shares startup and exit behavior across examples: `SetupLogging` initializes logging from the environment and returns cleanup; `ExitContext` binds configured keys to context cancellation. `ExitBar` and `KitexExitBar` display shortcut hints but do not bind the keys themselves. For geometry and frame timing, use [DevTools](../tooling/devtools.md).
+Read the log in another terminal while interacting with the demo. `examples/term/demoutil` shares startup, exit, and showcase chrome behavior across examples: `SetupLogging` initializes logging from the environment and returns cleanup; `ExitContext` binds configured keys to context cancellation; `Showcase` and `DOMShowcase` provide the unified header, tab bar, and card surfaces; `ExitBar` and `KitexExitBar` display shortcut hints. For geometry and frame timing, use [DevTools](../tooling/devtools.md).
 
 ## GFX
 

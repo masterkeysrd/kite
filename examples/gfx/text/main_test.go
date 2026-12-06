@@ -1,0 +1,182 @@
+package main
+
+import (
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+)
+
+func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
+	env := gfxtest.New(t, 920, 700, gfxtest.WithScaleFactor(2))
+	env.Render(App())
+
+	for _, id := range []string{
+		"typography-page",
+		"section-sandbox",
+		"section-scripts",
+		"section-emoji",
+		"section-weights",
+		"mixed-paragraph",
+		"ime-input",
+		"ime-textarea",
+	} {
+		el := env.GetNodeByID(id)
+		if el == nil {
+			t.Fatalf("missing element %q", id)
+		}
+		rect, ok := el.GetBoundingClientRect()
+		if !ok || rect.Size.Width <= 0 || rect.Size.Height <= 0 {
+			t.Fatalf("element %q has empty bounds: %+v (ok=%t)", id, rect, ok)
+		}
+	}
+
+	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToBeFocused()
+	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
+	gfxtest.Expect(t, env.GetNodeByID("ime-textarea")).ToHaveValue(initialAreaText)
+
+	scene := env.LastScene()
+	if len(scene.Glyphs) == 0 {
+		t.Fatal("expected shaped glyphs in rendered showcase frame")
+	}
+	if env.AtlasUploadCount() == 0 {
+		t.Fatal("expected glyph atlas uploads")
+	}
+}
+
+func TestTypographySandboxInteraction(t *testing.T) {
+	env := gfxtest.New(t, 920, 700)
+	env.Render(App())
+
+	// Input is focused on mount; typing appends text and updates the live stats.
+	env.Play(" ✓")
+	wantInput := initialInputText + " ✓"
+	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(wantInput)
+	statsEl := env.GetNodeByID("ime-input-stats")
+	if statsEl == nil || !strings.Contains(statsEl.TextContent(), "Input:") {
+		t.Fatalf("unexpected input stats element: %v", statsEl)
+	}
+
+	// Clicking reset restores the initial sample text.
+	resetBtn := env.GetNodeByID("sandbox-reset")
+	r, ok := resetBtn.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for sandbox-reset")
+	}
+	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	gfxtest.Expect(t, env.GetNodeByID("ime-input")).ToHaveValue(initialInputText)
+
+	// Clicking the textarea focuses it and accepts typed input.
+	areaEl := env.GetNodeByID("ime-textarea")
+	ar, ok := areaEl.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for ime-textarea")
+	}
+	env.Click(ar.Origin.X+16, ar.Origin.Y+16)
+	gfxtest.Expect(t, areaEl).ToBeFocused()
+	env.Play("!")
+	val, _ := areaEl.(interface{ Value() any })
+	if val == nil || !strings.Contains(val.Value().(string), "!") {
+		t.Fatalf("expected textarea to contain typed character, got %v", val)
+	}
+}
+
+func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("verifies macOS Apple Color Emoji RGBA8 painter upload end-to-end")
+	}
+	recorder := new(gfxtest.Recorder)
+	engine := gfx.New(
+		gfx.Custom(recorder, 920, 700),
+		gfx.WithScaleFactor(2),
+		gfx.WithFontRegistry(gfx.NewSystemFontRegistry()),
+	)
+	defer engine.Close()
+	gfx.CreateRoot(engine).Render(App())
+	engine.Flush()
+	if err := engine.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	scene := recorder.LastScene()
+	colorGlyphs := 0
+	for _, g := range scene.Glyphs {
+		if !g.IsColor {
+			continue
+		}
+		colorGlyphs++
+		if g.Region.Format.BytesPerPixel() != 4 {
+			t.Fatalf("color glyph uploaded with %d bpp, want 4 (FormatRGBA8)", g.Region.Format.BytesPerPixel())
+		}
+		if g.Color.R != 1 || g.Color.G != 1 || g.Color.B != 1 || g.Color.A <= 0 {
+			t.Fatalf("color glyph has tint %+v, want white (1,1,1,alpha)", g.Color)
+		}
+	}
+	if colorGlyphs == 0 {
+		t.Fatal("expected at least one RGBA8 color emoji glyph in showcase scene")
+	}
+
+	rgbaUploads := 0
+	for _, u := range recorder.Uploads() {
+		if u.Format.BytesPerPixel() == 4 && len(u.Pixels) == int(u.Width)*int(u.Height)*4 {
+			rgbaUploads++
+		}
+	}
+	if rgbaUploads == 0 {
+		t.Fatal("expected FormatRGBA8 atlas uploads for color emoji glyphs")
+	}
+}
+
+func TestTypographyShowcaseSelectsLaunchAccurately(t *testing.T) {
+	env := gfxtest.New(t, 920, 700)
+	env.Render(App())
+	env.Flush()
+
+	scroller := env.GetNodeByID("content-scroll")
+	emojiSection := env.GetNodeByID("section-emoji")
+	if scroller == nil || emojiSection == nil {
+		t.Fatal("missing content-scroll or section-emoji")
+	}
+	secRect, ok := emojiSection.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing section-emoji bounds")
+	}
+	// Scroll the Color Emoji section into view past the TextInput/TextArea/wrapped paragraph.
+	scroller.ScrollTo(0, secRect.Origin.Y-80)
+	env.Flush()
+
+	// Locate the 32px Launch text element (the tallest "Launch ..." row inside section-emoji).
+	var target dom.Element
+	var maxH float32
+	var walk func(n dom.Node)
+	walk = func(n dom.Node) {
+		if el, ok := n.(dom.Element); ok && strings.HasPrefix(el.TextContent(), "Launch ") {
+			if r, ok := el.GetBoundingClientRect(); ok && r.Size.Height > maxH {
+				maxH = r.Size.Height
+				target = el
+			}
+		}
+		for c := range n.ChildNodes() {
+			walk(c)
+		}
+	}
+	walk(emojiSection)
+	if target == nil {
+		t.Fatal("could not find 32px Launch text element")
+	}
+	r, ok := target.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing Launch bounding rect")
+	}
+
+	// Drag from the upper-left of 'L' across "Launch" (above the vertically-centered [32px] badge's top!).
+	y := r.Origin.Y + 4
+	env.DragAndDrop(r.Origin.X+1, y, r.Origin.X+90, y)
+	got := env.Engine.Document().Selection().String()
+	if !strings.HasPrefix(got, "L") || !strings.Contains(got, "Laun") || strings.Contains(got, "32px") {
+		t.Fatalf("selected %q when dragging across 'Launch' at y=%g (rect=%+v), want prefix 'L' / 'Laun' without '32px'", got, y, r)
+	}
+}

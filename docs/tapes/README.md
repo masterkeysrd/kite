@@ -15,10 +15,10 @@ brew install vhs
 Run from the repository root:
 
 ```bash
-vhs docs/tapes/trail_demo.tape
+vhs docs/tapes/trail.tape
 vhs docs/tapes/stage.tape
-vhs docs/tapes/kitex_demo.tape
-vhs docs/tapes/grid_animation.tape
+vhs docs/tapes/kitex.tape
+vhs docs/tapes/animation.tape
 ```
 
 Tip: Change `Output docs/tapes/<name>.gif` to `.mp4` in any `.tape` file if you want to upload native 60FPS MP4 video to GitHub `user-attachments`.

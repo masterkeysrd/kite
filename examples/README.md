@@ -52,31 +52,27 @@ Run these examples from the repository root on macOS to try the native actions:
 Both support `-headless` and `-out preview.svg`. Rendering a preview does not read
 or write the system clipboard, open a browser, or launch a file handler.
 
-### Core Components
+### Terminal Controls & Text
 - **[widgets](term/widgets/)**: A component gallery with a live card for every element: `Box`, `Span`, `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`.
-- **[list](term/list/)**: Vertical list layouts.
-- **[table](term/table/)**: Data tables with borders and alignment.
+- **[text](term/text/)**: Cell attributes, inline spans, `::selection` styling, Unicode/CJK/emoji grapheme alignment, wrapping/overflow modes, and an interactive text sandbox.
 
-### Layouts
-- **[flex](term/flex/)**: Demonstrates the Flexbox layout engine (rows, columns, alignment).
-- **[grid](term/grid/)**: Demonstrates the CSS-style Grid layout engine.
+### Terminal Layouts, Styling, Capabilities & Animation
+- **[layout](term/layout/)**: Unified tabbed showcase of Flexbox, CSS Grid presets, Tables, Lists, and Responsive `@media` breakpoints.
+- **[styling](term/styling/)**: Unified tabbed showcase of RGBA opacity blending, top-layer & anchored overlays with smart flipping, border styles & junction merging with scroll containers, and CSS-like pseudo-states.
+- **[capabilities](term/capabilities/)**: Interactive showcase of terminal host and protocol capabilities: BEL bell, OSC 9;4 native progress bar states, OSC 2 window title, live viewport dimensions, backend capability summary, and keyboard/mouse input inspection.
+- **[navigation](term/navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow pad.
+- **[animation](term/animation/)**: Property interpolation, easing curves, and animated CSS Grid track interpolation (`Box Tweens` and `Grid Tracks`).
 
-### Advanced Features
-- **[animation](term/animation/)**: Property interpolation and easing.
-- **[grid_animation](term/grid_animation/)**: Animated grid layouts.
-- **[overlay](term/overlay/)**: Using the Top Layer Overlay API for tooltips and floating elements.
-- **[spatial_navigation](term/spatial_navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow key pad overlay.
-- **[clipboard](term/clipboard/)**: Integration with the system clipboard.
-- **[app1](term/app1/)**: A comprehensive application example combining multiple components.
-
-### ⚛️ Kitex (Reactive) & Extras
-- **[kitex_demo](term/kitex_demo/)**: demonstrates the VDOM reconciler, functional components, and hooks (`UseState`).
-- **[kitex_ref_demo](term/kitex_ref_demo/)**: demonstrates using `UseRef` and `CreateRef` within functional components.
-- **[kitex_hooks](term/kitex_hooks/)**: demonstrates terminal-specific hooks (`UseFocus` and `UseKeyboard`).
-- **[kitex_autocomplete_demo](term/kitex_autocomplete_demo/)**: demonstrates an input-driven autocomplete menu opened with `Ctrl+Space`.
-- **[form_demo](term/form_demo/)**: demonstrates form elements (Inputs, Checkbox, RadioGroup, Select) and VDOM submission handler via `term.Form`.
-- **[trail_demo](term/trail_demo/)**: demonstrates Ink-like inline CLI apps with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
-
+### ⚛️ Kitex & Ecosystem (Terminal)
+- **[kitex](term/kitex/)**: Unified tabbed showcase of `kitex.Map` keyed lists, `UseFocus`/`UseKeyboard` hooks, nested `CreateContext` providers, mutable & DOM refs, `UseEffectCleanup`, and `UseReducer`.
+- **[autocomplete](term/autocomplete/)**: Input-driven command palette autocomplete menu anchored via `term.Overlay` and toggled with `Ctrl+Space`.
+- **[form](term/form/)**: Declarative form validation, selects, radios, checkboxes, and submission payloads via `form`.
+- **[kites](term/kites/)**: Selector-sliced global state store via `kites`.
+- **[wind](term/wind/)**: Async queries, background refetches, and cache-invalidating mutations via `wind`.
+- **[flight](term/flight/)**: Stack-based route navigation via `flight`.
+- **[stage](term/stage/)**: Component workbench (`x/stage`) for isolated terminal component stories.
+- **[trail](term/trail/)**: Ink-like inline CLI app with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
+- **[clipboard](term/clipboard/)**: Integration with the OS-native multi-MIME `platform/clipboard` provider.
 
 ---
 

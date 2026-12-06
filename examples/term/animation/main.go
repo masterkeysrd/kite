@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/examples/term/demoutil"
 	"github.com/masterkeysrd/kite/term"
@@ -18,11 +19,14 @@ import (
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
+var animTabs = []demoutil.TabSpec{
+	{ID: "box-tweens", Label: "1: Box Tweens"},
+	{ID: "grid-tracks", Label: "2: Grid Tracks"},
+}
+
 type Styles struct {
 	TargetBox      st.Style
 	Stage          st.Style
-	Title          st.Style
-	Hint           st.Style
 	SectionLabel   st.Style
 	ButtonRow      st.Style
 	Option         st.Style
@@ -35,7 +39,9 @@ type Styles struct {
 	Separator      st.Style
 	StageContainer st.Style
 	MainLayout     st.Style
-	Root           st.Style
+	GridPanel      st.Style
+	GridContainer  st.Style
+	GridButton     st.Style
 }
 
 var styles = Styles{
@@ -45,9 +51,9 @@ var styles = Styles{
 		AlignItems(st.AlignCenter).
 		Width(st.Cells(20)).
 		Height(st.Cells(3)).
-		Border(st.DoubleBorder().Color(st.RGB(220, 220, 220))).
+		Border(st.DoubleBorder().Color(demoutil.White)).
 		Background(st.RGB(138, 43, 226)).
-		Foreground(color.White).
+		Foreground(demoutil.White).
 		Bold(true),
 
 	Stage: st.S().
@@ -56,21 +62,11 @@ var styles = Styles{
 		AlignItems(st.AlignCenter).
 		Width(st.Percent(100)).
 		Height(st.Percent(100)).
-		Border(st.SingleBorder().Color(st.RGB(60, 60, 70))).
-		Background(st.RGB(20, 20, 25)),
-
-	Title: st.S().
-		Foreground(st.RGB(0, 255, 200)).
-		Bold(true).
-		TextAlign(st.TextAlignCenter),
-
-	Hint: st.S().
-		Margin(0, 0, 1, 0).
-		Foreground(st.RGB(148, 163, 184)).
-		TextAlign(st.TextAlignCenter),
+		Border(st.RoundedBorder().Color(demoutil.Line)).
+		Background(demoutil.StageBg),
 
 	SectionLabel: st.S().
-		Margin(0, 0, 0, 1).
+		Foreground(demoutil.Amber).
 		Bold(true),
 
 	ButtonRow: st.S().
@@ -80,48 +76,35 @@ var styles = Styles{
 		Gap(1, 1).
 		Margin(0, 0, 1, 0),
 
-	Option: st.S().
-		Padding(0, 1).
-		Border(st.SingleBorder().Color(st.RGB(70, 70, 80))).
-		Background(st.RGB(35, 35, 45)).
-		Foreground(st.RGB(200, 200, 200)).
-		Focus(st.S().
-			Background(st.RGB(50, 50, 65)).
-			Foreground(color.White).
-			Border(st.SingleBorder().Color(st.RGB(255, 165, 0)))),
+	Option: demoutil.BtnStyle,
 
-	OptionActive: st.S().
-		Padding(0, 1).
-		Border(st.SingleBorder().Color(st.RGB(0, 255, 200))).
-		Background(st.RGB(0, 200, 150)).
-		Foreground(color.Black),
+	OptionActive: demoutil.BtnActiveStyle,
 
 	Trigger: st.S().
 		Margin(1, 0, 1, 0).
 		Padding(0, 3).
-		Border(st.DoubleBorder().Color(st.RGB(255, 120, 0))).
-		Background(st.RGB(255, 69, 0)).
-		Foreground(color.White).
+		Border(st.DoubleBorder().Color(demoutil.Amber)).
+		Background(st.RGB(230, 80, 30)).
+		Foreground(demoutil.White).
 		Bold(true).
 		TextAlign(st.TextAlignCenter).
 		Focus(st.S().
 			Background(st.RGB(255, 99, 71)).
-			Border(st.DoubleBorder().Color(st.RGB(255, 215, 0)))),
+			Border(st.DoubleBorder().Color(demoutil.White))),
 
 	TriggerBusy: st.S().
 		Margin(1, 0, 1, 0).
 		Padding(0, 3).
-		Border(st.DoubleBorder().Color(st.RGB(90, 90, 100))).
-		Background(st.RGB(60, 60, 70)).
-		Foreground(st.RGB(150, 150, 150)).
+		Border(st.DoubleBorder().Color(demoutil.Line)).
+		Background(demoutil.ControlBg).
+		Foreground(demoutil.Muted).
 		Bold(true).
 		TextAlign(st.TextAlignCenter),
 
-	Spacer: st.S().
-		Flex(1),
+	Spacer: st.S().Flex(1),
 
 	StatusText: st.S().
-		Foreground(st.RGB(255, 200, 0)).
+		Foreground(demoutil.Amber).
 		Bold(true),
 
 	Sidebar: st.S().
@@ -130,11 +113,10 @@ var styles = Styles{
 		Width(st.Cells(50)).
 		Height(st.Percent(100)).
 		Padding(1, 2).
-		Border(st.SingleBorder().Color(st.RGB(80, 80, 90))).
-		Background(st.RGB(25, 25, 35)),
+		Border(st.RoundedBorder().Color(demoutil.Line)).
+		Background(demoutil.CardBg),
 
-	Separator: st.S().
-		Width(st.Cells(2)),
+	Separator: st.S().Width(st.Cells(2)),
 
 	StageContainer: st.S().
 		Display(st.DisplayFlex).
@@ -146,18 +128,53 @@ var styles = Styles{
 		FlexDirection(st.FlexRow).
 		JustifyContent(st.JustifyBetween).
 		Flex(1).
-		Width(st.Percent(100)),
+		MinHeight(st.Cells(0)).
+		Width(st.Percent(100)).
+		Padding(1, 2),
 
-	Root: st.S().
+	GridPanel: st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
+		Flex(1).
 		Width(st.Percent(100)).
-		Height(st.Percent(100)).
-		Padding(1, 2).
-		Background(st.RGB(15, 15, 20)),
+		Padding(1, 2),
+
+	GridContainer: st.S().
+		Display(st.DisplayGrid).
+		Gap(1).
+		GridTemplateColumns(st.Repeat(3, st.Fr(1))...).
+		GridTemplateRows(st.Repeat(2, st.Fr(1))...).
+		Height(st.Cells(10)).
+		Padding(1).
+		Border(st.RoundedBorder().Color(demoutil.Line)).
+		Background(demoutil.StageBg),
+
+	GridButton: st.S().
+		Margin(1, 0, 0, 0).
+		Padding(0, 2).
+		Border(st.SingleBorder().Color(demoutil.Amber)).
+		Background(st.RGB(230, 80, 30)).
+		Foreground(demoutil.White).
+		Bold(true).
+		Focus(st.S().
+			Border(st.SingleBorder().Color(demoutil.White)).
+			Background(st.RGB(255, 99, 71)),
+		),
 }
 
-func App() dom.Element {
+func gridItemStyle(bg color.Color) st.Style {
+	return st.S().
+		Display(st.DisplayFlex).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter).
+		Width(st.Percent(100)).
+		Height(st.Percent(100)).
+		Border(st.SingleBorder().Color(demoutil.Line)).
+		Background(bg).
+		Bold(true)
+}
+
+func buildBoxTweensPanel() (*el.BoxElement, func()) {
 	var (
 		target *el.BoxElement
 		runBtn *el.ButtonElement
@@ -169,28 +186,22 @@ func App() dom.Element {
 	property := newChoiceGroup("All", "Width", "Height", "Color", "All")
 	forward := true
 
-	root := el.Box(styles.Root,
-		el.Box(styles.Title, "⚡ KITE INTERACTIVE ANIMATION SHOWCASE ⚡"),
-		el.Box(styles.Hint,
-			"Choose easing, duration & property, then click ▶ Run Animation (or Tab + Space/Enter)",
+	panel := el.Box(styles.MainLayout,
+		el.Box(styles.Sidebar,
+			el.Box(styles.SectionLabel, "Easing Function:"),
+			easing.row,
+			el.Box(styles.SectionLabel, "Duration:"),
+			duration.row,
+			el.Box(styles.SectionLabel, "Animate Property:"),
+			property.row,
+			el.Button(styles.Trigger, triggerLabel(forward)).WithID("anim-run-btn").Ref(&runBtn),
+			el.Box(styles.Spacer),
+			el.Box(styles.StatusText, "Status: Idle (At Start)").Ref(&status),
 		),
-		el.Box(styles.MainLayout,
-			el.Box(styles.Sidebar,
-				el.Box(styles.SectionLabel, "Easing Function:"),
-				easing.row,
-				el.Box(styles.SectionLabel, "Duration:"),
-				duration.row,
-				el.Box(styles.SectionLabel, "Animate Property:"),
-				property.row,
-				el.Button(styles.Trigger, triggerLabel(forward)).Ref(&runBtn),
-				el.Box(styles.Spacer),
-				el.Box(styles.StatusText, "Status: Idle (At Start)").Ref(&status),
-			),
-			el.Box(styles.Separator),
-			el.Box(styles.StageContainer,
-				el.Box(styles.Stage,
-					el.Box(styles.TargetBox, "Kite Engine").Ref(&target),
-				),
+		el.Box(styles.Separator),
+		el.Box(styles.StageContainer,
+			el.Box(styles.Stage,
+				el.Box(styles.TargetBox, "Kite Engine").Ref(&target),
 			),
 		),
 	)
@@ -206,6 +217,7 @@ func App() dom.Element {
 			status.SetText("Status: Idle (At " + targetStateName(forward) + ")")
 		}
 	}
+
 	runBtn.OnPress(func() {
 		if activePlayback != nil {
 			return
@@ -223,11 +235,135 @@ func App() dom.Element {
 		})
 	})
 
-	root.OnDisconnect(func() {
+	cleanup := func() {
 		if activePlayback != nil {
 			activePlayback.Cancel()
 			activePlayback = nil
 			setRunning(false)
+		}
+	}
+	return panel, cleanup
+}
+
+func buildGridTracksPanel() (*el.BoxElement, func()) {
+	var (
+		gridContainer *el.BoxElement
+		triggerBtn    *el.ButtonElement
+	)
+
+	const buttonLabel = "Animate Grid Tracks"
+	panel := el.Box(styles.GridPanel,
+		el.Box(demoutil.SectionTitleStyle, "Grid Animation Interpolator Showcase"),
+		el.Box(styles.GridContainer,
+			el.Box(gridItemStyle(st.RGB(150, 50, 50)), "Item 1"),
+			el.Box(gridItemStyle(st.RGB(50, 150, 50)), "Item 2"),
+			el.Box(gridItemStyle(st.RGB(50, 50, 150)), "Item 3"),
+			el.Box(gridItemStyle(st.RGB(150, 150, 50)), "Item 4"),
+			el.Box(gridItemStyle(st.RGB(150, 50, 150)), "Item 5"),
+			el.Box(gridItemStyle(st.RGB(50, 150, 150)), "Item 6"),
+		).Ref(&gridContainer),
+		el.Box(
+			el.Button(styles.GridButton, buttonLabel).WithID("anim-grid-btn").Ref(&triggerBtn),
+		),
+	)
+
+	startCols := styles.GridContainer.GridTemplateColumnsOpt().Value()
+	endCols := []st.GridTrackSize{st.Fr(3), st.Fr(1), st.Cells(10)}
+
+	var playback *animation.Playback
+	forward := true
+
+	triggerBtn.OnPress(func() {
+		if !playback.IsDone() {
+			return
+		}
+		triggerBtn.SetText("Animating...")
+
+		start, end := startCols, endCols
+		if !forward {
+			start, end = end, start
+		}
+
+		from := st.S().GridTemplateColumns(start...)
+		to := st.S().GridTemplateColumns(end...)
+		playback = gridContainer.Animate(from, to, animation.Options{
+			Duration: time.Second,
+			Easing:   animation.EaseInOutCubic,
+			OnComplete: func() {
+				forward = !forward
+				triggerBtn.SetText(buttonLabel)
+			},
+		})
+	})
+
+	cleanup := func() {
+		playback.Cancel()
+		triggerBtn.SetText(buttonLabel)
+	}
+	return panel, cleanup
+}
+
+// App constructs the portable Animation showcase UI tree.
+func App() dom.Element {
+	boxPanel, boxCleanup := buildBoxTweensPanel()
+	gridPanel, gridCleanup := buildGridTracksPanel()
+	activeIdx := 0
+
+	var selectTab func(int)
+	root, body, setTabBtn := demoutil.DOMShowcase(
+		"anim",
+		"KITE INTERACTIVE ANIMATION SHOWCASE",
+		"Box Tweens · Easing Curves · CSS Grid Track Interpolation",
+		"KITE / ANIMATION",
+		animTabs,
+		func(idx int) { selectTab(idx) },
+		true,
+	)
+	body.AddChild(boxPanel)
+
+	selectTab = func(idx int) {
+		if idx == activeIdx {
+			return
+		}
+		if activeIdx == 0 {
+			boxCleanup()
+			body.RemoveChild(boxPanel)
+			body.AddChild(gridPanel)
+		} else {
+			gridCleanup()
+			body.RemoveChild(gridPanel)
+			body.AddChild(boxPanel)
+		}
+		activeIdx = idx
+		setTabBtn(idx)
+	}
+
+	var keySub event.Subscription
+	root.OnConnect(func() {
+		doc := root.OwnerDocument()
+		if doc == nil {
+			return
+		}
+		keySub = doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+			ke, ok := e.(*event.KeyEvent)
+			if !ok {
+				return
+			}
+			switch {
+			case ke.MatchString("1"):
+				selectTab(0)
+			case ke.MatchString("2"):
+				selectTab(1)
+			}
+		})
+	})
+
+	root.OnDisconnect(func() {
+		boxCleanup()
+		gridCleanup()
+		if keySub != nil {
+			keySub.Cancel()
+			keySub = nil
 		}
 	})
 
@@ -301,9 +437,9 @@ func animationStyles(property string, forward bool) (st.Style, st.Style) {
 
 func triggerLabel(forward bool) string {
 	if forward {
-		return "▶ Run Animation (Forward)"
+		return "Run Animation (Forward)"
 	}
-	return "◀ Run Animation (Reverse)"
+	return "Run Animation (Reverse)"
 }
 
 func targetStateName(forward bool) string {
@@ -325,8 +461,10 @@ func main() {
 	eng := term.New(b)
 
 	eng.Mount(demoutil.WithExitBar(App(),
+		demoutil.H("1–2", "switch tab"),
 		demoutil.H("Tab / Shift+Tab", "focus"),
 		demoutil.H("Space / Enter", "select or run"),
+		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("q / Ctrl+C", "quit"),
 	))
 
