@@ -1,6 +1,8 @@
 package style
 
 import (
+	"strings"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -95,7 +97,10 @@ type Style struct {
 	hover               Optional[*Style]
 	focus               Optional[*Style]
 	focusVisible        Optional[*Style]
+	focusWithin         Optional[*Style]
 	active              Optional[*Style]
+	checked             Optional[*Style]
+	indeterminate       Optional[*Style]
 	disabled            Optional[*Style]
 	selection           Optional[*Style]
 }
@@ -679,6 +684,20 @@ func (s Style) FocusVisibleOpt() Optional[*Style] {
 	return s.focusVisible
 }
 
+// FocusWithin sets the style override applied while the element or any of its
+// descendants holds focus, matching CSS :focus-within. A nil v records an
+// explicitly absent override.
+func (s Style) FocusWithin(v *Style) Style {
+	s.focusWithin = Some(v)
+	return s
+}
+
+// FocusWithinOpt returns the optional focus-within override, which may be set
+// to nil.
+func (s Style) FocusWithinOpt() Optional[*Style] {
+	return s.focusWithin
+}
+
 // Active sets the style override for the active state. A nil v records an
 // explicitly absent override.
 func (s Style) Active(v *Style) Style {
@@ -689,6 +708,33 @@ func (s Style) Active(v *Style) Style {
 // ActiveOpt returns the optional active override, which may be set to nil.
 func (s Style) ActiveOpt() Optional[*Style] {
 	return s.active
+}
+
+// Checked sets the style override applied while a toggleable control is
+// checked, matching CSS :checked. A nil v records an explicitly absent
+// override.
+func (s Style) Checked(v *Style) Style {
+	s.checked = Some(v)
+	return s
+}
+
+// CheckedOpt returns the optional checked override, which may be set to nil.
+func (s Style) CheckedOpt() Optional[*Style] {
+	return s.checked
+}
+
+// Indeterminate sets the style override applied while a control is in an
+// indeterminate state, matching CSS :indeterminate. A nil v records an
+// explicitly absent override.
+func (s Style) Indeterminate(v *Style) Style {
+	s.indeterminate = Some(v)
+	return s
+}
+
+// IndeterminateOpt returns the optional indeterminate override, which may be
+// set to nil.
+func (s Style) IndeterminateOpt() Optional[*Style] {
+	return s.indeterminate
 }
 
 // Disabled sets the style override for the disabled state. A nil v records an
@@ -772,10 +818,79 @@ func (s Style) Merge(other Style) Style {
 	s.hover = s.hover.Merge(other.hover)
 	s.focus = s.focus.Merge(other.focus)
 	s.focusVisible = s.focusVisible.Merge(other.focusVisible)
+	s.focusWithin = s.focusWithin.Merge(other.focusWithin)
 	s.active = s.active.Merge(other.active)
+	s.checked = s.checked.Merge(other.checked)
+	s.indeterminate = s.indeterminate.Merge(other.indeterminate)
 	s.disabled = s.disabled.Merge(other.disabled)
 	s.selection = s.selection.Merge(other.selection)
 	return s
+}
+
+// PseudoState is a bitmask representing interactive and semantic element states
+// for GFX style resolution and DevTools state inspection/forcing.
+type PseudoState uint16
+
+const (
+	// PseudoNone represents an element with no active pseudo-states.
+	PseudoNone PseudoState = 0
+)
+
+const (
+	// PseudoHover matches when the pointer is hovering over the element.
+	PseudoHover PseudoState = 1 << iota
+	// PseudoFocus matches when the element holds focus.
+	PseudoFocus
+	// PseudoFocusVisible matches when the element holds keyboard-initiated focus.
+	PseudoFocusVisible
+	// PseudoFocusWithin matches when the element or a descendant holds focus.
+	PseudoFocusWithin
+	// PseudoActive matches while the element is being activated.
+	PseudoActive
+	// PseudoChecked matches when a toggleable control is checked.
+	PseudoChecked
+	// PseudoIndeterminate matches when a control is in an indeterminate state.
+	PseudoIndeterminate
+	// PseudoDisabled matches when a disableable element is disabled.
+	PseudoDisabled
+)
+
+var pseudoStateNames = [...]struct {
+	flag PseudoState
+	name string
+}{
+	{PseudoHover, "hover"},
+	{PseudoFocus, "focus"},
+	{PseudoFocusVisible, "focus-visible"},
+	{PseudoFocusWithin, "focus-within"},
+	{PseudoActive, "active"},
+	{PseudoChecked, "checked"},
+	{PseudoIndeterminate, "indeterminate"},
+	{PseudoDisabled, "disabled"},
+}
+
+// Names returns the canonical lowercase names of all pseudo-state flags set in p.
+func (p PseudoState) Names() []string {
+	var names []string
+	for _, entry := range pseudoStateNames {
+		if p&entry.flag != 0 {
+			names = append(names, entry.name)
+		}
+	}
+	return names
+}
+
+// ParsePseudoState parses a pseudo-state name (with or without a leading ":")
+// case-insensitively into its corresponding PseudoState flag.
+func ParsePseudoState(name string) (PseudoState, bool) {
+	s := strings.ToLower(strings.TrimSpace(name))
+	s = strings.TrimPrefix(s, ":")
+	for _, entry := range pseudoStateNames {
+		if s == entry.name {
+			return entry.flag, true
+		}
+	}
+	return PseudoNone, false
 }
 
 // Apply overlays explicitly set properties on base and returns the result.

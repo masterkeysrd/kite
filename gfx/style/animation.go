@@ -24,7 +24,7 @@ type Animation struct {
 	// Background, Border color/radius, BoxShadow, Outline) blended across Duration.
 	From, To  Style
 	Duration  time.Duration
-	Ease      animation.EasingFunction
+	Ease      animation.EasingFunction `json:"-"`
 	Direction AnimationDirection
 	Infinite  bool
 }

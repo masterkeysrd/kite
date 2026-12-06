@@ -707,3 +707,114 @@ func TestStyle_WithoutRules(t *testing.T) {
 		t.Fatal("WithoutRules must not mutate receiver")
 	}
 }
+
+func TestStyle_ExtendedPseudoStatesAndJSON(t *testing.T) {
+	t.Parallel()
+
+	cBase := Hex("#111111")
+	cFV := Hex("#222222")
+	cFW := Hex("#333333")
+	cChecked := Hex("#444444")
+	cIndet := Hex("#555555")
+	cSel := Hex("#666666")
+
+	s := S().
+		Background(cBase).
+		Hover(S().Bold(true)).
+		FocusVisible(S().Background(cFV)).
+		FocusWithin(S().Background(cFW)).
+		Checked(S().Background(cChecked)).
+		Indeterminate(S().Background(cIndet)).
+		Pseudo(PseudoHover|PseudoFocus, S().Italic(true)).
+		Selection(S().Background(cSel))
+
+	if got := s.EvaluatePseudo(PseudoFocusVisible).BackgroundOpt().Value(); got != cFV {
+		t.Fatalf("FocusVisible bg = %v, want %v", got, cFV)
+	}
+	if got := s.EvaluatePseudo(PseudoFocusWithin).BackgroundOpt().Value(); got != cFW {
+		t.Fatalf("FocusWithin bg = %v, want %v", got, cFW)
+	}
+	if got := s.EvaluatePseudo(PseudoChecked).BackgroundOpt().Value(); got != cChecked {
+		t.Fatalf("Checked bg = %v, want %v", got, cChecked)
+	}
+	if got := s.EvaluatePseudo(PseudoIndeterminate).BackgroundOpt().Value(); got != cIndet {
+		t.Fatalf("Indeterminate bg = %v, want %v", got, cIndet)
+	}
+
+	all := PseudoHover | PseudoFocus | PseudoFocusVisible | PseudoFocusWithin | PseudoActive | PseudoChecked | PseudoIndeterminate | PseudoDisabled
+	wantNames := []string{"hover", "focus", "focus-visible", "focus-within", "active", "checked", "indeterminate", "disabled"}
+	gotNames := all.Names()
+	if len(gotNames) != len(wantNames) {
+		t.Fatalf("Names() = %v, want %v", gotNames, wantNames)
+	}
+	for i := range wantNames {
+		if gotNames[i] != wantNames[i] {
+			t.Errorf("Names()[%d] = %q, want %q", i, gotNames[i], wantNames[i])
+		}
+	}
+
+	for _, tc := range []struct {
+		in   string
+		want PseudoState
+		ok   bool
+	}{
+		{"hover", PseudoHover, true},
+		{":FOCUS-VISIBLE", PseudoFocusVisible, true},
+		{":focus-within", PseudoFocusWithin, true},
+		{"checked", PseudoChecked, true},
+		{"indeterminate", PseudoIndeterminate, true},
+		{":disabled", PseudoDisabled, true},
+		{"selection", PseudoNone, false},
+		{"bogus", PseudoNone, false},
+	} {
+		got, ok := ParsePseudoState(tc.in)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("ParsePseudoState(%q) = (%v, %v), want (%v, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	// Style without pseudo rules omits "Pseudo"
+	plainJSON, err := S().Background(cBase).MarshalJSON()
+	if err != nil {
+		t.Fatalf("plain MarshalJSON: %v", err)
+	}
+	var plainMap map[string]any
+	if err := json.Unmarshal(plainJSON, &plainMap); err != nil {
+		t.Fatalf("plain Unmarshal: %v", err)
+	}
+	if _, ok := plainMap["Pseudo"]; ok {
+		t.Fatalf("expected plain style JSON to omit Pseudo, got %v", plainMap)
+	}
+
+	// Style with pseudo rules serializes under "Pseudo"
+	rawJSON, err := s.MarshalJSON()
+	if err != nil {
+		t.Fatalf("pseudo MarshalJSON: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(rawJSON, &decoded); err != nil {
+		t.Fatalf("pseudo Unmarshal: %v", err)
+	}
+	pseudo, ok := decoded["Pseudo"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected Pseudo map in JSON, got %v", decoded["Pseudo"])
+	}
+	for _, key := range []string{":hover", ":focus-visible", ":focus-within", ":checked", ":indeterminate", ":hover:focus", "::selection"} {
+		if _, exists := pseudo[key]; !exists {
+			t.Errorf("missing %q in Pseudo JSON: %v", key, pseudo)
+		}
+	}
+}
+
+func BenchmarkStyle_MarshalJSON_WithPseudo(b *testing.B) {
+	s := S().
+		Background(Hex("#111111")).
+		Hover(S().Background(Hex("#222222"))).
+		FocusVisible(S().Bold(true))
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := s.MarshalJSON(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

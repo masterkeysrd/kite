@@ -67,3 +67,63 @@ func TestInterpolate(t *testing.T) {
 		t.Errorf("unexpected midpoint: %+v", c)
 	}
 }
+
+func TestPseudoStates(t *testing.T) {
+	fw := S().Outline(Outline{Width: 1, Color: Hex("#116f73")})
+	ch := S().Background(Hex("#00aa00"))
+	ind := S().Background(Hex("#aaaa00"))
+
+	s := S().FocusWithin(&fw).Checked(&ch).Indeterminate(&ind)
+	if s.FocusWithinOpt().Value() != &fw {
+		t.Fatal("FocusWithinOpt mismatch")
+	}
+	if s.CheckedOpt().Value() != &ch {
+		t.Fatal("CheckedOpt mismatch")
+	}
+	if s.IndeterminateOpt().Value() != &ind {
+		t.Fatal("IndeterminateOpt mismatch")
+	}
+
+	ch2 := S().Background(Hex("#005500"))
+	merged := s.Merge(S().Checked(&ch2))
+	if merged.CheckedOpt().Value() != &ch2 || merged.FocusWithinOpt().Value() != &fw || merged.IndeterminateOpt().Value() != &ind {
+		t.Fatal("Merge did not preserve/override new pseudo rules cleanly")
+	}
+
+	all := PseudoHover | PseudoFocus | PseudoFocusVisible | PseudoFocusWithin | PseudoActive | PseudoChecked | PseudoIndeterminate | PseudoDisabled
+	wantNames := []string{"hover", "focus", "focus-visible", "focus-within", "active", "checked", "indeterminate", "disabled"}
+	gotNames := all.Names()
+	if len(gotNames) != len(wantNames) {
+		t.Fatalf("Names() = %v, want %v", gotNames, wantNames)
+	}
+	for i := range wantNames {
+		if gotNames[i] != wantNames[i] {
+			t.Errorf("Names()[%d] = %q, want %q", i, gotNames[i], wantNames[i])
+		}
+	}
+	if PseudoNone.Names() != nil {
+		t.Errorf("PseudoNone.Names() = %v, want nil", PseudoNone.Names())
+	}
+
+	for _, tc := range []struct {
+		in   string
+		want PseudoState
+		ok   bool
+	}{
+		{"hover", PseudoHover, true},
+		{":hover", PseudoHover, true},
+		{":FOCUS-VISIBLE", PseudoFocusVisible, true},
+		{"focus-within", PseudoFocusWithin, true},
+		{":active", PseudoActive, true},
+		{"checked", PseudoChecked, true},
+		{":Indeterminate", PseudoIndeterminate, true},
+		{"disabled", PseudoDisabled, true},
+		{"unknown", PseudoNone, false},
+		{"", PseudoNone, false},
+	} {
+		got, ok := ParsePseudoState(tc.in)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("ParsePseudoState(%q) = (%v, %v), want (%v, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image/color"
 	"slices"
+	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -1255,7 +1256,7 @@ func (s Style) EvaluateMediaContext(ctx MediaContext) Style {
 
 // PseudoState is a bitmask representing interactive/semantic element states
 // used to evaluate conditional pseudo-rules in the style cascade.
-type PseudoState uint8
+type PseudoState uint16
 
 const (
 	// PseudoNone represents an element with no active pseudo-states.
@@ -1277,7 +1278,71 @@ const (
 	// SelectionForeground/SelectionBackground pair used to paint highlights
 	// (ADR-036).
 	PseudoSelection
+	// PseudoFocusVisible matches when the element is focused via keyboard navigation.
+	PseudoFocusVisible
+	// PseudoFocusWithin matches when the element or any descendant holds focus.
+	PseudoFocusWithin
+	// PseudoChecked matches when a toggleable control (checkbox, radio, switch) is checked.
+	PseudoChecked
+	// PseudoIndeterminate matches when a control is in an indeterminate state.
+	PseudoIndeterminate
 )
+
+var pseudoStateNames = [...]struct {
+	flag PseudoState
+	name string
+}{
+	{PseudoHover, "hover"},
+	{PseudoFocus, "focus"},
+	{PseudoFocusVisible, "focus-visible"},
+	{PseudoFocusWithin, "focus-within"},
+	{PseudoActive, "active"},
+	{PseudoChecked, "checked"},
+	{PseudoIndeterminate, "indeterminate"},
+	{PseudoDisabled, "disabled"},
+}
+
+// Names returns the canonical lowercase names of all element-scoped pseudo-state
+// flags set in p.
+func (p PseudoState) Names() []string {
+	var names []string
+	for _, entry := range pseudoStateNames {
+		if p&entry.flag != 0 {
+			names = append(names, entry.name)
+		}
+	}
+	return names
+}
+
+func (p PseudoState) selector() string {
+	if p == PseudoSelection {
+		return "::selection"
+	}
+	var b strings.Builder
+	for _, entry := range pseudoStateNames {
+		if p&entry.flag != 0 {
+			b.WriteByte(':')
+			b.WriteString(entry.name)
+		}
+	}
+	if p&PseudoSelection != 0 {
+		b.WriteString("::selection")
+	}
+	return b.String()
+}
+
+// ParsePseudoState parses a pseudo-state name (with or without a leading ":")
+// case-insensitively into its corresponding PseudoState flag.
+func ParsePseudoState(name string) (PseudoState, bool) {
+	s := strings.ToLower(strings.TrimSpace(name))
+	s = strings.TrimPrefix(s, ":")
+	for _, entry := range pseudoStateNames {
+		if s == entry.name {
+			return entry.flag, true
+		}
+	}
+	return PseudoNone, false
+}
 
 // PseudoRule associates a [PseudoState] bitmask with an overriding [Style].
 type PseudoRule struct {
@@ -1303,9 +1368,29 @@ func (s Style) Focus(ruleStyle Style) Style {
 	return s.Pseudo(PseudoFocus, ruleStyle)
 }
 
+// FocusVisible registers a style override applied when [PseudoFocusVisible] is active.
+func (s Style) FocusVisible(ruleStyle Style) Style {
+	return s.Pseudo(PseudoFocusVisible, ruleStyle)
+}
+
+// FocusWithin registers a style override applied when [PseudoFocusWithin] is active.
+func (s Style) FocusWithin(ruleStyle Style) Style {
+	return s.Pseudo(PseudoFocusWithin, ruleStyle)
+}
+
 // Active registers a style override applied when [PseudoActive] is active.
 func (s Style) Active(ruleStyle Style) Style {
 	return s.Pseudo(PseudoActive, ruleStyle)
+}
+
+// Checked registers a style override applied when [PseudoChecked] is active.
+func (s Style) Checked(ruleStyle Style) Style {
+	return s.Pseudo(PseudoChecked, ruleStyle)
+}
+
+// Indeterminate registers a style override applied when [PseudoIndeterminate] is active.
+func (s Style) Indeterminate(ruleStyle Style) Style {
+	return s.Pseudo(PseudoIndeterminate, ruleStyle)
 }
 
 // Disabled registers a style override applied when [PseudoDisabled] is active.
@@ -1797,6 +1882,23 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	}
 	if s.cursor.IsSet() {
 		m["Cursor"] = s.cursor.Value()
+	}
+	if s.hasPseudoRules && len(s.pseudoRules) > 0 {
+		pseudo := make(map[string]Style, len(s.pseudoRules))
+		for _, rule := range s.pseudoRules {
+			sel := rule.State.selector()
+			if sel == "" {
+				continue
+			}
+			if prev, ok := pseudo[sel]; ok {
+				pseudo[sel] = prev.Merge(rule.Style)
+			} else {
+				pseudo[sel] = rule.Style
+			}
+		}
+		if len(pseudo) > 0 {
+			m["Pseudo"] = pseudo
+		}
 	}
 	return json.Marshal(m)
 }

@@ -1,0 +1,112 @@
+package style
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/animation"
+)
+
+func TestStyleAndComputedMarshalJSON(t *testing.T) {
+	anim := &Animation{
+		From:     S().Transform(TranslateX(Percent(0))),
+		To:       S().Transform(TranslateX(Percent(100))),
+		Duration: 500 * time.Millisecond,
+		Ease:     animation.EaseInOutCubic,
+		Infinite: true,
+	}
+	s := S().
+		Width(Px(160)).
+		Height(Percent(50)).
+		Background(Hex("#116f73")).
+		Color(RGBA(10, 20, 30, 128)).
+		Transform(TranslateX(Px(12))).
+		Animation(anim)
+
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("Marshal(Style): %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal(Style): %v", err)
+	}
+	if m["Width"] != "160px" {
+		t.Errorf("Width = %v, want 160px", m["Width"])
+	}
+	if m["Height"] != "50%" {
+		t.Errorf("Height = %v, want 50%%", m["Height"])
+	}
+	if m["Background"] != "#116f73" {
+		t.Errorf("Background = %v, want #116f73", m["Background"])
+	}
+	if m["Color"] != "rgba(10, 20, 30, 128)" {
+		t.Errorf("Color = %v, want rgba(10, 20, 30, 128)", m["Color"])
+	}
+	if _, ok := m["Padding"]; ok {
+		t.Errorf("unset Padding should not appear in sparse Style JSON: %v", m)
+	}
+
+	computed := s.Apply(DefaultStyle())
+	if _, err := json.Marshal(&computed); err != nil {
+		t.Fatalf("Marshal(Computed) with Ease animation failed: %v", err)
+	}
+	if _, ok := m["Pseudo"]; ok {
+		t.Errorf("Style without pseudo rules should omit Pseudo: %v", m)
+	}
+}
+
+func TestStyleMarshalJSON_PseudoRules(t *testing.T) {
+	hover := S().Background(Hex("#111111"))
+	focus := S().Background(Hex("#222222"))
+	focusVisible := S().Outline(Outline{Width: 2, Color: Hex("#333333")})
+	focusWithin := S().Opacity(0.9)
+	active := S().Background(Hex("#444444"))
+	checked := S().Background(Hex("#555555"))
+	indeterminate := S().Background(Hex("#666666"))
+	disabled := S().Opacity(0.5)
+	sel := S().Background(RGBA(10, 20, 30, 100))
+
+	s := S().
+		Background(White).
+		Hover(&hover).
+		Focus(&focus).
+		FocusVisible(&focusVisible).
+		FocusWithin(&focusWithin).
+		Active(&active).
+		Checked(&checked).
+		Indeterminate(&indeterminate).
+		Disabled(&disabled).
+		Selection(&sel)
+
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("Marshal(Style): %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal(Style): %v", err)
+	}
+	pseudo, ok := m["Pseudo"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected Pseudo map in JSON, got %v", m["Pseudo"])
+	}
+	for _, key := range []string{":hover", ":focus", ":focus-visible", ":focus-within", ":active", ":checked", ":indeterminate", ":disabled", "::selection"} {
+		if _, exists := pseudo[key]; !exists {
+			t.Errorf("missing %q in Pseudo JSON: %v", key, pseudo)
+		}
+	}
+}
+
+func BenchmarkStyleMarshalJSON_WithPseudo(b *testing.B) {
+	hover := S().Background(Hex("#111111"))
+	focusVisible := S().Outline(Outline{Width: 2, Color: Hex("#116f73")})
+	s := S().Width(Px(120)).Background(White).Hover(&hover).FocusVisible(&focusVisible)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := json.Marshal(s); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
