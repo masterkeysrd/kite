@@ -197,7 +197,7 @@ func beginRenderPass(a *api, c *commandBuffers, renderPass, framebuffer uintptr,
 // readback copies the offscreen colour image into host memory as RGBA8. The image ends each
 // render pass in transfer-source layout, so only the reverse transition is recorded here to
 // leave the target ready for the next frame.
-func (d *device) readback(a *api, al *allocator, target *offscreen, dst []byte) error {
+func (d *device) readback(a *api, al *allocator, c *commandBuffers, fence *frameFence, target *offscreen, dst []byte) error {
 	needed := int(target.width) * int(target.height) * gpu.FormatRGBA8.BytesPerPixel()
 	if len(dst) < needed {
 		return errShortReadback
@@ -208,16 +208,6 @@ func (d *device) readback(a *api, al *allocator, target *offscreen, dst []byte) 
 	}
 	defer al.free(buffer)
 
-	c, err := d.newCommandBuffers(a)
-	if err != nil {
-		return err
-	}
-	defer c.destroy(a, d)
-	fence, err := newFrameFence(a, d)
-	if err != nil {
-		return err
-	}
-	defer fence.destroy(a, d)
 	if err := c.begin(a); err != nil {
 		return err
 	}

@@ -79,7 +79,7 @@ func placeholderIndex(format gpu.TextureFormat) int {
 
 // newPipeline compiles the shaders and creates the pipeline-state objects shared by every
 // colour format.
-func (d *device) newPipeline(a *api, al *allocator) (*pipeline, error) {
+func (d *device) newPipeline(a *api, al *allocator, c *commandBuffers, fence *frameFence) (*pipeline, error) {
 	p := &pipeline{}
 	var err error
 	if p.vertexModule, err = createShaderModule(a, d, shaders.Vertex, "vertex"); err != nil {
@@ -94,7 +94,7 @@ func (d *device) newPipeline(a *api, al *allocator) (*pipeline, error) {
 		p.destroy(a, d)
 		return nil, err
 	}
-	if err = p.createPlaceholders(al); err != nil {
+	if err = p.createPlaceholders(al, c, fence); err != nil {
 		p.destroy(a, d)
 		return nil, err
 	}
@@ -192,14 +192,14 @@ func (p *pipeline) createSamplerAndLayout(a *api, d *device) error {
 }
 
 // createPlaceholders uploads the 1x1 white texels bound when a batch is untextured.
-func (p *pipeline) createPlaceholders(al *allocator) error {
+func (p *pipeline) createPlaceholders(al *allocator, c *commandBuffers, fence *frameFence) error {
 	for _, format := range [2]gpu.TextureFormat{gpu.FormatR8, gpu.FormatRGBA8} {
 		index := placeholderIndex(format)
 		pixels := make([]byte, format.BytesPerPixel())
 		for i := range pixels {
 			pixels[i] = 0xFF
 		}
-		view, err := al.uploadPixel(atlasFormat(format), pixels)
+		view, err := al.uploadPixel(c, fence, atlasFormat(format), pixels)
 		if err != nil {
 			return err
 		}

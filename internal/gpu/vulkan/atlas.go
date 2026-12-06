@@ -62,21 +62,53 @@ func (at *atlas) page(upload gpu.AtlasUpload) (*atlasPage, error) {
 	return page, nil
 }
 
-// upload copies a sub-rectangle into a page image, leaving the page in shader-read-only
-// layout. The upload is validated before any page image is created so a malformed request
-// cannot allocate.
-func (at *atlas) upload(upload gpu.AtlasUpload) error {
-	width, height := int(upload.Width), int(upload.Height)
-	stride := width * upload.Format.BytesPerPixel()
-	if stride == 0 || height == 0 || len(upload.Pixels) != stride*height ||
-		int(upload.X)+width > int(upload.PageWidth) || int(upload.Y)+height > int(upload.PageHeight) {
-		return errInvalidAtlasUpload
+// uploadAll validates and copies a batch of sub-rectangles into page images in a single
+// transfer submission. Every upload is validated before any page image or staging buffer is
+// allocated so a malformed entry leaves the atlas untouched.
+func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []gpu.AtlasUpload) error {
+	if len(uploads) == 0 {
+		return nil
 	}
-	page, err := at.page(upload)
-	if err != nil {
-		return err
+	for _, upload := range uploads {
+		width, height := int(upload.Width), int(upload.Height)
+		stride := width * upload.Format.BytesPerPixel()
+		if stride == 0 || height == 0 || len(upload.Pixels) != stride*height ||
+			int(upload.X)+width > int(upload.PageWidth) || int(upload.Y)+height > int(upload.PageHeight) {
+			return errInvalidAtlasUpload
+		}
 	}
-	return at.allocator.uploadRegion(page.block, atlasFormat(upload.Format), upload, stride)
+
+	batch := make([]imageUpload, 0, len(uploads))
+	inBatch := make(map[textureKey]*atlasPage, 4)
+	for _, upload := range uploads {
+		key := textureKey{upload.Format, upload.Page}
+		// If a later upload in the same call resizes a page already queued in this batch,
+		// flush the pending copies before recreating the page image so nothing references a
+		// freed handle.
+		if prev, ok := inBatch[key]; ok && (prev.width != upload.PageWidth || prev.height != upload.PageHeight) {
+			if err := at.allocator.transferBatch(c, fence, batch); err != nil {
+				return err
+			}
+			batch = batch[:0]
+			clear(inBatch)
+		}
+		page, err := at.page(upload)
+		if err != nil {
+			return err
+		}
+		inBatch[key] = page
+		batch = append(batch, imageUpload{
+			block:  page.block,
+			format: atlasFormat(upload.Format),
+			x:      uint32(upload.X),
+			y:      uint32(upload.Y),
+			width:  uint32(upload.Width),
+			height: uint32(upload.Height),
+			stride: int(upload.Width) * upload.Format.BytesPerPixel(),
+			pixels: upload.Pixels,
+		})
+	}
+	return at.allocator.transferBatch(c, fence, batch)
 }
 
 // get returns the view bound to a page, or zero when nothing has been uploaded for it.

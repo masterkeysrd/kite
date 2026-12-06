@@ -178,12 +178,12 @@ func newDriver(surface *Surface, instanceExtensions []string, width, height int,
 	driver.atlas = newAtlas(driver.alloc)
 
 	var initErr error
-	driver.pipeline, initErr = d.newPipeline(a, driver.alloc)
-	if initErr == nil {
-		driver.commands, initErr = d.newCommandBuffers(a)
-	}
+	driver.commands, initErr = d.newCommandBuffers(a)
 	if initErr == nil {
 		driver.fence, initErr = newFrameFence(a, d)
+	}
+	if initErr == nil {
+		driver.pipeline, initErr = d.newPipeline(a, driver.alloc, driver.commands, driver.fence)
 	}
 	if initErr == nil {
 		if surface != nil {
@@ -295,12 +295,7 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 	if err := d.finishFrame(); err != nil {
 		return err
 	}
-	for _, upload := range uploads {
-		if err := d.atlas.upload(upload); err != nil {
-			return err
-		}
-	}
-	return nil
+	return d.atlas.uploadAll(d.commands, d.fence, uploads)
 }
 
 // Render records and submits one frame for the scene.
@@ -492,7 +487,7 @@ func (d *Driver) ReadRGBA(dst []byte) error {
 	if err := d.finishFrame(); err != nil {
 		return err
 	}
-	return d.device.readback(d.api, d.alloc, d.target, dst)
+	return d.device.readback(d.api, d.alloc, d.commands, d.fence, d.target, dst)
 }
 
 // Close releases every Vulkan object the driver owns and destroys the instance.

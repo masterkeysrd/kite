@@ -5,9 +5,8 @@ package vulkan
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"unsafe"
-
-	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // allocation is a device memory block bound to one buffer or image. The driver creates a
@@ -234,12 +233,19 @@ func (al *allocator) mappedRange(op string, block *allocation, offset, size uint
 
 // uploadPixel creates a 1x1 sampled image filled with the given texel, used for the
 // placeholder bound when a batch has no atlas page.
-func (al *allocator) uploadPixel(format uint32, pixels []byte) (uintptr, error) {
+func (al *allocator) uploadPixel(c *commandBuffers, fence *frameFence, format uint32, pixels []byte) (uintptr, error) {
 	block, err := al.newImage(1, 1, format, imageUsageSampledBit|imageUsageTransferDstBit)
 	if err != nil {
 		return 0, err
 	}
-	if err := al.uploadToImage(block, format, 1, 1, pixels); err != nil {
+	if err := al.transferBatch(c, fence, []imageUpload{{
+		block:  block,
+		format: format,
+		width:  1,
+		height: 1,
+		stride: len(pixels),
+		pixels: pixels,
+	}}); err != nil {
 		al.free(block)
 		return 0, err
 	}
@@ -291,64 +297,125 @@ func (al *allocator) imageView(image uintptr, format uint32) (uintptr, error) {
 	return createImageView(al.api, al.device, image, format)
 }
 
-// transfer runs one host-memory-to-image copy for an already-created image and leaves it in
-// shader-read-only layout. Each upload gets its own staging buffer, so the mapped memory can
-// be released as soon as the copy has executed.
-func (al *allocator) transfer(block *allocation, format uint32, x, y, width, height uint32, stride int, pixels []byte) error {
-	bpp := bytesPerPixelFor(format)
-	if bpp == 0 {
-		return fmt.Errorf("vulkan: unsupported upload format %d", format)
+// imageUpload describes one sub-rectangle copy into an already-created image.
+type imageUpload struct {
+	block  *allocation
+	format uint32
+	x      uint32
+	y      uint32
+	width  uint32
+	height uint32
+	stride int
+	pixels []byte
+}
+
+// alignUp rounds n up to the next multiple of align (when align > 1).
+func alignUp(n, align uint64) uint64 {
+	if align <= 1 {
+		return n
 	}
-	expected := uint64(stride) * uint64(height)
-	if uint64(len(pixels)) < expected {
-		return fmt.Errorf("vulkan: upload has %d bytes, want %d", len(pixels), expected)
+	rem := n % align
+	if rem == 0 {
+		return n
+	}
+	return n + (align - rem)
+}
+
+// transferBatch packs every upload into one staging buffer, records one copy command per
+// destination image into the driver's command buffer, and submits once. Batching avoids
+// spinning up per-glyph command pools, fences and GPU command slabs during text bursts.
+func (al *allocator) transferBatch(c *commandBuffers, fence *frameFence, items []imageUpload) error {
+	if len(items) == 0 {
+		return nil
+	}
+	baseAlign := al.device.properties.Limits.OptimalBufferCopyOffsetAlignment
+	if baseAlign < 4 {
+		baseAlign = 4
 	}
 
-	staging, err := al.newBuffer(expected, bufferUsageTransferSrcBit, true)
-	if err != nil {
-		return err
+	offsets := make([]uint64, len(items))
+	var total uint64
+	for i, item := range items {
+		bpp := bytesPerPixelFor(item.format)
+		if bpp == 0 {
+			return fmt.Errorf("vulkan: unsupported upload format %d", item.format)
+		}
+		size := uint64(item.stride) * uint64(item.height)
+		if uint64(len(item.pixels)) < size {
+			return fmt.Errorf("vulkan: upload has %d bytes, want %d", len(item.pixels), size)
+		}
+		align := baseAlign
+		if uint64(bpp) > align {
+			align = uint64(bpp)
+		}
+		offset := alignUp(total, align)
+		offsets[i] = offset
+		total = offset + size
 	}
-	copy(mappedSlice[byte](staging.mapped, int(expected)), pixels[:expected])
-	if err := al.flush(staging, 0, expected); err != nil {
-		al.free(staging)
+	if total == 0 {
+		return nil
+	}
+
+	staging, err := al.newBuffer(total, bufferUsageTransferSrcBit, true)
+	if err != nil {
 		return err
 	}
 	defer al.free(staging)
 
-	c, err := al.device.newCommandBuffers(al.api)
-	if err != nil {
+	mapped := mappedSlice[byte](staging.mapped, int(total))
+	for i, item := range items {
+		size := uint64(item.stride) * uint64(item.height)
+		copy(mapped[offsets[i]:offsets[i]+size], item.pixels[:size])
+	}
+	if err := al.flush(staging, 0, total); err != nil {
 		return err
 	}
-	defer c.destroy(al.api, al.device)
-	fence, err := newFrameFence(al.api, al.device)
-	if err != nil {
-		return err
+
+	// Group regions by destination image so each page transitions once and receives one
+	// vkCmdCopyBufferToImage with all of its regions.
+	type imageGroup struct {
+		block   *allocation
+		regions []bufferImageCopy
 	}
-	defer fence.destroy(al.api, al.device)
+	var groups []imageGroup
+	groupIndex := make(map[*allocation]int, 4)
+	for i, item := range items {
+		idx, ok := groupIndex[item.block]
+		if !ok {
+			idx = len(groups)
+			groupIndex[item.block] = idx
+			groups = append(groups, imageGroup{block: item.block})
+		}
+		bpp := bytesPerPixelFor(item.format)
+		groups[idx].regions = append(groups[idx].regions, bufferImageCopy{
+			BufferOffset:      offsets[i],
+			BufferRowLength:   uint32(item.stride / bpp),
+			BufferImageHeight: item.height,
+			ImageSubresource:  imageSubresourceLayers{AspectMask: imageAspectColorBit, LayerCount: 1},
+			ImageOffset:       offset3D{X: int32(item.x), Y: int32(item.y)},
+			ImageExtent:       extent3D{Width: item.width, Height: item.height, Depth: 1},
+		})
+	}
 
 	if err := c.begin(al.api); err != nil {
 		return err
 	}
-	// The image may already be sampled (a page receiving its second region), so the
-	// transition starts from whatever layout the allocation records.
-	transitionImage(al.api, c, block.image, &block.layout,
-		pipelineStageTransferBit, accessTransferWriteBit, imageLayoutTransferDstOptimal)
-
-	// BufferRowLength is measured in texels and BufferImageHeight in rows of the staging
-	// image; both describe the tightly packed source the upload provided.
-	region := bufferImageCopy{
-		BufferRowLength:   uint32(stride / bpp),
-		BufferImageHeight: height,
-		ImageSubresource:  imageSubresourceLayers{AspectMask: imageAspectColorBit, LayerCount: 1},
-		ImageOffset:       offset3D{X: int32(x), Y: int32(y)},
-		ImageExtent:       extent3D{Width: width, Height: height, Depth: 1},
+	for i := range groups {
+		transitionImage(al.api, c, groups[i].block.image, &groups[i].block.layout,
+			pipelineStageTransferBit, accessTransferWriteBit, imageLayoutTransferDstOptimal)
 	}
-	al.api.cmdCopyBufferToImage(c.buffer, staging.buffer, block.image,
-		imageLayoutTransferDstOptimal, 1, &region)
-
-	transitionImage(al.api, c, block.image, &block.layout,
-		pipelineStageFragmentShaderBit, accessShaderReadBit, imageLayoutShaderReadOnlyOptimal)
-	return submitAndWait(al.device, al.api, c, fence)
+	for i := range groups {
+		regions := groups[i].regions
+		al.api.cmdCopyBufferToImage(c.buffer, staging.buffer, groups[i].block.image,
+			imageLayoutTransferDstOptimal, uint32(len(regions)), &regions[0])
+	}
+	for i := range groups {
+		transitionImage(al.api, c, groups[i].block.image, &groups[i].block.layout,
+			pipelineStageFragmentShaderBit, accessShaderReadBit, imageLayoutShaderReadOnlyOptimal)
+	}
+	err = submitAndWait(al.device, al.api, c, fence)
+	runtime.KeepAlive(groups)
+	return err
 }
 
 // transitionImage records a layout change and updates the tracked layout in place. Vulkan
@@ -408,21 +475,6 @@ func layoutAccess(layout uint32) uint32 {
 	default:
 		return 0
 	}
-}
-
-// uploadToImage copies a full image's worth of pixels and leaves it shader-read-only.
-func (al *allocator) uploadToImage(block *allocation, format uint32, width, height uint32, pixels []byte) error {
-	bpp := bytesPerPixelFor(format)
-	if bpp == 0 {
-		return fmt.Errorf("vulkan: unsupported upload format %d", format)
-	}
-	return al.transfer(block, format, 0, 0, width, height, int(width)*bpp, pixels)
-}
-
-// uploadRegion copies one atlas upload into a page image.
-func (al *allocator) uploadRegion(block *allocation, format uint32, upload gpu.AtlasUpload, stride int) error {
-	return al.transfer(block, format, uint32(upload.X), uint32(upload.Y),
-		uint32(upload.Width), uint32(upload.Height), stride, upload.Pixels)
 }
 
 // bytesPerPixelFor maps the two atlas formats to their texel size.
