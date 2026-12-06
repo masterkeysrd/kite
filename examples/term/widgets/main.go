@@ -22,16 +22,16 @@ import (
 )
 
 var (
-	white   = color.White
-	accent  = st.RGB(90, 140, 255)
-	muted   = st.RGB(175, 185, 200)
+	white   = demoutil.White
+	accent  = demoutil.Accent
+	muted   = demoutil.Muted
 	link    = st.RGB(130, 170, 255)
-	amber   = st.RGB(240, 180, 90)
-	pageBg  = st.RGB(18, 20, 28)
-	panelBg = st.RGB(28, 32, 44)
-	cardBg  = st.RGB(30, 34, 46)
-	stageBg = st.RGB(22, 25, 35)
-	line    = st.RGB(70, 78, 98)
+	amber   = demoutil.Amber
+	pageBg  = demoutil.PageBg
+	panelBg = demoutil.HeaderBg
+	cardBg  = demoutil.CardBg
+	stageBg = demoutil.StageBg
+	line    = demoutil.Line
 )
 
 var (
@@ -596,6 +596,7 @@ func main() {
 	defer root.Unmount()
 	root.Render(demoutil.KitexWithExitBar(App(),
 		demoutil.H("Tab", "focus"),
+		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("Ctrl+C", "quit"),
 	))
 

@@ -130,3 +130,62 @@ func TestWithExitBars(t *testing.T) {
 		}
 	})
 }
+
+func TestShowcaseAndDOMShowcase(t *testing.T) {
+	t.Run("kitex_showcase_tabs", func(t *testing.T) {
+		app := kitex.FC("TestShowcase", func(_ kitex.NoProps) kitex.Node {
+			active, setActive := kitex.UseState(0)
+			UseTabKeys(2, setActive)
+			return Showcase(ShowcaseProps{
+				IDPrefix:  "demo",
+				Title:     "Demo Title",
+				Subtitle:  "Demo Subtitle",
+				Badge:     "KITE / DEMO",
+				Tabs:      []TabSpec{{ID: "one", Label: "1: One"}, {ID: "two", Label: "2: Two"}},
+				ActiveTab: active(),
+				OnTab:     setActive,
+			}, kitex.Textf("Active=%d", active()))
+		})
+
+		h := termtest.Render(t, app(), termtest.WithSize(80, 14))
+		h.ExpectScreen().
+			ToContainText("Demo Title").
+			ToContainText("Demo Subtitle").
+			ToContainText("KITE / DEMO").
+			ToContainText("Active=0")
+
+		h.KeyPress("2")
+		h.Flush()
+		h.ExpectScreen().ToContainText("Active=1")
+
+		h.ClickByID("tab-one")
+		h.Flush()
+		h.ExpectScreen().ToContainText("Active=0")
+	})
+
+	t.Run("dom_showcase_tabs", func(t *testing.T) {
+		env := termtest.New(t, 80, 14)
+		defer env.Close()
+		var setTab func(int)
+		root, body, setActive := DOMShowcase("domdemo", "DOM Title", "DOM Sub", "KITE / DOM",
+			[]TabSpec{{ID: "a", Label: "1: A"}, {ID: "b", Label: "2: B"}},
+			func(idx int) { setTab(idx) }, false)
+		status := element.Box("Tab=0")
+		body.AddChild(status)
+		setTab = func(idx int) {
+			setActive(idx)
+			status.SetTextf("Tab=%d", idx)
+		}
+		env.Mount(root)
+		env.Flush()
+
+		termtest.ExpectScreen(t, env).
+			ToContainText("DOM Title").
+			ToContainText("KITE / DOM").
+			ToContainText("Tab=0")
+
+		env.ClickByID(t, "tab-b")
+		env.Flush()
+		termtest.ExpectScreen(t, env).ToContainText("Tab=1")
+	})
+}

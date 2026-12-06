@@ -78,13 +78,16 @@ var (
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexRow).
 			FlexWrap(st.FlexWrapOn).
+			Foreground(Muted).
 			Gap(0, 1)
 
 	barWrapStyle = st.S().
 			Flex(0, 0).
+			Background(HeaderBg).
 			Padding(0, 1)
 
 	keyStyle = st.S().
+			Foreground(Amber).
 			Bold(true)
 
 	shellStyle = st.S().
