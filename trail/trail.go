@@ -5,8 +5,10 @@ import (
 	"context"
 	"io"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -15,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/uv"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 type options struct {
@@ -55,6 +58,31 @@ func WithInterceptLog(enabled bool) Option {
 	}
 }
 
+// ScrollbackEntry records a permanent scrollback flush emitted above the active
+// inline frame.
+type ScrollbackEntry struct {
+	Seq    uint64
+	Time   time.Time
+	Source string
+	Lines  []string
+}
+
+// State is a read-only telemetry snapshot of a trail Instance.
+type State struct {
+	Running       bool
+	Exiting       bool
+	InterceptLog  bool
+	LiveHeight    int
+	ViewportWidth int
+	TotalFlushes  uint64
+	TotalLines    uint64
+}
+
+type scrollbackSub struct {
+	id uint64
+	fn func(ScrollbackEntry)
+}
+
 // Instance manages the lifecycle of an inline trail application.
 type Instance struct {
 	eng          *term.Engine
@@ -68,6 +96,16 @@ type Instance struct {
 	exitErr error
 	exiting bool
 	exitMu  sync.Mutex
+
+	scrollbackMu     sync.RWMutex
+	scrollbackNextID uint64
+	scrollbackSubs   []scrollbackSub
+	scrollbackSubCnt atomic.Int64
+
+	totalFlushes  atomic.Uint64
+	totalLines    atomic.Uint64
+	liveHeight    atomic.Int64
+	viewportWidth atomic.Int64
 }
 
 // Compile-time check that Instance implements AppHandle.
@@ -76,6 +114,311 @@ var _ AppHandle = (*Instance)(nil)
 // Engine returns the underlying Kite Engine.
 func (inst *Instance) Engine() *term.Engine {
 	return inst.eng
+}
+
+// Container returns the root DOM element that hosts the live inline frame.
+func (inst *Instance) Container() dom.Element {
+	return inst.container
+}
+
+// InspectState returns a thread-safe, read-only telemetry snapshot of the instance.
+func (inst *Instance) InspectState() State {
+	inst.exitMu.Lock()
+	exiting := inst.exiting
+	inst.exitMu.Unlock()
+
+	return State{
+		Running:       inst.running.Load(),
+		Exiting:       exiting,
+		InterceptLog:  inst.interceptLog,
+		LiveHeight:    int(inst.liveHeight.Load()),
+		ViewportWidth: int(inst.viewportWidth.Load()),
+		TotalFlushes:  inst.totalFlushes.Load(),
+		TotalLines:    inst.totalLines.Load(),
+	}
+}
+
+// OnScrollback registers an observer invoked whenever permanent scrollback output
+// is flushed via Static, Println, LogWriter, or InsertAbove. The returned function
+// unregisters the observer and is safe to call multiple times. When no observers
+// are registered, scrollback emission performs zero allocations.
+func (inst *Instance) OnScrollback(fn func(ScrollbackEntry)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	inst.scrollbackMu.Lock()
+	inst.scrollbackNextID++
+	id := inst.scrollbackNextID
+	inst.scrollbackSubs = append(inst.scrollbackSubs, scrollbackSub{id: id, fn: fn})
+	inst.scrollbackSubCnt.Add(1)
+	inst.scrollbackMu.Unlock()
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			inst.scrollbackMu.Lock()
+			for i, sub := range inst.scrollbackSubs {
+				if sub.id == id {
+					inst.scrollbackSubs = append(inst.scrollbackSubs[:i], inst.scrollbackSubs[i+1:]...)
+					inst.scrollbackSubCnt.Add(-1)
+					break
+				}
+			}
+			inst.scrollbackMu.Unlock()
+		})
+	}
+}
+
+func (inst *Instance) updateMetrics(measureContainer bool) {
+	if inst.eng == nil {
+		return
+	}
+	doc := inst.eng.Document()
+	if doc == nil {
+		return
+	}
+	view := doc.DefaultView()
+	if view == nil {
+		return
+	}
+	if vp := view.ViewportSize(); vp.Width > 0 {
+		inst.viewportWidth.Store(int64(vp.Width))
+	}
+	if measureContainer && inst.container != nil {
+		if rect, ok := view.GetBoundingClientRect(inst.container); ok {
+			inst.liveHeight.Store(int64(rect.Size.Height))
+		}
+	}
+}
+
+func (inst *Instance) notifyScrollback(entry ScrollbackEntry) {
+	inst.scrollbackMu.RLock()
+	n := len(inst.scrollbackSubs)
+	if n == 0 {
+		inst.scrollbackMu.RUnlock()
+		return
+	}
+	if n == 1 {
+		fn := inst.scrollbackSubs[0].fn
+		inst.scrollbackMu.RUnlock()
+		fn(entry)
+		return
+	}
+	var stackBuf [8]func(ScrollbackEntry)
+	var fns []func(ScrollbackEntry)
+	if n <= len(stackBuf) {
+		fns = stackBuf[:n]
+	} else {
+		fns = make([]func(ScrollbackEntry), n)
+	}
+	for i, sub := range inst.scrollbackSubs {
+		fns[i] = sub.fn
+	}
+	inst.scrollbackMu.RUnlock()
+
+	for _, fn := range fns {
+		fn(entry)
+	}
+}
+
+func (inst *Instance) emitScrollbackText(source, text string) {
+	lineCount := uint64(1 + strings.Count(text, "\n"))
+	seq := inst.totalFlushes.Add(1)
+	inst.totalLines.Add(lineCount)
+	if inst.scrollbackSubCnt.Load() == 0 {
+		return
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, "\r")
+	}
+	inst.notifyScrollback(ScrollbackEntry{
+		Seq:    seq,
+		Time:   time.Now(),
+		Source: source,
+		Lines:  lines,
+	})
+}
+
+func (inst *Instance) emitScrollbackDOM(source string, node dom.Node) {
+	if node == nil {
+		return
+	}
+	if inst.scrollbackSubCnt.Load() == 0 {
+		lineCount := countNodeLines(node)
+		if lineCount == 0 {
+			return
+		}
+		inst.totalFlushes.Add(1)
+		inst.totalLines.Add(uint64(lineCount))
+		return
+	}
+	lines := extractNodeLines(node)
+	if len(lines) == 0 {
+		return
+	}
+	seq := inst.totalFlushes.Add(1)
+	inst.totalLines.Add(uint64(len(lines)))
+	inst.notifyScrollback(ScrollbackEntry{
+		Seq:    seq,
+		Time:   time.Now(),
+		Source: source,
+		Lines:  lines,
+	})
+}
+
+func (inst *Instance) insertAboveDOM(node dom.Node, source string) {
+	if node == nil {
+		return
+	}
+	inst.eng.InsertAbove(node)
+	inst.emitScrollbackDOM(source, node)
+}
+
+func isInlineElement(n dom.Node) bool {
+	if n == nil {
+		return false
+	}
+	if n.Kind() == dom.KindText || n.NodeName() == "span" {
+		return true
+	}
+	if rs, ok := n.(interface{ RawStyle() style.Style }); ok {
+		if d := rs.RawStyle().DisplayOpt(); d.IsSet() {
+			switch d.Value() {
+			case style.DisplayInline, style.DisplayInlineBlock, style.DisplayInlineFlex:
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isRowContainer(n dom.Node) bool {
+	if isInlineElement(n) {
+		return true
+	}
+	if rs, ok := n.(interface{ RawStyle() style.Style }); ok {
+		if dir := rs.RawStyle().FlexDirectionOpt(); dir.IsSet() {
+			if dir.Value() == style.FlexRow || dir.Value() == style.FlexRowReverse {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func extractNodeLines(node dom.Node) []string {
+	var lines []string
+	var cur strings.Builder
+	var hasCur bool
+	collectNodeLines(node, &lines, &cur, &hasCur, false)
+	if hasCur {
+		lines = append(lines, cur.String())
+	}
+	return lines
+}
+
+func collectNodeLines(n dom.Node, lines *[]string, cur *strings.Builder, hasCur *bool, inRow bool) {
+	if n == nil {
+		return
+	}
+	if n.Kind() == dom.KindText {
+		if tn, ok := n.(dom.TextNode); ok {
+			data := tn.Data()
+			if data == "" {
+				return
+			}
+			for {
+				idx := strings.IndexByte(data, '\n')
+				if idx < 0 {
+					cur.WriteString(strings.TrimRight(data, "\r"))
+					*hasCur = true
+					break
+				}
+				cur.WriteString(strings.TrimRight(data[:idx], "\r"))
+				*lines = append(*lines, cur.String())
+				cur.Reset()
+				*hasCur = false
+				data = data[idx+1:]
+				if data != "" {
+					*hasCur = true
+				}
+			}
+		}
+		return
+	}
+
+	childInline := isInlineElement(n)
+	if !inRow && !childInline && *hasCur {
+		*lines = append(*lines, cur.String())
+		cur.Reset()
+		*hasCur = false
+	}
+
+	rowChildren := isRowContainer(n)
+	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+		collectNodeLines(child, lines, cur, hasCur, rowChildren)
+	}
+
+	if !inRow && !childInline && *hasCur {
+		*lines = append(*lines, cur.String())
+		cur.Reset()
+		*hasCur = false
+	}
+}
+
+func countNodeLines(node dom.Node) int {
+	var count int
+	var hasCur bool
+	countNodeLinesWalk(node, &count, &hasCur, false)
+	if hasCur {
+		count++
+	}
+	return count
+}
+
+func countNodeLinesWalk(n dom.Node, count *int, hasCur *bool, inRow bool) {
+	if n == nil {
+		return
+	}
+	if n.Kind() == dom.KindText {
+		if tn, ok := n.(dom.TextNode); ok {
+			data := tn.Data()
+			if data == "" {
+				return
+			}
+			for {
+				idx := strings.IndexByte(data, '\n')
+				if idx < 0 {
+					*hasCur = true
+					break
+				}
+				*count++
+				*hasCur = false
+				data = data[idx+1:]
+				if data != "" {
+					*hasCur = true
+				}
+			}
+		}
+		return
+	}
+
+	childInline := isInlineElement(n)
+	if !inRow && !childInline && *hasCur {
+		*count++
+		*hasCur = false
+	}
+
+	rowChildren := isRowContainer(n)
+	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+		countNodeLinesWalk(child, count, hasCur, rowChildren)
+	}
+
+	if !inRow && !childInline && *hasCur {
+		*count++
+		*hasCur = false
+	}
 }
 
 // Exit signals the application to exit with an optional error.
@@ -115,7 +458,7 @@ func (w *logWriter) Write(p []byte) (n int, err error) {
 		line := string(bytes.TrimRight(w.buf[:idx], "\r"))
 		w.buf = w.buf[idx+1:]
 		if line != "" {
-			w.inst.Println(line)
+			w.inst.insertAboveText(line, "log")
 		}
 	}
 	return len(p), nil
@@ -232,6 +575,10 @@ func (inst *Instance) Frame() {
 // InsertAbove renders a kitex node into a temporary container and permanently
 // flushes it to the terminal scrollback above the active inline frame.
 func (inst *Instance) InsertAbove(node kitex.Node) {
+	inst.insertAboveKitex(node, "insert")
+}
+
+func (inst *Instance) insertAboveKitex(node kitex.Node, source string) {
 	if node == nil {
 		return
 	}
@@ -245,7 +592,33 @@ func (inst *Instance) InsertAbove(node kitex.Node) {
 				container.AppendChild(n)
 			}
 		}
+		inst.insertAboveDOM(container, source)
+	}
+
+	if inst.running.Load() {
+		inst.eng.Post(func() {
+			renderNode()
+		})
+		inst.eng.RequestFrame()
+	} else {
+		renderNode()
+	}
+}
+
+func (inst *Instance) insertAboveText(text, source string) {
+	node := term.Box(term.BoxProps{}, kitex.Text(text))
+	renderNode := func() {
+		doc := dom.NewDocument()
+		container := element.NewBox(doc)
+		wrapped := appContext.Provider(inst, node)
+		nodes := term.Instantiate(wrapped, doc)
+		for _, n := range nodes {
+			if n != nil {
+				container.AppendChild(n)
+			}
+		}
 		inst.eng.InsertAbove(container)
+		inst.emitScrollbackText(source, text)
 	}
 
 	if inst.running.Load() {
@@ -260,7 +633,7 @@ func (inst *Instance) InsertAbove(node kitex.Node) {
 
 // Println writes a text line above the inline frame.
 func (inst *Instance) Println(text string) {
-	inst.InsertAbove(term.Box(term.BoxProps{}, kitex.Text(text)))
+	inst.insertAboveText(text, "println")
 }
 
 func (inst *Instance) Root(app kitex.Node) kitex.Node { return appContext.Provider(inst, app) }
@@ -288,12 +661,15 @@ func newInstance(eng *term.Engine, container dom.Element) *Instance {
 		doneCh:    make(chan struct{}),
 	}
 
+	inst.updateMetrics(false)
+
 	eng.OnStop(func() {
 		term.Render(nil, inst.container)
 	})
 
 	exitDrainFrames := 0
 	eng.OnFrameRendered(func() {
+		inst.updateMetrics(true)
 		inst.exitMu.Lock()
 		exiting := inst.exiting
 		inst.exitMu.Unlock()

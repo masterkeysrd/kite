@@ -47,8 +47,13 @@ func renderStatic[T any](props staticProps[T]) kitex.Node {
 	kitex.UseLayoutEffect(func() {
 		if app != nil && start < total {
 			if box := boxRef.Current; box != nil {
+				inst, isInst := app.(*Instance)
 				for child := box.FirstChild(); child != nil; child = child.NextSibling() {
-					app.Engine().InsertAbove(child)
+					if isInst {
+						inst.insertAboveDOM(child, "static")
+					} else {
+						app.Engine().InsertAbove(child)
+					}
 				}
 			}
 			setEmitted(total)

@@ -1218,3 +1218,126 @@ func TestTrail_StoreUpdateAfterUnflushedPreviousInstance(t *testing.T) {
 		t.Fatalf("expected renderedEpoch to update to 1, got %d", renderedEpoch)
 	}
 }
+
+func TestTrail_OnScrollback_And_InspectState(t *testing.T) {
+	var addItem func(string)
+	var setRows func(int)
+
+	App := kitex.FC("ObserverApp", func(_ kitex.NoProps) kitex.Node {
+		items, setItems := kitex.UseState([]string{"step 1"})
+		rows, updateRows := kitex.UseState(2)
+
+		addItem = func(s string) {
+			prev := items()
+			next := make([]string, len(prev)+1)
+			copy(next, prev)
+			next[len(prev)] = s
+			setItems(next)
+		}
+		setRows = updateRows
+
+		staticNode := trail.Static(items(), func(item string, _ int) kitex.Node {
+			return term.Box.Style(style.S().FlexDirection(style.FlexRow),
+				term.Span(term.SpanProps{}, kitex.Text("✔ ")),
+				term.Span(term.SpanProps{}, kitex.Text(item)),
+			)
+		})
+
+		liveRows := make([]kitex.Node, rows())
+		for i := range liveRows {
+			liveRows[i] = term.Box.Style(style.S().Height(style.Cells(1)), kitex.Textf("row %d", i))
+		}
+		return kitex.Fragment(staticNode, term.Box(term.BoxProps{}, liveRows...))
+	})
+
+	b := mock.New(72, 20)
+	inst, err := trail.New(App(), trail.WithBackend(b), trail.WithInterceptLog(true))
+	if err != nil {
+		t.Fatalf("trail.New failed: %v", err)
+	}
+	if inst.Container() == nil {
+		t.Fatal("expected non-nil Container()")
+	}
+
+	// Initial Static item ("step 1") flushed during trail.New before any observer
+	// was attached; counters still track it with zero observer allocations.
+	preState := inst.InspectState()
+	if preState.TotalFlushes != 1 || preState.TotalLines != 1 {
+		t.Fatalf("expected initial flush counted before OnScrollback, got %+v", preState)
+	}
+
+	var entries []trail.ScrollbackEntry
+	unsub := inst.OnScrollback(func(e trail.ScrollbackEntry) {
+		entries = append(entries, e)
+	})
+
+	inst.Frame()
+
+	state := inst.InspectState()
+	if state.ViewportWidth != 72 {
+		t.Errorf("expected ViewportWidth=72, got %d", state.ViewportWidth)
+	}
+	if state.LiveHeight != 2 {
+		t.Errorf("expected LiveHeight=2, got %d", state.LiveHeight)
+	}
+	if !state.InterceptLog {
+		t.Errorf("expected InterceptLog=true")
+	}
+	if state.Running || state.Exiting {
+		t.Errorf("expected Running=false, Exiting=false before Run/Exit, got %+v", state)
+	}
+
+	addItem("step 2")
+	inst.Frame()
+
+	inst.Println("hello\nworld")
+	_, _ = inst.LogWriter().Write([]byte("from log writer\n"))
+	inst.InsertAbove(term.Box(term.BoxProps{},
+		term.Box(term.BoxProps{}, kitex.Text("inserted row 1")),
+		term.Box(term.BoxProps{}, kitex.Text("inserted row 2")),
+	))
+
+	setRows(4)
+	inst.Frame()
+
+	if len(entries) != 4 {
+		t.Fatalf("expected 4 observed scrollback entries, got %d (%+v)", len(entries), entries)
+	}
+	if entries[0].Source != "static" || entries[0].Seq != 2 || len(entries[0].Lines) != 1 || entries[0].Lines[0] != "✔ step 2" {
+		t.Errorf("unexpected entry[0]: %+v", entries[0])
+	}
+	if entries[1].Source != "println" || entries[1].Seq != 3 || len(entries[1].Lines) != 2 || entries[1].Lines[0] != "hello" || entries[1].Lines[1] != "world" {
+		t.Errorf("unexpected entry[1]: %+v", entries[1])
+	}
+	if entries[2].Source != "log" || entries[2].Seq != 4 || len(entries[2].Lines) != 1 || entries[2].Lines[0] != "from log writer" {
+		t.Errorf("unexpected entry[2]: %+v", entries[2])
+	}
+	if entries[3].Source != "insert" || entries[3].Seq != 5 || len(entries[3].Lines) != 2 || entries[3].Lines[0] != "inserted row 1" || entries[3].Lines[1] != "inserted row 2" {
+		t.Errorf("unexpected entry[3]: %+v", entries[3])
+	}
+	for i, e := range entries {
+		if e.Time.IsZero() {
+			t.Errorf("entry[%d] expected non-zero Time", i)
+		}
+	}
+
+	state = inst.InspectState()
+	if state.LiveHeight != 4 {
+		t.Errorf("expected LiveHeight=4 after grow, got %d", state.LiveHeight)
+	}
+	if state.TotalFlushes != 5 || state.TotalLines != 7 {
+		t.Errorf("expected TotalFlushes=5 TotalLines=7, got %+v", state)
+	}
+
+	// Unsubscribing stops callbacks and is idempotent.
+	unsub()
+	unsub()
+	inst.Println("after unsubscribe")
+	if len(entries) != 4 {
+		t.Errorf("expected no callbacks after unsubscribe, got %d", len(entries))
+	}
+	state = inst.InspectState()
+	if state.TotalFlushes != 6 || state.TotalLines != 8 {
+		t.Errorf("expected totals to continue incrementing after unsubscribe, got %+v", state)
+	}
+}
