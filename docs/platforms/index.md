@@ -42,7 +42,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Headless testing | `term/termtest` ([Testing](../tooling/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
 | Inline CLI with scrollback | `trail` | — |
-| Web inspector (DevTools) | Supported | — |
+| Web inspector (DevTools) | Supported | Supported |
 
 A dash means the port does not offer the feature today.
 

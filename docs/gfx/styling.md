@@ -72,9 +72,9 @@ Typography properties are **inherited**. Set them once on a parent `View` and ch
 
 ## Interaction states
 
-`Hover`, `Focus`, `FocusVisible`, `Active`, and `Disabled` each take a pointer to a style that overlays the base style while that state applies. They apply in that order, so a later state wins when two set the same property.
+`Hover`, `FocusWithin`, `Focus`, `FocusVisible`, `Active`, `Checked`, `Indeterminate`, and `Disabled` each take a pointer to a style that overlays the base style while that state applies. They apply in that order (on both `DefaultStyle()` and `RawStyle()`), so a later state wins when two set the same property.
 
-`Focus` applies whenever the element has focus, however it got it. `FocusVisible` applies only when focus came from the keyboard (Tab, Shift+Tab, or arrow-key navigation), like CSS `:focus-visible`. It doesn't apply after a mouse click, after a programmatic `Focus()` call, or to the element focused when the window first opens. Use `FocusVisible` for focus rings on buttons and other controls that don't take text. Keep `Focus` for text inputs, which show their focus state on click too.
+`Focus` applies whenever the element has focus, however it got it. `FocusVisible` applies only when focus came from the keyboard (Tab, Shift+Tab, or arrow-key navigation), like CSS `:focus-visible`. It doesn't apply after a mouse click, after a programmatic `Focus()` call, or to the element focused when the window first opens. Use `FocusVisible` for focus rings on buttons and other controls that don't take text. Keep `Focus` for text inputs, which show their focus state on click too. `FocusWithin` applies whenever the element or any of its descendants holds focus, matching CSS `:focus-within`. `Checked` applies to toggleable controls whose `Checked()` or `IsChecked()` reports true, and `Indeterminate` applies to controls whose `Indeterminate()` reports true.
 
 ```go
 var (
