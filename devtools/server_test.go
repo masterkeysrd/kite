@@ -10,15 +10,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/devtools"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/backend/mock"
 	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestDevToolsInstallServerLifecycle(t *testing.T) {
@@ -625,5 +630,566 @@ func TestDevToolsServer_MiniPluginUIAndActions(t *testing.T) {
 	respUnknownAction.Body.Close()
 	if respUnknownAction.StatusCode != http.StatusNotFound {
 		t.Errorf("expected 404 for unknown action, got %d", respUnknownAction.StatusCode)
+	}
+}
+
+func TestDevToolsServer_DebugOverlayEndpoints(t *testing.T) {
+	b := mock.New(80, 24)
+	eng := term.New(b)
+	defer eng.Stop()
+
+	insp := inspector.New(eng)
+	srv := devtools.NewDevToolsServer(eng, insp)
+	mux := http.NewServeMux()
+	srv.SetupRoutes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	// term.Engine implements HighlightTarget (not GridTarget).
+	snap := insp.TakeSnapshot()
+	if !snap.HasHighlight || snap.HasGrid || snap.HasOverlay {
+		t.Fatalf("term snapshot flags = (hasHighlight=%v, hasGrid=%v, hasOverlay=%v), want (true, false, false)",
+			snap.HasHighlight, snap.HasGrid, snap.HasOverlay)
+	}
+
+	// Endpoints supported by term.Engine (Target + HighlightTarget) return 200.
+	for _, tc := range []struct {
+		path string
+		body string
+	}{
+		{"/debug/xray", `{"enabled":true}`},
+		{"/debug/picker", `{"active":true}`},
+		{"/debug/highlight", `{"key":"n1"}`},
+	} {
+		r, err := http.Post(ts.URL+tc.path, "application/json", strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatalf("POST %s failed: %v", tc.path, err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Errorf("POST %s on term.Engine status = %d, want 200", tc.path, r.StatusCode)
+		}
+	}
+
+	// Grid-only endpoint returns 400 cleanly on targets without GridTarget.
+	r, err := http.Post(ts.URL+"/debug/grid", "application/json", strings.NewReader(`{"step":8}`))
+	if err != nil {
+		t.Fatalf("POST /debug/grid failed: %v", err)
+	}
+	r.Body.Close()
+	if r.StatusCode != http.StatusBadRequest {
+		t.Errorf("POST /debug/grid on non-GridTarget status = %d, want 400", r.StatusCode)
+	}
+}
+
+func TestDevToolsServer_ResetsOverlaysOnLastClientDisconnect(t *testing.T) {
+	b := mock.New(80, 24)
+	eng := term.New(b)
+	defer eng.Stop()
+
+	insp := inspector.New(eng)
+	srv := devtools.NewDevToolsServer(eng, insp)
+	mux := http.NewServeMux()
+	srv.SetupRoutes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Enable X-Ray and picker while a client is connected.
+	eng.SetDebugXRay(true)
+	insp.SetPickerActive(true)
+	if !eng.DebugXRay() || !insp.PickerActive() {
+		t.Fatal("expected debug features to be active while client connected")
+	}
+
+	// Disconnect the last SSE client; server must reset debug overlays.
+	cancel()
+	resp.Body.Close()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		eng.Frame()
+		if !eng.DebugXRay() && !insp.PickerActive() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("overlays remained active after last client disconnect: xray=%v picker=%v", eng.DebugXRay(), insp.PickerActive())
+}
+
+func TestDevToolsServer_BroadcastKeepsNewestSnapshot(t *testing.T) {
+	b := mock.New(80, 24)
+	eng := term.New(b)
+	defer eng.Stop()
+
+	box := element.NewBox(eng.Document())
+	box.SetID("latest-pick")
+	eng.Mount(box)
+	eng.Frame()
+
+	insp := inspector.New(eng)
+	srv := devtools.NewDevToolsServer(eng, insp)
+	mux := http.NewServeMux()
+	srv.SetupRoutes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	// Wait for client registration before flooding snapshots without reading.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && !srv.HasClients() {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !srv.HasClients() {
+		t.Fatal("SSE client never registered")
+	}
+
+	// Simulate rapid hover frames filling the 2-slot buffer followed by a pick click.
+	insp.SetPickerActive(true)
+	srv.Broadcast()
+	srv.Broadcast()
+	srv.Broadcast()
+
+	insp.SelectNode(box)
+	insp.SetPickerActive(false)
+	srv.Broadcast()
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	var last inspector.InspectorPayload
+	found := false
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var p inspector.InspectorPayload
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &p); err == nil {
+				last = p
+				if p.SelectionSeq > 0 && !p.PickerActive {
+					found = true
+					return
+				}
+			}
+		}
+	}()
+
+	select {
+	case <-readDone:
+	case <-time.After(2 * time.Second):
+		cancel()
+		<-readDone
+	}
+	if !found {
+		t.Fatalf("latest pick snapshot was dropped; last received = {seq:%d picker:%v selected:%q}",
+			last.SelectionSeq, last.PickerActive, last.SelectedKey)
+	}
+}
+
+func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
+	b := mock.New(80, 24)
+	eng := term.New(b)
+	defer eng.Stop()
+
+	box := element.NewBox(eng.Document())
+	box.SetID("btn")
+	box.SetStyle(style.S().
+		Background(style.Hex("#111111")).
+		Hover(style.S().Background(style.Hex("#222222"))).
+		FocusVisible(style.S().Background(style.Hex("#333333"))).
+		Active(style.S().Background(style.Hex("#444444"))).
+		Disabled(style.S().Background(style.Hex("#555555"))))
+	eng.Document().AppendChild(box)
+	eng.Frame()
+
+	insp := inspector.New(eng)
+	srv := devtools.NewDevToolsServer(eng, insp)
+	mux := http.NewServeMux()
+	srv.SetupRoutes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	var findByID func(*inspector.NodeSnapshot, string) *inspector.NodeSnapshot
+	findByID = func(n *inspector.NodeSnapshot, id string) *inspector.NodeSnapshot {
+		if n == nil {
+			return nil
+		}
+		if n.ID == id {
+			return n
+		}
+		for _, c := range n.Children {
+			if found := findByID(c, id); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+
+	snap := insp.TakeSnapshot()
+	if !snap.HasPseudo {
+		t.Fatal("expected HasPseudo=true on term.Engine snapshot")
+	}
+	btnSnap := findByID(snap.DOM, "btn")
+	if btnSnap == nil || btnSnap.Key == "" {
+		t.Fatalf("expected #btn with non-empty Key, got %+v", btnSnap)
+	}
+	baseBg := btnSnap.Computed["background"]
+
+	// Invalid / empty key returns 400.
+	for _, body := range []string{`{"key":"","state":"hover","enabled":true}`, `{"key":"missing","state":"hover","enabled":true}`} {
+		r, err := http.Post(ts.URL+"/debug/pseudo", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("POST /debug/pseudo: %v", err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusBadRequest {
+			t.Fatalf("POST /debug/pseudo %s status = %d, want 400", body, r.StatusCode)
+		}
+	}
+
+	// Connect an SSE client so disconnect cleanup can be tested afterward.
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for !srv.HasClients() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	postPseudo := func(state string, enabled bool) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{"key": btnSnap.Key, "state": state, "enabled": enabled})
+		r, err := http.Post(ts.URL+"/debug/pseudo", "application/json", strings.NewReader(string(payload)))
+		if err != nil {
+			t.Fatalf("POST /debug/pseudo (%s=%v): %v", state, enabled, err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("POST /debug/pseudo (%s=%v) status = %d, want 200", state, enabled, r.StatusCode)
+		}
+		eng.Frame()
+	}
+
+	hasString := func(list []string, target string) bool {
+		for _, v := range list {
+			if v == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Force hover, focus-visible, active, disabled in sequence and verify Computed, States, ForcedStates.
+	for _, st := range []string{"hover", "focus-visible", "active", "disabled"} {
+		postPseudo(st, true)
+		cur := findByID(insp.TakeSnapshot().DOM, "btn")
+		if !hasString(cur.States, st) || !hasString(cur.ForcedStates, st) {
+			t.Fatalf("state %q missing from States=%v ForcedStates=%v", st, cur.States, cur.ForcedStates)
+		}
+		if cur.Computed["background"] == baseBg {
+			t.Fatalf("state %q did not update Computed background (still %q)", st, baseBg)
+		}
+		postPseudo(st, false)
+		cleared := findByID(insp.TakeSnapshot().DOM, "btn")
+		if hasString(cleared.ForcedStates, st) {
+			t.Fatalf("state %q remained in ForcedStates=%v after disable", st, cleared.ForcedStates)
+		}
+	}
+
+	// Force :hover and disconnect the last SSE client -> must clear automatically.
+	postPseudo("hover", true)
+	cancel()
+	streamResp.Body.Close()
+
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		eng.Frame()
+		cur := findByID(insp.TakeSnapshot().DOM, "btn")
+		if len(cur.ForcedStates) == 0 && cur.Computed["background"] == baseBg {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cur := findByID(insp.TakeSnapshot().DOM, "btn")
+	t.Fatalf("forced pseudo-states remained after last SSE client disconnect: states=%v forced=%v bg=%q want=%q",
+		cur.States, cur.ForcedStates, cur.Computed["background"], baseBg)
+}
+
+type mouseModeBackend struct {
+	*mock.Backend
+	mu    sync.Mutex
+	modes []backend.MouseSupport
+}
+
+var _ backend.MouseModeSetter = (*mouseModeBackend)(nil)
+
+func (b *mouseModeBackend) SetMouseMode(mode backend.MouseSupport) {
+	b.mu.Lock()
+	b.modes = append(b.modes, mode)
+	b.mu.Unlock()
+}
+
+func (b *mouseModeBackend) recordedModes() []backend.MouseSupport {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]backend.MouseSupport, len(b.modes))
+	copy(out, b.modes)
+	return out
+}
+
+func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
+	mb := &mouseModeBackend{Backend: mock.New(60, 12)}
+	eng := term.New(mb, term.WithOptions(term.Options{
+		MacroTaskDuration: term.UnlimitedMacroTaskDuration,
+	}))
+	env := termtest.New(t, 60, 12, termtest.WithEngine(eng), termtest.WithBackend(mb.Backend))
+
+	insp, err := devtools.Install(eng, devtools.Options{
+		ServerAddr: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatalf("devtools.Install: %v", err)
+	}
+	baseURL := "http://" + insp.ServerAddr()
+
+	clicks := 0
+	btn := element.NewButton(eng.Document(), "Inspect Me")
+	btn.SetID("pick-btn")
+	btn.SetStyle(style.S().
+		Width(style.Cells(14)).
+		Height(style.Cells(3)).
+		Border(style.SingleBorder()).
+		Background(style.Hex("#112233")))
+	btn.AddEventListener(event.EventClick, func(e event.Event) {
+		clicks++
+	})
+
+	other := element.NewBox(eng.Document())
+	other.SetID("other-box")
+	other.SetStyle(style.S().
+		Width(style.Cells(10)).
+		Height(style.Cells(2)).
+		Background(style.Hex("#223344")))
+	other.AppendChild(eng.Document().CreateTextNode("Other", nil))
+
+	root := element.NewBox(eng.Document())
+	root.SetStyle(style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Padding(1))
+	root.AppendChild(btn)
+	root.AppendChild(other)
+	env.Mount(root)
+	env.Flush()
+
+	btnRect, ok := btn.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("pick-btn missing layout rect")
+	}
+	cx := int(btnRect.Origin.X + btnRect.Size.Width/2)
+	cy := int(btnRect.Origin.Y + btnRect.Size.Height/2)
+
+	otherRect, ok := other.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("other-box missing layout rect")
+	}
+	ox := int(otherRect.Origin.X + 1)
+	oy := int(otherRect.Origin.Y)
+
+	baseBtnBg := env.Backend.LastFrame().Surface.CellAt(cx, cy).Bg
+	baseOtherBg := env.Backend.LastFrame().Surface.CellAt(ox, oy).Bg
+
+	// 1. Default mouse mode is Drag; Alt+P activates Pick mode and temporarily enables MouseModeTrack.
+	if got := eng.EffectiveMouseMode(); got != term.MouseModeDrag {
+		t.Fatalf("initial EffectiveMouseMode = %v, want MouseModeDrag", got)
+	}
+	env.Play("<Alt+p>")
+	env.Flush()
+	if !insp.PickerActive() {
+		t.Fatal("Alt+P did not activate picker mode")
+	}
+	if got := eng.EffectiveMouseMode(); got != term.MouseModeTrack {
+		t.Fatalf("picker EffectiveMouseMode = %v, want MouseModeTrack", got)
+	}
+
+	// 2. Hovering pick-btn sets HighlightedNode and tints only pick-btn cells.
+	env.MouseMove(cx, cy)
+	env.Flush()
+	if eng.HighlightedNode() != btn {
+		t.Fatalf("hover during picker highlighted %v, want pick-btn", eng.HighlightedNode())
+	}
+	snap := insp.TakeSnapshot()
+	if !snap.HasHighlight || snap.HasGrid || snap.HasOverlay {
+		t.Fatalf("snapshot capability flags = (%v, %v, %v), want (true, false, false)",
+			snap.HasHighlight, snap.HasGrid, snap.HasOverlay)
+	}
+	if snap.HighlightedKey == "" || eng.NodeByKey(snap.HighlightedKey) != btn {
+		t.Fatalf("HighlightedKey=%q did not resolve back to pick-btn", snap.HighlightedKey)
+	}
+	hlBtnBg := env.Backend.LastFrame().Surface.CellAt(cx, cy).Bg
+	hlOtherBg := env.Backend.LastFrame().Surface.CellAt(ox, oy).Bg
+	if hlBtnBg == baseBtnBg {
+		t.Fatalf("expected highlighted pick-btn cell (%d,%d) background to change from %v", cx, cy, baseBtnBg)
+	}
+	if hlOtherBg != baseOtherBg {
+		t.Fatalf("expected unhighlighted other-box cell (%d,%d) background to remain %v, got %v", ox, oy, baseOtherBg, hlOtherBg)
+	}
+
+	// 3. Clicking selects pick-btn, suppresses Button click, exits Pick mode, clears highlight, and restores mouse mode.
+	env.Click(cx, cy)
+	env.Flush()
+	if clicks != 0 {
+		t.Fatalf("picker click fired Button click %d times, want 0", clicks)
+	}
+	if insp.PickerActive() {
+		t.Fatal("single-shot picker should exit after click")
+	}
+	if eng.HighlightedNode() != nil {
+		t.Fatal("single-shot picker should clear highlight after click")
+	}
+	if got := eng.EffectiveMouseMode(); got != term.MouseModeDrag {
+		t.Fatalf("EffectiveMouseMode after pick = %v, want MouseModeDrag", got)
+	}
+	pickedSnap := insp.TakeSnapshot()
+	if pickedSnap.SelectionSeq == 0 || eng.NodeByKey(pickedSnap.SelectedKey) != btn {
+		t.Fatalf("picked snapshot seq=%d key=%q did not resolve to pick-btn", pickedSnap.SelectionSeq, pickedSnap.SelectedKey)
+	}
+	if got := env.Backend.LastFrame().Surface.CellAt(cx, cy).Bg; got != baseBtnBg {
+		t.Fatalf("cell (%d,%d) Bg after highlight cleared = %v, want %v", cx, cy, got, baseBtnBg)
+	}
+
+	// 4. Subsequent normal click fires the button normally.
+	env.Click(cx, cy)
+	env.Flush()
+	if clicks != 1 {
+		t.Fatalf("normal click after picker fired %d times, want 1", clicks)
+	}
+
+	// 5. Ctrl+Shift+C also activates Pick mode, and Escape cancels it and restores mouse mode.
+	env.Play("<Ctrl+Shift+c>")
+	env.Flush()
+	if !insp.PickerActive() {
+		t.Fatal("Ctrl+Shift+C did not activate picker mode")
+	}
+	env.MouseMove(cx, cy)
+	env.Flush()
+	if eng.HighlightedNode() != btn {
+		t.Fatal("expected highlight before Escape")
+	}
+	env.Play("<Esc>")
+	env.Flush()
+	if insp.PickerActive() {
+		t.Fatal("Escape did not cancel picker mode")
+	}
+	if eng.HighlightedNode() != nil {
+		t.Fatal("Escape did not clear highlighted node")
+	}
+	if got := eng.EffectiveMouseMode(); got != term.MouseModeDrag {
+		t.Fatalf("EffectiveMouseMode after Escape = %v, want MouseModeDrag", got)
+	}
+
+	// 6. HTTP /debug/picker + /debug/highlight + SSE disconnect cleanup.
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	post := func(path, body string) {
+		t.Helper()
+		r, err := http.Post(baseURL+path, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("POST %s: %v", path, err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("POST %s status = %d, want 200", path, r.StatusCode)
+		}
+		env.Flush()
+	}
+
+	post("/debug/picker", `{"active":true}`)
+	if !insp.PickerActive() || eng.EffectiveMouseMode() != term.MouseModeTrack {
+		t.Fatalf("POST /debug/picker did not activate picker/tracking: active=%v mode=%v", insp.PickerActive(), eng.EffectiveMouseMode())
+	}
+	post("/debug/highlight", `{"key":"`+pickedSnap.SelectedKey+`"}`)
+	if eng.HighlightedNode() != btn {
+		t.Fatalf("POST /debug/highlight did not highlight pick-btn: got %v", eng.HighlightedNode())
+	}
+	eng.SetDebugXRay(true)
+
+	// Disconnecting the last SSE client clears picker, highlight, X-Ray, and mouse tracking.
+	cancel()
+	streamResp.Body.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		env.Flush()
+		if !insp.PickerActive() && eng.HighlightedNode() == nil && !eng.DebugXRay() && eng.EffectiveMouseMode() == term.MouseModeDrag {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if insp.PickerActive() || eng.HighlightedNode() != nil || eng.DebugXRay() || eng.EffectiveMouseMode() != term.MouseModeDrag {
+		t.Fatalf("disconnect cleanup incomplete: picker=%v hl=%v xray=%v mode=%v",
+			insp.PickerActive(), eng.HighlightedNode(), eng.DebugXRay(), eng.EffectiveMouseMode())
+	}
+
+	// 7. Removing a highlighted node prunes HighlightedNode during InspectionSnapshot.
+	eng.SetHighlightedNode(other)
+	root.RemoveChild(other)
+	env.Flush()
+	_ = insp.TakeSnapshot()
+	if eng.HighlightedNode() != nil {
+		t.Fatalf("expected disconnected highlighted node to be pruned, got %v", eng.HighlightedNode())
+	}
+
+	// Verify backend received MouseSupportTrack on picker enable and restored MouseSupportDrag on exit.
+	modes := mb.recordedModes()
+	sawTrack := false
+	for _, m := range modes {
+		if m == backend.MouseSupportTrack {
+			sawTrack = true
+			break
+		}
+	}
+	if !sawTrack {
+		t.Fatalf("expected backend SetMouseMode to receive MouseSupportTrack, got %v", modes)
+	}
+	if last := modes[len(modes)-1]; last != backend.MouseSupportDrag {
+		t.Fatalf("expected final backend mouse mode MouseSupportDrag, got %v (all=%v)", last, modes)
 	}
 }

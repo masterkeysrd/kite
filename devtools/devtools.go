@@ -13,9 +13,11 @@ import (
 )
 
 const (
-	DefaultXRayHotkey  = "ctrl+d"
-	DefaultToolsHotkey = "f12"
-	DefaultServerAddr  = "localhost:8080"
+	DefaultXRayHotkey   = "ctrl+d"
+	DefaultGridHotkey   = "ctrl+g"
+	DefaultPickerHotkey = "ctrl+shift+c"
+	DefaultToolsHotkey  = "f12"
+	DefaultServerAddr   = "localhost:8080"
 )
 
 // Options configures the developer tools.
@@ -24,6 +26,17 @@ type Options struct {
 	// Defaults to "ctrl+d" if empty.
 	XRayHotkey  string
 	DisableXRay bool
+
+	// GridHotkey cycles the alignment grid overlay (off -> 8px -> 16px -> off)
+	// on GridTarget engines. Defaults to "ctrl+g" if empty.
+	GridHotkey  string
+	DisableGrid bool
+
+	// PickerHotkey toggles click-to-inspect element picker mode on HighlightTarget
+	// engines. Defaults to "ctrl+shift+c" (with "alt+p" fallback for terminals
+	// that intercept Ctrl+Shift+C for copy) if empty.
+	PickerHotkey  string
+	DisablePicker bool
 
 	// ServerAddr defaults to DefaultServerAddr unless DisableServer is true.
 	// If the requested address is unavailable, a loopback port is chosen automatically.
@@ -38,6 +51,13 @@ type Options struct {
 func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	if opts.XRayHotkey == "" {
 		opts.XRayHotkey = DefaultXRayHotkey
+	}
+	if opts.GridHotkey == "" {
+		opts.GridHotkey = DefaultGridHotkey
+	}
+	customPickerHotkey := opts.PickerHotkey != ""
+	if opts.PickerHotkey == "" {
+		opts.PickerHotkey = DefaultPickerHotkey
 	}
 	if opts.ToolsHotkey == "" {
 		opts.ToolsHotkey = DefaultToolsHotkey
@@ -65,31 +85,189 @@ func Install(eng inspector.Target, opts Options) (*inspector.Inspector, error) {
 	}
 
 	insp := inspector.NewWithServerAddr(eng, addr)
-
-	if !opts.DisableXRay && opts.XRayHotkey != "none" {
-		installHotkey(eng, opts.XRayHotkey, func() {
-			eng.SetDebugXRay(!eng.DebugXRay())
-		})
+	var (
+		srv           *DevToolsServer
+		openInspector func()
+	)
+	notify := func() {
+		if srv != nil {
+			srv.Broadcast()
+		}
+		eng.RequestFrame()
 	}
 
 	if l != nil {
-		srv := NewDevToolsServer(eng, insp)
+		srv = NewDevToolsServer(eng, insp)
 		ctx := srv.start(l)
 		eng.OnFrameRendered(srv.Broadcast)
 
 		kitelog.Info("devtools: inspector server started", "addr", addr)
 
-		installHotkey(eng, opts.ToolsHotkey, func() {
+		openInspector = func() {
 			go func() {
 				url := fmt.Sprintf("http://%s/?v=%d", addr, time.Now().UnixMilli())
 				if err := OpenFloatingInspector(ctx, url); err != nil {
 					kitelog.Warn("devtools: failed to open floating inspector", "err", err)
 				}
 			}()
+		}
+
+		installHotkey(eng, opts.ToolsHotkey, openInspector)
+	}
+
+	if !opts.DisableXRay && opts.XRayHotkey != "none" {
+		installHotkey(eng, opts.XRayHotkey, func() {
+			eng.SetDebugXRay(!eng.DebugXRay())
+			notify()
 		})
 	}
 
+	if grid, ok := eng.(inspector.GridTarget); ok {
+		if !opts.DisableGrid && opts.GridHotkey != "none" {
+			installHotkey(eng, opts.GridHotkey, func() {
+				grid.SetDebugGrid(nextGridStep(grid.DebugGrid()))
+				notify()
+			})
+		}
+	}
+
+	if hl, ok := eng.(inspector.HighlightTarget); ok {
+		if !opts.DisablePicker {
+			ensureInspectorOpen := func() {
+				if openInspector != nil && (srv == nil || !srv.HasClients()) {
+					openInspector()
+				}
+			}
+			var pickerHotkeys []string
+			if opts.PickerHotkey != "none" {
+				pickerHotkeys = append(pickerHotkeys, opts.PickerHotkey)
+				if !customPickerHotkey {
+					pickerHotkeys = append(pickerHotkeys, "alt+p")
+				}
+			}
+			installPicker(eng, hl, insp, pickerHotkeys, notify, ensureInspectorOpen)
+		}
+	}
+
 	return insp, nil
+}
+
+func nextGridStep(current float32) float32 {
+	switch {
+	case current <= 0:
+		return 8
+	case current < 16:
+		return 16
+	default:
+		return 0
+	}
+}
+
+func installPicker(
+	eng inspector.Target,
+	hl inspector.HighlightTarget,
+	insp *inspector.Inspector,
+	hotkeys []string,
+	notify func(),
+	ensureOpen func(),
+) {
+	docHost, ok := eng.(interface{ Document() dom.Document })
+	if !ok {
+		return
+	}
+	doc := docHost.Document()
+	if doc == nil {
+		return
+	}
+
+	var swallowUp, swallowClick bool
+
+	doc.AddEventListener(event.EventKeyDown, func(e event.Event) {
+		ke, ok := e.(*event.KeyEvent)
+		if !ok {
+			return
+		}
+		if len(hotkeys) > 0 && ke.MatchString(hotkeys...) {
+			next := !insp.PickerActive()
+			insp.SetPickerActive(next)
+			if next {
+				if ensureOpen != nil {
+					ensureOpen()
+				}
+			} else {
+				hl.SetHighlightedNode(nil)
+			}
+			notify()
+			e.StopPropagation()
+			return
+		}
+		if insp.PickerActive() && ke.MatchString("escape") {
+			insp.SetPickerActive(false)
+			hl.SetHighlightedNode(nil)
+			notify()
+			e.StopPropagation()
+		}
+	}, event.Capture())
+
+	pickerTarget := func(e event.Event) dom.Node {
+		n, _ := e.Target().(dom.Node)
+		for n != nil && n.Kind() == dom.KindText {
+			n = n.Parent()
+		}
+		if n != nil {
+			if outer, ok := n.EventTarget().(dom.Node); ok && outer != nil {
+				n = outer
+			}
+		}
+		if n == doc {
+			return nil
+		}
+		return n
+	}
+
+	doc.AddEventListener(event.EventMouseMove, func(e event.Event) {
+		if !insp.PickerActive() {
+			return
+		}
+		hl.SetHighlightedNode(pickerTarget(e))
+		e.StopPropagation()
+		e.PreventDefault()
+	}, event.Capture())
+
+	doc.AddEventListener(event.EventMouseDown, func(e event.Event) {
+		if !insp.PickerActive() {
+			swallowUp = false
+			swallowClick = false
+			return
+		}
+		target := pickerTarget(e)
+		if target != nil {
+			insp.SelectNode(target)
+		}
+		insp.SetPickerActive(false)
+		hl.SetHighlightedNode(nil)
+		swallowUp = true
+		swallowClick = true
+		e.StopPropagation()
+		e.PreventDefault()
+		notify()
+	}, event.Capture())
+
+	doc.AddEventListener(event.EventMouseUp, func(e event.Event) {
+		if insp.PickerActive() || swallowUp {
+			swallowUp = false
+			e.StopPropagation()
+			e.PreventDefault()
+		}
+	}, event.Capture())
+
+	doc.AddEventListener(event.EventClick, func(e event.Event) {
+		if insp.PickerActive() || swallowClick {
+			swallowClick = false
+			e.StopPropagation()
+			e.PreventDefault()
+		}
+	}, event.Capture())
 }
 
 func installHotkey(eng inspector.Target, hotkey string, action func()) {

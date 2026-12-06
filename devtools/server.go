@@ -78,6 +78,16 @@ func (s *DevToolsServer) SetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/stream", s.handleStream)
 	mux.HandleFunc("/debug/trace/start", s.handleTraceStart)
 	mux.HandleFunc("/debug/trace/stop", s.handleTraceStop)
+	mux.HandleFunc("POST /debug/xray", s.handleDebugXRay)
+	mux.HandleFunc("OPTIONS /debug/xray", s.handleExtensionActionOptions)
+	mux.HandleFunc("POST /debug/grid", s.handleDebugGrid)
+	mux.HandleFunc("OPTIONS /debug/grid", s.handleExtensionActionOptions)
+	mux.HandleFunc("POST /debug/picker", s.handleDebugPicker)
+	mux.HandleFunc("OPTIONS /debug/picker", s.handleExtensionActionOptions)
+	mux.HandleFunc("POST /debug/highlight", s.handleDebugHighlight)
+	mux.HandleFunc("OPTIONS /debug/highlight", s.handleExtensionActionOptions)
+	mux.HandleFunc("POST /debug/pseudo", s.handleDebugPseudo)
+	mux.HandleFunc("OPTIONS /debug/pseudo", s.handleExtensionActionOptions)
 	mux.HandleFunc("GET /extensions/{id}/plugin.js", s.handleExtensionScript)
 	mux.HandleFunc("POST /extensions/{id}/action", s.handleExtensionAction)
 	mux.HandleFunc("OPTIONS /extensions/{id}/action", s.handleExtensionActionOptions)
@@ -135,7 +145,11 @@ func (s *DevToolsServer) handleStream(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		empty := len(s.clients) == 0
 		s.mu.Unlock()
+		if empty {
+			s.resetDebugOverlays()
+		}
 	}()
 
 	if s.eng != nil {
@@ -177,6 +191,16 @@ func (s *DevToolsServer) broadcast() {
 		select {
 		case ch <- data:
 		default:
+			// Evict the oldest unread snapshot so the newest state (e.g. a
+			// pick selection arriving right after rapid hover frames) is never dropped.
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- data:
+			default:
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -298,4 +322,163 @@ func (s *DevToolsServer) handleExtensionAction(w http.ResponseWriter, r *http.Re
 	}
 
 	writeJSONResponse(w, http.StatusOK, actionSuccess{OK: true, Result: res})
+}
+
+func (s *DevToolsServer) runOnEngine(fn func()) {
+	if s.eng != nil {
+		s.eng.PostMacro(fn)
+		s.eng.RequestFrame()
+		return
+	}
+	fn()
+}
+
+func (s *DevToolsServer) resetDebugOverlays() {
+	s.runOnEngine(func() {
+		if s.eng != nil && s.eng.DebugXRay() {
+			s.eng.SetDebugXRay(false)
+		}
+		if s.insp != nil && s.insp.PickerActive() {
+			s.insp.SetPickerActive(false)
+		}
+		if grid, ok := s.eng.(inspector.GridTarget); ok {
+			if grid.DebugGrid() != 0 {
+				grid.SetDebugGrid(0)
+			}
+		}
+		if hl, ok := s.eng.(inspector.HighlightTarget); ok {
+			if hl.HighlightedNode() != nil {
+				hl.SetHighlightedNode(nil)
+			}
+		}
+		if pt, ok := s.eng.(inspector.PseudoTarget); ok {
+			pt.ClearForcedPseudoStates()
+		}
+	})
+}
+
+func (s *DevToolsServer) handleDebugXRay(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.runOnEngine(func() {
+		if s.eng != nil {
+			s.eng.SetDebugXRay(body.Enabled)
+		}
+		s.Broadcast()
+	})
+	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "enabled": body.Enabled})
+}
+
+func (s *DevToolsServer) handleDebugGrid(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	grid, ok := s.eng.(inspector.GridTarget)
+	if !ok {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "target does not support grid overlay"})
+		return
+	}
+	var body struct {
+		Step float32 `json:"step"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.runOnEngine(func() {
+		grid.SetDebugGrid(body.Step)
+		s.Broadcast()
+	})
+	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "step": body.Step})
+}
+
+func (s *DevToolsServer) handleDebugPicker(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	hl, ok := s.eng.(inspector.HighlightTarget)
+	if !ok {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "target does not support element picker"})
+		return
+	}
+	var body struct {
+		Active bool `json:"active"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.runOnEngine(func() {
+		if s.insp != nil {
+			s.insp.SetPickerActive(body.Active)
+		}
+		if !body.Active {
+			hl.SetHighlightedNode(nil)
+		}
+		s.Broadcast()
+	})
+	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "active": body.Active})
+}
+
+func (s *DevToolsServer) handleDebugHighlight(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	hl, ok := s.eng.(inspector.HighlightTarget)
+	if !ok {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "target does not support element highlight"})
+		return
+	}
+	var body struct {
+		Key string `json:"key"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.runOnEngine(func() {
+		if body.Key == "" {
+			hl.SetHighlightedNode(nil)
+			return
+		}
+		hl.SetHighlightedNode(hl.NodeByKey(body.Key))
+	})
+	writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true, "key": body.Key})
+}
+
+func (s *DevToolsServer) handleDebugPseudo(w http.ResponseWriter, r *http.Request) {
+	setExtensionActionCORS(w)
+	pt, ok := s.eng.(inspector.PseudoTarget)
+	if !ok {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "target does not support pseudo-state forcing"})
+		return
+	}
+	var body struct {
+		Key     string `json:"key"`
+		State   string `json:"state"`
+		Enabled bool   `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if body.Key == "" {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "node key is required"})
+		return
+	}
+	node := pt.NodeByKey(body.Key)
+	if node == nil {
+		writeJSONResponse(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unknown node key"})
+		return
+	}
+	s.runOnEngine(func() {
+		pt.SetForcedPseudoState(node, body.State, body.Enabled)
+		s.Broadcast()
+	})
+	writeJSONResponse(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"key":     body.Key,
+		"state":   body.State,
+		"enabled": body.Enabled,
+	})
 }
