@@ -54,12 +54,15 @@ func (p tuiPresenter) Present(tracer *trace.Tracer, root *render.RenderView, _ b
 	e.paintCtx.Tracer = tracer
 	e.paintCtx.Selection = selection
 	ctx := &e.paintCtx
+	e.paintEngine.HighlightTarget = e.RenderObject(e.HighlightedNode())
+	e.paintEngine.ResetHighlight()
 	e.paintEngine.PaintFragment(ctx, root.Fragment(), e.inlineRootOffset(), e.frameBuffer)
 	for _, overlay := range overlays {
 		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), e.frameBuffer)
 	}
 	e.paintEngine.ResolveBorders(ctx, e.frameBuffer)
 	e.paintEngine.ApplySelection(e.frameBuffer, ctx.Selection)
+	e.paintEngine.PaintHighlight(e.frameBuffer)
 
 	cursor := e.resolveCursor()
 	if !e.terminalGate.TryLock() {

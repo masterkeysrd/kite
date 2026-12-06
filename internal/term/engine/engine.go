@@ -183,6 +183,14 @@ type Engine struct {
 	inline                bool
 	hasProgramResume      atomic.Bool
 	preserveProgramResume atomic.Bool
+
+	debugMu          sync.RWMutex
+	nodeKeys         map[dom.Node]string
+	nodesByKey       map[string]dom.Node
+	nextNodeKey      uint64
+	forcedPseudo     map[dom.Node]style.PseudoState
+	highlightedNode  dom.Node
+	pickerMouseTrack bool
 }
 
 // Options configures an Engine.
@@ -254,6 +262,9 @@ func New(b backend.Backend, opts Options) *Engine {
 
 	e.SetMouseMode(e.mouseMode)
 	b.SetInline(opts.Inline)
+	if opts.Inline {
+		e.mouseMode = MouseModeOff
+	}
 	e.renderView.SetInline(opts.Inline)
 
 	size := b.Size()
@@ -292,7 +303,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
 		Document:  e.document,
 		View:      e.renderView,
-		Resolver:  styler.NewResolver(term.StyleSpec()),
+		Resolver:  styler.NewResolver(term.NewStyleSpec(e.styleSpecOptions())),
 		Context:   term.NewLayoutContext(),
 		Focus:     e.focusManager,
 		Bounds:    e.view.LayoutBounds,
@@ -484,9 +495,16 @@ func (e *Engine) Cursor() *CursorController {
 //
 // SetMouseMode must be called from the main goroutine.
 func (e *Engine) SetMouseMode(mode MouseMode) {
+	e.debugMu.Lock()
 	e.mouseMode = mode
+	tracking := e.pickerMouseTrack
+	e.debugMu.Unlock()
 	if setter, ok := e.backend.(backend.MouseModeSetter); ok {
-		setter.SetMouseMode(backend.MouseSupport(mode))
+		if tracking {
+			setter.SetMouseMode(backend.MouseSupportTrack)
+		} else {
+			setter.SetMouseMode(backend.MouseSupport(mode))
+		}
 	}
 }
 

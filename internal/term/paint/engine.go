@@ -19,7 +19,13 @@ func overflowClips(o layout.Overflow) bool {
 
 // PaintEngine handles the paint phase of the pipeline.
 type PaintEngine struct {
-	DebugXRay bool
+	DebugXRay       bool
+	HighlightTarget layout.Node
+
+	highlightFrag   *layout.Fragment
+	highlightOrigin geom.CellPoint
+	highlightSize   geom.CellSize
+	highlightFound  bool
 
 	borderPoints []geom.CellPoint
 	clipStack    []geom.CellRect
@@ -72,12 +78,32 @@ func (p *PaintEngine) ResolveBorders(ctx *Context, surface Surface) {
 	p.clearBorderGrid(surface.Bounds())
 }
 
+// ResetHighlight clears transient per-frame highlight bounds captured during PaintFragment.
+func (p *PaintEngine) ResetHighlight() {
+	p.highlightFrag = nil
+	p.highlightOrigin = geom.CellPoint{}
+	p.highlightSize = geom.CellSize{}
+	p.highlightFound = false
+}
+
+// PaintHighlight renders the captured single-element DevTools highlight on top
+// of the fully painted and border-resolved surface.
+func (p *PaintEngine) PaintHighlight(surface Surface) {
+	if !p.highlightFound || p.highlightFrag == nil || surface == nil {
+		p.ResetHighlight()
+		return
+	}
+	p.drawHighlight(surface, p.highlightFrag, p.highlightOrigin, p.highlightSize)
+	p.ResetHighlight()
+}
+
 // Paint draws the immutable fragment tree onto the surface and resolves borders.
 func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface) {
 	if frag == nil {
 		return
 	}
 	defer ctx.Begin("Paint")()
+	p.ResetHighlight()
 	p.borderPoints = p.borderPoints[:0]
 	p.clearBorderGrid(surface.Bounds())
 	p.PaintFragment(ctx, frag, layout.Point{}, surface)
@@ -88,6 +114,7 @@ func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface
 		selection = ctx.Selection
 	}
 	p.applySelection(surface, selection)
+	p.PaintHighlight(surface)
 }
 
 func (p *PaintEngine) ApplySelection(surface Surface, selection []SelectionRect) {
@@ -173,6 +200,22 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	fragRect := geom.CellRect{Origin: origin, Size: size}
 	if !clip.Overlaps(fragRect) {
 		return
+	}
+
+	if p.HighlightTarget != nil && frag.Node == p.HighlightTarget {
+		if !p.highlightFound {
+			p.highlightFrag = frag
+			p.highlightOrigin = origin
+			p.highlightSize = size
+			p.highlightFound = true
+		} else {
+			minX := min(p.highlightOrigin.X, origin.X)
+			minY := min(p.highlightOrigin.Y, origin.Y)
+			maxX := max(p.highlightOrigin.X+p.highlightSize.Width, origin.X+size.Width)
+			maxY := max(p.highlightOrigin.Y+p.highlightSize.Height, origin.Y+size.Height)
+			p.highlightOrigin = geom.CellPoint{X: minX, Y: minY}
+			p.highlightSize = geom.CellSize{Width: maxX - minX, Height: maxY - minY}
+		}
 	}
 
 	isTextNode := false
@@ -528,6 +571,68 @@ func (p *PaintEngine) tintRect(r geom.CellRect, c color.Color) {
 			cell := p.rootSurface.CellAt(absX, absY)
 			cell.Bg = c
 			p.setCell(absX, absY, cell)
+		}
+	}
+}
+
+var (
+	highlightMarginBg  = color.RGBA{R: 140, G: 80, B: 20, A: 255}
+	highlightPaddingBg = color.RGBA{R: 30, G: 110, B: 50, A: 255}
+	highlightContentBg = color.RGBA{R: 30, G: 80, B: 160, A: 255}
+)
+
+func (p *PaintEngine) drawHighlight(surface Surface, frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
+	s := computedStyle(frag.Node)
+	if s == nil {
+		tintSurfaceRect(surface, geom.CellRect{Origin: origin, Size: size}, highlightContentBg)
+		return
+	}
+
+	bw := s.Border.Widths()
+	pad := s.Padding
+	mar := s.Margin
+
+	// 1. Margin / Border Box (Orange tint)
+	marginRect := geom.CellRect{
+		Origin: geom.CellPoint{X: origin.X - mar.Left, Y: origin.Y - mar.Top},
+		Size: geom.CellSize{
+			Width:  size.Width + mar.Left + mar.Right,
+			Height: size.Height + mar.Top + mar.Bottom,
+		},
+	}
+	tintSurfaceRect(surface, marginRect, highlightMarginBg)
+
+	// 2. Padding Box (Green tint)
+	paddingRect := geom.CellRect{
+		Origin: geom.CellPoint{X: origin.X + bw.Left, Y: origin.Y + bw.Top},
+		Size: geom.CellSize{
+			Width:  max(0, size.Width-bw.Left-bw.Right),
+			Height: max(0, size.Height-bw.Top-bw.Bottom),
+		},
+	}
+	tintSurfaceRect(surface, paddingRect, highlightPaddingBg)
+
+	// 3. Content Box (Blue tint)
+	contentRect := geom.CellRect{
+		Origin: geom.CellPoint{X: paddingRect.Origin.X + pad.Left, Y: paddingRect.Origin.Y + pad.Top},
+		Size: geom.CellSize{
+			Width:  max(0, paddingRect.Size.Width-pad.Left-pad.Right),
+			Height: max(0, paddingRect.Size.Height-pad.Top-pad.Bottom),
+		},
+	}
+	tintSurfaceRect(surface, contentRect, highlightContentBg)
+}
+
+func tintSurfaceRect(surface Surface, r geom.CellRect, c color.Color) {
+	visible := r.Intersect(surface.Bounds())
+	if visible.Size.Width <= 0 || visible.Size.Height <= 0 {
+		return
+	}
+	for y := visible.Origin.Y; y < visible.Origin.Y+visible.Size.Height; y++ {
+		for x := visible.Origin.X; x < visible.Origin.X+visible.Size.Width; x++ {
+			cell := surface.CellAt(x, y)
+			cell.Bg = c
+			surface.Set(x, y, cell)
 		}
 	}
 }

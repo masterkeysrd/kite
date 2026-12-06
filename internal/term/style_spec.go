@@ -8,16 +8,30 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+// StyleSpecOptions configures optional engine hooks for terminal style resolution.
+type StyleSpecOptions struct {
+	ForcedPseudo   func(dom.Node) style.PseudoState
+	IsFocusVisible func(dom.Node) bool
+}
+
 func StyleSpec() styler.Spec[style.Style, style.Computed] {
+	return NewStyleSpec(StyleSpecOptions{})
+}
+
+func NewStyleSpec(opts StyleSpecOptions) styler.Spec[style.Style, style.Computed] {
 	return styler.Spec[style.Style, style.Computed]{
-		Defaults:             style.DefaultStyle(),
-		Root:                 style.Computed{Display: style.DisplayBlock},
-		Inherit:              inheritStyle,
-		ApplyElementDefaults: applyElementDefaults,
-		ResolveNode:          resolveStyle,
-		ProjectLayout:        LayoutStyle,
-		AffectsLayout:        (*style.Computed).AffectsLayout,
-		AffectsPaint:         (*style.Computed).AffectsPaint,
+		Defaults: style.DefaultStyle(),
+		Root:     style.Computed{Display: style.DisplayBlock},
+		Inherit:  inheritStyle,
+		ApplyElementDefaults: func(n dom.Node, c style.Computed, parent *style.Computed) style.Computed {
+			return applyElementDefaults(n, c, parent, opts)
+		},
+		ResolveNode: func(ro render.Object, n dom.Node, c style.Computed) style.Computed {
+			return resolveStyle(ro, n, c, opts)
+		},
+		ProjectLayout: LayoutStyle,
+		AffectsLayout: (*style.Computed).AffectsLayout,
+		AffectsPaint:  (*style.Computed).AffectsPaint,
 	}
 }
 
@@ -40,9 +54,13 @@ func HasMediaRules(n dom.Node) bool {
 	return sp != nil && sp.RawStyle().HasMediaRules()
 }
 
-func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed) style.Computed {
+func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed, opts StyleSpecOptions) style.Computed {
 	if sp := styledElement(n); sp != nil {
-		c = sp.DefaultStyle().Apply(c)
+		defaultStyle := sp.DefaultStyle()
+		if defaultStyle.HasPseudoRules() {
+			defaultStyle = defaultStyle.EvaluatePseudo(computePseudoState(n, internaldom.AsDirtyElement(n), opts))
+		}
+		c = defaultStyle.Apply(c)
 	}
 
 	// Layer 3: overlay inheritable fields from parent (mirrors Inheritable()).
@@ -71,7 +89,7 @@ func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed) 
 	return c
 }
 
-func resolveStyle(_ render.Object, n dom.Node, c style.Computed) style.Computed {
+func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecOptions) style.Computed {
 	sp := styledElement(n)
 	de := internaldom.AsDirtyElement(n)
 	// Layer 4: element's own author-set style — Optional fields only when IsSet.
@@ -96,7 +114,7 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed) style.Computed 
 		authorStyle = authorStyle.EvaluateMediaContext(ctx)
 	}
 	if authorStyle.HasPseudoRules() {
-		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, de))
+		authorStyle = authorStyle.EvaluatePseudo(computePseudoState(n, de, opts))
 	}
 	c = authorStyle.Apply(c)
 
@@ -145,7 +163,16 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed) style.Computed 
 	return c
 }
 
-func computePseudoState(n dom.Node, de internaldom.DirtyElement) style.PseudoState {
+// ResolvePseudoState computes the complete active PseudoState bitmask for n,
+// including live interaction, focus, semantic element state, and forced states.
+func ResolvePseudoState(n dom.Node, opts StyleSpecOptions) style.PseudoState {
+	if n == nil || n.Kind() != dom.KindElement {
+		return style.PseudoNone
+	}
+	return computePseudoState(n, internaldom.AsDirtyElement(n), opts)
+}
+
+func computePseudoState(n dom.Node, de internaldom.DirtyElement, opts StyleSpecOptions) style.PseudoState {
 	var ps style.PseudoState
 
 	if de != nil {
@@ -164,24 +191,64 @@ func computePseudoState(n dom.Node, de internaldom.DirtyElement) style.PseudoSta
 		}
 	}
 
+	var outer dom.Node
+	if !internaldom.IsUANode(n) {
+		if o := internaldom.Outer(n); o != nil && o != n {
+			outer = o
+		}
+	}
+
 	if doc := n.OwnerDocument(); doc != nil {
 		if cf := doc.CurrentFocus(); cf != nil && !internaldom.IsUANode(n) {
 			et := n.EventTarget()
-			if cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == internaldom.Outer(n) {
+			isFocused := cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == outer
+			if isFocused {
 				ps |= style.PseudoFocus
+				ps |= style.PseudoFocusWithin
+				if opts.IsFocusVisible == nil || opts.IsFocusVisible(n) {
+					ps |= style.PseudoFocusVisible
+				}
+			} else if n.Contains(cf) || (outer != nil && outer.Contains(cf)) {
+				ps |= style.PseudoFocusWithin
 			}
 		}
 	}
 
-	if dis, ok := n.(dom.Disableable); ok && dis.IsDisabled() {
+	if isDisabledNode(n) || (outer != nil && isDisabledNode(outer)) {
 		ps |= style.PseudoDisabled
-	} else if outer := internaldom.Outer(n); outer != nil && outer != n {
-		if dis, ok := outer.(dom.Disableable); ok && dis.IsDisabled() {
-			ps |= style.PseudoDisabled
-		}
+	}
+	if isCheckedNode(n) || (outer != nil && isCheckedNode(outer)) {
+		ps |= style.PseudoChecked
+	}
+	if isIndeterminateNode(n) || (outer != nil && isIndeterminateNode(outer)) {
+		ps |= style.PseudoIndeterminate
+	}
+
+	if opts.ForcedPseudo != nil {
+		ps |= opts.ForcedPseudo(n)
 	}
 
 	return ps
+}
+
+func isDisabledNode(n dom.Node) bool {
+	d, ok := n.(dom.Disableable)
+	return ok && d.IsDisabled()
+}
+
+func isCheckedNode(n dom.Node) bool {
+	if c, ok := n.(interface{ Checked() bool }); ok && c.Checked() {
+		return true
+	}
+	if c, ok := n.(interface{ IsChecked() bool }); ok && c.IsChecked() {
+		return true
+	}
+	return false
+}
+
+func isIndeterminateNode(n dom.Node) bool {
+	ind, ok := n.(interface{ Indeterminate() bool })
+	return ok && ind.Indeterminate()
 }
 
 func ComputedStyle(ro render.Object) *style.Computed {

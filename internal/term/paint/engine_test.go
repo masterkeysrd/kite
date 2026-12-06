@@ -1301,3 +1301,113 @@ func BenchmarkColorsEqual_DifferentRGBA(b *testing.B) {
 		_ = colorsEqual(c1, c2)
 	}
 }
+
+func TestPaint_HighlightTarget(t *testing.T) {
+	// Target box at (2,2), size 7x5, margin=1, single border, padding=1, content="HI" at (4,4).
+	// Sibling box at (12,2), size 5x3, background=#112233 — must remain untouched.
+	targetStyle := &style.Computed{
+		Margin:     style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
+		Border:     style.SingleBorder(),
+		Padding:    style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
+		Foreground: color.RGBA{R: 255, G: 255, B: 255, A: 255},
+		Background: color.RGBA{R: 10, G: 20, B: 30, A: 255},
+	}
+	siblingBg := color.RGBA{R: 17, G: 34, B: 51, A: 255}
+	siblingStyle := &style.Computed{
+		Background: siblingBg,
+	}
+
+	targetNode := &mockNode{s: targetStyle}
+	textFrag := makeTextFrag("HI", &style.Computed{
+		Foreground: color.RGBA{R: 255, G: 255, B: 255, A: 255},
+		Background: color.Transparent,
+	})
+	targetFrag := &layout.Fragment{
+		Size: layout.Sz(7, 5),
+		Node: targetNode,
+		Children: []layout.FragmentLink{
+			{Offset: layout.Pt(2, 2), Fragment: textFrag},
+		},
+	}
+	siblingFrag := makeBoxFrag(layout.Sz(5, 3), siblingStyle)
+	rootFrag := makeBoxFrag(
+		layout.Sz(20, 10),
+		&style.Computed{},
+		layout.FragmentLink{Offset: layout.Pt(2, 2), Fragment: targetFrag},
+		layout.FragmentLink{Offset: layout.Pt(12, 2), Fragment: siblingFrag},
+	)
+
+	fb := NewFrameBuffer(0, 0, 20, 10)
+	pe := NewPaintEngine()
+	pe.HighlightTarget = targetNode
+	pe.Paint(nil, rootFrag, fb)
+
+	// Margin cell at (1,1) -> orange highlightMarginBg
+	if got := fb.CellAt(1, 1).Bg; !colorsEqual(got, highlightMarginBg) {
+		t.Errorf("margin cell (1,1) Bg = %v, want %v", got, highlightMarginBg)
+	}
+	// Border top-left corner at (2,2) -> preserves resolved corner rune '┌' and orange Bg
+	corner := fb.CellAt(2, 2)
+	if corner.Content != "┌" {
+		t.Errorf("border corner (2,2) Content = %q, want %q", corner.Content, "┌")
+	}
+	if !colorsEqual(corner.Bg, highlightMarginBg) {
+		t.Errorf("border corner (2,2) Bg = %v, want %v", corner.Bg, highlightMarginBg)
+	}
+	// Padding cell at (3,3) -> green highlightPaddingBg
+	if got := fb.CellAt(3, 3).Bg; !colorsEqual(got, highlightPaddingBg) {
+		t.Errorf("padding cell (3,3) Bg = %v, want %v", got, highlightPaddingBg)
+	}
+	// Content cell at (4,4) -> preserves 'H', Fg, and gets blue highlightContentBg
+	contentCell := fb.CellAt(4, 4)
+	if contentCell.Content != "H" {
+		t.Errorf("content cell (4,4) Content = %q, want %q", contentCell.Content, "H")
+	}
+	if !colorsEqual(contentCell.Bg, highlightContentBg) {
+		t.Errorf("content cell (4,4) Bg = %v, want %v", contentCell.Bg, highlightContentBg)
+	}
+	// Sibling cell at (13,3) -> untouched sibling background
+	if got := fb.CellAt(13, 3).Bg; !colorsEqual(got, siblingBg) {
+		t.Errorf("sibling cell (13,3) Bg = %v, want %v", got, siblingBg)
+	}
+	// Unrelated empty cell at (0,0) -> untouched
+	if got := fb.CellAt(0, 0).Bg; got != nil {
+		t.Errorf("unrelated cell (0,0) Bg = %v, want nil", got)
+	}
+
+	// Clearing HighlightTarget removes highlight on next Paint.
+	fb.Reset()
+	pe.HighlightTarget = nil
+	pe.Paint(nil, rootFrag, fb)
+	if got := fb.CellAt(4, 4).Bg; colorsEqual(got, highlightContentBg) {
+		t.Errorf("cleared highlight still tinted content cell (4,4) Bg = %v", got)
+	}
+}
+
+func BenchmarkPaint_Highlight(b *testing.B) {
+	targetStyle := &style.Computed{
+		Margin:  style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
+		Border:  style.SingleBorder(),
+		Padding: style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
+	}
+	targetNode := &mockNode{s: targetStyle}
+	targetFrag := &layout.Fragment{
+		Size: layout.Sz(12, 6),
+		Node: targetNode,
+	}
+	rootFrag := makeBoxFrag(
+		layout.Sz(80, 24),
+		&style.Computed{},
+		layout.FragmentLink{Offset: layout.Pt(4, 4), Fragment: targetFrag},
+	)
+
+	fb := NewFrameBuffer(0, 0, 80, 24)
+	pe := NewPaintEngine()
+	pe.HighlightTarget = targetNode
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.Paint(nil, rootFrag, fb)
+	}
+}

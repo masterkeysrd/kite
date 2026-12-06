@@ -23,12 +23,17 @@ type fakeNode struct {
 	hovered             bool
 	active              bool
 	disabled            bool
+	checked             bool
+	indeterminate       bool
+	containsNode        dom.Node
 }
 
-func (n *fakeNode) IsHovered() bool    { return n.hovered }
-func (n *fakeNode) IsActive() bool     { return n.active }
-func (n *fakeNode) IsDisabled() bool   { return n.disabled }
-func (n *fakeNode) SetDisabled(v bool) { n.disabled = v }
+func (n *fakeNode) IsHovered() bool     { return n.hovered }
+func (n *fakeNode) IsActive() bool      { return n.active }
+func (n *fakeNode) IsDisabled() bool    { return n.disabled }
+func (n *fakeNode) SetDisabled(v bool)  { n.disabled = v }
+func (n *fakeNode) Checked() bool       { return n.checked }
+func (n *fakeNode) Indeterminate() bool { return n.indeterminate }
 
 func (n *fakeNode) Kind() dom.Kind                           { return n.kind }
 func (n *fakeNode) NodeName() string                         { return "fake" }
@@ -45,7 +50,7 @@ func (n *fakeNode) ReplaceChild(dom.Node, dom.Node) dom.Node { return nil }
 func (n *fakeNode) FirstChild() dom.Node                     { return nil }
 func (n *fakeNode) LastChild() dom.Node                      { return nil }
 func (n *fakeNode) HasChildNodes() bool                      { return false }
-func (n *fakeNode) Contains(dom.Node) bool                   { return false }
+func (n *fakeNode) Contains(target dom.Node) bool { return n.containsNode != nil && n.containsNode == target }
 func (n *fakeNode) ChildNodes() iter.Seq[dom.Node]           { return nil }
 func (n *fakeNode) Unwrap() dom.Node                         { return nil }
 func (n *fakeNode) TextContent() string                      { return "" }
@@ -459,6 +464,83 @@ func TestResolver_PseudoStates(t *testing.T) {
 	r.ResolveTree(ro, nil, false)
 	if term.ComputedStyle(ro).Background != cBase {
 		t.Fatalf("reset Background = %v, want %v", term.ComputedStyle(ro).Background, cBase)
+	}
+}
+
+func TestResolver_ExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
+	view := &fakeView{size: geom.Size{Width: 80, Height: 24}}
+	doc := &fakeDocument{view: view}
+
+	cDefHover := style.Hex("#101010")
+	cFW := style.Hex("#202020")
+	cChecked := style.Hex("#303030")
+	cIndet := style.Hex("#404040")
+	cFV := style.Hex("#505050")
+
+	child := &fakeNode{kind: dom.KindElement, doc: doc}
+	node := &fakeNode{
+		kind:         dom.KindElement,
+		doc:          doc,
+		containsNode: child,
+		elementDefaultStyle: style.S().
+			Hover(style.S().Background(cDefHover)),
+		rawStyle: style.S().
+			FocusWithin(style.S().Background(cFW)).
+			Checked(style.S().Background(cChecked)).
+			Indeterminate(style.S().Background(cIndet)).
+			FocusVisible(style.S().Background(cFV)),
+	}
+	ro := render.NewBlock(node, nil)
+
+	// DefaultStyle :hover
+	r := styler.NewResolver(term.StyleSpec())
+	node.hovered = true
+	r.ResolveTree(ro, nil, false)
+	if term.ComputedStyle(ro).Background != cDefHover {
+		t.Fatalf("default :hover Background = %v, want %v", term.ComputedStyle(ro).Background, cDefHover)
+	}
+	node.hovered = false
+
+	// :focus-within when a contained child has focus
+	doc.focused = child
+	ro.MarkDirty(render.DirtyStyle)
+	r.ResolveTree(ro, nil, false)
+	if term.ComputedStyle(ro).Background != cFW {
+		t.Fatalf(":focus-within Background = %v, want %v", term.ComputedStyle(ro).Background, cFW)
+	}
+	doc.focused = nil
+
+	// :checked
+	node.checked = true
+	ro.MarkDirty(render.DirtyStyle)
+	r.ResolveTree(ro, nil, false)
+	if term.ComputedStyle(ro).Background != cChecked {
+		t.Fatalf(":checked Background = %v, want %v", term.ComputedStyle(ro).Background, cChecked)
+	}
+
+	// :indeterminate
+	node.indeterminate = true
+	ro.MarkDirty(render.DirtyStyle)
+	r.ResolveTree(ro, nil, false)
+	if term.ComputedStyle(ro).Background != cIndet {
+		t.Fatalf(":indeterminate Background = %v, want %v", term.ComputedStyle(ro).Background, cIndet)
+	}
+	node.checked = false
+	node.indeterminate = false
+
+	// Forced :focus-visible via NewStyleSpec
+	rForced := styler.NewResolver(term.NewStyleSpec(term.StyleSpecOptions{
+		ForcedPseudo: func(n dom.Node) style.PseudoState {
+			if n == node {
+				return style.PseudoFocusVisible
+			}
+			return style.PseudoNone
+		},
+	}))
+	ro.MarkDirty(render.DirtyStyle)
+	rForced.ResolveTree(ro, nil, false)
+	if term.ComputedStyle(ro).Background != cFV {
+		t.Fatalf("forced :focus-visible Background = %v, want %v", term.ComputedStyle(ro).Background, cFV)
 	}
 }
 

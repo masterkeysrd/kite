@@ -9,13 +9,253 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/focus"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/term"
+	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-var _ inspector.Target = (*Engine)(nil)
+var (
+	_ inspector.Target          = (*Engine)(nil)
+	_ inspector.HighlightTarget = (*Engine)(nil)
+	_ inspector.MouseModeTarget = (*Engine)(nil)
+	_ inspector.PseudoTarget    = (*Engine)(nil)
+)
+
+// HighlightedNode returns the DOM node currently highlighted by DevTools, or nil.
+func (e *Engine) HighlightedNode() dom.Node {
+	e.debugMu.RLock()
+	n := e.highlightedNode
+	e.debugMu.RUnlock()
+	return n
+}
+
+// SetHighlightedNode sets the DOM node highlighted by DevTools (nil clears the highlight).
+func (e *Engine) SetHighlightedNode(n dom.Node) {
+	e.debugMu.Lock()
+	changed := e.highlightedNode != n
+	e.highlightedNode = n
+	e.debugMu.Unlock()
+	if changed {
+		if e.renderView != nil {
+			e.renderView.MarkDirty(render.DirtyPaint)
+		}
+		e.RequestFrame()
+	}
+}
+
+// SetPickerMouseTracking temporarily forces MouseModeTrack while DevTools
+// element picker mode is active, restoring the application's configured mouse
+// mode when disabled.
+func (e *Engine) SetPickerMouseTracking(enabled bool) {
+	e.debugMu.Lock()
+	if e.pickerMouseTrack == enabled {
+		e.debugMu.Unlock()
+		return
+	}
+	e.pickerMouseTrack = enabled
+	mode := e.mouseMode
+	if enabled {
+		mode = MouseModeTrack
+	}
+	e.debugMu.Unlock()
+	if setter, ok := e.backend.(backend.MouseModeSetter); ok {
+		setter.SetMouseMode(backend.MouseSupport(mode))
+	}
+}
+
+// EffectiveMouseMode reports the active mouse reporting level, accounting for
+// temporary DevTools picker motion tracking.
+func (e *Engine) EffectiveMouseMode() MouseMode {
+	e.debugMu.RLock()
+	tracking := e.pickerMouseTrack
+	mode := e.mouseMode
+	e.debugMu.RUnlock()
+	if tracking {
+		return MouseModeTrack
+	}
+	return mode
+}
+
+func (e *Engine) styleSpecOptions() term.StyleSpecOptions {
+	return term.StyleSpecOptions{
+		ForcedPseudo:   e.ForcedPseudo,
+		IsFocusVisible: e.isFocusVisible,
+	}
+}
+
+func (e *Engine) isFocusVisible(n dom.Node) bool {
+	if e.focusManager == nil || n == nil || dom.IsUANode(n) {
+		return false
+	}
+	cf := e.focusManager.Current()
+	if cf == nil || e.focusManager.Reason() != focus.ReasonKeyboard {
+		return false
+	}
+	et := n.EventTarget()
+	return cf == n || (et != nil && (cf == et || cf.EventTarget() == et)) || cf == internaldom.Outer(n)
+}
+
+// KeyForNode returns a stable session key for n, creating one on first sight.
+func (e *Engine) KeyForNode(n dom.Node) string {
+	if n == nil {
+		return ""
+	}
+	e.debugMu.Lock()
+	defer e.debugMu.Unlock()
+	if e.nodeKeys == nil {
+		e.nodeKeys = make(map[dom.Node]string)
+		e.nodesByKey = make(map[string]dom.Node)
+	}
+	if key, ok := e.nodeKeys[n]; ok {
+		return key
+	}
+	e.nextNodeKey++
+	key := fmt.Sprintf("n%d", e.nextNodeKey)
+	e.nodeKeys[n] = key
+	e.nodesByKey[key] = n
+	return key
+}
+
+// NodeByKey resolves a session node key back to its live DOM node, or nil if absent/disconnected.
+func (e *Engine) NodeByKey(key string) dom.Node {
+	if key == "" {
+		return nil
+	}
+	e.debugMu.RLock()
+	n := e.nodesByKey[key]
+	e.debugMu.RUnlock()
+	if n == nil {
+		return nil
+	}
+	if n != e.document && !n.IsConnected() && !dom.IsUANode(n) {
+		return nil
+	}
+	return n
+}
+
+func (e *Engine) pruneNodeKeys(live map[dom.Node]struct{}) {
+	e.debugMu.Lock()
+	for n, key := range e.nodeKeys {
+		if _, ok := live[n]; !ok {
+			delete(e.nodeKeys, n)
+			delete(e.nodesByKey, key)
+		}
+	}
+	for n := range e.forcedPseudo {
+		if _, ok := live[n]; !ok {
+			delete(e.forcedPseudo, n)
+		}
+	}
+	if e.highlightedNode != nil {
+		if _, ok := live[e.highlightedNode]; !ok {
+			e.highlightedNode = nil
+		}
+	}
+	e.debugMu.Unlock()
+}
+
+// ForcedPseudo returns the DevTools-forced pseudo-state bitmask for n.
+func (e *Engine) ForcedPseudo(n dom.Node) style.PseudoState {
+	if n == nil {
+		return style.PseudoNone
+	}
+	e.debugMu.RLock()
+	ps := e.forcedPseudo[n]
+	if ps == style.PseudoNone && !dom.IsUANode(n) {
+		if outer := internaldom.Outer(n); outer != nil && outer != n {
+			ps = e.forcedPseudo[outer]
+		}
+	}
+	e.debugMu.RUnlock()
+	return ps
+}
+
+// ForcedPseudoStates returns the canonical names of forced pseudo-states on n.
+func (e *Engine) ForcedPseudoStates(n dom.Node) []string {
+	return e.ForcedPseudo(n).Names()
+}
+
+// SetForcedPseudoState toggles a DevTools-forced pseudo-state on n and schedules a frame.
+func (e *Engine) SetForcedPseudoState(n dom.Node, state string, enabled bool) {
+	if n == nil {
+		return
+	}
+	flag, ok := style.ParsePseudoState(state)
+	if !ok {
+		return
+	}
+	e.debugMu.Lock()
+	cur := e.forcedPseudo[n]
+	next := cur
+	if enabled {
+		next |= flag
+	} else {
+		next &^= flag
+	}
+	if next == cur {
+		e.debugMu.Unlock()
+		return
+	}
+	if next == style.PseudoNone {
+		delete(e.forcedPseudo, n)
+	} else {
+		if e.forcedPseudo == nil {
+			e.forcedPseudo = make(map[dom.Node]style.PseudoState)
+		}
+		e.forcedPseudo[n] = next
+	}
+	e.debugMu.Unlock()
+
+	e.dirtyNodeAndSubtreeStyle(n)
+	if e.renderView != nil {
+		e.renderView.MarkDirty(render.DirtyPaint)
+	}
+	e.RequestFrame()
+}
+
+// ClearForcedPseudoStates removes all DevTools-forced pseudo-states and schedules a frame.
+func (e *Engine) ClearForcedPseudoStates() {
+	e.debugMu.Lock()
+	if len(e.forcedPseudo) == 0 {
+		e.debugMu.Unlock()
+		return
+	}
+	nodes := make([]dom.Node, 0, len(e.forcedPseudo))
+	for n := range e.forcedPseudo {
+		nodes = append(nodes, n)
+	}
+	clear(e.forcedPseudo)
+	e.debugMu.Unlock()
+
+	for _, n := range nodes {
+		e.dirtyNodeAndSubtreeStyle(n)
+	}
+	if e.renderView != nil {
+		e.renderView.MarkDirty(render.DirtyPaint)
+	}
+	e.RequestFrame()
+}
+
+func (e *Engine) dirtyNodeAndSubtreeStyle(n dom.Node) {
+	for cur := n; cur != nil; cur = cur.Parent() {
+		if d := internaldom.AsDirtyElement(cur); d != nil {
+			d.MarkStyleDirty()
+		}
+	}
+	var walk func(dom.Node)
+	walk = func(cur dom.Node) {
+		if d := internaldom.AsDirtyElement(cur); d != nil {
+			d.MarkStyleDirty()
+		}
+		for child := range internaldom.LayoutChildren(cur) {
+			walk(child)
+		}
+	}
+	walk(n)
+}
 
 func (e *Engine) WriteProfile(w io.Writer) error {
 	if t := e.StopProfiling(); t != nil {
@@ -79,15 +319,16 @@ func (e *Engine) InspectionSnapshot() *inspector.InspectorPayload {
 	rv := e.RenderView()
 
 	boundsMap := e.inspectionLayoutBounds()
+	liveNodes := make(map[dom.Node]struct{})
 
 	payload := &inspector.InspectorPayload{
 		DebugXRay: e.DebugXRay(),
-		DOM:       e.snapshotNode(doc, boundsMap),
+		DOM:       e.snapshotNode(doc, boundsMap, liveNodes),
 		Fragments: e.snapshotFragment(rv.Fragment(), layout.Point{X: 0, Y: 0}),
 	}
 
 	for overlayEl := range doc.Overlays() {
-		payload.Overlays = append(payload.Overlays, e.snapshotNode(overlayEl, boundsMap))
+		payload.Overlays = append(payload.Overlays, e.snapshotNode(overlayEl, boundsMap, liveNodes))
 	}
 
 	for _, overlayRO := range rv.Overlays() {
@@ -95,6 +336,7 @@ func (e *Engine) InspectionSnapshot() *inspector.InspectorPayload {
 		payload.OverlayFrags = append(payload.OverlayFrags, e.snapshotFragment(overlayRO.Fragment(), offset))
 	}
 
+	e.pruneNodeKeys(liveNodes)
 	return payload
 }
 
@@ -166,8 +408,16 @@ func (e *Engine) computeAllBounds(frag *layout.Fragment, origin layout.Point, m 
 	}
 }
 
-func (e *Engine) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect) *inspector.NodeSnapshot {
+func (e *Engine) snapshotNode(
+	n dom.Node,
+	boundsMap map[layout.Node]layout.Rect,
+	liveNodes map[dom.Node]struct{},
+) *inspector.NodeSnapshot {
+	if liveNodes != nil {
+		liveNodes[n] = struct{}{}
+	}
 	s := &inspector.NodeSnapshot{
+		Key:         e.KeyForNode(n),
 		Kind:        n.Kind().String(),
 		Name:        n.NodeName(),
 		IsUA:        dom.IsUANode(n),
@@ -180,6 +430,8 @@ func (e *Engine) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect)
 		if d, ok := el.(dom.Disableable); ok {
 			s.Disabled = d.IsDisabled()
 		}
+		s.States = term.ResolvePseudoState(n, e.styleSpecOptions()).Names()
+		s.ForcedStates = e.ForcedPseudoStates(n)
 	}
 	if n.Kind() == dom.KindText {
 		if tn, ok := n.(dom.TextNode); ok {
@@ -214,7 +466,7 @@ func (e *Engine) snapshotNode(n dom.Node, boundsMap map[layout.Node]layout.Rect)
 		}
 	}
 	for child := range internaldom.LayoutChildren(n) {
-		s.Children = append(s.Children, e.snapshotNode(child, boundsMap))
+		s.Children = append(s.Children, e.snapshotNode(child, boundsMap, liveNodes))
 	}
 	return s
 }
