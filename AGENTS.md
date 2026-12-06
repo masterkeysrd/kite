@@ -152,12 +152,14 @@ This source map summarises the repository packages, their responsibilities, and 
 
 - **`internal/gpu`** — GPU scenes, atlas and driver.
 - **`gfx`** — GFX facade and Kitex tags; `gfx/window.go` and `gfx/hosts.go` own host construction, `gfx/driver_darwin.go` selects Metal by default or Vulkan via `KITE_GFX_DRIVER=vulkan`, `gfx/driver_linux.go` wires Wayland and X11 surfaces to Vulkan, `gfx/driver_windows.go` wires Win32 `HWND` surfaces to Direct3D 11, and `Engine.Run(ctx)` drives the native window or headless loop.
-- **`internal/gfx/platform`** — Native window contract and OS selection (`backend_select.go` / `open_linux.go` auto-detect Wayland with X11 fallback or `KITE_GFX_BACKEND`, `open_windows.go` opens Win32); `internal/gfx/platform/cocoa` implements macOS, `internal/gfx/platform/wayland` implements Linux Wayland (`xdg-shell`, 3-tier decorations: `zxdg_decoration_manager_v1` -> `libdecor-0.so.0` -> Adwaita-styled pure-Go `wl_subcompositor`/`wl_shm` CSD with `gomedium` OpenType text, `KITE_WAYLAND_DECOR` override, fractional HiDPI, cached GNOME `gsettings` dark mode), `internal/gfx/platform/x11` implements Linux X11/Xlib (with cached GNOME `gsettings` dark mode), and `internal/gfx/platform/win32` implements Windows (`HWND`, Per-Monitor DPI v2, `IMM32` IME, DWM dark titlebar, `CGO_ENABLED=0` via `syscall`).
+- **`internal/gfx/platform`** — Native window contract (`Window`, optional `IMETarget` for caret-anchored IME candidate windows) and OS selection (`backend_select.go` / `open_linux.go` auto-detect Wayland with X11 fallback or `KITE_GFX_BACKEND`, `open_windows.go` opens Win32); `internal/gfx/platform/cocoa` implements macOS (including `NSTextInputClient` IME), `internal/gfx/platform/wayland` implements Linux Wayland (`xdg-shell`, `zwp_text_input_v3` IME, 3-tier decorations: `zxdg_decoration_manager_v1` -> `libdecor-0.so.0` -> Adwaita-styled pure-Go `wl_subcompositor`/`wl_shm` CSD with `gomedium` OpenType text, `KITE_WAYLAND_DECOR` override, fractional HiDPI, cached GNOME `gsettings` dark mode), `internal/gfx/platform/x11` implements Linux X11/Xlib (with cached GNOME `gsettings` dark mode), and `internal/gfx/platform/win32` implements Windows (`HWND`, Per-Monitor DPI v2, `IMM32` IME composition & candidate positioning, DWM dark titlebar, `CGO_ENABLED=0` via `syscall`).
 - **`internal/linux/xkb`** — XKB keysym translation (`keysym.go`) and pure-Go `libxkbcommon.so.0` bindings (`xkb_linux.go`) shared by Wayland and X11.
+- **`internal/linux/freetype`** — Pure-Go (`CGO_ENABLED=0`, `purego`) `libfreetype.so.6` native glyph rasterizer (`FT_LOAD_TARGET_LIGHT`, variable `wght`/`opsz` axes, color `BGRA`->`RGBA8`) with graceful fallback if unavailable.
 - **`internal/linux/wake`** — Coalescing wake batch (`batch.go`) and Linux `eventfd`/`ppoll` loop waker (`waker_linux.go`).
 - **`internal/darwin/foundation`** — Objective-C object lifetimes, strings, dates, errors, and native geometry.
 - **`internal/darwin/mtl`** — Typed Metal devices, resources, command encoding, and presentation layers.
 - **`internal/darwin/appkit`** — Typed native windows, views, menus, cursors, and events for Cocoa.
+- **`internal/darwin/coretext`** — Pure-Go (`CGO_ENABLED=0`, `purego`) macOS CoreText + CoreGraphics native glyph rasterizer (TTC descriptor parity via `CTFontManager`, variable `wght`/`opsz` axes, `srgbSpace` grayscale masks, and native `Apple Color Emoji` `RGBA8`).
 - **`internal/gpu/webgl`** — WebGL2 instanced scene rendering and atlas uploads for WASM.
 - **`internal/gfx/platform/web`** — Browser canvas ownership, DPI, input, and animation-frame scheduling.
 - **`internal/gpu/metal`** — Metal layer and offscreen rendering (reused render pass descriptor + 2-slot frame buffer ring), atlas uploads, and RGBA readback.
@@ -166,8 +168,8 @@ This source map summarises the repository packages, their responsibilities, and 
 - **`gfx/element`** — Imperative GFX widgets.
 - **`gfx/style`** — GFX style values, paint-only `Transform` (`Translate`/`TranslateX`/`TranslateY`), and declarative visibility-gated `Animation`.
 - **`gfx/gfxtest`** — Headless GFX testing.
-- **`internal/gfx`** — GFX frame pipeline and typography.
-- **`internal/win32`** — Windows clipboard formats, shell dispatch, Explorer selection, and system font discovery (`fonts.go`/`fonts_windows.go`, preferring `Segoe UI Variable` and `Cascadia Mono`/`Consolas` with strict style-suffix matching).
+- **`internal/gfx`** — GFX frame pipeline, IME caret tracking (`Engine.IMECaretRect`), and typography (`internal/gfx/text`: lazy per-rune OS fallback shaping, OS-native glyph rasterization via CoreText/DirectWrite/FreeType with `KITE_GFX_RASTERIZER=native|go` toggle and pure-Go `x/image/vector` + `sbix`/`CBDT`/`COLR` fallback into `FormatR8`/`FormatRGBA8`).
+- **`internal/win32`** — Windows clipboard formats, shell dispatch, Explorer selection, system font discovery (`fonts.go`/`fonts_windows.go`, preferring `Segoe UI Variable` and `Cascadia Mono`/`Consolas` with strict style-suffix matching), and **`internal/win32/dwrite`** (`CGO_ENABLED=0` COM DirectWrite glyph rasterizer using `syscall.SyscallN` on `amd64` and `purego.RegisterFunc` float-register trampoline on `arm64`).
 - **`internal/xdg`** — Linux desktop opener, file manager selection, and file URI encoding.
 - **`platform/open`** — Port-independent URL, path, and file manager operations; `open_js.go` opens URLs only.
 
@@ -205,8 +207,8 @@ This source map summarises the repository packages, their responsibilities, and 
 - **style** — Style values and interpolation: `term/style/style.go`, `term/style/interpolate.go`.
 
 - **trail** — Path: `trail/`
-    - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. (See `trail/doc.go`)
-    - Key files: `trail/doc.go`, `trail.go`, `components.go`, `hooks.go`
+    - Description: Ink-inspired inline CLI framework for Kite; supports dynamic height rendering and permanent scrollback insertion via `<Static>`. Includes the `trail/traildt` DevTools mini-plugin (`traildt.Register(inspector, inst)`) for inspecting live inline metrics and captured scrollback flushes. (See `trail/doc.go`, `trail/traildt/doc.go`)
+    - Key files: `trail/doc.go`, `trail.go`, `components.go`, `hooks.go`, `trail/traildt/traildt.go`, `trail/traildt/plugin.js`
     - Inline positioning: the UV renderer uses a relative origin immediately after Static output, not sticky-bottom anchoring. Live growth scrolls naturally; shrink erases trailing rows without moving the origin downward.
 
 - **platform/clipboard** — Path: `platform/clipboard/`

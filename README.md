@@ -259,7 +259,7 @@ func main() {
 
 ## 👣 Trail – Inline CLI Mode
 
-Trail runs at the terminal cursor without switching to the alternate screen. `trail.Static` writes new items permanently to scrollback; the live UI below can change without rewriting them. Trail handles **Ctrl+C** by default. See the [Trail demo](examples/term/trail_demo/) for a multi-step task list.
+Trail runs at the terminal cursor without switching to the alternate screen. `trail.Static` writes new items permanently to scrollback; the live UI below can change without rewriting them. Trail handles **Ctrl+C** by default. See the [Trail demo](examples/term/trail/) for a multi-step task list.
 
 <p align="center">
   <img width="960" height="540" alt="trail_demo" src="https://github.com/user-attachments/assets/2adc3681-c760-4707-84b4-896a47b298fe" />
