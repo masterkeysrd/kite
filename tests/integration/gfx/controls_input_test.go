@@ -146,6 +146,95 @@ func TestProgressDoesNotRestartWhenReRendered(t *testing.T) {
 	}
 }
 
+func TestOffscreenIndeterminateProgressPausesAndResumesOnScroll(t *testing.T) {
+	env := gfxtest.New(t, 300, 120)
+	bar := element.Progress(0)
+	bar.SetIndeterminate(true)
+
+	spacer := element.View().Style(style.S().
+		Display(style.DisplayBlock).
+		Height(style.Px(400)))
+	scroller := element.View(spacer, bar).Style(style.S().
+		Display(style.DisplayBlock).
+		Width(style.Px(300)).
+		Height(style.Px(120)).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden))
+
+	env.Mount(scroller)
+	env.Flush()
+
+	if _, ok := fillRect(env); ok {
+		t.Fatal("offscreen indeterminate progress bar should be culled from scene")
+	}
+	// While scrolled offscreen, the progress bar must not request further frames.
+	if env.Engine.StepFrame() {
+		t.Fatal("offscreen indeterminate progress bar scheduled an idle frame")
+	}
+
+	// Scroll the progress bar into view; it must resume and schedule the next frame.
+	scroller.ScrollTo(0, 360)
+	env.Flush()
+	start, ok := fillRect(env)
+	if !ok {
+		t.Fatal("scrolled-in indeterminate progress bar was not painted")
+	}
+	if !env.Engine.StepFrame() {
+		t.Fatal("visible indeterminate progress bar did not schedule a follow-up frame")
+	}
+	if bar.IsDirtyStyle() {
+		t.Fatal("paint-driven indeterminate tick must not dirty element style")
+	}
+
+	moved := false
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline) && !moved; {
+		time.Sleep(15 * time.Millisecond)
+		env.Engine.StepFrame()
+		if now, ok := fillRect(env); ok && now.Origin.X > start.Origin.X+1 {
+			moved = true
+		}
+	}
+	if !moved {
+		t.Fatal("visible indeterminate progress bar did not advance after scrolling into view")
+	}
+
+	// Scroll back above the fold; animation must pause again (zero idle frames).
+	scroller.ScrollTo(0, 0)
+	env.Flush()
+	if env.Engine.StepFrame() {
+		t.Fatal("indeterminate progress bar kept scheduling frames after scrolling offscreen")
+	}
+}
+
+func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
+	env := gfxtest.New(t, 200, 100)
+	box := element.View().Style(style.S().
+		Width(style.Px(40)).
+		Height(style.Px(20)).
+		Background(style.Hex("#116f73")).
+		Transform(style.Translate(style.Px(10), style.Percent(50))))
+	env.Mount(element.View(box))
+	env.Flush()
+
+	// Layout bounds stay at (0, 0) while the painted quad shifts by (+10, +10).
+	layoutRect := rectOf(t, box)
+	if layoutRect.Origin.X != 0 || layoutRect.Origin.Y != 0 {
+		t.Fatalf("layout origin = %+v, want (0, 0)", layoutRect.Origin)
+	}
+	found := false
+	for _, q := range env.LastScene().Quads {
+		if q.Background == accentColor {
+			found = true
+			if q.Bounds.Origin.X != 10 || q.Bounds.Origin.Y != 10 {
+				t.Fatalf("transformed quad origin = %+v, want (10, 10)", q.Bounds.Origin)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("transformed quad was not painted")
+	}
+}
+
 func dialogApp(cancels *int, closed *bool) kitex.Node {
 	return dialogDemo.Props(dialogProps{cancels: cancels, closed: closed})
 }

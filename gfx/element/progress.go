@@ -13,22 +13,18 @@ const indeterminateSpan = 40 // percent of the track the moving segment covers
 
 // ProgressElement shows how far a task has come, like an HTML progress. It is
 // determinate when it has a value and indeterminate when it does not: the
-// filled segment then slides back and forth while the element is connected.
+// filled segment then sweeps back and forth via a declarative paint-only
+// transform animation while visible on screen.
 type ProgressElement struct {
 	elementBase[ProgressElement]
 	value         float32
 	max           float32
 	indeterminate bool
-	spacer, fill  *ViewElement
+	fill          *ViewElement
 	fillStyle     style.Style
-	playback      *animation.Playback
-	forward       bool
 }
 
-var (
-	_ Element       = (*ProgressElement)(nil)
-	_ dom.Lifecycle = (*ProgressElement)(nil)
-)
+var _ Element = (*ProgressElement)(nil)
 
 var (
 	progressTrack = style.S().
@@ -44,17 +40,24 @@ var (
 			Flex(style.FlexItem{Basis: style.Auto()}).
 			Background(controlAccent).
 			Border(style.BorderRounded(0, style.Transparent, 4))
+	// 40% fill translated by 150% of its own width travels from 0% to 60% of the track.
+	progressSweep = &style.Animation{
+		From:      style.S().Transform(style.TranslateX(style.Percent(0))),
+		To:        style.S().Transform(style.TranslateX(style.Percent(150))),
+		Duration:  900 * time.Millisecond,
+		Ease:      animation.EaseInOutCubic,
+		Direction: style.AnimationAlternate,
+		Infinite:  true,
+	}
 )
 
 // NewProgress creates a detached determinate progress bar in doc. value runs
 // from 0 to the maximum, which is 1 unless [ProgressElement.SetMax] changes it.
 func NewProgress(doc dom.Document, value float32) *ProgressElement {
-	p := &ProgressElement{value: value, max: 1, forward: true}
+	p := &ProgressElement{value: value, max: 1}
 	p.initBase(doc.CreateElement("progress", p), p, progressTrack)
-	p.spacer = newUAView(doc, "ua-progress-spacer", style.S().Flex(style.FlexItem{Basis: style.Auto()}))
 	p.fill = newUAView(doc, "ua-progress-fill", progressFill)
 	root := doc.CreateElement("ua-progress-root", nil)
-	root.AppendChild(p.spacer)
 	root.AppendChild(p.fill)
 	p.AttachUARoot(root)
 	p.SetRole("progressbar")
@@ -123,60 +126,13 @@ func (p *ProgressElement) FillStyle(s style.Style) *ProgressElement {
 func (p *ProgressElement) sync() {
 	fill := style.S()
 	if p.indeterminate {
-		fill = fill.Width(style.Percent(indeterminateSpan))
+		fill = fill.Width(style.Percent(indeterminateSpan)).Animation(progressSweep)
 		p.RemoveAttribute("aria-valuenow")
 		p.RemoveAttribute("aria-valuemax")
-		// A running animation owns the spacer; leave it alone so a re-render
-		// does not send the segment back to the start.
-		if p.playback == nil {
-			p.spacer.Style(style.S().Width(style.Percent(0)))
-			p.startAnimation()
-		}
 	} else {
-		p.stopAnimation()
-		fill = fill.Width(style.Percent(p.Fraction() * 100))
+		fill = fill.Width(style.Percent(p.Fraction() * 100)).Animation(nil)
 		p.SetAttribute("aria-valuenow", fmt.Sprint(p.value))
 		p.SetAttribute("aria-valuemax", fmt.Sprint(p.max))
-		p.spacer.Style(style.S().Width(style.Percent(0)))
 	}
 	p.fill.Style(progressFill.Merge(p.fillStyle).Merge(fill))
 }
-
-func (p *ProgressElement) stopAnimation() {
-	if p.playback != nil {
-		p.playback.Cancel()
-		p.playback = nil
-	}
-}
-
-// startAnimation slides the moving segment from one end of the track to the
-// other, then back, until the bar is determinate or disconnected.
-func (p *ProgressElement) startAnimation() {
-	if !p.indeterminate || !p.IsConnected() || p.playback != nil {
-		return
-	}
-	win, ok := dom.HostAs[animation.FrameScheduler](p.OwnerDocument())
-	if !ok {
-		return
-	}
-	from, to := 0.0, float64(100-indeterminateSpan)
-	if !p.forward {
-		from, to = to, from
-	}
-	tween := animation.Float(from, to, 900*time.Millisecond, func(v float64) {
-		if p.IsConnected() {
-			p.spacer.Style(style.S().Width(style.Percent(float32(v))))
-		}
-	}).Ease(animation.EaseInOutCubic).OnComplete(func() {
-		p.playback = nil
-		p.forward = !p.forward
-		p.startAnimation()
-	})
-	p.playback = animation.Play(win, tween)
-}
-
-// OnConnected starts the indeterminate animation, if the bar needs one.
-func (p *ProgressElement) OnConnected() { p.startAnimation() }
-
-// OnDisconnected stops the indeterminate animation.
-func (p *ProgressElement) OnDisconnected() { p.stopAnimation() }
