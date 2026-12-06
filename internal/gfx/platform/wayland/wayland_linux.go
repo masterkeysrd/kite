@@ -912,9 +912,9 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		if w.fracScale != 0 {
 			wl.proxyAddListener(w.fracScale, unsafe.Pointer(&fractionalScaleListner[0]), w.id)
 		}
-	}
-	if w.viewporter != 0 {
-		w.viewport = marshal(w.viewporter, 1, &wpViewportIface, 0, argPtr(0), argPtr(w.surface))
+		if w.viewporter != 0 {
+			w.viewport = marshal(w.viewporter, 1, &wpViewportIface, 0, argPtr(0), argPtr(w.surface))
+		}
 	}
 
 	decorEnv := os.Getenv("KITE_WAYLAND_DECOR")
@@ -989,9 +989,7 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		w.csd.updateLayout(w)
 	}
 
-	if w.viewport != 0 {
-		marshal(w.viewport, 2, nil, 0, argInt(int32(w.logicalW)), argInt(int32(w.logicalH)))
-	}
+	w.applySurfaceScale()
 	wl.displayFlush(display)
 	return w, nil
 }
@@ -1531,16 +1529,40 @@ func (w *Window) currentMods() key.Mod {
 	return w.xkb.Modifiers()
 }
 
+func isIntegerScale(s float32) bool {
+	return s >= 1 && s == float32(int32(s))
+}
+
+// applySurfaceScale configures wl_surface buffer_scale for integer scales (1x, 2x, 3x)
+// and reserves wp_viewport destination scaling strictly for fractional scales. Using
+// native buffer_scale on integer scales ensures compositors like WSLg Weston RDP treat
+// the surface as crisp native HiDPI instead of upscaling a 1x surface.
+func (w *Window) applySurfaceScale() {
+	if w.surface == 0 {
+		return
+	}
+	if w.viewport != 0 && !isIntegerScale(w.scale) {
+		if wl.proxyGetVersion(w.surface) >= 3 {
+			marshal(w.surface, 8, nil, 0, argInt(1)) // wl_surface::set_buffer_scale
+		}
+		marshal(w.viewport, 2, nil, 0, argInt(int32(w.logicalW)), argInt(int32(w.logicalH)))
+		return
+	}
+	if w.viewport != 0 {
+		marshal(w.viewport, 2, nil, 0, argInt(-1), argInt(-1))
+	}
+	if wl.proxyGetVersion(w.surface) >= 3 {
+		scale := max(int32(1), int32(w.scale))
+		marshal(w.surface, 8, nil, 0, argInt(scale)) // wl_surface::set_buffer_scale
+	}
+}
+
 func (w *Window) updateScale(newScale float32) {
 	if newScale <= 0 || newScale == w.scale {
 		return
 	}
 	w.scale = newScale
-	if w.viewport != 0 {
-		marshal(w.viewport, 2, nil, 0, argInt(int32(w.logicalW)), argInt(int32(w.logicalH)))
-	} else {
-		marshal(w.surface, 8, nil, 0, argInt(int32(newScale))) // wl_surface::set_buffer_scale
-	}
+	w.applySurfaceScale()
 	if w.csd != nil {
 		w.csd.updateLayout(w)
 	}
@@ -1890,9 +1912,7 @@ func onXdgSurfaceConfigure(data, xdgSurf uintptr, serial uint32) {
 		}
 		w.pendingW, w.pendingH = 0, 0
 	}
-	if w.viewport != 0 {
-		marshal(w.viewport, 2, nil, 0, argInt(int32(w.logicalW)), argInt(int32(w.logicalH)))
-	}
+	w.applySurfaceScale()
 	if w.csd != nil {
 		w.csd.updateLayout(w)
 	}
@@ -2027,9 +2047,7 @@ func onLibdecorConfigure(frame, configuration, data uintptr) {
 	nw, nh := float32(cw), float32(ch)
 	resized := nw != w.logicalW || nh != w.logicalH
 	w.logicalW, w.logicalH = nw, nh
-	if w.viewport != 0 {
-		marshal(w.viewport, 2, nil, 0, argInt(cw), argInt(ch))
-	}
+	w.applySurfaceScale()
 	if resized && w.handler.OnResize != nil {
 		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
 	}
