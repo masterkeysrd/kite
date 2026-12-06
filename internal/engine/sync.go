@@ -276,14 +276,27 @@ func (p *LayoutPipeline[S, C]) EnsureFreshLayout(tracer *trace.Tracer) {
 		p.Layout(tracer)
 	}
 }
+type overlayCounter interface {
+	NumOverlays() int
+}
+
+func hasOverlays(doc dom.Document) bool {
+	if c, ok := doc.(overlayCounter); ok {
+		return c.NumOverlays() > 0
+	}
+	return true
+}
+
 func (p *LayoutPipeline[S, C]) pendingDOMWork() (needsSync, needsStyle bool) {
 	root := internaldom.AsDirty(p.Document)
 	needsSync = root.NeedsSync() || root.ChildNeedsSync()
 	needsStyle = root.HasDirtyStyleChild()
-	for el := range p.Document.Overlays() {
-		overlay := internaldom.AsDirty(el)
-		needsSync = needsSync || overlay.NeedsSync() || overlay.ChildNeedsSync()
-		needsStyle = needsStyle || overlay.HasDirtyStyleChild()
+	if hasOverlays(p.Document) {
+		for el := range p.Document.Overlays() {
+			overlay := internaldom.AsDirty(el)
+			needsSync = needsSync || overlay.NeedsSync() || overlay.ChildNeedsSync()
+			needsStyle = needsStyle || overlay.HasDirtyStyleChild()
+		}
 	}
 	return needsSync, needsStyle
 }

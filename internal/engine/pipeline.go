@@ -34,6 +34,14 @@ var _ frameloop.FrameRunner = (*LayoutPipeline[struct{}, struct{}])(nil)
 func (p *LayoutPipeline[S, C]) RunFrame(t *trace.Tracer) {
 	p.active = true
 	var ran bool
+	if t == nil {
+		p.Sync()
+		p.Style()
+		ran = p.Layout(nil)
+		p.active = false
+		p.Presenter.Present(nil, p.View, ran)
+		return
+	}
 	t.Record("Phase:Sync", func() { p.Sync() })
 	t.Record("Phase:Style", func() { p.Style() })
 	t.Record("Phase:Layout", func() { ran = p.Layout(t) })
@@ -46,7 +54,7 @@ func (p *LayoutPipeline[S, C]) Sync() {
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		p.syncRenderTree(p.Document, p.View)
 		p.syncOverlays(p.Document)
-	} else {
+	} else if hasOverlays(p.Document) {
 		for overlay := range p.Document.Overlays() {
 			od := internaldom.AsDirty(overlay)
 			if od.NeedsSync() || od.ChildNeedsSync() {
@@ -94,7 +102,7 @@ func (p *LayoutPipeline[S, C]) propagateStyleDirty(root render.Object) {
 		}
 
 		if !skipChildren {
-			for child := range ro.Children() {
+			for child := ro.FirstChild(); child != nil; child = child.NextSibling() {
 				p.styleStack = append(p.styleStack, child)
 			}
 		}
@@ -115,10 +123,12 @@ func (p *LayoutPipeline[S, C]) Style() {
 
 	dn := internaldom.AsDirty(p.Document)
 	dn.ClearStyleFlags()
-	for overlayEl := range p.Document.Overlays() {
-		if de := internaldom.AsDirtyElement(overlayEl); de != nil {
-			de.ClearDirtyStyle()
-			de.ClearStyleFlags()
+	if hasOverlays(p.Document) {
+		for overlayEl := range p.Document.Overlays() {
+			if de := internaldom.AsDirtyElement(overlayEl); de != nil {
+				de.ClearDirtyStyle()
+				de.ClearStyleFlags()
+			}
 		}
 	}
 }

@@ -88,6 +88,64 @@ func TestFrameLoopDrivesDelegatedPort(t *testing.T) {
 	checkFrame()
 }
 
+type benchRunner struct{ dirty bool }
+
+func (r *benchRunner) NeedsFrame() bool       { return r.dirty }
+func (r *benchRunner) RunFrame(*trace.Tracer) { r.dirty = false }
+
+type benchScheduler struct{}
+
+func (benchScheduler) DrainMacrotasks(int) {}
+func (benchScheduler) DrainMicrotasks()    {}
+
+func BenchmarkFrameLoop_Idle(b *testing.B) {
+	loop := FrameLoop{
+		Runner:     &benchRunner{},
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		loop.Frame(nil)
+	}
+}
+
+func BenchmarkFrameLoop_DirtyCommit(b *testing.B) {
+	runner := &benchRunner{}
+	loop := FrameLoop{
+		Runner:     runner,
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		runner.dirty = true
+		loop.Frame(nil)
+	}
+}
+
+func BenchmarkFrameLoop_RAF(b *testing.B) {
+	loop := FrameLoop{
+		Runner:     &benchRunner{},
+		Scheduler:  benchScheduler{},
+		Clock:      frameClock{now: time.Unix(10, 0)},
+		Requested:  func() bool { return false },
+		AfterFrame: func() {},
+	}
+	var ticks int
+	cb := func(time.Time) { ticks++ }
+	b.ReportAllocs()
+	for b.Loop() {
+		loop.RequestAnimationFrame(cb)
+		loop.Frame(nil)
+	}
+	_ = ticks
+}
+
 func TestFrameLoopReleasesCancelledCallbacks(t *testing.T) {
 	var loop FrameLoop
 	cancel := loop.RequestAnimationFrame(func(time.Time) {})

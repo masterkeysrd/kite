@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"math"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -150,15 +152,16 @@ func (view *RenderView) NodeAtPoint(x, y float32) (dom.Node, int) {
 	point := layout.Pt(view.unit(x), view.unit(y))
 	overlays := view.Tree.Overlays()
 	for _, overlay := range slices.Backward(overlays) {
-
 		offset := overlay.Offset()
 		frag := overlay.Fragment()
 		if frag != nil {
 			bounds := layout.Rect{Origin: offset, Size: frag.Size}
 			if bounds.Contains(point) {
+				if node, runeOffset, ok := view.textPositionAtPoint(frag, offset, bounds, point); ok {
+					return node, runeOffset
+				}
 				byteOffset := view.TextHitTester.OffsetAtPoint(frag, layout.Pt(point.X-offset.X, point.Y-offset.Y))
-				ln := overlay.LogicalNode()
-				if ln != nil {
+				if ln := overlay.LogicalNode(); ln != nil {
 					return internaldom.FindNodeAtByteOffset(ln, byteOffset)
 				}
 			}
@@ -170,8 +173,137 @@ func (view *RenderView) NodeAtPoint(x, y float32) (dom.Node, int) {
 		return nil, 0
 	}
 	offset := view.RootOffset()
+	clip := layout.InfiniteRect()
+	if vp := view.Tree.ViewportSize(); vp.Width > 0 && vp.Height > 0 {
+		clip = layout.Rect{
+			Origin: offset,
+			Size:   layout.Size{Width: layout.Unit(vp.Width), Height: layout.Unit(vp.Height)},
+		}
+	}
+	if node, runeOffset, ok := view.textPositionAtPoint(root, offset, clip, point); ok {
+		return node, runeOffset
+	}
 	byteOffset := view.TextHitTester.OffsetAtPoint(root, layout.Pt(point.X-offset.X, point.Y-offset.Y))
 	return internaldom.FindNodeAtByteOffset(view.Document, byteOffset)
+}
+
+type textPointHit struct {
+	node       dom.TextNode
+	frag       *layout.Fragment
+	origin     layout.Point
+	startRunes int
+	dy, dx     int64
+	found      bool
+}
+
+func (view *RenderView) textPositionAtPoint(
+	root *layout.Fragment,
+	origin layout.Point,
+	clip layout.Rect,
+	point layout.Point,
+) (dom.Node, int, bool) {
+	if root == nil {
+		return nil, 0, false
+	}
+	best := textPointHit{dy: math.MaxInt64, dx: math.MaxInt64}
+	view.findNearestTextFragment(root, origin, clip, point, &best)
+	if !best.found {
+		return nil, 0, false
+	}
+
+	startRunes, _ := countNodeRunesBefore(root, best.node, best.frag)
+	localBytes := view.TextHitTester.OffsetAtPoint(best.frag, layout.Pt(point.X-best.origin.X, point.Y-best.origin.Y))
+	localRunes := 0
+	seenBytes := 0
+	for _, c := range best.frag.Text {
+		if seenBytes >= localBytes {
+			break
+		}
+		if seenBytes+len(c.Bytes) > localBytes {
+			localRunes += utf8.RuneCount(c.Bytes[:localBytes-seenBytes])
+			break
+		}
+		seenBytes += len(c.Bytes)
+		localRunes += utf8.RuneCount(c.Bytes)
+	}
+	return best.node, startRunes + localRunes, true
+}
+
+func (view *RenderView) findNearestTextFragment(
+	frag *layout.Fragment,
+	pos layout.Point,
+	activeClip layout.Rect,
+	point layout.Point,
+	best *textPointHit,
+) {
+	if frag == nil {
+		return
+	}
+	if len(frag.Text) > 0 && frag.Node != nil {
+		if tn, ok := frag.Node.LogicalNode().(dom.TextNode); ok && tn != nil {
+			vis := layout.Rect{Origin: pos, Size: frag.Size}.Intersect(activeClip)
+			if vis.Size.Width > 0 && vis.Size.Height > 0 {
+				var dy, dx int64
+				switch {
+				case point.Y < vis.Origin.Y:
+					dy = int64(vis.Origin.Y - point.Y)
+				case point.Y >= vis.Origin.Y+vis.Size.Height:
+					dy = int64(point.Y - (vis.Origin.Y + vis.Size.Height) + 1)
+				}
+				switch {
+				case point.X < vis.Origin.X:
+					dx = int64(vis.Origin.X - point.X)
+				case point.X >= vis.Origin.X+vis.Size.Width:
+					dx = int64(point.X - (vis.Origin.X + vis.Size.Width) + 1)
+				}
+				if !best.found || dy < best.dy || (dy == best.dy && dx < best.dx) {
+					*best = textPointHit{
+						node:   tn,
+						frag:   frag,
+						origin: pos,
+						dy:     dy,
+						dx:     dx,
+						found:  true,
+					}
+				}
+			}
+		}
+	}
+
+	childOrigin, newClip := frag.ChildViewportAtScale(pos, activeClip, view.QuantumScale)
+	if newClip.Size.Width <= 0 || newClip.Size.Height <= 0 {
+		return
+	}
+	for _, child := range frag.Children {
+		childPos := layout.Point{
+			X: childOrigin.X + child.Offset.X,
+			Y: childOrigin.Y + child.Offset.Y,
+		}
+		view.findNearestTextFragment(child.Fragment, childPos, newClip, point, best)
+	}
+}
+
+func countNodeRunesBefore(frag *layout.Fragment, target dom.TextNode, stop *layout.Fragment) (int, bool) {
+	if frag == nil {
+		return 0, false
+	}
+	if frag == stop {
+		return 0, true
+	}
+	total := 0
+	if len(frag.Text) > 0 && frag.Node != nil && frag.Node.LogicalNode() == target {
+		for _, c := range frag.Text {
+			total += utf8.RuneCount(c.Bytes)
+		}
+	}
+	for _, child := range frag.Children {
+		n, found := countNodeRunesBefore(child.Fragment, target, stop)
+		total += n
+		if found {
+			return total, true
+		}
+	}
+	return total, false
 }
 
 func (view *RenderView) GetScrolledAbsoluteBounds(n dom.Node) (geom.Rect, geom.Rect, bool) {

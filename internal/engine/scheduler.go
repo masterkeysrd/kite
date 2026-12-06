@@ -19,7 +19,9 @@ var _ frameloop.Scheduler = (*Scheduler)(nil)
 type Scheduler struct {
 	taskMu     sync.Mutex
 	macroQueue []func()
+	macroHead  int
 	microQueue []func()
+	microHead  int
 
 	workerCtx    context.Context
 	workerCancel context.CancelFunc
@@ -154,13 +156,21 @@ func (s *Scheduler) QueueMacrotask(task func()) {
 func (s *Scheduler) DrainMicrotasks() {
 	for {
 		s.taskMu.Lock()
-		if len(s.microQueue) == 0 {
+		if s.microHead >= len(s.microQueue) {
+			if len(s.microQueue) > 0 {
+				s.microQueue = s.microQueue[:0]
+				s.microHead = 0
+			}
 			s.taskMu.Unlock()
 			break
 		}
-		task := s.microQueue[0]
-		s.microQueue[0] = nil // Avoid memory leak by clearing reference
-		s.microQueue = s.microQueue[1:]
+		task := s.microQueue[s.microHead]
+		s.microQueue[s.microHead] = nil // Avoid memory leak by clearing reference
+		s.microHead++
+		if s.microHead == len(s.microQueue) {
+			s.microQueue = s.microQueue[:0]
+			s.microHead = 0
+		}
 		s.taskMu.Unlock()
 
 		task()
@@ -175,13 +185,21 @@ func (s *Scheduler) DrainMacrotasks(budget int) {
 	drained := 0
 	for {
 		s.taskMu.Lock()
-		if len(s.macroQueue) == 0 || drained >= budget || (drained > 0 && !deadline.IsZero() && s.clock.Now().After(deadline)) {
+		if s.macroHead >= len(s.macroQueue) || drained >= budget || (drained > 0 && !deadline.IsZero() && s.clock.Now().After(deadline)) {
+			if s.macroHead >= len(s.macroQueue) && len(s.macroQueue) > 0 {
+				s.macroQueue = s.macroQueue[:0]
+				s.macroHead = 0
+			}
 			s.taskMu.Unlock()
 			break
 		}
-		task := s.macroQueue[0]
-		s.macroQueue[0] = nil // Avoid memory leak by clearing reference
-		s.macroQueue = s.macroQueue[1:]
+		task := s.macroQueue[s.macroHead]
+		s.macroQueue[s.macroHead] = nil // Avoid memory leak by clearing reference
+		s.macroHead++
+		if s.macroHead == len(s.macroQueue) {
+			s.macroQueue = s.macroQueue[:0]
+			s.macroHead = 0
+		}
 		s.taskMu.Unlock()
 
 		task()
@@ -193,7 +211,7 @@ func (s *Scheduler) DrainMacrotasks(budget int) {
 func (s *Scheduler) HasPendingTasks() bool {
 	s.taskMu.Lock()
 	defer s.taskMu.Unlock()
-	return len(s.microQueue) > 0 || len(s.macroQueue) > 0
+	return s.microHead < len(s.microQueue) || s.macroHead < len(s.macroQueue)
 }
 
 func (s *Scheduler) Stop(timeout time.Duration) {

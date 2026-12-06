@@ -26,8 +26,9 @@ type FrameLoop struct {
 	Requested       func() bool
 	AfterFrame      func()
 	Done            <-chan struct{}
-	rafMu           sync.Mutex
-	rafCallbacks    []*rafEntry
+	rafMu        sync.Mutex
+	rafCallbacks []*rafEntry
+	rafBatch     []*rafEntry
 }
 
 func (l *FrameLoop) Frame(tracer *trace.Tracer) {
@@ -46,12 +47,19 @@ func (l *FrameLoop) Frame(tracer *trace.Tracer) {
 
 func (l *FrameLoop) runAnimationFrames(tracer *trace.Tracer) bool {
 	l.rafMu.Lock()
-	batch := l.rafCallbacks
-	l.rafCallbacks = nil
-	l.rafMu.Unlock()
-	if len(batch) == 0 {
+	if len(l.rafCallbacks) == 0 {
+		l.rafMu.Unlock()
 		return false
 	}
+	l.rafBatch = append(l.rafBatch[:0], l.rafCallbacks...)
+	clear(l.rafCallbacks)
+	l.rafCallbacks = l.rafCallbacks[:0]
+	l.rafMu.Unlock()
+	batch := l.rafBatch
+	defer func() {
+		clear(l.rafBatch)
+		l.rafBatch = l.rafBatch[:0]
+	}()
 	ranRAF := false
 	if tracer != nil {
 		defer tracer.BeginWithArgs("Phase:RAF", map[string]any{"count": len(batch)})()
