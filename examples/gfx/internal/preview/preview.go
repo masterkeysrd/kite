@@ -29,8 +29,12 @@ func Run(name string, width, height float32, component kitex.Node) {
 		defer server.Close()
 	}
 	if !*headless && *out == "" {
-		app := gfx.New(gfx.Window(gfx.WithTitle(name), gfx.WithSize(width, height)))
-		gfx.CreateRoot(app).Render(component)
+		app := gfx.New(gfx.Window(gfx.WithTitle(name), gfx.WithSize(width, height+devToolsRibbonHeight())))
+		rootNode := component
+		if addr, ok := installDevTools(app); ok {
+			rootNode = wrapWithRibbon(component, addr)
+		}
+		gfx.CreateRoot(app).Render(rootNode)
 		err := app.Run(context.Background())
 		switch {
 		case err == nil:

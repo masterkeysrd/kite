@@ -47,10 +47,13 @@ func TestExitBars(t *testing.T) {
 		name  string
 		hints []Hint
 		want  string
-	}{{"default", nil, "[Ctrl+C] quit"}, {"custom", []Hint{H("Tab", "focus"), H("q", "quit")}, "[Tab] focus [q] quit"}} {
+	}{
+		{"default", nil, "[Ctrl+C] quit [F12] devtools [Ctrl+D] x-ray"},
+		{"custom", []Hint{H("Tab", "focus"), H("q", "quit")}, "[Tab] focus [q] quit [F12] devtools [Ctrl+D] x-ray"},
+	} {
 		for _, vdom := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/kitex=%t", tc.name, vdom), func(t *testing.T) {
-				env := termtest.New(t, 60, 3)
+				env := termtest.New(t, 80, 3)
 				defer env.Close()
 				if vdom {
 					root := element.Box()
@@ -86,7 +89,7 @@ func TestWithExitBars(t *testing.T) {
 		env.Flush()
 
 		got := env.DumpText()
-		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") {
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") || !strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
 			t.Fatalf("unexpected render: %q", got)
 		}
 	})
@@ -101,7 +104,7 @@ func TestWithExitBars(t *testing.T) {
 		env.Flush()
 
 		got := env.DumpText()
-		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") {
+		if !strings.Contains(got, "hello") || !strings.Contains(got, "[q] quit") || !strings.Contains(got, "[F12] devtools") || !strings.Contains(got, "[Ctrl+D] x-ray") {
 			t.Fatalf("unexpected render: %q", got)
 		}
 	})

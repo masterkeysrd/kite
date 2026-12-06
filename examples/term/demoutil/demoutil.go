@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
@@ -48,11 +49,28 @@ type Hint struct {
 
 func H(key, label string) Hint { return Hint{Key: key, Label: label} }
 
+func hasHintKey(hints []Hint, key string) bool {
+	for _, h := range hints {
+		if strings.EqualFold(h.Key, key) {
+			return true
+		}
+	}
+	return false
+}
+
 func barHints(hints []Hint) []Hint {
 	if len(hints) == 0 {
-		return []Hint{H("Ctrl+C", "quit")}
+		hints = []Hint{H("Ctrl+C", "quit")}
 	}
-	return hints
+	out := make([]Hint, 0, len(hints)+2)
+	out = append(out, hints...)
+	if !hasHintKey(out, "F12") {
+		out = append(out, H("F12", "devtools"))
+	}
+	if !hasHintKey(out, "Ctrl+D") {
+		out = append(out, H("Ctrl+D", "x-ray"))
+	}
+	return out
 }
 
 var (
@@ -64,7 +82,7 @@ var (
 
 	barWrapStyle = st.S().
 			Flex(0, 0).
-			Padding(0, 2)
+			Padding(0, 1)
 
 	keyStyle = st.S().
 			Bold(true)

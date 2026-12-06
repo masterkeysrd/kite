@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/kitex"
 )
 
 func TestProfilerPort(t *testing.T) {
@@ -75,5 +79,25 @@ func TestProfilerServer(t *testing.T) {
 	if conn, err := net.DialTimeout("tcp4", addr, time.Second); err == nil {
 		conn.Close()
 		t.Error("listener remained open after shutdown")
+	}
+}
+
+func TestDevToolsRibbonRendersShortcuts(t *testing.T) {
+	env := gfxtest.New(t, 640, 300)
+	env.Render(wrapWithRibbon(
+		gfx.View(gfx.ViewProps{ID: "demo-body"}, kitex.Text("Hello")),
+		"127.0.0.1:8080",
+	))
+	env.Flush()
+
+	ribbon := env.GetNodeByID("kite-devtools-ribbon")
+	if ribbon == nil {
+		t.Fatal("missing kite-devtools-ribbon element")
+	}
+	got := ribbon.TextContent()
+	for _, want := range []string{"F12", "Ctrl+D", "Ctrl+G", "Ctrl+Shift+C", "http://127.0.0.1:8080"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("ribbon text %q missing %q", got, want)
+		}
 	}
 }
