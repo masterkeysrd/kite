@@ -1,0 +1,441 @@
+package win32
+
+import (
+	"math"
+	"unicode"
+	"unicode/utf16"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/style"
+	internalevent "github.com/masterkeysrd/kite/internal/event"
+)
+
+const (
+	defaultDPI       = 96.0
+	wheelDeltaNotch  = 120.0
+	wheelNotchPixels = 48.0 // 3 lines × 16 logical px
+)
+
+// Win32 virtual-key codes (WinUser.h).
+const (
+	vkBack       uint32 = 0x08
+	vkTab        uint32 = 0x09
+	vkReturn     uint32 = 0x0D
+	vkShift      uint32 = 0x10
+	vkControl    uint32 = 0x11
+	vkMenu       uint32 = 0x12 // Alt
+	vkEscape     uint32 = 0x1B
+	vkSpace      uint32 = 0x20
+	vkPrior      uint32 = 0x21 // Page Up
+	vkNext       uint32 = 0x22 // Page Down
+	vkEnd        uint32 = 0x23
+	vkHome       uint32 = 0x24
+	vkLeft       uint32 = 0x25
+	vkUp         uint32 = 0x26
+	vkRight      uint32 = 0x27
+	vkDown       uint32 = 0x28
+	vkInsert     uint32 = 0x2D
+	vkDelete     uint32 = 0x2E
+	vk0          uint32 = 0x30
+	vk9          uint32 = 0x39
+	vkA          uint32 = 0x41
+	vkZ          uint32 = 0x5A
+	vkLWin       uint32 = 0x5B
+	vkRWin       uint32 = 0x5C
+	vkF1         uint32 = 0x70
+	vkF2         uint32 = 0x71
+	vkF3         uint32 = 0x72
+	vkF4         uint32 = 0x73
+	vkF5         uint32 = 0x74
+	vkF6         uint32 = 0x75
+	vkF7         uint32 = 0x76
+	vkF8         uint32 = 0x77
+	vkF9         uint32 = 0x78
+	vkF10        uint32 = 0x79
+	vkF11        uint32 = 0x7A
+	vkF12        uint32 = 0x7B
+	vkLShift     uint32 = 0xA0
+	vkRShift     uint32 = 0xA1
+	vkLControl   uint32 = 0xA2
+	vkRControl   uint32 = 0xA3
+	vkLMenu      uint32 = 0xA4
+	vkRMenu      uint32 = 0xA5
+	vkOem1       uint32 = 0xBA // ;
+	vkOemPlus    uint32 = 0xBB // =
+	vkOemComma   uint32 = 0xBC // ,
+	vkOemMinus   uint32 = 0xBD // -
+	vkOemPeriod  uint32 = 0xBE // .
+	vkOem2       uint32 = 0xBF // /
+	vkOem3       uint32 = 0xC0 // `
+	vkOem4       uint32 = 0xDB // [
+	vkOem5       uint32 = 0xDC // \
+	vkOem6       uint32 = 0xDD // ]
+	vkOem7       uint32 = 0xDE // '
+	vkProcessKey uint32 = 0xE5
+)
+
+// Win32 mouse wParam flags (MK_*).
+const (
+	mkLButton uintptr = 0x0001
+	mkRButton uintptr = 0x0002
+	mkShift   uintptr = 0x0004
+	mkControl uintptr = 0x0008
+	mkMButton uintptr = 0x0010
+)
+
+// Win32 window style and extended style flags.
+const (
+	wsOverlapped   uint32 = 0x00000000
+	wsPopup        uint32 = 0x80000000
+	wsClipChildren uint32 = 0x02000000
+	wsClipSiblings uint32 = 0x04000000
+	wsCaption      uint32 = 0x00C00000
+	wsSysMenu      uint32 = 0x00080000
+	wsThickFrame   uint32 = 0x00040000
+	wsMinimizeBox  uint32 = 0x00020000
+	wsMaximizeBox  uint32 = 0x00010000
+
+	wsExAppWindow uint32 = 0x00040000
+)
+
+// Win32 standard cursor integer resource IDs (MAKEINTRESOURCEW(IDC_*)).
+const (
+	idcArrow   uintptr = 32512
+	idcIBeam   uintptr = 32513
+	idcSizeWE  uintptr = 32644
+	idcSizeNS  uintptr = 32645
+	idcSizeAll uintptr = 32646
+	idcNo      uintptr = 32648
+	idcHand    uintptr = 32649
+)
+
+// modifiersFromState packs boolean modifier states into a Kite key.Mod bitmask.
+func modifiersFromState(shift, ctrl, alt, meta bool) key.Mod {
+	var mod key.Mod
+	if shift {
+		mod |= key.ModShift
+	}
+	if ctrl {
+		mod |= key.ModCtrl
+	}
+	if alt {
+		mod |= key.ModAlt
+	}
+	if meta {
+		mod |= key.ModMeta
+	}
+	return mod
+}
+
+// activeButtonFromWParam reports the primary mouse button held in a Win32 mouse wParam.
+func activeButtonFromWParam(wParam uintptr) event.MouseButton {
+	switch {
+	case wParam&mkLButton != 0:
+		return event.ButtonLeft
+	case wParam&mkMButton != 0:
+		return event.ButtonMiddle
+	case wParam&mkRButton != 0:
+		return event.ButtonRight
+	default:
+		return event.ButtonNone
+	}
+}
+
+// isKeyRepeat reports whether bit 30 (previous key state) is set in a WM_KEY*/WM_CHAR lParam.
+func isKeyRepeat(lParam uintptr) bool {
+	return (lParam & (1 << 30)) != 0
+}
+
+func hasShortcutMod(mod key.Mod) bool {
+	return mod&(key.ModCtrl|key.ModAlt|key.ModMeta|key.ModSuper) != 0
+}
+
+// isPrintableVK reports whether vk is a character-producing virtual key that
+// WM_CHAR normally delivers when no shortcut modifier is active.
+func isPrintableVK(vk uint32) bool {
+	if vk == vkSpace {
+		return true
+	}
+	if (vk >= vk0 && vk <= vk9) || (vk >= vkA && vk <= vkZ) {
+		return true
+	}
+	switch vk {
+	case vkOem1, vkOemPlus, vkOemComma, vkOemMinus, vkOemPeriod,
+		vkOem2, vkOem3, vkOem4, vkOem5, vkOem6, vkOem7:
+		return true
+	}
+	return false
+}
+
+// translateVirtualKey maps a Win32 VK_* code and modifier mask into a Kite key.Key.
+// Plain printable keydowns without shortcut modifiers return (zero, false) so WM_CHAR
+// delivers the layout-translated text without double-emitting.
+func translateVirtualKey(vk uint32, mod key.Mod, repeat, up bool) (key.Key, bool) {
+	if vk == vkProcessKey {
+		return key.Key{}, false
+	}
+
+	isRep := repeat && !up
+
+	switch vk {
+	case vkBack:
+		return key.Key{Code: key.KeyBackspace, Mod: mod, IsRepeat: isRep}, true
+	case vkTab:
+		return key.Key{Code: key.KeyTab, Mod: mod, IsRepeat: isRep}, true
+	case vkReturn:
+		return key.Key{Code: key.KeyEnter, Mod: mod, IsRepeat: isRep}, true
+	case vkEscape:
+		return key.Key{Code: key.KeyEscape, Mod: mod, IsRepeat: isRep}, true
+	case vkLeft:
+		return key.Key{Code: key.KeyLeft, Mod: mod, IsRepeat: isRep}, true
+	case vkRight:
+		return key.Key{Code: key.KeyRight, Mod: mod, IsRepeat: isRep}, true
+	case vkUp:
+		return key.Key{Code: key.KeyUp, Mod: mod, IsRepeat: isRep}, true
+	case vkDown:
+		return key.Key{Code: key.KeyDown, Mod: mod, IsRepeat: isRep}, true
+	case vkHome:
+		return key.Key{Code: key.KeyHome, Mod: mod, IsRepeat: isRep}, true
+	case vkEnd:
+		return key.Key{Code: key.KeyEnd, Mod: mod, IsRepeat: isRep}, true
+	case vkPrior:
+		return key.Key{Code: key.KeyPgUp, Mod: mod, IsRepeat: isRep}, true
+	case vkNext:
+		return key.Key{Code: key.KeyPgDown, Mod: mod, IsRepeat: isRep}, true
+	case vkInsert:
+		return key.Key{Code: key.KeyInsert, Mod: mod, IsRepeat: isRep}, true
+	case vkDelete:
+		return key.Key{Code: key.KeyDelete, Mod: mod, IsRepeat: isRep}, true
+	case vkF1:
+		return key.Key{Code: key.KeyF1, Mod: mod, IsRepeat: isRep}, true
+	case vkF2:
+		return key.Key{Code: key.KeyF2, Mod: mod, IsRepeat: isRep}, true
+	case vkF3:
+		return key.Key{Code: key.KeyF3, Mod: mod, IsRepeat: isRep}, true
+	case vkF4:
+		return key.Key{Code: key.KeyF4, Mod: mod, IsRepeat: isRep}, true
+	case vkF5:
+		return key.Key{Code: key.KeyF5, Mod: mod, IsRepeat: isRep}, true
+	case vkF6:
+		return key.Key{Code: key.KeyF6, Mod: mod, IsRepeat: isRep}, true
+	case vkF7:
+		return key.Key{Code: key.KeyF7, Mod: mod, IsRepeat: isRep}, true
+	case vkF8:
+		return key.Key{Code: key.KeyF8, Mod: mod, IsRepeat: isRep}, true
+	case vkF9:
+		return key.Key{Code: key.KeyF9, Mod: mod, IsRepeat: isRep}, true
+	case vkF10:
+		return key.Key{Code: key.KeyF10, Mod: mod, IsRepeat: isRep}, true
+	case vkF11:
+		return key.Key{Code: key.KeyF11, Mod: mod, IsRepeat: isRep}, true
+	case vkF12:
+		return key.Key{Code: key.KeyF12, Mod: mod, IsRepeat: isRep}, true
+	}
+
+	if !up && !hasShortcutMod(mod) {
+		return key.Key{}, false
+	}
+
+	var code rune
+	switch {
+	case vk == vkSpace:
+		code = key.KeySpace
+	case vk >= vkA && vk <= vkZ:
+		code = rune('a' + (vk - vkA))
+	case vk >= vk0 && vk <= vk9:
+		code = rune('0' + (vk - vk0))
+	case vk == vkOem1:
+		code = ';'
+	case vk == vkOemPlus:
+		code = '='
+	case vk == vkOemComma:
+		code = ','
+	case vk == vkOemMinus:
+		code = '-'
+	case vk == vkOemPeriod:
+		code = '.'
+	case vk == vkOem2:
+		code = '/'
+	case vk == vkOem3:
+		code = '`'
+	case vk == vkOem4:
+		code = '['
+	case vk == vkOem5:
+		code = '\\'
+	case vk == vkOem6:
+		code = ']'
+	case vk == vkOem7:
+		code = '\''
+	default:
+		return key.Key{}, false
+	}
+
+	return key.Key{Code: code, Mod: mod, IsRepeat: isRep}, true
+}
+
+// surrogateState assembles UTF-16 surrogate pairs delivered across consecutive WM_CHAR messages.
+type surrogateState struct {
+	high uint16
+}
+
+func (s *surrogateState) reset() {
+	s.high = 0
+}
+
+// feed consumes one UTF-16 code unit from WM_CHAR and returns the decoded Unicode
+// scalar value when a complete rune is available.
+func (s *surrogateState) feed(unit uint16) (rune, bool) {
+	if unit >= 0xD800 && unit <= 0xDBFF {
+		s.high = unit
+		return 0, false
+	}
+	if unit >= 0xDC00 && unit <= 0xDFFF {
+		if s.high == 0 {
+			return 0, false
+		}
+		r := utf16.DecodeRune(rune(s.high), rune(unit))
+		s.high = 0
+		if r == unicode.ReplacementChar {
+			return 0, false
+		}
+		return r, true
+	}
+	s.high = 0
+	return rune(unit), true
+}
+
+// translateChar converts a WM_CHAR UTF-16 code unit into a printable Kite key.Key.
+// Control characters (< 0x20 and 0x7F) and non-AltGr shortcut combinations are filtered.
+func translateChar(s *surrogateState, unit uint16, mod key.Mod, repeat bool) (key.Key, bool) {
+	r, ok := s.feed(unit)
+	if !ok {
+		return key.Key{}, false
+	}
+	if r < 0x20 || r == 0x7F {
+		return key.Key{}, false
+	}
+
+	hasCtrl := mod&key.ModCtrl != 0
+	hasAlt := mod&key.ModAlt != 0
+	hasMetaOrSuper := mod&(key.ModMeta|key.ModSuper) != 0
+	isAltGr := hasCtrl && hasAlt && !hasMetaOrSuper
+	if hasMetaOrSuper || ((hasCtrl || hasAlt) && !isAltGr) {
+		return key.Key{}, false
+	}
+
+	outMod := mod
+	if isAltGr {
+		outMod &^= key.ModCtrl | key.ModAlt
+	}
+
+	return key.Key{
+		Code:     unicode.ToLower(r),
+		Text:     string(r),
+		Mod:      outMod,
+		IsRepeat: repeat,
+	}, true
+}
+
+// parseLParamSigned extracts signed 16-bit X and Y coordinates from a Win32 lParam.
+func parseLParamSigned(lParam uintptr) (x, y int32) {
+	return int32(int16(lParam & 0xFFFF)), int32(int16((lParam >> 16) & 0xFFFF))
+}
+
+// wheelDeltaFromWParam extracts the signed 16-bit wheel delta from a WM_MOUSEWHEEL/WM_MOUSEHWHEEL wParam.
+func wheelDeltaFromWParam(wParam uintptr) int16 {
+	return int16((wParam >> 16) & 0xFFFF)
+}
+
+// dpiToScale converts a Win32 DPI value into a logical scale factor, clamping 0 to 1.0.
+func dpiToScale(dpi uint32) float32 {
+	if dpi == 0 {
+		return 1.0
+	}
+	return float32(dpi) / defaultDPI
+}
+
+// physicalToLogical converts physical pixels into logical points.
+func physicalToLogical(px int32, scale float32) float32 {
+	if scale <= 0 {
+		scale = 1.0
+	}
+	return float32(px) / scale
+}
+
+// logicalToPhysical converts logical points into rounded physical pixels.
+func logicalToPhysical(logical, scale float32) int32 {
+	if scale <= 0 {
+		scale = 1.0
+	}
+	return int32(math.Round(float64(logical * scale)))
+}
+
+// translateWheel converts a Win32 WM_MOUSEWHEEL or WM_MOUSEHWHEEL delta into a Kite RawMouse.
+// Kite follows DOM sign conventions: DeltaY > 0 scrolls down, DeltaY < 0 scrolls up,
+// and DeltaX > 0 scrolls right.
+func translateWheel(lx, ly float32, wheelDelta int16, horizontal bool, mod key.Mod) *internalevent.RawMouse {
+	if wheelDelta == 0 {
+		return nil
+	}
+	delta := float32(wheelDelta) / wheelDeltaNotch * wheelNotchPixels
+	if horizontal {
+		return &internalevent.RawMouse{
+			X:      lx,
+			Y:      ly,
+			DeltaX: delta,
+			Mod:    mod,
+		}
+	}
+	return &internalevent.RawMouse{
+		X:      lx,
+		Y:      ly,
+		DeltaY: -delta,
+		Mod:    mod,
+	}
+}
+
+// windowStyles computes the Win32 WS_* and WS_EX_* flags for the requested window chrome.
+func windowStyles(frameless, resizable bool) (style, exStyle uint32) {
+	exStyle = wsExAppWindow
+	if frameless {
+		return wsPopup | wsClipSiblings | wsClipChildren, exStyle
+	}
+	style = wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsClipSiblings | wsClipChildren
+	if resizable {
+		style |= wsThickFrame | wsMaximizeBox
+	}
+	return style, exStyle
+}
+
+// cursorResourceID maps a Kite CursorShape to a Win32 standard cursor ID (IDC_*).
+func cursorResourceID(shape style.CursorShape) uintptr {
+	switch shape {
+	case style.CursorPointer:
+		return idcHand
+	case style.CursorText:
+		return idcIBeam
+	case style.CursorNotAllowed:
+		return idcNo
+	case style.CursorGrab:
+		return idcSizeAll
+	case style.CursorResizeEW:
+		return idcSizeWE
+	case style.CursorResizeNS:
+		return idcSizeNS
+	default:
+		return idcArrow
+	}
+}
+
+// parseAppsUseLightTheme translates the Windows AppsUseLightTheme registry DWORD
+// into a Kite ColorScheme. Missing values default to light mode.
+func parseAppsUseLightTheme(val uint32, ok bool) event.ColorScheme {
+	if !ok {
+		return event.ColorSchemeLight
+	}
+	if val == 0 {
+		return event.ColorSchemeDark
+	}
+	return event.ColorSchemeLight
+}
