@@ -216,3 +216,47 @@ func TestWeightMatchingFollowsCSSOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestHintingSkipsClearTypeAndHiDPI(t *testing.T) {
+	registry := NewFontRegistry()
+	id, face := registry.ResolveFace("sans-serif", style.FontWeightNormal, false)
+	glyph, ok := face.NominalGlyph('H')
+	if !ok {
+		t.Fatal("missing glyph H")
+	}
+	record := registry.lookup(id)
+	// Above 22 ppem (e.g. 14px @ 2x = 28ppem), hinted rasterization yields to crisp outlines.
+	got, ok := RasterizeGlyph(registry, id, uint16(glyph), 28, 14, 0)
+	want, found := record.rasterizeOutline(uint16(glyph), 28, 14, 0)
+	if !ok || !found || !reflect.DeepEqual(got, want) {
+		t.Fatal("expected HiDPI ppem > 22 to use direct outline rasterization")
+	}
+
+	// Fonts with Microsoft ClearType/GDI device-metric tables (VDMX/LTSH) must skip v35 hinting.
+	loader, err := ot.NewLoader(bytes.NewReader(goregular.TTF))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []ot.Table
+	for _, tag := range loader.Tables() {
+		raw, rerr := loader.RawTable(tag)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		tables = append(tables, ot.Table{Tag: tag, Content: raw})
+	}
+	for _, marker := range []string{"VDMX", "LTSH"} {
+		withMarker := append(bytes.Clone(nil), ot.WriteTTF(append(append([]ot.Table(nil), tables...), ot.Table{
+			Tag:     ot.MustNewTag(marker),
+			Content: []byte{0, 0, 0, 0},
+		}))...)
+		reg := NewFontRegistry()
+		cid, cerr := reg.RegisterTTF("cleartype-"+marker, style.FontWeightNormal, false, withMarker)
+		if cerr != nil {
+			t.Fatalf("RegisterTTF(%s): %v", marker, cerr)
+		}
+		if reg.lookup(cid).hintedFont() != nil {
+			t.Fatalf("font with %s table must not use v35 TrueType hinting", marker)
+		}
+	}
+}

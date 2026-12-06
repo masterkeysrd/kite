@@ -21,7 +21,14 @@ type hintedFont struct {
 }
 
 func hintSource(loader *ot.Loader, data []byte) func() *hintedFont {
-	if loader.HasTable(ot.MustNewTag("fvar")) || !loader.HasTable(ot.MustNewTag("glyf")) {
+	// Variable fonts have no static glyf hints. Fonts carrying legacy Windows GDI/ClearType
+	// device-metric tables (VDMX/LTSH) rely on ClearType GETINFO/symmetric-smoothing behavior
+	// that golang/freetype/truetype's Windows 98 (v35) bytecode VM does not implement, which
+	// distorts stem weights on fonts such as Segoe UI and Consolas.
+	if loader.HasTable(ot.MustNewTag("fvar")) ||
+		!loader.HasTable(ot.MustNewTag("glyf")) ||
+		loader.HasTable(ot.MustNewTag("VDMX")) ||
+		loader.HasTable(ot.MustNewTag("LTSH")) {
 		return nil
 	}
 	return sync.OnceValue(func() *hintedFont { return loadHints(loader, data) })
@@ -113,6 +120,12 @@ func loadHintedGlyph(glyph *truetype.GlyphBuf, face *truetype.Font, scale fixed.
 
 func (f *hintedFont) rasterize(glyphID uint16, ppem, subpixelX float32) (GlyphBitmap, bool) {
 	if int(glyphID) >= len(f.instructed) || !f.instructed[glyphID] {
+		return GlyphBitmap{}, false
+	}
+	// Above 22 ppem (e.g. 2x HiDPI body text and headings), direct outline rasterization
+	// already has enough physical pixels for crisp edges without v35 grid-fitting distortion.
+	const maxHintedPPEM = 22
+	if ppem > maxHintedPPEM {
 		return GlyphBitmap{}, false
 	}
 	const maxHintedScale = math.MaxInt16 * 2
