@@ -90,7 +90,13 @@ var (
 		Flex(0, 0)
 	title    = st.S().Foreground(white).Bold(true)
 	subtitle = st.S().Foreground(muted)
-	search   = st.S().Width(st.Cells(28))
+	search   = st.S().
+			Width(st.Cells(28)).
+			Padding(0, 1).
+			Foreground(white).
+			Background(st.RGB(44, 52, 74)).
+			Hover(st.S().Background(st.RGB(54, 64, 92))).
+			Focus(st.S().Background(st.RGB(62, 76, 112)))
 
 	grid = st.S().
 		Display(st.DisplayFlex).

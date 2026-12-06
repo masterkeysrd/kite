@@ -74,7 +74,14 @@ var (
 		Margin(style.EdgesTRBL(0, 0, 16, 0))
 	title    = style.S().FontSize(26).FontWeight(style.FontWeightBold)
 	subtitle = style.S().Color(muted).Margin(style.EdgesTRBL(2, 0, 0, 0))
-	search   = style.S().Width(style.Px(220))
+	searchFocus = style.S().
+			Background(white).
+			Border(style.BorderRounded(1, teal, 8))
+	search = style.S().
+		Width(style.Px(220)).
+		Background(style.Hex("#d8e6eb")).
+		Border(style.BorderRounded(1, style.Hex("#9ab5bf"), 8)).
+		Focus(&searchFocus)
 
 	grid = style.S().
 		Display(style.DisplayFlex).
