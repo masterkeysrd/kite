@@ -139,6 +139,11 @@ func TestWindowRunReportsOpenErrors(t *testing.T) {
 	if runtime.GOOS == "js" {
 		t.Skip("a browser canvas is required")
 	}
+	if runtime.GOOS == "linux" {
+		t.Setenv("KITE_GFX_BACKEND", "")
+		t.Setenv("WAYLAND_DISPLAY", "")
+		t.Setenv("DISPLAY", "")
+	}
 	app := gfx.New(gfx.Window())
 	defer app.Close()
 	err := waitRun(t, runAsync(app, context.Background()))
@@ -146,6 +151,10 @@ func TestWindowRunReportsOpenErrors(t *testing.T) {
 	case "darwin":
 		if err == nil {
 			t.Fatal("Run() = nil off the main thread, want an error")
+		}
+	case "linux":
+		if err == nil {
+			t.Fatal("Run() = nil without WAYLAND_DISPLAY/DISPLAY, want an error")
 		}
 	default:
 		if !errors.Is(err, gfx.ErrUnsupportedPlatform) {

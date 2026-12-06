@@ -2,8 +2,11 @@
 
 package gfx
 
-import "github.com/masterkeysrd/kite/internal/gpu/webgl"
+import (
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gpu/webgl"
+)
 
-func newWindowDriver(handle uintptr) (Driver, error) {
-	return webgl.NewWindowDriver(handle)
+func newWindowDriver(win platform.Window) (Driver, error) {
+	return webgl.NewWindowDriver(win.SurfaceHandle())
 }

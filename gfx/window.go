@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"context"
+	"runtime"
 
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
@@ -109,13 +110,19 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	if ctx.Err() != nil {
 		return nil
 	}
+	// Pin the goroutine to one OS thread for the full window lifecycle (OpenWindow through
+	// Close) so single-threaded native toolkits (AppKit, GTK/libdecor, Win32) never see
+	// calls migrate across OS threads.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	win, err := platform.OpenWindow(h.cfg.WindowOptions)
 	if err != nil {
 		return err
 	}
 	defer win.Close()
 
-	driver, err := newWindowDriver(win.SurfaceHandle())
+	driver, err := newWindowDriver(win)
 	if err != nil {
 		return err
 	}

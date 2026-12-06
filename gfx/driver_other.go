@@ -1,7 +1,9 @@
-//go:build !darwin && !(js && wasm)
+//go:build !darwin && !linux && !(js && wasm)
 
 package gfx
 
-func newWindowDriver(uintptr) (Driver, error) {
+import "github.com/masterkeysrd/kite/internal/gfx/platform"
+
+func newWindowDriver(platform.Window) (Driver, error) {
 	return nil, ErrUnsupportedPlatform
 }
