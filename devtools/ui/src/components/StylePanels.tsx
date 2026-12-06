@@ -21,6 +21,9 @@ function collectStyleDeclarations(
   if (!styleObj || typeof styleObj !== 'object') return [];
   const out: DeclEntry[] = [];
   for (const [rawKey, rawVal] of Object.entries(styleObj)) {
+    if (rawKey === 'Pseudo' || rawKey === 'pseudo') {
+      continue;
+    }
     if (rawVal === null || rawVal === undefined || isUnsetOptional(rawVal)) {
       continue;
     }
@@ -40,12 +43,86 @@ function extractSetKeySet(styleObj: Record<string, any> | undefined): Set<string
   const keys = new Set<string>();
   if (!styleObj || typeof styleObj !== 'object') return keys;
   for (const [rawKey, rawVal] of Object.entries(styleObj)) {
+    if (rawKey === 'Pseudo' || rawKey === 'pseudo') {
+      continue;
+    }
     if (rawVal === null || rawVal === undefined || isUnsetOptional(rawVal)) {
       continue;
     }
     keys.add(toKebabCase(rawKey));
   }
   return keys;
+}
+
+const FORCEABLE_PSEUDO_STATES = [
+  'hover',
+  'focus',
+  'focus-visible',
+  'focus-within',
+  'active',
+  'disabled',
+  'checked',
+  'indeterminate',
+] as const;
+
+const PSEUDO_SELECTOR_ORDER: Record<string, number> = {
+  ':hover': 0,
+  ':focus-within': 1,
+  ':focus': 2,
+  ':focus-visible': 3,
+  ':active': 4,
+  ':checked': 5,
+  ':indeterminate': 6,
+  ':disabled': 7,
+  '::selection': 8,
+};
+
+interface PseudoRuleBlockEntry {
+  selector: string;
+  decls: DeclEntry[];
+  active: boolean | null;
+}
+
+function isPseudoSelectorActive(selector: string, activeStates: Set<string>): boolean | null {
+  if (selector.startsWith('::')) {
+    return null;
+  }
+  const parts = selector
+    .split(':')
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return null;
+  }
+  return parts.every((part) => activeStates.has(part));
+}
+
+function collectPseudoRuleBlocks(
+  styleObj: Record<string, any> | undefined,
+  overriddenByKeys: Set<string>,
+  activeStates: Set<string>,
+): PseudoRuleBlockEntry[] {
+  const pseudoMap = styleObj?.Pseudo ?? styleObj?.pseudo;
+  if (!pseudoMap || typeof pseudoMap !== 'object') return [];
+
+  const entries: PseudoRuleBlockEntry[] = [];
+  for (const [selector, ruleStyle] of Object.entries(pseudoMap)) {
+    if (!ruleStyle || typeof ruleStyle !== 'object') continue;
+    const decls = collectStyleDeclarations(ruleStyle as Record<string, any>, overriddenByKeys);
+    if (decls.length === 0) continue;
+    entries.push({
+      selector,
+      decls,
+      active: isPseudoSelectorActive(selector, activeStates),
+    });
+  }
+
+  return entries.sort((a, b) => {
+    const oa = PSEUDO_SELECTOR_ORDER[a.selector] ?? 100;
+    const ob = PSEUDO_SELECTOR_ORDER[b.selector] ?? 100;
+    if (oa !== ob) return oa - ob;
+    return a.selector.localeCompare(b.selector);
+  });
 }
 
 function declarationMatcher(query: string) {
@@ -120,19 +197,30 @@ function CssRuleBlock({
   tag,
   decls,
   alwaysShow,
+  pseudoState,
 }: {
   selector: string;
   tag?: string;
   decls: DeclEntry[];
   alwaysShow?: boolean;
+  pseudoState?: 'active' | 'inactive';
 }) {
   if (!alwaysShow && decls.length === 0) return null;
 
+  const blockClass = [
+    'css-rule-block',
+    pseudoState === 'active' ? 'css-rule-pseudo-active' : '',
+    pseudoState === 'inactive' ? 'css-rule-pseudo-inactive' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div class="css-rule-block">
+    <div class={blockClass}>
       <div class="css-rule-header">
         <span class="css-selector">{selector}</span>
         {tag && <span class="css-selector-tag"> [{tag}]</span>}
+        {pseudoState === 'active' && <span class="css-pseudo-active-tag">active</span>}
         <span class="css-brace"> {'{'}</span>
       </div>
       {decls.length > 0 && (
@@ -166,10 +254,25 @@ function CssRuleBlock({
   );
 }
 
-export function StylesPanel({ node }: { node: any }) {
+export function StylesPanel({
+  node,
+  hasPseudo,
+  onTogglePseudo,
+}: {
+  node: any;
+  hasPseudo?: boolean;
+  onTogglePseudo?: (nodeKey: string, state: string, enabled: boolean) => void;
+}) {
   const [filter, setFilter] = useState('');
+  const [hovOpen, setHovOpen] = useState(false);
   const q = filter.trim().toLowerCase();
   const matches = declarationMatcher(q);
+
+  const activeStates = new Set<string>(Array.isArray(node.states) ? node.states : []);
+  const forcedStates: string[] = Array.isArray(node.forcedStates) ? node.forcedStates : [];
+  const forcedStateSet = new Set<string>(forcedStates);
+  const canForcePseudo = Boolean(hasPseudo && node.key && onTogglePseudo);
+  const showForcePanel = canForcePseudo && (hovOpen || forcedStates.length > 0);
 
   const rawKeys = extractSetKeySet(node.raw);
   const intrinsicKeys = extractSetKeySet(node.intrinsic);
@@ -179,19 +282,77 @@ export function StylesPanel({ node }: { node: any }) {
   const intrinsicDeclsAll = collectStyleDeclarations(node.intrinsic, new Set());
   const defaultDeclsAll = collectStyleDeclarations(node.default, defaultOverriddenBy);
 
-  const filterDecls = (list: DeclEntry[]) => q ? list.filter(matches) : list;
+  const rawPseudoAll = collectPseudoRuleBlocks(node.raw, intrinsicKeys, activeStates);
+  const defaultPseudoAll = collectPseudoRuleBlocks(node.default, defaultOverriddenBy, activeStates);
+
+  const filterDecls = (list: DeclEntry[]) => (q ? list.filter(matches) : list);
+  const filterPseudoBlocks = (blocks: PseudoRuleBlockEntry[], prefix: string) =>
+    blocks
+      .map((block) => {
+        const fullSelector = `${prefix}${block.selector}`;
+        if (!q || fullSelector.toLowerCase().includes(q)) {
+          return { ...block, fullSelector };
+        }
+        return { ...block, fullSelector, decls: block.decls.filter(matches) };
+      })
+      .filter((block) => block.decls.length > 0);
 
   const rawDecls = filterDecls(rawDeclsAll);
   const intrinsicDecls = filterDecls(intrinsicDeclsAll);
   const defaultDecls = filterDecls(defaultDeclsAll);
+  const rawPseudoBlocks = filterPseudoBlocks(rawPseudoAll, 'element');
+  const defaultPseudoBlocks = filterPseudoBlocks(defaultPseudoAll, 'default');
 
   const tagName = node.name || 'element';
   const hasAnyFiltered =
-    rawDecls.length > 0 || intrinsicDecls.length > 0 || defaultDecls.length > 0;
+    rawDecls.length > 0 ||
+    intrinsicDecls.length > 0 ||
+    defaultDecls.length > 0 ||
+    rawPseudoBlocks.length > 0 ||
+    defaultPseudoBlocks.length > 0;
 
   return (
     <div class="styles-tab-panel">
-      <FilterBar value={filter} onInput={setFilter} panel="Styles" />
+      <FilterBar
+        value={filter}
+        onInput={setFilter}
+        panel="Styles"
+        rightSlot={
+          canForcePseudo ? (
+            <button
+              type="button"
+              class={`hov-toggle-btn ${showForcePanel ? 'active' : ''} ${forcedStates.length > 0 ? 'has-forced' : ''}`}
+              onClick={() => setHovOpen((open) => !open)}
+              title="Toggle element state (:hov)"
+              aria-pressed={showForcePanel}
+            >
+              :hov
+            </button>
+          ) : undefined
+        }
+      />
+      {showForcePanel && (
+        <div class="force-state-panel">
+          <div class="force-state-title">Force element state</div>
+          <div class="force-state-grid">
+            {FORCEABLE_PSEUDO_STATES.map((st) => {
+              const checked = forcedStateSet.has(st);
+              return (
+                <label key={st} class={`force-state-option ${checked ? 'forced' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      onTogglePseudo!(node.key, st, (e.target as HTMLInputElement).checked);
+                    }}
+                  />
+                  <span>:{st}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div class="css-rules-list">
         {q && !hasAnyFiltered ? (
           <div class="empty-msg">No styles match "{filter.trim()}"</div>
@@ -202,6 +363,16 @@ export function StylesPanel({ node }: { node: any }) {
               decls={rawDecls}
               alwaysShow={!q}
             />
+            {rawPseudoBlocks.map((block) => (
+              <CssRuleBlock
+                key={`raw-${block.selector}`}
+                selector={block.fullSelector}
+                decls={block.decls}
+                pseudoState={
+                  block.active === true ? 'active' : block.active === false ? 'inactive' : undefined
+                }
+              />
+            ))}
             <CssRuleBlock
               selector={tagName}
               tag="intrinsic"
@@ -212,6 +383,17 @@ export function StylesPanel({ node }: { node: any }) {
               tag="default"
               decls={defaultDecls}
             />
+            {defaultPseudoBlocks.map((block) => (
+              <CssRuleBlock
+                key={`default-${block.selector}`}
+                selector={block.fullSelector}
+                tag={tagName}
+                decls={block.decls}
+                pseudoState={
+                  block.active === true ? 'active' : block.active === false ? 'inactive' : undefined
+                }
+              />
+            ))}
           </>
         )}
       </div>

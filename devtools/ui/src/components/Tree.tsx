@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { getRectSize, nodeUniqueId } from '../utils';
+import { getRectSize, nodeUniqueId, subtreeContainsId } from '../utils';
 
 import type { ComponentChildren } from 'preact';
 import './tree.css';
@@ -8,17 +8,32 @@ interface TreeRowProps {
   depth: number;
   name: string;
   selected: boolean;
+  selectionSeq?: number;
   matched: boolean;
   expanded?: boolean;
   onToggle: () => void;
   onSelect?: () => void;
+  onMouseEnter?: () => void;
   fragment?: boolean;
   children: ComponentChildren;
 }
 
-export function TreeRow({ depth, name, selected, matched, expanded, onToggle, onSelect, fragment, children }: TreeRowProps) {
+export function TreeRow({ depth, name, selected, selectionSeq, matched, expanded, onToggle, onSelect, onMouseEnter, fragment, children }: TreeRowProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const raf = requestAnimationFrame(() => {
+      const el = rowRef.current;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selected, selectionSeq]);
+
   return (
-    <div class="inspector-tree-row" style={{ '--tree-indent': `${depth * 16}px` }}>
+    <div ref={rowRef} class="inspector-tree-row" style={{ '--tree-indent': `${depth * 16}px` }} onMouseEnter={onMouseEnter}>
       <button type="button" class={`node-header ${fragment ? 'fragment-node' : ''} ${selected ? 'selected' : ''} ${matched ? 'search-match' : ''}`}
         aria-pressed={selected} disabled={!onSelect} onClick={onSelect}>
         {children}
@@ -37,7 +52,9 @@ interface TreeProps {
   node: any;
   overlays?: any[];
   selectedId: string | null;
+  selectionSeq?: number;
   onSelect: (id: string) => void;
+  onHover?: (nodeKey: string | null) => void;
   searchQuery?: string;
   expandAllVersion?: number;
   collapseAllVersion?: number;
@@ -80,7 +97,9 @@ export function Tree({
   node,
   overlays,
   selectedId,
+  selectionSeq = 0,
   onSelect,
+  onHover,
   searchQuery = '',
   expandAllVersion = 0,
   collapseAllVersion = 0,
@@ -94,12 +113,14 @@ export function Tree({
   }
 
   return (
-    <div class="tree-content">
+    <div class="tree-content" onMouseLeave={() => onHover?.(null)}>
       {domMatches && (
         <TreeNode
           node={node}
           selectedId={selectedId}
+          selectionSeq={selectionSeq}
           onSelect={onSelect}
+          onHover={onHover}
           depth={0}
           query={q}
           expandAllVersion={expandAllVersion}
@@ -114,7 +135,9 @@ export function Tree({
               key={nodeUniqueId(overlay)}
               node={overlay}
               selectedId={selectedId}
+              selectionSeq={selectionSeq}
               onSelect={onSelect}
+              onHover={onHover}
               depth={0}
               query={q}
               expandAllVersion={expandAllVersion}
@@ -130,7 +153,9 @@ export function Tree({
 interface TreeNodeProps {
   node: any;
   selectedId: string | null;
+  selectionSeq: number;
   onSelect: (id: string) => void;
+  onHover?: (nodeKey: string | null) => void;
   depth: number;
   query: string;
   expandAllVersion: number;
@@ -140,13 +165,19 @@ interface TreeNodeProps {
 function TreeNode({
   node,
   selectedId,
+  selectionSeq,
   onSelect,
+  onHover,
   depth,
   query,
   expandAllVersion,
   collapseAllVersion,
 }: TreeNodeProps) {
-  const [expanded, setExpanded] = useState(expandAllVersion === 0 ? depth < 2 : expandAllVersion > collapseAllVersion);
+  const [expanded, setExpanded] = useState(
+    () =>
+      (expandAllVersion === 0 ? depth < 2 : expandAllVersion > collapseAllVersion) ||
+      subtreeContainsId(node, selectedId),
+  );
   const prevExpandRef = useRef(expandAllVersion);
   const prevCollapseRef = useRef(collapseAllVersion);
 
@@ -163,6 +194,12 @@ function TreeNode({
       setExpanded(false);
     }
   }, [collapseAllVersion]);
+
+  useEffect(() => {
+    if (selectedId && subtreeContainsId(node, selectedId)) {
+      setExpanded(true);
+    }
+  }, [selectedId, selectionSeq, node]);
 
   const id = nodeUniqueId(node);
   const isSelected = selectedId === id;
@@ -181,9 +218,10 @@ function TreeNode({
 
   return (
     <div class="node-wrapper">
-      <TreeRow depth={depth} name={node.name} selected={isSelected} matched={selfMatches}
+      <TreeRow depth={depth} name={node.name} selected={isSelected} selectionSeq={selectionSeq} matched={selfMatches}
         expanded={hasChildren ? isExpanded : undefined} onToggle={() => setExpanded(!isExpanded)}
-        onSelect={() => onSelect(id)}>
+        onSelect={() => onSelect(id)}
+        onMouseEnter={onHover ? () => onHover(node.key || null) : undefined}>
         <span class="tag-name">{node.name}</span>
         {node.id && <span class="badge badge-id">#{node.id}</span>}
         {node.class && <span class="badge badge-class">.{node.class}</span>}
@@ -202,7 +240,9 @@ function TreeNode({
               key={nodeUniqueId(child)}
               node={child}
               selectedId={selectedId}
+              selectionSeq={selectionSeq}
               onSelect={onSelect}
+              onHover={onHover}
               depth={depth + 1}
               query={query}
               expandAllVersion={expandAllVersion}

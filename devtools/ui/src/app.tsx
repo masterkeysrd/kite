@@ -5,6 +5,8 @@ import { Details, FragmentDetails } from './components/Details';
 import {
   findFragmentByIdInPayload,
   findNodeByIdInPayload,
+  findNodeByKeyInPayload,
+  nodeUniqueId,
   type ExtensionSnapshot,
 } from './utils';
 import {
@@ -28,6 +30,16 @@ import type { Span } from './components/Profiler';
 import './app.css';
 
 interface Payload {
+  debugXRay?: boolean;
+  hasOverlay?: boolean;
+  hasHighlight?: boolean;
+  hasGrid?: boolean;
+  hasPseudo?: boolean;
+  debugGrid?: number;
+  pickerActive?: boolean;
+  highlightedKey?: string;
+  selectedKey?: string;
+  selectionSeq?: number;
   dom: any;
   overlays?: any[];
   fragments?: any;
@@ -92,6 +104,9 @@ const iconPaths = {
   export: 'M12 3v12 m-5-5 5 5 5-5 M4 16v4h16v-4',
   expand: 'M5 4h14v16H5Z M8 12h8 M12 8v8',
   collapse: 'M5 4h14v16H5Z M8 12h8',
+  picker: 'M4 4l7 16 2.5-6.5L20 11 4 4Z',
+  grid: 'M3 3h18v18H3Z M9 3v18 M15 3v18 M3 9h18 M3 15h18',
+  xray: 'M4 4h16v16H4Z M8 8h8v8H8Z',
 };
 
 function ToolbarIcon({ name }: { name: keyof typeof iconPaths }) {
@@ -113,6 +128,8 @@ export function App() {
   const [isPaused, setIsPaused] = useState(false);
   const isPausedRef = useRef(false);
   const latestPayloadRef = useRef<Payload | null>(null);
+  const lastSelectionSeqRef = useRef(0);
+  const lastHighlightKeyRef = useRef<string | null>(null);
 
   // Tree search & expand/collapse controls
   const [searchQuery, setSearchQuery] = useState('');
@@ -182,6 +199,56 @@ export function App() {
   useEffect(() => {
     return subscribePlugins(() => setPluginTick((t) => t + 1));
   }, []);
+
+  useEffect(() => {
+    if (!payload) return;
+    const seq = payload.selectionSeq ?? 0;
+    if (seq > lastSelectionSeqRef.current && payload.selectedKey) {
+      lastSelectionSeqRef.current = seq;
+      const picked = findNodeByKeyInPayload(payload, payload.selectedKey);
+      if (picked) {
+        setView('dom');
+        setSelectedId(nodeUniqueId(picked));
+      }
+    }
+  }, [payload]);
+
+  const postDebug = useCallback((path: string, body: unknown) => {
+    fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }, []);
+
+  const togglePicker = useCallback(() => {
+    postDebug('/debug/picker', { active: !(payload?.pickerActive ?? false) });
+  }, [payload?.pickerActive, postDebug]);
+
+  const cycleGrid = useCallback(() => {
+    const cur = payload?.debugGrid ?? 0;
+    const next = cur <= 0 ? 8 : cur < 16 ? 16 : 0;
+    postDebug('/debug/grid', { step: next });
+  }, [payload?.debugGrid, postDebug]);
+
+  const toggleXRay = useCallback(() => {
+    postDebug('/debug/xray', { enabled: !(payload?.debugXRay ?? false) });
+  }, [payload?.debugXRay, postDebug]);
+
+  const canHighlight = Boolean(payload?.hasHighlight || payload?.hasOverlay);
+  const canGrid = Boolean(payload?.hasGrid);
+
+  const handleTreeHover = useCallback((nodeKey: string | null) => {
+    if (!canHighlight) return;
+    const next = nodeKey ?? '';
+    if (lastHighlightKeyRef.current === next) return;
+    lastHighlightKeyRef.current = next;
+    postDebug('/debug/highlight', { key: next });
+  }, [canHighlight, postDebug]);
+
+  const handleTogglePseudo = useCallback((nodeKey: string, state: string, enabled: boolean) => {
+    postDebug('/debug/pseudo', { key: nodeKey, state, enabled });
+  }, [postDebug]);
 
   const togglePause = () => {
     setIsPaused((prev) => {
@@ -347,6 +414,35 @@ export function App() {
           </nav>
         </div>
         <div class="topbar-controls">
+          {canHighlight && (
+            <button
+              class={`topbar-btn ${payload?.pickerActive ? 'topbar-btn-active' : ''}`}
+              onClick={togglePicker}
+              title="Select an element in the app to inspect it (Ctrl+Shift+C / Alt+P)"
+            >
+              <ToolbarIcon name="picker" />
+              {payload?.pickerActive ? 'Picking…' : 'Pick'}
+            </button>
+          )}
+          {canGrid && (
+            <button
+              class={`topbar-btn ${(payload?.debugGrid ?? 0) > 0 ? 'topbar-btn-active' : ''}`}
+              onClick={cycleGrid}
+              title="Cycle alignment grid overlay: Off → 8px → 16px (Ctrl+G)"
+            >
+              <ToolbarIcon name="grid" />
+              {(payload?.debugGrid ?? 0) > 0 ? `Grid ${payload?.debugGrid}px` : 'Grid'}
+            </button>
+          )}
+          <button
+            class={`topbar-btn ${payload?.debugXRay ? 'topbar-btn-active' : ''}`}
+            onClick={toggleXRay}
+            disabled={!payload}
+            title="Toggle X-Ray box-model overlay (Ctrl+D)"
+          >
+            <ToolbarIcon name="xray" />
+            X-Ray
+          </button>
           <span
             class={`status-pill ${connStatus === 'connected' ? 'status-connected' : 'status-reconnecting'}`}
             title={
@@ -454,7 +550,9 @@ export function App() {
                   node={payload.dom}
                   overlays={payload.overlays}
                   selectedId={selectedId}
+                  selectionSeq={payload.selectionSeq ?? 0}
                   onSelect={setSelectedId}
+                  onHover={canHighlight ? handleTreeHover : undefined}
                   searchQuery={searchQuery}
                   expandAllVersion={expandAllVersion}
                   collapseAllVersion={collapseAllVersion}
@@ -554,7 +652,12 @@ export function App() {
               viewport={viewport}
             />
           ) : (
-            <Details node={selectedDOMNode} viewport={viewport} />
+            <Details
+              node={selectedDOMNode}
+              viewport={viewport}
+              hasPseudo={Boolean(payload?.hasPseudo)}
+              onTogglePseudo={handleTogglePseudo}
+            />
           )}
         </main>
       </div>

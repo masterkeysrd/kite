@@ -13,6 +13,8 @@ import {
 interface DetailsProps {
   node: any;
   viewport?: { width: number; height: number };
+  hasPseudo?: boolean;
+  onTogglePseudo?: (nodeKey: string, state: string, enabled: boolean) => void;
 }
 
 function cleanAndFormatPrimitive(val: any, label?: string): string {
@@ -435,17 +437,32 @@ function cellSize(size: any) {
   return Number.isInteger(w) && Number.isInteger(h) ? `${w} × ${h} cells` : null;
 }
 
-function SelectionSummary({ kind, identity, status, metrics }: {
+function SelectionSummary({ kind, identity, status, states, forcedStates, metrics }: {
   kind: string;
   identity: string;
   status?: string;
+  states?: string[];
+  forcedStates?: string[];
   metrics: [string, string | null][];
 }) {
+  const forcedSet = new Set(forcedStates ?? []);
   return (
     <header class="details-header" style={{ flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
       <span>Selected {kind}</span>
       <strong class="tag-name">{identity}</strong>
       {status && <span class="badge badge-muted">{status}</span>}
+      {states && states.length > 0 && states.map((st) => {
+        const isForced = forcedSet.has(st);
+        return (
+          <span
+            key={st}
+            class={`badge badge-pseudo ${isForced ? 'badge-pseudo-forced' : ''}`}
+            title={isForced ? `Forced :${st} state` : `Active :${st} state`}
+          >
+            :{st}
+          </span>
+        );
+      })}
       {metrics.some(([, value]) => value !== null) ? metrics.map(([label, value]) => (
         <span key={label} class="badge badge-geom">{label}: {value ?? 'Unavailable'}</span>
       )) : <span class="badge badge-muted">Cell geometry unavailable</span>}
@@ -453,7 +470,7 @@ function SelectionSummary({ kind, identity, status, metrics }: {
   );
 }
 
-export function Details({ node, viewport }: DetailsProps) {
+export function Details({ node, viewport, hasPseudo, onTogglePseudo }: DetailsProps) {
   const [activeTab, setActiveTab] = useState('styles');
 
   if (!node) return <div class="details-empty">Select a node to see details</div>;
@@ -467,12 +484,20 @@ export function Details({ node, viewport }: DetailsProps) {
   const classes = typeof node.class === 'string' ? node.class.match(/\S+/g) ?? [] : [];
   const identity = [node.name || node.kind || 'Unnamed node', node.id && `#${node.id}`,
     ...classes.map((name: string) => `.${name}`)].filter(Boolean).join('');
+  const activeStates: string[] = Array.isArray(node.states) ? node.states : [];
+  const forcedStates: string[] = Array.isArray(node.forcedStates) ? node.forcedStates : [];
 
   const tabs = [
     {
       id: 'styles',
       label: 'Styles',
-      content: <StylesPanel node={node} />,
+      content: (
+        <StylesPanel
+          node={node}
+          hasPseudo={hasPseudo}
+          onTogglePseudo={onTogglePseudo}
+        />
+      ),
     },
     {
       id: 'computed',
@@ -509,6 +534,8 @@ export function Details({ node, viewport }: DetailsProps) {
         kind="DOM node"
         identity={identity}
         status={node.isUA ? 'UA' : undefined}
+        states={activeStates}
+        forcedStates={forcedStates}
         metrics={[['Viewport origin', origin], ['Size', size]]}
       />
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />

@@ -28,6 +28,7 @@ export function findNodeByIdInPayload(payload: any, id: string): any {
 }
 
 function findNodeById(node: any, id: string): any {
+  if (!node) return null;
   if (nodeUniqueId(node) === id) return node;
   if (node.children) {
     for (const child of node.children) {
@@ -36,6 +37,41 @@ function findNodeById(node: any, id: string): any {
     }
   }
   return null;
+}
+
+export function findNodeByKeyInPayload(payload: any, key: string): any {
+  if (!payload || !key) return null;
+  let found = findNodeByKey(payload.dom, key);
+  if (found) return found;
+  if (payload.overlays) {
+    for (const overlay of payload.overlays) {
+      found = findNodeByKey(overlay, key);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findNodeByKey(node: any, key: string): any {
+  if (!node) return null;
+  if (node.key === key) return node;
+  if (node.children) {
+    for (const child of node.children) {
+      const found = findNodeByKey(child, key);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function subtreeContainsId(node: any, id: string | null): boolean {
+  if (!node || !id || !Array.isArray(node.children)) return false;
+  for (const child of node.children) {
+    if (nodeUniqueId(child) === id || subtreeContainsId(child, id)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface FoundFragment {

@@ -220,9 +220,19 @@ html, body, #app {
   color: #b45309;
 }
 
+.topbar-btn-active {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #1d4ed8;
+}
+
 @media (prefers-color-scheme: dark) {
   .topbar-btn-paused {
     color: #fbbf24;
+  }
+
+  .topbar-btn-active {
+    color: #60a5fa;
   }
 }
 
@@ -2571,6 +2581,147 @@ html, body, #app {
   .css-prop,
   .computed-prop-name {
     color: #5cd5fb;
+  }
+}
+
+.badge-pseudo {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(26, 115, 232, 0.12);
+  color: var(--accent-dark);
+  border: 1px solid rgba(26, 115, 232, 0.3);
+}
+
+.badge-pseudo-forced {
+  background: rgba(217, 119, 6, 0.15);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.45);
+  font-weight: 600;
+}
+
+.hov-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hov-toggle-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent-dark);
+}
+
+.hov-toggle-btn.active {
+  background: var(--accent);
+  color: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.hov-toggle-btn.has-forced {
+  border-color: #d97706;
+  color: #b45309;
+}
+
+.force-state-panel {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-sidebar);
+  flex-shrink: 0;
+}
+
+.force-state-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.force-state-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 4px 10px;
+}
+
+.force-state-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+}
+
+.force-state-option input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.force-state-option.forced {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.css-rule-pseudo-active {
+  background: rgba(26, 115, 232, 0.06);
+  border-left: 2px solid var(--accent-dark);
+  padding-left: 10px;
+}
+
+.css-rule-pseudo-active .css-selector {
+  color: var(--accent-dark);
+}
+
+.css-rule-pseudo-inactive {
+  opacity: 0.62;
+}
+
+.css-pseudo-active-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(26, 115, 232, 0.14);
+  color: var(--accent-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  .badge-pseudo {
+    background: rgba(96, 165, 250, 0.14);
+    border-color: rgba(96, 165, 250, 0.35);
+  }
+
+  .badge-pseudo-forced,
+  .hov-toggle-btn.has-forced,
+  .force-state-option.forced {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.45);
+  }
+
+  .badge-pseudo-forced {
+    background: rgba(251, 191, 36, 0.16);
+  }
+
+  .css-rule-pseudo-active {
+    background: rgba(96, 165, 250, 0.08);
+  }
+
+  .css-pseudo-active-tag {
+    background: rgba(96, 165, 250, 0.2);
   }
 }
 
