@@ -5,6 +5,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 )
 
@@ -18,6 +19,50 @@ type Target interface {
 	RequestFrame()
 	StartProfiling()
 	WriteProfile(io.Writer) error
+}
+
+// HighlightTarget is an optional interface implemented by engines that support
+// single-element DevTools highlighting and stable per-node lookup keys for
+// click-to-inspect and DOM tree hover highlighting.
+type HighlightTarget interface {
+	HighlightedNode() dom.Node
+	SetHighlightedNode(dom.Node)
+	NodeByKey(key string) dom.Node
+}
+
+// GridTarget is an optional interface implemented by pixel/GUI engines that
+// support a visual alignment grid overlay.
+type GridTarget interface {
+	DebugGrid() float32
+	SetDebugGrid(stepPx float32)
+}
+
+// OverlayTarget is the combined optional interface implemented by pixel/GUI
+// ports that support both single-element highlighting and an alignment grid.
+type OverlayTarget interface {
+	HighlightTarget
+	GridTarget
+}
+
+// MouseModeTarget is an optional interface implemented by engines (such as
+// terminal ports) that need to temporarily enable full pointer motion tracking
+// while click-to-inspect element picker mode is active, restoring the prior
+// mouse mode when picker mode exits.
+type MouseModeTarget interface {
+	SetPickerMouseTracking(enabled bool)
+}
+
+// PseudoTarget is an optional interface implemented by engines that support
+// DevTools pseudo-state forcing (e.g. :hover, :focus-visible, :active, :disabled).
+type PseudoTarget interface {
+	NodeByKey(key string) dom.Node
+	ForcedPseudoStates(n dom.Node) []string
+	SetForcedPseudoState(n dom.Node, state string, enabled bool)
+	ClearForcedPseudoStates()
+}
+
+type nodeKeyProvider interface {
+	KeyForNode(dom.Node) string
 }
 
 // Extension is implemented by all DevTools mini-plugins.
@@ -44,10 +89,14 @@ type ExtensionSnapshot struct {
 }
 
 type Inspector struct {
-	serverAddr string
-	target     Target
-	mu         sync.RWMutex
-	extensions []Extension
+	serverAddr   string
+	target       Target
+	mu           sync.RWMutex
+	extensions   []Extension
+	pickerActive bool
+	selectedNode dom.Node
+	selectedKey  string
+	selectionSeq uint64
 }
 
 func New(target Target) *Inspector {
@@ -65,6 +114,58 @@ func NewWithServerAddr(target Target, addr string) *Inspector {
 // ServerAddr returns the bound DevTools HTTP address, or "" when no server is running.
 func (i *Inspector) ServerAddr() string {
 	return i.serverAddr
+}
+
+// PickerActive reports whether click-to-inspect element picker mode is active.
+func (i *Inspector) PickerActive() bool {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return i.pickerActive
+}
+
+// SetPickerActive enables or disables click-to-inspect element picker mode.
+func (i *Inspector) SetPickerActive(active bool) {
+	i.mu.Lock()
+	changed := i.pickerActive != active
+	i.pickerActive = active
+	i.mu.Unlock()
+	if changed {
+		if mt, ok := i.target.(MouseModeTarget); ok {
+			mt.SetPickerMouseTracking(active)
+		}
+	}
+}
+
+// SelectedKey returns the stable session key of the last picked DOM node.
+func (i *Inspector) SelectedKey() string {
+	i.mu.RLock()
+	key := i.selectedKey
+	node := i.selectedNode
+	i.mu.RUnlock()
+	if key != "" || node == nil {
+		return key
+	}
+	if kp, ok := i.target.(nodeKeyProvider); ok {
+		return kp.KeyForNode(node)
+	}
+	return ""
+}
+
+// SelectNode records n as the picked DOM node and increments the selection sequence.
+func (i *Inspector) SelectNode(n dom.Node) {
+	var key string
+	if n != nil {
+		if kp, ok := i.target.(nodeKeyProvider); ok {
+			key = kp.KeyForNode(n)
+		}
+	}
+	i.mu.Lock()
+	i.selectedNode = n
+	i.selectedKey = key
+	if n != nil {
+		i.selectionSeq++
+	}
+	i.mu.Unlock()
 }
 
 func (i *Inspector) RegisterExtension(ext Extension) {
@@ -88,12 +189,21 @@ func (i *Inspector) GetExtension(id string) Extension {
 }
 
 type InspectorPayload struct {
-	DebugXRay    bool                `json:"debugXRay"`
-	DOM          *NodeSnapshot       `json:"dom"`
-	Overlays     []*NodeSnapshot     `json:"overlays,omitempty"`
-	Fragments    *FragmentSnapshot   `json:"fragments"`
-	OverlayFrags []*FragmentSnapshot `json:"overlayFragments,omitempty"`
-	Extensions   []ExtensionSnapshot `json:"extensions,omitempty"`
+	DebugXRay      bool                `json:"debugXRay"`
+	HasOverlay     bool                `json:"hasOverlay,omitempty"`
+	HasHighlight   bool                `json:"hasHighlight,omitempty"`
+	HasGrid        bool                `json:"hasGrid,omitempty"`
+	HasPseudo      bool                `json:"hasPseudo,omitempty"`
+	DebugGrid      float32             `json:"debugGrid,omitempty"`
+	PickerActive   bool                `json:"pickerActive,omitempty"`
+	HighlightedKey string              `json:"highlightedKey,omitempty"`
+	SelectedKey    string              `json:"selectedKey,omitempty"`
+	SelectionSeq   uint64              `json:"selectionSeq,omitempty"`
+	DOM            *NodeSnapshot       `json:"dom"`
+	Overlays       []*NodeSnapshot     `json:"overlays,omitempty"`
+	Fragments      *FragmentSnapshot   `json:"fragments"`
+	OverlayFrags   []*FragmentSnapshot `json:"overlayFragments,omitempty"`
+	Extensions     []ExtensionSnapshot `json:"extensions,omitempty"`
 }
 
 type FragmentSnapshot struct {
@@ -116,16 +226,19 @@ type BreakTokenSnapshot struct {
 }
 
 type NodeSnapshot struct {
+	Key         string            `json:"key,omitempty"`
 	Kind        string            `json:"kind"`
 	Name        string            `json:"name"`
 	ID          string            `json:"id,omitempty"`
 	Class       string            `json:"class,omitempty"`
 	IsUA        bool              `json:"isUA,omitempty"`
 	Rect        geom.Rect         `json:"rect"`
-	ScrollX     float32           `json:"scrollX,omitempty"`
-	ScrollY     float32           `json:"scrollY,omitempty"`
-	Disabled    bool              `json:"disabled,omitempty"`
-	Text        string            `json:"text,omitempty"`
+	ScrollX      float32           `json:"scrollX,omitempty"`
+	ScrollY      float32           `json:"scrollY,omitempty"`
+	Disabled     bool              `json:"disabled,omitempty"`
+	States       []string          `json:"states,omitempty"`
+	ForcedStates []string          `json:"forcedStates,omitempty"`
+	Text         string            `json:"text,omitempty"`
 	TextContent string            `json:"textContent,omitempty"`
 	Computed    map[string]string `json:"computed,omitempty"`
 	Default     json.RawMessage   `json:"default"`
@@ -137,10 +250,50 @@ type NodeSnapshot struct {
 
 func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	payload := i.target.InspectionSnapshot()
+	if payload == nil {
+		payload = &InspectorPayload{}
+	}
+
 	i.mu.RLock()
 	exts := make([]Extension, len(i.extensions))
 	copy(exts, i.extensions)
+	pickerActive := i.pickerActive
+	selectedNode := i.selectedNode
+	selectedKey := i.selectedKey
+	selectionSeq := i.selectionSeq
 	i.mu.RUnlock()
+
+	payload.PickerActive = pickerActive
+	payload.SelectionSeq = selectionSeq
+
+	if _, ok := i.target.(PseudoTarget); ok {
+		payload.HasPseudo = true
+	}
+
+	if hlTarget, ok := i.target.(HighlightTarget); ok {
+		payload.HasHighlight = true
+
+		if hl := hlTarget.HighlightedNode(); hl != nil && payload.HighlightedKey == "" {
+			if kp, ok := i.target.(nodeKeyProvider); ok {
+				payload.HighlightedKey = kp.KeyForNode(hl)
+			} else {
+				payload.HighlightedKey = findKeyInPayload(payload, hlTarget, hl)
+			}
+		}
+		if selectedKey == "" && selectedNode != nil {
+			if kp, ok := i.target.(nodeKeyProvider); ok {
+				selectedKey = kp.KeyForNode(selectedNode)
+			} else {
+				selectedKey = findKeyInPayload(payload, hlTarget, selectedNode)
+			}
+		}
+	}
+	if gridTarget, ok := i.target.(GridTarget); ok {
+		payload.HasGrid = true
+		payload.DebugGrid = gridTarget.DebugGrid()
+	}
+	payload.HasOverlay = payload.HasHighlight && payload.HasGrid
+	payload.SelectedKey = selectedKey
 
 	for _, ext := range exts {
 		payload.Extensions = append(payload.Extensions, ExtensionSnapshot{
@@ -151,4 +304,34 @@ func (i *Inspector) TakeSnapshot() *InspectorPayload {
 	}
 
 	return payload
+}
+
+func findKeyInPayload(payload *InspectorPayload, hl HighlightTarget, target dom.Node) string {
+	if target == nil || payload == nil {
+		return ""
+	}
+	if k := findKeyInNode(payload.DOM, hl, target); k != "" {
+		return k
+	}
+	for _, ov := range payload.Overlays {
+		if k := findKeyInNode(ov, hl, target); k != "" {
+			return k
+		}
+	}
+	return ""
+}
+
+func findKeyInNode(snap *NodeSnapshot, hl HighlightTarget, target dom.Node) string {
+	if snap == nil {
+		return ""
+	}
+	if snap.Key != "" && hl.NodeByKey(snap.Key) == target {
+		return snap.Key
+	}
+	for _, child := range snap.Children {
+		if k := findKeyInNode(child, hl, target); k != "" {
+			return k
+		}
+	}
+	return ""
 }
