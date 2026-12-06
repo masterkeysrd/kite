@@ -20,21 +20,26 @@ type textureKey struct {
 
 var errClosed = errors.New("metal: driver closed")
 
+const frameRingSize = 2
+
 type Driver struct {
 	device      mtl.Device
 	queue       mtl.CommandQueue
 	pipeline    mtl.RenderPipelineState
 	sampler     mtl.SamplerState
+	pass        mtl.RenderPassDescriptor
+	colorAttach mtl.RenderPassColorAttachment
 	layer       mtl.Layer
 	target      mtl.Texture
-	buffer      mtl.Buffer
-	inFlight    mtl.CommandBuffer
+	buffers     [frameRingSize]mtl.Buffer
+	capacities  [frameRingSize]int
+	inFlight    [frameRingSize]mtl.CommandBuffer
+	frameSlot   int
 	dummy       [2]mtl.Texture
 	pages       map[textureKey]mtl.Texture
 	batcher     Batcher
 	width       int
 	height      int
-	capacity    int
 	storageMode mtl.StorageMode
 }
 
@@ -81,6 +86,14 @@ func newDriver(layer mtl.Layer, width, height int, scale float32) (*Driver, erro
 		d.Close()
 		return nil, errors.New("metal: create sampling resources failed")
 	}
+	d.pass = mtl.NewRenderPassDescriptor().Retain()
+	if d.pass.IsNil() {
+		d.Close()
+		return nil, errors.New("metal: create render pass descriptor failed")
+	}
+	d.colorAttach = d.pass.ColorAttachment(0)
+	d.colorAttach.SetLoadAction(mtl.LoadActionClear)
+	d.colorAttach.SetStoreAction(mtl.StoreActionStore)
 	if !layer.IsNil() {
 		d.layer = layer.Retain()
 		layer.SetDevice(device)
@@ -146,15 +159,25 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	return nil
 }
 
-func (d *Driver) finishFrame() error {
-	cmd := d.inFlight
+func (d *Driver) finishSlot(slot int) error {
+	cmd := d.inFlight[slot]
 	if cmd.IsNil() {
 		return nil
 	}
-	d.inFlight = mtl.CommandBuffer{}
+	d.inFlight[slot] = mtl.CommandBuffer{}
 	defer cmd.Release()
 	cmd.WaitUntilCompleted()
 	return cmd.CheckError("execute frame")
+}
+
+func (d *Driver) finishFrame() error {
+	var firstErr error
+	for slot := range d.inFlight {
+		if err := d.finishSlot(slot); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
 }
 
 func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
@@ -200,20 +223,20 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 
 const instanceOffset = 256
 
-func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
+func (d *Driver) prepareBuffer(slot int, scene *gpu.Scene) error {
 	instances := d.batcher.Instances
 	required := instanceOffset + len(instances)*int(unsafe.Sizeof(Instance{}))
-	if required > d.capacity {
-		capacity := max(required, 2*d.capacity)
+	if required > d.capacities[slot] {
+		capacity := max(required, 2*d.capacities[slot])
 		buffer := d.device.NewBuffer(capacity, mtl.StorageModeShared)
 		if buffer.IsNil() {
 			return errors.New("metal: allocate frame buffer failed")
 		}
-		d.buffer.Release()
-		d.buffer = buffer
-		d.capacity = capacity
+		d.buffers[slot].Release()
+		d.buffers[slot] = buffer
+		d.capacities[slot] = capacity
 	}
-	ptr := d.buffer.Contents()
+	ptr := d.buffers[slot].Contents()
 	view := scene.Viewport()
 	*(*[4]float32)(ptr) = [4]float32{view.Width, view.Height, scene.ScaleFactor(), 0}
 	copy(unsafe.Slice((*Instance)(unsafe.Add(ptr, instanceOffset)), len(instances)), instances)
@@ -228,7 +251,8 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	if scene == nil {
 		return errors.New("metal: nil scene")
 	}
-	if err := d.finishFrame(); err != nil {
+	slot := d.frameSlot
+	if err := d.finishSlot(slot); err != nil {
 		return err
 	}
 	batches := d.batcher.Build(scene)
@@ -237,7 +261,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 			return fmt.Errorf("metal: atlas page %d format %d not uploaded", b.Page, b.Format)
 		}
 	}
-	if err := d.prepareBuffer(scene); err != nil {
+	if err := d.prepareBuffer(slot, scene); err != nil {
 		return err
 	}
 	target := d.target
@@ -249,38 +273,36 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	if target.IsNil() {
 		return errors.New("metal: acquire render target failed")
 	}
-	pass := mtl.NewRenderPassDescriptor()
-	colorAttachment := pass.ColorAttachment(0)
-	colorAttachment.SetTexture(target)
-	colorAttachment.SetLoadAction(mtl.LoadActionClear)
-	colorAttachment.SetStoreAction(mtl.StoreActionStore)
+	d.colorAttach.SetTexture(target)
 	clear := scene.ClearColor().Premultiplied()
-	colorAttachment.SetClearColor(mtl.ClearColor{
+	d.colorAttach.SetClearColor(mtl.ClearColor{
 		R: float64(clear.R),
 		G: float64(clear.G),
 		B: float64(clear.B),
 		A: float64(clear.A),
 	})
 	cmd := d.queue.CommandBuffer()
-	encoder := cmd.RenderCommandEncoder(pass)
+	encoder := cmd.RenderCommandEncoder(d.pass)
+	d.colorAttach.SetTexture(mtl.Texture{})
 	if encoder.IsNil() {
 		return errors.New("metal: create render encoder failed")
 	}
 	encoder.SetRenderPipelineState(d.pipeline)
 	encoder.SetFragmentSamplerState(d.sampler, 0)
 	const viewportSlot, instancesSlot = 0, 1
-	encoder.SetVertexBuffer(d.buffer, 0, viewportSlot)
-	encoder.SetVertexBuffer(d.buffer, instanceOffset, instancesSlot)
-	encoder.SetFragmentBuffer(d.buffer, 0, viewportSlot)
-	encoder.SetFragmentBuffer(d.buffer, instanceOffset, instancesSlot)
+	buf := d.buffers[slot]
+	encoder.SetVertexBuffer(buf, 0, viewportSlot)
+	encoder.SetVertexBuffer(buf, instanceOffset, instancesSlot)
+	encoder.SetFragmentBuffer(buf, 0, viewportSlot)
+	encoder.SetFragmentBuffer(buf, instanceOffset, instancesSlot)
 	const quadVertexCount = 4
 	for _, batch := range batches {
 		textures := d.dummy
 		if batch.Textured {
 			textures[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}]
 		}
-		for slot, tex := range textures {
-			encoder.SetFragmentTexture(tex, slot)
+		for texSlot, tex := range textures {
+			encoder.SetFragmentTexture(tex, texSlot)
 		}
 		encoder.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
 	}
@@ -292,10 +314,11 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		blit.SynchronizeResource(target)
 		blit.EndEncoding()
 	}
-	d.inFlight = cmd.Retain()
+	d.inFlight[slot] = cmd.Retain()
 	cmd.Commit()
+	d.frameSlot = (slot + 1) % frameRingSize
 	if drawable.IsNil() {
-		return d.finishFrame()
+		return d.finishSlot(slot)
 	}
 	return nil
 }
@@ -333,7 +356,10 @@ func (d *Driver) Close() error {
 	for _, tex := range d.dummy {
 		tex.Release()
 	}
-	d.buffer.Release()
+	for i := range d.buffers {
+		d.buffers[i].Release()
+	}
+	d.pass.Release()
 	d.target.Release()
 	d.sampler.Release()
 	d.pipeline.Release()

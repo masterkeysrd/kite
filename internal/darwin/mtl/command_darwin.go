@@ -16,6 +16,18 @@ func NewRenderPassDescriptor() RenderPassDescriptor {
 
 type RenderPassDescriptor struct{ id objc.ID }
 
+func (r RenderPassDescriptor) IsNil() bool {
+	return r.id == 0
+}
+
+func (r RenderPassDescriptor) Retain() RenderPassDescriptor {
+	return RenderPassDescriptor{foundation.Retain(r.id)}
+}
+
+func (r RenderPassDescriptor) Release() {
+	foundation.Release(r.id)
+}
+
 func (r RenderPassDescriptor) ColorAttachment(index int) RenderPassColorAttachment {
 	attachments := foundation.Send0(r.id, selColorAttachments)
 	return RenderPassColorAttachment{foundation.Send1(attachments, selObjectAtIndexedSubscript, uintptr(index))}
