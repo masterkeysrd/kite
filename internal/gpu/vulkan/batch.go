@@ -25,6 +25,14 @@ type Instance struct {
 	KindAndPadding                             [4]uint32
 }
 
+// viewportUniform is the Viewport uniform block shared with the shaders: vec2 size, float
+// scale and one padding float, totalling 16 bytes.
+type viewportUniform struct {
+	Size    [2]float32
+	Scale   float32
+	Padding float32
+}
+
 // DrawBatch is a run of instances that share one atlas page, and therefore one draw call.
 type DrawBatch struct {
 	First, Count int

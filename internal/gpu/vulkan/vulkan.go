@@ -37,14 +37,6 @@ var (
 // quadVertexCount is the vertex count of the triangle strip each instance draws.
 const quadVertexCount = 4
 
-// viewportUniform is the Viewport uniform block shared with the shaders: vec2 size, float
-// scale and one padding float, totalling 16 bytes.
-type viewportUniform struct {
-	Size    [2]float32
-	Scale   float32
-	Padding float32
-}
-
 // Driver renders GPU scenes with Vulkan, either into an offscreen image or onto a surface
 // supplied by an outer port. It keeps at most one submission in flight, which is why a single
 // command buffer, fence and descriptor set cover every frame.
