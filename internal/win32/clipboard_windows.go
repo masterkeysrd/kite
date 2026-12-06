@@ -148,7 +148,7 @@ func GetClipboardBytes(format uint32) ([]byte, error) {
 		return nil, fmt.Errorf("GlobalLock: %w", err)
 	}
 	defer procGlobalUnlock.Call(handle)
-	return bytes.Clone(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), int(size))), nil
+	return bytes.Clone(unsafe.Slice(nativePtr[byte](ptr), int(size))), nil
 }
 
 func SetClipboardBytes(format uint32, data []byte) error {
@@ -164,7 +164,7 @@ func SetClipboardBytes(format uint32, data []byte) error {
 		procGlobalFree.Call(handle)
 		return fmt.Errorf("GlobalLock: %w", err)
 	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), len(data)), data)
+	copy(unsafe.Slice(nativePtr[byte](ptr), len(data)), data)
 	procGlobalUnlock.Call(handle)
 
 	result, _, err := procSetClipboardData.Call(uintptr(format), handle)

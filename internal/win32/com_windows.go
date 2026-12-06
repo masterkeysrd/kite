@@ -25,7 +25,7 @@ func ReleaseCOM(ptr uintptr) {
 	if ptr == 0 {
 		return
 	}
-	object := (*IUnknown)(unsafe.Pointer(ptr))
+	object := nativePtr[IUnknown](ptr)
 	syscall.SyscallN(object.VTable.Release, ptr)
 }
 

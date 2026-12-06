@@ -4,6 +4,7 @@ package win32
 
 import (
 	"fmt"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,4 +26,11 @@ func (hr HRESULT) Succeeded() bool {
 
 func (hr HRESULT) Error() string {
 	return fmt.Sprintf("HRESULT 0x%08X", uint32(hr))
+}
+
+func nativePtr[T any](addr uintptr) *T {
+	if addr == 0 {
+		return nil
+	}
+	return *(**T)(unsafe.Pointer(&addr))
 }
