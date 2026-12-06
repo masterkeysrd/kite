@@ -37,10 +37,21 @@ var (
 	selMouseEntered                     = objc.RegisterName("mouseEntered:")
 	selMouseExited                      = objc.RegisterName("mouseExited:")
 	selScrollWheel                      = objc.RegisterName("scrollWheel:")
-	selPerformKeyEquivalent             = objc.RegisterName("performKeyEquivalent:")
-	selKeyDown                          = objc.RegisterName("keyDown:")
-	selKeyUp                            = objc.RegisterName("keyUp:")
-	selResetCursorRects                 = objc.RegisterName("resetCursorRects")
+	selPerformKeyEquivalent                         = objc.RegisterName("performKeyEquivalent:")
+	selKeyDown                                      = objc.RegisterName("keyDown:")
+	selKeyUp                                        = objc.RegisterName("keyUp:")
+	selResetCursorRects                             = objc.RegisterName("resetCursorRects")
+	selHasMarkedText                                = objc.RegisterName("hasMarkedText")
+	selMarkedRange                                  = objc.RegisterName("markedRange")
+	selSelectedRange                                = objc.RegisterName("selectedRange")
+	selUnmarkText                                   = objc.RegisterName("unmarkText")
+	selSetMarkedTextSelectedRangeReplacementRange   = objc.RegisterName("setMarkedText:selectedRange:replacementRange:")
+	selInsertTextReplacementRange                   = objc.RegisterName("insertText:replacementRange:")
+	selDoCommandBySelector                          = objc.RegisterName("doCommandBySelector:")
+	selValidAttributesForMarkedText                 = objc.RegisterName("validAttributesForMarkedText")
+	selAttributedSubstringForProposedRangeActualRng = objc.RegisterName("attributedSubstringForProposedRange:actualRange:")
+	selFirstRectForCharacterRangeActualRange        = objc.RegisterName("firstRectForCharacterRange:actualRange:")
+	selCharacterIndexForPoint                       = objc.RegisterName("characterIndexForPoint:")
 )
 
 func registerView() error {
@@ -149,6 +160,19 @@ func registerView() error {
 		return foundation.SendSuperBoolID(self, viewClass, cmd, nativeEvent)
 	})
 	onEvent(selKeyDown, func(w *Window, e appkit.Event) {
+		hasMarked := w.markedLen > 0
+		if (w.imeActive || hasMarked) && shouldInterpretKeyEvent(e.KeyCode(), uint64(e.ModifierFlags()), hasMarked) {
+			w.inKeyDown = true
+			w.imeHandledKey = false
+			w.keyDownMod = modifiers(uint64(e.ModifierFlags()))
+			w.keyDownRepeat = e.IsRepeat()
+			w.view.InterpretKeyEvents(e)
+			w.inKeyDown = false
+			if !w.imeHandledKey && !hasMarked {
+				w.key(e, false)
+			}
+			return
+		}
 		w.key(e, false)
 	})
 	onEvent(selKeyUp, func(w *Window, e appkit.Event) {
@@ -161,11 +185,99 @@ func registerView() error {
 		}
 	})
 
+	// NSTextInputClient methods for native IME and dead-key composition.
+	add(selHasMarkedText, func(self objc.ID, _ objc.SEL) bool {
+		w := windows[self]
+		return w != nil && w.markedLen > 0
+	})
+	add(selMarkedRange, func(self objc.ID, _ objc.SEL) appkit.Range {
+		w := windows[self]
+		if w == nil || w.markedLen == 0 {
+			return appkit.Range{Location: appkit.NotFound, Length: 0}
+		}
+		return appkit.Range{Location: 0, Length: w.markedLen}
+	})
+	add(selSelectedRange, func(self objc.ID, _ objc.SEL) appkit.Range {
+		w := windows[self]
+		if w != nil && w.markedLen > 0 {
+			return w.markedSelected
+		}
+		return appkit.Range{Location: 0, Length: 0}
+	})
+	add(selUnmarkText, func(self objc.ID, _ objc.SEL) {
+		if w := windows[self]; w != nil {
+			w.markedLen = 0
+			w.markedSelected = appkit.Range{}
+			w.imeHandledKey = true
+		}
+	})
+	add(selSetMarkedTextSelectedRangeReplacementRange, func(self objc.ID, _ objc.SEL, str objc.ID, selectedRange, _ appkit.Range) {
+		if w := windows[self]; w != nil {
+			_, utf16Len := appkit.ExtractText(str)
+			w.markedLen = utf16Len
+			if utf16Len > 0 {
+				w.markedSelected = selectedRange
+			} else {
+				w.markedSelected = appkit.Range{}
+			}
+			w.imeHandledKey = true
+		}
+	})
+	add(selInsertTextReplacementRange, func(self objc.ID, _ objc.SEL, str objc.ID, _ appkit.Range) {
+		w := windows[self]
+		if w == nil {
+			return
+		}
+		wasMarked := w.markedLen > 0
+		w.markedLen = 0
+		w.markedSelected = appkit.Range{}
+		w.imeHandledKey = true
+		text, _ := appkit.ExtractText(str)
+		if raw := classifyInsertedText(text, wasMarked, w.inKeyDown, w.keyDownMod, w.keyDownRepeat); raw != nil {
+			w.input(raw)
+		}
+	})
+	add(selDoCommandBySelector, func(objc.ID, objc.SEL, objc.SEL) {})
+	add(selValidAttributesForMarkedText, func(objc.ID, objc.SEL) objc.ID {
+		return appkit.EmptyArray()
+	})
+	add(selAttributedSubstringForProposedRangeActualRng, func(objc.ID, objc.SEL, appkit.Range, *appkit.Range) objc.ID {
+		return 0
+	})
+	add(selCharacterIndexForPoint, func(objc.ID, objc.SEL, foundation.Point) uint64 {
+		return 0
+	})
+	add(selFirstRectForCharacterRangeActualRange, func(self objc.ID, _ objc.SEL, rng appkit.Range, actualRange *appkit.Range) foundation.Rect {
+		if actualRange != nil {
+			*actualRange = rng
+		}
+		w := windows[self]
+		if w == nil || w.view.IsNil() {
+			return foundation.Rect{}
+		}
+		bounds := w.view.Bounds()
+		x, y, width, height := imeRectToAppKitView(w.imeRect, bounds.Size.Height)
+		viewRect := foundation.Rect{
+			Origin: foundation.Point{X: x, Y: y},
+			Size:   foundation.Size{Width: width, Height: height},
+		}
+		winRect := w.view.ConvertRectToWindow(viewRect)
+		if w.native.IsNil() {
+			return winRect
+		}
+		return w.native.ConvertRectToScreen(winRect)
+	})
+
+	protocols := []*objc.Protocol{objc.GetProtocol("NSWindowDelegate")}
+	if p := objc.GetProtocol("NSTextInputClient"); p != nil {
+		protocols = append(protocols, p)
+	}
+
 	var err error
 	viewClass, err = objc.RegisterClass(
 		"KiteGfxView",
 		objc.GetClass("NSView"),
-		[]*objc.Protocol{objc.GetProtocol("NSWindowDelegate")},
+		protocols,
 		nil,
 		methods,
 	)

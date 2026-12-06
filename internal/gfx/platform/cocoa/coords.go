@@ -5,10 +5,27 @@ import (
 	"sync/atomic"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 func FlipY(cocoaY, viewHeight float64) float32 {
 	return float32(viewHeight - cocoaY)
+}
+
+// imeRectToAppKitView converts a Kite top-left logical caret rectangle into
+// AppKit's bottom-left view coordinate system.
+func imeRectToAppKitView(r geom.Rect, viewHeight float64) (x, y, w, h float64) {
+	x = float64(r.Origin.X)
+	w = float64(r.Size.Width)
+	h = float64(r.Size.Height)
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	y = viewHeight - float64(r.Origin.Y) - h
+	return x, y, w, h
 }
 
 func backingPixels(points, scale float64) float64 {

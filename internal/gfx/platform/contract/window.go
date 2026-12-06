@@ -2,6 +2,7 @@ package contract
 
 import (
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
@@ -40,4 +41,10 @@ type Window interface {
 	Wake()
 	Run(Handler) error
 	Close()
+}
+
+// IMETarget is an optional interface implemented by native windows that
+// position OS input-method (IME) candidate windows near the active text caret.
+type IMETarget interface {
+	SetIMECaretRect(rect geom.Rect, active bool)
 }

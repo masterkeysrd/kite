@@ -6,6 +6,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -369,6 +370,25 @@ func logicalToPhysical(logical, scale float32) int32 {
 		scale = 1.0
 	}
 	return int32(math.Round(float64(logical * scale)))
+}
+
+// imeCaretPhysicalRect converts a logical caret rectangle into physical client
+// pixel coordinates for Win32 IMM32 composition and candidate positioning.
+func imeCaretPhysicalRect(r geom.Rect, scale float32) (left, top, right, bottom int32) {
+	if scale <= 0 {
+		scale = 1.0
+	}
+	left = logicalToPhysical(r.Origin.X, scale)
+	top = logicalToPhysical(r.Origin.Y, scale)
+	w := logicalToPhysical(r.Size.Width, scale)
+	h := logicalToPhysical(r.Size.Height, scale)
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	return left, top, left + w, top + h
 }
 
 // translateWheel converts a Win32 WM_MOUSEWHEEL or WM_MOUSEHWHEEL delta into a Kite RawMouse.

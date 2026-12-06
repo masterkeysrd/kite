@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -247,6 +248,71 @@ func TestParseColorSchemeOutput(t *testing.T) {
 					tc.gsettings, tc.gtk, tc.xdg, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestQuantizeIMECursorRect(t *testing.T) {
+	tests := []struct {
+		name string
+		rect geom.Rect
+		want imeCursorRect
+	}{
+		{
+			name: "normal rect",
+			rect: geom.Rect{Origin: geom.Point{X: 12.6, Y: 34.4}, Size: geom.Size{Width: 1.4, Height: 18.7}},
+			want: imeCursorRect{x: 13, y: 34, w: 1, h: 19},
+		},
+		{
+			name: "negative origin and zero size clamped",
+			rect: geom.Rect{Origin: geom.Point{X: -5, Y: -2}, Size: geom.Size{Width: 0, Height: 0}},
+			want: imeCursorRect{x: 0, y: 0, w: 1, h: 1},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := quantizeIMECursorRect(tc.rect); got != tc.want {
+				t.Errorf("quantizeIMECursorRect(%+v) = %+v, want %+v", tc.rect, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIMETrackerTransitions(t *testing.T) {
+	var tr imeTracker
+
+	// Inactive -> inactive is a no-op.
+	if act, _ := tr.update(geom.Rect{}, false); act != imeActionNone {
+		t.Fatalf("inactive->inactive action = %v, want imeActionNone", act)
+	}
+
+	// Inactive -> active enables and sets rect.
+	r1 := geom.Rect{Origin: geom.Point{X: 10.2, Y: 20.4}, Size: geom.Size{Width: 1.2, Height: 16.0}}
+	act, q := tr.update(r1, true)
+	if act != imeActionEnable || q != (imeCursorRect{x: 10, y: 20, w: 1, h: 16}) {
+		t.Fatalf("inactive->active = (%v, %+v), want (enable, {10 20 1 16})", act, q)
+	}
+
+	// Sub-pixel jitter that quantizes identically is deduped.
+	r1Jitter := geom.Rect{Origin: geom.Point{X: 10.4, Y: 19.8}, Size: geom.Size{Width: 1.4, Height: 16.2}}
+	if act, _ := tr.update(r1Jitter, true); act != imeActionNone {
+		t.Fatalf("same quantized rect action = %v, want imeActionNone", act)
+	}
+
+	// Moved rect updates cursor rectangle.
+	r2 := geom.Rect{Origin: geom.Point{X: 18, Y: 20}, Size: geom.Size{Width: 1, Height: 16}}
+	act, q = tr.update(r2, true)
+	if act != imeActionUpdateRect || q != (imeCursorRect{x: 18, y: 20, w: 1, h: 16}) {
+		t.Fatalf("moved rect = (%v, %+v), want (updateRect, {18 20 1 16})", act, q)
+	}
+
+	// Active -> inactive disables.
+	if act, _ := tr.update(geom.Rect{}, false); act != imeActionDisable {
+		t.Fatalf("active->inactive action = %v, want imeActionDisable", act)
+	}
+
+	// Repeated inactive is a no-op again.
+	if act, _ := tr.update(geom.Rect{}, false); act != imeActionNone {
+		t.Fatalf("second inactive action = %v, want imeActionNone", act)
 	}
 }
 

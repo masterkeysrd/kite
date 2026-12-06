@@ -49,13 +49,14 @@ var textAreaStyles = struct {
 		Padding(style.EdgesXY(8, 6)).
 		Border(controlBorder).
 		Background(style.White).
+		LineHeight(20).
 		Cursor(style.CursorText),
 	intrinsic: style.S().
 		OverflowX(style.OverflowClip).
 		OverflowY(style.OverflowAuto).
 		OverflowWrap(style.OverflowWrapBreakWord).
 		WhiteSpace(style.WhiteSpacePreWrap),
-	content:     style.S().LineHeight(20),
+	content:     style.Style{},
 	placeholder: style.S().Display(style.DisplayInline).Color(style.Hex("#7c9099")),
 }
 

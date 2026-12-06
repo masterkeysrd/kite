@@ -230,6 +230,121 @@ func TestCaretDoesNotBlinkWhileMouseIsDown(t *testing.T) {
 	}
 }
 
+func TestIMECaretRectTextInputAndStates(t *testing.T) {
+	rec := new(gputest.Recorder)
+	e := New(rec, Options{Width: 300, Height: 150, ScaleFactor: 1})
+	t.Cleanup(e.Close)
+
+	// Unfocused and before mount/layout must not panic and must report inactive.
+	if _, active := e.IMECaretRect(); active {
+		t.Fatal("expected inactive IME caret before mounting")
+	}
+
+	input := element.TextInput("")
+	e.Mount(input)
+	if _, active := e.IMECaretRect(); active {
+		t.Fatal("expected inactive IME caret when input is unfocused")
+	}
+
+	input.Focus()
+	// Calling IMECaretRect before StepFrame must not panic.
+	r0, active := e.IMECaretRect()
+	if !active {
+		t.Fatal("expected active IME caret for focused TextInput")
+	}
+	e.StepFrame()
+	rStart, active := e.IMECaretRect()
+	if !active {
+		t.Fatal("expected active IME caret after StepFrame")
+	}
+	bounds, ok := e.view.GetBoundingClientRect(input)
+	if !ok {
+		t.Fatal("expected bounding rect for TextInput")
+	}
+	if rStart.Size.Width <= 0 || rStart.Size.Height <= 0 {
+		t.Fatalf("expected positive caret size, got %+v", rStart)
+	}
+	if rStart.Origin.X < bounds.Origin.X || rStart.Origin.X > bounds.Origin.X+bounds.Size.Width ||
+		rStart.Origin.Y < bounds.Origin.Y || rStart.Origin.Y > bounds.Origin.Y+bounds.Size.Height {
+		t.Fatalf("caret rect %+v outside input bounds %+v", rStart, bounds)
+	}
+	if r0.Size.Height <= 0 {
+		t.Fatalf("pre-StepFrame caret rect had non-positive height: %+v", r0)
+	}
+
+	// Typing characters must move the caret rect to the right.
+	e.SendKey(key.Key{Code: 'h', Text: "h"})
+	e.SendKey(key.Key{Code: 'i', Text: "i"})
+	e.StepFrame()
+	rTyped, active := e.IMECaretRect()
+	if !active {
+		t.Fatal("expected active IME caret after typing")
+	}
+	if rTyped.Origin.X <= rStart.Origin.X {
+		t.Fatalf("expected caret X to advance after typing: before=%v after=%v", rStart.Origin.X, rTyped.Origin.X)
+	}
+
+	// Window blur hides IME caret.
+	e.HandleInput(&inputevent.RawFocusOut{})
+	if _, active := e.IMECaretRect(); active {
+		t.Fatal("expected inactive IME caret while window is blurred")
+	}
+	e.HandleInput(&inputevent.RawFocusIn{})
+	if _, active := e.IMECaretRect(); !active {
+		t.Fatal("expected active IME caret after window regains focus")
+	}
+
+	// Disabled input reports inactive.
+	input.Disabled(true)
+	if _, active := e.IMECaretRect(); active {
+		t.Fatal("expected inactive IME caret for disabled input")
+	}
+	input.Disabled(false)
+	if _, active := e.IMECaretRect(); !active {
+		t.Fatal("expected active IME caret after re-enabling input")
+	}
+
+	// Blurring the input reports inactive.
+	input.Blur()
+	if _, active := e.IMECaretRect(); active {
+		t.Fatal("expected inactive IME caret after Blur")
+	}
+}
+
+func TestIMECaretRectTextArea(t *testing.T) {
+	rec := new(gputest.Recorder)
+	e := New(rec, Options{Width: 300, Height: 200, ScaleFactor: 1})
+	t.Cleanup(e.Close)
+
+	area := element.TextArea("abc")
+	e.Mount(area)
+	area.Focus()
+	e.StepFrame()
+
+	rLine1, active := e.IMECaretRect()
+	if !active {
+		t.Fatal("expected active IME caret for focused TextArea")
+	}
+	bounds, ok := e.view.GetBoundingClientRect(area)
+	if !ok {
+		t.Fatal("expected bounding rect for TextArea")
+	}
+	if rLine1.Origin.X < bounds.Origin.X || rLine1.Origin.Y < bounds.Origin.Y ||
+		rLine1.Origin.X > bounds.Origin.X+bounds.Size.Width || rLine1.Origin.Y > bounds.Origin.Y+bounds.Size.Height {
+		t.Fatalf("textarea caret %+v outside bounds %+v", rLine1, bounds)
+	}
+
+	e.SendKey(key.Key{Code: key.KeyEnter})
+	e.StepFrame()
+	rLine2, active := e.IMECaretRect()
+	if !active {
+		t.Fatal("expected active IME caret on second line")
+	}
+	if rLine2.Origin.Y <= rLine1.Origin.Y {
+		t.Fatalf("expected caret Y to move down on newline: line1=%v line2=%v", rLine1.Origin.Y, rLine2.Origin.Y)
+	}
+}
+
 func BenchmarkPaintFrameWithInput(b *testing.B) {
 	for _, tc := range []struct {
 		name     string

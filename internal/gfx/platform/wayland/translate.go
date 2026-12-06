@@ -1,9 +1,11 @@
 package wayland
 
 import (
+	"math"
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -171,4 +173,66 @@ func chooseDecorationMode(override string, frameless, hasServerDecorationManager
 		return decorationBuiltinCSD
 	}
 	return decorationNone
+}
+
+type imeCursorRect struct {
+	x, y, w, h int32
+}
+
+type imeAction uint8
+
+const (
+	imeActionNone imeAction = iota
+	imeActionEnable
+	imeActionUpdateRect
+	imeActionDisable
+)
+
+// imeTracker quantizes logical caret rectangles to integer Wayland surface
+// coordinates and tracks active/inactive state transitions for zwp_text_input_v3.
+type imeTracker struct {
+	active bool
+	rect   imeCursorRect
+}
+
+func quantizeIMECursorRect(r geom.Rect) imeCursorRect {
+	x := int32(math.Round(float64(r.Origin.X)))
+	y := int32(math.Round(float64(r.Origin.Y)))
+	w := int32(math.Round(float64(r.Size.Width)))
+	h := int32(math.Round(float64(r.Size.Height)))
+	if x < 0 {
+		x = 0
+	}
+	if y < 0 {
+		y = 0
+	}
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		h = 1
+	}
+	return imeCursorRect{x: x, y: y, w: w, h: h}
+}
+
+func (t *imeTracker) update(r geom.Rect, active bool) (imeAction, imeCursorRect) {
+	if !active {
+		if !t.active {
+			return imeActionNone, imeCursorRect{}
+		}
+		t.active = false
+		t.rect = imeCursorRect{}
+		return imeActionDisable, imeCursorRect{}
+	}
+	q := quantizeIMECursorRect(r)
+	if !t.active {
+		t.active = true
+		t.rect = q
+		return imeActionEnable, q
+	}
+	if q == t.rect {
+		return imeActionNone, q
+	}
+	t.rect = q
+	return imeActionUpdateRect, q
 }

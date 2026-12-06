@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/key"
+	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 const (
@@ -90,4 +91,44 @@ func translateKey(code uint16, chars, ignoringModifiers string, flags uint64) ke
 		k.Mod |= key.ModCtrl
 	}
 	return k
+}
+
+// shouldInterpretKeyEvent reports whether keyDown: should route through AppKit's
+// interpretKeyEvents: so macOS IME, dead-key accents, and CJK candidate windows
+// handle composition while shortcuts and non-composing navigation keys dispatch
+// directly to Kite.
+func shouldInterpretKeyEvent(code uint16, flags uint64, hasMarkedText bool) bool {
+	if flags&(controlFlag|commandFlag) != 0 {
+		return false
+	}
+	if !hasMarkedText {
+		if _, isSpecial := specialKeys[code]; isSpecial {
+			return false
+		}
+	}
+	return true
+}
+
+// classifyInsertedText converts text delivered by NSTextInputClient's
+// insertText:replacementRange: into either a RawKey (plain single-rune typing)
+// or RawPaste (IME commit, dead-key composition, multi-rune, or out-of-band
+// insertion such as the emoji picker).
+func classifyInsertedText(text string, wasMarked, inKeyDown bool, mod key.Mod, repeat bool) internalevent.RawInput {
+	if text == "" {
+		return nil
+	}
+	if !wasMarked && inKeyDown {
+		r, size := utf8.DecodeRuneInString(text)
+		if size == len(text) && unicode.IsPrint(r) {
+			return &internalevent.RawKey{
+				Key: key.Key{
+					Code:     unicode.ToLower(r),
+					Text:     text,
+					Mod:      mod &^ key.ModAlt,
+					IsRepeat: repeat,
+				},
+			}
+		}
+	}
+	return &internalevent.RawPaste{Text: text}
 }

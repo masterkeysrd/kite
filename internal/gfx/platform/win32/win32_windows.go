@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -68,6 +69,8 @@ var (
 	procImmGetContext           = imm32.NewProc("ImmGetContext")
 	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
 	procImmReleaseContext       = imm32.NewProc("ImmReleaseContext")
+	procImmSetCompositionWindow = imm32.NewProc("ImmSetCompositionWindow")
+	procImmSetCandidateWindow   = imm32.NewProc("ImmSetCandidateWindow")
 )
 
 const (
@@ -91,6 +94,9 @@ const (
 	sizeMinimized = 1
 
 	gcsResultStr = 0x0800
+
+	cfsPoint   uint32 = 0x0002
+	cfsExclude uint32 = 0x0080
 
 	dwmwaUseImmersiveDarkModeBefore20H1 = 19
 	dwmwaUseImmersiveDarkMode           = 20
@@ -219,6 +225,19 @@ type monitorInfo struct {
 	dwFlags   uint32
 }
 
+type compositionForm struct {
+	dwStyle      uint32
+	ptCurrentPos point
+	rcArea       rect
+}
+
+type candidateForm struct {
+	dwIndex      uint32
+	dwStyle      uint32
+	ptCurrentPos point
+	rcArea       rect
+}
+
 // Compile-time Win32 ABI struct size assertions for 64-bit Windows (amd64 & arm64).
 const (
 	is64Bit = ^uintptr(0) >> 63
@@ -231,6 +250,10 @@ const (
 	_ = uint(unsafe.Sizeof(minMaxInfo{}) - 40)
 	_ = uint(40 - unsafe.Sizeof(monitorInfo{}))
 	_ = uint(unsafe.Sizeof(monitorInfo{}) - 40)
+	_ = uint(28 - unsafe.Sizeof(compositionForm{}))
+	_ = uint(unsafe.Sizeof(compositionForm{}) - 28)
+	_ = uint(32 - unsafe.Sizeof(candidateForm{}))
+	_ = uint(unsafe.Sizeof(candidateForm{}) - 32)
 
 	_ = uint((80*is64Bit + unsafe.Sizeof(wndClassExW{})*(1-is64Bit)) - unsafe.Sizeof(wndClassExW{}))
 	_ = uint(unsafe.Sizeof(wndClassExW{}) - (80*is64Bit + unsafe.Sizeof(wndClassExW{})*(1-is64Bit)))
@@ -290,9 +313,15 @@ type Window struct {
 	pressedButtons   uint8
 	inIMEComposition bool
 	surrogate        surrogateState
+	imeRect          geom.Rect
+	imeActive        bool
+	imeRectSet       bool
 }
 
-var _ contract.Window = (*Window)(nil)
+var (
+	_ contract.Window    = (*Window)(nil)
+	_ contract.IMETarget = (*Window)(nil)
+)
 
 func enableDPIAwareness() {
 	dpiInitOnce.Do(func() {
@@ -520,6 +549,18 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 
 func (w *Window) ColorScheme() event.ColorScheme {
 	return event.ColorScheme(w.scheme.Load())
+}
+
+func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
+	if w.imeRectSet && w.imeActive == active && (!active || w.imeRect == rect) {
+		return
+	}
+	w.imeRect = rect
+	w.imeActive = active
+	w.imeRectSet = true
+	if w.hwnd != 0 && active {
+		w.applyIMECaretPosition(w.hwnd)
+	}
 }
 
 func (w *Window) Wake() {
@@ -878,6 +919,9 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmIMEStartComposition:
 		w.inIMEComposition = true
 		w.surrogate.reset()
+		if w.imeActive {
+			w.applyIMECaretPosition(hwnd)
+		}
 
 	case wmIMEComposition:
 		if lParam&gcsResultStr != 0 {
@@ -1056,6 +1100,35 @@ func applyDarkTitleBar(hwnd uintptr, dark bool) {
 			uintptr(unsafe.Pointer(&val)),
 			unsafe.Sizeof(val),
 		)
+	}
+}
+
+func (w *Window) applyIMECaretPosition(hwnd uintptr) {
+	if procImmGetContext.Find() != nil || procImmReleaseContext.Find() != nil {
+		return
+	}
+	himc, _, _ := procImmGetContext.Call(hwnd)
+	if himc == 0 {
+		return
+	}
+	defer procImmReleaseContext.Call(hwnd, himc)
+
+	left, top, right, bottom := imeCaretPhysicalRect(w.imeRect, w.currentScale())
+	if procImmSetCompositionWindow.Find() == nil {
+		comp := compositionForm{
+			dwStyle:      cfsPoint,
+			ptCurrentPos: point{x: left, y: top},
+		}
+		_, _, _ = procImmSetCompositionWindow.Call(himc, uintptr(unsafe.Pointer(&comp)))
+	}
+	if procImmSetCandidateWindow.Find() == nil {
+		cand := candidateForm{
+			dwIndex:      0,
+			dwStyle:      cfsExclude,
+			ptCurrentPos: point{x: left, y: bottom},
+			rcArea:       rect{left: left, top: top, right: right, bottom: bottom},
+		}
+		_, _, _ = procImmSetCandidateWindow.Call(himc, uintptr(unsafe.Pointer(&cand)))
 	}
 }
 

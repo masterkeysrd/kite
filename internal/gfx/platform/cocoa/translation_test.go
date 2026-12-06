@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
 func TestCoordinateSpaces(t *testing.T) {
@@ -156,4 +158,98 @@ func TestWakeSkipsPostWhileAwake(t *testing.T) {
 		t.Fatal("expected synthetic post while sleeping")
 	}
 	batch.endSleep()
+}
+
+func TestIMERectToAppKitView(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		rect           geom.Rect
+		viewHeight     float64
+		wantX, wantY   float64
+		wantW, wantH   float64
+	}{
+		{
+			name:       "top of view",
+			rect:       geom.Rect{Origin: geom.Point{X: 12, Y: 0}, Size: geom.Size{Width: 2, Height: 18}},
+			viewHeight: 600,
+			wantX:      12, wantY: 582, wantW: 2, wantH: 18,
+		},
+		{
+			name:       "mid view",
+			rect:       geom.Rect{Origin: geom.Point{X: 120.5, Y: 40}, Size: geom.Size{Width: 1.5, Height: 20}},
+			viewHeight: 400,
+			wantX:      120.5, wantY: 340, wantW: 1.5, wantH: 20,
+		},
+		{
+			name:       "zero size clamped to 1x1",
+			rect:       geom.Rect{Origin: geom.Point{X: 5, Y: 10}, Size: geom.Size{Width: 0, Height: 0}},
+			viewHeight: 100,
+			wantX:      5, wantY: 89, wantW: 1, wantH: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x, y, w, h := imeRectToAppKitView(tc.rect, tc.viewHeight)
+			if x != tc.wantX || y != tc.wantY || w != tc.wantW || h != tc.wantH {
+				t.Errorf("imeRectToAppKitView(%+v, %v) = (%v, %v, %v, %v), want (%v, %v, %v, %v)",
+					tc.rect, tc.viewHeight, x, y, w, h, tc.wantX, tc.wantY, tc.wantW, tc.wantH)
+			}
+		})
+	}
+}
+
+func TestShouldInterpretKeyEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		code      uint16
+		flags     uint64
+		hasMarked bool
+		want      bool
+	}{
+		{"plain letter", 0x00, 0, false, true},
+		{"option dead key", 0x0e, optionFlag, false, true},
+		{"cmd+c bypasses IME", 0x08, commandFlag, false, false},
+		{"cmd+v bypasses IME while composing", 0x09, commandFlag, true, false},
+		{"ctrl+a bypasses IME", 0x00, controlFlag, false, false},
+		{"arrow left without marked text bypasses IME", 0x7b, 0, false, false},
+		{"enter without marked text bypasses IME", 0x24, 0, false, false},
+		{"backspace without marked text bypasses IME", 0x33, 0, false, false},
+		{"escape without marked text bypasses IME", 0x35, 0, false, false},
+		{"tab without marked text bypasses IME", 0x30, 0, false, false},
+		{"arrow down during composition goes to IME", 0x7d, 0, true, true},
+		{"enter during composition goes to IME", 0x24, 0, true, true},
+		{"escape during composition goes to IME", 0x35, 0, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := shouldInterpretKeyEvent(tc.code, tc.flags, tc.hasMarked); got != tc.want {
+				t.Errorf("shouldInterpretKeyEvent(0x%x, 0x%x, %v) = %v, want %v",
+					tc.code, tc.flags, tc.hasMarked, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClassifyInsertedText(t *testing.T) {
+	if got := classifyInsertedText("", false, true, 0, false); got != nil {
+		t.Fatalf("empty text = %#v, want nil", got)
+	}
+	if got := classifyInsertedText("a", false, true, 0, false); got == nil {
+		t.Fatal("expected RawKey for single char")
+	} else if rk, ok := got.(*internalevent.RawKey); !ok || rk.Key.Code != 'a' || rk.Key.Text != "a" {
+		t.Fatalf("single char = %#v, want RawKey{Code:'a', Text:\"a\"}", got)
+	}
+	if got := classifyInsertedText("é", true, true, 0, false); got == nil {
+		t.Fatal("expected RawPaste for committed dead-key")
+	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "é" {
+		t.Fatalf("dead-key commit = %#v, want RawPaste{\"é\"}", got)
+	}
+	if got := classifyInsertedText("日本", false, true, 0, false); got == nil {
+		t.Fatal("expected RawPaste for multi-rune text")
+	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "日本" {
+		t.Fatalf("multi-rune = %#v, want RawPaste{\"日本\"}", got)
+	}
+	if got := classifyInsertedText("😀", false, false, 0, false); got == nil {
+		t.Fatal("expected RawPaste for out-of-band emoji picker")
+	} else if rp, ok := got.(*internalevent.RawPaste); !ok || rp.Text != "😀" {
+		t.Fatalf("out-of-band = %#v, want RawPaste{\"😀\"}", got)
+	}
 }

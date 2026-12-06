@@ -1,6 +1,7 @@
 package appkit
 
 import (
+	"os"
 	"slices"
 	"sync"
 
@@ -74,4 +75,42 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 		monoPaths = appendPath(monoPaths, fontAtSizeWeight(fonts, monospaced, 0, 0))
 	}
 	return sansPaths, monoPaths
+}
+
+var fallbackFontCandidates = []string{
+	"/System/Library/Fonts/Apple Color Emoji.ttc",
+	"/System/Library/Fonts/PingFang.ttc",
+	"/System/Library/Fonts/Hiragino Sans GB.ttc",
+	"/System/Library/Fonts/AppleSDGothicNeo.ttc",
+	"/System/Library/Fonts/SFArabic.ttf",
+	"/System/Library/Fonts/GeezaPro.ttc",
+	"/System/Library/Fonts/SFHebrew.ttf",
+	"/System/Library/Fonts/Supplemental/Arial Hebrew.ttc",
+	"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+	"/System/Library/Fonts/Apple Symbols.ttf",
+}
+
+const lastResortFontPath = "/System/Library/Fonts/LastResort.otf"
+
+func existingFontPaths(candidates []string) []string {
+	var paths []string
+	for _, path := range candidates {
+		if path == "" || slices.Contains(paths, path) {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// FallbackFontPaths returns existing macOS fallback font paths in priority order
+// without parsing font files.
+func FallbackFontPaths() []string {
+	paths := existingFontPaths(fallbackFontCandidates)
+	if len(paths) == 0 {
+		paths = existingFontPaths([]string{lastResortFontPath})
+	}
+	return paths
 }

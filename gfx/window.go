@@ -4,8 +4,10 @@ import (
 	"context"
 	"runtime"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
@@ -167,6 +169,9 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 			return false
 		}
 	}
+	imeTarget, hasIME := win.(contract.IMETarget)
+	var lastIMERect geom.Rect
+	var lastIMEActive bool
 	return win.Run(platform.Handler{
 		OnInput:  eng.HandleInput,
 		OnResize: eng.Resize,
@@ -181,6 +186,13 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 				return
 			}
 			win.SetCursor(eng.HoveredCursor())
+			if hasIME {
+				rect, active := eng.IMECaretRect()
+				if active != lastIMEActive || (active && rect != lastIMERect) {
+					lastIMERect, lastIMEActive = rect, active
+					imeTarget.SetIMECaretRect(rect, active)
+				}
+			}
 		},
 	})
 }

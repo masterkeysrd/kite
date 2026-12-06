@@ -25,6 +25,10 @@ func (e Event) IsNil() bool {
 	return e.id == 0
 }
 
+func (e Event) ID() objc.ID {
+	return e.id
+}
+
 func (e Event) LocationInWindow() foundation.Point {
 	return msgEventPoint(e.id, selLocationInWindow)
 }

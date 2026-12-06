@@ -18,6 +18,7 @@ import (
 
 	"github.com/ebitengine/purego"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -162,6 +163,8 @@ var (
 	wpFractionalScaleV1Iface        wlInterface
 	wpViewporterIface               wlInterface
 	wpViewportIface                 wlInterface
+	zwpTextInputManagerV3Iface      wlInterface
+	zwpTextInputV3Iface             wlInterface
 )
 
 // Static callback listener tables (each element is a purego.NewCallback pointer).
@@ -178,6 +181,7 @@ var (
 	xdgToplevelListener    [2]uintptr
 	decorationListener     [1]uintptr
 	fractionalScaleListner [1]uintptr
+	textInputListener      [6]uintptr
 )
 
 var wl struct {
@@ -524,6 +528,32 @@ func initInterfaces() {
 			{"set_destination", "ii", []*wlInterface{nil, nil}},
 		}, nil,
 	)
+	set(&zwpTextInputManagerV3Iface, "zwp_text_input_manager_v3", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"get_text_input", "no", []*wlInterface{&zwpTextInputV3Iface, &wlSeatIface}},
+		}, nil,
+	)
+	set(&zwpTextInputV3Iface, "zwp_text_input_v3", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"enable", "", nil},
+			{"disable", "", nil},
+			{"set_surrounding_text", "sii", []*wlInterface{nil, nil, nil}},
+			{"set_text_change_cause", "u", []*wlInterface{nil}},
+			{"set_content_type", "uu", []*wlInterface{nil, nil}},
+			{"set_cursor_rectangle", "iiii", []*wlInterface{nil, nil, nil, nil}},
+			{"commit", "", nil},
+		},
+		[]msgSpec{
+			{"enter", "o", []*wlInterface{&wlSurfaceIface}},
+			{"leave", "o", []*wlInterface{&wlSurfaceIface}},
+			{"preedit_string", "?sii", []*wlInterface{nil, nil, nil}},
+			{"commit_string", "?s", []*wlInterface{nil}},
+			{"delete_surrounding_text", "uu", []*wlInterface{nil, nil}},
+			{"done", "u", []*wlInterface{nil}},
+		},
+	)
 }
 
 func initListeners() {
@@ -586,6 +616,14 @@ func initListeners() {
 	}
 	fractionalScaleListner = [1]uintptr{
 		purego.NewCallback(onFractionalScalePreferred),
+	}
+	textInputListener = [6]uintptr{
+		purego.NewCallback(onTextInputEnter),
+		purego.NewCallback(onTextInputLeave),
+		purego.NewCallback(onTextInputPreeditString),
+		purego.NewCallback(onTextInputCommitString),
+		purego.NewCallback(onTextInputDeleteSurroundingText),
+		purego.NewCallback(onTextInputDone),
 	}
 }
 
@@ -792,6 +830,12 @@ type Window struct {
 	fracScale         uintptr
 	viewporter        uintptr
 	viewport          uintptr
+	textInputManager  uintptr
+	textInput         uintptr
+	textInputEntered  bool
+	ime               imeTracker
+	imePendingCommit  string
+	imeHasCommit      bool
 
 	surface       uintptr
 	cursorSurface uintptr
@@ -834,7 +878,10 @@ type Window struct {
 	disposed bool
 }
 
-var _ contract.Window = (*Window)(nil)
+var (
+	_ contract.Window    = (*Window)(nil)
+	_ contract.IMETarget = (*Window)(nil)
+)
 
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel surface.
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
@@ -1228,6 +1275,66 @@ func (w *Window) ColorScheme() event.ColorScheme {
 	return parseColorScheme(os.Getenv("GTK_THEME"), os.Getenv("XDG_CURRENT_DESKTOP"))
 }
 
+// SetIMECaretRect updates zwp_text_input_v3 enablement and cursor rectangle.
+func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
+	action, q := w.ime.update(rect, active)
+	if action == imeActionNone || w.textInput == 0 || !w.textInputEntered {
+		return
+	}
+	switch action {
+	case imeActionEnable:
+		w.sendTextInputEnable(q)
+	case imeActionUpdateRect:
+		w.sendTextInputCursorRect(q)
+	case imeActionDisable:
+		w.sendTextInputDisable()
+	}
+}
+
+func (w *Window) ensureTextInput() {
+	if w.textInput != 0 || w.textInputManager == 0 || w.seat == 0 {
+		return
+	}
+	w.textInput = marshal(w.textInputManager, 1, &zwpTextInputV3Iface, 0, argPtr(0), argPtr(w.seat))
+	if w.textInput != 0 {
+		wl.proxyAddListener(w.textInput, unsafe.Pointer(&textInputListener[0]), w.id)
+	}
+}
+
+func (w *Window) sendTextInputEnable(q imeCursorRect) {
+	if w.textInput == 0 {
+		return
+	}
+	marshal(w.textInput, 1, nil, 0) // enable
+	marshal(w.textInput, 6, nil, 0, argInt(q.x), argInt(q.y), argInt(q.w), argInt(q.h))
+	marshal(w.textInput, 7, nil, 0) // commit
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+}
+
+func (w *Window) sendTextInputCursorRect(q imeCursorRect) {
+	if w.textInput == 0 {
+		return
+	}
+	marshal(w.textInput, 6, nil, 0, argInt(q.x), argInt(q.y), argInt(q.w), argInt(q.h))
+	marshal(w.textInput, 7, nil, 0) // commit
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+}
+
+func (w *Window) sendTextInputDisable() {
+	if w.textInput == 0 {
+		return
+	}
+	marshal(w.textInput, 2, nil, 0) // disable
+	marshal(w.textInput, 7, nil, 0) // commit
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+}
+
 // Wake wakes the event loop from any goroutine.
 func (w *Window) Wake() {
 	if w.closed.Load() || w.waker == nil {
@@ -1275,6 +1382,14 @@ func (w *Window) dispose() {
 	if w.viewporter != 0 {
 		marshal(w.viewporter, 0, nil, wlMarshalFlagDestroy)
 		w.viewporter = 0
+	}
+	if w.textInput != 0 {
+		marshal(w.textInput, 0, nil, wlMarshalFlagDestroy)
+		w.textInput = 0
+	}
+	if w.textInputManager != 0 {
+		marshal(w.textInputManager, 0, nil, wlMarshalFlagDestroy)
+		w.textInputManager = 0
 	}
 	if w.fracScale != 0 {
 		marshal(w.fracScale, 0, nil, wlMarshalFlagDestroy)
@@ -1605,6 +1720,7 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 			w.seat = bind(&wlSeatIface, 7)
 			if w.seat != 0 {
 				wl.proxyAddListener(w.seat, unsafe.Pointer(&seatListener[0]), w.id)
+				w.ensureTextInput()
 			}
 		}
 	case "wl_output":
@@ -1630,6 +1746,11 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 	case "wp_viewporter":
 		if w.viewporter == 0 {
 			w.viewporter = bind(&wpViewporterIface, 1)
+		}
+	case "zwp_text_input_manager_v3":
+		if w.textInputManager == 0 {
+			w.textInputManager = bind(&zwpTextInputManagerV3Iface, 1)
+			w.ensureTextInput()
 		}
 	}
 }
@@ -1972,6 +2093,62 @@ func onFractionalScalePreferred(data, _ uintptr, scale120 uint32) {
 	}
 	w.hasFracScale = true
 	w.updateScale(fractionalScale(scale120))
+}
+
+func onTextInputEnter(data, _, surface uintptr) {
+	w := lookupWindow(data)
+	if w == nil || surface != w.surface {
+		return
+	}
+	w.textInputEntered = true
+	w.imePendingCommit = ""
+	w.imeHasCommit = false
+	if w.ime.active {
+		w.sendTextInputEnable(w.ime.rect)
+	}
+}
+
+func onTextInputLeave(data, _, surface uintptr) {
+	w := lookupWindow(data)
+	if w == nil || surface != w.surface {
+		return
+	}
+	w.textInputEntered = false
+	w.imePendingCommit = ""
+	w.imeHasCommit = false
+}
+
+func onTextInputPreeditString(uintptr, uintptr, *byte, int32, int32) {}
+
+func onTextInputCommitString(data, _ uintptr, textPtr *byte) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	if textPtr != nil {
+		w.imePendingCommit = cGoString(textPtr)
+		w.imeHasCommit = true
+	} else {
+		w.imePendingCommit = ""
+		w.imeHasCommit = false
+	}
+}
+
+func onTextInputDeleteSurroundingText(uintptr, uintptr, uint32, uint32) {}
+
+func onTextInputDone(data, _ uintptr, _ uint32) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	if w.imeHasCommit {
+		committed := w.imePendingCommit
+		w.imePendingCommit = ""
+		w.imeHasCommit = false
+		if committed != "" {
+			w.emit(&internalevent.RawPaste{Text: committed})
+		}
+	}
 }
 
 func onLibdecorError(ctx uintptr, errCode int32, msg *byte) {

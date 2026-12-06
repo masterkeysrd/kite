@@ -409,7 +409,17 @@ func (e *Engine) NeedsPresent(tree *render.RenderView) bool {
 // rectangles for the painter.
 func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect {
 	sel := e.doc.Selection()
-	if sel == nil || sel.RangeCount() == 0 {
+	if sel == nil {
+		return nil
+	}
+	hasExpanded := false
+	for i := range sel.RangeCount() {
+		if r := sel.GetRangeAt(i); r != nil && !r.IsCollapsed() {
+			hasExpanded = true
+			break
+		}
+	}
+	if !hasExpanded {
 		return nil
 	}
 	root := tree.Fragment()

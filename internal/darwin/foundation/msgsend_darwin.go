@@ -51,6 +51,10 @@ func RegisterMsgSendStret(fptr any) {
 	purego.RegisterFunc(fptr, msgSendStretFn)
 }
 
+func MsgSendAddr() uintptr {
+	return msgSendFn
+}
+
 type messageWords [7]uintptr
 
 var availableWords = make(chan *messageWords, 32)

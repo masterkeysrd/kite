@@ -4,6 +4,7 @@ package wayland
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -88,10 +89,13 @@ func TestLibdecorActivation(t *testing.T) {
 		t.Fatalf("OpenWindow returned %T, want *Window", win)
 	}
 
-	if w.decorManager == 0 && initLibdecor() == nil {
+	decorEnv := os.Getenv("KITE_WAYLAND_DECOR")
+	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
+	wantMode := chooseDecorationMode(decorEnv, false, w.decorManager != 0, hasLibdecor, w.subcompositor != 0 && w.shm != 0)
+	if wantMode == decorationLibdecor {
 		if w.libdecorCtx == 0 || w.libdecorFrame == 0 {
 			w.Close()
-			t.Fatalf("expected libdecor to activate when decorManager==0 and libdecor-0 is installed (ctx=%v, frame=%v)",
+			t.Fatalf("expected libdecor to activate when decorManager==0 and a usable libdecor plugin is available (ctx=%v, frame=%v)",
 				w.libdecorCtx, w.libdecorFrame)
 		}
 		if w.xdgSurface != 0 || w.xdgToplevel != 0 {

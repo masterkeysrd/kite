@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -18,19 +20,32 @@ import (
 )
 
 type Window struct {
-	app       appkit.Application
-	native    appkit.Window
-	view      appkit.View
-	layer     mtl.Layer
-	handler   contract.Handler
-	cursor    style.CursorShape
-	batch     wakeBatch
-	closed    atomic.Bool
-	running   bool
-	cursorSet bool
+	app            appkit.Application
+	native         appkit.Window
+	view           appkit.View
+	layer          mtl.Layer
+	wakeEvent      appkit.Event
+	handler        contract.Handler
+	cursor         style.CursorShape
+	batch          wakeBatch
+	closed         atomic.Bool
+	running        bool
+	cursorSet      bool
+	imeRect        geom.Rect
+	imeActive      bool
+	imeRectSet     bool
+	markedLen      uint64
+	markedSelected appkit.Range
+	inKeyDown      bool
+	imeHandledKey  bool
+	keyDownMod     key.Mod
+	keyDownRepeat  bool
 }
 
-var _ contract.Window = (*Window)(nil)
+var (
+	_ contract.Window    = (*Window)(nil)
+	_ contract.IMETarget = (*Window)(nil)
+)
 
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	if err := initialize(); err != nil {
@@ -86,6 +101,10 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		w.native.Release()
 		return nil, errors.New("cocoa: cannot create Metal view")
 	}
+	w.wakeEvent = appkit.NewApplicationDefinedEvent(foundation.Point{})
+	if !w.wakeEvent.IsNil() {
+		foundation.Retain(w.wakeEvent.ID())
+	}
 
 	windows[w.view.ID()] = w
 	w.view.SetWantsLayer(true)
@@ -133,6 +152,32 @@ func (w *Window) SetTitle(s string) {
 	w.native.SetTitle(s)
 }
 
+func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
+	if w.imeRectSet && w.imeActive == active && (!active || w.imeRect == rect) {
+		return
+	}
+	wasActive := w.imeActive
+	w.imeRect = rect
+	w.imeActive = active
+	w.imeRectSet = true
+	if w.view.IsNil() || w.native.IsNil() || !foundation.IsMainThread() {
+		if !active {
+			w.markedLen = 0
+			w.markedSelected = appkit.Range{}
+		}
+		return
+	}
+	if !active && (wasActive || w.markedLen > 0) {
+		w.markedLen = 0
+		w.markedSelected = appkit.Range{}
+		w.view.InputContext().DiscardMarkedText()
+		return
+	}
+	if active && w.markedLen > 0 {
+		w.view.InputContext().InvalidateCharacterCoordinates()
+	}
+}
+
 func (w *Window) ColorScheme() event.ColorScheme {
 	return appearance(w.view.AppearanceName())
 }
@@ -148,6 +193,10 @@ func (w *Window) Wake() {
 		return
 	}
 	defer foundation.LockThreadWithPool()()
+	if !w.wakeEvent.IsNil() {
+		w.app.PostEvent(w.wakeEvent, false)
+		return
+	}
 	wakeEvent := appkit.NewApplicationDefinedEvent(foundation.Point{})
 	w.app.PostEvent(wakeEvent, false)
 }
@@ -167,6 +216,10 @@ func (w *Window) dispose() {
 	w.native.SetDelegate(appkit.View{})
 	w.native.Release()
 	w.view.Release()
+	if !w.wakeEvent.IsNil() {
+		foundation.Release(w.wakeEvent.ID())
+		w.wakeEvent = appkit.Event{}
+	}
 	w.native = appkit.Window{}
 	w.view = appkit.View{}
 	w.layer = mtl.Layer{}

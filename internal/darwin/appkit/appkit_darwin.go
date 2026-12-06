@@ -64,7 +64,9 @@ var (
 	clsNSCursor       objc.ID
 	clsNSMenu         objc.ID
 	clsNSTrackingArea objc.ID
+	clsNSArray        objc.ID
 	defaultMode       objc.ID
+	emptyArray        objc.ID
 )
 
 var (
@@ -108,8 +110,10 @@ var initialize = sync.OnceValue(func() error {
 	clsNSTrackingArea = class("NSTrackingArea")
 	clsNSPasteboard = class("NSPasteboard")
 	clsNSWorkspace = class("NSWorkspace")
+	clsNSArray = class("NSArray")
 
 	defer foundation.LockThreadWithPool()()
+	emptyArray = foundation.Retain(foundation.Send0(clsNSArray, selArray))
 	cursor := func(sel objc.SEL) Cursor {
 		return Cursor{foundation.Retain(foundation.Send0(clsNSCursor, sel))}
 	}

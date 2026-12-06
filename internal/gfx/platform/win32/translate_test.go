@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -477,6 +478,50 @@ func TestParseAppsUseLightTheme(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := parseAppsUseLightTheme(tc.val, tc.ok); got != tc.want {
 				t.Errorf("parseAppsUseLightTheme(%d, %v) = %v, want %v", tc.val, tc.ok, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIMECaretPhysicalRect(t *testing.T) {
+	tests := []struct {
+		name                             string
+		rect                             geom.Rect
+		scale                            float32
+		wantL, wantT, wantR, wantB int32
+	}{
+		{
+			name:  "1x DPI",
+			rect:  geom.Rect{Origin: geom.Point{X: 24, Y: 40}, Size: geom.Size{Width: 2, Height: 18}},
+			scale: 1.0,
+			wantL: 24, wantT: 40, wantR: 26, wantB: 58,
+		},
+		{
+			name:  "1.5x DPI",
+			rect:  geom.Rect{Origin: geom.Point{X: 10.5, Y: 20}, Size: geom.Size{Width: 1.5, Height: 16}},
+			scale: 1.5,
+			wantL: 16, wantT: 30, wantR: 18, wantB: 54,
+		},
+		{
+			name:  "2x DPI",
+			rect:  geom.Rect{Origin: geom.Point{X: 100, Y: 50}, Size: geom.Size{Width: 1, Height: 20}},
+			scale: 2.0,
+			wantL: 200, wantT: 100, wantR: 202, wantB: 140,
+		},
+		{
+			name:  "zero scale and zero size clamped",
+			rect:  geom.Rect{Origin: geom.Point{X: 5, Y: 7}, Size: geom.Size{Width: 0, Height: 0}},
+			scale: 0,
+			wantL: 5, wantT: 7, wantR: 6, wantB: 8,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l, top, r, b := imeCaretPhysicalRect(tc.rect, tc.scale)
+			if l != tc.wantL || top != tc.wantT || r != tc.wantR || b != tc.wantB {
+				t.Errorf("imeCaretPhysicalRect(%+v, %v) = (%d, %d, %d, %d), want (%d, %d, %d, %d)",
+					tc.rect, tc.scale, l, top, r, b, tc.wantL, tc.wantT, tc.wantR, tc.wantB)
 			}
 		})
 	}
