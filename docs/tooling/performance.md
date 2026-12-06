@@ -1,0 +1,160 @@
+---
+title: Performance & Benchmarks
+description: Native desktop measurements, headless frame-pipeline scaling, subsystem microbenchmarks, and reproduction commands across macOS, Linux, Windows, and WebAssembly.
+platforms: [Terminal, GFX]
+---
+
+Kite measures performance at three levels:
+
+1. **Native desktop workloads** (`examples/bench`) — end-to-end startup, idle CPU, animation frame pacing, and 10,000-row scrolling on a real OS window and GPU driver.
+2. **Headless frame pipeline** (`term` and `gfx`) — isolated Sync, Style, Layout, and Paint work on shared multi-thousand-row fixtures without terminal I/O or GPU presentation.
+3. **Subsystem microbenchmarks** — individual hot paths in `internal/engine`, `internal/gfx/paint`, `internal/gpu/*`, and OS-native glyph rasterizers.
+
+All macOS numbers below were measured on an **Apple M5 Max (`darwin/arm64`, Go 1.27.4, `CGO_ENABLED=0`)**. Linux FreeType numbers ran in Docker (`linux/arm64`, `libfreetype.so.6`), Windows DirectWrite ran on **Windows 11 ARM64**, and WebGL2 ran under `go_js_wasm_exec` (`js/wasm`).
+
+---
+
+## 1. Native Desktop Harness (`examples/bench`)
+
+The native benchmark harness (`examples/bench/harness`) spawns a stripped `CGO_ENABLED=0` Metal binary (`examples/bench/kite`), samples CPU and memory from a separate process, and records frame-submission intervals.
+
+| Scenario | Workload | FPS | p99 Frame | CPU | Ready Time | Peak RSS |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **`startup`** | Mount panel and submit first frame (5-run median) | — | — | — | `134.1 ms` | `166 MiB` |
+| **`idle`** | 10,000 mounted sensor rows, no active animations | `0` (`0 frames`) | — | `0.01%` | `914 ms` | `528 MiB` |
+| **`animate`** | 100 staggered level meters with paint-only animations (3-run median) | `109.0 FPS` | `9.76 ms` | `14.8%` | `148 ms` | `213 MiB` |
+| **`scroll`** | 10,000 unvirtualized sensor rows scrolled at 3,000 pt/s (3-run median) | `73.8 FPS` | `15.34 ms` | `101.7%` | `900 ms` | `526 MiB` |
+
+`cpu_pct` is process CPU divided by wall time (`100%` = one core, excluding WindowServer and GPU). `ready_ms` measures parent spawn to first committed frame submission.
+
+---
+
+## 2. Headless Frame Pipeline (`term` vs. `gfx`)
+
+Both ports share the same dashboard fixture (`tests/data`): a shell header, ten sidebar links, and **2,000 five-node rows (10,000 row nodes)**. Terminal paints into a reusable cell buffer without TTY I/O; GFX builds a GPU scene without GPU submission.
+
+### Single Title Update on a 2,000-Row Dashboard
+
+Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of median engine time, **not** displayed FPS):
+
+| Port | Time/update (median) | Updates/s | Heap bytes/update | Allocs/update |
+| :--- | ---: | ---: | ---: | ---: |
+| Terminal (`term/engine_bench_test.go`) | `0.81 ms` | `1,232` | `72,795 B` | `50` |
+| GFX (`gfx/engine_bench_test.go`) | `1.27 ms` | `787` | `95,373 B` | `121` |
+
+### Clean-Tree Frame Check (`Unchanged`)
+
+Average of 2,000 calls on a clean 2,000-row tree after warmup:
+
+| Port | Behavior | Time/call | Heap bytes/call | Allocs/call |
+| :--- | :--- | ---: | ---: | ---: |
+| Terminal | Checks dirty flags and skips the frame | `66.2 ns` | `2 B` | `1` |
+| GFX | Explicitly flushes a clean scene repaint | `0.68 ms` | `459 B` | `1` |
+
+### Allocation Scaling as Mounted Rows Grow (`TitleEditScaling`)
+
+Alternating two titles on one visible row (averages of 20 edits/frames). Separate intrinsic and final layout fragment caches keep allocations flat even when a title wraps and shifts thousands of following rows downward:
+
+| Mounted rows | Terminal: same length | GFX: same length | Terminal: wrap | GFX: wrap |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | `45 allocs` (`0.39 ms`) | `44 allocs` (`0.19 ms`) | `133 allocs` (`0.37 ms`) | `140 allocs` (`0.28 ms`) |
+| 2,000 | `45 allocs` (`0.81 ms`) | `44 allocs` (`1.19 ms`) | `131 allocs` (`0.83 ms`) | `140 allocs` (`2.25 ms`) |
+| 10,000 | `45 allocs` (`5.54 ms`) | `44 allocs` (`11.48 ms`) | `132 allocs` (`5.75 ms`) | `142 allocs` (`16.79 ms`) |
+
+### Clean Repaint & Offscreen Glyph Clipping (`RepaintScaling`)
+
+Medians of three 100-flush runs on a 960×640 GFX viewport with a warm double-buffered clip cache. Offscreen text runs are skipped once proven outside the clip rect, keeping submitted glyphs constant at `341` regardless of mounted row count:
+
+| Mounted rows | Time/flush (median) | Heap bytes/flush | Allocs/flush | Glyphs submitted/frame |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | `0.083 ms` | `2 B` | `1` | `341` |
+| 2,000 | `0.659 ms` | `2 B` | `1` | `341` |
+| 10,000 | `5.212 ms` | `2 B` | `1` | `341` |
+
+---
+
+## 3. Subsystem Microbenchmarks
+
+### Shared Engine & Frame Loop (`internal/engine`)
+
+| Benchmark | Time | Memory | Allocs |
+| :--- | ---: | ---: | ---: |
+| `frameloop` / `BenchmarkFrameLoop_Idle` | `9.96 ns/op` | `0 B/op` | `0 allocs/op` |
+| `frameloop` / `BenchmarkFrameLoop_DirtyCommit` | `6.64 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkPipelineNeedsFrame_Clean` | `9.28 ns/op` | `2 B/op` | `1 allocs/op` |
+| `engine` / `BenchmarkPipelineRunFrame_Clean` | `19.39 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkPipelineStyle_SingleDirtyNode` (200 nodes) | `456.8 ns/op` | `16 B/op` | `1 allocs/op` |
+| `engine` / `BenchmarkRenderView_NodeAtPoint` (40 lines) | `440.5 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkHitTest_FullScreenTree` (80×24) | `1,399 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkScheduler_Microtasks` (16 tasks) | `149.0 ns/op` | `0 B/op` | `0 allocs/op` |
+
+### GFX Painter & GPU Drivers (`internal/gfx/paint`, `internal/gpu/*`)
+
+| Benchmark | Time | Memory | Allocs |
+| :--- | ---: | ---: | ---: |
+| `paint` / `BenchmarkPainter_VisibleCards` (16 cards + text) | `506.0 ns/op` | `0 B/op` | `0 allocs/op` |
+| `paint` / `BenchmarkPainter_ClippedCards` (16 clipped cards) | `871.7 ns/op` | `0 B/op` | `0 allocs/op` |
+| `paint` / `BenchmarkPainter_OffscreenCulled` (64 offscreen cards) | `1,230 ns/op` | `0 B/op` | `0 allocs/op` |
+| `gpu/metal` / `BenchmarkBatcher` | `104.6 ns/op` | `0 B/op` | `0 allocs/op` |
+| `gpu/metal` / `BenchmarkOffscreenRender` (host Metal GPU) | `178.9 µs/op` | `144 B/op` | `5 allocs/op` |
+| `gpu/webgl` / `BenchmarkBatcher` (`js/wasm`) | `294.9 ns/op` | `0 B/op` | `0 allocs/op` |
+| `gpu/webgl` / `BenchmarkDriverRender` (`js/wasm`, CSP-safe `syscall/js`) | `20.2 µs/op` | `136 B/op` | `17 allocs/op` |
+| `gpu/webgl` / `BenchmarkDriverUploadAtlas` (`js/wasm`) | `1.30 µs/op` | `8 B/op` | `1 allocs/op` |
+
+### Native OS Glyph Rasterizers (`internal/gfx/text`)
+
+All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `(font, glyph, ppem, subpixel)` in the GPU atlas:
+
+| Platform / Backend | Native Rasterizer | Pure-Go Fallback |
+| :--- | :--- | :--- |
+| **macOS `arm64`** (`CoreText` via `purego.SyscallN`) | `1,532 ns/op` · `608 B/op` · `3 allocs` | `1,666 ns/op` · `5,368 B/op` · `9 allocs` |
+| **Windows 11 `arm64`** (`DirectWrite` via `syscall` COM) | `1,680 ns/op` · `640 B/op` · `9 allocs` | `2,409 ns/op` · `5,368 B/op` · `9 allocs` |
+| **Linux `arm64`** (`libfreetype.so.6` via `purego.SyscallN`) | `1,996 ns/op` · `408 B/op` · `2 allocs` | `2,187 ns/op` · `5,368 B/op` · `9 allocs` |
+| **COLRv1 Color Emoji** (pure-Go vector gradients) | `20.1 µs/op` · `10.3 KB/op` · `17 allocs` | *(cached once per emoji in `FormatRGBA8`)* |
+| **Cached Text Shaping** (`BenchmarkCachedShaping`) | `128.0 ns/op` · `0 B/op` · `0 allocs` | — |
+
+---
+
+## 4. Why Kite Stays Fast
+
+- **Separated layout caches:** Intrinsic measurements are stored separately from final fragments, so measuring or shifting sibling rows never invalidates unchanged subtrees.
+- **Double-buffered clip cache & offscreen culling:** `Painter` skips quads, shadows, and text runs outside the active clip rect without allocating per-box cleanup closures (`p.cleanups` stack).
+- **Paint-only declarative animations:** `style.Animation` and `style.Transform` interpolate during paint without dirtying style or layout, and automatically stop scheduling frames when scrolled offscreen.
+- **Zero-alloc batching & frame loops:** GPU batchers (Metal, Vulkan, Direct3D 11, WebGL2), `FrameLoop`, `Scheduler` queues, and `Painter` reuse backing buffers across frames.
+- **Direct `CGO_ENABLED=0` OS bindings:** Hot-path FFI calls (`CoreText`, `FreeType`, `Vulkan`, `Metal`, `DirectWrite`) invoke symbols via `purego.SyscallN` / `syscall.SyscallN` rather than reflection-boxed wrappers.
+
+---
+
+## 5. Reproduce the Measurements
+
+### Native Desktop Harness (macOS)
+
+```sh
+CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/kite-bench ./examples/bench/kite
+CGO_ENABLED=0 go build -o /tmp/kite-harness ./examples/bench/harness
+caffeinate -d -i /tmp/kite-harness -bin /tmp/kite-bench -scenario all -runs 3 -out results.json -html report.html
+```
+
+### Headless Engine Benchmarks
+
+```sh
+go test -p 1 -timeout 5m ./term ./gfx -run '^$' -bench '^BenchmarkEngine_RealisticApp$' -benchmem -benchtime=500x -count=3
+go test -p 1 -timeout 3m ./term ./gfx -run '^$' -bench '^BenchmarkEngine_TitleEditScaling$' -benchmem -benchtime=20x
+go test -timeout 2m ./gfx -run '^$' -bench '^BenchmarkEngine_RepaintScaling$' -benchmem -benchtime=100x -count=3
+```
+
+### Subsystem & Cross-Platform Benchmarks
+
+```sh
+# Core engine, painter, text rasterizer, and Metal
+go test -timeout 2m -run '^$' -bench . -benchmem ./internal/engine/... ./internal/gfx/paint ./internal/gfx/text ./internal/gpu/metal
+
+# WebGL2 under Node.js (GOOS=js GOARCH=wasm)
+GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" -timeout 60s -run '^$' -bench . -benchmem ./internal/gpu/webgl
+```
+
+On Windows PowerShell, quote `-run` and `-bench` flags:
+
+```powershell
+go test -timeout 60s '-run=^$' '-bench=BenchmarkRasterizeGlyph' -benchmem .\internal\gfx\text
+```

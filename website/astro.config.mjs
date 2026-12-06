@@ -119,6 +119,7 @@ export default defineConfig({
           items: [
             { label: 'Testing', slug: 'tooling/testing' },
             { label: 'DevTools', slug: 'tooling/devtools' },
+            { label: 'Performance', slug: 'tooling/performance' },
           ],
         },
         {

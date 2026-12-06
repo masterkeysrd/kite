@@ -327,96 +327,30 @@ Grid supports explicit tracks, `fr` units, and auto-placement. Use `el.Animate(f
 
 ## ⚡ Performance & Benchmarks
 
-For native startup, CPU, memory, and frame timing, run the [Go GFX benchmark harness](examples/bench/). The dashboard results below measure headless engine work instead.
+Measured on an **Apple M5 Max (`darwin/arm64`, Go 1.27.4, `CGO_ENABLED=0`)**. See the full **[Performance & Benchmarks guide](docs/tooling/performance.md)** for scaling tables, subsystem microbenchmarks, methodology, and reproduction commands across macOS, Linux, Windows, and WebAssembly.
 
-**With 10,000 row nodes mounted, a single title update and frame took 0.85 ms on terminal and 1.40 ms on GFX** in a headless benchmark on an Apple M5 Max (Go 1.27.4, macOS, arm64).
+### Native Desktop (`examples/bench`, Metal)
 
-### One title update on a 2,000-row dashboard
+| Scenario | Workload | FPS | p99 Frame | CPU | Ready Time |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `startup` | First submitted frame (5-run median) | — | — | — | `134.1 ms` |
+| `idle` | 10,000 mounted rows, no animations | `0` | — | `0.01%` | `914 ms` |
+| `animate` | 100 staggered paint-only meters (3-run median) | `109.0 FPS` | `9.76 ms` | `14.8%` | `148 ms` |
+| `scroll` | 10,000 unvirtualized rows at 3,000 pt/s (3-run median) | `73.8 FPS` | `15.34 ms` | `101.7%` | `900 ms` |
 
-| Port | Time/update (median) | Range of run averages | Updates/s | Heap bytes/update | Allocs/update |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| [Terminal](term/engine_bench_test.go) | 0.85 ms | 0.85–0.90 ms | 1,174 | 74,613 | 54 |
-| [GFX](gfx/engine_bench_test.go) | 1.40 ms | 1.35–1.49 ms | 713 | 95,985 | 128 |
+### Headless Frame Pipeline & Hot Paths
 
-<details>
-<summary>Experiment: offscreen text clipping versus skipping flex sorting</summary>
+| Benchmark | Time | Heap / op | Allocs / op |
+| :--- | ---: | ---: | ---: |
+| 2,000-row dashboard title update ([Terminal](term/engine_bench_test.go)) | `0.81 ms` | `72.8 KB` | `50` |
+| 2,000-row dashboard title update ([GFX](gfx/engine_bench_test.go)) | `1.27 ms` | `95.4 KB` | `121` |
+| Clean repaint flush, 2,000 rows (`BenchmarkEngine_RepaintScaling`) | `0.66 ms` | `2 B` | `1` |
+| Clean frame check, 2,000 rows (Terminal `Unchanged`) | `66.2 ns` | `2 B` | `1` |
+| GFX `Painter` (16 clipped cards + text, warm atlas) | `872 ns` | `0 B` | `0` |
+| GPU batchers (`Metal` / `WebGL2` WASM) | `105 ns` / `295 ns` | `0 B` | `0` |
+| Native glyph rasterizers (CoreText / DirectWrite / FreeType) | `1.53 µs` / `1.68 µs` / `2.00 µs` | `408–640 B` | `2–9` |
 
-Isolated builds from `cd67feb`, identical dashboard fixture, five interleaved serial runs of 2,000 updates per variant. Each number is the median of the run averages; the GFX clip change does not affect terminal.
-
-| Port | Variant | ms/update | B/update | Allocs/update |
-| :--- | :--- | ---: | ---: | ---: |
-| Terminal | Baseline | 0.908 | 74,549 | 54 |
-| Terminal | Flex only | 0.852 | 74,613 | 54 |
-| GFX | Baseline | 2.230 | 98,936 | 127 |
-| GFX | Flex only | 2.249 | 99,323 | 127 |
-| GFX | Clip only | 1.488 | 94,388 | 127 |
-| GFX | Both | 1.402 | 95,985 | 128 |
-
-Clipping delivered the clear GFX frame-time win. Flex alone was within timing variation on GFX. In the 256-child flex-order benchmark, the median for default order fell from **6.40 to 5.47 µs**, reordered from **14.62 to 6.64 µs**, and shuffled duplicate orders from **13.10 to 7.72 µs**. All six measurements were **0 B/op, 0 allocs/op** after warmup. Already-ordered items skip sorting; reordered items use stable sorting, with pooled scratch space for larger lists.
-
-**Repaint only:** same 960×640 viewport, two warmup frames, then five runs of 100 clean flushes. GFX skips a whole text run only after proving its actual glyph bitmap bounds miss the viewport or clip. A partially visible run is kept intact.
-
-| Rows | ms/flush, baseline → clip | B/flush | Allocs/flush | Glyphs submitted/frame |
-| ---: | ---: | ---: | ---: | ---: |
-| 200 | 0.111 → 0.073 | 219 → 220 | 8 → 8 | 3,825 → 341 |
-| 2,000 | 1.215 → 0.799 | 217 → 216 | 8 → 8 | 39,025 → 341 |
-| 10,000 | 8.820 → 6.073 | 216 → 216 | 8 → 8 | 199,025 → 341 |
-
-A separate untimed counter recorded **386 glyph visits** per warm clean frame at all three sizes. Cold paint still visits every glyph to establish visibility; scrolling or changing the clip can require new checks. The clip cache uses extra memory: with only one warmup frame, the 10,000-row clip case averaged **36,906 B/flush** over 100 flushes while the second cache buffer filled. Constant glyph submission does not mean constant repaint time: the tree is still traversed.
-
-</details>
-
-Intrinsic measurement can read a matching final fragment without overwriting it, and the first inline item no longer needs a cluster copy just to mark a break before itself. These layout changes previously reduced the same workload from **115 to 54 allocations on terminal and 242 to 127 on GFX**.
-
-The layout engine keeps intrinsic measurements separate from final fragments. Before this change, measuring unchanged rows displaced their final layouts and the same update took **8,231 allocations on terminal and 8,306 on GFX**. The extra cache entry trades retained memory for fewer allocations per edit. GFX also keeps each text fragment’s positioned glyphs for repaint; before glyph retention, GFX measured 14.80 ms and 37.24 MB per title update.
-
-Both ports use the [same fixture and timing loop](tests/data): a header, ten sidebar links, and 2,000 five-node rows. After one warmup frame, each iteration changes a title and runs the frame pipeline. Each row is updated once per sample without scrolling. The 120×40-cell terminal and 960×640-pixel GFX viewports each show 12 complete rows, so most updates are offscreen.
-
-Times and allocation counts are medians of five run averages. Updates/s is the reciprocal of median engine time, **not displayed FPS**. Terminal paints to a reusable cell buffer without terminal I/O; GFX builds a scene without GPU submission or presentation. Allocated bytes measure Go heap activity per update, not retained memory.
-
-**Earlier terminal baseline:** The original 240-row benchmark (1,200 row nodes plus the shell) measured about **0.415 ms/update**, **2,410 updates/s**, **147 KB/update**, and **1,189 allocs/update** on the same processor (medians of ten runs). This is a smaller workload, not a previous score for the 2,000-row test.
-
-### Does one edit allocate more as the tree grows?
-
-This separate test alternates two titles on one visible row. It checks before timing that the same-length edit preserves the title box dimensions and the wrapping edit changes its height. Counts are averages over 20 edits and frames per case.
-
-| Mounted rows | Terminal: same length | GFX: same length | Terminal: wrap | GFX: wrap |
-| ---: | ---: | ---: | ---: | ---: |
-| 200 | 50 | 49 | 136 | 145 |
-| 2,000 | 49 | 49 | 135 | 145 |
-| 10,000 | 50 | 51 | 135 | 145 |
-
-When one title wraps, subsequent rows move down but can reuse their layout fragments if their assigned size is unchanged. Before this optimization the 10,000-row wrapping edit averaged 20,163 allocations on terminal and 20,170 on GFX. Allocation counts now stay nearly flat in this benchmark; frame time still grows with row count.
-
-```bash
-go test -p 1 -timeout 3m ./term ./gfx -run '^$' -bench '^BenchmarkEngine_TitleEditScaling$' -benchmem -benchtime=20x
-```
-
-### What happens when nothing changes?
-
-| Port | What the engine does | Time/call | Heap bytes/call | Allocs/call |
-| :--- | :--- | ---: | ---: | ---: |
-| Terminal | Checks for pending work; can skip the frame | 80 ns | 64 | 3 |
-| GFX | Explicitly requests a frame and paints the scene | 0.74 ms | 673 | 8 |
-
-These are averages from one 2,000-call run with one warmup frame. They describe the cost of calling each frame API on a clean tree, **not** idle application resource use or two equivalent repaints. The repaint-scaling benchmark above warms both clip-cache buffers before timing.
-
-### Measure native input CPU on macOS
-
-Use `./trace-dashboard-cpu.sh --seconds 10 > dashboard-cpu.csv` to compare baseline and optimized native windows using your own trackpad. The script builds temporary binaries and guides you through idle, same-row pointer movement, scrolling, and scrolling against the bottom edge. Compare rows with `workload_ok=true` and similar input rates. `process_cpu_ms_per_s` measures the dashboard process, not the GPU or WindowServer. For independent guards use `--order baseline,cursor,input,combined`; reverse the order on a repeat.
-
-In a separate controlled replay (180 app-local inputs per active phase, native Cocoa window and Metal drawables, medians of three runs), same-target motion fell from 180 presentations to zero and from 75 to 33 CPU ms/s. At the bottom edge, presentations fell from 180 to zero and CPU from 98 to 31 ms/s. During actual content movement, all 180 updates still presented and CPU was essentially unchanged (76 versus 77 ms/s). These are replay measurements, not physical trackpad CPU. The native test does not establish a GPU memory reduction.
-
-### Reproduce the measurements
-
-Run the packages serially so they do not compete for CPU during measurement:
-
-```bash
-go test -p 1 -timeout 5m ./term ./gfx -run '^$' -bench '^BenchmarkEngine_RealisticApp$/^UpdateOneTitle$' -benchmem -benchtime=2000x -count=5
-go test -p 1 -timeout 5m ./term ./gfx -run '^$' -bench '^BenchmarkEngine_RealisticApp$/^Unchanged$' -benchmem -benchtime=2000x -count=1
-go test -timeout 2m ./gfx -run '^$' -bench '^BenchmarkEngine_RepaintScaling$' -benchmem -benchtime=100x -count=5
-go test -timeout 2m ./internal/layout -run '^$' -bench '^BenchmarkFlexLayout_Order$' -benchmem -benchtime=2000x -count=5
-```
+Run the native desktop harness with `examples/bench/` or see **[docs/tooling/performance.md](docs/tooling/performance.md)** for full scaling results and commands.
 
 ## 📖 Documentation & Guides
 
@@ -426,7 +360,7 @@ go test -timeout 2m ./internal/layout -run '^$' -bench '^BenchmarkFlexLayout_Ord
 - [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
 - [Elements](docs/core/elements.md) · [Styling](docs/core/styling.md) · [Layout](docs/core/layout.md)
 - [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/inline-cli/trail.md)
-- [Testing](docs/tooling/testing.md) · [DevTools](docs/tooling/devtools.md) · [Examples](docs/examples/index.md)
+- [Testing](docs/tooling/testing.md) · [DevTools](docs/tooling/devtools.md) · [Performance](docs/tooling/performance.md) · [Examples](docs/examples/index.md)
 - [Architecture deep dive](./docs/architecture.md)
 
 ## 🤝 Contributing
