@@ -50,6 +50,7 @@ type Painter struct {
 	selection            []SelectionRect
 	selectionDrawn       []bool
 	outlines             []pendingOutline
+	cleanups             []boxCleanup
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -93,6 +94,7 @@ type SelectionRect struct {
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.HasActiveAnimation = false
 	p.highlightFound = false
+	p.cleanups = p.cleanups[:0]
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
 	p.Scene.Reset()
@@ -472,13 +474,12 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 		return
 	}
 
-	var after func()
-	var skipChildren bool
+	var hasCleanup, skipChildren bool
 	if ro != nil && !f.IsLineBox {
 		if c, ok := ro.Computed().(*style.Computed); ok {
 			parentAlpha := accumulatedOpacity(ro.Parent(), painted, alpha)
 			painted = ro
-			o, alpha, after, skipChildren = p.box(f, o, c, ro, parentAlpha)
+			o, alpha, hasCleanup, skipChildren = p.box(f, o, c, ro, parentAlpha)
 		}
 	}
 
@@ -496,8 +497,38 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 			)
 		}
 	}
-	if after != nil {
-		after()
+	if hasCleanup {
+		idx := len(p.cleanups) - 1
+		p.finishBox(&p.cleanups[idx])
+		p.cleanups[idx] = boxCleanup{}
+		p.cleanups = p.cleanups[:idx]
+	}
+}
+
+type boxCleanup struct {
+	hasCaret bool
+	caret    gpu.Quad
+	content  geom.Rect
+	f        *layout.Fragment
+	c        *style.Computed
+	x, y     float32
+	maxX     float32
+	maxY     float32
+	alpha    float32
+}
+
+func (p *Painter) finishBox(b *boxCleanup) {
+	p.maskText = false
+	if b.hasCaret {
+		p.drawQuad(b.caret)
+	}
+	p.Scene.PopClip()
+
+	if b.maxY > 0 && b.f.HasScrollbarY && b.c.ScrollbarY {
+		p.scrollbar(b.content, port.UnitToPx(b.f.Metrics.ScrollbarWidth), b.y, b.maxY, b.alpha, true)
+	}
+	if b.maxX > 0 && b.f.HasScrollbarX && b.c.ScrollbarX {
+		p.scrollbar(b.content, port.UnitToPx(b.f.Metrics.ScrollbarHeight), b.x, b.maxX, b.alpha, false)
 	}
 }
 
@@ -516,7 +547,7 @@ func (p *Painter) box(
 	c *style.Computed,
 	ro render.Object,
 	parentAlpha float32,
-) (geom.Point, float32, func(), bool) {
+) (geom.Point, float32, bool, bool) {
 	var animActive bool
 	if c.Animation != nil {
 		now := p.Now
@@ -640,7 +671,7 @@ func (p *Painter) box(
 	}
 
 	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
-		return o, alpha, nil, false
+		return o, alpha, false, false
 	}
 	clip := content
 	if c.OverflowX == style.OverflowVisible {
@@ -680,32 +711,32 @@ func (p *Painter) box(
 				p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
 			}
 		}
-		return o, alpha, nil, true
+		return o, alpha, false, true
 	}
 
 	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 	o.X -= x
 	o.Y -= y
 
-	var caret *gpu.Quad
+	var caretQuad gpu.Quad
+	var hasCaret bool
 	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
-		caret = p.caret(input, f, o, c, alpha)
+		caretQuad, hasCaret = p.caret(input, f, o, c, alpha)
 	}
 	p.maskText = input != nil && input.MaskedText()
-	return o, alpha, func() {
-		p.maskText = false
-		if caret != nil {
-			p.drawQuad(*caret)
-		}
-		p.Scene.PopClip()
-
-		if maxY > 0 && f.HasScrollbarY && c.ScrollbarY {
-			p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarWidth), y, maxY, alpha, true)
-		}
-		if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
-			p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
-		}
-	}, false
+	p.cleanups = append(p.cleanups, boxCleanup{
+		hasCaret: hasCaret,
+		caret:    caretQuad,
+		content:  content,
+		f:        f,
+		c:        c,
+		x:        x,
+		y:        y,
+		maxX:     maxX,
+		maxY:     maxY,
+		alpha:    alpha,
+	})
+	return o, alpha, true, false
 }
 
 func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha float32, vertical bool) {
@@ -751,9 +782,9 @@ func (p *Painter) caret(
 	o geom.Point,
 	c *style.Computed,
 	alpha float32,
-) *gpu.Quad {
+) (gpu.Quad, bool) {
 	if len(f.Children) == 0 {
-		return nil
+		return gpu.Quad{}, false
 	}
 	link := f.Children[0]
 	ink := c
@@ -773,7 +804,7 @@ func (p *Painter) caret(
 	baseline := o.Y + origin.Y + port.UnitToPx(y) + line.AscentPx
 	width := max(1, ink.FontSize/14)
 	// Selection highlight itself is painted by the document selection pass.
-	return &gpu.Quad{
+	return gpu.Quad{
 		Bounds: rect(
 			o.X+origin.X+port.UnitToPx(x),
 			baseline-line.FontAscentPx,
@@ -781,7 +812,7 @@ func (p *Painter) caret(
 			line.FontAscentPx+line.DescentPx,
 		),
 		Background: color(c.Color, alpha),
-	}
+	}, true
 }
 
 func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
@@ -875,9 +906,13 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		if !ok {
 			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
 			if visible && bmp.Width > 0 && bmp.Height > 0 {
+				format := gpu.FormatR8
+				if bmp.IsColor {
+					format = gpu.FormatRGBA8
+				}
 				region, err := p.Atlas.Insert(
 					key,
-					gpu.FormatR8,
+					format,
 					bmp.Width,
 					bmp.Height,
 					bmp.Pixels,
@@ -896,6 +931,10 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		if b.Width == 0 {
 			continue
 		}
+		glyphColor := color(c.Color, alpha)
+		if b.IsColor {
+			glyphColor = gpu.RGBA8(255, 255, 255, uint8(math.Round(float64(min(max(alpha, 0), 1))*255)))
+		}
 		p.batch = append(p.batch, gpu.GlyphInstance{
 			Bounds: rect(
 				(baseX+b.BearingX)/scale,
@@ -903,8 +942,9 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 				float32(b.Width)/scale,
 				float32(b.Height)/scale,
 			),
-			Region: cached.region,
-			Color:  color(c.Color, alpha),
+			Region:  cached.region,
+			Color:   glyphColor,
+			IsColor: b.IsColor,
 		})
 	}
 	for _, g := range p.batch {

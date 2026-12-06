@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
 )
 
@@ -1651,5 +1652,132 @@ func TestInlineLayout_ComputeInlineMinMaxSizes_OverflowWrapBreakWord(t *testing.
 	}
 	if minMax.Max != 26 {
 		t.Errorf("expected Max intrinsic size to be 26, got %d", minMax.Max)
+	}
+}
+
+type mockBrNode struct {
+	mockNode
+}
+
+func (m *mockBrNode) LogicalNode() dom.Node { return m }
+func (m *mockBrNode) IsBr() bool            { return true }
+
+type fixedMetricShaper struct {
+	ascent, descent, lineHeight layout.Unit
+}
+
+func (s fixedMetricShaper) ShapeRun(source string, _ layout.Node) layout.ShapedRun {
+	var clusters []layout.ShapedCluster
+	for _, r := range source {
+		clusters = append(clusters, layout.ShapedCluster{
+			Bytes:   []byte(string(r)),
+			Advance: 8 * pixel,
+		})
+	}
+	return layout.ShapedRun{
+		Clusters:   clusters,
+		Ascent:     s.ascent,
+		Descent:    s.descent,
+		LineHeight: s.lineHeight,
+	}
+}
+
+func TestInlineLayout_BrDoesNotInflateLineHeight(t *testing.T) {
+	const defaultLH = 20 * pixel
+	metrics := layout.LayoutMetrics{
+		DefaultLineHeight: defaultLH,
+		ListMarkerGap:     4 * pixel,
+		CaretWidth:        1 * pixel,
+	}
+
+	cases := []struct {
+		name               string
+		ascent, descent    layout.Unit
+		textLineHeight     layout.Unit
+		wantFirstLineH     layout.Unit
+		wantEmptyLineH     layout.Unit
+	}{
+		{
+			name:           "default 20px line height with ascent < height",
+			ascent:         15 * pixel,
+			descent:        5 * pixel,
+			textLineHeight: 20 * pixel,
+			wantFirstLineH: 20 * pixel,
+			wantEmptyLineH: defaultLH,
+		},
+		{
+			name:           "explicit 22px line height with extra leading",
+			ascent:         15 * pixel,
+			descent:        4 * pixel,
+			textLineHeight: 22 * pixel,
+			wantFirstLineH: 22 * pixel,
+			wantEmptyLineH: defaultLH,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Models "a\n\nb": line 0 ("a" + <br>), line 1 (empty <br>), line 2 ("b").
+			t1 := newTextNode("a")
+			br1 := &mockBrNode{mockNode: mockNode{style: inlineTextStyle()}}
+			br2 := &mockBrNode{mockNode: mockNode{style: inlineTextStyle()}}
+			t2 := newTextNode("b")
+
+			t1.nextSibling = br1
+			br1.nextSibling = br2
+			br2.nextSibling = t2
+
+			parent := &mockNode{
+				style: &layout.Style{
+					Display: layout.DisplayBlock,
+					Width:   layout.Length(200 * pixel),
+				},
+				firstChild: t1,
+			}
+
+			ctx := &layout.Context{
+				Metrics: &metrics,
+				Shaper: fixedMetricShaper{
+					ascent:     tc.ascent,
+					descent:    tc.descent,
+					lineHeight: tc.textLineHeight,
+				},
+			}
+			space := layout.NewConstraintSpaceBuilder(layout.Sz(200*pixel, 1000*pixel)).
+				SetIsFixedInlineSize(true).
+				ToConstraintSpace()
+			frag := layout.GetAlgorithm(parent).Layout(ctx, parent, space)
+
+			if len(frag.Children) != 3 {
+				t.Fatalf("got %d lines, want 3", len(frag.Children))
+			}
+
+			line0 := frag.Children[0].Fragment
+			if line0.Size.Height != tc.wantFirstLineH {
+				t.Errorf("line 0 height = %d, want %d", line0.Size.Height, tc.wantFirstLineH)
+			}
+			if len(line0.Children) != 2 {
+				t.Fatalf("line 0 children = %d, want 2 (text + br)", len(line0.Children))
+			}
+			if gotY := line0.Children[1].Offset.Y; gotY != 0 {
+				t.Errorf("line 0 br offset.Y = %d, want 0", gotY)
+			}
+
+			line1 := frag.Children[1].Fragment
+			if line1.Size.Height != tc.wantEmptyLineH {
+				t.Errorf("empty <br> line 1 height = %d, want %d", line1.Size.Height, tc.wantEmptyLineH)
+			}
+			if frag.Children[1].Offset.Y != tc.wantFirstLineH {
+				t.Errorf("line 1 offset.Y = %d, want %d", frag.Children[1].Offset.Y, tc.wantFirstLineH)
+			}
+
+			line2 := frag.Children[2].Fragment
+			if line2.Size.Height != tc.wantFirstLineH {
+				t.Errorf("line 2 height = %d, want %d", line2.Size.Height, tc.wantFirstLineH)
+			}
+			if frag.Children[2].Offset.Y != tc.wantFirstLineH+tc.wantEmptyLineH {
+				t.Errorf("line 2 offset.Y = %d, want %d", frag.Children[2].Offset.Y, tc.wantFirstLineH+tc.wantEmptyLineH)
+			}
+		})
 	}
 }

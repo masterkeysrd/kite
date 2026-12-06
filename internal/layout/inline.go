@@ -322,6 +322,7 @@ type lineItem struct {
 	width     Unit
 	height    Unit
 	ascent    Unit
+	isBr      bool
 }
 
 func (item InlineItem) textLine(clusters []ShapedCluster, width Unit) lineItem {
@@ -418,9 +419,7 @@ func (l *LineBreaker) NextLine(ctx *Context) (*LineBox, bool) {
 					Bytes:      []byte{'\n'},
 					BreakClass: BreakMandatory,
 				}},
-				width:  0,
-				height: ctx.metrics().DefaultLineHeight,
-				ascent: ctx.metrics().DefaultLineHeight,
+				isBr: true,
 			})
 			l.currentIndex++
 			goto lineEnded
@@ -629,22 +628,24 @@ lineEnded:
 		// Vertical Alignment (vertical-align)
 		// We use the container's verticalAlign unless the item has AlignSelf.
 		var offsetY Unit
-		itemAlign := l.verticalAlign
+		if !li.isBr {
+			itemAlign := l.verticalAlign
 
-		// Check the item itself, then its parent inline (for text fragments)
-		if li.node != nil && li.node.LayoutStyle() != nil && li.node.LayoutStyle().AlignSelf != AlignAuto {
-			itemAlign = li.node.LayoutStyle().AlignSelf
-		} else if li.parent != nil && li.parent.LayoutStyle() != nil && li.parent.LayoutStyle().AlignSelf != AlignAuto {
-			itemAlign = li.parent.LayoutStyle().AlignSelf
-		}
+			// Check the item itself, then its parent inline (for text fragments)
+			if li.node != nil && li.node.LayoutStyle() != nil && li.node.LayoutStyle().AlignSelf != AlignAuto {
+				itemAlign = li.node.LayoutStyle().AlignSelf
+			} else if li.parent != nil && li.parent.LayoutStyle() != nil && li.parent.LayoutStyle().AlignSelf != AlignAuto {
+				itemAlign = li.parent.LayoutStyle().AlignSelf
+			}
 
-		switch itemAlign {
-		case AlignCenter, AlignStretch:
-			offsetY = (lineHeight - li.height) / 2
-		case AlignEnd:
-			offsetY = lineHeight - li.height
-		default:
-			offsetY = lineAscent - li.ascent
+			switch itemAlign {
+			case AlignCenter, AlignStretch:
+				offsetY = (lineHeight - li.height) / 2
+			case AlignEnd:
+				offsetY = lineHeight - li.height
+			default:
+				offsetY = lineAscent - li.ascent
+			}
 		}
 
 		line.Children = append(line.Children, FragmentLink{

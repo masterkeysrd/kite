@@ -2,6 +2,8 @@ package gfx_test
 
 import (
 	"image"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -425,8 +427,12 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 			g.Bounds.Size.Width*scale != float32(g.Region.Width) || g.Bounds.Size.Height*scale != float32(g.Region.Height) {
 			t.Errorf("glyph %d not aligned to device texels: %+v", i, g)
 		}
-		baseGutter := 2 / base.ScaleFactor
-		retinaGutter := 2 / scale
+		var gutter float32 = 2
+		if os.Getenv("KITE_GFX_RASTERIZER") != "go" && runtime.GOOS == "darwin" {
+			gutter = 4
+		}
+		baseGutter := gutter / base.ScaleFactor
+		retinaGutter := gutter / scale
 		widthDelta := abs((g.Bounds.Size.Width - retinaGutter) - (lo.Bounds.Size.Width - baseGutter))
 		heightDelta := abs((g.Bounds.Size.Height - retinaGutter) - (lo.Bounds.Size.Height - baseGutter))
 		if widthDelta > 1 || heightDelta > 1 {
