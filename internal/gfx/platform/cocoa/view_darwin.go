@@ -16,6 +16,7 @@ var windows = map[objc.ID]*Window{}
 
 var (
 	selAcceptsFirstResponder            = objc.RegisterName("acceptsFirstResponder")
+	selAcceptsFirstMouse                = objc.RegisterName("acceptsFirstMouse:")
 	selWindowShouldClose                = objc.RegisterName("windowShouldClose:")
 	selWindowWillClose                  = objc.RegisterName("windowWillClose:")
 	selWindowDidBecomeKey               = objc.RegisterName("windowDidBecomeKey:")
@@ -63,6 +64,9 @@ func registerView() error {
 	}
 
 	add(selAcceptsFirstResponder, func(objc.ID, objc.SEL) bool {
+		return true
+	})
+	add(selAcceptsFirstMouse, func(objc.ID, objc.SEL, objc.ID) bool {
 		return true
 	})
 	add(selWindowShouldClose, func(self objc.ID, _ objc.SEL, _ objc.ID) bool {
