@@ -1,4 +1,4 @@
-//go:build !darwin && !(js && wasm)
+//go:build !darwin && !linux && !(js && wasm)
 
 package platform
 

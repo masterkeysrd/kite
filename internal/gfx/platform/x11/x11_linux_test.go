@@ -1,0 +1,44 @@
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
+package x11
+
+import (
+	"testing"
+	"unsafe"
+)
+
+func TestX11EventABILayouts(t *testing.T) {
+	if got := unsafe.Sizeof(xEvent{}); got != 192 {
+		t.Errorf("sizeof(XEvent) = %d, want 192", got)
+	}
+	if got := unsafe.Sizeof(xKeyEvent{}); got != 96 {
+		t.Errorf("sizeof(XKeyEvent) = %d, want 96", got)
+	}
+	if got := unsafe.Sizeof(xButtonEvent{}); got != 96 {
+		t.Errorf("sizeof(XButtonEvent) = %d, want 96", got)
+	}
+	if got := unsafe.Sizeof(xMotionEvent{}); got != 96 {
+		t.Errorf("sizeof(XMotionEvent) = %d, want 96", got)
+	}
+	if got := unsafe.Sizeof(xConfigureEvent{}); got != 88 {
+		t.Errorf("sizeof(XConfigureEvent) = %d, want 88", got)
+	}
+	if got := unsafe.Sizeof(xClientMessageEvent{}); got != 96 {
+		t.Errorf("sizeof(XClientMessageEvent) = %d, want 96", got)
+	}
+	if got := unsafe.Sizeof(xFocusChangeEvent{}); got != 48 {
+		t.Errorf("sizeof(XFocusChangeEvent) = %d, want 48", got)
+	}
+	if got := unsafe.Sizeof(xSizeHints{}); got != 80 {
+		t.Errorf("sizeof(XSizeHints) = %d, want 80", got)
+	}
+	if got := unsafe.Offsetof(xKeyEvent{}.Keycode); got != 84 {
+		t.Errorf("offsetof(XKeyEvent.keycode) = %d, want 84", got)
+	}
+	if got := unsafe.Offsetof(xConfigureEvent{}.Width); got != 56 {
+		t.Errorf("offsetof(XConfigureEvent.width) = %d, want 56", got)
+	}
+	if got := unsafe.Offsetof(xClientMessageEvent{}.Data); got != 56 {
+		t.Errorf("offsetof(XClientMessageEvent.data) = %d, want 56", got)
+	}
+}

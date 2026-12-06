@@ -1,0 +1,106 @@
+package platform
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+type stubWindow struct {
+	Window
+	name string
+}
+
+func TestSelectLinuxWindow(t *testing.T) {
+	errWL := errors.New("wl down")
+	errX11 := errors.New("x11 down")
+
+	okOpener := func(name string) windowOpener {
+		return func(WindowOptions) (Window, error) {
+			return stubWindow{name: name}, nil
+		}
+	}
+	failOpener := func(err error) windowOpener {
+		return func(WindowOptions) (Window, error) {
+			return nil, err
+		}
+	}
+
+	t.Run("explicit wayland", func(t *testing.T) {
+		w, err := selectLinuxWindow(WindowOptions{}, linuxEnv{backend: " Wayland ", x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "wl" {
+			t.Fatalf("got %q, want wl", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("explicit x11", func(t *testing.T) {
+		w, err := selectLinuxWindow(WindowOptions{}, linuxEnv{backend: "X11", waylandDisplay: "wayland-0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "x11" {
+			t.Fatalf("got %q, want x11", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("unknown backend returns error", func(t *testing.T) {
+		_, err := selectLinuxWindow(WindowOptions{}, linuxEnv{backend: "mir"}, okOpener("wl"), okOpener("x11"))
+		if err == nil || !strings.Contains(err.Error(), linuxBackendEnvVar) {
+			t.Fatalf("err = %v, want error mentioning %s", err, linuxBackendEnvVar)
+		}
+	})
+
+	t.Run("auto prefers wayland when WAYLAND_DISPLAY set", func(t *testing.T) {
+		w, err := selectLinuxWindow(WindowOptions{}, linuxEnv{waylandDisplay: "wayland-0", x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "wl" {
+			t.Fatalf("got %q, want wl", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("auto falls back to x11 when wayland fails", func(t *testing.T) {
+		w, err := selectLinuxWindow(WindowOptions{}, linuxEnv{waylandDisplay: "wayland-0", x11Display: ":0"}, failOpener(errWL), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "x11" {
+			t.Fatalf("got %q, want x11", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("auto reports combined error if both fail", func(t *testing.T) {
+		_, err := selectLinuxWindow(WindowOptions{}, linuxEnv{waylandDisplay: "wayland-0", x11Display: ":0"}, failOpener(errWL), failOpener(errX11))
+		if !errors.Is(err, errWL) {
+			t.Fatalf("err = %v, want wrapped errWL", err)
+		}
+	})
+
+	t.Run("auto returns wayland error without DISPLAY", func(t *testing.T) {
+		_, err := selectLinuxWindow(WindowOptions{}, linuxEnv{waylandDisplay: "wayland-0"}, failOpener(errWL), okOpener("x11"))
+		if !errors.Is(err, errWL) {
+			t.Fatalf("err = %v, want %v", err, errWL)
+		}
+	})
+
+	t.Run("auto uses x11 when only DISPLAY set", func(t *testing.T) {
+		w, err := selectLinuxWindow(WindowOptions{}, linuxEnv{x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "x11" {
+			t.Fatalf("got %q, want x11", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("neither display set returns clear error", func(t *testing.T) {
+		_, err := selectLinuxWindow(WindowOptions{}, linuxEnv{}, okOpener("wl"), okOpener("x11"))
+		if err == nil {
+			t.Fatal("expected error when neither WAYLAND_DISPLAY nor DISPLAY is set")
+		}
+	})
+}
