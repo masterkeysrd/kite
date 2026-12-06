@@ -149,14 +149,17 @@ This source map summarises the repository packages, their responsibilities, and 
 ### Packages
 
 - **`internal/gpu`** — GPU scenes, atlas and driver.
-- **`gfx`** — GFX facade and Kitex tags; `gfx/window.go` and `gfx/hosts.go` own host construction and `Engine.Run(ctx)` drives the native window or headless loop.
-- **`internal/gfx/platform`** — Native window contract and OS selection; `internal/gfx/platform/cocoa` implements the macOS event loop.
+- **`gfx`** — GFX facade and Kitex tags; `gfx/window.go` and `gfx/hosts.go` own host construction, `gfx/driver_darwin.go` selects Metal by default or Vulkan via `KITE_GFX_DRIVER=vulkan`, `gfx/driver_linux.go` wires Wayland and X11 surfaces to Vulkan, and `Engine.Run(ctx)` drives the native window or headless loop.
+- **`internal/gfx/platform`** — Native window contract and OS selection (`backend_select.go` / `open_linux.go` auto-detect Wayland with X11 fallback or `KITE_GFX_BACKEND`); `internal/gfx/platform/cocoa` implements macOS, `internal/gfx/platform/wayland` implements Linux Wayland (`xdg-shell`, 3-tier decorations: `zxdg_decoration_manager_v1` -> `libdecor-0.so.0` -> Adwaita-styled pure-Go `wl_subcompositor`/`wl_shm` CSD with `gomedium` OpenType text, `KITE_WAYLAND_DECOR` override, fractional HiDPI, cached GNOME `gsettings` dark mode), and `internal/gfx/platform/x11` implements Linux X11/Xlib (with cached GNOME `gsettings` dark mode).
+- **`internal/linux/xkb`** — XKB keysym translation (`keysym.go`) and pure-Go `libxkbcommon.so.0` bindings (`xkb_linux.go`) shared by Wayland and X11.
+- **`internal/linux/wake`** — Coalescing wake batch (`batch.go`) and Linux `eventfd`/`ppoll` loop waker (`waker_linux.go`).
 - **`internal/darwin/foundation`** — Objective-C object lifetimes, strings, dates, errors, and native geometry.
 - **`internal/darwin/mtl`** — Typed Metal devices, resources, command encoding, and presentation layers.
 - **`internal/darwin/appkit`** — Typed native windows, views, menus, cursors, and events for Cocoa.
 - **`internal/gpu/webgl`** — WebGL2 instanced scene rendering and atlas uploads for WASM.
 - **`internal/gfx/platform/web`** — Browser canvas ownership, DPI, input, and animation-frame scheduling.
 - **`internal/gpu/metal`** — Metal layer and offscreen rendering, atlas uploads, and RGBA readback.
+- **`internal/gpu/vulkan`** — Vulkan driver (`vk_abi.go` and `vk_api.go` generated from headers by the unified Go tool `internal/gpu/vulkan/gen` + `gen/abi` — pointer-free API wrappers reuse `api.args` for zero-alloc `purego.SyscallN` dispatch, while pointer-taking wrappers pass `uintptr(unsafe.Pointer(p))` directly for Go Rule 4 safety; `vk_abi_layout.go` clang-measured ground truth; `vk_generate_test.go` verifies both in memory when headers exist; `vk_entry.go` loader; `device.go`, `pipeline.go`, `resources.go`, `atlas.go`, `target.go`, `surface.go`, `surface_darwin.go` (`VK_EXT_metal_surface` / `NewMetalLayerDriver`), `surface_linux.go` (`VK_KHR_wayland_surface` / `NewWaylandDriver`, `VK_KHR_xlib_surface` / `NewXlibDriver`), `frame.go`, `batch.go`, `vulkan.go`; offscreen and swapchain rendering and RGBA readback on 64-bit macOS and Linux). GLSL 450 sources and committed SPIR-V live in `internal/gpu/vulkan/shaders/` (`go:generate` via `../gen shaders` + `glslc`, with `shaders_test.go` drift and `spirv-val` checks); `vulkan_other.go` stubs other platforms. App-level smoke test: `tests/integration/gfx/vulkan_test.go`.
 - **`gfx/element`** — Imperative GFX widgets.
 - **`gfx/style`** — GFX style values.
 - **`gfx/gfxtest`** — Headless GFX testing.

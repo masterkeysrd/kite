@@ -1,12 +1,12 @@
 ---
 title: GFX quickstart
-description: Build a reactive Kitex counter in a native macOS window.
+description: Build a reactive Kitex counter in a native desktop window or browser canvas.
 platforms: [GFX]
 ---
 
 This guide covers Kite's GFX port, which draws every pixel itself in a desktop window or a browser canvas. To compare it with the terminal port, see [Choose a platform](../platforms/index.md).
 
-Use Go **1.26.1+** and macOS to run this example in a native window. In an empty directory, create a module:
+Use Go **1.26.1+** on macOS or Linux (64-bit) to run this example in a native window. In an empty directory, create a module:
 
 ```sh
 go mod init example.com/gfx-counter
@@ -48,7 +48,10 @@ Run `go mod tidy`, then `go run .`. Click the button to increment the count. Kit
 
 ## Native, browser, and headless
 
-- **Native:** `gfx.Window` opens a Cocoa window rendered with Metal on macOS when you call `app.Run`. Call it from `main` on the main OS thread. Native builds for other operating systems return `gfx.ErrUnsupportedPlatform` from `Run`.
+- **Native:** `gfx.Window` opens a native desktop window when you call `app.Run` from `main` on the main OS thread (`CGO_ENABLED=0`):
+  - **macOS:** Cocoa window rendered with Metal (or opt-in Vulkan/MoltenVK via `KITE_GFX_DRIVER=vulkan`).
+  - **Linux (64-bit):** Wayland (auto-detected via `WAYLAND_DISPLAY`, falling back to X11 via `DISPLAY`, or override with `KITE_GFX_BACKEND=wayland|x11`) rendered with Vulkan. Requires system Vulkan and windowing shared libraries (`libvulkan1`, `libxkbcommon0`, and `libwayland-client0` or `libx11-6`).
+  - Other operating systems (such as Windows, planned under `MIG-008d`) return `gfx.ErrUnsupportedPlatform` from `Run`.
 - **Browser:** Build the same entry point with `GOOS=js GOARCH=wasm go build -o app.wasm .` and load it in a browser with the Go toolchain's matching `wasm_exec.js`. `gfx.Window` renders to an HTML canvas using WebGL2; it does not open a native window.
 - **Headless:** Use `gfx/gfxtest` to send input and inspect frames without opening a window. To run the same app with no window, replace `gfx.Window(...)` with `gfx.Headless(w, h)`.
 

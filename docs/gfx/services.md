@@ -6,7 +6,7 @@ platforms: [GFX]
 
 ## Open a window
 
-`gfx.New(host, opts...)` creates an engine. `gfx.Window(opts...)` is the host for a window, or a canvas in a browser. It holds configuration only: nothing opens, and nothing can fail, until `app.Run(ctx)`. Opening the window, the macOS main-thread requirement and `gfx.ErrUnsupportedPlatform` all surface from `Run`, which blocks until the window closes, `ctx` is cancelled or `app.Close()` is called. On macOS, call `Run` from `main` on the main OS thread.
+`gfx.New(host, opts...)` creates an engine. `gfx.Window(opts...)` is the host for a window, or a canvas in a browser. It holds configuration only: nothing opens, and nothing can fail, until `app.Run(ctx)`. Opening the window, main-thread requirements and `gfx.ErrUnsupportedPlatform` all surface from `Run`, which blocks until the window closes, `ctx` is cancelled or `app.Close()` is called. On desktop operating systems, call `Run` from `main` on the main OS thread.
 
 Mount an element tree with `app.Mount`, a Kitex component with `gfx.CreateRoot(app).Render`, or both.
 
@@ -45,7 +45,8 @@ app := gfx.New(gfx.Custom(driver, 960, 640))
 
 | Host | How | Notes |
 | --- | --- | --- |
-| `gfx.Window` on macOS | `go run .` | A Cocoa window rendered with Metal |
+| `gfx.Window` on macOS | `go run .` | A Cocoa window rendered with Metal (`KITE_GFX_DRIVER=vulkan` opts into Vulkan/MoltenVK) |
+| `gfx.Window` on Linux (64-bit) | `go run .` | Auto-detects Wayland (`WAYLAND_DISPLAY`) with X11 (`DISPLAY`) fallback, rendered with Vulkan (`CGO_ENABLED=0`). Override with `KITE_GFX_BACKEND=wayland\|x11`; on Wayland, decorations negotiate server-side (`zxdg_decoration_manager_v1`) → `libdecor-0` → built-in Adwaita-styled CSD (`KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
 | `gfx.Window` in a browser | `GOOS=js GOARCH=wasm go build -o app.wasm .` | The same `main` draws on a canvas with WebGL2. Load it with the Go toolchain's `wasm_exec.js` |
 | `gfx.Window` elsewhere | — | `Run` returns `gfx.ErrUnsupportedPlatform` |
 | `gfx.Headless(w, h)` | `go run .` | Draws nowhere. `Run` behaves like a window that never closes, until `ctx` is cancelled or `app.Close()` is called |
