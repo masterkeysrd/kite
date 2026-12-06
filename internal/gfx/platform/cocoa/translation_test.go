@@ -119,6 +119,9 @@ func TestKeyTranslation(t *testing.T) {
 func TestWakeCoalescesConcurrentRequests(t *testing.T) {
 	var batch wakeBatch
 	for range 3 {
+		if !batch.beginSleep() {
+			t.Fatal("expected idle batch to enter sleep")
+		}
 		var workers sync.WaitGroup
 		var posts atomic.Int32
 		for range 100 {
@@ -129,9 +132,28 @@ func TestWakeCoalescesConcurrentRequests(t *testing.T) {
 			})
 		}
 		workers.Wait()
+		batch.endSleep()
 		if n := posts.Load(); n != 1 {
 			t.Fatalf("posted %d events for one batch, want 1", n)
 		}
 		batch.consume()
 	}
+}
+
+func TestWakeSkipsPostWhileAwake(t *testing.T) {
+	var batch wakeBatch
+	if batch.request() {
+		t.Fatal("expected no synthetic post while main loop is awake")
+	}
+	if batch.beginSleep() {
+		t.Fatal("expected beginSleep to decline sleeping while wake is pending")
+	}
+	batch.consume()
+	if !batch.beginSleep() {
+		t.Fatal("expected beginSleep to sleep once pending wake is consumed")
+	}
+	if !batch.request() {
+		t.Fatal("expected synthetic post while sleeping")
+	}
+	batch.endSleep()
 }

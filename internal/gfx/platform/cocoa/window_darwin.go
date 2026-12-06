@@ -200,20 +200,35 @@ func (w *Window) Run(h contract.Handler) error {
 
 func (w *Window) iteration() {
 	defer foundation.NewAutoreleasePool().Drain()
-	until := foundation.DistantFuture()
 	past := foundation.DistantPast()
+	until := past
+	sleeping := w.batch.beginSleep()
+	if sleeping {
+		until = foundation.DistantFuture()
+	}
+	hadEvent := false
 	for !w.closed.Load() {
 		nativeEvent := w.app.NextEvent(until)
+		if sleeping {
+			w.batch.endSleep()
+			sleeping = false
+		}
 		if nativeEvent.IsNil() {
 			break
 		}
+		hadEvent = true
 		w.app.SendEvent(nativeEvent)
 		until = past
+	}
+	if sleeping {
+		w.batch.endSleep()
 	}
 	if w.closed.Load() {
 		return
 	}
-	w.app.UpdateWindows()
+	if hadEvent {
+		w.app.UpdateWindows()
+	}
 	w.batch.consume()
 	if w.handler.OnFrame != nil {
 		start := time.Now()

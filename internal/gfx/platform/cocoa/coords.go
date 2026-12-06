@@ -30,11 +30,35 @@ func appearance(name string) event.ColorScheme {
 }
 
 type wakeBatch struct {
-	pending atomic.Bool
+	pending  atomic.Bool
+	sleeping atomic.Bool
 }
 
+// request marks a frame wake pending and reports whether the main thread is
+// currently sleeping in NextEvent and needs a synthetic NSEvent posted.
 func (b *wakeBatch) request() bool {
-	return b.pending.CompareAndSwap(false, true)
+	if !b.pending.CompareAndSwap(false, true) {
+		return false
+	}
+	return b.sleeping.Load()
+}
+
+// beginSleep prepares to block in NextEvent. It returns true when the caller
+// should block until an event arrives, or false when a wake is already pending.
+func (b *wakeBatch) beginSleep() bool {
+	if b.pending.Load() {
+		return false
+	}
+	b.sleeping.Store(true)
+	if b.pending.Load() {
+		b.sleeping.Store(false)
+		return false
+	}
+	return true
+}
+
+func (b *wakeBatch) endSleep() {
+	b.sleeping.Store(false)
 }
 
 func (b *wakeBatch) consume() {
