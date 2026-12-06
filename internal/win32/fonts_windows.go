@@ -2,7 +2,6 @@ package win32
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"unsafe"
 
@@ -82,27 +81,17 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 	if err != nil {
 		return nil, nil
 	}
-	slices.Sort(names)
-	paths := func(family string) []string {
-		family = strings.ToLower(family)
-		var result []string
-		for _, name := range names {
-			label, _, _ := strings.Cut(strings.ToLower(name), " (")
-			if family == "" || label != family && !strings.HasPrefix(label, family+" ") {
-				continue
-			}
-			file, _, err := key.GetStringValue(name)
-			if err != nil || file == "" {
-				continue
-			}
-			if !filepath.IsAbs(file) {
-				file = filepath.Join(directory, "Fonts", file)
-			}
-			if !slices.Contains(result, file) {
-				result = append(result, file)
-			}
+	entries := make(map[string]string, len(names))
+	for _, name := range names {
+		file, _, err := key.GetStringValue(name)
+		if err != nil || file == "" {
+			continue
 		}
-		return result
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(directory, "Fonts", file)
+		}
+		entries[name] = file
 	}
-	return paths(messageFontName()), paths(consoleFontName())
+	return selectFontFiles(entries, sansFamilyOrder(messageFontName())),
+		selectFontFiles(entries, monoFamilyOrder(consoleFontName()))
 }
