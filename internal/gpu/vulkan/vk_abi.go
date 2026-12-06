@@ -1012,6 +1012,8 @@ const (
 	structureTypeExternalMemoryImageCreateInfo        uint32   = 1000072001
 	structureTypeImportMemoryHostPointerInfoExt       uint32   = 1000178000
 	structureTypeMetalSurfaceCreateInfoExt            uint32   = 1000217000
+	structureTypeWaylandSurfaceCreateInfoKhr          uint32   = 1000006000
+	structureTypeXlibSurfaceCreateInfoKhr             uint32   = 1000004000
 	formatUndefined                                   uint32   = 0
 	formatR8Unorm                                     uint32   = 9
 	formatR8G8B8A8Unorm                               uint32   = 37
