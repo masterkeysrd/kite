@@ -47,6 +47,7 @@ app := gfx.New(gfx.Custom(driver, 960, 640))
 | --- | --- | --- |
 | `gfx.Window` on macOS | `go run .` | A Cocoa window rendered with Metal (`KITE_GFX_DRIVER=vulkan` opts into Vulkan/MoltenVK) |
 | `gfx.Window` on Linux (64-bit) | `go run .` | Auto-detects Wayland (`WAYLAND_DISPLAY`) with X11 (`DISPLAY`) fallback, rendered with Vulkan (`CGO_ENABLED=0`). Override with `KITE_GFX_BACKEND=wayland\|x11`; on Wayland, decorations negotiate server-side (`zxdg_decoration_manager_v1`) → `libdecor-0` → built-in Adwaita-styled CSD (`KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
+| `gfx.Window` on Windows (64-bit) | `go run .` | A Win32 `HWND` window (Per-Monitor DPI v2, `IMM32` IME, DWM dark titlebar) rendered with Direct3D 11 / DXGI flip-model (`CGO_ENABLED=0`, hardware with WARP fallback) |
 | `gfx.Window` in a browser | `GOOS=js GOARCH=wasm go build -o app.wasm .` | The same `main` draws on a canvas with WebGL2. Load it with the Go toolchain's `wasm_exec.js` |
 | `gfx.Window` elsewhere | — | `Run` returns `gfx.ErrUnsupportedPlatform` |
 | `gfx.Headless(w, h)` | `go run .` | Draws nowhere. `Run` behaves like a window that never closes, until `ctx` is cancelled or `app.Close()` is called |

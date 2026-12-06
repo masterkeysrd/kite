@@ -8,7 +8,7 @@ Kite is one component and event model with several **ports**. A port supplies th
 | Port | Package | Renders to | Status |
 | --- | --- | --- | --- |
 | **Terminal** | `term` | A terminal through `term/backend/uv`, or a browser canvas through `term/backend/wasm` | Available |
-| **GFX** | `gfx` | A desktop window on macOS (Metal, or opt-in Vulkan) and Linux (Wayland/X11 + Vulkan), or a browser WebGL2 canvas | Available |
+| **GFX** | `gfx` | A desktop window on macOS (Metal, or opt-in Vulkan), Linux (Wayland/X11 + Vulkan), and Windows (Win32 + Direct3D 11), or a browser WebGL2 canvas | Available |
 | **Web view** | — | An embedded browser view | Planned; no API yet |
 | **Native** | — | Platform-native controls | Planned; no API yet |
 
