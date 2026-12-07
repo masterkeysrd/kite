@@ -3,11 +3,12 @@
 package gfx
 
 import (
+	"image"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
-	"image"
 )
 
 // ButtonProps configures a [Button] element.

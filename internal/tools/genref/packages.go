@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
-	"go/printer"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -13,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/masterkeysrd/kite/internal/tools/codegen"
 )
 
 // PackageInfo holds extracted exported declarations for a single Go package.
@@ -115,7 +115,7 @@ func (l *PackageLoader) Load(pkgRelDir string) (*PackageInfo, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", filePath, err)
 		}
-		if hasBuildIgnore(file) {
+		if codegen.HasBuildIgnore(file) {
 			continue
 		}
 		if info.Name == "" {
@@ -127,21 +127,6 @@ func (l *PackageLoader) Load(pkgRelDir string) (*PackageInfo, error) {
 
 	l.cache[clean] = info
 	return info, nil
-}
-
-func hasBuildIgnore(file *ast.File) bool {
-	for _, cg := range file.Comments {
-		if cg.Pos() > file.Package {
-			break
-		}
-		for _, c := range cg.List {
-			trimmed := strings.TrimSpace(c.Text)
-			if trimmed == "//go:build ignore" || trimmed == "// +build ignore" {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func collectFileDecls(info *PackageInfo, file *ast.File, baseName string) {
@@ -193,7 +178,7 @@ func collectFileDecls(info *PackageInfo, file *ast.File, baseName string) {
 						var rawExpr string
 						if i < len(vs.Values) {
 							initExpr = vs.Values[i]
-							rawExpr = formatExpr(info.Fset, initExpr)
+							rawExpr = codegen.FormatExpr(info.Fset, initExpr)
 						}
 						pos := info.Fset.Position(ident.Pos())
 						info.Vars[ident.Name] = &VarInfo{
@@ -213,28 +198,12 @@ func collectFileDecls(info *PackageInfo, file *ast.File, baseName string) {
 
 func extractStruct(fset *token.FileSet, name, doc string, st *ast.StructType) *StructInfo {
 	out := &StructInfo{Name: name, Doc: doc}
-	if st.Fields == nil {
-		return out
-	}
-	for _, field := range st.Fields.List {
-		if len(field.Names) == 0 {
-			continue
-		}
-		typStr := formatExpr(fset, field.Type)
-		fieldDoc := strings.TrimSpace(field.Doc.Text())
-		if fieldDoc == "" {
-			fieldDoc = strings.TrimSpace(field.Comment.Text())
-		}
-		for _, ident := range field.Names {
-			if !ident.IsExported() {
-				continue
-			}
-			out.Fields = append(out.Fields, StructField{
-				Name: ident.Name,
-				Type: typStr,
-				Doc:  fieldDoc,
-			})
-		}
+	for _, f := range codegen.ReadStructFields(fset, st.Fields) {
+		out.Fields = append(out.Fields, StructField{
+			Name: f.Name,
+			Type: f.Type,
+			Doc:  f.Doc,
+		})
 	}
 	return out
 }
@@ -258,17 +227,6 @@ func (p *PackageInfo) ResolveStruct(typeName string) (*StructInfo, error) {
 		}
 		cur = next
 	}
-}
-
-func formatExpr(fset *token.FileSet, expr ast.Expr) string {
-	if expr == nil {
-		return ""
-	}
-	var buf bytes.Buffer
-	if err := printer.Fprint(&buf, fset, expr); err != nil {
-		return ""
-	}
-	return buf.String()
 }
 
 var goDocLinkRe = regexp.MustCompile(`\[([A-Za-z0-9_.*]+)\]`)

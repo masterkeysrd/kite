@@ -3,11 +3,12 @@
 package vdom
 
 import (
+	"image"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
-	"image"
 )
 
 // ElementProps defines the shared host properties for VDOM elements.

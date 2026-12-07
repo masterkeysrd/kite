@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/masterkeysrd/kite/internal/tools/codegen"
 )
 
 const (
@@ -48,6 +50,7 @@ func ProcessDocs(repoRoot, docsDir string, reg *Registry, check bool) (PatchResu
 	sort.Strings(files)
 
 	result := PatchResult{FilesScanned: len(files)}
+	var outputs []codegen.Output
 	for _, path := range files {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -60,17 +63,23 @@ func ProcessDocs(repoRoot, docsDir string, reg *Registry, check bool) (PatchResu
 		}
 		result.BlocksFound += blocks
 		if patched != original {
-			rel, relErr := filepath.Rel(repoRoot, path)
-			if relErr != nil {
-				rel = path
-			}
-			result.ChangedFiles = append(result.ChangedFiles, filepath.ToSlash(rel))
-			if !check {
-				if err := os.WriteFile(path, []byte(patched), 0o644); err != nil {
-					return result, fmt.Errorf("write %s: %w", path, err)
-				}
-			}
+			outputs = append(outputs, codegen.Output{
+				Path:    path,
+				Content: []byte(patched),
+			})
 		}
+	}
+
+	changed, err := codegen.WriteOrCheck(outputs, check)
+	for _, path := range changed {
+		rel, relErr := filepath.Rel(repoRoot, path)
+		if relErr != nil {
+			rel = path
+		}
+		result.ChangedFiles = append(result.ChangedFiles, filepath.ToSlash(rel))
+	}
+	if err != nil {
+		return result, err
 	}
 	return result, nil
 }
