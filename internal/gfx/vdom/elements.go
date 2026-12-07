@@ -6,25 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/kitex"
 )
-
-type ElementProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-}
 
 func apply(el element.Element, p ElementProps) {
 	el.SetID(p.ID)
@@ -69,69 +51,14 @@ func ApplyText(n dom.Node, old, p *TextProps) {
 	apply(el, ElementProps(*p))
 }
 
-type ButtonProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	OnPress                               func()
-}
-
 func NewButton(doc dom.Document, p *ButtonProps) dom.Node {
 	return element.NewButton(doc)
 }
 
 func ApplyButton(n dom.Node, old, p *ButtonProps) {
 	el := n.(*element.ButtonElement)
-	apply(el, ElementProps{
-		Key:             p.Key,
-		ID:              p.ID,
-		Class:           p.Class,
-		Role:            p.Role,
-		AccessibleLabel: p.AccessibleLabel,
-		Style:           p.Style,
-		Hidden:          p.Hidden,
-		Disabled:        p.Disabled,
-		Ref:             p.Ref,
-		OnClick:         p.OnClick,
-		OnKeyDown:       p.OnKeyDown,
-		OnMouseDown:     p.OnMouseDown,
-		OnMouseUp:       p.OnMouseUp,
-		OnWheel:         p.OnWheel,
-		OnFocus:         p.OnFocus,
-		OnBlur:          p.OnBlur,
-		OnInput:         p.OnInput,
-		OnScroll:        p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	listenPress(el, p.OnPress)
-}
-
-type TextInputProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Value, Placeholder, Name              string
-	Password                              bool
-	OnChange                              func(string)
 }
 
 func NewTextInput(doc dom.Document, p *TextInputProps) dom.Node {
@@ -140,26 +67,7 @@ func NewTextInput(doc dom.Document, p *TextInputProps) dom.Node {
 
 func ApplyTextInput(n dom.Node, old, p *TextInputProps) {
 	el := n.(*element.TextInputElement)
-	apply(el, ElementProps{
-		Key:             p.Key,
-		ID:              p.ID,
-		Class:           p.Class,
-		Role:            p.Role,
-		AccessibleLabel: p.AccessibleLabel,
-		Style:           p.Style,
-		Hidden:          p.Hidden,
-		Disabled:        p.Disabled,
-		Ref:             p.Ref,
-		OnClick:         p.OnClick,
-		OnKeyDown:       p.OnKeyDown,
-		OnMouseDown:     p.OnMouseDown,
-		OnMouseUp:       p.OnMouseUp,
-		OnWheel:         p.OnWheel,
-		OnFocus:         p.OnFocus,
-		OnBlur:          p.OnBlur,
-		OnInput:         p.OnInput,
-		OnScroll:        p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	if old != nil && p.Value != old.Value && el.Value() != p.Value {
 		el.SetValue(p.Value)
 	}
@@ -172,67 +80,14 @@ func ApplyTextInput(n dom.Node, old, p *TextInputProps) {
 	el.WithName(p.Name).OnChange(p.OnChange)
 }
 
-type OverlayProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Config                                element.OverlayConfig
-}
-
 func NewOverlay(doc dom.Document, p *OverlayProps) dom.Node {
 	return element.NewOverlay(doc)
 }
 
 func ApplyOverlay(n dom.Node, old, p *OverlayProps) {
 	el := n.(*element.OverlayElement)
-	apply(el, ElementProps{
-		Key:             p.Key,
-		ID:              p.ID,
-		Class:           p.Class,
-		Role:            p.Role,
-		AccessibleLabel: p.AccessibleLabel,
-		Style:           p.Style,
-		Hidden:          p.Hidden,
-		Disabled:        p.Disabled,
-		Ref:             p.Ref,
-		OnClick:         p.OnClick,
-		OnKeyDown:       p.OnKeyDown,
-		OnMouseDown:     p.OnMouseDown,
-		OnMouseUp:       p.OnMouseUp,
-		OnWheel:         p.OnWheel,
-		OnFocus:         p.OnFocus,
-		OnBlur:          p.OnBlur,
-		OnInput:         p.OnInput,
-		OnScroll:        p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	el.SetConfig(p.Config)
-}
-
-type ImageProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Source                                image.Image
 }
 
 func NewImage(doc dom.Document, p *ImageProps) dom.Node {
@@ -241,26 +96,7 @@ func NewImage(doc dom.Document, p *ImageProps) dom.Node {
 
 func ApplyImage(n dom.Node, old, p *ImageProps) {
 	el := n.(*element.ImageElement)
-	apply(el, ElementProps{
-		Key:             p.Key,
-		ID:              p.ID,
-		Class:           p.Class,
-		Role:            p.Role,
-		AccessibleLabel: p.AccessibleLabel,
-		Style:           p.Style,
-		Hidden:          p.Hidden,
-		Disabled:        p.Disabled,
-		Ref:             p.Ref,
-		OnClick:         p.OnClick,
-		OnKeyDown:       p.OnKeyDown,
-		OnMouseDown:     p.OnMouseDown,
-		OnMouseUp:       p.OnMouseUp,
-		OnWheel:         p.OnWheel,
-		OnFocus:         p.OnFocus,
-		OnBlur:          p.OnBlur,
-		OnInput:         p.OnInput,
-		OnScroll:        p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	if old != nil && !sameImage(old.Source, p.Source) {
 		el.SetImage(p.Source)
 	}

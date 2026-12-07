@@ -60,7 +60,7 @@ var textInputStyles = struct {
 		Display(style.DisplayInlineFlex).
 		AlignItems(style.AlignCenter).
 		Width(style.Px(180)).
-		Padding(style.EdgesXY(8, 6)).
+		Padding(6, 8).
 		Border(controlBorder).
 		Background(style.White).
 		Cursor(style.CursorText),
@@ -73,7 +73,7 @@ var textInputStyles = struct {
 		WhiteSpace(style.WhiteSpacePre),
 	content: style.S().
 		Width(style.MaxContent()).
-		Flex(style.FlexItem{Basis: style.Auto()}).
+		Flex(0, 0).
 		LineHeight(20).
 		MinHeight(style.Px(20)),
 	placeholder: style.S().Color(style.Hex("#7c9099")),

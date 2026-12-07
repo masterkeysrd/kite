@@ -380,7 +380,7 @@ func TestGfxScaleAndInteraction(t *testing.T) {
 	hoverStyle := style.S().Background(hover)
 	focusStyle := style.S().Color(style.RGB(10, 20, 30))
 	btn := element.Button("Scale").Style(style.S().Hover(&hoverStyle).Focus(&focusStyle))
-	container := style.S().Display(style.DisplayFlex).Padding(style.EdgesXY(7.5, 0))
+	container := style.S().Display(style.DisplayFlex).Padding(0, 7.5)
 	env.Mount(element.View(btn).Style(container))
 	r, _ := btn.GetBoundingClientRect()
 	if r.Origin.X != 7.5 {
@@ -450,7 +450,7 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 	ink := style.RGB(40, 80, 120)
 	box := style.S().
 		Width(style.Px(60)).
-		Padding(style.EdgesAll(4)).
+		Padding(4).
 		Opacity(0.5).
 		Background(ink).
 		Border(style.BorderRounded(1, ink, 8)).

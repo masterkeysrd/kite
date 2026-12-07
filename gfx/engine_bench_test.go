@@ -57,7 +57,7 @@ func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmark
 
 	full := style.Percent(100)
 	border := style.Border{Widths: style.EdgesXY(cellWidth, cellHeight), Color: style.RGB(200, 200, 200)}
-	framed := style.S().Padding(style.EdgesXY(cellWidth, 0)).Border(border)
+	framed := style.S().Padding(0, cellWidth).Border(border)
 	header := element.View(d.Header).Style(style.S().Width(full).Height(style.Px(3 * cellHeight)).
 		Background(style.RGB(20, 20, 20)).Border(border))
 	sidebar := element.View().Style(style.S().Width(style.Px(25 * cellWidth)).Height(full).
@@ -68,11 +68,11 @@ func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmark
 
 	columns := style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
 	content := element.View().Style(columns.Height(full).
-		Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).
+		Flex(1, 1, style.Px(0)).
 		OverflowX(style.OverflowAuto).OverflowY(style.OverflowAuto))
 	rowStyle := framed.Display(style.DisplayFlex).FlexDirection(style.FlexRow)
 	titleStyle := style.S().Width(style.Percent(50))
-	badgeStyle := style.S().Background(style.RGB(100, 200, 100)).Padding(style.EdgesXY(cellWidth, 0))
+	badgeStyle := style.S().Background(style.RGB(100, 200, 100)).Padding(0, cellWidth)
 	titles := make([]dom.TextNode, len(d.Rows))
 	for i, row := range d.Rows {
 		titles[i] = element.NewTextNode(eng.Document(), row.Title)

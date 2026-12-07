@@ -36,7 +36,7 @@ func NewUnorderedList(doc dom.Document, children ...any) *UnorderedListElement {
 	el.initBase(doc.CreateElement("ul", el), el, style.S().
 		Display(style.DisplayBlock).
 		ListStyleType(style.ListStyleDisc).
-		Padding(style.Edges{Left: listIndent}))
+		PaddingLeft(listIndent))
 	return el.AddChild(children...)
 }
 
@@ -51,7 +51,7 @@ func NewOrderedList(doc dom.Document, children ...any) *OrderedListElement {
 	el.initBase(doc.CreateElement("ol", el), el, style.S().
 		Display(style.DisplayBlock).
 		ListStyleType(style.ListStyleDecimal).
-		Padding(style.Edges{Left: listIndent}))
+		PaddingLeft(listIndent))
 	return el.AddChild(children...)
 }
 

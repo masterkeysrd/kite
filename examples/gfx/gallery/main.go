@@ -38,19 +38,18 @@ var (
 	focusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 	paleHover = style.S().Background(style.Hex("#edf3f5"))
 	darkHover = style.S().Background(style.Hex("#2b4750"))
-	grow      = style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}
 )
 
 var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(16)).
+		Padding(16).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, line, 14)).
 		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
@@ -59,12 +58,12 @@ var styles = Styles{
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyBetween).
-		Margin(style.EdgesTRBL(0, 0, 10, 0)),
+		MarginBottom(10),
 
 	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
 	Title:   style.S().FontSize(26).FontWeight(style.FontWeightBold),
 	Count:   style.S().FontSize(13).Color(style.Hex("#486670")),
-	Filter:  style.S().Width(style.Percent(100)).Margin(style.EdgesTRBL(0, 0, 10, 0)),
+	Filter:  style.S().Width(style.Percent(100)).MarginBottom(10),
 
 	Grid: style.S().
 		Height(style.Px(390)).
@@ -75,8 +74,8 @@ var styles = Styles{
 	Thumb: style.S().
 		Display(style.DisplayBlock).
 		Width(style.Px(thumbWidth + 12)).
-		Margin(style.EdgesTRBL(0, 12, 12, 0)).
-		Padding(style.EdgesAll(6)).
+		Margin(0, 12, 12, 0).
+		Padding(6).
 		TextAlign(style.TextAlignLeft).
 		Border(style.BorderRounded(1, style.Transparent, 12)).
 		FocusVisible(&focusRing).
@@ -87,8 +86,8 @@ var styles = Styles{
 		Height(style.Px(thumbHeight)).
 		Border(style.BorderRounded(1, line, 8)),
 
-	Caption: style.S().FontSize(13).Margin(style.EdgesTRBL(6, 0, 0, 2)),
-	Empty:   style.S().Color(style.Hex("#7c9099")).Padding(style.EdgesXY(4, 14)),
+	Caption: style.S().FontSize(13).Margin(6, 0, 0, 2),
+	Empty:   style.S().Color(style.Hex("#7c9099")).Padding(14, 4),
 
 	Backdrop: style.S().
 		Width(style.Percent(100)).
@@ -100,7 +99,7 @@ var styles = Styles{
 		FlexDirection(style.FlexColumn).
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyCenter).
-		Gap(style.Gap{Row: 12}).
+		RowGap(12).
 		Width(style.Percent(100)).
 		Height(style.Percent(100)),
 
@@ -117,17 +116,17 @@ var styles = Styles{
 	Controls: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 8}),
+		ColumnGap(8),
 
 	Control: style.S().
-		Padding(style.EdgesXY(14, 7)).
+		Padding(7, 14).
 		Color(style.Hex("#e8f1f3")).
 		Border(style.BorderRounded(1, style.Hex("#3b5a64"), 8)).
 		FocusVisible(&focusRing).
 		Hover(&darkHover).
 		Disabled(&style.Style{}),
 
-	Spacer: style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}),
+	Spacer: style.S().Flex(1, 1, style.Px(0)),
 }
 
 type refFunc func(kitex.HostNode)

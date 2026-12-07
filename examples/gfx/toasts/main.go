@@ -37,12 +37,12 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(28)).
+		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
@@ -55,12 +55,12 @@ var styles = Styles{
 	Marker:  style.S().Width(style.Px(1)).Height(style.Px(1)),
 	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
 	Title:   style.S().FontSize(28).FontWeight(style.FontWeightBold),
-	Hint:    style.S().Color(style.Hex("#486670")).Width(style.Px(230)).Margin(style.EdgesTRBL(4, 0, 16, 0)),
+	Hint:    style.S().Color(style.Hex("#486670")).Width(style.Px(230)).Margin(4, 0, 16, 0),
 
 	Actions: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Gap(style.Gap{Row: 8}).
+		RowGap(8).
 		Width(style.Px(170)),
 
 	Action: style.S().
@@ -69,7 +69,7 @@ var styles = Styles{
 		Background(teal).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, teal, 7)).
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		FocusVisible(&focusRing).
 		Hover(&actionHov),
 
@@ -77,14 +77,14 @@ var styles = Styles{
 		Display(style.DisplayBlock).
 		Width(style.Percent(100)).
 		Border(style.BorderRounded(1, style.Hex("#aaaaaa"), 7)).
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		FocusVisible(&focusRing).
 		Hover(&quietHov),
 
 	Stack: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Gap(style.Gap{Row: 8}).
+		RowGap(8).
 		Width(style.Px(280)),
 
 	Toast: style.S().
@@ -97,12 +97,12 @@ var styles = Styles{
 		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(23, 52, 64, 64)}),
 
 	Accent:       style.S().Width(style.Px(5)).Border(style.BorderRounded(0, style.Transparent, 0)),
-	Body:         style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Auto()}).Padding(style.EdgesXY(12, 10)),
+	Body:         style.S().Flex(1, 1, style.Auto()).Padding(10, 12),
 	ToastTitle:   style.S().FontWeight(style.FontWeightBold),
 	ToastMessage: style.S().FontSize(13).Color(style.Hex("#486670")),
 
 	Close: style.S().
-		Padding(style.EdgesXY(10, 6)).
+		Padding(6, 10).
 		Color(style.Hex("#7c9099")).
 		FontSize(18).
 		Border(style.BorderRounded(0, style.Transparent, 8)).

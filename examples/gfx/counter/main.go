@@ -20,7 +20,7 @@ type Styles struct {
 }
 
 var lightCard = style.S().
-	Padding(style.EdgesAll(20)).
+	Padding(20).
 	Background(style.Hex("#ffffff")).
 	Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 	BoxShadow(style.BoxShadow{
@@ -39,7 +39,7 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(28)).
+		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: lightCard,
@@ -62,13 +62,13 @@ var styles = Styles{
 
 	ActionRow: style.S().
 		Display(style.DisplayFlex).
-		Gap(style.Gap{Column: 10}),
+		ColumnGap(10),
 
 	Action: style.S().
 		Background(actionAccent).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, actionAccent, 7)).
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		FocusVisible(&actionFocus).
 		Hover(&actionHover),
 }

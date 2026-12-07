@@ -51,8 +51,8 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 			ID: "card",
 			Style: style.S().
 				Width(style.Px(220)).
-				Margin(style.EdgesAll(10)).
-				Padding(style.EdgesAll(12)).
+				Margin(10).
+				Padding(12).
 				Background(style.Hex("#ffffff")),
 		},
 			gfx.Text(gfx.TextProps{ID: "label"}, kitex.Textf("Count: %d", count())),
@@ -151,7 +151,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	app := kitex.FC("PickerApp", func(kitex.NoProps) kitex.Node {
 		return gfx.View(gfx.ViewProps{
 			ID:    "root-view",
-			Style: style.S().Padding(style.EdgesAll(16)),
+			Style: style.S().Padding(16),
 		},
 			gfx.Button(gfx.ButtonProps{
 				ID:    "pick-target",

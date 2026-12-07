@@ -33,11 +33,11 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(28)).
+		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 		BoxShadow(style.BoxShadow{
@@ -61,17 +61,17 @@ var styles = Styles{
 	Field: style.S().
 		Display(style.DisplayBlock).
 		Width(style.Percent(100)).
-		Margin(style.EdgesTRBL(4, 0, 12, 0)),
+		Margin(4, 0, 12, 0),
 
 	Feedback: style.S().
 		Color(style.Hex("#486670")).
-		Margin(style.EdgesTRBL(0, 0, 12, 0)),
+		MarginBottom(12),
 
 	Submit: style.S().
 		Background(submitAccent).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, submitAccent, 7)).
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		FocusVisible(&submitFocus).
 		Hover(&submitHover),
 }

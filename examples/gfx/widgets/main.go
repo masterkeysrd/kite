@@ -41,39 +41,39 @@ var (
 		FlexDirection(style.FlexColumn).
 		Width(style.Px(190)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(16)).
+		Padding(16).
 		Background(style.Hex("#0f2a31")).
 		Color(style.Hex("#b9d0d6"))
 
 	brand    = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(white)
 	eyebrow  = style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(amber)
-	navGroup = style.S().Margin(style.EdgesTRBL(20, 0, 0, 0)).
-			Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Gap(style.Gap{Row: 2})
+	navGroup = style.S().MarginTop(20).
+			Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(2)
 	navButton = style.S().
 			Display(style.DisplayBlock).
 			Width(style.Percent(100)).
 			TextAlign(style.TextAlignLeft).
-			Padding(style.EdgesXY(10, 8)).
+			Padding(8, 10).
 			Border(style.BorderRounded(0, style.Transparent, 8)).
 			FocusVisible(&ring).
 			Hover(&navHv)
 	navActive = navButton.Background(style.Hex("#1f4955")).Color(white)
-	sideNote  = style.S().FontSize(12).Margin(style.EdgesTRBL(16, 0, 0, 0))
+	sideNote  = style.S().FontSize(12).MarginTop(16)
 
 	content = style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).
+		Flex(1, 1, style.Px(0)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesXY(24, 20))
+		Padding(20, 24)
 
 	header = style.S().
 		Display(style.DisplayFlex).
 		JustifyContent(style.JustifyBetween).
 		AlignItems(style.AlignCenter).
-		Margin(style.EdgesTRBL(0, 0, 16, 0))
+		MarginBottom(16)
 	title    = style.S().FontSize(26).FontWeight(style.FontWeightBold)
-	subtitle = style.S().Color(muted).Margin(style.EdgesTRBL(2, 0, 0, 0))
+	subtitle = style.S().Color(muted).MarginTop(2)
 	searchFocus = style.S().
 			Background(white).
 			Border(style.BorderRounded(1, teal, 8))
@@ -87,15 +87,15 @@ var (
 		Display(style.DisplayFlex).
 		FlexWrap(style.FlexWrapOn).
 		AlignContent(style.AlignStart).
-		Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).
+		Flex(1, 1, style.Px(0)).
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden)
 
 	cardBox = style.S().
 		Display(style.DisplayBlock).
 		Width(style.Px(336)).
-		Margin(style.EdgesTRBL(0, 16, 16, 0)).
-		Padding(style.EdgesAll(16)).
+		Margin(0, 16, 16, 0).
+		Padding(16).
 		Background(white).
 		Border(style.BorderRounded(1, line, 14)).
 		BoxShadow(style.BoxShadow{OffsetY: 3, Blur: 10, Color: style.RGBA(23, 52, 64, 28)})
@@ -107,20 +107,20 @@ var (
 	tag       = style.S().
 			FontFamily("monospace").FontSize(11).Color(teal).
 			Background(style.Hex("#e4f1f2")).
-			Padding(style.EdgesXY(6, 2)).
+			Padding(2, 6).
 			Border(style.BorderRounded(0, style.Transparent, 6))
-	summary = style.S().FontSize(13).Color(muted).Margin(style.EdgesTRBL(6, 0, 0, 0))
+	summary = style.S().FontSize(13).Color(muted).MarginTop(6)
 	stage   = style.S().
-		Margin(style.EdgesTRBL(12, 0, 0, 0)).
-		Padding(style.EdgesAll(12)).
+		MarginTop(12).
+		Padding(12).
 		Background(paper).
 		Border(style.BorderRounded(1, line, 10))
-	empty = style.S().Color(muted).Padding(style.EdgesAll(24))
+	empty = style.S().Color(muted).Padding(24)
 
-	column = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Gap(style.Gap{Row: 8})
-	row    = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).Gap(style.Gap{Column: 8})
+	column = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(8)
+	row    = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).ColumnGap(8)
 	hint   = style.S().FontSize(12).Color(muted)
-	grow   = style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)})
+	grow   = style.S().Flex(1, 1, style.Px(0))
 	full   = style.S().Width(style.Percent(100))
 	label  = style.S().Display(style.DisplayInlineBlock).Cursor(style.CursorPointer)
 	strong = style.S().FontWeight(style.FontWeightBold).Color(teal)
@@ -129,30 +129,30 @@ var (
 		Background(teal).
 		Color(white).
 		Border(style.BorderRounded(1, teal, 7)).
-		Padding(style.EdgesXY(12, 7)).
+		Padding(7, 12).
 		FocusVisible(&ring).
 		Hover(&tealHv).
 		Disabled(&dim)
 	quiet = style.S().
 		Border(style.BorderRounded(1, style.Hex("#aaaaaa"), 7)).
-		Padding(style.EdgesXY(12, 7)).
+		Padding(7, 12).
 		FocusVisible(&ring).
 		Hover(&paleHv).
 		Disabled(&dim)
 
-	cell     = style.S().Padding(style.EdgesXY(8, 5)).FontSize(13)
+	cell     = style.S().Padding(5, 8).FontSize(13)
 	headCell = cell.Background(style.Hex("#e4eef1"))
 	footCell = cell.Background(style.Hex("#f0f6f7")).Color(muted)
 
 	panel = style.S().
 		Width(style.Px(300)).
-		Padding(style.EdgesAll(18)).
+		Padding(18).
 		Background(white).
 		Border(style.BorderRounded(1, line, 14)).
 		BoxShadow(style.BoxShadow{OffsetY: 8, Blur: 24, Color: style.RGBA(0, 0, 0, 70)})
 	tip = style.S().
 		Width(style.Px(220)).
-		Padding(style.EdgesAll(12)).
+		Padding(12).
 		FontSize(13).
 		Background(style.Hex("#0f2a31")).
 		Color(white).
@@ -255,8 +255,8 @@ func block(s style.Style, text string) kitex.Node {
 
 func swatch(weight int, color, text string) kitex.Node {
 	return gfx.View(gfx.ViewProps{Style: style.S().
-		Flex(style.FlexItem{Grow: weight, Shrink: 1, Basis: style.Px(0)}).
-		Padding(style.EdgesXY(8, 12)).
+		Flex(float32(weight), 1, style.Px(0)).
+		Padding(12, 8).
 		FontSize(12).
 		Color(white).
 		Background(style.Hex(color)).
@@ -533,7 +533,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 			gfx.Button(gfx.ButtonProps{ID: "demo-dialog-open", Style: primary,
 				OnPress: func() { setOpen(true) }}, kitex.Text("Reset settings…")),
 		),
-		gfx.View(gfx.ViewProps{ID: "demo-dialog-result", Style: hint.Margin(style.EdgesTRBL(8, 0, 0, 0))},
+		gfx.View(gfx.ViewProps{ID: "demo-dialog-result", Style: hint.MarginTop(8)},
 			kitex.Text(result())),
 	}
 	if open() {
@@ -541,7 +541,7 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 			ID: "demo-dialog", AccessibleLabel: "Reset settings", OnCancel: decide("Dismissed the dialog."),
 		}, gfx.View(gfx.ViewProps{Style: panel},
 			block(style.S().FontSize(18).FontWeight(style.FontWeightBold), "Reset settings?"),
-			gfx.View(gfx.ViewProps{Style: hint.Margin(style.EdgesTRBL(6, 0, 16, 0))},
+			gfx.View(gfx.ViewProps{Style: hint.Margin(6, 0, 16, 0)},
 				kitex.Text("Every option returns to its default. Press Escape to keep your settings.")),
 			gfx.View(gfx.ViewProps{Style: row.JustifyContent(style.JustifyEnd)},
 				gfx.Button(gfx.ButtonProps{ID: "demo-dialog-cancel", Style: quiet,

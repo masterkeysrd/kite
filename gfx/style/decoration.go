@@ -21,10 +21,40 @@ func EdgesTRBL(t, r, b, l float32) Edges {
 	return Edges{t, r, b, l}
 }
 
+func parseEdges(values ...float32) Edges {
+	switch len(values) {
+	case 0:
+		return Edges{}
+	case 1:
+		v := values[0]
+		return Edges{Top: v, Right: v, Bottom: v, Left: v}
+	case 2:
+		v, h := values[0], values[1]
+		return Edges{Top: v, Right: h, Bottom: v, Left: h}
+	case 3:
+		t, h, b := values[0], values[1], values[2]
+		return Edges{Top: t, Right: h, Bottom: b, Left: h}
+	default:
+		return Edges{Top: values[0], Right: values[1], Bottom: values[2], Left: values[3]}
+	}
+}
+
 // Gap separates adjacent layout tracks or items.
 type Gap struct {
 	// Row and Column are the spacings in pixels between adjacent rows and columns, respectively.
 	Row, Column float32
+}
+
+func parseGap(values ...float32) Gap {
+	switch len(values) {
+	case 0:
+		return Gap{}
+	case 1:
+		v := values[0]
+		return Gap{Row: v, Column: v}
+	default:
+		return Gap{Row: values[0], Column: values[1]}
+	}
 }
 
 // CornerRadii describes the rounding of a box's corners.

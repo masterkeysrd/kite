@@ -30,13 +30,13 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(28)).
+		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Header: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 12}),
+		ColumnGap(12),
 
 	Badge: style.S().
 		Width(style.Px(42)).
@@ -52,7 +52,7 @@ var styles = Styles{
 		FontWeight(style.FontWeightBold),
 
 	Card: style.S().
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 		BoxShadow(style.BoxShadow{
@@ -63,11 +63,9 @@ var styles = Styles{
 
 	MetricGrid: style.S().
 		Display(style.DisplayGrid).
-		GridTemplateColumns([]style.GridTrackSize{
-			style.Fr(1), style.Fr(1), style.Fr(1),
-		}).
-		GridGap(style.Gap{Column: 12}).
-		Margin(style.EdgesTRBL(16, 0, 16, 0)),
+		GridTemplateColumns(style.Fr(1), style.Fr(1), style.Fr(1)).
+		GridColumnGap(12).
+		Margin(16, 0),
 
 	MetricLabel: style.S().
 		FontSize(13).
@@ -88,7 +86,7 @@ var styles = Styles{
 		ScrollbarY(true),
 
 	StationRow: style.S().
-		Padding(style.EdgesXY(5, 6)),
+		Padding(6, 5),
 }
 
 var App = kitex.FC("Observatory", func(kitex.NoProps) kitex.Node {

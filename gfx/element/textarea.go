@@ -46,7 +46,7 @@ var textAreaStyles = struct {
 		Display(style.DisplayInlineBlock).
 		Width(style.Px(280)).
 		Height(style.Px(96)).
-		Padding(style.EdgesXY(8, 6)).
+		Padding(6, 8).
 		Border(controlBorder).
 		Background(style.White).
 		LineHeight(20).

@@ -45,34 +45,34 @@ var (
 			Display(style.DisplayFlex).
 			JustifyContent(style.JustifyBetween).
 			AlignItems(style.AlignCenter).
-			Padding(style.EdgesXY(24, 16)).
+			Padding(16, 24).
 			Background(darkBg).
 			Color(style.Hex("#ffffff"))
 
 	headerTitle = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(style.Hex("#ffffff"))
-	headerSub   = style.S().FontSize(13).Color(style.Hex("#b7cfd6")).Margin(style.EdgesTRBL(2, 0, 0, 0))
+	headerSub   = style.S().FontSize(13).Color(style.Hex("#b7cfd6")).MarginTop(2)
 	headerBadge = style.S().
 			FontFamily("monospace").
 			FontSize(11).
 			Color(amber).
 			Background(style.Hex("#193b45")).
-			Padding(style.EdgesXY(10, 4)).
+			Padding(4, 10).
 			Border(style.BorderRounded(1, style.Hex("#285461"), 999))
 
 	scrollStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Gap(style.Gap{Row: 16}).
-			Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).
-			Padding(style.EdgesXY(24, 18)).
+			RowGap(16).
+			Flex(1, 1, style.Px(0)).
+			Padding(18, 24).
 			OverflowY(style.OverflowAuto).
 			OverflowX(style.OverflowHidden)
 
 	cardStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Gap(style.Gap{Row: 10}).
-			Padding(style.EdgesAll(18)).
+			RowGap(10).
+			Padding(18).
 			Background(cardBg).
 			Border(style.BorderRounded(1, border, 14)).
 			BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 10, Color: style.RGBA(20, 44, 54, 24)})
@@ -88,27 +88,27 @@ var (
 			FontSize(11).
 			Color(teal).
 			Background(tealSoft).
-			Padding(style.EdgesXY(8, 2)).
+			Padding(2, 8).
 			Border(style.BorderRounded(0, style.Transparent, 6))
 
 	stageStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Gap(style.Gap{Row: 8}).
-			Padding(style.EdgesAll(14)).
+			RowGap(8).
+			Padding(14).
 			Background(surfaceBg).
 			Border(style.BorderRounded(1, border, 10))
 
 	rowStyle = style.S().
 			Display(style.DisplayFlex).
 			AlignItems(style.AlignCenter).
-			Gap(style.Gap{Column: 10})
+			ColumnGap(10)
 
 	wrapRowStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexWrap(style.FlexWrapOn).
 			AlignItems(style.AlignCenter).
-			Gap(style.Gap{Row: 8, Column: 14})
+			Gap(8, 14)
 
 	scriptTagStyle = style.S().
 			FontFamily("monospace").
@@ -118,7 +118,7 @@ var (
 			Background(tealSoft).
 			Width(style.Px(46)).
 			TextAlign(style.TextAlignCenter).
-			Padding(style.EdgesXY(4, 2)).
+			Padding(2, 4).
 			Border(style.BorderRounded(0, style.Transparent, 5))
 
 	codePillStyle = style.S().
@@ -126,7 +126,7 @@ var (
 			FontSize(13).
 			Color(style.Hex("#0d4f54")).
 			Background(codeBg).
-			Padding(style.EdgesXY(6, 2)).
+			Padding(2, 6).
 			Border(style.BorderRounded(1, border, 5))
 
 	hintStyle = style.S().FontSize(12).Color(muted)
@@ -151,7 +151,7 @@ var (
 			FontSize(12).
 			Color(ink).
 			Background(surfaceBg).
-			Padding(style.EdgesXY(10, 5)).
+			Padding(5, 10).
 			Border(style.BorderRounded(1, border, 7)).
 			Hover(&btnHover).
 			FocusVisible(&focusRing)
@@ -240,7 +240,7 @@ var SandboxSection = kitex.FC("SandboxSection", func(kitex.NoProps) kitex.Node {
 			}),
 			gfx.Text(gfx.TextProps{ID: "ime-input-stats", Style: hintStyle},
 				kitex.Textf("Input: %d runes · %d UTF-8 bytes", utf8.RuneCountInString(inputVal()), len(inputVal()))),
-			gfx.Label(gfx.LabelProps{For: "ime-textarea", Style: style.S().FontSize(13).FontWeight(style.FontWeightSemiBold).Margin(style.EdgesTRBL(6, 0, 0, 0))},
+			gfx.Label(gfx.LabelProps{For: "ime-textarea", Style: style.S().FontSize(13).FontWeight(style.FontWeightSemiBold).MarginTop(6)},
 				kitex.Text("Multi-line wrapping & BiDi editor")),
 			gfx.TextArea(gfx.TextAreaProps{
 				ID:              "ime-textarea",
@@ -294,7 +294,7 @@ var App = kitex.FC("TypographyShowcase", func(kitex.NoProps) kitex.Node {
 
 	return gfx.View(gfx.ViewProps{ID: "typography-page", Style: pageStyle},
 		gfx.View(gfx.ViewProps{Style: headerStyle},
-			gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Gap(style.Gap{Row: 4})},
+			gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(4)},
 				gfx.Text(gfx.TextProps{Style: headerTitle}, kitex.Text("Typography & i18n Showcase")),
 				gfx.Text(gfx.TextProps{Style: headerSub},
 					kitex.Text("Per-rune font fallback · BiDi shaping · RGBA8 color emoji · Variable weights · IME sandbox")),

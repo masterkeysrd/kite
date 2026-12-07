@@ -41,7 +41,7 @@ var (
 	defaultButtonStyle = style.S().
 				Display(style.DisplayInlineBlock).
 				TextAlign(style.TextAlignCenter).
-				Padding(style.EdgesXY(8, 6)).
+				Padding(6, 8).
 				Border(controlBorder)
 
 	_ dom.Focusable   = (*ButtonElement)(nil)

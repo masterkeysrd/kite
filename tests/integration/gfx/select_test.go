@@ -27,7 +27,7 @@ func fruitSelect() (*element.SelectElement, *[]string) {
 func mountSelect(t *testing.T, sel *element.SelectElement) *gfxtest.Environment {
 	t.Helper()
 	env := gfxtest.New(t, 400, 400)
-	env.Mount(element.View(sel).Style(style.S().Padding(style.EdgesAll(20))))
+	env.Mount(element.View(sel).Style(style.S().Padding(20)))
 	env.Flush()
 	return env
 }

@@ -34,12 +34,12 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(28)).
+		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, line, 14)).
 		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
@@ -50,34 +50,34 @@ var styles = Styles{
 	NewRow: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 8}).
-		Margin(style.EdgesTRBL(12, 0, 8, 0)),
+		ColumnGap(8).
+		Margin(12, 0, 8, 0),
 
-	NewInput: style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}),
+	NewInput: style.S().Flex(1, 1, style.Px(0)),
 
 	Primary: style.S().
 		Background(teal).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, teal, 7)).
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		FocusVisible(&focusRing).
 		Hover(&tealHover),
 
 	Toolbar: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 6}).
-		Margin(style.EdgesTRBL(0, 0, 8, 0)),
+		ColumnGap(6).
+		MarginBottom(8),
 
 	Filter: style.S().
-		Padding(style.EdgesXY(10, 4)).
+		Padding(4, 10).
 		FontSize(13).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 		FocusVisible(&focusRing).
 		Hover(&paleHover),
 
 	FilterOn: style.S().
-		Padding(style.EdgesXY(10, 4)).
+		Padding(4, 10).
 		FontSize(13).
 		Background(teal).
 		Color(style.Hex("#ffffff")).
@@ -85,15 +85,15 @@ var styles = Styles{
 		FocusVisible(&focusRing),
 
 	Left:   style.S().FontSize(13).Color(style.Hex("#486670")),
-	Spacer: style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}),
+	Spacer: style.S().Flex(1, 1, style.Px(0)),
 
 	List: style.S().Height(style.Px(210)).OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden).ScrollbarY(true),
 
 	Row: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 10}).
-		Padding(style.EdgesXY(4, 6)),
+		ColumnGap(10).
+		Padding(6, 4),
 
 	Check: style.S().
 		Display(style.DisplayFlex).
@@ -101,7 +101,7 @@ var styles = Styles{
 		JustifyContent(style.JustifyCenter).
 		Width(style.Px(20)).
 		Height(style.Px(20)).
-		Padding(style.EdgesAll(0)).
+		Padding(0).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1.5, style.Hex("#8aa3ac"), 6)).
 		FocusVisible(&focusRing),
@@ -112,7 +112,7 @@ var styles = Styles{
 		JustifyContent(style.JustifyCenter).
 		Width(style.Px(20)).
 		Height(style.Px(20)).
-		Padding(style.EdgesAll(0)).
+		Padding(0).
 		Background(teal).
 		Border(style.BorderRounded(1.5, teal, 6)).
 		FocusVisible(&focusRing),
@@ -123,12 +123,12 @@ var styles = Styles{
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(0, style.Transparent, 2)),
 
-	Label:     style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}),
-	LabelDone: style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).Color(muted),
-	RowInput:  style.S().Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}),
+	Label:     style.S().Flex(1, 1, style.Px(0)),
+	LabelDone: style.S().Flex(1, 1, style.Px(0)).Color(muted),
+	RowInput:  style.S().Flex(1, 1, style.Px(0)),
 
 	Quiet: style.S().
-		Padding(style.EdgesXY(8, 3)).
+		Padding(3, 8).
 		FontSize(12).
 		Color(style.Hex("#486670")).
 		Border(style.BorderRounded(1, style.Transparent, 6)).
@@ -139,9 +139,9 @@ var styles = Styles{
 		Display(style.DisplayFlex).
 		JustifyContent(style.JustifyBetween).
 		AlignItems(style.AlignCenter).
-		Margin(style.EdgesTRBL(8, 0, 0, 0)),
+		MarginTop(8),
 
-	Empty: style.S().Padding(style.EdgesXY(4, 14)).Color(muted),
+	Empty: style.S().Padding(14, 4).Color(muted),
 }
 
 type task struct {

@@ -215,7 +215,7 @@ func MaxContent() Dimension {
 
 // FlexItem controls how a flex item is sized along the main axis.
 type FlexItem struct {
-	Grow, Shrink int       // Factors for distributing extra space or absorbing a deficit, respectively.
+	Grow, Shrink float32   // Factors for distributing extra space or absorbing a deficit, respectively.
 	Basis        Dimension // Starting size before growing or shrinking.
 }
 
@@ -229,6 +229,33 @@ type GridPlacement struct {
 
 // GridTrackSize describes the size of a grid row or column.
 type GridTrackSize = Dimension
+
+// Repeat generates a slice of GridTrackSize by repeating sizes count times.
+func Repeat(count int, sizes ...GridTrackSize) []GridTrackSize {
+	if count <= 0 || len(sizes) == 0 {
+		return nil
+	}
+	result := make([]GridTrackSize, 0, count*len(sizes))
+	for range count {
+		result = append(result, sizes...)
+	}
+	return result
+}
+
+// Span creates a GridPlacement that spans n tracks.
+func Span(n int) GridPlacement {
+	return GridPlacement{Span: n}
+}
+
+// GridLine creates a GridPlacement anchored at the 1-based track line start.
+func GridLine(start int) GridPlacement {
+	return GridPlacement{Start: start}
+}
+
+// GridArea creates a GridPlacement spanning from 1-based line start to end.
+func GridArea(start, end int) GridPlacement {
+	return GridPlacement{Start: start, End: end}
+}
 
 // CursorShape selects the mouse pointer shown over an element.
 type CursorShape uint8

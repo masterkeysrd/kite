@@ -10,7 +10,7 @@ import (
 )
 
 func BenchmarkStyleResolution(b *testing.B) {
-	box := &styledBox{author: style.S().Padding(style.EdgesAll(7.5)).FontSize(16)}
+	box := &styledBox{author: style.S().Padding(7.5).FontSize(16)}
 	box.Element = internaldom.NewElement(nil, "box", box)
 	ro := render.NewBox(box, box)
 	resolver := styler.NewResolver(NewStyleSpec(nil))

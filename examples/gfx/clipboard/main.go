@@ -47,19 +47,19 @@ var (
 			Color(style.Hex("#305560")).
 			Background(style.Hex("#e9f4f4")).
 			Border(style.BorderRounded(1, style.Hex("#c9e1e1"), 7)).
-			Padding(style.EdgesXY(12, 7)).
-			Margin(style.EdgesTRBL(12, 0, 16, 0))
+			Padding(7, 12).
+			Margin(12, 0, 16, 0)
 )
 
 var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(26)).
+		Padding(26).
 		Background(style.Hex("#edf3f5")).
 		Color(style.Hex("#172f3a")),
 	Card: style.S().
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.White).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
 		BoxShadow(style.BoxShadow{
@@ -76,22 +76,22 @@ var styles = Styles{
 		FontWeight(style.FontWeightBold),
 	Muted: style.S().
 		Color(style.Hex("#486670")).
-		Margin(style.EdgesTRBL(0, 0, 14, 0)),
+		MarginBottom(14),
 	Label: style.S().
 		FontSize(14).
 		FontWeight(style.FontWeightBold),
 	Field: style.S().
 		Display(style.DisplayBlock).
 		Width(style.Percent(100)).
-		Margin(style.EdgesTRBL(4, 0, 10, 0)),
+		Margin(4, 0, 10, 0),
 	Actions: style.S().
 		Display(style.DisplayFlex).
-		Gap(style.Gap{Column: 8}),
+		ColumnGap(8),
 	Action: style.S().
 		Color(style.White).
 		Background(accent).
 		Border(style.BorderRounded(1, accent, 7)).
-		Padding(style.EdgesXY(13, 7)).
+		Padding(7, 13).
 		Hover(&actionHover).
 		FocusVisible(&actionFocus).
 		Disabled(&actionDisabled),
@@ -102,12 +102,12 @@ var styles = Styles{
 		Border(style.BorderRounded(1, style.Hex("#eccbc5"), 7)),
 	Results: style.S().
 		Display(style.DisplayGrid).
-		GridTemplateColumns([]style.GridTrackSize{style.Fr(1), style.Fr(1)}).
-		GridGap(style.Gap{Column: 12}),
+		GridTemplateColumns(style.Fr(1), style.Fr(1)).
+		GridColumnGap(12),
 	Well: style.S().
 		Height(style.Px(84)).
-		Padding(style.EdgesAll(8)).
-		Margin(style.EdgesTRBL(4, 0, 0, 0)).
+		Padding(8).
+		MarginTop(4).
 		Background(style.Hex("#f5f8fa")).
 		Border(style.BorderRounded(1, style.Hex("#dbe6e9"), 7)).
 		OverflowY(style.OverflowAuto).

@@ -35,7 +35,7 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 	app := kitex.FC("OutlineCard", func(kitex.NoProps) kitex.Node {
 		return gfx.View(gfx.ViewProps{Style: style.S().
 			Width(style.Percent(100)).Height(style.Percent(100)).
-			Padding(style.EdgesAll(10)).Background(style.White)},
+			Padding(10).Background(style.White)},
 			gfx.View(gfx.ViewProps{ID: "box", Style: style.S().
 				Width(style.Px(60)).Height(style.Px(40)).
 				Background(style.White).

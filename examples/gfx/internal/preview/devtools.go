@@ -59,7 +59,7 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 	contentStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Px(0)}).
+		Flex(1, 1, style.Px(0)).
 		Width(style.Percent(100)).
 		OverflowX(style.OverflowHidden).
 		OverflowY(style.OverflowHidden)
@@ -68,10 +68,10 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyBetween).
-		Flex(style.FlexItem{Shrink: 0, Basis: style.Px(ribbonHeight)}).
+		Flex(0, 0, style.Px(ribbonHeight)).
 		Width(style.Percent(100)).
 		Height(style.Px(ribbonHeight)).
-		Padding(style.EdgesXY(14, 0)).
+		Padding(0, 14).
 		Background(barBg).
 		Border(style.Border{
 			Widths: style.EdgesTRBL(1, 0, 0, 0),
@@ -83,19 +83,19 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 	groupStyle := style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 16})
+		ColumnGap(16)
 
 	itemStyle := style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
-		Gap(style.Gap{Column: 6})
+		ColumnGap(6)
 
 	kbdStyle := style.S().
 		FontFamily("monospace").
 		FontSize(11).
 		Color(kbdColor).
 		Background(kbdBg).
-		Padding(style.EdgesXY(6, 2)).
+		Padding(2, 6).
 		Border(style.BorderRounded(1, kbdBorder, 5))
 
 	hint := func(keys, label string) kitex.Node {

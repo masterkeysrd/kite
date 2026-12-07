@@ -199,9 +199,28 @@ func (s Style) AlignSelfOpt() Optional[Align] {
 	return s.alignSelf
 }
 
-// Gap sets row and column spacing for flex layout.
-func (s Style) Gap(v Gap) Style {
-	s.gap = Some(v)
+// Gap sets row and column spacing for flex layout using CSS shorthand:
+//
+//   - Gap(all)      -> row = all, column = all
+//   - Gap(row, col) -> row = row, column = col
+func (s Style) Gap(values ...float32) Style {
+	s.gap = Some(parseGap(values...))
+	return s
+}
+
+// RowGap sets the vertical spacing between flex lines without overwriting ColumnGap.
+func (s Style) RowGap(v float32) Style {
+	g, _ := s.gap.Get()
+	g.Row = v
+	s.gap = Some(g)
+	return s
+}
+
+// ColumnGap sets the horizontal spacing between flex items without overwriting RowGap.
+func (s Style) ColumnGap(v float32) Style {
+	g, _ := s.gap.Get()
+	g.Column = v
+	s.gap = Some(g)
 	return s
 }
 
@@ -210,9 +229,28 @@ func (s Style) GapOpt() Optional[Gap] {
 	return s.gap
 }
 
-// GridGap sets spacing between adjacent grid rows and columns.
-func (s Style) GridGap(v Gap) Style {
-	s.gridGap = Some(v)
+// GridGap sets spacing between adjacent grid rows and columns using CSS shorthand:
+//
+//   - GridGap(all)      -> row = all, column = all
+//   - GridGap(row, col) -> row = row, column = col
+func (s Style) GridGap(values ...float32) Style {
+	s.gridGap = Some(parseGap(values...))
+	return s
+}
+
+// GridRowGap sets the spacing between adjacent grid rows without overwriting GridColumnGap.
+func (s Style) GridRowGap(v float32) Style {
+	g, _ := s.gridGap.Get()
+	g.Row = v
+	s.gridGap = Some(g)
+	return s
+}
+
+// GridColumnGap sets the spacing between adjacent grid columns without overwriting GridRowGap.
+func (s Style) GridColumnGap(v float32) Style {
+	g, _ := s.gridGap.Get()
+	g.Column = v
+	s.gridGap = Some(g)
 	return s
 }
 
@@ -221,10 +259,51 @@ func (s Style) GridGapOpt() Optional[Gap] {
 	return s.gridGap
 }
 
-// Flex sets the grow factor, shrink factor, and basis of a flex item.
-func (s Style) Flex(v FlexItem) Style {
-	s.flex = Some(v)
+// Flex sets the grow factor, shrink factor, and basis of a flex item:
+//
+//   - Flex(g)           -> grow=g, shrink=1, basis=Auto()
+//   - Flex(g, s)        -> grow=g, shrink=s (int, float32, or float64), basis=Auto()
+//   - Flex(g, basis)    -> grow=g, shrink=1, basis=basis (Dimension)
+//   - Flex(g, s, basis) -> grow=g, shrink=s, basis=basis
+func (s Style) Flex(grow float32, rest ...any) Style {
+	s.flex = Some(parseFlex(grow, rest...))
 	return s
+}
+
+func parseFlex(grow float32, rest ...any) FlexItem {
+	item := FlexItem{Grow: grow, Shrink: 1, Basis: Auto()}
+	switch len(rest) {
+	case 0:
+	case 1:
+		if basis, ok := rest[0].(Dimension); ok {
+			item.Basis = basis
+		} else {
+			item.Shrink = toFlexFloat32(rest[0])
+		}
+	case 2:
+		item.Shrink = toFlexFloat32(rest[0])
+		basis, ok := rest[1].(Dimension)
+		if !ok {
+			panic("style.Flex: basis must be style.Dimension")
+		}
+		item.Basis = basis
+	default:
+		panic("style.Flex: expected 1, 2, or 3 arguments")
+	}
+	return item
+}
+
+func toFlexFloat32(v any) float32 {
+	switch n := v.(type) {
+	case float32:
+		return n
+	case float64:
+		return float32(n)
+	case int:
+		return float32(n)
+	default:
+		panic("style.Flex: shrink must be int, float32, or float64")
+	}
 }
 
 // FlexOpt returns the optional flex sizing parameters.
@@ -244,7 +323,7 @@ func (s Style) OrderOpt() Optional[int] {
 }
 
 // GridTemplateColumns sets the explicit grid column sizes without copying v.
-func (s Style) GridTemplateColumns(v []GridTrackSize) Style {
+func (s Style) GridTemplateColumns(v ...GridTrackSize) Style {
 	s.gridTemplateColumns = Some(v)
 	return s
 }
@@ -255,7 +334,7 @@ func (s Style) GridTemplateColumnsOpt() Optional[[]GridTrackSize] {
 }
 
 // GridTemplateRows sets the explicit grid row sizes without copying v.
-func (s Style) GridTemplateRows(v []GridTrackSize) Style {
+func (s Style) GridTemplateRows(v ...GridTrackSize) Style {
 	s.gridTemplateRows = Some(v)
 	return s
 }
@@ -353,9 +432,64 @@ func (s Style) MaxHeightOpt() Optional[Dimension] {
 	return s.maxHeight
 }
 
-// Padding sets the insets between the content and border on all four sides.
-func (s Style) Padding(v Edges) Style {
-	s.padding = Some(v)
+// Padding sets the insets between the content and border using CSS shorthand:
+//
+//   - Padding(all)                    -> all four sides equal
+//   - Padding(vert, horiz)            -> top/bottom = vert, left/right = horiz
+//   - Padding(top, horiz, bottom)     -> top, left/right = horiz, bottom
+//   - Padding(top, right, bot, left)  -> clockwise from top
+func (s Style) Padding(values ...float32) Style {
+	s.padding = Some(parseEdges(values...))
+	return s
+}
+
+// PaddingTop sets the top padding.
+func (s Style) PaddingTop(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Top = v
+	s.padding = Some(p)
+	return s
+}
+
+// PaddingRight sets the right padding.
+func (s Style) PaddingRight(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Right = v
+	s.padding = Some(p)
+	return s
+}
+
+// PaddingBottom sets the bottom padding.
+func (s Style) PaddingBottom(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Bottom = v
+	s.padding = Some(p)
+	return s
+}
+
+// PaddingLeft sets the left padding.
+func (s Style) PaddingLeft(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Left = v
+	s.padding = Some(p)
+	return s
+}
+
+// PaddingHorizontal sets the left and right paddings.
+func (s Style) PaddingHorizontal(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Left = v
+	p.Right = v
+	s.padding = Some(p)
+	return s
+}
+
+// PaddingVertical sets the top and bottom paddings.
+func (s Style) PaddingVertical(v float32) Style {
+	p, _ := s.padding.Get()
+	p.Top = v
+	p.Bottom = v
+	s.padding = Some(p)
 	return s
 }
 
@@ -364,9 +498,64 @@ func (s Style) PaddingOpt() Optional[Edges] {
 	return s.padding
 }
 
-// Margin sets the spacing outside the border on all four sides.
-func (s Style) Margin(v Edges) Style {
-	s.margin = Some(v)
+// Margin sets the spacing outside the border using CSS shorthand:
+//
+//   - Margin(all)                    -> all four sides equal
+//   - Margin(vert, horiz)            -> top/bottom = vert, left/right = horiz
+//   - Margin(top, horiz, bottom)     -> top, left/right = horiz, bottom
+//   - Margin(top, right, bot, left)  -> clockwise from top
+func (s Style) Margin(values ...float32) Style {
+	s.margin = Some(parseEdges(values...))
+	return s
+}
+
+// MarginTop sets the top margin.
+func (s Style) MarginTop(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Top = v
+	s.margin = Some(m)
+	return s
+}
+
+// MarginRight sets the right margin.
+func (s Style) MarginRight(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Right = v
+	s.margin = Some(m)
+	return s
+}
+
+// MarginBottom sets the bottom margin.
+func (s Style) MarginBottom(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Bottom = v
+	s.margin = Some(m)
+	return s
+}
+
+// MarginLeft sets the left margin.
+func (s Style) MarginLeft(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Left = v
+	s.margin = Some(m)
+	return s
+}
+
+// MarginHorizontal sets the left and right margins.
+func (s Style) MarginHorizontal(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Left = v
+	m.Right = v
+	s.margin = Some(m)
+	return s
+}
+
+// MarginVertical sets the top and bottom margins.
+func (s Style) MarginVertical(v float32) Style {
+	m, _ := s.margin.Get()
+	m.Top = v
+	m.Bottom = v
+	s.margin = Some(m)
 	return s
 }
 

@@ -31,35 +31,35 @@ var styles = Styles{
 	Page: style.S().
 		Width(style.Percent(100)).
 		Height(style.Percent(100)).
-		Padding(style.EdgesAll(24)).
+		Padding(24).
 		Background(style.Hex("#edf3f5")).
 		Color(style.Hex("#203840")),
 	Card: style.S().
-		Padding(style.EdgesAll(20)).
+		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 12)),
 	Title: style.S().FontSize(26).FontWeight(style.FontWeightBold),
 	Detail: style.S().
 		Color(style.Hex("#486670")).
-		Margin(style.EdgesTRBL(4, 0, 10, 0)),
+		Margin(4, 0, 10, 0),
 	Label: style.S().
 		FontWeight(style.FontWeightBold).
-		Margin(style.EdgesTRBL(16, 0, 4, 0)),
+		Margin(16, 0, 4, 0),
 	Field: style.S().
 		Display(style.DisplayBlock).
 		Width(style.Percent(100)).
-		Margin(style.EdgesTRBL(0, 0, 8, 0)),
-	Row: style.S().Display(style.DisplayFlex).Gap(style.Gap{Column: 8}),
+		MarginBottom(8),
+	Row: style.S().Display(style.DisplayFlex).ColumnGap(8),
 	Button: style.S().
 		Background(accent).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, accent, 7)).
-		Padding(style.EdgesXY(12, 6)).
+		Padding(6, 12).
 		FocusVisible(&focus).
 		Hover(&hover),
 	Status: style.S().
 		Color(style.Hex("#486670")).
-		Margin(style.EdgesTRBL(12, 0, 0, 0)),
+		MarginTop(12),
 }
 
 type action func(context.Context, string) error

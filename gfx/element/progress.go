@@ -37,7 +37,7 @@ var (
 			OverflowX(style.OverflowHidden).
 			OverflowY(style.OverflowHidden)
 	progressFill = style.S().
-			Flex(style.FlexItem{Basis: style.Auto()}).
+			Flex(0, 0).
 			Background(controlAccent).
 			Border(style.BorderRounded(0, style.Transparent, 4))
 	// 40% fill translated by 150% of its own width travels from 0% to 60% of the track.

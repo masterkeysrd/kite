@@ -21,7 +21,7 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		AlignContent:        layout.Align(c.AlignContent),
 		AlignSelf:           layout.Align(c.AlignSelf),
 		Gap:                 layout.Gap{Row: PxToUnit(c.Gap.Row), Column: PxToUnit(c.Gap.Column)},
-		Flex:                layout.FlexItem{Grow: c.Flex.Grow, Shrink: c.Flex.Shrink, Basis: dimension(c.Flex.Basis)},
+		Flex:                layout.FlexItem{Grow: int(c.Flex.Grow), Shrink: int(c.Flex.Shrink), Basis: dimension(c.Flex.Basis)},
 		Order:               c.Order,
 		GridTemplateColumns: tracks(c.GridTemplateColumns),
 		GridTemplateRows:    tracks(c.GridTemplateRows),

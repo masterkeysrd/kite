@@ -100,7 +100,7 @@ func TestPixelProjection(t *testing.T) {
 		}
 	}
 	c := style.S().Border(style.BorderAll(1.5, style.Black)).
-		GridGap(style.Gap{Row: 2.5}).
+		GridRowGap(2.5).
 		OverflowX(style.OverflowAuto).
 		OverflowY(style.OverflowScroll).Apply(style.DefaultStyle())
 	l := LayoutStyle(&c)

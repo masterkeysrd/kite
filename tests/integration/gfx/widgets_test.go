@@ -245,7 +245,7 @@ func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 func TestFocusDoesNotShiftLayout(t *testing.T) {
 	ring := style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 	button := element.Button("Save").Style(style.S().
-		Padding(style.EdgesXY(14, 8)).
+		Padding(8, 14).
 		Border(style.BorderRounded(1, style.Hex("#116f73"), 7)).
 		FocusVisible(&ring))
 	neighbor := element.Button("Next")
@@ -293,13 +293,13 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 	red := style.Hex("#ff0000")
 	outlined := element.View().Style(style.S().
 		Width(style.Px(100)).Height(style.Px(40)).
-		Margin(style.EdgesAll(20)).
+		Margin(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#000000"), 8)).
 		Outline(style.Outline{Width: 2, Offset: 1, Color: red}))
 	overlapping := element.View().Style(style.S().
 		Width(style.Px(100)).Height(style.Px(40)).
-		Margin(style.EdgesTRBL(-22, 20, 0, 20)).
+		Margin(-22, 20, 0, 20).
 		Background(style.Hex("#00ff00")))
 	env := gfxtest.New(t, 300, 200)
 	env.Mount(element.View(outlined, overlapping))
@@ -343,7 +343,7 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 		Outline(style.Outline{Width: 3, Color: style.Hex("#ff0000")}))
 	frame := element.View(inner).Style(style.S().
 		Width(style.Px(60)).Height(style.Px(30)).
-		Margin(style.EdgesAll(20)).
+		Margin(20).
 		OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 		Outline(style.Outline{Width: 3, Color: style.Hex("#0000ff")}))
 	env := gfxtest.New(t, 200, 120)

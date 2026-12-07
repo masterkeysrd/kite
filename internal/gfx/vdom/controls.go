@@ -2,10 +2,7 @@ package vdom
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/kitex"
 )
 
 // applyAs applies p, keeping the element's own role when p sets none.
@@ -78,34 +75,12 @@ func ApplyTR(n dom.Node, _, p *TableRowProps) {
 	apply(n.(*element.TableRowElement), ElementProps(*p))
 }
 
-type TableCellProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	ColSpan, RowSpan                      int
-}
-
 func NewTD(doc dom.Document, _ *TableCellProps) dom.Node { return element.NewTableCell(doc) }
 func NewTH(doc dom.Document, _ *TableCellProps) dom.Node { return element.NewTableHeaderCell(doc) }
 
 func ApplyTableCell(n dom.Node, _, p *TableCellProps) {
 	el := n.(*element.TableCellElement)
-	apply(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	if el.ColSpan() != max(1, p.ColSpan) {
 		el.SetColSpan(p.ColSpan)
 	}
@@ -114,53 +89,12 @@ func ApplyTableCell(n dom.Node, _, p *TableCellProps) {
 	}
 }
 
-type LabelProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	For                                   string
-}
-
 func NewLabel(doc dom.Document, _ *LabelProps) dom.Node { return element.NewLabel(doc) }
 
 func ApplyLabel(n dom.Node, _, p *LabelProps) {
 	el := n.(*element.LabelElement)
-	apply(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	el.SetFor(p.For)
-}
-
-type CheckboxProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Checked                               bool
-	Name                                  string
-	OnChange                              func(bool)
 }
 
 func NewCheckbox(doc dom.Document, p *CheckboxProps) dom.Node {
@@ -169,34 +103,11 @@ func NewCheckbox(doc dom.Document, p *CheckboxProps) dom.Node {
 
 func ApplyCheckbox(n dom.Node, old, p *CheckboxProps) {
 	el := n.(*element.CheckboxElement)
-	applyAs(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	}, "checkbox")
+	applyAs(el, p.elementProps(), "checkbox")
 	if old != nil && old.Checked != p.Checked {
 		el.SetChecked(p.Checked)
 	}
 	el.WithName(p.Name).OnChange(p.OnChange)
-}
-
-type RadioGroupProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Value, Name                           string
-	OnChange                              func(string)
 }
 
 func NewRadioGroup(doc dom.Document, p *RadioGroupProps) dom.Node {
@@ -207,33 +118,11 @@ func NewRadioGroup(doc dom.Document, p *RadioGroupProps) dom.Node {
 
 func ApplyRadioGroup(n dom.Node, old, p *RadioGroupProps) {
 	el := n.(*element.RadioGroupElement)
-	applyAs(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	}, "radiogroup")
+	applyAs(el, p.elementProps(), "radiogroup")
 	if old != nil && old.Value != p.Value {
 		el.SetValue(p.Value)
 	}
 	el.WithName(p.Name).OnChange(p.OnChange)
-}
-
-type RadioProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Value, Name                           string
 }
 
 func NewRadio(doc dom.Document, p *RadioProps) dom.Node {
@@ -242,35 +131,11 @@ func NewRadio(doc dom.Document, p *RadioProps) dom.Node {
 
 func ApplyRadio(n dom.Node, old, p *RadioProps) {
 	el := n.(*element.RadioElement)
-	applyAs(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	}, "radio")
+	applyAs(el, p.elementProps(), "radio")
 	if old != nil && old.Value != p.Value {
 		el.SetValue(p.Value)
 	}
 	el.WithName(p.Name)
-}
-
-type ProgressProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Value, Max                            float32
-	Indeterminate                         bool
-	FillStyle                             style.Style
 }
 
 func NewProgress(doc dom.Document, p *ProgressProps) dom.Node {
@@ -279,12 +144,7 @@ func NewProgress(doc dom.Document, p *ProgressProps) dom.Node {
 
 func ApplyProgress(n dom.Node, old, p *ProgressProps) {
 	el := n.(*element.ProgressElement)
-	applyAs(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	}, "progressbar")
+	applyAs(el, p.elementProps(), "progressbar")
 	el.FillStyle(p.FillStyle)
 	maxValue := p.Max
 	if maxValue <= 0 {
@@ -303,56 +163,15 @@ func ApplyProgress(n dom.Node, old, p *ProgressProps) {
 	}
 }
 
-type DialogProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	ZIndex                                int
-	OnCancel                              func()
-}
-
 func NewDialog(doc dom.Document, _ *DialogProps) dom.Node { return element.NewDialog(doc) }
 
 func ApplyDialog(n dom.Node, _, p *DialogProps) {
 	el := n.(*element.DialogElement)
-	applyAs(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	}, "dialog")
+	applyAs(el, p.elementProps(), "dialog")
 	if p.ZIndex > 0 {
 		el.SetZIndex(p.ZIndex)
 	}
 	el.OnCancel(p.OnCancel)
-}
-
-type TextAreaProps struct {
-	Key, ID, Class, Role, AccessibleLabel string
-	Style                                 style.Style
-	Hidden, Disabled                      bool
-	Ref                                   kitex.RefSetter
-	OnClick                               func(*event.MouseEvent)
-	OnKeyDown                             func(*event.KeyEvent)
-	OnMouseDown                           func(*event.MouseEvent)
-	OnMouseUp                             func(*event.MouseEvent)
-	OnWheel                               func(*event.WheelEvent)
-	OnFocus                               func(*event.FocusEvent)
-	OnBlur                                func(*event.FocusEvent)
-	OnInput                               func(*event.InputEvent)
-	OnScroll                              func(*event.ScrollEvent)
-	Value, Placeholder, Name              string
-	OnChange                              func(string)
 }
 
 func NewTextArea(doc dom.Document, p *TextAreaProps) dom.Node {
@@ -361,12 +180,7 @@ func NewTextArea(doc dom.Document, p *TextAreaProps) dom.Node {
 
 func ApplyTextArea(n dom.Node, old, p *TextAreaProps) {
 	el := n.(*element.TextAreaElement)
-	apply(el, ElementProps{
-		Key: p.Key, ID: p.ID, Class: p.Class, Role: p.Role, AccessibleLabel: p.AccessibleLabel,
-		Style: p.Style, Hidden: p.Hidden, Disabled: p.Disabled, Ref: p.Ref,
-		OnClick: p.OnClick, OnKeyDown: p.OnKeyDown, OnMouseDown: p.OnMouseDown, OnMouseUp: p.OnMouseUp,
-		OnWheel: p.OnWheel, OnFocus: p.OnFocus, OnBlur: p.OnBlur, OnInput: p.OnInput, OnScroll: p.OnScroll,
-	})
+	apply(el, p.elementProps())
 	if old != nil && p.Value != old.Value && el.Value() != p.Value {
 		el.SetValue(p.Value)
 	}

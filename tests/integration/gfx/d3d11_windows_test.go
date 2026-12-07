@@ -24,7 +24,7 @@ func TestD3D11GfxCard(t *testing.T) {
 	card := style.S().
 		Width(style.Px(174)).
 		Height(style.Px(114)).
-		Padding(style.EdgesAll(5)).
+		Padding(5).
 		Background(style.RGB(220, 230, 240)).
 		Border(style.BorderRounded(1, style.RGB(60, 70, 80), 5)).
 		BoxShadow(style.BoxShadow{

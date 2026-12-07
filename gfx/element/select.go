@@ -139,7 +139,7 @@ func selectStyle() style.Style {
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyBetween).
 		Width(style.Px(220)).
-		Padding(style.EdgesXY(10, 7)).
+		Padding(7, 10).
 		Background(style.White).
 		Border(style.BorderRounded(1, style.RGB(170, 170, 170), 6)).
 		Cursor(style.CursorPointer).
@@ -153,13 +153,13 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s.initBase(doc.CreateElement("select", s), s, selectStyle())
 
 	s.label = newUAView(doc, "ua-select-label", style.S().
-		Flex(style.FlexItem{Grow: 1, Shrink: 1, Basis: style.Auto()}))
+		Flex(1))
 	s.labelNode = NewTextNode(doc, "")
 	s.label.AppendChild(s.labelNode)
 	chevron := newUAView(doc, "ua-select-chevron", style.S().
 		FontSize(10).
 		Color(selectPlaceholderInk).
-		Margin(style.EdgesTRBL(0, 0, 0, 8)))
+		MarginLeft(8))
 	chevron.AppendChild(NewTextNode(doc, "▼"))
 	root := doc.CreateElement("ua-select-root", nil)
 	root.AppendChild(s.label)
@@ -361,7 +361,7 @@ func menuStyle(width float32) style.Style {
 		MaxHeight(style.Px(selectMenuMaxHeight)).
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden).
-		Padding(style.EdgesAll(4)).
+		Padding(4).
 		Background(style.White).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 10)).
 		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(23, 52, 64, 64)})
@@ -374,9 +374,9 @@ func optionStyle(selected bool) style.Style {
 	s := style.S().
 		Display(style.DisplayBlock).
 		Width(style.Percent(100)).
-		Flex(style.FlexItem{Grow: 0, Shrink: 0, Basis: style.Auto()}).
+		Flex(0, 0).
 		TextAlign(style.TextAlignLeft).
-		Padding(style.EdgesXY(10, 7)).
+		Padding(7, 10).
 		Border(style.BorderRounded(0, style.Transparent, 6)).
 		Hover(&hover).
 		Focus(&focus).

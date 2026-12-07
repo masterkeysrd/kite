@@ -18,9 +18,9 @@ var (
 			OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 			Background(style.Hex("#0d1721")).Color(style.Hex("#e1eef5"))
 	sceneCard = style.S().Background(style.Hex("#182a38")).
-			Border(style.Border{Radius: style.RadiiAll(10)}).Padding(style.EdgesAll(16))
+			Border(style.Border{Radius: style.RadiiAll(10)}).Padding(16)
 	sceneHeading = style.S().Display(style.DisplayBlock).FontSize(22).FontWeight(style.FontWeightBold).
-			Margin(style.Edges{Bottom: 8})
+			MarginBottom(8)
 )
 
 func newScene(scenario string) (dom.Element, func(time.Duration)) {
@@ -30,7 +30,7 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 			element.Text("Kite telemetry").Style(sceneHeading),
 			element.Text("MONITOR ONLINE").Style(style.S().Display(style.DisplayBlock).FontSize(13).Color(style.Hex("#6ce5b8"))),
 		).Style(sceneCard.Width(style.Px(240)))
-		return element.View(panel).Style(sceneViewport.Padding(style.EdgesAll(24))), nil
+		return element.View(panel).Style(sceneViewport.Padding(24)), nil
 	case "idle", "resize", "scroll":
 		list := listScene(frames.Rows)
 		if scenario != "scroll" {
@@ -55,9 +55,9 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 
 func listScene(count int) *element.ViewElement {
 	row := style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
-		Height(style.Px(sceneRowHeight)).Padding(style.EdgesXY(20, 0))
+		Height(style.Px(sceneRowHeight)).Padding(0, 20)
 	stripe := row.Background(style.Hex("#12212e"))
-	label := style.S().Display(style.DisplayBlock).Flex(style.FlexItem{Grow: 1, Shrink: 1}).
+	label := style.S().Display(style.DisplayBlock).Flex(1).
 		FontSize(15).FontWeight(style.FontWeightBold)
 	reading := style.S().Display(style.DisplayBlock).Width(style.Px(168)).
 		TextAlign(style.TextAlignRight).FontSize(13).Color(style.Hex("#6ce5b8"))
@@ -105,7 +105,7 @@ func animationScene() (dom.Element, func(time.Duration)) {
 		cells[i] = element.View(meters[i]).Style(track)
 	}
 	grid := element.View(cells[:]...).Style(style.S().Display(style.DisplayGrid).
-		GridTemplateColumns(columnTracks[:]).GridTemplateRows(rowTracks[:]).GridGap(style.Gap{Row: 10, Column: 6}))
+		GridTemplateColumns(columnTracks[:]...).GridTemplateRows(rowTracks[:]...).GridGap(10, 6))
 	panel := element.View(element.Text("Signal levels").Style(sceneHeading), grid).Style(sceneCard.Width(style.Px(726)))
 	tick := func(elapsed time.Duration) {
 		phase := float64(elapsed%cycle) / float64(cycle)
@@ -116,5 +116,5 @@ func animationScene() (dom.Element, func(time.Duration)) {
 		}
 	}
 	tick(0)
-	return element.View(panel).Style(sceneViewport.Padding(style.EdgesAll(24))), tick
+	return element.View(panel).Style(sceneViewport.Padding(24)), tick
 }

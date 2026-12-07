@@ -1,21 +1,42 @@
 package gfx
 
+//go:generate go run ../internal/tools/genprops -vdom ../internal/gfx/vdom
+
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
+
+// StylableProps is satisfied by ElementProps and all GFX tag *Props structs.
+type StylableProps[P any] interface {
+	withStyle(style.Style) P
+}
+
+// ContainerTag is a built-in GFX VDOM element constructor that accepts props and variadic children.
+// Call Tag(props, children...) for full props, or Tag.Style(s, children...) when only setting Style.
+type ContainerTag[P StylableProps[P]] func(props P, children ...kitex.Node) kitex.Node
+
+// Style constructs the element with only Style set on its zero-value props.
+func (t ContainerTag[P]) Style(s style.Style, children ...kitex.Node) kitex.Node {
+	if t == nil {
+		return kitex.Empty()
+	}
+	var zero P
+	return kitex.TrackHostSource(t(zero.withStyle(s), children...))
+}
 
 type documentHost interface {
 	Document() dom.Document
 }
 
-func registerContainer[P, V any](
+func registerContainer[P StylableProps[P], V any](
 	tag string,
 	create func(dom.Document, *V) dom.Node,
 	apply func(dom.Node, *V, *V),
 	props func(*P) *V,
-) func(P, ...kitex.Node) kitex.Node {
+) ContainerTag[P] {
 	return kitex.NewHostContainer(
 		tag,
 		func(host kitex.Host, p *P) kitex.HostNode {

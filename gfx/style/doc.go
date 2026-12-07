@@ -2,7 +2,7 @@
 // Start with [S] and chain setters to build a [Style]. Each setter returns a
 // new value, so a base style can be reused for several widgets:
 //
-//	card := style.S().Padding(style.EdgesAll(16)).Background(style.White)
+//	card := style.S().Padding(16).Background(style.White)
 //	selected := card.Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#116f73")})
 //
 // A Style contains only the properties that were explicitly set. For example,

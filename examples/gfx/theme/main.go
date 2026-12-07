@@ -86,7 +86,7 @@ func themed(p palette) Styles {
 	hover := style.S().Background(p.Hover)
 	accentHover := style.S().Background(p.Accent)
 	segment := style.S().
-		Padding(style.EdgesXY(16, 7)).
+		Padding(7, 16).
 		Color(p.Text).
 		Border(style.BorderRounded(1, p.Border, 8)).
 		FocusVisible(&ring).
@@ -95,24 +95,24 @@ func themed(p palette) Styles {
 		Page: style.S().
 			Width(style.Percent(100)).
 			Height(style.Percent(100)).
-			Padding(style.EdgesAll(28)).
+			Padding(28).
 			Background(p.Page).
 			Color(p.Text),
 
 		Card: style.S().
-			Padding(style.EdgesAll(20)).
+			Padding(20).
 			Background(p.Surface).
 			Border(style.BorderRounded(1, p.Border, 14)).
 			BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: p.Shadow}),
 
 		Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold).Color(p.Muted),
 		Title:   style.S().FontSize(28).FontWeight(style.FontWeightBold),
-		Body:    style.S().Color(p.Muted).Margin(style.EdgesTRBL(4, 0, 14, 0)),
+		Body:    style.S().Color(p.Muted).Margin(4, 0, 14, 0),
 
 		Segmented: style.S().
 			Display(style.DisplayFlex).
-			Gap(style.Gap{Column: 8}).
-			Margin(style.EdgesTRBL(0, 0, 14, 0)),
+			ColumnGap(8).
+			MarginBottom(14),
 		Segment: segment,
 		SegmentOn: segment.
 			Background(p.Accent).
@@ -124,25 +124,25 @@ func themed(p palette) Styles {
 
 		Swatches: style.S().
 			Display(style.DisplayFlex).
-			Gap(style.Gap{Column: 10}).
-			Margin(style.EdgesTRBL(14, 0, 14, 0)),
+			ColumnGap(10).
+			Margin(14, 0),
 		Swatch: style.S().
 			Width(style.Px(44)).
 			Height(style.Px(44)).
 			Border(style.BorderRounded(1, p.Border, 10)),
-		SwatchName: style.S().FontSize(11).Color(p.Muted).Margin(style.EdgesTRBL(4, 0, 0, 0)),
+		SwatchName: style.S().FontSize(11).Color(p.Muted).MarginTop(4),
 
-		Row: style.S().Display(style.DisplayFlex).Gap(style.Gap{Column: 10}),
+		Row: style.S().Display(style.DisplayFlex).ColumnGap(10),
 		Primary: style.S().
 			Background(p.Accent).
 			Color(p.AccentText).
 			Border(style.BorderRounded(1, p.Accent, 7)).
-			Padding(style.EdgesXY(14, 8)).
+			Padding(8, 14).
 			FocusVisible(&ring),
 		Quiet: style.S().
 			Color(p.Text).
 			Border(style.BorderRounded(1, p.Border, 7)).
-			Padding(style.EdgesXY(14, 8)).
+			Padding(8, 14).
 			FocusVisible(&ring).
 			Hover(&hover),
 	}

@@ -1,6 +1,9 @@
 package style
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestSparseStyles(t *testing.T) {
 	unset := None[float32]()
@@ -43,7 +46,7 @@ func TestInterpolate(t *testing.T) {
 		Width(Px(10)).
 		Height(Percent(20)).
 		Border(BorderRounded(1, Black, 2)).
-		Padding(EdgesAll(2)).
+		Padding(2).
 		FontSize(12).
 		Opacity(0).
 		BoxShadow(BoxShadow{})
@@ -51,7 +54,7 @@ func TestInterpolate(t *testing.T) {
 		Width(Px(15)).
 		Height(Percent(80)).
 		Border(BorderRounded(3, White, 6)).
-		Padding(EdgesAll(6)).
+		Padding(6).
 		FontSize(20).
 		Opacity(1).
 		BoxShadow(BoxShadow{Blur: 8})
@@ -125,5 +128,174 @@ func TestPseudoStates(t *testing.T) {
 		if ok != tc.ok || got != tc.want {
 			t.Errorf("ParsePseudoState(%q) = (%v, %v), want (%v, %v)", tc.in, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+func TestPaddingAndMarginShorthand(t *testing.T) {
+	tests := []struct {
+		name string
+		args []float32
+		want Edges
+	}{
+		{"0 args", nil, Edges{}},
+		{"1 arg", []float32{12}, Edges{Top: 12, Right: 12, Bottom: 12, Left: 12}},
+		{"2 args (vert, horiz)", []float32{8, 16}, Edges{Top: 8, Right: 16, Bottom: 8, Left: 16}},
+		{"3 args (top, horiz, bottom)", []float32{4, 12, 20}, Edges{Top: 4, Right: 12, Bottom: 20, Left: 12}},
+		{"4 args (TRBL)", []float32{1, 2, 3, 4}, Edges{Top: 1, Right: 2, Bottom: 3, Left: 4}},
+		{"5+ args (uses first 4)", []float32{1, 2, 3, 4, 99}, Edges{Top: 1, Right: 2, Bottom: 3, Left: 4}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := S().Padding(tc.args...).PaddingOpt()
+			if !p.IsSet() || p.Value() != tc.want {
+				t.Errorf("Padding(%v) = %+v, want %+v", tc.args, p.Value(), tc.want)
+			}
+			m := S().Margin(tc.args...).MarginOpt()
+			if !m.IsSet() || m.Value() != tc.want {
+				t.Errorf("Margin(%v) = %+v, want %+v", tc.args, m.Value(), tc.want)
+			}
+		})
+	}
+}
+
+func TestPaddingAndMarginPerSideHelpers(t *testing.T) {
+	p := S().
+		Padding(10).
+		PaddingTop(1).
+		PaddingRight(2).
+		PaddingBottom(3).
+		PaddingLeft(4)
+	if got := p.PaddingOpt().Value(); got != (Edges{Top: 1, Right: 2, Bottom: 3, Left: 4}) {
+		t.Errorf("Padding per-side = %+v, want {1 2 3 4}", got)
+	}
+	phv := S().PaddingHorizontal(14).PaddingVertical(6)
+	if got := phv.PaddingOpt().Value(); got != (Edges{Top: 6, Right: 14, Bottom: 6, Left: 14}) {
+		t.Errorf("PaddingHorizontal/Vertical = %+v, want {6 14 6 14}", got)
+	}
+
+	m := S().
+		Margin(10).
+		MarginTop(5).
+		MarginRight(6).
+		MarginBottom(7).
+		MarginLeft(8)
+	if got := m.MarginOpt().Value(); got != (Edges{Top: 5, Right: 6, Bottom: 7, Left: 8}) {
+		t.Errorf("Margin per-side = %+v, want {5 6 7 8}", got)
+	}
+	mhv := S().MarginVertical(9).MarginHorizontal(18)
+	if got := mhv.MarginOpt().Value(); got != (Edges{Top: 9, Right: 18, Bottom: 9, Left: 18}) {
+		t.Errorf("MarginVertical/Horizontal = %+v, want {9 18 9 18}", got)
+	}
+}
+
+func TestGapAndGridGap(t *testing.T) {
+	tests := []struct {
+		name string
+		args []float32
+		want Gap
+	}{
+		{"0 args", nil, Gap{}},
+		{"1 arg", []float32{12}, Gap{Row: 12, Column: 12}},
+		{"2 args (row, col)", []float32{8, 16}, Gap{Row: 8, Column: 16}},
+		{"3+ args (uses first 2)", []float32{4, 10, 99}, Gap{Row: 4, Column: 10}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := S().Gap(tc.args...).GapOpt().Value(); got != tc.want {
+				t.Errorf("Gap(%v) = %+v, want %+v", tc.args, got, tc.want)
+			}
+			if got := S().GridGap(tc.args...).GridGapOpt().Value(); got != tc.want {
+				t.Errorf("GridGap(%v) = %+v, want %+v", tc.args, got, tc.want)
+			}
+		})
+	}
+
+	chainedGap := S().RowGap(6).ColumnGap(14)
+	if got := chainedGap.GapOpt().Value(); got != (Gap{Row: 6, Column: 14}) {
+		t.Errorf("RowGap+ColumnGap = %+v, want {6 14}", got)
+	}
+	overrideRow := S().Gap(10).RowGap(4)
+	if got := overrideRow.GapOpt().Value(); got != (Gap{Row: 4, Column: 10}) {
+		t.Errorf("Gap(10).RowGap(4) = %+v, want {4 10}", got)
+	}
+
+	chainedGridGap := S().GridRowGap(5).GridColumnGap(15)
+	if got := chainedGridGap.GridGapOpt().Value(); got != (Gap{Row: 5, Column: 15}) {
+		t.Errorf("GridRowGap+GridColumnGap = %+v, want {5 15}", got)
+	}
+	overrideGridCol := S().GridGap(10).GridColumnGap(20)
+	if got := overrideGridCol.GridGapOpt().Value(); got != (Gap{Row: 10, Column: 20}) {
+		t.Errorf("GridGap(10).GridColumnGap(20) = %+v, want {10 20}", got)
+	}
+}
+
+func TestGridHelpersAndTracks(t *testing.T) {
+	s := S().
+		GridTemplateColumns(Fr(1), Px(120), Fr(2)).
+		GridTemplateRows(Repeat(2, Px(40))...).
+		GridColumn(GridLine(2)).
+		GridRow(Span(3))
+
+	cols := s.GridTemplateColumnsOpt().Value()
+	if !slices.Equal(cols, []GridTrackSize{Fr(1), Px(120), Fr(2)}) {
+		t.Errorf("GridTemplateColumns = %+v", cols)
+	}
+	rows := s.GridTemplateRowsOpt().Value()
+	if !slices.Equal(rows, []GridTrackSize{Px(40), Px(40)}) {
+		t.Errorf("GridTemplateRows = %+v", rows)
+	}
+	if got := s.GridColumnOpt().Value(); got != (GridPlacement{Start: 2}) {
+		t.Errorf("GridColumn = %+v, want {Start: 2}", got)
+	}
+	if got := s.GridRowOpt().Value(); got != (GridPlacement{Span: 3}) {
+		t.Errorf("GridRow = %+v, want {Span: 3}", got)
+	}
+	if got := GridArea(1, 4); got != (GridPlacement{Start: 1, End: 4}) {
+		t.Errorf("GridArea(1, 4) = %+v, want {Start: 1, End: 4}", got)
+	}
+}
+
+func TestFlexShorthand(t *testing.T) {
+	tests := []struct {
+		name  string
+		style Style
+		want  FlexItem
+	}{
+		{"1 arg grow", S().Flex(1), FlexItem{Grow: 1, Shrink: 1, Basis: Auto()}},
+		{"1 arg fractional grow", S().Flex(1.5), FlexItem{Grow: 1.5, Shrink: 1, Basis: Auto()}},
+		{"2 args int shrink", S().Flex(0, 0), FlexItem{Grow: 0, Shrink: 0, Basis: Auto()}},
+		{"2 args float32 shrink", S().Flex(1, float32(0.5)), FlexItem{Grow: 1, Shrink: 0.5, Basis: Auto()}},
+		{"2 args float64 shrink", S().Flex(1, 2.5), FlexItem{Grow: 1, Shrink: 2.5, Basis: Auto()}},
+		{"2 args Dimension basis", S().Flex(1, Px(160)), FlexItem{Grow: 1, Shrink: 1, Basis: Px(160)}},
+		{"3 args grow shrink basis", S().Flex(2, 0, Px(100)), FlexItem{Grow: 2, Shrink: 0, Basis: Px(100)}},
+		{"3 args float shrink basis", S().Flex(1, 0.25, Percent(50)), FlexItem{Grow: 1, Shrink: 0.25, Basis: Percent(50)}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.style.FlexOpt()
+			if !got.IsSet() || got.Value() != tc.want {
+				t.Errorf("Flex = %+v, want %+v", got.Value(), tc.want)
+			}
+		})
+	}
+}
+
+func TestFlexShorthandPanicsOnInvalidArgs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{"too many args", func() { S().Flex(1, 1, Px(0), "extra") }},
+		{"bad shrink type", func() { S().Flex(1, "bad") }},
+		{"bad basis type", func() { S().Flex(1, 1, "bad") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		})
 	}
 }

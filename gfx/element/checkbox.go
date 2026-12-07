@@ -40,7 +40,7 @@ func choiceStyle(checked bool, radius float32) style.Style {
 		JustifyContent(style.JustifyCenter).
 		Width(style.Px(choiceSize)).
 		Height(style.Px(choiceSize)).
-		Flex(style.FlexItem{Basis: style.Auto()}).
+		Flex(0, 0).
 		Background(fill).
 		Border(style.BorderRounded(1.5, edge, radius)).
 		Cursor(style.CursorPointer).

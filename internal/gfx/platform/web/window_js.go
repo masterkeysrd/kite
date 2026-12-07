@@ -94,16 +94,7 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	})
 	canvas.Set("tabIndex", 0)
 
-	w.textarea = doc.Call("createElement", "textarea")
-	w.textarea.Set("tabIndex", -1)
-	w.textarea.Get("style").Set("cssText", `
-position: fixed;
-left: -10000px;
-top: 0;
-width: 1px;
-height: 1px;
-opacity: 0;
-`)
+	w.textarea = createIMETextArea(doc)
 	doc.Get("body").Call("appendChild", w.textarea)
 	w.cleanup = append(w.cleanup, func() {
 		w.textarea.Call("remove")
@@ -291,4 +282,28 @@ func (w *Window) Close() {
 	w.handler = contract.Handler{}
 	webgl.UnregisterCanvas(w.handle)
 	close(w.done)
+}
+
+func createIMETextArea(doc js.Value) js.Value {
+	ta := doc.Call("createElement", "textarea")
+	ta.Set("tabIndex", -1)
+	if ta.Get("setAttribute").Type() == js.TypeFunction {
+		ta.Call("setAttribute", "aria-hidden", "true")
+		ta.Call("setAttribute", "spellcheck", "false")
+		ta.Call("setAttribute", "autocomplete", "off")
+		ta.Call("setAttribute", "autocorrect", "off")
+		ta.Call("setAttribute", "autocapitalize", "off")
+		ta.Call("setAttribute", "data-gramm", "false")
+		ta.Call("setAttribute", "data-gramm_editor", "false")
+		ta.Call("setAttribute", "data-enable-grammarly", "false")
+	}
+	ta.Get("style").Set("cssText", `
+position: fixed;
+left: -10000px;
+top: 0;
+width: 1px;
+height: 1px;
+opacity: 0;
+`)
+	return ta
 }

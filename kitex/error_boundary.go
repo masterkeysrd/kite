@@ -6,9 +6,13 @@ import (
 
 // ErrorBoundaryProps configures an ErrorBoundary.
 type ErrorBoundaryProps struct {
-	Key       string
-	Fallback  func(err any, reset func()) Node
-	OnError   func(err any, stack []byte)
+	// Key identifies the boundary among its siblings during reconciliation.
+	Key string
+	// Fallback renders replacement UI in the same slot when a descendant panics; call reset to remount fresh.
+	Fallback func(err any, reset func()) Node
+	// OnError receives the recovered panic value and Go stack trace when a descendant fails.
+	OnError func(err any, stack []byte)
+	// ResetKeys automatically resets a failed boundary whenever any entry changes (deep equality in order).
 	ResetKeys []any
 }
 

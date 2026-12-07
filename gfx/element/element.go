@@ -1,6 +1,7 @@
 package element
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -196,6 +197,216 @@ func (b *elementBase[Self]) OnClick(fn func(*event.MouseEvent)) *Self {
 			fn(me)
 		}
 	})
+}
+
+// OnPress registers a zero-argument activation listener on click (including
+// keyboard Enter/Space activation on buttons) and returns *Self.
+func (b *elementBase[Self]) OnPress(fn func()) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventClick, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			if me.Button == event.ButtonLeft || me.Button == event.ButtonNone {
+				fn()
+			}
+			return
+		}
+		fn()
+	})
+}
+
+// OnMouseDown registers a typed mousedown listener and returns *Self.
+func (b *elementBase[Self]) OnMouseDown(fn func(*event.MouseEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventMouseDown, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			fn(me)
+		}
+	})
+}
+
+// OnMouseUp registers a typed mouseup listener and returns *Self.
+func (b *elementBase[Self]) OnMouseUp(fn func(*event.MouseEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventMouseUp, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			fn(me)
+		}
+	})
+}
+
+// OnMouseMove registers a typed mousemove listener and returns *Self.
+func (b *elementBase[Self]) OnMouseMove(fn func(*event.MouseEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventMouseMove, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			fn(me)
+		}
+	})
+}
+
+// OnMouseEnter registers a typed mouseenter listener and returns *Self.
+func (b *elementBase[Self]) OnMouseEnter(fn func(*event.MouseEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventMouseEnter, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			fn(me)
+		}
+	})
+}
+
+// OnMouseLeave registers a typed mouseleave listener and returns *Self.
+func (b *elementBase[Self]) OnMouseLeave(fn func(*event.MouseEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventMouseLeave, func(e event.Event) {
+		if me, ok := e.(*event.MouseEvent); ok {
+			fn(me)
+		}
+	})
+}
+
+// OnKeyDown registers a typed keydown listener and returns *Self.
+func (b *elementBase[Self]) OnKeyDown(fn func(*event.KeyEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventKeyDown, func(e event.Event) {
+		if ke, ok := e.(*event.KeyEvent); ok {
+			fn(ke)
+		}
+	})
+}
+
+// OnKeyUp registers a typed keyup listener and returns *Self.
+func (b *elementBase[Self]) OnKeyUp(fn func(*event.KeyEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventKeyUp, func(e event.Event) {
+		if ke, ok := e.(*event.KeyEvent); ok {
+			fn(ke)
+		}
+	})
+}
+
+// OnKeyPress registers a typed keypress listener and returns *Self.
+func (b *elementBase[Self]) OnKeyPress(fn func(*event.KeyEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventKeyPress, func(e event.Event) {
+		if ke, ok := e.(*event.KeyEvent); ok {
+			fn(ke)
+		}
+	})
+}
+
+// OnKey registers a keydown listener filtered by combo via [event.KeyEvent.MatchString]
+// and returns *Self.
+func (b *elementBase[Self]) OnKey(combo string, fn func(*event.KeyEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventKeyDown, func(e event.Event) {
+		if ke, ok := e.(*event.KeyEvent); ok && ke.MatchString(combo) {
+			fn(ke)
+		}
+	})
+}
+
+// OnFocus registers a typed focus listener and returns *Self.
+func (b *elementBase[Self]) OnFocus(fn func(*event.FocusEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventFocus, func(e event.Event) {
+		if fe, ok := e.(*event.FocusEvent); ok {
+			fn(fe)
+		}
+	})
+}
+
+// OnBlur registers a typed blur listener and returns *Self.
+func (b *elementBase[Self]) OnBlur(fn func(*event.FocusEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventBlur, func(e event.Event) {
+		if fe, ok := e.(*event.FocusEvent); ok {
+			fn(fe)
+		}
+	})
+}
+
+// OnWheelEvent registers a typed wheel listener and returns *Self.
+// Named OnWheelEvent to avoid colliding with [event.Scrollable]'s OnWheel method.
+func (b *elementBase[Self]) OnWheelEvent(fn func(*event.WheelEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventWheel, func(e event.Event) {
+		if we, ok := e.(*event.WheelEvent); ok {
+			fn(we)
+		}
+	})
+}
+
+// OnSelectionChange registers a typed selectionchange listener and returns *Self.
+func (b *elementBase[Self]) OnSelectionChange(fn func(*event.SelectionChangeEvent)) *Self {
+	if fn == nil {
+		return b.self
+	}
+	return b.OnEvent(event.EventSelectionChange, func(e event.Event) {
+		if se, ok := e.(*event.SelectionChangeEvent); ok {
+			fn(se)
+		}
+	})
+}
+
+// SetText replaces the element's children with a single text node containing text,
+// updating an existing sole text child in place when possible, and returns *Self.
+func (b *elementBase[Self]) SetText(text string) *Self {
+	if first := b.FirstChild(); first != nil && first == b.LastChild() {
+		if tn, ok := first.(dom.TextNode); ok {
+			tn.SetData(text)
+			return b.self
+		}
+	}
+
+	for c := b.FirstChild(); c != nil; c = b.FirstChild() {
+		b.RemoveChild(c)
+	}
+
+	doc := b.OwnerDocument()
+	if doc == nil {
+		doc = orphanDocument
+	}
+	b.AppendChild(NewTextNode(doc, text))
+	return b.self
+}
+
+// SetTextf formats text with [fmt.Sprintf] and passes the result to [SetText].
+func (b *elementBase[Self]) SetTextf(format string, args ...any) *Self {
+	return b.SetText(fmt.Sprintf(format, args...))
+}
+
+// Ref stores a pointer to the concrete element into dst (if non-nil) and returns *Self.
+func (b *elementBase[Self]) Ref(dst **Self) *Self {
+	if dst != nil {
+		*dst = b.self
+	}
+	return b.self
 }
 
 func (b *elementBase[Self]) initBase(
