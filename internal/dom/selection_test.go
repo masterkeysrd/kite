@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	coredom "github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 )
 
 func TestRange_String(t *testing.T) {
@@ -280,5 +282,76 @@ func BenchmarkRange_String_UAContent(b *testing.B) {
 
 	for b.Loop() {
 		_ = r.String()
+	}
+}
+
+type stubHitTestView struct {
+	coredom.View
+	hit func(x, y float32) (coredom.Node, int)
+}
+
+func (v *stubHitTestView) NodeAtPoint(x, y float32) (coredom.Node, int) {
+	return v.hit(x, y)
+}
+
+func TestSelectionDrag_ClampsStaleOffsetsAndDetachedAnchor(t *testing.T) {
+	doc := NewDocument()
+	div := doc.CreateElement("div", nil)
+	doc.AppendChild(div)
+
+	longText := strings.Repeat("a", 63)
+	txt := doc.CreateTextNode(longText, nil)
+	div.AppendChild(txt)
+
+	var hitNode coredom.Node = txt
+	var hitOffset = 63
+	doc.defaultView = &stubHitTestView{
+		hit: func(x, y float32) (coredom.Node, int) {
+			return hitNode, hitOffset
+		},
+	}
+
+	// Start drag at offset 63.
+	down := event.NewMouseEvent(event.EventMouseDown, geom.Point{X: 10, Y: 10}, event.ButtonLeft, 0)
+	doc.handleMouseDown(down)
+
+	// Shrink text node in-place to 33 runes while drag is active (simulating a
+	// reactive re-render mutating status text during pointer drag).
+	txt.SetData(strings.Repeat("b", 33))
+	hitOffset = 40 // also stale relative to the new 33-rune length
+
+	move := event.NewMouseEvent(event.EventMouseMove, geom.Point{X: 20, Y: 10}, event.ButtonLeft, 0)
+	doc.handleMouseMove(move)
+
+	if doc.selection.RangeCount() != 1 {
+		t.Fatalf("RangeCount = %d, want 1", doc.selection.RangeCount())
+	}
+	rng := doc.selection.GetRangeAt(0)
+	if rng.StartOffset() != 33 || rng.EndOffset() != 33 {
+		t.Fatalf("clamped offsets = (%d, %d), want (33, 33)", rng.StartOffset(), rng.EndOffset())
+	}
+
+	// Dragging backward after shrink should clamp anchor cleanly and select [10, 33].
+	hitOffset = 10
+	doc.handleMouseMove(move)
+	if rng.StartOffset() != 10 || rng.EndOffset() != 33 {
+		t.Fatalf("backward drag offsets = (%d, %d), want (10, 33)", rng.StartOffset(), rng.EndOffset())
+	}
+
+	// Disconnecting the anchor node mid-drag must finish drag gracefully without panicking.
+	div.RemoveChild(txt)
+	doc.handleMouseMove(move)
+	if doc.selectionDragging {
+		t.Fatal("expected selectionDragging to clear when anchorNode is detached")
+	}
+
+	// Stale offset on mouse down must clamp instead of panicking.
+	txt2 := doc.CreateTextNode("short", nil)
+	div.AppendChild(txt2)
+	hitNode = txt2
+	hitOffset = 99
+	doc.handleMouseDown(down)
+	if got := doc.selection.GetRangeAt(0).StartOffset(); got != 5 {
+		t.Fatalf("clamped mouseDown offset = %d, want 5", got)
 	}
 }

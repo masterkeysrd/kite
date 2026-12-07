@@ -339,6 +339,20 @@ func (d *Document) finishSelectionDrag() {
 	}
 }
 
+func clampRangeOffset(n dom.Node, offset int) int {
+	if offset < 0 {
+		return 0
+	}
+	if t, ok := n.(dom.TextNode); ok {
+		return min(offset, utf8.RuneCountInString(t.Data()))
+	}
+	count := 0
+	for range LayoutChildren(n) {
+		count++
+	}
+	return min(offset, count)
+}
+
 func (d *Document) handleMouseDown(ev event.Event) {
 	if ev.DefaultPrevented() {
 		d.selectionDragging = false
@@ -364,11 +378,12 @@ func (d *Document) handleMouseDown(ev event.Event) {
 	}
 
 	node, runeOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
-	if node == nil {
+	if node == nil || node.OwnerDocument() != d || !node.IsConnected() {
 		d.selectionDragging = false
 		d.selection.RemoveAllRanges()
 		return
 	}
+	runeOffset = clampRangeOffset(node, runeOffset)
 
 	d.anchorNode = node
 	d.anchorOffset = runeOffset
@@ -397,6 +412,11 @@ func (d *Document) handleMouseMove(ev event.Event) {
 		return
 	}
 
+	if d.anchorNode == nil || d.anchorNode.OwnerDocument() != d || !d.anchorNode.IsConnected() {
+		d.finishSelectionDrag()
+		return
+	}
+
 	hitTest, ok := d.defaultView.(interface {
 		NodeAtPoint(x, y float32) (dom.Node, int)
 	})
@@ -405,9 +425,12 @@ func (d *Document) handleMouseMove(ev event.Event) {
 	}
 
 	currNode, currRuneOffset := hitTest.NodeAtPoint(mev.Screen.X, mev.Screen.Y)
-	if currNode == nil {
+	if currNode == nil || currNode.OwnerDocument() != d || !currNode.IsConnected() {
 		return
 	}
+
+	d.anchorOffset = clampRangeOffset(d.anchorNode, d.anchorOffset)
+	currRuneOffset = clampRangeOffset(currNode, currRuneOffset)
 
 	// Update the selection range.
 	if d.selection.RangeCount() > 0 {
