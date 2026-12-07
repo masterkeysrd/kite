@@ -8,7 +8,7 @@ Kite currently requires Go **1.26.1** or newer; [go.mod](go.mod) is authoritativ
 - `internal/render` bridges logical nodes to render objects. `internal/layout` calculates fragment geometry; `internal/paint` draws those fragments to a surface.
 - `engine` coordinates frame phases, input, and scheduling. Keep optional higher-level APIs such as reactive components and state stores in `extras/*`, not in the engine.
 
-Read the [architecture guide](docs/architecture.md) for the pipeline and [AGENTS.md](AGENTS.md) for package conventions and the concern-to-file map. AI coding tools can also use [.agents/](.agents/) and [WORKSPACE.md](WORKSPACE.md).
+Read the [architecture guide](./docs/architecture) for the pipeline and [AGENTS.md](AGENTS.md) for package conventions and the concern-to-file map. AI coding tools can also use [.agents/](.agents/) and [WORKSPACE.md](WORKSPACE.md).
 
 ## Before opening a pull request
 

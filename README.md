@@ -162,7 +162,7 @@ func main() {
 | Concern | Packages |
 | --- | --- |
 | Application lifecycle and terminal I/O | `term` creates and configures the app; [`internal/term/engine`](internal/term/engine/) runs frames and schedules work; [`term/backend`](term/backend/) supplies input and receives frames; [`term`](term/) exposes host services such as the cursor and clipboard. |
-| UI and interaction | [`core/dom`](core/dom/) defines the tree; [`term/element`](term/element/) supplies widgets, including [clickable labels for form controls](docs/term/elements.md#label-a-control); [`term/style`](term/style/) describes appearance and layout; [`core/event`](core/event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
+| UI and interaction | [`core/dom`](core/dom/) defines the tree; [`term/element`](term/element/) supplies widgets, including [clickable labels for form controls](docs/term/elements.md#label); [`term/style`](term/style/) describes appearance and layout; [`core/event`](core/event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
 | Supporting tools | [`core/animation`](core/animation/) interpolates properties; [`core/promise`](core/promise/) represents async results; [`core/log`](core/log/) supports TUI-safe logging; [`term/termtest`](term/termtest/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
 **Internal pipeline packages** are implementation details, not application imports. Public geometry uses the float32 logical types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; cell buffers use integer `geom.CellPoint`, `geom.CellSize`, and `geom.CellRect`. Layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. `internal/engine/frameloop` schedules tasks and animations independently of rendering. Layout-driven ports use `internal/engine.LayoutPipeline` and a port-specific presenter; delegated ports supply their own frame runner. DevTools accepts an `inspector.Target`, including the TUI engine. Each layout frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta using an injected shaper and metrics. Render objects cache a port-independent `layout.Style`, and caret and byte-offset hit tests use shaped fragment geometry. `internal/term` projects resolved styles into layout values and supplies terminal cell metrics and cached Unicode grapheme shaping, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
@@ -355,13 +355,13 @@ Run the native desktop harness with `examples/bench/` or see **[docs/tooling/per
 ## 📖 Documentation & Guides
 
 - [Interactive Docs Site](https://masterkeysrd.github.io/kite/) · [Learn Kite: Quick Start & Task Manager Tutorial](https://masterkeysrd.github.io/kite/learn/)
-- Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · [Clipboard](docs/ecosystem/clipboard.md) · [WebAssembly](docs/ecosystem/wasm.md)
+- Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · Platform guides: [Clipboard](docs/platforms/clipboard.md) · [Open](docs/platforms/open.md) · [WebAssembly](docs/platforms/wasm.md)
 
 - [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
 - [Elements](docs/term/elements.md) · [Styling](docs/term/styling.md) · [Layout](docs/core/layout.md)
 - [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/term/trail.md)
 - [Testing](docs/term/testing.md) · [DevTools](docs/tooling/devtools.md) · [Performance](docs/tooling/performance.md) · [Examples](docs/examples/index.md)
-- [Architecture deep dive](./docs/architecture.md)
+- [Architecture deep dive](docs/architecture/index.md)
 
 ## 🤝 Contributing
 
