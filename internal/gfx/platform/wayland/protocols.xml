@@ -1,0 +1,502 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocols>
+  <protocol name="wayland">
+    <interface name="wl_display" version="1">
+      <request name="sync">
+        <arg name="callback" type="new_id" interface="wl_callback"/>
+      </request>
+      <request name="get_registry">
+        <arg name="registry" type="new_id" interface="wl_registry"/>
+      </request>
+      <event name="error">
+        <arg name="object_id" type="object"/>
+        <arg name="code" type="uint"/>
+        <arg name="message" type="string"/>
+      </event>
+      <event name="delete_id">
+        <arg name="id" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="wl_registry" version="1">
+      <request name="bind">
+        <arg name="name" type="uint"/>
+        <arg name="id" type="new_id"/>
+      </request>
+      <event name="global">
+        <arg name="name" type="uint"/>
+        <arg name="interface" type="string"/>
+        <arg name="version" type="uint"/>
+      </event>
+      <event name="global_remove">
+        <arg name="name" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="wl_callback" version="1">
+      <event name="done">
+        <arg name="callback_data" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="wl_compositor" version="6">
+      <request name="create_surface">
+        <arg name="id" type="new_id" interface="wl_surface"/>
+      </request>
+      <request name="create_region">
+        <arg name="id" type="new_id" interface="wl_region"/>
+      </request>
+    </interface>
+
+    <interface name="wl_shm" version="1">
+      <request name="create_pool">
+        <arg name="id" type="new_id" interface="wl_shm_pool"/>
+        <arg name="fd" type="fd"/>
+        <arg name="size" type="int"/>
+      </request>
+      <event name="format">
+        <arg name="format" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="wl_shm_pool" version="1">
+      <request name="create_buffer">
+        <arg name="id" type="new_id" interface="wl_buffer"/>
+        <arg name="offset" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+        <arg name="stride" type="int"/>
+        <arg name="format" type="uint"/>
+      </request>
+      <request name="destroy" type="destructor"/>
+      <request name="resize">
+        <arg name="size" type="int"/>
+      </request>
+    </interface>
+
+    <interface name="wl_buffer" version="1">
+      <request name="destroy" type="destructor"/>
+      <event name="release"/>
+    </interface>
+
+    <interface name="wl_subcompositor" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_subsurface">
+        <arg name="id" type="new_id" interface="wl_subsurface"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+        <arg name="parent" type="object" interface="wl_surface"/>
+      </request>
+    </interface>
+
+    <interface name="wl_subsurface" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="set_position">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+      </request>
+      <request name="place_above">
+        <arg name="sibling" type="object" interface="wl_surface"/>
+      </request>
+      <request name="place_below">
+        <arg name="sibling" type="object" interface="wl_surface"/>
+      </request>
+      <request name="set_sync"/>
+      <request name="set_desync"/>
+    </interface>
+
+    <interface name="wl_surface" version="6">
+      <request name="destroy" type="destructor"/>
+      <request name="attach">
+        <arg name="buffer" type="object" interface="wl_buffer" allow-null="true"/>
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+      </request>
+      <request name="damage">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="frame">
+        <arg name="callback" type="new_id" interface="wl_callback"/>
+      </request>
+      <request name="set_opaque_region">
+        <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+      </request>
+      <request name="set_input_region">
+        <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+      </request>
+      <request name="commit"/>
+      <request name="set_buffer_transform" since="2">
+        <arg name="transform" type="int"/>
+      </request>
+      <request name="set_buffer_scale" since="3">
+        <arg name="scale" type="int"/>
+      </request>
+      <request name="damage_buffer" since="4">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="offset" since="5">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+      </request>
+      <event name="enter">
+        <arg name="output" type="object" interface="wl_output"/>
+      </event>
+      <event name="leave">
+        <arg name="output" type="object" interface="wl_output"/>
+      </event>
+      <event name="preferred_buffer_scale" since="6">
+        <arg name="factor" type="int"/>
+      </event>
+      <event name="preferred_buffer_transform" since="6">
+        <arg name="transform" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="wl_seat" version="7">
+      <request name="get_pointer">
+        <arg name="id" type="new_id" interface="wl_pointer"/>
+      </request>
+      <request name="get_keyboard">
+        <arg name="id" type="new_id" interface="wl_keyboard"/>
+      </request>
+      <request name="get_touch">
+        <arg name="id" type="new_id" interface="wl_touch"/>
+      </request>
+      <request name="release" type="destructor" since="5"/>
+      <event name="capabilities">
+        <arg name="capabilities" type="uint"/>
+      </event>
+      <event name="name" since="2">
+        <arg name="name" type="string"/>
+      </event>
+    </interface>
+
+    <interface name="wl_pointer" version="7">
+      <request name="set_cursor">
+        <arg name="serial" type="uint"/>
+        <arg name="surface" type="object" interface="wl_surface" allow-null="true"/>
+        <arg name="hotspot_x" type="int"/>
+        <arg name="hotspot_y" type="int"/>
+      </request>
+      <request name="release" type="destructor" since="3"/>
+      <event name="enter">
+        <arg name="serial" type="uint"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+        <arg name="surface_x" type="fixed"/>
+        <arg name="surface_y" type="fixed"/>
+      </event>
+      <event name="leave">
+        <arg name="serial" type="uint"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </event>
+      <event name="motion">
+        <arg name="time" type="uint"/>
+        <arg name="surface_x" type="fixed"/>
+        <arg name="surface_y" type="fixed"/>
+      </event>
+      <event name="button">
+        <arg name="serial" type="uint"/>
+        <arg name="time" type="uint"/>
+        <arg name="button" type="uint"/>
+        <arg name="state" type="uint"/>
+      </event>
+      <event name="axis">
+        <arg name="time" type="uint"/>
+        <arg name="axis" type="uint"/>
+        <arg name="value" type="fixed"/>
+      </event>
+      <event name="frame" since="5"/>
+      <event name="axis_source" since="5">
+        <arg name="axis_source" type="uint"/>
+      </event>
+      <event name="axis_stop" since="5">
+        <arg name="time" type="uint"/>
+        <arg name="axis" type="uint"/>
+      </event>
+      <event name="axis_discrete" since="5">
+        <arg name="axis" type="uint"/>
+        <arg name="discrete" type="int"/>
+      </event>
+    </interface>
+
+    <interface name="wl_keyboard" version="7">
+      <request name="release" type="destructor" since="3"/>
+      <event name="keymap">
+        <arg name="format" type="uint"/>
+        <arg name="fd" type="fd"/>
+        <arg name="size" type="uint"/>
+      </event>
+      <event name="enter">
+        <arg name="serial" type="uint"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+        <arg name="keys" type="array"/>
+      </event>
+      <event name="leave">
+        <arg name="serial" type="uint"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </event>
+      <event name="key">
+        <arg name="serial" type="uint"/>
+        <arg name="time" type="uint"/>
+        <arg name="key" type="uint"/>
+        <arg name="state" type="uint"/>
+      </event>
+      <event name="modifiers">
+        <arg name="serial" type="uint"/>
+        <arg name="mods_depressed" type="uint"/>
+        <arg name="mods_latched" type="uint"/>
+        <arg name="mods_locked" type="uint"/>
+        <arg name="group" type="uint"/>
+      </event>
+      <event name="repeat_info" since="4">
+        <arg name="rate" type="int"/>
+        <arg name="delay" type="int"/>
+      </event>
+    </interface>
+
+    <interface name="wl_output" version="4">
+      <request name="release" type="destructor" since="3"/>
+      <event name="geometry">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="physical_width" type="int"/>
+        <arg name="physical_height" type="int"/>
+        <arg name="subpixel" type="int"/>
+        <arg name="make" type="string"/>
+        <arg name="model" type="string"/>
+        <arg name="transform" type="int"/>
+      </event>
+      <event name="mode">
+        <arg name="flags" type="uint"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+        <arg name="refresh" type="int"/>
+      </event>
+      <event name="done" since="2"/>
+      <event name="scale" since="2">
+        <arg name="factor" type="int"/>
+      </event>
+      <event name="name" since="4">
+        <arg name="name" type="string"/>
+      </event>
+      <event name="description" since="4">
+        <arg name="description" type="string"/>
+      </event>
+    </interface>
+  </protocol>
+
+  <protocol name="xdg_shell">
+    <interface name="xdg_wm_base" version="2">
+      <request name="destroy" type="destructor"/>
+      <request name="create_positioner">
+        <arg name="id" type="new_id" interface="xdg_positioner"/>
+      </request>
+      <request name="get_xdg_surface">
+        <arg name="id" type="new_id" interface="xdg_surface"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+      <request name="pong">
+        <arg name="serial" type="uint"/>
+      </request>
+      <event name="ping">
+        <arg name="serial" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="xdg_surface" version="2">
+      <request name="destroy" type="destructor"/>
+      <request name="get_toplevel">
+        <arg name="id" type="new_id" interface="xdg_toplevel"/>
+      </request>
+      <request name="get_popup">
+        <arg name="id" type="new_id" interface="xdg_popup"/>
+        <arg name="parent" type="object" allow-null="true"/>
+        <arg name="positioner" type="object" interface="xdg_positioner"/>
+      </request>
+      <request name="set_window_geometry">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="ack_configure">
+        <arg name="serial" type="uint"/>
+      </request>
+      <event name="configure">
+        <arg name="serial" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="xdg_toplevel" version="2">
+      <request name="destroy" type="destructor"/>
+      <request name="set_parent">
+        <arg name="parent" type="object" interface="xdg_toplevel" allow-null="true"/>
+      </request>
+      <request name="set_title">
+        <arg name="title" type="string"/>
+      </request>
+      <request name="set_app_id">
+        <arg name="app_id" type="string"/>
+      </request>
+      <request name="show_window_menu">
+        <arg name="seat" type="object" interface="wl_seat"/>
+        <arg name="serial" type="uint"/>
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+      </request>
+      <request name="move">
+        <arg name="seat" type="object" interface="wl_seat"/>
+        <arg name="serial" type="uint"/>
+      </request>
+      <request name="resize">
+        <arg name="seat" type="object" interface="wl_seat"/>
+        <arg name="serial" type="uint"/>
+        <arg name="edges" type="uint"/>
+      </request>
+      <request name="set_max_size">
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="set_min_size">
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="set_maximized"/>
+      <request name="unset_maximized"/>
+      <request name="set_fullscreen">
+        <arg name="output" type="object" interface="wl_output" allow-null="true"/>
+      </request>
+      <request name="unset_fullscreen"/>
+      <request name="set_minimized"/>
+      <event name="configure">
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+        <arg name="states" type="array"/>
+      </event>
+      <event name="close"/>
+    </interface>
+  </protocol>
+
+  <protocol name="xdg_decoration_unstable_v1">
+    <interface name="zxdg_decoration_manager_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_toplevel_decoration">
+        <arg name="id" type="new_id" interface="zxdg_toplevel_decoration_v1"/>
+        <arg name="toplevel" type="object" interface="xdg_toplevel"/>
+      </request>
+    </interface>
+
+    <interface name="zxdg_toplevel_decoration_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="set_mode">
+        <arg name="mode" type="uint"/>
+      </request>
+      <request name="unset_mode"/>
+      <event name="configure">
+        <arg name="mode" type="uint"/>
+      </event>
+    </interface>
+  </protocol>
+
+  <protocol name="fractional_scale_v1">
+    <interface name="wp_fractional_scale_manager_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_fractional_scale">
+        <arg name="id" type="new_id" interface="wp_fractional_scale_v1"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+    </interface>
+
+    <interface name="wp_fractional_scale_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <event name="preferred_scale">
+        <arg name="scale" type="uint"/>
+      </event>
+    </interface>
+  </protocol>
+
+  <protocol name="viewporter">
+    <interface name="wp_viewporter" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_viewport">
+        <arg name="id" type="new_id" interface="wp_viewport"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+    </interface>
+
+    <interface name="wp_viewport" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="set_source">
+        <arg name="x" type="fixed"/>
+        <arg name="y" type="fixed"/>
+        <arg name="width" type="fixed"/>
+        <arg name="height" type="fixed"/>
+      </request>
+      <request name="set_destination">
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+    </interface>
+  </protocol>
+
+  <protocol name="text_input_unstable_v3">
+    <interface name="zwp_text_input_manager_v3" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_text_input">
+        <arg name="id" type="new_id" interface="zwp_text_input_v3"/>
+        <arg name="seat" type="object" interface="wl_seat"/>
+      </request>
+    </interface>
+
+    <interface name="zwp_text_input_v3" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="enable"/>
+      <request name="disable"/>
+      <request name="set_surrounding_text">
+        <arg name="text" type="string"/>
+        <arg name="cursor" type="int"/>
+        <arg name="anchor" type="int"/>
+      </request>
+      <request name="set_text_change_cause">
+        <arg name="cause" type="uint"/>
+      </request>
+      <request name="set_content_type">
+        <arg name="hint" type="uint"/>
+        <arg name="purpose" type="uint"/>
+      </request>
+      <request name="set_cursor_rectangle">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="commit"/>
+      <event name="enter">
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </event>
+      <event name="leave">
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </event>
+      <event name="preedit_string">
+        <arg name="text" type="string" allow-null="true"/>
+        <arg name="cursor_begin" type="int"/>
+        <arg name="cursor_end" type="int"/>
+      </event>
+      <event name="commit_string">
+        <arg name="text" type="string" allow-null="true"/>
+      </event>
+      <event name="delete_surrounding_text">
+        <arg name="before_length" type="uint"/>
+        <arg name="after_length" type="uint"/>
+      </event>
+      <event name="done">
+        <arg name="serial" type="uint"/>
+      </event>
+    </interface>
+  </protocol>
+</protocols>
