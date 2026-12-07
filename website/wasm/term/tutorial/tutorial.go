@@ -446,14 +446,6 @@ var LearnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 		badgeStyle = demo.Default.StatusWarn
 	}
 
-	listNode := term.Box.Style(
-		demo.Default.MutedText,
-		kitex.Text("Loading tasks..."),
-	)
-	if len(query.Data) > 0 {
-		listNode = LearnTaskRows(query.Data, "All", func(int) {})
-	}
-
 	return LearnShell(
 		badge,
 		badgeStyle,
@@ -466,7 +458,17 @@ var LearnAsyncBoard = kitex.FC("LearnAsyncBoard", func(_ kitex.NoProps) kitex.No
 				},
 			}, kitex.Text("Refresh")),
 		),
-		listNode,
+		kitex.IfElseFn(len(query.Data) > 0,
+			func() kitex.Node {
+				return LearnTaskRows(query.Data, "All", func(int) {})
+			},
+			func() kitex.Node {
+				return term.Box.Style(
+					demo.Default.MutedText,
+					kitex.Text("Loading tasks..."),
+				)
+			},
+		),
 	)
 })
 

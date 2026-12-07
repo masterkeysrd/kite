@@ -45,9 +45,13 @@ for (const { id, name } of demos) {
 }
 const described = new Set(demos.map(({ name }) => name))
 for (const name of registered.keys()) {
-  if (!described.has(name)) {
-    throw new Error(`GFX demo "${name}" is registered but has no entry in gfx-lessons.json or gfx-examples.json.`)
+  if (described.has(name)) continue
+  if (name.startsWith('doc-') || name.startsWith('learn-')) {
+    demos.push({ id: name, name, title: name, intro: name })
+    described.add(name)
+    continue
   }
+  throw new Error(`GFX demo "${name}" is registered but has no entry in gfx-lessons.json or gfx-examples.json.`)
 }
 
 const template = readFileSync(join(root, 'scripts/gfx-demo.html'), 'utf8')

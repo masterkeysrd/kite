@@ -36,6 +36,22 @@ func init() {
 	})
 }
 
+var hookStyles = struct {
+	Column      style.Style
+	Row         style.Style
+	Input       style.Style
+	EditorInput style.Style
+	Primary     style.Style
+	Muted       style.Style
+}{
+	Column:      demo.Default.Column(),
+	Row:         demo.Default.ButtonRow,
+	Input:       demo.Default.Input,
+	EditorInput: demo.Default.Input.Width(style.Cells(22)),
+	Primary:     demo.Default.PrimaryButton,
+	Muted:       demo.Default.MutedText,
+}
+
 //snippet:start doc-kitex-usekey
 type EditorProps struct {
 	Save func(string)
@@ -44,38 +60,38 @@ type EditorProps struct {
 
 var Editor = kitex.FC("Editor", func(p EditorProps) kitex.Node {
 	draft, setDraft := kitex.UseState("")
-	term.UseKey("ctrl+s", func() { p.Save(draft()) }, p.Save)
+
+	handleSave := func() { p.Save(draft()) }
+
+	term.UseKey("ctrl+s", handleSave, p.Save)
 	term.UseKey("q", p.Quit, p.Quit)
 
-	return term.Box.Style(
-		demo.Default.ButtonRow,
+	return term.Box.Style(hookStyles.Row,
 		term.Input(term.InputProps{
 			Value:         draft(),
 			Placeholder:   "Type here...",
 			OnValueChange: setDraft,
-			Style:         demo.Default.Input.Width(style.Cells(22)),
+			Style:         hookStyles.EditorInput,
 		}),
 		term.Button(term.ButtonProps{
-			Style:   demo.Default.PrimaryButton,
-			OnPress: func() { p.Save(draft()) },
+			Style:   hookStyles.Primary,
+			OnPress: handleSave,
 		}, kitex.Text("Save")),
 	)
 })
 
 var UseKeyDemo = kitex.FC("UseKeyDemo", func(kitex.NoProps) kitex.Node {
 	status, setStatus := kitex.UseState("Ready")
-	layout := demo.Default.Container.
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Gap(1, 0)
 
-	return term.Box.Style(
-		layout,
+	handleSave := func(text string) { setStatus("Saved: " + text) }
+	handleQuit := func() { setStatus("Quit") }
+
+	return term.Box.Style(hookStyles.Column,
 		Editor.Props(EditorProps{
-			Save: func(text string) { setStatus("Saved: " + text) },
-			Quit: func() { setStatus("Quit") },
+			Save: handleSave,
+			Quit: handleQuit,
 		}),
-		term.Box.Style(demo.Default.MutedText, kitex.Text(status())),
+		term.Box.Style(hookStyles.Muted, kitex.Text(status())),
 	)
 })
 
@@ -85,18 +101,19 @@ var UseKeyDemo = kitex.FC("UseKeyDemo", func(kitex.NoProps) kitex.Node {
 var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 	inputRef := kitex.UseRef[*element.InputElement](nil)
 
-	return term.Box.Style(
-		demo.Default.Column(),
+	handleFocus := func() {
+		if inputRef.Current != nil {
+			inputRef.Current.Focus()
+		}
+	}
+
+	return term.Box.Style(hookStyles.Column,
 		term.Input(term.InputProps{
 			Ref:         inputRef,
 			Placeholder: "Search tasks",
-			Style:       demo.Default.Input,
+			Style:       hookStyles.Input,
 		}),
-		ActionButton("Focus input", func() {
-			if inputRef.Current != nil {
-				inputRef.Current.Focus()
-			}
-		}),
+		ActionButton("Focus input", handleFocus),
 	)
 })
 
@@ -106,15 +123,16 @@ var RefFocusDemo = kitex.FC("RefFocusDemo", func(kitex.NoProps) kitex.Node {
 var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 	count, setCount := kitex.UseState(0)
 
-	return term.Box.Style(
-		demo.Default.Column(),
+	handleIncrement := func() {
+		setCount.Update(func(n int) int { return n + 1 })
+	}
+	handleReset := func() { setCount(0) }
+
+	return term.Box.Style(hookStyles.Column,
 		kitex.Textf("Count: %d", count()),
-		term.Box.Style(
-			demo.Default.ButtonRow,
-			ActionButton("Increment", func() {
-				setCount.Update(func(n int) int { return n + 1 })
-			}),
-			ActionButton("Reset", func() { setCount(0) }),
+		term.Box.Style(hookStyles.Row,
+			ActionButton("Increment", handleIncrement),
+			ActionButton("Reset", handleReset),
 		),
 	)
 })
@@ -136,8 +154,7 @@ var ThemeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
 		name = "Dark"
 	}
 
-	return term.Box.Style(
-		demo.Default.Column(),
+	return term.Box.Style(hookStyles.Column,
 		kitex.Text("Theme: "+name),
 		ActionButton("Change theme", t.Toggle),
 	)
@@ -145,6 +162,7 @@ var ThemeChoice = kitex.FC("ThemeChoice", func(kitex.NoProps) kitex.Node {
 
 var ContextDemo = kitex.FC("ContextDemo", func(kitex.NoProps) kitex.Node {
 	dark, setDark := kitex.UseState(false)
+
 	toggle := kitex.UseCallback(func() {
 		setDark.Update(func(old bool) bool { return !old })
 	})

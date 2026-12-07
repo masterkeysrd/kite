@@ -1,3 +1,5 @@
+import { cpSync, existsSync, rmSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import preact from '@astrojs/preact'
@@ -7,6 +9,14 @@ import { kiteExamples } from './scripts/snippets.mjs'
 const site = process.env.DOCS_SITE || 'https://masterkeysrd.github.io'
 const base = process.env.DOCS_BASE !== undefined ? process.env.DOCS_BASE || '/' : '/kite/'
 const roots = ['../docs/', './src/content/docs/'].map(path => new URL(path, import.meta.url).href)
+const docsAssetsSrc = fileURLToPath(new URL('../docs/assets', import.meta.url))
+const docsAssetsDst = fileURLToPath(new URL('./public/docs-assets', import.meta.url))
+const docsAssetsURL = new URL('../docs/assets/', import.meta.url).href
+
+if (existsSync(docsAssetsSrc)) {
+  rmSync(docsAssetsDst, { recursive: true, force: true })
+  cpSync(docsAssetsSrc, docsAssetsDst, { recursive: true })
+}
 
 function guideLinks({ fileURL }) {
   if (!fileURL?.href.startsWith(roots[0])) return
@@ -19,6 +29,13 @@ function guideLinks({ fileURL }) {
       if (!root) return
       const slug = target.pathname.slice(new URL(root).pathname.length).replace(/\.mdx?$/, '').replace(/(?:^|\/)index$/, '')
       return { ...node, url: `${base.replace(/\/$/, '')}/${slug}${slug ? '/' : ''}${target.search}${target.hash}` }
+    },
+    image(node) {
+      if (!/^(?![a-z]+:|\/)/i.test(node.url)) return
+      const target = new URL(node.url, fileURL)
+      if (!target.href.startsWith(docsAssetsURL)) return
+      const rel = target.pathname.slice(new URL(docsAssetsURL).pathname.length)
+      return { ...node, url: `${base.replace(/\/$/, '')}/docs-assets/${rel}` }
     },
   }
 }
@@ -79,45 +96,52 @@ export default defineConfig({
           ['Quick Start', ''],
           ['Tutorial: Task Manager', 'tutorial-task-manager'],
         ]),
-        section('Platforms', 'platforms', [['Choose a platform', '']]),
         section('Get Started', 'getting-started', [
           ['Terminal quickstart', 'quickstart'],
           ['GFX quickstart', 'gfx'],
           ['Thinking in Kite', 'concepts'],
         ]),
         section('Core', 'core', [
+          ['Layout', 'layout'],
+          ['Events & Focus', 'events-and-focus'],
+          ['Animation', 'animation'],
+        ]),
+        section('Platforms', 'platforms', [
+          ['Choose a platform', ''],
+          ['Clipboard', 'clipboard'],
+          ['Open URLs & files', 'open'],
+          ['WebAssembly', 'wasm'],
+        ]),
+        section('Terminal', 'term', [
           ['Elements', 'elements'],
           ['Styling', 'styling'],
-          ['Layout', 'layout'],
-          ['Events and focus', 'events-and-focus'],
-          ['Animation', 'animation'],
-          ['Backends and terminal', 'backends-and-terminal'],
+          ['Hooks', 'hooks'],
+          ['Backends & Terminal', 'backends-and-terminal'],
+          ['Testing', 'testing'],
+          ['Inline CLI (Trail)', 'trail'],
         ]),
         section('GFX', 'gfx', [
-          ['Widgets', 'widgets'],
+          ['Elements', 'elements'],
           ['Styling and units', 'styling'],
+          ['Hooks', 'hooks'],
           ['Windows, fonts, and services', 'services'],
           ['Testing', 'testing'],
         ]),
         section('Kitex', 'kitex', [
           ['Components', 'components'],
           ['Hooks', 'hooks'],
-          ['Ecosystem overview', 'ecosystem'],
         ]),
         section('Ecosystem', 'ecosystem', [
+          ['Overview', ''],
           ['Kites', 'kites'],
           ['Wind', 'wind'],
           ['Flight', 'flight'],
           ['Form', 'form'],
           ['Stage', 'stage'],
-          ['Clipboard', 'clipboard'],
-          ['WebAssembly', 'wasm'],
         ]),
-        section('Inline CLI', 'inline-cli', [['Trail', 'trail']]),
         {
           label: 'Tooling',
           items: [
-            { label: 'Testing', slug: 'tooling/testing' },
             { label: 'DevTools', slug: 'tooling/devtools' },
             { label: 'Performance', slug: 'tooling/performance' },
           ],
@@ -141,7 +165,12 @@ export default defineConfig({
             },
           ],
         },
-        { label: 'Architecture', items: [{ label: 'Pipeline overview', slug: 'architecture' }] },
+        section('Architecture', 'architecture', [
+          ['Overview & Pipeline', ''],
+          ['DOM, Style & Events', 'dom-style-events'],
+          ['Layout Engine (LayoutNG)', 'layout'],
+          ['Reactive Layer & Tooling', 'kitex-and-tooling'],
+        ]),
       ],
     }),
   ],

@@ -37,127 +37,229 @@ func init() {
 	})
 }
 
+var gridStyles = struct {
+	Container style.Style
+	Columns   style.Style
+	Details   style.Style
+	Waiting   style.Style
+}{
+	Container: demo.Default.Container,
+	Columns: style.S().
+		Display(style.DisplayGrid).
+		GridTemplateColumns(style.Cells(18), style.Fr(2), style.Fr(1)).
+		GridColumnGap(1),
+	Details: style.S().GridColumn(style.GridLine(2)),
+	Waiting: style.S().GridColumn(style.Span(2)),
+}
+
+var tableStyles = struct {
+	Container style.Style
+	Cell      style.Style
+}{
+	Container: demo.Default.Container,
+	Cell: style.S().
+		Border(style.SingleBorder().Color(demo.Default.Colors.Border)).
+		Background(demo.Default.Colors.CardBg).
+		Foreground(demo.Default.Colors.Text).
+		Padding(0, 1),
+}
+
+var scrollStyles = struct {
+	Column   style.Style
+	PaneBase style.Style
+	Row      style.Style
+	Primary  style.Style
+	Button   style.Style
+}{
+	Column: demo.Default.Container.
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Gap(1, 0),
+	PaneBase: style.S().
+		Border(style.SingleBorder().Color(demo.Default.Colors.Border)).
+		Background(demo.Default.Colors.CardBg).
+		Foreground(demo.Default.Colors.Text).
+		Padding(0, 1),
+	Row:     demo.Default.ButtonRow,
+	Primary: demo.Default.PrimaryButton,
+	Button:  demo.Default.Button,
+}
+
+var flexStyles = struct {
+	Column      style.Style
+	SummaryBase style.Style
+	Primary     style.Style
+	Toggle      style.Style
+}{
+	Column:      demo.Default.Column(),
+	SummaryBase: style.S().Background(demo.Default.Colors.AccentSoft),
+	Primary:     demo.Default.PrimaryButton,
+	Toggle:      demo.Default.Button,
+}
+
+var listStyles = struct {
+	Column style.Style
+	Title  style.Style
+	Button style.Style
+}{
+	Column: demo.Default.Column(),
+	Title: style.S().
+		Width(style.Cells(17)).
+		WhiteSpace(style.WhiteSpaceNoWrap).
+		TextOverflow(style.TextOverflowEllipsis),
+	Button: demo.Default.Button,
+}
+
 func GridLayout() dom.Element {
 	//snippet:start doc-layout-grid
 	columns := style.S().
 		Display(style.DisplayGrid).
 		GridTemplateColumns(style.Cells(18), style.Fr(2), style.Fr(1)).
 		GridColumnGap(1)
+	details := style.S().GridColumn(style.GridLine(2))
+	waiting := style.S().GridColumn(style.Span(2))
 
-	jobs := element.Box(
+	jobs := element.Box(columns,
 		element.Box("Job"),
-		element.Box("Details").Style(style.S().GridColumn(style.GridLine(2))),
+		element.Box(details, "Details"),
 		element.Box("Status"),
 		element.Box("Build"),
-		element.Box("Waiting for a runner").Style(
-			style.S().GridColumn(style.Span(2)),
-		),
-	).Style(columns)
+		element.Box(waiting, "Waiting for a runner"),
+	)
 	//snippet:end
 
-	return element.Box(jobs).Style(demo.Default.Container)
+	return element.Box(gridStyles.Container, jobs)
 }
 
 func SpanningTable() dom.Element {
 	//snippet:start doc-layout-table
-	c := demo.Default.Colors
-	cell := func(text string) *element.TableCellElement {
-		return element.TD(text).Style(
-			style.S().
-				Border(style.SingleBorder().Color(c.Border)).
-				Background(c.CardBg).
-				Foreground(c.Text).
-				Padding(0, 1),
-		)
-	}
-
-	runs := element.Table(element.TBody(
-		element.TR(cell("Queue").SetColSpan(2)),
-		element.TR(cell("Release").SetRowSpan(2), cell("Build")),
-		element.TR(cell("Publish")),
-	))
+	root := element.Box(tableStyles.Container,
+		element.Table(
+			element.TBody(
+				element.TR(
+					element.TD(tableStyles.Cell, "Queue").SetColSpan(2),
+				),
+				element.TR(
+					element.TD(tableStyles.Cell, "Release").SetRowSpan(2),
+					element.TD(tableStyles.Cell, "Build"),
+				),
+				element.TR(
+					element.TD(tableStyles.Cell, "Publish"),
+				),
+			),
+		),
+	)
 	//snippet:end
 
-	return element.Box(runs).Style(demo.Default.Container)
+	return root
 }
 
 func ScrollPane() dom.Element {
 	//snippet:start doc-layout-scroll
-	c := demo.Default.Colors
-	logPane := element.Box(
-		element.Box("Queued"),
-		element.Box("Building"),
-		element.Box("Testing"),
-		element.Box("Done"),
-	).Style(
-		style.S().
-			Height(style.Cells(4)).
-			Border(style.SingleBorder().Color(c.Border)).
-			Background(c.CardBg).
-			Foreground(c.Text).
-			Padding(0, 1).
-			OverflowY(style.OverflowAuto).
-			ScrollbarY(true),
+	pane := scrollStyles.PaneBase.
+		Height(style.Cells(4)).
+		OverflowY(style.OverflowAuto).
+		ScrollbarY(true)
+
+	var (
+		logPane *element.BoxElement
+		nextBtn *element.ButtonElement
+		topBtn  *element.ButtonElement
 	)
 
-	controls := element.Box(
-		element.Button("Next line").
-			Style(demo.Default.PrimaryButton).
-			OnPress(func() { logPane.ScrollBy(0, 1) }),
-		element.Button("Back to top").
-			Style(demo.Default.Button).
-			OnPress(func() { logPane.ScrollTo(0, 0) }),
-	).Style(demo.Default.ButtonRow)
+	root := element.Box(scrollStyles.Column,
+		element.Box(pane,
+			element.Box("Queued"),
+			element.Box("Building"),
+			element.Box("Testing"),
+			element.Box("Done"),
+		).Ref(&logPane),
+		element.Box(scrollStyles.Row,
+			element.Button(scrollStyles.Primary, "Next line").
+				Ref(&nextBtn),
+			element.Button(scrollStyles.Button, "Back to top").
+				Ref(&topBtn),
+		),
+	)
+
+	nextBtn.OnPress(func() {
+		logPane.ScrollBy(0, 1)
+	})
+
+	topBtn.OnPress(func() {
+		logPane.ScrollTo(0, 0)
+	})
 	//snippet:end
 
-	return element.Box(logPane, controls).Style(
-		demo.Default.Container.
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Gap(1, 0),
-	)
+	return root
 }
 
 func FlexLayout() dom.Element {
 	//snippet:start doc-layout-flex
-	direction := style.FlexRow
 	track := style.S().
 		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow).
 		Width(style.Cells(34)).
 		Gap(1)
+	summary := flexStyles.SummaryBase.Flex(2)
+	publish := flexStyles.Primary.Flex(1)
 
-	status := element.Text("All changes saved")
-	summary := element.Box(status).Style(
-		style.S().
-			Flex(2).
-			Background(demo.Default.Colors.AccentSoft),
+	var (
+		status     *element.BoxElement
+		toolbar    *element.BoxElement
+		publishBtn *element.ButtonElement
+		toggleBtn  *element.ButtonElement
 	)
-	publish := element.Button("Publish").
-		Style(demo.Default.PrimaryButton.Flex(1)).
-		OnPress(func() {
-			status.SetData("Published")
-		})
 
-	toolbar := element.Box(summary, publish).Style(
-		track.FlexDirection(direction),
+	root := element.Box(flexStyles.Column,
+		element.Box(track,
+			element.Box(summary, "All changes saved").
+				Ref(&status),
+			element.Button(publish, "Publish").
+				Ref(&publishBtn),
+		).Ref(&toolbar),
+		element.Button(flexStyles.Toggle, "Switch axis").
+			Ref(&toggleBtn),
 	)
-	toggle := element.Button("Switch axis").
-		Style(demo.Default.Button).
-		OnPress(func() {
-			if direction == style.FlexRow {
-				direction = style.FlexColumn
-			} else {
-				direction = style.FlexRow
-			}
-			toolbar.Style(track.FlexDirection(direction))
-		})
+
+	direction := style.FlexRow
+
+	publishBtn.OnPress(func() {
+		status.SetText("Published")
+	})
+
+	toggleBtn.OnPress(func() {
+		if direction == style.FlexRow {
+			direction = style.FlexColumn
+		} else {
+			direction = style.FlexRow
+		}
+		toolbar.SetStyle(track.FlexDirection(direction))
+	})
 	//snippet:end
 
-	return element.Box(toolbar, toggle).Style(demo.Default.Column())
+	return root
 }
 
 func VirtualList() dom.Element {
 	//snippet:start doc-layout-list
+	var (
+		list      *element.BoxElement
+		toggleBtn *element.ButtonElement
+	)
+
+	root := element.Box(listStyles.Column,
+		element.Box(listStyles.Title, "Continuous integration checks"),
+		element.Box(
+			element.UL(
+				element.LI("Lint"),
+				element.LI("Test"),
+			),
+		).Ref(&list),
+		element.Button(listStyles.Button, "Next marker").
+			Ref(&toggleBtn),
+	)
+
 	kinds := []style.ListStyleType{
 		style.ListStyleDisc,
 		style.ListStyleCircle,
@@ -165,29 +267,19 @@ func VirtualList() dom.Element {
 	}
 	index := 0
 
-	checks := func(kind style.ListStyleType) dom.Node {
+	toggleBtn.OnPress(func() {
+		index = (index + 1) % len(kinds)
 		lint, test := element.LI("Lint"), element.LI("Test")
-		if kind == style.ListStyleDecimal {
-			return element.OL(lint, test)
+		var next dom.Node
+		if kinds[index] == style.ListStyleDecimal {
+			next = element.OL(lint, test)
+		} else {
+			next = element.UL(style.S().ListStyleType(kinds[index]), lint, test)
 		}
-		return element.UL(lint, test).Style(style.S().ListStyleType(kind))
-	}
-
-	list := element.Box(checks(kinds[index]))
-	truncate := style.S().
-		Width(style.Cells(17)).
-		WhiteSpace(style.WhiteSpaceNoWrap).
-		TextOverflow(style.TextOverflowEllipsis)
-
-	title := element.Box("Continuous integration checks").Style(truncate)
-	toggle := element.Button("Next marker").
-		Style(demo.Default.Button).
-		OnPress(func() {
-			index = (index + 1) % len(kinds)
-			list.RemoveChild(list.FirstChild())
-			list.AddChild(checks(kinds[index]))
-		})
+		list.RemoveChild(list.FirstChild())
+		list.AddChild(next)
+	})
 	//snippet:end
 
-	return element.Box(title, list, toggle).Style(demo.Default.Column())
+	return root
 }

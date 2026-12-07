@@ -33,10 +33,10 @@ func gridLayout() dom.Element {
 	//snippet:start gfx-layout
 	setTracks := func(share float64) {
 		cpuShare = share
-		grid.SetStyle(gridLayoutTracks.GridTemplateColumns([]style.GridTrackSize{
+		grid.SetStyle(gridLayoutTracks.GridTemplateColumns(
 			style.Fr(float32(share)),
-			style.Fr(float32(4 - share)),
-		}))
+			style.Fr(float32(4-share)),
+		))
 	}
 	setTracks(cpuShare)
 
@@ -110,13 +110,13 @@ var (
 			FlexDirection(style.FlexColumn).
 			JustifyContent(style.JustifyCenter).
 			Height(style.Percent(100)).
-			Gap(style.Gap{Row: 15}).
-			Padding(style.EdgesAll(28)).
+			RowGap(15).
+			Padding(28).
 			Background(style.Hex("#101820")).
 			Color(style.Hex("#edf5f7"))
 	gridLayoutTracks = style.S().
 				Display(style.DisplayGrid).
-				GridGap(style.Gap{Column: 12})
+				GridColumnGap(12)
 	gridLayoutHeading = style.S().
 				FontSize(12).
 				FontWeight(style.FontWeightBold).
@@ -125,9 +125,9 @@ var (
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
 				JustifyContent(style.JustifyCenter).
-				Gap(style.Gap{Row: 10}).
+				RowGap(10).
 				Height(style.Px(130)).
-				Padding(style.EdgesAll(12)).
+				Padding(12).
 				Background(style.Hex("#172530")).
 				Border(style.BorderRounded(1, style.Hex("#304b5a"), 11))
 	gridLayoutValue   = style.S().FontSize(21).FontWeight(style.FontWeightBold)
@@ -135,10 +135,10 @@ var (
 	gridLayoutToolbar = style.S().
 				Display(style.DisplayFlex).
 				FlexWrap(style.FlexWrapOn).
-				Gap(style.Gap{Column: 8, Row: 6})
+				Gap(6, 8)
 	gridLayoutButton = style.S().
 				MinWidth(style.Px(90)).
-				Padding(style.EdgesXY(12, 8)).
+				Padding(8, 12).
 				FontSize(14).
 				Cursor(style.CursorPointer).
 				Background(style.Hex("#253946")).

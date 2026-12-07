@@ -14,14 +14,14 @@ var (
 	serviceTableAccent = style.Hex("#7fe0d0")
 	serviceTableMuted  = style.Hex("#adc3ca")
 	serviceTableFocus  = style.S().Border(style.BorderRounded(1, style.Hex("#ffd28c"), 6))
-	serviceTableButton = style.S().Padding(style.EdgesXY(10, 5)).
+	serviceTableButton = style.S().Padding(5, 10).
 				Border(style.BorderRounded(1, style.Hex("#49636c"), 6)).Focus(&serviceTableFocus)
 	serviceTablePage = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).
-				Gap(style.Gap{Row: 8}).Padding(style.EdgesXY(24, 20)).
+				RowGap(8).Padding(20, 24).
 				Width(style.Percent(100)).Height(style.Percent(100)).
 				Background(style.Hex("#14242b")).Color(style.Hex("#edf9f8")).FontSize(14)
 	serviceTableStripe = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
-				Padding(style.EdgesXY(10, 5)).Background(style.Hex("#20363f"))
+				Padding(5, 10).Background(style.Hex("#20363f"))
 )
 
 func serviceTableRow(name, health, latency any, ink style.Style, header bool) *element.ViewElement {
@@ -93,7 +93,7 @@ func serviceTable() dom.Element {
 	toolbarStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexWrap(style.FlexWrapOn).
-		Gap(style.Gap{Column: 7, Row: 6})
+		Gap(6, 7)
 	toolbar := element.View().Style(toolbarStyle)
 	filters := []struct{ id, label string }{{"all", "All"}, {"healthy", "Healthy"}, {"degraded", "Degraded"}}
 	buttons := make([]*element.ButtonElement, len(filters))

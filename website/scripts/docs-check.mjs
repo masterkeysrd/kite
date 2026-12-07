@@ -9,6 +9,10 @@ const NON_PAGE_DIRS = new Set(['adrs', 'tapes'])
 const BLOCK_OPEN = '<kite-platforms>'
 const BLOCK_CLOSE = '</kite-platforms>'
 const MARKER = /^<kite-platform\s+label="([^"]+)"\s*><\/kite-platform>\s*$/
+const API_BLOCK_OPEN = '<kite-api-tabs>'
+const API_BLOCK_CLOSE = '</kite-api-tabs>'
+const API_MARKER = /^<kite-api-tab\s+label="([^"]+)"\s*><\/kite-api-tab>\s*$/
+const API_STYLES = ['Reactive', 'Imperative']
 const PORT_IMPORT = /"github\.com\/masterkeysrd\/kite\/(?:term|gfx)(?:\/[^"]*)?"/
 const PORT_CALL = /\b(?:term|gfx)\.[A-Z]/
 
@@ -102,30 +106,30 @@ function outsideFences(body) {
   return kept
 }
 
-export function checkTabs(page, platforms) {
+function checkTabBlock(page, { open, close, marker, labels, rule, labelKind }) {
   const problems = []
-  const fail = message => problems.push({ rule: 'tabs', file: page.file, message })
+  const fail = message => problems.push({ rule, file: page.file, message })
   let block = null
   outsideFences(page.body).forEach((line, index) => {
     if (line === null) return
     const trimmed = line.trim()
     const where = `line ${index + 1} of the body`
-    if (trimmed === BLOCK_OPEN) {
-      if (block) fail(`${BLOCK_OPEN} opened inside another block (${where})`)
+    if (trimmed === open) {
+      if (block) fail(`${open} opened inside another block (${where})`)
       block = { labels: [], contentBeforeMarker: false, line: index + 1 }
-    } else if (trimmed === BLOCK_CLOSE) {
+    } else if (trimmed === close) {
       if (!block) {
-        fail(`${BLOCK_CLOSE} without a matching ${BLOCK_OPEN} (${where})`)
+        fail(`${close} without a matching ${open} (${where})`)
       } else {
-        if (block.labels.length < 2) fail(`a ${BLOCK_OPEN} block needs at least two tabs (block at ${block.line})`)
+        if (block.labels.length < 2) fail(`a ${open} block needs at least two tabs (block at ${block.line})`)
         block = null
       }
-    } else if (MARKER.test(trimmed)) {
-      const label = trimmed.match(MARKER)[1]
+    } else if (marker.test(trimmed)) {
+      const label = trimmed.match(marker)[1]
       if (!block) {
-        fail(`tab marker "${label}" outside a ${BLOCK_OPEN} block (${where})`)
+        fail(`tab marker "${label}" outside a ${open} block (${where})`)
       } else {
-        if (!platforms.includes(label)) fail(`unknown platform "${label}" in tab marker (${where})`)
+        if (!labels.includes(label)) fail(`unknown ${labelKind} "${label}" in tab marker (${where})`)
         if (block.labels.includes(label)) fail(`duplicate tab "${label}" in one block (${where})`)
         block.labels.push(label)
       }
@@ -134,8 +138,30 @@ export function checkTabs(page, platforms) {
       fail(`content before the first tab marker in a block (${where})`)
     }
   })
-  if (block) fail(`${BLOCK_OPEN} at line ${block.line} is never closed`)
+  if (block) fail(`${open} at line ${block.line} is never closed`)
   return problems
+}
+
+export function checkTabs(page, platforms) {
+  return checkTabBlock(page, {
+    open: BLOCK_OPEN,
+    close: BLOCK_CLOSE,
+    marker: MARKER,
+    labels: platforms,
+    rule: 'tabs',
+    labelKind: 'platform',
+  })
+}
+
+export function checkApiTabs(page, apiStyles = API_STYLES) {
+  return checkTabBlock(page, {
+    open: API_BLOCK_OPEN,
+    close: API_BLOCK_CLOSE,
+    marker: API_MARKER,
+    labels: apiStyles,
+    rule: 'api-tabs',
+    labelKind: 'authoring style',
+  })
 }
 
 function hasPortCode(page) {
@@ -173,11 +199,14 @@ export function checkDocs({
       }
     }
     for (const name of platforms) {
-      if (page.id.startsWith(`${name.toLowerCase()}/`) && !(page.platforms ?? []).includes(name)) {
-        problems.push({ rule: 'platforms', file: page.file, message: `pages in the ${name.toLowerCase()} section must declare platforms: [${name}]` })
+      const dirs = name === 'Terminal' ? ['term', 'terminal'] : [name.toLowerCase()]
+      const matched = dirs.find(dir => page.id.startsWith(`${dir}/`))
+      if (matched && !(page.platforms ?? []).includes(name)) {
+        problems.push({ rule: 'platforms', file: page.file, message: `pages in the ${matched} section must declare platforms: [${name}]` })
       }
     }
     problems.push(...checkTabs(page, platforms))
+    problems.push(...checkApiTabs(page))
   }
 
   for (const name of platforms) {
@@ -258,11 +287,18 @@ export function checkLinks({ siteRoot = SITE_ROOT, base = docsBase() } = {}) {
   }
   for (const file of walkHtml(dist)) {
     const html = readFileSync(file, 'utf8')
+    const from = slash(relative(siteRoot, file))
+    if (/<p>&lt;(?:kite-example|kite-snippet)\b/.test(html)) {
+      problems.push({
+        rule: 'links',
+        file: from,
+        message: 'contains an unexpanded <kite-example> or <kite-snippet> tag rendered as literal text',
+      })
+    }
     for (const [, path, anchor] of html.matchAll(/href="([^"#?]*)(?:\?[^"#]*)?(?:#([^"]*))?"/g)) {
       if (!path.startsWith(base) || /\.[a-z0-9]+$/i.test(path.slice(path.lastIndexOf('/') + 1))) continue
       const target = join(dist, path.slice(base.length), path.endsWith('/') ? 'index.html' : '')
       const found = ids(target)
-      const from = slash(relative(siteRoot, file))
       if (!found) problems.push({ rule: 'links', file: from, message: `broken link ${path}` })
       else if (anchor && !found.has(anchor)) problems.push({ rule: 'links', file: from, message: `broken anchor ${path}#${anchor}` })
     }

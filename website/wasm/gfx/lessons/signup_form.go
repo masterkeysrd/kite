@@ -14,16 +14,16 @@ var (
 	signupMuted  = style.Hex("#aeb8d2")
 	signupFocus  = style.S().Border(style.BorderRounded(1, style.Hex("#ffd28c"), 7))
 	signupPage   = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).
-			Gap(style.Gap{Row: 8}).Padding(style.EdgesAll(24)).
+			RowGap(8).Padding(24).
 			Width(style.Percent(100)).Height(style.Percent(100)).
 			Background(style.Hex("#171b2c")).Color(style.Hex("#f2f3ff")).FontSize(14)
-	signupInput = style.S().Width(style.Percent(100)).Padding(style.EdgesXY(10, 8)).
+	signupInput = style.S().Width(style.Percent(100)).Padding(8, 10).
 			Background(style.Hex("#22283d")).Border(style.BorderRounded(1, style.Hex("#56617d"), 7)).
 			Focus(&signupFocus)
-	signupButton = style.S().Padding(style.EdgesXY(12, 7)).
+	signupButton = style.S().Padding(7, 12).
 			Border(style.BorderRounded(1, style.Hex("#56617d"), 7)).Focus(&signupFocus)
 	signupActions = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
-			Gap(style.Gap{Column: 10})
+			ColumnGap(10)
 )
 
 func signupForm() kitex.Node { return signupLesson() }
@@ -56,10 +56,10 @@ var signupLesson = kitex.FC("GfxSignupForm", func(kitex.NoProps) kitex.Node {
 		notesStyle = signupButton.Background(style.Hex("#373156"))
 	}
 
-	return gfx.View(gfx.ViewProps{Style: signupPage},
-		gfx.View(gfx.ViewProps{Style: style.S().Color(signupAccent).FontSize(12).FontWeight(style.FontWeightBold)},
+	return gfx.View.Style(signupPage,
+		gfx.View.Style(style.S().Color(signupAccent).FontSize(12).FontWeight(style.FontWeightBold),
 			kitex.Text("FLIGHT SCHOOL  /  ENROLL")),
-		gfx.View(gfx.ViewProps{Style: style.S().FontSize(25).FontWeight(style.FontWeightBold)},
+		gfx.View.Style(style.S().FontSize(25).FontWeight(style.FontWeightBold),
 			kitex.Text("Join flight school")),
 		gfx.View(gfx.ViewProps{}, kitex.Text("Display name")),
 		//snippet:start gfx-forms
@@ -73,7 +73,7 @@ var signupLesson = kitex.FC("GfxSignupForm", func(kitex.NoProps) kitex.Node {
 				}
 			},
 		}),
-		gfx.View(gfx.ViewProps{Style: signupActions},
+		gfx.View.Style(signupActions,
 			gfx.Button(gfx.ButtonProps{
 				ID: "signup-notes", Style: notesStyle, OnPress: func() { setNotes(!notes()) },
 			}, kitex.Text(notesLabel)),

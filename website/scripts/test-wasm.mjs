@@ -368,11 +368,31 @@ assert(
 )
 
 // 18. doc-kitex-error-boundary
-assert(boundaryDemo.contains('Crash preview'), 'doc-kitex-error-boundary initial state mismatch')
+assert(
+  boundaryDemo.contains('Preview: Doc A') &&
+    boundaryDemo.contains('Crash preview') &&
+    boundaryDemo.contains('Errors caught: 0'),
+  'doc-kitex-error-boundary initial state mismatch',
+)
 await boundaryDemo.press('Crash preview')
-assert(boundaryDemo.contains('Retry preview'), 'doc-kitex-error-boundary fallback missing')
+assert(
+  boundaryDemo.contains('Crashed: cannot render Doc A') &&
+    boundaryDemo.contains('Retry preview') &&
+    boundaryDemo.contains('Errors caught: 1'),
+  'doc-kitex-error-boundary fallback missing',
+)
 await boundaryDemo.press('Retry preview')
-assert(boundaryDemo.contains('Crash preview'), 'doc-kitex-error-boundary reset failed')
+assert(
+  boundaryDemo.contains('Preview: Doc A') && boundaryDemo.contains('Crash preview'),
+  'doc-kitex-error-boundary reset failed',
+)
+await boundaryDemo.press('Crash preview')
+assert(boundaryDemo.contains('Errors caught: 2'), 'doc-kitex-error-boundary second error not counted')
+await boundaryDemo.press('Doc B')
+assert(
+  boundaryDemo.contains('Preview: Doc B') && boundaryDemo.contains('Crash preview'),
+  'doc-kitex-error-boundary ResetKeys recovery failed',
+)
 
 // 19. doc-kitex-usekey
 await useKeyDemo.press('Save')
@@ -450,7 +470,7 @@ await verify('elements-login', async (d, expect) => {
   expect('•••', 'Ready to sign in')
   assert(!d.contains('abc'))
   await d.press('Sign in')
-  expect('✓ Signed in')
+  expect('Signed in')
 })
 await verify('elements-label', async (d, expect) => {
   await d.press('Send release notes')
@@ -465,6 +485,65 @@ await verify('elements-dialog', async (d, expect) => {
   await d.press('Close')
   expect('About')
   assert(!d.contains('Release monitor'))
+})
+await verify('elements-button', async (d, expect) => {
+  expect('Deploy', 'Disable', 'Pressed 0 times')
+  await d.press('Deploy')
+  expect('Pressed 1 times')
+  await d.press('Disable')
+  expect('Enable')
+  await d.press('Deploy')
+  expect('Pressed 1 times')
+  await d.press('Enable')
+  expect('Disable')
+})
+await verify('elements-input', async (d, expect) => {
+  expect('Branch name', '0 chars')
+  await d.press('Branch name')
+  await d.type('main')
+  expect('main', '4 chars')
+})
+await verify('elements-textarea', async (d, expect) => {
+  expect('Fix build', 'Add tests', 'Lines: 2')
+})
+await verify('elements-checkbox', async (d, expect) => {
+  expect('[ ]', 'Email alerts', 'Notifications: Off')
+  await d.press('Email alerts')
+  expect('[X]', 'Notifications: On')
+})
+await verify('elements-radio', async (d, expect) => {
+  expect('(•)', 'Daily', 'Weekly', 'Digest: daily')
+  await d.press('Weekly')
+  expect('Digest: weekly')
+})
+await verify('elements-select', async (d, expect) => {
+  expect('Europe', 'Selected value: eu')
+  await d.press('Europe')
+  expect('North America')
+  await d.press('North America')
+  expect('Selected value: na')
+})
+await verify('elements-form', async (d, expect) => {
+  expect('Username', 'Admin', 'Submit', 'Fill', 'Reset')
+  await d.press('Fill')
+  expect('ada', '[X]')
+  await d.press('Submit')
+  expect('user="ada" admin=true')
+  await d.press('Reset')
+  expect('Username', '[ ]', 'user="" admin=false')
+})
+await verify('elements-lists', async (d, expect) => {
+  expect('Requirements', 'Go toolchain', 'Git', 'Release steps', '1.', 'Build the binary', '2.', 'Run the tests')
+})
+await verify('elements-table', async (d, expect) => {
+  expect('Platform', 'Job', 'Linux', 'Build', 'Test', '2 jobs')
+})
+await verify('elements-overlay', async (d, expect) => {
+  expect('Help')
+  await d.press('Help')
+  expect('Press Tab')
+  await d.press('Help')
+  assert(!d.contains('Press Tab'))
 })
 await verify('styling-when', async (d, expect) => {
   await d.press('Toggle failure')
@@ -525,7 +604,7 @@ await verify('animation-color', async (d, expect) => {
   expect('Deploying...')
   await wait(1250)
   expect('Deployment complete')
-  assert.equal(d.background('Deployment complete'), '#0f766e')
+  assert.equal(d.background('Deployment complete'), '#14532d')
 })
 await verify('animation-grid', async (d) => {
   const narrow = d.column('Content')
@@ -560,15 +639,20 @@ await verify('kitex-context', async (d, expect) => {
   expect('Theme: Light')
 })
 await verify('trail', async (d, expect) => {
-  for (const step of ['lint', 'build', 'test']) {
-    expect(`Working on ${step}`)
-    await d.press('Complete step')
-    expect(`Done: ${step}`)
-  }
-  expect('Done: lint', 'Done: build', 'Done: test', 'All steps complete')
+  expect('$ kite release v2.4.0', 'LIVE', '0/4', 'lint')
+  await d.press('Next step')
+  expect('✓ lint', '1/4', 'build')
+  await d.press('Log note')
+  expect('[log] cache hit: go-build')
+  await d.press('Next step')
+  expect('✓ build', '2/4', 'test')
+  await d.press('Next step')
+  expect('✓ test', '3/4', 'ship')
+  await d.press('Next step')
+  expect('✓ ship', 'DONE', '4/4', 'Release complete (4/4)')
   await d.press('Reset')
-  expect('Working on lint')
-  assert(!d.contains('Done:'))
+  expect('LIVE', '0/4', 'lint')
+  assert(!d.contains('✓ lint') && !d.contains('[log]'))
 })
 await verify('flight', async (d, expect) => {
   expect('Inbox', 'Build passed', 'Review requested')
@@ -765,7 +849,7 @@ await verifyExample('stage', ['SCENES', 'Basic Counter', 'Current Count', 'Log V
 })
 
 const registered = kiteDemos.list()
-assert.equal(registered.length, 53, `Expected 53 registered demos, got ${registered.length}`)
+assert.equal(registered.length, 63, `Expected 63 registered demos, got ${registered.length}`)
 for (const name of registered) {
   assert(testedDemos.has(name), `Demo "${name}" in kiteDemos.list() was never tested`)
 }

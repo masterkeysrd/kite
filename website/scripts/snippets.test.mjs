@@ -291,3 +291,136 @@ x := 1
     )
   })
 })
+
+test('kiteExamples resolves port="gfx" from gfxDemosDir for <kite-example> and <kite-snippet>', () => {
+  withTempDir(dir => {
+    const termDir = join(dir, 'term')
+    const gfxDir = join(dir, 'gfx')
+    mkdirSync(termDir, { recursive: true })
+    mkdirSync(gfxDir, { recursive: true })
+
+    writeFileSync(
+      join(termDir, 'term.go'),
+      `package main
+
+//snippet:start shared-id
+func termShared() { println("term") }
+//snippet:end
+
+//snippet:start term-only
+func termOnly() { println("term-only") }
+//snippet:end
+`,
+    )
+    writeFileSync(
+      join(gfxDir, 'gfx.go'),
+      `package main
+
+//snippet:start shared-id
+func gfxShared() { println("gfx") }
+//snippet:end
+
+//snippet:start gfx-only
+func gfxOnly() { println("gfx-only") }
+//snippet:end
+`,
+    )
+
+    const plugin = kiteExamples({ demosDir: termDir, gfxDemosDir: gfxDir })
+
+    const md = [
+      '<kite-example name="shared-id" title="Term" />',
+      '',
+      '<kite-example port="gfx" name="shared-id" title="GFX" layout="tabs" />',
+      '',
+      '<kite-snippet name="term-only" />',
+      '',
+      '<kite-snippet port="gfx" name="gfx-only" />',
+    ].join('\n')
+
+    const { html } = markdownToHtml(md, { mdastPlugins: [plugin] })
+    assert.match(html, /func termShared\(\) \{ println\("term"\) \}/)
+    assert.match(html, /<kite-demo name="shared-id" title="Term"><\/kite-demo>/)
+    assert.match(html, /func gfxShared\(\) \{ println\("gfx"\) \}/)
+    assert.match(html, /<kite-demo name="shared-id" title="GFX" port="gfx"><\/kite-demo>/)
+    assert.match(html, /func termOnly\(\) \{ println\("term-only"\) \}/)
+    assert.match(html, /func gfxOnly\(\) \{ println\("gfx-only"\) \}/)
+
+    const mdx = '<kite-example port="gfx" name="gfx-only" title="MDX GFX" />\n\n<kite-snippet port="gfx" name="shared-id" />\n'
+    const { code } = mdxToJs(mdx, { mdastPlugins: [plugin] })
+    assert.match(code, /port:\s*"gfx"/)
+    assert.match(code, /func gfxOnly/)
+    assert.match(code, /func gfxShared/)
+
+    const missingGfxPlugin = kiteExamples({ demosDir: termDir, gfxDemosDir: join(dir, 'nonexistent') })
+    const { html: termHtml } = markdownToHtml('<kite-example name="term-only" />', {
+      mdastPlugins: [missingGfxPlugin],
+    })
+    assert.match(termHtml, /func termOnly/)
+    assert.throws(
+      () => markdownToHtml('<kite-example port="gfx" name="gfx-only" />', { mdastPlugins: [missingGfxPlugin] }),
+      /Unknown snippet ID\(s\) "gfx-only"/,
+    )
+  })
+})
+
+test('kiteExamples supports reactive and imperative tabs inside a single <kite-example>', () => {
+  withTempDir(dir => {
+    writeFileSync(
+      join(dir, 'btn.go'),
+      `package demo
+//snippet:start btn-reactive
+func BtnReactive() {}
+//snippet:end
+//snippet:start btn-imperative
+func BtnImperative() {}
+//snippet:end
+`,
+    )
+
+    const plugin = kiteExamples({ demosDir: dir })
+    const md = '<kite-example name="btn" reactive="btn-reactive" imperative="btn-imperative" title="Button" />'
+    const { html } = markdownToHtml(md, { mdastPlugins: [plugin] })
+    assert.match(html, /<kite-api-tabs>/)
+    assert.match(html, /<kite-api-tab label="Reactive"><\/kite-api-tab>/)
+    assert.match(html, /func BtnReactive\(\) \{\}/)
+    assert.match(html, /<kite-api-tab label="Imperative"><\/kite-api-tab>/)
+    assert.match(html, /func BtnImperative\(\) \{\}/)
+    assert.match(html, /<kite-demo name="btn" title="Button"><\/kite-demo>/)
+
+    const mdx = `${md}\n`
+    const { code } = mdxToJs(mdx, { mdastPlugins: [plugin] })
+    assert.match(code, /"kite-api-tabs"/)
+    assert.match(code, /label:\s*"Reactive"/)
+    assert.match(code, /label:\s*"Imperative"/)
+    assert.match(code, /func BtnReactive/)
+    assert.match(code, /func BtnImperative/)
+
+    assert.throws(
+      () => markdownToHtml('<kite-example name="btn" reactive="btn-reactive" />', { mdastPlugins: [plugin] }),
+      /requires both "reactive" and "imperative"/,
+    )
+    assert.throws(
+      () =>
+        markdownToHtml('<kite-example name="btn" snippet="btn-reactive" reactive="btn-reactive" imperative="btn-imperative" />', {
+          mdastPlugins: [plugin],
+        }),
+      /cannot combine "snippet" with "reactive"\/"imperative"/,
+    )
+
+    const multilineMd = [
+      '<kite-example',
+      '  name="btn"',
+      '  reactive="btn-reactive"',
+      '  imperative="btn-imperative"',
+      '  title="Multiline Button"',
+      '/>',
+    ].join('\n')
+    const { html: multiHtml } = markdownToHtml(multilineMd, { mdastPlugins: [plugin] })
+    assert.match(multiHtml, /<kite-api-tabs>/)
+    assert.match(multiHtml, /func BtnReactive\(\) \{\}/)
+    assert.match(multiHtml, /func BtnImperative\(\) \{\}/)
+    assert.match(multiHtml, /<kite-demo name="btn" title="Multiline Button"><\/kite-demo>/)
+    assert.equal(multiHtml.includes('&lt;kite-example'), false)
+  })
+})

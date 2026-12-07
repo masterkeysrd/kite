@@ -34,6 +34,27 @@ func init() {
 	})
 }
 
+var eventStyles = struct {
+	Column  style.Style
+	Row     style.Style
+	Panel   style.Style
+	Trace   style.Style
+	Primary style.Style
+	Button  style.Style
+	Input   style.Style
+}{
+	Column: demo.Default.Column(),
+	Row:    demo.Default.ButtonRow,
+	Panel: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		AlignItems(style.AlignStart),
+	Trace:   style.S().Foreground(demo.Default.Colors.Accent),
+	Primary: demo.Default.PrimaryButton,
+	Button:  demo.Default.Button,
+	Input:   demo.Default.Input,
+}
+
 func ClickPropagation() dom.Element {
 	var (
 		mu     sync.Mutex
@@ -82,27 +103,36 @@ func ClickPropagation() dom.Element {
 	}
 
 	//snippet:start doc-events
-	trace := element.Text("Click Trace click to watch each phase.")
-	button := element.Button("Trace click").Style(demo.Default.PrimaryButton)
-	panel := element.Box(button).Style(
-		style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			AlignItems(style.AlignStart),
+	var (
+		panel *element.BoxElement
+		btn   *element.ButtonElement
+		trace *element.BoxElement
+	)
+
+	root := element.Box(eventStyles.Column,
+		element.Box(eventStyles.Panel,
+			element.Button(eventStyles.Primary, "Trace click").
+				Ref(&btn),
+		).Ref(&panel),
+		element.Box(
+			eventStyles.Trace,
+			"Click Trace click to watch each phase.",
+		).Ref(&trace),
 	)
 
 	var phases []string
+
 	panel.AddEventListener(event.EventClick, func(event.Event) {
 		stopTimers()
 		phases = []string{"1. Capture"}
-		trace.SetData("1. Capture")
+		trace.SetText("1. Capture")
 	}, event.Capture())
 
-	button.OnClick(func(*event.MouseEvent) {
+	btn.OnClick(func(*event.MouseEvent) {
 		phases = append(phases, "2. Target")
 		snapshot := strings.Join(phases, " → ")
 		after(450*time.Millisecond, func() {
-			trace.SetData(snapshot)
+			trace.SetText(snapshot)
 		})
 	})
 
@@ -110,16 +140,9 @@ func ClickPropagation() dom.Element {
 		phases = append(phases, "3. Bubble")
 		snapshot := strings.Join(phases, " → ")
 		after(900*time.Millisecond, func() {
-			trace.SetData(snapshot)
+			trace.SetText(snapshot)
 		})
 	})
-
-	root := element.Box(
-		panel,
-		element.Box(trace).Style(
-			style.S().Foreground(demo.Default.Colors.Accent),
-		),
-	).Style(demo.Default.Column())
 	//snippet:end
 
 	shutdown := func() {
@@ -152,64 +175,85 @@ func ClickPropagation() dom.Element {
 
 func KeyMatchInput() dom.Element {
 	//snippet:start doc-events-key
-	status := element.Text("Press Enter or Esc")
-	search := element.Input("").
-		WithPlaceholder("Search").
-		Style(demo.Default.Input)
+	var (
+		search   *element.InputElement
+		clearBtn *element.ButtonElement
+		status   *element.BoxElement
+	)
+
+	root := element.Box(eventStyles.Column,
+		element.Input("").
+			WithPlaceholder("Search").
+			Style(eventStyles.Input).
+			Ref(&search),
+		element.Button(eventStyles.Button, "Clear").
+			Ref(&clearBtn),
+		element.Box("Press Enter or Esc").
+			Ref(&status),
+	)
 
 	search.OnKey("esc", func(e *event.KeyEvent) {
-		status.SetData("Matched Esc")
+		status.SetText("Matched Esc")
 		e.StopPropagation()
 	})
+
 	search.OnKey("enter", func(e *event.KeyEvent) {
-		status.SetData("Matched Enter")
+		status.SetText("Matched Enter")
 		e.PreventDefault()
 	})
 
-	clear := element.Button("Clear").
-		Style(demo.Default.Button).
-		OnPress(func() {
-			search.SetValue("")
-			status.SetData("Cleared")
-		})
+	clearBtn.OnPress(func() {
+		search.SetValue("")
+		status.SetText("Cleared")
+	})
 	//snippet:end
 
-	return element.Box(
-		search,
-		clear,
-		element.Box(status),
-	).Style(demo.Default.Column())
+	return root
 }
 
 func FocusScopeDrawer() dom.Element {
 	//snippet:start doc-events-focus
-	open := element.Button("Open drawer").Style(demo.Default.PrimaryButton)
-	status := element.Text("Drawer closed")
-	root := element.Box(open, status).Style(demo.Default.Column())
+	var (
+		openBtn    *element.ButtonElement
+		status     *element.BoxElement
+		confirmBtn *element.ButtonElement
+		cancelBtn  *element.ButtonElement
+	)
 
-	confirm := element.Button("Confirm").
-		Style(demo.Default.Button).
-		OnPress(func() { status.SetData("Confirmed") })
+	root := element.Box(eventStyles.Column,
+		element.Button(eventStyles.Primary, "Open drawer").
+			Ref(&openBtn),
+		element.Box("Drawer closed").
+			Ref(&status),
+	)
 
-	cancel := element.Button("Cancel").Style(demo.Default.Button)
-	drawer := element.Box(confirm, cancel).Style(demo.Default.ButtonRow)
+	drawer := element.Box(eventStyles.Row,
+		element.Button(eventStyles.Button, "Confirm").
+			Ref(&confirmBtn),
+		element.Button(eventStyles.Button, "Cancel").
+			Ref(&cancelBtn),
+	)
 
-	open.OnPress(func() {
+	openBtn.OnPress(func() {
 		if drawer.IsConnected() {
 			return
 		}
 		root.AddChild(drawer)
 		root.OwnerDocument().PushScope(&dom.FocusScope{
 			Root:      drawer,
-			Autofocus: confirm,
+			Autofocus: confirmBtn,
 		})
-		status.SetData("Drawer open")
+		status.SetText("Drawer open")
 	})
 
-	cancel.OnPress(func() {
+	confirmBtn.OnPress(func() {
+		status.SetText("Confirmed")
+	})
+
+	cancelBtn.OnPress(func() {
 		root.OwnerDocument().PopScope()
 		root.RemoveChild(drawer)
-		status.SetData("Drawer closed")
+		status.SetText("Drawer closed")
 	})
 	//snippet:end
 

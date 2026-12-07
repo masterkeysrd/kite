@@ -10,6 +10,7 @@ dist/
 /website/public/gfx.wasm
 /website/public/gfx-*.html
 /website/public/*-preview.svg
+/website/public/docs-assets/
 /website/public/wasm_exec.js
 /website/src/lib/gfx-sizes.generated.json
 /website/wasm/term/examples/

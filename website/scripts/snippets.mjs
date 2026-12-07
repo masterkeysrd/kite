@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const DEFAULT_DEMOS_DIR = fileURLToPath(new URL('../wasm/term', import.meta.url))
+const DEFAULT_GFX_DEMOS_DIR = fileURLToPath(new URL('../wasm/gfx', import.meta.url))
 const START_RE = /^\s*\/\/snippet:start(?:\s+(.*))?$/
 const END_RE = /^\s*\/\/snippet:end(?:\s+(.*))?$/
-const EXAMPLE_ATTRS = ['name', 'title', 'file', 'hint', 'min-height']
+const EXAMPLE_ATTRS = ['name', 'title', 'file', 'hint', 'min-height', 'port']
 
 function toPath(dir) {
   if (dir instanceof URL) return fileURLToPath(dir)
@@ -231,20 +232,13 @@ function parseTag(raw) {
 
 function extractParagraphTag(node) {
   if (node.type !== 'paragraph' || !Array.isArray(node.children)) return null
-  const significant = node.children.filter(
-    child => !(child.type === 'text' && child.value.trim() === ''),
-  )
-  if (significant.length === 1 && significant[0].type === 'html') {
-    return parseTag(significant[0].value)
+  if (node.children.length === 0) return null
+  // CommonMark parses multi-line custom tags as a mix of text + html nodes inside a paragraph.
+  if (!node.children.every(child => child.type === 'html' || child.type === 'text')) {
+    return null
   }
-  if (
-    significant.length === 2 &&
-    significant[0].type === 'html' &&
-    significant[1].type === 'html'
-  ) {
-    return parseTag(`${significant[0].value}${significant[1].value}`)
-  }
-  return null
+  const combined = node.children.map(child => child.value).join('')
+  return parseTag(combined)
 }
 
 function extractMdxAttrs(node) {
@@ -257,7 +251,8 @@ function extractMdxAttrs(node) {
   return attrs
 }
 
-function buildReplacement(tagName, attrs, snippets, sourceFormat) {
+function buildReplacement(tagName, attrs, termSnippets, gfxSnippets, sourceFormat) {
+  const snippets = attrs.port?.trim() === 'gfx' ? gfxSnippets : termSnippets
   if (tagName === 'kite-snippet') {
     const name = attrs.name?.trim()
     if (!name) {
@@ -276,8 +271,28 @@ function buildReplacement(tagName, attrs, snippets, sourceFormat) {
     throw new Error(`<kite-example> invalid layout "${layout}": expected "split" or "tabs"`)
   }
   const isTabs = layout === 'tabs'
-  const spec = attrs.snippet?.trim() || name
-  const code = resolveSnippet(snippets, spec)
+  const reactiveSpec = attrs.reactive?.trim() || ''
+  const imperativeSpec = attrs.imperative?.trim() || ''
+  const hasReactive = reactiveSpec !== ''
+  const hasImperative = imperativeSpec !== ''
+  if (hasReactive !== hasImperative) {
+    throw new Error('<kite-example> requires both "reactive" and "imperative" attributes when either is set')
+  }
+  const hasApiTabs = hasReactive && hasImperative
+  if (hasApiTabs && attrs.snippet?.trim()) {
+    throw new Error('<kite-example> cannot combine "snippet" with "reactive"/"imperative"')
+  }
+
+  let code = ''
+  let reactiveCode = ''
+  let imperativeCode = ''
+  if (hasApiTabs) {
+    reactiveCode = resolveSnippet(snippets, reactiveSpec)
+    imperativeCode = resolveSnippet(snippets, imperativeSpec)
+  } else {
+    const spec = attrs.snippet?.trim() || name
+    code = resolveSnippet(snippets, spec)
+  }
 
   if (sourceFormat === 'mdx') {
     const demoAttributes = EXAMPLE_ATTRS.filter(key => attrs[key] !== undefined && attrs[key] !== '').map(
@@ -295,6 +310,31 @@ function buildReplacement(tagName, attrs, snippets, sourceFormat) {
       },
       ...(isTabs ? [{ type: 'mdxJsxAttribute', name: 'data-layout', value: 'tabs' }] : []),
     ]
+    const codeChildren = hasApiTabs
+      ? [
+          {
+            type: 'mdxJsxFlowElement',
+            name: 'kite-api-tabs',
+            attributes: [],
+            children: [
+              {
+                type: 'mdxJsxFlowElement',
+                name: 'kite-api-tab',
+                attributes: [{ type: 'mdxJsxAttribute', name: 'label', value: 'Reactive' }],
+                children: [],
+              },
+              { type: 'code', lang: 'go', value: reactiveCode },
+              {
+                type: 'mdxJsxFlowElement',
+                name: 'kite-api-tab',
+                attributes: [{ type: 'mdxJsxAttribute', name: 'label', value: 'Imperative' }],
+                children: [],
+              },
+              { type: 'code', lang: 'go', value: imperativeCode },
+            ],
+          },
+        ]
+      : [{ type: 'code', lang: 'go', value: code }]
     return [
       {
         type: 'mdxJsxFlowElement',
@@ -305,7 +345,7 @@ function buildReplacement(tagName, attrs, snippets, sourceFormat) {
             type: 'mdxJsxFlowElement',
             name: 'div',
             attributes: [{ type: 'mdxJsxAttribute', name: 'class', value: 'doc-split-code' }],
-            children: [{ type: 'code', lang: 'go', value: code }],
+            children: codeChildren,
           },
           {
             type: 'mdxJsxFlowElement',
@@ -333,6 +373,19 @@ function buildReplacement(tagName, attrs, snippets, sourceFormat) {
     ? '<div class="doc-split doc-split--tabs" data-layout="tabs">\n<div class="doc-split-code">'
     : '<div class="doc-split">\n<div class="doc-split-code">'
 
+  if (hasApiTabs) {
+    return [
+      { type: 'html', value: `${openTag}\n<kite-api-tabs>\n<kite-api-tab label="Reactive"></kite-api-tab>` },
+      { type: 'code', lang: 'go', value: reactiveCode },
+      { type: 'html', value: '<kite-api-tab label="Imperative"></kite-api-tab>' },
+      { type: 'code', lang: 'go', value: imperativeCode },
+      {
+        type: 'html',
+        value: `</kite-api-tabs>\n</div>\n<div class="doc-split-preview">\n<kite-demo ${demoAttrs}></kite-demo>\n</div>\n</div>`,
+      },
+    ]
+  }
+
   return [
     { type: 'html', value: openTag },
     { type: 'code', lang: 'go', value: code },
@@ -343,13 +396,29 @@ function buildReplacement(tagName, attrs, snippets, sourceFormat) {
   ]
 }
 
-export function kiteExamples({ demosDir = DEFAULT_DEMOS_DIR } = {}) {
+export function kiteExamples({ demosDir = DEFAULT_DEMOS_DIR, gfxDemosDir = DEFAULT_GFX_DEMOS_DIR } = {}) {
   const resolvedDir = toPath(demosDir)
+  const resolvedGfxDir = toPath(gfxDemosDir)
 
   return {
     name: 'kite-examples',
     before(root, ctx) {
-      const snippets = loadSnippets(resolvedDir)
+      const termSnippets = loadSnippets(resolvedDir)
+      let gfxSnippets = null
+      const getGfxSnippets = () => {
+        if (gfxSnippets === null) {
+          gfxSnippets = existsSync(resolvedGfxDir) ? loadSnippets(resolvedGfxDir) : new Map()
+        }
+        return gfxSnippets
+      }
+
+      const replaceTag = (node, tagName, attrs) => {
+        const gfx = attrs.port?.trim() === 'gfx' ? getGfxSnippets() : null
+        ctx.replaceNode(
+          node,
+          buildReplacement(tagName, attrs, termSnippets, gfx, ctx.sourceFormat),
+        )
+      }
 
       function walk(node) {
         if (!node || !Array.isArray(node.children)) return
@@ -357,29 +426,20 @@ export function kiteExamples({ demosDir = DEFAULT_DEMOS_DIR } = {}) {
           if (child.type === 'html') {
             const parsed = parseTag(child.value)
             if (parsed) {
-              ctx.replaceNode(
-                child,
-                buildReplacement(parsed.tagName, parsed.attrs, snippets, ctx.sourceFormat),
-              )
+              replaceTag(child, parsed.tagName, parsed.attrs)
               continue
             }
           } else if (child.type === 'paragraph') {
             const parsed = extractParagraphTag(child)
             if (parsed) {
-              ctx.replaceNode(
-                child,
-                buildReplacement(parsed.tagName, parsed.attrs, snippets, ctx.sourceFormat),
-              )
+              replaceTag(child, parsed.tagName, parsed.attrs)
               continue
             }
           } else if (
             child.type === 'mdxJsxFlowElement' &&
             (child.name === 'kite-example' || child.name === 'kite-snippet')
           ) {
-            ctx.replaceNode(
-              child,
-              buildReplacement(child.name, extractMdxAttrs(child), snippets, ctx.sourceFormat),
-            )
+            replaceTag(child, child.name, extractMdxAttrs(child))
             continue
           }
 

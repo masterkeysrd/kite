@@ -11,9 +11,13 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/examples"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/kitex"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/lessons"
+	_ "github.com/masterkeysrd/kite/website/wasm/gfx/tutorial"
 )
 
 const svgScale = 2

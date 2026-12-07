@@ -11,6 +11,8 @@
     "build": "astro build --force",
     "postbuild": "node scripts/docs-check.mjs --links",
     "check:docs": "node scripts/docs-check.mjs",
+    "gen:ref": "go -C .. run ./internal/tools/genref",
+    "check:ref": "go -C .. run ./internal/tools/genref -check",
     "check:links": "node scripts/docs-check.mjs --links",
     "test:docs": "node --test scripts/docs-check.test.mjs scripts/snippets.test.mjs",
     "preview": "astro preview"

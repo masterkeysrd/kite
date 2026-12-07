@@ -19,9 +19,10 @@ func registerPackageSymbols(registry *gfx.FontRegistry) error {
 }
 
 func packageSymbol(symbol string) kitex.Node {
-	return gfx.Text(gfx.TextProps{
-		Style: style.S().FontFamily(packageSymbolFamily).FontWeight(style.FontWeightNormal),
-	}, kitex.Text(symbol))
+	return gfx.Text.Style(
+		style.S().FontFamily(packageSymbolFamily).FontWeight(style.FontWeightNormal),
+		kitex.Text(symbol),
+	)
 }
 
 //snippet:start gfx-components
@@ -59,17 +60,17 @@ var PackageCard = kitex.FC("PackageCard", func(_ kitex.NoProps) kitex.Node {
 		installStyle = packageCardInstalledButton
 	}
 
-	return gfx.View(gfx.ViewProps{Style: packageCardPage},
+	return gfx.View.Style(packageCardPage,
 		gfx.View(gfx.ViewProps{ID: "package-card", Style: packageCardSurface},
-			gfx.View(gfx.ViewProps{Style: packageCardHeader},
-				gfx.Text(gfx.TextProps{Style: packageCardEyebrow}, kitex.Text("REGISTRY / PACKAGE")),
-				gfx.Text(gfx.TextProps{Style: packageCardBadge}, kitex.Text("Go module")),
+			gfx.View.Style(packageCardHeader,
+				gfx.Text.Style(packageCardEyebrow, kitex.Text("REGISTRY / PACKAGE")),
+				gfx.Text.Style(packageCardBadge, kitex.Text("Go module")),
 			),
-			gfx.View(gfx.ViewProps{Style: packageCardTitle}, kitex.Text("masterkeysrd / kite")),
-			gfx.View(gfx.ViewProps{Style: packageCardDescription},
+			gfx.View.Style(packageCardTitle, kitex.Text("masterkeysrd / kite")),
+			gfx.View.Style(packageCardDescription,
 				kitex.Text("Build GFX and terminal interfaces in Go."),
 			),
-			gfx.View(gfx.ViewProps{Style: packageCardActions},
+			gfx.View.Style(packageCardActions,
 				StarButton.Props(packageCardStarProps{ID: "package-star"}),
 				gfx.Button(gfx.ButtonProps{
 					ID:      "package-install",
@@ -91,14 +92,14 @@ var (
 			FlexDirection(style.FlexColumn).
 			JustifyContent(style.JustifyCenter).
 			Height(style.Percent(100)).
-			Padding(style.EdgesAll(28)).
+			Padding(28).
 			Background(style.Hex("#101820")).
 			Color(style.Hex("#edf5f7"))
 	packageCardSurface = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
-				Gap(style.Gap{Row: 10}).
-				Padding(style.EdgesAll(22)).
+				RowGap(10).
+				Padding(22).
 				Background(style.Hex("#172530")).
 				Border(style.BorderRounded(1, style.Hex("#304b5a"), 12))
 	packageCardHeader = style.S().
@@ -111,7 +112,7 @@ var (
 				Color(style.Hex("#9cbbc8"))
 	packageCardBadge = style.S().
 				Display(style.DisplayInlineBlock).
-				Padding(style.EdgesXY(9, 3)).
+				Padding(3, 9).
 				Border(style.BorderRounded(1, style.Hex("#32605d"), 7)).
 				Background(style.Hex("#1a3639")).
 				Color(style.Hex("#91e8ce")).
@@ -120,10 +121,10 @@ var (
 	packageCardDescription = style.S().FontSize(15).Color(style.Hex("#b4c7d0"))
 	packageCardActions     = style.S().
 				Display(style.DisplayFlex).
-				Gap(style.Gap{Column: 10}).
-				Margin(style.EdgesTRBL(7, 0, 0, 0))
+				ColumnGap(10).
+				Margin(7, 0, 0, 0)
 	packageCardButton = style.S().
-				Padding(style.EdgesXY(14, 8)).
+				Padding(8, 14).
 				FontSize(14).
 				FontWeight(style.FontWeightBold).
 				Cursor(style.CursorPointer).

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { checkDocs, checkLinks, checkTabs, docsBase } from './docs-check.mjs'
+import { checkApiTabs, checkDocs, checkLinks, checkTabs, docsBase } from './docs-check.mjs'
 
 const platforms = ['Terminal', 'GFX']
 const platformRoles = ['quickstart']
@@ -13,8 +13,8 @@ const platformPages = {
 }
 
 const config = `section('Get Started', 'getting-started', [['Terminal', 'quickstart'], ['GFX', 'gfx']]),
-section('GFX', 'gfx', [['Widgets', 'widgets']]),
-{ label: 'Testing', slug: 'tooling/testing' },`
+section('GFX', 'gfx', [['Elements', 'elements']]),
+{ label: 'DevTools', slug: 'tooling/devtools' },`
 
 function fixture(files, run) {
   const root = mkdtempSync(join(tmpdir(), 'kite-docs-check-'))
@@ -23,8 +23,8 @@ function fixture(files, run) {
     'website/astro.config.mjs': config,
     'docs/getting-started/quickstart.md': '---\ntitle: Terminal\nplatforms: [Terminal]\n---\n\nHello.\n',
     'docs/getting-started/gfx.md': '---\ntitle: GFX\nplatforms: [GFX]\n---\n\nHello.\n',
-    'docs/gfx/widgets.md': '---\ntitle: Widgets\nplatforms: [GFX]\n---\n\nHello.\n',
-    'docs/tooling/testing.md': '---\ntitle: Testing\n---\n\nHello.\n',
+    'docs/gfx/elements.md': '---\ntitle: Elements\nplatforms: [GFX]\n---\n\nHello.\n',
+    'docs/tooling/devtools.md': '---\ntitle: DevTools\n---\n\nHello.\n',
     ...files,
   }
   try {
@@ -90,11 +90,15 @@ test('tabs: reports malformed blocks', () => {
 test('frontmatter: flags unknown platforms and a missing section badge', () => {
   fixture(
     {
-      'docs/gfx/widgets.md': '---\ntitle: Widgets\n---\n\nHello.\n',
-      'docs/tooling/testing.md': '---\ntitle: Testing\nplatforms: [Web]\n---\n\nHello.\n',
+      'website/src/content.config.ts': "const g = `${guides}{getting-started,term,gfx,tooling}/*.md`",
+      'website/astro.config.mjs': `${config}\nsection('Terminal', 'term', [['Elements', 'elements']]),`,
+      'docs/term/elements.md': '---\ntitle: Elements\n---\n\nHello.\n',
+      'docs/gfx/elements.md': '---\ntitle: Elements\n---\n\nHello.\n',
+      'docs/tooling/devtools.md': '---\ntitle: DevTools\nplatforms: [Web]\n---\n\nHello.\n',
     },
     root => {
       const messages = check(root).map(p => p.message)
+      assert.ok(messages.some(m => /must declare platforms: \[Terminal\]/.test(m)))
       assert.ok(messages.some(m => /must declare platforms: \[GFX\]/.test(m)))
       assert.ok(messages.some(m => /unknown platform "Web"/.test(m)))
     },
@@ -106,7 +110,7 @@ test('manifest: flags a missing page and a page without the platform badge', () 
     const problems = check(root, {
       platformPages: {
         Terminal: { quickstart: 'getting-started/missing' },
-        GFX: { quickstart: 'tooling/testing' },
+        GFX: { quickstart: 'tooling/devtools' },
       },
     })
     const messages = problems.map(p => p.message)
@@ -141,11 +145,11 @@ test('published: flags a guide directory missing from the loader pattern', () =>
 
 test('shared pages: port code needs tabs, a badge, or a baseline entry', () => {
   const code = '```go\nterm.Button(term.ButtonProps{})\n```\n'
-  const files = { 'docs/tooling/testing.md': `---\ntitle: Testing\n---\n\n${code}` }
+  const files = { 'docs/tooling/devtools.md': `---\ntitle: DevTools\n---\n\n${code}` }
   fixture(files, root => assert.deepEqual(rules(check(root)), ['shared-port-code']))
-  fixture(files, root => assert.deepEqual(check(root, { baseline: ['docs/tooling/testing.md'] }), []))
+  fixture(files, root => assert.deepEqual(check(root, { baseline: ['docs/tooling/devtools.md'] }), []))
   fixture(
-    { 'docs/tooling/testing.md': `---\ntitle: Testing\nplatforms: [Terminal]\n---\n\n${code}` },
+    { 'docs/tooling/devtools.md': `---\ntitle: DevTools\nplatforms: [Terminal]\n---\n\n${code}` },
     root => assert.deepEqual(check(root), []),
   )
   const tabbed = [
@@ -160,14 +164,14 @@ test('shared pages: port code needs tabs, a badge, or a baseline entry', () => {
     '',
     '</kite-platforms>',
   ].join('\n')
-  fixture({ 'docs/tooling/testing.md': `---\ntitle: Testing\n---\n\n${tabbed}\n` }, root =>
+  fixture({ 'docs/tooling/devtools.md': `---\ntitle: DevTools\n---\n\n${tabbed}\n` }, root =>
     assert.deepEqual(check(root), []),
   )
 })
 
 test('shared pages: a stale baseline entry is reported', () => {
   fixture({}, root => {
-    const problems = check(root, { baseline: ['docs/tooling/testing.md'] })
+    const problems = check(root, { baseline: ['docs/tooling/devtools.md'] })
     assert.deepEqual(rules(problems), ['shared-port-code'])
     assert.match(problems[0].message, /remove it from/)
   })
@@ -199,6 +203,27 @@ test('links: requires a built site', () => {
   } finally {
     rmSync(site, { recursive: true, force: true })
   }
+})
+
+test('api-tabs: validates <kite-api-tabs> blocks', () => {
+  const ok = [
+    '<kite-api-tabs>',
+    '',
+    '<kite-api-tab label="Reactive"></kite-api-tab>',
+    '',
+    'one',
+    '',
+    '<kite-api-tab label="Imperative"></kite-api-tab>',
+    '',
+    'two',
+    '',
+    '</kite-api-tabs>',
+  ].join('\n')
+  assert.deepEqual(checkApiTabs({ file: 'x.md', body: ok }), [])
+
+  const bad = '<kite-api-tabs>\n\n<kite-api-tab label="Reactive"></kite-api-tab>\n\n<kite-api-tab label="Other"></kite-api-tab>\n\n</kite-api-tabs>'
+  const problems = checkApiTabs({ file: 'x.md', body: bad })
+  assert.ok(problems.some(p => /unknown authoring style "Other"/.test(p.message)))
 })
 
 test('docsBase mirrors the Astro base setting', () => {
