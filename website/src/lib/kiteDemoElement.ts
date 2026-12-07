@@ -1,4 +1,7 @@
+import gfxSizesJson from './gfx-sizes.generated.json'
 import { loadDemos, type DemoHandle } from './wasmLoader'
+
+const gfxSizes = gfxSizesJson as Record<string, { width: number; height: number }>
 
 function upgradeDocSplit(split: HTMLElement) {
   if (split.hasAttribute('data-split-card')) return
@@ -11,15 +14,16 @@ function upgradeDocSplit(split: HTMLElement) {
   const title = demoEl.getAttribute('title') || demoEl.getAttribute('file') || name || 'main.go'
   const hint = demoEl.getAttribute('hint') ?? ''
   const isTabs = split.dataset.layout === 'tabs'
+  const isGfx = demoEl.getAttribute('port')?.trim() === 'gfx'
 
   split.setAttribute('data-split-card', '')
 
   const header = document.createElement('header')
   header.className = 'split-header'
   const badge = document.createElement('span')
-  badge.className = 'split-status loading'
+  badge.className = isGfx ? 'split-status live' : 'split-status loading'
   badge.setAttribute('data-split-status', '')
-  badge.textContent = 'WASM'
+  badge.textContent = isGfx ? 'WebGL2' : 'WASM'
 
   if (isTabs) {
     const headerLeft = document.createElement('div')
@@ -60,10 +64,15 @@ function upgradeDocSplit(split: HTMLElement) {
     previewPane.setAttribute('role', 'tabpanel')
     split.dataset.activeTab = 'preview'
   } else {
-    const tab = document.createElement('span')
-    tab.className = 'split-tab'
-    tab.textContent = title
-    header.append(tab, badge)
+    const headerLeft = document.createElement('div')
+    headerLeft.className = 'split-header-left'
+
+    const titleEl = document.createElement('span')
+    titleEl.className = 'split-title'
+    titleEl.textContent = title
+
+    headerLeft.append(titleEl)
+    header.append(headerLeft, badge)
   }
 
   codePane.classList.add('split-code')
@@ -108,6 +117,7 @@ function upgradeDocSplit(split: HTMLElement) {
 
   footer.append(footerLeft, hintEl)
   split.replaceChildren(header, body, footer)
+  split.dispatchEvent(new CustomEvent('kite-split-header-ready', { bubbles: true }))
 }
 
 function initSplitToggle(card: HTMLElement) {
@@ -194,6 +204,7 @@ function initSplitToggle(card: HTMLElement) {
     if (codePane.firstElementChild) ro.observe(codePane.firstElementChild)
     if (previewPane) ro.observe(previewPane)
   }
+  document.addEventListener('kite-api-style-change', () => requestAnimationFrame(syncOverflow))
   document.fonts?.ready.then(syncOverflow)
 }
 
@@ -218,7 +229,114 @@ if (typeof window !== 'undefined') {
         const title = this.getAttribute('title') ?? name
         const hint = this.getAttribute('hint') ?? ''
         const height = this.getAttribute('min-height')?.trim() || '0'
+        const port = this.getAttribute('port')?.trim() ?? ''
         const embedded = Boolean(split)
+
+        if (port === 'gfx') {
+          const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+          const size = gfxSizes[name] ?? { width: 420, height: 240 }
+
+          const stage = document.createElement('div')
+          stage.className = 'kd-gfx-stage'
+          const frame = document.createElement('iframe')
+          frame.title = `${title} interactive preview`
+          frame.dataset.gfxDemo = name
+          frame.dataset.src = `${base}/gfx-${name}.html`
+          stage.append(frame)
+
+          if (embedded && split) {
+            const container = document.createElement('div')
+            container.className = 'kd-embedded kd-embedded--gfx'
+            container.dataset.demo = name
+            container.style.setProperty('--width', `${size.width}px`)
+            container.style.setProperty('--height', `${size.height}px`)
+            container.append(stage)
+            this.replaceChildren(container)
+
+            const badge = split.querySelector<HTMLElement>('[data-split-status]')
+            if (badge) {
+              badge.className = 'split-status live'
+              badge.textContent = 'WebGL2'
+            }
+          } else {
+            const figure = document.createElement('figure')
+            figure.className = 'kd-window kd-window--gfx'
+            figure.tabIndex = -1
+            figure.dataset.demo = name
+            figure.style.setProperty('--width', `${size.width}px`)
+            figure.style.setProperty('--height', `${size.height}px`)
+
+            const header = document.createElement('header')
+            const lights = document.createElement('span')
+            lights.className = 'kd-lights'
+            lights.setAttribute('aria-hidden', 'true')
+            lights.textContent = '● ● ●'
+            const titleEl = document.createElement('span')
+            titleEl.textContent = title
+            const badge = document.createElement('b')
+            badge.className = 'live'
+            badge.textContent = 'WebGL2'
+            header.append(lights, titleEl, badge)
+
+            const caption = document.createElement('figcaption')
+            caption.tabIndex = -1
+            if (hint) caption.append(`${hint} `)
+            const kbd = document.createElement('kbd')
+            kbd.textContent = 'Esc'
+            caption.append(kbd, ' to leave')
+
+            figure.append(header, stage, caption)
+            this.replaceChildren(figure)
+          }
+
+          const visibilityTargets = new Set<HTMLElement>()
+          let cur: HTMLElement | null = this.parentElement
+          while (cur) {
+            if (cur.getAttribute('role') === 'tabpanel' || cur.classList.contains('split-preview')) {
+              visibilityTargets.add(cur)
+            }
+            cur = cur.parentElement
+          }
+          const isHidden = () => Array.from(visibilityTargets).some(el => el.hasAttribute('hidden'))
+
+          let intersection: IntersectionObserver | undefined
+          let visibility: MutationObserver | undefined
+          const load = () => {
+            if (!isHidden() && !frame.hasAttribute('src')) {
+              frame.src = frame.dataset.src!
+              intersection?.unobserve(frame)
+            }
+          }
+          if (typeof IntersectionObserver !== 'undefined') {
+            intersection = new IntersectionObserver(entries => {
+              if (entries.some(entry => entry.isIntersecting)) load()
+            })
+          }
+          const sync = () => {
+            if (isHidden()) {
+              intersection?.unobserve(frame)
+              frame.removeAttribute('src')
+            } else if (intersection) {
+              intersection.observe(frame)
+            } else {
+              load()
+            }
+          }
+          if (visibilityTargets.size > 0 && typeof MutationObserver !== 'undefined') {
+            visibility = new MutationObserver(sync)
+            for (const target of visibilityTargets) {
+              visibility.observe(target, { attributes: true, attributeFilter: ['hidden'] })
+            }
+          }
+          sync()
+
+          this.dispose = () => {
+            intersection?.disconnect()
+            visibility?.disconnect()
+            frame.removeAttribute('src')
+          }
+          return
+        }
 
         let badge: HTMLElement | null = null
         let focusTarget: HTMLElement | null = null

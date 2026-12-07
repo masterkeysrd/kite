@@ -10,8 +10,7 @@ const loader = glob({
   base: '../',
   pattern: [
     `${interactive}**/*.mdx`,
-    `${guides}architecture.md`,
-    `${guides}{getting-started,platforms,gfx,core,kitex,ecosystem,inline-cli,tooling,examples}/*.md`,
+    `${guides}{getting-started,platforms,core,term,gfx,kitex,ecosystem,tooling,examples,architecture}/*.md`,
     `${guides}examples/*/*.md`,
   ],
   generateId: ({ entry }) => entry.replaceAll('\\', '/').replace(/^(?:website\/src\/content\/docs|docs)\//, '').replace(/\.mdx?$/, '').replace(/\/index$/, ''),

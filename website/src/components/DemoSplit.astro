@@ -14,7 +14,9 @@ const tabLabel = title || file || 'main.go'
 
 <div class="demo-split" data-split-card>
   <header class="split-header">
-    <span class="split-tab">{tabLabel}</span>
+    <div class="split-header-left">
+      <span class="split-title">{tabLabel}</span>
+    </div>
     <span class="split-status loading" data-split-status>WASM</span>
   </header>
   <div class="split-body">

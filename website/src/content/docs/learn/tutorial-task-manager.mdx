@@ -1,24 +1,25 @@
 ---
 title: "Tutorial: Task Manager"
-description: Build a complete interactive Task Manager TUI step by step—from static components to forms, Kites shared state, Wind async sync, Flight screens, and headless tests.
+description: Build a complete interactive Task Manager app step by step—from static components to forms, Kites shared state, Wind async sync, Flight screens, and headless tests.
 tableOfContents: false
-platforms: [Terminal]
+platforms: [Terminal, GFX]
 ---
 
 import DemoSplit from '../../../components/DemoSplit.astro'
+import GfxSplit from '../../../components/GfxSplit.astro'
 
-In this tutorial you will build a **Task Manager** terminal app from scratch. Each step adds one new capability on top of the previous code, with a live WebAssembly terminal preview right beside it.
+In this tutorial you will build a **Task Manager** app from scratch for both **Terminal** and **GFX**. Each step adds one new capability on top of the previous code, with interactive **Terminal** and **GFX** live previews right beside it.
 
 <div class="learn-goal">
   <strong>What you will build</strong>
   <ul>
-    <li>A declarative card layout with <code>SingleBorder()</code> and Flexbox</li>
+    <li>A declarative card layout with styled borders and Flexbox</li>
     <li>Interactive task toggling and <code>All / Open / Done</code> filters</li>
-    <li>A validated "Add task" form using <code>term.Form</code> and <code>form</code></li>
+    <li>A validated "Add task" form using <code>form</code></li>
     <li>Shared application state with <code>kites</code></li>
     <li>Async data loading and refresh with <code>wind</code></li>
     <li>List-to-detail navigation with <code>flight</code></li>
-    <li>Headless component and screen tests with <code>kitextest</code></li>
+    <li>Headless component and screen tests with <code>kitextest</code>, <code>termtest</code>, and <code>gfxtest</code></li>
   </ul>
 </div>
 
@@ -35,7 +36,11 @@ type Task struct {
 }
 ```
 
-Next, build `TaskManager` as a functional component (`kitex.FC`). It reads the starter tasks and renders a bordered card (`term.Box`), a header row (`term.Span`), and each task line with `kitex.Map` and a stable `Key`:
+Next, build the Step 1 component as a functional component (`kitex.FC`). It reads the starter tasks and renders a bordered card, a header row, and each task line with `kitex.Map` and a stable `Key`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 <DemoSplit name="learn-ui" title="Step 1 · UI" hint="Static task list rendered in terminal cells.">
 
@@ -62,6 +67,35 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 ```
 
 </DemoSplit>
+
+<kite-platform label="GFX"></kite-platform>
+
+<GfxSplit demo={{ id: 'learn-ui', title: 'Step 1 · UI' }} file="step1_ui.go" hint="Static task list rendered in GFX.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	tasks := defaultTasks()
+	open, done := tasks.Counts()
+
+	return learnShell(
+		"ui-summary",
+		fmt.Sprintf("%d open · %d done", open, done),
+		learnStyles.badgeMuted,
+		gfx.View.Style(learnStyles.list,
+			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
+				return gfx.View(gfx.ViewProps{
+					Key:   strconv.Itoa(item.ID),
+					Style: learnStyles.rowStatic,
+				}, taskRowContent(item)...)
+			}),
+		),
+	)
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
 
 <details>
 <summary>Starter data &amp; styles</summary>
@@ -96,7 +130,13 @@ func (b TaskBoard) ByID(id int) (Task, bool) {
 	}
 	return Task{}, false
 }
+```
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
 func taskLabel(item Task) string {
 	mark := "[ ]"
 	if item.Done {
@@ -110,44 +150,28 @@ func taskLabel(item Task) string {
 }
 
 var (
-	colorCanvas = style.Hex("#0b1120")
-	colorCard   = style.Hex("#111a2e")
-	colorRow    = style.Hex("#182235")
-	colorBorder = style.Hex("#334866")
-	colorText   = style.Hex("#e2e8f0")
-	colorMuted  = style.Hex("#8ca0ba")
-	colorAccent = style.Hex("#38bdf8")
-	colorSoft   = style.Hex("#163a59")
-	colorGreen  = style.Hex("#34d399")
-	colorAmber  = style.Hex("#fbbf24")
+	colorCard, colorRow, colorSoft = style.Hex("#111a2e"), style.Hex("#182235"), style.Hex("#163a59")
+	colorText, colorMuted          = style.Hex("#e2e8f0"), style.Hex("#8ca0ba")
+	colorAccent, colorGreen        = style.Hex("#38bdf8"), style.Hex("#34d399")
+	colorAmber                     = style.Hex("#fbbf24")
 
-	cardStyle = style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(colorBorder)).
-			Background(colorCard).Padding(1, 2)
-	headerStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).
-			JustifyContent(style.JustifyBetween).Margin(0, 0, 1, 0)
+	cardStyle   = style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(style.Hex("#334866"))).Background(colorCard).Padding(1, 2)
+	headerStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).JustifyContent(style.JustifyBetween).Margin(0, 0, 1, 0)
 	listStyle   = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn)
 	rowGapStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Gap(0, 1).Margin(0, 0, 1, 0)
 
-	accentStyle  = style.S().Foreground(colorAccent).Bold(true)
-	mutedStyle   = style.S().Foreground(colorMuted)
-	successStyle = style.S().Foreground(colorGreen).Bold(true)
-	warnStyle    = style.S().Foreground(colorAmber).Bold(true)
-	titleStyle   = style.S().Foreground(style.Hex("#ffffff")).Bold(true)
+	accentStyle, mutedStyle = style.S().Foreground(colorAccent).Bold(true), style.S().Foreground(colorMuted)
+	successStyle, warnStyle = style.S().Foreground(colorGreen).Bold(true), style.S().Foreground(colorAmber).Bold(true)
+	titleStyle              = style.S().Foreground(style.Hex("#ffffff")).Bold(true)
 
-	btnStyle = style.S().Border(style.EmptyBorder()).Padding(0, 1).
-			Background(colorRow).Foreground(colorText).Reverse(false).
-			Hover(style.S().Background(style.Hex("#24324d")).Foreground(style.Hex("#f8fafc")).Bold(true).Reverse(false)).
-			Focus(style.S().Background(style.Hex("#24324d")).Foreground(style.Hex("#f8fafc")).Bold(true).Reverse(false))
+	hoverFocus      = style.S().Background(style.Hex("#24324d")).Foreground(style.Hex("#f8fafc")).Bold(true).Reverse(false)
+	btnStyle        = style.S().Border(style.EmptyBorder()).Padding(0, 1).Background(colorRow).Foreground(colorText).Reverse(false).Hover(hoverFocus).Focus(hoverFocus)
 	activeBtnStyle  = btnStyle.Background(colorSoft).Foreground(colorAccent).Bold(true)
 	primaryBtnStyle = btnStyle.Background(style.Hex("#133450")).Foreground(style.Hex("#f8fafc")).Bold(true)
 
-	inputStyle = style.S().Width(style.Cells(22)).Border(style.EmptyBorder()).Padding(0, 1).
-		Background(style.Hex("#1e293b")).Foreground(colorText).
-		Focus(style.S().Background(style.Hex("#25354f")).Foreground(style.Hex("#ffffff")))
-	formRowStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).
-			AlignItems(style.AlignCenter).Gap(0, 1).Margin(0, 0, 1, 0)
-	checkboxRowStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).
-				AlignItems(style.AlignCenter).Gap(0, 1).Foreground(colorText)
+	inputStyle       = style.S().Width(style.Cells(22)).Border(style.EmptyBorder()).Padding(0, 1).Background(style.Hex("#1e293b")).Foreground(colorText).Focus(style.S().Background(style.Hex("#25354f")).Foreground(style.Hex("#ffffff")))
+	formRowStyle     = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).AlignItems(style.AlignCenter).Gap(0, 1).Margin(0, 0, 1, 0)
+	checkboxRowStyle = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).AlignItems(style.AlignCenter).Gap(0, 1).Foreground(colorText)
 )
 
 func rowStyle(item Task) style.Style {
@@ -162,17 +186,67 @@ func rowStyle(item Task) style.Style {
 }
 
 func rowBtnStyle(item Task) style.Style {
-	return rowStyle(item).Border(style.EmptyBorder()).Reverse(false).TextAlign(style.TextAlignLeft).
-		Hover(style.S().Background(colorSoft).Foreground(style.Hex("#ffffff"))).
-		Focus(style.S().Background(colorSoft).Foreground(style.Hex("#ffffff")))
+	h := style.S().Background(colorSoft).Foreground(style.Hex("#ffffff"))
+	return rowStyle(item).Border(style.EmptyBorder()).Reverse(false).TextAlign(style.TextAlignLeft).Hover(h).Focus(h)
 }
 ```
+
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var (
+	colorAccent      = style.Hex("#116f73")
+	colorSuccessText = style.Hex("#0f766e")
+)
+
+func learnShell(badgeID, rightBadge string, badgeStyle style.Style, children ...kitex.Node) kitex.Node {
+	header := gfx.View.Style(learnStyles.header,
+		gfx.View.Style(learnStyles.brand,
+			gfx.View.Style(learnStyles.brandDot),
+			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+		),
+		gfx.Text(gfx.TextProps{ID: badgeID, Style: badgeStyle}, kitex.Text(rightBadge)),
+	)
+	content := append([]kitex.Node{header}, children...)
+	return gfx.View.Style(learnStyles.page,
+		gfx.View(gfx.ViewProps{ID: "task-card", Style: learnStyles.card}, content...),
+	)
+}
+
+func taskRowContent(item Task) []kitex.Node {
+	titleStyle := learnStyles.rowTitle
+	if item.Done {
+		titleStyle = learnStyles.rowTitleDone
+	}
+
+	return []kitex.Node{
+		gfx.View.Style(learnStyles.rowLeft,
+			taskCheckIndicator(item),
+			gfx.Text.Style(titleStyle, kitex.Text(item.Title)),
+		),
+		gfx.View.Style(learnStyles.rowBadges,
+			kitex.If(item.Urgent, func() kitex.Node {
+				return gfx.View.Style(learnStyles.urgentTag, kitex.Text("Urgent"))
+			}),
+			kitex.If(item.Done, func() kitex.Node {
+				return gfx.View.Style(learnStyles.doneTag, kitex.Text("Done"))
+			}),
+		),
+	}
+}
+```
+
+</kite-platforms>
 
 </details>
 
 ## Step 2: Add interactivity and filters
 
-Extract each row into a `TaskRow` component that renders a `term.Button` instead of a static `term.Box`. Keeping a stable `Key` lets Kitex preserve focus on the active row when tasks are toggled or filtered:
+Extract each row into a focusable `TaskRow` button and add an `All`, `Open`, and `Done` `FilterBar`. Hold `tasks` and `filter` in `kitex.UseState`, using `setTasks.Update` with `slices.Clone` so every state update stays immutable and Kitex detects changes reliably. Keeping a stable `Key` lets Kitex preserve focus on the active row when tasks are toggled or filtered:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 type TaskRowProps struct {
@@ -189,8 +263,6 @@ var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
 	}, kitex.Text(taskLabel(p.Task)))
 })
 ```
-
-Next, add a 1-row `FilterBar` with borderless `All`, `Open`, and `Done` buttons, and hold `tasks` and `filter` in `kitex.UseState`. Using `setTasks.Update` with `slices.Clone` keeps every state update immutable so Kitex detects changes reliably:
 
 ```go
 type FilterBarProps struct {
@@ -215,7 +287,54 @@ var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
 })
 ```
 
-Wire `FilterBar` and `TaskRow` together inside `TaskManager`:
+<kite-platform label="GFX"></kite-platform>
+
+```go
+type TaskRowProps struct {
+	Key     string
+	Task    Task
+	OnPress func()
+}
+
+var TaskRow = kitex.FC("TaskRow", func(p TaskRowProps) kitex.Node {
+	return gfx.Button(gfx.ButtonProps{
+		Key:     p.Key,
+		Style:   learnStyles.rowButton,
+		OnPress: p.OnPress,
+	}, taskRowContent(p.Task)...)
+})
+```
+
+```go
+type FilterBarProps struct {
+	Active   string
+	OnSelect func(string)
+}
+
+var FilterBar = kitex.FC("FilterBar", func(p FilterBarProps) kitex.Node {
+	return gfx.View.Style(learnStyles.filterRow,
+		kitex.Map([]string{"All", "Open", "Done"}, func(name string, _ int) kitex.Node {
+			s := learnStyles.filterBtn
+			if p.Active == name {
+				s = learnStyles.filterBtnActive
+			}
+			return gfx.Button(gfx.ButtonProps{
+				Key:     name,
+				Style:   s,
+				OnPress: func() { p.OnSelect(name) },
+			}, kitex.Text(name))
+		}),
+	)
+})
+```
+
+</kite-platforms>
+
+Combine `TaskRow` and `FilterBar` inside `TaskManager`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 <DemoSplit name="learn-interactive" title="Step 2 · Interactive" hint="Click any task to toggle it, or switch filters.">
 
@@ -251,6 +370,44 @@ var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
 ```
 
 </DemoSplit>
+
+<kite-platform label="GFX"></kite-platform>
+
+<GfxSplit demo={{ id: 'learn-interactive', title: 'Step 2 · Interactive' }} file="step2_interactive.go" hint="Click any task to toggle it, or switch filters.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	tasks, setTasks := kitex.UseState(defaultTasks())
+	filter, setFilter := kitex.UseState("All")
+
+	open, done := tasks().Counts()
+	visible := filterTasks(tasks(), filter())
+
+	return learnShell(
+		"interactive-summary",
+		fmt.Sprintf("%d open · %d done", open, done),
+		learnStyles.badgeMuted,
+		FilterBar.Props(FilterBarProps{Active: filter(), OnSelect: setFilter}),
+		gfx.View.Style(learnStyles.list,
+			kitex.Map(visible, func(item Task, _ int) kitex.Node {
+				return TaskRow.Props(TaskRowProps{
+					Key:  strconv.Itoa(item.ID),
+					Task: item,
+					OnPress: func() {
+						setTasks.Update(func(b TaskBoard) TaskBoard {
+							return toggleTask(b, item.ID)
+						})
+					},
+				})
+			}),
+		),
+	)
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
 
 <details>
 <summary>Filter &amp; toggle helpers</summary>
@@ -303,7 +460,13 @@ func validateTask(v Task) map[string]string {
 }
 ```
 
-Now create `AddTaskForm` with `form.Use`, `f.HandleSubmit(saveTask)`, and `f.Reset()`. Wrap the `Checkbox` in `term.Label` so clicking `"Urgent"` toggles it, and render `s.Errors["title"]` inline with `kitex.If`:
+Now create `AddTaskForm` with `form.Use`, `f.HandleSubmit(saveTask)`, and `f.Reset()`, and render `s.Errors["title"]` inline with `kitex.If`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+Wrap the `Checkbox` in `term.Label` so clicking `"Urgent"` toggles it, and attach `f.Ref` and `f.HandleSubmit(saveTask)` to `term.Form`:
 
 <DemoSplit name="learn-form" title="Step 3 · Form" hint="Click Add empty to see validation, then type a task title.">
 
@@ -349,9 +512,72 @@ var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
 
 </DemoSplit>
 
+<kite-platform label="GFX"></kite-platform>
+
+Wire `gfx.TextInput` and `gfx.Checkbox` to `f.SetField`, wrap the checkbox in `gfx.Label`, and trigger `f.HandleSubmit(saveTask)` on `Enter` or the `Add` button:
+
+<GfxSplit demo={{ id: 'learn-form', title: 'Step 3 · Form' }} file="step3_form.go" hint="Click Add empty to see validation, then type a task title.">
+
+```go
+type AddTaskFormProps struct {
+	OnAdd func(Task)
+}
+
+var AddTaskForm = kitex.FC("AddTaskForm", func(p AddTaskFormProps) kitex.Node {
+	f := form.Use(form.Options[Task]{Validate: validateTask})
+	s := f.State()
+
+	saveTask := func(v Task) error {
+		v.Title = strings.TrimSpace(v.Title)
+		p.OnAdd(v)
+		f.Reset()
+		return nil
+	}
+
+	submit := func() {
+		v := f.State().Values
+		f.HandleSubmit(saveTask)(map[string]any{"title": v.Title, "urgent": v.Urgent})
+	}
+
+	return gfx.View(gfx.ViewProps{},
+		gfx.View.Style(learnStyles.formRow,
+			gfx.TextInput(gfx.TextInputProps{
+				Name:        "title",
+				Placeholder: "New task title",
+				Style:       learnStyles.input,
+				Value:       s.Values.Title,
+				OnChange:    func(val string) { _ = f.SetField("title", val) },
+				OnKeyDown: func(e *event.KeyEvent) {
+					if e.MatchString("enter") {
+						e.PreventDefault()
+						submit()
+					}
+				},
+			}),
+			gfx.Label.Style(learnStyles.checkboxLabel,
+				gfx.Checkbox(gfx.CheckboxProps{
+					Name:     "urgent",
+					Checked:  s.Values.Urgent,
+					OnChange: func(checked bool) { _ = f.SetField("urgent", checked) },
+				}),
+				kitex.Text("Urgent"),
+			),
+			gfx.Button(gfx.ButtonProps{Style: learnStyles.primaryBtn, OnPress: submit}, kitex.Text("Add")),
+		),
+		kitex.If(s.Errors["title"] != "", func() kitex.Node {
+			return gfx.View(gfx.ViewProps{Role: "alert", Style: learnStyles.errorText}, kitex.Text(s.Errors["title"]))
+		}),
+	)
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
+
 ## Step 4: Share state with Kites
 
-When sibling components need the same board state, lift `TaskBoard` into a `kites` context. Give `TaskBoard` a pointer-receiver `Toggle` method for `kites.Action`, and subscribe `Header` to just the formatted summary string via `kites.UseContext`:
+When sibling components need the same board state, lift `TaskBoard` into a `kites` context. Give `TaskBoard` a pointer-receiver `Toggle` method for `kites.Action`, and subscribe the header component to just the formatted summary string via `kites.UseContext`:
 
 ```go
 func (b *TaskBoard) Toggle(id int) {
@@ -359,7 +585,15 @@ func (b *TaskBoard) Toggle(id int) {
 }
 
 var boardCtx = kites.NewContext(defaultTasks())
+```
 
+The `Header` subscribes to the summary string, `TaskList` reads the slice from `boardCtx` and dispatches `(*TaskBoard).Toggle`, and `TaskManager` wraps both in an isolated store via `boardCtx.Provider`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+```go
 var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
 	summary := kites.UseContext(boardCtx, func(b TaskBoard) string {
 		open, done := b.Counts()
@@ -372,10 +606,6 @@ var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
 	)
 })
 ```
-
-`TaskList` reads the slice from `boardCtx`, dispatches `(*TaskBoard).Toggle`, and both components receive an isolated store from `boardCtx.Provider`:
-
-<DemoSplit name="learn-state" title="Step 4 · Kites" hint="Clicking a row updates both header summary and list via Kites.">
 
 ```go
 var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
@@ -392,13 +622,89 @@ var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
 		}),
 	)
 })
+```
 
-// Mount with an isolated store per session:
-// store := kites.Create(defaultTasks())
-// root.Render(boardCtx.Provider(store, term.Box.Style(cardStyle, Header(), TaskList())))
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var Header = kitex.FC("Header", func(_ kitex.NoProps) kitex.Node {
+	summary := kites.UseContext(boardCtx, func(b TaskBoard) string {
+		open, done := b.Counts()
+		return fmt.Sprintf("%d open · %d done", open, done)
+	})
+
+	return gfx.View.Style(learnStyles.header,
+		gfx.View.Style(learnStyles.brand,
+			gfx.View.Style(learnStyles.brandDot),
+			gfx.Text.Style(learnStyles.eyebrow, kitex.Text("TASK MANAGER")),
+		),
+		gfx.Text.Style(learnStyles.badgeSuccess, kitex.Text(summary)),
+	)
+})
+```
+
+```go
+var TaskList = kitex.FC("TaskList", func(_ kitex.NoProps) kitex.Node {
+	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
+	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
+
+	return gfx.View.Style(learnStyles.list,
+		kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
+			return TaskRow.Props(TaskRowProps{
+				Key:     strconv.Itoa(item.ID),
+				Task:    item,
+				OnPress: func() { toggle(item.ID) },
+			})
+		}),
+	)
+})
+```
+
+</kite-platforms>
+
+Mount `Header` and `TaskList` inside `TaskManager` with `boardCtx.Provider`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+<DemoSplit name="learn-state" title="Step 4 · Kites" hint="Clicking a row updates both header summary and list via Kites.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	store := kitex.UseMemo(func() *kites.Store[TaskBoard] {
+		return kites.Create(defaultTasks())
+	})
+
+	return boardCtx.Provider(store,
+		term.Box.Style(cardStyle, Header(), TaskList()),
+	)
+})
 ```
 
 </DemoSplit>
+
+<kite-platform label="GFX"></kite-platform>
+
+<GfxSplit demo={{ id: 'learn-state', title: 'Step 4 · Kites' }} file="step4_state.go" hint="Clicking a row updates both header summary and list via Kites.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	store := kitex.UseMemo(func() *kites.Store[TaskBoard] {
+		return kites.Create(defaultTasks())
+	})
+
+	return boardCtx.Provider(store,
+		gfx.View.Style(learnStyles.page,
+			gfx.View.Style(learnStyles.card, Header(), TaskList()),
+		),
+	)
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
 
 ## Step 5: Load async data with Wind
 
@@ -419,6 +725,10 @@ func fetchTasks(ctx context.Context, _ string) (TaskBoard, error) {
 ```
 
 Pass `fetchTasks` to `wind.Use`. Wind tracks `IsLoading`, `IsFetching`, and `IsError`, cancels in-flight fetches on unmount, and exposes `query.Refetch` for the `Refresh` button:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 <DemoSplit name="learn-async" title="Step 5 · Wind" hint="Click Refresh to run an async query.">
 
@@ -468,6 +778,57 @@ var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
 
 </DemoSplit>
 
+<kite-platform label="GFX"></kite-platform>
+
+<GfxSplit demo={{ id: 'learn-async', title: 'Step 5 · Wind' }} file="step5_async.go" hint="Click Refresh to run an async query.">
+
+```go
+var AsyncBoard = kitex.FC("AsyncBoard", func(_ kitex.NoProps) kitex.Node {
+	query := wind.Use("tasks", fetchTasks)
+
+	badge, badgeStyle := "Synced", learnStyles.badgeSuccess
+	if query.IsFetching || query.IsLoading {
+		badge, badgeStyle = "Syncing...", learnStyles.badgeWarn
+	} else if query.IsError {
+		badge, badgeStyle = "Sync failed", learnStyles.badgeWarn
+	}
+
+	var body kitex.Node
+	switch {
+	case query.IsLoading:
+		body = gfx.View.Style(learnStyles.emptyText, kitex.Text("Loading tasks..."))
+	case query.IsError:
+		body = gfx.View.Style(learnStyles.errorText, kitex.Text(query.Error.Error()))
+	default:
+		body = gfx.View.Style(learnStyles.list,
+			kitex.Map([]Task(query.Data), func(item Task, _ int) kitex.Node {
+				return TaskRow.Props(TaskRowProps{
+					Key:  strconv.Itoa(item.ID),
+					Task: item,
+				})
+			}),
+		)
+	}
+
+	return learnShell(
+		"async-status",
+		badge,
+		badgeStyle,
+		gfx.View.Style(learnStyles.filterRow,
+			gfx.Button(gfx.ButtonProps{
+				Style:   learnStyles.primaryBtn,
+				OnPress: query.Refetch,
+			}, kitex.Text("Refresh")),
+		),
+		body,
+	)
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
+
 Wrap the root in `wind.Provider` so every descendant shares the query cache:
 
 ```go
@@ -501,7 +862,11 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 })
 ```
 
-`ListScreen` pushes `TaskDetailRoute{ID: item.ID}` onto the navigation stack when you press any task:
+`ListScreen` pushes `TaskDetailRoute{ID: item.ID}` onto the navigation stack when you press any task, and `DetailScreen` toggles its status in `boardCtx` or returns to the list with `nav.Pop`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
@@ -527,10 +892,6 @@ var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
 	)
 })
 ```
-
-`DetailScreen` looks up the task, toggles its status in `boardCtx`, and returns to the list with `nav.Pop`:
-
-<DemoSplit name="learn-navigation" title="Step 6 · Flight" hint="Click any task to open Detail, toggle it, then click ← Back.">
 
 ```go
 var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.Node {
@@ -576,11 +937,125 @@ var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.No
 })
 ```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+var ListScreen = kitex.FC("ListScreen", func(_ kitex.NoProps) kitex.Node {
+	nav := flight.UseNavigation()
+	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
+	open, done := tasks.Counts()
+
+	return learnShell(
+		"nav-list-summary",
+		fmt.Sprintf("List · %d open", open),
+		learnStyles.badgeMuted,
+		gfx.View.Style(learnStyles.subtitle,
+			kitex.Textf("Select a task to inspect (%d done):", done),
+		),
+		gfx.View.Style(learnStyles.list,
+			kitex.Map([]Task(tasks), func(item Task, _ int) kitex.Node {
+				return TaskRow.Props(TaskRowProps{
+					Key:     strconv.Itoa(item.ID),
+					Task:    item,
+					OnPress: func() { nav.Push(TaskDetailRoute{ID: item.ID}) },
+				})
+			}),
+		),
+	)
+})
+```
+
+```go
+var DetailScreen = kitex.FC("DetailScreen", func(route TaskDetailRoute) kitex.Node {
+	nav := flight.UseNavigation()
+	tasks := kites.UseContext(boardCtx, func(b TaskBoard) TaskBoard { return b })
+	toggle := kites.Action(boardCtx.Store(), (*TaskBoard).Toggle)
+
+	item, ok := tasks.ByID(route.ID)
+	if !ok {
+		return learnShell("nav-detail-badge", "Detail Screen", learnStyles.badgeAccent,
+			gfx.Button(gfx.ButtonProps{Style: learnStyles.secondaryBtn, OnPress: nav.Pop}, kitex.Text("← Back")),
+		)
+	}
+
+	status, statusColor := "Open", colorAccent
+	if item.Done {
+		status, statusColor = "Done", colorSuccessText
+	}
+	priority := "Normal"
+	if item.Urgent {
+		priority = "Urgent"
+	}
+
+	return learnShell(
+		"nav-detail-badge",
+		"Detail Screen",
+		learnStyles.badgeAccent,
+		gfx.View.Style(learnStyles.detailTitle, kitex.Text(item.Title)),
+		gfx.View(gfx.ViewProps{ID: "detail-meta", Style: learnStyles.detailMeta.Color(statusColor)},
+			kitex.Text(priority+" · "+status),
+		),
+		gfx.View.Style(learnStyles.actionRow,
+			gfx.Button(gfx.ButtonProps{
+				Style:   learnStyles.primaryBtn,
+				OnPress: func() { toggle(route.ID) },
+			}, kitex.Text("Toggle status")),
+			gfx.Button(gfx.ButtonProps{
+				Style:   learnStyles.secondaryBtn,
+				OnPress: nav.Pop,
+			}, kitex.Text("← Back")),
+		),
+	)
+})
+```
+
+</kite-platforms>
+
+Provide an isolated `kites` store to `App` and try the live navigation stack:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+<DemoSplit name="learn-navigation" title="Step 6 · Flight" hint="Click any task to open Detail, toggle it, then click ← Back.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	store := kitex.UseMemo(func() *kites.Store[TaskBoard] {
+		return kites.Create(defaultTasks())
+	})
+
+	return boardCtx.Provider(store, App())
+})
+```
+
 </DemoSplit>
+
+<kite-platform label="GFX"></kite-platform>
+
+<GfxSplit demo={{ id: 'learn-navigation', title: 'Step 6 · Flight' }} file="step6_navigation.go" hint="Click any task to open Detail, toggle it, then click ← Back.">
+
+```go
+var TaskManager = kitex.FC("TaskManager", func(_ kitex.NoProps) kitex.Node {
+	store := kitex.UseMemo(func() *kites.Store[TaskBoard] {
+		return kites.Create(defaultTasks())
+	})
+
+	return boardCtx.Provider(store, App())
+})
+```
+
+</GfxSplit>
+
+</kite-platforms>
 
 ## Step 7: Test headlessly without a terminal
 
-Verify components, navigation, and rendered cells in `go test` with `kitex/kitextest` and `termtest`—no real TTY required:
+Verify components, navigation, and rendered output in `go test` with `kitex/kitextest`, `termtest`, or `gfxtest`—no TTY or GPU window required:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 ```go
 func TestTaskManagerNavigation(t *testing.T) {
@@ -602,7 +1077,33 @@ func TestTaskManagerNavigation(t *testing.T) {
 }
 ```
 
+<kite-platform label="GFX"></kite-platform>
+
+```go
+func TestTaskManagerNavigation(t *testing.T) {
+	store := kites.Create(defaultTasks())
+	env := gfxtest.New(t, 440, 290)
+	env.Render(boardCtx.Provider(store, App()))
+
+	gfxtest.Expect(t, env.GetNodeByID("nav-list-summary")).
+		ToHaveTextContent("List · 2 open")
+
+	env.Play("<Enter>")
+	gfxtest.Expect(t, env.GetNodeByID("nav-detail-badge")).
+		ToHaveTextContent("Detail Screen")
+
+	env.Play("<Enter>")
+	gfxtest.Expect(t, env.GetNodeByID("detail-meta")).
+		ToHaveTextContent("Normal · Done")
+	env.Play("<Tab>", "<Enter>")
+	gfxtest.Expect(t, env.GetNodeByID("nav-list-summary")).
+		ToHaveTextContent("List · 1 open")
+}
+```
+
+</kite-platforms>
+
 ## Where to go next
 
 - Deep-dive into individual ecosystem packages: [Kites](../../ecosystem/kites/), [Wind](../../ecosystem/wind/), [Flight](../../ecosystem/flight/), [Form](../../ecosystem/form/), and [Stage](../../ecosystem/stage/).
-- Explore the [Core Elements](../../core/elements/), [Styling](../../core/styling/), and [Layout](../../core/layout/) references.
+- Explore the [Terminal Elements](../../term/elements/), [Styling](../../term/styling/), and [Layout](../../core/layout/) references.

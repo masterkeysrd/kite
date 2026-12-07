@@ -1,9 +1,9 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data'
 import { sectionFor } from './lib/sections'
 
-const reference = ['Core', 'GFX', 'Kitex', 'Inline CLI', 'Tooling', 'Architecture']
+const reference = ['Core', 'Platforms', 'Terminal', 'GFX', 'Kitex', 'Tooling', 'Architecture']
 const groups = {
-  Learn: ['Platforms', 'Get Started', 'Learn Kite'],
+  Learn: ['Learn Kite', 'Get Started'],
   Reference: reference,
   Ecosystem: ['Ecosystem'],
   Examples: ['Examples'],
