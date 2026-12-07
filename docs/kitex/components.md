@@ -3,7 +3,7 @@ title: Components
 description: Define Kitex components, reconcile keyed children, and manage root lifetime.
 ---
 
-> The component model is the same on every port. Examples that need port elements show Terminal and GFX tabs; see [GFX widgets](../gfx/widgets.md) for the GFX tags.
+> The component model is the same on every port. Examples that need port elements show Terminal and GFX tabs; see [GFX elements](../gfx/elements.md) for the GFX tags.
 
 ## Declare a component, then create nodes
 
@@ -15,16 +15,16 @@ description: Define Kitex components, reconcile keyed children, and manage root 
 
 ```go
 type RowProps struct {
-    Key   string
-    Title string
+	Key   string
+	Title string
 }
 
 var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
-    return term.Box(term.BoxProps{}, kitex.Text(p.Title))
+	return term.Box(term.BoxProps{}, kitex.Text(p.Title))
 })
 
 var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
-    return kitex.Text("Tasks")
+	return kitex.Text("Tasks")
 })
 ```
 
@@ -32,16 +32,16 @@ var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
 
 ```go
 type RowProps struct {
-    Key   string
-    Title string
+	Key   string
+	Title string
 }
 
 var row = kitex.FC("TaskRow", func(p RowProps) kitex.Node {
-    return gfx.View(gfx.ViewProps{}, kitex.Text(p.Title))
+	return gfx.View(gfx.ViewProps{}, kitex.Text(p.Title))
 })
 
 var heading = kitex.FC("Heading", func(kitex.NoProps) kitex.Node {
-    return kitex.Text("Tasks")
+	return kitex.Text("Tasks")
 })
 ```
 
@@ -53,7 +53,17 @@ Call `heading()` for a component with no props (`kitex.NoProps` is `struct{}`). 
 
 Use `kitex.FCC` when the caller supplies part of the UI. Children are variadic nodes, separate from props. A card can decide where to place them without knowing which components they are:
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 <kite-example name="doc-kitex-card" title="Keyed task card" hint="Move the last task to the front."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-kitex-card" title="Keyed task card" hint="Move the last task to the front."></kite-example>
+
+</kite-platforms>
 
 `card(child1, child2)` uses zero-value card props; `card.Props(p, child1, child2)` supplies a title. `Fragment` groups siblings without inserting a DOM element. Use a `Box` (`View` in GFX) instead when the group needs its own layout or event listeners.
 
@@ -62,17 +72,23 @@ Use `kitex.FCC` when the caller supplies part of the UI. Children are variadic n
 `kitex.Map` returns a fragment, not a slice: pass its result as **one child**, without `...`. Put the key on the outer node returned by the mapper. For a component, Kitex reads the `Key string` field from its props.
 
 ```go
-type Task struct{ ID, Title string }
+type Task struct {
+	ID    string
+	Title string
+}
 
 func taskList(tasks []Task) kitex.Node {
-    return kitex.Fragment(
-        kitex.If(len(tasks) == 0, func() kitex.Node {
-            return kitex.Text("No tasks")
-        }),
-        kitex.Map(tasks, func(t Task, _ int) kitex.Node {
-            return row.Props(RowProps{Key: t.ID, Title: t.Title})
-        }),
-    )
+	return kitex.Fragment(
+		kitex.If(len(tasks) == 0, func() kitex.Node {
+			return kitex.Text("No tasks")
+		}),
+		kitex.Map(tasks, func(t Task, _ int) kitex.Node {
+			return row.Props(RowProps{
+				Key:   t.ID,
+				Title: t.Title,
+			})
+		}),
+	)
 }
 ```
 
@@ -89,37 +105,80 @@ Props equality does **not** suppress a component's own `UseState` or `UseReducer
 For complex props on a frequently updated path, implement `kitex.EquatableProps`. Compare everything that affects output **or behavior**. Here the only field is an ordered list of labels, so the standard library's `slices.Equal` suffices:
 
 ```go
-type LabelsProps struct{ Labels []string }
+type LabelsProps struct {
+	Labels []string
+}
 
 var _ kitex.EquatableProps = LabelsProps{}
 
 func (p LabelsProps) Equal(other any) bool {
-    q, ok := other.(LabelsProps)
-    return ok && slices.Equal(p.Labels, q.Labels)
+	q, ok := other.(LabelsProps)
+	return ok && slices.Equal(p.Labels, q.Labels)
 }
 ```
 
 ## Refs versus state
 
-Use [state](hooks.md) for a value that should change what the user sees. Use `UseRef` for a handle needed later by an effect or event handler. `Current` persists across renders; assigning it doesn't schedule one. This component attaches a `kitex.Ref[*element.InputElement]` to the input, then focuses the mounted element when the button is pressed:
+Use [state](hooks.md) for a value that should change what the user sees. Use `UseRef` for a handle needed later by an effect or event handler. `Current` persists across renders; assigning it doesn't schedule one. This component attaches a typed ref (`kitex.Ref[*element.InputElement]` on Terminal, `kitex.Ref[*element.TextInputElement]` on GFX) to the input, then focuses the mounted element when the button is pressed:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 <kite-example name="doc-kitex-ref" title="Input ref" hint="Click Focus input and type."></kite-example>
 
-Use `kitex.CreateRef[*element.InputElement]()` outside a render when the **caller** owns the handle. Keep that ref and pass it in; creating a new one on every render defeats its purpose.
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-kitex-ref" title="Input ref" hint="Click Focus input and type."></kite-example>
+
+</kite-platforms>
+
+Use `kitex.CreateRef[T]()` outside a render when the **caller** owns the handle. Keep that ref and pass it in; creating a new one on every render defeats its purpose.
 
 ## Error boundaries
 
-Wrap a subtree that should fail independently. Here `documentID` identifies the selected document, `child` is its preview component node, and the caller supplies the error reporter:
+Wrap a subtree that should fail independently. Crash the preview below to see `OnError` log the failure while the outer document switcher stays alive, then recover with **Retry preview** or by switching to **Doc B** (`ResetKeys`):
 
-<kite-example name="doc-kitex-error-boundary" title="Error boundary" hint="Crash the preview, then retry to remount it."></kite-example>
+<kite-platforms>
 
-- `Key` identifies the boundary among siblings. If mounting, reconciling, or re-rendering a descendant panics (including a state-driven render), the failed subtree is unmounted. `OnError`, if set, receives the original panic value and Go stack. `Fallback` takes its place in the same DOM slot; without it, nothing is shown there.
-- `reset()` queues a fresh mount on the rendering thread. It can be called from a handler or a background goroutine. A change in `ResetKeys` also retries a failed boundary: entries are compared in order by deep equality. A retry starts with fresh child state and effects.
-- A panic in the fallback goes to the next enclosing boundary, not this one. Boundaries don't catch panics in event handlers, layout or post-commit effects, or async work. Go evaluates arguments **before** calling `ErrorBoundary`: put fallible render logic inside the child component, not in an expression used to construct its props.
+<kite-platform label="Terminal"></kite-platform>
+
+<kite-example name="doc-kitex-error-boundary" title="Error boundary" hint="Crash the preview, watch OnError count it while the switcher stays alive, then click Retry preview or switch to Doc B."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-kitex-error-boundary" title="Error boundary" hint="Crash the preview, watch OnError count it while the switcher stays alive, then click Retry preview or switch to Doc B."></kite-example>
+
+</kite-platforms>
+
+<!-- genref:start props pkg=kitex type=ErrorBoundaryProps details="Props (`kitex.ErrorBoundaryProps`)" -->
+<details>
+<summary>Props (<code>kitex.ErrorBoundaryProps</code>)</summary>
+
+**Properties**
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `Fallback` | `func(err any, reset func()) Node` | Renders replacement UI in the same slot when a descendant panics; call reset to remount fresh. |
+| `Key` | `string` | Identifies the boundary among its siblings during reconciliation. |
+| `ResetKeys` | `[]any` | Automatically resets a failed boundary whenever any entry changes (deep equality in order). |
+
+**Events**
+
+| Event | Type | Description |
+| --- | --- | --- |
+| `OnError` | `func(err any, stack []byte)` | Receives the recovered panic value and Go stack trace when a descendant fails. |
+
+</details>
+<!-- genref:end -->
+
+- **Fresh remount on retry:** Calling `reset()` (from a handler or a background goroutine) or changing `ResetKeys` queues a fresh mount on the rendering thread—child state and effects start over. Without `Fallback`, the failed slot renders nothing.
+- **Fallback panics bubble up:** A panic inside `Fallback` propagates to the next enclosing boundary rather than re-entering the same one.
+- **Render-only scope:** Boundaries catch panics during mounting, reconciliation, and state-driven re-renders—not in event handlers, layout or post-commit effects, or async goroutines. Because Go evaluates arguments before calling `ErrorBoundary`, keep fallible logic inside the child's render function rather than in prop expressions.
 
 ## Root ownership
 
-To start the `taskCard` component above, create an engine for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
+To start the `CardDemo` component above, create an engine for your port, mount a root on it, and pass a context whose cancellation ends the event loop:
 
 <kite-platforms>
 
@@ -127,14 +186,16 @@ To start the `taskCard` component above, create an engine for your port, mount a
 
 ```go
 func run(ctx context.Context) error {
-    b, err := uv.New()
-    if err != nil {
-        return err
-    }
-    eng := term.New(b)
-    root := term.CreateRoot(eng)
-    root.Render(taskCard())
-    return eng.Run(ctx)
+	b, err := uv.New()
+	if err != nil {
+		return err
+	}
+
+	eng := term.New(b)
+	root := term.CreateRoot(eng)
+	root.Render(CardDemo())
+
+	return eng.Run(ctx)
 }
 ```
 
@@ -142,15 +203,21 @@ func run(ctx context.Context) error {
 
 ```go
 func run(ctx context.Context) error {
-    app := gfx.New(gfx.Window(gfx.WithTitle("Tasks")))
-    root := gfx.CreateRoot(app)
-    root.Render(taskCard())
-    return app.Run(ctx)
+	app := gfx.New(
+		gfx.Window(gfx.WithTitle("Tasks")),
+	)
+	defer app.Close()
+
+	root := gfx.CreateRoot(app)
+	root.Render(CardDemo())
+
+	return app.Run(ctx)
 }
 ```
 
 </kite-platforms>
 
-`CreateRoot` mounts a full-viewport container and registers cleanup on engine stop. `root.Container()` returns the underlying `dom.Element`. Call `root.Render(next)` to update the tree; `root.Render(nil)` clears it but leaves the root usable. `root.Unmount()` synchronously cleans up the tree and permanently closes the root. It doesn't detach the container; subsequent renders and repeated unmounts do nothing.
-
-For a pane in an existing UI, `root := term.CreateRootIn(container)` (or `gfx.CreateRootIn`) wraps a `dom.Element` without mounting it or registering engine-stop cleanup. Unmount that root when the pane closes. If you manage the lifecycle by container rather than by root handle, use the low-level pair `Render(node, container)` and `Unmount(container)` from your port package.
+- **`CreateRoot(eng)`:** Mounts a full-viewport container (`root.Container()` returns the underlying `dom.Element`) and registers automatic cleanup when the engine stops.
+- **`root.Render(next)`:** Reconciles the tree with the next root node. Passing `nil` clears the rendered tree while keeping the root reusable.
+- **`root.Unmount()`:** Synchronously cleans up the tree and permanently closes the root without detaching its container; later renders and extra unmounts are no-ops.
+- **`CreateRootIn(container)` / `Render` + `Unmount`:** For a pane inside an existing UI, `term.CreateRootIn(container)` (or `gfx.CreateRootIn`) wraps an existing `dom.Element` without mounting it or registering engine-stop cleanup—unmount it when the pane closes. If you manage lifetime by container instead of root handle, call the port package's low-level `Render(node, container)` and `Unmount(container)` pair directly.

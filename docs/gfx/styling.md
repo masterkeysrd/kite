@@ -1,121 +1,53 @@
 ---
-title: GFX styling and units
-description: Style GFX widgets with sparse styles measured in pixels, including layout, typography, borders, shadows, and interaction states.
+title: Styling and units
+description: Style GFX elements with sparse pixel styles, CSS shorthand spacing, borders, shadows, interaction states, paint-only animations, and color scheme presets.
 platforms: [GFX]
 ---
 
-GFX styles use the same sparse-style model as the terminal port, but every length is a **logical pixel** instead of a terminal cell. Import `github.com/masterkeysrd/kite/gfx/style`, start with `style.S()`, and chain one setter per property:
+> Building a Terminal app? Terminal styles use cell units and media queries. See [Terminal styling](../term/styling.md).
 
-```go
-card := style.S().
-	Padding(style.EdgesAll(16)).
-	Background(style.White).
-	Border(style.BorderRounded(1, style.Hex("#d0d7de"), 8))
+Start with `style.S()` from `github.com/masterkeysrd/kite/gfx/style` and chain one builder per property. Every builder returns a **new value**, leaving unset fields inherited or default, and `Merge` overlays only the fields explicitly set on its argument. Declare reusable styles at package level rather than rebuilding them on every render.
 
-selected := card.Border(style.BorderRounded(2, style.Hex("#116f73"), 8))
-```
+<kite-example port="gfx" name="doc-styling" reactive="doc-styling-reactive" imperative="doc-styling-imperative" title="Save button" hint="Hover, press, Tab-focus, or disable Save to compare its interaction styles."></kite-example>
 
-Each setter returns a new `Style`, so a base style can be reused. A style holds only the properties you set: `card.Opacity(0)` sets opacity to zero, while leaving `Opacity` out keeps the inherited or default value. `Merge` overlays one style on another; properties the second style leaves unset keep the first style's values.
+## Combine styles for application state
 
-## Units
+`Merge` overlays only the properties explicitly set on the second style onto the first. This badge keeps its display mode, padding, and bold typography in both states while swapping only its colors and border when a build fails:
 
-| Value | Meaning |
-| --- | --- |
-| `style.Px(v)` | A fixed length in logical pixels |
-| `style.Percent(v)` | A percentage of the reference size (`50` means half) |
-| `style.Fr(v)` | A share of the remaining space in a grid track |
-| `style.Auto()` | Let layout choose the size |
-| `style.Content()` | Size to the content |
-| `style.MaxContent()` | The intrinsic size without soft line breaks |
+<kite-example port="gfx" name="doc-styling-when" reactive="doc-styling-when-reactive" imperative="doc-styling-when-imperative" title="Conditional styles with Merge" hint="Toggle failure to overlay the warning style onto the base badge."></kite-example>
 
-Widths, heights, and min and max sizes take a `Dimension`. Padding and margin take `style.Edges`: build one with `EdgesAll(v)`, `EdgesXY(x, y)`, or `EdgesTRBL(t, r, b, l)`. `Gap` takes `style.Gap{Row: r, Column: c}`. Font sizes, border widths, radii, and shadow offsets are plain pixel values.
+Keep interaction feedback (`Hover`, `FocusVisible`, `Active`, `Disabled`) in pseudo-state overrides rather than application state so the element responds without triggering a re-render.
 
-A logical pixel is independent of the display. On a high-density screen the engine multiplies by the **scale factor** (device pixels per logical pixel). `gfx.Window` reads the factor from the window. With `gfx.Headless` or `gfx.Custom`, set it with `gfx.WithScaleFactor` or `gfxtest.WithScaleFactor`.
+## Borders, shadows, and transforms
 
-## Layout
+GFX supports rounded borders (`BorderRounded`), drop shadows (`BoxShadow`), non-shifting rings (`Outline`), subtree opacity (`Opacity`), and paint-only translations (`Transform` with `Translate`, `TranslateX`, or `TranslateY`). `Outline` and `Transform` never participate in layout, so lifting a card or showing a focus ring cannot move neighboring elements:
 
-`Display` supports block, inline, inline-block, flex, inline-flex, grid, list-item, and table (`DisplayTable`, `DisplayTableRow`, `DisplayTableCell`), or `DisplayNone` to remove an element from layout. The flex and grid properties follow the same model as the terminal port:
-
-- **Flex:** `FlexDirection`, `FlexWrap`, `JustifyContent`, `AlignItems`, `AlignContent`, `AlignSelf`, `Gap`, `Order`, and `Flex(style.FlexItem{Grow, Shrink, Basis})`.
-- **Grid:** `GridTemplateColumns`, `GridTemplateRows`, `GridColumn`, `GridRow`, and `GridGap`. Tracks are `style.Fr`, `style.Px`, and the other dimensions.
-- **Sizing:** `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`.
-- **Spacing:** `Padding` and `Margin`.
-
-```go
-dashboard := style.S().
-	Display(style.DisplayGrid).
-	GridTemplateColumns([]style.GridTrackSize{style.Px(240), style.Fr(1)}).
-	GridGap(style.Gap{Row: 12, Column: 12})
-```
-
-By default a box is `DisplayBlock`, `MaxWidth` and `MaxHeight` are `Content()`, and items stretch on the cross axis.
-
-## Overflow and scrolling
-
-`OverflowX` and `OverflowY` take `OverflowVisible`, `OverflowHidden`, `OverflowClip`, `OverflowScroll`, or `OverflowAuto`. The `Scroll` and `Auto` modes make the element a scroll container. `ScrollbarX` and `ScrollbarY` (both on by default) control whether a scrollbar is drawn in those modes. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll widget.
-
-## Typography
-
-`FontFamily`, `FontSize`, `LineHeight`, `FontWeight` (`FontWeightNormal`, `Bold`, and so on), `FontStyle`, `Color`, `TextAlign`, `TextOverflow`, `WhiteSpace`, and `OverflowWrap` style text. The defaults are the `sans-serif` family at 14 px in near-black, and a non-positive `LineHeight` uses the font's own metrics.
-
-Typography properties are **inherited**. Set them once on a parent `View` and children pick them up. `TextWrap` and `WordBreak` are accepted but GFX layout doesn't apply them; use `WhiteSpace` and `OverflowWrap` to control wrapping. Font families resolve through the [font registry](services.md#fonts).
-
-## Decoration
-
-- `Background(color)`; build colors with `style.Hex("#116f73")`, `style.RGB(r, g, b)`, `style.RGBA(r, g, b, a)`, or `style.White`, `style.Black`, and `style.Transparent`. `Color.WithAlpha(0.5)` changes only the opacity.
-- `Border(style.Border{Widths, Color, Radius})`, or the shortcuts `BorderAll(width, color)` and `BorderRounded(width, color, radius)`.
-- `BoxShadow(style.BoxShadow{OffsetX, OffsetY, Blur, Spread, Color})`.
-- `Outline(style.Outline{Width, Offset, Color})` draws a ring outside the border edge, following its corner radii. Unlike a border it takes no layout space, so showing or hiding one never moves the element or its neighbors. Use it for focus and selection rings.
-- `Transform(style.Translate(x, y))` (or `TranslateX`, `TranslateY`) shifts an element at paint time without affecting layout. `style.Percent` resolves against the element's own border box width and height, matching CSS `transform: translate()`.
-- `Opacity(v)` between 0 and 1 applies to the element and its descendants.
-- `Cursor` selects the pointer: `CursorDefault`, `CursorPointer`, `CursorText`, `CursorNotAllowed`, `CursorGrab`, `CursorResizeEW`, or `CursorResizeNS`.
+<kite-example port="gfx" name="doc-styling-decoration" reactive="doc-styling-decoration-reactive" imperative="doc-styling-decoration-imperative" title="Decoration and transforms" hint="Compare rounded borders, shadows, non-shifting outlines, opacity, and paint-only lifts."></kite-example>
 
 ## Interaction states
 
-`Hover`, `FocusWithin`, `Focus`, `FocusVisible`, `Active`, `Checked`, `Indeterminate`, and `Disabled` each take a pointer to a style that overlays the base style while that state applies. They apply in that order (on both `DefaultStyle()` and `RawStyle()`), so a later state wins when two set the same property.
+Pseudo-state overrides take a `*style.Style` pointer and apply in cascade order (weakest → strongest) on both `DefaultStyle()` and `RawStyle()`:
 
-`Focus` applies whenever the element has focus, however it got it. `FocusVisible` applies only when focus came from the keyboard (Tab, Shift+Tab, or arrow-key navigation), like CSS `:focus-visible`. It doesn't apply after a mouse click, after a programmatic `Focus()` call, or to the element focused when the window first opens. Use `FocusVisible` for focus rings on buttons and other controls that don't take text. Keep `Focus` for text inputs, which show their focus state on click too. `FocusWithin` applies whenever the element or any of its descendants holds focus, matching CSS `:focus-within`. `Checked` applies to toggleable controls whose `Checked()` or `IsChecked()` reports true, and `Indeterminate` applies to controls whose `Indeterminate()` reports true.
+| State | When it applies |
+| --- | --- |
+| `Hover(&s)` | Pointer is over the element |
+| `FocusWithin(&s)` | The element or any descendant holds focus |
+| `Focus(&s)` | Element has focus from any source (click, keyboard, or `Focus()`) — best for text inputs |
+| `FocusVisible(&s)` | Element received focus via keyboard navigation — best for buttons and toggles |
+| `Active(&s)` | Pointer or activation key is pressed |
+| `Checked(&s)` | Toggleable control is checked |
+| `Indeterminate(&s)` | Toggleable control is in an indeterminate state |
+| `Disabled(&s)` | Element is disabled |
 
-```go
-var (
-	hover = style.S().Background(style.Hex("#0a5559"))
-	focus = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-)
+Avoid changing border widths inside state overrides — use `Outline` or a border color change instead so the box never shifts layout. In `Merge`, a state override on the second style replaces the first style's override for that state as a whole.
 
-action := style.S().
-	Background(style.Hex("#116f73")).
-	Color(style.White).
-	Cursor(style.CursorPointer).
-	Hover(&hover).
-	FocusVisible(&focus)
-```
+## Animations
 
-Don't change a border's width in a state override. Borders take part in layout: an auto-sized element grows by the difference and pushes its neighbors, and a fixed-size element's content shifts inward. Change the border's color, or add an outline, instead.
+Attach a declarative `*style.Animation` for repeating or paint-only motion (`Transform`, `Opacity`, `Color`, `Background`, `Border` color/radius, `BoxShadow`, `Outline`). It runs without dirtying layout and pauses automatically whenever the element is clipped offscreen:
 
-When you `Merge` two styles, the second style's state override replaces the first's entirely instead of combining with it, so repeat every property you want in that state.
+<kite-example port="gfx" name="doc-styling-animation" reactive="doc-styling-animation-reactive" imperative="doc-styling-animation-imperative" title="Declarative paint-only animation" hint="Pause or resume the alternating sweep animation."></kite-example>
 
-## Animate
-
-### Declarative paint-only animations (`style.Animation`)
-
-For repeating or paint-only motion (such as progress sweeps, shimmer indicators, or smooth opacity fades), attach a `*style.Animation` directly to a style. It interpolates paint-only properties (`Transform`, `Opacity`, `Color`, `Background`, `Border` color/radius, `BoxShadow`, and `Outline`) without triggering layout, and the painter automatically pauses it whenever the element is clipped outside the viewport:
-
-```go
-var sweep = &style.Animation{
-	From:      style.S().Transform(style.TranslateX(style.Percent(0))),
-	To:        style.S().Transform(style.TranslateX(style.Percent(150))),
-	Duration:  900 * time.Millisecond,
-	Ease:      animation.EaseInOutCubic,
-	Direction: style.AnimationAlternate,
-	Infinite:  true,
-}
-
-bar := style.S().Width(style.Percent(40)).Animation(sweep)
-```
-
-### Imperative element animations (`el.Animate`)
-
-Every element also has `Animate(from, to, opts)`. It blends width, height, min and max sizes, padding, margin, colors, borders, shadows, outlines, transforms, font size, and opacity when both styles set them with matching units. Other properties switch halfway through. Unrelated author styles are preserved. It stops if the element is disconnected, and needs a mounted element in a running engine:
+For one-shot imperative transitions on layout or paint properties, call `el.Animate(from, to, opts)` on a mounted element:
 
 ```go
 card.Animate(
@@ -125,7 +57,127 @@ card.Animate(
 )
 ```
 
-## What GFX styles don't have
+## Color scheme
 
-- **Media queries.** The GFX style has no media rules, so styles can't query the host's color scheme. Read it in a component with `gfx.UseColorScheme()`, which re-renders when the user switches between light and dark mode, and build the styles from the result. See the `theme` example. `gfx.Window` passes the window's scheme to the engine, and `gfx.WithColorScheme` sets it for `Headless` and `Custom` hosts.
-- **Terminal cells.** There are no cell-based borders. Borders are stroked shapes with optional corner radii.
+GFX styles have no `@media` queries. Read the host preference with `gfx.UseColorScheme()` (which returns `gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` and re-renders on OS theme changes), then select a prebuilt light or dark style preset:
+
+<kite-example port="gfx" name="doc-styling-scheme" reactive="doc-styling-scheme-reactive" imperative="doc-styling-scheme-imperative" title="Color scheme presets" hint="Switch between Dark and Light to swap card style presets."></kite-example>
+
+See `examples/gfx/theme` for a complete app that follows the host preference with manual Light/Dark overrides.
+
+## Organizing styles with a `Theme` struct
+
+As an app grows, keep color tokens in a `Palette`, derive reusable `style.Style` presets once in `newTheme(p Palette)`, and share the `Theme` through `kitex.CreateContext`:
+
+```go
+type Palette struct {
+	Surface style.Color
+	Border  style.Color
+	Text    style.Color
+	Accent  style.Color
+	Hover   style.Color
+}
+
+type Theme struct {
+	Card   style.Style
+	Button style.Style
+}
+
+func newTheme(p Palette) Theme {
+	hover := style.S().
+		Background(p.Hover)
+
+	ring := style.S().
+		Outline(style.Outline{
+			Width:  2,
+			Offset: 1,
+			Color:  p.Accent,
+		})
+
+	return Theme{
+		Card: style.S().
+			Padding(16).
+			Background(p.Surface).
+			Color(p.Text).
+			Border(style.BorderRounded(1, p.Border, 10)),
+		Button: style.S().
+			Padding(6, 12).
+			Background(p.Surface).
+			Color(p.Text).
+			Border(style.BorderRounded(1, p.Border, 6)).
+			Cursor(style.CursorPointer).
+			Hover(&hover).
+			FocusVisible(&ring),
+	}
+}
+```
+
+Prebuild `lightTheme` and `darkTheme` once at package level, provide the active one with `themeCtx.Provider(theme, app)`, and read it in components via `kitex.UseContext(themeCtx)`.
+
+## Units, layout, and typography reference
+
+<details>
+<summary>Units and scale factor</summary>
+
+| Unit / value | Meaning |
+| --- | --- |
+| `style.Px(v)` | Fixed length in logical pixels |
+| `style.Percent(v)` | Percentage of the reference size (`50` means half) |
+| `style.Fr(v)` | Share of remaining space in a grid track |
+| `style.Auto()` | Let layout choose the size |
+| `style.Content()` | Size to the content |
+| `style.MaxContent()` | Intrinsic size without soft line breaks |
+
+`Width`, `Height`, `Min*`/`Max*`, flex basis, grid tracks, and `Transform` translations take a `Dimension`. `Padding`, `Margin`, gaps, font sizes, borders, radii, outlines, and shadows take plain `float32` logical pixels, automatically scaled by the display's **scale factor** (`gfx.WithScaleFactor` on headless/custom hosts).
+
+</details>
+
+<details>
+<summary>Display, sizing, spacing, flex, and grid</summary>
+
+| Area | Builders |
+| --- | --- |
+| Display | `DisplayBlock` (default), `DisplayFlex`, `DisplayInline`, `DisplayInlineBlock`, `DisplayInlineFlex`, `DisplayGrid`, `DisplayListItem`, `DisplayTable`, `DisplayTableRow`, `DisplayTableCell`, `DisplayNone` |
+| Sizing | `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` |
+| Padding & Margin | CSS shorthand `Padding(all)`, `Padding(vert, horiz)`, `Padding(top, horiz, bot)`, `Padding(top, right, bot, left)`; per-side `PaddingTop`/`Right`/`Bottom`/`Left`/`Horizontal`/`Vertical` (same for `Margin*`) |
+| Flex | `FlexDirection`, `FlexWrap`, `JustifyContent`, `AlignItems`, `AlignContent`, `AlignSelf`, `Order`, `Gap(all)` / `Gap(row, col)`, `RowGap`, `ColumnGap`, variadic `Flex(grow)`, `Flex(grow, shrink)`, `Flex(grow, shrink, basis)` |
+| Grid | Variadic `GridTemplateColumns` / `GridTemplateRows`, `style.Repeat(n, tracks...)...`, `GridColumn` / `GridRow` with `style.GridLine(n)`, `style.Span(n)`, `style.GridArea(start, end)`, `GridGap`, `GridRowGap`, `GridColumnGap` |
+
+```go
+dashboard := style.S().
+	Display(style.DisplayGrid).
+	GridTemplateColumns(style.Px(240), style.Fr(1)).
+	GridGap(12)
+```
+
+</details>
+
+<details>
+<summary>Overflow and scrollbars</summary>
+
+| Property | Values |
+| --- | --- |
+| `OverflowX`, `OverflowY` | `OverflowVisible` (default), `OverflowHidden`, `OverflowClip`, `OverflowScroll`, `OverflowAuto` |
+| `ScrollbarX`, `ScrollbarY` | `true` by default; toggle scrollbar drawing on `Scroll`/`Auto` containers |
+
+Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll element.
+
+</details>
+
+<details>
+<summary>Typography and decoration builders</summary>
+
+| Property | Notes |
+| --- | --- |
+| `FontFamily`, `FontSize`, `LineHeight` | Inherited. Defaults to `sans-serif` at `14 px`; non-positive `LineHeight` uses font metrics. Families resolve via the [font registry](services.md#fonts). |
+| `FontWeight`, `FontStyle`, `Color` | Inherited. Weight (`FontWeightNormal`, `FontWeightMedium`, `FontWeightBold`, `300..900`), italic, and text color. |
+| `TextAlign`, `TextOverflow`, `WhiteSpace`, `OverflowWrap` | Alignment, ellipsis truncation, and line wrapping. |
+| `Background(c)` | `style.Hex("#116f73")`, `style.RGB`, `style.RGBA`, `style.White`, `style.Black`, `style.Transparent`, or `c.WithAlpha(0.5)` |
+| `Border(...)` | `style.BorderAll(w, c)`, `style.BorderRounded(w, c, r)`, or `style.Border{Widths, Color, Radius}` |
+| `BoxShadow(...)` | `style.BoxShadow{OffsetX, OffsetY, Blur, Spread, Color}` |
+| `Outline(...)` | `style.Outline{Width, Offset, Color}` — drawn outside the border without shifting layout |
+| `Transform(...)` | `style.Translate(x, y)`, `TranslateX`, `TranslateY` (`style.Percent` resolves against the element's border box) |
+| `Opacity(v)` | `0` to `1`, applied to the element and its descendants |
+| `Cursor(c)` | `CursorDefault`, `CursorPointer`, `CursorText`, `CursorNotAllowed`, `CursorGrab`, `CursorResizeEW`, `CursorResizeNS` |
+
+</details>

@@ -3,7 +3,7 @@ title: Events and focus
 description: Handle activation, key combinations, focus movement, and clipboard data on the terminal and GFX ports.
 ---
 
-The event model is shared by the terminal and GFX ports: both dispatch the same `core/event` types through the same logical DOM. Sections that differ by port use tabs. Live previews run the terminal port.
+The event model is shared by the terminal and GFX ports: both dispatch the same `core/event` types through the same logical DOM. Sections and live previews that use port elements show **Terminal** and **GFX** tabs.
 
 Input travels through the logical DOM tree in three phases: **capture** walks ancestors from the `dom.Document` down to the target's parent, **target** runs capture and then bubble listeners on the target itself, and **bubble** walks back up to the document for bubbling events.
 
@@ -44,13 +44,9 @@ modal := element.Box().OnKey("esc", func(ke *event.KeyEvent) {
 <kite-platform label="GFX"></kite-platform>
 
 ```go
-modal := gfx.View(gfx.ViewProps{
-	OnKeyDown: func(ke *event.KeyEvent) {
-		if ke.MatchString("esc") {
-			closeModal()
-			ke.StopPropagation()
-		}
-	},
+modal := element.View().OnKey("esc", func(ke *event.KeyEvent) {
+	closeModal()
+	ke.StopPropagation()
 })
 ```
 
@@ -58,7 +54,17 @@ modal := gfx.View(gfx.ViewProps{
 
 To see all three phases in order, click the button inside this panel:
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 <kite-example name="doc-events" title="Click propagation" hint="Click Trace click to see the three phases in order."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-events" title="Click propagation" hint="Click Trace click to see the three phases in order."></kite-example>
+
+</kite-platforms>
 
 Built-in default behavior runs through three distinct mechanisms:
 
@@ -92,16 +98,14 @@ Use the typed element builders:
 
 <kite-platform label="GFX"></kite-platform>
 
-Pass handlers as props on the tag, or use the matching methods on `gfx/element` widgets:
+Use the typed tag props or matching `gfx/element` builder methods:
 
-| Prop | Receives |
-| --- | --- |
-| `OnPress func()` | A click, or Space or Enter on a focused `Button` |
-| `OnClick func(*event.MouseEvent)` | A click, with position, button, and modifiers |
-| `OnKeyDown func(*event.KeyEvent)` | Every key press on the focused widget; filter with `ke.MatchString(combo)` |
-| `OnChange func(string)` | The new text of a `TextInput` after each edit |
-| `OnMouseDown`, `OnMouseUp`, `OnWheel` | Pointer and wheel input |
-| `OnFocus`, `OnBlur` | Focus changes |
+- `OnPress(func())`: activates on primary click or keyboard `Enter`/`Space` on buttons.
+- `OnClick(func(*event.MouseEvent))`: receives logical coordinates, `Button`, and `Mods`.
+- `OnChange(...)`: delivers `string` on `TextInputElement`, `TextAreaElement`, `SelectElement`, and `RadioGroupElement`, or `bool` on `CheckboxElement`.
+- `OnKeyDown(func(*event.KeyEvent))`: receives every keydown event; `OnKey(combo, fn)` filters by `MatchString(combo)`.
+
+<kite-example port="gfx" name="doc-events-key" title="Key matches" hint="Focus Search and press Enter or Esc."></kite-example>
 
 </kite-platforms>
 
@@ -124,9 +128,19 @@ Arrow keys trigger spatial navigation (`doc.NavigateFocus(dir)` with `dom.Direct
 
 Use `dom.FocusScope` to trap focus within a modal or drawer subtree (`focus.Scope` is an internal alias, not an application import):
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 <kite-example name="doc-events-focus" title="Focus scope" hint="Open the drawer, cycle with Tab, then cancel."></kite-example>
 
-`scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). In the terminal port, `element.Dialog` automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. The GFX port has no dialog widget, so call `doc.PushScope` when opening a panel or overlay and `doc.PopScope` when closing; `PopScope` restores the previous focus. The scope works the same on both ports.
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-events-focus" title="Focus scope" hint="Open the drawer, cycle with Tab, then cancel."></kite-example>
+
+</kite-platforms>
+
+`scope.Root` must be connected to `doc` before calling `doc.PushScope(scope)` (otherwise the focus manager discards the detached scope). Both the terminal and GFX ports provide `element.Dialog`, which automatically registers an overlay and pushes/pops a `dom.FocusScope` on connect and disconnect. For custom panels or drawers, call `doc.PushScope` when opening and `doc.PopScope` when closing; `PopScope` restores the previous focus. The scope works the same on both ports.
 
 ## Selection and clipboard
 
@@ -188,4 +202,4 @@ cb.ListFormats().Then(func(formats []string) {
 }, logClipboardError)
 ```
 
-Handle errors explicitly rather than assuming every platform or terminal supports every MIME format. For `Write(mime, data)` and custom paste handling, see [Clipboard](../ecosystem/clipboard.md).
+Handle errors explicitly rather than assuming every platform or terminal supports every MIME format. For `Write(mime, data)` and custom paste handling, see [Clipboard](../platforms/clipboard.md).

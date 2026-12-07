@@ -24,9 +24,9 @@ func progress(completed []string, current string) kitex.Node {
 }
 ```
 
-A canvas has no terminal scrollback. This simulation keeps completed lines above a divider; Reset starts a fresh session.
+A canvas has no terminal scrollback, so this simulation mirrors `trail.Static` and intercepted log lines above the divider while re-rendering the live progress region below it.
 
-<kite-example name="doc-trail" title="Simulated scrollback" hint="Complete steps and compare history with the live region."></kite-example>
+<kite-example name="doc-trail" title="Simulated inline pipeline" hint="Step through the pipeline, insert a permanent log line above the divider, or reset the session."></kite-example>
 
 ## Interact with the host
 

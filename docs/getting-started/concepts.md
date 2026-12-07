@@ -79,4 +79,4 @@ Input events follow the standard web propagation model: **Capture** (Document �
 - Use **`kitex`** when UI should be derived declaratively from state via components and hooks.
 - Use **`trail`** when building an inline CLI tool that writes completed items permanently into terminal scrollback above a live status bar.
 
-Application code imports public packages (`kite`, `dom`, `element`, `style`, `event`, `engine`, `backend`, `terminal`, `extras/*`). Packages under `internal/` are implementation details—see [Architecture](../architecture.md) for internal design details.
+Application code imports public packages (`kite`, `dom`, `element`, `style`, `event`, `engine`, `backend`, `terminal`, `extras/*`). Packages under `internal/` are implementation details—see [Architecture](../architecture/index.md) for internal design details.

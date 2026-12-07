@@ -2,7 +2,7 @@
 title: "Form: validate named controls as a Go struct"
 ---
 
-`term.Form` collects named controls and passes a `map[string]any` to `OnSubmit`. Use `form` when the rest of your program should receive a typed value. You don't need a state setter for each keystroke.
+Use `form` when your application should receive a validated, typed Go struct from form controls. On the terminal port, `term.Form` collects named controls and passes a `map[string]any` to `OnSubmit`; on GFX, controls update `form.Use` via `SetValue` or `SetField` and submit with `f.Submit()` or `f.HandleSubmit`. You don't need a state setter for each keystroke.
 
 ## Match controls to fields
 
@@ -31,9 +31,19 @@ func check(d Draft) map[string]string {
 
 ## Wire decoding and submission
 
-Call `form.Use` during render. Attach its ref to the **form**, not an input, and pass the handler returned by `HandleSubmit` to `OnSubmit`:
+Call `form.Use` during render. On Terminal, attach its ref to `term.Form` (not an input) and pass the handler returned by `HandleSubmit` to `OnSubmit`; on GFX, wire control `OnChange` handlers to `SetValue` and trigger `f.Submit()` or `HandleSubmit`:
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
 
 <kite-example name="doc-form" title="Draft editor" hint="Clear the title and save to validate, or discard edits to reset."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-form" title="Draft editor" hint="Clear the title and save to validate, or discard edits to reset."></kite-example>
+
+</kite-platforms>
 
 `InitialValues` seeds hook state; pass matching defaults to the controls so they show the same draft. The submit button decodes into a **new** `Draft`: an absent control leaves its field at the zero value, not the initial value. `Save` runs only after decoding and validation succeed. The reset button restores control defaults and, with the ref attached, resets hook state too.
 

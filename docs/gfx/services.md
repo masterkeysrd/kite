@@ -6,9 +6,9 @@ platforms: [GFX]
 
 ## Open a window
 
-`gfx.New(host, opts...)` creates an engine. `gfx.Window(opts...)` is the host for a window, or a canvas in a browser. It holds configuration only: nothing opens, and nothing can fail, until `app.Run(ctx)`. Opening the window, main-thread requirements and `gfx.ErrUnsupportedPlatform` all surface from `Run`, which blocks until the window closes, `ctx` is cancelled or `app.Close()` is called. On desktop operating systems, call `Run` from `main` on the main OS thread.
+`gfx.New(host, opts...)` creates an engine, and `gfx.Window(opts...)` configures a native window (or browser canvas). Nothing opens until `app.Run(ctx)`, which blocks on the main OS thread until the window closes, `ctx` cancels, or `app.Close()` runs.
 
-Mount an element tree with `app.Mount`, a Kitex component with `gfx.CreateRoot(app).Render`, or both.
+Mount a Kitex root with `gfx.CreateRoot(app).Render(...)` or an imperative tree with `app.Mount(...)`.
 
 | Window option | Effect |
 | --- | --- |
@@ -45,23 +45,23 @@ app := gfx.New(gfx.Custom(driver, 960, 640))
 
 | Host | How | Notes |
 | --- | --- | --- |
-| `gfx.Window` on macOS | `go run .` | A Cocoa window rendered with Metal (`KITE_GFX_DRIVER=vulkan` opts into Vulkan/MoltenVK) |
-| `gfx.Window` on Linux (64-bit) | `go run .` | Auto-detects Wayland (`WAYLAND_DISPLAY`) with X11 (`DISPLAY`) fallback, rendered with Vulkan (`CGO_ENABLED=0`). Override with `KITE_GFX_BACKEND=wayland\|x11`; on Wayland, decorations negotiate server-side (`zxdg_decoration_manager_v1`) → `libdecor-0` → built-in Adwaita-styled CSD (`KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
-| `gfx.Window` on Windows (64-bit) | `go run .` | A Win32 `HWND` window (Per-Monitor DPI v2, `IMM32` IME, DWM dark titlebar) rendered with Direct3D 11 / DXGI flip-model (`CGO_ENABLED=0`, hardware with WARP fallback) |
-| `gfx.Window` in a browser | `GOOS=js GOARCH=wasm go build -o app.wasm .` | The same `main` draws on a canvas with WebGL2. Load it with the Go toolchain's `wasm_exec.js` |
-| `gfx.Window` elsewhere | — | `Run` returns `gfx.ErrUnsupportedPlatform` |
-| `gfx.Headless(w, h)` | `go run .` | Draws nowhere. `Run` behaves like a window that never closes, until `ctx` is cancelled or `app.Close()` is called |
-| `gfx.Custom(driver, w, h)` | `gfx/gfxtest` | Presents frames to your `gfx.Driver`, such as a recorder. See [Testing GFX apps](testing.md) |
+| `gfx.Window` (macOS) | `go run .` | Cocoa + Metal (`KITE_GFX_DRIVER=vulkan` opts into Vulkan/MoltenVK) |
+| `gfx.Window` (Linux 64-bit) | `go run .` | Wayland with X11 fallback + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`, `KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
+| `gfx.Window` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
+| `gfx.Window` (Browser) | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js` |
+| `gfx.Headless(w, h)` | `go run .` | No window or GPU; runs until `ctx` cancels or `app.Close()` |
+| `gfx.Custom(driver, w, h)` | `gfx/gfxtest` | Presents to your own `gfx.Driver` (see [Testing GFX apps](testing.md)) |
 
-A cancelled context or `app.Close()` ends `Run` without an error. To drive the engine yourself, skip `Run`, mount a tree and call `StepFrame` when a frame is due.
+To drive frames manually, skip `Run`, mount a tree, and call `StepFrame`.
 
 ## Fonts
 
-A `FontRegistry` resolves a font family, weight, and italic flag to a face. The registry you get depends on how the app starts:
+| Host | Default Registry | Behavior |
+| --- | --- | --- |
+| `gfx.Window` | `gfx.NewSystemFontRegistry()` | OS sans-serif/monospace + lazy per-rune fallback (CJK, RTL, symbols, `sbix`/`CBDT`/`COLRv1` emoji) with native rasterizers (CoreText, DirectWrite, FreeType) |
+| `gfx.Headless`, `gfx.Custom`, `gfxtest` | `gfx.NewFontRegistry()` | Embedded Go sans-serif & monospace fonts for deterministic tests |
 
-- `gfx.Window` uses `gfx.NewSystemFontRegistry()`, which prefers the operating system's sans-serif and monospace fonts, discovers OS fallback fonts (CJK, RTL, symbols, and color emoji via `sbix`/`CBDT`/`COLR`) lazily on demand, and loads font files only when a rune needs them.
-- `gfx.Headless`, `gfx.Custom` and `gfxtest.New` use `gfx.NewFontRegistry()`, which holds only the embedded Go sans-serif and monospace fonts. Tests then render identically on every machine.
-- Run `go run ./examples/gfx/text` to inspect multi-script fallback, inline color emoji, weights, and live IME candidate positioning across macOS (`NSTextInputClient`), Windows (`IMM32`), and Linux Wayland (`zwp_text_input_v3`).
+Run `go run ./examples/gfx/text` to test multi-script fallback, color emoji, variable weights, and live IME candidate positioning.
 
 Register your own faces and pass the registry as an engine option:
 
@@ -102,7 +102,7 @@ copyText := func() {
 }
 ```
 
-Besides `ReadText` and `WriteText`, `ListFormats`, `Read(mime)`, and `Write(mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../ecosystem/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/clipboard` for a working workbench.
+Besides `ReadText` and `WriteText`, `ListFormats`, `Read(mime)`, and `Write(mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/clipboard` for a working workbench.
 
 ## Open links and files
 

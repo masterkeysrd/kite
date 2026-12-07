@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-labelledby="trees-title trees-desc">
+  <title id="trees-title">Separation Between Logical DOM, Render Tree, and Immutable Layout Fragments</title>
+  <desc id="trees-desc">Three decoupled trees in Kite: the logical DOM with closed UA shadow subtrees, the engine-mapped Render Tree with dirty flags and computed styles, and the immutable Fragment Tree read back through dom.View and focus spatial queries.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+      .subtitle { font-size: 11px; font-weight: 500; fill: #94a3b8; }
+      .card-title { font-size: 13px; font-weight: 700; }
+      .card-pkg { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .node-title { font-size: 11.5px; font-weight: 700; }
+      .node-mono { font-size: 11px; font-weight: 600; }
+      .body { font-size: 10.5px; font-weight: 400; fill: #94a3b8; }
+      .chip { font-size: 9px; font-weight: 600; fill: #f1f5f9; }
+      .arrow-label { font-size: 10.5px; font-weight: 700; fill: #38bdf8; }
+      .arrow-sub { font-size: 9.5px; font-weight: 500; }
+      .footer { font-size: 10px; font-weight: 500; fill: #64748b; }
+    </style>
+
+    <marker id="tree-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="tree-arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#818cf8"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="899" height="443" rx="14" fill="#0b1120" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="sans title">Three-Tree Separation &amp; UA Shadow Subtree</text>
+  <text x="872" y="38" text-anchor="end" class="sans subtitle">Logical state, detached render mirrors, and immutable layout output</text>
+
+  <!-- CARD 1: Logical DOM -->
+  <g>
+    <rect x="28" y="60" width="248" height="304" rx="10" fill="#111a2e" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="28" y="60" width="248" height="38" rx="10" fill="#182235"/>
+    <rect x="28" y="84" width="248" height="14" fill="#182235"/>
+    <line x1="28" y1="98" x2="276" y2="98" stroke="#334866" stroke-width="1"/>
+    <text x="44" y="84" class="sans card-title" fill="#38bdf8">1. Logical DOM</text>
+    <text x="260" y="84" text-anchor="end" class="mono card-pkg">core/dom</text>
+
+    <!-- Document -->
+    <rect x="44" y="110" width="216" height="30" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="152" y="129" text-anchor="middle" class="mono node-mono" fill="#f1f5f9">Document</text>
+
+    <line x1="152" y1="140" x2="152" y2="152" stroke="#475569" stroke-width="1.2"/>
+
+    <!-- Element -->
+    <rect x="44" y="152" width="216" height="72" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <text x="56" y="170" class="mono node-mono" fill="#f1f5f9">Element</text>
+    <text x="248" y="170" text-anchor="end" class="mono arrow-sub" fill="#38bdf8">outer ptr</text>
+    <text x="56" y="188" class="sans body">• Focusable / Disabled state</text>
+    <text x="56" y="203" class="sans body">• Lazy *scrollState (ADR-012)</text>
+    <text x="56" y="217" class="sans body">• Capture / Bubble listeners</text>
+
+    <line x1="152" y1="224" x2="152" y2="236" stroke="#14b8a6" stroke-width="1.2" stroke-dasharray="3 2"/>
+
+    <!-- Closed UA Shadow Subtree -->
+    <rect x="44" y="236" width="216" height="92" rx="6" fill="#0f1d2c" stroke="#14b8a6" stroke-opacity="0.7" stroke-dasharray="5 3"/>
+    <text x="56" y="254" class="sans node-title" fill="#2dd4bf">UA Shadow Subtree</text>
+    <text x="248" y="254" text-anchor="end" class="mono arrow-sub" fill="#2dd4bf">ADR-009</text>
+    <text x="56" y="272" class="sans body">Closed internals for &lt;input&gt;,</text>
+    <text x="56" y="287" class="sans body">&lt;textarea&gt;, &lt;select&gt;, toggles</text>
+    <text x="56" y="303" class="sans body">• Hidden from public traversal</text>
+    <text x="56" y="318" class="sans body">• Retargets outer → host</text>
+
+    <text x="152" y="350" text-anchor="middle" class="sans footer">Never imports render or layout</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <text x="301" y="178" text-anchor="middle" class="sans arrow-label">Sync</text>
+  <line x1="278" y1="188" x2="321" y2="188" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#tree-arrow)"/>
+  <text x="301" y="204" text-anchor="middle" class="sans arrow-sub" fill="#94a3b8">Engine</text>
+  <text x="301" y="216" text-anchor="middle" class="sans arrow-sub" fill="#94a3b8">map</text>
+
+  <!-- CARD 2: Render Tree -->
+  <g>
+    <rect x="326" y="60" width="248" height="304" rx="10" fill="#111a2e" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.2"/>
+    <rect x="326" y="60" width="248" height="38" rx="10" fill="#182235"/>
+    <rect x="326" y="84" width="248" height="14" fill="#182235"/>
+    <line x1="326" y1="98" x2="574" y2="98" stroke="#334866" stroke-width="1"/>
+    <text x="342" y="84" class="sans card-title" fill="#fbbf24">2. Render Tree</text>
+    <text x="558" y="84" text-anchor="end" class="mono card-pkg">render.Object</text>
+
+    <!-- Engine mapping -->
+    <rect x="342" y="110" width="216" height="46" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="450" y="129" text-anchor="middle" class="mono node-mono" fill="#fbbf24">map[dom.Node]render.Object</text>
+    <text x="450" y="145" text-anchor="middle" class="sans body">Engine-owned bridge (detached)</text>
+
+    <!-- Unified objects -->
+    <rect x="342" y="168" width="216" height="64" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="354" y="187" class="mono node-mono" fill="#f1f5f9">render.Box / render.Text</text>
+    <text x="354" y="205" class="sans body">Unified box delegates algorithm</text>
+    <text x="354" y="220" class="sans body">by ComputedStyle.Display</text>
+
+    <!-- Dirty flags + Computed -->
+    <rect x="342" y="244" width="216" height="84" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="354" y="263" class="mono node-mono" fill="#f1f5f9">style.Computed</text>
+    <text x="354" y="279" class="sans body">Flat resolved style (no Optionals)</text>
+
+    <rect x="348" y="292" width="64" height="20" rx="4" fill="#0b1120" stroke="#f59e0b" stroke-opacity="0.5"/>
+    <text x="380" y="305" text-anchor="middle" class="mono chip">NeedsSync</text>
+
+    <rect x="416" y="292" width="66" height="20" rx="4" fill="#0b1120" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <text x="449" y="305" text-anchor="middle" class="mono chip">DirtyStyle</text>
+
+    <rect x="486" y="292" width="68" height="20" rx="4" fill="#0b1120" stroke="#818cf8" stroke-opacity="0.5"/>
+    <text x="520" y="305" text-anchor="middle" class="mono chip">DirtyLayout</text>
+
+    <text x="450" y="350" text-anchor="middle" class="sans footer">Walks LayoutChildren(n) incl. UA</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <text x="599" y="178" text-anchor="middle" class="sans arrow-label">Layout</text>
+  <line x1="576" y1="188" x2="619" y2="188" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#tree-arrow)"/>
+  <text x="599" y="204" text-anchor="middle" class="sans arrow-sub" fill="#94a3b8">LayoutNG</text>
+
+  <!-- CARD 3: Immutable Fragment Tree -->
+  <g>
+    <rect x="624" y="60" width="248" height="304" rx="10" fill="#111a2e" stroke="#818cf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="624" y="60" width="248" height="38" rx="10" fill="#182235"/>
+    <rect x="624" y="84" width="248" height="14" fill="#182235"/>
+    <line x1="624" y1="98" x2="872" y2="98" stroke="#334866" stroke-width="1"/>
+    <text x="640" y="84" class="sans card-title" fill="#a5b4fc">3. Fragment Tree</text>
+    <text x="856" y="84" text-anchor="end" class="mono card-pkg">layout.Fragment</text>
+
+    <!-- Physical geometry -->
+    <rect x="640" y="110" width="216" height="90" rx="6" fill="#182235" stroke="#818cf8" stroke-opacity="0.45"/>
+    <text x="652" y="128" class="sans node-title" fill="#f1f5f9">Physical Geometry</text>
+    <text x="652" y="146" class="sans body">• Border-box &amp; content bounds</text>
+    <text x="652" y="161" class="sans body">• Shaped text runs &amp; line boxes</text>
+    <text x="652" y="176" class="sans body">• Overflow clips &amp; scrollbars</text>
+    <text x="652" y="191" class="sans body">• Overlay anchor placement</text>
+
+    <!-- Immutable cache -->
+    <rect x="640" y="210" width="216" height="58" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="652" y="228" class="sans node-title" fill="#a5b4fc">Immutable Output</text>
+    <text x="652" y="245" class="sans body">Cached per node; rebuilt only</text>
+    <text x="652" y="259" class="sans body">when constraints or style dirty</text>
+
+    <!-- Consumers -->
+    <rect x="640" y="278" width="216" height="50" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="652" y="297" class="sans node-title" fill="#f1f5f9">Read-Only Consumers</text>
+    <text x="652" y="314" class="sans body">Paint · Selection · Spatial Focus</text>
+
+    <text x="748" y="350" text-anchor="middle" class="sans footer">Unit-agnostic quanta (cells or px)</text>
+  </g>
+
+  <!-- Bottom Read-Back Path (Fragment -> DOM via dom.View) -->
+  <path d="M 748 364 L 748 398 Q 748 404 742 404 L 158 404 Q 152 404 152 398 L 152 370" fill="none" stroke="#818cf8" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#tree-arrow-indigo)"/>
+
+  <rect x="206" y="384" width="488" height="40" rx="8" fill="#182235" stroke="#818cf8" stroke-opacity="0.55"/>
+  <text x="450" y="400" text-anchor="middle" class="sans node-title" fill="#a5b4fc">Decoupled Read-Back via dom.View Proxy &amp; focus.Manager</text>
+  <text x="450" y="415" text-anchor="middle" class="mono arrow-sub" fill="#cbd5e1">GetBoundingClientRect() · ComputedStyle() · Spatial Navigation</text>
+</svg>

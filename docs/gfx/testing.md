@@ -1,6 +1,6 @@
 ---
 title: Testing GFX apps
-description: Drive a GFX app without a window using gfxtest, send clicks and keys, assert on widgets, and inspect what the engine drew.
+description: Drive a GFX app without a window using gfxtest, send clicks and keys, assert on elements, and inspect what the engine drew.
 platforms: [GFX]
 ---
 
@@ -70,11 +70,11 @@ func TestGreeter(t *testing.T) {
 | `env.Wheel(x, y, dx, dy)` | Scroll at a point |
 | `env.Play(actions...)` | Type text, or send key chords |
 
-Coordinates are logical pixels in window space. Find a widget's position with `GetBoundingClientRect()` and click inside it, as in the first test.
+Coordinates are logical pixels in window space. Find an element's position with `GetBoundingClientRect()` and click inside it, as in the first test.
 
 `Play` treats an ordinary string as typed text and a string in angle brackets as a chord: `env.Play("notes", "<Backspace>", "<Cmd+a>")`. It fails the test on an unknown key or modifier.
 
-## Assert on widgets
+## Assert on elements
 
 `gfxtest.Expect(t, node)` starts a chain. Each method reports a failure and returns the assertion, so calls can be chained:
 
@@ -83,14 +83,14 @@ Coordinates are logical pixels in window space. Find a widget's position with `G
 | `ToHaveID(id)` | The element's ID |
 | `ToHaveTextContent(text)` | The text of the node and its descendants |
 | `ToHaveValue(v)` | The value of a form control such as `TextInput` |
-| `ToBeDisabled(want)` | Whether a disableable widget is disabled |
+| `ToBeDisabled(want)` | Whether a disableable element is disabled |
 | `ToBeFocused()` | That the node holds focus |
 
-`env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Give widgets an `ID` when a test needs to find them. `Expect` fails the test immediately on a nil node instead of panicking.
+`env.GetNodeByID(id)` returns the first element with that ID, or `nil`. Give elements an `ID` when a test needs to find them. `Expect` fails the test immediately on a nil node instead of panicking.
 
 ## Inspect what was drawn
 
-A widget can exist in the DOM and still be clipped, covered, or drawn with the wrong style. `env.LastScene()` returns the most recent frame:
+An element can exist in the DOM and still be clipped, covered, or drawn with the wrong style. `env.LastScene()` returns the most recent frame:
 
 ```go
 scene := env.LastScene()

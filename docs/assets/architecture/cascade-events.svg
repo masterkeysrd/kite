@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 416" width="900" height="416" role="img" aria-labelledby="cascade-title cascade-desc">
+  <title id="cascade-title">Style Cascade Precedence and DOM Event Propagation</title>
+  <desc id="cascade-desc">Side-by-side diagram showing Kite's four-layer style cascade from Inherited to IntrinsicStyle on the left, and the Capture, Target, and Bubble event propagation phases across Document, Form, and Button on the right.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+      .subtitle { font-size: 11px; font-weight: 500; fill: #94a3b8; }
+      .panel-title { font-size: 13px; font-weight: 700; }
+      .panel-meta { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .layer-name { font-size: 12px; font-weight: 700; }
+      .layer-desc { font-size: 10.5px; font-weight: 400; fill: #94a3b8; }
+      .badge-num { font-size: 10.5px; font-weight: 700; fill: #0b1120; }
+      .dom-node { font-size: 12px; font-weight: 700; fill: #f1f5f9; }
+      .phase-title { font-size: 11px; font-weight: 700; }
+      .phase-sub { font-size: 10px; font-weight: 400; }
+      .api-name { font-size: 11px; font-weight: 700; }
+      .api-desc { font-size: 10px; font-weight: 400; fill: #94a3b8; }
+    </style>
+
+    <marker id="up-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="capture-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#14b8a6"/>
+    </marker>
+    <marker id="bubble-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#818cf8"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="899" height="415" rx="14" fill="#0b1120" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="sans title">Style Cascade Precedence &amp; DOM Event Propagation</text>
+  <text x="872" y="38" text-anchor="end" class="sans subtitle">internal/styler (ADR-010) · core/event &amp; core/dom</text>
+
+  <!-- LEFT PANEL: 4-Layer Style Cascade -->
+  <g>
+    <rect x="28" y="58" width="408" height="334" rx="10" fill="#111a2e" stroke="#334866" stroke-width="1.2"/>
+    <text x="46" y="84" class="sans panel-title" fill="#38bdf8">4-Layer Style Cascade</text>
+    <text x="418" y="84" text-anchor="end" class="mono panel-meta">sparse Optional[T]</text>
+
+    <!-- Precedence axis (weakest bottom -> strongest top) -->
+    <text x="58" y="114" text-anchor="middle" class="sans phase-sub" fill="#fbbf24">Strongest</text>
+    <line x1="58" y1="336" x2="58" y2="124" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#up-arrow)"/>
+    <text x="58" y="352" text-anchor="middle" class="sans phase-sub" fill="#94a3b8">Weakest</text>
+
+    <!-- Layer 4 (Top / Strongest) -->
+    <rect x="92" y="106" width="326" height="52" rx="8" fill="#182235" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.2"/>
+    <circle cx="112" cy="124" r="9" fill="#f59e0b"/>
+    <text x="112" y="128" text-anchor="middle" class="sans badge-num">4</text>
+    <text x="128" y="128" class="mono layer-name" fill="#fbbf24">IntrinsicStyle()</text>
+    <text x="104" y="147" class="sans layer-desc">UA-mandated, non-overridable (OriginUserAgent)</text>
+
+    <!-- Layer 3 -->
+    <rect x="92" y="168" width="326" height="52" rx="8" fill="#182235" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.2"/>
+    <circle cx="112" cy="186" r="9" fill="#38bdf8"/>
+    <text x="112" y="190" text-anchor="middle" class="sans badge-num">3</text>
+    <text x="128" y="190" class="mono layer-name" fill="#38bdf8">RawStyle()</text>
+    <text x="104" y="209" class="sans layer-desc">Author styles + pseudo-states (:hover, :focus, :active)</text>
+
+    <!-- Layer 2 -->
+    <rect x="92" y="230" width="326" height="52" rx="8" fill="#182235" stroke="#818cf8" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="112" cy="248" r="9" fill="#818cf8"/>
+    <text x="112" y="252" text-anchor="middle" class="sans badge-num">2</text>
+    <text x="128" y="252" class="mono layer-name" fill="#a5b4fc">DefaultStyle()</text>
+    <text x="104" y="271" class="sans layer-desc">Element-type UA defaults (author-overridable)</text>
+
+    <!-- Layer 1 (Bottom / Weakest) -->
+    <rect x="92" y="292" width="326" height="52" rx="8" fill="#182235" stroke="#475569" stroke-width="1.2"/>
+    <circle cx="112" cy="310" r="9" fill="#94a3b8"/>
+    <text x="112" y="314" text-anchor="middle" class="sans badge-num">1</text>
+    <text x="128" y="314" class="sans layer-name" fill="#e2e8f0">Inherited</text>
+    <text x="104" y="333" class="sans layer-desc">Parent style.Computed (color, font &amp; text traits)</text>
+
+    <!-- Footer note -->
+    <text x="232" y="374" text-anchor="middle" class="sans panel-meta">Resolved into flat <tspan class="mono" fill="#f1f5f9">style.Computed</tspan> (zero Optionals)</text>
+  </g>
+
+  <!-- RIGHT PANEL: Event Propagation -->
+  <g>
+    <rect x="456" y="58" width="416" height="334" rx="10" fill="#111a2e" stroke="#334866" stroke-width="1.2"/>
+    <text x="474" y="84" class="sans panel-title" fill="#2dd4bf">Event Propagation Phases</text>
+    <text x="854" y="84" text-anchor="end" class="sans panel-meta">Capture → Target → Bubble</text>
+
+    <!-- Structural parent-child connectors -->
+    <line x1="664" y1="150" x2="664" y2="180" stroke="#475569" stroke-width="1.4"/>
+    <line x1="664" y1="218" x2="664" y2="248" stroke="#475569" stroke-width="1.4"/>
+
+    <!-- DOM Node 1: Document -->
+    <rect x="606" y="112" width="116" height="38" rx="8" fill="#182235" stroke="#334866" stroke-width="1.2"/>
+    <text x="664" y="135" text-anchor="middle" class="mono dom-node">Document</text>
+
+    <!-- DOM Node 2: Form -->
+    <rect x="606" y="180" width="116" height="38" rx="8" fill="#182235" stroke="#334866" stroke-width="1.2"/>
+    <text x="664" y="203" text-anchor="middle" class="mono dom-node">Form</text>
+
+    <!-- DOM Node 3: Button (Target) -->
+    <rect x="606" y="248" width="116" height="42" rx="8" fill="#1f2336" stroke="#f59e0b" stroke-width="1.6"/>
+    <text x="664" y="268" text-anchor="middle" class="mono dom-node">Button</text>
+    <text x="664" y="283" text-anchor="middle" class="sans phase-title" fill="#fbbf24">2. TARGET</text>
+
+    <!-- 1. CAPTURE path (downward left) -->
+    <path d="M 602 131 L 584 131 Q 576 131 576 139 L 576 261 Q 576 269 584 269 L 600 269" fill="none" stroke="#14b8a6" stroke-width="1.8" marker-end="url(#capture-arrow)"/>
+    <text x="564" y="188" text-anchor="end" class="sans phase-title" fill="#2dd4bf">1. CAPTURE</text>
+    <text x="564" y="204" text-anchor="end" class="sans phase-sub" fill="#94a3b8">Root → Target</text>
+    <text x="564" y="218" text-anchor="end" class="sans phase-sub" fill="#94a3b8">opt-in listeners</text>
+
+    <!-- 3. BUBBLE path (upward right) -->
+    <path d="M 726 269 L 744 269 Q 752 269 752 261 L 752 139 Q 752 131 744 131 L 728 131" fill="none" stroke="#818cf8" stroke-width="1.8" marker-end="url(#bubble-arrow)"/>
+    <text x="764" y="188" text-anchor="start" class="sans phase-title" fill="#a5b4fc">3. BUBBLE</text>
+    <text x="764" y="204" text-anchor="start" class="sans phase-sub" fill="#94a3b8">Target → Root</text>
+    <text x="764" y="218" text-anchor="start" class="sans phase-sub" fill="#94a3b8">default phase</text>
+
+    <!-- StopPropagation & PreventDefault Box -->
+    <rect x="474" y="314" width="380" height="62" rx="8" fill="#182235" stroke="#334866"/>
+    <line x1="664" y1="324" x2="664" y2="366" stroke="#334866" stroke-width="1"/>
+
+    <text x="488" y="335" class="mono api-name" fill="#fbbf24">StopPropagation()</text>
+    <text x="488" y="351" class="sans api-desc">Halts remaining capture</text>
+    <text x="488" y="364" class="sans api-desc">or bubble listeners</text>
+
+    <text x="678" y="335" class="mono api-name" fill="#38bdf8">PreventDefault()</text>
+    <text x="678" y="351" class="sans api-desc">Cancels built-in UA action</text>
+    <text x="678" y="364" class="sans api-desc">(e.g. form submit, scroll)</text>
+  </g>
+</svg>

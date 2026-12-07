@@ -11,11 +11,11 @@ This document provides guidelines and architectural context for AI assistants an
 
 ## 🏛 Architectural Rules
 
-1.  **Strict Package Isolation:**
-    *   `kitex/` implements components, hooks and host reconciliation. `core/` contains port-neutral contracts. Neither imports ports. `wind`, `kites`, `flight`, `form`, `platform/clipboard`, `platform/open`, and `x/stage` never import `term` or `gfx`, including in tests; port integration suites belong in `tests/` or the port itself. `gfx/element` never imports `internal/layout`, `internal/render`, or `internal/gpu`.
-    *   The `/dom` package models the logical tree only. It **must not** contain layout algorithms, computed styles, or drawing logic. Interactivity state (`Focusable()`, `Disabled()`) belongs strictly to the DOM.
-    *   The `/style` package owns the TUI styling trait and computed-style lookup. Core DOM and event contracts must not import it.
-    *   State bridging happens via `/render` objects. DOM nodes point to a `render.Object`, but they do not own the rendering lifecycle; they only carry structural synchronization flags (`NeedsSync`, `ChildNeedsSync`).
+1.  **Layered Architecture:**
+    *   **Shared layers never import any port:** `core/*`, `kitex`, `platform/*`, and ecosystem packages (`kites`, `wind`, `flight`, `form`, `x/stage`) depend only on `core/*` and `kitex` — never on `term`, `gfx`, or any future port (`web`, `native`), including in tests; port integration suites live in `tests/` or the port itself.
+    *   **Ports are independent siblings:** Each port (`term`, `gfx`, future `web`/`native`) implements `core/*` and `kitex` host contracts independently without importing another port.
+    *   **Public widgets stay above engine internals:** `<port>/element` and `<port>/style` never import `internal/layout`, `internal/render`, or a port's paint/GPU/driver layer.
+    *   **Pure DOM & Style contracts:** `core/dom` models the logical tree and interactivity (`Focusable()`, `Disabled()`) only — never layout, computed styles, or drawing. State bridging happens via `/render` objects; DOM nodes only carry structural sync flags (`NeedsSync`, `ChildNeedsSync`).
 2.  **Synchronize Phase (Pre-Layout):**
     *   The engine performs an explicit Sync Phase at the start of every frame.
     *   It walks the logical DOM tree and projects it into the render tree.
@@ -171,6 +171,8 @@ This source map summarises the repository packages, their responsibilities, and 
 - **`internal/gfx`** — GFX frame pipeline, IME caret tracking (`Engine.IMECaretRect`), and typography (`internal/gfx/text`: lazy per-rune OS fallback shaping, OS-native glyph rasterization via CoreText/DirectWrite/FreeType with `KITE_GFX_RASTERIZER=native|go` toggle and pure-Go `x/image/vector` + `sbix`/`CBDT`/`COLR` fallback into `FormatR8`/`FormatRGBA8`).
 - **`internal/win32`** — Windows clipboard formats, shell dispatch, Explorer selection, system font discovery (`fonts.go`/`fonts_windows.go`, preferring `Segoe UI Variable` and `Cascadia Mono`/`Consolas` with strict style-suffix matching), and **`internal/win32/dwrite`** (`CGO_ENABLED=0` COM DirectWrite glyph rasterizer using `syscall.SyscallN` on `amd64` and `purego.RegisterFunc` float-register trampoline on `arm64`).
 - **`internal/xdg`** — Linux desktop opener, file manager selection, and file URI encoding.
+- **`internal/tools/genprops`** — Unified AST-driven VDOM `*Props` generator shared by `term` and `gfx` (and future ports): reads each port's `ElementProps` (`tags.go`) and `//go:build ignore` custom-field specs (`props_spec.go`) to generate `<port>/props_gen.go` and `internal/<port>/vdom/props_gen.go` (`-check` for CI drift detection).
+- **`internal/tools/genref`** — Extensible Go AST reference generator (`Generator` registry, cached `PackageLoader`, marker patcher) that patches `<!-- genref:start ... -->` blocks in `docs/**/*.md` (`elements` and `props` generators; `-check` for CI drift detection).
 - **`platform/open`** — Port-independent URL, path, and file manager operations; `open_js.go` opens URLs only.
 
 `kitex`, `core`, `wind`, `kites`, `flight`, and `form` are port-neutral. `platform/clipboard` supplies native clipboard access; `trail` builds on `term` for inline CLIs. Only experimental Stage packages live under `x/`. `term` owns the runtime facade, typed props, tags, and terminal hooks. `internal/term/engine` runs frames; `internal/term/vdom` adapts Kitex to the DOM. `x/stage/term` is the terminal viewer for the port-neutral story registry. `devtools` exposes the inspector protocol; `internal` contains shared engine implementation.

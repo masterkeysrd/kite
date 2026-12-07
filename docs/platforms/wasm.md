@@ -15,34 +15,34 @@ The host must supply a real `<canvas>` with a 2D context. Because `wasm.New` and
 package main
 
 import (
-    "context"
-    "log"
-    "syscall/js"
+	"context"
+	"log"
+	"syscall/js"
 
-    "github.com/masterkeysrd/kite/term"
-    "github.com/masterkeysrd/kite/term/backend/wasm"
-    "github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/backend/wasm"
+	"github.com/masterkeysrd/kite/term/element"
 )
 
 func main() {
-    doc := js.Global().Get("document")
-    canvas := doc.Call("getElementById", "terminal")
+	doc := js.Global().Get("document")
+	canvas := doc.Call("getElementById", "terminal")
 
-    b, err := wasm.New(
-        canvas,
-        wasm.WithSize(60, 18),
-        wasm.WithFont("monospace", 16),
-    )
-    if err != nil {
-        log.Print(err)
-        return
-    }
+	b, err := wasm.New(
+		canvas,
+		wasm.WithSize(60, 18),
+		wasm.WithFont("monospace", 16),
+	)
+	if err != nil {
+		log.Print(err)
+		return
+	}
 
-    app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
-    app.Mount(element.Box("Hello, canvas!"))
-    if err := app.Run(context.Background()); err != nil {
-        log.Print(err)
-    }
+	app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
+	app.Mount(element.Box("Hello, canvas!"))
+	if err := app.Run(context.Background()); err != nil {
+		log.Print(err)
+	}
 }
 ```
 

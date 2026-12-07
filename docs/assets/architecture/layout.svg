@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" width="900" height="510" role="img" aria-labelledby="layout-title layout-desc">
+  <title id="layout-title">LayoutNG Formatting Contexts and Constraint Flow</title>
+  <desc id="layout-desc">Data flow through Kite's LayoutNG engine: ConstraintSpace (ContainingSpace, ContainerSpace, AvailableSize via BuildChildSpace) and port-supplied LayoutMetrics and TextShaper feed into six formatting contexts (Block, Flex, Grid, Inline, Table, List) to produce an immutable layout.Fragment tree consumed by Paint, dom.View, and Focus.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+      .subtitle { font-size: 11px; font-weight: 500; fill: #94a3b8; }
+      .card-title { font-size: 13px; font-weight: 700; }
+      .card-pkg { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .ctx-title { font-size: 12px; font-weight: 700; fill: #f1f5f9; }
+      .ctx-tag { font-size: 9.5px; font-weight: 600; }
+      .body { font-size: 10.5px; font-weight: 400; fill: #94a3b8; }
+      .body-hi { font-size: 10.5px; font-weight: 600; fill: #e2e8f0; }
+      .pill { font-size: 10px; font-weight: 600; fill: #38bdf8; }
+      .arrow-sub { font-size: 10px; font-weight: 600; fill: #a5b4fc; }
+      .consumer-title { font-size: 11px; font-weight: 700; fill: #f1f5f9; }
+      .consumer-sub { font-size: 9.5px; font-weight: 500; fill: #94a3b8; }
+    </style>
+
+    <marker id="layout-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="layout-arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#818cf8"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="899" height="509" rx="14" fill="#0b1120" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="sans title">LayoutNG Formatting Contexts &amp; Constraint Flow</text>
+  <text x="872" y="38" text-anchor="end" class="sans subtitle">Unit-agnostic quanta · internal/layout (ADR-017, ADR-018)</text>
+
+  <!-- TOP LEFT: ConstraintSpace -->
+  <g>
+    <rect x="28" y="56" width="414" height="114" rx="10" fill="#111a2e" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="28" y="56" width="414" height="34" rx="10" fill="#182235"/>
+    <rect x="28" y="78" width="414" height="12" fill="#182235"/>
+    <line x1="28" y1="90" x2="442" y2="90" stroke="#334866" stroke-width="1"/>
+    <text x="44" y="78" class="mono card-title" fill="#38bdf8">ConstraintSpace</text>
+    <text x="426" y="78" text-anchor="end" class="mono card-pkg">BuildChildSpace()</text>
+
+    <text x="44" y="112" class="sans body"><tspan class="mono body-hi" fill="#fbbf24">ContainingSpace</tspan> — parent border-box (outer bounds)</text>
+    <text x="44" y="132" class="sans body"><tspan class="mono body-hi" fill="#38bdf8">ContainerSpace</tspan> — parent content-box (% &amp; child base)</text>
+    <text x="44" y="152" class="sans body"><tspan class="mono body-hi" fill="#a5b4fc">AvailableSize</tspan> — margin-adjusted space + fixed-axis flags</text>
+  </g>
+
+  <!-- TOP RIGHT: Port Metrics & Shaper -->
+  <g>
+    <rect x="458" y="56" width="414" height="114" rx="10" fill="#111a2e" stroke="#14b8a6" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="458" y="56" width="414" height="34" rx="10" fill="#182235"/>
+    <rect x="458" y="78" width="414" height="12" fill="#182235"/>
+    <line x1="458" y1="90" x2="872" y2="90" stroke="#334866" stroke-width="1"/>
+    <text x="474" y="78" class="mono card-title" fill="#2dd4bf">LayoutMetrics &amp; TextShaper</text>
+    <text x="856" y="78" text-anchor="end" class="mono card-pkg">port-supplied</text>
+
+    <text x="474" y="112" class="sans body"><tspan class="sans body-hi" fill="#2dd4bf">Quanta:</tspan> Terminal cells (1) vs. GFX logical pixels</text>
+    <text x="474" y="132" class="sans body"><tspan class="sans body-hi" fill="#2dd4bf">Shaper:</tspan> uniseg cell widths (Term) · OS/Go glyphs (GFX)</text>
+    <text x="474" y="152" class="sans body"><tspan class="sans body-hi" fill="#2dd4bf">Chrome:</tspan> scrollbar gutters, marker gap, border collapse</text>
+  </g>
+
+  <!-- CONNECTOR: Top cards -> Formatting Contexts -->
+  <path d="M 235 170 L 235 184 Q 235 188 241 188 L 659 188 Q 665 188 665 184 L 665 170" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+  <rect x="348" y="177" width="204" height="22" rx="11" fill="#182235" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="450" y="191.5" text-anchor="middle" class="mono pill">ComputedStyle.Display</text>
+  <line x1="450" y1="199" x2="450" y2="213" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#layout-arrow)"/>
+
+  <!-- MIDDLE: Six Formatting Contexts -->
+  <g>
+    <rect x="28" y="216" width="844" height="176" rx="10" fill="#111a2e" stroke="#334866" stroke-width="1.2"/>
+    <text x="44" y="238" class="sans card-title" fill="#f1f5f9">Six Formatting Contexts</text>
+    <text x="856" y="238" text-anchor="end" class="mono card-pkg">pooled builders · sync.Pool</text>
+
+    <!-- Row 1: Block, Flex, Grid -->
+    <!-- Block -->
+    <rect x="44" y="250" width="260" height="60" rx="8" fill="#182235" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.1"/>
+    <text x="56" y="268" class="sans ctx-title">Block</text>
+    <text x="292" y="268" text-anchor="end" class="mono ctx-tag" fill="#38bdf8">BFC</text>
+    <text x="56" y="285" class="sans body">Vertical flow stacking &amp; margins</text>
+    <text x="56" y="300" class="sans body">Border-box sizing · BuildChildSpace</text>
+
+    <!-- Flex -->
+    <rect x="320" y="250" width="260" height="60" rx="8" fill="#182235" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.1"/>
+    <text x="332" y="268" class="sans ctx-title">Flex</text>
+    <text x="568" y="268" text-anchor="end" class="mono ctx-tag" fill="#38bdf8">FFC</text>
+    <text x="332" y="285" class="sans body">Two-pass logical main/cross axes</text>
+    <text x="332" y="300" class="sans body">Freeze-and-restart min/max clamp</text>
+
+    <!-- Grid -->
+    <rect x="596" y="250" width="260" height="60" rx="8" fill="#182235" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.1"/>
+    <text x="608" y="268" class="sans ctx-title">Grid</text>
+    <text x="844" y="268" text-anchor="end" class="mono ctx-tag" fill="#38bdf8">GFC · ADR-023</text>
+    <text x="608" y="285" class="sans body">3-phase matrix builder &amp; bitset</text>
+    <text x="608" y="300" class="sans body">Explicit tracks, fr, auto-place, gaps</text>
+
+    <!-- Row 2: Inline, Table, List -->
+    <!-- Inline -->
+    <rect x="44" y="320" width="260" height="60" rx="8" fill="#182235" stroke="#14b8a6" stroke-opacity="0.5" stroke-width="1.1"/>
+    <text x="56" y="338" class="sans ctx-title">Inline</text>
+    <text x="292" y="338" text-anchor="end" class="mono ctx-tag" fill="#2dd4bf">IFC</text>
+    <text x="56" y="355" class="sans body">Flat InlineItem stream &amp; line wrap</text>
+    <text x="56" y="370" class="sans body">Shaped runs + atomic inline-block</text>
+
+    <!-- Table -->
+    <rect x="320" y="320" width="260" height="60" rx="8" fill="#182235" stroke="#f59e0b" stroke-opacity="0.5" stroke-width="1.1"/>
+    <text x="332" y="338" class="sans ctx-title">Table</text>
+    <text x="568" y="338" text-anchor="end" class="mono ctx-tag" fill="#fbbf24">ADR-002</text>
+    <text x="332" y="355" class="sans body">Two-pass grid, ColSpan &amp; RowSpan</text>
+    <text x="332" y="370" class="sans body">Terminal border-collapse &amp; junctions</text>
+
+    <!-- List -->
+    <rect x="596" y="320" width="260" height="60" rx="8" fill="#182235" stroke="#818cf8" stroke-opacity="0.55" stroke-width="1.1"/>
+    <text x="608" y="338" class="sans ctx-title">List</text>
+    <text x="844" y="338" text-anchor="end" class="mono ctx-tag" fill="#a5b4fc">ADR-001</text>
+    <text x="608" y="355" class="sans body">Two-column DisplayListItem row</text>
+    <text x="608" y="370" class="sans body">Virtual markers · O(N) ordinal walk</text>
+  </g>
+
+  <!-- CONNECTOR: Formatting Contexts -> Immutable Fragment Tree -->
+  <line x1="450" y1="392" x2="450" y2="414" stroke="#818cf8" stroke-width="1.6" marker-end="url(#layout-arrow-indigo)"/>
+  <text x="462" y="407" class="mono arrow-sub">emit immutable geometry</text>
+
+  <!-- BOTTOM: Immutable Fragment Tree & Consumers -->
+  <g>
+    <rect x="28" y="418" width="844" height="74" rx="10" fill="#111a2e" stroke="#818cf8" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="46" y="442" class="sans card-title" fill="#a5b4fc">Immutable <tspan class="mono">layout.Fragment</tspan> Tree</text>
+    <text x="46" y="461" class="sans body">Physical Size, child FragmentLink offsets, shaped clusters &amp; scrollbar flags</text>
+    <text x="46" y="478" class="sans body">Cached per (node, ConstraintSpace) — clean subtrees reuse fragments across frames</text>
+
+    <!-- Consumers -->
+    <rect x="530" y="431" width="102" height="48" rx="7" fill="#182235" stroke="#14b8a6" stroke-opacity="0.55"/>
+    <text x="581" y="452" text-anchor="middle" class="sans consumer-title">Paint</text>
+    <text x="581" y="468" text-anchor="middle" class="sans consumer-sub">Term &amp; GFX</text>
+
+    <rect x="640" y="431" width="102" height="48" rx="7" fill="#182235" stroke="#38bdf8" stroke-opacity="0.55"/>
+    <text x="691" y="452" text-anchor="middle" class="mono consumer-title">dom.View</text>
+    <text x="691" y="468" text-anchor="middle" class="sans consumer-sub">BoundingRect</text>
+
+    <rect x="750" y="431" width="102" height="48" rx="7" fill="#182235" stroke="#f59e0b" stroke-opacity="0.55"/>
+    <text x="801" y="452" text-anchor="middle" class="sans consumer-title">Focus</text>
+    <text x="801" y="468" text-anchor="middle" class="sans consumer-sub">Spatial nav</text>
+  </g>
+</svg>

@@ -1,0 +1,51 @@
+---
+title: DOM, Style & Events
+description: Three-tree separation, closed UA shadow subtrees, sparse four-layer style resolution, event propagation, and focus management.
+---
+
+To keep author APIs ergonomic without coupling application state to layout geometry or paint buffers, Kite separates UI state into three independent trees joined only by the engine (ADR-028). Styling and event dispatch then operate across those boundaries using web-standard semantics.
+
+![Separation between logical DOM, render tree, and immutable layout fragments](../assets/architecture/trees.svg)
+
+## Logical DOM, Identity, and UA Shadow Subtrees
+
+The logical tree in `core/dom` holds `Document`, `Element`, and `Text` nodes together with interactivity state (`Focusable`, `Disabled`), event listeners, and global `dom.Selection` ranges. It never imports style, layout, or render packages. Whenever author code needs physical metrics such as `GetBoundingClientRect()` or `ComputedStyle()`, elements delegate through an engine-injected `dom.View` proxy (ADR-029), while host capabilities like clipboard, scheduler, and color scheme are exposed via the document's port-agnostic host handle (`term.TerminalFrom(doc)` or `dom.HostAs[*gfx.Engine](doc)`).
+
+Every `dom.Element` retains a stable `outer` back-pointer (ADR-0036). When a high-level widget wraps a lower-level element, adoption ensures `event.Target()`, `GetElementByID()`, and `RenderObject.Node()` always return the outermost user-visible wrapper. That pointer is never reset to `nil` on detach, keeping element identity stable even after removal from the document.
+
+Compound and replaced controls — `<input>`, `<textarea>`, `<select>`, `<checkbox>`, `<radio>`, and GFX `<progress>` — construct their internal presentation inside a closed **UA Shadow Subtree** attached via `Element.AttachUARoot` (ADR-009). Author-facing traversal methods (`ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()`, and `GetElementByID()`) never expose UA nodes, and `dom.IsUANode(n)` answers membership in $O(1)$ via a flag on `baseNode`. Every node inside the UA subtree has its `outer` pointer retargeted to the host control so user events collapse cleanly to the control itself, and UA nodes never implement `dom.Focusable`. Engine phases (Sync, Style, Layout, and Paint) walk `internaldom.LayoutChildren(n)` to visit public children and UA internals uniformly, while text inputs across both ports share Unicode editing, selection, and caret scrolling through `internal/text` (ADR-013).
+
+## Scrolling, Overflow Clipping, and Overlays
+
+Scroll state lives on the logical DOM through a lazy `*scrollState` pointer allocated on first use (ADR-012). Every `dom.Element` exposes `Scroll()`, `ScrollTo(x, y)`, and `ScrollBy(dx, dy)` and marks its render object `DirtyScroll` on mutation. Calling these methods is valid on any element, because the stored offset represents raw author intent; during Paint, the engine only applies scroll translation when computed `OverflowX` or `OverflowY` is `Scroll` or `Auto`, clamping the offset on read against actual content bounds without overwriting the stored value.
+
+Overflow clipping happens during Paint after a fragment draws its own background and border onto the unclipped parent surface (ADR-011). A node's overflow setting never clips its own border-box. When either axis is non-`Visible`, the paint engine calls `surface.Clip(contentBoxRect)` before recursing into descendants; if only one axis is clipped, the clip rectangle spans the full surface extent on the `Visible` axis so that axis remains unconstrained. On Terminal, `PaintEngine.resolveBorders` runs exactly once on the root `Surface` after the entire tree has painted — never on a clipped sub-surface — so the junction resolver sees every touching border across the viewport.
+
+Out-of-flow popups, tooltips, and modals register with `Document.ShowOverlay` and `HideOverlay`, which maintain a list sorted by `zIndex` (ADR-008). Anchored overlays (`dom.AnchoredOverlay`) default to `Display: InlineBlock` so they shrink-wrap to content instead of triggering false horizontal overflows. At layout time, `OverlayAlgorithm` positions them relative to their anchor's `GetBoundingClientRect()`, flipping to the opposite side when they overflow the viewport and falling back to best-fit placement (the side with the most room) when both sides overflow. Modal dialogs pair this overlay layer with a `focus.Scope` so keyboard focus stays trapped inside the dialog until dismissed.
+
+## The Detached Render Tree
+
+The render tree in `internal/render` sits between the logical DOM and LayoutNG without polluting `core/dom`. Each engine owns a `map[dom.Node]render.Object` lookup table, while each `render.Object` holds a back-pointer to its source DOM node. During Sync, the engine creates unified `render.Box` and `render.Text` objects — plus `render.Overlay` for `dom.AnchoredOverlay` nodes — rather than maintaining separate render types per display mode. Each object holds its resolved `style.Computed` snapshot alongside fine-grained dirty flags (`NeedsSync`, `ChildNeedsSync`, `DirtyStyle`, `DirtyLayout`, `DirtyScroll`) so style-only or scroll-only mutations skip unnecessary phases.
+
+## Sparse Styles and the Four-Layer Cascade
+
+Both `term/style` and `gfx/style` express author declarations using a sparse `Optional[T]` wrapper (`style.Some(val)`), cleanly distinguishing an unset property from an explicit zero value such as `0` padding or transparent color. During Stage 4, `internal/styler` flattens each dirty node into a raw `style.Computed` struct by evaluating four cascade layers from weakest to strongest (ADR-010):
+
+![Style cascade precedence and DOM event propagation](../assets/architecture/cascade-events.svg)
+
+1. **Inherited values** carried down from the parent's `style.Computed` (such as text color and typography traits).
+2. **`DefaultStyle()`**, supplying author-overridable element defaults.
+3. **`RawStyle()`**, applying author declarations along with matching `PseudoState` rules (`:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:checked`, `:indeterminate`, `:disabled`, and `::selection`). Pseudo-rules resolve on both `DefaultStyle()` and `RawStyle()`.
+4. **`IntrinsicStyle()`**, enforcing UA-mandated constraints (such as `Display: InlineBlock` or `OverflowX: Clip` on replaced controls) tagged `OriginUserAgent` so author styles cannot break widget invariants. UA-mandated styles always live on the element via `IntrinsicStyle()`, never hard-coded inside render objects.
+
+Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and implement `inspector.PseudoTarget` on their engines, enabling DevTools to force `:hov` pseudo-states live while an SSE client is connected (and automatically clearing forced states when the last client disconnects).
+
+## Event Propagation, Focus, and Clipboard
+
+Raw host events arriving between frames are buffered and coalesced in Stage 1 (ADR-015) so bursty pointer moves and scroll wheels do not trigger redundant work. Each port's `Synthesizer` converts coalesced input — terminal sequences via `ultraviolet` on Terminal, or OS/canvas events via `internal/gfx/platform` on GFX — into typed `core/event` structs.
+
+Dispatched events follow the standard three-phase DOM path: **Capture** (root down to target for opt-in listeners), **Target**, and **Bubble** (target back up to root). Listeners can call `StopPropagation()` to halt remaining propagation along the path, or `PreventDefault()` to cancel built-in UA behavior such as form submission or wheel scrolling (see [Events and focus](../core/events-and-focus.md)).
+
+Keyboard focus in `internal/focus` operates strictly on the logical DOM using `dom.Focusable` and `dom.Disableable`. Because `focus.Manager` traverses public `Children()`, closed UA shadow subtrees are invisible to tab order automatically without special cases. When directional spatial navigation runs, `focus.Manager` reads candidate geometry from `RenderObject().Fragment()` rather than treating the render tree as a source of truth. Copy and paste flow through multi-MIME `event.ClipboardEvent` payloads backed by `core/clipboard`: if the focused control does not consume the event, `Document` falls back to the active `dom.Selection` and synchronizes with the host clipboard (OSC 52 or `platform/clipboard` on Terminal; OS clipboard by default on GFX).
+
+Continue to [Layout Engine (LayoutNG)](./layout.md) to see how `render.Box` objects turn `style.Computed` into immutable geometry, or jump back to [Overview & Pipeline](./index.md).

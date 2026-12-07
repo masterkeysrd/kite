@@ -3,7 +3,7 @@ title: Animation
 description: Animate values and styles on the terminal and GFX ports using the engine frame clock.
 ---
 
-Animation is shared by the terminal and GFX ports. `core/animation` supplies tweens, easings, and `animation.Play`. Each port supplies its own style package, so the style you animate and the units differ. The live previews on this page run the terminal port, where lengths are in cells.
+Animation is shared by the terminal and GFX ports. `core/animation` supplies tweens, easings, and `animation.Play`. Each port supplies its own style package, so the style you animate and the units differ; live previews below offer both **Terminal** and **GFX** tabs.
 
 ## Animate element styles
 
@@ -41,46 +41,60 @@ GFX elements have no `OnConnect`. Start the animation from an effect or event ha
 
 </kite-platforms>
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 <kite-example name="doc-animation" title="Loading" hint="Replay the 8-to-32-cell width tween."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-animation" title="Loading" hint="Replay the 28%-to-100% width tween."></kite-example>
+
+</kite-platforms>
 
 Easing defaults to `animation.EaseOutQuad`. Set `Options.Easing` to change the curve or `Options.OnComplete` to run code after the final update. Keep the returned playback and call `Cancel()` before replaying. Cancellation leaves the last applied style in place and skips completion. A disconnected element stops updating on its next tick.
 
-The two previews below show a color tween and animated grid tracks in the terminal port. On GFX, `style.Interpolate` doesn't blend grid tracks. Tween a number with `animation.Float` and rebuild the tracks in its update callback instead.
-
-<kite-example name="doc-animation-color" title="Color tween" hint="Replay the deployment transition."></kite-example>
-
-<kite-example name="doc-animation-grid" title="Animated tracks" hint="Toggle the sidebar width."></kite-example>
-
-## Drive a custom value or schedule a single frame
-
-For a counter or scroll position, pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the host's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish. Each port gives you the frame scheduler in a different way:
+The two previews below show a color tween and animated grid tracks. On GFX, `style.Interpolate` doesn't blend grid tracks, so the GFX tab tweens a number with `animation.Float` and rebuilds the tracks in its update callback.
 
 <kite-platforms>
 
 <kite-platform label="Terminal"></kite-platform>
 
-```go
-win := term.TerminalFrom(doc).Window()
-tween := animation.Int(0, 100, time.Second, func(y int) {
-    panel.ScrollTo(0, y)
-})
-playback := animation.Play(win, tween)
-```
+<kite-example name="doc-animation-color" title="Color tween" hint="Replay the deployment transition."></kite-example>
 
 <kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-animation-color" title="Color tween" hint="Replay the deployment transition."></kite-example>
+
+</kite-platforms>
+
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
+<kite-example name="doc-animation-grid" title="Animated tracks" hint="Toggle the sidebar width."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-animation-grid" title="Animated tracks" hint="Toggle the sidebar width."></kite-example>
+
+</kite-platforms>
+
+## Drive a custom value or schedule a single frame
+
+For a counter or scroll position, look up the host's `animation.FrameScheduler` from the document and pass a tween to `animation.Play`. Its first tick has zero elapsed time; subsequent ticks use the host's frame timestamps. A custom `animation.Animator` can return `true` from `Tick` to finish. This works identically on both Terminal and GFX:
 
 ```go
 win, ok := dom.HostAs[animation.FrameScheduler](panel.OwnerDocument())
 if !ok {
     return
 }
-tween := animation.Int(0, 100, time.Second, func(y int) {
+tween := animation.Float(0, 100, time.Second, func(y float64) {
     panel.ScrollTo(0, float32(y))
 })
 playback := animation.Play(win, tween)
 ```
-
-</kite-platforms>
 
 For a one-shot callback, use `cancel := win.RequestAnimationFrame(func(now time.Time) { ... })`. Call `cancel()` before execution to skip it. All callbacks in a frame receive the same timestamp; requesting another frame inside a callback schedules it for the next frame.
 

@@ -8,7 +8,17 @@ Use `flight` when **Back** should mean “return to the previous destination.”
 
 `flight.Route` accepts a Go value. There is no path matcher or parameter parser: carry the parameters in fields. A stack requires both a non-nil initial route and a renderer. Here `inbox` and `message` are the two screen components.
 
+<kite-platforms>
+
+<kite-platform label="Terminal"></kite-platform>
+
 <kite-example name="doc-flight" title="Inbox navigation" hint="Read a message and go back."></kite-example>
+
+<kite-platform label="GFX"></kite-platform>
+
+<kite-example port="gfx" name="doc-flight" title="Inbox navigation" hint="Read a message and go back."></kite-example>
+
+</kite-platforms>
 
 ## Choose what Back should do
 

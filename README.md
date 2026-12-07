@@ -10,9 +10,9 @@ Kite is a DOM-like UI framework for Go. It brings web-inspired development parad
 
 ## ✨ Features
 
-- Lay out text, buttons, inputs, and tables in terminal cells with Flexbox or Grid. Style interactive states such as `:hover` and `:focus` separately, and respond to the host’s [preferred color scheme](docs/core/styling.md#preferred-color-scheme).
+- Lay out text, buttons, inputs, and tables in terminal cells with Flexbox or Grid. Style interactive states such as `:hover` and `:focus` separately, and respond to the host’s [preferred color scheme](docs/term/styling.md#preferred-color-scheme).
 - Handle keyboard and mouse input through capture, target, and bubble phases. Focus navigation, scrolling, and text editing work on the same DOM tree.
-- Run an [interactive editor, pager, or shell](docs/core/backends-and-terminal.md#running-an-interactive-command) with `ExecProcess`, then resume the TUI.
+- Run an [interactive editor, pager, or shell](docs/term/backends-and-terminal.md#running-an-interactive-command) with `ExecProcess`, then resume the TUI.
 - Update individual nodes directly or describe the UI as a function of state with Kitex. Both use the same rendering pipeline and headless test backend. A Kitex [error boundary](docs/kitex/components.md#error-boundaries) can replace a failed subtree without interrupting its siblings.
 
 The [documentation site](https://masterkeysrd.github.io/kite/) pairs Go snippets with four interactive browser demos, and the [Learn Kite](https://masterkeysrd.github.io/kite/learn/) guide adds six live Task Manager examples. See [Preview the documentation](CONTRIBUTING.md#preview-the-documentation) to run the site locally.
@@ -25,7 +25,7 @@ Kite has a **Terminal** port (`term`) and a **GFX** port (`gfx`), which draws ev
 | --- | --- |
 | Full-screen reactive app | `term` + [`term/backend/uv`](term/backend/uv/) + [`kitex`](kitex/). Mount components with `term.CreateRoot(app)`. See [Kitex hooks](docs/kitex/hooks.md) for lazy state, context, and keyboard shortcuts. |
 | Desktop or browser app (GFX) | Create `app := gfx.New(gfx.Window(gfx.WithTitle("My app")))`, render with `gfx.CreateRoot(app).Render(App())` and call `app.Run(ctx)` from `main` to open a native desktop window on macOS (Metal by default, or Vulkan via `KITE_GFX_DRIVER=vulkan`), Linux (Wayland with X11 fallback, rendered with Vulkan), or Windows (Win32 + Direct3D 11 / DXGI flip-model), or a browser WebGL2 canvas. Native windows prefer system UI fonts and load font files on demand; `gfx.Headless`, `gfx.Custom` and `gfxtest` use embedded Go fonts unless given a custom registry. `gfx.NewSystemFontRegistry()` opts into the native selection explicitly. Run `go run ./examples/gfx/dashboard` for a live example or `go run ./examples/gfx/dashboard -out preview.svg` for a headless snapshot. Test input and inspect frames on any supported OS with [`gfx/gfxtest`](gfx/gfxtest/). |
-| SSH or custom PTY app | Use [`term/backend/uv`](term/backend/uv/) with [session streams and resize notifications](docs/core/backends-and-terminal.md#custom-io--ssh-embedding). |
+| SSH or custom PTY app | Use [`term/backend/uv`](term/backend/uv/) with [session streams and resize notifications](docs/term/backends-and-terminal.md#custom-io--ssh-embedding). |
 | Terminal app in a browser canvas | Build for `GOOS=js GOARCH=wasm` and pass [`wasm.New(canvas)`](term/backend/wasm/doc.go) to `term.New`. The same Kite elements and Kitex components run on the canvas. |
 | Inline CLI with permanent scrollback | [`trail`](./trail/) + [`kitex`](kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `term` + [`term/backend/uv`](term/backend/uv/) + [`term/element`](term/element/) + [`term/style`](term/style/). Use [`core/dom`](core/dom/) for node identity, traversal, and logical border-box and content-box geometry, [`core/event`](core/event/) for input. |
@@ -37,7 +37,7 @@ For a browser GFX build, compile your existing `gfx.Window` entry point with
 By default Kite uses the first canvas or creates one. Pass `gfx.WithCanvasID("app")` to `gfx.Window`
 to select an existing `<canvas id="app">`. The browser must support WebGL2.
 
-GFX guides cover [widgets](docs/gfx/widgets.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), and [headless testing](docs/gfx/testing.md).
+GFX guides cover [elements](docs/gfx/elements.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), and [headless testing](docs/gfx/testing.md).
 
 For runnable examples of native services, see the GFX [clipboard workbench](examples/gfx/clipboard/)
 and [resource launcher](examples/gfx/open/).
@@ -162,7 +162,7 @@ func main() {
 | Concern | Packages |
 | --- | --- |
 | Application lifecycle and terminal I/O | `term` creates and configures the app; [`internal/term/engine`](internal/term/engine/) runs frames and schedules work; [`term/backend`](term/backend/) supplies input and receives frames; [`term`](term/) exposes host services such as the cursor and clipboard. |
-| UI and interaction | [`core/dom`](core/dom/) defines the tree; [`term/element`](term/element/) supplies widgets, including [clickable labels for form controls](docs/core/elements.md#label-a-control); [`term/style`](term/style/) describes appearance and layout; [`core/event`](core/event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
+| UI and interaction | [`core/dom`](core/dom/) defines the tree; [`term/element`](term/element/) supplies widgets, including [clickable labels for form controls](docs/term/elements.md#label-a-control); [`term/style`](term/style/) describes appearance and layout; [`core/event`](core/event/) defines input and provides `NewTarget()` and `NewDispatcher()` for standalone event propagation. |
 | Supporting tools | [`core/animation`](core/animation/) interpolates properties; [`core/promise`](core/promise/) represents async results; [`core/log`](core/log/) supports TUI-safe logging; [`term/termtest`](term/termtest/) runs headless tests; [`devtools`](devtools/) inspects a running app. |
 
 **Internal pipeline packages** are implementation details, not application imports. Public geometry uses the float32 logical types `geom.Point`, `geom.Size`, `geom.Rect`, and `geom.Edges`; cell buffers use integer `geom.CellPoint`, `geom.CellSize`, and `geom.CellRect`. Layout uses the same operations with its own quantum type. Elements expose logical overlay configuration through `dom.AnchoredOverlay` and query `dom.View.ScrollbarSize` for scrollbar space. `internal/engine/frameloop` schedules tasks and animations independently of rendering. Layout-driven ports use `internal/engine.LayoutPipeline` and a port-specific presenter; delegated ports supply their own frame runner. DevTools accepts an `inspector.Target`, including the TUI engine. Each layout frame, `internal/render` bridges the DOM to visual objects, `internal/styler` resolves the style cascade, `internal/layout` computes geometry in integer quanta using an injected shaper and metrics. Render objects cache a port-independent `layout.Style`, and caret and byte-offset hit tests use shaped fragment geometry. `internal/term` projects resolved styles into layout values and supplies terminal cell metrics and cached Unicode grapheme shaping, and `internal/paint` draws cells for the backend. `internal/focus` handles focus navigation; `internal/text` provides the editing buffer.
@@ -358,9 +358,9 @@ Run the native desktop harness with `examples/bench/` or see **[docs/tooling/per
 - Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · [Clipboard](docs/ecosystem/clipboard.md) · [WebAssembly](docs/ecosystem/wasm.md)
 
 - [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
-- [Elements](docs/core/elements.md) · [Styling](docs/core/styling.md) · [Layout](docs/core/layout.md)
-- [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/inline-cli/trail.md)
-- [Testing](docs/tooling/testing.md) · [DevTools](docs/tooling/devtools.md) · [Performance](docs/tooling/performance.md) · [Examples](docs/examples/index.md)
+- [Elements](docs/term/elements.md) · [Styling](docs/term/styling.md) · [Layout](docs/core/layout.md)
+- [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/term/trail.md)
+- [Testing](docs/term/testing.md) · [DevTools](docs/tooling/devtools.md) · [Performance](docs/tooling/performance.md) · [Examples](docs/examples/index.md)
 - [Architecture deep dive](./docs/architecture.md)
 
 ## 🤝 Contributing

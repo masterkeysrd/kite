@@ -31,15 +31,15 @@ Each port has its own elements and style package, because a terminal cell and a 
 | | Terminal | GFX |
 | --- | --- | --- |
 | Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.New(gfx.Window(...))` + `gfx.CreateRoot` + `app.Run` |
-| Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../core/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Widgets](../gfx/widgets.md)) |
-| Style package | `term/style` ([Styling](../core/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
+| Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
+| Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Percent`, `style.Fr` |
 | Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid, table, list |
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
 | Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
-| Headless testing | `term/termtest` ([Testing](../tooling/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
+| Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
 | Inline CLI with scrollback | `trail` | — |
 | Text rasterization | Terminal emulator fonts (`uniseg` grapheme cell widths) | Native OS rasterizers (macOS CoreText, Windows DirectWrite, Linux FreeType) with pure-Go fallback (`KITE_GFX_RASTERIZER=native\|go`) |
@@ -115,13 +115,14 @@ Styling and units still differ: a terminal gap of `1` is one cell, while a GFX g
 ## Pick a port
 
 - **Choose Terminal** for command-line tools, SSH apps, dashboards in a terminal, or inline CLIs that keep finished output in scrollback. Start with the [Terminal quickstart](../getting-started/quickstart.md).
-- **Choose GFX** for a desktop-style app that runs in its own window, or in a browser canvas, with pixel layout and system fonts. Start with the [GFX quickstart](../getting-started/gfx.md), then read [Widgets](../gfx/widgets.md).
+- **Choose GFX** for a desktop-style app that runs in its own window, or in a browser canvas, with pixel layout and system fonts. Start with the [GFX quickstart](../getting-started/gfx.md), then read [Elements](../gfx/elements.md).
 - **Need both?** Put state, data fetching, and component logic in port-neutral Kitex components. Keep a thin view layer for each port, and test the shared logic with `kitex/kitextest`.
 
 ## Where to read next
 
 - [Thinking in Kite](../getting-started/concepts.md) explains the frame pipeline and event flow.
-- GFX guides: [Widgets](../gfx/widgets.md), [Styling and units](../gfx/styling.md), [Windows, fonts, and services](../gfx/services.md), and [Testing](../gfx/testing.md).
+- GFX guides: [Elements](../gfx/elements.md), [Styling and units](../gfx/styling.md), [Windows, fonts, and services](../gfx/services.md), and [Testing](../gfx/testing.md).
 - [Components](../kitex/components.md) and [Hooks](../kitex/hooks.md) cover the shared Kitex model.
-- [Choose an ecosystem package](../kitex/ecosystem.md) lists the state, data, and routing packages.
+- [Choose an ecosystem package](../ecosystem/index.md) lists the state, data, and routing packages.
+- Platform services: [Clipboard](clipboard.md), [Open URLs and files](open.md), and [WebAssembly](wasm.md).
 - [Examples](../examples/index.md) include terminal demos and GFX apps with live browser previews.

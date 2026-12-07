@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-labelledby="layers-title layers-desc">
+  <title id="layers-title">Kite Layered Architecture</title>
+  <desc id="layers-desc">Five architectural layers of Kite where dependencies flow downward: Your Application at the top, side-by-side port-neutral Reactive/Ecosystem/Platform packages and independent sibling Ports (term, gfx, planned web and native), Core Contracts (core/*), Shared Engine (internal/*) implementing those contracts, and Port Output backends and GPU drivers.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+      .subtitle { font-size: 11px; font-weight: 500; fill: #94a3b8; }
+      .layer-label { font-size: 13px; font-weight: 700; }
+      .layer-meta { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .pill-text { font-size: 11px; font-weight: 600; fill: #f1f5f9; }
+      .sub-title { font-size: 11px; font-weight: 600; }
+      .sub-desc { font-size: 10px; font-weight: 400; }
+      .edge-label { font-size: 9.5px; font-weight: 600; fill: #94a3b8; }
+    </style>
+
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#14b8a6"/>
+    </marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#818cf8"/>
+    </marker>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="899" height="619" rx="14" fill="#0b1120" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="36" class="sans title">Kite Layered Architecture</text>
+  <text x="872" y="36" text-anchor="end" class="sans subtitle">Dependencies flow downward · ports are independent siblings</text>
+
+  <!-- Layer 1: Application -->
+  <g>
+    <rect x="28" y="54" width="844" height="58" rx="10" fill="#111a2e" stroke="#475569" stroke-width="1.2"/>
+    <rect x="28" y="54" width="5" height="58" rx="2.5" fill="#e2e8f0"/>
+    <text x="48" y="77" class="sans layer-label" fill="#f1f5f9">1. Your Application</text>
+    <text x="854" y="77" text-anchor="end" class="sans layer-meta">composes shared UI logic with a chosen port</text>
+    <text x="48" y="98" class="sans sub-desc" fill="#cbd5e1">Imports port-neutral components, state, and services on the left, and mounts them on any port on the right.</text>
+  </g>
+
+  <!-- Connectors 1 -> 2 -->
+  <line x1="226" y1="112" x2="226" y2="137" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+  <line x1="674" y1="112" x2="674" y2="137" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)"/>
+
+  <!-- Layer 2 Left: Reactive, Ecosystem & Platform (Amber) -->
+  <g>
+    <rect x="28" y="140" width="398" height="106" rx="10" fill="#111a2e" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.2"/>
+    <rect x="28" y="140" width="5" height="106" rx="2.5" fill="#f59e0b"/>
+    <text x="46" y="163" class="sans layer-label" fill="#fbbf24">2a. Reactive, Ecosystem &amp; Platform</text>
+    <text x="412" y="163" text-anchor="end" class="sans layer-meta">port-neutral</text>
+
+    <rect x="46" y="176" width="82" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="87" y="193" text-anchor="middle" class="mono pill-text">kitex</text>
+
+    <rect x="136" y="176" width="82" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="177" y="193" text-anchor="middle" class="mono pill-text">kites</text>
+
+    <rect x="226" y="176" width="82" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="267" y="193" text-anchor="middle" class="mono pill-text">wind</text>
+
+    <rect x="316" y="176" width="94" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="363" y="193" text-anchor="middle" class="mono pill-text">flight</text>
+
+    <rect x="46" y="210" width="90" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="91" y="227" text-anchor="middle" class="mono pill-text">form</text>
+
+    <rect x="144" y="210" width="110" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="199" y="227" text-anchor="middle" class="mono pill-text">x/stage</text>
+
+    <rect x="262" y="210" width="148" height="26" rx="6" fill="#182235" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <text x="336" y="227" text-anchor="middle" class="mono pill-text">platform/*</text>
+  </g>
+
+  <!-- Horizontal arrow: Ports -> kitex (tags & host) -->
+  <line x1="474" y1="193" x2="429" y2="193" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-amber)"/>
+  <text x="450" y="185" text-anchor="middle" class="sans edge-label">host</text>
+
+  <!-- Layer 2 Right: Ports (independent siblings) -->
+  <g>
+    <rect x="474" y="140" width="398" height="106" rx="10" fill="#111a2e" stroke="#334866" stroke-width="1.2"/>
+    <rect x="474" y="140" width="5" height="106" rx="2.5" fill="#14b8a6"/>
+    <text x="492" y="163" class="sans layer-label" fill="#f1f5f9">2b. Ports</text>
+    <text x="858" y="163" text-anchor="end" class="sans layer-meta">independent siblings · never import each other</text>
+
+    <!-- Terminal card -->
+    <rect x="492" y="174" width="128" height="60" rx="7" fill="#182235" stroke="#14b8a6" stroke-opacity="0.6"/>
+    <text x="556" y="193" text-anchor="middle" class="mono sub-title" fill="#2dd4bf">term</text>
+    <text x="556" y="208" text-anchor="middle" class="mono sub-desc" fill="#cbd5e1">element · style</text>
+    <text x="556" y="222" text-anchor="middle" class="mono sub-desc" fill="#94a3b8">trail (inline)</text>
+
+    <!-- GFX card -->
+    <rect x="630" y="174" width="128" height="60" rx="7" fill="#182235" stroke="#818cf8" stroke-opacity="0.6"/>
+    <text x="694" y="193" text-anchor="middle" class="mono sub-title" fill="#a5b4fc">gfx</text>
+    <text x="694" y="208" text-anchor="middle" class="mono sub-desc" fill="#cbd5e1">element · style</text>
+    <text x="694" y="222" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">logical px · GPU</text>
+
+    <!-- Planned ports -->
+    <rect x="768" y="174" width="90" height="60" rx="7" fill="#0f172a" stroke="#475569" stroke-dasharray="4 3"/>
+    <text x="813" y="198" text-anchor="middle" class="mono sub-title" fill="#94a3b8">web*</text>
+    <text x="813" y="216" text-anchor="middle" class="mono sub-title" fill="#94a3b8">native*</text>
+  </g>
+
+  <!-- Connectors 2 -> 3 -->
+  <line x1="226" y1="246" x2="226" y2="271" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <line x1="674" y1="246" x2="674" y2="271" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+
+  <!-- Layer 3: Core Contracts (Cyan) -->
+  <g>
+    <rect x="28" y="274" width="844" height="76" rx="10" fill="#111a2e" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="28" y="274" width="5" height="76" rx="2.5" fill="#38bdf8"/>
+    <text x="48" y="297" class="sans layer-label" fill="#38bdf8">3. Core Contracts</text>
+    <text x="854" y="297" text-anchor="end" class="sans layer-meta">pure interfaces &amp; types · zero port or engine imports</text>
+
+    <rect x="48" y="310" width="106" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="101" y="327" text-anchor="middle" class="mono pill-text">core/dom</text>
+
+    <rect x="163" y="310" width="116" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="221" y="327" text-anchor="middle" class="mono pill-text">core/event</text>
+
+    <rect x="288" y="310" width="110" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="343" y="327" text-anchor="middle" class="mono pill-text">core/geom</text>
+
+    <rect x="407" y="310" width="144" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="479" y="327" text-anchor="middle" class="mono pill-text">core/scheduler</text>
+
+    <rect x="560" y="310" width="144" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="632" y="327" text-anchor="middle" class="mono pill-text">core/animation</text>
+
+    <rect x="713" y="310" width="141" height="26" rx="6" fill="#182235" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="783" y="327" text-anchor="middle" class="mono pill-text">core/clipboard</text>
+  </g>
+
+  <!-- Connector 4 -> 3 (implements) -->
+  <line x1="450" y1="382" x2="450" y2="353" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-cyan)"/>
+  <text x="462" y="371" class="sans edge-label">implements core/* contracts</text>
+
+  <!-- Layer 4: Shared Engine (Slate / Cyan) -->
+  <g>
+    <rect x="28" y="384" width="844" height="86" rx="10" fill="#111a2e" stroke="#334866" stroke-width="1.2"/>
+    <rect x="28" y="384" width="5" height="86" rx="2.5" fill="#38bdf8" fill-opacity="0.75"/>
+    <text x="48" y="407" class="sans layer-label" fill="#e2e8f0">4. Shared Engine &amp; Algorithms</text>
+    <text x="854" y="407" text-anchor="end" class="sans layer-meta">unit-agnostic runtime reused by every port</text>
+
+    <rect x="48" y="418" width="194" height="40" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="145" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/engine</text>
+    <text x="145" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">Frame loop, sync &amp; dom.View</text>
+
+    <rect x="254" y="418" width="166" height="40" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="337" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/dom</text>
+    <text x="337" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">Tree, shadow root &amp; scroll</text>
+
+    <rect x="432" y="418" width="174" height="40" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="519" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/styler</text>
+    <text x="519" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">4-layer cascade &amp; states</text>
+
+    <rect x="618" y="418" width="236" height="40" rx="6" fill="#182235" stroke="#334866"/>
+    <text x="736" y="435" text-anchor="middle" class="mono sub-title" fill="#38bdf8">internal/layout · text</text>
+    <text x="736" y="450" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">Block · Flex · Grid · Inline · Table · List</text>
+  </g>
+
+  <!-- Connectors 4 -> 5 -->
+  <line x1="234" y1="470" x2="234" y2="495" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+  <line x1="666" y1="470" x2="666" y2="495" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-indigo)"/>
+
+  <!-- Layer 5: Port Output -->
+  <!-- Terminal Output -->
+  <g>
+    <rect x="28" y="498" width="412" height="84" rx="10" fill="#111a2e" stroke="#14b8a6" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="28" y="498" width="5" height="84" rx="2.5" fill="#14b8a6"/>
+    <text x="46" y="520" class="sans layer-label" fill="#2dd4bf">5. Terminal Output</text>
+    <text x="424" y="520" text-anchor="end" class="mono sub-desc" fill="#94a3b8">internal/term/paint</text>
+
+    <rect x="46" y="532" width="136" height="36" rx="6" fill="#182235" stroke="#14b8a6" stroke-opacity="0.4"/>
+    <text x="114" y="548" text-anchor="middle" class="mono pill-text">FrameBuffer</text>
+    <text x="114" y="562" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">cells &amp; junctions</text>
+
+    <line x1="184" y1="550" x2="203" y2="550" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+
+    <rect x="206" y="532" width="218" height="36" rx="6" fill="#182235" stroke="#14b8a6" stroke-opacity="0.4"/>
+    <text x="315" y="548" text-anchor="middle" class="mono pill-text">backend/{uv, wasm, mock}</text>
+    <text x="315" y="562" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">TTY · canvas · headless test</text>
+  </g>
+
+  <!-- GFX Output -->
+  <g>
+    <rect x="460" y="498" width="412" height="84" rx="10" fill="#111a2e" stroke="#818cf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="460" y="498" width="5" height="84" rx="2.5" fill="#818cf8"/>
+    <text x="478" y="520" class="sans layer-label" fill="#a5b4fc">5. GFX Output</text>
+    <text x="856" y="520" text-anchor="end" class="mono sub-desc" fill="#94a3b8">internal/gfx/paint · internal/gpu</text>
+
+    <rect x="478" y="532" width="188" height="36" rx="6" fill="#182235" stroke="#818cf8" stroke-opacity="0.4"/>
+    <text x="572" y="548" text-anchor="middle" class="mono pill-text">gpu.Scene + Atlas</text>
+    <text x="572" y="562" text-anchor="middle" class="sans sub-desc" fill="#94a3b8">CoreText · DWrite · FreeType</text>
+
+    <line x1="668" y1="550" x2="687" y2="550" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-indigo)"/>
+
+    <rect x="690" y="532" width="166" height="36" rx="6" fill="#182235" stroke="#818cf8" stroke-opacity="0.4"/>
+    <text x="773" y="548" text-anchor="middle" class="mono pill-text">Metal · Vulkan</text>
+    <text x="773" y="562" text-anchor="middle" class="mono sub-desc" fill="#cbd5e1">D3D11 · WebGL2</text>
+  </g>
+
+  <!-- Footnote -->
+  <text x="450" y="605" text-anchor="middle" class="sans sub-desc" fill="#64748b">* Planned web and native ports join Layers 2b and 5 as independent siblings without changing shared layers.</text>
+</svg>

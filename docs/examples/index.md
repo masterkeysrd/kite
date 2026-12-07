@@ -31,13 +31,14 @@ Read the log in another terminal while interacting with the demo. `examples/term
 
 ## GFX
 
-Run `go run ./examples/gfx/<name>` to open a native window on macOS. Add `-out preview.svg` to save a snapshot without opening a window. The browser previews draw with WebGL2.
+Run `go run ./examples/gfx/<name>` to open a native window on macOS, Linux, or Windows. Add `-out preview.svg` to save a snapshot without opening a window. The browser previews draw with WebGL2.
 
 | Page | Examples | Focus |
 | --- | --- | --- |
 | [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 8 apps (`dashboard`, `counter`, `form_demo`, `toasts`, `todo`, `theme`, `gallery`, `widgets`) | Component composition, reactive state, forms, overlays, animation, lists, system color scheme, images, and a gallery of every element |
 
-Two more programs under `examples/gfx/` use native platform services, so they run only in a window and have no browser preview:
+Three more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
 
+- `go run ./examples/gfx/text` showcases per-rune OS font fallback, BiDi shaping, color emoji (`sbix`/`CBDT`/`COLRv1`), variable weights, and native IME candidate positioning.
 - `go run ./examples/gfx/clipboard` is a workbench for the OS clipboard.
 - `go run ./examples/gfx/open` launches URLs and files and reveals items in the file manager.

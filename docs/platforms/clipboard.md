@@ -34,15 +34,17 @@ Listen for `event.EventPaste` on the editing target. The engine loads available 
 
 ```go
 func handlePaste(e event.Event, attach func(string, []byte)) {
-    paste, ok := e.(*event.ClipboardEvent)
-    if !ok { return }
-    for _, mime := range []string{"image/png", "text/html"} {
-        if data, ok := paste.Items[mime]; ok {
-            attach(mime, data)
-            paste.PreventDefault()
-            return
-        }
-    }
+	paste, ok := e.(*event.ClipboardEvent)
+	if !ok {
+		return
+	}
+	for _, mime := range []string{"image/png", "text/html"} {
+		if data, ok := paste.Items[mime]; ok {
+			attach(mime, data)
+			paste.PreventDefault()
+			return
+		}
+	}
 }
 ```
 

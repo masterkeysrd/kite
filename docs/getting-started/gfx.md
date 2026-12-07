@@ -48,16 +48,18 @@ Run `go mod tidy`, then `go run .`. Click the button to increment the count. Kit
 
 ## Native, browser, and headless
 
-- **Native:** `gfx.Window` opens a native desktop window when you call `app.Run` from `main` on the main OS thread (`CGO_ENABLED=0`):
-  - **macOS:** Cocoa window rendered with Metal (or opt-in Vulkan/MoltenVK via `KITE_GFX_DRIVER=vulkan`).
-  - **Linux (64-bit):** Wayland (auto-detected via `WAYLAND_DISPLAY`, falling back to X11 via `DISPLAY`, or override with `KITE_GFX_BACKEND=wayland|x11`) rendered with Vulkan. Requires system Vulkan and windowing shared libraries (`libvulkan1`, `libxkbcommon0`, and `libwayland-client0` or `libx11-6`).
-  - **Windows (64-bit):** Win32 `HWND` window with Per-Monitor DPI v2, `IMM32` IME, and DWM dark titlebar, rendered with Direct3D 11 / DXGI flip-model (`d3d11.dll` and inbox `d3dcompiler_47.dll`, with automatic WARP software fallback).
-  - Other operating systems return `gfx.ErrUnsupportedPlatform` from `Run`.
-- **Browser:** Build the same entry point with `GOOS=js GOARCH=wasm go build -o app.wasm .` and load it in a browser with the Go toolchain's matching `wasm_exec.js`. `gfx.Window` renders to an HTML canvas using WebGL2; it does not open a native window.
-- **Headless:** Use `gfx/gfxtest` to send input and inspect frames without opening a window. To run the same app with no window, replace `gfx.Window(...)` with `gfx.Headless(w, h)`.
+Every desktop backend builds with `CGO_ENABLED=0` and runs from `main` on the main OS thread:
+
+| Target | Window & GPU | Notes |
+| --- | --- | --- |
+| **macOS** | Cocoa + Metal (`KITE_GFX_DRIVER=vulkan` for Vulkan) | Native CoreText rasterization & `NSTextInputClient` IME |
+| **Linux (64-bit)** | Wayland / X11 + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`) | Needs `libvulkan1`, `libxkbcommon0`, and `libwayland-client0` or `libx11-6` |
+| **Windows (64-bit)** | Win32 `HWND` + Direct3D 11 / DXGI (hardware or WARP) | Per-Monitor DPI v2, DirectWrite rasterization, `IMM32` IME |
+| **Browser** | HTML `<canvas>` + WebGL2 (`GOOS=js GOARCH=wasm`) | Same `main`, loaded via Go's `wasm_exec.js` |
+| **Headless** | `gfx.Headless(w, h)` or `gfx/gfxtest` | No window or GPU required |
 
 ## Next steps
 
-- Build screens with the [GFX widgets](../gfx/widgets.md), style them in [pixels](../gfx/styling.md), set up [windows, fonts, and services](../gfx/services.md), and [test without a window](../gfx/testing.md).
+- Build screens with the [GFX elements](../gfx/elements.md), style them in [pixels](../gfx/styling.md), set up [windows, fonts, and services](../gfx/services.md), and [test without a window](../gfx/testing.md).
 - Learn the shared Kitex APIs in [Components](../kitex/components.md) and [Hooks](../kitex/hooks.md), or build a TUI with the [Terminal quickstart](quickstart.md).
 - From the Kite checkout, run `go run ./examples/gfx/counter` for a more complete GFX demo (`examples/gfx/counter/main.go`). Add `-out preview.svg` to save a headless snapshot instead.
