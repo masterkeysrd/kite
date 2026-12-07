@@ -251,13 +251,12 @@ func renderFile(port *parsedPort, pkgName, hint string, isVdom bool) ([]byte, er
 	}
 
 	if isVdom {
-		g.Doc("ElementProps defines the shared host properties for VDOM elements.")
-		g.P("type ElementProps struct {")
-		for _, f := range port.baseFields {
-			g.P("\t", f.Name, " ", f.Type)
-		}
-		g.P("}")
-		g.P()
+		g.Comment("ElementProps defines the shared host properties for VDOM elements.")
+		g.Struct("ElementProps", func(st *codegen.Struct) {
+			for _, f := range port.baseFields {
+				st.Field(f.Name, f.Type)
+			}
+		})
 	}
 
 	for _, s := range port.specs {
@@ -265,49 +264,58 @@ func renderFile(port *parsedPort, pkgName, hint string, isVdom bool) ([]byte, er
 		if isVdom {
 			structName = s.vdomName
 		}
-		if !isVdom {
-			g.Doc(s.doc)
+		if !isVdom && s.doc != "" {
+			g.Comment(s.doc)
 		}
-		g.P("type ", structName, " struct {")
-		for _, f := range port.baseFields {
-			if !isVdom {
-				g.DocIndent("\t", f.Doc)
+		g.Struct(structName, func(st *codegen.Struct) {
+			for _, f := range port.baseFields {
+				if !isVdom && f.Doc != "" {
+					st.Comment(f.Doc)
+				}
+				st.Field(f.Name, f.Type)
 			}
-			g.P("\t", f.Name, " ", f.Type)
-		}
-		for _, f := range s.custom {
-			if !isVdom {
-				g.DocIndent("\t", f.Doc)
+			for _, f := range s.custom {
+				if !isVdom && f.Doc != "" {
+					st.Comment(f.Doc)
+				}
+				st.Field(f.Name, f.Type)
 			}
-			g.P("\t", f.Name, " ", f.Type)
-		}
-		g.P("}")
-		g.P()
+		})
 
-		g.P("func (p ", structName, ") elementProps() ElementProps {")
-		g.P("\treturn ElementProps{")
-		for _, f := range port.baseFields {
-			g.P("\t\t", f.Name, ": p.", f.Name, ",")
-		}
-		g.P("\t}")
-		g.P("}")
-		g.P()
+		g.Func(codegen.FuncSpec{
+			Receiver: "p " + structName,
+			Name:     "elementProps",
+			Return:   "ElementProps",
+		}, func() {
+			g.P("return ElementProps{")
+			for _, f := range port.baseFields {
+				g.P(f.Name, ": p.", f.Name, ",")
+			}
+			g.P("}")
+		})
 
 		if isVdom {
 			continue
 		}
 
-		g.Doc("HostRef returns the ref setter for the host element.")
-		g.P("func (p ", structName, ") HostRef() kitex.RefSetter {")
-		g.P("\treturn p.Ref")
-		g.P("}")
-		g.P()
+		g.Comment("HostRef returns the ref setter for the host element.")
+		g.Func(codegen.FuncSpec{
+			Receiver: "p " + structName,
+			Name:     "HostRef",
+			Return:   "kitex.RefSetter",
+		}, func() {
+			g.P("return p.Ref")
+		})
 
-		g.P("func (p ", structName, ") withStyle(s style.Style) ", structName, " {")
-		g.P("\tp.Style = s")
-		g.P("\treturn p")
-		g.P("}")
-		g.P()
+		g.Func(codegen.FuncSpec{
+			Receiver: "p " + structName,
+			Name:     "withStyle",
+			Params:   []codegen.Param{{Name: "s", Type: "style.Style"}},
+			Return:   structName,
+		}, func() {
+			g.P("p.Style = s")
+			g.P("return p")
+		})
 	}
 
 	return g.Bytes()
