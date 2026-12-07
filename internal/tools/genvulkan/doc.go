@@ -1,4 +1,4 @@
-// Command gen refreshes internal/gpu/vulkan's generated build products:
+// Command genvulkan refreshes internal/gpu/vulkan's generated build products:
 //
 //   - abi: parses the installed Vulkan headers and writes vk_abi.go and vk_api.go (plus
 //     optional clang layout-introspection modes -c and -layout).

@@ -1,6 +1,6 @@
 //go:build (darwin || linux) && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
 
-// Code generated from the Vulkan headers by internal/gpu/vulkan/gen. DO NOT EDIT.
+// Code generated from the Vulkan headers by internal/tools/genvulkan. DO NOT EDIT.
 //
 // One method per bound entry point, with the exact C parameter and return types mapped to
 // their Go equivalents. Each method calls purego.SyscallN directly, so unlike a

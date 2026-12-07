@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/masterkeysrd/kite/internal/gpu/vulkan/gen/abi"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan/shaders"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan/shaders/glslc"
+	"github.com/masterkeysrd/kite/internal/tools/genvulkan/abi"
 )
 
 var shaderSources = []string{"sdf.vert", "sdf.frag"}
@@ -31,18 +31,18 @@ func main() {
 		usage()
 		return
 	default:
-		fmt.Fprintf(os.Stderr, "gen: unknown subcommand %q\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "genvulkan: unknown subcommand %q\n", os.Args[1])
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "gen:", err)
+		fmt.Fprintln(os.Stderr, "genvulkan:", err)
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: gen <abi|shaders|all> [flags]")
+	fmt.Fprintln(os.Stderr, "usage: genvulkan <abi|shaders|all> [flags]")
 }
 
 func runAll(args []string) error {
@@ -77,7 +77,7 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string) error {
 			if emitC || layoutDump != "" {
 				return fmt.Errorf("Vulkan headers not found (set VK_HEADER_DIR or pass -headers)")
 			}
-			fmt.Println("gen abi: Vulkan headers absent; leaving committed vk_abi.go and vk_api.go untouched")
+			fmt.Println("genvulkan abi: Vulkan headers absent; leaving committed vk_abi.go and vk_api.go untouched")
 			return nil
 		}
 		headerDir = found
@@ -108,9 +108,9 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string) error {
 			return err
 		}
 		if wrote {
-			fmt.Printf("gen abi: wrote vk_abi_layout.go (%d bytes)\n", len(out))
+			fmt.Printf("genvulkan abi: wrote vk_abi_layout.go (%d bytes)\n", len(out))
 		} else {
-			fmt.Println("gen abi: vk_abi_layout.go up to date")
+			fmt.Println("genvulkan abi: vk_abi_layout.go up to date")
 		}
 		return nil
 	}
@@ -136,12 +136,12 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string) error {
 			return err
 		}
 		if wrote {
-			fmt.Printf("gen abi: wrote %s (%d bytes)\n", f.name, len(f.data))
+			fmt.Printf("genvulkan abi: wrote %s (%d bytes)\n", f.name, len(f.data))
 			changed = true
 		}
 	}
 	if !changed {
-		fmt.Printf("gen abi: %s - vk_abi.go and vk_api.go up to date\n", headerDir)
+		fmt.Printf("genvulkan abi: %s - vk_abi.go and vk_api.go up to date\n", headerDir)
 	}
 	return nil
 }
@@ -158,7 +158,7 @@ func runShaders(args []string) error {
 func generateShaders(dir string) error {
 	tool, ok := glslc.Find()
 	if !ok {
-		fmt.Println("gen shaders: no SPIR-V compiler found (glslangValidator, glslang or glslc); leaving committed binaries untouched")
+		fmt.Println("genvulkan shaders: no SPIR-V compiler found (glslangValidator, glslang or glslc); leaving committed binaries untouched")
 		return nil
 	}
 	toolchain := []byte(tool.Fingerprint() + "\n")
@@ -176,12 +176,12 @@ func generateShaders(dir string) error {
 			return err
 		}
 		if wrote {
-			fmt.Printf("gen shaders: wrote %s.spv (%d bytes)\n", source, len(spv))
+			fmt.Printf("genvulkan shaders: wrote %s.spv (%d bytes)\n", source, len(spv))
 			changed = true
 		}
 	}
 	if !changed {
-		fmt.Println("gen shaders:", tool.Fingerprint(), "- binaries up to date")
+		fmt.Println("genvulkan shaders:", tool.Fingerprint(), "- binaries up to date")
 	}
 	return nil
 }

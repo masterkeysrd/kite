@@ -1,5 +1,5 @@
 // Package glslc locates a SPIR-V compiler and compiles the scene shaders with the exact
-// flags the driver expects. It is used by both the generator in ../gen and the drift test,
+// flags the driver expects. It is used by both the generator in internal/tools/genvulkan and the drift test,
 // so the two can never disagree about how the committed binaries were produced.
 package glslc
 

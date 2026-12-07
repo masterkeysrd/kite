@@ -16,7 +16,7 @@ import _ "embed"
 // compares bytes when this matches the local toolchain.
 const ToolchainFile = "TOOLCHAIN"
 
-//go:generate go run ../gen shaders -dir .
+//go:generate go run ../../../tools/genvulkan shaders -dir .
 
 // Vertex is a SPIR-V module with a "main" vertex entry point.
 //

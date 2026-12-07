@@ -19,7 +19,7 @@ func (h *Headers) EmitGo() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(buildTag)
 	b.WriteString(`
-// Code generated from the Vulkan headers by internal/gpu/vulkan/gen. DO NOT EDIT.
+// Code generated from the Vulkan headers by internal/tools/genvulkan. DO NOT EDIT.
 //
 // Every struct here mirrors the C layout field for field, and every constant is the value
 // the header assigns. The mirrors assume size_t and VkDeviceSize are 8 bytes, which holds
@@ -108,7 +108,7 @@ func (h *Headers) EmitAPI() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(buildTag)
 	fmt.Fprintf(&b, `
-// Code generated from the Vulkan headers by internal/gpu/vulkan/gen. DO NOT EDIT.
+// Code generated from the Vulkan headers by internal/tools/genvulkan. DO NOT EDIT.
 //
 // One method per bound entry point, with the exact C parameter and return types mapped to
 // their Go equivalents. Each method calls purego.SyscallN directly, so unlike a
@@ -280,7 +280,7 @@ func (h *Headers) EmitLayoutTest(dump string) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(buildTag)
 	b.WriteString(`
-// Code generated from the Vulkan headers by internal/gpu/vulkan/gen. DO NOT EDIT.
+// Code generated from the Vulkan headers by internal/tools/genvulkan. DO NOT EDIT.
 //
 // clang's sizeof/offsetof for the same header the struct mirrors came from. The layout
 // test compares the Go mirrors against these, so a mirror mistake fails a test instead of

@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gpu/vulkan/gen/abi"
+	"github.com/masterkeysrd/kite/internal/tools/genvulkan/abi"
 )
 
 // TestCommittedABIMatchesHeaders regenerates vk_abi.go and vk_api.go in memory from the
