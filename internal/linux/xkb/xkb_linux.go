@@ -9,7 +9,6 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
 	"github.com/masterkeysrd/kite/core/key"
 )
 
@@ -26,18 +25,7 @@ var ErrUnavailable = errors.New("xkb: libxkbcommon.so.0 unavailable")
 var lib struct {
 	once sync.Once
 	err  error
-
-	contextNew           func(flags uint32) uintptr
-	contextUnref         func(ctx uintptr)
-	keymapNewFromString  func(ctx uintptr, str *byte, format, flags uint32) uintptr
-	keymapNewFromNames   func(ctx, names uintptr, flags uint32) uintptr
-	keymapUnref          func(keymap uintptr)
-	stateNew             func(keymap uintptr) uintptr
-	stateUnref           func(state uintptr)
-	stateUpdateMask      func(state uintptr, depressed, latched, locked, depressedGroup, latchedGroup, lockedGroup uint32) uint32
-	stateKeyGetOneSym    func(state uintptr, keycode uint32) uint32
-	stateKeyGetUTF8      func(state uintptr, keycode uint32, buf *byte, size uintptr) int32
-	stateModNameIsActive func(state uintptr, name *byte, component uint32) int32
+	xkbLib
 }
 
 var (
@@ -49,40 +37,9 @@ var (
 
 func initLib() error {
 	lib.once.Do(func() {
-		var handle uintptr
-		var err error
-		for _, name := range []string{"libxkbcommon.so.0", "libxkbcommon.so"} {
-			handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
+		if err := lib.load(); err != nil {
 			lib.err = fmt.Errorf("%w: %v", ErrUnavailable, err)
-			return
 		}
-		bind := func(target any, sym string) {
-			if lib.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				lib.err = fmt.Errorf("xkb: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			purego.RegisterFunc(target, addr)
-		}
-		bind(&lib.contextNew, "xkb_context_new")
-		bind(&lib.contextUnref, "xkb_context_unref")
-		bind(&lib.keymapNewFromString, "xkb_keymap_new_from_string")
-		bind(&lib.keymapNewFromNames, "xkb_keymap_new_from_names")
-		bind(&lib.keymapUnref, "xkb_keymap_unref")
-		bind(&lib.stateNew, "xkb_state_new")
-		bind(&lib.stateUnref, "xkb_state_unref")
-		bind(&lib.stateUpdateMask, "xkb_state_update_mask")
-		bind(&lib.stateKeyGetOneSym, "xkb_state_key_get_one_sym")
-		bind(&lib.stateKeyGetUTF8, "xkb_state_key_get_utf8")
-		bind(&lib.stateModNameIsActive, "xkb_state_mod_name_is_active")
 	})
 	return lib.err
 }

@@ -64,149 +64,38 @@ const (
 )
 
 var (
-	cfRetain                                func(cf uintptr) uintptr
-	cfRelease                               func(cf uintptr)
-	cfURLCreateFromFileSystemRepresentation func(allocator uintptr, buffer *byte, bufLen int, isDirectory bool) uintptr
-	cfDataCreate                            func(allocator uintptr, bytes *byte, length int) uintptr
-	cfArrayGetCount                         func(theArray uintptr) int
-	cfArrayGetValueAtIndex                  func(theArray uintptr, idx int) uintptr
-	cfNumberCreate                          func(allocator uintptr, theType int, valuePtr unsafe.Pointer) uintptr
-	cfNumberGetValue                        func(number uintptr, theType int, valuePtr unsafe.Pointer) bool
-	cfDictionaryCreate                      func(allocator uintptr, keys *uintptr, values *uintptr, numValues int, keyCallBacks, valueCallBacks uintptr) uintptr
-	cfDictionaryGetValue                    func(theDict uintptr, key uintptr) uintptr
-	kCFTypeDictionaryKeyCallBacks           uintptr
-	kCFTypeDictionaryValueCallBacks         uintptr
+	cf cfLib
+	cg cgLib
+	ct ctLib
 
-	cgColorSpaceCreateDeviceRGB                  func() uintptr
-	cgColorSpaceCreateWithName                   func(name uintptr) uintptr
-	cgBitmapContextCreate                        func(data unsafe.Pointer, width, height, bitsPerComponent, bytesPerRow uintptr, space uintptr, bitmapInfo uint32) uintptr
-	cgContextRelease                             func(c uintptr)
-	cgContextSetRGBFillColor                     func(c uintptr, red, green, blue, alpha float64)
-	cgContextSetAllowsAntialiasing               func(c uintptr, allows bool)
-	cgContextSetShouldAntialias                  func(c uintptr, should bool)
-	cgContextSetAllowsFontSmoothing              func(c uintptr, allows bool)
-	cgContextSetShouldSmoothFonts                func(c uintptr, should bool)
-	cgContextSetAllowsFontSubpixelPositioning    func(c uintptr, allows bool)
-	cgContextSetShouldSubpixelPositionFonts      func(c uintptr, should bool)
-	cgContextSetAllowsFontSubpixelQuantization   func(c uintptr, allows bool)
-	cgContextSetShouldSubpixelQuantizeFonts      func(c uintptr, should bool)
-	deviceRGBSpace                               uintptr
-	srgbSpace                                    uintptr
-
-	ctFontManagerCreateFontDescriptorsFromURL  func(fileURL uintptr) uintptr
-	ctFontManagerCreateFontDescriptorsFromData func(data uintptr) uintptr
-	ctFontCreateWithFontDescriptor             func(descriptor uintptr, size float64, matrix uintptr) uintptr
-	ctFontDescriptorCreateCopyWithAttributes   func(original uintptr, attributes uintptr) uintptr
-	ctFontCopyVariationAxes                    func(font uintptr) uintptr
-	ctFontGetGlyphCount                        func(font uintptr) int
-	ctFontGetBoundingRectsSym                  uintptr
-	ctFontDrawGlyphsSym                        uintptr
-	kCTFontVariationAttribute                  uintptr
-	kCTFontVariationAxisIdentifierKey          uintptr
+	deviceRGBSpace uintptr
+	srgbSpace      uintptr
 )
-
-func derefSymbolPtr(handle uintptr, name string) (uintptr, error) {
-	sym, err := purego.Dlsym(handle, name)
-	if err != nil {
-		return 0, err
-	}
-	if sym == 0 {
-		return 0, fmt.Errorf("coretext: nil symbol address %s", name)
-	}
-	ptr := *(**uintptr)(unsafe.Pointer(&sym))
-	val := *ptr
-	if val == 0 {
-		return 0, fmt.Errorf("coretext: nil symbol %s", name)
-	}
-	return val, nil
-}
 
 var ensureLoaded = sync.OnceValue(func() error {
 	// Ensure AppKit is loaded before CoreText initializes CTFont's CFRuntime bridge;
 	// otherwise CTFont binds to __NSCFType and later +[NSFont systemFontOfSize:] calls crash.
 	_, _ = purego.Dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 
-	cfHandle, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return fmt.Errorf("coretext: load CoreFoundation: %w", err)
+	if err := cf.load(); err != nil {
+		return err
 	}
-	cgHandle, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return fmt.Errorf("coretext: load CoreGraphics: %w", err)
+	if err := cg.load(); err != nil {
+		return err
 	}
-	ctHandle, err := purego.Dlopen("/System/Library/Frameworks/CoreText.framework/CoreText", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return fmt.Errorf("coretext: load CoreText: %w", err)
+	if err := ct.load(); err != nil {
+		return err
 	}
 
-	purego.RegisterLibFunc(&cfRetain, cfHandle, "CFRetain")
-	purego.RegisterLibFunc(&cfRelease, cfHandle, "CFRelease")
-	purego.RegisterLibFunc(&cfURLCreateFromFileSystemRepresentation, cfHandle, "CFURLCreateFromFileSystemRepresentation")
-	purego.RegisterLibFunc(&cfDataCreate, cfHandle, "CFDataCreate")
-	purego.RegisterLibFunc(&cfArrayGetCount, cfHandle, "CFArrayGetCount")
-	purego.RegisterLibFunc(&cfArrayGetValueAtIndex, cfHandle, "CFArrayGetValueAtIndex")
-	purego.RegisterLibFunc(&cfNumberCreate, cfHandle, "CFNumberCreate")
-	purego.RegisterLibFunc(&cfNumberGetValue, cfHandle, "CFNumberGetValue")
-	purego.RegisterLibFunc(&cfDictionaryCreate, cfHandle, "CFDictionaryCreate")
-	purego.RegisterLibFunc(&cfDictionaryGetValue, cfHandle, "CFDictionaryGetValue")
-
-	kCFTypeDictionaryKeyCallBacks, err = purego.Dlsym(cfHandle, "kCFTypeDictionaryKeyCallBacks")
-	if err != nil {
-		return fmt.Errorf("coretext: kCFTypeDictionaryKeyCallBacks: %w", err)
-	}
-	kCFTypeDictionaryValueCallBacks, err = purego.Dlsym(cfHandle, "kCFTypeDictionaryValueCallBacks")
-	if err != nil {
-		return fmt.Errorf("coretext: kCFTypeDictionaryValueCallBacks: %w", err)
-	}
-
-	purego.RegisterLibFunc(&cgColorSpaceCreateDeviceRGB, cgHandle, "CGColorSpaceCreateDeviceRGB")
-	purego.RegisterLibFunc(&cgColorSpaceCreateWithName, cgHandle, "CGColorSpaceCreateWithName")
-	purego.RegisterLibFunc(&cgBitmapContextCreate, cgHandle, "CGBitmapContextCreate")
-	purego.RegisterLibFunc(&cgContextRelease, cgHandle, "CGContextRelease")
-	purego.RegisterLibFunc(&cgContextSetRGBFillColor, cgHandle, "CGContextSetRGBFillColor")
-	purego.RegisterLibFunc(&cgContextSetAllowsAntialiasing, cgHandle, "CGContextSetAllowsAntialiasing")
-	purego.RegisterLibFunc(&cgContextSetShouldAntialias, cgHandle, "CGContextSetShouldAntialias")
-	purego.RegisterLibFunc(&cgContextSetAllowsFontSmoothing, cgHandle, "CGContextSetAllowsFontSmoothing")
-	purego.RegisterLibFunc(&cgContextSetShouldSmoothFonts, cgHandle, "CGContextSetShouldSmoothFonts")
-	purego.RegisterLibFunc(&cgContextSetAllowsFontSubpixelPositioning, cgHandle, "CGContextSetAllowsFontSubpixelPositioning")
-	purego.RegisterLibFunc(&cgContextSetShouldSubpixelPositionFonts, cgHandle, "CGContextSetShouldSubpixelPositionFonts")
-	purego.RegisterLibFunc(&cgContextSetAllowsFontSubpixelQuantization, cgHandle, "CGContextSetAllowsFontSubpixelQuantization")
-	purego.RegisterLibFunc(&cgContextSetShouldSubpixelQuantizeFonts, cgHandle, "CGContextSetShouldSubpixelQuantizeFonts")
-
-	deviceRGBSpace = cgColorSpaceCreateDeviceRGB()
+	deviceRGBSpace = cg.colorSpaceCreateDeviceRGB()
 	if deviceRGBSpace == 0 {
 		return errors.New("coretext: CGColorSpaceCreateDeviceRGB returned nil")
 	}
-	srgbName, err := derefSymbolPtr(cgHandle, "kCGColorSpaceSRGB")
-	if err == nil {
-		srgbSpace = cgColorSpaceCreateWithName(srgbName)
+	if cg.kCGColorSpaceSRGB != 0 {
+		srgbSpace = cg.colorSpaceCreateWithName(cg.kCGColorSpaceSRGB)
 	}
 	if srgbSpace == 0 {
 		srgbSpace = deviceRGBSpace
-	}
-
-	purego.RegisterLibFunc(&ctFontManagerCreateFontDescriptorsFromURL, ctHandle, "CTFontManagerCreateFontDescriptorsFromURL")
-	purego.RegisterLibFunc(&ctFontManagerCreateFontDescriptorsFromData, ctHandle, "CTFontManagerCreateFontDescriptorsFromData")
-	purego.RegisterLibFunc(&ctFontCreateWithFontDescriptor, ctHandle, "CTFontCreateWithFontDescriptor")
-	purego.RegisterLibFunc(&ctFontDescriptorCreateCopyWithAttributes, ctHandle, "CTFontDescriptorCreateCopyWithAttributes")
-	purego.RegisterLibFunc(&ctFontCopyVariationAxes, ctHandle, "CTFontCopyVariationAxes")
-	purego.RegisterLibFunc(&ctFontGetGlyphCount, ctHandle, "CTFontGetGlyphCount")
-	ctFontGetBoundingRectsSym, err = purego.Dlsym(ctHandle, "CTFontGetBoundingRectsForGlyphs")
-	if err != nil {
-		return fmt.Errorf("coretext: CTFontGetBoundingRectsForGlyphs: %w", err)
-	}
-	ctFontDrawGlyphsSym, err = purego.Dlsym(ctHandle, "CTFontDrawGlyphs")
-	if err != nil {
-		return fmt.Errorf("coretext: CTFontDrawGlyphs: %w", err)
-	}
-
-	kCTFontVariationAttribute, err = derefSymbolPtr(ctHandle, "kCTFontVariationAttribute")
-	if err != nil {
-		return fmt.Errorf("coretext: kCTFontVariationAttribute: %w", err)
-	}
-	kCTFontVariationAxisIdentifierKey, err = derefSymbolPtr(ctHandle, "kCTFontVariationAxisIdentifierKey")
-	if err != nil {
-		return fmt.Errorf("coretext: kCTFontVariationAxisIdentifierKey: %w", err)
 	}
 
 	return nil
@@ -264,13 +153,13 @@ func OpenFile(path string, faceIndex int, weight float32, italic bool) (*Face, e
 	pathPtr := unsafe.StringData(path)
 	pin.Pin(pathPtr)
 	defer pin.Unpin()
-	url := cfURLCreateFromFileSystemRepresentation(0, pathPtr, len(path), false)
+	url := cf.urlCreateFromFileSystemRepresentation(0, pathPtr, len(path), false)
 	if url == 0 {
 		return nil, fmt.Errorf("coretext: failed to create URL for %q", path)
 	}
-	defer cfRelease(url)
+	defer cf.release(url)
 
-	descriptors := ctFontManagerCreateFontDescriptorsFromURL(url)
+	descriptors := ct.fontManagerCreateFontDescriptorsFromURL(url)
 	if descriptors == 0 {
 		return nil, fmt.Errorf("coretext: failed to read font descriptors from %q", path)
 	}
@@ -291,13 +180,13 @@ func OpenBytes(data []byte, faceIndex int, weight float32, italic bool) (*Face, 
 	ptr := unsafe.SliceData(data)
 	pin.Pin(ptr)
 	defer pin.Unpin()
-	cfData := cfDataCreate(0, ptr, len(data))
+	cfData := cf.dataCreate(0, ptr, len(data))
 	if cfData == 0 {
 		return nil, errors.New("coretext: failed to create CFData")
 	}
-	defer cfRelease(cfData)
+	defer cf.release(cfData)
 
-	descriptors := ctFontManagerCreateFontDescriptorsFromData(cfData)
+	descriptors := ct.fontManagerCreateFontDescriptorsFromData(cfData)
 	if descriptors == 0 {
 		return nil, errors.New("coretext: failed to read font descriptors from data")
 	}
@@ -305,36 +194,36 @@ func OpenBytes(data []byte, faceIndex int, weight float32, italic bool) (*Face, 
 }
 
 func newFaceFromDescriptors(descriptors uintptr, faceIndex int, weight float32, italic bool, source string) (*Face, error) {
-	defer cfRelease(descriptors)
-	count := cfArrayGetCount(descriptors)
+	defer cf.release(descriptors)
+	count := cf.arrayGetCount(descriptors)
 	if faceIndex >= count {
 		return nil, fmt.Errorf("coretext: face index %d out of range [0, %d) for %s", faceIndex, count, source)
 	}
-	desc := cfArrayGetValueAtIndex(descriptors, faceIndex)
+	desc := cf.arrayGetValueAtIndex(descriptors, faceIndex)
 	if desc == 0 {
 		return nil, fmt.Errorf("coretext: nil font descriptor at index %d for %s", faceIndex, source)
 	}
-	cfRetain(desc)
+	cf.retain(desc)
 
-	probe := ctFontCreateWithFontDescriptor(desc, 12.0, 0)
+	probe := ct.fontCreateWithFontDescriptor(desc, 12.0, 0)
 	if probe == 0 {
-		cfRelease(desc)
+		cf.release(desc)
 		return nil, fmt.Errorf("coretext: failed to instantiate probe font for %s", source)
 	}
 	var hasWght, hasOpsz bool
-	if axes := ctFontCopyVariationAxes(probe); axes != 0 {
-		axisCount := cfArrayGetCount(axes)
+	if axes := ct.fontCopyVariationAxes(probe); axes != 0 {
+		axisCount := cf.arrayGetCount(axes)
 		for i := range axisCount {
-			dict := cfArrayGetValueAtIndex(axes, i)
+			dict := cf.arrayGetValueAtIndex(axes, i)
 			if dict == 0 {
 				continue
 			}
-			idNum := cfDictionaryGetValue(dict, kCTFontVariationAxisIdentifierKey)
+			idNum := cf.dictionaryGetValue(dict, ct.kCTFontVariationAxisIdentifierKey)
 			if idNum == 0 {
 				continue
 			}
 			var tag int32
-			if cfNumberGetValue(idNum, kCFNumberSInt32Type, unsafe.Pointer(&tag)) {
+			if cf.numberGetValue(idNum, kCFNumberSInt32Type, unsafe.Pointer(&tag)) {
 				switch tag {
 				case axisWghtTag:
 					hasWght = true
@@ -343,10 +232,10 @@ func newFaceFromDescriptors(descriptors uintptr, faceIndex int, weight float32, 
 				}
 			}
 		}
-		cfRelease(axes)
+		cf.release(axes)
 	}
-	glyphCount := ctFontGetGlyphCount(probe)
-	cfRelease(probe)
+	glyphCount := ct.fontGetGlyphCount(probe)
+	cf.release(probe)
 
 	return &Face{
 		baseDesc:   desc,
@@ -384,16 +273,16 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 		n := 0
 		c := 0
 		addAxis := func(tag int32, value float64) bool {
-			k := cfNumberCreate(0, kCFNumberSInt32Type, unsafe.Pointer(&tag))
-			v := cfNumberCreate(0, kCFNumberFloat64Type, unsafe.Pointer(&value))
+			k := cf.numberCreate(0, kCFNumberSInt32Type, unsafe.Pointer(&tag))
+			v := cf.numberCreate(0, kCFNumberFloat64Type, unsafe.Pointer(&value))
 			runtime.KeepAlive(&tag)
 			runtime.KeepAlive(&value)
 			if k == 0 || v == 0 {
 				if k != 0 {
-					cfRelease(k)
+					cf.release(k)
 				}
 				if v != 0 {
-					cfRelease(v)
+					cf.release(v)
 				}
 				return false
 			}
@@ -414,33 +303,33 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 			ok = addAxis(axisOpszTag, float64(opticalSize))
 		}
 		if ok && n > 0 {
-			varDict := cfDictionaryCreate(0, &keys[0], &vals[0], n, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks)
+			varDict := cf.dictionaryCreate(0, &keys[0], &vals[0], n, cf.kCFTypeDictionaryKeyCallBacks, cf.kCFTypeDictionaryValueCallBacks)
 			runtime.KeepAlive(&keys)
 			runtime.KeepAlive(&vals)
 			if varDict != 0 {
-				attrKey := kCTFontVariationAttribute
+				attrKey := ct.kCTFontVariationAttribute
 				attrVal := varDict
-				attrs := cfDictionaryCreate(0, &attrKey, &attrVal, 1, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks)
+				attrs := cf.dictionaryCreate(0, &attrKey, &attrVal, 1, cf.kCFTypeDictionaryKeyCallBacks, cf.kCFTypeDictionaryValueCallBacks)
 				runtime.KeepAlive(&attrKey)
 				runtime.KeepAlive(&attrVal)
 				if attrs != 0 {
-					if varDesc := ctFontDescriptorCreateCopyWithAttributes(f.baseDesc, attrs); varDesc != 0 {
+					if varDesc := ct.fontDescriptorCreateCopyWithAttributes(f.baseDesc, attrs); varDesc != 0 {
 						desc = varDesc
 						releaseDesc = true
 					}
-					cfRelease(attrs)
+					cf.release(attrs)
 				}
-				cfRelease(varDict)
+				cf.release(varDict)
 			}
 		}
 		for i := range c {
-			cfRelease(created[i])
+			cf.release(created[i])
 		}
 	}
 
-	ctFont := ctFontCreateWithFontDescriptor(desc, float64(ppem), 0)
+	ctFont := ct.fontCreateWithFontDescriptor(desc, float64(ppem), 0)
 	if releaseDesc {
-		cfRelease(desc)
+		cf.release(desc)
 	}
 	if ctFont == 0 {
 		return 0
@@ -448,7 +337,7 @@ func (f *Face) ensureFontLocked(ppem, opticalSize float32) uintptr {
 
 	if len(f.fonts) >= maxFontCacheEntries {
 		for k, cached := range f.fonts {
-			cfRelease(cached)
+			cf.release(cached)
 			delete(f.fonts, k)
 		}
 	}
@@ -465,14 +354,14 @@ func (f *Face) ensureMonoContextLocked(width, height int) bool {
 	newW := max(width, f.monoW, 64)
 	newH := max(height, f.monoH, 64)
 	if f.monoCtx != 0 {
-		cgContextRelease(f.monoCtx)
+		cg.contextRelease(f.monoCtx)
 		f.monoCtx = 0
 		f.monoPinner.Unpin()
 	}
 	scratch := make([]byte, newW*newH*4)
 	ptr := unsafe.SliceData(scratch)
 	f.monoPinner.Pin(ptr)
-	ctx := cgBitmapContextCreate(unsafe.Pointer(ptr), uintptr(newW), uintptr(newH), 8, uintptr(newW*4), srgbSpace, monoBitmapInfo)
+	ctx := cg.bitmapContextCreate(unsafe.Pointer(ptr), uintptr(newW), uintptr(newH), 8, uintptr(newW*4), srgbSpace, monoBitmapInfo)
 	if ctx == 0 {
 		f.monoPinner.Unpin()
 		f.monoScratch = nil
@@ -480,15 +369,15 @@ func (f *Face) ensureMonoContextLocked(width, height int) bool {
 		f.monoH = 0
 		return false
 	}
-	cgContextSetAllowsAntialiasing(ctx, true)
-	cgContextSetShouldAntialias(ctx, true)
-	cgContextSetAllowsFontSmoothing(ctx, true)
-	cgContextSetShouldSmoothFonts(ctx, true)
-	cgContextSetAllowsFontSubpixelPositioning(ctx, true)
-	cgContextSetShouldSubpixelPositionFonts(ctx, true)
-	cgContextSetAllowsFontSubpixelQuantization(ctx, false)
-	cgContextSetShouldSubpixelQuantizeFonts(ctx, false)
-	cgContextSetRGBFillColor(ctx, 0, 0, 0, 1)
+	cg.contextSetAllowsAntialiasing(ctx, true)
+	cg.contextSetShouldAntialias(ctx, true)
+	cg.contextSetAllowsFontSmoothing(ctx, true)
+	cg.contextSetShouldSmoothFonts(ctx, true)
+	cg.contextSetAllowsFontSubpixelPositioning(ctx, true)
+	cg.contextSetShouldSubpixelPositionFonts(ctx, true)
+	cg.contextSetAllowsFontSubpixelQuantization(ctx, false)
+	cg.contextSetShouldSubpixelQuantizeFonts(ctx, false)
+	cg.contextSetRGBFillColor(ctx, 0, 0, 0, 1)
 
 	f.monoCtx = ctx
 	f.monoW = newW
@@ -504,14 +393,14 @@ func (f *Face) ensureColorContextLocked(width, height int) bool {
 	newW := max(width, f.colorW, 64)
 	newH := max(height, f.colorH, 64)
 	if f.colorCtx != 0 {
-		cgContextRelease(f.colorCtx)
+		cg.contextRelease(f.colorCtx)
 		f.colorCtx = 0
 		f.colorPinner.Unpin()
 	}
 	scratch := make([]byte, newW*newH*4)
 	ptr := unsafe.SliceData(scratch)
 	f.colorPinner.Pin(ptr)
-	ctx := cgBitmapContextCreate(unsafe.Pointer(ptr), uintptr(newW), uintptr(newH), 8, uintptr(newW*4), srgbSpace, colorBitmapInfo)
+	ctx := cg.bitmapContextCreate(unsafe.Pointer(ptr), uintptr(newW), uintptr(newH), 8, uintptr(newW*4), srgbSpace, colorBitmapInfo)
 	if ctx == 0 {
 		f.colorPinner.Unpin()
 		f.colorScratch = nil
@@ -548,7 +437,7 @@ func (f *Face) Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, i
 	f.rect = cgRect{}
 	if runtime.GOARCH == "amd64" {
 		purego.SyscallN(
-			ctFontGetBoundingRectsSym,
+			ct.ctFontGetBoundingRectsSym,
 			uintptr(unsafe.Pointer(&f.sret)),
 			ctFont,
 			uintptr(kCTFontOrientationDefault),
@@ -558,7 +447,7 @@ func (f *Face) Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, i
 		)
 	} else {
 		purego.SyscallN(
-			ctFontGetBoundingRectsSym,
+			ct.ctFontGetBoundingRectsSym,
 			ctFont,
 			uintptr(kCTFontOrientationDefault),
 			uintptr(unsafe.Pointer(&f.gid)),
@@ -596,7 +485,7 @@ func (f *Face) Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, i
 			Y: float64(yOffset) - float64(bottom),
 		}
 		purego.SyscallN(
-			ctFontDrawGlyphsSym,
+			ct.ctFontDrawGlyphsSym,
 			ctFont,
 			uintptr(unsafe.Pointer(&f.gid)),
 			uintptr(unsafe.Pointer(&f.pos)),
@@ -635,7 +524,7 @@ func (f *Face) Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, i
 		Y: float64(yOffset) - float64(bottom),
 	}
 	purego.SyscallN(
-		ctFontDrawGlyphsSym,
+		ct.ctFontDrawGlyphsSym,
 		ctFont,
 		uintptr(unsafe.Pointer(&f.gid)),
 		uintptr(unsafe.Pointer(&f.pos)),
@@ -677,13 +566,13 @@ func (f *Face) Close() {
 	f.closed = true
 	for _, ctFont := range f.fonts {
 		if ctFont != 0 {
-			cfRelease(ctFont)
+			cf.release(ctFont)
 		}
 	}
 	f.fonts = nil
 	f.lastFont = 0
 	if f.monoCtx != 0 {
-		cgContextRelease(f.monoCtx)
+		cg.contextRelease(f.monoCtx)
 		f.monoCtx = 0
 		f.monoPinner.Unpin()
 	}
@@ -691,7 +580,7 @@ func (f *Face) Close() {
 	f.monoW = 0
 	f.monoH = 0
 	if f.colorCtx != 0 {
-		cgContextRelease(f.colorCtx)
+		cg.contextRelease(f.colorCtx)
 		f.colorCtx = 0
 		f.colorPinner.Unpin()
 	}
@@ -699,7 +588,7 @@ func (f *Face) Close() {
 	f.colorW = 0
 	f.colorH = 0
 	if f.baseDesc != 0 {
-		cfRelease(f.baseDesc)
+		cf.release(f.baseDesc)
 		f.baseDesc = 0
 	}
 }

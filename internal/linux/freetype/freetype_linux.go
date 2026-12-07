@@ -42,20 +42,7 @@ var lib struct {
 	once  sync.Once
 	err   error
 	ftLib uintptr
-
-	initFreeType  func(alibrary *uintptr) int32
-	newFace       func(library uintptr, filepathname *byte, faceIndex int64, aface *unsafe.Pointer) int32
-	newMemoryFace func(library uintptr, fileBase *byte, fileSize int64, faceIndex int64, aface *unsafe.Pointer) int32
-	doneFace      func(face unsafe.Pointer) int32
-
-	symSetCharSize        uintptr
-	symSelectSize         uintptr
-	symSetTransform       uintptr
-	symLoadGlyph          uintptr
-	symSetVarDesignCoords uintptr
-
-	getMMVar  func(face unsafe.Pointer, amaster **ftMMVar) int32
-	doneMMVar func(library uintptr, amaster *ftMMVar) int32
+	freetypeLib
 }
 
 // libMu serializes FT_Library-level face creation/destruction and MM var cleanup.
@@ -190,52 +177,10 @@ type ftMMVar struct {
 
 func initLib() error {
 	lib.once.Do(func() {
-		var handle uintptr
-		var err error
-		for _, name := range []string{"libfreetype.so.6", "libfreetype.so"} {
-			handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
+		if err := lib.load(); err != nil {
 			lib.err = fmt.Errorf("%w: %v", ErrUnavailable, err)
 			return
 		}
-		bind := func(target any, sym string) {
-			if lib.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				lib.err = fmt.Errorf("freetype: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			purego.RegisterFunc(target, addr)
-		}
-		bindSym := func(target *uintptr, sym string) {
-			if lib.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				lib.err = fmt.Errorf("freetype: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			*target = addr
-		}
-		bind(&lib.initFreeType, "FT_Init_FreeType")
-		bind(&lib.newFace, "FT_New_Face")
-		bind(&lib.newMemoryFace, "FT_New_Memory_Face")
-		bind(&lib.doneFace, "FT_Done_Face")
-		bindSym(&lib.symSetCharSize, "FT_Set_Char_Size")
-		bindSym(&lib.symSelectSize, "FT_Select_Size")
-		bindSym(&lib.symSetTransform, "FT_Set_Transform")
-		bindSym(&lib.symLoadGlyph, "FT_Load_Glyph")
-		if lib.err != nil {
-			return
-		}
-
 		var ftLib uintptr
 		if rc := lib.initFreeType(&ftLib); rc != 0 || ftLib == 0 {
 			lib.err = fmt.Errorf("freetype: FT_Init_FreeType failed (%d)", rc)
@@ -243,15 +188,10 @@ func initLib() error {
 		}
 		lib.ftLib = ftLib
 
-		addrGetMM, errGetMM := purego.Dlsym(handle, "FT_Get_MM_Var")
-		addrDoneMM, errDoneMM := purego.Dlsym(handle, "FT_Done_MM_Var")
-		addrSetVar, errSetVar := purego.Dlsym(handle, "FT_Set_Var_Design_Coordinates")
-		if errGetMM == nil && addrGetMM != 0 &&
-			errDoneMM == nil && addrDoneMM != 0 &&
-			errSetVar == nil && addrSetVar != 0 {
-			purego.RegisterFunc(&lib.getMMVar, addrGetMM)
-			purego.RegisterFunc(&lib.doneMMVar, addrDoneMM)
-			lib.symSetVarDesignCoords = addrSetVar
+		if lib.getMMVar == nil || lib.doneMMVar == nil || lib.symSetVarDesignCoords == 0 {
+			lib.getMMVar = nil
+			lib.doneMMVar = nil
+			lib.symSetVarDesignCoords = 0
 		}
 	})
 	return lib.err
