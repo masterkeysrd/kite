@@ -5,28 +5,8 @@ package appkit
 import (
 	"errors"
 
-	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
-
-var (
-	clsNSPasteboard      objc.ID
-	clsNSWorkspace       objc.ID
-	selGeneralPasteboard = objc.RegisterName("generalPasteboard")
-	selUniquePasteboard  = objc.RegisterName("pasteboardWithUniqueName")
-	selReleaseGlobally   = objc.RegisterName("releaseGlobally")
-	selTypes             = objc.RegisterName("types")
-	selStringForType     = objc.RegisterName("stringForType:")
-	selDataForType       = objc.RegisterName("dataForType:")
-	selClearContents     = objc.RegisterName("clearContents")
-	selSetStringForType  = objc.RegisterName("setString:forType:")
-	selSetDataForType    = objc.RegisterName("setData:forType:")
-	selSharedWorkspace   = objc.RegisterName("sharedWorkspace")
-	selOpenURL           = objc.RegisterName("openURL:")
-	selSelectURLs        = objc.RegisterName("activateFileViewerSelectingURLs:")
-)
-
-type Pasteboard struct{ id objc.ID }
 
 func GeneralPasteboard() Pasteboard {
 	if EnsureInitialized() != nil {
@@ -40,10 +20,6 @@ func NewUniquePasteboard() Pasteboard {
 		return Pasteboard{}
 	}
 	return Pasteboard{foundation.Send0(clsNSPasteboard, selUniquePasteboard)}
-}
-
-func (p Pasteboard) ReleaseGlobally() {
-	foundation.Send0(p.id, selReleaseGlobally)
 }
 
 func (p Pasteboard) Types() []string {
@@ -88,8 +64,6 @@ func (p Pasteboard) SetDataForType(data []byte, uti string) bool {
 	foundation.Send0(p.id, selClearContents)
 	return uint8(foundation.Send2(p.id, selSetDataForType, uintptr(value.ID()), uintptr(kind.ID()))) != 0
 }
-
-type Workspace struct{ id objc.ID }
 
 func SharedWorkspace() (Workspace, error) {
 	if err := EnsureInitialized(); err != nil {

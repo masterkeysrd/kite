@@ -20,25 +20,6 @@ type Range struct {
 	Length   uint64
 }
 
-// InputContext wraps NSTextInputContext.
-type InputContext struct{ id objc.ID }
-
-func (c InputContext) IsNil() bool {
-	return c.id == 0
-}
-
-func (c InputContext) DiscardMarkedText() {
-	if c.id != 0 {
-		foundation.Send0(c.id, selDiscardMarkedText)
-	}
-}
-
-func (c InputContext) InvalidateCharacterCoordinates() {
-	if c.id != 0 {
-		foundation.Send0(c.id, selInvalidateCharacterCoordinates)
-	}
-}
-
 // EmptyArray returns a cached empty NSArray suitable for
 // NSTextInputClient's validAttributesForMarkedText.
 func EmptyArray() objc.ID {

@@ -58,15 +58,8 @@ const (
 )
 
 var (
-	clsNSApplication  objc.ID
-	clsNSWindow       objc.ID
-	clsNSEvent        objc.ID
-	clsNSCursor       objc.ID
-	clsNSMenu         objc.ID
-	clsNSTrackingArea objc.ID
-	clsNSArray        objc.ID
-	defaultMode       objc.ID
-	emptyArray        objc.ID
+	defaultMode objc.ID
+	emptyArray  objc.ID
 )
 
 var (
@@ -102,15 +95,7 @@ var initialize = sync.OnceValue(func() error {
 			defaultMode = *mode
 		}
 	}
-	clsNSApplication = class("NSApplication")
-	clsNSWindow = class("NSWindow")
-	clsNSEvent = class("NSEvent")
-	clsNSCursor = class("NSCursor")
-	clsNSMenu = class("NSMenu")
-	clsNSTrackingArea = class("NSTrackingArea")
-	clsNSPasteboard = class("NSPasteboard")
-	clsNSWorkspace = class("NSWorkspace")
-	clsNSArray = class("NSArray")
+	loadClasses()
 
 	defer foundation.LockThreadWithPool()()
 	emptyArray = foundation.Retain(foundation.Send0(clsNSArray, selArray))
@@ -131,10 +116,6 @@ func DefaultRunLoopMode() objc.ID {
 	return defaultMode
 }
 
-func class(name string) objc.ID {
-	return objc.ID(objc.GetClass(name))
-}
-
 var sharedApplication = sync.OnceValue(func() Application {
 	return Application{foundation.Send0(clsNSApplication, selSharedApplication)}
 })
@@ -144,40 +125,6 @@ func SharedApplication() Application {
 		return Application{}
 	}
 	return sharedApplication()
-}
-
-type Application struct{ id objc.ID }
-
-func (a Application) SetActivationPolicy(policy ActivationPolicy) {
-	foundation.Send1(a.id, selSetActivationPolicy, uintptr(policy))
-}
-
-func (a Application) SetMainMenu(menu Menu) {
-	foundation.Send1(a.id, selSetMainMenu, uintptr(menu.id))
-}
-
-func (a Application) SetWindowsMenu(menu Menu) {
-	foundation.Send1(a.id, selSetWindowsMenu, uintptr(menu.id))
-}
-
-func (a Application) FinishLaunching() {
-	foundation.Send0(a.id, selFinishLaunching)
-}
-
-func (a Application) ActivateIgnoringOtherApps(activate bool) {
-	foundation.Send1(a.id, selActivateIgnoringOtherApps, foundation.BoolArg(activate))
-}
-
-func (a Application) UpdateWindows() {
-	foundation.Send0(a.id, selUpdateWindows)
-}
-
-func (a Application) PostEvent(event Event, atStart bool) {
-	foundation.Send2(a.id, selPostEventAtStart, uintptr(event.id), foundation.BoolArg(atStart))
-}
-
-func (a Application) SendEvent(event Event) {
-	foundation.Send1(a.id, selSendEvent, uintptr(event.id))
 }
 
 func (a Application) NextEvent(until foundation.Date) Event {

@@ -55,18 +55,18 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 		}
 		return paths
 	}
-	fonts := class("NSFont")
+	fonts := clsNSFont
 	regular := fontAtSize(fonts, objc.RegisterName("systemFontOfSize:"), 0)
 	sansPaths = appendPath(sansPaths, regular)
 	sansPaths = appendPath(sansPaths, fontAtSize(fonts, objc.RegisterName("boldSystemFontOfSize:"), 0))
 	responds := func(selector objc.SEL) bool {
-		return foundation.Send1(fonts, objc.RegisterName("respondsToSelector:"), uintptr(selector)) != 0
+		return foundation.Send1(fonts, selRespondsToSelector, uintptr(selector)) != 0
 	}
 	italic := objc.RegisterName("italicSystemFontOfSize:")
 	if responds(italic) {
 		sansPaths = appendPath(sansPaths, fontAtSize(fonts, italic, 0))
 	} else if regular != 0 {
-		manager := foundation.Send0(class("NSFontManager"), objc.RegisterName("sharedFontManager"))
+		manager := foundation.Send0(clsNSFontManager, objc.RegisterName("sharedFontManager"))
 		sansPaths = appendPath(sansPaths, foundation.Send2(manager, objc.RegisterName("convertFont:toHaveTrait:"), uintptr(regular), 1))
 	}
 	monoPaths = appendPath(monoPaths, fontAtSize(fonts, objc.RegisterName("userFixedPitchFontOfSize:"), 0))
