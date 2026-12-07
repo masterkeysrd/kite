@@ -2,6 +2,8 @@
 
 package d3d11
 
+//go:generate go run ../../../internal/tools/gencom
+
 import (
 	"fmt"
 	"runtime"
@@ -18,33 +20,6 @@ var (
 	modD3DCompiler = windows.NewLazySystemDLL("d3dcompiler_47.dll")
 	procD3DCompile = modD3DCompiler.NewProc("D3DCompile")
 )
-
-type guid struct {
-	Data1 uint32
-	Data2 uint16
-	Data3 uint16
-	Data4 [8]byte
-}
-
-var (
-	iidIDXGIDevice     = guid{0x54ec77fa, 0x1377, 0x44e6, [8]byte{0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}}
-	iidIDXGIAdapter    = guid{0x2411e7e1, 0x12ac, 0x4ccf, [8]byte{0xbd, 0x14, 0x97, 0x98, 0xe8, 0x53, 0x4d, 0xc0}}
-	iidIDXGIFactory2   = guid{0x50c83a1c, 0xe072, 0x4c48, [8]byte{0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}}
-	iidID3D11Texture2D = guid{0x6f15aaf2, 0xd208, 0x4e89, [8]byte{0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}}
-)
-
-type hresult uint32
-
-func (hr hresult) failed() bool {
-	return int32(hr) < 0
-}
-
-func hrError(op string, hr hresult) error {
-	if !hr.failed() {
-		return nil
-	}
-	return fmt.Errorf("d3d11: %s failed: HRESULT 0x%08x", op, uint32(hr))
-}
 
 const (
 	d3dDriverTypeHardware = 1
@@ -250,46 +225,9 @@ type d3d11Box struct {
 	Back   uint32
 }
 
-// COM interfaces and exact vtable layouts.
-
-type iUnknown struct {
-	vtbl *iUnknownVTable
-}
-
-type iUnknownVTable struct {
-	QueryInterface uintptr // 0
-	AddRef         uintptr // 1
-	Release        uintptr // 2
-}
-
-func releaseCOM[T any](p **T) {
-	if p == nil || *p == nil {
-		return
-	}
-	unk := (*iUnknown)(unsafe.Pointer(*p))
-	*p = nil
-	syscall.SyscallN(unk.vtbl.Release, uintptr(unsafe.Pointer(unk)))
-}
-
-type id3dBlob struct {
-	vtbl *id3dBlobVTable
-}
-
-type id3dBlobVTable struct {
-	iUnknownVTable
-	GetBufferPointer uintptr // 3
-	GetBufferSize    uintptr // 4
-}
-
-func (b *id3dBlob) bufferPointer() uintptr {
-	r1, _, _ := syscall.SyscallN(b.vtbl.GetBufferPointer, uintptr(unsafe.Pointer(b)))
-	return r1
-}
-
-func (b *id3dBlob) bufferSize() uintptr {
-	r1, _, _ := syscall.SyscallN(b.vtbl.GetBufferSize, uintptr(unsafe.Pointer(b)))
-	return r1
-}
+// Manual COM helpers for methods with out-parameters, slice conversions,
+// inherited vtable calls, or fixed trailing arguments. Standard COM structs,
+// vtable layouts, IIDs, and 1:1 wrappers are generated in com_gen_windows.go.
 
 func (b *id3dBlob) bytes() []byte {
 	if b == nil {
@@ -309,32 +247,6 @@ func (b *id3dBlob) bytes() []byte {
 	return out
 }
 
-type idxgiObjectVTable struct {
-	iUnknownVTable
-	SetPrivateData          uintptr // 3
-	SetPrivateDataInterface uintptr // 4
-	GetPrivateData          uintptr // 5
-	GetParent               uintptr // 6
-}
-
-type idxgiDeviceSubObjectVTable struct {
-	idxgiObjectVTable
-	GetDevice uintptr // 7
-}
-
-type idxgiDevice struct {
-	vtbl *idxgiDeviceVTable
-}
-
-type idxgiDeviceVTable struct {
-	idxgiObjectVTable
-	GetAdapter             uintptr // 7
-	CreateSurface          uintptr // 8
-	QueryResourceResidency uintptr // 9
-	SetGPUThreadPriority   uintptr // 10
-	GetGPUThreadPriority   uintptr // 11
-}
-
 func (d *idxgiDevice) getAdapter() (*idxgiAdapter, error) {
 	var adapter *idxgiAdapter
 	r1, _, _ := syscall.SyscallN(d.vtbl.GetAdapter,
@@ -344,17 +256,6 @@ func (d *idxgiDevice) getAdapter() (*idxgiAdapter, error) {
 		return nil, err
 	}
 	return adapter, nil
-}
-
-type idxgiAdapter struct {
-	vtbl *idxgiAdapterVTable
-}
-
-type idxgiAdapterVTable struct {
-	idxgiObjectVTable
-	EnumOutputs           uintptr // 7
-	GetDesc               uintptr // 8
-	CheckInterfaceSupport uintptr // 9
 }
 
 func (a *idxgiAdapter) getParentFactory2() (*idxgiFactory2, error) {
@@ -367,40 +268,6 @@ func (a *idxgiAdapter) getParentFactory2() (*idxgiFactory2, error) {
 		return nil, err
 	}
 	return factory, nil
-}
-
-type idxgiFactoryVTable struct {
-	idxgiObjectVTable
-	EnumAdapters          uintptr // 7
-	MakeWindowAssociation uintptr // 8
-	GetWindowAssociation  uintptr // 9
-	CreateSwapChain       uintptr // 10
-	CreateSoftwareAdapter uintptr // 11
-}
-
-type idxgiFactory1VTable struct {
-	idxgiFactoryVTable
-	EnumAdapters1 uintptr // 12
-	IsCurrent     uintptr // 13
-}
-
-type idxgiFactory2 struct {
-	vtbl *idxgiFactory2VTable
-}
-
-type idxgiFactory2VTable struct {
-	idxgiFactory1VTable
-	IsWindowedStereoEnabled       uintptr // 14
-	CreateSwapChainForHwnd        uintptr // 15
-	CreateSwapChainForCoreWindow  uintptr // 16
-	GetSharedResourceAdapterLuid  uintptr // 17
-	RegisterStereoStatusWindow    uintptr // 18
-	RegisterStereoStatusEvent     uintptr // 19
-	UnregisterStereoStatus        uintptr // 20
-	RegisterOcclusionStatusWindow uintptr // 21
-	RegisterOcclusionStatusEvent  uintptr // 22
-	UnregisterOcclusionStatus     uintptr // 23
-	CreateSwapChainForComposition uintptr // 24
 }
 
 func (f *idxgiFactory2) makeWindowAssociation(hwnd uintptr, flags uint32) error {
@@ -426,39 +293,6 @@ func (f *idxgiFactory2) createSwapChainForHwnd(dev *id3d11Device, hwnd uintptr, 
 		return nil, hr
 	}
 	return sc, hr
-}
-
-type idxgiSwapChainVTable struct {
-	idxgiDeviceSubObjectVTable
-	Present             uintptr // 8
-	GetBuffer           uintptr // 9
-	SetFullscreenState  uintptr // 10
-	GetFullscreenState  uintptr // 11
-	GetDesc             uintptr // 12
-	ResizeBuffers       uintptr // 13
-	ResizeTarget        uintptr // 14
-	GetContainingOutput uintptr // 15
-	GetFrameStatistics  uintptr // 16
-	GetLastPresentCount uintptr // 17
-}
-
-type idxgiSwapChain1 struct {
-	vtbl *idxgiSwapChain1VTable
-}
-
-type idxgiSwapChain1VTable struct {
-	idxgiSwapChainVTable
-	GetDesc1                 uintptr // 18
-	GetFullscreenDesc        uintptr // 19
-	GetHwnd                  uintptr // 20
-	GetCoreWindow            uintptr // 21
-	Present1                 uintptr // 22
-	IsTemporaryMonoSupported uintptr // 23
-	GetRestrictToOutput      uintptr // 24
-	SetBackgroundColor       uintptr // 25
-	GetBackgroundColor       uintptr // 26
-	SetRotation              uintptr // 27
-	GetRotation              uintptr // 28
 }
 
 func (sc *idxgiSwapChain1) present(syncInterval, flags uint32) hresult {
@@ -492,73 +326,6 @@ func (sc *idxgiSwapChain1) resizeBuffers(bufferCount, width, height, format, fla
 		uintptr(flags))
 	return hrError("IDXGISwapChain::ResizeBuffers", hresult(uint32(r1)))
 }
-
-type id3d11Device struct {
-	vtbl *id3d11DeviceVTable
-}
-
-type id3d11DeviceVTable struct {
-	iUnknownVTable
-	CreateBuffer                         uintptr // 3
-	CreateTexture1D                      uintptr // 4
-	CreateTexture2D                      uintptr // 5
-	CreateTexture3D                      uintptr // 6
-	CreateShaderResourceView             uintptr // 7
-	CreateUnorderedAccessView            uintptr // 8
-	CreateRenderTargetView               uintptr // 9
-	CreateDepthStencilView               uintptr // 10
-	CreateInputLayout                    uintptr // 11
-	CreateVertexShader                   uintptr // 12
-	CreateGeometryShader                 uintptr // 13
-	CreateGeometryShaderWithStreamOutput uintptr // 14
-	CreatePixelShader                    uintptr // 15
-	CreateHullShader                     uintptr // 16
-	CreateDomainShader                   uintptr // 17
-	CreateComputeShader                  uintptr // 18
-	CreateClassLinkage                   uintptr // 19
-	CreateBlendState                     uintptr // 20
-	CreateDepthStencilState              uintptr // 21
-	CreateRasterizerState                uintptr // 22
-	CreateSamplerState                   uintptr // 23
-	CreateQuery                          uintptr // 24
-	CreatePredicate                      uintptr // 25
-	CreateCounter                        uintptr // 26
-	CreateDeferredContext                uintptr // 27
-	OpenSharedResource                   uintptr // 28
-	CheckFormatSupport                   uintptr // 29
-	CheckMultisampleQualityLevels        uintptr // 30
-	CheckCounterInfo                     uintptr // 31
-	CheckCounter                         uintptr // 32
-	CheckFeatureSupport                  uintptr // 33
-	GetPrivateData                       uintptr // 34
-	SetPrivateData                       uintptr // 35
-	SetPrivateDataInterface              uintptr // 36
-	GetFeatureLevel                      uintptr // 37
-	GetCreationFlags                     uintptr // 38
-	GetDeviceRemovedReason               uintptr // 39
-	GetImmediateContext                  uintptr // 40
-	SetExceptionMode                     uintptr // 41
-	GetExceptionMode                     uintptr // 42
-}
-
-type id3d11DeviceChildVTable struct {
-	iUnknownVTable
-	GetDevice               uintptr // 3
-	GetPrivateData          uintptr // 4
-	SetPrivateData          uintptr // 5
-	SetPrivateDataInterface uintptr // 6
-}
-
-// Opaque COM object handles inheriting from ID3D11DeviceChild / IUnknown.
-type id3d11Buffer struct{ vtbl *iUnknownVTable }
-type id3d11Texture2D struct{ vtbl *iUnknownVTable }
-type id3d11ShaderResourceView struct{ vtbl *iUnknownVTable }
-type id3d11RenderTargetView struct{ vtbl *iUnknownVTable }
-type id3d11VertexShader struct{ vtbl *iUnknownVTable }
-type id3d11PixelShader struct{ vtbl *iUnknownVTable }
-type id3d11BlendState struct{ vtbl *iUnknownVTable }
-type id3d11RasterizerState struct{ vtbl *iUnknownVTable }
-type id3d11SamplerState struct{ vtbl *iUnknownVTable }
 
 func (d *id3d11Device) queryDXGIDevice() (*idxgiDevice, error) {
 	var dxgiDev *idxgiDevice
@@ -690,159 +457,6 @@ func (d *id3d11Device) createSamplerState(desc *d3d11SamplerDesc) (*id3d11Sample
 	return state, nil
 }
 
-func (d *id3d11Device) getDeviceRemovedReason() hresult {
-	r1, _, _ := syscall.SyscallN(d.vtbl.GetDeviceRemovedReason, uintptr(unsafe.Pointer(d)))
-	return hresult(uint32(r1))
-}
-
-type id3d11DeviceContext struct {
-	vtbl *id3d11DeviceContextVTable
-}
-
-type id3d11DeviceContextVTable struct {
-	id3d11DeviceChildVTable
-	VSSetConstantBuffers                      uintptr // 7
-	PSSetShaderResources                      uintptr // 8
-	PSSetShader                               uintptr // 9
-	PSSetSamplers                             uintptr // 10
-	VSSetShader                               uintptr // 11
-	DrawIndexed                               uintptr // 12
-	Draw                                      uintptr // 13
-	Map                                       uintptr // 14
-	Unmap                                     uintptr // 15
-	PSSetConstantBuffers                      uintptr // 16
-	IASetInputLayout                          uintptr // 17
-	IASetVertexBuffers                        uintptr // 18
-	IASetIndexBuffer                          uintptr // 19
-	DrawIndexedInstanced                      uintptr // 20
-	DrawInstanced                             uintptr // 21
-	GSSetConstantBuffers                      uintptr // 22
-	GSSetShader                               uintptr // 23
-	IASetPrimitiveTopology                    uintptr // 24
-	VSSetShaderResources                      uintptr // 25
-	VSSetSamplers                             uintptr // 26
-	Begin                                     uintptr // 27
-	End                                       uintptr // 28
-	GetData                                   uintptr // 29
-	SetPredication                            uintptr // 30
-	GSSetShaderResources                      uintptr // 31
-	GSSetSamplers                             uintptr // 32
-	OMSetRenderTargets                        uintptr // 33
-	OMSetRenderTargetsAndUnorderedAccessViews uintptr // 34
-	OMSetBlendState                           uintptr // 35
-	OMSetDepthStencilState                    uintptr // 36
-	SOSetTargets                              uintptr // 37
-	DrawAuto                                  uintptr // 38
-	DrawIndexedInstancedIndirect              uintptr // 39
-	DrawInstancedIndirect                     uintptr // 40
-	Dispatch                                  uintptr // 41
-	DispatchIndirect                          uintptr // 42
-	RSSetState                                uintptr // 43
-	RSSetViewports                            uintptr // 44
-	RSSetScissorRects                         uintptr // 45
-	CopySubresourceRegion                     uintptr // 46
-	CopyResource                              uintptr // 47
-	UpdateSubresource                         uintptr // 48
-	CopyStructureCount                        uintptr // 49
-	ClearRenderTargetView                     uintptr // 50
-	ClearUnorderedAccessViewUint              uintptr // 51
-	ClearUnorderedAccessViewFloat             uintptr // 52
-	ClearDepthStencilView                     uintptr // 53
-	GenerateMips                              uintptr // 54
-	SetResourceMinLOD                         uintptr // 55
-	GetResourceMinLOD                         uintptr // 56
-	ResolveSubresource                        uintptr // 57
-	ExecuteCommandList                        uintptr // 58
-	HSSetShaderResources                      uintptr // 59
-	HSSetShader                               uintptr // 60
-	HSSetSamplers                             uintptr // 61
-	HSSetConstantBuffers                      uintptr // 62
-	DSSetShaderResources                      uintptr // 63
-	DSSetShader                               uintptr // 64
-	DSSetSamplers                             uintptr // 65
-	DSSetConstantBuffers                      uintptr // 66
-	CSSetShaderResources                      uintptr // 67
-	CSSetUnorderedAccessViews                 uintptr // 68
-	CSSetShader                               uintptr // 69
-	CSSetSamplers                             uintptr // 70
-	CSSetConstantBuffers                      uintptr // 71
-	VSGetConstantBuffers                      uintptr // 72
-	PSGetShaderResources                      uintptr // 73
-	PSGetShader                               uintptr // 74
-	PSGetSamplers                             uintptr // 75
-	VSGetShader                               uintptr // 76
-	PSGetConstantBuffers                      uintptr // 77
-	IAGetInputLayout                          uintptr // 78
-	IAGetVertexBuffers                        uintptr // 79
-	IAGetIndexBuffer                          uintptr // 80
-	GSGetConstantBuffers                      uintptr // 81
-	GSGetShader                               uintptr // 82
-	IAGetPrimitiveTopology                    uintptr // 83
-	VSGetShaderResources                      uintptr // 84
-	VSGetSamplers                             uintptr // 85
-	GetPredication                            uintptr // 86
-	GSGetShaderResources                      uintptr // 87
-	GSGetSamplers                             uintptr // 88
-	OMGetRenderTargets                        uintptr // 89
-	OMGetRenderTargetsAndUnorderedAccessViews uintptr // 90
-	OMGetBlendState                           uintptr // 91
-	OMGetDepthStencilState                    uintptr // 92
-	SOGetTargets                              uintptr // 93
-	RSGetState                                uintptr // 94
-	RSGetViewports                            uintptr // 95
-	RSGetScissorRects                         uintptr // 96
-	HSGetShaderResources                      uintptr // 97
-	HSGetShader                               uintptr // 98
-	HSGetSamplers                             uintptr // 99
-	HSGetConstantBuffers                      uintptr // 100
-	DSGetShaderResources                      uintptr // 101
-	DSGetShader                               uintptr // 102
-	DSGetSamplers                             uintptr // 103
-	DSGetConstantBuffers                      uintptr // 104
-	CSGetShaderResources                      uintptr // 105
-	CSGetUnorderedAccessViews                 uintptr // 106
-	CSGetShader                               uintptr // 107
-	CSGetSamplers                             uintptr // 108
-	CSGetConstantBuffers                      uintptr // 109
-	ClearState                                uintptr // 110
-	Flush                                     uintptr // 111
-	GetType                                   uintptr // 112
-	GetContextFlags                           uintptr // 113
-	FinishCommandList                         uintptr // 114
-}
-
-func (c *id3d11DeviceContext) vsSetConstantBuffers(startSlot, numBuffers uint32, buffers **id3d11Buffer) {
-	syscall.SyscallN(c.vtbl.VSSetConstantBuffers,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(startSlot),
-		uintptr(numBuffers),
-		uintptr(unsafe.Pointer(buffers)))
-}
-
-func (c *id3d11DeviceContext) psSetConstantBuffers(startSlot, numBuffers uint32, buffers **id3d11Buffer) {
-	syscall.SyscallN(c.vtbl.PSSetConstantBuffers,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(startSlot),
-		uintptr(numBuffers),
-		uintptr(unsafe.Pointer(buffers)))
-}
-
-func (c *id3d11DeviceContext) vsSetShaderResources(startSlot, numViews uint32, views **id3d11ShaderResourceView) {
-	syscall.SyscallN(c.vtbl.VSSetShaderResources,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(startSlot),
-		uintptr(numViews),
-		uintptr(unsafe.Pointer(views)))
-}
-
-func (c *id3d11DeviceContext) psSetShaderResources(startSlot, numViews uint32, views **id3d11ShaderResourceView) {
-	syscall.SyscallN(c.vtbl.PSSetShaderResources,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(startSlot),
-		uintptr(numViews),
-		uintptr(unsafe.Pointer(views)))
-}
-
 func (c *id3d11DeviceContext) vsSetShader(vs *id3d11VertexShader) {
 	syscall.SyscallN(c.vtbl.VSSetShader,
 		uintptr(unsafe.Pointer(c)),
@@ -859,120 +473,12 @@ func (c *id3d11DeviceContext) psSetShader(ps *id3d11PixelShader) {
 		0)
 }
 
-func (c *id3d11DeviceContext) psSetSamplers(startSlot, numSamplers uint32, samplers **id3d11SamplerState) {
-	syscall.SyscallN(c.vtbl.PSSetSamplers,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(startSlot),
-		uintptr(numSamplers),
-		uintptr(unsafe.Pointer(samplers)))
-}
-
-func (c *id3d11DeviceContext) mapResource(resource unsafe.Pointer, subresource, mapType, mapFlags uint32, out *d3d11MappedSubresource) error {
-	r1, _, _ := syscall.SyscallN(c.vtbl.Map,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(resource),
-		uintptr(subresource),
-		uintptr(mapType),
-		uintptr(mapFlags),
-		uintptr(unsafe.Pointer(out)))
-	return hrError("ID3D11DeviceContext::Map", hresult(uint32(r1)))
-}
-
-func (c *id3d11DeviceContext) unmapResource(resource unsafe.Pointer, subresource uint32) {
-	syscall.SyscallN(c.vtbl.Unmap,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(resource),
-		uintptr(subresource))
-}
-
-func (c *id3d11DeviceContext) iaSetInputLayout(layout uintptr) {
-	syscall.SyscallN(c.vtbl.IASetInputLayout,
-		uintptr(unsafe.Pointer(c)),
-		layout)
-}
-
-func (c *id3d11DeviceContext) iaSetPrimitiveTopology(topology uint32) {
-	syscall.SyscallN(c.vtbl.IASetPrimitiveTopology,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(topology))
-}
-
-func (c *id3d11DeviceContext) drawInstanced(vertexCountPerInstance, instanceCount, startVertex, startInstance uint32) {
-	syscall.SyscallN(c.vtbl.DrawInstanced,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(vertexCountPerInstance),
-		uintptr(instanceCount),
-		uintptr(startVertex),
-		uintptr(startInstance))
-}
-
 func (c *id3d11DeviceContext) omSetRenderTargets(numViews uint32, views **id3d11RenderTargetView) {
 	syscall.SyscallN(c.vtbl.OMSetRenderTargets,
 		uintptr(unsafe.Pointer(c)),
 		uintptr(numViews),
 		uintptr(unsafe.Pointer(views)),
 		0)
-}
-
-func (c *id3d11DeviceContext) omSetBlendState(state *id3d11BlendState, blendFactor *[4]float32, sampleMask uint32) {
-	syscall.SyscallN(c.vtbl.OMSetBlendState,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(unsafe.Pointer(state)),
-		uintptr(unsafe.Pointer(blendFactor)),
-		uintptr(sampleMask))
-}
-
-func (c *id3d11DeviceContext) rsSetState(state *id3d11RasterizerState) {
-	syscall.SyscallN(c.vtbl.RSSetState,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(unsafe.Pointer(state)))
-}
-
-func (c *id3d11DeviceContext) rsSetViewports(numViewports uint32, viewports *d3d11Viewport) {
-	syscall.SyscallN(c.vtbl.RSSetViewports,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(numViewports),
-		uintptr(unsafe.Pointer(viewports)))
-}
-
-func (c *id3d11DeviceContext) rsSetScissorRects(numRects uint32, rects *d3d11Rect) {
-	syscall.SyscallN(c.vtbl.RSSetScissorRects,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(numRects),
-		uintptr(unsafe.Pointer(rects)))
-}
-
-func (c *id3d11DeviceContext) copyResource(dst, src unsafe.Pointer) {
-	syscall.SyscallN(c.vtbl.CopyResource,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(dst),
-		uintptr(src))
-}
-
-func (c *id3d11DeviceContext) updateSubresource(dst unsafe.Pointer, subresource uint32, box *d3d11Box, srcData unsafe.Pointer, rowPitch, depthPitch uint32) {
-	syscall.SyscallN(c.vtbl.UpdateSubresource,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(dst),
-		uintptr(subresource),
-		uintptr(unsafe.Pointer(box)),
-		uintptr(srcData),
-		uintptr(rowPitch),
-		uintptr(depthPitch))
-}
-
-func (c *id3d11DeviceContext) clearRenderTargetView(rtv *id3d11RenderTargetView, rgba *[4]float32) {
-	syscall.SyscallN(c.vtbl.ClearRenderTargetView,
-		uintptr(unsafe.Pointer(c)),
-		uintptr(unsafe.Pointer(rtv)),
-		uintptr(unsafe.Pointer(rgba)))
-}
-
-func (c *id3d11DeviceContext) clearState() {
-	syscall.SyscallN(c.vtbl.ClearState, uintptr(unsafe.Pointer(c)))
-}
-
-func (c *id3d11DeviceContext) flush() {
-	syscall.SyscallN(c.vtbl.Flush, uintptr(unsafe.Pointer(c)))
 }
 
 func d3d11CreateDevice(driverType uint32, flags uint32) (*id3d11Device, *id3d11DeviceContext, error) {
