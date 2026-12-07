@@ -69,6 +69,27 @@ func BuildChildSpace(child Node, containerSpace Size, containingSpace Size, pare
 	return space
 }
 
+// clampMinMaxWidth applies definite length MinWidth and MaxWidth constraints
+// to an intrinsic MinMaxSizes result so shrink-wrapping ancestors (such as
+// overlays or inline-blocks) size the container to at least MinWidth before
+// laying out its children.
+func clampMinMaxWidth(comp *Style, sizes MinMaxSizes) MinMaxSizes {
+	if comp == nil {
+		return sizes
+	}
+	if comp.MaxWidth.Kind() == KindLength {
+		maxW := comp.MaxWidth.LengthValue()
+		sizes.Min = min(sizes.Min, maxW)
+		sizes.Max = min(sizes.Max, maxW)
+	}
+	if comp.MinWidth.Kind() == KindLength {
+		minW := comp.MinWidth.LengthValue()
+		sizes.Min = max(sizes.Min, minW)
+		sizes.Max = max(sizes.Max, minW)
+	}
+	return sizes
+}
+
 // ClampWidth clamps the width according to the node's style min/max constraints.
 func ClampWidth(node Node, width Unit, parentSpace ConstraintSpace) Unit {
 	comp := node.LayoutStyle()

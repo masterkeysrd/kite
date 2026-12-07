@@ -321,6 +321,7 @@ func (a *BlockAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes
 	processInlines()
 
 	result = childrenMinMax.Add(decor.Insets.Left + decor.Insets.Right)
+	result = clampMinMaxWidth(comp, result)
 
 	// 2. Cache and return.
 	node.SetCachedMinMaxSizes(ctx.metrics(), result)

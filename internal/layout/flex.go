@@ -168,6 +168,7 @@ func (a *FlexAlgorithm) ComputeMinMaxSizes(ctx *Context, node Node) MinMaxSizes 
 	}
 
 	result = result.Add(decor.Insets.Left + decor.Insets.Right)
+	result = clampMinMaxWidth(comp, result)
 	node.SetCachedMinMaxSizes(ctx.metrics(), result)
 	return result
 }

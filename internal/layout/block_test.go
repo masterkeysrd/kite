@@ -869,3 +869,96 @@ func BenchmarkLayoutWithContainerSpace(b *testing.B) {
 func uniformEdges(width layout.Unit) layout.Edges {
 	return layout.Edges{Top: width, Right: width, Bottom: width, Left: width}
 }
+
+func TestBlockAlgorithm_ComputeMinMaxSizes_MinMaxWidthConstraints(t *testing.T) {
+	tests := []struct {
+		name     string
+		childW   layout.Unit
+		minWidth layout.Dimension
+		maxWidth layout.Dimension
+		wantMin  layout.Unit
+		wantMax  layout.Unit
+	}{
+		{
+			name:     "MinWidth expands narrow block",
+			childW:   40,
+			minWidth: layout.Length(120),
+			maxWidth: layout.Content(),
+			wantMin:  120,
+			wantMax:  120,
+		},
+		{
+			name:     "MaxWidth clamps wide block",
+			childW:   200,
+			minWidth: layout.Auto(),
+			maxWidth: layout.Length(90),
+			wantMin:  90,
+			wantMax:  90,
+		},
+		{
+			name:     "MinWidth wins over smaller MaxWidth",
+			childW:   100,
+			minWidth: layout.Length(140),
+			maxWidth: layout.Length(80),
+			wantMin:  140,
+			wantMax:  140,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			childStyle := layout.DefaultStyle()
+			childStyle.Display = layout.DisplayBlock
+			childStyle.Width = layout.Length(tc.childW)
+			childStyle.Height = layout.Length(10)
+			child := &mockNode{style: &childStyle}
+
+			parentStyle := layout.DefaultStyle()
+			parentStyle.Display = layout.DisplayBlock
+			parentStyle.Width = layout.Auto()
+			parentStyle.MinWidth = tc.minWidth
+			parentStyle.MaxWidth = tc.maxWidth
+			parent := &mockNode{style: &parentStyle, firstChild: child}
+
+			got := layout.GetAlgorithm(parent).ComputeMinMaxSizes(testCellContext(), parent)
+			if got.Min != tc.wantMin || got.Max != tc.wantMax {
+				t.Fatalf("ComputeMinMaxSizes = %+v, want {Min:%d Max:%d}", got, tc.wantMin, tc.wantMax)
+			}
+		})
+	}
+}
+
+func BenchmarkBlockComputeMinMaxSizes_MinMaxWidth(b *testing.B) {
+	const numChildren = 20
+	var first, prev *mockNode
+	for i := range numChildren {
+		childStyle := layout.DefaultStyle()
+		childStyle.Display = layout.DisplayBlock
+		childStyle.Width = layout.Length(layout.Unit(40 + (i%5)*20))
+		childStyle.Height = layout.Length(12)
+		n := &mockNode{style: &childStyle}
+		if first == nil {
+			first = n
+		} else {
+			prev.nextSibling = n
+		}
+		prev = n
+	}
+
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayBlock
+	parentStyle.Width = layout.Auto()
+	parentStyle.MinWidth = layout.Length(180)
+	parentStyle.MaxWidth = layout.Length(320)
+	parent := &mockNode{style: &parentStyle, firstChild: first}
+
+	ctx := testCellContext()
+	algo := layout.GetAlgorithm(parent)
+
+	b.ReportAllocs()
+	var sink layout.MinMaxSizes
+	for b.Loop() {
+		sink = algo.ComputeMinMaxSizes(ctx, parent)
+	}
+	_ = sink
+}

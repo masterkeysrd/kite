@@ -181,3 +181,77 @@ func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 		})
 	}
 }
+
+func TestOverlayAlgorithm_ShrinkWrapRespectsChildMinWidth(t *testing.T) {
+	// Regression test: an Overlay shrink-wrapping a FlexColumn dropdown with
+	// MinWidth(220) must pass the MinWidth-clamped size down so percent-width
+	// rows and auto-width separators span the full dropdown width.
+	labelStyle := layout.DefaultStyle()
+	labelStyle.Display = layout.DisplayBlock
+	labelStyle.Width = layout.Length(50)
+	labelStyle.Height = layout.Length(16)
+	label := &mockNode{style: &labelStyle}
+
+	rowStyle := layout.DefaultStyle()
+	rowStyle.Display = layout.DisplayFlex
+	rowStyle.FlexDirection = layout.FlexRow
+	rowStyle.Width = layout.Percent(100)
+	rowStyle.Height = layout.Length(24)
+	row := &mockNode{style: &rowStyle, firstChild: label}
+
+	sepStyle := layout.DefaultStyle()
+	sepStyle.Display = layout.DisplayBlock
+	sepStyle.Width = layout.Auto()
+	sepStyle.Height = layout.Length(1)
+	sep := &mockNode{style: &sepStyle}
+	row.nextSibling = sep
+
+	panelStyle := layout.DefaultStyle()
+	panelStyle.Display = layout.DisplayFlex
+	panelStyle.FlexDirection = layout.FlexColumn
+	panelStyle.Width = layout.Auto()
+	panelStyle.MinWidth = layout.Length(220)
+	panelStyle.Padding = uniformEdges(4)
+	panel := &mockNode{style: &panelStyle, firstChild: row}
+
+	overlayStyle := layout.DefaultStyle()
+	overlayStyle.Display = layout.DisplayInlineBlock
+	overlay := &capturedOffsetNode{
+		mockOverlayNode: mockOverlayNode{
+			mockNode: mockNode{
+				style:      &overlayStyle,
+				firstChild: panel,
+			},
+			anchor:    &mockAnchor{rect: layout.Rect{Origin: layout.Pt(20, 0), Size: layout.Sz(40, 24)}},
+			placement: geom.PlacementBottom,
+			flip:      true,
+		},
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(800, 600)).
+		SetContainingSpace(layout.Sz(800, 600)).
+		SetContainerSpace(layout.Sz(800, 600)).
+		ToConstraintSpace()
+
+	frag := layout.GetAlgorithm(overlay).Layout(testCellContext(), overlay, space)
+	if frag.Size.Width != 220 {
+		t.Fatalf("overlay width = %d, want 220", frag.Size.Width)
+	}
+	if len(frag.Children) != 1 {
+		t.Fatalf("overlay children = %d, want 1", len(frag.Children))
+	}
+	panelFrag := frag.Children[0].Fragment
+	if panelFrag.Size.Width != 220 {
+		t.Fatalf("panel width = %d, want 220", panelFrag.Size.Width)
+	}
+	if len(panelFrag.Children) != 2 {
+		t.Fatalf("panel children = %d, want 2", len(panelFrag.Children))
+	}
+	// Panel has Padding(4) left + right => inner content width is 212.
+	if got := panelFrag.Children[0].Fragment.Size.Width; got != 212 {
+		t.Fatalf("row width = %d, want 212", got)
+	}
+	if got := panelFrag.Children[1].Fragment.Size.Width; got != 212 {
+		t.Fatalf("separator width = %d, want 212", got)
+	}
+}
