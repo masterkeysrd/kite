@@ -12,67 +12,122 @@ import (
 
 // LabelProps specifies attributes for Label elements.
 type LabelProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	For                      string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// For ID of the target control; when empty, targets the first labelable descendant.
+	For string
 }
 
 func (p LabelProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -80,6 +135,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -130,6 +186,7 @@ func (p LabelProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p LabelProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -141,69 +198,126 @@ func (p LabelProps) withStyle(s style.Style) LabelProps {
 
 // ButtonProps specifies attributes for Button elements.
 type ButtonProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	OnPress                  func()
-	Active                   bool
-	Type                     string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// OnPress Runs on click, Space, or Enter when the button is enabled.
+	OnPress func()
+	// Active Marks the button as pressed.
+	Active bool
+	// Type Form action type: "submit" (default in a Form), "button", or "reset".
+	Type string
 }
 
 func (p ButtonProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -211,6 +325,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -261,6 +376,7 @@ func (p ButtonProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p ButtonProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -272,71 +388,130 @@ func (p ButtonProps) withStyle(s style.Style) ButtonProps {
 
 // CheckboxProps specifies attributes for Checkbox elements.
 type CheckboxProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Checked                  bool
-	OnCheckedChange          func(bool)
-	UncheckedGlyph           string
-	CheckedGlyph             string
-	Name                     string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Checked Initial checked state; updates the control when the prop changes.
+	Checked bool
+	// OnCheckedChange Runs with the new boolean state after a user toggle.
+	OnCheckedChange func(bool)
+	// UncheckedGlyph Custom glyph shown when unchecked (defaults to "[ ]").
+	UncheckedGlyph string
+	// CheckedGlyph Custom glyph shown when checked (defaults to "[X]").
+	CheckedGlyph string
+	// Name Field name used when collecting Form values.
+	Name string
 }
 
 func (p CheckboxProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -344,6 +519,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -394,6 +570,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p CheckboxProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -405,68 +582,124 @@ func (p CheckboxProps) withStyle(s style.Style) CheckboxProps {
 
 // RadioGroupProps specifies attributes for RadioGroup elements.
 type RadioGroupProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Value                    string
-	OnValueChange            func(string)
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Value Selected radio value; synchronizes descendant Radio elements.
+	Value string
+	// OnValueChange Runs with the selected radio value after a user change.
+	OnValueChange func(string)
 }
 
 func (p RadioGroupProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -474,6 +707,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -524,6 +758,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p RadioGroupProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -535,70 +770,128 @@ func (p RadioGroupProps) withStyle(s style.Style) RadioGroupProps {
 
 // RadioProps specifies attributes for Radio elements.
 type RadioProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Value                    string
-	UncheckedGlyph           string
-	CheckedGlyph             string
-	Name                     string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Value Option value reported to the enclosing RadioGroup.
+	Value string
+	// UncheckedGlyph Custom glyph shown when unselected (defaults to "( )").
+	UncheckedGlyph string
+	// CheckedGlyph Custom glyph shown when selected (defaults to "(•)").
+	CheckedGlyph string
+	// Name Field name used when collecting Form values.
+	Name string
 }
 
 func (p RadioProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -606,6 +899,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -656,6 +950,7 @@ func (p RadioProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p RadioProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -667,69 +962,126 @@ func (p RadioProps) withStyle(s style.Style) RadioProps {
 
 // SelectProps specifies attributes for Select elements.
 type SelectProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Value                    string
-	OnValueChange            func(string)
-	Name                     string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Value Selected option value.
+	Value string
+	// OnValueChange Runs with the chosen option value after a user selection.
+	OnValueChange func(string)
+	// Name Field name used when collecting Form values.
+	Name string
 }
 
 func (p SelectProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -737,6 +1089,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -787,6 +1140,7 @@ func (p SelectProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p SelectProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -798,68 +1152,124 @@ func (p SelectProps) withStyle(s style.Style) SelectProps {
 
 // OptionProps specifies attributes for Option elements.
 type OptionProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Text                     string
-	Value                    string
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Text Display label shown in the dropdown menu.
+	Text string
+	// Value Underlying value reported by Select when chosen.
+	Value string
 }
 
 func (p OptionProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -867,6 +1277,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -917,6 +1328,7 @@ func (p OptionProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p OptionProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -928,73 +1340,134 @@ func (p OptionProps) withStyle(s style.Style) OptionProps {
 
 // InputProps specifies attributes for Input elements.
 type InputProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	OnValueChange            func(string)
-	Value                    string
-	Name                     string
-	Placeholder              string
-	PlaceholderStyle         style.Style
-	Mask                     rune
-	Password                 bool
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// OnValueChange Runs with the updated string after each user edit.
+	OnValueChange func(string)
+	// Value Initial text value; replaces the field content when the prop changes.
+	Value string
+	// Name Field name used when collecting Form values.
+	Name string
+	// Placeholder Hint shown while the field is empty; never submitted as a value.
+	Placeholder string
+	// PlaceholderStyle Style applied to the placeholder text.
+	PlaceholderStyle style.Style
+	// Mask Custom rune used to mask characters when Password is true.
+	Mask rune
+	// Password Masks rendered glyphs without changing the underlying value.
+	Password bool
 }
 
 func (p InputProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1002,6 +1475,7 @@ func (p InputProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1052,6 +1526,7 @@ func (p InputProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p InputProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -1063,71 +1538,130 @@ func (p InputProps) withStyle(s style.Style) InputProps {
 
 // TextAreaProps specifies attributes for TextArea elements.
 type TextAreaProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	OnValueChange            func(string)
-	Value                    string
-	Name                     string
-	Placeholder              string
-	PlaceholderStyle         style.Style
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// OnValueChange Runs with the full text after each user edit.
+	OnValueChange func(string)
+	// Value Initial multi-line text; replaces content when the prop changes.
+	Value string
+	// Name Field name used when collecting Form values.
+	Name string
+	// Placeholder Hint shown while the field is empty.
+	Placeholder string
+	// PlaceholderStyle Style applied to the placeholder text.
+	PlaceholderStyle style.Style
 }
 
 func (p TextAreaProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1135,6 +1669,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1185,6 +1720,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p TextAreaProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -1194,70 +1730,126 @@ func (p TextAreaProps) withStyle(s style.Style) TextAreaProps {
 	return p
 }
 
-// TDProps specifies attributes for TD elements.
+// TDProps specifies attributes for TD and TH table cells.
 type TDProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	ColSpan                  int
-	RowSpan                  int
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// ColSpan Number of columns the cell spans (0 means 1).
+	ColSpan int
+	// RowSpan Number of rows the cell spans (0 means 1).
+	RowSpan int
 }
 
 func (p TDProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1265,6 +1857,7 @@ func (p TDProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1315,6 +1908,7 @@ func (p TDProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p TDProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -1326,70 +1920,128 @@ func (p TDProps) withStyle(s style.Style) TDProps {
 
 // OverlayProps specifies attributes for Overlay elements.
 type OverlayProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	Anchor                   dom.Element
-	ZIndex                   int
-	Placement                geom.Placement
-	Flip                     bool
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// Anchor Reference element used to position the overlay.
+	Anchor dom.Element
+	// ZIndex Stacking order among overlays; higher values paint on top.
+	ZIndex int
+	// Placement Preferred side relative to Anchor.
+	Placement geom.Placement
+	// Flip Flips to the opposite side when the preferred placement overflows the viewport.
+	Flip bool
 }
 
 func (p OverlayProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1397,6 +2049,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1447,6 +2100,7 @@ func (p OverlayProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p OverlayProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -1458,67 +2112,122 @@ func (p OverlayProps) withStyle(s style.Style) OverlayProps {
 
 // DialogProps specifies attributes for Dialog elements.
 type DialogProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	ZIndex                   int
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// ZIndex Stacking order in the document overlay list.
+	ZIndex int
 }
 
 func (p DialogProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1526,6 +2235,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1576,6 +2286,7 @@ func (p DialogProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p DialogProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }
@@ -1587,67 +2298,122 @@ func (p DialogProps) withStyle(s style.Style) DialogProps {
 
 // FormProps specifies attributes for Form elements.
 type FormProps struct {
-	Attributes               map[string]string
-	Key                      string
-	ID                       string
-	Class                    string
-	Style                    style.Style
-	Hidden                   bool
-	Disabled                 bool
-	CursorNavigable          bool
-	OnKeyDown                func(*event.KeyEvent)
-	OnKeyDownCapture         func(*event.KeyEvent)
-	OnKeyUp                  func(*event.KeyEvent)
-	OnKeyUpCapture           func(*event.KeyEvent)
-	OnKeyPress               func(*event.KeyEvent)
-	OnKeyPressCapture        func(*event.KeyEvent)
-	OnMouseDown              func(*event.MouseEvent)
-	OnMouseDownCapture       func(*event.MouseEvent)
-	OnMouseUp                func(*event.MouseEvent)
-	OnMouseUpCapture         func(*event.MouseEvent)
-	OnMouseMove              func(*event.MouseEvent)
-	OnMouseMoveCapture       func(*event.MouseEvent)
-	OnClick                  func(*event.MouseEvent)
-	OnClickCapture           func(*event.MouseEvent)
-	OnDrag                   func(*event.MouseEvent)
-	OnDragCapture            func(*event.MouseEvent)
-	OnWheel                  func(*event.WheelEvent)
-	OnWheelCapture           func(*event.WheelEvent)
-	OnFocus                  func(*event.FocusEvent)
-	OnFocusCapture           func(*event.FocusEvent)
-	OnBlur                   func(*event.FocusEvent)
-	OnBlurCapture            func(*event.FocusEvent)
-	OnFocusIn                func(*event.FocusEvent)
-	OnFocusInCapture         func(*event.FocusEvent)
-	OnFocusOut               func(*event.FocusEvent)
-	OnFocusOutCapture        func(*event.FocusEvent)
-	OnChange                 func(*event.ChangeEvent)
-	OnChangeCapture          func(*event.ChangeEvent)
-	OnInput                  func(*event.InputEvent)
-	OnInputCapture           func(*event.InputEvent)
-	OnScroll                 func(*event.ScrollEvent)
-	OnScrollCapture          func(*event.ScrollEvent)
-	OnSelectionChange        func(*event.SelectionChangeEvent)
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document for lookup and label association.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from layout and paint.
+	Hidden bool
+	// Disabled disables the element and removes it from focus order.
+	Disabled bool
+	// CursorNavigable enables spatial cursor navigation for this element.
+	CursorNavigable bool
+	// Attributes sets arbitrary string attributes on the element.
+	Attributes map[string]string
+	// OnKeyDown handles key press events during bubble phase.
+	OnKeyDown func(*event.KeyEvent)
+	// OnKeyDownCapture handles key press events during capture phase.
+	OnKeyDownCapture func(*event.KeyEvent)
+	// OnKeyUp handles key release events during bubble phase.
+	OnKeyUp func(*event.KeyEvent)
+	// OnKeyUpCapture handles key release events during capture phase.
+	OnKeyUpCapture func(*event.KeyEvent)
+	// OnKeyPress handles character key events during bubble phase.
+	OnKeyPress func(*event.KeyEvent)
+	// OnKeyPressCapture handles character key events during capture phase.
+	OnKeyPressCapture func(*event.KeyEvent)
+	// OnMouseDown handles mouse button press events during bubble phase.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseDownCapture handles mouse button press events during capture phase.
+	OnMouseDownCapture func(*event.MouseEvent)
+	// OnMouseUp handles mouse button release events during bubble phase.
+	OnMouseUp func(*event.MouseEvent)
+	// OnMouseUpCapture handles mouse button release events during capture phase.
+	OnMouseUpCapture func(*event.MouseEvent)
+	// OnMouseMove handles pointer movement events during bubble phase.
+	OnMouseMove func(*event.MouseEvent)
+	// OnMouseMoveCapture handles pointer movement events during capture phase.
+	OnMouseMoveCapture func(*event.MouseEvent)
+	// OnClick handles click events during bubble phase.
+	OnClick func(*event.MouseEvent)
+	// OnClickCapture handles click events during capture phase.
+	OnClickCapture func(*event.MouseEvent)
+	// OnDrag handles pointer drag events during bubble phase.
+	OnDrag func(*event.MouseEvent)
+	// OnDragCapture handles pointer drag events during capture phase.
+	OnDragCapture func(*event.MouseEvent)
+	// OnWheel handles mouse wheel events during bubble phase.
+	OnWheel func(*event.WheelEvent)
+	// OnWheelCapture handles mouse wheel events during capture phase.
+	OnWheelCapture func(*event.WheelEvent)
+	// OnFocus handles focus events (does not bubble).
+	OnFocus func(*event.FocusEvent)
+	// OnFocusCapture handles focus events during capture phase.
+	OnFocusCapture func(*event.FocusEvent)
+	// OnBlur handles blur events (does not bubble).
+	OnBlur func(*event.FocusEvent)
+	// OnBlurCapture handles blur events during capture phase.
+	OnBlurCapture func(*event.FocusEvent)
+	// OnFocusIn handles bubbling focus-in events.
+	OnFocusIn func(*event.FocusEvent)
+	// OnFocusInCapture handles focus-in events during capture phase.
+	OnFocusInCapture func(*event.FocusEvent)
+	// OnFocusOut handles bubbling focus-out events.
+	OnFocusOut func(*event.FocusEvent)
+	// OnFocusOutCapture handles focus-out events during capture phase.
+	OnFocusOutCapture func(*event.FocusEvent)
+	// OnChange handles change events during bubble phase.
+	OnChange func(*event.ChangeEvent)
+	// OnChangeCapture handles change events during capture phase.
+	OnChangeCapture func(*event.ChangeEvent)
+	// OnInput handles input events during bubble phase.
+	OnInput func(*event.InputEvent)
+	// OnInputCapture handles input events during capture phase.
+	OnInputCapture func(*event.InputEvent)
+	// OnScroll handles scroll events during bubble phase.
+	OnScroll func(*event.ScrollEvent)
+	// OnScrollCapture handles scroll events during capture phase.
+	OnScrollCapture func(*event.ScrollEvent)
+	// OnSelectionChange handles text selection change events during bubble phase.
+	OnSelectionChange func(*event.SelectionChangeEvent)
+	// OnSelectionChangeCapture handles text selection change events during capture phase.
 	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
-	OnPaste                  func(*event.ClipboardEvent)
-	OnPasteCapture           func(*event.ClipboardEvent)
-	OnCopy                   func(*event.ClipboardEvent)
-	OnCopyCapture            func(*event.ClipboardEvent)
-	OnCut                    func(*event.ClipboardEvent)
-	OnCutCapture             func(*event.ClipboardEvent)
-	OnMouseEnter             func(*event.MouseEvent)
-	OnMouseLeave             func(*event.MouseEvent)
-	OnMouseOver              func(*event.MouseEvent)
-	OnMouseOverCapture       func(*event.MouseEvent)
-	OnMouseOut               func(*event.MouseEvent)
-	OnMouseOutCapture        func(*event.MouseEvent)
-	Ref                      kitex.RefSetter
-	OnSubmit                 func(map[string]any)
+	// OnPaste handles paste events during bubble phase.
+	OnPaste func(*event.ClipboardEvent)
+	// OnPasteCapture handles paste events during capture phase.
+	OnPasteCapture func(*event.ClipboardEvent)
+	// OnCopy handles copy events during bubble phase.
+	OnCopy func(*event.ClipboardEvent)
+	// OnCopyCapture handles copy events during capture phase.
+	OnCopyCapture func(*event.ClipboardEvent)
+	// OnCut handles cut events during bubble phase.
+	OnCut func(*event.ClipboardEvent)
+	// OnCutCapture handles cut events during capture phase.
+	OnCutCapture func(*event.ClipboardEvent)
+	// OnMouseEnter handles pointer enter events (does not bubble).
+	OnMouseEnter func(*event.MouseEvent)
+	// OnMouseLeave handles pointer leave events (does not bubble).
+	OnMouseLeave func(*event.MouseEvent)
+	// OnMouseOver handles bubbling pointer-over events.
+	OnMouseOver func(*event.MouseEvent)
+	// OnMouseOverCapture handles pointer-over events during capture phase.
+	OnMouseOverCapture func(*event.MouseEvent)
+	// OnMouseOut handles bubbling pointer-out events.
+	OnMouseOut func(*event.MouseEvent)
+	// OnMouseOutCapture handles pointer-out events during capture phase.
+	OnMouseOutCapture func(*event.MouseEvent)
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// OnSubmit Runs on form submission with the map of named control values.
+	OnSubmit func(map[string]any)
 }
 
 func (p FormProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1655,6 +2421,7 @@ func (p FormProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1705,6 +2472,7 @@ func (p FormProps) elementProps() ElementProps {
 	}
 }
 
+// HostRef returns the ref setter for the host element.
 func (p FormProps) HostRef() kitex.RefSetter {
 	return p.Ref
 }

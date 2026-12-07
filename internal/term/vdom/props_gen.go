@@ -10,9 +10,8 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-// LabelProps specifies attributes for Label elements.
-type LabelProps struct {
-	Attributes               map[string]string
+// ElementProps defines the shared host properties for VDOM elements.
+type ElementProps struct {
 	Key                      string
 	ID                       string
 	Class                    string
@@ -20,6 +19,65 @@ type LabelProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
+	OnKeyDown                func(*event.KeyEvent)
+	OnKeyDownCapture         func(*event.KeyEvent)
+	OnKeyUp                  func(*event.KeyEvent)
+	OnKeyUpCapture           func(*event.KeyEvent)
+	OnKeyPress               func(*event.KeyEvent)
+	OnKeyPressCapture        func(*event.KeyEvent)
+	OnMouseDown              func(*event.MouseEvent)
+	OnMouseDownCapture       func(*event.MouseEvent)
+	OnMouseUp                func(*event.MouseEvent)
+	OnMouseUpCapture         func(*event.MouseEvent)
+	OnMouseMove              func(*event.MouseEvent)
+	OnMouseMoveCapture       func(*event.MouseEvent)
+	OnClick                  func(*event.MouseEvent)
+	OnClickCapture           func(*event.MouseEvent)
+	OnDrag                   func(*event.MouseEvent)
+	OnDragCapture            func(*event.MouseEvent)
+	OnWheel                  func(*event.WheelEvent)
+	OnWheelCapture           func(*event.WheelEvent)
+	OnFocus                  func(*event.FocusEvent)
+	OnFocusCapture           func(*event.FocusEvent)
+	OnBlur                   func(*event.FocusEvent)
+	OnBlurCapture            func(*event.FocusEvent)
+	OnFocusIn                func(*event.FocusEvent)
+	OnFocusInCapture         func(*event.FocusEvent)
+	OnFocusOut               func(*event.FocusEvent)
+	OnFocusOutCapture        func(*event.FocusEvent)
+	OnChange                 func(*event.ChangeEvent)
+	OnChangeCapture          func(*event.ChangeEvent)
+	OnInput                  func(*event.InputEvent)
+	OnInputCapture           func(*event.InputEvent)
+	OnScroll                 func(*event.ScrollEvent)
+	OnScrollCapture          func(*event.ScrollEvent)
+	OnSelectionChange        func(*event.SelectionChangeEvent)
+	OnSelectionChangeCapture func(*event.SelectionChangeEvent)
+	OnPaste                  func(*event.ClipboardEvent)
+	OnPasteCapture           func(*event.ClipboardEvent)
+	OnCopy                   func(*event.ClipboardEvent)
+	OnCopyCapture            func(*event.ClipboardEvent)
+	OnCut                    func(*event.ClipboardEvent)
+	OnCutCapture             func(*event.ClipboardEvent)
+	OnMouseEnter             func(*event.MouseEvent)
+	OnMouseLeave             func(*event.MouseEvent)
+	OnMouseOver              func(*event.MouseEvent)
+	OnMouseOverCapture       func(*event.MouseEvent)
+	OnMouseOut               func(*event.MouseEvent)
+	OnMouseOutCapture        func(*event.MouseEvent)
+	Ref                      kitex.RefSetter
+}
+
+type LabelProps struct {
+	Key                      string
+	ID                       string
+	Class                    string
+	Style                    style.Style
+	Hidden                   bool
+	Disabled                 bool
+	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -72,7 +130,6 @@ type LabelProps struct {
 
 func (p LabelProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -80,6 +137,7 @@ func (p LabelProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -130,9 +188,7 @@ func (p LabelProps) elementProps() ElementProps {
 	}
 }
 
-// ButtonProps specifies attributes for Button elements.
 type ButtonProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -140,6 +196,7 @@ type ButtonProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -194,7 +251,6 @@ type ButtonProps struct {
 
 func (p ButtonProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -202,6 +258,7 @@ func (p ButtonProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -252,9 +309,7 @@ func (p ButtonProps) elementProps() ElementProps {
 	}
 }
 
-// CheckboxProps specifies attributes for Checkbox elements.
 type CheckboxProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -262,6 +317,7 @@ type CheckboxProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -318,7 +374,6 @@ type CheckboxProps struct {
 
 func (p CheckboxProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -326,6 +381,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -376,9 +432,7 @@ func (p CheckboxProps) elementProps() ElementProps {
 	}
 }
 
-// RadioGroupProps specifies attributes for RadioGroup elements.
 type RadioGroupProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -386,6 +440,7 @@ type RadioGroupProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -439,7 +494,6 @@ type RadioGroupProps struct {
 
 func (p RadioGroupProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -447,6 +501,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -497,9 +552,7 @@ func (p RadioGroupProps) elementProps() ElementProps {
 	}
 }
 
-// RadioProps specifies attributes for Radio elements.
 type RadioProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -507,6 +560,7 @@ type RadioProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -562,7 +616,6 @@ type RadioProps struct {
 
 func (p RadioProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -570,6 +623,7 @@ func (p RadioProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -620,9 +674,7 @@ func (p RadioProps) elementProps() ElementProps {
 	}
 }
 
-// SelectProps specifies attributes for Select elements.
 type SelectProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -630,6 +682,7 @@ type SelectProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -684,7 +737,6 @@ type SelectProps struct {
 
 func (p SelectProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -692,6 +744,7 @@ func (p SelectProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -742,9 +795,7 @@ func (p SelectProps) elementProps() ElementProps {
 	}
 }
 
-// OptionProps specifies attributes for Option elements.
 type OptionProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -752,6 +803,7 @@ type OptionProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -805,7 +857,6 @@ type OptionProps struct {
 
 func (p OptionProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -813,6 +864,7 @@ func (p OptionProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -863,9 +915,7 @@ func (p OptionProps) elementProps() ElementProps {
 	}
 }
 
-// InputProps specifies attributes for Input elements.
 type InputProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -873,6 +923,7 @@ type InputProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -931,7 +982,6 @@ type InputProps struct {
 
 func (p InputProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -939,6 +989,7 @@ func (p InputProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -989,9 +1040,7 @@ func (p InputProps) elementProps() ElementProps {
 	}
 }
 
-// TextAreaProps specifies attributes for TextArea elements.
 type TextAreaProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -999,6 +1048,7 @@ type TextAreaProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -1055,7 +1105,6 @@ type TextAreaProps struct {
 
 func (p TextAreaProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1063,6 +1112,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1113,9 +1163,7 @@ func (p TextAreaProps) elementProps() ElementProps {
 	}
 }
 
-// TDProps specifies attributes for TD elements.
 type TDProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -1123,6 +1171,7 @@ type TDProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -1176,7 +1225,6 @@ type TDProps struct {
 
 func (p TDProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1184,6 +1232,7 @@ func (p TDProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1234,9 +1283,7 @@ func (p TDProps) elementProps() ElementProps {
 	}
 }
 
-// OverlayProps specifies attributes for Overlay elements.
 type OverlayProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -1244,6 +1291,7 @@ type OverlayProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -1299,7 +1347,6 @@ type OverlayProps struct {
 
 func (p OverlayProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1307,6 +1354,7 @@ func (p OverlayProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1357,9 +1405,7 @@ func (p OverlayProps) elementProps() ElementProps {
 	}
 }
 
-// DialogProps specifies attributes for Dialog elements.
 type DialogProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -1367,6 +1413,7 @@ type DialogProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -1419,7 +1466,6 @@ type DialogProps struct {
 
 func (p DialogProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1427,6 +1473,7 @@ func (p DialogProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
@@ -1477,9 +1524,7 @@ func (p DialogProps) elementProps() ElementProps {
 	}
 }
 
-// FormProps specifies attributes for Form elements.
 type FormProps struct {
-	Attributes               map[string]string
 	Key                      string
 	ID                       string
 	Class                    string
@@ -1487,6 +1532,7 @@ type FormProps struct {
 	Hidden                   bool
 	Disabled                 bool
 	CursorNavigable          bool
+	Attributes               map[string]string
 	OnKeyDown                func(*event.KeyEvent)
 	OnKeyDownCapture         func(*event.KeyEvent)
 	OnKeyUp                  func(*event.KeyEvent)
@@ -1539,7 +1585,6 @@ type FormProps struct {
 
 func (p FormProps) elementProps() ElementProps {
 	return ElementProps{
-		Attributes:               p.Attributes,
 		Key:                      p.Key,
 		ID:                       p.ID,
 		Class:                    p.Class,
@@ -1547,6 +1592,7 @@ func (p FormProps) elementProps() ElementProps {
 		Hidden:                   p.Hidden,
 		Disabled:                 p.Disabled,
 		CursorNavigable:          p.CursorNavigable,
+		Attributes:               p.Attributes,
 		OnKeyDown:                p.OnKeyDown,
 		OnKeyDownCapture:         p.OnKeyDownCapture,
 		OnKeyUp:                  p.OnKeyUp,
