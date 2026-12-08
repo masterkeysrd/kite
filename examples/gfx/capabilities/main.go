@@ -2245,8 +2245,9 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 	s = applyGlassBackdropStyles(s, surfaceGlass, panelQ, darkPanelQ)
 	lightPanelBorder := style.BorderRounded(1, demoutil.LightGlassBorder, 10)
 	darkPanelBorder := style.BorderRounded(1, demoutil.DarkGlassBorder, 10)
-	if runtime.GOOS == "darwin" {
-		// On macOS, NSGlassEffectView provides the rounded silhouette and specular rim.
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		// On macOS (NSGlassEffectView) and Windows 11 (DWM DWMWCP_ROUND), the OS
+		// compositor provides the rounded silhouette and window border.
 		lightPanelBorder = style.BorderRounded(0, style.Transparent, 0)
 		darkPanelBorder = style.BorderRounded(0, style.Transparent, 0)
 	}

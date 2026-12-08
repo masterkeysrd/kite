@@ -48,7 +48,11 @@ var (
 			Media(style.Q().Dark().Backdrop(), style.S().
 				Background(TranslucentDarkSidebarBg).
 				Border(style.Border{Widths: style.Edges{Right: 1}, Color: style.RGBA(255, 255, 255, 30)}).
-				Color(DarkText))
+				Color(DarkText)).
+			Media(style.Q().Backdrop(style.BackdropSidebar), style.S().
+				Background(style.Transparent)).
+			Media(style.Q().Dark().Backdrop(style.BackdropSidebar), style.S().
+				Background(style.Transparent))
 
 	sideEyebrowStyle = style.S().
 				FontSize(11).
