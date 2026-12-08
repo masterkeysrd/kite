@@ -6,25 +6,23 @@ import (
 )
 
 func TestGridStyle_MergeAndResolve(t *testing.T) {
-	s1 := Style{
-		display:             Some(DisplayGrid),
-		gridTemplateColumns: Some(Repeat(2, Fr(1))),
-		gridColumnGap:       Some(2),
-	}
-	s2 := Style{
-		gridRowGap:          Some(1),
-		gridTemplateColumns: Some([]GridTrackSize{Cells(10), Auto}),
-	}
+	s1 := S().
+		Display(DisplayGrid).
+		GridTemplateColumns(Repeat(2, Fr(1))...).
+		GridColumnGap(2)
+	s2 := S().
+		GridRowGap(1).
+		GridTemplateColumns(Cells(10), Auto)
 
 	merged := s1.Merge(s2)
 
-	if merged.display.Value() != DisplayGrid {
+	if merged.DisplayOpt().Value() != DisplayGrid {
 		t.Errorf("Expected DisplayGrid")
 	}
-	if merged.gridRowGap.Value() != 1 {
+	if merged.GridRowGapOpt().Value() != 1 {
 		t.Errorf("Expected GridRowGap 1")
 	}
-	if merged.gridColumnGap.Value() != 2 {
+	if merged.GridColumnGapOpt().Value() != 2 {
 		t.Errorf("Expected GridColumnGap 2")
 	}
 

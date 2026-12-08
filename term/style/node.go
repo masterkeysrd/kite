@@ -45,11 +45,13 @@ func DefaultStyle() Computed {
 		Opacity:        1,                 // opaque by default
 		MixBlendMode:   BlendNormal,       // standard source-over compositing
 		BackdropFilter: nil,               // no backdrop filter
+		Transform:      TransformNone,     // identity paint-time transform
+		Animation:      nil,               // no declarative animation
 		Bold:           false,
-		Italic:        false,
-		Underline:     false,
-		Strikethrough: false,
-		Reverse:       false,
+		Italic:         false,
+		Underline:      false,
+		Strikethrough:  false,
+		Reverse:        false,
 
 		// Text -----------------------------------------------------------------
 		TextAlign:    TextAlignLeft,      // left-align text

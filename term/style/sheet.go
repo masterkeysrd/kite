@@ -74,34 +74,36 @@ func (s *Sheet) Len() int { return len(s.entries) }
 // contains a value that is structurally invalid (e.g. a negative cell
 // width, an out-of-range enum). The zero Style is always valid.
 func validateStyle(s Style) error {
-	// Dimension fields: if set, the kind must be one of the known tags.
-	for _, pair := range []struct {
-		name string
-		d    Optional[Dimension]
-	}{
-		{"Width", s.width},
-		{"Height", s.height},
-		{"MinWidth", s.minWidth},
-		{"MaxWidth", s.maxWidth},
-		{"MinHeight", s.minHeight},
-		{"MaxHeight", s.maxHeight},
-	} {
-		if pair.d.IsSet() {
-			if err := validateDimension(pair.name, pair.d.Value()); err != nil {
+	if s.box.set != 0 {
+		// Dimension fields: if set, the kind must be one of the known tags.
+		for _, pair := range []struct {
+			name string
+			d    Optional[Dimension]
+		}{
+			{"Width", s.WidthOpt()},
+			{"Height", s.HeightOpt()},
+			{"MinWidth", s.MinWidthOpt()},
+			{"MaxWidth", s.MaxWidthOpt()},
+			{"MinHeight", s.MinHeightOpt()},
+			{"MaxHeight", s.MaxHeightOpt()},
+		} {
+			if pair.d.IsSet() {
+				if err := validateDimension(pair.name, pair.d.Value()); err != nil {
+					return err
+				}
+			}
+		}
+
+		// EdgeValues[int]: negative cell widths are not meaningful.
+		if s.box.set&boxPadding != 0 {
+			if err := validateEdgeInt("Padding", s.box.padding); err != nil {
 				return err
 			}
 		}
-	}
-
-	// EdgeValues[int]: negative cell widths are not meaningful.
-	if s.padding.IsSet() {
-		if err := validateEdgeInt("Padding", s.padding.Value()); err != nil {
-			return err
-		}
-	}
-	if s.margin.IsSet() {
-		if err := validateEdgeInt("Margin", s.margin.Value()); err != nil {
-			return err
+		if s.box.set&boxMargin != 0 {
+			if err := validateEdgeInt("Margin", s.box.margin); err != nil {
+				return err
+			}
 		}
 	}
 

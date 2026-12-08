@@ -34,7 +34,7 @@ func ExampleStyle_Hover() {
 func ExampleStyle_Media() {
 	panel := style.S().
 		Padding(1).
-		Media(style.Query().MinWidth(80), style.S().Padding(3))
+		Media(style.Q().MinWidth(80), style.S().Padding(3))
 
 	for _, width := range []int{40, 100} {
 		viewport := geom.Size{Width: float32(width), Height: 24}

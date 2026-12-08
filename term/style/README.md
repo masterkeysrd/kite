@@ -76,17 +76,18 @@ var CardStyle = style.S().
     Width(style.Cells(30)).
     Background(color.RGBA{B: 255, A: 255}). // Blue background on small screen
     // Merge overrides when the viewport width is >= 80 cells
-    Media(style.Query().MinWidth(80), style.S().
+    Media(style.Q().MinWidth(80), style.S().
         Width(style.Cells(60)).
         Background(color.RGBA{G: 255, A: 255}), // Green background on wide screen
     )
 ```
 
-Predefined query constraints:
-- **`MinWidth(w int)`**: Match when viewport width is $\ge w$ cells.
-- **`MaxWidth(w int)`**: Match when viewport width is $\le w$ cells.
-- **`MinHeight(h int)`**: Match when viewport height is $\ge h$ cells.
-- **`MaxHeight(h int)`**: Match when viewport height is $\le h$ cells.
+Predefined query constraints & combinators on `style.Q()`:
+- **`MinWidth(w int)`** / **`MaxWidth(w int)`** / **`MinHeight(h int)`** / **`MaxHeight(h int)`**: Viewport cell thresholds.
+- **`Dark()`** / **`Light()`** / **`ColorScheme(s)`**: Host `prefers-color-scheme` matching.
+- **`Portrait()`** / **`Landscape()`**: Viewport orientation matching.
+- **`And(other)`** / **`Or(other...)`** / **`Not()`**: Boolean query composition (use zero-arg `.Or()` to start a new OR branch inline).
+- **`Style.Media(q, ruleStyle)`** / **`Style.MediaFunc(q, func(Style) Style)`**: Attach conditional style rules.
 
 ### Performance & Cache Invalidation
 - **0% Overhead Static Matching**: Media queries avoid arbitrary functions or heap allocations during normal render loops.

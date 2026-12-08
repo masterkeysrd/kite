@@ -40,9 +40,9 @@ type Computed struct {
 	MaxWidth  Dimension       `json:"maxWidth"`
 	MinHeight Dimension       `json:"minHeight"`
 	MaxHeight Dimension       `json:"maxHeight"`
-	Padding EdgeValues[int] `json:"padding"`
-	Margin  EdgeValues[int] `json:"margin"`
-	Border  Border          `json:"border"`
+	Padding   EdgeValues[int] `json:"padding"`
+	Margin    EdgeValues[int] `json:"margin"`
+	Border    Border          `json:"border"`
 
 	// --- Color / visual -------------------------------------------------------
 
@@ -56,9 +56,11 @@ type Computed struct {
 	SelectionForeground color.Color `json:"selectionForeground"`
 	SelectionBackground color.Color `json:"selectionBackground"`
 
-	// --- Compositing ----------------------------------------------------------
+	// --- Compositing & Motion -------------------------------------------------
 
 	BackdropFilter *BackdropFilter `json:"backdropFilter"`
+	Transform      Transform       `json:"transform"`
+	Animation      *Animation      `json:"animation,omitempty"`
 
 	// --- Scrollbar & Cursor ---------------------------------------------------
 
@@ -154,6 +156,8 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Opacity != other.Opacity ||
 		c.MixBlendMode != other.MixBlendMode ||
 		!equalBackdropFilterPtr(c.BackdropFilter, other.BackdropFilter) ||
+		c.Transform != other.Transform ||
+		c.Animation != other.Animation ||
 		c.SelectionForeground != other.SelectionForeground ||
 		c.SelectionBackground != other.SelectionBackground ||
 		c.Scrollbar.TrackGlyph != other.Scrollbar.TrackGlyph ||

@@ -7,13 +7,12 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
 )
 
 // Style is a sparse set of visual and layout properties for a kitex element.
-// Every field is [Optional] so that callers can compose styles without
-// overwriting fields they did not intend to change.
+// Every property tracks explicit presence separately from its zero value so that
+// callers can compose styles without overwriting fields they did not intend to
+// change.
 //
 // Construct via [S] and fluent builders:
 //
@@ -24,279 +23,47 @@ import (
 //
 // Combine two styles with [Style.Merge] or [Style.When].
 type Style struct {
-	mediaRules     []MediaRule
-	hasMediaRules  bool
-	pseudoRules    []PseudoRule
-	hasPseudoRules bool
-	// --- Flex / display -------------------------------------------------------
-
-	// Display controls how the element participates in its parent's layout.
-	display Optional[Display]
-	// ListStyleType defines the appearance of a list item marker.
-	listStyleType Optional[ListStyleType]
-	// FlexDirection sets the main axis of a flex container.
-	flexDirection Optional[FlexDirection]
-	// FlexWrap controls whether items wrap onto new lines.
-	flexWrap Optional[FlexWrap]
-	// JustifyContent sets main-axis alignment inside a flex container.
-	justifyContent Optional[Justify]
-	// AlignItems sets cross-axis alignment for all children.
-	alignItems Optional[Align]
-	// AlignContent sets cross-axis alignment for multiple flex lines.
-	alignContent Optional[Align]
-	// AlignSelf overrides the parent's AlignItems for this element.
-	alignSelf Optional[Align]
-	// Gap sets the row and column gaps between flex children.
-	gap Optional[GapValue]
-	// Flex sets the grow, shrink, and basis for a flex item.
-	flex Optional[FlexItemValue]
-	// Order sets the order of a flex item.
-	order Optional[int]
-
-	// --- Grid -----------------------------------------------------------------
-
-	// GridTemplateColumns defines the line names and track sizing functions of the grid columns.
-	gridTemplateColumns Optional[[]GridTrackSize]
-	// GridTemplateRows defines the line names and track sizing functions of the grid rows.
-	gridTemplateRows Optional[[]GridTrackSize]
-	// GridColumnGap specifies the size of the grid lines between columns.
-	gridColumnGap Optional[int]
-	// GridRowGap specifies the size of the grid lines between rows.
-	gridRowGap Optional[int]
-	// GridColumn specifies a grid item's size and location within the grid column.
-	gridColumn Optional[GridPlacement]
-	// GridRow specifies a grid item's size and location within the grid row.
-	gridRow Optional[GridPlacement]
-
-	// --- Box model ------------------------------------------------------------
-
-	// Width sets the preferred width of the element.
-	width Optional[Dimension]
-	// Height sets the preferred height of the element.
-	height Optional[Dimension]
-	// MinWidth sets the minimum width of the element.
-	minWidth Optional[Dimension]
-	// MaxWidth sets the maximum width of the element.
-	maxWidth Optional[Dimension]
-	// MinHeight sets the minimum height of the element.
-	minHeight Optional[Dimension]
-	// MaxHeight sets the maximum height of the element.
-	maxHeight Optional[Dimension]
-	// Padding is the inner spacing between the element's content and its border.
-	padding Optional[EdgeValues[int]]
-	// Margin is the outer spacing between the element's border and its siblings.
-	margin Optional[EdgeValues[int]]
-	// Border sets the element's border.
-	border Optional[Border]
-	// BorderCollapse controls whether table and cell borders are separated or collapsed.
-	borderCollapse Optional[BorderCollapseMode]
-
-	// --- Color / visual -------------------------------------------------------
-
-	// Foreground sets the text (foreground) color.
-	foreground Optional[color.Color]
-	// Background sets the cell background color.
-	background Optional[color.Color]
-	// Bold enables bold text rendering.
-	bold Optional[bool]
-	// Italic enables italic text rendering.
-	italic Optional[bool]
-	// Underline enables underlined text.
-	underline Optional[bool]
-	// Strikethrough enables strikethrough text.
-	strikethrough Optional[bool]
-	// Reverse swaps foreground and background colors.
-	reverse Optional[bool]
-	// Opacity sets the painting alpha multiplier in [0, 1] (default 1.0).
-	opacity Optional[float32]
-	// MixBlendMode selects how the element composites against its backdrop.
-	mixBlendMode Optional[MixBlendMode]
-	// BackdropFilter applies color-space filters to the backdrop behind the element.
-	backdropFilter Optional[BackdropFilter]
-
-	// --- Text -----------------------------------------------------------------
-
-	// TextAlign controls horizontal text alignment within the element.
-	textAlign Optional[TextAlign]
-	// TextWrap controls how text is wrapped at the element's width.
-	textWrap Optional[TextWrap]
-	// TextOverflow controls how non-wrapping text is handled when it overflows.
-	textOverflow Optional[TextOverflow]
-	// WhiteSpace controls whitespace preservation and whether wrapping is allowed.
-	whiteSpace Optional[WhiteSpace]
-	// WordBreak controls whether breaks may occur between grapheme clusters.
-	wordBreak Optional[WordBreak]
-	// OverflowWrap controls emergency breaking inside unbreakable runs.
-	overflowWrap Optional[OverflowWrap]
-
-	// --- Overflow / scroll ----------------------------------------------------
-
-	// OverflowX controls how content that overflows on the horizontal axis is handled.
-	// Defaults to OverflowVisible.
-	overflowX Optional[Overflow]
-	// OverflowY controls how content that overflows on the vertical axis is handled.
-	// Defaults to OverflowVisible.
-	overflowY Optional[Overflow]
-	// Scrollbar defines the visual appearance of scrollbars.
-	scrollbar Optional[Scrollbar]
-
-	// --- Cursor ---------------------------------------------------------------
-
-	// Cursor defines the terminal hardware cursor properties when this element is focused.
-	cursor Optional[Cursor]
+	mediaRules  []MediaRule
+	pseudoRules []PseudoRule
+	border      *Border
+	grid        *gridStyle
+	effects     *effectsStyle
+	scrollbar   *Scrollbar
+	cursor      *Cursor
+	visual      visualStyle
+	flex        flexStyle
+	box         boxStyle
 }
 
 // Apply returns a copy of base with every set field in s overlaid on top.
 // It is the bridge between the sparse [Style] author model and the fully-resolved
 // [Computed] type: the resolver calls it once per dirty node after applying
-// inheritance, so all the per-property Optional checks live here rather than
+// inheritance, so all the per-property presence checks live here rather than
 // in the resolver.
 func (s Style) Apply(base Computed) Computed {
-	if s.display.IsSet() {
-		base.Display = s.display.Value()
+	if s.box.set != 0 {
+		s.box.apply(&base)
 	}
-	if s.listStyleType.IsSet() {
-		base.ListStyleType = s.listStyleType.Value()
+	if s.flex.set != 0 {
+		s.flex.apply(&base)
 	}
-	if s.flexDirection.IsSet() {
-		base.FlexDirection = s.flexDirection.Value()
+	if s.visual.set != 0 {
+		s.visual.apply(&base)
 	}
-	if s.flexWrap.IsSet() {
-		base.FlexWrap = s.flexWrap.Value()
+	if s.border != nil {
+		base.Border = *s.border
 	}
-	if s.justifyContent.IsSet() {
-		base.JustifyContent = s.justifyContent.Value()
+	if s.grid != nil {
+		s.grid.apply(&base)
 	}
-	if s.alignItems.IsSet() {
-		base.AlignItems = s.alignItems.Value()
+	if s.effects != nil {
+		s.effects.apply(&base)
 	}
-	if s.alignContent.IsSet() {
-		base.AlignContent = s.alignContent.Value()
+	if s.scrollbar != nil {
+		base.Scrollbar = base.Scrollbar.Merge(*s.scrollbar)
 	}
-	if s.alignSelf.IsSet() {
-		base.AlignSelf = s.alignSelf.Value()
-	}
-	if s.gap.IsSet() {
-		base.Gap = s.gap.Value()
-	}
-	if s.flex.IsSet() {
-		base.Flex = s.flex.Value()
-	}
-	if s.order.IsSet() {
-		base.Order = s.order.Value()
-	}
-	if s.gridTemplateColumns.IsSet() {
-		base.GridTemplateColumns = s.gridTemplateColumns.Value()
-	}
-	if s.gridTemplateRows.IsSet() {
-		base.GridTemplateRows = s.gridTemplateRows.Value()
-	}
-	if s.gridColumnGap.IsSet() {
-		base.GridColumnGap = s.gridColumnGap.Value()
-	}
-	if s.gridRowGap.IsSet() {
-		base.GridRowGap = s.gridRowGap.Value()
-	}
-	if s.gridColumn.IsSet() {
-		base.GridColumn = s.gridColumn.Value()
-	}
-	if s.gridRow.IsSet() {
-		base.GridRow = s.gridRow.Value()
-	}
-	if s.width.IsSet() {
-		base.Width = s.width.Value()
-	}
-	if s.height.IsSet() {
-		base.Height = s.height.Value()
-	}
-	if s.minWidth.IsSet() {
-		base.MinWidth = s.minWidth.Value()
-	}
-	if s.maxWidth.IsSet() {
-		base.MaxWidth = s.maxWidth.Value()
-	}
-	if s.minHeight.IsSet() {
-		base.MinHeight = s.minHeight.Value()
-	}
-	if s.maxHeight.IsSet() {
-		base.MaxHeight = s.maxHeight.Value()
-	}
-	if s.padding.IsSet() {
-		base.Padding = s.padding.Value()
-	}
-	if s.margin.IsSet() {
-		base.Margin = s.margin.Value()
-	}
-	if s.border.IsSet() {
-		base.Border = s.border.Value()
-	}
-	if s.borderCollapse.IsSet() {
-		base.BorderCollapse = s.borderCollapse.Value()
-	}
-	if s.foreground.IsSet() {
-		base.Foreground = s.foreground.Value()
-	}
-	if s.background.IsSet() {
-		base.Background = s.background.Value()
-	}
-	if s.bold.IsSet() {
-		base.Bold = s.bold.Value()
-	}
-	if s.italic.IsSet() {
-		base.Italic = s.italic.Value()
-	}
-	if s.underline.IsSet() {
-		base.Underline = s.underline.Value()
-	}
-	if s.strikethrough.IsSet() {
-		base.Strikethrough = s.strikethrough.Value()
-	}
-	if s.reverse.IsSet() {
-		base.Reverse = s.reverse.Value()
-	}
-	if s.opacity.IsSet() {
-		base.Opacity = s.opacity.Value()
-	}
-	if s.mixBlendMode.IsSet() {
-		base.MixBlendMode = s.mixBlendMode.Value()
-	}
-	if s.backdropFilter.IsSet() {
-		bf := s.backdropFilter.Value()
-		if bf.IsZero() {
-			base.BackdropFilter = nil
-		} else {
-			base.BackdropFilter = &bf
-		}
-	}
-	if s.cursor.IsSet() {
-		base.Cursor = base.Cursor.Merge(s.cursor.Value())
-	}
-	if s.textAlign.IsSet() {
-		base.TextAlign = s.textAlign.Value()
-	}
-	if s.textWrap.IsSet() {
-		base.TextWrap = s.textWrap.Value()
-	}
-	if s.textOverflow.IsSet() {
-		base.TextOverflow = s.textOverflow.Value()
-	}
-	if s.whiteSpace.IsSet() {
-		base.WhiteSpace = s.whiteSpace.Value()
-	}
-	if s.wordBreak.IsSet() {
-		base.WordBreak = s.wordBreak.Value()
-	}
-	if s.overflowWrap.IsSet() {
-		base.OverflowWrap = s.overflowWrap.Value()
-	}
-	if s.overflowX.IsSet() {
-		base.OverflowX = s.overflowX.Value()
-	}
-	if s.overflowY.IsSet() {
-		base.OverflowY = s.overflowY.Value()
-	}
-	if s.scrollbar.IsSet() {
-		base.Scrollbar = base.Scrollbar.Merge(s.scrollbar.Value())
+	if s.cursor != nil {
+		base.Cursor = base.Cursor.Merge(*s.cursor)
 	}
 	return base
 }
@@ -309,77 +76,52 @@ func (s Style) Apply(base Computed) Computed {
 //
 //	final := theme.Merge(widgetDefault).Merge(userProvided)
 func (s Style) Merge(override Style) Style {
-	var mediaRules []MediaRule
-	if len(s.mediaRules) > 0 || len(override.mediaRules) > 0 {
-		mediaRules = make([]MediaRule, 0, len(s.mediaRules)+len(override.mediaRules))
-		mediaRules = append(mediaRules, s.mediaRules...)
-		mediaRules = append(mediaRules, override.mediaRules...)
+	res := s
+	if override.box.set != 0 {
+		res.box.merge(override.box)
 	}
-	var pseudoRules []PseudoRule
-	if len(s.pseudoRules) > 0 || len(override.pseudoRules) > 0 {
-		pseudoRules = make([]PseudoRule, 0, len(s.pseudoRules)+len(override.pseudoRules))
-		pseudoRules = append(pseudoRules, s.pseudoRules...)
-		pseudoRules = append(pseudoRules, override.pseudoRules...)
+	if override.flex.set != 0 {
+		res.flex.merge(override.flex)
 	}
-	return Style{
-		display:        s.display.Merge(override.display),
-		listStyleType:  s.listStyleType.Merge(override.listStyleType),
-		flexDirection:  s.flexDirection.Merge(override.flexDirection),
-		flexWrap:       s.flexWrap.Merge(override.flexWrap),
-		justifyContent: s.justifyContent.Merge(override.justifyContent),
-		alignItems:     s.alignItems.Merge(override.alignItems),
-		alignContent:   s.alignContent.Merge(override.alignContent),
-		alignSelf:      s.alignSelf.Merge(override.alignSelf),
-		gap:            s.gap.Merge(override.gap),
-		flex:           s.flex.Merge(override.flex),
-		order:          s.order.Merge(override.order),
-
-		gridTemplateColumns: s.gridTemplateColumns.Merge(override.gridTemplateColumns),
-		gridTemplateRows:    s.gridTemplateRows.Merge(override.gridTemplateRows),
-		gridColumnGap:       s.gridColumnGap.Merge(override.gridColumnGap),
-		gridRowGap:          s.gridRowGap.Merge(override.gridRowGap),
-		gridColumn:          s.gridColumn.Merge(override.gridColumn),
-		gridRow:             s.gridRow.Merge(override.gridRow),
-
-		width:     s.width.Merge(override.width),
-		height:    s.height.Merge(override.height),
-		minWidth:  s.minWidth.Merge(override.minWidth),
-		maxWidth:  s.maxWidth.Merge(override.maxWidth),
-		minHeight: s.minHeight.Merge(override.minHeight),
-		maxHeight: s.maxHeight.Merge(override.maxHeight),
-		padding:   s.padding.Merge(override.padding),
-		margin:         s.margin.Merge(override.margin),
-		border:         s.border.Merge(override.border),
-		borderCollapse: s.borderCollapse.Merge(override.borderCollapse),
-
-		foreground:    s.foreground.Merge(override.foreground),
-		background:    s.background.Merge(override.background),
-		bold:          s.bold.Merge(override.bold),
-		italic:        s.italic.Merge(override.italic),
-		underline:     s.underline.Merge(override.underline),
-		strikethrough: s.strikethrough.Merge(override.strikethrough),
-		reverse:        s.reverse.Merge(override.reverse),
-		opacity:        s.opacity.Merge(override.opacity),
-		mixBlendMode:   s.mixBlendMode.Merge(override.mixBlendMode),
-		backdropFilter: s.backdropFilter.Merge(override.backdropFilter),
-
-		textAlign:    s.textAlign.Merge(override.textAlign),
-		textWrap:     s.textWrap.Merge(override.textWrap),
-		textOverflow: s.textOverflow.Merge(override.textOverflow),
-		whiteSpace:   s.whiteSpace.Merge(override.whiteSpace),
-		wordBreak:    s.wordBreak.Merge(override.wordBreak),
-		overflowWrap: s.overflowWrap.Merge(override.overflowWrap),
-
-		overflowX: s.overflowX.Merge(override.overflowX),
-		overflowY: s.overflowY.Merge(override.overflowY),
-		scrollbar: mergeOptionalScrollbar(s.scrollbar, override.scrollbar),
-		cursor:    mergeOptionalCursor(s.cursor, override.cursor),
-
-		mediaRules:     mediaRules,
-		hasMediaRules:  s.hasMediaRules || override.hasMediaRules,
-		pseudoRules:    pseudoRules,
-		hasPseudoRules: s.hasPseudoRules || override.hasPseudoRules,
+	if override.visual.set != 0 {
+		res.visual.merge(override.visual)
 	}
+	if override.border != nil {
+		res.border = override.border
+	}
+	if override.grid != nil {
+		res.grid = mergeGrid(res.grid, override.grid)
+	}
+	if override.effects != nil {
+		res.effects = mergeEffects(res.effects, override.effects)
+	}
+	if override.scrollbar != nil {
+		res.scrollbar = mergeScrollbarPtr(res.scrollbar, override.scrollbar)
+	}
+	if override.cursor != nil {
+		res.cursor = mergeCursorPtr(res.cursor, override.cursor)
+	}
+	if len(override.mediaRules) > 0 {
+		if len(res.mediaRules) == 0 {
+			res.mediaRules = override.mediaRules
+		} else {
+			mediaRules := make([]MediaRule, 0, len(res.mediaRules)+len(override.mediaRules))
+			mediaRules = append(mediaRules, res.mediaRules...)
+			mediaRules = append(mediaRules, override.mediaRules...)
+			res.mediaRules = mediaRules
+		}
+	}
+	if len(override.pseudoRules) > 0 {
+		if len(res.pseudoRules) == 0 {
+			res.pseudoRules = override.pseudoRules
+		} else {
+			pseudoRules := make([]PseudoRule, 0, len(res.pseudoRules)+len(override.pseudoRules))
+			pseudoRules = append(pseudoRules, res.pseudoRules...)
+			pseudoRules = append(pseudoRules, override.pseudoRules...)
+			res.pseudoRules = pseudoRules
+		}
+	}
+	return res
 }
 
 // When returns s.Merge(other) when cond is true, or s unchanged when false.
@@ -393,95 +135,95 @@ func (s Style) When(cond bool, other Style) Style {
 // WithoutRules returns a copy of s with pseudo-state and media rules removed.
 func (s Style) WithoutRules() Style {
 	s.pseudoRules = nil
-	s.hasPseudoRules = false
 	s.mediaRules = nil
-	s.hasMediaRules = false
 	return s
-}
-
-func mergeOptionalCursor(base, override Optional[Cursor]) Optional[Cursor] {
-	if !override.IsSet() {
-		return base
-	}
-	if !base.IsSet() {
-		return override
-	}
-	return Some(base.Value().Merge(override.Value()))
-}
-
-func mergeOptionalScrollbar(base, override Optional[Scrollbar]) Optional[Scrollbar] {
-	if !override.IsSet() {
-		return base
-	}
-	if !base.IsSet() {
-		return override
-	}
-	return Some(base.Value().Merge(override.Value()))
 }
 
 // Overflow sets both OverflowX and OverflowY to v and returns the modified style.
 func (s Style) Overflow(v Overflow) Style {
-	s.overflowX = Some(v)
-	s.overflowY = Some(v)
+	s.box.overflowX = v
+	s.box.overflowY = v
+	s.box.set |= boxOverflowX | boxOverflowY
 	return s
 }
 
 // ScrollbarX enables or disables the horizontal scrollbar.
 func (s Style) ScrollbarX(v bool) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && s.scrollbar.X == Some(v) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.X = Some(v)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarY enables or disables the vertical scrollbar.
 func (s Style) ScrollbarY(v bool) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && s.scrollbar.Y == Some(v) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.Y = Some(v)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarThumb sets the glyph and color for the scrollbar thumb.
 func (s Style) ScrollbarThumb(glyph rune, c color.Color) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && s.scrollbar.ThumbGlyph == Some(glyph) && equalOptionalColor(s.scrollbar.ThumbColor, Some(c)) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.ThumbGlyph = Some(glyph)
 	sb.ThumbColor = Some(c)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarTrack sets the glyph and color for the scrollbar track.
 func (s Style) ScrollbarTrack(glyph rune, c color.Color) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && s.scrollbar.TrackGlyph == Some(glyph) && equalOptionalColor(s.scrollbar.TrackColor, Some(c)) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.TrackGlyph = Some(glyph)
 	sb.TrackColor = Some(c)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarColor sets the thumb and track colors for scrollbars.
 func (s Style) ScrollbarColor(thumb, track color.Color) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && equalOptionalColor(s.scrollbar.ThumbColor, Some(thumb)) && equalOptionalColor(s.scrollbar.TrackColor, Some(track)) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.ThumbColor = Some(thumb)
 	sb.TrackColor = Some(track)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarThumbHover sets the thumb color used when the pointer hovers the scrollbar thumb.
 func (s Style) ScrollbarThumbHover(c color.Color) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && equalOptionalColor(s.scrollbar.ThumbHoverColor, Some(c)) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.ThumbHoverColor = Some(c)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
 // ScrollbarThumbActive sets the thumb color used while the scrollbar thumb is dragged.
 func (s Style) ScrollbarThumbActive(c color.Color) Style {
-	sb, _ := s.scrollbar.Get()
+	if s.scrollbar != nil && equalOptionalColor(s.scrollbar.ThumbActiveColor, Some(c)) {
+		return s
+	}
+	sb := cloneScrollbar(s.scrollbar)
 	sb.ThumbActiveColor = Some(c)
-	s.scrollbar = Some(sb)
+	s.scrollbar = sb
 	return s
 }
 
@@ -491,79 +233,132 @@ func (s Style) ScrollbarThumbActive(c color.Color) Style {
 func S() Style { return Style{} }
 
 // DisplayOpt returns the optional value of Display.
-func (s Style) DisplayOpt() Optional[Display] { return s.display }
+func (s Style) DisplayOpt() Optional[Display] {
+	if s.box.set&boxDisplay == 0 {
+		return Optional[Display]{}
+	}
+	return Some(s.box.display)
+}
 
 // Display sets the Display property.
 func (s Style) Display(v Display) Style {
-	s.display = Some(v)
+	s.box.display = v
+	s.box.set |= boxDisplay
 	return s
 }
 
 // ListStyleTypeOpt returns the optional value of ListStyleType.
-func (s Style) ListStyleTypeOpt() Optional[ListStyleType] { return s.listStyleType }
+func (s Style) ListStyleTypeOpt() Optional[ListStyleType] {
+	if s.box.set&boxListStyleType == 0 {
+		return Optional[ListStyleType]{}
+	}
+	return Some(s.box.listStyleType)
+}
 
 // ListStyleType sets the ListStyleType property.
 func (s Style) ListStyleType(v ListStyleType) Style {
-	s.listStyleType = Some(v)
+	s.box.listStyleType = v
+	s.box.set |= boxListStyleType
 	return s
 }
 
 // FlexDirectionOpt returns the optional value of FlexDirection.
-func (s Style) FlexDirectionOpt() Optional[FlexDirection] { return s.flexDirection }
+func (s Style) FlexDirectionOpt() Optional[FlexDirection] {
+	if s.flex.set&flexDirection == 0 {
+		return Optional[FlexDirection]{}
+	}
+	return Some(s.flex.direction)
+}
 
 // FlexDirection sets the FlexDirection property.
 func (s Style) FlexDirection(v FlexDirection) Style {
-	s.flexDirection = Some(v)
+	s.flex.direction = v
+	s.flex.set |= flexDirection
 	return s
 }
 
 // FlexWrapOpt returns the optional value of FlexWrap.
-func (s Style) FlexWrapOpt() Optional[FlexWrap] { return s.flexWrap }
+func (s Style) FlexWrapOpt() Optional[FlexWrap] {
+	if s.flex.set&flexWrap == 0 {
+		return Optional[FlexWrap]{}
+	}
+	return Some(s.flex.wrap)
+}
 
 // FlexWrap sets the FlexWrap property.
 func (s Style) FlexWrap(v FlexWrap) Style {
-	s.flexWrap = Some(v)
+	s.flex.wrap = v
+	s.flex.set |= flexWrap
 	return s
 }
 
 // JustifyContentOpt returns the optional value of JustifyContent.
-func (s Style) JustifyContentOpt() Optional[Justify] { return s.justifyContent }
+func (s Style) JustifyContentOpt() Optional[Justify] {
+	if s.flex.set&flexJustify == 0 {
+		return Optional[Justify]{}
+	}
+	return Some(s.flex.justify)
+}
 
 // JustifyContent sets the JustifyContent property.
 func (s Style) JustifyContent(v Justify) Style {
-	s.justifyContent = Some(v)
+	s.flex.justify = v
+	s.flex.set |= flexJustify
 	return s
 }
 
 // AlignItemsOpt returns the optional value of AlignItems.
-func (s Style) AlignItemsOpt() Optional[Align] { return s.alignItems }
+func (s Style) AlignItemsOpt() Optional[Align] {
+	if s.flex.set&flexAlignItems == 0 {
+		return Optional[Align]{}
+	}
+	return Some(s.flex.alignItems)
+}
 
 // AlignItems sets the AlignItems property.
 func (s Style) AlignItems(v Align) Style {
-	s.alignItems = Some(v)
+	s.flex.alignItems = v
+	s.flex.set |= flexAlignItems
 	return s
 }
 
 // AlignContentOpt returns the optional value of AlignContent.
-func (s Style) AlignContentOpt() Optional[Align] { return s.alignContent }
+func (s Style) AlignContentOpt() Optional[Align] {
+	if s.flex.set&flexAlignContent == 0 {
+		return Optional[Align]{}
+	}
+	return Some(s.flex.alignContent)
+}
 
 // AlignContent sets the AlignContent property.
 func (s Style) AlignContent(v Align) Style {
-	s.alignContent = Some(v)
+	s.flex.alignContent = v
+	s.flex.set |= flexAlignContent
 	return s
 }
 
 // AlignSelfOpt returns the optional value of AlignSelf.
-func (s Style) AlignSelfOpt() Optional[Align] { return s.alignSelf }
+func (s Style) AlignSelfOpt() Optional[Align] {
+	if s.flex.set&flexAlignSelf == 0 {
+		return Optional[Align]{}
+	}
+	return Some(s.flex.alignSelf)
+}
 
 // AlignSelf sets the AlignSelf property.
 func (s Style) AlignSelf(v Align) Style {
-	s.alignSelf = Some(v)
+	s.flex.alignSelf = v
+	s.flex.set |= flexAlignSelf
 	return s
 }
 
 // GapOpt returns the optional value of Gap.
-func (s Style) GapOpt() Optional[GapValue] { return s.gap }
+func (s Style) GapOpt() Optional[GapValue] {
+	if s.flex.set&flexGap == 0 {
+		return Optional[GapValue]{}
+	}
+	return Some(s.flex.gap)
+}
 
 // Gap sets the row and column gaps between flex/grid children.
 // It expects 1 or 2 int values:
@@ -571,12 +366,18 @@ func (s Style) GapOpt() Optional[GapValue] { return s.gap }
 //   - Gap(n)    -> sets both row and column gap to n
 //   - Gap(r, c) -> sets row gap to r and column gap to c
 func (s Style) Gap(values ...int) Style {
-	s.gap = Some(Gap(values...))
+	s.flex.gap = Gap(values...)
+	s.flex.set |= flexGap
 	return s
 }
 
 // FlexOpt returns the optional value of Flex.
-func (s Style) FlexOpt() Optional[FlexItemValue] { return s.flex }
+func (s Style) FlexOpt() Optional[FlexItemValue] {
+	if s.flex.set&flexItem == 0 {
+		return Optional[FlexItemValue]{}
+	}
+	return Some(s.flex.flex)
+}
 
 // Flex sets the grow, shrink, and basis for a flex item.
 // It expects a mandatory grow (int), followed by optional shrink (int) and basis (Dimension):
@@ -585,131 +386,245 @@ func (s Style) FlexOpt() Optional[FlexItemValue] { return s.flex }
 //   - Flex(g, s)        -> grow=g, shrink=s, basis=Auto
 //   - Flex(g, s, basis) -> grow=g, shrink=s, basis=basis
 func (s Style) Flex(grow int, rest ...any) Style {
-	s.flex = Some(Flex(grow, rest...))
+	s.flex.flex = Flex(grow, rest...)
+	s.flex.set |= flexItem
 	return s
 }
 
 // OrderOpt returns the optional value of Order.
-func (s Style) OrderOpt() Optional[int] { return s.order }
+func (s Style) OrderOpt() Optional[int] {
+	if s.flex.set&flexOrder == 0 {
+		return Optional[int]{}
+	}
+	return Some(s.flex.order)
+}
 
 // Order sets the Order property.
 func (s Style) Order(v int) Style {
-	s.order = Some(v)
+	s.flex.order = v
+	s.flex.set |= flexOrder
 	return s
 }
 
 // GridTemplateColumnsOpt returns the optional value of GridTemplateColumns.
-func (s Style) GridTemplateColumnsOpt() Optional[[]GridTrackSize] { return s.gridTemplateColumns }
+func (s Style) GridTemplateColumnsOpt() Optional[[]GridTrackSize] {
+	if s.grid == nil || s.grid.set&gridCols == 0 {
+		return Optional[[]GridTrackSize]{}
+	}
+	return Some(s.grid.cols)
+}
 
 // GridTemplateColumns sets the column track sizing functions.
 // It expects variadic GridTrackSize values.
 func (s Style) GridTemplateColumns(v ...GridTrackSize) Style {
-	s.gridTemplateColumns = Some(v)
+	if s.grid != nil && s.grid.set&gridCols != 0 && slices.Equal(s.grid.cols, v) {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.cols = v
+	g.set |= gridCols
+	s.grid = g
 	return s
 }
 
 // GridTemplateRowsOpt returns the optional value of GridTemplateRows.
-func (s Style) GridTemplateRowsOpt() Optional[[]GridTrackSize] { return s.gridTemplateRows }
+func (s Style) GridTemplateRowsOpt() Optional[[]GridTrackSize] {
+	if s.grid == nil || s.grid.set&gridRows == 0 {
+		return Optional[[]GridTrackSize]{}
+	}
+	return Some(s.grid.rows)
+}
 
 // GridTemplateRows sets the row track sizing functions.
 // It expects variadic GridTrackSize values.
 func (s Style) GridTemplateRows(v ...GridTrackSize) Style {
-	s.gridTemplateRows = Some(v)
+	if s.grid != nil && s.grid.set&gridRows != 0 && slices.Equal(s.grid.rows, v) {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.rows = v
+	g.set |= gridRows
+	s.grid = g
 	return s
 }
 
 // GridColumnGapOpt returns the optional value of GridColumnGap.
-func (s Style) GridColumnGapOpt() Optional[int] { return s.gridColumnGap }
+func (s Style) GridColumnGapOpt() Optional[int] {
+	if s.grid == nil || s.grid.set&gridColGap == 0 {
+		return Optional[int]{}
+	}
+	return Some(s.grid.colGap)
+}
 
 // GridColumnGap sets the GridColumnGap property.
 func (s Style) GridColumnGap(v int) Style {
-	s.gridColumnGap = Some(v)
+	if s.grid != nil && s.grid.set&gridColGap != 0 && s.grid.colGap == v {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.colGap = v
+	g.set |= gridColGap
+	s.grid = g
 	return s
 }
 
 // GridRowGapOpt returns the optional value of GridRowGap.
-func (s Style) GridRowGapOpt() Optional[int] { return s.gridRowGap }
+func (s Style) GridRowGapOpt() Optional[int] {
+	if s.grid == nil || s.grid.set&gridRowGap == 0 {
+		return Optional[int]{}
+	}
+	return Some(s.grid.rowGap)
+}
 
 // GridRowGap sets the GridRowGap property.
 func (s Style) GridRowGap(v int) Style {
-	s.gridRowGap = Some(v)
+	if s.grid != nil && s.grid.set&gridRowGap != 0 && s.grid.rowGap == v {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.rowGap = v
+	g.set |= gridRowGap
+	s.grid = g
 	return s
 }
 
 // GridColumnOpt returns the optional value of GridColumn.
-func (s Style) GridColumnOpt() Optional[GridPlacement] { return s.gridColumn }
+func (s Style) GridColumnOpt() Optional[GridPlacement] {
+	if s.grid == nil || s.grid.set&gridCol == 0 {
+		return Optional[GridPlacement]{}
+	}
+	return Some(s.grid.col)
+}
 
 // GridColumn sets the GridColumn property.
 func (s Style) GridColumn(v GridPlacement) Style {
-	s.gridColumn = Some(v)
+	if s.grid != nil && s.grid.set&gridCol != 0 && s.grid.col == v {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.col = v
+	g.set |= gridCol
+	s.grid = g
 	return s
 }
 
 // GridRowOpt returns the optional value of GridRow.
-func (s Style) GridRowOpt() Optional[GridPlacement] { return s.gridRow }
+func (s Style) GridRowOpt() Optional[GridPlacement] {
+	if s.grid == nil || s.grid.set&gridRow == 0 {
+		return Optional[GridPlacement]{}
+	}
+	return Some(s.grid.row)
+}
 
 // GridRow sets the GridRow property.
 func (s Style) GridRow(v GridPlacement) Style {
-	s.gridRow = Some(v)
+	if s.grid != nil && s.grid.set&gridRow != 0 && s.grid.row == v {
+		return s
+	}
+	g := cloneGrid(s.grid)
+	g.row = v
+	g.set |= gridRow
+	s.grid = g
 	return s
 }
 
 // WidthOpt returns the optional value of Width.
-func (s Style) WidthOpt() Optional[Dimension] { return s.width }
+func (s Style) WidthOpt() Optional[Dimension] {
+	if s.box.set&boxWidth == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.width)
+}
 
 // Width sets the Width property.
 func (s Style) Width(v Dimension) Style {
-	s.width = Some(v)
+	s.box.width = v
+	s.box.set |= boxWidth
 	return s
 }
 
 // HeightOpt returns the optional value of Height.
-func (s Style) HeightOpt() Optional[Dimension] { return s.height }
+func (s Style) HeightOpt() Optional[Dimension] {
+	if s.box.set&boxHeight == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.height)
+}
 
 // Height sets the Height property.
 func (s Style) Height(v Dimension) Style {
-	s.height = Some(v)
+	s.box.height = v
+	s.box.set |= boxHeight
 	return s
 }
 
 // MinWidthOpt returns the optional value of MinWidth.
-func (s Style) MinWidthOpt() Optional[Dimension] { return s.minWidth }
+func (s Style) MinWidthOpt() Optional[Dimension] {
+	if s.box.set&boxMinWidth == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.minWidth)
+}
 
 // MinWidth sets the MinWidth property.
 func (s Style) MinWidth(v Dimension) Style {
-	s.minWidth = Some(v)
+	s.box.minWidth = v
+	s.box.set |= boxMinWidth
 	return s
 }
 
 // MaxWidthOpt returns the optional value of MaxWidth.
-func (s Style) MaxWidthOpt() Optional[Dimension] { return s.maxWidth }
+func (s Style) MaxWidthOpt() Optional[Dimension] {
+	if s.box.set&boxMaxWidth == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.maxWidth)
+}
 
 // MaxWidth sets the MaxWidth property.
 func (s Style) MaxWidth(v Dimension) Style {
-	s.maxWidth = Some(v)
+	s.box.maxWidth = v
+	s.box.set |= boxMaxWidth
 	return s
 }
 
 // MinHeightOpt returns the optional value of MinHeight.
-func (s Style) MinHeightOpt() Optional[Dimension] { return s.minHeight }
+func (s Style) MinHeightOpt() Optional[Dimension] {
+	if s.box.set&boxMinHeight == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.minHeight)
+}
 
 // MinHeight sets the MinHeight property.
 func (s Style) MinHeight(v Dimension) Style {
-	s.minHeight = Some(v)
+	s.box.minHeight = v
+	s.box.set |= boxMinHeight
 	return s
 }
 
 // MaxHeightOpt returns the optional value of MaxHeight.
-func (s Style) MaxHeightOpt() Optional[Dimension] { return s.maxHeight }
+func (s Style) MaxHeightOpt() Optional[Dimension] {
+	if s.box.set&boxMaxHeight == 0 {
+		return Optional[Dimension]{}
+	}
+	return Some(s.box.maxHeight)
+}
 
 // MaxHeight sets the MaxHeight property.
 func (s Style) MaxHeight(v Dimension) Style {
-	s.maxHeight = Some(v)
+	s.box.maxHeight = v
+	s.box.set |= boxMaxHeight
 	return s
 }
 
 // PaddingOpt returns the optional value of Padding.
-func (s Style) PaddingOpt() Optional[EdgeValues[int]] { return s.padding }
+func (s Style) PaddingOpt() Optional[EdgeValues[int]] {
+	if s.box.set&boxPadding == 0 {
+		return Optional[EdgeValues[int]]{}
+	}
+	return Some(s.box.padding)
+}
 
 // Padding sets the inner spacing between the element's content and its border.
 // It expects 1, 2, or 4 int values (CSS shorthand):
@@ -718,62 +633,62 @@ func (s Style) PaddingOpt() Optional[EdgeValues[int]] { return s.padding }
 //   - Padding(vert, horiz)     -> top/bottom = vert, left/right = horiz
 //   - Padding(top, right, bot, left)
 func (s Style) Padding(values ...int) Style {
-	s.padding = Some(Edges(values...))
+	s.box.padding = Edges(values...)
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingTop sets the top padding.
 func (s Style) PaddingTop(v int) Style {
-	p, _ := s.padding.Get()
-	p.Top = v
-	s.padding = Some(p)
+	s.box.padding.Top = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingRight sets the right padding.
 func (s Style) PaddingRight(v int) Style {
-	p, _ := s.padding.Get()
-	p.Right = v
-	s.padding = Some(p)
+	s.box.padding.Right = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingBottom sets the bottom padding.
 func (s Style) PaddingBottom(v int) Style {
-	p, _ := s.padding.Get()
-	p.Bottom = v
-	s.padding = Some(p)
+	s.box.padding.Bottom = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingLeft sets the left padding.
 func (s Style) PaddingLeft(v int) Style {
-	p, _ := s.padding.Get()
-	p.Left = v
-	s.padding = Some(p)
+	s.box.padding.Left = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingHorizontal sets the left and right paddings.
 func (s Style) PaddingHorizontal(v int) Style {
-	p, _ := s.padding.Get()
-	p.Left = v
-	p.Right = v
-	s.padding = Some(p)
+	s.box.padding.Left = v
+	s.box.padding.Right = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // PaddingVertical sets the top and bottom paddings.
 func (s Style) PaddingVertical(v int) Style {
-	p, _ := s.padding.Get()
-	p.Top = v
-	p.Bottom = v
-	s.padding = Some(p)
+	s.box.padding.Top = v
+	s.box.padding.Bottom = v
+	s.box.set |= boxPadding
 	return s
 }
 
 // MarginOpt returns the optional value of Margin.
-func (s Style) MarginOpt() Optional[EdgeValues[int]] { return s.margin }
+func (s Style) MarginOpt() Optional[EdgeValues[int]] {
+	if s.box.set&boxMargin == 0 {
+		return Optional[EdgeValues[int]]{}
+	}
+	return Some(s.box.margin)
+}
 
 // Margin sets the outer spacing between the element's border and its siblings.
 // It expects 1, 2, or 4 int values (CSS shorthand):
@@ -782,69 +697,75 @@ func (s Style) MarginOpt() Optional[EdgeValues[int]] { return s.margin }
 //   - Margin(vert, horiz)     -> top/bottom = vert, left/right = horiz
 //   - Margin(top, right, bot, left)
 func (s Style) Margin(values ...int) Style {
-	s.margin = Some(Edges(values...))
+	s.box.margin = Edges(values...)
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginTop sets the top margin.
 func (s Style) MarginTop(v int) Style {
-	m, _ := s.margin.Get()
-	m.Top = v
-	s.margin = Some(m)
+	s.box.margin.Top = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginRight sets the right margin.
 func (s Style) MarginRight(v int) Style {
-	m, _ := s.margin.Get()
-	m.Right = v
-	s.margin = Some(m)
+	s.box.margin.Right = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginBottom sets the bottom margin.
 func (s Style) MarginBottom(v int) Style {
-	m, _ := s.margin.Get()
-	m.Bottom = v
-	s.margin = Some(m)
+	s.box.margin.Bottom = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginLeft sets the left margin.
 func (s Style) MarginLeft(v int) Style {
-	m, _ := s.margin.Get()
-	m.Left = v
-	s.margin = Some(m)
+	s.box.margin.Left = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginHorizontal sets the left and right margins.
 func (s Style) MarginHorizontal(v int) Style {
-	m, _ := s.margin.Get()
-	m.Left = v
-	m.Right = v
-	s.margin = Some(m)
+	s.box.margin.Left = v
+	s.box.margin.Right = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // MarginVertical sets the top and bottom margins.
 func (s Style) MarginVertical(v int) Style {
-	m, _ := s.margin.Get()
-	m.Top = v
-	m.Bottom = v
-	s.margin = Some(m)
+	s.box.margin.Top = v
+	s.box.margin.Bottom = v
+	s.box.set |= boxMargin
 	return s
 }
 
 // BorderOpt returns the optional value of Border.
-func (s Style) BorderOpt() Optional[Border] { return s.border }
+func (s Style) BorderOpt() Optional[Border] {
+	if s.border == nil {
+		return Optional[Border]{}
+	}
+	return Some(*s.border)
+}
 
 // BorderCollapseOpt returns the optional value of BorderCollapse.
-func (s Style) BorderCollapseOpt() Optional[BorderCollapseMode] { return s.borderCollapse }
+func (s Style) BorderCollapseOpt() Optional[BorderCollapseMode] {
+	if s.box.set&boxBorderCollapse == 0 {
+		return Optional[BorderCollapseMode]{}
+	}
+	return Some(s.box.borderCollapse)
+}
 
 // BorderCollapse sets whether table and cell borders are separated or collapsed.
 func (s Style) BorderCollapse(v BorderCollapseMode) Style {
-	s.borderCollapse = Some(v)
+	s.box.borderCollapse = v
+	s.box.set |= boxBorderCollapse
 	return s
 }
 
@@ -855,7 +776,7 @@ func (s Style) BorderCollapse(v BorderCollapseMode) Style {
 //   - BorderGlyphs: sets the glyphs for the entire border and switches to BorderCustom
 //   - Border: replaces the entire border definition
 func (s Style) Border(args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	hasStyle := false
 	for _, arg := range args {
 		switch v := arg.(type) {
@@ -878,7 +799,11 @@ func (s Style) Border(args ...any) Style {
 	if !hasStyle {
 		applyDefaultStyleIfVisible(&b, "all")
 	}
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
@@ -889,244 +814,454 @@ func (s Style) Border(args ...any) Style {
 //   - BorderTop(true, BorderDouble)    -> enables top edge with BorderDouble
 //   - BorderTop(true, BorderDouble, c) -> enables top edge with BorderDouble and color c
 func (s Style) BorderTop(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Top = visible
 	applyBorderSideArgs(&b, "top", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // BorderRight toggles the visibility of the right border edge and optionally sets its style and color.
 // It accepts optional arguments of types BorderStyle, BorderGlyphs, or color.Color.
 func (s Style) BorderRight(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Right = visible
 	applyBorderSideArgs(&b, "right", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // BorderBottom toggles the visibility of the bottom border edge and optionally sets its style and color.
 // It accepts optional arguments of types BorderStyle, BorderGlyphs, or color.Color.
 func (s Style) BorderBottom(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Bottom = visible
 	applyBorderSideArgs(&b, "bottom", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // BorderLeft toggles the visibility of the left border edge and optionally sets its style and color.
 // It accepts optional arguments of types BorderStyle, BorderGlyphs, or color.Color.
 func (s Style) BorderLeft(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Left = visible
 	applyBorderSideArgs(&b, "left", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // BorderHorizontal toggles the visibility of the left and right border edges and optionally sets their style and color.
 // It accepts optional arguments of types BorderStyle, BorderGlyphs, or color.Color.
 func (s Style) BorderHorizontal(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Left = visible
 	b.Edges.Right = visible
 	applyBorderSideArgs(&b, "horizontal", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // BorderVertical toggles the visibility of the top and bottom border edges and optionally sets their style and color.
 // It accepts optional arguments of types BorderStyle, BorderGlyphs, or color.Color.
 func (s Style) BorderVertical(visible bool, args ...any) Style {
-	b, _ := s.border.Get()
+	b := cloneBorder(s.border)
 	b.Edges.Top = visible
 	b.Edges.Bottom = visible
 	applyBorderSideArgs(&b, "vertical", args...)
-	s.border = Some(b)
+	if s.border != nil && equalBorder(*s.border, b) {
+		return s
+	}
+	cp := b
+	s.border = &cp
 	return s
 }
 
 // ForegroundOpt returns the optional value of Foreground.
-func (s Style) ForegroundOpt() Optional[color.Color] { return s.foreground }
+func (s Style) ForegroundOpt() Optional[color.Color] {
+	if s.visual.set&visForeground == 0 {
+		return Optional[color.Color]{}
+	}
+	return Some(s.visual.foreground)
+}
 
 // Foreground sets the Foreground property.
 func (s Style) Foreground(v color.Color) Style {
-	s.foreground = Some(v)
+	s.visual.foreground = v
+	s.visual.set |= visForeground
 	return s
 }
 
 // BackgroundOpt returns the optional value of Background.
-func (s Style) BackgroundOpt() Optional[color.Color] { return s.background }
+func (s Style) BackgroundOpt() Optional[color.Color] {
+	if s.visual.set&visBackground == 0 {
+		return Optional[color.Color]{}
+	}
+	return Some(s.visual.background)
+}
 
 // Background sets the Background property.
 func (s Style) Background(v color.Color) Style {
-	s.background = Some(v)
+	s.visual.background = v
+	s.visual.set |= visBackground
 	return s
 }
 
 // BoldOpt returns the optional value of Bold.
-func (s Style) BoldOpt() Optional[bool] { return s.bold }
+func (s Style) BoldOpt() Optional[bool] { return s.visual.attrOpt(visBold, attrBold) }
 
 // Bold sets the Bold property.
 func (s Style) Bold(v bool) Style {
-	s.bold = Some(v)
+	s.visual.setAttr(visBold, attrBold, v)
 	return s
 }
 
 // ItalicOpt returns the optional value of Italic.
-func (s Style) ItalicOpt() Optional[bool] { return s.italic }
+func (s Style) ItalicOpt() Optional[bool] { return s.visual.attrOpt(visItalic, attrItalic) }
 
 // Italic sets the Italic property.
 func (s Style) Italic(v bool) Style {
-	s.italic = Some(v)
+	s.visual.setAttr(visItalic, attrItalic, v)
 	return s
 }
 
 // UnderlineOpt returns the optional value of Underline.
-func (s Style) UnderlineOpt() Optional[bool] { return s.underline }
+func (s Style) UnderlineOpt() Optional[bool] { return s.visual.attrOpt(visUnderline, attrUnderline) }
 
 // Underline sets the Underline property.
 func (s Style) Underline(v bool) Style {
-	s.underline = Some(v)
+	s.visual.setAttr(visUnderline, attrUnderline, v)
 	return s
 }
 
 // StrikethroughOpt returns the optional value of Strikethrough.
-func (s Style) StrikethroughOpt() Optional[bool] { return s.strikethrough }
+func (s Style) StrikethroughOpt() Optional[bool] {
+	return s.visual.attrOpt(visStrikethrough, attrStrikethrough)
+}
 
 // Strikethrough sets the Strikethrough property.
 func (s Style) Strikethrough(v bool) Style {
-	s.strikethrough = Some(v)
+	s.visual.setAttr(visStrikethrough, attrStrikethrough, v)
 	return s
 }
 
 // ReverseOpt returns the optional value of Reverse.
-func (s Style) ReverseOpt() Optional[bool] { return s.reverse }
+func (s Style) ReverseOpt() Optional[bool] { return s.visual.attrOpt(visReverse, attrReverse) }
 
 // Reverse sets the Reverse property.
 func (s Style) Reverse(v bool) Style {
-	s.reverse = Some(v)
+	s.visual.setAttr(visReverse, attrReverse, v)
 	return s
 }
 
 // OpacityOpt returns the optional value of Opacity.
-func (s Style) OpacityOpt() Optional[float32] { return s.opacity }
+func (s Style) OpacityOpt() Optional[float32] {
+	if s.visual.set&visOpacity == 0 {
+		return Optional[float32]{}
+	}
+	return Some(s.visual.opacity)
+}
 
 // Opacity sets the painting alpha multiplier in [0, 1], where 0 is fully
 // transparent and 1 is fully opaque.
 func (s Style) Opacity(v float32) Style {
-	s.opacity = Some(v)
+	s.visual.opacity = v
+	s.visual.set |= visOpacity
 	return s
 }
 
 // MixBlendModeOpt returns the optional value of MixBlendMode.
-func (s Style) MixBlendModeOpt() Optional[MixBlendMode] { return s.mixBlendMode }
+func (s Style) MixBlendModeOpt() Optional[MixBlendMode] {
+	if s.effects == nil || s.effects.set&effMixBlendMode == 0 {
+		return Optional[MixBlendMode]{}
+	}
+	return Some(s.effects.mixBlendMode)
+}
 
 // MixBlendMode sets how the element's cells composite against the backdrop.
 func (s Style) MixBlendMode(v MixBlendMode) Style {
-	s.mixBlendMode = Some(v)
+	if s.effects != nil && s.effects.set&effMixBlendMode != 0 && s.effects.mixBlendMode == v {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.mixBlendMode = v
+	e.set |= effMixBlendMode
+	s.effects = e
 	return s
 }
 
 // BackdropFilterOpt returns the optional value of BackdropFilter.
-func (s Style) BackdropFilterOpt() Optional[BackdropFilter] { return s.backdropFilter }
+func (s Style) BackdropFilterOpt() Optional[BackdropFilter] {
+	if s.effects == nil || s.effects.set&effBackdropFilter == 0 {
+		return Optional[BackdropFilter]{}
+	}
+	return Some(s.effects.backdropFilter)
+}
 
 // BackdropFilter sets the color-space filters applied to the backdrop behind
 // the element.
 func (s Style) BackdropFilter(v BackdropFilter) Style {
-	s.backdropFilter = Some(v)
+	if s.effects != nil && s.effects.set&effBackdropFilter != 0 && s.effects.backdropFilter.Equal(v) {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.backdropFilter = v
+	e.set |= effBackdropFilter
+	s.effects = e
+	return s
+}
+
+// TransformOpt returns the optional paint-time transform.
+func (s Style) TransformOpt() Optional[Transform] {
+	if s.effects == nil || s.effects.set&effTransform == 0 {
+		return Optional[Transform]{}
+	}
+	return Some(s.effects.transform)
+}
+
+// Transform sets a paint-time geometric offset that does not affect layout.
+func (s Style) Transform(v Transform) Style {
+	if s.effects != nil && s.effects.set&effTransform != 0 && s.effects.transform == v {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.transform = v
+	e.set |= effTransform
+	s.effects = e
+	return s
+}
+
+// Translate sets both paint-time translation axes without affecting layout.
+func (s Style) Translate(x, y Dimension) Style {
+	tr := Translate(x, y)
+	if s.effects != nil && s.effects.set&effTransform != 0 && s.effects.transform == tr {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.transform = tr
+	e.set |= effTransform
+	s.effects = e
+	return s
+}
+
+// TranslateX sets the horizontal paint-time translation axis while preserving TranslateY.
+func (s Style) TranslateX(x Dimension) Style {
+	if s.effects != nil && s.effects.set&effTransform != 0 && s.effects.transform.TranslateX == x {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.transform.TranslateX = x
+	e.set |= effTransform
+	s.effects = e
+	return s
+}
+
+// TranslateY sets the vertical paint-time translation axis while preserving TranslateX.
+func (s Style) TranslateY(y Dimension) Style {
+	if s.effects != nil && s.effects.set&effTransform != 0 && s.effects.transform.TranslateY == y {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.transform.TranslateY = y
+	e.set |= effTransform
+	s.effects = e
+	return s
+}
+
+// AnimationOpt returns the optional declarative paint-only animation.
+func (s Style) AnimationOpt() Optional[*Animation] {
+	if s.effects == nil || s.effects.set&effAnimation == 0 {
+		return Optional[*Animation]{}
+	}
+	return Some(s.effects.animation)
+}
+
+// Animation sets a declarative paint-only style animation evaluated while the
+// element is visible in the viewport.
+func (s Style) Animation(v *Animation) Style {
+	if s.effects != nil && s.effects.set&effAnimation != 0 && s.effects.animation == v {
+		return s
+	}
+	e := cloneEffects(s.effects)
+	e.animation = v
+	e.set |= effAnimation
+	s.effects = e
 	return s
 }
 
 // TextAlignOpt returns the optional value of TextAlign.
-func (s Style) TextAlignOpt() Optional[TextAlign] { return s.textAlign }
+func (s Style) TextAlignOpt() Optional[TextAlign] {
+	if s.visual.set&visTextAlign == 0 {
+		return Optional[TextAlign]{}
+	}
+	return Some(s.visual.textAlign)
+}
 
 // TextAlign sets the TextAlign property.
 func (s Style) TextAlign(v TextAlign) Style {
-	s.textAlign = Some(v)
+	s.visual.textAlign = v
+	s.visual.set |= visTextAlign
 	return s
 }
 
 // TextWrapOpt returns the optional value of TextWrap.
-func (s Style) TextWrapOpt() Optional[TextWrap] { return s.textWrap }
+func (s Style) TextWrapOpt() Optional[TextWrap] {
+	if s.visual.set&visTextWrap == 0 {
+		return Optional[TextWrap]{}
+	}
+	return Some(s.visual.textWrap)
+}
 
 // TextWrap sets the TextWrap property.
 func (s Style) TextWrap(v TextWrap) Style {
-	s.textWrap = Some(v)
+	s.visual.textWrap = v
+	s.visual.set |= visTextWrap
 	return s
 }
 
 // TextOverflowOpt returns the optional value of TextOverflow.
-func (s Style) TextOverflowOpt() Optional[TextOverflow] { return s.textOverflow }
+func (s Style) TextOverflowOpt() Optional[TextOverflow] {
+	if s.visual.set&visTextOverflow == 0 {
+		return Optional[TextOverflow]{}
+	}
+	return Some(s.visual.textOverflow)
+}
 
 // TextOverflow sets the TextOverflow property.
 func (s Style) TextOverflow(v TextOverflow) Style {
-	s.textOverflow = Some(v)
+	s.visual.textOverflow = v
+	s.visual.set |= visTextOverflow
 	return s
 }
 
 // WhiteSpaceOpt returns the optional value of WhiteSpace.
-func (s Style) WhiteSpaceOpt() Optional[WhiteSpace] { return s.whiteSpace }
+func (s Style) WhiteSpaceOpt() Optional[WhiteSpace] {
+	if s.visual.set&visWhiteSpace == 0 {
+		return Optional[WhiteSpace]{}
+	}
+	return Some(s.visual.whiteSpace)
+}
 
 // WhiteSpace sets the WhiteSpace property.
 func (s Style) WhiteSpace(v WhiteSpace) Style {
-	s.whiteSpace = Some(v)
+	s.visual.whiteSpace = v
+	s.visual.set |= visWhiteSpace
 	return s
 }
 
 // WordBreakOpt returns the optional value of WordBreak.
-func (s Style) WordBreakOpt() Optional[WordBreak] { return s.wordBreak }
+func (s Style) WordBreakOpt() Optional[WordBreak] {
+	if s.visual.set&visWordBreak == 0 {
+		return Optional[WordBreak]{}
+	}
+	return Some(s.visual.wordBreak)
+}
 
 // WordBreak sets the WordBreak property.
 func (s Style) WordBreak(v WordBreak) Style {
-	s.wordBreak = Some(v)
+	s.visual.wordBreak = v
+	s.visual.set |= visWordBreak
 	return s
 }
 
 // OverflowWrapOpt returns the optional value of OverflowWrap.
-func (s Style) OverflowWrapOpt() Optional[OverflowWrap] { return s.overflowWrap }
+func (s Style) OverflowWrapOpt() Optional[OverflowWrap] {
+	if s.visual.set&visOverflowWrap == 0 {
+		return Optional[OverflowWrap]{}
+	}
+	return Some(s.visual.overflowWrap)
+}
 
 // OverflowWrap sets the OverflowWrap property.
 func (s Style) OverflowWrap(v OverflowWrap) Style {
-	s.overflowWrap = Some(v)
+	s.visual.overflowWrap = v
+	s.visual.set |= visOverflowWrap
 	return s
 }
 
 // OverflowXOpt returns the optional value of OverflowX.
-func (s Style) OverflowXOpt() Optional[Overflow] { return s.overflowX }
+func (s Style) OverflowXOpt() Optional[Overflow] {
+	if s.box.set&boxOverflowX == 0 {
+		return Optional[Overflow]{}
+	}
+	return Some(s.box.overflowX)
+}
 
 // OverflowX sets the OverflowX property.
 func (s Style) OverflowX(v Overflow) Style {
-	s.overflowX = Some(v)
+	s.box.overflowX = v
+	s.box.set |= boxOverflowX
 	return s
 }
 
 // OverflowYOpt returns the optional value of OverflowY.
-func (s Style) OverflowYOpt() Optional[Overflow] { return s.overflowY }
+func (s Style) OverflowYOpt() Optional[Overflow] {
+	if s.box.set&boxOverflowY == 0 {
+		return Optional[Overflow]{}
+	}
+	return Some(s.box.overflowY)
+}
 
 // OverflowY sets the OverflowY property.
 func (s Style) OverflowY(v Overflow) Style {
-	s.overflowY = Some(v)
+	s.box.overflowY = v
+	s.box.set |= boxOverflowY
 	return s
 }
 
 // ScrollbarOpt returns the optional value of Scrollbar.
-func (s Style) ScrollbarOpt() Optional[Scrollbar] { return s.scrollbar }
+func (s Style) ScrollbarOpt() Optional[Scrollbar] {
+	if s.scrollbar == nil {
+		return Optional[Scrollbar]{}
+	}
+	return Some(*s.scrollbar)
+}
 
 // Scrollbar sets the Scrollbar property.
 func (s Style) Scrollbar(v Scrollbar) Style {
-	s.scrollbar = Some(v)
+	if s.scrollbar != nil && equalScrollbar(*s.scrollbar, v) {
+		return s
+	}
+	cp := v
+	s.scrollbar = &cp
 	return s
 }
 
 // CursorOpt returns the optional value of Cursor.
-func (s Style) CursorOpt() Optional[Cursor] { return s.cursor }
+func (s Style) CursorOpt() Optional[Cursor] {
+	if s.cursor == nil {
+		return Optional[Cursor]{}
+	}
+	return Some(*s.cursor)
+}
 
 // Cursor sets the Cursor property.
 func (s Style) Cursor(v Cursor) Style {
-	s.cursor = Some(v)
+	if s.cursor != nil && equalCursor(*s.cursor, v) {
+		return s
+	}
+	cp := v
+	s.cursor = &cp
 	return s
 }
 
@@ -1214,134 +1349,6 @@ func applyDefaultStyleIfVisible(b *Border, side string) {
 			b.Styles.Left = BorderSingle
 		}
 	}
-}
-
-// --- Media Queries -----------------------------------------------------------
-
-type ColorScheme = event.ColorScheme
-
-const (
-	ColorSchemeUnknown = event.ColorSchemeUnknown
-	ColorSchemeDark    = event.ColorSchemeDark
-	ColorSchemeLight   = event.ColorSchemeLight
-)
-
-// MediaContext bundles the host conditions evaluated against a [MediaQuery].
-type MediaContext struct {
-	Viewport    geom.Size
-	ColorScheme ColorScheme
-}
-
-// ColorScheme constrains the query to match only the given host [ColorScheme].
-func (q MediaQuery) ColorScheme(scheme ColorScheme) MediaQuery {
-	q.colorScheme = scheme
-	return q
-}
-
-// MediaQuery represents a viewport condition to dynamically match styles.
-type MediaQuery struct {
-	colorScheme ColorScheme
-	minWidth    float32
-	maxWidth    float32
-	minHeight   float32
-	maxHeight   float32
-}
-
-// MediaRule associates a [MediaQuery] with an overriding [Style].
-type MediaRule struct {
-	Query MediaQuery
-	Style Style
-}
-
-// Query returns an empty [MediaQuery] to start a query building chain.
-func Query() MediaQuery {
-	return MediaQuery{}
-}
-
-// MinWidth sets the minimum viewport width constraint.
-func (q MediaQuery) MinWidth(w int) MediaQuery {
-	q.minWidth = float32(w)
-	return q
-}
-
-// MaxWidth sets the maximum viewport width constraint.
-func (q MediaQuery) MaxWidth(w int) MediaQuery {
-	q.maxWidth = float32(w)
-	return q
-}
-
-// MinHeight sets the minimum viewport height constraint.
-func (q MediaQuery) MinHeight(h int) MediaQuery {
-	q.minHeight = float32(h)
-	return q
-}
-
-// MaxHeight sets the maximum viewport height constraint.
-func (q MediaQuery) MaxHeight(h int) MediaQuery {
-	q.maxHeight = float32(h)
-	return q
-}
-
-// Matches returns true if the given viewport size satisfies all constraints of the query.
-func (q MediaQuery) Matches(viewport geom.Size) bool {
-	return q.MatchesContext(MediaContext{Viewport: viewport})
-}
-
-func (q MediaQuery) MatchesContext(ctx MediaContext) bool {
-	if q.colorScheme != ColorSchemeUnknown && q.colorScheme != ctx.ColorScheme {
-		return false
-	}
-	viewport := ctx.Viewport
-	if q.minWidth > 0 && viewport.Width < q.minWidth {
-		return false
-	}
-	if q.maxWidth > 0 && viewport.Width > q.maxWidth {
-		return false
-	}
-	if q.minHeight > 0 && viewport.Height < q.minHeight {
-		return false
-	}
-	if q.maxHeight > 0 && viewport.Height > q.maxHeight {
-		return false
-	}
-	return true
-}
-
-// Media registers a conditional media rule on the style. If the viewport matches
-// the query, the ruleStyle will be merged on top of this style.
-func (s Style) Media(q MediaQuery, ruleStyle Style) Style {
-	s.mediaRules = append(slices.Clip(s.mediaRules), MediaRule{Query: q, Style: ruleStyle})
-	s.hasMediaRules = true
-	return s
-}
-
-// HasMediaRules returns true if the style contains conditional media rules.
-func (s Style) HasMediaRules() bool {
-	return s.hasMediaRules
-}
-
-// EvaluateMedia matches all registered media rules against the given viewport size,
-// merges the matching rule styles, and returns the resolved style.
-func (s Style) EvaluateMedia(viewport geom.Size) Style {
-	return s.EvaluateMediaContext(MediaContext{Viewport: viewport})
-}
-
-func (s Style) EvaluateMediaContext(ctx MediaContext) Style {
-	if !s.hasMediaRules {
-		return s
-	}
-	res := s
-	res.mediaRules = nil
-	res.hasMediaRules = false
-
-	for _, rule := range s.mediaRules {
-		if rule.Query.MatchesContext(ctx) {
-			res = res.Merge(rule.Style)
-		}
-	}
-	res.mediaRules = nil
-	res.hasMediaRules = false
-	return res
 }
 
 // --- Pseudo-States -----------------------------------------------------------
@@ -1446,7 +1453,6 @@ type PseudoRule struct {
 // in state are active on the element, ruleStyle is merged on top of this style.
 func (s Style) Pseudo(state PseudoState, ruleStyle Style) Style {
 	s.pseudoRules = append(slices.Clip(s.pseudoRules), PseudoRule{State: state, Style: ruleStyle})
-	s.hasPseudoRules = true
 	return s
 }
 
@@ -1502,7 +1508,7 @@ func (s Style) Selection(ruleStyle Style) Style {
 // SelectionRuleOpt returns the merged rule style registered for
 // [PseudoSelection], if any.
 func (s Style) SelectionRuleOpt() Optional[Style] {
-	if !s.hasPseudoRules {
+	if len(s.pseudoRules) == 0 {
 		return Optional[Style]{}
 	}
 	var merged Style
@@ -1521,7 +1527,7 @@ func (s Style) SelectionRuleOpt() Optional[Style] {
 
 // HasPseudoRules returns true if the style contains conditional pseudo-state rules.
 func (s Style) HasPseudoRules() bool {
-	return s.hasPseudoRules
+	return len(s.pseudoRules) > 0
 }
 
 // EvaluatePseudo matches all registered pseudo-rules against active, merges
@@ -1530,12 +1536,11 @@ func (s Style) HasPseudoRules() bool {
 // evaluated here; style specs resolve them into the computed selection colors
 // via SelectionRuleOpt (ADR-036).
 func (s Style) EvaluatePseudo(active PseudoState) Style {
-	if !s.hasPseudoRules {
+	if len(s.pseudoRules) == 0 {
 		return s
 	}
 	res := s
 	res.pseudoRules = nil
-	res.hasPseudoRules = false
 
 	for _, rule := range s.pseudoRules {
 		if rule.State == PseudoSelection {
@@ -1546,196 +1551,42 @@ func (s Style) EvaluatePseudo(active PseudoState) Style {
 		}
 	}
 	res.pseudoRules = nil
-	res.hasPseudoRules = false
 	return res
 }
 
 // Equal reports whether s and other are equal.
 func (s Style) Equal(other Style) bool {
-	if s.hasMediaRules != other.hasMediaRules {
+	if !s.box.equal(other.box) {
+		return false
+	}
+	if !s.flex.equal(other.flex) {
+		return false
+	}
+	if !s.visual.equal(other.visual) {
+		return false
+	}
+	if !equalBorderPtr(s.border, other.border) {
+		return false
+	}
+	if !equalGridPtr(s.grid, other.grid) {
+		return false
+	}
+	if !equalEffectsPtr(s.effects, other.effects) {
+		return false
+	}
+	if !equalScrollbarPtr(s.scrollbar, other.scrollbar) {
+		return false
+	}
+	if !equalCursorPtr(s.cursor, other.cursor) {
 		return false
 	}
 	if !equalMediaRules(s.mediaRules, other.mediaRules) {
 		return false
 	}
-	if s.hasPseudoRules != other.hasPseudoRules {
-		return false
-	}
 	if !equalPseudoRules(s.pseudoRules, other.pseudoRules) {
 		return false
 	}
-	if s.display != other.display {
-		return false
-	}
-	if s.listStyleType != other.listStyleType {
-		return false
-	}
-	if s.flexDirection != other.flexDirection {
-		return false
-	}
-	if s.flexWrap != other.flexWrap {
-		return false
-	}
-	if s.justifyContent != other.justifyContent {
-		return false
-	}
-	if s.alignItems != other.alignItems {
-		return false
-	}
-	if s.alignContent != other.alignContent {
-		return false
-	}
-	if s.alignSelf != other.alignSelf {
-		return false
-	}
-	if s.gap != other.gap {
-		return false
-	}
-	if s.flex != other.flex {
-		return false
-	}
-	if s.order != other.order {
-		return false
-	}
-	if !equalOptionalGridTrackSizes(s.gridTemplateColumns, other.gridTemplateColumns) {
-		return false
-	}
-	if !equalOptionalGridTrackSizes(s.gridTemplateRows, other.gridTemplateRows) {
-		return false
-	}
-	if s.gridColumnGap != other.gridColumnGap {
-		return false
-	}
-	if s.gridRowGap != other.gridRowGap {
-		return false
-	}
-	if s.gridColumn != other.gridColumn {
-		return false
-	}
-	if s.gridRow != other.gridRow {
-		return false
-	}
-	if s.width != other.width {
-		return false
-	}
-	if s.height != other.height {
-		return false
-	}
-	if s.minWidth != other.minWidth {
-		return false
-	}
-	if s.maxWidth != other.maxWidth {
-		return false
-	}
-	if s.minHeight != other.minHeight {
-		return false
-	}
-	if s.maxHeight != other.maxHeight {
-		return false
-	}
-	if s.padding != other.padding {
-		return false
-	}
-	if s.margin != other.margin {
-		return false
-	}
-	if !equalOptionalBorder(s.border, other.border) {
-		return false
-	}
-	if s.borderCollapse != other.borderCollapse {
-		return false
-	}
-	if !equalOptionalColor(s.foreground, other.foreground) {
-		return false
-	}
-	if !equalOptionalColor(s.background, other.background) {
-		return false
-	}
-	if s.bold != other.bold {
-		return false
-	}
-	if s.italic != other.italic {
-		return false
-	}
-	if s.underline != other.underline {
-		return false
-	}
-	if s.strikethrough != other.strikethrough {
-		return false
-	}
-	if s.reverse != other.reverse {
-		return false
-	}
-	if s.opacity != other.opacity {
-		return false
-	}
-	if s.mixBlendMode != other.mixBlendMode {
-		return false
-	}
-	if !equalOptionalBackdropFilter(s.backdropFilter, other.backdropFilter) {
-		return false
-	}
-	if s.textAlign != other.textAlign {
-		return false
-	}
-	if s.textWrap != other.textWrap {
-		return false
-	}
-	if s.textOverflow != other.textOverflow {
-		return false
-	}
-	if s.whiteSpace != other.whiteSpace {
-		return false
-	}
-	if s.wordBreak != other.wordBreak {
-		return false
-	}
-	if s.overflowWrap != other.overflowWrap {
-		return false
-	}
-	if s.overflowX != other.overflowX {
-		return false
-	}
-	if s.overflowY != other.overflowY {
-		return false
-	}
-	if !equalOptionalScrollbar(s.scrollbar, other.scrollbar) {
-		return false
-	}
-	if !equalOptionalCursor(s.cursor, other.cursor) {
-		return false
-	}
 	return true
-}
-
-func equalOptionalGridTrackSizes(a, b Optional[[]GridTrackSize]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	av := a.value
-	bv := b.value
-	if len(av) != len(bv) {
-		return false
-	}
-	for i := range av {
-		if av[i] != bv[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func equalOptionalBorder(a, b Optional[Border]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	return equalBorder(a.value, b.value)
 }
 
 func equalBorder(a, b Border) bool {
@@ -1790,16 +1641,6 @@ func equalOptionalColor(a, b Optional[color.Color]) bool {
 	return equalColor(a.value, b.value)
 }
 
-func equalOptionalScrollbar(a, b Optional[Scrollbar]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	return equalScrollbar(a.value, b.value)
-}
-
 func equalScrollbar(a, b Scrollbar) bool {
 	return a.X == b.X &&
 		a.Y == b.Y &&
@@ -1811,45 +1652,10 @@ func equalScrollbar(a, b Scrollbar) bool {
 		equalOptionalColor(a.ThumbActiveColor, b.ThumbActiveColor)
 }
 
-func equalOptionalCursor(a, b Optional[Cursor]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	return equalCursor(a.value, b.value)
-}
-
-func equalOptionalBackdropFilter(a, b Optional[BackdropFilter]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	return a.value.Equal(b.value)
-}
-
 func equalCursor(a, b Cursor) bool {
 	return a.Shape == b.Shape &&
 		a.Blink == b.Blink &&
 		equalOptionalColor(a.Color, b.Color)
-}
-
-func equalMediaRules(a, b []MediaRule) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].Query != b[i].Query {
-			return false
-		}
-		if !a[i].Style.Equal(b[i].Style) {
-			return false
-		}
-	}
-	return true
 }
 
 func equalPseudoRules(a, b []PseudoRule) bool {
@@ -1870,148 +1676,31 @@ func equalPseudoRules(a, b []PseudoRule) bool {
 // MarshalJSON serializes only the explicitly set properties of Style.
 func (s Style) MarshalJSON() ([]byte, error) {
 	m := make(map[string]any)
-	if s.display.IsSet() {
-		m["Display"] = s.display.Value()
+	if s.box.set != 0 {
+		s.box.marshalJSON(m)
 	}
-	if s.listStyleType.IsSet() {
-		m["ListStyleType"] = s.listStyleType.Value()
+	if s.flex.set != 0 {
+		s.flex.marshalJSON(m)
 	}
-	if s.flexDirection.IsSet() {
-		m["FlexDirection"] = s.flexDirection.Value()
+	if s.visual.set != 0 {
+		s.visual.marshalJSON(m)
 	}
-	if s.flexWrap.IsSet() {
-		m["FlexWrap"] = s.flexWrap.Value()
+	if s.border != nil {
+		m["Border"] = *s.border
 	}
-	if s.justifyContent.IsSet() {
-		m["JustifyContent"] = s.justifyContent.Value()
+	if s.grid != nil {
+		s.grid.marshalJSON(m)
 	}
-	if s.alignItems.IsSet() {
-		m["AlignItems"] = s.alignItems.Value()
+	if s.effects != nil {
+		s.effects.marshalJSON(m)
 	}
-	if s.alignContent.IsSet() {
-		m["AlignContent"] = s.alignContent.Value()
+	if s.scrollbar != nil {
+		m["Scrollbar"] = *s.scrollbar
 	}
-	if s.alignSelf.IsSet() {
-		m["AlignSelf"] = s.alignSelf.Value()
+	if s.cursor != nil {
+		m["Cursor"] = *s.cursor
 	}
-	if s.gap.IsSet() {
-		m["Gap"] = s.gap.Value()
-	}
-	if s.flex.IsSet() {
-		m["Flex"] = s.flex.Value()
-	}
-	if s.order.IsSet() {
-		m["Order"] = s.order.Value()
-	}
-	if s.gridTemplateColumns.IsSet() {
-		m["GridTemplateColumns"] = s.gridTemplateColumns.Value()
-	}
-	if s.gridTemplateRows.IsSet() {
-		m["GridTemplateRows"] = s.gridTemplateRows.Value()
-	}
-	if s.gridColumnGap.IsSet() {
-		m["GridColumnGap"] = s.gridColumnGap.Value()
-	}
-	if s.gridRowGap.IsSet() {
-		m["GridRowGap"] = s.gridRowGap.Value()
-	}
-	if s.gridColumn.IsSet() {
-		m["GridColumn"] = s.gridColumn.Value()
-	}
-	if s.gridRow.IsSet() {
-		m["GridRow"] = s.gridRow.Value()
-	}
-	if s.width.IsSet() {
-		m["Width"] = s.width.Value()
-	}
-	if s.height.IsSet() {
-		m["Height"] = s.height.Value()
-	}
-	if s.minWidth.IsSet() {
-		m["MinWidth"] = s.minWidth.Value()
-	}
-	if s.maxWidth.IsSet() {
-		m["MaxWidth"] = s.maxWidth.Value()
-	}
-	if s.minHeight.IsSet() {
-		m["MinHeight"] = s.minHeight.Value()
-	}
-	if s.maxHeight.IsSet() {
-		m["MaxHeight"] = s.maxHeight.Value()
-	}
-	if s.padding.IsSet() {
-		m["Padding"] = s.padding.Value()
-	}
-	if s.margin.IsSet() {
-		m["Margin"] = s.margin.Value()
-	}
-	if s.border.IsSet() {
-		m["Border"] = s.border.Value()
-	}
-	if s.borderCollapse.IsSet() {
-		m["BorderCollapse"] = s.borderCollapse.Value()
-	}
-	if s.foreground.IsSet() {
-		m["Foreground"] = s.foreground.Value()
-	}
-	if s.background.IsSet() {
-		m["Background"] = s.background.Value()
-	}
-	if s.bold.IsSet() {
-		m["Bold"] = s.bold.Value()
-	}
-	if s.italic.IsSet() {
-		m["Italic"] = s.italic.Value()
-	}
-	if s.underline.IsSet() {
-		m["Underline"] = s.underline.Value()
-	}
-	if s.strikethrough.IsSet() {
-		m["Strikethrough"] = s.strikethrough.Value()
-	}
-	if s.reverse.IsSet() {
-		m["Reverse"] = s.reverse.Value()
-	}
-	if s.opacity.IsSet() {
-		m["Opacity"] = s.opacity.Value()
-	}
-	if s.mixBlendMode.IsSet() {
-		m["MixBlendMode"] = s.mixBlendMode.Value()
-	}
-	if s.backdropFilter.IsSet() {
-		m["BackdropFilter"] = s.backdropFilter.Value()
-	}
-	if s.textAlign.IsSet() {
-		m["TextAlign"] = s.textAlign.Value()
-	}
-	if s.textWrap.IsSet() {
-		m["TextWrap"] = s.textWrap.Value()
-	}
-	if s.textOverflow.IsSet() {
-		m["TextOverflow"] = s.textOverflow.Value()
-	}
-	if s.whiteSpace.IsSet() {
-		m["WhiteSpace"] = s.whiteSpace.Value()
-	}
-	if s.wordBreak.IsSet() {
-		m["WordBreak"] = s.wordBreak.Value()
-	}
-	if s.overflowWrap.IsSet() {
-		m["OverflowWrap"] = s.overflowWrap.Value()
-	}
-	if s.overflowX.IsSet() {
-		m["OverflowX"] = s.overflowX.Value()
-	}
-	if s.overflowY.IsSet() {
-		m["OverflowY"] = s.overflowY.Value()
-	}
-	if s.scrollbar.IsSet() {
-		m["Scrollbar"] = s.scrollbar.Value()
-	}
-	if s.cursor.IsSet() {
-		m["Cursor"] = s.cursor.Value()
-	}
-	if s.hasPseudoRules && len(s.pseudoRules) > 0 {
+	if len(s.pseudoRules) > 0 {
 		pseudo := make(map[string]Style, len(s.pseudoRules))
 		for _, rule := range s.pseudoRules {
 			sel := rule.State.selector()
@@ -2027,6 +1716,9 @@ func (s Style) MarshalJSON() ([]byte, error) {
 		if len(pseudo) > 0 {
 			m["Pseudo"] = pseudo
 		}
+	}
+	if len(s.mediaRules) > 0 {
+		m["Media"] = s.mediaRules
 	}
 	return json.Marshal(m)
 }

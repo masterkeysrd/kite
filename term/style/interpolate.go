@@ -2,6 +2,7 @@ package style
 
 import (
 	"image/color"
+	"math"
 )
 
 func interpolateFloat(start, end, progress float64) float64 {
@@ -23,7 +24,7 @@ func interpolateDimension(a, b Dimension, p float64) Dimension {
 				float64(b.PercentValue()),
 				p,
 			)
-			return Percent(float32(v))
+			return Pct(float32(v))
 		case KindFr:
 			v := interpolateFloat(
 				float64(a.FrValue()),
@@ -73,10 +74,56 @@ func Interpolate(start, end Style, p float64) Style {
 	frame = interpolateDimensions(frame, start, end, p)
 	frame = interpolateColors(frame, start, end, p)
 	frame = interpolateOpacity(frame, start, end, p)
+	frame = interpolateTransform(frame, start, end, p)
 	frame = interpolateGrid(frame, start, end, p)
 	frame = interpolateBoxSpacing(frame, start, end, p)
 	frame = interpolateBorder(frame, start, end, p)
 	return frame
+}
+
+func interpolateTransform(frame, start, end Style, p float64) Style {
+	if x, y := start.TransformOpt(), end.TransformOpt(); x.IsSet() && y.IsSet() {
+		frame = frame.Transform(interpolateTransformValue(x.Value(), y.Value(), p))
+	}
+	return frame
+}
+
+func interpolateTransformValue(a, b Transform, p float64) Transform {
+	return Transform{
+		TranslateX: interpolateTransformDimension(a.TranslateX, b.TranslateX, p),
+		TranslateY: interpolateTransformDimension(a.TranslateY, b.TranslateY, p),
+	}
+}
+
+func interpolateTransformDimension(a, b Dimension, p float64) Dimension {
+	if a.Kind() == b.Kind() {
+		switch a.Kind() {
+		case KindCells:
+			return Cells(int(math.Round(interpolateFloat(float64(a.CellsValue()), float64(b.CellsValue()), p))))
+		case KindPercent:
+			return Pct(float32(interpolateFloat(float64(a.PercentValue()), float64(b.PercentValue()), p)))
+		}
+	}
+	if isZeroTranslateDim(a) {
+		switch b.Kind() {
+		case KindCells:
+			return Cells(int(math.Round(float64(b.CellsValue()) * p)))
+		case KindPercent:
+			return Pct(float32(float64(b.PercentValue()) * p))
+		}
+	}
+	if isZeroTranslateDim(b) {
+		switch a.Kind() {
+		case KindCells:
+			return Cells(int(math.Round(float64(a.CellsValue()) * (1 - p))))
+		case KindPercent:
+			return Pct(float32(float64(a.PercentValue()) * (1 - p)))
+		}
+	}
+	if p < 0.5 {
+		return a
+	}
+	return b
 }
 
 func interpolateOpacity(frame, start, end Style, p float64) Style {

@@ -46,9 +46,9 @@ func TestInterpolate(t *testing.T) {
 	}{
 		{
 			name: "dimensions",
-			a:    s.Width(style.Cells(2)).Height(style.Percent(20)),
-			b:    s.Width(style.Cells(8)).Height(style.Percent(60)),
-			want: s.Width(style.Cells(5)).Height(style.Percent(40)),
+			a:    s.Width(style.Cells(2)).Height(style.Pct(20)),
+			b:    s.Width(style.Cells(8)).Height(style.Pct(60)),
+			want: s.Width(style.Cells(5)).Height(style.Pct(40)),
 			p:    0.5,
 		},
 		{

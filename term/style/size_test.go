@@ -15,8 +15,11 @@ func TestHotStructSizeBudgets(t *testing.T) {
 	}{
 		// Keep Computed <= 888 B so heap allocations (+8 B malloc header) stay in the 896 B size class.
 		{"Computed", unsafe.Sizeof(Computed{}), 888},
+		// Keep Style <= 368 B so heap allocations (+8 B malloc header) stay in the 384 B size class.
+		{"Style", unsafe.Sizeof(Style{}), 368},
 	}
 	for _, tc := range tests {
+		t.Logf("sizeof(%s) = %d bytes", tc.name, tc.got)
 		if tc.got > tc.max {
 			t.Errorf("sizeof(%s) = %d bytes, exceeds budget %d bytes (check field alignment/padding)", tc.name, tc.got, tc.max)
 		}

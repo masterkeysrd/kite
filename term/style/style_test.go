@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/geom"
 )
@@ -199,7 +200,7 @@ func TestDimension_Kind(t *testing.T) {
 		want DimensionKind
 	}{
 		{"Cells", Cells(10), KindCells},
-		{"Percent", Percent(50), KindPercent},
+		{"Percent", Pct(50), KindPercent},
 		{"Fr", Fr(2.5), KindFr},
 		{"Auto", Auto, KindAuto},
 		{"Content", Content, KindContent},
@@ -331,61 +332,59 @@ func TestBorderGlyphs_CornerOverride(t *testing.T) {
 func TestStyle_Merge(t *testing.T) {
 	t.Parallel()
 
-	base := Style{
-		display:       Some(DisplayFlex),
-		flexDirection: Some(FlexColumn),
-		gap:           Some(Gap(2)),
-		foreground:    Some(color.Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})),
-		bold:          Some(false),
-	}
+	base := S().
+		Display(DisplayFlex).
+		FlexDirection(FlexColumn).
+		Gap(2).
+		Foreground(color.RGBA{R: 200, G: 200, B: 200, A: 255}).
+		Bold(false)
 
 	t.Run("override replaces only set fields", func(t *testing.T) {
-		override := Style{
-			gap:  Some(Gap(4)),
-			bold: Some(true),
-		}
+		override := S().
+			Gap(4).
+			Bold(true)
 		merged := base.Merge(override)
 
 		// Fields set in override must come from override.
-		if v, _ := merged.gap.Value(), merged.gap.IsSet(); v != Gap(4) {
-			t.Fatalf("Gap=%v want {4 4}", merged.gap.Value())
+		if v := merged.GapOpt().Value(); v != Gap(4) {
+			t.Fatalf("Gap=%v want {4 4}", v)
 		}
-		if v := merged.bold.Value(); !v {
+		if v := merged.BoldOpt().Value(); !v {
 			t.Fatal("Bold should be true after merge")
 		}
 		// Fields not set in override must come from base.
-		if v := merged.display.Value(); v != DisplayFlex {
+		if v := merged.DisplayOpt().Value(); v != DisplayFlex {
 			t.Fatalf("Display=%v want DisplayFlex", v)
 		}
-		if !merged.flexDirection.IsSet() || merged.flexDirection.Value() != FlexColumn {
-			t.Fatalf("FlexDirection=%v want FlexColumn", merged.flexDirection.Value())
+		if !merged.FlexDirectionOpt().IsSet() || merged.FlexDirectionOpt().Value() != FlexColumn {
+			t.Fatalf("FlexDirection=%v want FlexColumn", merged.FlexDirectionOpt().Value())
 		}
-		if !merged.foreground.IsSet() {
+		if !merged.ForegroundOpt().IsSet() {
 			t.Fatal("Foreground should carry through from base")
 		}
 	})
 
 	t.Run("unset override does not clear base", func(t *testing.T) {
-		merged := base.Merge(Style{})
-		if !merged.display.IsSet() || merged.display.Value() != DisplayFlex {
+		merged := base.Merge(S())
+		if !merged.DisplayOpt().IsSet() || merged.DisplayOpt().Value() != DisplayFlex {
 			t.Fatal("Display should be preserved when override has no Display")
 		}
 	})
 
 	t.Run("merge is non-mutating", func(t *testing.T) {
-		override := Style{gap: Some(Gap(99))}
+		override := S().Gap(99)
 		_ = base.Merge(override)
-		if base.gap.Value() != Gap(2) {
+		if base.GapOpt().Value() != Gap(2) {
 			t.Fatal("base should not be mutated by Merge")
 		}
 	})
 
 	t.Run("chained merge last-set wins", func(t *testing.T) {
-		first := Style{gap: Some(Gap(10))}
-		second := Style{gap: Some(Gap(20))}
+		first := S().Gap(10)
+		second := S().Gap(20)
 		result := base.Merge(first).Merge(second)
-		if result.gap.Value() != Gap(20) {
-			t.Fatalf("Gap=%v want {20 20} (last set wins)", result.gap.Value())
+		if result.GapOpt().Value() != Gap(20) {
+			t.Fatalf("Gap=%v want {20 20} (last set wins)", result.GapOpt().Value())
 		}
 	})
 }
@@ -395,23 +394,21 @@ func TestStyle_Merge(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func BenchmarkStyle_Merge(b *testing.B) {
-	base := Style{
-		display:        Some(DisplayFlex),
-		flexDirection:  Some(FlexColumn),
-		justifyContent: Some(JustifyStart),
-		alignItems:     Some(AlignStretch),
-		gap:            Some(Gap(1)),
-		width:          Some(Percent(100)),
-		padding:        Some(EdgeAll(1)),
-		foreground:     Some(color.Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})),
-		background:     Some(color.Color(color.RGBA{R: 30, G: 30, B: 30, A: 255})),
-		bold:           Some(false),
-	}
-	override := Style{
-		foreground: Some(color.Color(color.RGBA{R: 100, G: 200, B: 255, A: 255})),
-		bold:       Some(true),
-		gap:        Some(Gap(2)),
-	}
+	base := S().
+		Display(DisplayFlex).
+		FlexDirection(FlexColumn).
+		JustifyContent(JustifyStart).
+		AlignItems(AlignStretch).
+		Gap(1).
+		Width(Pct(100)).
+		Padding(1).
+		Foreground(color.RGBA{R: 200, G: 200, B: 200, A: 255}).
+		Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).
+		Bold(false)
+	override := S().
+		Foreground(color.RGBA{R: 100, G: 200, B: 255, A: 255}).
+		Bold(true).
+		Gap(2)
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -433,13 +430,13 @@ func TestStyle_IndividualBordersMarginsPaddings(t *testing.T) {
 			BorderBottom(true).
 			BorderLeft(false)
 
-		b := s.border.Value()
+		b := s.BorderOpt().Value()
 		if !b.Edges.Top || b.Edges.Right || !b.Edges.Bottom || b.Edges.Left {
 			t.Errorf("got Edges %+v, want Top/Bottom set, Left/Right unset", b.Edges)
 		}
 
 		s2 := S().BorderHorizontal(true).BorderVertical(false)
-		b2 := s2.border.Value()
+		b2 := s2.BorderOpt().Value()
 		if b2.Edges.Top || !b2.Edges.Right || b2.Edges.Bottom || !b2.Edges.Left {
 			t.Errorf("got Edges %+v, want Horizontal (Left/Right) set, Vertical (Top/Bottom) unset", b2.Edges)
 		}
@@ -452,13 +449,13 @@ func TestStyle_IndividualBordersMarginsPaddings(t *testing.T) {
 			MarginBottom(3).
 			MarginLeft(4)
 
-		m := s.margin.Value()
+		m := s.MarginOpt().Value()
 		if m.Top != 1 || m.Right != 2 || m.Bottom != 3 || m.Left != 4 {
 			t.Errorf("got margins %+v, want {1, 2, 3, 4}", m)
 		}
 
 		s2 := S().MarginHorizontal(5).MarginVertical(6)
-		m2 := s2.margin.Value()
+		m2 := s2.MarginOpt().Value()
 		if m2.Top != 6 || m2.Right != 5 || m2.Bottom != 6 || m2.Left != 5 {
 			t.Errorf("got margins %+v, want horizontal 5, vertical 6", m2)
 		}
@@ -471,13 +468,13 @@ func TestStyle_IndividualBordersMarginsPaddings(t *testing.T) {
 			PaddingBottom(3).
 			PaddingLeft(4)
 
-		p := s.padding.Value()
+		p := s.PaddingOpt().Value()
 		if p.Top != 1 || p.Right != 2 || p.Bottom != 3 || p.Left != 4 {
 			t.Errorf("got paddings %+v, want {1, 2, 3, 4}", p)
 		}
 
 		s2 := S().PaddingHorizontal(5).PaddingVertical(6)
-		p2 := s2.padding.Value()
+		p2 := s2.PaddingOpt().Value()
 		if p2.Top != 6 || p2.Right != 5 || p2.Bottom != 6 || p2.Left != 5 {
 			t.Errorf("got paddings %+v, want horizontal 5, vertical 6", p2)
 		}
@@ -675,7 +672,7 @@ func BenchmarkStyle_EvaluatePseudo(b *testing.B) {
 }
 
 func TestColorSchemeMediaContext(t *testing.T) {
-	light := Query().ColorScheme(ColorSchemeLight)
+	light := Q().Light()
 	panel := S().
 		Media(light, S().Bold(true)).
 		Media(light.MinWidth(10).MaxWidth(20), S().
@@ -707,8 +704,8 @@ func TestColorSchemeMediaContext(t *testing.T) {
 
 func BenchmarkStyle_EvaluateMediaContext(b *testing.B) {
 	panel := S().
-		Media(Query().ColorScheme(ColorSchemeDark), S().Bold(true)).
-		Media(Query().MinWidth(50).ColorScheme(ColorSchemeLight), S().Italic(true))
+		Media(Q().Dark(), S().Bold(true)).
+		Media(Q().MinWidth(50).Light(), S().Italic(true))
 	ctx := MediaContext{Viewport: geom.Size{Width: 80}, ColorScheme: ColorSchemeLight}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -723,7 +720,7 @@ func TestStyle_WithoutRules(t *testing.T) {
 		Width(Cells(10)).
 		Hover(S().Bold(true)).
 		Focus(S().Italic(true)).
-		Media(Query().MinWidth(40), S().Underline(true))
+		Media(Q().MinWidth(40), S().Underline(true))
 
 	stripped := orig.WithoutRules()
 	if stripped.HasPseudoRules() || stripped.HasMediaRules() {
@@ -957,4 +954,451 @@ func BenchmarkStyle_MarshalJSON_WithPseudo(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+func TestStyle_CopyOnWriteColdGroups(t *testing.T) {
+	t.Parallel()
+
+	red := color.RGBA{R: 255, A: 255}
+	blue := color.RGBA{B: 255, A: 255}
+	green := color.RGBA{G: 255, A: 255}
+
+	t.Run("border", func(t *testing.T) {
+		base := S().Border(true, BorderSingle, green)
+		a := base.Border(red).BorderTop(true, BorderDouble, red)
+		b := base.Border(blue).BorderBottom(false)
+
+		baseB := base.BorderOpt().Value()
+		aB := a.BorderOpt().Value()
+		bB := b.BorderOpt().Value()
+
+		if baseB.Colors.Top != green || baseB.Styles.Top != BorderSingle || !baseB.Edges.Bottom {
+			t.Fatalf("base border mutated: %+v", baseB)
+		}
+		if aB.Colors.Top != red || aB.Styles.Top != BorderDouble || !aB.Edges.Bottom {
+			t.Fatalf("branch a border corrupted: %+v", aB)
+		}
+		if bB.Colors.Top != blue || bB.Styles.Top != BorderSingle || bB.Edges.Bottom {
+			t.Fatalf("branch b border corrupted: %+v", bB)
+		}
+
+		// Merging base and branching afterwards must not mutate either original.
+		m := S().Width(Cells(10)).Merge(base)
+		m2 := m.BorderLeft(false)
+		if !base.BorderOpt().Value().Edges.Left || !m.BorderOpt().Value().Edges.Left {
+			t.Fatal("branching after Merge mutated base border")
+		}
+		if m2.BorderOpt().Value().Edges.Left {
+			t.Fatal("m2 should have left border disabled")
+		}
+	})
+
+	t.Run("grid", func(t *testing.T) {
+		base := S().
+			GridTemplateColumns(Fr(1), Fr(2)).
+			GridColumnGap(2).
+			GridColumn(GridLine(1))
+
+		a := base.GridColumnGap(4).GridRowGap(6).GridTemplateRows(Cells(3))
+		b := base.GridColumnGap(8).GridColumn(Span(2)).GridRow(GridArea(1, 3))
+
+		if base.GridColumnGapOpt().Value() != 2 || base.GridRowGapOpt().IsSet() || base.GridColumnOpt().Value() != GridLine(1) || base.GridRowOpt().IsSet() {
+			t.Fatalf("base grid mutated: colGap=%+v rowGap=%+v col=%+v row=%+v",
+				base.GridColumnGapOpt(), base.GridRowGapOpt(), base.GridColumnOpt(), base.GridRowOpt())
+		}
+		if a.GridColumnGapOpt().Value() != 4 || a.GridRowGapOpt().Value() != 6 || len(a.GridTemplateRowsOpt().Value()) != 1 || a.GridRowOpt().IsSet() {
+			t.Fatalf("branch a grid corrupted")
+		}
+		if b.GridColumnGapOpt().Value() != 8 || b.GridColumnOpt().Value() != Span(2) || b.GridRowOpt().Value() != GridArea(1, 3) || b.GridRowGapOpt().IsSet() {
+			t.Fatalf("branch b grid corrupted")
+		}
+
+		merged := a.Merge(b)
+		if merged.GridColumnGapOpt().Value() != 8 || merged.GridRowGapOpt().Value() != 6 || merged.GridColumnOpt().Value() != Span(2) {
+			t.Fatalf("grid Merge failed: colGap=%v rowGap=%v col=%v",
+				merged.GridColumnGapOpt().Value(), merged.GridRowGapOpt().Value(), merged.GridColumnOpt().Value())
+		}
+		if a.GridColumnGapOpt().Value() != 4 {
+			t.Fatal("grid Merge mutated base")
+		}
+	})
+
+	t.Run("effects", func(t *testing.T) {
+		anim1 := &Animation{Duration: time.Second}
+		anim2 := &Animation{Duration: 2 * time.Second}
+		base := S().
+			Translate(Cells(1), Cells(2)).
+			MixBlendMode(BlendMultiply).
+			BackdropFilter(BackdropBrightness(0.5)).
+			Animation(anim1)
+
+		a := base.TranslateX(Cells(10)).MixBlendMode(BlendScreen)
+		b := base.TranslateY(Cells(20)).BackdropFilter(BackdropInvert(1)).Animation(anim2)
+
+		if base.TransformOpt().Value() != Translate(Cells(1), Cells(2)) ||
+			base.MixBlendModeOpt().Value() != BlendMultiply ||
+			!base.BackdropFilterOpt().Value().Equal(BackdropBrightness(0.5)) ||
+			base.AnimationOpt().Value() != anim1 {
+			t.Fatal("base effects mutated")
+		}
+		if a.TransformOpt().Value() != Translate(Cells(10), Cells(2)) || a.MixBlendModeOpt().Value() != BlendScreen || a.AnimationOpt().Value() != anim1 {
+			t.Fatal("branch a effects corrupted")
+		}
+		if b.TransformOpt().Value() != Translate(Cells(1), Cells(20)) || b.MixBlendModeOpt().Value() != BlendMultiply || !b.BackdropFilterOpt().Value().Equal(BackdropInvert(1)) || b.AnimationOpt().Value() != anim2 {
+			t.Fatal("branch b effects corrupted")
+		}
+
+		merged := a.Merge(S().Animation(anim2))
+		if merged.AnimationOpt().Value() != anim2 || a.AnimationOpt().Value() != anim1 {
+			t.Fatal("effects Merge mutated base")
+		}
+	})
+
+	t.Run("scrollbar", func(t *testing.T) {
+		base := S().ScrollbarY(true).ScrollbarColor(green, green)
+		a := base.ScrollbarX(true).ScrollbarThumb('A', red).ScrollbarThumbHover(red)
+		b := base.ScrollbarY(false).ScrollbarTrack('B', blue).ScrollbarThumbActive(blue)
+
+		baseSB := base.ScrollbarOpt().Value()
+		aSB := a.ScrollbarOpt().Value()
+		bSB := b.ScrollbarOpt().Value()
+
+		if !baseSB.Y.Value() || baseSB.X.IsSet() || baseSB.ThumbColor.Value() != green || baseSB.ThumbHoverColor.IsSet() || baseSB.ThumbActiveColor.IsSet() {
+			t.Fatalf("base scrollbar mutated: %+v", baseSB)
+		}
+		if !aSB.X.Value() || !aSB.Y.Value() || aSB.ThumbGlyph.Value() != 'A' || aSB.ThumbColor.Value() != red || aSB.ThumbHoverColor.Value() != red || aSB.ThumbActiveColor.IsSet() {
+			t.Fatalf("branch a scrollbar corrupted: %+v", aSB)
+		}
+		if bSB.Y.Value() || bSB.X.IsSet() || bSB.TrackGlyph.Value() != 'B' || bSB.TrackColor.Value() != blue || bSB.ThumbActiveColor.Value() != blue || bSB.ThumbHoverColor.IsSet() {
+			t.Fatalf("branch b scrollbar corrupted: %+v", bSB)
+		}
+
+		merged := a.Merge(b)
+		mSB := merged.ScrollbarOpt().Value()
+		if !mSB.X.Value() || mSB.Y.Value() || mSB.ThumbGlyph.Value() != 'A' || mSB.TrackGlyph.Value() != 'B' || mSB.ThumbHoverColor.Value() != red || mSB.ThumbActiveColor.Value() != blue {
+			t.Fatalf("merged scrollbar mismatch: %+v", mSB)
+		}
+		if !a.ScrollbarOpt().Value().Y.Value() {
+			t.Fatal("scrollbar Merge mutated base")
+		}
+	})
+
+	t.Run("cursor", func(t *testing.T) {
+		base := S().Cursor(Cursor{Shape: Some(CursorBlock), Blink: Some(true), Color: Some[color.Color](green)})
+		a := base.Cursor(Cursor{Shape: Some(CursorBar), Blink: Some(false)})
+		b := base.Cursor(Cursor{Shape: Some(CursorUnderline), Color: Some[color.Color](blue)})
+
+		if base.CursorOpt().Value().Shape.Value() != CursorBlock || !base.CursorOpt().Value().Blink.Value() || base.CursorOpt().Value().Color.Value() != green {
+			t.Fatalf("base cursor mutated: %+v", base.CursorOpt().Value())
+		}
+		if a.CursorOpt().Value().Shape.Value() != CursorBar || a.CursorOpt().Value().Blink.Value() {
+			t.Fatalf("branch a cursor corrupted: %+v", a.CursorOpt().Value())
+		}
+		if b.CursorOpt().Value().Shape.Value() != CursorUnderline || b.CursorOpt().Value().Color.Value() != blue {
+			t.Fatalf("branch b cursor corrupted: %+v", b.CursorOpt().Value())
+		}
+
+		merged := base.Merge(b)
+		mC := merged.CursorOpt().Value()
+		if mC.Shape.Value() != CursorUnderline || !mC.Blink.Value() || mC.Color.Value() != blue {
+			t.Fatalf("merged cursor mismatch: %+v", mC)
+		}
+		if base.CursorOpt().Value().Shape.Value() != CursorBlock {
+			t.Fatal("cursor Merge mutated base")
+		}
+	})
+}
+
+func TestStyle_ExplicitZeroFalseNilValues(t *testing.T) {
+	t.Parallel()
+
+	empty := S()
+	anim := &Animation{Duration: time.Second}
+
+	t.Run("bool attrs false distinct from unset", func(t *testing.T) {
+		allTrue := S().Bold(true).Italic(true).Underline(true).Strikethrough(true).Reverse(true)
+		allFalse := S().Bold(false).Italic(false).Underline(false).Strikethrough(false).Reverse(false)
+
+		if allFalse.Equal(empty) {
+			t.Fatal("explicit false bool attrs must not equal unset style")
+		}
+		if !allFalse.BoldOpt().IsSet() || allFalse.BoldOpt().Value() {
+			t.Fatalf("BoldOpt = %+v, want Some(false)", allFalse.BoldOpt())
+		}
+		if !allFalse.ItalicOpt().IsSet() || allFalse.ItalicOpt().Value() {
+			t.Fatalf("ItalicOpt = %+v, want Some(false)", allFalse.ItalicOpt())
+		}
+		if !allFalse.UnderlineOpt().IsSet() || allFalse.UnderlineOpt().Value() {
+			t.Fatalf("UnderlineOpt = %+v, want Some(false)", allFalse.UnderlineOpt())
+		}
+		if !allFalse.StrikethroughOpt().IsSet() || allFalse.StrikethroughOpt().Value() {
+			t.Fatalf("StrikethroughOpt = %+v, want Some(false)", allFalse.StrikethroughOpt())
+		}
+		if !allFalse.ReverseOpt().IsSet() || allFalse.ReverseOpt().Value() {
+			t.Fatalf("ReverseOpt = %+v, want Some(false)", allFalse.ReverseOpt())
+		}
+
+		// Merging partial false overrides only that bit and preserves others.
+		partial := allTrue.Merge(S().Bold(false).Underline(false))
+		if partial.BoldOpt().Value() || !partial.ItalicOpt().Value() || partial.UnderlineOpt().Value() || !partial.StrikethroughOpt().Value() || !partial.ReverseOpt().Value() {
+			t.Fatalf("partial false merge failed: bold=%v italic=%v ul=%v st=%v rev=%v",
+				partial.BoldOpt().Value(), partial.ItalicOpt().Value(), partial.UnderlineOpt().Value(), partial.StrikethroughOpt().Value(), partial.ReverseOpt().Value())
+		}
+
+		// Apply false overrides true on Computed.
+		c := allTrue.Apply(DefaultStyle())
+		c = allFalse.Apply(c)
+		if c.Bold || c.Italic || c.Underline || c.Strikethrough || c.Reverse {
+			t.Fatalf("Apply(allFalse) failed to clear Computed bool attrs: %+v", c)
+		}
+
+		raw, err := allFalse.MarshalJSON()
+		if err != nil {
+			t.Fatalf("MarshalJSON: %v", err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("Unmarshal: %v", err)
+		}
+		for _, k := range []string{"Bold", "Italic", "Underline", "Strikethrough", "Reverse"} {
+			v, ok := m[k]
+			if !ok || v != false {
+				t.Errorf("JSON[%q] = (%v, %v), want (false, true)", k, v, ok)
+			}
+		}
+	})
+
+	t.Run("zero numeric dimension and nil animation", func(t *testing.T) {
+		nonZero := S().
+			Display(DisplayFlex).
+			Opacity(0.8).
+			Order(5).
+			Padding(4).
+			Margin(3).
+			Width(Cells(20)).
+			Height(Cells(10)).
+			GridColumnGap(3).
+			Animation(anim).
+			BackdropFilter(BackdropBrightness(0.5))
+
+		zeroed := S().
+			Display(DisplayBlock).
+			Opacity(0).
+			Order(0).
+			Padding(0).
+			Margin(0).
+			Width(Auto).
+			Height(Auto).
+			GridColumnGap(0).
+			Animation(nil).
+			BackdropFilter(BF())
+
+		if zeroed.Equal(empty) {
+			t.Fatal("explicit zero/nil style must not equal empty style")
+		}
+		if !zeroed.OpacityOpt().IsSet() || zeroed.OpacityOpt().Value() != 0 {
+			t.Fatal("Opacity(0) must be set")
+		}
+		if !zeroed.OrderOpt().IsSet() || zeroed.OrderOpt().Value() != 0 {
+			t.Fatal("Order(0) must be set")
+		}
+		if !zeroed.PaddingOpt().IsSet() || zeroed.PaddingOpt().Value() != EdgeAll(0) {
+			t.Fatal("Padding(0) must be set")
+		}
+		if !zeroed.WidthOpt().IsSet() || zeroed.WidthOpt().Value() != Auto {
+			t.Fatal("Width(Auto) must be set")
+		}
+		if !zeroed.AnimationOpt().IsSet() || zeroed.AnimationOpt().Value() != nil {
+			t.Fatal("Animation(nil) must be set")
+		}
+
+		merged := nonZero.Merge(zeroed)
+		c := merged.Apply(DefaultStyle())
+		if c.Display != DisplayBlock || c.Opacity != 0 || c.Order != 0 ||
+			c.Padding != EdgeAll(0) || c.Margin != EdgeAll(0) ||
+			c.Width != Auto || c.Height != Auto ||
+			c.GridColumnGap != 0 || c.Animation != nil || c.BackdropFilter != nil {
+			t.Fatalf("merged/applied zeroed values mismatch: display=%v opacity=%v order=%d pad=%+v mar=%+v w=%v h=%v colGap=%d anim=%v bf=%v",
+				c.Display, c.Opacity, c.Order, c.Padding, c.Margin, c.Width, c.Height, c.GridColumnGap, c.Animation, c.BackdropFilter)
+		}
+
+		raw, err := zeroed.MarshalJSON()
+		if err != nil {
+			t.Fatalf("MarshalJSON: %v", err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("Unmarshal: %v", err)
+		}
+		for _, k := range []string{"Display", "Opacity", "Order", "Padding", "Margin", "Width", "Height", "GridColumnGap", "Animation", "BackdropFilter"} {
+			if _, ok := m[k]; !ok {
+				t.Errorf("expected explicit zero/nil key %q in MarshalJSON output: %v", k, m)
+			}
+		}
+	})
+}
+
+func TestStyle_ZeroAllocPaths(t *testing.T) {
+	fg := color.Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})
+	bg := color.Color(color.RGBA{R: 20, G: 20, B: 20, A: 255})
+	base := S().Display(DisplayFlex).FlexDirection(FlexColumn).Gap(1).Width(Pct(100)).Padding(1).Foreground(fg).Background(bg)
+	over := S().Bold(true).Gap(2)
+	withSB := base.ScrollbarY(true)
+	withCur := base.Cursor(Cursor{Shape: Some(CursorBar)})
+	withBorder := base.Border(true)
+	withGrid := base.GridColumnGap(2)
+	withEff := base.MixBlendMode(BlendMultiply)
+	def := DefaultStyle()
+
+	if n := testing.AllocsPerRun(100, func() {
+		_ = S().Display(DisplayFlex).FlexDirection(FlexColumn).Gap(1).Width(Pct(100)).Padding(1).Foreground(fg).Background(bg).Bold(true)
+	}); n != 0 {
+		t.Errorf("hot Style builder allocs = %v, want 0", n)
+	}
+	if n := testing.AllocsPerRun(100, func() {
+		_ = base.Merge(over)
+	}); n != 0 {
+		t.Errorf("hot Style.Merge allocs = %v, want 0", n)
+	}
+	if n := testing.AllocsPerRun(100, func() {
+		_ = base.Apply(def)
+	}); n != 0 {
+		t.Errorf("hot Style.Apply allocs = %v, want 0", n)
+	}
+	for _, tc := range []struct {
+		name string
+		a, b Style
+	}{
+		{"scrollbar left-only", withSB, over},
+		{"scrollbar right-only", base, withSB},
+		{"cursor left-only", withCur, over},
+		{"cursor right-only", base, withCur},
+		{"border left-only", withBorder, over},
+		{"border right-only", base, withBorder},
+		{"grid left-only", withGrid, over},
+		{"grid right-only", base, withGrid},
+		{"effects left-only", withEff, over},
+		{"effects right-only", base, withEff},
+	} {
+		if n := testing.AllocsPerRun(100, func() {
+			_ = tc.a.Merge(tc.b)
+		}); n != 0 {
+			t.Errorf("one-sided cold Merge (%s) allocs = %v, want 0", tc.name, n)
+		}
+	}
+}
+
+func BenchmarkStyle_BuildHot(b *testing.B) {
+	fg := color.Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})
+	bg := color.Color(color.RGBA{R: 30, G: 30, B: 30, A: 255})
+	var sink Style
+	b.ReportAllocs()
+	for b.Loop() {
+		sink = S().
+			Display(DisplayFlex).
+			FlexDirection(FlexColumn).
+			JustifyContent(JustifyStart).
+			AlignItems(AlignStretch).
+			Gap(1).
+			Width(Pct(100)).
+			Padding(1, 2).
+			Foreground(fg).
+			Background(bg).
+			Bold(true)
+	}
+	_ = sink
+}
+
+func BenchmarkStyle_ApplyHot(b *testing.B) {
+	fg := color.Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})
+	bg := color.Color(color.RGBA{R: 30, G: 30, B: 30, A: 255})
+	s := S().
+		Display(DisplayFlex).
+		FlexDirection(FlexColumn).
+		JustifyContent(JustifyStart).
+		AlignItems(AlignStretch).
+		Gap(1).
+		Width(Pct(100)).
+		Padding(1, 2).
+		Foreground(fg).
+		Background(bg).
+		Bold(true)
+	base := DefaultStyle()
+	var sink Computed
+	b.ReportAllocs()
+	for b.Loop() {
+		sink = s.Apply(base)
+	}
+	_ = sink
+}
+
+func TestDifferentialCOWZeroAlloc(t *testing.T) {
+	tracks := []GridTrackSize{Fr(1), Fr(2)}
+	base := S().
+		Border(SingleBorder()).
+		GridColumnGap(2).
+		GridTemplateColumns(tracks...).
+		TranslateX(Cells(4)).
+		MixBlendMode(BlendMultiply).
+		ScrollbarX(true).
+		ScrollbarY(true).
+		Cursor(Cursor{Shape: Some(CursorBar), Blink: Some(true)})
+
+	// 1. No-op setters preserve pointer identity and allocate 0 times.
+	if got := base.Border(SingleBorder()); got.border != base.border {
+		t.Error("no-op Border allocated new border pointer")
+	}
+	if got := base.GridColumnGap(2); got.grid != base.grid {
+		t.Error("no-op GridColumnGap allocated new grid pointer")
+	}
+	if got := base.TranslateX(Cells(4)); got.effects != base.effects {
+		t.Error("no-op TranslateX allocated new effects pointer")
+	}
+	if got := base.MixBlendMode(BlendMultiply); got.effects != base.effects {
+		t.Error("no-op MixBlendMode allocated new effects pointer")
+	}
+	if got := base.ScrollbarX(true); got.scrollbar != base.scrollbar {
+		t.Error("no-op ScrollbarX allocated new scrollbar pointer")
+	}
+	if got := base.Cursor(Cursor{Shape: Some(CursorBar), Blink: Some(true)}); got.cursor != base.cursor {
+		t.Error("no-op Cursor allocated new cursor pointer")
+	}
+
+	var sink Style
+	if allocs := testing.AllocsPerRun(100, func() {
+		sink = base.GridColumnGap(2).TranslateX(Cells(4)).MixBlendMode(BlendMultiply).ScrollbarX(true).Cursor(Cursor{Shape: Some(CursorBar), Blink: Some(true)})
+	}); allocs != 0 {
+		t.Errorf("no-op cold setters allocated %g times, want 0", allocs)
+	}
+
+	// 2. Dominating merge reuses override pointer with 0 allocs.
+	domEffects := S().TranslateX(Cells(8)).MixBlendMode(BlendScreen)
+	domSB := S().ScrollbarX(false).ScrollbarY(false)
+	domCur := S().Cursor(Cursor{Shape: Some(CursorBlock), Blink: Some(false)})
+	if merged := base.Merge(domEffects); merged.effects != domEffects.effects {
+		t.Error("dominating effects merge should reuse override pointer")
+	}
+	if merged := base.Merge(domSB); merged.scrollbar != domSB.scrollbar {
+		t.Error("dominating scrollbar merge should reuse override pointer")
+	}
+	if merged := base.Merge(domCur); merged.cursor != domCur.cursor {
+		t.Error("dominating cursor merge should reuse override pointer")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		sink = base.Merge(domEffects).Merge(domSB).Merge(domCur)
+	}); allocs != 0 {
+		t.Errorf("dominating cold merges allocated %g times, want 0", allocs)
+	}
+
+	// 3. Equal-value subset merge reuses base pointer with 0 allocs.
+	sameSubset := S().MixBlendMode(BlendMultiply).ScrollbarX(true).GridColumnGap(2).Cursor(Cursor{Shape: Some(CursorBar)})
+	if merged := base.Merge(sameSubset); merged.effects != base.effects || merged.scrollbar != base.scrollbar || merged.grid != base.grid || merged.cursor != base.cursor {
+		t.Error("unchanged subset merge should reuse base pointers")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		sink = base.Merge(sameSubset)
+	}); allocs != 0 {
+		t.Errorf("unchanged subset merge allocated %g times, want 0", allocs)
+	}
+	_ = sink
 }

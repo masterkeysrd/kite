@@ -43,9 +43,9 @@ func (d Dimension) Kind() DimensionKind { return d.kind }
 // Cells returns a Dimension measured in a fixed number of terminal cells.
 func Cells(n int) Dimension { return Dimension{kind: KindCells, raw: uint64(n)} }
 
-// Percent returns a Dimension measured as a percentage of the parent dimension.
-// For example Percent(50) means 50 %.
-func Percent(pct float32) Dimension {
+// Pct returns a Dimension measured as a percentage of the parent dimension.
+// For example Pct(50) means 50%.
+func Pct(pct float32) Dimension {
 	if pct == 0 {
 		pct = 0
 	}
@@ -154,7 +154,7 @@ func (d *Dimension) UnmarshalJSON(data []byte) error {
 		if strings.HasSuffix(s, "%") {
 			var pct float32
 			if _, err := fmt.Sscanf(s, "%f%%", &pct); err == nil {
-				*d = Percent(pct)
+				*d = Pct(pct)
 				return nil
 			}
 		}
