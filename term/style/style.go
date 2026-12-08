@@ -431,6 +431,31 @@ func (s Style) ScrollbarTrack(glyph rune, c color.Color) Style {
 	return s
 }
 
+// ScrollbarColor sets the thumb and track colors for scrollbars.
+func (s Style) ScrollbarColor(thumb, track color.Color) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.ThumbColor = Some(thumb)
+	sb.TrackColor = Some(track)
+	s.scrollbar = Some(sb)
+	return s
+}
+
+// ScrollbarThumbHover sets the thumb color used when the pointer hovers the scrollbar thumb.
+func (s Style) ScrollbarThumbHover(c color.Color) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.ThumbHoverColor = Some(c)
+	s.scrollbar = Some(sb)
+	return s
+}
+
+// ScrollbarThumbActive sets the thumb color used while the scrollbar thumb is dragged.
+func (s Style) ScrollbarThumbActive(c color.Color) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.ThumbActiveColor = Some(c)
+	s.scrollbar = Some(sb)
+	return s
+}
+
 // --- Builder and Getter methods ---------------------------------------------
 
 // S returns a new empty Style.
@@ -1702,7 +1727,9 @@ func equalScrollbar(a, b Scrollbar) bool {
 		a.TrackGlyph == b.TrackGlyph &&
 		a.ThumbGlyph == b.ThumbGlyph &&
 		equalOptionalColor(a.TrackColor, b.TrackColor) &&
-		equalOptionalColor(a.ThumbColor, b.ThumbColor)
+		equalOptionalColor(a.ThumbColor, b.ThumbColor) &&
+		equalOptionalColor(a.ThumbHoverColor, b.ThumbHoverColor) &&
+		equalOptionalColor(a.ThumbActiveColor, b.ThumbActiveColor)
 }
 
 func equalOptionalCursor(a, b Optional[Cursor]) bool {

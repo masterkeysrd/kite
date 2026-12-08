@@ -6,7 +6,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
+	port "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
 )
@@ -21,6 +23,11 @@ func overflowClips(o layout.Overflow) bool {
 type PaintEngine struct {
 	DebugXRay       bool
 	HighlightTarget layout.Node
+
+	// HoveredScrollbar and ActiveScrollbar identify the scrollbar part currently
+	// under the pointer or being dragged so its thumb renders hover/active tints.
+	HoveredScrollbar shared.ScrollbarTarget
+	ActiveScrollbar  shared.ScrollbarTarget
 
 	highlightFrag   *layout.Fragment
 	highlightOrigin geom.CellPoint
@@ -306,7 +313,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	if frag.Node != nil {
 		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
 			s := computedStyle(frag.Node)
-			if s != nil && (isScrollContainer(s.OverflowX) || isScrollContainer(s.OverflowY)) {
+			if port.IsScrollContainer(s) {
 				rawX, rawY := el.Scroll()
 				scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
 				maxSX, maxSY := int(scrollLimitX), int(scrollLimitY)
@@ -349,7 +356,6 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 		return
 	}
 	sb := s.Scrollbar
-	bw := s.Border.Widths()
 
 	scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
 	maxSX, maxSY := int(scrollLimitX), int(scrollLimitY)
@@ -358,35 +364,55 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 		x, y := el.Scroll()
 		scrollX, scrollY = int(x), int(y)
 	}
-	scrollX = max(0, min(scrollX, maxSX))
-	scrollY = max(0, min(scrollY, maxSY))
+
+	bars := port.ComputeScrollbars(frag, s, origin, size, scrollX, scrollY, maxSX, maxSY)
+	if !bars.HasY && !bars.HasX {
+		return
+	}
 
 	// Determine colors
 	trackFG := sb.TrackColor.UnwrapOr(s.Foreground)
 	if trackFG == style.TerminalDefault {
 		trackFG = color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	}
-	thumbFG := sb.ThumbColor.UnwrapOr(s.Foreground)
-	if thumbFG == style.TerminalDefault {
-		thumbFG = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	baseThumbFG := sb.ThumbColor.UnwrapOr(s.Foreground)
+	if baseThumbFG == style.TerminalDefault {
+		baseThumbFG = color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	}
 	bg := color.Transparent
 
+	resolveThumbStyle := func(axis shared.ScrollbarAxis) (color.Color, backend.CellStyle) {
+		isActive := p.ActiveScrollbar.Object == frag.Node &&
+			p.ActiveScrollbar.Axis == axis &&
+			p.ActiveScrollbar.Part == shared.ScrollbarPartThumb
+		isHovered := p.HoveredScrollbar.Object == frag.Node &&
+			p.HoveredScrollbar.Axis == axis &&
+			p.HoveredScrollbar.Part == shared.ScrollbarPartThumb
+
+		if isActive {
+			if c, ok := sb.ThumbActiveColor.Get(); ok && c != style.TerminalDefault {
+				return c, 0
+			}
+			if c, ok := sb.ThumbHoverColor.Get(); ok && c != style.TerminalDefault {
+				return c, 0
+			}
+			return baseThumbFG, AttrBold
+		}
+		if isHovered {
+			if c, ok := sb.ThumbHoverColor.Get(); ok && c != style.TerminalDefault {
+				return c, 0
+			}
+			return baseThumbFG, AttrBold
+		}
+		return baseThumbFG, 0
+	}
+
 	// Vertical Scrollbar
-	if frag.HasScrollbarY && maxSY > 0 {
-		trackX := origin.X + size.Width - bw.Right - 1
-		trackYStart := origin.Y + bw.Top
-		trackHeight := max(0, size.Height-bw.Top-bw.Bottom)
-
-		// The viewport height (what the scrollbar represents)
-		viewHeight := trackHeight
-		viewHeight = max(0, viewHeight-int(frag.ScrollbarSize().Height))
-
-		extentHeight := viewHeight + maxSY
-
-		// Draw track
+	if bars.HasY {
 		trackGlyph := string(sb.TrackGlyph.UnwrapOr(style.DefaultScrollbarTrackVertical))
-		for i := 0; i < viewHeight; i++ {
+		trackX := bars.Y.Track.Origin.X
+		trackYStart := bars.Y.Track.Origin.Y
+		for i := range bars.Y.TrackLength {
 			p.setCell(trackX, trackYStart+i, Cell{
 				Cell: backend.Cell{
 					Content: trackGlyph,
@@ -397,42 +423,27 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 			})
 		}
 
-		// Draw thumb
-		if extentHeight > viewHeight && viewHeight > 0 {
-			thumbHeight := max(1, viewHeight*viewHeight/extentHeight)
-			thumbPos := 0
-			if maxSY > 0 {
-				thumbPos = scrollY * (viewHeight - thumbHeight) / maxSY
-			}
-
-			thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbVertical))
-			for i := range thumbHeight {
-				p.setCell(trackX, trackYStart+thumbPos+i, Cell{
-					Cell: backend.Cell{
-						Content: thumbGlyph,
-						Width:   1,
-						Fg:      thumbFG,
-						Bg:      bg,
-					},
-				})
-			}
+		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbVertical))
+		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisY)
+		for i := range bars.Y.ThumbLength {
+			p.setCell(trackX, bars.Y.Thumb.Origin.Y+i, Cell{
+				Cell: backend.Cell{
+					Content: thumbGlyph,
+					Width:   1,
+					Fg:      thumbFG,
+					Bg:      bg,
+					Style:   thumbAttrs,
+				},
+			})
 		}
 	}
 
 	// Horizontal Scrollbar
-	if frag.HasScrollbarX && maxSX > 0 {
-		trackY := origin.Y + size.Height - bw.Bottom - 1
-		trackXStart := origin.X + bw.Left
-		trackWidth := max(0, size.Width-bw.Left-bw.Right)
-
-		viewWidth := trackWidth
-		viewWidth = max(0, viewWidth-int(frag.ScrollbarSize().Width))
-
-		extentWidth := viewWidth + maxSX
-
-		// Draw track
+	if bars.HasX {
 		trackGlyph := string(sb.TrackGlyph.UnwrapOr(style.DefaultScrollbarTrackHorizontal))
-		for i := 0; i < viewWidth; i++ {
+		trackY := bars.X.Track.Origin.Y
+		trackXStart := bars.X.Track.Origin.X
+		for i := range bars.X.TrackLength {
 			p.setCell(trackXStart+i, trackY, Cell{
 				Cell: backend.Cell{
 					Content: trackGlyph,
@@ -443,78 +454,26 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 			})
 		}
 
-		// Draw thumb
-		if extentWidth > viewWidth && viewWidth > 0 {
-			thumbWidth := max(1, viewWidth*viewWidth/extentWidth)
-			thumbPos := 0
-			if maxSX > 0 {
-				thumbPos = scrollX * (viewWidth - thumbWidth) / maxSX
-			}
-
-			thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbHorizontal))
-			for i := range thumbWidth {
-				p.setCell(trackXStart+thumbPos+i, trackY, Cell{
-					Cell: backend.Cell{
-						Content: thumbGlyph,
-						Width:   1,
-						Fg:      thumbFG,
-						Bg:      bg,
-					},
-				})
-			}
+		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbHorizontal))
+		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisX)
+		for i := range bars.X.ThumbLength {
+			p.setCell(bars.X.Thumb.Origin.X+i, trackY, Cell{
+				Cell: backend.Cell{
+					Content: thumbGlyph,
+					Width:   1,
+					Fg:      thumbFG,
+					Bg:      bg,
+					Style:   thumbAttrs,
+				},
+			})
 		}
 	}
 }
 
 func (p *PaintEngine) pushChildClip(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
 	parentClip := p.clipStack[len(p.clipStack)-1]
-
-	if frag == nil || frag.Node == nil || frag.Node.LayoutStyle() == nil {
-		p.clipStack = append(p.clipStack, parentClip)
-		return
-	}
-
-	s := frag.Node.LayoutStyle()
-	clipX := overflowClips(s.OverflowX)
-	clipY := overflowClips(s.OverflowY)
-
-	if !clipX && !clipY {
-		p.clipStack = append(p.clipStack, parentClip)
-		return
-	}
-
-	// Compute border widths (each edge is either 0 or 1).
-	bw := s.BorderWidth
-	pad := s.Padding
-
-	insetLeft := int(bw.Left + pad.Left)
-	insetTop := int(bw.Top + pad.Top)
-	insetRight := int(bw.Right + pad.Right)
-	insetBottom := int(bw.Bottom + pad.Bottom)
-
-	scrollbars := frag.ScrollbarSize()
-	insetRight += int(scrollbars.Width)
-	insetBottom += int(scrollbars.Height)
-
-	var clipRect geom.CellRect
-
-	if clipX {
-		clipRect.Origin.X = origin.X + insetLeft
-		clipRect.Size.Width = max(0, size.Width-insetLeft-insetRight)
-	} else {
-		clipRect.Origin.X = parentClip.Origin.X
-		clipRect.Size.Width = parentClip.Size.Width
-	}
-
-	if clipY {
-		clipRect.Origin.Y = origin.Y + insetTop
-		clipRect.Size.Height = max(0, size.Height-insetTop-insetBottom)
-	} else {
-		clipRect.Origin.Y = parentClip.Origin.Y
-		clipRect.Size.Height = parentClip.Size.Height
-	}
-
-	p.clipStack = append(p.clipStack, parentClip.Intersect(clipRect))
+	childClip, _ := port.ChildClipRect(frag, origin, size, parentClip)
+	p.clipStack = append(p.clipStack, childClip)
 }
 
 func (p *PaintEngine) popClip() {
@@ -842,13 +801,6 @@ func (p *PaintEngine) getJunctionGlyph(style BorderStyle, mask int) string {
 	default: // BorderSingle
 		return borderSingle[mask]
 	}
-}
-
-func isScrollContainer(o style.Overflow) bool {
-	// overflow:clip creates a clipping boundary and supports programmatic
-	// scroll offsets (via ScrollTo/ScrollBy) even though it hides the scrollbar.
-	// This allows elements like <input> to pan their clipped content.
-	return o == style.OverflowScroll || o == style.OverflowAuto || o == style.OverflowHidden || o == style.OverflowClip
 }
 
 func (p *PaintEngine) fillRect(r geom.CellRect, content string, fg, bg color.Color) {

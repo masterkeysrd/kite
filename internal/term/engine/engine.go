@@ -173,6 +173,7 @@ type Engine struct {
 	tracer *trace.Tracer
 
 	activeElements []internaldom.DirtyElement
+	scrollbars     shared.ScrollbarController
 
 	executing             atomic.Bool
 	repaintAfterExec      atomic.Bool
@@ -258,6 +259,7 @@ func New(b backend.Backend, opts Options) *Engine {
 		scrollablesBuf:  make([]event.Scrollable, 0, 32),
 		textHitTester:   cursor.FragmentHitTester{},
 		layoutPathBuf:   make([]layout.Node, 0, 32),
+		scrollbars:      shared.ScrollbarController{SnapScroll: true},
 	}
 
 	e.SetMouseMode(e.mouseMode)
@@ -845,6 +847,15 @@ func (e *Engine) Dump(path string) error {
 
 	// Capture the current visible state by re-painting into a temporary buffer.
 	// We cannot use e.backend.BeginFrame() because it returns an empty surface.
+	prevHover := e.paintEngine.HoveredScrollbar
+	prevActive := e.paintEngine.ActiveScrollbar
+	e.paintEngine.HoveredScrollbar = shared.ScrollbarTarget{}
+	e.paintEngine.ActiveScrollbar = shared.ScrollbarTarget{}
+	defer func() {
+		e.paintEngine.HoveredScrollbar = prevHover
+		e.paintEngine.ActiveScrollbar = prevActive
+	}()
+
 	fb := paint.NewFrameBuffer(0, 0, size.Width, size.Height)
 	root := e.renderView
 	e.paintEngine.PaintFragment(nil, root.Fragment(), e.inlineRootOffset(), fb)
@@ -1364,6 +1375,7 @@ func (e *Engine) dispatchWheelEvent(ev *event.WheelEvent) {
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
 		e.dispatcher.DispatchWheel(ev, e.dispatchPathBuf, e.scrollablesBuf)
+		e.scrollbars.RefreshHover(ev.Screen.X, ev.Screen.Y, e.hitTestScrollbar, e.RenderObject)
 	}
 }
 
@@ -1408,19 +1420,11 @@ func (e *Engine) resolveScrollable(target event.EventTarget) event.Scrollable {
 		return nil
 	}
 
-	if isScrollContainer(cs) {
+	if term.IsScrollContainer(cs) {
 		return dom.DefaultScroller(el)
 	}
 
 	return nil
-}
-
-func isScrollable(o style.Overflow) bool {
-	return o == style.OverflowScroll || o == style.OverflowAuto || o == style.OverflowHidden || o == style.OverflowClip
-}
-
-func isScrollContainer(cs *style.Computed) bool {
-	return isScrollable(cs.OverflowX) || isScrollable(cs.OverflowY)
 }
 
 func (e *Engine) clearActiveElements() {

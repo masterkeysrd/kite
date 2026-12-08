@@ -27,6 +27,38 @@ func TestStyle_ScrollbarCascade(t *testing.T) {
 	}
 }
 
+func TestStyle_ScrollbarHoverActiveAndColor(t *testing.T) {
+	thumb := color.RGBA{R: 100, G: 110, B: 120, A: 255}
+	track := color.RGBA{R: 20, G: 30, B: 40, A: 255}
+	hover := color.RGBA{R: 150, G: 160, B: 170, A: 255}
+	active := color.RGBA{R: 200, G: 210, B: 220, A: 255}
+
+	s1 := S().ScrollbarColor(thumb, track).ScrollbarThumbHover(hover).ScrollbarThumbActive(active)
+	s2 := S().Scrollbar(Scrollbar{
+		ThumbColor:       Some[color.Color](thumb),
+		TrackColor:       Some[color.Color](track),
+		ThumbHoverColor:  Some[color.Color](hover),
+		ThumbActiveColor: Some[color.Color](active),
+	})
+	if !s1.Equal(s2) {
+		t.Fatalf("expected fluent scrollbar helpers to equal struct style")
+	}
+
+	s3 := s1.ScrollbarThumbActive(color.RGBA{R: 255, G: 0, B: 0, A: 255})
+	if s1.Equal(s3) {
+		t.Fatalf("expected different ThumbActiveColor to break Style.Equal")
+	}
+
+	c1 := s1.Apply(DefaultStyle())
+	c2 := s3.Apply(DefaultStyle())
+	if c1.AffectsLayout(&c2) {
+		t.Fatalf("changing ThumbActiveColor must not affect layout")
+	}
+	if !c1.AffectsPaint(&c2) {
+		t.Fatalf("changing ThumbActiveColor must affect paint")
+	}
+}
+
 // ---------------------------------------------------------------------------
 // TestOptional_Merge
 // ---------------------------------------------------------------------------

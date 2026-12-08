@@ -349,11 +349,79 @@ func TestStyle_ResolverScrollbarDefaults(t *testing.T) {
 	if !sb.Y.UnwrapOr(false) {
 		t.Error("expected Y scrollbar")
 	}
-	if sb.TrackGlyph.Value() != style.DefaultScrollbarTrackVertical {
-		t.Errorf("expected default vertical track glyph, got %c", sb.TrackGlyph.Value())
+	if sb.TrackGlyph.IsSet() {
+		t.Errorf("expected TrackGlyph to remain unset for per-axis paint defaults, got %q", sb.TrackGlyph.Value())
 	}
-	if sb.ThumbGlyph.Value() != style.DefaultScrollbarThumbVertical {
-		t.Errorf("expected default vertical thumb glyph, got %c", sb.ThumbGlyph.Value())
+	if sb.ThumbGlyph.IsSet() {
+		t.Errorf("expected ThumbGlyph to remain unset for per-axis paint defaults, got %q", sb.ThumbGlyph.Value())
+	}
+}
+
+func TestStyle_ResolverScrollbarInheritance(t *testing.T) {
+	resolver := styler.NewResolver(term.StyleSpec())
+
+	thumb := color.RGBA{R: 10, G: 200, B: 200, A: 255}
+	track := color.RGBA{R: 40, G: 40, B: 40, A: 255}
+	hover := color.RGBA{R: 20, G: 230, B: 230, A: 255}
+	active := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+
+	parentNode := &fakeNode{
+		kind: dom.KindElement,
+		rawStyle: style.S().
+			ScrollbarY(true).
+			ScrollbarColor(thumb, track).
+			ScrollbarThumbHover(hover).
+			ScrollbarThumbActive(active),
+	}
+	parentRO := render.NewBox(parentNode, nil)
+	parentRO.MarkDirty(render.DirtyStyle)
+	parentComputed := resolver.Resolve(parentRO, nil)
+
+	// Child without ScrollbarX/Y must inherit visual colors, NOT visibility.
+	plainChild := &fakeNode{kind: dom.KindElement, rawStyle: style.S()}
+	plainRO := render.NewBox(plainChild, nil)
+	plainRO.MarkDirty(render.DirtyStyle)
+	plainComputed := resolver.Resolve(plainRO, parentComputed)
+
+	if plainComputed.Scrollbar.Y.UnwrapOr(false) || plainComputed.Scrollbar.X.UnwrapOr(false) {
+		t.Fatalf("expected scrollbar visibility not to inherit, got %+v", plainComputed.Scrollbar)
+	}
+	if plainComputed.Scrollbar.ThumbColor.UnwrapOr(nil) != thumb ||
+		plainComputed.Scrollbar.TrackColor.UnwrapOr(nil) != track ||
+		plainComputed.Scrollbar.ThumbHoverColor.UnwrapOr(nil) != hover ||
+		plainComputed.Scrollbar.ThumbActiveColor.UnwrapOr(nil) != active {
+		t.Fatalf("expected scrollbar colors to inherit, got %+v", plainComputed.Scrollbar)
+	}
+
+	// Horizontal child under a parent without explicit glyphs keeps unset glyphs
+	// so paint picks the horizontal orientation defaults.
+	horizChild := &fakeNode{kind: dom.KindElement, rawStyle: style.S().ScrollbarX(true)}
+	horizRO := render.NewBox(horizChild, nil)
+	horizRO.MarkDirty(render.DirtyStyle)
+	horizComputed := resolver.Resolve(horizRO, parentComputed)
+
+	if horizComputed.Scrollbar.TrackGlyph.IsSet() || horizComputed.Scrollbar.ThumbGlyph.IsSet() {
+		t.Fatalf("expected unset glyphs for horizontal child, got %+v", horizComputed.Scrollbar)
+	}
+
+	// Custom glyphs on an ancestor DO inherit to descendants (even if equal to a default glyph).
+	customParent := &fakeNode{
+		kind:     dom.KindElement,
+		rawStyle: style.S().ScrollbarTrack('.', track).ScrollbarThumb('#', thumb),
+	}
+	customParentRO := render.NewBox(customParent, nil)
+	customParentRO.MarkDirty(render.DirtyStyle)
+	customParentComputed := resolver.Resolve(customParentRO, nil)
+
+	customChild := &fakeNode{kind: dom.KindElement, rawStyle: style.S().ScrollbarY(true)}
+	customChildRO := render.NewBox(customChild, nil)
+	customChildRO.MarkDirty(render.DirtyStyle)
+	customChildComputed := resolver.Resolve(customChildRO, customParentComputed)
+
+	if customChildComputed.Scrollbar.TrackGlyph.Value() != '.' || customChildComputed.Scrollbar.ThumbGlyph.Value() != '#' {
+		t.Fatalf("expected custom glyphs to inherit, got track=%q thumb=%q",
+			customChildComputed.Scrollbar.TrackGlyph.Value(),
+			customChildComputed.Scrollbar.ThumbGlyph.Value())
 	}
 }
 

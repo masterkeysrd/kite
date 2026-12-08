@@ -152,6 +152,8 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Scrollbar.TrackColor != other.Scrollbar.TrackColor ||
 		c.Scrollbar.ThumbGlyph != other.Scrollbar.ThumbGlyph ||
 		c.Scrollbar.ThumbColor != other.Scrollbar.ThumbColor ||
+		c.Scrollbar.ThumbHoverColor != other.Scrollbar.ThumbHoverColor ||
+		c.Scrollbar.ThumbActiveColor != other.Scrollbar.ThumbActiveColor ||
 		c.Cursor.Color != other.Cursor.Color
 }
 

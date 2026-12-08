@@ -84,9 +84,34 @@ func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed, 
 		// their own rule (ADR-036).
 		c.SelectionForeground = parent.SelectionForeground
 		c.SelectionBackground = parent.SelectionBackground
+		// Scrollbar visual appearance (colors and custom glyphs) inherits from
+		// ancestors while X/Y visibility stays opt-in and non-inherited.
+		c.Scrollbar = inheritScrollbarVisuals(c.Scrollbar, parent.Scrollbar)
 	}
 
 	return c
+}
+
+func inheritScrollbarVisuals(child, parent style.Scrollbar) style.Scrollbar {
+	if parent.TrackColor.IsSet() && !child.TrackColor.IsSet() {
+		child.TrackColor = parent.TrackColor
+	}
+	if parent.ThumbColor.IsSet() && !child.ThumbColor.IsSet() {
+		child.ThumbColor = parent.ThumbColor
+	}
+	if parent.ThumbHoverColor.IsSet() && !child.ThumbHoverColor.IsSet() {
+		child.ThumbHoverColor = parent.ThumbHoverColor
+	}
+	if parent.ThumbActiveColor.IsSet() && !child.ThumbActiveColor.IsSet() {
+		child.ThumbActiveColor = parent.ThumbActiveColor
+	}
+	if parent.TrackGlyph.IsSet() && !child.TrackGlyph.IsSet() {
+		child.TrackGlyph = parent.TrackGlyph
+	}
+	if parent.ThumbGlyph.IsSet() && !child.ThumbGlyph.IsSet() {
+		child.ThumbGlyph = parent.ThumbGlyph
+	}
+	return child
 }
 
 func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecOptions) style.Computed {
@@ -138,24 +163,6 @@ func resolveStyle(_ render.Object, n dom.Node, c style.Computed, opts StyleSpecO
 			}
 			if bg := rule.BackgroundOpt(); bg.IsSet() {
 				c.SelectionBackground = bg.Value()
-			}
-		}
-	}
-
-	// Apply sensible TUI defaults for glyphs if explicitly set to true but missing glyphs.
-	if c.Scrollbar.X.UnwrapOr(false) || c.Scrollbar.Y.UnwrapOr(false) {
-		if !c.Scrollbar.TrackGlyph.IsSet() {
-			if c.Scrollbar.Y.UnwrapOr(false) {
-				c.Scrollbar.TrackGlyph = style.Some(style.DefaultScrollbarTrackVertical)
-			} else {
-				c.Scrollbar.TrackGlyph = style.Some(style.DefaultScrollbarTrackHorizontal)
-			}
-		}
-		if !c.Scrollbar.ThumbGlyph.IsSet() {
-			if c.Scrollbar.Y.UnwrapOr(false) {
-				c.Scrollbar.ThumbGlyph = style.Some(style.DefaultScrollbarThumbVertical)
-			} else {
-				c.Scrollbar.ThumbGlyph = style.Some(style.DefaultScrollbarThumbHorizontal)
 			}
 		}
 	}

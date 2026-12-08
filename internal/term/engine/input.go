@@ -13,11 +13,15 @@ import (
 func (e *Engine) processInput(raw backend.RawEvent) []event.Event {
 	switch r := raw.(type) {
 	case *backend.RawMouseEvent:
-		return e.synthesizer.Process(&input.RawMouse{
+		m := &input.RawMouse{
 			X: float32(r.X), Y: float32(r.Y),
 			DeltaX: float32(r.DeltaX), DeltaY: float32(r.DeltaY),
 			Button: r.Button, Up: r.Up, Move: r.Move, Mod: r.Mod,
-		})
+		}
+		if consumed, _ := e.scrollbars.HandleMouse(m, e.hitTestScrollbar, e.RenderObject); consumed {
+			return nil
+		}
+		return e.synthesizer.Process(m)
 	case *backend.RawKeyEvent:
 		return e.synthesizer.Process((*input.RawKey)(r))
 	case *backend.RawBracketedPaste:
