@@ -205,3 +205,13 @@ const (
 	// ListStyleDecimal renders a decimal number (1., 2., 3.).
 	ListStyleDecimal
 )
+
+// BorderCollapseMode controls whether table and cell borders are separated or collapsed.
+type BorderCollapseMode uint8
+
+const (
+	// BorderSeparate draws each cell's borders independently (CSS default).
+	BorderSeparate BorderCollapseMode = iota
+	// BorderCollapse collapses touching table, row, and cell borders into shared seams.
+	BorderCollapse
+)

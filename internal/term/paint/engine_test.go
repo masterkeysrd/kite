@@ -1411,3 +1411,93 @@ func BenchmarkPaint_Highlight(b *testing.B) {
 		pe.Paint(nil, rootFrag, fb)
 	}
 }
+
+func TestPaint_TableSuppressedBordersAndBgIsolation(t *testing.T) {
+	// Left cell keeps right border (Double, Yellow); right cell suppresses left border
+	// and has a Red background. Right cell's background must not overwrite the winning
+	// double border at x=4, and junctions must still resolve cleanly.
+	yellow := color.RGBA{R: 255, G: 220, B: 0, A: 255}
+	red := color.RGBA{R: 180, G: 30, B: 30, A: 255}
+	blue := color.RGBA{R: 30, G: 60, B: 180, A: 255}
+
+	leftStyle := &style.Computed{
+		Display:    style.DisplayTableCell,
+		Border:     style.DoubleBorder().Color(yellow),
+		Background: blue,
+	}
+	rightStyle := &style.Computed{
+		Display:    style.DisplayTableCell,
+		Border:     style.SingleBorder().Color(red),
+		Background: red,
+	}
+
+	leftFrag := &layout.Fragment{
+		Size: layout.Sz(5, 3),
+		Node: &mockNode{s: leftStyle},
+	}
+	rightFrag := &layout.Fragment{
+		Size:              layout.Sz(5, 3),
+		Node:              &mockNode{s: rightStyle},
+		SuppressedBorders: layout.EdgeLeft,
+	}
+	root := makeBoxFrag(
+		layout.Sz(10, 4),
+		&style.Computed{},
+		layout.FragmentLink{Offset: layout.Pt(0, 0), Fragment: leftFrag},
+		layout.FragmentLink{Offset: layout.Pt(4, 0), Fragment: rightFrag},
+	)
+
+	fb := NewFrameBuffer(0, 0, 10, 4)
+	pe := NewPaintEngine()
+	pe.Paint(nil, root, fb)
+
+	// Seam column x=4 belongs to left cell (DoubleBorder, Yellow, Bg=blue).
+	if got := fb.CellAt(4, 1); got.Content != "║" || got.Fg != yellow || got.Bg != blue {
+		t.Errorf("seam (4,1) = %+v, want Content='║' Fg=yellow Bg=blue", got)
+	}
+	if got := fb.CellAt(4, 0); got.Content != "╗" || got.Fg != yellow {
+		t.Errorf("seam top corner (4,0) = %+v, want Content='╗' Fg=yellow", got)
+	}
+	// Right cell interior (5,1) keeps its Red background.
+	if got := fb.CellAt(5, 1); got.Bg != red {
+		t.Errorf("right cell interior (5,1) Bg = %+v, want red", got.Bg)
+	}
+}
+
+func BenchmarkPaint_CollapsedTable(b *testing.B) {
+	cellStyle := &style.Computed{
+		Display: style.DisplayTableCell,
+		Border:  style.SingleBorder(),
+	}
+	const cols, rows = 6, 12
+	var children []layout.FragmentLink
+	for r := range rows {
+		for c := range cols {
+			var mask layout.EdgeMask
+			if r > 0 {
+				mask |= layout.EdgeTop
+			}
+			if c > 0 {
+				mask |= layout.EdgeLeft
+			}
+			frag := &layout.Fragment{
+				Size:              layout.Sz(10, 3),
+				Node:              &mockNode{s: cellStyle},
+				SuppressedBorders: mask,
+			}
+			children = append(children, layout.FragmentLink{
+				Offset:   layout.Pt(layout.Unit(c*9), layout.Unit(r*2)),
+				Fragment: frag,
+			})
+		}
+	}
+	rootFrag := makeBoxFrag(layout.Sz(60, 26), &style.Computed{}, children...)
+	fb := NewFrameBuffer(0, 0, 60, 26)
+	pe := NewPaintEngine()
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.Paint(nil, rootFrag, fb)
+	}
+}

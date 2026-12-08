@@ -41,7 +41,7 @@ func ExampleTable() {
 	table := element.Table(
 		element.THead(element.TR(element.TD("Task").Style(cell))),
 		element.TBody(element.TR(element.TD("Test").Style(cell))),
-	)
+	).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 	printScreen(table)
 	// Output:

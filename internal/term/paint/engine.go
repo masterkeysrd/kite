@@ -243,19 +243,15 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// 1. Draw self (background and border).
 	if !isTextNode && frag.Node != nil && computedStyle(frag.Node) != nil {
 		s := computedStyle(frag.Node)
-
-		// Optimization: Skip rendering if no visual content and no clipping.
-		hasVisuals := (s.Background != nil && !isTransparent(s.Background)) ||
-			s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right ||
-			len(frag.Text) > 0
-
-		if hasVisuals {
-			if s.Background != nil && !isTransparent(s.Background) {
+		if mask := frag.SuppressedBorders; mask != 0 {
+			p.paintSuppressedBox(fragRect, s, mask)
+		} else {
+			hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
+			hasBg := s.Background != nil && !isTransparent(s.Background)
+			if hasBg {
 				p.fillRect(fragRect, " ", color.Transparent, s.Background)
 			}
-
-			// Render border.
-			if s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right {
+			if hasBorder {
 				p.drawBorder(fragRect, s.Border, color.Transparent)
 			}
 		}
@@ -344,6 +340,50 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// on the edge of the content area without being clipped by it. They are
 	// still clipped by the fragment's own clip (pushed at the start).
 	p.paintScrollbars(frag, origin, size)
+}
+
+func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Computed, mask layout.EdgeMask) {
+	effectiveBorder := s.Border
+	drawRect := fragRect
+	borderRect := fragRect
+	if mask&layout.EdgeTop != 0 && effectiveBorder.Edges.Top {
+		effectiveBorder.Edges.Top = false
+		borderRect.Origin.Y++
+		borderRect.Size.Height = max(0, borderRect.Size.Height-1)
+		if s.Display != style.DisplayTable {
+			drawRect.Origin.Y++
+			drawRect.Size.Height = max(0, drawRect.Size.Height-1)
+		}
+	}
+	if mask&layout.EdgeBottom != 0 && effectiveBorder.Edges.Bottom {
+		effectiveBorder.Edges.Bottom = false
+		borderRect.Size.Height = max(0, borderRect.Size.Height-1)
+		if s.Display != style.DisplayTable {
+			drawRect.Size.Height = max(0, drawRect.Size.Height-1)
+		}
+	}
+	if mask&layout.EdgeLeft != 0 && effectiveBorder.Edges.Left {
+		effectiveBorder.Edges.Left = false
+		borderRect.Origin.X++
+		borderRect.Size.Width = max(0, borderRect.Size.Width-1)
+		if s.Display != style.DisplayTable {
+			drawRect.Origin.X++
+			drawRect.Size.Width = max(0, drawRect.Size.Width-1)
+		}
+	}
+	if mask&layout.EdgeRight != 0 && effectiveBorder.Edges.Right {
+		effectiveBorder.Edges.Right = false
+		borderRect.Size.Width = max(0, borderRect.Size.Width-1)
+		if s.Display != style.DisplayTable {
+			drawRect.Size.Width = max(0, drawRect.Size.Width-1)
+		}
+	}
+	if s.Background != nil && !isTransparent(s.Background) {
+		p.fillRect(drawRect, " ", color.Transparent, s.Background)
+	}
+	if effectiveBorder.Edges.Top || effectiveBorder.Edges.Bottom || effectiveBorder.Edges.Left || effectiveBorder.Edges.Right {
+		p.drawBorder(borderRect, effectiveBorder, color.Transparent)
+	}
 }
 
 func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {

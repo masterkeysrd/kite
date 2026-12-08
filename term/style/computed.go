@@ -40,21 +40,22 @@ type Computed struct {
 	MaxWidth  Dimension       `json:"maxWidth"`
 	MinHeight Dimension       `json:"minHeight"`
 	MaxHeight Dimension       `json:"maxHeight"`
-	Padding   EdgeValues[int] `json:"padding"`
-	Margin    EdgeValues[int] `json:"margin"`
-	Border    Border          `json:"border"`
+	Padding EdgeValues[int] `json:"padding"`
+	Margin  EdgeValues[int] `json:"margin"`
+	Border  Border          `json:"border"`
 
 	// --- Color / visual -------------------------------------------------------
 
 	// Foreground is never nil after resolution; it may be [TerminalDefault].
 	Foreground color.Color `json:"foreground"`
 	// Background is never nil after resolution; it may be color.Transparent.
-	Background    color.Color `json:"background"`
-	Bold          bool        `json:"bold"`
-	Italic        bool        `json:"italic"`
-	Underline     bool        `json:"underline"`
-	Strikethrough bool        `json:"strikethrough"`
-	Reverse       bool        `json:"reverse"`
+	Background     color.Color        `json:"background"`
+	Bold           bool               `json:"bold"`
+	Italic         bool               `json:"italic"`
+	Underline      bool               `json:"underline"`
+	Strikethrough  bool               `json:"strikethrough"`
+	Reverse        bool               `json:"reverse"`
+	BorderCollapse BorderCollapseMode `json:"borderCollapse"`
 
 	// --- Selection ------------------------------------------------------------
 
@@ -115,6 +116,7 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.Padding != other.Padding ||
 		c.Margin != other.Margin ||
 		c.Border != other.Border ||
+		c.BorderCollapse != other.BorderCollapse ||
 		c.TextAlign != other.TextAlign ||
 		c.TextWrap != other.TextWrap ||
 		c.TextOverflow != other.TextOverflow ||

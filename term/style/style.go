@@ -88,6 +88,8 @@ type Style struct {
 	margin Optional[EdgeValues[int]]
 	// Border sets the element's border.
 	border Optional[Border]
+	// BorderCollapse controls whether table and cell borders are separated or collapsed.
+	borderCollapse Optional[BorderCollapseMode]
 
 	// --- Color / visual -------------------------------------------------------
 
@@ -222,6 +224,9 @@ func (s Style) Apply(base Computed) Computed {
 	if s.border.IsSet() {
 		base.Border = s.border.Value()
 	}
+	if s.borderCollapse.IsSet() {
+		base.BorderCollapse = s.borderCollapse.Value()
+	}
 	if s.foreground.IsSet() {
 		base.Foreground = s.foreground.Value()
 	}
@@ -323,8 +328,9 @@ func (s Style) Merge(override Style) Style {
 		minHeight: s.minHeight.Merge(override.minHeight),
 		maxHeight: s.maxHeight.Merge(override.maxHeight),
 		padding:   s.padding.Merge(override.padding),
-		margin:    s.margin.Merge(override.margin),
-		border:    s.border.Merge(override.border),
+		margin:         s.margin.Merge(override.margin),
+		border:         s.border.Merge(override.border),
+		borderCollapse: s.borderCollapse.Merge(override.borderCollapse),
 
 		foreground:    s.foreground.Merge(override.foreground),
 		background:    s.background.Merge(override.background),
@@ -809,6 +815,15 @@ func (s Style) MarginVertical(v int) Style {
 
 // BorderOpt returns the optional value of Border.
 func (s Style) BorderOpt() Optional[Border] { return s.border }
+
+// BorderCollapseOpt returns the optional value of BorderCollapse.
+func (s Style) BorderCollapseOpt() Optional[BorderCollapseMode] { return s.borderCollapse }
+
+// BorderCollapse sets whether table and cell borders are separated or collapsed.
+func (s Style) BorderCollapse(v BorderCollapseMode) Style {
+	s.borderCollapse = Some(v)
+	return s
+}
 
 // Border sets the border properties. It accepts variadic arguments of types:
 //   - bool: toggles all edges on/off
@@ -1575,6 +1590,9 @@ func (s Style) Equal(other Style) bool {
 	if !equalOptionalBorder(s.border, other.border) {
 		return false
 	}
+	if s.borderCollapse != other.borderCollapse {
+		return false
+	}
 	if !equalOptionalColor(s.foreground, other.foreground) {
 		return false
 	}
@@ -1858,6 +1876,9 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	}
 	if s.border.IsSet() {
 		m["Border"] = s.border.Value()
+	}
+	if s.borderCollapse.IsSet() {
+		m["BorderCollapse"] = s.borderCollapse.Value()
 	}
 	if s.foreground.IsSet() {
 		m["Foreground"] = s.foreground.Value()

@@ -44,6 +44,8 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		OverflowX:           layout.Overflow(c.OverflowX),
 		OverflowY:           layout.Overflow(c.OverflowY),
 		BorderWidth:         layoutEdges(c.Border.Widths()),
+		BorderCollapse:      layout.BorderCollapseMode(c.BorderCollapse),
+		BorderPrecedence:    borderPrecedence(c.Border),
 		ReserveScrollbarX:   c.Scrollbar.X.UnwrapOr(false) && c.OverflowX == style.OverflowScroll,
 		AutoScrollbarX:      c.Scrollbar.X.UnwrapOr(false) && c.OverflowX == style.OverflowAuto,
 		ReserveScrollbarY:   c.Scrollbar.Y.UnwrapOr(false) && c.OverflowY == style.OverflowScroll,
@@ -78,4 +80,31 @@ func tracks(source []style.GridTrackSize) []layout.GridTrackSize {
 }
 func layoutEdges(e style.EdgeValues[int]) layout.Edges {
 	return layout.Edges{Top: layout.Unit(e.Top), Right: layout.Unit(e.Right), Bottom: layout.Unit(e.Bottom), Left: layout.Unit(e.Left)}
+}
+
+func borderPrecedence(b style.Border) layout.BorderPrecedence {
+	return layout.BorderPrecedence{
+		Top:    edgePrecedence(b.Edges.Top, b.Styles.Top),
+		Right:  edgePrecedence(b.Edges.Right, b.Styles.Right),
+		Bottom: edgePrecedence(b.Edges.Bottom, b.Styles.Bottom),
+		Left:   edgePrecedence(b.Edges.Left, b.Styles.Left),
+	}
+}
+
+func edgePrecedence(enabled bool, s style.BorderStyle) uint8 {
+	if !enabled {
+		return 0
+	}
+	switch s {
+	case style.BorderNone:
+		return 0
+	case style.BorderDouble:
+		return 5
+	case style.BorderThick:
+		return 4
+	case style.BorderSingle, style.BorderRounded, style.BorderASCII, style.BorderCustom:
+		return 3
+	default:
+		return 3
+	}
 }

@@ -37,7 +37,10 @@ func NewStyleSpec(opts StyleSpecOptions) styler.Spec[style.Style, style.Computed
 
 func inheritStyle(parent *style.Computed) style.Computed {
 	c := style.DefaultStyle()
-	c.Cursor = parent.Cursor
+	if parent != nil {
+		c.Cursor = parent.Cursor
+		c.BorderCollapse = parent.BorderCollapse
+	}
 	return c
 }
 
@@ -76,6 +79,7 @@ func applyElementDefaults(n dom.Node, c style.Computed, parent *style.Computed, 
 		c.WhiteSpace = parent.WhiteSpace
 		c.WordBreak = parent.WordBreak
 		c.OverflowWrap = parent.OverflowWrap
+		c.BorderCollapse = parent.BorderCollapse
 		if c.ListStyleType == style.ListStyleInherit {
 			c.ListStyleType = parent.ListStyleType
 		}
