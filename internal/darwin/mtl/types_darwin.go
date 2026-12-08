@@ -31,7 +31,9 @@ const (
 type LoadAction uintptr
 
 const (
-	LoadActionClear LoadAction = 2
+	LoadActionDontCare LoadAction = 0
+	LoadActionLoad     LoadAction = 1
+	LoadActionClear    LoadAction = 2
 )
 
 type StoreAction uintptr

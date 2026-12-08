@@ -57,6 +57,14 @@ type pipeline struct {
 	renderPass     uintptr
 	graphicsFormat uint32
 
+	effectClearPass          uintptr
+	effectLoadPass           uintptr
+	effectFormat             uint32
+	effectGraphics           uintptr
+	effectReplaceGraphics    uintptr
+	swapchainReplaceGraphics uintptr
+	swapchainPass            uintptr
+
 	// placeholder holds a 1x1 white view per atlas format. Untextured batches bind these so
 	// no sampled descriptor is ever left unset, mirroring the Metal driver's dummy textures.
 	placeholder [2]uintptr
@@ -299,6 +307,9 @@ func (p *pipeline) writeBatches(a *api, d *device, batches []DrawBatch, atl *atl
 	if n > len(p.sets) {
 		return fmt.Errorf("vulkan: %d batches exceed %d allocated descriptor sets", n, len(p.sets))
 	}
+	if instanceBytes == 0 {
+		instanceBytes = uint64(unsafe.Sizeof(Instance{}))
+	}
 	// The viewport uniform occupies the first instanceOffset bytes, an offset that satisfies
 	// the alignment both binding types require.
 	p.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
@@ -371,6 +382,122 @@ func (p *pipeline) bindBatch(a *api, c *commandBuffers, index int) error {
 	return nil
 }
 
+func (p *pipeline) writeEffectSet(a *api, d *device, setIndex int, view0, view1, buffer uintptr, instanceBytes uint64) error {
+	if setIndex >= len(p.sets) {
+		return fmt.Errorf("vulkan: effect descriptor set %d exceeds %d", setIndex, len(p.sets))
+	}
+	if view0 == 0 {
+		view0 = p.placeholder[placeholderIndex(gpu.FormatR8)]
+	}
+	if view1 == 0 {
+		view1 = p.placeholder[placeholderIndex(gpu.FormatRGBA8)]
+	}
+	if instanceBytes == 0 {
+		instanceBytes = uint64(unsafe.Sizeof(Instance{}))
+	}
+	p.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
+	p.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}
+	var imgInfos [2]descriptorImageInfo
+	imgInfos[0] = descriptorImageInfo{ImageView: view0, ImageLayout: imageLayoutShaderReadOnlyOptimal}
+	imgInfos[1] = descriptorImageInfo{ImageView: view1, ImageLayout: imageLayoutShaderReadOnlyOptimal}
+	set := p.sets[setIndex]
+	writes := [4]writeDescriptorSet{
+		{
+			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingViewport,
+			DescriptorCount: 1, DescriptorType: descriptorTypeUniformBuffer,
+			PBufferInfo: uintptr(unsafe.Pointer(&p.bufferInfo[0])),
+		},
+		{
+			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingInstances,
+			DescriptorCount: 1, DescriptorType: descriptorTypeStorageBuffer,
+			PBufferInfo: uintptr(unsafe.Pointer(&p.bufferInfo[1])),
+		},
+		{
+			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingGlyphs,
+			DescriptorCount: 1, DescriptorType: descriptorTypeCombinedImageSampler,
+			PImageInfo: uintptr(unsafe.Pointer(&imgInfos[0])),
+		},
+		{
+			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingImages,
+			DescriptorCount: 1, DescriptorType: descriptorTypeCombinedImageSampler,
+			PImageInfo: uintptr(unsafe.Pointer(&imgInfos[1])),
+		},
+	}
+	a.writeDescriptorSets(d.logical, uint32(len(writes)), &writes[0], 0, 0)
+	runtime.KeepAlive(imgInfos)
+	runtime.KeepAlive(writes)
+	runtime.KeepAlive(p)
+	return nil
+}
+
+func (p *pipeline) ensureEffectPipelines(a *api, d *device, format uint32) error {
+	if p.effectLoadPass != 0 && p.effectFormat == format {
+		return nil
+	}
+	p.destroyEffectPipelines(a, d)
+	var err error
+	if p.effectClearPass, err = d.renderPassWithOp(a, format, imageLayoutUndefined, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpClear); err != nil {
+		p.destroyEffectPipelines(a, d)
+		return err
+	}
+	if p.effectLoadPass, err = d.renderPassWithOp(a, format, imageLayoutShaderReadOnlyOptimal, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpLoad); err != nil {
+		p.destroyEffectPipelines(a, d)
+		return err
+	}
+	if p.effectGraphics, err = p.buildGraphicsPipeline(a, d, p.effectLoadPass, true); err != nil {
+		p.destroyEffectPipelines(a, d)
+		return err
+	}
+	if p.effectReplaceGraphics, err = p.buildGraphicsPipeline(a, d, p.effectLoadPass, false); err != nil {
+		p.destroyEffectPipelines(a, d)
+		return err
+	}
+	p.effectFormat = format
+	return nil
+}
+
+func (p *pipeline) ensureSwapchainReplace(a *api, d *device, renderPass uintptr) error {
+	if p.swapchainReplaceGraphics != 0 && p.swapchainPass == renderPass {
+		return nil
+	}
+	if p.swapchainReplaceGraphics != 0 {
+		a.destroyPipeline(d.logical, p.swapchainReplaceGraphics, 0)
+		p.swapchainReplaceGraphics = 0
+	}
+	gp, err := p.buildGraphicsPipeline(a, d, renderPass, false)
+	if err != nil {
+		return err
+	}
+	p.swapchainReplaceGraphics = gp
+	p.swapchainPass = renderPass
+	return nil
+}
+
+func (p *pipeline) destroyEffectPipelines(a *api, d *device) {
+	if p.effectGraphics != 0 {
+		a.destroyPipeline(d.logical, p.effectGraphics, 0)
+		p.effectGraphics = 0
+	}
+	if p.effectReplaceGraphics != 0 {
+		a.destroyPipeline(d.logical, p.effectReplaceGraphics, 0)
+		p.effectReplaceGraphics = 0
+	}
+	if p.swapchainReplaceGraphics != 0 {
+		a.destroyPipeline(d.logical, p.swapchainReplaceGraphics, 0)
+		p.swapchainReplaceGraphics = 0
+	}
+	if p.effectClearPass != 0 {
+		a.destroyRenderPass(d.logical, p.effectClearPass, 0)
+		p.effectClearPass = 0
+	}
+	if p.effectLoadPass != 0 {
+		a.destroyRenderPass(d.logical, p.effectLoadPass, 0)
+		p.effectLoadPass = 0
+	}
+	p.effectFormat = 0
+	p.swapchainPass = 0
+}
+
 // createGraphics builds the graphics pipeline against a specific render pass and colour
 // format, and keeps the existing one when neither changed.
 func (p *pipeline) createGraphics(a *api, d *device, renderPass uintptr, format uint32) error {
@@ -381,6 +508,17 @@ func (p *pipeline) createGraphics(a *api, d *device, renderPass uintptr, format 
 		a.destroyPipeline(d.logical, p.graphics, 0)
 		p.graphics = 0
 	}
+	gp, err := p.buildGraphicsPipeline(a, d, renderPass, true)
+	if err != nil {
+		return err
+	}
+	p.graphics = gp
+	p.renderPass = renderPass
+	p.graphicsFormat = format
+	return nil
+}
+
+func (p *pipeline) buildGraphicsPipeline(a *api, d *device, renderPass uintptr, blendEnable bool) (uintptr, error) {
 
 	entryPoint := cString(shaderEntryPoint)
 	stages := [2]pipelineShaderStageCreateInfo{
@@ -426,8 +564,12 @@ func (p *pipeline) createGraphics(a *api, d *device, renderPass uintptr, format 
 	}
 	// The shaders emit premultiplied colour, so this is the standard premultiplied-alpha
 	// over blend: one + destination * (1 - source alpha).
+	var blendEnableFlag uint32
+	if blendEnable {
+		blendEnableFlag = vkTrue
+	}
 	blend := pipelineColorBlendAttachmentState{
-		BlendEnable:         vkTrue,
+		BlendEnable:         blendEnableFlag,
 		SrcColorBlendFactor: blendFactorOne,
 		DstColorBlendFactor: blendFactorOneMinusSrcAlpha,
 		ColorBlendOp:        blendOpAdd,
@@ -464,17 +606,16 @@ func (p *pipeline) createGraphics(a *api, d *device, renderPass uintptr, format 
 		RenderPass:          renderPass,
 		Subpass:             0,
 	}
+	var gp uintptr
 	if err := resultError("vkCreateGraphicsPipelines",
-		a.createGraphicsPipelines(d.logical, 0, 1, &info, 0, &p.graphics)); err != nil {
-		return err
+		a.createGraphicsPipelines(d.logical, 0, 1, &info, 0, &gp)); err != nil {
+		return 0, err
 	}
-	p.renderPass = renderPass
-	p.graphicsFormat = format
 	for _, keep := range []any{stages, entryPoint, vertexInput, inputAssembly, viewportState,
 		rasterizer, multisample, depthStencil, blend, colorBlend, dynamicStates, dynamic, info} {
 		runtime.KeepAlive(keep)
 	}
-	return nil
+	return gp, nil
 }
 
 // destroy releases every object the pipeline owns.
@@ -482,6 +623,7 @@ func (p *pipeline) destroy(a *api, d *device) {
 	if a == nil || d == nil || d.logical == 0 {
 		return
 	}
+	p.destroyEffectPipelines(a, d)
 	if p.graphics != 0 {
 		a.destroyPipeline(d.logical, p.graphics, 0)
 		p.graphics = 0

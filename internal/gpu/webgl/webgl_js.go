@@ -17,7 +17,7 @@ const (
 	compileStatus    = 0x8B81
 	linkStatus       = 0x8B82
 	maxTextureSize   = 0x0D33
-	blend            = 0x0BE2
+	glBlend          = 0x0BE2
 	oneMinusSrcAlpha = 0x0303
 	unpackAlignment  = 0x0CF5
 	textureMinFilter = 0x2801
@@ -33,12 +33,14 @@ const (
 	linear       = 0x2601
 	clampEdge    = 0x812F
 	rgba32f      = 0x8814
-	rgba8        = 0x8058
-	r8           = 0x8229
-	red          = 0x1903
-	rgba         = 0x1908
-	unsignedByte = 0x1401
-	floatType    = 0x1406
+	rgba8            = 0x8058
+	r8               = 0x8229
+	red              = 0x1903
+	rgba             = 0x1908
+	unsignedByte     = 0x1401
+	floatType        = 0x1406
+	framebuffer      = 0x8D40
+	colorAttachment0 = 0x8CE0
 )
 
 var (
@@ -85,7 +87,19 @@ type Driver struct {
 	scratchSize   int
 	maxRows       int
 	pages         map[pageKey]js.Value
+	scratchA      effectTarget
+	scratchB      effectTarget
+	sceneTarget   effectTarget
+	layerPool     []effectTarget
+	activeLayers  []effectTarget
 	batcher       Batcher
+}
+
+type effectTarget struct {
+	tex    js.Value
+	fbo    js.Value
+	width  int
+	height int
 }
 
 var _ gpu.Driver = (*Driver)(nil)
@@ -158,7 +172,7 @@ func NewCanvasDriver(canvas js.Value) (*Driver, error) {
 		return nil, errors.New("webgl: no texture storage available")
 	}
 	gl.Call("bindVertexArray", d.vao)
-	gl.Call("enable", blend)
+	gl.Call("enable", glBlend)
 	gl.Call("blendFunc", 1, oneMinusSrcAlpha)
 	gl.Call("pixelStorei", unpackAlignment, 1)
 	for unit, name := range []string{"uInstances", "uGlyphs", "uImages"} {
@@ -203,6 +217,9 @@ func (d *Driver) Resize(widthPx, heightPx int, _ float32) error {
 	}
 	if d.canvas.Get("height").Int() != heightPx {
 		d.canvas.Set("height", heightPx)
+	}
+	if d.backingW != widthPx || d.backingH != heightPx {
+		d.releaseEffectTargets()
 	}
 	d.backingW = widthPx
 	d.backingH = heightPx
@@ -290,6 +307,9 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	}
 	batches := d.batcher.Build(scene)
 	instances := d.batcher.Instances
+	if scene.HasEffects() {
+		return d.renderEffects(scene, batches, backingW, backingH)
+	}
 	batchIndex := 0
 	for start := 0; start < len(instances); {
 		end := min(start+d.maxRows, len(instances))
@@ -333,10 +353,213 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	return nil
 }
 
+func (d *Driver) createEffectTarget(w, h int) effectTarget {
+	gl := d.gl
+	tex := d.newTexture(2, linear)
+	gl.Call("texImage2D", argTexture2D, 0, argRGBA8, w, h, 0, argRGBA, argUnsignedByte, js.Null())
+	fbo := gl.Call("createFramebuffer")
+	gl.Call("bindFramebuffer", framebuffer, fbo)
+	gl.Call("framebufferTexture2D", framebuffer, colorAttachment0, argTexture2D, tex, 0)
+	gl.Call("bindFramebuffer", framebuffer, js.Null())
+	return effectTarget{tex: tex, fbo: fbo, width: w, height: h}
+}
+
+func (d *Driver) destroyEffectTarget(t *effectTarget) {
+	if t.fbo.Truthy() {
+		d.gl.Call("deleteFramebuffer", t.fbo)
+	}
+	if t.tex.Truthy() {
+		d.gl.Call("deleteTexture", t.tex)
+	}
+	*t = effectTarget{}
+}
+
+func (d *Driver) releaseEffectTargets() {
+	d.destroyEffectTarget(&d.scratchA)
+	d.destroyEffectTarget(&d.scratchB)
+	d.destroyEffectTarget(&d.sceneTarget)
+	for i := range d.layerPool {
+		d.destroyEffectTarget(&d.layerPool[i])
+	}
+	d.layerPool = d.layerPool[:0]
+}
+
+func (d *Driver) ensureEffectTarget(slot *effectTarget, w, h int) {
+	if slot.fbo.Truthy() && slot.width == w && slot.height == h {
+		return
+	}
+	d.destroyEffectTarget(slot)
+	*slot = d.createEffectTarget(w, h)
+}
+
+func (d *Driver) acquireLayerTarget(w, h int) effectTarget {
+	for len(d.layerPool) > 0 {
+		last := len(d.layerPool) - 1
+		t := d.layerPool[last]
+		d.layerPool = d.layerPool[:last]
+		if t.width == w && t.height == h {
+			return t
+		}
+		d.destroyEffectTarget(&t)
+	}
+	return d.createEffectTarget(w, h)
+}
+
+func (d *Driver) uploadInstances(chunk []Instance) {
+	if len(chunk) == 0 {
+		return
+	}
+	byteCount := len(chunk) * int(unsafe.Sizeof(Instance{}))
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(&chunk[0])), byteCount)
+	d.copyBytes(bytes)
+	floats := d.scratchFloats
+	if len(bytes) < d.scratchSize {
+		floats = d.scratchFloats.Call("subarray", 0, len(bytes)/4)
+	}
+	d.bindTexture(0, d.instances)
+	d.gl.Call("texImage2D", argTexture2D, 0, argRGBA32F, 11, len(chunk), 0, argRGBA, argFloatType, floats)
+}
+
+func (d *Driver) drawEffectInstance(instIdx int, allUploaded bool) {
+	if allUploaded {
+		d.gl.Call("uniform1i", d.base, instIdx)
+	} else {
+		d.uploadInstances(d.batcher.Instances[instIdx : instIdx+1])
+		d.gl.Call("uniform1i", d.base, 0)
+	}
+	d.gl.Call("drawArraysInstanced", triangleStrip, 0, 4, 1)
+}
+
+func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) error {
+	gl := d.gl
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	d.ensureEffectTarget(&d.scratchA, w, h)
+	d.ensureEffectTarget(&d.scratchB, w, h)
+	d.ensureEffectTarget(&d.sceneTarget, w, h)
+
+	instances := d.batcher.Instances
+	allUploaded := len(instances) <= d.maxRows
+	if allUploaded && len(instances) > 0 {
+		d.uploadInstances(instances)
+	}
+
+	d.activeLayers = append(d.activeLayers[:0], d.sceneTarget)
+	cur := d.sceneTarget
+	gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+	c := scene.ClearColor().Premultiplied()
+	gl.Call("clearColor", c.R, c.G, c.B, c.A)
+	gl.Call("clear", argColorBufferBit)
+	d.hasClear = false
+	gl.Call("enable", glBlend)
+
+	copyIdx := d.batcher.CopyIndex
+
+	drawCopy := func(srcTex, dstFBO js.Value, idx int) {
+		gl.Call("bindFramebuffer", framebuffer, dstFBO)
+		gl.Call("disable", glBlend)
+		d.bindTexture(2, srcTex)
+		d.drawEffectInstance(idx, allUploaded)
+	}
+
+	for _, step := range d.batcher.Steps {
+		switch step.Kind {
+		case StepDraw:
+			batch := batches[step.BatchIndex]
+			if batch.Textured {
+				texture, ok := d.pages[pageKey{batch.Format, batch.Page}]
+				if !ok {
+					return fmt.Errorf("webgl: missing atlas page %d", batch.Page)
+				}
+				unit := 1
+				if batch.Format == gpu.FormatRGBA8 {
+					unit = 2
+				}
+				d.bindTexture(unit, texture)
+			}
+			if allUploaded {
+				gl.Call("uniform1i", d.base, batch.First)
+				gl.Call("drawArraysInstanced", triangleStrip, 0, 4, batch.Count)
+			} else {
+				end := batch.First + batch.Count
+				for off := batch.First; off < end; off += d.maxRows {
+					cnt := min(d.maxRows, end-off)
+					d.uploadInstances(instances[off : off+cnt])
+					gl.Call("uniform1i", d.base, 0)
+					gl.Call("drawArraysInstanced", triangleStrip, 0, 4, cnt)
+				}
+			}
+
+		case StepBackdropFilter:
+			drawCopy(cur.tex, d.scratchA.fbo, step.CopyIndex)
+			if step.HasBlur {
+				gl.Call("bindFramebuffer", framebuffer, d.scratchB.fbo)
+				gl.Call("disable", glBlend)
+				d.bindTexture(2, d.scratchA.tex)
+				d.drawEffectInstance(step.InstanceIndex, allUploaded)
+
+				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				gl.Call("disable", glBlend)
+				d.bindTexture(1, d.scratchA.tex)
+				d.bindTexture(2, d.scratchB.tex)
+				d.drawEffectInstance(step.InstanceIndex+1, allUploaded)
+			} else {
+				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				gl.Call("disable", glBlend)
+				d.bindTexture(1, d.scratchA.tex)
+				d.drawEffectInstance(step.InstanceIndex, allUploaded)
+			}
+			gl.Call("enable", glBlend)
+
+		case StepPushBlend:
+			layerT := d.acquireLayerTarget(w, h)
+			d.activeLayers = append(d.activeLayers, layerT)
+			cur = layerT
+			gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+			gl.Call("clearColor", 0, 0, 0, 0)
+			gl.Call("clear", argColorBufferBit)
+			gl.Call("enable", glBlend)
+
+		case StepPopBlend:
+			if len(d.activeLayers) <= 1 {
+				continue
+			}
+			src := d.activeLayers[len(d.activeLayers)-1]
+			d.activeLayers = d.activeLayers[:len(d.activeLayers)-1]
+			cur = d.activeLayers[len(d.activeLayers)-1]
+
+			if step.CopyIndex >= 0 {
+				drawCopy(cur.tex, d.scratchA.fbo, step.CopyIndex)
+				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				gl.Call("disable", glBlend)
+				d.bindTexture(1, d.scratchA.tex)
+				d.bindTexture(2, src.tex)
+				d.drawEffectInstance(step.InstanceIndex, allUploaded)
+			} else {
+				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+			}
+			d.layerPool = append(d.layerPool, src)
+			gl.Call("enable", glBlend)
+		}
+	}
+
+	for len(d.activeLayers) > 1 {
+		last := len(d.activeLayers) - 1
+		d.layerPool = append(d.layerPool, d.activeLayers[last])
+		d.activeLayers = d.activeLayers[:last]
+	}
+
+	drawCopy(d.sceneTarget.tex, js.Null(), copyIdx)
+	gl.Call("enable", glBlend)
+	return nil
+}
+
 func (d *Driver) Close() error {
 	if !d.gl.Truthy() {
 		return nil
 	}
+	d.releaseEffectTargets()
 	for _, page := range d.pages {
 		d.gl.Call("deleteTexture", page)
 	}

@@ -60,6 +60,12 @@ type Driver struct {
 	surface    Surface
 	extensions []string
 
+	scratchA     *effectTarget
+	scratchB     *effectTarget
+	sceneTarget  *effectTarget
+	layerPool    []*effectTarget
+	activeLayers []effectSlot
+
 	width  int
 	height int
 
@@ -225,6 +231,9 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		if err := d.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
 			return err
 		}
+		if d.width != widthPx || d.height != heightPx {
+			d.destroyEffectTargets()
+		}
 		d.width, d.height = widthPx, heightPx
 		return nil
 	}
@@ -235,6 +244,7 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	if err != nil {
 		return err
 	}
+	d.destroyEffectTargets()
 	d.target.destroy(d.api, d.device, d.alloc)
 	d.target = target
 	d.width, d.height = widthPx, heightPx
@@ -375,6 +385,9 @@ func (d *Driver) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, 
 	if err := d.commands.begin(d.api); err != nil {
 		return err
 	}
+	if scene.HasEffects() {
+		return d.recordEffects(scene, renderPass, framebuffer, width, height)
+	}
 	if err := d.pipeline.createGraphics(d.api, d.device, renderPass, d.colorFormat()); err != nil {
 		return err
 	}
@@ -402,6 +415,267 @@ func (d *Driver) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, 
 		d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 	}
 	d.api.cmdEndRenderPass(d.commands.buffer)
+	return nil
+}
+
+type effectSlot struct {
+	view        uintptr
+	image       uintptr
+	layout      *uint32
+	framebuffer uintptr
+	target      *effectTarget
+}
+
+func (d *Driver) destroyEffectTargets() {
+	d.scratchA.destroy(d.api, d.device, d.alloc)
+	d.scratchA = nil
+	d.scratchB.destroy(d.api, d.device, d.alloc)
+	d.scratchB = nil
+	d.sceneTarget.destroy(d.api, d.device, d.alloc)
+	d.sceneTarget = nil
+	for _, t := range d.layerPool {
+		t.destroy(d.api, d.device, d.alloc)
+	}
+	d.layerPool = d.layerPool[:0]
+}
+
+func (d *Driver) ensureEffectTarget(slot **effectTarget, format, width, height uint32) error {
+	if *slot != nil && (*slot).width == width && (*slot).height == height {
+		return nil
+	}
+	(*slot).destroy(d.api, d.device, d.alloc)
+	*slot = nil
+	t, err := newEffectTarget(d.api, d.device, d.alloc, d.pipeline.effectLoadPass, format, width, height)
+	if err != nil {
+		return err
+	}
+	*slot = t
+	return nil
+}
+
+func (d *Driver) acquireLayerTarget(format, width, height uint32) (*effectTarget, error) {
+	for len(d.layerPool) > 0 {
+		last := len(d.layerPool) - 1
+		t := d.layerPool[last]
+		d.layerPool = d.layerPool[:last]
+		if t.width == width && t.height == height {
+			return t, nil
+		}
+		t.destroy(d.api, d.device, d.alloc)
+	}
+	return newEffectTarget(d.api, d.device, d.alloc, d.pipeline.effectLoadPass, format, width, height)
+}
+
+func (d *Driver) recordSingleEffect(
+	setIndex int,
+	pass uintptr,
+	fb uintptr,
+	gp uintptr,
+	clear gpu.Color,
+	view0, view1 uintptr,
+	instIdx int,
+	width, height uint32,
+) error {
+	if err := d.pipeline.writeEffectSet(d.api, d.device, setIndex, view0, view1, d.buffer.buffer, d.instanceBytes()); err != nil {
+		return err
+	}
+	beginRenderPass(d.api, d.commands, pass, fb, width, height, clear)
+	d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, gp)
+	d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
+	d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
+	if err := d.pipeline.bindBatch(d.api, d.commands, setIndex); err != nil {
+		return err
+	}
+	d.api.cmdDraw(d.commands.buffer, quadVertexCount, 1, 0, uint32(instIdx))
+	d.api.cmdEndRenderPass(d.commands.buffer)
+	return nil
+}
+
+func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, width, height uint32) error {
+	format := d.colorFormat()
+	if err := d.pipeline.ensureEffectPipelines(d.api, d.device, format); err != nil {
+		return err
+	}
+	isSwapchain := d.surface.Handle != 0
+	if isSwapchain {
+		if err := d.pipeline.ensureSwapchainReplace(d.api, d.device, finalPass); err != nil {
+			return err
+		}
+	}
+	if err := d.ensureEffectTarget(&d.scratchA, format, width, height); err != nil {
+		return err
+	}
+	if err := d.ensureEffectTarget(&d.scratchB, format, width, height); err != nil {
+		return err
+	}
+
+	var mainSlot effectSlot
+	if isSwapchain {
+		if err := d.ensureEffectTarget(&d.sceneTarget, format, width, height); err != nil {
+			return err
+		}
+		mainSlot = effectSlot{
+			view:        d.sceneTarget.block.view,
+			image:       d.sceneTarget.block.image,
+			layout:      &d.sceneTarget.block.layout,
+			framebuffer: d.sceneTarget.framebuffer,
+		}
+	} else {
+		if d.target.effectFB == 0 {
+			fb, err := d.device.framebuffer(d.api, d.pipeline.effectLoadPass, d.target.block.view, width, height)
+			if err != nil {
+				return err
+			}
+			d.target.effectFB = fb
+		}
+		mainSlot = effectSlot{
+			view:        d.target.block.view,
+			image:       d.target.block.image,
+			layout:      &d.target.block.layout,
+			framebuffer: d.target.effectFB,
+		}
+	}
+
+	effectSets := 0
+	for _, step := range d.batcher.Steps {
+		switch step.Kind {
+		case StepBackdropFilter:
+			if step.HasBlur {
+				effectSets += 3
+			} else {
+				effectSets += 2
+			}
+		case StepPopBlend:
+			if step.CopyIndex >= 0 {
+				effectSets += 2
+			}
+		}
+	}
+	if isSwapchain {
+		effectSets++
+	}
+
+	batchCount := len(d.batcher.Batches)
+	if err := d.pipeline.beginFrame(d.api, d.device, batchCount+effectSets); err != nil {
+		return err
+	}
+	if err := d.pipeline.writeBatches(d.api, d.device, d.batcher.Batches, d.atlas,
+		d.buffer.buffer, d.instanceBytes()); err != nil {
+		return err
+	}
+
+	d.viewport = viewportOf(width, height)
+	d.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
+	d.activeLayers = append(d.activeLayers[:0], mainSlot)
+	cur := mainSlot
+
+	passOpen := false
+	openPass := func(slot effectSlot, pass uintptr, clear gpu.Color) {
+		beginRenderPass(d.api, d.commands, pass, slot.framebuffer, width, height, clear)
+		d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, d.pipeline.effectGraphics)
+		d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
+		d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
+		passOpen = true
+	}
+	closePass := func(slot effectSlot) {
+		if !passOpen {
+			return
+		}
+		d.api.cmdEndRenderPass(d.commands.buffer)
+		*slot.layout = imageLayoutShaderReadOnlyOptimal
+		passOpen = false
+	}
+
+	openPass(cur, d.pipeline.effectClearPass, scene.ClearColor())
+
+	nextSet := batchCount
+	copyIdx := d.batcher.CopyIndex
+	for _, step := range d.batcher.Steps {
+		switch step.Kind {
+		case StepDraw:
+			if !passOpen {
+				openPass(cur, d.pipeline.effectLoadPass, gpu.Color{})
+			}
+			if err := d.pipeline.bindBatch(d.api, d.commands, step.BatchIndex); err != nil {
+				return err
+			}
+			batch := d.batcher.Batches[step.BatchIndex]
+			d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+
+		case StepBackdropFilter:
+			closePass(cur)
+			if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchA.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+				return err
+			}
+			nextSet++
+			if step.HasBlur {
+				if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchB.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, d.scratchA.block.view, step.InstanceIndex, width, height); err != nil {
+					return err
+				}
+				nextSet++
+				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, d.scratchB.block.view, step.InstanceIndex+1, width, height); err != nil {
+					return err
+				}
+				nextSet++
+			} else {
+				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, 0, step.InstanceIndex, width, height); err != nil {
+					return err
+				}
+				nextSet++
+			}
+
+		case StepPushBlend:
+			closePass(cur)
+			layerT, err := d.acquireLayerTarget(format, width, height)
+			if err != nil {
+				return err
+			}
+			cur = effectSlot{
+				view:        layerT.block.view,
+				image:       layerT.block.image,
+				layout:      &layerT.block.layout,
+				framebuffer: layerT.framebuffer,
+				target:      layerT,
+			}
+			d.activeLayers = append(d.activeLayers, cur)
+			openPass(cur, d.pipeline.effectClearPass, gpu.Color{})
+
+		case StepPopBlend:
+			closePass(cur)
+			if len(d.activeLayers) <= 1 {
+				continue
+			}
+			src := d.activeLayers[len(d.activeLayers)-1]
+			d.activeLayers = d.activeLayers[:len(d.activeLayers)-1]
+			cur = d.activeLayers[len(d.activeLayers)-1]
+			if step.CopyIndex >= 0 {
+				if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchA.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+					d.layerPool = append(d.layerPool, src.target)
+					return err
+				}
+				nextSet++
+				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, src.view, step.InstanceIndex, width, height); err != nil {
+					d.layerPool = append(d.layerPool, src.target)
+					return err
+				}
+				nextSet++
+			}
+			d.layerPool = append(d.layerPool, src.target)
+		}
+	}
+
+	closePass(cur)
+	for len(d.activeLayers) > 1 {
+		last := len(d.activeLayers) - 1
+		d.layerPool = append(d.layerPool, d.activeLayers[last].target)
+		d.activeLayers = d.activeLayers[:last]
+	}
+
+	if isSwapchain {
+		return d.recordSingleEffect(nextSet, finalPass, finalFB, d.pipeline.swapchainReplaceGraphics, gpu.Color{}, 0, mainSlot.view, copyIdx, width, height)
+	}
+	transitionImage(d.api, d.commands, d.target.block.image, &d.target.block.layout,
+		pipelineStageTransferBit, accessTransferReadBit, imageLayoutTransferSrcOptimal)
 	return nil
 }
 
@@ -495,6 +769,7 @@ func (d *Driver) Close() error {
 		}
 		d.swapchain.destroy(d.api, d.device)
 		d.swapchain = nil
+		d.destroyEffectTargets()
 		d.target.destroy(d.api, d.device, d.alloc)
 		d.target = nil
 		d.atlas.destroy()

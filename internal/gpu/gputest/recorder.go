@@ -4,19 +4,22 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 type FrameSnapshot struct {
-	Viewport    geom.Size
-	ScaleFactor float32
-	ClearColor  gpu.Color
-	Commands    []gpu.Command
-	Quads       []gpu.Quad
-	Shadows     []gpu.Shadow
-	Glyphs      []gpu.GlyphInstance
-	Images      []gpu.ImageQuad
-	Clips       []gpu.Clip
+	Viewport        geom.Size
+	ScaleFactor     float32
+	ClearColor      gpu.Color
+	Commands        []gpu.Command
+	Quads           []gpu.Quad
+	Shadows         []gpu.Shadow
+	Glyphs          []gpu.GlyphInstance
+	Images          []gpu.ImageQuad
+	Clips           []gpu.Clip
+	BackdropFilters []gpu.BackdropFilterCmd
+	Blends          []blend.Mode
 }
 type ResizeCall struct {
 	WidthPx, HeightPx int
@@ -47,12 +50,14 @@ func (r *Recorder) UploadAtlas(uploads []gpu.AtlasUpload) error {
 func (r *Recorder) Render(scene *gpu.Scene) error {
 	r.frames = append(r.frames, FrameSnapshot{
 		Viewport: scene.Viewport(), ScaleFactor: scene.ScaleFactor(), ClearColor: scene.ClearColor(),
-		Commands: slices.Clone(scene.Commands()),
-		Quads:    slices.Clone(scene.Quads()),
-		Shadows:  slices.Clone(scene.Shadows()),
-		Glyphs:   slices.Clone(scene.Glyphs()),
-		Images:   slices.Clone(scene.Images()),
-		Clips:    slices.Clone(scene.Clips()),
+		Commands:        slices.Clone(scene.Commands()),
+		Quads:           slices.Clone(scene.Quads()),
+		Shadows:         slices.Clone(scene.Shadows()),
+		Glyphs:          slices.Clone(scene.Glyphs()),
+		Images:          slices.Clone(scene.Images()),
+		Clips:           slices.Clone(scene.Clips()),
+		BackdropFilters: slices.Clone(scene.BackdropFilters()),
+		Blends:          slices.Clone(scene.Blends()),
 	})
 	return nil
 }

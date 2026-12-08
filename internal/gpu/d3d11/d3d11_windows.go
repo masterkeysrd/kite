@@ -38,17 +38,26 @@ type atlasPage struct {
 	height uint16
 }
 
+type effectTarget struct {
+	tex    *id3d11Texture2D
+	rtv    *id3d11RenderTargetView
+	srv    *id3d11ShaderResourceView
+	width  int
+	height int
+}
+
 // Driver renders ordered 2D GPU scenes with Direct3D 11 onto either an HWND
 // DXGI flip-model swapchain or an offscreen RGBA8 texture readable via ReadRGBA.
 type Driver struct {
 	device *id3d11Device
 	ctx    *id3d11DeviceContext
 
-	vertexShader *id3d11VertexShader
-	pixelShader  *id3d11PixelShader
-	blendState   *id3d11BlendState
-	rastState    *id3d11RasterizerState
-	samplerState *id3d11SamplerState
+	vertexShader      *id3d11VertexShader
+	pixelShader       *id3d11PixelShader
+	blendState        *id3d11BlendState
+	replaceBlendState *id3d11BlendState
+	rastState         *id3d11RasterizerState
+	samplerState      *id3d11SamplerState
 
 	viewportCB *id3d11Buffer
 	batchCB    *id3d11Buffer
@@ -64,8 +73,15 @@ type Driver struct {
 	hwnd         uintptr
 	swapChain    *idxgiSwapChain1
 	offscreenTex *id3d11Texture2D
+	offscreenSRV *id3d11ShaderResourceView
 	stagingTex   *id3d11Texture2D
 	rtv          *id3d11RenderTargetView
+
+	scratchA     *effectTarget
+	scratchB     *effectTarget
+	sceneTarget  *effectTarget
+	layerPool    []*effectTarget
+	activeLayers []*effectTarget
 
 	width  int
 	height int
@@ -161,6 +177,15 @@ func (d *Driver) initPipeline() error {
 		RenderTargetWriteMask: d3d11ColorWriteEnableAll,
 	}
 	if d.blendState, err = d.device.createBlendState(&blendDesc); err != nil {
+		return err
+	}
+
+	replaceDesc := d3d11BlendDesc{}
+	replaceDesc.RenderTarget[0] = d3d11RenderTargetBlendDesc{
+		BlendEnable:           0,
+		RenderTargetWriteMask: d3d11ColorWriteEnableAll,
+	}
+	if d.replaceBlendState, err = d.device.createBlendState(&replaceDesc); err != nil {
 		return err
 	}
 
@@ -403,6 +428,9 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 			return err
 		}
 		d.rtv = rtv
+		if d.width != widthPx || d.height != heightPx {
+			d.releaseEffectTargets()
+		}
 		d.width, d.height = widthPx, heightPx
 		return nil
 	}
@@ -430,6 +458,18 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		releaseCOM(&colorTex)
 		return err
 	}
+	srvDesc := d3d11ShaderResourceViewDesc{
+		Format:        dxgiFormatR8G8B8A8Unorm,
+		ViewDimension: d3d11SRVDimensionTexture2D,
+		U0:            0,
+		U1:            1,
+	}
+	offscreenSRV, err := d.device.createShaderResourceView(unsafe.Pointer(colorTex), &srvDesc)
+	if err != nil {
+		releaseCOM(&rtv)
+		releaseCOM(&colorTex)
+		return err
+	}
 	stagingDesc := d3d11Texture2DDesc{
 		Width:          uint32(widthPx),
 		Height:         uint32(heightPx),
@@ -442,16 +482,20 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	}
 	stagingTex, err := d.device.createTexture2D(&stagingDesc, nil)
 	if err != nil {
+		releaseCOM(&offscreenSRV)
 		releaseCOM(&rtv)
 		releaseCOM(&colorTex)
 		return err
 	}
 
 	d.ctx.omSetRenderTargets(0, nil)
+	d.releaseEffectTargets()
+	releaseCOM(&d.offscreenSRV)
 	releaseCOM(&d.rtv)
 	releaseCOM(&d.offscreenTex)
 	releaseCOM(&d.stagingTex)
 	d.offscreenTex = colorTex
+	d.offscreenSRV = offscreenSRV
 	d.rtv = rtv
 	d.stagingTex = stagingTex
 	d.width, d.height = widthPx, heightPx
@@ -591,8 +635,224 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		d.ctx.unmapResource(unsafe.Pointer(d.instanceBuf), 0)
 	}
 
-	d.frameRTV[0] = d.rtv
+	d.frameInstanceSRV[0] = d.instanceSRV
+	d.ctx.vsSetShaderResources(0, 1, &d.frameInstanceSRV[0])
+	d.ctx.psSetShaderResources(0, 1, &d.frameInstanceSRV[0])
+
+	if scene.HasEffects() {
+		if err := d.renderEffects(scene, batches); err != nil {
+			return err
+		}
+	} else {
+		d.frameRTV[0] = d.rtv
+		d.ctx.omSetRenderTargets(1, &d.frameRTV[0])
+
+		clear := scene.ClearColor().Premultiplied()
+		d.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
+		if d.swapChain != nil && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
+			_ = d.swapChain.setBackgroundColor(&d.clearRGBA)
+			d.lastBGColor = d.clearRGBA
+			d.bgColorSet = true
+		}
+		d.ctx.clearRenderTargetView(d.rtv, &d.clearRGBA)
+
+		d.viewport = d3d11Viewport{
+			Width:    float32(d.width),
+			Height:   float32(d.height),
+			MinDepth: 0,
+			MaxDepth: 1,
+		}
+		d.scissor = d3d11Rect{
+			Right:  int32(d.width),
+			Bottom: int32(d.height),
+		}
+		d.ctx.rsSetViewports(1, &d.viewport)
+		d.ctx.rsSetScissorRects(1, &d.scissor)
+		d.ctx.rsSetState(d.rastState)
+		d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
+		d.ctx.iaSetInputLayout(0)
+		d.ctx.iaSetPrimitiveTopology(d3dPrimitiveTopologyTriangleStrip)
+		d.ctx.vsSetShader(d.vertexShader)
+		d.ctx.psSetShader(d.pixelShader)
+		d.ctx.vsSetConstantBuffers(0, 2, &d.vsCBs[0])
+		d.ctx.psSetConstantBuffers(0, 1, &d.vsCBs[0])
+		d.ctx.psSetSamplers(0, 1, &d.frameSampler[0])
+
+		for _, batch := range batches {
+			if err := d.ctx.mapResource(unsafe.Pointer(d.batchCB), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
+				return err
+			}
+			*(*batchUniform)(d.mapped.PData) = batchUniform{
+				FirstInstance: uint32(batch.First),
+			}
+			d.ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
+
+			d.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
+			d.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+			if batch.Textured {
+				d.frameTexSRVs[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}].srv
+			}
+			d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
+			d.ctx.drawInstanced(quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+		}
+	}
+
+	if d.swapChain != nil {
+		hr := d.swapChain.present(1, 0)
+		if hr == dxgiStatusOccluded {
+			return nil
+		}
+		if hr == dxgiErrorDeviceRemoved || hr == dxgiErrorDeviceReset {
+			reason := d.device.getDeviceRemovedReason()
+			return fmt.Errorf("d3d11: Present failed (device lost 0x%08x, reason 0x%08x)", uint32(hr), uint32(reason))
+		}
+		if hr.failed() {
+			return hrError("IDXGISwapChain::Present", hr)
+		}
+	}
+	return nil
+}
+
+func (d *Driver) createEffectTarget() (*effectTarget, error) {
+	texDesc := d3d11Texture2DDesc{
+		Width:      uint32(d.width),
+		Height:     uint32(d.height),
+		MipLevels:  1,
+		ArraySize:  1,
+		Format:     dxgiFormatR8G8B8A8Unorm,
+		SampleDesc: dxgiSampleDesc{Count: 1},
+		Usage:      d3d11UsageDefault,
+		BindFlags:  d3d11BindRenderTarget | d3d11BindShaderResource,
+	}
+	tex, err := d.device.createTexture2D(&texDesc, nil)
+	if err != nil {
+		return nil, err
+	}
+	rtv, err := d.device.createRenderTargetView(tex)
+	if err != nil {
+		releaseCOM(&tex)
+		return nil, err
+	}
+	srvDesc := d3d11ShaderResourceViewDesc{
+		Format:        dxgiFormatR8G8B8A8Unorm,
+		ViewDimension: d3d11SRVDimensionTexture2D,
+		U0:            0,
+		U1:            1,
+	}
+	srv, err := d.device.createShaderResourceView(unsafe.Pointer(tex), &srvDesc)
+	if err != nil {
+		releaseCOM(&rtv)
+		releaseCOM(&tex)
+		return nil, err
+	}
+	return &effectTarget{tex: tex, rtv: rtv, srv: srv, width: d.width, height: d.height}, nil
+}
+
+func (d *Driver) destroyEffectTarget(t *effectTarget) {
+	if t == nil {
+		return
+	}
+	releaseCOM(&t.srv)
+	releaseCOM(&t.rtv)
+	releaseCOM(&t.tex)
+}
+
+func (d *Driver) releaseEffectTargets() {
+	d.destroyEffectTarget(d.scratchA)
+	d.scratchA = nil
+	d.destroyEffectTarget(d.scratchB)
+	d.scratchB = nil
+	d.destroyEffectTarget(d.sceneTarget)
+	d.sceneTarget = nil
+	for _, t := range d.layerPool {
+		d.destroyEffectTarget(t)
+	}
+	d.layerPool = d.layerPool[:0]
+}
+
+func (d *Driver) ensureEffectTarget(slot **effectTarget) error {
+	if *slot != nil && (*slot).width == d.width && (*slot).height == d.height {
+		return nil
+	}
+	d.destroyEffectTarget(*slot)
+	*slot = nil
+	t, err := d.createEffectTarget()
+	if err != nil {
+		return err
+	}
+	*slot = t
+	return nil
+}
+
+func (d *Driver) acquireLayerTarget() (*effectTarget, error) {
+	for len(d.layerPool) > 0 {
+		last := len(d.layerPool) - 1
+		t := d.layerPool[last]
+		d.layerPool = d.layerPool[:last]
+		if t.width == d.width && t.height == d.height {
+			return t, nil
+		}
+		d.destroyEffectTarget(t)
+	}
+	return d.createEffectTarget()
+}
+
+func (d *Driver) drawSingleEffect(
+	targetRTV *id3d11RenderTargetView,
+	srv0, srv1 *id3d11ShaderResourceView,
+	instIdx int,
+) error {
+	d.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
+	d.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+	d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
+
+	d.frameRTV[0] = targetRTV
 	d.ctx.omSetRenderTargets(1, &d.frameRTV[0])
+	d.ctx.omSetBlendState(d.replaceBlendState, nil, 0xffffffff)
+
+	if err := d.ctx.mapResource(unsafe.Pointer(d.batchCB), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
+		return err
+	}
+	*(*batchUniform)(d.mapped.PData) = batchUniform{FirstInstance: uint32(instIdx)}
+	d.ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
+
+	if srv0 != nil {
+		d.frameTexSRVs[0] = srv0
+	}
+	if srv1 != nil {
+		d.frameTexSRVs[1] = srv1
+	}
+	d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
+	d.ctx.drawInstanced(quadVertexCount, 1, 0, uint32(instIdx))
+
+	d.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
+	d.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+	d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
+	return nil
+}
+
+func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
+	if err := d.ensureEffectTarget(&d.scratchA); err != nil {
+		return err
+	}
+	if err := d.ensureEffectTarget(&d.scratchB); err != nil {
+		return err
+	}
+	var mainTarget *effectTarget
+	if d.hwnd != 0 {
+		if err := d.ensureEffectTarget(&d.sceneTarget); err != nil {
+			return err
+		}
+		mainTarget = d.sceneTarget
+	} else {
+		mainTarget = &effectTarget{
+			tex:    d.offscreenTex,
+			rtv:    d.rtv,
+			srv:    d.offscreenSRV,
+			width:  d.width,
+			height: d.height,
+		}
+	}
 
 	clear := scene.ClearColor().Premultiplied()
 	d.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
@@ -601,7 +861,6 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		d.lastBGColor = d.clearRGBA
 		d.bgColorSet = true
 	}
-	d.ctx.clearRenderTargetView(d.rtv, &d.clearRGBA)
 
 	d.viewport = d3d11Viewport{
 		Width:    float32(d.width),
@@ -616,7 +875,6 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	d.ctx.rsSetViewports(1, &d.viewport)
 	d.ctx.rsSetScissorRects(1, &d.scissor)
 	d.ctx.rsSetState(d.rastState)
-	d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 	d.ctx.iaSetInputLayout(0)
 	d.ctx.iaSetPrimitiveTopology(d3dPrimitiveTopologyTriangleStrip)
 	d.ctx.vsSetShader(d.vertexShader)
@@ -625,39 +883,99 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	d.ctx.psSetConstantBuffers(0, 1, &d.vsCBs[0])
 	d.ctx.psSetSamplers(0, 1, &d.frameSampler[0])
 
-	d.frameInstanceSRV[0] = d.instanceSRV
-	d.ctx.vsSetShaderResources(0, 1, &d.frameInstanceSRV[0])
-	d.ctx.psSetShaderResources(0, 1, &d.frameInstanceSRV[0])
+	d.activeLayers = append(d.activeLayers[:0], mainTarget)
+	cur := mainTarget
+	d.frameRTV[0] = cur.rtv
+	d.ctx.omSetRenderTargets(1, &d.frameRTV[0])
+	d.ctx.clearRenderTargetView(cur.rtv, &d.clearRGBA)
+	d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 
-	for _, batch := range batches {
-		if err := d.ctx.mapResource(unsafe.Pointer(d.batchCB), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
-			return err
-		}
-		*(*batchUniform)(d.mapped.PData) = batchUniform{
-			FirstInstance: uint32(batch.First),
-		}
-		d.ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
+	var zeroRGBA [4]float32
+	for _, step := range d.batcher.Steps {
+		switch step.Kind {
+		case StepDraw:
+			batch := batches[step.BatchIndex]
+			if err := d.ctx.mapResource(unsafe.Pointer(d.batchCB), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
+				return err
+			}
+			*(*batchUniform)(d.mapped.PData) = batchUniform{FirstInstance: uint32(batch.First)}
+			d.ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
 
-		d.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
-		d.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
-		if batch.Textured {
-			d.frameTexSRVs[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}].srv
+			d.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
+			d.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+			if batch.Textured {
+				d.frameTexSRVs[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}].srv
+			}
+			d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
+			d.ctx.drawInstanced(quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+
+		case StepBackdropFilter:
+			d.ctx.omSetRenderTargets(0, nil)
+			if err := d.drawSingleEffect(d.scratchA.rtv, nil, cur.srv, step.CopyIndex); err != nil {
+				return err
+			}
+			if step.HasBlur {
+				if err := d.drawSingleEffect(d.scratchB.rtv, nil, d.scratchA.srv, step.InstanceIndex); err != nil {
+					return err
+				}
+				if err := d.drawSingleEffect(cur.rtv, d.scratchA.srv, d.scratchB.srv, step.InstanceIndex+1); err != nil {
+					return err
+				}
+			} else {
+				if err := d.drawSingleEffect(cur.rtv, d.scratchA.srv, nil, step.InstanceIndex); err != nil {
+					return err
+				}
+			}
+			d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
+
+		case StepPushBlend:
+			layerT, err := d.acquireLayerTarget()
+			if err != nil {
+				return err
+			}
+			d.activeLayers = append(d.activeLayers, layerT)
+			cur = layerT
+			d.frameRTV[0] = cur.rtv
+			d.ctx.omSetRenderTargets(1, &d.frameRTV[0])
+			d.ctx.clearRenderTargetView(cur.rtv, &zeroRGBA)
+			d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
+
+		case StepPopBlend:
+			if len(d.activeLayers) <= 1 {
+				continue
+			}
+			src := d.activeLayers[len(d.activeLayers)-1]
+			d.activeLayers = d.activeLayers[:len(d.activeLayers)-1]
+			cur = d.activeLayers[len(d.activeLayers)-1]
+
+			if step.CopyIndex >= 0 {
+				d.ctx.omSetRenderTargets(0, nil)
+				if err := d.drawSingleEffect(d.scratchA.rtv, nil, cur.srv, step.CopyIndex); err != nil {
+					d.layerPool = append(d.layerPool, src)
+					return err
+				}
+				if err := d.drawSingleEffect(cur.rtv, d.scratchA.srv, src.srv, step.InstanceIndex); err != nil {
+					d.layerPool = append(d.layerPool, src)
+					return err
+				}
+			} else {
+				d.frameRTV[0] = cur.rtv
+				d.ctx.omSetRenderTargets(1, &d.frameRTV[0])
+			}
+			d.layerPool = append(d.layerPool, src)
+			d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 		}
-		d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
-		d.ctx.drawInstanced(quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 	}
 
-	if d.swapChain != nil {
-		hr := d.swapChain.present(1, 0)
-		if hr == dxgiStatusOccluded {
-			return nil
-		}
-		if hr == dxgiErrorDeviceRemoved || hr == dxgiErrorDeviceReset {
-			reason := d.device.getDeviceRemovedReason()
-			return fmt.Errorf("d3d11: Present failed (device lost 0x%08x, reason 0x%08x)", uint32(hr), uint32(reason))
-		}
-		if hr.failed() {
-			return hrError("IDXGISwapChain::Present", hr)
+	for len(d.activeLayers) > 1 {
+		last := len(d.activeLayers) - 1
+		d.layerPool = append(d.layerPool, d.activeLayers[last])
+		d.activeLayers = d.activeLayers[:last]
+	}
+
+	if d.hwnd != 0 {
+		if err := d.drawSingleEffect(d.rtv, nil, mainTarget.srv, d.batcher.CopyIndex); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -725,13 +1043,16 @@ func (d *Driver) Close() error {
 	releaseCOM(&d.dummyTex[gpu.FormatRGBA8])
 	releaseCOM(&d.dummyTex[gpu.FormatR8])
 	releaseCOM(&d.rtv)
+	releaseCOM(&d.offscreenSRV)
 	releaseCOM(&d.stagingTex)
 	releaseCOM(&d.offscreenTex)
+	d.releaseEffectTargets()
 	releaseCOM(&d.swapChain)
 	releaseCOM(&d.batchCB)
 	releaseCOM(&d.viewportCB)
 	releaseCOM(&d.samplerState)
 	releaseCOM(&d.rastState)
+	releaseCOM(&d.replaceBlendState)
 	releaseCOM(&d.blendState)
 	releaseCOM(&d.pixelShader)
 	releaseCOM(&d.vertexShader)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -15,7 +16,10 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene.SetViewport(bounds.Size, 2)
 	scene.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
 	scene.PushClip(bounds, gpu.UniformRadii(3))
+	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{Bounds: bounds, BlurRadius: 4})
+	scene.PushBlend(blend.Screen)
 	scene.DrawQuad(gpu.Quad{Bounds: bounds})
+	scene.PopBlend()
 	scene.DrawShadow(gpu.Shadow{Bounds: bounds})
 	scene.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds})
 	scene.DrawImage(gpu.ImageQuad{Bounds: bounds})
@@ -35,6 +39,9 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	scene.DrawGlyphs(gpu.GlyphInstance{})
 	scene.DrawShadow(gpu.Shadow{})
 	scene.DrawQuad(gpu.Quad{})
+	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{})
+	scene.PushBlend(blend.Multiply)
+	scene.PopBlend()
 	scene.PushClip(geom.Rect{}, gpu.CornerRadii{})
 	scene.PopClip()
 	if err := recorder.Render(scene); err != nil {
@@ -47,12 +54,16 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 		"quad":   boundsOf(first.Quads, func(q gpu.Quad) geom.Rect { return q.Bounds }),
 		"shadow": boundsOf(first.Shadows, func(s gpu.Shadow) geom.Rect { return s.Bounds }),
 		"glyph":  boundsOf(first.Glyphs, func(g gpu.GlyphInstance) geom.Rect { return g.Bounds }),
-		"image":  boundsOf(first.Images, func(i gpu.ImageQuad) geom.Rect { return i.Bounds }),
-		"clip":   boundsOf(first.Clips, func(c gpu.Clip) geom.Rect { return c.Bounds }),
+		"image":    boundsOf(first.Images, func(i gpu.ImageQuad) geom.Rect { return i.Bounds }),
+		"clip":     boundsOf(first.Clips, func(c gpu.Clip) geom.Rect { return c.Bounds }),
+		"backdrop": boundsOf(first.BackdropFilters, func(f gpu.BackdropFilterCmd) geom.Rect { return f.Bounds }),
 	} {
 		if !slices.Equal(got, []geom.Rect{bounds}) {
 			t.Errorf("first frame %s bounds = %v, want %v", name, got, bounds)
 		}
+	}
+	if !slices.Equal(first.Blends, []blend.Mode{blend.Screen}) {
+		t.Errorf("first frame blends = %v, want [screen]", first.Blends)
 	}
 }
 

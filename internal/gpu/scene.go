@@ -1,6 +1,9 @@
 package gpu
 
-import "github.com/masterkeysrd/kite/core/geom"
+import (
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/blend"
+)
 
 type Quad struct {
 	Bounds                  geom.Rect
@@ -28,6 +31,13 @@ type ImageQuad struct {
 	Tint        Color
 	Opacity     float32
 }
+type BackdropFilterCmd struct {
+	Bounds      geom.Rect
+	CornerRadii CornerRadii
+	BlurRadius  float32
+	Matrix      [20]float32
+	HasMatrix   bool
+}
 type CommandKind uint8
 
 const (
@@ -37,6 +47,9 @@ const (
 	CmdQuad
 	CmdGlyphs
 	CmdImage
+	CmdBackdropFilter
+	CmdPushBlend
+	CmdPopBlend
 )
 
 // Command references a contiguous range in the payload slice for its kind.
@@ -47,16 +60,19 @@ type Command struct {
 
 // Scene owns its payload slices. Getters return borrowed, read-only views.
 type Scene struct {
-	viewport    geom.Size
-	scaleFactor float32
-	clearColor  Color
-	commands    []Command
-	quads       []Quad
-	shadows     []Shadow
-	glyphs      []GlyphInstance
-	images      []ImageQuad
-	clips       []Clip
-	clipStack   []int
+	viewport        geom.Size
+	scaleFactor     float32
+	clearColor      Color
+	commands        []Command
+	quads           []Quad
+	shadows         []Shadow
+	glyphs          []GlyphInstance
+	images          []ImageQuad
+	clips           []Clip
+	clipStack       []int
+	backdropFilters []BackdropFilterCmd
+	blends          []blend.Mode
+	blendStack      []blend.Mode
 }
 
 func NewScene() *Scene { return &Scene{scaleFactor: 1} }
@@ -70,6 +86,9 @@ func (s *Scene) Reset() {
 	s.images = s.images[:0]
 	s.clips = s.clips[:0]
 	s.clipStack = s.clipStack[:0]
+	s.backdropFilters = s.backdropFilters[:0]
+	s.blends = s.blends[:0]
+	s.blendStack = s.blendStack[:0]
 }
 func (s *Scene) SetViewport(size geom.Size, scaleFactor float32) {
 	if scaleFactor <= 0 {
@@ -129,9 +148,31 @@ func (s *Scene) DrawImage(img ImageQuad) {
 	s.record(CmdImage, len(s.images), 1)
 	s.images = append(s.images, img)
 }
-func (s *Scene) Commands() []Command     { return s.commands }
-func (s *Scene) Quads() []Quad           { return s.quads }
-func (s *Scene) Shadows() []Shadow       { return s.shadows }
-func (s *Scene) Glyphs() []GlyphInstance { return s.glyphs }
-func (s *Scene) Images() []ImageQuad     { return s.images }
-func (s *Scene) Clips() []Clip           { return s.clips }
+func (s *Scene) DrawBackdropFilter(f BackdropFilterCmd) {
+	s.record(CmdBackdropFilter, len(s.backdropFilters), 1)
+	s.backdropFilters = append(s.backdropFilters, f)
+}
+func (s *Scene) PushBlend(mode blend.Mode) {
+	index := len(s.blends)
+	s.record(CmdPushBlend, index, 1)
+	s.blends = append(s.blends, mode)
+	s.blendStack = append(s.blendStack, mode)
+}
+func (s *Scene) PopBlend() {
+	if len(s.blendStack) == 0 {
+		return
+	}
+	s.blendStack = s.blendStack[:len(s.blendStack)-1]
+	s.record(CmdPopBlend, 0, 0)
+}
+func (s *Scene) HasEffects() bool {
+	return len(s.backdropFilters) > 0 || len(s.blends) > 0
+}
+func (s *Scene) Commands() []Command                  { return s.commands }
+func (s *Scene) Quads() []Quad                        { return s.quads }
+func (s *Scene) Shadows() []Shadow                    { return s.shadows }
+func (s *Scene) Glyphs() []GlyphInstance              { return s.glyphs }
+func (s *Scene) Images() []ImageQuad                  { return s.images }
+func (s *Scene) Clips() []Clip                        { return s.clips }
+func (s *Scene) BackdropFilters() []BackdropFilterCmd { return s.backdropFilters }
+func (s *Scene) Blends() []blend.Mode                 { return s.blends }

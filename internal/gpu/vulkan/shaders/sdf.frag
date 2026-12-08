@@ -1,8 +1,8 @@
 #version 450
 
 // Fragment stage for the Kite 2D scene renderer: a port of the Metal SDF pipeline in
-// internal/gpu/metal/shaders.metal. Every instance is one of four kinds, all resolved with
-// signed-distance math so rounded corners, borders and blurred shadows stay single-pass.
+// internal/gpu/metal/shaders.metal. Every instance is resolved with signed-distance math
+// so rounded corners, borders, blurred shadows, backdrop filters, and blend modes stay unified.
 
 layout(set = 0, binding = 0) uniform Viewport {
     vec2 size;
@@ -29,7 +29,7 @@ layout(set = 0, binding = 1, std430) buffer Instances {
 };
 
 // Combined image samplers with an immutable linear/clamp sampler in the descriptor set
-// layout. The driver always binds both: an atlas page when the batch is textured, and a 1x1
+// layout. The driver always binds both: an atlas page or scratch texture, and a 1x1
 // white placeholder otherwise, so a batch never samples an unbound image.
 layout(set = 0, binding = 2) uniform sampler2D glyphs;
 layout(set = 0, binding = 3) uniform sampler2D images;
@@ -44,6 +44,10 @@ const uint KindQuad = 0u;
 const uint KindShadow = 1u;
 const uint KindGlyph = 2u;
 const uint KindImage = 3u;
+const uint KindCopy = 4u;
+const uint KindBlurH = 5u;
+const uint KindBackdropFilter = 6u;
+const uint KindBlendComposite = 7u;
 
 float selectCornerRadius(vec2 p, vec4 radii) {
     float topLeft = radii.x;
@@ -168,8 +172,123 @@ vec2 atlasUV(vec2 uv, vec4 region, ivec2 pageSize) {
     return clamp(uv, region.xy + inset, region.xy + region.zw - inset);
 }
 
+vec2 clampedScreenUV(vec2 pt, vec2 viewSize, ivec2 texSize) {
+    vec2 texel = 1.0 / vec2(texSize);
+    return clamp(pt / viewSize, 0.5 * texel, 1.0 - 0.5 * texel);
+}
+
+vec4 sampleGaussian1D(sampler2D tex, vec2 uv, vec2 dir, float sigmaPx) {
+    vec2 texel = 1.0 / vec2(textureSize(tex, 0));
+    vec2 minUV = 0.5 * texel;
+    vec2 maxUV = 1.0 - minUV;
+    if (sigmaPx <= 0.0) {
+        return texture(tex, clamp(uv, minUV, maxUV));
+    }
+    float support = ceil(3.0 * sigmaPx);
+    int samples = int(min(support, 48.0));
+    float stepPx = max(1.0, support / float(samples));
+    float invTwoSigma2 = 1.0 / (2.0 * sigmaPx * sigmaPx);
+
+    vec4 sum = texture(tex, clamp(uv, minUV, maxUV));
+    float weightSum = 1.0;
+    for (int k = 1; k <= samples; ++k) {
+        float d = float(k) * stepPx;
+        float w = exp(-d * d * invTwoSigma2);
+        vec2 offset = dir * d * texel;
+        sum += texture(tex, clamp(uv + offset, minUV, maxUV)) * w;
+        sum += texture(tex, clamp(uv - offset, minUV, maxUV)) * w;
+        weightSum += 2.0 * w;
+    }
+    return sum / weightSum;
+}
+
+vec4 applyColorMatrix(Instance i, vec4 premul) {
+    float a = premul.a;
+    vec3 straight = a > 0.0 ? clamp(premul.rgb / a, 0.0, 1.0) : vec3(0.0);
+    vec4 c = vec4(straight, a);
+    float nr = dot(i.color, c) + i.shadow.x;
+    float ng = dot(i.borderColor, c) + i.shadow.y;
+    float nb = dot(i.borderWidths, c) + i.shadow.z;
+    float na = clamp(dot(i.uv, c) + i.shadow.w, 0.0, 1.0);
+    return vec4(clamp(vec3(nr, ng, nb), 0.0, 1.0) * na, na);
+}
+
+float hardLight(float cb, float cs) {
+    if (cs <= 0.5) {
+        return 2.0 * cb * cs;
+    }
+    return 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs);
+}
+
+float softLight(float cb, float cs) {
+    if (cs <= 0.5) {
+        return cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb);
+    }
+    float d = cb <= 0.25 ? ((16.0 * cb - 12.0) * cb + 4.0) * cb : sqrt(cb);
+    return cb + (2.0 * cs - 1.0) * (d - cb);
+}
+
+float blendChannel(float cb, float cs, uint mode) {
+    switch (mode) {
+    case 1u:  return cb * cs;
+    case 2u:  return cb + cs - cb * cs;
+    case 3u:  return hardLight(cs, cb);
+    case 4u:  return min(cb, cs);
+    case 5u:  return max(cb, cs);
+    case 6u:  return cb <= 0.0 ? 0.0 : (cs >= 1.0 ? 1.0 : min(1.0, cb / (1.0 - cs)));
+    case 7u:  return cb >= 1.0 ? 1.0 : (cs <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - cb) / cs));
+    case 8u:  return hardLight(cb, cs);
+    case 9u:  return softLight(cb, cs);
+    case 10u: return abs(cb - cs);
+    case 11u: return cb + cs - 2.0 * cb * cs;
+    default:  return cs;
+    }
+}
+
+vec4 compositeBlend(vec4 dst, vec4 src, uint mode) {
+    float as = src.a;
+    if (as <= 0.0) {
+        return dst;
+    }
+    float ab = dst.a;
+    if (ab <= 0.0) {
+        return src;
+    }
+    if (mode == 0u && as >= 1.0) {
+        return src;
+    }
+    vec3 cs = clamp(src.rgb / as, 0.0, 1.0);
+    vec3 cb = clamp(dst.rgb / ab, 0.0, 1.0);
+    vec3 blended = vec3(
+        blendChannel(cb.r, cs.r, mode),
+        blendChannel(cb.g, cs.g, mode),
+        blendChannel(cb.b, cs.b, mode)
+    );
+    vec3 outPremul = (1.0 - ab) * src.rgb + as * ab * blended + (1.0 - as) * dst.rgb;
+    float ao = as + ab * (1.0 - as);
+    return vec4(clamp(outPremul, 0.0, 1.0), clamp(ao, 0.0, 1.0));
+}
+
 void main() {
     Instance i = instances[instanceIndex];
+    uint kind = i.kindAndPadding.x;
+
+    if (kind == KindCopy) {
+        outputColor = texture(images, clampedScreenUV(logical, size, textureSize(images, 0)));
+        return;
+    }
+    if (kind == KindBlurH) {
+        float sigmaPx = uintBitsToFloat(i.kindAndPadding.z) * scale;
+        outputColor = sampleGaussian1D(images, logical / size, vec2(1.0, 0.0), sigmaPx);
+        return;
+    }
+    if (kind == KindBlendComposite) {
+        vec4 dst = texture(glyphs, clampedScreenUV(logical, size, textureSize(glyphs, 0)));
+        vec4 src = texture(images, clampedScreenUV(logical, size, textureSize(images, 0)));
+        outputColor = compositeBlend(dst, src, i.kindAndPadding.y);
+        return;
+    }
+
     float pixel = 1.0 / scale;
     float clipDistance = sdRoundedBox(logical, i.clipBounds, i.clipRadii);
     float clip = coverage(clipDistance, pixel);
@@ -177,7 +296,7 @@ void main() {
         discard;
     }
 
-    switch (i.kindAndPadding.x) {
+    switch (kind) {
     case KindQuad:
         outputColor = shadeQuad(i, logical, pixel) * clip;
         return;
@@ -206,6 +325,23 @@ void main() {
         float gamma = mix(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
         float glyphAlpha = pow(c, 1.0 / gamma);
         outputColor = premultiply(i.color) * (clip * glyphAlpha);
+        return;
+    }
+
+    case KindBackdropFilter: {
+        float cov = coverage(sdRoundedBox(logical, i.box, i.radii), pixel) * clip;
+        if (cov <= 0.0) {
+            discard;
+        }
+        vec4 bg = texture(glyphs, clampedScreenUV(logical, size, textureSize(glyphs, 0)));
+        float sigmaPx = uintBitsToFloat(i.kindAndPadding.z) * scale;
+        vec4 filtered = sigmaPx > 0.0
+            ? sampleGaussian1D(images, logical / size, vec2(0.0, 1.0), sigmaPx)
+            : bg;
+        if (i.kindAndPadding.y != 0u) {
+            filtered = applyColorMatrix(i, filtered);
+        }
+        outputColor = mix(bg, filtered, cov);
         return;
     }
 

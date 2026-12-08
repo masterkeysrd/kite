@@ -1,7 +1,11 @@
-static const uint KindQuad   = 0u;
-static const uint KindShadow = 1u;
-static const uint KindGlyph  = 2u;
-static const uint KindImage  = 3u;
+static const uint KindQuad           = 0u;
+static const uint KindShadow         = 1u;
+static const uint KindGlyph          = 2u;
+static const uint KindImage          = 3u;
+static const uint KindCopy           = 4u;
+static const uint KindBlurH          = 5u;
+static const uint KindBackdropFilter = 6u;
+static const uint KindBlendComposite = 7u;
 
 static const float shadowNodes[6] = {
     -0.9324695, -0.6612094, -0.2386192,
@@ -39,7 +43,7 @@ struct Instance {
 };
 
 StructuredBuffer<Instance> instances : register(t0);
-Texture2D<float> glyphs : register(t1);
+Texture2D<float4> glyphs : register(t1);
 Texture2D<float4> images : register(t2);
 SamplerState linearSampler : register(s0);
 
@@ -181,8 +185,129 @@ float2 atlasUV(float2 uv, float4 region, uint2 pageSize) {
     return clamp(uv, region.xy + inset, region.xy + region.zw - inset);
 }
 
+float2 clampedScreenUV(float2 pt, float2 viewSize, uint w, uint h) {
+    float2 texel = 1.0 / float2(float(w), float(h));
+    return clamp(pt / viewSize, 0.5 * texel, 1.0 - 0.5 * texel);
+}
+
+float4 sampleGaussian1D(Texture2D<float4> tex, float2 uv, float2 dir, float sigmaPx) {
+    uint w, h;
+    tex.GetDimensions(w, h);
+    float2 texel = 1.0 / float2(float(w), float(h));
+    float2 minUV = 0.5 * texel;
+    float2 maxUV = 1.0 - minUV;
+    if (sigmaPx <= 0.0) {
+        return tex.SampleLevel(linearSampler, clamp(uv, minUV, maxUV), 0.0);
+    }
+    float support = ceil(3.0 * sigmaPx);
+    int samples = int(min(support, 48.0));
+    float stepPx = max(1.0, support / float(samples));
+    float invTwoSigma2 = 1.0 / (2.0 * sigmaPx * sigmaPx);
+
+    float4 sum = tex.SampleLevel(linearSampler, clamp(uv, minUV, maxUV), 0.0);
+    float weightSum = 1.0;
+    [loop]
+    for (int k = 1; k <= samples; ++k) {
+        float d = float(k) * stepPx;
+        float weight = exp(-d * d * invTwoSigma2);
+        float2 offset = dir * d * texel;
+        sum += tex.SampleLevel(linearSampler, clamp(uv + offset, minUV, maxUV), 0.0) * weight;
+        sum += tex.SampleLevel(linearSampler, clamp(uv - offset, minUV, maxUV), 0.0) * weight;
+        weightSum += 2.0 * weight;
+    }
+    return sum / weightSum;
+}
+
+float4 applyColorMatrix(Instance i, float4 premul) {
+    float a = premul.a;
+    float3 straight = a > 0.0 ? saturate(premul.rgb / a) : float3(0.0, 0.0, 0.0);
+    float4 c = float4(straight, a);
+    float nr = dot(i.color, c) + i.shadow.x;
+    float ng = dot(i.borderColor, c) + i.shadow.y;
+    float nb = dot(i.borderWidths, c) + i.shadow.z;
+    float na = saturate(dot(i.uv, c) + i.shadow.w);
+    return float4(saturate(float3(nr, ng, nb)) * na, na);
+}
+
+float hardLight(float cb, float cs) {
+    if (cs <= 0.5) {
+        return 2.0 * cb * cs;
+    }
+    return 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs);
+}
+
+float softLight(float cb, float cs) {
+    if (cs <= 0.5) {
+        return cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb);
+    }
+    float d = cb <= 0.25 ? ((16.0 * cb - 12.0) * cb + 4.0) * cb : sqrt(cb);
+    return cb + (2.0 * cs - 1.0) * (d - cb);
+}
+
+float blendChannel(float cb, float cs, uint mode) {
+    switch (mode) {
+    case 1u:  return cb * cs;
+    case 2u:  return cb + cs - cb * cs;
+    case 3u:  return hardLight(cs, cb);
+    case 4u:  return min(cb, cs);
+    case 5u:  return max(cb, cs);
+    case 6u:  return cb <= 0.0 ? 0.0 : (cs >= 1.0 ? 1.0 : min(1.0, cb / (1.0 - cs)));
+    case 7u:  return cb >= 1.0 ? 1.0 : (cs <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - cb) / cs));
+    case 8u:  return hardLight(cb, cs);
+    case 9u:  return softLight(cb, cs);
+    case 10u: return abs(cb - cs);
+    case 11u: return cb + cs - 2.0 * cb * cs;
+    default:  return cs;
+    }
+}
+
+float4 compositeBlend(float4 dst, float4 src, uint mode) {
+    float as = src.a;
+    if (as <= 0.0) {
+        return dst;
+    }
+    float ab = dst.a;
+    if (ab <= 0.0) {
+        return src;
+    }
+    if (mode == 0u && as >= 1.0) {
+        return src;
+    }
+    float3 cs = saturate(src.rgb / as);
+    float3 cb = saturate(dst.rgb / ab);
+    float3 blended = float3(
+        blendChannel(cb.r, cs.r, mode),
+        blendChannel(cb.g, cs.g, mode),
+        blendChannel(cb.b, cs.b, mode)
+    );
+    float3 outPremul = (1.0 - ab) * src.rgb + as * ab * blended + (1.0 - as) * dst.rgb;
+    float ao = as + ab * (1.0 - as);
+    return float4(saturate(outPremul), saturate(ao));
+}
+
 float4 PSMain(VSOut input) : SV_Target {
     Instance i = instances[input.instanceIndex];
+    uint kind = i.kindAndPadding.x;
+
+    if (kind == KindCopy) {
+        uint w, h;
+        images.GetDimensions(w, h);
+        float2 uv = clampedScreenUV(input.logical, size, w, h);
+        return images.SampleLevel(linearSampler, uv, 0.0);
+    }
+    if (kind == KindBlurH) {
+        float sigmaPx = asfloat(i.kindAndPadding.z) * scale;
+        return sampleGaussian1D(images, input.logical / size, float2(1.0, 0.0), sigmaPx);
+    }
+    if (kind == KindBlendComposite) {
+        uint bw, bh, fw, fh;
+        glyphs.GetDimensions(bw, bh);
+        images.GetDimensions(fw, fh);
+        float4 dst = glyphs.SampleLevel(linearSampler, clampedScreenUV(input.logical, size, bw, bh), 0.0);
+        float4 src = images.SampleLevel(linearSampler, clampedScreenUV(input.logical, size, fw, fh), 0.0);
+        return compositeBlend(dst, src, i.kindAndPadding.y);
+    }
+
     float pixel = 1.0 / scale;
     float clipDistance = sdRoundedBox(input.logical, i.clipBounds, i.clipRadii);
     float clipAlpha = coverage(clipDistance, pixel);
@@ -190,7 +315,7 @@ float4 PSMain(VSOut input) : SV_Target {
         discard;
     }
 
-    switch (i.kindAndPadding.x) {
+    switch (kind) {
     case KindQuad:
         return shadeQuad(i, input.logical, pixel) * clipAlpha;
 
@@ -214,11 +339,29 @@ float4 PSMain(VSOut input) : SV_Target {
         uint w, h;
         glyphs.GetDimensions(w, h);
         float2 uv = atlasUV(input.texCoord, i.uv, uint2(w, h));
-        float c = saturate(glyphs.SampleLevel(linearSampler, uv, 0.0));
+        float c = saturate(glyphs.SampleLevel(linearSampler, uv, 0.0).r);
         float luminance = dot(i.color.rgb, float3(0.2126, 0.7152, 0.0722));
         float gamma = lerp(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
         float glyphAlpha = c > 0.0 ? pow(c, 1.0 / gamma) : 0.0;
         return premultiply(i.color) * (clipAlpha * glyphAlpha);
+    }
+
+    case KindBackdropFilter: {
+        float cov = coverage(sdRoundedBox(input.logical, i.box, i.radii), pixel) * clipAlpha;
+        if (cov <= 0.0) {
+            discard;
+        }
+        uint bw, bh;
+        glyphs.GetDimensions(bw, bh);
+        float4 bg = glyphs.SampleLevel(linearSampler, clampedScreenUV(input.logical, size, bw, bh), 0.0);
+        float sigmaPx = asfloat(i.kindAndPadding.z) * scale;
+        float4 filtered = sigmaPx > 0.0
+            ? sampleGaussian1D(images, input.logical / size, float2(0.0, 1.0), sigmaPx)
+            : bg;
+        if (i.kindAndPadding.y != 0u) {
+            filtered = applyColorMatrix(i, filtered);
+        }
+        return lerp(bg, filtered, cov);
     }
 
     case KindImage:

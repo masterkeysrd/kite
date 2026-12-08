@@ -23,25 +23,31 @@ var errClosed = errors.New("metal: driver closed")
 const frameRingSize = 2
 
 type Driver struct {
-	device      mtl.Device
-	queue       mtl.CommandQueue
-	pipeline    mtl.RenderPipelineState
-	sampler     mtl.SamplerState
-	pass        mtl.RenderPassDescriptor
-	colorAttach mtl.RenderPassColorAttachment
-	layer       mtl.Layer
-	target      mtl.Texture
-	buffers     [frameRingSize]mtl.Buffer
-	capacities  [frameRingSize]int
-	inFlight    [frameRingSize]mtl.CommandBuffer
-	frameSlot   int
-	dummy       [2]mtl.Texture
-	pages       map[textureKey]mtl.Texture
-	batcher     Batcher
-	width       int
-	height      int
-	resized     bool
-	storageMode mtl.StorageMode
+	device          mtl.Device
+	queue           mtl.CommandQueue
+	pipeline        mtl.RenderPipelineState
+	replacePipeline mtl.RenderPipelineState
+	sampler         mtl.SamplerState
+	pass            mtl.RenderPassDescriptor
+	colorAttach     mtl.RenderPassColorAttachment
+	layer           mtl.Layer
+	target          mtl.Texture
+	scratchA        mtl.Texture
+	scratchB        mtl.Texture
+	sceneTarget     mtl.Texture
+	layerPool       []mtl.Texture
+	activeLayers    []mtl.Texture
+	buffers         [frameRingSize]mtl.Buffer
+	capacities      [frameRingSize]int
+	inFlight        [frameRingSize]mtl.CommandBuffer
+	frameSlot       int
+	dummy           [2]mtl.Texture
+	pages           map[textureKey]mtl.Texture
+	batcher         Batcher
+	width           int
+	height          int
+	resized         bool
+	storageMode     mtl.StorageMode
 }
 
 func NewLayerDriver(metalLayer uintptr) (*Driver, error) {
@@ -119,6 +125,7 @@ func (d *Driver) makePipeline() error {
 	defer vertex.Release()
 	fragment := library.NewFunction("fragmentMain")
 	defer fragment.Release()
+
 	descriptor := mtl.NewRenderPipelineDescriptor()
 	defer descriptor.Release()
 	descriptor.SetVertexFunction(vertex)
@@ -127,7 +134,60 @@ func (d *Driver) makePipeline() error {
 	colorAttachment.SetPixelFormat(mtl.PixelFormatBGRA8Unorm)
 	colorAttachment.EnablePremultipliedAlphaBlending()
 	d.pipeline, err = d.device.NewRenderPipelineState(descriptor)
+	if err != nil {
+		return err
+	}
+
+	replaceDesc := mtl.NewRenderPipelineDescriptor()
+	defer replaceDesc.Release()
+	replaceDesc.SetVertexFunction(vertex)
+	replaceDesc.SetFragmentFunction(fragment)
+	replaceDesc.ColorAttachment(0).SetPixelFormat(mtl.PixelFormatBGRA8Unorm)
+	d.replacePipeline, err = d.device.NewRenderPipelineState(replaceDesc)
 	return err
+}
+
+func (d *Driver) releaseEffectsTextures() {
+	d.scratchA.Release()
+	d.scratchA = mtl.Texture{}
+	d.scratchB.Release()
+	d.scratchB = mtl.Texture{}
+	d.sceneTarget.Release()
+	d.sceneTarget = mtl.Texture{}
+	for _, tex := range d.layerPool {
+		tex.Release()
+	}
+	d.layerPool = d.layerPool[:0]
+}
+
+func (d *Driver) ensureEffectTex(slot *mtl.Texture) error {
+	if !slot.IsNil() && slot.Width() == d.width && slot.Height() == d.height {
+		return nil
+	}
+	slot.Release()
+	tex := d.texture(mtl.PixelFormatBGRA8Unorm, d.width, d.height, mtl.TextureUsageShaderRead|mtl.TextureUsageRenderTarget)
+	if tex.IsNil() {
+		return errors.New("metal: create effect scratch texture failed")
+	}
+	*slot = tex
+	return nil
+}
+
+func (d *Driver) acquireLayerTexture() (mtl.Texture, error) {
+	for len(d.layerPool) > 0 {
+		last := len(d.layerPool) - 1
+		tex := d.layerPool[last]
+		d.layerPool = d.layerPool[:last]
+		if tex.Width() == d.width && tex.Height() == d.height {
+			return tex, nil
+		}
+		tex.Release()
+	}
+	tex := d.texture(mtl.PixelFormatBGRA8Unorm, d.width, d.height, mtl.TextureUsageShaderRead|mtl.TextureUsageRenderTarget)
+	if tex.IsNil() {
+		return mtl.Texture{}, errors.New("metal: create blend layer texture failed")
+	}
+	return tex, nil
 }
 
 func (d *Driver) texture(format mtl.PixelFormat, width, height int, usage mtl.TextureUsage) mtl.Texture {
@@ -158,6 +218,9 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		}
 		d.target.Release()
 		d.target = offscreenTarget
+	}
+	if d.width != widthPx || d.height != heightPx {
+		d.releaseEffectsTextures()
 	}
 	d.width, d.height = widthPx, heightPx
 	return nil
@@ -284,40 +347,47 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	if target.IsNil() {
 		return errors.New("metal: acquire render target failed")
 	}
-	d.colorAttach.SetTexture(target)
-	clear := scene.ClearColor().Premultiplied()
-	d.colorAttach.SetClearColor(mtl.ClearColor{
-		R: float64(clear.R),
-		G: float64(clear.G),
-		B: float64(clear.B),
-		A: float64(clear.A),
-	})
 	cmd := d.queue.CommandBuffer()
-	encoder := cmd.RenderCommandEncoder(d.pass)
-	d.colorAttach.SetTexture(mtl.Texture{})
-	if encoder.IsNil() {
-		return errors.New("metal: create render encoder failed")
-	}
-	encoder.SetRenderPipelineState(d.pipeline)
-	encoder.SetFragmentSamplerState(d.sampler, 0)
-	const viewportSlot, instancesSlot = 0, 1
-	buf := d.buffers[slot]
-	encoder.SetVertexBuffer(buf, 0, viewportSlot)
-	encoder.SetVertexBuffer(buf, instanceOffset, instancesSlot)
-	encoder.SetFragmentBuffer(buf, 0, viewportSlot)
-	encoder.SetFragmentBuffer(buf, instanceOffset, instancesSlot)
-	const quadVertexCount = 4
-	for _, batch := range batches {
-		textures := d.dummy
-		if batch.Textured {
-			textures[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}]
+	if scene.HasEffects() {
+		if err := d.renderEffects(scene, cmd, d.buffers[slot], target, !drawable.IsNil()); err != nil {
+			return err
 		}
-		for texSlot, tex := range textures {
-			encoder.SetFragmentTexture(tex, texSlot)
+	} else {
+		d.colorAttach.SetTexture(target)
+		d.colorAttach.SetLoadAction(mtl.LoadActionClear)
+		clear := scene.ClearColor().Premultiplied()
+		d.colorAttach.SetClearColor(mtl.ClearColor{
+			R: float64(clear.R),
+			G: float64(clear.G),
+			B: float64(clear.B),
+			A: float64(clear.A),
+		})
+		encoder := cmd.RenderCommandEncoder(d.pass)
+		d.colorAttach.SetTexture(mtl.Texture{})
+		if encoder.IsNil() {
+			return errors.New("metal: create render encoder failed")
 		}
-		encoder.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
+		encoder.SetRenderPipelineState(d.pipeline)
+		encoder.SetFragmentSamplerState(d.sampler, 0)
+		const viewportSlot, instancesSlot = 0, 1
+		buf := d.buffers[slot]
+		encoder.SetVertexBuffer(buf, 0, viewportSlot)
+		encoder.SetVertexBuffer(buf, instanceOffset, instancesSlot)
+		encoder.SetFragmentBuffer(buf, 0, viewportSlot)
+		encoder.SetFragmentBuffer(buf, instanceOffset, instancesSlot)
+		const quadVertexCount = 4
+		for _, batch := range batches {
+			textures := d.dummy
+			if batch.Textured {
+				textures[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}]
+			}
+			for texSlot, tex := range textures {
+				encoder.SetFragmentTexture(tex, texSlot)
+			}
+			encoder.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
+		}
+		encoder.EndEncoding()
 	}
-	encoder.EndEncoding()
 	if !drawable.IsNil() && !syncTransaction {
 		cmd.PresentDrawable(drawable)
 	} else if drawable.IsNil() && d.storageMode == mtl.StorageModeManaged {
@@ -334,6 +404,195 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	d.frameSlot = (slot + 1) % frameRingSize
 	if drawable.IsNil() {
 		return d.finishSlot(slot)
+	}
+	return nil
+}
+
+func (d *Driver) beginPass(
+	cmd mtl.CommandBuffer,
+	buf mtl.Buffer,
+	target mtl.Texture,
+	load mtl.LoadAction,
+	clear mtl.ClearColor,
+	pipe mtl.RenderPipelineState,
+) (mtl.RenderCommandEncoder, error) {
+	d.colorAttach.SetTexture(target)
+	d.colorAttach.SetLoadAction(load)
+	d.colorAttach.SetClearColor(clear)
+	enc := cmd.RenderCommandEncoder(d.pass)
+	d.colorAttach.SetTexture(mtl.Texture{})
+	if enc.IsNil() {
+		return mtl.RenderCommandEncoder{}, errors.New("metal: create render encoder failed")
+	}
+	enc.SetRenderPipelineState(pipe)
+	enc.SetFragmentSamplerState(d.sampler, 0)
+	const viewportSlot, instancesSlot = 0, 1
+	enc.SetVertexBuffer(buf, 0, viewportSlot)
+	enc.SetVertexBuffer(buf, instanceOffset, instancesSlot)
+	enc.SetFragmentBuffer(buf, 0, viewportSlot)
+	enc.SetFragmentBuffer(buf, instanceOffset, instancesSlot)
+	return enc, nil
+}
+
+func (d *Driver) drawSingleEffect(
+	cmd mtl.CommandBuffer,
+	buf mtl.Buffer,
+	target mtl.Texture,
+	load mtl.LoadAction,
+	tex0 mtl.Texture,
+	tex1 mtl.Texture,
+	instIdx int,
+) error {
+	enc, err := d.beginPass(cmd, buf, target, load, mtl.ClearColor{}, d.replacePipeline)
+	if err != nil {
+		return err
+	}
+	enc.SetFragmentTexture(tex0, 0)
+	enc.SetFragmentTexture(tex1, 1)
+	const quadVertexCount = 4
+	enc.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, 1, instIdx)
+	enc.EndEncoding()
+	return nil
+}
+
+func (d *Driver) renderEffects(
+	scene *gpu.Scene,
+	cmd mtl.CommandBuffer,
+	buf mtl.Buffer,
+	finalTarget mtl.Texture,
+	isDrawable bool,
+) error {
+	if err := d.ensureEffectTex(&d.scratchA); err != nil {
+		return err
+	}
+	if err := d.ensureEffectTex(&d.scratchB); err != nil {
+		return err
+	}
+	mainTarget := finalTarget
+	if isDrawable {
+		if err := d.ensureEffectTex(&d.sceneTarget); err != nil {
+			return err
+		}
+		mainTarget = d.sceneTarget
+	}
+
+	clear := scene.ClearColor().Premultiplied()
+	clearColor := mtl.ClearColor{
+		R: float64(clear.R),
+		G: float64(clear.G),
+		B: float64(clear.B),
+		A: float64(clear.A),
+	}
+
+	d.activeLayers = append(d.activeLayers[:0], mainTarget)
+	curTarget := mainTarget
+	var curEnc mtl.RenderCommandEncoder
+	var err error
+	curEnc, err = d.beginPass(cmd, buf, curTarget, mtl.LoadActionClear, clearColor, d.pipeline)
+	if err != nil {
+		return err
+	}
+
+	const quadVertexCount = 4
+	batches := d.batcher.Batches
+	copyIdx := d.batcher.CopyIndex
+	dummy0 := d.dummy[gpu.FormatR8]
+	dummy1 := d.dummy[gpu.FormatRGBA8]
+
+	for _, step := range d.batcher.Steps {
+		switch step.Kind {
+		case StepDraw:
+			if curEnc.IsNil() {
+				curEnc, err = d.beginPass(cmd, buf, curTarget, mtl.LoadActionLoad, mtl.ClearColor{}, d.pipeline)
+				if err != nil {
+					return err
+				}
+			}
+			batch := batches[step.BatchIndex]
+			textures := d.dummy
+			if batch.Textured {
+				textures[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}]
+			}
+			for texSlot, tex := range textures {
+				curEnc.SetFragmentTexture(tex, texSlot)
+			}
+			curEnc.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
+
+		case StepBackdropFilter:
+			if !curEnc.IsNil() {
+				curEnc.EndEncoding()
+				curEnc = mtl.RenderCommandEncoder{}
+			}
+			if err := d.drawSingleEffect(cmd, buf, d.scratchA, mtl.LoadActionDontCare, dummy0, curTarget, step.CopyIndex); err != nil {
+				return err
+			}
+			if step.HasBlur {
+				if err := d.drawSingleEffect(cmd, buf, d.scratchB, mtl.LoadActionDontCare, dummy0, d.scratchA, step.InstanceIndex); err != nil {
+					return err
+				}
+				if err := d.drawSingleEffect(cmd, buf, curTarget, mtl.LoadActionLoad, d.scratchA, d.scratchB, step.InstanceIndex+1); err != nil {
+					return err
+				}
+			} else {
+				if err := d.drawSingleEffect(cmd, buf, curTarget, mtl.LoadActionLoad, d.scratchA, dummy1, step.InstanceIndex); err != nil {
+					return err
+				}
+			}
+
+		case StepPushBlend:
+			if !curEnc.IsNil() {
+				curEnc.EndEncoding()
+				curEnc = mtl.RenderCommandEncoder{}
+			}
+			layerTex, err := d.acquireLayerTexture()
+			if err != nil {
+				return err
+			}
+			d.activeLayers = append(d.activeLayers, layerTex)
+			curTarget = layerTex
+			curEnc, err = d.beginPass(cmd, buf, curTarget, mtl.LoadActionClear, mtl.ClearColor{}, d.pipeline)
+			if err != nil {
+				return err
+			}
+
+		case StepPopBlend:
+			if !curEnc.IsNil() {
+				curEnc.EndEncoding()
+				curEnc = mtl.RenderCommandEncoder{}
+			}
+			if len(d.activeLayers) <= 1 {
+				continue
+			}
+			srcLayer := d.activeLayers[len(d.activeLayers)-1]
+			d.activeLayers = d.activeLayers[:len(d.activeLayers)-1]
+			curTarget = d.activeLayers[len(d.activeLayers)-1]
+			if step.CopyIndex >= 0 {
+				if err := d.drawSingleEffect(cmd, buf, d.scratchA, mtl.LoadActionDontCare, dummy0, curTarget, step.CopyIndex); err != nil {
+					d.layerPool = append(d.layerPool, srcLayer)
+					return err
+				}
+				if err := d.drawSingleEffect(cmd, buf, curTarget, mtl.LoadActionLoad, d.scratchA, srcLayer, step.InstanceIndex); err != nil {
+					d.layerPool = append(d.layerPool, srcLayer)
+					return err
+				}
+			}
+			d.layerPool = append(d.layerPool, srcLayer)
+		}
+	}
+
+	if !curEnc.IsNil() {
+		curEnc.EndEncoding()
+		curEnc = mtl.RenderCommandEncoder{}
+	}
+	for len(d.activeLayers) > 1 {
+		last := len(d.activeLayers) - 1
+		d.layerPool = append(d.layerPool, d.activeLayers[last])
+		d.activeLayers = d.activeLayers[:last]
+	}
+	if isDrawable {
+		if err := d.drawSingleEffect(cmd, buf, finalTarget, mtl.LoadActionDontCare, dummy0, mainTarget, copyIdx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -374,9 +633,11 @@ func (d *Driver) Close() error {
 	for i := range d.buffers {
 		d.buffers[i].Release()
 	}
+	d.releaseEffectsTextures()
 	d.pass.Release()
 	d.target.Release()
 	d.sampler.Release()
+	d.replacePipeline.Release()
 	d.pipeline.Release()
 	d.queue.Release()
 	d.layer.Release()

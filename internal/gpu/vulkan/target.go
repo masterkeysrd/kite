@@ -26,22 +26,19 @@ const (
 // The swapchain and offscreen passes differ only in that final layout, which is why the
 // graphics pipeline is rebuilt when the pass changes.
 func (d *device) renderPass(a *api, format, finalLayout uint32) (uintptr, error) {
-	// CLEAR, not DONT_CARE: DONT_CARE leaves the attachment undefined, and only LOAD_OP_CLEAR
-	// consumes the clear value passed to vkCmdBeginRenderPass. Storing is unconditional
-	// because both targets are read back or presented after the pass.
+	return d.renderPassWithOp(a, format, imageLayoutUndefined, finalLayout, attachmentLoadOpClear)
+}
+
+func (d *device) renderPassWithOp(a *api, format, initialLayout, finalLayout, loadOp uint32) (uintptr, error) {
 	attachment := attachmentDescription{
 		Format:         format,
 		Samples:        sampleCount1Bit,
-		LoadOp:         attachmentLoadOpClear,
+		LoadOp:         loadOp,
 		StoreOp:        attachmentStoreOpStore,
 		StencilLoadOp:  attachmentLoadOpDontCare,
 		StencilStoreOp: attachmentStoreOpStore,
-		// UNDEFINED initial layout says the previous contents are irrelevant, which is true
-		// because the load op clears. It also makes one pass serve both targets: a fresh
-		// offscreen image starts undefined, and a swapchain image may be in either undefined
-		// or present-src from the last presentation.
-		InitialLayout: imageLayoutUndefined,
-		FinalLayout:   finalLayout,
+		InitialLayout:  initialLayout,
+		FinalLayout:    finalLayout,
 	}
 	colorReference := attachmentReference{Attachment: 0, Layout: imageLayoutColorAttachmentOptimal}
 	subpass := subpassDescription{
@@ -49,9 +46,6 @@ func (d *device) renderPass(a *api, format, finalLayout uint32) (uintptr, error)
 		ColorAttachmentCount: 1,
 		PColorAttachments:    uintptr(unsafe.Pointer(&colorReference)),
 	}
-	// Work outside the subpass (atlas transfers, the previous frame) must complete before the
-	// attachment is written, and those writes must be visible to whatever consumes the
-	// attachment once the subpass ends.
 	dependencies := [2]subpassDependency{
 		{
 			SrcSubpass:    subpassExternal,
@@ -68,6 +62,26 @@ func (d *device) renderPass(a *api, format, finalLayout uint32) (uintptr, error)
 			SrcAccessMask: accessColorAttachmentWriteBit,
 			DstAccessMask: accessColorAttachmentReadBit,
 		},
+	}
+	if finalLayout == imageLayoutShaderReadOnlyOptimal || initialLayout == imageLayoutShaderReadOnlyOptimal {
+		dependencies = [2]subpassDependency{
+			{
+				SrcSubpass:    subpassExternal,
+				DstSubpass:    0,
+				SrcStageMask:  pipelineStageFragmentShaderBit | pipelineStageColorAttachmentOutputBit,
+				DstStageMask:  pipelineStageColorAttachmentOutputBit,
+				SrcAccessMask: accessShaderReadBit | accessColorAttachmentWriteBit,
+				DstAccessMask: accessColorAttachmentReadBit | accessColorAttachmentWriteBit,
+			},
+			{
+				SrcSubpass:    0,
+				DstSubpass:    subpassExternal,
+				SrcStageMask:  pipelineStageColorAttachmentOutputBit,
+				DstStageMask:  pipelineStageFragmentShaderBit | pipelineStageColorAttachmentOutputBit | pipelineStageTransferBit,
+				SrcAccessMask: accessColorAttachmentWriteBit,
+				DstAccessMask: accessShaderReadBit | accessColorAttachmentReadBit | accessColorAttachmentWriteBit | accessTransferReadBit,
+			},
+		}
 	}
 	info := renderPassCreateInfo{
 		SType:           structureTypeRenderPassCreateInfo,
@@ -120,6 +134,7 @@ type offscreen struct {
 	block       *allocation
 	renderPass  uintptr
 	framebuffer uintptr
+	effectFB    uintptr
 	width       uint32
 	height      uint32
 }
@@ -131,7 +146,7 @@ func newOffscreen(a *api, d *device, al *allocator, width, height uint32) (*offs
 	}
 	target := &offscreen{width: width, height: height}
 	block, err := al.newImage(width, height, offscreenFormat,
-		imageUsageColorAttachmentBit|imageUsageTransferSrcBit)
+		imageUsageColorAttachmentBit|imageUsageTransferSrcBit|imageUsageSampledBit)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +173,10 @@ func (t *offscreen) destroy(a *api, d *device, al *allocator) {
 	if t == nil || a == nil || d == nil || d.logical == 0 {
 		return
 	}
+	if t.effectFB != 0 {
+		a.destroyFramebuffer(d.logical, t.effectFB, 0)
+		t.effectFB = 0
+	}
 	if t.framebuffer != 0 {
 		a.destroyFramebuffer(d.logical, t.framebuffer, 0)
 		t.framebuffer = 0
@@ -165,6 +184,46 @@ func (t *offscreen) destroy(a *api, d *device, al *allocator) {
 	if t.renderPass != 0 {
 		a.destroyRenderPass(d.logical, t.renderPass, 0)
 		t.renderPass = 0
+	}
+	if t.block != nil && al != nil {
+		al.free(t.block)
+		t.block = nil
+	}
+}
+
+type effectTarget struct {
+	block       *allocation
+	framebuffer uintptr
+	width       uint32
+	height      uint32
+}
+
+func newEffectTarget(a *api, d *device, al *allocator, renderPass uintptr, format, width, height uint32) (*effectTarget, error) {
+	block, err := al.newImage(width, height, format, imageUsageColorAttachmentBit|imageUsageSampledBit)
+	if err != nil {
+		return nil, err
+	}
+	view, err := al.imageView(block.image, format)
+	if err != nil {
+		al.free(block)
+		return nil, err
+	}
+	block.view = view
+	fb, err := d.framebuffer(a, renderPass, view, width, height)
+	if err != nil {
+		al.free(block)
+		return nil, err
+	}
+	return &effectTarget{block: block, framebuffer: fb, width: width, height: height}, nil
+}
+
+func (t *effectTarget) destroy(a *api, d *device, al *allocator) {
+	if t == nil || a == nil || d == nil || d.logical == 0 {
+		return
+	}
+	if t.framebuffer != 0 {
+		a.destroyFramebuffer(d.logical, t.framebuffer, 0)
+		t.framebuffer = 0
 	}
 	if t.block != nil && al != nil {
 		al.free(t.block)

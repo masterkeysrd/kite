@@ -1,10 +1,14 @@
 #include <metal_stdlib>
 using namespace metal;
 
-constant uint KindQuad   = 0;
-constant uint KindShadow = 1;
-constant uint KindGlyph  = 2;
-constant uint KindImage  = 3;
+constant uint KindQuad           = 0;
+constant uint KindShadow         = 1;
+constant uint KindGlyph          = 2;
+constant uint KindImage          = 3;
+constant uint KindCopy           = 4;
+constant uint KindBlurH          = 5;
+constant uint KindBackdropFilter = 6;
+constant uint KindBlendComposite = 7;
 
 struct Instance {
     float4 bounds;
@@ -167,6 +171,103 @@ float2 atlasUV(float2 uv, float4 region, texture2d<float> atlas) {
     return clamp(uv, region.xy + inset, region.xy + region.zw - inset);
 }
 
+float2 clampedScreenUV(float2 logical, float2 viewSize, texture2d<float> tex) {
+    float2 texel = 1.0f / float2(tex.get_width(), tex.get_height());
+    return clamp(logical / viewSize, 0.5f * texel, 1.0f - 0.5f * texel);
+}
+
+float4 sampleGaussian1D(texture2d<float> tex, sampler s, float2 uv, float2 dir, float sigmaPx) {
+    float2 texel = 1.0f / float2(tex.get_width(), tex.get_height());
+    float2 minUV = 0.5f * texel;
+    float2 maxUV = 1.0f - minUV;
+    if (sigmaPx <= 0.0f) {
+        return tex.sample(s, clamp(uv, minUV, maxUV));
+    }
+    float support = ceil(3.0f * sigmaPx);
+    int samples = int(min(support, 48.0f));
+    float stepPx = max(1.0f, support / float(samples));
+    float invTwoSigma2 = 1.0f / (2.0f * sigmaPx * sigmaPx);
+
+    float4 sum = tex.sample(s, clamp(uv, minUV, maxUV));
+    float weightSum = 1.0f;
+    for (int k = 1; k <= samples; ++k) {
+        float d = float(k) * stepPx;
+        float w = exp(-d * d * invTwoSigma2);
+        float2 offset = dir * d * texel;
+        sum += tex.sample(s, clamp(uv + offset, minUV, maxUV)) * w;
+        sum += tex.sample(s, clamp(uv - offset, minUV, maxUV)) * w;
+        weightSum += 2.0f * w;
+    }
+    return sum / weightSum;
+}
+
+float4 applyColorMatrix(device const Instance& i, float4 premul) {
+    float a = premul.a;
+    float3 straight = a > 0.0f ? clamp(premul.rgb / a, 0.0f, 1.0f) : float3(0.0f);
+    float4 c = float4(straight, a);
+    float nr = dot(i.color, c) + i.shadow.x;
+    float ng = dot(i.borderColor, c) + i.shadow.y;
+    float nb = dot(i.borderWidths, c) + i.shadow.z;
+    float na = clamp(dot(i.uv, c) + i.shadow.w, 0.0f, 1.0f);
+    return float4(clamp(float3(nr, ng, nb), 0.0f, 1.0f) * na, na);
+}
+
+float hardLight(float cb, float cs) {
+    if (cs <= 0.5f) {
+        return 2.0f * cb * cs;
+    }
+    return 1.0f - 2.0f * (1.0f - cb) * (1.0f - cs);
+}
+
+float softLight(float cb, float cs) {
+    if (cs <= 0.5f) {
+        return cb - (1.0f - 2.0f * cs) * cb * (1.0f - cb);
+    }
+    float d = cb <= 0.25f ? ((16.0f * cb - 12.0f) * cb + 4.0f) * cb : sqrt(cb);
+    return cb + (2.0f * cs - 1.0f) * (d - cb);
+}
+
+float blendChannel(float cb, float cs, uint mode) {
+    switch (mode) {
+    case 1u:  return cb * cs;
+    case 2u:  return cb + cs - cb * cs;
+    case 3u:  return hardLight(cs, cb);
+    case 4u:  return min(cb, cs);
+    case 5u:  return max(cb, cs);
+    case 6u:  return cb <= 0.0f ? 0.0f : (cs >= 1.0f ? 1.0f : min(1.0f, cb / (1.0f - cs)));
+    case 7u:  return cb >= 1.0f ? 1.0f : (cs <= 0.0f ? 0.0f : 1.0f - min(1.0f, (1.0f - cb) / cs));
+    case 8u:  return hardLight(cb, cs);
+    case 9u:  return softLight(cb, cs);
+    case 10u: return abs(cb - cs);
+    case 11u: return cb + cs - 2.0f * cb * cs;
+    default:  return cs;
+    }
+}
+
+float4 compositeBlend(float4 dst, float4 src, uint mode) {
+    float as = src.a;
+    if (as <= 0.0f) {
+        return dst;
+    }
+    float ab = dst.a;
+    if (ab <= 0.0f) {
+        return src;
+    }
+    if (mode == 0u && as >= 1.0f) {
+        return src;
+    }
+    float3 cs = clamp(src.rgb / as, 0.0f, 1.0f);
+    float3 cb = clamp(dst.rgb / ab, 0.0f, 1.0f);
+    float3 blended = float3(
+        blendChannel(cb.r, cs.r, mode),
+        blendChannel(cb.g, cs.g, mode),
+        blendChannel(cb.b, cs.b, mode)
+    );
+    float3 outPremul = (1.0f - ab) * src.rgb + as * ab * blended + (1.0f - as) * dst.rgb;
+    float ao = as + ab * (1.0f - as);
+    return float4(clamp(outPremul, 0.0f, 1.0f), clamp(ao, 0.0f, 1.0f));
+}
+
 fragment float4 fragmentMain(Vertex v [[stage_in]],
                              constant Viewport& view [[buffer(0)]],
                              device const Instance* instances [[buffer(1)]],
@@ -174,6 +275,21 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
                              texture2d<float> images [[texture(1)]],
                              sampler linearClamp [[sampler(0)]]) {
     device const Instance& i = instances[v.instance];
+    uint kind = i.kindAndPadding.x;
+
+    if (kind == KindCopy) {
+        return images.sample(linearClamp, clampedScreenUV(v.logical, view.size, images));
+    }
+    if (kind == KindBlurH) {
+        float sigmaPx = as_type<float>(i.kindAndPadding.z) * view.scale;
+        return sampleGaussian1D(images, linearClamp, v.logical / view.size, float2(1.0f, 0.0f), sigmaPx);
+    }
+    if (kind == KindBlendComposite) {
+        float4 dst = glyphs.sample(linearClamp, clampedScreenUV(v.logical, view.size, glyphs));
+        float4 src = images.sample(linearClamp, clampedScreenUV(v.logical, view.size, images));
+        return compositeBlend(dst, src, i.kindAndPadding.y);
+    }
+
     float pixel = 1.0f / view.scale;
     float clipDistance = sdRoundedBox(v.logical, i.clipBounds, i.clipRadii);
     float clip = coverage(clipDistance, pixel);
@@ -181,7 +297,7 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
         discard_fragment();
     }
 
-    switch (i.kindAndPadding.x) {
+    switch (kind) {
     case KindQuad: {
         return shadeQuad(i, v.logical, pixel) * clip;
     }
@@ -209,6 +325,22 @@ fragment float4 fragmentMain(Vertex v [[stage_in]],
         float gamma = mix(1.05f, 1.35f, smoothstep(0.15f, 0.85f, luminance));
         float glyphAlpha = pow(c, 1.0f / gamma);
         return premultiply(i.color) * (clip * glyphAlpha);
+    }
+
+    case KindBackdropFilter: {
+        float cov = coverage(sdRoundedBox(v.logical, i.box, i.radii), pixel) * clip;
+        if (cov <= 0.0f) {
+            discard_fragment();
+        }
+        float4 bg = glyphs.sample(linearClamp, clampedScreenUV(v.logical, view.size, glyphs));
+        float sigmaPx = as_type<float>(i.kindAndPadding.z) * view.scale;
+        float4 filtered = sigmaPx > 0.0f
+            ? sampleGaussian1D(images, linearClamp, v.logical / view.size, float2(0.0f, 1.0f), sigmaPx)
+            : bg;
+        if (i.kindAndPadding.y != 0u) {
+            filtered = applyColorMatrix(i, filtered);
+        }
+        return mix(bg, filtered, cov);
     }
 
     case KindImage:
