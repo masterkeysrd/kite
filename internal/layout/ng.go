@@ -546,6 +546,9 @@ func (c *Context) storeLayout(node Node, space ConstraintSpace, frag *Fragment) 
 }
 
 func (f *Fragment) ScrollbarSize() Size {
+	if !f.HasScrollbarY && !f.HasScrollbarX {
+		return Size{}
+	}
 	metrics := f.layoutMetrics()
 	var s *Style
 	if f.Node != nil {
