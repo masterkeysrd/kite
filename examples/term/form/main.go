@@ -26,7 +26,7 @@ var (
 			FlexDirection(st.FlexColumn).
 			Margin(0, 0, 1, 0)
 
-	fullWidth = st.S().Width(st.Percent(100))
+	fullWidth = st.S().Width(st.Pct(100))
 
 	flexRow = st.S().
 		Display(st.DisplayFlex).
@@ -53,7 +53,7 @@ var (
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
 			AlignItems(st.AlignCenter).
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(1, 2)
 
 	cardBox = demoutil.CardStyle.Width(st.Cells(52))
@@ -67,7 +67,7 @@ var (
 				TextAlign(st.TextAlignCenter)
 
 	dividerStyle = st.S().
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Height(st.Cells(1)).
 			Background(demoutil.Line)
 

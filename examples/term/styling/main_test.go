@@ -256,4 +256,40 @@ func TestStylingShowcase_AllTabs(t *testing.T) {
 	h.ClickByID("bf-backdrop-close")
 	h.Flush()
 	h.ExpectScreen().ToNotContainText("Filtered Backdrop Overlay")
+
+	// 7. Motion tab (paint-only Transform & declarative Animation)
+	h.KeyPress("7")
+	h.Flush()
+	h.ExpectScreen().
+		ToContainText("Paint-Only Transform").
+		ToContainText("Declarative Visibility-Gated style.Animation").
+		ToContainText("Transform: none · Hits: 0").
+		ToContainText("Animated Bar")
+
+	trailingBefore := boundsOf(t, h, "motion-trailing-box")
+	targetBefore := boundsOf(t, h, "motion-target-btn")
+
+	h.ClickByID("motion-tr-right")
+	h.Flush()
+	h.ExpectScreen().ToContainText("Transform: translate(4, 0) · Hits: 0")
+
+	// Layout bounds of siblings and target itself must not shift under paint-only Transform.
+	if got := boundsOf(t, h, "motion-trailing-box"); got != trailingBefore {
+		t.Fatalf("trailing sibling shifted under paint-only Transform: got %+v, want %+v", got, trailingBefore)
+	}
+	if got := boundsOf(t, h, "motion-target-btn"); got != targetBefore {
+		t.Fatalf("target layout bounds shifted under paint-only Transform: got %+v, want %+v", got, targetBefore)
+	}
+
+	// Click at the translated visual center (+4 cells to the right of layout center).
+	translatedX := int(targetBefore.Origin.X) + int(targetBefore.Size.Width)/2 + 4
+	translatedY := int(targetBefore.Origin.Y) + int(targetBefore.Size.Height)/2
+	h.Env.Click(translatedX, translatedY)
+	h.Flush()
+	h.ExpectScreen().ToContainText("Transform: translate(4, 0) · Hits: 1")
+
+	h.ClickByID("motion-anim-keyframes")
+	h.ClickByID("motion-anim-toggle")
+	h.Flush()
+	h.ExpectScreen().ToContainText("keyframes · Paused")
 }

@@ -32,7 +32,7 @@ func Run(s *stage.Stage) {
 
 	// Create root container element
 	root := element.NewBox(eng.Document())
-	root.Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	eng.Mount(root)
 
 	kitex.EnableDevMode = true

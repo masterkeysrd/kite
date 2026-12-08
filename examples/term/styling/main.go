@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"time"
 
+	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -26,6 +28,7 @@ var tabs = []demoutil.TabSpec{
 	{ID: "pseudo", Label: "4: Pseudo"},
 	{ID: "themes", Label: "5: Themes"},
 	{ID: "filters", Label: "6: Filters"},
+	{ID: "motion", Label: "7: Motion"},
 }
 
 func chip(id, label string, active bool, onPress func()) kx.Node {
@@ -45,13 +48,13 @@ func chip(id, label string, active bool, onPress func()) kx.Node {
 
 var (
 	opacityHoverBtn = st.S().
-			Width(st.Percent(100)).
-			Border(st.EmptyBorder()).
-			Padding(0, 2).
-			TextAlign(st.TextAlignCenter).
-			Background(color.Transparent).
-			Foreground(demoutil.White).
-			Hover(st.S().Background(st.RGBA(255, 255, 255, 70)))
+		Width(st.Pct(100)).
+		Border(st.EmptyBorder()).
+		Padding(0, 2).
+		TextAlign(st.TextAlignCenter).
+		Background(color.Transparent).
+		Foreground(demoutil.White).
+		Hover(st.S().Background(st.RGBA(255, 255, 255, 70)))
 )
 
 type colorBandSpec struct {
@@ -134,7 +137,7 @@ var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
 				Display(st.DisplayFlex).
 				FlexDirection(st.FlexRow).
 				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
+				Width(st.Pct(100)).
 				Height(st.Cells(2)).
 				Padding(0, 1).
 				Gap(0, 2).
@@ -480,7 +483,7 @@ var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 	}
 
 	scrollStyle := st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Height(st.Cells(5)).
 		Border(st.RoundedBorder(), demoutil.Line).
 		OverflowY(st.OverflowAuto).
@@ -798,9 +801,9 @@ var ThemesCascadeTab = kx.FC("ThemesCascadeTab", func(_ kx.NoProps) kx.Node {
 		Border(st.RoundedBorder(), demoutil.Line).
 		Background(st.RGB(20, 24, 36)).
 		Foreground(demoutil.White).
-		Media(st.Query().ColorScheme(st.ColorSchemeDark),
+		Media(st.Q().Dark(),
 			st.S().Background(st.RGB(17, 26, 46)).Border(st.RoundedBorder(), demoutil.Cyan).Foreground(st.Hex("#e2e8f0"))).
-		Media(st.Query().ColorScheme(st.ColorSchemeLight),
+		Media(st.Q().Light(),
 			st.S().Background(st.Hex("#f1f5f9")).Border(st.RoundedBorder(), st.RGB(50, 90, 160)).Foreground(st.Hex("#1e293b")))
 
 	statusBadgeStyle := st.S().
@@ -955,7 +958,7 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 				Display(st.DisplayFlex).
 				FlexDirection(st.FlexRow).
 				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
+				Width(st.Pct(100)).
 				Padding(0, 1).
 				Gap(0, 2).
 				Background(band.bg).
@@ -973,7 +976,7 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 				Display(st.DisplayFlex).
 				FlexDirection(st.FlexRow).
 				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
+				Width(st.Pct(100)).
 				Padding(0, 1).
 				Gap(0, 2).
 				Background(band.bg).
@@ -1002,12 +1005,12 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 		))
 	}
 
-	return term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)).Gap(1, 0),
+	return term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Pct(100)).Gap(1, 0),
 		demoutil.SectionCard("styling-backdrop-filter-card", "Cell-Level BackdropFilter (7 Color-Space Ops)", activeFilter.label,
 			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).FlexWrap(st.FlexWrapOn).Gap(0, 1),
 				filterBtns...,
 			),
-			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)),
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Pct(100)),
 				filterBands...,
 			),
 		),
@@ -1015,7 +1018,7 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).FlexWrap(st.FlexWrapOn).Gap(0, 1),
 				blendBtns...,
 			),
-			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)),
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Pct(100)),
 				blendBands...,
 			),
 		),
@@ -1064,6 +1067,176 @@ var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
 	)
 })
 
+// --- 7. Motion (Transform & Declarative Animation) Tab ---
+
+type transformPreset struct {
+	id        string
+	label     string
+	transform st.Transform
+}
+
+var transformPresets = []transformPreset{
+	{id: "motion-tr-none", label: "Reset (0, 0)", transform: st.TransformNone},
+	{id: "motion-tr-right", label: "Cells(+4, 0)", transform: st.TranslateX(st.Cells(4))},
+	{id: "motion-tr-pct", label: "Percent(+50%, 0)", transform: st.TranslateX(st.Pct(50))},
+	{id: "motion-tr-float", label: "Float(+6, -1)", transform: st.Translate(st.Cells(6), st.Cells(-1))},
+}
+
+var (
+	motionShimmerAnim = &st.Animation{
+		From:      st.S().TranslateX(st.Pct(0)).Opacity(0.45),
+		To:        st.S().TranslateX(st.Pct(220)).Opacity(1.0),
+		Duration:  1200 * time.Millisecond,
+		Ease:      animation.EaseInOutCubic,
+		Direction: st.AnimationAlternate,
+		Infinite:  true,
+	}
+	motionPulseAnim = &st.Animation{
+		From: st.S().
+			Background(st.RGB(36, 62, 110)).
+			Border(st.RoundedBorder().Color(demoutil.Cyan)).
+			Opacity(0.6),
+		To: st.S().
+			Background(st.RGB(84, 52, 138)).
+			Border(st.RoundedBorder().Color(demoutil.Amber)).
+			Opacity(1.0),
+		Duration:  900 * time.Millisecond,
+		Ease:      animation.EaseOutQuad,
+		Direction: st.AnimationAlternate,
+		Infinite:  true,
+	}
+	motionKeyframeAnim = &st.Animation{
+		Keyframes: []st.Keyframe{
+			{Offset: 0.0, Style: st.S().TranslateX(st.Cells(0)).Foreground(demoutil.Cyan)},
+			{Offset: 0.5, Style: st.S().TranslateX(st.Cells(10)).Foreground(demoutil.Amber)},
+			{Offset: 1.0, Style: st.S().TranslateX(st.Cells(0)).Foreground(demoutil.Mint)},
+		},
+		Duration: 1500 * time.Millisecond,
+		Ease:     animation.EaseInOutCubic,
+		Infinite: true,
+	}
+)
+
+var MotionTab = kx.FC("MotionTab", func(kx.NoProps) kx.Node {
+	presetIdx, setPresetIdx := kx.UseState(0)
+	hits, setHits := kx.UseState(0)
+	playing, setPlaying := kx.UseState(true)
+	animMode, setAnimMode := kx.UseState("shimmer")
+
+	activePreset := transformPresets[presetIdx()]
+
+	presetBtns := make([]kx.Node, 0, len(transformPresets))
+	for i, p := range transformPresets {
+		idx := i
+		presetBtns = append(presetBtns, chip(p.id, p.label, presetIdx() == idx, func() {
+			setPresetIdx(idx)
+		}))
+	}
+
+	var activeAnim *st.Animation
+	if playing() {
+		switch animMode() {
+		case "pulse":
+			activeAnim = motionPulseAnim
+		case "keyframes":
+			activeAnim = motionKeyframeAnim
+		default:
+			activeAnim = motionShimmerAnim
+		}
+	}
+
+	barStyle := st.S().
+		Width(st.Cells(16)).
+		Padding(0, 1).
+		Border(st.RoundedBorder().Color(demoutil.Cyan)).
+		Background(st.RGB(42, 72, 118)).
+		Foreground(demoutil.White).
+		Bold(true)
+	if activeAnim != nil {
+		barStyle = barStyle.Animation(activeAnim)
+	}
+
+	animStateLabel := "Playing"
+	if !playing() {
+		animStateLabel = "Paused"
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-motion", Style: demoutil.PanelStyle.Padding(0, 2).Gap(1, 0)},
+		demoutil.SectionCard("styling-motion-transform-card", "Paint-Only Transform (Zero Layout Shift & Border Isolation)", activePreset.transform.String(),
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0), presetBtns...),
+			term.Box.Style(st.S().
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexRow).
+				AlignItems(st.AlignCenter).
+				Gap(0, 2).
+				Padding(1, 1).
+				Border(st.SingleBorder().Color(demoutil.Muted)),
+				term.Box(term.BoxProps{
+					ID: "motion-anchor-box",
+					Style: st.S().
+						Width(st.Cells(18)).
+						Padding(0, 1).
+						Border(st.SingleBorder().Color(demoutil.Muted)).
+						Background(st.RGB(28, 34, 48)).
+						Foreground(demoutil.White),
+				}, kx.Text("Static Sibling")),
+				term.Button(term.ButtonProps{
+					ID: "motion-target-btn",
+					Style: st.S().
+						Width(st.Cells(18)).
+						Padding(0, 1).
+						Border(st.SingleBorder().Color(demoutil.Cyan)).
+						Background(st.RGB(26, 68, 96)).
+						Foreground(demoutil.White).
+						Bold(true).
+						Transform(activePreset.transform).
+						Hover(st.S().Background(st.RGB(38, 98, 136))),
+					OnPress: func() { setHits(hits() + 1) },
+				}, kx.Textf("Hit Me (%d)", hits())),
+				term.Box(term.BoxProps{
+					ID: "motion-trailing-box",
+					Style: st.S().
+						Width(st.Cells(18)).
+						Padding(0, 1).
+						Border(st.SingleBorder().Color(demoutil.Muted)).
+						Background(st.RGB(28, 34, 48)).
+						Foreground(demoutil.White),
+				}, kx.Text("Unshifted Right")),
+			),
+			term.Box.Style(st.S().Foreground(demoutil.Muted),
+				kx.Textf("Transform: %s · Hits: %d (click at translated bounds; borders stay isolated)", activePreset.transform.String(), hits())),
+		),
+		demoutil.SectionCard("styling-motion-anim-card", "Declarative Visibility-Gated style.Animation", fmt.Sprintf("%s · %s", animMode(), animStateLabel),
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("motion-anim-shimmer", "Shimmer", animMode() == "shimmer", func() { setAnimMode("shimmer") }),
+				chip("motion-anim-pulse", "Pulse", animMode() == "pulse", func() { setAnimMode("pulse") }),
+				chip("motion-anim-keyframes", "Keyframes", animMode() == "keyframes", func() { setAnimMode("keyframes") }),
+				term.Button(term.ButtonProps{
+					ID:      "motion-anim-toggle",
+					Style:   demoutil.BtnPrimaryStyle,
+					OnPress: func() { setPlaying(!playing()) },
+				}, kx.Text(animStateLabel)),
+			),
+			term.Box(term.BoxProps{
+				ID: "motion-anim-track",
+				Style: st.S().
+					Width(st.Pct(100)).
+					Padding(0, 1).
+					OverflowX(st.OverflowHidden).
+					Border(st.SingleBorder().Color(demoutil.Muted)).
+					Background(st.RGB(22, 26, 38)),
+			},
+				term.Box(term.BoxProps{
+					ID:    "motion-anim-bar",
+					Style: barStyle,
+				}, kx.Text("Animated Bar")),
+			),
+			term.Box.Style(st.S().Foreground(demoutil.Muted),
+				kx.Text("Offscreen or hidden elements skip animation frames automatically (zero idle CPU).")),
+		),
+	)
+})
+
 // App is the portable Kitex root component for the terminal styling & layers showcase.
 var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 	activeTab, setActiveTab := kx.UseState(0)
@@ -1083,12 +1256,14 @@ var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 		content = ThemesCascadeTab()
 	case 5:
 		content = FiltersBlendTab()
+	case 6:
+		content = MotionTab()
 	}
 
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix:  "styling",
 		Title:     "Kite Term Styling",
-		Subtitle:  "RGBA Blending & Opacity · Overlays · Borders · Pseudo · Themes · Filters",
+		Subtitle:  "RGBA Blending · Overlays · Borders · Pseudo · Themes · Filters · Motion",
 		Badge:     "STYLING",
 		Tabs:      tabs,
 		ActiveTab: activeTab(),
@@ -1099,7 +1274,7 @@ var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 // AppWithBar wraps App with the shared DevTools and exit shortcut bar.
 func AppWithBar() kx.Node {
 	return demoutil.KitexWithExitBar(App(),
-		demoutil.H("1–6", "switch tab"),
+		demoutil.H("1–7", "switch tab"),
 		demoutil.H("Tab", "focus"),
 		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("Ctrl+C", "quit"),

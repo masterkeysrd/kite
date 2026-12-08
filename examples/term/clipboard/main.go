@@ -36,13 +36,13 @@ var styles = Styles{
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
 		AlignItems(st.AlignStretch).
-		Width(st.Percent(100)).
-		Height(st.Percent(100)).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)).
 		Padding(1, 2).
 		Background(st.RGB(15, 15, 20)),
 
 	SourceBox: st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Height(st.Cells(8)).
 		Margin(0, 0, 1, 0).
 		Padding(1, 2).

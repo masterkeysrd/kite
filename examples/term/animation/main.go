@@ -60,8 +60,8 @@ var styles = Styles{
 		Display(st.DisplayFlex).
 		JustifyContent(st.JustifyCenter).
 		AlignItems(st.AlignCenter).
-		Width(st.Percent(100)).
-		Height(st.Percent(100)).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)).
 		Border(st.RoundedBorder().Color(demoutil.Line)).
 		Background(demoutil.StageBg),
 
@@ -111,7 +111,7 @@ var styles = Styles{
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
 		Width(st.Cells(50)).
-		Height(st.Percent(100)).
+		Height(st.Pct(100)).
 		Padding(1, 2).
 		Border(st.RoundedBorder().Color(demoutil.Line)).
 		Background(demoutil.CardBg),
@@ -121,7 +121,7 @@ var styles = Styles{
 	StageContainer: st.S().
 		Display(st.DisplayFlex).
 		Flex(1).
-		Height(st.Percent(100)),
+		Height(st.Pct(100)),
 
 	MainLayout: st.S().
 		Display(st.DisplayFlex).
@@ -129,14 +129,14 @@ var styles = Styles{
 		JustifyContent(st.JustifyBetween).
 		Flex(1).
 		MinHeight(st.Cells(0)).
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Padding(1, 2),
 
 	GridPanel: st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
 		Flex(1).
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Padding(1, 2),
 
 	GridContainer: st.S().
@@ -167,8 +167,8 @@ func gridItemStyle(bg color.Color) st.Style {
 		Display(st.DisplayFlex).
 		JustifyContent(st.JustifyCenter).
 		AlignItems(st.AlignCenter).
-		Width(st.Percent(100)).
-		Height(st.Percent(100)).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)).
 		Border(st.SingleBorder().Color(demoutil.Line)).
 		Background(bg).
 		Bold(true)

@@ -136,7 +136,7 @@ func TestStageApp_LayoutWidth(t *testing.T) {
 	defer eng.Stop()
 
 	root := element.NewBox(eng.Document())
-	root.Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	root.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	eng.Mount(root)
 
 	term.Render(renderUI(stg), root)

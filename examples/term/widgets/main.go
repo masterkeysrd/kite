@@ -38,8 +38,8 @@ var (
 	page = st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexRow).
-		Width(st.Percent(100)).
-		Height(st.Percent(100)).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)).
 		Background(pageBg)
 
 	sidebar = st.S().
@@ -47,7 +47,7 @@ var (
 		FlexDirection(st.FlexColumn).
 		Flex(0, 0, st.Cells(24)).
 		Width(st.Cells(24)).
-		Height(st.Percent(100)).
+		Height(st.Pct(100)).
 		Padding(1, 1).
 		Background(panelBg)
 
@@ -56,7 +56,7 @@ var (
 	navGroup = st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Margin(1, 0, 0, 0)
 	navItem  = st.S().
 			Display(st.DisplayBlock).
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(0, 1).
 			Border(st.EmptyBorder()).
 			Foreground(muted).
@@ -68,7 +68,7 @@ var (
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexRow).
 			JustifyContent(st.JustifyBetween).
-			Width(st.Percent(100))
+			Width(st.Pct(100))
 	navLabel = st.S().Flex(0, 0)
 	navCount = st.S().Flex(0, 0).Margin(0, 0, 0, 1).Foreground(st.RGB(130, 142, 165))
 	sideNote = st.S().Foreground(muted)
@@ -78,7 +78,7 @@ var (
 		FlexDirection(st.FlexColumn).
 		Flex(1).
 		MinHeight(st.Cells(0)).
-		Height(st.Percent(100)).
+		Height(st.Pct(100)).
 		Padding(1, 2)
 
 	header = st.S().
@@ -133,7 +133,7 @@ var (
 	row    = st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).AlignItems(st.AlignCenter)
 	hint   = st.S().Foreground(muted)
 	field  = st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Padding(0, 1).
 		Border(st.EmptyBorder()).
 		Background(st.RGB(40, 46, 64)).
@@ -165,7 +165,7 @@ var (
 		Focus(st.S().Background(st.RGB(85, 95, 125)).Bold(true).Underline(true)).
 		Disabled(st.S().Foreground(st.RGB(110, 115, 130)))
 
-	table    = st.S().Width(st.Percent(100)).Border(st.SingleBorder(), line).BorderCollapse(st.BorderCollapse)
+	table    = st.S().Width(st.Pct(100)).Border(st.SingleBorder(), line).BorderCollapse(st.BorderCollapse)
 	cell     = st.S().Padding(0, 1)
 	headCell = cell.Bold(true).Background(st.RGB(45, 52, 72))
 	footCell = cell.Foreground(muted)

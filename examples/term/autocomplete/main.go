@@ -24,7 +24,7 @@ var (
 				Display(st.DisplayFlex).
 				FlexDirection(st.FlexColumn).
 				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
+				Width(st.Pct(100)).
 				Padding(2, 2)
 
 	cardWidthStyle = demoutil.CardStyle.Width(st.Cells(60))

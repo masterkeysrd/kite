@@ -58,7 +58,7 @@ var styles = Styles{
 	Layout: st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexRow).
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Flex(1).
 		MinHeight(st.Cells(0)).
 		Padding(1, 2),

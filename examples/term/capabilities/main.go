@@ -346,7 +346,7 @@ func formatMouseButton(b event.MouseButton) string {
 }
 
 var mouseTargetStyle = st.S().
-	Width(st.Percent(100)).
+	Width(st.Pct(100)).
 	Height(st.Cells(7)).
 	Padding(1, 2).
 	JustifyContent(st.JustifyCenter).

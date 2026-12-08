@@ -93,14 +93,14 @@ var (
 	shellStyle = st.S().
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
-			Width(st.Percent(100)).
-			Height(st.Percent(100))
+			Width(st.Pct(100)).
+			Height(st.Pct(100))
 
 	contentStyle = st.S().
 			Flex(1).
 			MinHeight(st.Cells(0)).
 			OverflowY(st.OverflowAuto).
-			Width(st.Percent(100))
+			Width(st.Pct(100))
 )
 
 func ExitBar(hints ...Hint) *el.BoxElement {

@@ -42,7 +42,7 @@ var (
 			Padding(0, 1).
 			Border(st.SingleBorder().Color(demoutil.Line)).
 			Background(demoutil.StageBg)
-	itemLabelStyle = st.S().Width(st.Percent(40)).Foreground(demoutil.White)
+	itemLabelStyle = st.S().Width(st.Pct(40)).Foreground(demoutil.White)
 	listBoxStyle   = st.S().
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
@@ -545,7 +545,7 @@ var ReducerTab = kx.FC("ReducerTab", func(kx.NoProps) kx.Node {
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexRow).
 		AlignItems(st.AlignCenter).
-		Width(st.Percent(100))
+		Width(st.Pct(100))
 	labelCol := st.S().Width(st.Cells(9)).Foreground(demoutil.LabelStyle.ForegroundOpt().Value())
 
 	roleButton := func(role string) kx.Node {

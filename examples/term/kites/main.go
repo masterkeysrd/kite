@@ -41,7 +41,7 @@ var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
 
 	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
 
-	return term.Box.Style(demoutil.CardStyle.Width(st.Percent(48)),
+	return term.Box.Style(demoutil.CardStyle.Width(st.Pct(48)),
 		term.Span.Style(st.S().Foreground(demoutil.Cyan).Bold(true), kx.Text("Component A (Slices CountA)")),
 		term.Box(term.BoxProps{}, kx.Textf("Count A: %d", countA)),
 		term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Textf("Renders: %d", renders.Current)),
@@ -54,7 +54,7 @@ var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
 
 	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
 
-	return term.Box.Style(demoutil.CardStyle.Width(st.Percent(48)),
+	return term.Box.Style(demoutil.CardStyle.Width(st.Pct(48)),
 		term.Span.Style(st.S().Foreground(demoutil.Mint).Bold(true), kx.Text("Component B (Slices CountB)")),
 		term.Box(term.BoxProps{}, kx.Textf("Count B: %d", countB)),
 		term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Textf("Renders: %d", renders.Current)),
@@ -91,7 +91,7 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
 				kx.Text("Incrementing A does not re-render B, and vice versa. CountA auto-increments every 2s.")),
 			storeContext.Provider(store,
-				term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).JustifyContent(st.JustifyBetween).Gap(0, 2).Width(st.Percent(100)),
+				term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).JustifyContent(st.JustifyBetween).Gap(0, 2).Width(st.Pct(100)),
 					CompA(),
 					CompB(),
 				),

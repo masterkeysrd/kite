@@ -27,15 +27,15 @@ var tabs = []demoutil.TabSpec{
 }
 
 var (
-	tileTeal   = st.RGB(22, 86, 94)
-	tileOcean  = st.RGB(28, 72, 114)
-	tileAmber  = st.RGB(134, 86, 20)
-	tileSlate  = st.RGB(48, 58, 82)
-	tilePurple = st.RGB(72, 50, 112)
-	tableHead  = st.RGB(34, 46, 68)
-	tableAlt   = st.RGB(24, 30, 44)
+	tileTeal      = st.RGB(22, 86, 94)
+	tileOcean     = st.RGB(28, 72, 114)
+	tileAmber     = st.RGB(134, 86, 20)
+	tileSlate     = st.RGB(48, 58, 82)
+	tilePurple    = st.RGB(72, 50, 112)
+	tableHead     = st.RGB(34, 46, 68)
+	tableAlt      = st.RGB(24, 30, 44)
 	stageBoxStyle = st.S().
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(0, 1).
 			Background(demoutil.StageBg)
 )
@@ -163,8 +163,8 @@ func gridCard(id, title, body string, bg color.Color, extra st.Style) kx.Node {
 	s := st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
-		Width(st.Percent(100)).
-		Height(st.Percent(100)).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)).
 		Padding(0, 1).
 		Border(st.RoundedBorder(), demoutil.Line).
 		Background(bg).
@@ -294,7 +294,7 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 	}
 
 	tblStyle := st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		BorderCollapse(collapse()).
 		Border(brd.Color(demoutil.Accent))
 	thStyle := st.S().
@@ -464,14 +464,14 @@ var ScrollbarsTab = kx.FC("ScrollbarsTab", func(kx.NoProps) kx.Node {
 	}
 
 	vertStyle := baseSb.
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Height(st.Cells(9)).
 		OverflowY(st.OverflowAuto).
 		OverflowX(st.OverflowHidden).
 		ScrollbarY(true)
 
 	bothStyle := baseSb.
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Height(st.Cells(8)).
 		OverflowX(st.OverflowScroll).
 		OverflowY(st.OverflowScroll).
@@ -486,7 +486,7 @@ var ScrollbarsTab = kx.FC("ScrollbarsTab", func(kx.NoProps) kx.Node {
 				Display(st.DisplayFlex).
 				FlexDirection(st.FlexRow).
 				JustifyContent(st.JustifyBetween).
-				Width(st.Percent(100)).
+				Width(st.Pct(100)).
 				Padding(0, 1).
 				Background(demoutil.CardBg),
 		},
@@ -533,7 +533,7 @@ var (
 		Gap(1, 1).
 		Border(st.RoundedBorder(), demoutil.Accent).
 		Media(
-			st.Query().MinWidth(80),
+			st.Q().MinWidth(80),
 			st.S().FlexDirection(st.FlexRow).Border(st.RoundedBorder(), demoutil.Mint),
 		)
 )

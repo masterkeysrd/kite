@@ -41,8 +41,8 @@ var (
 	ShellStyle = st.S().
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
-			Width(st.Percent(100)).
-			Height(st.Percent(100)).
+			Width(st.Pct(100)).
+			Height(st.Pct(100)).
 			Background(PageBg).
 			Foreground(White)
 
@@ -101,7 +101,7 @@ var (
 			FlexDirection(st.FlexColumn).
 			Flex(1).
 			MinHeight(st.Cells(0)).
-			Width(st.Percent(100))
+			Width(st.Pct(100))
 
 	ScrollBodyStyle = FlexBodyStyle.
 			OverflowY(st.OverflowAuto).
@@ -111,14 +111,14 @@ var (
 	PanelStyle = st.S().
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(1, 2)
 
 	CardStyle = st.S().
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
 			Gap(1, 0).
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(1, 2).
 			Border(st.RoundedBorder(), Line).
 			Background(CardBg)
@@ -138,7 +138,7 @@ var (
 			Display(st.DisplayFlex).
 			FlexDirection(st.FlexColumn).
 			Gap(1, 0).
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(1, 1).
 			Background(StageBg)
 
@@ -188,7 +188,7 @@ var (
 			Focus(st.S().Background(st.RGB(230, 92, 108)).Bold(true).Underline(true))
 
 	InputStyle = st.S().
-			Width(st.Percent(100)).
+			Width(st.Pct(100)).
 			Padding(0, 1).
 			Border(st.RoundedBorder(), Line).
 			Background(InputBg).

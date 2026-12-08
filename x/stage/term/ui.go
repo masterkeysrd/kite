@@ -23,8 +23,8 @@ var (
 	sidebarStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(25)).
-			Height(style.Percent(100)).
+			Width(style.Pct(25)).
+			Height(style.Pct(100)).
 			MinWidth(style.Cells(0)).
 			MinHeight(style.Cells(0)).
 			BorderRight(true, style.BorderSingle, color.RGBA{R: 55, G: 65, B: 81, A: 255}). // Gray 700
@@ -34,8 +34,8 @@ var (
 	playableAreaStyle = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
-				Width(style.Percent(75)).
-				Height(style.Percent(100)).
+				Width(style.Pct(75)).
+				Height(style.Pct(100)).
 				MinWidth(style.Cells(0)).
 				MinHeight(style.Cells(0))
 
@@ -43,7 +43,7 @@ var (
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
 			AlignItems(style.AlignCenter).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Height(style.Cells(2)).
 			BorderBottom(true, style.BorderSingle, color.RGBA{R: 55, G: 65, B: 81, A: 255}). // Gray 700
 			Background(color.RGBA{R: 17, G: 24, B: 39, A: 255}).                             // Gray 900
@@ -53,8 +53,8 @@ var (
 			Display(style.DisplayFlex).
 			AlignItems(style.AlignCenter).
 			JustifyContent(style.JustifyCenter).
-			Width(style.Percent(100)).
-			Height(style.Percent(70)).
+			Width(style.Pct(100)).
+			Height(style.Pct(70)).
 			MinHeight(style.Cells(0)).
 			Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}) // Gray 800
 
@@ -62,16 +62,16 @@ var (
 				Display(style.DisplayFlex).
 				AlignItems(style.AlignCenter).
 				JustifyContent(style.JustifyCenter).
-				Width(style.Percent(90)).
-				Height(style.Percent(90)).
+				Width(style.Pct(90)).
+				Height(style.Pct(90)).
 				MinHeight(style.Cells(0)).
 				Border(true, style.BorderSingle, color.RGBA{R: 75, G: 85, B: 99, A: 255}) // Gray 600
 
 	detailPanelStyle = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexRow).
-				Width(style.Percent(100)).
-				Height(style.Percent(30)).
+				Width(style.Pct(100)).
+				Height(style.Pct(30)).
 				MinHeight(style.Cells(0)).
 				BorderTop(true, style.BorderSingle, color.RGBA{R: 55, G: 65, B: 81, A: 255}). // Gray 700
 				Background(color.RGBA{R: 17, G: 24, B: 39, A: 255})                           // Gray 900
@@ -79,8 +79,8 @@ var (
 	controlsPanelStyle = style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexColumn).
-				Width(style.Percent(50)).
-				Height(style.Percent(100)).
+				Width(style.Pct(50)).
+				Height(style.Pct(100)).
 				MinWidth(style.Cells(0)).
 				MinHeight(style.Cells(0)).
 				BorderRight(true, style.BorderSingle, color.RGBA{R: 55, G: 65, B: 81, A: 255}). // Gray 700
@@ -89,8 +89,8 @@ var (
 	logsPanelStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(50)).
-			Height(style.Percent(100)).
+			Width(style.Pct(50)).
+			Height(style.Pct(100)).
 			MinWidth(style.Cells(0)).
 			MinHeight(style.Cells(0)).
 			Padding(1)
@@ -321,7 +321,7 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 			inputWidget = term.Input(term.InputProps{
 				Value: currentStr,
 				Style: style.S().
-					Width(style.Percent(100)).
+					Width(style.Pct(100)).
 					Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}). // Gray 800
 					Padding(0, 1),
 				OnInput: func(ie *event.InputEvent) {
@@ -414,7 +414,7 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 					Display(style.DisplayFlex).
 					FlexDirection(style.FlexRow).
 					AlignItems(style.AlignCenter).
-					Width(style.Percent(100)),
+					Width(style.Pct(100)),
 				term.Button(
 					term.ButtonProps{
 						Style: stepperBtnStyle,
@@ -448,12 +448,12 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 			style.S().
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexRow).
-				Width(style.Percent(100)).
+				Width(style.Pct(100)).
 				AlignItems(style.AlignCenter).
 				MarginBottom(1),
 			term.Box.Style(
 				style.S().
-					Width(style.Percent(40)).
+					Width(style.Pct(40)).
 					MinWidth(style.Cells(0)).
 					Foreground(color.RGBA{R: 156, G: 163, B: 175, A: 255}),
 				kitex.Text(ctrl.Name),
@@ -461,7 +461,7 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 			term.Box.Style(
 				style.S().
 					Display(style.DisplayFlex).
-					Width(style.Percent(60)).
+					Width(style.Pct(60)).
 					MinWidth(style.Cells(0)),
 				inputWidget,
 			),
@@ -472,7 +472,7 @@ var PlayableArea = kitex.FC("PlayableArea", func(props PlayableAreaProps) kitex.
 	var logRows []kitex.Node
 	for _, l := range logs() {
 		logRows = append(logRows, term.Box.Style(
-			style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Width(style.Percent(100)),
+			style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Width(style.Pct(100)),
 			term.Box.Style(
 				style.S().
 					Width(style.Cells(10)).
@@ -821,7 +821,7 @@ var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
 
 		headerStyle := style.S().
 			Padding(0, 1+depth*2).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Bold(true)
 
 		if hasChildren {
@@ -862,7 +862,7 @@ var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
 				isSelected := globalIdx == activeSceneIdx()
 				itemStyle := style.S().
 					Padding(0, 1+(depth+1)*2+1).
-					Width(style.Percent(100))
+					Width(style.Pct(100))
 				if isSelected {
 					itemStyle = itemStyle.
 						Background(color.RGBA{R: 79, G: 70, B: 229, A: 255}).
@@ -991,8 +991,8 @@ var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
 		Style: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow). // Layout: Sidebar | PlayableArea
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
+			Width(style.Pct(100)).
+			Height(style.Pct(100)).
 			Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}), // Gray 800
 	},
 		// Sidebar component list (takes 25% width, full height)
@@ -1009,7 +1009,7 @@ var StageApp = kitex.FC("StageApp", func(props StageAppProps) kitex.Node {
 				Value:       filterText(),
 				Placeholder: "Filter (press /)...",
 				Style: style.S().
-					Width(style.Percent(100)).
+					Width(style.Pct(100)).
 					MarginBottom(1).
 					Background(color.RGBA{R: 31, G: 41, B: 55, A: 255}).
 					Foreground(color.RGBA{R: 243, G: 244, B: 246, A: 255}).

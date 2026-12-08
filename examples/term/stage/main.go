@@ -51,7 +51,7 @@ var styles = Styles{
 		Width(st.Cells(40)),
 
 	Input: st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Padding(0, 1).
 		Border(true, st.BorderSingle, st.RGB(156, 163, 175)),
 
@@ -80,7 +80,7 @@ var styles = Styles{
 		MarginBottom(1),
 
 	ProgressTrack: st.S().
-		Width(st.Percent(100)).
+		Width(st.Pct(100)).
 		Background(st.RGB(55, 65, 81)),
 
 	Spacer: st.S().
@@ -141,7 +141,7 @@ func progressStyle(progress int) st.Style {
 		barColor = st.RGB(202, 138, 4)
 	}
 	return st.S().
-		Width(st.Percent(float32(progress))).
+		Width(st.Pct(float32(progress))).
 		Background(barColor)
 }
 
