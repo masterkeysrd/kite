@@ -3,6 +3,7 @@ package event
 import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 // RawInput carries normalized host input before DOM event synthesis.
@@ -50,6 +51,18 @@ func (*RawResize) rawInput() {}
 type RawColorScheme struct{ Scheme event.ColorScheme }
 
 func (*RawColorScheme) rawInput() {}
+
+// RawTheme reports a change to the host's OS theme snapshot (system color
+// scheme, accent color, and accessibility preferences).
+type RawTheme struct{ Theme theme.Theme }
+
+func (*RawTheme) rawInput() {}
+
+// RawBackdropActive reports a change in whether the host's native translucent
+// backdrop is currently active.
+type RawBackdropActive struct{ Active bool }
+
+func (*RawBackdropActive) rawInput() {}
 
 // RawClipboard delivers clipboard text to the focused target.
 type RawClipboard struct{ Content string }

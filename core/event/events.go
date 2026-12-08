@@ -28,6 +28,8 @@ const (
 	EventFocusIn           EventType = "focusin"
 	EventFocusOut          EventType = "focusout"
 	EventColorSchemeChange EventType = "colorschemechange"
+	EventThemeChange       EventType = "themechange"
+	EventBackdropChange    EventType = "backdropchange"
 	EventVisibilityChange  EventType = "visibilitychange"
 	EventResize            EventType = "resize"
 	EventWindowFocus       EventType = "windowfocus"
