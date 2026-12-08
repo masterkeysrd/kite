@@ -183,6 +183,8 @@ Scrollbars sit flush inside the container's border-box (outside padding) and sup
 | `Outline(...)` | `style.Outline{Width, Offset, Color}` — drawn outside the border without shifting layout |
 | `Transform(...)` | `style.Translate(x, y)`, `TranslateX`, `TranslateY` (`style.Percent` resolves against the element's border box) |
 | `Opacity(v)` | `0` to `1`, applied to the element and its descendants |
+| `BackdropFilter(f)` | Non-inherited; filters pixels behind the element (clipped to `Border.Radius`) before painting its own background and borders. Chain `Blur(radiusPx)`, `Brightness`, `Contrast`, `Grayscale`, `Saturate`, `Invert`, `Sepia`, and `HueRotate`, or use `style.BackdropBlur(px)`, `style.BackdropBrightness(v)`, etc. |
+| `MixBlendMode(m)` | Non-inherited; CSS separable blend mode compositing the element's own background, borders, and children onto its backdrop: `BlendNormal` (default), `BlendMultiply`, `BlendScreen`, `BlendOverlay`, `BlendDarken`, `BlendLighten`, `BlendColorDodge`, `BlendColorBurn`, `BlendHardLight`, `BlendSoftLight`, `BlendDifference`, `BlendExclusion` |
 | `Cursor(c)` | `CursorDefault`, `CursorPointer`, `CursorText`, `CursorNotAllowed`, `CursorGrab`, `CursorResizeEW`, `CursorResizeNS` |
 
 </details>

@@ -15,9 +15,9 @@ Run `go run ./examples/term/layout` to explore all six layout subsystems in one 
 
 ## Styling & Layers (`examples/term/styling`)
 
-Run `go run ./examples/term/styling` to explore terminal styling and layering across four tabs: `1: Opacity` (RGBA alpha blending with adjustable translucent overlay), `2: Overlays` (top-layer centered `ShowOverlay` + anchored `term.Overlay` with smart flipping), `3: Borders & Scroll` (border styles, junction merging, and `OverflowAuto` scrolling), and `4: Pseudo-States` (`:hover`, `:focus`, `:focus-within`, `:active`, `:disabled`, `:checked`).
+Run `go run ./examples/term/styling` to explore terminal styling and layering across five tabs: `1: Opacity` (uniform 4-band RGBA background/foreground color blending with selectable scrim tints, a toggleable `[o]` modal backdrop overlay, subtree `Opacity(v)` cards, and hover alpha blends), `2: Overlays` (top-layer `term.Dialog` + anchored `term.Overlay` with right-edge smart flipping), `3: Borders` (border styles, `BorderCustom` glyphs, per-edge overrides, `BorderCollapse` precedence, and styled scrollbars), `4: Pseudo` (`:hover`, `:focus`, `:focus-visible`, compound `Pseudo()`, `:focus-within`, `:active`, `:disabled`, `:checked`), and `5: Themes` (`kitex.CreateContext` theme provider, `ColorScheme` media rules, and cascade/inheritance).
 
-<kite-example name="example-styling" title="examples/term/styling" hint="Click tabs or press 1–4; press o for overlays, +/- for alpha, or interact with scroll and pseudo-state controls." layout="tabs"></kite-example>
+<kite-example name="example-styling" title="examples/term/styling" hint="Click tabs or press 1–5; press +/- for alpha/opacity, o/e/f for overlays, or switch themes and color schemes." layout="tabs"></kite-example>
 
 ## Terminal Capabilities (`examples/term/capabilities`)
 

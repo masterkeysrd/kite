@@ -93,6 +93,9 @@ heading := element.Box(headingStyle, "Build summary")
 | `Foreground(c)` | Text color; **inherited** by descendants |
 | `Bold(b)`, `Italic(b)`, `Underline(b)`, `Strikethrough(b)` | Boolean text attributes; **inherited** (set `false` explicitly to clear an ancestor's attribute) |
 | `Background(c)`, `Reverse(b)` | Cell background fill and foreground/background swap; **not inherited** |
+| `Opacity(v)` | Subtree opacity multiplier in `[0, 1]` (default `1.0`); **not inherited**, multiplies down the paint tree across backgrounds, text, borders, and scrollbars (`0` hides the subtree while keeping layout space) |
+| `MixBlendMode(m)` | CSS separable blend mode (`BlendNormal` through `BlendExclusion`); **not inherited**, composites the element's cells against existing backdrop colors |
+| `BackdropFilter(f)` | Chain of CSS color-space filters (`Brightness`, `Contrast`, `Grayscale`, `Saturate`, `Invert`, `Sepia`, `HueRotate`); **not inherited**, transforms underlying cell colors while preserving glyphs and borders |
 | `TextAlign(v)` | `TextAlignLeft`, `TextAlignCenter`, `TextAlignRight`; **inherited** |
 | `TextWrap(v)`, `TextOverflow(v)` | Wrapping (`TextWrapWord`, `TextWrapChar`, `TextWrapNone`) and overflow (`TextOverflowClip`, `TextOverflowEllipsis`); **inherited** |
 | `WhiteSpace(v)`, `WordBreak(v)`, `OverflowWrap(v)` | Whitespace preservation (`WhiteSpaceNormal`, `WhiteSpacePre`, `WhiteSpacePreWrap`, `WhiteSpaceNoWrap`) and break rules (`WordBreak*`, `OverflowWrap*`); **inherited** |
@@ -103,11 +106,31 @@ Because text attributes and wrapping inherit from parent boxes, set defaults onc
 
 | Source | Use |
 | --- | --- |
-| Channel values | `style.RGB(r, g, b)` is opaque; `style.RGBA(r, g, b, a)` also takes alpha. All channels are bytes. |
+| Channel values | `style.RGB(r, g, b)` is opaque (`color.RGBA`); `style.RGBA(r, g, b, a)` returns straight-alpha `color.NRGBA` when `a < 255` (`color.RGBA` when `a == 255`). All channels are bytes. |
 | Known hex literal | `style.Hex("#fc0")` accepts 3, 6, or 8 hex digits with an optional `#`; invalid input returns opaque black. |
 | User-supplied hex string | `style.ParseHex(text)` returns a color and an error so you can reject a typo. |
 | Numeric RGB literal | `style.HexInt(0xffcc00)` takes a 24-bit RGB value, not a palette index. |
 | Host foreground or background | Pass `style.TerminalDefault` rather than guessing a contrasting RGB value. |
+
+### Translucent compositing and `Opacity`
+
+Because terminal emulators do not natively blend per-cell alpha channels, Kite composites translucent colors in the framebuffer before sending cells to the backend:
+
+- **Translucent backgrounds (scrims):** Painting a box or overlay with `0 < alpha < 255` (via `style.RGBA`, 8-digit hex, or `Opacity`) preserves underlying glyphs, attributes, and box-drawing borders while alpha-blending both existing `Fg` and `Bg` toward the scrim color.
+- **Translucent foregrounds:** Translucent `Foreground` colors (`0 < alpha < 255`, non-`TerminalDefault`) blend against the cell's resolved background.
+- **Element `Opacity(v)`:** Multiplies down the paint tree like CSS `opacity`, scaling backgrounds, foreground text, borders, and scrollbars without affecting layout. When blending over empty or `style.TerminalDefault` cells, the framebuffer falls back to black/white on dark or unknown schemes and white/black on `style.ColorSchemeLight`.
+- **`BackdropFilter(f)`:** Terminal cell grids have no spatial blur, so `style.BackdropFilter` supports the 7 CSS color-space filters (`Brightness`, `Contrast`, `Grayscale`, `Saturate`, `Invert`, `Sepia`, `HueRotate`). Build a chain with `style.BF().Brightness(0.7).Grayscale(0.5)` or single-filter constructors like `style.BackdropInvert(1)`. Filters run cell-by-cell over the element's clipped bounds before painting its own background, border, and children—transforming existing `Fg` and `Bg` while preserving glyphs, text attributes, and box-drawing borders.
+- **`MixBlendMode(m)`:** Supports all 12 CSS Compositing Level 1 separable blend modes (`BlendNormal`, `BlendMultiply`, `BlendScreen`, `BlendOverlay`, `BlendDarken`, `BlendLighten`, `BlendColorDodge`, `BlendColorBurn`, `BlendHardLight`, `BlendSoftLight`, `BlendDifference`, `BlendExclusion`) to blend an element's backgrounds, borders, and text against existing cell colors in the framebuffer.
+
+```go
+modalBackdrop := style.S().
+	BackdropFilter(style.BF().Brightness(0.6).Grayscale(0.8)).
+	Background(style.RGBA(0, 0, 0, 128))
+
+badge := style.S().
+	Foreground(style.RGB(255, 255, 255)).
+	MixBlendMode(style.BlendDifference)
+```
 
 For a theme setting, report an invalid color instead of silently turning the text black:
 
