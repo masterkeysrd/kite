@@ -342,10 +342,10 @@ Measured on an **Apple M5 Max (`darwin/arm64`, Go 1.27.4, `CGO_ENABLED=0`)**. Se
 
 | Benchmark | Time | Heap / op | Allocs / op |
 | :--- | ---: | ---: | ---: |
-| 2,000-row dashboard title update ([Terminal](term/engine_bench_test.go)) | `0.81 ms` | `72.8 KB` | `50` |
-| 2,000-row dashboard title update ([GFX](gfx/engine_bench_test.go)) | `1.27 ms` | `95.4 KB` | `121` |
-| Clean repaint flush, 2,000 rows (`BenchmarkEngine_RepaintScaling`) | `0.66 ms` | `2 B` | `1` |
-| Clean frame check, 2,000 rows (Terminal `Unchanged`) | `66.2 ns` | `2 B` | `1` |
+| 2,000-row dashboard title update ([Terminal](term/engine_bench_test.go)) | `0.78 ms` | `76.0 KB` | `46` |
+| 2,000-row dashboard title update ([GFX](gfx/engine_bench_test.go)) | `1.30 ms` | `97.9 KB` | `117` |
+| Clean repaint flush, 2,000 rows (`BenchmarkEngine_RepaintScaling`) | `0.68 ms` | `0 B` | `0` |
+| Clean frame check, 2,000 rows (Terminal `Unchanged`) | `61.8 ns` | `0 B` | `0` |
 | GFX `Painter` (16 clipped cards + text, warm atlas) | `872 ns` | `0 B` | `0` |
 | GPU batchers (`Metal` / `WebGL2` WASM) | `105 ns` / `295 ns` | `0 B` | `0` |
 | Native glyph rasterizers (CoreText / DirectWrite / FreeType) | `1.53 µs` / `1.68 µs` / `2.00 µs` | `408–640 B` | `2–9` |

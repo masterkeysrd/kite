@@ -39,17 +39,17 @@ Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of 
 
 | Port | Time/update (median) | Updates/s | Heap bytes/update | Allocs/update |
 | :--- | ---: | ---: | ---: | ---: |
-| Terminal (`term/engine_bench_test.go`) | `0.81 ms` | `1,232` | `72,795 B` | `50` |
-| GFX (`gfx/engine_bench_test.go`) | `1.27 ms` | `787` | `95,373 B` | `121` |
+| Terminal (`term/engine_bench_test.go`) | `0.78 ms` | `1,277` | `76,027 B` | `46` |
+| GFX (`gfx/engine_bench_test.go`) | `1.30 ms` | `768` | `97,876 B` | `117` |
 
 ### Clean-Tree Frame Check (`Unchanged`)
 
-Average of 2,000 calls on a clean 2,000-row tree after warmup:
+Average of 500 calls on a clean 2,000-row tree after warmup:
 
 | Port | Behavior | Time/call | Heap bytes/call | Allocs/call |
 | :--- | :--- | ---: | ---: | ---: |
-| Terminal | Checks dirty flags and skips the frame | `66.2 ns` | `2 B` | `1` |
-| GFX | Explicitly flushes a clean scene repaint | `0.68 ms` | `459 B` | `1` |
+| Terminal | Checks dirty flags and skips the frame | `61.8 ns` | `0 B` | `0` |
+| GFX | Explicitly flushes a clean scene repaint | `0.71 ms` | `1,829 B` | `0` |
 
 ### Allocation Scaling as Mounted Rows Grow (`TitleEditScaling`)
 
@@ -57,9 +57,9 @@ Alternating two titles on one visible row (averages of 20 edits/frames). Separat
 
 | Mounted rows | Terminal: same length | GFX: same length | Terminal: wrap | GFX: wrap |
 | ---: | ---: | ---: | ---: | ---: |
-| 200 | `45 allocs` (`0.39 ms`) | `44 allocs` (`0.19 ms`) | `133 allocs` (`0.37 ms`) | `140 allocs` (`0.28 ms`) |
-| 2,000 | `45 allocs` (`0.81 ms`) | `44 allocs` (`1.19 ms`) | `131 allocs` (`0.83 ms`) | `140 allocs` (`2.25 ms`) |
-| 10,000 | `45 allocs` (`5.54 ms`) | `44 allocs` (`11.48 ms`) | `132 allocs` (`5.75 ms`) | `142 allocs` (`16.79 ms`) |
+| 200 | `41 allocs` (`0.38 ms`) | `40 allocs` (`0.16 ms`) | `130 allocs` (`0.36 ms`) | `136 allocs` (`0.26 ms`) |
+| 2,000 | `41 allocs` (`0.79 ms`) | `40 allocs` (`1.32 ms`) | `127 allocs` (`0.78 ms`) | `136 allocs` (`2.43 ms`) |
+| 10,000 | `41 allocs` (`6.14 ms`) | `41 allocs` (`12.82 ms`) | `127 allocs` (`6.18 ms`) | `138 allocs` (`16.44 ms`) |
 
 ### Clean Repaint & Offscreen Glyph Clipping (`RepaintScaling`)
 
@@ -67,9 +67,9 @@ Medians of three 100-flush runs on a 960×640 GFX viewport with a warm double-bu
 
 | Mounted rows | Time/flush (median) | Heap bytes/flush | Allocs/flush | Glyphs submitted/frame |
 | ---: | ---: | ---: | ---: | ---: |
-| 200 | `0.083 ms` | `2 B` | `1` | `341` |
-| 2,000 | `0.659 ms` | `2 B` | `1` | `341` |
-| 10,000 | `5.212 ms` | `2 B` | `1` | `341` |
+| 200 | `0.082 ms` | `0 B` | `0` | `341` |
+| 2,000 | `0.684 ms` | `0 B` | `0` | `341` |
+| 10,000 | `5.365 ms` | `0 B` | `0` | `341` |
 
 ---
 
@@ -79,14 +79,15 @@ Medians of three 100-flush runs on a 960×640 GFX viewport with a warm double-bu
 
 | Benchmark | Time | Memory | Allocs |
 | :--- | ---: | ---: | ---: |
-| `frameloop` / `BenchmarkFrameLoop_Idle` | `9.96 ns/op` | `0 B/op` | `0 allocs/op` |
-| `frameloop` / `BenchmarkFrameLoop_DirtyCommit` | `6.64 ns/op` | `0 B/op` | `0 allocs/op` |
-| `engine` / `BenchmarkPipelineNeedsFrame_Clean` | `9.28 ns/op` | `2 B/op` | `1 allocs/op` |
-| `engine` / `BenchmarkPipelineRunFrame_Clean` | `19.39 ns/op` | `0 B/op` | `0 allocs/op` |
-| `engine` / `BenchmarkPipelineStyle_SingleDirtyNode` (200 nodes) | `456.8 ns/op` | `16 B/op` | `1 allocs/op` |
-| `engine` / `BenchmarkRenderView_NodeAtPoint` (40 lines) | `440.5 ns/op` | `0 B/op` | `0 allocs/op` |
-| `engine` / `BenchmarkHitTest_FullScreenTree` (80×24) | `1,399 ns/op` | `0 B/op` | `0 allocs/op` |
-| `engine` / `BenchmarkScheduler_Microtasks` (16 tasks) | `149.0 ns/op` | `0 B/op` | `0 allocs/op` |
+| `frameloop` / `BenchmarkFrameLoop_Idle` | `10.14 ns/op` | `0 B/op` | `0 allocs/op` |
+| `frameloop` / `BenchmarkFrameLoop_DirtyCommit` | `7.10 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkPipelineNeedsFrame_Clean` | `6.65 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkPipelineRunFrame_Clean` | `19.32 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkPipelineSync_DiffChild` | `11.69 µs/op` | `856 B/op` | `10 allocs/op` |
+| `engine` / `BenchmarkPipelineStyle_SingleDirtyNode` (200 nodes) | `466.8 ns/op` | `16 B/op` | `1 allocs/op` |
+| `engine` / `BenchmarkRenderView_NodeAtPoint` (40 lines) | `460.3 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkHitTest_FullScreenTree` (80×24) | `1,432 ns/op` | `0 B/op` | `0 allocs/op` |
+| `engine` / `BenchmarkScheduler_Microtasks` (16 tasks) | `136.1 ns/op` | `0 B/op` | `0 allocs/op` |
 
 ### GFX Painter & GPU Drivers (`internal/gfx/paint`, `internal/gpu/*`)
 
@@ -120,7 +121,7 @@ All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `
 - **Separated layout caches:** Intrinsic measurements are stored separately from final fragments, so measuring or shifting sibling rows never invalidates unchanged subtrees.
 - **Double-buffered clip cache & offscreen culling:** `Painter` skips quads, shadows, and text runs outside the active clip rect without allocating per-box cleanup closures (`p.cleanups` stack).
 - **Paint-only declarative animations:** `style.Animation` and `style.Transform` interpolate during paint without dirtying style or layout, and automatically stop scheduling frames when scrolled offscreen.
-- **Zero-alloc batching & frame loops:** GPU batchers (Metal, Vulkan, Direct3D 11, WebGL2), `FrameLoop`, `Scheduler` queues, and `Painter` reuse backing buffers across frames.
+- **Zero-alloc batching, overlay checks, & frame loops:** GPU batchers (Metal, Vulkan, Direct3D 11, WebGL2), `FrameLoop`, `Scheduler` queues, indexed overlay checks (`NumOverlays` / `OverlayAt`, avoiding iterator closure escapes), and `Painter` reuse backing buffers across frames.
 - **Direct `CGO_ENABLED=0` OS bindings:** Hot-path FFI calls (`CoreText`, `FreeType`, `Vulkan`, `Metal`, `DirectWrite`) invoke symbols via `purego.SyscallN` / `syscall.SyscallN` rather than reflection-boxed wrappers.
 
 ---
