@@ -28,7 +28,8 @@ const (
 	d3dDriverTypeHardware = 1
 	d3dDriverTypeWarp     = 5
 
-	d3d11SDKVersion = 7
+	d3d11SDKVersion              = 7
+	d3d11CreateDeviceBgraSupport = 0x20
 
 	d3dFeatureLevel11_0 = 0xb000
 	d3dFeatureLevel11_1 = 0xb100

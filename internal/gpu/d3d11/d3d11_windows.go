@@ -71,10 +71,12 @@ type Driver struct {
 	dummySRV [2]*id3d11ShaderResourceView
 	pages    map[textureKey]*atlasPage
 
-	hwnd         uintptr
-	transparent  bool
-	composition  bool
-	dcompDevice  *idCompositionDevice
+	hwnd           uintptr
+	transparent    bool
+	composition    bool
+	swapchainDirty bool
+	dcompFailed    bool
+	dcompDevice    *idCompositionDevice
 	dcompTarget  *idCompositionTarget
 	dcompVisual  *idCompositionVisual
 	swapChain    *idxgiSwapChain1
@@ -134,10 +136,10 @@ func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, er
 }
 
 func newDriver(hwnd uintptr, transparent bool, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	dev, ctx, err := d3d11CreateDevice(d3dDriverTypeHardware, 0)
+	dev, ctx, err := d3d11CreateDevice(d3dDriverTypeHardware, d3d11CreateDeviceBgraSupport)
 	if err != nil {
 		var warpErr error
-		dev, ctx, warpErr = d3d11CreateDevice(d3dDriverTypeWarp, 0)
+		dev, ctx, warpErr = d3d11CreateDevice(d3dDriverTypeWarp, d3d11CreateDeviceBgraSupport)
 		if warpErr != nil {
 			return nil, fmt.Errorf("d3d11: hardware (%v) and WARP (%w) device creation failed", err, warpErr)
 		}
@@ -353,8 +355,12 @@ func (d *Driver) createSwapChain(widthPx, heightPx int) error {
 	}
 	defer releaseCOM(&factory)
 
-	if d.transparent && d.tryCreateCompositionSwapChain(dxgiDev, factory, widthPx, heightPx) {
-		return nil
+	if d.transparent {
+		if d.tryCreateCompositionSwapChain(dxgiDev, factory, widthPx, heightPx) {
+			d.dcompFailed = false
+			return nil
+		}
+		d.dcompFailed = true
 	}
 
 	type candidate struct {
@@ -511,6 +517,59 @@ func (d *Driver) createSwapChainRTV(sc *idxgiSwapChain1) (*id3d11RenderTargetVie
 	return d.device.createRenderTargetView(backBuf)
 }
 
+// SetTransparent toggles whether the HWND swapchain should use DirectComposition
+// with premultiplied alpha so Windows 11 DWM backdrops (Mica/Acrylic) show through.
+func (d *Driver) SetTransparent(transparent bool) {
+	if d == nil || d.closed || d.hwnd == 0 {
+		return
+	}
+	if transparent {
+		d.transparent = true
+		if d.swapChain != nil && !d.composition && !d.dcompFailed {
+			d.swapchainDirty = true
+		}
+		return
+	}
+	d.transparent = false
+}
+
+// SupportsTransparent reports whether DirectComposition premultiplied-alpha
+// presentation is available for this HWND.
+func (d *Driver) SupportsTransparent() bool {
+	if d == nil || d.closed || d.hwnd == 0 {
+		return false
+	}
+	if d.composition {
+		return true
+	}
+	if d.dcompFailed {
+		return false
+	}
+	return procDCompCreateDevice.Find() == nil
+}
+
+func (d *Driver) releaseSwapChain() {
+	if d.ctx != nil {
+		d.ctx.omSetRenderTargets(0, nil)
+	}
+	releaseCOM(&d.rtv)
+	if d.dcompVisual != nil {
+		_ = d.dcompVisual.setContent(nil)
+	}
+	if d.dcompTarget != nil {
+		_ = d.dcompTarget.setRoot(nil)
+	}
+	if d.dcompDevice != nil {
+		_ = d.dcompDevice.commit()
+	}
+	releaseCOM(&d.swapChain)
+	releaseCOM(&d.dcompVisual)
+	releaseCOM(&d.dcompTarget)
+	releaseCOM(&d.dcompDevice)
+	d.composition = false
+	d.bgColorSet = false
+}
+
 // Resize creates or resizes the swapchain or offscreen render target.
 func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	if d.closed {
@@ -522,6 +581,10 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	}
 
 	if d.hwnd != 0 {
+		if d.swapchainDirty {
+			d.releaseSwapChain()
+			d.swapchainDirty = false
+		}
 		if d.swapChain == nil {
 			if err := d.createSwapChain(widthPx, heightPx); err != nil {
 				return err
@@ -542,6 +605,9 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 			return err
 		}
 		d.rtv = rtv
+		if d.composition && d.dcompDevice != nil {
+			_ = d.dcompDevice.commit()
+		}
 		if d.width != widthPx || d.height != heightPx {
 			d.releaseEffectTargets()
 		}
@@ -712,6 +778,13 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	}
 	if scene == nil {
 		return errNilScene
+	}
+	if d.hwnd != 0 && d.swapchainDirty && d.width > 0 && d.height > 0 {
+		d.releaseSwapChain()
+		d.swapchainDirty = false
+		if err := d.createSwapChain(d.width, d.height); err != nil {
+			return err
+		}
 	}
 	if d.hwnd != 0 && (d.swapChain == nil || d.rtv == nil) {
 		return errNoSwapchain

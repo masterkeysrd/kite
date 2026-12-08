@@ -14,4 +14,6 @@ func (*Driver) Resize(int, int, float32) error                { return ErrUnsupp
 func (*Driver) UploadAtlas([]gpu.AtlasUpload) error           { return ErrUnsupported }
 func (*Driver) Render(*gpu.Scene) error                       { return ErrUnsupported }
 func (*Driver) ReadRGBA([]byte) error                         { return ErrUnsupported }
+func (*Driver) SetTransparent(bool)                           {}
+func (*Driver) SupportsTransparent() bool                     { return false }
 func (*Driver) Close() error                                  { return nil }
