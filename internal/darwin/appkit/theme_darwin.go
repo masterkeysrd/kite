@@ -132,10 +132,7 @@ func (i Image) SetCapInsets(insets EdgeInsets) {
 
 func roundedRectMaskImage(radius float64) Image {
 	logical := math.Ceil(radius)*2 + 1
-	px := int(logical)
-	if px < 4 {
-		px = 4
-	}
+	px := max(int(logical), 4)
 	img := image.NewRGBA(image.Rect(0, 0, px, px))
 	half := float64(px) / 2.0
 	inner := half - radius
