@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 func TestSurface(t *testing.T) {
@@ -211,14 +212,28 @@ func TestFormatColor(t *testing.T) {
 		want  string
 	}{
 		{nil, "fallback"},
+		{style.TerminalDefault, "fallback"},
 		{color.RGBA{R: 12, G: 34, B: 56, A: 255}, "#0c2238"},
 		{color.RGBA{R: 128, A: 128}, "rgba(255,0,0,0.5019607843137255)"},
+		// Non-canonical caller-supplied color.RGBA with R > A must clamp cleanly without uint8 overflow.
+		{color.RGBA{R: 255, A: 128}, "rgba(255,0,0,0.5019607843137255)"},
 		{color.NRGBA{G: 128, A: 128}, "rgba(0,128,0,0.5019607843137255)"},
+		{style.RGBA(255, 0, 0, 128), "rgba(255,0,0,0.5019607843137255)"},
 	} {
 		got := formatColor(tc.input, "fallback")
 		if got != tc.want {
 			t.Errorf("formatColor(%v) = %q, want %q", tc.input, got, tc.want)
 		}
+	}
+
+	if sameColor(style.TerminalDefault, color.Transparent) {
+		t.Error("sameColor(TerminalDefault, Transparent) = true, want false")
+	}
+	if !sameColor(style.RGBA(255, 0, 0, 128), color.RGBA{R: 255, A: 128}) {
+		t.Error("sameColor(style.RGBA(255,0,0,128), clamped color.RGBA{255,0,0,128}) = false, want true")
+	}
+	if got := resolveCellColor(style.TerminalDefault, colorDefaultFG); got.slot != colorDefaultFG {
+		t.Errorf("resolveCellColor(TerminalDefault) slot = %v, want colorDefaultFG", got.slot)
 	}
 }
 

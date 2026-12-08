@@ -6,8 +6,10 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/blend"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
 	port "github.com/masterkeysrd/kite/internal/term"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
@@ -61,7 +63,7 @@ func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin 
 	}()
 	p.clipStack = p.clipStack[:0]
 	p.clipStack = append(p.clipStack, surface.Bounds())
-	p.paintFragment(ctx, frag, origin, color.Transparent)
+	p.paintFragment(ctx, frag, origin, color.Transparent, 1.0)
 }
 
 func (p *PaintEngine) clearBorderGrid(bounds geom.CellRect) {
@@ -184,7 +186,7 @@ func (p *PaintEngine) setCell(x, y int, c Cell) {
 	}
 
 	idx := (y-bounds.Origin.Y)*width + (x - bounds.Origin.X)
-	if c.BorderStyle != BorderNone {
+	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
 		if !p.borderGrid[idx] {
 			p.borderGrid[idx] = true
 			p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
@@ -194,11 +196,109 @@ func (p *PaintEngine) setCell(x, y int, c Cell) {
 	}
 }
 
-func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, position layout.Point, blockBg color.Color) {
+func (p *PaintEngine) setCellMode(x, y int, c Cell, mode blend.Mode) {
+	if mode == blend.Normal {
+		p.setCell(x, y, c)
+		return
+	}
+	p.setCellBlended(x, y, c, mode)
+}
+
+func (p *PaintEngine) setCellBlended(x, y int, c Cell, mode blend.Mode) {
+	clip := p.clipStack[len(p.clipStack)-1]
+	if x < clip.Origin.X || y < clip.Origin.Y || x >= clip.Origin.X+clip.Size.Width || y >= clip.Origin.Y+clip.Size.Height {
+		return
+	}
+
+	if blender, ok := p.rootSurface.(interface {
+		SetBlended(int, int, Cell, blend.Mode)
+	}); ok {
+		blender.SetBlended(x, y, c, mode)
+	} else {
+		p.rootSurface.Set(x, y, c)
+	}
+
+	bounds := p.rootSurface.Bounds()
+	width := bounds.Size.Width
+	height := bounds.Size.Height
+	size := width * height
+
+	if len(p.borderGrid) < size {
+		newGrid := make([]bool, size)
+		copy(newGrid, p.borderGrid)
+		p.borderGrid = newGrid
+	}
+
+	idx := (y-bounds.Origin.Y)*width + (x - bounds.Origin.X)
+	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
+		if !p.borderGrid[idx] {
+			p.borderGrid[idx] = true
+			p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
+		}
+	} else {
+		p.borderGrid[idx] = false
+	}
+}
+
+func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, position layout.Point, blockBg color.Color, parentAlpha float32) {
 	if frag == nil {
 		return
 	}
 	defer ctx.Begin("Paint:paintFragment")()
+
+	isTextNode := false
+	if frag.Node != nil && frag.Node.LogicalNode() != nil {
+		if frag.Node.LogicalNode().Kind() == dom.KindText {
+			isTextNode = true
+		}
+	}
+
+	var s *style.Computed
+	if frag.Node != nil {
+		s = computedStyle(frag.Node)
+	}
+
+	alpha := parentAlpha
+	blendMode := style.BlendNormal
+	if isTextNode {
+		cur, _ := frag.ParentNode.(render.Object)
+		if cur == nil {
+			if ro, ok := frag.Node.(render.Object); ok && ro != nil {
+				cur = ro.Parent()
+			}
+		}
+		for ; cur != nil; cur = cur.Parent() {
+			cs := computedStyle(cur)
+			if cs == nil {
+				break
+			}
+			if cs.Display != style.DisplayInline {
+				if blendMode == style.BlendNormal && cs.MixBlendMode != style.BlendNormal && isTransparent(cs.Background) {
+					blendMode = cs.MixBlendMode
+				}
+				break
+			}
+			alpha *= clamp01(cs.Opacity)
+			if blendMode == style.BlendNormal && cs.MixBlendMode != style.BlendNormal {
+				blendMode = cs.MixBlendMode
+			}
+		}
+	} else if s != nil && !frag.IsLineBox {
+		alpha *= clamp01(s.Opacity)
+		blendMode = s.MixBlendMode
+		if ro, ok := frag.Node.(render.Object); ok && ro != nil {
+			for cur := ro.Parent(); cur != nil; cur = cur.Parent() {
+				cs := computedStyle(cur)
+				if cs == nil || cs.Display != style.DisplayInline {
+					break
+				}
+				alpha *= clamp01(cs.Opacity)
+			}
+		}
+	}
+	if alpha <= 0 {
+		return
+	}
 
 	// 0. Frustum Culling: skip if fragment is entirely outside current clip bounds.
 	clip := p.clipStack[len(p.clipStack)-1]
@@ -225,34 +325,58 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 		}
 	}
 
-	isTextNode := false
-	if frag.Node != nil && frag.Node.LogicalNode() != nil {
-		if frag.Node.LogicalNode().Kind() == dom.KindText {
-			isTextNode = true
+	// 0b. Apply backdrop-filter to existing backdrop cells before painting self.
+	if !isTextNode && !frag.IsLineBox && s != nil && s.BackdropFilter != nil && !s.BackdropFilter.IsZero() {
+		visibleRect := fragRect.Intersect(clip)
+		if visibleRect.Size.Width > 0 && visibleRect.Size.Height > 0 {
+			m := s.BackdropFilter.Matrix()
+			if alpha < 1 {
+				m = lerpMatrix(blend.Identity(), m, alpha)
+			}
+			p.applyBackdropFilterRect(visibleRect, m)
 		}
 	}
 
 	currentBlockBg := blockBg
-	if frag.Node != nil && computedStyle(frag.Node) != nil {
-		s := computedStyle(frag.Node)
-		if s.Background != nil && !isTransparent(s.Background) {
-			currentBlockBg = s.Background
+	var effectiveBg color.Color
+	hasBg := false
+	if !isTextNode && s != nil && s.Background != nil && !isTransparent(s.Background) {
+		effectiveBg = s.Background
+		if alpha < 1 {
+			effectiveBg = scaleColorAlpha(effectiveBg, alpha)
+		}
+		if !isTransparent(effectiveBg) {
+			hasBg = true
+			currentBlockBg = effectiveBg
 		}
 	}
 
 	// 1. Draw self (background and border).
-	if !isTextNode && frag.Node != nil && computedStyle(frag.Node) != nil {
-		s := computedStyle(frag.Node)
-		if mask := frag.SuppressedBorders; mask != 0 {
-			p.paintSuppressedBox(fragRect, s, mask)
-		} else {
-			hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
-			hasBg := s.Background != nil && !isTransparent(s.Background)
-			if hasBg {
-				p.fillRect(fragRect, " ", color.Transparent, s.Background)
+	if !isTextNode && s != nil {
+		if blendMode == style.BlendNormal {
+			if mask := frag.SuppressedBorders; mask != 0 {
+				p.paintSuppressedBox(fragRect, s, mask, alpha, blend.Normal)
+			} else {
+				hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
+				if hasBg {
+					p.fillRect(fragRect, " ", color.Transparent, effectiveBg)
+				}
+				if hasBorder {
+					p.drawBorder(fragRect, s.Border, color.Transparent, alpha, blend.Normal)
+				}
 			}
-			if hasBorder {
-				p.drawBorder(fragRect, s.Border, color.Transparent)
+		} else {
+			mode := blend.Mode(blendMode)
+			if mask := frag.SuppressedBorders; mask != 0 {
+				p.paintSuppressedBox(fragRect, s, mask, alpha, mode)
+			} else {
+				hasBorder := s.Border.Edges.Top || s.Border.Edges.Bottom || s.Border.Edges.Left || s.Border.Edges.Right
+				if hasBg {
+					p.fillRectBlended(fragRect, " ", color.Transparent, effectiveBg, mode)
+				}
+				if hasBorder {
+					p.drawBorder(fragRect, s.Border, color.Transparent, alpha, mode)
+				}
 			}
 		}
 	}
@@ -260,44 +384,85 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// 2. Render text clusters for THIS fragment.
 	if len(frag.Text) > 0 {
 		fg, bg, attrs := p.getInheritedStyle(frag)
+		if alpha < 1 {
+			fg = scaleColorAlpha(fg, alpha)
+			if bg != nil && !isTransparent(bg) {
+				bg = scaleColorAlpha(bg, alpha)
+			}
+		}
 		textBg := bg
 		if colorsEqual(bg, blockBg) {
 			textBg = color.Transparent
 		}
 
 		currentX := origin.X
-		for _, cluster := range frag.Text {
-			if cluster.BreakClass == layout.BreakMandatory {
-				continue
-			}
-			// Use unsafe to avoid allocation for string conversion.
-			cellWidth := int(cluster.Advance)
-			content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
-			if content == "\t" {
-				// Expand tab into space cells of width 1.
-				for w := range cellWidth {
-					p.setCell(currentX+w, origin.Y, Cell{
+		if blendMode == style.BlendNormal {
+			for _, cluster := range frag.Text {
+				if cluster.BreakClass == layout.BreakMandatory {
+					continue
+				}
+				// Use unsafe to avoid allocation for string conversion.
+				cellWidth := int(cluster.Advance)
+				content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
+				if content == "\t" {
+					// Expand tab into space cells of width 1.
+					for w := range cellWidth {
+						p.setCell(currentX+w, origin.Y, Cell{
+							Cell: backend.Cell{
+								Content: " ",
+								Width:   1,
+								Fg:      fg,
+								Bg:      textBg,
+								Style:   attrs,
+							},
+						})
+					}
+				} else {
+					p.setCell(currentX, origin.Y, Cell{
 						Cell: backend.Cell{
-							Content: " ",
-							Width:   1,
+							Content: content,
+							Width:   cellWidth,
 							Fg:      fg,
 							Bg:      textBg,
 							Style:   attrs,
 						},
 					})
 				}
-			} else {
-				p.setCell(currentX, origin.Y, Cell{
-					Cell: backend.Cell{
-						Content: content,
-						Width:   cellWidth,
-						Fg:      fg,
-						Bg:      textBg,
-						Style:   attrs,
-					},
-				})
+				currentX += cellWidth
 			}
-			currentX += cellWidth
+		} else {
+			mode := blend.Mode(blendMode)
+			for _, cluster := range frag.Text {
+				if cluster.BreakClass == layout.BreakMandatory {
+					continue
+				}
+				cellWidth := int(cluster.Advance)
+				content := unsafe.String(unsafe.SliceData(cluster.Bytes), len(cluster.Bytes))
+				if content == "\t" {
+					for w := range cellWidth {
+						p.setCellBlended(currentX+w, origin.Y, Cell{
+							Cell: backend.Cell{
+								Content: " ",
+								Width:   1,
+								Fg:      fg,
+								Bg:      textBg,
+								Style:   attrs,
+							},
+						}, mode)
+					}
+				} else {
+					p.setCellBlended(currentX, origin.Y, Cell{
+						Cell: backend.Cell{
+							Content: content,
+							Width:   cellWidth,
+							Fg:      fg,
+							Bg:      textBg,
+							Style:   attrs,
+						},
+					}, mode)
+				}
+				currentX += cellWidth
+			}
 		}
 	}
 
@@ -308,7 +473,6 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	scrollX, scrollY := 0, 0
 	if frag.Node != nil {
 		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
-			s := computedStyle(frag.Node)
 			if port.IsScrollContainer(s) {
 				rawX, rawY := el.Scroll()
 				scrollLimitX, scrollLimitY := layout.MaxScroll(frag)
@@ -329,7 +493,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	position.Y -= layout.Unit(scrollY)
 	for _, childLink := range frag.Children {
 		childOrigin := layout.Pt(position.X+childLink.Offset.X, position.Y+childLink.Offset.Y)
-		p.paintFragment(ctx, childLink.Fragment, childOrigin, currentBlockBg)
+		p.paintFragment(ctx, childLink.Fragment, childOrigin, currentBlockBg, alpha)
 	}
 
 	// Pop child clip.
@@ -339,10 +503,10 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// Scrollbars are painted after popping the content clip so they can sit
 	// on the edge of the content area without being clipped by it. They are
 	// still clipped by the fragment's own clip (pushed at the start).
-	p.paintScrollbars(frag, origin, size)
+	p.paintScrollbars(frag, origin, size, alpha, blend.Mode(blendMode))
 }
 
-func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Computed, mask layout.EdgeMask) {
+func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Computed, mask layout.EdgeMask, alpha float32, mode blend.Mode) {
 	effectiveBorder := s.Border
 	drawRect := fragRect
 	borderRect := fragRect
@@ -379,14 +543,24 @@ func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Comput
 		}
 	}
 	if s.Background != nil && !isTransparent(s.Background) {
-		p.fillRect(drawRect, " ", color.Transparent, s.Background)
+		bg := s.Background
+		if alpha < 1 {
+			bg = scaleColorAlpha(bg, alpha)
+		}
+		if !isTransparent(bg) {
+			if mode == blend.Normal {
+				p.fillRect(drawRect, " ", color.Transparent, bg)
+			} else {
+				p.fillRectBlended(drawRect, " ", color.Transparent, bg, mode)
+			}
+		}
 	}
 	if effectiveBorder.Edges.Top || effectiveBorder.Edges.Bottom || effectiveBorder.Edges.Left || effectiveBorder.Edges.Right {
-		p.drawBorder(borderRect, effectiveBorder, color.Transparent)
+		p.drawBorder(borderRect, effectiveBorder, color.Transparent, alpha, mode)
 	}
 }
 
-func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize) {
+func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize, alpha float32, mode blend.Mode) {
 	if !frag.HasScrollbarY && !frag.HasScrollbarX {
 		return
 	}
@@ -412,12 +586,16 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 
 	// Determine colors
 	trackFG := sb.TrackColor.UnwrapOr(s.Foreground)
-	if trackFG == style.TerminalDefault {
-		trackFG = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	if trackFG == nil || style.IsTerminalDefault(trackFG) {
+		trackFG = p.defaultFg()
 	}
 	baseThumbFG := sb.ThumbColor.UnwrapOr(s.Foreground)
-	if baseThumbFG == style.TerminalDefault {
-		baseThumbFG = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	if baseThumbFG == nil || style.IsTerminalDefault(baseThumbFG) {
+		baseThumbFG = p.defaultFg()
+	}
+	if alpha < 1 {
+		trackFG = scaleColorAlpha(trackFG, alpha)
+		baseThumbFG = scaleColorAlpha(baseThumbFG, alpha)
 	}
 	bg := color.Transparent
 
@@ -430,16 +608,25 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 			p.HoveredScrollbar.Part == shared.ScrollbarPartThumb
 
 		if isActive {
-			if c, ok := sb.ThumbActiveColor.Get(); ok && c != style.TerminalDefault {
+			if c, ok := sb.ThumbActiveColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
+				if alpha < 1 {
+					c = scaleColorAlpha(c, alpha)
+				}
 				return c, 0
 			}
-			if c, ok := sb.ThumbHoverColor.Get(); ok && c != style.TerminalDefault {
+			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
+				if alpha < 1 {
+					c = scaleColorAlpha(c, alpha)
+				}
 				return c, 0
 			}
 			return baseThumbFG, AttrBold
 		}
 		if isHovered {
-			if c, ok := sb.ThumbHoverColor.Get(); ok && c != style.TerminalDefault {
+			if c, ok := sb.ThumbHoverColor.Get(); ok && c != nil && !style.IsTerminalDefault(c) {
+				if alpha < 1 {
+					c = scaleColorAlpha(c, alpha)
+				}
 				return c, 0
 			}
 			return baseThumbFG, AttrBold
@@ -453,20 +640,20 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 		trackX := bars.Y.Track.Origin.X
 		trackYStart := bars.Y.Track.Origin.Y
 		for i := range bars.Y.TrackLength {
-			p.setCell(trackX, trackYStart+i, Cell{
+			p.setCellMode(trackX, trackYStart+i, Cell{
 				Cell: backend.Cell{
 					Content: trackGlyph,
 					Width:   1,
 					Fg:      trackFG,
 					Bg:      bg,
 				},
-			})
+			}, mode)
 		}
 
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbVertical))
 		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisY)
 		for i := range bars.Y.ThumbLength {
-			p.setCell(trackX, bars.Y.Thumb.Origin.Y+i, Cell{
+			p.setCellMode(trackX, bars.Y.Thumb.Origin.Y+i, Cell{
 				Cell: backend.Cell{
 					Content: thumbGlyph,
 					Width:   1,
@@ -474,7 +661,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 					Bg:      bg,
 					Style:   thumbAttrs,
 				},
-			})
+			}, mode)
 		}
 	}
 
@@ -484,20 +671,20 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 		trackY := bars.X.Track.Origin.Y
 		trackXStart := bars.X.Track.Origin.X
 		for i := range bars.X.TrackLength {
-			p.setCell(trackXStart+i, trackY, Cell{
+			p.setCellMode(trackXStart+i, trackY, Cell{
 				Cell: backend.Cell{
 					Content: trackGlyph,
 					Width:   1,
 					Fg:      trackFG,
 					Bg:      bg,
 				},
-			})
+			}, mode)
 		}
 
 		thumbGlyph := string(sb.ThumbGlyph.UnwrapOr(style.DefaultScrollbarThumbHorizontal))
 		thumbFG, thumbAttrs := resolveThumbStyle(shared.ScrollbarAxisX)
 		for i := range bars.X.ThumbLength {
-			p.setCell(bars.X.Thumb.Origin.X+i, trackY, Cell{
+			p.setCellMode(bars.X.Thumb.Origin.X+i, trackY, Cell{
 				Cell: backend.Cell{
 					Content: thumbGlyph,
 					Width:   1,
@@ -505,7 +692,7 @@ func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoi
 					Bg:      bg,
 					Style:   thumbAttrs,
 				},
-			})
+			}, mode)
 		}
 	}
 }
@@ -769,16 +956,21 @@ func colorsEqual(c1, c2 color.Color) bool {
 		return c1 == c2
 	}
 
-	rgba1, ok1 := c1.(color.RGBA)
-	rgba2, ok2 := c2.(color.RGBA)
-	if ok1 && ok2 {
-		return rgba1 == rgba2
+	if rgba1, ok1 := c1.(color.RGBA); ok1 {
+		if rgba2, ok2 := c2.(color.RGBA); ok2 {
+			return rgba1 == rgba2
+		}
 	}
-	if ok1 != ok2 {
-		return false
+	if nrgba1, ok1 := c1.(color.NRGBA); ok1 {
+		if nrgba2, ok2 := c2.(color.NRGBA); ok2 {
+			return nrgba1 == nrgba2
+		}
 	}
 
-	if style.IsTerminalDefault(c1) && style.IsTerminalDefault(c2) {
+	if style.IsTerminalDefault(c1) != style.IsTerminalDefault(c2) {
+		return false
+	}
+	if style.IsTerminalDefault(c1) {
 		return true
 	}
 
@@ -851,6 +1043,11 @@ func (p *PaintEngine) fillRect(r geom.CellRect, content string, fg, bg color.Col
 		return
 	}
 
+	if isTranslucent(bg) {
+		p.scrimRect(visibleRect, bg)
+		return
+	}
+
 	for y := 0; y < visibleRect.Size.Height; y++ {
 		for x := 0; x < visibleRect.Size.Width; x++ {
 			p.setCell(visibleRect.Origin.X+x, visibleRect.Origin.Y+y, Cell{
@@ -865,7 +1062,139 @@ func (p *PaintEngine) fillRect(r geom.CellRect, content string, fg, bg color.Col
 	}
 }
 
-func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.Color) {
+func (p *PaintEngine) scrimRect(visibleRect geom.CellRect, bg color.Color) {
+	if blender, ok := p.rootSurface.(interface{ BlendBackdrop(int, int, color.Color) }); ok {
+		for y := 0; y < visibleRect.Size.Height; y++ {
+			absY := visibleRect.Origin.Y + y
+			for x := 0; x < visibleRect.Size.Width; x++ {
+				blender.BlendBackdrop(visibleRect.Origin.X+x, absY, bg)
+			}
+		}
+		return
+	}
+	for y := 0; y < visibleRect.Size.Height; y++ {
+		absY := visibleRect.Origin.Y + y
+		for x := 0; x < visibleRect.Size.Width; x++ {
+			absX := visibleRect.Origin.X + x
+			existing := p.rootSurface.CellAt(absX, absY)
+			existing.Bg = bg
+			p.rootSurface.Set(absX, absY, existing)
+		}
+	}
+}
+
+func (p *PaintEngine) fillRectBlended(r geom.CellRect, content string, fg, bg color.Color, mode blend.Mode) {
+	clip := p.clipStack[len(p.clipStack)-1]
+	visibleRect := r.Intersect(clip)
+	if visibleRect.Size.Width <= 0 || visibleRect.Size.Height <= 0 {
+		return
+	}
+
+	if isTranslucent(bg) {
+		p.scrimRectBlended(visibleRect, bg, mode)
+		return
+	}
+
+	for y := 0; y < visibleRect.Size.Height; y++ {
+		for x := 0; x < visibleRect.Size.Width; x++ {
+			p.setCellBlended(visibleRect.Origin.X+x, visibleRect.Origin.Y+y, Cell{
+				Cell: backend.Cell{
+					Content: content,
+					Width:   1,
+					Fg:      fg,
+					Bg:      bg,
+				},
+			}, mode)
+		}
+	}
+}
+
+func (p *PaintEngine) scrimRectBlended(visibleRect geom.CellRect, bg color.Color, mode blend.Mode) {
+	if blender, ok := p.rootSurface.(interface {
+		BlendBackdropMode(int, int, color.Color, blend.Mode)
+	}); ok {
+		for y := 0; y < visibleRect.Size.Height; y++ {
+			absY := visibleRect.Origin.Y + y
+			for x := 0; x < visibleRect.Size.Width; x++ {
+				blender.BlendBackdropMode(visibleRect.Origin.X+x, absY, bg, mode)
+			}
+		}
+		return
+	}
+	srcBg := toNRGBA(bg)
+	for y := 0; y < visibleRect.Size.Height; y++ {
+		absY := visibleRect.Origin.Y + y
+		for x := 0; x < visibleRect.Size.Width; x++ {
+			absX := visibleRect.Origin.X + x
+			existing := p.rootSurface.CellAt(absX, absY)
+			dstBg := toNRGBA(existing.Bg)
+			if dstBg.A == 0 {
+				def := p.defaultBg()
+				dstBg = color.NRGBA{R: def.R, G: def.G, B: def.B, A: 255}
+			}
+			existing.Bg = nrgbaToColor(blend.BlendNRGBA(dstBg, srcBg, mode))
+			p.rootSurface.Set(absX, absY, existing)
+		}
+	}
+}
+
+func (p *PaintEngine) applyBackdropFilterRect(visibleRect geom.CellRect, m blend.Matrix) {
+	if filterer, ok := p.rootSurface.(interface {
+		ApplyBackdropFilter(int, int, blend.Matrix)
+	}); ok {
+		for y := 0; y < visibleRect.Size.Height; y++ {
+			absY := visibleRect.Origin.Y + y
+			for x := 0; x < visibleRect.Size.Width; x++ {
+				filterer.ApplyBackdropFilter(visibleRect.Origin.X+x, absY, m)
+			}
+		}
+		return
+	}
+	for y := 0; y < visibleRect.Size.Height; y++ {
+		absY := visibleRect.Origin.Y + y
+		for x := 0; x < visibleRect.Size.Width; x++ {
+			absX := visibleRect.Origin.X + x
+			existing := p.rootSurface.CellAt(absX, absY)
+			bgNRGBA := toNRGBA(existing.Bg)
+			if bgNRGBA.A == 0 {
+				def := p.defaultBg()
+				bgNRGBA = color.NRGBA{R: def.R, G: def.G, B: def.B, A: 255}
+			}
+			existing.Bg = nrgbaToColor(m.ApplyNRGBA(bgNRGBA))
+			if hasVisibleGlyph(existing) {
+				fg := existing.Fg
+				if fg == nil || style.IsTerminalDefault(fg) {
+					fg = p.defaultFg()
+				}
+				if !isTransparent(fg) {
+					existing.Fg = nrgbaToColor(m.ApplyNRGBA(toNRGBA(fg)))
+				}
+			}
+			p.rootSurface.Set(absX, absY, existing)
+		}
+	}
+}
+
+func lerpMatrix(a, b blend.Matrix, t float32) blend.Matrix {
+	inv := 1 - t
+	var out blend.Matrix
+	for i := range out {
+		out[i] = a[i]*inv + b[i]*t
+	}
+	return out
+}
+
+func (p *PaintEngine) resolveBorderColor(c color.Color, alpha float32) color.Color {
+	if c == nil || style.IsTerminalDefault(c) {
+		c = p.defaultFg()
+	}
+	if alpha < 1 {
+		return scaleColorAlpha(c, alpha)
+	}
+	return c
+}
+
+func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.Color, alpha float32, mode blend.Mode) {
 	width := r.Size.Width
 	height := r.Size.Height
 	if width <= 0 || height <= 0 {
@@ -897,6 +1226,8 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 			return BorderThick
 		case style.BorderASCII:
 			return BorderASCII
+		case style.BorderCustom:
+			return BorderCustom
 		default:
 			return BorderSingle
 		}
@@ -906,14 +1237,11 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 	if border.Edges.Top && y >= clip.Origin.Y && y < clip.Origin.Y+clip.Size.Height {
 		glyphs := getGlyphs(border.Styles.Top)
 		bs := mapStyle(border.Styles.Top)
-		c := border.Colors.Top
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
+		c := p.resolveBorderColor(border.Colors.Top, alpha)
 		xStart := max(x, clip.Origin.X)
 		xEnd := min(x+width, clip.Origin.X+clip.Size.Width)
 		for cx := xStart; cx < xEnd; cx++ {
-			p.setCell(cx, y, Cell{
+			p.setCellMode(cx, y, Cell{
 				Cell: backend.Cell{
 					Content: glyphs.H,
 					Width:   1,
@@ -921,7 +1249,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 					Bg:      bg,
 				},
 				BorderStyle: bs,
-			})
+			}, mode)
 		}
 	}
 	if border.Edges.Bottom {
@@ -929,14 +1257,11 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 		if bottomY >= clip.Origin.Y && bottomY < clip.Origin.Y+clip.Size.Height {
 			glyphs := getGlyphs(border.Styles.Bottom)
 			bs := mapStyle(border.Styles.Bottom)
-			c := border.Colors.Bottom
-			if c == nil {
-				c = color.RGBA{255, 255, 255, 255}
-			}
+			c := p.resolveBorderColor(border.Colors.Bottom, alpha)
 			xStart := max(x, clip.Origin.X)
 			xEnd := min(x+width, clip.Origin.X+clip.Size.Width)
 			for cx := xStart; cx < xEnd; cx++ {
-				p.setCell(cx, bottomY, Cell{
+				p.setCellMode(cx, bottomY, Cell{
 					Cell: backend.Cell{
 						Content: glyphs.H,
 						Width:   1,
@@ -944,21 +1269,18 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 						Bg:      bg,
 					},
 					BorderStyle: bs,
-				})
+				}, mode)
 			}
 		}
 	}
 	if border.Edges.Left && x >= clip.Origin.X && x < clip.Origin.X+clip.Size.Width {
 		glyphs := getGlyphs(border.Styles.Left)
 		bs := mapStyle(border.Styles.Left)
-		c := border.Colors.Left
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
+		c := p.resolveBorderColor(border.Colors.Left, alpha)
 		yStart := max(y, clip.Origin.Y)
 		yEnd := min(y+height, clip.Origin.Y+clip.Size.Height)
 		for cy := yStart; cy < yEnd; cy++ {
-			p.setCell(x, cy, Cell{
+			p.setCellMode(x, cy, Cell{
 				Cell: backend.Cell{
 					Content: glyphs.V,
 					Width:   1,
@@ -966,7 +1288,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 					Bg:      bg,
 				},
 				BorderStyle: bs,
-			})
+			}, mode)
 		}
 	}
 	if border.Edges.Right {
@@ -974,14 +1296,11 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 		if rightX >= clip.Origin.X && rightX < clip.Origin.X+clip.Size.Width {
 			glyphs := getGlyphs(border.Styles.Right)
 			bs := mapStyle(border.Styles.Right)
-			c := border.Colors.Right
-			if c == nil {
-				c = color.RGBA{255, 255, 255, 255}
-			}
+			c := p.resolveBorderColor(border.Colors.Right, alpha)
 			yStart := max(y, clip.Origin.Y)
 			yEnd := min(y+height, clip.Origin.Y+clip.Size.Height)
 			for cy := yStart; cy < yEnd; cy++ {
-				p.setCell(rightX, cy, Cell{
+				p.setCellMode(rightX, cy, Cell{
 					Cell: backend.Cell{
 						Content: glyphs.V,
 						Width:   1,
@@ -989,7 +1308,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 						Bg:      bg,
 					},
 					BorderStyle: bs,
-				})
+				}, mode)
 			}
 		}
 	}
@@ -1002,11 +1321,8 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 			glyph = getGlyphs(border.Styles.Top).TL
 		}
 		bs := mapStyle(border.Styles.Top)
-		c := border.Colors.Top
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
-		p.setCell(x, y, Cell{
+		c := p.resolveBorderColor(border.Colors.Top, alpha)
+		p.setCellMode(x, y, Cell{
 			Cell: backend.Cell{
 				Content: glyph,
 				Width:   1,
@@ -1014,7 +1330,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 				Bg:      bg,
 			},
 			BorderStyle: bs,
-		})
+		}, mode)
 	}
 	// Top-Right
 	if border.Edges.Top && border.Edges.Right {
@@ -1023,11 +1339,8 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 			glyph = getGlyphs(border.Styles.Top).TR
 		}
 		bs := mapStyle(border.Styles.Top)
-		c := border.Colors.Top
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
-		p.setCell(x+width-1, y, Cell{
+		c := p.resolveBorderColor(border.Colors.Top, alpha)
+		p.setCellMode(x+width-1, y, Cell{
 			Cell: backend.Cell{
 				Content: glyph,
 				Width:   1,
@@ -1035,7 +1348,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 				Bg:      bg,
 			},
 			BorderStyle: bs,
-		})
+		}, mode)
 	}
 	// Bottom-Left
 	if border.Edges.Bottom && border.Edges.Left {
@@ -1044,11 +1357,8 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 			glyph = getGlyphs(border.Styles.Bottom).BL
 		}
 		bs := mapStyle(border.Styles.Bottom)
-		c := border.Colors.Bottom
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
-		p.setCell(x, y+height-1, Cell{
+		c := p.resolveBorderColor(border.Colors.Bottom, alpha)
+		p.setCellMode(x, y+height-1, Cell{
 			Cell: backend.Cell{
 				Content: glyph,
 				Width:   1,
@@ -1056,7 +1366,7 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 				Bg:      bg,
 			},
 			BorderStyle: bs,
-		})
+		}, mode)
 	}
 	// Bottom-Right
 	if border.Edges.Bottom && border.Edges.Right {
@@ -1065,11 +1375,8 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 			glyph = getGlyphs(border.Styles.Bottom).BR
 		}
 		bs := mapStyle(border.Styles.Bottom)
-		c := border.Colors.Bottom
-		if c == nil {
-			c = color.RGBA{255, 255, 255, 255}
-		}
-		p.setCell(x+width-1, y+height-1, Cell{
+		c := p.resolveBorderColor(border.Colors.Bottom, alpha)
+		p.setCellMode(x+width-1, y+height-1, Cell{
 			Cell: backend.Cell{
 				Content: glyph,
 				Width:   1,
@@ -1077,13 +1384,35 @@ func (p *PaintEngine) drawBorder(r geom.CellRect, border style.Border, bg color.
 				Bg:      bg,
 			},
 			BorderStyle: bs,
-		})
+		}, mode)
 	}
+}
+
+func (p *PaintEngine) defaultFg() color.Color {
+	if provider, ok := p.rootSurface.(interface{ DefaultFg() color.RGBA }); ok {
+		fg := provider.DefaultFg()
+		switch fg {
+		case defaultDarkFg:
+			return defaultDarkFgColor
+		case defaultLightFg:
+			return defaultLightFgColor
+		default:
+			return fg
+		}
+	}
+	return defaultDarkFgColor
+}
+
+func (p *PaintEngine) defaultBg() color.RGBA {
+	if provider, ok := p.rootSurface.(interface{ DefaultBg() color.RGBA }); ok {
+		return provider.DefaultBg()
+	}
+	return defaultDarkBg
 }
 
 func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Color, attrs backend.CellStyle) {
 	// Default values
-	fg = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	fg = p.defaultFg()
 	bg = color.Transparent
 
 	// 1. Determine Foreground
@@ -1153,9 +1482,61 @@ func isTransparent(c color.Color) bool {
 	if rgba, ok := c.(color.RGBA); ok {
 		return rgba.A == 0
 	}
+	if nrgba, ok := c.(color.NRGBA); ok {
+		return nrgba.A == 0
+	}
 
 	_, _, _, a := c.RGBA()
 	return a == 0
+}
+
+func isTranslucent(c color.Color) bool {
+	if c == nil || c == color.Transparent || style.IsTerminalDefault(c) {
+		return false
+	}
+	if rgba, ok := c.(color.RGBA); ok {
+		return rgba.A > 0 && rgba.A < 255
+	}
+	if nrgba, ok := c.(color.NRGBA); ok {
+		return nrgba.A > 0 && nrgba.A < 255
+	}
+	n := toNRGBA(c)
+	return n.A > 0 && n.A < 255
+}
+
+func clamp01(v float32) float32 {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 1 {
+		return 1
+	}
+	return v
+}
+
+func scaleColorAlpha(c color.Color, alpha float32) color.Color {
+	if alpha >= 1 || c == nil || style.IsTerminalDefault(c) {
+		return c
+	}
+	if alpha <= 0 {
+		return color.Transparent
+	}
+	if rgba, ok := c.(color.RGBA); ok && rgba.A == 255 {
+		a := uint8(float32(255)*alpha + 0.5)
+		if a == 0 {
+			return color.Transparent
+		}
+		return color.NRGBA{R: rgba.R, G: rgba.G, B: rgba.B, A: a}
+	}
+	n := toNRGBA(c)
+	if n.A == 0 {
+		return color.Transparent
+	}
+	a := uint8(float32(n.A)*alpha + 0.5)
+	if a == 0 {
+		return color.Transparent
+	}
+	return color.NRGBA{R: n.R, G: n.G, B: n.B, A: a}
 }
 
 func computedStyle(node layout.Node) *style.Computed {

@@ -7,6 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/internal/term"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/term/backend"
 	"github.com/masterkeysrd/kite/term/style"
@@ -191,8 +193,8 @@ func TestOverflowClips(t *testing.T) {
 // children that exceed the parent's bounds (regression guard).
 func TestPaint_OverflowVisible_NoClip(t *testing.T) {
 	// Parent: 5×1, no overflow → child text of 10 chars should fully paint.
-	parentStyle := &style.Computed{OverflowX: style.OverflowVisible, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowVisible, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("0123456789", childStyle) // 10 cells wide
 	parentFrag := makeBoxFrag(
@@ -219,8 +221,8 @@ func TestPaint_OverflowVisible_NoClip(t *testing.T) {
 func TestPaint_OverflowHidden_ClipsToContentBox(t *testing.T) {
 	// Parent: 5×1, overflow-x: hidden → child text of 10 chars should only
 	// paint 5 cells.
-	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("0123456789", childStyle) // 10 cells wide
 	parentFrag := makeBoxFrag(
@@ -249,8 +251,8 @@ func TestPaint_OverflowHidden_ClipsToContentBox(t *testing.T) {
 // TestPaint_OverflowClip_BehavesLikeHidden verifies that OverflowClip produces
 // the same visual result as OverflowHidden for the paint phase.
 func TestPaint_OverflowClip_BehavesLikeHidden(t *testing.T) {
-	parentStyle := &style.Computed{OverflowX: style.OverflowClip, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowClip, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("ABCDEFGHIJ", childStyle) // 10 cells wide
 	parentFrag := makeBoxFrag(
@@ -280,8 +282,8 @@ func TestPaint_AsymmetricOverflow_HiddenXVisibleY(t *testing.T) {
 	// Parent: 5×3, overflow-x: hidden, overflow-y: visible.
 	// Child text is 10 wide × 5 tall (overflows both axes).
 	// Only horizontal spill is clipped.
-	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	// Build a 5-row child that is 10 cells wide.
 	var childChildren []layout.FragmentLink
@@ -333,8 +335,9 @@ func TestPaint_BorderIntegrity_OverflowHidden(t *testing.T) {
 		OverflowX: style.OverflowHidden,
 		OverflowY: style.OverflowHidden,
 		Border:    style.SingleBorder(),
+		Opacity:   1,
 	}
-	childStyle := &style.Computed{}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("0123456789", childStyle) // 10 cells wide
 	parentFrag := makeBoxFrag(
@@ -383,8 +386,9 @@ func TestPaint_PaddingContributesToClipRect(t *testing.T) {
 		OverflowX: style.OverflowHidden,
 		OverflowY: style.OverflowVisible,
 		Padding:   style.EdgeValues[int]{Left: 2},
+		Opacity:   1,
 	}
-	childStyle := &style.Computed{}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("0123456789", childStyle) // 10 cells wide
 	parentFrag := makeBoxFrag(
@@ -419,9 +423,9 @@ func TestPaint_NestedOverflow_IntersectsClipRects(t *testing.T) {
 	//   inner (6 wide at offset 2, overflow-x: hidden) → clips to x=[2,7]
 	//   grandchild text (20 chars at offset 2 inside inner = abs x=4)
 	// Grandchild can only paint x=[4,7] (intersection).
-	outerStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible}
-	innerStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible}
-	grandStyle := &style.Computed{}
+	outerStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible, Opacity: 1}
+	innerStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible, Opacity: 1}
+	grandStyle := &style.Computed{Opacity: 1}
 
 	grandFrag := makeTextFrag("01234567890123456789", grandStyle) // 20 cells
 	innerFrag := makeBoxFrag(
@@ -465,8 +469,9 @@ func TestPaint_ZeroSizedContentBox(t *testing.T) {
 		OverflowX: style.OverflowHidden,
 		OverflowY: style.OverflowHidden,
 		Border:    style.SingleBorder(),
+		Opacity:   1,
 	}
-	childStyle := &style.Computed{}
+	childStyle := &style.Computed{Opacity: 1}
 
 	childFrag := makeTextFrag("Hello", childStyle)
 	parentFrag := makeBoxFrag(
@@ -491,8 +496,8 @@ func TestPaint_ZeroSizedContentBox(t *testing.T) {
 // TestPaint_Integration_HiddenOverflow10Wide tests that a 10-wide box with
 // overflow-x: hidden containing a 30-char text line paints only 10 cells.
 func TestPaint_Integration_HiddenOverflow10Wide(t *testing.T) {
-	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	text30 := "012345678901234567890123456789" // 30 chars
 	childFrag := makeTextFrag(text30, childStyle)
@@ -523,8 +528,8 @@ func TestPaint_Integration_HiddenOverflow10Wide(t *testing.T) {
 // TestPaint_Integration_VisibleOverflow10Wide verifies that OverflowVisible
 // allows a 30-char text to spill past a 10-wide container.
 func TestPaint_Integration_VisibleOverflow10Wide(t *testing.T) {
-	parentStyle := &style.Computed{OverflowX: style.OverflowVisible, OverflowY: style.OverflowVisible}
-	childStyle := &style.Computed{}
+	parentStyle := &style.Computed{OverflowX: style.OverflowVisible, OverflowY: style.OverflowVisible, Opacity: 1}
+	childStyle := &style.Computed{Opacity: 1}
 
 	text30 := "012345678901234567890123456789" // 30 chars
 	childFrag := makeTextFrag(text30, childStyle)
@@ -580,6 +585,7 @@ func TestPaint_DebugXRay(t *testing.T) {
 		Margin:  style.EdgeAll(1),
 		Padding: style.EdgeAll(1),
 		Border:  style.SingleBorder(),
+		Opacity: 1,
 	}
 
 	frag := makeBoxFrag(layout.Size{Width: 5, Height: 5}, s)
@@ -627,8 +633,8 @@ func TestPaint_DebugXRay_Clipping(t *testing.T) {
 	// Parent size 5x5.
 	// Child margin box should be clipped by parent content box at x=5, y=5.
 
-	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowHidden}
-	childStyle := &style.Computed{Margin: style.EdgeAll(2)}
+	parentStyle := &style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowHidden, Opacity: 1}
+	childStyle := &style.Computed{Margin: style.EdgeAll(2), Opacity: 1}
 
 	childFrag := makeBoxFrag(layout.Size{Width: 1, Height: 1}, childStyle)
 	parentFrag := makeBoxFrag(layout.Size{Width: 5, Height: 5}, parentStyle,
@@ -671,7 +677,8 @@ func TestPaint_DebugXRay_Clipping(t *testing.T) {
 // logical size.
 func makeBorderedFrag(size layout.Size) *layout.Fragment {
 	s := &style.Computed{
-		Border: style.SingleBorder(),
+		Border:  style.SingleBorder(),
+		Opacity: 1,
 	}
 	return &layout.Fragment{
 		Size: size,
@@ -965,7 +972,8 @@ func TestDrawBorder_AllEdgesClipped(t *testing.T) {
 // framebuffer bounds.
 func TestDrawBorder_NestedClipRestrictsBorder(t *testing.T) {
 	childStyle := &style.Computed{
-		Border: style.SingleBorder(),
+		Border:  style.SingleBorder(),
+		Opacity: 1,
 	}
 	childFrag := &layout.Fragment{
 		Size: layout.Sz(8, 4),
@@ -976,6 +984,7 @@ func TestDrawBorder_NestedClipRestrictsBorder(t *testing.T) {
 		Border:    style.SingleBorder(),
 		OverflowX: style.OverflowHidden,
 		OverflowY: style.OverflowHidden,
+		Opacity:   1,
 	}
 	outerFrag := &layout.Fragment{
 		Size: layout.Sz(10, 5),
@@ -1027,6 +1036,30 @@ func TestFrameBuffer_ColorBlending(t *testing.T) {
 			parent: blue,
 			child:  semiRed,
 			want:   color.RGBA{128, 0, 127, 255}, // Blended blue and red
+		},
+		{
+			name:   "Solid parent, Straight NRGBA child",
+			parent: blue,
+			child:  color.NRGBA{R: 255, G: 0, B: 0, A: 128},
+			want:   color.RGBA{128, 0, 127, 255}, // No double premultiplication
+		},
+		{
+			name:   "Solid parent, style.RGBA child",
+			parent: blue,
+			child:  style.RGBA(255, 0, 0, 128),
+			want:   color.RGBA{128, 0, 127, 255},
+		},
+		{
+			name:   "Solid parent, 8-digit Hex child",
+			parent: blue,
+			child:  style.Hex("#ff000080"),
+			want:   color.RGBA{128, 0, 127, 255},
+		},
+		{
+			name:   "Solid parent, Premultiplied RGBA child",
+			parent: blue,
+			child:  color.RGBA{R: 128, G: 0, B: 0, A: 128},
+			want:   color.RGBA{128, 0, 127, 255}, // Un-premultiplied to 255,0,0 @ 128
 		},
 		{
 			name:   "Transparent parent, Semi-transparent child",
@@ -1095,7 +1128,8 @@ func TestPaint_ZeroWidthBorder(t *testing.T) {
 	fb := NewFrameBuffer(0, 0, 10, 10)
 
 	styleObj := &style.Computed{
-		Border: style.SingleBorder(),
+		Border:  style.SingleBorder(),
+		Opacity: 1,
 	}
 
 	frag := makeBoxFrag(layout.Size{Width: 0, Height: 10}, styleObj)
@@ -1118,7 +1152,7 @@ func TestPaint_ZeroWidthBorder(t *testing.T) {
 // each 1 cell wide and 1 cell tall, laid out in a single row. The root fragment
 // carries the given computed style (used to control overflow).
 func buildBenchTree(n int, rootStyle *style.Computed) *layout.Fragment {
-	childStyle := &style.Computed{}
+	childStyle := &style.Computed{Opacity: 1}
 	children := make([]layout.FragmentLink, n)
 	for i := range children {
 		children[i] = layout.FragmentLink{
@@ -1181,6 +1215,7 @@ func BenchmarkPaint_NoOverflow(b *testing.B) {
 	visibleStyle := &style.Computed{
 		OverflowX: style.OverflowVisible,
 		OverflowY: style.OverflowVisible,
+		Opacity:   1,
 	}
 	frag := buildBenchTree(nChildren, visibleStyle)
 	fb := NewFrameBuffer(0, 0, nChildren, 1)
@@ -1202,8 +1237,9 @@ func BenchmarkPaint_DeepNestedClips(b *testing.B) {
 	hiddenStyle := &style.Computed{
 		OverflowX: style.OverflowHidden,
 		OverflowY: style.OverflowHidden,
+		Opacity:   1,
 	}
-	leafStyle := &style.Computed{}
+	leafStyle := &style.Computed{Opacity: 1}
 
 	frag := buildDeepBenchTree(depth, nLeaves, hiddenStyle, leafStyle)
 	fb := NewFrameBuffer(0, 0, nLeaves+10, depth+10)
@@ -1224,11 +1260,11 @@ func BenchmarkPaint_All(b *testing.B) {
 
 	root := &layout.Fragment{
 		Size: layout.Sz(viewportWidth, 2000), // Very tall
-		Node: &mockNode{s: &style.Computed{}},
+		Node: &mockNode{s: &style.Computed{Opacity: 1}},
 	}
 
 	for i := range totalNodes {
-		s := &style.Computed{}
+		s := &style.Computed{Opacity: 1}
 		if i%5 == 0 {
 			s.Border = style.SingleBorder()
 		}
@@ -1311,16 +1347,19 @@ func TestPaint_HighlightTarget(t *testing.T) {
 		Padding:    style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
 		Foreground: color.RGBA{R: 255, G: 255, B: 255, A: 255},
 		Background: color.RGBA{R: 10, G: 20, B: 30, A: 255},
+		Opacity:    1,
 	}
 	siblingBg := color.RGBA{R: 17, G: 34, B: 51, A: 255}
 	siblingStyle := &style.Computed{
 		Background: siblingBg,
+		Opacity:    1,
 	}
 
 	targetNode := &mockNode{s: targetStyle}
 	textFrag := makeTextFrag("HI", &style.Computed{
 		Foreground: color.RGBA{R: 255, G: 255, B: 255, A: 255},
 		Background: color.Transparent,
+		Opacity:    1,
 	})
 	targetFrag := &layout.Fragment{
 		Size: layout.Sz(7, 5),
@@ -1332,7 +1371,7 @@ func TestPaint_HighlightTarget(t *testing.T) {
 	siblingFrag := makeBoxFrag(layout.Sz(5, 3), siblingStyle)
 	rootFrag := makeBoxFrag(
 		layout.Sz(20, 10),
-		&style.Computed{},
+		&style.Computed{Opacity: 1},
 		layout.FragmentLink{Offset: layout.Pt(2, 2), Fragment: targetFrag},
 		layout.FragmentLink{Offset: layout.Pt(12, 2), Fragment: siblingFrag},
 	)
@@ -1389,6 +1428,7 @@ func BenchmarkPaint_Highlight(b *testing.B) {
 		Margin:  style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
 		Border:  style.SingleBorder(),
 		Padding: style.EdgeValues[int]{Top: 1, Right: 1, Bottom: 1, Left: 1},
+		Opacity: 1,
 	}
 	targetNode := &mockNode{s: targetStyle}
 	targetFrag := &layout.Fragment{
@@ -1397,7 +1437,7 @@ func BenchmarkPaint_Highlight(b *testing.B) {
 	}
 	rootFrag := makeBoxFrag(
 		layout.Sz(80, 24),
-		&style.Computed{},
+		&style.Computed{Opacity: 1},
 		layout.FragmentLink{Offset: layout.Pt(4, 4), Fragment: targetFrag},
 	)
 
@@ -1424,11 +1464,13 @@ func TestPaint_TableSuppressedBordersAndBgIsolation(t *testing.T) {
 		Display:    style.DisplayTableCell,
 		Border:     style.DoubleBorder().Color(yellow),
 		Background: blue,
+		Opacity:    1,
 	}
 	rightStyle := &style.Computed{
 		Display:    style.DisplayTableCell,
 		Border:     style.SingleBorder().Color(red),
 		Background: red,
+		Opacity:    1,
 	}
 
 	leftFrag := &layout.Fragment{
@@ -1442,7 +1484,7 @@ func TestPaint_TableSuppressedBordersAndBgIsolation(t *testing.T) {
 	}
 	root := makeBoxFrag(
 		layout.Sz(10, 4),
-		&style.Computed{},
+		&style.Computed{Opacity: 1},
 		layout.FragmentLink{Offset: layout.Pt(0, 0), Fragment: leftFrag},
 		layout.FragmentLink{Offset: layout.Pt(4, 0), Fragment: rightFrag},
 	)
@@ -1468,6 +1510,7 @@ func BenchmarkPaint_CollapsedTable(b *testing.B) {
 	cellStyle := &style.Computed{
 		Display: style.DisplayTableCell,
 		Border:  style.SingleBorder(),
+		Opacity: 1,
 	}
 	const cols, rows = 6, 12
 	var children []layout.FragmentLink
@@ -1491,7 +1534,7 @@ func BenchmarkPaint_CollapsedTable(b *testing.B) {
 			})
 		}
 	}
-	rootFrag := makeBoxFrag(layout.Sz(60, 26), &style.Computed{}, children...)
+	rootFrag := makeBoxFrag(layout.Sz(60, 26), &style.Computed{Opacity: 1}, children...)
 	fb := NewFrameBuffer(0, 0, 60, 26)
 	pe := NewPaintEngine()
 
@@ -1499,5 +1542,757 @@ func BenchmarkPaint_CollapsedTable(b *testing.B) {
 	for b.Loop() {
 		fb.BumpVersion()
 		pe.Paint(nil, rootFrag, fb)
+	}
+}
+
+func TestFrameBuffer_LightDarkSchemeFallback(t *testing.T) {
+	semiBlack := style.RGBA(0, 0, 0, 128)
+
+	fb := NewFrameBuffer(0, 0, 1, 1)
+	// Dark/unspecified default: TerminalDefault blends over black (0,0,0).
+	fb.Set(0, 0, Cell{Cell: backend.Cell{Bg: semiBlack}})
+	if got := fb.CellAt(0, 0).Bg; got != (color.RGBA{R: 0, G: 0, B: 0, A: 255}) {
+		t.Fatalf("dark scheme blend = %v, want black", got)
+	}
+
+	// Switching to light scheme clears blendCache and blends over white (255,255,255).
+	fb.Reset()
+	fb.SetColorScheme(style.ColorSchemeLight)
+	fb.Set(0, 0, Cell{Cell: backend.Cell{Bg: semiBlack}})
+	if got := fb.CellAt(0, 0).Bg; got != (color.RGBA{R: 127, G: 127, B: 127, A: 255}) {
+		t.Fatalf("light scheme blend = %v, want {127,127,127,255}", got)
+	}
+	if fb.DefaultFg() != (color.RGBA{R: 0, G: 0, B: 0, A: 255}) {
+		t.Fatalf("light DefaultFg = %v, want black", fb.DefaultFg())
+	}
+
+	// Switching back to dark clears cached light blend.
+	fb.Reset()
+	fb.SetColorScheme(style.ColorSchemeDark)
+	fb.Set(0, 0, Cell{Cell: backend.Cell{Bg: semiBlack}})
+	if got := fb.CellAt(0, 0).Bg; got != (color.RGBA{R: 0, G: 0, B: 0, A: 255}) {
+		t.Fatalf("dark scheme blend after switch = %v, want black", got)
+	}
+}
+
+func TestFrameBuffer_ForegroundAlphaBlending(t *testing.T) {
+	fb := NewFrameBuffer(0, 0, 4, 1)
+	blue := color.RGBA{R: 0, G: 0, B: 255, A: 255}
+	semiWhite := style.RGBA(255, 255, 255, 128)
+	semiBlack := style.RGBA(0, 0, 0, 128)
+
+	// 1. Translucent Fg against explicit cell Bg.
+	fb.Set(0, 0, Cell{Cell: backend.Cell{Content: "A", Width: 1, Fg: semiWhite, Bg: blue}})
+	if got := fb.CellAt(0, 0).Fg; got != (color.RGBA{R: 128, G: 128, B: 255, A: 255}) {
+		t.Errorf("(0,0) Fg = %v, want {128,128,255,255}", got)
+	}
+
+	// 2. Translucent Fg with Transparent Bg resolves against underlying cell Bg.
+	fb.Set(1, 0, Cell{Cell: backend.Cell{Content: " ", Width: 1, Bg: blue}})
+	fb.Set(1, 0, Cell{Cell: backend.Cell{Content: "B", Width: 1, Fg: semiWhite, Bg: color.Transparent}})
+	if got := fb.CellAt(1, 0).Fg; got != (color.RGBA{R: 128, G: 128, B: 255, A: 255}) {
+		t.Errorf("(1,0) Fg = %v, want {128,128,255,255}", got)
+	}
+
+	// 3. Translucent Fg over empty cell resolves against scheme default Bg (dark -> black).
+	fb.Set(2, 0, Cell{Cell: backend.Cell{Content: "C", Width: 1, Fg: semiWhite}})
+	if got := fb.CellAt(2, 0).Fg; got != (color.RGBA{R: 128, G: 128, B: 128, A: 255}) {
+		t.Errorf("(2,0) Fg = %v, want {128,128,128,255}", got)
+	}
+
+	// 4. TerminalDefault Fg stays TerminalDefault.
+	fb.Set(3, 0, Cell{Cell: backend.Cell{Content: "D", Width: 1, Fg: style.TerminalDefault, Bg: blue}})
+	if got := fb.CellAt(3, 0).Fg; got != style.TerminalDefault {
+		t.Errorf("(3,0) Fg = %v, want TerminalDefault", got)
+	}
+
+	// 5. Light scheme empty backdrop blends translucent Fg against white.
+	fb.Reset()
+	fb.SetColorScheme(style.ColorSchemeLight)
+	fb.Set(2, 0, Cell{Cell: backend.Cell{Content: "C", Width: 1, Fg: semiBlack}})
+	if got := fb.CellAt(2, 0).Fg; got != (color.RGBA{R: 127, G: 127, B: 127, A: 255}) {
+		t.Errorf("light (2,0) Fg = %v, want {127,127,127,255}", got)
+	}
+}
+
+func TestPaint_TranslucentBackdropScrim(t *testing.T) {
+	blue := color.RGBA{R: 0, G: 0, B: 255, A: 255}
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	scrim := style.RGBA(0, 0, 0, 128)
+
+	boxStyle := &style.Computed{
+		Background: blue,
+		Border:     style.SingleBorder().Color(white),
+		Opacity:    1,
+	}
+	textStyle := &style.Computed{
+		Foreground: white,
+		Background: color.Transparent,
+		Bold:       true,
+		Opacity:    1,
+	}
+	baseFrag := makeBoxFrag(
+		layout.Sz(6, 3),
+		boxStyle,
+		layout.FragmentLink{Offset: layout.Pt(1, 1), Fragment: makeTextFrag("HI", textStyle)},
+	)
+	scrimFrag := makeBoxFrag(
+		layout.Sz(6, 3),
+		&style.Computed{Background: scrim, Opacity: 1},
+	)
+
+	fb := NewFrameBuffer(0, 0, 8, 4)
+	pe := NewPaintEngine()
+	pe.PaintFragment(nil, baseFrag, layout.Point{}, fb)
+	pe.PaintFragment(nil, scrimFrag, layout.Point{}, fb)
+	pe.ResolveBorders(nil, fb)
+
+	// Underlying text 'H' at (1,1) must be preserved with Bold style, tinted Fg & Bg.
+	h := fb.CellAt(1, 1)
+	if h.Content != "H" || h.Width != 1 || h.Style&AttrBold == 0 {
+		t.Fatalf("scrimmed text cell (1,1) = %+v, want Content='H' Width=1 Bold", h)
+	}
+	if h.Bg != (color.RGBA{R: 0, G: 0, B: 127, A: 255}) {
+		t.Errorf("scrimmed text Bg = %v, want {0,0,127,255}", h.Bg)
+	}
+	if h.Fg != (color.RGBA{R: 127, G: 127, B: 127, A: 255}) {
+		t.Errorf("scrimmed text Fg = %v, want {127,127,127,255}", h.Fg)
+	}
+
+	// Underlying border corner at (0,0) must preserve BorderStyle and glyph '┌' and tint Fg/Bg.
+	corner := fb.CellAt(0, 0)
+	if corner.Content != "┌" || corner.BorderStyle != BorderSingle {
+		t.Fatalf("scrimmed corner (0,0) = %+v, want '┌' BorderSingle", corner)
+	}
+	if corner.Bg != (color.RGBA{R: 0, G: 0, B: 127, A: 255}) || corner.Fg != (color.RGBA{R: 127, G: 127, B: 127, A: 255}) {
+		t.Errorf("scrimmed corner colors Fg=%v Bg=%v, want Fg={127,127,127,255} Bg={0,0,127,255}", corner.Fg, corner.Bg)
+	}
+
+	// Empty space cell (3,1) inside box had Fg=Transparent, must keep Fg=Transparent and tinted Bg.
+	space := fb.CellAt(3, 1)
+	if space.Content != " " || space.Bg != (color.RGBA{R: 0, G: 0, B: 127, A: 255}) {
+		t.Errorf("scrimmed space (3,1) = %+v", space)
+	}
+
+	// Opaque overlay overwrites glyphs and clears BorderStyle.
+	opaqueFrag := makeBoxFrag(
+		layout.Sz(2, 2),
+		&style.Computed{Background: color.RGBA{R: 10, G: 20, B: 30, A: 255}, Opacity: 1},
+	)
+	pe.PaintFragment(nil, opaqueFrag, layout.Point{}, fb)
+	overwritten := fb.CellAt(0, 0)
+	if overwritten.Content != " " || overwritten.BorderStyle != BorderNone {
+		t.Errorf("opaque overwrite (0,0) = %+v, want space with BorderNone", overwritten)
+	}
+}
+
+func TestPaint_Opacity(t *testing.T) {
+	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+
+	t.Run("Opacity 0 hides element and entire subtree", func(t *testing.T) {
+		parentStyle := &style.Computed{
+			Background: red,
+			Border:     style.SingleBorder().Color(white),
+			Opacity:    0,
+		}
+		childStyle := &style.Computed{
+			Background: white,
+			Foreground: red,
+			Opacity:    1,
+		}
+		frag := makeBoxFrag(
+			layout.Sz(6, 4),
+			parentStyle,
+			layout.FragmentLink{Offset: layout.Pt(1, 1), Fragment: makeTextFrag("ABC", childStyle)},
+		)
+
+		fb := NewFrameBuffer(0, 0, 8, 6)
+		pe := NewPaintEngine()
+		pe.Paint(nil, frag, fb)
+
+		for y := range 6 {
+			for x := range 8 {
+				c := fb.CellAt(x, y)
+				if c.Content != "" || c.Bg != nil || c.Fg != nil || c.BorderStyle != BorderNone {
+					t.Fatalf("Opacity(0) painted cell (%d,%d): %+v", x, y, c)
+				}
+			}
+		}
+	})
+
+	t.Run("Nested Opacity multiplies across Bg, Fg, borders, and scrollbars", func(t *testing.T) {
+		parentStyle := &style.Computed{
+			Background: red,
+			Border:     style.SingleBorder().Color(white),
+			Opacity:    0.5,
+		}
+		childStyle := &style.Computed{
+			Foreground: white,
+			Background: color.Transparent,
+			Opacity:    0.5,
+		}
+		sbStyle := &style.Computed{
+			Foreground: white,
+			OverflowY:  style.OverflowScroll,
+			Scrollbar: style.Scrollbar{
+				Y:          style.Some(true),
+				TrackColor: style.Some[color.Color](white),
+				ThumbColor: style.Some[color.Color](white),
+			},
+			Opacity: 0.5,
+		}
+
+		textFrag := makeTextFrag("X", childStyle)
+		sbChild := makeBoxFrag(layout.Sz(1, 6), &style.Computed{Opacity: 1})
+		sbFrag := &layout.Fragment{
+			Size:          layout.Sz(2, 3),
+			HasScrollbarY: true,
+			Node:          &mockNode{s: sbStyle},
+			Children: []layout.FragmentLink{
+				{Offset: layout.Point{}, Fragment: sbChild},
+			},
+		}
+		root := makeBoxFrag(
+			layout.Sz(6, 4),
+			parentStyle,
+			layout.FragmentLink{Offset: layout.Pt(1, 1), Fragment: textFrag},
+			layout.FragmentLink{Offset: layout.Pt(2, 1), Fragment: sbFrag},
+		)
+
+		fb := NewFrameBuffer(0, 0, 8, 6)
+		pe := NewPaintEngine()
+		pe.Paint(nil, root, fb)
+
+		// Parent box Bg (red @ 0.5 over black) = {128, 0, 0, 255}
+		if got := fb.CellAt(1, 2).Bg; got != (color.RGBA{R: 128, G: 0, B: 0, A: 255}) {
+			t.Errorf("parent Bg = %v, want {128,0,0,255}", got)
+		}
+		// Parent border at (0,0): white @ 0.5 blended with parent Bg {128,0,0} = {191, 128, 128, 255}
+		borderCell := fb.CellAt(0, 0)
+		if borderCell.Content != "┌" {
+			t.Errorf("border corner = %q, want '┌'", borderCell.Content)
+		}
+		if borderCell.Fg != (color.RGBA{R: 191, G: 128, B: 128, A: 255}) {
+			t.Errorf("border Fg = %v, want {191,128,128,255}", borderCell.Fg)
+		}
+		// Child text 'X' at (1,1): alpha = 0.5 * 0.5 = 0.25 -> alpha=64 white over {128,0,0}
+		textCell := fb.CellAt(1, 1)
+		if textCell.Content != "X" {
+			t.Errorf("text cell = %q, want 'X'", textCell.Content)
+		}
+		if textCell.Fg != (color.RGBA{R: 159, G: 64, B: 64, A: 255}) {
+			t.Errorf("nested child Fg = %v, want {159,64,64,255}", textCell.Fg)
+		}
+		// Scrollbar track/thumb at x=3, y=1: alpha = 0.5 * 0.5 = 0.25 -> white@64 over {128,0,0}
+		sbCell := fb.CellAt(3, 1)
+		if sbCell.Fg != (color.RGBA{R: 159, G: 64, B: 64, A: 255}) {
+			t.Errorf("scrollbar Fg = %v, want {159,64,64,255}", sbCell.Fg)
+		}
+	})
+}
+
+func BenchmarkFrameBuffer_ForegroundBlending(b *testing.B) {
+	fb := NewFrameBuffer(0, 0, 1, 1)
+	bg := color.RGBA{R: 10, G: 20, B: 40, A: 255}
+	fg := style.RGBA(255, 255, 255, 128)
+	cell := Cell{Cell: backend.Cell{Content: "A", Width: 1, Fg: fg, Bg: bg}}
+	fb.Set(0, 0, cell)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.Set(0, 0, cell)
+	}
+}
+
+func BenchmarkFrameBuffer_BlendBackdrop(b *testing.B) {
+	fb := NewFrameBuffer(0, 0, 1, 1)
+	fb.Set(0, 0, Cell{Cell: backend.Cell{
+		Content: "A",
+		Width:   1,
+		Fg:      color.RGBA{R: 255, G: 255, B: 255, A: 255},
+		Bg:      color.RGBA{R: 0, G: 0, B: 255, A: 255},
+	}})
+	scrim := style.RGBA(0, 0, 0, 128)
+	fb.BlendBackdrop(0, 0, scrim)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.cells[0].Fg = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+		fb.cells[0].Bg = color.RGBA{R: 0, G: 0, B: 255, A: 255}
+		fb.BlendBackdrop(0, 0, scrim)
+	}
+}
+
+func BenchmarkPaint_Opacity(b *testing.B) {
+	const nChildren = 100
+	rootStyle := &style.Computed{
+		Background: color.RGBA{R: 30, G: 40, B: 50, A: 255},
+		Opacity:    0.5,
+	}
+	frag := buildBenchTree(nChildren, rootStyle)
+	fb := NewFrameBuffer(0, 0, nChildren, 1)
+	pe := &PaintEngine{}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.PaintFragment(nil, frag, layout.Point{}, fb)
+	}
+}
+
+func TestPaint_BorderCustomVerbatim(t *testing.T) {
+	b := style.Border{
+		Edges:  style.EdgeAll(true),
+		Styles: style.EdgeAll(style.BorderCustom),
+		Glyphs: style.BorderGlyphs{
+			H: "~", V: "!", TL: "+", TR: "+", BL: "+", BR: "+",
+		},
+	}
+	boxStyle := &style.Computed{
+		Display: style.DisplayBlock,
+		Border:  b,
+		Opacity: 1,
+	}
+	frag := &layout.Fragment{
+		Size: layout.Sz(5, 3),
+		Node: &mockNode{s: boxStyle},
+	}
+	fb := NewFrameBuffer(0, 0, 5, 3)
+	pe := NewPaintEngine()
+	pe.Paint(nil, frag, fb)
+
+	if got := fb.CellAt(0, 0).Content; got != "+" {
+		t.Errorf("TL = %q, want '+'", got)
+	}
+	if got := fb.CellAt(2, 0).Content; got != "~" {
+		t.Errorf("Top = %q, want '~'", got)
+	}
+	if got := fb.CellAt(4, 0).Content; got != "+" {
+		t.Errorf("TR = %q, want '+'", got)
+	}
+	if got := fb.CellAt(0, 1).Content; got != "!" {
+		t.Errorf("Left = %q, want '!'", got)
+	}
+	if got := fb.CellAt(4, 1).Content; got != "!" {
+		t.Errorf("Right = %q, want '!'", got)
+	}
+}
+
+func TestFrameBuffer_ApplyBackdropFilter(t *testing.T) {
+	fb := NewFrameBuffer(0, 0, 5, 2)
+	bg := color.RGBA{R: 200, G: 100, B: 50, A: 255}
+	fg := color.RGBA{R: 100, G: 200, B: 250, A: 255}
+
+	// Cell with explicit Fg + Bg + Bold + BorderStyle.
+	fb.Set(0, 0, Cell{
+		Cell: backend.Cell{
+			Content: "┌",
+			Width:   1,
+			Fg:      fg,
+			Bg:      bg,
+			Style:   AttrBold,
+		},
+		BorderStyle: BorderSingle,
+	})
+	// Cell with TerminalDefault Fg + visible glyph.
+	fb.Set(1, 0, Cell{
+		Cell: backend.Cell{
+			Content: "A",
+			Width:   1,
+			Fg:      style.TerminalDefault,
+			Bg:      bg,
+		},
+	})
+	// Empty space cell with Transparent Fg and empty Bg (resolves via DefaultBg).
+	fb.Set(2, 0, Cell{
+		Cell: backend.Cell{
+			Content: " ",
+			Width:   1,
+			Fg:      color.Transparent,
+			Bg:      color.Transparent,
+		},
+	})
+	// Cell outside clip rect stays untouched.
+	fb.Set(4, 0, Cell{
+		Cell: backend.Cell{
+			Content: "Z",
+			Width:   1,
+			Fg:      fg,
+			Bg:      bg,
+		},
+	})
+
+	m := blend.Brightness(0.5)
+	clipped := fb.Clip(geom.CellRect{Origin: geom.CellPoint{X: 0, Y: 0}, Size: geom.CellSize{Width: 3, Height: 1}})
+	clipFilter := clipped.(interface{ ApplyBackdropFilter(int, int, blend.Matrix) })
+	for x := range 5 {
+		clipFilter.ApplyBackdropFilter(x, 0, m)
+	}
+
+	c0 := fb.CellAt(0, 0)
+	if c0.Content != "┌" || c0.Width != 1 || c0.Style != AttrBold || c0.BorderStyle != BorderSingle {
+		t.Fatalf("cell (0,0) metadata altered: %+v", c0)
+	}
+	if c0.Bg != (color.RGBA{R: 100, G: 50, B: 25, A: 255}) {
+		t.Errorf("cell (0,0) Bg = %v, want {100,50,25,255}", c0.Bg)
+	}
+	if c0.Fg != (color.RGBA{R: 50, G: 100, B: 125, A: 255}) {
+		t.Errorf("cell (0,0) Fg = %v, want {50,100,125,255}", c0.Fg)
+	}
+
+	// Dark default Fg (255,255,255) * 0.5 = (128,128,128).
+	c1 := fb.CellAt(1, 0)
+	if c1.Content != "A" || c1.Fg != (color.RGBA{R: 128, G: 128, B: 128, A: 255}) {
+		t.Errorf("cell (1,0) = %+v, want Fg={128,128,128,255}", c1)
+	}
+
+	// Space cell keeps Transparent Fg and filtered DefaultBg (0,0,0 -> 0,0,0).
+	c2 := fb.CellAt(2, 0)
+	if c2.Fg != color.Transparent || c2.Bg != (color.RGBA{R: 0, G: 0, B: 0, A: 255}) {
+		t.Errorf("cell (2,0) = %+v, want Fg=Transparent Bg={0,0,0,255}", c2)
+	}
+
+	// Light scheme empty cell DefaultBg (255,255,255) -> invert(1) -> (0,0,0), DefaultFg (0,0,0) -> (255,255,255).
+	fbLight := NewFrameBuffer(0, 0, 2, 1)
+	fbLight.SetColorScheme(style.ColorSchemeLight)
+	fbLight.Set(0, 0, Cell{Cell: backend.Cell{Content: "L", Width: 1, Fg: style.TerminalDefault}})
+	fbLight.ApplyBackdropFilter(0, 0, blend.Invert(1))
+	cl := fbLight.CellAt(0, 0)
+	if cl.Fg != (color.RGBA{R: 255, G: 255, B: 255, A: 255}) || cl.Bg != (color.RGBA{R: 0, G: 0, B: 0, A: 255}) {
+		t.Errorf("light scheme inverted cell = %+v, want Fg=white Bg=black", cl)
+	}
+
+	// Cell outside clip rect (4,0) was untouched.
+	c4 := fb.CellAt(4, 0)
+	if c4.Bg != bg || c4.Fg != fg {
+		t.Errorf("clipped cell (4,0) was modified: %+v", c4)
+	}
+}
+
+func TestPaint_BackdropFilter_AllFiltersAndChained(t *testing.T) {
+	baseBg := color.RGBA{R: 200, G: 100, B: 50, A: 255}
+	baseFg := color.RGBA{R: 80, G: 160, B: 240, A: 255}
+
+	filters := []struct {
+		name string
+		bf   style.BackdropFilter
+	}{
+		{"brightness", style.BackdropBrightness(0.5)},
+		{"contrast", style.BackdropContrast(0.5)},
+		{"grayscale", style.BackdropGrayscale(1)},
+		{"saturate", style.BackdropSaturate(2)},
+		{"invert", style.BackdropInvert(1)},
+		{"sepia", style.BackdropSepia(1)},
+		{"hue-rotate", style.BackdropHueRotate(90)},
+		{"chained", style.BF().Brightness(0.8).Grayscale(0.5).Contrast(1.2)},
+	}
+
+	for _, tc := range filters {
+		t.Run(tc.name, func(t *testing.T) {
+			boxStyle := &style.Computed{
+				Background: baseBg,
+				Border:     style.SingleBorder().Color(baseFg),
+				Opacity:    1,
+			}
+			textStyle := &style.Computed{
+				Foreground: baseFg,
+				Background: color.Transparent,
+				Bold:       true,
+				Opacity:    1,
+			}
+			baseFrag := makeBoxFrag(
+				layout.Sz(6, 3),
+				boxStyle,
+				layout.FragmentLink{Offset: layout.Pt(1, 1), Fragment: makeTextFrag("HI", textStyle)},
+			)
+
+			bfCopy := tc.bf
+			overlayFrag := makeBoxFrag(
+				layout.Sz(4, 2),
+				&style.Computed{
+					Background:     color.Transparent,
+					Opacity:        1,
+					BackdropFilter: &bfCopy,
+				},
+			)
+
+			fb := NewFrameBuffer(0, 0, 8, 4)
+			pe := NewPaintEngine()
+			pe.PaintFragment(nil, baseFrag, layout.Point{}, fb)
+			pe.PaintFragment(nil, overlayFrag, layout.Pt(0, 0), fb)
+			pe.ResolveBorders(nil, fb)
+
+			m := tc.bf.Matrix()
+			wantBg := m.ApplyNRGBA(color.NRGBA{R: baseBg.R, G: baseBg.G, B: baseBg.B, A: 255})
+			wantFg := m.ApplyNRGBA(color.NRGBA{R: baseFg.R, G: baseFg.G, B: baseFg.B, A: 255})
+
+			h := fb.CellAt(1, 1)
+			if h.Content != "H" || h.Style&AttrBold == 0 {
+				t.Fatalf("filtered text (1,1) = %+v, want 'H' Bold", h)
+			}
+			if h.Bg != (color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}) {
+				t.Errorf("filtered text Bg = %v, want %v", h.Bg, wantBg)
+			}
+			if h.Fg != (color.RGBA{R: wantFg.R, G: wantFg.G, B: wantFg.B, A: 255}) {
+				t.Errorf("filtered text Fg = %v, want %v", h.Fg, wantFg)
+			}
+
+			corner := fb.CellAt(0, 0)
+			if corner.Content != "┌" || corner.BorderStyle != BorderSingle {
+				t.Fatalf("filtered corner (0,0) = %+v, want '┌' BorderSingle", corner)
+			}
+
+			// Outside overlay (x=4, y=1) stays unfiltered.
+			outside := fb.CellAt(4, 1)
+			if outside.Bg != baseBg {
+				t.Errorf("unfiltered cell (4,1) Bg = %v, want %v", outside.Bg, baseBg)
+			}
+		})
+	}
+}
+
+func TestPaint_BackdropFilter_WithTranslucentScrimAndClip(t *testing.T) {
+	baseBg := color.RGBA{R: 200, G: 100, B: 50, A: 255}
+	scrim := style.RGBA(0, 0, 0, 128)
+	bf := style.BackdropInvert(1)
+
+	baseFrag := makeBoxFrag(layout.Sz(6, 3), &style.Computed{Background: baseBg, Opacity: 1})
+	// Translucent overlay with BackdropFilter inside an OverflowHidden clip container.
+	overlay := makeBoxFrag(layout.Sz(6, 3), &style.Computed{
+		Background:     scrim,
+		Opacity:        1,
+		BackdropFilter: &bf,
+	})
+	clipParent := makeBoxFrag(
+		layout.Sz(3, 2),
+		&style.Computed{OverflowX: style.OverflowHidden, OverflowY: style.OverflowHidden, Opacity: 1},
+		layout.FragmentLink{Offset: layout.Pt(0, 0), Fragment: overlay},
+	)
+
+	fb := NewFrameBuffer(0, 0, 6, 3)
+	pe := NewPaintEngine()
+	pe.PaintFragment(nil, baseFrag, layout.Point{}, fb)
+	pe.PaintFragment(nil, clipParent, layout.Point{}, fb)
+
+	// Inside clip (1,1): invert(200,100,50) = (55,155,205), then scrim black@128 -> (27, 77, 102).
+	inside := fb.CellAt(1, 1)
+	if inside.Bg != (color.RGBA{R: 27, G: 77, B: 102, A: 255}) {
+		t.Errorf("clipped backdrop+scrim (1,1) Bg = %v, want {27,77,102,255}", inside.Bg)
+	}
+	// Outside clip (4,1): untouched baseBg.
+	outside := fb.CellAt(4, 1)
+	if outside.Bg != baseBg {
+		t.Errorf("outside clip (4,1) Bg = %v, want %v", outside.Bg, baseBg)
+	}
+}
+
+func TestPaint_BackdropFilter_WithOpacity(t *testing.T) {
+	baseBg := color.RGBA{R: 200, G: 100, B: 50, A: 255}
+	bf := style.BackdropInvert(1)
+
+	baseFrag := makeBoxFrag(layout.Sz(4, 2), &style.Computed{Background: baseBg, Opacity: 1})
+	overlay := makeBoxFrag(layout.Sz(4, 2), &style.Computed{
+		Background:     color.Transparent,
+		Opacity:        0.5,
+		BackdropFilter: &bf,
+	})
+
+	fb := NewFrameBuffer(0, 0, 4, 2)
+	pe := NewPaintEngine()
+	pe.PaintFragment(nil, baseFrag, layout.Point{}, fb)
+	pe.PaintFragment(nil, overlay, layout.Point{}, fb)
+
+	// At Opacity 0.5, Invert(1) on (200,100,50) blends 50/50 with identity -> (128,128,128).
+	got := fb.CellAt(1, 1).Bg
+	if got != (color.RGBA{R: 128, G: 128, B: 128, A: 255}) {
+		t.Errorf("Opacity 0.5 Invert(1) Bg = %v, want {128,128,128,255}", got)
+	}
+}
+
+func TestPaint_MixBlendMode_AllModes(t *testing.T) {
+	dst := color.RGBA{R: 120, G: 180, B: 60, A: 255}
+	src := color.RGBA{R: 200, G: 100, B: 240, A: 255}
+	dstNRGBA := color.NRGBA{R: dst.R, G: dst.G, B: dst.B, A: 255}
+	srcNRGBA := color.NRGBA{R: src.R, G: src.G, B: src.B, A: 255}
+
+	modes := []style.MixBlendMode{
+		style.BlendNormal,
+		style.BlendMultiply,
+		style.BlendScreen,
+		style.BlendOverlay,
+		style.BlendDarken,
+		style.BlendLighten,
+		style.BlendColorDodge,
+		style.BlendColorBurn,
+		style.BlendHardLight,
+		style.BlendSoftLight,
+		style.BlendDifference,
+		style.BlendExclusion,
+	}
+
+	for _, mode := range modes {
+		t.Run(mode.String(), func(t *testing.T) {
+			fb := NewFrameBuffer(0, 0, 4, 2)
+			pe := NewPaintEngine()
+
+			backdrop := makeBoxFrag(layout.Sz(4, 2), &style.Computed{Background: dst, Opacity: 1})
+			boxOverlay := makeBoxFrag(layout.Sz(2, 2), &style.Computed{
+				Background:   src,
+				Opacity:      1,
+				MixBlendMode: mode,
+			})
+			textOverlay := makeTextFrag("T", &style.Computed{
+				Foreground:   src,
+				Background:   color.Transparent,
+				Opacity:      1,
+				MixBlendMode: mode,
+			})
+
+			pe.PaintFragment(nil, backdrop, layout.Point{}, fb)
+			pe.PaintFragment(nil, boxOverlay, layout.Pt(0, 0), fb)
+			pe.PaintFragment(nil, textOverlay, layout.Pt(3, 0), fb)
+
+			want := blend.BlendNRGBA(dstNRGBA, srcNRGBA, blend.Mode(mode))
+			wantRGBA := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
+
+			if got := fb.CellAt(0, 0).Bg; got != wantRGBA {
+				t.Errorf("box Bg = %v, want %v", got, wantRGBA)
+			}
+			textCell := fb.CellAt(3, 0)
+			if textCell.Content != "T" || textCell.Fg != wantRGBA || textCell.Bg != dst {
+				t.Errorf("text cell = %+v, want Content='T' Fg=%v Bg=%v", textCell, wantRGBA, dst)
+			}
+		})
+	}
+}
+
+func TestPaint_MixBlendMode_TranslucentScrimAndBorders(t *testing.T) {
+	dst := color.RGBA{R: 120, G: 180, B: 60, A: 255}
+	fgDst := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	scrim := style.RGBA(200, 100, 240, 128)
+	borderColor := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+
+	fb := NewFrameBuffer(0, 0, 6, 3)
+	pe := NewPaintEngine()
+
+	base := makeBoxFrag(
+		layout.Sz(6, 3),
+		&style.Computed{Background: dst, Opacity: 1},
+		layout.FragmentLink{
+			Offset:   layout.Pt(1, 1),
+			Fragment: makeTextFrag("AB", &style.Computed{Foreground: fgDst, Background: color.Transparent, Opacity: 1}),
+		},
+	)
+	overlay := makeBoxFrag(
+		layout.Sz(4, 3),
+		&style.Computed{
+			Background:   scrim,
+			Border:       style.SingleBorder().Color(borderColor),
+			Opacity:      1,
+			MixBlendMode: style.BlendDifference,
+		},
+	)
+
+	pe.PaintFragment(nil, base, layout.Point{}, fb)
+	pe.PaintFragment(nil, overlay, layout.Pt(0, 0), fb)
+	pe.ResolveBorders(nil, fb)
+
+	wantBg := blend.BlendNRGBA(
+		color.NRGBA{R: dst.R, G: dst.G, B: dst.B, A: 255},
+		scrim.(color.NRGBA),
+		blend.Difference,
+	)
+	wantFg := blend.BlendNRGBA(
+		color.NRGBA{R: fgDst.R, G: fgDst.G, B: fgDst.B, A: 255},
+		scrim.(color.NRGBA),
+		blend.Difference,
+	)
+
+	// Text 'A' at (1,1) is preserved and blended with Difference.
+	cellA := fb.CellAt(1, 1)
+	if cellA.Content != "A" {
+		t.Fatalf("cell (1,1) Content = %q, want 'A'", cellA.Content)
+	}
+	if cellA.Bg != (color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}) {
+		t.Errorf("cell (1,1) Bg = %v, want %v", cellA.Bg, wantBg)
+	}
+	if cellA.Fg != (color.RGBA{R: wantFg.R, G: wantFg.G, B: wantFg.B, A: 255}) {
+		t.Errorf("cell (1,1) Fg = %v, want %v", cellA.Fg, wantFg)
+	}
+
+	// Border at (0,0) blends white against wantBg using Difference.
+	corner := fb.CellAt(0, 0)
+	wantBorderFg := blend.BlendNRGBA(wantBg, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, blend.Difference)
+	if corner.Content != "┌" || corner.Fg != (color.RGBA{R: wantBorderFg.R, G: wantBorderFg.G, B: wantBorderFg.B, A: 255}) {
+		t.Errorf("corner (0,0) = %+v, want '┌' Fg=%v", corner, wantBorderFg)
+	}
+}
+
+func BenchmarkFrameBuffer_ApplyBackdropFilter(b *testing.B) {
+	fb := NewFrameBuffer(0, 0, 1, 1)
+	m := blend.Brightness(0.8).Then(blend.Grayscale(0.5)).Then(blend.Contrast(1.1))
+	fg := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	bg := color.RGBA{R: 40, G: 80, B: 160, A: 255}
+	fb.Set(0, 0, Cell{Cell: backend.Cell{Content: "A", Width: 1, Fg: fg, Bg: bg}})
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.cells[0].Fg = fg
+		fb.cells[0].Bg = bg
+		fb.ApplyBackdropFilter(0, 0, m)
+	}
+}
+
+func BenchmarkPaint_BackdropFilter(b *testing.B) {
+	bf := style.BF().Brightness(0.8).Grayscale(0.5)
+	backdrop := makeBoxFrag(layout.Sz(40, 12), &style.Computed{
+		Background: color.RGBA{R: 40, G: 80, B: 160, A: 255},
+		Opacity:    1,
+	})
+	overlay := makeBoxFrag(layout.Sz(40, 12), &style.Computed{
+		Background:     style.RGBA(0, 0, 0, 128),
+		Opacity:        1,
+		BackdropFilter: &bf,
+	})
+	root := makeBoxFrag(
+		layout.Sz(40, 12),
+		&style.Computed{Opacity: 1},
+		layout.FragmentLink{Fragment: backdrop},
+		layout.FragmentLink{Fragment: overlay},
+	)
+	fb := NewFrameBuffer(0, 0, 40, 12)
+	pe := &PaintEngine{}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.PaintFragment(nil, root, layout.Point{}, fb)
+	}
+}
+
+func BenchmarkPaint_MixBlendMode(b *testing.B) {
+	backdrop := makeBoxFrag(layout.Sz(40, 12), &style.Computed{
+		Background: color.RGBA{R: 120, G: 180, B: 60, A: 255},
+		Opacity:    1,
+	})
+	overlay := makeBoxFrag(layout.Sz(40, 12), &style.Computed{
+		Background:   color.RGBA{R: 200, G: 100, B: 240, A: 255},
+		Opacity:      1,
+		MixBlendMode: style.BlendOverlay,
+	})
+	root := makeBoxFrag(
+		layout.Sz(40, 12),
+		&style.Computed{Opacity: 1},
+		layout.FragmentLink{Fragment: backdrop},
+		layout.FragmentLink{Fragment: overlay},
+	)
+	fb := NewFrameBuffer(0, 0, 40, 12)
+	pe := &PaintEngine{}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		fb.BumpVersion()
+		pe.PaintFragment(nil, root, layout.Point{}, fb)
 	}
 }

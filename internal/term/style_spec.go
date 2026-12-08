@@ -21,7 +21,7 @@ func StyleSpec() styler.Spec[style.Style, style.Computed] {
 func NewStyleSpec(opts StyleSpecOptions) styler.Spec[style.Style, style.Computed] {
 	return styler.Spec[style.Style, style.Computed]{
 		Defaults: style.DefaultStyle(),
-		Root:     style.Computed{Display: style.DisplayBlock},
+		Root:     style.DefaultStyle(),
 		Inherit:  inheritStyle,
 		ApplyElementDefaults: func(n dom.Node, c style.Computed, parent *style.Computed) style.Computed {
 			return applyElementDefaults(n, c, parent, opts)

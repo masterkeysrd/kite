@@ -62,6 +62,8 @@ const (
 	BorderDouble BorderStyle = 4
 	// BorderThick draws a heavy-line border.
 	BorderThick BorderStyle = 5
+	// BorderCustom draws caller-supplied glyphs verbatim without junction rewriting.
+	BorderCustom BorderStyle = 6
 )
 
 // Cell represents the content and styling of a single terminal cell.

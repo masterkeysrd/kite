@@ -48,6 +48,7 @@ func (p tuiPresenter) Present(tracer *trace.Tracer, root *render.RenderView, _ b
 		}
 	}
 
+	e.frameBuffer.SetColorScheme(e.colorScheme)
 	e.frameBuffer.Reset()
 	e.frameBuffer.BumpVersion()
 

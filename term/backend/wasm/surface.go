@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // Surface stores a terminal grid or an absolute-coordinate view of one.
@@ -175,7 +176,7 @@ type resolvedColor struct {
 }
 
 func resolveCellColor(c color.Color, fallback colorSlot) resolvedColor {
-	if c == nil {
+	if c == nil || style.IsTerminalDefault(c) {
 		return resolvedColor{slot: fallback}
 	}
 	return resolvedColor{color: c, slot: colorExplicit}

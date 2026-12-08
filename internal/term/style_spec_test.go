@@ -612,6 +612,64 @@ func TestResolver_ExtendedPseudoStatesAndDefaultPseudo(t *testing.T) {
 	}
 }
 
+func TestStyleSpec_OpacityNonInherited(t *testing.T) {
+	r := styler.NewResolver(term.StyleSpec())
+	parentNode := &fakeNode{
+		kind:     dom.KindElement,
+		rawStyle: style.S().Opacity(0.4),
+	}
+	childNode := &fakeNode{
+		kind: dom.KindElement,
+	}
+	parentRO := render.NewBox(parentNode, nil)
+	childRO := render.NewBox(childNode, nil)
+	parentRO.InsertChild(childRO, nil)
+
+	r.ResolveTree(parentRO, nil, false)
+
+	if got := term.ComputedStyle(parentRO).Opacity; got != 0.4 {
+		t.Fatalf("parent Opacity = %v, want 0.4", got)
+	}
+	if got := term.ComputedStyle(childRO).Opacity; got != 1 {
+		t.Fatalf("child Opacity = %v, want 1 (non-inherited)", got)
+	}
+}
+
+func TestStyleSpec_MixBlendModeAndBackdropFilterNonInherited(t *testing.T) {
+	r := styler.NewResolver(term.StyleSpec())
+	bf := style.BackdropBrightness(0.5).Grayscale(0.5)
+	parentNode := &fakeNode{
+		kind: dom.KindElement,
+		rawStyle: style.S().
+			MixBlendMode(style.BlendMultiply).
+			BackdropFilter(bf),
+	}
+	childNode := &fakeNode{
+		kind: dom.KindElement,
+	}
+	parentRO := render.NewBox(parentNode, nil)
+	childRO := render.NewBox(childNode, nil)
+	parentRO.InsertChild(childRO, nil)
+
+	r.ResolveTree(parentRO, nil, false)
+
+	parentCS := term.ComputedStyle(parentRO)
+	if parentCS.MixBlendMode != style.BlendMultiply {
+		t.Fatalf("parent MixBlendMode = %v, want BlendMultiply", parentCS.MixBlendMode)
+	}
+	if parentCS.BackdropFilter == nil || !parentCS.BackdropFilter.Equal(bf) {
+		t.Fatalf("parent BackdropFilter = %+v, want %+v", parentCS.BackdropFilter, bf)
+	}
+
+	childCS := term.ComputedStyle(childRO)
+	if childCS.MixBlendMode != style.BlendNormal {
+		t.Fatalf("child MixBlendMode = %v, want BlendNormal (non-inherited)", childCS.MixBlendMode)
+	}
+	if childCS.BackdropFilter != nil {
+		t.Fatalf("child BackdropFilter = %+v, want nil (non-inherited)", childCS.BackdropFilter)
+	}
+}
+
 func BenchmarkResolveInheritedCursor(b *testing.B) {
 	resolver := styler.NewResolver(term.StyleSpec())
 	parent := &style.Computed{Cursor: style.Cursor{Shape: style.Some(style.CursorUnderline)}}

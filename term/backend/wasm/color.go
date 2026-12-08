@@ -3,6 +3,8 @@ package wasm
 import (
 	"image/color"
 	"strconv"
+
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 const hexDigits = "0123456789abcdef"
@@ -10,6 +12,12 @@ const hexDigits = "0123456789abcdef"
 func sameColor(a, b color.Color) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
+	}
+	if style.IsTerminalDefault(a) != style.IsTerminalDefault(b) {
+		return false
+	}
+	if style.IsTerminalDefault(a) {
+		return true
 	}
 	if ca, ok := a.(color.RGBA); ok {
 		if cb, ok := b.(color.RGBA); ok {
@@ -21,13 +29,28 @@ func sameColor(a, b color.Color) bool {
 			return ca == cb
 		}
 	}
+	if isRGBOrNRGBA(a) && isRGBOrNRGBA(b) {
+		return toNRGBA(a) == toNRGBA(b)
+	}
 
 	ar, ag, ab, aa := a.RGBA()
 	br, bg, bb, ba := b.RGBA()
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
+func isRGBOrNRGBA(c color.Color) bool {
+	switch c.(type) {
+	case color.RGBA, color.NRGBA:
+		return true
+	default:
+		return false
+	}
+}
+
 func toNRGBA(c color.Color) color.NRGBA {
+	if c == nil || style.IsTerminalDefault(c) {
+		return color.NRGBA{}
+	}
 	switch v := c.(type) {
 	case color.NRGBA:
 		return v
@@ -40,9 +63,9 @@ func toNRGBA(c color.Color) color.NRGBA {
 		default:
 			a := uint32(v.A)
 			return color.NRGBA{
-				R: uint8((uint32(v.R) * 255) / a),
-				G: uint8((uint32(v.G) * 255) / a),
-				B: uint8((uint32(v.B) * 255) / a),
+				R: uint8(min(255, (uint32(v.R)*255)/a)),
+				G: uint8(min(255, (uint32(v.G)*255)/a)),
+				B: uint8(min(255, (uint32(v.B)*255)/a)),
 				A: v.A,
 			}
 		}
@@ -78,7 +101,7 @@ func formatNRGBA(straight color.NRGBA) string {
 }
 
 func formatColor(c color.Color, fallback string) string {
-	if c == nil {
+	if c == nil || style.IsTerminalDefault(c) {
 		return fallback
 	}
 

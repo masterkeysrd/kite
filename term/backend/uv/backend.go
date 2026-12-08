@@ -20,6 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	kitelog "github.com/masterkeysrd/kite/core/log"
 	"github.com/masterkeysrd/kite/term/backend"
+	"github.com/masterkeysrd/kite/term/style"
 )
 
 // Compile-time assertion: Backend implements backend.Backend.
@@ -1483,8 +1484,17 @@ func populateUVCell(cell *uv.Cell, c backend.Cell) {
 
 	cell.Style.Attrs = 0
 	cell.Style.Underline = uv.UnderlineNone
-	cell.Style.Fg = c.Fg
-	if c.Bg != nil {
+	if c.Fg != nil && !style.IsTerminalDefault(c.Fg) {
+		_, _, _, a := c.Fg.RGBA()
+		if a > 0 {
+			cell.Style.Fg = c.Fg
+		} else {
+			cell.Style.Fg = nil
+		}
+	} else {
+		cell.Style.Fg = nil
+	}
+	if c.Bg != nil && !style.IsTerminalDefault(c.Bg) {
 		_, _, _, a := c.Bg.RGBA()
 		if a > 0 {
 			cell.Style.Bg = c.Bg

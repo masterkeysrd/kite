@@ -347,6 +347,7 @@ func New(b backend.Backend, opts Options) *Engine {
 	// Probe capabilities from the backend.
 	e.caps = b.Caps()
 	e.colorScheme = e.caps.ColorScheme
+	e.frameBuffer.SetColorScheme(e.colorScheme)
 
 	return e
 }
@@ -802,6 +803,7 @@ func (e *Engine) InsertAbove(node dom.Node) {
 	if frag != nil && frag.Size.Height > 0 && frag.Size.Width > 0 {
 		height := int(frag.Size.Height)
 		fb := paint.NewFrameBuffer(0, 0, int(viewport.Width), height)
+		fb.SetColorScheme(e.colorScheme)
 		var paintCtx paint.Context
 		paintCtx.Tracer = e.Tracer()
 		e.paintEngine.PaintFragment(&paintCtx, frag, layout.Point{}, fb)
@@ -859,6 +861,7 @@ func (e *Engine) Dump(path string) error {
 	}()
 
 	fb := paint.NewFrameBuffer(0, 0, size.Width, size.Height)
+	fb.SetColorScheme(e.colorScheme)
 	root := e.renderView
 	e.paintEngine.PaintFragment(nil, root.Fragment(), e.inlineRootOffset(), fb)
 	for _, overlay := range root.Overlays() {
@@ -1594,6 +1597,12 @@ func (e *Engine) handleColorScheme(ev *event.ColorSchemeEvent) {
 		return
 	}
 	e.colorScheme = ev.Scheme
+	if e.frameBuffer != nil {
+		e.frameBuffer.SetColorScheme(e.colorScheme)
+	}
+	if e.renderView != nil {
+		e.renderView.MarkDirty(render.DirtyPaint)
+	}
 	e.renderView.InvalidateMediaStyles()
 	if e.document != nil {
 		e.dispatcher.Dispatch(ev, []event.EventTarget{e.document})
@@ -1606,6 +1615,7 @@ func (e *Engine) handleResize(ev *event.ResizeEvent) {
 	cells := geom.SizeAs[int](viewport)
 	e.backend.Resize(cells)
 	e.frameBuffer = paint.NewFrameBuffer(0, 0, cells.Width, cells.Height)
+	e.frameBuffer.SetColorScheme(e.colorScheme)
 	e.renderView.SetViewportSize(viewport)
 	if e.document != nil {
 		e.document.DispatchTo(ev)

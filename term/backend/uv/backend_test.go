@@ -108,6 +108,20 @@ func TestPopulateUVCell(t *testing.T) {
 	if uvCell.Style.Underline != uv.UnderlineNone {
 		t.Errorf("Style leaked: expected Underline to be UnderlineNone, but got %v", uvCell.Style.Underline)
 	}
+
+	// 5. TerminalDefault Fg and Bg must map to nil (ANSI default SGR) rather than 0,0,0.
+	c5 := backend.Cell{
+		Content: "E",
+		Fg:      style.TerminalDefault,
+		Bg:      style.TerminalDefault,
+	}
+	populateUVCell(&uvCell, c5)
+	if uvCell.Style.Fg != nil {
+		t.Errorf("Expected TerminalDefault Fg to map to nil, got %#v", uvCell.Style.Fg)
+	}
+	if uvCell.Style.Bg != nil {
+		t.Errorf("Expected TerminalDefault Bg to map to nil, got %#v", uvCell.Style.Bg)
+	}
 }
 
 func TestTranslateProgramStatusSupportEvent(t *testing.T) {
