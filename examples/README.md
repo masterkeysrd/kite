@@ -36,6 +36,7 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Theme](gfx/theme/) | `go run ./examples/gfx/theme` | `gfx.UseColorScheme`, following the OS light or dark mode with a manual override |
 | [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
+| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, and `Classic`/`Overlay` scrollbars |
 | [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, auto-height tray panel and `--tray-only` accessory mode |
 
 ### GFX platform services
