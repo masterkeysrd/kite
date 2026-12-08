@@ -22,11 +22,6 @@ import (
 
 const atlasPageSize = 2048
 
-type glyph struct {
-	region gpu.AtlasRegion
-	bitmap text.GlyphBitmap
-}
-
 type clippedLeaf struct {
 	line        *text.ShapedLine
 	origin      geom.Point
@@ -45,7 +40,6 @@ type Painter struct {
 	Scene                *gpu.Scene
 	Atlas                *gpu.Atlas
 	Fonts                *text.FontRegistry
-	glyphs               map[gpu.AtlasKey]glyph
 	batch                []gpu.GlyphInstance
 	shaper               *text.Shaper
 	maskText             bool
@@ -83,14 +77,19 @@ type Painter struct {
 	transformSubtree map[render.Object]struct{}
 }
 
-func New(fonts *text.FontRegistry) *Painter {
+func New(fonts *text.FontRegistry, atlas ...*gpu.Atlas) *Painter {
+	var sharedAtlas *gpu.Atlas
+	if len(atlas) > 0 && atlas[0] != nil {
+		sharedAtlas = atlas[0]
+	} else {
+		sharedAtlas = gpu.NewAtlas(atlasPageSize)
+	}
 	return &Painter{
 		clipped:     make(map[clippedLeaf]struct{}),
 		nextClipped: make(map[clippedLeaf]struct{}),
 		Scene:       gpu.NewScene(),
-		Atlas:       gpu.NewAtlas(atlasPageSize),
+		Atlas:       sharedAtlas,
 		Fonts:       fonts,
-		glyphs:      make(map[gpu.AtlasKey]glyph),
 	}
 }
 
@@ -1032,49 +1031,46 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 			uint32(g.GlyphID),
 			math.Float32bits(ppem)&^3|phase,
 		)
-		cached, ok := p.glyphs[key]
+		region, bearing, ok := p.Atlas.LookupGlyph(key)
 		if !ok {
 			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
-			if visible && bmp.Width > 0 && bmp.Height > 0 {
-				format := gpu.FormatR8
-				if bmp.IsColor {
-					format = gpu.FormatRGBA8
-				}
-				region, err := p.Atlas.Insert(
-					key,
-					format,
-					bmp.Width,
-					bmp.Height,
-					bmp.Pixels,
-				)
-				if err != nil {
-					complete = false
-					continue
-				}
-				bmp.Pixels = nil
-				cached = glyph{region, bmp}
+			bearing = geom.Point{X: bmp.BearingX, Y: bmp.BearingY}
+			format := gpu.FormatR8
+			if bmp.IsColor {
+				format = gpu.FormatRGBA8
 			}
-			p.glyphs[key] = cached
+			w, h := 0, 0
+			var pixels []byte
+			if visible && bmp.Width > 0 && bmp.Height > 0 {
+				w, h = bmp.Width, bmp.Height
+				pixels = bmp.Pixels
+			}
+			var err error
+			region, err = p.Atlas.InsertGlyph(key, format, w, h, bearing, pixels)
+			if err != nil {
+				complete = false
+				continue
+			}
 		}
 
-		b := cached.bitmap
-		if b.Width == 0 {
+		if region.Width == 0 || region.Height == 0 {
 			continue
 		}
+		isColor := region.Format == gpu.FormatRGBA8
 		glyphColor := color(c.Color, alpha)
-		if b.IsColor {
+		if isColor {
 			glyphColor = gpu.RGBA8(255, 255, 255, uint8(math.Round(float64(min(max(alpha, 0), 1))*255)))
 		}
 		p.batch = append(p.batch, gpu.GlyphInstance{
 			Bounds: rect(
-				(baseX+b.BearingX)/scale,
-				(baseY-b.BearingY)/scale,
-				float32(b.Width)/scale,
-				float32(b.Height)/scale,
+				(baseX+bearing.X)/scale,
+				(baseY-bearing.Y)/scale,
+				float32(region.Width)/scale,
+				float32(region.Height)/scale,
 			),
-			Region:  cached.region,
+			Region:  region,
 			Color:   glyphColor,
-			IsColor: b.IsColor,
+			IsColor: isColor,
 		})
 	}
 	for _, g := range p.batch {

@@ -15,7 +15,10 @@ type countingGPUDriver struct {
 	renders int
 }
 
-var _ gpu.Driver = (*countingGPUDriver)(nil)
+var (
+	_ gpu.Driver  = (*countingGPUDriver)(nil)
+	_ gpu.Surface = (*countingGPUDriver)(nil)
+)
 
 func (d *countingGPUDriver) Resize(int, int, float32) error      { return nil }
 func (d *countingGPUDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
@@ -35,7 +38,7 @@ func (r *recordingFrameSync) EndFrame(presented bool) {
 func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	drv := &countingGPUDriver{}
 
-	eng := engine.New(drv, engine.Options{
+	eng := engine.New(drv, drv, engine.Options{
 		Width:       200,
 		Height:      120,
 		ScaleFactor: 1,

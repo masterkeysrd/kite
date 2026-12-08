@@ -144,14 +144,54 @@ func TestCOMVTableSlots(t *testing.T) {
 	}
 }
 
+func TestSwapChainBufferCountAndSyncInterval(t *testing.T) {
+	if swapChainBufferCount != 3 {
+		t.Fatalf("swapChainBufferCount = %d, want 3", swapChainBufferCount)
+	}
+
+	var nilSurface *Surface
+	nilSurface.SetSyncInterval(0)
+
+	s := &Surface{syncInterval: 1}
+	if s.syncInterval != 1 {
+		t.Fatalf("default syncInterval = %d, want 1", s.syncInterval)
+	}
+	s.SetSyncInterval(0)
+	if s.syncInterval != 0 {
+		t.Errorf("after SetSyncInterval(0) = %d, want 0", s.syncInterval)
+	}
+	s.SetSyncInterval(2)
+	if s.syncInterval != 2 {
+		t.Errorf("after SetSyncInterval(2) = %d, want 2", s.syncInterval)
+	}
+	s.SetSyncInterval(99)
+	if s.syncInterval != 4 {
+		t.Errorf("after SetSyncInterval(99) = %d, want 4", s.syncInterval)
+	}
+	s.closed = true
+	s.SetSyncInterval(0)
+	if s.syncInterval != 4 {
+		t.Errorf("closed surface SetSyncInterval mutated syncInterval to %d", s.syncInterval)
+	}
+}
+
 func TestOffscreenScene(t *testing.T) {
 	const width, height = 128, 128
-	d, err := NewOffscreenDriver(width, height, 2)
+	d, err := NewDriver()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	surf, err := d.NewOffscreenSurface(width, height, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := surf.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -195,11 +235,11 @@ func TestOffscreenScene(t *testing.T) {
 	s.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
 	s.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
 
-	if err := d.Render(s); err != nil {
+	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
-	if err := d.ReadRGBA(pixels); err != nil {
+	if err := surf.ReadRGBA(pixels); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []struct {
@@ -228,8 +268,8 @@ func TestOffscreenScene(t *testing.T) {
 	}
 }
 
-func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
-	d, err := NewOffscreenDriver(32, 32, 1)
+func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
+	d, err := NewDriver()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,9 +279,101 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 		}
 	})
 
+	if _, err := d.NewHWNDSurface(0, false); err == nil {
+		t.Fatal("NewHWNDSurface(0) succeeded, want error")
+	}
+
+	atlas := gpu.NewAtlas(16)
+	image, err := atlas.Insert(gpu.ImageAtlasKey(7), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{180, 90, 45, 255}, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UploadAtlas(atlas.DrainUploads()); err != nil {
+		t.Fatal(err)
+	}
+
+	const w1, h1 = 64, 64
+	surf1, err := d.NewOffscreenSurface(w1, h1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const w2, h2 = 96, 48
+	surf2, err := d.NewOffscreenSurface(w2, h2, 1)
+	if err != nil {
+		_ = surf1.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = surf2.Close() })
+
+	white := gpu.RGBA8(255, 255, 255, 255)
+	s1 := gpu.NewScene()
+	s1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
+	s1.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
+	s1.DrawImage(gpu.ImageQuad{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white, Opacity: 1})
+	if err := surf1.Render(s1); err != nil {
+		_ = surf1.Close()
+		t.Fatal(err)
+	}
+	px1 := make([]byte, w1*h1*4)
+	if err := surf1.ReadRGBA(px1); err != nil {
+		_ = surf1.Close()
+		t.Fatal(err)
+	}
+	off1 := (18*w1 + 18) * 4
+	if got := [4]byte(px1[off1 : off1+4]); got != [4]byte{180, 90, 45, 255} {
+		_ = surf1.Close()
+		t.Fatalf("surface 1 image pixel = %v, want [180 90 45 255]", got)
+	}
+
+	// Closing Surface 1 must leave shared Driver resources (device, ctx, shaders, atlas) intact for Surface 2.
+	if err := surf1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s2 := gpu.NewScene()
+	s2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
+	s2.SetClearColor(gpu.RGBA8(40, 50, 60, 255))
+	s2.DrawImage(gpu.ImageQuad{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white, Opacity: 1})
+	if err := surf2.Render(s2); err != nil {
+		t.Fatal(err)
+	}
+	px2 := make([]byte, w2*h2*4)
+	if err := surf2.ReadRGBA(px2); err != nil {
+		t.Fatal(err)
+	}
+	clearOff2 := (2*w2 + 2) * 4
+	if got := [4]byte(px2[clearOff2 : clearOff2+4]); got != [4]byte{40, 50, 60, 255} {
+		t.Errorf("surface 2 clear pixel = %v, want [40 50 60 255]", got)
+	}
+	off2 := (22*w2 + 40) * 4
+	if got := [4]byte(px2[off2 : off2+4]); got != [4]byte{180, 90, 45, 255} {
+		t.Errorf("surface 2 image pixel = %v, want [180 90 45 255]", got)
+	}
+}
+
+func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
+	d, err := NewDriver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	surf, err := d.NewOffscreenSurface(32, 32, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := surf.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
 	// Resize to an odd width so staging RowPitch exceeds width*4.
 	const width, height = 53, 37
-	if err := d.Resize(width, height, 1); err != nil {
+	if err := surf.Resize(width, height, 1); err != nil {
 		t.Fatal(err)
 	}
 	s := gpu.NewScene()
@@ -251,16 +383,16 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 		Bounds:     bounds(10, 8, 20, 14),
 		Background: gpu.RGBA8(200, 100, 50, 255),
 	})
-	if err := d.Render(s); err != nil {
+	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := d.ReadRGBA(make([]byte, width*height*4-1)); !errors.Is(err, errShortReadback) {
+	if err := surf.ReadRGBA(make([]byte, width*height*4-1)); !errors.Is(err, errShortReadback) {
 		t.Fatalf("short ReadRGBA err = %v, want %v", err, errShortReadback)
 	}
 
 	pixels := make([]byte, width*height*4)
-	if err := d.ReadRGBA(pixels); err != nil {
+	if err := surf.ReadRGBA(pixels); err != nil {
 		t.Fatal(err)
 	}
 	checkPixel := func(name string, x, y int, want [4]byte) {
@@ -274,20 +406,29 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 	checkPixel("bottom-right clear", width-1, height-1, [4]byte{10, 20, 30, 255})
 	checkPixel("quad center", 20, 15, [4]byte{200, 100, 50, 255})
 
-	// Close must be idempotent and subsequent operations must return errClosed.
-	if err := d.Close(); err != nil {
+	// Close must be idempotent and subsequent operations must return errSurfaceClosed / errClosed.
+	if err := surf.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if err := surf.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := surf.Render(s); !errors.Is(err, errSurfaceClosed) {
+		t.Errorf("Render after Surface.Close = %v, want %v", err, errSurfaceClosed)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Render(s); !errors.Is(err, errClosed) {
-		t.Errorf("Render after Close = %v, want %v", err, errClosed)
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.NewOffscreenSurface(16, 16, 1); !errors.Is(err, errClosed) {
+		t.Errorf("NewOffscreenSurface after Driver.Close = %v, want %v", err, errClosed)
 	}
 }
 
 func TestUploadAtlasValidation(t *testing.T) {
-	d, err := NewOffscreenDriver(32, 32, 1)
+	d, err := NewDriver()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,12 +451,21 @@ func TestUploadAtlasValidation(t *testing.T) {
 }
 
 func BenchmarkOffscreenRender(b *testing.B) {
-	driver, err := NewOffscreenDriver(200, 160, 2)
+	driver, err := NewDriver()
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() {
 		if err := driver.Close(); err != nil {
+			b.Error(err)
+		}
+	})
+	surf, err := driver.NewOffscreenSurface(200, 160, 2)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() {
+		if err := surf.Close(); err != nil {
 			b.Error(err)
 		}
 	})
@@ -329,13 +479,13 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	scene := mixedScene()
-	if err := driver.Render(scene); err != nil {
+	if err := surf.Render(scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := driver.Render(scene); err != nil {
+		if err := surf.Render(scene); err != nil {
 			b.Fatal(err)
 		}
 	}

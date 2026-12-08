@@ -16,10 +16,10 @@ import (
 // X11 or Wayland itself.
 const surfaceExtensionName = "VK_KHR_surface"
 
-// Surface describes a window-system presentation surface. An outer port can supply either
+// SurfaceDesc describes a window-system presentation surface. An outer port can supply either
 // an already-created Handle or a Create callback that builds VkSurfaceKHR once the driver
 // has created VkInstance.
-type Surface struct {
+type SurfaceDesc struct {
 	// Handle is the VkSurfaceKHR created by the port, or 0 when Create builds it after
 	// vkCreateInstance.
 	Handle uintptr
@@ -35,7 +35,7 @@ type Surface struct {
 }
 
 // Extensions returns the instance extensions a driver presenting to this surface needs.
-func (s Surface) Extensions() []string {
+func (s SurfaceDesc) Extensions() []string {
 	names := []string{surfaceExtensionName}
 	if s.InstanceExtension != "" && s.InstanceExtension != surfaceExtensionName {
 		names = append(names, s.InstanceExtension)
@@ -59,8 +59,8 @@ type swapchain struct {
 	compositeAlpha uint32
 	width          uint32
 	height         uint32
-	renderPass uintptr
-	images     []swapchainImage
+	renderPass     uintptr
+	images         []swapchainImage
 	// acquired is signalled by acquireNextImage; the render submission waits on it.
 	acquired uintptr
 	// rendered is signalled by the render submission; present waits on it.
@@ -81,7 +81,7 @@ const (
 
 // newSwapchain creates a swapchain for a surface at a pixel extent. The caller must have
 // enabled VK_KHR_swapchain on the logical device.
-func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldSwapchain uintptr) (*swapchain, error) {
+func newSwapchain(a *api, d *device, surface SurfaceDesc, width, height uint32, oldSwapchain uintptr) (*swapchain, error) {
 	if a.createSwapchainKHRProc == 0 || a.acquireNextImageKHRProc == 0 || a.queuePresentKHRProc == 0 {
 		return nil, errors.New("vulkan: swapchain entry points unavailable (VK_KHR_swapchain not enabled)")
 	}
@@ -105,10 +105,7 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldS
 		return nil, err
 	}
 
-	imageCount := maxUint32(capabilities.MinImageCount, 2)
-	if capabilities.MaxImageCount > 0 && imageCount > capabilities.MaxImageCount {
-		imageCount = capabilities.MaxImageCount
-	}
+	imageCount := preferredSwapchainImageCount(capabilities.MinImageCount, capabilities.MaxImageCount)
 	preTransform := capabilities.CurrentTransform
 	if capabilities.SupportedTransforms&surfaceTransformIdentityBitKhr != 0 {
 		preTransform = surfaceTransformIdentityBitKhr
@@ -256,15 +253,11 @@ func (s *swapchain) present(a *api, d *device) (swapchainState, error) {
 	}
 }
 
-// destroy releases the swapchain and everything derived from it. The swapchain owns its
-// images, so only the views and framebuffers are destroyed here.
+// destroy releases the swapchain and everything derived from it. Framebuffers and image
+// views reference swapchain-owned images, so they must be destroyed before vkDestroySwapchainKHR.
 func (s *swapchain) destroy(a *api, d *device) {
 	if s == nil || a == nil || d == nil || d.logical == 0 {
 		return
-	}
-	if s.handle != 0 && a.destroySwapchainKHRProc != 0 {
-		a.destroySwapchainKHR(d.logical, s.handle, 0)
-		s.handle = 0
 	}
 	for _, image := range s.images {
 		if image.framebuffer != 0 {
@@ -275,6 +268,10 @@ func (s *swapchain) destroy(a *api, d *device) {
 		}
 	}
 	s.images = nil
+	if s.handle != 0 && a.destroySwapchainKHRProc != 0 {
+		a.destroySwapchainKHR(d.logical, s.handle, 0)
+		s.handle = 0
+	}
 	for _, name := range []*uintptr{&s.acquired, &s.rendered} {
 		if *name != 0 {
 			a.destroySemaphore(d.logical, *name, 0)
@@ -287,6 +284,21 @@ func (s *swapchain) destroy(a *api, d *device) {
 	}
 	s.hasCurrent = false
 	s.current = 0
+}
+
+// preferredSwapchainImageCount requests at least MinImageCount+1 images (minimum 3) so
+// presentation stays non-blocking, clamped to MaxImageCount when bounded and never below
+// MinImageCount.
+func preferredSwapchainImageCount(minImages, maxImages uint32) uint32 {
+	count := max(minImages+1, minImages)
+	count = max(count, 3)
+	if maxImages > 0 && count > maxImages {
+		count = maxImages
+	}
+	if count < minImages {
+		count = minImages
+	}
+	return count
 }
 
 // pickSurfaceFormat prefers an unorm RGBA/BGRA format over a signed or floating-point one,
@@ -399,9 +411,9 @@ func clampToCapabilities(extent *extent2D, capabilities surfaceCapabilitiesKHR) 
 	if capabilities.MaxImageExtent.Width == 0 || capabilities.MaxImageExtent.Height == 0 {
 		return errors.New("vulkan: surface reports a zero maximum extent")
 	}
-	extent.Width = minUint32(maxUint32(extent.Width, capabilities.MinImageExtent.Width),
+	extent.Width = min(max(extent.Width, capabilities.MinImageExtent.Width),
 		capabilities.MaxImageExtent.Width)
-	extent.Height = minUint32(maxUint32(extent.Height, capabilities.MinImageExtent.Height),
+	extent.Height = min(max(extent.Height, capabilities.MinImageExtent.Height),
 		capabilities.MaxImageExtent.Height)
 	if extent.Width == 0 || extent.Height == 0 {
 		return errors.New("vulkan: surface extent collapsed to zero")
@@ -429,18 +441,4 @@ func pickPresentMode(a *api, d *device, surface uintptr) uint32 {
 		}
 	}
 	return presentModeFifoKhr
-}
-
-func maxUint32(a, b uint32) uint32 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func minUint32(a, b uint32) uint32 {
-	if a < b {
-		return a
-	}
-	return b
 }

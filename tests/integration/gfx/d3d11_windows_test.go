@@ -15,11 +15,16 @@ import (
 )
 
 func TestD3D11GfxCard(t *testing.T) {
-	driver, err := d3d11.NewOffscreenDriver(360, 240, 2)
+	driver, err := d3d11.NewDriver()
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, 180, 120), gfx.WithScaleFactor(2))
+	surface, err := driver.NewOffscreenSurface(360, 240, 2)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, surface, 180, 120), gfx.WithScaleFactor(2))
 	t.Cleanup(eng.Close)
 	card := style.S().
 		Width(style.Px(174)).
@@ -67,7 +72,7 @@ func TestD3D11GfxCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		pixels := image.NewRGBA(image.Rect(0, 0, 360, 240))
-		if err := driver.ReadRGBA(pixels.Pix); err != nil {
+		if err := surface.ReadRGBA(pixels.Pix); err != nil {
 			t.Fatal(err)
 		}
 		return pixels

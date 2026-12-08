@@ -35,6 +35,7 @@ type Recorder struct {
 }
 
 var _ gpu.Driver = (*Recorder)(nil)
+var _ gpu.Surface = (*Recorder)(nil)
 
 func (r *Recorder) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	r.resizes = append(r.resizes, ResizeCall{widthPx, heightPx, scaleFactor})

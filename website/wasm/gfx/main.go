@@ -43,7 +43,7 @@ func run(name, output string) error {
 		host = gfx.Window(gfx.WithTitle(spec.Name), gfx.WithSize(spec.Width, spec.Height))
 	} else {
 		recorder = new(gfxtest.Recorder)
-		host = gfx.Custom(recorder, spec.Width, spec.Height)
+		host = gfx.Custom(recorder, recorder, spec.Width, spec.Height)
 		opts = append(opts, gfx.WithScaleFactor(svgScale))
 	}
 	if spec.Fonts != nil {

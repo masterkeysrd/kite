@@ -104,6 +104,7 @@ type effectTarget struct {
 }
 
 var _ gpu.Driver = (*Driver)(nil)
+var _ gpu.Surface = (*Driver)(nil)
 
 var errClosed = errors.New("webgl: driver closed")
 

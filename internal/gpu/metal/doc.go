@@ -10,4 +10,5 @@ var (
 	ErrUnsupported              = errors.New("metal: unsupported platform")
 	ErrNoMetalDevice            = errors.New("metal: no Metal device available")
 	_                gpu.Driver = (*Driver)(nil)
+	_                gpu.Surface = (*Surface)(nil)
 )

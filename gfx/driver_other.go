@@ -4,6 +4,6 @@ package gfx
 
 import "github.com/masterkeysrd/kite/internal/gfx/platform"
 
-func newWindowDriver(platform.Window) (Driver, error) {
+func newDriver(platform.Window, bool) (surfaceDriver, error) {
 	return nil, ErrUnsupportedPlatform
 }

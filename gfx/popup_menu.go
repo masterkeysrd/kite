@@ -59,7 +59,7 @@ func lookupFloatingDropdown(doc dom.Document) (floatingDropdownEntry, bool) {
 type popupLevel struct {
 	depth        int
 	win          platform.Window
-	drv          Driver
+	surf         Surface
 	eng          *Engine
 	root         *kitex.Root
 	rootParent   platform.Window
@@ -327,11 +327,12 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		Height:      120,
 		ScaleFactor: 1,
 		Fonts:       h.app.sharedFonts(),
+		Atlas:       h.app.sharedAtlas(),
 		ColorScheme: parentEng.ColorScheme(),
 		Hidden:      true,
 		AutoHeight:  true,
 	}
-	eng := engine.New(nil, opts)
+	eng := engine.New(nil, nil, opts)
 	winOpts := platform.WindowOptions{
 		Title:       "Kite Menu",
 		Width:       220,
@@ -390,13 +391,13 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		eng.Close()
 		return nil, err
 	}
-	drv, err := h.app.createDriver(win)
+	drv, surf, err := h.app.openSurface(win)
 	if err != nil {
 		win.Close()
 		eng.Close()
 		return nil, err
 	}
-	eng.Bind(borrowedDriver{drv})
+	eng.Bind(drv, surf)
 	w, ht, scale := win.Size()
 	eng.SetColorScheme(win.ColorScheme())
 	eng.Resize(w, ht, scale)
@@ -416,7 +417,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 	})
 
 	lvl.win = win
-	lvl.drv = drv
+	lvl.surf = surf
 	lvl.root = CreateRoot(eng)
 
 	h.mu.Lock()
@@ -424,7 +425,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		h.mu.Unlock()
 		eng.SetWaker(nil)
 		eng.Close()
-		_ = drv.Close()
+		_ = surf.Close()
 		win.Close()
 		return nil, errors.New("gfx: popup host closed")
 	}
@@ -494,11 +495,12 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 		Height:      120,
 		ScaleFactor: 1,
 		Fonts:       h.app.sharedFonts(),
+		Atlas:       h.app.sharedAtlas(),
 		ColorScheme: parentEng.ColorScheme(),
 		Hidden:      true,
 		AutoHeight:  true,
 	}
-	eng := engine.New(nil, opts)
+	eng := engine.New(nil, nil, opts)
 	winOpts := platform.WindowOptions{
 		Title:       "Kite Menu",
 		Width:       220,
@@ -560,13 +562,13 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 		eng.Close()
 		return nil, err
 	}
-	drv, err := h.app.createDriver(win)
+	drv, surf, err := h.app.openSurface(win)
 	if err != nil {
 		win.Close()
 		eng.Close()
 		return nil, err
 	}
-	eng.Bind(borrowedDriver{drv})
+	eng.Bind(drv, surf)
 	w, ht, scale := win.Size()
 	eng.SetColorScheme(win.ColorScheme())
 	eng.Resize(w, ht, scale)
@@ -586,7 +588,7 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 	})
 
 	lvl.win = win
-	lvl.drv = drv
+	lvl.surf = surf
 	lvl.root = CreateRoot(eng)
 
 	h.mu.Lock()
@@ -892,10 +894,10 @@ func (h *popupMenuHost) cleanup() {
 		lvl.eng.Close()
 	}
 	for _, lvl := range all {
-		if lvl.drv == nil {
+		if lvl.surf == nil {
 			continue
 		}
-		_ = lvl.drv.Close()
+		_ = lvl.surf.Close()
 	}
 	for _, lvl := range all {
 		if lvl.win == nil {

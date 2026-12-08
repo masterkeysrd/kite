@@ -36,6 +36,7 @@ const (
 type Recorder struct{ gputest.Recorder }
 
 var _ gfx.Driver = (*Recorder)(nil)
+var _ gfx.Surface = (*Recorder)(nil)
 
 // LastScene returns the most recently recorded frame, or a zero snapshot if none was recorded.
 func (r *Recorder) LastScene() SceneSnapshot {

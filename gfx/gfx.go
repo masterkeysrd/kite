@@ -19,8 +19,12 @@ type Engine = engine.Engine
 // Options holds the engine settings that [New] passes to each [Option].
 type Options = engine.Options
 
-// Driver receives texture atlas updates and renders scenes to a GFX target.
+// Driver owns the GPU device, compiled shaders/pipelines, and GPU atlas textures.
 type Driver = gpu.Driver
+
+// Surface is a lightweight per-window or offscreen presentation target attached
+// to a [Driver].
+type Surface = gpu.Surface
 
 // Scene holds the ordered drawing commands and rendering data for a frame.
 type Scene = gpu.Scene
@@ -180,7 +184,7 @@ func New(host Host, opts ...Option) *Engine {
 			opt(&o)
 		}
 	}
-	return engine.New(host.driver(), o)
+	return engine.New(host.driver(), host.surface(), o)
 }
 
 // WithScaleFactor sets the number of device pixels per logical pixel for

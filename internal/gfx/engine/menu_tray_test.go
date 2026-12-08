@@ -25,6 +25,7 @@ type recordingDriver struct {
 }
 
 var _ gpu.Driver = (*recordingDriver)(nil)
+var _ gpu.Surface = (*recordingDriver)(nil)
 
 func (d *recordingDriver) Resize(int, int, float32) error      { d.resizes.Add(1); return nil }
 func (d *recordingDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
@@ -35,7 +36,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 	m := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
 	tr := tray.NewMemoryTray()
 
-	eng := engine.New(nil, engine.Options{
+	eng := engine.New(nil, nil, engine.Options{
 		Width:   300,
 		Height:  200,
 		MenuBar: m,
@@ -55,7 +56,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 		t.Fatalf("unexpected MenuBar: %+v", gotMenu)
 	}
 
-	eng2 := engine.New(nil, engine.Options{Width: 100, Height: 100})
+	eng2 := engine.New(nil, nil, engine.Options{Width: 100, Height: 100})
 	defer eng2.Close()
 	if !eng2.Visible() {
 		t.Fatal("expected Visible() = true by default")
@@ -63,7 +64,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 }
 
 func TestMenuBarCloneAndHandler(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var notified menu.Menu
@@ -88,7 +89,7 @@ func TestMenuBarCloneAndHandler(t *testing.T) {
 }
 
 func TestContextMenuNativeAndFallback(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var fallbackCalls int
@@ -147,7 +148,7 @@ func TestContextMenuNativeAndFallback(t *testing.T) {
 }
 
 func TestWindowMenuHandler(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	if eng.ShowWindowMenu(10, 20) {
@@ -169,7 +170,7 @@ func TestWindowMenuHandler(t *testing.T) {
 }
 
 func TestTriggerMenuContextFirstAndMenuBar(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var barHits, ctxHits, disabledHits int
@@ -212,7 +213,7 @@ func TestTriggerMenuContextFirstAndMenuBar(t *testing.T) {
 }
 
 func TestShortcutDispatchInHandleInput(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var saveCount, disabledCount int
@@ -256,7 +257,7 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 
 func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 	drv := &recordingDriver{}
-	eng := engine.New(drv, engine.Options{
+	eng := engine.New(drv, drv, engine.Options{
 		Width:  200,
 		Height: 100,
 		Hidden: true,
@@ -311,7 +312,7 @@ func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 }
 
 func TestMeasureContentHeight(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 300, Height: 200})
+	eng := engine.New(nil, nil, engine.Options{Width: 300, Height: 200})
 	defer eng.Close()
 
 	if h := engine.MeasureContentHeight(eng, 300); h != 0 {
@@ -346,7 +347,7 @@ func TestMeasureContentHeight(t *testing.T) {
 }
 
 func TestMeasureContentSize(t *testing.T) {
-	eng := engine.New(nil, engine.Options{Width: 220, Height: 120, AutoHeight: true})
+	eng := engine.New(nil, nil, engine.Options{Width: 220, Height: 120, AutoHeight: true})
 	defer eng.Close()
 
 	doc := eng.Document()
@@ -373,7 +374,7 @@ func TestMeasureContentSize(t *testing.T) {
 }
 
 func BenchmarkMenuBarShortcutLookup(b *testing.B) {
-	eng := engine.New(nil, engine.Options{Width: 300, Height: 200})
+	eng := engine.New(nil, nil, engine.Options{Width: 300, Height: 200})
 	defer eng.Close()
 
 	var hits int

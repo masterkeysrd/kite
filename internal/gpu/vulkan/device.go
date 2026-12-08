@@ -327,8 +327,8 @@ func (d *device) queueFamilyOf(a *api, physical uintptr, surface uintptr) (uint3
 }
 
 // logicalExtensions lists the device extensions to enable. VK_KHR_swapchain is requested
-// only when a surface is in play.
-func (d *device) createLogical(a *api, surface uintptr) error {
+// only when the driver is created for swapchain presentation.
+func (d *device) createLogical(a *api, enableSwapchain bool) error {
 	priorities := []float32{1}
 	queueInfo := deviceQueueCreateInfo{
 		SType:            structureTypeDeviceQueueCreateInfo,
@@ -338,7 +338,7 @@ func (d *device) createLogical(a *api, surface uintptr) error {
 	}
 	var extensionPointers []uintptr
 	var extensionBuffers [][]byte
-	if surface != 0 {
+	if enableSwapchain {
 		extensionPointers, extensionBuffers = cStrings([]string{swapchainExtensionName})
 	}
 	info := deviceCreateInfo{

@@ -13,7 +13,10 @@ import (
 
 type benchmarkDriver struct{ glyphs int }
 
-var _ gfx.Driver = (*benchmarkDriver)(nil)
+var (
+	_ gfx.Driver  = (*benchmarkDriver)(nil)
+	_ gfx.Surface = (*benchmarkDriver)(nil)
+)
 
 func (*benchmarkDriver) Resize(int, int, float32) error      { return nil }
 func (*benchmarkDriver) UploadAtlas([]gfx.AtlasUpload) error { return nil }
@@ -52,7 +55,7 @@ func mountDashboard(tb testing.TB, d data.Dashboard) (*gfx.Engine, []dom.TextNod
 }
 
 func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*gfx.Engine, []dom.TextNode) {
-	eng := gfx.New(gfx.Custom(driver, dashboardWidth, dashboardHeight))
+	eng := gfx.New(gfx.Custom(driver, driver, dashboardWidth, dashboardHeight))
 	tb.Cleanup(eng.Close)
 
 	full := style.Pct(100)

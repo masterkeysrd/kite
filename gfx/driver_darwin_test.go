@@ -22,7 +22,7 @@ type layerWindow struct {
 
 func (w layerWindow) SurfaceHandle() uintptr { return w.surface }
 
-func TestNewWindowDriverSelection(t *testing.T) {
+func TestNewDriverSelection(t *testing.T) {
 	defer foundation.LockThreadWithPool()()
 	layer := mtl.NewLayer()
 	if layer.IsNil() {
@@ -33,60 +33,78 @@ func TestNewWindowDriverSelection(t *testing.T) {
 
 	t.Run("default selects metal", func(t *testing.T) {
 		t.Setenv(driverEnvVar, "")
-		drv, err := newWindowDriver(win)
+		drv, err := newDriver(win, false)
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
 		if err != nil {
-			t.Fatalf("newWindowDriver: %v", err)
+			t.Fatalf("newDriver: %v", err)
 		}
 		defer drv.Close()
-		if _, ok := drv.(*metal.Driver); !ok {
-			t.Fatalf("driver type = %T, want *metal.Driver", drv)
+		msd, ok := drv.(metalSurfaceDriver)
+		if !ok || msd.Driver == nil {
+			t.Fatalf("driver type = %T, want metalSurfaceDriver", drv)
+		}
+		surf, err := drv.OpenSurface(win)
+		if err != nil {
+			t.Fatalf("OpenSurface: %v", err)
+		}
+		defer surf.Close()
+		if _, ok := surf.(*metal.Surface); !ok {
+			t.Fatalf("surface type = %T, want *metal.Surface", surf)
 		}
 	})
 
 	t.Run("metal selects metal", func(t *testing.T) {
 		t.Setenv(driverEnvVar, "metal")
-		drv, err := newWindowDriver(win)
+		drv, err := newDriver(win, false)
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
 		if err != nil {
-			t.Fatalf("newWindowDriver: %v", err)
+			t.Fatalf("newDriver: %v", err)
 		}
 		defer drv.Close()
-		if _, ok := drv.(*metal.Driver); !ok {
-			t.Fatalf("driver type = %T, want *metal.Driver", drv)
+		if _, ok := drv.(metalSurfaceDriver); !ok {
+			t.Fatalf("driver type = %T, want metalSurfaceDriver", drv)
 		}
 	})
 
 	t.Run("vulkan selects vulkan", func(t *testing.T) {
 		t.Setenv(driverEnvVar, "vulkan")
-		drv, err := newWindowDriver(win)
+		drv, err := newDriver(win, false)
 		if vulkan.IsUnavailable(err) {
 			t.Skipf("Vulkan unavailable: %v", err)
 		}
 		if err != nil {
-			t.Fatalf("newWindowDriver: %v", err)
+			t.Fatalf("newDriver: %v", err)
 		}
 		defer drv.Close()
-		if _, ok := drv.(*vulkan.Driver); !ok {
-			t.Fatalf("driver type = %T, want *vulkan.Driver", drv)
+		vsd, ok := drv.(vulkanMetalSurfaceDriver)
+		if !ok || vsd.Driver == nil {
+			t.Fatalf("driver type = %T, want vulkanMetalSurfaceDriver", drv)
 		}
-		if err := drv.Resize(64, 64, 1); err != nil {
+		surf, err := drv.OpenSurface(win)
+		if err != nil {
+			t.Fatalf("OpenSurface: %v", err)
+		}
+		defer surf.Close()
+		if _, ok := surf.(*vulkan.Surface); !ok {
+			t.Fatalf("surface type = %T, want *vulkan.Surface", surf)
+		}
+		if err := surf.Resize(64, 64, 1); err != nil {
 			t.Fatalf("Resize: %v", err)
 		}
 		s := gpu.NewScene()
 		s.SetViewport(geom.Size{Width: 64, Height: 64}, 1)
-		if err := drv.Render(s); err != nil {
+		if err := surf.Render(s); err != nil {
 			t.Fatalf("Render: %v", err)
 		}
 	})
 
 	t.Run("unknown returns error", func(t *testing.T) {
 		t.Setenv(driverEnvVar, "bogus")
-		if _, err := newWindowDriver(win); err == nil {
+		if _, err := newDriver(win, false); err == nil {
 			t.Fatal("expected error for unknown KITE_GFX_DRIVER")
 		}
 	})

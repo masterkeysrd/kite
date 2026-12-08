@@ -62,7 +62,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 	allOpts = append(allOpts, opts...)
 
 	recorder := new(Recorder)
-	eng := gfx.New(gfx.Custom(recorder, w, h), allOpts...)
+	eng := gfx.New(gfx.Custom(recorder, recorder, w, h), allOpts...)
 	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{})
 	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{

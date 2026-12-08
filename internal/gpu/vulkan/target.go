@@ -194,6 +194,7 @@ func (t *offscreen) destroy(a *api, d *device, al *allocator) {
 type effectTarget struct {
 	block       *allocation
 	framebuffer uintptr
+	format      uint32
 	width       uint32
 	height      uint32
 }
@@ -214,7 +215,7 @@ func newEffectTarget(a *api, d *device, al *allocator, renderPass uintptr, forma
 		al.free(block)
 		return nil, err
 	}
-	return &effectTarget{block: block, framebuffer: fb, width: width, height: height}, nil
+	return &effectTarget{block: block, framebuffer: fb, format: format, width: width, height: height}, nil
 }
 
 func (t *effectTarget) destroy(a *api, d *device, al *allocator) {

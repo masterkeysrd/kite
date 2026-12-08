@@ -74,4 +74,17 @@ func TestLinuxSurfaceDriversRejectNilHandles(t *testing.T) {
 	if _, err := NewXlibDriver(1, 0); err == nil {
 		t.Fatal("NewXlibDriver(1, 0) accepted nil window")
 	}
+	var drv Driver
+	if _, err := drv.NewWaylandSurface(0, 1, false); err == nil {
+		t.Fatal("NewWaylandSurface(0, 1) accepted nil display")
+	}
+	if _, err := drv.NewWaylandSurface(1, 0, false); err == nil {
+		t.Fatal("NewWaylandSurface(1, 0) accepted nil surface")
+	}
+	if _, err := drv.NewXlibSurface(0, 1, false); err == nil {
+		t.Fatal("NewXlibSurface(0, 1) accepted nil display")
+	}
+	if _, err := drv.NewXlibSurface(1, 0, false); err == nil {
+		t.Fatal("NewXlibSurface(1, 0) accepted nil window")
+	}
 }

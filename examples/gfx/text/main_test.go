@@ -90,7 +90,7 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 	}
 	recorder := new(gfxtest.Recorder)
 	engine := gfx.New(
-		gfx.Custom(recorder, 920, 700),
+		gfx.Custom(recorder, recorder, 920, 700),
 		gfx.WithScaleFactor(2),
 		gfx.WithFontRegistry(gfx.NewSystemFontRegistry()),
 	)

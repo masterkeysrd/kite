@@ -13,21 +13,32 @@ import (
 // ErrUnsupported so callers keep a single code path.
 type Driver struct{}
 
-func NewOffscreenDriver(int, int, float32) (*Driver, error)                  { return nil, ErrUnsupported }
-func NewSurfaceDriver(Surface, int, int, float32) (*Driver, error)           { return nil, ErrUnsupported }
-func NewMetalLayerDriver(uintptr) (*Driver, error)                           { return nil, ErrUnsupported }
-func NewMetalLayerDriverWithOptions(uintptr, bool) (*Driver, error)          { return nil, ErrUnsupported }
-func NewWaylandDriver(uintptr, uintptr) (*Driver, error)                     { return nil, ErrUnsupported }
-func NewWaylandDriverWithOptions(uintptr, uintptr, bool) (*Driver, error)    { return nil, ErrUnsupported }
-func NewXlibDriver(uintptr, uintptr) (*Driver, error)                        { return nil, ErrUnsupported }
-func NewXlibDriverWithOptions(uintptr, uintptr, bool) (*Driver, error)       { return nil, ErrUnsupported }
-func (*Driver) Resize(int, int, float32) error                               { return ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                { return ErrUnsupported }
-func (*Driver) Render(*gpu.Scene) error                            { return ErrUnsupported }
-func (*Driver) ReadRGBA([]byte) error                              { return ErrUnsupported }
-func (*Driver) SetTransparent(bool)                                {}
-func (*Driver) SupportsTransparent() bool                          { return false }
-func (*Driver) Close() error                                       { return nil }
+// Surface stands in for the real presentation surface on unsupported platforms.
+type Surface struct{}
+
+func NewDriver() (*Driver, error)                                    { return nil, ErrUnsupported }
+func NewSurfaceDriver(SurfaceDesc) (*Driver, error)                  { return nil, ErrUnsupported }
+func NewMetalLayerDriver(uintptr) (*Driver, error)                   { return nil, ErrUnsupported }
+func NewWaylandDriver(uintptr, uintptr) (*Driver, error)             { return nil, ErrUnsupported }
+func NewXlibDriver(uintptr, uintptr) (*Driver, error)                { return nil, ErrUnsupported }
+func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                  { return ErrUnsupported }
+func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
+func (*Driver) NewSurface(SurfaceDesc, int, int, float32) (*Surface, error) {
+	return nil, ErrUnsupported
+}
+func (*Driver) NewMetalLayerSurface(uintptr, bool) (*Surface, error) { return nil, ErrUnsupported }
+func (*Driver) NewWaylandSurface(uintptr, uintptr, bool) (*Surface, error) {
+	return nil, ErrUnsupported
+}
+func (*Driver) NewXlibSurface(uintptr, uintptr, bool) (*Surface, error) { return nil, ErrUnsupported }
+func (*Driver) Close() error                                            { return nil }
+
+func (*Surface) Resize(int, int, float32) error { return ErrUnsupported }
+func (*Surface) Render(*gpu.Scene) error        { return ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error          { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)            {}
+func (*Surface) SupportsTransparent() bool      { return false }
+func (*Surface) Close() error                   { return nil }
 
 // IsUnavailable reports whether an error from this package means the machine simply cannot
 // run Vulkan. On unsupported architectures every driver error qualifies.
@@ -35,9 +46,9 @@ func IsUnavailable(err error) bool {
 	return errors.Is(err, ErrUnsupported)
 }
 
-// Surface is the presentation surface contract, declared here so ports compile on every
+// SurfaceDesc is the presentation surface contract, declared here so ports compile on every
 // architecture even though only the 64-bit driver can act on one.
-type Surface struct {
+type SurfaceDesc struct {
 	Handle            uintptr
 	InstanceExtension string
 	Create            func(instance uintptr, resolve func(name string) uintptr) (uintptr, error)
@@ -45,7 +56,7 @@ type Surface struct {
 }
 
 // Extensions returns the instance extensions a surface needs.
-func (s Surface) Extensions() []string {
+func (s SurfaceDesc) Extensions() []string {
 	names := []string{"VK_KHR_surface"}
 	if s.InstanceExtension != "" && s.InstanceExtension != "VK_KHR_surface" {
 		names = append(names, s.InstanceExtension)

@@ -17,14 +17,19 @@ import (
 )
 
 func TestMetalGfxCard(t *testing.T) {
-	driver, err := metal.NewOffscreenDriver(360, 240, 2)
+	driver, err := metal.NewDriver()
 	if errors.Is(err, metal.ErrNoMetalDevice) {
 		t.Skipf("GPU unavailable: %v", err)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, 180, 120), gfx.WithScaleFactor(2))
+	surface, err := driver.NewOffscreenSurface(360, 240, 2)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, surface, 180, 120), gfx.WithScaleFactor(2))
 	t.Cleanup(eng.Close)
 	card := style.S().
 		Width(style.Px(174)).
@@ -72,7 +77,7 @@ func TestMetalGfxCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		pixels := image.NewRGBA(image.Rect(0, 0, 360, 240))
-		if err := driver.ReadRGBA(pixels.Pix); err != nil {
+		if err := surface.ReadRGBA(pixels.Pix); err != nil {
 			t.Fatal(err)
 		}
 		return pixels
@@ -127,14 +132,19 @@ func absDiffU8(a, b uint8) int {
 }
 
 func TestMetalGfxBackdropAndBlend(t *testing.T) {
-	driver, err := metal.NewOffscreenDriver(240, 120, 1)
+	driver, err := metal.NewDriver()
 	if errors.Is(err, metal.ErrNoMetalDevice) {
 		t.Skipf("GPU unavailable: %v", err)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, 240, 120), gfx.WithScaleFactor(1))
+	surface, err := driver.NewOffscreenSurface(240, 120, 1)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, surface, 240, 120), gfx.WithScaleFactor(1))
 	t.Cleanup(eng.Close)
 
 	bg := color.NRGBA{R: 60, G: 120, B: 200, A: 255}
@@ -174,7 +184,7 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		t.Fatal(err)
 	}
 	pixels := image.NewNRGBA(image.Rect(0, 0, 240, 120))
-	if err := driver.ReadRGBA(pixels.Pix); err != nil {
+	if err := surface.ReadRGBA(pixels.Pix); err != nil {
 		t.Fatal(err)
 	}
 

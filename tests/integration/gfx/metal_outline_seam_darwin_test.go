@@ -20,14 +20,19 @@ import (
 // behind them showed through where each covered about half a pixel. The
 // outline must reach slightly under the border it hugs.
 func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
-	driver, err := metal.NewOffscreenDriver(160, 120, 2)
+	driver, err := metal.NewDriver()
 	if errors.Is(err, metal.ErrNoMetalDevice) {
 		t.Skipf("GPU unavailable: %v", err)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, 80, 60), gfx.WithScaleFactor(2))
+	surface, err := driver.NewOffscreenSurface(160, 120, 2)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, surface, 80, 60), gfx.WithScaleFactor(2))
 	t.Cleanup(eng.Close)
 
 	teal := style.RGB(17, 111, 115)
@@ -49,7 +54,7 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 		t.Fatal(err)
 	}
 	pixels := image.NewRGBA(image.Rect(0, 0, 160, 120))
-	if err := driver.ReadRGBA(pixels.Pix); err != nil {
+	if err := surface.ReadRGBA(pixels.Pix); err != nil {
 		t.Fatal(err)
 	}
 

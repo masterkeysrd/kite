@@ -152,7 +152,8 @@ func (h *windowHost) configure(o *Options) {
 	}
 }
 
-func (h *windowHost) driver() Driver { return nil }
+func (h *windowHost) driver() Driver   { return nil }
+func (h *windowHost) surface() Surface { return nil }
 
 func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	if ctx.Err() != nil {
@@ -178,24 +179,35 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	}
 	defer win.Close()
 
-	driver, err := newWindowDriver(win)
+	drv, err := newDriver(win, false)
 	if err != nil {
 		return err
 	}
-	// The window's surface dies with the window, so the driver must close
-	// first. The engine's own teardown runs after this function returns.
 	defer func() {
-		if cerr := driver.Close(); err == nil {
+		if cerr := drv.Close(); err == nil {
 			err = cerr
 		}
 	}()
-	eng.Bind(borrowedDriver{driver})
+
+	surf, err := drv.OpenSurface(win)
+	if err != nil {
+		return err
+	}
+	// Close surface before driver, and driver before win.
+	defer func() {
+		if cerr := surf.Close(); err == nil {
+			err = cerr
+		}
+	}()
+	defer eng.Close()
+
+	eng.Bind(drv, surf)
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
 	defer eng.SetWaker(nil)
 
-	syncWindowTheme(win, eng, driver)
+	syncWindowTheme(win, eng, surf)
 	defer engine.ConfigureThemeHost(eng, nil)
 	defer engine.ConfigureBackdropHost(eng, nil)
 	eng.Resize(w, ht, scale)
@@ -368,33 +380,42 @@ func wrapMenuItems(eng *Engine, items []menu.Item) {
 	}
 }
 
-// borrowedDriver forwards to a driver whose lifetime the window host manages.
-type borrowedDriver struct{ Driver }
+type surfaceDriver interface {
+	Driver
+	OpenSurface(win platform.Window) (Surface, error)
+}
 
-type transparentSurfaceDriver interface {
+func windowTransparentSurface(win platform.Window) bool {
+	if ts, ok := win.(contract.TransparentSurfaceTarget); ok {
+		return ts.TransparentSurface()
+	}
+	return false
+}
+
+type transparentSurface interface {
 	SetTransparent(transparent bool)
 	SupportsTransparent() bool
 }
 
-type driverBackdropHost struct {
-	target contract.BackdropTarget
-	driver transparentSurfaceDriver
+type surfaceBackdropHost struct {
+	target  contract.BackdropTarget
+	surface transparentSurface
 }
 
-func (h driverBackdropHost) SetBackdrop(b theme.Backdrop) bool {
-	if b != theme.BackdropNone && h.driver != nil && !h.driver.SupportsTransparent() {
+func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
+	if b != theme.BackdropNone && h.surface != nil && !h.surface.SupportsTransparent() {
 		_ = h.target.SetBackdrop(theme.BackdropNone)
-		h.driver.SetTransparent(false)
+		h.surface.SetTransparent(false)
 		return false
 	}
 	active := h.target.SetBackdrop(b)
-	if h.driver != nil {
-		h.driver.SetTransparent(active)
+	if h.surface != nil {
+		h.surface.SetTransparent(active)
 	}
 	return active
 }
 
-func syncWindowTheme(win platform.Window, eng *Engine, drv Driver) {
+func syncWindowTheme(win platform.Window, eng *Engine, surf Surface) {
 	var t Theme
 	if tt, ok := win.(contract.ThemeTarget); ok {
 		t = tt.Theme()
@@ -402,36 +423,34 @@ func syncWindowTheme(win platform.Window, eng *Engine, drv Driver) {
 	} else {
 		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
-	td, _ := drv.(transparentSurfaceDriver)
+	ts, _ := surf.(transparentSurface)
 	backdropActive := false
 	if bt, ok := win.(contract.BackdropTarget); ok {
 		backdropActive = bt.BackdropActive()
-		if backdropActive && td != nil && !td.SupportsTransparent() {
+		if backdropActive && ts != nil && !ts.SupportsTransparent() {
 			_ = bt.SetBackdrop(theme.BackdropNone)
-			td.SetTransparent(false)
+			ts.SetTransparent(false)
 			backdropActive = false
-		} else if td != nil {
-			td.SetTransparent(backdropActive)
+		} else if ts != nil {
+			ts.SetTransparent(backdropActive)
 		}
-		if td != nil {
-			engine.ConfigureBackdropHost(eng, driverBackdropHost{target: bt, driver: td})
+		if ts != nil {
+			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{target: bt, surface: ts})
 		} else {
 			engine.ConfigureBackdropHost(eng, bt)
 		}
 	}
-	if td != nil {
+	if ts != nil {
 		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
 			if be, ok := ev.(*theme.BackdropEvent); ok {
-				if be.Active && !td.SupportsTransparent() {
-					td.SetTransparent(false)
+				if be.Active && !ts.SupportsTransparent() {
+					ts.SetTransparent(false)
 					eng.SetBackdropActive(false)
 					return
 				}
-				td.SetTransparent(be.Active)
+				ts.SetTransparent(be.Active)
 			}
 		})
 	}
 	engine.SyncInitialTheme(eng, t, backdropActive)
 }
-
-func (borrowedDriver) Close() error { return nil }

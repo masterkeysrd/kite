@@ -25,17 +25,67 @@ const (
 // device.checkLimits rejects any device whose requirement exceeds this fixed offset.
 const instanceOffset = 256
 
-// pipeline owns the shader modules, render-pass-independent pipeline state, and the single
-// descriptor set the driver writes into. A render pass and framebuffer are created per
-// attachment layout by target.go, because swapchain images and offscreen images need
-// different final layouts.
+// pipelineKey identifies a cached graphics pipeline by target colour format and blend mode.
+// In Vulkan a VkPipeline is compatible with any render pass having a matching attachment format
+// and sample count, so offscreen and swapchain passes of the same format share one pipeline.
+type pipelineKey struct {
+	format      uint32
+	blendEnable bool
+}
+
+// effectPipelines caches the offscreen effect render passes and graphics pipelines for one
+// colour format.
+type effectPipelines struct {
+	clearPass       uintptr
+	loadPass        uintptr
+	graphics        uintptr
+	replaceGraphics uintptr
+}
+
+func (ep *effectPipelines) destroy(a *api, d *device) {
+	if ep == nil || a == nil || d == nil || d.logical == 0 {
+		return
+	}
+	if ep.graphics != 0 {
+		a.destroyPipeline(d.logical, ep.graphics, 0)
+		ep.graphics = 0
+	}
+	if ep.replaceGraphics != 0 {
+		a.destroyPipeline(d.logical, ep.replaceGraphics, 0)
+		ep.replaceGraphics = 0
+	}
+	if ep.clearPass != 0 {
+		a.destroyRenderPass(d.logical, ep.clearPass, 0)
+		ep.clearPass = 0
+	}
+	if ep.loadPass != 0 {
+		a.destroyRenderPass(d.logical, ep.loadPass, 0)
+		ep.loadPass = 0
+	}
+}
+
+// pipeline owns the shared shader modules, immutable sampler, descriptor/pipeline layouts,
+// placeholder views, and cached graphics/effect pipelines on a Driver.
 type pipeline struct {
 	vertexModule   uintptr
 	fragmentModule uintptr
 
 	setLayout uintptr
 	layout    uintptr
-	pool      uintptr
+	sampler   uintptr
+
+	graphics map[pipelineKey]uintptr
+	effects  map[uint32]*effectPipelines
+
+	// placeholder holds a 1x1 white view per atlas format. Untextured batches bind these so
+	// no sampled descriptor is ever left unset, mirroring the Metal driver's dummy textures.
+	placeholder [2]uintptr
+}
+
+// descriptors owns one Surface's descriptor pool and per-frame allocation/write scratch so
+// resetting descriptors on one Surface never disturbs another Surface's in-flight frame.
+type descriptors struct {
+	pool uintptr
 	// poolCapacity is how many sets the pool can hand out before it must be recreated. Sets
 	// are allocated per batch and released in one vkResetDescriptorPool per frame.
 	poolCapacity uint32
@@ -43,32 +93,12 @@ type pipeline struct {
 	sets []uintptr
 	// layouts is scratch storage for the per-set layout array vkAllocateDescriptorSets reads.
 	layouts []uintptr
-	// Per-frame descriptor allocation and write scratch, kept on the heap-owned pipeline so
+	// Per-frame descriptor allocation and write scratch, kept on the heap-owned descriptors so
 	// every frame reuses the same backing storage instead of escaping fresh arrays.
 	allocateInfo descriptorSetAllocateInfo
 	bufferInfo   [2]descriptorBufferInfo
 	imageInfos   []descriptorImageInfo
 	writes       []writeDescriptorSet
-	sampler      uintptr
-
-	graphics uintptr
-	// renderPass and graphicsFormat record what the current graphics pipeline was built
-	// against, so switching between an offscreen target and a swapchain rebuilds only when
-	// the render pass actually differs.
-	renderPass     uintptr
-	graphicsFormat uint32
-
-	effectClearPass          uintptr
-	effectLoadPass           uintptr
-	effectFormat             uint32
-	effectGraphics           uintptr
-	effectReplaceGraphics    uintptr
-	swapchainReplaceGraphics uintptr
-	swapchainPass            uintptr
-
-	// placeholder holds a 1x1 white view per atlas format. Untextured batches bind these so
-	// no sampled descriptor is ever left unset, mirroring the Metal driver's dummy textures.
-	placeholder [2]uintptr
 }
 
 // atlasFormat maps a scene texture format to the Vulkan format used for its atlas pages.
@@ -87,9 +117,12 @@ func placeholderIndex(format gpu.TextureFormat) int {
 }
 
 // newPipeline compiles the shaders and creates the pipeline-state objects shared by every
-// colour format.
+// colour format and surface on a Driver.
 func (d *device) newPipeline(a *api, al *allocator, c *commandBuffers, fence *frameFence) (*pipeline, error) {
-	p := &pipeline{}
+	p := &pipeline{
+		graphics: make(map[pipelineKey]uintptr, 4),
+		effects:  make(map[uint32]*effectPipelines, 2),
+	}
 	var err error
 	if p.vertexModule, err = createShaderModule(a, d, shaders.Vertex, "vertex"); err != nil {
 		p.destroy(a, d)
@@ -104,10 +137,6 @@ func (d *device) newPipeline(a *api, al *allocator, c *commandBuffers, fence *fr
 		return nil, err
 	}
 	if err = p.createPlaceholders(al, c, fence); err != nil {
-		p.destroy(a, d)
-		return nil, err
-	}
-	if err = p.createDescriptorPool(a, d, initialDescriptorSets); err != nil {
 		p.destroy(a, d)
 		return nil, err
 	}
@@ -221,11 +250,19 @@ func (p *pipeline) createPlaceholders(al *allocator, c *commandBuffers, fence *f
 // pool can serve recreates it at the needed size.
 const initialDescriptorSets = 64
 
-// createDescriptorPool creates the pool sets are drawn from. It carries no
-// FREE_DESCRIPTOR_SET flag because sets are never freed individually: the whole pool is reset
-// once per frame, which is both cheaper and the only legal way to reuse a set whose previous
-// draw may already be recorded.
-func (p *pipeline) createDescriptorPool(a *api, d *device, capacity uint32) error {
+// newDescriptors allocates a per-surface descriptor pool and scratch buffers.
+func newDescriptors(a *api, d *device) (*descriptors, error) {
+	ds := &descriptors{}
+	if err := ds.createPool(a, d, initialDescriptorSets); err != nil {
+		return nil, err
+	}
+	return ds, nil
+}
+
+// createPool creates the pool sets are drawn from. It carries no FREE_DESCRIPTOR_SET flag
+// because sets are never freed individually: the whole pool is reset once per frame, which is
+// both cheaper and the only legal way to reuse a set whose previous draw may already be recorded.
+func (ds *descriptors) createPool(a *api, d *device, capacity uint32) error {
 	sizes := [3]descriptorPoolSize{
 		{Type: descriptorTypeUniformBuffer, DescriptorCount: capacity},
 		{Type: descriptorTypeStorageBuffer, DescriptorCount: capacity},
@@ -237,16 +274,16 @@ func (p *pipeline) createDescriptorPool(a *api, d *device, capacity uint32) erro
 		PPoolSizes:    uintptr(unsafe.Pointer(&sizes[0])),
 		PoolSizeCount: uint32(len(sizes)),
 	}
-	pool := p.pool
+	pool := ds.pool
 	if err := resultError("vkCreateDescriptorPool",
 		a.createDescriptorPool(d.logical, &poolInfo, 0, &pool)); err != nil {
 		return err
 	}
-	if p.pool != 0 {
-		a.destroyDescriptorPool(d.logical, p.pool, 0)
+	if ds.pool != 0 {
+		a.destroyDescriptorPool(d.logical, ds.pool, 0)
 	}
-	p.pool = pool
-	p.poolCapacity = capacity
+	ds.pool = pool
+	ds.poolCapacity = capacity
 	runtime.KeepAlive(sizes)
 	runtime.KeepAlive(poolInfo)
 	return nil
@@ -255,79 +292,79 @@ func (p *pipeline) createDescriptorPool(a *api, d *device, capacity uint32) erro
 // beginFrame resets the pool and allocates one descriptor set per batch. A descriptor set
 // must not be updated after a draw command that uses it has been recorded, so each batch gets
 // its own set rather than sharing one that is rewritten between draws.
-func (p *pipeline) beginFrame(a *api, d *device, batches int) error {
+func (ds *descriptors) beginFrame(a *api, d *device, setLayout uintptr, batches int) error {
 	if batches <= 0 {
-		p.sets = p.sets[:0]
+		ds.sets = ds.sets[:0]
 		return nil
 	}
-	if uint32(batches) > p.poolCapacity {
-		if err := p.createDescriptorPool(a, d, uint32(batches)); err != nil {
+	if uint32(batches) > ds.poolCapacity {
+		if err := ds.createPool(a, d, uint32(batches)); err != nil {
 			return err
 		}
 	} else if err := resultError("vkResetDescriptorPool",
-		a.resetDescriptorPool(d.logical, p.pool, 0)); err != nil {
+		a.resetDescriptorPool(d.logical, ds.pool, 0)); err != nil {
 		return err
 	}
 
-	if cap(p.layouts) < batches {
-		p.layouts = make([]uintptr, batches)
+	if cap(ds.layouts) < batches {
+		ds.layouts = make([]uintptr, batches)
 	}
-	layouts := p.layouts[:batches]
+	layouts := ds.layouts[:batches]
 	for i := range layouts {
-		layouts[i] = p.setLayout
+		layouts[i] = setLayout
 	}
-	p.allocateInfo = descriptorSetAllocateInfo{
+	ds.allocateInfo = descriptorSetAllocateInfo{
 		SType:              structureTypeDescriptorSetAllocateInfo,
-		DescriptorPool:     p.pool,
+		DescriptorPool:     ds.pool,
 		DescriptorSetCount: uint32(batches),
 		PSetLayouts:        slicePtr(layouts),
 	}
-	if cap(p.sets) < batches {
-		p.sets = make([]uintptr, batches)
+	if cap(ds.sets) < batches {
+		ds.sets = make([]uintptr, batches)
 	}
-	p.sets = p.sets[:batches]
+	ds.sets = ds.sets[:batches]
 	if err := resultError("vkAllocateDescriptorSets",
-		a.allocDescriptorSets(d.logical, &p.allocateInfo, &p.sets[0])); err != nil {
-		p.sets = p.sets[:0]
+		a.allocDescriptorSets(d.logical, &ds.allocateInfo, &ds.sets[0])); err != nil {
+		ds.sets = ds.sets[:0]
 		return err
 	}
 	runtime.KeepAlive(layouts)
-	runtime.KeepAlive(p)
+	runtime.KeepAlive(ds)
 	return nil
 }
 
 // writeBatches fills every batch's descriptor set in a single vkUpdateDescriptorSets call.
 // Every batch in a frame shares the same viewport uniform and instance storage buffer, while
 // each batch gets its own glyph and image atlas views.
-func (p *pipeline) writeBatches(a *api, d *device, batches []gpubatch.DrawBatch, atl *atlas,
-	buffer uintptr, instanceBytes uint64) error {
+func (ds *descriptors) writeBatches(a *api, d *device, batches []gpubatch.DrawBatch, atl *atlas,
+	placeholder [2]uintptr, buffer uintptr, instanceBytes uint64) error {
 	n := len(batches)
 	if n == 0 {
 		return nil
 	}
-	if n > len(p.sets) {
-		return fmt.Errorf("vulkan: %d batches exceed %d allocated descriptor sets", n, len(p.sets))
+	if n > len(ds.sets) {
+		return fmt.Errorf("vulkan: %d batches exceed %d allocated descriptor sets", n, len(ds.sets))
 	}
 	if instanceBytes == 0 {
 		instanceBytes = uint64(unsafe.Sizeof(gpubatch.Instance{}))
 	}
 	// The viewport uniform occupies the first instanceOffset bytes, an offset that satisfies
 	// the alignment both binding types require.
-	p.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
-	p.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}
-	if cap(p.imageInfos) < 2*n {
-		p.imageInfos = make([]descriptorImageInfo, 2*n)
+	ds.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
+	ds.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}
+	if cap(ds.imageInfos) < 2*n {
+		ds.imageInfos = make([]descriptorImageInfo, 2*n)
 	}
-	imageInfos := p.imageInfos[:2*n]
-	if cap(p.writes) < 4*n {
-		p.writes = make([]writeDescriptorSet, 4*n)
+	imageInfos := ds.imageInfos[:2*n]
+	if cap(ds.writes) < 4*n {
+		ds.writes = make([]writeDescriptorSet, 4*n)
 	}
-	writes := p.writes[:4*n]
+	writes := ds.writes[:4*n]
 
-	glyphFallback := p.placeholder[placeholderIndex(gpu.FormatR8)]
-	imageFallback := p.placeholder[placeholderIndex(gpu.FormatRGBA8)]
-	viewportInfoPtr := uintptr(unsafe.Pointer(&p.bufferInfo[0]))
-	instanceInfoPtr := uintptr(unsafe.Pointer(&p.bufferInfo[1]))
+	glyphFallback := placeholder[placeholderIndex(gpu.FormatR8)]
+	imageFallback := placeholder[placeholderIndex(gpu.FormatRGBA8)]
+	viewportInfoPtr := uintptr(unsafe.Pointer(&ds.bufferInfo[0]))
+	instanceInfoPtr := uintptr(unsafe.Pointer(&ds.bufferInfo[1]))
 
 	for i, batch := range batches {
 		glyphs := glyphFallback
@@ -345,7 +382,7 @@ func (p *pipeline) writeBatches(a *api, d *device, batches []gpubatch.DrawBatch,
 		imageInfos[imgBase] = descriptorImageInfo{ImageView: glyphs, ImageLayout: imageLayoutShaderReadOnlyOptimal}
 		imageInfos[imgBase+1] = descriptorImageInfo{ImageView: images, ImageLayout: imageLayoutShaderReadOnlyOptimal}
 
-		set := p.sets[i]
+		set := ds.sets[i]
 		wBase := 4 * i
 		writes[wBase] = writeDescriptorSet{
 			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingViewport,
@@ -369,49 +406,50 @@ func (p *pipeline) writeBatches(a *api, d *device, batches []gpubatch.DrawBatch,
 		}
 	}
 	a.writeDescriptorSets(d.logical, uint32(len(writes)), &writes[0], 0, 0)
-	runtime.KeepAlive(p)
+	runtime.KeepAlive(ds)
 	return nil
 }
 
 // bindBatch binds a batch's descriptor set.
-func (p *pipeline) bindBatch(a *api, c *commandBuffers, index int) error {
-	if index >= len(p.sets) {
-		return fmt.Errorf("vulkan: no descriptor set for batch %d of %d", index, len(p.sets))
+func (ds *descriptors) bindBatch(a *api, c *commandBuffers, layout uintptr, index int) error {
+	if index >= len(ds.sets) {
+		return fmt.Errorf("vulkan: no descriptor set for batch %d of %d", index, len(ds.sets))
 	}
-	a.cmdBindDescriptorSets(c.buffer, pipelineBindPointGraphics, p.layout,
-		bindingViewport, 1, &p.sets[index], 0, nil)
+	a.cmdBindDescriptorSets(c.buffer, pipelineBindPointGraphics, layout,
+		bindingViewport, 1, &ds.sets[index], 0, nil)
 	return nil
 }
 
-func (p *pipeline) writeEffectSet(a *api, d *device, setIndex int, view0, view1, buffer uintptr, instanceBytes uint64) error {
-	if setIndex >= len(p.sets) {
-		return fmt.Errorf("vulkan: effect descriptor set %d exceeds %d", setIndex, len(p.sets))
+func (ds *descriptors) writeEffectSet(a *api, d *device, setIndex int, placeholder [2]uintptr,
+	view0, view1, buffer uintptr, instanceBytes uint64) error {
+	if setIndex >= len(ds.sets) {
+		return fmt.Errorf("vulkan: effect descriptor set %d exceeds %d", setIndex, len(ds.sets))
 	}
 	if view0 == 0 {
-		view0 = p.placeholder[placeholderIndex(gpu.FormatR8)]
+		view0 = placeholder[placeholderIndex(gpu.FormatR8)]
 	}
 	if view1 == 0 {
-		view1 = p.placeholder[placeholderIndex(gpu.FormatRGBA8)]
+		view1 = placeholder[placeholderIndex(gpu.FormatRGBA8)]
 	}
 	if instanceBytes == 0 {
 		instanceBytes = uint64(unsafe.Sizeof(gpubatch.Instance{}))
 	}
-	p.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
-	p.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}
+	ds.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
+	ds.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}
 	var imgInfos [2]descriptorImageInfo
 	imgInfos[0] = descriptorImageInfo{ImageView: view0, ImageLayout: imageLayoutShaderReadOnlyOptimal}
 	imgInfos[1] = descriptorImageInfo{ImageView: view1, ImageLayout: imageLayoutShaderReadOnlyOptimal}
-	set := p.sets[setIndex]
+	set := ds.sets[setIndex]
 	writes := [4]writeDescriptorSet{
 		{
 			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingViewport,
 			DescriptorCount: 1, DescriptorType: descriptorTypeUniformBuffer,
-			PBufferInfo: uintptr(unsafe.Pointer(&p.bufferInfo[0])),
+			PBufferInfo: uintptr(unsafe.Pointer(&ds.bufferInfo[0])),
 		},
 		{
 			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingInstances,
 			DescriptorCount: 1, DescriptorType: descriptorTypeStorageBuffer,
-			PBufferInfo: uintptr(unsafe.Pointer(&p.bufferInfo[1])),
+			PBufferInfo: uintptr(unsafe.Pointer(&ds.bufferInfo[1])),
 		},
 		{
 			SType: structureTypeWriteDescriptorSet, DstSet: set, DstBinding: bindingGlyphs,
@@ -427,96 +465,64 @@ func (p *pipeline) writeEffectSet(a *api, d *device, setIndex int, view0, view1,
 	a.writeDescriptorSets(d.logical, uint32(len(writes)), &writes[0], 0, 0)
 	runtime.KeepAlive(imgInfos)
 	runtime.KeepAlive(writes)
-	runtime.KeepAlive(p)
+	runtime.KeepAlive(ds)
 	return nil
 }
 
-func (p *pipeline) ensureEffectPipelines(a *api, d *device, format uint32) error {
-	if p.effectLoadPass != 0 && p.effectFormat == format {
-		return nil
+func (ds *descriptors) destroy(a *api, d *device) {
+	if ds == nil || a == nil || d == nil || d.logical == 0 {
+		return
 	}
-	p.destroyEffectPipelines(a, d)
+	if ds.pool != 0 {
+		a.destroyDescriptorPool(d.logical, ds.pool, 0)
+		ds.pool = 0
+		ds.poolCapacity = 0
+	}
+	ds.sets = nil
+	ds.layouts = nil
+	ds.imageInfos = nil
+	ds.writes = nil
+}
+
+func (p *pipeline) ensureEffectPipelines(a *api, d *device, format uint32) (*effectPipelines, error) {
+	if ep := p.effects[format]; ep != nil {
+		return ep, nil
+	}
+	ep := &effectPipelines{}
 	var err error
-	if p.effectClearPass, err = d.renderPassWithOp(a, format, imageLayoutUndefined, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpClear); err != nil {
-		p.destroyEffectPipelines(a, d)
-		return err
+	if ep.clearPass, err = d.renderPassWithOp(a, format, imageLayoutUndefined, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpClear); err != nil {
+		ep.destroy(a, d)
+		return nil, err
 	}
-	if p.effectLoadPass, err = d.renderPassWithOp(a, format, imageLayoutShaderReadOnlyOptimal, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpLoad); err != nil {
-		p.destroyEffectPipelines(a, d)
-		return err
+	if ep.loadPass, err = d.renderPassWithOp(a, format, imageLayoutShaderReadOnlyOptimal, imageLayoutShaderReadOnlyOptimal, attachmentLoadOpLoad); err != nil {
+		ep.destroy(a, d)
+		return nil, err
 	}
-	if p.effectGraphics, err = p.buildGraphicsPipeline(a, d, p.effectLoadPass, true); err != nil {
-		p.destroyEffectPipelines(a, d)
-		return err
+	if ep.graphics, err = p.buildGraphicsPipeline(a, d, ep.loadPass, true); err != nil {
+		ep.destroy(a, d)
+		return nil, err
 	}
-	if p.effectReplaceGraphics, err = p.buildGraphicsPipeline(a, d, p.effectLoadPass, false); err != nil {
-		p.destroyEffectPipelines(a, d)
-		return err
+	if ep.replaceGraphics, err = p.buildGraphicsPipeline(a, d, ep.loadPass, false); err != nil {
+		ep.destroy(a, d)
+		return nil, err
 	}
-	p.effectFormat = format
-	return nil
+	p.effects[format] = ep
+	return ep, nil
 }
 
-func (p *pipeline) ensureSwapchainReplace(a *api, d *device, renderPass uintptr) error {
-	if p.swapchainReplaceGraphics != 0 && p.swapchainPass == renderPass {
-		return nil
+// getOrCreateGraphics returns a cached graphics pipeline for (format, blendEnable), building
+// it against renderPass on first use.
+func (p *pipeline) getOrCreateGraphics(a *api, d *device, renderPass uintptr, format uint32, blendEnable bool) (uintptr, error) {
+	key := pipelineKey{format: format, blendEnable: blendEnable}
+	if gp := p.graphics[key]; gp != 0 {
+		return gp, nil
 	}
-	if p.swapchainReplaceGraphics != 0 {
-		a.destroyPipeline(d.logical, p.swapchainReplaceGraphics, 0)
-		p.swapchainReplaceGraphics = 0
-	}
-	gp, err := p.buildGraphicsPipeline(a, d, renderPass, false)
+	gp, err := p.buildGraphicsPipeline(a, d, renderPass, blendEnable)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	p.swapchainReplaceGraphics = gp
-	p.swapchainPass = renderPass
-	return nil
-}
-
-func (p *pipeline) destroyEffectPipelines(a *api, d *device) {
-	if p.effectGraphics != 0 {
-		a.destroyPipeline(d.logical, p.effectGraphics, 0)
-		p.effectGraphics = 0
-	}
-	if p.effectReplaceGraphics != 0 {
-		a.destroyPipeline(d.logical, p.effectReplaceGraphics, 0)
-		p.effectReplaceGraphics = 0
-	}
-	if p.swapchainReplaceGraphics != 0 {
-		a.destroyPipeline(d.logical, p.swapchainReplaceGraphics, 0)
-		p.swapchainReplaceGraphics = 0
-	}
-	if p.effectClearPass != 0 {
-		a.destroyRenderPass(d.logical, p.effectClearPass, 0)
-		p.effectClearPass = 0
-	}
-	if p.effectLoadPass != 0 {
-		a.destroyRenderPass(d.logical, p.effectLoadPass, 0)
-		p.effectLoadPass = 0
-	}
-	p.effectFormat = 0
-	p.swapchainPass = 0
-}
-
-// createGraphics builds the graphics pipeline against a specific render pass and colour
-// format, and keeps the existing one when neither changed.
-func (p *pipeline) createGraphics(a *api, d *device, renderPass uintptr, format uint32) error {
-	if p.graphics != 0 && p.renderPass == renderPass && p.graphicsFormat == format {
-		return nil
-	}
-	if p.graphics != 0 {
-		a.destroyPipeline(d.logical, p.graphics, 0)
-		p.graphics = 0
-	}
-	gp, err := p.buildGraphicsPipeline(a, d, renderPass, true)
-	if err != nil {
-		return err
-	}
-	p.graphics = gp
-	p.renderPass = renderPass
-	p.graphicsFormat = format
-	return nil
+	p.graphics[key] = gp
+	return gp, nil
 }
 
 func (p *pipeline) buildGraphicsPipeline(a *api, d *device, renderPass uintptr, blendEnable bool) (uintptr, error) {
@@ -621,20 +627,19 @@ func (p *pipeline) buildGraphicsPipeline(a *api, d *device, renderPass uintptr, 
 
 // destroy releases every object the pipeline owns.
 func (p *pipeline) destroy(a *api, d *device) {
-	if a == nil || d == nil || d.logical == 0 {
+	if p == nil || a == nil || d == nil || d.logical == 0 {
 		return
 	}
-	p.destroyEffectPipelines(a, d)
-	if p.graphics != 0 {
-		a.destroyPipeline(d.logical, p.graphics, 0)
-		p.graphics = 0
+	for format, ep := range p.effects {
+		ep.destroy(a, d)
+		delete(p.effects, format)
 	}
-	if p.pool != 0 {
-		a.destroyDescriptorPool(d.logical, p.pool, 0)
-		p.pool = 0
-		p.poolCapacity = 0
+	for key, gp := range p.graphics {
+		if gp != 0 {
+			a.destroyPipeline(d.logical, gp, 0)
+		}
+		delete(p.graphics, key)
 	}
-	p.sets = nil
 	// The allocator owns the placeholder views along with their images, so the pipeline only
 	// forgets them.
 	p.placeholder = [2]uintptr{}

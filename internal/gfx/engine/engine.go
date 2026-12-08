@@ -44,6 +44,7 @@ type Host interface {
 type Options struct {
 	Width, Height, ScaleFactor float32
 	Fonts                      *text.FontRegistry
+	Atlas                      *gpu.Atlas
 	Clipboard                  clipboard.Clipboard
 	ColorScheme                event.ColorScheme
 	Theme                      theme.Theme
@@ -72,6 +73,8 @@ type Engine struct {
 	synth                            *input.Synthesizer
 	painter                          *paint.Painter
 	driver                           gpu.Driver
+	surface                          gpu.Surface
+	ownsTargets                      bool
 	options                          Options
 	tracer                           *trace.Tracer
 	version                          uint64
@@ -160,10 +163,10 @@ var _ port.ForcedPseudoProvider = (*Engine)(nil)
 var _ port.MediaContextProvider = (*Engine)(nil)
 var _ input.FocusReader = (*Engine)(nil)
 
-// New returns an engine presenting through driver. A nil driver is allowed
-// when the host binds one later with [Engine.Bind]; until then frames lay out
-// but are not presented.
-func New(driver gpu.Driver, opts Options) *Engine {
+// New returns an engine presenting through driver and surface. Passing nil
+// for either is allowed when the host binds them later with [Engine.Bind];
+// until a surface is bound, frames lay out but are not presented.
+func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 	if opts.Fonts == nil {
 		opts.Fonts = text.NewFontRegistry()
 	}
@@ -182,6 +185,8 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		tree:           render.NewRenderView(),
 		dispatch:       event.NewDispatcher(),
 		driver:         driver,
+		surface:        surface,
+		ownsTargets:    driver != nil || surface != nil,
 		options:        opts,
 		done:           make(chan struct{}),
 		stopReq:        make(chan struct{}),
@@ -202,7 +207,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	internaldom.SetFocusHandle(e.doc, e.focus)
 	e.doc.SetHost(e)
 	shaper := text.NewShaper(opts.Fonts)
-	e.painter = paint.New(opts.Fonts)
+	e.painter = paint.New(opts.Fonts, opts.Atlas)
 	c := opts.ClearColor
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
 	e.syncAutoClearColor()
@@ -301,19 +306,22 @@ func (e *Engine) resize(w, h, s float32) bool {
 		Height: float32(port.PxToUnit(h)),
 	})
 	e.painter.Scene.SetViewport(geom.Size{Width: w, Height: h}, s)
-	if e.driver != nil {
+	if e.surface != nil {
 		pixelWidth := int(math.Round(float64(w * s)))
 		pixelHeight := int(math.Round(float64(h * s)))
-		e.err = e.driver.Resize(pixelWidth, pixelHeight, s)
+		e.err = e.surface.Resize(pixelWidth, pixelHeight, s)
 	}
 	return w != prevW || h != prevH
 }
 
-// Bind attaches driver to an engine created without one and sizes it to the
-// current viewport. It must be called before the first presented frame and
-// from the goroutine that steps frames.
-func (e *Engine) Bind(driver gpu.Driver) {
+// Bind attaches host-owned driver and surface to the engine and sizes the
+// surface to the current viewport. Bound targets are owned by the caller and are
+// not closed by [Engine.Close]. It must be called before the first presented
+// frame and from the goroutine that steps frames.
+func (e *Engine) Bind(driver gpu.Driver, surface gpu.Surface) {
 	e.driver = driver
+	e.surface = surface
+	e.ownsTargets = false
 	e.Resize(e.options.Width, e.options.Height, e.options.ScaleFactor)
 }
 
@@ -437,11 +445,24 @@ func (e *Engine) shutdown() {
 	e.Mount(nil)
 	e.sched.Stop(time.Second)
 	e.driverOnce.Do(func() {
-		if e.driver == nil {
+		if !e.ownsTargets {
 			return
 		}
-		if err := e.driver.Close(); err != nil {
-			e.err = err
+		recordErr := func(err error) {
+			if err == nil {
+				return
+			}
+			if e.err == nil {
+				e.err = err
+			} else {
+				e.err = errors.Join(e.err, err)
+			}
+		}
+		if e.surface != nil {
+			recordErr(e.surface.Close())
+		}
+		if e.driver != nil && any(e.driver) != any(e.surface) {
+			recordErr(e.driver.Close())
 		}
 	})
 }
@@ -565,7 +586,7 @@ func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 }
 
 func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
-	if e.err != nil || e.driver == nil {
+	if e.err != nil || e.surface == nil {
 		return
 	}
 	e.mu.Lock()
@@ -595,12 +616,12 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	e.painter.ActiveScrollbar = e.scrollbars.ActiveTarget(e.pipeline.RenderObject)
 	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
-	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
+	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 && e.driver != nil {
 		if e.err = e.driver.UploadAtlas(uploads); e.err != nil {
 			return
 		}
 	}
-	e.err = e.driver.Render(e.painter.Scene)
+	e.err = e.surface.Render(e.painter.Scene)
 	if e.err == nil {
 		e.presentCount.Add(1)
 	}

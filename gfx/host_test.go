@@ -18,7 +18,10 @@ type countingDriver struct {
 	w, h            atomic.Int32
 }
 
-var _ gfx.Driver = (*countingDriver)(nil)
+var (
+	_ gfx.Driver  = (*countingDriver)(nil)
+	_ gfx.Surface = (*countingDriver)(nil)
+)
 
 func (d *countingDriver) Resize(w, h int, _ float32) error {
 	d.w.Store(int32(w))
@@ -83,7 +86,7 @@ func TestHeadlessRunStopsOnClose(t *testing.T) {
 
 func TestCustomRunPresentsFramesAndClosesDriverOnce(t *testing.T) {
 	drv := new(countingDriver)
-	app := gfx.New(gfx.Custom(drv, 200, 100), gfx.WithScaleFactor(2))
+	app := gfx.New(gfx.Custom(drv, drv, 200, 100), gfx.WithScaleFactor(2))
 	app.Mount(element.View("hello").Style(style.S().Width(style.Px(50))))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -101,6 +104,51 @@ func TestCustomRunPresentsFramesAndClosesDriverOnce(t *testing.T) {
 	}
 }
 
+type splitDriver struct {
+	uploads, closes atomic.Int32
+}
+
+var _ gfx.Driver = (*splitDriver)(nil)
+
+func (d *splitDriver) UploadAtlas([]gfx.AtlasUpload) error { d.uploads.Add(1); return nil }
+func (d *splitDriver) Close() error                      { d.closes.Add(1); return nil }
+
+type splitSurface struct {
+	resizes, renders, closes atomic.Int32
+}
+
+var _ gfx.Surface = (*splitSurface)(nil)
+
+func (s *splitSurface) Resize(int, int, float32) error { s.resizes.Add(1); return nil }
+func (s *splitSurface) Render(*gfx.Scene) error        { s.renders.Add(1); return nil }
+func (s *splitSurface) Close() error                   { s.closes.Add(1); return nil }
+
+func TestCustomSeparateDriverAndSurface(t *testing.T) {
+	drv := new(splitDriver)
+	surf := new(splitSurface)
+	eng := gfx.New(gfx.Custom(drv, surf, 200, 100), gfx.WithScaleFactor(2))
+	eng.Mount(element.View("hello").Style(style.S().Width(style.Px(80))))
+	eng.Flush()
+	if err := eng.Err(); err != nil {
+		t.Fatalf("Flush() err = %v", err)
+	}
+	if drv.uploads.Load() == 0 {
+		t.Fatal("expected atlas uploads on separate Driver")
+	}
+	if surf.resizes.Load() == 0 || surf.renders.Load() == 0 {
+		t.Fatalf("expected Resize/Render on separate Surface, got resizes=%d renders=%d",
+			surf.resizes.Load(), surf.renders.Load())
+	}
+	eng.Close()
+	if err := eng.Err(); err != nil {
+		t.Fatalf("Err() after Close = %v", err)
+	}
+	if drv.closes.Load() != 1 || surf.closes.Load() != 1 {
+		t.Fatalf("expected both closed once, got driver=%d surface=%d",
+			drv.closes.Load(), surf.closes.Load())
+	}
+}
+
 func TestRunCannotBeCalledTwice(t *testing.T) {
 	app := gfx.New(gfx.Headless(10, 10))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -115,7 +163,7 @@ func TestRunCannotBeCalledTwice(t *testing.T) {
 
 func TestRunAfterCloseReturnsImmediately(t *testing.T) {
 	drv := new(countingDriver)
-	app := gfx.New(gfx.Custom(drv, 10, 10))
+	app := gfx.New(gfx.Custom(drv, drv, 10, 10))
 	app.Close()
 	if err := waitRun(t, runAsync(app, context.Background())); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
@@ -174,7 +222,7 @@ func TestHostDefaults(t *testing.T) {
 	}
 
 	clip := fakeClipboard{}
-	custom := gfx.New(gfx.Custom(nil, 10, 10), gfx.WithClipboard(clip), gfx.WithScaleFactor(3))
+	custom := gfx.New(gfx.Custom(nil, nil, 10, 10), gfx.WithClipboard(clip), gfx.WithScaleFactor(3))
 	defer custom.Close()
 	if custom.Clipboard() != gfx.Clipboard(clip) {
 		t.Fatal("WithClipboard was not applied")

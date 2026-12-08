@@ -438,3 +438,114 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 		t.Fatalf("Blends = %v, want [multiply screen]", got)
 	}
 }
+
+func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
+	doc := internaldom.NewDocument()
+	fonts := text.NewFontRegistry()
+	shaper := text.NewShaper(fonts)
+	sharedAtlas := gpu.NewAtlas(atlasPageSize)
+
+	cardStyle := style.DefaultStyle()
+	cardStyle.Color = style.Hex("#14262e")
+	sample := "Shared atlas text with spaces"
+	line := shaper.ShapeGlyphs(sample, &cardStyle)
+
+	el := doc.CreateElement("box", nil)
+	box := render.NewBox(el, el)
+	box.SetComputed(&cardStyle)
+	txt := doc.CreateTextNode(sample, nil)
+	txtRO := render.NewText(txt, nil)
+	txtFrag := &layout.Fragment{
+		Node:       txtRO,
+		ParentNode: box,
+		Size:       layout.Size{Width: port.PxToUnit(240), Height: port.PxToUnit(20)},
+		Text:       []layout.ShapedCluster{{Bytes: []byte(sample), Advance: port.PxToUnit(240)}},
+		TextShape:  &line,
+	}
+	boxFrag := &layout.Fragment{
+		Node:     box,
+		Size:     layout.Size{Width: port.PxToUnit(300), Height: port.PxToUnit(32)},
+		Children: []layout.FragmentLink{{Fragment: txtFrag}},
+	}
+	view := render.NewRenderView()
+	view.SetViewportSize(geom.Size{Width: 400, Height: 200})
+	rootFrag := &layout.Fragment{
+		Node:     view,
+		Size:     layout.Size{Width: port.PxToUnit(400), Height: port.PxToUnit(200)},
+		Children: []layout.FragmentLink{{Fragment: boxFrag}},
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+
+	p1 := New(fonts, sharedAtlas)
+	p1.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
+	p1.Paint(view, nil)
+	uploads1 := sharedAtlas.DrainUploads()
+	if len(uploads1) == 0 {
+		t.Fatal("expected first painter to upload glyphs into shared atlas")
+	}
+	glyphs1 := append([]gpu.GlyphInstance(nil), p1.Scene.Glyphs()...)
+	if len(glyphs1) == 0 {
+		t.Fatal("expected glyphs painted on first painter")
+	}
+
+	p2 := New(fonts, sharedAtlas)
+	p2.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
+	p2.Paint(view, nil)
+	if uploads2 := sharedAtlas.PendingUploads(); len(uploads2) != 0 {
+		t.Fatalf("expected 0 extra uploads on second painter sharing atlas, got %d", len(uploads2))
+	}
+	glyphs2 := p2.Scene.Glyphs()
+	if len(glyphs2) != len(glyphs1) {
+		t.Fatalf("second painter glyphs = %d, want %d", len(glyphs2), len(glyphs1))
+	}
+	for i := range glyphs1 {
+		if glyphs2[i] != glyphs1[i] {
+			t.Fatalf("glyph[%d] mismatch: got %+v, want %+v", i, glyphs2[i], glyphs1[i])
+		}
+	}
+}
+
+func BenchmarkPainter_SharedAtlas(b *testing.B) {
+	doc := internaldom.NewDocument()
+	fonts := text.NewFontRegistry()
+	shaper := text.NewShaper(fonts)
+	sharedAtlas := gpu.NewAtlas(atlasPageSize)
+
+	cardStyle := style.DefaultStyle()
+	cardStyle.Color = style.Hex("#14262e")
+	sample := "Kite GFX shared atlas benchmark"
+	line := shaper.ShapeGlyphs(sample, &cardStyle)
+
+	el := doc.CreateElement("box", nil)
+	box := render.NewBox(el, el)
+	box.SetComputed(&cardStyle)
+	txt := doc.CreateTextNode(sample, nil)
+	txtRO := render.NewText(txt, nil)
+	txtFrag := &layout.Fragment{
+		Node:       txtRO,
+		ParentNode: box,
+		Size:       layout.Size{Width: port.PxToUnit(240), Height: port.PxToUnit(20)},
+		Text:       []layout.ShapedCluster{{Bytes: []byte(sample), Advance: port.PxToUnit(240)}},
+		TextShape:  &line,
+	}
+	view := render.NewRenderView()
+	view.SetViewportSize(geom.Size{Width: 400, Height: 200})
+	rootFrag := &layout.Fragment{
+		Node:     view,
+		Size:     layout.Size{Width: port.PxToUnit(400), Height: port.PxToUnit(200)},
+		Children: []layout.FragmentLink{{Fragment: txtFrag}},
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+
+	warmup := New(fonts, sharedAtlas)
+	warmup.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
+	warmup.Paint(view, nil)
+	sharedAtlas.DrainUploads()
+
+	b.ReportAllocs()
+	for b.Loop() {
+		p := New(fonts, sharedAtlas)
+		p.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
+		p.Paint(view, nil)
+	}
+}

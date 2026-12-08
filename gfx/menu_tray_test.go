@@ -1897,6 +1897,255 @@ func TestUseMenuStyleHookReactsToChanges(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("custom")
 }
 
+type trackingAppDriver struct {
+	mu      sync.Mutex
+	uploads []gfx.AtlasUpload
+	events  *[]string
+	closes  int
+}
+
+var _ gfx.Driver = (*trackingAppDriver)(nil)
+
+func (d *trackingAppDriver) UploadAtlas(uploads []gfx.AtlasUpload) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.uploads = append(d.uploads, uploads...)
+	return nil
+}
+
+func (d *trackingAppDriver) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.closes++
+	*d.events = append(*d.events, "driver.Close")
+	return nil
+}
+
+type trackingAppSurface struct {
+	label   string
+	mu      sync.Mutex
+	renders int
+	closed  bool
+	events  *[]string
+	evMu    *sync.Mutex
+}
+
+var _ gfx.Surface = (*trackingAppSurface)(nil)
+
+func (s *trackingAppSurface) Resize(int, int, float32) error { return nil }
+
+func (s *trackingAppSurface) Render(*gfx.Scene) error {
+	s.mu.Lock()
+	s.renders++
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *trackingAppSurface) Close() error {
+	s.mu.Lock()
+	already := s.closed
+	s.closed = true
+	s.mu.Unlock()
+	if !already {
+		s.evMu.Lock()
+		*s.events = append(*s.events, "surface.Close:"+s.label)
+		s.evMu.Unlock()
+	}
+	return nil
+}
+
+type trackingWindow struct {
+	*nonActivatingScreenWindow
+	label  string
+	events *[]string
+	evMu   *sync.Mutex
+}
+
+func (w *trackingWindow) Close() {
+	w.nonActivatingScreenWindow.Close()
+	w.evMu.Lock()
+	*w.events = append(*w.events, "window.Close:"+w.label)
+	w.evMu.Unlock()
+}
+
+type trackingPlatformApp struct {
+	*nonActivatingScreenApp
+	events *[]string
+	evMu   *sync.Mutex
+}
+
+func (a *trackingPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	raw, err := a.nonActivatingScreenApp.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	label := "main"
+	if opts.NonActivating {
+		label = "popup"
+	} else if opts.Role == platform.WindowRolePanel {
+		label = "panel"
+	}
+	return &trackingWindow{
+		nonActivatingScreenWindow: raw.(*nonActivatingScreenWindow),
+		label:                     label,
+		events:                    a.events,
+		evMu:                      a.evMu,
+	}, nil
+}
+
+func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
+	var events []string
+	var evMu sync.Mutex
+
+	baseApp := newMockPlatformApp()
+	pApp := &trackingPlatformApp{
+		nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp},
+		events:                 &events,
+		evMu:                   &evMu,
+	}
+	drv := &trackingAppDriver{events: &events}
+
+	surfaces := make(map[string]*trackingAppSurface)
+	var surfMu sync.Mutex
+
+	app := gfx.NewApp(gfx.AppConfig{
+		Platform: pApp,
+		Driver:   drv,
+		SurfaceFactory: func(win platform.Window) (gfx.Surface, error) {
+			tw := win.(*trackingWindow)
+			s := &trackingAppSurface{
+				label:  tw.label,
+				events: &events,
+				evMu:   &evMu,
+			}
+			surfMu.Lock()
+			surfaces[tw.label] = s
+			surfMu.Unlock()
+			return s, nil
+		},
+	})
+
+	mainWin := app.AddWindow(gfx.WindowConfig{
+		Title:     "Main",
+		Width:     400,
+		Height:    300,
+		MenuStyle: gfx.MenuStyleCustom,
+	})
+	gfx.CreateRoot(mainWin.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+
+	panel := app.AddPanel(gfx.PanelConfig{
+		Width:        240,
+		Height:       160,
+		StartVisible: true,
+	})
+	gfx.CreateRoot(panel.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+	<-baseApp.ready
+
+	// Wait for main and panel surfaces to render, then record upload count before
+	// rendering identical text in the panel/popup? Wait: both main & panel already
+	// rendered; let's also open a floating popup with the same shared text!
+	waitUntil(t, func() bool {
+		surfMu.Lock()
+		ms := surfaces["main"]
+		ps := surfaces["panel"]
+		surfMu.Unlock()
+		if ms == nil || ps == nil {
+			return false
+		}
+		ms.mu.Lock()
+		mr := ms.renders
+		ms.mu.Unlock()
+		ps.mu.Lock()
+		pr := ps.renders
+		ps.mu.Unlock()
+		return mr > 0 && pr > 0
+	}, "main and panel surfaces to render")
+
+	drv.mu.Lock()
+	uploadsBeforePopup := len(drv.uploads)
+	drv.mu.Unlock()
+	if uploadsBeforePopup == 0 {
+		t.Fatal("expected initial atlas uploads from main/panel")
+	}
+
+	baseApp.post(func() {
+		mainWin.ShowContextMenu(menu.New(menu.Item{ID: "shared", Label: "SharedGlyphText"}), 40, 40)
+	})
+
+	waitUntil(t, func() bool {
+		surfMu.Lock()
+		pop := surfaces["popup"]
+		surfMu.Unlock()
+		if pop == nil {
+			return false
+		}
+		pop.mu.Lock()
+		defer pop.mu.Unlock()
+		return pop.renders > 0
+	}, "popup surface to render")
+
+	// With a single shared *gpu.Atlas, every upload across all surfaces occupies a
+	// unique (Format, Page, X, Y) slot (separate atlases would collide at (0,0)).
+	type slotKey struct {
+		format uint8
+		page   uint16
+		x, y   uint16
+	}
+	seenSlots := make(map[slotKey]bool)
+	drv.mu.Lock()
+	for _, u := range drv.uploads {
+		k := slotKey{uint8(u.Format), u.Page, u.X, u.Y}
+		if seenSlots[k] {
+			drv.mu.Unlock()
+			t.Fatalf("duplicate atlas upload slot %+v across surfaces — expected single shared *gpu.Atlas", k)
+		}
+		seenSlots[k] = true
+	}
+	drv.mu.Unlock()
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+
+	if drv.closes != 1 {
+		t.Fatalf("driver.Close() called %d times, want 1", drv.closes)
+	}
+
+	idxOf := make(map[string]int)
+	for i, ev := range events {
+		idxOf[ev] = i
+	}
+	drvCloseIdx, ok := idxOf["driver.Close"]
+	if !ok {
+		t.Fatalf("missing driver.Close in events %v", events)
+	}
+	for _, label := range []string{"popup", "main", "panel"} {
+		sIdx, sOK := idxOf["surface.Close:"+label]
+		wIdx, wOK := idxOf["window.Close:"+label]
+		if !sOK || !wOK {
+			t.Fatalf("missing close events for %s in %v", label, events)
+		}
+		if sIdx >= drvCloseIdx {
+			t.Fatalf("surface.Close:%s (%d) must happen BEFORE driver.Close (%d): %v", label, sIdx, drvCloseIdx, events)
+		}
+		if sIdx >= wIdx {
+			t.Fatalf("surface.Close:%s (%d) must happen BEFORE window.Close:%s (%d): %v", label, sIdx, label, wIdx, events)
+		}
+	}
+	for _, label := range []string{"main", "panel"} {
+		wIdx := idxOf["window.Close:"+label]
+		if drvCloseIdx >= wIdx {
+			t.Fatalf("driver.Close (%d) must happen BEFORE window.Close:%s (%d): %v", drvCloseIdx, label, wIdx, events)
+		}
+	}
+}
+
 func waitUntil(t *testing.T, cond func() bool, desc string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

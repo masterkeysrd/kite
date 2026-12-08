@@ -21,16 +21,83 @@ var (
 	mixedScene = gputest.MixedScene
 )
 
-func BenchmarkOffscreenRender(b *testing.B) {
-	driver, err := NewOffscreenDriver(200, 160, 2)
+func openTestDriver(tb testing.TB) *Driver {
+	tb.Helper()
+	drv, err := NewDriver()
 	if errors.Is(err, ErrNoMetalDevice) {
-		b.Skipf("GPU unavailable: %v", err)
+		tb.Skipf("GPU unavailable: %v", err)
 	}
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(func() {
+		if err := drv.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	return drv
+}
+
+func openTestOffscreen(tb testing.TB, widthPx, heightPx int, scaleFactor float32) (*Driver, *Surface) {
+	tb.Helper()
+	drv := openTestDriver(tb)
+	surf, err := drv.NewOffscreenSurface(widthPx, heightPx, scaleFactor)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(func() {
+		if err := surf.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	return drv, surf
+}
+
+func BenchmarkOffscreenRender(b *testing.B) {
+	drv, surf := openTestOffscreen(b, 200, 160, 2)
+
+	uploads := []gpu.AtlasUpload{
+		{Page: 2, Format: gpu.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: gpu.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: gpu.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
+	}
+	for i := range uploads {
+		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
+		uploads[i].Width, uploads[i].Height = 1, 1
+	}
+	if err := drv.UploadAtlas(uploads); err != nil {
+		b.Fatal(err)
+	}
+	scene := mixedScene()
+	if err := surf.Render(scene); err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := surf.Render(scene); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkSurface_Render(b *testing.B) {
+	drv := openTestDriver(b)
+	s1, err := drv.NewOffscreenSurface(200, 160, 2)
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() {
-		if err := driver.Close(); err != nil {
+		if err := s1.Close(); err != nil {
+			b.Error(err)
+		}
+	})
+	s2, err := drv.NewOffscreenSurface(200, 160, 2)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() {
+		if err := s2.Close(); err != nil {
 			b.Error(err)
 		}
 	})
@@ -44,17 +111,24 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
 		uploads[i].Width, uploads[i].Height = 1, 1
 	}
-	if err := driver.UploadAtlas(uploads); err != nil {
+	if err := drv.UploadAtlas(uploads); err != nil {
 		b.Fatal(err)
 	}
+
 	scene := mixedScene()
-	if err := driver.Render(scene); err != nil {
+	if err := s1.Render(scene); err != nil {
+		b.Fatal(err)
+	}
+	if err := s2.Render(scene); err != nil {
 		b.Fatal(err)
 	}
 
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := driver.Render(scene); err != nil {
+		if err := s1.Render(scene); err != nil {
+			b.Fatal(err)
+		}
+		if err := s2.Render(scene); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -62,18 +136,8 @@ func BenchmarkOffscreenRender(b *testing.B) {
 
 func TestOffscreenScene(t *testing.T) {
 	const width, height = 128, 128
-	d, err := NewOffscreenDriver(width, height, 2)
-	if errors.Is(err, ErrNoMetalDevice) {
-		t.Skipf("GPU unavailable: %v", err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	drv, surf := openTestOffscreen(t, width, height, 2)
+
 	atlas := gpu.NewAtlas(16)
 	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), gpu.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
 	if err != nil {
@@ -83,7 +147,7 @@ func TestOffscreenScene(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.UploadAtlas(atlas.DrainUploads()); err != nil {
+	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
 		t.Fatal(err)
 	}
 	s := gpu.NewScene()
@@ -98,11 +162,11 @@ func TestOffscreenScene(t *testing.T) {
 	s.PopClip()
 	s.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
 	s.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
-	if err := d.Render(s); err != nil {
+	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
-	if err := d.ReadRGBA(pixels); err != nil {
+	if err := surf.ReadRGBA(pixels); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []struct {
@@ -131,6 +195,94 @@ func TestOffscreenScene(t *testing.T) {
 	}
 }
 
+func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
+	drv := openTestDriver(t)
+
+	const w1, h1 = 64, 64
+	s1, err := drv.NewOffscreenSurface(w1, h1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const w2, h2 = 96, 96
+	s2, err := drv.NewOffscreenSurface(w2, h2, 1)
+	if err != nil {
+		_ = s1.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s2.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	atlas := gpu.NewAtlas(16)
+	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(7, 8, 9), gpu.FormatR8, 2, 2, bytes.Repeat([]byte{255}, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := atlas.Insert(gpu.ImageAtlasKey(42), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{10, 180, 220, 255}, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
+		t.Fatal(err)
+	}
+
+	white := gpu.RGBA8(255, 255, 255, 255)
+	scene1 := gpu.NewScene()
+	scene1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
+	scene1.SetClearColor(gpu.RGBA8(15, 25, 35, 255))
+	scene1.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: gpu.RGBA8(240, 80, 40, 255)})
+	scene1.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white, Opacity: 1})
+	if err := s1.Render(scene1); err != nil {
+		t.Fatal(err)
+	}
+
+	px1 := make([]byte, w1*h1*4)
+	if err := s1.ReadRGBA(px1); err != nil {
+		t.Fatal(err)
+	}
+	if got := [4]byte(px1[(2*w1+2)*4:][:4]); got != ([4]byte{15, 25, 35, 255}) {
+		t.Fatalf("surface 1 clear = %v, want [15 25 35 255]", got)
+	}
+	if got := [4]byte(px1[(16*w1+16)*4:][:4]); got != ([4]byte{240, 80, 40, 255}) {
+		t.Fatalf("surface 1 glyph = %v, want [240 80 40 255]", got)
+	}
+	if got := [4]byte(px1[(16*w1+40)*4:][:4]); got != ([4]byte{10, 180, 220, 255}) {
+		t.Fatalf("surface 1 image = %v, want [10 180 220 255]", got)
+	}
+
+	if err := s1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s1.Render(scene1); !errors.Is(err, errClosed) {
+		t.Fatalf("closed surface Render = %v, want %v", err, errClosed)
+	}
+
+	scene2 := gpu.NewScene()
+	scene2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
+	scene2.SetClearColor(gpu.RGBA8(45, 55, 65, 255))
+	scene2.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: gpu.RGBA8(90, 230, 120, 255)})
+	scene2.DrawImage(gpu.ImageQuad{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white, Opacity: 1})
+	if err := s2.Render(scene2); err != nil {
+		t.Fatal(err)
+	}
+
+	px2 := make([]byte, w2*h2*4)
+	if err := s2.ReadRGBA(px2); err != nil {
+		t.Fatal(err)
+	}
+	if got := [4]byte(px2[(4*w2+4)*4:][:4]); got != ([4]byte{45, 55, 65, 255}) {
+		t.Fatalf("surface 2 clear = %v, want [45 55 65 255]", got)
+	}
+	if got := [4]byte(px2[(58*w2+22)*4:][:4]); got != ([4]byte{90, 230, 120, 255}) {
+		t.Fatalf("surface 2 glyph = %v, want [90 230 120 255]", got)
+	}
+	if got := [4]byte(px2[(58*w2+58)*4:][:4]); got != ([4]byte{10, 180, 220, 255}) {
+		t.Fatalf("surface 2 image = %v, want [10 180 220 255]", got)
+	}
+}
+
 func absDiffU8(a, b uint8) int {
 	if a > b {
 		return int(a - b)
@@ -140,14 +292,7 @@ func absDiffU8(a, b uint8) int {
 
 func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 	const width, height = 64, 64
-	d, err := NewOffscreenDriver(width, height, 1)
-	if errors.Is(err, ErrNoMetalDevice) {
-		t.Skipf("GPU unavailable: %v", err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
+	_, surf := openTestOffscreen(t, width, height, 1)
 
 	bg := stdcolor.NRGBA{R: 80, G: 140, B: 200, A: 255}
 	filters := []struct {
@@ -175,10 +320,10 @@ func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 				Matrix:      tc.mat,
 				HasMatrix:   true,
 			})
-			if err := d.Render(s); err != nil {
+			if err := surf.Render(s); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.ReadRGBA(pixels); err != nil {
+			if err := surf.ReadRGBA(pixels); err != nil {
 				t.Fatal(err)
 			}
 
@@ -209,14 +354,7 @@ func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 
 func TestOffscreenBackdropFilterBlur(t *testing.T) {
 	const width, height = 64, 64
-	d, err := NewOffscreenDriver(width, height, 1)
-	if errors.Is(err, ErrNoMetalDevice) {
-		t.Skipf("GPU unavailable: %v", err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
+	_, surf := openTestOffscreen(t, width, height, 1)
 
 	s := gpu.NewScene()
 	s.SetViewport(geom.Size{Width: width, Height: height}, 1)
@@ -229,11 +367,11 @@ func TestOffscreenBackdropFilterBlur(t *testing.T) {
 		Bounds:     bounds(16, 16, 32, 32),
 		BlurRadius: 4,
 	})
-	if err := d.Render(s); err != nil {
+	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
 	pixels := make([]byte, width*height*4)
-	if err := d.ReadRGBA(pixels); err != nil {
+	if err := surf.ReadRGBA(pixels); err != nil {
 		t.Fatal(err)
 	}
 
@@ -251,14 +389,7 @@ func TestOffscreenBackdropFilterBlur(t *testing.T) {
 
 func TestOffscreenMixBlendModes(t *testing.T) {
 	const width, height = 64, 64
-	d, err := NewOffscreenDriver(width, height, 1)
-	if errors.Is(err, ErrNoMetalDevice) {
-		t.Skipf("GPU unavailable: %v", err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
+	_, surf := openTestOffscreen(t, width, height, 1)
 
 	bg := stdcolor.NRGBA{R: 180, G: 90, B: 60, A: 255}
 	fg := stdcolor.NRGBA{R: 70, G: 200, B: 140, A: 200}
@@ -290,10 +421,10 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 			})
 			s.PopBlend()
 
-			if err := d.Render(s); err != nil {
+			if err := surf.Render(s); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.ReadRGBA(pixels); err != nil {
+			if err := surf.ReadRGBA(pixels); err != nil {
 				t.Fatal(err)
 			}
 
@@ -313,8 +444,9 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 	}
 }
 
-func TestNewLayerDriverWithOptionsTransparent(t *testing.T) {
-	if _, err := NewLayerDriverWithOptions(0, true); err == nil {
+func TestNewLayerSurfaceTransparent(t *testing.T) {
+	drv := openTestDriver(t)
+	if _, err := drv.NewLayerSurface(0, true); err == nil {
 		t.Fatal("expected error for nil CAMetalLayer")
 	}
 	defer foundation.LockThreadWithPool()()
@@ -323,15 +455,12 @@ func TestNewLayerDriverWithOptionsTransparent(t *testing.T) {
 		t.Skip("CAMetalLayer unavailable")
 	}
 	layer.SetOpaque(true)
-	d, err := NewLayerDriverWithOptions(layer.Ptr(), true)
-	if errors.Is(err, ErrNoMetalDevice) {
-		t.Skipf("GPU unavailable: %v", err)
-	}
+	surf, err := drv.NewLayerSurface(layer.Ptr(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := d.Close(); err != nil {
+		if err := surf.Close(); err != nil {
 			t.Error(err)
 		}
 	})

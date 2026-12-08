@@ -39,7 +39,7 @@ func TestKitexDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			recorder := new(gfxtest.Recorder)
-			eng := gfx.New(gfx.Custom(recorder, spec.Width, spec.Height), gfx.WithScaleFactor(2))
+			eng := gfx.New(gfx.Custom(recorder, recorder, spec.Width, spec.Height), gfx.WithScaleFactor(2))
 			defer eng.Close()
 
 			demo.Mount(spec, eng)

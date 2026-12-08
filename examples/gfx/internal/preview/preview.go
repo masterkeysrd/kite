@@ -85,7 +85,7 @@ func startProfiler(port int) (*http.Server, error) {
 
 func render(name string, width, height float32, component kitex.Node, path string) error {
 	recorder := new(gfxtest.Recorder)
-	engine := gfx.New(gfx.Custom(recorder, width, height), gfx.WithScaleFactor(2))
+	engine := gfx.New(gfx.Custom(recorder, recorder, width, height), gfx.WithScaleFactor(2))
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(component)
 	engine.Flush()

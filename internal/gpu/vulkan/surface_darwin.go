@@ -22,23 +22,8 @@ type metalSurfaceCreateInfoEXT struct {
 	PLayer uintptr
 }
 
-// NewMetalLayerDriver creates a Vulkan driver presenting onto a CAMetalLayer via
-// VK_EXT_metal_surface. Like metal.NewLayerDriver, swapchain creation is deferred until the
-// first non-zero Resize call.
-func NewMetalLayerDriver(layer uintptr) (*Driver, error) {
-	return NewMetalLayerDriverWithOptions(layer, false)
-}
-
-// NewMetalLayerDriverWithOptions creates a Vulkan driver presenting onto a CAMetalLayer via
-// VK_EXT_metal_surface. When transparent is true, swapchains prefer premultiplied composite alpha.
-func NewMetalLayerDriverWithOptions(layer uintptr, transparent bool) (*Driver, error) {
-	if layer == 0 {
-		return nil, errors.New("vulkan: nil CAMetalLayer")
-	}
-	defer foundation.LockThreadWithPool()()
-	mtlLayer := mtl.LayerFromPtr(layer).Retain()
-
-	surface := Surface{
+func metalSurfaceDesc(layer uintptr, transparent bool) SurfaceDesc {
+	return SurfaceDesc{
 		InstanceExtension: metalSurfaceExtensionName,
 		Transparent:       transparent,
 		Create: func(instance uintptr, resolve func(name string) uintptr) (uintptr, error) {
@@ -65,13 +50,38 @@ func NewMetalLayerDriverWithOptions(layer uintptr, transparent bool) (*Driver, e
 			return handle, nil
 		},
 	}
+}
 
-	d, err := NewSurfaceDriver(surface, 0, 0, 1)
+// NewMetalLayerDriver creates a presentation-capable Vulkan Driver probed against a
+// CAMetalLayer via VK_EXT_metal_surface. The probe surface is destroyed before returning;
+// attach actual windows via (*Driver).NewMetalLayerSurface.
+func NewMetalLayerDriver(metalLayer uintptr) (*Driver, error) {
+	if metalLayer == 0 {
+		return nil, errors.New("vulkan: nil CAMetalLayer")
+	}
+	defer foundation.LockThreadWithPool()()
+	mtlLayer := mtl.LayerFromPtr(metalLayer).Retain()
+	defer mtlLayer.Release()
+
+	return NewSurfaceDriver(metalSurfaceDesc(metalLayer, false))
+}
+
+// NewMetalLayerSurface creates a presentation Surface for a CAMetalLayer via
+// VK_EXT_metal_surface. Like metal.NewLayerSurface, swapchain creation is deferred until
+// the first non-zero Resize call.
+func (d *Driver) NewMetalLayerSurface(metalLayer uintptr, transparent bool) (*Surface, error) {
+	if metalLayer == 0 {
+		return nil, errors.New("vulkan: nil CAMetalLayer")
+	}
+	defer foundation.LockThreadWithPool()()
+	mtlLayer := mtl.LayerFromPtr(metalLayer).Retain()
+
+	s, err := d.NewSurface(metalSurfaceDesc(metalLayer, transparent), 0, 0, 1)
 	if err != nil {
 		mtlLayer.Release()
 		return nil, err
 	}
-	d.onResize = func(widthPx, heightPx int, scaleFactor float32) {
+	s.onResize = func(widthPx, heightPx int, scaleFactor float32) {
 		defer foundation.LockThreadWithPool()()
 		mtlLayer.SetContentsScale(float64(scaleFactor))
 		mtlLayer.SetDrawableSize(foundation.Size{
@@ -79,9 +89,9 @@ func NewMetalLayerDriverWithOptions(layer uintptr, transparent bool) (*Driver, e
 			Height: float64(heightPx),
 		})
 	}
-	d.onClose = func() {
+	s.onClose = func() {
 		defer foundation.LockThreadWithPool()()
 		mtlLayer.Release()
 	}
-	return d, nil
+	return s, nil
 }

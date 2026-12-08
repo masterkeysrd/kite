@@ -137,7 +137,8 @@ func (h *trayPanelHost) configure(o *Options) {
 	}
 }
 
-func (h *trayPanelHost) driver() Driver { return nil }
+func (h *trayPanelHost) driver() Driver   { return nil }
+func (h *trayPanelHost) surface() Surface { return nil }
 
 func (h *trayPanelHost) Run(ctx context.Context, eng *Engine) error {
 	if ctx.Err() != nil {

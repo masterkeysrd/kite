@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -32,35 +33,370 @@ var (
 	errInvalidAtlasUpload = errors.New("vulkan: invalid atlas upload")
 	errShortReadback      = errors.New("vulkan: short RGBA destination")
 	errNoOffscreenTarget  = errors.New("vulkan: readback requires offscreen target")
-	errNoSwapchain        = errors.New("vulkan: driver has no swapchain")
+	errNoSwapchain        = errors.New("vulkan: surface has no swapchain")
 )
 
 // quadVertexCount is the vertex count of the triangle strip each instance draws.
 const quadVertexCount = 4
 
-// Driver renders GPU scenes with Vulkan, either into an offscreen image or onto a surface
-// supplied by an outer port. It keeps at most one submission in flight, which is why a single
-// command buffer, fence and descriptor set cover every frame.
+// Driver owns the shared Vulkan GPU context for an application: instance, physical/logical
+// device, queue, allocator, atlas pages, and compiled shader/pipeline cache. One Driver
+// serves any number of Surfaces.
 type Driver struct {
-	loader   *loader
-	api      *api
-	device   *device
-	alloc    *allocator
-	atlas    *atlas
-	pipeline *pipeline
-	commands *commandBuffers
-	fence    *frameFence
+	loader           *loader
+	api              *api
+	device           *device
+	alloc            *allocator
+	atlas            *atlas
+	pipeline         *pipeline
+	transferCmd      *commandBuffers
+	transferFence    *frameFence
+	extensions       []string
+	swapchainEnabled bool
+
+	mu     sync.Mutex
+	closed bool
+}
+
+var _ gpu.Driver = (*Driver)(nil)
+
+// NewDriver creates an offscreen-capable Vulkan Driver with no window-system extensions.
+func NewDriver() (*Driver, error) {
+	return newDriver(nil, nil)
+}
+
+// NewSurfaceDriver creates a Vulkan Driver configured for presentation. It requests
+// probe.Extensions(), builds a temporary probe VkSurfaceKHR (if probe.Handle == 0 &&
+// probe.Create != nil) to select a physical device and queue family that support presenting
+// to that display, enables VK_KHR_swapchain, and then destroys the temporary probe surface.
+func NewSurfaceDriver(probe SurfaceDesc) (*Driver, error) {
+	if probe.Handle == 0 && probe.Create == nil {
+		return nil, errors.New("vulkan: nil surface handle")
+	}
+	return newDriver(&probe, probe.Extensions())
+}
+
+// newDriver brings up instance, device, shared transfer resources, and shared pipeline cache.
+func newDriver(probe *SurfaceDesc, instanceExtensions []string) (*Driver, error) {
+	l, err := openLoader()
+	if err != nil {
+		return nil, err
+	}
+	instance, err := createInstance(l, instanceExtensions, validationRequested())
+	if err != nil {
+		return nil, err
+	}
+	a, err := l.bindAPI(instance)
+	if err != nil {
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+
+	var probeHandle uintptr
+	var probeCreated bool
+	if probe != nil {
+		probeHandle = probe.Handle
+		if probeHandle == 0 && probe.Create != nil {
+			resolve := func(name string) uintptr {
+				cName := cString(name)
+				defer runtime.KeepAlive(cName)
+				return l.getInstanceProcAddr(instance, &cName[0])
+			}
+			probeHandle, err = probe.Create(instance, resolve)
+			if err != nil {
+				l.destroyInstance(instance, 0)
+				return nil, err
+			}
+			if probeHandle == 0 {
+				l.destroyInstance(instance, 0)
+				return nil, errors.New("vulkan: surface factory returned nil handle")
+			}
+			probeCreated = true
+		}
+	}
+
+	destroyProbe := func() {
+		if probeCreated && probeHandle != 0 && a.destroySurfaceKHRProc != 0 {
+			a.destroySurfaceKHR(instance, probeHandle, 0)
+			probeHandle = 0
+			probeCreated = false
+		}
+	}
+
+	d := &device{instance: instance}
+	if err := d.pickPhysicalDevice(a, probeHandle); err != nil {
+		destroyProbe()
+		l.destroyInstance(instance, 0)
+		return nil, fmt.Errorf("vulkan: %w", err)
+	}
+	if err := d.checkLimits(); err != nil {
+		destroyProbe()
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+	enableSwapchain := probe != nil
+	if err := d.createLogical(a, enableSwapchain); err != nil {
+		destroyProbe()
+		l.destroyInstance(instance, 0)
+		return nil, err
+	}
+	destroyProbe()
+
+	driver := &Driver{
+		loader:           l,
+		api:              a,
+		device:           d,
+		extensions:       instanceExtensions,
+		swapchainEnabled: enableSwapchain,
+	}
+	driver.alloc = newAllocator(d, a)
+	driver.atlas = newAtlas(driver.alloc)
+
+	var initErr error
+	driver.transferCmd, initErr = d.newCommandBuffers(a)
+	if initErr == nil {
+		driver.transferFence, initErr = newFrameFence(a, d)
+	}
+	if initErr == nil {
+		driver.pipeline, initErr = d.newPipeline(a, driver.alloc, driver.transferCmd, driver.transferFence)
+	}
+	if initErr != nil {
+		driver.Close()
+		return nil, initErr
+	}
+	return driver, nil
+}
+
+// validationRequested reports whether the caller asked for validation layers. The Metal port
+// has no equivalent switch; validation here is opt-in because layer overhead is measurable.
+func validationRequested() bool {
+	return os.Getenv(validationEnvVar) != ""
+}
+
+// validationEnvVar enables the Khronos validation layer when set to any non-empty value.
+const validationEnvVar = "KITE_VULKAN_VALIDATION"
+
+// UploadAtlas validates and copies glyph and image atlas regions into shared device images.
+func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+	if d == nil {
+		return errClosed
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return errClosed
+	}
+	if len(uploads) == 0 {
+		return nil
+	}
+	return d.atlas.uploadAll(d.transferCmd, d.transferFence, uploads)
+}
+
+// Close releases every Vulkan object the driver owns and destroys the instance.
+func (d *Driver) Close() error {
+	if d == nil {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || d.loader == nil {
+		return nil
+	}
+	var err error
+	if d.transferFence != nil {
+		err = d.transferFence.wait(d.api)
+	}
+	d.closed = true
+	logical := d.device != nil && d.device.logical != 0
+
+	if logical {
+		// Everything submitted must be complete before the objects it references die.
+		if waitErr := resultError("vkDeviceWaitIdle", d.api.deviceWaitIdle(d.device.logical)); waitErr != nil && err == nil {
+			err = waitErr
+		}
+		d.atlas.destroy()
+		d.atlas = nil
+		if d.pipeline != nil {
+			d.pipeline.destroy(d.api, d.device)
+			d.pipeline = nil
+		}
+		d.transferCmd.destroy(d.api, d.device)
+		d.transferCmd = nil
+		d.transferFence.destroy(d.api, d.device)
+		d.transferFence = nil
+		d.alloc.freePlaceholders()
+		if d.api.destroyDeviceProc != 0 {
+			d.api.destroyDevice(d.device.logical, 0)
+			d.device.logical = 0
+		}
+	}
+
+	if d.device != nil && d.device.instance != 0 {
+		d.loader.destroyInstance(d.device.instance, 0)
+		d.device.instance = 0
+	}
+	d.loader.handle = 0
+	d.loader = nil
+	d.api = nil
+	d.device = nil
+	d.alloc = nil
+	d.extensions = nil
+	d.swapchainEnabled = false
+	return err
+}
+
+// NewOffscreenSurface creates an offscreen render target attached to this Driver that ReadRGBA
+// can read back.
+func (d *Driver) NewOffscreenSurface(widthPx, heightPx int, scaleFactor float32) (*Surface, error) {
+	if widthPx <= 0 || heightPx <= 0 || scaleFactor <= 0 ||
+		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
+		return nil, errors.New("vulkan: invalid target dimensions or scale")
+	}
+	if d == nil {
+		return nil, errClosed
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || d.device == nil || d.device.logical == 0 {
+		return nil, errClosed
+	}
+
+	s := &Surface{
+		driver: d,
+		api:    *d.api,
+	}
+	s.alloc = newAllocator(d.device, &s.api)
+
+	var err error
+	s.commands, err = d.device.newCommandBuffers(&s.api)
+	if err == nil {
+		s.fence, err = newFrameFence(&s.api, d.device)
+	}
+	if err == nil {
+		s.descriptors, err = newDescriptors(&s.api, d.device)
+	}
+	if err == nil {
+		err = s.resizeLocked(widthPx, heightPx, scaleFactor)
+	}
+	if err != nil {
+		s.closeLocked(false)
+		return nil, err
+	}
+	return s, nil
+}
+
+// NewSurface creates a window-system presentation Surface attached to this Driver. When
+// widthPx or heightPx is zero, swapchain creation is deferred until the first non-zero Resize.
+func (d *Driver) NewSurface(desc SurfaceDesc, widthPx, heightPx int, scaleFactor float32) (*Surface, error) {
+	if desc.Handle == 0 && desc.Create == nil {
+		return nil, errors.New("vulkan: nil surface handle")
+	}
+	if widthPx < 0 || heightPx < 0 || scaleFactor < 0 ||
+		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
+		return nil, errors.New("vulkan: invalid target dimensions or scale")
+	}
+	if widthPx > 0 && heightPx > 0 && scaleFactor <= 0 {
+		return nil, errors.New("vulkan: invalid target dimensions or scale")
+	}
+	if d == nil {
+		return nil, errClosed
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || d.device == nil || d.device.logical == 0 {
+		return nil, errClosed
+	}
+	if !d.swapchainEnabled {
+		return nil, errors.New("vulkan: driver not created for swapchain presentation")
+	}
+
+	handle := desc.Handle
+	surfaceCreated := false
+	if handle == 0 && desc.Create != nil {
+		resolve := func(name string) uintptr {
+			cName := cString(name)
+			defer runtime.KeepAlive(cName)
+			return d.loader.getInstanceProcAddr(d.device.instance, &cName[0])
+		}
+		var err error
+		handle, err = desc.Create(d.device.instance, resolve)
+		if err != nil {
+			return nil, err
+		}
+		if handle == 0 {
+			return nil, errors.New("vulkan: surface factory returned nil handle")
+		}
+		surfaceCreated = true
+	}
+
+	destroyOwnedHandle := func() {
+		if surfaceCreated && handle != 0 && d.api.destroySurfaceKHRProc != 0 {
+			d.api.destroySurfaceKHR(d.device.instance, handle, 0)
+			handle = 0
+		}
+	}
+
+	if d.api.getPhysicalDeviceSurfaceSupportKHRProc == 0 {
+		destroyOwnedHandle()
+		return nil, errors.New("vulkan: vkGetPhysicalDeviceSurfaceSupportKHR unavailable")
+	}
+	var supported vkBool
+	if err := resultError("vkGetPhysicalDeviceSurfaceSupportKHR",
+		d.api.getPhysicalDeviceSurfaceSupportKHR(d.device.physical, d.device.queueFamily, handle, &supported)); err != nil {
+		destroyOwnedHandle()
+		return nil, err
+	}
+	if supported == vkFalse {
+		destroyOwnedHandle()
+		return nil, fmt.Errorf("%w: surface unsupported by selected queue family", ErrNoDevice)
+	}
+
+	s := &Surface{
+		driver:  d,
+		api:     *d.api,
+		surface: desc,
+	}
+	s.surface.Handle = handle
+	s.alloc = newAllocator(d.device, &s.api)
+
+	var err error
+	s.commands, err = d.device.newCommandBuffers(&s.api)
+	if err == nil {
+		s.fence, err = newFrameFence(&s.api, d.device)
+	}
+	if err == nil {
+		s.descriptors, err = newDescriptors(&s.api, d.device)
+	}
+	if err == nil && widthPx > 0 && heightPx > 0 {
+		err = s.resizeLocked(widthPx, heightPx, scaleFactor)
+	}
+	if err != nil {
+		s.closeLocked(surfaceCreated)
+		return nil, err
+	}
+	return s, nil
+}
+
+// Surface is a per-window or offscreen presentation target attached to a Driver. It keeps
+// at most one submission in flight using its own command buffer, fence, descriptor pool, and
+// value-copied Vulkan dispatch table so multiple Surfaces never collide on scratch state.
+type Surface struct {
+	driver      *Driver
+	api         api
+	alloc       *allocator
+	surface     SurfaceDesc
+	swapchain   *swapchain
+	target      *offscreen
+	commands    *commandBuffers
+	fence       *frameFence
+	descriptors *descriptors
 
 	// buffer holds the viewport uniform followed by the instance storage range, and capacity
 	// is its byte length.
 	buffer   *allocation
 	capacity int
 
-	target         *offscreen
-	swapchain      *swapchain
-	surface        Surface
 	swapchainDirty bool
-	extensions     []string
 
 	scratchA     *effectTarget
 	scratchB     *effectTarget
@@ -80,163 +416,40 @@ type Driver struct {
 	closed   bool
 }
 
-var _ gpu.Driver = (*Driver)(nil)
+var _ gpu.Surface = (*Surface)(nil)
 
-// NewOffscreenDriver renders into a driver-owned image that ReadRGBA can read back.
-func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	return newDriver(nil, nil, widthPx, heightPx, scaleFactor)
-}
-
-// NewSurfaceDriver renders onto a surface supplied by an outer port. When widthPx or
-// heightPx is zero, the driver defers swapchain creation until the first non-zero Resize.
-func NewSurfaceDriver(surface Surface, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	if surface.Handle == 0 && surface.Create == nil {
-		return nil, errors.New("vulkan: nil surface handle")
-	}
-	if widthPx < 0 || heightPx < 0 || scaleFactor < 0 ||
-		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
-		return nil, errors.New("vulkan: invalid target dimensions or scale")
-	}
-	if widthPx > 0 && heightPx > 0 && scaleFactor <= 0 {
-		return nil, errors.New("vulkan: invalid target dimensions or scale")
-	}
-	return newDriver(&surface, surface.Extensions(), widthPx, heightPx, scaleFactor)
-}
-
-// newDriver brings up instance, optional surface, device, pipeline and target. A nil
-// surface selects the offscreen target sized by width/height/scale.
-func newDriver(surface *Surface, instanceExtensions []string, width, height int, scale float32) (*Driver, error) {
-	l, err := openLoader()
-	if err != nil {
-		return nil, err
-	}
-	instance, err := createInstance(l, instanceExtensions, validationRequested())
-	if err != nil {
-		return nil, err
-	}
-	a, err := l.bindAPI(instance)
-	if err != nil {
-		l.destroyInstance(instance, 0)
-		return nil, err
-	}
-
-	var surfaceHandle uintptr
-	var surfaceCreated bool
-	if surface != nil {
-		surfaceHandle = surface.Handle
-		if surfaceHandle == 0 && surface.Create != nil {
-			resolve := func(name string) uintptr {
-				cName := cString(name)
-				defer runtime.KeepAlive(cName)
-				return l.getInstanceProcAddr(instance, &cName[0])
-			}
-			surfaceHandle, err = surface.Create(instance, resolve)
-			if err != nil {
-				l.destroyInstance(instance, 0)
-				return nil, err
-			}
-			if surfaceHandle == 0 {
-				l.destroyInstance(instance, 0)
-				return nil, errors.New("vulkan: surface factory returned nil handle")
-			}
-			surfaceCreated = true
-		}
-	}
-
-	cleanupPreDriver := func() {
-		if surfaceCreated && surfaceHandle != 0 && a.destroySurfaceKHRProc != 0 {
-			a.destroySurfaceKHR(instance, surfaceHandle, 0)
-		}
-		l.destroyInstance(instance, 0)
-	}
-
-	d := &device{instance: instance}
-	if err := d.pickPhysicalDevice(a, surfaceHandle); err != nil {
-		cleanupPreDriver()
-		return nil, fmt.Errorf("vulkan: %w", err)
-	}
-	if err := d.checkLimits(); err != nil {
-		cleanupPreDriver()
-		return nil, err
-	}
-	if err := d.createLogical(a, surfaceHandle); err != nil {
-		cleanupPreDriver()
-		return nil, err
-	}
-
-	driver := &Driver{
-		loader:     l,
-		api:        a,
-		device:     d,
-		extensions: instanceExtensions,
-	}
-	if surface != nil {
-		driver.surface = *surface
-		driver.surface.Handle = surfaceHandle
-	}
-	driver.alloc = newAllocator(d, a)
-	driver.atlas = newAtlas(driver.alloc)
-
-	var initErr error
-	driver.commands, initErr = d.newCommandBuffers(a)
-	if initErr == nil {
-		driver.fence, initErr = newFrameFence(a, d)
-	}
-	if initErr == nil {
-		driver.pipeline, initErr = d.newPipeline(a, driver.alloc, driver.commands, driver.fence)
-	}
-	if initErr == nil {
-		if surface != nil {
-			if width > 0 && height > 0 {
-				initErr = driver.Resize(width, height, scale)
-			}
-		} else {
-			initErr = driver.Resize(width, height, scale)
-		}
-	}
-	if initErr != nil {
-		driver.Close()
-		return nil, initErr
-	}
-	return driver, nil
-}
-
-// validationRequested reports whether the caller asked for validation layers. The Metal port
-// has no equivalent switch; validation here is opt-in because layer overhead is measurable.
-func validationRequested() bool {
-	return os.Getenv(validationEnvVar) != ""
-}
-
-// validationEnvVar enables the Khronos validation layer when set to any non-empty value.
-const validationEnvVar = "KITE_VULKAN_VALIDATION"
-
-// SetTransparent toggles whether the surface swapchain should request a
-// non-opaque composite alpha mode (e.g. PRE_MULTIPLIED for compositor blur).
-// When changed, the swapchain is rebuilt on the next Resize or Render.
-func (d *Driver) SetTransparent(transparent bool) {
-	if d == nil || d.closed || d.surface.Handle == 0 {
+// SetTransparent toggles whether the surface swapchain should request a non-opaque composite
+// alpha mode (e.g. PRE_MULTIPLIED for compositor blur). When changed, the swapchain is rebuilt
+// on the next Resize or Render.
+func (s *Surface) SetTransparent(transparent bool) {
+	if s == nil || s.closed || s.surface.Handle == 0 {
 		return
 	}
-	if d.surface.Transparent == transparent {
+	if s.surface.Transparent == transparent {
 		return
 	}
-	d.surface.Transparent = transparent
-	if d.swapchain != nil {
-		d.swapchainDirty = true
+	s.surface.Transparent = transparent
+	if s.swapchain != nil {
+		s.swapchainDirty = true
 	}
 }
 
-// SupportsTransparent reports whether the Vulkan surface advertises a
-// non-opaque composite alpha mode (PRE_MULTIPLIED, POST_MULTIPLIED, or
-// INHERIT) capable of compositing transparent clear colors over an OS backdrop.
-func (d *Driver) SupportsTransparent() bool {
-	if d == nil || d.closed || d.surface.Handle == 0 {
+// SupportsTransparent reports whether the Vulkan surface advertises a non-opaque composite
+// alpha mode (PRE_MULTIPLIED, POST_MULTIPLIED, or INHERIT) capable of compositing
+// transparent clear colors over an OS backdrop.
+func (s *Surface) SupportsTransparent() bool {
+	if s == nil || s.closed || s.surface.Handle == 0 || s.driver == nil {
 		return false
 	}
-	if d.swapchain != nil && d.surface.Transparent && !d.swapchainDirty {
-		return d.swapchain.compositeAlpha != compositeAlphaOpaqueBitKhr
+	s.driver.mu.Lock()
+	defer s.driver.mu.Unlock()
+	if s.closed || s.driver.closed || s.driver.device == nil || s.driver.device.logical == 0 {
+		return false
 	}
-	caps, err := surfaceCapabilities(d.api, d.device, d.surface.Handle)
+	if s.swapchain != nil && s.surface.Transparent && !s.swapchainDirty {
+		return s.swapchain.compositeAlpha != compositeAlphaOpaqueBitKhr
+	}
+	caps, err := surfaceCapabilities(&s.api, s.driver.device, s.surface.Handle)
 	if err != nil {
 		return false
 	}
@@ -244,148 +457,154 @@ func (d *Driver) SupportsTransparent() bool {
 	return caps.SupportedCompositeAlpha&nonOpaque != 0
 }
 
-// Resize updates the render target. For a surface it recreates the swapchain when the extent
-// changes; offscreen it rebuilds the colour image, pass and framebuffer.
-func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
-	if d.closed {
+// Resize updates the render target. For a window surface it recreates the swapchain when the
+// extent changes; offscreen it rebuilds the colour image, pass and framebuffer.
+func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
+	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
 	if widthPx <= 0 || heightPx <= 0 || scaleFactor <= 0 ||
 		math.IsNaN(float64(scaleFactor)) || math.IsInf(float64(scaleFactor), 0) {
 		return errors.New("vulkan: invalid target dimensions or scale")
 	}
-	if err := d.finishFrame(); err != nil {
+	s.driver.mu.Lock()
+	defer s.driver.mu.Unlock()
+	if s.closed || s.driver.closed || s.driver.device == nil || s.driver.device.logical == 0 {
+		return errClosed
+	}
+	return s.resizeLocked(widthPx, heightPx, scaleFactor)
+}
+
+func (s *Surface) resizeLocked(widthPx, heightPx int, scaleFactor float32) error {
+	if err := s.finishFrame(); err != nil {
 		return err
 	}
-	if d.surface.Handle != 0 {
-		if d.swapchain != nil && !d.swapchainDirty && d.width == widthPx && d.height == heightPx {
+	if s.surface.Handle != 0 {
+		if s.swapchain != nil && !s.swapchainDirty && s.width == widthPx && s.height == heightPx {
 			return nil
 		}
-		if d.onResize != nil {
-			d.onResize(widthPx, heightPx, scaleFactor)
+		if s.onResize != nil {
+			s.onResize(widthPx, heightPx, scaleFactor)
 		}
-		if err := d.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
+		if err := s.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
 			return err
 		}
-		d.swapchainDirty = false
-		if d.width != widthPx || d.height != heightPx {
-			d.destroyEffectTargets()
+		s.swapchainDirty = false
+		if s.width != widthPx || s.height != heightPx {
+			s.destroyEffectTargets()
 		}
-		d.width, d.height = widthPx, heightPx
+		s.width, s.height = widthPx, heightPx
 		return nil
 	}
-	if d.target != nil && d.width == widthPx && d.height == heightPx {
+	if s.target != nil && s.width == widthPx && s.height == heightPx {
 		return nil
 	}
-	target, err := newOffscreen(d.api, d.device, d.alloc, uint32(widthPx), uint32(heightPx))
+	target, err := newOffscreen(&s.api, s.driver.device, s.alloc, uint32(widthPx), uint32(heightPx))
 	if err != nil {
 		return err
 	}
-	d.destroyEffectTargets()
-	d.target.destroy(d.api, d.device, d.alloc)
-	d.target = target
-	d.width, d.height = widthPx, heightPx
+	s.destroyEffectTargets()
+	s.target.destroy(&s.api, s.driver.device, s.alloc)
+	s.target = target
+	s.width, s.height = widthPx, heightPx
 	return nil
 }
 
 // createSwapchain replaces the swapchain, retiring any previous one via oldSwapchain.
-func (d *Driver) createSwapchain(width, height uint32) error {
-	if d.device.logical == 0 {
+func (s *Surface) createSwapchain(width, height uint32) error {
+	d := s.driver.device
+	if d == nil || d.logical == 0 {
 		return errClosed
 	}
 	var oldHandle uintptr
-	if d.swapchain != nil {
-		if err := resultError("vkDeviceWaitIdle", d.api.deviceWaitIdle(d.device.logical)); err != nil {
+	if s.swapchain != nil {
+		if err := resultError("vkDeviceWaitIdle", s.api.deviceWaitIdle(d.logical)); err != nil {
 			return err
 		}
-		oldHandle = d.swapchain.handle
+		oldHandle = s.swapchain.handle
 	}
-	chain, err := newSwapchain(d.api, d.device, d.surface, width, height, oldHandle)
+	chain, err := newSwapchain(&s.api, d, s.surface, width, height, oldHandle)
 	if err != nil {
 		return err
 	}
-	d.swapchain.destroy(d.api, d.device)
-	d.swapchain = chain
+	s.swapchain.destroy(&s.api, d)
+	s.swapchain = chain
 	return nil
 }
 
 // rebuildSwapchain recreates the swapchain using the current surface capabilities or last
-// known dimensions and updates Driver.width/height to the resulting extent.
-func (d *Driver) rebuildSwapchain() error {
-	if err := d.finishFrame(); err != nil {
+// known dimensions and updates Surface.width/height to the resulting extent.
+func (s *Surface) rebuildSwapchain() error {
+	if err := s.finishFrame(); err != nil {
 		return err
 	}
-	w, h := uint32(max(d.width, 1)), uint32(max(d.height, 1))
-	if err := d.createSwapchain(w, h); err != nil {
+	w, h := uint32(max(s.width, 1)), uint32(max(s.height, 1))
+	if err := s.createSwapchain(w, h); err != nil {
 		return err
 	}
-	d.width, d.height = int(d.swapchain.width), int(d.swapchain.height)
+	if s.width != int(s.swapchain.width) || s.height != int(s.swapchain.height) {
+		s.destroyEffectTargets()
+	}
+	s.width, s.height = int(s.swapchain.width), int(s.swapchain.height)
 	return nil
 }
 
-// UploadAtlas validates and copies glyph and image atlas regions into device images.
-func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
-	if d.closed {
-		return errClosed
-	}
-	if len(uploads) == 0 {
-		return nil
-	}
-	if err := d.finishFrame(); err != nil {
-		return err
-	}
-	return d.atlas.uploadAll(d.commands, d.fence, uploads)
-}
-
 // Render records and submits one frame for the scene.
-func (d *Driver) Render(scene *gpu.Scene) error {
-	if d.closed {
+func (s *Surface) Render(scene *gpu.Scene) error {
+	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
 	if scene == nil {
 		return errNilScene
 	}
-	if d.surface.Handle != 0 && d.swapchain == nil {
+	s.driver.mu.Lock()
+	defer s.driver.mu.Unlock()
+	if s.closed || s.driver.closed || s.driver.device == nil || s.driver.device.logical == 0 {
+		return errClosed
+	}
+	if s.surface.Handle != 0 && s.swapchain == nil {
 		return errNoSwapchain
 	}
-	if d.surface.Handle == 0 && d.target == nil {
+	if s.surface.Handle == 0 && s.target == nil {
 		return errNoOffscreenTarget
 	}
-	if err := d.finishFrame(); err != nil {
+	if err := s.finishFrame(); err != nil {
 		return err
 	}
-	batches := d.batcher.Build(scene)
+
+	batches := s.batcher.Build(scene)
 	for _, batch := range batches {
 		if !batch.Textured {
 			continue
 		}
-		if d.atlas.get(batch.Format, batch.Page) == 0 {
+		if s.driver.atlas.get(batch.Format, batch.Page) == 0 {
 			return fmt.Errorf("vulkan: atlas page %d format %d not uploaded", batch.Page, batch.Format)
 		}
 	}
-	if err := d.prepareBuffer(scene); err != nil {
+	if err := s.prepareBuffer(scene); err != nil {
 		return err
 	}
 
-	if d.surface.Handle != 0 {
-		if d.swapchain == nil {
+	d := s.driver.device
+	if s.surface.Handle != 0 {
+		if s.swapchain == nil {
 			return errNoSwapchain
 		}
-		if d.swapchainDirty {
-			if err := d.rebuildSwapchain(); err != nil {
+		if s.swapchainDirty {
+			if err := s.rebuildSwapchain(); err != nil {
 				return err
 			}
-			d.swapchainDirty = false
+			s.swapchainDirty = false
 		}
-		state, err := d.swapchain.acquire(d.api, d.device)
+		state, err := s.swapchain.acquire(&s.api, d)
 		if err != nil {
 			return err
 		}
 		if state == swapchainOutOfDate {
-			if err := d.rebuildSwapchain(); err != nil {
+			if err := s.rebuildSwapchain(); err != nil {
 				return err
 			}
-			state, err = d.swapchain.acquire(d.api, d.device)
+			state, err = s.swapchain.acquire(&s.api, d)
 			if err != nil {
 				return err
 			}
@@ -395,69 +614,73 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		}
 		needsRebuild := state == swapchainSuboptimal
 
-		image := d.swapchain.images[d.swapchain.current]
-		if err := d.recordFrame(scene, d.swapchain.renderPass, image.framebuffer,
-			d.swapchain.width, d.swapchain.height); err != nil {
+		image := s.swapchain.images[s.swapchain.current]
+		if err := s.recordFrame(scene, s.swapchain.renderPass, image.framebuffer,
+			s.swapchain.width, s.swapchain.height); err != nil {
 			return err
 		}
-		if err := submitAsync(d.device, d.api, d.commands, d.fence,
-			d.swapchain.acquired, d.swapchain.rendered); err != nil {
+		if err := submitAsync(d, &s.api, s.commands, s.fence,
+			s.swapchain.acquired, s.swapchain.rendered); err != nil {
 			return err
 		}
-		presentState, err := d.swapchain.present(d.api, d.device)
+		presentState, err := s.swapchain.present(&s.api, d)
 		if err != nil {
 			return err
 		}
 		if needsRebuild || presentState != swapchainReady {
-			return d.rebuildSwapchain()
+			return s.rebuildSwapchain()
 		}
 		return nil
 	}
-	if d.target == nil {
+
+	if s.target == nil {
 		return errNoOffscreenTarget
 	}
-	if err := d.recordFrame(scene, d.target.renderPass, d.target.framebuffer,
-		d.target.width, d.target.height); err != nil {
+	if err := s.recordFrame(scene, s.target.renderPass, s.target.framebuffer,
+		s.target.width, s.target.height); err != nil {
 		return err
 	}
-	return submitAndWait(d.device, d.api, d.commands, d.fence)
+	return submitAndWait(d, &s.api, s.commands, s.fence)
 }
 
 // recordFrame records the clear, the pipeline state and one draw per batch.
-func (d *Driver) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, width, height uint32) error {
-	if err := d.commands.begin(d.api); err != nil {
+func (s *Surface) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, width, height uint32) error {
+	if err := s.commands.begin(&s.api); err != nil {
 		return err
 	}
 	if scene.HasEffects() {
-		return d.recordEffects(scene, renderPass, framebuffer, width, height)
+		return s.recordEffects(scene, renderPass, framebuffer, width, height)
 	}
-	if err := d.pipeline.createGraphics(d.api, d.device, renderPass, d.colorFormat()); err != nil {
+	d := s.driver.device
+	p := s.driver.pipeline
+	gp, err := p.getOrCreateGraphics(&s.api, d, renderPass, s.colorFormat(), true)
+	if err != nil {
 		return err
 	}
-	if err := d.pipeline.beginFrame(d.api, d.device, len(d.batcher.Batches)); err != nil {
+	if err := s.descriptors.beginFrame(&s.api, d, p.setLayout, len(s.batcher.Batches)); err != nil {
 		return err
 	}
-	if err := d.pipeline.writeBatches(d.api, d.device, d.batcher.Batches, d.atlas,
-		d.buffer.buffer, d.instanceBytes()); err != nil {
+	if err := s.descriptors.writeBatches(&s.api, d, s.batcher.Batches, s.driver.atlas,
+		p.placeholder, s.buffer.buffer, s.instanceBytes()); err != nil {
 		return err
 	}
 
-	beginRenderPass(d.api, d.commands, renderPass, framebuffer, width, height, scene.ClearColor())
-	d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, d.pipeline.graphics)
+	beginRenderPass(&s.api, s.commands, renderPass, framebuffer, width, height, scene.ClearColor())
+	s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, gp)
 	// Both are dynamic state, so the target extent is supplied per frame rather than baked
 	// into the pipeline.
-	d.viewport = viewportOf(width, height)
-	d.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
-	d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
-	d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
+	s.viewport = viewportOf(width, height)
+	s.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
+	s.api.cmdSetViewport(s.commands.buffer, 0, 1, &s.viewport)
+	s.api.cmdSetScissor(s.commands.buffer, 0, 1, &s.scissor)
 
-	for index, batch := range d.batcher.Batches {
-		if err := d.pipeline.bindBatch(d.api, d.commands, index); err != nil {
+	for index, batch := range s.batcher.Batches {
+		if err := s.descriptors.bindBatch(&s.api, s.commands, p.layout, index); err != nil {
 			return err
 		}
-		d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+		s.api.cmdDraw(s.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 	}
-	d.api.cmdEndRenderPass(d.commands.buffer)
+	s.api.cmdEndRenderPass(s.commands.buffer)
 	return nil
 }
 
@@ -469,26 +692,30 @@ type effectSlot struct {
 	target      *effectTarget
 }
 
-func (d *Driver) destroyEffectTargets() {
-	d.scratchA.destroy(d.api, d.device, d.alloc)
-	d.scratchA = nil
-	d.scratchB.destroy(d.api, d.device, d.alloc)
-	d.scratchB = nil
-	d.sceneTarget.destroy(d.api, d.device, d.alloc)
-	d.sceneTarget = nil
-	for _, t := range d.layerPool {
-		t.destroy(d.api, d.device, d.alloc)
+func (s *Surface) destroyEffectTargets() {
+	if s.driver == nil {
+		return
 	}
-	d.layerPool = d.layerPool[:0]
+	d := s.driver.device
+	s.scratchA.destroy(&s.api, d, s.alloc)
+	s.scratchA = nil
+	s.scratchB.destroy(&s.api, d, s.alloc)
+	s.scratchB = nil
+	s.sceneTarget.destroy(&s.api, d, s.alloc)
+	s.sceneTarget = nil
+	for _, t := range s.layerPool {
+		t.destroy(&s.api, d, s.alloc)
+	}
+	s.layerPool = s.layerPool[:0]
 }
 
-func (d *Driver) ensureEffectTarget(slot **effectTarget, format, width, height uint32) error {
-	if *slot != nil && (*slot).width == width && (*slot).height == height {
+func (s *Surface) ensureEffectTarget(slot **effectTarget, loadPass uintptr, format, width, height uint32) error {
+	if *slot != nil && (*slot).format == format && (*slot).width == width && (*slot).height == height {
 		return nil
 	}
-	(*slot).destroy(d.api, d.device, d.alloc)
+	(*slot).destroy(&s.api, s.driver.device, s.alloc)
 	*slot = nil
-	t, err := newEffectTarget(d.api, d.device, d.alloc, d.pipeline.effectLoadPass, format, width, height)
+	t, err := newEffectTarget(&s.api, s.driver.device, s.alloc, loadPass, format, width, height)
 	if err != nil {
 		return err
 	}
@@ -496,20 +723,20 @@ func (d *Driver) ensureEffectTarget(slot **effectTarget, format, width, height u
 	return nil
 }
 
-func (d *Driver) acquireLayerTarget(format, width, height uint32) (*effectTarget, error) {
-	for len(d.layerPool) > 0 {
-		last := len(d.layerPool) - 1
-		t := d.layerPool[last]
-		d.layerPool = d.layerPool[:last]
-		if t.width == width && t.height == height {
+func (s *Surface) acquireLayerTarget(loadPass uintptr, format, width, height uint32) (*effectTarget, error) {
+	for len(s.layerPool) > 0 {
+		last := len(s.layerPool) - 1
+		t := s.layerPool[last]
+		s.layerPool = s.layerPool[:last]
+		if t.format == format && t.width == width && t.height == height {
 			return t, nil
 		}
-		t.destroy(d.api, d.device, d.alloc)
+		t.destroy(&s.api, s.driver.device, s.alloc)
 	}
-	return newEffectTarget(d.api, d.device, d.alloc, d.pipeline.effectLoadPass, format, width, height)
+	return newEffectTarget(&s.api, s.driver.device, s.alloc, loadPass, format, width, height)
 }
 
-func (d *Driver) recordSingleEffect(
+func (s *Surface) recordSingleEffect(
 	setIndex int,
 	pass uintptr,
 	fb uintptr,
@@ -519,68 +746,75 @@ func (d *Driver) recordSingleEffect(
 	instIdx int,
 	width, height uint32,
 ) error {
-	if err := d.pipeline.writeEffectSet(d.api, d.device, setIndex, view0, view1, d.buffer.buffer, d.instanceBytes()); err != nil {
+	p := s.driver.pipeline
+	d := s.driver.device
+	if err := s.descriptors.writeEffectSet(&s.api, d, setIndex, p.placeholder, view0, view1, s.buffer.buffer, s.instanceBytes()); err != nil {
 		return err
 	}
-	beginRenderPass(d.api, d.commands, pass, fb, width, height, clear)
-	d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, gp)
-	d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
-	d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
-	if err := d.pipeline.bindBatch(d.api, d.commands, setIndex); err != nil {
+	beginRenderPass(&s.api, s.commands, pass, fb, width, height, clear)
+	s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, gp)
+	s.api.cmdSetViewport(s.commands.buffer, 0, 1, &s.viewport)
+	s.api.cmdSetScissor(s.commands.buffer, 0, 1, &s.scissor)
+	if err := s.descriptors.bindBatch(&s.api, s.commands, p.layout, setIndex); err != nil {
 		return err
 	}
-	d.api.cmdDraw(d.commands.buffer, quadVertexCount, 1, 0, uint32(instIdx))
-	d.api.cmdEndRenderPass(d.commands.buffer)
+	s.api.cmdDraw(s.commands.buffer, quadVertexCount, 1, 0, uint32(instIdx))
+	s.api.cmdEndRenderPass(s.commands.buffer)
 	return nil
 }
 
-func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, width, height uint32) error {
-	format := d.colorFormat()
-	if err := d.pipeline.ensureEffectPipelines(d.api, d.device, format); err != nil {
+func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, width, height uint32) error {
+	d := s.driver.device
+	p := s.driver.pipeline
+	format := s.colorFormat()
+	ep, err := p.ensureEffectPipelines(&s.api, d, format)
+	if err != nil {
 		return err
 	}
-	isSwapchain := d.surface.Handle != 0
+	isSwapchain := s.surface.Handle != 0
+	var swapchainReplaceGP uintptr
 	if isSwapchain {
-		if err := d.pipeline.ensureSwapchainReplace(d.api, d.device, finalPass); err != nil {
+		swapchainReplaceGP, err = p.getOrCreateGraphics(&s.api, d, finalPass, format, false)
+		if err != nil {
 			return err
 		}
 	}
-	if err := d.ensureEffectTarget(&d.scratchA, format, width, height); err != nil {
+	if err := s.ensureEffectTarget(&s.scratchA, ep.loadPass, format, width, height); err != nil {
 		return err
 	}
-	if err := d.ensureEffectTarget(&d.scratchB, format, width, height); err != nil {
+	if err := s.ensureEffectTarget(&s.scratchB, ep.loadPass, format, width, height); err != nil {
 		return err
 	}
 
 	var mainSlot effectSlot
 	if isSwapchain {
-		if err := d.ensureEffectTarget(&d.sceneTarget, format, width, height); err != nil {
+		if err := s.ensureEffectTarget(&s.sceneTarget, ep.loadPass, format, width, height); err != nil {
 			return err
 		}
 		mainSlot = effectSlot{
-			view:        d.sceneTarget.block.view,
-			image:       d.sceneTarget.block.image,
-			layout:      &d.sceneTarget.block.layout,
-			framebuffer: d.sceneTarget.framebuffer,
+			view:        s.sceneTarget.block.view,
+			image:       s.sceneTarget.block.image,
+			layout:      &s.sceneTarget.block.layout,
+			framebuffer: s.sceneTarget.framebuffer,
 		}
 	} else {
-		if d.target.effectFB == 0 {
-			fb, err := d.device.framebuffer(d.api, d.pipeline.effectLoadPass, d.target.block.view, width, height)
+		if s.target.effectFB == 0 {
+			fb, err := d.framebuffer(&s.api, ep.loadPass, s.target.block.view, width, height)
 			if err != nil {
 				return err
 			}
-			d.target.effectFB = fb
+			s.target.effectFB = fb
 		}
 		mainSlot = effectSlot{
-			view:        d.target.block.view,
-			image:       d.target.block.image,
-			layout:      &d.target.block.layout,
-			framebuffer: d.target.effectFB,
+			view:        s.target.block.view,
+			image:       s.target.block.image,
+			layout:      &s.target.block.layout,
+			framebuffer: s.target.effectFB,
 		}
 	}
 
 	effectSets := 0
-	for _, step := range d.batcher.Steps {
+	for _, step := range s.batcher.Steps {
 		switch step.Kind {
 		case gpubatch.StepBackdropFilter:
 			if step.HasBlur {
@@ -598,70 +832,70 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 		effectSets++
 	}
 
-	batchCount := len(d.batcher.Batches)
-	if err := d.pipeline.beginFrame(d.api, d.device, batchCount+effectSets); err != nil {
+	batchCount := len(s.batcher.Batches)
+	if err := s.descriptors.beginFrame(&s.api, d, p.setLayout, batchCount+effectSets); err != nil {
 		return err
 	}
-	if err := d.pipeline.writeBatches(d.api, d.device, d.batcher.Batches, d.atlas,
-		d.buffer.buffer, d.instanceBytes()); err != nil {
+	if err := s.descriptors.writeBatches(&s.api, d, s.batcher.Batches, s.driver.atlas,
+		p.placeholder, s.buffer.buffer, s.instanceBytes()); err != nil {
 		return err
 	}
 
-	d.viewport = viewportOf(width, height)
-	d.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
-	d.activeLayers = append(d.activeLayers[:0], mainSlot)
+	s.viewport = viewportOf(width, height)
+	s.scissor = rect2D{Extent: extent2D{Width: width, Height: height}}
+	s.activeLayers = append(s.activeLayers[:0], mainSlot)
 	cur := mainSlot
 
 	passOpen := false
 	openPass := func(slot effectSlot, pass uintptr, clear gpu.Color) {
-		beginRenderPass(d.api, d.commands, pass, slot.framebuffer, width, height, clear)
-		d.api.cmdBindPipeline(d.commands.buffer, pipelineBindPointGraphics, d.pipeline.effectGraphics)
-		d.api.cmdSetViewport(d.commands.buffer, 0, 1, &d.viewport)
-		d.api.cmdSetScissor(d.commands.buffer, 0, 1, &d.scissor)
+		beginRenderPass(&s.api, s.commands, pass, slot.framebuffer, width, height, clear)
+		s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, ep.graphics)
+		s.api.cmdSetViewport(s.commands.buffer, 0, 1, &s.viewport)
+		s.api.cmdSetScissor(s.commands.buffer, 0, 1, &s.scissor)
 		passOpen = true
 	}
 	closePass := func(slot effectSlot) {
 		if !passOpen {
 			return
 		}
-		d.api.cmdEndRenderPass(d.commands.buffer)
+		s.api.cmdEndRenderPass(s.commands.buffer)
 		*slot.layout = imageLayoutShaderReadOnlyOptimal
 		passOpen = false
 	}
 
-	openPass(cur, d.pipeline.effectClearPass, scene.ClearColor())
+	openPass(cur, ep.clearPass, scene.ClearColor())
 
 	nextSet := batchCount
-	copyIdx := d.batcher.CopyIndex
-	for _, step := range d.batcher.Steps {
+	copyIdx := s.batcher.CopyIndex
+	for _, step := range s.batcher.Steps {
 		switch step.Kind {
 		case gpubatch.StepDraw:
 			if !passOpen {
-				openPass(cur, d.pipeline.effectLoadPass, gpu.Color{})
+				openPass(cur, ep.loadPass, gpu.Color{})
 			}
-			if err := d.pipeline.bindBatch(d.api, d.commands, step.BatchIndex); err != nil {
+			if err := s.descriptors.bindBatch(&s.api, s.commands, p.layout, step.BatchIndex); err != nil {
 				return err
 			}
-			batch := d.batcher.Batches[step.BatchIndex]
-			d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
+			batch := s.batcher.Batches[step.BatchIndex]
+			s.api.cmdDraw(s.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 
 		case gpubatch.StepBackdropFilter:
 			closePass(cur)
-			if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchA.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+			if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
 				return err
 			}
 			nextSet++
 			if step.HasBlur {
-				if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchB.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, d.scratchA.block.view, step.InstanceIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchB.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, s.scratchA.block.view, step.InstanceIndex, width, height); err != nil {
 					return err
 				}
 				nextSet++
-				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, d.scratchB.block.view, step.InstanceIndex+1, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, s.scratchB.block.view, step.InstanceIndex+1, width, height); err != nil {
 					return err
 				}
 				nextSet++
 			} else {
-				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, 0, step.InstanceIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, 0, step.InstanceIndex, width, height); err != nil {
 					return err
 				}
 				nextSet++
@@ -669,7 +903,7 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 
 		case gpubatch.StepPushBlend:
 			closePass(cur)
-			layerT, err := d.acquireLayerTarget(format, width, height)
+			layerT, err := s.acquireLayerTarget(ep.loadPass, format, width, height)
 			if err != nil {
 				return err
 			}
@@ -680,78 +914,78 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 				framebuffer: layerT.framebuffer,
 				target:      layerT,
 			}
-			d.activeLayers = append(d.activeLayers, cur)
-			openPass(cur, d.pipeline.effectClearPass, gpu.Color{})
+			s.activeLayers = append(s.activeLayers, cur)
+			openPass(cur, ep.clearPass, gpu.Color{})
 
 		case gpubatch.StepPopBlend:
 			closePass(cur)
-			if len(d.activeLayers) <= 1 {
+			if len(s.activeLayers) <= 1 {
 				continue
 			}
-			src := d.activeLayers[len(d.activeLayers)-1]
-			d.activeLayers = d.activeLayers[:len(d.activeLayers)-1]
-			cur = d.activeLayers[len(d.activeLayers)-1]
+			src := s.activeLayers[len(s.activeLayers)-1]
+			s.activeLayers = s.activeLayers[:len(s.activeLayers)-1]
+			cur = s.activeLayers[len(s.activeLayers)-1]
 			if step.CopyIndex >= 0 {
-				if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchA.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
-					d.layerPool = append(d.layerPool, src.target)
+				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+					s.layerPool = append(s.layerPool, src.target)
 					return err
 				}
 				nextSet++
-				if err := d.recordSingleEffect(nextSet, d.pipeline.effectLoadPass, cur.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, d.scratchA.block.view, src.view, step.InstanceIndex, width, height); err != nil {
-					d.layerPool = append(d.layerPool, src.target)
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, src.view, step.InstanceIndex, width, height); err != nil {
+					s.layerPool = append(s.layerPool, src.target)
 					return err
 				}
 				nextSet++
 			}
-			d.layerPool = append(d.layerPool, src.target)
+			s.layerPool = append(s.layerPool, src.target)
 		}
 	}
 
 	closePass(cur)
-	for len(d.activeLayers) > 1 {
-		last := len(d.activeLayers) - 1
-		d.layerPool = append(d.layerPool, d.activeLayers[last].target)
-		d.activeLayers = d.activeLayers[:last]
+	for len(s.activeLayers) > 1 {
+		last := len(s.activeLayers) - 1
+		s.layerPool = append(s.layerPool, s.activeLayers[last].target)
+		s.activeLayers = s.activeLayers[:last]
 	}
 
 	if isSwapchain {
-		return d.recordSingleEffect(nextSet, finalPass, finalFB, d.pipeline.swapchainReplaceGraphics, gpu.Color{}, 0, mainSlot.view, copyIdx, width, height)
+		return s.recordSingleEffect(nextSet, finalPass, finalFB, swapchainReplaceGP, gpu.Color{}, 0, mainSlot.view, copyIdx, width, height)
 	}
-	transitionImage(d.api, d.commands, d.target.block.image, &d.target.block.layout,
+	transitionImage(&s.api, s.commands, s.target.block.image, &s.target.block.layout,
 		pipelineStageTransferBit, accessTransferReadBit, imageLayoutTransferSrcOptimal)
 	return nil
 }
 
 // colorFormat is the format the current render pass targets.
-func (d *Driver) colorFormat() uint32 {
-	if d.swapchain != nil {
-		return d.swapchain.format
+func (s *Surface) colorFormat() uint32 {
+	if s.swapchain != nil {
+		return s.swapchain.format
 	}
 	return offscreenFormat
 }
 
 // instanceBytes is the byte length of the instance storage range for the built batch.
-func (d *Driver) instanceBytes() uint64 {
-	return uint64(len(d.batcher.Instances)) * uint64(unsafe.Sizeof(gpubatch.Instance{}))
+func (s *Surface) instanceBytes() uint64 {
+	return uint64(len(s.batcher.Instances)) * uint64(unsafe.Sizeof(gpubatch.Instance{}))
 }
 
 // prepareBuffer grows the combined uniform/instance buffer when needed and writes this
 // frame's contents into it.
-func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
-	instances := d.batcher.Instances
+func (s *Surface) prepareBuffer(scene *gpu.Scene) error {
+	instances := s.batcher.Instances
 	required := instanceOffset + len(instances)*int(unsafe.Sizeof(gpubatch.Instance{}))
-	if required > d.capacity {
-		capacity := max(required, 2*d.capacity, minFrameBufferCapacity)
-		block, err := d.alloc.newBuffer(uint64(capacity),
+	if required > s.capacity {
+		capacity := max(required, 2*s.capacity, minFrameBufferCapacity)
+		block, err := s.alloc.newBuffer(uint64(capacity),
 			bufferUsageUniformBufferBit|bufferUsageStorageBufferBit, true)
 		if err != nil {
 			return fmt.Errorf("vulkan: frame buffer of %d bytes: %w", capacity, err)
 		}
-		d.alloc.free(d.buffer)
-		d.buffer = block
-		d.capacity = capacity
+		s.alloc.free(s.buffer)
+		s.buffer = block
+		s.capacity = capacity
 	}
-	if d.buffer == nil || d.buffer.mapped == nil {
+	if s.buffer == nil || s.buffer.mapped == nil {
 		return errors.New("vulkan: frame buffer unavailable")
 	}
 
@@ -759,10 +993,10 @@ func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
 		Size:  [2]float32{scene.Viewport().Width, scene.Viewport().Height},
 		Scale: scene.ScaleFactor(),
 	}
-	uniform := mappedSlice[gpubatch.ViewportUniform](d.buffer.mapped, 1)
+	uniform := mappedSlice[gpubatch.ViewportUniform](s.buffer.mapped, 1)
 	uniform[0] = viewport
-	copy(mappedSlice[gpubatch.Instance](unsafe.Add(d.buffer.mapped, instanceOffset), len(instances)), instances)
-	return d.alloc.flush(d.buffer, 0, uint64(required))
+	copy(mappedSlice[gpubatch.Instance](unsafe.Add(s.buffer.mapped, instanceOffset), len(instances)), instances)
+	return s.alloc.flush(s.buffer, 0, uint64(required))
 }
 
 // minFrameBufferCapacity is the size allocated on first use, so a handful of glyphs does not
@@ -774,79 +1008,90 @@ func viewportOf(width, height uint32) viewport {
 	return viewport{Width: float32(width), Height: float32(height), MinDepth: 0, MaxDepth: 1}
 }
 
-// finishFrame waits for the submission in flight, if any.
-func (d *Driver) finishFrame() error {
-	if d.fence == nil {
+// finishFrame waits for the submission in flight on this Surface, if any.
+func (s *Surface) finishFrame() error {
+	if s.fence == nil {
 		return nil
 	}
-	return d.fence.wait(d.api)
+	return s.fence.wait(&s.api)
 }
 
 // ReadRGBA copies the offscreen target into dst as RGBA8.
-func (d *Driver) ReadRGBA(dst []byte) error {
-	if d.closed {
+func (s *Surface) ReadRGBA(dst []byte) error {
+	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
-	if d.target == nil {
+	s.driver.mu.Lock()
+	defer s.driver.mu.Unlock()
+	if s.closed || s.driver.closed || s.driver.device == nil || s.driver.device.logical == 0 {
+		return errClosed
+	}
+	if s.target == nil {
 		return errNoOffscreenTarget
 	}
-	if err := d.finishFrame(); err != nil {
+	if err := s.finishFrame(); err != nil {
 		return err
 	}
-	return d.device.readback(d.api, d.alloc, d.commands, d.fence, d.target, dst)
+	return s.driver.device.readback(&s.api, s.alloc, s.commands, s.fence, s.target, dst)
 }
 
-// Close releases every Vulkan object the driver owns and destroys the instance.
-func (d *Driver) Close() error {
-	if d.closed || d.loader == nil {
+// Close releases every per-surface Vulkan object (swapchain, targets, commands, fence,
+// buffer, descriptor pool, VkSurfaceKHR) without tearing down the shared Driver.
+func (s *Surface) Close() error {
+	if s == nil || s.closed {
 		return nil
 	}
-	err := d.finishFrame()
-	d.closed = true
-	logical := d.device != nil && d.device.logical != 0
+	if s.driver == nil {
+		s.closed = true
+		return nil
+	}
+	drv := s.driver
+	drv.mu.Lock()
+	err := s.closeLocked(true)
+	drv.mu.Unlock()
+	return err
+}
 
-	if logical {
-		// Everything submitted must be complete before the objects it references die.
-		if waitErr := resultError("vkDeviceWaitIdle", d.api.deviceWaitIdle(d.device.logical)); waitErr != nil && err == nil {
-			err = waitErr
+func (s *Surface) closeLocked(destroySurfaceHandle bool) error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	var err error
+	driver := s.driver
+	if driver != nil && !driver.closed && driver.device != nil && driver.device.logical != 0 {
+		d := driver.device
+		err = s.finishFrame()
+		if s.swapchain != nil && s.api.queueWaitIdleProc != 0 && d.queue != 0 {
+			if waitErr := resultError("vkQueueWaitIdle", s.api.queueWaitIdle(d.queue)); waitErr != nil && err == nil {
+				err = waitErr
+			}
 		}
-		d.swapchain.destroy(d.api, d.device)
-		d.swapchain = nil
-		d.destroyEffectTargets()
-		d.target.destroy(d.api, d.device, d.alloc)
-		d.target = nil
-		d.atlas.destroy()
-		d.commands.destroy(d.api, d.device)
-		d.commands = nil
-		d.fence.destroy(d.api, d.device)
-		d.fence = nil
-		d.alloc.free(d.buffer)
-		d.buffer = nil
-		d.capacity = 0
-		if d.pipeline != nil {
-			d.pipeline.destroy(d.api, d.device)
-			d.pipeline = nil
+		s.swapchain.destroy(&s.api, d)
+		s.swapchain = nil
+		s.destroyEffectTargets()
+		s.target.destroy(&s.api, d, s.alloc)
+		s.target = nil
+		s.commands.destroy(&s.api, d)
+		s.commands = nil
+		s.fence.destroy(&s.api, d)
+		s.fence = nil
+		s.alloc.free(s.buffer)
+		s.buffer = nil
+		s.capacity = 0
+		if s.descriptors != nil {
+			s.descriptors.destroy(&s.api, d)
+			s.descriptors = nil
 		}
-		d.alloc.freePlaceholders()
+		if destroySurfaceHandle && s.surface.Handle != 0 && s.api.destroySurfaceKHRProc != 0 && d.instance != 0 {
+			s.api.destroySurfaceKHR(d.instance, s.surface.Handle, 0)
+			s.surface.Handle = 0
+		}
 	}
-
-	if d.device != nil && d.device.logical != 0 && d.api.destroyDeviceProc != 0 {
-		d.api.destroyDevice(d.device.logical, 0)
-		d.device.logical = 0
+	if s.onClose != nil {
+		s.onClose()
+		s.onClose = nil
 	}
-	if d.surface.Handle != 0 && d.api.destroySurfaceKHRProc != 0 {
-		d.api.destroySurfaceKHR(d.device.instance, d.surface.Handle, 0)
-		d.surface.Handle = 0
-	}
-	if d.onClose != nil {
-		d.onClose()
-		d.onClose = nil
-	}
-	if d.device != nil && d.device.instance != 0 {
-		d.loader.destroyInstance(d.device.instance, 0)
-		d.device.instance = 0
-	}
-	d.loader.handle = 0
-	*d = Driver{closed: true}
+	*s = Surface{closed: true}
 	return err
 }

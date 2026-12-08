@@ -13,10 +13,12 @@ type Host interface {
 	engine.Host
 	configure(*Options)
 	driver() Driver
+	surface() Surface
 }
 
 type headlessHost struct {
 	drv           Driver
+	surf          Surface
 	width, height float32
 }
 
@@ -27,23 +29,28 @@ var _ Host = (*headlessHost)(nil)
 // [Engine.Run] steps frames as they are requested until its context is
 // cancelled or [Engine.Close] is called.
 func Headless(w, h float32) Host {
-	return &headlessHost{drv: nopDriver{}, width: w, height: h}
+	return &headlessHost{drv: nopDriver{}, surf: nopSurface{}, width: w, height: h}
 }
 
-// Custom returns a headless host that presents each frame to drv, such as a
-// recording driver that captures frames. A nil drv behaves like [Headless].
-func Custom(drv Driver, w, h float32) Host {
+// Custom returns a headless host that uploads atlases to drv and presents each
+// frame to surf, such as a recording driver/surface that captures frames. A nil
+// drv or surf defaults to a no-op implementation.
+func Custom(drv Driver, surf Surface, w, h float32) Host {
 	if drv == nil {
 		drv = nopDriver{}
 	}
-	return &headlessHost{drv: drv, width: w, height: h}
+	if surf == nil {
+		surf = nopSurface{}
+	}
+	return &headlessHost{drv: drv, surf: surf, width: w, height: h}
 }
 
 func (h *headlessHost) configure(o *Options) {
 	o.Width, o.Height = h.width, h.height
 }
 
-func (h *headlessHost) driver() Driver { return h.drv }
+func (h *headlessHost) driver() Driver   { return h.drv }
+func (h *headlessHost) surface() Surface { return h.surf }
 
 func (h *headlessHost) Run(ctx context.Context, eng *Engine) error {
 	wake := make(chan struct{}, 1)
@@ -73,7 +80,13 @@ type nopDriver struct{}
 
 var _ Driver = nopDriver{}
 
-func (nopDriver) Resize(int, int, float32) error  { return nil }
 func (nopDriver) UploadAtlas([]AtlasUpload) error { return nil }
-func (nopDriver) Render(*Scene) error             { return nil }
 func (nopDriver) Close() error                    { return nil }
+
+type nopSurface struct{}
+
+var _ Surface = nopSurface{}
+
+func (nopSurface) Resize(int, int, float32) error { return nil }
+func (nopSurface) Render(*Scene) error            { return nil }
+func (nopSurface) Close() error                   { return nil }

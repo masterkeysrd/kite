@@ -33,23 +33,8 @@ type xlibSurfaceCreateInfoKHR struct {
 	Window uintptr
 }
 
-// NewWaylandDriver creates a Vulkan driver presenting onto a Wayland wl_surface via
-// VK_KHR_wayland_surface. Swapchain creation is deferred until the first non-zero Resize call.
-func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
-	return NewWaylandDriverWithOptions(display, surface, false)
-}
-
-// NewWaylandDriverWithOptions creates a Vulkan driver presenting onto a Wayland wl_surface via
-// VK_KHR_wayland_surface. When transparent is true, swapchains prefer premultiplied composite alpha.
-func NewWaylandDriverWithOptions(display, surface uintptr, transparent bool) (*Driver, error) {
-	if display == 0 {
-		return nil, errors.New("vulkan: nil Wayland wl_display")
-	}
-	if surface == 0 {
-		return nil, errors.New("vulkan: nil Wayland wl_surface")
-	}
-
-	s := Surface{
+func waylandSurfaceDesc(display, surface uintptr, transparent bool) SurfaceDesc {
+	return SurfaceDesc{
 		InstanceExtension: waylandSurfaceExtensionName,
 		Transparent:       transparent,
 		Create: func(instance uintptr, resolve func(name string) uintptr) (uintptr, error) {
@@ -77,27 +62,10 @@ func NewWaylandDriverWithOptions(display, surface uintptr, transparent bool) (*D
 			return handle, nil
 		},
 	}
-
-	return NewSurfaceDriver(s, 0, 0, 1)
 }
 
-// NewXlibDriver creates a Vulkan driver presenting onto an Xlib Window via
-// VK_KHR_xlib_surface. Swapchain creation is deferred until the first non-zero Resize call.
-func NewXlibDriver(display, window uintptr) (*Driver, error) {
-	return NewXlibDriverWithOptions(display, window, false)
-}
-
-// NewXlibDriverWithOptions creates a Vulkan driver presenting onto an Xlib Window via
-// VK_KHR_xlib_surface. When transparent is true, swapchains prefer premultiplied composite alpha.
-func NewXlibDriverWithOptions(display, window uintptr, transparent bool) (*Driver, error) {
-	if display == 0 {
-		return nil, errors.New("vulkan: nil X11 Display")
-	}
-	if window == 0 {
-		return nil, errors.New("vulkan: nil X11 Window")
-	}
-
-	s := Surface{
+func xlibSurfaceDesc(display, window uintptr, transparent bool) SurfaceDesc {
+	return SurfaceDesc{
 		InstanceExtension: xlibSurfaceExtensionName,
 		Transparent:       transparent,
 		Create: func(instance uintptr, resolve func(name string) uintptr) (uintptr, error) {
@@ -125,6 +93,52 @@ func NewXlibDriverWithOptions(display, window uintptr, transparent bool) (*Drive
 			return handle, nil
 		},
 	}
+}
 
-	return NewSurfaceDriver(s, 0, 0, 1)
+// NewWaylandDriver creates a presentation-capable Vulkan Driver probed against a Wayland
+// wl_surface via VK_KHR_wayland_surface.
+func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
+	if display == 0 {
+		return nil, errors.New("vulkan: nil Wayland wl_display")
+	}
+	if surface == 0 {
+		return nil, errors.New("vulkan: nil Wayland wl_surface")
+	}
+	return NewSurfaceDriver(waylandSurfaceDesc(display, surface, false))
+}
+
+// NewWaylandSurface creates a presentation Surface for a Wayland wl_surface via
+// VK_KHR_wayland_surface. Swapchain creation is deferred until the first non-zero Resize call.
+func (d *Driver) NewWaylandSurface(display, surface uintptr, transparent bool) (*Surface, error) {
+	if display == 0 {
+		return nil, errors.New("vulkan: nil Wayland wl_display")
+	}
+	if surface == 0 {
+		return nil, errors.New("vulkan: nil Wayland wl_surface")
+	}
+	return d.NewSurface(waylandSurfaceDesc(display, surface, transparent), 0, 0, 1)
+}
+
+// NewXlibDriver creates a presentation-capable Vulkan Driver probed against an Xlib Window
+// via VK_KHR_xlib_surface.
+func NewXlibDriver(display, window uintptr) (*Driver, error) {
+	if display == 0 {
+		return nil, errors.New("vulkan: nil X11 Display")
+	}
+	if window == 0 {
+		return nil, errors.New("vulkan: nil X11 Window")
+	}
+	return NewSurfaceDriver(xlibSurfaceDesc(display, window, false))
+}
+
+// NewXlibSurface creates a presentation Surface for an Xlib Window via VK_KHR_xlib_surface.
+// Swapchain creation is deferred until the first non-zero Resize call.
+func (d *Driver) NewXlibSurface(display, window uintptr, transparent bool) (*Surface, error) {
+	if display == 0 {
+		return nil, errors.New("vulkan: nil X11 Display")
+	}
+	if window == 0 {
+		return nil, errors.New("vulkan: nil X11 Window")
+	}
+	return d.NewSurface(xlibSurfaceDesc(display, window, transparent), 0, 0, 1)
 }

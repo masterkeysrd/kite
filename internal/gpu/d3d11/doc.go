@@ -5,7 +5,7 @@
 // syscall.SyscallN (CGO_ENABLED=0) for both windows/amd64 and windows/arm64.
 // HLSL shaders are embedded from shaders.hlsl and compiled at driver
 // initialization via the inbox d3dcompiler_47.dll. On non-Windows targets,
-// constructors and Driver methods return ErrUnsupported.
+// constructors and Driver/Surface methods return ErrUnsupported.
 package d3d11
 
 import (
@@ -26,4 +26,7 @@ type batchUniform struct {
 	Padding       [3]uint32
 }
 
-var _ gpu.Driver = (*Driver)(nil)
+var (
+	_ gpu.Driver  = (*Driver)(nil)
+	_ gpu.Surface = (*Surface)(nil)
+)

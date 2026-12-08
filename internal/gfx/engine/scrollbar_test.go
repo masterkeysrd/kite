@@ -11,7 +11,7 @@ import (
 
 func BenchmarkHitTestScrollbar_1000Nodes(b *testing.B) {
 	rec := new(gputest.Recorder)
-	e := New(rec, Options{Width: 800, Height: 600, ScaleFactor: 1})
+	e := New(rec, rec, Options{Width: 800, Height: 600, ScaleFactor: 1})
 	b.Cleanup(e.Close)
 
 	rows := make([]any, 200)

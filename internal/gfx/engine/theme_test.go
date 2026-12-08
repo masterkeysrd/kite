@@ -22,7 +22,7 @@ func (h *stubThemeHost) SetColorSchemePreference(pref theme.Preference) {
 
 func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, Options{
+	e := New(rec, rec, Options{
 		Width:       400,
 		Height:      300,
 		ScaleFactor: 1,
@@ -96,7 +96,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 
 func TestEngineBackdropAutoClearColor(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, Options{
+	e := New(rec, rec, Options{
 		Width:          320,
 		Height:         240,
 		ScaleFactor:    1,
@@ -140,7 +140,7 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 
 func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, Options{
+	e := New(rec, rec, Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
@@ -209,7 +209,7 @@ func (h *stubBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 
 func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, Options{
+	e := New(rec, rec, Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,

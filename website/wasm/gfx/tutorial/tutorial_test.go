@@ -34,7 +34,7 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 			}
 
 			rec := new(gfxtest.Recorder)
-			eng := gfx.New(gfx.Custom(rec, spec.Width, spec.Height))
+			eng := gfx.New(gfx.Custom(rec, rec, spec.Width, spec.Height))
 			defer eng.Close()
 
 			demo.Mount(spec, eng)

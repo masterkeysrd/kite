@@ -29,4 +29,7 @@ import (
 // be loaded on.
 var ErrUnsupported = errors.New("vulkan: unsupported platform")
 
-var _ gpu.Driver = (*Driver)(nil)
+var (
+	_ gpu.Driver  = (*Driver)(nil)
+	_ gpu.Surface = (*Surface)(nil)
+)

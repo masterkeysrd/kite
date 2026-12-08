@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
@@ -32,10 +33,14 @@ type AppConfig struct {
 	// Platform injects a custom [platform.App] backend, useful for
 	// deterministic headless multi-surface testing.
 	Platform platform.App
-	// DriverFactory overrides how GPU drivers are created for windows and
-	// panels inside [App.Run]. When nil and Platform is set, windows default
+	// Driver optionally supplies a shared GPU [Driver] for headless or custom
+	// multi-surface [App] tests. When nil and Platform is set, windows default
 	// to a no-op driver.
-	DriverFactory func(platform.Window) (Driver, error)
+	Driver Driver
+	// SurfaceFactory overrides how per-window [Surface] instances are created
+	// inside [App.Run]. When nil and Platform is set, windows default to a
+	// no-op surface.
+	SurfaceFactory func(platform.Window) (Surface, error)
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference
@@ -107,6 +112,7 @@ type App struct {
 	cfg     AppConfig
 	mu      sync.Mutex
 	fonts   *FontRegistry
+	atlas   *gpu.Atlas
 	windows []*WindowHandle
 	panels  []*PanelHandle
 	trays   []*TrayHandle
@@ -116,6 +122,8 @@ type App struct {
 	quitReq  chan struct{}
 	pAppMu   sync.Mutex
 	pApp     platform.App
+	drvMu    sync.Mutex
+	gpuDrv   surfaceDriver
 	popup    *popupMenuHost
 	runErr   error
 }
@@ -133,6 +141,20 @@ func (a *App) sharedFonts() *FontRegistry {
 		}
 	}
 	return a.fonts
+}
+
+// sharedAtlas returns the single *gpu.Atlas shared across windows, panels,
+// and floating popups when using a shared GPU driver.
+func (a *App) sharedAtlas() *gpu.Atlas {
+	if a.cfg.SurfaceFactory != nil && a.cfg.Driver == nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.atlas == nil {
+		a.atlas = gpu.NewAtlas(2048)
+	}
+	return a.atlas
 }
 
 // NewApp constructs a multi-surface application host.
@@ -167,13 +189,14 @@ func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
 		Backdrop:              resolved.Backdrop,
 		ColorSchemePreference: resolved.ColorSchemePreference,
 		Fonts:                 a.sharedFonts(),
+		Atlas:                 a.sharedAtlas(),
 		Clipboard:             clipboard.New(),
 		Hidden:                resolved.Hidden,
 	}
 	if resolved.MenuBar != nil {
 		engOpts.MenuBar = resolved.MenuBar.Clone()
 	}
-	eng := engine.New(nil, engOpts)
+	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
 
 	h := &WindowHandle{
@@ -208,10 +231,11 @@ func (a *App) AddPanel(cfg ...PanelConfig) *PanelHandle {
 		Backdrop:              resolved.backdrop,
 		ColorSchemePreference: resolved.preference,
 		Fonts:                 a.sharedFonts(),
+		Atlas:                 a.sharedAtlas(),
 		Clipboard:             clipboard.New(),
 		Hidden:                !resolved.startVisible,
 	}
-	eng := engine.New(nil, engOpts)
+	eng := engine.New(nil, nil, engOpts)
 	return a.attachPanelEngine(eng, resolved)
 }
 
@@ -280,14 +304,42 @@ func (a *App) setErr(err error) {
 	a.mu.Unlock()
 }
 
-func (a *App) createDriver(win platform.Window) (Driver, error) {
-	if a.cfg.DriverFactory != nil {
-		return a.cfg.DriverFactory(win)
+func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
+	if a.cfg.SurfaceFactory != nil {
+		drv := a.cfg.Driver
+		if drv == nil {
+			drv = nopDriver{}
+		}
+		surf, err := a.cfg.SurfaceFactory(win)
+		if err != nil {
+			return nil, nil, err
+		}
+		if surf == nil {
+			surf = nopSurface{}
+		}
+		return drv, surf, nil
 	}
 	if a.cfg.Platform != nil {
-		return nopDriver{}, nil
+		drv := a.cfg.Driver
+		if drv == nil {
+			drv = nopDriver{}
+		}
+		return drv, nopSurface{}, nil
 	}
-	return newWindowDriver(win)
+	a.drvMu.Lock()
+	defer a.drvMu.Unlock()
+	if a.gpuDrv == nil {
+		drv, err := newDriver(win, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		a.gpuDrv = drv
+	}
+	surf, err := a.gpuDrv.OpenSurface(win)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a.gpuDrv, surf, nil
 }
 
 // Run opens the platform application loop, materializes all registered windows,
@@ -326,6 +378,9 @@ func (a *App) Run(ctx context.Context) error {
 		a.pApp = nil
 		a.popup = nil
 		a.pAppMu.Unlock()
+		a.drvMu.Lock()
+		a.gpuDrv = nil
+		a.drvMu.Unlock()
 	}()
 
 	a.mu.Lock()
@@ -336,7 +391,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	var openedTrays []tray.Tray
 	var openedWins []platform.Window
-	var openedDrivers []Driver
+	var openedSurfaces []Surface
 
 	cleanupAll := func() {
 		a.pAppMu.Lock()
@@ -359,8 +414,21 @@ func (a *App) Run(ctx context.Context) error {
 			clearWindowMenuTargets(p.eng)
 			p.eng.Close()
 		}
-		for _, d := range openedDrivers {
-			if cerr := d.Close(); cerr != nil {
+		for _, s := range openedSurfaces {
+			if cerr := s.Close(); cerr != nil {
+				a.setErr(cerr)
+			}
+		}
+		a.drvMu.Lock()
+		gpuDrv := a.gpuDrv
+		a.gpuDrv = nil
+		a.drvMu.Unlock()
+		if gpuDrv != nil {
+			if cerr := gpuDrv.Close(); cerr != nil {
+				a.setErr(cerr)
+			}
+		} else if a.cfg.Driver != nil {
+			if cerr := a.cfg.Driver.Close(); cerr != nil {
 				a.setErr(cerr)
 			}
 		}
@@ -381,7 +449,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, drv, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.menuStyle, wh.eng, func() bool {
+		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.menuStyle, wh.eng, func() bool {
 			if wh.closeHides.Load() {
 				wh.Hide()
 				return false
@@ -395,7 +463,7 @@ func (a *App) Run(ctx context.Context) error {
 		wh.win = win
 		wh.mu.Unlock()
 		openedWins = append(openedWins, win)
-		openedDrivers = append(openedDrivers, drv)
+		openedSurfaces = append(openedSurfaces, surf)
 	}
 
 	for _, ph := range panels {
@@ -413,7 +481,7 @@ func (a *App) Run(ctx context.Context) error {
 			Backdrop:              ph.cfg.backdrop,
 			ColorSchemePreference: ph.cfg.preference,
 		}
-		win, drv, err := a.openSurfaceWindow(pApp, winOpts, MenuStyleAuto, ph.eng, nil)
+		win, surf, err := a.openSurfaceWindow(pApp, winOpts, MenuStyleAuto, ph.eng, nil)
 		if err != nil {
 			return err
 		}
@@ -452,7 +520,7 @@ func (a *App) Run(ctx context.Context) error {
 			ph.eng.SetTray(trays[0].Tray())
 		}
 		openedWins = append(openedWins, win)
-		openedDrivers = append(openedDrivers, drv)
+		openedSurfaces = append(openedSurfaces, surf)
 	}
 
 	done := make(chan struct{})
@@ -480,7 +548,7 @@ func (a *App) openSurfaceWindow(
 	menuStyle MenuStyle,
 	eng *Engine,
 	onCloseReq func() bool,
-) (platform.Window, Driver, error) {
+) (platform.Window, Surface, error) {
 	if !shouldPassInitialNativeMenuBar(menuStyle) {
 		winOpts.MenuBar = nil
 	} else if winOpts.MenuBar != nil {
@@ -560,19 +628,19 @@ func (a *App) openSurfaceWindow(
 	imeTarget, hasIME = win.(contract.IMETarget)
 	frameSync, _ = win.(contract.FrameSyncTarget)
 
-	drv, err := a.createDriver(win)
+	drv, surf, err := a.openSurface(win)
 	if err != nil {
 		win.Close()
 		return nil, nil, err
 	}
-	eng.Bind(borrowedDriver{drv})
+	eng.Bind(drv, surf)
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, drv)
+	syncWindowTheme(win, eng, surf)
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, menuStyle)
-	return win, drv, nil
+	return win, surf, nil
 }
 
 func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle) {

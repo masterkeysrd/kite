@@ -13,14 +13,19 @@ import (
 )
 
 func TestVulkanGfxCard(t *testing.T) {
-	driver, err := vulkan.NewOffscreenDriver(360, 240, 2)
+	driver, err := vulkan.NewDriver()
 	if vulkan.IsUnavailable(err) {
 		t.Skipf("Vulkan unavailable: %v", err)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, 180, 120), gfx.WithScaleFactor(2))
+	surface, err := driver.NewOffscreenSurface(360, 240, 2)
+	if err != nil {
+		_ = driver.Close()
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, surface, 180, 120), gfx.WithScaleFactor(2))
 	t.Cleanup(eng.Close)
 	card := style.S().
 		Width(style.Px(174)).
@@ -68,7 +73,7 @@ func TestVulkanGfxCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		pixels := image.NewRGBA(image.Rect(0, 0, 360, 240))
-		if err := driver.ReadRGBA(pixels.Pix); err != nil {
+		if err := surface.ReadRGBA(pixels.Pix); err != nil {
 			t.Fatal(err)
 		}
 		return pixels

@@ -92,10 +92,11 @@ func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
 }
 
 type Atlas struct {
-	pageSize int
-	regions  map[AtlasKey]AtlasRegion
-	pages    []atlasPage
-	uploads  []AtlasUpload
+	pageSize      int
+	regions       map[AtlasKey]AtlasRegion
+	glyphBearings map[AtlasKey]geom.Point
+	pages         []atlasPage
+	uploads       []AtlasUpload
 }
 
 func NewAtlas(pageSize int) *Atlas {
@@ -103,13 +104,43 @@ func NewAtlas(pageSize int) *Atlas {
 		pageSize = 1024
 	}
 	return &Atlas{
-		pageSize: min(pageSize, math.MaxUint16),
-		regions:  make(map[AtlasKey]AtlasRegion),
+		pageSize:      min(pageSize, math.MaxUint16),
+		regions:       make(map[AtlasKey]AtlasRegion),
+		glyphBearings: make(map[AtlasKey]geom.Point),
 	}
 }
 func (a *Atlas) Lookup(key AtlasKey) (AtlasRegion, bool) {
 	r, ok := a.regions[key]
 	return r, ok
+}
+
+func (a *Atlas) LookupGlyph(key AtlasKey) (AtlasRegion, geom.Point, bool) {
+	region, ok := a.regions[key]
+	if !ok {
+		return AtlasRegion{}, geom.Point{}, false
+	}
+	bearing, ok := a.glyphBearings[key]
+	if !ok {
+		return AtlasRegion{}, geom.Point{}, false
+	}
+	return region, bearing, true
+}
+
+func (a *Atlas) InsertGlyph(key AtlasKey, format TextureFormat, width, height int, bearing geom.Point, pixels []byte) (AtlasRegion, error) {
+	if region, _, ok := a.LookupGlyph(key); ok {
+		return region, nil
+	}
+	if width <= 0 || height <= 0 {
+		a.regions[key] = AtlasRegion{}
+		a.glyphBearings[key] = bearing
+		return AtlasRegion{}, nil
+	}
+	region, err := a.Insert(key, format, width, height, pixels)
+	if err != nil {
+		return AtlasRegion{}, err
+	}
+	a.glyphBearings[key] = bearing
+	return region, nil
 }
 
 func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pixels []byte) (AtlasRegion, error) {
@@ -187,4 +218,9 @@ func (a *Atlas) PendingUploads() []AtlasUpload { return a.uploads }
 func (a *Atlas) DrainUploads() []AtlasUpload   { uploads := a.uploads; a.uploads = nil; return uploads }
 func (a *Atlas) ClearUploads()                 { clear(a.uploads); a.uploads = a.uploads[:0] }
 func (a *Atlas) PageCount() int                { return len(a.pages) }
-func (a *Atlas) Reset()                        { a.ClearUploads(); clear(a.regions); a.pages = a.pages[:0] }
+func (a *Atlas) Reset() {
+	a.ClearUploads()
+	clear(a.regions)
+	clear(a.glyphBearings)
+	a.pages = a.pages[:0]
+}

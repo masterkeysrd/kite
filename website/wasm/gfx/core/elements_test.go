@@ -96,7 +96,7 @@ var elementDemoPairs = []elementDemoPair{
 func assertRendersScene(t *testing.T, width, height float32, mount func(*gfx.Engine)) {
 	t.Helper()
 	recorder := new(gfxtest.Recorder)
-	eng := gfx.New(gfx.Custom(recorder, width, height), gfx.WithScaleFactor(2))
+	eng := gfx.New(gfx.Custom(recorder, recorder, width, height), gfx.WithScaleFactor(2))
 	defer eng.Close()
 
 	mount(eng)
