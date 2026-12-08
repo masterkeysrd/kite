@@ -174,6 +174,7 @@ type Engine struct {
 
 	activeElements []internaldom.DirtyElement
 	scrollbars     shared.ScrollbarController
+	animCancel     func()
 
 	executing             atomic.Bool
 	repaintAfterExec      atomic.Bool
@@ -301,8 +302,18 @@ func New(b backend.Backend, opts Options) *Engine {
 		RootOffset:        e.inlineRootOffset,
 		Version:           func() uint64 { return e.frameVersion },
 		TextHitTester:     e.textHitTester,
-		ScrollOffset:      termScrollOffset,
-		ScrollbarHitTest:  termScrollbarHitTest,
+		TransformOffset:   e.termTransformOffset,
+		HasAnyTransform: func() bool {
+			return e.renderView.HasDirty(paintFlags) || e.paintEngine.HasAnyTransform()
+		},
+		CanPruneSubtree: func(ro render.Object) bool {
+			if e.renderView.HasDirty(paintFlags) {
+				return false
+			}
+			return e.paintEngine.CanPruneHitTest(ro)
+		},
+		ScrollOffset:     termScrollOffset,
+		ScrollbarHitTest: termScrollbarHitTest,
 	}
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
 		Document:  e.document,
@@ -599,6 +610,25 @@ func (e *Engine) RequestAnimationFrame(fn func(time.Time)) func() {
 	return e.loop.RequestAnimationFrame(fn)
 }
 func (e *Engine) hasPendingRAF() bool { return e.loop.HasPendingRAF() }
+
+func (e *Engine) updatePaintAnimations() {
+	if !e.paintEngine.HasActiveAnimation {
+		if e.animCancel != nil {
+			e.animCancel()
+			e.animCancel = nil
+		}
+		return
+	}
+	if e.animCancel != nil {
+		return
+	}
+	e.animCancel = e.RequestAnimationFrame(func(time.Time) {
+		e.animCancel = nil
+		if e.renderView != nil {
+			e.renderView.MarkDirty(render.DirtyPaint)
+		}
+	})
+}
 
 // OnFrameRendered registers a hook to be called after every frame is committed.
 func (e *Engine) OnFrameRendered(fn func()) {
@@ -987,6 +1017,10 @@ func (e *Engine) Stop() {
 			fn()
 		}
 		close(e.closeCh)
+		if e.animCancel != nil {
+			e.animCancel()
+			e.animCancel = nil
+		}
 		e.loop.ClearRAF()
 		promise.ClearSchedulerIf(e.scheduler)
 		e.scheduler.Stop(e.shutdownTimeout)

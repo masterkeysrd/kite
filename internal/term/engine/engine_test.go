@@ -279,7 +279,7 @@ func TestEngine_EventCoalescing_MouseMove(t *testing.T) {
 
 	count := 0
 	div := element.NewBox(e.Document()).
-		Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+		Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	div.AddEventListener(event.EventMouseMove, func(ev event.Event) {
 		count++
 	})
@@ -311,7 +311,7 @@ func TestEngine_EventCoalescing_WheelEvents(t *testing.T) {
 	var lastDeltaY int
 	count := 0
 	div := element.NewBox(e.Document()).
-		Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+		Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	div.AddEventListener(event.EventWheel, func(ev event.Event) {
 		we := ev.(*event.WheelEvent)
 		lastDeltaY = int(we.DeltaY)
@@ -1591,8 +1591,8 @@ func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
 	// Content Area
 	content := element.NewBox(doc)
 	content.Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Overflow(style.OverflowAuto))
@@ -1607,7 +1607,7 @@ func BenchmarkEngine_ScrollOnly_1000Nodes(b *testing.B) {
 			Border(style.SingleBorder()))
 
 		titleBox := element.NewBox(doc)
-		titleBox.Style(style.S().Width(style.Percent(50)))
+		titleBox.Style(style.S().Width(style.Pct(50)))
 		txt := doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil)
 		titleBox.AppendChild(txt)
 

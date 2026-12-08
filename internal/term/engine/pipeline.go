@@ -55,15 +55,17 @@ func (p tuiPresenter) Present(tracer *trace.Tracer, root *render.RenderView, _ b
 	e.paintCtx.Tracer = tracer
 	e.paintCtx.Selection = selection
 	ctx := &e.paintCtx
+	e.paintEngine.Now = e.clock.Now()
+	e.paintEngine.BeginFrame()
 	e.paintEngine.HighlightTarget = e.RenderObject(e.HighlightedNode())
 	e.paintEngine.HoveredScrollbar = e.scrollbars.HoveredTarget(e.RenderObject)
 	e.paintEngine.ActiveScrollbar = e.scrollbars.ActiveTarget(e.RenderObject)
-	e.paintEngine.ResetHighlight()
 	e.paintEngine.PaintFragment(ctx, root.Fragment(), e.inlineRootOffset(), e.frameBuffer)
 	for _, overlay := range overlays {
 		e.paintEngine.PaintFragment(ctx, overlay.Fragment(), overlay.Offset(), e.frameBuffer)
 	}
 	e.paintEngine.ResolveBorders(ctx, e.frameBuffer)
+	e.paintEngine.PruneAnimations(root)
 	e.paintEngine.ApplySelection(e.frameBuffer, ctx.Selection)
 	e.paintEngine.PaintHighlight(e.frameBuffer)
 
@@ -100,4 +102,5 @@ func (p tuiPresenter) Present(tracer *trace.Tracer, root *render.RenderView, _ b
 	e.paintCtx.Selection = nil
 	e.paintCtx.Tracer = nil
 	e.frameVersion++
+	e.updatePaintAnimations()
 }

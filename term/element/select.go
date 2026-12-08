@@ -91,7 +91,7 @@ var selectButtonStyle = style.S().
 	FlexDirection(style.FlexRow).
 	JustifyContent(style.JustifyBetween).
 	AlignItems(style.AlignCenter).
-	Width(style.Percent(100)).
+	Width(style.Pct(100)).
 	Height(style.Auto).
 	Border(style.EmptyBorder()).
 	Background(color.Transparent).
@@ -107,7 +107,7 @@ var selectDropdownBaseStyle = style.S().
 
 var selectOptionButtonStyle = style.S().
 	Display(style.DisplayBlock).
-	Width(style.Percent(100)).
+	Width(style.Pct(100)).
 	TextAlign(style.TextAlignLeft).
 	PaddingHorizontal(1).
 	Border(style.EmptyBorder()).

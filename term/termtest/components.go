@@ -67,7 +67,7 @@ func Render(tb testing.TB, root kitex.Node, opts ...RenderOption) *Harness {
 
 	env := New(tb, cfg.width, cfg.height, cfg.envOpts...)
 	container := element.NewBox(env.Document())
-	container.Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	container.Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 	env.Mount(container)
 
 	if tb != nil {

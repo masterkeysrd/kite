@@ -47,14 +47,14 @@ func mountBenchmarkDashboard(b *testing.B, d data.Dashboard) ([]dom.TextNode, fu
 
 func mountDashboardRows(e *term.Engine, d data.Dashboard) []dom.TextNode {
 	header := element.Box(d.Header).Style(style.S().
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Height(style.Cells(3)).
 		Background(color.RGBA{R: 20, G: 20, B: 20, A: 255}).
 		Border(style.SingleBorder()))
 
 	sidebar := element.Box().Style(style.S().
 		Width(style.Cells(25)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}))
 	for _, link := range d.Sidebar {
 		sidebar.AddChild(element.Box(link).Style(style.S().
@@ -64,7 +64,7 @@ func mountDashboardRows(e *term.Engine, d data.Dashboard) []dom.TextNode {
 
 	content := element.Box().Style(style.S().
 		Flex(1, 1, style.Cells(0)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Overflow(style.OverflowAuto))
@@ -72,7 +72,7 @@ func mountDashboardRows(e *term.Engine, d data.Dashboard) []dom.TextNode {
 	for _, row := range d.Rows {
 		title := element.Text(row.Title)
 		titles = append(titles, title)
-		titleBox := element.Box(title).Style(style.S().Width(style.Percent(50)))
+		titleBox := element.Box(title).Style(style.S().Width(style.Pct(50)))
 		badge := element.Box(row.Badge).Style(style.S().
 			Background(color.RGBA{R: 100, G: 200, B: 100, A: 255}).
 			Padding(0, 1))
@@ -84,13 +84,13 @@ func mountDashboardRows(e *term.Engine, d data.Dashboard) []dom.TextNode {
 	}
 
 	main := element.Box(sidebar, content).Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow))
 	root := element.Box(header, main).Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn))
 	e.Mount(root)

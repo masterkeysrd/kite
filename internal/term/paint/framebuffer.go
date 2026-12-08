@@ -10,10 +10,10 @@ import (
 )
 
 var (
-	defaultDarkFg       = color.RGBA{R: 255, G: 255, B: 255, A: 255}
-	defaultDarkBg       = color.RGBA{R: 0, G: 0, B: 0, A: 255}
-	defaultLightFg      = color.RGBA{R: 0, G: 0, B: 0, A: 255}
-	defaultLightBg      = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	defaultDarkFg                   = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	defaultDarkBg                   = color.RGBA{R: 0, G: 0, B: 0, A: 255}
+	defaultLightFg                  = color.RGBA{R: 0, G: 0, B: 0, A: 255}
+	defaultLightBg                  = color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	defaultDarkFgColor  color.Color = defaultDarkFg
 	defaultLightFgColor color.Color = defaultLightFg
 )

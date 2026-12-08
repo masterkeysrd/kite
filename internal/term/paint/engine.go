@@ -2,6 +2,8 @@ package paint
 
 import (
 	"image/color"
+	"slices"
+	"time"
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -21,6 +23,26 @@ func overflowClips(o layout.Overflow) bool {
 	return o != layout.OverflowVisible
 }
 
+type animEpoch struct {
+	anim  *style.Animation
+	start time.Time
+}
+
+type animTextOverride struct {
+	fg            color.Color
+	hasFg         bool
+	bold          bool
+	hasBold       bool
+	italic        bool
+	hasItalic     bool
+	underline     bool
+	hasUnderline  bool
+	strikethrough bool
+	hasStrike     bool
+	reverse       bool
+	hasReverse    bool
+}
+
 // PaintEngine handles the paint phase of the pipeline.
 type PaintEngine struct {
 	DebugXRay       bool
@@ -31,6 +53,14 @@ type PaintEngine struct {
 	HoveredScrollbar shared.ScrollbarTarget
 	ActiveScrollbar  shared.ScrollbarTarget
 
+	// Now is the current frame timestamp used by paint-driven declarative
+	// style animations. When zero, time.Now() is used.
+	Now time.Time
+	// HasActiveAnimation reports whether the last painted frame drew any visible
+	// element with an active declarative style animation. Offscreen elements are
+	// culled and do not set this flag.
+	HasActiveAnimation bool
+
 	highlightFrag   *layout.Fragment
 	highlightOrigin geom.CellPoint
 	highlightSize   geom.CellSize
@@ -39,16 +69,260 @@ type PaintEngine struct {
 	borderPoints []geom.CellPoint
 	clipStack    []geom.CellRect
 	rootSurface  Surface
+	rootBounds   geom.CellRect
 
-	borderGrid []bool // tracks active border cells by flat index
+	borderGroupGrid  []uint16 // 0 = not a border cell; >0 = border isolation layer ID
+	borderGridBounds geom.CellRect
+	borderGroup      uint16
+	nextBorderGroup  uint16
+
+	paintedOnce      bool
+	transformSubtree map[render.Object]struct{}
+	animEpochs       map[layout.Node]animEpoch
+	animTransforms   map[render.Object]style.Transform
+	animStack        []style.Computed
+	animTextStack    []animTextOverride
+	animText         animTextOverride
+	hasAnimText      bool
+	inlineAnim       animTextOverride
 }
 
 // NewPaintEngine creates a new PaintEngine.
 func NewPaintEngine() *PaintEngine {
 	return &PaintEngine{
-		borderPoints: make([]geom.CellPoint, 0, 1024),
-		clipStack:    make([]geom.CellRect, 0, 16),
+		borderPoints:    make([]geom.CellPoint, 0, 1024),
+		clipStack:       make([]geom.CellRect, 0, 16),
+		borderGroup:     1,
+		nextBorderGroup: 1,
 	}
+}
+
+// BeginFrame resets per-frame paint tracking state (active animations,
+// transform hit-test acceleration sets, highlight bounds, and border layers).
+// Call once at the start of a frame before painting root and overlay fragments.
+func (p *PaintEngine) BeginFrame() {
+	p.HasActiveAnimation = false
+	p.paintedOnce = true
+	if len(p.transformSubtree) > 0 {
+		clear(p.transformSubtree)
+	}
+	if len(p.animTransforms) > 0 {
+		clear(p.animTransforms)
+	}
+	p.animStack = p.animStack[:0]
+	p.animTextStack = p.animTextStack[:0]
+	p.hasAnimText = false
+	p.animText = animTextOverride{}
+	p.ResetHighlight()
+	p.clearRecordedBorders()
+	p.borderGroup = 1
+	p.nextBorderGroup = 1
+}
+
+// HasAnyTransform reports whether the last painted frame contained any
+// transformed node (or has not painted yet).
+func (p *PaintEngine) HasAnyTransform() bool {
+	return !p.paintedOnce || len(p.transformSubtree) > 0
+}
+
+// CanPruneHitTest reports whether a render object and its descendants had no
+// paint-time transforms in the last painted frame and may safely prune
+// hit-tests outside its own border-box.
+func (p *PaintEngine) CanPruneHitTest(ro render.Object) bool {
+	if !p.paintedOnce {
+		return false
+	}
+	if len(p.transformSubtree) == 0 {
+		return true
+	}
+	_, has := p.transformSubtree[ro]
+	return !has
+}
+
+// EffectiveTransform returns the active paint-time transform for ro, accounting
+// for any declarative animation currently driving Transform.
+func (p *PaintEngine) EffectiveTransform(ro render.Object, c *style.Computed) style.Transform {
+	if c == nil {
+		return style.TransformNone
+	}
+	if c.Animation != nil {
+		if tr, ok := p.animTransforms[ro]; ok {
+			return tr
+		}
+		if c.Animation.AnimatesTransform() {
+			var elapsed time.Duration
+			if ep, ok := p.animEpochs[ro]; ok && ep.anim == c.Animation {
+				now := p.Now
+				if now.IsZero() {
+					now = time.Now()
+				}
+				if !now.Before(ep.start) {
+					elapsed = now.Sub(ep.start)
+				}
+			}
+			animated, _ := c.Animation.ApplyAt(*c, elapsed)
+			return animated.Transform
+		}
+	}
+	return c.Transform
+}
+
+// PruneAnimations drops cached animation timelines for nodes that are detached,
+// hidden via display:none, or whose Animation pointer has changed.
+func (p *PaintEngine) PruneAnimations(tree *render.RenderView) {
+	if len(p.animEpochs) == 0 {
+		return
+	}
+	for node, ep := range p.animEpochs {
+		ro, ok := node.(render.Object)
+		if !ok || !isRenderAttached(ro, tree) {
+			delete(p.animEpochs, node)
+			continue
+		}
+		c := computedStyle(ro)
+		if c == nil || c.Animation != ep.anim || c.Display == style.DisplayNone {
+			delete(p.animEpochs, node)
+		}
+	}
+}
+
+func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
+	if ro == nil || tree == nil {
+		return false
+	}
+	cur := ro
+	for cur.Parent() != nil {
+		cur = cur.Parent()
+	}
+	if cur == tree {
+		return true
+	}
+	return slices.Contains(tree.Overlays(), cur)
+}
+
+func (p *PaintEngine) evalAnimation(node layout.Node, s *style.Computed) (style.Computed, bool) {
+	now := p.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if node == nil {
+		return s.Animation.ApplyAt(*s, 0)
+	}
+	if p.animEpochs == nil {
+		p.animEpochs = make(map[layout.Node]animEpoch)
+	}
+	ep, ok := p.animEpochs[node]
+	if !ok || ep.anim != s.Animation || now.Before(ep.start) {
+		ep = animEpoch{anim: s.Animation, start: now}
+		p.animEpochs[node] = ep
+	}
+	return s.Animation.ApplyAt(*s, now.Sub(ep.start))
+}
+
+func (p *PaintEngine) recordTransformSubtree(ro render.Object) {
+	if ro == nil {
+		return
+	}
+	if p.transformSubtree == nil {
+		p.transformSubtree = make(map[render.Object]struct{})
+	}
+	for cur := ro; cur != nil; cur = cur.Parent() {
+		if _, seen := p.transformSubtree[cur]; seen {
+			break
+		}
+		p.transformSubtree[cur] = struct{}{}
+	}
+}
+
+//go:noinline
+func (p *PaintEngine) evalBlockAnimation(node layout.Node, s *style.Computed) (*style.Computed, bool) {
+	animated, active := p.evalAnimation(node, s)
+	idx := len(p.animStack)
+	p.animStack = append(p.animStack, animated)
+	return &p.animStack[idx], active
+}
+
+//go:noinline
+func (p *PaintEngine) evalInlineOpacity(node layout.Node, cs *style.Computed) float32 {
+	animated, _ := p.evalAnimation(node, cs)
+	return clamp01(animated.Opacity)
+}
+
+//go:noinline
+func (p *PaintEngine) evalInlineTextAnimation(cur render.Object, cs *style.Computed, hasInlineAnim *bool, inlineBg *color.Color, hasInlineBg *bool) (float32, style.MixBlendMode, bool) {
+	animated, active := p.evalAnimation(cur, cs)
+	if !*hasInlineAnim {
+		p.inlineAnim = animTextOverride{}
+		*hasInlineAnim = true
+	}
+	if !p.inlineAnim.hasFg && animated.Foreground != cs.Foreground {
+		p.inlineAnim.hasFg = true
+		p.inlineAnim.fg = animated.Foreground
+	}
+	if !*hasInlineBg && animated.Background != cs.Background {
+		*hasInlineBg = true
+		*inlineBg = animated.Background
+	}
+	if !p.inlineAnim.hasBold && animated.Bold != cs.Bold {
+		p.inlineAnim.hasBold = true
+		p.inlineAnim.bold = animated.Bold
+	}
+	if !p.inlineAnim.hasItalic && animated.Italic != cs.Italic {
+		p.inlineAnim.hasItalic = true
+		p.inlineAnim.italic = animated.Italic
+	}
+	if !p.inlineAnim.hasUnderline && animated.Underline != cs.Underline {
+		p.inlineAnim.hasUnderline = true
+		p.inlineAnim.underline = animated.Underline
+	}
+	if !p.inlineAnim.hasStrike && animated.Strikethrough != cs.Strikethrough {
+		p.inlineAnim.hasStrike = true
+		p.inlineAnim.strikethrough = animated.Strikethrough
+	}
+	if !p.inlineAnim.hasReverse && animated.Reverse != cs.Reverse {
+		p.inlineAnim.hasReverse = true
+		p.inlineAnim.reverse = animated.Reverse
+	}
+	return clamp01(animated.Opacity), animated.MixBlendMode, active
+}
+
+//go:noinline
+func (p *PaintEngine) pushAnimTextOverride(s, origStyle *style.Computed) {
+	p.animTextStack = append(p.animTextStack, p.animText)
+	next := p.animText
+	if s.Foreground != origStyle.Foreground {
+		next.hasFg = true
+		next.fg = s.Foreground
+	}
+	if s.Bold != origStyle.Bold {
+		next.hasBold = true
+		next.bold = s.Bold
+	}
+	if s.Italic != origStyle.Italic {
+		next.hasItalic = true
+		next.italic = s.Italic
+	}
+	if s.Underline != origStyle.Underline {
+		next.hasUnderline = true
+		next.underline = s.Underline
+	}
+	if s.Strikethrough != origStyle.Strikethrough {
+		next.hasStrike = true
+		next.strikethrough = s.Strikethrough
+	}
+	if s.Reverse != origStyle.Reverse {
+		next.hasReverse = true
+		next.reverse = s.Reverse
+	}
+	p.animText = next
+	p.hasAnimText = true
+}
+
+func (p *PaintEngine) popAnimTextOverride() {
+	last := len(p.animTextStack) - 1
+	p.animText = p.animTextStack[last]
+	p.animTextStack = p.animTextStack[:last]
+	p.hasAnimText = last > 0
 }
 
 // PaintFragment draws the immutable fragment tree onto the surface at the given origin.
@@ -58,33 +332,58 @@ func (p *PaintEngine) PaintFragment(ctx *Context, frag *layout.Fragment, origin 
 	}
 	defer ctx.Begin("Paint:PaintFragment")()
 	p.rootSurface = surface
+	p.rootBounds = surface.Bounds()
 	defer func() {
 		p.rootSurface = nil
 	}()
+	if p.nextBorderGroup == 0 {
+		p.nextBorderGroup = 1
+	}
+	p.borderGroup = 1
 	p.clipStack = p.clipStack[:0]
-	p.clipStack = append(p.clipStack, surface.Bounds())
+	p.clipStack = append(p.clipStack, p.rootBounds)
 	p.paintFragment(ctx, frag, origin, color.Transparent, 1.0)
 }
 
-func (p *PaintEngine) clearBorderGrid(bounds geom.CellRect) {
-	size := bounds.Size.Width * bounds.Size.Height
-	if len(p.borderGrid) < size {
-		p.borderGrid = make([]bool, size)
-	} else {
-		clear(p.borderGrid)
+func (p *PaintEngine) clearRecordedBorders() {
+	if len(p.borderPoints) == 0 {
+		return
 	}
+	bounds := p.borderGridBounds
+	width := bounds.Size.Width
+	height := bounds.Size.Height
+	grid := p.borderGroupGrid
+	if width > 0 && height > 0 && len(grid) >= width*height {
+		if len(p.borderPoints) > (width*height)/4 {
+			clear(grid[:width*height])
+		} else {
+			ox, oy := bounds.Origin.X, bounds.Origin.Y
+			for _, pt := range p.borderPoints {
+				rx := pt.X - ox
+				ry := pt.Y - oy
+				if rx >= 0 && ry >= 0 && rx < width && ry < height {
+					grid[ry*width+rx] = 0
+				}
+			}
+		}
+	} else {
+		clear(grid)
+	}
+	p.borderPoints = p.borderPoints[:0]
 }
 
 // ResolveBorders resolves border junctions across the entire surface.
 func (p *PaintEngine) ResolveBorders(ctx *Context, surface Surface) {
 	defer ctx.Begin("Paint:ResolveBorders")()
 	p.rootSurface = surface
+	p.rootBounds = surface.Bounds()
 	defer func() {
 		p.rootSurface = nil
 	}()
 	p.resolveBorders(surface)
-	p.borderPoints = p.borderPoints[:0]
-	p.clearBorderGrid(surface.Bounds())
+	p.clearRecordedBorders()
+	p.borderGroup = 1
+	p.nextBorderGroup = 1
 }
 
 // ResetHighlight clears transient per-frame highlight bounds captured during PaintFragment.
@@ -112,9 +411,7 @@ func (p *PaintEngine) Paint(ctx *Context, frag *layout.Fragment, surface Surface
 		return
 	}
 	defer ctx.Begin("Paint")()
-	p.ResetHighlight()
-	p.borderPoints = p.borderPoints[:0]
-	p.clearBorderGrid(surface.Bounds())
+	p.BeginFrame()
 	p.PaintFragment(ctx, frag, layout.Point{}, surface)
 	p.ResolveBorders(ctx, surface)
 
@@ -165,6 +462,51 @@ func (p *PaintEngine) applySelection(surface Surface, selection []SelectionRect)
 	}
 }
 
+func (p *PaintEngine) recordBorderCell(x, y int, bs BorderStyle) {
+	bounds := p.rootSurface.Bounds()
+	width := bounds.Size.Width
+	height := bounds.Size.Height
+	size := width * height
+	if size <= 0 {
+		return
+	}
+
+	if len(p.borderGroupGrid) < size {
+		newGrid := make([]uint16, size)
+		copy(newGrid, p.borderGroupGrid)
+		p.borderGroupGrid = newGrid
+	}
+	p.borderGridBounds = bounds
+
+	rx := x - bounds.Origin.X
+	ry := y - bounds.Origin.Y
+	if rx < 0 || ry < 0 || rx >= width || ry >= height {
+		return
+	}
+	idx := ry*width + rx
+	group := p.borderGroup
+	if group == 0 {
+		group = 1
+	}
+	if p.borderGroupGrid[idx] == 0 {
+		p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
+	}
+	p.borderGroupGrid[idx] = group
+}
+
+func (p *PaintEngine) clearBorderCell(x, y int) {
+	bounds := p.borderGridBounds
+	rx := x - bounds.Origin.X
+	ry := y - bounds.Origin.Y
+	if rx < 0 || ry < 0 || rx >= bounds.Size.Width || ry >= bounds.Size.Height {
+		return
+	}
+	idx := ry*bounds.Size.Width + rx
+	if idx < len(p.borderGroupGrid) {
+		p.borderGroupGrid[idx] = 0
+	}
+}
+
 func (p *PaintEngine) setCell(x, y int, c Cell) {
 	// Check against the current clip stack top.
 	clip := p.clipStack[len(p.clipStack)-1]
@@ -173,26 +515,10 @@ func (p *PaintEngine) setCell(x, y int, c Cell) {
 	}
 
 	p.rootSurface.Set(x, y, c)
-
-	bounds := p.rootSurface.Bounds()
-	width := bounds.Size.Width
-	height := bounds.Size.Height
-	size := width * height
-
-	if len(p.borderGrid) < size {
-		newGrid := make([]bool, size)
-		copy(newGrid, p.borderGrid)
-		p.borderGrid = newGrid
-	}
-
-	idx := (y-bounds.Origin.Y)*width + (x - bounds.Origin.X)
 	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
-		if !p.borderGrid[idx] {
-			p.borderGrid[idx] = true
-			p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
-		}
-	} else {
-		p.borderGrid[idx] = false
+		p.recordBorderCell(x, y, c.BorderStyle)
+	} else if len(p.borderPoints) > 0 {
+		p.clearBorderCell(x, y)
 	}
 }
 
@@ -218,25 +544,10 @@ func (p *PaintEngine) setCellBlended(x, y int, c Cell, mode blend.Mode) {
 		p.rootSurface.Set(x, y, c)
 	}
 
-	bounds := p.rootSurface.Bounds()
-	width := bounds.Size.Width
-	height := bounds.Size.Height
-	size := width * height
-
-	if len(p.borderGrid) < size {
-		newGrid := make([]bool, size)
-		copy(newGrid, p.borderGrid)
-		p.borderGrid = newGrid
-	}
-
-	idx := (y-bounds.Origin.Y)*width + (x - bounds.Origin.X)
 	if c.BorderStyle != BorderNone && c.BorderStyle != BorderCustom {
-		if !p.borderGrid[idx] {
-			p.borderGrid[idx] = true
-			p.borderPoints = append(p.borderPoints, geom.CellPoint{X: x, Y: y})
-		}
-	} else {
-		p.borderGrid[idx] = false
+		p.recordBorderCell(x, y, c.BorderStyle)
+	} else if len(p.borderPoints) > 0 {
+		p.clearBorderCell(x, y)
 	}
 }
 
@@ -246,26 +557,48 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 	defer ctx.Begin("Paint:paintFragment")()
 
+	clip := p.clipStack[len(p.clipStack)-1]
+	origin := geom.PointAs[int](position)
+	size := geom.SizeAs[int](frag.Size)
+	layoutRect := geom.CellRect{Origin: origin, Size: size}
+
+	var s *style.Computed
+	if frag.Node != nil {
+		s = computedStyle(frag.Node)
+	}
+	if !clip.Overlaps(layoutRect) && (s == nil || (s.Transform.IsZero() && s.Animation == nil)) {
+		return
+	}
+
 	isTextNode := false
 	if frag.Node != nil && frag.Node.LogicalNode() != nil {
 		if frag.Node.LogicalNode().Kind() == dom.KindText {
 			isTextNode = true
 		}
 	}
+	ro, _ := frag.Node.(render.Object)
 
-	var s *style.Computed
-	if frag.Node != nil {
-		s = computedStyle(frag.Node)
+	var animActive bool
+	var hasInlineAnim bool
+	var inlineAnimBg color.Color
+	hasInlineAnimBg := false
+	origStyle := s
+	animStackDepth := len(p.animStack)
+
+	if !isTextNode && !frag.IsLineBox && s != nil {
+		if s.Animation != nil {
+			s, animActive = p.evalBlockAnimation(frag.Node, s)
+		} else if frag.Node != nil && len(p.animEpochs) > 0 {
+			delete(p.animEpochs, frag.Node)
+		}
 	}
 
 	alpha := parentAlpha
 	blendMode := style.BlendNormal
 	if isTextNode {
 		cur, _ := frag.ParentNode.(render.Object)
-		if cur == nil {
-			if ro, ok := frag.Node.(render.Object); ok && ro != nil {
-				cur = ro.Parent()
-			}
+		if cur == nil && ro != nil {
+			cur = ro.Parent()
 		}
 		for ; cur != nil; cur = cur.Parent() {
 			cs := computedStyle(cur)
@@ -278,35 +611,87 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 				}
 				break
 			}
-			alpha *= clamp01(cs.Opacity)
-			if blendMode == style.BlendNormal && cs.MixBlendMode != style.BlendNormal {
-				blendMode = cs.MixBlendMode
+			if cs.Animation != nil {
+				a, bm, active := p.evalInlineTextAnimation(cur, cs, &hasInlineAnim, &inlineAnimBg, &hasInlineAnimBg)
+				if active {
+					animActive = true
+				}
+				alpha *= a
+				if blendMode == style.BlendNormal && bm != style.BlendNormal {
+					blendMode = bm
+				}
+			} else {
+				if len(p.animEpochs) > 0 {
+					delete(p.animEpochs, cur)
+				}
+				alpha *= clamp01(cs.Opacity)
+				if blendMode == style.BlendNormal && cs.MixBlendMode != style.BlendNormal {
+					blendMode = cs.MixBlendMode
+				}
 			}
 		}
 	} else if s != nil && !frag.IsLineBox {
 		alpha *= clamp01(s.Opacity)
 		blendMode = s.MixBlendMode
-		if ro, ok := frag.Node.(render.Object); ok && ro != nil {
+		if ro != nil {
 			for cur := ro.Parent(); cur != nil; cur = cur.Parent() {
 				cs := computedStyle(cur)
 				if cs == nil || cs.Display != style.DisplayInline {
 					break
 				}
-				alpha *= clamp01(cs.Opacity)
+				if cs.Animation != nil {
+					alpha *= p.evalInlineOpacity(cur, cs)
+				} else {
+					alpha *= clamp01(cs.Opacity)
+				}
 			}
 		}
 	}
-	if alpha <= 0 {
+
+	// 0. Resolve paint-only Transform before visibility gating & frustum culling.
+	transformed := false
+	if !isTextNode && !frag.IsLineBox && s != nil && !s.Transform.IsZero() {
+		tx, ty := s.Transform.Resolve(size.Width, size.Height)
+		if tx != 0 || ty != 0 {
+			position.X += layout.Unit(tx)
+			position.Y += layout.Unit(ty)
+			origin.X += tx
+			origin.Y += ty
+			transformed = true
+		}
+		if ro != nil {
+			p.recordTransformSubtree(ro)
+			if origStyle.Animation != nil {
+				if p.animTransforms == nil {
+					p.animTransforms = make(map[render.Object]style.Transform)
+				}
+				p.animTransforms[ro] = s.Transform
+			}
+		}
+	} else if !isTextNode && !frag.IsLineBox && origStyle != nil && origStyle.Animation != nil && origStyle.Animation.AnimatesTransform() && ro != nil {
+		p.recordTransformSubtree(ro)
+	}
+
+	fragRect := geom.CellRect{Origin: origin, Size: size}
+	visible := clip.Overlaps(fragRect)
+	if animActive && parentAlpha > 0 && (visible || clip.Overlaps(layoutRect)) {
+		p.HasActiveAnimation = true
+	}
+	if alpha <= 0 || !visible {
+		p.animStack = p.animStack[:animStackDepth]
 		return
 	}
 
-	// 0. Frustum Culling: skip if fragment is entirely outside current clip bounds.
-	clip := p.clipStack[len(p.clipStack)-1]
-	origin := geom.PointAs[int](position)
-	size := geom.SizeAs[int](frag.Size)
-	fragRect := geom.CellRect{Origin: origin, Size: size}
-	if !clip.Overlaps(fragRect) {
-		return
+	prevBorderGroup := p.borderGroup
+	if transformed {
+		p.nextBorderGroup++
+		p.borderGroup = p.nextBorderGroup
+	}
+
+	pushedAnimText := false
+	if !isTextNode && !frag.IsLineBox && origStyle != nil && origStyle.Animation != nil {
+		p.pushAnimTextOverride(s, origStyle)
+		pushedAnimText = true
 	}
 
 	if p.HighlightTarget != nil && frag.Node == p.HighlightTarget {
@@ -383,7 +768,7 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 
 	// 2. Render text clusters for THIS fragment.
 	if len(frag.Text) > 0 {
-		fg, bg, attrs := p.getInheritedStyle(frag)
+		fg, bg, attrs := p.getInheritedStyleWithOverride(frag, hasInlineAnim, inlineAnimBg, hasInlineAnimBg)
 		if alpha < 1 {
 			fg = scaleColorAlpha(fg, alpha)
 			if bg != nil && !isTransparent(bg) {
@@ -503,7 +888,13 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	// Scrollbars are painted after popping the content clip so they can sit
 	// on the edge of the content area without being clipped by it. They are
 	// still clipped by the fragment's own clip (pushed at the start).
-	p.paintScrollbars(frag, origin, size, alpha, blend.Mode(blendMode))
+	p.paintScrollbars(frag, s, origin, size, alpha, blend.Mode(blendMode))
+
+	p.borderGroup = prevBorderGroup
+	if pushedAnimText {
+		p.popAnimTextOverride()
+	}
+	p.animStack = p.animStack[:animStackDepth]
 }
 
 func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Computed, mask layout.EdgeMask, alpha float32, mode blend.Mode) {
@@ -560,12 +951,14 @@ func (p *PaintEngine) paintSuppressedBox(fragRect geom.CellRect, s *style.Comput
 	}
 }
 
-func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize, alpha float32, mode blend.Mode) {
+func (p *PaintEngine) paintScrollbars(frag *layout.Fragment, s *style.Computed, origin geom.CellPoint, size geom.CellSize, alpha float32, mode blend.Mode) {
 	if !frag.HasScrollbarY && !frag.HasScrollbarX {
 		return
 	}
 
-	s := computedStyle(frag.Node)
+	if s == nil {
+		s = computedStyle(frag.Node)
+	}
 	if s == nil {
 		return
 	}
@@ -842,6 +1235,16 @@ func (p *PaintEngine) resolveBorders(surface Surface) {
 	width := bounds.Size.Width
 	height := bounds.Size.Height
 
+	sameGroup := func(nx, ny int, group uint16) bool {
+		nrx := nx - bounds.Origin.X
+		nry := ny - bounds.Origin.Y
+		if nrx < 0 || nry < 0 || nrx >= width || nry >= height {
+			return false
+		}
+		nIdx := nry*width + nrx
+		return nIdx < len(p.borderGroupGrid) && p.borderGroupGrid[nIdx] == group
+	}
+
 	for _, pt := range p.borderPoints {
 		x, y := pt.X, pt.Y
 		rx := x - bounds.Origin.X
@@ -850,7 +1253,11 @@ func (p *PaintEngine) resolveBorders(surface Surface) {
 			continue
 		}
 		idx := ry*width + rx
-		if idx >= len(p.borderGrid) || !p.borderGrid[idx] {
+		if idx >= len(p.borderGroupGrid) {
+			continue
+		}
+		group := p.borderGroupGrid[idx]
+		if group == 0 {
 			continue
 		}
 
@@ -859,24 +1266,36 @@ func (p *PaintEngine) resolveBorders(surface Surface) {
 			continue
 		}
 
-		// Check cardinal neighbors
-		up := surface.CellAt(x, y-1)
-		down := surface.CellAt(x, y+1)
-		left := surface.CellAt(x-1, y)
-		right := surface.CellAt(x+1, y)
-
 		mask := 0
-		if up.BorderStyle == c.BorderStyle && colorsEqual(up.Fg, c.Fg) && colorsEqual(up.Bg, c.Bg) && p.connectsDown(up) {
-			mask |= 8
+		if sameGroup(x, y-1, group) {
+			up := surface.CellAt(x, y-1)
+			if up.BorderStyle == c.BorderStyle && colorsEqual(up.Fg, c.Fg) && colorsEqual(up.Bg, c.Bg) && p.connectsDown(up) {
+				mask |= 8
+			}
 		}
-		if down.BorderStyle == c.BorderStyle && colorsEqual(down.Fg, c.Fg) && colorsEqual(down.Bg, c.Bg) && p.connectsUp(down) {
-			mask |= 4
+		if sameGroup(x, y+1, group) {
+			down := surface.CellAt(x, y+1)
+			if down.BorderStyle == c.BorderStyle && colorsEqual(down.Fg, c.Fg) && colorsEqual(down.Bg, c.Bg) && p.connectsUp(down) {
+				mask |= 4
+			}
 		}
-		if left.BorderStyle == c.BorderStyle && colorsEqual(left.Fg, c.Fg) && colorsEqual(left.Bg, c.Bg) && p.connectsRight(left) {
-			mask |= 2
+		if sameGroup(x-1, y, group) {
+			left := surface.CellAt(x-1, y)
+			if left.BorderStyle == c.BorderStyle && colorsEqual(left.Fg, c.Fg) && colorsEqual(left.Bg, c.Bg) && p.connectsRight(left) {
+				mask |= 2
+			}
 		}
-		if right.BorderStyle == c.BorderStyle && colorsEqual(right.Fg, c.Fg) && colorsEqual(right.Bg, c.Bg) && p.connectsLeft(right) {
-			mask |= 1
+		if sameGroup(x+1, y, group) {
+			right := surface.CellAt(x+1, y)
+			if right.BorderStyle == c.BorderStyle && colorsEqual(right.Fg, c.Fg) && colorsEqual(right.Bg, c.Bg) && p.connectsLeft(right) {
+				mask |= 1
+			}
+		}
+
+		// Preserve existing corner glyphs when one of their arms was occluded
+		// or clipped by an overlapping/translated layer.
+		if isCornerGlyph(c.Content) && (mask == 0 || mask == 1 || mask == 2 || mask == 3 || mask == 4 || mask == 8 || mask == 12) {
+			continue
 		}
 
 		newContent := p.getJunctionGlyph(c.BorderStyle, mask)
@@ -885,6 +1304,17 @@ func (p *PaintEngine) resolveBorders(surface Surface) {
 			surface.Set(x, y, c)
 		}
 	}
+}
+
+func isCornerGlyph(s string) bool {
+	switch getFirstRune(s) {
+	case '┌', '┐', '└', '┘',
+		'╭', '╮', '╰', '╯',
+		'╔', '╗', '╚', '╝',
+		'┏', '┓', '┗', '┛':
+		return true
+	}
+	return false
 }
 
 func (p *PaintEngine) connectsUp(c Cell) bool {
@@ -1411,50 +1841,88 @@ func (p *PaintEngine) defaultBg() color.RGBA {
 }
 
 func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Color, attrs backend.CellStyle) {
+	return p.getInheritedStyleWithOverride(frag, false, nil, false)
+}
+
+func (p *PaintEngine) applyAnimTextOverride(ov *animTextOverride, fg *color.Color, attrs *backend.CellStyle) {
+	if ov.hasFg {
+		if ov.fg == nil || style.IsTerminalDefault(ov.fg) {
+			*fg = p.defaultFg()
+		} else {
+			*fg = ov.fg
+		}
+	}
+	if ov.hasBold {
+		if ov.bold {
+			*attrs |= AttrBold
+		} else {
+			*attrs &^= AttrBold
+		}
+	}
+	if ov.hasItalic {
+		if ov.italic {
+			*attrs |= AttrItalic
+		} else {
+			*attrs &^= AttrItalic
+		}
+	}
+	if ov.hasUnderline {
+		if ov.underline {
+			*attrs |= AttrUnderline
+		} else {
+			*attrs &^= AttrUnderline
+		}
+	}
+	if ov.hasStrike {
+		if ov.strikethrough {
+			*attrs |= AttrStrikethrough
+		} else {
+			*attrs &^= AttrStrikethrough
+		}
+	}
+	if ov.hasReverse {
+		if ov.reverse {
+			*attrs |= AttrInverse
+		} else {
+			*attrs &^= AttrInverse
+		}
+	}
+}
+
+func (p *PaintEngine) getInheritedStyleWithOverride(frag *layout.Fragment, hasInlineAnim bool, inlineBg color.Color, hasInlineBg bool) (fg, bg color.Color, attrs backend.CellStyle) {
 	// Default values
 	fg = p.defaultFg()
 	bg = color.Transparent
 
+	var s *style.Computed
+	if frag.Node != nil {
+		s = computedStyle(frag.Node)
+	}
+	var ps *style.Computed
+	if frag.ParentNode != nil {
+		ps = computedStyle(frag.ParentNode)
+	}
+
 	// 1. Determine Foreground
-	if frag.Node != nil && computedStyle(frag.Node) != nil {
-		s := computedStyle(frag.Node)
+	if s != nil {
 		if s.Foreground != nil && s.Foreground != style.TerminalDefault {
 			fg = s.Foreground
-		} else if frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
-			ps := computedStyle(frag.ParentNode)
-			if ps.Foreground != nil && ps.Foreground != style.TerminalDefault {
-				fg = ps.Foreground
-			}
+		} else if ps != nil && ps.Foreground != nil && ps.Foreground != style.TerminalDefault {
+			fg = ps.Foreground
 		}
 	}
 
 	// 2. Determine Background
 	// Important: we only want to set a background if it's explicitly non-transparent.
 	// Otherwise, we must return color.Transparent so surface.Set preserves the box background.
-	if frag.Node != nil && computedStyle(frag.Node) != nil {
-		s := computedStyle(frag.Node)
-		if s.Background != nil && !isTransparent(s.Background) {
-			bg = s.Background
-		}
+	if s != nil && s.Background != nil && !isTransparent(s.Background) {
+		bg = s.Background
 	}
-
-	if isTransparent(bg) && frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
-		ps := computedStyle(frag.ParentNode)
-		if ps.Background != nil && !isTransparent(ps.Background) {
-			bg = ps.Background
-		}
+	if isTransparent(bg) && ps != nil && ps.Background != nil && !isTransparent(ps.Background) {
+		bg = ps.Background
 	}
 
 	// 3. Determine Text Attributes (Bold, Italic, Underline, Strikethrough, Reverse)
-	var s *style.Computed
-	if frag.Node != nil && computedStyle(frag.Node) != nil {
-		s = computedStyle(frag.Node)
-	}
-	var ps *style.Computed
-	if frag.ParentNode != nil && computedStyle(frag.ParentNode) != nil {
-		ps = computedStyle(frag.ParentNode)
-	}
-
 	if (s != nil && s.Bold) || (ps != nil && ps.Bold) {
 		attrs |= AttrBold
 	}
@@ -1469,6 +1937,17 @@ func (p *PaintEngine) getInheritedStyle(frag *layout.Fragment) (fg, bg color.Col
 	}
 	if (s != nil && s.Reverse) || (ps != nil && ps.Reverse) {
 		attrs |= AttrInverse
+	}
+
+	// 4. Overlay active declarative animation text overrides (only when active).
+	if p.hasAnimText {
+		p.applyAnimTextOverride(&p.animText, &fg, &attrs)
+	}
+	if hasInlineAnim {
+		p.applyAnimTextOverride(&p.inlineAnim, &fg, &attrs)
+	}
+	if hasInlineBg {
+		bg = inlineBg
 	}
 
 	return fg, bg, attrs

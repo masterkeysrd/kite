@@ -28,7 +28,7 @@ func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
 		panic("term.CreateRoot: nil engine")
 	}
 
-	cfg := rootConfig{containerStyle: style.S().Width(style.Percent(100)).Height(style.Percent(100))}
+	cfg := rootConfig{containerStyle: style.S().Width(style.Pct(100)).Height(style.Pct(100))}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)

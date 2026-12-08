@@ -18,8 +18,8 @@ func BenchmarkHitTestScrollbar_1000Nodes(b *testing.B) {
 	doc := e.Document()
 	content := element.NewBox(doc)
 	content.Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		OverflowY(style.OverflowAuto).
@@ -34,7 +34,7 @@ func BenchmarkHitTestScrollbar_1000Nodes(b *testing.B) {
 			Border(style.SingleBorder()))
 
 		titleBox := element.NewBox(doc)
-		titleBox.Style(style.S().Width(style.Percent(50)))
+		titleBox.Style(style.S().Width(style.Pct(50)))
 		titleBox.AppendChild(doc.CreateTextNode(fmt.Sprintf("Item Title #%d", i), nil))
 
 		badge := element.NewBox(doc)

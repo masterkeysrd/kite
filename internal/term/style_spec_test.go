@@ -50,11 +50,13 @@ func (n *fakeNode) ReplaceChild(dom.Node, dom.Node) dom.Node { return nil }
 func (n *fakeNode) FirstChild() dom.Node                     { return nil }
 func (n *fakeNode) LastChild() dom.Node                      { return nil }
 func (n *fakeNode) HasChildNodes() bool                      { return false }
-func (n *fakeNode) Contains(target dom.Node) bool { return n.containsNode != nil && n.containsNode == target }
-func (n *fakeNode) ChildNodes() iter.Seq[dom.Node]           { return nil }
-func (n *fakeNode) Unwrap() dom.Node                         { return nil }
-func (n *fakeNode) TextContent() string                      { return "" }
-func (n *fakeNode) EventTarget() event.EventTarget           { return nil }
+func (n *fakeNode) Contains(target dom.Node) bool {
+	return n.containsNode != nil && n.containsNode == target
+}
+func (n *fakeNode) ChildNodes() iter.Seq[dom.Node] { return nil }
+func (n *fakeNode) Unwrap() dom.Node               { return nil }
+func (n *fakeNode) TextContent() string            { return "" }
+func (n *fakeNode) EventTarget() event.EventTarget { return nil }
 func (n *fakeNode) AddEventListener(event.EventType, event.Listener, ...event.Option) event.Subscription {
 	return nil
 }
@@ -436,7 +438,7 @@ func TestResolver_MediaQueries(t *testing.T) {
 
 	s := style.S().
 		Foreground(red).
-		Media(style.Query().MinWidth(80), style.S().Foreground(blue))
+		Media(style.Q().MinWidth(80), style.S().Foreground(blue))
 
 	node := &fakeNode{
 		kind:     dom.KindElement,
@@ -667,6 +669,46 @@ func TestStyleSpec_MixBlendModeAndBackdropFilterNonInherited(t *testing.T) {
 	}
 	if childCS.BackdropFilter != nil {
 		t.Fatalf("child BackdropFilter = %+v, want nil (non-inherited)", childCS.BackdropFilter)
+	}
+}
+
+func TestStyleSpec_TransformAndAnimationNonInherited(t *testing.T) {
+	r := styler.NewResolver(term.StyleSpec())
+	anim := &style.Animation{
+		From:     style.S().Opacity(0.5),
+		To:       style.S().Opacity(1.0),
+		Duration: 1,
+	}
+	tr := style.Translate(style.Cells(4), style.Pct(50))
+	parentNode := &fakeNode{
+		kind: dom.KindElement,
+		rawStyle: style.S().
+			Transform(tr).
+			Animation(anim),
+	}
+	childNode := &fakeNode{
+		kind: dom.KindElement,
+	}
+	parentRO := render.NewBox(parentNode, nil)
+	childRO := render.NewBox(childNode, nil)
+	parentRO.InsertChild(childRO, nil)
+
+	r.ResolveTree(parentRO, nil, false)
+
+	parentCS := term.ComputedStyle(parentRO)
+	if parentCS.Transform != tr {
+		t.Fatalf("parent Transform = %+v, want %+v", parentCS.Transform, tr)
+	}
+	if parentCS.Animation != anim {
+		t.Fatalf("parent Animation = %+v, want %+v", parentCS.Animation, anim)
+	}
+
+	childCS := term.ComputedStyle(childRO)
+	if !childCS.Transform.IsZero() {
+		t.Fatalf("child Transform = %+v, want zero (non-inherited)", childCS.Transform)
+	}
+	if childCS.Animation != nil {
+		t.Fatalf("child Animation = %+v, want nil (non-inherited)", childCS.Animation)
 	}
 }
 

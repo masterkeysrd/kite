@@ -14,6 +14,22 @@ func (e *Engine) hitTestScrollbar(x, y float32) (shared.ScrollbarHit, bool) {
 	return e.view.HitTestScrollbar(x, y)
 }
 
+func (e *Engine) termTransformOffset(ro render.Object, size geom.Size) geom.Point {
+	if ro == nil {
+		return geom.Point{}
+	}
+	c, _ := ro.Computed().(*style.Computed)
+	if c == nil {
+		return geom.Point{}
+	}
+	tr := e.paintEngine.EffectiveTransform(ro, c)
+	if tr.IsZero() {
+		return geom.Point{}
+	}
+	dx, dy := tr.Resolve(int(size.Width), int(size.Height))
+	return geom.Point{X: float32(dx), Y: float32(dy)}
+}
+
 func termScrollOffset(ro render.Object, el dom.Element, f *layout.Fragment) (sx, sy, maxX, maxY float32) {
 	if ro == nil || el == nil || f == nil {
 		return 0, 0, 0, 0

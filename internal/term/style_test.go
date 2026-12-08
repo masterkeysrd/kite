@@ -18,7 +18,7 @@ func TestLayoutStyleGridTracks(t *testing.T) {
 	}
 
 	computed.GridTemplateColumns = []style.GridTrackSize{
-		style.Cells(12), style.Percent(37.5), style.Fr(1.5),
+		style.Cells(12), style.Pct(37.5), style.Fr(1.5),
 	}
 	computed.GridTemplateRows = []style.GridTrackSize{
 		style.Auto, style.Content, style.MaxContent,

@@ -91,7 +91,7 @@ func TestAnimatePreservesRulesWithoutDuplication(t *testing.T) {
 		Width(style.Cells(10)).
 		Hover(style.S().Background(hoverColor)).
 		Focus(style.S().Foreground(focusColor).Bold(true)).
-		Media(style.Query().MinWidth(20), style.S().Background(mediaBG))
+		Media(style.Q().MinWidth(20), style.S().Background(mediaBG))
 
 	btn := element.Button("Save").Style(initial)
 	e.Mount(element.Box(btn))
