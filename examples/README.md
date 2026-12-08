@@ -33,12 +33,11 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Station overview](gfx/dashboard/) | `go run ./examples/gfx/dashboard` | Grid metric cards, proportional and monospace type, image badge and scrollable station list |
 | [Notifications](gfx/toasts/) | `go run ./examples/gfx/toasts` | Stacked overlay toasts, fade-in animation, auto-dismiss timers and a reducer |
 | [Todo list](gfx/todo/) | `go run ./examples/gfx/todo` | Keyed rows, inline editing, filters, scrolling list and keyboard-only use |
-| [Theme](gfx/theme/) | `go run ./examples/gfx/theme` | `gfx.UseColorScheme`, following the OS light or dark mode with a manual override |
 | [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
 | [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and Responsive `@media` + `gfx.UseViewport` |
-| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | GPU `BackdropFilter` (Gaussian blur + 7 color-matrix ops), all 12 CSS `MixBlendMode` values, `Opacity`, shadows/outlines, frosted modal dialog, transforms, and animations |
-| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, auto-height tray panel and `--tray-only` accessory mode |
+| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | GPU `BackdropFilter` (Gaussian blur + 7 color-matrix ops), all 12 CSS `MixBlendMode` values, `Opacity`, shadows/outlines, frosted modal dialog, `gfx.UseTheme()` OS theme/accent/accessibility, transforms, and animations |
+| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, native OS window/panel backdrops (`BackdropWindow`/`BackdropPanel`) & app-wide theme sync, auto-height tray panel and `--tray-only` accessory mode |
 
 ### GFX platform services
 

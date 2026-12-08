@@ -62,6 +62,16 @@ var statusCard = kitex.FC("StatusCard", func(kitex.NoProps) kitex.Node {
 
 For palette tokens, shared `Theme` structs, and manual Light/Dark overrides, see [GFX styling](styling.md#color-scheme).
 
+## OS Theme & Native Backdrops (`UseTheme`, `UseBackdrop`, `UseBackdropActive`)
+
+Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, and `HighContrast`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes.
+
+Call `gfx.UseBackdrop()` to read the host surface's active native backdrop material (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `gfx.WithBackdrop(...)` / `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active material). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported (stock GNOME Wayland, Windows 10, browser, headless).
+
+For pure declarative translucent styling without re-rendering components, use `style.Q().Backdrop(kinds...)` inside `Style.Media(...)` (for example, `style.Q().Backdrop()` for any active backdrop or `style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)` for full-window/panel materials only).
+
+Update app-level overrides via `SetColorSchemePreference(gfx.PreferenceSystem | PreferenceLight | PreferenceDark)` on `Engine`, `WindowHandle`, `PanelHandle`, or `App` (synchronizing native window chrome on macOS, Windows, and Wayland CSD). In headless tests, use `gfxtest`'s `env.SetTheme(...)`, `env.SetColorSchemePreference(...)`, `env.SetBackdrop(...)`, and `env.SetBackdropActive(...)`.
+
 ## Document access (`UseDocument`)
 
 `gfx.UseDocument()` returns a lazy resolver (`func() dom.Document`) for the document the component is rendered into. Because the resolver may return `nil` before mount or after unmount, invoke it inside effects (`kitex.UseEffectCleanup`, `kitex.UseEffect`) or event handlers rather than during render, and check for `nil`.

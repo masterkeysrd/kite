@@ -207,6 +207,7 @@ This source map summarises the repository packages, their responsibilities, and 
 - **core/clipboard** — Asynchronous text and MIME clipboard access: `core/clipboard/clipboard.go`.
 - **core/menu** — Port-neutral declarative menu model, roles, icon descriptors, and portable shortcut parsing/formatting (`core/menu/menu.go`, `core/menu/shortcut.go`).
 - **core/scheduler** — Background workers and main-thread task queues: `core/scheduler/scheduler.go`.
+- **core/theme** — Port-neutral OS appearance, app color-scheme `Preference` (`System`/`Light`/`Dark`), resolved `Scheme`, `Accent` (`color.RGBA`), `ReducedMotion`, `HighContrast`, and semantic `Backdrop` (`None`/`Panel`/`Window`/`Sidebar`) contracts (`core/theme/theme.go`).
 - **core/tray** — Port-neutral system tray contract, click events, and headless `MemoryTray` (`core/tray/tray.go`, `core/tray/memory.go`).
 
 - **internal/text** — Path: `internal/text/`

@@ -59,7 +59,7 @@ card.Animate(
 
 ## Responsive `@media` queries and viewport hooks
 
-Attach conditional `@media` rules directly on any `style.Style` with `Media(q, ruleStyle)` or the callback form `MediaFunc(q, func(s style.Style) style.Style { ... })`. Build queries with `style.Q()` using logical pixel thresholds (`MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`), orientation (`Portrait`, `Landscape`), host appearance (`Dark`, `Light`, `ColorScheme`), and boolean combinators (`And`, `Or`, `Not`):
+Attach conditional `@media` rules directly on any `style.Style` with `Media(q, ruleStyle)` or the callback form `MediaFunc(q, func(s style.Style) style.Style { ... })`. Build queries with `style.Q()` using logical pixel thresholds (`MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`), orientation (`Portrait`, `Landscape`), host appearance (`Dark`, `Light`, `ColorScheme`), active native backdrop (`Backdrop(kinds...)`), and boolean combinators (`And`, `Or`, `Not`):
 
 ```go
 var (
@@ -107,7 +107,7 @@ Use `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style
 
 <kite-example port="gfx" name="doc-styling-scheme" reactive="doc-styling-scheme-reactive" imperative="doc-styling-scheme-imperative" title="Color scheme presets" hint="Switch between Dark and Light to swap card style presets."></kite-example>
 
-See `examples/gfx/theme` for a complete app that follows the host preference with manual Light/Dark overrides.
+See the **5. Pseudo & Themes** tab in `examples/gfx/styling` for a live app using `gfx.UseTheme()`, OS accent/accessibility flags, `SetColorSchemePreference`, and declarative `@media` dark/light rules, and the **4. Appearance** tab in `examples/gfx/capabilities` for live per-surface native backdrops (`SetBackdrop` on window & tray panel) and `style.Q().Backdrop(kinds...)`.
 
 ## Organizing styles with a `Theme` struct
 
