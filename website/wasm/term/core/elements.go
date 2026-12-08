@@ -904,7 +904,7 @@ func ListsDemoElement() dom.Element {
 //snippet:start doc-elements-table-reactive
 var TableDemo = kitex.FC("TableDemo", func(_ kitex.NoProps) kitex.Node {
 	return term.Box.Style(elemStyles.Container,
-		term.Table(term.TableProps{},
+		term.Table(term.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
 			term.THead(term.THeadProps{},
 				term.TR(term.TRProps{},
 					term.TH(term.THProps{Style: elemStyles.HeaderCell},
@@ -969,7 +969,7 @@ func TableDemoElement() dom.Element {
 					element.TD(elemStyles.Cell, "2 jobs").SetColSpan(2),
 				),
 			),
-		),
+		).Style(style.S().BorderCollapse(style.BorderCollapse)),
 	)
 }
 

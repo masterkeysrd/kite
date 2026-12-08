@@ -165,7 +165,7 @@ var (
 		Focus(st.S().Background(st.RGB(85, 95, 125)).Bold(true).Underline(true)).
 		Disabled(st.S().Foreground(st.RGB(110, 115, 130)))
 
-	table    = st.S().Width(st.Percent(100)).Border(st.SingleBorder(), line)
+	table    = st.S().Width(st.Percent(100)).Border(st.SingleBorder(), line).BorderCollapse(st.BorderCollapse)
 	cell     = st.S().Padding(0, 1)
 	headCell = cell.Bold(true).Background(st.RGB(45, 52, 72))
 	footCell = cell.Foreground(muted)

@@ -24,7 +24,7 @@ const (
 )
 
 var (
-	demoTableStyle = st.S().Border(st.SingleBorder(), demoutil.Line)
+	demoTableStyle = st.S().Border(st.SingleBorder(), demoutil.Line).BorderCollapse(st.BorderCollapse)
 	tableHeadStyle = st.S().
 			Padding(0, 1).
 			Border(st.SingleBorder(), demoutil.Line).

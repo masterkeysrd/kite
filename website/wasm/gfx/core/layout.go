@@ -150,7 +150,7 @@ func SpanningTable() dom.Element {
 					element.TD(tableStyles.Cell, "Publish"),
 				),
 			),
-		),
+		).Style(style.S().BorderCollapse(style.BorderCollapse)),
 	)
 	//snippet:end
 

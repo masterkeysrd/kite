@@ -411,7 +411,7 @@ var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 			),
 			term.Box.Style(demoutil.ColumnStyle,
 				term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Text("Collapsed border junctions merge shared corners & tees:")),
-				term.Table(term.TableProps{ID: "borders-junction-table", Style: st.S().Border(st.SingleBorder().Color(demoutil.Cyan))},
+				term.Table(term.TableProps{ID: "borders-junction-table", Style: st.S().Border(st.SingleBorder().Color(demoutil.Cyan)).BorderCollapse(st.BorderCollapse)},
 					term.TR(term.TRProps{},
 						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Top-Left Cell")),
 						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Top-Right Cell")),

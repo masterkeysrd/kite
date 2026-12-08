@@ -1072,7 +1072,7 @@ func NewListsDemo() *element.ViewElement {
 
 //snippet:start doc-elements-table-reactive
 var TableDemo = kitex.FC("TableDemo", func(kitex.NoProps) kitex.Node {
-	return gfx.Table(gfx.TableProps{},
+	return gfx.Table(gfx.TableProps{Style: style.S().BorderCollapse(style.BorderCollapse)},
 		gfx.THead(gfx.TableGroupProps{},
 			gfx.TR(gfx.TableRowProps{},
 				gfx.TH.Style(elemStyles.TH,
@@ -1133,7 +1133,7 @@ func NewTableDemo() *element.TableElement {
 				element.TD(elemStyles.TD, "Fresh today").SetColSpan(2),
 			),
 		),
-	)
+	).Style(style.S().BorderCollapse(style.BorderCollapse))
 }
 
 //snippet:end

@@ -140,7 +140,7 @@ var (
 		Hover(&paleHv).
 		Disabled(&dim)
 
-	cell     = style.S().Padding(5, 8).FontSize(13)
+	cell     = style.S().Padding(5, 8).FontSize(13).Border(style.BorderAll(1, line))
 	headCell = cell.Background(style.Hex("#e4eef1"))
 	footCell = cell.Background(style.Hex("#f0f6f7")).Color(muted)
 
@@ -467,7 +467,7 @@ var TableDemo = kitex.FC("TableDemo", func(kitex.NoProps) kitex.Node {
 	body := func(name, role, port string) kitex.Node {
 		return gfx.TR(gfx.TableRowProps{Key: name}, data(name), data(role), data(port))
 	}
-	return gfx.Table(gfx.TableProps{ID: "demo-table", Style: full},
+	return gfx.Table(gfx.TableProps{ID: "demo-table", Style: full.BorderCollapse(style.BorderCollapse)},
 		gfx.THead(gfx.TableGroupProps{}, gfx.TR(gfx.TableRowProps{}, head("Package"), head("Role"), head("Port"))),
 		gfx.TBody(gfx.TableGroupProps{},
 			body("gfx", "Desktop and web", "GPU"),

@@ -54,6 +54,7 @@ var tableStyles = func() struct {
 	}{
 		table: style.S().
 			Width(style.Percent(100)).
+			BorderCollapse(style.BorderCollapse).
 			Margin(1, 0, 0, 0),
 		header:      header,
 		headerRight: header.TextAlign(style.TextAlignRight),
