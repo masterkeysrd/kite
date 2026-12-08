@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"slices"
-
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
@@ -13,156 +11,99 @@ import (
 )
 
 func (e *Engine) hitTestScrollbar(x, y float32) (shared.ScrollbarHit, bool) {
-	e.EnsureFreshLayout()
-
-	root := e.renderView
-	if root == nil {
-		return shared.ScrollbarHit{}, false
-	}
-
-	vpSize := geom.SizeAs[int](root.ViewportSize())
-	if vpSize.Width <= 0 || vpSize.Height <= 0 {
-		vpSize = e.frameBuffer.Bounds().Size
-	}
-	if vpSize.Width <= 0 || vpSize.Height <= 0 {
-		return shared.ScrollbarHit{}, false
-	}
-	activeClip := geom.CellRect{Size: vpSize}
-	pt := geom.CellPoint{X: int(x), Y: int(y)}
-	if !activeClip.Contains(pt) {
-		return shared.ScrollbarHit{}, false
-	}
-
-	overlays := root.Overlays()
-	for _, ov := range slices.Backward(overlays) {
-		ovOrigin := geom.CellPoint{X: int(ov.Offset().X), Y: int(ov.Offset().Y)}
-		hit, covered := e.hitTestScrollbarFragment(ov.Fragment(), ovOrigin, activeClip, pt)
-		if hit.Part != shared.ScrollbarPartNone {
-			return hit, true
-		}
-		if covered {
-			return shared.ScrollbarHit{}, false
-		}
-	}
-
-	rootOff := e.inlineRootOffset()
-	rootOrigin := geom.CellPoint{X: int(rootOff.X), Y: int(rootOff.Y)}
-	hit, _ := e.hitTestScrollbarFragment(root.Fragment(), rootOrigin, activeClip, pt)
-	if hit.Part != shared.ScrollbarPartNone {
-		return hit, true
-	}
-	return shared.ScrollbarHit{}, false
+	return e.view.HitTestScrollbar(x, y)
 }
 
-func (e *Engine) hitTestScrollbarFragment(
+func termScrollOffset(ro render.Object, el dom.Element, f *layout.Fragment) (sx, sy, maxX, maxY float32) {
+	if ro == nil || el == nil || f == nil {
+		return 0, 0, 0, 0
+	}
+	s, _ := ro.Computed().(*style.Computed)
+	if s == nil {
+		return 0, 0, 0, 0
+	}
+	hasBar := f.HasScrollbarY || f.HasScrollbarX
+	scrollable := port.IsScrollContainer(s)
+	if !hasBar && !scrollable {
+		return 0, 0, 0, 0
+	}
+	rawX, rawY := el.Scroll()
+	if !hasBar && rawX == 0 && rawY == 0 {
+		return 0, 0, 0, 0
+	}
+	limitX, limitY := layout.MaxScroll(f)
+	maxSX, maxSY := int(limitX), int(limitY)
+	scrollX, scrollY := 0, 0
+	if scrollable {
+		scrollX = int(max(0, min(rawX, float32(maxSX))))
+		scrollY = int(max(0, min(rawY, float32(maxSY))))
+	}
+	return float32(scrollX), float32(scrollY), float32(maxSX), float32(maxSY)
+}
+
+func termScrollbarHitTest(
+	ro render.Object,
+	el dom.Element,
 	f *layout.Fragment,
-	origin geom.CellPoint,
-	activeClip geom.CellRect,
-	pt geom.CellPoint,
+	bounds geom.Rect,
+	activeClip geom.Rect,
+	pt geom.Point,
+	sx, sy, maxX, maxY float32,
 ) (shared.ScrollbarHit, bool) {
-	if f == nil || len(f.Text) > 0 {
+	if !f.HasScrollbarY && !f.HasScrollbarX {
 		return shared.ScrollbarHit{}, false
 	}
-
-	ro, _ := f.Node.(render.Object)
-	var s *style.Computed
-	if ro != nil && !f.IsLineBox {
-		s, _ = ro.Computed().(*style.Computed)
+	s, _ := ro.Computed().(*style.Computed)
+	if s == nil {
+		return shared.ScrollbarHit{}, false
 	}
-
-	size := geom.CellSize{Width: int(f.Size.Width), Height: int(f.Size.Height)}
-	bounds := geom.CellRect{Origin: origin, Size: size}
-	childOrigin := origin
-	childClip := activeClip
-	skipChildren := false
-
-	if s != nil {
-		hasBar := f.HasScrollbarY || f.HasScrollbarX
-		scrollable := port.IsScrollContainer(s)
-		scrollX, scrollY := 0, 0
-
-		if hasBar || scrollable {
-			el, _ := ro.LogicalNode().(dom.Element)
-			maxSX, maxSY := 0, 0
-			if el != nil {
-				rawX, rawY := el.Scroll()
-				limitX, limitY := layout.MaxScroll(f)
-				maxSX, maxSY = int(limitX), int(limitY)
-				if scrollable {
-					scrollX = int(max(0, min(rawX, float32(maxSX))))
-					scrollY = int(max(0, min(rawY, float32(maxSY))))
-				}
-			}
-
-			if el != nil && hasBar && (maxSX > 0 || maxSY > 0) && activeClip.Overlaps(bounds) {
-				bars := port.ComputeScrollbars(f, s, origin, size, scrollX, scrollY, maxSX, maxSY)
-				if bars.HasY && bars.Y.Track.Intersect(activeClip).Contains(pt) {
-					part := shared.ScrollbarPartTrack
-					thumbStart := bars.Y.Thumb.Origin.Y
-					thumbEnd := thumbStart + bars.Y.Thumb.Size.Height
-					if pt.Y >= thumbStart && pt.Y < thumbEnd {
-						part = shared.ScrollbarPartThumb
-					}
-					return shared.ScrollbarHit{
-						Element:     el,
-						Object:      ro,
-						Axis:        shared.ScrollbarAxisY,
-						Part:        part,
-						ThumbStart:  float32(thumbStart),
-						ThumbEnd:    float32(thumbEnd),
-						TrackLength: float32(bars.Y.TrackLength),
-						MaxOffset:   float32(bars.Y.MaxOffset),
-						MaxScroll:   float32(bars.Y.MaxScroll),
-						PageSize:    float32(bars.Y.PageSize),
-					}, true
-				}
-				if bars.HasX && bars.X.Track.Intersect(activeClip).Contains(pt) {
-					part := shared.ScrollbarPartTrack
-					thumbStart := bars.X.Thumb.Origin.X
-					thumbEnd := thumbStart + bars.X.Thumb.Size.Width
-					if pt.X >= thumbStart && pt.X < thumbEnd {
-						part = shared.ScrollbarPartThumb
-					}
-					return shared.ScrollbarHit{
-						Element:     el,
-						Object:      ro,
-						Axis:        shared.ScrollbarAxisX,
-						Part:        part,
-						ThumbStart:  float32(thumbStart),
-						ThumbEnd:    float32(thumbEnd),
-						TrackLength: float32(bars.X.TrackLength),
-						MaxOffset:   float32(bars.X.MaxOffset),
-						MaxScroll:   float32(bars.X.MaxScroll),
-						PageSize:    float32(bars.X.PageSize),
-					}, true
-				}
-			}
-		}
-
-		if clip, clips := port.ChildClipRect(f, origin, size, activeClip); clips {
-			childClip = clip
-			if childClip.Size.Width <= 0 || childClip.Size.Height <= 0 || !childClip.Contains(pt) {
-				skipChildren = true
-			}
-		}
-		childOrigin.X -= scrollX
-		childOrigin.Y -= scrollY
+	origin := geom.CellPoint{X: int(bounds.Origin.X), Y: int(bounds.Origin.Y)}
+	size := geom.CellSize{Width: int(bounds.Size.Width), Height: int(bounds.Size.Height)}
+	clip := geom.CellRect{
+		Origin: geom.CellPoint{X: int(activeClip.Origin.X), Y: int(activeClip.Origin.Y)},
+		Size:   geom.CellSize{Width: int(activeClip.Size.Width), Height: int(activeClip.Size.Height)},
 	}
-
-	if !skipChildren {
-		for _, child := range slices.Backward(f.Children) {
-			pos := geom.CellPoint{
-				X: childOrigin.X + int(child.Offset.X),
-				Y: childOrigin.Y + int(child.Offset.Y),
-			}
-			if hit, covered := e.hitTestScrollbarFragment(child.Fragment, pos, childClip, pt); covered {
-				return hit, true
-			}
+	cellPt := geom.CellPoint{X: int(pt.X), Y: int(pt.Y)}
+	bars := port.ComputeScrollbars(f, s, origin, size, int(sx), int(sy), int(maxX), int(maxY))
+	if bars.HasY && bars.Y.Track.Intersect(clip).Contains(cellPt) {
+		part := shared.ScrollbarPartTrack
+		thumbStart := bars.Y.Thumb.Origin.Y
+		thumbEnd := thumbStart + bars.Y.Thumb.Size.Height
+		if cellPt.Y >= thumbStart && cellPt.Y < thumbEnd {
+			part = shared.ScrollbarPartThumb
 		}
+		return shared.ScrollbarHit{
+			Element:     el,
+			Object:      ro,
+			Axis:        shared.ScrollbarAxisY,
+			Part:        part,
+			ThumbStart:  float32(thumbStart),
+			ThumbEnd:    float32(thumbEnd),
+			TrackLength: float32(bars.Y.TrackLength),
+			MaxOffset:   float32(bars.Y.MaxOffset),
+			MaxScroll:   float32(bars.Y.MaxScroll),
+			PageSize:    float32(bars.Y.PageSize),
+		}, true
 	}
-
-	if ro != nil && ro != e.renderView && s != nil && bounds.Intersect(activeClip).Contains(pt) {
-		return shared.ScrollbarHit{}, true
+	if bars.HasX && bars.X.Track.Intersect(clip).Contains(cellPt) {
+		part := shared.ScrollbarPartTrack
+		thumbStart := bars.X.Thumb.Origin.X
+		thumbEnd := thumbStart + bars.X.Thumb.Size.Width
+		if cellPt.X >= thumbStart && cellPt.X < thumbEnd {
+			part = shared.ScrollbarPartThumb
+		}
+		return shared.ScrollbarHit{
+			Element:     el,
+			Object:      ro,
+			Axis:        shared.ScrollbarAxisX,
+			Part:        part,
+			ThumbStart:  float32(thumbStart),
+			ThumbEnd:    float32(thumbEnd),
+			TrackLength: float32(bars.X.TrackLength),
+			MaxOffset:   float32(bars.X.MaxOffset),
+			MaxScroll:   float32(bars.X.MaxScroll),
+			PageSize:    float32(bars.X.PageSize),
+		}, true
 	}
 	return shared.ScrollbarHit{}, false
 }

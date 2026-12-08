@@ -41,10 +41,13 @@ func IsScrollContainer(s *style.Computed) bool {
 // ChildClipRect computes the child clipping rectangle for frag intersected with
 // parentClip. It returns clips=false when neither overflow axis clips descendants.
 func ChildClipRect(frag *layout.Fragment, origin geom.CellPoint, size geom.CellSize, parentClip geom.CellRect) (geom.CellRect, bool) {
-	if frag == nil || frag.Node == nil || frag.Node.LayoutStyle() == nil {
+	if frag == nil || frag.Node == nil {
 		return parentClip, false
 	}
 	ls := frag.Node.LayoutStyle()
+	if ls == nil {
+		return parentClip, false
+	}
 	clipX := ls.OverflowX != layout.OverflowVisible
 	clipY := ls.OverflowY != layout.OverflowVisible
 	if !clipX && !clipY {

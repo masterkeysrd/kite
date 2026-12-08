@@ -18,8 +18,16 @@ func (e *Engine) processInput(raw backend.RawEvent) []event.Event {
 			DeltaX: float32(r.DeltaX), DeltaY: float32(r.DeltaY),
 			Button: r.Button, Up: r.Up, Move: r.Move, Mod: r.Mod,
 		}
-		if consumed, _ := e.scrollbars.HandleMouse(m, e.hitTestScrollbar, e.RenderObject); consumed {
+		if consumed, _ := e.scrollbars.HandleActiveDrag(m, e.view.HitTestScrollbar, e.RenderObject); consumed {
 			return nil
+		}
+		if m.DeltaX == 0 && m.DeltaY == 0 {
+			ptHit := e.view.HitTestPoint(m.X, m.Y)
+			if consumed, _ := e.scrollbars.HandleMouseWithHit(m, ptHit.Scrollbar, ptHit.HasScrollbar, e.view.HitTestScrollbar, e.RenderObject); consumed {
+				return nil
+			}
+			e.view.CacheHitTarget(m.X, m.Y, ptHit.Target)
+			defer e.view.ClearHitCache()
 		}
 		return e.synthesizer.Process(m)
 	case *backend.RawKeyEvent:

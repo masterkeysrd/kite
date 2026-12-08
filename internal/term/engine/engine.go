@@ -301,6 +301,8 @@ func New(b backend.Backend, opts Options) *Engine {
 		RootOffset:        e.inlineRootOffset,
 		Version:           func() uint64 { return e.frameVersion },
 		TextHitTester:     e.textHitTester,
+		ScrollOffset:      termScrollOffset,
+		ScrollbarHitTest:  termScrollbarHitTest,
 	}
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
 		Document:  e.document,
@@ -1375,7 +1377,7 @@ func (e *Engine) dispatchWheelEvent(ev *event.WheelEvent) {
 		e.dispatchPathBuf = nodeAncestorPathBuf(node, e.dispatchPathBuf)
 		e.scrollablesBuf = e.resolveScrollablesBuf(e.dispatchPathBuf, e.scrollablesBuf)
 		e.dispatcher.DispatchWheel(ev, e.dispatchPathBuf, e.scrollablesBuf)
-		e.scrollbars.RefreshHover(ev.Screen.X, ev.Screen.Y, e.hitTestScrollbar, e.RenderObject)
+		e.scrollbars.RefreshHover(ev.Screen.X, ev.Screen.Y, e.view.HitTestScrollbar, e.RenderObject)
 	}
 }
 
