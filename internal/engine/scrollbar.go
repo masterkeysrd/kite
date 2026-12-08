@@ -194,60 +194,118 @@ func (c *ScrollbarController) HandleMouse(
 	if m == nil || hitTest == nil {
 		return false, false
 	}
-
-	if c.drag != nil {
-		if !c.drag.el.IsConnected() {
-			c.drag = nil
-		} else {
-			if m.Up && m.Button == event.ButtonLeft {
-				dragEl := c.drag.el
-				c.drag = nil
-				if lookup != nil {
-					if ro := lookup(dragEl); ro != nil {
-						ro.MarkDirty(render.DirtyPaint)
-					}
-				}
-				hit, ok := hitTest(m.X, m.Y)
-				c.SetHover(hit, ok, lookup)
-				return true, true
-			}
-			if m.Move {
-				pointer := m.X
-				if c.drag.axis == ScrollbarAxisY {
-					pointer = m.Y
-				}
-				delta := pointer - c.drag.startPointer
-				scrolled := false
-				if c.drag.maxOffset > 0 && c.drag.maxScroll > 0 {
-					target := c.drag.startScroll + delta*(c.drag.maxScroll/c.drag.maxOffset)
-					if c.SnapScroll {
-						target = float32(math.Round(float64(target)))
-					}
-					target = min(max(0, target), c.drag.maxScroll)
-					sx, sy := c.drag.el.Scroll()
-					if c.drag.axis == ScrollbarAxisY {
-						if sy != target {
-							c.drag.el.ScrollTo(sx, target)
-							scrolled = true
-						}
-					} else {
-						if sx != target {
-							c.drag.el.ScrollTo(target, sy)
-							scrolled = true
-						}
-					}
-				}
-				return true, scrolled
-			}
-		}
+	if consumed, needsFrame, handled := c.handleActiveDrag(m, hitTest, lookup); handled {
+		return consumed, needsFrame
 	}
-
-	// Wheel events scroll through normal delivery; caller refreshes hover after.
 	if m.DeltaX != 0 || m.DeltaY != 0 {
 		return false, false
 	}
-
 	hit, ok := hitTest(m.X, m.Y)
+	return c.handleHit(m, hit, ok, hitTest, lookup)
+}
+
+// HandleMouseWithHit processes a mouse event using a precomputed scrollbar hit
+// from a unified RenderView.HitTestPoint walk, avoiding a second tree walk.
+// When an active thumb drag is in progress on a Move event, HandleDragMove
+// should be checked beforehand (or pass rehit for mouse-up / track-click hover
+// refresh).
+func (c *ScrollbarController) HandleMouseWithHit(
+	m *input.RawMouse,
+	hit ScrollbarHit,
+	ok bool,
+	rehit func(float32, float32) (ScrollbarHit, bool),
+	lookup func(dom.Node) render.Object,
+) (consumed bool, needsFrame bool) {
+	if m == nil {
+		return false, false
+	}
+	if consumed, needsFrame, handled := c.handleActiveDrag(m, rehit, lookup); handled {
+		return consumed, needsFrame
+	}
+	if m.DeltaX != 0 || m.DeltaY != 0 {
+		return false, false
+	}
+	return c.handleHit(m, hit, ok, rehit, lookup)
+}
+
+// HandleActiveDrag fast-paths mouse events while a thumb drag capture is
+// active so drag-move events skip hit-testing completely.
+func (c *ScrollbarController) HandleActiveDrag(
+	m *input.RawMouse,
+	rehit func(float32, float32) (ScrollbarHit, bool),
+	lookup func(dom.Node) render.Object,
+) (consumed bool, needsFrame bool) {
+	if m == nil || c.drag == nil {
+		return false, false
+	}
+	consumed, needsFrame, _ = c.handleActiveDrag(m, rehit, lookup)
+	return consumed, needsFrame
+}
+
+func (c *ScrollbarController) handleActiveDrag(
+	m *input.RawMouse,
+	rehit func(float32, float32) (ScrollbarHit, bool),
+	lookup func(dom.Node) render.Object,
+) (consumed bool, needsFrame bool, handled bool) {
+	if c.drag == nil {
+		return false, false, false
+	}
+	if !c.drag.el.IsConnected() {
+		c.drag = nil
+		return false, false, false
+	}
+	if m.Up && m.Button == event.ButtonLeft {
+		dragEl := c.drag.el
+		c.drag = nil
+		if lookup != nil {
+			if ro := lookup(dragEl); ro != nil {
+				ro.MarkDirty(render.DirtyPaint)
+			}
+		}
+		if rehit != nil {
+			hit, ok := rehit(m.X, m.Y)
+			c.SetHover(hit, ok, lookup)
+		}
+		return true, true, true
+	}
+	if m.Move {
+		pointer := m.X
+		if c.drag.axis == ScrollbarAxisY {
+			pointer = m.Y
+		}
+		delta := pointer - c.drag.startPointer
+		scrolled := false
+		if c.drag.maxOffset > 0 && c.drag.maxScroll > 0 {
+			target := c.drag.startScroll + delta*(c.drag.maxScroll/c.drag.maxOffset)
+			if c.SnapScroll {
+				target = float32(math.Round(float64(target)))
+			}
+			target = min(max(0, target), c.drag.maxScroll)
+			sx, sy := c.drag.el.Scroll()
+			if c.drag.axis == ScrollbarAxisY {
+				if sy != target {
+					c.drag.el.ScrollTo(sx, target)
+					scrolled = true
+				}
+			} else {
+				if sx != target {
+					c.drag.el.ScrollTo(target, sy)
+					scrolled = true
+				}
+			}
+		}
+		return true, scrolled, true
+	}
+	return false, false, false
+}
+
+func (c *ScrollbarController) handleHit(
+	m *input.RawMouse,
+	hit ScrollbarHit,
+	ok bool,
+	rehit func(float32, float32) (ScrollbarHit, bool),
+	lookup func(dom.Node) render.Object,
+) (consumed bool, needsFrame bool) {
 	hoverChanged := c.SetHover(hit, ok, lookup)
 
 	if !m.Up && !m.Move && m.Button == event.ButtonLeft && ok {
@@ -308,8 +366,10 @@ func (c *ScrollbarController) HandleMouse(
 			if hit.Object != nil {
 				hit.Object.MarkDirty(render.DirtyPaint)
 			}
-			afterHit, afterOK := hitTest(m.X, m.Y)
-			c.SetHover(afterHit, afterOK, lookup)
+			if rehit != nil {
+				afterHit, afterOK := rehit(m.X, m.Y)
+				c.SetHover(afterHit, afterOK, lookup)
+			}
 			return true, true
 		}
 	}

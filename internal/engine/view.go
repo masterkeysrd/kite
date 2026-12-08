@@ -22,6 +22,13 @@ type LayoutView interface {
 
 var _ LayoutView = (*RenderView)(nil)
 
+// PointHit is the unified result of a single reverse-paint-order hit-test walk.
+type PointHit struct {
+	Target       event.EventTarget
+	Scrollbar    ScrollbarHit
+	HasScrollbar bool
+}
+
 // RenderView projects a layout tree into logical coordinates for DOM queries and input.
 type RenderView struct {
 	// QuantumScale is the positive number of layout quanta per logical unit.
@@ -33,6 +40,42 @@ type RenderView struct {
 	TextHitTester     layout.TextHitTester
 	RootOffset        func() layout.Point
 	Version           func() uint64
+
+	// TransformOffset optionally resolves a node's paint-time translation in
+	// logical units (e.g. GFX CSS transform: translate).
+	TransformOffset func(ro render.Object, size geom.Size) geom.Point
+
+	// HasAnyTransform optionally reports whether any node in the current tree
+	// may have a non-zero paint-time transform. When it returns false,
+	// HitTestPoint takes the fast integer-pruned path without per-node hooks.
+	HasAnyTransform func() bool
+
+	// CanPruneSubtree optionally reports whether a node and its descendants
+	// have no paint-time transforms and may be pruned outside its border-box.
+	// When nil, pruning is always allowed when HasAnyTransform is false.
+	CanPruneSubtree func(ro render.Object) bool
+
+	// ScrollOffset optionally resolves a node's clamped scroll offset and max
+	// scroll extents in logical units. When nil, RenderView computes it from
+	// layout.Style.Overflow* and layout.MaxScroll.
+	ScrollOffset func(ro render.Object, el dom.Element, f *layout.Fragment) (sx, sy, maxX, maxY float32)
+
+	// ScrollbarHitTest optionally checks whether pt (in logical viewport
+	// coordinates, clipped to activeClip) hits a visible scrollbar on f.
+	ScrollbarHitTest func(
+		ro render.Object,
+		el dom.Element,
+		f *layout.Fragment,
+		bounds geom.Rect,
+		activeClip geom.Rect,
+		pt geom.Point,
+		sx, sy, maxX, maxY float32,
+	) (ScrollbarHit, bool)
+
+	cachedHitValid  bool
+	cachedHitX      float32
+	cachedHitY      float32
+	cachedHitTarget event.EventTarget
 }
 
 func (view *RenderView) GetBoundingClientRect(n dom.Node) (geom.Rect, bool) {
@@ -394,78 +437,276 @@ func (view *RenderView) GetContentRect(n dom.Node) (geom.Rect, bool) {
 	return view.logicalRect(rect), true
 }
 
+// CacheHitTarget caches the DOM EventTarget resolved by a prior HitTestPoint
+// call so a subsequent HitTest(x, y) from the event synthesizer reuses it
+// without walking the fragment tree a second time.
+func (view *RenderView) CacheHitTarget(x, y float32, target event.EventTarget) {
+	view.cachedHitValid = true
+	view.cachedHitX = x
+	view.cachedHitY = y
+	view.cachedHitTarget = target
+}
+
+// ClearHitCache invalidates any cached hit target stored by CacheHitTarget.
+func (view *RenderView) ClearHitCache() {
+	view.cachedHitValid = false
+	view.cachedHitTarget = nil
+}
+
 // HitTest walks the render tree at point (x, y) and returns the topmost
 // event target at that position. It tests overlays (topmost-first) before
 // falling through to the main tree. Returns nil when no target is hit.
 func (view *RenderView) HitTest(x, y float32) event.EventTarget {
+	if view.cachedHitValid && view.cachedHitX == x && view.cachedHitY == y {
+		return view.cachedHitTarget
+	}
+	return view.HitTestPoint(x, y).Target
+}
+
+// HitTestScrollbar resolves only the scrollbar portion of HitTestPoint at (x, y).
+func (view *RenderView) HitTestScrollbar(x, y float32) (ScrollbarHit, bool) {
+	hit := view.HitTestPoint(x, y)
+	return hit.Scrollbar, hit.HasScrollbar
+}
+
+type hitContext struct {
+	ptU           layout.Point
+	pt            geom.Point
+	scale         float32
+	invScale      float32
+	hasTransforms bool
+}
+
+// HitTestPoint performs a single reverse-paint-order walk over overlays and
+// the main fragment tree, returning both the topmost DOM EventTarget and any
+// visible scrollbar hit at (x, y) in logical viewport coordinates.
+func (view *RenderView) HitTestPoint(x, y float32) PointHit {
 	view.EnsureFreshLayout()
-	p := layout.Pt(view.unit(x), view.unit(y))
+	if view.Tree == nil {
+		return PointHit{}
+	}
+
+	scale := view.QuantumScale
+	if scale <= 0 {
+		scale = 1
+	}
+	hctx := hitContext{
+		ptU:           layout.Pt(layout.Unit(x*scale), layout.Unit(y*scale)),
+		pt:            geom.Point{X: x, Y: y},
+		scale:         scale,
+		invScale:      1 / scale,
+		hasTransforms: view.TransformOffset != nil && (view.HasAnyTransform == nil || view.HasAnyTransform()),
+	}
+
+	vpSize := view.Tree.ViewportSize()
+	vpW, vpH := layout.Unit(vpSize.Width), layout.Unit(vpSize.Height)
+	if vpW <= 0 || vpH <= 0 {
+		if root := view.Tree.Fragment(); root != nil {
+			vpW, vpH = root.Size.Width, root.Size.Height
+		}
+	}
+
+	var activeClip layout.Rect
+	if vpW > 0 && vpH > 0 {
+		if hctx.ptU.X < 0 || hctx.ptU.Y < 0 || hctx.ptU.X >= vpW || hctx.ptU.Y >= vpH {
+			return PointHit{}
+		}
+		activeClip = layout.Rect{Size: layout.Size{Width: vpW, Height: vpH}}
+	} else {
+		const inf = layout.InfiniteBlockSize
+		activeClip = layout.Rect{
+			Origin: layout.Point{X: -inf, Y: -inf},
+			Size:   layout.Size{Width: 2 * inf, Height: 2 * inf},
+		}
+	}
 
 	// Walk overlays from the end (topmost) to start.
 	overlays := view.Tree.Overlays()
 	for _, ov := range slices.Backward(overlays) {
+		if hit, covered := view.hitTestPointFragment(ov.Fragment(), ov.Offset(), activeClip, &hctx); covered {
+			return hit
+		}
+	}
 
-		offset := ov.Offset()
-		localP := layout.Point{
-			X: p.X - offset.X,
-			Y: p.Y - offset.Y,
-		}
-		if hit := view.hitTestFragment(ov.Fragment(), localP); hit != nil {
-			return hit.EventTarget()
-		}
-	}
 	// Fall through to the main tree.
-	offset := view.RootOffset()
-	localP := layout.Point{
-		X: p.X - offset.X,
-		Y: p.Y - offset.Y,
+	var rootOff layout.Point
+	if view.RootOffset != nil {
+		rootOff = view.RootOffset()
 	}
-	if hit := view.hitTestFragment(view.Tree.Fragment(), localP); hit != nil {
-		return hit.EventTarget()
-	}
-	return nil
+	hit, _ := view.hitTestPointFragment(view.Tree.Fragment(), rootOff, activeClip, &hctx)
+	return hit
 }
 
-// hitTestFragment walks the immutable layout Fragment tree and returns the deepest
-// render.Object whose computed bounds contain p. p is in the local coordinate space
-// of the given fragment.
-func (view *RenderView) hitTestFragment(frag *layout.Fragment, p layout.Point) render.Object {
+func (view *RenderView) hitTestPointFragment(
+	frag *layout.Fragment,
+	origin layout.Point,
+	activeClip layout.Rect,
+	hctx *hitContext,
+) (PointHit, bool) {
 	if frag == nil {
-		return nil
-	}
-	// Optimized point-in-rect check for (0,0,width,height)
-	if p.X < 0 || p.Y < 0 || p.X >= frag.Size.Width || p.Y >= frag.Size.Height {
-		return nil
+		return PointHit{}, false
 	}
 
-	// ── Account for Scroll Translation ───────────────────────────────────────
-	var scrollX, scrollY layout.Unit
-	if frag.Node != nil {
-		if el, ok := frag.Node.LogicalNode().(dom.Element); ok {
-			s := frag.Node.LayoutStyle()
-			if s.OverflowX.IsScrollable() || s.OverflowY.IsScrollable() {
-				rawX, rawY := el.Scroll()
-				maxSX, maxSY := layout.MaxScroll(frag)
-				scrollX = layout.Unit(max(0, min(rawX*view.QuantumScale, float32(maxSX))))
-				scrollY = layout.Unit(max(0, min(rawY*view.QuantumScale, float32(maxSY))))
+	ptU := hctx.ptU
+	ro, _ := frag.Node.(render.Object)
+	childOrigin := origin
+
+	if hctx.hasTransforms && ro != nil && !frag.IsLineBox {
+		size := geom.Size{
+			Width:  float32(frag.Size.Width) * hctx.invScale,
+			Height: float32(frag.Size.Height) * hctx.invScale,
+		}
+		if tr := view.TransformOffset(ro, size); tr.X != 0 || tr.Y != 0 {
+			tx := layout.Unit(math.Round(float64(tr.X * hctx.scale)))
+			ty := layout.Unit(math.Round(float64(tr.Y * hctx.scale)))
+			origin.X += tx
+			origin.Y += ty
+			childOrigin.X += tx
+			childOrigin.Y += ty
+		}
+	}
+
+	inBounds := ptU.X >= origin.X && ptU.Y >= origin.Y &&
+		ptU.X < origin.X+frag.Size.Width && ptU.Y < origin.Y+frag.Size.Height
+
+	// Leaf fragments (including text runs) have no children or scrollable overflow.
+	// Invariant: activeClip always contains ptU.
+	if len(frag.Children) == 0 {
+		if inBounds && ro != nil && !frag.IsLineBox {
+			return PointHit{Target: ro.EventTarget()}, true
+		}
+		return PointHit{}, false
+	}
+
+	var ls *layout.Style
+	if ro != nil && !frag.IsLineBox {
+		ls = ro.LayoutStyle()
+	}
+	clipX := ls != nil && ls.OverflowX != layout.OverflowVisible
+	clipY := ls != nil && ls.OverflowY != layout.OverflowVisible
+	clips := clipX || clipY
+	hasBar := frag.HasScrollbarX || frag.HasScrollbarY
+
+	if !clips && !hasBar {
+		if !inBounds && (!hctx.hasTransforms || (view.CanPruneSubtree != nil && view.CanPruneSubtree(ro))) {
+			return PointHit{}, false
+		}
+	} else if clipX && clipY && !inBounds {
+		return PointHit{}, false
+	}
+
+	childClip := activeClip
+	skipChildren := false
+
+	if clips || hasBar {
+		var el dom.Element
+		if ro != nil {
+			el, _ = ro.LogicalNode().(dom.Element)
+		}
+		var sx, sy, maxX, maxY float32
+		if view.ScrollOffset != nil {
+			sx, sy, maxX, maxY = view.ScrollOffset(ro, el, frag)
+		} else if el != nil && ls != nil && (ls.OverflowX.IsScrollable() || ls.OverflowY.IsScrollable() || hasBar) {
+			rawX, rawY := el.Scroll()
+			if rawX != 0 || rawY != 0 || (hasBar && view.ScrollbarHitTest != nil) {
+				mx, my := layout.MaxScroll(frag)
+				maxX, maxY = float32(mx)*hctx.invScale, float32(my)*hctx.invScale
+				if ls.OverflowX.IsScrollable() || ls.OverflowY.IsScrollable() {
+					sx = min(max(0, rawX), maxX)
+					sy = min(max(0, rawY), maxY)
+				}
+			}
+		}
+
+		if view.ScrollbarHitTest != nil && el != nil && (maxX > 0 || maxY > 0) {
+			boundsU := layout.Rect{Origin: origin, Size: frag.Size}
+			if activeClip.Overlaps(boundsU) {
+				boundsF := geom.Rect{
+					Origin: geom.Point{X: float32(origin.X) * hctx.invScale, Y: float32(origin.Y) * hctx.invScale},
+					Size:   geom.Size{Width: float32(frag.Size.Width) * hctx.invScale, Height: float32(frag.Size.Height) * hctx.invScale},
+				}
+				clipF := geom.Rect{
+					Origin: geom.Point{X: float32(activeClip.Origin.X) * hctx.invScale, Y: float32(activeClip.Origin.Y) * hctx.invScale},
+					Size:   geom.Size{Width: float32(activeClip.Size.Width) * hctx.invScale, Height: float32(activeClip.Size.Height) * hctx.invScale},
+				}
+				if sbHit, ok := view.ScrollbarHitTest(ro, el, frag, boundsF, clipF, hctx.pt, sx, sy, maxX, maxY); ok {
+					return PointHit{Target: ro.EventTarget(), Scrollbar: sbHit, HasScrollbar: true}, true
+				}
+			}
+		}
+
+		if clips {
+			bw := ls.BorderWidth
+			pad := ls.Padding
+			sbSize := frag.ScrollbarSize()
+			insetL := bw.Left + pad.Left
+			insetT := bw.Top + pad.Top
+			insetR := bw.Right + pad.Right + sbSize.Width
+			insetB := bw.Bottom + pad.Bottom + sbSize.Height
+
+			var clip layout.Rect
+			if clipX {
+				clip.Origin.X = origin.X + insetL
+				clip.Size.Width = max(0, frag.Size.Width-insetL-insetR)
+			} else {
+				clip.Origin.X = activeClip.Origin.X
+				clip.Size.Width = activeClip.Size.Width
+			}
+			if clipY {
+				clip.Origin.Y = origin.Y + insetT
+				clip.Size.Height = max(0, frag.Size.Height-insetT-insetB)
+			} else {
+				clip.Origin.Y = activeClip.Origin.Y
+				clip.Size.Height = activeClip.Size.Height
+			}
+			childClip = activeClip.Intersect(clip)
+			if childClip.Size.Width <= 0 || childClip.Size.Height <= 0 || !childClip.Contains(ptU) {
+				skipChildren = true
+			}
+		}
+		if sx != 0 {
+			childOrigin.X -= layout.Unit(math.Round(float64(sx * hctx.scale)))
+		}
+		if sy != 0 {
+			childOrigin.Y -= layout.Unit(math.Round(float64(sy * hctx.scale)))
+		}
+	}
+
+	if !skipChildren {
+		for _, link := range slices.Backward(frag.Children) {
+			cf := link.Fragment
+			if cf == nil {
+				continue
+			}
+			cx := childOrigin.X + link.Offset.X
+			cy := childOrigin.Y + link.Offset.Y
+			if !hctx.hasTransforms {
+				if ptU.X < cx || ptU.Y < cy || ptU.X >= cx+cf.Size.Width || ptU.Y >= cy+cf.Size.Height {
+					continue
+				}
+				if len(cf.Children) == 0 {
+					if !cf.IsLineBox {
+						if cro, ok := cf.Node.(render.Object); ok {
+							return PointHit{Target: cro.EventTarget()}, true
+						}
+					}
+					continue
+				}
+			} else if view.CanPruneSubtree != nil {
+				if cro, ok := cf.Node.(render.Object); ok && view.CanPruneSubtree(cro) {
+					if ptU.X < cx || ptU.Y < cy || ptU.X >= cx+cf.Size.Width || ptU.Y >= cy+cf.Size.Height {
+						continue
+					}
+				}
+			}
+			if hit, covered := view.hitTestPointFragment(cf, layout.Pt(cx, cy), childClip, hctx); covered {
+				return hit, true
 			}
 		}
 	}
 
-	// Walk children in reverse paint order (last child is topmost).
-	for _, link := range slices.Backward(frag.Children) {
-
-		// Translate point into child's coordinate space, accounting for scroll.
-		childPoint := layout.Point{
-			X: p.X - link.Offset.X + scrollX,
-			Y: p.Y - link.Offset.Y + scrollY,
-		}
-		if hit := view.hitTestFragment(link.Fragment, childPoint); hit != nil {
-			return hit
-		}
+	if inBounds && ro != nil && !frag.IsLineBox {
+		return PointHit{Target: ro.EventTarget()}, true
 	}
-	if ro, ok := frag.Node.(render.Object); ok {
-		return ro
-	}
-	return nil
+	return PointHit{}, false
 }

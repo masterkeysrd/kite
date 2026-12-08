@@ -214,8 +214,8 @@ func BenchmarkScrollbarController_DragMove(b *testing.B) {
 	move := &input.RawMouse{X: 95, Y: 25, Move: true}
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for i := 0; b.Loop(); i++ {
 		move.Y = float32(10 + (i % 60))
 		ctrl.HandleMouse(move, hitTest, lookup)
 	}

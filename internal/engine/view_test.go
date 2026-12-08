@@ -170,3 +170,31 @@ func BenchmarkHitTest_FullScreenTree(b *testing.B) {
 		i++
 	}
 }
+
+func TestRenderView_HitTargetCache(t *testing.T) {
+	doc := internaldom.NewDocument()
+	a := doc.CreateElement("a", nil)
+	b := doc.CreateElement("b", nil)
+	boxA := render.NewBox(a, a)
+	boxB := render.NewBox(b, b)
+
+	view := hitTestView(
+		layout.FragmentLink{Offset: layout.Pt(0, 0), Fragment: &layout.Fragment{Node: boxA, Size: layout.Size{Width: 10, Height: 10}}},
+		layout.FragmentLink{Offset: layout.Pt(10, 0), Fragment: &layout.Fragment{Node: boxB, Size: layout.Size{Width: 10, Height: 10}}},
+	)
+
+	// Cache target b at (2, 2); matching HitTest(2, 2) must return cached target without walking.
+	view.CacheHitTarget(2, 2, b)
+	if got := view.HitTest(2, 2); got != b {
+		t.Fatalf("cached HitTest(2,2) = %v, want %v", got, b)
+	}
+	// Different coordinate bypasses cache and resolves real target a.
+	if got := view.HitTest(3, 2); got != a {
+		t.Fatalf("uncached HitTest(3,2) = %v, want %v", got, a)
+	}
+	// After ClearHitCache, (2, 2) resolves real target a.
+	view.ClearHitCache()
+	if got := view.HitTest(2, 2); got != a {
+		t.Fatalf("cleared HitTest(2,2) = %v, want %v", got, a)
+	}
+}

@@ -48,7 +48,7 @@ func newBenchPipeline(rows, cols int) (*LayoutPipeline[benchComputed, benchCompu
 
 	view := render.NewRenderView()
 	view.SetViewportSize(geom.Size{Width: 120, Height: 40})
-	resolver := styler.NewResolver[benchComputed, benchComputed](styler.Spec[benchComputed, benchComputed]{
+	resolver := styler.NewResolver(styler.Spec[benchComputed, benchComputed]{
 		Defaults: benchComputed{display: layout.DisplayBlock, height: 1},
 		Root:     benchComputed{display: layout.DisplayBlock, height: 1},
 		Inherit:  func(parent *benchComputed) benchComputed { return *parent },
