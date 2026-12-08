@@ -50,6 +50,7 @@ var (
 	selNewTextureWithDescriptor                                      = objc.RegisterName("newTextureWithDescriptor:")
 	selNextDrawable                                                  = objc.RegisterName("nextDrawable")
 	selObjectAtIndexedSubscript                                      = objc.RegisterName("objectAtIndexedSubscript:")
+	selPresent                                                       = objc.RegisterName("present")
 	selPresentDrawable                                               = objc.RegisterName("presentDrawable:")
 	selRenderCommandEncoderWithDescriptor                            = objc.RegisterName("renderCommandEncoderWithDescriptor:")
 	selRenderPassDescriptor                                          = objc.RegisterName("renderPassDescriptor")
@@ -58,7 +59,9 @@ var (
 	selSetBounds                                                     = objc.RegisterName("setBounds:")
 	selSetClearColor                                                 = objc.RegisterName("setClearColor:")
 	selSetColorspace                                                 = objc.RegisterName("setColorspace:")
+	selSetContentsGravity                                            = objc.RegisterName("setContentsGravity:")
 	selSetContentsScale                                              = objc.RegisterName("setContentsScale:")
+	selSetCornerRadius                                               = objc.RegisterName("setCornerRadius:")
 	selSetDestinationAlphaBlendFactor                                = objc.RegisterName("setDestinationAlphaBlendFactor:")
 	selSetDestinationRGBBlendFactor                                  = objc.RegisterName("setDestinationRGBBlendFactor:")
 	selSetDevice                                                     = objc.RegisterName("setDevice:")
@@ -71,8 +74,10 @@ var (
 	selSetFramebufferOnly                                            = objc.RegisterName("setFramebufferOnly:")
 	selSetLoadAction                                                 = objc.RegisterName("setLoadAction:")
 	selSetMagFilter                                                  = objc.RegisterName("setMagFilter:")
+	selSetMasksToBounds                                              = objc.RegisterName("setMasksToBounds:")
 	selSetMinFilter                                                  = objc.RegisterName("setMinFilter:")
 	selSetPixelFormat                                                = objc.RegisterName("setPixelFormat:")
+	selSetPresentsWithTransaction                                    = objc.RegisterName("setPresentsWithTransaction:")
 	selSetRenderPipelineState                                        = objc.RegisterName("setRenderPipelineState:")
 	selSetSourceAlphaBlendFactor                                     = objc.RegisterName("setSourceAlphaBlendFactor:")
 	selSetSourceRGBBlendFactor                                       = objc.RegisterName("setSourceRGBBlendFactor:")
@@ -86,6 +91,7 @@ var (
 	selTexture                                                       = objc.RegisterName("texture")
 	selTexture2DDescriptorWithPixelFormatWidthHeightMipmapped        = objc.RegisterName("texture2DDescriptorWithPixelFormat:width:height:mipmapped:")
 	selWaitUntilCompleted                                            = objc.RegisterName("waitUntilCompleted")
+	selWaitUntilScheduled                                            = objc.RegisterName("waitUntilScheduled")
 	selWidth                                                         = objc.RegisterName("width")
 )
 
@@ -221,6 +227,10 @@ func (c CommandBuffer) PresentDrawable(drawable Drawable) {
 
 func (c CommandBuffer) Commit() {
 	foundation.Send0(c.id, selCommit)
+}
+
+func (c CommandBuffer) WaitUntilScheduled() {
+	foundation.Send0(c.id, selWaitUntilScheduled)
 }
 
 func (c CommandBuffer) WaitUntilCompleted() {
@@ -471,6 +481,18 @@ func (l Layer) SetDrawableSize(size foundation.Size) {
 	msgLayerSetDrawableSize(l.id, selSetDrawableSize, size)
 }
 
+func (l Layer) SetPresentsWithTransaction(enabled bool) {
+	foundation.Send1(l.id, selSetPresentsWithTransaction, foundation.BoolArg(enabled))
+}
+
+func (l Layer) SetCornerRadius(radius float64) {
+	msgLayerSetContentsScale(l.id, selSetCornerRadius, radius)
+}
+
+func (l Layer) SetMasksToBounds(enabled bool) {
+	foundation.Send1(l.id, selSetMasksToBounds, foundation.BoolArg(enabled))
+}
+
 func (l Layer) NextDrawable() Drawable {
 	return Drawable{foundation.Send0(l.id, selNextDrawable)}
 }
@@ -489,4 +511,8 @@ func (d Drawable) ID() objc.ID {
 
 func (d Drawable) Texture() Texture {
 	return Texture{foundation.Send0(d.id, selTexture)}
+}
+
+func (d Drawable) Present() {
+	foundation.Send0(d.id, selPresent)
 }

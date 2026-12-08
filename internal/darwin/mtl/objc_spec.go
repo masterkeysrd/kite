@@ -33,6 +33,7 @@ const (
 	selReplaceRegionMipmapLevelWithBytesBytesPerRow           = "replaceRegion:mipmapLevel:withBytes:bytesPerRow:"
 	selSetBlendingEnabled                                     = "setBlendingEnabled:"
 	selSetColorspace                                          = "setColorspace:"
+	selSetContentsGravity                                     = "setContentsGravity:"
 	selSetDestinationAlphaBlendFactor                         = "setDestinationAlphaBlendFactor:"
 	selSetDestinationRGBBlendFactor                           = "setDestinationRGBBlendFactor:"
 	selSetMagFilter                                           = "setMagFilter:"
@@ -94,6 +95,8 @@ type CommandBuffer interface {
 	PresentDrawable(drawable Drawable)
 	//genobjc:sel commit
 	Commit()
+	//genobjc:sel waitUntilScheduled
+	WaitUntilScheduled()
 	//genobjc:sel waitUntilCompleted
 	WaitUntilCompleted()
 }
@@ -197,6 +200,12 @@ type Layer interface {
 	SetContentsScale(scale float64)
 	//genobjc:sel setDrawableSize:
 	SetDrawableSize(size foundation.Size)
+	//genobjc:sel setPresentsWithTransaction:
+	SetPresentsWithTransaction(enabled bool)
+	//genobjc:sel setCornerRadius:
+	SetCornerRadius(radius float64)
+	//genobjc:sel setMasksToBounds:
+	SetMasksToBounds(enabled bool)
 	//genobjc:sel nextDrawable
 	NextDrawable() Drawable
 }
@@ -205,4 +214,6 @@ type Layer interface {
 type Drawable interface {
 	//genobjc:sel texture
 	Texture() Texture
+	//genobjc:sel present
+	Present()
 }

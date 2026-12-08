@@ -40,6 +40,7 @@ type Driver struct {
 	batcher     Batcher
 	width       int
 	height      int
+	resized     bool
 	storageMode mtl.StorageMode
 }
 
@@ -145,6 +146,9 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	}
 	defer foundation.LockThreadWithPool()()
 	if !d.layer.IsNil() {
+		if d.width != 0 && (d.width != widthPx || d.height != heightPx) {
+			d.resized = true
+		}
 		d.layer.SetContentsScale(float64(scaleFactor))
 		d.layer.SetDrawableSize(foundation.Size{Width: float64(widthPx), Height: float64(heightPx)})
 	} else if d.width != widthPx || d.height != heightPx {
@@ -266,7 +270,14 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	}
 	target := d.target
 	var drawable mtl.Drawable
+	syncTransaction := false
 	if !d.layer.IsNil() {
+		if d.resized {
+			d.resized = false
+			syncTransaction = true
+			d.layer.SetPresentsWithTransaction(true)
+			defer d.layer.SetPresentsWithTransaction(false)
+		}
 		drawable = d.layer.NextDrawable()
 		target = drawable.Texture()
 	}
@@ -307,15 +318,19 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		encoder.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
 	}
 	encoder.EndEncoding()
-	if !drawable.IsNil() {
+	if !drawable.IsNil() && !syncTransaction {
 		cmd.PresentDrawable(drawable)
-	} else if d.storageMode == mtl.StorageModeManaged {
+	} else if drawable.IsNil() && d.storageMode == mtl.StorageModeManaged {
 		blit := cmd.BlitCommandEncoder()
 		blit.SynchronizeResource(target)
 		blit.EndEncoding()
 	}
 	d.inFlight[slot] = cmd.Retain()
 	cmd.Commit()
+	if !drawable.IsNil() && syncTransaction {
+		cmd.WaitUntilScheduled()
+		drawable.Present()
+	}
 	d.frameSlot = (slot + 1) % frameRingSize
 	if drawable.IsNil() {
 		return d.finishSlot(slot)

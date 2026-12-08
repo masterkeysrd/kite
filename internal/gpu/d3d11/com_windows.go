@@ -327,6 +327,13 @@ func (sc *idxgiSwapChain1) resizeBuffers(bufferCount, width, height, format, fla
 	return hrError("IDXGISwapChain::ResizeBuffers", hresult(uint32(r1)))
 }
 
+func (sc *idxgiSwapChain1) setBackgroundColor(rgba *[4]float32) error {
+	r1, _, _ := syscall.SyscallN(sc.vtbl.SetBackgroundColor,
+		uintptr(unsafe.Pointer(sc)),
+		uintptr(unsafe.Pointer(rgba)))
+	return hrError("IDXGISwapChain1::SetBackgroundColor", hresult(uint32(r1)))
+}
+
 func (d *id3d11Device) queryDXGIDevice() (*idxgiDevice, error) {
 	var dxgiDev *idxgiDevice
 	r1, _, _ := syscall.SyscallN(d.vtbl.QueryInterface,

@@ -16,3 +16,11 @@ func NewLayer() Layer {
 func (l Layer) SetSRGBColorSpace() {
 	foundation.Send1(l.id, selSetColorspace, *srgbColorSpace)
 }
+
+func (l Layer) SetContentsGravityTopLeft() {
+	if l.id == 0 {
+		return
+	}
+	gravity := foundation.NewString("topLeft")
+	foundation.Send1(l.id, selSetContentsGravity, uintptr(gravity.ID()))
+}

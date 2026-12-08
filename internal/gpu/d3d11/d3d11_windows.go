@@ -79,6 +79,8 @@ type Driver struct {
 	frameInstanceSRV [1]*id3d11ShaderResourceView
 	frameTexSRVs     [2]*id3d11ShaderResourceView
 	clearRGBA        [4]float32
+	lastBGColor      [4]float32
+	bgColorSet       bool
 	viewport         d3d11Viewport
 	scissor          d3d11Rect
 	mapped           d3d11MappedSubresource
@@ -357,6 +359,7 @@ func (d *Driver) createSwapChain(widthPx, heightPx int) error {
 	}
 	d.swapChain = sc
 	d.rtv = rtv
+	d.bgColorSet = false
 	return nil
 }
 
@@ -593,6 +596,11 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 
 	clear := scene.ClearColor().Premultiplied()
 	d.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
+	if d.swapChain != nil && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
+		_ = d.swapChain.setBackgroundColor(&d.clearRGBA)
+		d.lastBGColor = d.clearRGBA
+		d.bgColorSet = true
+	}
 	d.ctx.clearRenderTargetView(d.rtv, &d.clearRGBA)
 
 	d.viewport = d3d11Viewport{
