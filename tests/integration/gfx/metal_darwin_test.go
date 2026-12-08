@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -115,5 +116,77 @@ func TestMetalGfxCard(t *testing.T) {
 	eng.SendMouse(x, y, event.ButtonLeft, true, false)
 	if n := countPixels(readFrame(), color.RGBA{170, 50, 20, 255}); n < 100 {
 		t.Fatalf("clicked button: %d updated fill pixels", n)
+	}
+}
+
+func absDiffU8(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
+
+func TestMetalGfxBackdropAndBlend(t *testing.T) {
+	driver, err := metal.NewOffscreenDriver(240, 120, 1)
+	if errors.Is(err, metal.ErrNoMetalDevice) {
+		t.Skipf("GPU unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := gfx.New(gfx.Custom(driver, 240, 120), gfx.WithScaleFactor(1))
+	t.Cleanup(eng.Close)
+
+	bg := color.NRGBA{R: 60, G: 120, B: 200, A: 255}
+	blendFG := color.NRGBA{R: 220, G: 80, B: 100, A: 255}
+	bf := style.BackdropInvert(1).Brightness(0.8)
+
+	app := kitex.FC("BackdropAndBlend", func(kitex.NoProps) kitex.Node {
+		return gfx.View(gfx.ViewProps{
+			Style: style.S().
+				Width(style.Px(240)).
+				Height(style.Px(120)).
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexRow).
+				Gap(20).
+				Padding(20).
+				Background(style.RGBA(bg.R, bg.G, bg.B, bg.A)),
+		},
+			gfx.View(gfx.ViewProps{
+				Style: style.S().
+					Width(style.Px(80)).
+					Height(style.Px(80)).
+					BackdropFilter(bf),
+			}),
+			gfx.View(gfx.ViewProps{
+				Style: style.S().
+					Width(style.Px(80)).
+					Height(style.Px(80)).
+					Background(style.RGBA(blendFG.R, blendFG.G, blendFG.B, blendFG.A)).
+					MixBlendMode(style.BlendMultiply),
+			}),
+		)
+	})
+
+	gfx.CreateRoot(eng).Render(app())
+	eng.Flush()
+	if err := eng.Err(); err != nil {
+		t.Fatal(err)
+	}
+	pixels := image.NewNRGBA(image.Rect(0, 0, 240, 120))
+	if err := driver.ReadRGBA(pixels.Pix); err != nil {
+		t.Fatal(err)
+	}
+
+	gotBF := pixels.NRGBAAt(60, 60)
+	wantBF := bf.Matrix().ApplyNRGBA(bg)
+	if absDiffU8(gotBF.R, wantBF.R) > 2 || absDiffU8(gotBF.G, wantBF.G) > 2 || absDiffU8(gotBF.B, wantBF.B) > 2 || absDiffU8(gotBF.A, wantBF.A) > 2 {
+		t.Errorf("backdrop pixel = %v, want %v", gotBF, wantBF)
+	}
+
+	gotBlend := pixels.NRGBAAt(160, 60)
+	wantBlend := blend.BlendNRGBA(bg, blendFG, blend.Multiply)
+	if absDiffU8(gotBlend.R, wantBlend.R) > 2 || absDiffU8(gotBlend.G, wantBlend.G) > 2 || absDiffU8(gotBlend.B, wantBlend.B) > 2 || absDiffU8(gotBlend.A, wantBlend.A) > 2 {
+		t.Errorf("blend pixel = %v, want %v", gotBlend, wantBlend)
 	}
 }

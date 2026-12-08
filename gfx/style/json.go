@@ -191,6 +191,12 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	if s.cursor.IsSet() {
 		m["Cursor"] = s.cursor.Value()
 	}
+	if s.mixBlendMode.IsSet() {
+		m["MixBlendMode"] = s.mixBlendMode.Value()
+	}
+	if s.backdropFilter.IsSet() {
+		m["BackdropFilter"] = s.backdropFilter.Value()
+	}
 	var pseudo map[string]*Style
 	addPseudo := func(sel string, opt Optional[*Style]) {
 		if v := opt.Value(); v != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/blend"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
@@ -523,6 +524,8 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 
 type boxCleanup struct {
 	hasCaret bool
+	hasClip  bool
+	hasBlend bool
 	caret    gpu.Quad
 	ro       render.Object
 	bounds   geom.Rect
@@ -539,10 +542,15 @@ func (p *Painter) finishBox(b *boxCleanup) {
 	if b.hasCaret {
 		p.drawQuad(b.caret)
 	}
-	p.Scene.PopClip()
+	if b.hasClip {
+		p.Scene.PopClip()
+	}
 
 	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
 		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY, b.alpha)
+	}
+	if b.hasBlend {
+		p.Scene.PopBlend()
 	}
 }
 
@@ -613,6 +621,22 @@ func (p *Painter) box(
 		p.HasActiveAnimation = true
 	}
 	radii := gpu.CornerRadii(c.Border.Radius)
+
+	if c.BackdropFilter != nil && !c.BackdropFilter.IsZero() &&
+		bounds.Size.Width > 0 && bounds.Size.Height > 0 &&
+		activeClip.Overlaps(bounds) {
+		p.Scene.DrawBackdropFilter(gpu.BackdropFilterCmd{
+			Bounds:      snapRect(bounds, p.Scene.ScaleFactor()),
+			CornerRadii: radii,
+			BlurRadius:  c.BackdropFilter.BlurRadius(),
+			Matrix:      c.BackdropFilter.Matrix(),
+			HasMatrix:   c.BackdropFilter.HasMatrix(),
+		})
+	}
+	hasBlend := c.MixBlendMode != style.BlendNormal
+	if hasBlend {
+		p.Scene.PushBlend(blend.Mode(c.MixBlendMode))
+	}
 
 	s := c.BoxShadow
 	if !s.Color.IsTransparent() &&
@@ -718,6 +742,10 @@ func (p *Painter) box(
 				}
 			}
 		}
+		if hasBlend {
+			p.cleanups = append(p.cleanups, boxCleanup{hasBlend: true})
+			return o, alpha, true, false
+		}
 		return o, alpha, false, false
 	}
 
@@ -770,6 +798,9 @@ func (p *Painter) box(
 				}
 			}
 		}
+		if hasBlend {
+			p.Scene.PopBlend()
+		}
 		return o, alpha, false, true
 	}
 
@@ -805,6 +836,8 @@ func (p *Painter) box(
 	p.maskText = input != nil && input.MaskedText()
 	p.cleanups = append(p.cleanups, boxCleanup{
 		hasCaret: hasCaret,
+		hasClip:  true,
+		hasBlend: hasBlend,
 		caret:    caretQuad,
 		ro:       ro,
 		bounds:   bounds,

@@ -95,6 +95,8 @@ type Style struct {
 	animation           Optional[*Animation]
 	opacity             Optional[float32]
 	cursor              Optional[CursorShape]
+	mixBlendMode        Optional[MixBlendMode]
+	backdropFilter      Optional[BackdropFilter]
 	hover               Optional[*Style]
 	focus               Optional[*Style]
 	focusVisible        Optional[*Style]
@@ -891,6 +893,30 @@ func (s Style) CursorOpt() Optional[CursorShape] {
 	return s.cursor
 }
 
+// MixBlendMode sets the CSS separable blend mode used to composite the element
+// onto its backdrop (non-inherited).
+func (s Style) MixBlendMode(v MixBlendMode) Style {
+	s.mixBlendMode = Some(v)
+	return s
+}
+
+// MixBlendModeOpt returns the optional mix-blend-mode declaration.
+func (s Style) MixBlendModeOpt() Optional[MixBlendMode] {
+	return s.mixBlendMode
+}
+
+// BackdropFilter sets the CSS backdrop filter applied behind the element before
+// its own background and borders are painted (non-inherited).
+func (s Style) BackdropFilter(v BackdropFilter) Style {
+	s.backdropFilter = Some(v)
+	return s
+}
+
+// BackdropFilterOpt returns the optional backdrop-filter declaration.
+func (s Style) BackdropFilterOpt() Optional[BackdropFilter] {
+	return s.backdropFilter
+}
+
 // Hover sets the style override for the hovered state. A nil v records an
 // explicitly absent override.
 func (s Style) Hover(v *Style) Style {
@@ -1063,6 +1089,8 @@ func (s Style) Merge(other Style) Style {
 	s.animation = s.animation.Merge(other.animation)
 	s.opacity = s.opacity.Merge(other.opacity)
 	s.cursor = s.cursor.Merge(other.cursor)
+	s.mixBlendMode = s.mixBlendMode.Merge(other.mixBlendMode)
+	s.backdropFilter = s.backdropFilter.Merge(other.backdropFilter)
 	s.hover = s.hover.Merge(other.hover)
 	s.focus = s.focus.Merge(other.focus)
 	s.focusVisible = s.focusVisible.Merge(other.focusVisible)
@@ -1217,6 +1245,15 @@ func (s Style) Apply(base Computed) Computed {
 	base.Animation = s.animation.UnwrapOr(base.Animation)
 	base.Opacity = s.opacity.UnwrapOr(base.Opacity)
 	base.Cursor = s.cursor.UnwrapOr(base.Cursor)
+	base.MixBlendMode = s.mixBlendMode.UnwrapOr(base.MixBlendMode)
+	if bf, ok := s.backdropFilter.Get(); ok {
+		if bf.IsZero() {
+			base.BackdropFilter = nil
+		} else {
+			copied := bf
+			base.BackdropFilter = &copied
+		}
+	}
 	return base
 }
 
@@ -1270,6 +1307,8 @@ func (s Style) Equal(other Style) bool {
 		s.animation == other.animation &&
 		s.opacity == other.opacity &&
 		s.cursor == other.cursor &&
+		s.mixBlendMode == other.mixBlendMode &&
+		equalOptionalBackdropFilter(s.backdropFilter, other.backdropFilter) &&
 		equalOptionalStylePtr(s.hover, other.hover) &&
 		equalOptionalStylePtr(s.focus, other.focus) &&
 		equalOptionalStylePtr(s.focusVisible, other.focusVisible) &&
@@ -1289,6 +1328,16 @@ func equalOptionalTracks(a, b Optional[[]GridTrackSize]) bool {
 		return true
 	}
 	return slices.Equal(a.value, b.value)
+}
+
+func equalOptionalBackdropFilter(a, b Optional[BackdropFilter]) bool {
+	if a.set != b.set {
+		return false
+	}
+	if !a.set {
+		return true
+	}
+	return a.value.Equal(b.value)
 }
 
 func equalOptionalStylePtr(a, b Optional[*Style]) bool {

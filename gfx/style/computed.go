@@ -16,6 +16,7 @@ type Computed struct {
 	Order               int             // Flex item sort key; smaller values come first.
 	Animation           *Animation      // Optional declarative paint-only animation evaluated when visible.
 	Scrollbar           *ScrollbarStyle // Resolved scrollbar mode and visual properties (nil means defaults).
+	BackdropFilter      *BackdropFilter // Optional backdrop filter applied behind the box (nil when unset).
 
 	Gap       Gap       // Spacing in a flex container.
 	GridGap   Gap       // Spacing between grid tracks.
@@ -64,6 +65,7 @@ type Computed struct {
 	FontStyle      FontStyle          // Requested upright or italic face.
 	Cursor         CursorShape        // Pointer shape over the element.
 	BorderCollapse BorderCollapseMode // Table border model (separate or collapse).
+	MixBlendMode   MixBlendMode       // CSS separable blend mode for compositing onto the backdrop.
 }
 
 // ScrollbarStyle returns the resolved scrollbar styling for c, falling back to
@@ -101,6 +103,19 @@ func scrollbarPaintDiff(a, b *ScrollbarStyle) bool {
 		sb = *b
 	}
 	return sa != sb
+}
+
+func backdropFilterDiff(a, b *BackdropFilter) bool {
+	if a == b {
+		return false
+	}
+	if a == nil {
+		return !b.IsZero()
+	}
+	if b == nil {
+		return !a.IsZero()
+	}
+	return !a.Equal(*b)
 }
 
 // DefaultSelectionBackground is the translucent system highlight painted
@@ -209,6 +224,8 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Opacity != other.Opacity ||
 		c.Border != other.Border ||
 		c.Cursor != other.Cursor ||
+		c.MixBlendMode != other.MixBlendMode ||
+		backdropFilterDiff(c.BackdropFilter, other.BackdropFilter) ||
 		scrollbarPaintDiff(c.Scrollbar, other.Scrollbar) ||
 		c.ScrollbarX != other.ScrollbarX ||
 		c.ScrollbarY != other.ScrollbarY

@@ -5,6 +5,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/blend"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
@@ -344,5 +345,96 @@ func BenchmarkPainter_CollapsedTable(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		painter.Paint(view, nil)
+	}
+}
+
+func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
+	doc := internaldom.NewDocument()
+	fonts := text.NewFontRegistry()
+	painter := New(fonts)
+	painter.Scene.SetViewport(geom.Size{Width: 200, Height: 200}, 1)
+
+	view := render.NewRenderView()
+	view.SetViewportSize(geom.Size{Width: 200, Height: 200})
+
+	bf := style.BackdropBlur(8).Brightness(1.1)
+	s1 := style.S().
+		Background(style.RGBA(255, 255, 255, 128)).
+		Border(style.BorderRounded(0, style.Transparent, 6)).
+		BackdropFilter(bf).
+		MixBlendMode(style.BlendMultiply).
+		Apply(style.DefaultStyle())
+
+	el1 := doc.CreateElement("panel", nil)
+	ro1 := render.NewBox(el1, el1)
+	ro1.SetComputed(&s1)
+
+	childEl := doc.CreateElement("child", nil)
+	childRO := render.NewBox(childEl, childEl)
+	childStyle := style.S().Background(style.Hex("#ff0000")).Apply(style.DefaultStyle())
+	childRO.SetComputed(&childStyle)
+
+	childFrag := &layout.Fragment{
+		Node: childRO,
+		Size: layout.Size{Width: port.PxToUnit(40), Height: port.PxToUnit(20)},
+	}
+	frag1 := &layout.Fragment{
+		Node:     ro1,
+		Size:     layout.Size{Width: port.PxToUnit(100), Height: port.PxToUnit(80)},
+		Children: []layout.FragmentLink{{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(10)), Fragment: childFrag}},
+	}
+
+	s2 := style.S().
+		OverflowX(style.OverflowClip).
+		OverflowY(style.OverflowClip).
+		Background(style.Hex("#00ff00")).
+		Border(style.BorderAll(1, style.Black)).
+		MixBlendMode(style.BlendScreen).
+		Apply(style.DefaultStyle())
+	el2 := doc.CreateElement("clipped", nil)
+	ro2 := render.NewBox(el2, el2)
+	ro2.SetComputed(&s2)
+	frag2 := &layout.Fragment{
+		Node: ro2,
+		Size: layout.Size{Width: port.PxToUnit(20), Height: port.PxToUnit(1)},
+	}
+
+	rootFrag := &layout.Fragment{
+		Node: view,
+		Size: layout.Size{Width: port.PxToUnit(200), Height: port.PxToUnit(200)},
+		Children: []layout.FragmentLink{
+			{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(20)), Fragment: frag1},
+			{Offset: layout.Pt(port.PxToUnit(120), port.PxToUnit(20)), Fragment: frag2},
+		},
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+
+	painter.Paint(view, nil)
+
+	cmds := painter.Scene.Commands()
+	wantKinds := []gpu.CommandKind{
+		gpu.CmdBackdropFilter,
+		gpu.CmdPushBlend,
+		gpu.CmdQuad,
+		gpu.CmdQuad,
+		gpu.CmdPopBlend,
+		gpu.CmdPushBlend,
+		gpu.CmdQuad,
+		gpu.CmdPopBlend,
+	}
+	if len(cmds) != len(wantKinds) {
+		t.Fatalf("commands = %+v, want %d commands", cmds, len(wantKinds))
+	}
+	for i, k := range wantKinds {
+		if cmds[i].Kind != k {
+			t.Errorf("cmd[%d].Kind = %v, want %v", i, cmds[i].Kind, k)
+		}
+	}
+	bfs := painter.Scene.BackdropFilters()
+	if len(bfs) != 1 || bfs[0].BlurRadius != 8 || !bfs[0].HasMatrix || bfs[0].Matrix != bf.Matrix() {
+		t.Fatalf("BackdropFilters = %+v", bfs)
+	}
+	if got := painter.Scene.Blends(); len(got) != 2 || got[0] != blend.Multiply || got[1] != blend.Screen {
+		t.Fatalf("Blends = %v, want [multiply screen]", got)
 	}
 }

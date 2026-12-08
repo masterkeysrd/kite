@@ -2,7 +2,7 @@ package style
 
 import "math"
 
-func blend[T any](a, b Optional[T], t float64, mix func(T, T, float64) T) Optional[T] {
+func mixOpt[T any](a, b Optional[T], t float64, mix func(T, T, float64) T) Optional[T] {
 	if a.IsSet() && b.IsSet() {
 		return Some(mix(a.Value(), b.Value(), t))
 	}
@@ -105,21 +105,21 @@ func Interpolate(from, to Style, t float64) Style {
 	if t >= 0.5 {
 		frame = to
 	}
-	frame.width = blend(from.width, to.width, t, dimension)
-	frame.height = blend(from.height, to.height, t, dimension)
-	frame.minWidth = blend(from.minWidth, to.minWidth, t, dimension)
-	frame.maxWidth = blend(from.maxWidth, to.maxWidth, t, dimension)
-	frame.minHeight = blend(from.minHeight, to.minHeight, t, dimension)
-	frame.maxHeight = blend(from.maxHeight, to.maxHeight, t, dimension)
-	frame.padding = blend(from.padding, to.padding, t, edges)
-	frame.margin = blend(from.margin, to.margin, t, edges)
-	frame.color = blend(from.color, to.color, t, tint)
-	frame.background = blend(from.background, to.background, t, tint)
-	frame.border = blend(from.border, to.border, t, border)
-	frame.boxShadow = blend(from.boxShadow, to.boxShadow, t, shadow)
-	frame.outline = blend(from.outline, to.outline, t, outline)
-	frame.transform = blend(from.transform, to.transform, t, transform)
-	frame.fontSize = blend(from.fontSize, to.fontSize, t, scalar)
-	frame.opacity = blend(from.opacity, to.opacity, t, scalar)
+	frame.width = mixOpt(from.width, to.width, t, dimension)
+	frame.height = mixOpt(from.height, to.height, t, dimension)
+	frame.minWidth = mixOpt(from.minWidth, to.minWidth, t, dimension)
+	frame.maxWidth = mixOpt(from.maxWidth, to.maxWidth, t, dimension)
+	frame.minHeight = mixOpt(from.minHeight, to.minHeight, t, dimension)
+	frame.maxHeight = mixOpt(from.maxHeight, to.maxHeight, t, dimension)
+	frame.padding = mixOpt(from.padding, to.padding, t, edges)
+	frame.margin = mixOpt(from.margin, to.margin, t, edges)
+	frame.color = mixOpt(from.color, to.color, t, tint)
+	frame.background = mixOpt(from.background, to.background, t, tint)
+	frame.border = mixOpt(from.border, to.border, t, border)
+	frame.boxShadow = mixOpt(from.boxShadow, to.boxShadow, t, shadow)
+	frame.outline = mixOpt(from.outline, to.outline, t, outline)
+	frame.transform = mixOpt(from.transform, to.transform, t, transform)
+	frame.fontSize = mixOpt(from.fontSize, to.fontSize, t, scalar)
+	frame.opacity = mixOpt(from.opacity, to.opacity, t, scalar)
 	return frame
 }

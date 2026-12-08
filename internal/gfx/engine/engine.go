@@ -200,6 +200,9 @@ func New(driver gpu.Driver, opts Options) *Engine {
 			return e.tree.HasDirty(render.DirtyPaint|render.ChildNeedsPaint) || e.painter.HasAnyTransform()
 		},
 		CanPruneSubtree: func(ro render.Object) bool {
+			if e.tree.HasDirty(render.DirtyPaint | render.ChildNeedsPaint) {
+				return false
+			}
 			return e.painter.CanPruneHitTest(ro)
 		},
 		ScrollOffset:     gfxScrollOffset,
