@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
@@ -600,6 +601,18 @@ func TestWindowStylesForOptions(t *testing.T) {
 			opts:      contract.WindowOptions{Frameless: true, SkipTaskbar: true, AlwaysOnTop: true},
 			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
+		},
+		{
+			name:      "backdrop window adds WS_EX_NOREDIRECTIONBITMAP",
+			opts:      contract.WindowOptions{Resizable: true, Backdrop: theme.BackdropWindow},
+			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExAppWindow | wsExNoRedirectionBitmap,
+		},
+		{
+			name:      "backdrop panel adds WS_CAPTION + WS_EX_NOREDIRECTIONBITMAP",
+			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, Backdrop: theme.BackdropPanel},
+			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost | wsExNoRedirectionBitmap,
 		},
 	}
 

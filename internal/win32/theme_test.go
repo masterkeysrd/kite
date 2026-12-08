@@ -75,9 +75,9 @@ func TestBackdropDwmValue(t *testing.T) {
 			wantEnabled: true,
 		},
 		{
-			name:        "sidebar mica alt",
+			name:        "sidebar mica",
 			backdrop:    theme.BackdropSidebar,
-			wantVal:     4,
+			wantVal:     2,
 			wantEnabled: true,
 		},
 		{

@@ -33,12 +33,10 @@ func ParseDwmColorization(argb uint32) color.RGBA {
 // should be enabled.
 func BackdropDwmValue(b theme.Backdrop) (int32, bool) {
 	switch b {
-	case theme.BackdropWindow:
+	case theme.BackdropWindow, theme.BackdropSidebar:
 		return dwmsbtMainWindow, true
 	case theme.BackdropPanel:
 		return dwmsbtTransientWindow, true
-	case theme.BackdropSidebar:
-		return dwmsbtTabbedWindow, true
 	default:
 		return dwmsbtNone, false
 	}

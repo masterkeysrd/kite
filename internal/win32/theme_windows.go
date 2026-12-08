@@ -122,6 +122,13 @@ func ApplyWindowBackdrop(hwnd uintptr, b theme.Backdrop) bool {
 				unsafe.Sizeof(val),
 			)
 		}
+		if procDwmExtendFrameIntoClientArea.Find() == nil {
+			zero := dwmMargins{}
+			_, _, _ = procDwmExtendFrameIntoClientArea.Call(
+				hwnd,
+				uintptr(unsafe.Pointer(&zero)),
+			)
+		}
 		return false
 	}
 	if procDwmExtendFrameIntoClientArea.Find() != nil || procDwmSetWindowAttribute.Find() != nil {

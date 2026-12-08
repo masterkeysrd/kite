@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
@@ -98,9 +99,10 @@ const (
 	wsMinimizeBox  uint32 = 0x00020000
 	wsMaximizeBox  uint32 = 0x00010000
 
-	wsExTopMost    uint32 = 0x00000008
-	wsExToolWindow uint32 = 0x00000080
-	wsExAppWindow  uint32 = 0x00040000
+	wsExTopMost             uint32 = 0x00000008
+	wsExToolWindow          uint32 = 0x00000080
+	wsExAppWindow           uint32 = 0x00040000
+	wsExNoRedirectionBitmap uint32 = 0x00200000
 )
 
 // Win32 WM_ACTIVATE states.
@@ -421,7 +423,16 @@ func windowStyles(frameless, resizable bool) (style, exStyle uint32) {
 // handling normal windows, floating utility panels, AlwaysOnTop, and SkipTaskbar.
 func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32) {
 	if opts.Role == contract.WindowRolePanel {
-		return wsPopup | wsClipSiblings | wsClipChildren, wsExToolWindow | wsExTopMost
+		style = wsPopup | wsClipSiblings | wsClipChildren
+		exStyle = wsExToolWindow | wsExTopMost
+		if opts.Backdrop != theme.BackdropNone {
+			// Windows 11 DWM requires WS_CAPTION to render DWMWA_SYSTEMBACKDROP_TYPE
+			// (Acrylic/Mica) and rounded corners on popup windows; WM_NCCALCSIZE
+			// collapses the non-client frame to 0 px so the panel remains frameless.
+			style |= wsCaption
+			exStyle |= wsExNoRedirectionBitmap
+		}
+		return style, exStyle
 	}
 	style, exStyle = windowStyles(opts.Frameless, opts.Resizable)
 	if opts.SkipTaskbar {
@@ -430,6 +441,9 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 	}
 	if opts.AlwaysOnTop {
 		exStyle |= wsExTopMost
+	}
+	if opts.Backdrop != theme.BackdropNone && opts.MenuBar == nil {
+		exStyle |= wsExNoRedirectionBitmap
 	}
 	return style, exStyle
 }

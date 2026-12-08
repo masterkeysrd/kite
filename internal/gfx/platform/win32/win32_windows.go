@@ -159,6 +159,8 @@ const (
 	wmSetCursor                   = 0x0020
 	wmGetMinMaxInfo               = 0x0024
 	wmNCCreate                    = 0x0081
+	wmNCCalcSize                  = 0x0083
+	wmNCHitTest                   = 0x0084
 	wmNCPaint                     = 0x0085
 	wmNCActivate                  = 0x0086
 	wmKeyDown                     = 0x0100
@@ -540,7 +542,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	physH := max(int32(1), logicalToPhysical(opts.Height, scale))
 
 	rc := rect{right: physW, bottom: physH}
-	adjustWindowRectForDPI(&rc, winStyle, winExStyle, w.hasMenu, dpi)
+	w.adjustOuterRect(&rc, dpi)
 	outerW := rc.right - rc.left
 	outerH := rc.bottom - rc.top
 
@@ -580,7 +582,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if opts.Backdrop != theme.BackdropNone {
 		w.backdropActive.Store(syswin32.ApplyWindowBackdrop(hwnd, opts.Backdrop))
 	}
-	if opts.Role == contract.WindowRolePanel {
+	if opts.Role == contract.WindowRolePanel || !opts.Frameless {
 		applyRoundedCorners(hwnd)
 	}
 
@@ -697,11 +699,14 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 		return false
 	}
 	active := syswin32.ApplyWindowBackdrop(w.hwnd, b)
+	if w.role == contract.WindowRolePanel || (w.style&wsCaption) != 0 {
+		applyRoundedCorners(w.hwnd)
+	}
 	prev := w.backdropActive.Swap(active)
 	if active != prev {
 		w.emit(&internalevent.RawBackdropActive{Active: active})
-		w.needFrame = true
 	}
+	w.needFrame = true
 	return active
 }
 
@@ -871,7 +876,7 @@ func (w *Window) SetSize(width, height float32) {
 		physW := max(int32(1), logicalToPhysical(width, monScale))
 		physH := max(int32(1), logicalToPhysical(height, monScale))
 		rc := rect{right: physW, bottom: physH}
-		adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+		w.adjustOuterRect(&rc, monDPI)
 		outerW := rc.right - rc.left
 		outerH := rc.bottom - rc.top
 		physX, physY := computePanelPhysicalOrigin(workArea, w.lastAnchor, w.hasLastAnchor, width, height, monScale, outerW, outerH)
@@ -895,7 +900,7 @@ func (w *Window) SetSize(width, height float32) {
 	physW := max(int32(1), logicalToPhysical(width, scale))
 	physH := max(int32(1), logicalToPhysical(height, scale))
 	rc := rect{right: physW, bottom: physH}
-	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, dpi)
+	w.adjustOuterRect(&rc, dpi)
 	outerW := rc.right - rc.left
 	outerH := rc.bottom - rc.top
 	_, _, _ = procSetWindowPos.Call(
@@ -1024,7 +1029,7 @@ func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 	physW := max(int32(1), logicalToPhysical(panelW, monScale))
 	physH := max(int32(1), logicalToPhysical(panelH, monScale))
 	rc := rect{right: physW, bottom: physH}
-	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+	w.adjustOuterRect(&rc, monDPI)
 	outerW := rc.right - rc.left
 	outerH := rc.bottom - rc.top
 	physX, physY := computePanelPhysicalOrigin(workArea, anchor, hasAnchor, panelW, panelH, monScale, outerW, outerH)
@@ -1101,7 +1106,7 @@ func (w *Window) ShowAtScreen(pos geom.Point) {
 	physW := max(int32(1), logicalToPhysical(panelW, monScale))
 	physH := max(int32(1), logicalToPhysical(panelH, monScale))
 	rc := rect{right: physW, bottom: physH}
-	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+	w.adjustOuterRect(&rc, monDPI)
 	outerW := rc.right - rc.left
 	outerH := rc.bottom - rc.top
 
@@ -1403,7 +1408,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 					right:  logicalToPhysical(w.minWidth, scale),
 					bottom: logicalToPhysical(w.minHeight, scale),
 				}
-				adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, dpi)
+				w.adjustOuterRect(&rc, dpi)
 				if w.minWidth > 0 {
 					mmi.ptMinTrackSize.x = rc.right - rc.left
 				}
@@ -1471,6 +1476,16 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			w.needFrame = true
 		}
 		return 0
+
+	case wmNCCalcSize:
+		if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 && wParam != 0 {
+			return 0
+		}
+
+	case wmNCHitTest:
+		if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 {
+			return htClient
+		}
 
 	case wmNCPaint, wmNCActivate:
 		r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
@@ -1712,6 +1727,14 @@ func getWindowDPI(hwnd uintptr) uint32 {
 		}
 	}
 	return 96
+}
+
+func (w *Window) adjustOuterRect(rc *rect, dpi uint32) {
+	if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 {
+		// WM_NCCALCSIZE collapses the caption/frame to 0 px on backdrop panels.
+		return
+	}
+	adjustWindowRectForDPI(rc, w.style, w.exStyle, w.hasMenu, dpi)
 }
 
 func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle uint32, hasMenu bool, dpi uint32) {
