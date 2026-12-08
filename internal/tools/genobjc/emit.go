@@ -56,12 +56,7 @@ func renderObjC(spec *parsedObjCSpec, buildTag, hint string) ([]byte, error) {
 	}
 
 	for _, tr := range spec.Trampolines {
-		addTrampoline(resolvedTrampoline{
-			VarName:    tr.VarName,
-			Params:     tr.Params,
-			ReturnType: tr.ReturnType,
-			Stret:      tr.Stret,
-		})
+		addTrampoline(resolvedTrampoline(tr))
 	}
 
 	methodTramp := make(map[string]string) // "Wrapper.Method" -> trampoline varName
@@ -419,7 +414,7 @@ func trampolineSigKey(params []codegen.Param, ret string, stret bool) string {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(fmt.Sprint(p.Type))
+		_, _ = fmt.Fprint(&b, p.Type)
 	}
 	b.WriteString("->")
 	b.WriteString(ret)
@@ -437,7 +432,7 @@ func formatFuncType(params []codegen.Param, ret string) string {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')
 		}
-		b.WriteString(fmt.Sprint(p.Type))
+		_, _ = fmt.Fprint(&b, p.Type)
 	}
 	b.WriteByte(')')
 	if ret != "" {

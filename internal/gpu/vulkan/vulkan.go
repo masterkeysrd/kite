@@ -424,10 +424,7 @@ func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
 	instances := d.batcher.Instances
 	required := instanceOffset + len(instances)*int(unsafe.Sizeof(Instance{}))
 	if required > d.capacity {
-		capacity := max(required, 2*d.capacity)
-		if capacity < minFrameBufferCapacity {
-			capacity = minFrameBufferCapacity
-		}
+		capacity := max(required, 2*d.capacity, minFrameBufferCapacity)
 		block, err := d.alloc.newBuffer(uint64(capacity),
 			bufferUsageUniformBufferBit|bufferUsageStorageBufferBit, true)
 		if err != nil {

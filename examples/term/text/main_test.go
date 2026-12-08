@@ -225,7 +225,7 @@ func TestAlignmentOverflowWhiteSpaceAndWidthToggle(t *testing.T) {
 	leftPad := len(leftRow) - len(strings.TrimLeft(leftRow, " "))
 	centerPad := len(centerRow) - len(strings.TrimLeft(centerRow, " "))
 	rightPad := len(rightRow) - len(strings.TrimLeft(rightRow, " "))
-	if !(leftPad < centerPad && centerPad < rightPad) {
+	if leftPad >= centerPad || centerPad >= rightPad {
 		t.Errorf("expected increasing leading spaces left(%d) < center(%d) < right(%d): %q | %q | %q",
 			leftPad, centerPad, rightPad, leftRow, centerRow, rightRow)
 	}
@@ -303,10 +303,7 @@ func readRectRow(fb *backend.Buffer, x, y, width int) string {
 			content = " "
 		}
 		sb.WriteString(content)
-		step := c.Width
-		if step < 1 {
-			step = 1
-		}
+		step := max(c.Width, 1)
 		i += step
 	}
 	return sb.String()

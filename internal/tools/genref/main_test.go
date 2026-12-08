@@ -321,9 +321,9 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 			t.Errorf("expected leading 'Is the' to be cleaned:\n%s", out)
 		}
 		// Default ordering is alphabetical: Anchor < Flip < Placement < ZIndex.
-		if !(strings.Index(out, "`Anchor`") < strings.Index(out, "`Flip`") &&
-			strings.Index(out, "`Flip`") < strings.Index(out, "`Placement`") &&
-			strings.Index(out, "`Placement`") < strings.Index(out, "`ZIndex`")) {
+		if strings.Index(out, "`Anchor`") >= strings.Index(out, "`Flip`") ||
+			strings.Index(out, "`Flip`") >= strings.Index(out, "`Placement`") ||
+			strings.Index(out, "`Placement`") >= strings.Index(out, "`ZIndex`") {
 			t.Errorf("expected alphabetical ordering by default:\n%s", out)
 		}
 
@@ -337,9 +337,9 @@ func TestPropsGeneratorAgainstRealRepo(t *testing.T) {
 			t.Fatalf("Render order=decl failed: %v", err)
 		}
 		// Declaration order in OverlayConfig is Anchor, ZIndex, Placement, Flip.
-		if !(strings.Index(declOut, "`Anchor`") < strings.Index(declOut, "`ZIndex`") &&
-			strings.Index(declOut, "`ZIndex`") < strings.Index(declOut, "`Placement`") &&
-			strings.Index(declOut, "`Placement`") < strings.Index(declOut, "`Flip`")) {
+		if strings.Index(declOut, "`Anchor`") >= strings.Index(declOut, "`ZIndex`") ||
+			strings.Index(declOut, "`ZIndex`") >= strings.Index(declOut, "`Placement`") ||
+			strings.Index(declOut, "`Placement`") >= strings.Index(declOut, "`Flip`") {
 			t.Errorf("expected declaration ordering with order=decl:\n%s", declOut)
 		}
 	})

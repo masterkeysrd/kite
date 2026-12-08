@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	kx "github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/term"
@@ -294,7 +293,7 @@ func UseTabKeys(count int, setActive func(int)) {
 			return
 		}
 		if doc := getDoc(); doc != nil {
-			if focused, ok := doc.CurrentFocus().(dom.Element); ok {
+			if focused := doc.CurrentFocus(); focused != nil {
 				tag := focused.TagName()
 				if strings.EqualFold(tag, "input") || strings.EqualFold(tag, "textarea") {
 					return

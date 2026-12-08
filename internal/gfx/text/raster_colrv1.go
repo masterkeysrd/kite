@@ -848,13 +848,13 @@ func fillConstant(dst *image.RGBA, src [4]float64, mask *image.Alpha) {
 		return
 	}
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		var maskRow []byte
 		if mask != nil {
 			maskRow = mask.Pix[py*mask.Stride:]
 		}
-		for px := 0; px < w; px++ {
+		for px := range w {
 			mAlpha := 1.0
 			if maskRow != nil {
 				ma := maskRow[px]
@@ -883,14 +883,14 @@ func (r *colrRenderer) fillLinearGradient(dst *image.RGBA, pxToLocal colrMatrix,
 	gc := -(x0*gx + y0*gy)
 
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		var maskRow []byte
 		if mask != nil {
 			maskRow = mask.Pix[py*mask.Stride:]
 		}
 		fy := float64(py) + 0.5
-		for px := 0; px < w; px++ {
+		for px := range w {
 			mAlpha := 1.0
 			if maskRow != nil {
 				ma := maskRow[px]
@@ -920,14 +920,14 @@ func (r *colrRenderer) fillRadialGradient(dst *image.RGBA, pxToLocal colrMatrix,
 	a := dx*dx + dy*dy - dr*dr
 
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		var maskRow []byte
 		if mask != nil {
 			maskRow = mask.Pix[py*mask.Stride:]
 		}
 		fy := float64(py) + 0.5
-		for px := 0; px < w; px++ {
+		for px := range w {
 			mAlpha := 1.0
 			if maskRow != nil {
 				ma := maskRow[px]
@@ -997,14 +997,14 @@ func (r *colrRenderer) fillSweepGradient(dst *image.RGBA, pxToLocal colrMatrix, 
 	a0Mod := a0 - math.Floor(a0)
 
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		var maskRow []byte
 		if mask != nil {
 			maskRow = mask.Pix[py*mask.Stride:]
 		}
 		fy := float64(py) + 0.5
-		for px := 0; px < w; px++ {
+		for px := range w {
 			mAlpha := 1.0
 			if maskRow != nil {
 				ma := maskRow[px]
@@ -1068,11 +1068,11 @@ func blendSrcOverFloat(dst []byte, src [4]float64, mAlpha float64) {
 
 func compositeMaskedSrcOver(dst, src *image.RGBA, mask *image.Alpha) {
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		srcRow := src.Pix[py*src.Stride:]
 		maskRow := mask.Pix[py*mask.Stride:]
-		for px := 0; px < w; px++ {
+		for px := range w {
 			ma := maskRow[px]
 			if ma == 0 {
 				continue
@@ -1095,10 +1095,10 @@ func compositeMaskedSrcOver(dst, src *image.RGBA, mask *image.Alpha) {
 
 func compositeBuffers(dst, src *image.RGBA, mode tables.CompositeMode) {
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
-	for py := 0; py < h; py++ {
+	for py := range h {
 		dstRow := dst.Pix[py*dst.Stride:]
 		srcRow := src.Pix[py*src.Stride:]
-		for px := 0; px < w; px++ {
+		for px := range w {
 			off := px * 4
 			sr := float64(srcRow[off]) / 255.0
 			sg := float64(srcRow[off+1]) / 255.0

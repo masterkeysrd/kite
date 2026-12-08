@@ -53,7 +53,7 @@ func ParseCProbeDump(dump string) (*ProbeResult, error) {
 	if trimmed == "" {
 		return res, nil
 	}
-	for _, line := range strings.Split(trimmed, "\n") {
+	for line := range strings.SplitSeq(trimmed, "\n") {
 		fields := strings.Fields(line)
 		switch {
 		case len(fields) == 3 && !strings.Contains(fields[0], "."):

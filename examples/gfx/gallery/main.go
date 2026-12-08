@@ -33,7 +33,6 @@ type Styles struct {
 }
 
 var (
-	teal      = style.Hex("#116f73")
 	line      = style.Hex("#c9d9df")
 	focusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
 	paleHover = style.S().Background(style.Hex("#edf3f5"))

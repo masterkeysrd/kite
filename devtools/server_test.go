@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -900,20 +901,11 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 		eng.Frame()
 	}
 
-	hasString := func(list []string, target string) bool {
-		for _, v := range list {
-			if v == target {
-				return true
-			}
-		}
-		return false
-	}
-
 	// Force hover, focus-visible, active, disabled in sequence and verify Computed, States, ForcedStates.
 	for _, st := range []string{"hover", "focus-visible", "active", "disabled"} {
 		postPseudo(st, true)
 		cur := findByID(insp.TakeSnapshot().DOM, "btn")
-		if !hasString(cur.States, st) || !hasString(cur.ForcedStates, st) {
+		if !slices.Contains(cur.States, st) || !slices.Contains(cur.ForcedStates, st) {
 			t.Fatalf("state %q missing from States=%v ForcedStates=%v", st, cur.States, cur.ForcedStates)
 		}
 		if cur.Computed["background"] == baseBg {
@@ -921,7 +913,7 @@ func TestDevToolsServer_PseudoForcing_Term(t *testing.T) {
 		}
 		postPseudo(st, false)
 		cleared := findByID(insp.TakeSnapshot().DOM, "btn")
-		if hasString(cleared.ForcedStates, st) {
+		if slices.Contains(cleared.ForcedStates, st) {
 			t.Fatalf("state %q remained in ForcedStates=%v after disable", st, cleared.ForcedStates)
 		}
 	}
@@ -1179,14 +1171,7 @@ func TestDevToolsServer_TermPickerAndHighlight(t *testing.T) {
 
 	// Verify backend received MouseSupportTrack on picker enable and restored MouseSupportDrag on exit.
 	modes := mb.recordedModes()
-	sawTrack := false
-	for _, m := range modes {
-		if m == backend.MouseSupportTrack {
-			sawTrack = true
-			break
-		}
-	}
-	if !sawTrack {
+	if !slices.Contains(modes, backend.MouseSupportTrack) {
 		t.Fatalf("expected backend SetMouseMode to receive MouseSupportTrack, got %v", modes)
 	}
 	if last := modes[len(modes)-1]; last != backend.MouseSupportDrag {

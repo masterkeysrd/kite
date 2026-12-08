@@ -114,7 +114,7 @@ func TestListsDrawMarkersAndStack(t *testing.T) {
 			plainGlyphs, bulletGlyphs, numberedGlyphs)
 	}
 
-	list, ra, rb := rectOf(t, bullets.list.(dom.Element)), rectOf(t, bullets.a), rectOf(t, bullets.b)
+	list, ra, rb := rectOf(t, bullets.list), rectOf(t, bullets.a), rectOf(t, bullets.b)
 	if rb.Origin.Y < ra.Origin.Y+ra.Size.Height-0.5 {
 		t.Errorf("items overlap: %+v then %+v", ra, rb)
 	}

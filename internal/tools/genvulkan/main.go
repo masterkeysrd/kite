@@ -78,7 +78,7 @@ func generateABI(dir, headerDir string, emitC bool, layoutDump string, check boo
 		found, ok := abi.FindHeaderDir()
 		if !ok {
 			if emitC || layoutDump != "" {
-				return fmt.Errorf("Vulkan headers not found (set VK_HEADER_DIR or pass -headers)")
+				return fmt.Errorf("vulkan headers not found (set VK_HEADER_DIR or pass -headers)")
 			}
 			fmt.Println("genvulkan abi: Vulkan headers absent; leaving committed vk_abi.go and vk_api.go untouched")
 			return nil

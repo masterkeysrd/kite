@@ -208,10 +208,7 @@ func (al *allocator) invalidate(block *allocation, offset, size uint64) error {
 		atom = 1
 	}
 	aligned := offset &^ (atom - 1)
-	end := (offset + size + atom - 1) &^ (atom - 1)
-	if end > block.size {
-		end = block.size
-	}
+	end := min((offset+size+atom-1)&^(atom-1), block.size)
 	return al.mappedRange("vkInvalidateMappedMemoryRanges", block, aligned, end-aligned,
 		al.api.invalidateMappedMemoryRanges)
 }
@@ -328,10 +325,7 @@ func (al *allocator) transferBatch(c *commandBuffers, fence *frameFence, items [
 	if len(items) == 0 {
 		return nil
 	}
-	baseAlign := al.device.properties.Limits.OptimalBufferCopyOffsetAlignment
-	if baseAlign < 4 {
-		baseAlign = 4
-	}
+	baseAlign := max(al.device.properties.Limits.OptimalBufferCopyOffsetAlignment, 4)
 
 	offsets := make([]uint64, len(items))
 	var total uint64
@@ -344,10 +338,7 @@ func (al *allocator) transferBatch(c *commandBuffers, fence *frameFence, items [
 		if uint64(len(item.pixels)) < size {
 			return fmt.Errorf("vulkan: upload has %d bytes, want %d", len(item.pixels), size)
 		}
-		align := baseAlign
-		if uint64(bpp) > align {
-			align = uint64(bpp)
-		}
+		align := max(baseAlign, uint64(bpp))
 		offset := alignUp(total, align)
 		offsets[i] = offset
 		total = offset + size

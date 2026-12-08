@@ -137,12 +137,7 @@ func isRenderAttached(ro render.Object, tree *render.RenderView) bool {
 	if cur == tree {
 		return true
 	}
-	for _, ov := range tree.Overlays() {
-		if cur == ov {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(tree.Overlays(), cur)
 }
 
 func (p *Painter) pruneAnimations(tree *render.RenderView) {

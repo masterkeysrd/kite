@@ -167,12 +167,6 @@ func renderCOM(spec *parsedCOMSpec, buildTag, hint string) ([]byte, error) {
 }
 
 func emitWrappedCOMMethod(f *codegen.File, iface ifaceSpec, m methodSpec) error {
-	params := make([]puregogen.Param, 0, len(m.Params)+1)
-	params = append(params, puregogen.Param{Name: "self", Type: "*" + iface.Name})
-	for _, p := range m.Params {
-		params = append(params, puregogen.Param{Name: p.Name, Type: fmt.Sprint(p.Type)})
-	}
-
 	// Build argument list using puregogen's Rule-4-safe conversion rules.
 	// Note: Receiver "self" is passed as arg 0 (COM `this` pointer) and excluded from the Go param list.
 	goParams := make([]codegen.Param, 0, len(m.Params))

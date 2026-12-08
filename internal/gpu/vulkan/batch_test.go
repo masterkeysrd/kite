@@ -82,7 +82,7 @@ func TestInstanceLayout(t *testing.T) {
 		t.Fatalf("KindAndPadding sits at offset %d, shaders expect 160", got)
 	}
 
-	instance := reflect.TypeOf(Instance{})
+	instance := reflect.TypeFor[Instance]()
 	for i := range instance.NumField() {
 		field := instance.Field(i)
 		if field.Type.Size() != 16 {

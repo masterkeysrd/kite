@@ -153,7 +153,7 @@ func (f *File) P(args ...any) {
 // automatically to match the enclosing block. Pass "" for an empty "//" line.
 func (f *File) Comment(lines ...string) {
 	for _, raw := range lines {
-		for _, line := range strings.Split(raw, "\n") {
+		for line := range strings.SplitSeq(raw, "\n") {
 			if line == "" {
 				f.P("//")
 			} else {

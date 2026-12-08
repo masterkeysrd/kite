@@ -41,7 +41,7 @@ func TestMetalSurfaceCreateInfoABILayout(t *testing.T) {
 	if structureTypeMetalSurfaceCreateInfoExt != 1000217000 {
 		t.Fatalf("structureTypeMetalSurfaceCreateInfoExt = %d, want 1000217000", structureTypeMetalSurfaceCreateInfoExt)
 	}
-	typ := reflect.TypeOf(metalSurfaceCreateInfoEXT{})
+	typ := reflect.TypeFor[metalSurfaceCreateInfoEXT]()
 	if typ.Size() != 32 || typ.Align() != 8 || typ.NumField() != 4 {
 		t.Fatalf("metalSurfaceCreateInfoEXT size=%d align=%d fields=%d, want 32/8/4",
 			typ.Size(), typ.Align(), typ.NumField())

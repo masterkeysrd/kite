@@ -386,7 +386,7 @@ func (h *Headers) allEnumValues() (map[string]enumEntry, error) {
 		body, enumType := m[1], m[2]
 		var auto uint64
 		values := make(map[string]uint64)
-		for _, entry := range strings.Split(body, ",") {
+		for entry := range strings.SplitSeq(body, ",") {
 			entry = strings.TrimSpace(entry)
 			if entry == "" {
 				continue

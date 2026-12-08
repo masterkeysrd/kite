@@ -32,19 +32,6 @@ func resultError(op string, result vkResult) error {
 	return fmt.Errorf("vulkan: %s: %s", op, resultName(result))
 }
 
-// resultOK accepts the success codes a given call may legitimately return.
-func resultOK(result vkResult, allowed ...vkResult) bool {
-	if result == success {
-		return true
-	}
-	for _, a := range allowed {
-		if result == a {
-			return true
-		}
-	}
-	return false
-}
-
 // resultName names the failure codes a caller can act on; anything else prints its numeric
 // value so an unrecognised code is never mistaken for a known one.
 func resultName(result vkResult) string {

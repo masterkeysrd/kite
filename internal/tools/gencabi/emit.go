@@ -181,7 +181,7 @@ func formatFuncType(params []codegen.Param, ret string) string {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')
 		}
-		b.WriteString(fmt.Sprint(p.Type))
+		_, _ = fmt.Fprint(&b, p.Type)
 	}
 	b.WriteByte(')')
 	if ret != "" {

@@ -307,7 +307,7 @@ func parseMethod(fset *token.FileSet, name string, doc *ast.CommentGroup, ft *as
 			case strings.HasPrefix(text, "genobjc:sel-var "):
 				m.SelectorVar = strings.TrimSpace(strings.TrimPrefix(text, "genobjc:sel-var "))
 			case strings.HasPrefix(text, "genobjc:id-arg "):
-				for _, arg := range strings.Fields(strings.TrimPrefix(text, "genobjc:id-arg ")) {
+				for arg := range strings.FieldsSeq(strings.TrimPrefix(text, "genobjc:id-arg ")) {
 					m.IDArgs[arg] = true
 				}
 			case text == "genobjc:stret":

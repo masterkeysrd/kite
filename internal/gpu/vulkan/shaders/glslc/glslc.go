@@ -78,12 +78,14 @@ func version(path, name string) string {
 	if err != nil {
 		return "unknown"
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if name == "glslc" && strings.HasPrefix(line, "glslc ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "glslc "))
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if name == "glslc" {
+			if rest, ok := strings.CutPrefix(line, "glslc "); ok {
+				return strings.TrimSpace(rest)
+			}
 		}
-		if strings.HasPrefix(line, "Glslang Version:") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "Glslang Version:"))
+		if rest, ok := strings.CutPrefix(line, "Glslang Version:"); ok {
+			return strings.TrimSpace(rest)
 		}
 	}
 	return "unknown"
