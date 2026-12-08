@@ -28,6 +28,7 @@ const (
 	EventFocusIn           EventType = "focusin"
 	EventFocusOut          EventType = "focusout"
 	EventColorSchemeChange EventType = "colorschemechange"
+	EventVisibilityChange  EventType = "visibilitychange"
 	EventResize            EventType = "resize"
 	EventWindowFocus       EventType = "windowfocus"
 	EventWindowBlur        EventType = "windowblur"
@@ -334,6 +335,23 @@ func NewColorSchemeEvent(scheme ColorScheme) *ColorSchemeEvent {
 	return &ColorSchemeEvent{
 		BaseEvent: BaseEvent{typ: EventColorSchemeChange},
 		Scheme:    scheme,
+	}
+}
+
+// VisibilityEvent is dispatched when the host window or page visibility changes.
+type VisibilityEvent struct {
+	BaseEvent
+	Visible bool
+}
+
+var _ Event = (*VisibilityEvent)(nil)
+var _ InternalEvent = (*VisibilityEvent)(nil)
+
+// NewVisibilityEvent creates a VisibilityEvent.
+func NewVisibilityEvent(visible bool) *VisibilityEvent {
+	return &VisibilityEvent{
+		BaseEvent: BaseEvent{typ: EventVisibilityChange},
+		Visible:   visible,
 	}
 }
 

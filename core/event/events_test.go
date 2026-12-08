@@ -40,3 +40,20 @@ func TestKeyEvent_MatchString(t *testing.T) {
 		})
 	}
 }
+
+func TestNewVisibilityEvent(t *testing.T) {
+	t.Parallel()
+
+	for _, visible := range []bool{true, false} {
+		ev := event.NewVisibilityEvent(visible)
+		if ev.Type() != event.EventVisibilityChange {
+			t.Errorf("Type() = %q, want %q", ev.Type(), event.EventVisibilityChange)
+		}
+		if ev.Visible != visible {
+			t.Errorf("Visible = %v, want %v", ev.Visible, visible)
+		}
+		if ev.Bubbles() {
+			t.Errorf("Bubbles() = true, want false")
+		}
+	}
+}
