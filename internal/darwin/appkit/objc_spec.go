@@ -10,59 +10,96 @@ import (
 
 //genobjc:classes
 const (
-	clsNSApplication  = "NSApplication"
-	clsNSWindow       = "NSWindow"
-	clsNSEvent        = "NSEvent"
-	clsNSCursor       = "NSCursor"
-	clsNSMenu         = "NSMenu"
-	clsNSTrackingArea = "NSTrackingArea"
-	clsNSPasteboard   = "NSPasteboard"
-	clsNSWorkspace    = "NSWorkspace"
-	clsNSArray        = "NSArray"
-	clsNSFont         = "NSFont"
-	clsNSFontManager  = "NSFontManager"
+	clsNSApplication    = "NSApplication"
+	clsNSWindow         = "NSWindow"
+	clsNSEvent          = "NSEvent"
+	clsNSCursor         = "NSCursor"
+	clsNSMenu           = "NSMenu"
+	clsNSMenuItem       = "NSMenuItem"
+	clsNSTrackingArea   = "NSTrackingArea"
+	clsNSPasteboard     = "NSPasteboard"
+	clsNSWorkspace      = "NSWorkspace"
+	clsNSArray          = "NSArray"
+	clsNSFont           = "NSFont"
+	clsNSFontManager    = "NSFontManager"
+	clsNSImage          = "NSImage"
+	clsNSBitmapImageRep = "NSBitmapImageRep"
+	clsNSStatusBar      = "NSStatusBar"
+	clsNSScreen         = "NSScreen"
+	clsNSColor          = "NSColor"
 )
 
 //genobjc:selectors
 const (
+	selAddRepresentation                                                                    = "addRepresentation:"
 	selAlloc                                                                                = "alloc"
 	selArray                                                                                = "array"
 	selArrowCursor                                                                          = "arrowCursor"
+	selBitmapData                                                                           = "bitmapData"
+	selCanBecomeKeyWindow                                                                   = "canBecomeKeyWindow"
+	selCanBecomeMainWindow                                                                  = "canBecomeMainWindow"
+	selClearColor                                                                           = "clearColor"
 	selClearContents                                                                        = "clearContents"
 	selConvertPointFromView                                                                 = "convertPoint:fromView:"
 	selConvertRectToScreen                                                                  = "convertRectToScreen:"
 	selConvertRectToView                                                                    = "convertRect:toView:"
+	selCopy                                                                                 = "copy:"
+	selCount                                                                                = "count"
+	selCut                                                                                  = "cut:"
 	selDataForType                                                                          = "dataForType:"
 	selEffectiveAppearance                                                                  = "effectiveAppearance"
 	selGeneralPasteboard                                                                    = "generalPasteboard"
 	selIBeamCursor                                                                          = "IBeamCursor"
+	selInitWithBitmapDataPlanes                                                             = "initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:"
 	selInitWithContentRectStyleMaskBackingDefer                                             = "initWithContentRect:styleMask:backing:defer:"
 	selInitWithFrame                                                                        = "initWithFrame:"
 	selInitWithRectOptionsOwnerUserInfo                                                     = "initWithRect:options:owner:userInfo:"
+	selInitWithSize                                                                         = "initWithSize:"
 	selInitWithTitle                                                                        = "initWithTitle:"
 	selInterpretKeyEvents                                                                   = "interpretKeyEvents:"
 	selLength                                                                               = "length"
+	selMainScreen                                                                           = "mainScreen"
 	selMakeKeyAndOrderFront                                                                 = "makeKeyAndOrderFront:"
+	selMenuItemClicked                                                                      = "menuItemClicked:"
 	selName                                                                                 = "name"
+	selNew                                                                                  = "new"
 	selNextEventMatchingMaskUntilDateInModeDequeue                                          = "nextEventMatchingMask:untilDate:inMode:dequeue:"
+	selObjectAtIndex                                                                        = "objectAtIndex:"
 	selOpenHandCursor                                                                       = "openHandCursor"
 	selOpenURL                                                                              = "openURL:"
 	selOperationNotAllowedCursor                                                            = "operationNotAllowedCursor"
+	selOrderFront                                                                           = "orderFront:"
+	selOrderFrontStandardAboutPanel                                                         = "orderFrontStandardAboutPanel:"
+	selOrderOut                                                                             = "orderOut:"
 	selOtherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2 = "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
+	selPaste                                                                                = "paste:"
 	selPerformClose                                                                         = "performClose:"
 	selPerformMiniaturize                                                                   = "performMiniaturize:"
+	selPerformSelectorOnMainThreadWithObjectWaitUntilDone                                   = "performSelectorOnMainThread:withObject:waitUntilDone:"
+	selPerformZoom                                                                          = "performZoom:"
 	selPointingHandCursor                                                                   = "pointingHandCursor"
+	selPopUpMenuPositioningItemAtLocationInView                                             = "popUpMenuPositioningItem:atLocation:inView:"
+	selRedo                                                                                 = "redo:"
 	selResizeLeftRightCursor                                                                = "resizeLeftRightCursor"
 	selResizeUpDownCursor                                                                   = "resizeUpDownCursor"
 	selRespondsToSelector                                                                   = "respondsToSelector:"
+	selRunMainQueue                                                                         = "runMainQueue:"
+	selScreens                                                                              = "screens"
+	selSelectAll                                                                            = "selectAll:"
 	selSelectURLs                                                                           = "activateFileViewerSelectingURLs:"
+	selSeparatorItem                                                                        = "separatorItem"
+	selSetBackgroundColor                                                                   = "setBackgroundColor:"
 	selSetDataForType                                                                       = "setData:forType:"
 	selSetStringForType                                                                     = "setString:forType:"
 	selSharedApplication                                                                    = "sharedApplication"
 	selSharedWorkspace                                                                      = "sharedWorkspace"
+	selStatusItemClicked                                                                    = "statusItemClicked:"
 	selString                                                                               = "string"
 	selStringForType                                                                        = "stringForType:"
+	selSystemStatusBar                                                                      = "systemStatusBar"
+	selTerminate                                                                            = "terminate:"
 	selTypes                                                                                = "types"
+	selUndo                                                                                 = "undo:"
 	selUniquePasteboard                                                                     = "pasteboardWithUniqueName"
 )
 
@@ -74,9 +111,12 @@ type appkitTrampolines interface {
 	//genobjc:stret
 	msgConvertRectToScreen(objc.ID, objc.SEL, foundation.Rect) foundation.Rect
 	msgCreateEvent(objc.ID, objc.SEL, EventType, foundation.Point, ModifierFlags, float64, int, objc.ID, int16, int, int) objc.ID
+	msgInitBitmap(objc.ID, objc.SEL, uintptr, int, int, int, int, bool, bool, objc.ID, int, int) objc.ID
 	msgInitTrackingArea(objc.ID, objc.SEL, foundation.Rect, TrackingOptions, objc.ID, objc.ID) objc.ID
 	msgInitView(objc.ID, objc.SEL, foundation.Rect) objc.ID
 	msgInitWindow(objc.ID, objc.SEL, foundation.Rect, WindowStyleMask, BackingStoreType, bool) objc.ID
+	msgInitWithSize(objc.ID, objc.SEL, foundation.Size) objc.ID
+	msgPopUpMenu(objc.ID, objc.SEL, objc.ID, foundation.Point, objc.ID) bool
 }
 
 type Application interface {
@@ -96,6 +136,8 @@ type Application interface {
 	PostEvent(event Event, atStart bool)
 	//genobjc:sel sendEvent:
 	SendEvent(event Event)
+	//genobjc:sel currentEvent
+	CurrentEvent() Event
 }
 
 //genobjc:release
@@ -122,6 +164,29 @@ type Window interface {
 	BackingScaleFactor() float64
 	//genobjc:sel invalidateCursorRectsForView:
 	InvalidateCursorRects(view View)
+	//genobjc:sel isVisible
+	IsVisible() bool
+	//genobjc:sel isKeyWindow
+	IsKeyWindow() bool
+	//genobjc:sel setLevel:
+	SetLevel(level int)
+	//genobjc:sel setCollectionBehavior:
+	SetCollectionBehavior(behavior WindowCollectionBehavior)
+	//genobjc:sel setFrame:display:
+	SetFrame(frame foundation.Rect, display bool)
+	//genobjc:sel setContentSize:
+	SetContentSize(size foundation.Size)
+	//genobjc:sel setFrameTopLeftPoint:
+	SetFrameTopLeftPoint(pt foundation.Point)
+	//genobjc:sel frame
+	//genobjc:stret
+	Frame() foundation.Rect
+	//genobjc:sel setHidesOnDeactivate:
+	SetHidesOnDeactivate(enabled bool)
+	//genobjc:sel setOpaque:
+	SetOpaque(opaque bool)
+	//genobjc:sel setHasShadow:
+	SetHasShadow(hasShadow bool)
 }
 
 //genobjc:id
@@ -151,6 +216,10 @@ type TrackingArea interface{}
 //genobjc:id
 //genobjc:from-id
 type Event interface {
+	//genobjc:sel type
+	Type() EventType
+	//genobjc:sel buttonNumber
+	ButtonNumber() int
 	//genobjc:sel locationInWindow
 	LocationInWindow() foundation.Point
 	//genobjc:sel modifierFlags
@@ -171,17 +240,132 @@ type Event interface {
 	ScrollingDeltaY() float64
 }
 
+//genobjc:id
 //genobjc:release
 type Menu interface {
 	//genobjc:sel addItemWithTitle:action:keyEquivalent:
 	AddItem(title string, action MenuAction, shortcut string) MenuItem
+	//genobjc:sel addItem:
+	AddMenuItem(item MenuItem)
+	//genobjc:sel removeAllItems
+	RemoveAllItems()
+	//genobjc:sel setAutoenablesItems:
+	SetAutoenablesItems(enabled bool)
+	//genobjc:sel autoenablesItems
+	AutoenablesItems() bool
+	//genobjc:sel numberOfItems
+	NumberOfItems() int
+	//genobjc:sel itemAtIndex:
+	ItemAtIndex(index int) MenuItem
+	//genobjc:sel setTitle:
+	SetTitle(title string)
+	//genobjc:sel title
+	Title() string
 }
 
+//genobjc:id
+//genobjc:from-id
 type MenuItem interface {
 	//genobjc:sel setSubmenu:
 	SetSubmenu(menu Menu)
 	//genobjc:sel setTarget:
 	SetTarget(window Window)
+	//genobjc:sel setImage:
+	SetImage(image Image)
+	//genobjc:sel setKeyEquivalent:
+	SetKeyEquivalent(key string)
+	//genobjc:sel setKeyEquivalentModifierMask:
+	SetKeyEquivalentModifierMask(mask ModifierFlags)
+	//genobjc:sel setEnabled:
+	SetEnabled(enabled bool)
+	//genobjc:sel isEnabled
+	IsEnabled() bool
+	//genobjc:sel setState:
+	SetState(state int)
+	//genobjc:sel state
+	State() int
+	//genobjc:sel setAction:
+	SetAction(action MenuAction)
+	//genobjc:sel setTag:
+	SetTag(tag int)
+	//genobjc:sel tag
+	Tag() int
+	//genobjc:sel title
+	Title() string
+	//genobjc:sel keyEquivalent
+	KeyEquivalent() string
+	//genobjc:sel keyEquivalentModifierMask
+	KeyEquivalentModifierMask() ModifierFlags
+	//genobjc:sel isSeparatorItem
+	IsSeparatorItem() bool
+	//genobjc:sel submenu
+	Submenu() Menu
+}
+
+//genobjc:id
+//genobjc:release
+type Image interface {
+	//genobjc:sel setTemplate:
+	SetTemplate(template bool)
+	//genobjc:sel isTemplate
+	IsTemplate() bool
+	//genobjc:sel setSize:
+	SetSize(size foundation.Size)
+	//genobjc:sel size
+	Size() foundation.Size
+}
+
+type StatusBar interface {
+	//genobjc:sel statusItemWithLength:
+	StatusItemWithLength(length float64) StatusItemHandle
+	//genobjc:sel removeStatusItem:
+	RemoveStatusItem(item StatusItemHandle)
+}
+
+//genobjc:id
+//genobjc:release
+type StatusItemHandle interface {
+	//genobjc:sel button
+	Button() StatusBarButton
+}
+
+//genobjc:id
+type StatusBarButton interface {
+	//genobjc:sel setImage:
+	SetImage(image Image)
+	//genobjc:sel setTitle:
+	SetTitle(title string)
+	//genobjc:sel title
+	Title() string
+	//genobjc:sel setToolTip:
+	SetToolTip(tooltip string)
+	//genobjc:sel toolTip
+	ToolTip() string
+	//genobjc:sel setAction:
+	SetAction(action objc.SEL)
+	//genobjc:sel setTag:
+	SetTag(tag int)
+	//genobjc:sel tag
+	Tag() int
+	//genobjc:sel sendActionOn:
+	SendActionOn(mask EventMask) int
+	//genobjc:sel window
+	Window() Window
+	//genobjc:sel frame
+	//genobjc:stret
+	Frame() foundation.Rect
+	//genobjc:sel bounds
+	//genobjc:stret
+	Bounds() foundation.Rect
+}
+
+type Screen interface {
+	//genobjc:sel frame
+	//genobjc:stret
+	Frame() foundation.Rect
+	//genobjc:sel visibleFrame
+	//genobjc:stret
+	VisibleFrame() foundation.Rect
 }
 
 type Cursor interface {

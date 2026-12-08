@@ -14,7 +14,42 @@ import (
 type ActivationPolicy int
 
 const (
-	ActivationPolicyRegular ActivationPolicy = 0
+	ActivationPolicyRegular   ActivationPolicy = 0
+	ActivationPolicyAccessory ActivationPolicy = 1
+)
+
+type WindowCollectionBehavior uintptr
+
+const (
+	WindowCollectionBehaviorDefault                   WindowCollectionBehavior = 0
+	WindowCollectionBehaviorCanJoinAllSpaces          WindowCollectionBehavior = 1 << 0
+	WindowCollectionBehaviorMoveToActiveSpace         WindowCollectionBehavior = 1 << 1
+	WindowCollectionBehaviorManaged                   WindowCollectionBehavior = 1 << 2
+	WindowCollectionBehaviorTransient                 WindowCollectionBehavior = 1 << 3
+	WindowCollectionBehaviorStationary                WindowCollectionBehavior = 1 << 4
+	WindowCollectionBehaviorParticipatesInCycle       WindowCollectionBehavior = 1 << 5
+	WindowCollectionBehaviorIgnoresCycle              WindowCollectionBehavior = 1 << 6
+	WindowCollectionBehaviorFullScreenPrimary         WindowCollectionBehavior = 1 << 7
+	WindowCollectionBehaviorFullScreenAuxiliary       WindowCollectionBehavior = 1 << 8
+	WindowCollectionBehaviorFullScreenNone            WindowCollectionBehavior = 1 << 9
+	WindowCollectionBehaviorFullScreenAllowsTiling    WindowCollectionBehavior = 1 << 11
+	WindowCollectionBehaviorFullScreenDisallowsTiling WindowCollectionBehavior = 1 << 12
+)
+
+type WindowLevel = int
+
+const (
+	WindowLevelNormal   WindowLevel = 0
+	WindowLevelFloating WindowLevel = 3
+	WindowLevelStatus   WindowLevel = 25
+)
+
+const VariableStatusItemLength float64 = -1.0
+
+const (
+	ControlStateMixed = -1
+	ControlStateOff   = 0
+	ControlStateOn    = 1
 )
 
 type WindowStyleMask uintptr
@@ -45,7 +80,25 @@ const (
 type EventType uintptr
 
 const (
+	EventTypeLeftMouseDown      EventType = 1
+	EventTypeLeftMouseUp        EventType = 2
+	EventTypeRightMouseDown     EventType = 3
+	EventTypeRightMouseUp       EventType = 4
 	EventTypeApplicationDefined EventType = 15
+	EventTypeOtherMouseDown     EventType = 25
+	EventTypeOtherMouseUp       EventType = 26
+)
+
+type EventMask uintptr
+
+const (
+	EventMaskLeftMouseDown  EventMask = 1 << EventTypeLeftMouseDown
+	EventMaskLeftMouseUp    EventMask = 1 << EventTypeLeftMouseUp
+	EventMaskRightMouseDown EventMask = 1 << EventTypeRightMouseDown
+	EventMaskRightMouseUp   EventMask = 1 << EventTypeRightMouseUp
+	EventMaskOtherMouseDown EventMask = 1 << EventTypeOtherMouseDown
+	EventMaskOtherMouseUp   EventMask = 1 << EventTypeOtherMouseUp
+	EventMaskAny            EventMask = ^EventMask(0)
 )
 
 type ModifierFlags uintptr
@@ -58,8 +111,9 @@ const (
 )
 
 var (
-	defaultMode objc.ID
-	emptyArray  objc.ID
+	defaultMode             objc.ID
+	emptyArray              objc.ID
+	calibratedRGBColorSpace objc.ID
 )
 
 var (
@@ -93,9 +147,18 @@ var initialize = sync.OnceValue(func() error {
 				return fmt.Errorf("cocoa: NSDefaultRunLoopMode not found")
 			}
 			defaultMode = *mode
+			if cs := lookup(handle, "NSCalibratedRGBColorSpace"); cs != nil {
+				calibratedRGBColorSpace = *cs
+			}
 		}
 	}
 	loadClasses()
+	if err := registerMenuTarget(); err != nil {
+		return err
+	}
+	if err := registerWindowClass(); err != nil {
+		return err
+	}
 
 	defer foundation.LockThreadWithPool()()
 	emptyArray = foundation.Retain(foundation.Send0(clsNSArray, selArray))

@@ -7,13 +7,82 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
 
+var kiteWindowClass objc.Class
+
+func registerWindowClass() error {
+	if kiteWindowClass != 0 {
+		return nil
+	}
+	var err error
+	kiteWindowClass, err = objc.RegisterClass(
+		"KiteWindow",
+		objc.GetClass("NSWindow"),
+		nil,
+		nil,
+		[]objc.MethodDef{
+			{
+				Cmd: selCanBecomeKeyWindow,
+				Fn:  func(objc.ID, objc.SEL) bool { return true },
+			},
+			{
+				Cmd: selCanBecomeMainWindow,
+				Fn:  func(objc.ID, objc.SEL) bool { return true },
+			},
+		},
+	)
+	return err
+}
+
 func NewWindow(frame foundation.Rect, style WindowStyleMask, backing BackingStoreType) Window {
-	allocated := foundation.Send0(clsNSWindow, selAlloc)
+	cls := clsNSWindow
+	if kiteWindowClass != 0 {
+		cls = objc.ID(kiteWindowClass)
+	}
+	allocated := foundation.Send0(cls, selAlloc)
 	return Window{msgInitWindow(allocated, selInitWithContentRectStyleMaskBackingDefer, frame, style, backing, false)}
 }
 
 func (w Window) MakeKeyAndOrderFront() {
 	foundation.Send1(w.id, selMakeKeyAndOrderFront, 0)
+}
+
+func (w Window) OrderFront() {
+	foundation.Send1(w.id, selOrderFront, 0)
+}
+
+func (w Window) OrderOut() {
+	foundation.Send1(w.id, selOrderOut, 0)
+}
+
+func (w Window) SetClearBackground() {
+	if w.id == 0 || clsNSColor == 0 {
+		return
+	}
+	clear := foundation.Send0(clsNSColor, selClearColor)
+	foundation.Send1(w.id, selSetBackgroundColor, uintptr(clear))
+}
+
+func MainScreen() Screen {
+	if EnsureInitialized() != nil {
+		return Screen{}
+	}
+	return Screen{foundation.Send0(clsNSScreen, selMainScreen)}
+}
+
+func Screens() []Screen {
+	if EnsureInitialized() != nil {
+		return nil
+	}
+	arr := foundation.ArrayFromID(foundation.Send0(clsNSScreen, selScreens))
+	count := arr.Count()
+	if count <= 0 {
+		return nil
+	}
+	screens := make([]Screen, count)
+	for i := range screens {
+		screens[i] = Screen{arr.ObjectAt(i)}
+	}
+	return screens
 }
 
 func (w Window) ConvertRectToScreen(rect foundation.Rect) foundation.Rect {
