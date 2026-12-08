@@ -22,7 +22,7 @@ These packages never import a port, so the same code runs on every port.
 - **State and data:** `kites` for application state, `wind` for queries and mutations, `flight` for stack navigation, `form` for validation.
 - **Event model:** capture, target, and bubble through `core/event`, with the same key and mouse event types.
 - **Logical DOM:** `core/dom` nodes, identity, traversal, scrolling, and selection.
-- **Core services:** `core/promise`, `core/scheduler`, `core/animation`, and the `core/clipboard` contract.
+- **Core services:** `core/promise`, `core/scheduler`, `core/animation`, `core/clipboard`, `core/menu`, and `core/tray` contracts.
 
 ## What belongs to a port
 
@@ -30,7 +30,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 | | Terminal | GFX |
 | --- | --- | --- |
-| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.New(gfx.Window(...))` + `gfx.CreateRoot` + `app.Run` |
+| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.New(gfx.Window(...))`, `gfx.New(gfx.TrayPanel(...))`, or multi-surface `gfx.NewApp()` |
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Percent`, `style.Fr` |
@@ -38,6 +38,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
 | Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
+| Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating `TrayPanel` via `gfx.App` / `gfx.TrayPanel` |
 | Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
@@ -121,8 +122,8 @@ Styling and units still differ: a terminal gap of `1` is one cell, while a GFX g
 ## Where to read next
 
 - [Thinking in Kite](../getting-started/concepts.md) explains the frame pipeline and event flow.
-- GFX guides: [Elements](../gfx/elements.md), [Styling and units](../gfx/styling.md), [Windows, fonts, and services](../gfx/services.md), and [Testing](../gfx/testing.md).
+- GFX guides: [Elements](../gfx/elements.md), [Styling and units](../gfx/styling.md), [Hooks](../gfx/hooks.md), [Windows, fonts, and services](../gfx/services.md), [Menus, tray, and multi-window apps](../gfx/menus-and-tray.md), and [Testing](../gfx/testing.md).
 - [Components](../kitex/components.md) and [Hooks](../kitex/hooks.md) cover the shared Kitex model.
 - [Choose an ecosystem package](../ecosystem/index.md) lists the state, data, and routing packages.
-- Platform services: [Clipboard](clipboard.md), [Open URLs and files](open.md), and [WebAssembly](wasm.md).
+- Platform services: [Clipboard](clipboard.md), [Open URLs and files](open.md), [Menus and system tray](tray.md), and [WebAssembly](wasm.md).
 - [Examples](../examples/index.md) include terminal demos and GFX apps with live browser previews.

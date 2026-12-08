@@ -30,7 +30,7 @@ Kite has a **Terminal** port (`term`) and a **GFX** port (`gfx`), which draws ev
 | Inline CLI with permanent scrollback | [`trail`](./trail/) + [`kitex`](kitex/). Use `<Static>` for finished items and keep the current task live below them. |
 | Retained-mode DOM or custom widgets | `term` + [`term/backend/uv`](term/backend/uv/) + [`term/element`](term/element/) + [`term/style`](term/style/). Use [`core/dom`](core/dom/) for node identity, traversal, and logical border-box and content-box geometry, [`core/event`](core/event/) for input. |
 | Optional app features | [`kites`](kites/) for global state, [`wind`](wind/) for async queries with prefetching, polling, and retries, streams, and optimistic mutations, [`flight`](flight/) for stack routing, [`form`](form/) for typed validation, in-place reset, and cancellable async submission. |
-| Optional tools and integrations | [`x/stage`](x/stage/) for a component playground, [`platform/clipboard`](platform/clipboard/) for the OS-native multi-MIME clipboard, [`platform/open`](platform/open/) to open links and files or reveal items in the file manager, [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`term/termtest`](term/termtest/) and [`kitex/kitextest`](kitex/kitextest/) for headless TUI and port-free component tests, respectively. |
+| Optional tools and integrations | [`x/stage`](x/stage/) for a component playground, [`platform/clipboard`](platform/clipboard/) for the OS-native multi-MIME clipboard, [`platform/open`](platform/open/) to open links and files or reveal items in the file manager, [`platform/tray`](platform/tray/) for a standalone OS system tray (`core/tray`), [`devtools`](devtools/) for the web inspector, X-Ray, and profiler, [`term/termtest`](term/termtest/) and [`kitex/kitextest`](kitex/kitextest/) for headless TUI and port-free component tests, respectively. |
 
 For a browser GFX build, compile your existing `gfx.Window` entry point with
 `GOOS=js GOARCH=wasm go build -o app.wasm` and load it with the matching Go `wasm_exec.js`.
@@ -39,7 +39,7 @@ to select an existing `<canvas id="app">`. The browser must support WebGL2.
 
 GFX guides cover [elements](docs/gfx/elements.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), and [headless testing](docs/gfx/testing.md).
 
-For runnable examples of native services, see the GFX [clipboard workbench](examples/gfx/clipboard/)
+For runnable examples of native services and desktop capabilities, see the GFX [desktop capabilities showcase](examples/gfx/capabilities/) (menus, context menus, system tray, and tray panels), [clipboard workbench](examples/gfx/clipboard/),
 and [resource launcher](examples/gfx/open/).
 
 ## 🚀 Getting Started
@@ -355,9 +355,9 @@ Run the native desktop harness with `examples/bench/` or see **[docs/tooling/per
 ## 📖 Documentation & Guides
 
 - [Interactive Docs Site](https://masterkeysrd.github.io/kite/) · [Learn Kite: Quick Start & Task Manager Tutorial](https://masterkeysrd.github.io/kite/learn/)
-- Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · Platform guides: [Clipboard](docs/platforms/clipboard.md) · [Open](docs/platforms/open.md) · [WebAssembly](docs/platforms/wasm.md)
+- Ecosystem guides: [Kites](docs/ecosystem/kites.md) · [Wind](docs/ecosystem/wind.md) · [Flight](docs/ecosystem/flight.md) · [Form](docs/ecosystem/form.md) · [Stage](docs/ecosystem/stage.md) · Platform guides: [Clipboard](docs/platforms/clipboard.md) · [Open](docs/platforms/open.md) · [Menus & Tray](docs/platforms/tray.md) · [WebAssembly](docs/platforms/wasm.md)
 
-- [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md)
+- [Quickstart: build a counter](docs/getting-started/quickstart.md) · [Core concepts](docs/getting-started/concepts.md) · [GFX menus, tray & multi-window](docs/gfx/menus-and-tray.md)
 - [Elements](docs/term/elements.md) · [Styling](docs/term/styling.md) · [Layout](docs/core/layout.md)
 - [Kitex components](docs/kitex/components.md) · [Inline CLIs with Trail](docs/term/trail.md)
 - [Testing](docs/term/testing.md) · [DevTools](docs/tooling/devtools.md) · [Performance](docs/tooling/performance.md) · [Examples](docs/examples/index.md)

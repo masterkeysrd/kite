@@ -18,9 +18,11 @@ Mount a Kitex root with `gfx.CreateRoot(app).Render(...)` or an imperative tree 
 | `WithResizable(v)` | Whether the user can resize the window. On by default |
 | `WithFrameless(v)` | Omit the native title bar and frame |
 | `WithClearColor(c)` | Color drawn behind everything each frame. Defaults to `#edf3f5` |
+| `WithMenuBar(m)` | Initial window menu bar (`core/menu.Menu`) |
+| `WithMenuStyle(s)` | Menu presentation preference (`MenuStyleAuto`, `MenuStyleNative`, or `MenuStyleCustom`) |
 | `WithCanvasID(id)` | In a browser, the `<canvas id="...">` to draw into |
 
-Engine options go to `gfx.New` after the host: `WithFontRegistry`, `WithClipboard`, `WithProfiler`, and `WithScaleFactor` and `WithColorScheme` for hosts without a window.
+Engine options go to `gfx.New` after the host: `WithFontRegistry`, `WithClipboard`, `WithProfiler`, `WithTray`, `WithInitialMenuBar`, `WithHidden`, and `WithScaleFactor` and `WithColorScheme` for hosts without a window.
 
 ```go
 app := gfx.New(gfx.Window(
@@ -49,6 +51,8 @@ app := gfx.New(gfx.Custom(driver, 960, 640))
 | `gfx.Window` (Linux 64-bit) | `go run .` | Wayland with X11 fallback + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`, `KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
 | `gfx.Window` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
 | `gfx.Window` (Browser) | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js` |
+| `gfx.TrayPanel(cfg...)` | `go run .` | Single-call accessory tray item + persistent hidden floating panel (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
+| `gfx.NewApp(cfg...)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a shared `FontRegistry` |
 | `gfx.Headless(w, h)` | `go run .` | No window or GPU; runs until `ctx` cancels or `app.Close()` |
 | `gfx.Custom(driver, w, h)` | `gfx/gfxtest` | Presents to your own `gfx.Driver` (see [Testing GFX apps](testing.md)) |
 
@@ -127,3 +131,7 @@ gfx.Button(gfx.ButtonProps{
 ```
 
 Validate user-provided input before calling these functions, and don't pass untrusted strings to `Path`. Run `go run ./examples/gfx/open` for a resource launcher that shows each outcome.
+
+## Menus, system tray, and multi-window apps
+
+For declarative menu bars, context menus, standalone system trays, and multi-surface `gfx.App` / `gfx.TrayPanel` applications, see [Menus, tray, and multi-window apps](menus-and-tray.md) and the port-neutral [Menus and system tray](../platforms/tray.md) guide. Run `go run ./examples/gfx/capabilities` for a complete showcase.

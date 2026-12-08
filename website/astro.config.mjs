@@ -110,6 +110,7 @@ export default defineConfig({
           ['Choose a platform', ''],
           ['Clipboard', 'clipboard'],
           ['Open URLs & files', 'open'],
+          ['Menus & system tray', 'tray'],
           ['WebAssembly', 'wasm'],
         ]),
         section('Terminal', 'term', [
@@ -125,6 +126,7 @@ export default defineConfig({
           ['Styling and units', 'styling'],
           ['Hooks', 'hooks'],
           ['Windows, fonts, and services', 'services'],
+          ['Menus, tray & multi-window', 'menus-and-tray'],
           ['Testing', 'testing'],
         ]),
         section('Kitex', 'kitex', [

@@ -114,6 +114,25 @@ if err := os.WriteFile("frame.svg", []byte(env.DumpSVG()), 0o644); err != nil {
 
 From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` produces the same kind of snapshot for a full example app.
 
+## Test menus, trays, and floating panels
+
+`gfxtest.New` automatically wires an in-memory `tray.MemoryTray` (override with `gfx.WithTray(...)`) and attaches Kite's overlay context menu fallback (`gfx.AttachContextMenuFallback`). For tray-panel components that start hidden, create the environment with `gfxtest.NewTrayPanel(t, w, h, opts...)`.
+
+| Method | Use it to |
+| --- | --- |
+| `env.Tray()` | Access the auto-wired `*tray.MemoryTray` (icon, title, tooltip, menu) |
+| `env.ClickTray(ev)` | Simulate a left/right/middle tray click with optional screen anchor and flush |
+| `env.MenuBar()` | Inspect the engine's current menu bar snapshot |
+| `env.ShowContextMenu(m, x, y)` | Open a context menu at `(x, y)` and flush |
+| `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
+| `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then menu bar) and flush |
+| `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `gfx.UseVisible()`) |
+| `env.SetMenuStyle(s)` | Simulate `gfx.MenuStyleNative` or `gfx.MenuStyleCustom` (driving `gfx.UseMenuStyle()`) |
+| `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
+| `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
+
+If you build a standalone `gfx.Headless` or `gfx.Custom` host outside `gfxtest` and want Kite's built-in context menu overlay, call `gfx.AttachContextMenuFallback(eng)` once after `gfx.New`.
+
 ## Test logic without a renderer
 
 Hooks and state logic that don't draw can use `kitex/kitextest`, which has no port at all. Put shared logic in port-free Kitex functions, as in [Choose a platform](../platforms/index.md#share-logic-write-a-view-per-port), and test it there. Use `gfxtest` for what only the GFX port can show: input, focus, layout, and painted output.

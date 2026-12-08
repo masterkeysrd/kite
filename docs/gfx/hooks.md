@@ -1,10 +1,10 @@
 ---
 title: Hooks
-description: Read the host color scheme and access the owning document from GFX Kitex components.
+description: Read the host color scheme, window visibility, document, menu bar, and system tray state from GFX Kitex components.
 platforms: [GFX]
 ---
 
-The `gfx` package exposes two GFX-specific hooks for Kitex components. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
+The `gfx` package exposes GFX-specific hooks for Kitex components covering color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
 
 ## Color scheme (`UseColorScheme`)
 
@@ -133,9 +133,47 @@ var searchField = kitex.FC("SearchField", func(kitex.NoProps) kitex.Node {
 
 Note that `focused` above is only needed when component logic depends on focus state; use `Focus` or `FocusVisible` style overrides for focus rings and border highlights. For full propagation rules, key matching, and focus traversal, see [Events and focus](../core/events-and-focus.md).
 
+## Visibility and declarative menu & tray hooks
+
+Components running inside a `gfx.Window`, `gfx.TrayPanel`, or `gfx.App` surface can react to host visibility and drive menus and tray metadata declaratively:
+
+- **`gfx.UseVisible()`** returns whether the owning window or floating panel is currently visible and re-renders whenever visibility changes (via `event.EventVisibilityChange`). Useful for pausing background polling or resetting transient panel UI while hidden.
+- **`gfx.UseMenuStyle()`** returns the window's resolved effective `gfx.MenuStyle` (`MenuStyleNative` when an OS menu bar such as macOS `NSMenu`, Win32 `HMENU`, or KDE Global Menu is active; `MenuStyleCustom` when the component should render an in-window `gfx.MenuBar`) and re-renders whenever the style changes.
+- **`gfx.UseMenuBar(m)`** binds a `core/menu.Menu` as the window's menu bar while mounted and clears it on unmount. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
+- **`gfx.UseTray()`** returns the bound `core/tray.Tray` (or `nil` when none is attached) and re-renders if a tray is attached later.
+- **`gfx.UseTrayIcon(icon)`**, **`gfx.UseTrayTitle(title)`**, **`gfx.UseTrayTooltip(tip)`**, and **`gfx.UseTrayMenu(m)`** declaratively synchronize tray metadata whenever their inputs change (`UseTrayMenu` uses the same structural diffing and live callback indirection as `UseMenuBar`). All four safely no-op when no tray is bound.
+
+```go
+var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
+	visible := gfx.UseVisible()
+	count, setCount := kitex.UseState(0)
+
+	gfx.UseTrayTitle(fmt.Sprintf("%d", count()))
+	gfx.UseTrayMenu(menu.New(
+		menu.Item{ID: "reset", Label: "Reset", OnClick: func() { setCount(0) }},
+	))
+
+	state := "Hidden"
+	if visible {
+		state = "Visible"
+	}
+	return gfx.View(gfx.ViewProps{}, kitex.Textf("Panel: %s (%d)", state, count()))
+})
+```
+
+For multi-surface `gfx.App`, `gfx.TrayPanel`, and 3-way `MenuStyle` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
+
 ## Hook reference
 
 | Hook | Signature | Purpose |
 | --- | --- | --- |
 | `gfx.UseColorScheme` | `func() gfx.ColorScheme` | Returns the host's preferred color scheme (`ColorSchemeLight`, `ColorSchemeDark`, or `ColorSchemeUnknown`) and re-renders on OS or host theme changes. |
 | `gfx.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
+| `gfx.UseVisible` | `func() bool` | Returns whether the owning window or floating panel is currently visible and re-renders on `EventVisibilityChange`. |
+| `gfx.UseMenuStyle` | `func() gfx.MenuStyle` | Returns the resolved effective menu style (`MenuStyleNative` or `MenuStyleCustom`) and re-renders whenever it changes. |
+| `gfx.UseMenuBar` | `func(menu.Menu)` | Binds a declarative menu bar while mounted and clears it on unmount, skipping OS menu rebuilds when structure is unchanged. |
+| `gfx.UseTray` | `func() tray.Tray` | Returns the bound `tray.Tray` (or `nil`) and re-renders if a tray is attached or replaced. |
+| `gfx.UseTrayIcon` | `func(tray.Icon)` | Declaratively updates the bound tray's icon (no-op when unbound). |
+| `gfx.UseTrayTitle` | `func(string)` | Declaratively updates the bound tray's title (no-op when unbound). |
+| `gfx.UseTrayTooltip` | `func(string)` | Declaratively updates the bound tray's tooltip (no-op when unbound). |
+| `gfx.UseTrayMenu` | `func(menu.Menu)` | Declaratively updates the bound tray's context menu, skipping OS rebuilds when structure is unchanged (no-op when unbound). |
