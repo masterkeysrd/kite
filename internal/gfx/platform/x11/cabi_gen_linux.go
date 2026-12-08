@@ -30,6 +30,7 @@ type x11Lib struct {
 	deleteProperty        func(dpy uintptr, w uintptr, property uintptr) int32
 	storeName             func(dpy uintptr, w uintptr, name *byte) int32
 	setWMNormalHints      func(dpy uintptr, w uintptr, hints *xSizeHints)
+	setWMHints            func(dpy uintptr, w uintptr, hints *xWMHints) int32
 	mapWindow             func(dpy uintptr, w uintptr) int32
 	mapRaised             func(dpy uintptr, w uintptr) int32
 	unmapWindow           func(dpy uintptr, w uintptr) int32
@@ -176,6 +177,12 @@ func (l *x11Lib) load() error {
 			return fmt.Errorf("x11: symbol XSetWMNormalHints unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.setWMNormalHints, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSetWMHints")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.setWMHints, addr)
+		}
 	}
 	{
 		addr, err := purego.Dlsym(handle, "XMapWindow")

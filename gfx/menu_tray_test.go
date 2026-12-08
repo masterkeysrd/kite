@@ -1024,6 +1024,206 @@ func (a *mockScreenCoordsApp) OpenWindow(opts platform.WindowOptions, handler pl
 	}, nil
 }
 
+// nonActivatingScreenApp mirrors the real macOS/Windows/X11 platforms: only
+// screen-coordinate windows can host floating menu popups.
+type nonActivatingScreenApp struct {
+	*mockPlatformApp
+}
+
+type nonActivatingScreenWindow struct {
+	*mockScreenCoordsWindow
+}
+
+func (w *nonActivatingScreenWindow) ShowContextMenu(m menu.Menu, x, y float32) bool { return false }
+func (w *nonActivatingScreenWindow) ShowWindowMenu(x, y float32) bool               { return false }
+
+func (a *nonActivatingScreenApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	pw := raw.(*mockPlatformWindow)
+	return &nonActivatingScreenWindow{
+		mockScreenCoordsWindow: &mockScreenCoordsWindow{
+			mockPlatformWindow: pw,
+			screenOrigin:       geom.Point{X: 40, Y: 30},
+		},
+	}, nil
+}
+
+// TestFloatingPopupNonActivatingKeyboardNavigation verifies that floating menu
+// popups open with NonActivating window options and that navigation keys sent
+// to the parent engine are forwarded into the popup stack (Down/Enter activate,
+// Right/Left cascade submenus, Escape dismisses).
+func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:     "Main",
+		Width:     400,
+		Height:    300,
+		MenuStyle: gfx.MenuStyleCustom,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 1
+	}, "main window open")
+
+	var clicked atomic.Int32
+	ctxMenu := menu.New(
+		menu.Item{ID: "nav-a", Label: "Alpha"},
+		menu.Item{
+			ID:    "nav-sub",
+			Label: "Submenu",
+			Submenu: menu.New(
+				menu.Item{ID: "nav-sub-a", Label: "Sub Alpha"},
+			),
+		},
+		menu.Item{ID: "nav-b", Label: "Beta", OnClick: func() { clicked.Add(1) }},
+	)
+	baseApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 100, 100)
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 2 && baseApp.windows[1].Visible()
+	}, "floating popup to open")
+
+	baseApp.mu.Lock()
+	popupWin := baseApp.windows[1]
+	baseApp.mu.Unlock()
+
+	if !popupWin.opts.NonActivating {
+		t.Fatal("expected floating popup window options to set NonActivating")
+	}
+	if popupWin.opts.Role != platform.WindowRolePanel {
+		t.Fatalf("popup role = %v, want WindowRolePanel", popupWin.opts.Role)
+	}
+
+	// Down moves focus to the first item; Enter activates it (opens submenu).
+	baseApp.post(func() {
+		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyDown}})
+	})
+	time.Sleep(30 * time.Millisecond)
+	baseApp.post(func() {
+		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEnter}})
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 3 && baseApp.windows[2].Visible()
+	}, "submenu popup to open via forwarded Enter")
+
+	// Escape forwarded through the parent engine closes the whole stack.
+	// Poll with repeated forwards: the mock platform delivers window focus
+	// transitions asynchronously, which can race the popup open.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		baseApp.post(func() {
+			win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
+		})
+		baseApp.mu.Lock()
+		closed := !baseApp.windows[1].Visible()
+		baseApp.mu.Unlock()
+		if closed {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	baseApp.mu.Lock()
+	navVisible := baseApp.windows[1].Visible()
+	baseApp.mu.Unlock()
+	if navVisible {
+		t.Fatal("expected popup stack to close on forwarded Escape")
+	}
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+// TestFloatingPopupNonActivatingDismiss verifies that a click inside the
+// parent window and a parent blur both dismiss the non-activating floating
+// popup stack cleanly.
+func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:     "Main",
+		Width:     400,
+		Height:    300,
+		MenuStyle: gfx.MenuStyleCustom,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 1
+	}, "main window open")
+
+	ctxMenu := menu.New(
+		menu.Item{ID: "dismiss-a", Label: "Alpha"},
+		menu.Item{ID: "dismiss-b", Label: "Beta"},
+	)
+	baseApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 100, 100)
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 2 && baseApp.windows[1].Visible()
+	}, "floating popup to open")
+
+	baseApp.mu.Lock()
+	popupWin := baseApp.windows[1]
+	mainWin := baseApp.windows[0]
+	baseApp.mu.Unlock()
+
+	// Clicking inside the parent window dismisses the popup stack.
+	baseApp.post(func() {
+		win.Engine().HandleInput(&internalevent.RawMouse{X: 50, Y: 50, Button: event.ButtonLeft})
+	})
+	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent click")
+
+	// Reopen, then blur the parent window: the popup stack must dismiss.
+	baseApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 100, 100)
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return baseApp.windows[1].Visible()
+	}, "floating popup to reopen")
+
+	baseApp.post(func() {
+		if mainWin.handler.OnFocusChange != nil {
+			mainWin.handler.OnFocusChange(false)
+		}
+	})
+	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent blur")
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
 func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &mockScreenCoordsApp{

@@ -12,9 +12,11 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
@@ -66,6 +68,30 @@ type popupLevel struct {
 	open         atomic.Bool
 }
 
+// parentBridge holds the capture-phase listeners attached to the parent
+// engine's document while a screen-coordinate popup stack is open. They keep
+// keyboard navigation working and dismiss the popup stack on click-outside or
+// parent blur even though the popup windows never take OS activation.
+type parentBridge struct {
+	eng      *Engine
+	keySub   event.Subscription
+	mouseSub event.Subscription
+	doc      dom.Document
+}
+
+var popupNavKeys = map[rune]bool{
+	key.KeyUp:     true,
+	key.KeyDown:   true,
+	key.KeyLeft:   true,
+	key.KeyRight:  true,
+	key.KeyEnter:  true,
+	key.KeySpace:  true,
+	key.KeyEscape: true,
+	key.KeyHome:   true,
+	key.KeyEnd:    true,
+	key.KeyTab:    true,
+}
+
 // popupMenuHost manages a lazy stack of reusable floating OS popup windows
 // (WindowRolePanel or Wayland xdg_popup) for rendering context menus, MenuBar
 // dropdowns, and cascading submenus outside parent window bounds.
@@ -82,6 +108,7 @@ type popupMenuHost struct {
 	blurSeq         uint64
 	openSeq         uint64
 	closed          bool
+	bridge          *parentBridge
 }
 
 func newPopupMenuHost(app *App, pApp platform.App) *popupMenuHost {
@@ -188,6 +215,7 @@ func (h *popupMenuHost) openLevel(depth int, parentEng *Engine, m menu.Menu, scr
 	} else if pt, ok := lvl.win.(contract.PanelTarget); ok {
 		pt.ShowAnchored(geom.Rect{Origin: screenPt}, true)
 	}
+	h.attachParentBridge(parentEng)
 	return true
 }
 
@@ -482,6 +510,9 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 		AlwaysOnTop: true,
 		SkipTaskbar: true,
 		HideOnBlur:  false,
+		// Floating menu popups must never steal OS activation from the parent
+		// window; tray panels do not go through this path.
+		NonActivating: true,
 	}
 
 	lvl := &popupLevel{
@@ -651,6 +682,8 @@ func (h *popupMenuHost) closeFrom(minDepth int) {
 		if pt, ok := parent.win.(contract.PanelTarget); ok {
 			pt.Show()
 		}
+	} else if minDepth <= 0 {
+		h.detachParentBridge()
 	}
 }
 
@@ -666,7 +699,144 @@ func (h *popupMenuHost) closeIfParent(eng *Engine) {
 	}
 }
 
+// closeNonActivatingIfParent dismisses an open screen-coordinate non-activating
+// popup stack when its parent window loses OS focus. Wayland child xdg_popup
+// stacks are excluded because opening a grabbed xdg_popup legitimately sends
+// wl_keyboard::leave to the parent surface while the popup is active.
+func (h *popupMenuHost) closeNonActivatingIfParent(eng *Engine) {
+	if h == nil || eng == nil {
+		return
+	}
+	h.mu.Lock()
+	matches := !h.closed && h.activeChildRoot == nil && h.parentEng == eng && h.bridge != nil
+	h.mu.Unlock()
+	if matches {
+		h.closeAll()
+	}
+}
+
+// attachParentBridge installs capture-phase key/mouse listeners on the parent
+// engine's document while a screen-coordinate popup stack is open. The popup
+// windows never take OS activation, so the parent keeps keyboard focus and
+// navigation keys are forwarded to the deepest open popup level. Mouse presses
+// inside the parent dismiss the stack (click-outside). Calling this again for
+// the same engine rebinds cleanly.
+func (h *popupMenuHost) attachParentBridge(eng *Engine) {
+	if h == nil || eng == nil {
+		return
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	if h.bridge != nil && h.bridge.eng == eng {
+		h.mu.Unlock()
+		return
+	}
+	if h.bridge != nil {
+		old := h.bridge
+		h.bridge = nil
+		h.mu.Unlock()
+		old.keySub.Cancel()
+		old.mouseSub.Cancel()
+		h.mu.Lock()
+	}
+	doc := eng.Document()
+	bridge := &parentBridge{eng: eng, doc: doc}
+	h.bridge = bridge
+	h.mu.Unlock()
+
+	bridge.keySub = doc.AddEventListener(event.EventKeyDown, func(ev event.Event) {
+		ke, ok := ev.(*event.KeyEvent)
+		if !ok || ke.DefaultPrevented() || !popupNavKeys[ke.Code] {
+			return
+		}
+		if !h.forwardParentKey(ke, bridge) {
+			return
+		}
+		ke.PreventDefault()
+		ke.StopPropagation()
+	}, event.Capture())
+
+	bridge.mouseSub = doc.AddEventListener(event.EventMouseDown, func(ev event.Event) {
+		if !h.parentMouseDownDismisses(ev, bridge) {
+			return
+		}
+		h.closeAll()
+	}, event.Capture())
+}
+
+// forwardParentKey routes a navigation key from the parent document into the
+// deepest open screen-coordinate popup level. It reports whether the event was
+// consumed.
+func (h *popupMenuHost) forwardParentKey(ke *event.KeyEvent, bridge *parentBridge) bool {
+	h.mu.Lock()
+	if h.closed || h.bridge != bridge {
+		h.mu.Unlock()
+		return false
+	}
+	var target *popupLevel
+	for i := len(h.levels) - 1; i >= 0; i-- {
+		if h.levels[i] != nil && h.levels[i].open.Load() {
+			target = h.levels[i]
+			break
+		}
+	}
+	h.mu.Unlock()
+	if target == nil || target.eng.IsClosed() {
+		return false
+	}
+	target.eng.HandleInput(&internalevent.RawKey{Key: ke.Key})
+	return true
+}
+
+// parentMouseDownDismisses reports whether a captured mousedown inside the
+// parent engine should dismiss the popup stack. MenuBar top-level buttons are
+// exempt: pressing a menu button while its floating dropdown is open must not
+// immediately close the popup (the button's own toggle logic decides).
+func (h *popupMenuHost) parentMouseDownDismisses(ev event.Event, bridge *parentBridge) bool {
+	h.mu.Lock()
+	if h.closed || h.bridge != bridge {
+		h.mu.Unlock()
+		return false
+	}
+	h.mu.Unlock()
+
+	target, ok := ev.Target().(dom.Node)
+	if !ok || target == nil {
+		return true
+	}
+	for n := target; n != nil; n = n.Parent() {
+		if role := nodeRole(n); role == "menubar" || role == "menuitem" {
+			return false
+		}
+	}
+	return true
+}
+
+func nodeRole(n dom.Node) string {
+	if el, ok := n.(dom.Element); ok {
+		role, _ := el.Attribute("role")
+		return role
+	}
+	return ""
+}
+
+func (h *popupMenuHost) detachParentBridge() {
+	h.mu.Lock()
+	bridge := h.bridge
+	h.bridge = nil
+	h.mu.Unlock()
+	if bridge == nil {
+		return
+	}
+	bridge.keySub.Cancel()
+	bridge.mouseSub.Cancel()
+}
+
 func (h *popupMenuHost) closeAll() {
+	h.detachParentBridge()
 	h.mu.Lock()
 	h.blurSeq++
 	dismiss := h.onDismiss
@@ -686,6 +856,7 @@ func (h *popupMenuHost) closeAll() {
 }
 
 func (h *popupMenuHost) cleanup() {
+	h.detachParentBridge()
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()

@@ -29,9 +29,13 @@ type WindowOptions struct {
 	Frameless           bool
 	Role                WindowRole
 	Hidden              bool
-	AlwaysOnTop           bool
-	SkipTaskbar           bool
-	HideOnBlur            bool
+	AlwaysOnTop         bool
+	SkipTaskbar         bool
+	HideOnBlur          bool
+	// NonActivating marks a floating popup window that must never steal OS
+	// window focus or activation from its parent window (menu popups, context
+	// menus). Tray panels and other WindowRolePanel windows leave this false.
+	NonActivating         bool
 	MenuBar               *menu.Menu
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference

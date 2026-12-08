@@ -127,3 +127,21 @@ func BenchmarkExtractTextNSString(b *testing.B) {
 	}
 	_ = sink
 }
+
+func TestWindowNonActivatingFlag(t *testing.T) {
+	w := Window{id: objc.ID(0x1234)}
+	if IsNonActivating(w) {
+		t.Fatal("expected default IsNonActivating to be false")
+	}
+	SetNonActivating(w, true)
+	if !IsNonActivating(w) {
+		t.Fatal("expected IsNonActivating to be true after SetNonActivating(true)")
+	}
+	SetNonActivating(w, false)
+	if IsNonActivating(w) {
+		t.Fatal("expected IsNonActivating to be false after SetNonActivating(false)")
+	}
+	if IsNonActivating(Window{}) {
+		t.Fatal("expected zero Window IsNonActivating to be false")
+	}
+}

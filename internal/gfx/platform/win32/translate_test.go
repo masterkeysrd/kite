@@ -614,6 +614,24 @@ func TestWindowStylesForOptions(t *testing.T) {
 			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoRedirectionBitmap,
 		},
+		{
+			name:      "non-activating panel popup adds WS_EX_NOACTIVATE",
+			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, NonActivating: true},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate,
+		},
+		{
+			name:      "tray panel (NonActivating false) has no WS_EX_NOACTIVATE",
+			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, NonActivating: false},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost,
+		},
+		{
+			name:      "non-activating normal window adds WS_EX_NOACTIVATE",
+			opts:      contract.WindowOptions{Frameless: true, NonActivating: true},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExAppWindow | wsExNoActivate,
+		},
 	}
 
 	for _, tc := range tests {

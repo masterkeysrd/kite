@@ -35,6 +35,15 @@ func TestX11EventABILayouts(t *testing.T) {
 	if got := unsafe.Sizeof(xSizeHints{}); got != 80 {
 		t.Errorf("sizeof(XSizeHints) = %d, want 80", got)
 	}
+	if got := unsafe.Sizeof(xWMHints{}); got != 56 {
+		t.Errorf("sizeof(XWMHints) = %d, want 56", got)
+	}
+	if got := unsafe.Offsetof(xWMHints{}.Input); got != 8 {
+		t.Errorf("offsetof(XWMHints.input) = %d, want 8", got)
+	}
+	if got := unsafe.Offsetof(xWMHints{}.WindowGroup); got != 48 {
+		t.Errorf("offsetof(XWMHints.window_group) = %d, want 48", got)
+	}
 	if got := unsafe.Offsetof(xKeyEvent{}.Keycode); got != 84 {
 		t.Errorf("offsetof(XKeyEvent.keycode) = %d, want 84", got)
 	}

@@ -103,6 +103,7 @@ const (
 	wsExToolWindow          uint32 = 0x00000080
 	wsExAppWindow           uint32 = 0x00040000
 	wsExNoRedirectionBitmap uint32 = 0x00200000
+	wsExNoActivate          uint32 = 0x08000000
 )
 
 // Win32 WM_ACTIVATE states.
@@ -432,6 +433,9 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 			style |= wsCaption
 			exStyle |= wsExNoRedirectionBitmap
 		}
+		if opts.NonActivating {
+			exStyle |= wsExNoActivate
+		}
 		return style, exStyle
 	}
 	style, exStyle = windowStyles(opts.Frameless, opts.Resizable)
@@ -444,6 +448,9 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 	}
 	if opts.Backdrop != theme.BackdropNone && opts.MenuBar == nil {
 		exStyle |= wsExNoRedirectionBitmap
+	}
+	if opts.NonActivating {
+		exStyle |= wsExNoActivate
 	}
 	return style, exStyle
 }

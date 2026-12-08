@@ -45,6 +45,9 @@ type x11ABI interface {
 	storeName(dpy, w uintptr, name *byte) int32
 	//gencabi:sym XSetWMNormalHints
 	setWMNormalHints(dpy, w uintptr, hints *xSizeHints)
+	//gencabi:sym XSetWMHints
+	//gencabi:optional
+	setWMHints(dpy, w uintptr, hints *xWMHints) int32
 	//gencabi:sym XMapWindow
 	mapWindow(dpy, w uintptr) int32
 	//gencabi:sym XMapRaised

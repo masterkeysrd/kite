@@ -42,6 +42,7 @@ type Window struct {
 	role           contract.WindowRole
 	frameless      bool
 	hideOnBlur     bool
+	nonActivating  bool
 	hidden         bool
 	backdrop       theme.Backdrop
 	backdropActive bool
@@ -107,12 +108,13 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	}
 
 	w := &Window{
-		app:        appkit.SharedApplication(),
-		title:      opts.Title,
-		role:       opts.Role,
-		hideOnBlur: opts.HideOnBlur,
-		hidden:     opts.Hidden,
-		appOwner:   appOwner,
+		app:           appkit.SharedApplication(),
+		title:         opts.Title,
+		role:          opts.Role,
+		hideOnBlur:    opts.HideOnBlur,
+		nonActivating: opts.NonActivating,
+		hidden:        opts.Hidden,
+		appOwner:      appOwner,
 	}
 	if appOwner == nil {
 		if opts.Role == contract.WindowRolePanel {
@@ -145,6 +147,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	}
 
 	w.native.SetReleasedWhenClosed(false)
+	appkit.SetNonActivating(w.native, opts.NonActivating)
 	w.view = appkit.NewView(viewClass, frame)
 	w.layer = mtl.NewLayer()
 	if w.view.IsNil() || w.layer.IsNil() {
@@ -368,8 +371,14 @@ func (w *Window) Show() {
 		return
 	}
 	wasVisible := w.visible.Swap(true)
-	w.native.MakeKeyAndOrderFront()
-	w.app.ActivateIgnoringOtherApps(true)
+	if w.nonActivating {
+		// Floating menu popup: order front without becoming key window so the
+		// parent keeps key/main status (active titlebar, traffic lights).
+		w.native.OrderFront()
+	} else {
+		w.native.MakeKeyAndOrderFront()
+		w.app.ActivateIgnoringOtherApps(true)
+	}
 	if !wasVisible && w.handler.OnVisibilityChange != nil {
 		w.handler.OnVisibilityChange(true)
 	}
@@ -761,6 +770,7 @@ func (w *Window) dispose() {
 		delete(windows, w.view.ID())
 	}
 	if !w.native.IsNil() {
+		appkit.SetNonActivating(w.native, false)
 		w.native.SetDelegate(appkit.View{})
 		w.native.Release()
 	}
@@ -800,8 +810,12 @@ func (w *Window) Run(h contract.Handler) error {
 		defer foundation.NewAutoreleasePool().Drain()
 		w.app.FinishLaunching()
 		if !w.hidden {
-			w.native.MakeKeyAndOrderFront()
-			w.app.ActivateIgnoringOtherApps(true)
+			if w.nonActivating {
+				w.native.OrderFront()
+			} else {
+				w.native.MakeKeyAndOrderFront()
+				w.app.ActivateIgnoringOtherApps(true)
+			}
 			if !w.visible.Swap(true) && w.handler.OnVisibilityChange != nil {
 				w.handler.OnVisibilityChange(true)
 			}

@@ -207,6 +207,21 @@ type motifWMHints struct {
 	Status      uint64
 }
 
+// xWMHints mirrors XWMHints from <X11/Xutil.h> on 64-bit LP64 Linux (56 bytes).
+type xWMHints struct {
+	Flags        int64
+	Input        int32
+	InitialState int32
+	IconPixmap   uintptr
+	IconWindow   uintptr
+	IconX        int32
+	IconY        int32
+	IconMask     uintptr
+	WindowGroup  uintptr
+}
+
+const xwmHintInput int64 = 1 << 0
+
 var xlib struct {
 	once sync.Once
 	err  error
@@ -247,6 +262,7 @@ type Window struct {
 	role              contract.WindowRole
 	resizable         bool
 	hideOnBlur        bool
+	nonActivating     bool
 	anchored          bool
 	hasLastAnchor     bool
 	lastAnchor        geom.Rect
@@ -350,6 +366,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		role:              opts.Role,
 		resizable:         opts.Resizable,
 		hideOnBlur:        opts.HideOnBlur,
+		nonActivating:     opts.NonActivating,
 		cursors:           make(map[style.CursorShape]uintptr),
 		theme:             initialTheme,
 		colorScheme:       initialTheme.Scheme,
@@ -412,6 +429,9 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		enterWindowMask | leaveWindowMask | pointerMotionMask | exposureMask |
 		structureNotifyMask | focusChangeMask)
 	xlib.selectInput(dpy, win, mask)
+	if opts.NonActivating {
+		w.applyNonActivatingHints()
+	}
 	w.SetTitle(opts.Title)
 	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
 		w.SetMenuBar(*opts.MenuBar)
@@ -435,6 +455,41 @@ func (w *Window) applyNetWMState() {
 		int32(len(w.netWMStateAtoms)),
 	)
 	runtime.KeepAlive(w.netWMStateAtoms)
+}
+
+// applyNonActivatingHints configures a floating menu popup so mapping it never
+// steals input focus or EWMH active-window status from the parent window:
+//   - WM_HINTS input=False tells ICCCM window managers not to focus this window.
+//   - _NET_WM_WINDOW_TYPE=_NET_WM_WINDOW_TYPE_POPUP_MENU tells EWMH compositors
+//     (Mutter, KWin, Xfwm4, etc.) to treat the window as a non-activating menu.
+func (w *Window) applyNonActivatingHints() {
+	if w.display == 0 || w.window == 0 {
+		return
+	}
+	if xlib.setWMHints != nil {
+		hints := xWMHints{
+			Flags: xwmHintInput,
+			Input: 0,
+		}
+		xlib.setWMHints(w.display, w.window, &hints)
+		runtime.KeepAlive(hints)
+	}
+	winTypeProp := internAtom(w.display, "_NET_WM_WINDOW_TYPE", 0)
+	popupType := internAtom(w.display, "_NET_WM_WINDOW_TYPE_POPUP_MENU", 0)
+	if winTypeProp != 0 && popupType != 0 {
+		atoms := [1]uintptr{popupType}
+		xlib.changeProperty(
+			w.display,
+			w.window,
+			winTypeProp,
+			xaAtom,
+			32,
+			propModeReplace,
+			unsafe.Pointer(&atoms[0]),
+			1,
+		)
+		runtime.KeepAlive(atoms)
+	}
 }
 
 // SurfaceHandle returns the X11 Window XID.
@@ -624,6 +679,9 @@ func (w *Window) Show() {
 	if w.display != 0 && w.window != 0 {
 		w.applyNetWMState()
 		xlib.mapRaised(w.display, w.window)
+		// Non-activating floating popups never call XSetInputFocus or send
+		// _NET_ACTIVE_WINDOW; WM_HINTS/input_focus hints set at creation keep
+		// the keyboard focus on the parent window.
 		xlib.flush(w.display)
 		w.mapped = true
 	}

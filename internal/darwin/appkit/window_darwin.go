@@ -3,11 +3,17 @@
 package appkit
 
 import (
+	"sync"
+
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
 
-var kiteWindowClass objc.Class
+var (
+	kiteWindowClass      objc.Class
+	nonActivatingMu      sync.RWMutex
+	nonActivatingWindows = map[objc.ID]bool{}
+)
 
 func registerWindowClass() error {
 	if kiteWindowClass != 0 {
@@ -22,15 +28,29 @@ func registerWindowClass() error {
 		[]objc.MethodDef{
 			{
 				Cmd: selCanBecomeKeyWindow,
-				Fn:  func(objc.ID, objc.SEL) bool { return true },
+				Fn: func(self objc.ID, _ objc.SEL) bool {
+					return !isNonActivatingID(self)
+				},
 			},
 			{
 				Cmd: selCanBecomeMainWindow,
-				Fn:  func(objc.ID, objc.SEL) bool { return true },
+				Fn: func(self objc.ID, _ objc.SEL) bool {
+					return !isNonActivatingID(self)
+				},
 			},
 		},
 	)
 	return err
+}
+
+func isNonActivatingID(id objc.ID) bool {
+	if id == 0 {
+		return false
+	}
+	nonActivatingMu.RLock()
+	v := nonActivatingWindows[id]
+	nonActivatingMu.RUnlock()
+	return v
 }
 
 func NewWindow(frame foundation.Rect, style WindowStyleMask, backing BackingStoreType) Window {
@@ -40,6 +60,30 @@ func NewWindow(frame foundation.Rect, style WindowStyleMask, backing BackingStor
 	}
 	allocated := foundation.Send0(cls, selAlloc)
 	return Window{msgInitWindow(allocated, selInitWithContentRectStyleMaskBackingDefer, frame, style, backing, false)}
+}
+
+// SetNonActivating marks a KiteWindow so its canBecomeKeyWindow /
+// canBecomeMainWindow overrides return false: the window can still receive
+// mouse hover and clicks without stealing key/main status (and thus OS
+// activation) from the parent window. Floating menu popups opt in; normal
+// windows and tray panels leave it false. Call with false on dispose to
+// release the entry.
+func SetNonActivating(w Window, nonActivating bool) {
+	if w.id == 0 {
+		return
+	}
+	nonActivatingMu.Lock()
+	if nonActivating {
+		nonActivatingWindows[w.id] = true
+	} else {
+		delete(nonActivatingWindows, w.id)
+	}
+	nonActivatingMu.Unlock()
+}
+
+// IsNonActivating reports whether a window was marked non-activating.
+func IsNonActivating(w Window) bool {
+	return isNonActivatingID(w.id)
 }
 
 func (w Window) MakeKeyAndOrderFront() {

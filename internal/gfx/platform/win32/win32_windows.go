@@ -98,9 +98,10 @@ const (
 
 	cwUseDefault uintptr = 0x80000000
 
-	swHide    = 0
-	swShow    = 5
-	swRestore = 9
+	swHide           = 0
+	swShow           = 5
+	swShowNoActivate = 4
+	swRestore        = 9
 
 	swpNoSize       = 0x0001
 	swpNoMove       = 0x0002
@@ -157,6 +158,7 @@ const (
 	wmEraseBkgnd                  = 0x0014
 	wmSettingChange               = 0x001A
 	wmSetCursor                   = 0x0020
+	wmMouseActivate               = 0x0021
 	wmGetMinMaxInfo               = 0x0024
 	wmNCCreate                    = 0x0081
 	wmNCCalcSize                  = 0x0083
@@ -196,6 +198,10 @@ const (
 	mouseBitLeft   uint8 = 1 << 0
 	mouseBitMiddle uint8 = 1 << 1
 	mouseBitRight  uint8 = 1 << 2
+
+	// maNoActivate is the WM_MOUSEActivate return value that delivers the
+	// mouse input without activating the target window.
+	maNoActivate = 3
 )
 
 // Win32 ABI structures matching LLP64 on windows/amd64 and windows/arm64.
@@ -352,6 +358,9 @@ type Window struct {
 	role       contract.WindowRole
 	hidden     bool
 	hideOnBlur bool
+	// nonActivating marks a floating popup that must never take OS activation
+	// (menu popups); tray panels keep it false so they activate normally.
+	nonActivating bool
 
 	sizeMu   sync.RWMutex
 	logicalW float32
@@ -486,18 +495,19 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	winStyle, winExStyle := windowStylesForOptions(opts)
 	w := &Window{
-		style:      winStyle,
-		exStyle:    winExStyle,
-		minWidth:   opts.MinWidth,
-		minHeight:  opts.MinHeight,
-		role:       opts.Role,
-		hidden:     opts.Hidden,
-		hideOnBlur: opts.HideOnBlur,
-		logicalW:   opts.Width,
-		logicalH:   opts.Height,
-		scale:      1.0,
-		dpi:        96,
-		hcursor:    loadStandardCursor(idcArrow),
+		style:         winStyle,
+		exStyle:       winExStyle,
+		minWidth:      opts.MinWidth,
+		minHeight:     opts.MinHeight,
+		role:          opts.Role,
+		hidden:        opts.Hidden,
+		hideOnBlur:    opts.HideOnBlur,
+		nonActivating: opts.NonActivating,
+		logicalW:      opts.Width,
+		logicalH:      opts.Height,
+		scale:         1.0,
+		dpi:           96,
+		hcursor:       loadStandardCursor(idcArrow),
 	}
 
 	pendingID := nextPendingID.Add(1)
@@ -840,11 +850,20 @@ func (w *Window) Show() {
 	iconic, _, _ := procIsIconic.Call(w.hwnd)
 	if iconic != 0 {
 		_, _, _ = procShowWindow.Call(w.hwnd, swRestore)
+	} else if w.nonActivating {
+		// Floating menu popup: show without stealing activation from the
+		// parent window (SetWindowPos already used swpNoActivate).
+		_, _, _ = procShowWindow.Call(w.hwnd, swShowNoActivate)
 	} else {
 		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
 	}
-	_, _, _ = procBringWindowToTop.Call(w.hwnd)
-	_, _, _ = procSetForegroundWindow.Call(w.hwnd)
+	if w.nonActivating {
+		// Bring the popup above sibling topmost windows without activating it.
+		_, _, _ = procSetWindowPos.Call(w.hwnd, hwndTopMost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	} else {
+		_, _, _ = procBringWindowToTop.Call(w.hwnd)
+		_, _, _ = procSetForegroundWindow.Call(w.hwnd)
+	}
 	if !wasVisible {
 		w.notifyVisibility(true)
 	}
@@ -1199,7 +1218,11 @@ func (w *Window) Run(handler contract.Handler) error {
 
 	w.handler = handler
 	if !w.hidden {
-		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
+		showCmd := uintptr(swShow)
+		if w.nonActivating {
+			showCmd = swShowNoActivate
+		}
+		_, _, _ = procShowWindow.Call(w.hwnd, showCmd)
 		_, _, _ = procUpdateWindow.Call(w.hwnd)
 		wasVisible := w.visible.Swap(true)
 		if !wasVisible {
@@ -1423,6 +1446,13 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		active := uint16(wParam & 0xFFFF)
 		if shouldHidePanelOnActivate(w.hideOnBlur, w.pinned.Load(), w.visible.Load(), w.inPopupMenu, active) {
 			w.Hide()
+		}
+
+	case wmMouseActivate:
+		if w.nonActivating {
+			// Deliver mouse input to the popup without activating it so the
+			// parent window keeps foreground focus.
+			return uintptr(maNoActivate)
 		}
 
 	case wmCommand:
@@ -2042,7 +2072,11 @@ func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) 
 	a.mu.Unlock()
 
 	if !opts.Hidden {
-		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
+		showCmd := uintptr(swShow)
+		if w.nonActivating {
+			showCmd = swShowNoActivate
+		}
+		_, _, _ = procShowWindow.Call(w.hwnd, showCmd)
 		_, _, _ = procUpdateWindow.Call(w.hwnd)
 		wasVisible := w.visible.Swap(true)
 		if !wasVisible {
@@ -2159,9 +2193,27 @@ func (a *App) handleMessage(hwnd uintptr, message uint32, wParam, lParam uintptr
 		a.quit.Store(true)
 		_, _, _ = procPostQuitMessage.Call(0)
 		return 0
+	case wmMouseActivate:
+		// Non-activating floating menu popups return MA_NOACTIVATE so clicking
+		// a menu item never steals activation from the parent window.
+		if w := lookupWindow(hwnd); w != nil {
+			if r := mouseActivateForNonActivating(w.nonActivating); r != 0 {
+				return r
+			}
+		}
 	}
 	r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
 	return r
+}
+
+// mouseActivateForNonActivating reports the WM_MOUSEACTIVATE result for a
+// window: non-activating floating popups return MA_NOACTIVATE so clicks never
+// steal foreground activation from the parent window.
+func mouseActivateForNonActivating(nonActivating bool) uintptr {
+	if nonActivating {
+		return uintptr(maNoActivate)
+	}
+	return 0
 }
 
 func (a *App) snapshotWindows() []*Window {

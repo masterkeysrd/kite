@@ -198,23 +198,26 @@ func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.Col
 }
 
 type windowConfig struct {
-	frameless   bool
-	alwaysOnTop bool
-	skipTaskbar bool
+	frameless     bool
+	alwaysOnTop   bool
+	skipTaskbar   bool
+	nonActivating bool
 }
 
 func resolveWindowConfig(opts contract.WindowOptions) windowConfig {
 	if opts.Role == contract.WindowRolePanel {
 		return windowConfig{
-			frameless:   true,
-			alwaysOnTop: true,
-			skipTaskbar: true,
+			frameless:     true,
+			alwaysOnTop:   true,
+			skipTaskbar:   true,
+			nonActivating: opts.NonActivating,
 		}
 	}
 	return windowConfig{
-		frameless:   opts.Frameless,
-		alwaysOnTop: opts.AlwaysOnTop,
-		skipTaskbar: opts.SkipTaskbar,
+		frameless:     opts.Frameless,
+		alwaysOnTop:   opts.AlwaysOnTop,
+		skipTaskbar:   opts.SkipTaskbar,
+		nonActivating: opts.NonActivating,
 	}
 }
 

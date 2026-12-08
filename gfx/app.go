@@ -509,6 +509,14 @@ func (a *App) openSurfaceWindow(
 					popup.closeIfParent(eng)
 				}
 				eng.CloseContextMenu()
+			} else {
+				eng.CloseContextMenu()
+				a.pAppMu.Lock()
+				popup := a.popup
+				a.pAppMu.Unlock()
+				if popup != nil {
+					popup.closeNonActivatingIfParent(eng)
+				}
 			}
 		},
 		OnFrame: func() {
