@@ -178,6 +178,7 @@ Scrollbars sit flush inside the container's border-box (outside padding) and sup
 | `TextAlign`, `TextOverflow`, `WhiteSpace`, `OverflowWrap` | Alignment, ellipsis truncation, and line wrapping. |
 | `Background(c)` | `style.Hex("#116f73")`, `style.RGB`, `style.RGBA`, `style.White`, `style.Black`, `style.Transparent`, or `c.WithAlpha(0.5)` |
 | `Border(...)` | `style.BorderAll(w, c)`, `style.BorderRounded(w, c, r)`, or `style.Border{Widths, Color, Radius}` |
+| `BorderCollapse(m)` | Inherited; `BorderSeparate` (default) or `BorderCollapse` (merges touching table, row, and cell borders into single seams) |
 | `BoxShadow(...)` | `style.BoxShadow{OffsetX, OffsetY, Blur, Spread, Color}` |
 | `Outline(...)` | `style.Outline{Width, Offset, Color}` — drawn outside the border without shifting layout |
 | `Transform(...)` | `style.Translate(x, y)`, `TranslateX`, `TranslateY` (`style.Percent` resolves against the element's border box) |

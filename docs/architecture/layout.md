@@ -22,7 +22,7 @@ Rather than duplicating space construction in every algorithm, block-level paren
 `internal/layout` never hard-codes terminal cells or pixels. Instead, each port injects a `LayoutMetrics` struct and a `TextShaper` into `layout.Context`:
 
 - **Quanta & shaping:** Terminal measures in integer character cells with `internal/term/text` (`uniseg` grapheme clusters and cell widths); GFX measures in sub-pixel logical units shaped by OS-native or pure-Go font engines (`internal/gfx/text`). Because `TextShaper` participates in layout cache keys, changing fonts or scale factors invalidates cached geometry cleanly.
-- **Chrome & collapse rules:** `LayoutMetrics` supplies `ScrollbarWidth`, `ScrollbarHeight`, `DefaultLineHeight`, `ListMarkerGap`, `CaretWidth`, and the table border-collapse knobs (`CollapseCellBorders` and `BorderOverlap`). `ResolveDecorations` combines border, padding, and active scrollbar gutters into a single `Insets` edge struct.
+- **Chrome & metrics:** `LayoutMetrics` supplies `ScrollbarWidth`, `ScrollbarHeight`, `DefaultLineHeight`, `ListMarkerGap`, and `CaretWidth`. `ResolveDecorations` combines border, padding, and active scrollbar gutters into a single `Insets` edge struct.
 
 Every algorithm returns an immutable `*layout.Fragment` holding the node's physical `Size`, shaped text clusters (`[]ShapedCluster`), scrollbar flags (`HasScrollbarX`, `HasScrollbarY`), and positioned child links (`[]FragmentLink`). Because child coordinates live on `FragmentLink.Offset` rather than inside the child `Fragment` itself, an identical fragment can be cached by `(node, ConstraintSpace)` and reused across frames or shifted to a new offset without re-running layout. Paint, `dom.View.GetBoundingClientRect()`, selection rectangle resolution, and `focus.Manager` spatial queries all consume this same immutable tree.
 
@@ -54,17 +54,17 @@ In the **measure pass**, the builder collects flex items, computes their flex ba
 
 The line breaker walks this flat stream linearly, wrapping at break opportunities into line-box fragments while tracking ascent, descent, and line height. Elements styled `DisplayInlineBlock` enter the stream as atomic inline items: they run their own internal block layout to determine an indivisible box size, then flow alongside text runs on the same line.
 
-### 5. Table Formatting Context & Terminal Border Collapse
+### 5. Table Formatting Context & Port-Agnostic Border Collapse
 
 `TableAlgorithm` routes purely on `DisplayTable`, `DisplayTableRow`, and `DisplayTableCell` — no specialized render object types exist — and holds all mutable state in a pooled `TableFragmentBuilder` (`table_builder.go`, ADR-002). In **Pass 1 (Measurement)**, the builder groups header, body, and footer sections (wrapping stray rows in anonymous bodies), populates `tableGrid` accounting for `ColSpan` and `RowSpan`, computes per-column min/max widths, distributes spanning cell demands via `DistributeSpan`, and solves final column widths via `ResolveWidths`. In **Pass 2 (Layout)**, every cell lays out as an independent block formatting context constrained rigidly to its resolved column span width.
 
-Ports control whether touching borders collapse via `LayoutMetrics.CollapseCellBorders` and `BorderOverlap`. GFX leaves collapse disabled, whereas Terminal sets `CollapseCellBorders: true` and `BorderOverlap: 1` so adjacent cell and row borders share one terminal cell and merge cleanly during Paint's global `resolveBorders` pass. When collapse is active, five coordinate rules keep table math exact:
+Border collapse is controlled port-agnostically by the inherited CSS `BorderCollapse` property (`BorderSeparate` default, `BorderCollapse` opt-in). When `BorderCollapse` is active, touching table, row, and cell borders collapse by `min(widthA, widthB)` in layout `Unit`s and record losing edges in `Fragment.SuppressedBorders` (`EdgeMask`) according to CSS conflict resolution (wider border wins, then higher `BorderPrecedence`, then cell over table/row, then top/left on ties):
 
-- **Shared row/cell top border:** Cells are placed at `(X=0, Y=0)` inside their row (resetting `BoxFragmentBuilder`'s automatic `border.Top` inset to `0`) so cell and row borders overlap on the exact same terminal row.
-- **Horizontal cell shift:** `GetCellShift` returns `1` whenever a cell's left border and the preceding cell's right border both exist, pulling the cell left by one column so both borders share a single cell.
-- **Spanning cell adjustment:** For cells with `ColSpan > 1`, each internal junction where `tableGrid.ColJunctionOverlap[j]` is `true` subtracts `1` from the spanning cell's width because that collapsed junction column does not exist inside the span.
-- **Vertical row collapse:** `AdjustRowOffset` returns `-1` when consecutive rows have touching borders, collapsing them onto one shared terminal row.
-- **Exact budget accounting:** Table width and distributable column budget subtract only *actual* overlapping junctions tracked in `ColJunctionOverlap`, `LeftEdgeHasOverlap`, and `RightEdgeHasOverlap` — never unconditionally. When `LeftEdgeHasOverlap` is true, sections start at `X = padding.Left` (eliminating the left-border gap) and `childAvailWidth` expands so column 0 shares the table's left border column.
+- **Shared row/cell edges:** Cells are placed at `(X=0, Y=0)` inside their row when collapsed (`tableRowInsets` omits row borders).
+- **Horizontal column junctions:** `ColJunctionOverlap[j]` records `max_r(min(leftCell.Right, rightCell.Left))` in `Unit`s, and `computeCellHorizontalGeometry` shifts subsequent cells left to share the seam.
+- **Spanning cell adjustment:** For cells with `ColSpan > 1`, each internal `ColJunctionOverlap[j]` inside the span is subtracted from the spanning cell's width because that collapsed junction does not exist inside the span.
+- **Vertical row collapse:** `AdjustRowOffset` and `interRowShifts` subtract `min(prevRow.BottomEdge.width, nextRow.TopEdge.width)` when consecutive rows have touching borders.
+- **Exact budget & edge suppression:** Table width and distributable column budget subtract/add only *actual* overlapping junctions tracked in `ColJunctionOverlap`, `LeftEdgeOverlap`, and `RightEdgeOverlap`, while `SuppressedBorders` ensures both GFX and Term painters draw each seam once without background-over-border overwrites or double alpha blending.
 
 ### 6. List Formatting Context (Virtual Markers)
 

@@ -221,4 +221,16 @@ list := style.S().
 ```
 
 - **Inheritance:** Scrollbar colors (`TrackColor`, `ThumbColor`, `ThumbHoverColor`, `ThumbActiveColor`) and custom glyphs (`ScrollbarTrack` / `ScrollbarThumb`) inherit from ancestor containers; `ScrollbarX` / `ScrollbarY` visibility does not inherit.
+
+## Tables and border collapse
+
+By default, tables use `style.BorderSeparate` (matching CSS `border-collapse: separate`), where each cell and table draws its own independent border. To merge adjacent table, row, and cell borders into shared 1-cell seams with box-drawing junction resolution (`┼`, `┬`, `┴`, `├`, `┤`), set `BorderCollapse(style.BorderCollapse)` on the table or an ancestor container (`BorderCollapse` is inherited):
+
+```go
+tbl := style.S().
+	Border(style.SingleBorder()).
+	BorderCollapse(style.BorderCollapse)
+```
+
+When collapsed, touching edges resolve by width, then border-style precedence (`Double > Thick > Single/Rounded`), with cells beating table/row outer borders and top/left cells winning ties.
 - **Interaction:** Scrollbars support thumb drag-to-scroll (with pointer capture), track click-to-page, and hover/active visual feedback (falling back to bold when explicit hover/active colors are unset).
