@@ -1,0 +1,2074 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"image/color"
+	"log"
+	"math"
+	"runtime"
+	"slices"
+	"sync"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+const (
+	mainWindowWidth  = 720
+	mainWindowHeight = 520
+	trayPanelWidth   = 360
+	trayPanelHeight  = 260
+	trayPanelMinH    = 200
+	trayPanelMaxH    = 420
+	maxLogEntries    = 24
+)
+
+// palette matches Kite's light and dark theme tokens so future capabilities
+// tabs (Clipboard, Open, Theme/Backdrops) share one visual system.
+type palette struct {
+	Name                               string
+	Page, Surface, Subtle, Well        style.Color
+	Text, Muted, Border, Divider       style.Color
+	Accent, AccentHover, AccentText    style.Color
+	Hover, Shadow, FocusRing           style.Color
+	BadgeActive, BadgeAlert, TagBg     style.Color
+}
+
+var (
+	light = palette{
+		Name:        "light",
+		Page:        style.Hex("#edf3f5"),
+		Surface:     style.Hex("#ffffff"),
+		Subtle:      style.Hex("#f5f8fa"),
+		Well:        style.Hex("#e9f4f4"),
+		Text:        style.Hex("#111827"),
+		Muted:       style.Hex("#486670"),
+		Border:      style.Hex("#c9d9df"),
+		Divider:     style.Hex("#dbe6e9"),
+		Accent:      style.Hex("#116f73"),
+		AccentHover: style.Hex("#0a5559"),
+		AccentText:  style.Hex("#ffffff"),
+		Hover:       style.Hex("#e3eef0"),
+		Shadow:      style.RGBA(23, 52, 64, 36),
+		FocusRing:   style.Hex("#f1ae58"),
+		BadgeActive: style.Hex("#159c6c"),
+		BadgeAlert:  style.Hex("#c44b3e"),
+		TagBg:       style.Hex("#e3eef0"),
+	}
+	dark = palette{
+		Name:        "dark",
+		Page:        style.Hex("#0e1a1f"),
+		Surface:     style.Hex("#16262d"),
+		Subtle:      style.Hex("#101e24"),
+		Well:        style.Hex("#193038"),
+		Text:        style.Hex("#e8f1f3"),
+		Muted:       style.Hex("#93aeb6"),
+		Border:      style.Hex("#2a4048"),
+		Divider:     style.Hex("#22363e"),
+		Accent:      style.Hex("#3fb6bb"),
+		AccentHover: style.Hex("#56c8cd"),
+		AccentText:  style.Hex("#06191c"),
+		Hover:       style.Hex("#20363e"),
+		Shadow:      style.RGBA(0, 0, 0, 120),
+		FocusRing:   style.Hex("#f1ae58"),
+		BadgeActive: style.Hex("#38d399"),
+		BadgeAlert:  style.Hex("#f06a5b"),
+		TagBg:       style.Hex("#1e343d"),
+	}
+)
+
+func resolvePalette(scheme gfx.ColorScheme) palette {
+	if scheme == gfx.ColorSchemeDark {
+		return dark
+	}
+	return light
+}
+
+// Styles holds the theme-derived styles for both the main capabilities window
+// and the floating tray panel.
+type Styles struct {
+	Page, ScrollBody, Header, HeaderMeta      style.Style
+	Eyebrow, Title, Subtitle, Pill, PillMuted style.Style
+	Tabs, Tab, TabActive                      style.Style
+	Grid, Card, CardHeader, CardTitle, Body   style.Style
+	Row, WrapRow, Spacer, Divider             style.Style
+	Primary, Quiet, Chip, ChipActive          style.Style
+	ContextZone, ContextHint                  style.Style
+	PreviewBox, TrayPreviewImg, Mono          style.Style
+	LogCard, LogHeader, LogWell, LogLine      style.Style
+	PanelRoot, PanelCard, PanelHeader         style.Style
+	PanelRow, PanelNoteRow, PanelFooter       style.Style
+}
+
+func themed(p palette) Styles {
+	ring := style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: p.FocusRing})
+	hover := style.S().Background(p.Hover)
+	accentHover := style.S().Background(p.AccentHover)
+	disabled := style.S().Opacity(0.5)
+
+	quietBtn := style.S().
+		Color(p.Text).
+		Background(p.Surface).
+		Border(style.BorderRounded(1, p.Border, 7)).
+		Padding(6, 11).
+		FontSize(13).
+		FocusVisible(&ring).
+		Hover(&hover).
+		Disabled(&disabled)
+
+	primaryBtn := style.S().
+		Color(p.AccentText).
+		Background(p.Accent).
+		Border(style.BorderRounded(1, p.Accent, 7)).
+		Padding(6, 12).
+		FontSize(13).
+		FocusVisible(&ring).
+		Hover(&accentHover).
+		Disabled(&disabled)
+
+	tab := style.S().
+		Padding(5, 11).
+		FontSize(12).
+		FontWeight(style.FontWeightMedium).
+		Color(p.Muted).
+		Background(p.Surface).
+		Border(style.BorderRounded(1, p.Border, 7)).
+		FocusVisible(&ring).
+		Hover(&hover)
+
+	panelRootStyle := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(10).
+		Width(style.Percent(100)).
+		Padding(14).
+		Background(p.Surface).
+		Color(p.Text)
+	if runtime.GOOS == "windows" {
+		panelRootStyle = panelRootStyle.Border(style.Border{
+			Widths: style.Edges{Top: 1, Right: 1, Bottom: 1, Left: 1},
+			Color:  p.Border,
+		})
+	} else {
+		panelRootStyle = panelRootStyle.Border(style.BorderRounded(1, p.Border, 8))
+	}
+
+	return Styles{
+		Page: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Percent(100)).
+			Height(style.Percent(100)).
+			Background(p.Page).
+			Color(p.Text),
+		ScrollBody: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Flex(1, 1, style.Px(0)).
+			Width(style.Percent(100)).
+			Padding(16, 20).
+			RowGap(12).
+			OverflowY(style.OverflowAuto).
+			OverflowX(style.OverflowHidden).
+			ScrollbarY(true),
+		Header: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			ColumnGap(12),
+		HeaderMeta: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			ColumnGap(8),
+		Eyebrow: style.S().
+			FontSize(11).
+			FontWeight(style.FontWeightBold).
+			Color(p.Accent),
+		Title: style.S().
+			FontSize(22).
+			FontWeight(style.FontWeightBold),
+		Subtitle: style.S().
+			FontSize(12).
+			Color(p.Muted),
+		Pill: style.S().
+			Padding(3, 8).
+			FontSize(11).
+			FontWeight(style.FontWeightMedium).
+			WhiteSpace(style.WhiteSpaceNoWrap).
+			Color(p.Accent).
+			Background(p.Well).
+			Border(style.BorderRounded(1, p.Border, 999)),
+		PillMuted: style.S().
+			Padding(3, 8).
+			FontSize(11).
+			WhiteSpace(style.WhiteSpaceNoWrap).
+			Color(p.Muted).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Border, 999)),
+		Tabs: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
+			ColumnGap(6),
+		Tab: tab,
+		TabActive: tab.
+			Color(p.AccentText).
+			Background(p.Accent).
+			Border(style.BorderRounded(1, p.Accent, 7)).
+			Hover(&accentHover),
+		Grid: style.S().
+			Display(style.DisplayGrid).
+			GridTemplateColumns(style.Fr(1), style.Fr(1)).
+			GridGap(12),
+		Card: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(8).
+			Padding(14).
+			Background(p.Surface).
+			Border(style.BorderRounded(1, p.Border, 12)).
+			BoxShadow(style.BoxShadow{OffsetY: 3, Blur: 10, Color: p.Shadow}),
+		CardHeader: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			ColumnGap(8),
+		CardTitle: style.S().
+			FontSize(15).
+			FontWeight(style.FontWeightBold),
+		Body: style.S().
+			FontSize(12).
+			Color(p.Muted),
+		Row: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
+			ColumnGap(8),
+		WrapRow: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			FlexWrap(style.FlexWrapOn).
+			AlignItems(style.AlignCenter).
+			Gap(6),
+		Spacer: style.S().Flex(1, 1, style.Px(0)),
+		Divider: style.S().
+			Height(style.Px(1)).
+			Width(style.Percent(100)).
+			Background(p.Divider),
+		Primary: primaryBtn,
+		Quiet:   quietBtn,
+		Chip: style.S().
+			Padding(4, 9).
+			FontSize(12).
+			Color(p.Muted).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Border, 6)).
+			FocusVisible(&ring).
+			Hover(&hover),
+		ChipActive: style.S().
+			Padding(4, 9).
+			FontSize(12).
+			FontWeight(style.FontWeightBold).
+			Color(p.Accent).
+			Background(p.Well).
+			Border(style.BorderRounded(1, p.Accent, 6)).
+			FocusVisible(&ring),
+		ContextZone: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyCenter).
+			RowGap(2).
+			Padding(12).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Border, 8)),
+		ContextHint: style.S().
+			FontSize(12).
+			Color(p.Muted),
+		PreviewBox: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
+			ColumnGap(10).
+			Padding(8, 10).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Border, 8)),
+		TrayPreviewImg: style.S().
+			Width(style.Px(22)).
+			Height(style.Px(22)),
+		Mono: style.S().
+			FontFamily("monospace").
+			FontSize(12).
+			Color(p.Text),
+		LogCard: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(8).
+			Padding(12, 14).
+			Background(p.Surface).
+			Border(style.BorderRounded(1, p.Border, 12)).
+			BoxShadow(style.BoxShadow{OffsetY: 3, Blur: 10, Color: p.Shadow}),
+		LogHeader: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween),
+		LogWell: style.S().
+			Height(style.Px(88)).
+			Padding(8, 10).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Divider, 8)).
+			OverflowY(style.OverflowAuto).
+			OverflowX(style.OverflowHidden).
+			ScrollbarY(true),
+		LogLine: style.S().
+			FontFamily("monospace").
+			FontSize(11).
+			Color(p.Muted),
+
+		PanelRoot: panelRootStyle,
+		PanelCard: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(10).
+			Width(style.Percent(100)),
+		PanelHeader: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			ColumnGap(8),
+		PanelRow: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			Padding(6, 8).
+			Background(p.Subtle).
+			Border(style.BorderRounded(1, p.Divider, 7)),
+		PanelNoteRow: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			Padding(7, 10).
+			Background(p.Well).
+			Border(style.BorderRounded(1, p.Border, 7)),
+		PanelFooter: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			ColumnGap(6),
+	}
+}
+
+// --- Procedural Icons --------------------------------------------------------
+
+type trayBadgeState int
+
+const (
+	badgeIdle trayBadgeState = iota
+	badgeActive
+	badgeAlert
+)
+
+func (b trayBadgeState) String() string {
+	switch b {
+	case badgeActive:
+		return "active"
+	case badgeAlert:
+		return "alert"
+	default:
+		return "idle"
+	}
+}
+
+func (b trayBadgeState) Label() string {
+	switch b {
+	case badgeActive:
+		return "Active"
+	case badgeAlert:
+		return "Alert"
+	default:
+		return "Idle"
+	}
+}
+
+func (b trayBadgeState) Next() trayBadgeState {
+	switch b {
+	case badgeIdle:
+		return badgeActive
+	case badgeActive:
+		return badgeAlert
+	default:
+		return badgeIdle
+	}
+}
+
+// Pre-synthesized icon instances preserve pointer identity across renders so
+// declarative hooks like gfx.UseTrayIcon only push OS updates when the state changes.
+var (
+	trayIcons = map[trayBadgeState]tray.Icon{
+		badgeIdle:   synthesizeTrayIcon(badgeIdle),
+		badgeActive: synthesizeTrayIcon(badgeActive),
+		badgeAlert:  synthesizeTrayIcon(badgeAlert),
+	}
+	trayPreviewLight = map[trayBadgeState]image.Image{
+		badgeIdle:   synthesizeTrayPreviewIcon(badgeIdle, color.NRGBA{R: 17, G: 24, B: 39, A: 255}),
+		badgeActive: synthesizeTrayIcon(badgeActive).Image,
+		badgeAlert:  synthesizeTrayIcon(badgeAlert).Image,
+	}
+	trayPreviewDark = map[trayBadgeState]image.Image{
+		badgeIdle:   synthesizeTrayPreviewIcon(badgeIdle, color.NRGBA{R: 232, G: 241, B: 243, A: 255}),
+		badgeActive: synthesizeTrayIcon(badgeActive).Image,
+		badgeAlert:  synthesizeTrayIcon(badgeAlert).Image,
+	}
+	actionIcons = map[string]image.Image{
+		"kite":    synthesizeActionIcon("kite", true),
+		"refresh": synthesizeActionIcon("refresh", false),
+		"layers":  synthesizeActionIcon("layers", true),
+		"badge":   synthesizeActionIcon("badge", false),
+		"panel":   synthesizeActionIcon("panel", true),
+		"bolt":    synthesizeActionIcon("bolt", false),
+	}
+)
+
+func trayIconFor(state trayBadgeState) tray.Icon {
+	if ic, ok := trayIcons[state]; ok {
+		return ic
+	}
+	return trayIcons[badgeIdle]
+}
+
+func previewTrayIconFor(state trayBadgeState, pal palette) image.Image {
+	if pal.Name == "dark" {
+		if img, ok := trayPreviewDark[state]; ok {
+			return img
+		}
+		return trayPreviewDark[badgeIdle]
+	}
+	if img, ok := trayPreviewLight[state]; ok {
+		return img
+	}
+	return trayPreviewLight[badgeIdle]
+}
+
+func synthesizeTrayPreviewIcon(state trayBadgeState, kiteRGB color.NRGBA) image.Image {
+	const size = 22
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+	cx, cy := 10.5, 9.5
+	rx, ry := 7.0, 8.0
+	for y := range size {
+		for x := range size {
+			px, py := float64(x)+0.5, float64(y)+0.5
+			dx := math.Abs(px-cx) / rx
+			dy := math.Abs(py-cy) / ry
+			alpha := smoothCoverage((dx + dy - 1.0) * 5.2)
+			if alpha > 0 {
+				onVert := math.Abs(px-cx) < 0.7 && py >= cy-4.0 && py <= cy+4.5
+				onHoriz := math.Abs(py-cy) < 0.7 && px >= cx-3.8 && px <= cx+3.8
+				if onVert || onHoriz {
+					alpha *= 0.25
+				}
+			}
+			tailDist := pointToSegmentDist(px, py, cx, cy+ry-0.8, cx+2.4, cy+ry+2.4) - 0.85
+			if tailCov := smoothCoverage(tailDist); tailCov > alpha {
+				alpha = tailCov
+			}
+			if alpha > 0 {
+				blendPixel(img, x, y, kiteRGB.R, kiteRGB.G, kiteRGB.B, alpha)
+			}
+		}
+	}
+	return img
+}
+
+func synthesizeTrayIcon(state trayBadgeState) tray.Icon {
+	const size = 22
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+
+	kiteRGB := color.NRGBA{R: 0, G: 0, B: 0, A: 255}
+	template := state == badgeIdle
+	if !template {
+		kiteRGB = color.NRGBA{R: 17, G: 111, B: 115, A: 255}
+	}
+
+	cx, cy := 10.5, 9.5
+	rx, ry := 7.0, 8.0
+	for y := range size {
+		for x := range size {
+			px, py := float64(x)+0.5, float64(y)+0.5
+
+			// Kite diamond body.
+			dx := math.Abs(px-cx) / rx
+			dy := math.Abs(py-cy) / ry
+			distDiamond := (dx + dy - 1.0) * 5.2
+			alpha := smoothCoverage(distDiamond)
+
+			// Crisp inner spar cutout on template/idle icon for contrast.
+			if alpha > 0 {
+				onVert := math.Abs(px-cx) < 0.7 && py >= cy-4.0 && py <= cy+4.5
+				onHoriz := math.Abs(py-cy) < 0.7 && px >= cx-3.8 && px <= cx+3.8
+				if onVert || onHoriz {
+					alpha *= 0.25
+				}
+			}
+
+			// Small kite tail notch below the bottom vertex.
+			tailDist := pointToSegmentDist(px, py, cx, cy+ry-0.8, cx+2.4, cy+ry+2.4) - 0.85
+			if tailCov := smoothCoverage(tailDist); tailCov > alpha {
+				alpha = tailCov
+			}
+
+			if alpha > 0 {
+				blendPixel(img, x, y, kiteRGB.R, kiteRGB.G, kiteRGB.B, alpha)
+			}
+		}
+	}
+
+	if state != badgeIdle {
+		dotColor := color.NRGBA{R: 21, G: 156, B: 108, A: 255}
+		if state == badgeAlert {
+			dotColor = color.NRGBA{R: 224, G: 72, B: 62, A: 255}
+		}
+		dx, dy := 16.5, 16.5
+		for y := range size {
+			for x := range size {
+				px, py := float64(x)+0.5, float64(y)+0.5
+				d := math.Hypot(px-dx, py-dy)
+				if ringCov := smoothCoverage(d - 4.5); ringCov > 0 {
+					blendPixel(img, x, y, 255, 255, 255, ringCov)
+				}
+				if dotCov := smoothCoverage(d - 3.2); dotCov > 0 {
+					blendPixel(img, x, y, dotColor.R, dotColor.G, dotColor.B, dotCov)
+				}
+			}
+		}
+	}
+
+	return tray.Icon{
+		Image:    img,
+		Template: template,
+	}
+}
+
+func synthesizeActionIcon(kind string, template bool) image.Image {
+	const size = 16
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+
+	ink := color.NRGBA{R: 17, G: 111, B: 115, A: 255}
+	accent := color.NRGBA{R: 241, G: 174, B: 88, A: 255}
+	if template {
+		ink = color.NRGBA{R: 0, G: 0, B: 0, A: 255}
+		accent = ink
+	}
+
+	for y := range size {
+		for x := range size {
+			px, py := float64(x)+0.5, float64(y)+0.5
+			switch kind {
+			case "kite":
+				d := (math.Abs(px-8)/5.5 + math.Abs(py-8)/5.5 - 1.0) * 4.0
+				if cov := smoothCoverage(d); cov > 0 {
+					blendPixel(img, x, y, ink.R, ink.G, ink.B, cov)
+				}
+			case "refresh":
+				r := math.Hypot(px-8, py-8)
+				ring := math.Abs(r-4.8) - 1.1
+				angle := math.Atan2(py-8, px-8)
+				if angle > -0.4 && angle < 0.7 {
+					ring = 1.0
+				}
+				if cov := smoothCoverage(ring); cov > 0 {
+					blendPixel(img, x, y, ink.R, ink.G, ink.B, cov)
+				}
+				if cov := smoothCoverage(math.Hypot(px-12.5, py-5.2) - 1.7); cov > 0 {
+					blendPixel(img, x, y, accent.R, accent.G, accent.B, cov)
+				}
+			case "layers":
+				top := math.Abs(py-4.5) - 1.1
+				mid := math.Abs(py-8.0) - 1.1
+				bot := math.Abs(py-11.5) - 1.1
+				if px >= 3 && px <= 13 {
+					cov := max(smoothCoverage(top), max(smoothCoverage(mid), smoothCoverage(bot)))
+					if cov > 0 {
+						blendPixel(img, x, y, ink.R, ink.G, ink.B, cov)
+					}
+				}
+			case "badge":
+				if cov := smoothCoverage(math.Hypot(px-7.5, py-8.5) - 4.6); cov > 0 {
+					blendPixel(img, x, y, ink.R, ink.G, ink.B, cov)
+				}
+				if cov := smoothCoverage(math.Hypot(px-12.0, py-4.0) - 2.4); cov > 0 {
+					blendPixel(img, x, y, accent.R, accent.G, accent.B, cov)
+				}
+			case "panel":
+				inBox := px >= 2.5 && px <= 13.5 && py >= 2.5 && py <= 13.5
+				border := min(min(px-2.5, 13.5-px), min(py-2.5, 13.5-py))
+				if inBox && (border < 1.5 || py < 6.0) {
+					blendPixel(img, x, y, ink.R, ink.G, ink.B, 0.95)
+				}
+			default: // "bolt"
+				d := math.Abs((px-8)+(py-8)*0.45) - 1.6
+				if py >= 2.5 && py <= 13.5 {
+					if cov := smoothCoverage(d); cov > 0 {
+						blendPixel(img, x, y, accent.R, accent.G, accent.B, cov)
+					}
+				}
+			}
+		}
+	}
+	return img
+}
+
+func smoothCoverage(sd float64) float64 {
+	if sd >= 0.75 {
+		return 0
+	}
+	if sd <= -0.75 {
+		return 1
+	}
+	return 0.5 - sd/1.5
+}
+
+func pointToSegmentDist(px, py, ax, ay, bx, by float64) float64 {
+	abx, aby := bx-ax, by-ay
+	apx, apy := px-ax, py-ay
+	denom := abx*abx + aby*aby
+	if denom == 0 {
+		return math.Hypot(apx, apy)
+	}
+	t := math.Max(0, math.Min(1, (apx*abx+apy*aby)/denom))
+	return math.Hypot(px-(ax+t*abx), py-(ay+t*aby))
+}
+
+func blendPixel(img *image.RGBA, x, y int, r, g, b uint8, alpha float64) {
+	if alpha <= 0 {
+		return
+	}
+	if alpha > 1 {
+		alpha = 1
+	}
+	cur := img.RGBAAt(x, y)
+	srcA := alpha
+	dstA := float64(cur.A) / 255.0
+	outA := srcA + dstA*(1-srcA)
+	if outA <= 0 {
+		return
+	}
+	srcR := float64(r) * srcA
+	srcG := float64(g) * srcA
+	srcB := float64(b) * srcA
+	outR := srcR + float64(cur.R)*(1-srcA)
+	outG := srcG + float64(cur.G)*(1-srcA)
+	outB := srcB + float64(cur.B)*(1-srcA)
+	img.SetRGBA(x, y, color.RGBA{
+		R: uint8(math.Round(min(255, outR))),
+		G: uint8(math.Round(min(255, outG))),
+		B: uint8(math.Round(min(255, outB))),
+		A: uint8(math.Round(min(255, outA*255.0))),
+	})
+}
+
+// --- Shared Capabilities State -----------------------------------------------
+
+var (
+	trayTitles = []string{"Kite", "Kite: Ready", "Kite (2)", "Kite: Busy"}
+	trayTips   = []string{
+		"Kite Capabilities — Click to toggle panel",
+		"Kite Capabilities — Live tray telemetry active",
+		"Kite Capabilities — Right-click for quick actions",
+	}
+)
+
+type sectionTab string
+
+const (
+	tabAll   sectionTab = "all"
+	tabMenus sectionTab = "menus"
+	tabTray  sectionTab = "tray"
+)
+
+type capabilitiesSnapshot struct {
+	Badge         trayBadgeState
+	TitleIdx      int
+	TooltipIdx    int
+	AutoRefresh   bool
+	CompactCards  bool
+	InWindowBar   bool
+	CustomMenus   bool
+	Pinned        bool
+	PanelVisible  bool
+	PanelOpens    int
+	PanelNotes    []string
+	ActiveTab     sectionTab
+	LastMenuEvent string
+	Events        []string
+}
+
+func (s capabilitiesSnapshot) TrayTitle() string {
+	return trayTitles[s.TitleIdx%len(trayTitles)]
+}
+
+func (s capabilitiesSnapshot) TrayTooltip() string {
+	return trayTips[s.TooltipIdx%len(trayTips)]
+}
+
+func (s capabilitiesSnapshot) TrayIcon() tray.Icon {
+	return trayIconFor(s.Badge)
+}
+
+type capabilitiesStore struct {
+	mu   sync.Mutex
+	snap capabilitiesSnapshot
+	subs map[int]func(capabilitiesSnapshot)
+	next int
+}
+
+func newCapabilitiesStore() *capabilitiesStore {
+	return &capabilitiesStore{
+		snap: capabilitiesSnapshot{
+			Badge:         badgeIdle,
+			AutoRefresh:   true,
+			PanelNotes:    []string{"Menu shortcuts & OS roles ready"},
+			ActiveTab:     tabAll,
+			LastMenuEvent: "Ready — trigger any menu item, context action, or tray control.",
+			Events:        []string{"Initialized Kite desktop capabilities."},
+		},
+		subs: make(map[int]func(capabilitiesSnapshot)),
+	}
+}
+
+func (s *capabilitiesStore) snapshot() capabilitiesSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.snap
+	out.PanelNotes = slices.Clone(s.snap.PanelNotes)
+	out.Events = slices.Clone(s.snap.Events)
+	return out
+}
+
+func (s *capabilitiesStore) subscribe(fn func(capabilitiesSnapshot)) func() {
+	s.mu.Lock()
+	id := s.next
+	s.next++
+	s.subs[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.subs, id)
+		s.mu.Unlock()
+	}
+}
+
+func (s *capabilitiesStore) update(fn func(*capabilitiesSnapshot)) capabilitiesSnapshot {
+	s.mu.Lock()
+	fn(&s.snap)
+	out := s.snap
+	out.PanelNotes = slices.Clone(s.snap.PanelNotes)
+	out.Events = slices.Clone(s.snap.Events)
+	subs := make([]func(capabilitiesSnapshot), 0, len(s.subs))
+	for _, sub := range s.subs {
+		subs = append(subs, sub)
+	}
+	s.mu.Unlock()
+
+	for _, sub := range subs {
+		sub(out)
+	}
+	return out
+}
+
+func (s *capabilitiesStore) appendLogLocked(snap *capabilitiesSnapshot, msg string) {
+	snap.Events = append(snap.Events, msg)
+	if len(snap.Events) > maxLogEntries {
+		snap.Events = snap.Events[len(snap.Events)-maxLogEntries:]
+	}
+}
+
+func (s *capabilitiesStore) log(msg string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) clearLog() {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.Events = nil
+		snap.LastMenuEvent = "Event log cleared."
+	})
+}
+
+func (s *capabilitiesStore) setBadge(b trayBadgeState, source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.Badge = b
+		msg := fmt.Sprintf("%s: tray badge -> %s (template=%v)", source, b.Label(), b == badgeIdle)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) cycleIcon(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.Badge = snap.Badge.Next()
+		msg := fmt.Sprintf("%s: tray icon -> %s (template=%v)", source, snap.Badge.Label(), snap.Badge == badgeIdle)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) cycleTitle(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.TitleIdx = (snap.TitleIdx + 1) % len(trayTitles)
+		msg := fmt.Sprintf("%s: tray title -> %q", source, snap.TrayTitle())
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) cycleTooltip(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.TooltipIdx = (snap.TooltipIdx + 1) % len(trayTips)
+		msg := fmt.Sprintf("%s: tray tooltip updated", source)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) toggleAutoRefresh(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.AutoRefresh = !snap.AutoRefresh
+		msg := fmt.Sprintf("%s: Auto-Refresh = %v", source, snap.AutoRefresh)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) toggleCompact(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.CompactCards = !snap.CompactCards
+		msg := fmt.Sprintf("%s: Compact Cards = %v", source, snap.CompactCards)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) toggleInWindowBar(source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.InWindowBar = !snap.InWindowBar
+		msg := fmt.Sprintf("%s: In-Window MenuBar = %v", source, snap.InWindowBar)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) setPinned(pinned bool, source string) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		snap.Pinned = pinned
+		msg := fmt.Sprintf("%s: tray panel pinned = %v", source, pinned)
+		snap.LastMenuEvent = msg
+		s.appendLogLocked(snap, msg)
+	})
+}
+
+func (s *capabilitiesStore) setPanelVisible(visible bool) {
+	s.update(func(snap *capabilitiesSnapshot) {
+		if snap.PanelVisible == visible {
+			return
+		}
+		snap.PanelVisible = visible
+		if visible {
+			snap.PanelOpens++
+			s.appendLogLocked(snap, fmt.Sprintf("Tray Panel: opened (#%d)", snap.PanelOpens))
+		} else {
+			s.appendLogLocked(snap, "Tray Panel: hidden (work paused)")
+		}
+	})
+}
+
+func (s *capabilitiesStore) addPanelNote() {
+	s.update(func(snap *capabilitiesSnapshot) {
+		idx := len(snap.PanelNotes) + 1
+		snap.PanelNotes = append(snap.PanelNotes, fmt.Sprintf("Auto-height status item #%d", idx))
+		s.appendLogLocked(snap, fmt.Sprintf("Tray Panel: added row #%d", idx))
+	})
+}
+
+func (s *capabilitiesStore) removePanelNote() {
+	s.update(func(snap *capabilitiesSnapshot) {
+		if len(snap.PanelNotes) == 0 {
+			return
+		}
+		snap.PanelNotes = snap.PanelNotes[:len(snap.PanelNotes)-1]
+		s.appendLogLocked(snap, fmt.Sprintf("Tray Panel: removed row (remaining=%d)", len(snap.PanelNotes)))
+	})
+}
+
+func useCapabilitiesStore(store *capabilitiesStore) capabilitiesSnapshot {
+	snap, setSnap := kitex.UseState(store.snapshot())
+	kitex.UseEffectCleanup(func() func() {
+		if cur := store.snapshot(); !snapshotsEqual(cur, snap()) {
+			setSnap(cur)
+		}
+		return store.subscribe(func(next capabilitiesSnapshot) {
+			setSnap(next)
+		})
+	}, store)
+	return snap()
+}
+
+func snapshotsEqual(a, b capabilitiesSnapshot) bool {
+	return a.Badge == b.Badge &&
+		a.TitleIdx == b.TitleIdx &&
+		a.TooltipIdx == b.TooltipIdx &&
+		a.AutoRefresh == b.AutoRefresh &&
+		a.CompactCards == b.CompactCards &&
+		a.InWindowBar == b.InWindowBar &&
+		a.CustomMenus == b.CustomMenus &&
+		a.Pinned == b.Pinned &&
+		a.PanelVisible == b.PanelVisible &&
+		a.PanelOpens == b.PanelOpens &&
+		a.ActiveTab == b.ActiveTab &&
+		a.LastMenuEvent == b.LastMenuEvent &&
+		slices.Equal(a.PanelNotes, b.PanelNotes) &&
+		slices.Equal(a.Events, b.Events)
+}
+
+// --- Host Action Contracts ---------------------------------------------------
+
+type contextMenuHost interface {
+	ShowContextMenu(m menu.Menu, x, y float32)
+}
+
+type hostActions struct {
+	ShowMainWindow func()
+	HideMainWindow func()
+	TogglePanel    func()
+	HidePanel      func()
+	SetPanelPinned func(bool)
+	SetMenuStyle   func(gfx.MenuStyle) gfx.MenuStyle
+	UpdateTray     func(capabilitiesSnapshot)
+	Quit           func()
+}
+
+// --- Menu Builders -----------------------------------------------------------
+
+func buildMainMenuBar(store *capabilitiesStore, snap capabilitiesSnapshot, actions hostActions) menu.Menu {
+	return menu.New(
+		menu.Item{
+			ID:    "file",
+			Label: "File",
+			Submenu: menu.New(
+				menu.Item{
+					ID:       "file-new",
+					Label:    "New Workspace",
+					Icon:     menu.TemplateIcon(actionIcons["kite"]),
+					Shortcut: "primary+n",
+					OnClick:  func() { store.log("MenuBar: New Workspace") },
+				},
+				menu.Item{
+					ID:       "file-refresh",
+					Label:    "Refresh Capabilities",
+					Icon:     menu.ImageIcon(actionIcons["refresh"]),
+					Shortcut: "primary+r",
+					OnClick:  func() { store.log("MenuBar: Refresh Capabilities") },
+				},
+				menu.Separator(),
+				menu.Item{
+					Role: menu.RoleClose,
+					OnClick: func() {
+						store.log("MenuBar: Close Window")
+						if actions.HideMainWindow != nil {
+							actions.HideMainWindow()
+						}
+					},
+				},
+				menu.Item{
+					Role:    menu.RoleMinimize,
+					OnClick: func() { store.log("MenuBar: Minimize Window") },
+				},
+				menu.Separator(),
+				menu.Item{
+					Role:    menu.RoleAbout,
+					OnClick: func() { store.log("MenuBar: About Kite Capabilities") },
+				},
+				menu.Item{
+					Role: menu.RoleQuit,
+					OnClick: func() {
+						store.log("MenuBar: Quit")
+						if actions.Quit != nil {
+							actions.Quit()
+						}
+					},
+				},
+			),
+		},
+		menu.Item{
+			ID:    "edit",
+			Label: "Edit",
+			Submenu: menu.New(
+				menu.Item{Role: menu.RoleCut, OnClick: func() { store.log("MenuBar: Cut") }},
+				menu.Item{Role: menu.RoleCopy, OnClick: func() { store.log("MenuBar: Copy") }},
+				menu.Item{Role: menu.RolePaste, OnClick: func() { store.log("MenuBar: Paste") }},
+				menu.Separator(),
+				menu.Item{
+					ID:       "edit-clear-log",
+					Label:    "Clear Event Log",
+					Shortcut: "primary+k",
+					OnClick:  func() { store.clearLog() },
+				},
+			),
+		},
+		menu.Item{
+			ID:    "view",
+			Label: "View",
+			Submenu: menu.New(
+				menu.Item{
+					ID:       "view-auto-refresh",
+					Label:    "Auto-Refresh Status",
+					Checked:  snap.AutoRefresh,
+					Shortcut: "primary+shift+r",
+					OnClick:  func() { store.toggleAutoRefresh("MenuBar") },
+				},
+				menu.Item{
+					ID:       "view-compact",
+					Label:    "Compact Cards",
+					Checked:  snap.CompactCards,
+					Shortcut: "primary+shift+c",
+					OnClick:  func() { store.toggleCompact("MenuBar") },
+				},
+				menu.Item{
+					ID:      "view-menubar",
+					Label:   "Show In-Window Menu Bar",
+					Checked: snap.InWindowBar,
+					OnClick: func() { store.toggleInWindowBar("MenuBar") },
+				},
+				menu.Separator(),
+				menu.Item{
+					ID:       "view-disabled",
+					Label:    "Experimental Feature (Disabled)",
+					Disabled: true,
+					OnClick:  func() { store.log("MenuBar: unreachable disabled item") },
+				},
+			),
+		},
+		menu.Item{
+			ID:    "actions",
+			Label: "Actions",
+			Submenu: menu.New(
+				menu.Item{
+					ID:       "act-cycle-icon",
+					Label:    "Cycle Tray Icon",
+					Icon:     menu.ImageIcon(actionIcons["badge"]),
+					Shortcut: "primary+1",
+					OnClick: func() {
+						store.cycleIcon("MenuBar")
+						syncTrayWithHost(store.snapshot(), actions, nil)
+					},
+				},
+				menu.Item{
+					ID:       "act-cycle-title",
+					Label:    "Cycle Tray Title",
+					Icon:     menu.TemplateIcon(actionIcons["layers"]),
+					Shortcut: "primary+2",
+					OnClick: func() {
+						store.cycleTitle("MenuBar")
+						syncTrayWithHost(store.snapshot(), actions, nil)
+					},
+				},
+				menu.Item{
+					ID:       "act-toggle-panel",
+					Label:    "Toggle Tray Panel",
+					Icon:     menu.TemplateIcon(actionIcons["panel"]),
+					Shortcut: "primary+p",
+					OnClick: func() {
+						store.log("MenuBar: Toggle Tray Panel")
+						if actions.TogglePanel != nil {
+							actions.TogglePanel()
+						}
+					},
+				},
+				menu.Separator(),
+				menu.Submenu("Tray Badge",
+					menu.Item{
+						ID:      "menu-badge-idle",
+						Label:   "Idle (Template)",
+						Checked: snap.Badge == badgeIdle,
+						OnClick: func() {
+							store.setBadge(badgeIdle, "MenuBar")
+							syncTrayWithHost(store.snapshot(), actions, nil)
+						},
+					},
+					menu.Item{
+						ID:      "menu-badge-active",
+						Label:   "Active (Green Dot)",
+						Checked: snap.Badge == badgeActive,
+						OnClick: func() {
+							store.setBadge(badgeActive, "MenuBar")
+							syncTrayWithHost(store.snapshot(), actions, nil)
+						},
+					},
+					menu.Item{
+						ID:      "menu-badge-alert",
+						Label:   "Alert (Red Dot)",
+						Checked: snap.Badge == badgeAlert,
+						OnClick: func() {
+							store.setBadge(badgeAlert, "MenuBar")
+							syncTrayWithHost(store.snapshot(), actions, nil)
+						},
+					},
+				),
+			),
+		},
+	)
+}
+
+func buildContextMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actions hostActions, tr tray.Tray) menu.Menu {
+	return menu.New(
+		menu.Item{
+			ID:       "ctx-cycle-icon",
+			Label:    "Cycle Tray Icon",
+			Icon:     menu.ImageIcon(actionIcons["badge"]),
+			Shortcut: "primary+1",
+			OnClick: func() {
+				store.cycleIcon("ContextMenu")
+				syncTrayWithHost(store.snapshot(), actions, tr)
+			},
+		},
+		menu.Item{
+			ID:      "ctx-auto-refresh",
+			Label:   "Auto-Refresh Status",
+			Icon:    menu.TemplateIcon(actionIcons["refresh"]),
+			Checked: snap.AutoRefresh,
+			OnClick: func() { store.toggleAutoRefresh("ContextMenu") },
+		},
+		menu.Item{
+			ID:    "ctx-toggle-panel",
+			Label: "Toggle Tray Panel",
+			Icon:  menu.TemplateIcon(actionIcons["panel"]),
+			OnClick: func() {
+				store.log("ContextMenu: Toggle Tray Panel")
+				if actions.TogglePanel != nil {
+					actions.TogglePanel()
+				}
+			},
+		},
+		menu.Separator(),
+		menu.Submenu("Set Tray Badge",
+			menu.Item{
+				ID:      "ctx-badge-idle",
+				Label:   "Idle (Monochrome)",
+				Checked: snap.Badge == badgeIdle,
+				OnClick: func() {
+					store.setBadge(badgeIdle, "ContextMenu")
+					syncTrayWithHost(store.snapshot(), actions, tr)
+				},
+			},
+			menu.Item{
+				ID:      "ctx-badge-active",
+				Label:   "Active",
+				Checked: snap.Badge == badgeActive,
+				OnClick: func() {
+					store.setBadge(badgeActive, "ContextMenu")
+					syncTrayWithHost(store.snapshot(), actions, tr)
+				},
+			},
+			menu.Item{
+				ID:      "ctx-badge-alert",
+				Label:   "Alert",
+				Checked: snap.Badge == badgeAlert,
+				OnClick: func() {
+					store.setBadge(badgeAlert, "ContextMenu")
+					syncTrayWithHost(store.snapshot(), actions, tr)
+				},
+			},
+		),
+		menu.Item{
+			ID:       "ctx-disabled",
+			Label:    "Unavailable Action",
+			Disabled: true,
+		},
+		menu.Separator(),
+		menu.Item{
+			ID:      "ctx-clear-log",
+			Label:   "Clear Event Log",
+			Icon:    menu.TemplateIcon(actionIcons["kite"]),
+			OnClick: func() { store.clearLog() },
+		},
+	)
+}
+
+func buildTrayMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actions hostActions, trayOnly bool) menu.Menu {
+	var items []menu.Item
+	if !trayOnly {
+		items = append(items, menu.Item{
+			ID:    "tray-show-main",
+			Label: "Show Main Window",
+			Icon:  menu.TemplateIcon(actionIcons["kite"]),
+			OnClick: func() {
+				store.log("TrayMenu: Show Main Window")
+				if actions.ShowMainWindow != nil {
+					actions.ShowMainWindow()
+				}
+			},
+		})
+	}
+	items = append(items,
+		menu.Item{
+			ID:    "tray-toggle-panel",
+			Label: "Toggle Tray Panel",
+			Icon:  menu.TemplateIcon(actionIcons["panel"]),
+			OnClick: func() {
+				store.log("TrayMenu: Toggle Tray Panel")
+				if actions.TogglePanel != nil {
+					actions.TogglePanel()
+				}
+			},
+		},
+		menu.Separator(),
+		menu.Item{
+			ID:      "tray-badge-idle",
+			Label:   "Badge: Idle",
+			Checked: snap.Badge == badgeIdle,
+			OnClick: func() {
+				store.setBadge(badgeIdle, "TrayMenu")
+				syncTrayWithHost(store.snapshot(), actions, nil)
+			},
+		},
+		menu.Item{
+			ID:      "tray-badge-active",
+			Label:   "Badge: Active",
+			Checked: snap.Badge == badgeActive,
+			OnClick: func() {
+				store.setBadge(badgeActive, "TrayMenu")
+				syncTrayWithHost(store.snapshot(), actions, nil)
+			},
+		},
+		menu.Item{
+			ID:      "tray-badge-alert",
+			Label:   "Badge: Alert",
+			Checked: snap.Badge == badgeAlert,
+			OnClick: func() {
+				store.setBadge(badgeAlert, "TrayMenu")
+				syncTrayWithHost(store.snapshot(), actions, nil)
+			},
+		},
+		menu.Separator(),
+		menu.Item{
+			Role: menu.RoleQuit,
+			OnClick: func() {
+				store.log("TrayMenu: Quit")
+				if actions.Quit != nil {
+					actions.Quit()
+				}
+			},
+		},
+	)
+	return menu.New(items...)
+}
+
+func syncTrayWithHost(snap capabilitiesSnapshot, actions hostActions, directTray tray.Tray) {
+	if actions.UpdateTray != nil {
+		actions.UpdateTray(snap)
+	}
+	if directTray != nil {
+		directTray.SetIcon(snap.TrayIcon())
+		directTray.SetTitle(snap.TrayTitle())
+		directTray.SetTooltip(snap.TrayTooltip())
+	}
+}
+
+// --- Main Window Components --------------------------------------------------
+
+type AppProps struct {
+	Store   *capabilitiesStore
+	Actions hostActions
+}
+
+var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
+	store := p.Store
+	if store == nil {
+		store = kitex.UseMemo(newCapabilitiesStore)
+	}
+	snap := useCapabilitiesStore(store)
+	scheme := gfx.UseColorScheme()
+	pal := resolvePalette(scheme)
+	s := themed(pal)
+
+	tr := gfx.UseTray()
+	getDoc := gfx.UseDocument()
+	resolvedMenuStyle := gfx.UseMenuStyle()
+
+	kitex.UseEffect(func() {
+		isCustom := resolvedMenuStyle == gfx.MenuStyleCustom
+		store.update(func(st *capabilitiesSnapshot) {
+			st.CustomMenus = isCustom
+			st.InWindowBar = isCustom
+		})
+	}, resolvedMenuStyle)
+
+	kitex.UseEffect(func() {
+		if doc := getDoc(); doc != nil {
+			if host, ok := dom.HostAs[interface{ SetClearColor(style.Color) }](doc); ok {
+				host.SetClearColor(pal.Page)
+			}
+		}
+	}, pal.Name)
+
+	menuBar := buildMainMenuBar(store, snap, p.Actions)
+	gfx.UseMenuBar(menuBar)
+
+	// Push initial/updated tray metadata when mounted directly on a single engine (e.g. gfxtest).
+	kitex.UseEffect(func() {
+		if tr != nil {
+			tr.SetIcon(snap.TrayIcon())
+			tr.SetTitle(snap.TrayTitle())
+			tr.SetTooltip(snap.TrayTooltip())
+		}
+	}, tr, snap.Badge, snap.TitleIdx, snap.TooltipIdx)
+
+	showContextMenu := func(x, y float32) {
+		doc := getDoc()
+		if doc == nil {
+			return
+		}
+		if host, ok := dom.HostAs[contextMenuHost](doc); ok {
+			ctxMenu := buildContextMenu(store, store.snapshot(), p.Actions, tr)
+			host.ShowContextMenu(ctxMenu, x, y)
+			store.log(fmt.Sprintf("ContextMenu: opened at (%.0f, %.0f)", x, y))
+		}
+	}
+
+	var topBar kitex.Node = kitex.Empty()
+	if snap.InWindowBar {
+		topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
+			ID:   "window-menubar",
+			Menu: menuBar,
+		})
+	}
+
+	tabs := []struct {
+		ID    sectionTab
+		Label string
+	}{
+		{tabAll, "All"},
+		{tabMenus, "Menus"},
+		{tabTray, "Tray & Panel"},
+	}
+	tabButtons := make([]kitex.Node, len(tabs))
+	for i, tab := range tabs {
+		tabStyle := s.Tab
+		if snap.ActiveTab == tab.ID {
+			tabStyle = s.TabActive
+		}
+		tID := tab.ID
+		tabButtons[i] = gfx.Button(gfx.ButtonProps{
+			ID:      "tab-" + string(tID),
+			Role:    "tab",
+			Style:   tabStyle,
+			OnPress: func() { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = tID }) },
+		}, kitex.Text(tab.Label))
+	}
+
+	var cards []kitex.Node
+	if snap.ActiveTab == tabAll || snap.ActiveTab == tabMenus {
+		cards = append(cards,
+			MenusSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal, Actions: p.Actions}),
+			ContextMenuSection.Props(ContextSectionProps{
+				Store:           store,
+				Snap:            snap,
+				Styles:          s,
+				ShowContextMenu: showContextMenu,
+			}),
+		)
+	}
+	if snap.ActiveTab == tabAll || snap.ActiveTab == tabTray {
+		cards = append(cards,
+			TraySection.Props(TraySectionProps{
+				Store:   store,
+				Snap:    snap,
+				Styles:  s,
+				Palette: pal,
+				Actions: p.Actions,
+				Tray:    tr,
+			}),
+			TrayPanelSection.Props(TraySectionProps{
+				Store:   store,
+				Snap:    snap,
+				Styles:  s,
+				Actions: p.Actions,
+				Tray:    tr,
+			}),
+		)
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "page", Style: s.Page},
+		topBar,
+		gfx.View(gfx.ViewProps{Style: s.ScrollBody},
+			gfx.View(gfx.ViewProps{Style: s.Header},
+				gfx.View(gfx.ViewProps{},
+					gfx.View(gfx.ViewProps{Style: s.Eyebrow}, kitex.Text("DESKTOP CAPABILITIES")),
+					gfx.View(gfx.ViewProps{Style: s.Title}, kitex.Text("Kite Capabilities")),
+					gfx.View(gfx.ViewProps{Style: s.Subtitle},
+						kitex.Text("Menus, Context Menu, System Tray & Floating Panel — "+pal.Name+" theme"),
+					),
+				),
+				gfx.View(gfx.ViewProps{Style: s.Tabs}, tabButtons...),
+			),
+			gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid}, cards...),
+			EventLogSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal}),
+		),
+	)
+})
+
+type SectionProps struct {
+	Store   *capabilitiesStore
+	Snap    capabilitiesSnapshot
+	Styles  Styles
+	Palette palette
+	Actions hostActions
+}
+
+var MenusSection = kitex.FC("MenusSection", func(p SectionProps) kitex.Node {
+	s := p.Styles
+	refreshLabel := "Auto-Refresh: Off"
+	refreshStyle := s.Chip
+	if p.Snap.AutoRefresh {
+		refreshLabel = "Auto-Refresh: On"
+		refreshStyle = s.ChipActive
+	}
+	compactLabel := "Compact: Off"
+	compactStyle := s.Chip
+	if p.Snap.CompactCards {
+		compactLabel = "Compact: On"
+		compactStyle = s.ChipActive
+	}
+	barLabel := "In-Window Bar: Off"
+	barStyle := s.Chip
+	if p.Snap.InWindowBar {
+		barLabel = "In-Window Bar: On"
+		barStyle = s.ChipActive
+	}
+	styleLabel := "Menus: Native"
+	styleChip := s.Chip
+	if p.Snap.CustomMenus {
+		styleLabel = "Menus: Custom"
+		styleChip = s.ChipActive
+	}
+
+	shortcutRefresh := menu.FormatShortcut("primary+r", runtime.GOOS)
+	shortcutPanel := menu.FormatShortcut("primary+p", runtime.GOOS)
+
+	return gfx.View(gfx.ViewProps{ID: "card-menus", Style: s.Card},
+		gfx.View(gfx.ViewProps{Style: s.CardHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Menus & Shortcuts")),
+			gfx.View(gfx.ViewProps{Style: s.Pill}, kitex.Text(shortcutRefresh+" / "+shortcutPanel)),
+		),
+		gfx.View(gfx.ViewProps{Style: s.Body},
+			kitex.Text("Declarative File, Edit, View & Actions menu bar with OS roles, icons, disabled items, and portable shortcuts."),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-toggle-autorefresh",
+				Style:   refreshStyle,
+				OnPress: func() { p.Store.toggleAutoRefresh("Button") },
+			}, kitex.Text(refreshLabel)),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-toggle-compact",
+				Style:   compactStyle,
+				OnPress: func() { p.Store.toggleCompact("Button") },
+			}, kitex.Text(compactLabel)),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-toggle-menubar",
+				Style:   barStyle,
+				OnPress: func() { p.Store.toggleInWindowBar("Button") },
+			}, kitex.Text(barLabel)),
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-toggle-menu-style",
+				Style: styleChip,
+				OnPress: func() {
+					requested := gfx.MenuStyleCustom
+					if p.Store.snapshot().CustomMenus {
+						requested = gfx.MenuStyleNative
+					}
+					effective := requested
+					if p.Actions.SetMenuStyle != nil {
+						effective = p.Actions.SetMenuStyle(requested)
+					}
+					p.Store.update(func(st *capabilitiesSnapshot) {
+						isCustom := effective == gfx.MenuStyleCustom
+						st.CustomMenus = isCustom
+						st.InWindowBar = isCustom
+						switch {
+						case requested == gfx.MenuStyleNative && isCustom:
+							st.LastMenuEvent = "MenuStyle: Native unavailable — using Custom fallback"
+						case isCustom:
+							st.LastMenuEvent = "MenuStyle: Custom (Kite GPU overlays)"
+						default:
+							st.LastMenuEvent = "MenuStyle: Native (OS menus)"
+						}
+						p.Store.appendLogLocked(st, st.LastMenuEvent)
+					})
+				},
+			}, kitex.Text(styleLabel)),
+		),
+		gfx.View(gfx.ViewProps{ID: "menu-status", Style: s.Mono}, kitex.Text(p.Snap.LastMenuEvent)),
+	)
+})
+
+type ContextSectionProps struct {
+	Store           *capabilitiesStore
+	Snap            capabilitiesSnapshot
+	Styles          Styles
+	ShowContextMenu func(x, y float32)
+}
+
+type buttonRefFn func(kitex.HostNode)
+
+func (fn buttonRefFn) SetHostRef(n kitex.HostNode) { fn(n) }
+
+var ContextMenuSection = kitex.FC("ContextMenuSection", func(p ContextSectionProps) kitex.Node {
+	s := p.Styles
+	btnRef := kitex.UseRef[*element.ButtonElement](nil)
+
+	return gfx.View(gfx.ViewProps{ID: "card-context", Style: s.Card},
+		gfx.View(gfx.ViewProps{Style: s.CardHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Context Menu")),
+			gfx.View(gfx.ViewProps{Style: s.PillMuted}, kitex.Text("Native / Overlay")),
+		),
+		gfx.View(gfx.ViewProps{Style: s.Body},
+			kitex.Text("Uses native popup menus on macOS & Windows and Kite's overlay popup on Linux, Web & headless."),
+		),
+		gfx.View(gfx.ViewProps{
+			ID:    "context-zone",
+			Style: s.ContextZone,
+			OnMouseDown: func(ev *event.MouseEvent) {
+				if ev.Button == event.ButtonRight && p.ShowContextMenu != nil {
+					ev.PreventDefault()
+					ev.StopPropagation()
+					p.ShowContextMenu(ev.Screen.X, ev.Screen.Y)
+				}
+			},
+		},
+			gfx.Text(gfx.TextProps{Style: s.CardTitle}, kitex.Text("Right-click target area")),
+			gfx.Text(gfx.TextProps{Style: s.ContextHint}, kitex.Text("Right-click here or press Show Context Menu")),
+		),
+		gfx.View(gfx.ViewProps{Style: s.Row},
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-context-menu",
+				Style: s.Primary,
+				Ref: buttonRefFn(func(n kitex.HostNode) {
+					btn, _ := n.(*element.ButtonElement)
+					btnRef.Current = btn
+				}),
+				OnPress: func() {
+					x, y := float32(420), float32(250)
+					if btnRef.Current != nil {
+						if r, ok := btnRef.Current.GetBoundingClientRect(); ok {
+							x = r.Origin.X
+							y = r.Origin.Y + r.Size.Height + 4
+						}
+					}
+					if p.ShowContextMenu != nil {
+						p.ShowContextMenu(x, y)
+					}
+				},
+			}, kitex.Text("Show Context Menu")),
+		),
+	)
+})
+
+type TraySectionProps struct {
+	Store   *capabilitiesStore
+	Snap    capabilitiesSnapshot
+	Styles  Styles
+	Palette palette
+	Actions hostActions
+	Tray    tray.Tray
+}
+
+var TraySection = kitex.FC("TraySection", func(p TraySectionProps) kitex.Node {
+	s := p.Styles
+	icon := p.Snap.TrayIcon()
+	modeLabel := "Template: true"
+	if !icon.Template {
+		modeLabel = "Template: false"
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "card-tray", Style: s.Card},
+		gfx.View(gfx.ViewProps{Style: s.CardHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("System Tray & Dynamic Icon")),
+			gfx.View(gfx.ViewProps{ID: "tray-badge-pill", Style: s.Pill}, kitex.Text(p.Snap.Badge.Label())),
+		),
+		gfx.View(gfx.ViewProps{Style: s.PreviewBox},
+			gfx.Image(gfx.ImageProps{ID: "tray-preview-img", Source: previewTrayIconFor(p.Snap.Badge, p.Palette), Style: s.TrayPreviewImg}),
+			gfx.View(gfx.ViewProps{},
+				gfx.View(gfx.ViewProps{ID: "tray-title-readout", Style: s.Mono},
+					kitex.Text("Title: "+p.Snap.TrayTitle()+" ("+modeLabel+")"),
+				),
+				gfx.View(gfx.ViewProps{ID: "tray-tooltip-readout", Style: s.ContextHint},
+					kitex.Text(p.Snap.TrayTooltip()),
+				),
+			),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-cycle-icon",
+				Style: s.Primary,
+				OnPress: func() {
+					p.Store.cycleIcon("MainWindow")
+					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+				},
+			}, kitex.Text("Cycle Icon")),
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-cycle-title",
+				Style: s.Quiet,
+				OnPress: func() {
+					p.Store.cycleTitle("MainWindow")
+					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+				},
+			}, kitex.Text("Cycle Title")),
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-cycle-tooltip",
+				Style: s.Quiet,
+				OnPress: func() {
+					p.Store.cycleTooltip("MainWindow")
+					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+				},
+			}, kitex.Text("Update Tooltip")),
+		),
+	)
+})
+
+var TrayPanelSection = kitex.FC("TrayPanelSection", func(p TraySectionProps) kitex.Node {
+	s := p.Styles
+	pinLabel := "Pin Panel"
+	pinStyle := s.Quiet
+	if p.Snap.Pinned {
+		pinLabel = "Unpin Panel"
+		pinStyle = s.ChipActive
+	}
+	visLabel := "Hidden"
+	if p.Snap.PanelVisible {
+		visLabel = "Visible"
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "card-panel", Style: s.Card},
+		gfx.View(gfx.ViewProps{Style: s.CardHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Tray Panel")),
+			gfx.View(gfx.ViewProps{ID: "main-panel-status", Style: s.PillMuted},
+				kitex.Text(fmt.Sprintf("%s • Opens: %d", visLabel, p.Snap.PanelOpens)),
+			),
+		),
+		gfx.View(gfx.ViewProps{Style: s.Body},
+			kitex.Text("Persistent floating panel bound to the tray icon with auto-height sizing, Escape/blur hide, and pin control."),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-toggle-panel",
+				Style: s.Primary,
+				OnPress: func() {
+					p.Store.log("MainWindow: Toggle Tray Panel")
+					if p.Actions.TogglePanel != nil {
+						p.Actions.TogglePanel()
+					}
+				},
+			}, kitex.Text("Toggle Tray Panel")),
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-toggle-pin",
+				Style: pinStyle,
+				OnPress: func() {
+					next := !p.Store.snapshot().Pinned
+					p.Store.setPinned(next, "MainWindow")
+					if p.Actions.SetPanelPinned != nil {
+						p.Actions.SetPanelPinned(next)
+					}
+				},
+			}, kitex.Text(pinLabel)),
+		),
+		gfx.View(gfx.ViewProps{Style: s.ContextHint},
+			kitex.Text("Run with --tray-only for accessory mode (no Dock icon)."),
+		),
+	)
+})
+
+var EventLogSection = kitex.FC("EventLogSection", func(p SectionProps) kitex.Node {
+	s := p.Styles
+	lines := make([]kitex.Node, 0, len(p.Snap.Events))
+	for _, ev := range slices.Backward(p.Snap.Events) {
+		lines = append(lines, gfx.View(gfx.ViewProps{Style: s.LogLine}, kitex.Text(ev)))
+	}
+	if len(lines) == 0 {
+		lines = append(lines, gfx.View(gfx.ViewProps{Style: s.LogLine}, kitex.Text("No events recorded.")))
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "card-log", Style: s.LogCard},
+		gfx.View(gfx.ViewProps{Style: s.LogHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Event Log")),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-clear-log",
+				Style:   s.Chip,
+				OnPress: func() { p.Store.clearLog() },
+			}, kitex.Text("Clear")),
+		),
+		gfx.View(gfx.ViewProps{ID: "event-log", Style: s.LogWell}, lines...),
+	)
+})
+
+// --- Tray Panel Component ----------------------------------------------------
+
+type TrayPanelProps struct {
+	Store    *capabilitiesStore
+	Actions  hostActions
+	TrayOnly bool
+}
+
+var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node {
+	store := p.Store
+	if store == nil {
+		store = kitex.UseMemo(newCapabilitiesStore)
+	}
+	snap := useCapabilitiesStore(store)
+	scheme := gfx.UseColorScheme()
+	pal := resolvePalette(scheme)
+	s := themed(pal)
+
+	visible := gfx.UseVisible()
+	getDoc := gfx.UseDocument()
+	kitex.UseEffect(func() {
+		store.setPanelVisible(visible)
+	}, visible)
+	kitex.UseEffect(func() {
+		if doc := getDoc(); doc != nil {
+			if host, ok := dom.HostAs[interface{ SetClearColor(style.Color) }](doc); ok {
+				host.SetClearColor(pal.Surface)
+			}
+		}
+	}, pal.Name)
+
+	// Declaratively bind tray metadata and context menu from the panel component.
+	gfx.UseTrayIcon(snap.TrayIcon())
+	gfx.UseTrayTitle(snap.TrayTitle())
+	gfx.UseTrayTooltip(snap.TrayTooltip())
+	gfx.UseTrayMenu(buildTrayMenu(store, snap, p.Actions, p.TrayOnly))
+
+	visSummary := "Paused while hidden"
+	if visible {
+		visSummary = "Active (visible)"
+	}
+
+	badgeButtons := make([]kitex.Node, 0, 3)
+	for _, b := range []trayBadgeState{badgeIdle, badgeActive, badgeAlert} {
+		btnStyle := s.Chip
+		if snap.Badge == b {
+			btnStyle = s.ChipActive
+		}
+		badge := b
+		badgeButtons = append(badgeButtons, gfx.Button(gfx.ButtonProps{
+			ID:    "panel-badge-" + badge.String(),
+			Style: btnStyle,
+			OnPress: func() {
+				store.setBadge(badge, "TrayPanel")
+				syncTrayWithHost(store.snapshot(), p.Actions, nil)
+			},
+		}, kitex.Text(badge.Label())))
+	}
+
+	noteNodes := make([]kitex.Node, 0, len(snap.PanelNotes))
+	for i, note := range snap.PanelNotes {
+		noteNodes = append(noteNodes, gfx.View(gfx.ViewProps{
+			Key:   fmt.Sprintf("note-%d", i),
+			Style: s.PanelNoteRow,
+		},
+			gfx.Text(gfx.TextProps{Style: s.Mono}, kitex.Text(note)),
+		))
+	}
+
+	pinLabel := "Pin"
+	pinStyle := s.Quiet
+	if snap.Pinned {
+		pinLabel = "Unpin"
+		pinStyle = s.ChipActive
+	}
+
+	var showMainBtn kitex.Node = kitex.Empty()
+	if !p.TrayOnly {
+		showMainBtn = gfx.Button(gfx.ButtonProps{
+			ID:    "panel-show-main",
+			Style: s.Primary,
+			OnPress: func() {
+				store.log("TrayPanel: Show Main Window")
+				if p.Actions.ShowMainWindow != nil {
+					p.Actions.ShowMainWindow()
+				}
+			},
+		}, kitex.Text("Show Main"))
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "panel-root", Style: s.PanelRoot},
+		gfx.View(gfx.ViewProps{Style: s.PanelCard},
+			gfx.View(gfx.ViewProps{Style: s.PanelHeader},
+				gfx.View(gfx.ViewProps{Style: s.Row},
+					gfx.Image(gfx.ImageProps{Source: previewTrayIconFor(snap.Badge, pal), Style: s.TrayPreviewImg}),
+					gfx.View(gfx.ViewProps{},
+						gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Tray Panel")),
+						gfx.View(gfx.ViewProps{ID: "panel-vis-state", Style: s.ContextHint}, kitex.Text(visSummary)),
+					),
+				),
+				gfx.View(gfx.ViewProps{Style: s.Row},
+					gfx.View(gfx.ViewProps{ID: "panel-open-count", Style: s.Pill},
+						kitex.Text(fmt.Sprintf("Opens: %d", snap.PanelOpens)),
+					),
+					gfx.Button(gfx.ButtonProps{
+						ID:    "panel-close",
+						Style: s.Chip,
+						OnPress: func() {
+							store.log("TrayPanel: Close")
+							if p.Actions.HidePanel != nil {
+								p.Actions.HidePanel()
+							}
+						},
+					}, kitex.Text("Close")),
+				),
+			),
+			gfx.View(gfx.ViewProps{Style: s.PanelRow},
+				gfx.Text(gfx.TextProps{Style: s.ContextHint}, kitex.Text("Badge")),
+				gfx.View(gfx.ViewProps{Style: s.Row}, badgeButtons...),
+			),
+			gfx.View(gfx.ViewProps{Style: s.PanelRow},
+				gfx.Text(gfx.TextProps{Style: s.ContextHint},
+					kitex.Text(fmt.Sprintf("Auto-height rows (%d)", len(snap.PanelNotes))),
+				),
+				gfx.View(gfx.ViewProps{Style: s.Row},
+					gfx.Button(gfx.ButtonProps{
+						ID:      "panel-add-row",
+						Style:   s.Chip,
+						OnPress: func() { store.addPanelNote() },
+					}, kitex.Text("+ Row")),
+					gfx.Button(gfx.ButtonProps{
+						ID:       "panel-remove-row",
+						Style:    s.Chip,
+						Disabled: len(snap.PanelNotes) == 0,
+						OnPress:  func() { store.removePanelNote() },
+					}, kitex.Text("- Row")),
+				),
+			),
+			gfx.View(gfx.ViewProps{
+				ID: "panel-notes",
+				Style: style.S().
+					Display(style.DisplayFlex).
+					FlexDirection(style.FlexColumn).
+					RowGap(6).
+					MaxHeight(style.Px(140)).
+					OverflowY(style.OverflowAuto).
+					OverflowX(style.OverflowHidden).
+					ScrollbarY(true),
+			}, noteNodes...),
+			gfx.View(gfx.ViewProps{Style: s.Divider}),
+			gfx.View(gfx.ViewProps{Style: s.PanelFooter},
+				gfx.View(gfx.ViewProps{Style: s.Row},
+					gfx.Button(gfx.ButtonProps{
+						ID:    "panel-pin",
+						Style: pinStyle,
+						OnPress: func() {
+							next := !store.snapshot().Pinned
+							store.setPinned(next, "TrayPanel")
+							if p.Actions.SetPanelPinned != nil {
+								p.Actions.SetPanelPinned(next)
+							}
+						},
+					}, kitex.Text(pinLabel)),
+					showMainBtn,
+				),
+				gfx.Button(gfx.ButtonProps{
+					ID:    "panel-quit",
+					Style: s.Quiet,
+					OnPress: func() {
+						if p.Actions.Quit != nil {
+							p.Actions.Quit()
+						}
+					},
+				}, kitex.Text("Quit")),
+			),
+		),
+	)
+})
+
+// --- Entrypoints -------------------------------------------------------------
+
+func runTrayOnly(store *capabilitiesStore) error {
+	var eng *gfx.Engine
+	actions := hostActions{
+		HidePanel: func() {
+			if eng != nil {
+				eng.SetVisible(false)
+			}
+		},
+		Quit: func() {
+			if eng != nil {
+				eng.Close()
+			}
+		},
+	}
+
+	cfg := gfx.TrayPanelConfig{
+		Panel: gfx.PanelConfig{
+			Width:      trayPanelWidth,
+			Height:     trayPanelHeight,
+			AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
+		},
+		Tray: gfx.TrayConfig{
+			Icon:    trayIconFor(badgeIdle),
+			Title:   trayTitles[0],
+			Tooltip: "Kite Capabilities (Tray Only)",
+			Menu:    buildTrayMenu(store, store.snapshot(), actions, true),
+		},
+	}
+	if runtime.GOOS == "js" {
+		cfg.Tray.Backend = tray.NewMemoryTray()
+	}
+
+	eng = gfx.New(gfx.TrayPanel(cfg))
+	gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
+		Store:    store,
+		Actions:  actions,
+		TrayOnly: true,
+	}))
+	return eng.Run(context.Background())
+}
+
+func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
+	app := gfx.NewApp()
+
+	var mainWin *gfx.WindowHandle
+	var panel *gfx.PanelHandle
+	var trayHandle *gfx.TrayHandle
+
+	actions := hostActions{
+		ShowMainWindow: func() {
+			if mainWin != nil {
+				mainWin.Show()
+			}
+		},
+		HideMainWindow: func() {
+			if mainWin != nil {
+				mainWin.Hide()
+			}
+		},
+		TogglePanel: func() {
+			if panel != nil {
+				panel.Toggle()
+			}
+		},
+		HidePanel: func() {
+			if panel != nil {
+				panel.Hide()
+			}
+		},
+		SetPanelPinned: func(v bool) {
+			if panel != nil {
+				panel.SetPinned(v)
+			}
+		},
+		SetMenuStyle: func(st gfx.MenuStyle) gfx.MenuStyle {
+			if mainWin != nil {
+				mainWin.SetMenuStyle(st)
+				return mainWin.EffectiveMenuStyle()
+			}
+			return st
+		},
+		UpdateTray: func(snap capabilitiesSnapshot) {
+			if trayHandle != nil {
+				trayHandle.SetIcon(snap.TrayIcon())
+				trayHandle.SetTitle(snap.TrayTitle())
+				trayHandle.SetTooltip(snap.TrayTooltip())
+			}
+		},
+		Quit: func() {
+			app.Quit()
+		},
+	}
+
+	initialSnap := store.snapshot()
+	menuStyle := gfx.MenuStyleAuto
+	if customMenus {
+		menuStyle = gfx.MenuStyleCustom
+	}
+	mainWin = app.AddWindow(gfx.WindowConfig{
+		Title:     "Kite Capabilities",
+		Width:     mainWindowWidth,
+		Height:    mainWindowHeight,
+		MenuStyle: menuStyle,
+		MenuBar:   buildMainMenuBar(store, initialSnap, actions),
+	})
+	mainWin.SetCloseHides(true)
+
+	panel = app.AddPanel(gfx.PanelConfig{
+		Width:      trayPanelWidth,
+		Height:     trayPanelHeight,
+		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
+	})
+
+	trayCfg := gfx.TrayConfig{
+		Icon:    initialSnap.TrayIcon(),
+		Title:   initialSnap.TrayTitle(),
+		Tooltip: initialSnap.TrayTooltip(),
+		Menu:    buildTrayMenu(store, initialSnap, actions, false),
+		OnClick: func(ev tray.ClickEvent) {
+			store.log(fmt.Sprintf("Tray: click (button=%v)", ev.Button))
+		},
+	}
+	if runtime.GOOS == "js" {
+		trayCfg.Backend = tray.NewMemoryTray()
+	}
+	trayHandle = app.AddTray(trayCfg)
+	trayHandle.BindPanel(panel)
+
+	gfx.CreateRoot(mainWin.Engine()).Render(App.Props(AppProps{
+		Store:   store,
+		Actions: actions,
+	}))
+	gfx.CreateRoot(panel.Engine()).Render(TrayPanelView.Props(TrayPanelProps{
+		Store:    store,
+		Actions:  actions,
+		TrayOnly: false,
+	}))
+
+	return app.Run(context.Background())
+}
+
+func main() {
+	trayOnly := flag.Bool("tray-only", false, "run as a tray-panel-only accessory app without a main window")
+	customMenus := flag.Bool("custom-menus", false, "render menus with Kite GPU overlays instead of OS-native menus")
+	flag.Parse()
+
+	store := newCapabilitiesStore()
+	if *customMenus {
+		store.update(func(st *capabilitiesSnapshot) {
+			st.CustomMenus = true
+			st.InWindowBar = true
+		})
+	}
+	var err error
+	if *trayOnly {
+		err = runTrayOnly(store)
+	} else {
+		err = runMultiSurface(store, *customMenus)
+	}
+	if err != nil && !errors.Is(err, gfx.ErrUnsupportedPlatform) {
+		log.Fatal(err)
+	}
+	if errors.Is(err, gfx.ErrUnsupportedPlatform) {
+		snap := store.snapshot()
+		fmt.Printf("Kite Capabilities: unsupported native platform (%s/%s); badge=%s title=%q\n",
+			runtime.GOOS, runtime.GOARCH, snap.Badge.Label(), snap.TrayTitle())
+	}
+}
