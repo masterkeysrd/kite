@@ -80,10 +80,14 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 	case *input.RawResize:
 		e.resize(raw.Width, raw.Height, e.ScaleFactor())
 	case *input.RawColorScheme:
-		if e.options.ColorScheme != raw.Scheme {
-			e.options.ColorScheme = raw.Scheme
-			e.tree.InvalidateMediaStyles()
-		}
+		e.applySystemColorScheme(raw.Scheme)
+		return
+	case *input.RawTheme:
+		e.applySystemTheme(raw.Theme)
+		return
+	case *input.RawBackdropActive:
+		e.SetBackdropActive(raw.Active)
+		return
 	case *input.RawKey, *input.RawPaste:
 		e.restartCaretBlink()
 	case *input.RawMouse:

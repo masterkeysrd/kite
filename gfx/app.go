@@ -36,23 +36,28 @@ type AppConfig struct {
 	// panels inside [App.Run]. When nil and Platform is set, windows default
 	// to a no-op driver.
 	DriverFactory func(platform.Window) (Driver, error)
+	// ColorSchemePreference sets the default app-level color-scheme override
+	// inherited by windows and panels that do not specify their own preference.
+	ColorSchemePreference Preference
 }
 
 // WindowConfig configures a top-level window registered via [App.AddWindow].
 // The zero value produces a resizable 800×600 window titled "Kite".
 type WindowConfig struct {
-	Title      string
-	Width      float32
-	Height     float32
-	MinWidth   float32
-	MinHeight  float32
-	FixedSize  bool
-	Frameless  bool
-	Hidden     bool
-	ClearColor style.Color
-	MenuBar    menu.Menu
-	MenuStyle  MenuStyle
-	CanvasID   string
+	Title                 string
+	Width                 float32
+	Height                float32
+	MinWidth              float32
+	MinHeight             float32
+	FixedSize             bool
+	Frameless             bool
+	Hidden                bool
+	ClearColor            style.Color
+	Backdrop              Backdrop
+	ColorSchemePreference Preference
+	MenuBar               menu.Menu
+	MenuStyle             MenuStyle
+	CanvasID              string
 }
 
 func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
@@ -76,17 +81,22 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 	opts.Frameless = cfg.Frameless
 	opts.Hidden = cfg.Hidden
 	opts.CanvasID = cfg.CanvasID
+	opts.Backdrop = cfg.Backdrop
+	opts.ColorSchemePreference = cfg.ColorSchemePreference
 	if !cfg.MenuBar.IsEmpty() {
 		cloned := cfg.MenuBar.Clone()
 		opts.MenuBar = &cloned
 	}
 	clearColor := style.Hex("#edf3f5")
+	clearColorSet := false
 	if cfg.ClearColor != (style.Color{}) {
 		clearColor = cfg.ClearColor
+		clearColorSet = true
 	}
 	return windowConfig{
 		WindowOptions: opts,
 		clearColor:    clearColor,
+		clearColorSet: clearColorSet,
 		menuStyle:     cfg.MenuStyle,
 	}
 }
@@ -145,14 +155,20 @@ func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
 		c = cfg[0]
 	}
 	resolved := resolveAppWindowConfig(c)
+	if resolved.ColorSchemePreference == PreferenceSystem && a.cfg.ColorSchemePreference != PreferenceSystem {
+		resolved.ColorSchemePreference = a.cfg.ColorSchemePreference
+	}
 	engOpts := Options{
-		Width:       resolved.Width,
-		Height:      resolved.Height,
-		ScaleFactor: 1,
-		ClearColor:  resolved.clearColor,
-		Fonts:       a.sharedFonts(),
-		Clipboard:   clipboard.New(),
-		Hidden:      resolved.Hidden,
+		Width:                 resolved.Width,
+		Height:                resolved.Height,
+		ScaleFactor:           1,
+		ClearColor:            resolved.clearColor,
+		ExplicitClearColor:    resolved.clearColorSet,
+		Backdrop:              resolved.Backdrop,
+		ColorSchemePreference: resolved.ColorSchemePreference,
+		Fonts:                 a.sharedFonts(),
+		Clipboard:             clipboard.New(),
+		Hidden:                resolved.Hidden,
 	}
 	if resolved.MenuBar != nil {
 		engOpts.MenuBar = resolved.MenuBar.Clone()
@@ -180,14 +196,20 @@ func (a *App) AddPanel(cfg ...PanelConfig) *PanelHandle {
 		c = cfg[0]
 	}
 	resolved := resolvePanelConfig(c)
+	if resolved.preference == PreferenceSystem && a.cfg.ColorSchemePreference != PreferenceSystem {
+		resolved.preference = a.cfg.ColorSchemePreference
+	}
 	engOpts := Options{
-		Width:       resolved.width,
-		Height:      resolved.height,
-		ScaleFactor: 1,
-		ClearColor:  resolved.clearColor,
-		Fonts:       a.sharedFonts(),
-		Clipboard:   clipboard.New(),
-		Hidden:      !resolved.startVisible,
+		Width:                 resolved.width,
+		Height:                resolved.height,
+		ScaleFactor:           1,
+		ClearColor:            resolved.clearColor,
+		ExplicitClearColor:    resolved.clearColorSet,
+		Backdrop:              resolved.backdrop,
+		ColorSchemePreference: resolved.preference,
+		Fonts:                 a.sharedFonts(),
+		Clipboard:             clipboard.New(),
+		Hidden:                !resolved.startVisible,
 	}
 	eng := engine.New(nil, engOpts)
 	return a.attachPanelEngine(eng, resolved)
@@ -325,11 +347,15 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		for _, h := range windows {
 			h.eng.SetWaker(nil)
+			engine.ConfigureThemeHost(h.eng, nil)
+			engine.ConfigureBackdropHost(h.eng, nil)
 			clearWindowMenuTargets(h.eng)
 			h.eng.Close()
 		}
 		for _, p := range panels {
 			p.eng.SetWaker(nil)
+			engine.ConfigureThemeHost(p.eng, nil)
+			engine.ConfigureBackdropHost(p.eng, nil)
 			clearWindowMenuTargets(p.eng)
 			p.eng.Close()
 		}
@@ -374,16 +400,18 @@ func (a *App) Run(ctx context.Context) error {
 
 	for _, ph := range panels {
 		winOpts := platform.WindowOptions{
-			Title:       ph.cfg.title,
-			Width:       ph.cfg.width,
-			Height:      ph.cfg.height,
-			Resizable:   false,
-			Frameless:   true,
-			Role:        platform.WindowRolePanel,
-			Hidden:      !ph.cfg.startVisible,
-			AlwaysOnTop: true,
-			SkipTaskbar: true,
-			HideOnBlur:  ph.cfg.hideOnBlur,
+			Title:                 ph.cfg.title,
+			Width:                 ph.cfg.width,
+			Height:                ph.cfg.height,
+			Resizable:             false,
+			Frameless:             true,
+			Role:                  platform.WindowRolePanel,
+			Hidden:                !ph.cfg.startVisible,
+			AlwaysOnTop:           true,
+			SkipTaskbar:           true,
+			HideOnBlur:            ph.cfg.hideOnBlur,
+			Backdrop:              ph.cfg.backdrop,
+			ColorSchemePreference: ph.cfg.preference,
 		}
 		win, drv, err := a.openSurfaceWindow(pApp, winOpts, MenuStyleAuto, ph.eng, nil)
 		if err != nil {
@@ -532,9 +560,9 @@ func (a *App) openSurfaceWindow(
 	eng.Bind(borrowedDriver{drv})
 
 	w, ht, scale := win.Size()
-	eng.SetColorScheme(win.ColorScheme())
-	eng.Resize(w, ht, scale)
 	eng.SetWaker(win.Wake)
+	syncWindowTheme(win, eng, drv)
+	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, menuStyle)
 	return win, drv, nil
 }
@@ -714,6 +742,59 @@ func (w *WindowHandle) SetCloseHides(v bool) {
 	w.closeHides.Store(v)
 }
 
+// Theme returns the window's current resolved [Theme].
+func (w *WindowHandle) Theme() Theme {
+	return w.eng.Theme()
+}
+
+// Backdrop returns the window's configured [Backdrop] preference.
+func (w *WindowHandle) Backdrop() Backdrop {
+	return w.eng.Backdrop()
+}
+
+// EffectiveBackdrop returns the window's active native [Backdrop], or
+// [BackdropNone] when no translucent backdrop is active.
+func (w *WindowHandle) EffectiveBackdrop() Backdrop {
+	return w.eng.EffectiveBackdrop()
+}
+
+// BackdropActive reports whether a native translucent backdrop is active on the window.
+func (w *WindowHandle) BackdropActive() bool {
+	return w.eng.BackdropActive()
+}
+
+// SetBackdrop switches the window's native backdrop material at runtime (or
+// [BackdropNone] for an opaque window) and returns whether a native backdrop is
+// active after the change.
+func (w *WindowHandle) SetBackdrop(b Backdrop) bool {
+	w.mu.Lock()
+	w.cfg.Backdrop = b
+	w.mu.Unlock()
+	return w.eng.SetBackdrop(b)
+}
+
+// SetColorSchemePreference updates the window's app-level color-scheme
+// override and synchronizes its native chrome.
+func (w *WindowHandle) SetColorSchemePreference(pref Preference) {
+	w.eng.SetColorSchemePreference(pref)
+}
+
+// SetColorSchemePreference updates the app-level color-scheme override across
+// every registered window and panel in the application.
+func (a *App) SetColorSchemePreference(pref Preference) {
+	a.mu.Lock()
+	a.cfg.ColorSchemePreference = pref
+	wins := append([]*WindowHandle(nil), a.windows...)
+	panels := append([]*PanelHandle(nil), a.panels...)
+	a.mu.Unlock()
+	for _, w := range wins {
+		w.eng.SetColorSchemePreference(pref)
+	}
+	for _, p := range panels {
+		p.eng.SetColorSchemePreference(pref)
+	}
+}
+
 // PanelHandle controls a persistent floating panel registered with
 // [App.AddPanel].
 type PanelHandle struct {
@@ -748,6 +829,43 @@ func (p *PanelHandle) wireEscapeHide() {
 			ke.PreventDefault()
 		}
 	})
+}
+
+// Theme returns the panel's current resolved [Theme].
+func (p *PanelHandle) Theme() Theme {
+	return p.eng.Theme()
+}
+
+// Backdrop returns the panel's configured [Backdrop] preference.
+func (p *PanelHandle) Backdrop() Backdrop {
+	return p.eng.Backdrop()
+}
+
+// EffectiveBackdrop returns the panel's active native [Backdrop], or
+// [BackdropNone] when no translucent backdrop is active.
+func (p *PanelHandle) EffectiveBackdrop() Backdrop {
+	return p.eng.EffectiveBackdrop()
+}
+
+// BackdropActive reports whether a native translucent backdrop is active on the panel.
+func (p *PanelHandle) BackdropActive() bool {
+	return p.eng.BackdropActive()
+}
+
+// SetBackdrop switches the panel's native backdrop material at runtime (or
+// [BackdropNone] for an opaque panel) and returns whether a native backdrop is
+// active after the change.
+func (p *PanelHandle) SetBackdrop(b Backdrop) bool {
+	p.mu.Lock()
+	p.cfg.backdrop = b
+	p.mu.Unlock()
+	return p.eng.SetBackdrop(b)
+}
+
+// SetColorSchemePreference updates the panel's app-level color-scheme override
+// and synchronizes its native chrome/backdrop tint.
+func (p *PanelHandle) SetColorSchemePreference(pref Preference) {
+	p.eng.SetColorSchemePreference(pref)
 }
 
 func (p *PanelHandle) syncAutoHeight() {

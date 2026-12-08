@@ -21,13 +21,15 @@ type HeightRange struct {
 // embedded in [TrayPanelConfig]. The zero value produces a 320×400 frameless
 // panel that starts hidden and auto-hides on blur.
 type PanelConfig struct {
-	Width          float32
-	Height         float32
-	AutoHeight     HeightRange
-	ClearColor     style.Color
-	StayOpenOnBlur bool
-	Pinned         bool
-	StartVisible   bool
+	Width                 float32
+	Height                float32
+	AutoHeight            HeightRange
+	ClearColor            style.Color
+	Backdrop              Backdrop
+	ColorSchemePreference Preference
+	StayOpenOnBlur        bool
+	Pinned                bool
+	StartVisible          bool
 }
 
 // TrayConfig configures a system tray item created by [App.AddTray] or
@@ -50,16 +52,19 @@ type TrayPanelConfig struct {
 }
 
 type resolvedPanelConfig struct {
-	title        string
-	width        float32
-	height       float32
-	autoHeight   bool
-	minHeight    float32
-	maxHeight    float32
-	clearColor   style.Color
-	hideOnBlur   bool
-	pinned       bool
-	startVisible bool
+	title         string
+	width         float32
+	height        float32
+	autoHeight    bool
+	minHeight     float32
+	maxHeight     float32
+	clearColor    style.Color
+	clearColorSet bool
+	backdrop      Backdrop
+	preference    Preference
+	hideOnBlur    bool
+	pinned        bool
+	startVisible  bool
 }
 
 func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
@@ -68,6 +73,8 @@ func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
 		width:        320,
 		height:       400,
 		clearColor:   style.Hex("#edf3f5"),
+		backdrop:     cfg.Backdrop,
+		preference:   cfg.ColorSchemePreference,
 		hideOnBlur:   !cfg.StayOpenOnBlur,
 		pinned:       cfg.Pinned,
 		startVisible: cfg.StartVisible,
@@ -80,6 +87,7 @@ func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
 	}
 	if cfg.ClearColor != (style.Color{}) {
 		out.clearColor = cfg.ClearColor
+		out.clearColorSet = true
 	}
 	if cfg.AutoHeight.Min > 0 || cfg.AutoHeight.Max > 0 {
 		out.autoHeight = true
@@ -117,6 +125,9 @@ func TrayPanel(cfg ...TrayPanelConfig) Host {
 func (h *trayPanelHost) configure(o *Options) {
 	o.Width, o.Height = h.panel.width, h.panel.height
 	o.ClearColor = h.panel.clearColor
+	o.ExplicitClearColor = h.panel.clearColorSet
+	o.Backdrop = h.panel.backdrop
+	o.ColorSchemePreference = h.panel.preference
 	o.Fonts = NewSystemFontRegistry()
 	o.Clipboard = clipboard.New()
 	o.Hidden = !h.panel.startVisible

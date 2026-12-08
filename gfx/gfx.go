@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -60,6 +61,42 @@ const (
 	// ColorSchemeLight means the host prefers a light appearance.
 	ColorSchemeLight = event.ColorSchemeLight
 )
+
+// Theme captures the host's OS appearance, app-level color-scheme override,
+// resolved effective scheme, system accent color, and accessibility flags.
+type Theme = theme.Theme
+
+// Preference selects whether an app follows the OS appearance or forces light or dark mode.
+type Preference = theme.Preference
+
+const (
+	// PreferenceSystem follows the operating system's current appearance.
+	PreferenceSystem = theme.PreferenceSystem
+	// PreferenceLight forces light mode regardless of the OS appearance.
+	PreferenceLight = theme.PreferenceLight
+	// PreferenceDark forces dark mode regardless of the OS appearance.
+	PreferenceDark = theme.PreferenceDark
+)
+
+// Backdrop identifies a semantic native translucent window or panel material.
+type Backdrop = theme.Backdrop
+
+const (
+	// BackdropNone uses a standard opaque window surface.
+	BackdropNone = theme.BackdropNone
+	// BackdropPanel requests a popover/utility panel backdrop (macOS Popover, Win11 Acrylic, KDE blur).
+	BackdropPanel = theme.BackdropPanel
+	// BackdropWindow requests a primary window backdrop (macOS UnderWindowBackground, Win11 Mica, KDE blur).
+	BackdropWindow = theme.BackdropWindow
+	// BackdropSidebar requests a sidebar backdrop (macOS Sidebar, Win11 Mica Alt, KDE blur).
+	BackdropSidebar = theme.BackdropSidebar
+)
+
+// ThemeEvent reports a change to the resolved [Theme].
+type ThemeEvent = theme.ChangeEvent
+
+// BackdropEvent reports a change in whether a native translucent backdrop is active.
+type BackdropEvent = theme.BackdropEvent
 
 // KeyEvent reports a key press, key down, or key up.
 type KeyEvent = event.KeyEvent
@@ -172,6 +209,20 @@ func WithClipboard(c Clipboard) Option {
 // hosts. A [Window] reports its own scheme and ignores this option.
 func WithColorScheme(s ColorScheme) Option {
 	return func(o *Options) { o.ColorScheme = s }
+}
+
+// WithTheme sets the initial [Theme] snapshot for [Headless] and [Custom] hosts.
+func WithTheme(t Theme) Option {
+	return func(o *Options) { o.Theme = t }
+}
+
+// WithInitialBackdrop sets the initial semantic [Backdrop] and active state for
+// [Headless] and [Custom] hosts (such as [gfxtest]).
+func WithInitialBackdrop(b Backdrop, active bool) Option {
+	return func(o *Options) {
+		o.Backdrop = b
+		o.BackdropActive = active
+	}
 }
 
 // WithProfiler controls whether the engine starts profiling at creation.

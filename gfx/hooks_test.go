@@ -2,6 +2,7 @@ package gfx_test
 
 import (
 	"fmt"
+	"image/color"
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx"
@@ -166,5 +167,106 @@ func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
 	cs, _ = style.ComputedFor(shell)
 	if cs.Background != style.Hex("#111827") {
 		t.Fatalf("dark Background = %v, want #111827", cs.Background)
+	}
+}
+
+func TestUseThemeAndUseBackdropActive(t *testing.T) {
+	initial := gfx.Theme{
+		SystemScheme:  gfx.ColorSchemeDark,
+		Accent:        color.RGBA{R: 10, G: 132, B: 255, A: 255},
+		ReducedMotion: true,
+	}
+	env := gfxtest.New(t, 480, 320,
+		gfx.WithTheme(initial),
+		gfx.WithInitialBackdrop(gfx.BackdropWindow, true),
+	)
+
+	var seenThemes []gfx.Theme
+	var seenBackdrops []bool
+	Probe := kitex.FC("ThemeProbe", func(kitex.NoProps) kitex.Node {
+		th := gfx.UseTheme()
+		bg := gfx.UseBackdropActive()
+		seenThemes = append(seenThemes, th)
+		seenBackdrops = append(seenBackdrops, bg)
+		return gfx.View(gfx.ViewProps{ID: "probe"},
+			kitex.Textf("scheme=%s sys=%s pref=%s rm=%v hc=%v bd=%v",
+				th.Scheme, th.SystemScheme, th.Preference, th.ReducedMotion, th.HighContrast, bg),
+		)
+	})
+
+	env.Render(Probe())
+	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=dark sys=dark pref=system rm=true hc=false bd=true")
+
+	// App overrides preference to light while OS stays dark.
+	env.SetColorSchemePreference(gfx.PreferenceLight)
+	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=light sys=dark pref=light rm=true hc=false bd=true")
+
+	// OS updates accessibility and switches backdrop off.
+	env.SetTheme(gfx.Theme{
+		SystemScheme:  gfx.ColorSchemeLight,
+		Preference:    gfx.PreferenceLight,
+		Accent:        color.RGBA{R: 255, G: 69, B: 58, A: 255},
+		ReducedMotion: false,
+		HighContrast:  true,
+	})
+	env.SetBackdropActive(false)
+	gfxtest.Expect(t, env.GetNodeByID("probe")).ToHaveTextContent("scheme=light sys=light pref=light rm=false hc=true bd=false")
+
+	// Unmount and confirm listeners were cleaned up.
+	env.Render(gfx.View(gfx.ViewProps{ID: "empty"}))
+	beforeThemes := len(seenThemes)
+	beforeBackdrops := len(seenBackdrops)
+	env.SetColorSchemePreference(gfx.PreferenceDark)
+	env.SetBackdropActive(true)
+	if len(seenThemes) != beforeThemes || len(seenBackdrops) != beforeBackdrops {
+		t.Fatalf("expected unmounted ThemeProbe not to re-render: themes %d->%d backdrops %d->%d",
+			beforeThemes, len(seenThemes), beforeBackdrops, len(seenBackdrops))
+	}
+}
+
+func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
+	env := gfxtest.New(t, 400, 300,
+		gfx.WithColorScheme(gfx.ColorSchemeDark),
+		gfx.WithInitialBackdrop(gfx.BackdropWindow, true),
+	)
+
+	paneStyle := style.S().
+		Width(style.Px(200)).
+		Height(style.Px(100)).
+		Background(style.Hex("#0f172a")).
+		Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Background(style.Transparent))
+
+	Probe := kitex.FC("BackdropProbe", func(kitex.NoProps) kitex.Node {
+		b := gfx.UseBackdrop()
+		return gfx.View(gfx.ViewProps{ID: "pane", Style: paneStyle},
+			kitex.Text(b.String()),
+		)
+	})
+
+	env.Render(Probe())
+	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("window")
+	if got := env.LastScene().ClearColor; got.A != 0 {
+		t.Fatalf("clear alpha under BackdropWindow = %v, want 0", got.A)
+	}
+	if len(env.LastScene().Quads) != 0 {
+		t.Fatalf("expected transparent pane under BackdropWindow (0 background quads), got %d", len(env.LastScene().Quads))
+	}
+
+	// Switching to BackdropSidebar updates UseBackdrop() and makes pane opaque via Q().Backdrop(Window, Panel).
+	if !env.SetBackdrop(gfx.BackdropSidebar) {
+		t.Fatal("SetBackdrop(BackdropSidebar) returned false")
+	}
+	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("sidebar")
+	if len(env.LastScene().Quads) == 0 || env.LastScene().Quads[0].Background.A != 1 {
+		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Quads)
+	}
+
+	// Switching to BackdropNone restores opaque ClearColor and reports none.
+	if env.SetBackdrop(gfx.BackdropNone) {
+		t.Fatal("SetBackdrop(BackdropNone) returned true")
+	}
+	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("none")
+	if got := env.LastScene().ClearColor; got.A != 1 {
+		t.Fatalf("clear alpha under BackdropNone = %v, want 1", got.A)
 	}
 }

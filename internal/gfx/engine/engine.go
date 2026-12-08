@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -45,6 +46,11 @@ type Options struct {
 	Fonts                      *text.FontRegistry
 	Clipboard                  clipboard.Clipboard
 	ColorScheme                event.ColorScheme
+	Theme                      theme.Theme
+	ColorSchemePreference      theme.Preference
+	Backdrop                   theme.Backdrop
+	BackdropActive             bool
+	ExplicitClearColor         bool
 	Profiler                   bool
 	ClearColor                 style.Color
 	Host                       Host
@@ -93,6 +99,14 @@ type Engine struct {
 	ctxMenuPos                       geom.Point
 	ctxMenuOpen                      bool
 	tray                             tray.Tray
+	themeMu                          sync.RWMutex
+	theme                            theme.Theme
+	themeHost                        ThemeHost
+	backdropHost                     BackdropHost
+	backdrop                         theme.Backdrop
+	backdropActive                   bool
+	autoCleared                      bool
+	explicitClear                    bool
 	debugMu                          sync.RWMutex
 	debugGrid                        float32
 	highlightedNode                  dom.Node
@@ -153,16 +167,30 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	if opts.Fonts == nil {
 		opts.Fonts = text.NewFontRegistry()
 	}
+	initialTheme := opts.Theme
+	if opts.ColorScheme != event.ColorSchemeUnknown && initialTheme.SystemScheme == theme.SchemeUnknown && initialTheme.Scheme == theme.SchemeUnknown {
+		initialTheme.SystemScheme = opts.ColorScheme
+	}
+	if opts.ColorSchemePreference != theme.PreferenceSystem {
+		initialTheme.Preference = opts.ColorSchemePreference
+	}
+	initialTheme = initialTheme.Normalized()
+	opts.ColorScheme = initialTheme.Scheme
+
 	e := &Engine{
-		doc:      internaldom.NewDocument(),
-		tree:     render.NewRenderView(),
-		dispatch: event.NewDispatcher(),
-		driver:   driver,
-		options:  opts,
-		done:     make(chan struct{}),
-		stopReq:  make(chan struct{}),
-		menuBar:  opts.MenuBar.Clone(),
-		tray:     opts.Tray,
+		doc:            internaldom.NewDocument(),
+		tree:           render.NewRenderView(),
+		dispatch:       event.NewDispatcher(),
+		driver:         driver,
+		options:        opts,
+		done:           make(chan struct{}),
+		stopReq:        make(chan struct{}),
+		menuBar:        opts.MenuBar.Clone(),
+		tray:           opts.Tray,
+		theme:          initialTheme,
+		backdrop:       opts.Backdrop,
+		backdropActive: opts.BackdropActive,
+		explicitClear:  opts.ExplicitClearColor,
 	}
 	e.menuShortcuts = compileMenuShortcuts(e.menuBar)
 	e.visible.Store(!opts.Hidden)
@@ -177,6 +205,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 	e.painter = paint.New(opts.Fonts)
 	c := opts.ClearColor
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+	e.syncAutoClearColor()
 	metrics := port.DefaultLayoutMetrics()
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
 		Document:  e.doc,
@@ -291,6 +320,9 @@ func (e *Engine) Bind(driver gpu.Driver) {
 // SetClearColor updates the background color used to clear the surface before
 // painting subsequent frames.
 func (e *Engine) SetClearColor(c style.Color) {
+	e.themeMu.Lock()
+	e.explicitClear = true
+	e.themeMu.Unlock()
 	e.options.ClearColor = c
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
 }
@@ -331,13 +363,16 @@ func (e *Engine) Clipboard() clipboard.Clipboard {
 }
 
 func (e *Engine) ColorScheme() event.ColorScheme {
-	return e.options.ColorScheme
+	e.themeMu.RLock()
+	defer e.themeMu.RUnlock()
+	return e.theme.Scheme
 }
 
 func (e *Engine) MediaContext() style.MediaContext {
 	return style.MediaContext{
 		Viewport:    geom.Size{Width: e.options.Width, Height: e.options.Height},
-		ColorScheme: e.options.ColorScheme,
+		ColorScheme: e.ColorScheme(),
+		Backdrop:    e.EffectiveBackdrop(),
 	}
 }
 

@@ -439,6 +439,84 @@ func TestMediaQueryCombinatorsAndMediaFunc(t *testing.T) {
 	}
 }
 
+func TestMediaQuery_Backdrop(t *testing.T) {
+	anyActive := Q().Backdrop()
+	if anyActive.MatchesContext(MediaContext{Backdrop: BackdropNone}) {
+		t.Error("Q().Backdrop() should not match BackdropNone")
+	}
+	for _, b := range []Backdrop{BackdropPanel, BackdropWindow, BackdropSidebar} {
+		if !anyActive.MatchesContext(MediaContext{Backdrop: b}) {
+			t.Errorf("Q().Backdrop() should match %v", b)
+		}
+	}
+	if got := anyActive.String(); got != "(backdrop)" {
+		t.Errorf("Q().Backdrop().String() = %q, want %q", got, "(backdrop)")
+	}
+
+	winOrPanel := Q().Backdrop(BackdropWindow, BackdropPanel)
+	if !winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropWindow}) ||
+		!winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropPanel}) {
+		t.Error("Q().Backdrop(Window, Panel) should match Window and Panel")
+	}
+	if winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropSidebar}) ||
+		winOrPanel.MatchesContext(MediaContext{Backdrop: BackdropNone}) {
+		t.Error("Q().Backdrop(Window, Panel) should not match Sidebar or None")
+	}
+	if got := winOrPanel.String(); got != "(backdrop: panel | window)" {
+		t.Errorf("winOrPanel.String() = %q, want %q", got, "(backdrop: panel | window)")
+	}
+
+	// Intersection via And.
+	onlyWindow := winOrPanel.And(Q().Backdrop(BackdropWindow, BackdropSidebar))
+	if !onlyWindow.MatchesContext(MediaContext{Backdrop: BackdropWindow}) {
+		t.Error("intersected backdrop query should match Window")
+	}
+	if onlyWindow.MatchesContext(MediaContext{Backdrop: BackdropPanel}) ||
+		onlyWindow.MatchesContext(MediaContext{Backdrop: BackdropSidebar}) {
+		t.Error("intersected backdrop query should match only Window")
+	}
+
+	// Disjoint intersection never matches.
+	disjoint := Q().Backdrop(BackdropWindow).And(Q().Backdrop(BackdropSidebar))
+	for _, b := range []Backdrop{BackdropNone, BackdropPanel, BackdropWindow, BackdropSidebar} {
+		if disjoint.MatchesContext(MediaContext{Backdrop: b}) {
+			t.Errorf("disjoint backdrop query should not match %v", b)
+		}
+	}
+
+	// Composed with Dark() and Not().
+	darkGlass := Q().Dark().Backdrop(BackdropWindow)
+	if !darkGlass.MatchesContext(MediaContext{ColorScheme: ColorSchemeDark, Backdrop: BackdropWindow}) {
+		t.Error("Q().Dark().Backdrop(Window) should match dark + window")
+	}
+	if darkGlass.MatchesContext(MediaContext{ColorScheme: ColorSchemeLight, Backdrop: BackdropWindow}) {
+		t.Error("Q().Dark().Backdrop(Window) should not match light + window")
+	}
+	noBackdrop := Q().Backdrop().Not()
+	if !noBackdrop.MatchesContext(MediaContext{Backdrop: BackdropNone}) ||
+		noBackdrop.MatchesContext(MediaContext{Backdrop: BackdropSidebar}) {
+		t.Error("Q().Backdrop().Not() should match only BackdropNone")
+	}
+
+	// Unknown kind matches nothing rather than acting unconstrained.
+	if Q().Backdrop(Backdrop(99)).MatchesContext(MediaContext{Backdrop: BackdropWindow}) {
+		t.Error("unknown backdrop kind must not match")
+	}
+
+	// Style evaluation: Sidebar keeps main pane opaque while Window makes it transparent.
+	pane := S().
+		Background(Hex("#f1f5f9")).
+		Media(Q().Dark(), S().Background(Hex("#0f172a"))).
+		Media(Q().Backdrop(BackdropWindow, BackdropPanel), S().Background(Transparent))
+
+	if got := pane.EvaluateMediaContext(MediaContext{ColorScheme: ColorSchemeDark, Backdrop: BackdropSidebar}).Apply(DefaultStyle()).Background; got != Hex("#0f172a") {
+		t.Errorf("pane under dark + sidebar = %v, want opaque dark", got)
+	}
+	if got := pane.EvaluateMediaContext(MediaContext{ColorScheme: ColorSchemeDark, Backdrop: BackdropWindow}).Apply(DefaultStyle()).Background; got != Transparent {
+		t.Errorf("pane under dark + window = %v, want transparent", got)
+	}
+}
+
 func BenchmarkStyle_EvaluateMediaContext(b *testing.B) {
 	panel := S().
 		FlexDirection(FlexColumn).

@@ -47,6 +47,12 @@ type Environment struct {
 	t testing.TB
 }
 
+type simulatedBackdropHost struct{}
+
+func (simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) bool {
+	return b != gfx.BackdropNone
+}
+
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
 // It auto-wires a [tray.MemoryTray] unless overridden via [gfx.WithTray].
 func New(t testing.TB, w, h float32, opts ...Option) *Environment {
@@ -57,6 +63,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 
 	recorder := new(Recorder)
 	eng := gfx.New(gfx.Custom(recorder, w, h), allOpts...)
+	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{})
 	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{
 		Engine:   eng,
@@ -274,5 +281,61 @@ func (e *Environment) Visible() bool {
 func (e *Environment) ShowContextMenu(m menu.Menu, x, y float32) {
 	e.t.Helper()
 	e.Engine.ShowContextMenu(m, x, y)
+	e.Flush()
+}
+
+// Theme returns the engine's current resolved [gfx.Theme].
+func (e *Environment) Theme() gfx.Theme {
+	return e.Engine.Theme()
+}
+
+// SetTheme replaces the simulated OS/app theme snapshot on the headless test
+// engine and flushes so components using [gfx.UseTheme], [gfx.UseColorScheme],
+// or `@media` color-scheme rules update immediately.
+func (e *Environment) SetTheme(t gfx.Theme) {
+	e.t.Helper()
+	e.Engine.SetTheme(t)
+	e.Flush()
+}
+
+// SetColorSchemePreference updates the app-level color-scheme override on the
+// headless test engine and flushes.
+func (e *Environment) SetColorSchemePreference(p gfx.Preference) {
+	e.t.Helper()
+	e.Engine.SetColorSchemePreference(p)
+	e.Flush()
+}
+
+// Backdrop returns the headless engine's configured [gfx.Backdrop] preference.
+func (e *Environment) Backdrop() gfx.Backdrop {
+	return e.Engine.Backdrop()
+}
+
+// EffectiveBackdrop returns the headless engine's active [gfx.Backdrop], or
+// [gfx.BackdropNone] when inactive.
+func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
+	return e.Engine.EffectiveBackdrop()
+}
+
+// SetBackdrop updates the simulated backdrop material on the headless test
+// engine and flushes so components using [gfx.UseBackdrop],
+// [gfx.UseBackdropActive], or style.Q().Backdrop() re-render.
+func (e *Environment) SetBackdrop(b gfx.Backdrop) bool {
+	e.t.Helper()
+	active := e.Engine.SetBackdrop(b)
+	e.Flush()
+	return active
+}
+
+// BackdropActive reports whether the simulated native backdrop is active.
+func (e *Environment) BackdropActive() bool {
+	return e.Engine.BackdropActive()
+}
+
+// SetBackdropActive updates the simulated native backdrop activation state and
+// flushes so components using [gfx.UseBackdropActive] re-render.
+func (e *Environment) SetBackdropActive(active bool) {
+	e.t.Helper()
+	e.Engine.SetBackdropActive(active)
 	e.Flush()
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 // ColorScheme is the host's preferred background appearance.
@@ -22,6 +23,33 @@ const (
 	ColorSchemeLight = event.ColorSchemeLight
 )
 
+// Backdrop identifies the host window or panel's active native backdrop
+// material (an alias for [theme.Backdrop]).
+type Backdrop = theme.Backdrop
+
+const (
+	// BackdropNone represents an opaque surface with no active native backdrop.
+	BackdropNone = theme.BackdropNone
+	// BackdropPanel represents a floating popover/panel backdrop material.
+	BackdropPanel = theme.BackdropPanel
+	// BackdropWindow represents a primary window backdrop material.
+	BackdropWindow = theme.BackdropWindow
+	// BackdropSidebar represents a sidebar/navigation backdrop material.
+	BackdropSidebar = theme.BackdropSidebar
+)
+
+const (
+	backdropAnyActiveMask uint8 = (1 << BackdropPanel) | (1 << BackdropWindow) | (1 << BackdropSidebar)
+	backdropUnmatchable   uint8 = 1 << 7
+)
+
+func backdropBit(b Backdrop) uint8 {
+	if b > BackdropSidebar {
+		return 0
+	}
+	return 1 << uint8(b)
+}
+
 type mediaOrientation uint8
 
 const (
@@ -30,27 +58,31 @@ const (
 	orientationLandscape
 )
 
-// MediaContext bundles the host viewport and appearance conditions evaluated
-// against a [MediaQuery]. Viewport dimensions are in logical pixels.
+// MediaContext bundles the host viewport, appearance, and active native
+// backdrop conditions evaluated against a [MediaQuery]. Viewport dimensions are
+// in logical pixels.
 type MediaContext struct {
 	Viewport    geom.Size
 	ColorScheme ColorScheme
+	Backdrop    Backdrop
 }
 
 type mediaBranch struct {
-	colorScheme ColorScheme
-	orientation mediaOrientation
-	negated     bool
-	minWidth    float32
-	maxWidth    float32
-	minHeight   float32
-	maxHeight   float32
-	extraAnd    []mediaBranch
+	colorScheme  ColorScheme
+	orientation  mediaOrientation
+	backdropMask uint8
+	negated      bool
+	minWidth     float32
+	maxWidth     float32
+	minHeight    float32
+	maxHeight    float32
+	extraAnd     []mediaBranch
 }
 
 func (b mediaBranch) hasSelfConstraints() bool {
 	return b.colorScheme != ColorSchemeUnknown ||
 		b.orientation != orientationAny ||
+		b.backdropMask != 0 ||
 		b.minWidth > 0 ||
 		b.maxWidth > 0 ||
 		b.minHeight > 0 ||
@@ -59,6 +91,9 @@ func (b mediaBranch) hasSelfConstraints() bool {
 
 func (b mediaBranch) matchesSelf(ctx MediaContext) bool {
 	if b.colorScheme != ColorSchemeUnknown && b.colorScheme != ctx.ColorScheme {
+		return false
+	}
+	if b.backdropMask != 0 && (b.backdropMask&backdropBit(ctx.Backdrop)) == 0 {
 		return false
 	}
 	vp := ctx.Viewport
@@ -106,6 +141,7 @@ func (b mediaBranch) matches(ctx MediaContext) bool {
 func (b mediaBranch) equal(other mediaBranch) bool {
 	if b.colorScheme != other.colorScheme ||
 		b.orientation != other.orientation ||
+		b.backdropMask != other.backdropMask ||
 		b.negated != other.negated ||
 		b.minWidth != other.minWidth ||
 		b.maxWidth != other.maxWidth ||
@@ -160,6 +196,18 @@ func (b mediaBranch) and(other mediaBranch) mediaBranch {
 				conflict = true
 			}
 		}
+		if other.backdropMask != 0 {
+			if merged.backdropMask == 0 {
+				merged.backdropMask = other.backdropMask
+			} else {
+				inter := merged.backdropMask & other.backdropMask
+				if inter != 0 {
+					merged.backdropMask = inter
+				} else {
+					conflict = true
+				}
+			}
+		}
 		if !conflict {
 			return merged
 		}
@@ -194,6 +242,19 @@ func (b mediaBranch) formatParts() []string {
 	}
 	if b.colorScheme != ColorSchemeUnknown {
 		parts = append(parts, fmt.Sprintf("(prefers-color-scheme: %s)", b.colorScheme))
+	}
+	if b.backdropMask != 0 {
+		if b.backdropMask == backdropAnyActiveMask {
+			parts = append(parts, "(backdrop)")
+		} else {
+			var names []string
+			for _, kind := range []Backdrop{BackdropNone, BackdropPanel, BackdropWindow, BackdropSidebar} {
+				if b.backdropMask&backdropBit(kind) != 0 {
+					names = append(names, kind.String())
+				}
+			}
+			parts = append(parts, fmt.Sprintf("(backdrop: %s)", strings.Join(names, " | ")))
+		}
 	}
 	for _, sub := range b.extraAnd {
 		parts = append(parts, sub.String())
@@ -290,6 +351,25 @@ func (q MediaQuery) Portrait() MediaQuery {
 // Landscape constrains the active query branch to non-empty viewports at least as wide as tall.
 func (q MediaQuery) Landscape() MediaQuery {
 	return q.editActive(func(b *mediaBranch) { b.orientation = orientationLandscape })
+}
+
+// Backdrop constrains the active query branch to match the host surface's
+// effective native backdrop material. Calling Backdrop() with no arguments
+// matches any active native backdrop ([BackdropWindow], [BackdropSidebar], or
+// [BackdropPanel]). Passing one or more kinds matches only those specific
+// materials (e.g. Q().Backdrop(BackdropWindow, BackdropPanel)).
+func (q MediaQuery) Backdrop(kinds ...Backdrop) MediaQuery {
+	mask := backdropAnyActiveMask
+	if len(kinds) > 0 {
+		mask = 0
+		for _, k := range kinds {
+			mask |= backdropBit(k)
+		}
+		if mask == 0 {
+			mask = backdropUnmatchable
+		}
+	}
+	return q.editActive(func(b *mediaBranch) { b.backdropMask = mask })
 }
 
 // And combines q and other with logical AND (distributing over OR branches).

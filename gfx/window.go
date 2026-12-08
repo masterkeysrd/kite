@@ -4,8 +4,10 @@ import (
 	"context"
 	"runtime"
 
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
@@ -19,8 +21,9 @@ var ErrUnsupportedPlatform = platform.ErrUnsupportedPlatform
 
 type windowConfig struct {
 	platform.WindowOptions
-	clearColor style.Color
-	menuStyle  MenuStyle
+	clearColor    style.Color
+	clearColorSet bool
+	menuStyle     MenuStyle
 }
 
 // WindowOption configures a [Window] host.
@@ -73,6 +76,24 @@ func WithFrameless(v bool) WindowOption {
 func WithClearColor(v style.Color) WindowOption {
 	return func(c *windowConfig) {
 		c.clearColor = v
+		c.clearColorSet = true
+	}
+}
+
+// WithBackdrop requests a native translucent OS backdrop for the window
+// (macOS vibrancy, Windows 11 Mica/Acrylic, KDE Wayland blur), falling back to
+// an opaque surface where unsupported.
+func WithBackdrop(b Backdrop) WindowOption {
+	return func(c *windowConfig) {
+		c.Backdrop = b
+	}
+}
+
+// WithColorSchemePreference configures the window's initial color-scheme
+// override ([PreferenceSystem], [PreferenceLight], or [PreferenceDark]).
+func WithColorSchemePreference(p Preference) WindowOption {
+	return func(c *windowConfig) {
+		c.ColorSchemePreference = p
 	}
 }
 
@@ -121,6 +142,9 @@ func Window(opts ...WindowOption) Host {
 func (h *windowHost) configure(o *Options) {
 	o.Width, o.Height = h.cfg.Width, h.cfg.Height
 	o.ClearColor = h.cfg.clearColor
+	o.ExplicitClearColor = h.cfg.clearColorSet
+	o.Backdrop = h.cfg.Backdrop
+	o.ColorSchemePreference = h.cfg.ColorSchemePreference
 	o.Fonts = NewSystemFontRegistry()
 	o.Clipboard = clipboard.New()
 	if h.cfg.MenuBar != nil {
@@ -168,14 +192,16 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	eng.Bind(borrowedDriver{driver})
 
 	w, ht, scale := win.Size()
-	eng.SetColorScheme(win.ColorScheme())
+	eng.SetWaker(win.Wake)
+	defer eng.SetWaker(nil)
+
+	syncWindowTheme(win, eng, driver)
+	defer engine.ConfigureThemeHost(eng, nil)
+	defer engine.ConfigureBackdropHost(eng, nil)
 	eng.Resize(w, ht, scale)
 	if eng.Err() != nil {
 		return nil
 	}
-
-	eng.SetWaker(win.Wake)
-	defer eng.SetWaker(nil)
 
 	wireWindowMenuTargets(win, eng, h.cfg.menuStyle)
 	defer clearWindowMenuTargets(eng)
@@ -344,5 +370,68 @@ func wrapMenuItems(eng *Engine, items []menu.Item) {
 
 // borrowedDriver forwards to a driver whose lifetime the window host manages.
 type borrowedDriver struct{ Driver }
+
+type transparentSurfaceDriver interface {
+	SetTransparent(transparent bool)
+	SupportsTransparent() bool
+}
+
+type driverBackdropHost struct {
+	target contract.BackdropTarget
+	driver transparentSurfaceDriver
+}
+
+func (h driverBackdropHost) SetBackdrop(b theme.Backdrop) bool {
+	if b != theme.BackdropNone && h.driver != nil && !h.driver.SupportsTransparent() {
+		_ = h.target.SetBackdrop(theme.BackdropNone)
+		h.driver.SetTransparent(false)
+		return false
+	}
+	active := h.target.SetBackdrop(b)
+	if h.driver != nil {
+		h.driver.SetTransparent(active)
+	}
+	return active
+}
+
+func syncWindowTheme(win platform.Window, eng *Engine, drv Driver) {
+	var t Theme
+	if tt, ok := win.(contract.ThemeTarget); ok {
+		t = tt.Theme()
+		engine.ConfigureThemeHost(eng, tt)
+	} else {
+		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
+	}
+	td, _ := drv.(transparentSurfaceDriver)
+	backdropActive := false
+	if bt, ok := win.(contract.BackdropTarget); ok {
+		backdropActive = bt.BackdropActive()
+		if backdropActive && td != nil && !td.SupportsTransparent() {
+			_ = bt.SetBackdrop(theme.BackdropNone)
+			td.SetTransparent(false)
+			backdropActive = false
+		} else if td != nil {
+			td.SetTransparent(backdropActive)
+		}
+		if td != nil {
+			engine.ConfigureBackdropHost(eng, driverBackdropHost{target: bt, driver: td})
+		} else {
+			engine.ConfigureBackdropHost(eng, bt)
+		}
+	}
+	if td != nil {
+		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
+			if be, ok := ev.(*theme.BackdropEvent); ok {
+				if be.Active && !td.SupportsTransparent() {
+					td.SetTransparent(false)
+					eng.SetBackdropActive(false)
+					return
+				}
+				td.SetTransparent(be.Active)
+			}
+		})
+	}
+	engine.SyncInitialTheme(eng, t, backdropActive)
+}
 
 func (borrowedDriver) Close() error { return nil }
