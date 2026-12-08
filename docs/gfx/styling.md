@@ -158,9 +158,13 @@ dashboard := style.S().
 | Property | Values |
 | --- | --- |
 | `OverflowX`, `OverflowY` | `OverflowVisible` (default), `OverflowHidden`, `OverflowClip`, `OverflowScroll`, `OverflowAuto` |
-| `ScrollbarX`, `ScrollbarY` | `true` by default; toggle scrollbar drawing on `Scroll`/`Auto` containers |
+| `ScrollbarX`, `ScrollbarY` | Non-inherited; `true` by default; toggle scrollbar drawing on `Scroll`/`Auto` containers |
+| `ScrollbarMode` | Inherited; `ScrollbarClassic` (default, reserves layout gutter space) or `ScrollbarOverlay` (floats flush inside the border-box without reserving layout space) |
+| `ScrollbarWidth(px)` | Inherited; scrollbar lane thickness in logical pixels (defaults to `10`) |
+| `ScrollbarColor(thumb, track)` | Inherited; sets thumb and track colors and derives hover/active thumb tints when unset |
+| `Scrollbar(style.Scrollbar{...})` | Full sparse scrollbar configuration (`X`, `Y`, `Mode`, `Width`, `Radius`, `Inset`, `TrackColor`, `TrackBorderColor`, `ThumbColor`, `ThumbHoverColor`, `ThumbActiveColor`) |
 
-Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll element.
+Scrollbars sit flush inside the container's border-box (outside padding) and support thumb dragging, track click-to-page, and hover/active feedback. Any `View` with a constrained height and `OverflowY(style.OverflowAuto)` scrolls; there is no separate scroll element.
 
 </details>
 

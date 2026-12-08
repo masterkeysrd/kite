@@ -203,3 +203,22 @@ var statusCard = kitex.FC("StatusCard", func(kitex.NoProps) kitex.Node {
 ```
 
 Wrap the root in `themeCtx.Provider(lightTheme, app)` when switching themes at runtime; consumers reading `kitex.UseContext(themeCtx)` update automatically.
+
+## Scrollbars
+
+Terminal scrollbars are opt-in per axis (`ScrollbarX(true)` / `ScrollbarY(true)`) and reserve a 1-cell gutter flush inside the container's border-box when scrollable (`OverflowScroll` or overflowing `OverflowAuto`).
+
+```go
+root := style.S().
+	ScrollbarColor(style.RGB(140, 180, 190), style.RGB(60, 75, 80)).
+	ScrollbarThumbHover(style.RGB(180, 220, 230)).
+	ScrollbarThumbActive(style.RGB(240, 200, 90))
+
+list := style.S().
+	Height(style.Cells(12)).
+	OverflowY(style.OverflowAuto).
+	ScrollbarY(true)
+```
+
+- **Inheritance:** Scrollbar colors (`TrackColor`, `ThumbColor`, `ThumbHoverColor`, `ThumbActiveColor`) and custom glyphs (`ScrollbarTrack` / `ScrollbarThumb`) inherit from ancestor containers; `ScrollbarX` / `ScrollbarY` visibility does not inherit.
+- **Interaction:** Scrollbars support thumb drag-to-scroll (with pointer capture), track click-to-page, and hover/active visual feedback (falling back to bold when explicit hover/active colors are unset).
