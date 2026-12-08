@@ -22,7 +22,7 @@ These packages never import a port, so the same code runs on every port.
 - **State and data:** `kites` for application state, `wind` for queries and mutations, `flight` for stack navigation, `form` for validation.
 - **Event model:** capture, target, and bubble through `core/event`, with the same key and mouse event types.
 - **Logical DOM:** `core/dom` nodes, identity, traversal, scrolling, and selection.
-- **Core services:** `core/promise`, `core/scheduler`, `core/animation`, `core/clipboard`, `core/menu`, and `core/tray` contracts.
+- **Core services:** `core/promise`, `core/scheduler`, `core/animation`, `core/clipboard`, `core/menu`, `core/theme`, and `core/tray` contracts.
 
 ## What belongs to a port
 
@@ -39,6 +39,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating `TrayPanel` via `gfx.App` / `gfx.TrayPanel` |
+| OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |
 | Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |

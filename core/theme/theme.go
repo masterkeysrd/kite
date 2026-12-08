@@ -55,23 +55,25 @@ func (p Preference) Resolve(system Scheme) Scheme {
 	}
 }
 
-// Backdrop identifies a semantic native window or panel backdrop material.
-// Backends map each value to the platform-idiomatic translucent surface (e.g.
-// macOS NSVisualEffectView, Windows 11 Mica/Acrylic, KDE Wayland blur) and fall
-// back to an opaque surface where unsupported.
+// Backdrop identifies a semantic native window or panel backdrop role.
+// Backends map each value to the platform-idiomatic translucent surface and
+// fall back cleanly to an opaque surface where unsupported.
 type Backdrop uint8
 
 const (
 	// BackdropNone uses a standard opaque window surface.
 	BackdropNone Backdrop = iota
 	// BackdropPanel requests a popover/utility panel translucent backdrop
-	// (macOS Popover vibrancy, Windows 11 Acrylic, KDE blur).
+	// (macOS 26+ NSGlassEffectView Regular / macOS < 26 Popover vibrancy,
+	// Windows 11 Desktop Acrylic, Wayland ext-background-effect-v1 / KDE blur).
 	BackdropPanel
 	// BackdropWindow requests a primary window translucent backdrop
-	// (macOS UnderWindowBackground vibrancy, Windows 11 Mica, KDE blur).
+	// (macOS UnderWindowBackground vibrancy, Windows 11 Mica, Wayland
+	// ext-background-effect-v1 / KDE blur).
 	BackdropWindow
-	// BackdropSidebar requests a sidebar translucent backdrop
-	// (macOS Sidebar vibrancy, Windows 11 Mica Alt, KDE blur).
+	// BackdropSidebar requests a sidebar-focused translucent backdrop
+	// (macOS Sidebar vibrancy, Windows 11 Mica per Left NavigationView guidance,
+	// Wayland ext-background-effect-v1 / KDE blur).
 	BackdropSidebar
 )
 

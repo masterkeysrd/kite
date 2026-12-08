@@ -66,7 +66,15 @@ For palette tokens, shared `Theme` structs, and manual Light/Dark overrides, see
 
 Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, and `HighContrast`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes.
 
-Call `gfx.UseBackdrop()` to read the host surface's active native backdrop material (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `gfx.WithBackdrop(...)` / `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active material). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported (stock GNOME Wayland, Windows 10, browser, headless).
+Call `gfx.UseBackdrop()` to read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `gfx.WithBackdrop(...)` / `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active state). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
+
+Each semantic role maps to the host OS's idiomatic material:
+
+| `gfx.Backdrop` | macOS | Windows 11 (22H2+) | Linux Wayland (KDE Plasma, GNOME 51+) | Other (X11, GNOME ≤ 50, Win10, Web) |
+| --- | --- | --- | --- | --- |
+| `BackdropWindow` | `NSVisualEffectView` (`UnderWindowBackground`) | Mica (`DWMSBT_MAINWINDOW`) | `ext-background-effect-v1` (or legacy `org_kde_kwin_blur`) | Opaque fallback |
+| `BackdropSidebar` | `NSVisualEffectView` (`Sidebar`) | Mica (`DWMSBT_MAINWINDOW`, per Left NavigationView guidance) | `ext-background-effect-v1` (or legacy `org_kde_kwin_blur`) | Opaque fallback |
+| `BackdropPanel` | `NSGlassEffectView` on macOS 26+ (`Popover` on macOS < 26) | Desktop Acrylic (`DWMSBT_TRANSIENTWINDOW`) | Rounded `ext-background-effect-v1` / KDE blur | Opaque fallback |
 
 For pure declarative translucent styling without re-rendering components, use `style.Q().Backdrop(kinds...)` inside `Style.Media(...)` (for example, `style.Q().Backdrop()` for any active backdrop or `style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)` for full-window/panel materials only).
 
