@@ -362,3 +362,127 @@ func BenchmarkDriverUploadAtlas(b *testing.B) {
 		}
 	}
 }
+
+func feedbackCheckingCanvas() js.Value {
+	return js.Global().Get("Function").New(`
+		let nextID = 1;
+		let activeUnit = 0;
+		const boundTex = new Map();
+		let boundFBO = null;
+		const fboAttachments = new Map();
+		const feedbackErrors = [];
+
+		const context = new Proxy({}, {
+			get(target, name) {
+				if (name === 'drawingBufferWidth' || name === 'drawingBufferHeight') {
+					return name === 'drawingBufferWidth' ? canvas.width : canvas.height;
+				}
+				return (...args) => {
+					switch (name) {
+					case 'getParameter':
+						return 1024;
+					case 'getUniformLocation':
+						return args[1];
+					case 'createTexture':
+						return { id: nextID++ };
+					case 'createFramebuffer':
+						return { id: nextID++ };
+					case 'activeTexture':
+						activeUnit = args[0] - 0x84C0;
+						return undefined;
+					case 'bindTexture':
+						boundTex.set(activeUnit, args[1] ?? null);
+						return undefined;
+					case 'bindFramebuffer':
+						boundFBO = args[1] ?? null;
+						return undefined;
+					case 'framebufferTexture2D':
+						if (boundFBO) {
+							fboAttachments.set(boundFBO, args[3] ?? null);
+						}
+						return undefined;
+					case 'drawArraysInstanced':
+						if (boundFBO) {
+							const attached = fboAttachments.get(boundFBO);
+							if (attached) {
+								for (const [unit, tex] of boundTex.entries()) {
+									if (tex === attached) {
+										feedbackErrors.push('unit ' + unit + ' samples active FBO attachment ' + attached.id);
+									}
+								}
+							}
+						}
+						return undefined;
+					default:
+						return {};
+					}
+				};
+			}
+		});
+
+		const canvas = {
+			width: 0,
+			height: 0,
+			getContext: () => context,
+			feedbackErrors: () => feedbackErrors,
+		};
+		return canvas;
+	`).Invoke()
+}
+
+func TestRenderEffects_NoFramebufferTextureFeedbackLoop(t *testing.T) {
+	canvas := feedbackCheckingCanvas()
+	driver, err := NewCanvasDriver(canvas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+
+	if err := driver.Resize(200, 120, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	buildEffectScene := func(blurRadius float32) *gpu.Scene {
+		s := gpu.NewScene()
+		s.SetViewport(geom.Size{Width: 200, Height: 120}, 1)
+		s.DrawQuad(gpu.Quad{
+			Bounds:     bounds(0, 0, 200, 120),
+			Background: gpu.RGBA8(40, 80, 160, 255),
+		})
+		s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+			Bounds:     bounds(10, 10, 80, 60),
+			BlurRadius: blurRadius,
+			HasMatrix:  true,
+		})
+		s.PushBlend(1) // Multiply
+		s.DrawQuad(gpu.Quad{
+			Bounds:     bounds(30, 20, 60, 40),
+			Background: gpu.RGBA8(220, 90, 90, 255),
+		})
+		s.PushBlend(11) // Exclusion (nested)
+		s.DrawQuad(gpu.Quad{
+			Bounds:     bounds(40, 25, 30, 20),
+			Background: gpu.RGBA8(90, 220, 120, 255),
+		})
+		s.PopBlend()
+		s.PopBlend()
+		return s
+	}
+
+	// Render multiple frames toggling blur vs matrix-only backdrop filters so
+	// pooled FBO targets and sceneTarget are reused across frames.
+	for _, blur := range []float32{0, 6, 0, 8} {
+		if err := driver.Render(buildEffectScene(blur)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	errs := canvas.Call("feedbackErrors")
+	if errs.Length() > 0 {
+		var msgs []string
+		for i := range errs.Length() {
+			msgs = append(msgs, errs.Index(i).String())
+		}
+		t.Fatalf("WebGL feedback loops detected:\n%v", msgs)
+	}
+}

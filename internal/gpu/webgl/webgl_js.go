@@ -199,6 +199,22 @@ func (d *Driver) bindTexture(unit int, texture js.Value) {
 	}
 }
 
+func (d *Driver) unbindTexture(texture js.Value) {
+	if !texture.Truthy() {
+		return
+	}
+	for unit := 1; unit < len(d.boundTex); unit++ {
+		if d.boundTex[unit].Equal(texture) {
+			d.bindTexture(unit, js.Null())
+		}
+	}
+}
+
+func (d *Driver) bindTarget(target effectTarget) {
+	d.unbindTexture(target.tex)
+	d.gl.Call("bindFramebuffer", framebuffer, target.fbo)
+}
+
 func (d *Driver) newTexture(unit, filter int) js.Value {
 	gl := d.gl
 	texture := gl.Call("createTexture")
@@ -359,6 +375,7 @@ func (d *Driver) createEffectTarget(w, h int) effectTarget {
 	gl := d.gl
 	tex := d.newTexture(2, linear)
 	gl.Call("texImage2D", argTexture2D, 0, argRGBA8, w, h, 0, argRGBA, argUnsignedByte, js.Null())
+	d.bindTexture(2, js.Null())
 	fbo := gl.Call("createFramebuffer")
 	gl.Call("bindFramebuffer", framebuffer, fbo)
 	gl.Call("framebufferTexture2D", framebuffer, colorAttachment0, argTexture2D, tex, 0)
@@ -367,6 +384,7 @@ func (d *Driver) createEffectTarget(w, h int) effectTarget {
 }
 
 func (d *Driver) destroyEffectTarget(t *effectTarget) {
+	d.unbindTexture(t.tex)
 	if t.fbo.Truthy() {
 		d.gl.Call("deleteFramebuffer", t.fbo)
 	}
@@ -449,7 +467,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 
 	d.activeLayers = append(d.activeLayers[:0], d.sceneTarget)
 	cur := d.sceneTarget
-	gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+	d.bindTarget(cur)
 	c := scene.ClearColor().Premultiplied()
 	gl.Call("clearColor", c.R, c.G, c.B, c.A)
 	gl.Call("clear", argColorBufferBit)
@@ -458,8 +476,15 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 
 	copyIdx := d.batcher.CopyIndex
 
-	drawCopy := func(srcTex, dstFBO js.Value, idx int) {
-		gl.Call("bindFramebuffer", framebuffer, dstFBO)
+	drawCopyToTarget := func(srcTex js.Value, dst effectTarget, idx int) {
+		d.bindTarget(dst)
+		gl.Call("disable", glBlend)
+		d.bindTexture(2, srcTex)
+		d.drawEffectInstance(idx, allUploaded)
+	}
+
+	drawCopyToScreen := func(srcTex js.Value, idx int) {
+		gl.Call("bindFramebuffer", framebuffer, js.Null())
 		gl.Call("disable", glBlend)
 		d.bindTexture(2, srcTex)
 		d.drawEffectInstance(idx, allUploaded)
@@ -494,20 +519,20 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 			}
 
 		case gpubatch.StepBackdropFilter:
-			drawCopy(cur.tex, d.scratchA.fbo, step.CopyIndex)
+			drawCopyToTarget(cur.tex, d.scratchA, step.CopyIndex)
 			if step.HasBlur {
-				gl.Call("bindFramebuffer", framebuffer, d.scratchB.fbo)
+				d.bindTarget(d.scratchB)
 				gl.Call("disable", glBlend)
 				d.bindTexture(2, d.scratchA.tex)
 				d.drawEffectInstance(step.InstanceIndex, allUploaded)
 
-				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				d.bindTarget(cur)
 				gl.Call("disable", glBlend)
 				d.bindTexture(1, d.scratchA.tex)
 				d.bindTexture(2, d.scratchB.tex)
 				d.drawEffectInstance(step.InstanceIndex+1, allUploaded)
 			} else {
-				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				d.bindTarget(cur)
 				gl.Call("disable", glBlend)
 				d.bindTexture(1, d.scratchA.tex)
 				d.drawEffectInstance(step.InstanceIndex, allUploaded)
@@ -518,7 +543,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 			layerT := d.acquireLayerTarget(w, h)
 			d.activeLayers = append(d.activeLayers, layerT)
 			cur = layerT
-			gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+			d.bindTarget(cur)
 			gl.Call("clearColor", 0, 0, 0, 0)
 			gl.Call("clear", argColorBufferBit)
 			gl.Call("enable", glBlend)
@@ -532,14 +557,14 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 			cur = d.activeLayers[len(d.activeLayers)-1]
 
 			if step.CopyIndex >= 0 {
-				drawCopy(cur.tex, d.scratchA.fbo, step.CopyIndex)
-				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				drawCopyToTarget(cur.tex, d.scratchA, step.CopyIndex)
+				d.bindTarget(cur)
 				gl.Call("disable", glBlend)
 				d.bindTexture(1, d.scratchA.tex)
 				d.bindTexture(2, src.tex)
 				d.drawEffectInstance(step.InstanceIndex, allUploaded)
 			} else {
-				gl.Call("bindFramebuffer", framebuffer, cur.fbo)
+				d.bindTarget(cur)
 			}
 			d.layerPool = append(d.layerPool, src)
 			gl.Call("enable", glBlend)
@@ -552,7 +577,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 		d.activeLayers = d.activeLayers[:last]
 	}
 
-	drawCopy(d.sceneTarget.tex, js.Null(), copyIdx)
+	drawCopyToScreen(d.sceneTarget.tex, copyIdx)
 	gl.Call("enable", glBlend)
 	return nil
 }
