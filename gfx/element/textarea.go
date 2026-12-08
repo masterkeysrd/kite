@@ -47,17 +47,23 @@ var textAreaStyles = struct {
 		Width(style.Px(280)).
 		Height(style.Px(96)).
 		Padding(6, 8).
-		Border(controlBorder).
-		Background(style.White).
+		Border(uaControlBorder4).
+		Background(uaFieldBg).
+		Color(uaFieldText).
 		LineHeight(20).
-		Cursor(style.CursorText),
+		Cursor(style.CursorText).
+		Media(uaDarkQuery, style.S().
+			Background(uaDarkFieldBg).
+			Color(uaDarkFieldText).
+			Border(uaDarkControlBorder4).
+			Focus(&uaDarkTextInputFocus)),
 	intrinsic: style.S().
 		OverflowX(style.OverflowClip).
 		OverflowY(style.OverflowAuto).
 		OverflowWrap(style.OverflowWrapBreakWord).
 		WhiteSpace(style.WhiteSpacePreWrap),
 	content:     style.Style{},
-	placeholder: style.S().Display(style.DisplayInline).Color(style.Hex("#7c9099")),
+	placeholder: uaPlaceholderStyle.Display(style.DisplayInline),
 }
 
 // textInputFocus is the focus style shared by the text controls: the border

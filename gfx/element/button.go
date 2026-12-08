@@ -36,13 +36,14 @@ func Button(children ...any) *ButtonElement {
 }
 
 var (
-	controlBorder = style.BorderRounded(1, style.RGB(170, 170, 170), 4)
+	controlBorder = uaControlBorder4
 
 	defaultButtonStyle = style.S().
 				Display(style.DisplayInlineBlock).
 				TextAlign(style.TextAlignCenter).
 				Padding(6, 8).
-				Border(controlBorder)
+				Border(controlBorder).
+				Media(uaDarkQuery, style.S().Border(uaDarkControlBorder4))
 
 	_ dom.Focusable   = (*ButtonElement)(nil)
 	_ dom.Disableable = (*ButtonElement)(nil)

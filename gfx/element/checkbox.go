@@ -18,8 +18,8 @@ func newUAView(doc dom.Document, tag string, s style.Style) *ViewElement {
 
 // Colors and styles shared by checkboxes, radios and progress bars.
 var (
-	controlAccent    = style.Hex("#116f73")
-	controlRestEdge  = style.Hex("#8aa3ac")
+	controlAccent    = uaAccent
+	controlRestEdge  = uaFieldBorder
 	controlFocusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: controlAccent})
 	controlDisabled  = style.S().Opacity(0.5).Cursor(style.CursorNotAllowed)
 )
@@ -29,11 +29,14 @@ const choiceSize = 18
 // choiceStyle is the author-overridable look of a checkbox or radio. Each call
 // returns a style with its own state overrides, so controls never share them.
 func choiceStyle(checked bool, radius float32) style.Style {
-	fill, edge := style.White, controlRestEdge
+	fill, edge := uaFieldBg, controlRestEdge
+	darkFill, darkEdge := uaDarkFieldBg, uaDarkFieldBorder
 	if checked {
 		fill, edge = controlAccent, controlAccent
+		darkFill, darkEdge = uaDarkAccent, uaDarkAccent
 	}
 	ring, disabled := controlFocusRing, controlDisabled
+	darkRing := uaDarkFocusRing
 	return style.S().
 		Display(style.DisplayInlineFlex).
 		AlignItems(style.AlignCenter).
@@ -45,7 +48,11 @@ func choiceStyle(checked bool, radius float32) style.Style {
 		Border(style.BorderRounded(1.5, edge, radius)).
 		Cursor(style.CursorPointer).
 		FocusVisible(&ring).
-		Disabled(&disabled)
+		Disabled(&disabled).
+		Media(uaDarkQuery, style.S().
+			Background(darkFill).
+			Border(style.BorderRounded(1.5, darkEdge, radius)).
+			FocusVisible(&darkRing))
 }
 
 func choiceMark(doc dom.Document, tag string, radius float32) *ViewElement {

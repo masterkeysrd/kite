@@ -32,14 +32,16 @@ var (
 			AlignItems(style.AlignStretch).
 			Width(style.Px(160)).
 			Height(style.Px(8)).
-			Background(style.Hex("#dde8eb")).
+			Background(uaTrackBg).
 			Border(style.BorderRounded(0, style.Transparent, 4)).
 			OverflowX(style.OverflowHidden).
-			OverflowY(style.OverflowHidden)
+			OverflowY(style.OverflowHidden).
+			Media(uaDarkQuery, style.S().Background(uaDarkTrackBg))
 	progressFill = style.S().
 			Flex(0, 0).
 			Background(controlAccent).
-			Border(style.BorderRounded(0, style.Transparent, 4))
+			Border(style.BorderRounded(0, style.Transparent, 4)).
+			Media(uaDarkQuery, style.S().Background(uaDarkAccent))
 	// 40% fill translated by 150% of its own width travels from 0% to 60% of the track.
 	progressSweep = &style.Animation{
 		From:      style.S().Transform(style.TranslateX(style.Pct(0))),

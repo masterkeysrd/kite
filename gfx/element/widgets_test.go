@@ -59,3 +59,41 @@ func TestImageNaturalSize(t *testing.T) {
 		})
 	}
 }
+
+func TestControlsPairBackgroundAndColorWithDarkMedia(t *testing.T) {
+	dark := style.MediaContext{ColorScheme: style.ColorSchemeDark}
+	light := style.MediaContext{ColorScheme: style.ColorSchemeLight}
+	parentDark := style.DefaultStyle()
+	parentDark.Color = style.Hex("#f1f5f9") // dark page inherited light ink
+
+	for _, tc := range []struct {
+		name string
+		el   element.Element
+	}{
+		{"TextInput", element.TextInput("hello")},
+		{"TextArea", element.TextArea("hello")},
+		{"Select", element.Select(element.Option("a", "Alpha"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			def := tc.el.DefaultStyle()
+			if !def.HasMediaRules() {
+				t.Fatalf("%s DefaultStyle must declare @media Dark rules", tc.name)
+			}
+			cLight := def.EvaluateMediaContext(light).Apply(parentDark)
+			if cLight.Background == cLight.Color {
+				t.Fatalf("%s light mode has identical bg/fg %v", tc.name, cLight.Background)
+			}
+			// Under a light host, explicit DefaultStyle Color must beat inherited light ink.
+			if cLight.Color == parentDark.Color {
+				t.Fatalf("%s light mode leaked inherited parent ink %v onto white bg", tc.name, cLight.Color)
+			}
+			cDark := def.EvaluateMediaContext(dark).Apply(parentDark)
+			if cDark.Background == cLight.Background {
+				t.Fatalf("%s dark mode kept light background %v", tc.name, cDark.Background)
+			}
+			if cDark.Background == cDark.Color {
+				t.Fatalf("%s dark mode has identical bg/fg %v", tc.name, cDark.Background)
+			}
+		})
+	}
+}

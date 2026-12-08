@@ -51,7 +51,7 @@ const passwordMask = "•"
 
 // focusColor tints the border and outline of a focused input. The border keeps
 // its resting width so focusing never changes the input's size.
-var focusColor = style.Hex("#116f73")
+var focusColor = uaAccent
 
 var textInputStyles = struct {
 	base, focus, intrinsic, content, placeholder style.Style
@@ -61,9 +61,15 @@ var textInputStyles = struct {
 		AlignItems(style.AlignCenter).
 		Width(style.Px(180)).
 		Padding(6, 8).
-		Border(controlBorder).
-		Background(style.White).
-		Cursor(style.CursorText),
+		Border(uaControlBorder4).
+		Background(uaFieldBg).
+		Color(uaFieldText).
+		Cursor(style.CursorText).
+		Media(uaDarkQuery, style.S().
+			Background(uaDarkFieldBg).
+			Color(uaDarkFieldText).
+			Border(uaDarkControlBorder4).
+			Focus(&uaDarkTextInputFocus)),
 	focus: style.S().
 		Border(style.BorderRounded(1, focusColor, 4)).
 		Outline(style.Outline{Width: 1, Color: focusColor}),
@@ -76,7 +82,7 @@ var textInputStyles = struct {
 		Flex(0, 0).
 		LineHeight(20).
 		MinHeight(style.Px(20)),
-	placeholder: style.S().Color(style.Hex("#7c9099")),
+	placeholder: uaPlaceholderStyle,
 }
 
 // NewTextInput creates a text input in doc, removing carriage returns and newlines from initialValue.

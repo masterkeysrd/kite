@@ -30,7 +30,7 @@ var defaultDialogStyle = style.S().
 	JustifyContent(style.JustifyCenter).
 	AlignItems(style.AlignCenter).
 	AlignContent(style.AlignCenter).
-	Background(style.RGBA(7, 16, 20, 140))
+	Background(style.RGBA(11, 15, 25, 145))
 
 // NewDialog creates a detached dialog in doc with the given children.
 func NewDialog(doc dom.Document, children ...any) *DialogElement {

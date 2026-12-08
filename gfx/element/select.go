@@ -13,7 +13,7 @@ const (
 	selectMenuZIndex         = 2000
 )
 
-var selectPlaceholderInk = style.Hex("#7c9099")
+var selectPlaceholderInk = uaPlaceholderInk
 
 // OptionElement is one choice of a [SelectElement]. It is never drawn itself:
 // the select shows its label in the trigger and in the open menu.
@@ -134,17 +134,24 @@ var (
 // style with its own state overrides, so selects never share them.
 func selectStyle() style.Style {
 	ring, disabled := controlFocusRing, controlDisabled
+	darkRing := uaDarkFocusRing
 	return style.S().
 		Display(style.DisplayInlineFlex).
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyBetween).
 		Width(style.Px(220)).
 		Padding(7, 10).
-		Background(style.White).
-		Border(style.BorderRounded(1, style.RGB(170, 170, 170), 6)).
+		Background(uaFieldBg).
+		Color(uaFieldText).
+		Border(uaControlBorder6).
 		Cursor(style.CursorPointer).
 		FocusVisible(&ring).
-		Disabled(&disabled)
+		Disabled(&disabled).
+		Media(uaDarkQuery, style.S().
+			Background(uaDarkFieldBg).
+			Color(uaDarkFieldText).
+			Border(uaDarkControlBorder6).
+			FocusVisible(&darkRing))
 }
 
 // NewSelect creates a detached select in doc. Children are [OptionElement]s.
@@ -156,9 +163,8 @@ func NewSelect(doc dom.Document, children ...any) *SelectElement {
 		Flex(1))
 	s.labelNode = NewTextNode(doc, "")
 	s.label.AppendChild(s.labelNode)
-	chevron := newUAView(doc, "ua-select-chevron", style.S().
+	chevron := newUAView(doc, "ua-select-chevron", uaPlaceholderStyle.
 		FontSize(10).
-		Color(selectPlaceholderInk).
 		MarginLeft(8))
 	chevron.AppendChild(NewTextNode(doc, "▼"))
 	root := doc.CreateElement("ua-select-root", nil)
@@ -259,7 +265,7 @@ func (s *SelectElement) syncLabel() {
 		s.labelNode.SetData(text)
 	}
 	if placeholder {
-		s.label.SetStyle(style.S().Color(selectPlaceholderInk))
+		s.label.SetStyle(uaPlaceholderStyle)
 	} else {
 		s.label.SetStyle(style.S())
 	}
@@ -362,14 +368,22 @@ func menuStyle(width float32) style.Style {
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden).
 		Padding(4).
-		Background(style.White).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 10)).
-		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(23, 52, 64, 64)})
+		Background(uaFieldBg).
+		Color(uaFieldText).
+		Border(style.BorderRounded(1, uaMenuBorderColor, 10)).
+		BoxShadow(uaMenuShadow).
+		Media(uaDarkQuery, style.S().
+			Background(uaDarkFieldBg).
+			Color(uaDarkFieldText).
+			Border(style.BorderRounded(1, uaDarkMenuBorderColor, 10)).
+			BoxShadow(uaDarkMenuShadow))
 }
 
 func optionStyle(selected bool) style.Style {
-	hover := style.S().Background(style.Hex("#edf3f5"))
-	focus := style.S().Background(style.Hex("#dcecee"))
+	hover := style.S().Background(uaMenuHoverBg)
+	focus := style.S().Background(uaMenuFocusBg)
+	darkHover := style.S().Background(uaDarkMenuHoverBg)
+	darkFocus := style.S().Background(uaDarkMenuFocusBg)
 	disabled := controlDisabled
 	s := style.S().
 		Display(style.DisplayBlock).
@@ -377,14 +391,20 @@ func optionStyle(selected bool) style.Style {
 		Flex(0, 0).
 		TextAlign(style.TextAlignLeft).
 		Padding(7, 10).
+		Color(uaFieldText).
 		Border(style.BorderRounded(0, style.Transparent, 6)).
 		Hover(&hover).
 		Focus(&focus).
 		Disabled(&disabled)
+	dark := style.S().
+		Color(uaDarkFieldText).
+		Hover(&darkHover).
+		Focus(&darkFocus)
 	if selected {
 		s = s.FontWeight(style.FontWeightBold).Color(controlAccent)
+		dark = dark.Color(uaDarkAccent)
 	}
-	return s
+	return s.Media(uaDarkQuery, dark)
 }
 
 func (s *SelectElement) open() {
