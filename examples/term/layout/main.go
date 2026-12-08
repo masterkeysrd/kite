@@ -22,405 +22,351 @@ var tabs = []demoutil.TabSpec{
 	{ID: "grid", Label: "2: Grid"},
 	{ID: "table", Label: "3: Table"},
 	{ID: "list", Label: "4: List"},
-	{ID: "responsive", Label: "5: Responsive"},
+	{ID: "scrollbars", Label: "5: Scrollbars"},
+	{ID: "responsive", Label: "6: Responsive"},
+}
+
+var (
+	tileTeal   = st.RGB(22, 86, 94)
+	tileOcean  = st.RGB(28, 72, 114)
+	tileAmber  = st.RGB(134, 86, 20)
+	tileSlate  = st.RGB(48, 58, 82)
+	tilePurple = st.RGB(72, 50, 112)
+	tableHead  = st.RGB(34, 46, 68)
+	tableAlt   = st.RGB(24, 30, 44)
+	stageBoxStyle = st.S().
+			Width(st.Percent(100)).
+			Padding(0, 1).
+			Background(demoutil.StageBg)
+)
+
+func chip(id, label string, active bool, onPress func()) kx.Node {
+	s := demoutil.BtnStyle
+	if active {
+		s = demoutil.BtnActiveStyle
+	}
+	return term.Button(term.ButtonProps{
+		Key:     id,
+		ID:      id,
+		Style:   s,
+		OnPress: onPress,
+	}, kx.Text(label))
+}
+
+func tile(label string, bg, fg color.Color, extra st.Style) kx.Node {
+	base := st.S().
+		Padding(0, 1).
+		Background(bg).
+		Foreground(fg).
+		Bold(true)
+	return term.Box.Style(base.Merge(extra), kx.Text(label))
 }
 
 // --- 1. Flex Tab ---
 
-var (
-	inlineFlexItem = st.S().Padding(0, 1).Background(st.RGB(150, 0, 0))
-	colFlexItem    = st.S().Width(st.Auto).Padding(0, 2).Background(st.RGB(180, 80, 0))
-	inlineFlexBox  = st.S().
-			Display(st.DisplayInlineFlex).
-			Gap(0, 1).
-			Padding(0, 1).
-			Border(st.SingleBorder().Color(demoutil.Line)).
-			Background(st.RGB(0, 80, 150))
-	flexRowBox = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexRow).
-			JustifyContent(st.JustifyBetween).
-			AlignItems(st.AlignCenter).
-			Height(st.Cells(3)).
-			Margin(0, 0, 1, 0).
-			Padding(0, 2).
-			Background(demoutil.StageBg)
-	flexColBox = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexColumn).
-			AlignItems(st.AlignEnd).
-			Gap(0, 0).
-			Width(st.Percent(55)).
-			Margin(0, 0, 1, 0).
-			Padding(0, 2).
-			Background(st.RGB(30, 30, 60))
-	revRed     = st.S().Padding(0, 1).Background(st.RGB(200, 0, 0))
-	revGreen   = st.S().Padding(0, 1).Background(st.RGB(0, 170, 0))
-	revBlue    = st.S().Padding(0, 1).Background(st.RGB(0, 0, 200))
-	flexRevBox = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexRowReverse).
-			Gap(0, 2).
-			Margin(0, 0, 1, 0).
-			Padding(0, 2).
-			Background(st.RGB(60, 30, 30))
-	flexOrderBox = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexRow).
-			Gap(0, 2).
-			Width(st.Percent(100)).
-			Margin(0, 0, 1, 0).
-			Padding(0, 2).
-			Border(st.SingleBorder().Color(demoutil.Line)).
-			Background(st.RGB(30, 60, 30))
-	flexWrapBox = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexRow).
-			FlexWrap(st.FlexWrapOn).
-			Gap(1, 1).
-			Width(st.Percent(100)).
-			Padding(1, 2).
-			Background(st.RGB(80, 30, 80))
-	flexWrapItem = st.S().
-			Padding(0, 2).
-			Border(st.SingleBorder().Color(demoutil.Line)).
-			Background(st.RGB(120, 60, 180))
-)
-
-func orderedItemStyle(base st.Style, order int) st.Style {
-	return base.Flex(1).Order(order).Border(st.SingleBorder().Color(demoutil.Line))
-}
-
-func rowItemStyle(i int) st.Style {
-	return st.S().Height(st.Cells(1+i%2)).Padding(0, 2).Background(st.RGB(0, 120, 0))
-}
-
 var FlexTab = kx.FC("FlexTab", func(kx.NoProps) kx.Node {
-	return term.Box(term.BoxProps{ID: "tab-panel-flex", Style: demoutil.PanelStyle},
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("1. Inline Flex (Shrink-wrap content)")),
-		term.Box.Style(st.S().Margin(0, 0, 1, 0),
-			kx.Text("Text before -> "),
-			term.Box.Style(inlineFlexBox,
-				term.Box.Style(inlineFlexItem, kx.Text("Item 1")),
-				term.Box.Style(inlineFlexItem, kx.Text("Item 2")),
-				term.Box.Style(inlineFlexItem, kx.Text("Item 3")),
+	justify, setJustify := kx.UseState(st.JustifyBetween)
+	dir, setDir := kx.UseState(st.FlexRow)
+	wrapOn, setWrapOn := kx.UseState(true)
+	flipOrder, setFlipOrder := kx.UseState(false)
+
+	distStyle := stageBoxStyle.
+		Display(st.DisplayFlex).
+		FlexDirection(dir()).
+		JustifyContent(justify()).
+		Gap(0, 1)
+	if dir() == st.FlexColumn {
+		distStyle = distStyle.Height(st.Cells(5)).AlignItems(st.AlignStart)
+	} else {
+		distStyle = distStyle.Height(st.Cells(1)).AlignItems(st.AlignCenter)
+	}
+
+	wrapMode := st.FlexNoWrap
+	if wrapOn() {
+		wrapMode = st.FlexWrapOn
+	}
+	wrapStageStyle := stageBoxStyle.
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		FlexWrap(wrapMode).
+		Gap(0, 1)
+	if !wrapOn() {
+		wrapStageStyle = wrapStageStyle.OverflowX(st.OverflowAuto).ScrollbarX(true)
+	}
+
+	wrapItems := make([]kx.Node, 8)
+	for i := range wrapItems {
+		wrapItems[i] = term.Box(term.BoxProps{
+			Key: fmt.Sprintf("wrap-item-%d", i),
+			Style: st.S().
+				Width(st.Cells(13)).
+				Padding(0, 1).
+				Border(st.RoundedBorder(), demoutil.Line).
+				Background(demoutil.CardBg),
+		}, kx.Textf("Item %d", i+1))
+	}
+
+	o1, o2, o3 := 3, 1, 2
+	if flipOrder() {
+		o1, o2, o3 = 1, 3, 2
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-flex", Style: demoutil.PanelStyle.Gap(1, 0)},
+		demoutil.SectionCard("flex-card-dist", "Distribution, Direction & Grow", "FLEXBOX",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Justify:")),
+				chip("flex-justify-start", "Start", justify() == st.JustifyStart, func() { setJustify(st.JustifyStart) }),
+				chip("flex-justify-center", "Center", justify() == st.JustifyCenter, func() { setJustify(st.JustifyCenter) }),
+				chip("flex-justify-between", "Between", justify() == st.JustifyBetween, func() { setJustify(st.JustifyBetween) }),
+				chip("flex-justify-evenly", "Evenly", justify() == st.JustifyEvenly, func() { setJustify(st.JustifyEvenly) }),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Dir:")),
+				chip("flex-dir-row", "Row", dir() == st.FlexRow, func() { setDir(st.FlexRow) }),
+				chip("flex-dir-col", "Col", dir() == st.FlexColumn, func() { setDir(st.FlexColumn) }),
+				chip("flex-dir-rev", "RowRev", dir() == st.FlexRowReverse, func() { setDir(st.FlexRowReverse) }),
 			),
-			kx.Text(" <- Text after"),
+			term.Box(term.BoxProps{ID: "flex-dist-stage", Style: distStyle},
+				tile("Alpha", tileTeal, demoutil.White, st.S()),
+				tile("Beta", tileOcean, demoutil.White, st.S()),
+				tile("Gamma", tileAmber, demoutil.White, st.S()),
+			),
+			term.Box(term.BoxProps{
+				ID:    "flex-grow-stage",
+				Style: stageBoxStyle.Display(st.DisplayFlex).FlexDirection(st.FlexRow).Gap(0, 1),
+			},
+				tile("grow 1", tileTeal, demoutil.White, st.S().Flex(1, 1, st.Cells(0))),
+				tile("grow 2", tileOcean, demoutil.White, st.S().Flex(2, 1, st.Cells(0))),
+				tile("grow 1", tileAmber, demoutil.White, st.S().Flex(1, 1, st.Cells(0))),
+			),
 		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("2. Flex Row (Justify: Space-Between, Align: Center)")),
-		term.Box.Style(flexRowBox,
-			term.Box.Style(rowItemStyle(1), kx.Text("Row Item 1")),
-			term.Box.Style(rowItemStyle(2), kx.Text("Row Item 2")),
-			term.Box.Style(rowItemStyle(3), kx.Text("Row Item 3")),
-			term.Box.Style(rowItemStyle(4), kx.Text("Row Item 4")),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("3. Flex Column (Align: End)")),
-		term.Box.Style(flexColBox,
-			term.Box.Style(colFlexItem, kx.Text("Column Item 1 (Stays Right)")),
-			term.Box.Style(colFlexItem, kx.Text("Column Item 2 (Stays Right)")),
-			term.Box.Style(colFlexItem, kx.Text("Column Item 3 (Stays Right)")),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("4. Flex Row Reverse")),
-		term.Box.Style(flexRevBox,
-			term.Box.Style(revRed, kx.Text("Reverse Item 1")),
-			term.Box.Style(revGreen, kx.Text("Reverse Item 2")),
-			term.Box.Style(revBlue, kx.Text("Reverse Item 3")),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("5. Flex Order Property")),
-		term.Box.Style(flexOrderBox,
-			term.Box.Style(orderedItemStyle(revRed, 3), kx.Text("First in DOM (Order 3)")),
-			term.Box.Style(orderedItemStyle(revGreen, 1), kx.Text("Second in DOM (Order 1)")),
-			term.Box.Style(orderedItemStyle(revBlue, 2), kx.Text("Third in DOM (Order 2)")),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("6. Flex Wrap (Wrap items onto multiple lines)")),
-		term.Box.Style(flexWrapBox,
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 1")),
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 2")),
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 3")),
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 4")),
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 5")),
-			term.Box.Style(flexWrapItem, kx.Text("Long Item 6")),
+		demoutil.SectionCard("flex-card-wrap", "Wrapping & Explicit Order", "WRAP · ORDER",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("flex-wrap-on", "Wrap", wrapOn(), func() { setWrapOn(true) }),
+				chip("flex-wrap-off", "No wrap", !wrapOn(), func() { setWrapOn(false) }),
+				chip("flex-order-flip", "Flip Order", flipOrder(), func() { setFlipOrder(!flipOrder()) }),
+			),
+			term.Box(term.BoxProps{ID: "flex-wrap-stage", Style: wrapStageStyle}, wrapItems...),
+			term.Box(term.BoxProps{
+				ID:    "flex-order-stage",
+				Style: stageBoxStyle.Display(st.DisplayFlex).FlexDirection(st.FlexRow).Gap(0, 1),
+			},
+				tile(fmt.Sprintf("DOM #1 (order %d)", o1), tileSlate, demoutil.White, st.S().Flex(1).Order(o1)),
+				tile(fmt.Sprintf("DOM #2 (order %d)", o2), tileTeal, demoutil.White, st.S().Flex(1).Order(o2)),
+				tile(fmt.Sprintf("DOM #3 (order %d)", o3), tileOcean, demoutil.White, st.S().Flex(1).Order(o3)),
+			),
 		),
 	)
 })
 
 // --- 2. Grid Tab ---
 
-var (
-	gridBasic = st.S().
-			Display(st.DisplayGrid).
-			GridTemplateColumns(st.Repeat(2, st.Fr(1))...).
-			GridTemplateRows(st.Repeat(2, st.Fr(1))...).
-			Height(st.Auto).
-			Border(st.SingleBorder().Color(demoutil.Line))
-
-	gridSpanItem = st.S().
-			GridColumn(st.Span(2)).
-			Border(st.SingleBorder().Color(demoutil.Line)).
-			Background(st.RGB(150, 0, 150))
-
-	gridSpanning = st.S().
-			Display(st.DisplayGrid).
-			Gap(1).
-			GridTemplateColumns(st.Repeat(2, st.Fr(1))...).
-			GridTemplateRows(st.Repeat(2, st.Fr(1))...).
-			Height(st.Auto).
-			Border(st.SingleBorder().Color(demoutil.Line))
-
-	gridAuto = st.S().
-			Display(st.DisplayGrid).
-			GridTemplateColumns(st.Repeat(3, st.Fr(1))...).
-			GridColumnGap(4).
-			GridRowGap(1).
-			Height(st.Auto).
-			Padding(1).
-			Border(st.SingleBorder().Color(demoutil.Line))
-
-	gridMixed = st.S().
-			Display(st.DisplayGrid).
-			GridTemplateColumns(st.Cells(10), st.Auto, st.Fr(1)).
-			Height(st.Auto).
-			Border(st.SingleBorder().Color(demoutil.Line))
-
-	gridExp1 = st.S().GridColumn(st.GridLine(1)).GridRow(st.GridLine(1)).Border(st.SingleBorder()).Background(st.RGB(100, 0, 0))
-	gridExp2 = st.S().GridColumn(st.GridLine(2)).GridRow(st.GridLine(2)).Border(st.SingleBorder()).Background(st.RGB(0, 100, 0))
-	gridExp3 = st.S().GridColumn(st.GridLine(3)).GridRow(st.GridLine(3)).Border(st.SingleBorder()).Background(st.RGB(0, 0, 100))
-
-	gridExplicit = st.S().
-			Display(st.DisplayGrid).
-			GridTemplateColumns(st.Repeat(3, st.Fr(1))...).
-			GridTemplateRows(st.Repeat(3, st.Cells(3))...).
-			Height(st.Auto).
-			Border(st.SingleBorder().Color(demoutil.Line))
-
-	holyHeaderFooter = st.S().
-				GridColumn(st.Span(3)).
-				Border(st.SingleBorder()).
-				Background(st.RGB(150, 150, 150)).
-				Foreground(demoutil.Black)
-	holySidebar = st.S().Border(st.SingleBorder()).Background(st.RGB(100, 100, 100))
-	holyContent = st.S().Border(st.SingleBorder()).Background(st.RGB(50, 50, 50))
-	holyGrid    = st.S().
-			Display(st.DisplayGrid).
-			GridTemplateColumns(st.Cells(12), st.Fr(1), st.Cells(10)).
-			GridTemplateRows(st.Cells(3), st.Fr(1), st.Cells(3)).
-			Width(st.Percent(100)).
-			Height(st.Cells(15)).
-			Border(st.SingleBorder().Color(demoutil.Line))
-)
-
-func gridItemStyle(bg color.Color) st.Style {
-	return st.S().
+func gridCard(id, title, body string, bg color.Color, extra st.Style) kx.Node {
+	s := st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
 		Width(st.Percent(100)).
 		Height(st.Percent(100)).
-		Border(st.SingleBorder()).
-		Background(bg)
-}
-
-type gridPreset struct {
-	Label string
-	Build func() kx.Node
-}
-
-var gridPresets = []gridPreset{
-	{
-		Label: "Basic",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("1. Basic 2x2 Grid (1fr tracks)")),
-				term.Box.Style(gridBasic,
-					term.Box.Style(gridItemStyle(st.RGB(150, 0, 0)), kx.Text("1")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 150, 0)), kx.Text("2")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 0, 150)), kx.Text("3")),
-					term.Box.Style(gridItemStyle(st.RGB(150, 150, 0)), kx.Text("4")),
-				),
-			)
-		},
-	},
-	{
-		Label: "Span",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("2. Spanning Grid")),
-				term.Box.Style(gridSpanning,
-					term.Box.Style(gridSpanItem, kx.Text("Spans 2 Cols")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 150, 150)), kx.Text("3")),
-					term.Box.Style(gridItemStyle(st.RGB(150, 150, 150)), kx.Text("4")),
-				),
-			)
-		},
-	},
-	{
-		Label: "Auto",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("3. Auto Placement (with Gaps)")),
-				term.Box.Style(gridAuto,
-					term.Box.Style(gridItemStyle(st.RGB(100, 50, 0)), kx.Text("A")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 100, 50)), kx.Text("B")),
-					term.Box.Style(gridItemStyle(st.RGB(50, 0, 100)), kx.Text("C")),
-					term.Box.Style(gridItemStyle(st.RGB(100, 100, 100)), kx.Text("D")),
-					term.Box.Style(gridItemStyle(st.RGB(50, 50, 50)), kx.Text("E")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 0, 0)), kx.Text("F")),
-				),
-			)
-		},
-	},
-	{
-		Label: "Mixed",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("4. Mixed Tracks (Fixed, Auto, Fr)")),
-				term.Box.Style(gridMixed,
-					term.Box.Style(gridItemStyle(st.RGB(150, 0, 0)), kx.Text("Fixed 10")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 150, 0)), kx.Text("Auto (Shrink)")),
-					term.Box.Style(gridItemStyle(st.RGB(0, 0, 150)), kx.Text("1fr (Rest)")),
-				),
-			)
-		},
-	},
-	{
-		Label: "Coords",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("5. Explicit Coordinates")),
-				term.Box.Style(gridExplicit,
-					term.Box.Style(gridExp1, kx.Text("1,1")),
-					term.Box.Style(gridExp2, kx.Text("2,2")),
-					term.Box.Style(gridExp3, kx.Text("3,3")),
-				),
-			)
-		},
-	},
-	{
-		Label: "Grail",
-		Build: func() kx.Node {
-			return term.Box.Style(st.S().Width(st.Percent(100)),
-				term.Box.Style(demoutil.SectionTitleStyle, kx.Text("6. Holy Grail Layout")),
-				term.Box.Style(holyGrid,
-					term.Box.Style(holyHeaderFooter, kx.Text("HEADER")),
-					term.Box.Style(holySidebar, kx.Text("SIDEBAR")),
-					term.Box.Style(holyContent, kx.Text("CONTENT")),
-					term.Box.Style(holySidebar, kx.Text("RIGHT")),
-					term.Box.Style(holyHeaderFooter, kx.Text("FOOTER")),
-				),
-			)
-		},
-	},
+		Padding(0, 1).
+		Border(st.RoundedBorder(), demoutil.Line).
+		Background(bg).
+		Foreground(demoutil.White).
+		Merge(extra)
+	return term.Box(term.BoxProps{ID: id, Style: s},
+		term.Span.Style(st.S().Bold(true), kx.Text(title)),
+		term.Span.Style(st.S().Foreground(demoutil.Muted), kx.Text(body)),
+	)
 }
 
 var GridTab = kx.FC("GridTab", func(kx.NoProps) kx.Node {
-	viewIdx, setViewIdx := kx.UseState(0)
+	preset, setPreset := kx.UseState(0)
+	cols, setCols := kx.UseState(3)
+	gap, setGap := kx.UseState(1)
 
-	selectView := func(idx int) {
-		n := len(gridPresets)
-		setViewIdx(((idx % n) + n) % n)
+	cyclePreset := func(delta int) {
+		const count = 3
+		setPreset(((preset()+delta)%count + count) % count)
 	}
 
 	term.UseKeyboard(func(e event.KeyEvent) {
+		if e.DefaultPrevented() {
+			return
+		}
 		switch {
-		case e.MatchString("n") || e.MatchString(" "):
-			selectView(viewIdx() + 1)
+		case e.MatchString("n"):
+			cyclePreset(1)
 		case e.MatchString("p"):
-			selectView(viewIdx() - 1)
+			cyclePreset(-1)
 		}
-	}, viewIdx())
+	}, preset())
 
-	buttons := make([]kx.Node, 0, len(gridPresets)+2)
-	buttons = append(buttons, term.Button(term.ButtonProps{
-		ID:      "grid-prev",
-		Style:   demoutil.BtnStyle,
-		OnPress: func() { selectView(viewIdx() - 1) },
-	}, kx.Text("< Prev")))
-
-	for i, preset := range gridPresets {
-		idx := i
-		s := demoutil.BtnStyle
-		if idx == viewIdx() {
-			s = demoutil.BtnActiveStyle
-		}
-		buttons = append(buttons, term.Button(term.ButtonProps{
-			Key:     preset.Label,
-			ID:      fmt.Sprintf("grid-preset-%d", idx),
-			Style:   s,
-			OnPress: func() { selectView(idx) },
-		}, kx.Text(preset.Label)))
+	var toolbarItems []kx.Node
+	toolbarItems = append(toolbarItems,
+		term.Span.Style(demoutil.LabelStyle, kx.Text("Preset:")),
+		chip("grid-preset-0", "Spanning", preset() == 0, func() { setPreset(0) }),
+		chip("grid-preset-1", "Coords", preset() == 1, func() { setPreset(1) }),
+		chip("grid-preset-2", "Grail", preset() == 2, func() { setPreset(2) }),
+	)
+	if preset() == 0 {
+		toolbarItems = append(toolbarItems,
+			term.Span.Style(demoutil.LabelStyle, kx.Text("Cols:")),
+			chip("grid-cols-2", "2", cols() == 2, func() { setCols(2) }),
+			chip("grid-cols-3", "3", cols() == 3, func() { setCols(3) }),
+			term.Span.Style(demoutil.LabelStyle, kx.Text("Gap:")),
+			chip("grid-gap-0", "0", gap() == 0, func() { setGap(0) }),
+			chip("grid-gap-1", "1", gap() == 1, func() { setGap(1) }),
+			chip("grid-gap-2", "2", gap() == 2, func() { setGap(2) }),
+		)
 	}
 
-	buttons = append(buttons, term.Button(term.ButtonProps{
-		ID:      "grid-next",
-		Style:   demoutil.BtnStyle,
-		OnPress: func() { selectView(viewIdx() + 1) },
-	}, kx.Text("Next >")))
+	var stageNode kx.Node
+	switch preset() {
+	case 1:
+		stageNode = term.Box(term.BoxProps{
+			ID: "grid-stage",
+			Style: demoutil.StageStyle.
+				Display(st.DisplayGrid).
+				GridTemplateColumns(st.Repeat(3, st.Fr(1))...).
+				GridTemplateRows(st.Repeat(3, st.Cells(4))...).
+				GridColumnGap(1).
+				GridRowGap(1),
+		},
+			gridCard("grid-c11", "(1,1)", "GridColumn(1) · Row(1)", tileTeal, st.S().GridColumn(st.GridLine(1)).GridRow(st.GridLine(1))),
+			gridCard("grid-c22", "(2,2)", "GridColumn(2) · Row(2)", tileOcean, st.S().GridColumn(st.GridLine(2)).GridRow(st.GridLine(2))),
+			gridCard("grid-c33", "(3,3)", "GridColumn(3) · Row(3)", tileAmber, st.S().GridColumn(st.GridLine(3)).GridRow(st.GridLine(3))),
+		)
+	case 2:
+		stageNode = term.Box(term.BoxProps{
+			ID: "grid-stage",
+			Style: demoutil.StageStyle.
+				Display(st.DisplayGrid).
+				GridTemplateColumns(st.Cells(14), st.Fr(1), st.Cells(12)).
+				GridTemplateRows(st.Cells(4), st.Cells(7), st.Cells(4)).
+				GridColumnGap(1).
+				GridRowGap(1),
+		},
+			gridCard("grid-grail-head", "HEADER", "GridColumn(Span(3))", tileSlate, st.S().GridColumn(st.Span(3))),
+			gridCard("grid-grail-nav", "NAV", "14 cols", tileTeal, st.S()),
+			gridCard("grid-grail-main", "CONTENT", "1fr flexible track", tileOcean, st.S()),
+			gridCard("grid-grail-aside", "ASIDE", "12 cols", tilePurple, st.S()),
+			gridCard("grid-grail-foot", "FOOTER", "GridColumn(Span(3))", tileSlate, st.S().GridColumn(st.Span(3))),
+		)
+	default:
+		heroSpan := min(2, cols())
+		stageNode = term.Box(term.BoxProps{
+			ID: "grid-stage",
+			Style: demoutil.StageStyle.
+				Display(st.DisplayGrid).
+				GridTemplateColumns(st.Repeat(cols(), st.Fr(1))...).
+				GridColumnGap(gap()).
+				GridRowGap(gap()),
+		},
+			gridCard("grid-hero", fmt.Sprintf("Hero (col span %d)", heroSpan), "Fractional tracks + spans", tileTeal, st.S().GridColumn(st.Span(heroSpan))),
+			gridCard("grid-tall", "Sidebar (row span 2)", "Occupies 2 rows", tilePurple, st.S().GridRow(st.Span(2))),
+			gridCard("grid-m1", "Metric A", "1fr cell", tileOcean, st.S()),
+			gridCard("grid-m2", "Metric B", "1fr cell", tileAmber, st.S()),
+			gridCard("grid-foot", fmt.Sprintf("Footer (span %d)", cols()), "Full-width summary track", tileSlate, st.S().GridColumn(st.Span(cols()))),
+		)
+	}
 
 	return term.Box(term.BoxProps{ID: "tab-panel-grid", Style: demoutil.PanelStyle},
-		term.Box.Style(demoutil.HintStyle, kx.Textf("View %d/%d · Click a preset or press [Space / n] next, [p] prev", viewIdx()+1, len(gridPresets))),
-		term.Box.Style(demoutil.ToolbarStyle, buttons...),
-		gridPresets[viewIdx()].Build(),
+		demoutil.SectionCard("grid-card", "2D Tracks, Spans & Explicit Coordinates", fmt.Sprintf("PRESET %d/3", preset()+1),
+			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
+				kx.Text("Click chips or press [n] next / [p] prev preset.")),
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0), toolbarItems...),
+			stageNode,
+		),
 	)
 })
 
 // --- 3. Table Tab ---
 
-var (
-	cellBorder = st.SingleBorder().Color(demoutil.Amber)
-
-	tblDefaultCell = st.S().Width(st.Percent(100)).Border(cellBorder)
-	tblRow         = st.S().Width(st.Percent(50)).Border(cellBorder)
-	tblNameCol     = st.S().Width(st.Cells(15)).Border(cellBorder)
-	tblRoleCol     = st.S().Width(st.Cells(20)).Border(cellBorder)
-	tblWellFormed  = st.S().Width(st.Percent(100)).Border(st.SingleBorder().Color(demoutil.Accent))
-	tblMalformed   = st.S().Width(st.Percent(100)).Border(st.SingleBorder().Color(demoutil.Rose))
-	tblGrid        = st.S().Width(st.Percent(100)).Border(st.SingleBorder().Color(demoutil.Mint))
-	tblCol1        = st.S().Width(st.Cells(15))
-	tblCol2        = st.S().Width(st.Cells(20))
-	tblHeaderBrd   = st.S().Border(st.SingleBorder().Top(false).Right(false).Left(false))
-	tblFooterBrd   = st.S().Border(st.SingleBorder().Bottom(false).Right(false).Left(false))
-)
-
 var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
-	return term.Box(term.BoxProps{ID: "tab-panel-table", Style: demoutil.PanelStyle.Gap(1, 0)},
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("Well-formed Table")),
-		term.Table(term.TableProps{Style: tblWellFormed},
-			term.TR(term.TRProps{Style: tblRow},
-				term.TD(term.TDProps{Style: tblNameCol}, kx.Text("Name")),
-				term.TD(term.TDProps{Style: tblRoleCol}, kx.Text("Role")),
+	collapse, setCollapse := kx.UseState(st.BorderCollapse)
+	borderKind, setBorderKind := kx.UseState("single")
+
+	var brd st.Border
+	switch borderKind() {
+	case "rounded":
+		brd = st.RoundedBorder()
+	case "double":
+		brd = st.DoubleBorder()
+	default:
+		brd = st.SingleBorder()
+	}
+
+	tblStyle := st.S().
+		Width(st.Percent(100)).
+		BorderCollapse(collapse()).
+		Border(brd.Color(demoutil.Accent))
+	thStyle := st.S().
+		Padding(0, 1).
+		Background(tableHead).
+		Foreground(demoutil.Cyan).
+		Bold(true).
+		Border(brd.Color(demoutil.Line))
+	tdStyle := st.S().
+		Padding(0, 1).
+		Background(demoutil.CardBg).
+		Border(brd.Color(demoutil.Line))
+	spanStyle := tdStyle.
+		Background(tableAlt).
+		Foreground(demoutil.Mint).
+		Bold(true)
+	footStyle := st.S().
+		Padding(0, 1).
+		Background(tableAlt).
+		Foreground(demoutil.Muted).
+		Border(brd.Color(demoutil.Line))
+
+	th := func(label string) kx.Node {
+		return term.TH(term.THProps{Style: thStyle}, kx.Text(label))
+	}
+	td := func(id, label string) kx.Node {
+		return term.TD(term.TDProps{ID: id, Style: tdStyle}, kx.Text(label))
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-table", Style: demoutil.PanelStyle},
+		demoutil.SectionCard("table-card", "Table Border Collapse & Cell Spanning", "THEAD · TBODY · TFOOT",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Mode:")),
+				chip("table-collapse", "Collapse", collapse() == st.BorderCollapse, func() { setCollapse(st.BorderCollapse) }),
+				chip("table-separate", "Separate", collapse() == st.BorderSeparate, func() { setCollapse(st.BorderSeparate) }),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Border:")),
+				chip("table-border-single", "Single", borderKind() == "single", func() { setBorderKind("single") }),
+				chip("table-border-rounded", "Rounded", borderKind() == "rounded", func() { setBorderKind("rounded") }),
+				chip("table-border-double", "Double", borderKind() == "double", func() { setBorderKind("double") }),
 			),
-			term.TR(term.TRProps{Style: tblRow},
-				term.TD(term.TDProps{Style: tblDefaultCell}, kx.Text("Alice")),
-				term.TD(term.TDProps{Style: tblDefaultCell}, kx.Text("Developer")),
-			),
-			term.TR(term.TRProps{Style: tblRow},
-				term.TD(term.TDProps{Style: tblDefaultCell, ColSpan: 2}, kx.Text("Total Users: 1 (Spanning)")),
-			),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("Malformed Table (Cells without Rows)")),
-		term.Table(term.TableProps{Style: tblMalformed},
-			term.TD(term.TDProps{Style: tblCol1}, kx.Text("Direct Cell 1")),
-			term.TD(term.TDProps{Style: tblCol2}, kx.Text("Direct Cell 2")),
-		),
-		term.Box.Style(demoutil.SectionTitleStyle, kx.Text("Grouped Table (thead, tbody, tfoot)")),
-		term.Table(term.TableProps{Style: tblGrid},
-			term.THead(term.THeadProps{Style: tblHeaderBrd},
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{Style: tblCol1}, kx.Text("Header Col 1")),
-					term.TD(term.TDProps{Style: tblCol2}, kx.Text("Header Col 2")),
-				),
-			),
-			term.TBody(term.TBodyProps{},
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{}, kx.Text("Body Row 1, C1")),
-					term.TD(term.TDProps{}, kx.Text("Body Row 1, C2")),
-				),
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{}, kx.Text("Body Row 2, C1")),
-					term.TD(term.TDProps{}, kx.Text("Body Row 2, C2")),
-				),
-			),
-			term.TFoot(term.TFootProps{Style: tblFooterBrd},
-				term.TR(term.TRProps{},
-					term.TD(term.TDProps{}, kx.Text("Footer 1")),
-					term.TD(term.TDProps{}, kx.Text("Footer 2")),
+			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
+				kx.Text("BorderCollapse merges touching row and cell borders into shared Unicode junctions.")),
+			term.Box.Style(demoutil.StageStyle,
+				term.Table(term.TableProps{ID: "layout-table", Style: tblStyle},
+					term.THead(term.THeadProps{},
+						term.TR(term.TRProps{}, th("Group"), th("Port"), th("Pipeline"), th("Status")),
+					),
+					term.TBody(term.TBodyProps{},
+						term.TR(term.TRProps{},
+							term.TD(term.TDProps{ID: "cell-release", RowSpan: 2, Style: spanStyle}, kx.Text("Release")),
+							td("cell-gfx", "gfx"),
+							td("cell-gpu", "Metal / Vulkan / D3D11 / WebGL2"),
+							td("cell-st1", "Active"),
+						),
+						term.TR(term.TRProps{},
+							td("cell-term", "term"),
+							td("cell-tty", "UV / WASM cell grid"),
+							td("cell-st2", "Active"),
+						),
+						term.TR(term.TRProps{},
+							term.TD(term.TDProps{Style: spanStyle}, kx.Text("Core")),
+							td("cell-layout", "internal/layout"),
+							td("cell-ng", "Flex + Grid + Table + Inline"),
+							td("cell-st3", "Port-neutral"),
+						),
+					),
+					term.TFoot(term.TFootProps{},
+						term.TR(term.TRProps{},
+							term.TD(term.TDProps{ColSpan: 4, Style: footStyle},
+								kx.Text("Grouped table with RowSpan=2 and ColSpan=4 footer.")),
+						),
+					),
 				),
 			),
 		),
@@ -429,92 +375,199 @@ var TableTab = kx.FC("TableTab", func(kx.NoProps) kx.Node {
 
 // --- 4. List Tab ---
 
-var (
-	listHeaderStyle = st.S().Margin(1, 0, 0, 0).Underline(true).Foreground(demoutil.Cyan)
-	squareListStyle = st.S().ListStyleType(st.ListStyleSquare)
-)
+var listEntries = []string{
+	"Initialize layout context and metrics",
+	"Resolve inherited markers across list items (with wrapping support across narrow terminals)",
+	"Synthesize virtual marker fragments without phantom DOM nodes",
+	"Run line breaking and fragment placement",
+	"Paint borders and scrollbars",
+	"Present final cell grid",
+}
 
 var ListTab = kx.FC("ListTab", func(kx.NoProps) kx.Node {
+	marker, setMarker := kx.UseState(st.ListStyleDisc)
+	count, setCount := kx.UseState(3)
+
+	items := make([]kx.Node, count())
+	for i := range count() {
+		items[i] = term.LI(term.LIProps{Key: fmt.Sprintf("li-%d", i)}, kx.Text(listEntries[i]))
+	}
+
 	return term.Box(term.BoxProps{ID: "tab-panel-list", Style: demoutil.PanelStyle},
-		demoutil.SectionCard("layout-list-card", "Kite List Components Demonstration", "UL · OL · LI",
-			term.Box.Style(listHeaderStyle.Margin(0, 0, 0, 0), kx.Text("Unordered List (Default: Disc)")),
-			term.UL(term.ULProps{},
-				term.LI(term.LIProps{}, kx.Text("First item")),
-				term.LI(term.LIProps{}, kx.Text("Second item with long text that should wrap around the marker correctly if the container is narrow enough.")),
-				term.LI(term.LIProps{}, kx.Text("Third item")),
+		demoutil.SectionCard("layout-list-card", "Virtual List Markers & Nested Lists", "UL · OL · LI",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Marker:")),
+				chip("list-disc", "Disc •", marker() == st.ListStyleDisc, func() { setMarker(st.ListStyleDisc) }),
+				chip("list-circle", "Circle ◦", marker() == st.ListStyleCircle, func() { setMarker(st.ListStyleCircle) }),
+				chip("list-square", "Square ▪", marker() == st.ListStyleSquare, func() { setMarker(st.ListStyleSquare) }),
+				chip("list-decimal", "Decimal 1.", marker() == st.ListStyleDecimal, func() { setMarker(st.ListStyleDecimal) }),
+				chip("list-none", "None", marker() == st.ListStyleNone, func() { setMarker(st.ListStyleNone) }),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Items:")),
+				chip("list-add", "+ Add", false, func() {
+					if count() < len(listEntries) {
+						setCount(count() + 1)
+					}
+				}),
+				chip("list-remove", "- Remove", false, func() {
+					if count() > 1 {
+						setCount(count() - 1)
+					}
+				}),
 			),
-			term.Box.Style(listHeaderStyle, kx.Text("Ordered List (Default: Decimal)")),
-			term.OL(term.OLProps{},
-				term.LI(term.LIProps{}, kx.Text("Initialize engine")),
-				term.LI(term.LIProps{}, kx.Text("Build DOM tree")),
-				term.LI(term.LIProps{}, kx.Text("Run frame loop")),
-			),
-			term.Box.Style(listHeaderStyle, kx.Text("Custom Markers (Square)")),
-			term.UL(term.ULProps{Style: squareListStyle},
-				term.LI(term.LIProps{}, kx.Text("Customized UL")),
-				term.LI(term.LIProps{}, kx.Text("Uses Square markers via inheritance")),
-			),
-			term.Box.Style(listHeaderStyle, kx.Text("Nested Lists")),
-			term.UL(term.ULProps{},
-				term.LI(term.LIProps{},
-					kx.Text("Item with nested list:"),
-					term.OL(term.OLProps{},
-						term.LI(term.LIProps{}, kx.Text("Nested Step A")),
-						term.LI(term.LIProps{}, kx.Text("Nested Step B")),
+			term.Box(term.BoxProps{ID: "list-stage", Style: demoutil.StageStyle},
+				term.Span.Style(st.S().Foreground(demoutil.Cyan).Bold(true),
+					kx.Textf("Dynamic List (%d items)", count())),
+				term.UL(term.ULProps{ID: "list-primary", Style: st.S().ListStyleType(marker())}, items...),
+				term.Span.Style(st.S().Foreground(demoutil.Cyan).Bold(true).Margin(1, 0, 0, 0),
+					kx.Text("Nested Lists (OL inside UL)")),
+				term.UL(term.ULProps{},
+					term.LI(term.LIProps{},
+						kx.Text("Parent item with nested ordered steps:"),
+						term.OL(term.OLProps{},
+							term.LI(term.LIProps{}, kx.Text("Nested Step A")),
+							term.LI(term.LIProps{}, kx.Text("Nested Step B")),
+						),
 					),
+					term.LI(term.LIProps{}, kx.Text("Trailing sibling item")),
 				),
-				term.LI(term.LIProps{}, kx.Text("Another parent item")),
 			),
 		),
 	)
 })
 
-// --- 5. Responsive Tab ---
+// --- 5. Scrollbars Tab ---
+
+var ScrollbarsTab = kx.FC("ScrollbarsTab", func(kx.NoProps) kx.Node {
+	sbTheme, setSbTheme := kx.UseState("default")
+
+	baseSb := st.S().
+		Padding(0, 1).
+		Background(demoutil.StageBg).
+		Border(st.RoundedBorder(), demoutil.Line)
+
+	switch sbTheme() {
+	case "amber":
+		baseSb = baseSb.
+			ScrollbarColor(demoutil.Amber, st.RGB(58, 44, 24)).
+			ScrollbarThumbHover(st.RGB(255, 215, 130)).
+			ScrollbarThumbActive(demoutil.White)
+	case "mint":
+		baseSb = baseSb.
+			ScrollbarColor(demoutil.Mint, st.RGB(24, 52, 46)).
+			ScrollbarThumbHover(demoutil.Cyan).
+			ScrollbarThumbActive(demoutil.White)
+	default:
+		baseSb = baseSb.
+			ScrollbarColor(demoutil.Accent, st.RGB(36, 44, 62)).
+			ScrollbarThumbHover(demoutil.Cyan).
+			ScrollbarThumbActive(demoutil.Amber)
+	}
+
+	vertStyle := baseSb.
+		Width(st.Percent(100)).
+		Height(st.Cells(9)).
+		OverflowY(st.OverflowAuto).
+		OverflowX(st.OverflowHidden).
+		ScrollbarY(true)
+
+	bothStyle := baseSb.
+		Width(st.Percent(100)).
+		Height(st.Cells(8)).
+		OverflowX(st.OverflowScroll).
+		OverflowY(st.OverflowScroll).
+		ScrollbarX(true).
+		ScrollbarY(true)
+
+	scrollRows := make([]kx.Node, 16)
+	for i := range scrollRows {
+		scrollRows[i] = term.Box(term.BoxProps{
+			Key: fmt.Sprintf("sb-row-%d", i),
+			Style: st.S().
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexRow).
+				JustifyContent(st.JustifyBetween).
+				Width(st.Percent(100)).
+				Padding(0, 1).
+				Background(demoutil.CardBg),
+		},
+			kx.Textf("Scrollable entry #%02d", i+1),
+			term.Span.Style(st.S().Foreground(demoutil.Muted), kx.Text("drag thumb or click track")),
+		)
+	}
+
+	wideCanvasRows := make([]kx.Node, 14)
+	for i := range wideCanvasRows {
+		wideCanvasRows[i] = term.Box(term.BoxProps{
+			Key: fmt.Sprintf("wide-row-%d", i),
+			Style: st.S().
+				Width(st.Cells(130)).
+				Padding(0, 1).
+				Background(demoutil.CardBg),
+		}, kx.Textf("Wide canvas line %02d — drag the horizontal or vertical scrollbar thumb, or click any track to page across this 130-column surface.", i+1))
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-scrollbars", Style: demoutil.PanelStyle.Gap(1, 0)},
+		demoutil.SectionCard("scroll-card", "Overflow & Interactive Scrollbars", "OVERFLOWAUTO",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Palette:")),
+				chip("sb-default", "Accent", sbTheme() == "default", func() { setSbTheme("default") }),
+				chip("sb-amber", "Amber", sbTheme() == "amber", func() { setSbTheme("amber") }),
+				chip("sb-mint", "Mint", sbTheme() == "mint", func() { setSbTheme("mint") }),
+			),
+			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
+				kx.Text("Scrollbars reserve a 1-cell gutter flush inside the border-box and support thumb drag + track paging.")),
+			term.Box(term.BoxProps{ID: "scroll-box", Style: vertStyle}, scrollRows...),
+		),
+		demoutil.SectionCard("scroll-both-card", "Two-Axis Scrolling with Corner Clearance", "X + Y SCROLLBARS",
+			term.Box(term.BoxProps{ID: "scroll-both", Style: bothStyle}, wideCanvasRows...),
+		),
+	)
+})
+
+// --- 6. Responsive Tab ---
 
 var (
-	respContainerStyle = st.S().
-				Display(st.DisplayFlex).
-				FlexDirection(st.FlexColumn).
-				JustifyContent(st.JustifyCenter).
-				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
-				Flex(1).
-				Padding(1, 2).
-				Background(st.RGB(24, 48, 128)).
-				Media(
+	respMediaStyle = demoutil.StageStyle.
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Gap(1, 1).
+		Border(st.RoundedBorder(), demoutil.Accent).
+		Media(
 			st.Query().MinWidth(80),
-			st.S().Background(st.RGB(20, 120, 68)),
+			st.S().FlexDirection(st.FlexRow).Border(st.RoundedBorder(), demoutil.Mint),
 		)
-
-	respCardStyle = demoutil.CardStyle.
-			Width(st.Auto).
-			Border(st.RoundedBorder(), demoutil.White)
 )
 
 var ResponsiveTab = kx.FC("ResponsiveTab", func(kx.NoProps) kx.Node {
 	viewport := term.UseViewportSize()
-	_, setTitle := term.UseTitle("Kite Responsive Demo")
+	_, setTitle := term.UseTitle("Kite Layout Showcase")
 	windowFocused := term.UseWindowFocus()
 
-	infoText := fmt.Sprintf("SMALL SCREEN DETECTED (%v cells wide) - Background is BLUE", viewport.Width)
+	kx.UseEffect(func() {
+		setTitle(fmt.Sprintf("Kite Layout: %dx%d", int(viewport.Width), int(viewport.Height)))
+	}, viewport.Width, viewport.Height)
+
+	modeLabel := "COMPACT (< 80 cols) · FlexColumn"
+	modeColor := demoutil.Accent
 	if viewport.Width >= 80 {
-		infoText = fmt.Sprintf("WIDE SCREEN DETECTED (%v cells wide) - Background is GREEN", viewport.Width)
+		modeLabel = "WIDE (>= 80 cols) · FlexRow"
+		modeColor = demoutil.Mint
 	}
-	setTitle(fmt.Sprintf("Responsive: %v x %v", viewport.Width, viewport.Height))
 
-	focusText := "Inactive (Blurred)"
+	focusText := "Blurred"
 	if windowFocused {
-		focusText = "Active (Focused)"
+		focusText = "Focused"
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-responsive", Style: respContainerStyle},
-		term.Box.Style(respCardStyle,
-			term.Span.Style(demoutil.TitleStyle, kx.Text("Responsive Styling & Hook Demo")),
-			kx.Text(infoText),
-			kx.Textf("Current viewport dimensions: %v x %v", viewport.Width, viewport.Height),
-			kx.Textf("Terminal window focus: %s", focusText),
-			term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
-				kx.Text("Resize your terminal to cross the 80-col @media MinWidth breakpoint.")),
+	return term.Box(term.BoxProps{ID: "tab-panel-responsive", Style: demoutil.PanelStyle},
+		demoutil.SectionCard("resp-card", "Responsive @media Breakpoints & Viewport Hooks", "@MEDIA >= 80",
+			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
+				kx.Text("Resize the terminal across 80 columns to switch layout direction and border accent.")),
+			term.Box(term.BoxProps{ID: "resp-media-stage", Style: respMediaStyle},
+				tile(fmt.Sprintf("Breakpoint: %s", modeLabel), tileSlate, modeColor, st.S().Flex(1)),
+				tile(fmt.Sprintf("Viewport: %dx%d", int(viewport.Width), int(viewport.Height)), tileOcean, demoutil.White, st.S().Flex(1)),
+				tile(fmt.Sprintf("Window: %s", focusText), tileTeal, demoutil.White, st.S().Flex(1)),
+			),
 		),
 	)
 })
@@ -535,13 +588,15 @@ var App = kx.FC("LayoutShowcase", func(_ kx.NoProps) kx.Node {
 	case 3:
 		activeContent = ListTab()
 	case 4:
+		activeContent = ScrollbarsTab()
+	case 5:
 		activeContent = ResponsiveTab()
 	}
 
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix:  "layout",
 		Title:     "Layout Algorithms & Responsive Showcase",
-		Subtitle:  "Flex · Grid · Table · List · Responsive @media",
+		Subtitle:  "Flex · Grid · Table · List · Scrollbars · @media",
 		Badge:     "KITE / LAYOUT",
 		Tabs:      tabs,
 		ActiveTab: activeTab(),
@@ -552,7 +607,7 @@ var App = kx.FC("LayoutShowcase", func(_ kx.NoProps) kx.Node {
 // AppWithBar wraps App with the shared DevTools and exit shortcut bar.
 func AppWithBar() kx.Node {
 	return demoutil.KitexWithExitBar(App(),
-		demoutil.H("1–5", "switch tab"),
+		demoutil.H("1–6", "switch tab"),
 		demoutil.H("Tab", "focus"),
 		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("Ctrl+C", "quit"),

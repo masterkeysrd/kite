@@ -9,9 +9,9 @@ platforms: [Terminal]
 
 ## Layout Algorithms (`examples/term/layout`)
 
-Run `go run ./examples/term/layout` to explore all five layout subsystems in one tabbed showcase: `1: Flex`, `2: Grid` (six presets), `3: Table` (well-formed, direct-cell, and grouped `thead`/`tbody`/`tfoot`), `4: List` (disc, decimal, square, nested), and `5: Responsive` (`@media` `MinWidth` breakpoints and viewport hooks).
+Run `go run ./examples/term/layout` to explore all six layout subsystems in one interactive showcase: `1: Flex` (live justify, direction, wrap, grow, and order toggles), `2: Grid` (spanning cells, track/gap controls, explicit coordinates, and Holy Grail), `3: Table` (interactive `BorderCollapse` vs. `BorderSeparate`, border styles, `RowSpan`, and grouped `thead`/`tbody`/`tfoot`), `4: List` (live marker switching, item add/remove, and nested lists), `5: Scrollbars` (live palette switching, single- and two-axis thumb dragging, and track paging), and `6: Responsive` (`@media` `MinWidth` layout switching and viewport hooks).
 
-<kite-example name="example-layout" title="examples/term/layout" hint="Click tabs or press 1–5 to switch between Flex, Grid, Table, List, and Responsive." layout="tabs"></kite-example>
+<kite-example name="example-layout" title="examples/term/layout" hint="Click tabs or press 1–6 to switch between Flex, Grid, Table, List, Scrollbars, and Responsive." layout="tabs"></kite-example>
 
 ## Styling & Layers (`examples/term/styling`)
 

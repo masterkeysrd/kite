@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/term/termtest"
 )
 
@@ -11,60 +12,174 @@ func mountLayout(t *testing.T, w, h int) *termtest.Harness {
 	return termtest.Render(t, AppWithBar(), termtest.WithSize(w, h))
 }
 
-func TestLayoutShowcase_TabsAndDevToolsBar(t *testing.T) {
+func boundsOf(t *testing.T, h *termtest.Harness, id string) geom.Rect {
+	t.Helper()
+	el := h.Env.Engine.Document().GetElementByID(id)
+	if el == nil {
+		t.Fatalf("missing element %q", id)
+	}
+	r, ok := el.GetBoundingClientRect()
+	if !ok {
+		t.Fatalf("missing bounds for %q", id)
+	}
+	return r
+}
+
+func TestLayoutShowcase_TabsAndInteractiveControls(t *testing.T) {
 	h := mountLayout(t, 100, 42)
 
+	// 1. Flex tab & DevTools bar.
 	h.ExpectScreen().
 		ToContainText("Layout Algorithms & Responsive Showcase").
 		ToContainText("KITE / LAYOUT").
 		ToContainText("1: Flex").
-		ToContainText("5: Responsive").
+		ToContainText("5: Scrollbars").
+		ToContainText("6: Responsive").
 		ToContainText("[F12] devtools").
 		ToContainText("[Ctrl+D] x-ray").
 		ToContainText("[Ctrl+Shift+C] pick").
-		ToContainText("1. Inline Flex").
-		ToContainText("6. Flex Wrap")
+		ToContainText("Distribution, Direction & Grow").
+		ToContainText("Wrapping & Explicit Order")
 
-	// Switch to Grid tab and exercise view presets.
+	rowH := boundsOf(t, h, "flex-dist-stage").Size.Height
+	h.ClickByID("flex-dir-col")
+	h.Flush()
+	colH := boundsOf(t, h, "flex-dist-stage").Size.Height
+	if colH <= rowH {
+		t.Fatalf("expected column flex stage height (%g) > row height (%g)", colH, rowH)
+	}
+	h.ClickByID("flex-justify-center")
+	h.ClickByID("flex-wrap-off")
+	h.ClickByID("flex-order-flip")
+	h.Flush()
+	h.ExpectScreen().ToContainText("DOM #1 (order 1)")
+
+	// 2. Grid tab: presets, shortcuts, and gap geometry.
 	h.KeyPress("2")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("1. Basic 2x2 Grid").
-		ToContainText("View 1/6")
+		ToContainText("PRESET 1/3").
+		ToContainText("Hero (col span 2)")
 
+	h.ClickByID("grid-gap-0")
+	h.Flush()
+	h0 := boundsOf(t, h, "grid-stage").Size.Height
+	h.ClickByID("grid-gap-2")
+	h.Flush()
+	h2 := boundsOf(t, h, "grid-stage").Size.Height
+	if h2 <= h0 {
+		t.Fatalf("expected gap=2 grid height (%g) > gap=0 height (%g)", h2, h0)
+	}
+
+	// Keyboard preset switching (n / p) works without Space stealing button activation.
 	h.KeyPress("n")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("2. Spanning Grid").
-		ToContainText("View 2/6")
+		ToContainText("PRESET 2/3").
+		ToContainText("(2,2)")
 
-	h.ClickByID("grid-preset-5")
+	h.ClickByID("grid-preset-2")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("6. Holy Grail Layout").
+		ToContainText("PRESET 3/3").
 		ToContainText("HEADER").
 		ToContainText("FOOTER")
+	if gh := boundsOf(t, h, "grid-grail-head").Size.Height; gh < 4 {
+		t.Fatalf("expected Grail header height >= 4 to fit border + 2 lines, got %g", gh)
+	}
+	if gf := boundsOf(t, h, "grid-grail-foot").Size.Height; gf < 4 {
+		t.Fatalf("expected Grail footer height >= 4 to fit border + 2 lines, got %g", gf)
+	}
+	grailStage := boundsOf(t, h, "grid-stage")
+	grailHead := boundsOf(t, h, "grid-grail-head")
+	if grailHead.Origin.Y <= grailStage.Origin.Y {
+		t.Fatalf("expected vertical top padding on grid-stage (stageY=%g, headY=%g)", grailStage.Origin.Y, grailHead.Origin.Y)
+	}
 
-	// Switch to Table tab.
+	// 3. Table tab: Collapse vs Separate height difference + border styles.
 	h.KeyPress("3")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("Well-formed Table").
-		ToContainText("Total Users: 1 (Spanning)").
-		ToContainText("Grouped Table (thead, tbody, tfoot)")
+		ToContainText("Table Border Collapse & Cell Spanning").
+		ToContainText("Release")
 
-	// Switch to List tab.
+	collapsedH := boundsOf(t, h, "layout-table").Size.Height
+	h.ClickByID("table-separate")
+	h.Flush()
+	separateH := boundsOf(t, h, "layout-table").Size.Height
+	if separateH <= collapsedH {
+		t.Fatalf("expected BorderSeparate height (%g) > BorderCollapse height (%g)", separateH, collapsedH)
+	}
+	h.ClickByID("table-collapse")
+	h.ClickByID("table-border-rounded")
+	h.ClickByID("table-border-double")
+	h.Flush()
+
+	// 4. List tab: marker selection and item add/remove.
 	h.KeyPress("4")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("Kite List Components Demonstration").
-		ToContainText("Initialize engine").
-		ToContainText("Another parent item")
+		ToContainText("Virtual List Markers & Nested Lists").
+		ToContainText("Dynamic List (3 items)").
+		ToContainText("Nested Step A")
 
-	// Switch to Responsive tab.
+	h.ClickByID("list-square")
+	h.ClickByID("list-add")
+	h.Flush()
+	h.ExpectScreen().
+		ToContainText("Dynamic List (4 items)").
+		ToContainText("Run line breaking and fragment placement")
+
+	h.ClickByID("list-remove")
+	h.ClickByID("list-remove")
+	h.Flush()
+	h.ExpectScreen().ToContainText("Dynamic List (2 items)")
+
+	// 5. Scrollbars tab: palette switching, vertical thumb drag, and two-axis scroll.
 	h.KeyPress("5")
 	h.Flush()
 	h.ExpectScreen().
-		ToContainText("Responsive Styling & Hook Demo").
-		ToContainText("WIDE SCREEN DETECTED (100 cells wide)")
+		ToContainText("Overflow & Interactive Scrollbars").
+		ToContainText("Two-Axis Scrolling with Corner Clearance")
+
+	h.ClickByID("sb-amber")
+	h.Flush()
+	sbBox := boundsOf(t, h, "scroll-box")
+	scrollEl := h.Env.Engine.Document().GetElementByID("scroll-box")
+	trackX := int(sbBox.Origin.X + sbBox.Size.Width - 2)
+	startY := int(sbBox.Origin.Y + 2)
+	endY := int(sbBox.Origin.Y + sbBox.Size.Height - 2)
+	h.Env.DragAndDrop(trackX, startY, trackX, endY)
+	h.Flush()
+	if _, sy := scrollEl.Scroll(); sy <= 0 {
+		t.Fatalf("expected vertical scrollbar drag to scroll container, got scrollY=%g", sy)
+	}
+
+	bothBox := boundsOf(t, h, "scroll-both")
+	bothEl := h.Env.Engine.Document().GetElementByID("scroll-both")
+	hTrackY := int(bothBox.Origin.Y + bothBox.Size.Height - 2)
+	hStartX := int(bothBox.Origin.X + 2)
+	hEndX := int(bothBox.Origin.X + bothBox.Size.Width - 4)
+	h.Env.DragAndDrop(hStartX, hTrackY, hEndX, hTrackY)
+	h.Flush()
+	if sx, _ := bothEl.Scroll(); sx <= 0 {
+		t.Fatalf("expected horizontal scrollbar drag to scroll container, got scrollX=%g", sx)
+	}
+
+	// 6. Responsive tab: @media breakpoint switches FlexRow <-> FlexColumn.
+	h.KeyPress("6")
+	h.Flush()
+	h.ExpectScreen().
+		ToContainText("WIDE (>= 80 cols)").
+		ToContainText("Viewport: 100x42")
+
+	wideH := boundsOf(t, h, "resp-media-stage").Size.Height
+	h.Resize(70, 30)
+	h.ExpectScreen().
+		ToContainText("COMPACT (< 80 cols)").
+		ToContainText("Viewport: 70x30")
+	compactH := boundsOf(t, h, "resp-media-stage").Size.Height
+	if compactH <= wideH {
+		t.Fatalf("expected compact FlexColumn stage height (%g) > wide FlexRow height (%g)", compactH, wideH)
+	}
 }
