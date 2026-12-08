@@ -160,13 +160,11 @@ func ResolveSelection(
 	scrollScale float32,
 ) []SelectionRect {
 	var rects []SelectionRect
-	baseCache := make(map[any]any)
 	for i := 0; i < sel.RangeCount(); i++ {
 		rng := sel.GetRangeAt(i)
 		if rng == nil || rng.IsCollapsed() {
 			continue
 		}
-		nodeOffsets := make(map[any]int)
 
 		startNode, _ := rng.StartContainerAny().(dom.Node)
 
@@ -180,62 +178,41 @@ func ResolveSelection(
 
 		if activeOverlay != nil {
 			if activeOverlay.Fragment != nil {
-				rects = append(rects, resolveRange(activeOverlay.Fragment, activeOverlay.Offset, rng, nodeOrder, nodeOffsets, baseCache, scrollScale)...)
+				rects = resolveRangeInto(rects, activeOverlay.Fragment, activeOverlay.Offset, rng, nodeOrder, scrollScale)
 			}
 		} else {
-			rects = append(rects, resolveRange(root, layout.Point{}, rng, nodeOrder, nodeOffsets, baseCache, scrollScale)...)
+			rects = resolveRangeInto(rects, root, layout.Point{}, rng, nodeOrder, scrollScale)
 		}
 	}
 	return rects
 }
 
-func resolveRange(
+func resolveRangeInto(
+	rects []SelectionRect,
 	root *layout.Fragment,
 	origin layout.Point,
 	rng SelectionRange,
 	nodeOrder map[any]NodeOrder,
-	nodeOffsets map[any]int,
-	baseCache map[any]any,
 	scrollScale float32,
 ) []SelectionRect {
-	var rects []SelectionRect
-
-	startCont := rng.StartContainerAny()
-	baseStart, ok := baseCache[startCont]
-	if !ok {
-		baseStart = getBase(startCont)
-		baseCache[startCont] = baseStart
-	}
-
-	endCont := rng.EndContainerAny()
-	baseEnd, ok := baseCache[endCont]
-	if !ok {
-		baseEnd = getBase(endCont)
-		baseCache[endCont] = baseEnd
-	}
-
-	state := &walkState{
+	state := walkState{
 		rng:         rng,
 		nodeOrder:   nodeOrder,
-		nodeOffsets: nodeOffsets,
-		baseCache:   baseCache,
 		scrollScale: scrollScale,
 		rects:       &rects,
 		startIndex:  rng.StartIndex(),
 		endIndex:    rng.EndIndex(),
-		baseStart:   baseStart,
-		baseEnd:     baseEnd,
+		baseStart:   getBase(rng.StartContainerAny()),
+		baseEnd:     getBase(rng.EndContainerAny()),
 	}
 
-	walkFragments(root, origin, layout.InfiniteRect(), state)
+	walkFragments(root, origin, layout.InfiniteRect(), &state)
 	return rects
 }
 
 type walkState struct {
 	rng         SelectionRange
 	nodeOrder   map[any]NodeOrder
-	nodeOffsets map[any]int
-	baseCache   map[any]any
 	scrollScale float32
 	rects       *[]SelectionRect
 
@@ -243,13 +220,35 @@ type walkState struct {
 	endIndex   int
 	baseStart  any
 	baseEnd    any
-
-	stopped bool
+	startSeen  int
+	endSeen    int
 }
 
-func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect, s *walkState) {
-	if frag == nil || s.stopped {
-		return
+func canStopChildrenInOrder(frag *layout.Fragment) bool {
+	if frag == nil || frag.Node == nil {
+		return false
+	}
+	ls := frag.Node.LayoutStyle()
+	if ls == nil {
+		return true
+	}
+	switch ls.Display {
+	case layout.DisplayTable,
+		layout.DisplayTableHeaderGroup,
+		layout.DisplayTableRowGroup,
+		layout.DisplayTableFooterGroup,
+		layout.DisplayFlex,
+		layout.DisplayInlineFlex,
+		layout.DisplayGrid:
+		return false
+	default:
+		return true
+	}
+}
+
+func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect, s *walkState) (afterEnd bool) {
+	if frag == nil {
+		return false
 	}
 
 	// 1. Determine logical node.
@@ -262,41 +261,36 @@ func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect,
 
 	// 2. Handle boundary markers and text accumulation.
 	if ln != nil {
-		base, ok := s.baseCache[ln]
-		if !ok {
-			base = getBase(ln)
-			s.baseCache[ln] = base
-		}
-
-		order, hasOrder := s.nodeOrder[base]
-		if hasOrder {
-			// Check if we should stop: if this node starts at or after endIndex
+		base := getBase(ln)
+		if order, hasOrder := s.nodeOrder[base]; hasOrder {
 			if order.First >= s.endIndex {
-				s.stopped = true
-				return
+				return true
 			}
-
-			// Optimization: skip the entire subtree if it's strictly before the selection start.
 			if order.Last < s.startIndex {
-				return
+				return false
 			}
 		}
 
 		// B. Handle text fragments.
 		if len(frag.Text) > 0 {
-			sr := calculateTextSelectionRect(frag, origin, clip, ln, s)
-			if sr != nil {
-				*s.rects = append(*s.rects, *sr)
+			if sr, ok := calculateTextSelectionRect(frag, origin, clip, base, s); ok {
+				*s.rects = append(*s.rects, sr)
 			}
 
 			if frag.Node != nil && frag.Node.LogicalNode() != nil {
-				// Only accumulate nodeOffsets if we actually need them for boundary resolution.
-				if base == s.baseStart || base == s.baseEnd {
+				isStart := base == s.baseStart
+				isEnd := base == s.baseEnd
+				if isStart || isEnd {
 					count := 0
 					for _, c := range frag.Text {
 						count += utf8.RuneCount(c.Bytes)
 					}
-					s.nodeOffsets[base] += count
+					if isStart {
+						s.startSeen += count
+					}
+					if isEnd {
+						s.endSeen += count
+					}
 				}
 			}
 		}
@@ -304,18 +298,18 @@ func walkFragments(frag *layout.Fragment, origin layout.Point, clip layout.Rect,
 
 	// 3. Recurse children.
 	childOrigin, newClip := frag.ChildViewportAtScale(origin, clip, s.scrollScale)
+	stopInOrder := canStopChildrenInOrder(frag)
 
 	for _, childLink := range frag.Children {
 		offset := layout.Point{
 			X: childOrigin.X + childLink.Offset.X,
 			Y: childOrigin.Y + childLink.Offset.Y,
 		}
-		walkFragments(childLink.Fragment, offset, newClip, s)
-
-		if s.stopped {
-			return
+		if walkFragments(childLink.Fragment, offset, newClip, s) && stopInOrder {
+			break
 		}
 	}
+	return false
 }
 
 func getBase(n any) any {
@@ -336,21 +330,18 @@ func getBase(n any) any {
 	return n
 }
 
-func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip layout.Rect, node any, s *walkState) *SelectionRect {
-	baseN, ok := s.baseCache[node]
-	if !ok {
-		baseN = getBase(node)
-		s.baseCache[node] = baseN
-	}
-
+func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip layout.Rect, baseN any, s *walkState) (SelectionRect, bool) {
 	startSel := -1
+	currentRuneOffset := 0
 	if baseN == s.baseStart {
 		startSel = s.rng.StartOffset()
+		currentRuneOffset = s.startSeen
 	}
 
 	endSel := 1000000000
 	if baseN == s.baseEnd {
 		endSel = s.rng.EndOffset()
+		currentRuneOffset = s.endSeen
 	}
 
 	firstSelectedX := layout.Unit(-1)
@@ -366,7 +357,6 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 	} else {
 		var x layout.Unit
 		runesSeen := 0
-		currentRuneOffset := s.nodeOffsets[baseN]
 
 		for _, c := range frag.Text {
 			cRunes := utf8.RuneCount(c.Bytes)
@@ -390,9 +380,8 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 				lastSelectedX = x + cWidth
 			}
 
-			// If we reached the end boundary in this text node, mark walk as stopped.
 			if baseN == s.baseEnd && clusterEnd >= endSel {
-				s.stopped = true
+				break
 			}
 
 			x += cWidth
@@ -401,7 +390,7 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 	}
 
 	if firstSelectedX == -1 {
-		return nil
+		return SelectionRect{}, false
 	}
 
 	resRect := layout.Rect{
@@ -411,19 +400,19 @@ func calculateTextSelectionRect(frag *layout.Fragment, origin layout.Point, clip
 
 	resRect = resRect.Intersect(clip)
 	if resRect.Size.Width <= 0 || resRect.Size.Height <= 0 {
-		return nil
+		return SelectionRect{}, false
 	}
 
 	ro, ok := frag.Node.(Object)
 	if !ok {
-		return nil
+		return SelectionRect{}, false
 	}
 	colors, ok := ro.Computed().(interface {
 		SelectionColors() (color.Color, color.Color)
 	})
 	if !ok {
-		return nil
+		return SelectionRect{}, false
 	}
 	fg, bg := colors.SelectionColors()
-	return &SelectionRect{Rect: resRect, Fg: fg, Bg: bg}
+	return SelectionRect{Rect: resRect, Fg: fg, Bg: bg}, true
 }
