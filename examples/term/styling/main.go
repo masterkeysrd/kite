@@ -16,53 +16,62 @@ import (
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/backend/uv"
-	el "github.com/masterkeysrd/kite/term/element"
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
 var tabs = []demoutil.TabSpec{
 	{ID: "opacity", Label: "1: Opacity"},
 	{ID: "overlays", Label: "2: Overlays"},
-	{ID: "borders", Label: "3: Borders & Scroll"},
-	{ID: "pseudo", Label: "4: Pseudo-States"},
+	{ID: "borders", Label: "3: Borders"},
+	{ID: "pseudo", Label: "4: Pseudo"},
+	{ID: "themes", Label: "5: Themes"},
+	{ID: "filters", Label: "6: Filters"},
 }
 
-// --- 1. Opacity Tab ---
+func chip(id, label string, active bool, onPress func()) kx.Node {
+	s := demoutil.BtnStyle
+	if active {
+		s = demoutil.BtnActiveStyle
+	}
+	return term.Button(term.ButtonProps{
+		Key:     id,
+		ID:      id,
+		Style:   s,
+		OnPress: onPress,
+	}, kx.Text(label))
+}
+
+// --- 1. Opacity & Colors Tab ---
 
 var (
 	opacityHoverBtn = st.S().
+			Width(st.Percent(100)).
+			Border(st.EmptyBorder()).
 			Padding(0, 2).
+			TextAlign(st.TextAlignCenter).
 			Background(color.Transparent).
 			Foreground(demoutil.White).
-			Hover(st.S().Background(st.RGBA(255, 255, 255, 60)))
-
-	redBand    = st.S().Padding(1, 2).Background(st.RGB(200, 50, 50))
-	greenBand  = st.S().Padding(1, 2).Background(st.RGB(50, 180, 50))
-	blueBand   = st.S().Padding(1, 2).Background(st.RGB(50, 50, 200))
-	yellowBand = st.S().Padding(1, 2).Background(st.RGB(200, 180, 50)).Foreground(demoutil.Black)
-
-	overlayWrapperStyle = st.S().
-				Display(st.DisplayFlex).
-				JustifyContent(st.JustifyCenter).
-				AlignItems(st.AlignCenter).
-				Width(st.Percent(100)).
-				Height(st.Percent(100))
+			Hover(st.S().Background(st.RGBA(255, 255, 255, 70)))
 )
 
-func opacityCardStyle(alpha int) st.Style {
-	return st.S().
-		Width(st.Cells(46)).
-		Height(st.Cells(11)).
-		Padding(1, 2).
-		Border(st.DoubleBorder().Color(demoutil.White)).
-		Background(st.RGBA(255, 255, 255, uint8(alpha))).
-		Foreground(demoutil.Black)
+type colorBandSpec struct {
+	id    string
+	label string
+	bg    color.Color
+	fg    color.Color
+}
+
+var colorBands = []colorBandSpec{
+	{id: "band-red", label: "RED BAND", bg: st.RGB(190, 48, 48), fg: demoutil.White},
+	{id: "band-green", label: "GREEN BAND", bg: st.RGB(44, 155, 58), fg: demoutil.White},
+	{id: "band-blue", label: "BLUE BAND", bg: st.RGB(48, 72, 195), fg: demoutil.White},
+	{id: "band-amber", label: "AMBER BAND", bg: st.RGB(205, 175, 45), fg: demoutil.Black},
 }
 
 func hoverSwatch(label string, baseBg color.Color) kx.Node {
 	return term.Box.Style(
 		st.S().
-			Margin(0, 1, 0, 0).
+			Flex(1).
 			Padding(0, 1).
 			Border(st.SingleBorder().Color(st.RGBA(255, 255, 255, 80))).
 			Background(baseBg),
@@ -71,35 +80,9 @@ func hoverSwatch(label string, baseBg color.Color) kx.Node {
 }
 
 var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
-	panelRef := kx.UseRef[dom.Element](nil)
-	visible, setVisible := kx.UseState(false)
-	alpha, setAlpha := kx.UseState(128)
-
-	type opacityOverlayNodes struct {
-		root      *el.BoxElement
-		card      *el.BoxElement
-		alphaText *el.SpanElement
-	}
-
-	nodes := kx.UseMemo(func() opacityOverlayNodes {
-		var card *el.BoxElement
-		var alphaText *el.SpanElement
-		var closeBtn *el.ButtonElement
-		root := el.Box(overlayWrapperStyle,
-			el.Box(opacityCardStyle(128),
-				el.Box(st.S().Margin(0, 0, 1, 0).Bold(true).TextAlign(st.TextAlignCenter), "Semi-Transparent Dialog"),
-				el.Span("Current Alpha Opacity: 128 / 255").Ref(&alphaText),
-				"\nColored bands behind me blend through the dialog!",
-				el.Box(st.S().Margin(1, 0, 0, 0),
-					el.Span(st.S().Bold(true), "[+ / -]"),
-					" adjust opacity  ",
-					el.Button(demoutil.BtnStyle, "Close").Ref(&closeBtn),
-				),
-			).Ref(&card),
-		)
-		closeBtn.OnPress(func() { setVisible(false) })
-		return opacityOverlayNodes{root: root, card: card, alphaText: alphaText}
-	})
+	alpha, setAlpha := kx.UseState(140)
+	tint, setTint := kx.UseState("white")
+	backdropOpen, setBackdropOpen := kx.UseState(false)
 
 	adjustAlpha := func(delta int) {
 		setAlpha(max(0, min(255, alpha()+delta)))
@@ -108,85 +91,182 @@ var OpacityTab = kx.FC("OpacityTab", func(kx.NoProps) kx.Node {
 	term.UseKeyboard(func(e event.KeyEvent) {
 		switch {
 		case e.MatchString("o"):
-			setVisible(!visible())
-		case !visible():
-			return
+			setBackdropOpen(!backdropOpen())
+		case e.MatchString("esc") && backdropOpen():
+			setBackdropOpen(false)
 		case e.Text == "+" || e.Code == '+' || e.MatchString("=", "kpplus"):
-			adjustAlpha(20)
+			adjustAlpha(25)
 		case e.Text == "-" || e.Code == '-' || e.MatchString("-", "kpminus"):
-			adjustAlpha(-20)
+			adjustAlpha(-25)
 		}
-	}, visible(), alpha())
+	}, alpha(), backdropOpen())
 
-	kx.UseEffect(func() {
-		nodes.alphaText.SetTextf("Current Alpha Opacity: %d / 255", alpha())
-		nodes.card.Style(opacityCardStyle(alpha()))
-	}, alpha())
+	opacityVal := float32(alpha()) / 255.0
 
-	kx.UseEffectCleanup(func() func() {
-		if panelRef.Current == nil {
-			return nil
+	var tintR, tintG, tintB uint8
+	var scrimFg color.Color = demoutil.White
+	switch tint() {
+	case "black":
+		tintR, tintG, tintB = 0, 0, 0
+		scrimFg = demoutil.White
+	case "cyan":
+		tintR, tintG, tintB = 40, 220, 245
+		if alpha() >= 140 {
+			scrimFg = demoutil.InkDark
 		}
-		doc := panelRef.Current.OwnerDocument()
-		if doc == nil {
-			return nil
+	case "rose":
+		tintR, tintG, tintB = 240, 80, 130
+		scrimFg = demoutil.White
+	default:
+		tintR, tintG, tintB = 255, 255, 255
+		if alpha() >= 120 {
+			scrimFg = demoutil.InkDark
 		}
-		if visible() {
-			doc.ShowOverlay(nodes.root, 100)
-			return func() {
-				doc.HideOverlay(nodes.root)
-			}
-		}
-		doc.HideOverlay(nodes.root)
-		return nil
-	}, visible())
+	}
+	scrimColor := st.RGBA(tintR, tintG, tintB, uint8(alpha()))
 
-	return term.Box(term.BoxProps{ID: "tab-panel-opacity", Ref: panelRef, Style: demoutil.PanelStyle.Gap(1, 0)},
-		demoutil.SectionCard("styling-opacity-card", "RGBA Opacity & Color Blending", "RGBA · Alpha",
-			term.Box.Style(demoutil.HintStyle, kx.Text("Press [o] or click Toggle Overlay · [+ / -] to tune overlay alpha")),
-			term.Box.Style(demoutil.ToolbarStyle,
-				term.Button(term.ButtonProps{
-					ID:      "opacity-toggle",
-					Style:   demoutil.BtnStyle.When(visible(), demoutil.BtnActiveStyle),
-					OnPress: func() { setVisible(!visible()) },
-				}, kx.Text("Toggle Overlay")),
+	bandNodes := make([]kx.Node, 0, len(colorBands))
+	for _, band := range colorBands {
+		bandNodes = append(bandNodes, term.Box(term.BoxProps{
+			Key: band.id,
+			ID:  band.id,
+			Style: st.S().
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexRow).
+				AlignItems(st.AlignCenter).
+				Width(st.Percent(100)).
+				Height(st.Cells(2)).
+				Padding(0, 1).
+				Gap(0, 2).
+				Background(band.bg).
+				Foreground(band.fg),
+		},
+			term.Span.Style(st.S().Width(st.Cells(11)).Bold(true), kx.Text(band.label)),
+			term.Box.Style(st.S().Flex(1).Padding(0, 1).Background(scrimColor).Foreground(scrimFg).Bold(true),
+				kx.Textf("Bg RGBA(%d)", alpha())),
+			term.Box.Style(st.S().Flex(1).Padding(0, 1).Foreground(scrimColor).Bold(true),
+				kx.Textf("Fg RGBA(%d)", alpha())),
+			term.Box.Style(st.S().Flex(1).Padding(0, 1).Background(st.RGB(44, 34, 86)).Foreground(demoutil.White).Opacity(opacityVal),
+				kx.Textf("Opacity(%.2f)", opacityVal)),
+		))
+	}
+
+	opacityStep := func(id, title, badge string, op float32) kx.Node {
+		return term.Box(term.BoxProps{
+			ID: id,
+			Style: st.S().
+				Flex(1).
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexColumn).
+				Padding(0, 1).
+				Border(st.RoundedBorder(), demoutil.Amber).
+				Background(st.RGB(44, 36, 78)).
+				Foreground(demoutil.White).
+				Opacity(op),
+		},
+			term.Span.Style(st.S().Bold(true), kx.Text(title)),
+			term.Span.Style(st.S().Padding(0, 1).Background(demoutil.Cyan).Foreground(demoutil.InkDark).Bold(true),
+				kx.Text(badge)),
+		)
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-opacity", Style: demoutil.PanelStyle.Padding(0, 2).Gap(1, 0)},
+		demoutil.SectionCard("styling-opacity-card", "RGBA Color Blending & Scrim Tints", "RGBA · Bg/Fg Blend",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
 				term.Button(term.ButtonProps{
 					ID:      "opacity-minus",
 					Style:   demoutil.BtnStyle,
-					OnPress: func() { adjustAlpha(-20) },
+					OnPress: func() { adjustAlpha(-25) },
 				}, kx.Text("- Alpha")),
 				term.Button(term.ButtonProps{
 					ID:      "opacity-plus",
 					Style:   demoutil.BtnStyle,
-					OnPress: func() { adjustAlpha(20) },
+					OnPress: func() { adjustAlpha(25) },
 				}, kx.Text("+ Alpha")),
+				chip("opacity-p25", "25%", alpha() >= 55 && alpha() <= 75, func() { setAlpha(64) }),
+				chip("opacity-p50", "55%", alpha() >= 120 && alpha() <= 150, func() { setAlpha(140) }),
+				chip("opacity-p80", "80%", alpha() >= 195 && alpha() <= 215, func() { setAlpha(204) }),
+				chip("opacity-p100", "100%", alpha() == 255, func() { setAlpha(255) }),
 				term.Span(term.SpanProps{ID: "opacity-readout", Style: st.S().Foreground(demoutil.Amber).Padding(0, 1)},
-					kx.Textf("Alpha: %d / 255", alpha())),
+					kx.Textf("Alpha: %d/255 · Opacity: %.2f", alpha(), opacityVal)),
 			),
-			term.Box.Style(demoutil.StageStyle.Gap(0, 0),
-				term.Box.Style(redBand, kx.Text("RED BAND (Solid Background)")),
-				term.Box.Style(greenBand, kx.Text("GREEN BAND (Solid Background)")),
-				term.Box.Style(blueBand, kx.Text("BLUE BAND (Solid Background)")),
-				term.Box.Style(yellowBand, kx.Text("YELLOW BAND (Solid Background)")),
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				term.Span.Style(demoutil.LabelStyle, kx.Text("Tint:")),
+				chip("tint-white", "White", tint() == "white", func() { setTint("white") }),
+				chip("tint-black", "Black", tint() == "black", func() { setTint("black") }),
+				chip("tint-cyan", "Cyan", tint() == "cyan", func() { setTint("cyan") }),
+				chip("tint-rose", "Rose", tint() == "rose", func() { setTint("rose") }),
+				chip("opacity-backdrop-btn", "Backdrop [o]", backdropOpen(), func() { setBackdropOpen(!backdropOpen()) }),
 			),
-			term.Span.Style(demoutil.LabelStyle, kx.Text("Hover Buttons (semi-transparent white overlay on base color)")),
-			term.Box.Style(demoutil.RowStyle,
-				hoverSwatch("Blue Button", st.RGB(30, 60, 180)),
-				hoverSwatch("Green Button", st.RGB(30, 150, 60)),
-				hoverSwatch("Purple Button", st.RGB(120, 30, 150)),
+			term.Box(term.BoxProps{ID: "opacity-bands-stage", Style: demoutil.StageStyle.Padding(0, 0).Gap(0, 0)},
+				bandNodes...,
 			),
 		),
+		demoutil.SectionCard("styling-colors-card", "Subtree Opacity & Hover Alpha Blends", "Opacity(v) · RGBA Hover",
+			term.Box.Style(demoutil.RowStyle,
+				opacityStep("opacity-step-100", "Opacity 1.00", "CHILD BADGE", 1.0),
+				opacityStep("opacity-step-live", fmt.Sprintf("Live %.2f", opacityVal), "CHILD BADGE", opacityVal),
+				opacityStep("opacity-step-035", "Opacity 0.35", "CHILD BADGE", 0.35),
+				opacityStep("opacity-step-000", "Opacity 0.00", "KEEPS SPACE", 0.0),
+			),
+			term.Box.Style(demoutil.RowStyle,
+				hoverSwatch("Blue Hover", st.RGB(30, 60, 180)),
+				hoverSwatch("Green Hover", st.RGB(30, 150, 60)),
+				hoverSwatch("Purple Hover", st.RGB(120, 30, 150)),
+			),
+		),
+		kx.If(backdropOpen(), func() kx.Node {
+			return term.Dialog(term.DialogProps{
+				ID:     "opacity-backdrop-dialog",
+				Style:  st.S().Background(scrimColor),
+				ZIndex: 120,
+			},
+				term.Box.Style(st.S().
+					Width(st.Cells(52)).
+					Padding(1, 2).
+					Border(st.DoubleBorder().Color(demoutil.White)).
+					Background(demoutil.HeaderBg).
+					Foreground(demoutil.White),
+					term.Box.Style(st.S().Margin(0, 0, 1, 0).Bold(true).TextAlign(st.TextAlignCenter),
+						kx.Text("Translucent Backdrop Overlay")),
+					term.Box.Style(st.S().Foreground(demoutil.Cyan),
+						kx.Textf("Backdrop: RGBA(%d, %d, %d, %d)", tintR, tintG, tintB, alpha())),
+					term.Box.Style(st.S().Margin(0, 0, 1, 0),
+						kx.Text("Blends bands, borders, and text underneath.")),
+					term.Box.Style(demoutil.RowStyle,
+						term.Button(term.ButtonProps{
+							ID:      "opacity-backdrop-minus",
+							Style:   demoutil.BtnStyle,
+							OnPress: func() { adjustAlpha(-25) },
+						}, kx.Text("- Alpha")),
+						term.Button(term.ButtonProps{
+							ID:      "opacity-backdrop-plus",
+							Style:   demoutil.BtnStyle,
+							OnPress: func() { adjustAlpha(25) },
+						}, kx.Text("+ Alpha")),
+						term.Button(term.ButtonProps{
+							ID:      "opacity-backdrop-close",
+							Style:   demoutil.BtnPrimaryStyle,
+							OnPress: func() { setBackdropOpen(false) },
+						}, kx.Text("Close [o]")),
+					),
+				),
+			)
+		}),
 	)
 })
 
 // --- 2. Overlays Tab ---
 
 var (
-	centeredOverlayBoxStyle = st.S().
-				Width(st.Cells(44)).
+	centeredDialogStyle = st.S().
+				Background(st.RGBA(10, 14, 24, 170))
+
+	centeredDialogCardStyle = st.S().
+				Width(st.Cells(48)).
 				Padding(1, 2).
 				Border(st.DoubleBorder().Color(demoutil.Rose)).
-				Background(st.RGB(72, 32, 42)).
+				Background(st.RGB(58, 28, 38)).
 				Foreground(demoutil.White)
 
 	anchorStyle = st.S().
@@ -220,36 +300,19 @@ func placementLabel(p geom.Placement) string {
 }
 
 var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
-	panelRef := kx.UseRef[dom.Element](nil)
 	anchorRef := kx.UseRef[dom.Element](nil)
 
 	centeredOpen, setCenteredOpen := kx.UseState(false)
 	anchoredOpen, setAnchoredOpen := kx.UseState(true)
 	placement, setPlacement := kx.UseState(geom.PlacementBottom)
 	flip, setFlip := kx.UseState(true)
+	edgeAnchor, setEdgeAnchor := kx.UseState(false)
 	mounted, setMounted := kx.UseState(false)
 
 	kx.UseLayoutEffect(func() {
 		if !mounted() {
 			setMounted(true)
 		}
-	})
-
-	centeredOverlay := kx.UseMemo(func() *el.BoxElement {
-		var closeBtn *el.ButtonElement
-		box := el.Box(overlayWrapperStyle,
-			el.Box(centeredOverlayBoxStyle,
-				el.Box(st.S().Margin(0, 0, 1, 0).Bold(true).TextAlign(st.TextAlignCenter), "I am an Overlay!"),
-				"I am rendered in the Top Layer,\nabove the normal document flow.",
-				el.Box(st.S().Margin(1, 0, 0, 0),
-					el.Span(st.S().Bold(true), "[o]"),
-					" close overlay  ",
-					el.Button(demoutil.BtnStyle, "Close Overlay").Ref(&closeBtn),
-				),
-			),
-		)
-		closeBtn.OnPress(func() { setCenteredOpen(false) })
-		return box
 	})
 
 	term.UseKeyboard(func(e event.KeyEvent) {
@@ -268,26 +331,10 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 			setPlacement(geom.PlacementRight)
 		case e.MatchString("f"):
 			setFlip(!flip())
+		case e.MatchString("e"):
+			setEdgeAnchor(!edgeAnchor())
 		}
-	}, centeredOpen(), anchoredOpen(), flip())
-
-	kx.UseEffectCleanup(func() func() {
-		if panelRef.Current == nil {
-			return nil
-		}
-		doc := panelRef.Current.OwnerDocument()
-		if doc == nil {
-			return nil
-		}
-		if centeredOpen() {
-			doc.ShowOverlay(centeredOverlay, 120)
-			return func() {
-				doc.HideOverlay(centeredOverlay)
-			}
-		}
-		doc.HideOverlay(centeredOverlay)
-		return nil
-	}, centeredOpen())
+	}, centeredOpen(), anchoredOpen(), flip(), edgeAnchor())
 
 	var anchoredNode kx.Node = kx.Empty()
 	if anchoredOpen() && mounted() && anchorRef.Current != nil {
@@ -300,55 +347,65 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 		},
 			term.Box.Style(anchoredOverlayStyle,
 				term.Box.Style(st.S().Bold(true), kx.Text("I am an Overlay")),
-				term.Box(term.BoxProps{}, kx.Text("Try moving me!")),
+				term.Box(term.BoxProps{}, kx.Text("Smart flip on edge!")),
 			),
 		)
 	}
 
 	placementBtn := func(id, label string, p geom.Placement) kx.Node {
-		s := demoutil.BtnStyle
-		if placement() == p {
-			s = demoutil.BtnActiveStyle
-		}
-		return term.Button(term.ButtonProps{
-			Key:     id,
-			ID:      id,
-			Style:   s,
-			OnPress: func() { setPlacement(p) },
-		}, kx.Text(label))
+		return chip(id, label, placement() == p, func() { setPlacement(p) })
 	}
 
-	return term.Box(term.BoxProps{ID: "tab-panel-overlays", Ref: panelRef, Style: demoutil.PanelStyle},
-		demoutil.SectionCard("styling-overlays-card", "Top-Layer & Anchored Overlays", "ShowOverlay · term.Overlay",
+	stageStyle := demoutil.StageStyle.
+		Height(st.Cells(15)).
+		JustifyContent(st.JustifyCenter).
+		AlignItems(st.AlignCenter)
+	anchorMode := "Center"
+	if edgeAnchor() {
+		stageStyle = demoutil.StageStyle.
+			Height(st.Cells(15)).
+			JustifyContent(st.JustifyEnd).
+			AlignItems(st.AlignEnd)
+		anchorMode = "Right Edge"
+	}
+
+	return term.Box(term.BoxProps{ID: "tab-panel-overlays", Style: demoutil.PanelStyle},
+		demoutil.SectionCard("styling-overlays-card", "Top-Layer Dialog & Anchored Overlays", "term.Dialog · term.Overlay",
 			term.Box(term.BoxProps{ID: "overlay-status", Style: st.S().Foreground(demoutil.Amber).Bold(true)},
-				kx.Textf("Placement: %s | Flip: %v", placementLabel(placement()), flip())),
+				kx.Textf("Anchor: %s | Placement: %s | Flip: %v", anchorMode, placementLabel(placement()), flip())),
 			term.Box.Style(demoutil.HintStyle,
-				kx.Text("Click controls or press [o] centered overlay, [t/b/l/r] placement, [f] flip, [a] anchored")),
+				kx.Text("Keys: [o] dialog · [t/b/l/r] placement · [e] edge anchor (tests Flip on Right) · [f] flip · [a] anchored")),
 			term.Box.Style(demoutil.ToolbarStyle,
-				term.Button(term.ButtonProps{
-					ID:      "overlay-centered-btn",
-					Style:   demoutil.BtnStyle.When(centeredOpen(), demoutil.BtnActiveStyle),
-					OnPress: func() { setCenteredOpen(!centeredOpen()) },
-				}, kx.Text("Toggle Centered Overlay")),
+				chip("overlay-centered-btn", "Centered Dialog", centeredOpen(), func() { setCenteredOpen(!centeredOpen()) }),
 				placementBtn("overlay-top", "Top", geom.PlacementTop),
 				placementBtn("overlay-bottom", "Bottom", geom.PlacementBottom),
 				placementBtn("overlay-left", "Left", geom.PlacementLeft),
 				placementBtn("overlay-right", "Right", geom.PlacementRight),
-				term.Button(term.ButtonProps{
-					ID:      "overlay-flip",
-					Style:   demoutil.BtnStyle.When(flip(), demoutil.BtnActiveStyle),
-					OnPress: func() { setFlip(!flip()) },
-				}, kx.Text("Flip")),
-				term.Button(term.ButtonProps{
-					ID:      "overlay-anchored-toggle",
-					Style:   demoutil.BtnStyle.When(anchoredOpen(), demoutil.BtnActiveStyle),
-					OnPress: func() { setAnchoredOpen(!anchoredOpen()) },
-				}, kx.Text("Toggle Anchored")),
+				chip("overlay-edge", "Right Edge", edgeAnchor(), func() { setEdgeAnchor(!edgeAnchor()) }),
+				chip("overlay-flip", "Flip", flip(), func() { setFlip(!flip()) }),
+				chip("overlay-anchored-toggle", "Anchored", anchoredOpen(), func() { setAnchoredOpen(!anchoredOpen()) }),
 			),
-			term.Box.Style(demoutil.StageStyle.Height(st.Cells(16)).JustifyContent(st.JustifyCenter).AlignItems(st.AlignCenter),
+			term.Box.Style(stageStyle,
 				term.Box(term.BoxProps{ID: "overlay-anchor", Ref: anchorRef, Style: anchorStyle}, kx.Text("ANCHOR")),
 			),
 		),
+		kx.If(centeredOpen(), func() kx.Node {
+			return term.Dialog(term.DialogProps{ID: "overlay-centered-dialog", Style: centeredDialogStyle, ZIndex: 120},
+				term.Box.Style(centeredDialogCardStyle,
+					term.Box.Style(st.S().Margin(0, 0, 1, 0).Bold(true).TextAlign(st.TextAlignCenter),
+						kx.Text("I am a Top-Layer Dialog!")),
+					term.Span(term.SpanProps{}, kx.Text("Rendered in the top layer with a translucent RGBA backdrop and focus trap.")),
+					term.Box.Style(st.S().Margin(1, 0, 0, 0).Display(st.DisplayFlex).FlexDirection(st.FlexRow).AlignItems(st.AlignCenter).Gap(0, 2),
+						term.Span.Style(st.S().Bold(true), kx.Text("[o] close")),
+						term.Button(term.ButtonProps{
+							ID:      "overlay-dialog-close",
+							Style:   demoutil.BtnPrimaryStyle,
+							OnPress: func() { setCenteredOpen(false) },
+						}, kx.Text("Close Overlay")),
+					),
+				),
+			)
+		}),
 		anchoredNode,
 	)
 })
@@ -358,19 +415,41 @@ var OverlaysTab = kx.FC("OverlaysTab", func(kx.NoProps) kx.Node {
 var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 	scrollRef := kx.UseRef[dom.Element](nil)
 	scrollY, setScrollY := kx.UseState(0)
+	collapseOn, setCollapseOn := kx.UseState(true)
+	mixedBorders, setMixedBorders := kx.UseState(true)
+	scrollTheme, setScrollTheme := kx.UseState("neon")
 
-	borderChip := func(id, label string, b st.Border) kx.Node {
+	borderChip := func(id, label string, s st.Style) kx.Node {
 		return term.Box(term.BoxProps{
 			ID: id,
 			Style: st.S().
-				Padding(0, 2).
-				Border(b).
+				MinWidth(st.Cells(10)).
+				TextAlign(st.TextAlignCenter).
+				Padding(0, 1).
 				Background(demoutil.ControlBg).
-				Foreground(demoutil.White),
+				Foreground(demoutil.White).
+				Merge(s),
 		}, kx.Text(label))
 	}
 
-	cellStyle := st.S().Padding(0, 1).Border(st.SingleBorder().Color(demoutil.Cyan))
+	customGlyphs := st.BorderGlyphs{
+		H: "~", V: "!", TL: "+", TR: "+", BL: "+", BR: "+",
+	}
+	perEdgeStyle := st.S().
+		Border(st.EmptyBorder()).
+		BorderTop(true, st.BorderSingle, demoutil.Muted).
+		BorderBottom(true, st.BorderDouble, demoutil.Cyan).
+		BorderLeft(true, st.BorderThick, demoutil.Amber)
+
+	collapseMode := st.BorderSeparate
+	if collapseOn() {
+		collapseMode = st.BorderCollapse
+	}
+	baseCell := st.S().Padding(0, 1).Border(st.SingleBorder().Color(demoutil.Cyan))
+	winnerCell := baseCell
+	if mixedBorders() {
+		winnerCell = st.S().Padding(0, 1).Border(st.DoubleBorder().Color(demoutil.Amber))
+	}
 
 	var rows []kx.Node
 	for i := 1; i <= 14; i++ {
@@ -381,7 +460,7 @@ var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 				Foreground(demoutil.White).
 				Background(st.RGB(28, 32, 46)).
 				When(i%2 == 0, st.S().Background(st.RGB(34, 40, 56))),
-		}, kx.Textf("Log entry #%02d — overflow:auto clips cleanly to the scroll viewport", i)))
+		}, kx.Textf("Log entry #%02d — overflow:auto clips cleanly to the styled scroll viewport", i)))
 	}
 
 	scrollBy := func(dy float32) {
@@ -400,31 +479,60 @@ var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 		}
 	}
 
+	scrollStyle := st.S().
+		Width(st.Percent(100)).
+		Height(st.Cells(5)).
+		Border(st.RoundedBorder(), demoutil.Line).
+		OverflowY(st.OverflowAuto).
+		ScrollbarY(true)
+	switch scrollTheme() {
+	case "neon":
+		scrollStyle = scrollStyle.
+			ScrollbarColor(demoutil.Cyan, st.RGB(34, 44, 62)).
+			ScrollbarThumbHover(demoutil.Amber).
+			ScrollbarThumbActive(demoutil.White)
+	case "glyphs":
+		scrollStyle = scrollStyle.
+			ScrollbarThumb('▓', demoutil.Mint).
+			ScrollbarTrack('░', demoutil.Line).
+			ScrollbarThumbHover(demoutil.Amber).
+			ScrollbarThumbActive(demoutil.White)
+	}
+
 	return term.Box(term.BoxProps{ID: "tab-panel-borders", Style: demoutil.PanelStyle.Gap(1, 0)},
-		demoutil.SectionCard("styling-borders-card", "Border Styles & Junction Merging", "BorderStyle · resolveBorders",
+		demoutil.SectionCard("styling-borders-card", "Border Styles, Custom Glyphs & Precedence", "BorderStyle · BorderCollapse",
 			term.Box.Style(demoutil.RowStyle,
-				borderChip("border-single", "Single", st.SingleBorder().Color(demoutil.Accent)),
-				borderChip("border-rounded", "Rounded", st.RoundedBorder().Color(demoutil.Cyan)),
-				borderChip("border-double", "Double", st.DoubleBorder().Color(demoutil.Amber)),
-				borderChip("border-thick", "Thick", st.SingleBorder().Style(st.BorderThick).Color(demoutil.Mint)),
-				borderChip("border-ascii", "ASCII", st.SingleBorder().Style(st.BorderASCII).Color(demoutil.Muted)),
+				borderChip("border-single", "Single", st.S().Border(st.SingleBorder().Color(demoutil.Accent))),
+				borderChip("border-rounded", "Rounded", st.S().Border(st.RoundedBorder().Color(demoutil.Cyan))),
+				borderChip("border-double", "Double", st.S().Border(st.DoubleBorder().Color(demoutil.Amber))),
+				borderChip("border-thick", "Thick", st.S().Border(st.SingleBorder().Style(st.BorderThick).Color(demoutil.Mint))),
+				borderChip("border-ascii", "ASCII", st.S().Border(st.SingleBorder().Style(st.BorderASCII).Color(demoutil.Muted))),
+				borderChip("border-custom", "Custom", st.S().Border(true, customGlyphs, demoutil.Rose)),
+				borderChip("border-per-edge", "Per-Edge", perEdgeStyle),
 			),
-			term.Box.Style(demoutil.ColumnStyle,
-				term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Text("Collapsed border junctions merge shared corners & tees:")),
-				term.Table(term.TableProps{ID: "borders-junction-table", Style: st.S().Border(st.SingleBorder().Color(demoutil.Cyan)).BorderCollapse(st.BorderCollapse)},
-					term.TR(term.TRProps{},
-						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Top-Left Cell")),
-						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Top-Right Cell")),
-					),
-					term.TR(term.TRProps{},
-						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Bottom-Left Cell")),
-						term.TD(term.TDProps{Style: cellStyle}, kx.Text("Bottom-Right Cell")),
-					),
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("border-collapse-toggle", "BorderCollapse", collapseOn(), func() { setCollapseOn(!collapseOn()) }),
+				chip("border-mixed-toggle", "Double > Single Precedence", mixedBorders(), func() { setMixedBorders(!mixedBorders()) }),
+			),
+			term.Table(term.TableProps{
+				ID:    "borders-junction-table",
+				Style: st.S().Border(st.SingleBorder().Color(demoutil.Cyan)).BorderCollapse(collapseMode),
+			},
+				term.TR(term.TRProps{},
+					term.TD(term.TDProps{Style: winnerCell}, kx.Text("Top-Left (Double)")),
+					term.TD(term.TDProps{Style: baseCell}, kx.Text("Top-Right Cell")),
+				),
+				term.TR(term.TRProps{},
+					term.TD(term.TDProps{Style: baseCell}, kx.Text("Bottom-Left Cell")),
+					term.TD(term.TDProps{Style: baseCell}, kx.Text("Bottom-Right Cell")),
 				),
 			),
 		),
-		demoutil.SectionCard("styling-scroll-card", "Overflow Clipping & Scroll Container", "OverflowAuto · ScrollBy",
-			term.Box.Style(demoutil.ToolbarStyle,
+		demoutil.SectionCard("styling-scroll-card", "Custom Scrollbar Styling & Overflow Clipping", "ScrollbarColor · Thumb/Track",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("scroll-theme-default", "Default", scrollTheme() == "default", func() { setScrollTheme("default") }),
+				chip("scroll-theme-neon", "Neon", scrollTheme() == "neon", func() { setScrollTheme("neon") }),
+				chip("scroll-theme-glyphs", "▓/░ Glyphs", scrollTheme() == "glyphs", func() { setScrollTheme("glyphs") }),
 				term.Button(term.ButtonProps{
 					ID:      "scroll-down-btn",
 					Style:   demoutil.BtnPrimaryStyle,
@@ -446,7 +554,7 @@ var BordersScrollTab = kx.FC("BordersScrollTab", func(kx.NoProps) kx.Node {
 			term.Box(term.BoxProps{
 				ID:    "scroll-viewport",
 				Ref:   scrollRef,
-				Style: st.S().Width(st.Percent(100)).Height(st.Cells(6)).Border(st.RoundedBorder(), demoutil.Line).OverflowY(st.OverflowAuto).ScrollbarY(true),
+				Style: scrollStyle,
 				OnScroll: func(*event.ScrollEvent) {
 					if scrollRef.Current != nil {
 						_, y := scrollRef.Current.Scroll()
@@ -473,7 +581,17 @@ var PseudoStatesTab = kx.FC("PseudoStatesTab", func(kx.NoProps) kx.Node {
 		Foreground(demoutil.White).
 		Hover(st.S().Background(st.RGB(56, 82, 130)).Border(st.RoundedBorder(), demoutil.Cyan)).
 		Focus(st.S().Border(st.DoubleBorder(), demoutil.Amber).Bold(true)).
+		Pseudo(st.PseudoHover|st.PseudoFocus, st.S().Background(st.RGB(72, 60, 128)).Border(st.DoubleBorder(), demoutil.Cyan)).
 		Active(st.S().Background(demoutil.Mint).Foreground(demoutil.InkDark).Bold(true))
+
+	focusVisibleBtnStyle := st.S().
+		Padding(0, 2).
+		Border(st.RoundedBorder(), demoutil.Line).
+		Background(demoutil.ControlBg).
+		Foreground(demoutil.White).
+		Hover(st.S().Background(demoutil.ControlHover)).
+		FocusVisible(st.S().Border(st.DoubleBorder(), demoutil.Mint).Foreground(demoutil.Mint).Bold(true)).
+		Active(st.S().Background(demoutil.Accent).Foreground(demoutil.InkDark).Bold(true))
 
 	focusWithinCard := demoutil.CardStyle.
 		FocusWithin(st.S().Border(st.DoubleBorder(), demoutil.Cyan).Background(st.RGB(28, 36, 54)))
@@ -491,13 +609,20 @@ var PseudoStatesTab = kx.FC("PseudoStatesTab", func(kx.NoProps) kx.Node {
 		Checked(st.S().Foreground(demoutil.Mint).Bold(true))
 
 	return term.Box(term.BoxProps{ID: "tab-panel-pseudo", Style: demoutil.PanelStyle.Gap(1, 0)},
-		demoutil.SectionCard("styling-pseudo-interactive", ":hover, :focus & :active", "PseudoState",
+		demoutil.SectionCard("styling-pseudo-interactive", ":hover, :focus, :focus-visible & :active", "PseudoState · Pseudo()",
+			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
+				kx.Text("Left uses :focus + :hover|:focus compound rule; right uses :focus-visible (Tab vs click).")),
 			term.Box.Style(demoutil.RowStyle,
 				term.Button(term.ButtonProps{
 					ID:      "pseudo-action-btn",
 					Style:   interactiveBtnStyle,
 					OnPress: func() { setPresses(presses() + 1) },
 				}, kx.Text("Hover / Focus / Press Me")),
+				term.Button(term.ButtonProps{
+					ID:      "pseudo-focus-visible-btn",
+					Style:   focusVisibleBtnStyle,
+					OnPress: func() { setPresses(presses() + 1) },
+				}, kx.Text(":focus-visible Only (Tab)")),
 				term.Span(term.SpanProps{ID: "pseudo-press-count", Style: st.S().Foreground(demoutil.Amber)},
 					kx.Textf("Presses: %d", presses())),
 			),
@@ -564,6 +689,381 @@ var PseudoStatesTab = kx.FC("PseudoStatesTab", func(kx.NoProps) kx.Node {
 	)
 })
 
+// --- 5. Themes & Cascade Tab ---
+
+type demoTheme struct {
+	Name   string
+	Card   st.Style
+	Badge  st.Style
+	Button st.Style
+}
+
+func makeDemoTheme(name string, surface, border, text, accent, accentBg color.Color) demoTheme {
+	return demoTheme{
+		Name: name,
+		Card: st.S().
+			Display(st.DisplayFlex).
+			FlexDirection(st.FlexColumn).
+			Gap(0, 0).
+			Padding(0, 2).
+			Border(st.RoundedBorder(), border).
+			Background(surface).
+			Foreground(text),
+		Badge: st.S().
+			Padding(0, 1).
+			Background(accentBg).
+			Foreground(accent).
+			Bold(true),
+		Button: st.S().
+			Border(st.EmptyBorder()).
+			Padding(0, 1).
+			Background(accent).
+			Foreground(demoutil.InkDark).
+			Bold(true).
+			Hover(st.S().Background(text).Foreground(demoutil.InkDark)),
+	}
+}
+
+var (
+	themeMidnight = makeDemoTheme("Midnight", st.RGB(24, 32, 52), st.RGB(74, 98, 148), demoutil.White, demoutil.Cyan, st.RGB(22, 58, 90))
+	themeOcean    = makeDemoTheme("Ocean", st.RGB(18, 52, 64), st.RGB(60, 150, 175), demoutil.White, demoutil.Mint, st.RGB(24, 78, 86))
+	themeSunset   = makeDemoTheme("Sunset", st.RGB(58, 28, 42), st.RGB(190, 96, 120), demoutil.White, demoutil.Amber, st.RGB(98, 46, 54))
+
+	demoThemeCtx = kx.CreateContext(themeMidnight)
+)
+
+var ThemedPreviewCard = kx.FC("ThemedPreviewCard", func(_ kx.NoProps) kx.Node {
+	theme := kx.UseContext(demoThemeCtx)
+	pings, setPings := kx.UseState(0)
+
+	return term.Box(term.BoxProps{ID: "theme-preview-card", Style: theme.Card},
+		term.Box.Style(demoutil.RowStyle,
+			term.Span(term.SpanProps{ID: "theme-active-badge", Style: theme.Badge}, kx.Textf("Theme: %s", theme.Name)),
+			term.Span.Style(st.S(), kx.Text("Descendants read styles via kitex.UseContext without prop drilling.")),
+		),
+		term.Box.Style(demoutil.RowStyle,
+			term.Button(term.ButtonProps{
+				ID:      "theme-ping-btn",
+				Style:   theme.Button,
+				OnPress: func() { setPings(pings() + 1) },
+			}, kx.Text("Themed Action")),
+			term.Span.Style(st.S(), kx.Textf("Pings: %d", pings())),
+		),
+	)
+})
+
+func colorSchemeLabel(s st.ColorScheme) string {
+	switch s {
+	case st.ColorSchemeDark:
+		return "Dark"
+	case st.ColorSchemeLight:
+		return "Light"
+	default:
+		return "Unknown"
+	}
+}
+
+func setHostColorScheme(doc dom.Document, scheme st.ColorScheme) {
+	if doc == nil {
+		return
+	}
+	t := term.TerminalFrom(doc)
+	if t == nil {
+		return
+	}
+	type schemeSetter interface {
+		SetColorScheme(st.ColorScheme)
+	}
+	if s, ok := t.Window().(schemeSetter); ok {
+		s.SetColorScheme(scheme)
+	}
+}
+
+var ThemesCascadeTab = kx.FC("ThemesCascadeTab", func(_ kx.NoProps) kx.Node {
+	themeID, setThemeID := kx.UseState("midnight")
+	alertMode, setAlertMode := kx.UseState(false)
+	scheme := term.UseColorScheme()
+	getDoc := term.UseDocument()
+
+	selectedTheme := themeMidnight
+	switch themeID() {
+	case "ocean":
+		selectedTheme = themeOcean
+	case "sunset":
+		selectedTheme = themeSunset
+	}
+
+	mediaCardStyle := st.S().
+		Padding(0, 2).
+		Border(st.RoundedBorder(), demoutil.Line).
+		Background(st.RGB(20, 24, 36)).
+		Foreground(demoutil.White).
+		Media(st.Query().ColorScheme(st.ColorSchemeDark),
+			st.S().Background(st.RGB(17, 26, 46)).Border(st.RoundedBorder(), demoutil.Cyan).Foreground(st.Hex("#e2e8f0"))).
+		Media(st.Query().ColorScheme(st.ColorSchemeLight),
+			st.S().Background(st.Hex("#f1f5f9")).Border(st.RoundedBorder(), st.RGB(50, 90, 160)).Foreground(st.Hex("#1e293b")))
+
+	statusBadgeStyle := st.S().
+		Padding(0, 1).
+		Background(st.RGB(32, 98, 68)).
+		Foreground(demoutil.White).
+		Bold(true).
+		When(alertMode(), st.S().Background(st.RGB(185, 58, 72)).Foreground(demoutil.White))
+
+	inheritParentStyle := st.S().
+		Padding(0, 1).
+		Border(st.SingleBorder(), demoutil.Line).
+		Background(demoutil.StageBg).
+		Foreground(demoutil.Cyan).
+		Bold(true).
+		Italic(true)
+
+	return term.Box(term.BoxProps{ID: "tab-panel-themes", Style: demoutil.PanelStyle.Padding(0, 2).Gap(1, 0)},
+		demoutil.SectionCard("styling-theme-ctx", "Theme Context Provider", "kitex.CreateContext",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("theme-midnight", "Midnight", themeID() == "midnight", func() { setThemeID("midnight") }),
+				chip("theme-ocean", "Ocean", themeID() == "ocean", func() { setThemeID("ocean") }),
+				chip("theme-sunset", "Sunset", themeID() == "sunset", func() { setThemeID("sunset") }),
+			),
+			demoThemeCtx.Provider(selectedTheme, ThemedPreviewCard()),
+		),
+		demoutil.SectionCard("styling-color-scheme", "Host ColorScheme Media Rules", "MediaQuery.ColorScheme",
+			term.Box.Style(demoutil.ToolbarStyle.Margin(0, 0, 0, 0),
+				chip("scheme-dark", "Simulate Dark", scheme == st.ColorSchemeDark, func() {
+					setHostColorScheme(getDoc(), st.ColorSchemeDark)
+				}),
+				chip("scheme-light", "Simulate Light", scheme == st.ColorSchemeLight, func() {
+					setHostColorScheme(getDoc(), st.ColorSchemeLight)
+				}),
+				term.Span(term.SpanProps{ID: "scheme-readout", Style: st.S().Foreground(demoutil.Amber).Padding(0, 1)},
+					kx.Textf("Host Scheme: %s", colorSchemeLabel(scheme))),
+			),
+			term.Box(term.BoxProps{ID: "scheme-preview-box", Style: mediaCardStyle},
+				kx.Textf("Media(ColorScheme) adaptive panel — active scheme: %s", colorSchemeLabel(scheme)),
+			),
+		),
+		demoutil.SectionCard("styling-cascade-card", "Cascade, Inheritance & Conditional Merge", "Inherit · When · Optional",
+			term.Box.Style(demoutil.RowStyle,
+				chip("cascade-alert-toggle", "Alert Mode (.When)", alertMode(), func() { setAlertMode(!alertMode()) }),
+				term.Span(term.SpanProps{ID: "cascade-status-badge", Style: statusBadgeStyle},
+					kx.Text(func() string {
+						if alertMode() {
+							return "BUILD FAILED (When=true)"
+						}
+						return "BUILD PASSING (When=false)"
+					}())),
+			),
+			term.Box.Style(inheritParentStyle,
+				term.Span.Style(st.S(), kx.Text("Parent sets Cyan + Bold + Italic -> ")),
+				term.Span.Style(st.S().Foreground(demoutil.Mint), kx.Text("Child overrides Mint (inherits Bold+Italic) -> ")),
+				term.Span.Style(st.S().Foreground(demoutil.White).Bold(false).Italic(false), kx.Text("Child resets Bold(false)+Italic(false)")),
+			),
+		),
+	)
+})
+
+// --- 6. BackdropFilter & MixBlendMode Tab ---
+
+type termFilterPreset struct {
+	id     string
+	label  string
+	filter st.BackdropFilter
+}
+
+var termFilterPresets = []termFilterPreset{
+	{"bf-none", "None", st.BF()},
+	{"bf-dim", "Dim 0.5", st.BackdropBrightness(0.5)},
+	{"bf-gray", "Gray", st.BackdropGrayscale(1)},
+	{"bf-sepia", "Sepia", st.BackdropSepia(1)},
+	{"bf-invert", "Invert", st.BackdropInvert(1)},
+	{"bf-contrast", "Contrast", st.BackdropContrast(1.6)},
+	{"bf-saturate", "Saturate", st.BackdropSaturate(2.0)},
+	{"bf-hue", "Hue 140°", st.BackdropHueRotate(140)},
+	{"bf-chain", "Dim+Gray", st.BF().Brightness(0.6).Grayscale(0.8)},
+}
+
+type termBlendPreset struct {
+	id    string
+	label string
+	mode  st.MixBlendMode
+}
+
+var termBlendPresets = []termBlendPreset{
+	{"bm-normal", "normal", st.BlendNormal},
+	{"bm-multiply", "multiply", st.BlendMultiply},
+	{"bm-screen", "screen", st.BlendScreen},
+	{"bm-overlay", "overlay", st.BlendOverlay},
+	{"bm-darken", "darken", st.BlendDarken},
+	{"bm-lighten", "lighten", st.BlendLighten},
+	{"bm-dodge", "dodge", st.BlendColorDodge},
+	{"bm-burn", "burn", st.BlendColorBurn},
+	{"bm-hard", "hard-light", st.BlendHardLight},
+	{"bm-soft", "soft-light", st.BlendSoftLight},
+	{"bm-diff", "difference", st.BlendDifference},
+	{"bm-excl", "exclusion", st.BlendExclusion},
+}
+
+var FiltersBlendTab = kx.FC("FiltersBlendTab", func(_ kx.NoProps) kx.Node {
+	filterIdx, setFilterIdx := kx.UseState(2) // Grayscale default
+	blendIdx, setBlendIdx := kx.UseState(3)   // Overlay default
+	backdropOpen, setBackdropOpen := kx.UseState(false)
+
+	cycleFilter := func(delta int) {
+		n := len(termFilterPresets)
+		setFilterIdx((filterIdx() + delta + n) % n)
+	}
+
+	term.UseKeyboard(func(e event.KeyEvent) {
+		switch {
+		case e.MatchString("f"):
+			setBackdropOpen(!backdropOpen())
+		case e.MatchString("esc") && backdropOpen():
+			setBackdropOpen(false)
+		}
+	}, backdropOpen())
+
+	activeFilter := termFilterPresets[filterIdx()]
+	activeBlend := termBlendPresets[blendIdx()]
+
+	filterBtns := make([]kx.Node, 0, len(termFilterPresets)+1)
+	for i, p := range termFilterPresets {
+		idx := i
+		filterBtns = append(filterBtns, chip(p.id, p.label, filterIdx() == idx, func() { setFilterIdx(idx) }))
+	}
+	filterBtns = append(filterBtns, chip("bf-backdrop-open", "Overlay [f]", backdropOpen(), func() { setBackdropOpen(!backdropOpen()) }))
+
+	blendBtns := make([]kx.Node, len(termBlendPresets))
+	for i, p := range termBlendPresets {
+		idx := i
+		blendBtns[i] = chip(p.id, p.label, blendIdx() == idx, func() { setBlendIdx(idx) })
+	}
+
+	filterStyle := st.S().
+		Flex(1).
+		Padding(0, 1).
+		Border(st.RoundedBorder().Color(demoutil.Cyan)).
+		Background(st.RGBA(20, 28, 36, 60)).
+		Foreground(demoutil.White)
+	if !activeFilter.filter.IsZero() {
+		filterStyle = filterStyle.BackdropFilter(activeFilter.filter)
+	}
+
+	filterBands := make([]kx.Node, 0, len(colorBands))
+	for _, band := range colorBands {
+		filterBands = append(filterBands, term.Box.Style(
+			st.S().
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexRow).
+				AlignItems(st.AlignCenter).
+				Width(st.Percent(100)).
+				Padding(0, 1).
+				Gap(0, 2).
+				Background(band.bg).
+				Foreground(band.fg),
+			term.Span.Style(st.S().Width(st.Cells(11)).Bold(true), kx.Text(band.label)),
+			term.Box(term.BoxProps{ID: "bf-preview-" + band.id, Style: filterStyle},
+				kx.Textf("Backdrop: %s", activeFilter.label)),
+		))
+	}
+
+	blendBands := make([]kx.Node, 0, len(colorBands))
+	for _, band := range colorBands {
+		blendBands = append(blendBands, term.Box.Style(
+			st.S().
+				Display(st.DisplayFlex).
+				FlexDirection(st.FlexRow).
+				AlignItems(st.AlignCenter).
+				Width(st.Percent(100)).
+				Padding(0, 1).
+				Gap(0, 2).
+				Background(band.bg).
+				Foreground(band.fg),
+			term.Span.Style(st.S().Width(st.Cells(11)).Bold(true), kx.Text(band.label)),
+			term.Box.Style(
+				st.S().
+					Flex(1).
+					Padding(0, 1).
+					Background(st.RGB(70, 190, 235)).
+					Foreground(demoutil.White).
+					MixBlendMode(activeBlend.mode).
+					Bold(true),
+				kx.Textf("Cyan (%s)", activeBlend.mode.String()),
+			),
+			term.Box.Style(
+				st.S().
+					Flex(1).
+					Padding(0, 1).
+					Background(st.RGB(235, 95, 145)).
+					Foreground(demoutil.White).
+					MixBlendMode(activeBlend.mode).
+					Bold(true),
+				kx.Textf("Rose (%s)", activeBlend.mode.String()),
+			),
+		))
+	}
+
+	return term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)).Gap(1, 0),
+		demoutil.SectionCard("styling-backdrop-filter-card", "Cell-Level BackdropFilter (7 Color-Space Ops)", activeFilter.label,
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).FlexWrap(st.FlexWrapOn).Gap(0, 1),
+				filterBtns...,
+			),
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)),
+				filterBands...,
+			),
+		),
+		demoutil.SectionCard("styling-blend-mode-card", "CSS MixBlendMode (12 Separable Modes)", activeBlend.mode.String(),
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).FlexWrap(st.FlexWrapOn).Gap(0, 1),
+				blendBtns...,
+			),
+			term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexColumn).Width(st.Percent(100)),
+				blendBands...,
+			),
+		),
+		kx.If(backdropOpen(), func() kx.Node {
+			dialogStyle := st.S().Background(st.RGBA(12, 18, 26, 70))
+			if !activeFilter.filter.IsZero() {
+				dialogStyle = dialogStyle.BackdropFilter(activeFilter.filter)
+			}
+			return term.Dialog(term.DialogProps{
+				ID:     "bf-backdrop-dialog",
+				Style:  dialogStyle,
+				ZIndex: 120,
+			},
+				term.Box.Style(st.S().
+					Width(st.Cells(56)).
+					Padding(1, 2).
+					Border(st.DoubleBorder().Color(demoutil.Cyan)).
+					Background(demoutil.HeaderBg).
+					Foreground(demoutil.White),
+					term.Box.Style(st.S().Margin(0, 0, 1, 0).Bold(true).TextAlign(st.TextAlignCenter),
+						kx.Text("Filtered Backdrop Overlay")),
+					term.Box.Style(st.S().Foreground(demoutil.Cyan),
+						kx.Textf("Active Filter: %s (%s)", activeFilter.label, activeFilter.filter.String())),
+					term.Box.Style(st.S().Margin(0, 0, 1, 0),
+						kx.Text("Transforms underlying bands, borders, and glyphs live.")),
+					term.Box.Style(demoutil.RowStyle,
+						term.Button(term.ButtonProps{
+							ID:      "bf-backdrop-prev",
+							Style:   demoutil.BtnStyle,
+							OnPress: func() { cycleFilter(-1) },
+						}, kx.Text("Prev Filter")),
+						term.Button(term.ButtonProps{
+							ID:      "bf-backdrop-next",
+							Style:   demoutil.BtnStyle,
+							OnPress: func() { cycleFilter(1) },
+						}, kx.Text("Next Filter")),
+						term.Button(term.ButtonProps{
+							ID:      "bf-backdrop-close",
+							Style:   demoutil.BtnPrimaryStyle,
+							OnPress: func() { setBackdropOpen(false) },
+						}, kx.Text("Close [f]")),
+					),
+				),
+			)
+		}),
+	)
+})
+
 // App is the portable Kitex root component for the terminal styling & layers showcase.
 var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 	activeTab, setActiveTab := kx.UseState(0)
@@ -579,12 +1079,16 @@ var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 		content = BordersScrollTab()
 	case 3:
 		content = PseudoStatesTab()
+	case 4:
+		content = ThemesCascadeTab()
+	case 5:
+		content = FiltersBlendTab()
 	}
 
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix:  "styling",
 		Title:     "Kite Term Styling",
-		Subtitle:  "Styling & Layers · RGBA Opacity · Anchored Overlays · Borders & Scroll · Pseudo-States",
+		Subtitle:  "RGBA Blending & Opacity · Overlays · Borders · Pseudo · Themes · Filters",
 		Badge:     "STYLING",
 		Tabs:      tabs,
 		ActiveTab: activeTab(),
@@ -595,7 +1099,7 @@ var App = kx.FC("StylingShowcase", func(_ kx.NoProps) kx.Node {
 // AppWithBar wraps App with the shared DevTools and exit shortcut bar.
 func AppWithBar() kx.Node {
 	return demoutil.KitexWithExitBar(App(),
-		demoutil.H("1–4", "switch tab"),
+		demoutil.H("1–6", "switch tab"),
 		demoutil.H("Tab", "focus"),
 		demoutil.H("Ctrl+Shift+C", "pick"),
 		demoutil.H("Ctrl+C", "quit"),

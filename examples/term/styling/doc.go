@@ -1,5 +1,6 @@
-// Command styling showcases Kite's terminal styling and layering features in a
-// tabbed application: RGBA opacity & alpha blending, top-layer & anchored
-// overlays with smart flipping, border styles & junction merging with
-// scrollable containers, and CSS-like pseudo-states.
+// Command styling showcases Kite's terminal styling and layering features across
+// six interactive tabs: RGBA color blending and subtree opacity, top-layer
+// dialogs and anchored overlays, border styles/junctions and custom scrollbars,
+// CSS-like pseudo-states, theme contexts with ColorScheme media rules, and
+// cell-level BackdropFilter and MixBlendMode compositing.
 package main
