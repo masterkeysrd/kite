@@ -5,7 +5,9 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 const (
@@ -102,5 +104,72 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	env.Flush()
 	if _, sy := scrollEl.Scroll(); sy <= 0 {
 		t.Fatalf("expected thumb drag to scroll vertical container, got scrollY=%g", sy)
+	}
+}
+
+func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
+	env := gfxtest.New(t, windowWidth, windowHeight, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	env.Render(App())
+	env.Flush()
+
+	// Navigate to the Responsive tab at 960x680 (medium breakpoint: >= 760px, < 1040px).
+	clickID(t, env, "nav-responsive")
+	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Responsive @media & viewport")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("960 x 680 px")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Medium (760–1039px)")
+
+	ws := env.GetNodeByID("responsive-workspace")
+	wsStyle, ok := style.ComputedFor(ws)
+	if !ok || wsStyle.FlexDirection != style.FlexRow {
+		t.Fatalf("at 960px expected row workspace, got ok=%v dir=%v", ok, wsStyle.FlexDirection)
+	}
+	sideStyle, _ := style.ComputedFor(env.GetNodeByID("responsive-sidebar"))
+	if sideStyle.Display != style.DisplayFlex {
+		t.Fatalf("at 960px expected sidebar DisplayFlex, got %v", sideStyle.Display)
+	}
+	c1 := boundsOf(t, env, "resp-card-1")
+	c2 := boundsOf(t, env, "resp-card-2")
+	if c2.Origin.X <= c1.Origin.X {
+		t.Fatalf("at 960px (2-col grid) expected card 2 right of card 1: c1=%+v c2=%+v", c1, c2)
+	}
+
+	// Resize to narrow viewport (600x680): column layout, hidden sidebar, 1-column grid.
+	env.Resize(600, 680, 1)
+	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("600 x 680 px")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Compact (< 760px)")
+
+	wsStyle, _ = style.ComputedFor(ws)
+	if wsStyle.FlexDirection != style.FlexColumn {
+		t.Fatalf("at 600px expected column workspace, got %v", wsStyle.FlexDirection)
+	}
+	sideStyle, _ = style.ComputedFor(env.GetNodeByID("responsive-sidebar"))
+	if sideStyle.Display != style.DisplayNone {
+		t.Fatalf("at 600px expected sidebar hidden, got %v", sideStyle.Display)
+	}
+	c1 = boundsOf(t, env, "resp-card-1")
+	c2 = boundsOf(t, env, "resp-card-2")
+	if c2.Origin.Y <= c1.Origin.Y {
+		t.Fatalf("at 600px (1-col grid) expected card 2 below card 1: c1=%+v c2=%+v", c1, c2)
+	}
+
+	// Resize to wide viewport (1120x680): 3-column grid with all 3 cards side by side.
+	env.Resize(1120, 680, 1)
+	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("1120 x 680 px")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Wide (>= 1040px)")
+
+	c1 = boundsOf(t, env, "resp-card-1")
+	c2 = boundsOf(t, env, "resp-card-2")
+	c3 := boundsOf(t, env, "resp-card-3")
+	if !(c1.Origin.X < c2.Origin.X && c2.Origin.X < c3.Origin.X) {
+		t.Fatalf("at 1120px (3-col grid) expected 3 side-by-side cards: c1=%+v c2=%+v c3=%+v", c1, c2, c3)
+	}
+
+	// Switch to dark color scheme: workspace background adapts via @media.
+	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Flush()
+	gfxtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveTextContent("Scheme: dark")
+	wsStyle, _ = style.ComputedFor(ws)
+	if wsStyle.Background != style.Hex("#16262d") {
+		t.Fatalf("dark mode workspace background = %v, want #16262d", wsStyle.Background)
 	}
 }

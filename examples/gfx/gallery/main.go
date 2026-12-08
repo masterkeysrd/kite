@@ -41,13 +41,13 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(20).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(16).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, line, 14)).
@@ -62,7 +62,7 @@ var styles = Styles{
 	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
 	Title:   style.S().FontSize(26).FontWeight(style.FontWeightBold),
 	Count:   style.S().FontSize(13).Color(style.Hex("#486670")),
-	Filter:  style.S().Width(style.Percent(100)).MarginBottom(10),
+	Filter:  style.S().Width(style.Pct(100)).MarginBottom(10),
 
 	Grid: style.S().
 		Height(style.Px(390)).
@@ -72,7 +72,7 @@ var styles = Styles{
 
 	Thumb: style.S().
 		Display(style.DisplayBlock).
-		Width(style.Px(thumbWidth + 12)).
+		Width(style.Px(thumbWidth+12)).
 		Margin(0, 12, 12, 0).
 		Padding(6).
 		TextAlign(style.TextAlignLeft).
@@ -89,8 +89,8 @@ var styles = Styles{
 	Empty:   style.S().Color(style.Hex("#7c9099")).Padding(14, 4),
 
 	Backdrop: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Background(style.RGBA(7, 16, 20, 235)),
 
 	Stage: style.S().
@@ -99,8 +99,8 @@ var styles = Styles{
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyCenter).
 		RowGap(12).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)),
+		Width(style.Pct(100)).
+		Height(style.Pct(100)),
 
 	Heading: style.S().Color(style.Hex("#e8f1f3")).FontSize(14),
 

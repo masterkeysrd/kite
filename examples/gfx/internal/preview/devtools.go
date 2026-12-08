@@ -53,14 +53,14 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 	rootStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
+		Width(style.Pct(100)).
+		Height(style.Pct(100))
 
 	contentStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Flex(1, 1, style.Px(0)).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		OverflowX(style.OverflowHidden).
 		OverflowY(style.OverflowHidden)
 
@@ -69,7 +69,7 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 		AlignItems(style.AlignCenter).
 		JustifyContent(style.JustifyBetween).
 		Flex(0, 0, style.Px(ribbonHeight)).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Height(style.Px(ribbonHeight)).
 		Padding(0, 14).
 		Background(barBg).

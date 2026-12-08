@@ -29,8 +29,8 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(24).
 		Background(style.Hex("#edf3f5")).
 		Color(style.Hex("#203840")),
@@ -47,7 +47,7 @@ var styles = Styles{
 		Margin(16, 0, 4, 0),
 	Field: style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		MarginBottom(8),
 	Row: style.S().Display(style.DisplayFlex).ColumnGap(8),
 	Button: style.S().

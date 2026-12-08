@@ -32,13 +32,13 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, line, 14)).

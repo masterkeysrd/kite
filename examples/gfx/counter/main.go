@@ -37,8 +37,8 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(28).
 		Background(style.Hex("#edf3f5")),
 

@@ -36,12 +36,12 @@ const (
 // palette matches Kite's light and dark theme tokens so future capabilities
 // tabs (Clipboard, Open, Theme/Backdrops) share one visual system.
 type palette struct {
-	Name                               string
-	Page, Surface, Subtle, Well        style.Color
-	Text, Muted, Border, Divider       style.Color
-	Accent, AccentHover, AccentText    style.Color
-	Hover, Shadow, FocusRing           style.Color
-	BadgeActive, BadgeAlert, TagBg     style.Color
+	Name                            string
+	Page, Surface, Subtle, Well     style.Color
+	Text, Muted, Border, Divider    style.Color
+	Accent, AccentHover, AccentText style.Color
+	Hover, Shadow, FocusRing        style.Color
+	BadgeActive, BadgeAlert, TagBg  style.Color
 }
 
 var (
@@ -150,7 +150,7 @@ func themed(p palette) Styles {
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		RowGap(10).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Padding(14).
 		Background(p.Surface).
 		Color(p.Text)
@@ -167,15 +167,15 @@ func themed(p palette) Styles {
 		Page: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
+			Width(style.Pct(100)).
+			Height(style.Pct(100)).
 			Background(p.Page).
 			Color(p.Text),
 		ScrollBody: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			Flex(1, 1, style.Px(0)).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Padding(16, 20).
 			RowGap(12).
 			OverflowY(style.OverflowAuto).
@@ -264,7 +264,7 @@ func themed(p palette) Styles {
 		Spacer: style.S().Flex(1, 1, style.Px(0)),
 		Divider: style.S().
 			Height(style.Px(1)).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Background(p.Divider),
 		Primary: primaryBtn,
 		Quiet:   quietBtn,
@@ -341,7 +341,7 @@ func themed(p palette) Styles {
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			RowGap(10).
-			Width(style.Percent(100)),
+			Width(style.Pct(100)),
 		PanelHeader: style.S().
 			Display(style.DisplayFlex).
 			AlignItems(style.AlignCenter).

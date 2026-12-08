@@ -36,8 +36,8 @@ var (
 	pageStyle = style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
+			Width(style.Pct(100)).
+			Height(style.Pct(100)).
 			Background(canvasBg).
 			Color(ink)
 
@@ -132,14 +132,14 @@ var (
 	hintStyle = style.S().FontSize(12).Color(muted)
 
 	inputStyle = style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			FontSize(15).
 			Background(cardBg).
 			Border(style.BorderRounded(1, style.Hex("#9db7c0"), 8)).
 			Focus(&inputFoc)
 
 	areaStyle = style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Height(style.Px(112)).
 			FontSize(14).
 			LineHeight(22).

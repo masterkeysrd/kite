@@ -35,13 +35,13 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(28).
 		Background(style.Hex("#edf3f5")),
 
 	Card: style.S().
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(20).
 		Background(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
@@ -65,7 +65,7 @@ var styles = Styles{
 
 	Action: style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Background(teal).
 		Color(style.Hex("#ffffff")).
 		Border(style.BorderRounded(1, teal, 7)).
@@ -75,7 +75,7 @@ var styles = Styles{
 
 	Quiet: style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Border(style.BorderRounded(1, style.Hex("#aaaaaa"), 7)).
 		Padding(8, 14).
 		FocusVisible(&focusRing).
@@ -97,7 +97,7 @@ var styles = Styles{
 		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(23, 52, 64, 64)}),
 
 	Accent:       style.S().Width(style.Px(5)).Border(style.BorderRounded(0, style.Transparent, 0)),
-	Body:         style.S().Flex(1, 1, style.Auto()).Padding(10, 12),
+	Body:         style.S().Flex(1, 1, style.Auto).Padding(10, 12),
 	ToastTitle:   style.S().FontWeight(style.FontWeightBold),
 	ToastMessage: style.S().FontSize(13).Color(style.Hex("#486670")),
 

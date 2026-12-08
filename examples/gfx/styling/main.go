@@ -36,8 +36,8 @@ var (
 var (
 	page = style.S().
 		Display(style.DisplayFlex).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Background(bgPage).
 		Color(ink)
 
@@ -45,7 +45,7 @@ var (
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Width(style.Px(204)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(18, 16).
 		Background(style.Hex("#0f2a31")).
 		Color(style.Hex("#b9d0d6"))
@@ -59,7 +59,7 @@ var (
 		RowGap(4)
 	navBtn = style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		TextAlign(style.TextAlignLeft).
 		Padding(9, 12).
 		Border(style.BorderRounded(0, style.Transparent, 8)).
@@ -69,11 +69,11 @@ var (
 	sideHint  = style.S().FontSize(12).Color(style.Hex("#8eb0b8")).MarginTop(20)
 
 	mainPane = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Flex(1, 1, style.Px(0)).
-		MinWidth(style.Px(0)).
-		Height(style.Percent(100))
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Flex(1, 1, style.Px(0)).
+			MinWidth(style.Px(0)).
+			Height(style.Pct(100))
 
 	topBar = style.S().
 		Display(style.DisplayFlex).
@@ -83,20 +83,20 @@ var (
 	heading  = style.S().FontSize(24).FontWeight(style.FontWeightBold)
 	subhead  = style.S().FontSize(13).Color(muted).MarginTop(2)
 	bodyArea = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		RowGap(16).
-		Flex(1, 1, style.Px(0)).
-		Width(style.Percent(100)).
-		MinWidth(style.Px(0)).
-		Padding(0, 24, 20, 24).
-		OverflowY(style.OverflowAuto).
-		OverflowX(style.OverflowHidden)
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(16).
+			Flex(1, 1, style.Px(0)).
+			Width(style.Pct(100)).
+			MinWidth(style.Px(0)).
+			Padding(0, 24, 20, 24).
+			OverflowY(style.OverflowAuto).
+			OverflowX(style.OverflowHidden)
 
 	card = style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		MinWidth(style.Px(0)).
 		RowGap(10).
 		Padding(16).
@@ -104,23 +104,23 @@ var (
 		Border(style.BorderRounded(1, line, 12)).
 		BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 8, Color: style.RGBA(17, 38, 45, 22)})
 	cardHeader = style.S().
-		Display(style.DisplayFlex).
-		FlexWrap(style.FlexWrapOn).
-		JustifyContent(style.JustifyBetween).
-		AlignItems(style.AlignCenter).
-		Gap(8)
+			Display(style.DisplayFlex).
+			FlexWrap(style.FlexWrapOn).
+			JustifyContent(style.JustifyBetween).
+			AlignItems(style.AlignCenter).
+			Gap(8)
 	cardTitle = style.S().FontSize(16).FontWeight(style.FontWeightBold)
 	cardNote  = style.S().FontSize(12).Color(muted)
 	stage     = style.S().
-		Padding(12).
-		Background(paper).
-		Border(style.BorderRounded(1, line, 8))
+			Padding(12).
+			Background(paper).
+			Border(style.BorderRounded(1, line, 8))
 
 	controls = style.S().
-		Display(style.DisplayFlex).
-		FlexWrap(style.FlexWrapOn).
-		AlignItems(style.AlignCenter).
-		Gap(6)
+			Display(style.DisplayFlex).
+			FlexWrap(style.FlexWrapOn).
+			AlignItems(style.AlignCenter).
+			Gap(6)
 	pill = style.S().
 		Padding(5, 10).
 		FontSize(12).
@@ -214,7 +214,7 @@ var OpacityTab = kitex.FC("OpacityTab", func(kitex.NoProps) kitex.Node {
 			Style: style.S().
 				Display(style.DisplayFlex).
 				AlignItems(style.AlignCenter).
-				Width(style.Percent(100)).
+				Width(style.Pct(100)).
 				Padding(8, 12).
 				ColumnGap(10).
 				Background(b.bg).
@@ -345,7 +345,7 @@ var OpacityTab = kitex.FC("OpacityTab", func(kitex.NoProps) kitex.Node {
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-opacity",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	}, children...)
 })
 
@@ -499,7 +499,7 @@ var FiltersBlendTab = kitex.FC("FiltersBlendTab", func(kitex.NoProps) kitex.Node
 					OverflowY(style.OverflowHidden).
 					OverflowX(style.OverflowHidden),
 			},
-				gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).Width(style.Percent(100)).ColumnGap(8)}, stripeNodes...),
+				gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).Width(style.Pct(100)).ColumnGap(8)}, stripeNodes...),
 				gfx.View(gfx.ViewProps{ID: "gfx-bf-card", Style: glassStyle},
 					gfx.View(gfx.ViewProps{ID: "gfx-bf-label", Style: style.S().FontSize(14).FontWeight(style.FontWeightBold)},
 						kitex.Textf("Backdrop: %s", activeBF.label)),
@@ -550,7 +550,7 @@ var FiltersBlendTab = kitex.FC("FiltersBlendTab", func(kitex.NoProps) kitex.Node
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-filters",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	}, children...)
 })
 
@@ -670,7 +670,7 @@ var OverlaysTab = kitex.FC("OverlaysTab", func(kitex.NoProps) kitex.Node {
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-overlays",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	}, children...)
 })
 
@@ -704,7 +704,7 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-surfaces",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	},
 		gfx.View(gfx.ViewProps{Style: card},
 			gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("Elevation Shadows & Corner Radii")),
@@ -849,7 +849,7 @@ var PseudoThemesTab = kitex.FC("PseudoThemesTab", func(kitex.NoProps) kitex.Node
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-pseudo",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	},
 		gfx.View(gfx.ViewProps{Style: card},
 			gfx.View(gfx.ViewProps{Style: cardHeader},
@@ -903,8 +903,8 @@ var PseudoThemesTab = kitex.FC("PseudoThemesTab", func(kitex.NoProps) kitex.Node
 // --- 6. Motion Tab (Transforms & Declarative Animations) ---
 
 var pulseAnim = &style.Animation{
-	From:      style.S().Opacity(0.55).Transform(style.Translate(style.Px(0), style.Px(0))),
-	To:        style.S().Opacity(1.0).Transform(style.Translate(style.Px(36), style.Px(0))),
+	From:      style.S().TranslateX(style.Px(0)).Opacity(0.55),
+	To:        style.S().TranslateX(style.Px(36)).Opacity(1.0),
 	Duration:  1200 * time.Millisecond,
 	Direction: style.AnimationAlternate,
 	Infinite:  true,
@@ -916,7 +916,7 @@ var MotionTab = kitex.FC("MotionTab", func(kitex.NoProps) kitex.Node {
 
 	return gfx.View(gfx.ViewProps{
 		ID:    "panel-motion",
-		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).RowGap(16),
+		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	},
 		gfx.View(gfx.ViewProps{Style: card},
 			gfx.View(gfx.ViewProps{Style: cardHeader},

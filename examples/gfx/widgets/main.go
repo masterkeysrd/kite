@@ -32,15 +32,15 @@ var (
 var (
 	page = style.S().
 		Display(style.DisplayFlex).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Background(style.Hex("#edf3f5"))
 
 	sidebar = style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Width(style.Px(190)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(16).
 		Background(style.Hex("#0f2a31")).
 		Color(style.Hex("#b9d0d6"))
@@ -51,7 +51,7 @@ var (
 			Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(2)
 	navButton = style.S().
 			Display(style.DisplayBlock).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			TextAlign(style.TextAlignLeft).
 			Padding(8, 10).
 			Border(style.BorderRounded(0, style.Transparent, 8)).
@@ -64,7 +64,7 @@ var (
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Flex(1, 1, style.Px(0)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(20, 24)
 
 	header = style.S().
@@ -72,8 +72,8 @@ var (
 		JustifyContent(style.JustifyBetween).
 		AlignItems(style.AlignCenter).
 		MarginBottom(16)
-	title    = style.S().FontSize(26).FontWeight(style.FontWeightBold)
-	subtitle = style.S().Color(muted).MarginTop(2)
+	title       = style.S().FontSize(26).FontWeight(style.FontWeightBold)
+	subtitle    = style.S().Color(muted).MarginTop(2)
 	searchFocus = style.S().
 			Background(white).
 			Border(style.BorderRounded(1, teal, 8))
@@ -121,7 +121,7 @@ var (
 	row    = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).ColumnGap(8)
 	hint   = style.S().FontSize(12).Color(muted)
 	grow   = style.S().Flex(1, 1, style.Px(0))
-	full   = style.S().Width(style.Percent(100))
+	full   = style.S().Width(style.Pct(100))
 	label  = style.S().Display(style.DisplayInlineBlock).Cursor(style.CursorPointer)
 	strong = style.S().FontWeight(style.FontWeightBold).Color(teal)
 

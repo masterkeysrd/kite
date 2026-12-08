@@ -53,8 +53,8 @@ var (
 
 var styles = Styles{
 	Page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(26).
 		Background(style.Hex("#edf3f5")).
 		Color(style.Hex("#172f3a")),
@@ -82,7 +82,7 @@ var styles = Styles{
 		FontWeight(style.FontWeightBold),
 	Field: style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Margin(4, 0, 10, 0),
 	Actions: style.S().
 		Display(style.DisplayFlex).

@@ -30,8 +30,8 @@ var (
 var (
 	page = style.S().
 		Display(style.DisplayFlex).
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Background(bgPage).
 		Color(ink)
 
@@ -39,7 +39,7 @@ var (
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		Width(style.Px(200)).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(18, 16).
 		Background(style.Hex("#0f2a31")).
 		Color(style.Hex("#b9d0d6"))
@@ -53,7 +53,7 @@ var (
 		RowGap(4)
 	navBtn = style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		TextAlign(style.TextAlignLeft).
 		Padding(9, 12).
 		Border(style.BorderRounded(0, style.Transparent, 8)).
@@ -63,11 +63,11 @@ var (
 	sideHint  = style.S().FontSize(12).Color(style.Hex("#8eb0b8")).MarginTop(20)
 
 	mainPane = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Flex(1, 1, style.Px(0)).
-		MinWidth(style.Px(0)).
-		Height(style.Percent(100))
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Flex(1, 1, style.Px(0)).
+			MinWidth(style.Px(0)).
+			Height(style.Pct(100))
 
 	topBar = style.S().
 		Display(style.DisplayFlex).
@@ -77,20 +77,20 @@ var (
 	heading  = style.S().FontSize(24).FontWeight(style.FontWeightBold)
 	subhead  = style.S().FontSize(13).Color(muted).MarginTop(2)
 	bodyArea = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		RowGap(16).
-		Flex(1, 1, style.Px(0)).
-		Width(style.Percent(100)).
-		MinWidth(style.Px(0)).
-		Padding(0, 24, 20, 24).
-		OverflowY(style.OverflowAuto).
-		OverflowX(style.OverflowHidden)
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(16).
+			Flex(1, 1, style.Px(0)).
+			Width(style.Pct(100)).
+			MinWidth(style.Px(0)).
+			Padding(0, 24, 20, 24).
+			OverflowY(style.OverflowAuto).
+			OverflowX(style.OverflowHidden)
 
 	card = style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		MinWidth(style.Px(0)).
 		RowGap(10).
 		Padding(16).
@@ -98,21 +98,21 @@ var (
 		Border(style.BorderRounded(1, line, 12)).
 		BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 8, Color: style.RGBA(17, 38, 45, 22)})
 	cardHeader = style.S().
-		Display(style.DisplayFlex).
-		JustifyContent(style.JustifyBetween).
-		AlignItems(style.AlignCenter)
+			Display(style.DisplayFlex).
+			JustifyContent(style.JustifyBetween).
+			AlignItems(style.AlignCenter)
 	cardTitle = style.S().FontSize(16).FontWeight(style.FontWeightBold)
 	cardNote  = style.S().FontSize(12).Color(muted)
 	stage     = style.S().
-		Padding(12).
-		Background(paper).
-		Border(style.BorderRounded(1, line, 8))
+			Padding(12).
+			Background(paper).
+			Border(style.BorderRounded(1, line, 8))
 
 	controls = style.S().
-		Display(style.DisplayFlex).
-		FlexWrap(style.FlexWrapOn).
-		AlignItems(style.AlignCenter).
-		Gap(8)
+			Display(style.DisplayFlex).
+			FlexWrap(style.FlexWrapOn).
+			AlignItems(style.AlignCenter).
+			Gap(8)
 	pill = style.S().
 		Padding(6, 12).
 		FontSize(12).
@@ -143,6 +143,7 @@ var sections = []section{
 	{"table", "Tables", "Table border collapse", "Toggle BorderSeparate vs BorderCollapse with spanning cells and mixed borders."},
 	{"list", "Lists", "List layout & markers", "Virtual markers (disc, circle, square, decimal, none), hanging wraps, and nesting."},
 	{"scroll", "Scrollbars", "Overflow & scrollbars", "Toggle Classic vs Overlay mode, custom palettes, drag-to-scroll, and paging."},
+	{"responsive", "Responsive", "Responsive @media & viewport", "Declarative style.Media(...) breakpoints, color-scheme adaptation, and live gfx.UseViewport() readout."},
 }
 
 func chip(id, label string, active bool, onPress func()) kitex.Node {
@@ -330,7 +331,7 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 	}
 
 	tblStyle := style.S().
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		BorderCollapse(mode()).
 		Border(outerBorder)
 	thStyle := style.S().
@@ -472,7 +473,7 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 		Style: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			MinWidth(style.Px(0)).
 			RowGap(16).
 			Scrollbar(sbStyle),
@@ -495,7 +496,7 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 			gfx.View(gfx.ViewProps{
 				ID: "scroll-vertical",
 				Style: style.S().
-					Width(style.Percent(100)).
+					Width(style.Pct(100)).
 					MinWidth(style.Px(0)).
 					Height(style.Px(210)).
 					Padding(14).
@@ -512,7 +513,7 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 			gfx.View(gfx.ViewProps{
 				ID: "scroll-both",
 				Style: style.S().
-					Width(style.Percent(100)).
+					Width(style.Pct(100)).
 					MinWidth(style.Px(0)).
 					Height(style.Px(140)).
 					Padding(10).
@@ -551,7 +552,7 @@ var ListTab = kitex.FC("ListTab", func(kitex.NoProps) kitex.Node {
 		Style: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			MinWidth(style.Px(0)).
 			RowGap(16),
 	},
@@ -618,6 +619,157 @@ var ListTab = kitex.FC("ListTab", func(kitex.NoProps) kitex.Node {
 	)
 })
 
+// --- 6. Responsive Tab ---
+
+var (
+	respBadge = style.S().
+			Padding(6, 12).
+			Background(style.Hex("#e7f0f3")).
+			Color(ink).
+			FontSize(12).
+			FontWeight(style.FontWeightBold).
+			Border(style.BorderRounded(1, line, 6)).
+			Media(style.Q().Dark(), style.S().
+				Background(style.Hex("#1e343d")).
+				Color(style.Hex("#e2eef1")).
+				Border(style.BorderRounded(1, style.Hex("#33515d"), 6)))
+
+	respWorkspace = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Gap(10).
+			Padding(12).
+			Background(paper).
+			Color(ink).
+			Border(style.BorderRounded(1, line, 10)).
+			MediaFunc(style.Q().MinWidth(760), func(s style.Style) style.Style {
+			return s.
+				FlexDirection(style.FlexRow).
+				Gap(14).
+				Padding(16)
+		}).
+		MediaFunc(style.Q().Dark(), func(s style.Style) style.Style {
+			return s.
+				Background(style.Hex("#16262d")).
+				Color(style.Hex("#e2eef1")).
+				Border(style.BorderRounded(1, style.Hex("#2a4048"), 10))
+		})
+
+	respSidebar = style.S().
+			Display(style.DisplayNone).
+			Width(style.Px(150)).
+			Padding(12).
+			Background(style.Hex("#0f2a31")).
+			Color(style.Hex("#d5e6eb")).
+			Border(style.BorderRounded(0, style.Transparent, 8)).
+			Media(style.Q().MinWidth(760), style.S().
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexColumn).
+				RowGap(6))
+
+	respGrid = style.S().
+			Display(style.DisplayGrid).
+			GridTemplateColumns(style.Fr(1)).
+			GridGap(8).
+			Flex(1, 1, style.Px(0)).
+			MinWidth(style.Px(0)).
+			Media(style.Q().MinWidth(760), style.S().
+				GridTemplateColumns(style.Fr(1), style.Fr(1)).
+				GridGap(12)).
+			Media(style.Q().MinWidth(1040), style.S().
+				GridTemplateColumns(style.Fr(1), style.Fr(1), style.Fr(1)).
+				GridGap(14))
+
+	respTile = style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(4).
+			Padding(12).
+			Background(white).
+			Color(ink).
+			Border(style.BorderRounded(1, line, 8)).
+			Media(style.Q().Dark(), style.S().
+				Background(style.Hex("#1f353f")).
+				Color(style.Hex("#eef5f7")).
+				Border(style.BorderRounded(1, style.Hex("#35525e"), 8)))
+
+	respTileSub = style.S().
+			FontSize(12).
+			Color(muted).
+			Media(style.Q().Dark(), style.S().
+				Color(style.Hex("#9ebcc5")))
+)
+
+var ResponsiveTab = kitex.FC("ResponsiveTab", func(kitex.NoProps) kitex.Node {
+	vp := gfx.UseViewport()
+	scheme := gfx.UseColorScheme()
+
+	bp := "Compact (< 760px)"
+	switch {
+	case vp.Width >= 1040:
+		bp = "Wide (>= 1040px)"
+	case vp.Width >= 760:
+		bp = "Medium (760–1039px)"
+	}
+
+	respCard := func(id, title, detail string, accent style.Color) kitex.Node {
+		return gfx.View(gfx.ViewProps{ID: id, Style: respTile},
+			gfx.View(gfx.ViewProps{Style: style.S().
+				Width(style.Px(28)).
+				Height(style.Px(4)).
+				Background(accent).
+				Border(style.BorderRounded(0, style.Transparent, 2)).
+				MarginBottom(4),
+			}),
+			gfx.View(gfx.ViewProps{Style: style.S().FontSize(14).FontWeight(style.FontWeightBold)}, kitex.Text(title)),
+			gfx.View(gfx.ViewProps{Style: respTileSub}, kitex.Text(detail)),
+		)
+	}
+
+	return gfx.View(gfx.ViewProps{
+		ID: "panel-responsive",
+		Style: style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			Width(style.Pct(100)).
+			MinWidth(style.Px(0)).
+			RowGap(16),
+	},
+		gfx.View(gfx.ViewProps{Style: card},
+			gfx.View(gfx.ViewProps{Style: cardHeader},
+				gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("Live viewport hook (gfx.UseViewport)")),
+				gfx.View(gfx.ViewProps{Style: controls},
+					gfx.View(gfx.ViewProps{ID: "responsive-viewport", Style: respBadge},
+						kitex.Textf("%.0f x %.0f px", vp.Width, vp.Height)),
+					gfx.View(gfx.ViewProps{ID: "responsive-breakpoint", Style: respBadge},
+						kitex.Text(bp)),
+					gfx.View(gfx.ViewProps{ID: "responsive-scheme", Style: respBadge},
+						kitex.Textf("Scheme: %s", scheme)),
+				),
+			),
+			gfx.View(gfx.ViewProps{Style: cardNote},
+				kitex.Text("Resize the window to see gfx.UseViewport() update live while the workspace below adapts purely through declarative style.Media(...) rules.")),
+		),
+		gfx.View(gfx.ViewProps{Style: card},
+			gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("Declarative @media breakpoints & color-scheme adaptation")),
+			gfx.View(gfx.ViewProps{Style: cardNote},
+				kitex.Text("Below 760px: column stack, sidebar hidden, 1-column grid. 760–1039px: row layout, sidebar shown, 2-column grid. 1040px+: 3-column grid.")),
+			gfx.View(gfx.ViewProps{ID: "responsive-workspace", Style: respWorkspace},
+				gfx.View(gfx.ViewProps{ID: "responsive-sidebar", Style: respSidebar},
+					gfx.View(gfx.ViewProps{Style: style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(style.Hex("#f1ae58"))}, kitex.Text("SIDEBAR")),
+					gfx.View(gfx.ViewProps{Style: style.S().FontSize(12)}, kitex.Text("Visible at >= 760px")),
+					gfx.View(gfx.ViewProps{Style: style.S().FontSize(11).Opacity(0.8)}, kitex.Text("Hidden on narrow viewports via style.Media.")),
+				),
+				gfx.View(gfx.ViewProps{ID: "responsive-cards", Style: respGrid},
+					respCard("resp-card-1", "Adaptive direction", "Workspace switches column -> row at 760px.", teal),
+					respCard("resp-card-2", "Responsive grid", "Tracks scale 1 -> 2 -> 3 columns with width.", ocean),
+					respCard("resp-card-3", "Color scheme", "Surface and borders follow prefers-color-scheme.", amber),
+				),
+			),
+		),
+	)
+})
+
 var App = kitex.FC("LayoutShowcase", func(kitex.NoProps) kitex.Node {
 	active, setActive := kitex.UseState("flex")
 
@@ -648,6 +800,8 @@ var App = kitex.FC("LayoutShowcase", func(kitex.NoProps) kitex.Node {
 		body = ListTab()
 	case "scroll":
 		body = ScrollTab()
+	case "responsive":
+		body = ResponsiveTab()
 	default:
 		body = FlexTab()
 	}
@@ -658,7 +812,7 @@ var App = kitex.FC("LayoutShowcase", func(kitex.NoProps) kitex.Node {
 			gfx.View(gfx.ViewProps{Style: brand}, kitex.Text("Layout")),
 			gfx.View(gfx.ViewProps{Style: navList}, navItems...),
 			gfx.View(gfx.ViewProps{Style: sideHint},
-				kitex.Text("Interactive playground for Flexbox, Grid, Tables, Lists, and Scrollbars.")),
+				kitex.Text("Interactive playground for Flexbox, Grid, Tables, Lists, Scrollbars, and Responsive @media.")),
 		),
 		gfx.View(gfx.ViewProps{Style: mainPane},
 			gfx.View(gfx.ViewProps{Style: topBar},

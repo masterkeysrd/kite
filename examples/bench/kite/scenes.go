@@ -14,7 +14,7 @@ import (
 const sceneRowHeight = 48
 
 var (
-	sceneViewport = style.S().Display(style.DisplayBlock).Width(style.Percent(100)).Height(style.Percent(100)).
+	sceneViewport = style.S().Display(style.DisplayBlock).Width(style.Pct(100)).Height(style.Pct(100)).
 			OverflowX(style.OverflowHidden).OverflowY(style.OverflowHidden).
 			Background(style.Hex("#0d1721")).Color(style.Hex("#e1eef5"))
 	sceneCard = style.S().Background(style.Hex("#182a38")).
