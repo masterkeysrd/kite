@@ -47,7 +47,7 @@ func TestFlexWrapOn_PercentWidthWithTextItems(t *testing.T) {
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		FlexWrap(style.FlexWrapOn).
-		Width(style.Percent(100)),
+		Width(style.Pct(100)),
 	).WithID("flex")
 
 	outer := element.Box(flex).Style(style.S().
@@ -104,7 +104,7 @@ func TestFlexWrapOn_PercentWidthWithBlockItems(t *testing.T) {
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		FlexWrap(style.FlexWrapOn).
-		Width(style.Percent(100)),
+		Width(style.Pct(100)),
 	).WithID("flex-block")
 
 	outer := element.Box(flex).Style(style.S().

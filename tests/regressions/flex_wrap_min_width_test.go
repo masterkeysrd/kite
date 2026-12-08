@@ -30,8 +30,8 @@ func TestFlexWrapMinWidthAuto(t *testing.T) {
 	root := element.Box(
 		element.Box(
 			flexItems...,
-		).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).FlexWrap(style.FlexWrapOn).Width(style.Percent(100)).Padding(1).Gap(1, 2)).WithID("container"),
-	).Style(style.S().Width(style.Percent(80)).Margin(1, 2))
+		).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).FlexWrap(style.FlexWrapOn).Width(style.Pct(100)).Padding(1).Gap(1, 2)).WithID("container"),
+	).Style(style.S().Width(style.Pct(80)).Margin(1, 2))
 
 	env.Mount(root)
 	env.Flush()

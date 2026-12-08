@@ -17,10 +17,10 @@ type countingGPUDriver struct {
 
 var _ gpu.Driver = (*countingGPUDriver)(nil)
 
-func (d *countingGPUDriver) Resize(int, int, float32) error     { return nil }
+func (d *countingGPUDriver) Resize(int, int, float32) error      { return nil }
 func (d *countingGPUDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
-func (d *countingGPUDriver) Render(*gpu.Scene) error            { d.renders++; return nil }
-func (d *countingGPUDriver) Close() error                       { return nil }
+func (d *countingGPUDriver) Render(*gpu.Scene) error             { d.renders++; return nil }
+func (d *countingGPUDriver) Close() error                        { return nil }
 
 type recordingFrameSync struct {
 	results []bool

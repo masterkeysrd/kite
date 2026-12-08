@@ -23,7 +23,7 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 		element.Box("Some Text").Style(style.S().Foreground(color.RGBA{255, 255, 255, 255})),
 	).Style(
 		style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Height(style.Cells(4)).
 			Border(style.SingleBorder()).
 			Background(colorInner),
@@ -42,7 +42,7 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 	sidebar := element.Box().Style(
 		style.S().
 			Width(style.Cells(10)).
-			Height(style.Percent(100)).
+			Height(style.Pct(100)).
 			Background(colorSidebar),
 	).WithID("sidebar")
 
@@ -51,8 +51,8 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 		style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
-			Width(style.Percent(100)).
-			Height(style.Percent(100)),
+			Width(style.Pct(100)).
+			Height(style.Pct(100)),
 	)
 
 	env.Mount(root)
@@ -73,7 +73,7 @@ func TestRegression_SidebarContentDynamicLayout(t *testing.T) {
 	sidebar.Style(
 		style.S().
 			Width(style.Cells(0)).
-			Height(style.Percent(100)).
+			Height(style.Pct(100)).
 			Background(colorSidebar),
 	)
 

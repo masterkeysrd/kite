@@ -24,7 +24,7 @@ func TestExampleApp1Golden(t *testing.T) {
 
 	root := element.Box(
 		element.Box(
-			element.Box("Kite Layout Engine Test").Style(style.S().Width(style.Percent(100)).Margin(0, 0, 1, 0).TextAlign(style.TextAlignCenter).Background(color.RGBA{R: 100, G: 0, B: 200, A: 255})),
+			element.Box("Kite Layout Engine Test").Style(style.S().Width(style.Pct(100)).Margin(0, 0, 1, 0).TextAlign(style.TextAlignCenter).Background(color.RGBA{R: 100, G: 0, B: 200, A: 255})),
 
 			element.Box(
 				"This is a demonstration of ",
@@ -45,23 +45,23 @@ func TestExampleApp1Golden(t *testing.T) {
 
 			element.Box(
 				flexItems...,
-			).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).FlexWrap(style.FlexWrapOn).Width(style.Percent(100)).Margin(1, 0).Padding(1).Background(color.RGBA{R: 50, G: 50, B: 50, A: 255}).Gap(1, 2)),
+			).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).FlexWrap(style.FlexWrapOn).Width(style.Pct(100)).Margin(1, 0).Padding(1).Background(color.RGBA{R: 50, G: 50, B: 50, A: 255}).Gap(1, 2)),
 
 			element.Box(
 				"Grid Layout (Table):",
 				element.Table(
 					element.TR(
-						element.TD("Header 1").Style(style.S().Width(style.Percent(30))),
-						element.TD("Header 2").Style(style.S().Width(style.Percent(70))),
+						element.TD("Header 1").Style(style.S().Width(style.Pct(30))),
+						element.TD("Header 2").Style(style.S().Width(style.Pct(70))),
 					),
 					element.TR(
 						element.TD("Row 1, Cell 1"),
 						element.TD("Row 1, Cell 2"),
 					),
-				).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder())),
+				).Style(style.S().Width(style.Pct(100)).Border(style.SingleBorder())),
 			).Style(style.S().Margin(1, 0).Padding(1).Background(color.RGBA{R: 20, G: 60, B: 20, A: 255})),
-		).Style(style.S().Width(style.Percent(80)).Height(style.Auto).Margin(1, 2).Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).Border(style.SingleBorder().Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})).Padding(1, 2)),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)).Padding(2, 4).Background(color.RGBA{R: 0, G: 0, B: 255, A: 255}))
+		).Style(style.S().Width(style.Pct(80)).Height(style.Auto).Margin(1, 2).Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).Border(style.SingleBorder().Color(color.RGBA{R: 200, G: 200, B: 200, A: 255})).Padding(1, 2)),
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Padding(2, 4).Background(color.RGBA{R: 0, G: 0, B: 255, A: 255}))
 
 	env.Mount(root)
 	env.Flush()
@@ -114,7 +114,7 @@ func TestExampleFlexGolden(t *testing.T) {
 
 		// 3. Flex Column Example
 		element.Box("3. Flex Column (Align: End)").Style(headerStyle),
-		element.Box(colFlexItems...).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).AlignItems(style.AlignEnd).Background(color.RGBA{R: 30, G: 30, B: 60, A: 255}).Width(style.Percent(50)).Padding(1, 2).Gap(1, 0).Margin(0, 0, 2, 0)),
+		element.Box(colFlexItems...).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).AlignItems(style.AlignEnd).Background(color.RGBA{R: 30, G: 30, B: 60, A: 255}).Width(style.Pct(50)).Padding(1, 2).Gap(1, 0).Margin(0, 0, 2, 0)),
 
 		// 4. Flex Row Reverse Example
 		element.Box("4. Flex Row Reverse").Style(headerStyle),
@@ -130,8 +130,8 @@ func TestExampleFlexGolden(t *testing.T) {
 			element.Box("First in DOM (Order 3)").Style(style.S().Background(color.RGBA{R: 200, G: 0, B: 0, A: 255}).Padding(0, 1).Order(3).Flex(1).Border(style.SingleBorder())),
 			element.Box("Second in DOM (Order 1)").Style(style.S().Background(color.RGBA{R: 0, G: 200, B: 0, A: 255}).Padding(0, 1).Order(1).Flex(1).Border(style.SingleBorder())),
 			element.Box("Third in DOM (Order 2)").Style(style.S().Background(color.RGBA{R: 0, G: 0, B: 200, A: 255}).Padding(0, 1).Order(2).Flex(1).Border(style.SingleBorder())),
-		).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Background(color.RGBA{R: 30, G: 60, B: 30, A: 255}).Width(style.Percent(100)).Padding(0, 2).Gap(2).Border(style.SingleBorder())),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)).Background(color.RGBA{R: 15, G: 15, B: 15, A: 255}).Padding(1, 2).FlexDirection(style.FlexColumn).Display(style.DisplayFlex))
+		).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexRow).Background(color.RGBA{R: 30, G: 60, B: 30, A: 255}).Width(style.Pct(100)).Padding(0, 2).Gap(2).Border(style.SingleBorder())),
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Background(color.RGBA{R: 15, G: 15, B: 15, A: 255}).Padding(1, 2).FlexDirection(style.FlexColumn).Display(style.DisplayFlex))
 
 	env.Mount(root)
 	env.Flush()
@@ -173,9 +173,9 @@ func TestExampleInputGolden(t *testing.T) {
 
 	root := element.Box(
 		element.Box(
-			element.Box("  Sign In  ").Style(style.S().Foreground(colTitle).Bold(true).TextAlign(style.TextAlignCenter).Width(style.Percent(100)).Margin(0, 0, 1, 0)),
+			element.Box("  Sign In  ").Style(style.S().Foreground(colTitle).Bold(true).TextAlign(style.TextAlignCenter).Width(style.Pct(100)).Margin(0, 0, 1, 0)),
 
-			element.Box("").Style(style.S().Width(style.Percent(100)).Height(style.Cells(1)).Background(colSeparator).Margin(0, 0, 1, 0)),
+			element.Box("").Style(style.S().Width(style.Pct(100)).Height(style.Cells(1)).Background(colSeparator).Margin(0, 0, 1, 0)),
 
 			element.Box("Username").Style(style.S().Foreground(colLabel).Margin(0, 0, 0, 0)),
 			usernameInp,
@@ -185,7 +185,7 @@ func TestExampleInputGolden(t *testing.T) {
 			element.Box("Password").Style(style.S().Foreground(colLabel).Margin(0, 0, 0, 0)),
 			passwordInp,
 
-			element.Box("").Style(style.S().Width(style.Percent(100)).Height(style.Cells(1)).Background(colSeparator).Margin(1, 0, 0, 0)),
+			element.Box("").Style(style.S().Width(style.Pct(100)).Height(style.Cells(1)).Background(colSeparator).Margin(1, 0, 0, 0)),
 
 			element.Box(
 				element.Span("Username value: ").Style(style.S().Foreground(colHint)),
@@ -201,7 +201,7 @@ func TestExampleInputGolden(t *testing.T) {
 				element.Span(" quit").Style(style.S().Foreground(colHint)),
 			).Style(style.S().Margin(1, 0, 0, 0)),
 		).Style(style.S().Width(style.Cells(fieldWidth+8)).Height(style.Auto).Background(colCard).Border(style.SingleBorder().Color(colBorder)).Padding(1, 2).Margin(2, 2)),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)).Background(color.RGBA{R: 18, G: 18, B: 23, A: 255}).Display(style.DisplayFlex).AlignItems(style.AlignCenter).JustifyContent(style.JustifyCenter))
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Background(color.RGBA{R: 18, G: 18, B: 23, A: 255}).Display(style.DisplayFlex).AlignItems(style.AlignCenter).JustifyContent(style.JustifyCenter))
 
 	env.Mount(root)
 	env.RenderFrame()
@@ -270,8 +270,8 @@ func TestExampleListGolden(t *testing.T) {
 				),
 				element.LI("Another parent item"),
 			),
-		).Style(style.S().Width(style.Percent(90)).Margin(1, 0).Padding(1, 2).Border(style.SingleBorder())),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)).Padding(1, 2).Background(color.RGBA{R: 20, G: 20, B: 20, A: 255}))
+		).Style(style.S().Width(style.Pct(90)).Margin(1, 0).Padding(1, 2).Border(style.SingleBorder())),
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Padding(1, 2).Background(color.RGBA{R: 20, G: 20, B: 20, A: 255}))
 
 	env.Mount(root)
 	env.Flush()
@@ -289,7 +289,7 @@ func TestExampleOverlayGolden(t *testing.T) {
 			"Press 'o' to toggle the Overlay.",
 			"\nPress 'q' or 'ctrl+c' to quit.",
 		).Style(style.S().Margin(2, 0).Padding(1, 2).Border(style.SingleBorder())),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)).Background(color.RGBA{R: 20, G: 20, B: 30, A: 255}).Padding(2))
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)).Background(color.RGBA{R: 20, G: 20, B: 30, A: 255}).Padding(2))
 
 	env.Mount(root)
 	env.Flush()
@@ -313,13 +313,13 @@ func TestExampleTableGolden(t *testing.T) {
 	env := termtest.New(t, 80, 50)
 
 	styles := map[string]style.Style{
-		"title":     style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
-		"table":     style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255})),
-		"th":        style.S().Width(style.Percent(50)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
-		"tr":        style.S().Width(style.Percent(50)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
+		"title":     style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
+		"table":     style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255})),
+		"th":        style.S().Width(style.Pct(50)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
+		"tr":        style.S().Width(style.Pct(50)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
 		"name_cell": style.S().Width(style.Cells(15)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
 		"role_cell": style.S().Width(style.Cells(20)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
-		"cell":      style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
+		"cell":      style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 255, B: 100, A: 255})),
 	}
 
 	// Build UI declaratively
@@ -340,7 +340,7 @@ func TestExampleTableGolden(t *testing.T) {
 					Style(styles["cell"]).
 					SetColSpan(2),
 			).Style(styles["tr"]),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 100, B: 255, A: 255})).BorderCollapse(style.BorderCollapse)),
+		).Style(style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 100, B: 255, A: 255})).BorderCollapse(style.BorderCollapse)),
 
 		// Table 2: Malformed Table
 		element.Box("Malformed Table (Cells without Rows)").Style(style.S().Margin(1, 0)),
@@ -348,7 +348,7 @@ func TestExampleTableGolden(t *testing.T) {
 			// Directly add cells to table
 			element.TD("Direct Cell 1").Style(style.S().Width(style.Cells(15))),
 			element.TD("Direct Cell 2").Style(style.S().Width(style.Cells(20))),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
+		).Style(style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
 
 		// Table 3: Grouped Table (thead, tbody, tfoot)
 		element.Box("Grouped Table (thead, tbody, tfoot)").Style(style.S().Margin(1, 0)),
@@ -375,8 +375,8 @@ func TestExampleTableGolden(t *testing.T) {
 					element.TD("Footer 2"),
 				),
 			).Style(style.S().Border(style.SingleBorder().Bottom(false).Right(false).Left(false))),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
-	).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).Height(style.Percent(100)).Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).Padding(2, 4).Gap(2, 0))
+		).Style(style.S().Width(style.Pct(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
+	).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).Height(style.Pct(100)).Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).Padding(2, 4).Gap(2, 0))
 
 	env.Mount(ui)
 	env.Flush()
@@ -444,7 +444,7 @@ func TestExampleTextAreaGolden(t *testing.T) {
 				element.Span(" Q").Style(style.S().Background(colBorder).Foreground(colTitle).Padding(0, 1)),
 				element.Span(" quit").Style(style.S().Foreground(colHint)),
 			).Style(style.S().Margin(1, 0, 0, 0)),
-		).Style(style.S().Padding(1, 2).Background(colBG).Display(style.DisplayFlex).FlexDirection(style.FlexColumn).AlignItems(style.AlignStart).Height(style.Percent(100))),
+		).Style(style.S().Padding(1, 2).Background(colBG).Display(style.DisplayFlex).FlexDirection(style.FlexColumn).AlignItems(style.AlignStart).Height(style.Pct(100))),
 	)
 
 	env.Mount(root)

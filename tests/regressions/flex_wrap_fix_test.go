@@ -20,7 +20,7 @@ func TestFlexWrapItemsVisible(t *testing.T) {
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).
 		FlexWrap(style.FlexWrapOn).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Padding(1, 2).
 		Gap(1, 1)
 
@@ -37,7 +37,7 @@ func TestFlexWrapItemsVisible(t *testing.T) {
 			element.Box("Long Item 5").Style(flexWrapItemStyle),
 			element.Box("Long Item 6").Style(flexWrapItemStyle),
 		).Style(flexWrapContainerStyle),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 
 	ev.Mount(root)
 	ev.Flush()
@@ -70,7 +70,7 @@ func TestFlexWrapStretchToLineHeight(t *testing.T) {
 			element.Box("Tall").Style(itemStyle.Height(style.Cells(3))),
 			element.Box("Short").Style(itemStyle),
 		).Style(containerStyle),
-	).Style(style.S().Width(style.Percent(100)).Height(style.Percent(100)))
+	).Style(style.S().Width(style.Pct(100)).Height(style.Pct(100)))
 
 	ev.Mount(root)
 	ev.Flush()

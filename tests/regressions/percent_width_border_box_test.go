@@ -31,7 +31,7 @@ func TestRegression_PercentWidthContentBox(t *testing.T) {
 	env := termtest.New(t, 40, 5)
 	defer env.Close()
 
-	inner := element.Box().Style(style.S().Width(style.Percent(50)).Height(style.Cells(1)).Background(colorGreen))
+	inner := element.Box().Style(style.S().Width(style.Pct(50)).Height(style.Cells(1)).Background(colorGreen))
 
 	outer := element.Box(inner).Style(style.S().Width(style.Cells(20)).Border(style.SingleBorder()))
 
@@ -58,7 +58,7 @@ func TestRegression_PercentWidth100_NoOverflow(t *testing.T) {
 	// inner fills 100% of outer's content area.  With border=1 and padding=2 on each
 	// side, the content area is 20-2-4=14.  Green must stop at x=14 (1 border + 14
 	// content = x=1..14); the border at x=19 must still be a border glyph (not green).
-	inner := element.Box().Style(style.S().Width(style.Percent(100)).Height(style.Cells(1)).Background(colorGreen))
+	inner := element.Box().Style(style.S().Width(style.Pct(100)).Height(style.Cells(1)).Background(colorGreen))
 
 	outer := element.Box(inner).Style(style.S().Width(style.Cells(20)).Border(style.SingleBorder()).Padding(2))
 
@@ -83,9 +83,9 @@ func TestRegression_NestedPercentResolution(t *testing.T) {
 	env := termtest.New(t, 60, 5)
 	defer env.Close()
 
-	level3 := element.Box().Style(style.S().Width(style.Percent(50)).Height(style.Cells(1)).Background(colorGreen))
+	level3 := element.Box().Style(style.S().Width(style.Pct(50)).Height(style.Cells(1)).Background(colorGreen))
 
-	level2 := element.Box(level3).Style(style.S().Width(style.Percent(50)).Height(style.Cells(1)))
+	level2 := element.Box(level3).Style(style.S().Width(style.Pct(50)).Height(style.Cells(1)))
 
 	level1 := element.Box(level2).Style(style.S().Width(style.Cells(40)).Height(style.Cells(1)))
 

@@ -33,7 +33,7 @@ func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
 
 	head := element.THead(makeRow("SERVICE", "STATUS", "LATENCY"))
 	body := element.TBody(gateway, worker, cache)
-	table := element.Table(head, body).Style(style.S().Width(style.Percent(100)).BorderCollapse(style.BorderCollapse))
+	table := element.Table(head, body).Style(style.S().Width(style.Pct(100)).BorderCollapse(style.BorderCollapse))
 
 	env.Mount(table)
 	env.RenderFrame()

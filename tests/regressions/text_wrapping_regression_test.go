@@ -39,7 +39,7 @@ func TestTextWrappingInFlexScrollContainer(t *testing.T) {
 				Style: style.S().
 					Display(style.DisplayFlex).
 					FlexDirection(style.FlexRow).
-					Width(style.Percent(100)),
+					Width(style.Pct(100)),
 			},
 				term.Box(term.BoxProps{
 					Style: style.S().

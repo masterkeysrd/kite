@@ -15,8 +15,8 @@ func TestColorSchemeRepaintsNestedMediaRules(t *testing.T) {
 
 	dark, light := style.RGB(20, 30, 40), style.RGB(240, 230, 220)
 	panel := style.S().
-		Media(style.Query().ColorScheme(style.ColorSchemeDark), style.S().Background(dark)).
-		Media(style.Query().ColorScheme(style.ColorSchemeLight), style.S().Background(light))
+		Media(style.Q().Dark(), style.S().Background(dark)).
+		Media(style.Q().Light(), style.S().Background(light))
 	env.Mount(element.Box(element.Box("text").Style(panel)))
 	env.Flush()
 

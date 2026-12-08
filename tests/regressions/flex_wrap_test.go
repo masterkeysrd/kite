@@ -34,8 +34,8 @@ func TestFlexWrapMinSize(t *testing.T) {
 
 	// Wrap it in another box to see if it's constrained.
 	root := element.Box().Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)),
+		Width(style.Pct(100)).
+		Height(style.Pct(100)),
 	).AddChild(tools)
 
 	env.Mount(root)

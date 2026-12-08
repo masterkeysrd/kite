@@ -578,13 +578,13 @@ func TestSelection_DefaultEngineEnablesDragAndSelectsList(t *testing.T) {
 				),
 			),
 		).Style(style.S().
-			Width(style.Percent(90)).
+			Width(style.Pct(90)).
 			Margin(1, 0).
 			Padding(1, 2).
 			Border(style.SingleBorder())),
 	).Style(style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(1, 2))
 
 	env.Mount(root)
