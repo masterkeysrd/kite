@@ -777,9 +777,9 @@ func (h *popupMenuHost) forwardParentKey(ke *event.KeyEvent, bridge *parentBridg
 		return false
 	}
 	var target *popupLevel
-	for i := len(h.levels) - 1; i >= 0; i-- {
-		if h.levels[i] != nil && h.levels[i].open.Load() {
-			target = h.levels[i]
+	for _, lvl := range slices.Backward(h.levels) {
+		if lvl != nil && lvl.open.Load() {
+			target = lvl
 			break
 		}
 	}

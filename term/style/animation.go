@@ -87,8 +87,8 @@ type Keyframe struct {
 type Animation struct {
 	// From and To define a two-stop animation blended across Duration when
 	// Keyframes is empty.
-	From Style `json:"from,omitempty"`
-	To   Style `json:"to,omitempty"`
+	From Style `json:"from"`
+	To   Style `json:"to"`
 	// Keyframes optionally defines two or more stops ordered by Offset in [0, 1].
 	// When non-empty, Keyframes takes precedence over From and To.
 	Keyframes []Keyframe `json:"keyframes,omitempty"`
@@ -248,7 +248,7 @@ func (a *Animation) ApplyPaint(base Computed, t float64) Computed {
 	if t >= kfs[last].Offset {
 		return applyPaintPair(base, kfs[last].Style, kfs[last].Style, 1)
 	}
-	for i := 0; i < last; i++ {
+	for i := range last {
 		if t <= kfs[i+1].Offset {
 			span := kfs[i+1].Offset - kfs[i].Offset
 			var localT float64

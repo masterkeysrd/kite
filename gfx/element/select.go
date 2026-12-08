@@ -13,8 +13,6 @@ const (
 	selectMenuZIndex         = 2000
 )
 
-var selectPlaceholderInk = uaPlaceholderInk
-
 // OptionElement is one choice of a [SelectElement]. It is never drawn itself:
 // the select shows its label in the trigger and in the open menu.
 type OptionElement struct {

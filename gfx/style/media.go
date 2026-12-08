@@ -79,16 +79,6 @@ type mediaBranch struct {
 	extraAnd     []mediaBranch
 }
 
-func (b mediaBranch) hasSelfConstraints() bool {
-	return b.colorScheme != ColorSchemeUnknown ||
-		b.orientation != orientationAny ||
-		b.backdropMask != 0 ||
-		b.minWidth > 0 ||
-		b.maxWidth > 0 ||
-		b.minHeight > 0 ||
-		b.maxHeight > 0
-}
-
 func (b mediaBranch) matchesSelf(ctx MediaContext) bool {
 	if b.colorScheme != ColorSchemeUnknown && b.colorScheme != ctx.ColorScheme {
 		return false

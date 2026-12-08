@@ -80,7 +80,7 @@ func NewVisualEffectView(frame foundation.Rect) VisualEffectView {
 }
 
 func (v VisualEffectView) View() View {
-	return View{v.id}
+	return View(v)
 }
 
 // GlassEffectAvailable reports whether macOS 26+ NSGlassEffectView is available
@@ -100,7 +100,7 @@ func NewGlassEffectView(frame foundation.Rect) GlassEffectView {
 }
 
 func (v GlassEffectView) View() View {
-	return View{v.id}
+	return View(v)
 }
 
 // SetCornerRadius masks the visual effect view to a rounded rectangle using
