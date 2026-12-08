@@ -1691,11 +1691,11 @@ func TestInlineLayout_BrDoesNotInflateLineHeight(t *testing.T) {
 	}
 
 	cases := []struct {
-		name               string
-		ascent, descent    layout.Unit
-		textLineHeight     layout.Unit
-		wantFirstLineH     layout.Unit
-		wantEmptyLineH     layout.Unit
+		name            string
+		ascent, descent layout.Unit
+		textLineHeight  layout.Unit
+		wantFirstLineH  layout.Unit
+		wantEmptyLineH  layout.Unit
 	}{
 		{
 			name:           "default 20px line height with ascent < height",

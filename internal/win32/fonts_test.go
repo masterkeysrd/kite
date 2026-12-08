@@ -38,16 +38,16 @@ func TestMatchRegistryFontFamily(t *testing.T) {
 
 func TestSelectFontFilesWin11AndWin10(t *testing.T) {
 	win11 := map[string]string{
-		"Segoe UI (TrueType)":           "segoeui.ttf",
-		"Segoe UI Bold (TrueType)":      "segoeuib.ttf",
-		"Segoe UI Emoji (TrueType)":     "seguiemj.ttf",
-		"Segoe UI Historic (TrueType)":  "seguihis.ttf",
-		"Segoe UI Symbol (TrueType)":    "seguisym.ttf",
-		"Segoe UI Variable (TrueType)":  "SegUIVar.ttf",
+		"Segoe UI (TrueType)":              "segoeui.ttf",
+		"Segoe UI Bold (TrueType)":         "segoeuib.ttf",
+		"Segoe UI Emoji (TrueType)":        "seguiemj.ttf",
+		"Segoe UI Historic (TrueType)":     "seguihis.ttf",
+		"Segoe UI Symbol (TrueType)":       "seguisym.ttf",
+		"Segoe UI Variable (TrueType)":     "SegUIVar.ttf",
 		"Cascadia Mono Regular (TrueType)": "CascadiaMono.ttf",
-		"Consolas (TrueType)":           "consola.ttf",
-		"Consolas Bold (TrueType)":      "consolab.ttf",
-		"Lucida Console (TrueType)":     "lucon.ttf",
+		"Consolas (TrueType)":              "consola.ttf",
+		"Consolas Bold (TrueType)":         "consolab.ttf",
+		"Lucida Console (TrueType)":        "lucon.ttf",
 	}
 	if got, want := selectFontFiles(win11, sansFamilyOrder("Segoe UI")), []string{"SegUIVar.ttf"}; !slices.Equal(got, want) {
 		t.Fatalf("Win11 sans = %v, want %v", got, want)

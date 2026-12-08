@@ -151,19 +151,19 @@ var ifacePinner runtime.Pinner
 
 // Static callback listener tables (each element is a purego.NewCallback pointer).
 var (
-	registryListener       [2]uintptr
-	callbackListener       [1]uintptr
-	surfaceListener        [4]uintptr
-	seatListener           [2]uintptr
-	pointerListener        [9]uintptr
-	keyboardListener       [6]uintptr
-	outputListener         [6]uintptr
-	xdgWmBaseListener      [1]uintptr
-	xdgSurfaceListener     [1]uintptr
-	xdgToplevelListener    [2]uintptr
-	xdgPopupListener       [3]uintptr
-	decorationListener     [1]uintptr
-	fractionalScaleListner [1]uintptr
+	registryListener        [2]uintptr
+	callbackListener        [1]uintptr
+	surfaceListener         [4]uintptr
+	seatListener            [2]uintptr
+	pointerListener         [9]uintptr
+	keyboardListener        [6]uintptr
+	outputListener          [6]uintptr
+	xdgWmBaseListener       [1]uintptr
+	xdgSurfaceListener      [1]uintptr
+	xdgToplevelListener     [2]uintptr
+	xdgPopupListener        [3]uintptr
+	decorationListener      [1]uintptr
+	fractionalScaleListner  [1]uintptr
 	textInputListener       [6]uintptr
 	layerSurfaceListener    [2]uintptr
 	activationTokenListener [1]uintptr
@@ -449,33 +449,33 @@ type Window struct {
 	popupLibdecorGrabbed bool
 	repositionToken      uint32
 	decorManager         uintptr
-	decoration        uintptr
-	decorMode         decorationMode
-	csd               *builtinCSD
-	libdecorCtx       uintptr
-	libdecorFrame     uintptr
-	libdecorFD        int
-	libdecorPumpUntil time.Time
-	inLibdecor        bool
-	pendingUnmap      bool
-	fracScaleManager  uintptr
-	fracScale         uintptr
-	viewporter        uintptr
-	viewport          uintptr
-	textInputManager  uintptr
-	textInput         uintptr
-	textInputEntered  bool
-	ime               imeTracker
-	imePendingCommit  string
-	imeHasCommit      bool
-	layerShell        uintptr
-	layerSurface      uintptr
-	xdgActivation     uintptr
-	activationToken   string
-	appMenuManager    uintptr
-	kdeAppMenu        uintptr
-	appMenu           *dbusmenu.AppMenu
-	preferNativeMenus bool
+	decoration           uintptr
+	decorMode            decorationMode
+	csd                  *builtinCSD
+	libdecorCtx          uintptr
+	libdecorFrame        uintptr
+	libdecorFD           int
+	libdecorPumpUntil    time.Time
+	inLibdecor           bool
+	pendingUnmap         bool
+	fracScaleManager     uintptr
+	fracScale            uintptr
+	viewporter           uintptr
+	viewport             uintptr
+	textInputManager     uintptr
+	textInput            uintptr
+	textInputEntered     bool
+	ime                  imeTracker
+	imePendingCommit     string
+	imeHasCommit         bool
+	layerShell           uintptr
+	layerSurface         uintptr
+	xdgActivation        uintptr
+	activationToken      string
+	appMenuManager       uintptr
+	kdeAppMenu           uintptr
+	appMenu              *dbusmenu.AppMenu
+	preferNativeMenus    bool
 
 	surface       uintptr
 	cursorSurface uintptr
@@ -595,18 +595,18 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		outputs:       make(map[uintptr]*wlOutputInfo),
 		childSurfaces: make(map[uintptr]*Window),
 		title:         opts.Title,
-		logicalW:    opts.Width,
-		logicalH:    opts.Height,
-		scale:       1,
-		role:        opts.Role,
-		frameless:   frameless,
-		resizable:   opts.Resizable,
-		minW:        opts.MinWidth,
-		minH:        opts.MinHeight,
-		visible:     !opts.Hidden,
-		hideOnBlur:  opts.HideOnBlur,
-		activated:   true,
-		colorScheme: detectColorScheme(),
+		logicalW:      opts.Width,
+		logicalH:      opts.Height,
+		scale:         1,
+		role:          opts.Role,
+		frameless:     frameless,
+		resizable:     opts.Resizable,
+		minW:          opts.MinWidth,
+		minH:          opts.MinHeight,
+		visible:       !opts.Hidden,
+		hideOnBlur:    opts.HideOnBlur,
+		activated:     true,
+		colorScheme:   detectColorScheme(),
 	}
 	w.id = registerWindow(w)
 
@@ -3609,8 +3609,8 @@ type App struct {
 	pending      []func()
 	lastInputWin *Window
 	running      bool
-	loopTID atomic.Int64
-	quit    atomic.Bool
+	loopTID      atomic.Int64
+	quit         atomic.Bool
 }
 
 func (a *App) onLoopThread() bool {

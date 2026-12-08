@@ -50,9 +50,9 @@ type Conn struct {
 	pendingMu sync.Mutex
 	pending   map[uint32]chan Message
 
-	handlerMu  sync.RWMutex
-	onMethod   MethodHandler
-	onSignal   SignalHandler
+	handlerMu sync.RWMutex
+	onMethod  MethodHandler
+	onSignal  SignalHandler
 
 	closed atomic.Bool
 	done   chan struct{}

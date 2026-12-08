@@ -486,9 +486,9 @@ func TestParseAppsUseLightTheme(t *testing.T) {
 
 func TestIMECaretPhysicalRect(t *testing.T) {
 	tests := []struct {
-		name                             string
-		rect                             geom.Rect
-		scale                            float32
+		name                       string
+		rect                       geom.Rect
+		scale                      float32
 		wantL, wantT, wantR, wantB int32
 	}{
 		{

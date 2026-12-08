@@ -307,6 +307,7 @@ func (p *LayoutPipeline[S, C]) EnsureFreshLayout(tracer *trace.Tracer) {
 		p.Layout(tracer)
 	}
 }
+
 type overlayCounter interface {
 	NumOverlays() int
 }

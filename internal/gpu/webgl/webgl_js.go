@@ -28,12 +28,12 @@ const (
 	colorBufferBit   = 0x4000
 	triangleStrip    = 5
 
-	texture2D    = 0x0DE1
-	texture0     = 0x84C0
-	nearest      = 0x2600
-	linear       = 0x2601
-	clampEdge    = 0x812F
-	rgba32f      = 0x8814
+	texture2D        = 0x0DE1
+	texture0         = 0x84C0
+	nearest          = 0x2600
+	linear           = 0x2601
+	clampEdge        = 0x812F
+	rgba32f          = 0x8814
 	rgba8            = 0x8058
 	r8               = 0x8229
 	red              = 0x1903

@@ -275,11 +275,11 @@ func TestHintingSkipsClearTypeAndHiDPI(t *testing.T) {
 		if cerr != nil {
 			t.Fatalf("RegisterTTF(%s): %v", marker, cerr)
 		}
-			if reg.lookup(cid).hintedFont() != nil {
-				t.Fatalf("font with %s table must not use v35 TrueType hinting", marker)
-			}
+		if reg.lookup(cid).hintedFont() != nil {
+			t.Fatalf("font with %s table must not use v35 TrueType hinting", marker)
 		}
 	}
+}
 
 func TestNativeRasterizerEnvSwitch(t *testing.T) {
 	registry := NewFontRegistry()

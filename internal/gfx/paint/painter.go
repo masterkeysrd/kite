@@ -116,6 +116,7 @@ func (p *Painter) CanPruneHitTest(ro render.Object) bool {
 	_, has := p.transformSubtree[ro]
 	return !has
 }
+
 // SelectionRect is a resolved text-selection highlight in logical pixels.
 type SelectionRect struct {
 	Rect geom.Rect

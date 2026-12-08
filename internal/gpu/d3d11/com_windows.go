@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	modD3D11        = windows.NewLazySystemDLL("d3d11.dll")
+	modD3D11         = windows.NewLazySystemDLL("d3d11.dll")
 	procCreateDevice = modD3D11.NewProc("D3D11CreateDevice")
 
 	modD3DCompiler = windows.NewLazySystemDLL("d3dcompiler_47.dll")
@@ -32,7 +32,7 @@ const (
 
 	d3dPrimitiveTopologyTriangleStrip = 5
 
-	d3dCompileEnableStrictness  = 1 << 11
+	d3dCompileEnableStrictness   = 1 << 11
 	d3dCompileOptimizationLevel3 = 1 << 15
 
 	dxgiFormatUnknown       = 0
@@ -52,9 +52,9 @@ const (
 
 	dxgiMWANoAltEnter = 1 << 1
 
-	dxgiStatusOccluded      hresult = 0x087A0001
-	dxgiErrorDeviceRemoved  hresult = 0x887A0005
-	dxgiErrorDeviceReset    hresult = 0x887A0007
+	dxgiStatusOccluded     hresult = 0x087A0001
+	dxgiErrorDeviceRemoved hresult = 0x887A0005
+	dxgiErrorDeviceReset   hresult = 0x887A0007
 
 	d3d11UsageDefault   = 0
 	d3d11UsageImmutable = 1

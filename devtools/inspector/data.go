@@ -226,26 +226,26 @@ type BreakTokenSnapshot struct {
 }
 
 type NodeSnapshot struct {
-	Key         string            `json:"key,omitempty"`
-	Kind        string            `json:"kind"`
-	Name        string            `json:"name"`
-	ID          string            `json:"id,omitempty"`
-	Class       string            `json:"class,omitempty"`
-	IsUA        bool              `json:"isUA,omitempty"`
-	Rect        geom.Rect         `json:"rect"`
+	Key          string            `json:"key,omitempty"`
+	Kind         string            `json:"kind"`
+	Name         string            `json:"name"`
+	ID           string            `json:"id,omitempty"`
+	Class        string            `json:"class,omitempty"`
+	IsUA         bool              `json:"isUA,omitempty"`
+	Rect         geom.Rect         `json:"rect"`
 	ScrollX      float32           `json:"scrollX,omitempty"`
 	ScrollY      float32           `json:"scrollY,omitempty"`
 	Disabled     bool              `json:"disabled,omitempty"`
 	States       []string          `json:"states,omitempty"`
 	ForcedStates []string          `json:"forcedStates,omitempty"`
 	Text         string            `json:"text,omitempty"`
-	TextContent string            `json:"textContent,omitempty"`
-	Computed    map[string]string `json:"computed,omitempty"`
-	Default     json.RawMessage   `json:"default"`
-	Raw         json.RawMessage   `json:"raw"`
-	Intrinsic   json.RawMessage   `json:"intrinsic"`
-	Fragment    *FragmentSnapshot `json:"fragment,omitempty"`
-	Children    []*NodeSnapshot   `json:"children,omitempty"`
+	TextContent  string            `json:"textContent,omitempty"`
+	Computed     map[string]string `json:"computed,omitempty"`
+	Default      json.RawMessage   `json:"default"`
+	Raw          json.RawMessage   `json:"raw"`
+	Intrinsic    json.RawMessage   `json:"intrinsic"`
+	Fragment     *FragmentSnapshot `json:"fragment,omitempty"`
+	Children     []*NodeSnapshot   `json:"children,omitempty"`
 }
 
 func (i *Inspector) TakeSnapshot() *InspectorPayload {

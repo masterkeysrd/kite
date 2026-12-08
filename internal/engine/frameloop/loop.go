@@ -26,9 +26,9 @@ type FrameLoop struct {
 	Requested       func() bool
 	AfterFrame      func()
 	Done            <-chan struct{}
-	rafMu        sync.Mutex
-	rafCallbacks []*rafEntry
-	rafBatch     []*rafEntry
+	rafMu           sync.Mutex
+	rafCallbacks    []*rafEntry
+	rafBatch        []*rafEntry
 }
 
 func (l *FrameLoop) Frame(tracer *trace.Tracer) {

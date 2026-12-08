@@ -162,11 +162,11 @@ func TestWakeSkipsPostWhileAwake(t *testing.T) {
 
 func TestIMERectToAppKitView(t *testing.T) {
 	for _, tc := range []struct {
-		name           string
-		rect           geom.Rect
-		viewHeight     float64
-		wantX, wantY   float64
-		wantW, wantH   float64
+		name         string
+		rect         geom.Rect
+		viewHeight   float64
+		wantX, wantY float64
+		wantW, wantH float64
 	}{
 		{
 			name:       "top of view",

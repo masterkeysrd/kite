@@ -2056,12 +2056,12 @@ func TestFlexLayout_ColumnFixedInlinePropagation(t *testing.T) {
 
 func TestFlexAlgorithm_ComputeMinMaxSizes_MinMaxWidthConstraints(t *testing.T) {
 	tests := []struct {
-		name      string
-		childW    layout.Unit
-		minWidth  layout.Dimension
-		maxWidth  layout.Dimension
-		wantMin   layout.Unit
-		wantMax   layout.Unit
+		name     string
+		childW   layout.Unit
+		minWidth layout.Dimension
+		maxWidth layout.Dimension
+		wantMin  layout.Unit
+		wantMax  layout.Unit
 	}{
 		{
 			name:     "MinWidth expands narrow content",

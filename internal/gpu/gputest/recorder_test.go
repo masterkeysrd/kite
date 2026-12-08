@@ -51,9 +51,9 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 		t.Fatalf("first frame settings or commands changed: %+v", first)
 	}
 	for name, got := range map[string][]geom.Rect{
-		"quad":   boundsOf(first.Quads, func(q gpu.Quad) geom.Rect { return q.Bounds }),
-		"shadow": boundsOf(first.Shadows, func(s gpu.Shadow) geom.Rect { return s.Bounds }),
-		"glyph":  boundsOf(first.Glyphs, func(g gpu.GlyphInstance) geom.Rect { return g.Bounds }),
+		"quad":     boundsOf(first.Quads, func(q gpu.Quad) geom.Rect { return q.Bounds }),
+		"shadow":   boundsOf(first.Shadows, func(s gpu.Shadow) geom.Rect { return s.Bounds }),
+		"glyph":    boundsOf(first.Glyphs, func(g gpu.GlyphInstance) geom.Rect { return g.Bounds }),
 		"image":    boundsOf(first.Images, func(i gpu.ImageQuad) geom.Rect { return i.Bounds }),
 		"clip":     boundsOf(first.Clips, func(c gpu.Clip) geom.Rect { return c.Bounds }),
 		"backdrop": boundsOf(first.BackdropFilters, func(f gpu.BackdropFilterCmd) geom.Rect { return f.Bounds }),

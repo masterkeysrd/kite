@@ -227,36 +227,36 @@ func initX11() error {
 
 // Window implements contract.Window, contract.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	display         uintptr
-	window          uintptr
-	connFD          int
-	wmDelete        uintptr
-	netWMName       uintptr
-	utf8String      uintptr
-	motifHints      uintptr
-	netWMState      uintptr
-	netWMStateAtoms []uintptr
-	waker           *wake.Waker
-	xkb             *xkb.State
-	app             *App
-	appMenu         *dbusmenu.AppMenu
-	handler         contract.Handler
-	physW, physH    int32
-	scale           float32
-	role            contract.WindowRole
-	resizable       bool
-	hideOnBlur      bool
-	anchored        bool
-	hasLastAnchor   bool
-	lastAnchor      geom.Rect
-	mapped          bool
-	focused         bool
-	visible         atomic.Bool
-	pinned          atomic.Bool
-	needFrame       atomic.Bool
-	cursor          style.CursorShape
-	cursorSet       bool
-	cursors         map[style.CursorShape]uintptr
+	display           uintptr
+	window            uintptr
+	connFD            int
+	wmDelete          uintptr
+	netWMName         uintptr
+	utf8String        uintptr
+	motifHints        uintptr
+	netWMState        uintptr
+	netWMStateAtoms   []uintptr
+	waker             *wake.Waker
+	xkb               *xkb.State
+	app               *App
+	appMenu           *dbusmenu.AppMenu
+	handler           contract.Handler
+	physW, physH      int32
+	scale             float32
+	role              contract.WindowRole
+	resizable         bool
+	hideOnBlur        bool
+	anchored          bool
+	hasLastAnchor     bool
+	lastAnchor        geom.Rect
+	mapped            bool
+	focused           bool
+	visible           atomic.Bool
+	pinned            atomic.Bool
+	needFrame         atomic.Bool
+	cursor            style.CursorShape
+	cursorSet         bool
+	cursors           map[style.CursorShape]uintptr
 	colorScheme       event.ColorScheme
 	preferNativeMenus bool
 	closed            atomic.Bool
@@ -334,16 +334,16 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	}
 
 	w := &Window{
-		display:     dpy,
-		window:      win,
-		connFD:      int(xlib.connectionNumber(dpy)),
-		waker:       waker,
-		physW:       physW,
-		physH:       physH,
-		scale:       scale,
-		role:        opts.Role,
-		resizable:   opts.Resizable,
-		hideOnBlur:  opts.HideOnBlur,
+		display:           dpy,
+		window:            win,
+		connFD:            int(xlib.connectionNumber(dpy)),
+		waker:             waker,
+		physW:             physW,
+		physH:             physH,
+		scale:             scale,
+		role:              opts.Role,
+		resizable:         opts.Resizable,
+		hideOnBlur:        opts.HideOnBlur,
 		cursors:           make(map[style.CursorShape]uintptr),
 		colorScheme:       detectColorScheme(),
 		preferNativeMenus: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
