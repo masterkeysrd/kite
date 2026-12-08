@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan/shaders"
 )
 
@@ -298,7 +299,7 @@ func (p *pipeline) beginFrame(a *api, d *device, batches int) error {
 // writeBatches fills every batch's descriptor set in a single vkUpdateDescriptorSets call.
 // Every batch in a frame shares the same viewport uniform and instance storage buffer, while
 // each batch gets its own glyph and image atlas views.
-func (p *pipeline) writeBatches(a *api, d *device, batches []DrawBatch, atl *atlas,
+func (p *pipeline) writeBatches(a *api, d *device, batches []gpubatch.DrawBatch, atl *atlas,
 	buffer uintptr, instanceBytes uint64) error {
 	n := len(batches)
 	if n == 0 {
@@ -308,7 +309,7 @@ func (p *pipeline) writeBatches(a *api, d *device, batches []DrawBatch, atl *atl
 		return fmt.Errorf("vulkan: %d batches exceed %d allocated descriptor sets", n, len(p.sets))
 	}
 	if instanceBytes == 0 {
-		instanceBytes = uint64(unsafe.Sizeof(Instance{}))
+		instanceBytes = uint64(unsafe.Sizeof(gpubatch.Instance{}))
 	}
 	// The viewport uniform occupies the first instanceOffset bytes, an offset that satisfies
 	// the alignment both binding types require.
@@ -393,7 +394,7 @@ func (p *pipeline) writeEffectSet(a *api, d *device, setIndex int, view0, view1,
 		view1 = p.placeholder[placeholderIndex(gpu.FormatRGBA8)]
 	}
 	if instanceBytes == 0 {
-		instanceBytes = uint64(unsafe.Sizeof(Instance{}))
+		instanceBytes = uint64(unsafe.Sizeof(gpubatch.Instance{}))
 	}
 	p.bufferInfo[0] = descriptorBufferInfo{Buffer: buffer, Offset: 0, Range: instanceOffset}
 	p.bufferInfo[1] = descriptorBufferInfo{Buffer: buffer, Offset: instanceOffset, Range: instanceBytes}

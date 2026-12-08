@@ -1,4 +1,4 @@
-package d3d11
+package batch
 
 import (
 	"math"
@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
+// Instance kinds shared with the Metal, Vulkan, Direct3D 11, and WebGL2 shaders.
 const (
 	KindQuad uint32 = iota
 	KindShadow
@@ -19,19 +20,24 @@ const (
 	KindBlendComposite
 )
 
-type viewportUniform struct {
-	Size    [2]float32
-	Scale   float32
-	Padding float32
+var floatKindBits = [8]uint32{
+	KindQuad:           math.Float32bits(float32(KindQuad)),
+	KindShadow:         math.Float32bits(float32(KindShadow)),
+	KindGlyph:          math.Float32bits(float32(KindGlyph)),
+	KindImage:          math.Float32bits(float32(KindImage)),
+	KindCopy:           math.Float32bits(float32(KindCopy)),
+	KindBlurH:          math.Float32bits(float32(KindBlurH)),
+	KindBackdropFilter: math.Float32bits(float32(KindBackdropFilter)),
+	KindBlendComposite: math.Float32bits(float32(KindBlendComposite)),
 }
 
-type batchUniform struct {
-	FirstInstance uint32
-	Padding       [3]uint32
-}
-
-// Instance is one drawable quad whose 16-byte aligned members match the HLSL
-// StructuredBuffer<Instance> layout byte for byte (176 bytes total).
+// Instance is one drawable quad whose 11 16-byte vec4 members match the MSL,
+// SPIR-V std430, HLSL StructuredBuffer<Instance>, and WebGL2 RGBA32F texel
+// layouts byte for byte (176 bytes total).
+//
+// For Metal, Vulkan, and Direct3D 11 (FloatTail == false), KindAndPadding holds
+// {kind, param, Float32bits(blur), 0}. For WebGL2 (FloatTail == true), it holds
+// the IEEE-754 float32 bit patterns for {float32(kind), glyphW, glyphH|blur, float32(param)}.
 type Instance struct {
 	Bounds, Box, Color, BorderColor            [4]float32
 	BorderWidths, Radii, ClipBounds, ClipRadii [4]float32
@@ -39,7 +45,16 @@ type Instance struct {
 	KindAndPadding                             [4]uint32
 }
 
-// DrawBatch is a contiguous run of instances sharing one atlas page.
+// ViewportUniform is the 16-byte Viewport uniform block shared with GPU shaders:
+// vec2 size, float scale, and one padding float.
+type ViewportUniform struct {
+	Size    [2]float32
+	Scale   float32
+	Padding float32
+}
+
+// DrawBatch is a contiguous run of instances sharing one atlas page, and
+// therefore one instanced draw call.
 type DrawBatch struct {
 	First, Count int
 	Format       gpu.TextureFormat
@@ -47,6 +62,7 @@ type DrawBatch struct {
 	Textured     bool
 }
 
+// StepKind identifies one step in an effect-bearing frame's render sequence.
 type StepKind uint8
 
 const (
@@ -56,6 +72,7 @@ const (
 	StepPopBlend
 )
 
+// RenderStep describes one draw batch or offscreen effect pass in frame order.
 type RenderStep struct {
 	Kind          StepKind
 	BatchIndex    int
@@ -105,13 +122,15 @@ func clampExpandedRect(x0, y0, x1, y1, padX, padY float32, vp geom.Size) ([4]flo
 	return [4]float32{cx0, cy0, cx1 - cx0, cy1 - cy0}, true
 }
 
-// Batcher flattens a gpu.Scene into GPU instances and draw batches while
-// reusing its backing slices for zero steady-state allocations.
+// Batcher flattens a [gpu.Scene] into [Instance] structs, draw batches, and
+// effect render steps while reusing its backing slices for zero steady-state
+// allocations. Set FloatTail to true for WebGL2's RGBA32F data-texture encoding.
 type Batcher struct {
 	Instances   []Instance
 	Batches     []DrawBatch
 	Steps       []RenderStep
 	CopyIndex   int
+	FloatTail   bool
 	clips       []gpu.Clip
 	blendStack  []blendFrame
 	batchClosed bool
@@ -129,11 +148,31 @@ func radii(r gpu.CornerRadii) [4]float32 {
 	return [4]float32{r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft}
 }
 
+func (b *Batcher) effectTail(kind, param uint32, blur float32) [4]uint32 {
+	var blurBits uint32
+	if blur != 0 {
+		blurBits = math.Float32bits(blur)
+	}
+	if b.FloatTail {
+		var paramBits uint32
+		if param != 0 {
+			paramBits = math.Float32bits(float32(param))
+		}
+		return [4]uint32{floatKindBits[kind], 0, blurBits, paramBits}
+	}
+	return [4]uint32{kind, param, blurBits, 0}
+}
+
 func (b *Batcher) add(kind uint32, i Instance, clip gpu.Clip, texture *gpu.AtlasRegion, recordStep bool) {
-	i.KindAndPadding[0] = kind
-	needsBatch := len(b.Batches) == 0 || b.batchClosed
+	if b.FloatTail {
+		i.KindAndPadding[0] = floatKindBits[kind]
+	} else {
+		i.KindAndPadding[0] = kind
+	}
+	n := len(b.Batches)
+	needsBatch := n == 0 || b.batchClosed
 	if !needsBatch && texture != nil {
-		last := b.Batches[len(b.Batches)-1]
+		last := b.Batches[n-1]
 		needsBatch = last.Textured && (texture.Format != last.Format || texture.Page != last.Page)
 	}
 	if needsBatch {
@@ -162,6 +201,7 @@ func (b *Batcher) add(kind uint32, i Instance, clip gpu.Clip, texture *gpu.Atlas
 	}
 }
 
+// Build compiles s into draw batches, instances, and effect steps.
 func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 	b.Instances = b.Instances[:0]
 	b.Batches = b.Batches[:0]
@@ -214,6 +254,10 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 					Box:    rect(g.Bounds),
 					Color:  color(g.Color),
 				}
+				if b.FloatTail {
+					i.KindAndPadding[1] = math.Float32bits(float32(g.Region.Width))
+					i.KindAndPadding[2] = math.Float32bits(float32(g.Region.Height))
+				}
 				kind := KindGlyph
 				if g.IsColor {
 					kind = KindImage
@@ -262,7 +306,7 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 			b.Instances = append(b.Instances, Instance{
 				Bounds:         copyBounds,
 				Box:            copyBounds,
-				KindAndPadding: [4]uint32{KindCopy, 0, 0, 0},
+				KindAndPadding: b.effectTail(KindCopy, 0, 0),
 			})
 			instIdx := len(b.Instances)
 			if hasBlur {
@@ -270,7 +314,7 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				b.Instances = append(b.Instances, Instance{
 					Bounds:         blurBounds,
 					Box:            blurBounds,
-					KindAndPadding: [4]uint32{KindBlurH, 0, math.Float32bits(blur), 0},
+					KindAndPadding: b.effectTail(KindBlurH, 0, blur),
 				})
 			}
 			var hasMatrix uint32
@@ -289,7 +333,7 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				Radii:          radii(f.CornerRadii),
 				ClipBounds:     rect(clip.Bounds),
 				ClipRadii:      radii(clip.Radii),
-				KindAndPadding: [4]uint32{KindBackdropFilter, hasMatrix, math.Float32bits(blur), 0},
+				KindAndPadding: b.effectTail(KindBackdropFilter, hasMatrix, blur),
 			})
 			b.Steps = append(b.Steps, RenderStep{
 				Kind:          StepBackdropFilter,
@@ -340,13 +384,13 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 			b.Instances = append(b.Instances, Instance{
 				Bounds:         blendBounds,
 				Box:            blendBounds,
-				KindAndPadding: [4]uint32{KindCopy, 0, 0, 0},
+				KindAndPadding: b.effectTail(KindCopy, 0, 0),
 			})
 			instIdx := len(b.Instances)
 			b.Instances = append(b.Instances, Instance{
 				Bounds:         blendBounds,
 				Box:            blendBounds,
-				KindAndPadding: [4]uint32{KindBlendComposite, uint32(frame.mode), 0, 0},
+				KindAndPadding: b.effectTail(KindBlendComposite, uint32(frame.mode), 0),
 			})
 			b.Steps = append(b.Steps, RenderStep{
 				Kind:          StepPopBlend,
@@ -362,7 +406,7 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 		b.Instances = append(b.Instances, Instance{
 			Bounds:         vpRect,
 			Box:            vpRect,
-			KindAndPadding: [4]uint32{KindCopy, 0, 0, 0},
+			KindAndPadding: b.effectTail(KindCopy, 0, 0),
 		})
 	}
 	return b.Batches

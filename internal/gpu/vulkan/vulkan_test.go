@@ -9,6 +9,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
+)
+
+var (
+	bounds     = gputest.Rect
+	mixedScene = gputest.MixedScene
 )
 
 // openOffscreen builds an offscreen driver or skips the test when no Vulkan device is

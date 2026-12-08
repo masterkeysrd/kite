@@ -21,4 +21,9 @@ var ErrUnsupported = errors.New("d3d11: unsupported platform")
 //go:embed shaders.hlsl
 var shaderSource string
 
+type batchUniform struct {
+	FirstInstance uint32
+	Padding       [3]uint32
+}
+
 var _ gpu.Driver = (*Driver)(nil)

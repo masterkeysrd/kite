@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
 var (
@@ -86,7 +87,7 @@ type Driver struct {
 	width  int
 	height int
 
-	batcher Batcher
+	batcher gpubatch.Batcher
 
 	// Reusable per-frame binding arrays kept on Driver to avoid heap escapes in Render.
 	frameRTV         [1]*id3d11RenderTargetView
@@ -215,7 +216,7 @@ func (d *Driver) initPipeline() error {
 	d.frameSampler[0] = d.samplerState
 
 	vpDesc := d3d11BufferDesc{
-		ByteWidth:      uint32(unsafe.Sizeof(viewportUniform{})),
+		ByteWidth:      uint32(unsafe.Sizeof(gpubatch.ViewportUniform{})),
 		Usage:          d3d11UsageDynamic,
 		BindFlags:      d3d11BindConstantBuffer,
 		CPUAccessFlags: d3d11CPUAccessWrite,
@@ -287,7 +288,7 @@ func (d *Driver) ensureInstanceBuffer(needed int) error {
 		return nil
 	}
 	capacity := max(needed, d.instanceCap*2, minInstanceCapacity)
-	stride := uint32(unsafe.Sizeof(Instance{}))
+	stride := uint32(unsafe.Sizeof(gpubatch.Instance{}))
 	desc := d3d11BufferDesc{
 		ByteWidth:           uint32(capacity) * stride,
 		Usage:               d3d11UsageDynamic,
@@ -617,7 +618,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		return err
 	}
 	vp := scene.Viewport()
-	*(*viewportUniform)(d.mapped.PData) = viewportUniform{
+	*(*gpubatch.ViewportUniform)(d.mapped.PData) = gpubatch.ViewportUniform{
 		Size:  [2]float32{vp.Width, vp.Height},
 		Scale: scene.ScaleFactor(),
 	}
@@ -631,7 +632,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		if err := d.ctx.mapResource(unsafe.Pointer(d.instanceBuf), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
 			return err
 		}
-		copy(unsafe.Slice((*Instance)(d.mapped.PData), len(instances)), instances)
+		copy(unsafe.Slice((*gpubatch.Instance)(d.mapped.PData), len(instances)), instances)
 		d.ctx.unmapResource(unsafe.Pointer(d.instanceBuf), 0)
 	}
 
@@ -831,7 +832,7 @@ func (d *Driver) drawSingleEffect(
 	return nil
 }
 
-func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
+func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch) error {
 	if err := d.ensureEffectTarget(&d.scratchA); err != nil {
 		return err
 	}
@@ -893,7 +894,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
 	var zeroRGBA [4]float32
 	for _, step := range d.batcher.Steps {
 		switch step.Kind {
-		case StepDraw:
+		case gpubatch.StepDraw:
 			batch := batches[step.BatchIndex]
 			if err := d.ctx.mapResource(unsafe.Pointer(d.batchCB), 0, d3d11MapWriteDiscard, 0, &d.mapped); err != nil {
 				return err
@@ -909,7 +910,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
 			d.ctx.psSetShaderResources(1, 2, &d.frameTexSRVs[0])
 			d.ctx.drawInstanced(quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 
-		case StepBackdropFilter:
+		case gpubatch.StepBackdropFilter:
 			d.ctx.omSetRenderTargets(0, nil)
 			if err := d.drawSingleEffect(d.scratchA.rtv, nil, cur.srv, step.CopyIndex); err != nil {
 				return err
@@ -928,7 +929,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
 			}
 			d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 
-		case StepPushBlend:
+		case gpubatch.StepPushBlend:
 			layerT, err := d.acquireLayerTarget()
 			if err != nil {
 				return err
@@ -940,7 +941,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch) error {
 			d.ctx.clearRenderTargetView(cur.rtv, &zeroRGBA)
 			d.ctx.omSetBlendState(d.blendState, nil, 0xffffffff)
 
-		case StepPopBlend:
+		case gpubatch.StepPopBlend:
 			if len(d.activeLayers) <= 1 {
 				continue
 			}

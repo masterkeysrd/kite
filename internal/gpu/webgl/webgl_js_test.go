@@ -10,6 +10,13 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
+)
+
+var (
+	bounds     = gputest.Rect
+	mixedScene = gputest.MixedScene
 )
 
 func recordingCanvas() js.Value {
@@ -151,7 +158,7 @@ func TestDriverCalls(t *testing.T) {
 		if args.Index(3).Int() != 11 {
 			t.Errorf("instance texture width: %v", args.Index(3))
 		}
-		if len(rowCounts) == 0 && pixels.Index(40).Float() != float64(KindShadow) {
+		if len(rowCounts) == 0 && pixels.Index(40).Float() != float64(gpubatch.KindShadow) {
 			t.Errorf("first instance kind: %v", pixels.Index(40))
 		}
 		rowCounts = append(rowCounts, args.Index(4).Int())

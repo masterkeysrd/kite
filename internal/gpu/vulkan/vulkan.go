@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
 // ErrNoDevice reports that a loader was found but no usable Vulkan device exists.
@@ -72,7 +73,7 @@ type Driver struct {
 	viewport viewport
 	scissor  rect2D
 
-	batcher  Batcher
+	batcher  gpubatch.Batcher
 	onResize func(widthPx, heightPx int, scaleFactor float32)
 	onClose  func()
 	closed   bool
@@ -539,13 +540,13 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 	effectSets := 0
 	for _, step := range d.batcher.Steps {
 		switch step.Kind {
-		case StepBackdropFilter:
+		case gpubatch.StepBackdropFilter:
 			if step.HasBlur {
 				effectSets += 3
 			} else {
 				effectSets += 2
 			}
-		case StepPopBlend:
+		case gpubatch.StepPopBlend:
 			if step.CopyIndex >= 0 {
 				effectSets += 2
 			}
@@ -592,7 +593,7 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 	copyIdx := d.batcher.CopyIndex
 	for _, step := range d.batcher.Steps {
 		switch step.Kind {
-		case StepDraw:
+		case gpubatch.StepDraw:
 			if !passOpen {
 				openPass(cur, d.pipeline.effectLoadPass, gpu.Color{})
 			}
@@ -602,7 +603,7 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 			batch := d.batcher.Batches[step.BatchIndex]
 			d.api.cmdDraw(d.commands.buffer, quadVertexCount, uint32(batch.Count), 0, uint32(batch.First))
 
-		case StepBackdropFilter:
+		case gpubatch.StepBackdropFilter:
 			closePass(cur)
 			if err := d.recordSingleEffect(nextSet, d.pipeline.effectClearPass, d.scratchA.framebuffer, d.pipeline.effectReplaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
 				return err
@@ -624,7 +625,7 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 				nextSet++
 			}
 
-		case StepPushBlend:
+		case gpubatch.StepPushBlend:
 			closePass(cur)
 			layerT, err := d.acquireLayerTarget(format, width, height)
 			if err != nil {
@@ -640,7 +641,7 @@ func (d *Driver) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wid
 			d.activeLayers = append(d.activeLayers, cur)
 			openPass(cur, d.pipeline.effectClearPass, gpu.Color{})
 
-		case StepPopBlend:
+		case gpubatch.StepPopBlend:
 			closePass(cur)
 			if len(d.activeLayers) <= 1 {
 				continue
@@ -689,14 +690,14 @@ func (d *Driver) colorFormat() uint32 {
 
 // instanceBytes is the byte length of the instance storage range for the built batch.
 func (d *Driver) instanceBytes() uint64 {
-	return uint64(len(d.batcher.Instances)) * uint64(unsafe.Sizeof(Instance{}))
+	return uint64(len(d.batcher.Instances)) * uint64(unsafe.Sizeof(gpubatch.Instance{}))
 }
 
 // prepareBuffer grows the combined uniform/instance buffer when needed and writes this
 // frame's contents into it.
 func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
 	instances := d.batcher.Instances
-	required := instanceOffset + len(instances)*int(unsafe.Sizeof(Instance{}))
+	required := instanceOffset + len(instances)*int(unsafe.Sizeof(gpubatch.Instance{}))
 	if required > d.capacity {
 		capacity := max(required, 2*d.capacity, minFrameBufferCapacity)
 		block, err := d.alloc.newBuffer(uint64(capacity),
@@ -712,13 +713,13 @@ func (d *Driver) prepareBuffer(scene *gpu.Scene) error {
 		return errors.New("vulkan: frame buffer unavailable")
 	}
 
-	viewport := viewportUniform{
+	viewport := gpubatch.ViewportUniform{
 		Size:  [2]float32{scene.Viewport().Width, scene.Viewport().Height},
 		Scale: scene.ScaleFactor(),
 	}
-	uniform := mappedSlice[viewportUniform](d.buffer.mapped, 1)
+	uniform := mappedSlice[gpubatch.ViewportUniform](d.buffer.mapped, 1)
 	uniform[0] = viewport
-	copy(mappedSlice[Instance](unsafe.Add(d.buffer.mapped, instanceOffset), len(instances)), instances)
+	copy(mappedSlice[gpubatch.Instance](unsafe.Add(d.buffer.mapped, instanceOffset), len(instances)), instances)
 	return d.alloc.flush(d.buffer, 0, uint64(required))
 }
 

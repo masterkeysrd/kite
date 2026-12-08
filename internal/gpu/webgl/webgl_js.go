@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
 const (
@@ -92,7 +93,7 @@ type Driver struct {
 	sceneTarget   effectTarget
 	layerPool     []effectTarget
 	activeLayers  []effectTarget
-	batcher       Batcher
+	batcher       gpubatch.Batcher
 }
 
 type effectTarget struct {
@@ -166,6 +167,7 @@ func NewCanvasDriver(canvas js.Value) (*Driver, error) {
 		activeUnit:  -1,
 		maxRows:     gl.Call("getParameter", maxTextureSize).Int(),
 		pages:       make(map[pageKey]js.Value),
+		batcher:     gpubatch.Batcher{FloatTail: true},
 	}
 	if d.maxRows <= 0 {
 		_ = d.Close()
@@ -314,7 +316,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	for start := 0; start < len(instances); {
 		end := min(start+d.maxRows, len(instances))
 		chunk := instances[start:end]
-		byteCount := len(chunk) * int(unsafe.Sizeof(Instance{}))
+		byteCount := len(chunk) * int(unsafe.Sizeof(gpubatch.Instance{}))
 		bytes := unsafe.Slice((*byte)(unsafe.Pointer(&chunk[0])), byteCount)
 		d.copyBytes(bytes)
 		floats := d.scratchFloats
@@ -405,11 +407,11 @@ func (d *Driver) acquireLayerTarget(w, h int) effectTarget {
 	return d.createEffectTarget(w, h)
 }
 
-func (d *Driver) uploadInstances(chunk []Instance) {
+func (d *Driver) uploadInstances(chunk []gpubatch.Instance) {
 	if len(chunk) == 0 {
 		return
 	}
-	byteCount := len(chunk) * int(unsafe.Sizeof(Instance{}))
+	byteCount := len(chunk) * int(unsafe.Sizeof(gpubatch.Instance{}))
 	bytes := unsafe.Slice((*byte)(unsafe.Pointer(&chunk[0])), byteCount)
 	d.copyBytes(bytes)
 	floats := d.scratchFloats
@@ -430,7 +432,7 @@ func (d *Driver) drawEffectInstance(instIdx int, allUploaded bool) {
 	d.gl.Call("drawArraysInstanced", triangleStrip, 0, 4, 1)
 }
 
-func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) error {
+func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w, h int) error {
 	gl := d.gl
 	if w <= 0 || h <= 0 {
 		return nil
@@ -465,7 +467,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) 
 
 	for _, step := range d.batcher.Steps {
 		switch step.Kind {
-		case StepDraw:
+		case gpubatch.StepDraw:
 			batch := batches[step.BatchIndex]
 			if batch.Textured {
 				texture, ok := d.pages[pageKey{batch.Format, batch.Page}]
@@ -491,7 +493,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) 
 				}
 			}
 
-		case StepBackdropFilter:
+		case gpubatch.StepBackdropFilter:
 			drawCopy(cur.tex, d.scratchA.fbo, step.CopyIndex)
 			if step.HasBlur {
 				gl.Call("bindFramebuffer", framebuffer, d.scratchB.fbo)
@@ -512,7 +514,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) 
 			}
 			gl.Call("enable", glBlend)
 
-		case StepPushBlend:
+		case gpubatch.StepPushBlend:
 			layerT := d.acquireLayerTarget(w, h)
 			d.activeLayers = append(d.activeLayers, layerT)
 			cur = layerT
@@ -521,7 +523,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []DrawBatch, w, h int) 
 			gl.Call("clear", argColorBufferBit)
 			gl.Call("enable", glBlend)
 
-		case StepPopBlend:
+		case gpubatch.StepPopBlend:
 			if len(d.activeLayers) <= 1 {
 				continue
 			}

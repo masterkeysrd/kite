@@ -11,6 +11,12 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
+)
+
+var (
+	bounds     = gputest.Rect
+	mixedScene = gputest.MixedScene
 )
 
 func BenchmarkOffscreenRender(b *testing.B) {

@@ -1,6 +1,8 @@
-package webgl
+package batch
 
 import (
+	"math"
+	"reflect"
 	"slices"
 	"testing"
 	"unsafe"
@@ -8,35 +10,13 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
-func bounds(x, y, w, h float32) geom.Rect {
-	return geom.Rect{Origin: geom.Point{X: x, Y: y}, Size: geom.Size{Width: w, Height: h}}
-}
-
-func mixedScene() *gpu.Scene {
-	s := gpu.NewScene()
-	s.SetViewport(geom.Size{Width: 100, Height: 80}, 2)
-	s.DrawShadow(gpu.Shadow{
-		Bounds:       bounds(5, 7, 20, 30),
-		Offset:       geom.Point{X: 3, Y: 4},
-		BlurRadius:   2,
-		SpreadRadius: 1,
-	})
-
-	s.PushClip(bounds(2, 4, 24, 20), gpu.UniformRadii(3))
-	s.DrawQuad(gpu.Quad{})
-	s.PushClip(bounds(12, 14, 24, 20), gpu.UniformRadii(1))
-	glyph := gpu.GlyphInstance{Region: gpu.AtlasRegion{Page: 2}}
-	s.DrawGlyphs(glyph, glyph)
-	s.PopClip()
-	s.DrawQuad(gpu.Quad{})
-	glyph.Region.Page++
-	s.DrawGlyphs(glyph)
-	s.PopClip()
-	s.DrawImage(gpu.ImageQuad{Region: gpu.AtlasRegion{Format: gpu.FormatRGBA8, Page: 3}})
-	return s
-}
+var (
+	bounds     = gputest.Rect
+	mixedScene = gputest.MixedScene
+)
 
 func TestBatcher(t *testing.T) {
 	var b Batcher
@@ -59,9 +39,8 @@ func TestBatcher(t *testing.T) {
 	viewport := [4]float32{0, 0, 100, 80}
 	parent := [4]float32{2, 4, 24, 20}
 	child := [4]float32{12, 14, 14, 10}
-
 	wantInstances := []struct {
-		kind   float32
+		kind   uint32
 		clip   [4]float32
 		radius float32
 	}{
@@ -73,39 +52,120 @@ func TestBatcher(t *testing.T) {
 		{KindGlyph, parent, 3},
 		{KindImage, viewport, 0},
 	}
-
 	for idx, want := range wantInstances {
 		i := b.Instances[idx]
-		wantRadii := radii(gpu.UniformRadii(want.radius))
-		if i.Kind != want.kind || i.ClipBounds != want.clip || i.ClipRadii != wantRadii {
-			t.Errorf("instance %d: kind %g, clip %v, radii %v; want %+v", idx, i.Kind, i.ClipBounds, i.ClipRadii, want)
+		if i.KindAndPadding[0] != want.kind || i.ClipBounds != want.clip || i.ClipRadii != radii(gpu.UniformRadii(want.radius)) {
+			t.Errorf("instance %d: kind %d, clip %v, radii %v; want %+v", idx, i.KindAndPadding[0], i.ClipBounds, i.ClipRadii, want)
+		}
+	}
+}
+
+func TestFloatTailEncoding(t *testing.T) {
+	b := Batcher{FloatTail: true}
+	b.Build(mixedScene())
+
+	glyph := b.Instances[2]
+	gotKind := math.Float32frombits(glyph.KindAndPadding[0])
+	gotW := math.Float32frombits(glyph.KindAndPadding[1])
+	gotH := math.Float32frombits(glyph.KindAndPadding[2])
+	if gotKind != float32(KindGlyph) || gotW != 8 || gotH != 14 {
+		t.Errorf("float glyph tail = (kind=%g, w=%g, h=%g), want (%d, 8, 14)", gotKind, gotW, gotH, KindGlyph)
+	}
+
+	s := gpu.NewScene()
+	s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
+	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+		Bounds:     bounds(10, 10, 40, 30),
+		BlurRadius: 4,
+		Matrix:     blend.Invert(1),
+		HasMatrix:  true,
+	})
+	s.PushBlend(blend.Multiply)
+	s.DrawQuad(gpu.Quad{Bounds: bounds(15, 15, 20, 20)})
+	s.PopBlend()
+
+	b.Build(s)
+	blurInst := b.Instances[b.Steps[0].InstanceIndex]
+	if k := math.Float32frombits(blurInst.KindAndPadding[0]); k != float32(KindBlurH) {
+		t.Errorf("blurH kind = %g, want %d", k, KindBlurH)
+	}
+	if r := math.Float32frombits(blurInst.KindAndPadding[2]); r != 4 {
+		t.Errorf("blurH radius = %g, want 4", r)
+	}
+	bfInst := b.Instances[b.Steps[0].InstanceIndex+1]
+	if k := math.Float32frombits(bfInst.KindAndPadding[0]); k != float32(KindBackdropFilter) {
+		t.Errorf("backdrop kind = %g, want %d", k, KindBackdropFilter)
+	}
+	if hm := math.Float32frombits(bfInst.KindAndPadding[3]); hm != 1 {
+		t.Errorf("backdrop hasMatrix = %g, want 1", hm)
+	}
+	compInst := b.Instances[b.Steps[3].InstanceIndex]
+	if k := math.Float32frombits(compInst.KindAndPadding[0]); k != float32(KindBlendComposite) {
+		t.Errorf("blend kind = %g, want %d", k, KindBlendComposite)
+	}
+	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(blend.Multiply) {
+		t.Errorf("blend mode = %g, want %d", m, blend.Multiply)
+	}
+}
+
+func TestColorGlyph(t *testing.T) {
+	s := gpu.NewScene()
+	s.SetViewport(geom.Size{Width: 40, Height: 40}, 1)
+	s.DrawGlyphs(gpu.GlyphInstance{
+		Bounds:  bounds(4, 4, 16, 16),
+		Color:   gpu.Color{R: 0.2, G: 0.4, B: 0.6, A: 0.5},
+		IsColor: true,
+		Region:  gpu.AtlasRegion{Format: gpu.FormatRGBA8, Page: 1},
+	})
+
+	var b Batcher
+	b.Build(s)
+	got := b.Instances[0]
+	if got.KindAndPadding[0] != KindImage {
+		t.Errorf("color glyph kind = %d, want KindImage (%d)", got.KindAndPadding[0], KindImage)
+	}
+	if got.Color != [4]float32{1, 1, 1, 0.5} {
+		t.Errorf("color glyph tint = %v, want [1 1 1 0.5]", got.Color)
+	}
+}
+
+func TestInstanceLayout(t *testing.T) {
+	const wantSize = 176
+	if got := unsafe.Sizeof(Instance{}); got != wantSize {
+		t.Fatalf("Instance is %d bytes, GPU shaders expect %d", got, wantSize)
+	}
+	if got := unsafe.Offsetof(Instance{}.KindAndPadding); got != 160 {
+		t.Fatalf("Instance.KindAndPadding sits at offset %d, shaders expect 160", got)
+	}
+
+	inst := reflect.TypeFor[Instance]()
+	for i := range inst.NumField() {
+		field := inst.Field(i)
+		if field.Type.Size() != 16 {
+			t.Errorf("Instance.%s is %d bytes, want 16", field.Name, field.Type.Size())
+		}
+		if want := uintptr(i) * 16; field.Offset != want {
+			t.Errorf("Instance.%s at offset %d, want %d", field.Name, field.Offset, want)
 		}
 	}
 
-	if unsafe.Sizeof(Instance{}) != 176 || unsafe.Offsetof(Instance{}.Kind) != 160 {
-		t.Fatal("instance layout no longer matches RGBA32F texels")
+	if got := unsafe.Sizeof(ViewportUniform{}); got != 16 {
+		t.Fatalf("ViewportUniform is %d bytes, shaders expect 16", got)
+	}
+	if got := unsafe.Offsetof(ViewportUniform{}.Scale); got != 8 {
+		t.Fatalf("ViewportUniform.Scale sits at offset %d, shaders expect 8", got)
 	}
 }
 
 func TestBatcherAllocations(t *testing.T) {
 	s := mixedScene()
 	var b Batcher
-
-	allocations := testing.AllocsPerRun(100, func() {
-		b.Build(s)
-	})
-	if allocations != 0 {
-		t.Fatalf("warm Build allocated %g times", allocations)
+	if n := testing.AllocsPerRun(100, func() { b.Build(s) }); n != 0 {
+		t.Fatalf("warm Batcher.Build allocated %g times", n)
 	}
-}
-
-func BenchmarkBatcher(b *testing.B) {
-	s := mixedScene()
-	var batcher Batcher
-	batcher.Build(s)
-	b.ReportAllocs()
-	for b.Loop() {
-		batcher.Build(s)
+	fb := Batcher{FloatTail: true}
+	if n := testing.AllocsPerRun(100, func() { fb.Build(s) }); n != 0 {
+		t.Fatalf("warm FloatTail Batcher.Build allocated %g times", n)
 	}
 }
 
@@ -147,16 +207,20 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	s.SetViewport(geom.Size{Width: 1000, Height: 800}, 1)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(0, 0, 1000, 800)})
 
+	// Matrix-only backdrop filter: copy covers [200..300] x [150..210] ± 1px.
 	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
 		Bounds:    bounds(200, 150, 100, 60),
 		Matrix:    blend.Grayscale(1),
 		HasMatrix: true,
 	})
+
+	// Blur backdrop filter (blur=4 => pad=13): copy covers [400..500]±13 x [300..350]±13.
 	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
 		Bounds:     bounds(400, 300, 100, 50),
 		BlurRadius: 4,
 	})
 
+	// Nested blend layers: inner propagates its union bounds to outer.
 	s.PushBlend(blend.Screen)
 	s.DrawQuad(gpu.Quad{Bounds: bounds(100, 100, 40, 20)})
 	s.PushBlend(blend.Multiply)
@@ -164,6 +228,7 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	s.PopBlend()
 	s.PopBlend()
 
+	// Empty blend layer should be elided completely.
 	s.PushBlend(blend.Overlay)
 	s.PopBlend()
 
@@ -196,7 +261,6 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	if matrixStep == nil || blurStep == nil || innerPop == nil || outerPop == nil {
 		t.Fatalf("missing expected effect steps: %+v", b.Steps)
 	}
-
 	if got, want := b.Instances[matrixStep.CopyIndex].Bounds, ([4]float32{199, 149, 102, 62}); got != want {
 		t.Errorf("matrix backdrop copy bounds = %v, want %v", got, want)
 	}
@@ -217,5 +281,25 @@ func TestBatcherScopedEffectBounds(t *testing.T) {
 	}
 	if got, want := b.Instances[outerPop.InstanceIndex].Bounds, ([4]float32{99, 99, 83, 63}); got != want {
 		t.Errorf("outer blend composite bounds = %v, want %v", got, want)
+	}
+}
+
+func BenchmarkBatcher(b *testing.B) {
+	s := mixedScene()
+	var batcher Batcher
+	batcher.Build(s)
+	b.ReportAllocs()
+	for b.Loop() {
+		batcher.Build(s)
+	}
+}
+
+func BenchmarkBatcherFloatTail(b *testing.B) {
+	s := mixedScene()
+	batcher := Batcher{FloatTail: true}
+	batcher.Build(s)
+	b.ReportAllocs()
+	for b.Loop() {
+		batcher.Build(s)
 	}
 }

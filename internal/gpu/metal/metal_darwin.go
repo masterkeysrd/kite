@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gpu"
+	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
 type textureKey struct {
@@ -43,7 +44,7 @@ type Driver struct {
 	frameSlot       int
 	dummy           [2]mtl.Texture
 	pages           map[textureKey]mtl.Texture
-	batcher         Batcher
+	batcher         gpubatch.Batcher
 	width           int
 	height          int
 	resized         bool
@@ -292,7 +293,7 @@ const instanceOffset = 256
 
 func (d *Driver) prepareBuffer(slot int, scene *gpu.Scene) error {
 	instances := d.batcher.Instances
-	required := instanceOffset + len(instances)*int(unsafe.Sizeof(Instance{}))
+	required := instanceOffset + len(instances)*int(unsafe.Sizeof(gpubatch.Instance{}))
 	if required > d.capacities[slot] {
 		capacity := max(required, 2*d.capacities[slot])
 		buffer := d.device.NewBuffer(capacity, mtl.StorageModeShared)
@@ -306,7 +307,7 @@ func (d *Driver) prepareBuffer(slot int, scene *gpu.Scene) error {
 	ptr := d.buffers[slot].Contents()
 	view := scene.Viewport()
 	*(*[4]float32)(ptr) = [4]float32{view.Width, view.Height, scene.ScaleFactor(), 0}
-	copy(unsafe.Slice((*Instance)(unsafe.Add(ptr, instanceOffset)), len(instances)), instances)
+	copy(unsafe.Slice((*gpubatch.Instance)(unsafe.Add(ptr, instanceOffset)), len(instances)), instances)
 	return nil
 }
 
@@ -501,7 +502,7 @@ func (d *Driver) renderEffects(
 
 	for _, step := range d.batcher.Steps {
 		switch step.Kind {
-		case StepDraw:
+		case gpubatch.StepDraw:
 			if curEnc.IsNil() {
 				curEnc, err = d.beginPass(cmd, buf, curTarget, mtl.LoadActionLoad, mtl.ClearColor{}, d.pipeline)
 				if err != nil {
@@ -518,7 +519,7 @@ func (d *Driver) renderEffects(
 			}
 			curEnc.DrawPrimitives(mtl.PrimitiveTypeTriangleStrip, 0, quadVertexCount, batch.Count, batch.First)
 
-		case StepBackdropFilter:
+		case gpubatch.StepBackdropFilter:
 			if !curEnc.IsNil() {
 				curEnc.EndEncoding()
 				curEnc = mtl.RenderCommandEncoder{}
@@ -539,7 +540,7 @@ func (d *Driver) renderEffects(
 				}
 			}
 
-		case StepPushBlend:
+		case gpubatch.StepPushBlend:
 			if !curEnc.IsNil() {
 				curEnc.EndEncoding()
 				curEnc = mtl.RenderCommandEncoder{}
@@ -555,7 +556,7 @@ func (d *Driver) renderEffects(
 				return err
 			}
 
-		case StepPopBlend:
+		case gpubatch.StepPopBlend:
 			if !curEnc.IsNil() {
 				curEnc.EndEncoding()
 				curEnc = mtl.RenderCommandEncoder{}
