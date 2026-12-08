@@ -14,9 +14,12 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	syswin32 "github.com/masterkeysrd/kite/internal/win32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -57,14 +60,28 @@ var (
 	procReleaseCapture                = user32.NewProc("ReleaseCapture")
 	procTrackMouseEvent               = user32.NewProc("TrackMouseEvent")
 	procScreenToClient                = user32.NewProc("ScreenToClient")
+	procClientToScreen                = user32.NewProc("ClientToScreen")
 	procMonitorFromWindow             = user32.NewProc("MonitorFromWindow")
+	procMonitorFromRect               = user32.NewProc("MonitorFromRect")
 	procGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
+	procSetMenu                       = user32.NewProc("SetMenu")
+	procDrawMenuBar                   = user32.NewProc("DrawMenuBar")
+	procGetSystemMenu                 = user32.NewProc("GetSystemMenu")
+	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
+	procBringWindowToTop              = user32.NewProc("BringWindowToTop")
+	procIsIconic                      = user32.NewProc("IsIconic")
+	procFindWindowW                   = user32.NewProc("FindWindowW")
+	procIsWindowVisible               = user32.NewProc("IsWindowVisible")
+	procGetWindowRect                 = user32.NewProc("GetWindowRect")
+	procCalculatePopupWindowPosition  = user32.NewProc("CalculatePopupWindowPosition")
 
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 
 	procSetProcessDpiAwareness = shcore.NewProc("SetProcessDpiAwareness")
+	procGetDpiForMonitor       = shcore.NewProc("GetDpiForMonitor")
 
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
+	procDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
 
 	procImmGetContext           = imm32.NewProc("ImmGetContext")
 	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
@@ -80,12 +97,32 @@ const (
 
 	cwUseDefault uintptr = 0x80000000
 
-	swShow = 5
+	swHide    = 0
+	swShow    = 5
+	swRestore = 9
 
-	swpNoZOrder   = 0x0004
-	swpNoActivate = 0x0010
+	swpNoSize       = 0x0001
+	swpNoMove       = 0x0002
+	swpNoZOrder     = 0x0004
+	swpNoActivate   = 0x0010
+	swpFrameChanged = 0x0020
+
+	hwndTopMost = ^uintptr(0) // (HWND)-1
+	hwndMessage = ^uintptr(2) // (HWND)-3
 
 	monitorDefaultToPrimary = 0x00000001
+	monitorDefaultToNearest = 0x00000002
+	mdtEffectiveDPI         = 0
+
+	panelAnchorGap   float32 = 12
+	panelOverflowGap float32 = 4
+	panelEdgeMargin  float32 = 12
+
+	dwmwaExtendedFrameBounds = 9
+
+	tpmLeftAlign = 0x0000
+	tpmTopAlign  = 0x0000
+	tpmWorkArea  = 0x10000
 
 	htClient = 1
 	tmeLeave = 0x00000002
@@ -100,12 +137,17 @@ const (
 
 	dwmwaUseImmersiveDarkModeBefore20H1 = 19
 	dwmwaUseImmersiveDarkMode           = 20
+	dwmwaWindowCornerPreference         = 33
+
+	dwmwcpRound = 2
 
 	dpiAwarenessContextPerMonitorAwareV2 = ^uintptr(3) // (DPI_AWARENESS_CONTEXT)-4
 	processPerMonitorDPIAware            = 2
 	hresultAccessDenied                  = 0x80070005
 
+	wmNull                = 0x0000
 	wmSize                = 0x0005
+	wmActivate            = 0x0006
 	wmSetFocus            = 0x0007
 	wmKillFocus           = 0x0008
 	wmPaint               = 0x000F
@@ -116,6 +158,8 @@ const (
 	wmSetCursor           = 0x0020
 	wmGetMinMaxInfo       = 0x0024
 	wmNCCreate            = 0x0081
+	wmNCPaint             = 0x0085
+	wmNCActivate          = 0x0086
 	wmKeyDown             = 0x0100
 	wmKeyUp               = 0x0101
 	wmChar                = 0x0102
@@ -124,6 +168,8 @@ const (
 	wmIMEStartComposition = 0x010D
 	wmIMEEndComposition   = 0x010E
 	wmIMEComposition      = 0x010F
+	wmCommand             = 0x0111
+	wmSysCommand          = 0x0112
 	wmMouseMove           = 0x0200
 	wmLButtonDown         = 0x0201
 	wmLButtonUp           = 0x0202
@@ -140,6 +186,8 @@ const (
 	wmDPIChanged          = 0x02E0
 	wmApp                 = 0x8000
 	wmKiteWake            = wmApp + 1
+	wmAppQuit             = wmApp + 2
+	wmWindowClose         = wmApp + 3
 
 	mouseBitLeft   uint8 = 1 << 0
 	mouseBitMiddle uint8 = 1 << 1
@@ -153,6 +201,10 @@ type rect struct {
 
 type point struct {
 	x, y int32
+}
+
+type winSize struct {
+	cx, cy int32
 }
 
 type wndClassExW struct {
@@ -246,6 +298,8 @@ const (
 	_ = uint(unsafe.Sizeof(rect{}) - 16)
 	_ = uint(8 - unsafe.Sizeof(point{}))
 	_ = uint(unsafe.Sizeof(point{}) - 8)
+	_ = uint(8 - unsafe.Sizeof(winSize{}))
+	_ = uint(unsafe.Sizeof(winSize{}) - 8)
 	_ = uint(40 - unsafe.Sizeof(minMaxInfo{}))
 	_ = uint(unsafe.Sizeof(minMaxInfo{}) - 40)
 	_ = uint(40 - unsafe.Sizeof(monitorInfo{}))
@@ -280,16 +334,20 @@ var (
 	windowMu       sync.RWMutex
 	windowMap      = map[uintptr]*Window{}
 	pendingWindows = map[uintptr]*Window{}
+	appMap         = map[uintptr]*App{}
 	nextPendingID  atomic.Uintptr
 )
 
 // Window implements contract.Window backed by a native Win32 HWND.
 type Window struct {
-	hwnd      uintptr
-	style     uint32
-	exStyle   uint32
-	minWidth  float32
-	minHeight float32
+	hwnd       uintptr
+	style      uint32
+	exStyle    uint32
+	minWidth   float32
+	minHeight  float32
+	role       contract.WindowRole
+	hidden     bool
+	hideOnBlur bool
 
 	sizeMu   sync.RWMutex
 	logicalW float32
@@ -302,8 +360,16 @@ type Window struct {
 	running     atomic.Bool
 	closed      atomic.Bool
 	destroyed   atomic.Bool
+	visible     atomic.Bool
+	pinned      atomic.Bool
 
 	handler          contract.Handler
+	app              *App
+	hasMenu          bool
+	hmenu            uintptr
+	menuActions      map[uint16]func()
+	menuBitmaps      []uintptr
+	inPopupMenu      bool
 	hcursor          uintptr
 	cursorShape      style.CursorShape
 	cursorSet        bool
@@ -316,11 +382,19 @@ type Window struct {
 	imeRect          geom.Rect
 	imeActive        bool
 	imeRectSet       bool
+	anchored         bool
+	lastAnchor       geom.Rect
+	hasLastAnchor    bool
 }
 
 var (
-	_ contract.Window    = (*Window)(nil)
-	_ contract.IMETarget = (*Window)(nil)
+	_ contract.Window             = (*Window)(nil)
+	_ contract.IMETarget          = (*Window)(nil)
+	_ contract.MenuBarTarget      = (*Window)(nil)
+	_ contract.ContextMenuTarget  = (*Window)(nil)
+	_ contract.WindowMenuTarget   = (*Window)(nil)
+	_ contract.PanelTarget        = (*Window)(nil)
+	_ contract.ScreenCoordsTarget = (*Window)(nil)
 )
 
 func enableDPIAwareness() {
@@ -371,6 +445,10 @@ func registerWindowClass() error {
 
 // OpenWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+	return openWindow(opts)
+}
+
+func openWindow(opts contract.WindowOptions) (*Window, error) {
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
 		return nil, err
@@ -395,17 +473,20 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		return nil, fmt.Errorf("win32: encode title: %w", err)
 	}
 
-	winStyle, winExStyle := windowStyles(opts.Frameless, opts.Resizable)
+	winStyle, winExStyle := windowStylesForOptions(opts)
 	w := &Window{
-		style:     winStyle,
-		exStyle:   winExStyle,
-		minWidth:  opts.MinWidth,
-		minHeight: opts.MinHeight,
-		logicalW:  opts.Width,
-		logicalH:  opts.Height,
-		scale:     1.0,
-		dpi:       96,
-		hcursor:   loadStandardCursor(idcArrow),
+		style:      winStyle,
+		exStyle:    winExStyle,
+		minWidth:   opts.MinWidth,
+		minHeight:  opts.MinHeight,
+		role:       opts.Role,
+		hidden:     opts.Hidden,
+		hideOnBlur: opts.HideOnBlur,
+		logicalW:   opts.Width,
+		logicalH:   opts.Height,
+		scale:      1.0,
+		dpi:        96,
+		hcursor:    loadStandardCursor(idcArrow),
 	}
 
 	pendingID := nextPendingID.Add(1)
@@ -440,13 +521,17 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		return nil, fmt.Errorf("win32: CreateWindowExW: %w", createErr)
 	}
 
+	if opts.MenuBar != nil {
+		w.SetMenuBar(*opts.MenuBar)
+	}
+
 	dpi := getWindowDPI(hwnd)
 	scale := dpiToScale(dpi)
 	physW := max(int32(1), logicalToPhysical(opts.Width, scale))
 	physH := max(int32(1), logicalToPhysical(opts.Height, scale))
 
 	rc := rect{right: physW, bottom: physH}
-	adjustWindowRectForDPI(&rc, winStyle, winExStyle, dpi)
+	adjustWindowRectForDPI(&rc, winStyle, winExStyle, w.hasMenu, dpi)
 	outerW := rc.right - rc.left
 	outerH := rc.bottom - rc.top
 
@@ -477,6 +562,9 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	scheme := readColorScheme()
 	w.scheme.Store(uint32(scheme))
 	applyDarkTitleBar(hwnd, scheme == event.ColorSchemeDark)
+	if opts.Role == contract.WindowRolePanel {
+		applyRoundedCorners(hwnd)
+	}
 
 	return w, nil
 }
@@ -563,6 +651,409 @@ func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
 	}
 }
 
+var _ contract.MenuStylePreference = (*Window)(nil)
+
+// HasNativeMenuBar reports true on Windows, where Win32 HMENU is available
+// whenever the caller opts into MenuStyleNative.
+func (w *Window) HasNativeMenuBar() bool {
+	return true
+}
+
+// PreferNativeMenus reports false on Windows so MenuStyleAuto uses Kite's
+// modern GPU-rendered menus by default; callers can still select MenuStyleNative
+// to attach Win32 HMENU/TrackPopupMenuEx menus explicitly.
+func (w *Window) PreferNativeMenus() bool {
+	return false
+}
+
+func (w *Window) SetMenuBar(m menu.Menu) {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	oldMenu := w.hmenu
+	oldBitmaps := w.menuBitmaps
+
+	if m.IsEmpty() {
+		w.hmenu = 0
+		w.menuActions = nil
+		w.menuBitmaps = nil
+		w.hasMenu = false
+		_, _, _ = procSetMenu.Call(w.hwnd, 0)
+		_, _, _ = procDrawMenuBar.Call(w.hwnd)
+		syswin32.DestroyHMENU(oldMenu, oldBitmaps)
+		return
+	}
+
+	hmenu, actions, bitmaps := syswin32.BuildHMENU(m, true)
+	if hmenu == 0 {
+		return
+	}
+	w.hmenu = hmenu
+	w.menuActions = actions
+	w.menuBitmaps = bitmaps
+	w.hasMenu = true
+	_, _, _ = procSetMenu.Call(w.hwnd, hmenu)
+	_, _, _ = procDrawMenuBar.Call(w.hwnd)
+	if w.ColorScheme() == event.ColorSchemeDark {
+		syswin32.DrawDarkMenuBarBottomLine(w.hwnd, true)
+	}
+	syswin32.DestroyHMENU(oldMenu, oldBitmaps)
+}
+
+func (w *Window) ShowContextMenu(m menu.Menu, x, y float32) bool {
+	if w.hwnd == 0 || w.destroyed.Load() || m.IsEmpty() {
+		return false
+	}
+	hmenu, actions, bitmaps := syswin32.BuildHMENU(m, false)
+	if hmenu == 0 {
+		return false
+	}
+	defer syswin32.DestroyHMENU(hmenu, bitmaps)
+
+	scale := w.currentScale()
+	pt := point{
+		x: logicalToPhysical(x, scale),
+		y: logicalToPhysical(y, scale),
+	}
+	_, _, _ = procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
+
+	w.inPopupMenu = true
+	defer func() { w.inPopupMenu = false }()
+
+	_, _, _ = procSetForegroundWindow.Call(w.hwnd)
+	cmd := syswin32.TrackPopupMenu(hmenu, w.hwnd, pt.x, pt.y, 0)
+	_, _, _ = procPostMessageW.Call(w.hwnd, wmNull, 0, 0)
+	if cmd != 0 {
+		if fn := actions[cmd]; fn != nil {
+			fn()
+		}
+	}
+	return true
+}
+
+func (w *Window) ShowWindowMenu(x, y float32) bool {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return false
+	}
+	sysMenu, _, _ := procGetSystemMenu.Call(w.hwnd, 0)
+	if sysMenu == 0 {
+		return false
+	}
+
+	scale := w.currentScale()
+	pt := point{
+		x: logicalToPhysical(x, scale),
+		y: logicalToPhysical(y, scale),
+	}
+	_, _, _ = procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
+
+	w.inPopupMenu = true
+	defer func() { w.inPopupMenu = false }()
+
+	cmd := syswin32.TrackPopupMenu(sysMenu, w.hwnd, pt.x, pt.y, 0)
+	if cmd != 0 {
+		_, _, _ = procPostMessageW.Call(w.hwnd, wmSysCommand, uintptr(cmd), 0)
+	}
+	return true
+}
+
+func (w *Window) Show() {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	wasVisible := w.visible.Swap(true)
+	iconic, _, _ := procIsIconic.Call(w.hwnd)
+	if iconic != 0 {
+		_, _, _ = procShowWindow.Call(w.hwnd, swRestore)
+	} else {
+		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
+	}
+	_, _, _ = procBringWindowToTop.Call(w.hwnd)
+	_, _, _ = procSetForegroundWindow.Call(w.hwnd)
+	if !wasVisible {
+		w.notifyVisibility(true)
+	}
+	w.needFrame = true
+	w.Wake()
+}
+
+func (w *Window) Hide() {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	wasVisible := w.visible.Swap(false)
+	_, _, _ = procShowWindow.Call(w.hwnd, swHide)
+	if wasVisible {
+		w.notifyVisibility(false)
+	}
+}
+
+func (w *Window) Visible() bool {
+	return w.visible.Load()
+}
+
+func (w *Window) SetSize(width, height float32) {
+	if w.hwnd == 0 || w.destroyed.Load() || width <= 0 || height <= 0 {
+		return
+	}
+	if w.role == contract.WindowRolePanel && w.anchored {
+		workArea, monScale, monDPI := monitorWorkAreaForAnchor(w.hwnd, w.lastAnchor, w.hasLastAnchor, w.currentScale())
+		physW := max(int32(1), logicalToPhysical(width, monScale))
+		physH := max(int32(1), logicalToPhysical(height, monScale))
+		rc := rect{right: physW, bottom: physH}
+		adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+		outerW := rc.right - rc.left
+		outerH := rc.bottom - rc.top
+		physX, physY := computePanelPhysicalOrigin(workArea, w.lastAnchor, w.hasLastAnchor, width, height, monScale, outerW, outerH)
+		_, _, _ = procSetWindowPos.Call(
+			w.hwnd,
+			hwndTopMost,
+			uintptr(physX),
+			uintptr(physY),
+			uintptr(outerW),
+			uintptr(outerH),
+			swpNoActivate,
+		)
+		w.setSize(width, height, monScale, monDPI)
+		w.notifyResize()
+		w.needFrame = true
+		return
+	}
+
+	dpi := w.currentDPI()
+	scale := dpiToScale(dpi)
+	physW := max(int32(1), logicalToPhysical(width, scale))
+	physH := max(int32(1), logicalToPhysical(height, scale))
+	rc := rect{right: physW, bottom: physH}
+	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, dpi)
+	outerW := rc.right - rc.left
+	outerH := rc.bottom - rc.top
+	_, _, _ = procSetWindowPos.Call(
+		w.hwnd,
+		0,
+		0,
+		0,
+		uintptr(outerW),
+		uintptr(outerH),
+		swpNoMove|swpNoZOrder|swpNoActivate,
+	)
+	w.setSize(width, height, scale, dpi)
+	w.notifyResize()
+	w.needFrame = true
+}
+
+func visibleTrayOverflowRect(scale float32) (geom.Rect, rect, bool) {
+	if scale <= 0 {
+		scale = 1
+	}
+	for _, className := range []string{
+		"TopLevelWindowForOverflowXamlIsland", // Windows 11 overflow flyout
+		"NotifyIconOverflowWindow",            // Windows 10 / classic overflow flyout
+	} {
+		cls, err := windows.UTF16PtrFromString(className)
+		if err != nil {
+			continue
+		}
+		hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
+		runtime.KeepAlive(cls)
+		if hwnd == 0 {
+			continue
+		}
+		vis, _, _ := procIsWindowVisible.Call(hwnd)
+		if vis == 0 {
+			continue
+		}
+		var rc rect
+		gotBounds := false
+		if procDwmGetWindowAttribute.Find() == nil {
+			hr, _, _ := procDwmGetWindowAttribute.Call(
+				hwnd,
+				dwmwaExtendedFrameBounds,
+				uintptr(unsafe.Pointer(&rc)),
+				unsafe.Sizeof(rc),
+			)
+			if hr == 0 && rc.right > rc.left && rc.bottom > rc.top {
+				gotBounds = true
+			}
+		}
+		if !gotBounds {
+			ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+			if ok == 0 || rc.right <= rc.left || rc.bottom <= rc.top {
+				continue
+			}
+		}
+		logical := geom.Rect{
+			Origin: geom.Point{
+				X: physicalToLogical(rc.left, scale),
+				Y: physicalToLogical(rc.top, scale),
+			},
+			Size: geom.Size{
+				Width:  physicalToLogical(rc.right-rc.left, scale),
+				Height: physicalToLogical(rc.bottom-rc.top, scale),
+			},
+		}
+		return logical, rc, true
+	}
+	return geom.Rect{}, rect{}, false
+}
+
+func computePanelPhysicalOrigin(workArea, anchor geom.Rect, hasAnchor bool, panelW, panelH, scale float32, outerW, outerH int32) (int32, int32) {
+	excludeLogical, excludePhys, hasOverflow := visibleTrayOverflowRect(scale)
+	inOverflow := hasAnchor && hasOverflow && anchorInsideRect(anchor, excludeLogical)
+	var pos geom.Point
+	if hasAnchor {
+		gap := panelAnchorGap
+		if inOverflow {
+			gap = panelOverflowGap
+		}
+		pos = anchorRectWithExclusion(anchor, workArea, excludeLogical, inOverflow, panelW, panelH, gap, panelEdgeMargin)
+	} else {
+		pos = computeUnanchoredPanelPos(workArea, panelW, panelH, panelEdgeMargin)
+	}
+	physX := logicalToPhysical(pos.X, scale)
+	physY := logicalToPhysical(pos.Y, scale)
+
+	if hasAnchor && procCalculatePopupWindowPosition.Find() == nil {
+		anchorPt := point{x: physX, y: physY}
+		sz := winSize{cx: outerW, cy: outerH}
+		var excludePtr uintptr
+		var ex rect
+		if inOverflow {
+			ex = excludePhys
+			excludePtr = uintptr(unsafe.Pointer(&ex))
+		}
+		var outRC rect
+		ok, _, _ := procCalculatePopupWindowPosition.Call(
+			uintptr(unsafe.Pointer(&anchorPt)),
+			uintptr(unsafe.Pointer(&sz)),
+			tpmLeftAlign|tpmTopAlign|tpmWorkArea,
+			excludePtr,
+			uintptr(unsafe.Pointer(&outRC)),
+		)
+		runtime.KeepAlive(anchorPt)
+		runtime.KeepAlive(sz)
+		runtime.KeepAlive(ex)
+		if ok != 0 {
+			physX = outRC.left
+			physY = outRC.top
+		}
+	}
+	return physX, physY
+}
+
+func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	w.anchored = true
+	w.lastAnchor = anchor
+	w.hasLastAnchor = hasAnchor
+	workArea, monScale, monDPI := monitorWorkAreaForAnchor(w.hwnd, anchor, hasAnchor, w.currentScale())
+	panelW, panelH, _ := w.Size()
+
+	physW := max(int32(1), logicalToPhysical(panelW, monScale))
+	physH := max(int32(1), logicalToPhysical(panelH, monScale))
+	rc := rect{right: physW, bottom: physH}
+	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+	outerW := rc.right - rc.left
+	outerH := rc.bottom - rc.top
+	physX, physY := computePanelPhysicalOrigin(workArea, anchor, hasAnchor, panelW, panelH, monScale, outerW, outerH)
+
+	insertAfter := uintptr(0)
+	flags := uintptr(swpNoActivate)
+	if w.role == contract.WindowRolePanel {
+		insertAfter = hwndTopMost
+	} else {
+		flags |= swpNoZOrder
+	}
+	_, _, _ = procSetWindowPos.Call(
+		w.hwnd,
+		insertAfter,
+		uintptr(physX),
+		uintptr(physY),
+		uintptr(outerW),
+		uintptr(outerH),
+		flags,
+	)
+	w.Show()
+}
+
+func (w *Window) SetPinned(pinned bool) {
+	w.pinned.Store(pinned)
+}
+
+func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return geom.Point{}, false
+	}
+	scale := w.currentScale()
+	pt := point{
+		x: logicalToPhysical(x, scale),
+		y: logicalToPhysical(y, scale),
+	}
+	if r, _, _ := procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt))); r == 0 {
+		return geom.Point{}, false
+	}
+	return geom.Point{
+		X: float32(pt.x) / scale,
+		Y: float32(pt.y) / scale,
+	}, true
+}
+
+func (w *Window) ShowAtScreen(pos geom.Point) {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	w.anchored = false
+	probe := geom.Rect{Origin: pos}
+	workArea, monScale, monDPI := monitorWorkAreaForAnchor(w.hwnd, probe, true, w.currentScale())
+	panelW, panelH, _ := w.Size()
+
+	visLeft := workArea.Origin.X
+	visTop := workArea.Origin.Y
+	visRight := workArea.Origin.X + workArea.Size.Width
+	visBottom := workArea.Origin.Y + workArea.Size.Height
+	px := pos.X
+	if px+panelW > visRight {
+		px = pos.X - panelW
+	}
+	py := pos.Y
+	if py+panelH > visBottom {
+		py = pos.Y - panelH
+	}
+	maxX := max(visLeft, visRight-panelW)
+	maxY := max(visTop, visBottom-panelH)
+	px = min(max(px, visLeft), maxX)
+	py = min(max(py, visTop), maxY)
+
+	physX := logicalToPhysical(px, monScale)
+	physY := logicalToPhysical(py, monScale)
+	physW := max(int32(1), logicalToPhysical(panelW, monScale))
+	physH := max(int32(1), logicalToPhysical(panelH, monScale))
+	rc := rect{right: physW, bottom: physH}
+	adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, monDPI)
+	outerW := rc.right - rc.left
+	outerH := rc.bottom - rc.top
+
+	insertAfter := uintptr(0)
+	flags := uintptr(swpNoActivate)
+	if w.role == contract.WindowRolePanel {
+		insertAfter = hwndTopMost
+	} else {
+		flags |= swpNoZOrder
+	}
+	_, _, _ = procSetWindowPos.Call(
+		w.hwnd,
+		insertAfter,
+		uintptr(physX),
+		uintptr(physY),
+		uintptr(outerW),
+		uintptr(outerH),
+		flags,
+	)
+	w.Show()
+}
+
 func (w *Window) Wake() {
 	if w.closed.Load() || w.destroyed.Load() || w.hwnd == 0 {
 		return
@@ -578,6 +1069,19 @@ func (w *Window) Wake() {
 
 func (w *Window) Close() {
 	w.closed.Store(true)
+	if w.app != nil && !w.app.quit.Load() {
+		if windows.GetCurrentThreadId() == w.app.threadID {
+			w.app.removeWindow(w)
+			if w.hwnd != 0 {
+				_, _, _ = procShowWindow.Call(w.hwnd, swHide)
+			}
+			return
+		}
+		if w.hwnd != 0 {
+			_, _, _ = procPostMessageW.Call(w.hwnd, wmWindowClose, 0, 0)
+		}
+		return
+	}
 	if w.running.Load() {
 		if w.hwnd != 0 {
 			_, _, _ = procPostMessageW.Call(w.hwnd, wmKiteWake, 0, 0)
@@ -595,6 +1099,14 @@ func (w *Window) destroyWindow() {
 	if hwnd == 0 {
 		return
 	}
+	if w.hmenu != 0 {
+		_, _, _ = procSetMenu.Call(hwnd, 0)
+		syswin32.DestroyHMENU(w.hmenu, w.menuBitmaps)
+		w.hmenu = 0
+		w.menuBitmaps = nil
+		w.menuActions = nil
+		w.hasMenu = false
+	}
 	windowMu.Lock()
 	delete(windowMap, hwnd)
 	windowMu.Unlock()
@@ -611,10 +1123,16 @@ func (w *Window) Run(handler contract.Handler) error {
 	defer w.running.Store(false)
 
 	w.handler = handler
-	_, _, _ = procShowWindow.Call(w.hwnd, swShow)
-	_, _, _ = procUpdateWindow.Call(w.hwnd)
+	if !w.hidden {
+		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
+		_, _, _ = procUpdateWindow.Call(w.hwnd)
+		wasVisible := w.visible.Swap(true)
+		if !wasVisible {
+			w.notifyVisibility(true)
+		}
+		w.needFrame = true
+	}
 	w.notifyResize()
-	w.needFrame = true
 
 	var m msg
 	for !w.closed.Load() {
@@ -666,10 +1184,37 @@ func (w *Window) notifyResize() {
 	}
 }
 
+func (w *Window) notifyVisibility(visible bool) {
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(visible)
+	}
+}
+
 func (w *Window) renderFrame() {
 	if w.handler.OnFrame != nil && !w.closed.Load() {
 		w.handler.OnFrame()
 	}
+}
+
+// isPrintableVK reports whether vk is a character-producing virtual key that
+// WM_CHAR normally delivers when no shortcut modifier is active.
+func isPrintableVK(vk uint32) bool {
+	if vk == vkSpace {
+		return true
+	}
+	if (vk >= vk0 && vk <= vk9) || (vk >= vkA && vk <= vkZ) {
+		return true
+	}
+	switch vk {
+	case vkOem1, vkOemPlus, vkOemComma, vkOemMinus, vkOemPeriod,
+		vkOem2, vkOem3, vkOem4, vkOem5, vkOem6, vkOem7:
+		return true
+	}
+	return false
+}
+
+func (s *surrogateState) reset() {
+	s.high = 0
 }
 
 func lookupWindow(hwnd uintptr) *Window {
@@ -677,6 +1222,13 @@ func lookupWindow(hwnd uintptr) *Window {
 	w := windowMap[hwnd]
 	windowMu.RUnlock()
 	return w
+}
+
+func lookupApp(hwnd uintptr) *App {
+	windowMu.RLock()
+	a := appMap[hwnd]
+	windowMu.RUnlock()
+	return a
 }
 
 func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
@@ -691,6 +1243,10 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		}
 		r, _, _ := procDefWindowProcW.Call(hwnd, message, wParam, lParam)
 		return r
+	}
+
+	if a := lookupApp(hwnd); a != nil {
+		return a.handleMessage(hwnd, uint32(message), wParam, lParam)
 	}
 
 	w := lookupWindow(hwnd)
@@ -758,6 +1314,9 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmEnterSizeMove:
 		w.inSizeMove = true
+		if w.handler.OnFocusChange != nil {
+			w.handler.OnFocusChange(true)
+		}
 		return 0
 
 	case wmExitSizeMove:
@@ -774,7 +1333,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 					right:  logicalToPhysical(w.minWidth, scale),
 					bottom: logicalToPhysical(w.minHeight, scale),
 				}
-				adjustWindowRectForDPI(&rc, w.style, w.exStyle, dpi)
+				adjustWindowRectForDPI(&rc, w.style, w.exStyle, w.hasMenu, dpi)
 				if w.minWidth > 0 {
 					mmi.ptMinTrackSize.x = rc.right - rc.left
 				}
@@ -783,6 +1342,20 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 				}
 				return 0
 			}
+		}
+
+	case wmActivate:
+		active := uint16(wParam & 0xFFFF)
+		if shouldHidePanelOnActivate(w.hideOnBlur, w.pinned.Load(), w.visible.Load(), w.inPopupMenu, active) {
+			w.Hide()
+		}
+
+	case wmCommand:
+		if id, ok := isMenuCommand(wParam, lParam); ok {
+			if fn := w.menuActions[id]; fn != nil {
+				fn()
+			}
+			return 0
 		}
 
 	case wmPaint:
@@ -804,11 +1377,35 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		scheme := readColorScheme()
 		if scheme != w.ColorScheme() {
 			w.scheme.Store(uint32(scheme))
-			applyDarkTitleBar(hwnd, scheme == event.ColorSchemeDark)
+			dark := scheme == event.ColorSchemeDark
+			applyDarkTitleBar(hwnd, dark)
+			syswin32.FlushDarkMenuThemes()
+			if w.hasMenu {
+				_, _, _ = procDrawMenuBar.Call(hwnd)
+				syswin32.DrawDarkMenuBarBottomLine(hwnd, dark)
+			}
 			w.emit(&internalevent.RawColorScheme{Scheme: scheme})
 			w.needFrame = true
 		}
 		return 0
+
+	case wmNCPaint, wmNCActivate:
+		r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
+		if w.hasMenu && w.ColorScheme() == event.ColorSchemeDark {
+			syswin32.DrawDarkMenuBarBottomLine(hwnd, true)
+		}
+		return r
+
+	case syswin32.WMUAHDrawMenu, syswin32.WMUAHDrawMenuItem:
+		if handled, res := syswin32.HandleDarkMenuBarMessage(
+			hwnd,
+			uintptr(message),
+			wParam,
+			lParam,
+			w.ColorScheme() == event.ColorSchemeDark,
+		); handled {
+			return res
+		}
 
 	case wmMouseMove:
 		if !w.trackingMouse {
@@ -941,16 +1538,33 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 
 	case wmSetFocus:
 		w.emit(&internalevent.RawFocusIn{})
+		if w.handler.OnFocusChange != nil {
+			w.handler.OnFocusChange(true)
+		}
 		return 0
 
 	case wmKillFocus:
 		w.surrogate.reset()
 		w.pressedButtons = 0
 		w.emit(&internalevent.RawFocusOut{})
+		if w.handler.OnFocusChange != nil {
+			w.handler.OnFocusChange(false)
+		}
+		return 0
+
+	case wmWindowClose:
+		if w.app != nil {
+			w.app.removeWindow(w)
+		}
+		w.destroyWindow()
 		return 0
 
 	case wmClose:
 		if w.handler.OnCloseRequested != nil && !w.handler.OnCloseRequested() {
+			return 0
+		}
+		if w.app != nil {
+			w.app.handleWindowClosed(w)
 			return 0
 		}
 		w.closed.Store(true)
@@ -1017,12 +1631,16 @@ func getWindowDPI(hwnd uintptr) uint32 {
 	return 96
 }
 
-func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle, dpi uint32) {
+func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle uint32, hasMenu bool, dpi uint32) {
+	var bMenu uintptr
+	if hasMenu {
+		bMenu = 1
+	}
 	if procAdjustWindowRectExForDpi.Find() == nil && dpi != 0 {
 		if r, _, _ := procAdjustWindowRectExForDpi.Call(
 			uintptr(unsafe.Pointer(rc)),
 			uintptr(winStyle),
-			0,
+			bMenu,
 			uintptr(winExStyle),
 			uintptr(dpi),
 		); r != 0 {
@@ -1032,9 +1650,52 @@ func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle, dpi uint32) {
 	_, _, _ = procAdjustWindowRectEx.Call(
 		uintptr(unsafe.Pointer(rc)),
 		uintptr(winStyle),
-		0,
+		bMenu,
 		uintptr(winExStyle),
 	)
+}
+
+func getMonitorDPI(mon, fallbackHwnd uintptr) uint32 {
+	if mon != 0 && procGetDpiForMonitor.Find() == nil {
+		var dpiX, dpiY uint32
+		hr, _, _ := procGetDpiForMonitor.Call(
+			mon,
+			mdtEffectiveDPI,
+			uintptr(unsafe.Pointer(&dpiX)),
+			uintptr(unsafe.Pointer(&dpiY)),
+		)
+		if int32(hr) >= 0 && dpiX != 0 {
+			return dpiX
+		}
+	}
+	if fallbackHwnd != 0 {
+		return getWindowDPI(fallbackHwnd)
+	}
+	return 96
+}
+
+func monitorWorkAreaForAnchor(hwnd uintptr, anchor geom.Rect, hasAnchor bool, fallbackScale float32) (workArea geom.Rect, monScale float32, monDPI uint32) {
+	var mon uintptr
+	if hasAnchor && procMonitorFromRect.Find() == nil {
+		cx := logicalToPhysical(anchor.Origin.X+anchor.Size.Width/2, fallbackScale)
+		cy := logicalToPhysical(anchor.Origin.Y+anchor.Size.Height/2, fallbackScale)
+		probe := rect{left: cx, top: cy, right: cx + 1, bottom: cy + 1}
+		mon, _, _ = procMonitorFromRect.Call(uintptr(unsafe.Pointer(&probe)), monitorDefaultToNearest)
+	}
+	if mon == 0 {
+		mon, _, _ = procMonitorFromWindow.Call(hwnd, monitorDefaultToPrimary)
+	}
+	monDPI = getMonitorDPI(mon, hwnd)
+	monScale = dpiToScale(monDPI)
+	if mon == 0 {
+		return geom.Rect{Size: geom.Size{Width: 1920, Height: 1080}}, monScale, monDPI
+	}
+	var mi monitorInfo
+	mi.cbSize = uint32(unsafe.Sizeof(mi))
+	if r, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r == 0 {
+		return geom.Rect{Size: geom.Size{Width: 1920, Height: 1080}}, monScale, monDPI
+	}
+	return rectToLogical(mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom, monScale), monScale, monDPI
 }
 
 func centeredWindowPos(hwnd uintptr, width, height int32) (int32, int32) {
@@ -1080,6 +1741,8 @@ func readColorScheme() event.ColorScheme {
 }
 
 func applyDarkTitleBar(hwnd uintptr, dark bool) {
+	syswin32.AllowDarkModeForApp()
+	syswin32.AllowDarkModeForWindow(hwnd, dark)
 	if procDwmSetWindowAttribute.Find() != nil {
 		return
 	}
@@ -1101,6 +1764,27 @@ func applyDarkTitleBar(hwnd uintptr, dark bool) {
 			unsafe.Sizeof(val),
 		)
 	}
+}
+
+func applyRoundedCorners(hwnd uintptr) {
+	if procDwmSetWindowAttribute.Find() == nil {
+		pref := int32(dwmwcpRound)
+		_, _, _ = procDwmSetWindowAttribute.Call(
+			hwnd,
+			dwmwaWindowCornerPreference,
+			uintptr(unsafe.Pointer(&pref)),
+			unsafe.Sizeof(pref),
+		)
+	}
+	_, _, _ = procSetWindowPos.Call(
+		hwnd,
+		0,
+		0,
+		0,
+		0,
+		0,
+		swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged,
+	)
 }
 
 func (w *Window) applyIMECaretPosition(hwnd uintptr) {
@@ -1170,4 +1854,273 @@ func cPtr[T any](addr uintptr) *T {
 		return nil
 	}
 	return *(**T)(unsafe.Pointer(&addr))
+}
+
+// App implements contract.App, driving multiple Win32 windows and system tray
+// items on a single OS-locked Win32 message loop.
+type App struct {
+	opts        contract.AppOptions
+	appHwnd     uintptr
+	threadID    uint32
+	wakePending atomic.Bool
+	quit        atomic.Bool
+	running     atomic.Bool
+
+	mu      sync.Mutex
+	windows []*Window
+	trays   []*syswin32.Tray
+}
+
+var _ contract.App = (*App)(nil)
+
+// OpenApp initializes a multi-surface Win32 application loop.
+func OpenApp(opts contract.AppOptions) (contract.App, error) {
+	runtime.LockOSThread()
+	enableDPIAwareness()
+	if err := registerWindowClass(); err != nil {
+		runtime.UnlockOSThread()
+		return nil, err
+	}
+
+	hwnd, _, createErr := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(classNameUTF)),
+		0,
+		0,
+		0, 0, 0, 0,
+		hwndMessage,
+		0,
+		hInstance,
+		0,
+	)
+	if hwnd == 0 {
+		runtime.UnlockOSThread()
+		return nil, fmt.Errorf("win32: CreateWindowExW app: %w", createErr)
+	}
+
+	a := &App{
+		opts:     opts,
+		appHwnd:  hwnd,
+		threadID: windows.GetCurrentThreadId(),
+	}
+	windowMu.Lock()
+	appMap[hwnd] = a
+	windowMu.Unlock()
+	return a, nil
+}
+
+func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+	if a.quit.Load() {
+		return nil, errors.New("win32: app is closed")
+	}
+	w, err := openWindow(opts)
+	if err != nil {
+		return nil, err
+	}
+	w.handler = handler
+	w.app = a
+
+	a.mu.Lock()
+	a.windows = append(a.windows, w)
+	a.mu.Unlock()
+
+	if !opts.Hidden {
+		_, _, _ = procShowWindow.Call(w.hwnd, swShow)
+		_, _, _ = procUpdateWindow.Call(w.hwnd)
+		wasVisible := w.visible.Swap(true)
+		if !wasVisible {
+			w.notifyVisibility(true)
+		}
+		w.needFrame = true
+	}
+	w.notifyResize()
+	return w, nil
+}
+
+func (a *App) OpenTray() (tray.Tray, error) {
+	if a.quit.Load() {
+		return nil, errors.New("win32: app is closed")
+	}
+	t, err := syswin32.NewTrayOnCurrentThread()
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.trays = append(a.trays, t)
+	a.mu.Unlock()
+	return t, nil
+}
+
+func (a *App) Wake() {
+	if a.quit.Load() || a.appHwnd == 0 {
+		return
+	}
+	if a.wakePending.Swap(true) {
+		return
+	}
+	r, _, _ := procPostMessageW.Call(a.appHwnd, wmKiteWake, 0, 0)
+	if r == 0 {
+		a.wakePending.Store(false)
+	}
+}
+
+func (a *App) Quit() {
+	a.quit.Store(true)
+	if a.appHwnd != 0 {
+		_, _, _ = procPostMessageW.Call(a.appHwnd, wmAppQuit, 0, 0)
+	}
+}
+
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer runtime.UnlockOSThread() // balances OpenApp's LockOSThread
+
+	if a.quit.Load() || !a.running.CompareAndSwap(false, true) {
+		return errors.New("win32: app is closed or already running")
+	}
+	defer a.running.Store(false)
+	defer a.cleanup()
+
+	var m msg
+	for !a.quit.Load() {
+		for !a.quit.Load() {
+			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove)
+			if r == 0 {
+				break
+			}
+			if m.message == wmQuit {
+				a.quit.Store(true)
+				break
+			}
+			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+		}
+		if a.quit.Load() {
+			break
+		}
+		for _, w := range a.snapshotWindows() {
+			if w.needFrame && !w.closed.Load() {
+				w.needFrame = false
+				w.renderFrame()
+			}
+		}
+		if a.quit.Load() {
+			break
+		}
+		anyNeedFrame := false
+		for _, w := range a.snapshotWindows() {
+			if w.needFrame && !w.closed.Load() {
+				anyNeedFrame = true
+				break
+			}
+		}
+		if !anyNeedFrame {
+			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+			if int32(r) <= 0 {
+				a.quit.Store(true)
+				break
+			}
+			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+		}
+	}
+	return nil
+}
+
+func (a *App) handleMessage(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
+	switch message {
+	case wmKiteWake:
+		a.wakePending.Store(false)
+		for _, w := range a.snapshotWindows() {
+			if !w.closed.Load() {
+				w.needFrame = true
+			}
+		}
+		return 0
+	case wmAppQuit:
+		a.quit.Store(true)
+		_, _, _ = procPostQuitMessage.Call(0)
+		return 0
+	}
+	r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
+	return r
+}
+
+func (a *App) snapshotWindows() []*Window {
+	a.mu.Lock()
+	out := make([]*Window, len(a.windows))
+	copy(out, a.windows)
+	a.mu.Unlock()
+	return out
+}
+
+func (a *App) snapshotTrays() []*syswin32.Tray {
+	a.mu.Lock()
+	out := make([]*syswin32.Tray, len(a.trays))
+	copy(out, a.trays)
+	a.mu.Unlock()
+	return out
+}
+
+func (a *App) removeWindow(w *Window) {
+	a.mu.Lock()
+	for i, existing := range a.windows {
+		if existing == w {
+			a.windows = append(a.windows[:i], a.windows[i+1:]...)
+			break
+		}
+	}
+	a.mu.Unlock()
+}
+
+func (a *App) activeTrayCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	count := 0
+	for _, t := range a.trays {
+		if !t.Closed() {
+			count++
+		}
+	}
+	return count
+}
+
+func (a *App) handleWindowClosed(w *Window) {
+	w.closed.Store(true)
+	a.removeWindow(w)
+	if w.hwnd != 0 {
+		_, _, _ = procShowWindow.Call(w.hwnd, swHide)
+	}
+	if len(a.snapshotWindows()) == 0 && a.activeTrayCount() == 0 {
+		a.Quit()
+	}
+}
+
+func (a *App) cleanup() {
+	for _, t := range a.snapshotTrays() {
+		_ = t.Close()
+	}
+	// Do not destroy window HWNDs here: D3D11/DXGI swapchains reference the HWND
+	// and must close before w.Close() destroys the native window.
+	for _, w := range a.snapshotWindows() {
+		w.closed.Store(true)
+		w.app = nil
+		if w.hwnd != 0 {
+			_, _, _ = procShowWindow.Call(w.hwnd, swHide)
+		}
+	}
+	a.mu.Lock()
+	a.windows = nil
+	a.trays = nil
+	a.mu.Unlock()
+
+	if a.appHwnd != 0 {
+		hwnd := a.appHwnd
+		a.appHwnd = 0
+		windowMu.Lock()
+		delete(appMap, hwnd)
+		windowMu.Unlock()
+		_, _, _ = procDestroyWindow.Call(hwnd)
+	}
 }

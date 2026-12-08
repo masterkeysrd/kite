@@ -3,11 +3,10 @@
 package wayland
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,11 +19,16 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
+	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
+	"github.com/masterkeysrd/kite/internal/xdg"
 	"golang.org/x/sys/unix"
 )
 
@@ -134,6 +138,12 @@ const (
 	libdecorActionMinimize   uint32 = 1 << 2
 	libdecorActionFullscreen uint32 = 1 << 3
 	libdecorActionClose      uint32 = 1 << 4
+
+	layerShellLayerTop     uint32 = 2
+	layerShellLayerOverlay uint32 = 3
+
+	layerKeyboardInteractivityExclusive uint32 = 1
+	layerKeyboardInteractivityOnDemand  uint32 = 2
 )
 
 // Pinner keeping Wayland interface descriptor strings and message tables alive for C lifetime.
@@ -151,38 +161,19 @@ var (
 	xdgWmBaseListener      [1]uintptr
 	xdgSurfaceListener     [1]uintptr
 	xdgToplevelListener    [2]uintptr
+	xdgPopupListener       [3]uintptr
 	decorationListener     [1]uintptr
 	fractionalScaleListner [1]uintptr
-	textInputListener      [6]uintptr
+	textInputListener       [6]uintptr
+	layerSurfaceListener    [2]uintptr
+	activationTokenListener [1]uintptr
 )
 
 var wl struct {
 	once sync.Once
 	err  error
-
-	displayConnect          func(name *byte) uintptr
-	displayDisconnect       func(display uintptr)
-	displayGetFD            func(display uintptr) int32
-	displayRoundtrip        func(display uintptr) int32
-	displayDispatchPending  func(display uintptr) int32
-	displayPrepareRead      func(display uintptr) int32
-	displayReadEvents       func(display uintptr) int32
-	displayCancelRead       func(display uintptr)
-	displayFlush            func(display uintptr) int32
-	displayGetError         func(display uintptr) int32
-	displayGetProtocolError func(display uintptr, iface ***byte, id *uint32) uint32
-
-	proxyMarshalArrayFlags func(proxy uintptr, opcode uint32, iface *wlInterface, version, flags uint32, args *wlArg) uintptr
-	proxyMarshalArray      func(proxy uintptr, opcode uint32, args *wlArg)
-	proxyMarshalArrayCtor  func(proxy uintptr, opcode uint32, args *wlArg, iface *wlInterface) uintptr
-	proxyGetVersion        func(proxy uintptr) uint32
-	proxyAddListener       func(proxy uintptr, impl unsafe.Pointer, data uintptr) int32
-	proxyDestroy           func(proxy uintptr)
-
-	cursorThemeLoad      func(name *byte, size int32, shm uintptr) uintptr
-	cursorThemeDestroy   func(theme uintptr)
-	cursorThemeGetCursor func(theme uintptr, name *byte) *wlCursor
-	cursorImageGetBuffer func(image uintptr) uintptr
+	wlClientLib
+	wlCursorLib
 }
 
 var (
@@ -197,23 +188,7 @@ var (
 var ld struct {
 	once sync.Once
 	err  error
-
-	new                         func(display uintptr, iface *libdecorInterface) uintptr
-	unref                       func(context uintptr)
-	getFD                       func(context uintptr) int32
-	decorate                    func(context, surface uintptr, iface *libdecorFrameInterface, userData uintptr) uintptr
-	frameUnref                  func(frame uintptr)
-	frameSetTitle               func(frame uintptr, title *byte)
-	frameSetAppID               func(frame uintptr, appID *byte)
-	frameSetMinContentSize      func(frame uintptr, width, height int32)
-	frameSetMaxContentSize      func(frame uintptr, width, height int32)
-	frameUnsetCapabilities      func(frame uintptr, capabilities uint32)
-	frameMap                    func(frame uintptr)
-	frameCommit                 func(frame, state, configuration uintptr)
-	configurationGetContentSize func(configuration, frame uintptr, width, height *int32) bool
-	stateNew                    func(width, height int32) uintptr
-	stateFree                   func(state uintptr)
-	dispatch                    func(context uintptr, timeout int32) int32
+	libdecorLib
 }
 
 var (
@@ -338,6 +313,11 @@ func initListeners() {
 		purego.NewCallback(onXdgToplevelConfigure),
 		purego.NewCallback(onXdgToplevelClose),
 	}
+	xdgPopupListener = [3]uintptr{
+		purego.NewCallback(onXdgPopupConfigure),
+		purego.NewCallback(onXdgPopupDone),
+		purego.NewCallback(onXdgPopupRepositioned),
+	}
 	decorationListener = [1]uintptr{
 		purego.NewCallback(onDecorationConfigure),
 	}
@@ -352,137 +332,49 @@ func initListeners() {
 		purego.NewCallback(onTextInputDeleteSurroundingText),
 		purego.NewCallback(onTextInputDone),
 	}
+	layerSurfaceListener = [2]uintptr{
+		purego.NewCallback(onLayerSurfaceConfigure),
+		purego.NewCallback(onLayerSurfaceClosed),
+	}
+	activationTokenListener = [1]uintptr{
+		purego.NewCallback(onActivationTokenDone),
+	}
 }
 
 func initWayland() error {
 	wl.once.Do(func() {
-		var handle uintptr
-		var err error
-		for _, name := range []string{"libwayland-client.so.0", "libwayland-client.so"} {
-			handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
-			wl.err = fmt.Errorf("wayland: libwayland-client.so.0 unavailable: %w", err)
+		if err := wl.wlClientLib.load(); err != nil {
+			wl.err = err
 			return
 		}
-		bind := func(target any, sym string) {
-			if wl.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				wl.err = fmt.Errorf("wayland: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			purego.RegisterFunc(target, addr)
-		}
-		bindOpt := func(target any, sym string) {
-			if addr, derr := purego.Dlsym(handle, sym); derr == nil && addr != 0 {
-				purego.RegisterFunc(target, addr)
-			}
-		}
-		bind(&wl.displayConnect, "wl_display_connect")
-		bind(&wl.displayDisconnect, "wl_display_disconnect")
-		bind(&wl.displayGetFD, "wl_display_get_fd")
-		bind(&wl.displayRoundtrip, "wl_display_roundtrip")
-		bind(&wl.displayDispatchPending, "wl_display_dispatch_pending")
-		bind(&wl.displayPrepareRead, "wl_display_prepare_read")
-		bind(&wl.displayReadEvents, "wl_display_read_events")
-		bind(&wl.displayCancelRead, "wl_display_cancel_read")
-		bind(&wl.displayFlush, "wl_display_flush")
-		bind(&wl.displayGetError, "wl_display_get_error")
-		bindOpt(&wl.displayGetProtocolError, "wl_display_get_protocol_error")
-		bind(&wl.proxyAddListener, "wl_proxy_add_listener")
-		bind(&wl.proxyDestroy, "wl_proxy_destroy")
-		bind(&wl.proxyGetVersion, "wl_proxy_get_version")
-		bindOpt(&wl.proxyMarshalArrayFlags, "wl_proxy_marshal_array_flags")
-		bindOpt(&wl.proxyMarshalArray, "wl_proxy_marshal_array")
-		bindOpt(&wl.proxyMarshalArrayCtor, "wl_proxy_marshal_array_constructor")
-		if wl.err == nil && wl.proxyMarshalArrayFlags == nil && (wl.proxyMarshalArray == nil || wl.proxyMarshalArrayCtor == nil) {
+		if wl.proxyMarshalArrayFlags == nil && (wl.proxyMarshalArray == nil || wl.proxyMarshalArrayCtor == nil) {
 			wl.err = errors.New("wayland: wl_proxy_marshal_array_flags unavailable")
+			return
 		}
-
-		for _, name := range []string{"libwayland-cursor.so.0", "libwayland-cursor.so"} {
-			if ch, cerr := purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL); cerr == nil {
-				bindCursor := func(target any, sym string) {
-					if addr, derr := purego.Dlsym(ch, sym); derr == nil && addr != 0 {
-						purego.RegisterFunc(target, addr)
-					}
-				}
-				bindCursor(&wl.cursorThemeLoad, "wl_cursor_theme_load")
-				bindCursor(&wl.cursorThemeDestroy, "wl_cursor_theme_destroy")
-				bindCursor(&wl.cursorThemeGetCursor, "wl_cursor_theme_get_cursor")
-				bindCursor(&wl.cursorImageGetBuffer, "wl_cursor_image_get_buffer")
-				break
-			}
-		}
-
-		if wl.err == nil {
-			initInterfaces()
-			initListeners()
-		}
+		_ = wl.wlCursorLib.load()
+		initInterfaces()
+		initListeners()
 	})
 	return wl.err
 }
 
 func initLibdecor() error {
 	ld.once.Do(func() {
-		var handle uintptr
-		var err error
-		for _, name := range []string{"libdecor-0.so.0", "libdecor-0.so"} {
-			handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
-			ld.err = fmt.Errorf("wayland: libdecor-0.so.0 unavailable: %w", err)
+		if err := ld.libdecorLib.load(); err != nil {
+			ld.err = err
 			return
 		}
-		bind := func(target any, sym string) {
-			if ld.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				ld.err = fmt.Errorf("wayland: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			purego.RegisterFunc(target, addr)
+		libdecorIface = libdecorInterface{
+			Error: purego.NewCallback(onLibdecorError),
 		}
-		bind(&ld.new, "libdecor_new")
-		bind(&ld.unref, "libdecor_unref")
-		bind(&ld.getFD, "libdecor_get_fd")
-		bind(&ld.decorate, "libdecor_decorate")
-		bind(&ld.frameUnref, "libdecor_frame_unref")
-		bind(&ld.frameSetTitle, "libdecor_frame_set_title")
-		bind(&ld.frameSetAppID, "libdecor_frame_set_app_id")
-		bind(&ld.frameSetMinContentSize, "libdecor_frame_set_min_content_size")
-		bind(&ld.frameSetMaxContentSize, "libdecor_frame_set_max_content_size")
-		bind(&ld.frameUnsetCapabilities, "libdecor_frame_unset_capabilities")
-		bind(&ld.frameMap, "libdecor_frame_map")
-		bind(&ld.frameCommit, "libdecor_frame_commit")
-		bind(&ld.configurationGetContentSize, "libdecor_configuration_get_content_size")
-		bind(&ld.stateNew, "libdecor_state_new")
-		bind(&ld.stateFree, "libdecor_state_free")
-		bind(&ld.dispatch, "libdecor_dispatch")
-
-		if ld.err == nil {
-			libdecorIface = libdecorInterface{
-				Error: purego.NewCallback(onLibdecorError),
-			}
-			libdecorFrameIface = libdecorFrameInterface{
-				Configure:    purego.NewCallback(onLibdecorConfigure),
-				Close:        purego.NewCallback(onLibdecorClose),
-				Commit:       purego.NewCallback(onLibdecorCommit),
-				DismissPopup: purego.NewCallback(onLibdecorDismissPopup),
-			}
-			libdecorPinner.Pin(&libdecorIface)
-			libdecorPinner.Pin(&libdecorFrameIface)
+		libdecorFrameIface = libdecorFrameInterface{
+			Configure:    purego.NewCallback(onLibdecorConfigure),
+			Close:        purego.NewCallback(onLibdecorClose),
+			Commit:       purego.NewCallback(onLibdecorCommit),
+			DismissPopup: purego.NewCallback(onLibdecorDismissPopup),
 		}
+		libdecorPinner.Pin(&libdecorIface)
+		libdecorPinner.Pin(&libdecorFrameIface)
 	})
 	return ld.err
 }
@@ -529,6 +421,13 @@ func marshalVersioned(proxy uintptr, opcode uint32, iface *wlInterface, version 
 	return res
 }
 
+type wlOutputInfo struct {
+	scale     int32
+	modeW     int32
+	modeH     int32
+	transform int32
+}
+
 // Window implements contract.Window and WaylandSurface on Linux Wayland.
 type Window struct {
 	id            uintptr
@@ -542,10 +441,14 @@ type Window struct {
 	pointer       uintptr
 	keyboard      uintptr
 
-	xdgWmBase         uintptr
-	xdgSurface        uintptr
-	xdgToplevel       uintptr
-	decorManager      uintptr
+	xdgWmBase            uintptr
+	xdgSurface           uintptr
+	xdgToplevel          uintptr
+	xdgPopup             uintptr
+	popupGrabbed         bool
+	popupLibdecorGrabbed bool
+	repositionToken      uint32
+	decorManager         uintptr
 	decoration        uintptr
 	decorMode         decorationMode
 	csd               *builtinCSD
@@ -553,6 +456,8 @@ type Window struct {
 	libdecorFrame     uintptr
 	libdecorFD        int
 	libdecorPumpUntil time.Time
+	inLibdecor        bool
+	pendingUnmap      bool
 	fracScaleManager  uintptr
 	fracScale         uintptr
 	viewporter        uintptr
@@ -563,23 +468,43 @@ type Window struct {
 	ime               imeTracker
 	imePendingCommit  string
 	imeHasCommit      bool
+	layerShell        uintptr
+	layerSurface      uintptr
+	xdgActivation     uintptr
+	activationToken   string
+	appMenuManager    uintptr
+	kdeAppMenu        uintptr
+	appMenu           *dbusmenu.AppMenu
+	preferNativeMenus bool
 
 	surface       uintptr
 	cursorSurface uintptr
 	cursorTheme   uintptr
 	cursorSize    int32
 
-	outputs      map[uintptr]int32 // wl_output proxy -> integer scale
+	outputs      map[uintptr]*wlOutputInfo // wl_output proxy -> mode/transform/scale
 	activeOutput uintptr
 
 	waker   *wake.Waker
 	xkb     *xkb.State
 	handler contract.Handler
+	app     *App
 
 	title              string
 	logicalW, logicalH float32
 	pendingW, pendingH int32
 	scale              float32
+	role               contract.WindowRole
+	frameless          bool
+	resizable          bool
+	minW, minH         float32
+	visible            bool
+	pinned             bool
+	hideOnBlur         bool
+	focused            bool
+	wasActivated       bool
+	hasAnchor          bool
+	anchor             geom.Rect
 	hasFracScale       bool
 	hasPrefScale       bool
 	configured         bool
@@ -587,13 +512,23 @@ type Window struct {
 	activated          bool
 	needFrame          bool
 	inFrame            bool
-	frameCallback      uintptr
+	pacer              framePacer
 
 	pointerSurface     uintptr
 	keyboardSurface    uintptr
+	pointerTarget      *Window
+	keyboardTarget     *Window
 	pointerX, pointerY float32
 	pointerSerial      uint32
+	lastInputSerial    uint32
+	seatName           string
 	activeButton       event.MouseButton
+
+	ownsDisplay   bool
+	rootOwner     *Window
+	popupParent   *Window
+	childSurfaces map[uintptr]*Window
+	activePopups  []*Window
 
 	cursor      style.CursorShape
 	cursorSet   bool
@@ -606,12 +541,22 @@ type Window struct {
 }
 
 var (
-	_ contract.Window    = (*Window)(nil)
-	_ contract.IMETarget = (*Window)(nil)
+	_ contract.Window           = (*Window)(nil)
+	_ contract.IMETarget        = (*Window)(nil)
+	_ contract.MenuBarTarget    = (*Window)(nil)
+	_ contract.WindowMenuTarget = (*Window)(nil)
+	_ contract.PanelTarget      = (*Window)(nil)
+	_ contract.FrameSyncTarget  = (*Window)(nil)
+	_ contract.ChildPopupTarget = (*Window)(nil)
+	_ contract.ChildPopupWindow = (*Window)(nil)
 )
 
-// OpenWindow connects to the Wayland display and creates a configured xdg_toplevel surface.
+// OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+	return openWindow(opts)
+}
+
+func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if err := initWayland(); err != nil {
 		return nil, err
 	}
@@ -629,6 +574,7 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	if opts.Height <= 0 {
 		opts.Height = defaults.Height
 	}
+	frameless := opts.Frameless || opts.Role == contract.WindowRolePanel
 
 	display := wl.displayConnect(nil)
 	if display == 0 {
@@ -642,14 +588,23 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	}
 
 	w := &Window{
-		display:     display,
-		displayFD:   int(wl.displayGetFD(display)),
-		waker:       waker,
-		outputs:     make(map[uintptr]int32),
-		title:       opts.Title,
+		display:       display,
+		displayFD:     int(wl.displayGetFD(display)),
+		ownsDisplay:   true,
+		waker:         waker,
+		outputs:       make(map[uintptr]*wlOutputInfo),
+		childSurfaces: make(map[uintptr]*Window),
+		title:         opts.Title,
 		logicalW:    opts.Width,
 		logicalH:    opts.Height,
 		scale:       1,
+		role:        opts.Role,
+		frameless:   frameless,
+		resizable:   opts.Resizable,
+		minW:        opts.MinWidth,
+		minH:        opts.MinHeight,
+		visible:     !opts.Hidden,
+		hideOnBlur:  opts.HideOnBlur,
 		activated:   true,
 		colorScheme: detectColorScheme(),
 	}
@@ -667,8 +622,10 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	}
 	wl.proxyAddListener(w.registry, unsafe.Pointer(&registryListener[0]), w.id)
 	wl.displayRoundtrip(display)
+	// Second roundtrip delivers initial wl_output mode/scale and wl_seat name/caps.
+	wl.displayRoundtrip(display)
 
-	if w.compositor == 0 || w.xdgWmBase == 0 {
+	if w.compositor == 0 || (w.xdgWmBase == 0 && w.layerShell == 0) {
 		w.dispose()
 		return nil, errors.New("wayland: compositor missing wl_compositor or xdg_wm_base")
 	}
@@ -691,28 +648,76 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		}
 	}
 
+	if w.visible {
+		if err := w.mapSurface(); err != nil {
+			w.dispose()
+			return nil, err
+		}
+	} else {
+		w.applySurfaceScale()
+		wl.displayFlush(display)
+	}
+	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
+		w.SetMenuBar(*opts.MenuBar)
+	}
+	return w, nil
+}
+
+func (w *Window) mapSurface() error {
+	if w.surface == 0 {
+		return errors.New("wayland: missing wl_surface")
+	}
+	if w.layerSurface != 0 || w.xdgToplevel != 0 || w.libdecorFrame != 0 {
+		return nil
+	}
+
+	if w.role == contract.WindowRolePanel && w.layerShell != 0 {
+		ns := cString("kite-panel")
+		w.layerSurface = marshal(w.layerShell, zwlrLayerShellV1OpGetLayerSurface, &zwlrLayerSurfaceV1Iface, 0,
+			argPtr(0), argPtr(w.surface), argPtr(0), argUint(layerShellLayerTop), argStr(ns))
+		runtime.KeepAlive(ns)
+		if w.layerSurface != 0 {
+			wl.proxyAddListener(w.layerSurface, unsafe.Pointer(&layerSurfaceListener[0]), w.id)
+			w.applyLayerSurfaceConfig()
+			marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+			wl.displayRoundtrip(w.display)
+			w.applySurfaceScale()
+			wl.displayFlush(w.display)
+			return nil
+		}
+	}
+
+	if w.xdgWmBase == 0 {
+		return errors.New("wayland: compositor missing xdg_wm_base")
+	}
+
 	decorEnv := os.Getenv("KITE_WAYLAND_DECOR")
 	hasBuiltin := w.subcompositor != 0 && w.shm != 0
 	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
-	mode := chooseDecorationMode(decorEnv, opts.Frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
-	if mode == decorationLibdecor && !w.initLibdecorFrame(opts) {
-		mode = chooseDecorationMode(decorEnv, opts.Frameless, false, false, hasBuiltin)
+	mode := chooseDecorationMode(decorEnv, w.frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
+	if mode == decorationLibdecor && !w.initLibdecorFrame(contract.WindowOptions{
+		Title:     w.title,
+		Width:     w.logicalW,
+		Height:    w.logicalH,
+		MinWidth:  w.minW,
+		MinHeight: w.minH,
+		Resizable: w.resizable,
+	}) {
+		mode = chooseDecorationMode(decorEnv, w.frameless, false, false, hasBuiltin)
 	}
 	w.decorMode = mode
 	if mode != decorationLibdecor {
 		// xdg_wm_base::get_xdg_surface (opcode 2)
 		w.xdgSurface = marshal(w.xdgWmBase, 2, &xdgSurfaceIface, 0, argPtr(0), argPtr(w.surface))
 		if w.xdgSurface == 0 {
-			w.dispose()
-			return nil, errors.New("wayland: failed to create xdg_surface")
+			return errors.New("wayland: failed to create xdg_surface")
 		}
 		wl.proxyAddListener(w.xdgSurface, unsafe.Pointer(&xdgSurfaceListener[0]), w.id)
 
 		// xdg_surface::get_toplevel (opcode 1)
 		w.xdgToplevel = marshal(w.xdgSurface, 1, &xdgToplevelIface, 0, argPtr(0))
 		if w.xdgToplevel == 0 {
-			w.dispose()
-			return nil, errors.New("wayland: failed to create xdg_toplevel")
+			return errors.New("wayland: failed to create xdg_toplevel")
 		}
 		wl.proxyAddListener(w.xdgToplevel, unsafe.Pointer(&xdgToplevelListener[0]), w.id)
 
@@ -723,13 +728,13 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 				marshal(w.decoration, 1, nil, 0, argUint(xdgDecorationModeServerSide))
 			}
 		} else if mode == decorationBuiltinCSD {
-			w.csd = newBuiltinCSD(w, opts.Title, opts.Resizable)
+			w.csd = newBuiltinCSD(w, w.title, w.resizable)
 			if w.csd == nil {
 				w.decorMode = decorationNone
 			}
 		}
 
-		w.SetTitle(opts.Title)
+		w.SetTitle(w.title)
 		appID := cString("kite")
 		marshal(w.xdgToplevel, 3, nil, 0, argStr(appID))
 		runtime.KeepAlive(appID)
@@ -738,24 +743,24 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		if w.decorMode == decorationBuiltinCSD {
 			extraH = csdTitlebarHeight
 		}
-		if !opts.Resizable {
-			iw, ih := int32(opts.Width), int32(opts.Height)+extraH
+		if !w.resizable {
+			iw, ih := int32(w.logicalW), int32(w.logicalH)+extraH
 			marshal(w.xdgToplevel, 8, nil, 0, argInt(iw), argInt(ih)) // set_min_size
 			marshal(w.xdgToplevel, 7, nil, 0, argInt(iw), argInt(ih)) // set_max_size
-		} else if opts.MinWidth > 0 || opts.MinHeight > 0 {
-			minH := int32(opts.MinHeight)
+		} else if w.minW > 0 || w.minH > 0 {
+			minH := int32(w.minH)
 			if minH > 0 {
 				minH += extraH
 			}
-			marshal(w.xdgToplevel, 8, nil, 0, argInt(int32(opts.MinWidth)), argInt(minH))
+			marshal(w.xdgToplevel, 8, nil, 0, argInt(int32(w.minW)), argInt(minH))
 		}
 
 		// Commit surface and roundtrip to receive initial configure & scale events.
 		marshal(w.surface, 6, nil, 0) // wl_surface::commit
-		wl.displayRoundtrip(display)
+		wl.displayRoundtrip(w.display)
 	}
 
-	wl.displayRoundtrip(display)
+	wl.displayRoundtrip(w.display)
 	if w.libdecorCtx != 0 {
 		ld.dispatch(w.libdecorCtx, 0)
 	}
@@ -764,8 +769,180 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	}
 
 	w.applySurfaceScale()
-	wl.displayFlush(display)
-	return w, nil
+	if w.role != contract.WindowRolePanel {
+		w.preferNativeMenus = w.appMenuManager != 0 && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar()
+	}
+	w.attachKDEAppMenu()
+	wl.displayFlush(w.display)
+	return nil
+}
+
+var _ contract.MenuStylePreference = (*Window)(nil)
+
+// HasNativeMenuBar reports true on KDE Wayland when KWin's AppMenu manager
+// and an active com.canonical.AppMenu.Registrar daemon are present; false on
+// GNOME and other Wayland sessions without a Global Menu host.
+func (w *Window) HasNativeMenuBar() bool {
+	return w.preferNativeMenus
+}
+
+// PreferNativeMenus reports true on KDE Wayland when KWin's AppMenu manager
+// and an active com.canonical.AppMenu.Registrar daemon are present; GNOME and
+// other compositors default to custom Kite menus under MenuStyleAuto.
+func (w *Window) PreferNativeMenus() bool {
+	return w.preferNativeMenus
+}
+
+func (w *Window) activeOutputLogicalSize() (float32, float32) {
+	resolve := func(info *wlOutputInfo) (float32, float32) {
+		if info == nil || info.modeW <= 0 || info.modeH <= 0 {
+			return 0, 0
+		}
+		sc := integerScale(info.scale)
+		if (w.hasFracScale || w.hasPrefScale) && w.scale > 0 {
+			sc = w.scale
+		}
+		return outputLogicalSize(info.modeW, info.modeH, info.transform, sc)
+	}
+	if w.activeOutput != 0 {
+		if sw, sh := resolve(w.outputs[w.activeOutput]); sw > 0 && sh > 0 {
+			return sw, sh
+		}
+	}
+	for _, info := range w.outputs {
+		if sw, sh := resolve(info); sw > 0 && sh > 0 {
+			return sw, sh
+		}
+	}
+	return 0, 0
+}
+
+func detectKDEPanelEdge(xdgDesktop string) kdePanelEdge {
+	if !isKDEDesktop(xdgDesktop) {
+		return kdeEdgeUnknown
+	}
+	cfgDir := xdg.ConfigHome()
+	if cfgDir == "" {
+		return kdeEdgeUnknown
+	}
+	data, err := os.ReadFile(filepath.Join(cfgDir, "plasma-org.kde.plasma.desktop-appletsrc"))
+	if err != nil {
+		return kdeEdgeUnknown
+	}
+	return parseKDEPanelEdge(string(data))
+}
+
+func (w *Window) applyLayerSurfaceConfig() {
+	if w.layerSurface == 0 {
+		return
+	}
+	iw := uint32(max(1, int32(math.Round(float64(w.logicalW)))))
+	ih := uint32(max(1, int32(math.Round(float64(w.logicalH)))))
+	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetSize, nil, 0, argUint(iw), argUint(ih))
+
+	screenW, screenH := w.activeOutputLogicalSize()
+	xdgDesktop := xdg.CurrentDesktop()
+	var kdeEdge kdePanelEdge
+	if !w.hasAnchor {
+		kdeEdge = detectKDEPanelEdge(xdgDesktop)
+	}
+	anchorFlags, top, right, bottom, left := computeLayerAnchor(w.anchor, w.hasAnchor, w.logicalW, w.logicalH, screenW, screenH, xdgDesktop, kdeEdge)
+	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetAnchor, nil, 0, argUint(anchorFlags))
+	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetMargin, nil, 0, argInt(top), argInt(right), argInt(bottom), argInt(left))
+	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetExclusiveZone, nil, 0, argInt(0))
+
+	kbMode := layerKeyboardInteractivityExclusive
+	if wl.proxyGetVersion(w.layerSurface) >= 4 {
+		kbMode = layerKeyboardInteractivityOnDemand
+	}
+	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetKeyboardInteractivity, nil, 0, argUint(kbMode))
+}
+
+func (w *Window) unmapSurface() {
+	if w.ownsDisplay && len(w.activePopups) > 0 {
+		w.dismissPopupsFrom(0)
+	} else if !w.ownsDisplay && w.rootOwner != nil && w.xdgPopup != 0 {
+		w.rootOwner.dismissPopupsAbove(w)
+	}
+
+	w.configured = false
+	w.activated = false
+	w.wasActivated = false
+	w.focused = false
+	if cb := w.pacer.reset(); cb != 0 {
+		wl.proxyDestroy(cb)
+	}
+	if w.popupLibdecorGrabbed && w.rootOwner != nil {
+		if w.rootOwner.libdecorFrame != 0 && ld.framePopupUngrab != nil && w.rootOwner.seatName != "" {
+			sn := cString(w.rootOwner.seatName)
+			ld.framePopupUngrab(w.rootOwner.libdecorFrame, &sn[0])
+			runtime.KeepAlive(sn)
+		}
+		w.popupLibdecorGrabbed = false
+	}
+	w.popupGrabbed = false
+	if w.surface != 0 {
+		// Commit a nil buffer BEFORE destroying role objects so the surface
+		// cleanly unmaps per the xdg-shell specification and can be re-mapped later.
+		marshal(w.surface, wlSurfaceOpAttach, nil, 0, argPtr(0), argInt(0), argInt(0))
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	}
+	if w.xdgPopup != 0 {
+		marshal(w.xdgPopup, xdgPopupOpDestroy, nil, wlMarshalFlagDestroy)
+		w.xdgPopup = 0
+	}
+	if w.kdeAppMenu != 0 {
+		marshal(w.kdeAppMenu, orgKdeKwinAppmenuOpRelease, nil, wlMarshalFlagDestroy)
+		w.kdeAppMenu = 0
+	}
+	if w.layerSurface != 0 {
+		marshal(w.layerSurface, zwlrLayerSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.layerSurface = 0
+	}
+	if w.decoration != 0 {
+		marshal(w.decoration, 0, nil, wlMarshalFlagDestroy)
+		w.decoration = 0
+	}
+	if w.csd != nil {
+		w.csd.destroy()
+		w.csd = nil
+	}
+	if w.libdecorFrame != 0 {
+		ld.frameUnref(w.libdecorFrame)
+		w.libdecorFrame = 0
+	}
+	if w.libdecorCtx != 0 {
+		_ = w.takeLibdecorError()
+		ld.unref(w.libdecorCtx)
+		w.libdecorCtx = 0
+		w.libdecorFD = -1
+	}
+	if w.xdgToplevel != 0 {
+		marshal(w.xdgToplevel, 0, nil, wlMarshalFlagDestroy)
+		w.xdgToplevel = 0
+	}
+	if w.xdgSurface != 0 {
+		marshal(w.xdgSurface, 0, nil, wlMarshalFlagDestroy)
+		w.xdgSurface = 0
+	}
+	if !w.ownsDisplay && w.rootOwner != nil {
+		w.rootOwner.removeActivePopup(w)
+		if w.rootOwner.pointerTarget == w {
+			w.rootOwner.pointerTarget = nil
+			w.rootOwner.pointerSurface = 0
+		}
+		if w.rootOwner.keyboardTarget == w {
+			w.rootOwner.keyboardTarget = nil
+			w.rootOwner.keyboardSurface = 0
+		}
+		w.popupParent = nil
+	}
+	if w.surface != 0 {
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	}
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
 }
 
 func (w *Window) initLibdecorFrame(opts contract.WindowOptions) bool {
@@ -824,7 +1001,17 @@ func (w *Window) drainLibdecor() error {
 		return nil
 	}
 	for range 32 {
+		if w.libdecorCtx == 0 {
+			return nil
+		}
+		w.inLibdecor = true
 		n := ld.dispatch(w.libdecorCtx, 0)
+		w.inLibdecor = false
+		if w.pendingUnmap {
+			w.pendingUnmap = false
+			w.unmapSurface()
+			return nil
+		}
 		if n < 0 {
 			if err := w.displayErr("libdecor_dispatch"); err != nil {
 				return err
@@ -921,6 +1108,12 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 	}
 	w.cursor = shape
 	w.cursorSet = true
+	if !w.ownsDisplay && w.rootOwner != nil {
+		if w.rootOwner.pointerSurface == w.surface {
+			w.rootOwner.applyCursorFromNames(cursorNames(shape))
+		}
+		return
+	}
 	if w.pointerSurface == w.surface {
 		w.applyCursor()
 	}
@@ -981,17 +1174,7 @@ func (w *Window) applyCursorFromNames(names []string) {
 }
 
 func detectColorScheme() event.ColorScheme {
-	gtkTheme := os.Getenv("GTK_THEME")
-	gtkLower := strings.ToLower(gtkTheme)
-	var gsettingsOut string
-	if !strings.Contains(gtkLower, "dark") && !strings.Contains(gtkLower, "light") {
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-		defer cancel()
-		if out, err := exec.CommandContext(ctx, "gsettings", "get", "org.gnome.desktop.interface", "color-scheme").Output(); err == nil {
-			gsettingsOut = string(out)
-		}
-	}
-	return parseColorSchemeOutput(gsettingsOut, gtkTheme, os.Getenv("XDG_CURRENT_DESKTOP"))
+	return xdg.DetectColorScheme()
 }
 
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
@@ -999,7 +1182,7 @@ func (w *Window) ColorScheme() event.ColorScheme {
 	if w.colorScheme != event.ColorSchemeUnknown {
 		return w.colorScheme
 	}
-	return parseColorScheme(os.Getenv("GTK_THEME"), os.Getenv("XDG_CURRENT_DESKTOP"))
+	return parseColorSchemeOutput("", os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
 }
 
 // SetIMECaretRect updates zwp_text_input_v3 enablement and cursor rectangle.
@@ -1062,12 +1245,650 @@ func (w *Window) sendTextInputDisable() {
 	}
 }
 
-// Wake wakes the event loop from any goroutine.
-func (w *Window) Wake() {
-	if w.closed.Load() || w.waker == nil {
+// SetMenuBar exports the window's application menu over com.canonical.dbusmenu
+// and advertises it to KDE KWin via org_kde_kwin_appmenu when supported.
+func (w *Window) SetMenuBar(m menu.Menu) {
+	if w.closed.Load() || !w.ownsDisplay || w.role == contract.WindowRolePanel {
 		return
 	}
-	w.waker.Wake()
+	if w.app != nil && !w.app.onLoopThread() {
+		cloned := m.Clone()
+		w.app.post(func() { w.SetMenuBar(cloned) })
+		return
+	}
+	if m.IsEmpty() {
+		if w.kdeAppMenu != 0 {
+			marshal(w.kdeAppMenu, orgKdeKwinAppmenuOpRelease, nil, wlMarshalFlagDestroy)
+			w.kdeAppMenu = 0
+		}
+		if w.appMenu != nil {
+			_ = w.appMenu.Close()
+			w.appMenu = nil
+		}
+		if w.display != 0 {
+			wl.displayFlush(w.display)
+		}
+		return
+	}
+	if w.appMenuManager == 0 {
+		return
+	}
+	if w.appMenu == nil {
+		am, err := dbusmenu.NewAppMenu()
+		if err != nil {
+			return
+		}
+		if w.app != nil {
+			am.SetDispatcher(w.app.post)
+		}
+		w.appMenu = am
+	}
+	w.appMenu.SetMenu(m)
+	w.attachKDEAppMenu()
+}
+
+func (w *Window) attachKDEAppMenu() {
+	if w.appMenu == nil || w.appMenuManager == 0 || w.surface == 0 || w.kdeAppMenu != 0 {
+		return
+	}
+	obj := marshal(w.appMenuManager, orgKdeKwinAppmenuManagerOpCreate, &orgKdeKwinAppmenuIface, 0, argPtr(0), argPtr(w.surface))
+	if obj == 0 {
+		return
+	}
+	w.kdeAppMenu = obj
+	svc := cString(w.appMenu.ServiceName())
+	path := cString(string(w.appMenu.ObjectPath()))
+	marshal(w.kdeAppMenu, orgKdeKwinAppmenuOpSetAddress, nil, 0, argStr(svc), argStr(path))
+	runtime.KeepAlive(svc)
+	runtime.KeepAlive(path)
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+}
+
+// ShowWindowMenu invokes the compositor's native window system menu at logical
+// window coordinates (x, y) using the active seat and last pointer serial.
+func (w *Window) ShowWindowMenu(x, y float32) bool {
+	if w.closed.Load() || w.display == 0 || w.xdgToplevel == 0 || w.seat == 0 || w.pointerSerial == 0 {
+		return false
+	}
+	ix := int32(math.Round(float64(x)))
+	iy := int32(math.Round(float64(y)))
+	marshal(w.xdgToplevel, xdgToplevelOpShowWindowMenu, nil, 0,
+		argPtr(w.seat), argUint(w.pointerSerial), argInt(ix), argInt(iy))
+	wl.displayFlush(w.display)
+	return true
+}
+
+// Show maps the window or panel surface if currently hidden and raises/activates it.
+func (w *Window) Show() {
+	if w.closed.Load() {
+		return
+	}
+	if w.app != nil && !w.app.onLoopThread() {
+		w.app.post(w.Show)
+		return
+	}
+	w.pendingUnmap = false
+	if w.visible {
+		w.requestActivation()
+		w.needFrame = true
+		w.Wake()
+		return
+	}
+	if !w.ownsDisplay {
+		// Child xdg_popup windows are mapped exclusively via ShowRelativeToParent.
+		return
+	}
+	w.visible = true
+	if err := w.mapSurface(); err != nil {
+		w.visible = false
+		return
+	}
+	// Trigger a resize so Vulkan rebuilds a fresh swapchain onto the newly mapped
+	// role surface and marks the engine dirty to submit the initial frame buffer.
+	if w.handler.OnResize != nil {
+		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	}
+	w.requestActivation()
+	w.needFrame = true
+	w.Wake()
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(true)
+	}
+}
+
+// Hide unmaps the window or panel surface and notifies OnVisibilityChange.
+func (w *Window) Hide() {
+	if w.closed.Load() {
+		return
+	}
+	if w.app != nil && !w.app.onLoopThread() {
+		w.app.post(w.Hide)
+		return
+	}
+	if !w.visible {
+		return
+	}
+	wasFocused := w.focused
+	w.visible = false
+	if w.inLibdecor {
+		// Defer tearing down libdecorCtx/libdecorFrame until ld.dispatch returns
+		// so we never free the libdecor context while it is on the C call stack.
+		w.pendingUnmap = true
+	} else {
+		w.unmapSurface()
+	}
+	if wasFocused && w.handler.OnFocusChange != nil {
+		w.handler.OnFocusChange(false)
+	}
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(false)
+	}
+}
+
+// Visible reports whether the window or panel is currently shown.
+func (w *Window) Visible() bool {
+	return w.visible && !w.closed.Load()
+}
+
+// SetSize updates the logical dimensions of the window or panel.
+func (w *Window) SetSize(width, height float32) {
+	if w.closed.Load() || width <= 0 || height <= 0 {
+		return
+	}
+	if w.app != nil && !w.app.onLoopThread() {
+		w.app.post(func() { w.SetSize(width, height) })
+		return
+	}
+	changed := w.logicalW != width || w.logicalH != height
+	w.logicalW = width
+	w.logicalH = height
+	if w.layerSurface != 0 {
+		w.applyLayerSurfaceConfig()
+	} else if w.xdgToplevel != 0 && !w.resizable {
+		iw := int32(math.Round(float64(width)))
+		ih := int32(math.Round(float64(height)))
+		if w.decorMode == decorationBuiltinCSD {
+			ih += csdTitlebarHeight
+		}
+		marshal(w.xdgToplevel, xdgToplevelOpSetMinSize, nil, 0, argInt(iw), argInt(ih))
+		marshal(w.xdgToplevel, xdgToplevelOpSetMaxSize, nil, 0, argInt(iw), argInt(ih))
+	}
+	w.applySurfaceScale()
+	if w.csd != nil {
+		w.csd.updateLayout(w)
+	}
+	if !w.inFrame {
+		// When called outside OnFrame, commit and flush immediately. When called
+		// inside OnFrame (e.g. auto-height syncAutoHeight before Present), leave
+		// the double-buffered layer size and viewport pending so Vulkan's
+		// vkQueuePresentKHR commits the new size and new buffer atomically in a
+		// single Wayland frame (preventing 1-frame resize flicker).
+		if w.layerSurface != 0 && w.surface != 0 {
+			marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+		}
+		if w.display != 0 {
+			wl.displayFlush(w.display)
+		}
+	}
+	if changed && w.handler.OnResize != nil {
+		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	}
+	if !w.inFrame {
+		w.needFrame = true
+		w.Wake()
+	}
+}
+
+// ShowAnchored positions the panel relative to anchor (when supported by
+// zwlr_layer_shell_v1) and shows it.
+func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	if w.closed.Load() {
+		return
+	}
+	if w.app != nil && !w.app.onLoopThread() {
+		w.app.post(func() { w.ShowAnchored(anchor, hasAnchor) })
+		return
+	}
+	w.anchor = anchor
+	w.hasAnchor = hasAnchor
+	if w.visible && w.layerSurface != 0 {
+		w.applyLayerSurfaceConfig()
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+		if w.display != 0 {
+			wl.displayFlush(w.display)
+		}
+		w.needFrame = true
+		w.Wake()
+		return
+	}
+	w.Show()
+}
+
+// SetPinned controls whether a panel suppresses automatic HideOnBlur dismissal.
+func (w *Window) SetPinned(pinned bool) {
+	if w.closed.Load() {
+		return
+	}
+	if w.app != nil && !w.app.onLoopThread() {
+		w.app.post(func() { w.SetPinned(pinned) })
+		return
+	}
+	w.pinned = pinned
+}
+
+func (w *Window) createActivationToken() string {
+	if w.xdgActivation == 0 || w.display == 0 {
+		return ""
+	}
+	tok := marshal(w.xdgActivation, xdgActivationV1OpGetActivationToken, &xdgActivationTokenV1Iface, 0, argPtr(0))
+	if tok == 0 {
+		return ""
+	}
+	w.activationToken = ""
+	wl.proxyAddListener(tok, unsafe.Pointer(&activationTokenListener[0]), w.id)
+	if w.seat != 0 && w.lastInputSerial != 0 {
+		marshal(tok, xdgActivationTokenV1OpSetSerial, nil, 0, argUint(w.lastInputSerial), argPtr(w.seat))
+	}
+	appID := cString("kite")
+	marshal(tok, xdgActivationTokenV1OpSetAppId, nil, 0, argStr(appID))
+	runtime.KeepAlive(appID)
+	if w.surface != 0 && w.visible {
+		marshal(tok, xdgActivationTokenV1OpSetSurface, nil, 0, argPtr(w.surface))
+	}
+	marshal(tok, xdgActivationTokenV1OpCommit, nil, 0)
+	wl.displayRoundtrip(w.display)
+	marshal(tok, xdgActivationTokenV1OpDestroy, nil, wlMarshalFlagDestroy)
+	return w.activationToken
+}
+
+func (w *Window) requestActivation() {
+	if w.xdgActivation == 0 || w.surface == 0 || w.display == 0 {
+		return
+	}
+	var token string
+	if w.app != nil {
+		w.app.mu.Lock()
+		src := w.app.lastInputWin
+		w.app.mu.Unlock()
+		if src != nil && !src.closed.Load() && src.ownsDisplay {
+			token = src.createActivationToken()
+		}
+	}
+	if token == "" {
+		token = w.createActivationToken()
+	}
+	if token == "" {
+		return
+	}
+	ctok := cString(token)
+	marshal(w.xdgActivation, xdgActivationV1OpActivate, nil, 0, argStr(ctok), argPtr(w.surface))
+	runtime.KeepAlive(ctok)
+	wl.displayFlush(w.display)
+}
+
+// EndFrame notifies the Wayland surface whether the current OnFrame turn
+// submitted a swapchain present. When presented is false, any uncommitted
+// wl_surface.frame callback is released immediately so subsequent input frames
+// never stall waiting for a wl_callback.done that will never arrive.
+func (w *Window) EndFrame(presented bool) {
+	if stale := w.pacer.endFrame(presented); stale != 0 {
+		wl.proxyDestroy(stale)
+	}
+}
+
+func (w *Window) rootDisplayWindow() *Window {
+	if w.rootOwner != nil {
+		return w.rootOwner
+	}
+	return w
+}
+
+func (w *Window) resolveSurface(surface uintptr) *Window {
+	if surface == 0 {
+		return nil
+	}
+	if surface == w.surface {
+		return w
+	}
+	if w.childSurfaces != nil {
+		if child := w.childSurfaces[surface]; child != nil && !child.closed.Load() {
+			return child
+		}
+	}
+	return nil
+}
+
+func (w *Window) removeActivePopup(p *Window) {
+	for i, cur := range w.activePopups {
+		if cur == p {
+			w.activePopups = append(w.activePopups[:i], w.activePopups[i+1:]...)
+			return
+		}
+	}
+}
+
+func (w *Window) dismissPopupsFrom(idx int) {
+	if idx < 0 {
+		idx = 0
+	}
+	for len(w.activePopups) > idx {
+		top := w.activePopups[len(w.activePopups)-1]
+		w.activePopups = w.activePopups[:len(w.activePopups)-1]
+		if top != nil && top.visible {
+			top.Hide()
+		}
+	}
+}
+
+func (w *Window) dismissPopupsAbove(p *Window) {
+	for i, cur := range w.activePopups {
+		if cur == p {
+			w.dismissPopupsFrom(i + 1)
+			return
+		}
+	}
+}
+
+// OpenChildPopup creates a hidden Wayland surface sharing this window's
+// wl_display connection so it can be mapped as an xdg_popup parented to this
+// window or to another child popup on the same connection.
+func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+	root := w.rootDisplayWindow()
+	if root.closed.Load() || root.display == 0 || root.compositor == 0 || root.xdgWmBase == 0 {
+		return nil, errors.New("wayland: parent display unavailable for child popup")
+	}
+	waker, err := wake.NewWaker()
+	if err != nil {
+		return nil, fmt.Errorf("wayland: child popup waker: %w", err)
+	}
+
+	width := opts.Width
+	if width <= 0 {
+		width = 220
+	}
+	height := opts.Height
+	if height <= 0 {
+		height = 120
+	}
+
+	child := &Window{
+		display:          root.display,
+		displayFD:        root.displayFD,
+		ownsDisplay:      false,
+		rootOwner:        root,
+		compositor:       root.compositor,
+		xdgWmBase:        root.xdgWmBase,
+		seat:             root.seat,
+		shm:              root.shm,
+		fracScaleManager: root.fracScaleManager,
+		viewporter:       root.viewporter,
+		waker:            waker,
+		handler:          handler,
+		app:              root.app,
+		title:            opts.Title,
+		logicalW:         width,
+		logicalH:         height,
+		scale:            root.scale,
+		role:             contract.WindowRolePanel,
+		frameless:        true,
+		visible:          false,
+		colorScheme:      root.colorScheme,
+	}
+	child.id = registerWindow(child)
+
+	child.surface = marshal(root.compositor, 0, &wlSurfaceIface, 0, argPtr(0))
+	if child.surface == 0 {
+		child.dispose()
+		return nil, errors.New("wayland: failed to create child popup wl_surface")
+	}
+	wl.proxyAddListener(child.surface, unsafe.Pointer(&surfaceListener[0]), child.id)
+
+	if root.fracScaleManager != 0 {
+		child.fracScale = marshal(root.fracScaleManager, 1, &wpFractionalScaleV1Iface, 0, argPtr(0), argPtr(child.surface))
+		if child.fracScale != 0 {
+			wl.proxyAddListener(child.fracScale, unsafe.Pointer(&fractionalScaleListner[0]), child.id)
+		}
+		if root.viewporter != 0 {
+			child.viewport = marshal(root.viewporter, 1, &wpViewportIface, 0, argPtr(0), argPtr(child.surface))
+		}
+	}
+
+	if root.childSurfaces == nil {
+		root.childSurfaces = make(map[uintptr]*Window)
+	}
+	root.childSurfaces[child.surface] = child
+
+	child.applySurfaceScale()
+	wl.displayFlush(root.display)
+
+	if root.app != nil {
+		root.app.mu.Lock()
+		if !root.app.quit.Load() {
+			root.app.windows = append(root.app.windows, child)
+		}
+		root.app.mu.Unlock()
+		root.app.Wake()
+	}
+	return child, nil
+}
+
+func (w *Window) parentPopupAnchor(anchor geom.Rect) (parentXdg, parentLayer uintptr, offX, offY int32, ok bool) {
+	if !w.visible || w.closed.Load() {
+		return 0, 0, 0, 0, false
+	}
+	if w.libdecorFrame != 0 && ld.frameGetXdgSurface != nil {
+		parentXdg = ld.frameGetXdgSurface(w.libdecorFrame)
+		if parentXdg == 0 {
+			return 0, 0, 0, 0, false
+		}
+		if ld.frameTranslateCoordinate != nil {
+			sx := int32(math.Round(float64(anchor.Origin.X)))
+			sy := int32(math.Round(float64(anchor.Origin.Y)))
+			var fx, fy int32
+			ld.frameTranslateCoordinate(w.libdecorFrame, sx, sy, &fx, &fy)
+			offX = fx - sx
+			offY = fy - sy
+		}
+		return parentXdg, 0, offX, offY, true
+	}
+	if w.xdgSurface != 0 {
+		if w.decorMode == decorationBuiltinCSD {
+			offY = csdTitlebarHeight
+		}
+		return w.xdgSurface, 0, 0, offY, true
+	}
+	if w.layerSurface != 0 {
+		return 0, w.layerSurface, 0, 0, true
+	}
+	return 0, 0, 0, 0, false
+}
+
+func (w *Window) createPopupPositioner(anchor geom.Rect, offX, offY int32, width, height float32) (uintptr, popupPositionerParams) {
+	p := computePopupPositioner(anchor, offX, offY, width, height)
+	pos := marshal(w.xdgWmBase, xdgWmBaseOpCreatePositioner, &xdgPositionerIface, 0, argPtr(0))
+	if pos == 0 {
+		return 0, p
+	}
+	marshal(pos, xdgPositionerOpSetSize, nil, 0, argInt(p.width), argInt(p.height))
+	marshal(pos, xdgPositionerOpSetAnchorRect, nil, 0, argInt(p.anchorX), argInt(p.anchorY), argInt(p.anchorW), argInt(p.anchorH))
+	marshal(pos, xdgPositionerOpSetAnchor, nil, 0, argUint(p.anchor))
+	marshal(pos, xdgPositionerOpSetGravity, nil, 0, argUint(p.gravity))
+	marshal(pos, xdgPositionerOpSetConstraintAdjustment, nil, 0, argUint(p.constraintAdjustment))
+	if p.offsetX != 0 || p.offsetY != 0 {
+		marshal(pos, xdgPositionerOpSetOffset, nil, 0, argInt(p.offsetX), argInt(p.offsetY))
+	}
+	if wl.proxyGetVersion(pos) >= 3 {
+		marshal(pos, xdgPositionerOpSetReactive, nil, 0)
+	}
+	return pos, p
+}
+
+func (w *Window) repositionRelative(parentWin *Window, anchor geom.Rect, width, height float32) bool {
+	if w.closed.Load() || w.xdgPopup == 0 || !w.visible || w.popupParent != parentWin {
+		return false
+	}
+	if wl.proxyGetVersion(w.xdgPopup) < 3 {
+		return false
+	}
+	root := w.rootDisplayWindow()
+	if parentWin.rootDisplayWindow() != root {
+		return false
+	}
+
+	// Dismiss any deeper submenus above this popup before repositioning in place.
+	root.dismissPopupsAbove(w)
+
+	_, _, offX, offY, ok := parentWin.parentPopupAnchor(anchor)
+	if !ok {
+		return false
+	}
+	pos, p := w.createPopupPositioner(anchor, offX, offY, width, height)
+	if pos == 0 {
+		return false
+	}
+	w.repositionToken++
+	marshal(w.xdgPopup, xdgPopupOpReposition, nil, 0, argPtr(pos), argUint(w.repositionToken))
+	marshal(pos, xdgPositionerOpDestroy, nil, wlMarshalFlagDestroy)
+
+	w.logicalW = float32(p.width)
+	w.logicalH = float32(p.height)
+	w.scale = root.scale
+	wl.displayRoundtrip(w.display)
+	w.applySurfaceScale()
+	wl.displayFlush(w.display)
+
+	if w.xdgPopup == 0 || !w.visible {
+		return false
+	}
+	w.needFrame = true
+	w.Wake()
+	return true
+}
+
+// ShowRelativeToParent maps this child popup as an xdg_popup anchored relative
+// to parent's logical client coordinates. On xdg_shell v3+ compositors, an
+// already-mapped popup with the same parent is repositioned in place so active
+// pointer/keyboard grabs stay intact without flicker.
+func (w *Window) ShowRelativeToParent(parent contract.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+	if parentWin, ok := parent.(*Window); ok && parentWin != nil {
+		if w.repositionRelative(parentWin, anchor, width, height) {
+			return true
+		}
+	}
+	if w.showRelativeOnce(parent, anchor, width, height, grab) {
+		return true
+	}
+	if grab {
+		// Some compositors (e.g. Mutter) dismiss xdg_popup::grab immediately when a
+		// menu is opened on button release (after the implicit pointer grab ended).
+		// Retry once without an explicit grab; same-client clicks and parent
+		// deactivation still dismiss the popup cleanly.
+		return w.showRelativeOnce(parent, anchor, width, height, false)
+	}
+	return false
+}
+
+func (w *Window) showRelativeOnce(parent contract.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+	if w.closed.Load() || w.surface == 0 || w.xdgWmBase == 0 {
+		return false
+	}
+	parentWin, ok := parent.(*Window)
+	if !ok || parentWin == nil {
+		return false
+	}
+	root := w.rootDisplayWindow()
+	if parentWin.rootDisplayWindow() != root {
+		return false
+	}
+
+	// If this popup is already mapped, unmap cleanly (LIFO) before remapping.
+	if w.xdgPopup != 0 || w.xdgSurface != 0 {
+		w.visible = false
+		w.unmapSurface()
+	}
+
+	parentXdg, parentLayer, offX, offY, ok := parentWin.parentPopupAnchor(anchor)
+	if !ok {
+		return false
+	}
+
+	pos, p := w.createPopupPositioner(anchor, offX, offY, width, height)
+	if pos == 0 {
+		return false
+	}
+
+	xdgSurf := marshal(w.xdgWmBase, xdgWmBaseOpGetXdgSurface, &xdgSurfaceIface, 0, argPtr(0), argPtr(w.surface))
+	if xdgSurf == 0 {
+		marshal(pos, xdgPositionerOpDestroy, nil, wlMarshalFlagDestroy)
+		return false
+	}
+	wl.proxyAddListener(xdgSurf, unsafe.Pointer(&xdgSurfaceListener[0]), w.id)
+
+	popup := marshal(xdgSurf, xdgSurfaceOpGetPopup, &xdgPopupIface, 0, argPtr(0), argPtr(parentXdg), argPtr(pos))
+	marshal(pos, xdgPositionerOpDestroy, nil, wlMarshalFlagDestroy)
+	if popup == 0 {
+		marshal(xdgSurf, xdgSurfaceOpDestroy, nil, wlMarshalFlagDestroy)
+		return false
+	}
+	wl.proxyAddListener(popup, unsafe.Pointer(&xdgPopupListener[0]), w.id)
+
+	if parentLayer != 0 {
+		marshal(parentLayer, zwlrLayerSurfaceV1OpGetPopup, nil, 0, argPtr(popup))
+	}
+
+	w.xdgSurface = xdgSurf
+	w.xdgPopup = popup
+	w.popupParent = parentWin
+	w.popupGrabbed = false
+	w.popupLibdecorGrabbed = false
+	w.logicalW = float32(p.width)
+	w.logicalH = float32(p.height)
+	w.scale = root.scale
+	w.configured = false
+	w.visible = true
+
+	grabbed := false
+	if grab && root.seat != 0 && root.lastInputSerial != 0 {
+		marshal(popup, xdgPopupOpGrab, nil, 0, argPtr(root.seat), argUint(root.lastInputSerial))
+		w.popupGrabbed = true
+		grabbed = true
+	}
+
+	root.activePopups = append(root.activePopups, w)
+	w.applySurfaceScale()
+	marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	if grabbed && root.libdecorFrame != 0 && ld.framePopupGrab != nil && root.seatName != "" {
+		sn := cString(root.seatName)
+		ld.framePopupGrab(root.libdecorFrame, &sn[0])
+		runtime.KeepAlive(sn)
+		w.popupLibdecorGrabbed = true
+	}
+	wl.displayRoundtrip(w.display)
+	wl.displayFlush(w.display)
+
+	// If the compositor dismissed the popup immediately (e.g. stale grab serial),
+	// report false so ShowRelativeToParent can retry or fall back cleanly.
+	if w.xdgPopup == 0 || !w.visible {
+		return false
+	}
+	w.needFrame = true
+	w.Wake()
+	return true
+}
+
+// Wake wakes the event loop from any goroutine.
+func (w *Window) Wake() {
+	if w.closed.Load() {
+		return
+	}
+	if w.waker != nil {
+		w.waker.Wake()
+	}
+	if w.app != nil {
+		w.app.Wake()
+	}
 }
 
 // Close marks the window closed and wakes the event loop.
@@ -1075,13 +1896,17 @@ func (w *Window) Close() {
 	w.closed.Store(true)
 	w.mu.Lock()
 	waker := w.waker
-	shouldDispose := !w.running && !w.disposed
+	app := w.app
+	shouldDispose := (app == nil || app.quit.Load()) && !w.running && !w.disposed
 	if shouldDispose {
 		w.disposed = true
 	}
 	w.mu.Unlock()
 	if waker != nil {
 		waker.Wake()
+	}
+	if app != nil {
+		app.Wake()
 	}
 	if shouldDispose {
 		w.dispose()
@@ -1090,9 +1915,66 @@ func (w *Window) Close() {
 
 func (w *Window) dispose() {
 	unregisterWindow(w.id)
-	if w.frameCallback != 0 {
-		wl.proxyDestroy(w.frameCallback)
-		w.frameCallback = 0
+	if w.ownsDisplay && len(w.activePopups) > 0 {
+		w.dismissPopupsFrom(0)
+	} else if !w.ownsDisplay && w.rootOwner != nil {
+		if w.xdgPopup != 0 {
+			w.rootOwner.dismissPopupsAbove(w)
+		}
+		if w.popupLibdecorGrabbed && w.rootOwner.libdecorFrame != 0 && ld.framePopupUngrab != nil && w.rootOwner.seatName != "" {
+			sn := cString(w.rootOwner.seatName)
+			ld.framePopupUngrab(w.rootOwner.libdecorFrame, &sn[0])
+			runtime.KeepAlive(sn)
+		}
+		w.popupLibdecorGrabbed = false
+		w.rootOwner.removeActivePopup(w)
+		if w.surface != 0 && w.rootOwner.childSurfaces != nil {
+			delete(w.rootOwner.childSurfaces, w.surface)
+		}
+		if w.rootOwner.pointerTarget == w {
+			w.rootOwner.pointerTarget = nil
+			w.rootOwner.pointerSurface = 0
+		}
+		if w.rootOwner.keyboardTarget == w {
+			w.rootOwner.keyboardTarget = nil
+			w.rootOwner.keyboardSurface = 0
+		}
+	}
+	if cb := w.pacer.reset(); cb != 0 {
+		wl.proxyDestroy(cb)
+	}
+	if w.viewport != 0 {
+		marshal(w.viewport, 0, nil, wlMarshalFlagDestroy)
+		w.viewport = 0
+	}
+	if w.fracScale != 0 {
+		marshal(w.fracScale, 0, nil, wlMarshalFlagDestroy)
+		w.fracScale = 0
+	}
+	if w.xdgPopup != 0 {
+		marshal(w.xdgPopup, xdgPopupOpDestroy, nil, wlMarshalFlagDestroy)
+		w.xdgPopup = 0
+	}
+	if !w.ownsDisplay {
+		if w.xdgSurface != 0 {
+			marshal(w.xdgSurface, 0, nil, wlMarshalFlagDestroy)
+			w.xdgSurface = 0
+		}
+		if w.surface != 0 {
+			marshal(w.surface, 0, nil, wlMarshalFlagDestroy)
+			w.surface = 0
+		}
+		if w.display != 0 {
+			wl.displayFlush(w.display)
+		}
+		if w.waker != nil {
+			_ = w.waker.Close()
+			w.waker = nil
+		}
+		w.display = 0
+		w.rootOwner = nil
+		w.popupParent = nil
+		return
 	}
 	if w.cursorSurface != 0 {
 		marshal(w.cursorSurface, 0, nil, wlMarshalFlagDestroy)
@@ -1101,10 +1983,6 @@ func (w *Window) dispose() {
 	if w.cursorTheme != 0 && wl.cursorThemeDestroy != nil {
 		wl.cursorThemeDestroy(w.cursorTheme)
 		w.cursorTheme = 0
-	}
-	if w.viewport != 0 {
-		marshal(w.viewport, 0, nil, wlMarshalFlagDestroy)
-		w.viewport = 0
 	}
 	if w.viewporter != 0 {
 		marshal(w.viewporter, 0, nil, wlMarshalFlagDestroy)
@@ -1117,10 +1995,6 @@ func (w *Window) dispose() {
 	if w.textInputManager != 0 {
 		marshal(w.textInputManager, 0, nil, wlMarshalFlagDestroy)
 		w.textInputManager = 0
-	}
-	if w.fracScale != 0 {
-		marshal(w.fracScale, 0, nil, wlMarshalFlagDestroy)
-		w.fracScale = 0
 	}
 	if w.fracScaleManager != 0 {
 		marshal(w.fracScaleManager, 0, nil, wlMarshalFlagDestroy)
@@ -1151,6 +2025,10 @@ func (w *Window) dispose() {
 		marshal(w.xdgToplevel, 0, nil, wlMarshalFlagDestroy)
 		w.xdgToplevel = 0
 	}
+	if w.layerSurface != 0 {
+		marshal(w.layerSurface, zwlrLayerSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.layerSurface = 0
+	}
 	if w.xdgSurface != 0 {
 		marshal(w.xdgSurface, 0, nil, wlMarshalFlagDestroy)
 		w.xdgSurface = 0
@@ -1175,6 +2053,34 @@ func (w *Window) dispose() {
 		wl.proxyDestroy(out)
 	}
 	w.outputs = nil
+	if w.layerShell != 0 {
+		if wl.proxyGetVersion(w.layerShell) >= 3 {
+			marshal(w.layerShell, zwlrLayerShellV1OpDestroy, nil, wlMarshalFlagDestroy)
+		} else {
+			wl.proxyDestroy(w.layerShell)
+		}
+		w.layerShell = 0
+	}
+	if w.xdgActivation != 0 {
+		marshal(w.xdgActivation, xdgActivationV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.xdgActivation = 0
+	}
+	if w.kdeAppMenu != 0 {
+		marshal(w.kdeAppMenu, orgKdeKwinAppmenuOpRelease, nil, wlMarshalFlagDestroy)
+		w.kdeAppMenu = 0
+	}
+	if w.appMenu != nil {
+		_ = w.appMenu.Close()
+		w.appMenu = nil
+	}
+	if w.appMenuManager != 0 {
+		if wl.proxyGetVersion(w.appMenuManager) >= 2 {
+			marshal(w.appMenuManager, orgKdeKwinAppmenuManagerOpRelease, nil, wlMarshalFlagDestroy)
+		} else {
+			wl.proxyDestroy(w.appMenuManager)
+		}
+		w.appMenuManager = 0
+	}
 	if w.xdgWmBase != 0 {
 		marshal(w.xdgWmBase, 0, nil, wlMarshalFlagDestroy)
 		w.xdgWmBase = 0
@@ -1245,26 +2151,36 @@ func (w *Window) Run(handler contract.Handler) error {
 			break
 		}
 
-		if (w.needFrame || w.waker.Pending()) && w.frameCallback == 0 {
+		if w.waker.Pending() {
 			w.waker.Drain()
+			w.needFrame = true
+		}
+		if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
+			wl.proxyDestroy(stale)
+		}
+		if w.needFrame && !w.pacer.active() {
 			w.needFrame = false
 			if w.handler.OnFrame != nil {
-				// Arm wl_surface_frame before OnFrame so Vulkan's vkQueuePresentKHR commits it.
-				cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
-				if cb != 0 {
-					w.frameCallback = cb
-					wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
-				}
-				start := time.Now()
-				w.inFrame = true
-				w.handler.OnFrame()
-				w.inFrame = false
-				wl.displayFlush(w.display)
-				if err := w.drainLibdecor(); err != nil {
-					return err
-				}
-				if w.waker.Pending() && w.frameCallback == 0 {
-					time.Sleep(time.Until(start.Add(time.Second / 120)))
+				if w.visible {
+					// Arm wl_surface_frame before OnFrame so Vulkan's vkQueuePresentKHR commits it.
+					cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
+					if cb != 0 {
+						w.pacer.arm(cb, time.Now())
+						wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
+					}
+					start := time.Now()
+					w.inFrame = true
+					w.handler.OnFrame()
+					w.inFrame = false
+					wl.displayFlush(w.display)
+					if err := w.drainLibdecor(); err != nil {
+						return err
+					}
+					if w.waker.Pending() && !w.pacer.active() {
+						time.Sleep(time.Until(start.Add(time.Second / 120)))
+					}
+				} else {
+					w.handler.OnFrame()
 				}
 			}
 			continue
@@ -1291,16 +2207,21 @@ func (w *Window) Run(handler contract.Handler) error {
 			wantWrite = true
 		}
 
-		timeout := time.Duration(-1)
 		if w.waker.Pending() {
-			if w.frameCallback == 0 {
+			w.waker.Drain()
+			w.needFrame = true
+		}
+		timeout := time.Duration(-1)
+		if w.needFrame {
+			pt := w.pacer.pollTimeout(true, time.Now())
+			if pt == 0 {
+				if stale := w.pacer.reset(); stale != 0 {
+					wl.proxyDestroy(stale)
+				}
 				wl.displayCancelRead(w.display)
-				w.waker.Drain()
-				w.needFrame = true
 				continue
 			}
-			// Safety timeout in case a frame skipped presenting the armed callback.
-			timeout = 16 * time.Millisecond
+			timeout = pt
 		}
 		// libdecor-gtk's GLib idle/frame-clock sources do not expose a separate fd; pump
 		// briefly after open/configure so GTK finishes painting its headerbar subsurface.
@@ -1321,7 +2242,7 @@ func (w *Window) Run(handler contract.Handler) error {
 		if w.libdecorCtx != 0 && w.libdecorFD >= 0 && w.libdecorFD != w.displayFD {
 			fds = append(fds, unix.PollFd{Fd: int32(w.libdecorFD), Events: unix.POLLIN})
 		}
-		n, err := wake.Poll(fds, timeout)
+		_, err := wake.Poll(fds, timeout)
 		if err != nil {
 			wl.displayCancelRead(w.display)
 			return err
@@ -1347,11 +2268,6 @@ func (w *Window) Run(handler contract.Handler) error {
 		}
 		if fds[1].Revents&unix.POLLIN != 0 {
 			w.waker.Drain()
-			w.needFrame = true
-		} else if n == 0 && w.frameCallback != 0 {
-			// Frame callback timed out without a surface commit; release it so future wakes draw.
-			wl.proxyDestroy(w.frameCallback)
-			w.frameCallback = 0
 			w.needFrame = true
 		}
 	}
@@ -1452,12 +2368,12 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 		}
 	case "wl_output":
 		if out := bind(&wlOutputIface, 4); out != 0 {
-			w.outputs[out] = 1
+			w.outputs[out] = &wlOutputInfo{scale: 1}
 			wl.proxyAddListener(out, unsafe.Pointer(&outputListener[0]), w.id)
 		}
 	case "xdg_wm_base":
 		if w.xdgWmBase == 0 {
-			w.xdgWmBase = bind(&xdgWmBaseIface, 2)
+			w.xdgWmBase = bind(&xdgWmBaseIface, 3)
 			if w.xdgWmBase != 0 {
 				wl.proxyAddListener(w.xdgWmBase, unsafe.Pointer(&xdgWmBaseListener[0]), w.id)
 			}
@@ -1479,6 +2395,18 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 			w.textInputManager = bind(&zwpTextInputManagerV3Iface, 1)
 			w.ensureTextInput()
 		}
+	case "zwlr_layer_shell_v1":
+		if w.layerShell == 0 {
+			w.layerShell = bind(&zwlrLayerShellV1Iface, 4)
+		}
+	case "xdg_activation_v1":
+		if w.xdgActivation == 0 {
+			w.xdgActivation = bind(&xdgActivationV1Iface, 1)
+		}
+	case "org_kde_kwin_appmenu_manager":
+		if w.appMenuManager == 0 {
+			w.appMenuManager = bind(&orgKdeKwinAppmenuManagerIface, 2)
+		}
 	}
 }
 
@@ -1492,9 +2420,7 @@ func onCallbackDone(data, cb uintptr, _ uint32) {
 	if w == nil {
 		return
 	}
-	if w.frameCallback == cb {
-		w.frameCallback = 0
-	}
+	w.pacer.done(cb)
 	if w.waker != nil && w.waker.Pending() {
 		w.needFrame = true
 	}
@@ -1507,8 +2433,8 @@ func onSurfaceEnter(data, _ uintptr, output uintptr) {
 	}
 	w.activeOutput = output
 	if !w.hasFracScale && !w.hasPrefScale {
-		if factor, ok := w.outputs[output]; ok {
-			w.updateScale(integerScale(factor))
+		if info, ok := w.outputs[output]; ok && info != nil {
+			w.updateScale(integerScale(info.scale))
 		}
 	}
 }
@@ -1551,7 +2477,13 @@ func onSeatCapabilities(data, seat uintptr, caps uint32) {
 	}
 }
 
-func onSeatName(uintptr, uintptr, uintptr) {}
+func onSeatName(data, _ uintptr, namePtr *byte) {
+	w := lookupWindow(data)
+	if w == nil || namePtr == nil {
+		return
+	}
+	w.seatName = cGoString(namePtr)
+}
 
 func onPointerEnter(data, _ uintptr, serial uint32, surface uintptr, sx, sy int32) {
 	w := lookupWindow(data)
@@ -1560,20 +2492,30 @@ func onPointerEnter(data, _ uintptr, serial uint32, surface uintptr, sx, sy int3
 	}
 	w.pointerSurface = surface
 	w.pointerSerial = serial
+	if w.lastInputSerial == 0 {
+		w.lastInputSerial = serial
+	}
 	lx, ly := wlFixedToFloat32(sx), wlFixedToFloat32(sy)
 	if w.csd != nil && w.csd.ownsSurface(surface) {
+		w.pointerTarget = nil
 		w.csd.handlePointerEnter(w, surface, lx, ly)
 		return
 	}
-	if surface != w.surface {
+	target := w.resolveSurface(surface)
+	w.pointerTarget = target
+	if target == nil {
 		return
 	}
-	w.pointerX, w.pointerY = lx, ly
-	w.applyCursor()
-	w.emit(&internalevent.RawMouse{
-		X:      w.pointerX,
-		Y:      w.pointerY,
-		Button: w.activeButton,
+	target.pointerX, target.pointerY = lx, ly
+	if target == w {
+		w.applyCursor()
+	} else {
+		w.applyCursorFromNames(cursorNames(target.cursor))
+	}
+	target.emit(&internalevent.RawMouse{
+		X:      target.pointerX,
+		Y:      target.pointerY,
+		Button: target.activeButton,
 		Move:   true,
 		Mod:    w.currentMods(),
 	})
@@ -1586,18 +2528,20 @@ func onPointerLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	}
 	if w.pointerSurface == surface {
 		w.pointerSurface = 0
+		w.pointerTarget = nil
 	}
 	if w.csd != nil && w.csd.ownsSurface(surface) {
 		w.csd.handlePointerLeave(w)
 		return
 	}
-	if surface != w.surface {
+	target := w.resolveSurface(surface)
+	if target == nil {
 		return
 	}
-	w.emit(&internalevent.RawMouse{
-		X:      w.pointerX,
-		Y:      w.pointerY,
-		Button: w.activeButton,
+	target.emit(&internalevent.RawMouse{
+		X:      target.pointerX,
+		Y:      target.pointerY,
+		Button: target.activeButton,
 		Move:   true,
 		Mod:    w.currentMods(),
 	})
@@ -1613,14 +2557,15 @@ func onPointerMotion(data, _ uintptr, _ uint32, sx, sy int32) {
 		w.csd.handlePointerMotion(w, lx, ly)
 		return
 	}
-	if w.pointerSurface != w.surface {
+	target := w.pointerTarget
+	if target == nil || target.closed.Load() {
 		return
 	}
-	w.pointerX, w.pointerY = lx, ly
-	w.emit(&internalevent.RawMouse{
-		X:      w.pointerX,
-		Y:      w.pointerY,
-		Button: w.activeButton,
+	target.pointerX, target.pointerY = lx, ly
+	target.emit(&internalevent.RawMouse{
+		X:      target.pointerX,
+		Y:      target.pointerY,
+		Button: target.activeButton,
 		Move:   true,
 		Mod:    w.currentMods(),
 	})
@@ -1632,32 +2577,54 @@ func onPointerButton(data, _ uintptr, serial, _, button, state uint32) {
 		return
 	}
 	w.pointerSerial = serial
+	if state == pointerButtonPressed {
+		w.lastInputSerial = serial
+		if w.app != nil {
+			w.app.mu.Lock()
+			w.app.lastInputWin = w
+			w.app.mu.Unlock()
+		}
+	}
 	if w.csd != nil && w.csd.ownsSurface(w.pointerSurface) {
+		if state == pointerButtonPressed && len(w.activePopups) > 0 {
+			w.dismissPopupsFrom(0)
+		}
 		w.csd.handlePointerButton(w, serial, button, state)
 		return
 	}
-	if w.pointerSurface != w.surface {
+	target := w.pointerTarget
+	if target == nil || target.closed.Load() {
 		return
 	}
-	raw := translatePointerButton(w.pointerX, w.pointerY, button, state, w.currentMods())
+	// Per the Wayland xdg_popup grab spec (and libdecor demo.c), clicks on the
+	// same client's parent surface are delivered normally instead of firing
+	// popup_done, so dismiss active popups when the user presses on the parent.
+	if state == pointerButtonPressed && target == w && len(w.activePopups) > 0 {
+		w.dismissPopupsFrom(0)
+	}
+	raw := translatePointerButton(target.pointerX, target.pointerY, button, state, w.currentMods())
 	if raw == nil {
 		return
 	}
 	if !raw.Up {
-		w.activeButton = raw.Button
-	} else if w.activeButton == raw.Button {
-		w.activeButton = event.ButtonNone
+		target.activeButton = raw.Button
+	} else if target.activeButton == raw.Button {
+		target.activeButton = event.ButtonNone
 	}
-	w.emit(raw)
+	target.emit(raw)
 }
 
 func onPointerAxis(data, _ uintptr, _, axis uint32, value int32) {
 	w := lookupWindow(data)
-	if w == nil || w.pointerSurface != w.surface {
+	if w == nil {
 		return
 	}
-	if raw := translatePointerAxis(w.pointerX, w.pointerY, axis, value, w.currentMods()); raw != nil {
-		w.emit(raw)
+	target := w.pointerTarget
+	if target == nil || target.closed.Load() {
+		return
+	}
+	if raw := translatePointerAxis(target.pointerX, target.pointerY, axis, value, w.currentMods()); raw != nil {
+		target.emit(raw)
 	}
 }
 
@@ -1682,34 +2649,70 @@ func onKeyboardKeymap(data, _ uintptr, format uint32, fd int32, size uint32) {
 
 func onKeyboardEnter(data, _ uintptr, _ uint32, surface uintptr, _ uintptr) {
 	w := lookupWindow(data)
-	if w == nil || surface != w.surface {
+	if w == nil {
+		return
+	}
+	target := w.resolveSurface(surface)
+	if target == nil {
 		return
 	}
 	w.keyboardSurface = surface
-	w.emit(&internalevent.RawFocusIn{})
+	w.keyboardTarget = target
+	target.focused = true
+	target.emit(&internalevent.RawFocusIn{})
+	if target.handler.OnFocusChange != nil {
+		target.handler.OnFocusChange(true)
+	}
 }
 
 func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	w := lookupWindow(data)
-	if w == nil || surface != w.surface {
+	if w == nil {
 		return
 	}
+	target := w.resolveSurface(surface)
 	if w.keyboardSurface == surface {
 		w.keyboardSurface = 0
+		w.keyboardTarget = nil
 	}
-	w.emit(&internalevent.RawFocusOut{})
+	if target == nil {
+		return
+	}
+	target.focused = false
+	target.emit(&internalevent.RawFocusOut{})
+	if target.handler.OnFocusChange != nil {
+		target.handler.OnFocusChange(false)
+	}
+	if target.role == contract.WindowRolePanel && target.hideOnBlur && !target.pinned && target.visible && len(target.activePopups) == 0 {
+		target.Hide()
+	}
 }
 
-func onKeyboardKey(data, _ uintptr, _, _, rawKey, state uint32) {
+func onKeyboardKey(data, _ uintptr, serial, _, rawKey, state uint32) {
 	w := lookupWindow(data)
 	if w == nil {
 		return
+	}
+	if state != 0 {
+		w.lastInputSerial = serial
+		if w.app != nil {
+			w.app.mu.Lock()
+			w.app.lastInputWin = w
+			w.app.mu.Unlock()
+		}
 	}
 	if w.xkb == nil {
 		return
 	}
 	k := w.xkb.TranslateKey(rawKey + 8)
-	w.emit(&internalevent.RawKey{Key: k, Up: state == 0})
+	target := w.keyboardTarget
+	if len(w.activePopups) > 0 && (target == nil || target == w) {
+		target = w.activePopups[len(w.activePopups)-1]
+	}
+	if target == nil || target.closed.Load() {
+		target = w
+	}
+	target.emit(&internalevent.RawKey{Key: k, Up: state == 0})
 }
 
 func onKeyboardModifiers(data, _ uintptr, _, depressed, latched, locked, group uint32) {
@@ -1722,16 +2725,44 @@ func onKeyboardModifiers(data, _ uintptr, _, depressed, latched, locked, group u
 
 func onKeyboardRepeatInfo(uintptr, uintptr, int32, int32) {}
 
-func onOutputGeometry(uintptr, uintptr, int32, int32, int32, int32, int32, uintptr, uintptr, int32) {}
-func onOutputMode(uintptr, uintptr, uint32, int32, int32, int32)                                    {}
-func onOutputDone(uintptr, uintptr)                                                                 {}
+func (w *Window) ensureOutputInfo(output uintptr) *wlOutputInfo {
+	if w.outputs == nil {
+		w.outputs = make(map[uintptr]*wlOutputInfo)
+	}
+	info := w.outputs[output]
+	if info == nil {
+		info = &wlOutputInfo{scale: 1}
+		w.outputs[output] = info
+	}
+	return info
+}
+
+func onOutputGeometry(data, output uintptr, _, _, _, _, _ int32, _, _ uintptr, transform int32) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	w.ensureOutputInfo(output).transform = transform
+}
+
+func onOutputMode(data, output uintptr, flags uint32, width, height, _ int32) {
+	w := lookupWindow(data)
+	if w == nil || flags&1 == 0 {
+		return
+	}
+	info := w.ensureOutputInfo(output)
+	info.modeW = width
+	info.modeH = height
+}
+
+func onOutputDone(uintptr, uintptr) {}
 
 func onOutputScale(data, output uintptr, factor int32) {
 	w := lookupWindow(data)
 	if w == nil {
 		return
 	}
-	w.outputs[output] = factor
+	w.ensureOutputInfo(output).scale = factor
 	if !w.hasFracScale && !w.hasPrefScale && (w.activeOutput == 0 || w.activeOutput == output) {
 		w.updateScale(integerScale(factor))
 	}
@@ -1789,8 +2820,26 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 				}
 			}
 		}
+		prevActivated := w.activated
+		if activated {
+			w.wasActivated = true
+		}
 		w.maximized = maximized
 		w.activated = activated
+		if w.wasActivated && prevActivated && !activated {
+			if len(w.activePopups) > 0 && !w.activePopups[0].popupGrabbed {
+				w.dismissPopupsFrom(0)
+			}
+			if w.focused {
+				w.focused = false
+				if w.handler.OnFocusChange != nil {
+					w.handler.OnFocusChange(false)
+				}
+			}
+			if w.role == contract.WindowRolePanel && w.hideOnBlur && !w.pinned && w.visible && len(w.activePopups) == 0 {
+				w.Hide()
+			}
+		}
 	}
 	if width > 0 && height > 0 {
 		if w.decorMode == decorationBuiltinCSD {
@@ -1798,6 +2847,42 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 		} else {
 			w.pendingW, w.pendingH = width, height
 		}
+	}
+}
+
+func onLayerSurfaceConfigure(data, layerSurf uintptr, serial, width, height uint32) {
+	w := lookupWindow(data)
+	marshal(layerSurf, zwlrLayerSurfaceV1OpAckConfigure, nil, 0, argUint(serial))
+	if w == nil {
+		return
+	}
+	w.configured = true
+	resized := false
+	if width > 0 && height > 0 {
+		nw, nh := float32(width), float32(height)
+		if nw != w.logicalW || nh != w.logicalH {
+			w.logicalW, w.logicalH = nw, nh
+			resized = true
+		}
+	}
+	w.applySurfaceScale()
+	if resized && w.handler.OnResize != nil {
+		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	}
+	w.needFrame = true
+}
+
+func onLayerSurfaceClosed(data, _ uintptr) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	if w.role == contract.WindowRolePanel {
+		w.Hide()
+		return
+	}
+	if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
+		w.closed.Store(true)
 	}
 }
 
@@ -1809,6 +2894,34 @@ func onXdgToplevelClose(data, _ uintptr) {
 	if w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested() {
 		w.closed.Store(true)
 	}
+}
+
+func onXdgPopupConfigure(data, _ uintptr, _, _, width, height int32) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	if width > 0 && height > 0 {
+		w.pendingW, w.pendingH = width, height
+	}
+}
+
+func onXdgPopupDone(data, _ uintptr) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	w.Hide()
+}
+
+func onXdgPopupRepositioned(uintptr, uintptr, uint32) {}
+
+func onActivationTokenDone(data, _ uintptr, tokenPtr *byte) {
+	w := lookupWindow(data)
+	if w == nil || tokenPtr == nil {
+		return
+	}
+	w.activationToken = cGoString(tokenPtr)
 }
 
 func onDecorationConfigure(uintptr, uintptr, uint32) {}
@@ -1981,7 +3094,13 @@ func onLibdecorCommit(_, data uintptr) {
 	w.needFrame = true
 }
 
-func onLibdecorDismissPopup(uintptr, *byte, uintptr) {}
+func onLibdecorDismissPopup(_ uintptr, _ *byte, data uintptr) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	w.dismissPopupsFrom(0)
+}
 
 func cString(s string) []byte {
 	b := make([]byte, len(s)+1)
@@ -2019,7 +3138,7 @@ func newShmBuffer(shm uintptr, width, height int32) (*shmBuffer, error) {
 
 	fd, err := unix.MemfdCreate("kite-csd", unix.MFD_CLOEXEC)
 	if err != nil {
-		dir := os.Getenv("XDG_RUNTIME_DIR")
+		dir := xdg.RuntimeDir()
 		if dir == "" {
 			dir = os.TempDir()
 		}
@@ -2276,6 +3395,17 @@ func (c *builtinCSD) updateLayout(w *Window) {
 	c.bottomBorder.update(w, showBorders, -csdBorderWidth, ch, cw+2*csdBorderWidth, csdBorderWidth)
 }
 
+func (h csdHitZone) isResize() bool {
+	return h >= csdHitResizeTop && h <= csdHitResizeBottomRight
+}
+
+func csdIntScale(scale float32) int {
+	if scale <= 1 {
+		return 1
+	}
+	return max(int(math.Ceil(float64(scale))), 1)
+}
+
 func (c *builtinCSD) renderTitlebar(w *Window) {
 	if c == nil || c.titleSurface == 0 || w.shm == 0 {
 		return
@@ -2465,4 +3595,435 @@ func (c *builtinCSD) handlePointerButton(w *Window, serial, button, state uint32
 			marshal(w.xdgToplevel, 6, nil, 0, argPtr(w.seat), argUint(serial), argUint(hit.resizeEdge())) // xdg_toplevel::resize
 		}
 	}
+}
+
+// App owns a shared Wayland event loop capable of hosting multiple Wayland
+// windows and StatusNotifierItem system trays on the same platform thread.
+type App struct {
+	opts  contract.AppOptions
+	waker *wake.Waker
+
+	mu           sync.Mutex
+	windows      []*Window
+	trays        []*sni.Item
+	pending      []func()
+	lastInputWin *Window
+	running      bool
+	loopTID atomic.Int64
+	quit    atomic.Bool
+}
+
+func (a *App) onLoopThread() bool {
+	tid := a.loopTID.Load()
+	return tid == 0 || tid == int64(unix.Gettid())
+}
+
+var _ contract.App = (*App)(nil)
+
+// OpenApp initializes a multi-surface Wayland application loop.
+func OpenApp(opts contract.AppOptions) (contract.App, error) {
+	if err := initWayland(); err != nil {
+		return nil, err
+	}
+	waker, err := wake.NewWaker()
+	if err != nil {
+		return nil, fmt.Errorf("wayland: app waker: %w", err)
+	}
+	return &App{
+		opts:  opts,
+		waker: waker,
+	}, nil
+}
+
+// OpenWindow creates a new Wayland window hosted by this App's event loop.
+func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+	if a.quit.Load() {
+		return nil, errors.New("wayland: app has quit")
+	}
+	w, err := openWindow(opts)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	w.app = a
+	w.mu.Unlock()
+	if w.appMenu != nil {
+		w.appMenu.SetDispatcher(a.post)
+	}
+	w.handler = handler
+	if w.handler.OnResize != nil {
+		w.handler.OnResize(w.logicalW, w.logicalH, w.scale)
+	}
+	if w.visible {
+		w.needFrame = true
+	}
+
+	a.mu.Lock()
+	if a.quit.Load() {
+		a.mu.Unlock()
+		w.dispose()
+		return nil, errors.New("wayland: app has quit")
+	}
+	a.windows = append(a.windows, w)
+	a.mu.Unlock()
+	a.Wake()
+	return w, nil
+}
+
+// OpenTray creates a D-Bus StatusNotifierItem tray whose callbacks are marshaled
+// onto this App's event loop thread.
+func (a *App) OpenTray() (tray.Tray, error) {
+	if a.quit.Load() {
+		return nil, errors.New("wayland: app has quit")
+	}
+	item, err := sni.New()
+	if err != nil {
+		return nil, err
+	}
+	item.SetDispatcher(a.post)
+
+	a.mu.Lock()
+	if a.quit.Load() {
+		a.mu.Unlock()
+		_ = item.Close()
+		return nil, errors.New("wayland: app has quit")
+	}
+	a.trays = append(a.trays, item)
+	a.mu.Unlock()
+	return item, nil
+}
+
+func (a *App) post(fn func()) {
+	if fn == nil || a.quit.Load() {
+		return
+	}
+	a.mu.Lock()
+	if !a.quit.Load() {
+		a.pending = append(a.pending, fn)
+	}
+	a.mu.Unlock()
+	a.Wake()
+}
+
+func (a *App) hasPending() bool {
+	a.mu.Lock()
+	n := len(a.pending)
+	a.mu.Unlock()
+	return n > 0
+}
+
+func (a *App) drainPending() {
+	a.mu.Lock()
+	if len(a.pending) == 0 {
+		a.mu.Unlock()
+		return
+	}
+	funcs := a.pending
+	a.pending = nil
+	a.mu.Unlock()
+	for _, fn := range funcs {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+// Wake wakes the application event loop from any goroutine.
+func (a *App) Wake() {
+	if a.quit.Load() || a.waker == nil {
+		return
+	}
+	a.waker.Wake()
+}
+
+// Quit stops the application event loop and wakes it if blocked in Poll.
+func (a *App) Quit() {
+	if a.quit.Swap(true) {
+		return
+	}
+	a.mu.Lock()
+	running := a.running
+	waker := a.waker
+	a.mu.Unlock()
+	if waker != nil {
+		waker.Wake()
+	}
+	if !running {
+		a.cleanup()
+	}
+}
+
+func (a *App) cleanup() {
+	a.mu.Lock()
+	windows := a.windows
+	a.windows = nil
+	trays := a.trays
+	a.trays = nil
+	a.pending = nil
+	a.mu.Unlock()
+
+	for _, t := range trays {
+		_ = t.Close()
+	}
+	// Do not dispose windows here: GPU drivers (e.g. Vulkan swapchains) reference
+	// the Wayland wl_display/wl_surface and must close before w.Close() disposes
+	// the native window resources.
+	for _, w := range windows {
+		w.mu.Lock()
+		w.app = nil
+		w.mu.Unlock()
+	}
+	if a.waker != nil {
+		_ = a.waker.Close()
+	}
+}
+
+func (a *App) activeWindows() []*Window {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var alive []*Window
+	var closed []*Window
+	for _, w := range a.windows {
+		if w.closed.Load() {
+			closed = append(closed, w)
+		} else {
+			alive = append(alive, w)
+		}
+	}
+	if len(closed) > 0 {
+		a.windows = alive
+	}
+	out := make([]*Window, len(alive))
+	copy(out, alive)
+	return out
+}
+
+// Run runs the multiplexed Wayland and tray event loop until Quit is called.
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	a.mu.Lock()
+	if a.running || a.quit.Load() {
+		a.mu.Unlock()
+		return errors.New("wayland: app is already running or closed")
+	}
+	a.running = true
+	a.loopTID.Store(int64(unix.Gettid()))
+	a.mu.Unlock()
+
+	defer func() {
+		a.mu.Lock()
+		a.running = false
+		a.loopTID.Store(0)
+		a.mu.Unlock()
+		a.cleanup()
+	}()
+
+	type pollWin struct {
+		w          *Window
+		displayIdx int
+		wakerIdx   int
+	}
+
+	for !a.quit.Load() {
+		a.drainPending()
+		if a.quit.Load() {
+			break
+		}
+
+		windows := a.activeWindows()
+		didWork := false
+
+		for _, w := range windows {
+			if w.closed.Load() {
+				continue
+			}
+			if w.ownsDisplay {
+				if err := w.drainLibdecor(); err != nil {
+					w.closed.Store(true)
+					continue
+				}
+				if wl.displayDispatchPending(w.display) < 0 {
+					if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
+						w.closed.Store(true)
+						continue
+					}
+				}
+			}
+			if w.closed.Load() {
+				continue
+			}
+
+			if w.waker.Pending() {
+				w.waker.Drain()
+				w.needFrame = true
+			}
+			if stale := w.pacer.expireIfStale(w.needFrame, time.Now()); stale != 0 {
+				wl.proxyDestroy(stale)
+			}
+			if w.needFrame && !w.pacer.active() {
+				w.needFrame = false
+				if w.handler.OnFrame != nil {
+					if w.visible {
+						cb := marshal(w.surface, 3, &wlCallbackIface, 0, argPtr(0))
+						if cb != 0 {
+							w.pacer.arm(cb, time.Now())
+							wl.proxyAddListener(cb, unsafe.Pointer(&callbackListener[0]), w.id)
+						}
+						w.inFrame = true
+						w.handler.OnFrame()
+						w.inFrame = false
+						if w.display != 0 {
+							wl.displayFlush(w.display)
+						}
+						if w.ownsDisplay {
+							_ = w.drainLibdecor()
+						}
+					} else {
+						// Drain scheduled tasks (e.g. tray menu actions) on hidden windows
+						// without scheduling a Wayland surface frame callback.
+						w.handler.OnFrame()
+					}
+					didWork = true
+				}
+			}
+		}
+
+		if didWork || a.hasPending() || a.quit.Load() {
+			continue
+		}
+
+		if a.waker.Pending() {
+			a.waker.Drain()
+			if a.hasPending() || a.quit.Load() {
+				continue
+			}
+		}
+
+		fds := []unix.PollFd{
+			{Fd: int32(a.waker.FD()), Events: unix.POLLIN},
+		}
+		var polled []pollWin
+		needImmediate := false
+		timeout := time.Duration(-1)
+
+		for _, w := range windows {
+			if w.closed.Load() || w.display == 0 {
+				continue
+			}
+			dispIdx := -1
+			if w.ownsDisplay {
+				for wl.displayPrepareRead(w.display) != 0 {
+					if wl.displayDispatchPending(w.display) < 0 {
+						if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
+							w.closed.Store(true)
+							break
+						}
+					}
+				}
+				if w.closed.Load() {
+					wl.displayCancelRead(w.display)
+					continue
+				}
+				wantWrite := false
+				if wl.displayFlush(w.display) < 0 {
+					if err := w.displayErr("wl_display_flush"); err != nil {
+						wl.displayCancelRead(w.display)
+						w.closed.Store(true)
+						continue
+					}
+					wantWrite = true
+				}
+				wlEvents := int16(unix.POLLIN)
+				if wantWrite {
+					wlEvents |= unix.POLLOUT
+				}
+				dispIdx = len(fds)
+				fds = append(fds, unix.PollFd{Fd: int32(w.displayFD), Events: wlEvents})
+			}
+			if w.waker.Pending() {
+				w.waker.Drain()
+				w.needFrame = true
+			}
+			if w.needFrame {
+				pt := w.pacer.pollTimeout(true, time.Now())
+				if pt == 0 {
+					if stale := w.pacer.reset(); stale != 0 {
+						wl.proxyDestroy(stale)
+					}
+					if dispIdx >= 0 {
+						wl.displayCancelRead(w.display)
+					}
+					needImmediate = true
+					break
+				}
+				if timeout < 0 || pt < timeout {
+					timeout = pt
+				}
+			}
+			if w.ownsDisplay && w.libdecorCtx != 0 && time.Now().Before(w.libdecorPumpUntil) {
+				if timeout < 0 || timeout > 25*time.Millisecond {
+					timeout = 25 * time.Millisecond
+				}
+			}
+
+			wakerIdx := len(fds)
+			fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
+			if w.ownsDisplay && w.libdecorCtx != 0 && w.libdecorFD >= 0 && w.libdecorFD != w.displayFD {
+				fds = append(fds, unix.PollFd{Fd: int32(w.libdecorFD), Events: unix.POLLIN})
+			}
+			polled = append(polled, pollWin{
+				w:          w,
+				displayIdx: dispIdx,
+				wakerIdx:   wakerIdx,
+			})
+		}
+
+		if needImmediate || a.hasPending() || a.quit.Load() {
+			for _, pw := range polled {
+				if pw.displayIdx >= 0 {
+					wl.displayCancelRead(pw.w.display)
+				}
+			}
+			continue
+		}
+
+		_, err := wake.Poll(fds, timeout)
+		if err != nil {
+			for _, pw := range polled {
+				if pw.displayIdx >= 0 {
+					wl.displayCancelRead(pw.w.display)
+				}
+			}
+			return err
+		}
+
+		if fds[0].Revents&unix.POLLIN != 0 {
+			a.waker.Drain()
+		}
+		for _, pw := range polled {
+			w := pw.w
+			if pw.displayIdx >= 0 {
+				rev := fds[pw.displayIdx].Revents
+				if rev&unix.POLLIN != 0 {
+					if wl.displayReadEvents(w.display) < 0 {
+						if err := w.displayErr("wl_display_read_events"); err != nil {
+							w.closed.Store(true)
+						}
+					}
+				} else {
+					wl.displayCancelRead(w.display)
+				}
+				if rev&(unix.POLLERR|unix.POLLHUP) != 0 {
+					w.closed.Store(true)
+				}
+			}
+			if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
+				w.waker.Drain()
+				w.needFrame = true
+			}
+		}
+	}
+	return nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -18,6 +19,8 @@ import (
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
+
+const panelAnchorGap float32 = 4
 
 type Window struct {
 	app            appkit.Application
@@ -29,8 +32,20 @@ type Window struct {
 	cursor         style.CursorShape
 	batch          wakeBatch
 	closed         atomic.Bool
+	disposed       atomic.Bool
 	running        bool
 	cursorSet      bool
+	title          string
+	role           contract.WindowRole
+	hideOnBlur     bool
+	hidden         bool
+	pinned         atomic.Bool
+	positioned     atomic.Bool
+	visible        atomic.Bool
+	focused        atomic.Bool
+	needFrame      atomic.Bool
+	appOwner       *App
+	menuBarCleanup func()
 	imeRect        geom.Rect
 	imeActive      bool
 	imeRectSet     bool
@@ -43,11 +58,19 @@ type Window struct {
 }
 
 var (
-	_ contract.Window    = (*Window)(nil)
-	_ contract.IMETarget = (*Window)(nil)
+	_ contract.Window             = (*Window)(nil)
+	_ contract.IMETarget          = (*Window)(nil)
+	_ contract.MenuBarTarget      = (*Window)(nil)
+	_ contract.ContextMenuTarget  = (*Window)(nil)
+	_ contract.PanelTarget        = (*Window)(nil)
+	_ contract.ScreenCoordsTarget = (*Window)(nil)
 )
 
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+	return openWindow(opts, nil)
+}
+
+func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -71,8 +94,22 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		opts.Height = defaults.Height
 	}
 
-	w := &Window{app: appkit.SharedApplication()}
-	w.app.SetActivationPolicy(appkit.ActivationPolicyRegular)
+	w := &Window{
+		app:        appkit.SharedApplication(),
+		title:      opts.Title,
+		role:       opts.Role,
+		hideOnBlur: opts.HideOnBlur,
+		hidden:     opts.Hidden,
+		appOwner:   appOwner,
+	}
+	if appOwner == nil {
+		if opts.Role == contract.WindowRolePanel {
+			w.app.SetActivationPolicy(appkit.ActivationPolicyAccessory)
+		} else {
+			w.app.SetActivationPolicy(appkit.ActivationPolicyRegular)
+		}
+	}
+
 	frame := foundation.Rect{
 		Size: foundation.Size{
 			Width:  float64(opts.Width),
@@ -80,8 +117,9 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		},
 	}
 
+	frameless := opts.Frameless || opts.Role == contract.WindowRolePanel
 	mask := appkit.WindowStyleBorderless
-	if !opts.Frameless {
+	if !frameless {
 		mask = appkit.WindowStyleTitled | appkit.WindowStyleClosable | appkit.WindowStyleMiniaturizable
 	}
 	if opts.Resizable {
@@ -101,13 +139,16 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		w.native.Release()
 		return nil, errors.New("cocoa: cannot create Metal view")
 	}
-	w.wakeEvent = appkit.NewApplicationDefinedEvent(foundation.Point{})
-	if !w.wakeEvent.IsNil() {
-		foundation.Retain(w.wakeEvent.ID())
+	if appOwner == nil {
+		w.wakeEvent = appkit.NewApplicationDefinedEvent(foundation.Point{})
+		if !w.wakeEvent.IsNil() {
+			foundation.Retain(w.wakeEvent.ID())
+		}
 	}
 
 	windows[w.view.ID()] = w
 	w.view.SetWantsLayer(true)
+	w.layer.SetContentsGravityTopLeft()
 	w.view.SetLayer(w.layer)
 	w.native.SetContentView(w.view)
 	w.native.SetDelegate(w.view)
@@ -119,9 +160,34 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 	w.native.SetAcceptsMouseMovedEvents(true)
 	w.addTrackingArea()
 	w.SetTitle(opts.Title)
-	w.native.Center()
+
+	if opts.Role == contract.WindowRolePanel {
+		w.native.SetLevel(appkit.WindowLevelFloating)
+		w.native.SetCollectionBehavior(
+			appkit.WindowCollectionBehaviorCanJoinAllSpaces |
+				appkit.WindowCollectionBehaviorTransient |
+				appkit.WindowCollectionBehaviorIgnoresCycle,
+		)
+		w.native.SetHidesOnDeactivate(false)
+		w.native.SetOpaque(false)
+		w.native.SetClearBackground()
+		w.native.SetHasShadow(true)
+		w.layer.SetCornerRadius(10)
+		w.layer.SetMasksToBounds(true)
+	} else if opts.AlwaysOnTop {
+		w.native.SetLevel(appkit.WindowLevelFloating)
+	}
+
+	if opts.Role != contract.WindowRolePanel {
+		w.native.Center()
+	}
 	w.resize()
-	installMenu(w.app, w.native, opts.Title)
+
+	if opts.MenuBar != nil {
+		w.SetMenuBar(*opts.MenuBar)
+	} else if appOwner == nil && opts.Role != contract.WindowRolePanel {
+		installMenu(w.app, w.native, opts.Title)
+	}
 	return w, nil
 }
 
@@ -149,7 +215,218 @@ func (w *Window) resize() {
 }
 
 func (w *Window) SetTitle(s string) {
+	w.title = s
 	w.native.SetTitle(s)
+}
+
+var _ contract.MenuStylePreference = (*Window)(nil)
+
+// HasNativeMenuBar reports true on macOS, where the global NSMenu bar is always available.
+func (w *Window) HasNativeMenuBar() bool {
+	return true
+}
+
+// PreferNativeMenus reports true on macOS, where the global NSMenu menu bar
+// and native context menus are the platform-idiomatic default.
+func (w *Window) PreferNativeMenus() bool {
+	return true
+}
+
+func (w *Window) SetMenuBar(m menu.Menu) {
+	if w.closed.Load() || !foundation.IsMainThread() {
+		return
+	}
+	if w.menuBarCleanup != nil {
+		w.menuBarCleanup()
+		w.menuBarCleanup = nil
+	}
+	if m.IsEmpty() {
+		w.app.SetMainMenu(appkit.Menu{})
+		return
+	}
+	appName := w.title
+	if appName == "" {
+		appName = contract.DefaultWindowOptions().Title
+	}
+	norm := normalizeForDarwin(appName, m)
+	nsMenu, cleanup := appkit.BuildNSMenu(norm, w.wrapMenuAction)
+	if nsMenu.IsNil() {
+		if cleanup != nil {
+			cleanup()
+		}
+		return
+	}
+	w.app.SetMainMenu(nsMenu)
+	nsMenu.Release()
+	w.menuBarCleanup = cleanup
+}
+
+func (w *Window) ShowContextMenu(m menu.Menu, x, y float32) bool {
+	if w.closed.Load() || w.view.IsNil() || m.IsEmpty() || !foundation.IsMainThread() {
+		return false
+	}
+	nsMenu, cleanup := appkit.BuildNSMenu(m, w.wrapMenuAction)
+	if nsMenu.IsNil() {
+		if cleanup != nil {
+			cleanup()
+		}
+		return false
+	}
+	defer nsMenu.Release()
+	defer cleanup()
+
+	bounds := w.view.Bounds()
+	ax, ay := contextMenuPointToAppKitView(x, y, bounds.Size.Height)
+	nsMenu.PopUp(appkit.MenuItem{}, foundation.Point{X: ax, Y: ay}, w.view)
+	return true
+}
+
+func (w *Window) wrapMenuAction(fn func()) {
+	if fn == nil {
+		return
+	}
+	fn()
+	w.Wake()
+}
+
+func (w *Window) Show() {
+	if w.closed.Load() || w.native.IsNil() {
+		return
+	}
+	if w.role == contract.WindowRolePanel && !w.positioned.Load() {
+		w.ShowAnchored(geom.Rect{}, false)
+		return
+	}
+	wasVisible := w.visible.Swap(true)
+	w.native.MakeKeyAndOrderFront()
+	w.app.ActivateIgnoringOtherApps(true)
+	if !wasVisible && w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(true)
+	}
+	w.needFrame.Store(true)
+	w.Wake()
+}
+
+func (w *Window) Hide() {
+	if w.closed.Load() || w.native.IsNil() {
+		return
+	}
+	wasVisible := w.visible.Swap(false)
+	w.native.OrderOut()
+	if wasVisible && w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(false)
+	}
+}
+
+func (w *Window) Visible() bool {
+	return w.visible.Load()
+}
+
+func (w *Window) SetSize(width, height float32) {
+	if w.closed.Load() || w.native.IsNil() || width <= 0 || height <= 0 {
+		return
+	}
+	if w.role == contract.WindowRolePanel {
+		// Keep the top-left corner anchored so auto-height growth expands
+		// downward away from the menu bar rather than upward into it.
+		cur := w.native.Frame()
+		top := cur.Origin.Y + cur.Size.Height
+		next := foundation.Rect{
+			Origin: foundation.Point{X: cur.Origin.X, Y: top - float64(height)},
+			Size:   foundation.Size{Width: float64(width), Height: float64(height)},
+		}
+		w.native.SetFrame(next, false)
+	} else {
+		w.native.SetContentSize(foundation.Size{
+			Width:  float64(width),
+			Height: float64(height),
+		})
+	}
+	w.resize()
+	w.needFrame.Store(true)
+	w.Wake()
+}
+
+func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	if w.closed.Load() || w.native.IsNil() {
+		return
+	}
+	w.positioned.Store(true)
+	screens := appkit.Screens()
+	if len(screens) > 0 {
+		primaryH := screens[0].Frame().Size.Height
+		target := selectScreenForAnchor(screens, primaryH, anchor, hasAnchor)
+		visible := appkit.AppKitScreenRectToTopLeft(target.VisibleFrame(), primaryH)
+		frame := w.native.Frame()
+		panelW := float32(frame.Size.Width)
+		panelH := float32(frame.Size.Height)
+		pos := anchorPanelTopLeft(anchor, hasAnchor, visible, panelW, panelH, panelAnchorGap)
+		cx, cy := topLeftToAppKitScreenPoint(pos, primaryH)
+		w.native.SetFrameTopLeftPoint(foundation.Point{X: cx, Y: cy})
+	}
+	w.Show()
+}
+
+func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
+	if w.closed.Load() || w.native.IsNil() || w.view.IsNil() || !foundation.IsMainThread() {
+		return geom.Point{}, false
+	}
+	screens := appkit.Screens()
+	if len(screens) == 0 {
+		return geom.Point{}, false
+	}
+	primaryH := screens[0].Frame().Size.Height
+	bounds := w.view.Bounds()
+	ax, ay := contextMenuPointToAppKitView(x, y, bounds.Size.Height)
+	winRect := w.view.ConvertRectToWindow(foundation.Rect{
+		Origin: foundation.Point{X: ax, Y: ay},
+	})
+	screenRect := w.native.ConvertRectToScreen(winRect)
+	topLeft := appkit.AppKitScreenRectToTopLeft(screenRect, primaryH)
+	return topLeft.Origin, true
+}
+
+func (w *Window) ShowAtScreen(pos geom.Point) {
+	if w.closed.Load() || w.native.IsNil() {
+		return
+	}
+	w.positioned.Store(true)
+	screens := appkit.Screens()
+	if len(screens) > 0 {
+		primaryH := screens[0].Frame().Size.Height
+		probe := geom.Rect{Origin: pos}
+		target := selectScreenForAnchor(screens, primaryH, probe, true)
+		visible := appkit.AppKitScreenRectToTopLeft(target.VisibleFrame(), primaryH)
+		frame := w.native.Frame()
+		panelW := float32(frame.Size.Width)
+		panelH := float32(frame.Size.Height)
+		clamped := clampPopupTopLeft(pos, visible, panelW, panelH)
+		cx, cy := topLeftToAppKitScreenPoint(clamped, primaryH)
+		w.native.SetFrameTopLeftPoint(foundation.Point{X: cx, Y: cy})
+	}
+	w.Show()
+}
+
+func selectScreenForAnchor(screens []appkit.Screen, primaryH float64, anchor geom.Rect, hasAnchor bool) appkit.Screen {
+	if hasAnchor {
+		cx := anchor.Origin.X + anchor.Size.Width/2
+		cy := anchor.Origin.Y + anchor.Size.Height/2
+		for _, s := range screens {
+			r := appkit.AppKitScreenRectToTopLeft(s.Frame(), primaryH)
+			if cx >= r.Origin.X && cx <= r.Origin.X+r.Size.Width &&
+				cy >= r.Origin.Y && cy <= r.Origin.Y+r.Size.Height {
+				return s
+			}
+		}
+	}
+	if main := appkit.MainScreen(); !main.IsNil() {
+		return main
+	}
+	return screens[0]
+}
+
+func (w *Window) SetPinned(pinned bool) {
+	w.pinned.Store(pinned)
 }
 
 func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
@@ -189,7 +466,15 @@ func (w *Window) input(raw internalevent.RawInput) {
 }
 
 func (w *Window) Wake() {
-	if w.closed.Load() || !w.batch.request() {
+	if w.closed.Load() {
+		return
+	}
+	if w.appOwner != nil {
+		w.needFrame.Store(true)
+		w.appOwner.Wake()
+		return
+	}
+	if !w.batch.request() {
 		return
 	}
 	defer foundation.LockThreadWithPool()()
@@ -202,20 +487,44 @@ func (w *Window) Wake() {
 }
 
 func (w *Window) Close() {
-	if w.closed.Swap(true) {
+	w.closed.Store(true)
+	if w.appOwner != nil && w.appOwner.running.Load() {
+		if foundation.IsMainThread() && !w.native.IsNil() {
+			w.native.OrderOut()
+		}
+		w.appOwner.Wake()
 		return
 	}
-	w.native.Close()
 	if !w.running {
+		if !w.native.IsNil() {
+			w.native.Close()
+		}
 		w.dispose()
+		return
+	}
+	if !w.native.IsNil() {
+		w.native.Close()
 	}
 }
 
 func (w *Window) dispose() {
-	delete(windows, w.view.ID())
-	w.native.SetDelegate(appkit.View{})
-	w.native.Release()
-	w.view.Release()
+	if w.disposed.Swap(true) {
+		return
+	}
+	if w.menuBarCleanup != nil {
+		w.menuBarCleanup()
+		w.menuBarCleanup = nil
+	}
+	if !w.view.IsNil() {
+		delete(windows, w.view.ID())
+	}
+	if !w.native.IsNil() {
+		w.native.SetDelegate(appkit.View{})
+		w.native.Release()
+	}
+	if !w.view.IsNil() {
+		w.view.Release()
+	}
 	if !w.wakeEvent.IsNil() {
 		foundation.Release(w.wakeEvent.ID())
 		w.wakeEvent = appkit.Event{}
@@ -240,8 +549,13 @@ func (w *Window) Run(h contract.Handler) error {
 	func() {
 		defer foundation.NewAutoreleasePool().Drain()
 		w.app.FinishLaunching()
-		w.native.MakeKeyAndOrderFront()
-		w.app.ActivateIgnoringOtherApps(true)
+		if !w.hidden {
+			w.native.MakeKeyAndOrderFront()
+			w.app.ActivateIgnoringOtherApps(true)
+			if !w.visible.Swap(true) && w.handler.OnVisibilityChange != nil {
+				w.handler.OnVisibilityChange(true)
+			}
+		}
 		w.resize()
 	}()
 	w.Wake()
@@ -276,6 +590,7 @@ func (w *Window) iteration() {
 	if sleeping {
 		w.batch.endSleep()
 	}
+	appkit.DrainMainQueue()
 	if w.closed.Load() {
 		return
 	}

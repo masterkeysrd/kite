@@ -1,12 +1,15 @@
 package x11
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
 
@@ -163,4 +166,196 @@ func BenchmarkParseScale(b *testing.B) {
 		sink = parseScale(res, "", "")
 	}
 	_ = sink
+}
+
+func TestResolveWindowConfigAndAtoms(t *testing.T) {
+	tests := []struct {
+		name      string
+		opts      contract.WindowOptions
+		wantCfg   windowConfig
+		wantAtoms []string
+	}{
+		{
+			name:    "default normal",
+			opts:    contract.DefaultWindowOptions(),
+			wantCfg: windowConfig{},
+		},
+		{
+			name: "normal frameless alwaysOnTop skipTaskbar",
+			opts: contract.WindowOptions{
+				Frameless:   true,
+				AlwaysOnTop: true,
+				SkipTaskbar: true,
+			},
+			wantCfg: windowConfig{
+				frameless:   true,
+				alwaysOnTop: true,
+				skipTaskbar: true,
+			},
+			wantAtoms: []string{"_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_ABOVE"},
+		},
+		{
+			name: "normal skipTaskbar only",
+			opts: contract.WindowOptions{SkipTaskbar: true},
+			wantCfg: windowConfig{
+				skipTaskbar: true,
+			},
+			wantAtoms: []string{"_NET_WM_STATE_SKIP_TASKBAR"},
+		},
+		{
+			name: "normal alwaysOnTop only",
+			opts: contract.WindowOptions{AlwaysOnTop: true},
+			wantCfg: windowConfig{
+				alwaysOnTop: true,
+			},
+			wantAtoms: []string{"_NET_WM_STATE_ABOVE"},
+		},
+		{
+			name: "panel role implies frameless alwaysOnTop skipTaskbar",
+			opts: contract.WindowOptions{
+				Role: contract.WindowRolePanel,
+			},
+			wantCfg: windowConfig{
+				frameless:   true,
+				alwaysOnTop: true,
+				skipTaskbar: true,
+			},
+			wantAtoms: []string{"_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_ABOVE"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := resolveWindowConfig(tc.opts)
+			if cfg != tc.wantCfg {
+				t.Fatalf("resolveWindowConfig = %+v, want %+v", cfg, tc.wantCfg)
+			}
+			atoms := netWMStateAtomNames(cfg)
+			if !slices.Equal(atoms, tc.wantAtoms) {
+				t.Fatalf("netWMStateAtomNames = %v, want %v", atoms, tc.wantAtoms)
+			}
+		})
+	}
+}
+
+func TestComputePanelPosition(t *testing.T) {
+	tests := []struct {
+		name      string
+		anchor    geom.Rect
+		hasAnchor bool
+		panelW    int32
+		panelH    int32
+		screenW   int32
+		screenH   int32
+		wantX     int32
+		wantY     int32
+	}{
+		{
+			name:      "unanchored defaults to top-right inset",
+			hasAnchor: false,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     1612,
+			wantY:     8,
+		},
+		{
+			name:      "top bar right-half pins right",
+			anchor:    geom.Rect{Origin: geom.Point{X: 1620, Y: 0}, Size: geom.Size{Width: 20, Height: 20}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     1612,
+			wantY:     28,
+		},
+		{
+			name:      "top-right anchor clamped with right margin",
+			anchor:    geom.Rect{Origin: geom.Point{X: 1880, Y: 0}, Size: geom.Size{Width: 24, Height: 24}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     1612,
+			wantY:     32,
+		},
+		{
+			name:      "top-left anchor pins left with margin",
+			anchor:    geom.Rect{Origin: geom.Point{X: 10, Y: 0}, Size: geom.Size{Width: 20, Height: 20}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     8,
+			wantY:     28,
+		},
+		{
+			name:      "bottom bar anchor pins right above bar",
+			anchor:    geom.Rect{Origin: geom.Point{X: 1700, Y: 1056}, Size: geom.Size{Width: 24, Height: 24}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     1612,
+			wantY:     648,
+		},
+		{
+			name:      "right vertical bar bottom-aligned",
+			anchor:    geom.Rect{Origin: geom.Point{X: 1896, Y: 600}, Size: geom.Size{Width: 24, Height: 24}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     1588,
+			wantY:     672,
+		},
+		{
+			name:      "left vertical bar bottom-aligned",
+			anchor:    geom.Rect{Origin: geom.Point{X: 0, Y: 600}, Size: geom.Size{Width: 24, Height: 24}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     32,
+			wantY:     672,
+		},
+		{
+			name:      "panel larger than screen clamps to origin",
+			anchor:    geom.Rect{Origin: geom.Point{X: 400, Y: 10}, Size: geom.Size{Width: 20, Height: 20}},
+			hasAnchor: true,
+			panelW:    2200,
+			panelH:    1200,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     0,
+			wantY:     0,
+		},
+		{
+			name:      "negative anchor clamped with margin",
+			anchor:    geom.Rect{Origin: geom.Point{X: -50, Y: -20}},
+			hasAnchor: true,
+			panelW:    300,
+			panelH:    400,
+			screenW:   1920,
+			screenH:   1080,
+			wantX:     8,
+			wantY:     8,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotX, gotY := computePanelPosition(tc.anchor, tc.hasAnchor, tc.panelW, tc.panelH, tc.screenW, tc.screenH)
+			if gotX != tc.wantX || gotY != tc.wantY {
+				t.Fatalf("computePanelPosition = (%d, %d), want (%d, %d)", gotX, gotY, tc.wantX, tc.wantY)
+			}
+		})
+	}
 }

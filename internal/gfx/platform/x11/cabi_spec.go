@@ -1,0 +1,89 @@
+//go:build ignore
+
+package x11
+
+import "unsafe"
+
+//gencabi:lib libX11.so.6 libX11.so
+//gencabi:flags RTLD_LAZY|RTLD_LOCAL
+//gencabi:struct x11Lib
+type x11ABI interface {
+	//gencabi:sym XInitThreads
+	initThreads() int32
+	//gencabi:sym XOpenDisplay
+	openDisplay(name *byte) uintptr
+	//gencabi:sym XCloseDisplay
+	closeDisplay(dpy uintptr) int32
+	//gencabi:sym XDefaultScreen
+	defaultScreen(dpy uintptr) int32
+	//gencabi:sym XDisplayWidth
+	displayWidth(dpy uintptr, screen int32) int32
+	//gencabi:sym XDisplayHeight
+	displayHeight(dpy uintptr, screen int32) int32
+	//gencabi:sym XRootWindow
+	rootWindow(dpy uintptr, screen int32) uintptr
+	//gencabi:sym XCreateSimpleWindow
+	createSimpleWindow(dpy, parent uintptr, x, y int32, w, h, borderW uint32, border, bg uint64) uintptr
+	//gencabi:sym XSelectInput
+	selectInput(dpy, w uintptr, mask int64) int32
+	//gencabi:sym XInternAtom
+	internAtom(dpy uintptr, name *byte, onlyIfExists int32) uintptr
+	//gencabi:sym XGetWindowProperty
+	//gencabi:optional
+	getWindowProperty(dpy, win, property uintptr, longOffset, longLength int64, del int32, reqType uintptr, actualType *uintptr, actualFormat *int32, nitems, bytesAfter *uint64, prop **uint64) int32
+	//gencabi:sym XFree
+	//gencabi:optional
+	free(data unsafe.Pointer) int32
+	//gencabi:sym XSetWMProtocols
+	setWMProtocols(dpy, w uintptr, protocols *uintptr, count int32) int32
+	//gencabi:sym XChangeProperty
+	changeProperty(dpy, w, property, typ uintptr, format, mode int32, data unsafe.Pointer, nelements int32) int32
+	//gencabi:sym XDeleteProperty
+	//gencabi:optional
+	deleteProperty(dpy, w, property uintptr) int32
+	//gencabi:sym XStoreName
+	storeName(dpy, w uintptr, name *byte) int32
+	//gencabi:sym XSetWMNormalHints
+	setWMNormalHints(dpy, w uintptr, hints *xSizeHints)
+	//gencabi:sym XMapWindow
+	mapWindow(dpy, w uintptr) int32
+	//gencabi:sym XMapRaised
+	mapRaised(dpy, w uintptr) int32
+	//gencabi:sym XUnmapWindow
+	unmapWindow(dpy, w uintptr) int32
+	//gencabi:sym XMoveWindow
+	moveWindow(dpy, w uintptr, x, y int32) int32
+	//gencabi:sym XResizeWindow
+	resizeWindow(dpy, w uintptr, width, height uint32) int32
+	//gencabi:sym XTranslateCoordinates
+	translateCoordinates(dpy, srcW, destW uintptr, srcX, srcY int32, destX, destY *int32, child *uintptr) int32
+	//gencabi:sym XFlush
+	flush(dpy uintptr) int32
+	//gencabi:sym XPending
+	pending(dpy uintptr) int32
+	//gencabi:sym XNextEvent
+	nextEvent(dpy uintptr, ev *xEvent) int32
+	//gencabi:sym XConnectionNumber
+	connectionNumber(dpy uintptr) int32
+	//gencabi:sym XDestroyWindow
+	destroyWindow(dpy, w uintptr) int32
+	//gencabi:sym XResourceManagerString
+	resourceManagerString(dpy uintptr) *byte
+	//gencabi:sym XDefineCursor
+	defineCursor(dpy, w, cursor uintptr) int32
+	//gencabi:sym XUndefineCursor
+	undefineCursor(dpy, w uintptr) int32
+	//gencabi:sym XFreeCursor
+	freeCursor(dpy, cursor uintptr) int32
+	//gencabi:sym XLookupKeysym
+	lookupKeysym(ev *xKeyEvent, index int32) uint64
+}
+
+//gencabi:lib libXcursor.so.1 libXcursor.so
+//gencabi:flags RTLD_LAZY|RTLD_LOCAL
+//gencabi:struct xcursorLib
+type xcursorABI interface {
+	//gencabi:sym XcursorLibraryLoadCursor
+	//gencabi:optional
+	cursorLoadCursor(dpy uintptr, name *byte) uintptr
+}

@@ -3,12 +3,14 @@ package wayland
 import (
 	"math"
 	"strings"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
 // Linux evdev button codes from <linux/input-event-codes.h>.
@@ -106,32 +108,10 @@ func cursorNames(shape style.CursorShape) []string {
 	}
 }
 
-// parseColorScheme infers dark/light preference from desktop hints.
-func parseColorScheme(gtkTheme, xdgDesktop string) event.ColorScheme {
-	return parseColorSchemeOutput("", gtkTheme, xdgDesktop)
-}
-
 // parseColorSchemeOutput infers dark/light preference from GTK_THEME, gsettings
 // org.gnome.desktop.interface color-scheme output, and XDG_CURRENT_DESKTOP.
 func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
-	gtkLower := strings.ToLower(gtkTheme)
-	if strings.Contains(gtkLower, "dark") {
-		return event.ColorSchemeDark
-	}
-	if strings.Contains(gtkLower, "light") {
-		return event.ColorSchemeLight
-	}
-	gs := strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(gsettingsOut), "'\"")))
-	switch gs {
-	case "prefer-dark":
-		return event.ColorSchemeDark
-	case "prefer-light", "default":
-		return event.ColorSchemeLight
-	}
-	if strings.Contains(strings.ToLower(xdgDesktop), "dark") {
-		return event.ColorSchemeDark
-	}
-	return event.ColorSchemeLight
+	return xdg.ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop)
 }
 
 type decorationMode uint8
@@ -235,4 +215,342 @@ func (t *imeTracker) update(r geom.Rect, active bool) (imeAction, imeCursorRect)
 	}
 	t.rect = q
 	return imeActionUpdateRect, q
+}
+
+const (
+	layerAnchorTop    uint32 = 1 << 0
+	layerAnchorBottom uint32 = 1 << 1
+	layerAnchorLeft   uint32 = 1 << 2
+	layerAnchorRight  uint32 = 1 << 3
+)
+
+// outputLogicalSize converts a wl_output current physical mode, transform, and
+// scale factor into logical screen dimensions.
+func outputLogicalSize(modeW, modeH, transform int32, scale float32) (float32, float32) {
+	if modeW <= 0 || modeH <= 0 {
+		return 0, 0
+	}
+	// wl_output::transform 1 (90), 3 (270), 5 (flipped-90), 7 (flipped-270) swap axes.
+	if transform == 1 || transform == 3 || transform == 5 || transform == 7 {
+		modeW, modeH = modeH, modeW
+	}
+	if scale <= 0 {
+		scale = 1
+	}
+	return float32(modeW) / scale, float32(modeH) / scale
+}
+
+func clampLayerMargin(val, maxVal, margin int32) int32 {
+	if maxVal < margin {
+		maxVal = margin
+	}
+	if val < margin {
+		return margin
+	}
+	if val > maxVal {
+		return maxVal
+	}
+	return val
+}
+
+func isKDEDesktop(xdgDesktop string) bool {
+	return xdg.IsKDE(xdgDesktop)
+}
+
+type kdePanelEdge uint8
+
+const (
+	kdeEdgeUnknown kdePanelEdge = iota
+	kdeEdgeTop
+	kdeEdgeBottom
+	kdeEdgeLeft
+	kdeEdgeRight
+)
+
+// parseKDEPanelEdge parses KDE Plasma's plasma-org.kde.plasma.desktop-appletsrc
+// to determine which screen edge hosts the system tray panel (Plasma::Types::Location:
+// 3 = TopEdge, 4 = BottomEdge, 5 = LeftEdge, 6 = RightEdge).
+func parseKDEPanelEdge(content string) kdePanelEdge {
+	type containment struct {
+		location   kdePanelEdge
+		isPanel    bool
+		hasSysTray bool
+	}
+	containments := make(map[string]*containment)
+	var order []string
+	getContainment := func(id string) *containment {
+		c := containments[id]
+		if c == nil {
+			c = &containment{}
+			containments[id] = c
+			order = append(order, id)
+		}
+		return c
+	}
+
+	var curID string
+	var inApplet bool
+	for rawLine := range strings.SplitSeq(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			curID = ""
+			inApplet = false
+			if rest, ok := strings.CutPrefix(line, "[Containments]["); ok {
+				if end := strings.IndexByte(rest, ']'); end > 0 {
+					id := rest[:end]
+					tail := rest[end+1:]
+					if tail == "" {
+						curID = id
+						inApplet = false
+					} else if strings.HasPrefix(tail, "[Applets][") && strings.Count(tail, "[") == 2 {
+						curID = id
+						inApplet = true
+					}
+				}
+			}
+			continue
+		}
+		if curID == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		c := getContainment(curID)
+		if !inApplet {
+			switch k {
+			case "location":
+				switch v {
+				case "3":
+					c.location = kdeEdgeTop
+				case "4":
+					c.location = kdeEdgeBottom
+				case "5":
+					c.location = kdeEdgeLeft
+				case "6":
+					c.location = kdeEdgeRight
+				}
+			case "plugin":
+				switch v {
+				case "org.kde.panel":
+					c.isPanel = true
+				case "org.kde.plasma.private.systemtray", "org.kde.plasma.systemtray":
+					c.hasSysTray = true
+				}
+			}
+		} else if k == "plugin" && (v == "org.kde.plasma.systemtray" || v == "org.kde.plasma.private.systemtray") {
+			c.hasSysTray = true
+		}
+	}
+
+	// Prefer the containment that directly hosts the system tray.
+	for _, id := range order {
+		if c := containments[id]; c.hasSysTray && c.location != kdeEdgeUnknown {
+			return c.location
+		}
+	}
+	// Fall back to the first panel containment with a valid edge.
+	for _, id := range order {
+		if c := containments[id]; c.isPanel && c.location != kdeEdgeUnknown {
+			return c.location
+		}
+	}
+	return kdeEdgeUnknown
+}
+
+// computeLayerAnchor calculates zwlr_layer_surface_v1 anchor flags and margins
+// (top, right, bottom, left) for a floating panel. Because the layer surface
+// uses exclusive_zone = 0, anchoring to the bar's edge lets KWin/wlroots place
+// the panel cleanly adjacent to the panel bar without overlapping it, while
+// clamping the perpendicular axis keeps the panel inside the output bounds.
+func computeLayerAnchor(anchor geom.Rect, hasAnchor bool, width, height, screenW, screenH float32, xdgDesktop string, kdeEdge kdePanelEdge) (flags uint32, top, right, bottom, left int32) {
+	const (
+		edgeMargin int32 = 8
+		kdeBarGap  int32 = 6
+	)
+	if !hasAnchor || (anchor.Origin.X <= 0 && anchor.Origin.Y <= 0 && anchor.Size.Width <= 0 && anchor.Size.Height <= 0) || screenW <= 0 || screenH <= 0 {
+		if isKDEDesktop(xdgDesktop) {
+			switch kdeEdge {
+			case kdeEdgeTop:
+				return layerAnchorTop | layerAnchorRight, kdeBarGap, edgeMargin, 0, 0
+			case kdeEdgeLeft:
+				return layerAnchorBottom | layerAnchorLeft, 0, 0, edgeMargin, kdeBarGap
+			case kdeEdgeRight:
+				return layerAnchorBottom | layerAnchorRight, 0, kdeBarGap, edgeMargin, 0
+			default:
+				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, kdeBarGap, 0
+			}
+		}
+		return layerAnchorTop | layerAnchorRight, edgeMargin, edgeMargin, 0, 0
+	}
+
+	cx := anchor.Origin.X + anchor.Size.Width/2
+	cy := anchor.Origin.Y + anchor.Size.Height/2
+
+	maxLeft := int32(math.Round(float64(screenW-width))) - edgeMargin
+	maxTop := int32(math.Round(float64(screenH-height))) - edgeMargin
+	clampedLeft := clampLayerMargin(int32(math.Round(float64(cx-width/2))), maxLeft, edgeMargin)
+	clampedTop := clampLayerMargin(int32(math.Round(float64(cy-height/2))), maxTop, edgeMargin)
+
+	distTop := cy
+	distBottom := screenH - cy
+	distLeft := cx
+	distRight := screenW - cx
+
+	// Prefer bottom/top horizontal panels (KDE Plasma default bottom panel,
+	// top panels / Waybar) when the click is in the outer vertical quarter or
+	// closest to the top/bottom edge.
+	if cy >= screenH*0.75 || (distBottom <= distTop && distBottom <= distLeft && distBottom <= distRight) {
+		if isKDEDesktop(xdgDesktop) {
+			if cx >= screenW/2 {
+				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, kdeBarGap, 0
+			}
+			return layerAnchorBottom | layerAnchorLeft, 0, 0, kdeBarGap, edgeMargin
+		}
+		return layerAnchorBottom | layerAnchorLeft, 0, 0, edgeMargin, clampedLeft
+	}
+	if cy <= screenH*0.25 || (distTop <= distBottom && distTop <= distLeft && distTop <= distRight) {
+		if isKDEDesktop(xdgDesktop) {
+			if cx >= screenW/2 {
+				return layerAnchorTop | layerAnchorRight, kdeBarGap, edgeMargin, 0, 0
+			}
+			return layerAnchorTop | layerAnchorLeft, kdeBarGap, 0, 0, edgeMargin
+		}
+		return layerAnchorTop | layerAnchorLeft, edgeMargin, 0, 0, clampedLeft
+	}
+	if distLeft <= distRight {
+		return layerAnchorTop | layerAnchorLeft, clampedTop, 0, 0, edgeMargin
+	}
+	return layerAnchorTop | layerAnchorRight, clampedTop, edgeMargin, 0, 0
+}
+
+const frameCallbackTimeout = 35 * time.Millisecond
+
+// framePacer tracks a Wayland wl_surface.frame callback handle and its arming
+// timestamp so the event loop never stalls on uncommitted or compositor-withheld
+// frame callbacks, even under continuous input events.
+type framePacer struct {
+	callback uintptr
+	armedAt  time.Time
+}
+
+func (p *framePacer) arm(cb uintptr, now time.Time) {
+	p.callback = cb
+	if cb != 0 {
+		p.armedAt = now
+	} else {
+		p.armedAt = time.Time{}
+	}
+}
+
+func (p *framePacer) endFrame(presented bool) uintptr {
+	if presented || p.callback == 0 {
+		return 0
+	}
+	return p.reset()
+}
+
+func (p *framePacer) done(cb uintptr) {
+	if p.callback == cb {
+		p.callback = 0
+		p.armedAt = time.Time{}
+	}
+}
+
+func (p *framePacer) reset() uintptr {
+	cb := p.callback
+	p.callback = 0
+	p.armedAt = time.Time{}
+	return cb
+}
+
+func (p *framePacer) active() bool {
+	return p.callback != 0
+}
+
+func (p *framePacer) expireIfStale(needFrame bool, now time.Time) uintptr {
+	if !needFrame || p.callback == 0 {
+		return 0
+	}
+	if !p.armedAt.IsZero() && now.Sub(p.armedAt) < frameCallbackTimeout {
+		return 0
+	}
+	return p.reset()
+}
+
+func (p *framePacer) pollTimeout(needFrame bool, now time.Time) time.Duration {
+	if !needFrame {
+		return -1
+	}
+	if p.callback == 0 || p.armedAt.IsZero() {
+		return 0
+	}
+	rem := frameCallbackTimeout - now.Sub(p.armedAt)
+	if rem <= 0 {
+		return 0
+	}
+	return rem
+}
+
+// xdg_positioner enum constants from the Wayland xdg-shell specification.
+const (
+	xdgPositionerAnchorTopLeft      uint32 = 5
+	xdgPositionerAnchorTopRight     uint32 = 7
+	xdgPositionerGravityBottomRight uint32 = 8
+
+	xdgPositionerConstraintSlideX uint32 = 1
+	xdgPositionerConstraintSlideY uint32 = 2
+	xdgPositionerConstraintFlipX  uint32 = 4
+	xdgPositionerConstraintFlipY  uint32 = 8
+)
+
+type popupPositionerParams struct {
+	width, height        int32
+	anchorX, anchorY     int32
+	anchorW, anchorH     int32
+	anchor, gravity      uint32
+	constraintAdjustment uint32
+	offsetX, offsetY     int32
+}
+
+// computePopupPositioner builds valid xdg_positioner parameters from a parent-relative
+// logical anchor rectangle and content-to-xdg surface offset.
+// Point anchors (width <= 1) open down-right from the point; wider row anchors
+// (submenus) open to the right of the row with a small overlap and flip to the
+// left automatically when constrained by the monitor edge.
+func computePopupPositioner(anchor geom.Rect, offsetX, offsetY int32, width, height float32) popupPositionerParams {
+	w := max(int32(1), int32(math.Round(float64(width))))
+	h := max(int32(1), int32(math.Round(float64(height))))
+	ax := int32(math.Round(float64(anchor.Origin.X))) + offsetX
+	ay := int32(math.Round(float64(anchor.Origin.Y))) + offsetY
+	aw := max(int32(1), int32(math.Round(float64(anchor.Size.Width))))
+	ah := max(int32(1), int32(math.Round(float64(anchor.Size.Height))))
+
+	p := popupPositionerParams{
+		width:   w,
+		height:  h,
+		anchorX: ax,
+		anchorY: ay,
+		anchorW: aw,
+		anchorH: ah,
+		gravity: xdgPositionerGravityBottomRight,
+		constraintAdjustment: xdgPositionerConstraintFlipX |
+			xdgPositionerConstraintFlipY |
+			xdgPositionerConstraintSlideX |
+			xdgPositionerConstraintSlideY,
+	}
+	if anchor.Size.Width > 1 {
+		p.anchor = xdgPositionerAnchorTopRight
+		p.offsetX = -2
+		p.offsetY = -4
+	} else {
+		p.anchor = xdgPositionerAnchorTopLeft
+	}
+	return p
 }

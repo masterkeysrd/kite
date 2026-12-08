@@ -21,7 +21,9 @@ var (
 	wlKeyboardIface                 wlInterface
 	wlOutputIface                   wlInterface
 	xdgWmBaseIface                  wlInterface
+	xdgPositionerIface              wlInterface
 	xdgSurfaceIface                 wlInterface
+	xdgPopupIface                   wlInterface
 	xdgToplevelIface                wlInterface
 	zxdgDecorationManagerV1Iface    wlInterface
 	zxdgToplevelDecorationV1Iface   wlInterface
@@ -31,6 +33,12 @@ var (
 	wpViewportIface                 wlInterface
 	zwpTextInputManagerV3Iface      wlInterface
 	zwpTextInputV3Iface             wlInterface
+	zwlrLayerShellV1Iface           wlInterface
+	zwlrLayerSurfaceV1Iface         wlInterface
+	xdgActivationV1Iface            wlInterface
+	xdgActivationTokenV1Iface       wlInterface
+	orgKdeKwinAppmenuManagerIface   wlInterface
+	orgKdeKwinAppmenuIface          wlInterface
 )
 
 // Wayland request opcodes derived from protocol XML order.
@@ -76,11 +84,24 @@ const (
 	xdgWmBaseOpCreatePositioner                    uint32 = 1
 	xdgWmBaseOpGetXdgSurface                       uint32 = 2
 	xdgWmBaseOpPong                                uint32 = 3
+	xdgPositionerOpDestroy                         uint32 = 0
+	xdgPositionerOpSetSize                         uint32 = 1
+	xdgPositionerOpSetAnchorRect                   uint32 = 2
+	xdgPositionerOpSetAnchor                       uint32 = 3
+	xdgPositionerOpSetGravity                      uint32 = 4
+	xdgPositionerOpSetConstraintAdjustment         uint32 = 5
+	xdgPositionerOpSetOffset                       uint32 = 6
+	xdgPositionerOpSetReactive                     uint32 = 7
+	xdgPositionerOpSetParentSize                   uint32 = 8
+	xdgPositionerOpSetParentConfigure              uint32 = 9
 	xdgSurfaceOpDestroy                            uint32 = 0
 	xdgSurfaceOpGetToplevel                        uint32 = 1
 	xdgSurfaceOpGetPopup                           uint32 = 2
 	xdgSurfaceOpSetWindowGeometry                  uint32 = 3
 	xdgSurfaceOpAckConfigure                       uint32 = 4
+	xdgPopupOpDestroy                              uint32 = 0
+	xdgPopupOpGrab                                 uint32 = 1
+	xdgPopupOpReposition                           uint32 = 2
 	xdgToplevelOpDestroy                           uint32 = 0
 	xdgToplevelOpSetParent                         uint32 = 1
 	xdgToplevelOpSetTitle                          uint32 = 2
@@ -118,6 +139,29 @@ const (
 	zwpTextInputV3OpSetContentType                 uint32 = 5
 	zwpTextInputV3OpSetCursorRectangle             uint32 = 6
 	zwpTextInputV3OpCommit                         uint32 = 7
+	zwlrLayerShellV1OpGetLayerSurface              uint32 = 0
+	zwlrLayerShellV1OpDestroy                      uint32 = 1
+	zwlrLayerSurfaceV1OpSetSize                    uint32 = 0
+	zwlrLayerSurfaceV1OpSetAnchor                  uint32 = 1
+	zwlrLayerSurfaceV1OpSetExclusiveZone           uint32 = 2
+	zwlrLayerSurfaceV1OpSetMargin                  uint32 = 3
+	zwlrLayerSurfaceV1OpSetKeyboardInteractivity   uint32 = 4
+	zwlrLayerSurfaceV1OpGetPopup                   uint32 = 5
+	zwlrLayerSurfaceV1OpAckConfigure               uint32 = 6
+	zwlrLayerSurfaceV1OpDestroy                    uint32 = 7
+	zwlrLayerSurfaceV1OpSetLayer                   uint32 = 8
+	xdgActivationV1OpDestroy                       uint32 = 0
+	xdgActivationV1OpGetActivationToken            uint32 = 1
+	xdgActivationV1OpActivate                      uint32 = 2
+	xdgActivationTokenV1OpSetSerial                uint32 = 0
+	xdgActivationTokenV1OpSetAppId                 uint32 = 1
+	xdgActivationTokenV1OpSetSurface               uint32 = 2
+	xdgActivationTokenV1OpCommit                   uint32 = 3
+	xdgActivationTokenV1OpDestroy                  uint32 = 4
+	orgKdeKwinAppmenuManagerOpCreate               uint32 = 0
+	orgKdeKwinAppmenuManagerOpRelease              uint32 = 1
+	orgKdeKwinAppmenuOpSetAddress                  uint32 = 0
+	orgKdeKwinAppmenuOpRelease                     uint32 = 1
 )
 
 func initInterfaces() {
@@ -278,10 +322,10 @@ func initInterfaces() {
 			{"description", "4s", []*wlInterface{nil}},
 		},
 	)
-	set(&xdgWmBaseIface, "xdg_wm_base", 2,
+	set(&xdgWmBaseIface, "xdg_wm_base", 3,
 		[]msgSpec{
 			{"destroy", "", nil},
-			{"create_positioner", "n", []*wlInterface{nil}},
+			{"create_positioner", "n", []*wlInterface{&xdgPositionerIface}},
 			{"get_xdg_surface", "no", []*wlInterface{&xdgSurfaceIface, &wlSurfaceIface}},
 			{"pong", "u", []*wlInterface{nil}},
 		},
@@ -289,11 +333,26 @@ func initInterfaces() {
 			{"ping", "u", []*wlInterface{nil}},
 		},
 	)
-	set(&xdgSurfaceIface, "xdg_surface", 2,
+	set(&xdgPositionerIface, "xdg_positioner", 3,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"set_size", "ii", []*wlInterface{nil, nil}},
+			{"set_anchor_rect", "iiii", []*wlInterface{nil, nil, nil, nil}},
+			{"set_anchor", "u", []*wlInterface{nil}},
+			{"set_gravity", "u", []*wlInterface{nil}},
+			{"set_constraint_adjustment", "u", []*wlInterface{nil}},
+			{"set_offset", "ii", []*wlInterface{nil, nil}},
+			{"set_reactive", "3", nil},
+			{"set_parent_size", "3ii", []*wlInterface{nil, nil}},
+			{"set_parent_configure", "3u", []*wlInterface{nil}},
+		},
+		nil,
+	)
+	set(&xdgSurfaceIface, "xdg_surface", 3,
 		[]msgSpec{
 			{"destroy", "", nil},
 			{"get_toplevel", "n", []*wlInterface{&xdgToplevelIface}},
-			{"get_popup", "n?oo", []*wlInterface{nil, nil, nil}},
+			{"get_popup", "n?oo", []*wlInterface{&xdgPopupIface, &xdgSurfaceIface, &xdgPositionerIface}},
 			{"set_window_geometry", "iiii", []*wlInterface{nil, nil, nil, nil}},
 			{"ack_configure", "u", []*wlInterface{nil}},
 		},
@@ -301,7 +360,19 @@ func initInterfaces() {
 			{"configure", "u", []*wlInterface{nil}},
 		},
 	)
-	set(&xdgToplevelIface, "xdg_toplevel", 2,
+	set(&xdgPopupIface, "xdg_popup", 3,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"grab", "ou", []*wlInterface{&wlSeatIface, nil}},
+			{"reposition", "3ou", []*wlInterface{&xdgPositionerIface, nil}},
+		},
+		[]msgSpec{
+			{"configure", "iiii", []*wlInterface{nil, nil, nil, nil}},
+			{"popup_done", "", nil},
+			{"repositioned", "3u", []*wlInterface{nil}},
+		},
+	)
+	set(&xdgToplevelIface, "xdg_toplevel", 3,
 		[]msgSpec{
 			{"destroy", "", nil},
 			{"set_parent", "?o", []*wlInterface{&xdgToplevelIface}},
@@ -396,5 +467,63 @@ func initInterfaces() {
 			{"delete_surrounding_text", "uu", []*wlInterface{nil, nil}},
 			{"done", "u", []*wlInterface{nil}},
 		},
+	)
+	set(&zwlrLayerShellV1Iface, "zwlr_layer_shell_v1", 4,
+		[]msgSpec{
+			{"get_layer_surface", "no?ous", []*wlInterface{&zwlrLayerSurfaceV1Iface, &wlSurfaceIface, &wlOutputIface, nil, nil}},
+			{"destroy", "3", nil},
+		},
+		nil,
+	)
+	set(&zwlrLayerSurfaceV1Iface, "zwlr_layer_surface_v1", 4,
+		[]msgSpec{
+			{"set_size", "uu", []*wlInterface{nil, nil}},
+			{"set_anchor", "u", []*wlInterface{nil}},
+			{"set_exclusive_zone", "i", []*wlInterface{nil}},
+			{"set_margin", "iiii", []*wlInterface{nil, nil, nil, nil}},
+			{"set_keyboard_interactivity", "u", []*wlInterface{nil}},
+			{"get_popup", "o", []*wlInterface{&xdgPopupIface}},
+			{"ack_configure", "u", []*wlInterface{nil}},
+			{"destroy", "", nil},
+			{"set_layer", "2u", []*wlInterface{nil}},
+		},
+		[]msgSpec{
+			{"configure", "uuu", []*wlInterface{nil, nil, nil}},
+			{"closed", "", nil},
+		},
+	)
+	set(&xdgActivationV1Iface, "xdg_activation_v1", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"get_activation_token", "n", []*wlInterface{&xdgActivationTokenV1Iface}},
+			{"activate", "so", []*wlInterface{nil, &wlSurfaceIface}},
+		},
+		nil,
+	)
+	set(&xdgActivationTokenV1Iface, "xdg_activation_token_v1", 1,
+		[]msgSpec{
+			{"set_serial", "uo", []*wlInterface{nil, &wlSeatIface}},
+			{"set_app_id", "s", []*wlInterface{nil}},
+			{"set_surface", "o", []*wlInterface{&wlSurfaceIface}},
+			{"commit", "", nil},
+			{"destroy", "", nil},
+		},
+		[]msgSpec{
+			{"done", "s", []*wlInterface{nil}},
+		},
+	)
+	set(&orgKdeKwinAppmenuManagerIface, "org_kde_kwin_appmenu_manager", 2,
+		[]msgSpec{
+			{"create", "no", []*wlInterface{&orgKdeKwinAppmenuIface, &wlSurfaceIface}},
+			{"release", "2", nil},
+		},
+		nil,
+	)
+	set(&orgKdeKwinAppmenuIface, "org_kde_kwin_appmenu", 2,
+		[]msgSpec{
+			{"set_address", "ss", []*wlInterface{nil, nil}},
+			{"release", "", nil},
+		},
+		nil,
 	)
 }

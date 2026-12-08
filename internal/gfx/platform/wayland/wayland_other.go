@@ -12,3 +12,8 @@ import (
 func OpenWindow(contract.WindowOptions) (contract.Window, error) {
 	return nil, errors.New("wayland: unsupported Linux architecture")
 }
+
+// OpenApp reports an unsupported architecture error on 32-bit Linux.
+func OpenApp(contract.AppOptions) (contract.App, error) {
+	return nil, errors.New("wayland: unsupported Linux architecture")
+}

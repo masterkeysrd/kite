@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
 const (
@@ -97,7 +98,16 @@ const (
 	wsMinimizeBox  uint32 = 0x00020000
 	wsMaximizeBox  uint32 = 0x00010000
 
-	wsExAppWindow uint32 = 0x00040000
+	wsExTopMost    uint32 = 0x00000008
+	wsExToolWindow uint32 = 0x00000080
+	wsExAppWindow  uint32 = 0x00040000
+)
+
+// Win32 WM_ACTIVATE states.
+const (
+	waInactive    uint16 = 0
+	waActive      uint16 = 1
+	waClickActive uint16 = 2
 )
 
 // Win32 standard cursor integer resource IDs (MAKEINTRESOURCEW(IDC_*)).
@@ -150,23 +160,6 @@ func isKeyRepeat(lParam uintptr) bool {
 
 func hasShortcutMod(mod key.Mod) bool {
 	return mod&(key.ModCtrl|key.ModAlt|key.ModMeta|key.ModSuper) != 0
-}
-
-// isPrintableVK reports whether vk is a character-producing virtual key that
-// WM_CHAR normally delivers when no shortcut modifier is active.
-func isPrintableVK(vk uint32) bool {
-	if vk == vkSpace {
-		return true
-	}
-	if (vk >= vk0 && vk <= vk9) || (vk >= vkA && vk <= vkZ) {
-		return true
-	}
-	switch vk {
-	case vkOem1, vkOemPlus, vkOemComma, vkOemMinus, vkOemPeriod,
-		vkOem2, vkOem3, vkOem4, vkOem5, vkOem6, vkOem7:
-		return true
-	}
-	return false
 }
 
 // translateVirtualKey maps a Win32 VK_* code and modifier mask into a Kite key.Key.
@@ -278,10 +271,6 @@ func translateVirtualKey(vk uint32, mod key.Mod, repeat, up bool) (key.Key, bool
 // surrogateState assembles UTF-16 surrogate pairs delivered across consecutive WM_CHAR messages.
 type surrogateState struct {
 	high uint16
-}
-
-func (s *surrogateState) reset() {
-	s.high = 0
 }
 
 // feed consumes one UTF-16 code unit from WM_CHAR and returns the decoded Unicode
@@ -428,6 +417,84 @@ func windowStyles(frameless, resizable bool) (style, exStyle uint32) {
 	return style, exStyle
 }
 
+// windowStylesForOptions computes Win32 WS_* and WS_EX_* flags from WindowOptions,
+// handling normal windows, floating utility panels, AlwaysOnTop, and SkipTaskbar.
+func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32) {
+	if opts.Role == contract.WindowRolePanel {
+		return wsPopup | wsClipSiblings | wsClipChildren, wsExToolWindow | wsExTopMost
+	}
+	style, exStyle = windowStyles(opts.Frameless, opts.Resizable)
+	if opts.SkipTaskbar {
+		exStyle &^= wsExAppWindow
+		exStyle |= wsExToolWindow
+	}
+	if opts.AlwaysOnTop {
+		exStyle |= wsExTopMost
+	}
+	return style, exStyle
+}
+
+// shouldHidePanelOnActivate reports whether a WM_ACTIVATE state transition
+// should auto-hide a visible, unpinned HideOnBlur window.
+func shouldHidePanelOnActivate(hideOnBlur, pinned, visible, inPopupMenu bool, activeState uint16) bool {
+	return hideOnBlur && !pinned && visible && !inPopupMenu && activeState == waInactive
+}
+
+// isMenuCommand extracts a menu or accelerator command ID from WM_COMMAND
+// parameters, ignoring control-notification messages (where lParam != 0 or
+// HIWORD(wParam) > 1).
+func isMenuCommand(wParam, lParam uintptr) (uint16, bool) {
+	if lParam != 0 {
+		return 0, false
+	}
+	hi := uint16((wParam >> 16) & 0xFFFF)
+	if hi != 0 && hi != 1 {
+		return 0, false
+	}
+	return uint16(wParam & 0xFFFF), true
+}
+
+// rectToLogical converts physical pixel rectangle bounds to a logical geom.Rect.
+func rectToLogical(left, top, right, bottom int32, scale float32) geom.Rect {
+	return geom.Rect{
+		Origin: geom.Point{
+			X: physicalToLogical(left, scale),
+			Y: physicalToLogical(top, scale),
+		},
+		Size: geom.Size{
+			Width:  physicalToLogical(right-left, scale),
+			Height: physicalToLogical(bottom-top, scale),
+		},
+	}
+}
+
+// computeUnanchoredPanelPos computes the default bottom-right work-area origin
+// for a floating panel shown without a tray icon anchor rect.
+func computeUnanchoredPanelPos(workArea geom.Rect, panelW, panelH, gap float32) geom.Point {
+	if gap < 0 {
+		gap = 0
+	}
+	if panelW < 0 {
+		panelW = 0
+	}
+	if panelH < 0 {
+		panelH = 0
+	}
+	workLeft := workArea.Origin.X
+	workTop := workArea.Origin.Y
+	workRight := workArea.Origin.X + workArea.Size.Width
+	workBottom := workArea.Origin.Y + workArea.Size.Height
+
+	x := workRight - panelW - gap
+	y := workBottom - panelH - gap
+
+	maxX := max(workLeft, workRight-panelW)
+	maxY := max(workTop, workBottom-panelH)
+	x = min(max(x, workLeft), maxX)
+	y = min(max(y, workTop), maxY)
+	return geom.Point{X: x, Y: y}
+}
+
 // cursorResourceID maps a Kite CursorShape to a Win32 standard cursor ID (IDC_*).
 func cursorResourceID(shape style.CursorShape) uintptr {
 	switch shape {
@@ -458,4 +525,180 @@ func parseAppsUseLightTheme(val uint32, ok bool) event.ColorScheme {
 		return event.ColorSchemeDark
 	}
 	return event.ColorSchemeLight
+}
+
+type taskbarEdge uint8
+
+const (
+	taskbarEdgeBottom taskbarEdge = iota
+	taskbarEdgeTop
+	taskbarEdgeLeft
+	taskbarEdgeRight
+)
+
+// anchorInsideRect reports whether anchor's center lies within container (with
+// a 2px tolerance for DPI rounding), used to determine whether a tray icon is
+// currently hosted inside the Windows overflow flyout rather than on the taskbar.
+func anchorInsideRect(anchor, container geom.Rect) bool {
+	if container.Size.Width <= 0 || container.Size.Height <= 0 {
+		return false
+	}
+	cx := anchor.Origin.X + anchor.Size.Width/2
+	cy := anchor.Origin.Y + anchor.Size.Height/2
+	const tol float32 = 2
+	return cx >= container.Origin.X-tol &&
+		cx <= container.Origin.X+container.Size.Width+tol &&
+		cy >= container.Origin.Y-tol &&
+		cy <= container.Origin.Y+container.Size.Height+tol
+}
+
+// anchorRectForTaskbar computes the clamped logical screen (x, y) origin for
+// a tray panel relative to the tray icon's anchor rect and the monitor's work
+// area, handling bottom, top, left, and right taskbar placements.
+func anchorRectForTaskbar(anchor, workArea geom.Rect, panelW, panelH, gap float32) geom.Point {
+	return anchorRectWithExclusion(anchor, workArea, geom.Rect{}, false, panelW, panelH, gap, gap)
+}
+
+// anchorRectWithExclusion computes the clamped logical screen (x, y) origin
+// for a tray panel relative to anchor, workArea, and an optional visible
+// overflow tray exclusion rectangle (e.g. TopLevelWindowForOverflowXamlIsland).
+// barGap controls spacing away from the taskbar or overflow popup; edgeMargin
+// controls perpendicular breathing room from the monitor's work-area edges
+// (horizontal margin on top/bottom taskbars, vertical margin on left/right taskbars).
+func anchorRectWithExclusion(anchor, workArea, exclude geom.Rect, hasExclude bool, panelW, panelH, barGap, edgeMargin float32) geom.Point {
+	if barGap < 0 {
+		barGap = 0
+	}
+	if edgeMargin < 0 {
+		edgeMargin = 0
+	}
+	if panelW < 0 {
+		panelW = 0
+	}
+	if panelH < 0 {
+		panelH = 0
+	}
+
+	workLeft := workArea.Origin.X
+	workTop := workArea.Origin.Y
+	workRight := workArea.Origin.X + workArea.Size.Width
+	workBottom := workArea.Origin.Y + workArea.Size.Height
+
+	anchorCenterX := anchor.Origin.X + anchor.Size.Width/2
+	anchorCenterY := anchor.Origin.Y + anchor.Size.Height/2
+	anchorRight := anchor.Origin.X + anchor.Size.Width
+	anchorBottom := anchor.Origin.Y + anchor.Size.Height
+
+	var edge taskbarEdge
+	switch {
+	case anchorCenterY >= workBottom:
+		edge = taskbarEdgeBottom
+	case anchorCenterY <= workTop:
+		edge = taskbarEdgeTop
+	case anchorCenterX <= workLeft:
+		edge = taskbarEdgeLeft
+	case anchorCenterX >= workRight:
+		edge = taskbarEdgeRight
+	default:
+		// Auto-hide taskbar or overflow flyout inside the work area: pick the nearest edge.
+		distBottom := workBottom - anchorCenterY
+		distTop := anchorCenterY - workTop
+		distLeft := anchorCenterX - workLeft
+		distRight := workRight - anchorCenterX
+
+		edge = taskbarEdgeBottom
+		best := distBottom
+		if distTop < best {
+			best = distTop
+			edge = taskbarEdgeTop
+		}
+		if distLeft < best {
+			best = distLeft
+			edge = taskbarEdgeLeft
+		}
+		if distRight < best {
+			edge = taskbarEdgeRight
+		}
+	}
+
+	excludeValid := hasExclude && exclude.Size.Width > 0 && exclude.Size.Height > 0 && anchorInsideRect(anchor, exclude)
+
+	workMidX := workLeft + workArea.Size.Width/2
+
+	var x, y float32
+	var clampXMargin, clampYMargin float32
+	switch edge {
+	case taskbarEdgeBottom:
+		if anchorCenterX >= workMidX {
+			x = workRight - panelW - edgeMargin
+		} else {
+			x = workLeft + edgeMargin
+		}
+		bottomEdge := workBottom
+		if excludeValid && exclude.Origin.Y < bottomEdge {
+			bottomEdge = exclude.Origin.Y
+		} else if anchor.Origin.Y < workBottom && anchorBottom >= workBottom-4 {
+			// Auto-hide taskbar touching the bottom edge of the work area:
+			// sit directly above the taskbar icon instead of overlapping it.
+			bottomEdge = anchor.Origin.Y
+		}
+		y = bottomEdge - panelH - barGap
+		clampXMargin = edgeMargin
+		clampYMargin = barGap
+	case taskbarEdgeTop:
+		if anchorCenterX >= workMidX {
+			x = workRight - panelW - edgeMargin
+		} else {
+			x = workLeft + edgeMargin
+		}
+		topEdge := workTop
+		if excludeValid && exclude.Origin.Y+exclude.Size.Height > topEdge {
+			topEdge = exclude.Origin.Y + exclude.Size.Height
+		} else if anchorBottom > workTop && anchor.Origin.Y <= workTop+4 {
+			topEdge = anchorBottom
+		}
+		y = topEdge + barGap
+		clampXMargin = edgeMargin
+		clampYMargin = barGap
+	case taskbarEdgeLeft:
+		leftEdge := workLeft
+		if excludeValid && exclude.Origin.X+exclude.Size.Width > leftEdge {
+			leftEdge = exclude.Origin.X + exclude.Size.Width
+		} else if anchorRight > workLeft && anchor.Origin.X <= workLeft+4 {
+			leftEdge = anchorRight
+		}
+		x = leftEdge + barGap
+		// Native Windows flyouts on vertical taskbars bottom-align with edgeMargin from bottom.
+		y = workBottom - panelH - edgeMargin
+		clampXMargin = barGap
+		clampYMargin = edgeMargin
+	case taskbarEdgeRight:
+		rightEdge := workRight
+		if excludeValid && exclude.Origin.X < rightEdge {
+			rightEdge = exclude.Origin.X
+		} else if anchor.Origin.X < workRight && anchorRight >= workRight-4 {
+			rightEdge = anchor.Origin.X
+		}
+		x = rightEdge - panelW - barGap
+		// Native Windows flyouts on vertical taskbars bottom-align with edgeMargin from bottom.
+		y = workBottom - panelH - edgeMargin
+		clampXMargin = barGap
+		clampYMargin = edgeMargin
+	}
+
+	minX := workLeft + clampXMargin
+	maxX := workRight - panelW - clampXMargin
+	if maxX < minX {
+		minX = workLeft
+		maxX = max(workLeft, workRight-panelW)
+	}
+	minY := workTop + clampYMargin
+	maxY := workBottom - panelH - clampYMargin
+	if maxY < minY {
+		minY = workTop
+		maxY = max(workTop, workBottom-panelH)
+	}
+	x = min(max(x, minX), maxX)
+	y = min(max(y, minY), maxY)
+	return geom.Point{X: x, Y: y}
 }

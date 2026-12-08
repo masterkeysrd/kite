@@ -222,7 +222,7 @@ func TestRenderCSDTitlebar(t *testing.T) {
 	renderCSDTitlebar(bufTrunc, 240, h, 1, "A very long window title that must truncate cleanly with ellipsis", true, csdHitNone, true, true, false)
 	renderCSDTitlebar(bufTruncNoTitle, 240, h, 1, "", true, csdHitNone, true, true, false)
 	for y := 4; y < h-2; y++ {
-		for x := 0; x < 12; x++ {
+		for x := range 12 {
 			i := (y*240 + x) * 4
 			if !bytes.Equal(bufTrunc[i:i+4], bufTruncNoTitle[i:i+4]) {
 				t.Fatalf("text bled into left margin at (%d,%d)", x, y)

@@ -53,10 +53,6 @@ const (
 	csdHitResizeBottomRight
 )
 
-func (h csdHitZone) isResize() bool {
-	return h >= csdHitResizeTop && h <= csdHitResizeBottomRight
-}
-
 func (h csdHitZone) resizeEdge() uint32 {
 	switch h {
 	case csdHitResizeTop:
@@ -235,22 +231,8 @@ func csdContentSize(configuredW, configuredH int32) (contentW, contentH int32) {
 		return 0, 0
 	}
 	contentW = configuredW
-	contentH = configuredH - csdTitlebarHeight
-	if contentH < 1 {
-		contentH = 1
-	}
+	contentH = max(configuredH-csdTitlebarHeight, 1)
 	return contentW, contentH
-}
-
-func csdIntScale(scale float32) int {
-	if scale <= 1 {
-		return 1
-	}
-	s := int(math.Ceil(float64(scale)))
-	if s < 1 {
-		return 1
-	}
-	return s
 }
 
 type csdColor struct {
@@ -376,10 +358,7 @@ func renderCSDTitlebar(dst []byte, widthPx, heightPx int, scale int, title strin
 
 	csdFillTitlebarBackground(dst, widthPx, heightPx, highlightH, dividerH, radius, pal)
 
-	logicalW := int32(widthPx / scale)
-	if logicalW < 1 {
-		logicalW = 1
-	}
+	logicalW := max(int32(widthPx/scale), 1)
 	minRect, maxRect, closeRect, buttonsLeft := csdButtonLayout(logicalW, resizable)
 
 	drawButton := func(r csdRect, zone csdHitZone, kind int) {

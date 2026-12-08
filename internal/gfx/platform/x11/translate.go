@@ -6,10 +6,12 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
+	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
 const (
@@ -115,18 +117,6 @@ func scaleToLogical(physical int32, scale float32) float32 {
 	return float32(physical) / scale
 }
 
-// logicalToPhysical converts a logical size in points to physical pixels (>= 1).
-func logicalToPhysical(logical, scale float32) int32 {
-	if scale <= 0 {
-		scale = 1
-	}
-	px := int32(math.Round(float64(logical * scale)))
-	if px < 1 {
-		return 1
-	}
-	return px
-}
-
 // translateButton translates an X11 ButtonPress or ButtonRelease event into RawMouse.
 // Returns nil if the event has no Kite representation (e.g. scroll release or unknown button).
 func translateButton(x, y int32, button, state uint32, release bool, scale float32) *internalevent.RawMouse {
@@ -196,11 +186,6 @@ func activeMouseButton(state uint32) event.MouseButton {
 	}
 }
 
-// modifiersFromState converts an X11 event state bitmask to key.Mod.
-func modifiersFromState(state uint32) key.Mod {
-	return xkb.ModifiersFromX11State(state)
-}
-
 // parseColorScheme infers dark/light preference from Linux desktop environment hints.
 func parseColorScheme(gtkTheme, xdgDesktop string) event.ColorScheme {
 	return parseColorSchemeOutput("", gtkTheme, xdgDesktop)
@@ -209,22 +194,196 @@ func parseColorScheme(gtkTheme, xdgDesktop string) event.ColorScheme {
 // parseColorSchemeOutput infers dark/light preference from GTK_THEME, gsettings
 // org.gnome.desktop.interface color-scheme output, and XDG_CURRENT_DESKTOP.
 func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
-	gtkLower := strings.ToLower(gtkTheme)
-	if strings.Contains(gtkLower, "dark") {
-		return event.ColorSchemeDark
+	return xdg.ParseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop)
+}
+
+type windowConfig struct {
+	frameless   bool
+	alwaysOnTop bool
+	skipTaskbar bool
+}
+
+func resolveWindowConfig(opts contract.WindowOptions) windowConfig {
+	if opts.Role == contract.WindowRolePanel {
+		return windowConfig{
+			frameless:   true,
+			alwaysOnTop: true,
+			skipTaskbar: true,
+		}
 	}
-	if strings.Contains(gtkLower, "light") {
-		return event.ColorSchemeLight
+	return windowConfig{
+		frameless:   opts.Frameless,
+		alwaysOnTop: opts.AlwaysOnTop,
+		skipTaskbar: opts.SkipTaskbar,
 	}
-	gs := strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(gsettingsOut), "'\"")))
-	switch gs {
-	case "prefer-dark":
-		return event.ColorSchemeDark
-	case "prefer-light", "default":
-		return event.ColorSchemeLight
+}
+
+func netWMStateAtomNames(cfg windowConfig) []string {
+	var names []string
+	if cfg.skipTaskbar {
+		names = append(names, "_NET_WM_STATE_SKIP_TASKBAR")
 	}
-	if strings.Contains(strings.ToLower(xdgDesktop), "dark") {
-		return event.ColorSchemeDark
+	if cfg.alwaysOnTop {
+		names = append(names, "_NET_WM_STATE_ABOVE")
 	}
-	return event.ColorSchemeLight
+	return names
+}
+
+const (
+	panelAnchorGap     int32 = 8
+	panelDefaultMargin int32 = 8
+)
+
+type x11BarEdge uint8
+
+const (
+	x11BarBottom x11BarEdge = iota
+	x11BarTop
+	x11BarLeft
+	x11BarRight
+)
+
+// computePanelPosition computes the screen-space (x, y) pixel origin for a
+// floating panel window inside the full screen bounds.
+func computePanelPosition(anchor geom.Rect, hasAnchor bool, panelW, panelH, screenW, screenH int32) (x, y int32) {
+	return computePanelPositionInWorkArea(anchor, hasAnchor, panelW, panelH, 0, 0, screenW, screenH)
+}
+
+// computePanelPositionInWorkArea computes the screen-space (x, y) pixel origin
+// for a floating panel window inside the EWMH work area, matching Windows 4-edge
+// tray flyout anchoring:
+//   - Top / Bottom bars: right-aligned (or left-aligned if the tray icon is on
+//     the left half), spaced by panelAnchorGap from the bar edge.
+//   - Left / Right vertical bars: bottom-aligned to the work area with
+//     panelDefaultMargin from the bottom edge, spaced by panelAnchorGap from the bar.
+func computePanelPositionInWorkArea(anchor geom.Rect, hasAnchor bool, panelW, panelH, workX, workY, workW, workH int32) (x, y int32) {
+	if panelW < 0 {
+		panelW = 0
+	}
+	if panelH < 0 {
+		panelH = 0
+	}
+	workLeft := workX
+	workTop := workY
+	workRight := workX + workW
+	workBottom := workY + workH
+
+	if !hasAnchor || workW <= 0 || workH <= 0 {
+		x = workRight - panelW - panelDefaultMargin
+		y = workTop + panelDefaultMargin
+		return clampPanelOriginInWorkArea(x, y, panelW, panelH, workX, workY, workW, workH, panelDefaultMargin, panelDefaultMargin)
+	}
+
+	anchorCenterX := anchor.Origin.X + anchor.Size.Width/2
+	anchorCenterY := anchor.Origin.Y + anchor.Size.Height/2
+	anchorRight := anchor.Origin.X + anchor.Size.Width
+	anchorBottom := anchor.Origin.Y + anchor.Size.Height
+
+	var edge x11BarEdge
+	switch {
+	case anchorCenterY >= float32(workBottom):
+		edge = x11BarBottom
+	case anchorCenterY <= float32(workTop):
+		edge = x11BarTop
+	case anchorCenterX <= float32(workLeft):
+		edge = x11BarLeft
+	case anchorCenterX >= float32(workRight):
+		edge = x11BarRight
+	default:
+		distBottom := float32(workBottom) - anchorCenterY
+		distTop := anchorCenterY - float32(workTop)
+		distLeft := anchorCenterX - float32(workLeft)
+		distRight := float32(workRight) - anchorCenterX
+
+		edge = x11BarBottom
+		best := distBottom
+		if distTop < best {
+			best = distTop
+			edge = x11BarTop
+		}
+		if distLeft < best {
+			best = distLeft
+			edge = x11BarLeft
+		}
+		if distRight < best {
+			edge = x11BarRight
+		}
+	}
+
+	workMidX := float32(workLeft) + float32(workW)/2
+	var marginX, marginY int32
+	switch edge {
+	case x11BarBottom:
+		if anchorCenterX >= workMidX {
+			x = workRight - panelW - panelDefaultMargin
+		} else {
+			x = workLeft + panelDefaultMargin
+		}
+		bottomEdge := workBottom
+		if anchor.Origin.Y < float32(workBottom) && anchorBottom >= float32(workBottom-4) {
+			bottomEdge = int32(math.Round(float64(anchor.Origin.Y)))
+		}
+		y = bottomEdge - panelH - panelAnchorGap
+		marginX = panelDefaultMargin
+		marginY = panelAnchorGap
+	case x11BarTop:
+		if anchorCenterX >= workMidX {
+			x = workRight - panelW - panelDefaultMargin
+		} else {
+			x = workLeft + panelDefaultMargin
+		}
+		topEdge := workTop
+		if anchorBottom > float32(workTop) && anchor.Origin.Y <= float32(workTop+4) {
+			topEdge = int32(math.Round(float64(anchorBottom)))
+		}
+		y = topEdge + panelAnchorGap
+		marginX = panelDefaultMargin
+		marginY = panelAnchorGap
+	case x11BarLeft:
+		leftEdge := workLeft
+		if anchorRight > float32(workLeft) && anchor.Origin.X <= float32(workLeft+4) {
+			leftEdge = int32(math.Round(float64(anchorRight)))
+		}
+		x = leftEdge + panelAnchorGap
+		y = workBottom - panelH - panelDefaultMargin
+		marginX = panelAnchorGap
+		marginY = panelDefaultMargin
+	case x11BarRight:
+		rightEdge := workRight
+		if anchor.Origin.X < float32(workRight) && anchorRight >= float32(workRight-4) {
+			rightEdge = int32(math.Round(float64(anchor.Origin.X)))
+		}
+		x = rightEdge - panelW - panelAnchorGap
+		y = workBottom - panelH - panelDefaultMargin
+		marginX = panelAnchorGap
+		marginY = panelDefaultMargin
+	}
+
+	return clampPanelOriginInWorkArea(x, y, panelW, panelH, workX, workY, workW, workH, marginX, marginY)
+}
+
+func clampPanelOriginInWorkArea(x, y, panelW, panelH, workX, workY, workW, workH, marginX, marginY int32) (int32, int32) {
+	if workW > 0 {
+		minX := workX + marginX
+		maxX := workX + workW - panelW - marginX
+		if maxX < minX {
+			minX = workX
+			maxX = max(workX, workX+workW-panelW)
+		}
+		x = min(max(x, minX), maxX)
+	} else if x < 0 {
+		x = 0
+	}
+	if workH > 0 {
+		minY := workY + marginY
+		maxY := workY + workH - panelH - marginY
+		if maxY < minY {
+			minY = workY
+			maxY = max(workY, workY+workH-panelH)
+		}
+		y = min(max(y, minY), maxY)
+	} else if y < 0 {
+		y = 0
+	}
+	return x, y
 }

@@ -3,26 +3,29 @@
 package x11
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
-	"os/exec"
 	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
+	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
+	"github.com/masterkeysrd/kite/internal/xdg"
 	"golang.org/x/sys/unix"
 )
 
@@ -60,6 +63,8 @@ const (
 const (
 	propModeReplace   = 0
 	xaAtom            = 4
+	xaCardinal        = 6
+	xaString          = 31
 	sizeHintPMinSize  = 1 << 4
 	sizeHintPMaxSize  = 1 << 5
 	mwmHintsDecor     = 1 << 1
@@ -204,127 +209,87 @@ type motifWMHints struct {
 var xlib struct {
 	once sync.Once
 	err  error
-
-	initThreads           func() int32
-	openDisplay           func(name *byte) uintptr
-	closeDisplay          func(dpy uintptr) int32
-	defaultScreen         func(dpy uintptr) int32
-	rootWindow            func(dpy uintptr, screen int32) uintptr
-	createSimpleWindow    func(dpy, parent uintptr, x, y int32, w, h, borderW uint32, border, bg uint64) uintptr
-	selectInput           func(dpy, w uintptr, mask int64) int32
-	internAtom            func(dpy uintptr, name *byte, onlyIfExists int32) uintptr
-	setWMProtocols        func(dpy, w uintptr, protocols *uintptr, count int32) int32
-	changeProperty        func(dpy, w, property, typ uintptr, format, mode int32, data unsafe.Pointer, nelements int32) int32
-	storeName             func(dpy, w uintptr, name *byte) int32
-	setWMNormalHints      func(dpy, w uintptr, hints *xSizeHints)
-	mapWindow             func(dpy, w uintptr) int32
-	flush                 func(dpy uintptr) int32
-	pending               func(dpy uintptr) int32
-	nextEvent             func(dpy uintptr, ev *xEvent) int32
-	connectionNumber      func(dpy uintptr) int32
-	destroyWindow         func(dpy, w uintptr) int32
-	resourceManagerString func(dpy uintptr) *byte
-	defineCursor          func(dpy, w, cursor uintptr) int32
-	undefineCursor        func(dpy, w uintptr) int32
-	freeCursor            func(dpy, cursor uintptr) int32
-	lookupKeysym          func(ev *xKeyEvent, index int32) uint64
-
-	cursorLoadCursor func(dpy uintptr, name *byte) uintptr
+	x11Lib
+	xcursorLib
 }
 
 func initX11() error {
 	xlib.once.Do(func() {
-		var handle uintptr
-		var err error
-		for _, name := range []string{"libX11.so.6", "libX11.so"} {
-			handle, err = purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
-			xlib.err = fmt.Errorf("x11: libX11.so.6 unavailable: %w", err)
+		if err := xlib.x11Lib.load(); err != nil {
+			xlib.err = err
 			return
 		}
-		bind := func(target any, sym string) {
-			if xlib.err != nil {
-				return
-			}
-			addr, derr := purego.Dlsym(handle, sym)
-			if derr != nil || addr == 0 {
-				xlib.err = fmt.Errorf("x11: symbol %s unavailable: %w", sym, derr)
-				return
-			}
-			purego.RegisterFunc(target, addr)
-		}
-		bind(&xlib.initThreads, "XInitThreads")
-		bind(&xlib.openDisplay, "XOpenDisplay")
-		bind(&xlib.closeDisplay, "XCloseDisplay")
-		bind(&xlib.defaultScreen, "XDefaultScreen")
-		bind(&xlib.rootWindow, "XRootWindow")
-		bind(&xlib.createSimpleWindow, "XCreateSimpleWindow")
-		bind(&xlib.selectInput, "XSelectInput")
-		bind(&xlib.internAtom, "XInternAtom")
-		bind(&xlib.setWMProtocols, "XSetWMProtocols")
-		bind(&xlib.changeProperty, "XChangeProperty")
-		bind(&xlib.storeName, "XStoreName")
-		bind(&xlib.setWMNormalHints, "XSetWMNormalHints")
-		bind(&xlib.mapWindow, "XMapWindow")
-		bind(&xlib.flush, "XFlush")
-		bind(&xlib.pending, "XPending")
-		bind(&xlib.nextEvent, "XNextEvent")
-		bind(&xlib.connectionNumber, "XConnectionNumber")
-		bind(&xlib.destroyWindow, "XDestroyWindow")
-		bind(&xlib.resourceManagerString, "XResourceManagerString")
-		bind(&xlib.defineCursor, "XDefineCursor")
-		bind(&xlib.undefineCursor, "XUndefineCursor")
-		bind(&xlib.freeCursor, "XFreeCursor")
-		bind(&xlib.lookupKeysym, "XLookupKeysym")
-
-		if xlib.err == nil {
-			xlib.initThreads()
-		}
-
-		for _, name := range []string{"libXcursor.so.1", "libXcursor.so"} {
-			if ch, cerr := purego.Dlopen(name, purego.RTLD_LAZY|purego.RTLD_LOCAL); cerr == nil {
-				if addr, derr := purego.Dlsym(ch, "XcursorLibraryLoadCursor"); derr == nil && addr != 0 {
-					purego.RegisterFunc(&xlib.cursorLoadCursor, addr)
-				}
-				break
-			}
-		}
+		xlib.initThreads()
+		_ = xlib.xcursorLib.load()
 	})
 	return xlib.err
 }
 
-// Window implements contract.Window and X11Surface on Linux X11/Xlib.
+// Window implements contract.Window, contract.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	display      uintptr
-	window       uintptr
-	connFD       int
-	wmDelete     uintptr
-	netWMName    uintptr
-	utf8String   uintptr
-	motifHints   uintptr
-	waker        *wake.Waker
-	xkb          *xkb.State
-	handler      contract.Handler
-	physW, physH int32
-	scale        float32
-	cursor       style.CursorShape
-	cursorSet    bool
-	cursors      map[style.CursorShape]uintptr
-	colorScheme  event.ColorScheme
-	closed       atomic.Bool
-	mu           sync.Mutex
-	running      bool
-	disposed     bool
+	display         uintptr
+	window          uintptr
+	connFD          int
+	wmDelete        uintptr
+	netWMName       uintptr
+	utf8String      uintptr
+	motifHints      uintptr
+	netWMState      uintptr
+	netWMStateAtoms []uintptr
+	waker           *wake.Waker
+	xkb             *xkb.State
+	app             *App
+	appMenu         *dbusmenu.AppMenu
+	handler         contract.Handler
+	physW, physH    int32
+	scale           float32
+	role            contract.WindowRole
+	resizable       bool
+	hideOnBlur      bool
+	anchored        bool
+	hasLastAnchor   bool
+	lastAnchor      geom.Rect
+	mapped          bool
+	focused         bool
+	visible         atomic.Bool
+	pinned          atomic.Bool
+	needFrame       atomic.Bool
+	cursor          style.CursorShape
+	cursorSet       bool
+	cursors         map[style.CursorShape]uintptr
+	colorScheme       event.ColorScheme
+	preferNativeMenus bool
+	closed            atomic.Bool
+	mu                sync.Mutex
+	running           bool
+	disposed          bool
 }
 
-var _ contract.Window = (*Window)(nil)
+var (
+	_ contract.Window              = (*Window)(nil)
+	_ contract.MenuBarTarget       = (*Window)(nil)
+	_ contract.MenuStylePreference = (*Window)(nil)
+	_ contract.PanelTarget         = (*Window)(nil)
+)
+
+// HasNativeMenuBar reports true on KDE X11 when a Global Menu registrar is
+// active on D-Bus; false on other X11 sessions without an AppMenu host.
+func (w *Window) HasNativeMenuBar() bool {
+	return w.preferNativeMenus
+}
+
+// PreferNativeMenus reports true on KDE X11 when a Global Menu registrar is
+// active on D-Bus; other X11 sessions default to custom menus under MenuStyleAuto.
+func (w *Window) PreferNativeMenus() bool {
+	return w.preferNativeMenus
+}
 
 // OpenWindow opens a native X11 window.
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+	return openWindow(opts)
+}
+
+func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
@@ -376,9 +341,14 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		physW:       physW,
 		physH:       physH,
 		scale:       scale,
-		cursors:     make(map[style.CursorShape]uintptr),
-		colorScheme: detectColorScheme(),
+		role:        opts.Role,
+		resizable:   opts.Resizable,
+		hideOnBlur:  opts.HideOnBlur,
+		cursors:           make(map[style.CursorShape]uintptr),
+		colorScheme:       detectColorScheme(),
+		preferNativeMenus: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
 	}
+	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
 		w.xkb = xkbState
 	}
@@ -393,13 +363,24 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		xlib.setWMProtocols(dpy, win, &protocols[0], 1)
 	}
 
-	if opts.Frameless && w.motifHints != 0 {
+	cfg := resolveWindowConfig(opts)
+	if cfg.frameless && w.motifHints != 0 {
 		hints := motifWMHints{
 			Flags:       mwmHintsDecor,
 			Decorations: 0,
 		}
 		xlib.changeProperty(dpy, win, w.motifHints, w.motifHints, 32, propModeReplace, unsafe.Pointer(&hints), 5)
 		runtime.KeepAlive(hints)
+	}
+
+	if names := netWMStateAtomNames(cfg); len(names) > 0 {
+		w.netWMState = internAtom(dpy, "_NET_WM_STATE", 0)
+		for _, name := range names {
+			if atom := internAtom(dpy, name, 0); atom != 0 {
+				w.netWMStateAtoms = append(w.netWMStateAtoms, atom)
+			}
+		}
+		w.applyNetWMState()
 	}
 
 	var sizeHints xSizeHints
@@ -425,8 +406,28 @@ func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
 		structureNotifyMask | focusChangeMask)
 	xlib.selectInput(dpy, win, mask)
 	w.SetTitle(opts.Title)
+	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
+		w.SetMenuBar(*opts.MenuBar)
+	}
 	xlib.flush(dpy)
 	return w, nil
+}
+
+func (w *Window) applyNetWMState() {
+	if w.display == 0 || w.window == 0 || w.netWMState == 0 || len(w.netWMStateAtoms) == 0 {
+		return
+	}
+	xlib.changeProperty(
+		w.display,
+		w.window,
+		w.netWMState,
+		xaAtom,
+		32,
+		propModeReplace,
+		unsafe.Pointer(&w.netWMStateAtoms[0]),
+		int32(len(w.netWMStateAtoms)),
+	)
+	runtime.KeepAlive(w.netWMStateAtoms)
 }
 
 // SurfaceHandle returns the X11 Window XID.
@@ -459,6 +460,64 @@ func (w *Window) SetTitle(title string) {
 		xlib.changeProperty(w.display, w.window, w.netWMName, w.utf8String, 8, propModeReplace, ptr, int32(len(title)))
 	}
 	runtime.KeepAlive(buf)
+}
+
+// SetMenuBar exports the window's menu bar over com.canonical.dbusmenu and
+// sets _KDE_NET_WM_APPMENU_* properties (plus com.canonical.AppMenu.Registrar)
+// for KDE Plasma Global Menu / KWin titlebar Application Menu support.
+func (w *Window) SetMenuBar(m menu.Menu) {
+	if w.closed.Load() || w.role == contract.WindowRolePanel || w.display == 0 || w.window == 0 {
+		return
+	}
+	svcAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_SERVICE_NAME", 0)
+	pathAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_OBJECT_PATH", 0)
+
+	if m.IsEmpty() {
+		if xlib.deleteProperty != nil {
+			if svcAtom != 0 {
+				xlib.deleteProperty(w.display, w.window, svcAtom)
+			}
+			if pathAtom != 0 {
+				xlib.deleteProperty(w.display, w.window, pathAtom)
+			}
+		}
+		if w.appMenu != nil {
+			am := w.appMenu
+			w.appMenu = nil
+			xid := uint32(w.window)
+			go func() {
+				am.UnregisterX11Window(xid)
+				_ = am.Close()
+			}()
+		}
+		xlib.flush(w.display)
+		return
+	}
+
+	if w.appMenu == nil {
+		am, err := dbusmenu.NewAppMenu()
+		if err != nil {
+			return
+		}
+		if w.app != nil {
+			am.SetDispatcher(w.app.post)
+		}
+		w.appMenu = am
+
+		svcBytes := []byte(am.ServiceName())
+		pathBytes := []byte(string(am.ObjectPath()))
+		if svcAtom != 0 && len(svcBytes) > 0 {
+			xlib.changeProperty(w.display, w.window, svcAtom, xaString, 8, propModeReplace, unsafe.Pointer(&svcBytes[0]), int32(len(svcBytes)))
+			runtime.KeepAlive(svcBytes)
+		}
+		if pathAtom != 0 && len(pathBytes) > 0 {
+			xlib.changeProperty(w.display, w.window, pathAtom, xaString, 8, propModeReplace, unsafe.Pointer(&pathBytes[0]), int32(len(pathBytes)))
+			runtime.KeepAlive(pathBytes)
+		}
+		xlib.flush(w.display)
+		go am.RegisterX11Window(uint32(w.window))
+	}
+	w.appMenu.SetMenu(m)
 }
 
 // SetCursor applies the given cursor shape via libXcursor if available.
@@ -495,17 +554,7 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 }
 
 func detectColorScheme() event.ColorScheme {
-	gtkTheme := os.Getenv("GTK_THEME")
-	gtkLower := strings.ToLower(gtkTheme)
-	var gsettingsOut string
-	if !strings.Contains(gtkLower, "dark") && !strings.Contains(gtkLower, "light") {
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-		defer cancel()
-		if out, err := exec.CommandContext(ctx, "gsettings", "get", "org.gnome.desktop.interface", "color-scheme").Output(); err == nil {
-			gsettingsOut = string(out)
-		}
-	}
-	return parseColorSchemeOutput(gsettingsOut, gtkTheme, os.Getenv("XDG_CURRENT_DESKTOP"))
+	return xdg.DetectColorScheme()
 }
 
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
@@ -513,15 +562,252 @@ func (w *Window) ColorScheme() event.ColorScheme {
 	if w.colorScheme != event.ColorSchemeUnknown {
 		return w.colorScheme
 	}
-	return parseColorScheme(os.Getenv("GTK_THEME"), os.Getenv("XDG_CURRENT_DESKTOP"))
+	return parseColorScheme(os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
+}
+
+// Show maps and raises the window if currently hidden and notifies OnVisibilityChange.
+func (w *Window) Show() {
+	if w.closed.Load() {
+		return
+	}
+	if w.visible.Load() && w.mapped {
+		if w.display != 0 && w.window != 0 {
+			xlib.mapRaised(w.display, w.window)
+			xlib.flush(w.display)
+		}
+		w.needFrame.Store(true)
+		w.Wake()
+		return
+	}
+	w.visible.Store(true)
+	if w.display != 0 && w.window != 0 {
+		w.applyNetWMState()
+		xlib.mapRaised(w.display, w.window)
+		xlib.flush(w.display)
+		w.mapped = true
+	}
+	w.needFrame.Store(true)
+	w.Wake()
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(true)
+	}
+}
+
+// Hide unmaps the window and notifies OnVisibilityChange.
+func (w *Window) Hide() {
+	if w.closed.Load() || !w.visible.Load() {
+		return
+	}
+	wasFocused := w.focused
+	w.visible.Store(false)
+	w.focused = false
+	if w.mapped && w.display != 0 && w.window != 0 {
+		xlib.unmapWindow(w.display, w.window)
+		xlib.flush(w.display)
+		w.mapped = false
+	}
+	if wasFocused && w.handler.OnFocusChange != nil {
+		w.handler.OnFocusChange(false)
+	}
+	if w.handler.OnVisibilityChange != nil {
+		w.handler.OnVisibilityChange(false)
+	}
+}
+
+// Visible reports whether the window or panel is currently shown.
+func (w *Window) Visible() bool {
+	return w.visible.Load() && !w.closed.Load()
+}
+
+func (w *Window) workAreaPixels() (x, y, width, height int32) {
+	if w.display == 0 {
+		return 0, 0, 0, 0
+	}
+	screen := xlib.defaultScreen(w.display)
+	screenW := xlib.displayWidth(w.display, screen)
+	screenH := xlib.displayHeight(w.display, screen)
+	if xlib.getWindowProperty != nil && xlib.free != nil {
+		root := xlib.rootWindow(w.display, screen)
+		propAtom := internAtom(w.display, "_NET_WORKAREA", 1)
+		if root != 0 && propAtom != 0 {
+			var actualType uintptr
+			var actualFormat int32
+			var nitems, bytesAfter uint64
+			var propPtr *uint64
+			status := xlib.getWindowProperty(
+				w.display, root, propAtom,
+				0, 4, 0, xaCardinal,
+				&actualType, &actualFormat, &nitems, &bytesAfter, &propPtr,
+			)
+			if propPtr != nil {
+				defer xlib.free(unsafe.Pointer(propPtr))
+			}
+			if status == 0 && actualFormat == 32 && nitems >= 4 && propPtr != nil {
+				vals := unsafe.Slice(propPtr, 4)
+				wx, wy, ww, wh := int32(vals[0]), int32(vals[1]), int32(vals[2]), int32(vals[3])
+				if ww > 0 && wh > 0 {
+					return wx, wy, ww, wh
+				}
+			}
+		}
+	}
+	return 0, 0, screenW, screenH
+}
+
+// SetSize resizes the window in logical points (converted to physical pixels).
+func (w *Window) SetSize(width, height float32) {
+	if w.closed.Load() || width <= 0 || height <= 0 {
+		return
+	}
+	physW := logicalToPhysical(width, w.scale)
+	physH := logicalToPhysical(height, w.scale)
+	changed := physW != w.physW || physH != w.physH
+	w.physW = physW
+	w.physH = physH
+	if w.display != 0 && w.window != 0 {
+		if !w.resizable {
+			var sizeHints xSizeHints
+			sizeHints.Flags = sizeHintPMinSize | sizeHintPMaxSize
+			sizeHints.MinWidth, sizeHints.MinHeight = physW, physH
+			sizeHints.MaxWidth, sizeHints.MaxHeight = physW, physH
+			xlib.setWMNormalHints(w.display, w.window, &sizeHints)
+		}
+		xlib.resizeWindow(w.display, w.window, uint32(physW), uint32(physH))
+		if w.role == contract.WindowRolePanel && w.anchored {
+			wx, wy, ww, wh := w.workAreaPixels()
+			x, y := computePanelPositionInWorkArea(w.lastAnchor, w.hasLastAnchor, w.physW, w.physH, wx, wy, ww, wh)
+			xlib.moveWindow(w.display, w.window, x, y)
+		}
+		xlib.flush(w.display)
+	}
+	if changed && w.handler.OnResize != nil {
+		rw, rh, rs := w.Size()
+		w.handler.OnResize(rw, rh, rs)
+	}
+	w.needFrame.Store(true)
+	w.Wake()
+}
+
+// ShowAnchored positions the panel relative to anchor clamped to the X11 work
+// area, then maps and raises it.
+func (w *Window) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	if w.closed.Load() {
+		return
+	}
+	w.anchored = true
+	w.lastAnchor = anchor
+	w.hasLastAnchor = hasAnchor
+	wasVisible := w.visible.Load() && w.mapped
+	var x, y int32
+	if w.display != 0 && w.window != 0 {
+		wx, wy, ww, wh := w.workAreaPixels()
+		x, y = computePanelPositionInWorkArea(anchor, hasAnchor, w.physW, w.physH, wx, wy, ww, wh)
+		xlib.moveWindow(w.display, w.window, x, y)
+		xlib.flush(w.display)
+	}
+	w.Show()
+	if !wasVisible && w.display != 0 && w.window != 0 {
+		xlib.moveWindow(w.display, w.window, x, y)
+		xlib.flush(w.display)
+	}
+}
+
+// SetPinned controls whether a panel suppresses automatic HideOnBlur dismissal.
+func (w *Window) SetPinned(pinned bool) {
+	w.pinned.Store(pinned)
+}
+
+var _ contract.ScreenCoordsTarget = (*Window)(nil)
+
+// ClientToScreen converts logical window coordinates into logical root-screen coordinates.
+func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || xlib.translateCoordinates == nil {
+		return geom.Point{}, false
+	}
+	scale := w.scale
+	if scale <= 0 {
+		scale = 1
+	}
+	screen := xlib.defaultScreen(w.display)
+	root := xlib.rootWindow(w.display, screen)
+	var dstX, dstY int32
+	var child uintptr
+	ok := xlib.translateCoordinates(
+		w.display,
+		w.window,
+		root,
+		int32(math.Round(float64(x*scale))),
+		int32(math.Round(float64(y*scale))),
+		&dstX,
+		&dstY,
+		&child,
+	)
+	if ok == 0 {
+		return geom.Point{}, false
+	}
+	return geom.Point{
+		X: float32(dstX) / scale,
+		Y: float32(dstY) / scale,
+	}, true
+}
+
+// ShowAtScreen positions the popup window at logical screen coordinates clamped
+// to the X11 screen bounds, then maps and raises it.
+func (w *Window) ShowAtScreen(pos geom.Point) {
+	if w.closed.Load() {
+		return
+	}
+	scale := w.scale
+	if scale <= 0 {
+		scale = 1
+	}
+	wasVisible := w.visible.Load() && w.mapped
+	var px, py int32
+	if w.display != 0 && w.window != 0 {
+		screen := xlib.defaultScreen(w.display)
+		screenW := xlib.displayWidth(w.display, screen)
+		screenH := xlib.displayHeight(w.display, screen)
+		px = int32(math.Round(float64(pos.X * scale)))
+		py = int32(math.Round(float64(pos.Y * scale)))
+		if px+w.physW > screenW {
+			px -= w.physW
+		}
+		if py+w.physH > screenH {
+			py -= w.physH
+		}
+		if px < 0 {
+			px = 0
+		}
+		if py < 0 {
+			py = 0
+		}
+		if maxX := screenW - w.physW; maxX >= 0 && px > maxX {
+			px = maxX
+		}
+		if maxY := screenH - w.physH; maxY >= 0 && py > maxY {
+			py = maxY
+		}
+		xlib.moveWindow(w.display, w.window, px, py)
+		xlib.flush(w.display)
+	}
+	w.Show()
+	if !wasVisible && w.display != 0 && w.window != 0 {
+		xlib.moveWindow(w.display, w.window, px, py)
+		xlib.flush(w.display)
+	}
 }
 
 // Wake wakes the event loop from any goroutine.
 func (w *Window) Wake() {
-	if w.closed.Load() || w.waker == nil {
+	if w.closed.Load() {
 		return
 	}
-	w.waker.Wake()
+	if w.waker != nil {
+		w.waker.Wake()
+	}
+	if w.app != nil {
+		w.app.Wake()
+	}
 }
 
 // Close closes the window and wakes the event loop.
@@ -529,7 +815,8 @@ func (w *Window) Close() {
 	w.closed.Store(true)
 	w.mu.Lock()
 	waker := w.waker
-	shouldDispose := !w.running && !w.disposed
+	app := w.app
+	shouldDispose := (app == nil || app.quit.Load()) && !w.running && !w.disposed
 	if shouldDispose {
 		w.disposed = true
 	}
@@ -537,12 +824,22 @@ func (w *Window) Close() {
 	if waker != nil {
 		waker.Wake()
 	}
+	if app != nil {
+		app.Wake()
+	}
 	if shouldDispose {
 		w.dispose()
 	}
 }
 
 func (w *Window) dispose() {
+	if w.appMenu != nil {
+		if w.window != 0 {
+			w.appMenu.UnregisterX11Window(uint32(w.window))
+		}
+		_ = w.appMenu.Close()
+		w.appMenu = nil
+	}
 	if w.display != 0 {
 		for _, cur := range w.cursors {
 			if cur != 0 {
@@ -567,7 +864,7 @@ func (w *Window) dispose() {
 	}
 }
 
-// Run maps the X11 window and runs the event and frame loop until Close is called.
+// Run maps the X11 window (unless Hidden) and runs the event and frame loop until Close is called.
 func (w *Window) Run(handler contract.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -585,28 +882,33 @@ func (w *Window) Run(handler contract.Handler) error {
 		w.mu.Unlock()
 	}()
 
-	xlib.mapWindow(w.display, w.window)
-	xlib.flush(w.display)
+	if w.visible.Load() && !w.mapped {
+		w.applyNetWMState()
+		xlib.mapWindow(w.display, w.window)
+		xlib.flush(w.display)
+		w.mapped = true
+	}
 
 	if w.handler.OnResize != nil {
 		width, height, scale := w.Size()
 		w.handler.OnResize(width, height, scale)
 	}
-	needFrame := true
+	if w.visible.Load() {
+		w.needFrame.Store(true)
+	}
 
 	for !w.closed.Load() {
 		for !w.closed.Load() && xlib.pending(w.display) > 0 {
 			var ev xEvent
 			xlib.nextEvent(w.display, &ev)
-			w.handleEvent(&ev, &needFrame)
+			w.handleEvent(&ev)
 		}
 		if w.closed.Load() {
 			break
 		}
-		if needFrame || w.waker.Pending() {
+		if w.needFrame.Swap(false) || w.waker.Pending() {
 			w.waker.Drain()
-			needFrame = false
-			if w.handler.OnFrame != nil {
+			if w.visible.Load() && w.handler.OnFrame != nil {
 				start := time.Now()
 				w.handler.OnFrame()
 				xlib.flush(w.display)
@@ -629,16 +931,16 @@ func (w *Window) Run(handler contract.Handler) error {
 		}
 		if fds[1].Revents&unix.POLLIN != 0 {
 			w.waker.Drain()
-			needFrame = true
+			w.needFrame.Store(true)
 		}
 	}
 	return nil
 }
 
-func (w *Window) handleEvent(ev *xEvent, needFrame *bool) {
+func (w *Window) handleEvent(ev *xEvent) {
 	switch ev.typ() {
 	case evExpose:
-		*needFrame = true
+		w.needFrame.Store(true)
 	case evConfigureNotify:
 		ce := (*xConfigureEvent)(unsafe.Pointer(ev))
 		if ce.Width > 0 && ce.Height > 0 && (ce.Width != w.physW || ce.Height != w.physH) {
@@ -647,7 +949,7 @@ func (w *Window) handleEvent(ev *xEvent, needFrame *bool) {
 				width, height, scale := w.Size()
 				w.handler.OnResize(width, height, scale)
 			}
-			*needFrame = true
+			w.needFrame.Store(true)
 		}
 	case evClientMessage:
 		cm := (*xClientMessageEvent)(unsafe.Pointer(ev))
@@ -659,12 +961,24 @@ func (w *Window) handleEvent(ev *xEvent, needFrame *bool) {
 	case evFocusIn:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
+			w.focused = true
 			w.emit(&internalevent.RawFocusIn{})
+			if w.handler.OnFocusChange != nil {
+				w.handler.OnFocusChange(true)
+			}
 		}
 	case evFocusOut:
 		fe := (*xFocusChangeEvent)(unsafe.Pointer(ev))
 		if fe.Mode != focusNotifyGrab && fe.Mode != focusNotifyUngrab {
+			wasFocused := w.focused
+			w.focused = false
 			w.emit(&internalevent.RawFocusOut{})
+			if (wasFocused || w.visible.Load()) && w.handler.OnFocusChange != nil {
+				w.handler.OnFocusChange(false)
+			}
+			if w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
+				w.Hide()
+			}
 		}
 	case evButtonPress:
 		be := (*xButtonEvent)(unsafe.Pointer(ev))
@@ -703,7 +1017,14 @@ func (w *Window) translateKeyEvent(ke *xKeyEvent) key.Key {
 	if sym == 0 && idx == 1 {
 		sym = uint32(xlib.lookupKeysym(ke, 0))
 	}
-	return xkb.TranslateKeysym(sym, "", modifiersFromState(ke.State))
+	return xkb.TranslateKeysym(sym, "", xkb.ModifiersFromX11State(ke.State))
+}
+
+func logicalToPhysical(logical, scale float32) int32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	return max(int32(math.Round(float64(logical*scale))), 1)
 }
 
 func (w *Window) emit(raw internalevent.RawInput) {
@@ -733,4 +1054,325 @@ func cGoString(p *byte) string {
 		n++
 	}
 	return string(unsafe.Slice(p, n))
+}
+
+// App owns a shared X11 event loop capable of hosting multiple X11 windows
+// and StatusNotifierItem system trays on the same platform thread.
+type App struct {
+	opts  contract.AppOptions
+	waker *wake.Waker
+
+	mu      sync.Mutex
+	windows []*Window
+	trays   []*sni.Item
+	pending []func()
+	running bool
+	quit    atomic.Bool
+}
+
+var _ contract.App = (*App)(nil)
+
+// OpenApp initializes a multi-surface X11 application loop.
+func OpenApp(opts contract.AppOptions) (contract.App, error) {
+	if err := initX11(); err != nil {
+		return nil, err
+	}
+	waker, err := wake.NewWaker()
+	if err != nil {
+		return nil, fmt.Errorf("x11: app waker: %w", err)
+	}
+	return &App{
+		opts:  opts,
+		waker: waker,
+	}, nil
+}
+
+// OpenWindow creates a new X11 window hosted by this App's event loop.
+func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+	if a.quit.Load() {
+		return nil, errors.New("x11: app has quit")
+	}
+	w, err := openWindow(opts)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	w.app = a
+	w.mu.Unlock()
+	if w.appMenu != nil {
+		w.appMenu.SetDispatcher(a.post)
+	}
+	w.handler = handler
+	if w.visible.Load() && !w.mapped {
+		w.applyNetWMState()
+		xlib.mapWindow(w.display, w.window)
+		xlib.flush(w.display)
+		w.mapped = true
+		w.needFrame.Store(true)
+	}
+	if w.handler.OnResize != nil {
+		width, height, scale := w.Size()
+		w.handler.OnResize(width, height, scale)
+	}
+
+	a.mu.Lock()
+	if a.quit.Load() {
+		a.mu.Unlock()
+		w.mu.Lock()
+		w.disposed = true
+		w.mu.Unlock()
+		w.dispose()
+		return nil, errors.New("x11: app has quit")
+	}
+	a.windows = append(a.windows, w)
+	a.mu.Unlock()
+	a.Wake()
+	return w, nil
+}
+
+// OpenTray creates a D-Bus StatusNotifierItem tray whose callbacks are marshaled
+// onto this App's event loop thread.
+func (a *App) OpenTray() (tray.Tray, error) {
+	if a.quit.Load() {
+		return nil, errors.New("x11: app has quit")
+	}
+	item, err := sni.New()
+	if err != nil {
+		return nil, err
+	}
+	item.SetDispatcher(a.post)
+
+	a.mu.Lock()
+	if a.quit.Load() {
+		a.mu.Unlock()
+		_ = item.Close()
+		return nil, errors.New("x11: app has quit")
+	}
+	a.trays = append(a.trays, item)
+	a.mu.Unlock()
+	return item, nil
+}
+
+func (a *App) post(fn func()) {
+	if fn == nil || a.quit.Load() {
+		return
+	}
+	a.mu.Lock()
+	if !a.quit.Load() {
+		a.pending = append(a.pending, fn)
+	}
+	a.mu.Unlock()
+	a.Wake()
+}
+
+func (a *App) hasPending() bool {
+	a.mu.Lock()
+	n := len(a.pending)
+	a.mu.Unlock()
+	return n > 0
+}
+
+func (a *App) drainPending() {
+	a.mu.Lock()
+	if len(a.pending) == 0 {
+		a.mu.Unlock()
+		return
+	}
+	funcs := a.pending
+	a.pending = nil
+	a.mu.Unlock()
+	for _, fn := range funcs {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+// Wake wakes the application event loop from any goroutine.
+func (a *App) Wake() {
+	if a.quit.Load() || a.waker == nil {
+		return
+	}
+	a.waker.Wake()
+}
+
+// Quit stops the application event loop and wakes it if blocked in Poll.
+func (a *App) Quit() {
+	if a.quit.Swap(true) {
+		return
+	}
+	a.mu.Lock()
+	running := a.running
+	waker := a.waker
+	a.mu.Unlock()
+	if waker != nil {
+		waker.Wake()
+	}
+	if !running {
+		a.cleanup()
+	}
+}
+
+func (a *App) cleanup() {
+	a.mu.Lock()
+	windows := a.windows
+	a.windows = nil
+	trays := a.trays
+	a.trays = nil
+	a.pending = nil
+	a.mu.Unlock()
+
+	for _, t := range trays {
+		_ = t.Close()
+	}
+	// Do not dispose windows here: GPU drivers (e.g. Vulkan swapchains) reference
+	// the X11 Display/Window and must close before w.Close() disposes native
+	// window resources.
+	for _, w := range windows {
+		w.mu.Lock()
+		w.app = nil
+		w.mu.Unlock()
+	}
+	if a.waker != nil {
+		_ = a.waker.Close()
+	}
+}
+
+func (a *App) activeWindows() []*Window {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var alive []*Window
+	var closed []*Window
+	for _, w := range a.windows {
+		if w.closed.Load() {
+			closed = append(closed, w)
+		} else {
+			alive = append(alive, w)
+		}
+	}
+	if len(closed) > 0 {
+		a.windows = alive
+	}
+	out := make([]*Window, len(alive))
+	copy(out, alive)
+	return out
+}
+
+// Run runs the multiplexed X11 and tray event loop until Quit is called.
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	a.mu.Lock()
+	if a.running || a.quit.Load() {
+		a.mu.Unlock()
+		return errors.New("x11: app is already running or closed")
+	}
+	a.running = true
+	a.mu.Unlock()
+
+	defer func() {
+		a.mu.Lock()
+		a.running = false
+		a.mu.Unlock()
+		a.cleanup()
+	}()
+
+	type pollWin struct {
+		w        *Window
+		connIdx  int
+		wakerIdx int
+	}
+
+	for !a.quit.Load() {
+		a.drainPending()
+		if a.quit.Load() {
+			break
+		}
+
+		windows := a.activeWindows()
+		didWork := false
+
+		for _, w := range windows {
+			if w.closed.Load() {
+				continue
+			}
+			for !w.closed.Load() && xlib.pending(w.display) > 0 {
+				var ev xEvent
+				xlib.nextEvent(w.display, &ev)
+				w.handleEvent(&ev)
+				didWork = true
+			}
+			if w.closed.Load() {
+				continue
+			}
+			if w.needFrame.Swap(false) || w.waker.Pending() {
+				w.waker.Drain()
+				if w.handler.OnFrame != nil {
+					start := time.Now()
+					w.handler.OnFrame()
+					if w.visible.Load() {
+						xlib.flush(w.display)
+					}
+					if w.waker.Pending() {
+						time.Sleep(time.Until(start.Add(time.Second / 120)))
+					}
+					didWork = true
+				}
+			}
+		}
+
+		if didWork || a.hasPending() || a.quit.Load() {
+			continue
+		}
+
+		fds := []unix.PollFd{
+			{Fd: int32(a.waker.FD()), Events: unix.POLLIN},
+		}
+		var polled []pollWin
+		needImmediate := false
+
+		for _, w := range windows {
+			if w.closed.Load() || w.display == 0 {
+				continue
+			}
+			xlib.flush(w.display)
+			if xlib.pending(w.display) > 0 || w.needFrame.Load() || w.waker.Pending() {
+				needImmediate = true
+				break
+			}
+			connIdx := len(fds)
+			fds = append(fds, unix.PollFd{Fd: int32(w.connFD), Events: unix.POLLIN})
+			wakerIdx := len(fds)
+			fds = append(fds, unix.PollFd{Fd: int32(w.waker.FD()), Events: unix.POLLIN})
+			polled = append(polled, pollWin{
+				w:        w,
+				connIdx:  connIdx,
+				wakerIdx: wakerIdx,
+			})
+		}
+
+		if needImmediate || a.hasPending() || a.quit.Load() {
+			continue
+		}
+
+		if _, err := wake.Poll(fds, -1); err != nil {
+			return err
+		}
+		if fds[0].Revents&unix.POLLIN != 0 {
+			a.waker.Drain()
+		}
+		for _, pw := range polled {
+			w := pw.w
+			rev := fds[pw.connIdx].Revents
+			if rev&(unix.POLLERR|unix.POLLHUP) != 0 {
+				w.closed.Store(true)
+			}
+			if fds[pw.wakerIdx].Revents&unix.POLLIN != 0 {
+				w.waker.Drain()
+				w.needFrame.Store(true)
+			}
+		}
+	}
+	return nil
 }

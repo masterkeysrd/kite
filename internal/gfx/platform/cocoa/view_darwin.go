@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
 var viewClass objc.Class
@@ -86,12 +87,28 @@ func registerView() error {
 	})
 	onNotification(selWindowWillClose, func(w *Window) {
 		w.closed.Store(true)
+		if w.visible.Swap(false) && w.handler.OnVisibilityChange != nil {
+			w.handler.OnVisibilityChange(false)
+		}
 	})
 	onNotification(selWindowDidBecomeKey, func(w *Window) {
-		w.input(&internalevent.RawFocusIn{})
+		if !w.focused.Swap(true) {
+			w.input(&internalevent.RawFocusIn{})
+			if w.handler.OnFocusChange != nil {
+				w.handler.OnFocusChange(true)
+			}
+		}
 	})
 	onNotification(selWindowDidResignKey, func(w *Window) {
-		w.input(&internalevent.RawFocusOut{})
+		if w.focused.Swap(false) {
+			w.input(&internalevent.RawFocusOut{})
+			if w.handler.OnFocusChange != nil {
+				w.handler.OnFocusChange(false)
+			}
+		}
+		if w.role == contract.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
+			w.Hide()
+		}
 	})
 	for _, name := range []objc.SEL{
 		selWindowDidResize,

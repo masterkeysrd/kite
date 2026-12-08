@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -9,6 +10,9 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	input "github.com/masterkeysrd/kite/internal/event"
 )
+
+// ErrUnsupportedPlatform is returned for operations unsupported on the current target.
+var ErrUnsupportedPlatform = errors.New("gfx/platform/web: unsupported platform")
 
 var namedKeys = map[string]rune{
 	"Enter":      key.KeyEnter,

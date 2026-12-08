@@ -3,6 +3,7 @@
 package web
 
 import (
+	"errors"
 	"runtime"
 	"syscall/js"
 	"testing"
@@ -186,5 +187,56 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 	width, height, scale := window.Size()
 	if width != 87.5 || height != 60.5 || scale != 2 || resized != [3]float32{87.5, 60.5, 2} {
 		t.Fatalf("size %g × %g at scale %g, resize callback %v", width, height, scale, resized)
+	}
+}
+
+func TestBrowserAppLifecycle(t *testing.T) {
+	browser := installBrowser(t)
+	app, err := OpenApp(contract.AppOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.OpenTray(); !errors.Is(err, ErrUnsupportedPlatform) {
+		t.Fatalf("OpenTray err = %v, want ErrUnsupportedPlatform", err)
+	}
+
+	frames := 0
+	resized := false
+	win, err := app.OpenWindow(contract.WindowOptions{CanvasID: "app"}, contract.Handler{
+		OnResize: func(w, h, s float32) {
+			if w == 80 && h == 60 && s == 2 {
+				resized = true
+			}
+		},
+		OnFrame: func() {
+			frames++
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resized {
+		t.Fatal("expected initial OnResize callback")
+	}
+
+	finished := make(chan error, 1)
+	go func() {
+		finished <- app.Run()
+	}()
+	for !win.(*Window).pending {
+		runtime.Gosched()
+	}
+
+	browser.Get("window").Call("frame", 0)
+	if frames != 1 {
+		t.Fatalf("frames = %d, want 1", frames)
+	}
+
+	app.Quit()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if active := browser.Call("listeners").Int(); active != 0 {
+		t.Errorf("%d listeners still active after App.Quit", active)
 	}
 }

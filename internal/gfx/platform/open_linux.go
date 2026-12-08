@@ -3,11 +3,55 @@
 package platform
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
 )
+
+type appOpener func(AppOptions) (App, error)
+
+func selectLinuxApp(
+	opts AppOptions,
+	env linuxEnv,
+	openWayland appOpener,
+	openX11 appOpener,
+) (App, error) {
+	switch strings.ToLower(strings.TrimSpace(env.backend)) {
+	case "":
+		// Auto-detect below.
+	case "wayland":
+		return openWayland(opts)
+	case "x11":
+		return openX11(opts)
+	default:
+		return nil, fmt.Errorf("gfx/platform: unknown %s %q (want wayland or x11)", linuxBackendEnvVar, env.backend)
+	}
+
+	if env.waylandDisplay != "" {
+		app, wlErr := openWayland(opts)
+		if wlErr == nil {
+			return app, nil
+		}
+		if env.x11Display != "" {
+			app, x11Err := openX11(opts)
+			if x11Err == nil {
+				return app, nil
+			}
+			return nil, fmt.Errorf("gfx/platform: wayland failed (%w); x11 fallback failed (%v)", wlErr, x11Err)
+		}
+		return nil, wlErr
+	}
+
+	if env.x11Display != "" {
+		return openX11(opts)
+	}
+
+	return nil, errors.New("gfx/platform: neither WAYLAND_DISPLAY nor DISPLAY is set")
+}
 
 func openWindow(opts WindowOptions) (Window, error) {
 	return selectLinuxWindow(
@@ -19,5 +63,18 @@ func openWindow(opts WindowOptions) (Window, error) {
 		},
 		wayland.OpenWindow,
 		x11.OpenWindow,
+	)
+}
+
+func openApp(opts AppOptions) (App, error) {
+	return selectLinuxApp(
+		opts,
+		linuxEnv{
+			backend:        os.Getenv(linuxBackendEnvVar),
+			waylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
+			x11Display:     os.Getenv("DISPLAY"),
+		},
+		wayland.OpenApp,
+		x11.OpenApp,
 	)
 }

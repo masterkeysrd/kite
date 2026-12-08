@@ -2,6 +2,7 @@ package wayland
 
 import (
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -316,6 +317,240 @@ func TestIMETrackerTransitions(t *testing.T) {
 	}
 }
 
+func TestParseKDEPanelEdge(t *testing.T) {
+	topPanelRC := `
+[Containments][1]
+location=1
+plugin=org.kde.plasma.folder
+
+[Containments][2]
+formfactor=2
+location=3
+plugin=org.kde.panel
+
+[Containments][2][Applets][10]
+plugin=org.kde.plasma.systemtray
+`
+	if got := parseKDEPanelEdge(topPanelRC); got != kdeEdgeTop {
+		t.Fatalf("top panel = %v, want kdeEdgeTop", got)
+	}
+
+	multiPanelRC := `
+[Containments][2]
+location=4
+plugin=org.kde.panel
+
+[Containments][5]
+location=3
+plugin=org.kde.panel
+
+[Containments][5][Applets][12]
+plugin=org.kde.plasma.systemtray
+`
+	if got := parseKDEPanelEdge(multiPanelRC); got != kdeEdgeTop {
+		t.Fatalf("multi panel with tray on top = %v, want kdeEdgeTop", got)
+	}
+
+	rightPanelRC := `
+[Containments][7]
+location=6
+plugin=org.kde.panel
+`
+	if got := parseKDEPanelEdge(rightPanelRC); got != kdeEdgeRight {
+		t.Fatalf("right panel fallback = %v, want kdeEdgeRight", got)
+	}
+}
+
+func TestComputeLayerAnchor(t *testing.T) {
+	// Unanchored fallback on non-KDE -> top-right with 8px margin.
+	flags, top, right, bottom, left := computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "sway", kdeEdgeUnknown)
+	if flags != layerAnchorTop|layerAnchorRight || top != 8 || right != 8 || bottom != 0 || left != 0 {
+		t.Fatalf("unanchored sway = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
+	}
+
+	// Unanchored fallback on KDE with top panel -> top-right (6px below top bar, 8px from right edge).
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdeEdgeTop)
+	if flags != layerAnchorTop|layerAnchorRight || top != 6 || right != 8 || bottom != 0 || left != 0 {
+		t.Fatalf("unanchored KDE top = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
+	}
+
+	// Unanchored fallback on KDE with bottom/unknown panel -> bottom-right (6px above taskbar, 8px from right edge).
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdeEdgeUnknown)
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
+		t.Fatalf("unanchored KDE = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
+	}
+
+	// Unknown output bounds -> safe fallback (never pushes off-screen).
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 0, 0, "KDE", kdeEdgeBottom)
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
+		t.Fatalf("unknown output KDE = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
+	}
+
+	// KDE default bottom-right tray click -> right-aligned to bottom-right corner
+	// matching native KDE Plasma 6 system-tray popups.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1480, Y: 1060}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeBottom)
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
+		t.Fatalf("kde bottom-right = (%#x, %d, %d, %d, %d), want (bottom|right, 0, 8, 6, 0)", flags, top, right, bottom, left)
+	}
+
+	// Non-KDE bottom bar click -> centered on anchor, clamped 8px inside right edge.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 1920, 1080, "sway", kdeEdgeUnknown)
+	if flags != layerAnchorBottom|layerAnchorLeft || top != 0 || right != 0 || bottom != 8 || left != 1592 {
+		t.Fatalf("sway bottom-right = (%#x, %d, %d, %d, %d), want (bottom|left, 0, 0, 8, 1592)", flags, top, right, bottom, left)
+	}
+
+	// Top bar tray click -> anchored 8px below top bar, centered on anchor when inside bounds.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1000, Y: 24}, Size: geom.Size{Width: 20, Height: 20}}, true, 300, 200, 1920, 1080, "sway", kdeEdgeUnknown)
+	if flags != layerAnchorTop|layerAnchorLeft || top != 8 || right != 0 || bottom != 0 || left != 860 {
+		t.Fatalf("top bar = (%#x, %d, %d, %d, %d), want (top|left, 8, 0, 0, 860)", flags, top, right, bottom, left)
+	}
+
+	// Vertical right panel -> anchored to right edge, vertically clamped.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1900, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeRight)
+	if flags != layerAnchorTop|layerAnchorRight || top != 330 || right != 8 || bottom != 0 || left != 0 {
+		t.Fatalf("right vertical bar = (%#x, %d, %d, %d, %d), want (top|right, 330, 8, 0, 0)", flags, top, right, bottom, left)
+	}
+
+	// Vertical left panel -> anchored to left edge, vertically clamped.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 20, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeLeft)
+	if flags != layerAnchorTop|layerAnchorLeft || top != 330 || right != 0 || bottom != 0 || left != 8 {
+		t.Fatalf("left vertical bar = (%#x, %d, %d, %d, %d), want (top|left, 330, 0, 0, 8)", flags, top, right, bottom, left)
+	}
+
+	// Out-of-bounds / physical HiDPI coordinates still clamp cleanly inside the logical output.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 3700, Y: 2100}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeBottom)
+	if flags != layerAnchorBottom|layerAnchorRight || bottom != 6 || right != 8 {
+		t.Fatalf("clamped HiDPI KDE = (%#x, %d, %d, %d, %d), want (bottom|right, bottom=6, right=8)", flags, top, right, bottom, left)
+	}
+
+	// Rotated output swaps physical width/height before dividing by scale.
+	if w, h := outputLogicalSize(3840, 2160, 1, 2); w != 1080 || h != 1920 {
+		t.Fatalf("rotated outputLogicalSize = (%v, %v), want (1080, 1920)", w, h)
+	}
+}
+
+func TestFramePacerNonPresentingClearsImmediately(t *testing.T) {
+	var p framePacer
+	t0 := time.Unix(100, 0)
+
+	p.arm(0x1234, t0)
+	if !p.active() {
+		t.Fatal("expected pacer active after arm")
+	}
+
+	// Non-presenting frame must immediately release the uncommitted wl_surface.frame callback.
+	if stale := p.endFrame(false); stale != 0x1234 {
+		t.Fatalf("endFrame(false) = %#x, want 0x1234", stale)
+	}
+	if p.active() {
+		t.Fatal("expected pacer inactive after non-presenting frame")
+	}
+	if got := p.pollTimeout(true, t0.Add(time.Millisecond)); got != 0 {
+		t.Fatalf("pollTimeout(needFrame=true) after non-presenting frame = %v, want 0", got)
+	}
+}
+
+func TestFramePacerCommittedDeadlineNeverStallsUnderContinuousInput(t *testing.T) {
+	var p framePacer
+	t0 := time.Unix(100, 0)
+
+	p.arm(0x5678, t0)
+	if stale := p.endFrame(true); stale != 0 {
+		t.Fatalf("endFrame(true) = %#x, want 0", stale)
+	}
+	if !p.active() {
+		t.Fatal("expected pacer active after presenting frame")
+	}
+
+	// Idle window sleeps indefinitely (no CPU spin).
+	if got := p.pollTimeout(false, t0.Add(5*time.Millisecond)); got != -1 {
+		t.Fatalf("pollTimeout(needFrame=false) = %v, want -1", got)
+	}
+
+	// Pending needFrame must ALWAYS return a finite remaining deadline, never -1.
+	got := p.pollTimeout(true, t0.Add(10*time.Millisecond))
+	want := frameCallbackTimeout - 10*time.Millisecond
+	if got != want {
+		t.Fatalf("pollTimeout(needFrame=true, +10ms) = %v, want %v", got, want)
+	}
+	if expired := p.expireIfStale(true, t0.Add(10*time.Millisecond)); expired != 0 {
+		t.Fatalf("expireIfStale(+10ms) = %#x, want 0", expired)
+	}
+
+	// Once frameCallbackTimeout elapses, continuous input (n > 0) must still expire the callback.
+	tExp := t0.Add(frameCallbackTimeout)
+	if got := p.pollTimeout(true, tExp); got != 0 {
+		t.Fatalf("pollTimeout(needFrame=true, at deadline) = %v, want 0", got)
+	}
+	if expired := p.expireIfStale(true, tExp); expired != 0x5678 {
+		t.Fatalf("expireIfStale(at deadline) = %#x, want 0x5678", expired)
+	}
+	if p.active() {
+		t.Fatal("expected pacer inactive after expiration")
+	}
+}
+
+func TestFramePacerDoneAndReset(t *testing.T) {
+	var p framePacer
+	t0 := time.Unix(100, 0)
+
+	p.arm(0x1111, t0)
+	p.done(0x9999) // unrelated callback ignored
+	if !p.active() {
+		t.Fatal("unrelated done must not clear active callback")
+	}
+	p.done(0x1111)
+	if p.active() {
+		t.Fatal("matching done must clear active callback")
+	}
+
+	p.arm(0x2222, t0)
+	if got := p.reset(); got != 0x2222 {
+		t.Fatalf("reset() = %#x, want 0x2222", got)
+	}
+	if p.active() {
+		t.Fatal("reset must leave pacer inactive")
+	}
+}
+
+func TestComputePopupPositioner(t *testing.T) {
+	// Point anchor (context menu / menu bar dropdown) with CSD/libdecor offset.
+	pt := computePopupPositioner(geom.Rect{Origin: geom.Point{X: 120.4, Y: 36.6}}, 0, 38, 220, 140)
+	if pt.width != 220 || pt.height != 140 {
+		t.Fatalf("point size = (%d, %d), want (220, 140)", pt.width, pt.height)
+	}
+	if pt.anchorX != 120 || pt.anchorY != 75 || pt.anchorW != 1 || pt.anchorH != 1 {
+		t.Fatalf("point anchor rect = (%d, %d, %d, %d), want (120, 75, 1, 1)", pt.anchorX, pt.anchorY, pt.anchorW, pt.anchorH)
+	}
+	if pt.anchor != xdgPositionerAnchorTopLeft || pt.gravity != xdgPositionerGravityBottomRight {
+		t.Fatalf("point anchor/gravity = (%d, %d)", pt.anchor, pt.gravity)
+	}
+	if pt.offsetX != 0 || pt.offsetY != 0 {
+		t.Fatalf("point offset = (%d, %d), want (0, 0)", pt.offsetX, pt.offsetY)
+	}
+
+	// Row anchor (cascading submenu) anchors at top-right of the row with small overlap.
+	sub := computePopupPositioner(geom.Rect{
+		Origin: geom.Point{X: 8, Y: 48},
+		Size:   geom.Size{Width: 204, Height: 28},
+	}, 0, 0, 180, 96)
+	if sub.anchor != xdgPositionerAnchorTopRight || sub.gravity != xdgPositionerGravityBottomRight {
+		t.Fatalf("submenu anchor/gravity = (%d, %d)", sub.anchor, sub.gravity)
+	}
+	if sub.anchorX != 8 || sub.anchorY != 48 || sub.anchorW != 204 || sub.anchorH != 28 {
+		t.Fatalf("submenu anchor rect = (%d, %d, %d, %d)", sub.anchorX, sub.anchorY, sub.anchorW, sub.anchorH)
+	}
+	if sub.offsetX != -2 || sub.offsetY != -4 {
+		t.Fatalf("submenu offset = (%d, %d), want (-2, -4)", sub.offsetX, sub.offsetY)
+	}
+
+	// Degenerate zero sizes clamp to >= 1 to satisfy xdg_positioner spec.
+	zero := computePopupPositioner(geom.Rect{}, 0, 0, 0, -5)
+	if zero.width < 1 || zero.height < 1 || zero.anchorW < 1 || zero.anchorH < 1 {
+		t.Fatalf("zero clamp failed: %+v", zero)
+	}
+}
+
 func BenchmarkWLFixedToFloat32(b *testing.B) {
 	b.ReportAllocs()
 	var sink float32
@@ -339,6 +574,22 @@ func BenchmarkTranslatePointerAxis(b *testing.B) {
 	var sink *internalevent.RawMouse
 	for b.Loop() {
 		sink = translatePointerAxis(100, 200, pointerAxisVertical, 256*15, 0)
+	}
+	_ = sink
+}
+
+func BenchmarkFramePacer(b *testing.B) {
+	var p framePacer
+	now := time.Unix(1000, 0)
+	b.ReportAllocs()
+	var sink time.Duration
+	for b.Loop() {
+		p.arm(42, now)
+		sink = p.pollTimeout(true, now.Add(8*time.Millisecond))
+		p.endFrame(true)
+		p.expireIfStale(true, now.Add(16*time.Millisecond))
+		p.done(42)
+		now = now.Add(16 * time.Millisecond)
 	}
 	_ = sink
 }

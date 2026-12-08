@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
 func TestModifiersFromState(t *testing.T) {
@@ -567,4 +568,305 @@ func BenchmarkTranslateCharSurrogate(b *testing.B) {
 		sink, ok = translateChar(&st, 0xDE00, 0, false)
 	}
 	_, _ = sink, ok
+}
+
+func TestWindowStylesForOptions(t *testing.T) {
+	tests := []struct {
+		name      string
+		opts      contract.WindowOptions
+		wantStyle uint32
+		wantEx    uint32
+	}{
+		{
+			name:      "panel role uses popup + toolwindow + topmost",
+			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, Resizable: true},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost,
+		},
+		{
+			name:      "normal always on top",
+			opts:      contract.WindowOptions{Resizable: true, AlwaysOnTop: true},
+			wantStyle: wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame | wsMaximizeBox | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExAppWindow | wsExTopMost,
+		},
+		{
+			name:      "normal skip taskbar",
+			opts:      contract.WindowOptions{Frameless: true, SkipTaskbar: true},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow,
+		},
+		{
+			name:      "normal skip taskbar + always on top",
+			opts:      contract.WindowOptions{Frameless: true, SkipTaskbar: true, AlwaysOnTop: true},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st, ex := windowStylesForOptions(tc.opts)
+			if st != tc.wantStyle || ex != tc.wantEx {
+				t.Errorf("windowStylesForOptions(%+v) = (0x%08X, 0x%08X), want (0x%08X, 0x%08X)",
+					tc.opts, st, ex, tc.wantStyle, tc.wantEx)
+			}
+		})
+	}
+}
+
+func TestShouldHidePanelOnActivate(t *testing.T) {
+	tests := []struct {
+		name        string
+		hideOnBlur  bool
+		pinned      bool
+		visible     bool
+		inPopupMenu bool
+		activeState uint16
+		want        bool
+	}{
+		{"hides on WA_INACTIVE when visible unpinned", true, false, true, false, waInactive, true},
+		{"stays visible on WA_ACTIVE", true, false, true, false, waActive, false},
+		{"stays visible on WA_CLICKACTIVE", true, false, true, false, waClickActive, false},
+		{"stays visible when pinned", true, true, true, false, waInactive, false},
+		{"stays visible while popup menu active", true, false, true, true, waInactive, false},
+		{"ignored when already hidden", true, false, false, false, waInactive, false},
+		{"ignored when hideOnBlur is false", false, false, true, false, waInactive, false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := shouldHidePanelOnActivate(tc.hideOnBlur, tc.pinned, tc.visible, tc.inPopupMenu, tc.activeState)
+			if got != tc.want {
+				t.Errorf("shouldHidePanelOnActivate = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsMenuCommand(t *testing.T) {
+	tests := []struct {
+		name   string
+		wParam uintptr
+		lParam uintptr
+		wantID uint16
+		wantOK bool
+	}{
+		{"menu item (HIWORD 0, lParam 0)", 1005, 0, 1005, true},
+		{"accelerator (HIWORD 1, lParam 0)", (1 << 16) | 1042, 0, 1042, true},
+		{"control notify (HIWORD 2, lParam 0)", (2 << 16) | 1001, 0, 0, false},
+		{"control hwnd (lParam != 0)", 1001, 0x1234, 0, false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			id, ok := isMenuCommand(tc.wParam, tc.lParam)
+			if ok != tc.wantOK || id != tc.wantID {
+				t.Errorf("isMenuCommand(0x%X, 0x%X) = (%d, %v), want (%d, %v)",
+					tc.wParam, tc.lParam, id, ok, tc.wantID, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestRectToLogicalAndUnanchoredPanelPos(t *testing.T) {
+	r := rectToLogical(150, 300, 750, 900, 1.5)
+	wantRect := geom.Rect{
+		Origin: geom.Point{X: 100, Y: 200},
+		Size:   geom.Size{Width: 400, Height: 400},
+	}
+	if r != wantRect {
+		t.Errorf("rectToLogical = %+v, want %+v", r, wantRect)
+	}
+
+	workArea := geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}}
+	pos := computeUnanchoredPanelPos(workArea, 320, 400, 8)
+	if pos != (geom.Point{X: 1592, Y: 632}) {
+		t.Errorf("computeUnanchoredPanelPos = %+v, want {1592 632}", pos)
+	}
+
+	clamped := computeUnanchoredPanelPos(geom.Rect{Origin: geom.Point{X: 10, Y: 20}, Size: geom.Size{Width: 200, Height: 200}}, 300, 300, -4)
+	if clamped != (geom.Point{X: 10, Y: 20}) {
+		t.Errorf("computeUnanchoredPanelPos clamped = %+v, want {10 20}", clamped)
+	}
+}
+
+func TestAnchorRectForTaskbar(t *testing.T) {
+	tests := []struct {
+		name     string
+		anchor   geom.Rect
+		workArea geom.Rect
+		panelW   float32
+		panelH   float32
+		gap      float32
+		want     geom.Point
+	}{
+		{
+			name:     "bottom taskbar right-aligned",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1620, Y: 1044}, Size: geom.Size{Width: 24, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      12,
+			want:     geom.Point{X: 1608, Y: 628},
+		},
+		{
+			name:     "bottom taskbar right edge clamped",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1840, Y: 1040}, Size: geom.Size{Width: 24, Height: 40}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: 1612, Y: 632},
+		},
+		{
+			name:     "bottom taskbar left-half pins left",
+			anchor:   geom.Rect{Origin: geom.Point{X: 10, Y: 1040}, Size: geom.Size{Width: 24, Height: 40}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: 8, Y: 632},
+		},
+		{
+			name:     "top taskbar",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1800, Y: 4}, Size: geom.Size{Width: 24, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 40}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: 1612, Y: 48},
+		},
+		{
+			name:     "left taskbar bottom-aligned",
+			anchor:   geom.Rect{Origin: geom.Point{X: 10, Y: 500}, Size: geom.Size{Width: 40, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 60, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}},
+			panelW:   300,
+			panelH:   400,
+			gap:      12,
+			want:     geom.Point{X: 72, Y: 668},
+		},
+		{
+			name:     "right taskbar bottom-aligned",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1860, Y: 720}, Size: geom.Size{Width: 60, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}},
+			panelW:   300,
+			panelH:   400,
+			gap:      12,
+			want:     geom.Point{X: 1548, Y: 668},
+		},
+		{
+			name:     "overflow flyout icon anchors cleanly to work area bottom",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1740, Y: 920}, Size: geom.Size{Width: 32, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: 1612, Y: 632},
+		},
+		{
+			name:     "auto-hide bottom taskbar inside full work area",
+			anchor:   geom.Rect{Origin: geom.Point{X: 1700, Y: 1048}, Size: geom.Size{Width: 24, Height: 32}},
+			workArea: geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1080}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: 1612, Y: 640},
+		},
+		{
+			name:     "secondary monitor negative origin",
+			anchor:   geom.Rect{Origin: geom.Point{X: -200, Y: 1040}, Size: geom.Size{Width: 24, Height: 40}},
+			workArea: geom.Rect{Origin: geom.Point{X: -1920, Y: 0}, Size: geom.Size{Width: 1920, Height: 1040}},
+			panelW:   300,
+			panelH:   400,
+			gap:      8,
+			want:     geom.Point{X: -308, Y: 632},
+		},
+		{
+			name:     "panel larger than work area clamps to work origin",
+			anchor:   geom.Rect{Origin: geom.Point{X: 500, Y: 600}, Size: geom.Size{Width: 24, Height: 40}},
+			workArea: geom.Rect{Origin: geom.Point{X: 50, Y: 20}, Size: geom.Size{Width: 400, Height: 580}},
+			panelW:   600,
+			panelH:   700,
+			gap:      -5,
+			want:     geom.Point{X: 50, Y: 20},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := anchorRectForTaskbar(tc.anchor, tc.workArea, tc.panelW, tc.panelH, tc.gap)
+			if got != tc.want {
+				t.Errorf("anchorRectForTaskbar = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnchorRectWithExclusion(t *testing.T) {
+	// Right-side vertical taskbar with open Windows 11 overflow flyout and icon INSIDE it:
+	// panel sits overflowGap (4) left of the overflow popup and edgeMargin (12) above bottom edge.
+	got := anchorRectWithExclusion(
+		geom.Rect{Origin: geom.Point{X: 1800, Y: 740}, Size: geom.Size{Width: 32, Height: 32}},
+		geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}},
+		geom.Rect{Origin: geom.Point{X: 1790, Y: 700}, Size: geom.Size{Width: 56, Height: 180}},
+		true,
+		320, 260, 4, 12,
+	)
+	want := geom.Point{X: 1466, Y: 808}
+	if got != want {
+		t.Fatalf("right taskbar overflow = %+v, want %+v", got, want)
+	}
+
+	// Open overflow flyout is IGNORED when our tray icon is pinned directly on the taskbar
+	// (outside the overflow rect) so the panel stays anchored directly to the taskbar.
+	gotPinnedOnBar := anchorRectWithExclusion(
+		geom.Rect{Origin: geom.Point{X: 1868, Y: 880}, Size: geom.Size{Width: 32, Height: 32}},
+		geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}},
+		geom.Rect{Origin: geom.Point{X: 1790, Y: 700}, Size: geom.Size{Width: 56, Height: 180}},
+		true,
+		320, 260, 12, 12,
+	)
+	wantPinnedOnBar := geom.Point{X: 1528, Y: 808}
+	if gotPinnedOnBar != wantPinnedOnBar {
+		t.Fatalf("right taskbar icon outside overflow = %+v, want %+v", gotPinnedOnBar, wantPinnedOnBar)
+	}
+
+	// Bottom taskbar with open overflow popup and icon INSIDE it: panel sits overflowGap (4)
+	// above the overflow popup and right-aligned with edgeMargin (12) from the right screen edge.
+	gotBottom := anchorRectWithExclusion(
+		geom.Rect{Origin: geom.Point{X: 1720, Y: 960}, Size: geom.Size{Width: 32, Height: 32}},
+		geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1920, Height: 1032}},
+		geom.Rect{Origin: geom.Point{X: 1680, Y: 920}, Size: geom.Size{Width: 160, Height: 100}},
+		true,
+		320, 260, 4, 12,
+	)
+	wantBottom := geom.Point{X: 1588, Y: 656}
+	if gotBottom != wantBottom {
+		t.Fatalf("bottom taskbar overflow = %+v, want %+v", gotBottom, wantBottom)
+	}
+
+	// Zero barGap still preserves edgeMargin (12) on the perpendicular axis.
+	gotFlush := anchorRectWithExclusion(
+		geom.Rect{Origin: geom.Point{X: 1860, Y: 720}, Size: geom.Size{Width: 60, Height: 32}},
+		geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}},
+		geom.Rect{}, false,
+		320, 260, 0, 12,
+	)
+	wantFlush := geom.Point{X: 1540, Y: 808}
+	if gotFlush != wantFlush {
+		t.Fatalf("right taskbar flush barGap = %+v, want %+v", gotFlush, wantFlush)
+	}
+}
+
+func BenchmarkAnchorRectWithExclusion(b *testing.B) {
+	anchor := geom.Rect{Origin: geom.Point{X: 1800, Y: 740}, Size: geom.Size{Width: 32, Height: 32}}
+	workArea := geom.Rect{Origin: geom.Point{X: 0, Y: 0}, Size: geom.Size{Width: 1860, Height: 1080}}
+	exclusion := geom.Rect{Origin: geom.Point{X: 1790, Y: 700}, Size: geom.Size{Width: 56, Height: 180}}
+
+	b.ReportAllocs()
+	var sink geom.Point
+	for b.Loop() {
+		sink = anchorRectWithExclusion(anchor, workArea, exclusion, true, 320, 260, 4, 12)
+	}
+	_ = sink
 }

@@ -291,7 +291,7 @@
   </protocol>
 
   <protocol name="xdg_shell">
-    <interface name="xdg_wm_base" version="2">
+    <interface name="xdg_wm_base" version="3">
       <request name="destroy" type="destructor"/>
       <request name="create_positioner">
         <arg name="id" type="new_id" interface="xdg_positioner"/>
@@ -308,14 +308,49 @@
       </event>
     </interface>
 
-    <interface name="xdg_surface" version="2">
+    <interface name="xdg_positioner" version="3">
+      <request name="destroy" type="destructor"/>
+      <request name="set_size">
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="set_anchor_rect">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="set_anchor">
+        <arg name="anchor" type="uint"/>
+      </request>
+      <request name="set_gravity">
+        <arg name="gravity" type="uint"/>
+      </request>
+      <request name="set_constraint_adjustment">
+        <arg name="constraint_adjustment" type="uint"/>
+      </request>
+      <request name="set_offset">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+      </request>
+      <request name="set_reactive" since="3"/>
+      <request name="set_parent_size" since="3">
+        <arg name="parent_width" type="int"/>
+        <arg name="parent_height" type="int"/>
+      </request>
+      <request name="set_parent_configure" since="3">
+        <arg name="serial" type="uint"/>
+      </request>
+    </interface>
+
+    <interface name="xdg_surface" version="3">
       <request name="destroy" type="destructor"/>
       <request name="get_toplevel">
         <arg name="id" type="new_id" interface="xdg_toplevel"/>
       </request>
       <request name="get_popup">
         <arg name="id" type="new_id" interface="xdg_popup"/>
-        <arg name="parent" type="object" allow-null="true"/>
+        <arg name="parent" type="object" interface="xdg_surface" allow-null="true"/>
         <arg name="positioner" type="object" interface="xdg_positioner"/>
       </request>
       <request name="set_window_geometry">
@@ -332,7 +367,29 @@
       </event>
     </interface>
 
-    <interface name="xdg_toplevel" version="2">
+    <interface name="xdg_popup" version="3">
+      <request name="destroy" type="destructor"/>
+      <request name="grab">
+        <arg name="seat" type="object" interface="wl_seat"/>
+        <arg name="serial" type="uint"/>
+      </request>
+      <request name="reposition" since="3">
+        <arg name="positioner" type="object" interface="xdg_positioner"/>
+        <arg name="token" type="uint"/>
+      </request>
+      <event name="configure">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </event>
+      <event name="popup_done"/>
+      <event name="repositioned" since="3">
+        <arg name="token" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="xdg_toplevel" version="3">
       <request name="destroy" type="destructor"/>
       <request name="set_parent">
         <arg name="parent" type="object" interface="xdg_toplevel" allow-null="true"/>
@@ -497,6 +554,106 @@
       <event name="done">
         <arg name="serial" type="uint"/>
       </event>
+    </interface>
+  </protocol>
+
+  <protocol name="wlr_layer_shell_unstable_v1">
+    <interface name="zwlr_layer_shell_v1" version="4">
+      <request name="get_layer_surface">
+        <arg name="id" type="new_id" interface="zwlr_layer_surface_v1"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+        <arg name="output" type="object" interface="wl_output" allow-null="true"/>
+        <arg name="layer" type="uint"/>
+        <arg name="namespace" type="string"/>
+      </request>
+      <request name="destroy" type="destructor" since="3"/>
+    </interface>
+
+    <interface name="zwlr_layer_surface_v1" version="4">
+      <request name="set_size">
+        <arg name="width" type="uint"/>
+        <arg name="height" type="uint"/>
+      </request>
+      <request name="set_anchor">
+        <arg name="anchor" type="uint"/>
+      </request>
+      <request name="set_exclusive_zone">
+        <arg name="zone" type="int"/>
+      </request>
+      <request name="set_margin">
+        <arg name="top" type="int"/>
+        <arg name="right" type="int"/>
+        <arg name="bottom" type="int"/>
+        <arg name="left" type="int"/>
+      </request>
+      <request name="set_keyboard_interactivity">
+        <arg name="keyboard_interactivity" type="uint"/>
+      </request>
+      <request name="get_popup">
+        <arg name="popup" type="object" interface="xdg_popup"/>
+      </request>
+      <request name="ack_configure">
+        <arg name="serial" type="uint"/>
+      </request>
+      <request name="destroy" type="destructor"/>
+      <request name="set_layer" since="2">
+        <arg name="layer" type="uint"/>
+      </request>
+      <event name="configure">
+        <arg name="serial" type="uint"/>
+        <arg name="width" type="uint"/>
+        <arg name="height" type="uint"/>
+      </event>
+      <event name="closed"/>
+    </interface>
+  </protocol>
+
+  <protocol name="xdg_activation_v1">
+    <interface name="xdg_activation_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_activation_token">
+        <arg name="id" type="new_id" interface="xdg_activation_token_v1"/>
+      </request>
+      <request name="activate">
+        <arg name="token" type="string"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+    </interface>
+
+    <interface name="xdg_activation_token_v1" version="1">
+      <request name="set_serial">
+        <arg name="serial" type="uint"/>
+        <arg name="seat" type="object" interface="wl_seat"/>
+      </request>
+      <request name="set_app_id">
+        <arg name="app_id" type="string"/>
+      </request>
+      <request name="set_surface">
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+      <request name="commit"/>
+      <request name="destroy" type="destructor"/>
+      <event name="done">
+        <arg name="token" type="string"/>
+      </event>
+    </interface>
+  </protocol>
+
+  <protocol name="appmenu">
+    <interface name="org_kde_kwin_appmenu_manager" version="2">
+      <request name="create">
+        <arg name="id" type="new_id" interface="org_kde_kwin_appmenu"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+      <request name="release" type="destructor" since="2"/>
+    </interface>
+
+    <interface name="org_kde_kwin_appmenu" version="2">
+      <request name="set_address">
+        <arg name="service_name" type="string"/>
+        <arg name="object_path" type="string"/>
+      </request>
+      <request name="release" type="destructor"/>
     </interface>
   </protocol>
 </protocols>
