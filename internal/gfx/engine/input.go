@@ -195,20 +195,29 @@ func (e *Engine) deliver(n dom.Node, ev event.Event) {
 	case *event.WheelEvent:
 		e.scroll(n, v)
 	case *event.KeyEvent:
-		if v.Type() == event.EventKeyDown && !v.PropagationStopped() {
-			switch {
-			case v.MatchString("tab"):
-				e.doc.NextFocus()
-			case v.MatchString("shift+tab"):
-				e.doc.PreviousFocus()
-			case v.MatchString("up"):
-				e.doc.NavigateFocus(dom.DirectionUp)
-			case v.MatchString("down"):
-				e.doc.NavigateFocus(dom.DirectionDown)
-			case v.MatchString("left"):
-				e.doc.NavigateFocus(dom.DirectionLeft)
-			case v.MatchString("right"):
-				e.doc.NavigateFocus(dom.DirectionRight)
+		if v.Type() == event.EventKeyDown || v.Type() == event.EventKeyPress {
+			if !v.PropagationStopped() {
+				if fn, ok := e.matchMenuShortcut(v.Key); ok {
+					fn()
+					v.PreventDefault()
+					return
+				}
+			}
+			if v.Type() == event.EventKeyDown && !v.PropagationStopped() {
+				switch {
+				case v.MatchString("tab"):
+					e.doc.NextFocus()
+				case v.MatchString("shift+tab"):
+					e.doc.PreviousFocus()
+				case v.MatchString("up"):
+					e.doc.NavigateFocus(dom.DirectionUp)
+				case v.MatchString("down"):
+					e.doc.NavigateFocus(dom.DirectionDown)
+				case v.MatchString("left"):
+					e.doc.NavigateFocus(dom.DirectionLeft)
+				case v.MatchString("right"):
+					e.doc.NavigateFocus(dom.DirectionRight)
+				}
 			}
 		}
 	}

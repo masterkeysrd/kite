@@ -13,7 +13,9 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/scheduler"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
@@ -46,43 +48,57 @@ type Options struct {
 	Profiler                   bool
 	ClearColor                 style.Color
 	Host                       Host
+	MenuBar                    menu.Menu
+	Tray                       tray.Tray
+	Hidden                     bool
+	AutoHeight                 bool
 }
 
 type Engine struct {
-	doc                     *internaldom.Document
-	view                    *view
-	tree                    *render.RenderView
-	pipeline                *shared.LayoutPipeline[style.Style, style.Computed]
-	loop                    frameloop.FrameLoop
-	sched                   *shared.Scheduler
-	focus                   *focus.Manager
-	dispatch                *event.Dispatcher
-	synth                   *input.Synthesizer
-	painter                 *paint.Painter
-	driver                  gpu.Driver
-	options                 Options
-	tracer                  *trace.Tracer
-	version                 uint64
-	requested, closed, xray atomic.Bool
-	mu                      sync.Mutex
-	waker                   func()
-	stop, frames            []func()
-	done                    chan struct{}
-	stopReq                 chan struct{}
-	stopOnce, driverOnce    sync.Once
-	running                 atomic.Bool
-	hover, active           dom.Node
-	err                     error
-	clock                   shared.Clock
-	blink                   caretBlink
-	animCancel              func()
-	debugMu                 sync.RWMutex
-	debugGrid               float32
-	highlightedNode         dom.Node
-	nodeKeys                map[dom.Node]string
-	nodesByKey              map[string]dom.Node
-	nextNodeKey             uint64
-	forcedPseudo            map[dom.Node]style.PseudoState
+	doc                             *internaldom.Document
+	view                            *view
+	tree                            *render.RenderView
+	pipeline                        *shared.LayoutPipeline[style.Style, style.Computed]
+	loop                            frameloop.FrameLoop
+	sched                           *shared.Scheduler
+	focus                           *focus.Manager
+	dispatch                        *event.Dispatcher
+	synth                           *input.Synthesizer
+	painter                         *paint.Painter
+	driver                          gpu.Driver
+	options                         Options
+	tracer                          *trace.Tracer
+	version                         uint64
+	requested, closed, xray          atomic.Bool
+	visible, autoHeight, nativeMenus atomic.Bool
+	mu                              sync.Mutex
+	waker                           func()
+	stop, frames, beforePresent     []func()
+	done                            chan struct{}
+	stopReq                         chan struct{}
+	stopOnce, driverOnce            sync.Once
+	running                         atomic.Bool
+	presentCount                    atomic.Uint64
+	hover, active                   dom.Node
+	err                             error
+	clock                           shared.Clock
+	blink                           caretBlink
+	animCancel                      func()
+	menuMu                          sync.RWMutex
+	menuBar                         menu.Menu
+	menuShortcuts                   []menuShortcutBinding
+	menuHost                        MenuHost
+	ctxMenu                         menu.Menu
+	ctxMenuPos                      geom.Point
+	ctxMenuOpen                     bool
+	tray                            tray.Tray
+	debugMu                         sync.RWMutex
+	debugGrid                       float32
+	highlightedNode                 dom.Node
+	nodeKeys                        map[dom.Node]string
+	nodesByKey                      map[string]dom.Node
+	nextNodeKey                     uint64
+	forcedPseudo                    map[dom.Node]style.PseudoState
 }
 
 type fontFrameRunner struct {
@@ -136,7 +152,12 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		options:  opts,
 		done:     make(chan struct{}),
 		stopReq:  make(chan struct{}),
+		menuBar:       opts.MenuBar.Clone(),
+		tray:          opts.Tray,
 	}
+	e.menuShortcuts = compileMenuShortcuts(e.menuBar)
+	e.visible.Store(!opts.Hidden)
+	e.autoHeight.Store(opts.AutoHeight)
 	clk := shared.RealClock()
 	e.clock = clk
 	e.sched = shared.NewScheduler(2, clk, 0, e.RequestFrame)
@@ -201,11 +222,11 @@ func New(driver gpu.Driver, opts Options) *Engine {
 }
 
 func (e *Engine) Mount(el dom.Element) {
-	if b := e.doc.Body(); b != nil {
+	if b := e.doc.Body(); b != nil && !internaldom.IsOverlay(b) {
 		e.doc.RemoveChild(b)
 	}
 	if el != nil {
-		e.doc.AppendChild(el)
+		e.doc.InsertBefore(el, e.doc.FirstChild())
 	}
 	e.RequestFrame()
 }
@@ -235,6 +256,13 @@ func (e *Engine) Resize(w, h, s float32) {
 func (e *Engine) Bind(driver gpu.Driver) {
 	e.driver = driver
 	e.Resize(e.options.Width, e.options.Height, e.options.ScaleFactor)
+}
+
+// SetClearColor updates the background color used to clear the surface before
+// painting subsequent frames.
+func (e *Engine) SetClearColor(c style.Color) {
+	e.options.ClearColor = c
+	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the
@@ -389,6 +417,14 @@ func (e *Engine) StepFrame() bool {
 	if e.IsClosed() || !e.requested.Swap(false) {
 		return false
 	}
+	if !e.Visible() {
+		e.sched.DrainMacrotasks(math.MaxInt)
+		e.sched.DrainMicrotasks()
+		if !e.Visible() {
+			return true
+		}
+		e.requested.Store(false)
+	}
 	e.loop.Frame(e.tracer)
 	return true
 }
@@ -409,9 +445,6 @@ func (e *Engine) NeedsPresent(tree *render.RenderView) bool {
 // rectangles for the painter.
 func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect {
 	sel := e.doc.Selection()
-	if sel == nil {
-		return nil
-	}
 	hasExpanded := false
 	for i := range sel.RangeCount() {
 		if r := sel.GetRangeAt(i); r != nil && !r.IsCollapsed() {
@@ -463,6 +496,21 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	if e.err != nil || e.driver == nil {
 		return
 	}
+	e.mu.Lock()
+	var pre []func()
+	if len(e.beforePresent) > 0 {
+		pre = append([]func(){}, e.beforePresent...)
+	}
+	e.mu.Unlock()
+	if len(pre) > 0 {
+		for _, fn := range pre {
+			fn()
+		}
+		if e.err != nil {
+			return
+		}
+		e.view.EnsureFreshLayout()
+	}
 	e.updateCaretBlink()
 	e.painter.DebugXRay = e.xray.Load()
 	e.painter.DebugGrid = e.DebugGrid()
@@ -479,6 +527,9 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 		}
 	}
 	e.err = e.driver.Render(e.painter.Scene)
+	if e.err == nil {
+		e.presentCount.Add(1)
+	}
 	flags := render.DirtyPaint | render.DirtyScroll | render.ChildNeedsPaint
 	tree.ClearDirtyRecursive(flags)
 	for _, o := range tree.Overlays() {
@@ -506,6 +557,11 @@ func (e *Engine) updatePaintAnimations() {
 
 func (e *Engine) Err() error {
 	return e.err
+}
+
+// PresentCount returns the number of frames successfully submitted to the GPU driver.
+func PresentCount(e *Engine) uint64 {
+	return e.presentCount.Load()
 }
 
 func (e *Engine) afterFrame() {
@@ -538,8 +594,22 @@ func (e *Engine) OnFrameRendered(fn func()) {
 	e.frames = append(e.frames, fn)
 }
 
+// OnBeforePresent registers a callback that runs after sync, style, and layout
+// complete but before painting and submitting the frame to the GPU driver.
+func (e *Engine) OnBeforePresent(fn func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.beforePresent = append(e.beforePresent, fn)
+}
+
+// PostMacro schedules fn on the engine's foreground scheduler and wakes the
+// frame loop. It is a no-op when fn is nil or the engine is closed.
 func (e *Engine) PostMacro(fn func()) {
+	if fn == nil || e.IsClosed() {
+		return
+	}
 	e.sched.QueueMacrotask(fn)
+	e.RequestFrame()
 }
 
 func (e *Engine) StartProfiling() {

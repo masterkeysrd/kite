@@ -6,6 +6,8 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
@@ -83,6 +85,46 @@ type ScrollEvent = event.ScrollEvent
 // ClipboardEvent represents a copy, cut, or paste operation.
 type ClipboardEvent = event.ClipboardEvent
 
+// VisibilityEvent reports a change to the host window or panel visibility.
+type VisibilityEvent = event.VisibilityEvent
+
+// Menu is a declarative tree of menu items.
+type Menu = menu.Menu
+
+// MenuItem represents a single entry in a [Menu].
+type MenuItem = menu.Item
+
+// MenuIcon describes a menu or tray icon backed by a decoded image.
+type MenuIcon = menu.Icon
+
+// MenuStyle controls whether a window delegates menus to the OS or renders
+// them with Kite's GPU overlay components.
+type MenuStyle uint8
+
+const (
+	// MenuStyleAuto picks the platform-idiomatic default: OS-native menus on
+	// macOS and on KDE when a Global Menu registrar is active, and Kite's
+	// custom GPU-rendered menus on Windows, GNOME Wayland, non-KDE X11, and Web.
+	MenuStyleAuto MenuStyle = iota
+	// MenuStyleNative explicitly prefers OS-native menus wherever the platform
+	// implements native menu APIs (including Win32 HMENU/TrackPopupMenuEx on
+	// Windows and KDE AppMenu on Linux), falling back to Kite's custom menus
+	// only when the platform provides no native menu API.
+	MenuStyleNative
+	// MenuStyleCustom bypasses OS-native menu bars and popup context menus so
+	// Kite renders all menus with its GPU overlay/components on every OS.
+	MenuStyleCustom
+)
+
+// Tray is the port-neutral contract for a system tray / status bar item.
+type Tray = tray.Tray
+
+// TrayIcon describes a tray icon backed by a decoded image.
+type TrayIcon = tray.Icon
+
+// TrayClickEvent describes a user click on a system tray icon.
+type TrayClickEvent = tray.ClickEvent
+
 // Option configures an engine before [New] constructs it.
 type Option func(*Options)
 
@@ -135,4 +177,19 @@ func WithColorScheme(s ColorScheme) Option {
 // WithProfiler controls whether the engine starts profiling at creation.
 func WithProfiler(v bool) Option {
 	return func(o *Options) { o.Profiler = v }
+}
+
+// WithTray binds a system tray to the engine.
+func WithTray(t tray.Tray) Option {
+	return func(o *Options) { o.Tray = t }
+}
+
+// WithInitialMenuBar sets the engine's initial menu bar.
+func WithInitialMenuBar(m menu.Menu) Option {
+	return func(o *Options) { o.MenuBar = m.Clone() }
+}
+
+// WithHidden controls whether the engine starts hidden (visible = false).
+func WithHidden(v bool) Option {
+	return func(o *Options) { o.Hidden = v }
 }

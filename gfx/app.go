@@ -1,0 +1,1067 @@
+package gfx
+
+import (
+	"context"
+	"errors"
+	"math"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/platform/clipboard"
+)
+
+// AppConfig configures a multi-surface [App] created by [NewApp].
+type AppConfig struct {
+	// Accessory hides the application from the macOS Dock (appropriate for
+	// tray-panel-only utilities).
+	Accessory bool
+	// Fonts optionally supplies a shared [FontRegistry] used across every
+	// window, panel, and floating popup created by the app. When nil, a single
+	// system registry is created lazily and shared by all surfaces.
+	Fonts *FontRegistry
+	// Platform injects a custom [platform.App] backend, useful for
+	// deterministic headless multi-surface testing.
+	Platform platform.App
+	// DriverFactory overrides how GPU drivers are created for windows and
+	// panels inside [App.Run]. When nil and Platform is set, windows default
+	// to a no-op driver.
+	DriverFactory func(platform.Window) (Driver, error)
+}
+
+// WindowConfig configures a top-level window registered via [App.AddWindow].
+// The zero value produces a resizable 800×600 window titled "Kite".
+type WindowConfig struct {
+	Title      string
+	Width      float32
+	Height     float32
+	MinWidth   float32
+	MinHeight  float32
+	FixedSize  bool
+	Frameless  bool
+	Hidden     bool
+	ClearColor style.Color
+	MenuBar    menu.Menu
+	MenuStyle  MenuStyle
+	CanvasID   string
+}
+
+func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
+	opts := platform.DefaultWindowOptions()
+	if cfg.Title != "" {
+		opts.Title = cfg.Title
+	}
+	if cfg.Width > 0 {
+		opts.Width = cfg.Width
+	}
+	if cfg.Height > 0 {
+		opts.Height = cfg.Height
+	}
+	if cfg.MinWidth > 0 {
+		opts.MinWidth = cfg.MinWidth
+	}
+	if cfg.MinHeight > 0 {
+		opts.MinHeight = cfg.MinHeight
+	}
+	opts.Resizable = !cfg.FixedSize
+	opts.Frameless = cfg.Frameless
+	opts.Hidden = cfg.Hidden
+	opts.CanvasID = cfg.CanvasID
+	if !cfg.MenuBar.IsEmpty() {
+		cloned := cfg.MenuBar.Clone()
+		opts.MenuBar = &cloned
+	}
+	clearColor := style.Hex("#edf3f5")
+	if cfg.ClearColor != (style.Color{}) {
+		clearColor = cfg.ClearColor
+	}
+	return windowConfig{
+		WindowOptions: opts,
+		clearColor:    clearColor,
+		menuStyle:     cfg.MenuStyle,
+	}
+}
+
+// App coordinates multiple native windows, floating tray panels, and system
+// tray items on one shared OS event loop.
+type App struct {
+	cfg     AppConfig
+	mu      sync.Mutex
+	fonts   *FontRegistry
+	windows []*WindowHandle
+	panels  []*PanelHandle
+	trays   []*TrayHandle
+
+	running  atomic.Bool
+	quitOnce sync.Once
+	quitReq  chan struct{}
+	pAppMu   sync.Mutex
+	pApp     platform.App
+	popup    *popupMenuHost
+	runErr   error
+}
+
+// sharedFonts returns the single FontRegistry shared by all windows, panels,
+// and floating popups belonging to this App.
+func (a *App) sharedFonts() *FontRegistry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.fonts == nil {
+		if a.cfg.Fonts != nil {
+			a.fonts = a.cfg.Fonts
+		} else {
+			a.fonts = NewSystemFontRegistry()
+		}
+	}
+	return a.fonts
+}
+
+// NewApp constructs a multi-surface application host.
+func NewApp(cfg ...AppConfig) *App {
+	var c AppConfig
+	if len(cfg) > 0 {
+		c = cfg[0]
+	}
+	return &App{
+		cfg:     c,
+		quitReq: make(chan struct{}),
+	}
+}
+
+// AddWindow registers a top-level window on the application and creates its
+// [Engine] immediately so UI trees can be mounted before [App.Run].
+func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
+	var c WindowConfig
+	if len(cfg) > 0 {
+		c = cfg[0]
+	}
+	resolved := resolveAppWindowConfig(c)
+	engOpts := Options{
+		Width:       resolved.Width,
+		Height:      resolved.Height,
+		ScaleFactor: 1,
+		ClearColor:  resolved.clearColor,
+		Fonts:       a.sharedFonts(),
+		Clipboard:   clipboard.New(),
+		Hidden:      resolved.Hidden,
+	}
+	if resolved.MenuBar != nil {
+		engOpts.MenuBar = resolved.MenuBar.Clone()
+	}
+	eng := engine.New(nil, engOpts)
+	AttachContextMenuFallback(eng)
+
+	h := &WindowHandle{
+		app: a,
+		cfg: resolved,
+		eng: eng,
+	}
+	a.mu.Lock()
+	a.windows = append(a.windows, h)
+	a.mu.Unlock()
+	return h
+}
+
+// AddPanel registers a persistent floating tray panel on the application and
+// creates its [Engine] immediately. Panels default to frameless, always-on-top,
+// skip-taskbar, and hidden until shown.
+func (a *App) AddPanel(cfg ...PanelConfig) *PanelHandle {
+	var c PanelConfig
+	if len(cfg) > 0 {
+		c = cfg[0]
+	}
+	resolved := resolvePanelConfig(c)
+	engOpts := Options{
+		Width:       resolved.width,
+		Height:      resolved.height,
+		ScaleFactor: 1,
+		ClearColor:  resolved.clearColor,
+		Fonts:       a.sharedFonts(),
+		Clipboard:   clipboard.New(),
+		Hidden:      !resolved.startVisible,
+	}
+	eng := engine.New(nil, engOpts)
+	return a.attachPanelEngine(eng, resolved)
+}
+
+func (a *App) attachPanelEngine(eng *Engine, cfg resolvedPanelConfig) *PanelHandle {
+	if cfg.autoHeight {
+		engine.SetAutoHeight(eng, true)
+	}
+	AttachContextMenuFallback(eng)
+
+	p := &PanelHandle{
+		app: a,
+		cfg: cfg,
+		eng: eng,
+	}
+	p.pinned.Store(cfg.pinned)
+	p.wireEscapeHide()
+
+	a.mu.Lock()
+	a.panels = append(a.panels, p)
+	a.mu.Unlock()
+	return p
+}
+
+// AddTray registers a system tray item on the application.
+func (a *App) AddTray(cfg ...TrayConfig) *TrayHandle {
+	var c TrayConfig
+	if len(cfg) > 0 {
+		c = cfg[0]
+	}
+	th := &TrayHandle{
+		app:        a,
+		tray:       c.Backend,
+		hasMenu:    !c.Menu.IsEmpty(),
+		onClick:    c.OnClick,
+		icon:       c.Icon,
+		hasIcon:    !c.Icon.IsZero(),
+		title:      c.Title,
+		hasTitle:   c.Title != "",
+		tooltip:    c.Tooltip,
+		hasTooltip: c.Tooltip != "",
+		menu:       c.Menu.Clone(),
+	}
+	a.mu.Lock()
+	a.trays = append(a.trays, th)
+	a.mu.Unlock()
+	return th
+}
+
+// Quit requests that the application event loop exit cleanly.
+func (a *App) Quit() {
+	a.quitOnce.Do(func() { close(a.quitReq) })
+	a.pAppMu.Lock()
+	pApp := a.pApp
+	a.pAppMu.Unlock()
+	if pApp != nil {
+		pApp.Quit()
+	}
+}
+
+func (a *App) setErr(err error) {
+	if err == nil {
+		return
+	}
+	a.mu.Lock()
+	a.runErr = errors.Join(a.runErr, err)
+	a.mu.Unlock()
+}
+
+func (a *App) createDriver(win platform.Window) (Driver, error) {
+	if a.cfg.DriverFactory != nil {
+		return a.cfg.DriverFactory(win)
+	}
+	if a.cfg.Platform != nil {
+		return nopDriver{}, nil
+	}
+	return newWindowDriver(win)
+}
+
+// Run opens the platform application loop, materializes all registered windows,
+// panels, and trays, binds GPU drivers, and runs until ctx is cancelled or
+// [App.Quit] is called.
+func (a *App) Run(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	if !a.running.CompareAndSwap(false, true) {
+		return errors.New("gfx: app is already running or has run")
+	}
+
+	if a.cfg.Platform == nil {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+	}
+
+	var pApp platform.App
+	var err error
+	if a.cfg.Platform != nil {
+		pApp = a.cfg.Platform
+	} else {
+		pApp, err = platform.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
+		if err != nil {
+			return err
+		}
+	}
+
+	a.pAppMu.Lock()
+	a.pApp = pApp
+	a.popup = newPopupMenuHost(a, pApp)
+	a.pAppMu.Unlock()
+	defer func() {
+		a.pAppMu.Lock()
+		a.pApp = nil
+		a.popup = nil
+		a.pAppMu.Unlock()
+	}()
+
+	a.mu.Lock()
+	trays := append([]*TrayHandle(nil), a.trays...)
+	windows := append([]*WindowHandle(nil), a.windows...)
+	panels := append([]*PanelHandle(nil), a.panels...)
+	a.mu.Unlock()
+
+	var openedTrays []tray.Tray
+	var openedWins []platform.Window
+	var openedDrivers []Driver
+
+	cleanupAll := func() {
+		a.pAppMu.Lock()
+		popup := a.popup
+		a.pAppMu.Unlock()
+		if popup != nil {
+			popup.cleanup()
+		}
+		for _, h := range windows {
+			h.eng.SetWaker(nil)
+			clearWindowMenuTargets(h.eng)
+			h.eng.Close()
+		}
+		for _, p := range panels {
+			p.eng.SetWaker(nil)
+			clearWindowMenuTargets(p.eng)
+			p.eng.Close()
+		}
+		for _, d := range openedDrivers {
+			if cerr := d.Close(); cerr != nil {
+				a.setErr(cerr)
+			}
+		}
+		for _, w := range openedWins {
+			w.Close()
+		}
+		for _, t := range openedTrays {
+			_ = t.Close()
+		}
+	}
+	defer cleanupAll()
+
+	for _, th := range trays {
+		if err := th.open(pApp); err != nil {
+			return err
+		}
+		openedTrays = append(openedTrays, th.Tray())
+	}
+
+	for _, wh := range windows {
+		win, drv, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.menuStyle, wh.eng, func() bool {
+			if wh.closeHides.Load() {
+				wh.Hide()
+				return false
+			}
+			return true
+		})
+		if err != nil {
+			return err
+		}
+		wh.mu.Lock()
+		wh.win = win
+		wh.mu.Unlock()
+		openedWins = append(openedWins, win)
+		openedDrivers = append(openedDrivers, drv)
+	}
+
+	for _, ph := range panels {
+		winOpts := platform.WindowOptions{
+			Title:       ph.cfg.title,
+			Width:       ph.cfg.width,
+			Height:      ph.cfg.height,
+			Resizable:   false,
+			Frameless:   true,
+			Role:        platform.WindowRolePanel,
+			Hidden:      !ph.cfg.startVisible,
+			AlwaysOnTop: true,
+			SkipTaskbar: true,
+			HideOnBlur:  ph.cfg.hideOnBlur,
+		}
+		win, drv, err := a.openSurfaceWindow(pApp, winOpts, MenuStyleAuto, ph.eng, nil)
+		if err != nil {
+			return err
+		}
+		ph.mu.Lock()
+		ph.win = win
+		ph.mu.Unlock()
+		ph.eng.Document().AddEventListener(event.EventVisibilityChange, func(ev event.Event) {
+			ve, ok := ev.(*event.VisibilityEvent)
+			if !ok {
+				return
+			}
+			if !ve.Visible {
+				ph.mu.Lock()
+				explicit := ph.explicitHide
+				ph.explicitHide = false
+				if !explicit {
+					ph.lastBlurHide = time.Now()
+				}
+				w := ph.win
+				ph.mu.Unlock()
+				if pt, ok := w.(contract.PanelTarget); ok && pt != nil && pt.Visible() {
+					pt.Hide()
+				}
+			}
+		})
+		if pt, ok := win.(contract.PanelTarget); ok {
+			pt.SetPinned(ph.pinned.Load())
+		}
+		if ph.cfg.autoHeight {
+			ph.eng.OnBeforePresent(ph.syncAutoHeight)
+			if ph.cfg.startVisible {
+				ph.syncAutoHeight()
+			}
+		}
+		if len(trays) == 1 && ph.eng.Tray() == nil {
+			ph.eng.SetTray(trays[0].Tray())
+		}
+		openedWins = append(openedWins, win)
+		openedDrivers = append(openedDrivers, drv)
+	}
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-a.quitReq:
+		case <-done:
+			return
+		}
+		pApp.Quit()
+	}()
+
+	runErr := pApp.Run()
+	a.mu.Lock()
+	combined := errors.Join(runErr, a.runErr)
+	a.mu.Unlock()
+	return combined
+}
+
+func (a *App) openSurfaceWindow(
+	pApp platform.App,
+	winOpts platform.WindowOptions,
+	menuStyle MenuStyle,
+	eng *Engine,
+	onCloseReq func() bool,
+) (platform.Window, Driver, error) {
+	if !shouldPassInitialNativeMenuBar(menuStyle) {
+		winOpts.MenuBar = nil
+	} else if winOpts.MenuBar != nil {
+		wrapped := wrapMenuCallbacks(eng, *winOpts.MenuBar)
+		winOpts.MenuBar = &wrapped
+	}
+
+	var win platform.Window
+	var imeTarget contract.IMETarget
+	var hasIME bool
+	var frameSync contract.FrameSyncTarget
+	var lastIMERect geom.Rect
+	var lastIMEActive bool
+
+	handler := platform.Handler{
+		OnInput:            eng.HandleInput,
+		OnResize:           eng.Resize,
+		OnVisibilityChange: eng.SetVisible,
+		OnCloseRequested:   onCloseReq,
+		OnFocusChange: func(focused bool) {
+			if focused {
+				a.pAppMu.Lock()
+				popup := a.popup
+				a.pAppMu.Unlock()
+				if popup != nil {
+					popup.closeIfParent(eng)
+				}
+				eng.CloseContextMenu()
+			}
+		},
+		OnFrame: func() {
+			if eng.IsClosed() {
+				if frameSync != nil {
+					frameSync.EndFrame(false)
+				}
+				if win != nil {
+					win.Close()
+				}
+				return
+			}
+			before := engine.PresentCount(eng)
+			eng.StepFrame()
+			if frameSync != nil {
+				frameSync.EndFrame(engine.PresentCount(eng) != before)
+			}
+			if err := eng.Err(); err != nil {
+				a.setErr(err)
+				a.Quit()
+				return
+			}
+			if win != nil {
+				win.SetCursor(eng.HoveredCursor())
+				if hasIME {
+					rect, active := eng.IMECaretRect()
+					if active != lastIMEActive || (active && rect != lastIMERect) {
+						lastIMERect, lastIMEActive = rect, active
+						imeTarget.SetIMECaretRect(rect, active)
+					}
+				}
+			}
+		},
+	}
+
+	var err error
+	win, err = pApp.OpenWindow(winOpts, handler)
+	if err != nil {
+		return nil, nil, err
+	}
+	imeTarget, hasIME = win.(contract.IMETarget)
+	frameSync, _ = win.(contract.FrameSyncTarget)
+
+	drv, err := a.createDriver(win)
+	if err != nil {
+		win.Close()
+		return nil, nil, err
+	}
+	eng.Bind(borrowedDriver{drv})
+
+	w, ht, scale := win.Size()
+	eng.SetColorScheme(win.ColorScheme())
+	eng.Resize(w, ht, scale)
+	eng.SetWaker(win.Wake)
+	a.wireSurfaceMenuTargets(win, eng, menuStyle)
+	return win, drv, nil
+}
+
+func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle) {
+	wireWindowMenuTargets(win, eng, menuStyle)
+	a.pAppMu.Lock()
+	popup := a.popup
+	a.pAppMu.Unlock()
+	if popup == nil {
+		unregisterFloatingDropdown(eng.Document())
+		return
+	}
+
+	effective := resolveMenuStyle(win, menuStyle)
+	_, hasScreenCoords := win.(contract.ScreenCoordsTarget)
+	_, hasChildPopup := win.(contract.ChildPopupTarget)
+	_, hasNativeCtx := win.(contract.ContextMenuTarget)
+
+	useFloating := false
+	if effective == MenuStyleCustom {
+		useFloating = hasScreenCoords || hasChildPopup
+	} else if !hasNativeCtx && (hasScreenCoords || hasChildPopup) {
+		useFloating = true
+	}
+	if !useFloating {
+		if !hasNativeCtx {
+			engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+				h.OnContextMenu = nil
+			})
+		}
+		unregisterFloatingDropdown(eng.Document())
+		return
+	}
+	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+		h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
+			return popup.show(win, eng, m, x, y, nil)
+		}
+	})
+	registerFloatingDropdown(
+		eng.Document(),
+		func(m menu.Menu, x, y float32, onDismiss func()) bool {
+			return popup.show(win, eng, m, x, y, onDismiss)
+		},
+		popup.closeAll,
+	)
+}
+
+// WindowHandle controls a window registered with [App.AddWindow].
+type WindowHandle struct {
+	app        *App
+	cfg        windowConfig
+	eng        *Engine
+	closeHides atomic.Bool
+
+	mu  sync.Mutex
+	win platform.Window
+}
+
+// Engine returns the window's [Engine].
+func (w *WindowHandle) Engine() *Engine {
+	return w.eng
+}
+
+// Show displays the window.
+func (w *WindowHandle) Show() {
+	w.eng.SetVisible(true)
+	w.mu.Lock()
+	win := w.win
+	w.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.Show()
+	}
+}
+
+// Hide hides the window without destroying it.
+func (w *WindowHandle) Hide() {
+	w.mu.Lock()
+	win := w.win
+	w.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.Hide()
+	}
+	w.eng.SetVisible(false)
+}
+
+// Close closes the window and its engine.
+func (w *WindowHandle) Close() {
+	w.mu.Lock()
+	win := w.win
+	w.mu.Unlock()
+	if win != nil {
+		win.Close()
+	}
+	w.eng.Close()
+}
+
+// SetMenuBar replaces the window's menu bar.
+func (w *WindowHandle) SetMenuBar(m menu.Menu) {
+	w.eng.SetMenuBar(m)
+}
+
+// MenuStyle returns the window's configured [MenuStyle] preference.
+func (w *WindowHandle) MenuStyle() MenuStyle {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cfg.menuStyle
+}
+
+// EffectiveMenuStyle returns the resolved menu style currently active on the
+// window ([MenuStyleNative] or [MenuStyleCustom]). Before the window opens,
+// [MenuStyleAuto] resolves using OS defaults.
+func (w *WindowHandle) EffectiveMenuStyle() MenuStyle {
+	w.mu.Lock()
+	pref := w.cfg.menuStyle
+	win := w.win
+	w.mu.Unlock()
+	if win != nil {
+		return resolveMenuStyle(win, pref)
+	}
+	if pref != MenuStyleAuto {
+		return pref
+	}
+	if runtime.GOOS == "darwin" {
+		return MenuStyleNative
+	}
+	return MenuStyleCustom
+}
+
+// SetMenuStyle switches the window between OS-native menus and Kite's GPU
+// overlay menus at runtime.
+func (w *WindowHandle) SetMenuStyle(s MenuStyle) {
+	w.mu.Lock()
+	w.cfg.menuStyle = s
+	win := w.win
+	w.mu.Unlock()
+	if win == nil {
+		return
+	}
+	w.eng.CloseContextMenu()
+	if w.app != nil {
+		w.app.pAppMu.Lock()
+		popup := w.app.popup
+		w.app.pAppMu.Unlock()
+		if popup != nil {
+			popup.closeAll()
+		}
+	}
+	if resolveMenuStyle(win, s) == MenuStyleCustom {
+		engine.ConfigureMenuHost(w.eng, func(h *engine.MenuHost) {
+			h.OnMenuBar = nil
+			h.OnContextMenu = nil
+		})
+		if mb, ok := win.(contract.MenuBarTarget); ok {
+			mb.SetMenuBar(menu.Menu{})
+		}
+		if w.app != nil {
+			w.app.wireSurfaceMenuTargets(win, w.eng, s)
+		}
+		return
+	}
+	if w.app != nil {
+		w.app.wireSurfaceMenuTargets(win, w.eng, s)
+	} else {
+		wireWindowMenuTargets(win, w.eng, s)
+	}
+}
+
+// ShowContextMenu displays a context menu at logical window coordinates (x, y).
+func (w *WindowHandle) ShowContextMenu(m menu.Menu, x, y float32) {
+	w.eng.ShowContextMenu(m, x, y)
+}
+
+// SetCloseHides configures whether clicking the window's close button hides
+// the window instead of closing it.
+func (w *WindowHandle) SetCloseHides(v bool) {
+	w.closeHides.Store(v)
+}
+
+// PanelHandle controls a persistent floating panel registered with
+// [App.AddPanel].
+type PanelHandle struct {
+	app               *App
+	cfg               resolvedPanelConfig
+	eng               *Engine
+	pinned            atomic.Bool
+	syncingAutoHeight atomic.Bool
+
+	mu             sync.Mutex
+	win            platform.Window
+	lastAutoHeight float32
+	lastAnchor     geom.Rect
+	hasLastAnchor  bool
+	explicitHide   bool
+	lastBlurHide   time.Time
+}
+
+// Engine returns the panel's [Engine].
+func (p *PanelHandle) Engine() *Engine {
+	return p.eng
+}
+
+func (p *PanelHandle) wireEscapeHide() {
+	p.eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
+		ke, ok := ev.(*event.KeyEvent)
+		if !ok || ke.DefaultPrevented() || !ke.MatchString("escape") {
+			return
+		}
+		if !p.pinned.Load() {
+			p.Hide()
+			ke.PreventDefault()
+		}
+	})
+}
+
+func (p *PanelHandle) syncAutoHeight() {
+	if !p.cfg.autoHeight {
+		return
+	}
+	if !p.syncingAutoHeight.CompareAndSwap(false, true) {
+		return
+	}
+	defer p.syncingAutoHeight.Store(false)
+
+	measured := engine.MeasureContentHeight(p.eng, p.cfg.width)
+	clamped := max(p.cfg.minHeight, measured)
+	if p.cfg.maxHeight > 0 {
+		clamped = min(clamped, p.cfg.maxHeight)
+	}
+	rounded := float32(math.Round(float64(clamped)))
+	if rounded <= 0 {
+		return
+	}
+	p.mu.Lock()
+	changed := rounded != p.lastAutoHeight
+	if changed {
+		p.lastAutoHeight = rounded
+	}
+	win := p.win
+	p.mu.Unlock()
+	if changed {
+		if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+			pt.SetSize(p.cfg.width, rounded)
+		}
+		p.eng.Resize(p.cfg.width, rounded, p.eng.ScaleFactor())
+	}
+}
+
+// Visible reports whether the panel is currently visible.
+func (p *PanelHandle) Visible() bool {
+	p.mu.Lock()
+	win := p.win
+	p.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		return pt.Visible()
+	}
+	return p.eng.Visible()
+}
+
+type trayAnchorProvider interface {
+	AnchorRect() (geom.Rect, bool)
+}
+
+// Show shows the panel, querying the bound tray icon's live screen anchor when
+// supported, falling back to the last known tray anchor or the platform's
+// default tray-panel corner.
+func (p *PanelHandle) Show() {
+	p.eng.SetVisible(true)
+	p.syncAutoHeight()
+	var liveAnchor geom.Rect
+	var hasLive bool
+	if tr := p.eng.Tray(); tr != nil {
+		if ap, ok := tr.(trayAnchorProvider); ok {
+			liveAnchor, hasLive = ap.AnchorRect()
+		}
+	}
+	p.mu.Lock()
+	if hasLive {
+		p.lastAnchor = liveAnchor
+		p.hasLastAnchor = true
+	}
+	win := p.win
+	anchor := p.lastAnchor
+	hasAnchor := p.hasLastAnchor
+	p.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.ShowAnchored(anchor, hasAnchor)
+	}
+}
+
+// Hide hides the panel and pauses rendering.
+func (p *PanelHandle) Hide() {
+	p.mu.Lock()
+	p.explicitHide = true
+	win := p.win
+	p.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.Hide()
+	}
+	p.eng.SetVisible(false)
+}
+
+func (p *PanelHandle) recentlyHiddenByBlur() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.lastBlurHide.IsZero() {
+		return false
+	}
+	return time.Since(p.lastBlurHide) < 250*time.Millisecond
+}
+
+// Toggle toggles panel visibility.
+func (p *PanelHandle) Toggle() {
+	if p.Visible() {
+		p.Hide()
+	} else {
+		p.Show()
+	}
+}
+
+// ShowAnchored shows the panel positioned relative to anchor when hasAnchor is true.
+func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	p.eng.SetVisible(true)
+	p.syncAutoHeight()
+	p.mu.Lock()
+	if hasAnchor {
+		p.lastAnchor = anchor
+		p.hasLastAnchor = true
+	}
+	win := p.win
+	p.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.ShowAnchored(anchor, hasAnchor)
+	}
+}
+
+// SetPinned controls whether the panel stays open across blur and Escape.
+func (p *PanelHandle) SetPinned(v bool) {
+	p.pinned.Store(v)
+	p.mu.Lock()
+	win := p.win
+	p.mu.Unlock()
+	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		pt.SetPinned(v)
+	}
+}
+
+// TrayHandle manages a system tray item registered with [App.AddTray].
+type TrayHandle struct {
+	app        *App
+	mu         sync.Mutex
+	tray       tray.Tray
+	boundPanel *PanelHandle
+	onClick    func(tray.ClickEvent)
+	icon       tray.Icon
+	hasIcon    bool
+	title      string
+	hasTitle   bool
+	tooltip    string
+	hasTooltip bool
+	menu       menu.Menu
+	hasMenu    bool
+}
+
+func (th *TrayHandle) open(pApp platform.App) error {
+	th.mu.Lock()
+	t := th.tray
+	th.mu.Unlock()
+
+	if t == nil {
+		var err error
+		t, err = pApp.OpenTray()
+		if err != nil {
+			return err
+		}
+		th.mu.Lock()
+		th.tray = t
+		th.mu.Unlock()
+	}
+
+	th.mu.Lock()
+	hasIcon, icon := th.hasIcon, th.icon
+	hasTitle, title := th.hasTitle, th.title
+	hasTooltip, tooltip := th.hasTooltip, th.tooltip
+	hasMenu, m := th.hasMenu, th.menu.Clone()
+	panel := th.boundPanel
+	th.mu.Unlock()
+
+	if hasIcon {
+		t.SetIcon(icon)
+	}
+	if hasTitle {
+		t.SetTitle(title)
+	}
+	if hasTooltip {
+		t.SetTooltip(tooltip)
+	}
+	if hasMenu {
+		t.SetMenu(th.wrapTrayMenu(m))
+	}
+	t.OnClick(th.dispatchClick)
+
+	if panel != nil && panel.eng.Tray() == nil {
+		panel.eng.SetTray(t)
+	}
+	return nil
+}
+
+func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
+	th.mu.Lock()
+	panel := th.boundPanel
+	th.mu.Unlock()
+	if panel != nil {
+		return wrapMenuCallbacks(panel.eng, m)
+	}
+	return m.Clone()
+}
+
+func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
+	th.mu.Lock()
+	panel := th.boundPanel
+	onClick := th.onClick
+	hasMenu := th.hasMenu
+	th.mu.Unlock()
+
+	if panel != nil {
+		switch ev.Button {
+		case tray.ButtonLeft:
+			if panel.Visible() {
+				panel.Hide()
+			} else if !panel.recentlyHiddenByBlur() {
+				panel.ShowAnchored(ev.Anchor, ev.HasAnchor)
+			}
+			return
+		case tray.ButtonRight:
+			if hasMenu {
+				if panel.Visible() && !panel.pinned.Load() {
+					panel.Hide()
+				}
+				return
+			}
+		}
+	}
+	if onClick != nil {
+		onClick(ev)
+	}
+}
+
+// Tray returns the underlying [tray.Tray], or nil before [App.Run] opens it.
+func (th *TrayHandle) Tray() tray.Tray {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+	return th.tray
+}
+
+// SetIcon updates the tray icon.
+func (th *TrayHandle) SetIcon(ic tray.Icon) {
+	th.mu.Lock()
+	th.icon = ic
+	th.hasIcon = true
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.SetIcon(ic)
+	}
+}
+
+// SetTitle updates the tray title.
+func (th *TrayHandle) SetTitle(title string) {
+	th.mu.Lock()
+	th.title = title
+	th.hasTitle = true
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.SetTitle(title)
+	}
+}
+
+// SetTooltip updates the tray tooltip.
+func (th *TrayHandle) SetTooltip(tip string) {
+	th.mu.Lock()
+	th.tooltip = tip
+	th.hasTooltip = true
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.SetTooltip(tip)
+	}
+}
+
+// SetMenu updates the tray's context menu.
+func (th *TrayHandle) SetMenu(m menu.Menu) {
+	cloned := m.Clone()
+	th.mu.Lock()
+	th.menu = cloned
+	th.hasMenu = !cloned.IsEmpty()
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.SetMenu(th.wrapTrayMenu(cloned))
+	}
+}
+
+// OnClick sets the click callback for the tray item.
+func (th *TrayHandle) OnClick(fn func(tray.ClickEvent)) {
+	th.mu.Lock()
+	th.onClick = fn
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.OnClick(th.dispatchClick)
+	}
+}
+
+// BindPanel binds p so left-clicking the tray toggles p anchored to the click
+// anchor, and right-clicking shows the tray's menu if set or forwards to the
+// user click handler.
+func (th *TrayHandle) BindPanel(p *PanelHandle) {
+	th.mu.Lock()
+	th.boundPanel = p
+	t := th.tray
+	th.mu.Unlock()
+	if t != nil {
+		t.OnClick(th.dispatchClick)
+		if p != nil && p.eng.Tray() == nil {
+			p.eng.SetTray(t)
+		}
+	}
+}

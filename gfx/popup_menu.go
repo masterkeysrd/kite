@@ -1,0 +1,963 @@
+package gfx
+
+import (
+	"errors"
+	"math"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+type floatingDropdownEntry struct {
+	open  func(m menu.Menu, x, y float32, onDismiss func()) bool
+	close func()
+}
+
+var floatingDropdowns sync.Map // map[dom.Document]floatingDropdownEntry
+
+func registerFloatingDropdown(doc dom.Document, open func(m menu.Menu, x, y float32, onDismiss func()) bool, closeFn func()) {
+	if doc == nil {
+		return
+	}
+	floatingDropdowns.Store(doc, floatingDropdownEntry{open: open, close: closeFn})
+}
+
+func unregisterFloatingDropdown(doc dom.Document) {
+	if doc == nil {
+		return
+	}
+	floatingDropdowns.Delete(doc)
+}
+
+func lookupFloatingDropdown(doc dom.Document) (floatingDropdownEntry, bool) {
+	if doc == nil {
+		return floatingDropdownEntry{}, false
+	}
+	v, ok := floatingDropdowns.Load(doc)
+	if !ok {
+		return floatingDropdownEntry{}, false
+	}
+	entry, ok := v.(floatingDropdownEntry)
+	return entry, ok
+}
+
+type popupLevel struct {
+	depth        int
+	win          platform.Window
+	drv          Driver
+	eng          *Engine
+	root         *kitex.Root
+	rootParent   platform.Window
+	isChildPopup bool
+	focused      atomic.Bool
+	open         atomic.Bool
+}
+
+// popupMenuHost manages a lazy stack of reusable floating OS popup windows
+// (WindowRolePanel or Wayland xdg_popup) for rendering context menus, MenuBar
+// dropdowns, and cascading submenus outside parent window bounds.
+type popupMenuHost struct {
+	app  *App
+	pApp platform.App
+
+	mu              sync.Mutex
+	levels          []*popupLevel
+	childLevels     map[platform.Window][]*popupLevel
+	activeChildRoot platform.Window
+	parentEng       *Engine
+	onDismiss       func()
+	blurSeq         uint64
+	openSeq         uint64
+	closed          bool
+}
+
+func newPopupMenuHost(app *App, pApp platform.App) *popupMenuHost {
+	return &popupMenuHost{
+		app:         app,
+		pApp:        pApp,
+		childLevels: make(map[platform.Window][]*popupLevel),
+	}
+}
+
+func (h *popupMenuHost) show(parentWin platform.Window, parentEng *Engine, m menu.Menu, clientX, clientY float32, onDismiss func()) bool {
+	if h == nil || m.IsEmpty() || parentWin == nil || parentEng == nil {
+		return false
+	}
+	if sc, ok := parentWin.(contract.ScreenCoordsTarget); ok {
+		screenPt, ok := sc.ClientToScreen(clientX, clientY)
+		if !ok {
+			return false
+		}
+		return h.openLevel(0, parentEng, m, screenPt, onDismiss)
+	}
+	if _, ok := parentWin.(contract.ChildPopupTarget); ok {
+		anchor := geom.Rect{
+			Origin: geom.Point{X: clientX, Y: clientY},
+			Size:   geom.Size{Width: 1, Height: 1},
+		}
+		return h.openChildLevel(0, parentWin, parentWin, parentEng, m, anchor, onDismiss)
+	}
+	return false
+}
+
+func (h *popupMenuHost) openLevel(depth int, parentEng *Engine, m menu.Menu, screenPt geom.Point, onDismiss func()) bool {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return false
+	}
+	h.blurSeq++
+	h.openSeq++
+	openSeq := h.openSeq
+	if depth == 0 {
+		prevDismiss := h.onDismiss
+		h.parentEng = parentEng
+		h.onDismiss = onDismiss
+		h.mu.Unlock()
+		if prevDismiss != nil {
+			prevDismiss()
+		}
+		h.closeFrom(1)
+	} else {
+		h.mu.Unlock()
+		h.closeFrom(depth + 1)
+	}
+
+	lvl, err := h.ensureLevel(depth, parentEng)
+	if err != nil {
+		return false
+	}
+
+	scheme := parentEng.ColorScheme()
+	pal := menuOverlayTheme(scheme)
+	lvl.eng.SetColorScheme(scheme)
+	lvl.eng.SetClearColor(pal.popupBg)
+
+	lvl.root.Render(floatingMenuView.Props(floatingMenuViewProps{
+		Host:      h,
+		Level:     lvl,
+		ParentEng: parentEng,
+		Menu:      m.Clone(),
+		Palette:   pal,
+		OpenSeq:   openSeq,
+	}))
+
+	sz := engine.MeasureContentSize(lvl.eng, 480)
+	w := float32(math.Ceil(float64(max(float32(220), sz.Width))))
+	ht := float32(math.Ceil(float64(max(float32(32), sz.Height))))
+
+	lvl.root.Render(floatingMenuView.Props(floatingMenuViewProps{
+		Host:        h,
+		Level:       lvl,
+		ParentEng:   parentEng,
+		Menu:        m.Clone(),
+		Palette:     pal,
+		OpenSeq:     openSeq,
+		FixedWidth:  w,
+		FixedHeight: ht,
+	}))
+
+	if pt, ok := lvl.win.(contract.PanelTarget); ok {
+		pt.SetSize(w, ht)
+	}
+	_, _, scale := lvl.win.Size()
+	if scale <= 0 {
+		scale = 1
+	}
+	lvl.eng.Resize(w, ht, scale)
+	lvl.eng.SetVisible(true)
+	lvl.eng.Flush()
+
+	lvl.open.Store(true)
+	lvl.focused.Store(true)
+	if sc, ok := lvl.win.(contract.ScreenCoordsTarget); ok {
+		sc.ShowAtScreen(screenPt)
+	} else if pt, ok := lvl.win.(contract.PanelTarget); ok {
+		pt.ShowAnchored(geom.Rect{Origin: screenPt}, true)
+	}
+	return true
+}
+
+func (h *popupMenuHost) openChildLevel(depth int, rootParent, anchorParent platform.Window, parentEng *Engine, m menu.Menu, anchor geom.Rect, onDismiss func()) bool {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return false
+	}
+	h.blurSeq++
+	h.openSeq++
+	openSeq := h.openSeq
+	var prevRoot platform.Window
+	var prevDismiss func()
+	if depth == 0 {
+		if h.activeChildRoot != nil && h.activeChildRoot != rootParent {
+			prevRoot = h.activeChildRoot
+		}
+		prevDismiss = h.onDismiss
+		h.activeChildRoot = rootParent
+		h.parentEng = parentEng
+		h.onDismiss = onDismiss
+		h.mu.Unlock()
+		if prevRoot != nil {
+			h.closeChildFrom(prevRoot, 0)
+		}
+		if prevDismiss != nil {
+			prevDismiss()
+		}
+		h.closeChildFrom(rootParent, 1)
+	} else {
+		h.mu.Unlock()
+		h.closeChildFrom(rootParent, depth+1)
+	}
+
+	lvl, err := h.ensureChildLevel(depth, rootParent, parentEng)
+	if err != nil {
+		return false
+	}
+	cpw, ok := lvl.win.(contract.ChildPopupWindow)
+	if !ok {
+		return false
+	}
+
+	scheme := parentEng.ColorScheme()
+	pal := menuOverlayTheme(scheme)
+	lvl.eng.SetColorScheme(scheme)
+	lvl.eng.SetClearColor(pal.popupBg)
+
+	lvl.root.Render(floatingMenuView.Props(floatingMenuViewProps{
+		Host:      h,
+		Level:     lvl,
+		ParentEng: parentEng,
+		Menu:      m.Clone(),
+		Palette:   pal,
+		OpenSeq:   openSeq,
+	}))
+
+	sz := engine.MeasureContentSize(lvl.eng, 480)
+	w := float32(math.Ceil(float64(max(float32(220), sz.Width))))
+	ht := float32(math.Ceil(float64(max(float32(32), sz.Height))))
+
+	lvl.root.Render(floatingMenuView.Props(floatingMenuViewProps{
+		Host:        h,
+		Level:       lvl,
+		ParentEng:   parentEng,
+		Menu:        m.Clone(),
+		Palette:     pal,
+		OpenSeq:     openSeq,
+		FixedWidth:  w,
+		FixedHeight: ht,
+	}))
+
+	_, _, scale := lvl.win.Size()
+	if scale <= 0 {
+		scale = 1
+	}
+	lvl.eng.Resize(w, ht, scale)
+
+	// Map and configure the xdg_popup BEFORE presenting the first Vulkan buffer
+	// so Wayland's xdg_surface ack_configure precedes wl_surface.attach/commit.
+	if !cpw.ShowRelativeToParent(anchorParent, anchor, w, ht, depth == 0) {
+		return false
+	}
+
+	lvl.open.Store(true)
+	lvl.focused.Store(true)
+	lvl.eng.SetVisible(true)
+	lvl.eng.Flush()
+	return true
+}
+
+func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, parentEng *Engine) (*popupLevel, error) {
+	h.mu.Lock()
+	if existing := h.childLevels[rootParent]; depth < len(existing) {
+		lvl := existing[depth]
+		h.mu.Unlock()
+		return lvl, nil
+	}
+	h.mu.Unlock()
+
+	cpt, ok := rootParent.(contract.ChildPopupTarget)
+	if !ok {
+		return nil, errors.New("gfx: parent window does not support child popups")
+	}
+
+	opts := Options{
+		Width:       220,
+		Height:      120,
+		ScaleFactor: 1,
+		Fonts:       h.app.sharedFonts(),
+		ColorScheme: parentEng.ColorScheme(),
+		Hidden:      true,
+		AutoHeight:  true,
+	}
+	eng := engine.New(nil, opts)
+	winOpts := platform.WindowOptions{
+		Title:       "Kite Menu",
+		Width:       220,
+		Height:      120,
+		Resizable:   false,
+		Frameless:   true,
+		Role:        platform.WindowRolePanel,
+		Hidden:      true,
+		AlwaysOnTop: true,
+		SkipTaskbar: true,
+		HideOnBlur:  false,
+	}
+
+	lvl := &popupLevel{
+		depth:        depth,
+		eng:          eng,
+		rootParent:   rootParent,
+		isChildPopup: true,
+	}
+
+	var win platform.Window
+	handler := platform.Handler{
+		OnInput:  eng.HandleInput,
+		OnResize: eng.Resize,
+		OnFocusChange: func(focused bool) {
+			lvl.focused.Store(focused)
+		},
+		OnVisibilityChange: func(visible bool) {
+			eng.SetVisible(visible)
+			if !visible && lvl.open.CompareAndSwap(true, false) {
+				lvl.focused.Store(false)
+				h.onChildPopupDismissed(rootParent, depth)
+			}
+		},
+		OnFrame: func() {
+			if eng.IsClosed() {
+				if fs, ok := win.(contract.FrameSyncTarget); ok {
+					fs.EndFrame(false)
+				}
+				return
+			}
+			before := engine.PresentCount(eng)
+			eng.StepFrame()
+			if fs, ok := win.(contract.FrameSyncTarget); ok {
+				fs.EndFrame(engine.PresentCount(eng) != before)
+			}
+			if win != nil {
+				win.SetCursor(eng.HoveredCursor())
+			}
+		},
+	}
+
+	var err error
+	win, err = cpt.OpenChildPopup(winOpts, handler)
+	if err != nil {
+		eng.Close()
+		return nil, err
+	}
+	drv, err := h.app.createDriver(win)
+	if err != nil {
+		win.Close()
+		eng.Close()
+		return nil, err
+	}
+	eng.Bind(borrowedDriver{drv})
+	w, ht, scale := win.Size()
+	eng.SetColorScheme(win.ColorScheme())
+	eng.Resize(w, ht, scale)
+	eng.SetWaker(win.Wake)
+
+	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
+		ke, ok := ev.(*event.KeyEvent)
+		if !ok || ke.DefaultPrevented() || !ke.MatchString("escape") {
+			return
+		}
+		ke.PreventDefault()
+		if depth > 0 {
+			h.closeFrom(depth)
+		} else {
+			h.closeAll()
+		}
+	})
+
+	lvl.win = win
+	lvl.drv = drv
+	lvl.root = CreateRoot(eng)
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		eng.SetWaker(nil)
+		eng.Close()
+		_ = drv.Close()
+		win.Close()
+		return nil, errors.New("gfx: popup host closed")
+	}
+	stack := h.childLevels[rootParent]
+	for len(stack) <= depth {
+		stack = append(stack, nil)
+	}
+	stack[depth] = lvl
+	h.childLevels[rootParent] = stack
+	h.mu.Unlock()
+	return lvl, nil
+}
+
+func (h *popupMenuHost) onChildPopupDismissed(rootParent platform.Window, depth int) {
+	h.closeChildFrom(rootParent, depth+1)
+	if depth == 0 {
+		h.mu.Lock()
+		var dismiss func()
+		if h.activeChildRoot == rootParent {
+			dismiss = h.onDismiss
+			h.onDismiss = nil
+			h.parentEng = nil
+			h.activeChildRoot = nil
+		}
+		h.mu.Unlock()
+		if dismiss != nil {
+			dismiss()
+		}
+	}
+}
+
+func (h *popupMenuHost) closeChildFrom(rootParent platform.Window, minDepth int) {
+	if rootParent == nil {
+		return
+	}
+	h.mu.Lock()
+	levels := h.childLevels[rootParent]
+	var toHide []*popupLevel
+	for i := len(levels) - 1; i >= minDepth; i-- {
+		if levels[i] != nil && levels[i].open.Load() {
+			toHide = append(toHide, levels[i])
+		}
+	}
+	h.mu.Unlock()
+
+	for _, lvl := range toHide {
+		lvl.open.Store(false)
+		lvl.focused.Store(false)
+		if pt, ok := lvl.win.(contract.PanelTarget); ok {
+			pt.Hide()
+		}
+		lvl.eng.SetVisible(false)
+	}
+}
+
+func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, error) {
+	h.mu.Lock()
+	if depth < len(h.levels) {
+		lvl := h.levels[depth]
+		h.mu.Unlock()
+		return lvl, nil
+	}
+	h.mu.Unlock()
+
+	opts := Options{
+		Width:       220,
+		Height:      120,
+		ScaleFactor: 1,
+		Fonts:       h.app.sharedFonts(),
+		ColorScheme: parentEng.ColorScheme(),
+		Hidden:      true,
+		AutoHeight:  true,
+	}
+	eng := engine.New(nil, opts)
+	winOpts := platform.WindowOptions{
+		Title:       "Kite Menu",
+		Width:       220,
+		Height:      120,
+		Resizable:   false,
+		Frameless:   true,
+		Role:        platform.WindowRolePanel,
+		Hidden:      true,
+		AlwaysOnTop: true,
+		SkipTaskbar: true,
+		HideOnBlur:  false,
+	}
+
+	lvl := &popupLevel{
+		depth: depth,
+		eng:   eng,
+	}
+
+	var win platform.Window
+	handler := platform.Handler{
+		OnInput:  eng.HandleInput,
+		OnResize: eng.Resize,
+		OnFocusChange: func(focused bool) {
+			lvl.focused.Store(focused)
+			if !focused && lvl.open.Load() {
+				h.scheduleBlurCheck()
+			}
+		},
+		OnVisibilityChange: func(visible bool) {
+			eng.SetVisible(visible)
+			if !visible {
+				lvl.open.Store(false)
+			}
+		},
+		OnFrame: func() {
+			if eng.IsClosed() {
+				if fs, ok := win.(contract.FrameSyncTarget); ok {
+					fs.EndFrame(false)
+				}
+				return
+			}
+			before := engine.PresentCount(eng)
+			eng.StepFrame()
+			if fs, ok := win.(contract.FrameSyncTarget); ok {
+				fs.EndFrame(engine.PresentCount(eng) != before)
+			}
+			if win != nil {
+				win.SetCursor(eng.HoveredCursor())
+			}
+		},
+	}
+
+	var err error
+	win, err = h.pApp.OpenWindow(winOpts, handler)
+	if err != nil {
+		eng.Close()
+		return nil, err
+	}
+	drv, err := h.app.createDriver(win)
+	if err != nil {
+		win.Close()
+		eng.Close()
+		return nil, err
+	}
+	eng.Bind(borrowedDriver{drv})
+	w, ht, scale := win.Size()
+	eng.SetColorScheme(win.ColorScheme())
+	eng.Resize(w, ht, scale)
+	eng.SetWaker(win.Wake)
+
+	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
+		ke, ok := ev.(*event.KeyEvent)
+		if !ok || ke.DefaultPrevented() || !ke.MatchString("escape") {
+			return
+		}
+		ke.PreventDefault()
+		if depth > 0 {
+			h.closeFrom(depth)
+		} else {
+			h.closeAll()
+		}
+	})
+
+	lvl.win = win
+	lvl.drv = drv
+	lvl.root = CreateRoot(eng)
+
+	h.mu.Lock()
+	for len(h.levels) <= depth {
+		h.levels = append(h.levels, nil)
+	}
+	h.levels[depth] = lvl
+	h.mu.Unlock()
+	return lvl, nil
+}
+
+func (h *popupMenuHost) scheduleBlurCheck() {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	h.blurSeq++
+	seq := h.blurSeq
+	var targetEng *Engine
+	if len(h.levels) > 0 && h.levels[0] != nil {
+		targetEng = h.levels[0].eng
+	}
+	h.mu.Unlock()
+
+	if targetEng == nil {
+		return
+	}
+	time.AfterFunc(25*time.Millisecond, func() {
+		targetEng.PostMacro(func() {
+			h.mu.Lock()
+			if h.closed || h.blurSeq != seq {
+				h.mu.Unlock()
+				return
+			}
+			anyFocused := false
+			anyOpen := false
+			for _, lvl := range h.levels {
+				if lvl == nil || !lvl.open.Load() {
+					continue
+				}
+				anyOpen = true
+				if lvl.focused.Load() {
+					anyFocused = true
+					break
+				}
+			}
+			h.mu.Unlock()
+			if anyOpen && !anyFocused {
+				h.closeAll()
+			}
+		})
+	})
+}
+
+func (h *popupMenuHost) closeFrom(minDepth int) {
+	h.mu.Lock()
+	childRoot := h.activeChildRoot
+	var toHide []*popupLevel
+	for i := len(h.levels) - 1; i >= minDepth; i-- {
+		if h.levels[i] != nil && h.levels[i].open.Load() {
+			toHide = append(toHide, h.levels[i])
+		}
+	}
+	var parent *popupLevel
+	if minDepth > 0 && len(toHide) > 0 && minDepth-1 < len(h.levels) {
+		if p := h.levels[minDepth-1]; p != nil && p.open.Load() {
+			parent = p
+		}
+	}
+	h.mu.Unlock()
+
+	if childRoot != nil {
+		h.closeChildFrom(childRoot, minDepth)
+	}
+
+	for _, lvl := range toHide {
+		lvl.open.Store(false)
+		lvl.focused.Store(false)
+		if pt, ok := lvl.win.(contract.PanelTarget); ok {
+			pt.Hide()
+		}
+		lvl.eng.SetVisible(false)
+	}
+
+	if parent != nil {
+		// Return OS key focus to the parent menu level and cancel any blur
+		// check triggered while the child submenu was resigning key.
+		h.mu.Lock()
+		h.blurSeq++
+		h.mu.Unlock()
+		parent.focused.Store(true)
+		if pt, ok := parent.win.(contract.PanelTarget); ok {
+			pt.Show()
+		}
+	}
+}
+
+func (h *popupMenuHost) closeIfParent(eng *Engine) {
+	if h == nil || eng == nil {
+		return
+	}
+	h.mu.Lock()
+	matches := !h.closed && h.parentEng == eng
+	h.mu.Unlock()
+	if matches {
+		h.closeAll()
+	}
+}
+
+func (h *popupMenuHost) closeAll() {
+	h.mu.Lock()
+	h.blurSeq++
+	dismiss := h.onDismiss
+	childRoot := h.activeChildRoot
+	h.onDismiss = nil
+	h.parentEng = nil
+	h.activeChildRoot = nil
+	h.mu.Unlock()
+
+	if childRoot != nil {
+		h.closeChildFrom(childRoot, 0)
+	}
+	h.closeFrom(0)
+	if dismiss != nil {
+		dismiss()
+	}
+}
+
+func (h *popupMenuHost) cleanup() {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	h.closed = true
+	levels := h.levels
+	h.levels = nil
+	childMap := h.childLevels
+	h.childLevels = nil
+	h.activeChildRoot = nil
+	h.onDismiss = nil
+	h.parentEng = nil
+	h.mu.Unlock()
+
+	// Collect child popups in strict LIFO order (deepest first per parent).
+	var all []*popupLevel
+	for _, stack := range childMap {
+		for _, lvl := range slices.Backward(stack) {
+			if lvl != nil {
+				all = append(all, lvl)
+			}
+		}
+	}
+	for _, lvl := range slices.Backward(levels) {
+		if lvl != nil {
+			all = append(all, lvl)
+		}
+	}
+
+	for _, lvl := range all {
+		lvl.eng.SetWaker(nil)
+		lvl.eng.Close()
+	}
+	for _, lvl := range all {
+		if lvl.drv == nil {
+			continue
+		}
+		_ = lvl.drv.Close()
+	}
+	for _, lvl := range all {
+		if lvl.win == nil {
+			continue
+		}
+		lvl.win.Close()
+	}
+}
+
+type floatingMenuViewProps struct {
+	Host        *popupMenuHost
+	Level       *popupLevel
+	ParentEng   *Engine
+	Menu        menu.Menu
+	Palette     menuOverlayPalette
+	OpenSeq     uint64
+	FixedWidth  float32
+	FixedHeight float32
+}
+
+var floatingMenuView kitex.Component[floatingMenuViewProps]
+
+func init() {
+	floatingMenuView = kitex.FC("FloatingMenuView", renderFloatingMenuView)
+}
+
+func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
+	openSubIdx, setOpenSubIdx := kitex.UseState(-1)
+	rowRefs := kitex.UseRef[*map[int]*element.ButtonElement](nil)
+	if rowRefs.Current == nil {
+		m := make(map[int]*element.ButtonElement)
+		rowRefs.Current = &m
+	}
+
+	openSubmenu := func(idx int, it menu.Item) {
+		btn := (*rowRefs.Current)[idx]
+		if btn == nil {
+			return
+		}
+		r, ok := btn.GetBoundingClientRect()
+		if !ok {
+			return
+		}
+		if p.Level.isChildPopup {
+			setOpenSubIdx(idx)
+			p.Host.openChildLevel(p.Level.depth+1, p.Level.rootParent, p.Level.win, p.ParentEng, it.Submenu, r, nil)
+			return
+		}
+		sc, ok := p.Level.win.(contract.ScreenCoordsTarget)
+		if !ok {
+			return
+		}
+		pt, ok := sc.ClientToScreen(r.Origin.X+r.Size.Width-2, r.Origin.Y-4)
+		if !ok {
+			return
+		}
+		setOpenSubIdx(idx)
+		p.Host.openLevel(p.Level.depth+1, p.ParentEng, it.Submenu, pt, nil)
+	}
+
+	kitex.UseEffectCleanup(func() func() {
+		setOpenSubIdx(-1)
+		var subs []event.Subscription
+		for i, rawItem := range p.Menu.Items {
+			idx := i
+			it := rawItem
+			btn := (*rowRefs.Current)[idx]
+			if btn == nil {
+				continue
+			}
+			subs = append(subs, btn.AddEventListener(event.EventMouseEnter, func(event.Event) {
+				if it.Kind == menu.KindSubmenu && !it.Disabled {
+					openSubmenu(idx, it)
+				} else {
+					setOpenSubIdx(-1)
+					p.Host.closeFrom(p.Level.depth + 1)
+				}
+			}))
+		}
+		return func() {
+			for _, sub := range subs {
+				sub.Cancel()
+			}
+		}
+	}, p.OpenSeq)
+
+	pal := p.Palette
+	panelStyle := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		MinWidth(style.Px(220)).
+		Padding(4).
+		Background(pal.popupBg).
+		Color(pal.text)
+	if p.FixedWidth > 0 {
+		panelStyle = panelStyle.Width(style.Px(p.FixedWidth))
+	}
+	if p.FixedHeight > 0 {
+		panelStyle = panelStyle.Height(style.Px(p.FixedHeight))
+	}
+	if runtime.GOOS == "windows" {
+		panelStyle = panelStyle.Border(style.Border{
+			Widths: style.Edges{Top: 1, Right: 1, Bottom: 1, Left: 1},
+			Color:  pal.popupBorder.Color,
+		})
+	} else {
+		panelStyle = panelStyle.Border(style.BorderRounded(1, pal.popupBorder.Color, 8))
+	}
+
+	hasIcons := menuHasIcons(p.Menu)
+	hasChecks := menuHasChecks(p.Menu)
+	rightColW := menuRightColumnWidth(p.Menu)
+	children := make([]kitex.Node, 0, len(p.Menu.Items))
+
+	for i, rawItem := range p.Menu.Items {
+		idx := i
+		it := rawItem
+		if it.Kind == menu.KindSeparator {
+			children = append(children, View(ViewProps{
+				Role:  "separator",
+				Style: style.S().Height(style.Px(1)).Margin(4, 0).Background(pal.dividerBg),
+			}))
+			continue
+		}
+		hover := pal.hoverStyle
+		disabled := pal.disabled
+		rowStyle := style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexRow).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			Gap(24).
+			Width(style.Percent(100)).
+			Padding(7, 12).
+			FontSize(13).
+			Color(pal.text).
+			Border(style.BorderRounded(0, style.Transparent, 5)).
+			Hover(&hover).
+			Disabled(&disabled)
+		if openSubIdx() == idx {
+			rowStyle = rowStyle.Merge(pal.focusStyle)
+		}
+
+		var rowID string
+		if it.ID != "" {
+			rowID = "kite-popup-item-" + it.ID
+		}
+
+		leftChildren := make([]kitex.Node, 0, 3)
+		if hasChecks {
+			var checkContent kitex.Node = kitex.Empty()
+			if it.Checked {
+				checkContent = kitex.Text("✓")
+			}
+			leftChildren = append(leftChildren, View(ViewProps{Style: style.S().Width(style.Px(14))}, checkContent))
+		}
+		if hasIcons {
+			if it.Icon.Image != nil {
+				leftChildren = append(leftChildren, Image(ImageProps{
+					Source: it.Icon.Image,
+					Style:  style.S().Width(style.Px(14)).Height(style.Px(14)),
+				}))
+			} else {
+				leftChildren = append(leftChildren, View(ViewProps{
+					Style: style.S().Width(style.Px(14)).Height(style.Px(14)),
+				}))
+			}
+		}
+		leftChildren = append(leftChildren, Text(TextProps{
+			Style: style.S().WhiteSpace(style.WhiteSpaceNoWrap),
+		}, kitex.Text(it.Label)))
+		leftNode := View(ViewProps{
+			Style: style.S().
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexRow).
+				AlignItems(style.AlignCenter).
+				Flex(1, 0, style.Auto()).
+				Gap(6),
+		}, leftChildren...)
+
+		var rightNode kitex.Node
+		if rightColW > 0 {
+			rightStyle := style.S().
+				Display(style.DisplayFlex).
+				FlexDirection(style.FlexRow).
+				AlignItems(style.AlignCenter).
+				MinWidth(style.Px(rightColW)).
+				WhiteSpace(style.WhiteSpaceNoWrap)
+			var rightContent kitex.Node = kitex.Empty()
+			if it.Kind == menu.KindSubmenu {
+				rightStyle = rightStyle.JustifyContent(style.JustifyEnd)
+				rightContent = Text(TextProps{Style: style.S().Color(pal.shortcutInk).FontSize(14)}, kitex.Text("›"))
+			} else if it.Shortcut != "" {
+				rightStyle = rightStyle.JustifyContent(style.JustifyStart)
+				if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+					rightContent = Text(TextProps{Style: style.S().Color(pal.shortcutInk).FontSize(12)}, kitex.Text(formatted))
+				}
+			}
+			rightNode = View(ViewProps{Style: rightStyle}, rightContent)
+		}
+
+		children = append(children, Button(
+			ButtonProps{
+				ID:       rowID,
+				Role:     "menuitem",
+				Disabled: it.Disabled,
+				Ref: refCallback(func(n kitex.HostNode) {
+					if btn, ok := n.(*element.ButtonElement); ok {
+						(*rowRefs.Current)[idx] = btn
+					} else if n == nil {
+						delete(*rowRefs.Current, idx)
+					}
+				}),
+				Style: rowStyle,
+				OnPress: func() {
+					if it.Disabled {
+						return
+					}
+					if it.Kind == menu.KindSubmenu {
+						openSubmenu(idx, it)
+						return
+					}
+					cb := it.OnClick
+					p.Host.closeAll()
+					if cb != nil {
+						p.ParentEng.PostMacro(cb)
+					}
+				},
+			},
+			leftNode,
+			rightNode,
+		))
+	}
+
+	return View(ViewProps{Role: "menu", Style: panelStyle}, children...)
+}

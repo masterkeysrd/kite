@@ -5,8 +5,12 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/kitex"
@@ -44,14 +48,40 @@ type Environment struct {
 }
 
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
+// It auto-wires a [tray.MemoryTray] unless overridden via [gfx.WithTray].
 func New(t testing.TB, w, h float32, opts ...Option) *Environment {
+	memTray := tray.NewMemoryTray()
+	allOpts := make([]Option, 0, len(opts)+1)
+	allOpts = append(allOpts, gfx.WithTray(memTray))
+	allOpts = append(allOpts, opts...)
+
 	recorder := new(Recorder)
+	eng := gfx.New(gfx.Custom(recorder, w, h), allOpts...)
+	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{
-		Engine:   gfx.New(gfx.Custom(recorder, w, h), opts...),
+		Engine:   eng,
 		recorder: recorder,
 		t:        t,
 	}
 	t.Cleanup(e.Close)
+	return e
+}
+
+// NewTrayPanel creates a tray-panel test environment that starts hidden and
+// wires its [tray.MemoryTray] so left-clicking the tray toggles panel
+// visibility automatically.
+func NewTrayPanel(t testing.TB, w, h float32, opts ...Option) *Environment {
+	allOpts := make([]Option, 0, len(opts)+1)
+	allOpts = append(allOpts, gfx.WithHidden(true))
+	allOpts = append(allOpts, opts...)
+	e := New(t, w, h, allOpts...)
+	if mt := e.Tray(); mt != nil {
+		mt.OnClick(func(ev tray.ClickEvent) {
+			if ev.Button == tray.ButtonLeft {
+				e.Engine.SetVisible(!e.Engine.Visible())
+			}
+		})
+	}
 	return e
 }
 
@@ -169,4 +199,80 @@ func (e *Environment) AtlasUploadCount() int {
 // LastScene returns the most recent frame or a zero snapshot if none was recorded.
 func (e *Environment) LastScene() SceneSnapshot {
 	return e.recorder.LastScene()
+}
+
+// Tray returns the engine's [tray.MemoryTray], or nil if overridden with a
+// non-MemoryTray backend.
+func (e *Environment) Tray() *tray.MemoryTray {
+	mt, _ := e.Engine.Tray().(*tray.MemoryTray)
+	return mt
+}
+
+// MenuBar returns a clone of the engine's current menu bar.
+func (e *Environment) MenuBar() menu.Menu {
+	return e.Engine.MenuBar()
+}
+
+// ContextMenu returns the active fallback context menu, its origin, and
+// whether one is open.
+func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
+	return engine.ContextMenu(e.Engine)
+}
+
+// SetMenuStyle sets the simulated resolved menu style on the headless test
+// engine ([gfx.MenuStyleNative] or [gfx.MenuStyleCustom]) and flushes so
+// components using [gfx.UseMenuStyle] re-render.
+func (e *Environment) SetMenuStyle(s gfx.MenuStyle) {
+	e.t.Helper()
+	engine.SetNativeMenus(e.Engine, s == gfx.MenuStyleNative)
+	e.Flush()
+}
+
+// SetAutoHeight marks whether the headless test engine behaves like an
+// auto-height panel during layout and [gfx.CreateRoot].
+func (e *Environment) SetAutoHeight(v bool) {
+	engine.SetAutoHeight(e.Engine, v)
+}
+
+// MeasureContentHeight measures the laid-out content height of the mounted root
+// at width in logical pixels.
+func (e *Environment) MeasureContentHeight(width float32) float32 {
+	return engine.MeasureContentHeight(e.Engine, width)
+}
+
+// TriggerMenu triggers the enabled menu item with id (searching the active
+// context menu first, then the menu bar) and flushes the engine.
+func (e *Environment) TriggerMenu(id string) bool {
+	e.t.Helper()
+	ok := e.Engine.TriggerMenu(id)
+	e.Flush()
+	return ok
+}
+
+// ClickTray simulates a tray click on the bound [tray.MemoryTray] and flushes.
+func (e *Environment) ClickTray(ev tray.ClickEvent) {
+	e.t.Helper()
+	if mt := e.Tray(); mt != nil {
+		mt.Click(ev)
+	}
+	e.Flush()
+}
+
+// SetVisible updates the engine's visibility and flushes.
+func (e *Environment) SetVisible(v bool) {
+	e.t.Helper()
+	e.Engine.SetVisible(v)
+	e.Flush()
+}
+
+// Visible reports whether the engine is currently visible.
+func (e *Environment) Visible() bool {
+	return e.Engine.Visible()
+}
+
+// ShowContextMenu opens m at (x, y) and flushes.
+func (e *Environment) ShowContextMenu(m menu.Menu, x, y float32) {
+	e.t.Helper()
+	e.Engine.ShowContextMenu(m, x, y)
+	e.Flush()
 }

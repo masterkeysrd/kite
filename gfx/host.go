@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -28,10 +29,14 @@ func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
 		panic("gfx.CreateRoot: nil engine")
 	}
 
+	defaultStyle := style.S().
+		Width(style.Percent(100)).
+		Height(style.Percent(100))
+	if engine.AutoHeight(eng) {
+		defaultStyle = style.S().Width(style.Percent(100))
+	}
 	cfg := rootConfig{
-		containerStyle: style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)),
+		containerStyle: defaultStyle,
 	}
 	for _, opt := range opts {
 		if opt != nil {

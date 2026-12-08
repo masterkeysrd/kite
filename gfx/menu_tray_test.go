@@ -1,0 +1,1708 @@
+package gfx_test
+
+import (
+	"context"
+	"go/parser"
+	"go/token"
+	"image"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/style"
+	internalevent "github.com/masterkeysrd/kite/internal/event"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+// --- Hooks Tests --------------------------------------------------------------
+
+func TestUseVisibleHook(t *testing.T) {
+	env := gfxtest.NewTrayPanel(t, 240, 120)
+	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
+		vis := gfx.UseVisible()
+		txt := "hidden"
+		if vis {
+			txt = "visible"
+		}
+		return gfx.View(gfx.ViewProps{ID: "vis-state"}, kitex.Text(txt))
+	})
+	env.Render(Probe())
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+
+	env.SetVisible(true)
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("visible")
+
+	env.SetVisible(false)
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+}
+
+func TestUseMenuBarMountUpdateUnmount(t *testing.T) {
+	env := gfxtest.New(t, 300, 200)
+	var setShowMenu func(bool)
+	var setLabel func(string)
+
+	MenuOwner := kitex.FC("MenuOwner", func(p struct{ Label string }) kitex.Node {
+		gfx.UseMenuBar(menu.New(
+			menu.Submenu("App", menu.Item{ID: "act", Label: p.Label}),
+		))
+		return gfx.View(gfx.ViewProps{ID: "owner"})
+	})
+	App := kitex.FC("App", func(kitex.NoProps) kitex.Node {
+		show, ss := kitex.UseState(true)
+		lbl, sl := kitex.UseState("First")
+		setShowMenu = ss
+		setLabel = sl
+		if !show() {
+			return gfx.View(gfx.ViewProps{ID: "empty"})
+		}
+		return MenuOwner.Props(struct{ Label string }{Label: lbl()})
+	})
+
+	env.Render(App())
+	if it, ok := env.MenuBar().FindByID("act"); !ok || it.Label != "First" {
+		t.Fatalf("expected initial menu item First, got %+v (ok=%v)", it, ok)
+	}
+
+	setLabel("Second")
+	env.Flush()
+	if it, ok := env.MenuBar().FindByID("act"); !ok || it.Label != "Second" {
+		t.Fatalf("expected updated menu item Second, got %+v (ok=%v)", it, ok)
+	}
+
+	setShowMenu(false)
+	env.Flush()
+	if !env.MenuBar().IsEmpty() {
+		t.Fatalf("expected menu bar cleared on unmount, got %+v", env.MenuBar())
+	}
+}
+
+func TestUseTrayHooksAndNilSafety(t *testing.T) {
+	// With nil tray: all hooks must safely no-op.
+	envNil := gfxtest.New(t, 200, 100, gfx.WithTray(nil))
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
+		tr := gfx.UseTray()
+		gfx.UseTrayIcon(tray.Icon{Image: img, Template: true})
+		gfx.UseTrayTitle(p.Title)
+		gfx.UseTrayTooltip("Tip: " + p.Title)
+		gfx.UseTrayMenu(menu.New(menu.Item{ID: "q", Label: "Quit"}))
+		label := "none"
+		if tr != nil {
+			label = "bound"
+		}
+		return gfx.View(gfx.ViewProps{ID: "tray-status"}, kitex.Text(label))
+	})
+
+	envNil.Render(TrayConsumer.Props(struct{ Title string }{Title: "0"}))
+	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("none")
+
+	// Attaching a tray after mount notifies UseTray* hooks.
+	lateTray := tray.NewMemoryTray()
+	envNil.Engine.SetTray(lateTray)
+	envNil.Flush()
+	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
+	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
+		t.Fatalf("late-bound tray mismatch: title=%q tooltip=%q icon=%v", lateTray.Title(), lateTray.Tooltip(), lateTray.Icon())
+	}
+	if _, ok := lateTray.Menu().FindByID("q"); !ok {
+		t.Fatal("expected late-bound tray menu item 'q'")
+	}
+
+	// Normal MemoryTray auto-wired by gfxtest.New.
+	env := gfxtest.New(t, 200, 100)
+	env.Render(TrayConsumer.Props(struct{ Title string }{Title: "42"}))
+	mt := env.Tray()
+	if mt.Title() != "42" || mt.Tooltip() != "Tip: 42" {
+		t.Fatalf("tray mismatch: title=%q tooltip=%q", mt.Title(), mt.Tooltip())
+	}
+}
+
+// --- Overlay Context Menu & MenuBar Tests -------------------------------------
+
+func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
+	env := gfxtest.New(t, 500, 400)
+	env.Render(gfx.View(gfx.ViewProps{ID: "root", Style: style.S().Width(style.Px(500)).Height(style.Px(400))}))
+
+	var copyHits, disabledHits, subHits int
+	ic := image.NewRGBA(image.Rect(0, 0, 12, 12))
+	ctxMenu := menu.New(
+		menu.Item{
+			ID:       "copy",
+			Label:    "Copy",
+			Icon:     menu.ImageIcon(ic),
+			Checked:  true,
+			Shortcut: "primary+c",
+			OnClick:  func() { copyHits++ },
+		},
+		menu.Separator(),
+		menu.Item{
+			ID:       "off",
+			Label:    "Disabled Item",
+			Disabled: true,
+			OnClick:  func() { disabledHits++ },
+		},
+		menu.Submenu("More",
+			menu.Item{ID: "sub1", Label: "Sub Action", OnClick: func() { subHits++ }},
+		),
+	)
+
+	env.ShowContextMenu(ctxMenu, 20, 20)
+	if _, _, open := env.ContextMenu(); !open {
+		t.Fatal("expected context menu open")
+	}
+
+	popup := env.GetNodeByID("kite-context-menu")
+	if popup == nil {
+		t.Fatal("expected kite-context-menu overlay element")
+	}
+
+	copyBtn := env.GetNodeByID("kite-ctx-item-copy")
+	if copyBtn == nil {
+		t.Fatal("expected kite-ctx-item-copy")
+	}
+	// Verify checkmark, label, and formatted shortcut are rendered inside copyBtn.
+	wantShortcut := menu.FormatShortcut("primary+c", runtime.GOOS)
+	txt := copyBtn.TextContent()
+	if !strings.Contains(txt, "✓") || !strings.Contains(txt, "Copy") || !strings.Contains(txt, wantShortcut) {
+		t.Fatalf("copy button text = %q, expected checkmark, Copy, and %q", txt, wantShortcut)
+	}
+	// Verify ImageElement was created for item icon.
+	if !hasElementTag(copyBtn, "image") {
+		t.Fatal("expected image element inside menu item with icon")
+	}
+
+	// Clicking disabled item does not trigger or close.
+	offBtn := env.GetNodeByID("kite-ctx-item-off")
+	gfxtest.Expect(t, offBtn).ToBeDisabled(true)
+	if rect, ok := offBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }); ok {
+		r, found := rect.GetBoundingClientRect()
+		if !found {
+			t.Fatal("missing bounds for disabled item")
+		}
+		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	}
+	if disabledHits != 0 {
+		t.Fatal("disabled item should not fire OnClick")
+	}
+	if _, _, open := env.ContextMenu(); !open {
+		t.Fatal("clicking disabled item should not close menu")
+	}
+
+	// Click Copy item -> invokes OnClick and closes overlay.
+	if r, ok := copyBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect(); ok {
+		env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	}
+	if copyHits != 1 {
+		t.Fatalf("copyHits = %d, want 1", copyHits)
+	}
+	if _, _, open := env.ContextMenu(); open {
+		t.Fatal("expected context menu to close after clicking item")
+	}
+
+	// Keyboard navigation: Down -> skips disabled -> More submenu -> Right -> Enter.
+	env.ShowContextMenu(ctxMenu, 20, 20)
+	env.Play("<Down>", "<Right>", "<Enter>")
+	if subHits != 1 {
+		t.Fatalf("subHits = %d, want 1 via keyboard submenu navigation", subHits)
+	}
+	if _, _, open := env.ContextMenu(); open {
+		t.Fatal("expected context menu to close after submenu Enter")
+	}
+
+	// Escape closes menu.
+	env.ShowContextMenu(ctxMenu, 20, 20)
+	env.Play("<Esc>")
+	if _, _, open := env.ContextMenu(); open {
+		t.Fatal("expected Escape to close context menu")
+	}
+
+	// Click outside closes menu.
+	env.ShowContextMenu(ctxMenu, 20, 20)
+	env.Click(450, 350)
+	if _, _, open := env.ContextMenu(); open {
+		t.Fatal("expected click outside to close context menu")
+	}
+}
+
+func TestDeclarativeMenuBarComponent(t *testing.T) {
+	env := gfxtest.New(t, 400, 300)
+	var hits int
+	m := menu.New(
+		menu.Item{
+			ID:    "file",
+			Label: "File",
+			Submenu: menu.New(
+				menu.Item{ID: "open", Label: "Open", Shortcut: "primary+o", OnClick: func() { hits++ }},
+			),
+		},
+	)
+
+	App := kitex.FC("MenuBarApp", func(kitex.NoProps) kitex.Node {
+		return gfx.View(
+			gfx.ViewProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
+			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "main-bar", Menu: m}),
+		)
+	})
+	env.Render(App())
+
+	fileBtn := env.GetNodeByID("kite-menubar-item-file")
+	if fileBtn == nil {
+		t.Fatal("expected top-level menu bar button")
+	}
+	r, ok := fileBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for File button")
+	}
+	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+
+	openItem := env.GetNodeByID("kite-menubar-item-open")
+	if openItem == nil {
+		t.Fatal("expected File dropdown item 'open' to render in overlay")
+	}
+	ir, ok := openItem.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for Open dropdown item")
+	}
+	env.Click(ir.Origin.X+ir.Size.Width/2, ir.Origin.Y+ir.Size.Height/2)
+	if hits != 1 {
+		t.Fatalf("hits = %d, want 1", hits)
+	}
+	if env.GetNodeByID("kite-menubar-item-open") != nil {
+		t.Fatal("expected dropdown to close after clicking item")
+	}
+}
+
+func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
+	env := gfxtest.New(t, 500, 360)
+	var subHits int
+	m := menu.New(
+		menu.Item{
+			ID:    "actions",
+			Label: "Actions",
+			Submenu: menu.New(
+				menu.Item{ID: "checked-item", Label: "Checked", Checked: true, Shortcut: "primary+r"},
+				menu.Item{ID: "unchecked-item", Label: "Unchecked", Shortcut: "primary+shift+c"},
+				menu.Item{ID: "long-item", Label: "Experimental Feature (Disabled)"},
+				menu.Item{
+					ID:    "badge-sub",
+					Label: "Badge",
+					Submenu: menu.New(
+						menu.Item{ID: "badge-active", Label: "Active", OnClick: func() { subHits++ }},
+					),
+				},
+			),
+		},
+	)
+
+	App := kitex.FC("MenuBarSubApp", func(kitex.NoProps) kitex.Node {
+		return gfx.View(
+			gfx.ViewProps{Style: style.S().Width(style.Px(500)).Height(style.Px(360))},
+			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "main-bar", Menu: m}),
+		)
+	})
+	env.Render(App())
+
+	bar := env.GetNodeByID("main-bar")
+	br, ok := bar.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for main-bar")
+	}
+	actBtn := env.GetNodeByID("kite-menubar-item-actions")
+	ar, ok := actBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing bounds for Actions button")
+	}
+	env.Click(ar.Origin.X+ar.Size.Width/2, ar.Origin.Y+ar.Size.Height/2)
+
+	checkedEl := env.GetNodeByID("kite-menubar-item-checked-item")
+	uncheckedEl := env.GetNodeByID("kite-menubar-item-unchecked-item")
+	if checkedEl == nil || uncheckedEl == nil {
+		t.Fatal("expected dropdown items to render")
+	}
+	cr, _ := checkedEl.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	// Dropdown row must sit below the bottom edge of the menu bar (not overlap its border).
+	if cr.Origin.Y < br.Origin.Y+br.Size.Height {
+		t.Fatalf("dropdown item top (%v) overlaps menu bar bottom (%v)", cr.Origin.Y, br.Origin.Y+br.Size.Height)
+	}
+
+	// Labels of checked and unchecked items must align horizontally at the same X.
+	checkedLabel := checkedEl.FirstChild().LastChild()
+	uncheckedLabel := uncheckedEl.FirstChild().LastChild()
+	clr, ok1 := checkedLabel.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	ulr, ok2 := uncheckedLabel.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !ok1 || !ok2 {
+		t.Fatal("missing bounds for dropdown labels")
+	}
+	if clr.Origin.X != ulr.Origin.X {
+		t.Fatalf("checked label X (%v) != unchecked label X (%v)", clr.Origin.X, ulr.Origin.X)
+	}
+
+	// Shortcuts must align in their own dedicated right column, and long titles
+	// without shortcuts must end cleanly before the shortcut column starts.
+	checkedShortcut := checkedEl.LastChild()
+	uncheckedShortcut := uncheckedEl.LastChild()
+	csr, okS1 := checkedShortcut.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	usr, okS2 := uncheckedShortcut.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !okS1 || !okS2 {
+		t.Fatal("missing bounds for shortcut columns")
+	}
+	if csr.Origin.X != usr.Origin.X {
+		t.Fatalf("shortcut column X mismatch: %v != %v", csr.Origin.X, usr.Origin.X)
+	}
+	longEl := env.GetNodeByID("kite-menubar-item-long-item")
+	if longEl == nil {
+		t.Fatal("expected long-item")
+	}
+	longLabel := longEl.FirstChild().LastChild()
+	llr, okL := longLabel.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	if !okL {
+		t.Fatal("missing bounds for long label")
+	}
+	if llr.Origin.X+llr.Size.Width > csr.Origin.X {
+		t.Fatalf("long label right (%v) intrudes into shortcut column (%v)", llr.Origin.X+llr.Size.Width, csr.Origin.X)
+	}
+
+	// Opening nested submenu and clicking leaf item invokes its action and closes the bar.
+	subBtn := env.GetNodeByID("kite-menubar-item-badge-sub")
+	if subBtn == nil {
+		t.Fatal("expected nested submenu item 'badge-sub'")
+	}
+	sr, _ := subBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	env.Click(sr.Origin.X+sr.Size.Width/2, sr.Origin.Y+sr.Size.Height/2)
+
+	leaf := env.GetNodeByID("kite-menubar-item-badge-active")
+	if leaf == nil {
+		t.Fatal("expected nested submenu leaf 'badge-active' to open")
+	}
+	lr, _ := leaf.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
+	env.Click(lr.Origin.X+lr.Size.Width/2, lr.Origin.Y+lr.Size.Height/2)
+	if subHits != 1 {
+		t.Fatalf("subHits = %d, want 1", subHits)
+	}
+	if env.GetNodeByID("kite-menubar-item-badge-active") != nil {
+		t.Fatal("expected nested submenu to close after clicking leaf item")
+	}
+}
+
+func hasElementTag(root dom.Node, tag string) bool {
+	if root == nil {
+		return false
+	}
+	if root.Kind() == dom.KindElement && root.NodeName() == tag {
+		return true
+	}
+	for c := root.FirstChild(); c != nil; c = c.NextSibling() {
+		if hasElementTag(c, tag) {
+			return true
+		}
+	}
+	return false
+}
+
+// --- Mock platform.App for App & TrayPanel Integration Tests ------------------
+
+type mockPlatformWindow struct {
+	mu           sync.Mutex
+	opts         platform.WindowOptions
+	handler      platform.Handler
+	width        float32
+	height       float32
+	scale        float32
+	visible      bool
+	pinned       bool
+	title        string
+	menuBar       menu.Menu
+	nativeCtxMenu bool
+	ctxMenuCalls  atomic.Int32
+	setSizeCalls  []geom.Size
+	anchors      []geom.Rect
+	closed       atomic.Bool
+	wakeCh       chan struct{}
+}
+
+var (
+	_ platform.Window           = (*mockPlatformWindow)(nil)
+	_ contract.MenuBarTarget    = (*mockPlatformWindow)(nil)
+	_ contract.ContextMenuTarget = (*mockPlatformWindow)(nil)
+	_ contract.WindowMenuTarget = (*mockPlatformWindow)(nil)
+	_ contract.PanelTarget      = (*mockPlatformWindow)(nil)
+)
+
+func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
+func (w *mockPlatformWindow) Size() (float32, float32, float32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.width, w.height, w.scale
+}
+func (w *mockPlatformWindow) SetTitle(s string) {
+	w.mu.Lock()
+	w.title = s
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) SetCursor(style.CursorShape) {}
+func (w *mockPlatformWindow) ColorScheme() gfx.ColorScheme {
+	return gfx.ColorSchemeLight
+}
+func (w *mockPlatformWindow) Wake() {
+	select {
+	case w.wakeCh <- struct{}{}:
+	default:
+	}
+}
+func (w *mockPlatformWindow) Run(platform.Handler) error { return nil }
+func (w *mockPlatformWindow) Close() {
+	w.closed.Store(true)
+	w.Wake()
+}
+func (w *mockPlatformWindow) SetMenuBar(m menu.Menu) {
+	w.mu.Lock()
+	w.menuBar = m.Clone()
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) ShowContextMenu(menu.Menu, float32, float32) bool {
+	w.ctxMenuCalls.Add(1)
+	w.mu.Lock()
+	native := w.nativeCtxMenu
+	w.mu.Unlock()
+	return native
+}
+func (w *mockPlatformWindow) ShowWindowMenu(float32, float32) bool { return true }
+func (w *mockPlatformWindow) Show() {
+	w.mu.Lock()
+	changed := !w.visible
+	w.visible = true
+	h := w.handler.OnVisibilityChange
+	w.mu.Unlock()
+	if changed && h != nil {
+		h(true)
+	}
+	w.Wake()
+}
+func (w *mockPlatformWindow) Hide() {
+	w.mu.Lock()
+	changed := w.visible
+	w.visible = false
+	h := w.handler.OnVisibilityChange
+	w.mu.Unlock()
+	if changed && h != nil {
+		h(false)
+	}
+	w.Wake()
+}
+func (w *mockPlatformWindow) Visible() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.visible
+}
+func (w *mockPlatformWindow) SetSize(width, height float32) {
+	w.mu.Lock()
+	w.width = width
+	w.height = height
+	w.setSizeCalls = append(w.setSizeCalls, geom.Size{Width: width, Height: height})
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	w.mu.Lock()
+	if hasAnchor {
+		w.anchors = append(w.anchors, anchor)
+	}
+	w.mu.Unlock()
+	w.Show()
+}
+func (w *mockPlatformWindow) SetPinned(pinned bool) {
+	w.mu.Lock()
+	w.pinned = pinned
+	w.mu.Unlock()
+}
+
+type mockPlatformApp struct {
+	mu      sync.Mutex
+	windows []*mockPlatformWindow
+	trays   []*tray.MemoryTray
+	wakeCh  chan struct{}
+	actions chan func()
+	quit    atomic.Bool
+	ready   chan struct{}
+}
+
+var _ platform.App = (*mockPlatformApp)(nil)
+
+func newMockPlatformApp() *mockPlatformApp {
+	return &mockPlatformApp{
+		wakeCh:  make(chan struct{}, 16),
+		actions: make(chan func(), 64),
+		ready:   make(chan struct{}),
+	}
+}
+
+func (a *mockPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	w := &mockPlatformWindow{
+		opts:    opts,
+		handler: handler,
+		width:   opts.Width,
+		height:  opts.Height,
+		scale:   1,
+		visible: !opts.Hidden,
+		wakeCh:  a.wakeCh,
+	}
+	a.mu.Lock()
+	a.windows = append(a.windows, w)
+	a.mu.Unlock()
+	return w, nil
+}
+
+func (a *mockPlatformApp) OpenTray() (tray.Tray, error) {
+	mt := tray.NewMemoryTray()
+	a.mu.Lock()
+	a.trays = append(a.trays, mt)
+	a.mu.Unlock()
+	return mt, nil
+}
+
+func (a *mockPlatformApp) Wake() {
+	select {
+	case a.wakeCh <- struct{}{}:
+	default:
+	}
+}
+
+func (a *mockPlatformApp) post(fn func()) {
+	a.actions <- fn
+	a.Wake()
+}
+
+func (a *mockPlatformApp) Run() error {
+	close(a.ready)
+	for !a.quit.Load() {
+		// Drain posted test actions on the loop thread.
+		for {
+			select {
+			case fn := <-a.actions:
+				fn()
+			default:
+				goto drained
+			}
+		}
+	drained:
+		a.mu.Lock()
+		wins := append([]*mockPlatformWindow(nil), a.windows...)
+		a.mu.Unlock()
+		for _, w := range wins {
+			if !w.closed.Load() && w.handler.OnFrame != nil {
+				w.handler.OnFrame()
+			}
+		}
+		if a.quit.Load() {
+			break
+		}
+		select {
+		case <-a.wakeCh:
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func (a *mockPlatformApp) Quit() {
+	a.quit.Store(true)
+	a.Wake()
+}
+
+func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
+	pApp := newMockPlatformApp()
+	app := gfx.NewApp(gfx.AppConfig{
+		Accessory: false,
+		Platform:  pApp,
+	})
+
+	mainWin := app.AddWindow(gfx.WindowConfig{
+		Title:   "Main",
+		Width:   640,
+		Height:  480,
+		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	})
+	mainWin.SetCloseHides(true)
+
+	panel := app.AddPanel(gfx.PanelConfig{
+		Width:      300,
+		Height:     200,
+		AutoHeight: gfx.HeightRange{Min: 100, Max: 250},
+	})
+	var setItems func(int)
+	PanelContent := kitex.FC("PanelContent", func(kitex.NoProps) kitex.Node {
+		count, sc := kitex.UseState(1)
+		setItems = sc
+		var children []kitex.Node
+		for range count() {
+			children = append(children, gfx.View(gfx.ViewProps{
+				Style: style.S().Height(style.Px(60)),
+			}))
+		}
+		return gfx.View(gfx.ViewProps{
+			Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn),
+		}, children...)
+	})
+	panelRoot := gfx.CreateRoot(panel.Engine())
+	panelRoot.Render(PanelContent())
+
+	var rightHits atomic.Int32
+	tr := app.AddTray(gfx.TrayConfig{
+		Title: "Status",
+		OnClick: func(ev tray.ClickEvent) {
+			if ev.Button == tray.ButtonRight {
+				rightHits.Add(1)
+			}
+		},
+	})
+	tr.BindPanel(panel)
+
+	done := make(chan error, 1)
+	go func() { done <- app.Run(t.Context()) }()
+
+	<-pApp.ready
+
+	// Panel starts hidden.
+	if panel.Visible() {
+		t.Fatal("expected panel to start hidden")
+	}
+
+	// Left-click tray shows panel anchored at ev.Anchor and clamps auto-height to minH=100.
+	memTray := tr.Tray().(*tray.MemoryTray)
+	anchor := geom.Rect{Origin: geom.Point{X: 800, Y: 0}, Size: geom.Size{Width: 24, Height: 22}}
+	synced := make(chan struct{})
+	pApp.post(func() {
+		memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft, Anchor: anchor, HasAnchor: true})
+		close(synced)
+	})
+	<-synced
+
+	if !panel.Visible() {
+		t.Fatal("expected panel to become visible after tray left-click")
+	}
+	mockPanelWin := pApp.windows[1]
+	mockPanelWin.mu.Lock()
+	if len(mockPanelWin.anchors) != 1 || mockPanelWin.anchors[0] != anchor {
+		mockPanelWin.mu.Unlock()
+		t.Fatalf("expected anchor %v, got %v", anchor, mockPanelWin.anchors)
+	}
+	// Content height was 60px -> clamped to minH=100.
+	_, ph, _ := mockPanelWin.width, mockPanelWin.height, mockPanelWin.scale
+	mockPanelWin.mu.Unlock()
+	if ph != 100 {
+		t.Fatalf("auto-height clamped = %v, want 100", ph)
+	}
+
+	// Grow content to 3 items (180px) -> resizes panel to 180.
+	resized := make(chan struct{})
+	pApp.post(func() {
+		setItems(3)
+		close(resized)
+	})
+	<-resized
+	waitUntil(t, func() bool {
+		_, h, _ := mockPanelWin.Size()
+		return h == 180
+	}, "panel resize to 180")
+
+	// Grow content to 6 items (360px) -> clamps to maxH=250.
+	resizedMax := make(chan struct{})
+	pApp.post(func() {
+		setItems(6)
+		close(resizedMax)
+	})
+	<-resizedMax
+	waitUntil(t, func() bool {
+		_, h, _ := mockPanelWin.Size()
+		return h == 250
+	}, "panel resize clamped to 250")
+
+	mockPanelWin.mu.Lock()
+	sizeCallsCount := len(mockPanelWin.setSizeCalls)
+	mockPanelWin.mu.Unlock()
+	// Verify SetSize is NOT called repeatedly on idle frames when height is unchanged.
+	time.Sleep(30 * time.Millisecond)
+	mockPanelWin.mu.Lock()
+	if len(mockPanelWin.setSizeCalls) != sizeCallsCount {
+		mockPanelWin.mu.Unlock()
+		t.Fatalf("expected no duplicate SetSize calls, had %d then %d", sizeCallsCount, len(mockPanelWin.setSizeCalls))
+	}
+	mockPanelWin.mu.Unlock()
+
+	// Escape hides panel when unpinned; stays open when pinned.
+	escDone := make(chan struct{})
+	pApp.post(func() {
+		panel.Engine().SendKey(gfx.Key{Code: 0x1b}) // Escape
+		close(escDone)
+	})
+	<-escDone
+	waitUntil(t, func() bool { return !panel.Visible() }, "panel hidden on Escape")
+
+	// Pin panel and show again -> Escape must NOT hide.
+	pinDone := make(chan struct{})
+	pApp.post(func() {
+		panel.SetPinned(true)
+		panel.Show()
+		panel.Engine().SendKey(gfx.Key{Code: 0x1b})
+		close(pinDone)
+	})
+	<-pinDone
+	if !panel.Visible() {
+		t.Fatal("pinned panel should not hide on Escape")
+	}
+
+	// Right-click forwards to user click handler when no tray menu is set.
+	memTray.Click(tray.ClickEvent{Button: tray.ButtonRight})
+	if rightHits.Load() != 1 {
+		t.Fatalf("rightHits = %d, want 1", rightHits.Load())
+	}
+
+	// Main window SetCloseHides intercepts close and hides instead.
+	mockMainWin := pApp.windows[0]
+	closeAttempted := make(chan bool, 1)
+	pApp.post(func() {
+		closeAttempted <- mockMainWin.handler.OnCloseRequested()
+	})
+	if <-closeAttempted {
+		t.Fatal("expected OnCloseRequested to return false when CloseHides is true")
+	}
+	if mockMainWin.Visible() {
+		t.Fatal("expected main window to hide when closeHides=true")
+	}
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("App.Run error: %v", err)
+	}
+	if !memTray.Closed() {
+		t.Fatal("expected tray to be closed on shutdown")
+	}
+	if !mainWin.Engine().IsClosed() || !panel.Engine().IsClosed() {
+		t.Fatal("expected engines to be closed on shutdown")
+	}
+}
+
+func TestTrayPanelHostErgonomicLifecycle(t *testing.T) {
+	pApp := newMockPlatformApp()
+	memTray := tray.NewMemoryTray()
+
+	eng := gfx.New(gfx.TrayPanel(gfx.TrayPanelConfig{
+		Panel: gfx.PanelConfig{
+			Width:      280,
+			Height:     180,
+			AutoHeight: gfx.HeightRange{Min: 90, Max: 300},
+			ClearColor: style.White,
+		},
+		Tray: gfx.TrayConfig{
+			Title:   "Mini",
+			Tooltip: "Mini Tooltip",
+			Menu:    menu.New(menu.Item{ID: "about", Label: "About"}),
+			Backend: memTray,
+		},
+		Platform: pApp,
+	}))
+
+	root := gfx.CreateRoot(eng)
+	root.Render(gfx.View(gfx.ViewProps{
+		Style: style.S().Height(style.Px(140)),
+	}))
+
+	done := make(chan error, 1)
+	go func() { done <- eng.Run(t.Context()) }()
+
+	<-pApp.ready
+
+	if memTray.Title() != "Mini" || memTray.Tooltip() != "Mini Tooltip" {
+		t.Fatalf("unexpected tray metadata: %q / %q", memTray.Title(), memTray.Tooltip())
+	}
+	if eng.Visible() {
+		t.Fatal("expected TrayPanel engine to start hidden")
+	}
+
+	// Left click opens the panel and auto-sizes it to 140.
+	showDone := make(chan struct{})
+	pApp.post(func() {
+		memTray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
+		close(showDone)
+	})
+	<-showDone
+	if !eng.Visible() {
+		t.Fatal("expected TrayPanel engine to become visible on left-click")
+	}
+	waitUntil(t, func() bool {
+		_, h, _ := pApp.windows[0].Size()
+		return h == 140
+	}, "TrayPanel auto-height 140")
+
+	eng.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("eng.Run error: %v", err)
+	}
+}
+
+func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {
+	dirs := []string{
+		".",
+		"gfxtest",
+		filepath.Join("..", "internal", "gfx", "engine"),
+	}
+	fset := token.NewFileSet()
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("ReadDir(%q): %v", dir, err)
+		}
+		for _, ent := range entries {
+			if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".go") {
+				continue
+			}
+			path := filepath.Join(dir, ent.Name())
+			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatalf("ParseFile(%q): %v", path, err)
+			}
+			for _, imp := range f.Imports {
+				impPath := strings.Trim(imp.Path.Value, `"`)
+				if strings.Contains(impPath, "platform/tray") {
+					t.Fatalf("forbidden import %q found in %s", impPath, path)
+				}
+			}
+		}
+	}
+}
+
+func TestWithMenuStyleCustomSkipsNativeMenus(t *testing.T) {
+	pApp := newMockPlatformApp()
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+
+	initialBar := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:     "CustomMenus",
+		Width:     500,
+		Height:    360,
+		MenuStyle: gfx.MenuStyleCustom,
+		MenuBar:   initialBar,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+
+	waitUntil(t, func() bool {
+		pApp.mu.Lock()
+		defer pApp.mu.Unlock()
+		return len(pApp.windows) == 1
+	}, "custom-menu window to open")
+
+	pApp.mu.Lock()
+	mw := pApp.windows[0]
+	mw.mu.Lock()
+	mw.nativeCtxMenu = true
+	openedWithNativeMenuBar := mw.opts.MenuBar != nil
+	mw.mu.Unlock()
+	pApp.mu.Unlock()
+
+	if openedWithNativeMenuBar {
+		t.Fatal("expected MenuStyleCustom to omit WindowOptions.MenuBar from native window")
+	}
+
+	// Engine still holds the menu bar for shortcuts/Kite MenuBar, without pushing to native MenuBarTarget.
+	win.SetMenuBar(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
+	mw.mu.Lock()
+	nativeBarEmpty := mw.menuBar.IsEmpty()
+	mw.mu.Unlock()
+	if !nativeBarEmpty {
+		t.Fatal("expected native MenuBarTarget not to be populated under MenuStyleCustom")
+	}
+	if _, ok := win.Engine().MenuBar().FindByID("copy"); !ok {
+		t.Fatal("expected engine MenuBar to still retain items under MenuStyleCustom")
+	}
+
+	// Context menu must bypass native ContextMenuTarget and open Kite's overlay instead.
+	var clicked atomic.Int32
+	ctxMenu := menu.New(menu.Item{ID: "act", Label: "Custom Action", OnClick: func() { clicked.Add(1) }})
+	pApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 40, 40)
+	})
+	waitUntil(t, func() bool {
+		_, _, open := engine.ContextMenu(win.Engine())
+		return open
+	}, "Kite overlay context menu to open")
+
+	if got := mw.ctxMenuCalls.Load(); got != 0 {
+		t.Fatalf("native ContextMenuTarget calls = %d, want 0 under MenuStyleCustom", got)
+	}
+	triggered := make(chan bool, 1)
+	pApp.post(func() {
+		triggered <- win.Engine().TriggerMenu("act")
+	})
+	if !<-triggered {
+		t.Fatal("expected TriggerMenu(act) to succeed on overlay context menu")
+	}
+	waitUntil(t, func() bool { return clicked.Load() == 1 }, "overlay context menu callback")
+
+	// Switching live to MenuStyleNative restores native MenuBarTarget and ContextMenuTarget.
+	pApp.post(func() {
+		win.SetMenuStyle(gfx.MenuStyleNative)
+	})
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		_, ok := mw.menuBar.FindByID("copy")
+		return ok
+	}, "native MenuBarTarget restored after SetMenuStyle(MenuStyleNative)")
+
+	pApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 40, 40)
+	})
+	waitUntil(t, func() bool { return mw.ctxMenuCalls.Load() == 1 }, "native ContextMenuTarget invoked after switch")
+
+	// Switching live back to MenuStyleCustom clears the native MenuBarTarget.
+	pApp.post(func() {
+		win.SetMenuStyle(gfx.MenuStyleCustom)
+	})
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		return mw.menuBar.IsEmpty()
+	}, "native MenuBarTarget cleared after switching back to MenuStyleCustom")
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+type mockScreenCoordsApp struct {
+	*mockPlatformApp
+	origin geom.Point
+}
+
+type mockScreenCoordsWindow struct {
+	*mockPlatformWindow
+	screenOrigin geom.Point
+	shownAt      []geom.Point
+}
+
+var _ contract.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
+
+func (w *mockScreenCoordsWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
+	return geom.Point{X: w.screenOrigin.X + x, Y: w.screenOrigin.Y + y}, true
+}
+
+func (w *mockScreenCoordsWindow) ShowAtScreen(pos geom.Point) {
+	w.mu.Lock()
+	w.shownAt = append(w.shownAt, pos)
+	w.mu.Unlock()
+	w.Show()
+}
+
+func (a *mockScreenCoordsApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	return &mockScreenCoordsWindow{
+		mockPlatformWindow: raw.(*mockPlatformWindow),
+		screenOrigin:       a.origin,
+	}, nil
+}
+
+func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockScreenCoordsApp{
+		mockPlatformApp: baseApp,
+		origin:          geom.Point{X: 100, Y: 80},
+	}
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:     "Main",
+		Width:     400,
+		Height:    300,
+		MenuStyle: gfx.MenuStyleCustom,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 1
+	}, "main window open")
+
+	// First open a same-length menu with NO submenus on level 0, then reuse level 0
+	// for a menu WITH a submenu to verify hover listeners rebind cleanly.
+	firstMenu := menu.New(
+		menu.Item{ID: "first-a", Label: "First A"},
+		menu.Item{ID: "first-b", Label: "First B"},
+	)
+	baseApp.post(func() {
+		win.ShowContextMenu(firstMenu, 350, 260)
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 2 && baseApp.windows[1].Visible()
+	}, "initial floating popup window to open")
+
+	var clicked atomic.Int32
+	ctxMenu := menu.New(
+		menu.Item{ID: "float-act", Label: "Floating Action", Shortcut: "primary+k", OnClick: func() { clicked.Add(1) }},
+		menu.Item{
+			ID:    "more-sub",
+			Label: "More",
+			Submenu: menu.New(
+				menu.Item{ID: "sub-act", Label: "Sub Action"},
+			),
+		},
+	)
+	baseApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 350, 260)
+	})
+
+	baseApp.mu.Lock()
+	popupWin := baseApp.windows[1]
+	baseApp.mu.Unlock()
+
+	if popupWin.opts.Role != platform.WindowRolePanel {
+		t.Fatalf("popup role = %v, want WindowRolePanel", popupWin.opts.Role)
+	}
+	pw, ph, _ := popupWin.Size()
+	if pw < 220 || ph < 32 {
+		t.Fatalf("unexpected popup dimensions: %.0fx%.0f", pw, ph)
+	}
+
+	// Engine's in-DOM overlay should NOT be opened when the floating popup window handles it.
+	if _, _, open := engine.ContextMenu(win.Engine()); open {
+		t.Fatal("expected floating popup window to handle context menu without opening in-DOM overlay")
+	}
+
+	// Hovering (move without clicking) the "More" submenu row must open level 1 popup
+	// even after reusing level 0 from a same-length menu with no submenus.
+	baseApp.post(func() {
+		popupWin.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 3 && baseApp.windows[2].Visible()
+	}, "nested submenu floating popup window to open")
+
+	baseApp.mu.Lock()
+	subWin := baseApp.windows[2]
+	baseApp.mu.Unlock()
+
+	// Emulate macOS key transfer: level 0 lost key when level 1 opened.
+	baseApp.post(func() {
+		if popupWin.handler.OnFocusChange != nil {
+			popupWin.handler.OnFocusChange(false)
+		}
+		if subWin.handler.OnFocusChange != nil {
+			subWin.handler.OnFocusChange(true)
+		}
+	})
+
+	// Close the submenu via Escape; parent popupWin must stay open even after the 25ms blur window.
+	baseApp.post(func() {
+		subWin.handler.OnInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
+	})
+	waitUntil(t, func() bool { return !subWin.Visible() }, "submenu to hide on Escape")
+	time.Sleep(60 * time.Millisecond)
+	if !popupWin.Visible() {
+		t.Fatal("expected parent popup menu to remain visible after submenu closed")
+	}
+
+	// Focusing/dragging the parent main window must synchronously dismiss the floating popup.
+	baseApp.mu.Lock()
+	mainWin := baseApp.windows[0]
+	baseApp.mu.Unlock()
+	baseApp.post(func() {
+		if mainWin.handler.OnFocusChange != nil {
+			mainWin.handler.OnFocusChange(true)
+		}
+	})
+	waitUntil(t, func() bool { return !popupWin.Visible() }, "floating popup to close when parent regains focus")
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+}
+
+type mockWaylandWindow struct {
+	base         *mockPlatformWindow
+	app          *mockWaylandApp
+	popupMu      sync.Mutex
+	popups       []*mockWaylandPopup
+	closeOrderMu *sync.Mutex
+	closeOrder   *[]string
+	label        string
+}
+
+// Note: mockWaylandWindow intentionally omits ContextMenuTarget and ScreenCoordsTarget,
+// matching real Wayland windows.
+var (
+	_ platform.Window           = (*mockWaylandWindow)(nil)
+	_ contract.PanelTarget      = (*mockWaylandWindow)(nil)
+	_ contract.ChildPopupTarget = (*mockWaylandWindow)(nil)
+)
+
+func (w *mockWaylandWindow) SurfaceHandle() uintptr                     { return w.base.SurfaceHandle() }
+func (w *mockWaylandWindow) Size() (float32, float32, float32)          { return w.base.Size() }
+func (w *mockWaylandWindow) SetTitle(t string)                          { w.base.SetTitle(t) }
+func (w *mockWaylandWindow) SetCursor(c style.CursorShape)              { w.base.SetCursor(c) }
+func (w *mockWaylandWindow) ColorScheme() event.ColorScheme             { return w.base.ColorScheme() }
+func (w *mockWaylandWindow) Wake()                                      { w.base.Wake() }
+func (w *mockWaylandWindow) Run(h platform.Handler) error               { return w.base.Run(h) }
+func (w *mockWaylandWindow) Show()                                      { w.base.Show() }
+func (w *mockWaylandWindow) Hide()                                      { w.base.Hide() }
+func (w *mockWaylandWindow) Visible() bool                              { return w.base.Visible() }
+func (w *mockWaylandWindow) SetSize(width, height float32)              { w.base.SetSize(width, height) }
+func (w *mockWaylandWindow) ShowAnchored(anchor geom.Rect, has bool)    { w.base.ShowAnchored(anchor, has) }
+func (w *mockWaylandWindow) SetPinned(p bool)                           { w.base.SetPinned(p) }
+
+func (w *mockWaylandWindow) Close() {
+	w.closeOrderMu.Lock()
+	*w.closeOrder = append(*w.closeOrder, w.label)
+	w.closeOrderMu.Unlock()
+	w.base.Close()
+}
+
+func (w *mockWaylandWindow) OpenChildPopup(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	base := &mockPlatformWindow{
+		opts:    opts,
+		handler: handler,
+		width:   opts.Width,
+		height:  opts.Height,
+		scale:   1,
+		visible: false,
+		wakeCh:  w.app.wakeCh,
+	}
+	w.popupMu.Lock()
+	idx := len(w.popups)
+	p := &mockWaylandPopup{
+		mockPlatformWindow: base,
+		root:               w,
+		closeOrderMu:       w.closeOrderMu,
+		closeOrder:         w.closeOrder,
+		label:              "popup-" + string(rune('0'+idx)),
+	}
+	w.popups = append(w.popups, p)
+	w.popupMu.Unlock()
+
+	w.app.mu.Lock()
+	w.app.windows = append(w.app.windows, base)
+	w.app.mu.Unlock()
+	return p, nil
+}
+
+type mockWaylandPopup struct {
+	*mockPlatformWindow
+	root         *mockWaylandWindow
+	closeOrderMu *sync.Mutex
+	closeOrder   *[]string
+	label        string
+
+	relMu     sync.Mutex
+	parent    platform.Window
+	anchor    geom.Rect
+	grab      bool
+	showCalls int
+}
+
+var (
+	_ platform.Window           = (*mockWaylandPopup)(nil)
+	_ contract.PanelTarget      = (*mockWaylandPopup)(nil)
+	_ contract.ChildPopupWindow = (*mockWaylandPopup)(nil)
+)
+
+func (p *mockWaylandPopup) ShowRelativeToParent(parent platform.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+	p.relMu.Lock()
+	p.parent = parent
+	p.anchor = anchor
+	p.grab = grab
+	p.showCalls++
+	p.relMu.Unlock()
+
+	p.mu.Lock()
+	p.width = width
+	p.height = height
+	p.visible = true
+	p.mu.Unlock()
+	p.Wake()
+	return true
+}
+
+func (p *mockWaylandPopup) Close() {
+	p.closeOrderMu.Lock()
+	*p.closeOrder = append(*p.closeOrder, p.label)
+	p.closeOrderMu.Unlock()
+	p.mockPlatformWindow.Close()
+}
+
+type mockWaylandApp struct {
+	*mockPlatformApp
+	closeOrderMu sync.Mutex
+	closeOrder   []string
+	mainWin      *mockWaylandWindow
+}
+
+func (a *mockWaylandApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	w, err := a.mockPlatformApp.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	mw := &mockWaylandWindow{
+		base:         w.(*mockPlatformWindow),
+		app:          a,
+		closeOrderMu: &a.closeOrderMu,
+		closeOrder:   &a.closeOrder,
+		label:        "main",
+	}
+	a.mu.Lock()
+	a.mainWin = mw
+	a.mu.Unlock()
+	return mw, nil
+}
+
+func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+
+	// Default MenuStyleAuto on Wayland (no ContextMenuTarget, no ScreenCoordsTarget)
+	// must route context menus and cascading submenus through ChildPopupTarget.
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:  "Wayland Popup",
+		Width:  400,
+		Height: 300,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+	<-baseApp.ready
+
+	m := menu.New(
+		menu.Item{ID: "act-one", Label: "First Item"},
+		menu.Submenu("More", menu.Item{ID: "sub-one", Label: "Nested Child"}),
+	)
+
+	baseApp.post(func() {
+		win.Engine().ShowContextMenu(m, 64, 48)
+	})
+
+	waitUntil(t, func() bool {
+		pApp.mu.Lock()
+		mw := pApp.mainWin
+		pApp.mu.Unlock()
+		if mw == nil {
+			return false
+		}
+		mw.popupMu.Lock()
+		defer mw.popupMu.Unlock()
+		return len(mw.popups) == 1 && mw.popups[0].Visible()
+	}, "level 0 Wayland child popup to open")
+
+	pApp.mu.Lock()
+	mw := pApp.mainWin
+	pApp.mu.Unlock()
+	mw.popupMu.Lock()
+	lvl0 := mw.popups[0]
+	mw.popupMu.Unlock()
+
+	lvl0.relMu.Lock()
+	if lvl0.parent != mw || !lvl0.grab || lvl0.anchor.Origin.X != 64 || lvl0.anchor.Origin.Y != 48 {
+		t.Fatalf("lvl0 popup = (parentMatch=%v grab=%v anchor=%+v), want parent=main grab=true anchor=(64,48)",
+			lvl0.parent == mw, lvl0.grab, lvl0.anchor)
+	}
+	lvl0.relMu.Unlock()
+
+	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
+	baseApp.post(func() {
+		lvl0.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
+	})
+
+	waitUntil(t, func() bool {
+		mw.popupMu.Lock()
+		defer mw.popupMu.Unlock()
+		return len(mw.popups) == 2 && mw.popups[1].Visible()
+	}, "level 1 Wayland submenu child popup to open")
+
+	mw.popupMu.Lock()
+	lvl1 := mw.popups[1]
+	mw.popupMu.Unlock()
+
+	lvl1.relMu.Lock()
+	if lvl1.parent != lvl0 || lvl1.grab || lvl1.anchor.Size.Width <= 1 {
+		t.Fatalf("lvl1 submenu = (parentMatch=%v grab=%v anchor=%+v), want parent=lvl0 grab=false wide row anchor",
+			lvl1.parent == lvl0, lvl1.grab, lvl1.anchor)
+	}
+	lvl1.relMu.Unlock()
+
+	// Simulate compositor xdg_popup::popup_done dismissing level 0 -> level 1 must hide too.
+	baseApp.post(func() {
+		lvl0.Hide()
+		if lvl0.handler.OnVisibilityChange != nil {
+			lvl0.handler.OnVisibilityChange(false)
+		}
+	})
+	waitUntil(t, func() bool {
+		return !lvl0.Visible() && !lvl1.Visible()
+	}, "popup_done to dismiss both popup levels")
+
+	// Now render an in-window MenuBar and verify left mouse-down opens the Wayland
+	// child popup immediately (so Wayland's implicit press grab is active) and
+	// clicking outside on the parent window closes it.
+	barMenu := menu.New(
+		menu.Item{ID: "file", Label: "File", Submenu: menu.New(menu.Item{ID: "mb-new", Label: "New"})},
+		menu.Item{ID: "edit", Label: "Edit", Submenu: menu.New(menu.Item{ID: "mb-copy", Label: "Copy"})},
+	)
+	var barMounted atomic.Bool
+	baseApp.post(func() {
+		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
+			ID:   "wl-bar",
+			Menu: barMenu,
+		}))
+		win.Engine().Flush()
+		barMounted.Store(
+			win.Engine().Document().GetElementByID("kite-menubar-item-file") != nil &&
+				win.Engine().Document().GetElementByID("kite-menubar-item-edit") != nil,
+		)
+	})
+	waitUntil(t, barMounted.Load, "MenuBar File and Edit buttons mounted")
+
+	baseApp.post(func() {
+		fileBtn := win.Engine().Document().GetElementByID("kite-menubar-item-file")
+		r, ok := fileBtn.GetBoundingClientRect()
+		if !ok {
+			return
+		}
+		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
+		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonLeft, Up: false})
+		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonLeft, Up: true})
+	})
+	waitUntil(t, func() bool {
+		return lvl0.Visible()
+	}, "MenuBar dropdown to open as Wayland child popup on mouse down")
+
+	lvl0.relMu.Lock()
+	fileAnchorX := lvl0.anchor.Origin.X
+	prevShows := lvl0.showCalls
+	lvl0.relMu.Unlock()
+
+	// Hovering "Edit" while "File" is open must switch the dropdown to "Edit" without clicking.
+	baseApp.post(func() {
+		editBtn := win.Engine().Document().GetElementByID("kite-menubar-item-edit")
+		r, ok := editBtn.GetBoundingClientRect()
+		if !ok {
+			return
+		}
+		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
+		mw.base.handler.OnInput(&internalevent.RawMouse{X: cx, Y: cy, Button: event.ButtonNone, Move: true})
+	})
+	waitUntil(t, func() bool {
+		lvl0.relMu.Lock()
+		defer lvl0.relMu.Unlock()
+		return lvl0.Visible() && lvl0.showCalls > prevShows && lvl0.anchor.Origin.X > fileAnchorX
+	}, "MenuBar hover switch from File to Edit")
+
+	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
+	baseApp.post(func() {
+		mw.base.handler.OnInput(&internalevent.RawMouse{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
+	})
+	waitUntil(t, func() bool {
+		return !lvl0.Visible()
+	}, "MenuBar popup to close on outside click")
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
+
+	// Teardown must close child popups strictly in LIFO order BEFORE the parent window.
+	pApp.closeOrderMu.Lock()
+	order := append([]string(nil), pApp.closeOrder...)
+	pApp.closeOrderMu.Unlock()
+	if len(order) != 3 || order[0] != "popup-1" || order[1] != "popup-0" || order[2] != "main" {
+		t.Fatalf("close order = %v, want [popup-1 popup-0 main]", order)
+	}
+}
+
+type countingTray struct {
+	*tray.MemoryTray
+	setMenuCalls atomic.Int32
+}
+
+func (c *countingTray) SetMenu(m menu.Menu) {
+	c.setMenuCalls.Add(1)
+	c.MemoryTray.SetMenu(m)
+}
+
+func TestUseMenuBarAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
+	ct := &countingTray{MemoryTray: tray.NewMemoryTray()}
+	env := gfxtest.New(t, 300, 200, gfx.WithTray(ct))
+
+	var barRebuildCount atomic.Int32
+	engine.ConfigureMenuHost(env.Engine, func(h *engine.MenuHost) {
+		h.OnMenuBar = func(m menu.Menu) {
+			if !m.IsEmpty() {
+				barRebuildCount.Add(1)
+			}
+		}
+	})
+
+	var setTick func(int)
+	var setChecked func(bool)
+	var lastBarTick, lastTrayTick int
+
+	App := kitex.FC("MenuRebuildTest", func(kitex.NoProps) kitex.Node {
+		tick, st := kitex.UseState(1)
+		checked, sc := kitex.UseState(false)
+		setTick = st
+		setChecked = sc
+		curTick := tick()
+		curChecked := checked()
+
+		gfx.UseMenuBar(menu.New(
+			menu.Submenu("File",
+				menu.Item{
+					ID:      "act",
+					Label:   "Run",
+					Checked: curChecked,
+					OnClick: func() { lastBarTick = curTick },
+				},
+			),
+		))
+		gfx.UseTrayMenu(menu.New(
+			menu.Item{
+				ID:      "tact",
+				Label:   "Tray Run",
+				Checked: curChecked,
+				OnClick: func() { lastTrayTick = curTick },
+			},
+		))
+		return gfx.View(gfx.ViewProps{ID: "tick"})
+	})
+
+	env.Render(App())
+	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
+		t.Fatalf("initial rebuilds = bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+
+	// Re-rendering with new closures but identical menu structure must NOT rebuild OS menus.
+	setTick(2)
+	env.Flush()
+	setTick(3)
+	env.Flush()
+	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
+		t.Fatalf("unchanged structure caused extra rebuilds: bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+
+	// Triggering items must invoke the LATEST closure (tick=3), not the initial closure (tick=1).
+	if !env.TriggerMenu("act") || lastBarTick != 3 {
+		t.Fatalf("MenuBar click invoked tick %d, want 3", lastBarTick)
+	}
+	if !ct.TriggerMenu("tact") || lastTrayTick != 3 {
+		t.Fatalf("TrayMenu click invoked tick %d, want 3", lastTrayTick)
+	}
+
+	// Changing a structural/visual property (Checked) MUST trigger a rebuild.
+	setChecked(true)
+	env.Flush()
+	if barRebuildCount.Load() != 2 || ct.setMenuCalls.Load() != 2 {
+		t.Fatalf("after Checked change rebuilds = bar:%d tray:%d, want 2/2", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+}
+
+type mockPrefWindow struct {
+	*mockPlatformWindow
+	hasNative    bool
+	preferNative bool
+}
+
+var _ contract.MenuStylePreference = (*mockPrefWindow)(nil)
+
+func (w *mockPrefWindow) HasNativeMenuBar() bool {
+	return w.hasNative
+}
+
+func (w *mockPrefWindow) PreferNativeMenus() bool {
+	return w.preferNative
+}
+
+type mockPrefApp struct {
+	*mockPlatformApp
+	hasNative    bool
+	preferNative bool
+}
+
+func (a *mockPrefApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	return &mockPrefWindow{
+		mockPlatformWindow: raw.(*mockPlatformWindow),
+		hasNative:          a.hasNative,
+		preferNative:       a.preferNative,
+	}, nil
+}
+
+func TestMenuStyleAutoRespectsPlatformPreference(t *testing.T) {
+	// Case 1: Platform supports native menus but prefers custom under Auto (e.g. Windows 11).
+	baseCustom := newMockPlatformApp()
+	pAppCustom := &mockPrefApp{mockPlatformApp: baseCustom, hasNative: true, preferNative: false}
+	appCustom := gfx.NewApp(gfx.AppConfig{Platform: pAppCustom})
+
+	winCustom := appCustom.AddWindow(gfx.WindowConfig{
+		Title:   "Win11Auto",
+		Width:   400,
+		Height:  300,
+		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	})
+
+	done1 := make(chan error, 1)
+	go func() { done1 <- appCustom.Run(context.Background()) }()
+	<-baseCustom.ready
+
+	if winCustom.EffectiveMenuStyle() != gfx.MenuStyleCustom {
+		t.Fatalf("EffectiveMenuStyle() = %v, want MenuStyleCustom when PreferNativeMenus()==false", winCustom.EffectiveMenuStyle())
+	}
+	mw1 := baseCustom.windows[0]
+	mw1.mu.Lock()
+	nativeEmpty := mw1.menuBar.IsEmpty()
+	mw1.mu.Unlock()
+	if !nativeEmpty {
+		t.Fatal("expected native MenuBarTarget to remain empty under MenuStyleAuto when PreferNativeMenus()==false")
+	}
+
+	// Explicitly opting into MenuStyleNative activates the native MenuBarTarget.
+	baseCustom.post(func() {
+		winCustom.SetMenuStyle(gfx.MenuStyleNative)
+	})
+	waitUntil(t, func() bool {
+		mw1.mu.Lock()
+		defer mw1.mu.Unlock()
+		_, ok := mw1.menuBar.FindByID("new")
+		return ok
+	}, "MenuStyleNative to populate native MenuBarTarget")
+	if winCustom.EffectiveMenuStyle() != gfx.MenuStyleNative {
+		t.Fatalf("EffectiveMenuStyle() after SetMenuStyle(Native) = %v, want MenuStyleNative", winCustom.EffectiveMenuStyle())
+	}
+	appCustom.Quit()
+	if err := <-done1; err != nil {
+		t.Fatalf("appCustom.Run error: %v", err)
+	}
+
+	// Case 2: Platform prefers native menus under Auto (e.g. macOS or KDE with active Global Menu).
+	baseNative := newMockPlatformApp()
+	pAppNative := &mockPrefApp{mockPlatformApp: baseNative, hasNative: true, preferNative: true}
+	appNative := gfx.NewApp(gfx.AppConfig{Platform: pAppNative})
+
+	winNative := appNative.AddWindow(gfx.WindowConfig{
+		Title:   "MacAuto",
+		Width:   400,
+		Height:  300,
+		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	})
+
+	done2 := make(chan error, 1)
+	go func() { done2 <- appNative.Run(context.Background()) }()
+	<-baseNative.ready
+
+	if winNative.EffectiveMenuStyle() != gfx.MenuStyleNative {
+		t.Fatalf("EffectiveMenuStyle() = %v, want MenuStyleNative when PreferNativeMenus()==true", winNative.EffectiveMenuStyle())
+	}
+	mw2 := baseNative.windows[0]
+	waitUntil(t, func() bool {
+		mw2.mu.Lock()
+		defer mw2.mu.Unlock()
+		_, ok := mw2.menuBar.FindByID("new")
+		return ok
+	}, "MenuStyleAuto to populate native MenuBarTarget when PreferNativeMenus()==true")
+	appNative.Quit()
+	if err := <-done2; err != nil {
+		t.Fatalf("appNative.Run error: %v", err)
+	}
+
+	// Case 3: Platform lacks a native menu bar at runtime (e.g. GNOME Wayland or KDE without Global Menu).
+	// Even explicitly requesting MenuStyleNative must fall back cleanly to MenuStyleCustom.
+	baseNoNative := newMockPlatformApp()
+	pAppNoNative := &mockPrefApp{mockPlatformApp: baseNoNative, hasNative: false, preferNative: false}
+	appNoNative := gfx.NewApp(gfx.AppConfig{Platform: pAppNoNative})
+
+	// Drop ContextMenuTarget too (matching Wayland/X11) by using mockNoNativeWindow.
+	winNoNative := appNoNative.AddWindow(gfx.WindowConfig{
+		Title:     "GNOMEFallback",
+		Width:     400,
+		Height:    300,
+		MenuStyle: gfx.MenuStyleNative,
+		MenuBar:   menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	})
+
+	done3 := make(chan error, 1)
+	go func() { done3 <- appNoNative.Run(context.Background()) }()
+	<-baseNoNative.ready
+
+	if engine.NativeMenus(winNoNative.Engine()) {
+		t.Fatal("expected engine.NativeMenus()==false when HasNativeMenuBar()==false even under MenuStyleNative")
+	}
+	appNoNative.Quit()
+	if err := <-done3; err != nil {
+		t.Fatalf("appNoNative.Run error: %v", err)
+	}
+}
+
+func TestUseMenuStyleHookReactsToChanges(t *testing.T) {
+	env := gfxtest.New(t, 300, 200)
+
+	View := kitex.FC("MenuStyleConsumer", func(kitex.NoProps) kitex.Node {
+		label := "custom"
+		if gfx.UseMenuStyle() == gfx.MenuStyleNative {
+			label = "native"
+		}
+		return gfx.View(gfx.ViewProps{ID: "menu-style-state"}, kitex.Text(label))
+	})
+
+	env.Render(View())
+	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("custom")
+
+	env.SetMenuStyle(gfx.MenuStyleNative)
+	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("native")
+
+	env.SetMenuStyle(gfx.MenuStyleCustom)
+	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("custom")
+}
+
+func waitUntil(t *testing.T, cond func() bool, desc string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", desc)
+}

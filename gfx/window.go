@@ -5,7 +5,9 @@ import (
 	"runtime"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/platform/clipboard"
@@ -18,6 +20,7 @@ var ErrUnsupportedPlatform = platform.ErrUnsupportedPlatform
 type windowConfig struct {
 	platform.WindowOptions
 	clearColor style.Color
+	menuStyle  MenuStyle
 }
 
 // WindowOption configures a [Window] host.
@@ -73,6 +76,22 @@ func WithClearColor(v style.Color) WindowOption {
 	}
 }
 
+// WithMenuBar sets the initial native menu bar for the window.
+func WithMenuBar(m menu.Menu) WindowOption {
+	cloned := m.Clone()
+	return func(c *windowConfig) {
+		c.MenuBar = &cloned
+	}
+}
+
+// WithMenuStyle selects whether the window delegates menus to the OS or renders
+// them with Kite's GPU overlay components.
+func WithMenuStyle(s MenuStyle) WindowOption {
+	return func(c *windowConfig) {
+		c.menuStyle = s
+	}
+}
+
 type windowHost struct {
 	cfg windowConfig
 }
@@ -104,6 +123,9 @@ func (h *windowHost) configure(o *Options) {
 	o.ClearColor = h.cfg.clearColor
 	o.Fonts = NewSystemFontRegistry()
 	o.Clipboard = clipboard.New()
+	if h.cfg.MenuBar != nil {
+		o.MenuBar = h.cfg.MenuBar.Clone()
+	}
 }
 
 func (h *windowHost) driver() Driver { return nil }
@@ -118,7 +140,15 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	win, err := platform.OpenWindow(h.cfg.WindowOptions)
+	winOpts := h.cfg.WindowOptions
+	if !shouldPassInitialNativeMenuBar(h.cfg.menuStyle) {
+		winOpts.MenuBar = nil
+	} else if winOpts.MenuBar != nil {
+		wrapped := wrapMenuCallbacks(eng, *winOpts.MenuBar)
+		winOpts.MenuBar = &wrapped
+	}
+
+	win, err := platform.OpenWindow(winOpts)
 	if err != nil {
 		return err
 	}
@@ -147,6 +177,9 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	eng.SetWaker(win.Wake)
 	defer eng.SetWaker(nil)
 
+	wireWindowMenuTargets(win, eng, h.cfg.menuStyle)
+	defer clearWindowMenuTargets(eng)
+
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -170,17 +203,26 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 		}
 	}
 	imeTarget, hasIME := win.(contract.IMETarget)
+	frameSync, _ := win.(contract.FrameSyncTarget)
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
 	return win.Run(platform.Handler{
-		OnInput:  eng.HandleInput,
-		OnResize: eng.Resize,
+		OnInput:            eng.HandleInput,
+		OnResize:           eng.Resize,
+		OnVisibilityChange: eng.SetVisible,
 		OnFrame: func() {
 			if stopping() {
+				if frameSync != nil {
+					frameSync.EndFrame(false)
+				}
 				win.Close()
 				return
 			}
+			before := engine.PresentCount(eng)
 			eng.StepFrame()
+			if frameSync != nil {
+				frameSync.EndFrame(engine.PresentCount(eng) != before)
+			}
 			if eng.Err() != nil {
 				win.Close()
 				return
@@ -195,6 +237,109 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 			}
 		},
 	})
+}
+
+func shouldPassInitialNativeMenuBar(pref MenuStyle) bool {
+	return pref == MenuStyleNative || (pref == MenuStyleAuto && runtime.GOOS == "darwin")
+}
+
+func hasNativeMenuBar(win platform.Window) bool {
+	if p, ok := win.(contract.MenuStylePreference); ok {
+		return p.HasNativeMenuBar()
+	}
+	_, ok := win.(contract.MenuBarTarget)
+	return ok
+}
+
+func resolveMenuStyle(win platform.Window, pref MenuStyle) MenuStyle {
+	switch pref {
+	case MenuStyleCustom:
+		return MenuStyleCustom
+	case MenuStyleNative:
+		if hasNativeMenuBar(win) {
+			return MenuStyleNative
+		}
+		if _, ok := win.(contract.ContextMenuTarget); ok {
+			return MenuStyleNative
+		}
+		return MenuStyleCustom
+	default:
+		if p, ok := win.(contract.MenuStylePreference); ok {
+			if p.HasNativeMenuBar() && p.PreferNativeMenus() {
+				return MenuStyleNative
+			}
+			return MenuStyleCustom
+		}
+		if _, ok := win.(contract.MenuBarTarget); ok {
+			return MenuStyleNative
+		}
+		if _, ok := win.(contract.ContextMenuTarget); ok {
+			return MenuStyleNative
+		}
+		return MenuStyleCustom
+	}
+}
+
+func wireWindowMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle) {
+	AttachContextMenuFallback(eng)
+	effective := resolveMenuStyle(win, menuStyle)
+	engine.SetNativeMenus(eng, effective == MenuStyleNative && hasNativeMenuBar(win))
+	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+		h.OnMenuBar = nil
+		h.OnContextMenu = nil
+		h.OnWindowMenu = nil
+		if effective != MenuStyleCustom {
+			if mb, ok := win.(contract.MenuBarTarget); ok {
+				h.OnMenuBar = func(m menu.Menu) {
+					mb.SetMenuBar(wrapMenuCallbacks(eng, m))
+				}
+			}
+			if cm, ok := win.(contract.ContextMenuTarget); ok {
+				h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
+					return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
+				}
+			}
+		}
+		if wm, ok := win.(contract.WindowMenuTarget); ok {
+			h.OnWindowMenu = wm.ShowWindowMenu
+		}
+	})
+	if effective != MenuStyleCustom {
+		if mb, ok := win.(contract.MenuBarTarget); ok {
+			if cur := eng.MenuBar(); !cur.IsEmpty() {
+				mb.SetMenuBar(wrapMenuCallbacks(eng, cur))
+			}
+		}
+	}
+}
+
+func clearWindowMenuTargets(eng *Engine) {
+	unregisterFloatingDropdown(eng.Document())
+	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+		h.OnMenuBar = nil
+		h.OnContextMenu = nil
+		h.OnWindowMenu = nil
+	})
+}
+
+func wrapMenuCallbacks(eng *Engine, m menu.Menu) menu.Menu {
+	out := m.Clone()
+	wrapMenuItems(eng, out.Items)
+	return out
+}
+
+func wrapMenuItems(eng *Engine, items []menu.Item) {
+	for i := range items {
+		if fn := items[i].OnClick; fn != nil {
+			cb := fn
+			items[i].OnClick = func() {
+				eng.PostMacro(cb)
+			}
+		}
+		if len(items[i].Submenu.Items) > 0 {
+			wrapMenuItems(eng, items[i].Submenu.Items)
+		}
+	}
 }
 
 // borrowedDriver forwards to a driver whose lifetime the window host manages.
