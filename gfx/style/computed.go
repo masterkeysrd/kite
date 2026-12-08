@@ -8,25 +8,18 @@ import (
 // Computed holds the resolved style after the cascade. Relative and intrinsic
 // dimensions are still resolved during layout.
 type Computed struct {
-	Display       Display       // Layout mode of the element.
-	ListStyleType ListStyleType // Marker for list items.
-
-	FlexDirection  FlexDirection // Main-axis direction of a flex container.
-	FlexWrap       FlexWrap      // Whether items can form multiple flex lines.
-	JustifyContent Justify       // Distribution of free space along the main axis.
-	AlignItems     Align         // Default cross-axis alignment of items.
-	AlignContent   Align         // Cross-axis alignment of flex lines.
-	AlignSelf      Align         // Overrides the container's AlignItems for this item.
-	Gap            Gap           // Spacing in a flex container.
-	GridGap        Gap           // Spacing between grid tracks.
-	Flex           FlexItem      // Sizing rules for this flex item.
-	Order          int           // Flex item sort key; smaller values come first.
-
 	GridTemplateColumns []GridTrackSize // Sizes of the explicit grid columns.
 	GridTemplateRows    []GridTrackSize // Sizes of the explicit grid rows.
 	GridColumn          GridPlacement   // Column placement within the parent grid.
 	GridRow             GridPlacement   // Row placement within the parent grid.
+	FontFamily          string          // Requested font family.
+	Order               int             // Flex item sort key; smaller values come first.
+	Animation           *Animation      // Optional declarative paint-only animation evaluated when visible.
+	Scrollbar           *ScrollbarStyle // Resolved scrollbar mode and visual properties (nil means defaults).
 
+	Gap       Gap       // Spacing in a flex container.
+	GridGap   Gap       // Spacing between grid tracks.
+	Flex      FlexItem  // Sizing rules for this flex item.
 	Width     Dimension // Preferred box width.
 	Height    Dimension // Preferred box height.
 	MinWidth  Dimension // Lower bound on the box width.
@@ -35,38 +28,78 @@ type Computed struct {
 	MaxHeight Dimension // Upper bound on the box height.
 	Padding   Edges     // Space between the border and content.
 	Margin    Edges     // Space outside the border.
-
-	TextAlign    TextAlign    // Horizontal alignment of inline content.
-	TextWrap     TextWrap     // Requested soft-wrapping mode.
-	TextOverflow TextOverflow // How overflowing text is marked.
-	WhiteSpace   WhiteSpace   // How whitespace and wrapping are handled.
-	WordBreak    WordBreak    // Requested rules for breaks within words.
-	OverflowWrap OverflowWrap // Fallback breaks for long unbreakable runs.
-
-	OverflowX  Overflow       // Horizontal overflow behavior.
-	OverflowY  Overflow       // Vertical overflow behavior.
-	ScrollbarX bool           // Enables a horizontal scrollbar in a scrollable overflow mode.
-	ScrollbarY bool           // Enables a vertical scrollbar in a scrollable overflow mode.
-	Scrollbar  ScrollbarStyle // Resolved scrollbar mode and visual properties.
-
-	FontFamily string     // Requested font family.
-	FontSize   float32    // Font size in pixels.
-	LineHeight float32    // Line height in pixels; a nonpositive value uses font metrics.
-	FontWeight FontWeight // Requested font weight.
-	FontStyle  FontStyle  // Requested upright or italic face.
-	Color      Color      // Foreground text color.
-	Background Color      // Box fill color.
+	FontSize  float32   // Font size in pixels.
+	LineHeight float32  // Line height in pixels; a nonpositive value uses font metrics.
+	Color     Color     // Foreground text color.
+	Background Color    // Box fill color.
 	// SelectionBackground fills the area under selected text. It is resolved
 	// from the element's Selection rule (or inherited from an ancestor that
 	// declared one) and defaults to DefaultSelectionBackground (ADR-036).
 	SelectionBackground Color
-	Border              Border      // Box stroke and corner shape.
-	BoxShadow           BoxShadow   // Shadow cast by the box.
-	Outline             Outline     // Ring drawn outside the border edge; never affects layout.
-	Transform           Transform   // Paint-time translation; never affects layout.
-	Animation           *Animation  // Optional declarative paint-only animation evaluated when visible.
-	Opacity             float32     // Opacity multiplier for the element and its descendants; 1 is opaque.
-	Cursor              CursorShape // Pointer shape over the element.
+	Border              Border    // Box stroke and corner shape.
+	BoxShadow           BoxShadow // Shadow cast by the box.
+	Outline             Outline   // Ring drawn outside the border edge; never affects layout.
+	Transform           Transform // Paint-time translation; never affects layout.
+	Opacity             float32   // Opacity multiplier for the element and its descendants; 1 is opaque.
+
+	FontWeight     FontWeight    // Requested font weight.
+	Display        Display       // Layout mode of the element.
+	ListStyleType  ListStyleType // Marker for list items.
+	FlexDirection  FlexDirection // Main-axis direction of a flex container.
+	FlexWrap       FlexWrap      // Whether items can form multiple flex lines.
+	JustifyContent Justify       // Distribution of free space along the main axis.
+	AlignItems     Align         // Default cross-axis alignment of items.
+	AlignContent   Align         // Cross-axis alignment of flex lines.
+	AlignSelf      Align         // Overrides the container's AlignItems for this item.
+	TextAlign      TextAlign     // Horizontal alignment of inline content.
+	TextWrap       TextWrap      // Requested soft-wrapping mode.
+	TextOverflow   TextOverflow  // How overflowing text is marked.
+	WhiteSpace     WhiteSpace    // How whitespace and wrapping are handled.
+	WordBreak      WordBreak     // Requested rules for breaks within words.
+	OverflowWrap   OverflowWrap  // Fallback breaks for long unbreakable runs.
+	OverflowX      Overflow      // Horizontal overflow behavior.
+	OverflowY      Overflow      // Vertical overflow behavior.
+	ScrollbarX     bool          // Enables a horizontal scrollbar in a scrollable overflow mode.
+	ScrollbarY     bool          // Enables a vertical scrollbar in a scrollable overflow mode.
+	FontStyle      FontStyle     // Requested upright or italic face.
+	Cursor         CursorShape   // Pointer shape over the element.
+}
+
+// ScrollbarStyle returns the resolved scrollbar styling for c, falling back to
+// the default palette and geometry when c or c.Scrollbar is nil.
+func (c *Computed) ScrollbarStyle() ScrollbarStyle {
+	if c == nil || c.Scrollbar == nil {
+		return defaultScrollbar
+	}
+	return *c.Scrollbar
+}
+
+func scrollbarLayoutDiff(a, b *ScrollbarStyle) bool {
+	if a == b {
+		return false
+	}
+	sa, sb := defaultScrollbar, defaultScrollbar
+	if a != nil {
+		sa = *a
+	}
+	if b != nil {
+		sb = *b
+	}
+	return sa.Mode != sb.Mode || (sa.Mode == ScrollbarClassic && sa.Width != sb.Width)
+}
+
+func scrollbarPaintDiff(a, b *ScrollbarStyle) bool {
+	if a == b {
+		return false
+	}
+	sa, sb := defaultScrollbar, defaultScrollbar
+	if a != nil {
+		sa = *a
+	}
+	if b != nil {
+		sb = *b
+	}
+	return sa != sb
 }
 
 // DefaultSelectionBackground is the translucent system highlight painted
@@ -85,7 +118,7 @@ func DefaultStyle() Computed {
 		Opacity:             1,
 		ScrollbarX:          true,
 		ScrollbarY:          true,
-		Scrollbar:           defaultScrollbarStyle(),
+		Scrollbar:           &defaultScrollbar,
 		AlignItems:          AlignStretch,
 		AlignContent:        AlignStretch,
 		Flex:                FlexItem{Shrink: 1},
@@ -145,8 +178,7 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.OverflowY != other.OverflowY ||
 		c.ScrollbarX != other.ScrollbarX ||
 		c.ScrollbarY != other.ScrollbarY ||
-		c.Scrollbar.Mode != other.Scrollbar.Mode ||
-		(c.Scrollbar.Mode == ScrollbarClassic && c.Scrollbar.Width != other.Scrollbar.Width) ||
+		scrollbarLayoutDiff(c.Scrollbar, other.Scrollbar) ||
 		c.FontFamily != other.FontFamily ||
 		c.FontSize != other.FontSize ||
 		c.LineHeight != other.LineHeight ||
@@ -175,7 +207,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Opacity != other.Opacity ||
 		c.Border != other.Border ||
 		c.Cursor != other.Cursor ||
-		c.Scrollbar != other.Scrollbar ||
+		scrollbarPaintDiff(c.Scrollbar, other.Scrollbar) ||
 		c.ScrollbarX != other.ScrollbarX ||
 		c.ScrollbarY != other.ScrollbarY
 }

@@ -77,6 +77,9 @@ type Painter struct {
 	// element with an active declarative style animation. Offscreen elements are
 	// culled and do not set this flag.
 	HasActiveAnimation bool
+
+	paintedOnce      bool
+	transformSubtree map[render.Object]struct{}
 }
 
 func New(fonts *text.FontRegistry) *Painter {
@@ -93,6 +96,25 @@ func New(fonts *text.FontRegistry) *Painter {
 // ScrollbarTarget identifies the scrollbar axis and part currently hovered or active.
 type ScrollbarTarget = shared.ScrollbarTarget
 
+// HasAnyTransform reports whether the last painted frame contained any
+// transformed node (or has not painted yet).
+func (p *Painter) HasAnyTransform() bool {
+	return !p.paintedOnce || len(p.transformSubtree) > 0
+}
+
+// CanPruneHitTest reports whether a render object and its descendants had no
+// paint-time transforms in the last painted frame and may safely prune
+// hit-tests outside its own border-box.
+func (p *Painter) CanPruneHitTest(ro render.Object) bool {
+	if !p.paintedOnce {
+		return false
+	}
+	if len(p.transformSubtree) == 0 {
+		return true
+	}
+	_, has := p.transformSubtree[ro]
+	return !has
+}
 // SelectionRect is a resolved text-selection highlight in logical pixels.
 type SelectionRect struct {
 	Rect geom.Rect
@@ -102,6 +124,8 @@ type SelectionRect struct {
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.HasActiveAnimation = false
 	p.highlightFound = false
+	p.paintedOnce = true
+	clear(p.transformSubtree)
 	p.cleanups = p.cleanups[:0]
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
@@ -517,7 +541,9 @@ func (p *Painter) finishBox(b *boxCleanup) {
 	}
 	p.Scene.PopClip()
 
-	p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY, b.alpha)
+	if (b.maxY > 0 && b.c.ScrollbarY) || (b.maxX > 0 && b.c.ScrollbarX) {
+		p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY, b.alpha)
+	}
 }
 
 func accumulatedOpacity(node, ancestor render.Object, alpha float32) float32 {
@@ -572,6 +598,15 @@ func (p *Painter) box(
 		o.Y += ty
 		bounds.Origin.X += tx
 		bounds.Origin.Y += ty
+		if p.transformSubtree == nil {
+			p.transformSubtree = make(map[render.Object]struct{})
+		}
+		for cur := ro; cur != nil; cur = cur.Parent() {
+			if _, seen := p.transformSubtree[cur]; seen {
+				break
+			}
+			p.transformSubtree[cur] = struct{}{}
+		}
 	}
 	activeClip := p.visibleClip()
 	if animActive && activeClip.Overlaps(bounds) {
@@ -631,13 +666,81 @@ func (p *Painter) box(
 		p.highlightFound = true
 	}
 
+	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+		if activeClip.Overlaps(bounds) {
+			if img, ok := ro.LogicalNode().(interface{ ImageSource() (uint64, image.Image) }); ok {
+				l, t, r, bt := b.Left+c.Padding.Left,
+					b.Top+c.Padding.Top,
+					b.Right+c.Padding.Right,
+					b.Bottom+c.Padding.Bottom
+				content := rect(
+					o.X+l,
+					o.Y+t,
+					max(0, bounds.Size.Width-l-r),
+					max(0, bounds.Size.Height-t-bt),
+				)
+				if activeClip.Overlaps(content) {
+					id, src := img.ImageSource()
+					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+				}
+			}
+		}
+		return o, alpha, false, false
+	}
+
 	l, t, r, bt := b.Left+c.Padding.Left,
 		b.Top+c.Padding.Top,
 		b.Right+c.Padding.Right,
 		b.Bottom+c.Padding.Bottom
-	content, clip, clips := port.ChildClipRect(f, c, bounds, p.Scene.Viewport())
+	content := rect(
+		bounds.Origin.X+l,
+		bounds.Origin.Y+t,
+		max(0, bounds.Size.Width-l-r),
+		max(0, bounds.Size.Height-t-bt),
+	)
+	if f.HasScrollbarY || f.HasScrollbarX {
+		sbSize := f.ScrollbarSize()
+		if sbSize.Width > 0 {
+			content.Size.Width = max(0, content.Size.Width-port.UnitToPx(sbSize.Width))
+		}
+		if sbSize.Height > 0 {
+			content.Size.Height = max(0, content.Size.Height-port.UnitToPx(sbSize.Height))
+		}
+	}
+	clip := content
+	if c.OverflowX == style.OverflowVisible {
+		clip.Origin.X = 0
+		clip.Size.Width = p.Scene.Viewport().Width
+	}
+	if c.OverflowY == style.OverflowVisible {
+		clip.Origin.Y = 0
+		clip.Size.Height = p.Scene.Viewport().Height
+	}
+	childVisible := activeClip.Intersect(clip)
 
-	inner := insetRadii(radii, l, t, r, bt)
+	if childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0 {
+		ro.ClearDirty(render.DirtyScroll)
+		if activeClip.Overlaps(bounds) {
+			el, _ := ro.LogicalNode().(dom.Element)
+			if activeClip.Overlaps(content) {
+				if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
+					id, src := img.ImageSource()
+					borderInnerRadii := insetRadii(radii, b.Left, b.Top, b.Right, b.Bottom)
+					p.image(id, src, snapRect(content, p.Scene.ScaleFactor()), borderInnerRadii, alpha)
+				}
+			}
+			if (c.ScrollbarX && (c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll)) ||
+				(c.ScrollbarY && (c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll)) {
+				x, y, maxX, maxY := port.ResolveScrollOffset(ro, el, c)
+				if maxX > 0 || maxY > 0 {
+					p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY, alpha)
+				}
+			}
+		}
+		return o, alpha, false, true
+	}
+
 	el, _ := ro.LogicalNode().(dom.Element)
 	if activeClip.Overlaps(content) {
 		if img, ok := el.(interface{ ImageSource() (uint64, image.Image) }); ok {
@@ -647,22 +750,17 @@ func (p *Painter) box(
 		}
 	}
 
-	if !clips {
-		return o, alpha, false, false
+	var x, y, maxX, maxY float32
+	if c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll ||
+		c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll {
+		x, y, maxX, maxY = port.ResolveScrollOffset(ro, el, c)
+	} else if _, isCaret := el.(dom.CaretOwner); isCaret {
+		x, y, maxX, maxY = port.ResolveScrollOffset(ro, el, c)
 	}
-	childVisible := activeClip.Intersect(clip)
-
-	x, y, maxX, maxY := port.ResolveScrollOffset(ro, el, c)
 	input, _ := el.(element.TextControl)
 	ro.ClearDirty(render.DirtyScroll)
 
-	if childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0 {
-		if activeClip.Overlaps(bounds) {
-			p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY, alpha)
-		}
-		return o, alpha, false, true
-	}
-
+	inner := insetRadii(radii, l, t, r, bt)
 	p.Scene.PushClip(snapRect(clip, p.Scene.ScaleFactor()), inner)
 	o.X -= x
 	o.Y -= y
@@ -697,11 +795,12 @@ func (p *Painter) paintScrollbars(
 	x, y, maxX, maxY, alpha float32,
 ) {
 	bars := port.ComputeScrollbars(f, c, bounds, x, y, maxX, maxY)
+	sb := c.ScrollbarStyle()
 	if bars.HasY {
-		p.drawScrollbarAxis(ro, port.ScrollbarAxisY, bars.Y, c.Scrollbar, alpha)
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisY, bars.Y, sb, alpha)
 	}
 	if bars.HasX {
-		p.drawScrollbarAxis(ro, port.ScrollbarAxisX, bars.X, c.Scrollbar, alpha)
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisX, bars.X, sb, alpha)
 	}
 }
 

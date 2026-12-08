@@ -195,6 +195,15 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		Version: func() uint64 {
 			return e.version
 		},
+		TransformOffset: gfxTransformOffset,
+		HasAnyTransform: func() bool {
+			return e.tree.HasDirty(render.DirtyPaint|render.ChildNeedsPaint) || e.painter.HasAnyTransform()
+		},
+		CanPruneSubtree: func(ro render.Object) bool {
+			return e.painter.CanPruneHitTest(ro)
+		},
+		ScrollOffset:     gfxScrollOffset,
+		ScrollbarHitTest: gfxScrollbarHitTest,
 	}
 	e.view = &view{RenderView: renderView}
 	e.doc.SetDefaultView(e.view)

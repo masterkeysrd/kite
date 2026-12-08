@@ -69,13 +69,19 @@ func ResolveScrollOffset(ro render.Object, el dom.Element, c *style.Computed) (s
 		return 0, 0, 0, 0
 	}
 	sx, sy = el.Scroll()
+	canScrollX := c.OverflowX == style.OverflowAuto || c.OverflowX == style.OverflowScroll
+	canScrollY := c.OverflowY == style.OverflowAuto || c.OverflowY == style.OverflowScroll
+	if sx == 0 && sy == 0 && (!canScrollX || !c.ScrollbarX) && (!canScrollY || !c.ScrollbarY) {
+		return 0, 0, 0, 0
+	}
 	mx, my := ro.MaxScroll()
 	maxX, maxY = UnitToPx(mx), UnitToPx(my)
-	_, isCaret := el.(dom.CaretOwner)
-	if !isCaret && c.OverflowX != style.OverflowAuto && c.OverflowX != style.OverflowScroll {
-		sx = 0
+	if !canScrollX {
+		if _, isCaret := el.(dom.CaretOwner); !isCaret {
+			sx = 0
+		}
 	}
-	if c.OverflowY != style.OverflowAuto && c.OverflowY != style.OverflowScroll {
+	if !canScrollY {
 		sy = 0
 	}
 	sx = min(max(0, sx), maxX)
@@ -124,12 +130,16 @@ func ChildClipRect(f *layout.Fragment, c *style.Computed, bounds geom.Rect, view
 // ScrollbarAxesVisible reports which scrollbar axes should be rendered and
 // interactive for f given its computed style and maximum scroll extents.
 func ScrollbarAxesVisible(f *layout.Fragment, c *style.Computed, maxX, maxY float32) (visX, visY bool) {
-	if f == nil || c == nil || c.Scrollbar.Width <= 0 {
+	if f == nil || c == nil {
+		return false, false
+	}
+	sb := c.ScrollbarStyle()
+	if sb.Width <= 0 {
 		return false, false
 	}
 	canX := c.ScrollbarX && (c.OverflowX == style.OverflowScroll || c.OverflowX == style.OverflowAuto) && maxX > 0
 	canY := c.ScrollbarY && (c.OverflowY == style.OverflowScroll || c.OverflowY == style.OverflowAuto) && maxY > 0
-	if c.Scrollbar.Mode == style.ScrollbarClassic {
+	if sb.Mode == style.ScrollbarClassic {
 		canX = canX && f.HasScrollbarX
 		canY = canY && f.HasScrollbarY
 	}
@@ -172,7 +182,8 @@ func ComputeScrollbars(
 		pageY = UnitToPx(vp.Height)
 	}
 
-	laneWidth := c.Scrollbar.Width
+	sb := c.ScrollbarStyle()
+	laneWidth := sb.Width
 	if laneWidth <= 0 {
 		return ScrollbarsGeometry{}
 	}
@@ -202,7 +213,7 @@ func ComputeScrollbars(
 		if visX {
 			opp = laneWidth
 		}
-		if g, ok := computeScrollbarAxis(paddingBox, c.Scrollbar, scrollY, maxY, opp, pageY, true); ok {
+		if g, ok := computeScrollbarAxis(paddingBox, sb, scrollY, maxY, opp, pageY, true); ok {
 			out.HasY = true
 			out.Y = g
 		}
@@ -212,7 +223,7 @@ func ComputeScrollbars(
 		if out.HasY {
 			opp = laneWidth
 		}
-		if g, ok := computeScrollbarAxis(paddingBox, c.Scrollbar, scrollX, maxX, opp, pageX, false); ok {
+		if g, ok := computeScrollbarAxis(paddingBox, sb, scrollX, maxX, opp, pageX, false); ok {
 			out.HasX = true
 			out.X = g
 		}

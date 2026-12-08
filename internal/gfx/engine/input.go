@@ -90,11 +90,22 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		} else if raw.Move {
 			e.blink.pressed.Store(false)
 		}
-		if consumed, needsFrame := e.scrollbars.HandleMouse(raw, e.hitTestScrollbar, e.pipeline.RenderObject); consumed {
+		if consumed, needsFrame := e.scrollbars.HandleActiveDrag(raw, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
 			if needsFrame || e.pipeline.NeedsFrame() {
 				e.RequestFrame()
 			}
 			return
+		}
+		if raw.DeltaX == 0 && raw.DeltaY == 0 {
+			ptHit := e.view.HitTestPoint(raw.X, raw.Y)
+			if consumed, needsFrame := e.scrollbars.HandleMouseWithHit(raw, ptHit.Scrollbar, ptHit.HasScrollbar, e.view.HitTestScrollbar, e.pipeline.RenderObject); consumed {
+				if needsFrame || e.pipeline.NeedsFrame() {
+					e.RequestFrame()
+				}
+				return
+			}
+			e.view.CacheHitTarget(raw.X, raw.Y, ptHit.Target)
+			defer e.view.ClearHitCache()
 		}
 	case *input.RawFocusIn:
 		e.blink.windowBlurred.Store(false)
@@ -141,7 +152,7 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		e.deliver(n, ev)
 		if _, isWheel := ev.(*event.WheelEvent); isWheel {
 			if m, ok := raw.(*input.RawMouse); ok {
-				e.scrollbars.RefreshHover(m.X, m.Y, e.hitTestScrollbar, e.pipeline.RenderObject)
+				e.scrollbars.RefreshHover(m.X, m.Y, e.view.HitTestScrollbar, e.pipeline.RenderObject)
 			}
 		}
 	}

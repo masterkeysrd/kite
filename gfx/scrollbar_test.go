@@ -515,3 +515,72 @@ func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 		t.Fatalf("inherited overlay content width = %g (ok=%v), want 100", contentRect.Size.Width, ok)
 	}
 }
+
+func TestUnifiedHitTest_TransformedAndClippedDOMTargets(t *testing.T) {
+	t.Run("transformed button escaping OverflowVisible parent", func(t *testing.T) {
+		env := gfxtest.New(t, 240, 120)
+		eng := env.Engine
+
+		clicks := 0
+		btn := element.View().Style(style.S().
+			Width(style.Px(40)).
+			Height(style.Px(30)).
+			Transform(style.Translate(style.Px(120), style.Px(20))))
+		btn.OnEvent(event.EventClick, func(event.Event) { clicks++ })
+
+		// Parent is only 60x60 OverflowVisible; transformed child renders at X=[120,160), Y=[20,50).
+		parent := element.View(btn).Style(style.S().Width(style.Px(60)).Height(style.Px(60)))
+		env.Mount(parent)
+		env.Flush()
+
+		// Untransformed origin (10, 10) must NOT click the button.
+		eng.SendMouse(10, 10, event.ButtonLeft, false, false)
+		eng.SendMouse(10, 10, event.ButtonLeft, true, false)
+		env.Flush()
+		if clicks != 0 {
+			t.Fatalf("untransformed click hit button (%d clicks), want 0", clicks)
+		}
+
+		// Transformed position (130, 30) outside parent's 60x60 box MUST click the button.
+		eng.SendMouse(130, 30, event.ButtonLeft, false, false)
+		eng.SendMouse(130, 30, event.ButtonLeft, true, false)
+		env.Flush()
+		if clicks != 1 {
+			t.Fatalf("transformed click count = %d, want 1", clicks)
+		}
+	})
+
+	t.Run("overflow clipped child ignores clicks outside clip rect", func(t *testing.T) {
+		env := gfxtest.New(t, 200, 200)
+		eng := env.Engine
+
+		clicks := 0
+		btn := element.View().Style(style.S().Width(style.Px(100)).Height(style.Px(100)))
+		btn.OnEvent(event.EventClick, func(event.Event) { clicks++ })
+
+		clipBox := element.View(btn).Style(style.S().
+			Width(style.Px(60)).
+			Height(style.Px(60)).
+			Padding(10).
+			OverflowX(style.OverflowHidden).
+			OverflowY(style.OverflowHidden))
+		env.Mount(clipBox)
+		env.Flush()
+
+		// Child content is clipped to [10, 50) x [10, 50). Click in right padding at (55, 25) must miss btn.
+		eng.SendMouse(55, 25, event.ButtonLeft, false, false)
+		eng.SendMouse(55, 25, event.ButtonLeft, true, false)
+		env.Flush()
+		if clicks != 0 {
+			t.Fatalf("click inside clipped padding hit child (%d clicks), want 0", clicks)
+		}
+
+		// Click inside visible content at (25, 25) hits btn.
+		eng.SendMouse(25, 25, event.ButtonLeft, false, false)
+		eng.SendMouse(25, 25, event.ButtonLeft, true, false)
+		env.Flush()
+		if clicks != 1 {
+			t.Fatalf("visible click count = %d, want 1", clicks)
+		}
+	})
+}

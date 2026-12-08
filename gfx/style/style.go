@@ -1167,22 +1167,26 @@ func (s Style) Apply(base Computed) Computed {
 	if sb, ok := s.scrollbar.Get(); ok {
 		base.ScrollbarX = sb.X.UnwrapOr(base.ScrollbarX)
 		base.ScrollbarY = sb.Y.UnwrapOr(base.ScrollbarY)
-		base.Scrollbar.Mode = sb.Mode.UnwrapOr(base.Scrollbar.Mode)
-		base.Scrollbar.Width = sb.Width.UnwrapOr(base.Scrollbar.Width)
-		base.Scrollbar.Radius = sb.Radius.UnwrapOr(base.Scrollbar.Radius)
-		base.Scrollbar.Inset = sb.Inset.UnwrapOr(base.Scrollbar.Inset)
-		base.Scrollbar.TrackColor = sb.TrackColor.UnwrapOr(base.Scrollbar.TrackColor)
-		base.Scrollbar.TrackBorderColor = sb.TrackBorderColor.UnwrapOr(base.Scrollbar.TrackBorderColor)
-		base.Scrollbar.ThumbColor = sb.ThumbColor.UnwrapOr(base.Scrollbar.ThumbColor)
-		if sb.ThumbHoverColor.IsSet() {
-			base.Scrollbar.ThumbHoverColor = sb.ThumbHoverColor.Value()
-		} else if sb.ThumbColor.IsSet() {
-			base.Scrollbar.ThumbHoverColor = deriveThumbHover(base.Scrollbar.ThumbColor)
-		}
-		if sb.ThumbActiveColor.IsSet() {
-			base.Scrollbar.ThumbActiveColor = sb.ThumbActiveColor.Value()
-		} else if sb.ThumbColor.IsSet() {
-			base.Scrollbar.ThumbActiveColor = deriveThumbActive(base.Scrollbar.ThumbColor)
+		if sb.hasVisualOverrides() {
+			cur := base.ScrollbarStyle()
+			cur.Mode = sb.Mode.UnwrapOr(cur.Mode)
+			cur.Width = sb.Width.UnwrapOr(cur.Width)
+			cur.Radius = sb.Radius.UnwrapOr(cur.Radius)
+			cur.Inset = sb.Inset.UnwrapOr(cur.Inset)
+			cur.TrackColor = sb.TrackColor.UnwrapOr(cur.TrackColor)
+			cur.TrackBorderColor = sb.TrackBorderColor.UnwrapOr(cur.TrackBorderColor)
+			cur.ThumbColor = sb.ThumbColor.UnwrapOr(cur.ThumbColor)
+			if sb.ThumbHoverColor.IsSet() {
+				cur.ThumbHoverColor = sb.ThumbHoverColor.Value()
+			} else if sb.ThumbColor.IsSet() {
+				cur.ThumbHoverColor = deriveThumbHover(cur.ThumbColor)
+			}
+			if sb.ThumbActiveColor.IsSet() {
+				cur.ThumbActiveColor = sb.ThumbActiveColor.Value()
+			} else if sb.ThumbColor.IsSet() {
+				cur.ThumbActiveColor = deriveThumbActive(cur.ThumbColor)
+			}
+			base.Scrollbar = &cur
 		}
 	}
 	base.FontFamily = s.fontFamily.UnwrapOr(base.FontFamily)

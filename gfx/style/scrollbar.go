@@ -158,6 +158,20 @@ type ScrollbarStyle struct {
 	ThumbActiveColor Color         // Thumb color while active/dragged.
 }
 
+var defaultScrollbar = defaultScrollbarStyle()
+
+func (s Scrollbar) hasVisualOverrides() bool {
+	return s.Mode.IsSet() ||
+		s.Width.IsSet() ||
+		s.Radius.IsSet() ||
+		s.Inset.IsSet() ||
+		s.TrackColor.IsSet() ||
+		s.TrackBorderColor.IsSet() ||
+		s.ThumbColor.IsSet() ||
+		s.ThumbHoverColor.IsSet() ||
+		s.ThumbActiveColor.IsSet()
+}
+
 func defaultScrollbarStyle() ScrollbarStyle {
 	return ScrollbarStyle{
 		Mode:             ScrollbarClassic,
