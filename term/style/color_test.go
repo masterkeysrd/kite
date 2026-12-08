@@ -18,9 +18,21 @@ func TestColorConstructors(t *testing.T) {
 
 	t.Run("RGBA", func(t *testing.T) {
 		got := RGBA(12, 34, 56, 128)
-		want := color.RGBA{R: 12, G: 34, B: 56, A: 128}
+		want := color.NRGBA{R: 12, G: 34, B: 56, A: 128}
 		if got != want {
 			t.Fatalf("RGBA() = %#v, want %#v", got, want)
+		}
+
+		// Opaque RGBA matches RGB for clean equality comparisons.
+		if gotOpaque := RGBA(12, 34, 56, 255); gotOpaque != RGB(12, 34, 56) {
+			t.Fatalf("RGBA(..., 255) = %#v, want %#v", gotOpaque, RGB(12, 34, 56))
+		}
+
+		// Straight alpha allows R > A without premultiplication constraints.
+		gotBright := RGBA(255, 0, 0, 128)
+		wantBright := color.NRGBA{R: 255, G: 0, B: 0, A: 128}
+		if gotBright != wantBright {
+			t.Fatalf("RGBA(255, 0, 0, 128) = %#v, want %#v", gotBright, wantBright)
 		}
 	})
 
@@ -47,8 +59,9 @@ func TestParseHexAndHex(t *testing.T) {
 		{name: "3-digit uppercase", input: "#F0A", want: color.RGBA{R: 0xff, G: 0x00, B: 0xaa, A: 255}},
 		{name: "6-digit with hash", input: "#1e293b", want: color.RGBA{R: 0x1e, G: 0x29, B: 0x3b, A: 255}},
 		{name: "6-digit without hash", input: "38BDF8", want: color.RGBA{R: 0x38, G: 0xbd, B: 0xf8, A: 255}},
-		{name: "8-digit with hash", input: "#11223380", want: color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0x80}},
-		{name: "8-digit without hash", input: "ff00ff00", want: color.RGBA{R: 0xff, G: 0x00, B: 0xff, A: 0x00}},
+		{name: "8-digit with hash", input: "#11223380", want: color.NRGBA{R: 0x11, G: 0x22, B: 0x33, A: 0x80}},
+		{name: "8-digit opaque", input: "#112233ff", want: color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xff}},
+		{name: "8-digit without hash", input: "ff00ff00", want: color.NRGBA{R: 0xff, G: 0x00, B: 0xff, A: 0x00}},
 		{name: "empty", input: "", wantErr: true},
 		{name: "only hash", input: "#", wantErr: true},
 		{name: "double hash", input: "##fff", wantErr: true},

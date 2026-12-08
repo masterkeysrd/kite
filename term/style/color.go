@@ -37,8 +37,14 @@ func RGB(r, g, b uint8) color.Color {
 }
 
 // RGBA returns a color with the given 8-bit red, green, blue, and alpha channels.
+// Opaque colors (a == 255) return [color.RGBA]; translucent colors (a < 255)
+// return straight-alpha [color.NRGBA] so channels are never invalidly
+// premultiplied.
 func RGBA(r, g, b, a uint8) color.Color {
-	return color.RGBA{R: r, G: g, B: b, A: a}
+	if a == 255 {
+		return color.RGBA{R: r, G: g, B: b, A: 255}
+	}
+	return color.NRGBA{R: r, G: g, B: b, A: a}
 }
 
 // ParseHex parses a CSS-style hex color string in #RGB, RGB, #RRGGBB, RRGGBB,
@@ -70,7 +76,7 @@ func ParseHex(hex string) (color.Color, error) {
 		if !ok1 || !ok2 || !ok3 || !ok4 {
 			return nil, fmt.Errorf("style.ParseHex: invalid hex color %q", hex)
 		}
-		return color.RGBA{R: r, G: g, B: b, A: a}, nil
+		return RGBA(r, g, b, a), nil
 	default:
 		return nil, fmt.Errorf("style.ParseHex: invalid hex color %q", hex)
 	}

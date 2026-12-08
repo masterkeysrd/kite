@@ -107,6 +107,13 @@ func TestInterpolate(t *testing.T) {
 			want: s.Display(style.DisplayGrid),
 			p:    0.5,
 		},
+		{
+			name: "opacity",
+			a:    s.Opacity(0),
+			b:    s.Opacity(1),
+			want: s.Opacity(0.5),
+			p:    0.5,
+		},
 	}
 
 	for _, tc := range tests {

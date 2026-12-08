@@ -72,9 +72,18 @@ func Interpolate(start, end Style, p float64) Style {
 
 	frame = interpolateDimensions(frame, start, end, p)
 	frame = interpolateColors(frame, start, end, p)
+	frame = interpolateOpacity(frame, start, end, p)
 	frame = interpolateGrid(frame, start, end, p)
 	frame = interpolateBoxSpacing(frame, start, end, p)
 	frame = interpolateBorder(frame, start, end, p)
+	return frame
+}
+
+func interpolateOpacity(frame, start, end Style, p float64) Style {
+	if x, y := start.OpacityOpt(), end.OpacityOpt(); x.IsSet() && y.IsSet() {
+		v := interpolateFloat(float64(x.Value()), float64(y.Value()), p)
+		frame = frame.Opacity(float32(v))
+	}
 	return frame
 }
 

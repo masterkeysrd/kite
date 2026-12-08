@@ -13,7 +13,8 @@ func TestHotStructSizeBudgets(t *testing.T) {
 		got  uintptr
 		max  uintptr
 	}{
-		{"Computed", unsafe.Sizeof(Computed{}), 896},
+		// Keep Computed <= 888 B so heap allocations (+8 B malloc header) stay in the 896 B size class.
+		{"Computed", unsafe.Sizeof(Computed{}), 888},
 	}
 	for _, tc := range tests {
 		if tc.got > tc.max {

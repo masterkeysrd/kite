@@ -1,5 +1,12 @@
 package style
 
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/masterkeysrd/kite/internal/blend"
+)
+
 // Display controls how an element participates in its parent's layout.
 type Display uint8
 
@@ -215,3 +222,49 @@ const (
 	// BorderCollapse collapses touching table, row, and cell borders into shared seams.
 	BorderCollapse
 )
+
+// MixBlendMode selects how an element's cells composite against the backdrop
+// underneath using CSS Compositing Level 1 separable blend modes.
+type MixBlendMode uint8
+
+const (
+	// BlendNormal composites using standard source-over blending (default).
+	BlendNormal MixBlendMode = iota
+	// BlendMultiply multiplies backdrop and source channel values.
+	BlendMultiply
+	// BlendScreen multiplies complements and inverts for a brighter result.
+	BlendScreen
+	// BlendOverlay applies Multiply or Screen depending on backdrop luminance.
+	BlendOverlay
+	// BlendDarken selects the darker channel value between backdrop and source.
+	BlendDarken
+	// BlendLighten selects the lighter channel value between backdrop and source.
+	BlendLighten
+	// BlendColorDodge brightens the backdrop to reflect the source.
+	BlendColorDodge
+	// BlendColorBurn darkens the backdrop to reflect the source.
+	BlendColorBurn
+	// BlendHardLight applies Multiply or Screen depending on source luminance.
+	BlendHardLight
+	// BlendSoftLight softly darkens or lightens depending on source luminance.
+	BlendSoftLight
+	// BlendDifference computes the absolute difference between backdrop and source.
+	BlendDifference
+	// BlendExclusion produces a lower-contrast difference blend.
+	BlendExclusion
+)
+
+var (
+	_ fmt.Stringer   = MixBlendMode(0)
+	_ json.Marshaler = MixBlendMode(0)
+)
+
+// String returns the canonical CSS lowercase name of m.
+func (m MixBlendMode) String() string {
+	return blend.Mode(m).String()
+}
+
+// MarshalJSON serializes MixBlendMode as its canonical CSS lowercase name.
+func (m MixBlendMode) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.String())
+}

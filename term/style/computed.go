@@ -49,37 +49,40 @@ type Computed struct {
 	// Foreground is never nil after resolution; it may be [TerminalDefault].
 	Foreground color.Color `json:"foreground"`
 	// Background is never nil after resolution; it may be color.Transparent.
-	Background     color.Color        `json:"background"`
-	Bold           bool               `json:"bold"`
-	Italic         bool               `json:"italic"`
-	Underline      bool               `json:"underline"`
-	Strikethrough  bool               `json:"strikethrough"`
-	Reverse        bool               `json:"reverse"`
-	BorderCollapse BorderCollapseMode `json:"borderCollapse"`
+	Background color.Color `json:"background"`
 
 	// --- Selection ------------------------------------------------------------
 
 	SelectionForeground color.Color `json:"selectionForeground"`
 	SelectionBackground color.Color `json:"selectionBackground"`
 
-	// --- Text -----------------------------------------------------------------
+	// --- Compositing ----------------------------------------------------------
 
-	TextAlign    TextAlign    `json:"textAlign"`
-	TextWrap     TextWrap     `json:"textWrap"`
-	TextOverflow TextOverflow `json:"textOverflow"`
-	WhiteSpace   WhiteSpace   `json:"whiteSpace"`
-	WordBreak    WordBreak    `json:"wordBreak"`
-	OverflowWrap OverflowWrap `json:"overflowWrap"`
+	BackdropFilter *BackdropFilter `json:"backdropFilter"`
 
-	// --- Overflow / scroll ----------------------------------------------------
+	// --- Scrollbar & Cursor ---------------------------------------------------
 
-	OverflowX Overflow  `json:"overflowX"`
-	OverflowY Overflow  `json:"overflowY"`
 	Scrollbar Scrollbar `json:"scrollbar"`
+	Cursor    Cursor    `json:"cursor"`
 
-	// --- Cursor ---------------------------------------------------------------
+	// --- Opacity, Text, Overflow, & Flags (packed 4-byte + 1-byte tail) -------
 
-	Cursor Cursor `json:"cursor"`
+	Opacity        float32            `json:"opacity"`
+	Bold           bool               `json:"bold"`
+	Italic         bool               `json:"italic"`
+	Underline      bool               `json:"underline"`
+	Strikethrough  bool               `json:"strikethrough"`
+	Reverse        bool               `json:"reverse"`
+	BorderCollapse BorderCollapseMode `json:"borderCollapse"`
+	TextAlign      TextAlign          `json:"textAlign"`
+	TextWrap       TextWrap           `json:"textWrap"`
+	TextOverflow   TextOverflow       `json:"textOverflow"`
+	WhiteSpace     WhiteSpace         `json:"whiteSpace"`
+	WordBreak      WordBreak          `json:"wordBreak"`
+	OverflowWrap   OverflowWrap       `json:"overflowWrap"`
+	OverflowX      Overflow           `json:"overflowX"`
+	OverflowY      Overflow           `json:"overflowY"`
+	MixBlendMode   MixBlendMode       `json:"mixBlendMode"`
 }
 
 // AffectsLayout returns true if the change between c and other requires a re-layout.
@@ -148,6 +151,9 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Underline != other.Underline ||
 		c.Strikethrough != other.Strikethrough ||
 		c.Reverse != other.Reverse ||
+		c.Opacity != other.Opacity ||
+		c.MixBlendMode != other.MixBlendMode ||
+		!equalBackdropFilterPtr(c.BackdropFilter, other.BackdropFilter) ||
 		c.SelectionForeground != other.SelectionForeground ||
 		c.SelectionBackground != other.SelectionBackground ||
 		c.Scrollbar.TrackGlyph != other.Scrollbar.TrackGlyph ||
@@ -161,4 +167,14 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 
 func (c *Computed) SelectionColors() (color.Color, color.Color) {
 	return c.SelectionForeground, c.SelectionBackground
+}
+
+func equalBackdropFilterPtr(a, b *BackdropFilter) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Equal(*b)
 }

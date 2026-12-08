@@ -887,6 +887,65 @@ func TestBorderCollapseStyle(t *testing.T) {
 	}
 }
 
+func TestStyle_Opacity(t *testing.T) {
+	if def := DefaultStyle(); def.Opacity != 1 {
+		t.Fatalf("DefaultStyle().Opacity = %v, want 1", def.Opacity)
+	}
+
+	unset := S()
+	half := S().Opacity(0.5)
+	zero := S().Opacity(0)
+
+	if unset.OpacityOpt().IsSet() {
+		t.Fatal("unset OpacityOpt should not be set")
+	}
+	if !half.OpacityOpt().IsSet() || half.OpacityOpt().Value() != 0.5 {
+		t.Fatalf("OpacityOpt = %+v, want 0.5", half.OpacityOpt())
+	}
+	if !zero.OpacityOpt().IsSet() || zero.OpacityOpt().Value() != 0 {
+		t.Fatalf("OpacityOpt(0) = %+v, want 0", zero.OpacityOpt())
+	}
+	if half.Equal(zero) || half.Equal(unset) {
+		t.Fatal("distinct Opacity styles must not compare equal")
+	}
+	if !half.Equal(S().Opacity(0.5)) {
+		t.Fatal("identical Opacity styles must compare equal")
+	}
+	if merged := half.Merge(zero); merged.OpacityOpt().Value() != 0 {
+		t.Fatalf("Merge failed to override Opacity: %+v", merged.OpacityOpt())
+	}
+	if merged := half.Merge(unset); merged.OpacityOpt().Value() != 0.5 {
+		t.Fatalf("Merge with unset should preserve Opacity: %+v", merged.OpacityOpt())
+	}
+
+	cDef := DefaultStyle()
+	cHalf := half.Apply(cDef)
+	if cHalf.Opacity != 0.5 {
+		t.Fatalf("Apply Opacity = %v, want 0.5", cHalf.Opacity)
+	}
+	if cDef.AffectsLayout(&cHalf) {
+		t.Fatal("changing Opacity must not affect layout")
+	}
+	if !cDef.AffectsPaint(&cHalf) {
+		t.Fatal("changing Opacity must affect paint")
+	}
+	if cHalf.AffectsPaint(&cHalf) {
+		t.Fatal("identical Opacity must not report AffectsPaint")
+	}
+
+	raw, err := half.MarshalJSON()
+	if err != nil {
+		t.Fatalf("MarshalJSON: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m["Opacity"] != 0.5 {
+		t.Fatalf("Opacity JSON = %v, want 0.5", m["Opacity"])
+	}
+}
+
 func BenchmarkStyle_MarshalJSON_WithPseudo(b *testing.B) {
 	s := S().
 		Background(Hex("#111111")).

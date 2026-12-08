@@ -107,6 +107,12 @@ type Style struct {
 	strikethrough Optional[bool]
 	// Reverse swaps foreground and background colors.
 	reverse Optional[bool]
+	// Opacity sets the painting alpha multiplier in [0, 1] (default 1.0).
+	opacity Optional[float32]
+	// MixBlendMode selects how the element composites against its backdrop.
+	mixBlendMode Optional[MixBlendMode]
+	// BackdropFilter applies color-space filters to the backdrop behind the element.
+	backdropFilter Optional[BackdropFilter]
 
 	// --- Text -----------------------------------------------------------------
 
@@ -248,6 +254,20 @@ func (s Style) Apply(base Computed) Computed {
 	if s.reverse.IsSet() {
 		base.Reverse = s.reverse.Value()
 	}
+	if s.opacity.IsSet() {
+		base.Opacity = s.opacity.Value()
+	}
+	if s.mixBlendMode.IsSet() {
+		base.MixBlendMode = s.mixBlendMode.Value()
+	}
+	if s.backdropFilter.IsSet() {
+		bf := s.backdropFilter.Value()
+		if bf.IsZero() {
+			base.BackdropFilter = nil
+		} else {
+			base.BackdropFilter = &bf
+		}
+	}
 	if s.cursor.IsSet() {
 		base.Cursor = base.Cursor.Merge(s.cursor.Value())
 	}
@@ -338,7 +358,10 @@ func (s Style) Merge(override Style) Style {
 		italic:        s.italic.Merge(override.italic),
 		underline:     s.underline.Merge(override.underline),
 		strikethrough: s.strikethrough.Merge(override.strikethrough),
-		reverse:       s.reverse.Merge(override.reverse),
+		reverse:        s.reverse.Merge(override.reverse),
+		opacity:        s.opacity.Merge(override.opacity),
+		mixBlendMode:   s.mixBlendMode.Merge(override.mixBlendMode),
+		backdropFilter: s.backdropFilter.Merge(override.backdropFilter),
 
 		textAlign:    s.textAlign.Merge(override.textAlign),
 		textWrap:     s.textWrap.Merge(override.textWrap),
@@ -988,6 +1011,35 @@ func (s Style) Reverse(v bool) Style {
 	return s
 }
 
+// OpacityOpt returns the optional value of Opacity.
+func (s Style) OpacityOpt() Optional[float32] { return s.opacity }
+
+// Opacity sets the painting alpha multiplier in [0, 1], where 0 is fully
+// transparent and 1 is fully opaque.
+func (s Style) Opacity(v float32) Style {
+	s.opacity = Some(v)
+	return s
+}
+
+// MixBlendModeOpt returns the optional value of MixBlendMode.
+func (s Style) MixBlendModeOpt() Optional[MixBlendMode] { return s.mixBlendMode }
+
+// MixBlendMode sets how the element's cells composite against the backdrop.
+func (s Style) MixBlendMode(v MixBlendMode) Style {
+	s.mixBlendMode = Some(v)
+	return s
+}
+
+// BackdropFilterOpt returns the optional value of BackdropFilter.
+func (s Style) BackdropFilterOpt() Optional[BackdropFilter] { return s.backdropFilter }
+
+// BackdropFilter sets the color-space filters applied to the backdrop behind
+// the element.
+func (s Style) BackdropFilter(v BackdropFilter) Style {
+	s.backdropFilter = Some(v)
+	return s
+}
+
 // TextAlignOpt returns the optional value of TextAlign.
 func (s Style) TextAlignOpt() Optional[TextAlign] { return s.textAlign }
 
@@ -1614,6 +1666,15 @@ func (s Style) Equal(other Style) bool {
 	if s.reverse != other.reverse {
 		return false
 	}
+	if s.opacity != other.opacity {
+		return false
+	}
+	if s.mixBlendMode != other.mixBlendMode {
+		return false
+	}
+	if !equalOptionalBackdropFilter(s.backdropFilter, other.backdropFilter) {
+		return false
+	}
 	if s.textAlign != other.textAlign {
 		return false
 	}
@@ -1760,6 +1821,16 @@ func equalOptionalCursor(a, b Optional[Cursor]) bool {
 	return equalCursor(a.value, b.value)
 }
 
+func equalOptionalBackdropFilter(a, b Optional[BackdropFilter]) bool {
+	if a.set != b.set {
+		return false
+	}
+	if !a.set {
+		return true
+	}
+	return a.value.Equal(b.value)
+}
+
 func equalCursor(a, b Cursor) bool {
 	return a.Shape == b.Shape &&
 		a.Blink == b.Blink &&
@@ -1900,6 +1971,15 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	}
 	if s.reverse.IsSet() {
 		m["Reverse"] = s.reverse.Value()
+	}
+	if s.opacity.IsSet() {
+		m["Opacity"] = s.opacity.Value()
+	}
+	if s.mixBlendMode.IsSet() {
+		m["MixBlendMode"] = s.mixBlendMode.Value()
+	}
+	if s.backdropFilter.IsSet() {
+		m["BackdropFilter"] = s.backdropFilter.Value()
 	}
 	if s.textAlign.IsSet() {
 		m["TextAlign"] = s.textAlign.Value()

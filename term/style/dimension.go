@@ -3,6 +3,7 @@ package style
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -32,24 +33,32 @@ const (
 // [Auto] and [Content] to create values; do not construct Dimension literals
 // directly.
 type Dimension struct {
-	kind    DimensionKind
-	cells   int
-	percent float32
-	fr      float32
+	raw  uint64 // int bits for KindCells, float32 bits for KindPercent/KindFr
+	kind DimensionKind
 }
 
 // Kind returns which variant is active.
 func (d Dimension) Kind() DimensionKind { return d.kind }
 
 // Cells returns a Dimension measured in a fixed number of terminal cells.
-func Cells(n int) Dimension { return Dimension{kind: KindCells, cells: n} }
+func Cells(n int) Dimension { return Dimension{kind: KindCells, raw: uint64(n)} }
 
 // Percent returns a Dimension measured as a percentage of the parent dimension.
 // For example Percent(50) means 50 %.
-func Percent(pct float32) Dimension { return Dimension{kind: KindPercent, percent: pct} }
+func Percent(pct float32) Dimension {
+	if pct == 0 {
+		pct = 0
+	}
+	return Dimension{kind: KindPercent, raw: uint64(math.Float32bits(pct))}
+}
 
 // Fr returns a Dimension measured in fractional units (for flex/grid layouts).
-func Fr(f float32) Dimension { return Dimension{kind: KindFr, fr: f} }
+func Fr(f float32) Dimension {
+	if f == 0 {
+		f = 0
+	}
+	return Dimension{kind: KindFr, raw: uint64(math.Float32bits(f))}
+}
 
 // Auto is a Dimension that lets the layout engine choose the size.
 var Auto = Dimension{kind: KindAuto}
@@ -65,15 +74,30 @@ var MaxContent = Dimension{kind: KindMaxContent}
 
 // CellsValue returns the fixed cell count. Only valid when Kind() == KindCells;
 // returns 0 otherwise.
-func (d Dimension) CellsValue() int { return d.cells }
+func (d Dimension) CellsValue() int {
+	if d.kind != KindCells {
+		return 0
+	}
+	return int(d.raw)
+}
 
 // PercentValue returns the percentage. Only valid when Kind() == KindPercent;
 // returns 0 otherwise.
-func (d Dimension) PercentValue() float32 { return d.percent }
+func (d Dimension) PercentValue() float32 {
+	if d.kind != KindPercent {
+		return 0
+	}
+	return math.Float32frombits(uint32(d.raw))
+}
 
 // FrValue returns the fractional value. Only valid when Kind() == KindFr;
 // returns 0 otherwise.
-func (d Dimension) FrValue() float32 { return d.fr }
+func (d Dimension) FrValue() float32 {
+	if d.kind != KindFr {
+		return 0
+	}
+	return math.Float32frombits(uint32(d.raw))
+}
 
 // String returns a human-readable representation of the dimension.
 func (d Dimension) String() string {
@@ -81,13 +105,13 @@ func (d Dimension) String() string {
 	case KindAuto:
 		return "auto"
 	case KindCells:
-		return fmt.Sprintf("%dpx", d.cells)
+		return fmt.Sprintf("%dpx", d.CellsValue())
 	case KindPercent:
-		return fmt.Sprintf("%g%%", d.percent)
+		return fmt.Sprintf("%g%%", d.PercentValue())
 	case KindContent:
 		return "content"
 	case KindFr:
-		return fmt.Sprintf("%gfr", d.fr)
+		return fmt.Sprintf("%gfr", d.FrValue())
 	case KindMaxContent:
 		return "max-content"
 	default:

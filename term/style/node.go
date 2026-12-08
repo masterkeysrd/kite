@@ -40,9 +40,12 @@ func DefaultStyle() Computed {
 		Border:    Border{},          // no border (BorderNone = 0)
 
 		// Color / visual -------------------------------------------------------
-		Foreground:    TerminalDefault,   // terminal's default foreground
-		Background:    color.Transparent, // transparent; do not paint bg cell
-		Bold:          false,
+		Foreground:     TerminalDefault,   // terminal's default foreground
+		Background:     color.Transparent, // transparent; do not paint bg cell
+		Opacity:        1,                 // opaque by default
+		MixBlendMode:   BlendNormal,       // standard source-over compositing
+		BackdropFilter: nil,               // no backdrop filter
+		Bold:           false,
 		Italic:        false,
 		Underline:     false,
 		Strikethrough: false,
