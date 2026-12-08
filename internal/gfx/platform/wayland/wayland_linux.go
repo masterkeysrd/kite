@@ -2457,15 +2457,18 @@ func (w *Window) Run(handler contract.Handler) error {
 			continue
 		}
 
-		for wl.displayPrepareRead(w.display) != 0 {
-			if wl.displayDispatchPending(w.display) < 0 {
-				if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
-					return err
-				}
-			}
+		prepared, prepErr := prepareDisplayRead(
+			func() int32 { return wl.displayPrepareRead(w.display) },
+			func() int32 { return wl.displayDispatchPending(w.display) },
+			func() error { return w.displayErr("wl_display_dispatch_pending") },
+		)
+		if prepErr != nil {
+			return prepErr
 		}
 		if w.closed.Load() {
-			wl.displayCancelRead(w.display)
+			if prepared {
+				wl.displayCancelRead(w.display)
+			}
 			break
 		}
 		wantWrite := false
@@ -4245,16 +4248,18 @@ func (a *App) Run() error {
 			}
 			dispIdx := -1
 			if w.ownsDisplay {
-				for wl.displayPrepareRead(w.display) != 0 {
-					if wl.displayDispatchPending(w.display) < 0 {
-						if err := w.displayErr("wl_display_dispatch_pending"); err != nil {
-							w.closed.Store(true)
-							break
-						}
-					}
+				prepared, prepErr := prepareDisplayRead(
+					func() int32 { return wl.displayPrepareRead(w.display) },
+					func() int32 { return wl.displayDispatchPending(w.display) },
+					func() error { return w.displayErr("wl_display_dispatch_pending") },
+				)
+				if prepErr != nil {
+					w.closed.Store(true)
 				}
 				if w.closed.Load() {
-					wl.displayCancelRead(w.display)
+					if prepared {
+						wl.displayCancelRead(w.display)
+					}
 					continue
 				}
 				wantWrite := false

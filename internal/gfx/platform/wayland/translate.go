@@ -618,3 +618,26 @@ func computePopupPositioner(anchor geom.Rect, offsetX, offsetY int32, width, hei
 	}
 	return p
 }
+
+// prepareDisplayRead loops wl_display_prepare_read / wl_display_dispatch_pending
+// until prepare returns 0 (incrementing libwayland's reader_count so the caller
+// must pair it with one read_events or cancel_read) or dispatchPending fails
+// with a fatal display error (returning prepared == false so the caller must
+// not call wl_display_cancel_read).
+func prepareDisplayRead(
+	prepare func() int32,
+	dispatchPending func() int32,
+	onDispatchErr func() error,
+) (prepared bool, err error) {
+	prepared = true
+	for prepare() != 0 {
+		if dispatchPending() < 0 {
+			if dErr := onDispatchErr(); dErr != nil {
+				err = dErr
+				prepared = false
+				break
+			}
+		}
+	}
+	return prepared, err
+}

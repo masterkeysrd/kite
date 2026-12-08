@@ -1,6 +1,7 @@
 package wayland
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -615,4 +616,120 @@ func BenchmarkFramePacer(b *testing.B) {
 		now = now.Add(16 * time.Millisecond)
 	}
 	_ = sink
+}
+
+func TestPrepareDisplayRead(t *testing.T) {
+	fatalErr := errors.New("wayland: display error")
+
+	t.Run("immediate prepare succeeds", func(t *testing.T) {
+		readerCount := 0
+		prepared, err := prepareDisplayRead(
+			func() int32 {
+				readerCount++
+				return 0
+			},
+			func() int32 {
+				t.Fatal("dispatchPending should not be called when prepare returns 0")
+				return 0
+			},
+			func() error { return fatalErr },
+		)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !prepared {
+			t.Fatal("expected prepared = true")
+		}
+		if readerCount != 1 {
+			t.Fatalf("readerCount = %d, want 1", readerCount)
+		}
+	})
+
+	t.Run("dispatch failure clears prepared without underflowing readerCount", func(t *testing.T) {
+		readerCount := 0
+		closed := false
+		cancels := 0
+
+		prepared, err := prepareDisplayRead(
+			func() int32 { return -1 },
+			func() int32 { return -1 },
+			func() error { return fatalErr },
+		)
+		if !errors.Is(err, fatalErr) {
+			t.Fatalf("err = %v, want %v", err, fatalErr)
+		}
+		if err != nil {
+			closed = true
+		}
+		if prepared {
+			t.Fatal("expected prepared = false after dispatch error")
+		}
+		if closed && prepared {
+			cancels++
+			readerCount--
+		}
+		if cancels != 0 || readerCount != 0 {
+			t.Fatalf("cancels=%d readerCount=%d, want 0 and 0", cancels, readerCount)
+		}
+	})
+
+	t.Run("dispatch succeeds and sets closed before prepare returns zero", func(t *testing.T) {
+		readerCount := 0
+		closed := false
+		prepCalls := 0
+		cancels := 0
+
+		prepared, err := prepareDisplayRead(
+			func() int32 {
+				prepCalls++
+				if prepCalls == 1 {
+					return -1
+				}
+				readerCount++
+				return 0
+			},
+			func() int32 {
+				closed = true
+				return 1
+			},
+			func() error { return fatalErr },
+		)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !prepared {
+			t.Fatal("expected prepared = true")
+		}
+		if closed && prepared {
+			cancels++
+			readerCount--
+		}
+		if cancels != 1 || readerCount != 0 {
+			t.Fatalf("cancels=%d readerCount=%d, want 1 and 0", cancels, readerCount)
+		}
+	})
+
+	t.Run("transient nil dispatch error retries until prepare returns zero", func(t *testing.T) {
+		readerCount := 0
+		prepCalls := 0
+
+		prepared, err := prepareDisplayRead(
+			func() int32 {
+				prepCalls++
+				if prepCalls == 1 {
+					return -1
+				}
+				readerCount++
+				return 0
+			},
+			func() int32 { return -1 },
+			func() error { return nil },
+		)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !prepared || readerCount != 1 {
+			t.Fatalf("prepared=%v readerCount=%d, want true and 1", prepared, readerCount)
+		}
+	})
 }
