@@ -25,7 +25,6 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 	gui.ScrollbarHeight = 10 * px
 	gui.DefaultLineHeight = 16 * px
 	gui.ListMarkerGap = 6 * px
-	gui.CollapseCellBorders = false
 
 	cases := []struct {
 		name                  string
@@ -142,35 +141,43 @@ func TestLayoutAtDifferentScales(t *testing.T) {
 			})
 
 			t.Run("table border overlap", func(t *testing.T) {
-				row := func() *mockNode {
+				row := func(borderWidth layout.Unit) *mockNode {
 					left := scaleBox(layout.DisplayTableCell)
 					right := scaleBox(layout.DisplayTableCell)
 					for _, cell := range []*mockNode{left, right} {
-						cell.style.BorderWidth = uniformEdges(1)
+						cell.style.BorderWidth = uniformEdges(borderWidth)
 					}
 					return scaleBox(layout.DisplayTableRow, left, right)
 				}
-				table := scaleBox(layout.DisplayTable, row(), row())
-				frag := layout.GetAlgorithm(table).Layout(&tc.ctx, table, space)
-				if len(frag.Children) != 1 {
-					t.Fatal("expected a table section")
-				}
-				rows := frag.Children[0].Fragment.Children
-				if len(rows) != 2 || len(rows[0].Fragment.Children) != 2 {
-					t.Fatal("expected two rows and two cells per row")
-				}
-				cells := rows[0].Fragment.Children
-				rightEdge := cells[0].Offset.X + cells[0].Fragment.Size.Width
-				horizontalOverlap := rightEdge - cells[1].Offset.X
-				bottomEdge := rows[0].Offset.Y + rows[0].Fragment.Size.Height
-				verticalOverlap := bottomEdge - rows[1].Offset.Y
-				want := layout.Unit(0)
-				if tc.metrics.CollapseCellBorders {
-					want = tc.metrics.BorderOverlap
-				}
-				if horizontalOverlap != want || verticalOverlap != want {
-					t.Errorf("border overlaps = (%d,%d); want (%d,%d)",
-						horizontalOverlap, verticalOverlap, want, want)
+				for _, mode := range []struct {
+					name     string
+					collapse layout.BorderCollapseMode
+					want     layout.Unit
+				}{
+					{"separate", layout.BorderSeparate, 0},
+					{"collapse", layout.BorderCollapse, tc.scale},
+				} {
+					t.Run(mode.name, func(t *testing.T) {
+						table := scaleBox(layout.DisplayTable, row(tc.scale), row(tc.scale))
+						table.style.BorderCollapse = mode.collapse
+						frag := layout.GetAlgorithm(table).Layout(&tc.ctx, table, space)
+						if len(frag.Children) != 1 {
+							t.Fatal("expected a table section")
+						}
+						rows := frag.Children[0].Fragment.Children
+						if len(rows) != 2 || len(rows[0].Fragment.Children) != 2 {
+							t.Fatal("expected two rows and two cells per row")
+						}
+						cells := rows[0].Fragment.Children
+						rightEdge := cells[0].Offset.X + cells[0].Fragment.Size.Width
+						horizontalOverlap := rightEdge - cells[1].Offset.X
+						bottomEdge := rows[0].Offset.Y + rows[0].Fragment.Size.Height
+						verticalOverlap := bottomEdge - rows[1].Offset.Y
+						if horizontalOverlap != mode.want || verticalOverlap != mode.want {
+							t.Errorf("border overlaps = (%d,%d); want (%d,%d)",
+								horizontalOverlap, verticalOverlap, mode.want, mode.want)
+						}
+					})
 				}
 			})
 		})

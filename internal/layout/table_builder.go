@@ -5,11 +5,58 @@ import (
 	"sync"
 )
 
+type borderEdge struct {
+	width Unit
+	prec  uint8
+}
+
+func borderEdgeOf(s *Style, side EdgeMask) borderEdge {
+	if s == nil {
+		return borderEdge{}
+	}
+	switch side {
+	case EdgeTop:
+		return borderEdge{width: s.BorderWidth.Top, prec: s.BorderPrecedence.Top}
+	case EdgeRight:
+		return borderEdge{width: s.BorderWidth.Right, prec: s.BorderPrecedence.Right}
+	case EdgeBottom:
+		return borderEdge{width: s.BorderWidth.Bottom, prec: s.BorderPrecedence.Bottom}
+	case EdgeLeft:
+		return borderEdge{width: s.BorderWidth.Left, prec: s.BorderPrecedence.Left}
+	default:
+		return borderEdge{}
+	}
+}
+
+func borderWins(a, b borderEdge) bool {
+	if a.width != b.width {
+		return a.width > b.width
+	}
+	if a.prec != b.prec {
+		return a.prec > b.prec
+	}
+	return true
+}
+
+func borderWinsStrictly(a, b borderEdge) bool {
+	if a.width != b.width {
+		return a.width > b.width
+	}
+	return a.prec > b.prec
+}
+
+func maxBorderEdge(a, b borderEdge) borderEdge {
+	if b.width > a.width || (b.width == a.width && b.prec > a.prec) {
+		return b
+	}
+	return a
+}
+
 // TableFragmentBuilder manages the mutable state during the two-pass
 // table layout algorithm. It handles section grouping, column matrix math,
-// and implicit border overlapping calculations.
+// and CSS border-collapse overlapping calculations.
 type TableFragmentBuilder struct {
-	overlap    Unit
+	collapsed  bool
 	node       Node
 	space      ConstraintSpace
 	boxBuilder *BoxFragmentBuilder
@@ -18,6 +65,7 @@ type TableFragmentBuilder struct {
 	headers         []Node
 	bodies          []Node
 	footers         []Node
+	sections        []Node
 	currentAnonBody *anonymousTableSection
 
 	// Sizing and Grid
@@ -27,8 +75,54 @@ type TableFragmentBuilder struct {
 	resolvedWidth Unit
 	colWidths     []Unit
 
-	// Overlap tracking
-	lastRowBorderBottom bool
+	// Pooled scratch buffers reused across table layouts.
+	colOccupiedUntil   []int
+	allCells           []tableCellGrid
+	allLeftEdges       []borderEdge
+	allRightEdges      []borderEdge
+	secRowNodes        []Node
+	secRowHeights      []Unit
+	secInterRowShifts  []Unit
+	secRowPadBottom    []Unit
+	secRowTopEdge      []borderEdge
+	secRowBottomEdge   []borderEdge
+	secRowHasSpanTop   []bool
+	secRowMeasureStart []int
+	secRowMeasureEnd   []int
+	secMeasures        []tableCellMeasure
+	secSpanEntries     []tableSpanEntry
+
+	// Overlap & suppression tracking across sections
+	lastRowBottomEdge       borderEdge
+	lastNonEmptyRow         *tableRowGrid
+	atTableTop              bool
+	prevSectionHasBottomGap bool
+	tableSuppressed         EdgeMask
+}
+
+func growSlice[T any](s []T, n int) []T {
+	if cap(s) >= n {
+		return s[:n]
+	}
+	return make([]T, n)
+}
+
+func extendSlice[T any](s []T, n int) []T {
+	if cap(s) >= n {
+		return s[:n]
+	}
+	next := make([]T, n)
+	copy(next, s)
+	return next
+}
+
+func reuseSlice[T any](s []T, n int) []T {
+	if cap(s) >= n {
+		s = s[:n]
+		clear(s)
+		return s
+	}
+	return make([]T, n)
 }
 
 var tableBuilderPool = sync.Pool{
@@ -47,26 +141,35 @@ var tableBuilderPool = sync.Pool{
 // AcquireTableFragmentBuilder gets a builder from the pool and initializes it.
 func AcquireTableFragmentBuilder(node Node, space ConstraintSpace) *TableFragmentBuilder {
 	comp := node.LayoutStyle()
-	hasTopBorder := comp.BorderWidth.Top > 0
+	collapsed := comp.BorderCollapse == BorderCollapse
 
 	b := tableBuilderPool.Get().(*TableFragmentBuilder)
 	b.node = node
-	b.overlap = 0
+	b.collapsed = collapsed
 	b.space = space
 	b.boxBuilder = AcquireBoxFragmentBuilder(node, space)
 
 	b.headers = b.headers[:0]
 	b.bodies = b.bodies[:0]
 	b.footers = b.footers[:0]
+	b.sections = b.sections[:0]
 	b.currentAnonBody = nil
 
 	b.colMinMax = b.colMinMax[:0]
 	b.colPercent = b.colPercent[:0]
 	b.resolvedWidth = 0
 	b.colWidths = b.colWidths[:0]
+	b.allCells = b.allCells[:0]
 	b.grid.Reset()
 
-	b.lastRowBorderBottom = hasTopBorder
+	b.lastRowBottomEdge = borderEdge{}
+	if collapsed && comp.Padding.Top == 0 {
+		b.lastRowBottomEdge = borderEdgeOf(comp, EdgeTop)
+	}
+	b.lastNonEmptyRow = nil
+	b.atTableTop = true
+	b.prevSectionHasBottomGap = false
+	b.tableSuppressed = 0
 
 	return b
 }
@@ -76,18 +179,22 @@ func ReleaseTableFragmentBuilder(b *TableFragmentBuilder) {
 	b.node = nil
 	b.boxBuilder = nil
 	b.currentAnonBody = nil
-	for i := range b.headers {
-		b.headers[i] = nil
-	}
+	b.lastNonEmptyRow = nil
+	clear(b.headers)
 	b.headers = b.headers[:0]
-	for i := range b.bodies {
-		b.bodies[i] = nil
-	}
+	clear(b.bodies)
 	b.bodies = b.bodies[:0]
-	for i := range b.footers {
-		b.footers[i] = nil
-	}
+	clear(b.footers)
 	b.footers = b.footers[:0]
+	clear(b.sections)
+	b.sections = b.sections[:0]
+	clear(b.allCells)
+	b.allCells = b.allCells[:0]
+	clear(b.secRowNodes)
+	b.secRowNodes = b.secRowNodes[:0]
+	clear(b.secMeasures)
+	b.secMeasures = b.secMeasures[:0]
+	b.grid.Reset()
 	tableBuilderPool.Put(b)
 }
 
@@ -149,55 +256,55 @@ func (b *TableFragmentBuilder) AddNonRowChild(node Node) {
 
 func (b *TableFragmentBuilder) Sections() []Node {
 	b.flushAnon()
-	return append(append(b.headers, b.bodies...), b.footers...)
+	b.sections = b.sections[:0]
+	b.sections = append(b.sections, b.headers...)
+	b.sections = append(b.sections, b.bodies...)
+	b.sections = append(b.sections, b.footers...)
+	return b.sections
 }
 
 // -- Grid Sizing --
 
 func (b *TableFragmentBuilder) BuildGrid(ctx *Context) {
-	b.overlap = ctx.metrics().overlap()
 	sections := b.Sections()
 
-	b.grid = b.buildTableGrid(sections)
-	b.colMinMax = make([]MinMaxSizes, b.grid.NumCols)
+	b.buildTableGrid(sections)
+	b.tableSuppressed = b.grid.TableSuppressed
 
-	// First pass: single-column cells
-	for _, row := range b.grid.Rows {
-		for _, cell := range row.Cells {
-			if cell.ColSpan == 1 {
-				minMax := effectiveCellMinMax(ctx, cell.Node)
-				b.colMinMax[cell.ColStart].Encompass(minMax)
-			}
-		}
+	numCols := b.grid.NumCols
+	b.colMinMax = reuseSlice(b.colMinMax, numCols)
+	b.colPercent = growSlice(b.colPercent, numCols)
+	for i := range b.colPercent {
+		b.colPercent[i] = -1 // no hint
 	}
 
-	// Second pass: multi-column cells
-	for span := 2; span <= b.grid.NumCols; span++ {
-		for _, row := range b.grid.Rows {
-			for _, cell := range row.Cells {
-				if cell.ColSpan == span {
-					b.DistributeSpan(ctx, cell.Node, cell.ColStart, cell.ColSpan)
+	// First pass: single-column cells (intrinsic sizing + percentage hints in one walk).
+	for ri := range b.grid.Rows {
+		row := &b.grid.Rows[ri]
+		for _, cell := range row.Cells {
+			if cell.ColSpan != 1 {
+				continue
+			}
+			minMax := effectiveCellMinMax(ctx, cell.Node)
+			b.colMinMax[cell.ColStart].Encompass(minMax)
+			w := cell.Node.LayoutStyle().Width
+			if w.Kind() == KindPercent {
+				if pct := w.PercentValue(); b.colPercent[cell.ColStart] < pct {
+					b.colPercent[cell.ColStart] = pct
 				}
 			}
 		}
 	}
 
-	// Third pass: collect per-column percentage width hints from single-span cells.
-	// The maximum hint across all rows wins for each column.
-	b.colPercent = make([]float32, b.grid.NumCols)
-	for i := range b.colPercent {
-		b.colPercent[i] = -1 // no hint
-	}
-	for _, row := range b.grid.Rows {
-		for _, cell := range row.Cells {
-			if cell.ColSpan != 1 {
-				continue
-			}
-			w := cell.Node.LayoutStyle().Width
-			if w.Kind() == KindPercent {
-				pct := w.PercentValue()
-				if b.colPercent[cell.ColStart] < pct {
-					b.colPercent[cell.ColStart] = pct
+	// Second pass: multi-column spanning cells (skipped when no ColSpan > 1 exists).
+	if b.grid.MaxColSpan > 1 {
+		for span := 2; span <= b.grid.MaxColSpan; span++ {
+			for ri := range b.grid.Rows {
+				row := &b.grid.Rows[ri]
+				for _, cell := range row.Cells {
+					if cell.ColSpan == span {
+						b.DistributeSpan(ctx, cell.Node, cell.ColStart, cell.ColSpan)
+					}
 				}
 			}
 		}
@@ -252,6 +359,13 @@ func (b *TableFragmentBuilder) DistributeSpan(ctx *Context, cell Node, colIndex 
 		currentMin += b.colMinMax[c].Min
 		currentMax += b.colMinMax[c].Max
 	}
+	if b.collapsed {
+		for j := colIndex; j < colIndex+colSpan-1 && j < len(b.grid.ColJunctionOverlap); j++ {
+			ov := b.grid.ColJunctionOverlap[j]
+			currentMin -= ov
+			currentMax -= ov
+		}
+	}
 
 	if minMax.Min > currentMin {
 		extra := minMax.Min - currentMin
@@ -273,17 +387,10 @@ func (b *TableFragmentBuilder) ResolveWidths(resolvedInlineSize Unit, parentDeco
 
 	// Add back the collapsed border widths so the distributable budget reflects
 	// the actual number of columns that the cells can fill.
-	for _, overlap := range b.grid.ColJunctionOverlap {
-		if overlap {
-			distributableWidth += b.overlap
-		}
+	for _, ov := range b.grid.ColJunctionOverlap {
+		distributableWidth += ov
 	}
-	if b.grid.LeftEdgeHasOverlap {
-		distributableWidth += b.overlap
-	}
-	if b.grid.RightEdgeHasOverlap {
-		distributableWidth += b.overlap
-	}
+	distributableWidth += b.grid.LeftEdgeOverlap + b.grid.RightEdgeOverlap
 
 	b.resolvedWidth = resolvedInlineSize
 	b.colWidths = b.distributeTableWidth(b.colMinMax, b.colPercent, distributableWidth)
@@ -304,13 +411,17 @@ func (b *TableFragmentBuilder) AdvanceBlockOffset(amount Unit) {
 
 // -- Overlap Math & Layout --
 
-// AdjustRowOffset handles the -1 Y coordinate adjustment for intersecting row borders.
-func (b *TableFragmentBuilder) AdjustRowOffset(hasTopBorder, hasBottomBorder bool) Unit {
-	var shift Unit
-	if b.lastRowBorderBottom && hasTopBorder {
-		shift = -b.overlap
+// AdjustRowOffset handles the negative Y coordinate adjustment for intersecting row borders.
+func (b *TableFragmentBuilder) AdjustRowOffset(topEdge, bottomEdge borderEdge) Unit {
+	if !b.collapsed {
+		return 0
 	}
-	b.lastRowBorderBottom = hasBottomBorder
+	var shift Unit
+	if b.lastRowBottomEdge.width > 0 && topEdge.width > 0 {
+		shift = -min(b.lastRowBottomEdge.width, topEdge.width)
+	}
+	b.lastRowBottomEdge = bottomEdge
+	b.atTableTop = false
 	return shift
 }
 
@@ -318,70 +429,94 @@ func (b *TableFragmentBuilder) ToFragment() *Fragment {
 	return b.boxBuilder.ToFragment()
 }
 
-const (
-	tableCellEdgeLeft  uint8 = 1 << 0
-	tableCellEdgeRight uint8 = 1 << 1
-)
-
 type tableCellGrid struct {
-	Node     Node
-	ColStart int
-	ColSpan  int
-	RowSpan  int
+	Node              Node
+	ColStart          int
+	ColSpan           int
+	RowSpan           int
+	SuppressedBorders EdgeMask
 }
 
 type tableRowGrid struct {
-	Cells           []tableCellGrid
-	EdgeFlags       []uint8 // per-column edge bitmask (tableCellEdgeLeft / tableCellEdgeRight) when NumCols > 1
-	HasTopBorder    bool
-	HasBottomBorder bool
+	Node                Node
+	GlobalRow           int
+	SectionIndex        int
+	SectionHasTopGap    bool
+	SectionHasBottomGap bool
+	cellStart           int
+	cellEnd             int
+	Cells               []tableCellGrid
+	ColLeftEdges        []borderEdge
+	ColRightEdges       []borderEdge
+	TopEdge             borderEdge
+	BottomEdge          borderEdge
+	SuppressedBorders   EdgeMask
+}
+
+type cellRef struct {
+	row int
+	idx int
 }
 
 // tableGrid is the resolved cell-placement grid for a table.
-// ColJunctionOverlap[j] is true if any row has a cell ending at column j
-// with a right border AND a cell starting at column j+1 with a left border,
-// meaning those two cell borders should be collapsed into one.
-// LeftEdgeHasOverlap and RightEdgeHasOverlap record whether the table's
-// own left/right border intersects with the first/last column's cell borders.
 type tableGrid struct {
-	Rows                []*tableRowGrid
-	NumCols             int
-	ColJunctionOverlap  []bool // len = NumCols-1
-	LeftEdgeHasOverlap  bool
-	RightEdgeHasOverlap bool
+	Rows               []tableRowGrid
+	NumCols            int
+	MaxColSpan         int
+	HasRowSpan         bool
+	CellAt             []cellRef // numRows * NumCols
+	IsEmptyRow         []bool
+	ColJunctionOverlap []Unit // len = NumCols-1
+	LeftEdgeOverlap    Unit
+	RightEdgeOverlap   Unit
+	TableSuppressed    EdgeMask
 }
 
 func (g *tableGrid) Reset() {
-	for i := range g.Rows {
-		g.Rows[i] = nil
-	}
+	clear(g.Rows)
 	g.Rows = g.Rows[:0]
 	g.NumCols = 0
+	g.MaxColSpan = 1
+	g.HasRowSpan = false
+	g.CellAt = g.CellAt[:0]
+	g.IsEmptyRow = g.IsEmptyRow[:0]
 	g.ColJunctionOverlap = g.ColJunctionOverlap[:0]
-	g.LeftEdgeHasOverlap = false
-	g.RightEdgeHasOverlap = false
+	g.LeftEdgeOverlap = 0
+	g.RightEdgeOverlap = 0
+	g.TableSuppressed = 0
 }
 
-func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
-	var grid tableGrid
-	occupied := make(map[int]map[int]bool) // row -> col -> true
-
-	isOccupied := func(r, c int) bool {
-		if occupied[r] == nil {
+func isRowStructurallyEmpty(row *tableRowGrid) bool {
+	if len(row.Cells) == 0 {
+		return true
+	}
+	for _, cell := range row.Cells {
+		s := cell.Node.LayoutStyle()
+		if s.BorderWidth != (Edges{}) || s.Padding != (Edges{}) {
 			return false
 		}
-		return occupied[r][c]
-	}
-
-	markOccupied := func(r, c int) {
-		if occupied[r] == nil {
-			occupied[r] = make(map[int]bool)
+		if s.Height.Kind() == KindLength && s.Height.LengthValue() > 0 {
+			return false
 		}
-		occupied[r][c] = true
+		if s.MinHeight.Kind() == KindLength && s.MinHeight.LengthValue() > 0 {
+			return false
+		}
+		if cell.Node.FirstLayoutChild() != nil {
+			return false
+		}
 	}
+	return true
+}
+
+func (b *TableFragmentBuilder) buildTableGrid(sections []Node) {
+	grid := &b.grid
+	grid.Reset()
+	b.allCells = b.allCells[:0]
 
 	rowIdx := 0
-	for _, section := range sections {
+	maxColSpan := 1
+	hasRowSpan := false
+	for secIdx, section := range sections {
 		sectionStart := rowIdx
 		sectionRows := 0
 		for rowNode := section.FirstLayoutChild(); rowNode != nil; rowNode = section.NextLayoutSibling(rowNode) {
@@ -391,60 +526,78 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 			continue
 		}
 		sectionEnd := sectionStart + sectionRows
+		secStyle := section.LayoutStyle()
+		secTopGap := secStyle.BorderWidth.Top > 0 || secStyle.Padding.Top > 0
+		secBottomGap := secStyle.BorderWidth.Bottom > 0 || secStyle.Padding.Bottom > 0
 
-		for range sectionRows {
-			grid.Rows = append(grid.Rows, &tableRowGrid{})
+		startLen := len(grid.Rows)
+		grid.Rows = extendSlice(grid.Rows, startLen+sectionRows)
+		for i := range sectionRows {
+			grid.Rows[startLen+i] = tableRowGrid{
+				SectionIndex:        secIdx,
+				SectionHasTopGap:    secTopGap,
+				SectionHasBottomGap: secBottomGap,
+			}
 		}
 
 		// RowSpan is scoped to a single table section.
-		for k := range occupied {
-			delete(occupied, k)
-		}
+		clear(b.colOccupiedUntil)
+		secHasRowSpan := false
 
 		for rowNode := section.FirstLayoutChild(); rowNode != nil; rowNode = section.NextLayoutSibling(rowNode) {
-			row := grid.Rows[rowIdx]
+			row := &grid.Rows[rowIdx]
+			row.Node = rowNode
+			row.GlobalRow = rowIdx
+			row.cellStart = len(b.allCells)
 
 			rowStyle := rowNode.LayoutStyle()
-			if rowStyle.BorderWidth.Top > 0 {
-				row.HasTopBorder = true
-			}
-			if rowStyle.BorderWidth.Bottom > 0 {
-				row.HasBottomBorder = true
-			}
+			row.TopEdge = maxBorderEdge(row.TopEdge, borderEdgeOf(rowStyle, EdgeTop))
+			row.BottomEdge = maxBorderEdge(row.BottomEdge, borderEdgeOf(rowStyle, EdgeBottom))
 
 			colIdx := 0
 			for cellNode := rowNode.FirstLayoutChild(); cellNode != nil; cellNode = rowNode.NextLayoutSibling(cellNode) {
-				if cellNode.LayoutStyle().Display != DisplayTableCell {
+				cellStyle := cellNode.LayoutStyle()
+				if cellStyle.Display != DisplayTableCell {
 					continue
 				}
 
-				cellStyle := cellNode.LayoutStyle()
-
-				// Find next free column
-				for isOccupied(rowIdx, colIdx) {
-					colIdx++
+				if secHasRowSpan {
+					for colIdx < len(b.colOccupiedUntil) && b.colOccupiedUntil[colIdx] > rowIdx {
+						colIdx++
+					}
 				}
 
 				colSpan := getColSpan(cellNode)
 				rowSpan := min(getRowSpan(cellNode), sectionEnd-rowIdx)
-
-				if cellStyle.BorderWidth.Top > 0 {
-					row.HasTopBorder = true
-				}
-				if cellStyle.BorderWidth.Bottom > 0 {
-					grid.Rows[rowIdx+rowSpan-1].HasBottomBorder = true
+				if colSpan > maxColSpan {
+					maxColSpan = colSpan
 				}
 
-				row.Cells = append(row.Cells, tableCellGrid{
+				row.TopEdge = maxBorderEdge(row.TopEdge, borderEdgeOf(cellStyle, EdgeTop))
+				endRow := &grid.Rows[rowIdx+rowSpan-1]
+				endRow.BottomEdge = maxBorderEdge(endRow.BottomEdge, borderEdgeOf(cellStyle, EdgeBottom))
+
+				b.allCells = append(b.allCells, tableCellGrid{
 					Node:     cellNode,
 					ColStart: colIdx,
 					ColSpan:  colSpan,
 					RowSpan:  rowSpan,
 				})
 
-				for r := range rowSpan {
-					for c := range colSpan {
-						markOccupied(rowIdx+r, colIdx+c)
+				if rowSpan > 1 {
+					hasRowSpan = true
+					secHasRowSpan = true
+					endR := rowIdx + rowSpan
+					need := colIdx + colSpan
+					if need > len(b.colOccupiedUntil) {
+						oldLen := len(b.colOccupiedUntil)
+						b.colOccupiedUntil = extendSlice(b.colOccupiedUntil, need)
+						clear(b.colOccupiedUntil[oldLen:need])
+					}
+					for c := colIdx; c < need; c++ {
+						if endR > b.colOccupiedUntil[c] {
+							b.colOccupiedUntil[c] = endR
+						}
 					}
 				}
 
@@ -453,72 +606,323 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 					grid.NumCols = colIdx
 				}
 			}
+			row.cellEnd = len(b.allCells)
 			rowIdx++
 		}
 	}
 
-	// Compute per-column-junction and table-edge border overlaps.
-	// A junction between column j and j+1 has an overlap when any row has a
-	// cell whose rightmost column is j with a right border AND a cell whose
-	// leftmost column is j+1 with a left border (including cells spanning from
-	// earlier rows via RowSpan).
-	if b.overlap == 0 {
-		return grid
+	grid.MaxColSpan = maxColSpan
+	grid.HasRowSpan = hasRowSpan
+	for i := range grid.Rows {
+		r := &grid.Rows[i]
+		r.Cells = b.allCells[r.cellStart:r.cellEnd:r.cellEnd]
 	}
+
+	if !b.collapsed {
+		return
+	}
+
 	numRows := len(grid.Rows)
 	numCols := grid.NumCols
+	if numRows == 0 || numCols == 0 {
+		return
+	}
+
+	grid.IsEmptyRow = reuseSlice(grid.IsEmptyRow, numRows)
+	totalGridCells := numRows * numCols
+	cellAt := growSlice(grid.CellAt, totalGridCells)
+	for i := range cellAt {
+		cellAt[i] = cellRef{row: -1, idx: -1}
+	}
+	grid.CellAt = cellAt
+
+	b.allLeftEdges = reuseSlice(b.allLeftEdges, totalGridCells)
+	b.allRightEdges = reuseSlice(b.allRightEdges, totalGridCells)
+
+	// Single pass: row emptiness, cellAt matrix, and per-row column border edges.
+	for ri := range grid.Rows {
+		row := &grid.Rows[ri]
+		grid.IsEmptyRow[ri] = isRowStructurallyEmpty(row)
+		base := ri * numCols
+		row.ColLeftEdges = b.allLeftEdges[base : base+numCols]
+		row.ColRightEdges = b.allRightEdges[base : base+numCols]
+	}
+	for ri := range grid.Rows {
+		row := &grid.Rows[ri]
+		for ci := range row.Cells {
+			cell := &row.Cells[ci]
+			cs := cell.Node.LayoutStyle()
+			lEdge := borderEdgeOf(cs, EdgeLeft)
+			rEdge := borderEdgeOf(cs, EdgeRight)
+			endR := min(ri+cell.RowSpan, numRows)
+			endC := min(cell.ColStart+cell.ColSpan, numCols)
+			rightCol := min(cell.ColStart+cell.ColSpan-1, numCols-1)
+			for r := ri; r < endR; r++ {
+				rowBase := r * numCols
+				for c := cell.ColStart; c < endC; c++ {
+					cellAt[rowBase+c] = cellRef{row: ri, idx: ci}
+				}
+				if lEdge.width > 0 {
+					grid.Rows[r].ColLeftEdges[cell.ColStart] = maxBorderEdge(grid.Rows[r].ColLeftEdges[cell.ColStart], lEdge)
+				}
+				if rEdge.width > 0 {
+					grid.Rows[r].ColRightEdges[rightCol] = maxBorderEdge(grid.Rows[r].ColRightEdges[rightCol], rEdge)
+				}
+			}
+		}
+	}
+
+	// Horizontal internal junctions (col j | col j+1) and cell-vs-cell suppression.
 	if numCols > 1 {
-		grid.ColJunctionOverlap = make([]bool, numCols-1)
-	}
-	tableComp := b.node.LayoutStyle()
-
-	var edgeFlags []uint8
-	if numRows > 0 && numCols > 1 {
-		edgeFlags = make([]uint8, numRows*numCols)
-	}
-
-	for ri, row := range grid.Rows {
-		for _, cell := range row.Cells {
-			edges := cell.Node.LayoutStyle().BorderWidth
-			rightCol := cell.ColStart + cell.ColSpan - 1
-
-			// Left edge: table left border vs this cell's left border.
-			if cell.ColStart == 0 && tableComp.BorderWidth.Left > 0 && edges.Left > 0 {
-				grid.LeftEdgeHasOverlap = true
-			}
-			// Right edge: table right border vs this cell's right border.
-			if rightCol == numCols-1 && tableComp.BorderWidth.Right > 0 && edges.Right > 0 {
-				grid.RightEdgeHasOverlap = true
-			}
-
-			if numCols > 1 && (edges.Left > 0 || edges.Right > 0) {
+		grid.ColJunctionOverlap = reuseSlice(grid.ColJunctionOverlap, numCols-1)
+		for ri := range grid.Rows {
+			row := &grid.Rows[ri]
+			for ci := range row.Cells {
+				cell := &row.Cells[ci]
+				cs := cell.Node.LayoutStyle()
+				lEdge := borderEdgeOf(cs, EdgeLeft)
+				rEdge := borderEdgeOf(cs, EdgeRight)
+				rightCol := cell.ColStart + cell.ColSpan - 1
 				endR := min(ri+cell.RowSpan, numRows)
-				for r := ri; r < endR; r++ {
-					base := r * numCols
-					if edges.Left > 0 {
-						edgeFlags[base+cell.ColStart] |= tableCellEdgeLeft
+
+				if cell.ColStart > 0 && lEdge.width > 0 {
+					allBeatenLeft := true
+					for r := ri; r < endR; r++ {
+						lRef := cellAt[r*numCols+cell.ColStart-1]
+						if lRef.idx < 0 {
+							allBeatenLeft = false
+							break
+						}
+						leftNeighbor := &grid.Rows[lRef.row].Cells[lRef.idx]
+						neighborEdge := borderEdgeOf(leftNeighbor.Node.LayoutStyle(), EdgeRight)
+						if neighborEdge.width == 0 {
+							allBeatenLeft = false
+							break
+						}
+						ov := min(neighborEdge.width, lEdge.width)
+						if ov > grid.ColJunctionOverlap[cell.ColStart-1] {
+							grid.ColJunctionOverlap[cell.ColStart-1] = ov
+						}
+						if !borderWins(neighborEdge, lEdge) {
+							allBeatenLeft = false
+						}
 					}
-					if edges.Right > 0 {
-						edgeFlags[base+rightCol] |= tableCellEdgeRight
+					if allBeatenLeft {
+						cell.SuppressedBorders |= EdgeLeft
+					}
+				}
+
+				if rightCol < numCols-1 && rEdge.width > 0 {
+					allBeatenRight := true
+					for r := ri; r < endR; r++ {
+						rRef := cellAt[r*numCols+rightCol+1]
+						if rRef.idx < 0 {
+							allBeatenRight = false
+							break
+						}
+						rightNeighbor := &grid.Rows[rRef.row].Cells[rRef.idx]
+						neighborEdge := borderEdgeOf(rightNeighbor.Node.LayoutStyle(), EdgeLeft)
+						if neighborEdge.width == 0 {
+							allBeatenRight = false
+							break
+						}
+						ov := min(rEdge.width, neighborEdge.width)
+						if ov > grid.ColJunctionOverlap[rightCol] {
+							grid.ColJunctionOverlap[rightCol] = ov
+						}
+						if borderWins(rEdge, neighborEdge) {
+							allBeatenRight = false
+						}
+					}
+					if allBeatenRight {
+						cell.SuppressedBorders |= EdgeRight
+					}
+				}
+			}
+		}
+
+		// Secondary pass for mixed RowSpan cases where one neighbor had to keep its edge
+		// because of another row while the sibling cell on this row doesn't strictly beat it.
+		if hasRowSpan {
+			for r := range numRows {
+				for j := 0; j < numCols-1; j++ {
+					lRef := cellAt[r*numCols+j]
+					rRef := cellAt[r*numCols+j+1]
+					if lRef.idx < 0 || rRef.idx < 0 || (lRef.row == rRef.row && lRef.idx == rRef.idx) {
+						continue
+					}
+					leftCell := &grid.Rows[lRef.row].Cells[lRef.idx]
+					rightCell := &grid.Rows[rRef.row].Cells[rRef.idx]
+					lEdge := borderEdgeOf(leftCell.Node.LayoutStyle(), EdgeRight)
+					rEdge := borderEdgeOf(rightCell.Node.LayoutStyle(), EdgeLeft)
+					if lEdge.width == 0 || rEdge.width == 0 {
+						continue
+					}
+					if leftCell.SuppressedBorders&EdgeRight == 0 && rightCell.SuppressedBorders&EdgeLeft == 0 {
+						if leftCell.RowSpan == 1 && !borderWinsStrictly(lEdge, rEdge) {
+							leftCell.SuppressedBorders |= EdgeRight
+						} else if rightCell.RowSpan == 1 && !borderWinsStrictly(rEdge, lEdge) {
+							rightCell.SuppressedBorders |= EdgeLeft
+						}
 					}
 				}
 			}
 		}
 	}
 
-	if numCols > 1 {
+	// Table outer left / right edges vs col 0 / col numCols-1 cells (only when table padding == 0).
+	tableComp := b.node.LayoutStyle()
+	if tableComp.Padding.Left == 0 && tableComp.BorderWidth.Left > 0 {
+		tLeft := borderEdgeOf(tableComp, EdgeLeft)
+		allCovered := true
+		anyNonEmpty := false
 		for r := range numRows {
-			base := r * numCols
-			grid.Rows[r].EdgeFlags = edgeFlags[base : base+numCols]
-			for j := 0; j < numCols-1; j++ {
-				if (edgeFlags[base+j]&tableCellEdgeRight != 0) && (edgeFlags[base+j+1]&tableCellEdgeLeft != 0) {
-					grid.ColJunctionOverlap[j] = true
+			if grid.IsEmptyRow[r] {
+				continue
+			}
+			anyNonEmpty = true
+			ref := cellAt[r*numCols]
+			if ref.idx < 0 {
+				allCovered = false
+				continue
+			}
+			cLeft := borderEdgeOf(grid.Rows[ref.row].Cells[ref.idx].Node.LayoutStyle(), EdgeLeft)
+			if cLeft.width > 0 {
+				ov := min(tLeft.width, cLeft.width)
+				if ov > grid.LeftEdgeOverlap {
+					grid.LeftEdgeOverlap = ov
+				}
+				if !borderWins(cLeft, tLeft) {
+					allCovered = false
+				}
+			} else {
+				allCovered = false
+			}
+		}
+		if anyNonEmpty && allCovered {
+			grid.TableSuppressed |= EdgeLeft
+		} else {
+			for ri := range grid.Rows {
+				for ci := range grid.Rows[ri].Cells {
+					cell := &grid.Rows[ri].Cells[ci]
+					if cell.ColStart != 0 {
+						continue
+					}
+					cLeft := borderEdgeOf(cell.Node.LayoutStyle(), EdgeLeft)
+					if cLeft.width > 0 && !borderWinsStrictly(cLeft, tLeft) {
+						cell.SuppressedBorders |= EdgeLeft
+					}
 				}
 			}
 		}
 	}
 
-	return grid
+	if tableComp.Padding.Right == 0 && tableComp.BorderWidth.Right > 0 {
+		tRight := borderEdgeOf(tableComp, EdgeRight)
+		allCovered := true
+		anyNonEmpty := false
+		for r := range numRows {
+			if grid.IsEmptyRow[r] {
+				continue
+			}
+			anyNonEmpty = true
+			ref := cellAt[r*numCols+numCols-1]
+			if ref.idx < 0 {
+				allCovered = false
+				continue
+			}
+			cRight := borderEdgeOf(grid.Rows[ref.row].Cells[ref.idx].Node.LayoutStyle(), EdgeRight)
+			if cRight.width > 0 {
+				ov := min(tRight.width, cRight.width)
+				if ov > grid.RightEdgeOverlap {
+					grid.RightEdgeOverlap = ov
+				}
+				if !borderWins(cRight, tRight) {
+					allCovered = false
+				}
+			} else {
+				allCovered = false
+			}
+		}
+		if anyNonEmpty && allCovered {
+			grid.TableSuppressed |= EdgeRight
+		} else {
+			for ri := range grid.Rows {
+				for ci := range grid.Rows[ri].Cells {
+					cell := &grid.Rows[ri].Cells[ci]
+					if cell.ColStart+cell.ColSpan-1 != numCols-1 {
+						continue
+					}
+					cRight := borderEdgeOf(cell.Node.LayoutStyle(), EdgeRight)
+					if cRight.width > 0 && !borderWinsStrictly(cRight, tRight) {
+						cell.SuppressedBorders |= EdgeRight
+					}
+				}
+			}
+		}
+	}
+
+	// Pre-resolve vertical (top/bottom) and row-level SuppressedBorders before cell
+	// layout so cells receive their final EdgeMask via ConstraintSpace without copying
+	// fragments afterward.
+	b.preResolveVerticalSuppression()
+}
+
+func (b *TableFragmentBuilder) preResolveVerticalSuppression() {
+	grid := &b.grid
+	numRows := len(grid.Rows)
+	if numRows == 0 || grid.NumCols == 0 {
+		return
+	}
+
+	tableComp := b.node.LayoutStyle()
+	atTop := true
+	var lastBottom borderEdge
+	if tableComp.Padding.Top == 0 {
+		lastBottom = borderEdgeOf(tableComp, EdgeTop)
+	}
+	var lastNonEmpty *tableRowGrid
+	prevSecBottomGap := false
+	prevSecIdx := -1
+
+	for r := range numRows {
+		rowData := &grid.Rows[r]
+		if rowData.SectionIndex != prevSecIdx {
+			if prevSecIdx >= 0 {
+				prevSecBottomGap = grid.Rows[r-1].SectionHasBottomGap
+			}
+			prevSecIdx = rowData.SectionIndex
+		}
+		if grid.IsEmptyRow[r] {
+			continue
+		}
+
+		isFirstInSection := r == 0 || grid.Rows[r-1].SectionIndex != rowData.SectionIndex
+		var prevRow *tableRowGrid
+		var collapsedAgainstTableTop bool
+
+		if isFirstInSection {
+			if !prevSecBottomGap && !rowData.SectionHasTopGap {
+				if lastBottom.width > 0 && rowData.TopEdge.width > 0 {
+					if atTop {
+						collapsedAgainstTableTop = true
+					} else {
+						prevRow = lastNonEmpty
+					}
+				}
+			}
+		} else {
+			if lastBottom.width > 0 && rowData.TopEdge.width > 0 {
+				prevRow = lastNonEmpty
+			}
+		}
+
+		resolveRowSuppression(b, rowData, prevRow, collapsedAgainstTableTop, true)
+		lastBottom = rowData.BottomEdge
+		lastNonEmpty = rowData
+		atTop = false
+	}
+	grid.TableSuppressed |= b.tableSuppressed
 }
 
 // distributeTableWidth allocates availableWidth among columns using a three-phase algorithm
@@ -533,7 +937,7 @@ func (b *TableFragmentBuilder) buildTableGrid(sections []Node) tableGrid {
 //     preserving the original behaviour for tables without percentage hints.
 func (b *TableFragmentBuilder) distributeTableWidth(colMinMax []MinMaxSizes, colPercent []float32, availableWidth Unit) []Unit {
 	n := len(colMinMax)
-	widths := make([]Unit, n)
+	widths := growSlice(b.colWidths, n)
 
 	var totalMin Unit
 	var totalMax Unit

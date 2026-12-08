@@ -68,6 +68,7 @@ type BoxFragmentBuilder struct {
 	breakToken         *BreakToken
 	hasScrollbarX      bool
 	hasScrollbarY      bool
+	suppressedBorders  EdgeMask
 }
 
 var boxBuilderPool = sync.Pool{
@@ -90,6 +91,7 @@ func AcquireBoxFragmentBuilder(node Node, space ConstraintSpace) *BoxFragmentBui
 	b.breakToken = nil
 	b.hasScrollbarX = false
 	b.hasScrollbarY = false
+	b.suppressedBorders = space.SuppressedBorders
 	return b
 }
 
@@ -157,6 +159,11 @@ func (b *BoxFragmentBuilder) SetHasScrollbarY(v bool) {
 	b.hasScrollbarY = v
 }
 
+// SetSuppressedBorders records which border edges are suppressed by border-collapse.
+func (b *BoxFragmentBuilder) SetSuppressedBorders(mask EdgeMask) {
+	b.suppressedBorders = mask
+}
+
 // CurrentBlockOffset returns the current block-direction offset (Y).
 func (b *BoxFragmentBuilder) CurrentBlockOffset() Unit {
 	return b.currentBlockOffset
@@ -188,12 +195,13 @@ func (b *BoxFragmentBuilder) ToFragment() *Fragment {
 		children = slices.Clone(b.children)
 	}
 	frag := &Fragment{
-		Node:          b.node,
-		Size:          b.size,
-		Children:      children,
-		BreakToken:    b.breakToken,
-		HasScrollbarX: b.hasScrollbarX,
-		HasScrollbarY: b.hasScrollbarY,
+		Node:              b.node,
+		Size:              b.size,
+		Children:          children,
+		BreakToken:        b.breakToken,
+		HasScrollbarX:     b.hasScrollbarX,
+		HasScrollbarY:     b.hasScrollbarY,
+		SuppressedBorders: b.suppressedBorders,
 	}
 	b.node = nil
 	b.breakToken = nil

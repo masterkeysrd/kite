@@ -19,11 +19,18 @@ func measuredRow(cells ...*mockTableCellNode) *mockNode {
 	return &mockNode{style: &layout.Style{Display: layout.DisplayTableRow}, firstChild: cells[0]}
 }
 
-func layoutMeasuredRows(width int, rows ...*mockNode) *layout.Fragment {
+func layoutCollapsedRows(width int, rows ...*mockNode) *layout.Fragment {
 	for i := 1; i < len(rows); i++ {
 		rows[i-1].nextSibling = rows[i]
 	}
-	table := &mockNode{style: &layout.Style{Display: layout.DisplayTable, Width: layout.Length(layout.Unit(width))}, firstChild: rows[0]}
+	table := &mockNode{
+		style: &layout.Style{
+			Display:        layout.DisplayTable,
+			Width:          layout.Length(layout.Unit(width)),
+			BorderCollapse: layout.BorderCollapse,
+		},
+		firstChild: rows[0],
+	}
 	space := layout.NewConstraintSpaceBuilder(layout.Sz(layout.Unit(width), 20)).ToConstraintSpace()
 	metrics := testCellMetrics()
 	frag := (&layout.TableAlgorithm{}).Layout(&layout.Context{Metrics: &metrics}, table, space)
@@ -45,7 +52,7 @@ func checkRowWidths(t *testing.T, row *layout.Fragment, want ...layout.Unit) {
 func TestTableFragmentBuilder_PercentWidthHints(t *testing.T) {
 	a, b, c := measuredCell(5, 10), measuredCell(5, 10), measuredCell(10, 20)
 	a.style.Width, b.style.Width, c.style.Width = layout.Percent(1), layout.Percent(1), layout.Percent(100)
-	section := layoutMeasuredRows(80, measuredRow(a, b, c))
+	section := layoutCollapsedRows(80, measuredRow(a, b, c))
 	checkRowWidths(t, section.Children[0].Fragment, 10, 10, 60)
 }
 
@@ -62,7 +69,7 @@ func TestTableFragmentBuilder_DistributeSpan(t *testing.T) {
 			span := measuredCell(40, 80)
 			span.colSpan = 3
 			row := measuredRow(measuredCell(10, 20), measuredCell(10, 20), measuredCell(10, 20))
-			section := layoutMeasuredRows(tc.width, row, measuredRow(span))
+			section := layoutCollapsedRows(tc.width, row, measuredRow(span))
 			checkRowWidths(t, section.Children[0].Fragment, tc.want...)
 		})
 	}
@@ -87,7 +94,7 @@ func TestComputeCellHorizontalGeometry(t *testing.T) {
 		{"BorderlessLeft_BorderedRight_YieldsSharedColumn", false, true, [2]layout.Unit{0, 5}, [2]layout.Unit{5, 6}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			section := layoutMeasuredRows(11, measuredRow(cell(true), cell(true)), measuredRow(cell(tc.left), cell(tc.right)))
+			section := layoutCollapsedRows(11, measuredRow(cell(true), cell(true)), measuredRow(cell(tc.left), cell(tc.right)))
 			row := section.Children[1].Fragment
 			checkRowWidths(t, row, tc.width[:]...)
 			for i, child := range row.Children {
@@ -100,6 +107,6 @@ func TestComputeCellHorizontalGeometry(t *testing.T) {
 }
 
 func TestTableFragmentBuilder_EqualShrinkableColumns(t *testing.T) {
-	section := layoutMeasuredRows(20, measuredRow(measuredCell(0, 20), measuredCell(0, 20)))
+	section := layoutCollapsedRows(20, measuredRow(measuredCell(0, 20), measuredCell(0, 20)))
 	checkRowWidths(t, section.Children[0].Fragment, 10, 10)
 }

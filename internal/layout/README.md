@@ -110,46 +110,36 @@ The `TableFragmentBuilder` is the central state-management object for a single t
 1. **Section Grouping**: Collects `thead`, `tbody`, and `tfoot` children via `AddHeaderChild`, `AddBodyChild`, and `AddFooterChild`. Direct row or non-row children are wrapped into anonymous section and row nodes automatically.
 2. **Grid Construction** (`BuildGrid`): Builds a logical 2D grid (`tableGrid`) by walking all rows and cells. The grid records each cell's `ColStart`, `ColSpan`, and `RowSpan`, resolving overlapping cells due to `RowSpan`. It also pre-computes per-column-junction border-overlap flags (see below).
 3. **Column Sizing** (`DistributeSpan`): Populates `colMinMax []MinMaxSizes` — one entry per column. Single-span cells are measured first, then multi-span cells distribute any excess width proportionally across the spanned columns.
-4. **Width Resolution** (`ResolveWidths`): Resolves the final per-column pixel widths (`colWidths`) given the table's total resolved inline size. The distributable budget is widened by the number of *actual* collapsed junctions (not all junctions unconditionally).
-5. **Implicit Border-Collapse Math**: Provides `AdjustRowOffset` and `GetCellShift` to `TableSectionAlgorithm` and `TableRowAlgorithm` so they can apply the `-1` coordinate adjustments for overlapping borders.
+4. **Width Resolution** (`ResolveWidths`): Resolves the final per-column pixel widths (`colWidths`) given the table's total resolved inline size. The distributable budget is widened by the sum of *actual* collapsed junction `Unit` overlaps (not all junctions unconditionally).
+5. **Port-Agnostic Border-Collapse & Edge Suppression**: When `Style.BorderCollapse == BorderCollapse` (default is `BorderSeparate`), computes per-edge `Unit` overlaps (`min(widthA, widthB)`), applies `AdjustRowOffset` and per-row cell geometry shifts, and records `Fragment.SuppressedBorders` (`EdgeMask`) according to CSS conflict resolution (wider border wins -> higher `BorderPrecedence` wins -> cell beats table/row -> top/left cell wins ties).
 
 #### Border-Collapse Coordinate Model
 
-Kite uses **implicit border collapse** for table elements. The key rules are:
+Kite implements port-agnostic CSS `border-collapse` driven by `Style.BorderCollapse` (`BorderSeparate` default, `BorderCollapse` opt-in, inherited across DOM descendants). When `BorderCollapse` is active:
 
 **Horizontal (X-axis) — cell-to-cell:**
-- Cells are placed at `X = 0` within the row (no left-border inset). This ensures that a cell's left border physically overlaps with the row's own left border at the same terminal column, allowing the paint engine's junction resolver to merge them.
-- When a cell at column `j` has a right border **and** the cell at column `j+1` has a left border, `GetCellShift` returns `1`. The calling row algorithm subtracts this from the next cell's X offset, causing the two borders to share the same terminal column.
-- For **spanning cells** (`ColSpan > 1`), each internal collapsed junction within the span is subtracted from the cell's total width (`cellWidth--` for each `ColJunctionOverlap[j] == true` in the span range). The junction column does not exist inside a spanning cell.
+- Cells are placed at `X = 0, Y = 0` within the row (no row border inset) when collapsed.
+- For each column boundary `j | j+1` where a cell ending at `j` has `Right > 0` and a cell starting at `j+1` has `Left > 0`, `ColJunctionOverlap[j]` records `max_r(min(leftCell.Right, rightCell.Left))` in layout `Unit`s.
+- `computeCellHorizontalGeometry` shifts subsequent cells left by `ColJunctionOverlap[j]` (or by `min(wL, wR)` when a row uses narrower borders than `ColJunctionOverlap[j]`) and subtracts internal `ColJunctionOverlap[j]`s from `ColSpan > 1` cells.
 
 **Vertical (Y-axis) — row-to-row:**
-- Cells are placed at `Y = 0` within the row (the `BoxFragmentBuilder`'s automatic `border.Top` inset is explicitly reset to `0`). This ensures that a cell's top border shares the same terminal row as the row's own top border.
-- The row's block size is set to `maxCellHeight` only (no extra `border.Bottom` added). The row's bottom border is therefore drawn at `Y = maxCellHeight - 1`, coinciding exactly with the cells' bottom borders.
-- When the previous row has a bottom border **and** the next row has a top border, `AdjustRowOffset` returns `-1`. The section algorithm subtracts this from the next row's Y offset, making the two rows share that single border terminal row.
-- `TableFragmentBuilder` is initialized with `lastRowBorderBottom = table.border.Edges.Top` so the very first row also collapses against the table's own top border when applicable.
+- Row block size equals `maxCellHeight + rowPadBottom` (no extra `border.Bottom`).
+- Consecutive rows with touching borders shift by `-min(prevRow.BottomEdge.width, nextRow.TopEdge.width)` via `AdjustRowOffset` and `interRowShifts`.
 
-**Table-edge overlaps (X-axis):**
-- `tableGrid.ColJunctionOverlap[j]` is `true` when any row has both a right-bordered cell ending at column `j` and a left-bordered cell starting at column `j+1`.
-- `tableGrid.LeftEdgeHasOverlap` / `RightEdgeHasOverlap` are `true` when the table's own left/right border intersects with the first/last column's cell borders.
-- These flags drive two things:
-  1. **Table width**: `tableMinMax` is reduced by 1 for each actual overlap (not unconditionally for every junction).
-  2. **Section placement**: when `LeftEdgeHasOverlap` is true, sections are placed at `X = padding.Left` (instead of `X = border.Left + padding.Left`), and `childAvailWidth` is expanded by `border.Left` (and `border.Right` for `RightEdgeHasOverlap`), so that column 0's left border shares the table's left border column.
+**Table-edge overlaps & `SuppressedBorders`:**
+- `LeftEdgeOverlap`, `RightEdgeOverlap`, `TopEdgeOverlap`, and `BottomEdgeOverlap` collapse the table's own outer borders against outer cells when table padding on that side is `0`.
+- Losing sides on shared seams are marked in `Fragment.SuppressedBorders` (`EdgeMask`) so GFX and Term painters never double-draw translucent seams or overwrite winning borders with a losing cell's background.
 
 #### Detailed Flow
 
 ##### Pass 1: Grid Sizing & Measurement
 1. **Section Grouping**: `TableAlgorithm` walks its children and calls the appropriate `builder.Add*Child` method to populate the three section buckets (header, bodies, footer). Anonymous wrappers are created for stray rows or cells.
-2. **Grid Construction** (`BuildGrid`): Flattens all rows from all sections and builds `tableGrid`, including `ColJunctionOverlap`, `LeftEdgeHasOverlap`, and `RightEdgeHasOverlap`.
-3. **Column Sizing**: Single-span cells are measured first (`IntrinsicMinMaxSizes`), then multi-span cells run `DistributeSpan` to push any excess width into the spanned columns.
-4. **Table Width Resolution**: `tableMinMax` sums the per-column min/max values, then subtracts 1 for each genuinely collapsed border (junctions and table edges). `parentDecorX` (table borders + padding) is added back.
+2. **Grid Construction** (`BuildGrid`): Flattens all rows from all sections and builds `tableGrid`, computing `ColJunctionOverlap`, `LeftEdgeOverlap`, `RightEdgeOverlap`, and horizontal cell-to-cell / table-edge `SuppressedBorders`.
+3. **Column Sizing**: Single-span cells are measured first (`IntrinsicMinMaxSizes`), then multi-span cells run `DistributeSpan` (accounting for internal `ColJunctionOverlap`s) to push any excess width into the spanned columns.
+4. **Table Width Resolution**: `tableMinMax` sums the per-column min/max values, then subtracts the `ColJunctionOverlap`s and outer edge overlaps. `parentDecorX` (table borders + padding) is added back.
 5. **Column Width Distribution** (`ResolveWidths`): The distributable pixel budget is `resolvedInlineSize - parentDecorX + overlaps_added_back`. This is distributed proportionally to max-content sizes, then evenly for any remainder.
 
-##### Pass 2: Row & Cell Layout
+##### Pass 2 & 3: Row & Cell Layout
 1. **Section Invocation**: For each section (in header → body → footer order), `TableAlgorithm` builds a `ConstraintSpace` whose width is `childAvailWidthBase` (accounting for edge overlaps) and passes it to `TableSectionAlgorithm`, along with the relevant slice of `tableGrid.Rows` and the resolved `colWidths`.
-2. **Row Invocation**: `TableSectionAlgorithm` iterates over its rows, calling `TableRowAlgorithm` for each. Before placing each row, it calls `builder.AdjustRowOffset` to apply the `-1` vertical collapse shift where row borders overlap.
-3. **Cell Layout**: `TableRowAlgorithm` resets its builder's `currentBlockOffset` to `0` (overriding the automatic border inset), then iterates over the row's cells from `tableGrid`. For each cell it:
-   a. Sums `colWidths` across the spanned columns, then subtracts 1 for each internal collapsed junction.
-   b. Calls `builder.GetCellShift` to obtain the horizontal `-1` collapse shift.
-   c. Lays the cell out as a standard `BlockAlgorithm` within a fixed-width `ConstraintSpace`.
-   d. Places the cell at the adjusted `(X, 0)` offset.
-4. **Row Height**: The row's height is set to `maxCellHeight + padding.Bottom` (no extra `border.Bottom`). The table aggregates row heights via `AdjustRowOffset` to arrive at its final block size.
+2. **Row Measurement & Shifting**: `TableSectionAlgorithm` measures cells, resolves `RowSpan > 1` vertical height distribution, and computes `interRowShifts` and `AdjustRowOffset`.
+3. **Suppression & Assembly**: `resolveRowSuppression` finalizes vertical and row-vs-cell `SuppressedBorders` on rows, cells, and the table, and `TableSectionAlgorithm` attaches `RowSpan == 1` cells to rows and `RowSpan > 1` cells directly to the section fragment.

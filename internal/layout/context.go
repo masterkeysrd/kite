@@ -23,8 +23,6 @@ type LayoutMetrics struct {
 	shaper                           TextShaper
 	ScrollbarWidth, ScrollbarHeight  Unit
 	DefaultLineHeight, ListMarkerGap Unit
-	CollapseCellBorders              bool
-	BorderOverlap                    Unit
 	CaretWidth                       Unit
 }
 
@@ -38,10 +36,4 @@ func (c *Context) metrics() LayoutMetrics {
 	}
 	m.shaper = c.Shaper
 	return m
-}
-func (m LayoutMetrics) overlap() Unit {
-	if !m.CollapseCellBorders {
-		return 0
-	}
-	return m.BorderOverlap
 }

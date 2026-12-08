@@ -11,6 +11,16 @@ import (
 // when arithmetic is performed on top of it.
 const InfiniteBlockSize Unit = math.MaxInt32 / 4
 
+// EdgeMask identifies box edges (for example, collapsed borders suppressed during paint).
+type EdgeMask uint8
+
+const (
+	EdgeTop EdgeMask = 1 << iota
+	EdgeRight
+	EdgeBottom
+	EdgeLeft
+)
+
 // Fragment represents the immutable output of a layout algorithm.
 // Once created, a Fragment's fields must never be modified. This immutability
 // allows fragments to be cached and reused across layout passes.
@@ -40,6 +50,8 @@ type Fragment struct {
 	// HasScrollbarY indicates that a vertical scrollbar was reserved during layout.
 	HasScrollbarY bool
 	IsLineBox     bool
+	// SuppressedBorders marks edges whose border stroke was suppressed by border-collapse.
+	SuppressedBorders EdgeMask
 }
 
 // BreakToken represents the state needed to resume layout of a node in a new
@@ -97,6 +109,10 @@ type ConstraintSpace struct {
 	// fixed block size stays in the fragment tree and overflows the box, where
 	// the box's overflow decides whether it is clipped or scrolled.
 	IsFragmenting bool
+
+	// SuppressedBorders carries collapsed table-cell border edges to omit during
+	// painting so cells stamp the mask directly onto their fragment without copying.
+	SuppressedBorders EdgeMask
 
 	// BreakToken is the token to resume layout from.
 	BreakToken *BreakToken
@@ -376,8 +392,8 @@ func scrolledAbsoluteBounds(frag *Fragment, target Node, origin Point, currentCl
 		return Rect{Origin: origin, Size: frag.Size}, currentClip, true
 	}
 
-	// Pruning check: only recurse if frag.Node is in the path.
-	if len(path) > 0 && frag.Node != nil {
+	// Pruning check: only recurse if frag.Node is in the path (or is an anonymous layout wrapper).
+	if len(path) > 0 && frag.Node != nil && !frag.Node.IsAnonymous() {
 		inPath := slices.Contains(path, frag.Node)
 		if !inPath {
 			return Rect{}, Rect{}, false

@@ -9,7 +9,6 @@ func LayoutMetrics() layout.LayoutMetrics {
 	return layout.LayoutMetrics{
 		ScrollbarWidth: 1, ScrollbarHeight: 1,
 		DefaultLineHeight: 1, ListMarkerGap: 1, CaretWidth: 1,
-		CollapseCellBorders: true, BorderOverlap: 1,
 	}
 }
 

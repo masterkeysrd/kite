@@ -1,5 +1,7 @@
 package layout
 
+import "math"
+
 // Display specifies how a node participates in its parent's layout and how its
 // children are laid out. The TUI adapter relies on these values matching its
 // computed display modes when it projects them into layout.
@@ -142,6 +144,23 @@ const (
 	ListStyleDecimal
 )
 
+// BorderCollapseMode controls whether table and cell borders are separated or collapsed.
+type BorderCollapseMode uint8
+
+const (
+	// BorderSeparate draws each cell's borders independently (CSS default).
+	BorderSeparate BorderCollapseMode = iota
+	// BorderCollapse collapses touching table, row, and cell borders into shared seams.
+	BorderCollapse
+)
+
+// BorderPrecedence holds per-edge border style tie-break ranks for CSS border-collapse
+// conflict resolution (0=none, 1=dotted, 2=dashed, 3=solid/single/rounded, 4=thick,
+// 5=double, 255=hidden).
+type BorderPrecedence struct {
+	Top, Right, Bottom, Left uint8
+}
+
 // DimensionKind identifies the sizing rule carried by a Dimension.
 type DimensionKind uint8
 
@@ -157,31 +176,55 @@ const (
 // Dimension describes a size before it is resolved against the available space
 // or measured content. Its zero value is Auto().
 type Dimension struct {
-	kind   DimensionKind
-	length Unit
-	factor float32
+	raw  uint32 // Unit bits for KindLength, float32 bits for KindPercent/KindFr
+	kind DimensionKind
 }
 
 // Kind identifies which value, if any, the dimension carries.
 func (d Dimension) Kind() DimensionKind { return d.kind }
 
 // LengthValue returns the fixed length of a KindLength dimension in layout units.
-func (d Dimension) LengthValue() Unit { return d.length }
+func (d Dimension) LengthValue() Unit {
+	if d.kind != KindLength {
+		return 0
+	}
+	return Unit(d.raw)
+}
 
 // PercentValue returns the percentage of a KindPercent dimension (50 means half).
-func (d Dimension) PercentValue() float32 { return d.factor }
+func (d Dimension) PercentValue() float32 {
+	if d.kind != KindPercent {
+		return 0
+	}
+	return math.Float32frombits(d.raw)
+}
 
 // FrValue returns the share of free space requested by a KindFr grid track.
-func (d Dimension) FrValue() float32 { return d.factor }
+func (d Dimension) FrValue() float32 {
+	if d.kind != KindFr {
+		return 0
+	}
+	return math.Float32frombits(d.raw)
+}
 
 // Length specifies a fixed number of layout units.
-func Length(u Unit) Dimension { return Dimension{kind: KindLength, length: u} }
+func Length(u Unit) Dimension { return Dimension{kind: KindLength, raw: uint32(u)} }
 
 // Percent specifies a percentage of the reference size for the property.
-func Percent(p float32) Dimension { return Dimension{kind: KindPercent, factor: p} }
+func Percent(p float32) Dimension {
+	if p == 0 {
+		p = 0
+	}
+	return Dimension{kind: KindPercent, raw: math.Float32bits(p)}
+}
 
 // Fr specifies a grid track's weight when sharing the remaining space.
-func Fr(f float32) Dimension { return Dimension{kind: KindFr, factor: f} }
+func Fr(f float32) Dimension {
+	if f == 0 {
+		f = 0
+	}
+	return Dimension{kind: KindFr, raw: math.Float32bits(f)}
+}
 
 // Auto leaves the size to the layout algorithm.
 func Auto() Dimension { return Dimension{} }
@@ -246,9 +289,11 @@ type Style struct {
 	OverflowX                            Overflow
 	OverflowY                            Overflow
 	BorderWidth                          Edges
+	ScrollbarWidth, ScrollbarHeight      Unit
+	BorderCollapse                       BorderCollapseMode
+	BorderPrecedence                     BorderPrecedence
 	ReserveScrollbarX, ReserveScrollbarY bool
 	AutoScrollbarX, AutoScrollbarY       bool
-	ScrollbarWidth, ScrollbarHeight      Unit
 }
 
 // DefaultStyle returns the layout defaults, including stretch alignment and a
@@ -267,6 +312,7 @@ func anonymousStyle(parent Node, display Display, width Dimension) Style {
 	s := *parent.LayoutStyle()
 	s.Display = display
 	s.Margin, s.Padding, s.BorderWidth = Edges{}, Edges{}, Edges{}
+	s.BorderPrecedence = BorderPrecedence{}
 	s.Width, s.Height = width, Auto()
 	return s
 }
