@@ -42,7 +42,7 @@ Swapping the host is a one-line change:
 ```go
 app := gfx.New(gfx.Window(gfx.WithTitle("Notes"), gfx.WithSize(960, 640)))
 app := gfx.New(gfx.Headless(960, 640))
-app := gfx.New(gfx.Custom(driver, 960, 640))
+app := gfx.New(gfx.Custom(driver, surface, 960, 640))
 ```
 
 | Host | How | Notes |
@@ -52,9 +52,9 @@ app := gfx.New(gfx.Custom(driver, 960, 640))
 | `gfx.Window` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
 | `gfx.Window` (Browser) | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js` |
 | `gfx.TrayPanel(cfg...)` | `go run .` | Single-call accessory tray item + persistent hidden floating panel (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
-| `gfx.NewApp(cfg...)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a shared `FontRegistry` |
+| `gfx.NewApp(cfg...)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry` |
 | `gfx.Headless(w, h)` | `go run .` | No window or GPU; runs until `ctx` cancels or `app.Close()` |
-| `gfx.Custom(driver, w, h)` | `gfx/gfxtest` | Presents to your own `gfx.Driver` (see [Testing GFX apps](testing.md)) |
+| `gfx.Custom(driver, surface, w, h)` | `gfx/gfxtest` | Presents to your own `gfx.Driver` and `gfx.Surface` (see [Testing GFX apps](testing.md)) |
 
 To drive frames manually, skip `Run`, mount a tree, and call `StepFrame`.
 

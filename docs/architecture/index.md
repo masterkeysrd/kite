@@ -32,7 +32,7 @@ The active host decides when a frame begins. On Terminal, a TTY backend wakes `t
 4. **Style:** `internal/styler` walks dirty render objects and resolves sparse `Optional[T]` declarations, inheritance, and active pseudo-states into flat `style.Computed` structs.
 5. **Layout:** Dirty subtrees run unit-agnostic LayoutNG formatting contexts in `internal/layout`, emitting a fresh tree of immutable `layout.Fragment` nodes while clean subtrees reuse cached fragments.
 6. **Paint:** The port's paint engine walks the fragment tree, applying overflow clips, clamped scroll offsets, pre-resolved selection rectangles, and overlays to produce either a terminal cell `FrameBuffer` (`internal/term/paint`) or an ordered `gpu.Scene` (`internal/gfx/paint`).
-7. **Commit:** The finished frame crosses the output boundary. Terminal flushes a generic `backend.Buffer` to `term/backend/{uv,wasm,mock}`; GFX uploads dirty texture atlas pages and presents the scene through a `gpu.Driver` (Metal, Vulkan, Direct3D 11, or WebGL2).
+7. **Commit:** The finished frame crosses the output boundary. Terminal flushes a generic `backend.Buffer` to `term/backend/{uv,wasm,mock}`; GFX uploads dirty texture atlas pages to the shared `gpu.Driver` and presents the scene through the window's `gpu.Surface` (Metal, Vulkan, Direct3D 11, or WebGL2).
 
 ## Shared Core vs. Terminal vs. GFX
 
