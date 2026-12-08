@@ -1,10 +1,10 @@
 ---
 title: Styling and units
-description: Style GFX elements with sparse pixel styles, CSS shorthand spacing, borders, shadows, interaction states, paint-only animations, and color scheme presets.
+description: Style GFX elements with sparse pixel styles, CSS shorthand spacing, borders, shadows, interaction states, paint-only animations, responsive @media queries, and color scheme presets.
 platforms: [GFX]
 ---
 
-> Building a Terminal app? Terminal styles use cell units and media queries. See [Terminal styling](../term/styling.md).
+> Building a Terminal app? Terminal styles use cell units. See [Terminal styling](../term/styling.md).
 
 Start with `style.S()` from `github.com/masterkeysrd/kite/gfx/style` and chain one builder per property. Every builder returns a **new value**, leaving unset fields inherited or default, and `Merge` overlays only the fields explicitly set on its argument. Declare reusable styles at package level rather than rebuilding them on every render.
 
@@ -57,9 +57,53 @@ card.Animate(
 )
 ```
 
+## Responsive `@media` queries and viewport hooks
+
+Attach conditional `@media` rules directly on any `style.Style` with `Media(q, ruleStyle)` or the callback form `MediaFunc(q, func(s style.Style) style.Style { ... })`. Build queries with `style.Q()` using logical pixel thresholds (`MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`), orientation (`Portrait`, `Landscape`), host appearance (`Dark`, `Light`, `ColorScheme`), and boolean combinators (`And`, `Or`, `Not`):
+
+```go
+var (
+	workspace = style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Gap(10).
+		Padding(12).
+		Background(style.Hex("#f6fafb")).
+		MediaFunc(style.Q().MinWidth(760), func(s style.Style) style.Style {
+			return s.
+				FlexDirection(style.FlexRow).
+				Gap(14).
+				Padding(16)
+		}).
+		Media(style.Q().Dark(), style.S().
+			Background(style.Hex("#16262d")).
+			Color(style.Hex("#e2eef1")))
+
+	sidebar = style.S().
+		Display(style.DisplayNone).
+		Width(style.Px(180)).
+		Media(style.Q().MinWidth(760).And(style.Q().Portrait().Not()), style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn))
+)
+```
+
+Matching rules merge in declaration order during style resolution (on both `DefaultStyle()` and `RawStyle()`), before pseudo-state overrides (`Hover`, `Focus`, `Active`, `Disabled`) so interaction states win over base/media declarations unless a matching `@media` rule replaces that pseudo-state override. Whenever the window resizes or the OS color scheme changes, the engine automatically re-resolves only media-dependent nodes without re-rendering components.
+
+When component logic or rendered text depends on the viewport dimensions, call `gfx.UseViewport()` (or its alias `gfx.UseWindowSize()`), which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
+
+```go
+var viewportBadge = kitex.FC("ViewportBadge", func(kitex.NoProps) kitex.Node {
+	vp := gfx.UseViewport()
+	return gfx.View(gfx.ViewProps{}, kitex.Textf("%.0f x %.0f px", vp.Width, vp.Height))
+})
+```
+
+See the **Responsive** tab in `examples/gfx/layout` for a live playground combining `style.Media(...)` breakpoints, color-scheme rules, and `gfx.UseViewport()`.
+
 ## Color scheme
 
-GFX styles have no `@media` queries. Read the host preference with `gfx.UseColorScheme()` (which returns `gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` and re-renders on OS theme changes), then select a prebuilt light or dark style preset:
+Use `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)` for declarative dark/light styling that updates without re-rendering. When component logic or a shared `Theme` context needs the active preference, read it with `gfx.UseColorScheme()` (which returns `gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` and re-renders on OS theme changes):
 
 <kite-example port="gfx" name="doc-styling-scheme" reactive="doc-styling-scheme-reactive" imperative="doc-styling-scheme-imperative" title="Color scheme presets" hint="Switch between Dark and Light to swap card style presets."></kite-example>
 
@@ -122,11 +166,11 @@ Prebuild `lightTheme` and `darkTheme` once at package level, provide the active 
 | Unit / value | Meaning |
 | --- | --- |
 | `style.Px(v)` | Fixed length in logical pixels |
-| `style.Percent(v)` | Percentage of the reference size (`50` means half) |
+| `style.Pct(v)` | Percentage of the reference size (`50` means half) |
 | `style.Fr(v)` | Share of remaining space in a grid track |
-| `style.Auto()` | Let layout choose the size |
-| `style.Content()` | Size to the content |
-| `style.MaxContent()` | Intrinsic size without soft line breaks |
+| `style.Auto` | Let layout choose the size |
+| `style.Content` | Size to the content |
+| `style.MaxContent` | Intrinsic size without soft line breaks |
 
 `Width`, `Height`, `Min*`/`Max*`, flex basis, grid tracks, and `Transform` translations take a `Dimension`. `Padding`, `Margin`, gaps, font sizes, borders, radii, outlines, and shadows take plain `float32` logical pixels, automatically scaled by the display's **scale factor** (`gfx.WithScaleFactor` on headless/custom hosts).
 

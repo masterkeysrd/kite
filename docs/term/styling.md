@@ -96,6 +96,8 @@ heading := element.Box(headingStyle, "Build summary")
 | `Opacity(v)` | Subtree opacity multiplier in `[0, 1]` (default `1.0`); **not inherited**, multiplies down the paint tree across backgrounds, text, borders, and scrollbars (`0` hides the subtree while keeping layout space) |
 | `MixBlendMode(m)` | CSS separable blend mode (`BlendNormal` through `BlendExclusion`); **not inherited**, composites the element's cells against existing backdrop colors |
 | `BackdropFilter(f)` | Chain of CSS color-space filters (`Brightness`, `Contrast`, `Grayscale`, `Saturate`, `Invert`, `Sepia`, `HueRotate`); **not inherited**, transforms underlying cell colors while preserving glyphs and borders |
+| `Transform(tr)` | Paint-only geometric translation (`Translate`, `TranslateX`, `TranslateY` in `Cells` or `Percent` of the element's border-box); **not inherited**, never triggers layout, isolates borders from underlying junctions, and shifts hit-testing to match the painted position |
+| `Animation(a)` | Declarative visibility-gated paint-only style animation (`*style.Animation`); **not inherited**, ticks only while visible inside the active clip rect and resets cleanly when hidden or disconnected |
 | `TextAlign(v)` | `TextAlignLeft`, `TextAlignCenter`, `TextAlignRight`; **inherited** |
 | `TextWrap(v)`, `TextOverflow(v)` | Wrapping (`TextWrapWord`, `TextWrapChar`, `TextWrapNone`) and overflow (`TextOverflowClip`, `TextOverflowEllipsis`); **inherited** |
 | `WhiteSpace(v)`, `WordBreak(v)`, `OverflowWrap(v)` | Whitespace preservation (`WhiteSpaceNormal`, `WhiteSpacePre`, `WhiteSpacePreWrap`, `WhiteSpaceNoWrap`) and break rules (`WordBreak*`, `OverflowWrap*`); **inherited** |
@@ -156,10 +158,10 @@ Media styles update automatically. For component logic, `term.UseColorScheme()` 
 
 ## Respond to viewport size
 
-Use media rules when the condition is terminal size rather than application state. Chain `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`, or `ColorScheme` on `style.MediaQuery{}` (or `style.Query()`). This column becomes a row when at least 80 cells are available across the viewport:
+Use media rules when the condition is terminal size or host appearance rather than application state. Chain `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`, `Portrait`, `Landscape`, `Dark`, `Light`, `ColorScheme`, and boolean combinators (`And`, `Or`, `Not`) on `style.Q()`, and attach overrides with `Media(q, ruleStyle)` or `MediaFunc(q, fn)`. This column becomes a row when at least 80 cells are available across the viewport:
 
 ```go
-wide := style.MediaQuery{}.MinWidth(80)
+wide := style.Q().MinWidth(80)
 layout := style.S().
 	Display(style.DisplayFlex).
 	FlexDirection(style.FlexColumn).
@@ -257,3 +259,28 @@ tbl := style.S().
 
 When collapsed, touching edges resolve by width, then border-style precedence (`Double > Thick > Single/Rounded`), with cells beating table/row outer borders and top/left cells winning ties.
 - **Interaction:** Scrollbars support thumb drag-to-scroll (with pointer capture), track click-to-page, and hover/active visual feedback (falling back to bold when explicit hover/active colors are unset).
+
+## Paint-only `Transform` and declarative `Animation`
+
+Terminal motion mirrors `gfx/style` so the same animation patterns work across both ports without causing layout thrashing:
+
+- **`Translate(x, y)` / `TranslateX(x)` / `TranslateY(y)` / `Transform(tr)`:** Chain `style.S().Translate(x, y)`, `style.S().TranslateX(x)`, `style.S().TranslateY(y)` directly on `Style` (or pass `style.TransformNone` / a `Transform` value via `Transform(tr)`). Both `style.Cells(n)` and `style.Pct(p)` (resolved against the element's own border-box width/height and rounded to integer cells) are supported. Translations accumulate across nested transformed ancestors, never trigger layout (`AffectsLayout == false`), shift pointer hit-testing to the painted position via `RenderView.TransformOffset`, and isolate their border cells from underlying non-translated `borderGrid` junctions so floating boxes do not falsely merge box-drawing lines with boxes behind them.
+- **Declarative `Animation(a)`:** Attach a `*style.Animation` describing paint-only properties (`Transform`, `Opacity`, `Foreground`, `Background`, `Border` colors, text attributes, `MixBlendMode`, `BackdropFilter`) using either two-stop `From`/`To` or multi-stop `Keyframes`, with `Duration`, `Delay`, `Ease`, `Iterations`, `Infinite`, `Direction` (`AnimationNormal`, `AnimationReverse`, `AnimationAlternate`, `AnimationAlternateReverse`), and `FillMode` (`AnimationFillForwards`, `AnimationFillNone`, `AnimationFillBackwards`, `AnimationFillBoth`). Animations are **visibility-gated**: offscreen elements outside the active clip rect do not schedule animation frames, and hiding (`DisplayNone`) or unmounting an element clears its timeline automatically.
+
+```go
+shimmer := &style.Animation{
+	From:      style.S().TranslateX(style.Pct(0)).Opacity(0.4),
+	To:        style.S().TranslateX(style.Pct(150)).Opacity(1.0),
+	Duration:  900 * time.Millisecond,
+	Ease:      animation.EaseInOutCubic,
+	Direction: style.AnimationAlternate,
+	Infinite:  true,
+}
+
+bar := style.S().
+	Width(style.Cells(16)).
+	Background(style.Hex("#38bdf8")).
+	Animation(shimmer)
+```
+
+`style.Interpolate` (and imperative `Element.Animate`) also interpolates `Transform` smoothly across `Cells`, `Pct`, and `TransformNone`.

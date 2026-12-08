@@ -1,14 +1,33 @@
 ---
 title: Hooks
-description: Read the host color scheme, window visibility, document, menu bar, and system tray state from GFX Kitex components.
+description: Read the host viewport size, color scheme, window visibility, document, menu bar, and system tray state from GFX Kitex components.
 platforms: [GFX]
 ---
 
-The `gfx` package exposes GFX-specific hooks for Kitex components covering color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
+The `gfx` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
+
+## Viewport size (`UseViewport`, `UseWindowSize`)
+
+Call `gfx.UseViewport()` (or its alias `gfx.UseWindowSize()`) to read the host window's current content dimensions in logical pixels (`gfx.Size` / `geom.Size`). The hook subscribes to `event.EventResize` on the owning document, re-renders automatically whenever the logical viewport size changes, and cancels its listener on unmount.
+
+```go
+var sizeReadout = kitex.FC("SizeReadout", func(kitex.NoProps) kitex.Node {
+	vp := gfx.UseViewport()
+	label := "Compact"
+	if vp.Width >= 760 {
+		label = "Wide"
+	}
+	return gfx.View(gfx.ViewProps{},
+		kitex.Textf("%s (%.0f x %.0f px)", label, vp.Width, vp.Height),
+	)
+})
+```
+
+When only styling changes across breakpoints, prefer declarative [`style.Media(...)`](styling.md#responsive-media-queries-and-viewport-hooks) rules so layout and paint adapt without re-rendering components.
 
 ## Color scheme (`UseColorScheme`)
 
-GFX styles have no `@media` queries. Call `gfx.UseColorScheme()` to read the host's preferred appearance (`gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` when the host reports no preference) and select a prebuilt style preset in your component.
+Call `gfx.UseColorScheme()` to read the host's preferred appearance (`gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` when the host reports no preference) when component logic or a shared `Theme` context depends on it. For declarative style-only dark/light overrides without re-rendering, prefer `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)`.
 
 The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `gfx.WithColorScheme(...)` and update it with `Engine.SetColorScheme(...)`.
 

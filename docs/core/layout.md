@@ -152,7 +152,7 @@ This bounded build log pane clips overflowing lines inside a scrollable region. 
 
 | CSS concern | `style.S()` builders | Units or behavior |
 | --- | --- | --- |
-| Display and sizing | `Display`, `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` | Dimensions such as `style.Cells(24)` or `style.Percent(50)` |
+| Display and sizing | `Display`, `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` | Dimensions such as `style.Cells(24)` or `style.Pct(50)` |
 | Box edges | `Padding`, `Margin`, `Border` | Cell insets and border glyphs |
 | Flex layout | `FlexDirection`, `FlexWrap`, `Gap`, `JustifyContent`, `AlignItems`, `AlignContent` | Main and cross axes |
 | Flex items | `Flex`, `AlignSelf`, `Order` | Sizing, alignment override, visual order |
@@ -167,7 +167,7 @@ This bounded build log pane clips overflowing lines inside a scrollable region. 
 
 | CSS concern | `style.S()` builders | Units or behavior |
 | --- | --- | --- |
-| Display and sizing | `Display`, `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` | Dimensions such as `style.Px(240)`, `style.Percent(50)`, `style.Auto()`, or `style.Content()` |
+| Display and sizing | `Display`, `Width`, `Height`, `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` | Dimensions such as `style.Px(240)`, `style.Pct(50)`, `style.Auto`, or `style.Content` |
 | Box edges | `Padding`, `Margin`, `Border` | 1/2/3/4-arg CSS shorthand in pixels plus per-side helpers (`PaddingTop`, `PaddingHorizontal`, etc.); borders are strokes with optional corner radii |
 | Flex layout | `FlexDirection`, `FlexWrap`, `Gap`, `RowGap`, `ColumnGap`, `JustifyContent`, `AlignItems`, `AlignContent` | Main/cross axes; `Gap(all)` or `Gap(row, col)` |
 | Flex items | `Flex`, `AlignSelf`, `Order` | `Flex(grow)`, `Flex(grow, shrink)`, `Flex(grow, basis)`, or `Flex(grow, shrink, basis)`, alignment override, visual order |

@@ -28,5 +28,5 @@ This document outlines the major architectural features and subsystems of the Ki
     *   Browser HTML5 `<canvas>` backend (`backend/wasm`) with horizontal row run-batching.
     *   Custom I/O streams, per-session environments, and `NotifyResize` on `backend/uv` for SSH/`wish` embedding.
     *   `ExecProcess` (`backend.Suspender`) for cleanly handing off the terminal to `$EDITOR`, pagers, or subshells.
-    *   Host `prefers-color-scheme` detection (`COLORFGBG`, OSC 11, browser `matchMedia`) exposed via `style.Query().ColorScheme(...)` and `term.UseColorScheme()`.
+    *   Host `prefers-color-scheme` detection (`COLORFGBG`, OSC 11, browser `matchMedia`) exposed via `style.Q().Dark()` / `style.Q().Light()` and `term.UseColorScheme()`.
 *   **Developer Tooling (`devtools`, `termtest`):** Floating Web Inspector (DOM/fragment trees, computed styles, frame profiler, plugin tabs for Kitex/Kites/Wind), terminal X-Ray mode, and headless/golden testing.

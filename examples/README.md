@@ -36,7 +36,7 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Theme](gfx/theme/) | `go run ./examples/gfx/theme` | `gfx.UseColorScheme`, following the OS light or dark mode with a manual override |
 | [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
-| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, and `Classic`/`Overlay` scrollbars |
+| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and Responsive `@media` + `gfx.UseViewport` |
 | [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | GPU `BackdropFilter` (Gaussian blur + 7 color-matrix ops), all 12 CSS `MixBlendMode` values, `Opacity`, shadows/outlines, frosted modal dialog, transforms, and animations |
 | [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, auto-height tray panel and `--tray-only` accessory mode |
 
@@ -61,7 +61,7 @@ or write the system clipboard, open a browser, or launch a file handler.
 
 ### Terminal Layouts, Styling, Capabilities & Animation
 - **[layout](term/layout/)**: Unified tabbed showcase of Flexbox, CSS Grid presets, Tables, Lists, and Responsive `@media` breakpoints.
-- **[styling](term/styling/)**: Unified 5-tab showcase of uniform 4-band RGBA color blending and subtree `Opacity`, top-layer `Dialog` and anchored `Overlay` smart flipping, border presets/`BorderCustom`/`BorderCollapse`/custom scrollbars, pseudo-states, and theme contexts with `ColorScheme` media rules.
+- **[styling](term/styling/)**: Unified 7-tab showcase of uniform 4-band RGBA color blending and subtree `Opacity`, top-layer `Dialog` and anchored `Overlay` smart flipping, border presets/`BorderCustom`/`BorderCollapse`/custom scrollbars, pseudo-states, theme contexts with `ColorScheme` media rules, `BackdropFilter`/`MixBlendMode` compositing, and paint-only `Transform` + declarative `style.Animation` motion.
 - **[capabilities](term/capabilities/)**: Interactive showcase of terminal host and protocol capabilities: BEL bell, OSC 9;4 native progress bar states, OSC 2 window title, live viewport dimensions, backend capability summary, and keyboard/mouse input inspection.
 - **[navigation](term/navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow pad.
 - **[animation](term/animation/)**: Property interpolation, easing curves, and animated CSS Grid track interpolation (`Box Tweens` and `Grid Tracks`).
