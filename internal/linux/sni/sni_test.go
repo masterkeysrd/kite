@@ -323,6 +323,83 @@ func TestItemWireProtocolOverPipe(t *testing.T) {
 	<-busDone
 }
 
+func TestItemDegradesGracefullyWithoutWatcher(t *testing.T) {
+	clientConn, busConn := net.Pipe()
+	defer clientConn.Close()
+	defer busConn.Close()
+
+	busDone := make(chan struct{})
+	go func() {
+		defer close(busDone)
+		br := bufio.NewReader(busConn)
+		if b, err := br.ReadByte(); err != nil || b != 0 {
+			return
+		}
+		if line, err := br.ReadString('\n'); err != nil || !strings.HasPrefix(line, "AUTH EXTERNAL ") {
+			return
+		}
+		_, _ = busConn.Write([]byte("OK 0123456789abcdef\r\n"))
+		if line, err := br.ReadString('\n'); err != nil || strings.TrimSpace(line) != "BEGIN" {
+			return
+		}
+		serial := uint32(1)
+		send := func(m dbus.Message) {
+			raw, err := dbus.MarshalMessage(m)
+			if err == nil {
+				_, _ = busConn.Write(raw)
+			}
+		}
+		for {
+			msg, err := dbus.ReadMessage(br)
+			if err != nil {
+				return
+			}
+			if msg.Type != dbus.TypeMethodCall {
+				continue
+			}
+			serial++
+			switch {
+			case msg.Interface == dbus.Interface && msg.Member == "Hello":
+				e := dbus.NewEncoder()
+				e.WriteString(":1.99")
+				send(dbus.Message{Type: dbus.TypeMethodReturn, Serial: serial, Destination: ":1.99", ReplySerial: msg.Serial, Signature: "s", Body: e.Bytes()})
+			case msg.Interface == dbus.Interface && msg.Member == "RequestName":
+				e := dbus.NewEncoder()
+				e.WriteUint32(1)
+				send(dbus.Message{Type: dbus.TypeMethodReturn, Serial: serial, Destination: ":1.99", ReplySerial: msg.Serial, Signature: "u", Body: e.Bytes()})
+			case msg.Interface == dbus.Interface && msg.Member == "AddMatch":
+				send(dbus.Message{Type: dbus.TypeMethodReturn, Serial: serial, Destination: ":1.99", ReplySerial: msg.Serial})
+			case msg.Interface == sniWatcherInterface && msg.Member == "RegisterStatusNotifierItem":
+				e := dbus.NewEncoder()
+				e.WriteString("The name org.kde.StatusNotifierWatcher was not provided by any .service files")
+				send(dbus.Message{
+					Type:        dbus.TypeError,
+					Serial:      serial,
+					Destination: ":1.99",
+					ReplySerial: msg.Serial,
+					ErrorName:   "org.freedesktop.DBus.Error.ServiceUnknown",
+					Signature:   "s",
+					Body:        e.Bytes(),
+				})
+			}
+		}
+	}()
+
+	br, err := dbus.AuthenticateExternal(clientConn, 1000)
+	if err != nil {
+		t.Fatalf("AuthenticateExternal: %v", err)
+	}
+	item, err := newItemWithConn(clientConn, br)
+	if err != nil {
+		t.Fatalf("newItemWithConn should degrade gracefully when StatusNotifierWatcher is absent: %v", err)
+	}
+	if err := item.Close(); err != nil {
+		t.Fatalf("item.Close: %v", err)
+	}
+	_ = busConn.Close()
+	<-busDone
+}
+
 func BenchmarkEncodeSNIPixmap(b *testing.B) {
 	img := image.NewNRGBA(image.Rect(0, 0, 24, 24))
 	for y := range 24 {

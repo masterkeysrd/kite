@@ -20,6 +20,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -167,7 +168,10 @@ var (
 	textInputListener       [6]uintptr
 	layerSurfaceListener    [2]uintptr
 	activationTokenListener [1]uintptr
+	bgEffectManagerListener [1]uintptr
 )
+
+const extBackgroundEffectCapBlur uint32 = 1
 
 var wl struct {
 	once sync.Once
@@ -339,6 +343,9 @@ func initListeners() {
 	activationTokenListener = [1]uintptr{
 		purego.NewCallback(onActivationTokenDone),
 	}
+	bgEffectManagerListener = [1]uintptr{
+		purego.NewCallback(onBgEffectCapabilities),
+	}
 }
 
 func initWayland() error {
@@ -476,6 +483,14 @@ type Window struct {
 	kdeAppMenu           uintptr
 	appMenu              *dbusmenu.AppMenu
 	preferNativeMenus    bool
+	blurManager          uintptr
+	kdeBlur              uintptr
+	bgEffectManager      uintptr
+	bgEffectSurface      uintptr
+	bgEffectCaps         uint32
+	bgEffectCapsSeen     bool
+	backdrop             theme.Backdrop
+	backdropActive       bool
 
 	surface       uintptr
 	cursorSurface uintptr
@@ -532,6 +547,7 @@ type Window struct {
 
 	cursor      style.CursorShape
 	cursorSet   bool
+	theme       theme.Theme
 	colorScheme event.ColorScheme
 
 	closed   atomic.Bool
@@ -547,8 +563,11 @@ var (
 	_ contract.WindowMenuTarget = (*Window)(nil)
 	_ contract.PanelTarget      = (*Window)(nil)
 	_ contract.FrameSyncTarget  = (*Window)(nil)
-	_ contract.ChildPopupTarget = (*Window)(nil)
-	_ contract.ChildPopupWindow = (*Window)(nil)
+	_ contract.ChildPopupTarget         = (*Window)(nil)
+	_ contract.ChildPopupWindow         = (*Window)(nil)
+	_ contract.ThemeTarget              = (*Window)(nil)
+	_ contract.BackdropTarget           = (*Window)(nil)
+	_ contract.TransparentSurfaceTarget = (*Window)(nil)
 )
 
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
@@ -587,6 +606,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		return nil, fmt.Errorf("wayland: waker: %w", err)
 	}
 
+	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
 	w := &Window{
 		display:       display,
 		displayFD:     int(wl.displayGetFD(display)),
@@ -606,7 +626,9 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		visible:       !opts.Hidden,
 		hideOnBlur:    opts.HideOnBlur,
 		activated:     true,
-		colorScheme:   detectColorScheme(),
+		backdrop:      opts.Backdrop,
+		theme:         initialTheme,
+		colorScheme:   initialTheme.Scheme,
 	}
 	w.id = registerWindow(w)
 
@@ -656,6 +678,9 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	} else {
 		w.applySurfaceScale()
 		wl.displayFlush(display)
+	}
+	if opts.Backdrop != theme.BackdropNone {
+		w.applyBackdrop(opts.Backdrop)
 	}
 	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
 		w.SetMenuBar(*opts.MenuBar)
@@ -817,19 +842,20 @@ func (w *Window) activeOutputLogicalSize() (float32, float32) {
 	return 0, 0
 }
 
-func detectKDEPanelEdge(xdgDesktop string) kdePanelEdge {
+func detectKDEPanelConfig(xdgDesktop string) kdePanelConfig {
 	if !isKDEDesktop(xdgDesktop) {
-		return kdeEdgeUnknown
+		return kdePanelConfig{}
 	}
 	cfgDir := xdg.ConfigHome()
 	if cfgDir == "" {
-		return kdeEdgeUnknown
+		return kdePanelConfig{}
 	}
-	data, err := os.ReadFile(filepath.Join(cfgDir, "plasma-org.kde.plasma.desktop-appletsrc"))
+	appletsData, err := os.ReadFile(filepath.Join(cfgDir, "plasma-org.kde.plasma.desktop-appletsrc"))
 	if err != nil {
-		return kdeEdgeUnknown
+		return kdePanelConfig{}
 	}
-	return parseKDEPanelEdge(string(data))
+	shellData, _ := os.ReadFile(filepath.Join(cfgDir, "plasmashellrc"))
+	return parseKDEPanelConfig(string(appletsData), string(shellData))
 }
 
 func (w *Window) applyLayerSurfaceConfig() {
@@ -842,11 +868,8 @@ func (w *Window) applyLayerSurfaceConfig() {
 
 	screenW, screenH := w.activeOutputLogicalSize()
 	xdgDesktop := xdg.CurrentDesktop()
-	var kdeEdge kdePanelEdge
-	if !w.hasAnchor {
-		kdeEdge = detectKDEPanelEdge(xdgDesktop)
-	}
-	anchorFlags, top, right, bottom, left := computeLayerAnchor(w.anchor, w.hasAnchor, w.logicalW, w.logicalH, screenW, screenH, xdgDesktop, kdeEdge)
+	kdeCfg := detectKDEPanelConfig(xdgDesktop)
+	anchorFlags, top, right, bottom, left := computeLayerAnchor(w.anchor, w.hasAnchor, w.logicalW, w.logicalH, screenW, screenH, xdgDesktop, kdeCfg)
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetAnchor, nil, 0, argUint(anchorFlags))
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetMargin, nil, 0, argInt(top), argInt(right), argInt(bottom), argInt(left))
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetExclusiveZone, nil, 0, argInt(0))
@@ -1173,16 +1196,234 @@ func (w *Window) applyCursorFromNames(names []string) {
 	marshal(w.pointer, 0, nil, 0, argUint(w.pointerSerial), argPtr(w.cursorSurface), argInt(int32(img.HotspotX)), argInt(int32(img.HotspotY)))
 }
 
-func detectColorScheme() event.ColorScheme {
-	return xdg.DetectColorScheme()
-}
-
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
 func (w *Window) ColorScheme() event.ColorScheme {
-	if w.colorScheme != event.ColorSchemeUnknown {
-		return w.colorScheme
+	w.mu.Lock()
+	s := w.colorScheme
+	w.mu.Unlock()
+	if s != event.ColorSchemeUnknown {
+		return s
 	}
 	return parseColorSchemeOutput("", os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
+}
+
+// Theme reports the host OS theme snapshot combined with the active color-scheme preference.
+func (w *Window) Theme() theme.Theme {
+	w.mu.Lock()
+	t := w.theme
+	w.mu.Unlock()
+	if t.SystemScheme == theme.SchemeUnknown && t.Scheme == theme.SchemeUnknown {
+		t.SystemScheme = w.ColorScheme()
+		t = t.Normalized()
+	}
+	return t
+}
+
+// SetColorSchemePreference updates the app-level light/dark override and refreshes
+// built-in CSD chrome tinting when active.
+func (w *Window) SetColorSchemePreference(pref theme.Preference) {
+	w.mu.Lock()
+	w.theme = w.theme.WithPreference(pref)
+	w.colorScheme = w.theme.Scheme
+	csd := w.csd
+	display := w.display
+	w.mu.Unlock()
+	if csd != nil {
+		csd.renderTitlebar(w)
+		if display != 0 {
+			wl.displayFlush(display)
+		}
+	}
+}
+
+// BackdropActive reports whether KDE Wayland blur backdrop is currently active on this surface.
+func (w *Window) BackdropActive() bool {
+	w.mu.Lock()
+	active := w.backdropActive
+	w.mu.Unlock()
+	return active
+}
+
+// SetBackdrop requests or clears the KDE Wayland blur backdrop on this surface.
+// It returns true when native blur is active, or false on compositors without
+// org_kde_kwin_blur_manager (e.g. stock GNOME Wayland) or when cleared to BackdropNone.
+func (w *Window) SetBackdrop(b theme.Backdrop) bool {
+	return w.applyBackdrop(b)
+}
+
+// TransparentSurface reports whether the GPU swapchain should use translucent
+// composite alpha so the active native blur backdrop shows through.
+func (w *Window) TransparentSurface() bool {
+	return w.BackdropActive()
+}
+
+func (w *Window) applyBackdrop(b theme.Backdrop) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.backdrop = b
+	if b == theme.BackdropNone {
+		wasActive := w.backdropActive
+		if w.bgEffectSurface != 0 {
+			marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
+			marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
+			w.bgEffectSurface = 0
+		}
+		if w.kdeBlur != 0 {
+			marshal(w.kdeBlur, orgKdeKwinBlurOpRelease, nil, wlMarshalFlagDestroy)
+			w.kdeBlur = 0
+		}
+		if w.blurManager != 0 && w.surface != 0 && wasActive {
+			marshal(w.blurManager, orgKdeKwinBlurManagerOpUnset, nil, 0, argPtr(w.surface))
+		}
+		if w.surface != 0 && wasActive {
+			marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+		}
+		w.backdropActive = false
+		if w.display != 0 && wasActive {
+			wl.displayFlush(w.display)
+		}
+		return false
+	}
+	if w.surface == 0 {
+		w.backdropActive = false
+		return false
+	}
+
+	// Prefer the upstream Wayland ext-background-effect-v1 protocol (used by
+	// KDE Plasma 6.7+ after org_kde_kwin_blur_manager removal).
+	if w.bgEffectManager != 0 {
+		if w.bgEffectCapsSeen && w.bgEffectCaps&extBackgroundEffectCapBlur == 0 {
+			if w.bgEffectSurface != 0 {
+				marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(0))
+				marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+				if w.display != 0 {
+					wl.displayFlush(w.display)
+				}
+			}
+			w.backdropActive = false
+			return false
+		}
+		if w.compositor != 0 {
+			if w.bgEffectSurface == 0 {
+				w.bgEffectSurface = marshal(w.bgEffectManager, extBackgroundEffectManagerV1OpGetBackgroundEffect, &extBackgroundEffectSurfaceV1Iface, 0, argPtr(0), argPtr(w.surface))
+			}
+			if w.bgEffectSurface != 0 {
+				if w.setExtBlurRegionLocked() {
+					marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+					marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+					w.backdropActive = true
+					if w.display != 0 {
+						wl.displayFlush(w.display)
+					}
+					return true
+				}
+			}
+		}
+	}
+
+	// Fallback for KDE Plasma 5 / 6.0-6.6 via org_kde_kwin_blur_manager.
+	if w.blurManager == 0 {
+		w.backdropActive = false
+		return false
+	}
+	if w.kdeBlur == 0 {
+		w.kdeBlur = marshal(w.blurManager, orgKdeKwinBlurManagerOpCreate, &orgKdeKwinBlurIface, 0, argPtr(0), argPtr(w.surface))
+		if w.kdeBlur == 0 {
+			w.backdropActive = false
+			return false
+		}
+	}
+	w.setKDEBlurRegionLocked()
+	marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+	marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	w.backdropActive = true
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+	return true
+}
+
+const panelBlurCornerRadius int32 = 10
+
+func blurRegionRects(w, h, radius int32) [][4]int32 {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	r := min(radius, min(w/2, h/2))
+	if r <= 0 {
+		return [][4]int32{{0, 0, w, h}}
+	}
+	rects := make([][4]int32, 0, int(r)*2+1)
+	rf := float64(r)
+	for i := int32(0); i < r; i++ {
+		dy := rf - (float64(i) + 0.5)
+		span := math.Sqrt(max(0, rf*rf-dy*dy))
+		inset := int32(math.Round(rf - span))
+		if rw := w - 2*inset; rw > 0 {
+			rects = append(rects, [4]int32{inset, i, rw, 1})
+		}
+	}
+	if mid := h - 2*r; mid > 0 {
+		rects = append(rects, [4]int32{0, r, w, mid})
+	}
+	for i := r - 1; i >= 0; i-- {
+		dy := rf - (float64(i) + 0.5)
+		span := math.Sqrt(max(0, rf*rf-dy*dy))
+		inset := int32(math.Round(rf - span))
+		if rw := w - 2*inset; rw > 0 {
+			rects = append(rects, [4]int32{inset, h - 1 - i, rw, 1})
+		}
+	}
+	return rects
+}
+
+func (w *Window) createBlurRegionLocked() uintptr {
+	if w.compositor == 0 {
+		return 0
+	}
+	reg := marshal(w.compositor, wlCompositorOpCreateRegion, &wlRegionIface, 0, argPtr(0))
+	if reg == 0 {
+		return 0
+	}
+	bw := max(int32(1), int32(math.Round(float64(w.logicalW))))
+	bh := max(int32(1), int32(math.Round(float64(w.logicalH))))
+	var radius int32
+	if w.role == contract.WindowRolePanel {
+		radius = panelBlurCornerRadius
+	}
+	for _, rc := range blurRegionRects(bw, bh, radius) {
+		marshal(reg, wlRegionOpAdd, nil, 0, argInt(rc[0]), argInt(rc[1]), argInt(rc[2]), argInt(rc[3]))
+	}
+	return reg
+}
+
+func (w *Window) setExtBlurRegionLocked() bool {
+	if w.bgEffectSurface == 0 {
+		return false
+	}
+	reg := w.createBlurRegionLocked()
+	if reg == 0 {
+		return false
+	}
+	marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpSetBlurRegion, nil, 0, argPtr(reg))
+	marshal(reg, wlRegionOpDestroy, nil, wlMarshalFlagDestroy)
+	return true
+}
+
+func (w *Window) setKDEBlurRegionLocked() {
+	if w.kdeBlur == 0 {
+		return
+	}
+	if w.role == contract.WindowRolePanel {
+		if reg := w.createBlurRegionLocked(); reg != 0 {
+			marshal(w.kdeBlur, orgKdeKwinBlurOpSetRegion, nil, 0, argPtr(reg))
+			marshal(w.kdeBlur, orgKdeKwinBlurOpCommit, nil, 0)
+			marshal(reg, wlRegionOpDestroy, nil, wlMarshalFlagDestroy)
+			return
+		}
+	}
+	marshal(w.kdeBlur, orgKdeKwinBlurOpSetRegion, nil, 0, argPtr(0))
+	marshal(w.kdeBlur, orgKdeKwinBlurOpCommit, nil, 0)
 }
 
 // SetIMECaretRect updates zwp_text_input_v3 enablement and cursor rectangle.
@@ -1613,6 +1854,10 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 		height = 120
 	}
 
+	childTheme := root.Theme()
+	if opts.ColorSchemePreference != theme.PreferenceSystem {
+		childTheme = childTheme.WithPreference(opts.ColorSchemePreference)
+	}
 	child := &Window{
 		display:          root.display,
 		displayFD:        root.displayFD,
@@ -1624,6 +1869,10 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 		shm:              root.shm,
 		fracScaleManager: root.fracScaleManager,
 		viewporter:       root.viewporter,
+		blurManager:      root.blurManager,
+		bgEffectManager:  root.bgEffectManager,
+		bgEffectCaps:     root.bgEffectCaps,
+		bgEffectCapsSeen: root.bgEffectCapsSeen,
 		waker:            waker,
 		handler:          handler,
 		app:              root.app,
@@ -1634,7 +1883,9 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 		role:             contract.WindowRolePanel,
 		frameless:        true,
 		visible:          false,
-		colorScheme:      root.colorScheme,
+		backdrop:         opts.Backdrop,
+		theme:            childTheme,
+		colorScheme:      childTheme.Scheme,
 	}
 	child.id = registerWindow(child)
 
@@ -1661,6 +1912,9 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 	root.childSurfaces[child.surface] = child
 
 	child.applySurfaceScale()
+	if opts.Backdrop != theme.BackdropNone {
+		child.applyBackdrop(opts.Backdrop)
+	}
 	wl.displayFlush(root.display)
 
 	if root.app != nil {
@@ -1951,6 +2205,15 @@ func (w *Window) dispose() {
 		marshal(w.fracScale, 0, nil, wlMarshalFlagDestroy)
 		w.fracScale = 0
 	}
+	if w.bgEffectSurface != 0 {
+		marshal(w.bgEffectSurface, extBackgroundEffectSurfaceV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.bgEffectSurface = 0
+	}
+	if w.kdeBlur != 0 {
+		marshal(w.kdeBlur, orgKdeKwinBlurOpRelease, nil, wlMarshalFlagDestroy)
+		w.kdeBlur = 0
+	}
+	w.backdropActive = false
 	if w.xdgPopup != 0 {
 		marshal(w.xdgPopup, xdgPopupOpDestroy, nil, wlMarshalFlagDestroy)
 		w.xdgPopup = 0
@@ -2080,6 +2343,14 @@ func (w *Window) dispose() {
 			wl.proxyDestroy(w.appMenuManager)
 		}
 		w.appMenuManager = 0
+	}
+	if w.bgEffectManager != 0 {
+		marshal(w.bgEffectManager, extBackgroundEffectManagerV1OpDestroy, nil, wlMarshalFlagDestroy)
+		w.bgEffectManager = 0
+	}
+	if w.blurManager != 0 {
+		wl.proxyDestroy(w.blurManager)
+		w.blurManager = 0
 	}
 	if w.xdgWmBase != 0 {
 		marshal(w.xdgWmBase, 0, nil, wlMarshalFlagDestroy)
@@ -2313,6 +2584,15 @@ func (w *Window) applySurfaceScale() {
 		scale := max(int32(1), int32(w.scale))
 		marshal(w.surface, 8, nil, 0, argInt(scale)) // wl_surface::set_buffer_scale
 	}
+	if w.backdropActive {
+		if w.bgEffectSurface != 0 {
+			w.setExtBlurRegionLocked()
+			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+		} else if w.kdeBlur != 0 && w.role == contract.WindowRolePanel {
+			w.setKDEBlurRegionLocked()
+			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+		}
+	}
 }
 
 func (w *Window) updateScale(newScale float32) {
@@ -2406,6 +2686,57 @@ func onRegistryGlobal(data, registry uintptr, name uint32, ifacePtr *byte, versi
 	case "org_kde_kwin_appmenu_manager":
 		if w.appMenuManager == 0 {
 			w.appMenuManager = bind(&orgKdeKwinAppmenuManagerIface, 2)
+		}
+	case "org_kde_kwin_blur_manager":
+		if w.blurManager == 0 {
+			w.blurManager = bind(&orgKdeKwinBlurManagerIface, 1)
+		}
+	case "ext_background_effect_manager_v1":
+		if w.bgEffectManager == 0 {
+			w.bgEffectManager = bind(&extBackgroundEffectManagerV1Iface, 1)
+			if w.bgEffectManager != 0 {
+				wl.proxyAddListener(w.bgEffectManager, unsafe.Pointer(&bgEffectManagerListener[0]), w.id)
+			}
+		}
+	}
+}
+
+func onBgEffectCapabilities(data, _ uintptr, flags uint32) {
+	w := lookupWindow(data)
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.bgEffectCaps = flags
+	w.bgEffectCapsSeen = true
+	req := w.backdrop
+	prevActive := w.backdropActive
+	hasSurface := w.surface != 0
+	children := make([]*Window, 0, len(w.childSurfaces))
+	for _, ch := range w.childSurfaces {
+		children = append(children, ch)
+	}
+	w.mu.Unlock()
+
+	if hasSurface && req != theme.BackdropNone {
+		next := w.applyBackdrop(req)
+		if next != prevActive && w.handler.OnInput != nil {
+			w.handler.OnInput(&internalevent.RawBackdropActive{Active: next})
+		}
+	}
+	for _, ch := range children {
+		ch.mu.Lock()
+		ch.bgEffectCaps = flags
+		ch.bgEffectCapsSeen = true
+		chReq := ch.backdrop
+		chPrev := ch.backdropActive
+		chHasSurface := ch.surface != 0
+		ch.mu.Unlock()
+		if chHasSurface && chReq != theme.BackdropNone {
+			chNext := ch.applyBackdrop(chReq)
+			if chNext != chPrev && ch.handler.OnInput != nil {
+				ch.handler.OnInput(&internalevent.RawBackdropActive{Active: chNext})
+			}
 		}
 	}
 }

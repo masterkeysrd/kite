@@ -1,11 +1,14 @@
 package xdg
 
 import (
+	"image/color"
+	"math"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
 
@@ -29,13 +32,17 @@ func IsGNOME(desktop string) bool {
 
 // Freedesktop XDG Desktop Portal Settings constants.
 const (
-	PortalDesktopService    = "org.freedesktop.portal.Desktop"
-	PortalDesktopPath       = dbus.ObjectPath("/org/freedesktop/portal/desktop")
-	PortalSettingsInterface = "org.freedesktop.portal.Settings"
-	PortalAppearanceNS      = "org.freedesktop.appearance"
-	PortalColorSchemeKey    = "color-scheme"
-	PortalSettingsMatchRule = "type='signal',interface='org.freedesktop.portal.Settings',member='SettingChanged'"
-	PortalQueryTimeout      = 250 * time.Millisecond
+	PortalDesktopService      = "org.freedesktop.portal.Desktop"
+	PortalDesktopPath         = dbus.ObjectPath("/org/freedesktop/portal/desktop")
+	PortalSettingsInterface   = "org.freedesktop.portal.Settings"
+	PortalAppearanceNS        = "org.freedesktop.appearance"
+	PortalColorSchemeKey      = "color-scheme"
+	PortalAccentColorKey      = "accent-color"
+	PortalContrastKey         = "contrast"
+	PortalGnomeInterfaceNS    = "org.gnome.desktop.interface"
+	PortalEnableAnimationsKey = "enable-animations"
+	PortalSettingsMatchRule   = "type='signal',interface='org.freedesktop.portal.Settings',member='SettingChanged'"
+	PortalQueryTimeout        = 250 * time.Millisecond
 )
 
 // ParsePortalColorScheme decodes an org.freedesktop.portal.Settings color-scheme
@@ -98,15 +105,112 @@ func ParsePortalColorSchemeSignal(msg dbus.Message) (dark bool, matched bool) {
 	return dark, true
 }
 
-// QueryPortalColorScheme queries org.freedesktop.portal.Settings for
-// org.freedesktop.appearance / color-scheme over conn.
-func QueryPortalColorScheme(conn *dbus.Conn) (dark bool, ok bool) {
+// ParsePortalAccentColor decodes an org.freedesktop.portal.Settings accent-color
+// variant (which may be double-wrapped by Settings.Read). Per the XDG Desktop
+// Portal spec, accent-color is a (ddd) struct of sRGB components in [0.0, 1.0].
+// Out-of-range or NaN components are rejected.
+func ParsePortalAccentColor(v dbus.Variant) (color.RGBA, bool) {
+	cur := any(v)
+	for range 4 {
+		switch x := cur.(type) {
+		case dbus.Variant:
+			cur = x.Value
+		case []any:
+			if len(x) != 3 {
+				return color.RGBA{}, false
+			}
+			r, rok := x[0].(float64)
+			g, gok := x[1].(float64)
+			b, bok := x[2].(float64)
+			if !rok || !gok || !bok {
+				return color.RGBA{}, false
+			}
+			return rgbFloatsToRGBA(r, g, b)
+		case []float64:
+			if len(x) != 3 {
+				return color.RGBA{}, false
+			}
+			return rgbFloatsToRGBA(x[0], x[1], x[2])
+		case [3]float64:
+			return rgbFloatsToRGBA(x[0], x[1], x[2])
+		default:
+			return color.RGBA{}, false
+		}
+	}
+	return color.RGBA{}, false
+}
+
+func rgbFloatsToRGBA(r, g, b float64) (color.RGBA, bool) {
+	if !(r >= 0 && r <= 1) || !(g >= 0 && g <= 1) || !(b >= 0 && b <= 1) {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{
+		R: uint8(math.Round(r * 255)),
+		G: uint8(math.Round(g * 255)),
+		B: uint8(math.Round(b * 255)),
+		A: 255,
+	}, true
+}
+
+// ParsePortalContrast decodes an org.freedesktop.portal.Settings contrast
+// variant (which may be double-wrapped by Settings.Read). Per the XDG Desktop
+// Portal spec: 0 = normal contrast, 1 = higher contrast.
+func ParsePortalContrast(v dbus.Variant) (highContrast bool, ok bool) {
+	cur := any(v)
+	for range 4 {
+		switch x := cur.(type) {
+		case dbus.Variant:
+			cur = x.Value
+		case uint32:
+			switch x {
+			case 0:
+				return false, true
+			case 1:
+				return true, true
+			default:
+				return false, false
+			}
+		case int32:
+			switch x {
+			case 0:
+				return false, true
+			case 1:
+				return true, true
+			default:
+				return false, false
+			}
+		default:
+			return false, false
+		}
+	}
+	return false, false
+}
+
+// ParsePortalReducedMotion decodes an org.gnome.desktop.interface
+// enable-animations boolean variant (which may be double-wrapped by
+// Settings.Read). enable-animations == false maps to reduced = true.
+func ParsePortalReducedMotion(v dbus.Variant) (reduced bool, ok bool) {
+	cur := any(v)
+	for range 4 {
+		switch x := cur.(type) {
+		case dbus.Variant:
+			cur = x.Value
+		case bool:
+			return !x, true
+		default:
+			return false, false
+		}
+	}
+	return false, false
+}
+
+func readPortalSetting(conn *dbus.Conn, namespace, key string) (dbus.Variant, bool) {
 	if conn == nil {
-		return false, false
+		return dbus.Variant{}, false
 	}
 	e := dbus.NewEncoder()
-	e.WriteString(PortalAppearanceNS)
-	e.WriteString(PortalColorSchemeKey)
+	e.WriteString(namespace)
+	e.WriteString(key)
 	reply, err := conn.CallWithTimeout(
 		PortalDesktopService,
 		PortalDesktopPath,
@@ -117,13 +221,65 @@ func QueryPortalColorScheme(conn *dbus.Conn) (dark bool, ok bool) {
 		PortalQueryTimeout,
 	)
 	if err != nil || reply.Type != dbus.TypeMethodReturn {
-		return false, false
+		return dbus.Variant{}, false
 	}
 	v, err := dbus.NewDecoder(reply.Body).ReadVariant()
 	if err != nil {
+		return dbus.Variant{}, false
+	}
+	return v, true
+}
+
+// QueryPortalColorScheme queries org.freedesktop.portal.Settings for
+// org.freedesktop.appearance / color-scheme over conn.
+func QueryPortalColorScheme(conn *dbus.Conn) (dark bool, ok bool) {
+	v, ok := readPortalSetting(conn, PortalAppearanceNS, PortalColorSchemeKey)
+	if !ok {
 		return false, false
 	}
 	return ParsePortalColorScheme(v)
+}
+
+// QueryPortalTheme queries org.freedesktop.portal.Settings over conn for
+// color-scheme, accent-color, contrast, and enable-animations. It returns the
+// normalized theme snapshot and reports whether at least one setting resolved.
+func QueryPortalTheme(conn *dbus.Conn) (theme.Theme, bool) {
+	if conn == nil {
+		return theme.Theme{}, false
+	}
+	var (
+		t     theme.Theme
+		anyOK bool
+	)
+	if v, ok := readPortalSetting(conn, PortalAppearanceNS, PortalColorSchemeKey); ok {
+		if dark, ok := ParsePortalColorScheme(v); ok {
+			if dark {
+				t.SystemScheme = theme.SchemeDark
+			} else {
+				t.SystemScheme = theme.SchemeLight
+			}
+			anyOK = true
+		}
+	}
+	if v, ok := readPortalSetting(conn, PortalAppearanceNS, PortalAccentColorKey); ok {
+		if accent, ok := ParsePortalAccentColor(v); ok {
+			t.Accent = accent
+			anyOK = true
+		}
+	}
+	if v, ok := readPortalSetting(conn, PortalAppearanceNS, PortalContrastKey); ok {
+		if hc, ok := ParsePortalContrast(v); ok {
+			t.HighContrast = hc
+			anyOK = true
+		}
+	}
+	if v, ok := readPortalSetting(conn, PortalGnomeInterfaceNS, PortalEnableAnimationsKey); ok {
+		if reduced, ok := ParsePortalReducedMotion(v); ok {
+			t.ReducedMotion = reduced
+			anyOK = true
+		}
+	}
+	return t.Normalized(), anyOK
 }
 
 // DetectDarkScheme infers dark desktop appearance from GTK_THEME, gsettings

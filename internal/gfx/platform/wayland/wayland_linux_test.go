@@ -9,6 +9,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
@@ -266,5 +268,80 @@ func TestBuiltinCSDActivation(t *testing.T) {
 	w.Close()
 	if frames == 0 {
 		t.Fatal("expected at least one OnFrame callback")
+	}
+}
+
+func TestWindowThemeAndBackdropFallback(t *testing.T) {
+	w := &Window{
+		theme: theme.Theme{
+			SystemScheme: theme.SchemeDark,
+			Scheme:       theme.SchemeDark,
+			HighContrast: true,
+		},
+		colorScheme: event.ColorSchemeDark,
+	}
+
+	if got := w.Theme(); got.Scheme != theme.SchemeDark || !got.HighContrast {
+		t.Fatalf("initial Theme() = %+v", got)
+	}
+	w.SetColorSchemePreference(theme.PreferenceLight)
+	if got := w.Theme(); got.Preference != theme.PreferenceLight || got.Scheme != theme.SchemeLight || got.SystemScheme != theme.SchemeDark {
+		t.Fatalf("after PreferenceLight: %+v", got)
+	}
+	if got := w.ColorScheme(); got != event.ColorSchemeLight {
+		t.Fatalf("ColorScheme() = %v, want light", got)
+	}
+	w.SetColorSchemePreference(theme.PreferenceSystem)
+	if got := w.Theme(); got.Scheme != theme.SchemeDark {
+		t.Fatalf("after PreferenceSystem: %+v", got)
+	}
+
+	if w.BackdropActive() || w.TransparentSurface() {
+		t.Fatal("expected backdrop/transparent false initially")
+	}
+	if w.SetBackdrop(theme.BackdropWindow) {
+		t.Fatal("expected SetBackdrop to return false without blurManager")
+	}
+	if w.BackdropActive() || w.TransparentSurface() {
+		t.Fatal("expected backdrop/transparent to stay false without blurManager")
+	}
+	if w.SetBackdrop(theme.BackdropNone) {
+		t.Fatal("expected SetBackdrop(BackdropNone) to return false")
+	}
+
+	// ext-background-effect-v1 with capability=0 (blur disabled) must stay inactive.
+	w.bgEffectManager = 1
+	w.surface = 1
+	w.bgEffectCapsSeen = true
+	w.bgEffectCaps = 0
+	if w.SetBackdrop(theme.BackdropWindow) {
+		t.Fatal("expected SetBackdrop to return false when ext-background-effect-v1 blur capability is unset")
+	}
+	if w.BackdropActive() {
+		t.Fatal("expected BackdropActive() == false without blur capability")
+	}
+}
+
+func TestBlurRegionRects(t *testing.T) {
+	square := blurRegionRects(360, 260, 0)
+	if len(square) != 1 || square[0] != ([4]int32{0, 0, 360, 260}) {
+		t.Fatalf("square blurRegionRects = %v, want [[0 0 360 260]]", square)
+	}
+
+	rounded := blurRegionRects(360, 260, panelBlurCornerRadius)
+	if len(rounded) != int(panelBlurCornerRadius)*2+1 {
+		t.Fatalf("rounded strip count = %d, want %d", len(rounded), int(panelBlurCornerRadius)*2+1)
+	}
+	// Top and bottom corners must be inset while the middle band spans full width.
+	if rounded[0][0] <= 0 || rounded[0][2] >= 360 {
+		t.Fatalf("expected top strip inset, got %v", rounded[0])
+	}
+	mid := rounded[panelBlurCornerRadius]
+	if mid != ([4]int32{0, panelBlurCornerRadius, 360, 260 - 2*panelBlurCornerRadius}) {
+		t.Fatalf("middle band = %v", mid)
+	}
+	last := rounded[len(rounded)-1]
+	if last[0] != rounded[0][0] || last[1] != 259 || last[2] != rounded[0][2] {
+		t.Fatalf("bottom strip %v not symmetric with top strip %v", last, rounded[0])
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 func FlipY(cocoaY, viewHeight float64) float32 {
@@ -140,6 +141,36 @@ func appearance(name string) event.ColorScheme {
 		return event.ColorSchemeDark
 	}
 	return event.ColorSchemeLight
+}
+
+const (
+	nsVisualEffectMaterialPopover               = 6
+	nsVisualEffectMaterialSidebar               = 7
+	nsVisualEffectMaterialUnderWindowBackground = 21
+)
+
+func backdropMaterial(b theme.Backdrop) (material int, ok bool) {
+	switch b {
+	case theme.BackdropPanel:
+		return nsVisualEffectMaterialPopover, true
+	case theme.BackdropWindow:
+		return nsVisualEffectMaterialUnderWindowBackground, true
+	case theme.BackdropSidebar:
+		return nsVisualEffectMaterialSidebar, true
+	default:
+		return 0, false
+	}
+}
+
+func appearanceNameForPreference(p theme.Preference) string {
+	switch p {
+	case theme.PreferenceLight:
+		return "NSAppearanceNameAqua"
+	case theme.PreferenceDark:
+		return "NSAppearanceNameDarkAqua"
+	default:
+		return ""
+	}
 }
 
 type wakeBatch struct {

@@ -24,15 +24,20 @@ const (
 	clsNSFontManager    = "NSFontManager"
 	clsNSImage          = "NSImage"
 	clsNSBitmapImageRep = "NSBitmapImageRep"
-	clsNSStatusBar      = "NSStatusBar"
-	clsNSScreen         = "NSScreen"
-	clsNSColor          = "NSColor"
+	clsNSStatusBar        = "NSStatusBar"
+	clsNSScreen           = "NSScreen"
+	clsNSColor            = "NSColor"
+	clsNSColorSpace       = "NSColorSpace"
+	clsNSAppearance       = "NSAppearance"
+	clsNSVisualEffectView = "NSVisualEffectView"
+	clsNSGlassEffectView  = "NSGlassEffectView"
 )
 
 //genobjc:selectors
 const (
 	selAddRepresentation                                                                    = "addRepresentation:"
 	selAlloc                                                                                = "alloc"
+	selAppearanceNamed                                                                      = "appearanceNamed:"
 	selArray                                                                                = "array"
 	selArrowCursor                                                                          = "arrowCursor"
 	selBitmapData                                                                           = "bitmapData"
@@ -40,6 +45,7 @@ const (
 	selCanBecomeMainWindow                                                                  = "canBecomeMainWindow"
 	selClearColor                                                                           = "clearColor"
 	selClearContents                                                                        = "clearContents"
+	selControlAccentColor                                                                   = "controlAccentColor"
 	selConvertPointFromView                                                                 = "convertPoint:fromView:"
 	selConvertRectToScreen                                                                  = "convertRectToScreen:"
 	selConvertRectToView                                                                    = "convertRect:toView:"
@@ -57,6 +63,7 @@ const (
 	selInitWithSize                                                                         = "initWithSize:"
 	selInitWithTitle                                                                        = "initWithTitle:"
 	selInterpretKeyEvents                                                                   = "interpretKeyEvents:"
+	selLayer                                                                                = "layer"
 	selLength                                                                               = "length"
 	selMainScreen                                                                           = "mainScreen"
 	selMakeKeyAndOrderFront                                                                 = "makeKeyAndOrderFront:"
@@ -88,11 +95,14 @@ const (
 	selSelectAll                                                                            = "selectAll:"
 	selSelectURLs                                                                           = "activateFileViewerSelectingURLs:"
 	selSeparatorItem                                                                        = "separatorItem"
+	selSetAppearance                                                                        = "setAppearance:"
 	selSetBackgroundColor                                                                   = "setBackgroundColor:"
+	selSetCapInsets                                                                         = "setCapInsets:"
 	selSetDataForType                                                                       = "setData:forType:"
 	selSetStringForType                                                                     = "setString:forType:"
 	selSharedApplication                                                                    = "sharedApplication"
 	selSharedWorkspace                                                                      = "sharedWorkspace"
+	selSRGBColorSpace                                                                       = "sRGBColorSpace"
 	selStatusItemClicked                                                                    = "statusItemClicked:"
 	selString                                                                               = "string"
 	selStringForType                                                                        = "stringForType:"
@@ -117,6 +127,7 @@ type appkitTrampolines interface {
 	msgInitWindow(objc.ID, objc.SEL, foundation.Rect, WindowStyleMask, BackingStoreType, bool) objc.ID
 	msgInitWithSize(objc.ID, objc.SEL, foundation.Size) objc.ID
 	msgPopUpMenu(objc.ID, objc.SEL, objc.ID, foundation.Point, objc.ID) bool
+	msgSetCapInsets(objc.ID, objc.SEL, EdgeInsets)
 }
 
 type Application interface {
@@ -164,6 +175,8 @@ type Window interface {
 	BackingScaleFactor() float64
 	//genobjc:sel invalidateCursorRectsForView:
 	InvalidateCursorRects(view View)
+	//genobjc:sel invalidateShadow
+	InvalidateShadow()
 	//genobjc:sel isVisible
 	IsVisible() bool
 	//genobjc:sel isKeyWindow
@@ -200,6 +213,10 @@ type View interface {
 	//genobjc:sel bounds
 	//genobjc:stret
 	Bounds() foundation.Rect
+	//genobjc:sel setFrame:
+	SetFrame(frame foundation.Rect)
+	//genobjc:sel setAutoresizingMask:
+	SetAutoresizingMask(mask uint)
 	//genobjc:sel inLiveResize
 	InLiveResize() bool
 	//genobjc:sel addTrackingArea:
@@ -313,6 +330,8 @@ type Image interface {
 	SetSize(size foundation.Size)
 	//genobjc:sel size
 	Size() foundation.Size
+	//genobjc:sel setResizingMode:
+	SetResizingMode(mode int)
 }
 
 type StatusBar interface {
@@ -386,4 +405,74 @@ type Pasteboard interface {
 	ReleaseGlobally()
 }
 
-type Workspace interface{}
+type Workspace interface {
+	//genobjc:sel accessibilityDisplayShouldReduceMotion
+	AccessibilityDisplayShouldReduceMotion() bool
+	//genobjc:sel accessibilityDisplayShouldIncreaseContrast
+	AccessibilityDisplayShouldIncreaseContrast() bool
+}
+
+//genobjc:id
+type Appearance interface {
+	//genobjc:sel name
+	Name() string
+}
+
+//genobjc:id
+//genobjc:release
+type VisualEffectView interface {
+	//genobjc:sel setMaterial:
+	SetMaterial(material int)
+	//genobjc:sel material
+	Material() int
+	//genobjc:sel setBlendingMode:
+	SetBlendingMode(mode int)
+	//genobjc:sel setState:
+	SetState(state int)
+	//genobjc:sel setAutoresizingMask:
+	SetAutoresizingMask(mask uint)
+	//genobjc:sel addSubview:
+	AddSubview(view View)
+	//genobjc:sel setWantsLayer:
+	SetWantsLayer(enabled bool)
+	//genobjc:sel setMaskImage:
+	SetMaskImage(image Image)
+	//genobjc:sel maskImage
+	MaskImage() Image
+}
+
+//genobjc:id
+//genobjc:release
+type GlassEffectView interface {
+	//genobjc:sel setContentView:
+	SetContentView(view View)
+	//genobjc:sel setCornerRadius:
+	SetCornerRadius(radius float64)
+	//genobjc:sel cornerRadius
+	CornerRadius() float64
+	//genobjc:sel setStyle:
+	SetStyle(style int)
+	//genobjc:sel style
+	Style() int
+	//genobjc:sel setClipsToBounds:
+	SetClipsToBounds(clips bool)
+	//genobjc:sel clipsToBounds
+	ClipsToBounds() bool
+	//genobjc:sel setAutoresizingMask:
+	SetAutoresizingMask(mask uint)
+}
+
+type ColorSpace interface{}
+
+type Color interface {
+	//genobjc:sel colorUsingColorSpace:
+	ColorUsingColorSpace(space ColorSpace) Color
+	//genobjc:sel redComponent
+	RedComponent() float64
+	//genobjc:sel greenComponent
+	GreenComponent() float64
+	//genobjc:sel blueComponent
+	BlueComponent() float64
+	//genobjc:sel alphaComponent
+	AlphaComponent() float64
+}

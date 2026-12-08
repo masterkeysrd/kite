@@ -98,6 +98,14 @@ func registerView() error {
 				w.handler.OnFocusChange(true)
 			}
 		}
+		if w.handler.OnInput != nil {
+			t := w.Theme()
+			if !w.lastThemeSet || !t.Equal(w.lastTheme) {
+				w.lastTheme = t
+				w.lastThemeSet = true
+				w.input(&internalevent.RawTheme{Theme: t})
+			}
+		}
 	})
 	onNotification(selWindowDidResignKey, func(w *Window) {
 		if w.focused.Swap(false) {
@@ -124,7 +132,10 @@ func registerView() error {
 	add(selViewDidChangeEffectiveAppearance, func(self objc.ID, cmd objc.SEL) {
 		foundation.SendSuperVoid(self, viewClass, cmd)
 		if w := windows[self]; w != nil {
-			w.input(&internalevent.RawColorScheme{Scheme: w.ColorScheme()})
+			t := w.Theme()
+			w.lastTheme = t
+			w.lastThemeSet = true
+			w.input(&internalevent.RawTheme{Theme: t})
 		}
 	})
 	for _, binding := range []struct {

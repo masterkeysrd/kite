@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -257,6 +258,7 @@ type Window struct {
 	cursor            style.CursorShape
 	cursorSet         bool
 	cursors           map[style.CursorShape]uintptr
+	theme             theme.Theme
 	colorScheme       event.ColorScheme
 	preferNativeMenus bool
 	closed            atomic.Bool
@@ -266,10 +268,13 @@ type Window struct {
 }
 
 var (
-	_ contract.Window              = (*Window)(nil)
-	_ contract.MenuBarTarget       = (*Window)(nil)
-	_ contract.MenuStylePreference = (*Window)(nil)
-	_ contract.PanelTarget         = (*Window)(nil)
+	_ contract.Window                   = (*Window)(nil)
+	_ contract.MenuBarTarget            = (*Window)(nil)
+	_ contract.MenuStylePreference      = (*Window)(nil)
+	_ contract.PanelTarget              = (*Window)(nil)
+	_ contract.ThemeTarget              = (*Window)(nil)
+	_ contract.BackdropTarget           = (*Window)(nil)
+	_ contract.TransparentSurfaceTarget = (*Window)(nil)
 )
 
 // HasNativeMenuBar reports true on KDE X11 when a Global Menu registrar is
@@ -333,6 +338,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		return nil, errors.New("x11: XCreateSimpleWindow failed")
 	}
 
+	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
 	w := &Window{
 		display:           dpy,
 		window:            win,
@@ -345,7 +351,8 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		resizable:         opts.Resizable,
 		hideOnBlur:        opts.HideOnBlur,
 		cursors:           make(map[style.CursorShape]uintptr),
-		colorScheme:       detectColorScheme(),
+		theme:             initialTheme,
+		colorScheme:       initialTheme.Scheme,
 		preferNativeMenus: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
 	}
 	w.visible.Store(!opts.Hidden)
@@ -553,16 +560,50 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 	}
 }
 
-func detectColorScheme() event.ColorScheme {
-	return xdg.DetectColorScheme()
-}
-
 // ColorScheme reports the preferred light or dark color scheme from desktop hints.
 func (w *Window) ColorScheme() event.ColorScheme {
-	if w.colorScheme != event.ColorSchemeUnknown {
-		return w.colorScheme
+	w.mu.Lock()
+	s := w.colorScheme
+	w.mu.Unlock()
+	if s != event.ColorSchemeUnknown {
+		return s
 	}
 	return parseColorScheme(os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
+}
+
+// Theme reports the host OS theme snapshot combined with the active color-scheme preference.
+func (w *Window) Theme() theme.Theme {
+	w.mu.Lock()
+	t := w.theme
+	w.mu.Unlock()
+	if t.SystemScheme == theme.SchemeUnknown && t.Scheme == theme.SchemeUnknown {
+		t.SystemScheme = w.ColorScheme()
+		t = t.Normalized()
+	}
+	return t
+}
+
+// SetColorSchemePreference updates the app-level light/dark override.
+func (w *Window) SetColorSchemePreference(pref theme.Preference) {
+	w.mu.Lock()
+	w.theme = w.theme.WithPreference(pref)
+	w.colorScheme = w.theme.Scheme
+	w.mu.Unlock()
+}
+
+// BackdropActive reports false on X11 (graceful opaque fallback).
+func (w *Window) BackdropActive() bool {
+	return false
+}
+
+// SetBackdrop returns false on X11 (graceful opaque fallback).
+func (w *Window) SetBackdrop(theme.Backdrop) bool {
+	return false
+}
+
+// TransparentSurface reports false on X11 (graceful opaque fallback).
+func (w *Window) TransparentSurface() bool {
+	return false
 }
 
 // Show maps and raises the window if currently hidden and notifies OnVisibilityChange.

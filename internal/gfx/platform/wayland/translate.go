@@ -267,14 +267,38 @@ const (
 	kdeEdgeRight
 )
 
+type kdePanelConfig struct {
+	edge     kdePanelEdge
+	floating bool
+}
+
 // parseKDEPanelEdge parses KDE Plasma's plasma-org.kde.plasma.desktop-appletsrc
 // to determine which screen edge hosts the system tray panel (Plasma::Types::Location:
 // 3 = TopEdge, 4 = BottomEdge, 5 = LeftEdge, 6 = RightEdge).
 func parseKDEPanelEdge(content string) kdePanelEdge {
+	cfg, _ := parseKDEPanelAppletsRC(content)
+	return cfg.edge
+}
+
+// parseKDEPanelConfig parses plasma-org.kde.plasma.desktop-appletsrc and
+// plasmashellrc to determine the system-tray panel's edge and whether KDE
+// Plasma's Floating Panel mode (floating=1) is enabled for that panel.
+func parseKDEPanelConfig(appletsRC, plasmashellRC string) kdePanelConfig {
+	cfg, panelID := parseKDEPanelAppletsRC(appletsRC)
+	if panelID != "" && plasmashellRC != "" {
+		if fl, ok := parseKDEPanelFloating(plasmashellRC, panelID); ok {
+			cfg.floating = fl
+		}
+	}
+	return cfg
+}
+
+func parseKDEPanelAppletsRC(content string) (kdePanelConfig, string) {
 	type containment struct {
 		location   kdePanelEdge
 		isPanel    bool
 		hasSysTray bool
+		floating   bool
 	}
 	containments := make(map[string]*containment)
 	var order []string
@@ -336,6 +360,8 @@ func parseKDEPanelEdge(content string) kdePanelEdge {
 				case "6":
 					c.location = kdeEdgeRight
 				}
+			case "floating":
+				c.floating = v == "1" || strings.EqualFold(v, "true")
 			case "plugin":
 				switch v {
 				case "org.kde.panel":
@@ -352,16 +378,45 @@ func parseKDEPanelEdge(content string) kdePanelEdge {
 	// Prefer the containment that directly hosts the system tray.
 	for _, id := range order {
 		if c := containments[id]; c.hasSysTray && c.location != kdeEdgeUnknown {
-			return c.location
+			return kdePanelConfig{edge: c.location, floating: c.floating}, id
 		}
 	}
 	// Fall back to the first panel containment with a valid edge.
 	for _, id := range order {
 		if c := containments[id]; c.isPanel && c.location != kdeEdgeUnknown {
-			return c.location
+			return kdePanelConfig{edge: c.location, floating: c.floating}, id
 		}
 	}
-	return kdeEdgeUnknown
+	return kdePanelConfig{}, ""
+}
+
+// parseKDEPanelFloating reads floating=<0|1> from ~/.config/plasmashellrc
+// under [PlasmaViews][Panel <panelID>].
+func parseKDEPanelFloating(content, panelID string) (bool, bool) {
+	wantSection := "[PlasmaViews][Panel " + panelID + "]"
+	inTarget := false
+	for rawLine := range strings.SplitSeq(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inTarget = line == wantSection
+			continue
+		}
+		if !inTarget {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(k) == "floating" {
+			val := strings.TrimSpace(v)
+			return val == "1" || strings.EqualFold(val, "true"), true
+		}
+	}
+	return false, false
 }
 
 // computeLayerAnchor calculates zwlr_layer_surface_v1 anchor flags and margins
@@ -369,22 +424,27 @@ func parseKDEPanelEdge(content string) kdePanelEdge {
 // uses exclusive_zone = 0, anchoring to the bar's edge lets KWin/wlroots place
 // the panel cleanly adjacent to the panel bar without overlapping it, while
 // clamping the perpendicular axis keeps the panel inside the output bounds.
-func computeLayerAnchor(anchor geom.Rect, hasAnchor bool, width, height, screenW, screenH float32, xdgDesktop string, kdeEdge kdePanelEdge) (flags uint32, top, right, bottom, left int32) {
+func computeLayerAnchor(anchor geom.Rect, hasAnchor bool, width, height, screenW, screenH float32, xdgDesktop string, kde kdePanelConfig) (flags uint32, top, right, bottom, left int32) {
 	const (
-		edgeMargin int32 = 8
-		kdeBarGap  int32 = 6
+		edgeMargin        int32 = 8
+		kdeBarGap         int32 = 3
+		kdeFloatingBarGap int32 = 14
 	)
+	barGap := kdeBarGap
+	if kde.floating {
+		barGap = kdeFloatingBarGap
+	}
 	if !hasAnchor || (anchor.Origin.X <= 0 && anchor.Origin.Y <= 0 && anchor.Size.Width <= 0 && anchor.Size.Height <= 0) || screenW <= 0 || screenH <= 0 {
 		if isKDEDesktop(xdgDesktop) {
-			switch kdeEdge {
+			switch kde.edge {
 			case kdeEdgeTop:
-				return layerAnchorTop | layerAnchorRight, kdeBarGap, edgeMargin, 0, 0
+				return layerAnchorTop | layerAnchorRight, barGap, edgeMargin, 0, 0
 			case kdeEdgeLeft:
-				return layerAnchorBottom | layerAnchorLeft, 0, 0, edgeMargin, kdeBarGap
+				return layerAnchorBottom | layerAnchorLeft, 0, 0, edgeMargin, barGap
 			case kdeEdgeRight:
-				return layerAnchorBottom | layerAnchorRight, 0, kdeBarGap, edgeMargin, 0
+				return layerAnchorBottom | layerAnchorRight, 0, barGap, edgeMargin, 0
 			default:
-				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, kdeBarGap, 0
+				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, barGap, 0
 			}
 		}
 		return layerAnchorTop | layerAnchorRight, edgeMargin, edgeMargin, 0, 0
@@ -409,25 +469,29 @@ func computeLayerAnchor(anchor geom.Rect, hasAnchor bool, width, height, screenW
 	if cy >= screenH*0.75 || (distBottom <= distTop && distBottom <= distLeft && distBottom <= distRight) {
 		if isKDEDesktop(xdgDesktop) {
 			if cx >= screenW/2 {
-				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, kdeBarGap, 0
+				return layerAnchorBottom | layerAnchorRight, 0, edgeMargin, barGap, 0
 			}
-			return layerAnchorBottom | layerAnchorLeft, 0, 0, kdeBarGap, edgeMargin
+			return layerAnchorBottom | layerAnchorLeft, 0, 0, barGap, edgeMargin
 		}
 		return layerAnchorBottom | layerAnchorLeft, 0, 0, edgeMargin, clampedLeft
 	}
 	if cy <= screenH*0.25 || (distTop <= distBottom && distTop <= distLeft && distTop <= distRight) {
 		if isKDEDesktop(xdgDesktop) {
 			if cx >= screenW/2 {
-				return layerAnchorTop | layerAnchorRight, kdeBarGap, edgeMargin, 0, 0
+				return layerAnchorTop | layerAnchorRight, barGap, edgeMargin, 0, 0
 			}
-			return layerAnchorTop | layerAnchorLeft, kdeBarGap, 0, 0, edgeMargin
+			return layerAnchorTop | layerAnchorLeft, barGap, 0, 0, edgeMargin
 		}
 		return layerAnchorTop | layerAnchorLeft, edgeMargin, 0, 0, clampedLeft
 	}
-	if distLeft <= distRight {
-		return layerAnchorTop | layerAnchorLeft, clampedTop, 0, 0, edgeMargin
+	sideGap := edgeMargin
+	if isKDEDesktop(xdgDesktop) {
+		sideGap = barGap
 	}
-	return layerAnchorTop | layerAnchorRight, clampedTop, edgeMargin, 0, 0
+	if distLeft <= distRight {
+		return layerAnchorTop | layerAnchorLeft, clampedTop, 0, 0, sideGap
+	}
+	return layerAnchorTop | layerAnchorRight, clampedTop, sideGap, 0, 0
 }
 
 const frameCallbackTimeout = 35 * time.Millisecond

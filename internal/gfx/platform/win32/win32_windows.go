@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -145,49 +146,50 @@ const (
 	processPerMonitorDPIAware            = 2
 	hresultAccessDenied                  = 0x80070005
 
-	wmNull                = 0x0000
-	wmSize                = 0x0005
-	wmActivate            = 0x0006
-	wmSetFocus            = 0x0007
-	wmKillFocus           = 0x0008
-	wmPaint               = 0x000F
-	wmClose               = 0x0010
-	wmQuit                = 0x0012
-	wmEraseBkgnd          = 0x0014
-	wmSettingChange       = 0x001A
-	wmSetCursor           = 0x0020
-	wmGetMinMaxInfo       = 0x0024
-	wmNCCreate            = 0x0081
-	wmNCPaint             = 0x0085
-	wmNCActivate          = 0x0086
-	wmKeyDown             = 0x0100
-	wmKeyUp               = 0x0101
-	wmChar                = 0x0102
-	wmSysKeyDown          = 0x0104
-	wmSysKeyUp            = 0x0105
-	wmIMEStartComposition = 0x010D
-	wmIMEEndComposition   = 0x010E
-	wmIMEComposition      = 0x010F
-	wmCommand             = 0x0111
-	wmSysCommand          = 0x0112
-	wmMouseMove           = 0x0200
-	wmLButtonDown         = 0x0201
-	wmLButtonUp           = 0x0202
-	wmRButtonDown         = 0x0204
-	wmRButtonUp           = 0x0205
-	wmMButtonDown         = 0x0207
-	wmMButtonUp           = 0x0208
-	wmMouseWheel          = 0x020A
-	wmMouseHWheel         = 0x020E
-	wmCaptureChanged      = 0x0215
-	wmEnterSizeMove       = 0x0231
-	wmExitSizeMove        = 0x0232
-	wmMouseLeave          = 0x02A3
-	wmDPIChanged          = 0x02E0
-	wmApp                 = 0x8000
-	wmKiteWake            = wmApp + 1
-	wmAppQuit             = wmApp + 2
-	wmWindowClose         = wmApp + 3
+	wmNull                        = 0x0000
+	wmSize                        = 0x0005
+	wmActivate                    = 0x0006
+	wmSetFocus                    = 0x0007
+	wmKillFocus                   = 0x0008
+	wmPaint                       = 0x000F
+	wmClose                       = 0x0010
+	wmQuit                        = 0x0012
+	wmEraseBkgnd                  = 0x0014
+	wmSettingChange               = 0x001A
+	wmSetCursor                   = 0x0020
+	wmGetMinMaxInfo               = 0x0024
+	wmNCCreate                    = 0x0081
+	wmNCPaint                     = 0x0085
+	wmNCActivate                  = 0x0086
+	wmKeyDown                     = 0x0100
+	wmKeyUp                       = 0x0101
+	wmChar                        = 0x0102
+	wmSysKeyDown                  = 0x0104
+	wmSysKeyUp                    = 0x0105
+	wmIMEStartComposition         = 0x010D
+	wmIMEEndComposition           = 0x010E
+	wmIMEComposition              = 0x010F
+	wmCommand                     = 0x0111
+	wmSysCommand                  = 0x0112
+	wmMouseMove                   = 0x0200
+	wmLButtonDown                 = 0x0201
+	wmLButtonUp                   = 0x0202
+	wmRButtonDown                 = 0x0204
+	wmRButtonUp                   = 0x0205
+	wmMButtonDown                 = 0x0207
+	wmMButtonUp                   = 0x0208
+	wmMouseWheel                  = 0x020A
+	wmMouseHWheel                 = 0x020E
+	wmCaptureChanged              = 0x0215
+	wmEnterSizeMove               = 0x0231
+	wmExitSizeMove                = 0x0232
+	wmMouseLeave                  = 0x02A3
+	wmDPIChanged                  = 0x02E0
+	wmDwmColorizationColorChanged = 0x0320
+	wmApp                         = 0x8000
+	wmKiteWake                    = wmApp + 1
+	wmAppQuit                     = wmApp + 2
+	wmWindowClose                 = wmApp + 3
 
 	mouseBitLeft   uint8 = 1 << 0
 	mouseBitMiddle uint8 = 1 << 1
@@ -355,6 +357,10 @@ type Window struct {
 	scale    float32
 	dpi      uint32
 
+	themeMu        sync.RWMutex
+	curTheme       theme.Theme
+	backdropActive atomic.Bool
+
 	scheme      atomic.Uint32
 	wakePending atomic.Bool
 	running     atomic.Bool
@@ -388,13 +394,16 @@ type Window struct {
 }
 
 var (
-	_ contract.Window             = (*Window)(nil)
-	_ contract.IMETarget          = (*Window)(nil)
-	_ contract.MenuBarTarget      = (*Window)(nil)
-	_ contract.ContextMenuTarget  = (*Window)(nil)
-	_ contract.WindowMenuTarget   = (*Window)(nil)
-	_ contract.PanelTarget        = (*Window)(nil)
-	_ contract.ScreenCoordsTarget = (*Window)(nil)
+	_ contract.Window                   = (*Window)(nil)
+	_ contract.IMETarget                = (*Window)(nil)
+	_ contract.MenuBarTarget            = (*Window)(nil)
+	_ contract.ContextMenuTarget        = (*Window)(nil)
+	_ contract.WindowMenuTarget         = (*Window)(nil)
+	_ contract.PanelTarget              = (*Window)(nil)
+	_ contract.ScreenCoordsTarget       = (*Window)(nil)
+	_ contract.ThemeTarget              = (*Window)(nil)
+	_ contract.BackdropTarget           = (*Window)(nil)
+	_ contract.TransparentSurfaceTarget = (*Window)(nil)
 )
 
 func enableDPIAwareness() {
@@ -559,9 +568,18 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		w.setSize(opts.Width, opts.Height, scale, dpi)
 	}
 
-	scheme := readColorScheme()
-	w.scheme.Store(uint32(scheme))
-	applyDarkTitleBar(hwnd, scheme == event.ColorSchemeDark)
+	initialTheme := readSystemTheme().Normalized()
+	w.themeMu.Lock()
+	w.curTheme = initialTheme
+	w.themeMu.Unlock()
+	w.scheme.Store(uint32(initialTheme.Scheme))
+	applyDarkTitleBar(hwnd, initialTheme.Scheme == event.ColorSchemeDark)
+	if opts.ColorSchemePreference != theme.PreferenceSystem {
+		w.SetColorSchemePreference(opts.ColorSchemePreference)
+	}
+	if opts.Backdrop != theme.BackdropNone {
+		w.backdropActive.Store(syswin32.ApplyWindowBackdrop(hwnd, opts.Backdrop))
+	}
 	if opts.Role == contract.WindowRolePanel {
 		applyRoundedCorners(hwnd)
 	}
@@ -637,6 +655,58 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 
 func (w *Window) ColorScheme() event.ColorScheme {
 	return event.ColorScheme(w.scheme.Load())
+}
+
+func (w *Window) Theme() theme.Theme {
+	w.themeMu.RLock()
+	t := w.curTheme
+	w.themeMu.RUnlock()
+	return t
+}
+
+func (w *Window) SetColorSchemePreference(pref theme.Preference) {
+	w.themeMu.Lock()
+	prev := w.curTheme
+	next := prev.WithPreference(pref)
+	w.curTheme = next
+	w.scheme.Store(uint32(next.Scheme))
+	w.themeMu.Unlock()
+
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	if next.Scheme != prev.Scheme {
+		dark := next.Scheme == event.ColorSchemeDark
+		applyDarkTitleBar(w.hwnd, dark)
+		syswin32.FlushDarkMenuThemes()
+		if w.hasMenu {
+			_, _, _ = procDrawMenuBar.Call(w.hwnd)
+			syswin32.DrawDarkMenuBarBottomLine(w.hwnd, dark)
+		}
+		w.needFrame = true
+	}
+}
+
+func (w *Window) BackdropActive() bool {
+	return w.backdropActive.Load()
+}
+
+func (w *Window) SetBackdrop(b theme.Backdrop) bool {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		w.backdropActive.Store(false)
+		return false
+	}
+	active := syswin32.ApplyWindowBackdrop(w.hwnd, b)
+	prev := w.backdropActive.Swap(active)
+	if active != prev {
+		w.emit(&internalevent.RawBackdropActive{Active: active})
+		w.needFrame = true
+	}
+	return active
+}
+
+func (w *Window) TransparentSurface() bool {
+	return w.backdropActive.Load()
 }
 
 func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
@@ -1373,18 +1443,31 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmEraseBkgnd:
 		return 1
 
-	case wmSettingChange:
-		scheme := readColorScheme()
-		if scheme != w.ColorScheme() {
-			w.scheme.Store(uint32(scheme))
-			dark := scheme == event.ColorSchemeDark
-			applyDarkTitleBar(hwnd, dark)
-			syswin32.FlushDarkMenuThemes()
-			if w.hasMenu {
-				_, _, _ = procDrawMenuBar.Call(hwnd)
-				syswin32.DrawDarkMenuBarBottomLine(hwnd, dark)
+	case wmSettingChange, wmDwmColorizationColorChanged:
+		sys := readSystemTheme()
+		if message == wmDwmColorizationColorChanged && wParam != 0 {
+			sys.Accent = syswin32.ParseDwmColorization(uint32(wParam))
+		}
+		w.themeMu.Lock()
+		prev := w.curTheme
+		next := prev.WithSystem(sys)
+		changed := !next.Equal(prev)
+		if changed {
+			w.curTheme = next
+			w.scheme.Store(uint32(next.Scheme))
+		}
+		w.themeMu.Unlock()
+		if changed {
+			if next.Scheme != prev.Scheme {
+				dark := next.Scheme == event.ColorSchemeDark
+				applyDarkTitleBar(hwnd, dark)
+				syswin32.FlushDarkMenuThemes()
+				if w.hasMenu {
+					_, _, _ = procDrawMenuBar.Call(hwnd)
+					syswin32.DrawDarkMenuBarBottomLine(hwnd, dark)
+				}
 			}
-			w.emit(&internalevent.RawColorScheme{Scheme: scheme})
+			w.emit(&internalevent.RawTheme{Theme: next})
 			w.needFrame = true
 		}
 		return 0
@@ -1720,6 +1803,17 @@ func centeredWindowPos(hwnd uintptr, width, height int32) (int32, int32) {
 		y = mi.rcWork.top
 	}
 	return x, y
+}
+
+func readSystemTheme() theme.Theme {
+	scheme := readColorScheme()
+	return theme.Theme{
+		SystemScheme:  scheme,
+		Scheme:        scheme,
+		Accent:        syswin32.ReadAccentColor(),
+		ReducedMotion: syswin32.ReadReducedMotion(),
+		HighContrast:  syswin32.ReadHighContrast(),
+	}
 }
 
 func readColorScheme() event.ColorScheme {

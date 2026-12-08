@@ -48,6 +48,22 @@
       </request>
     </interface>
 
+    <interface name="wl_region" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="add">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+      <request name="subtract">
+        <arg name="x" type="int"/>
+        <arg name="y" type="int"/>
+        <arg name="width" type="int"/>
+        <arg name="height" type="int"/>
+      </request>
+    </interface>
+
     <interface name="wl_shm" version="1">
       <request name="create_pool">
         <arg name="id" type="new_id" interface="wl_shm_pool"/>
@@ -654,6 +670,46 @@
         <arg name="object_path" type="string"/>
       </request>
       <request name="release" type="destructor"/>
+    </interface>
+  </protocol>
+
+  <protocol name="blur">
+    <interface name="org_kde_kwin_blur_manager" version="1">
+      <request name="create">
+        <arg name="id" type="new_id" interface="org_kde_kwin_blur"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+      <request name="unset">
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+    </interface>
+
+    <interface name="org_kde_kwin_blur" version="1">
+      <request name="commit"/>
+      <request name="set_region">
+        <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+      </request>
+      <request name="release" type="destructor"/>
+    </interface>
+  </protocol>
+
+  <protocol name="ext_background_effect_v1">
+    <interface name="ext_background_effect_manager_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="get_background_effect">
+        <arg name="id" type="new_id" interface="ext_background_effect_surface_v1"/>
+        <arg name="surface" type="object" interface="wl_surface"/>
+      </request>
+      <event name="capabilities">
+        <arg name="flags" type="uint"/>
+      </event>
+    </interface>
+
+    <interface name="ext_background_effect_surface_v1" version="1">
+      <request name="destroy" type="destructor"/>
+      <request name="set_blur_region">
+        <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+      </request>
     </interface>
   </protocol>
 </protocols>

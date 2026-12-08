@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/core/theme"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 )
 
@@ -66,6 +67,47 @@ func TestAppearance(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := appearance(tc.name); got != tc.want {
 				t.Errorf("scheme = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBackdropMaterial(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		backdrop theme.Backdrop
+		wantMat  int
+		wantOK   bool
+	}{
+		{"none", theme.BackdropNone, 0, false},
+		{"panel", theme.BackdropPanel, 6, true},
+		{"window", theme.BackdropWindow, 21, true},
+		{"sidebar", theme.BackdropSidebar, 7, true},
+		{"unknown", theme.Backdrop(99), 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mat, ok := backdropMaterial(tc.backdrop)
+			if mat != tc.wantMat || ok != tc.wantOK {
+				t.Errorf("backdropMaterial(%v) = (%d, %v), want (%d, %v)", tc.backdrop, mat, ok, tc.wantMat, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestAppearanceNameForPreference(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pref theme.Preference
+		want string
+	}{
+		{"system", theme.PreferenceSystem, ""},
+		{"light", theme.PreferenceLight, "NSAppearanceNameAqua"},
+		{"dark", theme.PreferenceDark, "NSAppearanceNameDarkAqua"},
+		{"unknown", theme.Preference(99), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := appearanceNameForPreference(tc.pref); got != tc.want {
+				t.Errorf("appearanceNameForPreference(%v) = %q, want %q", tc.pref, got, tc.want)
 			}
 		})
 	}

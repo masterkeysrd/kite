@@ -12,6 +12,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
@@ -26,6 +27,8 @@ type Window struct {
 	app            appkit.Application
 	native         appkit.Window
 	view           appkit.View
+	effectView     appkit.VisualEffectView
+	glassView      appkit.GlassEffectView
 	layer          mtl.Layer
 	wakeEvent      appkit.Event
 	handler        contract.Handler
@@ -37,8 +40,14 @@ type Window struct {
 	cursorSet      bool
 	title          string
 	role           contract.WindowRole
+	frameless      bool
 	hideOnBlur     bool
 	hidden         bool
+	backdrop       theme.Backdrop
+	backdropActive bool
+	pref           theme.Preference
+	lastTheme      theme.Theme
+	lastThemeSet   bool
 	pinned         atomic.Bool
 	positioned     atomic.Bool
 	visible        atomic.Bool
@@ -58,12 +67,15 @@ type Window struct {
 }
 
 var (
-	_ contract.Window             = (*Window)(nil)
-	_ contract.IMETarget          = (*Window)(nil)
-	_ contract.MenuBarTarget      = (*Window)(nil)
-	_ contract.ContextMenuTarget  = (*Window)(nil)
-	_ contract.PanelTarget        = (*Window)(nil)
-	_ contract.ScreenCoordsTarget = (*Window)(nil)
+	_ contract.Window                   = (*Window)(nil)
+	_ contract.IMETarget                = (*Window)(nil)
+	_ contract.MenuBarTarget            = (*Window)(nil)
+	_ contract.ContextMenuTarget        = (*Window)(nil)
+	_ contract.PanelTarget              = (*Window)(nil)
+	_ contract.ScreenCoordsTarget       = (*Window)(nil)
+	_ contract.ThemeTarget              = (*Window)(nil)
+	_ contract.BackdropTarget           = (*Window)(nil)
+	_ contract.TransparentSurfaceTarget = (*Window)(nil)
 )
 
 func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
@@ -118,6 +130,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	}
 
 	frameless := opts.Frameless || opts.Role == contract.WindowRolePanel
+	w.frameless = frameless
 	mask := appkit.WindowStyleBorderless
 	if !frameless {
 		mask = appkit.WindowStyleTitled | appkit.WindowStyleClosable | appkit.WindowStyleMiniaturizable
@@ -150,7 +163,56 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	w.view.SetWantsLayer(true)
 	w.layer.SetContentsGravityTopLeft()
 	w.view.SetLayer(w.layer)
-	w.native.SetContentView(w.view)
+	panelRadius := float64(10)
+	if material, ok := backdropMaterial(opts.Backdrop); ok {
+		if opts.Role == contract.WindowRolePanel && appkit.GlassEffectAvailable() {
+			gv := appkit.NewGlassEffectView(frame)
+			if !gv.IsNil() {
+				panelRadius = 13
+				gv.SetStyle(glassStyleForBackdrop(opts.Backdrop))
+				gv.SetCornerRadius(panelRadius)
+				gv.SetClipsToBounds(true)
+				gv.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+				w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+				gv.SetContentView(w.view)
+				w.native.SetContentView(gv.View())
+				w.native.SetOpaque(false)
+				w.native.SetClearBackground()
+				w.layer.SetOpaque(false)
+				w.glassView = gv
+				w.backdrop = opts.Backdrop
+				w.backdropActive = true
+			} else {
+				w.native.SetContentView(w.view)
+			}
+		} else {
+			ev := appkit.NewVisualEffectView(frame)
+			if !ev.IsNil() {
+				ev.SetMaterial(material)
+				ev.SetBlendingMode(appkit.VisualEffectBlendingModeBehindWindow)
+				ev.SetState(w.visualEffectState())
+				ev.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+				if opts.Role == contract.WindowRolePanel {
+					ev.SetCornerRadius(panelRadius)
+				}
+				w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+				w.native.SetContentView(ev.View())
+				ev.AddSubview(w.view)
+				if frameless {
+					w.native.SetOpaque(false)
+					w.native.SetClearBackground()
+				}
+				w.layer.SetOpaque(false)
+				w.effectView = ev
+				w.backdrop = opts.Backdrop
+				w.backdropActive = true
+			} else {
+				w.native.SetContentView(w.view)
+			}
+		}
+	} else {
+		w.native.SetContentView(w.view)
+	}
 	w.native.SetDelegate(w.view)
 	w.native.MakeFirstResponder(w.view)
 	w.native.SetContentMinSize(foundation.Size{
@@ -172,11 +234,19 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 		w.native.SetOpaque(false)
 		w.native.SetClearBackground()
 		w.native.SetHasShadow(true)
-		w.layer.SetCornerRadius(10)
+		w.layer.SetCornerRadius(panelRadius)
+		w.layer.SetCornerCurveContinuous()
 		w.layer.SetMasksToBounds(true)
+		w.layer.SetOpaque(false)
 	} else if opts.AlwaysOnTop {
 		w.native.SetLevel(appkit.WindowLevelFloating)
 	}
+
+	if opts.ColorSchemePreference != theme.PreferenceSystem {
+		w.SetColorSchemePreference(opts.ColorSchemePreference)
+	}
+	w.lastTheme = w.Theme()
+	w.lastThemeSet = true
 
 	if opts.Role != contract.WindowRolePanel {
 		w.native.Center()
@@ -336,6 +406,7 @@ func (w *Window) SetSize(width, height float32) {
 			Size:   foundation.Size{Width: float64(width), Height: float64(height)},
 		}
 		w.native.SetFrame(next, false)
+		w.native.InvalidateShadow()
 	} else {
 		w.native.SetContentSize(foundation.Size{
 			Width:  float64(width),
@@ -455,8 +526,179 @@ func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
 	}
 }
 
+func (w *Window) visualEffectState() int {
+	if w.role == contract.WindowRolePanel {
+		return appkit.VisualEffectStateActive
+	}
+	return appkit.VisualEffectStateFollowsWindowActiveState
+}
+
 func (w *Window) ColorScheme() event.ColorScheme {
+	if w.pref != theme.PreferenceSystem {
+		return w.pref.Resolve(theme.SchemeUnknown)
+	}
 	return appearance(w.view.AppearanceName())
+}
+
+func (w *Window) Theme() theme.Theme {
+	sysName := ""
+	if !w.app.IsNil() {
+		sysName = w.app.EffectiveAppearanceName()
+	}
+	var sysScheme theme.Scheme
+	if sysName != "" {
+		sysScheme = appearance(sysName)
+	} else if !w.view.IsNil() {
+		sysScheme = appearance(w.view.AppearanceName())
+	}
+
+	var reducedMotion, highContrast bool
+	if ws, err := appkit.SharedWorkspace(); err == nil && !ws.IsNil() {
+		reducedMotion = ws.AccessibilityDisplayShouldReduceMotion()
+		highContrast = ws.AccessibilityDisplayShouldIncreaseContrast()
+	}
+
+	return theme.Theme{
+		SystemScheme:  sysScheme,
+		Preference:    w.pref,
+		Accent:        appkit.ControlAccentColor(),
+		ReducedMotion: reducedMotion,
+		HighContrast:  highContrast,
+	}.Normalized()
+}
+
+func (w *Window) SetColorSchemePreference(pref theme.Preference) {
+	w.pref = pref
+	if w.lastThemeSet {
+		w.lastTheme = w.lastTheme.WithPreference(pref)
+	}
+	if w.closed.Load() || w.native.IsNil() || !foundation.IsMainThread() {
+		return
+	}
+	w.native.SetAppearance(appearanceNameForPreference(pref))
+}
+
+func (w *Window) BackdropActive() bool {
+	return w.backdropActive
+}
+
+func glassStyleForBackdrop(b theme.Backdrop) int {
+	if b == theme.BackdropWindow || b == theme.BackdropSidebar {
+		return appkit.GlassEffectStyleClear
+	}
+	return appkit.GlassEffectStyleRegular
+}
+
+func (w *Window) SetBackdrop(b theme.Backdrop) bool {
+	if w.closed.Load() || w.native.IsNil() || !foundation.IsMainThread() {
+		return w.backdropActive
+	}
+	material, ok := backdropMaterial(b)
+	if !ok {
+		if !w.glassView.IsNil() {
+			w.glassView.SetContentView(appkit.View{})
+			w.native.SetContentView(w.view)
+			w.native.MakeFirstResponder(w.view)
+			w.glassView.Release()
+			w.glassView = appkit.GlassEffectView{}
+			if w.role == contract.WindowRolePanel {
+				w.layer.SetCornerRadius(10)
+				w.native.InvalidateShadow()
+			}
+		}
+		if !w.effectView.IsNil() {
+			w.native.SetContentView(w.view)
+			w.native.MakeFirstResponder(w.view)
+			w.effectView.Release()
+			w.effectView = appkit.VisualEffectView{}
+			if w.role == contract.WindowRolePanel {
+				w.native.InvalidateShadow()
+			} else {
+				if w.frameless {
+					w.native.SetOpaque(true)
+				}
+				w.layer.SetOpaque(true)
+			}
+		}
+		w.backdrop = theme.BackdropNone
+		w.backdropActive = false
+		return false
+	}
+
+	if !w.glassView.IsNil() {
+		w.glassView.SetStyle(glassStyleForBackdrop(b))
+		w.backdrop = b
+		w.backdropActive = true
+		return true
+	}
+
+	if !w.effectView.IsNil() {
+		w.effectView.SetMaterial(material)
+		w.effectView.SetState(w.visualEffectState())
+		w.backdrop = b
+		w.backdropActive = true
+		return true
+	}
+
+	frame := w.view.Bounds()
+	if w.role == contract.WindowRolePanel && appkit.GlassEffectAvailable() {
+		gv := appkit.NewGlassEffectView(frame)
+		if gv.IsNil() {
+			return w.backdropActive
+		}
+		gv.SetStyle(glassStyleForBackdrop(b))
+		gv.SetCornerRadius(13)
+		gv.SetClipsToBounds(true)
+		gv.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+		w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+		w.view.SetFrame(foundation.Rect{Size: frame.Size})
+		gv.SetContentView(w.view)
+		w.native.SetContentView(gv.View())
+		w.native.MakeFirstResponder(w.view)
+		w.native.SetOpaque(false)
+		w.native.SetClearBackground()
+		w.layer.SetCornerRadius(13)
+		w.layer.SetCornerCurveContinuous()
+		w.layer.SetOpaque(false)
+		w.glassView = gv
+		w.backdrop = b
+		w.backdropActive = true
+		w.native.InvalidateShadow()
+		return true
+	}
+
+	ev := appkit.NewVisualEffectView(frame)
+	if ev.IsNil() {
+		return w.backdropActive
+	}
+	ev.SetMaterial(material)
+	ev.SetBlendingMode(appkit.VisualEffectBlendingModeBehindWindow)
+	ev.SetState(w.visualEffectState())
+	ev.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+	if w.role == contract.WindowRolePanel {
+		ev.SetCornerRadius(10)
+	}
+	w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
+	w.native.SetContentView(ev.View())
+	w.view.SetFrame(foundation.Rect{Size: frame.Size})
+	ev.AddSubview(w.view)
+	w.native.MakeFirstResponder(w.view)
+	if w.frameless {
+		w.native.SetOpaque(false)
+		w.native.SetClearBackground()
+	}
+	w.layer.SetOpaque(false)
+	w.effectView = ev
+	w.backdrop = b
+	w.backdropActive = true
+	if w.role == contract.WindowRolePanel {
+		w.native.InvalidateShadow()
+	}
+	return true
+}
+
+func (w *Window) TransparentSurface() bool {
+	return w.backdropActive || w.role == contract.WindowRolePanel
 }
 
 func (w *Window) input(raw internalevent.RawInput) {
@@ -525,12 +767,20 @@ func (w *Window) dispose() {
 	if !w.view.IsNil() {
 		w.view.Release()
 	}
+	if !w.effectView.IsNil() {
+		w.effectView.Release()
+	}
+	if !w.glassView.IsNil() {
+		w.glassView.Release()
+	}
 	if !w.wakeEvent.IsNil() {
 		foundation.Release(w.wakeEvent.ID())
 		w.wakeEvent = appkit.Event{}
 	}
 	w.native = appkit.Window{}
 	w.view = appkit.View{}
+	w.effectView = appkit.VisualEffectView{}
+	w.glassView = appkit.GlassEffectView{}
 	w.layer = mtl.Layer{}
 }
 

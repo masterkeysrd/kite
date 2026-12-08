@@ -109,7 +109,14 @@ func (it *Item) registerWatcher() error {
 		return fmt.Errorf("sni: RegisterStatusNotifierItem: %w", err)
 	}
 	if regReply.Type == dbus.TypeError {
-		return fmt.Errorf("sni: StatusNotifierWatcher unavailable (%s)", regReply.ErrorName)
+		// On desktops without a StatusNotifierWatcher (e.g. stock GNOME without
+		// the AppIndicator extension), degrade gracefully and stay subscribed to
+		// NameOwnerChanged so the item registers automatically if one appears.
+		if regReply.ErrorName == "org.freedesktop.DBus.Error.ServiceUnknown" ||
+			regReply.ErrorName == "org.freedesktop.DBus.Error.NameHasNoOwner" {
+			return nil
+		}
+		return fmt.Errorf("sni: StatusNotifierWatcher error (%s)", regReply.ErrorName)
 	}
 	return nil
 }
@@ -194,7 +201,7 @@ func (it *Item) SetDarkTheme(trayDark, menuDark bool) {
 	}
 }
 
-// SetTitle updates the StatusNotifierItem title and emits NewTitle.
+// SetTitle updates the StatusNotifierItem title and emits NewTitle and XAyatanaNewLabel.
 func (it *Item) SetTitle(title string) {
 	if it.conn.Closed() {
 		return
@@ -203,6 +210,10 @@ func (it *Item) SetTitle(title string) {
 	it.title = title
 	it.stateMu.Unlock()
 	it.conn.EmitSignal(sniPath, sniInterface, "NewTitle", "", nil)
+	e := dbus.NewEncoder()
+	e.WriteString(title)
+	e.WriteString("")
+	it.conn.EmitSignal(sniPath, sniInterface, "XAyatanaNewLabel", "ss", e.Bytes())
 }
 
 // SetTooltip updates the StatusNotifierItem tooltip and emits NewToolTip.
@@ -392,6 +403,7 @@ func (it *Item) sniProperties() map[string]dbus.Variant {
 		"Title":               {Signature: "s", Value: title},
 		"Status":              {Signature: "s", Value: "Active"},
 		"WindowId":            {Signature: "u", Value: uint32(0)},
+		"IconThemePath":       {Signature: "s", Value: ""},
 		"IconName":            {Signature: "s", Value: ""},
 		"IconPixmap":          {Signature: "a(iiay)", Value: pixmaps},
 		"OverlayIconName":     {Signature: "s", Value: ""},
@@ -402,6 +414,8 @@ func (it *Item) sniProperties() map[string]dbus.Variant {
 		"ToolTip":             {Signature: "(sa(iiay)ss)", Value: []any{"", []any(nil), tooltip, ""}},
 		"ItemIsMenu":          {Signature: "b", Value: false},
 		"Menu":                {Signature: "o", Value: dbusmenu.DefaultPath},
+		"XAyatanaLabel":       {Signature: "s", Value: title},
+		"XAyatanaLabelGuide":  {Signature: "s", Value: ""},
 	}
 }
 
@@ -505,6 +519,7 @@ const sniIntrospectXML = `<node>
     <property name="Title" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
     <property name="WindowId" type="u" access="read"/>
+    <property name="IconThemePath" type="s" access="read"/>
     <property name="IconName" type="s" access="read"/>
     <property name="IconPixmap" type="a(iiay)" access="read"/>
     <property name="OverlayIconName" type="s" access="read"/>
@@ -515,6 +530,8 @@ const sniIntrospectXML = `<node>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
+    <property name="XAyatanaLabel" type="s" access="read"/>
+    <property name="XAyatanaLabelGuide" type="s" access="read"/>
     <method name="Activate">
       <arg name="x" type="i" direction="in"/>
       <arg name="y" type="i" direction="in"/>
@@ -538,6 +555,10 @@ const sniIntrospectXML = `<node>
     <signal name="NewToolTip"/>
     <signal name="NewStatus">
       <arg name="status" type="s"/>
+    </signal>
+    <signal name="XAyatanaNewLabel">
+      <arg name="label" type="s"/>
+      <arg name="guide" type="s"/>
     </signal>
   </interface>
 </node>`

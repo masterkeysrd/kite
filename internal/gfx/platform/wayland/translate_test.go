@@ -359,68 +359,91 @@ plugin=org.kde.panel
 	if got := parseKDEPanelEdge(rightPanelRC); got != kdeEdgeRight {
 		t.Fatalf("right panel fallback = %v, want kdeEdgeRight", got)
 	}
+
+	plasmaShellRC := `
+[PlasmaViews][Panel 5]
+floating=1
+thickness=44
+
+[PlasmaViews][Panel 2]
+floating=0
+`
+	cfg := parseKDEPanelConfig(multiPanelRC, plasmaShellRC)
+	if cfg.edge != kdeEdgeTop || !cfg.floating {
+		t.Fatalf("parseKDEPanelConfig floating top panel = %+v, want {top, true}", cfg)
+	}
+	cfgDocked := parseKDEPanelConfig(topPanelRC, plasmaShellRC)
+	if cfgDocked.edge != kdeEdgeTop || cfgDocked.floating {
+		t.Fatalf("parseKDEPanelConfig docked panel = %+v, want {top, false}", cfgDocked)
+	}
 }
 
 func TestComputeLayerAnchor(t *testing.T) {
 	// Unanchored fallback on non-KDE -> top-right with 8px margin.
-	flags, top, right, bottom, left := computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "sway", kdeEdgeUnknown)
+	flags, top, right, bottom, left := computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "sway", kdePanelConfig{})
 	if flags != layerAnchorTop|layerAnchorRight || top != 8 || right != 8 || bottom != 0 || left != 0 {
 		t.Fatalf("unanchored sway = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
 	}
 
-	// Unanchored fallback on KDE with top panel -> top-right (6px below top bar, 8px from right edge).
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdeEdgeTop)
-	if flags != layerAnchorTop|layerAnchorRight || top != 6 || right != 8 || bottom != 0 || left != 0 {
+	// Unanchored fallback on KDE with top panel -> top-right (3px below top bar, 8px from right edge).
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeTop})
+	if flags != layerAnchorTop|layerAnchorRight || top != 3 || right != 8 || bottom != 0 || left != 0 {
 		t.Fatalf("unanchored KDE top = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
 	}
 
-	// Unanchored fallback on KDE with bottom/unknown panel -> bottom-right (6px above taskbar, 8px from right edge).
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdeEdgeUnknown)
-	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
+	// Unanchored fallback on KDE with floating bottom panel -> 14px clearance above taskbar.
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeBottom, floating: true})
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 14 || left != 0 {
+		t.Fatalf("unanchored KDE floating bottom = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
+	}
+
+	// Unanchored fallback on KDE with bottom/unknown panel -> bottom-right (3px above taskbar, 8px from right edge).
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{}, false, 320, 420, 1920, 1080, "KDE", kdePanelConfig{})
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 3 || left != 0 {
 		t.Fatalf("unanchored KDE = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
 	}
 
 	// Unknown output bounds -> safe fallback (never pushes off-screen).
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 0, 0, "KDE", kdeEdgeBottom)
-	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 0, 0, "KDE", kdePanelConfig{edge: kdeEdgeBottom})
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 3 || left != 0 {
 		t.Fatalf("unknown output KDE = (%#x, %d, %d, %d, %d)", flags, top, right, bottom, left)
 	}
 
 	// KDE default bottom-right tray click -> right-aligned to bottom-right corner
 	// matching native KDE Plasma 6 system-tray popups.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1480, Y: 1060}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeBottom)
-	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 6 || left != 0 {
-		t.Fatalf("kde bottom-right = (%#x, %d, %d, %d, %d), want (bottom|right, 0, 8, 6, 0)", flags, top, right, bottom, left)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1480, Y: 1060}}, true, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeBottom})
+	if flags != layerAnchorBottom|layerAnchorRight || top != 0 || right != 8 || bottom != 3 || left != 0 {
+		t.Fatalf("kde bottom-right = (%#x, %d, %d, %d, %d), want (bottom|right, 0, 8, 3, 0)", flags, top, right, bottom, left)
 	}
 
 	// Non-KDE bottom bar click -> centered on anchor, clamped 8px inside right edge.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 1920, 1080, "sway", kdeEdgeUnknown)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1850, Y: 1060}}, true, 320, 420, 1920, 1080, "sway", kdePanelConfig{})
 	if flags != layerAnchorBottom|layerAnchorLeft || top != 0 || right != 0 || bottom != 8 || left != 1592 {
 		t.Fatalf("sway bottom-right = (%#x, %d, %d, %d, %d), want (bottom|left, 0, 0, 8, 1592)", flags, top, right, bottom, left)
 	}
 
 	// Top bar tray click -> anchored 8px below top bar, centered on anchor when inside bounds.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1000, Y: 24}, Size: geom.Size{Width: 20, Height: 20}}, true, 300, 200, 1920, 1080, "sway", kdeEdgeUnknown)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1000, Y: 24}, Size: geom.Size{Width: 20, Height: 20}}, true, 300, 200, 1920, 1080, "sway", kdePanelConfig{})
 	if flags != layerAnchorTop|layerAnchorLeft || top != 8 || right != 0 || bottom != 0 || left != 860 {
 		t.Fatalf("top bar = (%#x, %d, %d, %d, %d), want (top|left, 8, 0, 0, 860)", flags, top, right, bottom, left)
 	}
 
 	// Vertical right panel -> anchored to right edge, vertically clamped.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1900, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeRight)
-	if flags != layerAnchorTop|layerAnchorRight || top != 330 || right != 8 || bottom != 0 || left != 0 {
-		t.Fatalf("right vertical bar = (%#x, %d, %d, %d, %d), want (top|right, 330, 8, 0, 0)", flags, top, right, bottom, left)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 1900, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeRight})
+	if flags != layerAnchorTop|layerAnchorRight || top != 330 || right != 3 || bottom != 0 || left != 0 {
+		t.Fatalf("right vertical bar = (%#x, %d, %d, %d, %d), want (top|right, 330, 3, 0, 0)", flags, top, right, bottom, left)
 	}
 
 	// Vertical left panel -> anchored to left edge, vertically clamped.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 20, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeLeft)
-	if flags != layerAnchorTop|layerAnchorLeft || top != 330 || right != 0 || bottom != 0 || left != 8 {
-		t.Fatalf("left vertical bar = (%#x, %d, %d, %d, %d), want (top|left, 330, 0, 0, 8)", flags, top, right, bottom, left)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 20, Y: 540}}, true, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeLeft})
+	if flags != layerAnchorTop|layerAnchorLeft || top != 330 || right != 0 || bottom != 0 || left != 3 {
+		t.Fatalf("left vertical bar = (%#x, %d, %d, %d, %d), want (top|left, 330, 0, 0, 3)", flags, top, right, bottom, left)
 	}
 
 	// Out-of-bounds / physical HiDPI coordinates still clamp cleanly inside the logical output.
-	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 3700, Y: 2100}}, true, 320, 420, 1920, 1080, "KDE", kdeEdgeBottom)
-	if flags != layerAnchorBottom|layerAnchorRight || bottom != 6 || right != 8 {
-		t.Fatalf("clamped HiDPI KDE = (%#x, %d, %d, %d, %d), want (bottom|right, bottom=6, right=8)", flags, top, right, bottom, left)
+	flags, top, right, bottom, left = computeLayerAnchor(geom.Rect{Origin: geom.Point{X: 3700, Y: 2100}}, true, 320, 420, 1920, 1080, "KDE", kdePanelConfig{edge: kdeEdgeBottom})
+	if flags != layerAnchorBottom|layerAnchorRight || bottom != 3 || right != 8 {
+		t.Fatalf("clamped HiDPI KDE = (%#x, %d, %d, %d, %d), want (bottom|right, bottom=3, right=8)", flags, top, right, bottom, left)
 	}
 
 	// Rotated output swaps physical width/height before dividing by scale.

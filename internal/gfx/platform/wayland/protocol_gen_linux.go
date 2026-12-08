@@ -6,162 +6,179 @@ package wayland
 
 // Static Wayland interface descriptors pinned for C lifetime by initInterfaces.
 var (
-	wlDisplayIface                  wlInterface
-	wlRegistryIface                 wlInterface
-	wlCallbackIface                 wlInterface
-	wlCompositorIface               wlInterface
-	wlShmIface                      wlInterface
-	wlShmPoolIface                  wlInterface
-	wlBufferIface                   wlInterface
-	wlSubcompositorIface            wlInterface
-	wlSubsurfaceIface               wlInterface
-	wlSurfaceIface                  wlInterface
-	wlSeatIface                     wlInterface
-	wlPointerIface                  wlInterface
-	wlKeyboardIface                 wlInterface
-	wlOutputIface                   wlInterface
-	xdgWmBaseIface                  wlInterface
-	xdgPositionerIface              wlInterface
-	xdgSurfaceIface                 wlInterface
-	xdgPopupIface                   wlInterface
-	xdgToplevelIface                wlInterface
-	zxdgDecorationManagerV1Iface    wlInterface
-	zxdgToplevelDecorationV1Iface   wlInterface
-	wpFractionalScaleManagerV1Iface wlInterface
-	wpFractionalScaleV1Iface        wlInterface
-	wpViewporterIface               wlInterface
-	wpViewportIface                 wlInterface
-	zwpTextInputManagerV3Iface      wlInterface
-	zwpTextInputV3Iface             wlInterface
-	zwlrLayerShellV1Iface           wlInterface
-	zwlrLayerSurfaceV1Iface         wlInterface
-	xdgActivationV1Iface            wlInterface
-	xdgActivationTokenV1Iface       wlInterface
-	orgKdeKwinAppmenuManagerIface   wlInterface
-	orgKdeKwinAppmenuIface          wlInterface
+	wlDisplayIface                    wlInterface
+	wlRegistryIface                   wlInterface
+	wlCallbackIface                   wlInterface
+	wlCompositorIface                 wlInterface
+	wlRegionIface                     wlInterface
+	wlShmIface                        wlInterface
+	wlShmPoolIface                    wlInterface
+	wlBufferIface                     wlInterface
+	wlSubcompositorIface              wlInterface
+	wlSubsurfaceIface                 wlInterface
+	wlSurfaceIface                    wlInterface
+	wlSeatIface                       wlInterface
+	wlPointerIface                    wlInterface
+	wlKeyboardIface                   wlInterface
+	wlOutputIface                     wlInterface
+	xdgWmBaseIface                    wlInterface
+	xdgPositionerIface                wlInterface
+	xdgSurfaceIface                   wlInterface
+	xdgPopupIface                     wlInterface
+	xdgToplevelIface                  wlInterface
+	zxdgDecorationManagerV1Iface      wlInterface
+	zxdgToplevelDecorationV1Iface     wlInterface
+	wpFractionalScaleManagerV1Iface   wlInterface
+	wpFractionalScaleV1Iface          wlInterface
+	wpViewporterIface                 wlInterface
+	wpViewportIface                   wlInterface
+	zwpTextInputManagerV3Iface        wlInterface
+	zwpTextInputV3Iface               wlInterface
+	zwlrLayerShellV1Iface             wlInterface
+	zwlrLayerSurfaceV1Iface           wlInterface
+	xdgActivationV1Iface              wlInterface
+	xdgActivationTokenV1Iface         wlInterface
+	orgKdeKwinAppmenuManagerIface     wlInterface
+	orgKdeKwinAppmenuIface            wlInterface
+	orgKdeKwinBlurManagerIface        wlInterface
+	orgKdeKwinBlurIface               wlInterface
+	extBackgroundEffectManagerV1Iface wlInterface
+	extBackgroundEffectSurfaceV1Iface wlInterface
 )
 
 // Wayland request opcodes derived from protocol XML order.
 const (
-	wlDisplayOpSync                                uint32 = 0
-	wlDisplayOpGetRegistry                         uint32 = 1
-	wlRegistryOpBind                               uint32 = 0
-	wlCompositorOpCreateSurface                    uint32 = 0
-	wlCompositorOpCreateRegion                     uint32 = 1
-	wlShmOpCreatePool                              uint32 = 0
-	wlShmPoolOpCreateBuffer                        uint32 = 0
-	wlShmPoolOpDestroy                             uint32 = 1
-	wlShmPoolOpResize                              uint32 = 2
-	wlBufferOpDestroy                              uint32 = 0
-	wlSubcompositorOpDestroy                       uint32 = 0
-	wlSubcompositorOpGetSubsurface                 uint32 = 1
-	wlSubsurfaceOpDestroy                          uint32 = 0
-	wlSubsurfaceOpSetPosition                      uint32 = 1
-	wlSubsurfaceOpPlaceAbove                       uint32 = 2
-	wlSubsurfaceOpPlaceBelow                       uint32 = 3
-	wlSubsurfaceOpSetSync                          uint32 = 4
-	wlSubsurfaceOpSetDesync                        uint32 = 5
-	wlSurfaceOpDestroy                             uint32 = 0
-	wlSurfaceOpAttach                              uint32 = 1
-	wlSurfaceOpDamage                              uint32 = 2
-	wlSurfaceOpFrame                               uint32 = 3
-	wlSurfaceOpSetOpaqueRegion                     uint32 = 4
-	wlSurfaceOpSetInputRegion                      uint32 = 5
-	wlSurfaceOpCommit                              uint32 = 6
-	wlSurfaceOpSetBufferTransform                  uint32 = 7
-	wlSurfaceOpSetBufferScale                      uint32 = 8
-	wlSurfaceOpDamageBuffer                        uint32 = 9
-	wlSurfaceOpOffset                              uint32 = 10
-	wlSeatOpGetPointer                             uint32 = 0
-	wlSeatOpGetKeyboard                            uint32 = 1
-	wlSeatOpGetTouch                               uint32 = 2
-	wlSeatOpRelease                                uint32 = 3
-	wlPointerOpSetCursor                           uint32 = 0
-	wlPointerOpRelease                             uint32 = 1
-	wlKeyboardOpRelease                            uint32 = 0
-	wlOutputOpRelease                              uint32 = 0
-	xdgWmBaseOpDestroy                             uint32 = 0
-	xdgWmBaseOpCreatePositioner                    uint32 = 1
-	xdgWmBaseOpGetXdgSurface                       uint32 = 2
-	xdgWmBaseOpPong                                uint32 = 3
-	xdgPositionerOpDestroy                         uint32 = 0
-	xdgPositionerOpSetSize                         uint32 = 1
-	xdgPositionerOpSetAnchorRect                   uint32 = 2
-	xdgPositionerOpSetAnchor                       uint32 = 3
-	xdgPositionerOpSetGravity                      uint32 = 4
-	xdgPositionerOpSetConstraintAdjustment         uint32 = 5
-	xdgPositionerOpSetOffset                       uint32 = 6
-	xdgPositionerOpSetReactive                     uint32 = 7
-	xdgPositionerOpSetParentSize                   uint32 = 8
-	xdgPositionerOpSetParentConfigure              uint32 = 9
-	xdgSurfaceOpDestroy                            uint32 = 0
-	xdgSurfaceOpGetToplevel                        uint32 = 1
-	xdgSurfaceOpGetPopup                           uint32 = 2
-	xdgSurfaceOpSetWindowGeometry                  uint32 = 3
-	xdgSurfaceOpAckConfigure                       uint32 = 4
-	xdgPopupOpDestroy                              uint32 = 0
-	xdgPopupOpGrab                                 uint32 = 1
-	xdgPopupOpReposition                           uint32 = 2
-	xdgToplevelOpDestroy                           uint32 = 0
-	xdgToplevelOpSetParent                         uint32 = 1
-	xdgToplevelOpSetTitle                          uint32 = 2
-	xdgToplevelOpSetAppId                          uint32 = 3
-	xdgToplevelOpShowWindowMenu                    uint32 = 4
-	xdgToplevelOpMove                              uint32 = 5
-	xdgToplevelOpResize                            uint32 = 6
-	xdgToplevelOpSetMaxSize                        uint32 = 7
-	xdgToplevelOpSetMinSize                        uint32 = 8
-	xdgToplevelOpSetMaximized                      uint32 = 9
-	xdgToplevelOpUnsetMaximized                    uint32 = 10
-	xdgToplevelOpSetFullscreen                     uint32 = 11
-	xdgToplevelOpUnsetFullscreen                   uint32 = 12
-	xdgToplevelOpSetMinimized                      uint32 = 13
-	zxdgDecorationManagerV1OpDestroy               uint32 = 0
-	zxdgDecorationManagerV1OpGetToplevelDecoration uint32 = 1
-	zxdgToplevelDecorationV1OpDestroy              uint32 = 0
-	zxdgToplevelDecorationV1OpSetMode              uint32 = 1
-	zxdgToplevelDecorationV1OpUnsetMode            uint32 = 2
-	wpFractionalScaleManagerV1OpDestroy            uint32 = 0
-	wpFractionalScaleManagerV1OpGetFractionalScale uint32 = 1
-	wpFractionalScaleV1OpDestroy                   uint32 = 0
-	wpViewporterOpDestroy                          uint32 = 0
-	wpViewporterOpGetViewport                      uint32 = 1
-	wpViewportOpDestroy                            uint32 = 0
-	wpViewportOpSetSource                          uint32 = 1
-	wpViewportOpSetDestination                     uint32 = 2
-	zwpTextInputManagerV3OpDestroy                 uint32 = 0
-	zwpTextInputManagerV3OpGetTextInput            uint32 = 1
-	zwpTextInputV3OpDestroy                        uint32 = 0
-	zwpTextInputV3OpEnable                         uint32 = 1
-	zwpTextInputV3OpDisable                        uint32 = 2
-	zwpTextInputV3OpSetSurroundingText             uint32 = 3
-	zwpTextInputV3OpSetTextChangeCause             uint32 = 4
-	zwpTextInputV3OpSetContentType                 uint32 = 5
-	zwpTextInputV3OpSetCursorRectangle             uint32 = 6
-	zwpTextInputV3OpCommit                         uint32 = 7
-	zwlrLayerShellV1OpGetLayerSurface              uint32 = 0
-	zwlrLayerShellV1OpDestroy                      uint32 = 1
-	zwlrLayerSurfaceV1OpSetSize                    uint32 = 0
-	zwlrLayerSurfaceV1OpSetAnchor                  uint32 = 1
-	zwlrLayerSurfaceV1OpSetExclusiveZone           uint32 = 2
-	zwlrLayerSurfaceV1OpSetMargin                  uint32 = 3
-	zwlrLayerSurfaceV1OpSetKeyboardInteractivity   uint32 = 4
-	zwlrLayerSurfaceV1OpGetPopup                   uint32 = 5
-	zwlrLayerSurfaceV1OpAckConfigure               uint32 = 6
-	zwlrLayerSurfaceV1OpDestroy                    uint32 = 7
-	zwlrLayerSurfaceV1OpSetLayer                   uint32 = 8
-	xdgActivationV1OpDestroy                       uint32 = 0
-	xdgActivationV1OpGetActivationToken            uint32 = 1
-	xdgActivationV1OpActivate                      uint32 = 2
-	xdgActivationTokenV1OpSetSerial                uint32 = 0
-	xdgActivationTokenV1OpSetAppId                 uint32 = 1
-	xdgActivationTokenV1OpSetSurface               uint32 = 2
-	xdgActivationTokenV1OpCommit                   uint32 = 3
-	xdgActivationTokenV1OpDestroy                  uint32 = 4
-	orgKdeKwinAppmenuManagerOpCreate               uint32 = 0
-	orgKdeKwinAppmenuManagerOpRelease              uint32 = 1
-	orgKdeKwinAppmenuOpSetAddress                  uint32 = 0
-	orgKdeKwinAppmenuOpRelease                     uint32 = 1
+	wlDisplayOpSync                                   uint32 = 0
+	wlDisplayOpGetRegistry                            uint32 = 1
+	wlRegistryOpBind                                  uint32 = 0
+	wlCompositorOpCreateSurface                       uint32 = 0
+	wlCompositorOpCreateRegion                        uint32 = 1
+	wlRegionOpDestroy                                 uint32 = 0
+	wlRegionOpAdd                                     uint32 = 1
+	wlRegionOpSubtract                                uint32 = 2
+	wlShmOpCreatePool                                 uint32 = 0
+	wlShmPoolOpCreateBuffer                           uint32 = 0
+	wlShmPoolOpDestroy                                uint32 = 1
+	wlShmPoolOpResize                                 uint32 = 2
+	wlBufferOpDestroy                                 uint32 = 0
+	wlSubcompositorOpDestroy                          uint32 = 0
+	wlSubcompositorOpGetSubsurface                    uint32 = 1
+	wlSubsurfaceOpDestroy                             uint32 = 0
+	wlSubsurfaceOpSetPosition                         uint32 = 1
+	wlSubsurfaceOpPlaceAbove                          uint32 = 2
+	wlSubsurfaceOpPlaceBelow                          uint32 = 3
+	wlSubsurfaceOpSetSync                             uint32 = 4
+	wlSubsurfaceOpSetDesync                           uint32 = 5
+	wlSurfaceOpDestroy                                uint32 = 0
+	wlSurfaceOpAttach                                 uint32 = 1
+	wlSurfaceOpDamage                                 uint32 = 2
+	wlSurfaceOpFrame                                  uint32 = 3
+	wlSurfaceOpSetOpaqueRegion                        uint32 = 4
+	wlSurfaceOpSetInputRegion                         uint32 = 5
+	wlSurfaceOpCommit                                 uint32 = 6
+	wlSurfaceOpSetBufferTransform                     uint32 = 7
+	wlSurfaceOpSetBufferScale                         uint32 = 8
+	wlSurfaceOpDamageBuffer                           uint32 = 9
+	wlSurfaceOpOffset                                 uint32 = 10
+	wlSeatOpGetPointer                                uint32 = 0
+	wlSeatOpGetKeyboard                               uint32 = 1
+	wlSeatOpGetTouch                                  uint32 = 2
+	wlSeatOpRelease                                   uint32 = 3
+	wlPointerOpSetCursor                              uint32 = 0
+	wlPointerOpRelease                                uint32 = 1
+	wlKeyboardOpRelease                               uint32 = 0
+	wlOutputOpRelease                                 uint32 = 0
+	xdgWmBaseOpDestroy                                uint32 = 0
+	xdgWmBaseOpCreatePositioner                       uint32 = 1
+	xdgWmBaseOpGetXdgSurface                          uint32 = 2
+	xdgWmBaseOpPong                                   uint32 = 3
+	xdgPositionerOpDestroy                            uint32 = 0
+	xdgPositionerOpSetSize                            uint32 = 1
+	xdgPositionerOpSetAnchorRect                      uint32 = 2
+	xdgPositionerOpSetAnchor                          uint32 = 3
+	xdgPositionerOpSetGravity                         uint32 = 4
+	xdgPositionerOpSetConstraintAdjustment            uint32 = 5
+	xdgPositionerOpSetOffset                          uint32 = 6
+	xdgPositionerOpSetReactive                        uint32 = 7
+	xdgPositionerOpSetParentSize                      uint32 = 8
+	xdgPositionerOpSetParentConfigure                 uint32 = 9
+	xdgSurfaceOpDestroy                               uint32 = 0
+	xdgSurfaceOpGetToplevel                           uint32 = 1
+	xdgSurfaceOpGetPopup                              uint32 = 2
+	xdgSurfaceOpSetWindowGeometry                     uint32 = 3
+	xdgSurfaceOpAckConfigure                          uint32 = 4
+	xdgPopupOpDestroy                                 uint32 = 0
+	xdgPopupOpGrab                                    uint32 = 1
+	xdgPopupOpReposition                              uint32 = 2
+	xdgToplevelOpDestroy                              uint32 = 0
+	xdgToplevelOpSetParent                            uint32 = 1
+	xdgToplevelOpSetTitle                             uint32 = 2
+	xdgToplevelOpSetAppId                             uint32 = 3
+	xdgToplevelOpShowWindowMenu                       uint32 = 4
+	xdgToplevelOpMove                                 uint32 = 5
+	xdgToplevelOpResize                               uint32 = 6
+	xdgToplevelOpSetMaxSize                           uint32 = 7
+	xdgToplevelOpSetMinSize                           uint32 = 8
+	xdgToplevelOpSetMaximized                         uint32 = 9
+	xdgToplevelOpUnsetMaximized                       uint32 = 10
+	xdgToplevelOpSetFullscreen                        uint32 = 11
+	xdgToplevelOpUnsetFullscreen                      uint32 = 12
+	xdgToplevelOpSetMinimized                         uint32 = 13
+	zxdgDecorationManagerV1OpDestroy                  uint32 = 0
+	zxdgDecorationManagerV1OpGetToplevelDecoration    uint32 = 1
+	zxdgToplevelDecorationV1OpDestroy                 uint32 = 0
+	zxdgToplevelDecorationV1OpSetMode                 uint32 = 1
+	zxdgToplevelDecorationV1OpUnsetMode               uint32 = 2
+	wpFractionalScaleManagerV1OpDestroy               uint32 = 0
+	wpFractionalScaleManagerV1OpGetFractionalScale    uint32 = 1
+	wpFractionalScaleV1OpDestroy                      uint32 = 0
+	wpViewporterOpDestroy                             uint32 = 0
+	wpViewporterOpGetViewport                         uint32 = 1
+	wpViewportOpDestroy                               uint32 = 0
+	wpViewportOpSetSource                             uint32 = 1
+	wpViewportOpSetDestination                        uint32 = 2
+	zwpTextInputManagerV3OpDestroy                    uint32 = 0
+	zwpTextInputManagerV3OpGetTextInput               uint32 = 1
+	zwpTextInputV3OpDestroy                           uint32 = 0
+	zwpTextInputV3OpEnable                            uint32 = 1
+	zwpTextInputV3OpDisable                           uint32 = 2
+	zwpTextInputV3OpSetSurroundingText                uint32 = 3
+	zwpTextInputV3OpSetTextChangeCause                uint32 = 4
+	zwpTextInputV3OpSetContentType                    uint32 = 5
+	zwpTextInputV3OpSetCursorRectangle                uint32 = 6
+	zwpTextInputV3OpCommit                            uint32 = 7
+	zwlrLayerShellV1OpGetLayerSurface                 uint32 = 0
+	zwlrLayerShellV1OpDestroy                         uint32 = 1
+	zwlrLayerSurfaceV1OpSetSize                       uint32 = 0
+	zwlrLayerSurfaceV1OpSetAnchor                     uint32 = 1
+	zwlrLayerSurfaceV1OpSetExclusiveZone              uint32 = 2
+	zwlrLayerSurfaceV1OpSetMargin                     uint32 = 3
+	zwlrLayerSurfaceV1OpSetKeyboardInteractivity      uint32 = 4
+	zwlrLayerSurfaceV1OpGetPopup                      uint32 = 5
+	zwlrLayerSurfaceV1OpAckConfigure                  uint32 = 6
+	zwlrLayerSurfaceV1OpDestroy                       uint32 = 7
+	zwlrLayerSurfaceV1OpSetLayer                      uint32 = 8
+	xdgActivationV1OpDestroy                          uint32 = 0
+	xdgActivationV1OpGetActivationToken               uint32 = 1
+	xdgActivationV1OpActivate                         uint32 = 2
+	xdgActivationTokenV1OpSetSerial                   uint32 = 0
+	xdgActivationTokenV1OpSetAppId                    uint32 = 1
+	xdgActivationTokenV1OpSetSurface                  uint32 = 2
+	xdgActivationTokenV1OpCommit                      uint32 = 3
+	xdgActivationTokenV1OpDestroy                     uint32 = 4
+	orgKdeKwinAppmenuManagerOpCreate                  uint32 = 0
+	orgKdeKwinAppmenuManagerOpRelease                 uint32 = 1
+	orgKdeKwinAppmenuOpSetAddress                     uint32 = 0
+	orgKdeKwinAppmenuOpRelease                        uint32 = 1
+	orgKdeKwinBlurManagerOpCreate                     uint32 = 0
+	orgKdeKwinBlurManagerOpUnset                      uint32 = 1
+	orgKdeKwinBlurOpCommit                            uint32 = 0
+	orgKdeKwinBlurOpSetRegion                         uint32 = 1
+	orgKdeKwinBlurOpRelease                           uint32 = 2
+	extBackgroundEffectManagerV1OpDestroy             uint32 = 0
+	extBackgroundEffectManagerV1OpGetBackgroundEffect uint32 = 1
+	extBackgroundEffectSurfaceV1OpDestroy             uint32 = 0
+	extBackgroundEffectSurfaceV1OpSetBlurRegion       uint32 = 1
 )
 
 func initInterfaces() {
@@ -200,7 +217,15 @@ func initInterfaces() {
 	set(&wlCompositorIface, "wl_compositor", 6,
 		[]msgSpec{
 			{"create_surface", "n", []*wlInterface{&wlSurfaceIface}},
-			{"create_region", "n", []*wlInterface{nil}},
+			{"create_region", "n", []*wlInterface{&wlRegionIface}},
+		},
+		nil,
+	)
+	set(&wlRegionIface, "wl_region", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"add", "iiii", []*wlInterface{nil, nil, nil, nil}},
+			{"subtract", "iiii", []*wlInterface{nil, nil, nil, nil}},
 		},
 		nil,
 	)
@@ -252,8 +277,8 @@ func initInterfaces() {
 			{"attach", "?oii", []*wlInterface{&wlBufferIface, nil, nil}},
 			{"damage", "iiii", []*wlInterface{nil, nil, nil, nil}},
 			{"frame", "n", []*wlInterface{&wlCallbackIface}},
-			{"set_opaque_region", "?o", []*wlInterface{nil}},
-			{"set_input_region", "?o", []*wlInterface{nil}},
+			{"set_opaque_region", "?o", []*wlInterface{&wlRegionIface}},
+			{"set_input_region", "?o", []*wlInterface{&wlRegionIface}},
 			{"commit", "", nil},
 			{"set_buffer_transform", "2i", []*wlInterface{nil}},
 			{"set_buffer_scale", "3i", []*wlInterface{nil}},
@@ -523,6 +548,37 @@ func initInterfaces() {
 		[]msgSpec{
 			{"set_address", "ss", []*wlInterface{nil, nil}},
 			{"release", "", nil},
+		},
+		nil,
+	)
+	set(&orgKdeKwinBlurManagerIface, "org_kde_kwin_blur_manager", 1,
+		[]msgSpec{
+			{"create", "no", []*wlInterface{&orgKdeKwinBlurIface, &wlSurfaceIface}},
+			{"unset", "o", []*wlInterface{&wlSurfaceIface}},
+		},
+		nil,
+	)
+	set(&orgKdeKwinBlurIface, "org_kde_kwin_blur", 1,
+		[]msgSpec{
+			{"commit", "", nil},
+			{"set_region", "?o", []*wlInterface{&wlRegionIface}},
+			{"release", "", nil},
+		},
+		nil,
+	)
+	set(&extBackgroundEffectManagerV1Iface, "ext_background_effect_manager_v1", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"get_background_effect", "no", []*wlInterface{&extBackgroundEffectSurfaceV1Iface, &wlSurfaceIface}},
+		},
+		[]msgSpec{
+			{"capabilities", "u", []*wlInterface{nil}},
+		},
+	)
+	set(&extBackgroundEffectSurfaceV1Iface, "ext_background_effect_surface_v1", 1,
+		[]msgSpec{
+			{"destroy", "", nil},
+			{"set_blur_region", "?o", []*wlInterface{&wlRegionIface}},
 		},
 		nil,
 	)

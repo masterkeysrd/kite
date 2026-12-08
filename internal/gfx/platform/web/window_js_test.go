@@ -8,6 +8,7 @@ import (
 	"syscall/js"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/theme"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
@@ -238,5 +239,95 @@ func TestBrowserAppLifecycle(t *testing.T) {
 	}
 	if active := browser.Call("listeners").Int(); active != 0 {
 		t.Errorf("%d listeners still active after App.Quit", active)
+	}
+}
+
+func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
+	browser := installBrowser(t)
+
+	mediaHarness := js.Global().Get("Function").New("win", `
+		const queries = {};
+		let mediaListeners = 0;
+		class MediaQueryList extends EventTarget {
+			constructor(media, matches) {
+				super();
+				this.media = media;
+				this.matches = matches;
+			}
+			addEventListener(...args) {
+				super.addEventListener(...args);
+				mediaListeners++;
+			}
+			removeEventListener(...args) {
+				super.removeEventListener(...args);
+				mediaListeners--;
+			}
+		}
+		win.matchMedia = (media) => {
+			if (!queries[media]) {
+				queries[media] = new MediaQueryList(media, media.includes('dark'));
+			}
+			return queries[media];
+		};
+		return {
+			setMatches(media, val) {
+				const q = queries[media];
+				q.matches = val;
+				const ev = new Event('change');
+				ev.matches = val;
+				q.dispatchEvent(ev);
+			},
+			mediaListeners: () => mediaListeners,
+		};
+	`).Invoke(browser.Get("window"))
+
+	win, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := win.Theme()
+	if got.SystemScheme != theme.SchemeDark || got.Scheme != theme.SchemeDark || got.ReducedMotion || got.HighContrast {
+		t.Fatalf("initial Theme() = %+v", got)
+	}
+	if win.BackdropActive() || win.SetBackdrop(theme.BackdropWindow) || win.TransparentSurface() {
+		t.Fatal("expected web backdrop and transparent surface to report false")
+	}
+
+	var events []theme.Theme
+	win.handler.OnInput = func(raw input.RawInput) {
+		if rt, ok := raw.(*input.RawTheme); ok {
+			events = append(events, rt.Theme)
+		}
+	}
+
+	mediaHarness.Call("setMatches", "(prefers-reduced-motion: reduce)", true)
+	mediaHarness.Call("setMatches", "(prefers-contrast: more)", true)
+	mediaHarness.Call("setMatches", "(prefers-color-scheme: dark)", false)
+
+	if len(events) != 3 {
+		t.Fatalf("got %d RawTheme events, want 3", len(events))
+	}
+	if !events[0].ReducedMotion || events[0].HighContrast {
+		t.Fatalf("event[0] = %+v, want ReducedMotion=true", events[0])
+	}
+	if !events[1].ReducedMotion || !events[1].HighContrast {
+		t.Fatalf("event[1] = %+v, want HighContrast=true", events[1])
+	}
+	if events[2].SystemScheme != theme.SchemeLight || events[2].Scheme != theme.SchemeLight {
+		t.Fatalf("event[2] = %+v, want SchemeLight", events[2])
+	}
+
+	win.SetColorSchemePreference(theme.PreferenceDark)
+	if got := win.Theme(); got.Preference != theme.PreferenceDark || got.Scheme != theme.SchemeDark || got.SystemScheme != theme.SchemeLight {
+		t.Fatalf("after PreferenceDark: %+v", got)
+	}
+
+	win.Close()
+	if active := mediaHarness.Call("mediaListeners").Int(); active != 0 {
+		t.Errorf("%d matchMedia listeners still active after Close", active)
+	}
+	if active := browser.Call("listeners").Int(); active != 0 {
+		t.Errorf("%d window/element listeners still active after Close", active)
 	}
 }

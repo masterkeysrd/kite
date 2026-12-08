@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
@@ -28,10 +29,12 @@ type WindowOptions struct {
 	Frameless           bool
 	Role                WindowRole
 	Hidden              bool
-	AlwaysOnTop         bool
-	SkipTaskbar         bool
-	HideOnBlur          bool
-	MenuBar             *menu.Menu
+	AlwaysOnTop           bool
+	SkipTaskbar           bool
+	HideOnBlur            bool
+	MenuBar               *menu.Menu
+	Backdrop              theme.Backdrop
+	ColorSchemePreference theme.Preference
 }
 
 func DefaultWindowOptions() WindowOptions {
@@ -145,6 +148,29 @@ type ChildPopupTarget interface {
 // relative to parent's logical client area.
 type ChildPopupWindow interface {
 	ShowRelativeToParent(parent Window, anchor geom.Rect, width, height float32, grab bool) bool
+}
+
+// ThemeTarget is an optional interface implemented by native windows that
+// report full OS theme state (accent color, accessibility preferences, and
+// system color scheme) and sync native window chrome with an app-level color
+// scheme preference.
+type ThemeTarget interface {
+	Theme() theme.Theme
+	SetColorSchemePreference(pref theme.Preference)
+}
+
+// BackdropTarget is an optional interface implemented by native windows that
+// support translucent OS backdrops (macOS vibrancy, Win11 Mica/Acrylic, KDE blur).
+type BackdropTarget interface {
+	BackdropActive() bool
+	SetBackdrop(b theme.Backdrop) bool
+}
+
+// TransparentSurfaceTarget is an optional interface implemented by native
+// windows whose GPU swapchain must be created with premultiplied alpha so OS
+// backdrops or transparent rounded edges show through.
+type TransparentSurfaceTarget interface {
+	TransparentSurface() bool
 }
 
 // AppOptions configures a multi-surface native application loop.

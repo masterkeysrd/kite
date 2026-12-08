@@ -5,6 +5,9 @@ package x11
 import (
 	"testing"
 	"unsafe"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 )
 
 func TestX11EventABILayouts(t *testing.T) {
@@ -40,5 +43,30 @@ func TestX11EventABILayouts(t *testing.T) {
 	}
 	if got := unsafe.Offsetof(xClientMessageEvent{}.Data); got != 56 {
 		t.Errorf("offsetof(XClientMessageEvent.data) = %d, want 56", got)
+	}
+}
+
+func TestWindowThemeAndBackdropFallback(t *testing.T) {
+	w := &Window{
+		theme: theme.Theme{
+			SystemScheme:  theme.SchemeDark,
+			Scheme:        theme.SchemeDark,
+			ReducedMotion: true,
+		},
+		colorScheme: event.ColorSchemeDark,
+	}
+
+	if got := w.Theme(); got.Scheme != theme.SchemeDark || !got.ReducedMotion {
+		t.Fatalf("initial Theme() = %+v", got)
+	}
+	w.SetColorSchemePreference(theme.PreferenceLight)
+	if got := w.Theme(); got.Preference != theme.PreferenceLight || got.Scheme != theme.SchemeLight || got.SystemScheme != theme.SchemeDark {
+		t.Fatalf("after PreferenceLight: %+v", got)
+	}
+	if got := w.ColorScheme(); got != event.ColorSchemeLight {
+		t.Fatalf("ColorScheme() = %v, want light", got)
+	}
+	if w.BackdropActive() || w.SetBackdrop(theme.BackdropWindow) || w.TransparentSurface() {
+		t.Fatal("expected X11 backdrop and transparent surface to report false")
 	}
 }

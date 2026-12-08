@@ -9,6 +9,7 @@ import (
 	"syscall/js"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
@@ -16,12 +17,15 @@ import (
 )
 
 type Window struct {
-	browser     js.Value
-	document    js.Value
-	canvas      js.Value
-	textarea    js.Value
-	schemeQuery js.Value
-	handle      uintptr
+	browser            js.Value
+	document           js.Value
+	canvas             js.Value
+	textarea           js.Value
+	schemeQuery        js.Value
+	reducedMotionQuery js.Value
+	highContrastQuery  js.Value
+	colorSchemePref    theme.Preference
+	handle             uintptr
 	handler     contract.Handler
 	done        chan struct{}
 	cleanup     []func()
@@ -40,7 +44,12 @@ type Window struct {
 	devicePxKnown bool
 }
 
-var _ contract.Window = (*Window)(nil)
+var (
+	_ contract.Window                   = (*Window)(nil)
+	_ contract.ThemeTarget              = (*Window)(nil)
+	_ contract.BackdropTarget           = (*Window)(nil)
+	_ contract.TransparentSurfaceTarget = (*Window)(nil)
+)
 
 func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	browser := js.Global().Get("window")
@@ -57,7 +66,12 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	} else {
 		canvas = doc.Call("querySelector", "canvas")
 	}
-	w := &Window{browser: browser, document: doc, done: make(chan struct{})}
+	w := &Window{
+		browser:         browser,
+		document:        doc,
+		colorSchemePref: opts.ColorSchemePreference,
+		done:            make(chan struct{}),
+	}
 	if !canvas.Truthy() {
 		canvas = doc.Call("createElement", "canvas")
 		canvas.Get("style").Set("width", fmt.Sprintf("%gpx", opts.Width))
@@ -137,9 +151,40 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	}
 	if browser.Get("matchMedia").Type() == js.TypeFunction {
 		w.schemeQuery = browser.Call("matchMedia", "(prefers-color-scheme: dark)")
-		w.listen(w.schemeQuery, "change", func(e js.Value) {
-			w.emit(&input.RawColorScheme{Scheme: browserScheme(e)})
-		})
+		w.reducedMotionQuery = browser.Call("matchMedia", "(prefers-reduced-motion: reduce)")
+		w.highContrastQuery = browser.Call("matchMedia", "(prefers-contrast: more)")
+		if w.schemeQuery.Truthy() {
+			w.listen(w.schemeQuery, "change", func(e js.Value) {
+				t := w.Theme()
+				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
+					if e.Get("matches").Bool() {
+						t.SystemScheme = theme.SchemeDark
+					} else {
+						t.SystemScheme = theme.SchemeLight
+					}
+					t = t.Normalized()
+				}
+				w.emit(&input.RawTheme{Theme: t})
+			})
+		}
+		if w.reducedMotionQuery.Truthy() {
+			w.listen(w.reducedMotionQuery, "change", func(e js.Value) {
+				t := w.Theme()
+				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
+					t.ReducedMotion = e.Get("matches").Bool()
+				}
+				w.emit(&input.RawTheme{Theme: t})
+			})
+		}
+		if w.highContrastQuery.Truthy() {
+			w.listen(w.highContrastQuery, "change", func(e js.Value) {
+				t := w.Theme()
+				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
+					t.HighContrast = e.Get("matches").Bool()
+				}
+				w.emit(&input.RawTheme{Theme: t})
+			})
+		}
 	}
 	w.bindInput()
 	return w, nil
@@ -231,6 +276,10 @@ func (w *Window) SetCursor(shape style.CursorShape) {
 	w.canvas.Get("style").Set("cursor", shapes[shape])
 }
 
+func queryMatches(query js.Value) bool {
+	return query.Truthy() && query.Get("matches").Truthy()
+}
+
 func browserScheme(query js.Value) event.ColorScheme {
 	if !query.Truthy() {
 		return event.ColorSchemeUnknown
@@ -242,7 +291,32 @@ func browserScheme(query js.Value) event.ColorScheme {
 }
 
 func (w *Window) ColorScheme() event.ColorScheme {
-	return browserScheme(w.schemeQuery)
+	return w.Theme().Scheme
+}
+
+func (w *Window) Theme() theme.Theme {
+	return theme.Theme{
+		SystemScheme:  browserScheme(w.schemeQuery),
+		Preference:    w.colorSchemePref,
+		ReducedMotion: queryMatches(w.reducedMotionQuery),
+		HighContrast:  queryMatches(w.highContrastQuery),
+	}.Normalized()
+}
+
+func (w *Window) SetColorSchemePreference(pref theme.Preference) {
+	w.colorSchemePref = pref
+}
+
+func (w *Window) BackdropActive() bool {
+	return false
+}
+
+func (w *Window) SetBackdrop(theme.Backdrop) bool {
+	return false
+}
+
+func (w *Window) TransparentSurface() bool {
+	return false
 }
 
 func (w *Window) emit(raw input.RawInput) {

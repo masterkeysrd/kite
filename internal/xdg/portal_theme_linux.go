@@ -10,8 +10,32 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
+
+// DetectTheme resolves the desktop's OS theme (color scheme, accent color,
+// high-contrast, and reduced-motion preferences) via the Freedesktop XDG
+// Desktop Portal, falling back to DetectDarkSchemeFallback when the portal
+// does not report a color scheme.
+func DetectTheme() theme.Theme {
+	var t theme.Theme
+	if conn, err := dbus.DialSession(); err == nil {
+		pt, ok := QueryPortalTheme(conn)
+		_ = conn.Close()
+		if ok {
+			t = pt
+		}
+	}
+	if t.SystemScheme == theme.SchemeUnknown {
+		if DetectDarkSchemeFallback(CurrentDesktop()) {
+			t.SystemScheme = theme.SchemeDark
+		} else {
+			t.SystemScheme = theme.SchemeLight
+		}
+	}
+	return t.Normalized()
+}
 
 // DetectColorScheme resolves the desktop's preferred light/dark scheme by
 // querying the Freedesktop XDG Desktop Portal (org.freedesktop.portal.Settings)
