@@ -88,6 +88,7 @@ type Style struct {
 	color               Optional[Color]
 	background          Optional[Color]
 	border              Optional[Border]
+	borderCollapse      Optional[BorderCollapseMode]
 	boxShadow           Optional[BoxShadow]
 	outline             Optional[Outline]
 	transform           Optional[Transform]
@@ -811,6 +812,17 @@ func (s Style) BorderOpt() Optional[Border] {
 	return s.border
 }
 
+// BorderCollapse sets whether table and cell borders are separated or collapsed.
+func (s Style) BorderCollapse(v BorderCollapseMode) Style {
+	s.borderCollapse = Some(v)
+	return s
+}
+
+// BorderCollapseOpt returns the optional table border collapse mode.
+func (s Style) BorderCollapseOpt() Optional[BorderCollapseMode] {
+	return s.borderCollapse
+}
+
 // BoxShadow sets the shadow drawn for the box.
 func (s Style) BoxShadow(v BoxShadow) Style {
 	s.boxShadow = Some(v)
@@ -1044,6 +1056,7 @@ func (s Style) Merge(other Style) Style {
 	s.color = s.color.Merge(other.color)
 	s.background = s.background.Merge(other.background)
 	s.border = s.border.Merge(other.border)
+	s.borderCollapse = s.borderCollapse.Merge(other.borderCollapse)
 	s.boxShadow = s.boxShadow.Merge(other.boxShadow)
 	s.outline = s.outline.Merge(other.outline)
 	s.transform = s.transform.Merge(other.transform)
@@ -1197,6 +1210,7 @@ func (s Style) Apply(base Computed) Computed {
 	base.Color = s.color.UnwrapOr(base.Color)
 	base.Background = s.background.UnwrapOr(base.Background)
 	base.Border = s.border.UnwrapOr(base.Border)
+	base.BorderCollapse = s.borderCollapse.UnwrapOr(base.BorderCollapse)
 	base.BoxShadow = s.boxShadow.UnwrapOr(base.BoxShadow)
 	base.Outline = s.outline.UnwrapOr(base.Outline)
 	base.Transform = s.transform.UnwrapOr(base.Transform)
@@ -1249,6 +1263,7 @@ func (s Style) Equal(other Style) bool {
 		s.color == other.color &&
 		s.background == other.background &&
 		s.border == other.border &&
+		s.borderCollapse == other.borderCollapse &&
 		s.boxShadow == other.boxShadow &&
 		s.outline == other.outline &&
 		s.transform == other.transform &&

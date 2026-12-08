@@ -269,3 +269,13 @@ const (
 	CursorResizeEW                      // Horizontal resize.
 	CursorResizeNS                      // Vertical resize.
 )
+
+// BorderCollapseMode controls whether table and cell borders are separated or collapsed.
+type BorderCollapseMode uint8
+
+const (
+	// BorderSeparate draws each cell's borders independently (CSS default).
+	BorderSeparate BorderCollapseMode = iota
+	// BorderCollapse collapses touching table, row, and cell borders into shared seams.
+	BorderCollapse
+)

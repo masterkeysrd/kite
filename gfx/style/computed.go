@@ -59,10 +59,11 @@ type Computed struct {
 	OverflowWrap   OverflowWrap  // Fallback breaks for long unbreakable runs.
 	OverflowX      Overflow      // Horizontal overflow behavior.
 	OverflowY      Overflow      // Vertical overflow behavior.
-	ScrollbarX     bool          // Enables a horizontal scrollbar in a scrollable overflow mode.
-	ScrollbarY     bool          // Enables a vertical scrollbar in a scrollable overflow mode.
-	FontStyle      FontStyle     // Requested upright or italic face.
-	Cursor         CursorShape   // Pointer shape over the element.
+	ScrollbarX     bool               // Enables a horizontal scrollbar in a scrollable overflow mode.
+	ScrollbarY     bool               // Enables a vertical scrollbar in a scrollable overflow mode.
+	FontStyle      FontStyle          // Requested upright or italic face.
+	Cursor         CursorShape        // Pointer shape over the element.
+	BorderCollapse BorderCollapseMode // Table border model (separate or collapse).
 }
 
 // ScrollbarStyle returns the resolved scrollbar styling for c, falling back to
@@ -184,7 +185,8 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.LineHeight != other.LineHeight ||
 		c.FontWeight != other.FontWeight ||
 		c.FontStyle != other.FontStyle ||
-		c.Border.Widths != other.Border.Widths
+		c.Border.Widths != other.Border.Widths ||
+		c.BorderCollapse != other.BorderCollapse
 }
 
 // AffectsPaint reports whether paint or cursor properties differ, independently

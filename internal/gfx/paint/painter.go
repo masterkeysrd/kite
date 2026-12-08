@@ -638,13 +638,45 @@ func (p *Painter) box(
 
 	b := c.Border.Widths
 	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
-		p.drawQuad(gpu.Quad{
-			Bounds:       bounds,
-			Background:   color(c.Background, alpha),
-			BorderWidths: gpu.BorderWidths(b),
-			BorderColor:  color(c.Border.Color, alpha),
-			CornerRadii:  radii,
-		})
+		if mask := f.SuppressedBorders; mask == 0 {
+			p.drawQuad(gpu.Quad{
+				Bounds:       bounds,
+				Background:   color(c.Background, alpha),
+				BorderWidths: gpu.BorderWidths(b),
+				BorderColor:  color(c.Border.Color, alpha),
+				CornerRadii:  radii,
+			})
+		} else {
+			quadBounds := bounds
+			drawBorders := b
+			if mask&layout.EdgeTop != 0 {
+				quadBounds.Origin.Y += b.Top
+				quadBounds.Size.Height = max(0, quadBounds.Size.Height-b.Top)
+				drawBorders.Top = 0
+			}
+			if mask&layout.EdgeRight != 0 {
+				quadBounds.Size.Width = max(0, quadBounds.Size.Width-b.Right)
+				drawBorders.Right = 0
+			}
+			if mask&layout.EdgeBottom != 0 {
+				quadBounds.Size.Height = max(0, quadBounds.Size.Height-b.Bottom)
+				drawBorders.Bottom = 0
+			}
+			if mask&layout.EdgeLeft != 0 {
+				quadBounds.Origin.X += b.Left
+				quadBounds.Size.Width = max(0, quadBounds.Size.Width-b.Left)
+				drawBorders.Left = 0
+			}
+			if (!c.Background.IsTransparent() || drawBorders != (style.Edges{})) && activeClip.Overlaps(quadBounds) {
+				p.drawQuad(gpu.Quad{
+					Bounds:       quadBounds,
+					Background:   color(c.Background, alpha),
+					BorderWidths: gpu.BorderWidths(drawBorders),
+					BorderColor:  color(c.Border.Color, alpha),
+					CornerRadii:  radii,
+				})
+			}
+		}
 	}
 	if grow := c.Outline.Offset + c.Outline.Width; c.Outline.Width > 0 && grow > 0 {
 		outlineBounds := rect(

@@ -56,6 +56,8 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		OverflowX:           layout.Overflow(c.OverflowX),
 		OverflowY:           layout.Overflow(c.OverflowY),
 		BorderWidth:         layoutEdges(c.Border.Widths),
+		BorderCollapse:      layout.BorderCollapseMode(c.BorderCollapse),
+		BorderPrecedence:    borderPrecedence(c.Border.Widths),
 		ReserveScrollbarX:   reserveX,
 		AutoScrollbarX:      autoX,
 		ReserveScrollbarY:   reserveY,
@@ -95,6 +97,23 @@ func tracks(source []style.GridTrackSize) []layout.GridTrackSize {
 
 func layoutEdges(e style.Edges) layout.Edges {
 	return layout.Edges{Top: PxToUnit(e.Top), Right: PxToUnit(e.Right), Bottom: PxToUnit(e.Bottom), Left: PxToUnit(e.Left)}
+}
+
+func borderPrecedence(widths style.Edges) layout.BorderPrecedence {
+	var p layout.BorderPrecedence
+	if widths.Top > 0 {
+		p.Top = 3
+	}
+	if widths.Right > 0 {
+		p.Right = 3
+	}
+	if widths.Bottom > 0 {
+		p.Bottom = 3
+	}
+	if widths.Left > 0 {
+		p.Left = 3
+	}
+	return p
 }
 
 const QuantumPerPixel = 64

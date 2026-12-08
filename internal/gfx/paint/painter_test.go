@@ -240,3 +240,109 @@ func BenchmarkPainter_Scrollbars(b *testing.B) {
 		painter.Paint(view, nil)
 	}
 }
+
+func TestPainterSuppressedBorders(t *testing.T) {
+	doc := internaldom.NewDocument()
+	fonts := text.NewFontRegistry()
+	painter := New(fonts)
+	painter.Scene.SetViewport(geom.Size{Width: 200, Height: 120}, 1)
+
+	view := render.NewRenderView()
+	view.SetViewportSize(geom.Size{Width: 200, Height: 120})
+
+	cellStyle := style.S().
+		Background(style.White).
+		Border(style.Border{
+			Widths: style.EdgesTRBL(2, 1, 1, 1),
+			Color:  style.RGBA(20, 40, 60, 128),
+		}).
+		Apply(style.DefaultStyle())
+
+	el := doc.CreateElement("td", nil)
+	ro := render.NewBox(el, el)
+	ro.SetComputed(&cellStyle)
+
+	cellFrag := &layout.Fragment{
+		Node:              ro,
+		Metrics:           port.DefaultLayoutMetrics(),
+		Size:              layout.Size{Width: port.PxToUnit(80), Height: port.PxToUnit(40)},
+		SuppressedBorders: layout.EdgeTop | layout.EdgeLeft,
+	}
+	ro.SetCachedLayout(layout.ConstraintSpace{}, cellFrag)
+	rootFrag := &layout.Fragment{
+		Node:     view,
+		Size:     layout.Size{Width: port.PxToUnit(200), Height: port.PxToUnit(120)},
+		Children: []layout.FragmentLink{{Offset: layout.Pt(port.PxToUnit(10), port.PxToUnit(10)), Fragment: cellFrag}},
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+
+	painter.Paint(view, nil)
+	quads := painter.Scene.Quads()
+	if len(quads) != 1 {
+		t.Fatalf("expected 1 quad, got %d", len(quads))
+	}
+	q := quads[0]
+	// Top suppressed by 2px, Left suppressed by 1px -> Bounds inset from (10,10,80,40) to (11,12,79,38).
+	wantBounds := geom.Rect{Origin: geom.Point{X: 11, Y: 12}, Size: geom.Size{Width: 79, Height: 38}}
+	if q.Bounds != wantBounds {
+		t.Errorf("quad Bounds = %+v, want %+v", q.Bounds, wantBounds)
+	}
+	wantWidths := gpu.BorderWidths{Top: 0, Right: 1, Bottom: 1, Left: 0}
+	if q.BorderWidths != wantWidths {
+		t.Errorf("quad BorderWidths = %+v, want %+v", q.BorderWidths, wantWidths)
+	}
+}
+
+func BenchmarkPainter_CollapsedTable(b *testing.B) {
+	doc := internaldom.NewDocument()
+	fonts := text.NewFontRegistry()
+	painter := New(fonts)
+	painter.Scene.SetViewport(geom.Size{Width: 800, Height: 600}, 1)
+
+	view := render.NewRenderView()
+	view.SetViewportSize(geom.Size{Width: 800, Height: 600})
+
+	cellStyle := style.S().
+		Background(style.White).
+		Border(style.BorderAll(1, style.Hex("#cbd5e1"))).
+		Apply(style.DefaultStyle())
+
+	const cols, rows = 6, 12
+	var tableChildren []layout.FragmentLink
+	for r := range rows {
+		for c := range cols {
+			el := doc.CreateElement("td", nil)
+			ro := render.NewBox(el, el)
+			ro.SetComputed(&cellStyle)
+			var mask layout.EdgeMask
+			if r > 0 {
+				mask |= layout.EdgeTop
+			}
+			if c > 0 {
+				mask |= layout.EdgeLeft
+			}
+			frag := &layout.Fragment{
+				Node:              ro,
+				Metrics:           port.DefaultLayoutMetrics(),
+				Size:              layout.Size{Width: port.PxToUnit(100), Height: port.PxToUnit(32)},
+				SuppressedBorders: mask,
+			}
+			tableChildren = append(tableChildren, layout.FragmentLink{
+				Offset:   layout.Pt(port.PxToUnit(float32(c*99)), port.PxToUnit(float32(r*31))),
+				Fragment: frag,
+			})
+		}
+	}
+
+	rootFrag := &layout.Fragment{
+		Node:     view,
+		Size:     layout.Size{Width: port.PxToUnit(800), Height: port.PxToUnit(600)},
+		Children: tableChildren,
+	}
+	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		painter.Paint(view, nil)
+	}
+}

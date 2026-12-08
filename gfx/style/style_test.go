@@ -1,8 +1,10 @@
 package style
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
+	"unsafe"
 )
 
 func TestSparseStyles(t *testing.T) {
@@ -297,5 +299,60 @@ func TestFlexShorthandPanicsOnInvalidArgs(t *testing.T) {
 			}()
 			tc.fn()
 		})
+	}
+}
+
+func TestComputedSize(t *testing.T) {
+	if sz := unsafe.Sizeof(Computed{}); sz > 384 {
+		t.Fatalf("Computed size = %d bytes, want <= 384", sz)
+	}
+}
+
+func TestBorderCollapseStyle(t *testing.T) {
+	unset := S()
+	if unset.BorderCollapseOpt().IsSet() {
+		t.Fatal("unset style must not report BorderCollapseOpt as set")
+	}
+	if def := DefaultStyle(); def.BorderCollapse != BorderSeparate {
+		t.Fatalf("DefaultStyle().BorderCollapse = %v, want BorderSeparate", def.BorderCollapse)
+	}
+
+	col := S().BorderCollapse(BorderCollapse)
+	sep := S().BorderCollapse(BorderSeparate)
+	if !col.BorderCollapseOpt().IsSet() || col.BorderCollapseOpt().Value() != BorderCollapse {
+		t.Fatalf("BorderCollapseOpt = %+v", col.BorderCollapseOpt())
+	}
+	if col.Equal(sep) || col.Equal(unset) {
+		t.Fatal("distinct BorderCollapse styles must not compare equal")
+	}
+	if !col.Equal(S().BorderCollapse(BorderCollapse)) {
+		t.Fatal("identical BorderCollapse styles must compare equal")
+	}
+	if merged := col.Merge(sep); merged.BorderCollapseOpt().Value() != BorderSeparate {
+		t.Fatalf("Merge failed to override BorderCollapse: %+v", merged.BorderCollapseOpt())
+	}
+	if merged := col.Merge(unset); merged.BorderCollapseOpt().Value() != BorderCollapse {
+		t.Fatalf("Merge with unset should preserve BorderCollapse: %+v", merged.BorderCollapseOpt())
+	}
+
+	cSep := sep.Apply(DefaultStyle())
+	cCol := col.Apply(DefaultStyle())
+	if !cSep.AffectsLayout(&cCol) {
+		t.Fatal("changing BorderCollapse must report AffectsLayout = true")
+	}
+	if cCol.AffectsLayout(&cCol) {
+		t.Fatal("identical BorderCollapse must not report AffectsLayout")
+	}
+
+	raw, err := json.Marshal(col)
+	if err != nil {
+		t.Fatalf("MarshalJSON: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m["BorderCollapse"] != float64(BorderCollapse) {
+		t.Fatalf("BorderCollapse JSON = %v, want %v", m["BorderCollapse"], BorderCollapse)
 	}
 }

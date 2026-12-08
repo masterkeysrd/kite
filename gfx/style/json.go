@@ -170,6 +170,9 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	if s.border.IsSet() {
 		m["Border"] = s.border.Value()
 	}
+	if s.borderCollapse.IsSet() {
+		m["BorderCollapse"] = s.borderCollapse.Value()
+	}
 	if s.boxShadow.IsSet() {
 		m["BoxShadow"] = s.boxShadow.Value()
 	}
