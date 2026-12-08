@@ -72,6 +72,11 @@ type Driver struct {
 	pages    map[textureKey]*atlasPage
 
 	hwnd         uintptr
+	transparent  bool
+	composition  bool
+	dcompDevice  *idCompositionDevice
+	dcompTarget  *idCompositionTarget
+	dcompVisual  *idCompositionVisual
 	swapChain    *idxgiSwapChain1
 	offscreenTex *id3d11Texture2D
 	offscreenSRV *id3d11ShaderResourceView
@@ -108,19 +113,27 @@ type Driver struct {
 // NewHWNDDriver creates a Direct3D 11 driver targeting the given Win32 HWND.
 // Swapchain creation is deferred until the first Resize call.
 func NewHWNDDriver(hwnd uintptr) (*Driver, error) {
+	return NewHWNDDriverWithOptions(hwnd, false)
+}
+
+// NewHWNDDriverWithOptions creates a Direct3D 11 driver targeting the given
+// Win32 HWND. When transparent is true, swapchain creation uses DirectComposition
+// with premultiplied alpha so OS backdrops (Mica/Acrylic) show through, falling
+// back to a standard HWND swapchain if DirectComposition is unavailable.
+func NewHWNDDriverWithOptions(hwnd uintptr, transparent bool) (*Driver, error) {
 	if hwnd == 0 {
 		return nil, errors.New("d3d11: nil HWND")
 	}
-	return newDriver(hwnd, 0, 0, 1)
+	return newDriver(hwnd, transparent, 0, 0, 1)
 }
 
 // NewOffscreenDriver creates a Direct3D 11 driver backed by an offscreen RGBA8
 // texture that can be read back with ReadRGBA.
 func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	return newDriver(0, widthPx, heightPx, scaleFactor)
+	return newDriver(0, false, widthPx, heightPx, scaleFactor)
 }
 
-func newDriver(hwnd uintptr, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
+func newDriver(hwnd uintptr, transparent bool, widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
 	dev, ctx, err := d3d11CreateDevice(d3dDriverTypeHardware, 0)
 	if err != nil {
 		var warpErr error
@@ -131,10 +144,11 @@ func newDriver(hwnd uintptr, widthPx, heightPx int, scaleFactor float32) (*Drive
 	}
 
 	d := &Driver{
-		device: dev,
-		ctx:    ctx,
-		hwnd:   hwnd,
-		pages:  make(map[textureKey]*atlasPage),
+		device:      dev,
+		ctx:         ctx,
+		hwnd:        hwnd,
+		transparent: transparent,
+		pages:       make(map[textureKey]*atlasPage),
 	}
 
 	if err := d.initPipeline(); err != nil {
@@ -339,6 +353,10 @@ func (d *Driver) createSwapChain(widthPx, heightPx int) error {
 	}
 	defer releaseCOM(&factory)
 
+	if d.transparent && d.tryCreateCompositionSwapChain(dxgiDev, factory, widthPx, heightPx) {
+		return nil
+	}
+
 	type candidate struct {
 		swapEffect uint32
 		scaling    uint32
@@ -385,8 +403,103 @@ func (d *Driver) createSwapChain(widthPx, heightPx int) error {
 	}
 	d.swapChain = sc
 	d.rtv = rtv
+	d.composition = false
 	d.bgColorSet = false
 	return nil
+}
+
+func (d *Driver) tryCreateCompositionSwapChain(dxgiDev *idxgiDevice, factory *idxgiFactory2, widthPx, heightPx int) bool {
+	dcompDev, err := dcompCreateDevice(dxgiDev)
+	if err != nil {
+		return false
+	}
+	dcompTarget, err := dcompDev.createTargetForHwnd(d.hwnd, true)
+	if err != nil {
+		releaseCOM(&dcompDev)
+		return false
+	}
+	dcompVisual, err := dcompDev.createVisual()
+	if err != nil {
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+
+	swapEffects := [...]uint32{
+		dxgiSwapEffectFlipDiscard,
+		dxgiSwapEffectFlipSequential,
+	}
+	var sc *idxgiSwapChain1
+	for _, effect := range swapEffects {
+		desc := dxgiSwapChainDesc1{
+			Width:       uint32(widthPx),
+			Height:      uint32(heightPx),
+			Format:      dxgiFormatB8G8R8A8Unorm,
+			SampleDesc:  dxgiSampleDesc{Count: 1},
+			BufferUsage: dxgiUsageRenderTargetOutput,
+			BufferCount: 2,
+			Scaling:     dxgiScalingStretch,
+			SwapEffect:  effect,
+			AlphaMode:   dxgiAlphaModePremultiplied,
+		}
+		sc, _ = factory.createSwapChainForComposition(d.device, &desc)
+		if sc != nil {
+			break
+		}
+	}
+	if sc == nil {
+		releaseCOM(&dcompVisual)
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+
+	if err := dcompVisual.setContent(unsafe.Pointer(sc)); err != nil {
+		releaseCOM(&sc)
+		releaseCOM(&dcompVisual)
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+	if err := dcompTarget.setRoot(dcompVisual); err != nil {
+		_ = dcompVisual.setContent(nil)
+		releaseCOM(&sc)
+		releaseCOM(&dcompVisual)
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+	if err := dcompDev.commit(); err != nil {
+		_ = dcompVisual.setContent(nil)
+		_ = dcompTarget.setRoot(nil)
+		releaseCOM(&sc)
+		releaseCOM(&dcompVisual)
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+
+	rtv, err := d.createSwapChainRTV(sc)
+	if err != nil {
+		_ = dcompVisual.setContent(nil)
+		_ = dcompTarget.setRoot(nil)
+		_ = dcompDev.commit()
+		releaseCOM(&sc)
+		releaseCOM(&dcompVisual)
+		releaseCOM(&dcompTarget)
+		releaseCOM(&dcompDev)
+		return false
+	}
+
+	_ = factory.makeWindowAssociation(d.hwnd, dxgiMWANoAltEnter)
+	d.dcompDevice = dcompDev
+	d.dcompTarget = dcompTarget
+	d.dcompVisual = dcompVisual
+	d.swapChain = sc
+	d.rtv = rtv
+	d.composition = true
+	d.bgColorSet = false
+	return true
 }
 
 func (d *Driver) createSwapChainRTV(sc *idxgiSwapChain1) (*id3d11RenderTargetView, error) {
@@ -650,7 +763,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 
 		clear := scene.ClearColor().Premultiplied()
 		d.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
-		if d.swapChain != nil && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
+		if d.swapChain != nil && !d.composition && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
 			_ = d.swapChain.setBackgroundColor(&d.clearRGBA)
 			d.lastBGColor = d.clearRGBA
 			d.bgColorSet = true
@@ -857,7 +970,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch) e
 
 	clear := scene.ClearColor().Premultiplied()
 	d.clearRGBA = [4]float32{clear.R, clear.G, clear.B, clear.A}
-	if d.swapChain != nil && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
+	if d.swapChain != nil && !d.composition && (!d.bgColorSet || d.lastBGColor != d.clearRGBA) {
 		_ = d.swapChain.setBackgroundColor(&d.clearRGBA)
 		d.lastBGColor = d.clearRGBA
 		d.bgColorSet = true
@@ -1048,6 +1161,18 @@ func (d *Driver) Close() error {
 	releaseCOM(&d.stagingTex)
 	releaseCOM(&d.offscreenTex)
 	d.releaseEffectTargets()
+	if d.dcompVisual != nil {
+		_ = d.dcompVisual.setContent(nil)
+	}
+	if d.dcompTarget != nil {
+		_ = d.dcompTarget.setRoot(nil)
+	}
+	if d.dcompDevice != nil {
+		_ = d.dcompDevice.commit()
+	}
+	releaseCOM(&d.dcompVisual)
+	releaseCOM(&d.dcompTarget)
+	releaseCOM(&d.dcompDevice)
 	releaseCOM(&d.swapChain)
 	releaseCOM(&d.batchCB)
 	releaseCOM(&d.viewportCB)

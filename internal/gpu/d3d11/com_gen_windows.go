@@ -26,6 +26,12 @@ var (
 	iidIDXGIFactory2 = guid{0x50c83a1c, 0xe072, 0x4c48, [8]byte{0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}}
 	// {6f15aaf2-d208-4e89-9ab4-489535d34f9c}
 	iidID3D11Texture2D = guid{0x6f15aaf2, 0xd208, 0x4e89, [8]byte{0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}}
+	// {4d93059d-097b-4651-9a60-f0f25116e2f3}
+	iidIDCompositionVisual = guid{0x4d93059d, 0x097b, 0x4651, [8]byte{0x9a, 0x60, 0xf0, 0xf2, 0x51, 0x16, 0xe2, 0xf3}}
+	// {eacdd04c-117e-4e17-88f4-d1b12b0e3d89}
+	iidIDCompositionTarget = guid{0xeacdd04c, 0x117e, 0x4e17, [8]byte{0x88, 0xf4, 0xd1, 0xb1, 0x2b, 0x0e, 0x3d, 0x89}}
+	// {c37ea93a-e7aa-450d-b16f-9746cb0407f3}
+	iidIDCompositionDevice = guid{0xc37ea93a, 0xe7aa, 0x450d, [8]byte{0xb1, 0x6f, 0x97, 0x46, 0xcb, 0x04, 0x07, 0xf3}}
 )
 
 type hresult uint32
@@ -541,4 +547,85 @@ func (self *id3d11DeviceContext) clearState() {
 
 func (self *id3d11DeviceContext) flush() {
 	syscall.SyscallN(self.vtbl.Flush, uintptr(unsafe.Pointer(self)))
+}
+
+type idCompositionVisual struct {
+	vtbl *idCompositionVisualVTable
+}
+
+type idCompositionVisualVTable struct {
+	iUnknownVTable
+	SetOffsetXAnim             uintptr // 3
+	SetOffsetX                 uintptr // 4
+	SetOffsetYAnim             uintptr // 5
+	SetOffsetY                 uintptr // 6
+	SetTransformObject         uintptr // 7
+	SetTransformMatrix         uintptr // 8
+	SetTransformParent         uintptr // 9
+	SetEffect                  uintptr // 10
+	SetBitmapInterpolationMode uintptr // 11
+	SetBorderMode              uintptr // 12
+	SetClipObject              uintptr // 13
+	SetClipRect                uintptr // 14
+	SetContent                 uintptr // 15
+	AddVisual                  uintptr // 16
+	RemoveVisual               uintptr // 17
+	RemoveAllVisuals           uintptr // 18
+	SetCompositeMode           uintptr // 19
+}
+
+func (self *idCompositionVisual) setContent(content unsafe.Pointer) error {
+	r, _, _ := syscall.SyscallN(self.vtbl.SetContent, uintptr(unsafe.Pointer(self)), uintptr(unsafe.Pointer(content)))
+	return hrError("IDCompositionVisual::SetContent", hresult(uint32(r)))
+}
+
+type idCompositionTarget struct {
+	vtbl *idCompositionTargetVTable
+}
+
+type idCompositionTargetVTable struct {
+	iUnknownVTable
+	SetRoot uintptr // 3
+}
+
+func (self *idCompositionTarget) setRoot(visual *idCompositionVisual) error {
+	r, _, _ := syscall.SyscallN(self.vtbl.SetRoot, uintptr(unsafe.Pointer(self)), uintptr(unsafe.Pointer(visual)))
+	return hrError("IDCompositionTarget::SetRoot", hresult(uint32(r)))
+}
+
+type idCompositionDevice struct {
+	vtbl *idCompositionDeviceVTable
+}
+
+type idCompositionDeviceVTable struct {
+	iUnknownVTable
+	Commit                     uintptr // 3
+	WaitForCommitCompletion    uintptr // 4
+	GetFrameStatistics         uintptr // 5
+	CreateTargetForHwnd        uintptr // 6
+	CreateVisual               uintptr // 7
+	CreateSurface              uintptr // 8
+	CreateVirtualSurface       uintptr // 9
+	CreateSurfaceFromHandle    uintptr // 10
+	CreateSurfaceFromHwnd      uintptr // 11
+	CreateTranslateTransform   uintptr // 12
+	CreateScaleTransform       uintptr // 13
+	CreateRotateTransform      uintptr // 14
+	CreateSkewTransform        uintptr // 15
+	CreateMatrixTransform      uintptr // 16
+	CreateTransformGroup       uintptr // 17
+	CreateTranslateTransform3D uintptr // 18
+	CreateScaleTransform3D     uintptr // 19
+	CreateRotateTransform3D    uintptr // 20
+	CreateMatrixTransform3D    uintptr // 21
+	CreateTransform3DGroup     uintptr // 22
+	CreateEffectGroup          uintptr // 23
+	CreateRectangleClip        uintptr // 24
+	CreateAnimation            uintptr // 25
+	CheckDeviceState           uintptr // 26
+}
+
+func (self *idCompositionDevice) commit() error {
+	r, _, _ := syscall.SyscallN(self.vtbl.Commit, uintptr(unsafe.Pointer(self)))
+	return hrError("IDCompositionDevice::Commit", hresult(uint32(r)))
 }

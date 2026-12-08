@@ -125,6 +125,17 @@ func TestCOMVTableSlots(t *testing.T) {
 		{"ID3D11DeviceContext::ClearState", slot(unsafe.Offsetof(id3d11DeviceContextVTable{}.ClearState)), 110},
 		{"ID3D11DeviceContext::Flush", slot(unsafe.Offsetof(id3d11DeviceContextVTable{}.Flush)), 111},
 		{"ID3D11DeviceContext::FinishCommandList", slot(unsafe.Offsetof(id3d11DeviceContextVTable{}.FinishCommandList)), 114},
+
+		{"IDCompositionVisual::SetOffsetXAnim", slot(unsafe.Offsetof(idCompositionVisualVTable{}.SetOffsetXAnim)), 3},
+		{"IDCompositionVisual::SetContent", slot(unsafe.Offsetof(idCompositionVisualVTable{}.SetContent)), 15},
+		{"IDCompositionVisual::SetCompositeMode", slot(unsafe.Offsetof(idCompositionVisualVTable{}.SetCompositeMode)), 19},
+
+		{"IDCompositionTarget::SetRoot", slot(unsafe.Offsetof(idCompositionTargetVTable{}.SetRoot)), 3},
+
+		{"IDCompositionDevice::Commit", slot(unsafe.Offsetof(idCompositionDeviceVTable{}.Commit)), 3},
+		{"IDCompositionDevice::CreateTargetForHwnd", slot(unsafe.Offsetof(idCompositionDeviceVTable{}.CreateTargetForHwnd)), 6},
+		{"IDCompositionDevice::CreateVisual", slot(unsafe.Offsetof(idCompositionDeviceVTable{}.CreateVisual)), 7},
+		{"IDCompositionDevice::CheckDeviceState", slot(unsafe.Offsetof(idCompositionDeviceVTable{}.CheckDeviceState)), 26},
 	}
 	for _, c := range checks {
 		if c.got != c.want {

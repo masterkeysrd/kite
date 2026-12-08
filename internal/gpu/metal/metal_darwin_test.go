@@ -10,6 +10,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/blend"
+	"github.com/masterkeysrd/kite/internal/darwin/foundation"
+	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -308,5 +310,32 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 				t.Errorf("%s: got %v, want %v", mode, gotIn, want)
 			}
 		})
+	}
+}
+
+func TestNewLayerDriverWithOptionsTransparent(t *testing.T) {
+	if _, err := NewLayerDriverWithOptions(0, true); err == nil {
+		t.Fatal("expected error for nil CAMetalLayer")
+	}
+	defer foundation.LockThreadWithPool()()
+	layer := mtl.NewLayer()
+	if layer.IsNil() {
+		t.Skip("CAMetalLayer unavailable")
+	}
+	layer.SetOpaque(true)
+	d, err := NewLayerDriverWithOptions(layer.Ptr(), true)
+	if errors.Is(err, ErrNoMetalDevice) {
+		t.Skipf("GPU unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if layer.IsOpaque() {
+		t.Fatal("expected CAMetalLayer to be non-opaque when transparent is true")
 	}
 }

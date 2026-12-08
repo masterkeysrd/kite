@@ -378,3 +378,69 @@ type id3d11DeviceContext interface {
 	GetContextFlags()
 	FinishCommandList()
 }
+
+//gencom:iid 4d93059d-097b-4651-9a60-f0f25116e2f3
+//gencom:iid-name iidIDCompositionVisual
+//gencom:slots 20
+type idCompositionVisual interface {
+	iUnknown
+	SetOffsetXAnim()
+	SetOffsetX()
+	SetOffsetYAnim()
+	SetOffsetY()
+	SetTransformObject()
+	SetTransformMatrix()
+	SetTransformParent()
+	SetEffect()
+	SetBitmapInterpolationMode()
+	SetBorderMode()
+	SetClipObject()
+	SetClipRect()
+	//gencom:wrap setContent IDCompositionVisual::SetContent
+	SetContent(content unsafe.Pointer) error
+	AddVisual()
+	RemoveVisual()
+	RemoveAllVisuals()
+	SetCompositeMode()
+}
+
+//gencom:iid eacdd04c-117e-4e17-88f4-d1b12b0e3d89
+//gencom:iid-name iidIDCompositionTarget
+//gencom:slots 4
+type idCompositionTarget interface {
+	iUnknown
+	//gencom:wrap setRoot IDCompositionTarget::SetRoot
+	SetRoot(visual *idCompositionVisual) error
+}
+
+//gencom:iid c37ea93a-e7aa-450d-b16f-9746cb0407f3
+//gencom:iid-name iidIDCompositionDevice
+//gencom:slots 27
+type idCompositionDevice interface {
+	iUnknown
+	//gencom:wrap commit IDCompositionDevice::Commit
+	Commit() error
+	WaitForCommitCompletion()
+	GetFrameStatistics()
+	CreateTargetForHwnd()
+	CreateVisual()
+	CreateSurface()
+	CreateVirtualSurface()
+	CreateSurfaceFromHandle()
+	CreateSurfaceFromHwnd()
+	CreateTranslateTransform()
+	CreateScaleTransform()
+	CreateRotateTransform()
+	CreateSkewTransform()
+	CreateMatrixTransform()
+	CreateTransformGroup()
+	CreateTranslateTransform3D()
+	CreateScaleTransform3D()
+	CreateRotateTransform3D()
+	CreateMatrixTransform3D()
+	CreateTransform3DGroup()
+	CreateEffectGroup()
+	CreateRectangleClip()
+	CreateAnimation()
+	CheckDeviceState()
+}

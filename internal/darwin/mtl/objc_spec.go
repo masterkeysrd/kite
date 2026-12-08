@@ -34,6 +34,7 @@ const (
 	selSetBlendingEnabled                                     = "setBlendingEnabled:"
 	selSetColorspace                                          = "setColorspace:"
 	selSetContentsGravity                                     = "setContentsGravity:"
+	selSetCornerCurve                                         = "setCornerCurve:"
 	selSetDestinationAlphaBlendFactor                         = "setDestinationAlphaBlendFactor:"
 	selSetDestinationRGBBlendFactor                           = "setDestinationRGBBlendFactor:"
 	selSetMagFilter                                           = "setMagFilter:"
@@ -206,6 +207,10 @@ type Layer interface {
 	SetCornerRadius(radius float64)
 	//genobjc:sel setMasksToBounds:
 	SetMasksToBounds(enabled bool)
+	//genobjc:sel setOpaque:
+	SetOpaque(opaque bool)
+	//genobjc:sel isOpaque
+	IsOpaque() bool
 	//genobjc:sel nextDrawable
 	NextDrawable() Drawable
 }

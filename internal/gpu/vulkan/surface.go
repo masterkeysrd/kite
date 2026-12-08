@@ -29,6 +29,9 @@ type Surface struct {
 	// Create builds the VkSurfaceKHR once the driver has created VkInstance.
 	// resolve looks up an instance entry point via vkGetInstanceProcAddr.
 	Create func(instance uintptr, resolve func(name string) uintptr) (uintptr, error)
+	// Transparent requests a premultiplied/translucent swapchain composite alpha
+	// mode so OS backdrops (such as KDE Wayland blur) show through transparent pixels.
+	Transparent bool
 }
 
 // Extensions returns the instance extensions a driver presenting to this surface needs.
@@ -51,10 +54,11 @@ type swapchainImage struct {
 // that order acquire, render and present. Because at most one frame is ever in flight, a
 // single acquire semaphore and a single render-done semaphore suffice.
 type swapchain struct {
-	handle     uintptr
-	format     uint32
-	width      uint32
-	height     uint32
+	handle         uintptr
+	format         uint32
+	compositeAlpha uint32
+	width          uint32
+	height         uint32
 	renderPass uintptr
 	images     []swapchainImage
 	// acquired is signalled by acquireNextImage; the render submission waits on it.
@@ -111,6 +115,7 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldS
 	}
 
 	presentMode := pickPresentMode(a, d, surface.Handle)
+	compositeAlpha := pickCompositeAlpha(capabilities.SupportedCompositeAlpha, surface.Transparent)
 	info := swapchainCreateInfoKHR{
 		SType:            structureTypeSwapchainCreateInfoKhr,
 		Surface:          surface.Handle,
@@ -122,7 +127,7 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldS
 		ImageUsage:       imageUsageColorAttachmentBit,
 		ImageSharingMode: sharingModeExclusive,
 		PreTransform:     preTransform,
-		CompositeAlpha:   pickCompositeAlpha(capabilities.SupportedCompositeAlpha),
+		CompositeAlpha:   compositeAlpha,
 		PresentMode:      presentMode,
 		Clipped:          vkTrue,
 		OldSwapchain:     oldSwapchain,
@@ -134,7 +139,7 @@ func newSwapchain(a *api, d *device, surface Surface, width, height uint32, oldS
 	}
 	runtime.KeepAlive(info)
 
-	s := &swapchain{handle: handle, format: format, width: extent.Width, height: extent.Height}
+	s := &swapchain{handle: handle, format: format, compositeAlpha: compositeAlpha, width: extent.Width, height: extent.Height}
 	if s.renderPass, err = d.renderPass(a, format, imageLayoutPresentSrcKhr); err != nil {
 		s.destroy(a, d)
 		return nil, err
@@ -347,13 +352,24 @@ func resolveSurfaceExtent(width, height uint32, capabilities surfaceCapabilities
 }
 
 // pickCompositeAlpha selects a supported composite alpha mode from the surface capabilities.
-func pickCompositeAlpha(supported uint32) uint32 {
-	for _, candidate := range []uint32{
+// When transparent is true it prefers premultiplied/postmultiplied/inherit alpha before opaque
+// so translucent compositor backdrops show through; otherwise it prefers opaque first.
+func pickCompositeAlpha(supported uint32, transparent bool) uint32 {
+	order := [...]uint32{
 		compositeAlphaOpaqueBitKhr,
 		compositeAlphaPreMultipliedBitKhr,
 		compositeAlphaPostMultipliedBitKhr,
 		compositeAlphaInheritBitKhr,
-	} {
+	}
+	if transparent {
+		order = [...]uint32{
+			compositeAlphaPreMultipliedBitKhr,
+			compositeAlphaPostMultipliedBitKhr,
+			compositeAlphaInheritBitKhr,
+			compositeAlphaOpaqueBitKhr,
+		}
+	}
+	for _, candidate := range order {
 		if supported&candidate != 0 {
 			return candidate
 		}

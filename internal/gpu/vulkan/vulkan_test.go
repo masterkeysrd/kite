@@ -260,11 +260,56 @@ func TestResolveSurfaceExtent(t *testing.T) {
 }
 
 func TestPickCompositeAlpha(t *testing.T) {
-	if got := pickCompositeAlpha(compositeAlphaPreMultipliedBitKhr | compositeAlphaInheritBitKhr); got != compositeAlphaPreMultipliedBitKhr {
-		t.Fatalf("got %d, want pre-multiplied (%d)", got, compositeAlphaPreMultipliedBitKhr)
+	cases := []struct {
+		name        string
+		supported   uint32
+		transparent bool
+		want        uint32
+	}{
+		{
+			name:        "opaque falls back to pre-multiplied when opaque unsupported",
+			supported:   compositeAlphaPreMultipliedBitKhr | compositeAlphaInheritBitKhr,
+			transparent: false,
+			want:        compositeAlphaPreMultipliedBitKhr,
+		},
+		{
+			name:        "opaque prefers opaque over pre-multiplied",
+			supported:   compositeAlphaOpaqueBitKhr | compositeAlphaPreMultipliedBitKhr,
+			transparent: false,
+			want:        compositeAlphaOpaqueBitKhr,
+		},
+		{
+			name:        "transparent prefers pre-multiplied over opaque",
+			supported:   compositeAlphaOpaqueBitKhr | compositeAlphaPreMultipliedBitKhr | compositeAlphaPostMultipliedBitKhr | compositeAlphaInheritBitKhr,
+			transparent: true,
+			want:        compositeAlphaPreMultipliedBitKhr,
+		},
+		{
+			name:        "transparent falls back to post-multiplied when pre-multiplied unsupported",
+			supported:   compositeAlphaOpaqueBitKhr | compositeAlphaPostMultipliedBitKhr | compositeAlphaInheritBitKhr,
+			transparent: true,
+			want:        compositeAlphaPostMultipliedBitKhr,
+		},
+		{
+			name:        "transparent falls back to inherit when pre/post unsupported",
+			supported:   compositeAlphaOpaqueBitKhr | compositeAlphaInheritBitKhr,
+			transparent: true,
+			want:        compositeAlphaInheritBitKhr,
+		},
+		{
+			name:        "transparent falls back to opaque when only opaque supported",
+			supported:   compositeAlphaOpaqueBitKhr,
+			transparent: true,
+			want:        compositeAlphaOpaqueBitKhr,
+		},
 	}
-	if got := pickCompositeAlpha(compositeAlphaOpaqueBitKhr | compositeAlphaPreMultipliedBitKhr); got != compositeAlphaOpaqueBitKhr {
-		t.Fatalf("got %d, want opaque (%d)", got, compositeAlphaOpaqueBitKhr)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pickCompositeAlpha(tc.supported, tc.transparent); got != tc.want {
+				t.Fatalf("pickCompositeAlpha(%#x, %v) = %#x, want %#x", tc.supported, tc.transparent, got, tc.want)
+			}
+		})
 	}
 }
 

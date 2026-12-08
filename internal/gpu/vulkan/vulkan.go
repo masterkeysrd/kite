@@ -56,10 +56,11 @@ type Driver struct {
 	buffer   *allocation
 	capacity int
 
-	target     *offscreen
-	swapchain  *swapchain
-	surface    Surface
-	extensions []string
+	target         *offscreen
+	swapchain      *swapchain
+	surface        Surface
+	swapchainDirty bool
+	extensions     []string
 
 	scratchA     *effectTarget
 	scratchB     *effectTarget
@@ -209,6 +210,40 @@ func validationRequested() bool {
 // validationEnvVar enables the Khronos validation layer when set to any non-empty value.
 const validationEnvVar = "KITE_VULKAN_VALIDATION"
 
+// SetTransparent toggles whether the surface swapchain should request a
+// non-opaque composite alpha mode (e.g. PRE_MULTIPLIED for compositor blur).
+// When changed, the swapchain is rebuilt on the next Resize or Render.
+func (d *Driver) SetTransparent(transparent bool) {
+	if d == nil || d.closed || d.surface.Handle == 0 {
+		return
+	}
+	if d.surface.Transparent == transparent {
+		return
+	}
+	d.surface.Transparent = transparent
+	if d.swapchain != nil {
+		d.swapchainDirty = true
+	}
+}
+
+// SupportsTransparent reports whether the Vulkan surface advertises a
+// non-opaque composite alpha mode (PRE_MULTIPLIED, POST_MULTIPLIED, or
+// INHERIT) capable of compositing transparent clear colors over an OS backdrop.
+func (d *Driver) SupportsTransparent() bool {
+	if d == nil || d.closed || d.surface.Handle == 0 {
+		return false
+	}
+	if d.swapchain != nil && d.surface.Transparent && !d.swapchainDirty {
+		return d.swapchain.compositeAlpha != compositeAlphaOpaqueBitKhr
+	}
+	caps, err := surfaceCapabilities(d.api, d.device, d.surface.Handle)
+	if err != nil {
+		return false
+	}
+	const nonOpaque = compositeAlphaPreMultipliedBitKhr | compositeAlphaPostMultipliedBitKhr | compositeAlphaInheritBitKhr
+	return caps.SupportedCompositeAlpha&nonOpaque != 0
+}
+
 // Resize updates the render target. For a surface it recreates the swapchain when the extent
 // changes; offscreen it rebuilds the colour image, pass and framebuffer.
 func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
@@ -223,7 +258,7 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		return err
 	}
 	if d.surface.Handle != 0 {
-		if d.swapchain != nil && d.width == widthPx && d.height == heightPx {
+		if d.swapchain != nil && !d.swapchainDirty && d.width == widthPx && d.height == heightPx {
 			return nil
 		}
 		if d.onResize != nil {
@@ -232,6 +267,7 @@ func (d *Driver) Resize(widthPx, heightPx int, scaleFactor float32) error {
 		if err := d.createSwapchain(uint32(widthPx), uint32(heightPx)); err != nil {
 			return err
 		}
+		d.swapchainDirty = false
 		if d.width != widthPx || d.height != heightPx {
 			d.destroyEffectTargets()
 		}
@@ -334,6 +370,12 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 	if d.surface.Handle != 0 {
 		if d.swapchain == nil {
 			return errNoSwapchain
+		}
+		if d.swapchainDirty {
+			if err := d.rebuildSwapchain(); err != nil {
+				return err
+			}
+			d.swapchainDirty = false
 		}
 		state, err := d.swapchain.acquire(d.api, d.device)
 		if err != nil {

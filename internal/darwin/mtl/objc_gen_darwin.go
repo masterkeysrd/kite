@@ -39,6 +39,7 @@ var (
 	selGetBytesBytesPerRowFromRegionMipmapLevel                      = objc.RegisterName("getBytes:bytesPerRow:fromRegion:mipmapLevel:")
 	selHasUnifiedMemory                                              = objc.RegisterName("hasUnifiedMemory")
 	selHeight                                                        = objc.RegisterName("height")
+	selIsOpaque                                                      = objc.RegisterName("isOpaque")
 	selLayer                                                         = objc.RegisterName("layer")
 	selNew                                                           = objc.RegisterName("new")
 	selNewBufferWithLengthOptions                                    = objc.RegisterName("newBufferWithLength:options:")
@@ -61,6 +62,7 @@ var (
 	selSetColorspace                                                 = objc.RegisterName("setColorspace:")
 	selSetContentsGravity                                            = objc.RegisterName("setContentsGravity:")
 	selSetContentsScale                                              = objc.RegisterName("setContentsScale:")
+	selSetCornerCurve                                                = objc.RegisterName("setCornerCurve:")
 	selSetCornerRadius                                               = objc.RegisterName("setCornerRadius:")
 	selSetDestinationAlphaBlendFactor                                = objc.RegisterName("setDestinationAlphaBlendFactor:")
 	selSetDestinationRGBBlendFactor                                  = objc.RegisterName("setDestinationRGBBlendFactor:")
@@ -76,6 +78,7 @@ var (
 	selSetMagFilter                                                  = objc.RegisterName("setMagFilter:")
 	selSetMasksToBounds                                              = objc.RegisterName("setMasksToBounds:")
 	selSetMinFilter                                                  = objc.RegisterName("setMinFilter:")
+	selSetOpaque                                                     = objc.RegisterName("setOpaque:")
 	selSetPixelFormat                                                = objc.RegisterName("setPixelFormat:")
 	selSetPresentsWithTransaction                                    = objc.RegisterName("setPresentsWithTransaction:")
 	selSetRenderPipelineState                                        = objc.RegisterName("setRenderPipelineState:")
@@ -491,6 +494,14 @@ func (l Layer) SetCornerRadius(radius float64) {
 
 func (l Layer) SetMasksToBounds(enabled bool) {
 	foundation.Send1(l.id, selSetMasksToBounds, foundation.BoolArg(enabled))
+}
+
+func (l Layer) SetOpaque(opaque bool) {
+	foundation.Send1(l.id, selSetOpaque, foundation.BoolArg(opaque))
+}
+
+func (l Layer) IsOpaque() bool {
+	return foundation.SendBool(l.id, selIsOpaque)
 }
 
 func (l Layer) NextDrawable() Drawable {

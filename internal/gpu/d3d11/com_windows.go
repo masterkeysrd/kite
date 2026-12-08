@@ -19,6 +19,9 @@ var (
 
 	modD3DCompiler = windows.NewLazySystemDLL("d3dcompiler_47.dll")
 	procD3DCompile = modD3DCompiler.NewProc("D3DCompile")
+
+	modDComp              = windows.NewLazySystemDLL("dcomp.dll")
+	procDCompCreateDevice = modDComp.NewProc("DCompositionCreateDevice")
 )
 
 const (
@@ -48,7 +51,8 @@ const (
 	dxgiSwapEffectFlipSequential = 3
 	dxgiSwapEffectFlipDiscard    = 4
 
-	dxgiAlphaModeIgnore = 3
+	dxgiAlphaModePremultiplied = 1
+	dxgiAlphaModeIgnore        = 3
 
 	dxgiMWANoAltEnter = 1 << 1
 
@@ -293,6 +297,64 @@ func (f *idxgiFactory2) createSwapChainForHwnd(dev *id3d11Device, hwnd uintptr, 
 		return nil, hr
 	}
 	return sc, hr
+}
+
+func (f *idxgiFactory2) createSwapChainForComposition(dev *id3d11Device, desc *dxgiSwapChainDesc1) (*idxgiSwapChain1, hresult) {
+	var sc *idxgiSwapChain1
+	r1, _, _ := syscall.SyscallN(f.vtbl.CreateSwapChainForComposition,
+		uintptr(unsafe.Pointer(f)),
+		uintptr(unsafe.Pointer(dev)),
+		uintptr(unsafe.Pointer(desc)),
+		0,
+		uintptr(unsafe.Pointer(&sc)))
+	hr := hresult(uint32(r1))
+	if hr.failed() {
+		return nil, hr
+	}
+	return sc, hr
+}
+
+func dcompCreateDevice(dxgiDev *idxgiDevice) (*idCompositionDevice, error) {
+	if err := procDCompCreateDevice.Find(); err != nil {
+		return nil, fmt.Errorf("d3d11: load DCompositionCreateDevice: %w", err)
+	}
+	var dev *idCompositionDevice
+	r1, _, _ := syscall.SyscallN(procDCompCreateDevice.Addr(),
+		uintptr(unsafe.Pointer(dxgiDev)),
+		uintptr(unsafe.Pointer(&iidIDCompositionDevice)),
+		uintptr(unsafe.Pointer(&dev)))
+	if err := hrError("DCompositionCreateDevice", hresult(uint32(r1))); err != nil {
+		return nil, err
+	}
+	return dev, nil
+}
+
+func (d *idCompositionDevice) createTargetForHwnd(hwnd uintptr, topmost bool) (*idCompositionTarget, error) {
+	var target *idCompositionTarget
+	var top uintptr
+	if topmost {
+		top = 1
+	}
+	r1, _, _ := syscall.SyscallN(d.vtbl.CreateTargetForHwnd,
+		uintptr(unsafe.Pointer(d)),
+		hwnd,
+		top,
+		uintptr(unsafe.Pointer(&target)))
+	if err := hrError("IDCompositionDevice::CreateTargetForHwnd", hresult(uint32(r1))); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+func (d *idCompositionDevice) createVisual() (*idCompositionVisual, error) {
+	var visual *idCompositionVisual
+	r1, _, _ := syscall.SyscallN(d.vtbl.CreateVisual,
+		uintptr(unsafe.Pointer(d)),
+		uintptr(unsafe.Pointer(&visual)))
+	if err := hrError("IDCompositionDevice::CreateVisual", hresult(uint32(r1))); err != nil {
+		return nil, err
+	}
+	return visual, nil
 }
 
 func (sc *idxgiSwapChain1) present(syncInterval, flags uint32) hresult {

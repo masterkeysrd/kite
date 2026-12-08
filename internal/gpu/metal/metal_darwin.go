@@ -52,17 +52,21 @@ type Driver struct {
 }
 
 func NewLayerDriver(metalLayer uintptr) (*Driver, error) {
+	return NewLayerDriverWithOptions(metalLayer, false)
+}
+
+func NewLayerDriverWithOptions(metalLayer uintptr, transparent bool) (*Driver, error) {
 	if metalLayer == 0 {
 		return nil, errors.New("metal: nil CAMetalLayer")
 	}
-	return newDriver(mtl.LayerFromPtr(metalLayer), 0, 0, 1)
+	return newDriver(mtl.LayerFromPtr(metalLayer), 0, 0, 1, transparent)
 }
 
 func NewOffscreenDriver(widthPx, heightPx int, scaleFactor float32) (*Driver, error) {
-	return newDriver(mtl.Layer{}, widthPx, heightPx, scaleFactor)
+	return newDriver(mtl.Layer{}, widthPx, heightPx, scaleFactor, false)
 }
 
-func newDriver(layer mtl.Layer, width, height int, scale float32) (*Driver, error) {
+func newDriver(layer mtl.Layer, width, height int, scale float32, transparent bool) (*Driver, error) {
 	defer foundation.LockThreadWithPool()()
 	device, err := mtl.CreateSystemDefaultDevice()
 	if err != nil {
@@ -109,6 +113,9 @@ func newDriver(layer mtl.Layer, width, height int, scale float32) (*Driver, erro
 		layer.SetSRGBColorSpace()
 		layer.SetFramebufferOnly(true)
 		layer.SetDisplaySyncEnabled(true)
+		if transparent {
+			layer.SetOpaque(false)
+		}
 	} else if err := d.Resize(width, height, scale); err != nil {
 		d.Close()
 		return nil, err

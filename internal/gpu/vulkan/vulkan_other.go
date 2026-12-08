@@ -13,12 +13,20 @@ import (
 // ErrUnsupported so callers keep a single code path.
 type Driver struct{}
 
-func NewOffscreenDriver(int, int, float32) (*Driver, error)        { return nil, ErrUnsupported }
-func NewSurfaceDriver(Surface, int, int, float32) (*Driver, error) { return nil, ErrUnsupported }
-func (*Driver) Resize(int, int, float32) error                     { return ErrUnsupported }
+func NewOffscreenDriver(int, int, float32) (*Driver, error)                  { return nil, ErrUnsupported }
+func NewSurfaceDriver(Surface, int, int, float32) (*Driver, error)           { return nil, ErrUnsupported }
+func NewMetalLayerDriver(uintptr) (*Driver, error)                           { return nil, ErrUnsupported }
+func NewMetalLayerDriverWithOptions(uintptr, bool) (*Driver, error)          { return nil, ErrUnsupported }
+func NewWaylandDriver(uintptr, uintptr) (*Driver, error)                     { return nil, ErrUnsupported }
+func NewWaylandDriverWithOptions(uintptr, uintptr, bool) (*Driver, error)    { return nil, ErrUnsupported }
+func NewXlibDriver(uintptr, uintptr) (*Driver, error)                        { return nil, ErrUnsupported }
+func NewXlibDriverWithOptions(uintptr, uintptr, bool) (*Driver, error)       { return nil, ErrUnsupported }
+func (*Driver) Resize(int, int, float32) error                               { return ErrUnsupported }
 func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                { return ErrUnsupported }
 func (*Driver) Render(*gpu.Scene) error                            { return ErrUnsupported }
 func (*Driver) ReadRGBA([]byte) error                              { return ErrUnsupported }
+func (*Driver) SetTransparent(bool)                                {}
+func (*Driver) SupportsTransparent() bool                          { return false }
 func (*Driver) Close() error                                       { return nil }
 
 // IsUnavailable reports whether an error from this package means the machine simply cannot
@@ -33,6 +41,7 @@ type Surface struct {
 	Handle            uintptr
 	InstanceExtension string
 	Create            func(instance uintptr, resolve func(name string) uintptr) (uintptr, error)
+	Transparent       bool
 }
 
 // Extensions returns the instance extensions a surface needs.

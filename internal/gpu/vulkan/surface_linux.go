@@ -36,6 +36,12 @@ type xlibSurfaceCreateInfoKHR struct {
 // NewWaylandDriver creates a Vulkan driver presenting onto a Wayland wl_surface via
 // VK_KHR_wayland_surface. Swapchain creation is deferred until the first non-zero Resize call.
 func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
+	return NewWaylandDriverWithOptions(display, surface, false)
+}
+
+// NewWaylandDriverWithOptions creates a Vulkan driver presenting onto a Wayland wl_surface via
+// VK_KHR_wayland_surface. When transparent is true, swapchains prefer premultiplied composite alpha.
+func NewWaylandDriverWithOptions(display, surface uintptr, transparent bool) (*Driver, error) {
 	if display == 0 {
 		return nil, errors.New("vulkan: nil Wayland wl_display")
 	}
@@ -45,6 +51,7 @@ func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
 
 	s := Surface{
 		InstanceExtension: waylandSurfaceExtensionName,
+		Transparent:       transparent,
 		Create: func(instance uintptr, resolve func(name string) uintptr) (uintptr, error) {
 			proc := resolve("vkCreateWaylandSurfaceKHR")
 			if proc == 0 {
@@ -77,6 +84,12 @@ func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
 // NewXlibDriver creates a Vulkan driver presenting onto an Xlib Window via
 // VK_KHR_xlib_surface. Swapchain creation is deferred until the first non-zero Resize call.
 func NewXlibDriver(display, window uintptr) (*Driver, error) {
+	return NewXlibDriverWithOptions(display, window, false)
+}
+
+// NewXlibDriverWithOptions creates a Vulkan driver presenting onto an Xlib Window via
+// VK_KHR_xlib_surface. When transparent is true, swapchains prefer premultiplied composite alpha.
+func NewXlibDriverWithOptions(display, window uintptr, transparent bool) (*Driver, error) {
 	if display == 0 {
 		return nil, errors.New("vulkan: nil X11 Display")
 	}
@@ -86,6 +99,7 @@ func NewXlibDriver(display, window uintptr) (*Driver, error) {
 
 	s := Surface{
 		InstanceExtension: xlibSurfaceExtensionName,
+		Transparent:       transparent,
 		Create: func(instance uintptr, resolve func(name string) uintptr) (uintptr, error) {
 			proc := resolve("vkCreateXlibSurfaceKHR")
 			if proc == 0 {
