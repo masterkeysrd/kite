@@ -248,6 +248,7 @@ type Style struct {
 	BorderWidth                          Edges
 	ReserveScrollbarX, ReserveScrollbarY bool
 	AutoScrollbarX, AutoScrollbarY       bool
+	ScrollbarWidth, ScrollbarHeight      Unit
 }
 
 // DefaultStyle returns the layout defaults, including stretch alignment and a

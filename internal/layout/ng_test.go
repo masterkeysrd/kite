@@ -120,6 +120,45 @@ func TestResolveDecorations(t *testing.T) {
 	if vp.Width != 15 || vp.Height != 5 {
 		t.Errorf("expected viewport 15x5, got %dx%d", vp.Width, vp.Height)
 	}
+
+	// 5. Custom per-element scrollbar width/height overrides metrics.
+	customNode := &mockNode{
+		style: &layout.Style{
+			BorderWidth:     uniformEdges(1),
+			Padding:         uniformEdges(1),
+			ScrollbarWidth:  3,
+			ScrollbarHeight: 2,
+		},
+	}
+	customDecor := testCellMetrics().ResolveDecorations(customNode, true, true)
+	if customDecor.Insets.Right != 5 || customDecor.Insets.Bottom != 4 {
+		t.Errorf("expected custom insets {R:5, B:4}, got %+v", customDecor.Insets)
+	}
+	frag := &layout.Fragment{
+		Metrics:       testCellMetrics(),
+		Node:          customNode,
+		HasScrollbarX: true,
+		HasScrollbarY: true,
+	}
+	if sbSize := frag.ScrollbarSize(); sbSize.Width != 3 || sbSize.Height != 2 {
+		t.Errorf("ScrollbarSize() = %+v, want {3, 2}", sbSize)
+	}
+}
+
+func BenchmarkResolveDecorations(b *testing.B) {
+	node := &mockNode{
+		style: &layout.Style{
+			BorderWidth:     uniformEdges(1),
+			Padding:         uniformEdges(2),
+			ScrollbarWidth:  10,
+			ScrollbarHeight: 10,
+		},
+	}
+	m := testCellMetrics()
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = m.ResolveDecorations(node, true, true)
+	}
 }
 
 func BenchmarkChildViewport(b *testing.B) {

@@ -139,10 +139,18 @@ func (m LayoutMetrics) ResolveDecorations(node Node, scrollX, scrollY bool) Reso
 	}
 
 	if scrollX {
-		res.Insets.Bottom += m.ScrollbarHeight
+		h := m.ScrollbarHeight
+		if s.ScrollbarHeight > 0 {
+			h = s.ScrollbarHeight
+		}
+		res.Insets.Bottom += h
 	}
 	if scrollY {
-		res.Insets.Right += m.ScrollbarWidth
+		w := m.ScrollbarWidth
+		if s.ScrollbarWidth > 0 {
+			w = s.ScrollbarWidth
+		}
+		res.Insets.Right += w
 	}
 
 	return res
@@ -539,12 +547,24 @@ func (c *Context) storeLayout(node Node, space ConstraintSpace, frag *Fragment) 
 
 func (f *Fragment) ScrollbarSize() Size {
 	metrics := f.layoutMetrics()
+	var s *Style
+	if f.Node != nil {
+		s = f.Node.LayoutStyle()
+	}
 	var size Size
 	if f.HasScrollbarY {
-		size.Width = metrics.ScrollbarWidth
+		w := metrics.ScrollbarWidth
+		if s != nil && s.ScrollbarWidth > 0 {
+			w = s.ScrollbarWidth
+		}
+		size.Width = w
 	}
 	if f.HasScrollbarX {
-		size.Height = metrics.ScrollbarHeight
+		h := metrics.ScrollbarHeight
+		if s != nil && s.ScrollbarHeight > 0 {
+			h = s.ScrollbarHeight
+		}
+		size.Height = h
 	}
 	return size
 }
