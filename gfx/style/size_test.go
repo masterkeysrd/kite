@@ -13,6 +13,7 @@ func TestHotStructSizeBudgets(t *testing.T) {
 		got  uintptr
 		max  uintptr
 	}{
+		{"Style", unsafe.Sizeof(Style{}), 280},
 		{"Computed", unsafe.Sizeof(Computed{}), 384},
 		{"ScrollbarStyle", unsafe.Sizeof(ScrollbarStyle{}), 40},
 	}

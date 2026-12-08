@@ -55,51 +55,51 @@ type Options struct {
 }
 
 type Engine struct {
-	doc                             *internaldom.Document
-	view                            *view
-	tree                            *render.RenderView
-	pipeline                        *shared.LayoutPipeline[style.Style, style.Computed]
-	loop                            frameloop.FrameLoop
-	sched                           *shared.Scheduler
-	focus                           *focus.Manager
-	dispatch                        *event.Dispatcher
-	synth                           *input.Synthesizer
-	painter                         *paint.Painter
-	driver                          gpu.Driver
-	options                         Options
-	tracer                          *trace.Tracer
-	version                         uint64
+	doc                              *internaldom.Document
+	view                             *view
+	tree                             *render.RenderView
+	pipeline                         *shared.LayoutPipeline[style.Style, style.Computed]
+	loop                             frameloop.FrameLoop
+	sched                            *shared.Scheduler
+	focus                            *focus.Manager
+	dispatch                         *event.Dispatcher
+	synth                            *input.Synthesizer
+	painter                          *paint.Painter
+	driver                           gpu.Driver
+	options                          Options
+	tracer                           *trace.Tracer
+	version                          uint64
 	requested, closed, xray          atomic.Bool
 	visible, autoHeight, nativeMenus atomic.Bool
-	mu                              sync.Mutex
-	waker                           func()
-	stop, frames, beforePresent     []func()
-	done                            chan struct{}
-	stopReq                         chan struct{}
-	stopOnce, driverOnce            sync.Once
-	running                         atomic.Bool
-	presentCount                    atomic.Uint64
-	hover, active                   dom.Node
-	scrollbars                      shared.ScrollbarController
-	err                             error
-	clock                           shared.Clock
-	blink                           caretBlink
-	animCancel                      func()
-	menuMu                          sync.RWMutex
-	menuBar                         menu.Menu
-	menuShortcuts                   []menuShortcutBinding
-	menuHost                        MenuHost
-	ctxMenu                         menu.Menu
-	ctxMenuPos                      geom.Point
-	ctxMenuOpen                     bool
-	tray                            tray.Tray
-	debugMu                         sync.RWMutex
-	debugGrid                       float32
-	highlightedNode                 dom.Node
-	nodeKeys                        map[dom.Node]string
-	nodesByKey                      map[string]dom.Node
-	nextNodeKey                     uint64
-	forcedPseudo                    map[dom.Node]style.PseudoState
+	mu                               sync.Mutex
+	waker                            func()
+	stop, frames, beforePresent      []func()
+	done                             chan struct{}
+	stopReq                          chan struct{}
+	stopOnce, driverOnce             sync.Once
+	running                          atomic.Bool
+	presentCount                     atomic.Uint64
+	hover, active                    dom.Node
+	scrollbars                       shared.ScrollbarController
+	err                              error
+	clock                            shared.Clock
+	blink                            caretBlink
+	animCancel                       func()
+	menuMu                           sync.RWMutex
+	menuBar                          menu.Menu
+	menuShortcuts                    []menuShortcutBinding
+	menuHost                         MenuHost
+	ctxMenu                          menu.Menu
+	ctxMenuPos                       geom.Point
+	ctxMenuOpen                      bool
+	tray                             tray.Tray
+	debugMu                          sync.RWMutex
+	debugGrid                        float32
+	highlightedNode                  dom.Node
+	nodeKeys                         map[dom.Node]string
+	nodesByKey                       map[string]dom.Node
+	nextNodeKey                      uint64
+	forcedPseudo                     map[dom.Node]style.PseudoState
 }
 
 type fontFrameRunner struct {
@@ -119,7 +119,14 @@ func (r *fontFrameRunner) RunFrame(t *trace.Tracer) {
 	r.LayoutPipeline.RunFrame(t)
 }
 
-type view struct{ *shared.RenderView }
+type view struct {
+	*shared.RenderView
+	e *Engine
+}
+
+func (v *view) ColorScheme() style.ColorScheme {
+	return v.e.ColorScheme()
+}
 
 func (v *view) GetComputedStyle(n dom.Node) *style.Computed {
 	v.EnsureFreshLayout()
@@ -136,6 +143,7 @@ var _ dom.View = (*view)(nil)
 var _ shared.Presenter = (*Engine)(nil)
 var _ port.InteractionState = (*Engine)(nil)
 var _ port.ForcedPseudoProvider = (*Engine)(nil)
+var _ port.MediaContextProvider = (*Engine)(nil)
 var _ input.FocusReader = (*Engine)(nil)
 
 // New returns an engine presenting through driver. A nil driver is allowed
@@ -153,8 +161,8 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		options:  opts,
 		done:     make(chan struct{}),
 		stopReq:  make(chan struct{}),
-		menuBar:       opts.MenuBar.Clone(),
-		tray:          opts.Tray,
+		menuBar:  opts.MenuBar.Clone(),
+		tray:     opts.Tray,
 	}
 	e.menuShortcuts = compileMenuShortcuts(e.menuBar)
 	e.visible.Store(!opts.Hidden)
@@ -179,6 +187,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		Presenter: e,
 	}
 	e.tree.SetLogicalNode(e.doc)
+	e.tree.MediaDependent = port.HasMediaRules
 	e.pipeline.SetRenderObject(e.doc, e.tree)
 	renderView := &shared.RenderView{
 		QuantumScale: port.QuantumPerPixel,
@@ -208,7 +217,7 @@ func New(driver gpu.Driver, opts Options) *Engine {
 		ScrollOffset:     gfxScrollOffset,
 		ScrollbarHitTest: gfxScrollbarHitTest,
 	}
-	e.view = &view{RenderView: renderView}
+	e.view = &view{RenderView: renderView, e: e}
 	e.doc.SetDefaultView(e.view)
 	e.pipeline.Bounds = e.view.LayoutBounds
 	e.loop = frameloop.FrameLoop{
@@ -245,9 +254,17 @@ func (e *Engine) Mount(el dom.Element) {
 }
 
 func (e *Engine) Resize(w, h, s float32) {
+	if e.resize(w, h, s) {
+		e.deliver(e.doc, event.NewResizeEvent(w, h))
+	}
+	e.RequestFrame()
+}
+
+func (e *Engine) resize(w, h, s float32) bool {
 	if s <= 0 {
 		s = 1
 	}
+	prevW, prevH := e.options.Width, e.options.Height
 	e.options.ScaleFactor = s
 	e.options.Width, e.options.Height = w, h
 	e.tree.SetViewportSize(geom.Size{
@@ -260,7 +277,7 @@ func (e *Engine) Resize(w, h, s float32) {
 		pixelHeight := int(math.Round(float64(h * s)))
 		e.err = e.driver.Resize(pixelWidth, pixelHeight, s)
 	}
-	e.RequestFrame()
+	return w != prevW || h != prevH
 }
 
 // Bind attaches driver to an engine created without one and sizes it to the
@@ -315,6 +332,13 @@ func (e *Engine) Clipboard() clipboard.Clipboard {
 
 func (e *Engine) ColorScheme() event.ColorScheme {
 	return e.options.ColorScheme
+}
+
+func (e *Engine) MediaContext() style.MediaContext {
+	return style.MediaContext{
+		Viewport:    geom.Size{Width: e.options.Width, Height: e.options.Height},
+		ColorScheme: e.options.ColorScheme,
+	}
 }
 
 func (e *Engine) IsClosed() bool {

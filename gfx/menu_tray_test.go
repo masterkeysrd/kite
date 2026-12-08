@@ -418,30 +418,30 @@ func hasElementTag(root dom.Node, tag string) bool {
 // --- Mock platform.App for App & TrayPanel Integration Tests ------------------
 
 type mockPlatformWindow struct {
-	mu           sync.Mutex
-	opts         platform.WindowOptions
-	handler      platform.Handler
-	width        float32
-	height       float32
-	scale        float32
-	visible      bool
-	pinned       bool
-	title        string
+	mu            sync.Mutex
+	opts          platform.WindowOptions
+	handler       platform.Handler
+	width         float32
+	height        float32
+	scale         float32
+	visible       bool
+	pinned        bool
+	title         string
 	menuBar       menu.Menu
 	nativeCtxMenu bool
 	ctxMenuCalls  atomic.Int32
 	setSizeCalls  []geom.Size
-	anchors      []geom.Rect
-	closed       atomic.Bool
-	wakeCh       chan struct{}
+	anchors       []geom.Rect
+	closed        atomic.Bool
+	wakeCh        chan struct{}
 }
 
 var (
-	_ platform.Window           = (*mockPlatformWindow)(nil)
-	_ contract.MenuBarTarget    = (*mockPlatformWindow)(nil)
+	_ platform.Window            = (*mockPlatformWindow)(nil)
+	_ contract.MenuBarTarget     = (*mockPlatformWindow)(nil)
 	_ contract.ContextMenuTarget = (*mockPlatformWindow)(nil)
-	_ contract.WindowMenuTarget = (*mockPlatformWindow)(nil)
-	_ contract.PanelTarget      = (*mockPlatformWindow)(nil)
+	_ contract.WindowMenuTarget  = (*mockPlatformWindow)(nil)
+	_ contract.PanelTarget       = (*mockPlatformWindow)(nil)
 )
 
 func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
@@ -1166,19 +1166,21 @@ var (
 	_ contract.ChildPopupTarget = (*mockWaylandWindow)(nil)
 )
 
-func (w *mockWaylandWindow) SurfaceHandle() uintptr                     { return w.base.SurfaceHandle() }
-func (w *mockWaylandWindow) Size() (float32, float32, float32)          { return w.base.Size() }
-func (w *mockWaylandWindow) SetTitle(t string)                          { w.base.SetTitle(t) }
-func (w *mockWaylandWindow) SetCursor(c style.CursorShape)              { w.base.SetCursor(c) }
-func (w *mockWaylandWindow) ColorScheme() event.ColorScheme             { return w.base.ColorScheme() }
-func (w *mockWaylandWindow) Wake()                                      { w.base.Wake() }
-func (w *mockWaylandWindow) Run(h platform.Handler) error               { return w.base.Run(h) }
-func (w *mockWaylandWindow) Show()                                      { w.base.Show() }
-func (w *mockWaylandWindow) Hide()                                      { w.base.Hide() }
-func (w *mockWaylandWindow) Visible() bool                              { return w.base.Visible() }
-func (w *mockWaylandWindow) SetSize(width, height float32)              { w.base.SetSize(width, height) }
-func (w *mockWaylandWindow) ShowAnchored(anchor geom.Rect, has bool)    { w.base.ShowAnchored(anchor, has) }
-func (w *mockWaylandWindow) SetPinned(p bool)                           { w.base.SetPinned(p) }
+func (w *mockWaylandWindow) SurfaceHandle() uintptr            { return w.base.SurfaceHandle() }
+func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
+func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
+func (w *mockWaylandWindow) SetCursor(c style.CursorShape)     { w.base.SetCursor(c) }
+func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
+func (w *mockWaylandWindow) Wake()                             { w.base.Wake() }
+func (w *mockWaylandWindow) Run(h platform.Handler) error      { return w.base.Run(h) }
+func (w *mockWaylandWindow) Show()                             { w.base.Show() }
+func (w *mockWaylandWindow) Hide()                             { w.base.Hide() }
+func (w *mockWaylandWindow) Visible() bool                     { return w.base.Visible() }
+func (w *mockWaylandWindow) SetSize(width, height float32)     { w.base.SetSize(width, height) }
+func (w *mockWaylandWindow) ShowAnchored(anchor geom.Rect, has bool) {
+	w.base.ShowAnchored(anchor, has)
+}
+func (w *mockWaylandWindow) SetPinned(p bool) { w.base.SetPinned(p) }
 
 func (w *mockWaylandWindow) Close() {
 	w.closeOrderMu.Lock()

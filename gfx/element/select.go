@@ -373,7 +373,7 @@ func optionStyle(selected bool) style.Style {
 	disabled := controlDisabled
 	s := style.S().
 		Display(style.DisplayBlock).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Flex(0, 0).
 		TextAlign(style.TextAlignLeft).
 		Padding(7, 10).

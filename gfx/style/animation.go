@@ -71,41 +71,88 @@ func (a *Animation) ApplyPaint(base Computed, t float64) Computed {
 	if a == nil {
 		return base
 	}
-	if a.From.transform.IsSet() || a.To.transform.IsSet() {
-		fromT := a.From.transform.UnwrapOr(base.Transform)
-		toT := a.To.transform.UnwrapOr(base.Transform)
-		base.Transform = transform(fromT, toT, t)
+	if a.From.effects != nil || a.To.effects != nil {
+		var fromSet, toSet uint8
+		if a.From.effects != nil {
+			fromSet = a.From.effects.set
+		}
+		if a.To.effects != nil {
+			toSet = a.To.effects.set
+		}
+		both := fromSet | toSet
+		if both&effectsTransform != 0 {
+			fromT, toT := base.Transform, base.Transform
+			if fromSet&effectsTransform != 0 {
+				fromT = a.From.effects.transform
+			}
+			if toSet&effectsTransform != 0 {
+				toT = a.To.effects.transform
+			}
+			base.Transform = transform(fromT, toT, t)
+		}
+		if both&effectsBoxShadow != 0 {
+			fromS, toS := base.BoxShadow, base.BoxShadow
+			if fromSet&effectsBoxShadow != 0 {
+				fromS = a.From.effects.boxShadow
+			}
+			if toSet&effectsBoxShadow != 0 {
+				toS = a.To.effects.boxShadow
+			}
+			base.BoxShadow = shadow(fromS, toS, t)
+		}
+		if both&effectsOutline != 0 {
+			fromO, toO := base.Outline, base.Outline
+			if fromSet&effectsOutline != 0 {
+				fromO = a.From.effects.outline
+			}
+			if toSet&effectsOutline != 0 {
+				toO = a.To.effects.outline
+			}
+			base.Outline = outline(fromO, toO, t)
+		}
 	}
-	if a.From.opacity.IsSet() || a.To.opacity.IsSet() {
-		fromO := a.From.opacity.UnwrapOr(base.Opacity)
-		toO := a.To.opacity.UnwrapOr(base.Opacity)
-		base.Opacity = scalar(fromO, toO, t)
-	}
-	if a.From.color.IsSet() || a.To.color.IsSet() {
-		fromC := a.From.color.UnwrapOr(base.Color)
-		toC := a.To.color.UnwrapOr(base.Color)
-		base.Color = tint(fromC, toC, t)
-	}
-	if a.From.background.IsSet() || a.To.background.IsSet() {
-		fromB := a.From.background.UnwrapOr(base.Background)
-		toB := a.To.background.UnwrapOr(base.Background)
-		base.Background = tint(fromB, toB, t)
-	}
-	if a.From.border.IsSet() || a.To.border.IsSet() {
-		fromB := a.From.border.UnwrapOr(base.Border)
-		toB := a.To.border.UnwrapOr(base.Border)
-		base.Border.Color = tint(fromB.Color, toB.Color, t)
-		base.Border.Radius = radii(fromB.Radius, toB.Radius, t)
-	}
-	if a.From.boxShadow.IsSet() || a.To.boxShadow.IsSet() {
-		fromS := a.From.boxShadow.UnwrapOr(base.BoxShadow)
-		toS := a.To.boxShadow.UnwrapOr(base.BoxShadow)
-		base.BoxShadow = shadow(fromS, toS, t)
-	}
-	if a.From.outline.IsSet() || a.To.outline.IsSet() {
-		fromO := a.From.outline.UnwrapOr(base.Outline)
-		toO := a.To.outline.UnwrapOr(base.Outline)
-		base.Outline = outline(fromO, toO, t)
+	if vis := a.From.visual.set | a.To.visual.set; vis != 0 {
+		if vis&visualOpacity != 0 {
+			fromO, toO := base.Opacity, base.Opacity
+			if a.From.visual.set&visualOpacity != 0 {
+				fromO = a.From.visual.opacity
+			}
+			if a.To.visual.set&visualOpacity != 0 {
+				toO = a.To.visual.opacity
+			}
+			base.Opacity = scalar(fromO, toO, t)
+		}
+		if vis&visualColor != 0 {
+			fromC, toC := base.Color, base.Color
+			if a.From.visual.set&visualColor != 0 {
+				fromC = a.From.visual.color
+			}
+			if a.To.visual.set&visualColor != 0 {
+				toC = a.To.visual.color
+			}
+			base.Color = tint(fromC, toC, t)
+		}
+		if vis&visualBackground != 0 {
+			fromB, toB := base.Background, base.Background
+			if a.From.visual.set&visualBackground != 0 {
+				fromB = a.From.visual.background
+			}
+			if a.To.visual.set&visualBackground != 0 {
+				toB = a.To.visual.background
+			}
+			base.Background = tint(fromB, toB, t)
+		}
+		if vis&visualBorder != 0 {
+			fromB, toB := base.Border, base.Border
+			if a.From.visual.set&visualBorder != 0 {
+				fromB = a.From.visual.border
+			}
+			if a.To.visual.set&visualBorder != 0 {
+				toB = a.To.visual.border
+			}
+			base.Border.Color = tint(fromB.Color, toB.Color, t)
+			base.Border.Radius = radii(fromB.Radius, toB.Radius, t)
+		}
 	}
 	return base
 }

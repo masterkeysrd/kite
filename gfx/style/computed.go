@@ -18,21 +18,21 @@ type Computed struct {
 	Scrollbar           *ScrollbarStyle // Resolved scrollbar mode and visual properties (nil means defaults).
 	BackdropFilter      *BackdropFilter // Optional backdrop filter applied behind the box (nil when unset).
 
-	Gap       Gap       // Spacing in a flex container.
-	GridGap   Gap       // Spacing between grid tracks.
-	Flex      FlexItem  // Sizing rules for this flex item.
-	Width     Dimension // Preferred box width.
-	Height    Dimension // Preferred box height.
-	MinWidth  Dimension // Lower bound on the box width.
-	MaxWidth  Dimension // Upper bound on the box width.
-	MinHeight Dimension // Lower bound on the box height.
-	MaxHeight Dimension // Upper bound on the box height.
-	Padding   Edges     // Space between the border and content.
-	Margin    Edges     // Space outside the border.
-	FontSize  float32   // Font size in pixels.
-	LineHeight float32  // Line height in pixels; a nonpositive value uses font metrics.
-	Color     Color     // Foreground text color.
-	Background Color    // Box fill color.
+	Gap        Gap       // Spacing in a flex container.
+	GridGap    Gap       // Spacing between grid tracks.
+	Flex       FlexItem  // Sizing rules for this flex item.
+	Width      Dimension // Preferred box width.
+	Height     Dimension // Preferred box height.
+	MinWidth   Dimension // Lower bound on the box width.
+	MaxWidth   Dimension // Upper bound on the box width.
+	MinHeight  Dimension // Lower bound on the box height.
+	MaxHeight  Dimension // Upper bound on the box height.
+	Padding    Edges     // Space between the border and content.
+	Margin     Edges     // Space outside the border.
+	FontSize   float32   // Font size in pixels.
+	LineHeight float32   // Line height in pixels; a nonpositive value uses font metrics.
+	Color      Color     // Foreground text color.
+	Background Color     // Box fill color.
 	// SelectionBackground fills the area under selected text. It is resolved
 	// from the element's Selection rule (or inherited from an ancestor that
 	// declared one) and defaults to DefaultSelectionBackground (ADR-036).
@@ -43,23 +43,23 @@ type Computed struct {
 	Transform           Transform // Paint-time translation; never affects layout.
 	Opacity             float32   // Opacity multiplier for the element and its descendants; 1 is opaque.
 
-	FontWeight     FontWeight    // Requested font weight.
-	Display        Display       // Layout mode of the element.
-	ListStyleType  ListStyleType // Marker for list items.
-	FlexDirection  FlexDirection // Main-axis direction of a flex container.
-	FlexWrap       FlexWrap      // Whether items can form multiple flex lines.
-	JustifyContent Justify       // Distribution of free space along the main axis.
-	AlignItems     Align         // Default cross-axis alignment of items.
-	AlignContent   Align         // Cross-axis alignment of flex lines.
-	AlignSelf      Align         // Overrides the container's AlignItems for this item.
-	TextAlign      TextAlign     // Horizontal alignment of inline content.
-	TextWrap       TextWrap      // Requested soft-wrapping mode.
-	TextOverflow   TextOverflow  // How overflowing text is marked.
-	WhiteSpace     WhiteSpace    // How whitespace and wrapping are handled.
-	WordBreak      WordBreak     // Requested rules for breaks within words.
-	OverflowWrap   OverflowWrap  // Fallback breaks for long unbreakable runs.
-	OverflowX      Overflow      // Horizontal overflow behavior.
-	OverflowY      Overflow      // Vertical overflow behavior.
+	FontWeight     FontWeight         // Requested font weight.
+	Display        Display            // Layout mode of the element.
+	ListStyleType  ListStyleType      // Marker for list items.
+	FlexDirection  FlexDirection      // Main-axis direction of a flex container.
+	FlexWrap       FlexWrap           // Whether items can form multiple flex lines.
+	JustifyContent Justify            // Distribution of free space along the main axis.
+	AlignItems     Align              // Default cross-axis alignment of items.
+	AlignContent   Align              // Cross-axis alignment of flex lines.
+	AlignSelf      Align              // Overrides the container's AlignItems for this item.
+	TextAlign      TextAlign          // Horizontal alignment of inline content.
+	TextWrap       TextWrap           // Requested soft-wrapping mode.
+	TextOverflow   TextOverflow       // How overflowing text is marked.
+	WhiteSpace     WhiteSpace         // How whitespace and wrapping are handled.
+	WordBreak      WordBreak          // Requested rules for breaks within words.
+	OverflowWrap   OverflowWrap       // Fallback breaks for long unbreakable runs.
+	OverflowX      Overflow           // Horizontal overflow behavior.
+	OverflowY      Overflow           // Vertical overflow behavior.
 	ScrollbarX     bool               // Enables a horizontal scrollbar in a scrollable overflow mode.
 	ScrollbarY     bool               // Enables a vertical scrollbar in a scrollable overflow mode.
 	FontStyle      FontStyle          // Requested upright or italic face.
@@ -138,8 +138,8 @@ func DefaultStyle() Computed {
 		AlignItems:          AlignStretch,
 		AlignContent:        AlignStretch,
 		Flex:                FlexItem{Shrink: 1},
-		MaxWidth:            Content(),
-		MaxHeight:           Content(),
+		MaxWidth:            Content,
+		MaxHeight:           Content,
 	}
 }
 

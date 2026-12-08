@@ -186,26 +186,6 @@ func defaultScrollbarStyle() ScrollbarStyle {
 	}
 }
 
-func mergeOptionalScrollbar(base, override Optional[Scrollbar]) Optional[Scrollbar] {
-	if !override.IsSet() {
-		return base
-	}
-	if !base.IsSet() {
-		return override
-	}
-	return Some(base.Value().Merge(override.Value()))
-}
-
-func equalOptionalScrollbar(a, b Optional[Scrollbar]) bool {
-	if a.set != b.set {
-		return false
-	}
-	if !a.set {
-		return true
-	}
-	return a.value.Equal(b.value)
-}
-
 func deriveThumbHover(c Color) Color {
 	return deriveThumbTint(c, 0.18, 35)
 }

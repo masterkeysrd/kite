@@ -10,18 +10,18 @@ import (
 
 func TestStyleAndComputedMarshalJSON(t *testing.T) {
 	anim := &Animation{
-		From:     S().Transform(TranslateX(Percent(0))),
-		To:       S().Transform(TranslateX(Percent(100))),
+		From:     S().TranslateX(Pct(0)),
+		To:       S().TranslateX(Pct(100)),
 		Duration: 500 * time.Millisecond,
 		Ease:     animation.EaseInOutCubic,
 		Infinite: true,
 	}
 	s := S().
 		Width(Px(160)).
-		Height(Percent(50)).
+		Height(Pct(50)).
 		Background(Hex("#116f73")).
 		Color(RGBA(10, 20, 30, 128)).
-		Transform(TranslateX(Px(12))).
+		TranslateX(Px(12)).
 		Animation(anim)
 
 	raw, err := json.Marshal(s)

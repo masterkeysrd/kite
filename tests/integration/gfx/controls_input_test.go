@@ -212,7 +212,7 @@ func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 		Width(style.Px(40)).
 		Height(style.Px(20)).
 		Background(style.Hex("#116f73")).
-		Transform(style.Translate(style.Px(10), style.Percent(50))))
+		Transform(style.Translate(style.Px(10), style.Pct(50))))
 	env.Mount(element.View(box))
 	env.Flush()
 
@@ -360,7 +360,7 @@ func TestDialogCancelAndFocusRestore(t *testing.T) {
 func TestDialogKeepsWheelInput(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 	page := element.View(element.View().Style(style.S().Height(style.Px(900)))).Style(style.S().
-		Width(style.Percent(100)).Height(style.Percent(100)).
+		Width(style.Pct(100)).Height(style.Pct(100)).
 		OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden))
 	env.Mount(page)
 	env.Flush()

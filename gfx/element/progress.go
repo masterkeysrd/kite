@@ -42,8 +42,8 @@ var (
 			Border(style.BorderRounded(0, style.Transparent, 4))
 	// 40% fill translated by 150% of its own width travels from 0% to 60% of the track.
 	progressSweep = &style.Animation{
-		From:      style.S().Transform(style.TranslateX(style.Percent(0))),
-		To:        style.S().Transform(style.TranslateX(style.Percent(150))),
+		From:      style.S().Transform(style.TranslateX(style.Pct(0))),
+		To:        style.S().Transform(style.TranslateX(style.Pct(150))),
 		Duration:  900 * time.Millisecond,
 		Ease:      animation.EaseInOutCubic,
 		Direction: style.AnimationAlternate,
@@ -126,11 +126,11 @@ func (p *ProgressElement) FillStyle(s style.Style) *ProgressElement {
 func (p *ProgressElement) sync() {
 	fill := style.S()
 	if p.indeterminate {
-		fill = fill.Width(style.Percent(indeterminateSpan)).Animation(progressSweep)
+		fill = fill.Width(style.Pct(indeterminateSpan)).Animation(progressSweep)
 		p.RemoveAttribute("aria-valuenow")
 		p.RemoveAttribute("aria-valuemax")
 	} else {
-		fill = fill.Width(style.Percent(p.Fraction() * 100)).Animation(nil)
+		fill = fill.Width(style.Pct(p.Fraction() * 100)).Animation(nil)
 		p.SetAttribute("aria-valuenow", fmt.Sprint(p.value))
 		p.SetAttribute("aria-valuemax", fmt.Sprint(p.max))
 	}

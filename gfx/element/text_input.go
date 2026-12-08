@@ -72,7 +72,7 @@ var textInputStyles = struct {
 		OverflowY(style.OverflowClip).
 		WhiteSpace(style.WhiteSpacePre),
 	content: style.S().
-		Width(style.MaxContent()).
+		Width(style.MaxContent).
 		Flex(0, 0).
 		LineHeight(20).
 		MinHeight(style.Px(20)),

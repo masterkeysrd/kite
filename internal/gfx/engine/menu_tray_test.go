@@ -26,10 +26,10 @@ type recordingDriver struct {
 
 var _ gpu.Driver = (*recordingDriver)(nil)
 
-func (d *recordingDriver) Resize(int, int, float32) error  { d.resizes.Add(1); return nil }
+func (d *recordingDriver) Resize(int, int, float32) error      { d.resizes.Add(1); return nil }
 func (d *recordingDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
-func (d *recordingDriver) Render(*gpu.Scene) error           { d.renders.Add(1); return nil }
-func (d *recordingDriver) Close() error                      { d.closes.Add(1); return nil }
+func (d *recordingDriver) Render(*gpu.Scene) error             { d.renders.Add(1); return nil }
+func (d *recordingDriver) Close() error                        { d.closes.Add(1); return nil }
 
 func TestOptionsDefaultsAndHidden(t *testing.T) {
 	m := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
@@ -352,7 +352,7 @@ func TestMeasureContentSize(t *testing.T) {
 	doc := eng.Document()
 	// Mimics CreateRoot's Width(100%) wrapper around a MinWidth(220) FlexColumn menu.
 	wrapper := element.NewView(doc)
-	wrapper.SetStyle(style.S().Width(style.Percent(100)))
+	wrapper.SetStyle(style.S().Width(style.Pct(100)))
 
 	panel := element.NewView(doc)
 	panel.SetStyle(style.S().
@@ -361,7 +361,7 @@ func TestMeasureContentSize(t *testing.T) {
 		MinWidth(style.Px(220)).
 		Padding(4))
 	row := element.NewView(doc)
-	row.SetStyle(style.S().Width(style.Percent(100)).Height(style.Px(30)))
+	row.SetStyle(style.S().Width(style.Pct(100)).Height(style.Px(30)))
 	panel.AppendChild(row)
 	wrapper.AppendChild(panel)
 	eng.Mount(wrapper)

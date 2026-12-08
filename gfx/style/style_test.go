@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 	"unsafe"
 )
 
@@ -46,7 +47,7 @@ func TestHex(t *testing.T) {
 func TestInterpolate(t *testing.T) {
 	from := S().
 		Width(Px(10)).
-		Height(Percent(20)).
+		Height(Pct(20)).
 		Border(BorderRounded(1, Black, 2)).
 		Padding(2).
 		FontSize(12).
@@ -54,7 +55,7 @@ func TestInterpolate(t *testing.T) {
 		BoxShadow(BoxShadow{})
 	to := S().
 		Width(Px(15)).
-		Height(Percent(80)).
+		Height(Pct(80)).
 		Border(BorderRounded(3, White, 6)).
 		Padding(6).
 		FontSize(20).
@@ -63,7 +64,7 @@ func TestInterpolate(t *testing.T) {
 
 	c := Interpolate(from, to, 0.5).Apply(DefaultStyle())
 	if c.Width != Px(12.5) ||
-		c.Height != Percent(50) ||
+		c.Height != Pct(50) ||
 		c.Border != BorderRounded(2, RGB(128, 128, 128), 4) ||
 		c.Padding != EdgesAll(4) ||
 		c.FontSize != 16 ||
@@ -263,14 +264,14 @@ func TestFlexShorthand(t *testing.T) {
 		style Style
 		want  FlexItem
 	}{
-		{"1 arg grow", S().Flex(1), FlexItem{Grow: 1, Shrink: 1, Basis: Auto()}},
-		{"1 arg fractional grow", S().Flex(1.5), FlexItem{Grow: 1.5, Shrink: 1, Basis: Auto()}},
-		{"2 args int shrink", S().Flex(0, 0), FlexItem{Grow: 0, Shrink: 0, Basis: Auto()}},
-		{"2 args float32 shrink", S().Flex(1, float32(0.5)), FlexItem{Grow: 1, Shrink: 0.5, Basis: Auto()}},
-		{"2 args float64 shrink", S().Flex(1, 2.5), FlexItem{Grow: 1, Shrink: 2.5, Basis: Auto()}},
+		{"1 arg grow", S().Flex(1), FlexItem{Grow: 1, Shrink: 1, Basis: Auto}},
+		{"1 arg fractional grow", S().Flex(1.5), FlexItem{Grow: 1.5, Shrink: 1, Basis: Auto}},
+		{"2 args int shrink", S().Flex(0, 0), FlexItem{Grow: 0, Shrink: 0, Basis: Auto}},
+		{"2 args float32 shrink", S().Flex(1, float32(0.5)), FlexItem{Grow: 1, Shrink: 0.5, Basis: Auto}},
+		{"2 args float64 shrink", S().Flex(1, 2.5), FlexItem{Grow: 1, Shrink: 2.5, Basis: Auto}},
 		{"2 args Dimension basis", S().Flex(1, Px(160)), FlexItem{Grow: 1, Shrink: 1, Basis: Px(160)}},
 		{"3 args grow shrink basis", S().Flex(2, 0, Px(100)), FlexItem{Grow: 2, Shrink: 0, Basis: Px(100)}},
-		{"3 args float shrink basis", S().Flex(1, 0.25, Percent(50)), FlexItem{Grow: 1, Shrink: 0.25, Basis: Percent(50)}},
+		{"3 args float shrink basis", S().Flex(1, 0.25, Pct(50)), FlexItem{Grow: 1, Shrink: 0.25, Basis: Pct(50)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -354,5 +355,589 @@ func TestBorderCollapseStyle(t *testing.T) {
 	}
 	if m["BorderCollapse"] != float64(BorderCollapse) {
 		t.Fatalf("BorderCollapse JSON = %v, want %v", m["BorderCollapse"], BorderCollapse)
+	}
+}
+
+func TestColdGroupCopyOnWriteImmutability(t *testing.T) {
+	t.Run("grid", func(t *testing.T) {
+		base := S().
+			GridGap(4).
+			GridTemplateColumns(Fr(1)).
+			GridTemplateRows(Px(20)).
+			GridColumn(GridLine(1)).
+			GridRow(Span(1))
+		a := base.GridGap(8).GridRowGap(10).GridColumn(GridLine(2))
+		b := base.GridGap(16).GridColumnGap(24).GridTemplateColumns(Fr(2), Fr(1)).GridRow(Span(3))
+		shared := S().Width(Px(100)).Merge(base)
+		branched := shared.GridGap(32)
+
+		if got := base.GridGapOpt().Value(); got != (Gap{Row: 4, Column: 4}) {
+			t.Fatalf("base.GridGap mutated: %+v", got)
+		}
+		if got := base.GridColumnOpt().Value(); got != GridLine(1) {
+			t.Fatalf("base.GridColumn mutated: %+v", got)
+		}
+		if got := base.GridRowOpt().Value(); got != Span(1) {
+			t.Fatalf("base.GridRow mutated: %+v", got)
+		}
+		if got := base.GridTemplateColumnsOpt().Value(); !slices.Equal(got, []GridTrackSize{Fr(1)}) {
+			t.Fatalf("base.GridTemplateColumns mutated: %+v", got)
+		}
+		if got := a.GridGapOpt().Value(); got != (Gap{Row: 10, Column: 8}) {
+			t.Fatalf("a.GridGap = %+v, want {10 8}", got)
+		}
+		if got := b.GridGapOpt().Value(); got != (Gap{Row: 16, Column: 24}) {
+			t.Fatalf("b.GridGap = %+v, want {16 24}", got)
+		}
+		if got := shared.GridGapOpt().Value(); got != (Gap{Row: 4, Column: 4}) {
+			t.Fatalf("shared.GridGap mutated by branch: %+v", got)
+		}
+		if got := branched.GridGapOpt().Value(); got != (Gap{Row: 32, Column: 32}) {
+			t.Fatalf("branched.GridGap = %+v, want {32 32}", got)
+		}
+	})
+
+	t.Run("effects", func(t *testing.T) {
+		anim1 := &Animation{Duration: time.Second}
+		anim2 := &Animation{Duration: 2 * time.Second}
+		base := S().
+			BoxShadow(BoxShadow{Blur: 4, Color: Black}).
+			Outline(Outline{Width: 1, Color: Black}).
+			TranslateX(Px(2)).
+			Animation(anim1).
+			MixBlendMode(BlendMultiply).
+			BackdropFilter(BackdropBlur(4))
+		a := base.
+			BoxShadow(BoxShadow{Blur: 8, Color: White}).
+			TranslateY(Px(6)).
+			Animation(anim2).
+			MixBlendMode(BlendScreen)
+		b := base.
+			Outline(Outline{Width: 3, Color: White}).
+			Translate(Px(10), Px(20)).
+			Animation(nil).
+			BackdropFilter(BackdropBrightness(0.5))
+		shared := S().Width(Px(50)).Merge(base)
+		branched := shared.BoxShadow(BoxShadow{Blur: 12})
+		mid := Interpolate(base, a, 0.5)
+
+		if base.BoxShadowOpt().Value().Blur != 4 {
+			t.Fatalf("base.BoxShadow mutated: %+v", base.BoxShadowOpt().Value())
+		}
+		if base.OutlineOpt().Value().Width != 1 {
+			t.Fatalf("base.Outline mutated: %+v", base.OutlineOpt().Value())
+		}
+		if base.TransformOpt().Value() != TranslateX(Px(2)) {
+			t.Fatalf("base.Transform mutated: %+v", base.TransformOpt().Value())
+		}
+		if base.AnimationOpt().Value() != anim1 {
+			t.Fatalf("base.Animation mutated: %v", base.AnimationOpt().Value())
+		}
+		if base.MixBlendModeOpt().Value() != BlendMultiply {
+			t.Fatalf("base.MixBlendMode mutated: %v", base.MixBlendModeOpt().Value())
+		}
+		if base.BackdropFilterOpt().Value().BlurRadius() != 4 {
+			t.Fatalf("base.BackdropFilter mutated: %+v", base.BackdropFilterOpt().Value())
+		}
+		if a.TransformOpt().Value() != Translate(Px(2), Px(6)) {
+			t.Fatalf("a.Transform = %+v", a.TransformOpt().Value())
+		}
+		if b.AnimationOpt().Value() != nil || !b.AnimationOpt().IsSet() {
+			t.Fatalf("b.Animation = %+v, want Some(nil)", b.AnimationOpt())
+		}
+		if shared.BoxShadowOpt().Value().Blur != 4 {
+			t.Fatalf("shared.BoxShadow mutated by branch: %+v", shared.BoxShadowOpt().Value())
+		}
+		if branched.BoxShadowOpt().Value().Blur != 12 {
+			t.Fatalf("branched.BoxShadow = %+v", branched.BoxShadowOpt().Value())
+		}
+		if mid.BoxShadowOpt().Value().Blur != 6 {
+			t.Fatalf("mid.BoxShadow.Blur = %v, want 6", mid.BoxShadowOpt().Value().Blur)
+		}
+	})
+
+	t.Run("scrollbar", func(t *testing.T) {
+		base := S().
+			ScrollbarMode(ScrollbarClassic).
+			ScrollbarWidth(10).
+			ScrollbarX(true)
+		a := base.ScrollbarMode(ScrollbarOverlay).ScrollbarWidth(8).ScrollbarY(false)
+		b := base.ScrollbarColor(Hex("#112233"), Hex("#eeeeee")).ScrollbarX(false)
+		c := base.Scrollbar(Scrollbar{Radius: Some(float32(6))})
+		shared := S().Width(Px(100)).Merge(base)
+		branched := shared.ScrollbarWidth(20)
+
+		if sb := base.ScrollbarOpt().Value(); sb.Mode.Value() != ScrollbarClassic || sb.Width.Value() != 10 || !sb.X.Value() || sb.Y.IsSet() {
+			t.Fatalf("base.Scrollbar mutated: %+v", sb)
+		}
+		if sb := a.ScrollbarOpt().Value(); sb.Mode.Value() != ScrollbarOverlay || sb.Width.Value() != 8 || sb.Y.Value() {
+			t.Fatalf("a.Scrollbar = %+v", sb)
+		}
+		if sb := b.ScrollbarOpt().Value(); sb.ThumbColor.Value() != Hex("#112233") || sb.X.Value() {
+			t.Fatalf("b.Scrollbar = %+v", sb)
+		}
+		if sb := c.ScrollbarOpt().Value(); sb.Radius.Value() != 6 || sb.Width.IsSet() {
+			t.Fatalf("c.Scrollbar = %+v", sb)
+		}
+		if shared.ScrollbarOpt().Value().Width.Value() != 10 {
+			t.Fatalf("shared.Scrollbar mutated by branch: %+v", shared.ScrollbarOpt().Value())
+		}
+		if branched.ScrollbarOpt().Value().Width.Value() != 20 {
+			t.Fatalf("branched.Scrollbar = %+v", branched.ScrollbarOpt().Value())
+		}
+	})
+
+	t.Run("pseudo", func(t *testing.T) {
+		h1 := S().Background(Black)
+		h2 := S().Background(White)
+		f1 := S().Opacity(0.8)
+		a1 := S().Opacity(0.5)
+
+		base := S().Hover(&h1).Focus(&f1)
+		a := base.Hover(&h2).Active(&a1)
+		b := base.Hover(nil).Disabled(&a1)
+		shared := S().Width(Px(80)).Merge(base)
+		branched := shared.Focus(nil)
+
+		if base.HoverOpt().Value() != &h1 || base.FocusOpt().Value() != &f1 || base.ActiveOpt().IsSet() || base.DisabledOpt().IsSet() {
+			t.Fatalf("base pseudo mutated: hover=%v focus=%v", base.HoverOpt(), base.FocusOpt())
+		}
+		if a.HoverOpt().Value() != &h2 || a.FocusOpt().Value() != &f1 || a.ActiveOpt().Value() != &a1 {
+			t.Fatalf("a pseudo mismatch")
+		}
+		if !b.HoverOpt().IsSet() || b.HoverOpt().Value() != nil || b.DisabledOpt().Value() != &a1 {
+			t.Fatalf("b pseudo mismatch: hover=%+v", b.HoverOpt())
+		}
+		if shared.FocusOpt().Value() != &f1 {
+			t.Fatalf("shared.Focus mutated by branch: %+v", shared.FocusOpt())
+		}
+		if !branched.FocusOpt().IsSet() || branched.FocusOpt().Value() != nil {
+			t.Fatalf("branched.Focus = %+v, want Some(nil)", branched.FocusOpt())
+		}
+	})
+}
+
+func TestExplicitZeroAndNilValues(t *testing.T) {
+	empty := S()
+
+	t.Run("Opacity(0)", func(t *testing.T) {
+		s := S().Opacity(0)
+		if !s.OpacityOpt().IsSet() || s.OpacityOpt().Value() != 0 {
+			t.Fatalf("OpacityOpt = %+v, want Some(0)", s.OpacityOpt())
+		}
+		if s.Equal(empty) || empty.Equal(s) {
+			t.Fatal("Opacity(0) must not equal empty Style")
+		}
+		if !s.Equal(S().Opacity(0)) {
+			t.Fatal("identical Opacity(0) styles must compare equal")
+		}
+		merged := S().Opacity(0.75).Merge(s)
+		if merged.OpacityOpt().Value() != 0 {
+			t.Fatalf("Merge did not override Opacity with 0: %+v", merged.OpacityOpt())
+		}
+		if c := s.Apply(DefaultStyle()); c.Opacity != 0 {
+			t.Fatalf("Apply Opacity(0) = %v, want 0", c.Opacity)
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := m["Opacity"]; !ok || v != float64(0) {
+			t.Fatalf("MarshalJSON Opacity(0) = %v (present=%v)", v, ok)
+		}
+	})
+
+	t.Run("Order(0)", func(t *testing.T) {
+		s := S().Order(0)
+		if !s.OrderOpt().IsSet() || s.OrderOpt().Value() != 0 {
+			t.Fatalf("OrderOpt = %+v, want Some(0)", s.OrderOpt())
+		}
+		if s.Equal(empty) {
+			t.Fatal("Order(0) must not equal empty Style")
+		}
+		merged := S().Order(5).Merge(s)
+		if merged.OrderOpt().Value() != 0 {
+			t.Fatalf("Merge did not override Order with 0: %+v", merged.OrderOpt())
+		}
+		base := DefaultStyle()
+		base.Order = 5
+		if c := s.Apply(base); c.Order != 0 {
+			t.Fatalf("Apply Order(0) = %v, want 0", c.Order)
+		}
+	})
+
+	t.Run("Padding(0) and Width(Auto)", func(t *testing.T) {
+		s := S().Padding(0).Width(Auto)
+		if !s.PaddingOpt().IsSet() || s.PaddingOpt().Value() != (Edges{}) {
+			t.Fatalf("PaddingOpt = %+v, want Some(Edges{})", s.PaddingOpt())
+		}
+		if !s.WidthOpt().IsSet() || s.WidthOpt().Value() != Auto {
+			t.Fatalf("WidthOpt = %+v, want Some(Auto)", s.WidthOpt())
+		}
+		if s.Equal(empty) {
+			t.Fatal("Padding(0).Width(Auto) must not equal empty Style")
+		}
+		merged := S().Padding(12).Width(Px(100)).Merge(s)
+		c := merged.Apply(DefaultStyle())
+		if c.Padding != (Edges{}) || c.Width != Auto {
+			t.Fatalf("Apply merged zero box = padding:%+v width:%+v", c.Padding, c.Width)
+		}
+	})
+
+	t.Run("Animation(nil)", func(t *testing.T) {
+		anim := &Animation{Duration: time.Second}
+		s := S().Animation(nil)
+		if !s.AnimationOpt().IsSet() || s.AnimationOpt().Value() != nil {
+			t.Fatalf("AnimationOpt = %+v, want Some(nil)", s.AnimationOpt())
+		}
+		if s.Equal(empty) || empty.Equal(s) {
+			t.Fatal("Animation(nil) must not equal empty Style")
+		}
+		if !s.Equal(S().Animation(nil)) {
+			t.Fatal("identical Animation(nil) styles must compare equal")
+		}
+		if s.Equal(S().Animation(anim)) {
+			t.Fatal("Animation(nil) must not equal Animation(anim)")
+		}
+		merged := S().Animation(anim).Merge(s)
+		if !merged.AnimationOpt().IsSet() || merged.AnimationOpt().Value() != nil {
+			t.Fatalf("Merge did not clear Animation with nil: %+v", merged.AnimationOpt())
+		}
+		base := DefaultStyle()
+		base.Animation = anim
+		if c := s.Apply(base); c.Animation != nil {
+			t.Fatalf("Apply Animation(nil) = %v, want nil", c.Animation)
+		}
+	})
+
+	t.Run("Hover(nil) and pseudo nil overrides", func(t *testing.T) {
+		h := S().Background(Black)
+		s := S().Hover(nil)
+		if !s.HoverOpt().IsSet() || s.HoverOpt().Value() != nil {
+			t.Fatalf("HoverOpt = %+v, want Some(nil)", s.HoverOpt())
+		}
+		if s.Equal(empty) || empty.Equal(s) {
+			t.Fatal("Hover(nil) must not equal empty Style")
+		}
+		if !s.Equal(S().Hover(nil)) {
+			t.Fatal("identical Hover(nil) styles must compare equal")
+		}
+		if s.Equal(S().Hover(&h)) {
+			t.Fatal("Hover(nil) must not equal Hover(&h)")
+		}
+		merged := S().Hover(&h).Merge(s)
+		if !merged.HoverOpt().IsSet() || merged.HoverOpt().Value() != nil {
+			t.Fatalf("Merge did not override Hover with nil: %+v", merged.HoverOpt())
+		}
+		// MarshalJSON omits nil pseudo entries (matching prior behavior).
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := m["Pseudo"]; ok {
+			t.Fatalf("Hover(nil) should omit Pseudo in JSON, got %v", m)
+		}
+	})
+
+	t.Run("Scrollbar(Scrollbar{})", func(t *testing.T) {
+		s := S().Scrollbar(Scrollbar{})
+		if !s.ScrollbarOpt().IsSet() {
+			t.Fatal("Scrollbar(Scrollbar{}) must report ScrollbarOpt().IsSet() == true")
+		}
+		if s.Equal(empty) || empty.Equal(s) {
+			t.Fatal("Scrollbar(Scrollbar{}) must not equal empty Style")
+		}
+		if !s.Equal(S().Scrollbar(Scrollbar{})) {
+			t.Fatal("identical Scrollbar(Scrollbar{}) must compare equal")
+		}
+	})
+}
+
+func TestGroupedMergeApplyEqualMarshalJSON(t *testing.T) {
+	hover := S().Background(Hex("#222222"))
+	anim := &Animation{Duration: 300 * time.Millisecond}
+
+	full := S().
+		Display(DisplayFlex).
+		ListStyleType(ListStyleDisc).
+		Width(Px(200)).
+		Height(Px(100)).
+		MinWidth(Px(50)).
+		MaxWidth(Px(400)).
+		MinHeight(Px(20)).
+		MaxHeight(Px(300)).
+		Padding(8, 12).
+		Margin(4).
+		OverflowX(OverflowHidden).
+		OverflowY(OverflowAuto).
+		BorderCollapse(BorderCollapse).
+		Cursor(CursorPointer).
+		FlexDirection(FlexColumn).
+		FlexWrap(FlexWrapOn).
+		JustifyContent(JustifyBetween).
+		AlignItems(AlignCenter).
+		AlignContent(AlignStart).
+		AlignSelf(AlignEnd).
+		Gap(6, 10).
+		Flex(1, 0, Px(50)).
+		Order(2).
+		FontFamily("monospace").
+		FontSize(16).
+		LineHeight(22).
+		FontWeight(FontWeightBold).
+		FontStyle(FontStyleItalic).
+		TextAlign(TextAlignCenter).
+		TextWrap(TextWrapChar).
+		TextOverflow(TextOverflowEllipsis).
+		WhiteSpace(WhiteSpacePreWrap).
+		WordBreak(WordBreakBreakAll).
+		OverflowWrap(OverflowWrapBreakWord).
+		Color(Hex("#112233")).
+		Background(Hex("#fafafa")).
+		Border(BorderRounded(2, Black, 6)).
+		Opacity(0.9).
+		GridGap(8, 12).
+		GridTemplateColumns(Fr(1), Px(100)).
+		GridTemplateRows(Px(40)).
+		GridColumn(GridArea(1, 3)).
+		GridRow(Span(2)).
+		BoxShadow(BoxShadow{OffsetY: 2, Blur: 6, Color: RGBA(0, 0, 0, 80)}).
+		Outline(Outline{Width: 2, Offset: 1, Color: Hex("#0066cc")}).
+		Translate(Px(4), Pct(10)).
+		Animation(anim).
+		MixBlendMode(BlendMultiply).
+		BackdropFilter(BackdropBlur(6)).
+		ScrollbarMode(ScrollbarOverlay).
+		ScrollbarWidth(8).
+		Hover(&hover).
+		Media(Q().Dark(), S().Background(Black))
+
+	if !full.Equal(full) {
+		t.Fatal("full style must equal itself")
+	}
+	mergedEmpty := S().Merge(full)
+	if !mergedEmpty.Equal(full) {
+		t.Fatal("S().Merge(full) must equal full")
+	}
+	mergedInto := full.Merge(S())
+	if !mergedInto.Equal(full) {
+		t.Fatal("full.Merge(S()) must equal full")
+	}
+
+	c := full.Apply(DefaultStyle())
+	if c.Display != DisplayFlex ||
+		c.ListStyleType != ListStyleDisc ||
+		c.Width != Px(200) ||
+		c.Height != Px(100) ||
+		c.MinWidth != Px(50) ||
+		c.MaxWidth != Px(400) ||
+		c.MinHeight != Px(20) ||
+		c.MaxHeight != Px(300) ||
+		c.Padding != EdgesXY(12, 8) ||
+		c.Margin != EdgesAll(4) ||
+		c.OverflowX != OverflowHidden ||
+		c.OverflowY != OverflowAuto ||
+		c.BorderCollapse != BorderCollapse ||
+		c.Cursor != CursorPointer ||
+		c.FlexDirection != FlexColumn ||
+		c.FlexWrap != FlexWrapOn ||
+		c.JustifyContent != JustifyBetween ||
+		c.AlignItems != AlignCenter ||
+		c.AlignContent != AlignStart ||
+		c.AlignSelf != AlignEnd ||
+		c.Gap != (Gap{Row: 6, Column: 10}) ||
+		c.Flex != (FlexItem{Grow: 1, Shrink: 0, Basis: Px(50)}) ||
+		c.Order != 2 ||
+		c.FontFamily != "monospace" ||
+		c.FontSize != 16 ||
+		c.LineHeight != 22 ||
+		c.FontWeight != FontWeightBold ||
+		c.FontStyle != FontStyleItalic ||
+		c.TextAlign != TextAlignCenter ||
+		c.TextWrap != TextWrapChar ||
+		c.TextOverflow != TextOverflowEllipsis ||
+		c.WhiteSpace != WhiteSpacePreWrap ||
+		c.WordBreak != WordBreakBreakAll ||
+		c.OverflowWrap != OverflowWrapBreakWord ||
+		c.Color != Hex("#112233") ||
+		c.Background != Hex("#fafafa") ||
+		c.Border != BorderRounded(2, Black, 6) ||
+		c.Opacity != 0.9 ||
+		c.GridGap != (Gap{Row: 8, Column: 12}) ||
+		!slices.Equal(c.GridTemplateColumns, []GridTrackSize{Fr(1), Px(100)}) ||
+		!slices.Equal(c.GridTemplateRows, []GridTrackSize{Px(40)}) ||
+		c.GridColumn != GridArea(1, 3) ||
+		c.GridRow != Span(2) ||
+		c.BoxShadow.Blur != 6 ||
+		c.Outline.Width != 2 ||
+		c.Transform != Translate(Px(4), Pct(10)) ||
+		c.Animation != anim ||
+		c.MixBlendMode != BlendMultiply ||
+		c.BackdropFilter == nil || c.BackdropFilter.BlurRadius() != 6 ||
+		c.Scrollbar == nil || c.Scrollbar.Mode != ScrollbarOverlay || c.Scrollbar.Width != 8 {
+		t.Fatalf("Apply did not populate all fields accurately: %+v", c)
+	}
+
+	raw, err := json.Marshal(full)
+	if err != nil {
+		t.Fatalf("MarshalJSON(full): %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal(full): %v", err)
+	}
+	for _, key := range []string{
+		"Display", "ListStyleType", "Width", "Height", "MinWidth", "MaxWidth", "MinHeight", "MaxHeight",
+		"Padding", "Margin", "OverflowX", "OverflowY", "BorderCollapse", "Cursor",
+		"FlexDirection", "FlexWrap", "JustifyContent", "AlignItems", "AlignContent", "AlignSelf", "Gap", "Flex", "Order",
+		"FontFamily", "FontSize", "LineHeight", "FontWeight", "FontStyle",
+		"TextAlign", "TextWrap", "TextOverflow", "WhiteSpace", "WordBreak", "OverflowWrap",
+		"Color", "Background", "Border", "Opacity",
+		"GridGap", "GridTemplateColumns", "GridTemplateRows", "GridColumn", "GridRow",
+		"BoxShadow", "Outline", "Transform", "Animation", "MixBlendMode", "BackdropFilter",
+		"Scrollbar", "Pseudo", "Media",
+	} {
+		if _, ok := m[key]; !ok {
+			t.Errorf("missing expected JSON key %q", key)
+		}
+	}
+}
+
+var (
+	benchStyleSink    Style
+	benchComputedSink Computed
+)
+
+func BenchmarkStyle_BuildHot(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		benchStyleSink = S().
+			Display(DisplayFlex).
+			FlexDirection(FlexRow).
+			AlignItems(AlignCenter).
+			Gap(8).
+			Padding(6, 12).
+			Width(Px(240)).
+			Height(Px(40)).
+			Background(Hex("#1e293b")).
+			Color(White).
+			Border(BorderRounded(1, Hex("#334155"), 6)).
+			FontSize(14).
+			FontWeight(FontWeightMedium).
+			Opacity(1)
+	}
+}
+
+func BenchmarkStyle_MergeHot(b *testing.B) {
+	base := S().
+		Display(DisplayFlex).
+		FlexDirection(FlexRow).
+		AlignItems(AlignCenter).
+		Padding(6, 12).
+		Background(Hex("#1e293b")).
+		Color(White).
+		FontSize(14)
+	override := S().
+		Padding(8, 16).
+		Background(Hex("#334155")).
+		Opacity(0.95).
+		FontWeight(FontWeightBold)
+	b.ReportAllocs()
+	for b.Loop() {
+		benchStyleSink = base.Merge(override)
+	}
+}
+
+func BenchmarkStyle_ApplyHot(b *testing.B) {
+	s := S().
+		Display(DisplayFlex).
+		FlexDirection(FlexRow).
+		AlignItems(AlignCenter).
+		Gap(8).
+		Padding(6, 12).
+		Width(Px(240)).
+		Background(Hex("#1e293b")).
+		Color(White).
+		Border(BorderRounded(1, Hex("#334155"), 6)).
+		FontSize(14).
+		FontWeight(FontWeightMedium)
+	base := DefaultStyle()
+	b.ReportAllocs()
+	for b.Loop() {
+		benchComputedSink = s.Apply(base)
+	}
+}
+
+func TestDifferentialCOWZeroAlloc(t *testing.T) {
+	hoverStyle := S().Background(Hex("#334155"))
+	tracks := []GridTrackSize{Fr(1), Fr(2)}
+	base := S().
+		GridGap(8).
+		GridTemplateColumns(tracks...).
+		TranslateX(Px(4)).
+		MixBlendMode(BlendMultiply).
+		ScrollbarMode(ScrollbarOverlay).
+		ScrollbarWidth(10).
+		Hover(&hoverStyle)
+
+	// 1. No-op setters preserve pointer identity and allocate 0 times.
+	if got := base.GridGap(8); got.grid != base.grid {
+		t.Error("no-op GridGap allocated new grid pointer")
+	}
+	if got := base.TranslateX(Px(4)); got.effects != base.effects {
+		t.Error("no-op TranslateX allocated new effects pointer")
+	}
+	if got := base.MixBlendMode(BlendMultiply); got.effects != base.effects {
+		t.Error("no-op MixBlendMode allocated new effects pointer")
+	}
+	if got := base.ScrollbarMode(ScrollbarOverlay); got.scrollbar != base.scrollbar {
+		t.Error("no-op ScrollbarMode allocated new scrollbar pointer")
+	}
+	if got := base.Hover(&hoverStyle); got.pseudo != base.pseudo {
+		t.Error("no-op Hover allocated new pseudo pointer")
+	}
+
+	if allocs := testing.AllocsPerRun(100, func() {
+		benchStyleSink = base.GridGap(8).TranslateX(Px(4)).MixBlendMode(BlendMultiply).ScrollbarMode(ScrollbarOverlay).Hover(&hoverStyle)
+	}); allocs != 0 {
+		t.Errorf("no-op cold setters allocated %g times, want 0", allocs)
+	}
+
+	// 2. Dominating merge reuses override pointer with 0 allocs.
+	domEffects := S().TranslateX(Px(12)).MixBlendMode(BlendScreen)
+	domSB := S().ScrollbarMode(ScrollbarClassic).ScrollbarWidth(12)
+	domPseudo := S().Hover(&hoverStyle)
+	if merged := base.Merge(domEffects); merged.effects != domEffects.effects {
+		t.Error("dominating effects merge should reuse override pointer")
+	}
+	if merged := base.Merge(domSB); merged.scrollbar != domSB.scrollbar {
+		t.Error("dominating scrollbar merge should reuse override pointer")
+	}
+	if merged := base.Merge(domPseudo); merged.pseudo != domPseudo.pseudo {
+		t.Error("dominating pseudo merge should reuse override pointer")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		benchStyleSink = base.Merge(domEffects).Merge(domSB).Merge(domPseudo)
+	}); allocs != 0 {
+		t.Errorf("dominating cold merges allocated %g times, want 0", allocs)
+	}
+
+	// 3. Equal-value subset merge reuses base pointer with 0 allocs.
+	sameSubset := S().MixBlendMode(BlendMultiply).ScrollbarWidth(10).GridGap(8)
+	if merged := base.Merge(sameSubset); merged.effects != base.effects || merged.scrollbar != base.scrollbar || merged.grid != base.grid {
+		t.Error("unchanged subset merge should reuse base pointers")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		benchStyleSink = base.Merge(sameSubset)
+	}); allocs != 0 {
+		t.Errorf("unchanged subset merge allocated %g times, want 0", allocs)
 	}
 }

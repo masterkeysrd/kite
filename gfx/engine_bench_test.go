@@ -55,7 +55,7 @@ func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmark
 	eng := gfx.New(gfx.Custom(driver, dashboardWidth, dashboardHeight))
 	tb.Cleanup(eng.Close)
 
-	full := style.Percent(100)
+	full := style.Pct(100)
 	border := style.Border{Widths: style.EdgesXY(cellWidth, cellHeight), Color: style.RGB(200, 200, 200)}
 	framed := style.S().Padding(0, cellWidth).Border(border)
 	header := element.View(d.Header).Style(style.S().Width(full).Height(style.Px(3 * cellHeight)).
@@ -71,7 +71,7 @@ func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmark
 		Flex(1, 1, style.Px(0)).
 		OverflowX(style.OverflowAuto).OverflowY(style.OverflowAuto))
 	rowStyle := framed.Display(style.DisplayFlex).FlexDirection(style.FlexRow)
-	titleStyle := style.S().Width(style.Percent(50))
+	titleStyle := style.S().Width(style.Pct(50))
 	badgeStyle := style.S().Background(style.RGB(100, 200, 100)).Padding(0, cellWidth)
 	titles := make([]dom.TextNode, len(d.Rows))
 	for i, row := range d.Rows {

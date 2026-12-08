@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -79,7 +80,7 @@ func TestCascade(t *testing.T) {
 			resolver := styler.NewResolver(NewStyleSpec(tc.state))
 			got := resolver.Resolve(render.NewBox(box, box), &parent)
 			if got.FontSize != tc.size || got.FontFamily != "Go" || got.Color != style.White ||
-				got.Width != style.Auto() || got.Opacity != 1 || (got.Display == style.DisplayNone) != tc.hidden {
+				got.Width != style.Auto || got.Opacity != 1 || (got.Display == style.DisplayNone) != tc.hidden {
 				t.Fatalf("unexpected cascade: %+v", got)
 			}
 		})
@@ -270,5 +271,154 @@ func TestScrollbarInheritanceAndLayoutProjection(t *testing.T) {
 	if !classicLayout.ReserveScrollbarX || !classicLayout.AutoScrollbarY ||
 		classicLayout.ScrollbarWidth != PxToUnit(16) || classicLayout.ScrollbarHeight != PxToUnit(16) {
 		t.Fatalf("unexpected classic layout projection: %+v", classicLayout)
+	}
+}
+
+type mediaInteraction struct {
+	interaction
+	media style.MediaContext
+}
+
+var _ MediaContextProvider = mediaInteraction{}
+
+func (m mediaInteraction) MediaContext() style.MediaContext { return m.media }
+
+type fakeMediaView struct {
+	dom.View
+	size   geom.Size
+	scheme style.ColorScheme
+}
+
+func (v *fakeMediaView) ViewportSize() geom.Size        { return v.size }
+func (v *fakeMediaView) ColorScheme() style.ColorScheme { return v.scheme }
+
+func TestMediaQueriesResolutionAndCascade(t *testing.T) {
+	lightHover := style.S().Background(style.Hex("#e0e0e0"))
+	darkHover := style.S().Background(style.Hex("#202020"))
+	darkSel := style.S().Background(style.Hex("#336699"))
+
+	box := &styledBox{
+		defaults: style.S().
+			FontSize(13).
+			Color(style.Black).
+			Media(style.Q().MinWidth(600), style.S().FontSize(15)).
+			Media(style.Q().ColorScheme(style.ColorSchemeDark), style.S().Color(style.White)),
+		author: style.S().
+			FlexDirection(style.FlexColumn).
+			Background(style.White).
+			Hover(&lightHover).
+			Media(style.Q().MinWidth(640), style.S().
+				FlexDirection(style.FlexRow).
+				Padding(16)).
+			Media(style.Q().ColorScheme(style.ColorSchemeDark), style.S().
+				Background(style.Hex("#111111")).
+				Hover(&darkHover).
+				Selection(&darkSel)),
+		intrinsic: style.S().Opacity(0.95),
+	}
+	box.Element = internaldom.NewElement(nil, "box", box)
+
+	if !HasMediaRules(box) {
+		t.Fatal("HasMediaRules should report true when media rules are present")
+	}
+	plain := &styledBox{author: style.S().Padding(4)}
+	plain.Element = internaldom.NewElement(nil, "plain", plain)
+	if HasMediaRules(plain) {
+		t.Fatal("HasMediaRules should report false when no media rules exist")
+	}
+	defOnly := &styledBox{defaults: style.S().Media(style.Q().MinWidth(500), style.S().Padding(8))}
+	defOnly.Element = internaldom.NewElement(nil, "def", defOnly)
+	if !HasMediaRules(defOnly) {
+		t.Fatal("HasMediaRules should report true for DefaultStyle media rules")
+	}
+
+	tests := []struct {
+		name      string
+		state     mediaInteraction
+		wantDir   style.FlexDirection
+		wantSize  float32
+		wantColor style.Color
+		wantBg    style.Color
+		wantSel   style.Color
+	}{
+		{
+			name:      "narrow light",
+			state:     mediaInteraction{media: style.MediaContext{Viewport: geom.Size{Width: 480, Height: 600}, ColorScheme: style.ColorSchemeLight}},
+			wantDir:   style.FlexColumn,
+			wantSize:  13,
+			wantColor: style.Black,
+			wantBg:    style.White,
+			wantSel:   style.DefaultSelectionBackground,
+		},
+		{
+			name:      "narrow light hovered uses base hover",
+			state:     mediaInteraction{interaction: interaction{hover: true}, media: style.MediaContext{Viewport: geom.Size{Width: 480, Height: 600}, ColorScheme: style.ColorSchemeLight}},
+			wantDir:   style.FlexColumn,
+			wantSize:  13,
+			wantColor: style.Black,
+			wantBg:    style.Hex("#e0e0e0"),
+			wantSel:   style.DefaultSelectionBackground,
+		},
+		{
+			name:      "wide light applies both default and raw breakpoints",
+			state:     mediaInteraction{media: style.MediaContext{Viewport: geom.Size{Width: 800, Height: 600}, ColorScheme: style.ColorSchemeLight}},
+			wantDir:   style.FlexRow,
+			wantSize:  15,
+			wantColor: style.Black,
+			wantBg:    style.White,
+			wantSel:   style.DefaultSelectionBackground,
+		},
+		{
+			name:      "wide dark applies dark default, raw, and selection rules",
+			state:     mediaInteraction{media: style.MediaContext{Viewport: geom.Size{Width: 800, Height: 600}, ColorScheme: style.ColorSchemeDark}},
+			wantDir:   style.FlexRow,
+			wantSize:  15,
+			wantColor: style.White,
+			wantBg:    style.Hex("#111111"),
+			wantSel:   style.Hex("#336699"),
+		},
+		{
+			name:      "wide dark hovered applies dark hover override",
+			state:     mediaInteraction{interaction: interaction{hover: true}, media: style.MediaContext{Viewport: geom.Size{Width: 800, Height: 600}, ColorScheme: style.ColorSchemeDark}},
+			wantDir:   style.FlexRow,
+			wantSize:  15,
+			wantColor: style.White,
+			wantBg:    style.Hex("#202020"),
+			wantSel:   style.Hex("#336699"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resolver := styler.NewResolver(NewStyleSpec(tc.state))
+			got := resolver.Resolve(render.NewBox(box, box), nil)
+			if got.FlexDirection != tc.wantDir ||
+				got.FontSize != tc.wantSize ||
+				got.Color != tc.wantColor ||
+				got.Background != tc.wantBg ||
+				got.SelectionBackground != tc.wantSel ||
+				got.Opacity != 0.95 {
+				t.Fatalf("got (dir=%v size=%g color=%v bg=%v sel=%v opacity=%g), want (dir=%v size=%g color=%v bg=%v sel=%v opacity=0.95)",
+					got.FlexDirection, got.FontSize, got.Color, got.Background, got.SelectionBackground, got.Opacity,
+					tc.wantDir, tc.wantSize, tc.wantColor, tc.wantBg, tc.wantSel)
+			}
+		})
+	}
+
+	// Verify DefaultView fallback when InteractionState does not implement MediaContextProvider.
+	doc := internaldom.NewDocument()
+	view := &fakeMediaView{size: geom.Size{Width: 700, Height: 500}, scheme: style.ColorSchemeDark}
+	doc.SetDefaultView(view)
+	fallbackBox := &styledBox{
+		author: style.S().
+			Background(style.White).
+			Media(style.Q().MinWidth(640).ColorScheme(style.ColorSchemeDark), style.S().Background(style.Hex("#123456"))),
+	}
+	fallbackBox.Element = internaldom.NewElement(doc, "fallback", fallbackBox)
+	ro := render.NewBox(fallbackBox, fallbackBox)
+	resolver := styler.NewResolver(NewStyleSpec(nil))
+	got := resolver.Resolve(ro, nil)
+	if got.Background != style.Hex("#123456") {
+		t.Fatalf("DefaultView fallback Background = %v, want #123456", got.Background)
 	}
 }

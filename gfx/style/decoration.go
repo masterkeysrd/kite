@@ -118,6 +118,9 @@ type Transform struct {
 	TranslateY Dimension
 }
 
+// TransformNone is the identity (zero) paint-time transform.
+var TransformNone = Transform{}
+
 // Translate returns a Transform that shifts an element by (x, y) at paint time.
 func Translate(x, y Dimension) Transform {
 	return Transform{TranslateX: x, TranslateY: y}

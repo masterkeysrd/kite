@@ -10,23 +10,27 @@ import (
 
 func TestTransformAffectsPaintOnly(t *testing.T) {
 	base := DefaultStyle()
-	moved := S().Transform(Translate(Px(12), Percent(50))).Apply(base)
+	moved := S().Translate(Px(12), Pct(50)).Apply(base)
 	if base.AffectsLayout(&moved) {
 		t.Fatal("Transform must not trigger layout")
 	}
 	if !base.AffectsPaint(&moved) {
 		t.Fatal("Transform change must trigger paint")
 	}
-	if !DefaultStyle().Transform.IsZero() {
+	if !DefaultStyle().Transform.IsZero() || !TransformNone.IsZero() {
 		t.Fatal("default Transform should be zero")
 	}
 	if moved.Transform.IsZero() {
 		t.Fatal("non-zero Transform reported IsZero() == true")
 	}
+	chained := S().TranslateX(Px(12)).TranslateY(Pct(50)).Apply(base)
+	if chained.Transform != moved.Transform {
+		t.Fatalf("chained TranslateX/TranslateY = %+v, want %+v", chained.Transform, moved.Transform)
+	}
 
 	anim := &Animation{
-		From:     S().Transform(TranslateX(Px(0))),
-		To:       S().Transform(TranslateX(Px(20))),
+		From:     S().TranslateX(Px(0)),
+		To:       S().TranslateX(Px(20)),
 		Duration: time.Second,
 	}
 	animated := S().Animation(anim).Apply(base)
@@ -40,8 +44,8 @@ func TestTransformAffectsPaintOnly(t *testing.T) {
 
 func TestAnimationProgressAndApplyPaint(t *testing.T) {
 	sweep := &Animation{
-		From:      S().Transform(TranslateX(Percent(0))).Opacity(0.2),
-		To:        S().Transform(TranslateX(Percent(150))).Opacity(1.0),
+		From:      S().TranslateX(Pct(0)).Opacity(0.2),
+		To:        S().TranslateX(Pct(150)).Opacity(1.0),
 		Duration:  900 * time.Millisecond,
 		Ease:      animation.EaseInOutCubic,
 		Direction: AnimationAlternate,
@@ -64,7 +68,7 @@ func TestAnimationProgressAndApplyPaint(t *testing.T) {
 	check(1800*time.Millisecond, 0, true)
 
 	mid := sweep.ApplyPaint(DefaultStyle(), 0.5)
-	if mid.Transform.TranslateX != Percent(75) {
+	if mid.Transform.TranslateX != Pct(75) {
 		t.Fatalf("mid TranslateX = %v, want 75%%", mid.Transform.TranslateX)
 	}
 	if math.Abs(float64(mid.Opacity-0.6)) > 1e-4 {
@@ -83,8 +87,8 @@ func TestAnimationProgressAndApplyPaint(t *testing.T) {
 
 func BenchmarkAnimationApplyPaint(b *testing.B) {
 	anim := &Animation{
-		From:      S().Transform(TranslateX(Percent(0))),
-		To:        S().Transform(TranslateX(Percent(150))),
+		From:      S().TranslateX(Pct(0)),
+		To:        S().TranslateX(Pct(150)),
 		Duration:  900 * time.Millisecond,
 		Ease:      animation.EaseInOutCubic,
 		Direction: AnimationAlternate,

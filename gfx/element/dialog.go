@@ -24,8 +24,8 @@ var (
 )
 
 var defaultDialogStyle = style.S().
-	Width(style.Percent(100)).
-	Height(style.Percent(100)).
+	Width(style.Pct(100)).
+	Height(style.Pct(100)).
 	Display(style.DisplayFlex).
 	JustifyContent(style.JustifyCenter).
 	AlignItems(style.AlignCenter).

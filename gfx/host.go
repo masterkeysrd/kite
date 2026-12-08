@@ -30,10 +30,10 @@ func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
 	}
 
 	defaultStyle := style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100))
+		Width(style.Pct(100)).
+		Height(style.Pct(100))
 	if engine.AutoHeight(eng) {
-		defaultStyle = style.S().Width(style.Percent(100))
+		defaultStyle = style.S().Width(style.Pct(100))
 	}
 	cfg := rootConfig{
 		containerStyle: defaultStyle,

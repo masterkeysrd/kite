@@ -124,7 +124,7 @@ func TestScrollbarTrackAndThumbTravel(t *testing.T) {
 func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 	t.Run("classic with border and padding", func(t *testing.T) {
 		env := gfxtest.New(t, 140, 140)
-		child := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+		child := element.View().Style(style.S().Width(style.Pct(100)).Height(style.Px(400)))
 		wide := element.View().Style(style.S().Width(style.Px(400)).Height(style.Px(10)))
 		box := element.View(child, wide).Style(style.S().
 			Width(style.Px(120)).
@@ -160,7 +160,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 
 	t.Run("overlay with border and padding", func(t *testing.T) {
 		env := gfxtest.New(t, 140, 140)
-		child := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+		child := element.View().Style(style.S().Width(style.Pct(100)).Height(style.Px(400)))
 		box := element.View(child).Style(style.S().
 			Width(style.Px(120)).
 			Height(style.Px(100)).
@@ -486,7 +486,7 @@ func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
 
 func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
 	env := gfxtest.New(t, 160, 160)
-	childContent := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+	childContent := element.View().Style(style.S().Width(style.Pct(100)).Height(style.Px(400)))
 	child := element.View(childContent).Style(style.S().
 		Width(style.Px(100)).
 		Height(style.Px(100)).

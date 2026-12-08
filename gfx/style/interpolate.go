@@ -2,16 +2,6 @@ package style
 
 import "math"
 
-func mixOpt[T any](a, b Optional[T], t float64, mix func(T, T, float64) T) Optional[T] {
-	if a.IsSet() && b.IsSet() {
-		return Some(mix(a.Value(), b.Value(), t))
-	}
-	if t < 0.5 {
-		return a
-	}
-	return b
-}
-
 func scalar(a, b float32, t float64) float32 {
 	return float32(float64(a) + (float64(b)-float64(a))*t)
 }
@@ -105,21 +95,67 @@ func Interpolate(from, to Style, t float64) Style {
 	if t >= 0.5 {
 		frame = to
 	}
-	frame.width = mixOpt(from.width, to.width, t, dimension)
-	frame.height = mixOpt(from.height, to.height, t, dimension)
-	frame.minWidth = mixOpt(from.minWidth, to.minWidth, t, dimension)
-	frame.maxWidth = mixOpt(from.maxWidth, to.maxWidth, t, dimension)
-	frame.minHeight = mixOpt(from.minHeight, to.minHeight, t, dimension)
-	frame.maxHeight = mixOpt(from.maxHeight, to.maxHeight, t, dimension)
-	frame.padding = mixOpt(from.padding, to.padding, t, edges)
-	frame.margin = mixOpt(from.margin, to.margin, t, edges)
-	frame.color = mixOpt(from.color, to.color, t, tint)
-	frame.background = mixOpt(from.background, to.background, t, tint)
-	frame.border = mixOpt(from.border, to.border, t, border)
-	frame.boxShadow = mixOpt(from.boxShadow, to.boxShadow, t, shadow)
-	frame.outline = mixOpt(from.outline, to.outline, t, outline)
-	frame.transform = mixOpt(from.transform, to.transform, t, transform)
-	frame.fontSize = mixOpt(from.fontSize, to.fontSize, t, scalar)
-	frame.opacity = mixOpt(from.opacity, to.opacity, t, scalar)
+	if both := from.box.set & to.box.set; both != 0 {
+		if both&boxWidth != 0 {
+			frame.box.width = dimension(from.box.width, to.box.width, t)
+		}
+		if both&boxHeight != 0 {
+			frame.box.height = dimension(from.box.height, to.box.height, t)
+		}
+		if both&boxMinWidth != 0 {
+			frame.box.minWidth = dimension(from.box.minWidth, to.box.minWidth, t)
+		}
+		if both&boxMaxWidth != 0 {
+			frame.box.maxWidth = dimension(from.box.maxWidth, to.box.maxWidth, t)
+		}
+		if both&boxMinHeight != 0 {
+			frame.box.minHeight = dimension(from.box.minHeight, to.box.minHeight, t)
+		}
+		if both&boxMaxHeight != 0 {
+			frame.box.maxHeight = dimension(from.box.maxHeight, to.box.maxHeight, t)
+		}
+		if both&boxPadding != 0 {
+			frame.box.padding = edges(from.box.padding, to.box.padding, t)
+		}
+		if both&boxMargin != 0 {
+			frame.box.margin = edges(from.box.margin, to.box.margin, t)
+		}
+	}
+	if both := from.visual.set & to.visual.set; both != 0 {
+		if both&visualColor != 0 {
+			frame.visual.color = tint(from.visual.color, to.visual.color, t)
+		}
+		if both&visualBackground != 0 {
+			frame.visual.background = tint(from.visual.background, to.visual.background, t)
+		}
+		if both&visualBorder != 0 {
+			frame.visual.border = border(from.visual.border, to.visual.border, t)
+		}
+		if both&visualOpacity != 0 {
+			frame.visual.opacity = scalar(from.visual.opacity, to.visual.opacity, t)
+		}
+	}
+	if from.text.set&to.text.set&textFontSize != 0 {
+		frame.text.fontSize = scalar(from.text.fontSize, to.text.fontSize, t)
+	}
+	if from.effects != nil && to.effects != nil {
+		const interpEffects = effectsBoxShadow | effectsOutline | effectsTransform
+		if both := from.effects.set & to.effects.set & interpEffects; both != 0 {
+			e := frame.cloneEffects()
+			if both&effectsBoxShadow != 0 {
+				e.boxShadow = shadow(from.effects.boxShadow, to.effects.boxShadow, t)
+				e.set |= effectsBoxShadow
+			}
+			if both&effectsOutline != 0 {
+				e.outline = outline(from.effects.outline, to.effects.outline, t)
+				e.set |= effectsOutline
+			}
+			if both&effectsTransform != 0 {
+				e.transform = transform(from.effects.transform, to.effects.transform, t)
+				e.set |= effectsTransform
+			}
+			frame.effects = &e
+		}
+	}
 	return frame
 }

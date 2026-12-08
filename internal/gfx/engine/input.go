@@ -78,9 +78,12 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 	}
 	switch raw := raw.(type) {
 	case *input.RawResize:
-		e.Resize(raw.Width, raw.Height, e.ScaleFactor())
+		e.resize(raw.Width, raw.Height, e.ScaleFactor())
 	case *input.RawColorScheme:
-		e.options.ColorScheme = raw.Scheme
+		if e.options.ColorScheme != raw.Scheme {
+			e.options.ColorScheme = raw.Scheme
+			e.tree.InvalidateMediaStyles()
+		}
 	case *input.RawKey, *input.RawPaste:
 		e.restartCaretBlink()
 	case *input.RawMouse:

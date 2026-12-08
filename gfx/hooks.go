@@ -37,8 +37,9 @@ func currentScheme(doc dom.Document) ColorScheme {
 // component whenever the user switches between light and dark mode. It returns
 // ColorSchemeUnknown when the host reports no preference.
 //
-// Styles cannot query the scheme, so choose colors in the component from the
-// returned value.
+// When only styling changes between schemes, prefer declarative
+// [style.Style.Media] rules with [style.Query]().ColorScheme(...) so elements
+// adapt without re-rendering components.
 func UseColorScheme() ColorScheme {
 	getDoc := UseDocument()
 	scheme, setScheme := kitex.UseState(currentScheme(getDoc()))
@@ -58,4 +59,52 @@ func UseColorScheme() ColorScheme {
 		return sub.Cancel
 	})
 	return scheme()
+}
+
+func currentViewport(doc dom.Document) Size {
+	if doc == nil {
+		return Size{}
+	}
+	if view := doc.DefaultView(); view != nil {
+		return view.ViewportSize()
+	}
+	return Size{}
+}
+
+// UseViewport returns the current viewport dimensions in logical pixels and
+// re-renders the component whenever the window or host surface is resized.
+//
+// When only styling changes across breakpoints, prefer declarative
+// [style.Style.Media] rules so layout and paint adapt without re-rendering
+// components.
+func UseViewport() Size {
+	getDoc := UseDocument()
+	size, setSize := kitex.UseState(currentViewport(getDoc()))
+	kitex.UseEffectCleanup(func() func() {
+		doc := getDoc()
+		if doc == nil {
+			return nil
+		}
+		sub := doc.AddEventListener(event.EventResize, func(ev event.Event) {
+			if view := doc.DefaultView(); view != nil {
+				setSize(view.ViewportSize())
+				return
+			}
+			if resize, ok := ev.(*event.ResizeEvent); ok {
+				setSize(Size{Width: resize.Width, Height: resize.Height})
+			}
+		})
+		if cur := currentViewport(doc); cur != size() {
+			setSize(cur)
+		}
+		return sub.Cancel
+	})
+	return size()
+}
+
+// UseWindowSize returns the current window content dimensions in logical pixels
+// and re-renders the component whenever the window is resized. It is an alias
+// for [UseViewport].
+func UseWindowSize() Size {
+	return UseViewport()
 }

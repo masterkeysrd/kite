@@ -188,8 +188,8 @@ func Px(v float32) Dimension {
 	return Dimension{KindPx, v}
 }
 
-// Percent specifies a percentage of the property's reference size (50 means half).
-func Percent(v float32) Dimension {
+// Pct specifies a percentage of the property's reference size (50 means half).
+func Pct(v float32) Dimension {
 	return Dimension{KindPercent, v}
 }
 
@@ -198,20 +198,16 @@ func Fr(v float32) Dimension {
 	return Dimension{KindFr, v}
 }
 
-// Auto leaves the size to the layout algorithm.
-func Auto() Dimension {
-	return Dimension{}
-}
+var (
+	// Auto leaves the size to the layout algorithm.
+	Auto = Dimension{}
 
-// Content requests content-based sizing rather than a fixed length.
-func Content() Dimension {
-	return Dimension{kind: KindContent}
-}
+	// Content requests content-based sizing rather than a fixed length.
+	Content = Dimension{kind: KindContent}
 
-// MaxContent requests the intrinsic size without soft line breaks.
-func MaxContent() Dimension {
-	return Dimension{kind: KindMaxContent}
-}
+	// MaxContent requests the intrinsic size without soft line breaks.
+	MaxContent = Dimension{kind: KindMaxContent}
+)
 
 // FlexItem controls how a flex item is sized along the main axis.
 type FlexItem struct {

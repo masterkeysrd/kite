@@ -142,9 +142,10 @@ type SelectProps struct {
 	OnChange func(string)
 }
 
-//genprops:vdom OptionProps
 // SelectOptionProps configures a [SelectOption] element. The fields before
 // Value are the shared [ElementProps].
+//
+//genprops:vdom OptionProps
 type SelectOptionProps struct {
 	// Value is what the option reports to its select.
 	Value string

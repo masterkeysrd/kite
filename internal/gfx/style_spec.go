@@ -22,12 +22,18 @@ type ForcedPseudoProvider interface {
 	ForcedPseudo(dom.Node) style.PseudoState
 }
 
+// MediaContextProvider is an optional interface implemented by an
+// InteractionState to supply the host viewport and color scheme for @media
+// rule evaluation.
+type MediaContextProvider interface {
+	MediaContext() style.MediaContext
+}
+
 func NewStyleSpec(state InteractionState) styler.Spec[style.Style, style.Computed] {
 	return styler.Spec[style.Style, style.Computed]{
-		Defaults:             style.DefaultStyle(),
-		Root:                 style.DefaultStyle(),
-		Inherit:              inherit,
-		ApplyElementDefaults: elementDefaults,
+		Defaults: style.DefaultStyle(),
+		Root:     style.DefaultStyle(),
+		Inherit:  inherit,
 		ResolveNode: func(_ render.Object, n dom.Node, c style.Computed) style.Computed {
 			return resolve(n, c, state)
 		},
@@ -70,11 +76,34 @@ func styled(n dom.Node) style.StyledElement {
 	return el
 }
 
-func elementDefaults(n dom.Node, c style.Computed, _ *style.Computed) style.Computed {
-	if el := styled(n); el != nil {
-		return el.DefaultStyle().Apply(c)
+// HasMediaRules reports whether n carries conditional @media rules on either
+// its author style or its element default style.
+func HasMediaRules(n dom.Node) bool {
+	el := styled(n)
+	return el != nil && (el.RawStyle().HasMediaRules() || el.DefaultStyle().HasMediaRules())
+}
+
+func mediaContext(n dom.Node, state InteractionState) style.MediaContext {
+	if mp, ok := state.(MediaContextProvider); ok {
+		return mp.MediaContext()
 	}
-	return c
+	var ctx style.MediaContext
+	if n != nil {
+		if doc := n.OwnerDocument(); doc != nil {
+			if view := doc.DefaultView(); view != nil {
+				ctx.Viewport = view.ViewportSize()
+				if provider, ok := view.(interface{ ColorScheme() style.ColorScheme }); ok {
+					ctx.ColorScheme = provider.ColorScheme()
+				}
+			}
+			if ctx.ColorScheme == style.ColorSchemeUnknown {
+				if provider, ok := dom.HostAs[interface{ ColorScheme() style.ColorScheme }](doc); ok {
+					ctx.ColorScheme = provider.ColorScheme()
+				}
+			}
+		}
+	}
+	return ctx
 }
 
 func hasPseudoRules(s style.Style) bool {
@@ -208,16 +237,28 @@ func resolve(n dom.Node, c style.Computed, state InteractionState) style.Compute
 	if el := styled(n); el != nil {
 		defaultStyle := el.DefaultStyle()
 		s := el.RawStyle()
+		defaultHasMedia := defaultStyle.HasMediaRules()
+		rawHasMedia := s.HasMediaRules()
+		if defaultHasMedia || rawHasMedia {
+			mctx := mediaContext(n, state)
+			if defaultHasMedia {
+				defaultStyle = defaultStyle.EvaluateMediaContext(mctx)
+			}
+			if rawHasMedia {
+				s = s.EvaluateMediaContext(mctx)
+			}
+		}
 		defaultHasPseudo := hasPseudoRules(defaultStyle)
 		rawHasPseudo := hasPseudoRules(s)
-		conditional := defaultHasPseudo || rawHasPseudo
+		conditional := defaultHasPseudo || rawHasPseudo || defaultHasMedia || rawHasMedia
 		if dirty := internalDOM.AsDirtyElement(n); dirty != nil {
 			dirty.SetConditionalStyle(conditional)
 		}
 		var ps style.PseudoState
-		if conditional {
+		if defaultHasPseudo || rawHasPseudo {
 			ps = ResolvePseudoState(n, state)
 		}
+		c = defaultStyle.Apply(c)
 		if defaultHasPseudo {
 			c = applyPseudo(defaultStyle, c, ps)
 		}

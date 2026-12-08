@@ -857,7 +857,7 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 			AlignItems(style.AlignCenter).
 			JustifyContent(style.JustifyBetween).
 			Gap(24).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Padding(7, 12).
 			FontSize(13).
 			Color(pal.text).
@@ -901,7 +901,7 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 				Display(style.DisplayFlex).
 				FlexDirection(style.FlexRow).
 				AlignItems(style.AlignCenter).
-				Flex(1, 0, style.Auto()).
+				Flex(1, 0, style.Auto).
 				Gap(6),
 		}, leftChildren...)
 
