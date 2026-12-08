@@ -91,7 +91,7 @@ var (
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			JustifyContent(style.JustifyCenter).
-			Height(style.Percent(100)).
+			Height(style.Pct(100)).
 			Padding(28).
 			Background(style.Hex("#101820")).
 			Color(style.Hex("#edf5f7"))

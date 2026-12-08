@@ -122,7 +122,7 @@ Both ports build sparse styles fluently with `style.S()`, chaining one property 
 
 ```go
 cardStyle := style.S().
-	Width(style.Percent(100)).
+	Width(style.Pct(100)).
 	Padding(1, 2).
 	Border(style.SingleBorder().Color(style.Hex("#334866"))).
 	Background(style.Hex("#111a2e")).
@@ -138,7 +138,7 @@ cardHover := style.S().
 	Border(style.BorderRounded(1, style.Hex("#38bdf8"), 8))
 
 cardStyle := style.S().
-	Width(style.Percent(100)).
+	Width(style.Pct(100)).
 	Padding(12, 16).
 	Border(style.BorderRounded(1, style.Hex("#334866"), 8)).
 	Background(style.Hex("#111a2e")).

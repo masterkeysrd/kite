@@ -355,8 +355,8 @@ func NewDecorationCardsDemo() *element.ViewElement {
 //snippet:start doc-styling-animation-reactive
 var (
 	sweepAnim = &style.Animation{
-		From:      style.S().Transform(style.TranslateX(style.Percent(0))),
-		To:        style.S().Transform(style.TranslateX(style.Percent(150))),
+		From:      style.S().Transform(style.TranslateX(style.Pct(0))),
+		To:        style.S().Transform(style.TranslateX(style.Pct(150))),
 		Duration:  900 * time.Millisecond,
 		Ease:      animation.EaseInOutCubic,
 		Direction: style.AnimationAlternate,
@@ -372,8 +372,8 @@ var (
 			OverflowY(style.OverflowClip)
 
 	sweepBarIdle = style.S().
-			Width(style.Percent(40)).
-			Height(style.Percent(100)).
+			Width(style.Pct(40)).
+			Height(style.Pct(100)).
 			Background(style.Hex("#116f73")).
 			Border(style.BorderRounded(0, style.Transparent, 5))
 
@@ -421,8 +421,8 @@ func NewDeclarativeAnimationDemo() *element.ViewElement {
 	)
 
 	sweep := &style.Animation{
-		From:      style.S().Transform(style.TranslateX(style.Percent(0))),
-		To:        style.S().Transform(style.TranslateX(style.Percent(150))),
+		From:      style.S().Transform(style.TranslateX(style.Pct(0))),
+		To:        style.S().Transform(style.TranslateX(style.Pct(150))),
 		Duration:  900 * time.Millisecond,
 		Ease:      animation.EaseInOutCubic,
 		Direction: style.AnimationAlternate,
@@ -438,8 +438,8 @@ func NewDeclarativeAnimationDemo() *element.ViewElement {
 		OverflowY(style.OverflowClip)
 
 	barIdle := style.S().
-		Width(style.Percent(40)).
-		Height(style.Percent(100)).
+		Width(style.Pct(40)).
+		Height(style.Pct(100)).
 		Background(style.Hex("#116f73")).
 		Border(style.BorderRounded(0, style.Transparent, 5))
 

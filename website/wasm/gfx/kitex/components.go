@@ -115,7 +115,7 @@ var boundaryStyles = func() struct {
 		Muted       style.Style
 	}{
 		Root: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			AlignItems(style.AlignStart).
@@ -150,7 +150,7 @@ var boundaryStyles = func() struct {
 			FocusVisible(&focusRing).
 			Active(&tabActivePress),
 		Card: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			AlignItems(style.AlignStart).
@@ -159,7 +159,7 @@ var boundaryStyles = func() struct {
 			Background(style.Hex("#ffffff")).
 			Border(style.BorderRounded(1, style.Hex("#c9d9df"), 8)),
 		ErrorCard: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			AlignItems(style.AlignStart).

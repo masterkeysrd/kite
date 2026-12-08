@@ -169,8 +169,8 @@ func NewTheme(p Palette) Theme {
 	return Theme{
 		Colors: p,
 		Container: style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
+			Width(style.Pct(100)).
+			Height(style.Pct(100)).
 			Padding(1, 2).
 			Background(p.CanvasBg).
 			Foreground(p.Text),

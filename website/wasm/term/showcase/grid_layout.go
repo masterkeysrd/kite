@@ -34,7 +34,7 @@ var gridStyles = struct {
 		Display(style.DisplayGrid).
 		GridColumnGap(1).
 		GridTemplateColumns(style.Fr(1), style.Fr(1)).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Height(style.Cells(7)).
 		Margin(0, 0, 1, 0),
 	cpuAccent: style.S().

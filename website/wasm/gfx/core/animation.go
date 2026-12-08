@@ -47,7 +47,7 @@ var animStyles = struct {
 	Primary: demo.Default.PrimaryButton,
 	Button:  demo.Default.Button,
 	Panel: style.S().
-		Width(style.Percent(28)).
+		Width(style.Pct(28)).
 		Padding(6, 10).
 		Background(style.Hex("#0f766e")).
 		Color(style.White).
@@ -87,8 +87,8 @@ func WidthTween() dom.Element {
 			Ref(&replayBtn),
 	)
 
-	from := style.S().Width(style.Percent(28))
-	to := style.S().Width(style.Percent(100))
+	from := style.S().Width(style.Pct(28))
+	to := style.S().Width(style.Pct(100))
 	var play *animation.Playback
 
 	replayBtn.OnPress(func() {

@@ -15,9 +15,9 @@ var (
 	signupFocus  = style.S().Border(style.BorderRounded(1, style.Hex("#ffd28c"), 7))
 	signupPage   = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).
 			RowGap(8).Padding(24).
-			Width(style.Percent(100)).Height(style.Percent(100)).
+			Width(style.Pct(100)).Height(style.Pct(100)).
 			Background(style.Hex("#171b2c")).Color(style.Hex("#f2f3ff")).FontSize(14)
-	signupInput = style.S().Width(style.Percent(100)).Padding(8, 10).
+	signupInput = style.S().Width(style.Pct(100)).Padding(8, 10).
 			Background(style.Hex("#22283d")).Border(style.BorderRounded(1, style.Hex("#56617d"), 7)).
 			Focus(&signupFocus)
 	signupButton = style.S().Padding(7, 12).

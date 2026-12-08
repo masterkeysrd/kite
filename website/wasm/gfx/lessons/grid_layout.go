@@ -94,7 +94,7 @@ func gridLayout() dom.Element {
 
 func gridLayoutTile(id, label, value string, fill float32, accent style.Color) *element.ViewElement {
 	meter := element.View(
-		element.View().Style(gridLayoutMeter.Width(style.Percent(fill)).Background(accent)),
+		element.View().Style(gridLayoutMeter.Width(style.Pct(fill)).Background(accent)),
 	).Style(gridLayoutMeter.Background(style.Hex("#304653")))
 
 	return element.View(
@@ -109,7 +109,7 @@ var (
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			JustifyContent(style.JustifyCenter).
-			Height(style.Percent(100)).
+			Height(style.Pct(100)).
 			RowGap(15).
 			Padding(28).
 			Background(style.Hex("#101820")).

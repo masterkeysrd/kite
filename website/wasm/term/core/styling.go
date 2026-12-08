@@ -267,7 +267,7 @@ var ColorSchemePanel = kitex.FC("ColorSchemePanel", func(_ kitex.NoProps) kitex.
 		Background(style.Hex("#fafafa")).
 		Foreground(style.Hex("#222"))
 
-	preferLight := style.Query().ColorScheme(style.ColorSchemeLight)
+	preferLight := style.Q().Light()
 	panelStyle := dark.Padding(0, 2).Media(preferLight, light)
 
 	handleDark := func() {
@@ -311,7 +311,7 @@ func ColorSchemePanelElement() dom.Element {
 		Background(style.Hex("#fafafa")).
 		Foreground(style.Hex("#222"))
 
-	preferLight := style.Query().ColorScheme(style.ColorSchemeLight)
+	preferLight := style.Q().Light()
 	panelStyle := dark.Padding(0, 2).Media(preferLight, light)
 
 	root := element.Box(stylingStyles.Column,

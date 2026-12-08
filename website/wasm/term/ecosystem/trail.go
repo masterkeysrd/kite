@@ -93,7 +93,7 @@ var trailStyles = func() struct {
 		root: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
-			Width(style.Percent(100)),
+			Width(style.Pct(100)),
 		history: style.S().
 			Height(style.Cells(5)),
 		line: style.S().
@@ -119,7 +119,7 @@ var trailStyles = func() struct {
 			Bold(true),
 		live: style.S().
 			BorderTop(true, style.Hex("#334866")).
-			Width(style.Percent(100)),
+			Width(style.Pct(100)),
 		statusRow: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).

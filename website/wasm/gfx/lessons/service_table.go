@@ -18,7 +18,7 @@ var (
 				Border(style.BorderRounded(1, style.Hex("#49636c"), 6)).Focus(&serviceTableFocus)
 	serviceTablePage = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).
 				RowGap(8).Padding(20, 24).
-				Width(style.Percent(100)).Height(style.Percent(100)).
+				Width(style.Pct(100)).Height(style.Pct(100)).
 				Background(style.Hex("#14242b")).Color(style.Hex("#edf9f8")).FontSize(14)
 	serviceTableStripe = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).
 				Padding(5, 10).Background(style.Hex("#20363f"))
@@ -30,9 +30,9 @@ func serviceTableRow(name, health, latency any, ink style.Style, header bool) *e
 		role = "columnheader"
 	}
 	return element.View(
-		element.View(name).WithRole(role).Style(style.S().Width(style.Percent(42))),
-		element.View(health).WithRole(role).Style(ink.Width(style.Percent(32))),
-		element.View(latency).WithRole(role).Style(style.S().Width(style.Percent(26)).TextAlign(style.TextAlignRight)),
+		element.View(name).WithRole(role).Style(style.S().Width(style.Pct(42))),
+		element.View(health).WithRole(role).Style(ink.Width(style.Pct(32))),
+		element.View(latency).WithRole(role).Style(style.S().Width(style.Pct(26)).TextAlign(style.TextAlignRight)),
 	).WithRole("row").Style(serviceTableStripe)
 }
 

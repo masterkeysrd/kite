@@ -156,8 +156,8 @@ var learnStyles = struct {
 	actionRow       style.Style
 }{
 	page: style.S().
-		Width(style.Percent(100)).
-		Height(style.Percent(100)).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)).
 		Padding(18).
 		Background(colorPage).
 		Color(colorText).
@@ -166,7 +166,7 @@ var learnStyles = struct {
 	card: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
-		Height(style.Percent(100)).
+		Height(style.Pct(100)).
 		Padding(18).
 		Background(colorCard).
 		Border(style.BorderRounded(1, colorBorder, 14)).
@@ -276,7 +276,7 @@ var learnStyles = struct {
 		FlexDirection(style.FlexRow).
 		JustifyContent(style.JustifyBetween).
 		AlignItems(style.AlignCenter).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		Padding(8, 10).
 		Background(colorSurface).
 		Border(style.BorderRounded(1, colorSurfaceEdge, 8)),
@@ -286,7 +286,7 @@ var learnStyles = struct {
 		FlexDirection(style.FlexRow).
 		JustifyContent(style.JustifyBetween).
 		AlignItems(style.AlignCenter).
-		Width(style.Percent(100)).
+		Width(style.Pct(100)).
 		TextAlign(style.TextAlignLeft).
 		Padding(8, 10).
 		Background(colorSurface).

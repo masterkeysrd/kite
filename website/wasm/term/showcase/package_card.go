@@ -28,7 +28,7 @@ var cardStyles = struct {
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
 		JustifyContent(style.JustifyCenter),
-	card: demo.Default.Card.Width(style.Percent(100)),
+	card: demo.Default.Card.Width(style.Pct(100)),
 	headerRow: style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexRow).

@@ -114,7 +114,7 @@ var learnStyles = func() struct {
 		input       style.Style
 		checkboxRow style.Style
 	}{
-		shell: demo.Default.Card.Width(style.Percent(100)),
+		shell: demo.Default.Card.Width(style.Pct(100)),
 		headerRow: style.S().
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
@@ -128,13 +128,13 @@ var learnStyles = func() struct {
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexRow).
 			JustifyContent(style.JustifyBetween).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Padding(0, 1).
 			Background(c.Surface).
 			Foreground(c.Text),
 		rowButton: style.S().
 			Border(style.EmptyBorder()).
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Padding(0, 1).
 			Background(c.Surface).
 			Foreground(c.Text).

@@ -53,7 +53,7 @@ var tableStyles = func() struct {
 		summary     style.Style
 	}{
 		table: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			BorderCollapse(style.BorderCollapse).
 			Margin(1, 0, 0, 0),
 		header:      header,

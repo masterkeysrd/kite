@@ -130,8 +130,8 @@ var boundaryStyles = func() struct {
 		Status      style.Style
 	}{
 		Root: style.S().
-			Width(style.Percent(100)).
-			Height(style.Percent(100)).
+			Width(style.Pct(100)).
+			Height(style.Pct(100)).
 			Padding(1, 2).
 			Background(style.Hex("#0b1120")).
 			Foreground(style.Hex("#e2e8f0")).
@@ -161,7 +161,7 @@ var boundaryStyles = func() struct {
 			Focus(activeTabHover).
 			Active(activeTabPress),
 		Card: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Border(style.RoundedBorder().Color(style.Hex("#334866"))).
 			Background(style.Hex("#111a2e")).
 			Foreground(style.Hex("#e2e8f0")).
@@ -170,7 +170,7 @@ var boundaryStyles = func() struct {
 			FlexDirection(style.FlexColumn).
 			AlignItems(style.AlignStart),
 		ErrorCard: style.S().
-			Width(style.Percent(100)).
+			Width(style.Pct(100)).
 			Border(style.RoundedBorder().Color(style.Hex("#f87171"))).
 			Background(style.Hex("#2b141a")).
 			Foreground(style.Hex("#fecaca")).
