@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/gfx"
@@ -23,36 +24,14 @@ type Styles struct {
 	Submit     style.Style
 }
 
-var (
-	submitAccent = style.Hex("#116f73")
-	submitHover  = style.S().Background(style.Hex("#0a5559"))
-	submitFocus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-)
-
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(28).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle,
 
-	Card: style.S().
-		Padding(20).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-		BoxShadow(style.BoxShadow{
-			OffsetY: 5,
-			Blur:    14,
-			Color:   style.RGBA(23, 52, 64, 36),
-		}),
+	Card: demoutil.PanelCardStyle,
 
-	Eyebrow: style.S().
-		FontSize(12).
-		FontWeight(style.FontWeightBold),
+	Eyebrow: demoutil.EyebrowStyle,
 
-	Title: style.S().
-		FontSize(28).
-		FontWeight(style.FontWeightBold),
+	Title: demoutil.TitleStyle,
 
 	FieldLabel: style.S().
 		FontSize(14).
@@ -63,17 +42,9 @@ var styles = Styles{
 		Width(style.Pct(100)).
 		Margin(4, 0, 12, 0),
 
-	Feedback: style.S().
-		Color(style.Hex("#486670")).
-		MarginBottom(12),
+	Feedback: demoutil.MutedStyle.MarginBottom(12),
 
-	Submit: style.S().
-		Background(submitAccent).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, submitAccent, 7)).
-		Padding(8, 14).
-		FocusVisible(&submitFocus).
-		Hover(&submitHover),
+	Submit: demoutil.PrimaryButtonStyle,
 }
 
 type profile struct {

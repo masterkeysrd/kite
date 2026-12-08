@@ -1,10 +1,13 @@
 package main
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 const (
@@ -95,7 +98,7 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 		t.Fatal("expected frosted-dialog to close")
 	}
 
-	// 4. Surfaces tab: outline toggle preserves neighbor bounds.
+	// 4. Surfaces tab: outline toggle preserves neighbor bounds and dark mode keeps contrast.
 	clickID(t, env, "nav-surfaces")
 	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Borders, Shadows, Outlines & Scroll")
 	before := boundsOf(t, env, "outline-neighbor")
@@ -106,9 +109,36 @@ func TestGFXStylingShowcase_AllTabs(t *testing.T) {
 	}
 	clickID(t, env, "surf-sb-overlay")
 
-	// 5. Pseudo & Themes tab: button presses + Kitex theme context switcher.
+	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Flush()
+	for _, id := range []string{"shadow-low", "shadow-medium", "shadow-high", "outline-card", "outline-neighbor"} {
+		cs, ok := style.ComputedFor(env.GetNodeByID(id))
+		if !ok {
+			t.Fatalf("missing computed style for %s", id)
+		}
+		if cs.Background == style.White || cs.Background == cs.Color {
+			t.Fatalf("%s has poor dark-mode contrast: bg=%v fg=%v", id, cs.Background, cs.Color)
+		}
+	}
+	env.Engine.SetColorScheme(gfx.ColorSchemeLight)
+	env.Flush()
+
+	// 5. Pseudo & Themes tab: OS theme (UseTheme + @media) + button presses + Kitex theme context.
 	clickID(t, env, "nav-pseudo")
 	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Pseudo-States & Theme Context")
+	env.SetTheme(gfx.Theme{
+		SystemScheme:  gfx.ColorSchemeLight,
+		Accent:        color.RGBA{R: 10, G: 132, B: 255, A: 255},
+		ReducedMotion: true,
+	})
+	gfxtest.Expect(t, env.GetNodeByID("os-theme-summary")).ToHaveTextContent("Effective: light · Preference: system · OS: light")
+	gfxtest.Expect(t, env.GetNodeByID("os-theme-a11y")).ToHaveTextContent("Accent: #0a84ff · Reduced motion: true · High contrast: false")
+	clickID(t, env, "os-pref-dark")
+	gfxtest.Expect(t, env.GetNodeByID("os-theme-summary")).ToHaveTextContent("Effective: dark · Preference: dark · OS: light")
+	if cs, ok := style.ComputedFor(env.GetNodeByID("os-theme-adaptive")); !ok || cs.Background != style.Hex("#161d2b") {
+		t.Fatalf("expected dark @media background #161d2b, got %+v (ok=%v)", cs.Background, ok)
+	}
+	clickID(t, env, "os-pref-system")
 	clickID(t, env, "pseudo-action")
 	gfxtest.Expect(t, env.GetNodeByID("pseudo-action")).ToHaveTextContent("Presses: 1")
 	clickID(t, env, "theme-Ocean")

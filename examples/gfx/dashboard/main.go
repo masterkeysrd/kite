@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -27,11 +28,7 @@ type Styles struct {
 }
 
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(28).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle,
 
 	Header: style.S().
 		Display(style.DisplayFlex).
@@ -41,25 +38,17 @@ var styles = Styles{
 	Badge: style.S().
 		Width(style.Px(42)).
 		Height(style.Px(42)).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 10)),
+		Border(style.BorderRounded(1, demoutil.Line, 10)).
+		Media(demoutil.DarkQuery, style.S().
+			Border(style.BorderRounded(1, demoutil.DarkLine, 10))),
 
-	Eyebrow: style.S().
-		FontSize(12).
-		FontWeight(style.FontWeightBold),
+	Eyebrow: demoutil.EyebrowStyle,
 
 	Title: style.S().
 		FontSize(26).
 		FontWeight(style.FontWeightBold),
 
-	Card: style.S().
-		Padding(20).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-		BoxShadow(style.BoxShadow{
-			OffsetY: 5,
-			Blur:    14,
-			Color:   style.RGBA(23, 52, 64, 36),
-		}),
+	Card: demoutil.PanelCardStyle.Padding(20),
 
 	MetricGrid: style.S().
 		Display(style.DisplayGrid).
@@ -194,9 +183,9 @@ func makeBadge() image.Image {
 				return uint8(base + (accent-base)*coverage + 0.5)
 			}
 			badge.SetNRGBA(x, y, color.NRGBA{
-				R: blend(20, 241),
-				G: blend(100+float32(y)/scale, 174),
-				B: blend(125, 88),
+				R: blend(2, 99),
+				G: blend(132+float32(y)/(scale*2), 102),
+				B: blend(199, 241),
 				A: 255,
 			})
 		}

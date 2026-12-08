@@ -169,7 +169,7 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	env.Flush()
 	gfxtest.Expect(t, env.GetNodeByID("responsive-scheme")).ToHaveTextContent("Scheme: dark")
 	wsStyle, _ = style.ComputedFor(ws)
-	if wsStyle.Background != style.Hex("#16262d") {
-		t.Fatalf("dark mode workspace background = %v, want #16262d", wsStyle.Background)
+	if wsStyle.Background != style.Hex("#161d2b") {
+		t.Fatalf("dark mode workspace background = %v, want #161d2b", wsStyle.Background)
 	}
 }

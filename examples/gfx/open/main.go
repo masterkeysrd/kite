@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -21,27 +22,11 @@ type Styles struct {
 	Page, Card, Title, Detail, Label, Field, Row, Button, Status style.Style
 }
 
-var (
-	accent = style.Hex("#1e5b68")
-	hover  = style.S().Background(style.Hex("#164550"))
-	focus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#db9b4b")})
-)
-
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(24).
-		Background(style.Hex("#edf3f5")).
-		Color(style.Hex("#203840")),
-	Card: style.S().
-		Padding(20).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 12)),
-	Title: style.S().FontSize(26).FontWeight(style.FontWeightBold),
-	Detail: style.S().
-		Color(style.Hex("#486670")).
-		Margin(4, 0, 10, 0),
+	Page:   demoutil.PageStyle.Padding(24),
+	Card:   demoutil.PanelCardStyle,
+	Title:  style.S().FontSize(26).FontWeight(style.FontWeightBold),
+	Detail: demoutil.MutedStyle.Margin(4, 0, 10, 0),
 	Label: style.S().
 		FontWeight(style.FontWeightBold).
 		Margin(16, 0, 4, 0),
@@ -49,17 +34,9 @@ var styles = Styles{
 		Display(style.DisplayBlock).
 		Width(style.Pct(100)).
 		MarginBottom(8),
-	Row: style.S().Display(style.DisplayFlex).ColumnGap(8),
-	Button: style.S().
-		Background(accent).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, accent, 7)).
-		Padding(6, 12).
-		FocusVisible(&focus).
-		Hover(&hover),
-	Status: style.S().
-		Color(style.Hex("#486670")).
-		MarginTop(12),
+	Row:    demoutil.RowStyle,
+	Button: demoutil.PrimaryButtonStyle.Padding(6, 12),
+	Status: demoutil.MutedStyle.MarginTop(12),
 }
 
 type action func(context.Context, string) error

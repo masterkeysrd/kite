@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/animation"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -25,27 +26,12 @@ type Styles struct {
 	ToastMessage, Close                        style.Style
 }
 
-var (
-	teal       = style.Hex("#116f73")
-	actionHov  = style.S().Background(style.Hex("#0a5559"))
-	quietHov   = style.S().Background(style.Hex("#edf3f5"))
-	focusRing  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-	closeHover = style.S().Color(style.Hex("#111827"))
-)
+var closeHover = style.S().Color(demoutil.Ink).Media(demoutil.DarkQuery, style.S().Color(demoutil.DarkInk))
 
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(28).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle,
 
-	Card: style.S().
-		Height(style.Pct(100)).
-		Padding(20).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
+	Card: demoutil.PanelCardStyle.Height(style.Pct(100)),
 
 	Header: style.S().
 		Display(style.DisplayFlex).
@@ -53,9 +39,9 @@ var styles = Styles{
 		AlignItems(style.AlignStart),
 
 	Marker:  style.S().Width(style.Px(1)).Height(style.Px(1)),
-	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
-	Title:   style.S().FontSize(28).FontWeight(style.FontWeightBold),
-	Hint:    style.S().Color(style.Hex("#486670")).Width(style.Px(230)).Margin(4, 0, 16, 0),
+	Eyebrow: demoutil.EyebrowStyle,
+	Title:   demoutil.TitleStyle,
+	Hint:    demoutil.MutedStyle.Width(style.Px(230)).Margin(4, 0, 16, 0),
 
 	Actions: style.S().
 		Display(style.DisplayFlex).
@@ -63,23 +49,14 @@ var styles = Styles{
 		RowGap(8).
 		Width(style.Px(170)),
 
-	Action: style.S().
+	Action: demoutil.PrimaryButtonStyle.
 		Display(style.DisplayBlock).
-		Width(style.Pct(100)).
-		Background(teal).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, teal, 7)).
-		Padding(8, 14).
-		FocusVisible(&focusRing).
-		Hover(&actionHov),
+		Width(style.Pct(100)),
 
-	Quiet: style.S().
+	Quiet: demoutil.QuietButtonStyle.
 		Display(style.DisplayBlock).
 		Width(style.Pct(100)).
-		Border(style.BorderRounded(1, style.Hex("#aaaaaa"), 7)).
-		Padding(8, 14).
-		FocusVisible(&focusRing).
-		Hover(&quietHov),
+		Padding(8, 14),
 
 	Stack: style.S().
 		Display(style.DisplayFlex).
@@ -92,21 +69,27 @@ var styles = Styles{
 		AlignItems(style.AlignStretch).
 		OverflowX(style.OverflowHidden).
 		OverflowY(style.OverflowHidden).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 10)).
-		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(23, 52, 64, 64)}),
+		Background(style.RGBA(255, 255, 255, 240)).
+		Border(style.BorderRounded(1, demoutil.Line, 10)).
+		BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(15, 23, 42, 32)}).
+		BackdropFilter(style.BackdropBlur(10)).
+		Media(demoutil.DarkQuery, style.S().
+			Background(style.RGBA(24, 31, 46, 235)).
+			Color(demoutil.DarkInk).
+			Border(style.BorderRounded(1, demoutil.DarkLine, 10)).
+			BoxShadow(style.BoxShadow{OffsetY: 8, Blur: 20, Color: style.RGBA(0, 0, 0, 110)})),
 
 	Accent:       style.S().Width(style.Px(5)).Border(style.BorderRounded(0, style.Transparent, 0)),
 	Body:         style.S().Flex(1, 1, style.Auto).Padding(10, 12),
 	ToastTitle:   style.S().FontWeight(style.FontWeightBold),
-	ToastMessage: style.S().FontSize(13).Color(style.Hex("#486670")),
+	ToastMessage: demoutil.SubtitleStyle,
 
 	Close: style.S().
 		Padding(6, 10).
-		Color(style.Hex("#7c9099")).
+		Color(demoutil.Muted).
 		FontSize(18).
 		Border(style.BorderRounded(0, style.Transparent, 8)).
-		FocusVisible(&focusRing).
+		FocusVisible(&demoutil.FocusRing).
 		Hover(&closeHover),
 }
 
@@ -152,9 +135,9 @@ func reduce(s state, a action) state {
 }
 
 var kindColors = map[string]style.Color{
-	"success": style.Hex("#1b8a5a"),
-	"warning": style.Hex("#c77d0a"),
-	"error":   style.Hex("#c0392b"),
+	"success": demoutil.Success,
+	"warning": demoutil.Warning,
+	"error":   demoutil.Danger,
 }
 
 type ToastProps struct {

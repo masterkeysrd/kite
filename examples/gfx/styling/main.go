@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -14,144 +15,38 @@ import (
 )
 
 var (
-	white  = style.Hex("#ffffff")
-	ink    = style.Hex("#11262d")
-	muted  = style.Hex("#486670")
-	teal   = style.Hex("#116f73")
-	ocean  = style.Hex("#1f6f8b")
-	amber  = style.Hex("#d97706")
-	coral  = style.Hex("#e11d48")
-	indigo = style.Hex("#4338ca")
-	forest = style.Hex("#15803d")
-	line   = style.Hex("#c9d9df")
-	paper  = style.Hex("#f6fafb")
-	bgPage = style.Hex("#edf3f5")
-
-	ring   = style.S().Outline(style.Outline{Width: 2, Offset: 2, Color: style.Hex("#f1ae58")})
-	navHv  = style.S().Background(style.Hex("#1b3f49"))
-	chipHv = style.S().Background(style.Hex("#dce9ee"))
-	priHv  = style.S().Background(style.Hex("#0a5559"))
+	white  = demoutil.White
+	ink    = demoutil.Ink
+	muted  = demoutil.Muted
+	teal   = demoutil.Accent
+	ocean  = demoutil.Ocean
+	amber  = demoutil.Amber
+	coral  = demoutil.Coral
+	indigo = demoutil.Indigo
+	forest = demoutil.Emerald
+	line   = demoutil.Line
+	sky    = demoutil.Sky
+	ring   = demoutil.FocusRing
 )
 
 var (
-	page = style.S().
-		Display(style.DisplayFlex).
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Background(bgPage).
-		Color(ink)
-
-	sidebar = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Px(204)).
-		Height(style.Pct(100)).
-		Padding(18, 16).
-		Background(style.Hex("#0f2a31")).
-		Color(style.Hex("#b9d0d6"))
-
-	eyebrow = style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(style.Hex("#f1ae58"))
-	brand   = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(white).MarginTop(2)
-	navList = style.S().
-		MarginTop(20).
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		RowGap(4)
-	navBtn = style.S().
-		Display(style.DisplayBlock).
-		Width(style.Pct(100)).
-		TextAlign(style.TextAlignLeft).
-		Padding(9, 12).
-		Border(style.BorderRounded(0, style.Transparent, 8)).
-		FocusVisible(&ring).
-		Hover(&navHv)
-	navActive = navBtn.Background(style.Hex("#1f4955")).Color(white)
-	sideHint  = style.S().FontSize(12).Color(style.Hex("#8eb0b8")).MarginTop(20)
-
-	mainPane = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Flex(1, 1, style.Px(0)).
-			MinWidth(style.Px(0)).
-			Height(style.Pct(100))
-
-	topBar = style.S().
-		Display(style.DisplayFlex).
-		JustifyContent(style.JustifyBetween).
-		AlignItems(style.AlignCenter).
-		Padding(20, 24, 14, 24)
-	heading  = style.S().FontSize(24).FontWeight(style.FontWeightBold)
-	subhead  = style.S().FontSize(13).Color(muted).MarginTop(2)
-	bodyArea = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(16).
-			Flex(1, 1, style.Px(0)).
-			Width(style.Pct(100)).
-			MinWidth(style.Px(0)).
-			Padding(0, 24, 20, 24).
-			OverflowY(style.OverflowAuto).
-			OverflowX(style.OverflowHidden)
-
-	card = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Pct(100)).
-		MinWidth(style.Px(0)).
-		RowGap(10).
-		Padding(16).
-		Background(white).
-		Border(style.BorderRounded(1, line, 12)).
-		BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 8, Color: style.RGBA(17, 38, 45, 22)})
-	cardHeader = style.S().
-			Display(style.DisplayFlex).
-			FlexWrap(style.FlexWrapOn).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter).
-			Gap(8)
-	cardTitle = style.S().FontSize(16).FontWeight(style.FontWeightBold)
-	cardNote  = style.S().FontSize(12).Color(muted)
-	stage     = style.S().
-			Padding(12).
-			Background(paper).
-			Border(style.BorderRounded(1, line, 8))
-
-	controls = style.S().
-			Display(style.DisplayFlex).
-			FlexWrap(style.FlexWrapOn).
-			AlignItems(style.AlignCenter).
-			Gap(6)
-	pill = style.S().
-		Padding(5, 10).
-		FontSize(12).
-		FontWeight(style.FontWeightMedium).
-		Background(style.Hex("#e7f0f3")).
-		Color(ink).
-		Border(style.BorderRounded(1, line, 6)).
-		FocusVisible(&ring).
-		Hover(&chipHv)
-	pillOn = pill.
-		Background(teal).
-		Color(white).
-		Border(style.BorderRounded(1, teal, 6)).
-		Hover(&priHv)
-	pillLabel = style.S().FontSize(12).FontWeight(style.FontWeightBold).Color(muted)
+	card       = demoutil.CardStyle
+	cardHeader = demoutil.CardHeaderStyle
+	cardTitle  = demoutil.CardTitleStyle
+	cardNote   = demoutil.CardNoteStyle
+	stage      = demoutil.StageStyle
+	controls   = demoutil.ControlsStyle.Gap(6)
+	pillOn     = demoutil.ChipActiveStyle
+	pillLabel  = demoutil.ChipLabelStyle
 )
 
-type section struct {
-	id      string
-	label   string
-	title   string
-	summary string
-}
-
-var sections = []section{
-	{"opacity", "1. Opacity", "RGBA Blending & Subtree Opacity", "Interactive alpha presets, tint picker, Bg/Fg RGBA bands, subtree opacity ladder, and scrim overlay."},
-	{"filters", "2. Filters & Blend", "BackdropFilter & MixBlendMode", "GPU Gaussian blur + 7 color-space filters, live frosted modal backdrop, and all 12 CSS blend modes."},
-	{"overlays", "3. Overlays", "Modal Dialogs & Anchored Popovers", "Top-layer frosted Dialog scrims and anchored Overlay popovers with placement switching."},
-	{"surfaces", "4. Surfaces", "Borders, Shadows, Outlines & Scroll", "Corner radii, elevation shadows, layout-neutral outlines, and custom styled scrollbars."},
-	{"pseudo", "5. Pseudo & Themes", "Pseudo-States & Theme Context", "Interactive :hover/:active/:focus-visible/:disabled/:checked, live Kitex themes, and inheritance."},
-	{"motion", "6. Motion", "Transforms & Animations", "Paint-only Transform translations (hit-testable) and declarative visibility-gated Animation."},
+var sections = []demoutil.NavItem{
+	{ID: "opacity", Label: "1. Opacity", Title: "RGBA Blending & Subtree Opacity", Summary: "Interactive alpha presets, tint picker, Bg/Fg RGBA bands, subtree opacity ladder, and scrim overlay."},
+	{ID: "filters", Label: "2. Filters & Blend", Title: "BackdropFilter & MixBlendMode", Summary: "GPU Gaussian blur + 7 color-space filters, live frosted modal backdrop, and all 12 CSS blend modes."},
+	{ID: "overlays", Label: "3. Overlays", Title: "Modal Dialogs & Anchored Popovers", Summary: "Top-layer frosted Dialog scrims and anchored Overlay popovers with placement switching."},
+	{ID: "surfaces", Label: "4. Surfaces", Title: "Borders, Shadows, Outlines & Scroll", Summary: "Corner radii, elevation shadows, layout-neutral outlines, and custom styled scrollbars."},
+	{ID: "pseudo", Label: "5. Pseudo & Themes", Title: "Pseudo-States & Theme Context", Summary: "Interactive :hover/:active/:focus-visible/:disabled/:checked, live Kitex themes, and inheritance."},
+	{ID: "motion", Label: "6. Motion", Title: "Transforms & Animations", Summary: "Paint-only Transform translations (hit-testable) and declarative visibility-gated Animation."},
 }
 
 type colorBand struct {
@@ -169,11 +64,9 @@ var colorBands = []colorBand{
 }
 
 func chip(id, label string, active bool, onPress func()) kitex.Node {
-	s := pill
-	if active {
-		s = pillOn
-	}
-	return gfx.Button(gfx.ButtonProps{ID: id, Style: s, OnPress: onPress}, kitex.Text(label))
+	return demoutil.Chip.Props(demoutil.ChipProps{
+		Key: id, ID: id, Label: label, Active: active, OnPress: onPress,
+	})
 }
 
 // --- 1. Opacity & RGBA Tab ---
@@ -324,12 +217,7 @@ var OpacityTab = kitex.FC("OpacityTab", func(kitex.NoProps) kitex.Node {
 			Style:           style.S().Background(scrimColor),
 			OnCancel:        func() { setScrimOpen(false) },
 		}, gfx.View(gfx.ViewProps{
-			Style: style.S().
-				Width(style.Px(340)).
-				Padding(20).
-				Background(white).
-				Border(style.BorderRounded(1, line, 12)).
-				BoxShadow(style.BoxShadow{OffsetY: 8, Blur: 24, Color: style.RGBA(15, 42, 49, 60)}),
+			Style: demoutil.PanelCardStyle.Width(style.Px(340)).Padding(20),
 		},
 			gfx.View(gfx.ViewProps{Style: style.S().FontSize(16).FontWeight(style.FontWeightBold)},
 				kitex.Text("Translucent Scrim Overlay")),
@@ -630,11 +518,11 @@ var OverlaysTab = kitex.FC("OverlaysTab", func(kitex.NoProps) kitex.Node {
 		}, gfx.View(gfx.ViewProps{
 			Style: style.S().
 				Padding(10, 14).
-				Background(style.RGBA(15, 42, 49, 215)).
+				Background(style.RGBA(17, 22, 34, 225)).
 				Color(white).
 				FontSize(12).
-				Border(style.BorderRounded(1, style.Hex("#38bdf8"), 10)).
-				BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 16, Color: style.RGBA(15, 42, 49, 65)}).
+				Border(style.BorderRounded(1, sky, 10)).
+				BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(15, 23, 42, 60)}).
 				BackdropFilter(style.BackdropBlur(8)),
 		}, kitex.Textf("Anchored popover (%s)", pLabel(placement())))))
 	}
@@ -644,16 +532,17 @@ var OverlaysTab = kitex.FC("OverlaysTab", func(kitex.NoProps) kitex.Node {
 			ID:              "frosted-dialog",
 			AccessibleLabel: "Frosted dialog",
 			Style: style.S().
-				Background(style.RGBA(15, 42, 49, 95)).
+				Background(style.RGBA(15, 23, 42, 95)).
 				BackdropFilter(style.BackdropBlur(8).Brightness(0.8)),
 			OnCancel: func() { setModalOpen(false) },
 		}, gfx.View(gfx.ViewProps{
 			Style: style.S().
 				Width(style.Px(340)).
 				Padding(20).
-				Background(style.RGBA(255, 255, 255, 228)).
+				Background(style.RGBA(255, 255, 255, 232)).
+				Color(ink).
 				Border(style.BorderRounded(1, white, 14)).
-				BoxShadow(style.BoxShadow{OffsetY: 10, Blur: 28, Color: style.RGBA(15, 42, 49, 75)}).
+				BoxShadow(style.BoxShadow{OffsetY: 10, Blur: 28, Color: style.RGBA(15, 23, 42, 70)}).
 				BackdropFilter(style.BackdropBlur(12).Saturate(1.2)),
 		},
 			gfx.View(gfx.ViewProps{Style: style.S().FontSize(17).FontWeight(style.FontWeightBold)},
@@ -680,13 +569,15 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 	outlined, setOutlined := kitex.UseState(true)
 	overlaySB, setOverlaySB := kitex.UseState(false)
 
-	ringCardStyle := style.S().
+	ringCardStyle := demoutil.TileStyle.
 		Flex(1, 1, style.Px(0)).
 		Padding(14).
-		Background(white).
-		Border(style.BorderRounded(1, line, 10))
+		Border(style.BorderRounded(1, line, 10)).
+		Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, demoutil.DarkLine, 10)))
 	if outlined() {
-		ringCardStyle = ringCardStyle.Outline(style.Outline{Width: 3, Offset: 3, Color: teal})
+		ringCardStyle = ringCardStyle.
+			Outline(style.Outline{Width: 3, Offset: 3, Color: teal}).
+			Media(demoutil.DarkQuery, style.S().Outline(style.Outline{Width: 3, Offset: 3, Color: sky}))
 	}
 
 	sbMode := style.ScrollbarClassic
@@ -697,8 +588,12 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 	for i := range rows {
 		rows[i] = gfx.View(gfx.ViewProps{
 			Key: fmt.Sprintf("sb-row-%d", i),
-			Style: style.S().Padding(6, 10).MarginBottom(4).Background(white).
-				Border(style.BorderRounded(1, line, 6)).FontSize(12),
+			Style: demoutil.TileStyle.
+				Padding(6, 10).
+				MarginBottom(4).
+				Border(style.BorderRounded(1, line, 6)).
+				FontSize(12).
+				Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, demoutil.DarkLine, 6))),
 		}, kitex.Textf("Styled scroll row #%02d", i+1))
 	}
 
@@ -710,19 +605,31 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 			gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("Elevation Shadows & Corner Radii")),
 			gfx.View(gfx.ViewProps{Style: stage.Display(style.DisplayFlex).ColumnGap(16).Padding(18)},
 				gfx.View(gfx.ViewProps{
-					Style: style.S().Flex(1, 1, style.Px(0)).Padding(14).Background(white).
+					ID: "shadow-low",
+					Style: demoutil.TileStyle.Flex(1, 1, style.Px(0)).Padding(14).
 						Border(style.BorderRounded(1, line, 6)).
-						BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 6, Color: style.RGBA(17, 38, 45, 28)}),
+						BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 6, Color: style.RGBA(15, 23, 42, 22)}).
+						Media(demoutil.DarkQuery, style.S().
+							Border(style.BorderRounded(1, demoutil.DarkLine, 6)).
+							BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 96)})),
 				}, kitex.Text("Low · r=6")),
 				gfx.View(gfx.ViewProps{
-					Style: style.S().Flex(1, 1, style.Px(0)).Padding(14).Background(white).
+					ID: "shadow-medium",
+					Style: demoutil.TileStyle.Flex(1, 1, style.Px(0)).Padding(14).
 						Border(style.BorderRounded(1, line, 14)).
-						BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 16, Color: style.RGBA(17, 38, 45, 44)}),
+						BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 16, Color: style.RGBA(15, 23, 42, 36)}).
+						Media(demoutil.DarkQuery, style.S().
+							Border(style.BorderRounded(1, demoutil.DarkLine, 14)).
+							BoxShadow(style.BoxShadow{OffsetY: 6, Blur: 18, Color: style.RGBA(0, 0, 0, 128)})),
 				}, kitex.Text("Medium · r=14")),
 				gfx.View(gfx.ViewProps{
-					Style: style.S().Flex(1, 1, style.Px(0)).Padding(14).Background(white).
+					ID: "shadow-high",
+					Style: demoutil.TileStyle.Flex(1, 1, style.Px(0)).Padding(14).
 						Border(style.BorderRounded(2, teal, 22)).
-						BoxShadow(style.BoxShadow{OffsetY: 10, Blur: 24, Spread: 1, Color: style.RGBA(17, 111, 115, 55)}),
+						BoxShadow(style.BoxShadow{OffsetY: 10, Blur: 24, Spread: 1, Color: style.RGBA(2, 132, 199, 55)}).
+						Media(demoutil.DarkQuery, style.S().
+							Border(style.BorderRounded(2, sky, 22)).
+							BoxShadow(style.BoxShadow{OffsetY: 10, Blur: 24, Spread: 1, Color: style.RGBA(56, 189, 248, 65)})),
 				}, kitex.Text("High · r=22")),
 			),
 		),
@@ -736,8 +643,9 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 					kitex.Text("Toggling this 3px ring never shifts neighbors.")),
 				gfx.View(gfx.ViewProps{
 					ID: "outline-neighbor",
-					Style: style.S().Flex(1, 1, style.Px(0)).Padding(14).Background(white).
-						Border(style.BorderRounded(1, line, 10)),
+					Style: demoutil.TileStyle.Flex(1, 1, style.Px(0)).Padding(14).
+						Border(style.BorderRounded(1, line, 10)).
+						Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, demoutil.DarkLine, 10))),
 				}, kitex.Text("Neighbor stays locked in place.")),
 			),
 		),
@@ -758,10 +666,19 @@ var SurfacesTab = kitex.FC("SurfacesTab", func(kitex.NoProps) kitex.Node {
 						Mode:             style.Some(sbMode),
 						Width:            style.Some(float32(10)),
 						Radius:           style.Some(float32(5)),
-						TrackColor:       style.Some(style.Hex("#e0f2fe")),
+						TrackColor:       style.Some(demoutil.AccentSoft),
 						TrackBorderColor: style.Some(style.Hex("#bae6fd")),
 						ThumbColor:       style.Some(ocean),
-					}),
+					}).
+					Media(demoutil.DarkQuery, style.S().
+						Scrollbar(style.Scrollbar{
+							Mode:             style.Some(sbMode),
+							Width:            style.Some(float32(10)),
+							Radius:           style.Some(float32(5)),
+							TrackColor:       style.Some(demoutil.DarkControlBg),
+							TrackBorderColor: style.Some(demoutil.SidebarBorder),
+							ThumbColor:       style.Some(sky),
+						})),
 			}, rows...),
 		),
 	)
@@ -821,14 +738,56 @@ var ThemedCard = kitex.FC("ThemedCard", func(kitex.NoProps) kitex.Node {
 	)
 })
 
+type themePrefHost interface {
+	SetColorSchemePreference(gfx.Preference)
+}
+
+var osAdaptiveCard = demoutil.TileStyle.
+	Padding(12, 16).
+	Background(demoutil.PageBg).
+	Border(style.BorderRounded(1, line, 10)).
+	Media(demoutil.DarkQuery, style.S().
+		Background(demoutil.DarkPanelBg).
+		Color(demoutil.DarkInk).
+		Border(style.BorderRounded(1, demoutil.DarkLine, 10)))
+
 var PseudoThemesTab = kitex.FC("PseudoThemesTab", func(kitex.NoProps) kitex.Node {
 	presses, setPresses := kitex.UseState(0)
 	disabled, setDisabled := kitex.UseState(false)
 	checked, setChecked := kitex.UseState(true)
 	themeIdx, setThemeIdx := kitex.UseState(0)
+	getDoc := gfx.UseDocument()
+	osTheme := gfx.UseTheme()
 
-	hoverS := style.S().Background(style.Hex("#0d5c60"))
-	activeS := style.S().Background(style.Hex("#073d40"))
+	setPref := func(pref gfx.Preference) {
+		if h, ok := dom.HostAs[themePrefHost](getDoc()); ok {
+			h.SetColorSchemePreference(pref)
+		}
+	}
+
+	accentColor := teal
+	accentLabel := "default"
+	if osTheme.HasAccent() {
+		accentColor = style.ColorFromStd(osTheme.Accent)
+		accentLabel = accentColor.String()
+	}
+
+	prefChoices := []struct {
+		pref  gfx.Preference
+		label string
+	}{
+		{gfx.PreferenceSystem, "System"},
+		{gfx.PreferenceLight, "Light"},
+		{gfx.PreferenceDark, "Dark"},
+	}
+	prefBtns := make([]kitex.Node, len(prefChoices))
+	for i, c := range prefChoices {
+		p := c.pref
+		prefBtns[i] = chip("os-pref-"+p.String(), c.label, osTheme.Preference == p, func() { setPref(p) })
+	}
+
+	hoverS := style.S().Background(style.Hex("#0369a1"))
+	activeS := style.S().Background(style.Hex("#075985"))
 	disS := style.S().Opacity(0.45)
 	btnStyle := style.S().
 		Padding(9, 16).
@@ -851,6 +810,27 @@ var PseudoThemesTab = kitex.FC("PseudoThemesTab", func(kitex.NoProps) kitex.Node
 		ID:    "panel-pseudo",
 		Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Pct(100)).RowGap(16),
 	},
+		gfx.View(gfx.ViewProps{Style: card},
+			gfx.View(gfx.ViewProps{Style: cardHeader},
+				gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("OS Theme & Color Scheme (UseTheme)")),
+				gfx.View(gfx.ViewProps{Style: controls}, prefBtns...),
+			),
+			gfx.View(gfx.ViewProps{
+				ID:    "os-theme-adaptive",
+				Style: osAdaptiveCard.Display(style.DisplayFlex).AlignItems(style.AlignCenter).Gap(14),
+			},
+				gfx.View(gfx.ViewProps{
+					ID:    "os-accent-swatch",
+					Style: style.S().Width(style.Px(34)).Height(style.Px(34)).Background(accentColor).Border(style.BorderRounded(1, line, 8)),
+				}),
+				gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(3)},
+					gfx.View(gfx.ViewProps{ID: "os-theme-summary", Style: style.S().FontWeight(style.FontWeightBold).FontSize(13)},
+						kitex.Textf("Effective: %s · Preference: %s · OS: %s", osTheme.Scheme, osTheme.Preference, osTheme.SystemScheme)),
+					gfx.View(gfx.ViewProps{ID: "os-theme-a11y", Style: style.S().FontSize(12).Opacity(0.8)},
+						kitex.Textf("Accent: %s · Reduced motion: %v · High contrast: %v", accentLabel, osTheme.ReducedMotion, osTheme.HighContrast)),
+				),
+			),
+		),
 		gfx.View(gfx.ViewProps{Style: card},
 			gfx.View(gfx.ViewProps{Style: cardHeader},
 				gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text("Interactive Pseudo-States")),
@@ -965,20 +945,11 @@ var App = kitex.FC("StylingShowcase", func(kitex.NoProps) kitex.Node {
 	active, setActive := kitex.UseState("opacity")
 
 	cur := sections[0]
-	navItems := make([]kitex.Node, len(sections))
-	for i, sec := range sections {
-		s := navBtn
-		if sec.id == active() {
-			s = navActive
+	for _, sec := range sections {
+		if sec.ID == active() {
 			cur = sec
+			break
 		}
-		id := sec.id
-		navItems[i] = gfx.Button(gfx.ButtonProps{
-			Key:     id,
-			ID:      "nav-" + id,
-			Style:   s,
-			OnPress: func() { setActive(id) },
-		}, kitex.Text(sec.label))
 	}
 
 	var body kitex.Node
@@ -997,24 +968,16 @@ var App = kitex.FC("StylingShowcase", func(kitex.NoProps) kitex.Node {
 		body = OpacityTab()
 	}
 
-	return gfx.View(gfx.ViewProps{Style: page},
-		gfx.View(gfx.ViewProps{Style: sidebar},
-			gfx.View(gfx.ViewProps{Style: eyebrow}, kitex.Text("KITE  /  GFX")),
-			gfx.View(gfx.ViewProps{Style: brand}, kitex.Text("Styling")),
-			gfx.View(gfx.ViewProps{Style: navList}, navItems...),
-			gfx.View(gfx.ViewProps{Style: sideHint},
-				kitex.Text("Six live tabs for RGBA opacity, GPU BackdropFilter, MixBlendMode, Overlays, Themes, and Motion.")),
-		),
-		gfx.View(gfx.ViewProps{Style: mainPane},
-			gfx.View(gfx.ViewProps{Style: topBar},
-				gfx.View(gfx.ViewProps{},
-					gfx.View(gfx.ViewProps{ID: "section-title", Style: heading}, kitex.Text(cur.title)),
-					gfx.View(gfx.ViewProps{Style: subhead}, kitex.Text(cur.summary)),
-				),
-			),
-			gfx.View(gfx.ViewProps{Style: bodyArea}, body),
-		),
-	)
+	return demoutil.Showcase.Props(demoutil.ShowcaseProps{
+		Brand:        "Styling",
+		SidebarWidth: 204,
+		Hint:         "Six live tabs for RGBA opacity, GPU BackdropFilter, MixBlendMode, Overlays, Themes, and Motion.",
+		Items:        sections,
+		ActiveID:     cur.ID,
+		OnSelect:     setActive,
+		Title:        cur.Title,
+		Summary:      cur.Summary,
+	}, body)
 })
 
 func main() {

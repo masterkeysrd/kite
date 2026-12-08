@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
@@ -33,21 +34,21 @@ type ribbonShellProps struct {
 var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, children ...kitex.Node) kitex.Node {
 	dark := gfx.UseColorScheme() == gfx.ColorSchemeDark
 
-	barBg := style.Hex("#e7eff2")
-	barBorder := style.Hex("#c7d6dc")
-	labelColor := style.Hex("#425c66")
-	kbdBg := style.Hex("#ffffff")
-	kbdBorder := style.Hex("#bfd0d7")
-	kbdColor := style.Hex("#0f2a31")
-	addrColor := style.Hex("#58737d")
+	barBg := demoutil.SubtleBg
+	barBorder := demoutil.Line
+	labelColor := demoutil.Muted
+	kbdBg := demoutil.White
+	kbdBorder := demoutil.Border
+	kbdColor := demoutil.Ink
+	addrColor := demoutil.Muted
 	if dark {
-		barBg = style.Hex("#0d1c22")
-		barBorder = style.Hex("#1f3a44")
-		labelColor = style.Hex("#9db7c0")
-		kbdBg = style.Hex("#17303a")
-		kbdBorder = style.Hex("#284c59")
-		kbdColor = style.Hex("#e3f0f4")
-		addrColor = style.Hex("#7898a3")
+		barBg = demoutil.DarkSubtleBg
+		barBorder = demoutil.SidebarBorder
+		labelColor = demoutil.DarkMuted
+		kbdBg = demoutil.DarkSurfaceBg
+		kbdBorder = demoutil.DarkLine
+		kbdColor = demoutil.DarkInk
+		addrColor = demoutil.SidebarMuted
 	}
 
 	rootStyle := style.S().

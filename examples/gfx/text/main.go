@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -17,47 +18,37 @@ const (
 )
 
 var (
-	ink       = style.Hex("#14262e")
-	muted     = style.Hex("#4c6772")
-	teal      = style.Hex("#0e6b70")
-	tealSoft  = style.Hex("#e3f1f2")
-	border    = style.Hex("#cddbe0")
-	canvasBg  = style.Hex("#edf3f5")
-	cardBg    = style.Hex("#ffffff")
-	surfaceBg = style.Hex("#f6fafb")
-	codeBg    = style.Hex("#eaf1f4")
-	darkBg    = style.Hex("#0f2830")
-	amber     = style.Hex("#f1ae58")
+	ink      = demoutil.Ink
+	muted    = demoutil.Muted
+	teal     = demoutil.Accent
+	sky      = demoutil.Sky
+	border   = demoutil.Line
+	darkLine = demoutil.DarkLine
+	cardBg   = demoutil.SurfaceBg
 
-	focusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: amber})
-	inputFoc  = style.S().Background(cardBg).Border(style.BorderRounded(1, teal, 8))
-	btnHover  = style.S().Background(style.Hex("#e2ecef"))
+	focusRing = demoutil.FocusRing
+	inputFoc  = style.S().Background(cardBg).Border(style.BorderRounded(1, teal, 8)).Media(demoutil.DarkQuery, style.S().Background(demoutil.DarkSurfaceBg).Border(style.BorderRounded(1, sky, 8)))
 
-	pageStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Pct(100)).
-			Height(style.Pct(100)).
-			Background(canvasBg).
-			Color(ink)
+	pageStyle = demoutil.ShellPageStyle.FlexDirection(style.FlexColumn)
 
 	headerStyle = style.S().
 			Display(style.DisplayFlex).
 			JustifyContent(style.JustifyBetween).
 			AlignItems(style.AlignCenter).
 			Padding(16, 24).
-			Background(darkBg).
-			Color(style.Hex("#ffffff"))
+			Background(demoutil.SidebarBg).
+			Border(style.Border{Widths: style.Edges{Bottom: 1}, Color: demoutil.SidebarBorder}).
+			Color(demoutil.White)
 
-	headerTitle = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(style.Hex("#ffffff"))
-	headerSub   = style.S().FontSize(13).Color(style.Hex("#b7cfd6")).MarginTop(2)
+	headerTitle = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(demoutil.White)
+	headerSub   = style.S().FontSize(13).Color(demoutil.DarkMuted).MarginTop(2)
 	headerBadge = style.S().
 			FontFamily("monospace").
 			FontSize(11).
-			Color(amber).
-			Background(style.Hex("#193b45")).
+			Color(sky).
+			Background(demoutil.SkySoft).
 			Padding(4, 10).
-			Border(style.BorderRounded(1, style.Hex("#285461"), 999))
+			Border(style.BorderRounded(1, style.RGBA(56, 189, 248, 72), 999))
 
 	scrollStyle = style.S().
 			Display(style.DisplayFlex).
@@ -68,54 +59,26 @@ var (
 			OverflowY(style.OverflowAuto).
 			OverflowX(style.OverflowHidden)
 
-	cardStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(10).
-			Padding(18).
-			Background(cardBg).
-			Border(style.BorderRounded(1, border, 14)).
-			BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 10, Color: style.RGBA(20, 44, 54, 24)})
+	cardStyle = demoutil.CardStyle.Padding(18)
 
-	cardHeaderStyle = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter)
-
-	cardTitleStyle = style.S().FontSize(16).FontWeight(style.FontWeightBold).Color(ink)
-	cardTagStyle   = style.S().
-			FontFamily("monospace").
-			FontSize(11).
-			Color(teal).
-			Background(tealSoft).
-			Padding(2, 8).
-			Border(style.BorderRounded(0, style.Transparent, 6))
-
-	stageStyle = style.S().
+	cardHeaderStyle = demoutil.CardHeaderStyle
+	cardTitleStyle  = demoutil.CardTitleStyle
+	cardTagStyle    = demoutil.TagStyle.Padding(2, 8)
+	stageStyle      = demoutil.StageStyle.
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			RowGap(8).
 			Padding(14).
-			Background(surfaceBg).
-			Border(style.BorderRounded(1, border, 10))
+			Border(style.BorderRounded(1, border, 10)).
+			Media(demoutil.DarkQuery, style.S().
+				Background(demoutil.DarkSubtleBg).
+				Border(style.BorderRounded(1, darkLine, 10)))
 
-	rowStyle = style.S().
-			Display(style.DisplayFlex).
-			AlignItems(style.AlignCenter).
-			ColumnGap(10)
+	rowStyle     = demoutil.RowStyle.ColumnGap(10)
+	wrapRowStyle = style.S().Display(style.DisplayFlex).FlexWrap(style.FlexWrapOn).AlignItems(style.AlignCenter).Gap(8, 14)
 
-	wrapRowStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexWrap(style.FlexWrapOn).
-			AlignItems(style.AlignCenter).
-			Gap(8, 14)
-
-	scriptTagStyle = style.S().
-			FontFamily("monospace").
-			FontSize(11).
+	scriptTagStyle = demoutil.TagStyle.
 			FontWeight(style.FontWeightBold).
-			Color(teal).
-			Background(tealSoft).
 			Width(style.Px(46)).
 			TextAlign(style.TextAlignCenter).
 			Padding(2, 4).
@@ -124,18 +87,20 @@ var (
 	codePillStyle = style.S().
 			FontFamily("monospace").
 			FontSize(13).
-			Color(style.Hex("#0d4f54")).
-			Background(codeBg).
+			Color(demoutil.AccentHover).
+			Background(demoutil.PageBg).
 			Padding(2, 6).
-			Border(style.BorderRounded(1, border, 5))
+			Border(style.BorderRounded(1, border, 5)).
+			Media(demoutil.DarkQuery, style.S().
+				Color(style.Hex("#7dd3fc")).
+				Background(demoutil.DarkSubtleBg).
+				Border(style.BorderRounded(1, darkLine, 5)))
 
-	hintStyle = style.S().FontSize(12).Color(muted)
+	hintStyle = demoutil.HintStyle
 
 	inputStyle = style.S().
 			Width(style.Pct(100)).
 			FontSize(15).
-			Background(cardBg).
-			Border(style.BorderRounded(1, style.Hex("#9db7c0"), 8)).
 			Focus(&inputFoc)
 
 	areaStyle = style.S().
@@ -143,18 +108,9 @@ var (
 			Height(style.Px(112)).
 			FontSize(14).
 			LineHeight(22).
-			Background(cardBg).
-			Border(style.BorderRounded(1, style.Hex("#9db7c0"), 8)).
 			Focus(&inputFoc)
 
-	resetBtnStyle = style.S().
-			FontSize(12).
-			Color(ink).
-			Background(surfaceBg).
-			Padding(5, 10).
-			Border(style.BorderRounded(1, border, 7)).
-			Hover(&btnHover).
-			FocusVisible(&focusRing)
+	resetBtnStyle = demoutil.QuietButtonStyle.FontSize(12).Padding(5, 10)
 )
 
 type scriptSample struct {

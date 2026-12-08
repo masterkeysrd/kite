@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -16,25 +17,19 @@ import (
 )
 
 var (
-	white  = style.Hex("#ffffff")
-	teal   = style.Hex("#116f73")
-	muted  = style.Hex("#486670")
-	line   = style.Hex("#c9d9df")
-	paper  = style.Hex("#f6fafb")
-	amber  = style.Hex("#f1ae58")
-	ring   = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: amber})
-	dim    = style.S().Opacity(0.5)
-	tealHv = style.S().Background(style.Hex("#0a5559"))
-	paleHv = style.S().Background(style.Hex("#edf3f5"))
-	navHv  = style.S().Background(style.Hex("#1b3f49"))
+	white    = demoutil.White
+	teal     = demoutil.Accent
+	sky      = demoutil.Sky
+	amber    = demoutil.Warning
+	muted    = demoutil.Muted
+	line     = demoutil.Line
+	darkLine = demoutil.DarkLine
+	ring     = demoutil.FocusRing
+	navHv    = demoutil.NavHoverStyle
 )
 
 var (
-	page = style.S().
-		Display(style.DisplayFlex).
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Background(style.Hex("#edf3f5"))
+	page = demoutil.ShellPageStyle
 
 	sidebar = style.S().
 		Display(style.DisplayFlex).
@@ -42,11 +37,12 @@ var (
 		Width(style.Px(190)).
 		Height(style.Pct(100)).
 		Padding(16).
-		Background(style.Hex("#0f2a31")).
-		Color(style.Hex("#b9d0d6"))
+		Background(demoutil.SidebarBg).
+		Border(style.Border{Widths: style.Edges{Right: 1}, Color: demoutil.SidebarBorder}).
+		Color(demoutil.SidebarText)
 
 	brand    = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(white)
-	eyebrow  = style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(amber)
+	eyebrow  = style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(sky)
 	navGroup = style.S().MarginTop(20).
 			Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(2)
 	navButton = style.S().
@@ -57,8 +53,8 @@ var (
 			Border(style.BorderRounded(0, style.Transparent, 8)).
 			FocusVisible(&ring).
 			Hover(&navHv)
-	navActive = navButton.Background(style.Hex("#1f4955")).Color(white)
-	sideNote  = style.S().FontSize(12).MarginTop(16)
+	navActive = navButton.Background(demoutil.NavActiveBg).Color(sky).FontWeight(style.FontWeightSemiBold)
+	sideNote  = style.S().FontSize(12).Color(demoutil.SidebarMuted).MarginTop(16)
 
 	content = style.S().
 		Display(style.DisplayFlex).
@@ -73,15 +69,22 @@ var (
 		AlignItems(style.AlignCenter).
 		MarginBottom(16)
 	title       = style.S().FontSize(26).FontWeight(style.FontWeightBold)
-	subtitle    = style.S().Color(muted).MarginTop(2)
+	subtitle    = demoutil.SubtitleStyle.MarginTop(2)
 	searchFocus = style.S().
 			Background(white).
-			Border(style.BorderRounded(1, teal, 8))
+			Border(style.BorderRounded(1, teal, 8)).
+			Media(demoutil.DarkQuery, style.S().
+				Background(demoutil.DarkSurfaceBg).
+				Border(style.BorderRounded(1, sky, 8)))
 	search = style.S().
 		Width(style.Px(220)).
-		Background(style.Hex("#d8e6eb")).
-		Border(style.BorderRounded(1, style.Hex("#9ab5bf"), 8)).
-		Focus(&searchFocus)
+		Background(white).
+		Border(style.BorderRounded(1, demoutil.Border, 8)).
+		Focus(&searchFocus).
+		Media(demoutil.DarkQuery, style.S().
+			Background(demoutil.DarkSurfaceBg).
+			Color(demoutil.DarkInk).
+			Border(style.BorderRounded(1, darkLine, 8)))
 
 	grid = style.S().
 		Display(style.DisplayFlex).
@@ -94,69 +97,46 @@ var (
 	cardBox = style.S().
 		Display(style.DisplayBlock).
 		Width(style.Px(336)).
-		Margin(0, 16, 16, 0).
-		Padding(16).
-		Background(white).
-		Border(style.BorderRounded(1, line, 14)).
-		BoxShadow(style.BoxShadow{OffsetY: 3, Blur: 10, Color: style.RGBA(23, 52, 64, 28)})
-	cardHead = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter)
-	cardTitle = style.S().FontSize(17).FontWeight(style.FontWeightBold)
-	tag       = style.S().
-			FontFamily("monospace").FontSize(11).Color(teal).
-			Background(style.Hex("#e4f1f2")).
-			Padding(2, 6).
-			Border(style.BorderRounded(0, style.Transparent, 6))
-	summary = style.S().FontSize(13).Color(muted).MarginTop(6)
-	stage   = style.S().
+		Margin(0, 16, 16, 0)
+	summary = style.S().FontSize(13).Color(muted).MarginTop(6).Media(demoutil.DarkQuery, style.S().Color(demoutil.DarkMuted))
+	stage   = demoutil.StageStyle.
 		MarginTop(12).
-		Padding(12).
-		Background(paper).
-		Border(style.BorderRounded(1, line, 10))
+		Border(style.BorderRounded(1, line, 10)).
+		Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, darkLine, 10)))
 	empty = style.S().Color(muted).Padding(24)
 
-	column = style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(8)
-	row    = style.S().Display(style.DisplayFlex).AlignItems(style.AlignCenter).ColumnGap(8)
-	hint   = style.S().FontSize(12).Color(muted)
+	column = demoutil.ColumnStyle
+	row    = demoutil.RowStyle
+	hint   = demoutil.HintStyle
 	grow   = style.S().Flex(1, 1, style.Px(0))
 	full   = style.S().Width(style.Pct(100))
 	label  = style.S().Display(style.DisplayInlineBlock).Cursor(style.CursorPointer)
-	strong = style.S().FontWeight(style.FontWeightBold).Color(teal)
+	strong = style.S().FontWeight(style.FontWeightBold).Color(teal).Media(demoutil.DarkQuery, style.S().Color(sky))
 
-	primary = style.S().
-		Background(teal).
-		Color(white).
-		Border(style.BorderRounded(1, teal, 7)).
-		Padding(7, 12).
-		FocusVisible(&ring).
-		Hover(&tealHv).
-		Disabled(&dim)
-	quiet = style.S().
-		Border(style.BorderRounded(1, style.Hex("#aaaaaa"), 7)).
-		Padding(7, 12).
-		FocusVisible(&ring).
-		Hover(&paleHv).
-		Disabled(&dim)
+	primary = demoutil.PrimaryButtonStyle.Padding(7, 12)
+	quiet   = demoutil.QuietButtonStyle
 
-	cell     = style.S().Padding(5, 8).FontSize(13).Border(style.BorderAll(1, line))
-	headCell = cell.Background(style.Hex("#e4eef1"))
-	footCell = cell.Background(style.Hex("#f0f6f7")).Color(muted)
+	cell     = demoutil.CellStyle
+	headCell = demoutil.HeadCellStyle
+	footCell = demoutil.FootCellStyle
 
 	panel = style.S().
 		Width(style.Px(300)).
 		Padding(18).
 		Background(white).
 		Border(style.BorderRounded(1, line, 14)).
-		BoxShadow(style.BoxShadow{OffsetY: 8, Blur: 24, Color: style.RGBA(0, 0, 0, 70)})
+		BoxShadow(style.BoxShadow{OffsetY: 8, Blur: 24, Color: style.RGBA(15, 23, 42, 48)}).
+		Media(demoutil.DarkQuery, style.S().
+			Background(demoutil.DarkSurfaceBg).
+			Color(demoutil.DarkInk).
+			Border(style.BorderRounded(1, darkLine, 14)))
 	tip = style.S().
 		Width(style.Px(220)).
 		Padding(12).
 		FontSize(13).
-		Background(style.Hex("#0f2a31")).
+		Background(demoutil.SidebarBg).
 		Color(white).
-		Border(style.BorderRounded(0, style.Transparent, 10))
+		Border(style.BorderRounded(1, style.Hex("#263042"), 10))
 )
 
 type category struct{ ID, Name string }
@@ -492,7 +472,7 @@ var banner = func() image.Image {
 			t := float64(x) / (bannerWidth - 1)
 			shade := 0.88 + 0.12*math.Sin(float64(x+y)/9)
 			mix := func(a, b float64) uint8 { return uint8((a + (b-a)*t) * shade) }
-			img.SetNRGBA(x, y, color.NRGBA{R: mix(17, 241), G: mix(111, 174), B: mix(115, 88), A: 255})
+			img.SetNRGBA(x, y, color.NRGBA{R: mix(2, 99), G: mix(132, 102), B: mix(199, 241), A: 255})
 		}
 	}
 	return img
@@ -554,16 +534,23 @@ var DialogDemo = kitex.FC("DialogDemo", func(kitex.NoProps) kitex.Node {
 	return gfx.View(gfx.ViewProps{}, children...)
 })
 
-func card(e entry) kitex.Node {
-	return gfx.View(gfx.ViewProps{Key: e.ID, ID: "card-" + e.ID, Style: cardBox},
-		gfx.View(gfx.ViewProps{Style: cardHead},
-			gfx.View(gfx.ViewProps{Style: cardTitle}, kitex.Text(e.Name)),
-			gfx.View(gfx.ViewProps{Style: tag}, kitex.Text(e.Tag)),
-		),
+type galleryCardProps struct {
+	Key   string
+	Entry entry
+}
+
+var GalleryCard = kitex.FC("GalleryCard", func(p galleryCardProps) kitex.Node {
+	e := p.Entry
+	return demoutil.SectionCard.Props(demoutil.SectionCardProps{
+		ID:    "card-" + e.ID,
+		Title: e.Name,
+		Tag:   e.Tag,
+		Style: cardBox,
+	},
 		gfx.View(gfx.ViewProps{Style: summary}, kitex.Text(e.Summary)),
 		gfx.View(gfx.ViewProps{Style: stage}, e.Demo()),
 	)
-}
+})
 
 var App = kitex.FC("ComponentGallery", func(kitex.NoProps) kitex.Node {
 	selected, setSelected := kitex.UseState("all")
@@ -584,7 +571,7 @@ var App = kitex.FC("ComponentGallery", func(kitex.NoProps) kitex.Node {
 
 	cards := make([]kitex.Node, len(visible))
 	for i, e := range visible {
-		cards[i] = card(e)
+		cards[i] = GalleryCard.Props(galleryCardProps{Key: e.ID, Entry: e})
 	}
 	if len(cards) == 0 {
 		cards = append(cards, gfx.View(gfx.ViewProps{ID: "empty", Style: empty},

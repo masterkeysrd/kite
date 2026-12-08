@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -21,31 +22,13 @@ type Styles struct {
 	RowInput, Quiet, Footer, Empty, Spacer style.Style
 }
 
-var (
-	teal      = style.Hex("#116f73")
-	line      = style.Hex("#c9d9df")
-	muted     = style.Hex("#7c9099")
-	focusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-	tealHover = style.S().Background(style.Hex("#0a5559"))
-	paleHover = style.S().Background(style.Hex("#edf3f5"))
-)
-
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(28).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle,
 
-	Card: style.S().
-		Height(style.Pct(100)).
-		Padding(20).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, line, 14)).
-		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
+	Card: demoutil.PanelCardStyle.Height(style.Pct(100)),
 
-	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
-	Title:   style.S().FontSize(28).FontWeight(style.FontWeightBold),
+	Eyebrow: demoutil.EyebrowStyle,
+	Title:   demoutil.TitleStyle,
 
 	NewRow: style.S().
 		Display(style.DisplayFlex).
@@ -55,13 +38,7 @@ var styles = Styles{
 
 	NewInput: style.S().Flex(1, 1, style.Px(0)),
 
-	Primary: style.S().
-		Background(teal).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, teal, 7)).
-		Padding(8, 14).
-		FocusVisible(&focusRing).
-		Hover(&tealHover),
+	Primary: demoutil.PrimaryButtonStyle,
 
 	Toolbar: style.S().
 		Display(style.DisplayFlex).
@@ -72,19 +49,22 @@ var styles = Styles{
 	Filter: style.S().
 		Padding(4, 10).
 		FontSize(13).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-		FocusVisible(&focusRing).
-		Hover(&paleHover),
+		Border(style.BorderRounded(1, demoutil.Line, 14)).
+		FocusVisible(&demoutil.FocusRing).
+		Hover(&demoutil.QuietHoverStyle).
+		Media(demoutil.DarkQuery, style.S().
+			Border(style.BorderRounded(1, demoutil.DarkLine, 14)).
+			Color(demoutil.DarkText)),
 
 	FilterOn: style.S().
 		Padding(4, 10).
 		FontSize(13).
-		Background(teal).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, teal, 14)).
-		FocusVisible(&focusRing),
+		Background(demoutil.Accent).
+		Color(demoutil.White).
+		Border(style.BorderRounded(1, demoutil.Accent, 14)).
+		FocusVisible(&demoutil.FocusRing),
 
-	Left:   style.S().FontSize(13).Color(style.Hex("#486670")),
+	Left:   demoutil.SubtitleStyle,
 	Spacer: style.S().Flex(1, 1, style.Px(0)),
 
 	List: style.S().Height(style.Px(210)).OverflowY(style.OverflowAuto).OverflowX(style.OverflowHidden).ScrollbarY(true),
@@ -102,9 +82,12 @@ var styles = Styles{
 		Width(style.Px(20)).
 		Height(style.Px(20)).
 		Padding(0).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1.5, style.Hex("#8aa3ac"), 6)).
-		FocusVisible(&focusRing),
+		Background(demoutil.White).
+		Border(style.BorderRounded(1.5, demoutil.DarkMuted, 6)).
+		FocusVisible(&demoutil.FocusRing).
+		Media(demoutil.DarkQuery, style.S().
+			Background(demoutil.DarkSubtleBg).
+			Border(style.BorderRounded(1.5, style.Hex("#475569"), 6))),
 
 	CheckOn: style.S().
 		Display(style.DisplayFlex).
@@ -113,27 +96,28 @@ var styles = Styles{
 		Width(style.Px(20)).
 		Height(style.Px(20)).
 		Padding(0).
-		Background(teal).
-		Border(style.BorderRounded(1.5, teal, 6)).
-		FocusVisible(&focusRing),
+		Background(demoutil.Accent).
+		Border(style.BorderRounded(1.5, demoutil.Accent, 6)).
+		FocusVisible(&demoutil.FocusRing),
 
 	CheckMark: style.S().
 		Width(style.Px(8)).
 		Height(style.Px(8)).
-		Background(style.Hex("#ffffff")).
+		Background(demoutil.White).
 		Border(style.BorderRounded(0, style.Transparent, 2)),
 
 	Label:     style.S().Flex(1, 1, style.Px(0)),
-	LabelDone: style.S().Flex(1, 1, style.Px(0)).Color(muted),
+	LabelDone: style.S().Flex(1, 1, style.Px(0)).Color(demoutil.Muted),
 	RowInput:  style.S().Flex(1, 1, style.Px(0)),
 
 	Quiet: style.S().
 		Padding(3, 8).
 		FontSize(12).
-		Color(style.Hex("#486670")).
+		Color(demoutil.Muted).
 		Border(style.BorderRounded(1, style.Transparent, 6)).
-		FocusVisible(&focusRing).
-		Hover(&paleHover),
+		FocusVisible(&demoutil.FocusRing).
+		Hover(&demoutil.QuietHoverStyle).
+		Media(demoutil.DarkQuery, style.S().Color(demoutil.DarkMuted)),
 
 	Footer: style.S().
 		Display(style.DisplayFlex).
@@ -141,7 +125,7 @@ var styles = Styles{
 		AlignItems(style.AlignCenter).
 		MarginTop(8),
 
-	Empty: style.S().Padding(14, 4).Color(muted),
+	Empty: style.S().Padding(14, 4).Color(demoutil.Muted),
 }
 
 type task struct {

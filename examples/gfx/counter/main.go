@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -19,42 +20,20 @@ type Styles struct {
 	Action    style.Style
 }
 
-var lightCard = style.S().
-	Padding(20).
-	Background(style.Hex("#ffffff")).
-	Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-	BoxShadow(style.BoxShadow{
-		OffsetY: 5,
-		Blur:    14,
-		Color:   style.RGBA(23, 52, 64, 36),
-	})
-
-var (
-	actionAccent = style.Hex("#116f73")
-	actionHover  = style.S().Background(style.Hex("#0a5559"))
-	actionFocus  = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-)
-
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(28).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle,
 
-	Card: lightCard,
+	Card: demoutil.PanelCardStyle,
 
-	DarkCard: lightCard.
-		Background(style.Hex("#142e37")).
-		Color(style.Hex("#ecf5f6")),
+	DarkCard: demoutil.PanelCardStyle.
+		Background(demoutil.DarkSubtleBg).
+		Border(style.BorderRounded(1, demoutil.SidebarBorder, 12)).
+		Color(demoutil.DarkInk).
+		BoxShadow(style.BoxShadow{OffsetY: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 90)}),
 
-	Eyebrow: style.S().
-		FontSize(12).
-		FontWeight(style.FontWeightBold),
+	Eyebrow: demoutil.EyebrowStyle,
 
-	Title: style.S().
-		FontSize(28).
-		FontWeight(style.FontWeightBold),
+	Title: demoutil.TitleStyle,
 
 	Count: style.S().
 		FontFamily("monospace").
@@ -64,13 +43,7 @@ var styles = Styles{
 		Display(style.DisplayFlex).
 		ColumnGap(10),
 
-	Action: style.S().
-		Background(actionAccent).
-		Color(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, actionAccent, 7)).
-		Padding(8, 14).
-		FocusVisible(&actionFocus).
-		Hover(&actionHover),
+	Action: demoutil.PrimaryButtonStyle,
 }
 
 type session struct {

@@ -80,8 +80,8 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	}
 	expectContains(t, env, "page", "dark theme")
 
-	// Section tabs filter visible cards cleanly.
-	click(t, env, "tab-menus")
+	// Sidebar sections filter visible cards cleanly.
+	click(t, env, "nav-menus")
 	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-context") == nil {
 		t.Fatal("expected menu cards in Menus tab")
 	}
@@ -89,7 +89,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		t.Fatal("did not expect tray cards in Menus tab")
 	}
 
-	click(t, env, "tab-tray")
+	click(t, env, "nav-tray")
 	if env.GetNodeByID("card-tray") == nil || env.GetNodeByID("card-panel") == nil {
 		t.Fatal("expected tray cards in Tray tab")
 	}
@@ -97,9 +97,9 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		t.Fatal("did not expect menu card in Tray tab")
 	}
 
-	click(t, env, "tab-all")
+	click(t, env, "nav-all")
 	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-tray") == nil {
-		t.Fatal("expected all cards restored in All tab")
+		t.Fatal("expected all cards restored in Overview tab")
 	}
 }
 
@@ -420,4 +420,91 @@ func hasNonTransparentPixel(img *image.RGBA) bool {
 		}
 	}
 	return false
+}
+
+func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
+	store := newCapabilitiesStore()
+	var panelBackdrops []gfx.Backdrop
+	// Start with pre-window defaults (Light, backdrop inactive) just like main()
+	// before app.Run() opens the native window, then activate native backdrop.
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
+		gfx.WithColorScheme(gfx.ColorSchemeLight),
+		gfx.WithInitialBackdrop(gfx.BackdropWindow, false),
+	)
+	env.Render(App.Props(AppProps{
+		Store: store,
+		Actions: hostActions{
+			SetPanelBackdrop: func(b gfx.Backdrop) bool {
+				panelBackdrops = append(panelBackdrops, b)
+				return b != gfx.BackdropNone
+			},
+		},
+	}))
+
+	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	if got := env.LastScene().ClearColor; got.A != 1 {
+		t.Fatalf("inactive backdrop clear alpha = %v, want 1", got.A)
+	}
+
+	// Activating native backdrop after initial mount must clear to transparent.
+	env.SetBackdropActive(true)
+	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Window")
+	if got := env.LastScene().ClearColor; got.A != 0 {
+		t.Fatalf("active backdrop clear alpha = %v, want 0", got.A)
+	}
+
+	click(t, env, "cap-pref-dark")
+	if got := env.Theme().Scheme; got != gfx.ColorSchemeDark {
+		t.Fatalf("after clicking Dark chip, scheme = %v, want dark", got)
+	}
+	if got := env.LastScene().ClearColor; got.A != 0 {
+		t.Fatalf("dark active backdrop clear alpha = %v, want 0", got.A)
+	}
+
+	// Switch to Appearance section and test live per-surface backdrop controls.
+	click(t, env, "nav-appearance")
+	if env.GetNodeByID("card-appearance") == nil {
+		t.Fatal("expected card-appearance in Appearance tab")
+	}
+	if env.GetNodeByID("card-menus") != nil {
+		t.Fatal("did not expect card-menus in Appearance tab")
+	}
+
+	click(t, env, "btn-win-backdrop-sidebar")
+	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
+		t.Fatalf("after clicking Sidebar chip, EffectiveBackdrop = %v, want sidebar", got)
+	}
+	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Sidebar")
+
+	click(t, env, "btn-panel-backdrop-none")
+	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropNone {
+		t.Fatalf("panelBackdrops = %v, want [none]", panelBackdrops)
+	}
+	// Main window backdrop remains Sidebar while tray panel switched to None.
+	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
+		t.Fatalf("main window backdrop drifted to %v after panel backdrop change", got)
+	}
+
+	click(t, env, "btn-surface-ultra")
+	expectContains(t, env, "event-log", "Appearance: card surface -> ultra")
+
+	click(t, env, "btn-surface-glass")
+	expectContains(t, env, "event-log", "Appearance: card surface -> glass")
+
+	click(t, env, "btn-toggle-css-glass")
+	if env.GetNodeByID("css-glass-dialog") == nil {
+		t.Fatal("expected css-glass-dialog to open")
+	}
+	click(t, env, "btn-css-blur-24")
+	click(t, env, "btn-css-alpha-46")
+	click(t, env, "btn-close-css-glass")
+	if env.GetNodeByID("css-glass-dialog") != nil {
+		t.Fatal("expected css-glass-dialog to close")
+	}
+
+	click(t, env, "btn-win-backdrop-none")
+	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
+	if got := env.LastScene().ClearColor; got.A != 1 {
+		t.Fatalf("opaque backdrop clear alpha = %v, want 1", got.A)
+	}
 }

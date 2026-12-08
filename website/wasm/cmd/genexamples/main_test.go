@@ -415,7 +415,7 @@ func TestManifestsCoverExampleDirs(t *testing.T) {
 		skipped []string
 	}{
 		{"term", termExamplesDir, manifest, []string{"clipboard", "demoutil", "trail"}},
-		{"gfx", gfxExamplesDir, gfxManifest, []string{"capabilities", "clipboard", "internal", "open", "text"}},
+		{"gfx", gfxExamplesDir, gfxManifest, []string{"capabilities", "clipboard", "demoutil", "internal", "open", "text"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

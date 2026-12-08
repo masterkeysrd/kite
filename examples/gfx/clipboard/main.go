@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -39,44 +40,25 @@ type Styles struct {
 }
 
 var (
-	accent         = style.Hex("#116f73")
-	actionHover    = style.S().Background(style.Hex("#0a5559"))
-	actionFocus    = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-	actionDisabled = style.S().Background(style.Hex("#526d72"))
+	actionDisabled = style.S().Background(demoutil.Muted).Opacity(0.6)
 	statusStyle    = style.S().
-			Color(style.Hex("#305560")).
-			Background(style.Hex("#e9f4f4")).
-			Border(style.BorderRounded(1, style.Hex("#c9e1e1"), 7)).
+			Color(demoutil.AccentHover).
+			Background(demoutil.AccentSoft).
+			Border(style.BorderRounded(1, style.Hex("#bae6fd"), 7)).
 			Padding(7, 12).
-			Margin(12, 0, 16, 0)
+			Margin(12, 0, 16, 0).
+			Media(demoutil.DarkQuery, style.S().
+				Color(style.Hex("#7dd3fc")).
+				Background(style.RGBA(56, 189, 248, 26)).
+				Border(style.BorderRounded(1, style.RGBA(56, 189, 248, 64), 7)))
 )
 
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(26).
-		Background(style.Hex("#edf3f5")).
-		Color(style.Hex("#172f3a")),
-	Card: style.S().
-		Padding(20).
-		Background(style.White).
-		Border(style.BorderRounded(1, style.Hex("#c9d9df"), 14)).
-		BoxShadow(style.BoxShadow{
-			OffsetY: 5,
-			Blur:    14,
-			Color:   style.RGBA(23, 52, 64, 36),
-		}),
-	Eyebrow: style.S().
-		FontSize(12).
-		Color(accent).
-		FontWeight(style.FontWeightBold),
-	Title: style.S().
-		FontSize(28).
-		FontWeight(style.FontWeightBold),
-	Muted: style.S().
-		Color(style.Hex("#486670")).
-		MarginBottom(14),
+	Page:    demoutil.PageStyle.Padding(26),
+	Card:    demoutil.PanelCardStyle,
+	Eyebrow: demoutil.EyebrowStyle,
+	Title:   demoutil.TitleStyle,
+	Muted:   demoutil.MutedStyle.MarginBottom(14),
 	Label: style.S().
 		FontSize(14).
 		FontWeight(style.FontWeightBold),
@@ -87,32 +69,33 @@ var styles = Styles{
 	Actions: style.S().
 		Display(style.DisplayFlex).
 		ColumnGap(8),
-	Action: style.S().
-		Color(style.White).
-		Background(accent).
-		Border(style.BorderRounded(1, accent, 7)).
+	Action: demoutil.PrimaryButtonStyle.
 		Padding(7, 13).
-		Hover(&actionHover).
-		FocusVisible(&actionFocus).
 		Disabled(&actionDisabled),
 	Status: statusStyle,
 	Error: statusStyle.
-		Color(style.Hex("#8a2923")).
-		Background(style.Hex("#fcf0ed")).
-		Border(style.BorderRounded(1, style.Hex("#eccbc5"), 7)),
+		Color(style.Hex("#b91c1c")).
+		Background(style.Hex("#fef2f2")).
+		Border(style.BorderRounded(1, style.Hex("#fecaca"), 7)).
+		Media(demoutil.DarkQuery, style.S().
+			Color(style.Hex("#fca5a5")).
+			Background(style.RGBA(239, 68, 68, 32)).
+			Border(style.BorderRounded(1, style.RGBA(239, 68, 68, 70), 7))),
 	Results: style.S().
 		Display(style.DisplayGrid).
 		GridTemplateColumns(style.Fr(1), style.Fr(1)).
 		GridColumnGap(12),
-	Well: style.S().
+	Well: demoutil.StageStyle.
 		Height(style.Px(84)).
 		Padding(8).
 		MarginTop(4).
-		Background(style.Hex("#f5f8fa")).
-		Border(style.BorderRounded(1, style.Hex("#dbe6e9"), 7)).
+		Border(style.BorderRounded(1, demoutil.Line, 7)).
 		OverflowY(style.OverflowAuto).
 		OverflowX(style.OverflowHidden).
-		ScrollbarY(true),
+		ScrollbarY(true).
+		Media(demoutil.DarkQuery, style.S().
+			Background(demoutil.DarkSubtleBg).
+			Border(style.BorderRounded(1, demoutil.DarkLine, 7))),
 	Output: style.S().
 		FontFamily("monospace").
 		FontSize(13).

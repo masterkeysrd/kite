@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -10,148 +11,42 @@ import (
 )
 
 var (
-	white  = style.Hex("#ffffff")
-	ink    = style.Hex("#11262d")
-	muted  = style.Hex("#486670")
-	teal   = style.Hex("#116f73")
-	ocean  = style.Hex("#1f6f8b")
-	amber  = style.Hex("#d97706")
-	slate  = style.Hex("#334155")
-	line   = style.Hex("#c9d9df")
-	paper  = style.Hex("#f6fafb")
-	bgPage = style.Hex("#edf3f5")
-
-	ring   = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-	navHv  = style.S().Background(style.Hex("#1b3f49"))
-	chipHv = style.S().Background(style.Hex("#dce9ee"))
-	priHv  = style.S().Background(style.Hex("#0a5559"))
+	white    = demoutil.White
+	ink      = demoutil.Ink
+	muted    = demoutil.Muted
+	teal     = demoutil.Accent
+	ocean    = demoutil.Ocean
+	amber    = demoutil.Amber
+	slate    = demoutil.Slate
+	line     = demoutil.Line
+	darkLine = demoutil.DarkLine
+	paper    = demoutil.SubtleBg
+	sky      = demoutil.Sky
 )
 
 var (
-	page = style.S().
-		Display(style.DisplayFlex).
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Background(bgPage).
-		Color(ink)
-
-	sidebar = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Px(200)).
-		Height(style.Pct(100)).
-		Padding(18, 16).
-		Background(style.Hex("#0f2a31")).
-		Color(style.Hex("#b9d0d6"))
-
-	eyebrow = style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(style.Hex("#f1ae58"))
-	brand   = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(white).MarginTop(2)
-	navList = style.S().
-		MarginTop(20).
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		RowGap(4)
-	navBtn = style.S().
-		Display(style.DisplayBlock).
-		Width(style.Pct(100)).
-		TextAlign(style.TextAlignLeft).
-		Padding(9, 12).
-		Border(style.BorderRounded(0, style.Transparent, 8)).
-		FocusVisible(&ring).
-		Hover(&navHv)
-	navActive = navBtn.Background(style.Hex("#1f4955")).Color(white)
-	sideHint  = style.S().FontSize(12).Color(style.Hex("#8eb0b8")).MarginTop(20)
-
-	mainPane = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Flex(1, 1, style.Px(0)).
-			MinWidth(style.Px(0)).
-			Height(style.Pct(100))
-
-	topBar = style.S().
-		Display(style.DisplayFlex).
-		JustifyContent(style.JustifyBetween).
-		AlignItems(style.AlignCenter).
-		Padding(20, 24, 14, 24)
-	heading  = style.S().FontSize(24).FontWeight(style.FontWeightBold)
-	subhead  = style.S().FontSize(13).Color(muted).MarginTop(2)
-	bodyArea = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(16).
-			Flex(1, 1, style.Px(0)).
-			Width(style.Pct(100)).
-			MinWidth(style.Px(0)).
-			Padding(0, 24, 20, 24).
-			OverflowY(style.OverflowAuto).
-			OverflowX(style.OverflowHidden)
-
-	card = style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Pct(100)).
-		MinWidth(style.Px(0)).
-		RowGap(10).
-		Padding(16).
-		Background(white).
-		Border(style.BorderRounded(1, line, 12)).
-		BoxShadow(style.BoxShadow{OffsetY: 2, Blur: 8, Color: style.RGBA(17, 38, 45, 22)})
-	cardHeader = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter)
-	cardTitle = style.S().FontSize(16).FontWeight(style.FontWeightBold)
-	cardNote  = style.S().FontSize(12).Color(muted)
-	stage     = style.S().
-			Padding(12).
-			Background(paper).
-			Border(style.BorderRounded(1, line, 8))
-
-	controls = style.S().
-			Display(style.DisplayFlex).
-			FlexWrap(style.FlexWrapOn).
-			AlignItems(style.AlignCenter).
-			Gap(8)
-	pill = style.S().
-		Padding(6, 12).
-		FontSize(12).
-		FontWeight(style.FontWeightMedium).
-		Background(style.Hex("#e7f0f3")).
-		Color(ink).
-		Border(style.BorderRounded(1, line, 6)).
-		FocusVisible(&ring).
-		Hover(&chipHv)
-	pillOn = pill.
-		Background(teal).
-		Color(white).
-		Border(style.BorderRounded(1, teal, 6)).
-		Hover(&priHv)
-	pillLabel = style.S().FontSize(12).FontWeight(style.FontWeightBold).Color(muted)
+	card       = demoutil.CardStyle
+	cardHeader = demoutil.CardHeaderStyle
+	cardTitle  = demoutil.CardTitleStyle
+	cardNote   = demoutil.CardNoteStyle
+	stage      = demoutil.StageStyle
+	controls   = demoutil.ControlsStyle
+	pillLabel  = demoutil.ChipLabelStyle
 )
 
-type section struct {
-	id      string
-	label   string
-	title   string
-	summary string
-}
-
-var sections = []section{
-	{"flex", "Flexbox", "Flexbox layout", "Main-axis distribution, flex-grow ratios, order, and line wrapping."},
-	{"grid", "CSS Grid", "CSS Grid layout", "Fractional tracks, column/row spans, and configurable track gaps."},
-	{"table", "Tables", "Table border collapse", "Toggle BorderSeparate vs BorderCollapse with spanning cells and mixed borders."},
-	{"list", "Lists", "List layout & markers", "Virtual markers (disc, circle, square, decimal, none), hanging wraps, and nesting."},
-	{"scroll", "Scrollbars", "Overflow & scrollbars", "Toggle Classic vs Overlay mode, custom palettes, drag-to-scroll, and paging."},
-	{"responsive", "Responsive", "Responsive @media & viewport", "Declarative style.Media(...) breakpoints, color-scheme adaptation, and live gfx.UseViewport() readout."},
+var sections = []demoutil.NavItem{
+	{ID: "flex", Label: "Flexbox", Title: "Flexbox layout", Summary: "Main-axis distribution, flex-grow ratios, order, and line wrapping."},
+	{ID: "grid", Label: "CSS Grid", Title: "CSS Grid layout", Summary: "Fractional tracks, column/row spans, and configurable track gaps."},
+	{ID: "table", Label: "Tables", Title: "Table border collapse", Summary: "Toggle BorderSeparate vs BorderCollapse with spanning cells and mixed borders."},
+	{ID: "list", Label: "Lists", Title: "List layout & markers", Summary: "Virtual markers (disc, circle, square, decimal, none), hanging wraps, and nesting."},
+	{ID: "scroll", Label: "Scrollbars", Title: "Overflow & scrollbars", Summary: "Toggle Classic vs Overlay mode, custom palettes, drag-to-scroll, and paging."},
+	{ID: "responsive", Label: "Responsive", Title: "Responsive @media & viewport", Summary: "Declarative style.Media(...) breakpoints, color-scheme adaptation, and live gfx.UseViewport() readout."},
 }
 
 func chip(id, label string, active bool, onPress func()) kitex.Node {
-	s := pill
-	if active {
-		s = pillOn
-	}
-	return gfx.Button(gfx.ButtonProps{ID: id, Style: s, OnPress: onPress}, kitex.Text(label))
+	return demoutil.Chip.Props(demoutil.ChipProps{
+		Key: id, ID: id, Label: label, Active: active, OnPress: onPress,
+	})
 }
 
 func tile(text string, bg style.Color, extra style.Style) kitex.Node {
@@ -180,12 +75,12 @@ var FlexTab = kitex.FC("FlexTab", func(kitex.NoProps) kitex.Node {
 	for i := range tags {
 		tags[i] = gfx.View(gfx.ViewProps{
 			Key: fmt.Sprintf("tag-%d", i),
-			Style: style.S().
+			Style: demoutil.TileStyle.
 				Width(style.Px(110)).
 				Padding(8, 10).
-				Background(white).
 				Border(style.BorderRounded(1, line, 6)).
-				FontSize(12),
+				FontSize(12).
+				Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, darkLine, 6))),
 		}, kitex.Textf("Flex item %d", i+1))
 	}
 
@@ -301,7 +196,7 @@ var GridTab = kitex.FC("GridTab", func(kitex.NoProps) kitex.Node {
 				gridCard("grid-tall", "Sidebar (row span 2)", "Occupies two grid rows.", slate, style.S().GridRow(style.Span(2))),
 				gridCard("grid-c1", "Metric A", "1fr cell", ocean, style.S()),
 				gridCard("grid-c2", "Metric B", "1fr cell", amber, style.S()),
-				gridCard("grid-c3", "Footer (span 3)", "Full-width summary track.", style.Hex("#2b5b6c"), style.S().GridColumn(style.Span(3))),
+				gridCard("grid-c3", "Footer (span 3)", "Full-width summary track.", slate, style.S().GridColumn(style.Span(3))),
 			),
 		),
 	)
@@ -316,7 +211,7 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 	var outerBorder, headBorder, cellBorder style.Border
 	switch theme() {
 	case "translucent":
-		c := style.RGBA(17, 38, 45, 70)
+		c := style.RGBA(15, 23, 42, 64)
 		outerBorder = style.BorderAll(1, c)
 		headBorder = style.BorderAll(1, c)
 		cellBorder = style.BorderAll(1, c)
@@ -336,23 +231,36 @@ var TableTab = kitex.FC("TableTab", func(kitex.NoProps) kitex.Node {
 		Border(outerBorder)
 	thStyle := style.S().
 		Padding(8, 12).
-		Background(style.Hex("#e2eef1")).
+		Background(style.Hex("#f1f5f9")).
 		Color(ink).
 		FontSize(12).
 		FontWeight(style.FontWeightBold).
-		Border(headBorder)
+		Border(headBorder).
+		Media(style.Q().Dark(), style.S().
+			Background(style.Hex("#1e2738")).
+			Color(style.Hex("#f1f5f9")))
 	tdStyle := style.S().
 		Padding(8, 12).
 		Background(white).
+		Color(ink).
 		FontSize(13).
-		Border(cellBorder)
-	spanStyle := tdStyle.Background(paper).FontWeight(style.FontWeightBold).Color(teal)
+		Border(cellBorder).
+		Media(style.Q().Dark(), style.S().
+			Background(style.Hex("#111622")).
+			Color(style.Hex("#e2e8f0")))
+	spanStyle := tdStyle.Background(paper).FontWeight(style.FontWeightBold).Color(teal).
+		Media(style.Q().Dark(), style.S().
+			Background(style.Hex("#182235")).
+			Color(sky))
 	footStyle := style.S().
 		Padding(7, 12).
-		Background(style.Hex("#eef5f7")).
+		Background(paper).
 		FontSize(12).
 		Color(muted).
-		Border(cellBorder)
+		Border(cellBorder).
+		Media(style.Q().Dark(), style.S().
+			Background(style.Hex("#181f2e")).
+			Color(style.Hex("#94a3b8")))
 
 	th := func(label string) kitex.Node {
 		return gfx.TH(gfx.TableCellProps{Style: thStyle}, kitex.Text(label))
@@ -454,17 +362,17 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 	for i := range items {
 		items[i] = gfx.View(gfx.ViewProps{
 			Key: fmt.Sprintf("row-%d", i),
-			Style: style.S().
+			Style: demoutil.TileStyle.
 				Display(style.DisplayFlex).
 				JustifyContent(style.JustifyBetween).
 				Padding(8, 12).
 				MarginBottom(6).
-				Background(white).
 				Border(style.BorderRounded(1, line, 6)).
-				FontSize(13),
+				FontSize(13).
+				Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, darkLine, 6))),
 		},
 			gfx.View(gfx.ViewProps{}, kitex.Textf("Scrollable entry #%02d", i+1)),
-			gfx.View(gfx.ViewProps{Style: style.S().Color(muted).FontSize(12)}, kitex.Text("Drag thumb or click track")),
+			gfx.View(gfx.ViewProps{Style: demoutil.HintStyle}, kitex.Text("Drag thumb or click track")),
 		)
 	}
 
@@ -527,8 +435,11 @@ var ScrollTab = kitex.FC("ScrollTab", func(kitex.NoProps) kitex.Node {
 						Width(style.Px(1100)).
 						Height(style.Px(360)).
 						Padding(16).
-						Background(style.Hex("#e5f0f3")).
-						Border(style.BorderRounded(1, line, 8)),
+						Background(style.Hex("#f1f5f9")).
+						Border(style.BorderRounded(1, line, 8)).
+						Media(style.Q().Dark(), style.S().
+							Background(style.Hex("#182235")).
+							Border(style.BorderRounded(1, darkLine, 8))),
 				},
 					gfx.View(gfx.ViewProps{Style: style.S().FontWeight(style.FontWeightBold)}, kitex.Text("1100 x 360 wide canvas")),
 					gfx.View(gfx.ViewProps{Style: style.S().FontSize(12).Color(muted).MarginTop(6)},
@@ -624,15 +535,15 @@ var ListTab = kitex.FC("ListTab", func(kitex.NoProps) kitex.Node {
 var (
 	respBadge = style.S().
 			Padding(6, 12).
-			Background(style.Hex("#e7f0f3")).
+			Background(style.Hex("#f1f5f9")).
 			Color(ink).
 			FontSize(12).
 			FontWeight(style.FontWeightBold).
 			Border(style.BorderRounded(1, line, 6)).
 			Media(style.Q().Dark(), style.S().
-				Background(style.Hex("#1e343d")).
-				Color(style.Hex("#e2eef1")).
-				Border(style.BorderRounded(1, style.Hex("#33515d"), 6)))
+				Background(style.Hex("#222b3d")).
+				Color(style.Hex("#e2e8f0")).
+				Border(style.BorderRounded(1, darkLine, 6)))
 
 	respWorkspace = style.S().
 			Display(style.DisplayFlex).
@@ -650,17 +561,17 @@ var (
 		}).
 		MediaFunc(style.Q().Dark(), func(s style.Style) style.Style {
 			return s.
-				Background(style.Hex("#16262d")).
-				Color(style.Hex("#e2eef1")).
-				Border(style.BorderRounded(1, style.Hex("#2a4048"), 10))
+				Background(style.Hex("#161d2b")).
+				Color(style.Hex("#e2e8f0")).
+				Border(style.BorderRounded(1, darkLine, 10))
 		})
 
 	respSidebar = style.S().
 			Display(style.DisplayNone).
 			Width(style.Px(150)).
 			Padding(12).
-			Background(style.Hex("#0f2a31")).
-			Color(style.Hex("#d5e6eb")).
+			Background(style.Hex("#111622")).
+			Color(style.Hex("#cbd5e1")).
 			Border(style.BorderRounded(0, style.Transparent, 8)).
 			Media(style.Q().MinWidth(760), style.S().
 				Display(style.DisplayFlex).
@@ -689,15 +600,15 @@ var (
 			Color(ink).
 			Border(style.BorderRounded(1, line, 8)).
 			Media(style.Q().Dark(), style.S().
-				Background(style.Hex("#1f353f")).
-				Color(style.Hex("#eef5f7")).
-				Border(style.BorderRounded(1, style.Hex("#35525e"), 8)))
+				Background(style.Hex("#1e2738")).
+				Color(style.Hex("#f1f5f9")).
+				Border(style.BorderRounded(1, darkLine, 8)))
 
 	respTileSub = style.S().
 			FontSize(12).
 			Color(muted).
 			Media(style.Q().Dark(), style.S().
-				Color(style.Hex("#9ebcc5")))
+				Color(style.Hex("#94a3b8")))
 )
 
 var ResponsiveTab = kitex.FC("ResponsiveTab", func(kitex.NoProps) kitex.Node {
@@ -756,7 +667,7 @@ var ResponsiveTab = kitex.FC("ResponsiveTab", func(kitex.NoProps) kitex.Node {
 				kitex.Text("Below 760px: column stack, sidebar hidden, 1-column grid. 760–1039px: row layout, sidebar shown, 2-column grid. 1040px+: 3-column grid.")),
 			gfx.View(gfx.ViewProps{ID: "responsive-workspace", Style: respWorkspace},
 				gfx.View(gfx.ViewProps{ID: "responsive-sidebar", Style: respSidebar},
-					gfx.View(gfx.ViewProps{Style: style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(style.Hex("#f1ae58"))}, kitex.Text("SIDEBAR")),
+					gfx.View(gfx.ViewProps{Style: style.S().FontSize(11).FontWeight(style.FontWeightBold).Color(sky)}, kitex.Text("SIDEBAR")),
 					gfx.View(gfx.ViewProps{Style: style.S().FontSize(12)}, kitex.Text("Visible at >= 760px")),
 					gfx.View(gfx.ViewProps{Style: style.S().FontSize(11).Opacity(0.8)}, kitex.Text("Hidden on narrow viewports via style.Media.")),
 				),
@@ -774,20 +685,11 @@ var App = kitex.FC("LayoutShowcase", func(kitex.NoProps) kitex.Node {
 	active, setActive := kitex.UseState("flex")
 
 	cur := sections[0]
-	navItems := make([]kitex.Node, len(sections))
-	for i, sec := range sections {
-		s := navBtn
-		if sec.id == active() {
-			s = navActive
+	for _, sec := range sections {
+		if sec.ID == active() {
 			cur = sec
+			break
 		}
-		id := sec.id
-		navItems[i] = gfx.Button(gfx.ButtonProps{
-			Key:     id,
-			ID:      "nav-" + id,
-			Style:   s,
-			OnPress: func() { setActive(id) },
-		}, kitex.Text(sec.label))
 	}
 
 	var body kitex.Node
@@ -806,24 +708,15 @@ var App = kitex.FC("LayoutShowcase", func(kitex.NoProps) kitex.Node {
 		body = FlexTab()
 	}
 
-	return gfx.View(gfx.ViewProps{Style: page},
-		gfx.View(gfx.ViewProps{Style: sidebar},
-			gfx.View(gfx.ViewProps{Style: eyebrow}, kitex.Text("KITE  /  GFX")),
-			gfx.View(gfx.ViewProps{Style: brand}, kitex.Text("Layout")),
-			gfx.View(gfx.ViewProps{Style: navList}, navItems...),
-			gfx.View(gfx.ViewProps{Style: sideHint},
-				kitex.Text("Interactive playground for Flexbox, Grid, Tables, Lists, Scrollbars, and Responsive @media.")),
-		),
-		gfx.View(gfx.ViewProps{Style: mainPane},
-			gfx.View(gfx.ViewProps{Style: topBar},
-				gfx.View(gfx.ViewProps{},
-					gfx.View(gfx.ViewProps{ID: "section-title", Style: heading}, kitex.Text(cur.title)),
-					gfx.View(gfx.ViewProps{Style: subhead}, kitex.Text(cur.summary)),
-				),
-			),
-			gfx.View(gfx.ViewProps{Style: bodyArea}, body),
-		),
-	)
+	return demoutil.Showcase.Props(demoutil.ShowcaseProps{
+		Brand:    "Layout",
+		Hint:     "Interactive playground for Flexbox, Grid, Tables, Lists, Scrollbars, and Responsive @media.",
+		Items:    sections,
+		ActiveID: cur.ID,
+		OnSelect: setActive,
+		Title:    cur.Title,
+		Summary:  cur.Summary,
+	}, body)
 })
 
 func main() {

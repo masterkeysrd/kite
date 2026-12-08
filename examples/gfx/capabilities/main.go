@@ -17,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -24,8 +25,8 @@ import (
 )
 
 const (
-	mainWindowWidth  = 720
-	mainWindowHeight = 520
+	mainWindowWidth  = 960
+	mainWindowHeight = 680
 	trayPanelWidth   = 360
 	trayPanelHeight  = 260
 	trayPanelMinH    = 200
@@ -47,43 +48,43 @@ type palette struct {
 var (
 	light = palette{
 		Name:        "light",
-		Page:        style.Hex("#edf3f5"),
-		Surface:     style.Hex("#ffffff"),
-		Subtle:      style.Hex("#f5f8fa"),
-		Well:        style.Hex("#e9f4f4"),
-		Text:        style.Hex("#111827"),
-		Muted:       style.Hex("#486670"),
-		Border:      style.Hex("#c9d9df"),
-		Divider:     style.Hex("#dbe6e9"),
-		Accent:      style.Hex("#116f73"),
-		AccentHover: style.Hex("#0a5559"),
-		AccentText:  style.Hex("#ffffff"),
-		Hover:       style.Hex("#e3eef0"),
-		Shadow:      style.RGBA(23, 52, 64, 36),
-		FocusRing:   style.Hex("#f1ae58"),
-		BadgeActive: style.Hex("#159c6c"),
-		BadgeAlert:  style.Hex("#c44b3e"),
-		TagBg:       style.Hex("#e3eef0"),
+		Page:        demoutil.PageBg,
+		Surface:     demoutil.SurfaceBg,
+		Subtle:      demoutil.SubtleBg,
+		Well:        demoutil.AccentSoft,
+		Text:        demoutil.Ink,
+		Muted:       demoutil.Muted,
+		Border:      demoutil.Line,
+		Divider:     style.RGBA(15, 23, 42, 16),
+		Accent:      demoutil.Accent,
+		AccentHover: demoutil.AccentHover,
+		AccentText:  demoutil.White,
+		Hover:       demoutil.HoverBg,
+		Shadow:      demoutil.CardShadow.Color,
+		FocusRing:   demoutil.FocusRingColor,
+		BadgeActive: demoutil.Success,
+		BadgeAlert:  demoutil.Danger,
+		TagBg:       demoutil.AccentSoft,
 	}
 	dark = palette{
 		Name:        "dark",
-		Page:        style.Hex("#0e1a1f"),
-		Surface:     style.Hex("#16262d"),
-		Subtle:      style.Hex("#101e24"),
-		Well:        style.Hex("#193038"),
-		Text:        style.Hex("#e8f1f3"),
-		Muted:       style.Hex("#93aeb6"),
-		Border:      style.Hex("#2a4048"),
-		Divider:     style.Hex("#22363e"),
-		Accent:      style.Hex("#3fb6bb"),
-		AccentHover: style.Hex("#56c8cd"),
-		AccentText:  style.Hex("#06191c"),
-		Hover:       style.Hex("#20363e"),
-		Shadow:      style.RGBA(0, 0, 0, 120),
-		FocusRing:   style.Hex("#f1ae58"),
-		BadgeActive: style.Hex("#38d399"),
-		BadgeAlert:  style.Hex("#f06a5b"),
-		TagBg:       style.Hex("#1e343d"),
+		Page:        demoutil.DarkPageBg,
+		Surface:     demoutil.DarkSurfaceBg,
+		Subtle:      demoutil.DarkSubtleBg,
+		Well:        style.RGBA(56, 189, 248, 28),
+		Text:        demoutil.DarkInk,
+		Muted:       demoutil.DarkMuted,
+		Border:      demoutil.DarkLine,
+		Divider:     demoutil.DarkDivider,
+		Accent:      demoutil.Sky,
+		AccentHover: style.Hex("#7dd3fc"),
+		AccentText:  demoutil.SkyInk,
+		Hover:       demoutil.DarkHoverBg,
+		Shadow:      demoutil.DarkCardShadow.Color,
+		FocusRing:   demoutil.FocusRingColor,
+		BadgeActive: demoutil.DarkSuccess,
+		BadgeAlert:  demoutil.DarkDanger,
+		TagBg:       demoutil.SkySoft,
 	}
 )
 
@@ -92,6 +93,22 @@ func resolvePalette(scheme gfx.ColorScheme) palette {
 		return dark
 	}
 	return light
+}
+
+func resolveThemePalette(th gfx.Theme) palette {
+	pal := resolvePalette(th.Scheme)
+	if th.HasAccent() {
+		ac := style.ColorFromStd(th.Accent)
+		pal.Accent = ac
+		pal.AccentHover = ac
+		luma := 0.299*float64(ac.R) + 0.587*float64(ac.G) + 0.114*float64(ac.B)
+		if luma >= 165 {
+			pal.AccentText = demoutil.Ink
+		} else {
+			pal.AccentText = demoutil.White
+		}
+	}
+	return pal
 }
 
 // Styles holds the theme-derived styles for both the main capabilities window
@@ -160,7 +177,7 @@ func themed(p palette) Styles {
 			Color:  p.Border,
 		})
 	} else {
-		panelRootStyle = panelRootStyle.Border(style.BorderRounded(1, p.Border, 8))
+		panelRootStyle = panelRootStyle.Border(style.BorderRounded(1, p.Border, 10))
 	}
 
 	return Styles{
@@ -691,26 +708,38 @@ var (
 type sectionTab string
 
 const (
-	tabAll   sectionTab = "all"
-	tabMenus sectionTab = "menus"
-	tabTray  sectionTab = "tray"
+	tabAll        sectionTab = "all"
+	tabMenus      sectionTab = "menus"
+	tabTray       sectionTab = "tray"
+	tabAppearance sectionTab = "appearance"
+)
+
+type surfaceOpacity string
+
+const (
+	surfaceUltra    surfaceOpacity = "ultra"
+	surfaceGlass    surfaceOpacity = "glass"
+	surfaceBalanced surfaceOpacity = "balanced"
+	surfaceSolid    surfaceOpacity = "solid"
 )
 
 type capabilitiesSnapshot struct {
-	Badge         trayBadgeState
-	TitleIdx      int
-	TooltipIdx    int
-	AutoRefresh   bool
-	CompactCards  bool
-	InWindowBar   bool
-	CustomMenus   bool
-	Pinned        bool
-	PanelVisible  bool
-	PanelOpens    int
-	PanelNotes    []string
-	ActiveTab     sectionTab
-	LastMenuEvent string
-	Events        []string
+	Badge          trayBadgeState
+	TitleIdx       int
+	TooltipIdx     int
+	AutoRefresh    bool
+	CompactCards   bool
+	InWindowBar    bool
+	CustomMenus    bool
+	Pinned         bool
+	PanelVisible   bool
+	PanelOpens     int
+	PanelNotes     []string
+	PanelBackdrop  gfx.Backdrop
+	SurfaceOpacity surfaceOpacity
+	ActiveTab      sectionTab
+	LastMenuEvent  string
+	Events         []string
 }
 
 func (s capabilitiesSnapshot) TrayTitle() string {
@@ -735,12 +764,14 @@ type capabilitiesStore struct {
 func newCapabilitiesStore() *capabilitiesStore {
 	return &capabilitiesStore{
 		snap: capabilitiesSnapshot{
-			Badge:         badgeIdle,
-			AutoRefresh:   true,
-			PanelNotes:    []string{"Menu shortcuts & OS roles ready"},
-			ActiveTab:     tabAll,
-			LastMenuEvent: "Ready — trigger any menu item, context action, or tray control.",
-			Events:        []string{"Initialized Kite desktop capabilities."},
+			Badge:          badgeIdle,
+			AutoRefresh:    true,
+			PanelNotes:     []string{"Menu shortcuts & OS roles ready"},
+			PanelBackdrop:  gfx.BackdropPanel,
+			SurfaceOpacity: surfaceBalanced,
+			ActiveTab:      tabAll,
+			LastMenuEvent:  "Ready — trigger any menu item, context action, or tray control.",
+			Events:         []string{"Initialized Kite desktop capabilities."},
 		},
 		subs: make(map[int]func(capabilitiesSnapshot)),
 	}
@@ -936,6 +967,8 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 		a.Pinned == b.Pinned &&
 		a.PanelVisible == b.PanelVisible &&
 		a.PanelOpens == b.PanelOpens &&
+		a.PanelBackdrop == b.PanelBackdrop &&
+		a.SurfaceOpacity == b.SurfaceOpacity &&
 		a.ActiveTab == b.ActiveTab &&
 		a.LastMenuEvent == b.LastMenuEvent &&
 		slices.Equal(a.PanelNotes, b.PanelNotes) &&
@@ -949,14 +982,17 @@ type contextMenuHost interface {
 }
 
 type hostActions struct {
-	ShowMainWindow func()
-	HideMainWindow func()
-	TogglePanel    func()
-	HidePanel      func()
-	SetPanelPinned func(bool)
-	SetMenuStyle   func(gfx.MenuStyle) gfx.MenuStyle
-	UpdateTray     func(capabilitiesSnapshot)
-	Quit           func()
+	ShowMainWindow           func()
+	HideMainWindow           func()
+	TogglePanel              func()
+	HidePanel                func()
+	SetPanelPinned           func(bool)
+	SetMenuStyle             func(gfx.MenuStyle) gfx.MenuStyle
+	SetColorSchemePreference func(gfx.Preference)
+	SetMainBackdrop          func(gfx.Backdrop) bool
+	SetPanelBackdrop         func(gfx.Backdrop) bool
+	UpdateTray               func(capabilitiesSnapshot)
+	Quit                     func()
 }
 
 // --- Menu Builders -----------------------------------------------------------
@@ -1293,15 +1329,157 @@ type AppProps struct {
 	Actions hostActions
 }
 
+var capabilitySections = []demoutil.NavItem{
+	{
+		ID:      string(tabAll),
+		Label:   "1. Overview",
+		Title:   "Desktop Capabilities",
+		Summary: "Menus, Context Menu, System Tray, Floating Panel & Native Backdrops.",
+	},
+	{
+		ID:      string(tabMenus),
+		Label:   "2. Menus",
+		Title:   "Menus & Context Menu",
+		Summary: "Declarative menu bars, portable shortcuts, and native or overlay context menus.",
+	},
+	{
+		ID:      string(tabTray),
+		Label:   "3. Tray & Panel",
+		Title:   "System Tray & Panel",
+		Summary: "Dynamic tray icon, title, tooltip updates, and auto-height floating tray panel.",
+	},
+	{
+		ID:      string(tabAppearance),
+		Label:   "4. Appearance",
+		Title:   "Theme & Native Backdrops",
+		Summary: "App color-scheme overrides, per-surface OS backdrops, and declarative style.Q().Backdrop() rules.",
+	},
+}
+
+func backdropDisplayLabel(b gfx.Backdrop) string {
+	switch b {
+	case gfx.BackdropWindow:
+		return "Backdrop: Window"
+	case gfx.BackdropSidebar:
+		return "Backdrop: Sidebar"
+	case gfx.BackdropPanel:
+		return "Backdrop: Panel"
+	default:
+		return "Backdrop: Opaque"
+	}
+}
+
+func cardBackdropAlpha(op surfaceOpacity, dark bool) uint8 {
+	switch op {
+	case surfaceUltra:
+		if dark {
+			return 32
+		}
+		return 46
+	case surfaceGlass:
+		if dark {
+			return 64
+		}
+		return 88
+	case surfaceSolid:
+		if dark {
+			return 238
+		}
+		return 244
+	default:
+		if dark {
+			return 118
+		}
+		return 140
+	}
+}
+
+func applyGlassBackdropStyles(s Styles, op surfaceOpacity, q, darkQ style.MediaQuery) Styles {
+	lightCardBg := style.RGBA(255, 255, 255, cardBackdropAlpha(op, false))
+	darkCardBg := style.RGBA(20, 27, 42, cardBackdropAlpha(op, true))
+
+	lightCardGlass := style.S().
+		Background(lightCardBg).
+		Border(style.BorderRounded(1, demoutil.LightGlassBorder, 12)).
+		BoxShadow(demoutil.LightGlassCardShadow)
+	darkCardGlass := style.S().
+		Background(darkCardBg).
+		Border(style.BorderRounded(1, demoutil.DarkGlassBorder, 12)).
+		BoxShadow(demoutil.DarkGlassCardShadow)
+
+	lightWell := style.S().
+		Background(style.RGBA(15, 23, 42, 16)).
+		Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 26), 8))
+	darkWell := style.S().
+		Background(style.RGBA(255, 255, 255, 16)).
+		Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 28), 8))
+
+	lightControlHover := style.S().Background(style.RGBA(255, 255, 255, 150))
+	darkControlHover := style.S().Background(style.RGBA(255, 255, 255, 38))
+
+	lightChipGlass := style.S().
+		Background(style.RGBA(255, 255, 255, 96)).
+		Color(demoutil.Ink).
+		Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 32), 6)).
+		Hover(&lightControlHover)
+	darkChipGlass := style.S().
+		Background(style.RGBA(255, 255, 255, 22)).
+		Color(demoutil.DarkText).
+		Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 34), 6)).
+		Hover(&darkControlHover)
+
+	lightQuietGlass := style.S().
+		Background(style.RGBA(255, 255, 255, 108)).
+		Color(demoutil.Ink).
+		Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 34), 7)).
+		Hover(&lightControlHover)
+	darkQuietGlass := style.S().
+		Background(style.RGBA(255, 255, 255, 24)).
+		Color(demoutil.DarkInk).
+		Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 38), 7)).
+		Hover(&darkControlHover)
+
+	lightPillMuted := style.S().
+		Background(style.RGBA(15, 23, 42, 18)).
+		Color(demoutil.Slate).
+		Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 28), 999))
+	darkPillMuted := style.S().
+		Background(style.RGBA(255, 255, 255, 20)).
+		Color(demoutil.DarkText).
+		Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 32), 999))
+
+	s.Card = s.Card.Media(q, lightCardGlass).Media(darkQ, darkCardGlass)
+	s.LogCard = s.LogCard.Media(q, lightCardGlass).Media(darkQ, darkCardGlass)
+	s.ContextZone = s.ContextZone.Media(q, lightWell).Media(darkQ, darkWell)
+	s.PreviewBox = s.PreviewBox.Media(q, lightWell).Media(darkQ, darkWell)
+	s.LogWell = s.LogWell.Media(q, lightWell).Media(darkQ, darkWell)
+	s.Chip = s.Chip.Media(q, lightChipGlass).Media(darkQ, darkChipGlass)
+	s.Quiet = s.Quiet.Media(q, lightQuietGlass).Media(darkQ, darkQuietGlass)
+	s.PillMuted = s.PillMuted.Media(q, lightPillMuted).Media(darkQ, darkPillMuted)
+	s.Body = s.Body.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
+	s.ContextHint = s.ContextHint.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
+	s.LogLine = s.LogLine.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
+	return s
+}
+
 var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	store := p.Store
 	if store == nil {
 		store = kitex.UseMemo(newCapabilitiesStore)
 	}
 	snap := useCapabilitiesStore(store)
-	scheme := gfx.UseColorScheme()
-	pal := resolvePalette(scheme)
+	th := gfx.UseTheme()
+	effectiveBackdrop := gfx.UseBackdrop()
+	pal := resolveThemePalette(th)
 	s := themed(pal)
+
+	// Declarative backdrop rules: transparent page under any active backdrop,
+	// frosted glass cards & inner wells under full-window/panel backdrops
+	// (automatically solid under Sidebar or None).
+	s.Page = s.Page.Media(style.Q().Backdrop(), style.S().Background(style.Transparent))
+	fullBackdropQ := style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)
+	darkFullBackdropQ := style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel)
+	s = applyGlassBackdropStyles(s, snap.SurfaceOpacity, fullBackdropQ, darkFullBackdropQ)
 
 	tr := gfx.UseTray()
 	getDoc := gfx.UseDocument()
@@ -1314,14 +1492,6 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			st.InWindowBar = isCustom
 		})
 	}, resolvedMenuStyle)
-
-	kitex.UseEffect(func() {
-		if doc := getDoc(); doc != nil {
-			if host, ok := dom.HostAs[interface{ SetClearColor(style.Color) }](doc); ok {
-				host.SetClearColor(pal.Page)
-			}
-		}
-	}, pal.Name)
 
 	menuBar := buildMainMenuBar(store, snap, p.Actions)
 	gfx.UseMenuBar(menuBar)
@@ -1347,6 +1517,44 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		}
 	}
 
+	setThemePref := func(pref gfx.Preference) {
+		store.log("Theme: preference -> " + pref.String())
+		if p.Actions.SetColorSchemePreference != nil {
+			p.Actions.SetColorSchemePreference(pref)
+			return
+		}
+		if doc := getDoc(); doc != nil {
+			if host, ok := dom.HostAs[interface{ SetColorSchemePreference(gfx.Preference) }](doc); ok {
+				host.SetColorSchemePreference(pref)
+			}
+		}
+	}
+
+	setMainBackdrop := func(b gfx.Backdrop) {
+		active := false
+		if p.Actions.SetMainBackdrop != nil {
+			active = p.Actions.SetMainBackdrop(b)
+		} else if doc := getDoc(); doc != nil {
+			if host, ok := dom.HostAs[interface{ SetBackdrop(gfx.Backdrop) bool }](doc); ok {
+				active = host.SetBackdrop(b)
+			}
+		}
+		store.log(fmt.Sprintf("MainWindow: backdrop -> %s (active=%v)", b, active))
+	}
+
+	setPanelBackdrop := func(b gfx.Backdrop) {
+		active := false
+		if p.Actions.SetPanelBackdrop != nil {
+			active = p.Actions.SetPanelBackdrop(b)
+		}
+		store.update(func(st *capabilitiesSnapshot) {
+			st.PanelBackdrop = b
+			msg := fmt.Sprintf("TrayPanel: backdrop -> %s (active=%v)", b, active)
+			st.LastMenuEvent = msg
+			store.appendLogLocked(st, msg)
+		})
+	}
+
 	var topBar kitex.Node = kitex.Empty()
 	if snap.InWindowBar {
 		topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
@@ -1355,27 +1563,12 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		})
 	}
 
-	tabs := []struct {
-		ID    sectionTab
-		Label string
-	}{
-		{tabAll, "All"},
-		{tabMenus, "Menus"},
-		{tabTray, "Tray & Panel"},
-	}
-	tabButtons := make([]kitex.Node, len(tabs))
-	for i, tab := range tabs {
-		tabStyle := s.Tab
-		if snap.ActiveTab == tab.ID {
-			tabStyle = s.TabActive
+	curSection := capabilitySections[0]
+	for _, sec := range capabilitySections {
+		if sec.ID == string(snap.ActiveTab) {
+			curSection = sec
+			break
 		}
-		tID := tab.ID
-		tabButtons[i] = gfx.Button(gfx.ButtonProps{
-			ID:      "tab-" + string(tID),
-			Role:    "tab",
-			Style:   tabStyle,
-			OnPress: func() { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = tID }) },
-		}, kitex.Text(tab.Label))
 	}
 
 	var cards []kitex.Node
@@ -1409,22 +1602,75 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			}),
 		)
 	}
+	var appearanceNode kitex.Node = kitex.Empty()
+	if snap.ActiveTab == tabAll || snap.ActiveTab == tabAppearance {
+		appearanceNode = AppearanceSection.Props(AppearanceSectionProps{
+			Store:            store,
+			Snap:             snap,
+			Styles:           s,
+			Theme:            th,
+			MainBackdrop:     effectiveBackdrop,
+			SetThemePref:     setThemePref,
+			SetMainBackdrop:  setMainBackdrop,
+			SetPanelBackdrop: setPanelBackdrop,
+		})
+	}
+
+	var gridNode kitex.Node = kitex.Empty()
+	if len(cards) > 0 {
+		gridNode = gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid}, cards...)
+	}
+
+	prefDefs := []struct {
+		pref  gfx.Preference
+		label string
+	}{
+		{gfx.PreferenceSystem, "System"},
+		{gfx.PreferenceLight, "Light"},
+		{gfx.PreferenceDark, "Dark"},
+	}
+	headerControls := make([]kitex.Node, 0, len(prefDefs)+1)
+	for _, pd := range prefDefs {
+		pref := pd.pref
+		btnStyle := s.Chip
+		if th.Preference == pref {
+			btnStyle = s.ChipActive
+		}
+		headerControls = append(headerControls, gfx.Button(gfx.ButtonProps{
+			ID:      "cap-pref-" + pref.String(),
+			Style:   btnStyle,
+			OnPress: func() { setThemePref(pref) },
+		}, kitex.Text(pd.label)))
+	}
+
+	headerControls = append(headerControls,
+		gfx.View(gfx.ViewProps{ID: "cap-backdrop-pill", Style: s.Pill}, kitex.Text(backdropDisplayLabel(effectiveBackdrop))),
+	)
 
 	return gfx.View(gfx.ViewProps{ID: "page", Style: s.Page},
 		topBar,
-		gfx.View(gfx.ViewProps{Style: s.ScrollBody},
-			gfx.View(gfx.ViewProps{Style: s.Header},
-				gfx.View(gfx.ViewProps{},
-					gfx.View(gfx.ViewProps{Style: s.Eyebrow}, kitex.Text("DESKTOP CAPABILITIES")),
-					gfx.View(gfx.ViewProps{Style: s.Title}, kitex.Text("Kite Capabilities")),
-					gfx.View(gfx.ViewProps{Style: s.Subtitle},
-						kitex.Text("Menus, Context Menu, System Tray & Floating Panel — "+pal.Name+" theme"),
-					),
-				),
-				gfx.View(gfx.ViewProps{Style: s.Tabs}, tabButtons...),
+		gfx.View(gfx.ViewProps{
+			Style: style.S().
+				Flex(1, 1, style.Px(0)).
+				Width(style.Pct(100)).
+				MinHeight(style.Px(0)),
+		},
+			demoutil.Showcase.Props(demoutil.ShowcaseProps{
+				Brand:        "Capabilities",
+				Eyebrow:      "KITE  /  GFX",
+				SidebarWidth: 204,
+				Hint:         "Menus, Context Menu, System Tray, Floating Panel & Native Backdrops (" + pal.Name + " theme).",
+				Items:        capabilitySections,
+				ActiveID:     curSection.ID,
+				OnSelect:     func(id string) { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = sectionTab(id) }) },
+				Title:        curSection.Title,
+				Summary:      curSection.Summary,
+				HeaderExtra:  gfx.View(gfx.ViewProps{Style: s.WrapRow}, headerControls...),
+			},
+				gridNode,
+				appearanceNode,
+				EventLogSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal}),
 			),
-			gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid}, cards...),
-			EventLogSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal}),
 		),
 	)
 })
@@ -1700,6 +1946,260 @@ var TrayPanelSection = kitex.FC("TrayPanelSection", func(p TraySectionProps) kit
 	)
 })
 
+type AppearanceSectionProps struct {
+	Store            *capabilitiesStore
+	Snap             capabilitiesSnapshot
+	Styles           Styles
+	Theme            gfx.Theme
+	MainBackdrop     gfx.Backdrop
+	SetThemePref     func(gfx.Preference)
+	SetMainBackdrop  func(gfx.Backdrop)
+	SetPanelBackdrop func(gfx.Backdrop)
+}
+
+var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionProps) kitex.Node {
+	s := p.Styles
+	cssGlassOpen, setCSSGlassOpen := kitex.UseState(false)
+	cssBlur, setCSSBlur := kitex.UseState(float32(14))
+	cssAlpha, setCSSAlpha := kitex.UseState(uint8(92))
+
+	winBackdrops := []struct {
+		kind  gfx.Backdrop
+		label string
+	}{
+		{gfx.BackdropNone, "None"},
+		{gfx.BackdropWindow, "Window"},
+		{gfx.BackdropSidebar, "Sidebar"},
+		{gfx.BackdropPanel, "Panel"},
+	}
+	winBtns := make([]kitex.Node, 0, len(winBackdrops))
+	for _, bd := range winBackdrops {
+		kind := bd.kind
+		btnStyle := s.Chip
+		if p.MainBackdrop == kind {
+			btnStyle = s.ChipActive
+		}
+		winBtns = append(winBtns, gfx.Button(gfx.ButtonProps{
+			ID:      "btn-win-backdrop-" + kind.String(),
+			Style:   btnStyle,
+			OnPress: func() { p.SetMainBackdrop(kind) },
+		}, kitex.Text(bd.label)))
+	}
+
+	panelBackdrops := []struct {
+		kind  gfx.Backdrop
+		label string
+	}{
+		{gfx.BackdropNone, "None"},
+		{gfx.BackdropPanel, "Panel"},
+		{gfx.BackdropWindow, "Window"},
+	}
+	panelBtns := make([]kitex.Node, 0, len(panelBackdrops))
+	for _, bd := range panelBackdrops {
+		kind := bd.kind
+		btnStyle := s.Chip
+		if p.Snap.PanelBackdrop == kind {
+			btnStyle = s.ChipActive
+		}
+		panelBtns = append(panelBtns, gfx.Button(gfx.ButtonProps{
+			ID:      "btn-panel-backdrop-" + kind.String(),
+			Style:   btnStyle,
+			OnPress: func() { p.SetPanelBackdrop(kind) },
+		}, kitex.Text(bd.label)))
+	}
+
+	surfaces := []struct {
+		op    surfaceOpacity
+		label string
+	}{
+		{surfaceUltra, "Ultra (15%)"},
+		{surfaceGlass, "Glass (30%)"},
+		{surfaceBalanced, "Balanced (50%)"},
+		{surfaceSolid, "Solid (95%)"},
+	}
+	surfaceBtns := make([]kitex.Node, 0, len(surfaces))
+	for _, sf := range surfaces {
+		op := sf.op
+		btnStyle := s.Chip
+		if p.Snap.SurfaceOpacity == op {
+			btnStyle = s.ChipActive
+		}
+		surfaceBtns = append(surfaceBtns, gfx.Button(gfx.ButtonProps{
+			ID:    "btn-surface-" + string(op),
+			Style: btnStyle,
+			OnPress: func() {
+				p.Store.update(func(st *capabilitiesSnapshot) {
+					st.SurfaceOpacity = op
+					msg := "Appearance: card surface -> " + string(op)
+					st.LastMenuEvent = msg
+					p.Store.appendLogLocked(st, msg)
+				})
+			},
+		}, kitex.Text(sf.label)))
+	}
+
+	accentHex := "default"
+	accentColor := demoutil.Accent
+	if p.Theme.HasAccent() {
+		ac := p.Theme.Accent
+		accentHex = fmt.Sprintf("#%02x%02x%02x", ac.R, ac.G, ac.B)
+		accentColor = style.ColorFromStd(ac)
+	}
+	readout := fmt.Sprintf("OS: %s • Active: %s • Accent: %s • RM=%v HC=%v",
+		p.Theme.SystemScheme, p.Theme.Scheme, accentHex, p.Theme.ReducedMotion, p.Theme.HighContrast)
+
+	var cssGlassModal kitex.Node = kitex.Empty()
+	if cssGlassOpen() {
+		scrim := style.S().Background(style.RGBA(15, 23, 42, 42))
+		if b := cssBlur(); b > 0 {
+			scrim = scrim.BackdropFilter(style.BackdropBlur(b).Saturate(1.25))
+		}
+		modalBg := style.RGBA(255, 255, 255, cssAlpha())
+		modalBorder := demoutil.LightGlassBorder
+		modalShadow := demoutil.LightGlassCardShadow
+		modalText := demoutil.Ink
+		if p.Theme.Scheme == gfx.ColorSchemeDark {
+			modalBg = style.RGBA(20, 27, 42, cssAlpha())
+			modalBorder = demoutil.DarkGlassBorder
+			modalShadow = demoutil.DarkGlassCardShadow
+			modalText = demoutil.DarkInk
+		}
+
+		blurSteps := []struct {
+			px    float32
+			label string
+		}{
+			{0, "0px"},
+			{8, "8px"},
+			{14, "14px"},
+			{24, "24px"},
+		}
+		blurBtns := make([]kitex.Node, 0, len(blurSteps))
+		for _, bs := range blurSteps {
+			px := bs.px
+			st := s.Chip
+			if cssBlur() == px {
+				st = s.ChipActive
+			}
+			blurBtns = append(blurBtns, gfx.Button(gfx.ButtonProps{
+				ID:      fmt.Sprintf("btn-css-blur-%.0f", px),
+				Style:   st,
+				OnPress: func() { setCSSBlur(px) },
+			}, kitex.Text(bs.label)))
+		}
+
+		alphaSteps := []struct {
+			a     uint8
+			label string
+		}{
+			{46, "18%"},
+			{92, "36%"},
+			{168, "66%"},
+		}
+		alphaBtns := make([]kitex.Node, 0, len(alphaSteps))
+		for _, as := range alphaSteps {
+			a := as.a
+			st := s.Chip
+			if cssAlpha() == a {
+				st = s.ChipActive
+			}
+			alphaBtns = append(alphaBtns, gfx.Button(gfx.ButtonProps{
+				ID:      fmt.Sprintf("btn-css-alpha-%d", a),
+				Style:   st,
+				OnPress: func() { setCSSAlpha(a) },
+			}, kitex.Text(as.label)))
+		}
+
+		modalCard := style.S().
+			Display(style.DisplayFlex).
+			FlexDirection(style.FlexColumn).
+			RowGap(10).
+			Width(style.Px(420)).
+			Padding(20).
+			Background(modalBg).
+			Color(modalText).
+			Border(style.BorderRounded(1, modalBorder, 14)).
+			BoxShadow(modalShadow)
+		if b := cssBlur(); b > 0 {
+			modalCard = modalCard.BackdropFilter(style.BackdropBlur(b * 1.25).Saturate(1.35))
+		}
+
+		cssGlassModal = gfx.Dialog(gfx.DialogProps{
+			ID:              "css-glass-dialog",
+			AccessibleLabel: "CSS BackdropFilter glass overlay",
+			Style:           scrim,
+			OnCancel:        func() { setCSSGlassOpen(false) },
+		}, gfx.View(gfx.ViewProps{Style: modalCard},
+			gfx.View(gfx.ViewProps{Style: s.CardHeader},
+				gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Layered Glass Preview")),
+				gfx.View(gfx.ViewProps{Style: s.Pill}, kitex.Text(backdropDisplayLabel(p.MainBackdrop))),
+			),
+			gfx.View(gfx.ViewProps{Style: s.Body},
+				kitex.Text("OS Backdrop blurs the desktop behind the window, while CSS BackdropFilter blurs Kite's own cards behind this floating modal."),
+			),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow},
+				gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("CSS Blur:")),
+				gfx.View(gfx.ViewProps{Style: s.WrapRow}, blurBtns...),
+			),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow},
+				gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Card Alpha:")),
+				gfx.View(gfx.ViewProps{Style: s.WrapRow}, alphaBtns...),
+			),
+			gfx.View(gfx.ViewProps{Style: s.Row},
+				gfx.Button(gfx.ButtonProps{
+					ID:      "btn-close-css-glass",
+					Style:   s.Primary,
+					OnPress: func() { setCSSGlassOpen(false) },
+				}, kitex.Text("Close Overlay")),
+			),
+		))
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "card-appearance", Style: s.Card},
+		gfx.View(gfx.ViewProps{Style: s.CardHeader},
+			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Appearance & Backdrops")),
+			gfx.View(gfx.ViewProps{Style: s.PillMuted}, kitex.Text("Per-Surface Live")),
+		),
+		gfx.View(gfx.ViewProps{Style: s.Body},
+			kitex.Text("Switch main window and tray panel backdrops independently. Selecting Sidebar keeps only the left navigation vibrant while the main pane stays opaque via style.Q().Backdrop(BackdropSidebar)."),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Main Window:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, winBtns...),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Tray Panel:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, panelBtns...),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Card Surface:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, surfaceBtns...),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("In-Window Glass:")),
+			gfx.Button(gfx.ButtonProps{
+				ID:    "btn-toggle-css-glass",
+				Style: s.Quiet,
+				OnPress: func() {
+					setCSSGlassOpen(true)
+					p.Store.log("Appearance: opened CSS BackdropFilter overlay")
+				},
+			}, kitex.Text("Preview CSS BackdropFilter Overlay")),
+		),
+		gfx.View(gfx.ViewProps{Style: s.PreviewBox},
+			gfx.View(gfx.ViewProps{
+				Style: style.S().
+					Width(style.Px(14)).
+					Height(style.Px(14)).
+					Background(accentColor).
+					Border(style.BorderRounded(1, demoutil.Line, 4)),
+			}),
+			gfx.View(gfx.ViewProps{ID: "appearance-theme-readout", Style: s.Mono}, kitex.Text(readout)),
+		),
+		cssGlassModal,
+	)
+})
+
 var EventLogSection = kitex.FC("EventLogSection", func(p SectionProps) kitex.Node {
 	s := p.Styles
 	lines := make([]kitex.Node, 0, len(p.Snap.Events))
@@ -1737,22 +2237,56 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 		store = kitex.UseMemo(newCapabilitiesStore)
 	}
 	snap := useCapabilitiesStore(store)
-	scheme := gfx.UseColorScheme()
-	pal := resolvePalette(scheme)
+	th := gfx.UseTheme()
+	pal := resolveThemePalette(th)
 	s := themed(pal)
+	panelQ := style.Q().Backdrop()
+	darkPanelQ := style.Q().Dark().Backdrop()
+	s = applyGlassBackdropStyles(s, surfaceGlass, panelQ, darkPanelQ)
+	lightPanelBorder := style.BorderRounded(1, demoutil.LightGlassBorder, 10)
+	darkPanelBorder := style.BorderRounded(1, demoutil.DarkGlassBorder, 10)
+	if runtime.GOOS == "darwin" {
+		// On macOS, NSGlassEffectView provides the rounded silhouette and specular rim.
+		lightPanelBorder = style.BorderRounded(0, style.Transparent, 0)
+		darkPanelBorder = style.BorderRounded(0, style.Transparent, 0)
+	}
+	s.PanelRoot = s.PanelRoot.
+		Media(panelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 115)).
+			Border(lightPanelBorder)).
+		Media(darkPanelQ, style.S().
+			Background(style.RGBA(22, 26, 36, 28)).
+			Border(darkPanelBorder))
+	s.PanelRow = s.PanelRow.
+		Media(panelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 86)).
+			Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 22), 8))).
+		Media(darkPanelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 20)).
+			Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 28), 8)))
+	s.PanelNoteRow = s.PanelNoteRow.
+		Media(panelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 72)).
+			Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 20), 7))).
+		Media(darkPanelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 16)).
+			Border(style.BorderRounded(1, style.RGBA(255, 255, 255, 24), 7)))
+	lightPanelQ := style.Q().Light().Backdrop()
+	s.Chip = s.Chip.
+		Media(lightPanelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 155)).
+			Color(demoutil.Ink).
+			Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 28), 6)))
+	s.Quiet = s.Quiet.
+		Media(lightPanelQ, style.S().
+			Background(style.RGBA(255, 255, 255, 165)).
+			Color(demoutil.Ink).
+			Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 30), 7)))
 
 	visible := gfx.UseVisible()
-	getDoc := gfx.UseDocument()
 	kitex.UseEffect(func() {
 		store.setPanelVisible(visible)
 	}, visible)
-	kitex.UseEffect(func() {
-		if doc := getDoc(); doc != nil {
-			if host, ok := dom.HostAs[interface{ SetClearColor(style.Color) }](doc); ok {
-				host.SetClearColor(pal.Surface)
-			}
-		}
-	}, pal.Name)
 
 	// Declaratively bind tray metadata and context menu from the panel component.
 	gfx.UseTrayIcon(snap.TrayIcon())
@@ -1924,6 +2458,7 @@ func runTrayOnly(store *capabilitiesStore) error {
 			Width:      trayPanelWidth,
 			Height:     trayPanelHeight,
 			AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
+			Backdrop:   gfx.BackdropPanel,
 		},
 		Tray: gfx.TrayConfig{
 			Icon:    trayIconFor(badgeIdle),
@@ -1985,6 +2520,21 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 			}
 			return st
 		},
+		SetColorSchemePreference: func(pref gfx.Preference) {
+			app.SetColorSchemePreference(pref)
+		},
+		SetMainBackdrop: func(b gfx.Backdrop) bool {
+			if mainWin != nil {
+				return mainWin.SetBackdrop(b)
+			}
+			return false
+		},
+		SetPanelBackdrop: func(b gfx.Backdrop) bool {
+			if panel != nil {
+				return panel.SetBackdrop(b)
+			}
+			return false
+		},
 		UpdateTray: func(snap capabilitiesSnapshot) {
 			if trayHandle != nil {
 				trayHandle.SetIcon(snap.TrayIcon())
@@ -2006,6 +2556,7 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 		Title:     "Kite Capabilities",
 		Width:     mainWindowWidth,
 		Height:    mainWindowHeight,
+		Backdrop:  gfx.BackdropWindow,
 		MenuStyle: menuStyle,
 		MenuBar:   buildMainMenuBar(store, initialSnap, actions),
 	})
@@ -2015,6 +2566,7 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 		Width:      trayPanelWidth,
 		Height:     trayPanelHeight,
 		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
+		Backdrop:   gfx.BackdropPanel,
 	})
 
 	trayCfg := gfx.TrayConfig{

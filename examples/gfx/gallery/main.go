@@ -9,6 +9,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/examples/gfx/internal/preview"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
@@ -32,26 +33,12 @@ type Styles struct {
 	Controls, Control, Spacer                 style.Style
 }
 
-var (
-	line      = style.Hex("#c9d9df")
-	focusRing = style.S().Outline(style.Outline{Width: 2, Offset: 1, Color: style.Hex("#f1ae58")})
-	paleHover = style.S().Background(style.Hex("#edf3f5"))
-	darkHover = style.S().Background(style.Hex("#2b4750"))
-)
+var darkHover = style.S().Background(demoutil.SidebarBorder)
 
 var styles = Styles{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)).
-		Padding(20).
-		Background(style.Hex("#edf3f5")),
+	Page: demoutil.PageStyle.Padding(20),
 
-	Card: style.S().
-		Height(style.Pct(100)).
-		Padding(16).
-		Background(style.Hex("#ffffff")).
-		Border(style.BorderRounded(1, line, 14)).
-		BoxShadow(style.BoxShadow{OffsetY: 5, Blur: 14, Color: style.RGBA(23, 52, 64, 36)}),
+	Card: demoutil.PanelCardStyle.Padding(18).Height(style.Pct(100)),
 
 	Header: style.S().
 		Display(style.DisplayFlex).
@@ -59,9 +46,9 @@ var styles = Styles{
 		JustifyContent(style.JustifyBetween).
 		MarginBottom(10),
 
-	Eyebrow: style.S().FontSize(12).FontWeight(style.FontWeightBold),
+	Eyebrow: demoutil.EyebrowStyle,
 	Title:   style.S().FontSize(26).FontWeight(style.FontWeightBold),
-	Count:   style.S().FontSize(13).Color(style.Hex("#486670")),
+	Count:   demoutil.SubtitleStyle,
 	Filter:  style.S().Width(style.Pct(100)).MarginBottom(10),
 
 	Grid: style.S().
@@ -77,21 +64,23 @@ var styles = Styles{
 		Padding(6).
 		TextAlign(style.TextAlignLeft).
 		Border(style.BorderRounded(1, style.Transparent, 12)).
-		FocusVisible(&focusRing).
-		Hover(&paleHover),
+		FocusVisible(&demoutil.FocusRing).
+		Hover(&demoutil.QuietHoverStyle),
 
 	ThumbImage: style.S().
 		Width(style.Px(thumbWidth)).
 		Height(style.Px(thumbHeight)).
-		Border(style.BorderRounded(1, line, 8)),
+		Border(style.BorderRounded(1, demoutil.Line, 8)).
+		Media(demoutil.DarkQuery, style.S().Border(style.BorderRounded(1, demoutil.DarkLine, 8))),
 
 	Caption: style.S().FontSize(13).Margin(6, 0, 0, 2),
-	Empty:   style.S().Color(style.Hex("#7c9099")).Padding(14, 4),
+	Empty:   style.S().Color(demoutil.Muted).Padding(14, 4),
 
 	Backdrop: style.S().
 		Width(style.Pct(100)).
 		Height(style.Pct(100)).
-		Background(style.RGBA(7, 16, 20, 235)),
+		Background(style.RGBA(11, 15, 25, 205)).
+		BackdropFilter(style.BackdropBlur(12)),
 
 	Stage: style.S().
 		Display(style.DisplayFlex).
@@ -102,15 +91,15 @@ var styles = Styles{
 		Width(style.Pct(100)).
 		Height(style.Pct(100)),
 
-	Heading: style.S().Color(style.Hex("#e8f1f3")).FontSize(14),
+	Heading: style.S().Color(demoutil.DarkInk).FontSize(14),
 
 	Frame: style.S().
 		Width(style.Px(fitWidth + 80)).
 		Height(style.Px(fitHeight)).
 		OverflowX(style.OverflowAuto).
 		OverflowY(style.OverflowAuto).
-		Background(style.Hex("#0b1418")).
-		Border(style.BorderRounded(1, style.Hex("#2b4750"), 10)),
+		Background(style.Hex("#0b101b")).
+		Border(style.BorderRounded(1, style.Hex("#263042"), 10)),
 
 	Controls: style.S().
 		Display(style.DisplayFlex).
@@ -119,9 +108,9 @@ var styles = Styles{
 
 	Control: style.S().
 		Padding(7, 14).
-		Color(style.Hex("#e8f1f3")).
-		Border(style.BorderRounded(1, style.Hex("#3b5a64"), 8)).
-		FocusVisible(&focusRing).
+		Color(demoutil.DarkInk).
+		Border(style.BorderRounded(1, demoutil.Slate, 8)).
+		FocusVisible(&demoutil.FocusRing).
 		Hover(&darkHover).
 		Disabled(&style.Style{}),
 
