@@ -1,0 +1,323 @@
+package gfx
+
+import (
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/style"
+	shared "github.com/masterkeysrd/kite/internal/engine"
+	"github.com/masterkeysrd/kite/internal/layout"
+	"github.com/masterkeysrd/kite/internal/render"
+)
+
+// ScrollbarAxis identifies which axis a scrollbar controls.
+type ScrollbarAxis = shared.ScrollbarAxis
+
+const (
+	ScrollbarAxisX = shared.ScrollbarAxisX
+	ScrollbarAxisY = shared.ScrollbarAxisY
+)
+
+// ScrollbarPart identifies which interactive part of a scrollbar was hit.
+type ScrollbarPart = shared.ScrollbarPart
+
+const (
+	ScrollbarPartNone  = shared.ScrollbarPartNone
+	ScrollbarPartTrack = shared.ScrollbarPartTrack
+	ScrollbarPartThumb = shared.ScrollbarPartThumb
+)
+
+// ScrollbarAxisGeometry describes the exact painted and hit-testable geometry
+// for a single scrollbar axis in logical pixels.
+type ScrollbarAxisGeometry struct {
+	Lane        geom.Rect // Interactive lane flush inside the border-box.
+	Track       geom.Rect // Visual track rect (inset across by Scrollbar.Inset).
+	Thumb       geom.Rect // Visual thumb rect.
+	TrackBorder float32   // Track border stroke width (0 or 1).
+	TrackRadius float32   // Track corner radius.
+	ThumbRadius float32   // Thumb corner radius.
+	TrackLength float32   // Span along the scroll axis.
+	ThumbLength float32   // Thumb length along the scroll axis.
+	MaxOffset   float32   // TrackLength - ThumbLength.
+	MaxScroll   float32   // Maximum scroll offset in logical pixels.
+	PageSize    float32   // Scroll viewport extent along the axis in logical pixels.
+}
+
+// ScrollbarsGeometry holds the computed geometry for a fragment's visible scrollbars.
+type ScrollbarsGeometry struct {
+	HasX, HasY bool
+	X, Y       ScrollbarAxisGeometry
+}
+
+// ResolveTransformAxis resolves a paint-time translation dimension against the
+// element's border-box extent along that axis.
+func ResolveTransformAxis(d style.Dimension, extent float32) float32 {
+	switch d.Kind() {
+	case style.KindPx:
+		return d.PxValue()
+	case style.KindPercent:
+		return extent * d.PercentValue() / 100
+	default:
+		return 0
+	}
+}
+
+// ResolveScrollOffset returns the clamped scroll offset and maximum scroll
+// extents for el in logical pixels. Both painting and hit-testing use this
+// helper so caret-owning text controls and scroll containers clamp identically.
+func ResolveScrollOffset(ro render.Object, el dom.Element, c *style.Computed) (sx, sy, maxX, maxY float32) {
+	if ro == nil || el == nil || c == nil {
+		return 0, 0, 0, 0
+	}
+	sx, sy = el.Scroll()
+	mx, my := ro.MaxScroll()
+	maxX, maxY = UnitToPx(mx), UnitToPx(my)
+	_, isCaret := el.(dom.CaretOwner)
+	if !isCaret && c.OverflowX != style.OverflowAuto && c.OverflowX != style.OverflowScroll {
+		sx = 0
+	}
+	if c.OverflowY != style.OverflowAuto && c.OverflowY != style.OverflowScroll {
+		sy = 0
+	}
+	sx = min(max(0, sx), maxX)
+	sy = min(max(0, sy), maxY)
+	return sx, sy, maxX, maxY
+}
+
+// ChildClipRect computes the element's content box (excluding border, padding,
+// and reserved scrollbar gutter) and, when either overflow axis is non-visible,
+// the child clipping rectangle spanning the full viewport on any visible axis.
+func ChildClipRect(f *layout.Fragment, c *style.Computed, bounds geom.Rect, viewport geom.Size) (content, clip geom.Rect, clips bool) {
+	b := c.Border.Widths
+	l, t, r, bt := b.Left+c.Padding.Left,
+		b.Top+c.Padding.Top,
+		b.Right+c.Padding.Right,
+		b.Bottom+c.Padding.Bottom
+	content = geom.Rect{
+		Origin: geom.Point{X: bounds.Origin.X + l, Y: bounds.Origin.Y + t},
+		Size: geom.Size{
+			Width:  max(0, bounds.Size.Width-l-r),
+			Height: max(0, bounds.Size.Height-t-bt),
+		},
+	}
+	sbSize := f.ScrollbarSize()
+	if sbSize.Width > 0 {
+		content.Size.Width = max(0, content.Size.Width-UnitToPx(sbSize.Width))
+	}
+	if sbSize.Height > 0 {
+		content.Size.Height = max(0, content.Size.Height-UnitToPx(sbSize.Height))
+	}
+	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+		return content, geom.Rect{}, false
+	}
+	clip = content
+	if c.OverflowX == style.OverflowVisible {
+		clip.Origin.X = 0
+		clip.Size.Width = viewport.Width
+	}
+	if c.OverflowY == style.OverflowVisible {
+		clip.Origin.Y = 0
+		clip.Size.Height = viewport.Height
+	}
+	return content, clip, true
+}
+
+// ScrollbarAxesVisible reports which scrollbar axes should be rendered and
+// interactive for f given its computed style and maximum scroll extents.
+func ScrollbarAxesVisible(f *layout.Fragment, c *style.Computed, maxX, maxY float32) (visX, visY bool) {
+	if f == nil || c == nil || c.Scrollbar.Width <= 0 {
+		return false, false
+	}
+	canX := c.ScrollbarX && (c.OverflowX == style.OverflowScroll || c.OverflowX == style.OverflowAuto) && maxX > 0
+	canY := c.ScrollbarY && (c.OverflowY == style.OverflowScroll || c.OverflowY == style.OverflowAuto) && maxY > 0
+	if c.Scrollbar.Mode == style.ScrollbarClassic {
+		canX = canX && f.HasScrollbarX
+		canY = canY && f.HasScrollbarY
+	}
+	return canX, canY
+}
+
+// ComputeScrollbars calculates the shared track, lane, and thumb rectangles for
+// both painting and pointer hit-testing. Scrollbars sit flush inside the
+// container's border-box (inset only by Border.Widths, not by Padding) and span
+// the padding-box length minus the opposite scrollbar's lane width when both
+// axes are visible.
+func ComputeScrollbars(
+	f *layout.Fragment,
+	c *style.Computed,
+	bounds geom.Rect,
+	scrollX, scrollY, maxX, maxY float32,
+) ScrollbarsGeometry {
+	visX, visY := ScrollbarAxesVisible(f, c, maxX, maxY)
+	if !visX && !visY {
+		return ScrollbarsGeometry{}
+	}
+
+	bw := c.Border.Widths
+	paddingBox := geom.Rect{
+		Origin: geom.Point{
+			X: bounds.Origin.X + bw.Left,
+			Y: bounds.Origin.Y + bw.Top,
+		},
+		Size: geom.Size{
+			Width:  max(0, bounds.Size.Width-bw.Left-bw.Right),
+			Height: max(0, bounds.Size.Height-bw.Top-bw.Bottom),
+		},
+	}
+
+	var pageX, pageY float32
+	if f.Node != nil && f.Node.LayoutStyle() != nil {
+		decor := f.Metrics.ResolveDecorations(f.Node, f.HasScrollbarX, f.HasScrollbarY)
+		vp := decor.ViewportSize(f.Size)
+		pageX = UnitToPx(vp.Width)
+		pageY = UnitToPx(vp.Height)
+	}
+
+	laneWidth := c.Scrollbar.Width
+	if laneWidth <= 0 {
+		return ScrollbarsGeometry{}
+	}
+
+	if visY {
+		opp := float32(0)
+		if visX {
+			opp = laneWidth
+		}
+		if paddingBox.Size.Height-opp <= 0 {
+			visY = false
+		}
+	}
+	if visX {
+		opp := float32(0)
+		if visY {
+			opp = laneWidth
+		}
+		if paddingBox.Size.Width-opp <= 0 {
+			visX = false
+		}
+	}
+
+	var out ScrollbarsGeometry
+	if visY {
+		opp := float32(0)
+		if visX {
+			opp = laneWidth
+		}
+		if g, ok := computeScrollbarAxis(paddingBox, c.Scrollbar, scrollY, maxY, opp, pageY, true); ok {
+			out.HasY = true
+			out.Y = g
+		}
+	}
+	if visX {
+		opp := float32(0)
+		if out.HasY {
+			opp = laneWidth
+		}
+		if g, ok := computeScrollbarAxis(paddingBox, c.Scrollbar, scrollX, maxX, opp, pageX, false); ok {
+			out.HasX = true
+			out.X = g
+		}
+	}
+	return out
+}
+
+func computeScrollbarAxis(
+	paddingBox geom.Rect,
+	sb style.ScrollbarStyle,
+	scroll, maxScroll, oppThickness, pageSize float32,
+	vertical bool,
+) (ScrollbarAxisGeometry, bool) {
+	laneWidth := sb.Width
+	length := paddingBox.Size.Width - oppThickness
+	if vertical {
+		length = paddingBox.Size.Height - oppThickness
+	}
+	if length <= 0 || laneWidth <= 0 {
+		return ScrollbarAxisGeometry{}, false
+	}
+
+	inset := max(0, sb.Inset)
+	if laneWidth-2*inset < 1 {
+		inset = max(0, (laneWidth-1)/2)
+	}
+	trackThickness := laneWidth - 2*inset
+	if trackThickness <= 0 {
+		return ScrollbarAxisGeometry{}, false
+	}
+
+	var trackBorder float32
+	if !sb.TrackBorderColor.IsTransparent() && trackThickness >= 4 {
+		trackBorder = 1
+	}
+	thumbThickness := trackThickness - 2*trackBorder
+	if thumbThickness <= 0 {
+		return ScrollbarAxisGeometry{}, false
+	}
+
+	trackRadius := max(0, sb.Radius)
+	thumbRadius := max(0, trackRadius-trackBorder)
+
+	thumbLength, offset, maxOffset := shared.ScrollbarThumbMetrics(length, scroll, maxScroll, 20)
+
+	var lane, track, thumb geom.Rect
+	if vertical {
+		lane = geom.Rect{
+			Origin: geom.Point{
+				X: paddingBox.Origin.X + paddingBox.Size.Width - laneWidth,
+				Y: paddingBox.Origin.Y,
+			},
+			Size: geom.Size{Width: laneWidth, Height: length},
+		}
+		track = geom.Rect{
+			Origin: geom.Point{
+				X: lane.Origin.X + inset,
+				Y: lane.Origin.Y,
+			},
+			Size: geom.Size{Width: trackThickness, Height: length},
+		}
+		thumb = geom.Rect{
+			Origin: geom.Point{
+				X: track.Origin.X + trackBorder,
+				Y: track.Origin.Y + offset,
+			},
+			Size: geom.Size{Width: thumbThickness, Height: thumbLength},
+		}
+	} else {
+		lane = geom.Rect{
+			Origin: geom.Point{
+				X: paddingBox.Origin.X,
+				Y: paddingBox.Origin.Y + paddingBox.Size.Height - laneWidth,
+			},
+			Size: geom.Size{Width: length, Height: laneWidth},
+		}
+		track = geom.Rect{
+			Origin: geom.Point{
+				X: lane.Origin.X,
+				Y: lane.Origin.Y + inset,
+			},
+			Size: geom.Size{Width: length, Height: trackThickness},
+		}
+		thumb = geom.Rect{
+			Origin: geom.Point{
+				X: track.Origin.X + offset,
+				Y: track.Origin.Y + trackBorder,
+			},
+			Size: geom.Size{Width: thumbLength, Height: thumbThickness},
+		}
+	}
+	if pageSize <= 0 {
+		pageSize = length
+	}
+	return ScrollbarAxisGeometry{
+		Lane:        lane,
+		Track:       track,
+		Thumb:       thumb,
+		TrackBorder: trackBorder,
+		TrackRadius: trackRadius,
+		ThumbRadius: thumbRadius,
+		TrackLength: length,
+		ThumbLength: thumbLength,
+		MaxOffset:   maxOffset,
+		MaxScroll:   maxScroll,
+		PageSize:    pageSize,
+	}, true
+}

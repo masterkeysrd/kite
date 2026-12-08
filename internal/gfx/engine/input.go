@@ -38,6 +38,9 @@ func (e *Engine) IsHovered(n dom.Node) bool {
 }
 
 func (e *Engine) HoveredCursor() style.CursorShape {
+	if e.scrollbars.IsActive() {
+		return style.CursorDefault
+	}
 	if e.hover != nil {
 		if c := e.view.GetComputedStyle(e.hover); c != nil {
 			return c.Cursor
@@ -87,6 +90,12 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 		} else if raw.Move {
 			e.blink.pressed.Store(false)
 		}
+		if consumed, needsFrame := e.scrollbars.HandleMouse(raw, e.hitTestScrollbar, e.pipeline.RenderObject); consumed {
+			if needsFrame || e.pipeline.NeedsFrame() {
+				e.RequestFrame()
+			}
+			return
+		}
 	case *input.RawFocusIn:
 		e.blink.windowBlurred.Store(false)
 		e.restartCaretBlink()
@@ -130,6 +139,11 @@ func (e *Engine) HandleInput(raw input.RawInput) {
 			continue
 		}
 		e.deliver(n, ev)
+		if _, isWheel := ev.(*event.WheelEvent); isWheel {
+			if m, ok := raw.(*input.RawMouse); ok {
+				e.scrollbars.RefreshHover(m.X, m.Y, e.hitTestScrollbar, e.pipeline.RenderObject)
+			}
+		}
 	}
 	if m, ok := raw.(*input.RawMouse); ok && previousHover == e.hover {
 		motion := m.Move && m.Button == event.ButtonNone

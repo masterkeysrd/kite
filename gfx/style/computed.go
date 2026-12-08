@@ -43,10 +43,11 @@ type Computed struct {
 	WordBreak    WordBreak    // Requested rules for breaks within words.
 	OverflowWrap OverflowWrap // Fallback breaks for long unbreakable runs.
 
-	OverflowX  Overflow // Horizontal overflow behavior.
-	OverflowY  Overflow // Vertical overflow behavior.
-	ScrollbarX bool     // Enables a horizontal scrollbar in a scrollable overflow mode.
-	ScrollbarY bool     // Enables a vertical scrollbar in a scrollable overflow mode.
+	OverflowX  Overflow       // Horizontal overflow behavior.
+	OverflowY  Overflow       // Vertical overflow behavior.
+	ScrollbarX bool           // Enables a horizontal scrollbar in a scrollable overflow mode.
+	ScrollbarY bool           // Enables a vertical scrollbar in a scrollable overflow mode.
+	Scrollbar  ScrollbarStyle // Resolved scrollbar mode and visual properties.
 
 	FontFamily string     // Requested font family.
 	FontSize   float32    // Font size in pixels.
@@ -84,6 +85,7 @@ func DefaultStyle() Computed {
 		Opacity:             1,
 		ScrollbarX:          true,
 		ScrollbarY:          true,
+		Scrollbar:           defaultScrollbarStyle(),
 		AlignItems:          AlignStretch,
 		AlignContent:        AlignStretch,
 		Flex:                FlexItem{Shrink: 1},
@@ -143,6 +145,8 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.OverflowY != other.OverflowY ||
 		c.ScrollbarX != other.ScrollbarX ||
 		c.ScrollbarY != other.ScrollbarY ||
+		c.Scrollbar.Mode != other.Scrollbar.Mode ||
+		(c.Scrollbar.Mode == ScrollbarClassic && c.Scrollbar.Width != other.Scrollbar.Width) ||
 		c.FontFamily != other.FontFamily ||
 		c.FontSize != other.FontSize ||
 		c.LineHeight != other.LineHeight ||
@@ -170,5 +174,8 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Animation != other.Animation ||
 		c.Opacity != other.Opacity ||
 		c.Border != other.Border ||
-		c.Cursor != other.Cursor
+		c.Cursor != other.Cursor ||
+		c.Scrollbar != other.Scrollbar ||
+		c.ScrollbarX != other.ScrollbarX ||
+		c.ScrollbarY != other.ScrollbarY
 }

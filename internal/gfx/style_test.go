@@ -121,6 +121,9 @@ func TestInvalidation(t *testing.T) {
 		{"font weight", style.S().FontWeight(style.FontWeightBold), true, false},
 		{"background", style.S().Background(style.Black), false, true},
 		{"border color", style.S().Border(style.BorderAll(0, style.White)), false, true},
+		{"scrollbar color", style.S().ScrollbarColor(style.Hex("#112233"), style.Hex("#eeeeee")), false, true},
+		{"scrollbar overlay mode", style.S().ScrollbarMode(style.ScrollbarOverlay), true, true},
+		{"scrollbar classic width", style.S().ScrollbarWidth(16), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			next := tc.change.Apply(old)
@@ -207,5 +210,65 @@ func BenchmarkResolve_PseudoStates(b *testing.B) {
 	for b.Loop() {
 		ro.MarkDirty(render.DirtyStyle)
 		_ = r.Resolve(ro, nil)
+	}
+}
+
+func TestScrollbarInheritanceAndLayoutProjection(t *testing.T) {
+	parentBox := &styledBox{
+		author: style.S().
+			ScrollbarMode(style.ScrollbarOverlay).
+			ScrollbarWidth(6).
+			ScrollbarColor(style.Hex("#123456"), style.Hex("#fafafa")).
+			ScrollbarX(false).
+			ScrollbarY(false),
+	}
+	parentBox.Element = internaldom.NewElement(nil, "parent", parentBox)
+	childBox := &styledBox{
+		author: style.S().
+			OverflowX(style.OverflowScroll).
+			OverflowY(style.OverflowAuto),
+	}
+	childBox.Element = internaldom.NewElement(nil, "child", childBox)
+	parentBox.AppendChild(childBox)
+
+	resolver := styler.NewResolver(NewStyleSpec(nil))
+	parentRO := render.NewBox(parentBox, parentBox)
+	childRO := render.NewBox(childBox, childBox)
+
+	parentComp := resolver.Resolve(parentRO, nil)
+	childComp := resolver.Resolve(childRO, parentComp)
+
+	// Mode and visual properties inherit.
+	if childComp.Scrollbar.Mode != style.ScrollbarOverlay ||
+		childComp.Scrollbar.Width != 6 ||
+		childComp.Scrollbar.ThumbColor != style.Hex("#123456") ||
+		childComp.Scrollbar.TrackColor != style.Hex("#fafafa") {
+		t.Fatalf("child did not inherit scrollbar mode/visuals: %+v", childComp.Scrollbar)
+	}
+	// Visibility X/Y do NOT inherit.
+	if !childComp.ScrollbarX || !childComp.ScrollbarY {
+		t.Fatalf("ScrollbarX/Y must not inherit, got (%v, %v)", childComp.ScrollbarX, childComp.ScrollbarY)
+	}
+
+	// Overlay mode must not reserve layout scrollbar space.
+	overlayLayout := LayoutStyle(childComp)
+	if overlayLayout.ReserveScrollbarX || overlayLayout.AutoScrollbarX || overlayLayout.ReserveScrollbarY || overlayLayout.AutoScrollbarY {
+		t.Fatalf("overlay mode must not reserve layout scrollbars: %+v", overlayLayout)
+	}
+
+	// Classic mode projects custom width to layout.
+	classicBox := &styledBox{
+		author: style.S().
+			OverflowX(style.OverflowScroll).
+			OverflowY(style.OverflowAuto).
+			ScrollbarMode(style.ScrollbarClassic).
+			ScrollbarWidth(16),
+	}
+	classicBox.Element = internaldom.NewElement(nil, "classic", classicBox)
+	classicComp := resolver.Resolve(render.NewBox(classicBox, classicBox), nil)
+	classicLayout := LayoutStyle(classicComp)
+	if !classicLayout.ReserveScrollbarX || !classicLayout.AutoScrollbarY ||
+		classicLayout.ScrollbarWidth != PxToUnit(16) || classicLayout.ScrollbarHeight != PxToUnit(16) {
+		t.Fatalf("unexpected classic layout projection: %+v", classicLayout)
 	}
 }

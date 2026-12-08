@@ -143,11 +143,8 @@ func (s Style) MarshalJSON() ([]byte, error) {
 	if s.overflowY.IsSet() {
 		m["OverflowY"] = s.overflowY.Value()
 	}
-	if s.scrollbarX.IsSet() {
-		m["ScrollbarX"] = s.scrollbarX.Value()
-	}
-	if s.scrollbarY.IsSet() {
-		m["ScrollbarY"] = s.scrollbarY.Value()
+	if s.scrollbar.IsSet() {
+		m["Scrollbar"] = s.scrollbar.Value()
 	}
 	if s.fontFamily.IsSet() {
 		m["FontFamily"] = s.fontFamily.Value()

@@ -6,6 +6,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -117,5 +118,400 @@ func TestScrollbarTrackAndThumbTravel(t *testing.T) {
 				t.Fatalf("axis %d scroll %g: track %+v thumb %+v", axis, scroll, track, thumb)
 			}
 		}
+	}
+}
+
+func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
+	t.Run("classic with border and padding", func(t *testing.T) {
+		env := gfxtest.New(t, 140, 140)
+		child := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+		wide := element.View().Style(style.S().Width(style.Px(400)).Height(style.Px(10)))
+		box := element.View(child, wide).Style(style.S().
+			Width(style.Px(120)).
+			Height(style.Px(100)).
+			Border(style.BorderAll(2, style.Black)).
+			Padding(12).
+			OverflowX(style.OverflowScroll).
+			OverflowY(style.OverflowScroll).
+			ScrollbarWidth(14))
+		env.Mount(box)
+		env.Flush()
+
+		// Child width in classic mode: 120 - border(4) - padding(24) - customWidth(14) = 78.
+		childRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(child)
+		if !ok || childRect.Size.Width != 78 {
+			t.Fatalf("classic child width = %g (ok=%v), want 78", childRect.Size.Width, ok)
+		}
+
+		quads := env.LastScene().Quads
+		bars := quads[len(quads)-4:]
+		yTrack, xTrack := bars[0], bars[2]
+		// Padding-box: X=[2, 118] (W=116), Y=[2, 98] (H=96).
+		// With Inset=1 and Width=14: trackThickness = 12.
+		// Y track: Origin.X = 118 - 14 + 1 = 105, Origin.Y = 2, Height = 96 - 14 = 82.
+		if yTrack.Bounds != (gfx.Rect{Origin: gfx.Point{X: 105, Y: 2}, Size: gfx.Size{Width: 12, Height: 82}}) {
+			t.Fatalf("classic Y track bounds = %+v, want {Origin:{105 2} Size:{12 82}}", yTrack.Bounds)
+		}
+		// X track: Origin.X = 2, Origin.Y = 98 - 14 + 1 = 85, Width = 116 - 14 = 102.
+		if xTrack.Bounds != (gfx.Rect{Origin: gfx.Point{X: 2, Y: 85}, Size: gfx.Size{Width: 102, Height: 12}}) {
+			t.Fatalf("classic X track bounds = %+v, want {Origin:{2 85} Size:{102 12}}", xTrack.Bounds)
+		}
+	})
+
+	t.Run("overlay with border and padding", func(t *testing.T) {
+		env := gfxtest.New(t, 140, 140)
+		child := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+		box := element.View(child).Style(style.S().
+			Width(style.Px(120)).
+			Height(style.Px(100)).
+			Border(style.BorderAll(2, style.Black)).
+			Padding(12).
+			OverflowY(style.OverflowAuto).
+			ScrollbarMode(style.ScrollbarOverlay).
+			ScrollbarWidth(10))
+		env.Mount(box)
+		env.Flush()
+
+		// Overlay reserves NO gutter: child width = 120 - border(4) - padding(24) = 92.
+		childRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(child)
+		if !ok || childRect.Size.Width != 92 {
+			t.Fatalf("overlay child width = %g (ok=%v), want 92", childRect.Size.Width, ok)
+		}
+
+		quads := env.LastScene().Quads
+		yTrack := quads[len(quads)-2]
+		// Flush inside right border [2, 118], spanning full padding-box height 96.
+		if yTrack.Bounds != (gfx.Rect{Origin: gfx.Point{X: 109, Y: 2}, Size: gfx.Size{Width: 8, Height: 96}}) {
+			t.Fatalf("overlay Y track bounds = %+v, want {Origin:{109 2} Size:{8 96}}", yTrack.Bounds)
+		}
+	})
+}
+
+func TestScrollbarThumbDragToScroll(t *testing.T) {
+	env := gfxtest.New(t, 160, 160)
+	eng := env.Engine
+	child := element.View().Style(style.S().Width(style.Px(500)).Height(style.Px(500)))
+	box := element.View(child).Style(style.S().
+		Width(style.Px(100)).
+		Height(style.Px(100)).
+		OverflowX(style.OverflowScroll).
+		OverflowY(style.OverflowScroll).
+		Cursor(style.CursorText))
+	other := element.View().Style(style.S().Width(style.Px(20)).Height(style.Px(20)))
+	other.SetTabIndex(0)
+	clicks, downs := 0, 0
+	box.OnEvent(event.EventClick, func(event.Event) { clicks++ })
+	box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
+	box.SetTabIndex(0)
+	env.Mount(element.View(box, other))
+	other.Focus()
+	env.Flush()
+
+	// Y track length = 90, thumb length = 20, maxOffset = 70, maxScroll = 500 - 90 = 410.
+	// Y thumb at scroll=0 spans X=[92, 98), Y=[0, 20).
+	eng.SendMouse(95, 10, event.ButtonLeft, false, false) // mousedown on Y thumb
+	eng.StepFrame()
+	if clicks != 0 || downs != 0 || eng.FocusedTarget() != other {
+		t.Fatalf("scrollbar thumb mousedown leaked DOM events/focus: clicks=%d downs=%d focused=%v", clicks, downs, eng.FocusedTarget())
+	}
+	if got := eng.HoveredCursor(); got != style.CursorDefault {
+		t.Fatalf("cursor during drag = %v, want CursorDefault", got)
+	}
+
+	// Drag outside container bounds (X=150) by +35px (half of maxOffset=70).
+	eng.SendMouse(150, 45, event.ButtonLeft, false, true)
+	eng.StepFrame()
+	_, sy := box.Scroll()
+	wantMid := float32(410) / 2
+	if sy != wantMid {
+		t.Fatalf("midpoint drag scrollY = %g, want %g", sy, wantMid)
+	}
+
+	// Drag past bottom -> clamps to maxScroll=410.
+	eng.SendMouse(150, 150, event.ButtonLeft, false, true)
+	eng.StepFrame()
+	_, sy = box.Scroll()
+	if sy != 410 {
+		t.Fatalf("bottom drag scrollY = %g, want 410", sy)
+	}
+
+	// Release pointer capture; subsequent move must not change scroll.
+	eng.SendMouse(150, 150, event.ButtonLeft, true, false)
+	eng.StepFrame()
+	eng.SendMouse(150, 10, event.ButtonNone, false, true)
+	eng.StepFrame()
+	_, sy = box.Scroll()
+	if sy != 410 {
+		t.Fatalf("scrollY changed after mouseup: %g", sy)
+	}
+
+	// Horizontal thumb drag: X thumb at scroll=0 spans X=[0, 20), Y=[92, 98).
+	eng.SendMouse(10, 95, event.ButtonLeft, false, false)
+	eng.SendMouse(45, 140, event.ButtonLeft, false, true)
+	eng.StepFrame()
+	sx, _ := box.Scroll()
+	if sx != wantMid {
+		t.Fatalf("midpoint drag scrollX = %g, want %g", sx, wantMid)
+	}
+	eng.SendMouse(45, 140, event.ButtonLeft, true, false)
+	eng.StepFrame()
+}
+
+func TestScrollbarTrackClickToPage(t *testing.T) {
+	env := gfxtest.New(t, 140, 140)
+	eng := env.Engine
+	child := element.View().Style(style.S().Width(style.Px(300)).Height(style.Px(350)))
+	box := element.View(child).Style(style.S().
+		Width(style.Px(100)).
+		Height(style.Px(100)).
+		OverflowX(style.OverflowScroll).
+		OverflowY(style.OverflowScroll))
+	other := element.View().Style(style.S().Width(style.Px(20)).Height(style.Px(20)))
+	other.SetTabIndex(0)
+	clicks, downs := 0, 0
+	box.OnEvent(event.EventClick, func(event.Event) { clicks++ })
+	box.OnEvent(event.EventMouseDown, func(event.Event) { downs++ })
+	box.SetTabIndex(0)
+	env.Mount(element.View(box, other))
+	other.Focus()
+	env.Flush()
+
+	// Viewport is 90x90. Y thumb at scroll=0 is at Y=[0, 22.5]. Click track below at Y=60.
+	eng.SendMouse(95, 60, event.ButtonLeft, false, false)
+	eng.StepFrame()
+	eng.SendMouse(95, 60, event.ButtonLeft, true, false)
+	eng.StepFrame()
+	if clicks != 0 || downs != 0 || eng.FocusedTarget() != other {
+		t.Fatalf("track click leaked DOM events/focus: clicks=%d downs=%d", clicks, downs)
+	}
+	_, sy := box.Scroll()
+	if sy != 90 {
+		t.Fatalf("after page down scrollY = %g, want 90", sy)
+	}
+
+	// Page down again -> 180.
+	eng.SendMouse(95, 70, event.ButtonLeft, false, false)
+	eng.StepFrame()
+	eng.SendMouse(95, 70, event.ButtonLeft, true, false)
+	eng.StepFrame()
+	_, sy = box.Scroll()
+	if sy != 180 {
+		t.Fatalf("after second page down scrollY = %g, want 180", sy)
+	}
+
+	// Click above thumb at Y=5 -> pages up by 90 back to 90.
+	eng.SendMouse(95, 5, event.ButtonLeft, false, false)
+	eng.StepFrame()
+	_, sy = box.Scroll()
+	if sy != 90 {
+		t.Fatalf("after page up scrollY = %g, want 90", sy)
+	}
+
+	// Horizontal track click right of thumb at X=60 -> pages right by 90.
+	eng.SendMouse(60, 95, event.ButtonLeft, false, false)
+	eng.StepFrame()
+	sx, _ := box.Scroll()
+	if sx != 90 {
+		t.Fatalf("after horizontal page right scrollX = %g, want 90", sx)
+	}
+}
+
+func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
+	env := gfxtest.New(t, 120, 120)
+	eng := env.Engine
+	thumb := style.Hex("#336699")
+	hover := style.Hex("#5588bb")
+	active := style.Hex("#114477")
+	track := style.Hex("#e0e8f0")
+
+	child := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(300)))
+	box := element.View(child).Style(style.S().
+		Width(style.Px(100)).
+		Height(style.Px(100)).
+		OverflowY(style.OverflowScroll).
+		Cursor(style.CursorText).
+		Scrollbar(style.Scrollbar{
+			ThumbColor:       style.Some(thumb),
+			ThumbHoverColor:  style.Some(hover),
+			ThumbActiveColor: style.Some(active),
+			TrackColor:       style.Some(track),
+		}))
+	env.Mount(box)
+
+	wakes := 0
+	eng.SetWaker(func() { wakes++ })
+
+	// Hover content -> CursorText.
+	eng.SendMouse(20, 20, event.ButtonNone, false, true)
+	eng.StepFrame()
+	if got := eng.HoveredCursor(); got != style.CursorText {
+		t.Fatalf("content cursor = %v, want CursorText", got)
+	}
+
+	// Move onto Y thumb -> 1 frame, CursorDefault, ThumbHoverColor.
+	beforeWake := wakes
+	eng.SendMouse(95, 10, event.ButtonNone, false, true)
+	if wakes-beforeWake != 1 || !eng.StepFrame() {
+		t.Fatalf("expected 1 hover frame entering thumb, wakes=%d", wakes-beforeWake)
+	}
+	if got := eng.HoveredCursor(); got != style.CursorDefault {
+		t.Fatalf("thumb hover cursor = %v, want CursorDefault", got)
+	}
+	quads := env.LastScene().Quads
+	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(hover.R, hover.G, hover.B, hover.A) {
+		t.Fatalf("hovered thumb color = %+v, want %+v", got, hover)
+	}
+
+	// Move within thumb -> 0 frames.
+	beforeWake = wakes
+	eng.SendMouse(95, 12, event.ButtonNone, false, true)
+	if wakes-beforeWake != 0 || eng.StepFrame() {
+		t.Fatalf("expected 0 frames moving within thumb, wakes=%d", wakes-beforeWake)
+	}
+
+	// Mousedown on thumb -> ThumbActiveColor.
+	eng.SendMouse(95, 12, event.ButtonLeft, false, false)
+	eng.StepFrame()
+	quads = env.LastScene().Quads
+	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(active.R, active.G, active.B, active.A) {
+		t.Fatalf("active thumb color = %+v, want %+v", got, active)
+	}
+
+	// Mouseup outside -> back to resting ThumbColor.
+	eng.SendMouse(20, 20, event.ButtonLeft, true, false)
+	eng.StepFrame()
+	quads = env.LastScene().Quads
+	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
+		t.Fatalf("resting thumb color = %+v, want %+v", got, thumb)
+	}
+	if got := eng.HoveredCursor(); got != style.CursorText {
+		t.Fatalf("cursor after mouseup on content = %v, want CursorText", got)
+	}
+}
+
+func TestScrollbarHitTestingTransformClipAndOverlays(t *testing.T) {
+	t.Run("ancestor and self transform", func(t *testing.T) {
+		env := gfxtest.New(t, 200, 200)
+		eng := env.Engine
+		innerChild := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(300)))
+		inner := element.View(innerChild).Style(style.S().
+			Width(style.Px(100)).
+			Height(style.Px(100)).
+			OverflowY(style.OverflowScroll).
+			Transform(style.Translate(style.Px(15), style.Px(5))))
+		outer := element.View(inner).Style(style.S().
+			Width(style.Px(160)).
+			Height(style.Px(160)).
+			Transform(style.Translate(style.Px(20), style.Px(10))))
+		env.Mount(outer)
+
+		// Inner shifted by (20+15, 10+5) = (35, 15).
+		// Untransformed track at (95, 60) must miss.
+		eng.SendMouse(95, 60, event.ButtonLeft, false, false)
+		eng.StepFrame()
+		if _, sy := inner.Scroll(); sy != 0 {
+			t.Fatalf("untransformed hit should miss, got scrollY=%g", sy)
+		}
+
+		// Transformed track sits at X=[35+90, 35+100)=[125, 135), Y=[15, 115).
+		eng.SendMouse(130, 80, event.ButtonLeft, false, false)
+		eng.StepFrame()
+		if _, sy := inner.Scroll(); sy != 100 {
+			t.Fatalf("transformed track click scrollY = %g, want 100", sy)
+		}
+	})
+
+	t.Run("ancestor scroll and clip", func(t *testing.T) {
+		env := gfxtest.New(t, 200, 200)
+		eng := env.Engine
+		innerChild := element.View().Style(style.S().Width(style.Px(80)).Height(style.Px(400)))
+		inner := element.View(innerChild).Style(style.S().
+			Width(style.Px(90)).
+			Height(style.Px(120)).
+			OverflowY(style.OverflowScroll))
+		spacer := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(80)))
+		outer := element.View(spacer, inner).Style(style.S().
+			Width(style.Px(100)).
+			Height(style.Px(100)).
+			OverflowY(style.OverflowScroll))
+		env.Mount(outer)
+
+		// Scroll outer down by 100px: inner starts at Y = 80 - 100 = -20, clipped to outer [0, 100].
+		outer.ScrollTo(0, 100)
+		env.Flush()
+
+		// Inner's Y scrollbar sits at X=[80, 90), Y=[-20, 100], visible at Y=[0, 100].
+		// Click visible bottom track at (85, 80) -> pages inner.
+		eng.SendMouse(85, 80, event.ButtonLeft, false, false)
+		eng.StepFrame()
+		if _, sy := inner.Scroll(); sy != 120 {
+			t.Fatalf("clipped visible inner track scrollY = %g, want 120", sy)
+		}
+	})
+
+	t.Run("overlay blocks underlying scrollbar", func(t *testing.T) {
+		env := gfxtest.New(t, 200, 200)
+		eng := env.Engine
+		child := element.View().Style(style.S().Width(style.Px(90)).Height(style.Px(400)))
+		box := element.View(child).Style(style.S().
+			Width(style.Px(100)).
+			Height(style.Px(100)).
+			OverflowY(style.OverflowScroll))
+		// Overlay positioned over X=[50, 150), Y=[40, 120) covering part of box's track at (95, 70).
+		popup := element.View().Style(style.S().
+			Width(style.Px(100)).
+			Height(style.Px(80)).
+			MarginTop(40).
+			MarginLeft(50).
+			Background(style.White))
+		env.Mount(box)
+		env.Engine.Document().ShowOverlay(popup, 10)
+		env.Flush()
+
+		// Click covered region at (95, 70) -> blocked by overlay, box must not scroll.
+		eng.SendMouse(95, 70, event.ButtonLeft, false, false)
+		eng.StepFrame()
+		if _, sy := box.Scroll(); sy != 0 {
+			t.Fatalf("overlay-covered scrollbar should not scroll, got %g", sy)
+		}
+
+		// Click uncovered track region at (95, 38) -> pages box.
+		eng.SendMouse(95, 38, event.ButtonLeft, false, false)
+		eng.StepFrame()
+		if _, sy := box.Scroll(); sy != 100 {
+			t.Fatalf("uncovered scrollbar track click scrollY = %g, want 100", sy)
+		}
+	})
+}
+
+func TestScrollbarInheritanceAndModeSwitch(t *testing.T) {
+	env := gfxtest.New(t, 160, 160)
+	childContent := element.View().Style(style.S().Width(style.Percent(100)).Height(style.Px(400)))
+	child := element.View(childContent).Style(style.S().
+		Width(style.Px(100)).
+		Height(style.Px(100)).
+		OverflowY(style.OverflowScroll))
+	parent := element.View(child).Style(style.S().
+		Width(style.Px(140)).
+		Height(style.Px(140)).
+		ScrollbarMode(style.ScrollbarClassic).
+		ScrollbarWidth(12).
+		ScrollbarColor(style.Hex("#225588"), style.Hex("#ddeeff")).
+		ScrollbarY(false))
+	env.Mount(parent)
+	env.Flush()
+
+	// Child inherits Width=12 and Mode=Classic, but NOT ScrollbarY=false.
+	contentRect, ok := env.Engine.Document().DefaultView().GetBoundingClientRect(childContent)
+	if !ok || contentRect.Size.Width != 88 {
+		t.Fatalf("inherited classic width=12 content width = %g (ok=%v), want 88", contentRect.Size.Width, ok)
+	}
+
+	// Switch parent to Overlay mode -> child inherits Overlay and frees the 12px gutter.
+	parent.SetStyle(parent.RawStyle().ScrollbarMode(style.ScrollbarOverlay))
+	env.Flush()
+	contentRect, ok = env.Engine.Document().DefaultView().GetBoundingClientRect(childContent)
+	if !ok || contentRect.Size.Width != 100 {
+		t.Fatalf("inherited overlay content width = %g (ok=%v), want 100", contentRect.Size.Width, ok)
 	}
 }

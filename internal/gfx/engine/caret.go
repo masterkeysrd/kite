@@ -138,11 +138,12 @@ func (e *Engine) IMECaretRect() (geom.Rect, bool) {
 			Height: max(0, bounds.Size.Height-t-bt),
 		},
 	}
-	if f.HasScrollbarY {
-		content.Size.Width = max(0, content.Size.Width-port.UnitToPx(f.Metrics.ScrollbarWidth))
+	sbSize := f.ScrollbarSize()
+	if sbSize.Width > 0 {
+		content.Size.Width = max(0, content.Size.Width-port.UnitToPx(sbSize.Width))
 	}
-	if f.HasScrollbarX {
-		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(f.Metrics.ScrollbarHeight))
+	if sbSize.Height > 0 {
+		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(sbSize.Height))
 	}
 
 	sx, sy := input.Scroll()

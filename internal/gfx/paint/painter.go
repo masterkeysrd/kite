@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	shared "github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -66,6 +67,10 @@ type Painter struct {
 	highlightBounds geom.Rect
 	highlightStyle  style.Computed
 	highlightFound  bool
+	// HoveredScrollbar and ActiveScrollbar identify the scrollbar part currently
+	// under the pointer or being dragged so its thumb renders hover/active tints.
+	HoveredScrollbar ScrollbarTarget
+	ActiveScrollbar  ScrollbarTarget
 	// Now is the current frame timestamp used by paint-driven animations.
 	Now time.Time
 	// HasActiveAnimation reports whether the last Paint call drew any visible
@@ -84,6 +89,9 @@ func New(fonts *text.FontRegistry) *Painter {
 		glyphs:      make(map[gpu.AtlasKey]glyph),
 	}
 }
+
+// ScrollbarTarget identifies the scrollbar axis and part currently hovered or active.
+type ScrollbarTarget = shared.ScrollbarTarget
 
 // SelectionRect is a resolved text-selection highlight in logical pixels.
 type SelectionRect struct {
@@ -149,17 +157,6 @@ func (p *Painter) pruneAnimations(tree *render.RenderView) {
 		if c, ok := ro.Computed().(*style.Computed); !ok || c == nil || c.Animation != ep.anim {
 			delete(p.animEpochs, ro)
 		}
-	}
-}
-
-func resolveTransformAxis(d style.Dimension, extent float32) float32 {
-	switch d.Kind() {
-	case style.KindPx:
-		return d.PxValue()
-	case style.KindPercent:
-		return extent * d.PercentValue() / 100
-	default:
-		return 0
 	}
 }
 
@@ -503,7 +500,8 @@ func (p *Painter) fragment(f *layout.Fragment, o geom.Point, alpha float32, pain
 type boxCleanup struct {
 	hasCaret bool
 	caret    gpu.Quad
-	content  geom.Rect
+	ro       render.Object
+	bounds   geom.Rect
 	f        *layout.Fragment
 	c        *style.Computed
 	x, y     float32
@@ -519,12 +517,7 @@ func (p *Painter) finishBox(b *boxCleanup) {
 	}
 	p.Scene.PopClip()
 
-	if b.maxY > 0 && b.f.HasScrollbarY && b.c.ScrollbarY {
-		p.scrollbar(b.content, port.UnitToPx(b.f.Metrics.ScrollbarWidth), b.y, b.maxY, b.alpha, true)
-	}
-	if b.maxX > 0 && b.f.HasScrollbarX && b.c.ScrollbarX {
-		p.scrollbar(b.content, port.UnitToPx(b.f.Metrics.ScrollbarHeight), b.x, b.maxX, b.alpha, false)
-	}
+	p.paintScrollbars(b.ro, b.f, b.c, b.bounds, b.x, b.y, b.maxX, b.maxY, b.alpha)
 }
 
 func accumulatedOpacity(node, ancestor render.Object, alpha float32) float32 {
@@ -573,8 +566,8 @@ func (p *Painter) box(
 		port.UnitToPx(f.Size.Height),
 	)
 	if !c.Transform.IsZero() {
-		tx := resolveTransformAxis(c.Transform.TranslateX, bounds.Size.Width)
-		ty := resolveTransformAxis(c.Transform.TranslateY, bounds.Size.Height)
+		tx := port.ResolveTransformAxis(c.Transform.TranslateX, bounds.Size.Width)
+		ty := port.ResolveTransformAxis(c.Transform.TranslateY, bounds.Size.Height)
 		o.X += tx
 		o.Y += ty
 		bounds.Origin.X += tx
@@ -642,18 +635,7 @@ func (p *Painter) box(
 		b.Top+c.Padding.Top,
 		b.Right+c.Padding.Right,
 		b.Bottom+c.Padding.Bottom
-	content := rect(
-		o.X+l,
-		o.Y+t,
-		max(0, bounds.Size.Width-l-r),
-		max(0, bounds.Size.Height-t-bt),
-	)
-	if f.HasScrollbarY {
-		content.Size.Width = max(0, content.Size.Width-port.UnitToPx(f.Metrics.ScrollbarWidth))
-	}
-	if f.HasScrollbarX {
-		content.Size.Height = max(0, content.Size.Height-port.UnitToPx(f.Metrics.ScrollbarHeight))
-	}
+	content, clip, clips := port.ChildClipRect(f, c, bounds, p.Scene.Viewport())
 
 	inner := insetRadii(radii, l, t, r, bt)
 	el, _ := ro.LogicalNode().(dom.Element)
@@ -665,46 +647,18 @@ func (p *Painter) box(
 		}
 	}
 
-	if c.OverflowX == style.OverflowVisible && c.OverflowY == style.OverflowVisible {
+	if !clips {
 		return o, alpha, false, false
-	}
-	clip := content
-	if c.OverflowX == style.OverflowVisible {
-		clip.Origin.X = 0
-		clip.Size.Width = p.Scene.Viewport().Width
-	}
-	if c.OverflowY == style.OverflowVisible {
-		clip.Origin.Y = 0
-		clip.Size.Height = p.Scene.Viewport().Height
 	}
 	childVisible := activeClip.Intersect(clip)
 
-	var x, y float32
-	if el != nil {
-		x, y = el.Scroll()
-	}
-	mx, my := ro.MaxScroll()
-	maxX, maxY := port.UnitToPx(mx), port.UnitToPx(my)
+	x, y, maxX, maxY := port.ResolveScrollOffset(ro, el, c)
 	input, _ := el.(element.TextControl)
-	if input == nil && c.OverflowX != style.OverflowAuto && c.OverflowX != style.OverflowScroll {
-		x = 0
-	}
-	if c.OverflowY != style.OverflowAuto && c.OverflowY != style.OverflowScroll {
-		y = 0
-	}
-
-	x = min(max(0, x), maxX)
-	y = min(max(0, y), maxY)
 	ro.ClearDirty(render.DirtyScroll)
 
 	if childVisible.Size.Width <= 0 || childVisible.Size.Height <= 0 {
 		if activeClip.Overlaps(bounds) {
-			if maxY > 0 && f.HasScrollbarY && c.ScrollbarY {
-				p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarWidth), y, maxY, alpha, true)
-			}
-			if maxX > 0 && f.HasScrollbarX && c.ScrollbarX {
-				p.scrollbar(content, port.UnitToPx(f.Metrics.ScrollbarHeight), x, maxX, alpha, false)
-			}
+			p.paintScrollbars(ro, f, c, bounds, x, y, maxX, maxY, alpha)
 		}
 		return o, alpha, false, true
 	}
@@ -722,7 +676,8 @@ func (p *Painter) box(
 	p.cleanups = append(p.cleanups, boxCleanup{
 		hasCaret: hasCaret,
 		caret:    caretQuad,
-		content:  content,
+		ro:       ro,
+		bounds:   bounds,
 		f:        f,
 		c:        c,
 		x:        x,
@@ -734,36 +689,51 @@ func (p *Painter) box(
 	return o, alpha, true, false
 }
 
-func (p *Painter) scrollbar(content geom.Rect, gutter, scroll, maxScroll, alpha float32, vertical bool) {
-	length := content.Size.Width
-	if vertical {
-		length = content.Size.Height
+func (p *Painter) paintScrollbars(
+	ro render.Object,
+	f *layout.Fragment,
+	c *style.Computed,
+	bounds geom.Rect,
+	x, y, maxX, maxY, alpha float32,
+) {
+	bars := port.ComputeScrollbars(f, c, bounds, x, y, maxX, maxY)
+	if bars.HasY {
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisY, bars.Y, c.Scrollbar, alpha)
 	}
-	width := min(8, gutter)
-	if width <= 2 || length <= 0 {
-		return
+	if bars.HasX {
+		p.drawScrollbarAxis(ro, port.ScrollbarAxisX, bars.X, c.Scrollbar, alpha)
 	}
-	bounds := func(offset, inset, span, thickness float32) geom.Rect {
-		inset += (gutter - width) / 2
-		if vertical {
-			return rect(content.Origin.X+content.Size.Width+inset, content.Origin.Y+offset, thickness, span)
-		}
-		return rect(content.Origin.X+offset, content.Origin.Y+content.Size.Height+inset, span, thickness)
+}
+
+func (p *Painter) drawScrollbarAxis(
+	ro render.Object,
+	axis port.ScrollbarAxis,
+	g port.ScrollbarAxisGeometry,
+	sb style.ScrollbarStyle,
+	alpha float32,
+) {
+	if !sb.TrackColor.IsTransparent() || (!sb.TrackBorderColor.IsTransparent() && g.TrackBorder > 0) {
+		p.drawQuad(gpu.Quad{
+			Bounds:       g.Track,
+			CornerRadii:  gpu.UniformRadii(g.TrackRadius),
+			Background:   color(sb.TrackColor, alpha),
+			BorderWidths: gpu.UniformBorder(g.TrackBorder),
+			BorderColor:  color(sb.TrackBorderColor, alpha),
+		})
 	}
-	p.drawQuad(gpu.Quad{
-		Bounds:       bounds(0, 0, length, width),
-		CornerRadii:  gpu.UniformRadii(4),
-		Background:   color(style.RGB(238, 242, 244), alpha),
-		BorderWidths: gpu.UniformBorder(1),
-		BorderColor:  color(style.RGB(220, 228, 232), alpha),
-	})
-	thumbLength := max(min(20, length), length*(length/(length+maxScroll)))
-	offset := (length - thumbLength) * (scroll / maxScroll)
-	p.drawQuad(gpu.Quad{
-		Bounds:      bounds(offset, 1, thumbLength, width-2),
-		CornerRadii: gpu.UniformRadii(3),
-		Background:  color(style.RGB(168, 180, 186), alpha),
-	})
+	thumbColor := sb.ThumbColor
+	if p.ActiveScrollbar.Object == ro && p.ActiveScrollbar.Axis == axis && p.ActiveScrollbar.Part == port.ScrollbarPartThumb {
+		thumbColor = sb.ThumbActiveColor
+	} else if p.HoveredScrollbar.Object == ro && p.HoveredScrollbar.Axis == axis && p.HoveredScrollbar.Part == port.ScrollbarPartThumb {
+		thumbColor = sb.ThumbHoverColor
+	}
+	if !thumbColor.IsTransparent() {
+		p.drawQuad(gpu.Quad{
+			Bounds:      g.Thumb,
+			CornerRadii: gpu.UniformRadii(g.ThumbRadius),
+			Background:  color(thumbColor, alpha),
+		})
+	}
 }
 
 // caret builds the insertion caret for a focused input. It spans the font's

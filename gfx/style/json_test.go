@@ -99,6 +99,40 @@ func TestStyleMarshalJSON_PseudoRules(t *testing.T) {
 	}
 }
 
+func TestStyleMarshalJSON_Scrollbar(t *testing.T) {
+	s := S().
+		ScrollbarMode(ScrollbarOverlay).
+		ScrollbarWidth(8).
+		ScrollbarColor(Hex("#123456"), Hex("#abcdef")).
+		ScrollbarX(false)
+
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("Marshal(Style): %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("Unmarshal(Style): %v", err)
+	}
+	sb, ok := m["Scrollbar"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected Scrollbar map in JSON, got %v", m["Scrollbar"])
+	}
+	if sb["Mode"] != "overlay" || sb["X"] != false || sb["Width"] != float64(8) {
+		t.Fatalf("unexpected Scrollbar JSON: %v", sb)
+	}
+	if sb["ThumbColor"] != "#123456" || sb["TrackColor"] != "#abcdef" {
+		t.Fatalf("unexpected Scrollbar colors in JSON: %v", sb)
+	}
+	if _, exists := sb["Y"]; exists {
+		t.Fatalf("unset Y should not appear in sparse Scrollbar JSON: %v", sb)
+	}
+	computed := s.Apply(DefaultStyle())
+	if _, err := json.Marshal(&computed); err != nil {
+		t.Fatalf("Marshal(Computed) with Scrollbar failed: %v", err)
+	}
+}
+
 func BenchmarkStyleMarshalJSON_WithPseudo(b *testing.B) {
 	hover := S().Background(Hex("#111111"))
 	focusVisible := S().Outline(Outline{Width: 2, Color: Hex("#116f73")})

@@ -1,6 +1,7 @@
 package style
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -78,8 +79,7 @@ type Style struct {
 	overflowWrap        Optional[OverflowWrap]
 	overflowX           Optional[Overflow]
 	overflowY           Optional[Overflow]
-	scrollbarX          Optional[bool]
-	scrollbarY          Optional[bool]
+	scrollbar           Optional[Scrollbar]
 	fontFamily          Optional[string]
 	fontSize            Optional[float32]
 	lineHeight          Optional[float32]
@@ -653,26 +653,73 @@ func (s Style) OverflowYOpt() Optional[Overflow] {
 	return s.overflowY
 }
 
+// Scrollbar sets the scrollbar visibility, layout mode, and visual styling.
+func (s Style) Scrollbar(v Scrollbar) Style {
+	s.scrollbar = Some(v)
+	return s
+}
+
+// ScrollbarOpt returns the optional scrollbar configuration.
+func (s Style) ScrollbarOpt() Optional[Scrollbar] {
+	return s.scrollbar
+}
+
+// ScrollbarMode sets how scrollbars interact with container layout (Classic or Overlay).
+func (s Style) ScrollbarMode(v ScrollbarMode) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.Mode = Some(v)
+	s.scrollbar = Some(sb)
+	return s
+}
+
+// ScrollbarWidth sets the scrollbar lane thickness in logical pixels.
+func (s Style) ScrollbarWidth(v float32) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.Width = Some(v)
+	s.scrollbar = Some(sb)
+	return s
+}
+
+// ScrollbarColor sets the scrollbar thumb and track colors, deriving hover and
+// active thumb tints when they are not already explicitly set.
+func (s Style) ScrollbarColor(thumb, track Color) Style {
+	sb, _ := s.scrollbar.Get()
+	sb.ThumbColor = Some(thumb)
+	sb.TrackColor = Some(track)
+	if !sb.ThumbHoverColor.IsSet() {
+		sb.ThumbHoverColor = Some(deriveThumbHover(thumb))
+	}
+	if !sb.ThumbActiveColor.IsSet() {
+		sb.ThumbActiveColor = Some(deriveThumbActive(thumb))
+	}
+	s.scrollbar = Some(sb)
+	return s
+}
+
 // ScrollbarX sets whether the horizontal overflow mode may show a scrollbar.
 func (s Style) ScrollbarX(v bool) Style {
-	s.scrollbarX = Some(v)
+	sb, _ := s.scrollbar.Get()
+	sb.X = Some(v)
+	s.scrollbar = Some(sb)
 	return s
 }
 
 // ScrollbarXOpt returns the optional horizontal scrollbar setting.
 func (s Style) ScrollbarXOpt() Optional[bool] {
-	return s.scrollbarX
+	return s.scrollbar.Value().X
 }
 
 // ScrollbarY sets whether the vertical overflow mode may show a scrollbar.
 func (s Style) ScrollbarY(v bool) Style {
-	s.scrollbarY = Some(v)
+	sb, _ := s.scrollbar.Get()
+	sb.Y = Some(v)
+	s.scrollbar = Some(sb)
 	return s
 }
 
 // ScrollbarYOpt returns the optional vertical scrollbar setting.
 func (s Style) ScrollbarYOpt() Optional[bool] {
-	return s.scrollbarY
+	return s.scrollbar.Value().Y
 }
 
 // FontFamily sets the name of the font family used for text.
@@ -988,8 +1035,7 @@ func (s Style) Merge(other Style) Style {
 	s.overflowWrap = s.overflowWrap.Merge(other.overflowWrap)
 	s.overflowX = s.overflowX.Merge(other.overflowX)
 	s.overflowY = s.overflowY.Merge(other.overflowY)
-	s.scrollbarX = s.scrollbarX.Merge(other.scrollbarX)
-	s.scrollbarY = s.scrollbarY.Merge(other.scrollbarY)
+	s.scrollbar = mergeOptionalScrollbar(s.scrollbar, other.scrollbar)
 	s.fontFamily = s.fontFamily.Merge(other.fontFamily)
 	s.fontSize = s.fontSize.Merge(other.fontSize)
 	s.lineHeight = s.lineHeight.Merge(other.lineHeight)
@@ -1118,8 +1164,27 @@ func (s Style) Apply(base Computed) Computed {
 	base.OverflowWrap = s.overflowWrap.UnwrapOr(base.OverflowWrap)
 	base.OverflowX = s.overflowX.UnwrapOr(base.OverflowX)
 	base.OverflowY = s.overflowY.UnwrapOr(base.OverflowY)
-	base.ScrollbarX = s.scrollbarX.UnwrapOr(base.ScrollbarX)
-	base.ScrollbarY = s.scrollbarY.UnwrapOr(base.ScrollbarY)
+	if sb, ok := s.scrollbar.Get(); ok {
+		base.ScrollbarX = sb.X.UnwrapOr(base.ScrollbarX)
+		base.ScrollbarY = sb.Y.UnwrapOr(base.ScrollbarY)
+		base.Scrollbar.Mode = sb.Mode.UnwrapOr(base.Scrollbar.Mode)
+		base.Scrollbar.Width = sb.Width.UnwrapOr(base.Scrollbar.Width)
+		base.Scrollbar.Radius = sb.Radius.UnwrapOr(base.Scrollbar.Radius)
+		base.Scrollbar.Inset = sb.Inset.UnwrapOr(base.Scrollbar.Inset)
+		base.Scrollbar.TrackColor = sb.TrackColor.UnwrapOr(base.Scrollbar.TrackColor)
+		base.Scrollbar.TrackBorderColor = sb.TrackBorderColor.UnwrapOr(base.Scrollbar.TrackBorderColor)
+		base.Scrollbar.ThumbColor = sb.ThumbColor.UnwrapOr(base.Scrollbar.ThumbColor)
+		if sb.ThumbHoverColor.IsSet() {
+			base.Scrollbar.ThumbHoverColor = sb.ThumbHoverColor.Value()
+		} else if sb.ThumbColor.IsSet() {
+			base.Scrollbar.ThumbHoverColor = deriveThumbHover(base.Scrollbar.ThumbColor)
+		}
+		if sb.ThumbActiveColor.IsSet() {
+			base.Scrollbar.ThumbActiveColor = sb.ThumbActiveColor.Value()
+		} else if sb.ThumbColor.IsSet() {
+			base.Scrollbar.ThumbActiveColor = deriveThumbActive(base.Scrollbar.ThumbColor)
+		}
+	}
 	base.FontFamily = s.fontFamily.UnwrapOr(base.FontFamily)
 	base.FontSize = s.fontSize.UnwrapOr(base.FontSize)
 	base.LineHeight = s.lineHeight.UnwrapOr(base.LineHeight)
@@ -1135,4 +1200,90 @@ func (s Style) Apply(base Computed) Computed {
 	base.Opacity = s.opacity.UnwrapOr(base.Opacity)
 	base.Cursor = s.cursor.UnwrapOr(base.Cursor)
 	return base
+}
+
+// Equal reports whether s and other have identical declared properties.
+func (s Style) Equal(other Style) bool {
+	return s.display == other.display &&
+		s.listStyleType == other.listStyleType &&
+		s.flexDirection == other.flexDirection &&
+		s.flexWrap == other.flexWrap &&
+		s.justifyContent == other.justifyContent &&
+		s.alignItems == other.alignItems &&
+		s.alignContent == other.alignContent &&
+		s.alignSelf == other.alignSelf &&
+		s.gap == other.gap &&
+		s.gridGap == other.gridGap &&
+		s.flex == other.flex &&
+		s.order == other.order &&
+		equalOptionalTracks(s.gridTemplateColumns, other.gridTemplateColumns) &&
+		equalOptionalTracks(s.gridTemplateRows, other.gridTemplateRows) &&
+		s.gridColumn == other.gridColumn &&
+		s.gridRow == other.gridRow &&
+		s.width == other.width &&
+		s.height == other.height &&
+		s.minWidth == other.minWidth &&
+		s.maxWidth == other.maxWidth &&
+		s.minHeight == other.minHeight &&
+		s.maxHeight == other.maxHeight &&
+		s.padding == other.padding &&
+		s.margin == other.margin &&
+		s.textAlign == other.textAlign &&
+		s.textWrap == other.textWrap &&
+		s.textOverflow == other.textOverflow &&
+		s.whiteSpace == other.whiteSpace &&
+		s.wordBreak == other.wordBreak &&
+		s.overflowWrap == other.overflowWrap &&
+		s.overflowX == other.overflowX &&
+		s.overflowY == other.overflowY &&
+		equalOptionalScrollbar(s.scrollbar, other.scrollbar) &&
+		s.fontFamily == other.fontFamily &&
+		s.fontSize == other.fontSize &&
+		s.lineHeight == other.lineHeight &&
+		s.fontWeight == other.fontWeight &&
+		s.fontStyle == other.fontStyle &&
+		s.color == other.color &&
+		s.background == other.background &&
+		s.border == other.border &&
+		s.boxShadow == other.boxShadow &&
+		s.outline == other.outline &&
+		s.transform == other.transform &&
+		s.animation == other.animation &&
+		s.opacity == other.opacity &&
+		s.cursor == other.cursor &&
+		equalOptionalStylePtr(s.hover, other.hover) &&
+		equalOptionalStylePtr(s.focus, other.focus) &&
+		equalOptionalStylePtr(s.focusVisible, other.focusVisible) &&
+		equalOptionalStylePtr(s.focusWithin, other.focusWithin) &&
+		equalOptionalStylePtr(s.active, other.active) &&
+		equalOptionalStylePtr(s.checked, other.checked) &&
+		equalOptionalStylePtr(s.indeterminate, other.indeterminate) &&
+		equalOptionalStylePtr(s.disabled, other.disabled) &&
+		equalOptionalStylePtr(s.selection, other.selection)
+}
+
+func equalOptionalTracks(a, b Optional[[]GridTrackSize]) bool {
+	if a.set != b.set {
+		return false
+	}
+	if !a.set {
+		return true
+	}
+	return slices.Equal(a.value, b.value)
+}
+
+func equalOptionalStylePtr(a, b Optional[*Style]) bool {
+	if a.set != b.set {
+		return false
+	}
+	if !a.set {
+		return true
+	}
+	if a.value == b.value {
+		return true
+	}
+	if a.value == nil || b.value == nil {
+		return false
+	}
+	return a.value.Equal(*b.value)
 }

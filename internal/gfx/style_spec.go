@@ -56,6 +56,7 @@ func inherit(p *style.Computed) style.Computed {
 		c.ListStyleType = p.ListStyleType
 		c.Cursor = p.Cursor
 		c.SelectionBackground = p.SelectionBackground
+		c.Scrollbar = p.Scrollbar
 	}
 	return c
 }

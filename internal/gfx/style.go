@@ -11,6 +11,15 @@ func LayoutStyle(c *style.Computed) layout.Style {
 	if c == nil {
 		return layout.Style{}
 	}
+	var reserveX, autoX, reserveY, autoY bool
+	var sbSize layout.Unit
+	if c.Scrollbar.Mode == style.ScrollbarClassic && c.Scrollbar.Width > 0 {
+		reserveX = c.ScrollbarX && c.OverflowX == style.OverflowScroll
+		autoX = c.ScrollbarX && c.OverflowX == style.OverflowAuto
+		reserveY = c.ScrollbarY && c.OverflowY == style.OverflowScroll
+		autoY = c.ScrollbarY && c.OverflowY == style.OverflowAuto
+		sbSize = PxToUnit(c.Scrollbar.Width)
+	}
 	return layout.Style{
 		Display:             layout.Display(c.Display),
 		ListStyleType:       layout.ListStyleType(c.ListStyleType),
@@ -46,10 +55,12 @@ func LayoutStyle(c *style.Computed) layout.Style {
 		OverflowX:           layout.Overflow(c.OverflowX),
 		OverflowY:           layout.Overflow(c.OverflowY),
 		BorderWidth:         layoutEdges(c.Border.Widths),
-		ReserveScrollbarX:   c.ScrollbarX && c.OverflowX == style.OverflowScroll,
-		AutoScrollbarX:      c.ScrollbarX && c.OverflowX == style.OverflowAuto,
-		ReserveScrollbarY:   c.ScrollbarY && c.OverflowY == style.OverflowScroll,
-		AutoScrollbarY:      c.ScrollbarY && c.OverflowY == style.OverflowAuto,
+		ReserveScrollbarX:   reserveX,
+		AutoScrollbarX:      autoX,
+		ReserveScrollbarY:   reserveY,
+		AutoScrollbarY:      autoY,
+		ScrollbarWidth:      sbSize,
+		ScrollbarHeight:     sbSize,
 	}
 }
 

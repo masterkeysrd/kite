@@ -80,6 +80,7 @@ type Engine struct {
 	running                         atomic.Bool
 	presentCount                    atomic.Uint64
 	hover, active                   dom.Node
+	scrollbars                      shared.ScrollbarController
 	err                             error
 	clock                           shared.Clock
 	blink                           caretBlink
@@ -519,6 +520,8 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	} else {
 		e.painter.HighlightTarget = nil
 	}
+	e.painter.HoveredScrollbar = e.scrollbars.HoveredTarget(e.pipeline.RenderObject)
+	e.painter.ActiveScrollbar = e.scrollbars.ActiveTarget(e.pipeline.RenderObject)
 	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
 	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 {
