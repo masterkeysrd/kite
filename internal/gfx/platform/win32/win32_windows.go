@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -83,6 +84,7 @@ var (
 
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
 	procDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
+	procDwmFlush              = dwmapi.NewProc("DwmFlush")
 
 	procImmGetContext           = imm32.NewProc("ImmGetContext")
 	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
@@ -2122,6 +2124,16 @@ func (a *App) Quit() {
 	}
 }
 
+func dwmFlush() bool {
+	if procDwmFlush.Find() == nil {
+		hr, _, _ := procDwmFlush.Call()
+		if int32(hr) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) Run() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -2150,10 +2162,12 @@ func (a *App) Run() error {
 		if a.quit.Load() {
 			break
 		}
+		presentedAny := false
 		for _, w := range a.snapshotWindows() {
 			if w.needFrame && !w.closed.Load() {
 				w.needFrame = false
 				w.renderFrame()
+				presentedAny = true
 			}
 		}
 		if a.quit.Load() {
@@ -2174,6 +2188,8 @@ func (a *App) Run() error {
 			}
 			_, _, _ = procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 			_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+		} else if presentedAny && !dwmFlush() {
+			time.Sleep(16 * time.Millisecond)
 		}
 	}
 	return nil
