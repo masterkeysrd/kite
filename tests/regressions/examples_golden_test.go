@@ -340,7 +340,7 @@ func TestExampleTableGolden(t *testing.T) {
 					Style(styles["cell"]).
 					SetColSpan(2),
 			).Style(styles["tr"]),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 100, B: 255, A: 255}))),
+		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 100, B: 255, A: 255})).BorderCollapse(style.BorderCollapse)),
 
 		// Table 2: Malformed Table
 		element.Box("Malformed Table (Cells without Rows)").Style(style.S().Margin(1, 0)),
@@ -348,7 +348,7 @@ func TestExampleTableGolden(t *testing.T) {
 			// Directly add cells to table
 			element.TD("Direct Cell 1").Style(style.S().Width(style.Cells(15))),
 			element.TD("Direct Cell 2").Style(style.S().Width(style.Cells(20))),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255}))),
+		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 255, G: 100, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
 
 		// Table 3: Grouped Table (thead, tbody, tfoot)
 		element.Box("Grouped Table (thead, tbody, tfoot)").Style(style.S().Margin(1, 0)),
@@ -375,7 +375,7 @@ func TestExampleTableGolden(t *testing.T) {
 					element.TD("Footer 2"),
 				),
 			).Style(style.S().Border(style.SingleBorder().Bottom(false).Right(false).Left(false))),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255}))),
+		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder().Color(color.RGBA{R: 100, G: 255, B: 100, A: 255})).BorderCollapse(style.BorderCollapse)),
 	).Style(style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).Width(style.Percent(100)).Height(style.Percent(100)).Background(color.RGBA{R: 30, G: 30, B: 30, A: 255}).Padding(2, 4).Gap(2, 0))
 
 	env.Mount(ui)

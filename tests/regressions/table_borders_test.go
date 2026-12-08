@@ -23,7 +23,7 @@ func TestTableBorders(t *testing.T) {
 				element.TD("C").Style(style.S().Border(style.SingleBorder())),
 				element.TD("D").Style(style.S().Border(style.SingleBorder())),
 			),
-		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder())),
+		).Style(style.S().Width(style.Percent(100)).Border(style.SingleBorder()).BorderCollapse(style.BorderCollapse)),
 	).Style(style.S().Padding(1))
 
 	env.Mount(root)

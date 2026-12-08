@@ -33,7 +33,7 @@ func TestTable_HealthyFilterKeepsSectionBordersAligned(t *testing.T) {
 
 	head := element.THead(makeRow("SERVICE", "STATUS", "LATENCY"))
 	body := element.TBody(gateway, worker, cache)
-	table := element.Table(head, body).Style(style.S().Width(style.Percent(100)))
+	table := element.Table(head, body).Style(style.S().Width(style.Percent(100)).BorderCollapse(style.BorderCollapse))
 
 	env.Mount(table)
 	env.RenderFrame()
@@ -84,7 +84,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			element.TR(cell("Queue").SetColSpan(2)),
 			element.TR(cell("Release").SetRowSpan(2), cell("Build")),
 			element.TR(cell("Publish")),
-		))
+		)).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(runs)
 		env.RenderFrame()
@@ -136,7 +136,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		runs := element.Table(
 			element.TR(cell("L1\nL2\nL3\nL4").SetRowSpan(2), cell("Build")),
 			element.TR(cell("Publish")),
-		)
+		).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(runs)
 		env.RenderFrame()
@@ -178,7 +178,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			element.TR(cell("Queue").SetColSpan(2)),
 			element.TR(cell("Release").SetRowSpan(2), cell("Build")),
 			element.TR(cell("Publish")),
-		)).Style(style.S().Border(style.SingleBorder()))
+		)).Style(style.S().Border(style.SingleBorder()).BorderCollapse(style.BorderCollapse))
 
 		env.Mount(runs)
 		env.RenderFrame()
@@ -220,7 +220,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		runs := element.Table(
 			element.TR(cell("A"), cell("B").SetRowSpan(2), cell("C")),
 			element.TR(cell("D"), cell("E")),
-		)
+		).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(runs)
 		env.RenderFrame()
@@ -254,7 +254,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 		tbl := element.Table(element.TBody(
 			element.TR(cell("A"), cell("B")),
 			element.TR(cell("C").SetRowSpan(5), cell("D")),
-		))
+		)).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(tbl)
 		env.RenderFrame()
@@ -299,7 +299,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			element.TBody(
 				element.TR(bodyCell, cell("B2")),
 			),
-		)
+		).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(tbl)
 		env.RenderFrame()
@@ -353,7 +353,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			tbl := element.Table(
 				element.TR(cell("A").SetRowSpan(2), cell("B").SetRowSpan(2)),
 				element.TR(),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -384,7 +384,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			tbl := element.Table(
 				element.TR(cell("A").SetRowSpan(2), cell("B").SetRowSpan(2)),
 				element.TR(cell("C")),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -420,7 +420,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			tbl := element.Table(
 				element.TR(spanned, cell("Build")),
 				element.TR(cell("Publish")),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			scroller := element.Box(tbl).Style(style.S().
 				Width(style.Cells(16)).
@@ -474,7 +474,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				element.TBody(
 					element.TR(bordered("Alice"), bordered("Admin")),
 				),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -511,7 +511,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			tbl := element.Table(
 				element.TR(bordered("Left").SetRowSpan(2), element.TD("R0")),
 				element.TR(bordered("R1")),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -544,7 +544,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				element.TR(element.TD("LS").SetRowSpan(2), element.TD("R0")),
 				element.TR(bordered("R1")),
 				element.TR(bordered("C0"), bordered("C1")),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -580,7 +580,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			element.TR(cell("A").SetRowSpan(2), cell("B1\nB2")),
 			element.TR(cell("C").SetRowSpan(2)),
 			element.TR(cell("D")),
-		)
+		).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 		env.Mount(tbl)
 		env.RenderFrame()
@@ -620,7 +620,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 			tbl := element.Table(
 				element.TR(cell("A"), cell("B")),
 				element.TR().Style(style.S().Border(style.SingleBorder())),
-			)
+			).Style(style.S().BorderCollapse(style.BorderCollapse))
 
 			env.Mount(tbl)
 			env.RenderFrame()
@@ -653,7 +653,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				tbl := element.Table(
 					element.TR().Style(style.S().Border(style.SingleBorder())),
 					element.TR(element.TD("A")),
-				).Style(style.S().Border(style.SingleBorder()))
+				).Style(style.S().Border(style.SingleBorder()).BorderCollapse(style.BorderCollapse))
 
 				env.Mount(tbl)
 				env.RenderFrame()
@@ -685,7 +685,7 @@ func TestTable_Regression_RowSpanBorderCollapseAndStretch(t *testing.T) {
 				tbl := element.Table(
 					element.TR().Style(style.S().Border(style.SingleBorder())),
 					element.TR(element.TD("A").Style(style.S().Border(style.SingleBorder()))),
-				).Style(style.S().Border(style.SingleBorder()))
+				).Style(style.S().Border(style.SingleBorder()).BorderCollapse(style.BorderCollapse))
 
 				env.Mount(tbl)
 				env.RenderFrame()

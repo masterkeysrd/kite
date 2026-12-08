@@ -110,7 +110,7 @@ func TestTable_Regression_ShrinkableTDEllipsis(t *testing.T) {
 						TextOverflow(style.TextOverflowEllipsis),
 				),
 			),
-		).Style(style.S().Width(style.Percent(100)).Border(cellBorder))
+		).Style(style.S().Width(style.Percent(100)).Border(cellBorder).BorderCollapse(style.BorderCollapse))
 
 		env.Mount(table)
 		env.RenderFrame()
