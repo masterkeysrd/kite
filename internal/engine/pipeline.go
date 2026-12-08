@@ -54,14 +54,16 @@ func (p *LayoutPipeline[S, C]) Sync() {
 	if dn.NeedsSync() || dn.ChildNeedsSync() {
 		p.syncRenderTree(p.Document, p.View)
 		p.syncOverlays(p.Document)
-	} else if hasOverlays(p.Document) {
-		for overlay := range p.Document.Overlays() {
-			od := internaldom.AsDirty(overlay)
+	} else if ol, ok := p.Document.(overlayList); ok {
+		for i := range ol.NumOverlays() {
+			od := internaldom.AsDirty(ol.OverlayAt(i))
 			if od.NeedsSync() || od.ChildNeedsSync() {
 				p.syncOverlays(p.Document)
 				break
 			}
 		}
+	} else if hasOverlays(p.Document) {
+		p.syncDirtyOverlaysSlow(p.Document)
 	}
 
 	// Clean up disconnected focus target.
@@ -123,13 +125,15 @@ func (p *LayoutPipeline[S, C]) Style() {
 
 	dn := internaldom.AsDirty(p.Document)
 	dn.ClearStyleFlags()
-	if hasOverlays(p.Document) {
-		for overlayEl := range p.Document.Overlays() {
-			if de := internaldom.AsDirtyElement(overlayEl); de != nil {
+	if ol, ok := p.Document.(overlayList); ok {
+		for i := range ol.NumOverlays() {
+			if de := internaldom.AsDirtyElement(ol.OverlayAt(i)); de != nil {
 				de.ClearDirtyStyle()
 				de.ClearStyleFlags()
 			}
 		}
+	} else if hasOverlays(p.Document) {
+		clearOverlayStyleFlagsSlow(p.Document)
 	}
 }
 

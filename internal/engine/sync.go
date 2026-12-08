@@ -66,6 +66,37 @@ func (p *LayoutPipeline[S, C]) syncRenderTree(rootNode dom.Node, rootRO render.O
 }
 
 func (p *LayoutPipeline[S, C]) syncOverlays(d dom.Document) {
+	if !hasOverlays(d) {
+		p.View.SetOverlays(nil)
+		return
+	}
+	var overlayROs []render.Object
+	if ol, ok := d.(overlayList); ok {
+		n := ol.NumOverlays()
+		overlayROs = make([]render.Object, 0, n)
+		for i := range n {
+			overlayEl := ol.OverlayAt(i)
+			childRO := p.RenderObject(overlayEl)
+			if childRO == nil {
+				childRO = p.CreateSubtree(overlayEl)
+			}
+
+			// If the child was already there, it might still need internal sync.
+			dn := internaldom.AsDirty(overlayEl)
+			if dn.NeedsSync() || dn.ChildNeedsSync() {
+				p.syncRenderTree(overlayEl, childRO)
+			}
+
+			overlayROs = append(overlayROs, childRO)
+		}
+	} else {
+		overlayROs = p.collectOverlaysSlow(d)
+	}
+	p.View.SetOverlays(overlayROs)
+}
+
+//go:noinline
+func (p *LayoutPipeline[S, C]) collectOverlaysSlow(d dom.Document) []render.Object {
 	var overlayROs []render.Object
 	for overlayEl := range d.Overlays() {
 		childRO := p.RenderObject(overlayEl)
@@ -81,7 +112,7 @@ func (p *LayoutPipeline[S, C]) syncOverlays(d dom.Document) {
 
 		overlayROs = append(overlayROs, childRO)
 	}
-	p.View.SetOverlays(overlayROs)
+	return overlayROs
 }
 
 func (p *LayoutPipeline[S, C]) diffChild(child dom.Node, parentRO render.Object, existing map[render.Object]struct{}, lastRO render.Object) render.Object {
@@ -280,6 +311,11 @@ type overlayCounter interface {
 	NumOverlays() int
 }
 
+type overlayList interface {
+	NumOverlays() int
+	OverlayAt(i int) dom.Element
+}
+
 func hasOverlays(doc dom.Document) bool {
 	if c, ok := doc.(overlayCounter); ok {
 		return c.NumOverlays() > 0
@@ -291,12 +327,50 @@ func (p *LayoutPipeline[S, C]) pendingDOMWork() (needsSync, needsStyle bool) {
 	root := internaldom.AsDirty(p.Document)
 	needsSync = root.NeedsSync() || root.ChildNeedsSync()
 	needsStyle = root.HasDirtyStyleChild()
-	if hasOverlays(p.Document) {
-		for el := range p.Document.Overlays() {
-			overlay := internaldom.AsDirty(el)
+	if ol, ok := p.Document.(overlayList); ok {
+		n := ol.NumOverlays()
+		for i := range n {
+			overlay := internaldom.AsDirty(ol.OverlayAt(i))
 			needsSync = needsSync || overlay.NeedsSync() || overlay.ChildNeedsSync()
 			needsStyle = needsStyle || overlay.HasDirtyStyleChild()
 		}
+		return needsSync, needsStyle
+	}
+	if hasOverlays(p.Document) {
+		ovSync, ovStyle := pendingOverlayWorkSlow(p.Document)
+		needsSync = needsSync || ovSync
+		needsStyle = needsStyle || ovStyle
 	}
 	return needsSync, needsStyle
+}
+
+//go:noinline
+func pendingOverlayWorkSlow(doc dom.Document) (needsSync, needsStyle bool) {
+	for el := range doc.Overlays() {
+		overlay := internaldom.AsDirty(el)
+		needsSync = needsSync || overlay.NeedsSync() || overlay.ChildNeedsSync()
+		needsStyle = needsStyle || overlay.HasDirtyStyleChild()
+	}
+	return needsSync, needsStyle
+}
+
+//go:noinline
+func (p *LayoutPipeline[S, C]) syncDirtyOverlaysSlow(doc dom.Document) {
+	for overlay := range doc.Overlays() {
+		od := internaldom.AsDirty(overlay)
+		if od.NeedsSync() || od.ChildNeedsSync() {
+			p.syncOverlays(doc)
+			return
+		}
+	}
+}
+
+//go:noinline
+func clearOverlayStyleFlagsSlow(doc dom.Document) {
+	for overlayEl := range doc.Overlays() {
+		if de := internaldom.AsDirtyElement(overlayEl); de != nil {
+			de.ClearDirtyStyle()
+			de.ClearStyleFlags()
+		}
+	}
 }

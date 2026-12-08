@@ -174,6 +174,10 @@ func (d *Document) NumOverlays() int {
 	return len(d.overlays)
 }
 
+func (d *Document) OverlayAt(i int) dom.Element {
+	return d.overlays[i].el
+}
+
 var emptyOverlaysIter = func(yield func(dom.Element) bool) {}
 
 func (d *Document) Overlays() iter.Seq[dom.Element] {

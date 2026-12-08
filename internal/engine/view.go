@@ -188,12 +188,11 @@ func (view *RenderView) NodeAtPoint(x, y float32) (dom.Node, int) {
 }
 
 type textPointHit struct {
-	node       dom.TextNode
-	frag       *layout.Fragment
-	origin     layout.Point
-	startRunes int
-	dy, dx     int64
-	found      bool
+	node   dom.TextNode
+	frag   *layout.Fragment
+	origin layout.Point
+	dy, dx int64
+	found  bool
 }
 
 func (view *RenderView) textPositionAtPoint(
