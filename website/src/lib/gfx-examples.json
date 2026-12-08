@@ -54,5 +54,19 @@
     "topic": "Components",
     "headline": "Every GFX element, live, in one place.",
     "intro": "Browse a card for each element: layout, text, forms, progress, tables, images, overlays and dialogs. Pick a category, search by name, and try each demo."
+  },
+  {
+    "id": "layout",
+    "title": "Layout engine",
+    "topic": "Layout",
+    "headline": "Flexbox, CSS Grid, tables, lists, scrollbars, and @media.",
+    "intro": "Switch between six layout subsystems: toggle Flex justify/wrap/grow/order, Grid tracks and spanning cells, Table BorderCollapse, List markers, Classic vs. Overlay scrollbars, and Responsive @media breakpoints."
+  },
+  {
+    "id": "styling",
+    "title": "Styling & compositing",
+    "topic": "Styling",
+    "headline": "GPU BackdropFilter, MixBlendMode, overlays, and motion.",
+    "intro": "Explore RGBA blending and subtree Opacity, GPU BackdropFilter (blur and color-matrix ops), all 12 CSS MixBlendMode values, frosted modal dialogs and anchored overlays, shadows/outlines, pseudo-states/themes, and transforms."
   }
 ]

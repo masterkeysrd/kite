@@ -1,6 +1,6 @@
 ---
 title: Examples
-description: Browse and run runnable Kite examples for each port, from 14 terminal browser previews to eight GFX apps.
+description: Browse and run runnable Kite examples for each port, from 14 terminal browser previews to ten GFX apps.
 ---
 
 Every example is a standalone Go program you can run from the repository root. The browser previews on this site compile the same source to WebAssembly, so what you see here is what `go run` opens locally.
@@ -35,7 +35,7 @@ Run `go run ./examples/gfx/<name>` to open a native window on macOS, Linux, or W
 
 | Page | Examples | Focus |
 | --- | --- | --- |
-| [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 8 apps (`dashboard`, `counter`, `form_demo`, `toasts`, `todo`, `theme`, `gallery`, `widgets`) | Component composition, reactive state, forms, overlays, animation, lists, system color scheme, images, and a gallery of every element |
+| [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 10 apps (`dashboard`, `counter`, `form_demo`, `toasts`, `todo`, `theme`, `gallery`, `widgets`, `layout`, `styling`) | Component composition, reactive state, forms, overlays, animation, lists, system color scheme, images, layout/responsive `@media`, GPU compositing, and a gallery of every element |
 
 Four more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
 

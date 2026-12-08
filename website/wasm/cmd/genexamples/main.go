@@ -84,7 +84,8 @@ var manifest = []exampleSpec{
 }
 
 // gfxManifest lists the examples/gfx programs published on the website. The
-// clipboard and open examples stay out because they need native services.
+// capabilities, clipboard, open, and text examples stay out because they need
+// native desktop/OS services or system font stacks.
 var gfxManifest = []exampleSpec{
 	{dir: "dashboard", demoName: "example-dashboard", gfx: true, width: 640, height: 420},
 	{dir: "counter", demoName: "example-counter", gfx: true, width: 460, height: 260},
@@ -94,6 +95,8 @@ var gfxManifest = []exampleSpec{
 	{dir: "theme", demoName: "example-theme", gfx: true, width: 520, height: 470},
 	{dir: "gallery", demoName: "example-gallery", gfx: true, width: 640, height: 520},
 	{dir: "widgets", demoName: "example-widgets", gfx: true, width: 960, height: 680},
+	{dir: "layout", demoName: "example-layout", gfx: true, width: 960, height: 680},
+	{dir: "styling", demoName: "example-styling", gfx: true, width: 960, height: 680},
 }
 
 func main() {
