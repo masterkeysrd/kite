@@ -341,7 +341,11 @@ float4 PSMain(VSOut input) : SV_Target {
         float2 uv = atlasUV(input.texCoord, i.uv, uint2(w, h));
         float c = saturate(glyphs.SampleLevel(linearSampler, uv, 0.0).r);
         float luminance = dot(i.color.rgb, float3(0.2126, 0.7152, 0.0722));
-        float gamma = lerp(1.05, 1.35, smoothstep(0.15, 0.85, luminance));
+        // DirectWrite CreateAlphaTexture outputs linear-light coverage. Blending
+        // into an sRGB backbuffer needs gamma < 1 (~0.70 -> exponent ~1.43) for
+        // dark text on light backgrounds to match Direct2D/WinUI 3 stroke weight,
+        // and gamma > 1 (~1.35) for light text on dark backgrounds.
+        float gamma = lerp(0.70, 1.35, smoothstep(0.15, 0.85, luminance));
         float glyphAlpha = c > 0.0 ? pow(c, 1.0 / gamma) : 0.0;
         return premultiply(i.color) * (clipAlpha * glyphAlpha);
     }

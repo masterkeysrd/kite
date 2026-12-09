@@ -28,6 +28,16 @@ func ParseDwmColorization(argb uint32) color.RGBA {
 	}
 }
 
+// ParseTransparencyEnabled translates the Windows Personalize EnableTransparency
+// registry DWORD into a boolean. When the value is missing (ok == false), it
+// defaults to true (Windows default).
+func ParseTransparencyEnabled(val uint32, ok bool) bool {
+	if !ok {
+		return true
+	}
+	return val != 0
+}
+
 // BackdropDwmValue maps a semantic theme.Backdrop to the Windows 11
 // DWM_SYSTEMBACKDROP_TYPE value and reports whether a translucent backdrop
 // should be enabled.

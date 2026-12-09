@@ -98,3 +98,15 @@ func TestBackdropDwmValue(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTransparencyEnabled(t *testing.T) {
+	if !ParseTransparencyEnabled(0, false) {
+		t.Fatal("missing EnableTransparency should default to true")
+	}
+	if ParseTransparencyEnabled(0, true) {
+		t.Fatal("EnableTransparency=0 should return false")
+	}
+	if !ParseTransparencyEnabled(1, true) {
+		t.Fatal("EnableTransparency=1 should return true")
+	}
+}
