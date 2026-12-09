@@ -43,21 +43,24 @@ const (
 	evFocusOut        = 10
 	evExpose          = 12
 	evConfigureNotify = 22
-	evClientMessage   = 33
+	evPropertyNotify  = 28
 )
 
-// X11 event mask bits.
+// X11 event mask bits (<X11/X.h>).
 const (
-	keyPressMask        = 1 << 0
-	keyReleaseMask      = 1 << 1
-	buttonPressMask     = 1 << 2
-	buttonReleaseMask   = 1 << 3
-	enterWindowMask     = 1 << 4
-	leaveWindowMask     = 1 << 5
-	pointerMotionMask   = 1 << 6
-	exposureMask        = 1 << 15
-	structureNotifyMask = 1 << 17
-	focusChangeMask     = 1 << 21
+	keyPressMask             = 1 << 0
+	keyReleaseMask           = 1 << 1
+	buttonPressMask          = 1 << 2
+	buttonReleaseMask        = 1 << 3
+	enterWindowMask          = 1 << 4
+	leaveWindowMask          = 1 << 5
+	pointerMotionMask        = 1 << 6
+	exposureMask             = 1 << 15
+	structureNotifyMask      = 1 << 17
+	substructureNotifyMask   = 1 << 19
+	substructureRedirectMask = 1 << 20
+	focusChangeMask          = 1 << 21
+	propertyChangeMask       = 1 << 22
 )
 
 // X11 property & size-hints constants.
@@ -73,11 +76,23 @@ const (
 	focusNotifyUngrab = 2
 )
 
-// XEvent ABI layouts for 64-bit Linux (LP64).
-type xEvent [24]int64
-
 func (e *xEvent) typ() int32 {
 	return *(*int32)(unsafe.Pointer(e))
+}
+
+// xPropertyEvent mirrors XPropertyEvent from <X11/Xlib.h> on 64-bit LP64 Linux.
+type xPropertyEvent struct {
+	Type      int32
+	_         int32
+	Serial    uint64
+	SendEvent int32
+	_         int32
+	Display   uintptr
+	Window    uintptr
+	Atom      uintptr
+	Time      uint64
+	State     int32
+	_         int32
 }
 
 type xKeyEvent struct {
@@ -159,20 +174,6 @@ type xConfigureEvent struct {
 	_                int32
 }
 
-type xClientMessageEvent struct {
-	Type        int32
-	_           int32
-	Serial      uint64
-	SendEvent   int32
-	_           int32
-	Display     uintptr
-	Window      uintptr
-	MessageType uintptr
-	Format      int32
-	_           int32
-	Data        [5]uint64
-}
-
 type xFocusChangeEvent struct {
 	Type      int32
 	_         int32
@@ -222,6 +223,54 @@ type xWMHints struct {
 
 const xwmHintInput int64 = 1 << 0
 
+// xVisualInfo mirrors XVisualInfo from <X11/Xlib.h> on 64-bit LP64 Linux (64 bytes).
+type xVisualInfo struct {
+	Visual       uintptr // offset 0
+	VisualID     uintptr // offset 8
+	Screen       int32   // offset 16
+	Depth        int32   // offset 20
+	Class        int32   // offset 24
+	_            int32   // offset 28
+	RedMask      uint64  // offset 32
+	GreenMask    uint64  // offset 40
+	BlueMask     uint64  // offset 48
+	ColormapSize int32   // offset 56
+	BitsPerRGB   int32   // offset 60
+}
+
+// xSetWindowAttributes mirrors XSetWindowAttributes from <X11/Xlib.h> on 64-bit
+// LP64 Linux (112 bytes).
+type xSetWindowAttributes struct {
+	BackgroundPixmap   uintptr // offset 0
+	BackgroundPixel    uint64  // offset 8
+	BorderPixmap       uintptr // offset 16
+	BorderPixel        uint64  // offset 24
+	BitGravity         int32   // offset 32
+	WinGravity         int32   // offset 36
+	BackingStore       int32   // offset 40
+	_                  int32   // offset 44
+	BackingPlanes      uint64  // offset 48
+	BackingPixel       uint64  // offset 56
+	SaveUnder          int32   // offset 64
+	_                  int32   // offset 68
+	EventMask          int64   // offset 72
+	DoNotPropagateMask int64   // offset 80
+	OverrideRedirect   int32   // offset 88
+	_                  int32   // offset 92
+	Colormap           uintptr // offset 96
+	Cursor             uintptr // offset 104
+}
+
+// XCreateWindow attribute mask bits and visual class constants.
+const (
+	cwBackPixel  uint64 = 1 << 1
+	cwBorderPixel uint64 = 1 << 3
+	cwColormap   uint64 = 1 << 13
+
+	xInputOutput uint32 = 1
+	xTrueColor   int32  = 4
+)
+
 var xlib struct {
 	once sync.Once
 	err  error
@@ -252,15 +301,28 @@ type Window struct {
 	motifHints      uintptr
 	netWMState      uintptr
 	netWMStateAtoms []uintptr
+	netWMMoveResize uintptr
+	netWMStateHorz  uintptr
+	netWMStateVert  uintptr
+	maximized       bool
+	lastRootX       int32
+	lastRootY       int32
+	lastX, lastY    float32
+	activeButton    event.MouseButton
 	waker           *wake.Waker
 	xkb             *xkb.State
 	app             *App
 	appMenu         *dbusmenu.AppMenu
 	handler         contract.Handler
+	netWMWindowOpacity uintptr
+	argbVisual      bool
+	colormap        uintptr
+	opacity         float32
 	physW, physH    int32
 	scale           float32
 	role            contract.WindowRole
 	resizable       bool
+	customTitleBar  bool
 	hideOnBlur      bool
 	nonActivating   bool
 	anchored        bool
@@ -290,6 +352,8 @@ var (
 	_ contract.ThemeTarget              = (*Window)(nil)
 	_ contract.BackdropTarget           = (*Window)(nil)
 	_ contract.TransparentSurfaceTarget = (*Window)(nil)
+	_ contract.OpacityTarget            = (*Window)(nil)
+	_ contract.WindowControlsTarget     = (*Window)(nil)
 )
 
 // HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
@@ -340,30 +404,63 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	screen := xlib.defaultScreen(dpy)
 	root := xlib.rootWindow(dpy, screen)
-	win := xlib.createSimpleWindow(dpy, root, 0, 0, uint32(physW), uint32(physH), 0, 0, 0)
+	var win uintptr
+	var argbVisual bool
+	var colormap uintptr
+	if opts.Transparent {
+		var vinfo xVisualInfo
+		if xlib.matchVisualInfo(dpy, screen, 32, xTrueColor, &vinfo) != 0 && vinfo.Visual != 0 {
+			cmap := xlib.createColormap(dpy, root, vinfo.Visual, 0 /* AllocNone */)
+			attrs := xSetWindowAttributes{
+				BackgroundPixel: 0,
+				BorderPixel:     0,
+				Colormap:        cmap,
+			}
+			if w := xlib.createWindow(dpy, root, 0, 0, uint32(physW), uint32(physH), 0, 32, xInputOutput, vinfo.Visual,
+				cwBackPixel|cwBorderPixel|cwColormap, &attrs); w != 0 {
+				win = w
+				argbVisual = true
+				colormap = cmap
+			} else if cmap != 0 {
+				xlib.freeColormap(dpy, cmap)
+			}
+		}
+	}
+	if win == 0 {
+		win = xlib.createSimpleWindow(dpy, root, 0, 0, uint32(physW), uint32(physH), 0, 0, 0)
+	}
 	if win == 0 {
 		_ = waker.Close()
 		xlib.closeDisplay(dpy)
-		return nil, errors.New("x11: XCreateSimpleWindow failed")
+		return nil, errors.New("x11: XCreateWindow failed")
 	}
 
 	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
+	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
+	initialOpacity := opts.Opacity
+	if initialOpacity <= 0 {
+		initialOpacity = 1
+	}
 	w := &Window{
-		display:        dpy,
-		window:         win,
-		connFD:         int(xlib.connectionNumber(dpy)),
-		waker:          waker,
-		physW:          physW,
-		physH:          physH,
-		scale:          scale,
-		role:           opts.Role,
-		resizable:      opts.Resizable,
-		hideOnBlur:     opts.HideOnBlur,
-		nonActivating:  opts.NonActivating,
-		cursors:        make(map[style.CursorShape]uintptr),
-		theme:          initialTheme,
-		colorScheme:    initialTheme.Scheme,
-		hasAppMenuHost: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
+		display:            dpy,
+		window:             win,
+		connFD:             int(xlib.connectionNumber(dpy)),
+		waker:              waker,
+		argbVisual:         argbVisual,
+		colormap:           colormap,
+		opacity:            initialOpacity,
+		physW:              physW,
+		physH:              physH,
+		scale:              scale,
+		role:               opts.Role,
+		resizable:          opts.Resizable,
+		customTitleBar:     opts.TitleBarStyle == contract.TitleBarCustom && !opts.Frameless && opts.Role != contract.WindowRolePanel,
+		hideOnBlur:         opts.HideOnBlur,
+		nonActivating:      opts.NonActivating,
+		cursors:            make(map[style.CursorShape]uintptr),
+		theme:              initialTheme,
+		colorScheme:        initialTheme.Scheme,
+		hasAppMenuHost:     opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
 	}
 	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
@@ -374,6 +471,10 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	w.netWMName = internAtom(dpy, "_NET_WM_NAME", 0)
 	w.utf8String = internAtom(dpy, "UTF8_STRING", 0)
 	w.motifHints = internAtom(dpy, "_MOTIF_WM_HINTS", 0)
+	w.netWMWindowOpacity = internAtom(dpy, "_NET_WM_WINDOW_OPACITY", 0)
+	if initialOpacity < 1 {
+		w.SetOpacity(initialOpacity)
+	}
 
 	if w.wmDelete != 0 {
 		protocols := [1]uintptr{w.wmDelete}
@@ -389,9 +490,12 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		xlib.changeProperty(dpy, win, w.motifHints, w.motifHints, 32, propModeReplace, unsafe.Pointer(&hints), 5)
 		runtime.KeepAlive(hints)
 	}
+	w.netWMState = internAtom(dpy, "_NET_WM_STATE", 0)
+	w.netWMMoveResize = internAtom(dpy, "_NET_WM_MOVERESIZE", 0)
+	w.netWMStateHorz = internAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", 0)
+	w.netWMStateVert = internAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", 0)
 
 	if names := netWMStateAtomNames(cfg); len(names) > 0 {
-		w.netWMState = internAtom(dpy, "_NET_WM_STATE", 0)
 		for _, name := range names {
 			if atom := internAtom(dpy, name, 0); atom != 0 {
 				w.netWMStateAtoms = append(w.netWMStateAtoms, atom)
@@ -420,7 +524,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	mask := int64(keyPressMask | keyReleaseMask | buttonPressMask | buttonReleaseMask |
 		enterWindowMask | leaveWindowMask | pointerMotionMask | exposureMask |
-		structureNotifyMask | focusChangeMask)
+		structureNotifyMask | focusChangeMask | propertyChangeMask)
 	xlib.selectInput(dpy, win, mask)
 	if opts.NonActivating {
 		w.applyNonActivatingHints()
@@ -649,9 +753,187 @@ func (w *Window) SetBackdrop(theme.Backdrop) bool {
 	return false
 }
 
-// TransparentSurface reports false on X11 (graceful opaque fallback).
+// TransparentSurface reports whether the GPU swapchain must use premultiplied
+// alpha: true only when the window was created with a 32-bit ARGB TrueColor
+// visual (opts.Transparent); otherwise the opaque default swapchain applies.
 func (w *Window) TransparentSurface() bool {
+	return w.argbVisual
+}
+
+// SetOpacity adjusts whole-window opacity via the EWMH _NET_WM_WINDOW_OPACITY
+// window property. It returns true when the window manager applied the opacity
+// natively, or false when the property atom is unavailable (the engine then
+// falls back to client-side scene opacity).
+func (w *Window) SetOpacity(opacity float32) bool {
+	if opacity != opacity {
+		opacity = 1
+	}
+	if opacity < 0 {
+		opacity = 0
+	}
+	if opacity > 1 {
+		opacity = 1
+	}
+	w.mu.Lock()
+	w.opacity = opacity
+	dpy := w.display
+	win := w.window
+	atom := w.netWMWindowOpacity
+	w.mu.Unlock()
+	if w.closed.Load() || dpy == 0 || win == 0 || atom == 0 {
+		return false
+	}
+	if opacity >= 1 {
+		xlib.deleteProperty(dpy, win, atom)
+		xlib.flush(dpy)
+		return true
+	}
+	val := uint64(opacityToX11Cardinal(opacity))
+	xlib.changeProperty(dpy, win, atom, xaCardinal, 32, propModeReplace, unsafe.Pointer(&val), 1)
+	runtime.KeepAlive(val)
+	xlib.flush(dpy)
+	return true
+}
+
+// Opacity reports the current whole-window opacity in [0, 1].
+func (w *Window) Opacity() float32 {
+	w.mu.Lock()
+	o := w.opacity
+	w.mu.Unlock()
+	return o
+}
+
+// StartDrag sends an EWMH _NET_WM_MOVERESIZE move client message to the root
+// window so the window manager drives the window move.
+func (w *Window) StartDrag() {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.netWMMoveResize == 0 {
+		return
+	}
+	root := xlib.rootWindow(w.display, xlib.defaultScreen(w.display))
+	msg := buildMoveResizeMessage(w.window, w.netWMMoveResize, netWMMoveResizeMove, w.lastRootX, w.lastRootY, 1)
+	var ev xEvent
+	*(*xClientMessageEvent)(unsafe.Pointer(&ev)) = msg
+	w.releaseActiveButton()
+	xlib.ungrabPointer(w.display, 0)
+	xlib.sendEvent(w.display, root, 0, int64(substructureRedirectMask|substructureNotifyMask), &ev)
+	xlib.flush(w.display)
+}
+
+// StartResize sends an EWMH _NET_WM_MOVERESIZE resize client message for the
+// given edge to the root window so the window manager drives the resize.
+func (w *Window) StartResize(edge contract.ResizeEdge) {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.netWMMoveResize == 0 {
+		return
+	}
+	dir, ok := x11MoveResizeDirection(edge)
+	if !ok {
+		return
+	}
+	root := xlib.rootWindow(w.display, xlib.defaultScreen(w.display))
+	msg := buildMoveResizeMessage(w.window, w.netWMMoveResize, dir, w.lastRootX, w.lastRootY, 1)
+	var ev xEvent
+	*(*xClientMessageEvent)(unsafe.Pointer(&ev)) = msg
+	w.releaseActiveButton()
+	xlib.ungrabPointer(w.display, 0)
+	xlib.sendEvent(w.display, root, 0, int64(substructureRedirectMask|substructureNotifyMask), &ev)
+	xlib.flush(w.display)
+}
+
+// Minimize iconifies the window via XIconifyWindow.
+func (w *Window) Minimize() {
+	if w.closed.Load() || w.display == 0 || w.window == 0 {
+		return
+	}
+	xlib.iconifyWindow(w.display, w.window, xlib.defaultScreen(w.display))
+	xlib.flush(w.display)
+}
+
+// ToggleMaximize sends an EWMH _NET_WM_STATE client message to the root window
+// toggling the maximized horizontal and vertical states.
+func (w *Window) ToggleMaximize() {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.netWMState == 0 || w.netWMStateHorz == 0 || w.netWMStateVert == 0 {
+		return
+	}
+	root := xlib.rootWindow(w.display, xlib.defaultScreen(w.display))
+	msg := buildToggleMaximizeMessage(w.window, w.netWMState, w.netWMStateHorz, w.netWMStateVert)
+	var ev xEvent
+	*(*xClientMessageEvent)(unsafe.Pointer(&ev)) = msg
+	xlib.sendEvent(w.display, root, 0, int64(substructureRedirectMask|substructureNotifyMask), &ev)
+	xlib.flush(w.display)
+}
+
+// Maximized reports the maximized state last observed from _NET_WM_STATE
+// property notifications.
+func (w *Window) Maximized() bool {
+	return w.maximized
+}
+
+// ControlsOnLeft reports false on Linux, where caption buttons (when drawn by
+// the app) render on the trailing (right) edge of the titlebar.
+func (w *Window) ControlsOnLeft() bool {
 	return false
+}
+
+// SafeInset returns zero: frameless custom-titlebar X11 windows own the full
+// window with no native caption-button overlay.
+func (w *Window) SafeInset() geom.Edges {
+	return geom.Edges{}
+}
+
+// SetTitleBarStyle switches the window between native window-manager chrome
+// and a custom titlebar (no decorations) at runtime by rewriting the
+// _MOTIF_WM_HINTS decoration flag. It returns false when the window is closed,
+// unmapped, a panel, or the window manager did not publish motif hints.
+func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.role == contract.WindowRolePanel || w.motifHints == 0 {
+		return false
+	}
+	custom := s == contract.TitleBarCustom
+	w.customTitleBar = custom
+	decor := uint64(1)
+	if custom {
+		decor = 0
+	}
+	hints := motifWMHints{
+		Flags:       mwmHintsDecor,
+		Decorations: decor,
+	}
+	xlib.changeProperty(w.display, w.window, w.motifHints, w.motifHints, 32, propModeReplace, unsafe.Pointer(&hints), 5)
+	runtime.KeepAlive(hints)
+	xlib.flush(w.display)
+	return true
+}
+
+// handlePropertyNotify tracks _NET_WM_STATE property notifications so
+// Maximized() reflects window-manager-confirmed maximize/restore state.
+func (w *Window) handlePropertyNotify(ev *xEvent) {
+	pe := (*xPropertyEvent)(unsafe.Pointer(ev))
+	if pe.Atom != w.netWMState || w.netWMState == 0 {
+		return
+	}
+	var actualType uintptr
+	var actualFormat int32
+	var nitems, bytesAfter uint64
+	var prop *uint64
+	rc := xlib.getWindowProperty(
+		w.display, w.window, w.netWMState,
+		0, 64, 0, xaAtom,
+		&actualType, &actualFormat, &nitems, &bytesAfter, &prop,
+	)
+	if rc != 0 {
+		return
+	}
+	maximized := false
+	if prop != nil && nitems > 0 {
+		maximized = isMaximizedState(unsafe.Slice((*uintptr)(unsafe.Pointer(prop)), nitems), w.netWMStateHorz, w.netWMStateVert)
+	}
+	if prop != nil && xlib.free != nil {
+		xlib.free(unsafe.Pointer(prop))
+	}
+	if maximized != w.maximized {
+		w.maximized = maximized
+		w.needFrame.Store(true)
+	}
 }
 
 // Show maps and raises the window if currently hidden and notifies OnVisibilityChange.
@@ -810,6 +1092,7 @@ func (w *Window) SetPinned(pinned bool) {
 }
 
 var _ contract.ScreenCoordsTarget = (*Window)(nil)
+var _ contract.TitleBarTarget     = (*Window)(nil)
 
 // ClientToScreen converts logical window coordinates into logical root-screen coordinates.
 func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
@@ -943,6 +1226,10 @@ func (w *Window) dispose() {
 			xlib.destroyWindow(w.display, w.window)
 			w.window = 0
 		}
+		if w.colormap != 0 {
+			xlib.freeColormap(w.display, w.colormap)
+			w.colormap = 0
+		}
 		xlib.closeDisplay(w.display)
 		w.display = 0
 	}
@@ -1043,6 +1330,8 @@ func (w *Window) handleEvent(ev *xEvent) {
 			}
 			w.needFrame.Store(true)
 		}
+	case evPropertyNotify:
+		w.handlePropertyNotify(ev)
 	case evClientMessage:
 		cm := (*xClientMessageEvent)(unsafe.Pointer(ev))
 		if w.wmDelete != 0 && uintptr(cm.Data[0]) == w.wmDelete {
@@ -1074,16 +1363,28 @@ func (w *Window) handleEvent(ev *xEvent) {
 		}
 	case evButtonPress:
 		be := (*xButtonEvent)(unsafe.Pointer(ev))
+		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
+		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
 		if raw := translateButton(be.X, be.Y, be.Button, be.State, false, w.scale); raw != nil {
+			if !raw.Up {
+				w.activeButton = raw.Button
+			}
 			w.emit(raw)
 		}
 	case evButtonRelease:
 		be := (*xButtonEvent)(unsafe.Pointer(ev))
+		w.lastRootX, w.lastRootY = be.XRoot, be.YRoot
+		w.lastX, w.lastY = scaleToLogical(be.X, w.scale), scaleToLogical(be.Y, w.scale)
 		if raw := translateButton(be.X, be.Y, be.Button, be.State, true, w.scale); raw != nil {
+			if raw.Button != event.ButtonNone && w.activeButton == raw.Button {
+				w.activeButton = event.ButtonNone
+			}
 			w.emit(raw)
 		}
 	case evMotionNotify, evEnterNotify, evLeaveNotify:
 		me := (*xMotionEvent)(unsafe.Pointer(ev))
+		w.lastRootX, w.lastRootY = me.XRoot, me.YRoot
+		w.lastX, w.lastY = scaleToLogical(me.X, w.scale), scaleToLogical(me.Y, w.scale)
 		w.emit(translateMotion(me.X, me.Y, me.State, w.scale))
 	case evKeyPress:
 		ke := (*xKeyEvent)(unsafe.Pointer(ev))
@@ -1123,6 +1424,24 @@ func (w *Window) emit(raw internalevent.RawInput) {
 	if w.handler.OnInput != nil {
 		w.handler.OnInput(raw)
 	}
+}
+
+// releaseActiveButton clears the tracked pressed button and emits a synthetic
+// release. The window manager grabs the pointer for _NET_WM_MOVERESIZE
+// interactions and may never deliver the matching ButtonRelease, which would
+// otherwise leave the engine stuck in text-selection mode.
+func (w *Window) releaseActiveButton() {
+	if w.activeButton == event.ButtonNone {
+		return
+	}
+	btn := w.activeButton
+	w.activeButton = event.ButtonNone
+	w.emit(&internalevent.RawMouse{
+		X:      w.lastX,
+		Y:      w.lastY,
+		Button: btn,
+		Up:     true,
+	})
 }
 
 func internAtom(dpy uintptr, name string, onlyIfExists int32) uintptr {

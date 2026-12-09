@@ -140,6 +140,8 @@ const (
 	libdecorActionFullscreen uint32 = 1 << 3
 	libdecorActionClose      uint32 = 1 << 4
 
+	libdecorStateMaximized uint32 = 1 << 1
+
 	layerShellLayerTop     uint32 = 2
 	layerShellLayerOverlay uint32 = 3
 
@@ -491,6 +493,9 @@ type Window struct {
 	bgEffectCapsSeen     bool
 	backdrop             theme.Backdrop
 	backdropActive       bool
+	transparent          bool
+	linuxCfg             contract.LinuxWindowConfig
+	opacity              float32
 
 	surface       uintptr
 	cursorSurface uintptr
@@ -510,6 +515,7 @@ type Window struct {
 	pendingW, pendingH int32
 	scale              float32
 	role               contract.WindowRole
+	titleBarStyle      contract.TitleBarStyle
 	frameless          bool
 	resizable          bool
 	minW, minH         float32
@@ -568,6 +574,8 @@ var (
 	_ contract.ThemeTarget              = (*Window)(nil)
 	_ contract.BackdropTarget           = (*Window)(nil)
 	_ contract.TransparentSurfaceTarget = (*Window)(nil)
+	_ contract.OpacityTarget            = (*Window)(nil)
+	_ contract.WindowControlsTarget     = (*Window)(nil)
 )
 
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
@@ -593,7 +601,7 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if opts.Height <= 0 {
 		opts.Height = defaults.Height
 	}
-	frameless := opts.Frameless || opts.Role == contract.WindowRolePanel
+	frameless := wantsFramelessDecorations(opts)
 
 	display := wl.displayConnect(nil)
 	if display == 0 {
@@ -607,28 +615,37 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	}
 
 	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
+	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
+	initialOpacity := opts.Opacity
+	if initialOpacity <= 0 {
+		initialOpacity = 1
+	}
 	w := &Window{
-		display:       display,
-		displayFD:     int(wl.displayGetFD(display)),
-		ownsDisplay:   true,
-		waker:         waker,
-		outputs:       make(map[uintptr]*wlOutputInfo),
-		childSurfaces: make(map[uintptr]*Window),
-		title:         opts.Title,
-		logicalW:      opts.Width,
-		logicalH:      opts.Height,
-		scale:         1,
-		role:          opts.Role,
-		frameless:     frameless,
-		resizable:     opts.Resizable,
-		minW:          opts.MinWidth,
-		minH:          opts.MinHeight,
-		visible:       !opts.Hidden,
-		hideOnBlur:    opts.HideOnBlur,
-		activated:     true,
-		backdrop:      opts.Backdrop,
-		theme:         initialTheme,
-		colorScheme:   initialTheme.Scheme,
+		display:            display,
+		displayFD:          int(wl.displayGetFD(display)),
+		ownsDisplay:        true,
+		waker:              waker,
+		outputs:            make(map[uintptr]*wlOutputInfo),
+		childSurfaces:      make(map[uintptr]*Window),
+		title:              opts.Title,
+		logicalW:           opts.Width,
+		logicalH:           opts.Height,
+		scale:              1,
+		role:               opts.Role,
+		titleBarStyle:      opts.TitleBarStyle,
+		frameless:          frameless,
+		resizable:          opts.Resizable,
+		minW:               opts.MinWidth,
+		minH:               opts.MinHeight,
+		visible:            !opts.Hidden,
+		hideOnBlur:         opts.HideOnBlur,
+		activated:          true,
+		backdrop:           opts.Backdrop,
+		theme:              initialTheme,
+		colorScheme:        initialTheme.Scheme,
+		transparent:        wantsWaylandTransparentSurface(opts),
+		linuxCfg:           opts.Linux,
+		opacity:            initialOpacity,
 	}
 	w.id = registerWindow(w)
 
@@ -685,7 +702,31 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if opts.AppMenu != nil && !opts.AppMenu.IsEmpty() {
 		w.SetAppMenu(*opts.AppMenu)
 	}
+	w.applySurfaceTransparency()
 	return w, nil
+}
+
+// applySurfaceTransparency clears the surface opaque region (NULL) so the
+// compositor composites the premultiplied-alpha swapchain for transparent
+// surfaces, custom-titlebar windows, and partial whole-window opacity.
+func (w *Window) applySurfaceTransparency() {
+	if w.surface == 0 || !w.needsOpaqueRegionClear() {
+		return
+	}
+	marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+	marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+	if w.display != 0 {
+		wl.displayFlush(w.display)
+	}
+}
+
+// needsOpaqueRegionClear reports whether the surface must composite with
+// per-pixel alpha (cleared opaque region) instead of the opaque default.
+func (w *Window) needsOpaqueRegionClear() bool {
+	if w.transparent || w.opacity < 1 {
+		return true
+	}
+	return w.titleBarStyle == contract.TitleBarCustom && w.role != contract.WindowRolePanel
 }
 
 func (w *Window) mapSurface() error {
@@ -716,7 +757,7 @@ func (w *Window) mapSurface() error {
 		return errors.New("wayland: compositor missing xdg_wm_base")
 	}
 
-	decorEnv := os.Getenv("KITE_WAYLAND_DECOR")
+	decorEnv := resolveWaylandDecorOverride(os.Getenv("KITE_WAYLAND_DECOR"), w.linuxCfg.WaylandDecoration)
 	hasBuiltin := w.subcompositor != 0 && w.shm != 0
 	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
 	mode := chooseDecorationMode(decorEnv, w.frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
@@ -1237,24 +1278,71 @@ func (w *Window) BackdropActive() bool {
 
 // SetBackdrop requests or clears the KDE Wayland blur backdrop on this surface.
 // It returns true when native blur is active, or false on compositors without
-// org_kde_kwin_blur_manager (e.g. stock GNOME Wayland) or when cleared to BackdropNone.
+// org_kde_kwin_blur_manager (e.g. stock GNOME Wayland), when the typed Linux
+// config suppresses backdrops (LinuxBackdropNone), or when cleared to BackdropNone.
 func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	return w.applyBackdrop(b)
 }
 
 // TransparentSurface reports whether the GPU swapchain should use translucent
-// composite alpha so active native blur backdrops or rounded child xdg_popup
-// menus composite cleanly against the Wayland compositor.
+// composite alpha so active native blur backdrops, explicit transparent
+// surfaces, partial whole-window opacity, custom-titlebar rounded corners, or
+// rounded child xdg_popup menus composite cleanly against the Wayland compositor.
 func (w *Window) TransparentSurface() bool {
-	if w.BackdropActive() {
+	if w.BackdropActive() || w.transparent || w.opacity < 1 {
+		return true
+	}
+	if w.titleBarStyle == contract.TitleBarCustom && w.role != contract.WindowRolePanel {
 		return true
 	}
 	return !w.ownsDisplay && w.role == contract.WindowRolePanel
 }
 
+// SetOpacity adjusts the whole-window opacity. Wayland has no native
+// whole-window opacity protocol, so it always returns false and the engine
+// applies client-side scene opacity over the transparent swapchain. Partial
+// opacity clears the surface opaque region so premultiplied alpha composites.
+func (w *Window) SetOpacity(opacity float32) bool {
+	if opacity != opacity {
+		opacity = 1
+	}
+	w.mu.Lock()
+	if opacity < 0 {
+		opacity = 0
+	}
+	if opacity > 1 {
+		opacity = 1
+	}
+	w.opacity = opacity
+	closed := w.closed.Load()
+	surface := w.surface
+	display := w.display
+	w.mu.Unlock()
+	if closed || opacity >= 1 || surface == 0 {
+		return false
+	}
+	marshal(surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
+	marshal(surface, wlSurfaceOpCommit, nil, 0)
+	if display != 0 {
+		wl.displayFlush(display)
+	}
+	return false
+}
+
+// Opacity reports the current whole-window opacity in [0, 1].
+func (w *Window) Opacity() float32 {
+	w.mu.Lock()
+	o := w.opacity
+	w.mu.Unlock()
+	return o
+}
+
 func (w *Window) applyBackdrop(b theme.Backdrop) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if b != theme.BackdropNone && !wantsNativeBackdrop(w.linuxCfg.BackdropMode) {
+		b = theme.BackdropNone
+	}
 	w.backdrop = b
 	if b == theme.BackdropNone {
 		wasActive := w.backdropActive
@@ -1553,15 +1641,163 @@ func (w *Window) attachKDEAppMenu() {
 // ShowWindowMenu invokes the compositor's native window system menu at logical
 // window coordinates (x, y) using the active seat and last pointer serial.
 func (w *Window) ShowWindowMenu(x, y float32) bool {
-	if w.closed.Load() || w.display == 0 || w.xdgToplevel == 0 || w.seat == 0 || w.pointerSerial == 0 {
+	if w.closed.Load() || w.display == 0 || w.seat == 0 || w.pointerSerial == 0 {
 		return false
 	}
 	ix := int32(math.Round(float64(x)))
 	iy := int32(math.Round(float64(y)))
-	marshal(w.xdgToplevel, xdgToplevelOpShowWindowMenu, nil, 0,
-		argPtr(w.seat), argUint(w.pointerSerial), argInt(ix), argInt(iy))
+	if w.xdgToplevel != 0 {
+		marshal(w.xdgToplevel, xdgToplevelOpShowWindowMenu, nil, 0,
+			argPtr(w.seat), argUint(w.pointerSerial), argInt(ix), argInt(iy))
+		wl.displayFlush(w.display)
+		return true
+	}
+	if w.libdecorFrame != 0 && ld.frameShowWindowMenu != nil {
+		ld.frameShowWindowMenu(w.libdecorFrame, w.seat, w.pointerSerial, ix, iy)
+		wl.displayFlush(w.display)
+		return true
+	}
+	return false
+}
+
+// StartDrag requests a compositor-driven window move using the last input
+// serial on the active seat.
+func (w *Window) StartDrag() {
+	serial := w.lastInputSerial
+	if serial == 0 {
+		serial = w.pointerSerial
+	}
+	if w.closed.Load() || w.display == 0 || w.seat == 0 || serial == 0 {
+		return
+	}
+	if w.xdgToplevel != 0 {
+		w.releaseActiveButton()
+		marshal(w.xdgToplevel, xdgToplevelOpMove, nil, 0, argPtr(w.seat), argUint(serial))
+		wl.displayFlush(w.display)
+		return
+	}
+	if w.libdecorFrame != 0 && ld.frameMove != nil {
+		w.releaseActiveButton()
+		ld.frameMove(w.libdecorFrame, w.seat, serial)
+		wl.displayFlush(w.display)
+	}
+}
+
+// StartResize requests a compositor-driven resize along edge using the last
+// input serial on the active seat.
+func (w *Window) StartResize(edge contract.ResizeEdge) {
+	wlEdge := waylandResizeEdge(edge)
+	serial := w.lastInputSerial
+	if serial == 0 {
+		serial = w.pointerSerial
+	}
+	if w.closed.Load() || w.display == 0 || w.seat == 0 || serial == 0 || wlEdge == xdgResizeEdgeNone {
+		return
+	}
+	if w.xdgToplevel != 0 {
+		w.releaseActiveButton()
+		marshal(w.xdgToplevel, xdgToplevelOpResize, nil, 0, argPtr(w.seat), argUint(serial), argUint(wlEdge))
+		wl.displayFlush(w.display)
+		return
+	}
+	if w.libdecorFrame != 0 && ld.frameResize != nil {
+		w.releaseActiveButton()
+		ld.frameResize(w.libdecorFrame, w.seat, serial, wlEdge)
+		wl.displayFlush(w.display)
+	}
+}
+
+// Minimize requests the compositor to iconify the window.
+func (w *Window) Minimize() {
+	if w.closed.Load() || w.display == 0 {
+		return
+	}
+	if w.xdgToplevel != 0 {
+		marshal(w.xdgToplevel, xdgToplevelOpSetMinimized, nil, 0)
+		wl.displayFlush(w.display)
+		return
+	}
+	if w.libdecorFrame != 0 && ld.frameSetMinimized != nil {
+		ld.frameSetMinimized(w.libdecorFrame)
+		wl.displayFlush(w.display)
+	}
+}
+
+// ToggleMaximize maximizes the window when restored and un-maximizes it when
+// maximized; the compositor confirms the state via xdg_toplevel::configure.
+func (w *Window) ToggleMaximize() {
+	if w.closed.Load() || w.display == 0 {
+		return
+	}
+	if w.xdgToplevel != 0 {
+		if w.maximized {
+			marshal(w.xdgToplevel, xdgToplevelOpUnsetMaximized, nil, 0)
+		} else {
+			marshal(w.xdgToplevel, xdgToplevelOpSetMaximized, nil, 0)
+		}
+		wl.displayFlush(w.display)
+		return
+	}
+	if w.libdecorFrame == 0 {
+		return
+	}
+	if w.maximized {
+		if ld.frameUnsetMaximized != nil {
+			ld.frameUnsetMaximized(w.libdecorFrame)
+		}
+	} else if ld.frameSetMaximized != nil {
+		ld.frameSetMaximized(w.libdecorFrame)
+	}
 	wl.displayFlush(w.display)
-	return true
+}
+
+// Maximized reports the maximized state last confirmed by
+// xdg_toplevel::configure.
+func (w *Window) Maximized() bool {
+	return w.maximized
+}
+
+// ControlsOnLeft reports false on Linux, where caption buttons (when drawn by
+// the app) render on the trailing (right) edge of the titlebar.
+func (w *Window) ControlsOnLeft() bool {
+	return false
+}
+
+// SafeInset returns zero: frameless custom-titlebar Wayland windows own the
+// full surface with no native caption-button overlay.
+func (w *Window) SafeInset() geom.Edges {
+	return geom.Edges{}
+}
+
+// SetTitleBarStyle switches the window between compositor-provided decorations
+// and a custom titlebar at runtime: zxdg_toplevel_decoration_v1 mode flips
+// between server-side and client-side, and libdecor frames toggle visibility.
+// It returns true when a native decoration handle was updated.
+func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
+	if w.closed.Load() || w.display == 0 || w.role == contract.WindowRolePanel {
+		return false
+	}
+	custom := s == contract.TitleBarCustom
+	w.titleBarStyle = s
+	w.frameless = custom
+	updated := false
+	if w.decoration != 0 {
+		mode := xdgDecorationModeServerSide
+		if custom {
+			mode = 1 // client_side
+		}
+		marshal(w.decoration, 1, nil, 0, argUint(mode)) // zxdg_toplevel_decoration_v1::set_mode
+		marshal(w.surface, wlSurfaceOpCommit, nil, 0)
+		wl.displayFlush(w.display)
+		updated = true
+	} else if w.libdecorFrame != 0 && ld.frameSetVisibility != nil {
+		ld.frameSetVisibility(w.libdecorFrame, !custom)
+		updated = true
+	}
+	if custom {
+		w.applySurfaceTransparency()
+	}
+	return updated || w.xdgToplevel != 0
 }
 
 // Show maps the window or panel surface if currently hidden and raises/activates it.
@@ -1861,6 +2097,10 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		childTheme = childTheme.WithPreference(opts.ColorSchemePreference)
 	}
+	childOpacity := opts.Opacity
+	if childOpacity <= 0 {
+		childOpacity = 1
+	}
 	child := &Window{
 		display:          root.display,
 		displayFD:        root.displayFD,
@@ -1884,11 +2124,15 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 		logicalH:         height,
 		scale:            root.scale,
 		role:             contract.WindowRolePanel,
+		titleBarStyle:    opts.TitleBarStyle,
 		frameless:        true,
 		visible:          false,
 		backdrop:         opts.Backdrop,
 		theme:            childTheme,
 		colorScheme:      childTheme.Scheme,
+		transparent:      wantsWaylandTransparentSurface(opts),
+		linuxCfg:         root.linuxCfg,
+		opacity:          childOpacity,
 	}
 	child.id = registerWindow(child)
 
@@ -1918,6 +2162,7 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 	if opts.Backdrop != theme.BackdropNone {
 		child.applyBackdrop(opts.Backdrop)
 	}
+	child.applySurfaceTransparency()
 	wl.displayFlush(root.display)
 
 	if root.app != nil {
@@ -2557,6 +2802,26 @@ func (w *Window) emit(raw internalevent.RawInput) {
 	}
 }
 
+// releaseActiveButton synthesizes the missing button release when the
+// compositor grabs the pointer for a move/resize interaction. Per the
+// xdg-shell spec the compositor never delivers wl_pointer::button release
+// after xdg_toplevel::move/resize (or libdecor_frame_move/resize), so without
+// this the engine would stay stuck in text-selection mode.
+func (w *Window) releaseActiveButton() {
+	if w.activeButton == event.ButtonNone {
+		return
+	}
+	btn := w.activeButton
+	w.activeButton = event.ButtonNone
+	w.emit(&internalevent.RawMouse{
+		X:      w.pointerX,
+		Y:      w.pointerY,
+		Button: btn,
+		Up:     true,
+		Mod:    w.currentMods(),
+	})
+}
+
 func (w *Window) currentMods() key.Mod {
 	if w.xkb == nil {
 		return 0
@@ -2874,6 +3139,9 @@ func onPointerLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	target := w.resolveSurface(surface)
 	if target == nil {
 		return
+	}
+	if target.activeButton != event.ButtonNone {
+		target.releaseActiveButton()
 	}
 	target.emit(&internalevent.RawMouse{
 		X:      target.pointerX,
@@ -3394,6 +3662,15 @@ func onLibdecorConfigure(frame, configuration, data uintptr) {
 	if state != 0 {
 		ld.frameCommit(frame, state, configuration)
 		ld.stateFree(state)
+	}
+
+	// Track the maximized state confirmed by the libdecor plugin so
+	// ToggleMaximize stays in sync when the plugin reports window state.
+	if ld.configurationGetWindowState != nil {
+		var ws uint32
+		if ld.configurationGetWindowState(configuration, &ws) {
+			w.maximized = (ws & libdecorStateMaximized) != 0
+		}
 	}
 
 	w.configured = true
@@ -3956,6 +4233,7 @@ func (a *App) onLoopThread() bool {
 }
 
 var _ contract.App = (*App)(nil)
+var _ contract.TitleBarTarget = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
 func OpenApp(opts contract.AppOptions) (contract.App, error) {

@@ -32,6 +32,7 @@ var (
 	clsNSAppearance       objc.ID
 	clsNSVisualEffectView objc.ID
 	clsNSGlassEffectView  objc.ID
+	clsNSToolbar          objc.ID
 )
 
 func loadClasses() {
@@ -56,11 +57,13 @@ func loadClasses() {
 	clsNSAppearance = objc.ID(objc.GetClass("NSAppearance"))
 	clsNSVisualEffectView = objc.ID(objc.GetClass("NSVisualEffectView"))
 	clsNSGlassEffectView = objc.ID(objc.GetClass("NSGlassEffectView"))
+	clsNSToolbar = objc.ID(objc.GetClass("NSToolbar"))
 }
 
 var (
 	selAccessibilityDisplayShouldIncreaseContrast                                           = objc.RegisterName("accessibilityDisplayShouldIncreaseContrast")
 	selAccessibilityDisplayShouldReduceMotion                                               = objc.RegisterName("accessibilityDisplayShouldReduceMotion")
+	selAccessibilityDisplayShouldReduceTransparency                                         = objc.RegisterName("accessibilityDisplayShouldReduceTransparency")
 	selActivateIgnoringOtherApps                                                            = objc.RegisterName("activateIgnoringOtherApps:")
 	selAddCursorRectCursor                                                                  = objc.RegisterName("addCursorRect:cursor:")
 	selAddItem                                                                              = objc.RegisterName("addItem:")
@@ -70,6 +73,7 @@ var (
 	selAddTrackingArea                                                                      = objc.RegisterName("addTrackingArea:")
 	selAlloc                                                                                = objc.RegisterName("alloc")
 	selAlphaComponent                                                                       = objc.RegisterName("alphaComponent")
+	selAlphaValue                                                                           = objc.RegisterName("alphaValue")
 	selAppearanceNamed                                                                      = objc.RegisterName("appearanceNamed:")
 	selArray                                                                                = objc.RegisterName("array")
 	selArrowCursor                                                                          = objc.RegisterName("arrowCursor")
@@ -90,6 +94,8 @@ var (
 	selClipsToBounds                                                                        = objc.RegisterName("clipsToBounds")
 	selClose                                                                                = objc.RegisterName("close")
 	selColorUsingColorSpace                                                                 = objc.RegisterName("colorUsingColorSpace:")
+	selColorWithWhiteAlpha                                                                  = objc.RegisterName("colorWithWhite:alpha:")
+	selContentLayoutRect                                                                    = objc.RegisterName("contentLayoutRect")
 	selControlAccentColor                                                                   = objc.RegisterName("controlAccentColor")
 	selConvertPointFromView                                                                 = objc.RegisterName("convertPoint:fromView:")
 	selConvertRectToScreen                                                                  = objc.RegisterName("convertRectToScreen:")
@@ -112,6 +118,7 @@ var (
 	selInitWithBitmapDataPlanes                                                             = objc.RegisterName("initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:")
 	selInitWithContentRectStyleMaskBackingDefer                                             = objc.RegisterName("initWithContentRect:styleMask:backing:defer:")
 	selInitWithFrame                                                                        = objc.RegisterName("initWithFrame:")
+	selInitWithIdentifier                                                                   = objc.RegisterName("initWithIdentifier:")
 	selInitWithRectOptionsOwnerUserInfo                                                     = objc.RegisterName("initWithRect:options:owner:userInfo:")
 	selInitWithSize                                                                         = objc.RegisterName("initWithSize:")
 	selInitWithTitle                                                                        = objc.RegisterName("initWithTitle:")
@@ -123,9 +130,11 @@ var (
 	selIsARepeat                                                                            = objc.RegisterName("isARepeat")
 	selIsEnabled                                                                            = objc.RegisterName("isEnabled")
 	selIsKeyWindow                                                                          = objc.RegisterName("isKeyWindow")
+	selIsOpaque                                                                             = objc.RegisterName("isOpaque")
 	selIsSeparatorItem                                                                      = objc.RegisterName("isSeparatorItem")
 	selIsTemplate                                                                           = objc.RegisterName("isTemplate")
 	selIsVisible                                                                            = objc.RegisterName("isVisible")
+	selIsZoomed                                                                             = objc.RegisterName("isZoomed")
 	selItemAtIndex                                                                          = objc.RegisterName("itemAtIndex:")
 	selKeyCode                                                                              = objc.RegisterName("keyCode")
 	selKeyEquivalent                                                                        = objc.RegisterName("keyEquivalent")
@@ -139,6 +148,7 @@ var (
 	selMaskImage                                                                            = objc.RegisterName("maskImage")
 	selMaterial                                                                             = objc.RegisterName("material")
 	selMenuItemClicked                                                                      = objc.RegisterName("menuItemClicked:")
+	selMiniaturize                                                                          = objc.RegisterName("miniaturize:")
 	selModifierFlags                                                                        = objc.RegisterName("modifierFlags")
 	selName                                                                                 = objc.RegisterName("name")
 	selNew                                                                                  = objc.RegisterName("new")
@@ -156,6 +166,7 @@ var (
 	selPerformClose                                                                         = objc.RegisterName("performClose:")
 	selPerformMiniaturize                                                                   = objc.RegisterName("performMiniaturize:")
 	selPerformSelectorOnMainThreadWithObjectWaitUntilDone                                   = objc.RegisterName("performSelectorOnMainThread:withObject:waitUntilDone:")
+	selPerformWindowDragWithEvent                                                           = objc.RegisterName("performWindowDragWithEvent:")
 	selPerformZoom                                                                          = objc.RegisterName("performZoom:")
 	selPointingHandCursor                                                                   = objc.RegisterName("pointingHandCursor")
 	selPopUpMenuPositioningItemAtLocationInView                                             = objc.RegisterName("popUpMenuPositioningItem:atLocation:inView:")
@@ -182,6 +193,7 @@ var (
 	selSetAcceptsMouseMovedEvents                                                           = objc.RegisterName("setAcceptsMouseMovedEvents:")
 	selSetAction                                                                            = objc.RegisterName("setAction:")
 	selSetActivationPolicy                                                                  = objc.RegisterName("setActivationPolicy:")
+	selSetAlphaValue                                                                        = objc.RegisterName("setAlphaValue:")
 	selSetAppearance                                                                        = objc.RegisterName("setAppearance:")
 	selSetAutoenablesItems                                                                  = objc.RegisterName("setAutoenablesItems:")
 	selSetAutoresizingMask                                                                  = objc.RegisterName("setAutoresizingMask:")
@@ -213,27 +225,37 @@ var (
 	selSetOpaque                                                                            = objc.RegisterName("setOpaque:")
 	selSetReleasedWhenClosed                                                                = objc.RegisterName("setReleasedWhenClosed:")
 	selSetResizingMode                                                                      = objc.RegisterName("setResizingMode:")
+	selSetShowsBaselineSeparator                                                            = objc.RegisterName("setShowsBaselineSeparator:")
 	selSetSize                                                                              = objc.RegisterName("setSize:")
 	selSetState                                                                             = objc.RegisterName("setState:")
 	selSetStringForType                                                                     = objc.RegisterName("setString:forType:")
 	selSetStyle                                                                             = objc.RegisterName("setStyle:")
+	selSetStyleMask                                                                         = objc.RegisterName("setStyleMask:")
 	selSetSubmenu                                                                           = objc.RegisterName("setSubmenu:")
 	selSetTag                                                                               = objc.RegisterName("setTag:")
 	selSetTarget                                                                            = objc.RegisterName("setTarget:")
 	selSetTemplate                                                                          = objc.RegisterName("setTemplate:")
 	selSetTitle                                                                             = objc.RegisterName("setTitle:")
+	selSetTitleVisibility                                                                   = objc.RegisterName("setTitleVisibility:")
+	selSetTitlebarAppearsTransparent                                                        = objc.RegisterName("setTitlebarAppearsTransparent:")
+	selSetTitlebarSeparatorStyle                                                            = objc.RegisterName("setTitlebarSeparatorStyle:")
 	selSetToolTip                                                                           = objc.RegisterName("setToolTip:")
+	selSetToolbar                                                                           = objc.RegisterName("setToolbar:")
+	selSetToolbarStyle                                                                      = objc.RegisterName("setToolbarStyle:")
+	selSetVisible                                                                           = objc.RegisterName("setVisible:")
 	selSetWantsLayer                                                                        = objc.RegisterName("setWantsLayer:")
 	selSetWindowsMenu                                                                       = objc.RegisterName("setWindowsMenu:")
 	selSharedApplication                                                                    = objc.RegisterName("sharedApplication")
 	selSharedWorkspace                                                                      = objc.RegisterName("sharedWorkspace")
 	selSize                                                                                 = objc.RegisterName("size")
+	selStandardWindowButton                                                                 = objc.RegisterName("standardWindowButton:")
 	selState                                                                                = objc.RegisterName("state")
 	selStatusItemClicked                                                                    = objc.RegisterName("statusItemClicked:")
 	selStatusItemWithLength                                                                 = objc.RegisterName("statusItemWithLength:")
 	selString                                                                               = objc.RegisterName("string")
 	selStringForType                                                                        = objc.RegisterName("stringForType:")
 	selStyle                                                                                = objc.RegisterName("style")
+	selStyleMask                                                                            = objc.RegisterName("styleMask")
 	selSubmenu                                                                              = objc.RegisterName("submenu")
 	selSystemStatusBar                                                                      = objc.RegisterName("systemStatusBar")
 	selTag                                                                                  = objc.RegisterName("tag")
@@ -247,34 +269,39 @@ var (
 	selUpdateWindows                                                                        = objc.RegisterName("updateWindows")
 	selVisibleFrame                                                                         = objc.RegisterName("visibleFrame")
 	selWindow                                                                               = objc.RegisterName("window")
+	selWindowBackgroundColor                                                                = objc.RegisterName("windowBackgroundColor")
+	selZoom                                                                                 = objc.RegisterName("zoom:")
 )
 
 var (
-	msgConvertPoint                   func(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
-	msgConvertRect                    func(objc.ID, objc.SEL, foundation.Rect, objc.ID) foundation.Rect
-	msgConvertRectToScreen            func(objc.ID, objc.SEL, foundation.Rect) foundation.Rect
-	msgCreateEvent                    func(objc.ID, objc.SEL, EventType, foundation.Point, ModifierFlags, float64, int, objc.ID, int16, int, int) objc.ID
-	msgInitBitmap                     func(objc.ID, objc.SEL, uintptr, int, int, int, int, bool, bool, objc.ID, int, int) objc.ID
-	msgInitTrackingArea               func(objc.ID, objc.SEL, foundation.Rect, TrackingOptions, objc.ID, objc.ID) objc.ID
-	msgInitView                       func(objc.ID, objc.SEL, foundation.Rect) objc.ID
-	msgInitWindow                     func(objc.ID, objc.SEL, foundation.Rect, WindowStyleMask, BackingStoreType, bool) objc.ID
-	msgInitWithSize                   func(objc.ID, objc.SEL, foundation.Size) objc.ID
-	msgPopUpMenu                      func(objc.ID, objc.SEL, objc.ID, foundation.Point, objc.ID) bool
-	msgSetCapInsets                   func(objc.ID, objc.SEL, EdgeInsets)
-	msgWindowSetContentMinSize        func(objc.ID, objc.SEL, foundation.Size)
-	msgWindowBackingScaleFactor       func(objc.ID, objc.SEL) float64
-	msgWindowSetFrame                 func(objc.ID, objc.SEL, foundation.Rect, bool)
-	msgWindowSetFrameTopLeftPoint     func(objc.ID, objc.SEL, foundation.Point)
-	msgWindowFrame                    func(objc.ID, objc.SEL) foundation.Rect
-	msgViewSetFrame                   func(objc.ID, objc.SEL, foundation.Rect)
-	msgViewAddCursorRect              func(objc.ID, objc.SEL, foundation.Rect, objc.ID)
-	msgEventLocationInWindow          func(objc.ID, objc.SEL) foundation.Point
-	msgImageSize                      func(objc.ID, objc.SEL) foundation.Size
-	msgStatusBarStatusItemWithLength  func(objc.ID, objc.SEL, float64) objc.ID
-	msgGlassEffectViewSetCornerRadius func(objc.ID, objc.SEL, float64)
+	msgColorWithWhiteAlpha           func(objc.ID, objc.SEL, float64, float64) objc.ID
+	msgConvertPoint                  func(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
+	msgConvertRect                   func(objc.ID, objc.SEL, foundation.Rect, objc.ID) foundation.Rect
+	msgConvertRectToScreen           func(objc.ID, objc.SEL, foundation.Rect) foundation.Rect
+	msgCreateEvent                   func(objc.ID, objc.SEL, EventType, foundation.Point, ModifierFlags, float64, int, objc.ID, int16, int, int) objc.ID
+	msgInitBitmap                    func(objc.ID, objc.SEL, uintptr, int, int, int, int, bool, bool, objc.ID, int, int) objc.ID
+	msgInitTrackingArea              func(objc.ID, objc.SEL, foundation.Rect, TrackingOptions, objc.ID, objc.ID) objc.ID
+	msgInitView                      func(objc.ID, objc.SEL, foundation.Rect) objc.ID
+	msgInitWindow                    func(objc.ID, objc.SEL, foundation.Rect, WindowStyleMask, BackingStoreType, bool) objc.ID
+	msgInitWithSize                  func(objc.ID, objc.SEL, foundation.Size) objc.ID
+	msgPopUpMenu                     func(objc.ID, objc.SEL, objc.ID, foundation.Point, objc.ID) bool
+	msgSetCapInsets                  func(objc.ID, objc.SEL, EdgeInsets)
+	msgWindowSetContentMinSize       func(objc.ID, objc.SEL, foundation.Size)
+	msgWindowBackingScaleFactor      func(objc.ID, objc.SEL) float64
+	msgWindowSetFrame                func(objc.ID, objc.SEL, foundation.Rect, bool)
+	msgWindowSetFrameTopLeftPoint    func(objc.ID, objc.SEL, foundation.Point)
+	msgWindowFrame                   func(objc.ID, objc.SEL) foundation.Rect
+	msgWindowStandardWindowButton    func(objc.ID, objc.SEL, int) objc.ID
+	msgWindowSetAlphaValue           func(objc.ID, objc.SEL, float64)
+	msgViewSetFrame                  func(objc.ID, objc.SEL, foundation.Rect)
+	msgViewAddCursorRect             func(objc.ID, objc.SEL, foundation.Rect, objc.ID)
+	msgEventLocationInWindow         func(objc.ID, objc.SEL) foundation.Point
+	msgImageSize                     func(objc.ID, objc.SEL) foundation.Size
+	msgStatusBarStatusItemWithLength func(objc.ID, objc.SEL, float64) objc.ID
 )
 
 func init() {
+	foundation.RegisterMsgSend(&msgColorWithWhiteAlpha)
 	foundation.RegisterMsgSend(&msgConvertPoint)
 	foundation.RegisterMsgSendStret(&msgConvertRect)
 	foundation.RegisterMsgSendStret(&msgConvertRectToScreen)
@@ -291,12 +318,13 @@ func init() {
 	foundation.RegisterMsgSend(&msgWindowSetFrame)
 	foundation.RegisterMsgSend(&msgWindowSetFrameTopLeftPoint)
 	foundation.RegisterMsgSendStret(&msgWindowFrame)
+	foundation.RegisterMsgSend(&msgWindowStandardWindowButton)
+	foundation.RegisterMsgSend(&msgWindowSetAlphaValue)
 	foundation.RegisterMsgSend(&msgViewSetFrame)
 	foundation.RegisterMsgSend(&msgViewAddCursorRect)
 	foundation.RegisterMsgSend(&msgEventLocationInWindow)
 	foundation.RegisterMsgSend(&msgImageSize)
 	foundation.RegisterMsgSend(&msgStatusBarStatusItemWithLength)
-	foundation.RegisterMsgSend(&msgGlassEffectViewSetCornerRadius)
 }
 
 type Application struct {
@@ -357,6 +385,18 @@ func (w Window) Release() {
 
 func (w Window) SetTitle(title string) {
 	foundation.Send1(w.id, selSetTitle, uintptr(foundation.NewString(title).ID()))
+}
+
+func (w Window) StyleMask() WindowStyleMask {
+	return WindowStyleMask(foundation.Send0(w.id, selStyleMask))
+}
+
+func (w Window) SetStyleMask(mask WindowStyleMask) {
+	foundation.Send1(w.id, selSetStyleMask, uintptr(mask))
+}
+
+func (w Window) IsOpaque() bool {
+	return foundation.SendBool(w.id, selIsOpaque)
 }
 
 func (w Window) SetReleasedWhenClosed(enabled bool) {
@@ -447,6 +487,50 @@ func (w Window) SetHasShadow(hasShadow bool) {
 	foundation.Send1(w.id, selSetHasShadow, foundation.BoolArg(hasShadow))
 }
 
+func (w Window) SetTitlebarAppearsTransparent(transparent bool) {
+	foundation.Send1(w.id, selSetTitlebarAppearsTransparent, foundation.BoolArg(transparent))
+}
+
+func (w Window) SetTitleVisibility(visibility int) {
+	foundation.Send1(w.id, selSetTitleVisibility, uintptr(visibility))
+}
+
+func (w Window) SetTitlebarSeparatorStyle(style int) {
+	foundation.Send1(w.id, selSetTitlebarSeparatorStyle, uintptr(style))
+}
+
+func (w Window) IsZoomed() bool {
+	return foundation.SendBool(w.id, selIsZoomed)
+}
+
+func (w Window) PerformWindowDrag(event Event) {
+	foundation.Send1(w.id, selPerformWindowDragWithEvent, uintptr(event.id))
+}
+
+func (w Window) StandardWindowButton(button int) View {
+	return View{msgWindowStandardWindowButton(w.id, selStandardWindowButton, button)}
+}
+
+func (w Window) ContentLayoutRect() foundation.Rect {
+	return msgWindowFrame(w.id, selContentLayoutRect)
+}
+
+func (w Window) SetAlphaValue(alpha float64) {
+	msgWindowSetAlphaValue(w.id, selSetAlphaValue, alpha)
+}
+
+func (w Window) AlphaValue() float64 {
+	return msgWindowBackingScaleFactor(w.id, selAlphaValue)
+}
+
+func (w Window) SetToolbar(toolbar Toolbar) {
+	foundation.Send1(w.id, selSetToolbar, uintptr(toolbar.ID()))
+}
+
+func (w Window) SetToolbarStyle(style int) {
+	foundation.Send1(w.id, selSetToolbarStyle, uintptr(style))
+}
+
 type View struct {
 	id objc.ID
 }
@@ -473,6 +557,10 @@ func (v View) SetLayer(layer mtl.Layer) {
 
 func (v View) Bounds() foundation.Rect {
 	return msgWindowFrame(v.id, selBounds)
+}
+
+func (v View) Frame() foundation.Rect {
+	return msgWindowFrame(v.id, selFrame)
 }
 
 func (v View) SetFrame(frame foundation.Rect) {
@@ -912,6 +1000,10 @@ func (w Workspace) AccessibilityDisplayShouldIncreaseContrast() bool {
 	return foundation.SendBool(w.id, selAccessibilityDisplayShouldIncreaseContrast)
 }
 
+func (w Workspace) AccessibilityDisplayShouldReduceTransparency() bool {
+	return foundation.SendBool(w.id, selAccessibilityDisplayShouldReduceTransparency)
+}
+
 type Appearance struct {
 	id objc.ID
 }
@@ -1001,7 +1093,7 @@ func (g GlassEffectView) SetContentView(view View) {
 }
 
 func (g GlassEffectView) SetCornerRadius(radius float64) {
-	msgGlassEffectViewSetCornerRadius(g.id, selSetCornerRadius, radius)
+	msgWindowSetAlphaValue(g.id, selSetCornerRadius, radius)
 }
 
 func (g GlassEffectView) CornerRadius() float64 {
@@ -1034,6 +1126,30 @@ type ColorSpace struct {
 
 func (c ColorSpace) IsNil() bool {
 	return c.id == 0
+}
+
+type Toolbar struct {
+	id objc.ID
+}
+
+func (t Toolbar) IsNil() bool {
+	return t.id == 0
+}
+
+func (t Toolbar) ID() objc.ID {
+	return t.id
+}
+
+func (t Toolbar) Release() {
+	foundation.Release(t.id)
+}
+
+func (t Toolbar) SetShowsBaselineSeparator(shows bool) {
+	foundation.Send1(t.id, selSetShowsBaselineSeparator, foundation.BoolArg(shows))
+}
+
+func (t Toolbar) SetVisible(visible bool) {
+	foundation.Send1(t.id, selSetVisible, foundation.BoolArg(visible))
 }
 
 type Color struct {

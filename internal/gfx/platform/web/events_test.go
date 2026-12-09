@@ -62,3 +62,22 @@ func TestMouseButtons(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatWebOpacity(t *testing.T) {
+	for _, tc := range []struct {
+		opacity float32
+		want    string
+	}{
+		{0, "0"},
+		{0.25, "0.25"},
+		{0.5, "0.5"},
+		{0.75, "0.75"},
+		{1, ""},
+		{1.5, ""},
+		{-1, "0"},
+	} {
+		if got := formatWebOpacity(tc.opacity); got != tc.want {
+			t.Errorf("formatWebOpacity(%v) = %q, want %q", tc.opacity, got, tc.want)
+		}
+	}
+}

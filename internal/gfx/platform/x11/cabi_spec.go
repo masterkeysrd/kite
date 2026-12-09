@@ -80,6 +80,20 @@ type x11ABI interface {
 	freeCursor(dpy, cursor uintptr) int32
 	//gencabi:sym XLookupKeysym
 	lookupKeysym(ev *xKeyEvent, index int32) uint64
+	//gencabi:sym XIconifyWindow
+	iconifyWindow(dpy, w uintptr, screen int32) int32
+	//gencabi:sym XUngrabPointer
+	ungrabPointer(dpy uintptr, time uint64) int32
+	//gencabi:sym XSendEvent
+	sendEvent(dpy, w uintptr, propagate int32, mask int64, ev *xEvent) int32
+	//gencabi:sym XMatchVisualInfo
+	matchVisualInfo(dpy uintptr, screen, depth, class int32, vinfo *xVisualInfo) int32
+	//gencabi:sym XCreateColormap
+	createColormap(dpy, w, visual uintptr, alloc int32) uintptr
+	//gencabi:sym XFreeColormap
+	freeColormap(dpy, cmap uintptr) int32
+	//gencabi:sym XCreateWindow
+	createWindow(dpy, parent uintptr, x, y int32, w, h, borderWidth uint32, depth int32, class uint32, visual uintptr, valuemask uint64, attrs *xSetWindowAttributes) uintptr
 }
 
 //gencabi:lib libXcursor.so.1 libXcursor.so

@@ -60,6 +60,10 @@ const (
 	WindowStyleClosable       WindowStyleMask = 2
 	WindowStyleMiniaturizable WindowStyleMask = 4
 	WindowStyleResizable      WindowStyleMask = 8
+
+	// WindowStyleFullSizeContentView lets the content view extend underneath
+	// the titlebar so custom headerbars can render through it.
+	WindowStyleFullSizeContentView WindowStyleMask = 1 << 15
 )
 
 type BackingStoreType uintptr
@@ -84,6 +88,7 @@ const (
 	EventTypeLeftMouseUp        EventType = 2
 	EventTypeRightMouseDown     EventType = 3
 	EventTypeRightMouseUp       EventType = 4
+	EventTypeLeftMouseDragged   EventType = 6
 	EventTypeApplicationDefined EventType = 15
 	EventTypeOtherMouseDown     EventType = 25
 	EventTypeOtherMouseUp       EventType = 26

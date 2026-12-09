@@ -31,6 +31,7 @@ const (
 	clsNSAppearance       = "NSAppearance"
 	clsNSVisualEffectView = "NSVisualEffectView"
 	clsNSGlassEffectView  = "NSGlassEffectView"
+	clsNSToolbar          = "NSToolbar"
 )
 
 //genobjc:selectors
@@ -45,6 +46,8 @@ const (
 	selCanBecomeMainWindow                                                                  = "canBecomeMainWindow"
 	selClearColor                                                                           = "clearColor"
 	selClearContents                                                                        = "clearContents"
+	selColorWithWhiteAlpha                                                                  = "colorWithWhite:alpha:"
+	selWindowBackgroundColor                                                                = "windowBackgroundColor"
 	selControlAccentColor                                                                   = "controlAccentColor"
 	selConvertPointFromView                                                                 = "convertPoint:fromView:"
 	selConvertRectToScreen                                                                  = "convertRectToScreen:"
@@ -62,12 +65,14 @@ const (
 	selInitWithRectOptionsOwnerUserInfo                                                     = "initWithRect:options:owner:userInfo:"
 	selInitWithSize                                                                         = "initWithSize:"
 	selInitWithTitle                                                                        = "initWithTitle:"
+	selInitWithIdentifier                                                                   = "initWithIdentifier:"
 	selInterpretKeyEvents                                                                   = "interpretKeyEvents:"
 	selLayer                                                                                = "layer"
 	selLength                                                                               = "length"
 	selMainScreen                                                                           = "mainScreen"
 	selMakeKeyAndOrderFront                                                                 = "makeKeyAndOrderFront:"
 	selMenuItemClicked                                                                      = "menuItemClicked:"
+	selMiniaturize                                                                          = "miniaturize:"
 	selName                                                                                 = "name"
 	selNew                                                                                  = "new"
 	selNextEventMatchingMaskUntilDateInModeDequeue                                          = "nextEventMatchingMask:untilDate:inMode:dequeue:"
@@ -100,6 +105,10 @@ const (
 	selSetCapInsets                                                                         = "setCapInsets:"
 	selSetDataForType                                                                       = "setData:forType:"
 	selSetStringForType                                                                     = "setString:forType:"
+	selSetToolbar                                                                           = "setToolbar:"
+	selSetToolbarStyle                                                                       = "setToolbarStyle:"
+	selSetShowsBaselineSeparator                                                             = "setShowsBaselineSeparator:"
+	selSetVisible                                                                           = "setVisible:"
 	selSharedApplication                                                                    = "sharedApplication"
 	selSharedWorkspace                                                                      = "sharedWorkspace"
 	selSRGBColorSpace                                                                       = "sRGBColorSpace"
@@ -111,10 +120,12 @@ const (
 	selTypes                                                                                = "types"
 	selUndo                                                                                 = "undo:"
 	selUniquePasteboard                                                                     = "pasteboardWithUniqueName"
+	selZoom                                                                                 = "zoom:"
 )
 
 //genobjc:trampolines
 type appkitTrampolines interface {
+	msgColorWithWhiteAlpha(objc.ID, objc.SEL, float64, float64) objc.ID
 	msgConvertPoint(objc.ID, objc.SEL, foundation.Point, objc.ID) foundation.Point
 	//genobjc:stret
 	msgConvertRect(objc.ID, objc.SEL, foundation.Rect, objc.ID) foundation.Rect
@@ -155,6 +166,12 @@ type Application interface {
 type Window interface {
 	//genobjc:sel setTitle:
 	SetTitle(title string)
+	//genobjc:sel styleMask
+	StyleMask() WindowStyleMask
+	//genobjc:sel setStyleMask:
+	SetStyleMask(mask WindowStyleMask)
+	//genobjc:sel isOpaque
+	IsOpaque() bool
 	//genobjc:sel setReleasedWhenClosed:
 	SetReleasedWhenClosed(enabled bool)
 	//genobjc:sel setContentView:
@@ -200,6 +217,31 @@ type Window interface {
 	SetOpaque(opaque bool)
 	//genobjc:sel setHasShadow:
 	SetHasShadow(hasShadow bool)
+	//genobjc:sel setTitlebarAppearsTransparent:
+	SetTitlebarAppearsTransparent(transparent bool)
+	//genobjc:sel setTitleVisibility:
+	SetTitleVisibility(visibility int)
+	//genobjc:sel setTitlebarSeparatorStyle:
+	SetTitlebarSeparatorStyle(style int)
+	//genobjc:sel isZoomed
+	IsZoomed() bool
+	//genobjc:sel performWindowDragWithEvent:
+	PerformWindowDrag(event Event)
+	//genobjc:sel standardWindowButton:
+	//genobjc:trampoline
+	StandardWindowButton(button int) View
+	//genobjc:sel contentLayoutRect
+	//genobjc:stret
+	ContentLayoutRect() foundation.Rect
+	//genobjc:sel setAlphaValue:
+	SetAlphaValue(alpha float64)
+	//genobjc:sel alphaValue
+	AlphaValue() float64
+	//genobjc:sel setToolbar:
+	//genobjc:id-arg toolbar
+	SetToolbar(toolbar Toolbar)
+	//genobjc:sel setToolbarStyle:
+	SetToolbarStyle(style int)
 }
 
 //genobjc:id
@@ -213,6 +255,9 @@ type View interface {
 	//genobjc:sel bounds
 	//genobjc:stret
 	Bounds() foundation.Rect
+	//genobjc:sel frame
+	//genobjc:stret
+	Frame() foundation.Rect
 	//genobjc:sel setFrame:
 	SetFrame(frame foundation.Rect)
 	//genobjc:sel setAutoresizingMask:
@@ -410,6 +455,8 @@ type Workspace interface {
 	AccessibilityDisplayShouldReduceMotion() bool
 	//genobjc:sel accessibilityDisplayShouldIncreaseContrast
 	AccessibilityDisplayShouldIncreaseContrast() bool
+	//genobjc:sel accessibilityDisplayShouldReduceTransparency
+	AccessibilityDisplayShouldReduceTransparency() bool
 }
 
 //genobjc:id
@@ -463,6 +510,15 @@ type GlassEffectView interface {
 }
 
 type ColorSpace interface{}
+
+//genobjc:id
+//genobjc:release
+type Toolbar interface {
+	//genobjc:sel setShowsBaselineSeparator:
+	SetShowsBaselineSeparator(shows bool)
+	//genobjc:sel setVisible:
+	SetVisible(visible bool)
+}
 
 type Color interface {
 	//genobjc:sel colorUsingColorSpace:

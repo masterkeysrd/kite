@@ -98,12 +98,45 @@ func (w Window) OrderOut() {
 	foundation.Send1(w.id, selOrderOut, 0)
 }
 
+func (w Window) Miniaturize() {
+	foundation.Send1(w.id, selMiniaturize, 0)
+}
+
+func (w Window) Zoom() {
+	foundation.Send1(w.id, selZoom, 0)
+}
+
 func (w Window) SetClearBackground() {
 	if w.id == 0 || clsNSColor == 0 {
 		return
 	}
 	clear := foundation.Send0(clsNSColor, selClearColor)
 	foundation.Send1(w.id, selSetBackgroundColor, uintptr(clear))
+}
+
+// SetNearlyClearBackground sets the window background to
+// [NSColor colorWithWhite:0 alpha:0.001]. macOS special-cases exact clearColor
+// (alpha == 0) by skipping the system titlebar background; a 0.001 alpha keeps
+// the native titlebar chrome intact while letting per-pixel transparent
+// CAMetalLayer content show the desktop behind it.
+func (w Window) SetNearlyClearBackground() {
+	if w.id == 0 || clsNSColor == 0 {
+		return
+	}
+	c := msgColorWithWhiteAlpha(clsNSColor, selColorWithWhiteAlpha, 0, 0.001)
+	if c != 0 {
+		foundation.Send1(w.id, selSetBackgroundColor, uintptr(c))
+	}
+}
+
+// SetDefaultBackground restores the standard opaque NSWindow background color
+// (windowBackgroundColor), undoing a previous SetClearBackground.
+func (w Window) SetDefaultBackground() {
+	if w.id == 0 || clsNSColor == 0 {
+		return
+	}
+	bg := foundation.Send0(clsNSColor, selWindowBackgroundColor)
+	foundation.Send1(w.id, selSetBackgroundColor, uintptr(bg))
 }
 
 func MainScreen() Screen {
@@ -139,6 +172,17 @@ func (w Window) ConvertRectToScreen(rect foundation.Rect) foundation.Rect {
 func NewView(viewClass objc.Class, frame foundation.Rect) View {
 	allocated := foundation.Send0(objc.ID(viewClass), selAlloc)
 	return View{msgInitView(allocated, selInitWithFrame, frame)}
+}
+
+// NewToolbar allocates an NSToolbar with the given identifier. Callers must
+// Release() the toolbar when it is removed from a window or on teardown.
+func NewToolbar(identifier string) Toolbar {
+	if EnsureInitialized() != nil || clsNSToolbar == 0 {
+		return Toolbar{}
+	}
+	allocated := foundation.Send0(clsNSToolbar, selAlloc)
+	nsStr := foundation.NewString(identifier)
+	return Toolbar{foundation.Send1(allocated, selInitWithIdentifier, uintptr(nsStr.ID()))}
 }
 
 func (v View) AppearanceName() string {

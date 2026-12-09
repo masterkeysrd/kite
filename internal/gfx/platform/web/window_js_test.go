@@ -242,6 +242,53 @@ func TestBrowserAppLifecycle(t *testing.T) {
 	}
 }
 
+func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
+	installBrowser(t)
+	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app", Transparent: true, Opacity: 0.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer window.Close()
+
+	if !window.TransparentSurface() {
+		t.Fatal("expected TransparentSurface() true when Transparent option is set")
+	}
+	if got := window.Opacity(); got != 0.5 {
+		t.Fatalf("Opacity() = %v, want 0.5", got)
+	}
+	if got := window.canvas.Get("style").Get("opacity").String(); got != "0.5" {
+		t.Fatalf("initial canvas opacity style = %q, want 0.5", got)
+	}
+
+	if !window.SetOpacity(0.25) {
+		t.Fatal("SetOpacity must return true on the browser platform")
+	}
+	if got := window.Opacity(); got != 0.25 {
+		t.Fatalf("Opacity() = %v, want 0.25", got)
+	}
+	if got := window.canvas.Get("style").Get("opacity").String(); got != "0.25" {
+		t.Fatalf("canvas opacity style = %q, want 0.25", got)
+	}
+
+	if !window.SetOpacity(2) {
+		t.Fatal("SetOpacity must return true on the browser platform")
+	}
+	if got := window.Opacity(); got != 1 {
+		t.Fatalf("Opacity() = %v, want 1 after clamping high", got)
+	}
+	if got := window.canvas.Get("style").Get("opacity").String(); got != "" {
+		t.Fatalf("canvas opacity style = %q, want cleared for full opacity", got)
+	}
+
+	window.SetOpacity(-1)
+	if got := window.Opacity(); got != 0 {
+		t.Fatalf("Opacity() = %v, want 0 after clamping low", got)
+	}
+	if got := window.canvas.Get("style").Get("opacity").String(); got != "0" {
+		t.Fatalf("canvas opacity style = %q, want 0", got)
+	}
+}
+
 func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	browser := installBrowser(t)
 
@@ -287,11 +334,14 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	}
 
 	got := win.Theme()
-	if got.SystemScheme != theme.SchemeDark || got.Scheme != theme.SchemeDark || got.ReducedMotion || got.HighContrast {
+	if got.SystemScheme != theme.SchemeDark || got.Scheme != theme.SchemeDark || got.ReducedMotion || got.HighContrast || got.ReducedTransparency {
 		t.Fatalf("initial Theme() = %+v", got)
 	}
-	if win.BackdropActive() || win.SetBackdrop(theme.BackdropWindow) || win.TransparentSurface() {
-		t.Fatal("expected web backdrop and transparent surface to report false")
+	if win.BackdropActive() || win.SetBackdrop(theme.BackdropWindow) {
+		t.Fatal("expected web backdrop to report false")
+	}
+	if win.TransparentSurface() {
+		t.Fatal("expected web transparent surface to report false without Transparent option")
 	}
 
 	var events []theme.Theme
@@ -303,10 +353,12 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 
 	mediaHarness.Call("setMatches", "(prefers-reduced-motion: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-contrast: more)", true)
+	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", true)
 	mediaHarness.Call("setMatches", "(prefers-color-scheme: dark)", false)
+	mediaHarness.Call("setMatches", "(prefers-reduced-transparency: reduce)", false)
 
-	if len(events) != 3 {
-		t.Fatalf("got %d RawTheme events, want 3", len(events))
+	if len(events) != 5 {
+		t.Fatalf("got %d RawTheme events, want 5", len(events))
 	}
 	if !events[0].ReducedMotion || events[0].HighContrast {
 		t.Fatalf("event[0] = %+v, want ReducedMotion=true", events[0])
@@ -314,8 +366,17 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 	if !events[1].ReducedMotion || !events[1].HighContrast {
 		t.Fatalf("event[1] = %+v, want HighContrast=true", events[1])
 	}
-	if events[2].SystemScheme != theme.SchemeLight || events[2].Scheme != theme.SchemeLight {
-		t.Fatalf("event[2] = %+v, want SchemeLight", events[2])
+	if !events[2].ReducedTransparency {
+		t.Fatalf("event[2] = %+v, want ReducedTransparency=true", events[2])
+	}
+	if events[3].SystemScheme != theme.SchemeLight || events[3].Scheme != theme.SchemeLight {
+		t.Fatalf("event[3] = %+v, want SchemeLight", events[3])
+	}
+	if !events[3].ReducedTransparency {
+		t.Fatalf("event[3] = %+v, must preserve ReducedTransparency", events[3])
+	}
+	if events[4].ReducedTransparency {
+		t.Fatalf("event[4] = %+v, want ReducedTransparency=false after toggle", events[4])
 	}
 
 	win.SetColorSchemePreference(theme.PreferenceDark)

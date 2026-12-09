@@ -47,6 +47,13 @@ type x11Lib struct {
 	undefineCursor        func(dpy uintptr, w uintptr) int32
 	freeCursor            func(dpy uintptr, cursor uintptr) int32
 	lookupKeysym          func(ev *xKeyEvent, index int32) uint64
+	iconifyWindow         func(dpy uintptr, w uintptr, screen int32) int32
+	ungrabPointer         func(dpy uintptr, time uint64) int32
+	sendEvent             func(dpy uintptr, w uintptr, propagate int32, mask int64, ev *xEvent) int32
+	matchVisualInfo       func(dpy uintptr, screen int32, depth int32, class int32, vinfo *xVisualInfo) int32
+	createColormap        func(dpy uintptr, w uintptr, visual uintptr, alloc int32) uintptr
+	freeColormap          func(dpy uintptr, cmap uintptr) int32
+	createWindow          func(dpy uintptr, parent uintptr, x int32, y int32, w uint32, h uint32, borderWidth uint32, depth int32, class uint32, visual uintptr, valuemask uint64, attrs *xSetWindowAttributes) uintptr
 }
 
 func (l *x11Lib) load() error {
@@ -295,6 +302,55 @@ func (l *x11Lib) load() error {
 			return fmt.Errorf("x11: symbol XLookupKeysym unavailable: %w", err)
 		}
 		purego.RegisterFunc(&l.lookupKeysym, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XIconifyWindow")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XIconifyWindow unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.iconifyWindow, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XUngrabPointer")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XUngrabPointer unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.ungrabPointer, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XSendEvent")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XSendEvent unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.sendEvent, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XMatchVisualInfo")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XMatchVisualInfo unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.matchVisualInfo, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XCreateColormap")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XCreateColormap unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.createColormap, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XFreeColormap")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XFreeColormap unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.freeColormap, addr)
+	}
+	{
+		addr, err := purego.Dlsym(handle, "XCreateWindow")
+		if err != nil || addr == 0 {
+			return fmt.Errorf("x11: symbol XCreateWindow unavailable: %w", err)
+		}
+		purego.RegisterFunc(&l.createWindow, addr)
 	}
 	return nil
 }

@@ -22,6 +22,16 @@ func TestBackdropMaterialConstantsMatchAppKit(t *testing.T) {
 	if nsVisualEffectMaterialUnderWindowBackground != appkit.VisualEffectMaterialUnderWindowBackground {
 		t.Fatalf("underWindowBackground = %d, want %d", nsVisualEffectMaterialUnderWindowBackground, appkit.VisualEffectMaterialUnderWindowBackground)
 	}
+	// NSVisualEffectMaterialHUDWindow = 13 per <AppKit/NSVisualEffectView.h>.
+	if nsVisualEffectMaterialHUDWindow != 13 {
+		t.Fatalf("hudWindow = %d, want 13", nsVisualEffectMaterialHUDWindow)
+	}
+	if nsGlassEffectStyleRegular != appkit.GlassEffectStyleRegular {
+		t.Fatalf("glass regular = %d, want %d", nsGlassEffectStyleRegular, appkit.GlassEffectStyleRegular)
+	}
+	if nsGlassEffectStyleClear != appkit.GlassEffectStyleClear {
+		t.Fatalf("glass clear = %d, want %d", nsGlassEffectStyleClear, appkit.GlassEffectStyleClear)
+	}
 }
 
 func TestWindowThemeBackdropAndTransparency(t *testing.T) {

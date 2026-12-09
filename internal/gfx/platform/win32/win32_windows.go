@@ -31,6 +31,7 @@ var (
 	shcore   = windows.NewLazySystemDLL("shcore.dll")
 	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
 	imm32    = windows.NewLazySystemDLL("imm32.dll")
+	uxtheme  = windows.NewLazySystemDLL("uxtheme.dll")
 
 	procRegisterClassExW              = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW               = user32.NewProc("CreateWindowExW")
@@ -73,6 +74,9 @@ var (
 	procIsWindowVisible               = user32.NewProc("IsWindowVisible")
 	procGetWindowRect                 = user32.NewProc("GetWindowRect")
 	procCalculatePopupWindowPosition  = user32.NewProc("CalculatePopupWindowPosition")
+	procGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
+	procSetLayeredWindowAttributes    = user32.NewProc("SetLayeredWindowAttributes")
 
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 
@@ -83,11 +87,40 @@ var (
 	procDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
 	procDwmFlush              = dwmapi.NewProc("DwmFlush")
 
+	procDwmExtendFrameIntoClientArea = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
+	procIsZoomed                     = user32.NewProc("IsZoomed")
+	procSendMessageW                 = user32.NewProc("SendMessageW")
+	procGetSystemMetrics             = user32.NewProc("GetSystemMetrics")
+
 	procImmGetContext           = imm32.NewProc("ImmGetContext")
 	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
 	procImmReleaseContext       = imm32.NewProc("ImmReleaseContext")
 	procImmSetCompositionWindow = imm32.NewProc("ImmSetCompositionWindow")
 	procImmSetCandidateWindow   = imm32.NewProc("ImmSetCandidateWindow")
+
+	procSetWindowThemeAttribute = uxtheme.NewProc("SetWindowThemeAttribute")
+)
+
+// wtaOptions mirrors the Win32 WTA_OPTIONS struct passed to
+// SetWindowThemeAttribute (two DWORDs: dwFlags and dwMask).
+type wtaOptions struct {
+	dwFlags uint32
+	dwMask  uint32
+}
+
+const (
+	wtaNonClient       = 1
+	wtncaNoDrawCaption = 0x00000001
+	wtncaNoDrawIcon    = 0x00000002
+	wtncaNoSysMenu     = 0x00000004
+	wtncaNoMirrorHelp  = 0x00000008
+	wmNCPaint          = 0x0085
+	wmNCActivate       = 0x0086
+)
+
+const (
+	_ = uint(8 - unsafe.Sizeof(wtaOptions{}))
+	_ = uint(unsafe.Sizeof(wtaOptions{}) - 8)
 )
 
 const (
@@ -101,6 +134,8 @@ const (
 	swShow           = 5
 	swShowNoActivate = 4
 	swRestore        = 9
+	swMinimize       = 6
+	swMaximize       = 3
 
 	swpNoSize       = 0x0001
 	swpNoMove       = 0x0002
@@ -125,9 +160,10 @@ const (
 	tpmTopAlign  = 0x0000
 	tpmWorkArea  = 0x10000
 
-	htClient = 1
-	tmeLeave = 0x00000002
-	pmRemove = 0x0001
+	htNowhere = 0
+	htSysMenu = 0xF000
+	tmeLeave  = 0x00000002
+	pmRemove  = 0x0001
 
 	sizeMinimized = 1
 
@@ -141,6 +177,15 @@ const (
 	dwmwaWindowCornerPreference         = 33
 
 	dwmwcpRound = 2
+
+	// gwlExStyle selects the extended window style slot for
+	// Get/SetWindowLongPtrW (GWL_EXSTYLE == -20).
+	gwlExStyle = ^uintptr(19)
+	// lwaAlpha selects alpha-blend mode for SetLayeredWindowAttributes.
+	lwaAlpha uint32 = 0x0002
+	// wmPowerBroadcast arrives when the system power status changes
+	// (ENERGYSAVER_ACTIVE / ENERGYSAVER_INACTIVE via lParam).
+	wmPowerBroadcast uint32 = 0x0218
 
 	dpiAwarenessContextPerMonitorAwareV2 = ^uintptr(3) // (DPI_AWARENESS_CONTEXT)-4
 	processPerMonitorDPIAware            = 2
@@ -161,6 +206,7 @@ const (
 	wmNCCreate                    = 0x0081
 	wmNCCalcSize                  = 0x0083
 	wmNCHitTest                   = 0x0084
+	wmNCLButtonDown               = 0x00A1
 	wmKeyDown                     = 0x0100
 	wmKeyUp                       = 0x0101
 	wmChar                        = 0x0102
@@ -288,6 +334,11 @@ type compositionForm struct {
 	rcArea       rect
 }
 
+// margin mirrors the Win32 MARGINS struct passed to DwmExtendFrameIntoClientArea.
+type margin struct {
+	left, right, top, bottom int32
+}
+
 type candidateForm struct {
 	dwIndex      uint32
 	dwStyle      uint32
@@ -313,6 +364,8 @@ const (
 	_ = uint(unsafe.Sizeof(compositionForm{}) - 28)
 	_ = uint(32 - unsafe.Sizeof(candidateForm{}))
 	_ = uint(unsafe.Sizeof(candidateForm{}) - 32)
+	_ = uint(16 - unsafe.Sizeof(margin{}))
+	_ = uint(unsafe.Sizeof(margin{}) - 16)
 
 	_ = uint((80*is64Bit + unsafe.Sizeof(wndClassExW{})*(1-is64Bit)) - unsafe.Sizeof(wndClassExW{}))
 	_ = uint(unsafe.Sizeof(wndClassExW{}) - (80*is64Bit + unsafe.Sizeof(wndClassExW{})*(1-is64Bit)))
@@ -360,6 +413,17 @@ type Window struct {
 	// premultiplied alpha so Kite draws WinUI 3 rounded corners and drop shadow
 	// without DWM's inactive flat-gray backdrop fallback.
 	transparentPopup bool
+	// transparent opts the window into a per-pixel transparent surface
+	// (WS_EX_NOREDIRECTIONBITMAP premultiplied-alpha swapchain).
+	transparent bool
+	// windowsCfg carries optional Windows-specific window overrides.
+	windowsCfg contract.WindowsWindowConfig
+	// opacity is the current whole-window opacity in [0, 1].
+	opacity float32
+	// customTitleBar extends content into the titlebar area: WM_NCCALCSIZE
+	// removes the top non-client caption while keeping resize borders, and
+	// WM_NCHITTEST maps borders/caption strip for drag and resize.
+	customTitleBar bool
 
 	sizeMu   sync.RWMutex
 	logicalW float32
@@ -390,6 +454,9 @@ type Window struct {
 	inSizeMove       bool
 	trackingMouse    bool
 	pressedButtons   uint8
+	activeButton     event.MouseButton
+	lastPointerX     float32
+	lastPointerY     float32
 	inIMEComposition bool
 	surrogate        surrogateState
 	imeRect          geom.Rect
@@ -409,6 +476,9 @@ var (
 	_ contract.ThemeTarget              = (*Window)(nil)
 	_ contract.BackdropTarget           = (*Window)(nil)
 	_ contract.TransparentSurfaceTarget = (*Window)(nil)
+	_ contract.OpacityTarget            = (*Window)(nil)
+	_ contract.WindowControlsTarget     = (*Window)(nil)
+	_ contract.TitleBarTarget           = (*Window)(nil)
 )
 
 func enableDPIAwareness() {
@@ -488,16 +558,21 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	}
 
 	winStyle, winExStyle := windowStylesForOptions(opts)
+	customTitleBar := wantsCustomTitleBar(opts)
 	w := &Window{
 		style:            winStyle,
 		exStyle:          winExStyle,
 		minWidth:         opts.MinWidth,
 		minHeight:        opts.MinHeight,
 		role:             opts.Role,
+		customTitleBar:   customTitleBar,
 		hidden:           opts.Hidden,
 		hideOnBlur:       opts.HideOnBlur,
 		nonActivating:    opts.NonActivating,
 		transparentPopup: opts.Role == contract.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
+		transparent:      opts.Transparent,
+		windowsCfg:       opts.Windows,
+		opacity:          1.0,
 		logicalW:         opts.Width,
 		logicalH:         opts.Height,
 		scale:            1.0,
@@ -584,13 +659,84 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		w.themeMu.Lock()
 		w.requestedBackdrop = opts.Backdrop
 		w.themeMu.Unlock()
-		w.backdropActive.Store(syswin32.ApplyWindowBackdrop(hwnd, opts.Backdrop))
+		w.backdropActive.Store(syswin32.ApplyWindowBackdropOverride(hwnd, opts.Backdrop, uint8(opts.Windows.BackdropMaterial)))
 	}
-	if !w.transparentPopup && (opts.Role == contract.WindowRolePanel || !opts.Frameless) {
-		applyRoundedCorners(hwnd)
+	if override, ok := resolveCornerPreference(opts.Windows.CornerPreference); ok && override != 0 {
+		// An explicit corner preference applies even to frameless windows;
+		// only the Auto default keeps the frameless guard.
+		if !w.transparentPopup || !opts.Frameless {
+			applyRoundedCornersForPreference(hwnd, opts.Windows.CornerPreference, opts.Role, opts.Frameless)
+		}
+	} else if !w.transparentPopup && (opts.Role == contract.WindowRolePanel || !opts.Frameless) {
+		applyRoundedCornersForPreference(hwnd, opts.Windows.CornerPreference, opts.Role, opts.Frameless)
+	}
+	if w.transparent && !w.backdropActive.Load() && !w.transparentPopup {
+		applyTransparentFrame(hwnd)
+	}
+	if customTitleBar {
+		// Keep WS_CAPTION + WS_THICKFRAME so Win11 rounded corners, DWM shadow,
+		// and Aero Snap keep working. Only apply the 1px top DWM shadow margin
+		// when a sheet-of-glass OS backdrop is not already active; the
+		// {-1,-1,-1,-1} transparent frame already provides full DWM shadow plus
+		// per-pixel alpha transparency.
+		if !w.backdropActive.Load() && !w.transparent {
+			applyCustomTitleBarFrame(hwnd)
+		}
+		applyCustomTitleBarThemeAttr(hwnd, true)
+		_, _, _ = procSetWindowPos.Call(
+			hwnd, 0, 0, 0, 0, 0,
+			swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged,
+		)
 	}
 
 	return w, nil
+}
+
+// applyTransparentFrame extends the DWM sheet-of-glass frame across the
+// entire client area so DirectComposition premultiplied-alpha pixels show
+// through on WS_CAPTION windows even when no DWM backdrop material is active.
+func applyTransparentFrame(hwnd uintptr) {
+	if procDwmExtendFrameIntoClientArea.Find() == nil {
+		m := margin{left: -1, right: -1, top: -1, bottom: -1}
+		_, _, _ = procDwmExtendFrameIntoClientArea.Call(
+			hwnd,
+			uintptr(unsafe.Pointer(&m)),
+		)
+	}
+}
+
+// applyCustomTitleBarThemeAttr suppresses (custom == true) or restores DWM's
+// native non-client caption painting — icon, system menu, and caption buttons —
+// so Windows 11 never draws Min/Max/Close buttons on top of Kite's custom
+// titlebar.
+func applyCustomTitleBarThemeAttr(hwnd uintptr, custom bool) {
+	if procSetWindowThemeAttribute.Find() != nil {
+		return
+	}
+	mask := uint32(wtncaNoDrawCaption | wtncaNoDrawIcon | wtncaNoSysMenu)
+	opts := wtaOptions{dwMask: mask}
+	if custom {
+		opts.dwFlags = mask
+	}
+	procSetWindowThemeAttribute.Call(
+		hwnd,
+		uintptr(wtaNonClient),
+		uintptr(unsafe.Pointer(&opts)),
+		unsafe.Sizeof(opts),
+	)
+}
+
+// applyCustomTitleBarFrame extends the DWM-rendered frame into the client area
+// of a custom-titlebar window so the DWM drop shadow remains visible after
+// WM_NCCALCSIZE removes the non-client caption.
+func applyCustomTitleBarFrame(hwnd uintptr) {
+	if procDwmExtendFrameIntoClientArea.Find() == nil {
+		m := margin{top: 1}
+		_, _, _ = procDwmExtendFrameIntoClientArea.Call(
+			hwnd,
+			uintptr(unsafe.Pointer(&m)),
+		)
+	}
 }
 
 func (w *Window) SurfaceHandle() uintptr {
@@ -700,9 +846,17 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	w.themeMu.Lock()
 	w.requestedBackdrop = b
 	w.themeMu.Unlock()
-	active := syswin32.ApplyWindowBackdrop(w.hwnd, b)
+	active := syswin32.ApplyWindowBackdropOverride(w.hwnd, b, uint8(w.windowsCfg.BackdropMaterial))
 	if w.role == contract.WindowRolePanel || (w.style&wsCaption) != 0 {
-		applyRoundedCorners(w.hwnd)
+		applyRoundedCornersForPreference(w.hwnd, w.windowsCfg.CornerPreference, w.role, false)
+	}
+	if !active && w.transparent {
+		// BackdropNone resets DwmExtendFrameIntoClientArea to {0,0,0,0};
+		// restore the full sheet-of-glass frame so per-pixel alpha transparency
+		// keeps showing through the DirectComposition premultiplied-alpha swapchain.
+		applyTransparentFrame(w.hwnd)
+	} else if w.customTitleBar && !active {
+		applyCustomTitleBarFrame(w.hwnd)
 	}
 	prev := w.backdropActive.Swap(active)
 	if active != prev {
@@ -713,7 +867,44 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 }
 
 func (w *Window) TransparentSurface() bool {
-	return w.backdropActive.Load() || w.transparentPopup
+	return w.backdropActive.Load() || w.transparentPopup || w.transparent
+}
+
+// SetOpacity applies whole-window opacity natively via WS_EX_LAYERED +
+// SetLayeredWindowAttributes. It returns false for DirectComposition
+// (WS_EX_NOREDIRECTIONBITMAP) windows so Kite's client-side scene opacity
+// handles them without conflicting with the layered-window pipeline.
+func (w *Window) SetOpacity(opacity float32) bool {
+	clamped := clampOpacity(opacity)
+	w.opacity = clamped
+	if !canUseWin32LayeredOpacity(w.exStyle) {
+		return false
+	}
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return false
+	}
+	exStyle := w.exStyle
+	if exStyle&wsExLayered == 0 {
+		if procGetWindowLongPtrW.Find() != nil || procSetWindowLongPtrW.Find() != nil || procSetLayeredWindowAttributes.Find() != nil {
+			return false
+		}
+		cur, _, _ := procGetWindowLongPtrW.Call(w.hwnd, gwlExStyle)
+		exStyle = uint32(cur) | wsExLayered
+		_, _, _ = procSetWindowLongPtrW.Call(w.hwnd, gwlExStyle, uintptr(exStyle))
+		w.exStyle = exStyle
+	}
+	_, _, _ = procSetLayeredWindowAttributes.Call(
+		w.hwnd,
+		0,
+		uintptr(opacityToAlphaByte(clamped)),
+		uintptr(lwaAlpha),
+	)
+	return true
+}
+
+// Opacity returns the current whole-window opacity in [0, 1].
+func (w *Window) Opacity() float32 {
+	return w.opacity
 }
 
 func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
@@ -1374,7 +1565,7 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmEraseBkgnd:
 		return 1
 
-	case wmSettingChange, wmDwmColorizationColorChanged:
+	case wmSettingChange, wmDwmColorizationColorChanged, wmPowerBroadcast:
 		sys := readSystemTheme()
 		if message == wmDwmColorizationColorChanged && wParam != 0 {
 			sys.Accent = syswin32.ParseDwmColorization(uint32(wParam))
@@ -1410,10 +1601,31 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 && wParam != 0 {
 			return 0
 		}
+		if w.customTitleBar && wParam != 0 {
+			return w.customTitleBarNCCalcSize(hwnd, wParam, lParam)
+		}
+
+	case wmNCPaint:
+		if w.customTitleBar {
+			// Never let GDI/DWM paint the native non-client caption buttons on
+			// top of Kite's custom titlebar.
+			return 0
+		}
+
+	case wmNCActivate:
+		if w.customTitleBar {
+			// lParam = -1 updates activation state without repainting the
+			// non-client chrome (and its caption buttons).
+			r, _, _ := procDefWindowProcW.Call(hwnd, wmNCActivate, wParam, ^uintptr(0))
+			return r
+		}
 
 	case wmNCHitTest:
 		if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 {
 			return htClient
+		}
+		if w.customTitleBar {
+			return uintptr(w.customTitleBarNCHitTest(lParam))
 		}
 
 	case wmMouseMove:
@@ -1428,9 +1640,11 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		}
 		px, py := parseLParamSigned(lParam)
 		scale := w.currentScale()
+		w.lastPointerX = physicalToLogical(px, scale)
+		w.lastPointerY = physicalToLogical(py, scale)
 		w.emit(&internalevent.RawMouse{
-			X:      physicalToLogical(px, scale),
-			Y:      physicalToLogical(py, scale),
+			X:      w.lastPointerX,
+			Y:      w.lastPointerY,
 			Button: activeButtonFromWParam(wParam),
 			Move:   true,
 			Mod:    currentKeyModifiers(),
@@ -1599,9 +1813,16 @@ func (w *Window) handleMouseButton(hwnd uintptr, button event.MouseButton, bit u
 	}
 	px, py := parseLParamSigned(lParam)
 	scale := w.currentScale()
+	w.lastPointerX = physicalToLogical(px, scale)
+	w.lastPointerY = physicalToLogical(py, scale)
+	if !up {
+		w.activeButton = button
+	} else if w.activeButton == button {
+		w.activeButton = event.ButtonNone
+	}
 	w.emit(&internalevent.RawMouse{
-		X:      physicalToLogical(px, scale),
-		Y:      physicalToLogical(py, scale),
+		X:      w.lastPointerX,
+		Y:      w.lastPointerY,
 		Button: button,
 		Up:     up,
 		Mod:    currentKeyModifiers(),
@@ -1640,9 +1861,237 @@ func getWindowDPI(hwnd uintptr) uint32 {
 	return 96
 }
 
+// Win32 GetSystemMetrics indices for window resize frame borders.
+const (
+	smCXSizeFrame    = 32 // SM_CXSIZEFRAME / SM_CXFRAME
+	smCYSizeFrame    = 33 // SM_CYSIZEFRAME / SM_CYFRAME
+	smCXPaddedBorder = 92 // SM_CXPADDEDBORDER
+)
+
+// customTitleBarNCCalcSize handles WM_NCCALCSIZE for a custom-titlebar window:
+// it removes the top non-client caption while preserving resize borders, and
+// compensates for maximized off-screen window overhang.
+func (w *Window) customTitleBarNCCalcSize(hwnd, wParam, lParam uintptr) uintptr {
+	if cs := cPtr[rect](lParam); cs != nil {
+		dpi := w.currentDPI()
+		frameX := metricForDPI(smCXSizeFrame, dpi)
+		frameY := metricForDPI(smCYSizeFrame, dpi)
+		pad := metricForDPI(smCXPaddedBorder, dpi)
+		resizable := (w.style & wsThickFrame) != 0
+		maximized := isWindowZoomed(hwnd)
+		var work rect
+		if workRect := w.monitorWorkRect(hwnd); workRect != nil {
+			work = *workRect
+		}
+		l, t, r, b := calcCustomTitleBarClientRect(
+			cs.left, cs.top, cs.right, cs.bottom,
+			work.left, work.top, work.right, work.bottom,
+			frameX, frameY, pad, resizable, maximized,
+		)
+		cs.left += l
+		cs.top += t
+		cs.right += r
+		cs.bottom += b
+		return 0
+	}
+	r, _, _ := procDefWindowProcW.Call(hwnd, wmNCCalcSize, wParam, lParam)
+	return r
+}
+
+// metricForDPI reads a GetSystemMetrics value at the window DPI, preferring
+// GetSystemMetricsForDpi on Windows 10 1607+ and falling back to the process
+// DPI metric otherwise.
+func metricForDPI(index int32, dpi uint32) int32 {
+	if dpi != 0 && procGetSystemMetricsForDpi.Find() == nil {
+		if v, _, _ := procGetSystemMetricsForDpi.Call(uintptr(index), uintptr(dpi)); v != 0 {
+			return int32(v)
+		}
+	}
+	v, _, _ := procGetSystemMetrics.Call(uintptr(index))
+	return int32(v)
+}
+
+var procGetSystemMetricsForDpi = user32.NewProc("GetSystemMetricsForDpi")
+
+// isWindowZoomed reports whether the window is currently maximized.
+func isWindowZoomed(hwnd uintptr) bool {
+	if procIsZoomed.Find() != nil {
+		return false
+	}
+	r, _, _ := procIsZoomed.Call(hwnd)
+	return r != 0
+}
+
+// customTitleBarNCHitTest handles WM_NCHITTEST for a custom-titlebar window,
+// mapping the outer resize borders (when resizable and not maximized) to native
+// HT* resize codes and keeping the interior HTCLIENT so titlebar widgets stay
+// interactive.
+func (w *Window) customTitleBarNCHitTest(lParam uintptr) int32 {
+	sx, sy := parseLParamSigned(lParam)
+	var wr rect
+	if ok, _, _ := procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&wr))); ok == 0 {
+		return htClient
+	}
+	lx, ly := sx-wr.left, sy-wr.top
+	winW := wr.right - wr.left
+	winH := wr.bottom - wr.top
+	dpi := w.currentDPI()
+	pad := metricForDPI(smCXPaddedBorder, dpi)
+	borderX := metricForDPI(smCXSizeFrame, dpi) + pad
+	borderY := metricForDPI(smCYSizeFrame, dpi) + pad
+	maximized := isWindowZoomed(w.hwnd)
+	resizable := (w.style & wsThickFrame) != 0
+	return hitTestCustomTitleBar(lx, ly, winW, winH, borderX, borderY, resizable, maximized)
+}
+
+// monitorWorkRect returns the monitor work-area bounds containing the window,
+// or nil when unavailable.
+func (w *Window) monitorWorkRect(hwnd uintptr) *rect {
+	mon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefaultToNearest)
+	if mon == 0 {
+		return nil
+	}
+	var mi monitorInfo
+	mi.cbSize = uint32(unsafe.Sizeof(mi))
+	if r, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r == 0 {
+		return nil
+	}
+	return &mi.rcWork
+}
+
+// releaseActiveButton clears the tracked pressed button and emits a synthetic
+// release. ReleaseCapture + WM_NCLBUTTONDOWN hands the pointer to the OS move
+// loop, which never delivers the matching button-up message, so without this
+// the engine would stay stuck in text-selection mode.
+func (w *Window) releaseActiveButton() {
+	if w.activeButton == event.ButtonNone {
+		return
+	}
+	btn := w.activeButton
+	w.activeButton = event.ButtonNone
+	w.emit(&internalevent.RawMouse{
+		X:      w.lastPointerX,
+		Y:      w.lastPointerY,
+		Button: btn,
+		Up:     true,
+	})
+}
+
+// StartDrag begins an OS-driven window move by posting the native caption
+// drag message.
+func (w *Window) StartDrag() {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	w.releaseActiveButton()
+	_, _, _ = procReleaseCapture.Call()
+	_, _, _ = procSendMessageW.Call(w.hwnd, wmNCLButtonDown, uintptr(htCaption), 0)
+}
+
+// StartResize begins an OS-driven resize along edge by posting the native
+// non-client resize message.
+func (w *Window) StartResize(edge contract.ResizeEdge) {
+	ht := resizeEdgeToHitTest(edge)
+	if w.hwnd == 0 || w.destroyed.Load() || ht == 0 {
+		return
+	}
+	w.releaseActiveButton()
+	_, _, _ = procReleaseCapture.Call()
+	_, _, _ = procSendMessageW.Call(w.hwnd, wmNCLButtonDown, uintptr(ht), 0)
+}
+
+// Minimize iconifies the window.
+func (w *Window) Minimize() {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	_, _, _ = procShowWindow.Call(w.hwnd, swMinimize)
+}
+
+// ToggleMaximize maximizes the window when restored and restores it when
+// maximized.
+func (w *Window) ToggleMaximize() {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return
+	}
+	if isWindowZoomed(w.hwnd) {
+		_, _, _ = procShowWindow.Call(w.hwnd, swRestore)
+	} else {
+		_, _, _ = procShowWindow.Call(w.hwnd, swMaximize)
+	}
+	w.needFrame = true
+}
+
+// Maximized reports whether the window is currently maximized.
+func (w *Window) Maximized() bool {
+	if w.hwnd == 0 || w.destroyed.Load() {
+		return false
+	}
+	return isWindowZoomed(w.hwnd)
+}
+
+// ControlsOnLeft reports false on Windows, where caption buttons render on the
+// trailing (right) edge of the titlebar.
+func (w *Window) ControlsOnLeft() bool {
+	return false
+}
+
+// SafeInset returns zero: custom-titlebar windows own the full client area on
+// Windows (caption buttons are app-drawn or absent).
+func (w *Window) SafeInset() geom.Edges {
+	return geom.Edges{}
+}
+
+// SetTitleBarStyle switches the window between native OS chrome and a custom
+// titlebar (WM_NCCALCSIZE removes the non-client caption) at runtime. It
+// returns false for destroyed, panel, or caption-less windows.
+func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
+	if w.hwnd == 0 || w.destroyed.Load() || w.role == contract.WindowRolePanel || (w.style&wsCaption) == 0 {
+		return false
+	}
+	custom := s == contract.TitleBarCustom
+	w.customTitleBar = custom
+	applyCustomTitleBarThemeAttr(w.hwnd, custom)
+	if !w.backdropActive.Load() {
+		switch win32FrameMarginKind(false, w.transparent, custom) {
+		case win32FrameMarginTransparent:
+			applyTransparentFrame(w.hwnd)
+		case win32FrameMarginCustomTitleBar:
+			applyCustomTitleBarFrame(w.hwnd)
+		default:
+			if procDwmExtendFrameIntoClientArea.Find() == nil {
+				m := margin{}
+				_, _, _ = procDwmExtendFrameIntoClientArea.Call(
+					w.hwnd,
+					uintptr(unsafe.Pointer(&m)),
+				)
+			}
+		}
+	}
+	_, _, _ = procSetWindowPos.Call(
+		w.hwnd, 0, 0, 0, 0, 0,
+		swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged,
+	)
+	w.needFrame = true
+	return true
+}
+
 func (w *Window) adjustOuterRect(rc *rect, dpi uint32) {
 	if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 {
 		// WM_NCCALCSIZE collapses the caption/frame to 0 px on backdrop panels.
+		return
+	}
+	if w.customTitleBar {
+		// WM_NCCALCSIZE removes the top non-client bar (0 px) and keeps only
+		// the invisible left/right/bottom resize borders when resizable.
+		if (w.style & wsThickFrame) != 0 {
+			pad := metricForDPI(smCXPaddedBorder, dpi)
+			sideX := metricForDPI(smCXSizeFrame, dpi) + pad
+			sideY := metricForDPI(smCYSizeFrame, dpi) + pad
+			rc.left -= sideX
+			rc.right += sideX
+			rc.bottom += sideY
+		}
 		return
 	}
 	adjustWindowRectForDPI(rc, w.style, w.exStyle, dpi)
@@ -1738,11 +2187,12 @@ func centeredWindowPos(hwnd uintptr, width, height int32) (int32, int32) {
 func readSystemTheme() theme.Theme {
 	scheme := readColorScheme()
 	return theme.Theme{
-		SystemScheme:  scheme,
-		Scheme:        scheme,
-		Accent:        syswin32.ReadAccentColor(),
-		ReducedMotion: syswin32.ReadReducedMotion(),
-		HighContrast:  syswin32.ReadHighContrast(),
+		SystemScheme:        scheme,
+		Scheme:              scheme,
+		Accent:              syswin32.ReadAccentColor(),
+		ReducedMotion:       syswin32.ReadReducedMotion(),
+		HighContrast:        syswin32.ReadHighContrast(),
+		ReducedTransparency: syswin32.ReadReducedTransparency(),
 	}
 }
 
@@ -1809,6 +2259,34 @@ func applyRoundedCorners(hwnd uintptr) {
 		0,
 		swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged,
 	)
+}
+
+// applyRoundedCornersForPreference applies the Win11 corner rounding policy
+// from WindowsWindowConfig.CornerPreference, falling back to the default
+// DWMWCP_ROUND behavior when the preference is Auto.
+func applyRoundedCornersForPreference(hwnd uintptr, pref contract.WindowsCornerPreference, role contract.WindowRole, frameless bool) {
+	if override, ok := resolveCornerPreference(pref); ok {
+		if procDwmSetWindowAttribute.Find() == nil {
+			val := int32(override)
+			_, _, _ = procDwmSetWindowAttribute.Call(
+				hwnd,
+				dwmwaWindowCornerPreference,
+				uintptr(unsafe.Pointer(&val)),
+				unsafe.Sizeof(val),
+			)
+		}
+		_, _, _ = procSetWindowPos.Call(
+			hwnd,
+			0,
+			0,
+			0,
+			0,
+			0,
+			swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged,
+		)
+		return
+	}
+	applyRoundedCorners(hwnd)
 }
 
 func (w *Window) applyIMECaretPosition(hwnd uintptr) {

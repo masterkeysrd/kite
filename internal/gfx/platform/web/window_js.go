@@ -24,7 +24,10 @@ type Window struct {
 	schemeQuery        js.Value
 	reducedMotionQuery js.Value
 	highContrastQuery  js.Value
+	reducedTransQuery  js.Value
 	colorSchemePref    theme.Preference
+	transparent        bool
+	opacity            float32
 	handle             uintptr
 	handler            contract.Handler
 	done               chan struct{}
@@ -49,6 +52,7 @@ var (
 	_ contract.ThemeTarget              = (*Window)(nil)
 	_ contract.BackdropTarget           = (*Window)(nil)
 	_ contract.TransparentSurfaceTarget = (*Window)(nil)
+	_ contract.OpacityTarget            = (*Window)(nil)
 )
 
 func OpenWindow(opts contract.WindowOptions) (*Window, error) {
@@ -66,10 +70,16 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	} else {
 		canvas = doc.Call("querySelector", "canvas")
 	}
+	initialOpacity := opts.Opacity
+	if initialOpacity <= 0 {
+		initialOpacity = 1
+	}
 	w := &Window{
 		browser:         browser,
 		document:        doc,
 		colorSchemePref: opts.ColorSchemePreference,
+		transparent:     opts.Transparent,
+		opacity:         initialOpacity,
 		done:            make(chan struct{}),
 	}
 	if !canvas.Truthy() {
@@ -87,6 +97,16 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 	}
 
 	w.canvas = canvas
+	if w.transparent {
+		webgl.SetCanvasTransparent(w.handle)
+	}
+	if w.opacity < 1 {
+		initialCSS := canvas.Get("style")
+		initialCSS.Set("opacity", formatWebOpacity(w.opacity))
+		w.cleanup = append(w.cleanup, func() {
+			initialCSS.Set("opacity", "")
+		})
+	}
 	css := canvas.Get("style")
 	for _, prop := range []string{"cursor", "outline", "contain", "containIntrinsicSize"} {
 		original := css.Get(prop)
@@ -153,6 +173,7 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 		w.schemeQuery = browser.Call("matchMedia", "(prefers-color-scheme: dark)")
 		w.reducedMotionQuery = browser.Call("matchMedia", "(prefers-reduced-motion: reduce)")
 		w.highContrastQuery = browser.Call("matchMedia", "(prefers-contrast: more)")
+		w.reducedTransQuery = browser.Call("matchMedia", "(prefers-reduced-transparency: reduce)")
 		if w.schemeQuery.Truthy() {
 			w.listen(w.schemeQuery, "change", func(e js.Value) {
 				t := w.Theme()
@@ -181,6 +202,15 @@ func OpenWindow(opts contract.WindowOptions) (*Window, error) {
 				t := w.Theme()
 				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
 					t.HighContrast = e.Get("matches").Bool()
+				}
+				w.emit(&input.RawTheme{Theme: t})
+			})
+		}
+		if w.reducedTransQuery.Truthy() {
+			w.listen(w.reducedTransQuery, "change", func(e js.Value) {
+				t := w.Theme()
+				if e.Truthy() && e.Get("matches").Type() == js.TypeBoolean {
+					t.ReducedTransparency = e.Get("matches").Bool()
 				}
 				w.emit(&input.RawTheme{Theme: t})
 			})
@@ -296,10 +326,11 @@ func (w *Window) ColorScheme() event.ColorScheme {
 
 func (w *Window) Theme() theme.Theme {
 	return theme.Theme{
-		SystemScheme:  browserScheme(w.schemeQuery),
-		Preference:    w.colorSchemePref,
-		ReducedMotion: queryMatches(w.reducedMotionQuery),
-		HighContrast:  queryMatches(w.highContrastQuery),
+		SystemScheme:        browserScheme(w.schemeQuery),
+		Preference:          w.colorSchemePref,
+		ReducedMotion:       queryMatches(w.reducedMotionQuery),
+		HighContrast:        queryMatches(w.highContrastQuery),
+		ReducedTransparency: queryMatches(w.reducedTransQuery),
 	}.Normalized()
 }
 
@@ -316,7 +347,33 @@ func (w *Window) SetBackdrop(theme.Backdrop) bool {
 }
 
 func (w *Window) TransparentSurface() bool {
-	return false
+	return w.transparent
+}
+
+// SetOpacity adjusts whole-window opacity via the canvas CSS opacity. It
+// returns true when the browser applied the opacity natively, or false when
+// the canvas is unavailable.
+func (w *Window) SetOpacity(opacity float32) bool {
+	if opacity != opacity {
+		opacity = 1
+	}
+	if opacity < 0 {
+		opacity = 0
+	}
+	if opacity > 1 {
+		opacity = 1
+	}
+	w.opacity = opacity
+	if !w.canvas.Truthy() {
+		return false
+	}
+	w.canvas.Get("style").Set("opacity", formatWebOpacity(opacity))
+	return true
+}
+
+// Opacity reports the current whole-window opacity in [0, 1].
+func (w *Window) Opacity() float32 {
+	return w.opacity
 }
 
 func (w *Window) emit(raw input.RawInput) {

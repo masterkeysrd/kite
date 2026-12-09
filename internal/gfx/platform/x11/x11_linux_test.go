@@ -53,6 +53,76 @@ func TestX11EventABILayouts(t *testing.T) {
 	if got := unsafe.Offsetof(xClientMessageEvent{}.Data); got != 56 {
 		t.Errorf("offsetof(XClientMessageEvent.data) = %d, want 56", got)
 	}
+	if got := unsafe.Sizeof(xPropertyEvent{}); got != 64 {
+		t.Errorf("sizeof(XPropertyEvent) = %d, want 64", got)
+	}
+	if got := unsafe.Offsetof(xPropertyEvent{}.Time); got != 48 {
+		t.Errorf("offsetof(XPropertyEvent.time) = %d, want 48", got)
+	}
+	if got := unsafe.Offsetof(xPropertyEvent{}.State); got != 56 {
+		t.Errorf("offsetof(XPropertyEvent.state) = %d, want 56", got)
+	}
+}
+
+func TestX11VisualAndWindowAttributesABI(t *testing.T) {
+	if got := unsafe.Sizeof(xVisualInfo{}); got != 64 {
+		t.Errorf("sizeof(XVisualInfo) = %d, want 64", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.VisualID); got != 8 {
+		t.Errorf("offsetof(XVisualInfo.visualid) = %d, want 8", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.Screen); got != 16 {
+		t.Errorf("offsetof(XVisualInfo.screen) = %d, want 16", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.Depth); got != 20 {
+		t.Errorf("offsetof(XVisualInfo.depth) = %d, want 20", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.Class); got != 24 {
+		t.Errorf("offsetof(XVisualInfo.class) = %d, want 24", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.RedMask); got != 32 {
+		t.Errorf("offsetof(XVisualInfo.red_mask) = %d, want 32", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.BlueMask); got != 48 {
+		t.Errorf("offsetof(XVisualInfo.blue_mask) = %d, want 48", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.ColormapSize); got != 56 {
+		t.Errorf("offsetof(XVisualInfo.colormap_size) = %d, want 56", got)
+	}
+	if got := unsafe.Offsetof(xVisualInfo{}.BitsPerRGB); got != 60 {
+		t.Errorf("offsetof(XVisualInfo.bits_per_rgb) = %d, want 60", got)
+	}
+
+	if got := unsafe.Sizeof(xSetWindowAttributes{}); got != 112 {
+		t.Errorf("sizeof(XSetWindowAttributes) = %d, want 112", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.BackgroundPixel); got != 8 {
+		t.Errorf("offsetof(XSetWindowAttributes.background_pixel) = %d, want 8", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.BorderPixel); got != 24 {
+		t.Errorf("offsetof(XSetWindowAttributes.border_pixel) = %d, want 24", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.BitGravity); got != 32 {
+		t.Errorf("offsetof(XSetWindowAttributes.bit_gravity) = %d, want 32", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.WinGravity); got != 36 {
+		t.Errorf("offsetof(XSetWindowAttributes.win_gravity) = %d, want 36", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.BackingPlanes); got != 48 {
+		t.Errorf("offsetof(XSetWindowAttributes.backing_planes) = %d, want 48", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.EventMask); got != 72 {
+		t.Errorf("offsetof(XSetWindowAttributes.event_mask) = %d, want 72", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.OverrideRedirect); got != 88 {
+		t.Errorf("offsetof(XSetWindowAttributes.override_redirect) = %d, want 88", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.Colormap); got != 96 {
+		t.Errorf("offsetof(XSetWindowAttributes.colormap) = %d, want 96", got)
+	}
+	if got := unsafe.Offsetof(xSetWindowAttributes{}.Cursor); got != 104 {
+		t.Errorf("offsetof(XSetWindowAttributes.cursor) = %d, want 104", got)
+	}
 }
 
 func TestWindowThemeAndBackdropFallback(t *testing.T) {
@@ -75,7 +145,14 @@ func TestWindowThemeAndBackdropFallback(t *testing.T) {
 	if got := w.ColorScheme(); got != event.ColorSchemeLight {
 		t.Fatalf("ColorScheme() = %v, want light", got)
 	}
-	if w.BackdropActive() || w.SetBackdrop(theme.BackdropWindow) || w.TransparentSurface() {
-		t.Fatal("expected X11 backdrop and transparent surface to report false")
+	if w.BackdropActive() || w.SetBackdrop(theme.BackdropWindow) {
+		t.Fatal("expected X11 backdrop to report false")
+	}
+	if w.TransparentSurface() {
+		t.Fatal("expected X11 transparent surface to report false without an ARGB visual")
+	}
+	w.argbVisual = true
+	if !w.TransparentSurface() {
+		t.Fatal("expected X11 transparent surface to report true with an ARGB visual")
 	}
 }

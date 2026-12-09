@@ -104,6 +104,7 @@ const (
 	wsExAppWindow           uint32 = 0x00040000
 	wsExNoRedirectionBitmap uint32 = 0x00200000
 	wsExNoActivate          uint32 = 0x08000000
+	wsExLayered             uint32 = 0x00080000
 )
 
 // Win32 WM_ACTIVATE states.
@@ -420,6 +421,222 @@ func windowStyles(frameless, resizable bool) (style, exStyle uint32) {
 	return style, exStyle
 }
 
+// WM_NCHITTEST result codes and WM_SIZE state codes shared by the portable
+// custom-titlebar helpers and the Windows message handlers.
+const (
+	htClient      = 1
+	htCaption     = 2
+	htLeft        = 10
+	htRight       = 11
+	htTop         = 12
+	htTopLeft     = 13
+	htTopRight    = 14
+	htBottom      = 15
+	htBottomLeft  = 16
+	htBottomRight = 17
+
+	sizeMaximized = 2
+)
+
+// wantsCustomTitleBar reports whether a window opts into the custom
+// (content-into-titlebar) chrome. Frameless windows and floating panels keep
+// their existing presentation, so they never receive custom titlebar handling.
+func wantsCustomTitleBar(opts contract.WindowOptions) bool {
+	return opts.TitleBarStyle == contract.TitleBarCustom &&
+		!opts.Frameless &&
+		opts.Role != contract.WindowRolePanel
+}
+
+// calcCustomTitleBarClientRect computes the client-area insets applied to
+// NCCALCSIZE_PARAMS.rgrc[0] for a custom-titlebar window.
+//
+// When not maximized, top inset is 0 so the client area extends all the way to
+// the top edge (removing the native non-client titlebar) while preserving the
+// invisible DWM resize borders (sideX on left/right, sideY on bottom) when
+// resizable. When maximized, Windows overhangs the invisible frame past the
+// monitor work area, so the client rect is re-inset to stay inside work bounds.
+func calcCustomTitleBarClientRect(
+	windowLeft, windowTop, windowRight, windowBottom int32,
+	workLeft, workTop, workRight, workBottom int32,
+	frameX, frameY, padBorder int32,
+	resizable, maximized bool,
+) (left, top, right, bottom int32) {
+	sideX := max(frameX+padBorder, 0)
+	sideY := max(frameY+padBorder, 0)
+	if maximized {
+		if workRight > workLeft && workBottom > workTop {
+			if over := workLeft - windowLeft; over > 0 {
+				left += over
+			}
+			if over := workTop - windowTop; over > 0 {
+				top += over
+			}
+			if over := windowRight - workRight; over > 0 {
+				right -= over
+			}
+			if over := windowBottom - workBottom; over > 0 {
+				bottom -= over
+			}
+			return left, top, right, bottom
+		}
+		return sideX, sideY, -sideX, -sideY
+	}
+	if !resizable {
+		return 0, 0, 0, 0
+	}
+	return sideX, 0, -sideX, -sideY
+}
+
+// hitTestCustomTitleBar maps a physical point relative to the outer window
+// rectangle (0..winW, 0..winH) to a Win32 HT* hit-test code for a custom
+// titlebar window. When resizable and not maximized, the outer border strips
+// report native resize hit codes (including the top edge since WM_NCCALCSIZE
+// removes the top non-client area); the interior always reports HTCLIENT so
+// interactive widgets inside the headerbar receive mouse input while window
+// dragging uses StartDrag (WM_NCLBUTTONDOWN + HTCAPTION).
+func hitTestCustomTitleBar(x, y, winW, winH, borderX, borderY int32, resizable, maximized bool) int32 {
+	if borderX < 0 {
+		borderX = 0
+	}
+	if borderY < 0 {
+		borderY = 0
+	}
+	if resizable && !maximized {
+		onTop := y < borderY
+		onBottom := y >= winH-borderY
+		onLeft := x < borderX
+		onRight := x >= winW-borderX
+		switch {
+		case onTop && onLeft:
+			return htTopLeft
+		case onTop && onRight:
+			return htTopRight
+		case onBottom && onLeft:
+			return htBottomLeft
+		case onBottom && onRight:
+			return htBottomRight
+		case onTop:
+			return htTop
+		case onBottom:
+			return htBottom
+		case onLeft:
+			return htLeft
+		case onRight:
+			return htRight
+		}
+	}
+	return htClient
+}
+
+// resizeEdgeToHitTest maps a Kite [contract.ResizeEdge] to its Win32 HT*
+// hit-test code, returning 0 for [contract.ResizeEdgeNone].
+func resizeEdgeToHitTest(edge contract.ResizeEdge) uint32 {
+	switch edge {
+	case contract.ResizeEdgeTop:
+		return htTop
+	case contract.ResizeEdgeBottom:
+		return htBottom
+	case contract.ResizeEdgeLeft:
+		return htLeft
+	case contract.ResizeEdgeRight:
+		return htRight
+	case contract.ResizeEdgeTopLeft:
+		return htTopLeft
+	case contract.ResizeEdgeTopRight:
+		return htTopRight
+	case contract.ResizeEdgeBottomLeft:
+		return htBottomLeft
+	case contract.ResizeEdgeBottomRight:
+		return htBottomRight
+	default:
+		return 0
+	}
+}
+
+// isMaximizedState reports whether a WM_SIZE wParam indicates a maximized
+// window.
+func isMaximizedState(wParam uintptr) bool {
+	return wParam == sizeMaximized
+}
+
+// canUseWin32LayeredOpacity reports whether whole-window opacity can be
+// applied natively via WS_EX_LAYERED + SetLayeredWindowAttributes. Windows
+// with WS_EX_NOREDIRECTIONBITMAP (DirectComposition premultiplied-alpha
+// swapchains) must fall back to Kite's client-side scene opacity instead.
+func canUseWin32LayeredOpacity(exStyle uint32) bool {
+	return (exStyle & wsExNoRedirectionBitmap) == 0
+}
+
+// win32FrameMarginKind classifies which DwmExtendFrameIntoClientArea margin a
+// window should carry. An active backdrop material owns the frame, so no
+// extension is applied. A transparent window (without an active backdrop)
+// needs the full {-1,-1,-1,-1} sheet-of-glass frame so DirectComposition
+// premultiplied-alpha pixels show through. A custom-titlebar window needs the
+// 1px top margin so the DWM drop shadow survives WM_NCCALCSIZE. Everything
+// else resets the extension to {0,0,0,0}.
+type win32FrameMargin int
+
+const (
+	win32FrameMarginNone win32FrameMargin = iota
+	win32FrameMarginTransparent
+	win32FrameMarginCustomTitleBar
+)
+
+func win32FrameMarginKind(backdropActive, transparent, customTitleBar bool) win32FrameMargin {
+	if backdropActive {
+		return win32FrameMarginNone
+	}
+	if transparent {
+		return win32FrameMarginTransparent
+	}
+	if customTitleBar {
+		return win32FrameMarginCustomTitleBar
+	}
+	return win32FrameMarginNone
+}
+
+// opacityToAlphaByte converts a [0, 1] opacity into the LWA_ALPHA byte value
+// (0 = fully transparent, 255 = fully opaque).
+func opacityToAlphaByte(opacity float32) byte {
+	if opacity <= 0 {
+		return 0
+	}
+	if opacity >= 1 {
+		return 255
+	}
+	return byte(math.Round(float64(opacity) * 255))
+}
+
+// clampOpacity clamps opacity into [0, 1], mapping NaN to fully opaque.
+func clampOpacity(opacity float32) float32 {
+	if math.IsNaN(float64(opacity)) {
+		return 1
+	}
+	if opacity < 0 {
+		return 0
+	}
+	if opacity > 1 {
+		return 1
+	}
+	return opacity
+}
+
+// resolveCornerPreference maps a contract Windows corner preference override
+// onto the DWMWCP_* value for DWMWA_WINDOW_CORNER_PREFERENCE. WindowsCornerAuto
+// returns (0, false) so callers keep their existing default behavior.
+func resolveCornerPreference(pref contract.WindowsCornerPreference) (uint32, bool) {
+	switch pref {
+	case contract.WindowsCornerRound:
+		return 2, true // DWMWCP_ROUND
+	case contract.WindowsCornerRoundSmall:
+		return 3, true // DWMWCP_ROUNDSMALL
+	case contract.WindowsCornerDoNotRound:
+		return 1, true // DWMWCP_DONOTROUND
+	default:
+		return 0, false
+	}
+}
+
 // windowStylesForOptions computes Win32 WS_* and WS_EX_* flags from WindowOptions,
 // handling normal windows, floating utility panels, AlwaysOnTop, and SkipTaskbar.
 func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32) {
@@ -428,7 +645,7 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 		exStyle = wsExToolWindow | wsExTopMost
 		if opts.NonActivating {
 			exStyle |= wsExNoActivate
-			if opts.Backdrop != theme.BackdropNone {
+			if opts.Backdrop != theme.BackdropNone || opts.Transparent {
 				// Non-activating floating popups (menus) use DirectComposition
 				// premultiplied alpha without WS_CAPTION or DWMWA_SYSTEMBACKDROP_TYPE
 				// so DWM never fills inactive popups with flat gray fallback; Kite's
@@ -442,7 +659,7 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 		// rounded corners and DWM shadow even when Backdrop is None or Acrylic
 		// is disabled; WS_EX_NOREDIRECTIONBITMAP is added when Backdrop is set.
 		style |= wsCaption
-		if opts.Backdrop != theme.BackdropNone {
+		if opts.Backdrop != theme.BackdropNone || opts.Transparent {
 			exStyle |= wsExNoRedirectionBitmap
 		}
 		return style, exStyle
@@ -455,7 +672,7 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 	if opts.AlwaysOnTop {
 		exStyle |= wsExTopMost
 	}
-	if opts.Backdrop != theme.BackdropNone {
+	if opts.Backdrop != theme.BackdropNone || opts.Transparent {
 		exStyle |= wsExNoRedirectionBitmap
 	}
 	if opts.NonActivating {

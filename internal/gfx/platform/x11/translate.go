@@ -191,6 +191,13 @@ func parseColorScheme(gtkTheme, xdgDesktop string) event.ColorScheme {
 	return parseColorSchemeOutput("", gtkTheme, xdgDesktop)
 }
 
+// opacityToX11Cardinal converts a whole-window opacity in [0, 1] to the
+// 32-bit CARDINAL value used by the EWMH _NET_WM_WINDOW_OPACITY property.
+func opacityToX11Cardinal(opacity float32) uint32 {
+	clamped := min(max(float64(opacity), 0), 1)
+	return uint32(math.Round(clamped * 0xffffffff))
+}
+
 // parseColorSchemeOutput infers dark/light preference from GTK_THEME, gsettings
 // org.gnome.desktop.interface color-scheme output, and XDG_CURRENT_DESKTOP.
 func parseColorSchemeOutput(gsettingsOut, gtkTheme, xdgDesktop string) event.ColorScheme {
@@ -214,7 +221,7 @@ func resolveWindowConfig(opts contract.WindowOptions) windowConfig {
 		}
 	}
 	return windowConfig{
-		frameless:     opts.Frameless,
+		frameless:     opts.Frameless || opts.TitleBarStyle == contract.TitleBarCustom,
 		alwaysOnTop:   opts.AlwaysOnTop,
 		skipTaskbar:   opts.SkipTaskbar,
 		nonActivating: opts.NonActivating,
@@ -236,6 +243,124 @@ const (
 	panelAnchorGap     int32 = 8
 	panelDefaultMargin int32 = 8
 )
+
+// X11 ClientMessage event type and EWMH constants.
+const (
+	evClientMessage = 33
+
+	// EWMH _NET_WM_MOVERESIZE direction values (clockwise from top-left).
+	netWMMoveResizeSizeTopLeft     uint32 = 0
+	netWMMoveResizeSizeTop         uint32 = 1
+	netWMMoveResizeSizeTopRight    uint32 = 2
+	netWMMoveResizeSizeRight       uint32 = 3
+	netWMMoveResizeSizeBottomRight uint32 = 4
+	netWMMoveResizeSizeBottom      uint32 = 5
+	netWMMoveResizeSizeBottomLeft  uint32 = 6
+	netWMMoveResizeSizeLeft        uint32 = 7
+	netWMMoveResizeMove            uint32 = 8
+
+	netWMStateToggle uint32 = 2
+
+	// EWMH source indication: 1 = normal application.
+	ewmhSourceApplication uint64 = 1
+)
+
+// xClientMessageEvent mirrors XClientMessageEvent from <X11/Xlib.h> on 64-bit
+// LP64 Linux (96 bytes; Data at offset 56).
+type xClientMessageEvent struct {
+	Type        int32
+	_           int32
+	Serial      uint64
+	SendEvent   int32
+	_           int32
+	Display     uintptr
+	Window      uintptr
+	MessageType uintptr
+	Format      int32
+	_           int32
+	Data        [5]uint64
+}
+
+// x11MoveResizeDirection maps a Kite [contract.ResizeEdge] to the EWMH
+// _NET_WM_MOVERESIZE direction constant (0..7, clockwise from top-left),
+// returning false for [contract.ResizeEdgeNone].
+func x11MoveResizeDirection(edge contract.ResizeEdge) (uint32, bool) {
+	switch edge {
+	case contract.ResizeEdgeTopLeft:
+		return netWMMoveResizeSizeTopLeft, true
+	case contract.ResizeEdgeTop:
+		return netWMMoveResizeSizeTop, true
+	case contract.ResizeEdgeTopRight:
+		return netWMMoveResizeSizeTopRight, true
+	case contract.ResizeEdgeRight:
+		return netWMMoveResizeSizeRight, true
+	case contract.ResizeEdgeBottomRight:
+		return netWMMoveResizeSizeBottomRight, true
+	case contract.ResizeEdgeBottom:
+		return netWMMoveResizeSizeBottom, true
+	case contract.ResizeEdgeBottomLeft:
+		return netWMMoveResizeSizeBottomLeft, true
+	case contract.ResizeEdgeLeft:
+		return netWMMoveResizeSizeLeft, true
+	default:
+		return 0, false
+	}
+}
+
+// buildMoveResizeMessage constructs an EWMH _NET_WM_MOVERESIZE client message
+// (format 32) targeting window, to be sent to the root window via XSendEvent.
+func buildMoveResizeMessage(window, moveResizeAtom uintptr, direction uint32, rootX, rootY int32, button uint32) xClientMessageEvent {
+	return xClientMessageEvent{
+		Type:        evClientMessage,
+		Window:      window,
+		MessageType: moveResizeAtom,
+		Format:      32,
+		Data: [5]uint64{
+			uint64(rootX),
+			uint64(rootY),
+			uint64(direction),
+			uint64(button),
+			ewmhSourceApplication,
+		},
+	}
+}
+
+// buildToggleMaximizeMessage constructs an EWMH _NET_WM_STATE toggle client
+// message for both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT,
+// to be sent to the root window via XSendEvent.
+func buildToggleMaximizeMessage(window, wmStateAtom, horzAtom, vertAtom uintptr) xClientMessageEvent {
+	return xClientMessageEvent{
+		Type:        evClientMessage,
+		Window:      window,
+		MessageType: wmStateAtom,
+		Format:      32,
+		Data: [5]uint64{
+			uint64(netWMStateToggle),
+			uint64(horzAtom),
+			uint64(vertAtom),
+			ewmhSourceApplication,
+			0,
+		},
+	}
+}
+
+// isMaximizedState reports whether an EWMH _NET_WM_STATE property contains both
+// _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT.
+func isMaximizedState(states []uintptr, maximizedHorz, maximizedVert uintptr) bool {
+	if maximizedHorz == 0 || maximizedVert == 0 {
+		return false
+	}
+	hasHorz, hasVert := false, false
+	for _, st := range states {
+		if st == maximizedHorz {
+			hasHorz = true
+		}
+		if st == maximizedVert {
+			hasVert = true
+		}
+	}
+	return hasHorz && hasVert
+}
 
 type x11BarEdge uint8
 

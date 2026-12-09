@@ -222,6 +222,7 @@ type libdecorLib struct {
 	frameSetAppID               func(frame uintptr, appID *byte)
 	frameSetMinContentSize      func(frame uintptr, width int32, height int32)
 	frameSetMaxContentSize      func(frame uintptr, width int32, height int32)
+	frameSetVisibility          func(frame uintptr, visible bool)
 	frameUnsetCapabilities      func(frame uintptr, capabilities uint32)
 	frameMap                    func(frame uintptr)
 	frameCommit                 func(frame uintptr, state uintptr, configuration uintptr)
@@ -233,6 +234,14 @@ type libdecorLib struct {
 	frameTranslateCoordinate    func(frame uintptr, sx int32, sy int32, fx *int32, fy *int32)
 	framePopupGrab              func(frame uintptr, seatName *byte)
 	framePopupUngrab            func(frame uintptr, seatName *byte)
+	frameMove                   func(frame uintptr, seat uintptr, serial uint32)
+	frameResize                 func(frame uintptr, seat uintptr, serial uint32, edge uint32)
+	frameSetMinimized           func(frame uintptr)
+	frameSetMaximized           func(frame uintptr)
+	frameUnsetMaximized         func(frame uintptr)
+	frameShowWindowMenu         func(frame uintptr, seat uintptr, serial uint32, x int32, y int32)
+	frameGetXdgToplevel         func(frame uintptr) uintptr
+	configurationGetWindowState func(configuration uintptr, state *uint32) bool
 }
 
 func (l *libdecorLib) load() error {
@@ -312,6 +321,12 @@ func (l *libdecorLib) load() error {
 		purego.RegisterFunc(&l.frameSetMaxContentSize, addr)
 	}
 	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_set_visibility")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameSetVisibility, addr)
+		}
+	}
+	{
 		addr, err := purego.Dlsym(handle, "libdecor_frame_unset_capabilities")
 		if err != nil || addr == 0 {
 			return fmt.Errorf("wayland: symbol libdecor_frame_unset_capabilities unavailable: %w", err)
@@ -382,6 +397,54 @@ func (l *libdecorLib) load() error {
 		addr, err := purego.Dlsym(handle, "libdecor_frame_popup_ungrab")
 		if err == nil && addr != 0 {
 			purego.RegisterFunc(&l.framePopupUngrab, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_move")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameMove, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_resize")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameResize, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_set_minimized")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameSetMinimized, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_set_maximized")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameSetMaximized, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_unset_maximized")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameUnsetMaximized, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_show_window_menu")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameShowWindowMenu, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_frame_get_xdg_toplevel")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.frameGetXdgToplevel, addr)
+		}
+	}
+	{
+		addr, err := purego.Dlsym(handle, "libdecor_configuration_get_window_state")
+		if err == nil && addr != 0 {
+			purego.RegisterFunc(&l.configurationGetWindowState, addr)
 		}
 	}
 	return nil

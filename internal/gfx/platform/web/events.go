@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -91,4 +92,17 @@ func mouseButton(button int) event.MouseButton {
 	default:
 		return event.ButtonNone
 	}
+}
+
+// formatWebOpacity converts a whole-window opacity in [0, 1] to the CSS
+// opacity value applied to the canvas element. Fully opaque windows clear the
+// inline style so the browser default applies.
+func formatWebOpacity(opacity float32) string {
+	if opacity >= 1 {
+		return ""
+	}
+	if opacity < 0 {
+		opacity = 0
+	}
+	return fmt.Sprintf("%g", float64(opacity))
 }

@@ -18,6 +18,7 @@ var windows = map[objc.ID]*Window{}
 var (
 	selAcceptsFirstResponder                        = objc.RegisterName("acceptsFirstResponder")
 	selAcceptsFirstMouse                            = objc.RegisterName("acceptsFirstMouse:")
+	selIsOpaque                                     = objc.RegisterName("isOpaque")
 	selWindowShouldClose                            = objc.RegisterName("windowShouldClose:")
 	selWindowWillClose                              = objc.RegisterName("windowWillClose:")
 	selWindowDidBecomeKey                           = objc.RegisterName("windowDidBecomeKey:")
@@ -81,6 +82,9 @@ func registerView() error {
 	add(selAcceptsFirstMouse, func(objc.ID, objc.SEL, objc.ID) bool {
 		return true
 	})
+	add(selIsOpaque, func(objc.ID, objc.SEL) bool {
+		return false
+	})
 	add(selWindowShouldClose, func(self objc.ID, _ objc.SEL, _ objc.ID) bool {
 		w := windows[self]
 		return w == nil || w.handler.OnCloseRequested == nil || w.handler.OnCloseRequested()
@@ -108,6 +112,7 @@ func registerView() error {
 		}
 	})
 	onNotification(selWindowDidResignKey, func(w *Window) {
+		w.pendingDrag = false
 		if w.focused.Swap(false) {
 			w.input(&internalevent.RawFocusOut{})
 			if w.handler.OnFocusChange != nil {
@@ -161,6 +166,18 @@ func registerView() error {
 		{selMouseExited, event.ButtonNone, false, true},
 	} {
 		onEvent(binding.selector, func(w *Window, e appkit.Event) {
+			if binding.selector == selMouseDragged && w.pendingDrag {
+				// The armed plain click turned into a real drag: hand the
+				// event to the OS drag loop now so the window move begins
+				// cleanly without AppKit's "move completed without
+				// beginning" warning.
+				w.pendingDrag = false
+				w.native.PerformWindowDrag(e)
+				return
+			}
+			if binding.up || binding.selector == selRightMouseDown || binding.selector == selOtherMouseDown {
+				w.pendingDrag = false
+			}
 			m := w.mouse(e)
 			m.Button, m.Up, m.Move = binding.button, binding.up, binding.move
 			w.input(m)

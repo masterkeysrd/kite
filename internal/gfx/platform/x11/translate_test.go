@@ -113,6 +113,25 @@ func TestParseColorScheme(t *testing.T) {
 	}
 }
 
+func TestOpacityToX11Cardinal(t *testing.T) {
+	for _, tc := range []struct {
+		opacity float32
+		want    uint32
+	}{
+		{0, 0},
+		{1, 0xffffffff},
+		{0.5, 0x80000000},
+		{-1, 0},
+		{2, 0xffffffff},
+		{1.0, 0xffffffff},
+		{0.0, 0},
+	} {
+		if got := opacityToX11Cardinal(tc.opacity); got != tc.want {
+			t.Errorf("opacityToX11Cardinal(%v) = %#x, want %#x", tc.opacity, got, tc.want)
+		}
+	}
+}
+
 func TestParseColorSchemeOutput(t *testing.T) {
 	tests := []struct {
 		name      string

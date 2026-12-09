@@ -89,6 +89,9 @@ type libdecorABI interface {
 	frameSetMinContentSize(frame uintptr, width, height int32)
 	//gencabi:sym libdecor_frame_set_max_content_size
 	frameSetMaxContentSize(frame uintptr, width, height int32)
+	//gencabi:sym libdecor_frame_set_visibility
+	//gencabi:optional
+	frameSetVisibility(frame uintptr, visible bool)
 	//gencabi:sym libdecor_frame_unset_capabilities
 	frameUnsetCapabilities(frame uintptr, capabilities uint32)
 	//gencabi:sym libdecor_frame_map
@@ -116,4 +119,28 @@ type libdecorABI interface {
 	//gencabi:sym libdecor_frame_popup_ungrab
 	//gencabi:optional
 	framePopupUngrab(frame uintptr, seatName *byte)
+	//gencabi:sym libdecor_frame_move
+	//gencabi:optional
+	frameMove(frame, seat uintptr, serial uint32)
+	//gencabi:sym libdecor_frame_resize
+	//gencabi:optional
+	frameResize(frame, seat uintptr, serial, edge uint32)
+	//gencabi:sym libdecor_frame_set_minimized
+	//gencabi:optional
+	frameSetMinimized(frame uintptr)
+	//gencabi:sym libdecor_frame_set_maximized
+	//gencabi:optional
+	frameSetMaximized(frame uintptr)
+	//gencabi:sym libdecor_frame_unset_maximized
+	//gencabi:optional
+	frameUnsetMaximized(frame uintptr)
+	//gencabi:sym libdecor_frame_show_window_menu
+	//gencabi:optional
+	frameShowWindowMenu(frame, seat uintptr, serial uint32, x, y int32)
+	//gencabi:sym libdecor_frame_get_xdg_toplevel
+	//gencabi:optional
+	frameGetXdgToplevel(frame uintptr) uintptr
+	//gencabi:sym libdecor_configuration_get_window_state
+	//gencabi:optional
+	configurationGetWindowState(configuration uintptr, state *uint32) bool
 }
