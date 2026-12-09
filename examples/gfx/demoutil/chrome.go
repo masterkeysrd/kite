@@ -26,6 +26,10 @@ type ShowcaseProps struct {
 	Title        string
 	Summary      string
 	HeaderExtra  kitex.Node
+	// TransparentBg clears the shell's opaque page background (light and dark)
+	// so the parent's tinted or transparent background shows through, and makes
+	// the sidebar semi-translucent so the desktop softly shows through.
+	TransparentBg bool
 }
 
 var (
@@ -139,6 +143,13 @@ var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) k
 	if p.SidebarWidth > 0 {
 		sbStyle = sbStyle.Width(style.Px(p.SidebarWidth))
 	}
+	pageStyle := ShellPageStyle
+	if p.TransparentBg {
+		pageStyle = pageStyle.
+			Background(style.Transparent).
+			Media(DarkQuery, style.S().Background(style.Transparent).Color(DarkInk))
+		sbStyle = sbStyle.Background(style.RGBA(SidebarBg.R, SidebarBg.G, SidebarBg.B, 190))
+	}
 	eyebrow := p.Eyebrow
 	if eyebrow == "" {
 		eyebrow = "KITE  /  GFX"
@@ -163,7 +174,7 @@ var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) k
 		}, kitex.Text(item.Label))
 	}
 
-	return gfx.View(gfx.ViewProps{Style: ShellPageStyle},
+	return gfx.View(gfx.ViewProps{Style: pageStyle},
 		gfx.View(gfx.ViewProps{Style: sbStyle},
 			gfx.View(gfx.ViewProps{Style: sideEyebrowStyle}, kitex.Text(eyebrow)),
 			gfx.View(gfx.ViewProps{Style: sideBrandStyle}, kitex.Text(p.Brand)),

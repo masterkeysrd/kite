@@ -76,25 +76,31 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	// Declarative backdrop rules: transparent page under any active backdrop,
 	// frosted glass cards & inner wells under full-window/panel backdrops
 	// (automatically solid under Sidebar or None).
-	s.Page = s.Page.Media(style.Q().Backdrop(), style.S().Background(style.Transparent))
+	s = applyPageBackgroundOpacity(s, pal, snap.BgOpacity)
 	fullBackdropQ := style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)
 	darkFullBackdropQ := style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel)
 	s = applyGlassBackdropStyles(s, snap.SurfaceOpacity, fullBackdropQ, darkFullBackdropQ)
 
+	// Declarative reduced-transparency rules: OS reduce-transparency turns the
+	// frosted translucent glass cards and page into crisp opaque surfaces.
+	s = applyReducedTransparencyStyles(s, pal, snap.BgOpacity)
+
 	tr := gfx.UseTray()
 	getDoc := gfx.UseDocument()
 	appMenuHosted := gfx.UseAppMenuHosted()
+	winCtrl := gfx.UseWindowControls()
 
 	kitex.UseEffect(func() {
 		store.update(func(st *capabilitiesSnapshot) {
 			st.AppMenuHosted = appMenuHosted
-			if st.AppMenuPref == appMenuCustom {
-				st.InWindowBar = true
-			} else {
-				st.InWindowBar = !appMenuHosted
-			}
 		})
 	}, appMenuHosted)
+
+	// Expose the mounted document so callbacks outside the render phase can
+	// reach the hosting engine (e.g. the in-window menu toggles).
+	kitex.UseEffectEveryRender(func() {
+		store.document = getDoc
+	})
 
 	appMenu := buildMainMenuBar(store, snap, p.Actions)
 	gfx.UseAppMenu(appMenu)
@@ -133,6 +139,17 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		}
 	}
 
+	setMainOpacity := func(v float32) {
+		if p.Actions.SetMainOpacity != nil {
+			p.Actions.SetMainOpacity(v)
+		} else if doc := getDoc(); doc != nil {
+			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+				eng.SetOpacity(v)
+			}
+		}
+		store.log(fmt.Sprintf("MainWindow: opacity -> %.0f%%", v*100))
+	}
+
 	setMainBackdrop := func(b gfx.Backdrop) {
 		active := false
 		if p.Actions.SetMainBackdrop != nil {
@@ -158,11 +175,79 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		})
 	}
 
+	setCustomTitleBar := func(custom bool) {
+		style := gfx.TitleBarNative
+		if custom {
+			style = gfx.TitleBarCustom
+			// The "Custom (≡)" toggle always promises the ≡ hamburger, so
+			// drop back to Auto App Menu when the in-window MenuBar mode was
+			// previously selected — the user can still re-pick App Menu:
+			// Custom afterwards to swap Leading back to the inline MenuBar.
+			if store.snapshot().AppMenuPref == gfx.AppMenuCustom {
+				if p.Actions.SetAppMenuPreference != nil {
+					p.Actions.SetAppMenuPreference(gfx.AppMenuAuto)
+				} else if doc := getDoc(); doc != nil {
+					if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+						gfx.SetAppMenuPreference(eng, gfx.AppMenuAuto)
+					}
+				}
+			}
+		}
+		// Switch the native OS window chrome live so the native titlebar is
+		// hidden/merged instead of stacking above the Kite-drawn headerbar.
+		winCtrl.SetTitleBarStyle(style)
+		store.update(func(st *capabilitiesSnapshot) {
+			st.CustomTitleBar = custom
+			if custom && st.AppMenuPref == gfx.AppMenuCustom {
+				st.AppMenuPref = gfx.AppMenuAuto
+			}
+			if custom {
+				st.LastMenuEvent = "TitleBar: Custom (≡) — Kite-drawn headerbar with hamburger menu"
+			} else {
+				st.LastMenuEvent = "TitleBar: Native — OS chrome, no in-app headerbar"
+			}
+			store.appendLogLocked(st, st.LastMenuEvent)
+		})
+	}
+	showCustomWindow := func() {
+		if p.Actions.ShowCustomTitleBarWindow != nil {
+			p.Actions.ShowCustomTitleBarWindow()
+			store.log("TitleBar: revealed OS custom-titlebar companion window")
+		}
+	}
+
 	var topBar kitex.Node = kitex.Empty()
-	if snap.InWindowBar {
+	var titleBar kitex.Node = kitex.Empty()
+	if snap.CustomTitleBar {
+		var leading kitex.Node
+		if snap.AppMenuPref == gfx.AppMenuCustom {
+			// Explicit in-window MenuBar replaces the ≡ hamburger inline
+			// inside the custom titlebar — never stack both menus at once.
+			// The MenuBar auto-binds the registered AppMenu and hides itself
+			// while the OS global bar hosts it.
+			leading = gfx.MenuBar.Props(gfx.MenuBarProps{
+				ID:    "window-menubar",
+				Style: style.S().Background(style.Transparent).Border(style.Border{}),
+			})
+		} else {
+			// The MenuButton auto-binds the registered AppMenu and takes over
+			// hosting from the OS global bar while mounted.
+			leading = gfx.MenuButton.Props(gfx.MenuButtonProps{
+				ID: "cap-menu-btn",
+			})
+		}
+		titleBar = gfx.TitleBar.Props(gfx.TitleBarProps{
+			ID:      "cap-titlebar",
+			Title:   "Kite Capabilities",
+			Leading: leading,
+			Trailing: gfx.View(gfx.ViewProps{ID: "cap-titlebar-pill", Style: s.Pill},
+				kitex.Text(fmt.Sprintf("Max=%v Left=%v Inset=%.0f", winCtrl.Maximized, winCtrl.ControlsOnLeft, winCtrl.SafeInset.Top))),
+		})
+	} else {
+		// The MenuBar auto-binds the registered AppMenu and renders only when
+		// the OS global bar is NOT hosting it.
 		topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
-			ID:   "window-menubar",
-			Menu: appMenu,
+			ID: "window-menubar",
 		})
 	}
 
@@ -241,14 +326,17 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	var appearanceNode kitex.Node = kitex.Empty()
 	if snap.ActiveTab == tabAll || snap.ActiveTab == tabAppearance {
 		appearanceNode = AppearanceSection.Props(AppearanceSectionProps{
-			Store:            store,
-			Snap:             snap,
-			Styles:           s,
-			Theme:            th,
-			MainBackdrop:     effectiveBackdrop,
-			SetThemePref:     setThemePref,
-			SetMainBackdrop:  setMainBackdrop,
-			SetPanelBackdrop: setPanelBackdrop,
+			Store:             store,
+			Snap:              snap,
+			Styles:            s,
+			Theme:             th,
+			MainBackdrop:      effectiveBackdrop,
+			SetThemePref:      setThemePref,
+			SetMainOpacity:    setMainOpacity,
+			SetMainBackdrop:   setMainBackdrop,
+			SetPanelBackdrop:  setPanelBackdrop,
+			SetCustomTitleBar: setCustomTitleBar,
+			ShowCustomWindow:  showCustomWindow,
 		})
 	}
 
@@ -284,6 +372,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	)
 
 	return gfx.View(gfx.ViewProps{ID: "page", Style: s.Page},
+		titleBar,
 		topBar,
 		gfx.View(gfx.ViewProps{
 			Style: style.S().
@@ -292,16 +381,17 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 				MinHeight(style.Px(0)),
 		},
 			demoutil.Showcase.Props(demoutil.ShowcaseProps{
-				Brand:        "Capabilities",
-				Eyebrow:      "KITE  /  GFX",
-				SidebarWidth: 204,
-				Hint:         "Menus, Context Menu, Tray, Backdrops, Clipboard & Launcher (" + pal.Name + " theme).",
-				Items:        capabilitySections,
-				ActiveID:     curSection.ID,
-				OnSelect:     func(id string) { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = sectionTab(id) }) },
-				Title:        curSection.Title,
-				Summary:      curSection.Summary,
-				HeaderExtra:  gfx.View(gfx.ViewProps{Style: s.WrapRow}, headerControls...),
+				Brand:         "Capabilities",
+				Eyebrow:       "KITE  /  GFX",
+				SidebarWidth:  204,
+				Hint:          "Menus, Context Menu, Tray, Backdrops, Clipboard & Launcher (" + pal.Name + " theme).",
+				Items:         capabilitySections,
+				ActiveID:      curSection.ID,
+				TransparentBg: snap.BgOpacity != bgOpacityAuto,
+				OnSelect:      func(id string) { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = sectionTab(id) }) },
+				Title:         curSection.Title,
+				Summary:       curSection.Summary,
+				HeaderExtra:   gfx.View(gfx.ViewProps{Style: s.WrapRow}, headerControls...),
 			},
 				gridNode,
 				clipboardNode,
@@ -380,10 +470,11 @@ func runTrayOnly(store *capabilitiesStore) error {
 	return eng.Run(context.Background())
 }
 
-func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
+func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, transparent bool) error {
 	app := gfx.NewApp()
 
 	var mainWin *gfx.WindowHandle
+	var customWin *gfx.WindowHandle
 	var panel *gfx.PanelHandle
 	var trayHandle *gfx.TrayHandle
 
@@ -420,8 +511,23 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 			}
 			return p
 		},
+		SetAppMenuPreference: func(p gfx.AppMenuPreference) {
+			if mainWin != nil {
+				mainWin.SetAppMenuPreference(p)
+			}
+		},
+		ShowCustomTitleBarWindow: func() {
+			if customWin != nil {
+				customWin.Show()
+			}
+		},
 		SetColorSchemePreference: func(pref gfx.Preference) {
 			app.SetColorSchemePreference(pref)
+		},
+		SetMainOpacity: func(v float32) {
+			if mainWin != nil {
+				mainWin.SetOpacity(v)
+			}
 		},
 		SetMainBackdrop: func(b gfx.Backdrop) bool {
 			if mainWin != nil {
@@ -452,15 +558,43 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 	if customMenus {
 		ctxPref = gfx.ContextMenuCustom
 	}
-	mainWin = app.AddWindow(gfx.WindowConfig{
+	mainWinCfg := gfx.WindowConfig{
 		Title:                 "Kite Capabilities",
 		Width:                 mainWindowWidth,
 		Height:                mainWindowHeight,
 		Backdrop:              gfx.BackdropWindow,
+		Transparent:           true,
 		ContextMenuPreference: ctxPref,
 		AppMenu:               buildMainMenuBar(store, initialSnap, actions),
-	})
+	}
+	// Transparent: true keeps the per-pixel transparent surface armed at all
+	// times; on macOS the window stays opaque until TitleBarCustom is active,
+	// so with Backdrop: None and Background Opacity < 100% the desktop shows
+	// straight through once the custom chrome is switched on.
+	if customTitleBar {
+		mainWinCfg.TitleBarStyle = gfx.TitleBarCustom
+	}
+	if transparent {
+		mainWinCfg.Backdrop = gfx.BackdropNone
+	}
+	mainWin = app.AddWindow(mainWinCfg)
 	mainWin.SetCloseHides(true)
+
+	if addr, ok := installDevTools(mainWin.Engine()); ok {
+		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
+	}
+
+	customWin = app.AddWindow(gfx.WindowConfig{
+		Title:                 "Kite Custom Titlebar",
+		Width:                 760,
+		Height:                480,
+		Hidden:                true,
+		Transparent:           true,
+		Backdrop:              gfx.BackdropNone,
+		TitleBarStyle:         gfx.TitleBarCustom,
+		ContextMenuPreference: ctxPref,
+	})
+	customWin.SetCloseHides(true)
 
 	panel = app.AddPanel(gfx.PanelConfig{
 		Width:      trayPanelWidth,
@@ -488,6 +622,11 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 		Store:   store,
 		Actions: actions,
 	}))
+	gfx.CreateRoot(customWin.Engine()).Render(CustomTitleBarWindowView.Props(SectionProps{
+		Store:   store,
+		Snap:    store.snapshot(),
+		Actions: actions,
+	}))
 	gfx.CreateRoot(panel.Engine()).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
@@ -500,6 +639,8 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 func main() {
 	trayOnly := flag.Bool("tray-only", false, "run as a tray-panel-only accessory app without a main window")
 	customMenus := flag.Bool("custom-menus", false, "prefer Kite GPU floating popups for context menus instead of OS-native context menus")
+	customTitleBar := flag.Bool("custom-titlebar", false, "open the main window with OS-extended custom titlebar chrome")
+	transparent := flag.Bool("transparent", false, "open the main window with a per-pixel transparent surface (no backdrop)")
 	flag.Parse()
 
 	store := newCapabilitiesStore()
@@ -508,11 +649,31 @@ func main() {
 			st.ContextMenuPref = gfx.ContextMenuCustom
 		})
 	}
+	if *customTitleBar {
+		store.update(func(st *capabilitiesSnapshot) {
+			st.CustomTitleBar = true
+		})
+	}
+	if *transparent {
+		// Launch with a crisp UI over a 65% tinted transparent desktop so both
+		// opacity modes are immediately visible without extra CLI flags.
+		store.update(func(st *capabilitiesSnapshot) {
+			st.BgOpacity = bgOpacity65
+		})
+		if runtime.GOOS == "darwin" {
+			// macOS requires Frameless, WindowRolePanel, or TitleBarCustom for
+			// per-pixel transparent surfaces without a blur backdrop.
+			customTitleBar = &[]bool{true}[0]
+			store.update(func(st *capabilitiesSnapshot) {
+				st.CustomTitleBar = true
+			})
+		}
+	}
 	var err error
 	if *trayOnly {
 		err = runTrayOnly(store)
 	} else {
-		err = runMultiSurface(store, *customMenus)
+		err = runMultiSurface(store, *customMenus, *customTitleBar, *transparent)
 	}
 	if err != nil && !errors.Is(err, gfx.ErrUnsupportedPlatform) {
 		log.Fatal(err)

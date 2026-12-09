@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -355,32 +356,13 @@ const (
 	tabOpen       sectionTab = "open"
 )
 
-type appMenuPref uint8
-
-const (
-	appMenuAuto appMenuPref = iota
-	appMenuNative
-	appMenuCustom
-)
-
-func (p appMenuPref) String() string {
-	switch p {
-	case appMenuNative:
-		return "Native"
-	case appMenuCustom:
-		return "Custom"
-	default:
-		return "Auto"
-	}
-}
-
 type capabilitiesSnapshot struct {
 	Badge           trayBadgeState
 	TitleIdx        int
 	TooltipIdx      int
-	InWindowBar     bool
+	CustomTitleBar  bool
 	AppMenuHosted   bool
-	AppMenuPref     appMenuPref
+	AppMenuPref     gfx.AppMenuPreference
 	ContextMenuPref gfx.ContextMenuPreference
 	Pinned          bool
 	PanelVisible    bool
@@ -388,6 +370,7 @@ type capabilitiesSnapshot struct {
 	PanelNotes      []string
 	PanelBackdrop   gfx.Backdrop
 	SurfaceOpacity  surfaceOpacity
+	BgOpacity       bgOpacity
 	ActiveTab       sectionTab
 	LastMenuEvent   string
 	Events          []string
@@ -410,6 +393,21 @@ type capabilitiesStore struct {
 	snap capabilitiesSnapshot
 	subs map[int]func(capabilitiesSnapshot)
 	next int
+	// setAppMenuCustomPref, when set, drives the host's AppMenu preference
+	// (gfx.AppMenuCustom suppression) so in-window menu toggles suppress the
+	// OS global bar instead of clearing the registered AppMenu.
+	setAppMenuCustomPref func(bool)
+	// document, when set, exposes the mounted document so callbacks outside
+	// the render phase can reach the hosting engine.
+	document func() dom.Document
+}
+
+// doc returns the document bound to the store, or nil when unset.
+func (s *capabilitiesStore) doc() dom.Document {
+	if s == nil || s.document == nil {
+		return nil
+	}
+	return s.document()
 }
 
 func newCapabilitiesStore() *capabilitiesStore {
@@ -419,6 +417,7 @@ func newCapabilitiesStore() *capabilitiesStore {
 			PanelNotes:     []string{"Menu shortcuts & OS roles ready"},
 			PanelBackdrop:  gfx.BackdropPanel,
 			SurfaceOpacity: surfaceBalanced,
+			BgOpacity:      bgOpacityAuto,
 			ActiveTab:      tabAll,
 			LastMenuEvent:  "Ready — trigger any menu item, context action, or tray control.",
 			Events:         []string{"Initialized Kite desktop capabilities."},
@@ -525,9 +524,25 @@ func (s *capabilitiesStore) cycleTooltip(source string) {
 }
 
 func (s *capabilitiesStore) toggleInWindowBar(source string) {
+	custom := s.snapshot().AppMenuPref != gfx.AppMenuCustom
+	if s.setAppMenuCustomPref != nil {
+		s.setAppMenuCustomPref(!custom)
+	} else if doc := s.doc(); doc != nil {
+		if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+			pref := gfx.AppMenuCustom
+			if !custom {
+				pref = gfx.AppMenuNative
+			}
+			gfx.SetAppMenuPreference(eng, pref)
+		}
+	}
 	s.update(func(snap *capabilitiesSnapshot) {
-		snap.InWindowBar = !snap.InWindowBar
-		msg := fmt.Sprintf("%s: In-Window MenuBar = %v", source, snap.InWindowBar)
+		if custom {
+			snap.AppMenuPref = gfx.AppMenuNative
+		} else {
+			snap.AppMenuPref = gfx.AppMenuCustom
+		}
+		msg := fmt.Sprintf("%s: In-Window MenuBar = %v", source, !custom)
 		snap.LastMenuEvent = msg
 		s.appendLogLocked(snap, msg)
 	})
@@ -592,7 +607,7 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 	return a.Badge == b.Badge &&
 		a.TitleIdx == b.TitleIdx &&
 		a.TooltipIdx == b.TooltipIdx &&
-		a.InWindowBar == b.InWindowBar &&
+		a.CustomTitleBar == b.CustomTitleBar &&
 		a.AppMenuHosted == b.AppMenuHosted &&
 		a.AppMenuPref == b.AppMenuPref &&
 		a.ContextMenuPref == b.ContextMenuPref &&
@@ -601,6 +616,7 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 		a.PanelOpens == b.PanelOpens &&
 		a.PanelBackdrop == b.PanelBackdrop &&
 		a.SurfaceOpacity == b.SurfaceOpacity &&
+		a.BgOpacity == b.BgOpacity &&
 		a.ActiveTab == b.ActiveTab &&
 		a.LastMenuEvent == b.LastMenuEvent &&
 		slices.Equal(a.PanelNotes, b.PanelNotes) &&
@@ -622,7 +638,10 @@ type hostActions struct {
 	HidePanel                func()
 	SetPanelPinned           func(bool)
 	SetContextMenuPreference func(gfx.ContextMenuPreference) gfx.ContextMenuPreference
+	SetAppMenuPreference     func(gfx.AppMenuPreference)
+	ShowCustomTitleBarWindow func()
 	SetColorSchemePreference func(gfx.Preference)
+	SetMainOpacity           func(float32)
 	SetMainBackdrop          func(gfx.Backdrop) bool
 	SetPanelBackdrop         func(gfx.Backdrop) bool
 	UpdateTray               func(capabilitiesSnapshot)

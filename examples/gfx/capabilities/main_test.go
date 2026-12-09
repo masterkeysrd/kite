@@ -5,11 +5,13 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -23,6 +25,30 @@ func click(t *testing.T, env *gfxtest.Environment, id string) {
 		t.Fatalf("element %q has non-clickable bounds: %+v (ok=%v)", id, r, ok)
 	}
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
+	env.Flush()
+}
+
+// waitForMenuBar flushes until the in-window MenuBar reappears or the
+// deadline elapses. The MenuButton's hosting-release effect re-renders the
+// App on a frame after the toggle click, and the store subscription can
+// unsubscribe mid-frame, so a fixed flush budget is not enough.
+func waitForMenuBar(t *testing.T, env *gfxtest.Environment) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for env.GetNodeByID("window-menubar") == nil {
+		if time.Now().After(deadline) {
+			return
+		}
+		env.Flush()
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// nudgeStore re-notifies the store so the mounted App re-renders. The
+// MenuButton's hosting-release effect can unsubscribe the store mid-frame,
+// dropping the last notification, so tests nudge once more after waiting.
+func nudgeStore(store *capabilitiesStore) {
+	store.update(func(*capabilitiesSnapshot) {})
 }
 
 func rightClick(t *testing.T, env *gfxtest.Environment, id string) {
@@ -183,12 +209,15 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 		t.Fatalf("expected quit role to trigger Quit (quitCalls=%d)", quitCalls)
 	}
 
-	// Simulate OS Global AppMenu hosting -> hides in-window MenuBar and updates status pill.
+	// Simulate OS Global AppMenu hosting -> hides in-window MenuBar, updates
+	// the status pill, and keeps compiled shortcuts active.
 	env.SetAppMenuHosted(true)
 	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
 	if env.GetNodeByID("window-menubar") != nil {
 		t.Fatal("expected in-window MenuBar hidden when AppMenuHosted is true")
 	}
+	env.Play(refreshShortcut)
+	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
 
 	// Toggling ContextMenuPreference (Auto | Native | Custom) must NOT alter AppMenu hosting.
 	click(t, env, "btn-ctxmenu-custom")
@@ -202,14 +231,27 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 		t.Fatalf("ctxPrefChanges = %v, want [ContextMenuCustom ContextMenuNative ContextMenuAuto]", ctxPrefChanges)
 	}
 
-	// Switching App Menu preference to Custom shows the in-window MenuBar even when OS-hosted.
+	// Switching App Menu preference to Custom shows the in-window MenuBar even
+	// when OS-hosted and suppresses the OS global bar so only one menu is
+	// active, while the registered AppMenu and its shortcuts stay alive.
 	click(t, env, "btn-appmenu-custom")
 	if env.GetNodeByID("window-menubar") == nil {
 		t.Fatal("expected in-window MenuBar visible when App Menu preference is Custom")
 	}
+	if engine.AppMenuHosted(env.Engine) {
+		t.Fatal("expected OS global bar suppressed while the in-window MenuBar is active")
+	}
+	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
+		t.Fatal("expected registered AppMenu to stay alive while the in-window MenuBar is active")
+	}
+	env.Play(refreshShortcut)
+	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
 	click(t, env, "btn-appmenu-native")
 	if env.GetNodeByID("window-menubar") != nil {
 		t.Fatal("expected in-window MenuBar hidden when App Menu preference is Native and OS-hosted")
+	}
+	if !engine.AppMenuHosted(env.Engine) {
+		t.Fatal("expected OS global bar restored when no in-window menu is active")
 	}
 	click(t, env, "btn-appmenu-auto")
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/masterkeysrd/kite/core/dom"
 	"runtime"
 
 	"github.com/masterkeysrd/kite/core/event"
@@ -85,7 +86,7 @@ func buildMainMenuBar(store *capabilitiesStore, snap capabilitiesSnapshot, actio
 					ID:        "view-menubar",
 					Label:     "Show In-Window Menu Bar",
 					Checkable: true,
-					Checked:   snap.InWindowBar,
+					Checked:   snap.AppMenuPref == gfx.AppMenuCustom,
 					OnClick:   func() { store.toggleInWindowBar("MenuBar") },
 				},
 				menu.Item{
@@ -288,13 +289,13 @@ var MenusSection = kitex.FC("MenusSection", func(p SectionProps) kitex.Node {
 	}
 
 	appMenuModes := []struct {
-		pref  appMenuPref
+		pref  gfx.AppMenuPreference
 		id    string
 		label string
 	}{
-		{appMenuAuto, "btn-appmenu-auto", "Auto"},
-		{appMenuNative, "btn-appmenu-native", "Native"},
-		{appMenuCustom, "btn-appmenu-custom", "Custom"},
+		{gfx.AppMenuAuto, "btn-appmenu-auto", "Auto"},
+		{gfx.AppMenuNative, "btn-appmenu-native", "Native"},
+		{gfx.AppMenuCustom, "btn-appmenu-custom", "Custom"},
 	}
 	appMenuBtns := make([]kitex.Node, 0, len(appMenuModes))
 	for _, m := range appMenuModes {
@@ -307,22 +308,22 @@ var MenusSection = kitex.FC("MenusSection", func(p SectionProps) kitex.Node {
 			ID:    m.id,
 			Style: btnStyle,
 			OnPress: func() {
+				if p.Actions.SetAppMenuPreference != nil {
+					p.Actions.SetAppMenuPreference(mode)
+				} else if doc := p.Store.doc(); doc != nil {
+					if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+						gfx.SetAppMenuPreference(eng, mode)
+					}
+				}
 				p.Store.update(func(st *capabilitiesSnapshot) {
 					st.AppMenuPref = mode
 					switch mode {
-					case appMenuCustom:
-						st.InWindowBar = true
-						st.LastMenuEvent = "AppMenu: Custom (in-window MenuBar shown)"
-					case appMenuNative:
-						st.InWindowBar = !st.AppMenuHosted
-						if st.AppMenuHosted {
-							st.LastMenuEvent = "AppMenu: Native (OS global bar active)"
-						} else {
-							st.LastMenuEvent = "AppMenu: Native requested (no OS global bar — using in-window MenuBar)"
-						}
+					case gfx.AppMenuCustom:
+						st.LastMenuEvent = "AppMenu: Custom (in-window MenuBar)"
+					case gfx.AppMenuNative:
+						st.LastMenuEvent = "AppMenu: Native (OS global bar when available)"
 					default:
-						st.InWindowBar = !st.AppMenuHosted
-						st.LastMenuEvent = "AppMenu: Auto (OS global bar when hosted, in-window MenuBar otherwise)"
+						st.LastMenuEvent = "AppMenu: Auto (OS global bar when hosted, in-window otherwise)"
 					}
 					p.Store.appendLogLocked(st, st.LastMenuEvent)
 				})

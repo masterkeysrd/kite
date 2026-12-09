@@ -94,6 +94,56 @@ const (
 	surfaceSolid    surfaceOpacity = "solid"
 )
 
+// bgOpacity selects the root page background alpha for Ghostty/Alacritty-style
+// background-only opacity: only the page background tint fades while text,
+// cards, and UI controls stay fully crisp and opaque.
+type bgOpacity string
+
+const (
+	// bgOpacityAuto keeps the historical behavior: the page background is
+	// transparent whenever an OS backdrop is active, opaque otherwise.
+	bgOpacityAuto bgOpacity = "auto"
+	bgOpacity100  bgOpacity = "100"
+	bgOpacity85   bgOpacity = "85"
+	bgOpacity65   bgOpacity = "65"
+	bgOpacity40   bgOpacity = "40"
+	bgOpacity0    bgOpacity = "0"
+)
+
+// alpha maps each explicit background opacity preset to its 8-bit alpha.
+func (o bgOpacity) alpha() uint8 {
+	switch o {
+	case bgOpacity100:
+		return 255
+	case bgOpacity85:
+		return 217
+	case bgOpacity65:
+		return 166
+	case bgOpacity40:
+		return 102
+	case bgOpacity0:
+		return 0
+	default:
+		return 255
+	}
+}
+
+// readoutLabel formats the live Appearance readout for the preset.
+func (o bgOpacity) readoutLabel() string {
+	if o == bgOpacityAuto {
+		return "Auto"
+	}
+	return string(o) + "% (text crisp)"
+}
+
+// logLabel formats the event-log label for the preset.
+func (o bgOpacity) logLabel() string {
+	if o == bgOpacityAuto {
+		return "Auto"
+	}
+	return string(o) + "%"
+}
+
 // Styles holds the theme-derived styles for the main capabilities window,
 // workbench sections, and the floating tray panel.
 type Styles struct {
@@ -523,5 +573,49 @@ func applyGlassBackdropStyles(s Styles, op surfaceOpacity, q, darkQ style.MediaQ
 	s.Body = s.Body.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
 	s.ContextHint = s.ContextHint.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
 	s.LogLine = s.LogLine.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
+	return s
+}
+
+// applyPageBackgroundOpacity chains the root page background rule for the
+// selected background-opacity preset. bgOpacityAuto preserves the historical
+// behavior (transparent page under any active OS backdrop). Explicit presets
+// tint the page background with the palette page color at the preset alpha so
+// text, cards, and controls stay crisp, and override the backdrop branch so
+// the tint works both over an OS blur backdrop and over a raw transparent
+// desktop (BackdropNone + Transparent window).
+func applyPageBackgroundOpacity(s Styles, pal palette, op bgOpacity) Styles {
+	if op == bgOpacityAuto {
+		s.Page = s.Page.Media(style.Q().Backdrop(), style.S().Background(style.Transparent))
+		return s
+	}
+	tinted := style.RGBA(pal.Page.R, pal.Page.G, pal.Page.B, op.alpha())
+	s.Page = s.Page.Background(tinted).
+		Media(style.Q().Backdrop(), style.S().Background(tinted))
+	return s
+}
+
+// applyReducedTransparencyStyles chains declarative style.Q().ReducedTransparency()
+// rules so that when the OS reduce-transparency preference is active, the frosted
+// translucent glass cards adapt to crisp opaque surfaces. The page background is
+// intentionally left untouched so backdrop transparency keeps working, unless an
+// explicit background-opacity preset is active — then the reduce-transparency
+// preference snaps the tinted page background to an opaque palette surface.
+func applyReducedTransparencyStyles(s Styles, pal palette, op bgOpacity) Styles {
+	reduceQ := style.Q().ReducedTransparency()
+	darkReduceQ := style.Q().Dark().ReducedTransparency()
+	opaque := style.S().Background(demoutil.SurfaceBg)
+	opaqueDark := style.S().Background(demoutil.DarkSurfaceBg)
+
+	s.Card = s.Card.Media(reduceQ, opaque).Media(darkReduceQ, opaqueDark)
+	s.LogCard = s.LogCard.Media(reduceQ, opaque).Media(darkReduceQ, opaqueDark)
+
+	if op != bgOpacityAuto {
+		pageOpaque := style.S().Background(pal.Page)
+		if pal.Name == "dark" {
+			pageOpaque = style.S().Background(demoutil.DarkPageBg)
+		}
+		darkPageOpaque := style.S().Background(demoutil.DarkPageBg)
+		s.Page = s.Page.Media(reduceQ, pageOpaque).Media(darkReduceQ, darkPageOpaque)
+	}
 	return s
 }

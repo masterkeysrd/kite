@@ -3,21 +3,36 @@ package main
 import (
 	"fmt"
 
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
+// setBgOpacity records the selected background-opacity preset on the shared
+// store and logs the change so every mounted view re-renders consistently.
+func setBgOpacity(store *capabilitiesStore, op bgOpacity) {
+	store.update(func(st *capabilitiesSnapshot) {
+		st.BgOpacity = op
+		msg := "Appearance: background opacity -> " + op.logLabel()
+		st.LastMenuEvent = msg
+		store.appendLogLocked(st, msg)
+	})
+}
+
 type AppearanceSectionProps struct {
-	Store            *capabilitiesStore
-	Snap             capabilitiesSnapshot
-	Styles           Styles
-	Theme            gfx.Theme
-	MainBackdrop     gfx.Backdrop
-	SetThemePref     func(gfx.Preference)
-	SetMainBackdrop  func(gfx.Backdrop)
-	SetPanelBackdrop func(gfx.Backdrop)
+	Store             *capabilitiesStore
+	Snap              capabilitiesSnapshot
+	Styles            Styles
+	Theme             gfx.Theme
+	MainBackdrop      gfx.Backdrop
+	SetThemePref      func(gfx.Preference)
+	SetMainOpacity    func(float32)
+	SetMainBackdrop   func(gfx.Backdrop)
+	SetPanelBackdrop  func(gfx.Backdrop)
+	SetCustomTitleBar func(bool)
+	ShowCustomWindow  func()
 }
 
 var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionProps) kitex.Node {
@@ -25,6 +40,31 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 	cssGlassOpen, setCSSGlassOpen := kitex.UseState(false)
 	cssBlur, setCSSBlur := kitex.UseState(float32(14))
 	cssAlpha, setCSSAlpha := kitex.UseState(uint8(92))
+	winOpacity := gfx.UseWindowOpacity()
+
+	opacitySteps := []struct {
+		value float32
+		id    string
+		label string
+	}{
+		{1.0, "btn-opacity-100", "100%"},
+		{0.9, "btn-opacity-90", "90%"},
+		{0.75, "btn-opacity-75", "75%"},
+		{0.5, "btn-opacity-50", "50%"},
+	}
+	opacityBtns := make([]kitex.Node, 0, len(opacitySteps))
+	for _, os := range opacitySteps {
+		value, id := os.value, os.id
+		btnStyle := s.Chip
+		if winOpacity == value {
+			btnStyle = s.ChipActive
+		}
+		opacityBtns = append(opacityBtns, gfx.Button(gfx.ButtonProps{
+			ID:      id,
+			Style:   btnStyle,
+			OnPress: func() { p.SetMainOpacity(value) },
+		}, kitex.Text(os.label)))
+	}
 
 	winBackdrops := []struct {
 		kind  gfx.Backdrop
@@ -71,6 +111,28 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 		}, kitex.Text(bd.label)))
 	}
 
+	titleBarModes := []struct {
+		custom bool
+		id     string
+		label  string
+	}{
+		{false, "btn-titlebar-native", "Native"},
+		{true, "btn-titlebar-custom", "Custom (≡)"},
+	}
+	titleBarBtns := make([]kitex.Node, 0, len(titleBarModes))
+	for _, tm := range titleBarModes {
+		custom := tm.custom
+		btnStyle := s.Chip
+		if p.Snap.CustomTitleBar == custom {
+			btnStyle = s.ChipActive
+		}
+		titleBarBtns = append(titleBarBtns, gfx.Button(gfx.ButtonProps{
+			ID:      tm.id,
+			Style:   btnStyle,
+			OnPress: func() { p.SetCustomTitleBar(custom) },
+		}, kitex.Text(tm.label)))
+	}
+
 	surfaces := []struct {
 		op    surfaceOpacity
 		label string
@@ -101,6 +163,32 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 		}, kitex.Text(sf.label)))
 	}
 
+	bgSteps := []struct {
+		op    bgOpacity
+		id    string
+		label string
+	}{
+		{bgOpacityAuto, "btn-bg-opacity-auto", "Auto"},
+		{bgOpacity100, "btn-bg-opacity-100", "100%"},
+		{bgOpacity85, "btn-bg-opacity-85", "85%"},
+		{bgOpacity65, "btn-bg-opacity-65", "65%"},
+		{bgOpacity40, "btn-bg-opacity-40", "40%"},
+		{bgOpacity0, "btn-bg-opacity-0", "0%"},
+	}
+	bgBtns := make([]kitex.Node, 0, len(bgSteps))
+	for _, bs := range bgSteps {
+		op, id := bs.op, bs.id
+		btnStyle := s.Chip
+		if p.Snap.BgOpacity == op {
+			btnStyle = s.ChipActive
+		}
+		bgBtns = append(bgBtns, gfx.Button(gfx.ButtonProps{
+			ID:      id,
+			Style:   btnStyle,
+			OnPress: func() { setBgOpacity(p.Store, op) },
+		}, kitex.Text(bs.label)))
+	}
+
 	accentHex := "default"
 	accentColor := demoutil.Accent
 	if p.Theme.HasAccent() {
@@ -108,8 +196,9 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 		accentHex = fmt.Sprintf("#%02x%02x%02x", ac.R, ac.G, ac.B)
 		accentColor = style.ColorFromStd(ac)
 	}
-	readout := fmt.Sprintf("OS: %s • Active: %s • Accent: %s • RM=%v HC=%v",
-		p.Theme.SystemScheme, p.Theme.Scheme, accentHex, p.Theme.ReducedMotion, p.Theme.HighContrast)
+	readout := fmt.Sprintf("OS: %s • Active: %s • Accent: %s • RM=%v HC=%v RT=%v",
+		p.Theme.SystemScheme, p.Theme.Scheme, accentHex,
+		p.Theme.ReducedMotion, p.Theme.HighContrast, p.Theme.ReducedTransparency)
 
 	var cssGlassModal kitex.Node = kitex.Empty()
 	if cssGlassOpen() {
@@ -218,6 +307,8 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 		))
 	}
 
+	bgOpacityText := p.Snap.BgOpacity.readoutLabel()
+
 	return gfx.View(gfx.ViewProps{ID: "card-appearance", Style: s.Card},
 		gfx.View(gfx.ViewProps{Style: s.CardHeader},
 			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Appearance & Backdrops")),
@@ -233,6 +324,25 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 		gfx.View(gfx.ViewProps{Style: s.WrapRow},
 			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Tray Panel:")),
 			gfx.View(gfx.ViewProps{Style: s.WrapRow}, panelBtns...),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("TitleBar:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, titleBarBtns...),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-open-custom-titlebar",
+				Style:   s.Quiet,
+				OnPress: func() { p.ShowCustomWindow() },
+			}, kitex.Text("Open Custom Titlebar Window")),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Window Opacity:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, opacityBtns...),
+			gfx.View(gfx.ViewProps{ID: "window-opacity-readout", Style: s.Mono}, kitex.Text(fmt.Sprintf("%.0f%%", winOpacity*100))),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Background Opacity:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, bgBtns...),
+			gfx.View(gfx.ViewProps{ID: "bg-opacity-readout", Style: s.Mono}, kitex.Text(bgOpacityText)),
 		),
 		gfx.View(gfx.ViewProps{Style: s.WrapRow},
 			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Card Surface:")),
@@ -260,5 +370,159 @@ var AppearanceSection = kitex.FC("AppearanceSection", func(p AppearanceSectionPr
 			gfx.View(gfx.ViewProps{ID: "appearance-theme-readout", Style: s.Mono}, kitex.Text(readout)),
 		),
 		cssGlassModal,
+	)
+})
+
+// CustomTitleBarWindowView renders the hidden companion window that showcases
+// real OS custom titlebar chrome (TitleBarCustom) side by side with the
+// Kite-drawn headerbar, live window-control status, and hamburger menu.
+var CustomTitleBarWindowView = kitex.FC("CustomTitleBarWindowView", func(p SectionProps) kitex.Node {
+	store := p.Store
+	snap := useCapabilitiesStore(store)
+	th := gfx.UseTheme()
+	pal := resolveThemePalette(th)
+	s := themed(pal)
+	s = applyPageBackgroundOpacity(s, pal, snap.BgOpacity)
+	fullBackdropQ := style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)
+	darkFullBackdropQ := style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel)
+	s = applyGlassBackdropStyles(s, snap.SurfaceOpacity, fullBackdropQ, darkFullBackdropQ)
+	s = applyReducedTransparencyStyles(s, pal, snap.BgOpacity)
+
+	ctrl := gfx.UseWindowControls()
+	effBackdrop := gfx.UseBackdrop()
+	winOpacity := gfx.UseWindowOpacity()
+	// The companion window mirrors the main window's registered AppMenu.
+	gfx.UseAppMenu(buildMainMenuBar(store, snap, p.Actions))
+
+	getDoc := gfx.UseDocument()
+	setCustomWinOpacity := func(v float32) {
+		if doc := getDoc(); doc != nil {
+			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+				eng.SetOpacity(v)
+			}
+		}
+		store.log(fmt.Sprintf("CustomTitlebarWindow: opacity -> %.0f%%", v*100))
+	}
+
+	setCustomWinBackdrop := func(b gfx.Backdrop) {
+		if doc := getDoc(); doc != nil {
+			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
+				eng.SetBackdrop(b)
+			}
+		}
+		store.log(fmt.Sprintf("CustomTitlebarWindow: backdrop -> %s", b))
+	}
+
+	customBackdrops := []struct {
+		kind  gfx.Backdrop
+		id    string
+		label string
+	}{
+		{gfx.BackdropNone, "custom-btn-backdrop-none", "None"},
+		{gfx.BackdropWindow, "custom-btn-backdrop-window", "Window"},
+	}
+	customBackdropBtns := make([]kitex.Node, 0, len(customBackdrops))
+	for _, bd := range customBackdrops {
+		kind, id := bd.kind, bd.id
+		btnStyle := s.Chip
+		if effBackdrop == kind {
+			btnStyle = s.ChipActive
+		}
+		customBackdropBtns = append(customBackdropBtns, gfx.Button(gfx.ButtonProps{
+			ID:      id,
+			Style:   btnStyle,
+			OnPress: func() { setCustomWinBackdrop(kind) },
+		}, kitex.Text(bd.label)))
+	}
+
+	winOpacitySteps := []struct {
+		value float32
+		id    string
+		label string
+	}{
+		{1.0, "custom-btn-opacity-100", "100%"},
+		{0.75, "custom-btn-opacity-75", "75%"},
+		{0.5, "custom-btn-opacity-50", "50%"},
+	}
+	customOpacityBtns := make([]kitex.Node, 0, len(winOpacitySteps))
+	for _, os := range winOpacitySteps {
+		value, id := os.value, os.id
+		btnStyle := s.Chip
+		if winOpacity == value {
+			btnStyle = s.ChipActive
+		}
+		customOpacityBtns = append(customOpacityBtns, gfx.Button(gfx.ButtonProps{
+			ID:      id,
+			Style:   btnStyle,
+			OnPress: func() { setCustomWinOpacity(value) },
+		}, kitex.Text(os.label)))
+	}
+
+	bgSteps := []struct {
+		op    bgOpacity
+		id    string
+		label string
+	}{
+		{bgOpacityAuto, "custom-btn-bg-opacity-auto", "Auto"},
+		{bgOpacity100, "custom-btn-bg-opacity-100", "100%"},
+		{bgOpacity85, "custom-btn-bg-opacity-85", "85%"},
+		{bgOpacity65, "custom-btn-bg-opacity-65", "65%"},
+		{bgOpacity40, "custom-btn-bg-opacity-40", "40%"},
+		{bgOpacity0, "custom-btn-bg-opacity-0", "0%"},
+	}
+	customBgBtns := make([]kitex.Node, 0, len(bgSteps))
+	for _, bs := range bgSteps {
+		op, id := bs.op, bs.id
+		btnStyle := s.Chip
+		if snap.BgOpacity == op {
+			btnStyle = s.ChipActive
+		}
+		customBgBtns = append(customBgBtns, gfx.Button(gfx.ButtonProps{
+			ID:      id,
+			Style:   btnStyle,
+			OnPress: func() { setBgOpacity(store, op) },
+		}, kitex.Text(bs.label)))
+	}
+
+	statusText := fmt.Sprintf("Maximized: %v   •   ControlsOnLeft: %v   •   SafeInset: %.0f/%.0f/%.0f/%.0f   •   CustomTitleBar: %v",
+		ctrl.Maximized, ctrl.ControlsOnLeft,
+		ctrl.SafeInset.Top, ctrl.SafeInset.Right, ctrl.SafeInset.Bottom, ctrl.SafeInset.Left,
+		ctrl.CustomTitleBar)
+
+	return gfx.View(gfx.ViewProps{ID: "custom-titlebar-page", Style: s.Page},
+		gfx.TitleBar.Props(gfx.TitleBarProps{
+			ID:    "custom-titlebar-bar",
+			Title: "Kite Custom Titlebar",
+			Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{
+				ID: "custom-titlebar-menu-btn",
+			}),
+			Trailing: gfx.View(gfx.ViewProps{ID: "custom-titlebar-pill", Style: s.Pill}, kitex.Text(backdropDisplayLabel(effBackdrop))),
+		}),
+		gfx.View(gfx.ViewProps{Style: s.Body},
+			gfx.View(gfx.ViewProps{ID: "card-custom-titlebar", Style: s.Card},
+				gfx.View(gfx.ViewProps{Style: s.CardHeader},
+					gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Window Controls")),
+					gfx.View(gfx.ViewProps{Style: s.PillMuted}, kitex.Text("Live Host State")),
+				),
+				gfx.View(gfx.ViewProps{Style: s.Body},
+					kitex.Text("This window runs with OS-extended custom titlebar chrome (TitleBarCustom). Drag the headerbar to move the window, double-click to maximize, and right-click for the window menu. The Kite-drawn TitleBar above mirrors the hamburger menu from the main window. With Backdrop: None and Background Opacity below 100%, the desktop shows straight through the window."),
+				),
+				gfx.View(gfx.ViewProps{Style: s.WrapRow},
+					gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Backdrop:")),
+					gfx.View(gfx.ViewProps{Style: s.WrapRow}, customBackdropBtns...),
+				),
+				gfx.View(gfx.ViewProps{Style: s.WrapRow},
+					gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Window Opacity:")),
+					gfx.View(gfx.ViewProps{Style: s.WrapRow}, customOpacityBtns...),
+					gfx.View(gfx.ViewProps{ID: "custom-window-opacity-readout", Style: s.Mono}, kitex.Text(fmt.Sprintf("%.0f%%", winOpacity*100))),
+				),
+				gfx.View(gfx.ViewProps{Style: s.WrapRow},
+					gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Background Opacity:")),
+					gfx.View(gfx.ViewProps{Style: s.WrapRow}, customBgBtns...),
+					gfx.View(gfx.ViewProps{ID: "custom-bg-opacity-readout", Style: s.Mono}, kitex.Text(snap.BgOpacity.readoutLabel())),
+				),
+				gfx.View(gfx.ViewProps{ID: "custom-titlebar-status", Style: s.Mono}, kitex.Text(statusText)),
+			),
+		),
 	)
 })
