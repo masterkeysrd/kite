@@ -10,6 +10,7 @@ import (
 )
 
 var canvases sync.Map
+var transparentCanvases sync.Map
 var nextHandle atomic.Uintptr
 
 func RegisterCanvas(canvas js.Value) uintptr {
@@ -18,8 +19,15 @@ func RegisterCanvas(canvas js.Value) uintptr {
 	return id
 }
 
+// SetCanvasTransparent marks a registered canvas so its WebGL2 context is
+// created with a premultiplied-alpha buffer that lets the page show through.
+func SetCanvasTransparent(id uintptr) {
+	transparentCanvases.Store(id, true)
+}
+
 func UnregisterCanvas(id uintptr) {
 	canvases.Delete(id)
+	transparentCanvases.Delete(id)
 }
 
 func NewWindowDriver(surfaceHandle uintptr) (*Driver, error) {
@@ -27,5 +35,9 @@ func NewWindowDriver(surfaceHandle uintptr) (*Driver, error) {
 	if !ok {
 		return nil, fmt.Errorf("webgl: unknown canvas handle %d", surfaceHandle)
 	}
-	return NewCanvasDriver(canvas.(js.Value))
+	transparent := false
+	if flag, ok := transparentCanvases.Load(surfaceHandle); ok {
+		transparent, _ = flag.(bool)
+	}
+	return NewCanvasDriverOptions(canvas.(js.Value), CanvasDriverOptions{Transparent: transparent})
 }

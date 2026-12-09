@@ -24,7 +24,13 @@ func selectLinuxWindow(
 ) (Window, error) {
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
-		// Auto-detect below.
+		// KITE_GFX_BACKEND unset: honor the typed Go config, then auto-detect.
+		switch opts.Linux.DisplayBackend {
+		case LinuxBackendWayland:
+			return openWayland(opts)
+		case LinuxBackendX11:
+			return openX11(opts)
+		}
 	case "wayland":
 		return openWayland(opts)
 	case "x11":

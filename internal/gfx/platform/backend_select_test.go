@@ -103,4 +103,48 @@ func TestSelectLinuxWindow(t *testing.T) {
 			t.Fatal("expected error when neither WAYLAND_DISPLAY nor DISPLAY is set")
 		}
 	})
+
+	t.Run("config forces wayland without displays", func(t *testing.T) {
+		opts := WindowOptions{Linux: LinuxWindowConfig{DisplayBackend: LinuxBackendWayland}}
+		w, err := selectLinuxWindow(opts, linuxEnv{}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "wl" {
+			t.Fatalf("got %q, want wl", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("config forces x11 even when WAYLAND_DISPLAY set", func(t *testing.T) {
+		opts := WindowOptions{Linux: LinuxWindowConfig{DisplayBackend: LinuxBackendX11}}
+		w, err := selectLinuxWindow(opts, linuxEnv{waylandDisplay: "wayland-0", x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "x11" {
+			t.Fatalf("got %q, want x11", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("env backend overrides config", func(t *testing.T) {
+		opts := WindowOptions{Linux: LinuxWindowConfig{DisplayBackend: LinuxBackendWayland}}
+		w, err := selectLinuxWindow(opts, linuxEnv{backend: "x11", waylandDisplay: "wayland-0", x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "x11" {
+			t.Fatalf("got %q, want x11 (env override)", w.(stubWindow).name)
+		}
+	})
+
+	t.Run("auto config keeps wayland preference", func(t *testing.T) {
+		opts := WindowOptions{Linux: LinuxWindowConfig{DisplayBackend: LinuxBackendAuto}}
+		w, err := selectLinuxWindow(opts, linuxEnv{waylandDisplay: "wayland-0", x11Display: ":0"}, okOpener("wl"), okOpener("x11"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if w.(stubWindow).name != "wl" {
+			t.Fatalf("got %q, want wl", w.(stubWindow).name)
+		}
+	})
 }

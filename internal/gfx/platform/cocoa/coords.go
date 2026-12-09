@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
 func FlipY(cocoaY, viewHeight float64) float32 {
@@ -147,7 +148,78 @@ const (
 	nsVisualEffectMaterialPopover               = 6
 	nsVisualEffectMaterialSidebar               = 7
 	nsVisualEffectMaterialUnderWindowBackground = 21
+	nsVisualEffectMaterialHUDWindow             = 13 // NSVisualEffectMaterialHUDWindow
+
+	// Portable mirrors of appkit.GlassEffectStyleRegular / GlassEffectStyleClear
+	// so this file stays buildable on non-Darwin platforms. theme_darwin_test.go
+	// asserts they match the appkit constants.
+	nsGlassEffectStyleRegular = 0
+	nsGlassEffectStyleClear   = 1
 )
+
+// resolvedMacOSBackdrop describes the concrete native backdrop a resolved
+// [contract.MacOSBackdropMaterial] maps to. Glass requests that cannot be
+// honored on the running macOS version (macOS < 26 lacks NSGlassEffectView)
+// fall back to the NSVisualEffectMaterial vibrancy instead.
+type resolvedMacOSBackdrop struct {
+	material int
+	glass    bool
+	style    int
+}
+
+// resolveMacOSBackdropMaterial maps a [contract.MacOSBackdropMaterial] override
+// for the semantic backdrop role b onto a concrete NSVisualEffectMaterial or
+// NSGlassEffectView style. isPanel reports whether the window is a floating
+// panel: panels default to liquid glass on macOS 26+. glassAvailable reports
+// whether the running macOS version provides NSGlassEffectView (macOS 26+);
+// when false, liquid-glass requests gracefully fall back to
+// NSVisualEffectMaterial vibrancy.
+func resolveMacOSBackdropMaterial(pref contract.MacOSBackdropMaterial, b theme.Backdrop, isPanel, glassAvailable bool) (resolvedMacOSBackdrop, bool) {
+	if b == theme.BackdropNone {
+		return resolvedMacOSBackdrop{}, false
+	}
+	switch pref {
+	case contract.MacOSBackdropAuto:
+		if isPanel && glassAvailable {
+			return resolvedMacOSBackdrop{glass: true, style: glassStyleForBackdrop(b)}, true
+		}
+		material, ok := backdropMaterial(b)
+		if !ok {
+			return resolvedMacOSBackdrop{}, false
+		}
+		return resolvedMacOSBackdrop{material: material}, true
+	case contract.MacOSBackdropLiquidGlass, contract.MacOSBackdropLiquidGlassClear:
+		if glassAvailable {
+			style := nsGlassEffectStyleRegular
+			if pref == contract.MacOSBackdropLiquidGlassClear {
+				style = nsGlassEffectStyleClear
+			}
+			return resolvedMacOSBackdrop{glass: true, style: style}, true
+		}
+		// macOS < 26: fall back to the idiomatic vibrancy for the role.
+		material, ok := backdropMaterial(b)
+		if !ok {
+			material = nsVisualEffectMaterialPopover
+		}
+		return resolvedMacOSBackdrop{material: material}, true
+	case contract.MacOSBackdropUnderWindowBackground:
+		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialUnderWindowBackground}, true
+	case contract.MacOSBackdropSidebar:
+		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialSidebar}, true
+	case contract.MacOSBackdropPopover:
+		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialPopover}, true
+	case contract.MacOSBackdropHUDWindow:
+		return resolvedMacOSBackdrop{material: nsVisualEffectMaterialHUDWindow}, true
+	default:
+		return resolvedMacOSBackdrop{}, false
+	}
+}
+
+// wantsMacOSTransparentSurface reports whether opts requests a per-pixel
+// transparent NSWindow surface.
+func wantsMacOSTransparentSurface(opts contract.WindowOptions) bool {
+	return opts.Transparent
+}
 
 func backdropMaterial(b theme.Backdrop) (material int, ok bool) {
 	switch b {
@@ -160,6 +232,16 @@ func backdropMaterial(b theme.Backdrop) (material int, ok bool) {
 	default:
 		return 0, false
 	}
+}
+
+// glassStyleForBackdrop picks the idiomatic NSGlassEffectView style for a
+// semantic backdrop role: window and sidebar glass reads better in the clear
+// style, panels and popovers in the regular style.
+func glassStyleForBackdrop(b theme.Backdrop) int {
+	if b == theme.BackdropWindow || b == theme.BackdropSidebar {
+		return nsGlassEffectStyleClear
+	}
+	return nsGlassEffectStyleRegular
 }
 
 func appearanceNameForPreference(p theme.Preference) string {

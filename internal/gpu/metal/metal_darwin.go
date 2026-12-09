@@ -746,6 +746,22 @@ func (s *Surface) ReadRGBA(dst []byte) error {
 	return nil
 }
 
+// SetTransparent toggles whether the layer-backed surface composites with
+// per-pixel alpha so the host window's transparent backdrop shows through.
+// Offscreen surfaces without a CAMetalLayer ignore the request.
+func (s *Surface) SetTransparent(transparent bool) {
+	if s == nil || s.layer.IsNil() {
+		return
+	}
+	s.layer.SetOpaque(!transparent)
+}
+
+// SupportsTransparent reports whether the Metal surface owns a CAMetalLayer
+// capable of non-opaque per-pixel alpha compositing.
+func (s *Surface) SupportsTransparent() bool {
+	return s != nil && !s.layer.IsNil()
+}
+
 // Close releases all per-surface Metal resources without affecting the shared Driver.
 func (s *Surface) Close() error {
 	if s == nil || s.closed {

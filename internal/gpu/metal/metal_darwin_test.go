@@ -468,3 +468,53 @@ func TestNewLayerSurfaceTransparent(t *testing.T) {
 		t.Fatal("expected CAMetalLayer to be non-opaque when transparent is true")
 	}
 }
+
+func TestSurfaceSetTransparentTogglesLayerOpaque(t *testing.T) {
+	drv := openTestDriver(t)
+	defer foundation.LockThreadWithPool()()
+	layer := mtl.NewLayer()
+	if layer.IsNil() {
+		t.Skip("CAMetalLayer unavailable")
+	}
+	layer.SetOpaque(true)
+	surf, err := drv.NewLayerSurface(layer.Ptr(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := surf.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if !surf.SupportsTransparent() {
+		t.Fatal("expected SupportsTransparent() == true for a layer-backed surface")
+	}
+	if !layer.IsOpaque() {
+		t.Fatal("expected CAMetalLayer to start opaque")
+	}
+
+	surf.SetTransparent(true)
+	if layer.IsOpaque() {
+		t.Fatal("expected layer to be non-opaque after SetTransparent(true)")
+	}
+
+	surf.SetTransparent(false)
+	if !layer.IsOpaque() {
+		t.Fatal("expected layer to be opaque again after SetTransparent(false)")
+	}
+
+	offscreen, err := drv.NewOffscreenSurface(64, 64, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := offscreen.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if offscreen.SupportsTransparent() {
+		t.Fatal("expected SupportsTransparent() == false for an offscreen surface")
+	}
+	offscreen.SetTransparent(true)
+}

@@ -108,12 +108,23 @@ var _ gpu.Surface = (*Driver)(nil)
 
 var errClosed = errors.New("webgl: driver closed")
 
+// CanvasDriverOptions configures the WebGL2 context backing a canvas driver.
+type CanvasDriverOptions struct {
+	// Transparent creates the context with an alpha buffer so the page content
+	// shows through premultiplied-alpha canvas pixels.
+	Transparent bool
+}
+
 func NewCanvasDriver(canvas js.Value) (*Driver, error) {
+	return NewCanvasDriverOptions(canvas, CanvasDriverOptions{})
+}
+
+func NewCanvasDriverOptions(canvas js.Value, opts CanvasDriverOptions) (*Driver, error) {
 	if !canvas.Truthy() || canvas.Get("getContext").Type() != js.TypeFunction {
 		return nil, errors.New("webgl: expected a canvas")
 	}
 	gl := canvas.Call("getContext", "webgl2", map[string]any{
-		"alpha":              false,
+		"alpha":              opts.Transparent,
 		"antialias":          false,
 		"depth":              false,
 		"stencil":            false,

@@ -20,6 +20,40 @@ const (
 	WindowRolePanel
 )
 
+// TitleBarStyle selects the window chrome a native window presents around its
+// content. TitleBarNative (the zero value) keeps the default OS window chrome;
+// TitleBarCustom extends content into the titlebar area so applications can
+// render unified headerbars while native drag, resize, and maximize semantics
+// stay available through [WindowControlsTarget].
+type TitleBarStyle uint8
+
+const (
+	// TitleBarNative uses the default OS window chrome (titlebar with native
+	// caption buttons and drag/resize frame).
+	TitleBarNative TitleBarStyle = iota
+	// TitleBarCustom extends content into the titlebar area so apps render
+	// unified headerbars; native traffic-light buttons (macOS) or DWM window
+	// management (Windows) and compositor move/resize (Wayland/X11) remain
+	// available via [WindowControlsTarget].
+	TitleBarCustom
+)
+
+// ResizeEdge identifies a window border or corner used for programmatic
+// resize interactions on frameless or custom-titlebar windows.
+type ResizeEdge uint8
+
+const (
+	ResizeEdgeNone ResizeEdge = iota
+	ResizeEdgeTop
+	ResizeEdgeBottom
+	ResizeEdgeLeft
+	ResizeEdgeRight
+	ResizeEdgeTopLeft
+	ResizeEdgeTopRight
+	ResizeEdgeBottomLeft
+	ResizeEdgeBottomRight
+)
+
 type WindowOptions struct {
 	CanvasID            string
 	Title               string
@@ -28,6 +62,7 @@ type WindowOptions struct {
 	Resizable           bool
 	Frameless           bool
 	Role                WindowRole
+	TitleBarStyle       TitleBarStyle
 	Hidden              bool
 	AlwaysOnTop         bool
 	SkipTaskbar         bool
@@ -39,6 +74,19 @@ type WindowOptions struct {
 	AppMenu               *menu.Menu
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
+	// Transparent requests a per-pixel transparent window surface (premultiplied
+	// alpha swapchain). When Opacity is 0 the window is fully opaque.
+	Transparent bool
+	// Opacity is the initial whole-window opacity in [0, 1]. Zero (the default)
+	// means 1.0 (fully opaque); only an explicit runtime opacity change can make
+	// a window fully transparent.
+	Opacity float32
+	// MacOS carries optional macOS-specific window overrides.
+	MacOS MacOSWindowConfig
+	// Windows carries optional Windows-specific window overrides.
+	Windows WindowsWindowConfig
+	// Linux carries optional Linux-specific window overrides.
+	Linux LinuxWindowConfig
 }
 
 func DefaultWindowOptions() WindowOptions {
@@ -162,6 +210,53 @@ type BackdropTarget interface {
 // backdrops or transparent rounded edges show through.
 type TransparentSurfaceTarget interface {
 	TransparentSurface() bool
+}
+
+// OpacityTarget is an optional interface implemented by native windows that
+// can adjust whole-window opacity natively (e.g. NSWindow.setAlphaValue:,
+// WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity).
+// SetOpacity returns true if the OS applied the opacity natively, or false
+// when the engine should apply client-side scene opacity instead (e.g. Wayland
+// or Win32 WS_EX_NOREDIRECTIONBITMAP windows).
+type OpacityTarget interface {
+	SetOpacity(opacity float32) bool
+	Opacity() float32
+}
+
+// TitleBarTarget is an optional interface implemented by native windows that
+// can switch between [TitleBarNative] and [TitleBarCustom] chrome at runtime.
+// It returns true if the OS applied the change.
+type TitleBarTarget interface {
+	SetTitleBarStyle(style TitleBarStyle) bool
+}
+
+// WindowControlsTarget is an optional interface implemented by native windows
+// that can drive low-level window management for custom titlebars: dragging,
+// edge resizing, minimize/maximize toggling, and safe-area insets for native
+// caption buttons. Windows without custom chrome (frameless panels, popups)
+// may leave it unimplemented.
+type WindowControlsTarget interface {
+	// StartDrag begins an OS-driven window move (drag-to-move).
+	StartDrag()
+	// StartResize begins an OS-driven resize along edge. It is a no-op when
+	// the platform keeps native border resize handles active.
+	StartResize(edge ResizeEdge)
+	// Minimize iconifies the window.
+	Minimize()
+	// ToggleMaximize maximizes the window when restored and restores it
+	// when maximized.
+	ToggleMaximize()
+	// Close closes the window.
+	Close()
+	// Maximized reports whether the window is currently maximized.
+	Maximized() bool
+	// ControlsOnLeft reports whether the OS caption buttons (traffic lights on
+	// macOS) render on the leading (left) edge of the titlebar.
+	ControlsOnLeft() bool
+	// SafeInset returns the content-area insets covered by native caption
+	// buttons or titlebar chrome, in logical points. It returns the zero
+	// [geom.Edges] for native chrome or when no inset applies.
+	SafeInset() geom.Edges
 }
 
 // AppOptions configures a multi-surface native application loop.
