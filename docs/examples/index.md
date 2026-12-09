@@ -37,9 +37,7 @@ Run `go run ./examples/gfx/<name>` to open a native window on macOS, Linux, or W
 | --- | --- | --- |
 | [GFX apps](../../website/src/content/docs/examples/gfx/index.mdx) | 10 apps (`dashboard`, `counter`, `form_demo`, `toasts`, `todo`, `theme`, `gallery`, `widgets`, `layout`, `styling`) | Component composition, reactive state, forms, overlays, animation, lists, system color scheme, images, layout/responsive `@media`, GPU compositing, and a gallery of every element |
 
-Four more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
+Two more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
 
-- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, `AppMenu` hosting (`OS Global Bar` vs in-window `gfx.MenuBar`), `ContextMenuPreference` (`Auto`/`Custom`), context menus, system tray, and auto-height floating tray panels (supports `-tray-only` and `-custom-menus`).
+- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, `AppMenu` hosting (`OS Global Bar` vs in-window `gfx.MenuBar`), `ContextMenuPreference` (`Auto`/`Custom`), context menus, system tray, auto-height floating tray panels, native backdrops & theme sync, plus the **Clipboard** workbench and **Launcher** (`platform/open`) tabs (supports `-tray-only` and `-custom-menus`).
 - `go run ./examples/gfx/text` showcases per-rune OS font fallback, BiDi shaping, color emoji (`sbix`/`CBDT`/`COLRv1`), variable weights, and native IME candidate positioning.
-- `go run ./examples/gfx/clipboard` is a workbench for the OS clipboard.
-- `go run ./examples/gfx/open` launches URLs and files and reveals items in the file manager.

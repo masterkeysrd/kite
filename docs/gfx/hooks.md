@@ -205,6 +205,10 @@ For multi-surface `gfx.App`, `gfx.TrayPanel`, `AppMenu`, and `ContextMenuPrefere
 | Hook | Signature | Purpose |
 | --- | --- | --- |
 | `gfx.UseColorScheme` | `func() gfx.ColorScheme` | Returns the host's preferred color scheme (`ColorSchemeLight`, `ColorSchemeDark`, or `ColorSchemeUnknown`) and re-renders on OS or host theme changes. |
+| `gfx.UseTheme` | `func() gfx.Theme` | Returns the resolved OS theme snapshot (`SystemScheme`, `Preference`, `Scheme`, `Accent`, `ReducedMotion`, `HighContrast`) and re-renders on changes. |
+| `gfx.UseBackdrop` | `func() gfx.Backdrop` | Returns the active semantic backdrop kind (`BackdropNone` when inactive) and re-renders on backdrop changes. |
+| `gfx.UseBackdropActive` | `func() bool` | Reports whether a native OS backdrop is currently active on the window or panel. |
+| `gfx.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `gfx.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
 | `gfx.UseVisible` | `func() bool` | Returns whether the owning window or floating panel is currently visible and re-renders on `EventVisibilityChange`. |
 | `gfx.UseAppMenuHosted` | `func() bool` | Reports whether an external OS shell hosts `AppMenu` and re-renders whenever host availability changes. |

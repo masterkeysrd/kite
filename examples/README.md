@@ -37,22 +37,16 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
 | [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and Responsive `@media` + `gfx.UseViewport` |
 | [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | GPU `BackdropFilter` (Gaussian blur + 7 color-matrix ops), all 12 CSS `MixBlendMode` values, `Opacity`, shadows/outlines, frosted modal dialog, `gfx.UseTheme()` OS theme/accent/accessibility, transforms, and animations |
-| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, native OS window/panel backdrops (`BackdropWindow`/`BackdropPanel`) & app-wide theme sync, auto-height tray panel and `--tray-only` accessory mode |
+| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, native OS window/panel backdrops (`BackdropWindow`/`BackdropPanel`) & app-wide theme sync, auto-height tray panel, `--tray-only` accessory mode, plus dedicated **Clipboard** (multi-MIME copy/paste & paste event inspector) and **Launcher** (`platform/open` URL/path/reveal) tabs |
 
 ### GFX platform services
 
-Run these examples from the repository root on macOS to try the native actions:
+The **Clipboard** workbench and **Resource launcher** live inside [Desktop capabilities](gfx/capabilities/) (`go run ./examples/gfx/capabilities`):
 
-- **[Clipboard](gfx/clipboard/)** — `go run ./examples/gfx/clipboard`.
-  Copy the editable draft, paste text into a separate preview, or list the MIME types
-  offered by the clipboard. Copy replaces the current clipboard contents; Paste
-  leaves the draft unchanged.
-- **[Resource launcher](gfx/open/)** — `go run ./examples/gfx/open`.
-  Open the Kite documentation in your browser, open a local file in its default app,
-  or reveal it in the file manager. The initial file is the repository’s `README.md`.
+- **Clipboard tab** — Copy the editable draft, paste text into a separate preview, list MIME formats, read/write custom MIME payloads, and inspect `ClipboardEvent` paste items.
+- **Launcher tab** — Open URLs (`open.URL`), open local files/folders (`open.Path`), or reveal items in the file manager (`open.Reveal`) with editable targets and presets.
 
-Both support `-headless` and `-out preview.svg`. Rendering a preview does not read
-or write the system clipboard, open a browser, or launch a file handler.
+Opening the showcase does not read or write the system clipboard, open a browser, or launch a file handler until you click an action.
 
 ### Terminal Controls & Text
 - **[widgets](term/widgets/)**: A component gallery with a live card for every element: `Box`, `Span`, `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`.

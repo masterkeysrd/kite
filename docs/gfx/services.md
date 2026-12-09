@@ -106,7 +106,7 @@ copyText := func() {
 }
 ```
 
-Besides `ReadText` and `WriteText`, `ListFormats`, `Read(mime)`, and `Write(mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/clipboard` for a working workbench.
+Besides `ReadText` and `WriteText`, `ListFormats`, `Read(mime)`, and `Write(mime, data)` handle other types such as `image/png` and `text/html`. Which formats exist depends on the platform, and a read can fail, so always handle the rejection. See the [Clipboard guide](../platforms/clipboard.md) for paste events and format preference, and run `go run ./examples/gfx/capabilities` (open the **Clipboard** tab) for a working workbench.
 
 ## Open links and files
 
@@ -130,7 +130,7 @@ gfx.Button(gfx.ButtonProps{
 }, kitex.Text("Documentation"))
 ```
 
-Validate user-provided input before calling these functions, and don't pass untrusted strings to `Path`. Run `go run ./examples/gfx/open` for a resource launcher that shows each outcome.
+Validate user-provided input before calling these functions, and don't pass untrusted strings to `Path`. Run `go run ./examples/gfx/capabilities` (open the **Launcher** tab) for a resource launcher that shows each outcome.
 
 ## Menus, system tray, and multi-window apps
 

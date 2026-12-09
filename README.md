@@ -39,8 +39,7 @@ to select an existing `<canvas id="app">`. The browser must support WebGL2.
 
 GFX guides cover [elements](docs/gfx/elements.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), and [headless testing](docs/gfx/testing.md).
 
-For runnable examples of native services and desktop capabilities, see the GFX [desktop capabilities showcase](examples/gfx/capabilities/) (menus, context menus, system tray, and tray panels), [clipboard workbench](examples/gfx/clipboard/),
-and [resource launcher](examples/gfx/open/).
+For runnable examples of native services and desktop capabilities, see the GFX [desktop capabilities showcase](examples/gfx/capabilities/) (menus, context menus, system tray, tray panels, native backdrops, Clipboard workbench, and Resource Launcher).
 
 ## 🚀 Getting Started
 
