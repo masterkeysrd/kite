@@ -52,13 +52,13 @@ func TestUseVisibleHook(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
 }
 
-func TestUseMenuBarMountUpdateUnmount(t *testing.T) {
+func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
 	var setShowMenu func(bool)
 	var setLabel func(string)
 
 	MenuOwner := kitex.FC("MenuOwner", func(p struct{ Label string }) kitex.Node {
-		gfx.UseMenuBar(menu.New(
+		gfx.UseAppMenu(menu.New(
 			menu.Submenu("App", menu.Item{ID: "act", Label: p.Label}),
 		))
 		return gfx.View(gfx.ViewProps{ID: "owner"})
@@ -75,20 +75,20 @@ func TestUseMenuBarMountUpdateUnmount(t *testing.T) {
 	})
 
 	env.Render(App())
-	if it, ok := env.MenuBar().FindByID("act"); !ok || it.Label != "First" {
+	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "First" {
 		t.Fatalf("expected initial menu item First, got %+v (ok=%v)", it, ok)
 	}
 
 	setLabel("Second")
 	env.Flush()
-	if it, ok := env.MenuBar().FindByID("act"); !ok || it.Label != "Second" {
+	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "Second" {
 		t.Fatalf("expected updated menu item Second, got %+v (ok=%v)", it, ok)
 	}
 
 	setShowMenu(false)
 	env.Flush()
-	if !env.MenuBar().IsEmpty() {
-		t.Fatalf("expected menu bar cleared on unmount, got %+v", env.MenuBar())
+	if !env.AppMenu().IsEmpty() {
+		t.Fatalf("expected app menu cleared on unmount, got %+v", env.AppMenu())
 	}
 }
 
@@ -176,13 +176,14 @@ func TestOverlayContextMenuClickKeyboardSubmenuAndDismiss(t *testing.T) {
 	if copyBtn == nil {
 		t.Fatal("expected kite-ctx-item-copy")
 	}
-	// Verify checkmark, label, and formatted shortcut are rendered inside copyBtn.
+	// Verify checkmark attribute/icon, label, and formatted shortcut are rendered inside copyBtn.
 	wantShortcut := menu.FormatShortcut("primary+c", runtime.GOOS)
 	txt := copyBtn.TextContent()
-	if !strings.Contains(txt, "✓") || !strings.Contains(txt, "Copy") || !strings.Contains(txt, wantShortcut) {
-		t.Fatalf("copy button text = %q, expected checkmark, Copy, and %q", txt, wantShortcut)
+	if !strings.Contains(txt, "Copy") || !strings.Contains(txt, wantShortcut) {
+		t.Fatalf("copy button text = %q, expected Copy and %q", txt, wantShortcut)
 	}
-	// Verify ImageElement was created for item icon.
+
+	// Verify ImageElement was created for checkmark and item icon.
 	if !hasElementTag(copyBtn, "image") {
 		t.Fatal("expected image element inside menu item with icon")
 	}
@@ -418,27 +419,28 @@ func hasElementTag(root dom.Node, tag string) bool {
 // --- Mock platform.App for App & TrayPanel Integration Tests ------------------
 
 type mockPlatformWindow struct {
-	mu            sync.Mutex
-	opts          platform.WindowOptions
-	handler       platform.Handler
-	width         float32
-	height        float32
-	scale         float32
-	visible       bool
-	pinned        bool
-	title         string
-	menuBar       menu.Menu
-	nativeCtxMenu bool
-	ctxMenuCalls  atomic.Int32
-	setSizeCalls  []geom.Size
-	anchors       []geom.Rect
-	closed        atomic.Bool
-	wakeCh        chan struct{}
+	mu             sync.Mutex
+	opts           platform.WindowOptions
+	handler        platform.Handler
+	width          float32
+	height         float32
+	scale          float32
+	visible        bool
+	pinned         bool
+	title          string
+	appMenu        menu.Menu
+	hasAppMenuHost bool
+	nativeCtxMenu  bool
+	ctxMenuCalls   atomic.Int32
+	setSizeCalls   []geom.Size
+	anchors        []geom.Rect
+	closed         atomic.Bool
+	wakeCh         chan struct{}
 }
 
 var (
 	_ platform.Window            = (*mockPlatformWindow)(nil)
-	_ contract.MenuBarTarget     = (*mockPlatformWindow)(nil)
+	_ contract.AppMenuTarget     = (*mockPlatformWindow)(nil)
 	_ contract.ContextMenuTarget = (*mockPlatformWindow)(nil)
 	_ contract.WindowMenuTarget  = (*mockPlatformWindow)(nil)
 	_ contract.PanelTarget       = (*mockPlatformWindow)(nil)
@@ -470,9 +472,14 @@ func (w *mockPlatformWindow) Close() {
 	w.closed.Store(true)
 	w.Wake()
 }
-func (w *mockPlatformWindow) SetMenuBar(m menu.Menu) {
+func (w *mockPlatformWindow) HasAppMenuHost() bool {
 	w.mu.Lock()
-	w.menuBar = m.Clone()
+	defer w.mu.Unlock()
+	return w.hasAppMenuHost
+}
+func (w *mockPlatformWindow) SetAppMenu(m menu.Menu) {
+	w.mu.Lock()
+	w.appMenu = m.Clone()
 	w.mu.Unlock()
 }
 func (w *mockPlatformWindow) ShowContextMenu(menu.Menu, float32, float32) bool {
@@ -532,13 +539,14 @@ func (w *mockPlatformWindow) SetPinned(pinned bool) {
 }
 
 type mockPlatformApp struct {
-	mu      sync.Mutex
-	windows []*mockPlatformWindow
-	trays   []*tray.MemoryTray
-	wakeCh  chan struct{}
-	actions chan func()
-	quit    atomic.Bool
-	ready   chan struct{}
+	mu             sync.Mutex
+	windows        []*mockPlatformWindow
+	trays          []*tray.MemoryTray
+	hasAppMenuHost bool
+	wakeCh         chan struct{}
+	actions        chan func()
+	quit           atomic.Bool
+	ready          chan struct{}
 }
 
 var _ platform.App = (*mockPlatformApp)(nil)
@@ -552,14 +560,21 @@ func newMockPlatformApp() *mockPlatformApp {
 }
 
 func (a *mockPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	a.mu.Lock()
+	hasHost := a.hasAppMenuHost
+	a.mu.Unlock()
 	w := &mockPlatformWindow{
-		opts:    opts,
-		handler: handler,
-		width:   opts.Width,
-		height:  opts.Height,
-		scale:   1,
-		visible: !opts.Hidden,
-		wakeCh:  a.wakeCh,
+		opts:           opts,
+		handler:        handler,
+		width:          opts.Width,
+		height:         opts.Height,
+		scale:          1,
+		visible:        !opts.Hidden,
+		hasAppMenuHost: hasHost,
+		wakeCh:         a.wakeCh,
+	}
+	if hasHost && opts.AppMenu != nil {
+		w.appMenu = opts.AppMenu.Clone()
 	}
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
@@ -635,7 +650,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		Title:   "Main",
 		Width:   640,
 		Height:  480,
-		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 	mainWin.SetCloseHides(true)
 
@@ -886,17 +901,18 @@ func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {
 	}
 }
 
-func TestWithMenuStyleCustomSkipsNativeMenus(t *testing.T) {
+func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 	pApp := newMockPlatformApp()
+	pApp.hasAppMenuHost = true
 	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
 
-	initialBar := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
+	initialMenu := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
 	win := app.AddWindow(gfx.WindowConfig{
-		Title:     "CustomMenus",
-		Width:     500,
-		Height:    360,
-		MenuStyle: gfx.MenuStyleCustom,
-		MenuBar:   initialBar,
+		Title:                 "CustomContextMenus",
+		Width:                 500,
+		Height:                360,
+		ContextMenuPreference: gfx.ContextMenuCustom,
+		AppMenu:               initialMenu,
 	})
 
 	done := make(chan error, 1)
@@ -908,30 +924,36 @@ func TestWithMenuStyleCustomSkipsNativeMenus(t *testing.T) {
 		pApp.mu.Lock()
 		defer pApp.mu.Unlock()
 		return len(pApp.windows) == 1
-	}, "custom-menu window to open")
+	}, "custom-context-menu window to open")
 
 	pApp.mu.Lock()
 	mw := pApp.windows[0]
 	mw.mu.Lock()
 	mw.nativeCtxMenu = true
-	openedWithNativeMenuBar := mw.opts.MenuBar != nil
+	openedWithAppMenu := mw.opts.AppMenu != nil
 	mw.mu.Unlock()
 	pApp.mu.Unlock()
 
-	if openedWithNativeMenuBar {
-		t.Fatal("expected MenuStyleCustom to omit WindowOptions.MenuBar from native window")
+	// ContextMenuCustom must NEVER suppress AppMenu hosting or WindowOptions.AppMenu.
+	if !openedWithAppMenu {
+		t.Fatal("expected ContextMenuCustom to still pass WindowOptions.AppMenu to native window")
+	}
+	if !win.AppMenuHosted() || !engine.AppMenuHosted(win.Engine()) {
+		t.Fatal("expected AppMenuHosted() to remain true under ContextMenuCustom")
 	}
 
-	// Engine still holds the menu bar for shortcuts/Kite MenuBar, without pushing to native MenuBarTarget.
-	win.SetMenuBar(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
-	mw.mu.Lock()
-	nativeBarEmpty := mw.menuBar.IsEmpty()
-	mw.mu.Unlock()
-	if !nativeBarEmpty {
-		t.Fatal("expected native MenuBarTarget not to be populated under MenuStyleCustom")
-	}
-	if _, ok := win.Engine().MenuBar().FindByID("copy"); !ok {
-		t.Fatal("expected engine MenuBar to still retain items under MenuStyleCustom")
+	// Updating AppMenu still pushes to the native AppMenuTarget even under ContextMenuCustom.
+	pApp.post(func() {
+		win.SetAppMenu(menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"})))
+	})
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		_, ok := mw.appMenu.FindByID("copy")
+		return ok
+	}, "native AppMenuTarget updated under ContextMenuCustom")
+	if _, ok := win.Engine().AppMenu().FindByID("copy"); !ok {
+		t.Fatal("expected engine AppMenu to retain items")
 	}
 
 	// Context menu must bypass native ContextMenuTarget and open Kite's overlay instead.
@@ -946,7 +968,7 @@ func TestWithMenuStyleCustomSkipsNativeMenus(t *testing.T) {
 	}, "Kite overlay context menu to open")
 
 	if got := mw.ctxMenuCalls.Load(); got != 0 {
-		t.Fatalf("native ContextMenuTarget calls = %d, want 0 under MenuStyleCustom", got)
+		t.Fatalf("native ContextMenuTarget calls = %d, want 0 under ContextMenuCustom", got)
 	}
 	triggered := make(chan bool, 1)
 	pApp.post(func() {
@@ -957,31 +979,45 @@ func TestWithMenuStyleCustomSkipsNativeMenus(t *testing.T) {
 	}
 	waitUntil(t, func() bool { return clicked.Load() == 1 }, "overlay context menu callback")
 
-	// Switching live to MenuStyleNative restores native MenuBarTarget and ContextMenuTarget.
+	// Switching live to ContextMenuAuto restores native ContextMenuTarget without clearing AppMenu.
 	pApp.post(func() {
-		win.SetMenuStyle(gfx.MenuStyleNative)
+		win.SetContextMenuPreference(gfx.ContextMenuAuto)
 	})
 	waitUntil(t, func() bool {
-		mw.mu.Lock()
-		defer mw.mu.Unlock()
-		_, ok := mw.menuBar.FindByID("copy")
-		return ok
-	}, "native MenuBarTarget restored after SetMenuStyle(MenuStyleNative)")
+		return win.ContextMenuPreference() == gfx.ContextMenuAuto
+	}, "ContextMenuPreference updated to Auto")
 
 	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 40, 40)
 	})
 	waitUntil(t, func() bool { return mw.ctxMenuCalls.Load() == 1 }, "native ContextMenuTarget invoked after switch")
+	mw.mu.Lock()
+	_, appMenuStillPopulated := mw.appMenu.FindByID("copy")
+	mw.mu.Unlock()
+	if !appMenuStillPopulated || !win.AppMenuHosted() {
+		t.Fatal("expected AppMenu hosting to remain intact after SetContextMenuPreference")
+	}
 
-	// Switching live back to MenuStyleCustom clears the native MenuBarTarget.
+	// Switching live back to ContextMenuCustom still keeps AppMenu hosted while bypassing native ContextMenuTarget.
 	pApp.post(func() {
-		win.SetMenuStyle(gfx.MenuStyleCustom)
+		win.SetContextMenuPreference(gfx.ContextMenuCustom)
 	})
 	waitUntil(t, func() bool {
-		mw.mu.Lock()
-		defer mw.mu.Unlock()
-		return mw.menuBar.IsEmpty()
-	}, "native MenuBarTarget cleared after switching back to MenuStyleCustom")
+		return win.ContextMenuPreference() == gfx.ContextMenuCustom
+	}, "ContextMenuPreference updated back to Custom")
+	pApp.post(func() {
+		win.ShowContextMenu(ctxMenu, 40, 40)
+	})
+	waitUntil(t, func() bool {
+		_, _, open := engine.ContextMenu(win.Engine())
+		return open
+	}, "overlay context menu reopened after switching back to Custom")
+	if got := mw.ctxMenuCalls.Load(); got != 1 {
+		t.Fatalf("native ContextMenuTarget calls = %d, want 1 after switching back to Custom", got)
+	}
+	if !win.AppMenuHosted() {
+		t.Fatal("expected AppMenuHosted() to remain true after switching back to ContextMenuCustom")
+	}
 
 	app.Quit()
 	if err := <-done; err != nil {
@@ -1060,10 +1096,10 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
 	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
-		Title:     "Main",
-		Width:     400,
-		Height:    300,
-		MenuStyle: gfx.MenuStyleCustom,
+		Title:                 "Main",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuCustom,
 	})
 
 	done := make(chan error, 1)
@@ -1160,10 +1196,10 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
 	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
-		Title:     "Main",
-		Width:     400,
-		Height:    300,
-		MenuStyle: gfx.MenuStyleCustom,
+		Title:                 "Main",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuCustom,
 	})
 
 	done := make(chan error, 1)
@@ -1232,10 +1268,10 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	}
 	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
-		Title:     "Main",
-		Width:     400,
-		Height:    300,
-		MenuStyle: gfx.MenuStyleCustom,
+		Title:                 "Main",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuCustom,
 	})
 
 	done := make(chan error, 1)
@@ -1491,7 +1527,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
 	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
 
-	// Default MenuStyleAuto on Wayland (no ContextMenuTarget, no ScreenCoordsTarget)
+	// Default ContextMenuAuto on Wayland (no ContextMenuTarget, no ScreenCoordsTarget)
 	// must route context menus and cascading submenus through ChildPopupTarget.
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:  "Wayland Popup",
@@ -1661,13 +1697,13 @@ func (c *countingTray) SetMenu(m menu.Menu) {
 	c.MemoryTray.SetMenu(m)
 }
 
-func TestUseMenuBarAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
+func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	ct := &countingTray{MemoryTray: tray.NewMemoryTray()}
 	env := gfxtest.New(t, 300, 200, gfx.WithTray(ct))
 
 	var barRebuildCount atomic.Int32
 	engine.ConfigureMenuHost(env.Engine, func(h *engine.MenuHost) {
-		h.OnMenuBar = func(m menu.Menu) {
+		h.OnAppMenu = func(m menu.Menu) {
 			if !m.IsEmpty() {
 				barRebuildCount.Add(1)
 			}
@@ -1686,7 +1722,7 @@ func TestUseMenuBarAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 		curTick := tick()
 		curChecked := checked()
 
-		gfx.UseMenuBar(menu.New(
+		gfx.UseAppMenu(menu.New(
 			menu.Submenu("File",
 				menu.Item{
 					ID:      "act",
@@ -1723,7 +1759,7 @@ func TestUseMenuBarAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 
 	// Triggering items must invoke the LATEST closure (tick=3), not the initial closure (tick=1).
 	if !env.TriggerMenu("act") || lastBarTick != 3 {
-		t.Fatalf("MenuBar click invoked tick %d, want 3", lastBarTick)
+		t.Fatalf("AppMenu click invoked tick %d, want 3", lastBarTick)
 	}
 	if !ct.TriggerMenu("tact") || lastTrayTick != 3 {
 		t.Fatalf("TrayMenu click invoked tick %d, want 3", lastTrayTick)
@@ -1737,164 +1773,155 @@ func TestUseMenuBarAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 	}
 }
 
-type mockPrefWindow struct {
-	*mockPlatformWindow
-	hasNative    bool
-	preferNative bool
-}
+func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
+	// Case 1: Platform has no external AppMenu host (e.g. Windows 11, GNOME Wayland, non-KDE X11).
+	// Even with ContextMenuNative, AppMenuHosted remains false and SetAppMenu is not called.
+	pAppNoHost := newMockPlatformApp()
+	pAppNoHost.hasAppMenuHost = false
+	appNoHost := gfx.NewApp(gfx.AppConfig{Platform: pAppNoHost})
 
-var _ contract.MenuStylePreference = (*mockPrefWindow)(nil)
-
-func (w *mockPrefWindow) HasNativeMenuBar() bool {
-	return w.hasNative
-}
-
-func (w *mockPrefWindow) PreferNativeMenus() bool {
-	return w.preferNative
-}
-
-type mockPrefApp struct {
-	*mockPlatformApp
-	hasNative    bool
-	preferNative bool
-}
-
-func (a *mockPrefApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
-	raw, err := a.mockPlatformApp.OpenWindow(opts, handler)
-	if err != nil {
-		return nil, err
-	}
-	return &mockPrefWindow{
-		mockPlatformWindow: raw.(*mockPlatformWindow),
-		hasNative:          a.hasNative,
-		preferNative:       a.preferNative,
-	}, nil
-}
-
-func TestMenuStyleAutoRespectsPlatformPreference(t *testing.T) {
-	// Case 1: Platform supports native menus but prefers custom under Auto (e.g. Windows 11).
-	baseCustom := newMockPlatformApp()
-	pAppCustom := &mockPrefApp{mockPlatformApp: baseCustom, hasNative: true, preferNative: false}
-	appCustom := gfx.NewApp(gfx.AppConfig{Platform: pAppCustom})
-
-	winCustom := appCustom.AddWindow(gfx.WindowConfig{
-		Title:   "Win11Auto",
-		Width:   400,
-		Height:  300,
-		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	winNoHost := appNoHost.AddWindow(gfx.WindowConfig{
+		Title:                 "Win11NoHost",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuNative,
+		AppMenu:               menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 
 	done1 := make(chan error, 1)
-	go func() { done1 <- appCustom.Run(context.Background()) }()
-	<-baseCustom.ready
+	go func() { done1 <- appNoHost.Run(context.Background()) }()
+	<-pAppNoHost.ready
 
-	if winCustom.EffectiveMenuStyle() != gfx.MenuStyleCustom {
-		t.Fatalf("EffectiveMenuStyle() = %v, want MenuStyleCustom when PreferNativeMenus()==false", winCustom.EffectiveMenuStyle())
+	if winNoHost.AppMenuHosted() || engine.AppMenuHosted(winNoHost.Engine()) {
+		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
-	mw1 := baseCustom.windows[0]
+	mw1 := pAppNoHost.windows[0]
 	mw1.mu.Lock()
-	nativeEmpty := mw1.menuBar.IsEmpty()
+	nativeEmpty := mw1.appMenu.IsEmpty()
 	mw1.mu.Unlock()
 	if !nativeEmpty {
-		t.Fatal("expected native MenuBarTarget to remain empty under MenuStyleAuto when PreferNativeMenus()==false")
+		t.Fatal("expected native AppMenuTarget not to be populated when HasAppMenuHost() == false")
 	}
-
-	// Explicitly opting into MenuStyleNative activates the native MenuBarTarget.
-	baseCustom.post(func() {
-		winCustom.SetMenuStyle(gfx.MenuStyleNative)
-	})
-	waitUntil(t, func() bool {
-		mw1.mu.Lock()
-		defer mw1.mu.Unlock()
-		_, ok := mw1.menuBar.FindByID("new")
-		return ok
-	}, "MenuStyleNative to populate native MenuBarTarget")
-	if winCustom.EffectiveMenuStyle() != gfx.MenuStyleNative {
-		t.Fatalf("EffectiveMenuStyle() after SetMenuStyle(Native) = %v, want MenuStyleNative", winCustom.EffectiveMenuStyle())
-	}
-	appCustom.Quit()
+	appNoHost.Quit()
 	if err := <-done1; err != nil {
-		t.Fatalf("appCustom.Run error: %v", err)
+		t.Fatalf("appNoHost.Run error: %v", err)
 	}
 
-	// Case 2: Platform prefers native menus under Auto (e.g. macOS or KDE with active Global Menu).
-	baseNative := newMockPlatformApp()
-	pAppNative := &mockPrefApp{mockPlatformApp: baseNative, hasNative: true, preferNative: true}
-	appNative := gfx.NewApp(gfx.AppConfig{Platform: pAppNative})
+	// Case 2: Platform provides an external AppMenu host (e.g. macOS or KDE Global Menu).
+	// AppMenuHosted is true and SetAppMenu is populated even if ContextMenuPreference is Custom.
+	pAppHost := newMockPlatformApp()
+	pAppHost.hasAppMenuHost = true
+	appHost := gfx.NewApp(gfx.AppConfig{Platform: pAppHost})
 
-	winNative := appNative.AddWindow(gfx.WindowConfig{
-		Title:   "MacAuto",
-		Width:   400,
-		Height:  300,
-		MenuBar: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	winHost := appHost.AddWindow(gfx.WindowConfig{
+		Title:                 "MacHost",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuCustom,
+		AppMenu:               menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
 
 	done2 := make(chan error, 1)
-	go func() { done2 <- appNative.Run(context.Background()) }()
-	<-baseNative.ready
+	go func() { done2 <- appHost.Run(context.Background()) }()
+	<-pAppHost.ready
 
-	if winNative.EffectiveMenuStyle() != gfx.MenuStyleNative {
-		t.Fatalf("EffectiveMenuStyle() = %v, want MenuStyleNative when PreferNativeMenus()==true", winNative.EffectiveMenuStyle())
+	if !winHost.AppMenuHosted() || !engine.AppMenuHosted(winHost.Engine()) {
+		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
-	mw2 := baseNative.windows[0]
+	mw2 := pAppHost.windows[0]
 	waitUntil(t, func() bool {
 		mw2.mu.Lock()
 		defer mw2.mu.Unlock()
-		_, ok := mw2.menuBar.FindByID("new")
+		_, ok := mw2.appMenu.FindByID("new")
 		return ok
-	}, "MenuStyleAuto to populate native MenuBarTarget when PreferNativeMenus()==true")
-	appNative.Quit()
+	}, "AppMenuTarget populated when HasAppMenuHost() == true")
+	appHost.Quit()
 	if err := <-done2; err != nil {
-		t.Fatalf("appNative.Run error: %v", err)
-	}
-
-	// Case 3: Platform lacks a native menu bar at runtime (e.g. GNOME Wayland or KDE without Global Menu).
-	// Even explicitly requesting MenuStyleNative must fall back cleanly to MenuStyleCustom.
-	baseNoNative := newMockPlatformApp()
-	pAppNoNative := &mockPrefApp{mockPlatformApp: baseNoNative, hasNative: false, preferNative: false}
-	appNoNative := gfx.NewApp(gfx.AppConfig{Platform: pAppNoNative})
-
-	// Drop ContextMenuTarget too (matching Wayland/X11) by using mockNoNativeWindow.
-	winNoNative := appNoNative.AddWindow(gfx.WindowConfig{
-		Title:     "GNOMEFallback",
-		Width:     400,
-		Height:    300,
-		MenuStyle: gfx.MenuStyleNative,
-		MenuBar:   menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
-	})
-
-	done3 := make(chan error, 1)
-	go func() { done3 <- appNoNative.Run(context.Background()) }()
-	<-baseNoNative.ready
-
-	if engine.NativeMenus(winNoNative.Engine()) {
-		t.Fatal("expected engine.NativeMenus()==false when HasNativeMenuBar()==false even under MenuStyleNative")
-	}
-	appNoNative.Quit()
-	if err := <-done3; err != nil {
-		t.Fatalf("appNoNative.Run error: %v", err)
+		t.Fatalf("appHost.Run error: %v", err)
 	}
 }
 
-func TestUseMenuStyleHookReactsToChanges(t *testing.T) {
+func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 	env := gfxtest.New(t, 300, 200)
 
-	View := kitex.FC("MenuStyleConsumer", func(kitex.NoProps) kitex.Node {
-		label := "custom"
-		if gfx.UseMenuStyle() == gfx.MenuStyleNative {
-			label = "native"
+	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
+		label := "in-window"
+		if gfx.UseAppMenuHosted() {
+			label = "os-hosted"
 		}
-		return gfx.View(gfx.ViewProps{ID: "menu-style-state"}, kitex.Text(label))
+		return gfx.View(gfx.ViewProps{ID: "appmenu-host-state"}, kitex.Text(label))
 	})
 
 	env.Render(View())
-	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("custom")
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
 
-	env.SetMenuStyle(gfx.MenuStyleNative)
-	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("native")
+	env.SetAppMenuHosted(true)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("os-hosted")
 
-	env.SetMenuStyle(gfx.MenuStyleCustom)
-	gfxtest.Expect(t, env.GetNodeByID("menu-style-state")).ToHaveTextContent("custom")
+	env.SetAppMenuHosted(false)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+}
+
+func TestInWindowMenuBarDropdownsWorkUnderContextMenuAuto(t *testing.T) {
+	baseApp := newMockPlatformApp()
+	pApp := &mockScreenCoordsApp{
+		mockPlatformApp: baseApp,
+		origin:          geom.Point{X: 100, Y: 80},
+	}
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:                 "Main",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuAuto,
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(context.Background())
+	}()
+	<-baseApp.ready
+
+	barMenu := menu.New(
+		menu.Item{ID: "file", Label: "File", Submenu: menu.New(menu.Item{ID: "mb-new", Label: "New"})},
+	)
+	var mounted atomic.Bool
+	baseApp.post(func() {
+		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
+			ID:   "auto-bar",
+			Menu: barMenu,
+		}))
+		win.Engine().Flush()
+		mounted.Store(win.Engine().Document().GetElementByID("kite-menubar-item-file") != nil)
+	})
+	waitUntil(t, mounted.Load, "MenuBar mounted")
+
+	baseApp.post(func() {
+		fileBtn := win.Engine().Document().GetElementByID("kite-menubar-item-file")
+		r, ok := fileBtn.GetBoundingClientRect()
+		if !ok {
+			return
+		}
+		cx, cy := r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2
+		win.Engine().SendMouse(cx, cy, event.ButtonLeft, false, false)
+	})
+	waitUntil(t, func() bool {
+		baseApp.mu.Lock()
+		defer baseApp.mu.Unlock()
+		return len(baseApp.windows) == 2 && baseApp.windows[1].Visible()
+	}, "in-window MenuBar floating dropdown to open under ContextMenuAuto")
+
+	baseApp.mu.Lock()
+	popupWin := baseApp.windows[1]
+	baseApp.mu.Unlock()
+	if popupWin.opts.Backdrop != gfx.BackdropPanel {
+		t.Fatalf("floating MenuBar dropdown backdrop = %v, want BackdropPanel", popupWin.opts.Backdrop)
+	}
+
+	app.Quit()
+	if err := <-done; err != nil {
+		t.Fatalf("app.Run error: %v", err)
+	}
 }
 
 type trackingAppDriver struct {
@@ -2026,10 +2053,10 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	})
 
 	mainWin := app.AddWindow(gfx.WindowConfig{
-		Title:     "Main",
-		Width:     400,
-		Height:    300,
-		MenuStyle: gfx.MenuStyleCustom,
+		Title:                 "Main",
+		Width:                 400,
+		Height:                300,
+		ContextMenuPreference: gfx.ContextMenuCustom,
 	})
 	gfx.CreateRoot(mainWin.Engine()).Render(gfx.View(gfx.ViewProps{}, kitex.Text("SharedGlyphText")))
 

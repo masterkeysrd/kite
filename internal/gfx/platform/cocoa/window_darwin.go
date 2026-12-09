@@ -70,7 +70,7 @@ type Window struct {
 var (
 	_ contract.Window                   = (*Window)(nil)
 	_ contract.IMETarget                = (*Window)(nil)
-	_ contract.MenuBarTarget            = (*Window)(nil)
+	_ contract.AppMenuTarget            = (*Window)(nil)
 	_ contract.ContextMenuTarget        = (*Window)(nil)
 	_ contract.PanelTarget              = (*Window)(nil)
 	_ contract.ScreenCoordsTarget       = (*Window)(nil)
@@ -256,8 +256,8 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	}
 	w.resize()
 
-	if opts.MenuBar != nil {
-		w.SetMenuBar(*opts.MenuBar)
+	if opts.AppMenu != nil {
+		w.SetAppMenu(*opts.AppMenu)
 	} else if appOwner == nil && opts.Role != contract.WindowRolePanel {
 		installMenu(w.app, w.native, opts.Title)
 	}
@@ -292,20 +292,12 @@ func (w *Window) SetTitle(s string) {
 	w.native.SetTitle(s)
 }
 
-var _ contract.MenuStylePreference = (*Window)(nil)
-
-// HasNativeMenuBar reports true on macOS, where the global NSMenu bar is always available.
-func (w *Window) HasNativeMenuBar() bool {
+// HasAppMenuHost reports true on macOS, where the global NSMenu bar is always available.
+func (w *Window) HasAppMenuHost() bool {
 	return true
 }
 
-// PreferNativeMenus reports true on macOS, where the global NSMenu menu bar
-// and native context menus are the platform-idiomatic default.
-func (w *Window) PreferNativeMenus() bool {
-	return true
-}
-
-func (w *Window) SetMenuBar(m menu.Menu) {
+func (w *Window) SetAppMenu(m menu.Menu) {
 	if w.closed.Load() || !foundation.IsMainThread() {
 		return
 	}

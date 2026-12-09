@@ -612,72 +612,72 @@ func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 		t.Fatalf("an unchanged-by-the-app render keeps the user's choices: checked=%v group=%q area=%q",
 			box.Checked(), group.Value(), area.Value())
 	}
-		checked, radio, text, progress = false, "b", "reset", 0.9
-		rerender()
-		env.Flush()
-		if box.Checked() || group.Value() != "b" || area.Value() != "reset" || bar.Value() != 0.9 {
-			t.Errorf("new props should win: checked=%v group=%q area=%q bar=%v", box.Checked(), group.Value(), area.Value(), bar.Value())
-		}
+	checked, radio, text, progress = false, "b", "reset", 0.9
+	rerender()
+	env.Flush()
+	if box.Checked() || group.Value() != "b" || area.Value() != "reset" || bar.Value() != 0.9 {
+		t.Errorf("new props should win: checked=%v group=%q area=%q bar=%v", box.Checked(), group.Value(), area.Value(), bar.Value())
 	}
+}
 
-	func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
-		env := gfxtest.New(t, 400, 300, gfx.WithColorScheme(gfx.ColorSchemeLight))
-		input := element.TextInput("InputText")
-		area := element.TextArea("AreaText")
-		sel := element.Select(element.Option("a", "SelectText"))
-		sel.SetValue("a")
+func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
+	env := gfxtest.New(t, 400, 300, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	input := element.TextInput("InputText")
+	area := element.TextArea("AreaText")
+	sel := element.Select(element.Option("a", "SelectText"))
+	sel.SetValue("a")
 
-		// Mount inside a container with light inherited ink (like a dark card).
-		root := element.View(input, area, sel).Style(style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(8).
-			Color(style.Hex("#f1f5f9")).
-			Background(style.Hex("#0f172a")))
-		env.Mount(root)
-		env.Flush()
+	// Mount inside a container with light inherited ink (like a dark card).
+	root := element.View(input, area, sel).Style(style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(8).
+		Color(style.Hex("#f1f5f9")).
+		Background(style.Hex("#0f172a")))
+	env.Mount(root)
+	env.Flush()
 
-		luminance := func(c gpu.Color) float32 {
-			return 0.2126*c.R + 0.7152*c.G + 0.0722*c.B
-		}
-		checkContrast := func(mode string) {
-			t.Helper()
-			for _, tc := range []struct {
-				name string
-				el   dom.Element
-			}{
-				{"TextInput", input},
-				{"TextArea", area},
-				{"Select", sel},
-			} {
-				comp, ok := style.ComputedFor(tc.el)
-				if !ok {
-					t.Fatalf("%s: missing computed style for %s", mode, tc.name)
-				}
-				bgLum := luminance(gpu.Color{R: float32(comp.Background.R) / 255, G: float32(comp.Background.G) / 255, B: float32(comp.Background.B) / 255})
-				fgLum := luminance(gpu.Color{R: float32(comp.Color.R) / 255, G: float32(comp.Color.G) / 255, B: float32(comp.Color.B) / 255})
-				diff := bgLum - fgLum
-				if diff < 0 {
-					diff = -diff
-				}
-				if diff < 0.5 {
-					t.Fatalf("%s %s: low contrast bg=%v fg=%v (lum diff=%.2f)", mode, tc.name, comp.Background, comp.Color, diff)
-				}
+	luminance := func(c gpu.Color) float32 {
+		return 0.2126*c.R + 0.7152*c.G + 0.0722*c.B
+	}
+	checkContrast := func(mode string) {
+		t.Helper()
+		for _, tc := range []struct {
+			name string
+			el   dom.Element
+		}{
+			{"TextInput", input},
+			{"TextArea", area},
+			{"Select", sel},
+		} {
+			comp, ok := style.ComputedFor(tc.el)
+			if !ok {
+				t.Fatalf("%s: missing computed style for %s", mode, tc.name)
+			}
+			bgLum := luminance(gpu.Color{R: float32(comp.Background.R) / 255, G: float32(comp.Background.G) / 255, B: float32(comp.Background.B) / 255})
+			fgLum := luminance(gpu.Color{R: float32(comp.Color.R) / 255, G: float32(comp.Color.G) / 255, B: float32(comp.Color.B) / 255})
+			diff := bgLum - fgLum
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff < 0.5 {
+				t.Fatalf("%s %s: low contrast bg=%v fg=%v (lum diff=%.2f)", mode, tc.name, comp.Background, comp.Color, diff)
 			}
 		}
-
-		checkContrast("light")
-		inLight, _ := style.ComputedFor(input)
-
-		env.Engine.SetColorScheme(gfx.ColorSchemeDark)
-		env.Flush()
-		checkContrast("dark")
-		inDark, _ := style.ComputedFor(input)
-
-		if inDark.Background == inLight.Background {
-			t.Fatalf("TextInput background did not adapt to ColorSchemeDark: %v", inDark.Background)
-		}
-		if luminance(gpu.Color{R: float32(inDark.Background.R) / 255, G: float32(inDark.Background.G) / 255, B: float32(inDark.Background.B) / 255}) >= 0.3 {
-			t.Fatalf("TextInput dark background should be dark, got %v", inDark.Background)
-		}
 	}
+
+	checkContrast("light")
+	inLight, _ := style.ComputedFor(input)
+
+	env.Engine.SetColorScheme(gfx.ColorSchemeDark)
+	env.Flush()
+	checkContrast("dark")
+	inDark, _ := style.ComputedFor(input)
+
+	if inDark.Background == inLight.Background {
+		t.Fatalf("TextInput background did not adapt to ColorSchemeDark: %v", inDark.Background)
+	}
+	if luminance(gpu.Color{R: float32(inDark.Background.R) / 255, G: float32(inDark.Background.G) / 255, B: float32(inDark.Background.B) / 255}) >= 0.3 {
+		t.Fatalf("TextInput dark background should be dark, got %v", inDark.Background)
+	}
+}

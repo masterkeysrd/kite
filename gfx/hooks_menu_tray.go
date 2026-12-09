@@ -95,8 +95,8 @@ type visibleHost interface {
 	Visible() bool
 }
 
-type menuBarHost interface {
-	SetMenuBar(menu.Menu)
+type appMenuHost interface {
+	SetAppMenu(menu.Menu)
 }
 
 type trayHost interface {
@@ -123,37 +123,37 @@ func resolveTray(doc dom.Document) tray.Tray {
 	return nil
 }
 
-func resolveMenuStyleState(doc dom.Document) MenuStyle {
+func resolveAppMenuHosted(doc dom.Document) bool {
 	if doc == nil {
-		return MenuStyleCustom
+		return false
 	}
-	if eng, ok := dom.HostAs[*Engine](doc); ok && engine.NativeMenus(eng) {
-		return MenuStyleNative
+	if eng, ok := dom.HostAs[*Engine](doc); ok {
+		return engine.AppMenuHosted(eng)
 	}
-	return MenuStyleCustom
+	return false
 }
 
-// UseMenuStyle returns the window's resolved effective [MenuStyle]
-// ([MenuStyleNative] when a native OS menu bar is active, or [MenuStyleCustom]
-// when the app should render an in-window [MenuBar]) and re-renders whenever
-// the resolved style changes.
-func UseMenuStyle() MenuStyle {
+// UseAppMenuHosted reports whether an external OS shell (such as macOS global
+// NSMenu or KDE Global Menu) is currently hosting the window's application
+// menu, and re-renders whenever host availability changes. When false, the
+// application should render an in-window [MenuBar].
+func UseAppMenuHosted() bool {
 	getDoc := UseDocument()
-	cur, setCur := kitex.UseState(resolveMenuStyleState(getDoc()))
+	hosted, setHosted := kitex.UseState(resolveAppMenuHosted(getDoc()))
 	kitex.UseEffectCleanup(func() func() {
 		doc := getDoc()
 		if doc == nil {
 			return nil
 		}
-		sub := doc.AddEventListener(engine.EventMenuStyleChange, func(event.Event) {
-			setCur(resolveMenuStyleState(doc))
+		sub := doc.AddEventListener(engine.EventAppMenuHostChange, func(event.Event) {
+			setHosted(resolveAppMenuHosted(doc))
 		})
-		if resolved := resolveMenuStyleState(doc); resolved != cur() {
-			setCur(resolved)
+		if cur := resolveAppMenuHosted(doc); cur != hosted() {
+			setHosted(cur)
 		}
 		return sub.Cancel
 	})
-	return cur()
+	return hosted()
 }
 
 // UseVisible returns the host window or panel's current visibility and
@@ -179,10 +179,10 @@ func UseVisible() bool {
 	return visible()
 }
 
-// UseMenuBar declaratively binds m as the engine's menu bar while the
-// component is mounted, rebuilding the menu bar only when its structure or
+// UseAppMenu declaratively binds m as the engine's application menu while the
+// component is mounted, rebuilding the OS menu only when its structure or
 // visual metadata changes while always invoking the latest OnClick closures.
-func UseMenuBar(m menu.Menu) {
+func UseAppMenu(m menu.Menu) {
 	getDoc := UseDocument()
 	snapshot := m.Clone()
 	stateRef := kitex.UseRef(&menuHookState{})
@@ -191,7 +191,7 @@ func UseMenuBar(m menu.Menu) {
 		if doc == nil {
 			return
 		}
-		h, ok := dom.HostAs[menuBarHost](doc)
+		h, ok := dom.HostAs[appMenuHost](doc)
 		if !ok {
 			return
 		}
@@ -201,7 +201,7 @@ func UseMenuBar(m menu.Menu) {
 			st.bound = true
 			st.lastHost = any(h)
 			st.lastMenu = snapshot
-			h.SetMenuBar(wrapLiveMenu(snapshot, st))
+			h.SetAppMenu(wrapLiveMenu(snapshot, st))
 		}
 	})
 	kitex.UseEffectCleanup(func() func() {
@@ -209,7 +209,7 @@ func UseMenuBar(m menu.Menu) {
 		if doc == nil {
 			return nil
 		}
-		h, ok := dom.HostAs[menuBarHost](doc)
+		h, ok := dom.HostAs[appMenuHost](doc)
 		if !ok {
 			return nil
 		}
@@ -219,7 +219,7 @@ func UseMenuBar(m menu.Menu) {
 			st.bound = false
 			st.lastHost = nil
 			st.lastMenu = menu.Menu{}
-			h.SetMenuBar(menu.Menu{})
+			h.SetAppMenu(menu.Menu{})
 		}
 	})
 }

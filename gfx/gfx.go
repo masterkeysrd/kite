@@ -138,23 +138,22 @@ type MenuItem = menu.Item
 // MenuIcon describes a menu or tray icon backed by a decoded image.
 type MenuIcon = menu.Icon
 
-// MenuStyle controls whether a window delegates menus to the OS or renders
-// them with Kite's GPU overlay components.
-type MenuStyle uint8
+// ContextMenuPreference expresses how a window prefers to present ephemeral
+// context menus. It is strictly a preference and never affects AppMenu hosting.
+type ContextMenuPreference uint8
 
 const (
-	// MenuStyleAuto picks the platform-idiomatic default: OS-native menus on
-	// macOS and on KDE when a Global Menu registrar is active, and Kite's
-	// custom GPU-rendered menus on Windows, GNOME Wayland, non-KDE X11, and Web.
-	MenuStyleAuto MenuStyle = iota
-	// MenuStyleNative explicitly prefers OS-native menus wherever the platform
-	// implements native menu APIs (including Win32 HMENU/TrackPopupMenuEx on
-	// Windows and KDE AppMenu on Linux), falling back to Kite's custom menus
-	// only when the platform provides no native menu API.
-	MenuStyleNative
-	// MenuStyleCustom bypasses OS-native menu bars and popup context menus so
-	// Kite renders all menus with its GPU overlay/components on every OS.
-	MenuStyleCustom
+	// ContextMenuAuto (default) uses OS-native context menus where the
+	// platform offers modern native support (macOS NSMenu) and Kite's
+	// OS-styled floating GPU popups everywhere else (Windows 11, Linux, Web).
+	ContextMenuAuto ContextMenuPreference = iota
+	// ContextMenuNative prefers OS-native context menus wherever available
+	// (macOS NSMenu), falling back cleanly to Kite's floating GPU popups on
+	// platforms without a modern native context menu API.
+	ContextMenuNative
+	// ContextMenuCustom prefers Kite's GPU floating popups even on
+	// platforms with native context menus (e.g. macOS).
+	ContextMenuCustom
 )
 
 // Tray is the port-neutral contract for a system tray / status bar item.
@@ -239,9 +238,9 @@ func WithTray(t tray.Tray) Option {
 	return func(o *Options) { o.Tray = t }
 }
 
-// WithInitialMenuBar sets the engine's initial menu bar.
-func WithInitialMenuBar(m menu.Menu) Option {
-	return func(o *Options) { o.MenuBar = m.Clone() }
+// WithInitialAppMenu sets the engine's initial application menu.
+func WithInitialAppMenu(m menu.Menu) Option {
+	return func(o *Options) { o.AppMenu = m.Clone() }
 }
 
 // WithHidden controls whether the engine starts hidden (visible = false).

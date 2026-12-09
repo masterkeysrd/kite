@@ -26,7 +26,7 @@ var (
 	darkLine = demoutil.DarkLine
 	cardBg   = demoutil.SurfaceBg
 
-	inputFoc  = style.S().Background(cardBg).Border(style.BorderRounded(1, teal, 8)).Media(demoutil.DarkQuery, style.S().Background(demoutil.DarkSurfaceBg).Border(style.BorderRounded(1, sky, 8)))
+	inputFoc = style.S().Background(cardBg).Border(style.BorderRounded(1, teal, 8)).Media(demoutil.DarkQuery, style.S().Background(demoutil.DarkSurfaceBg).Border(style.BorderRounded(1, sky, 8)))
 
 	pageStyle = demoutil.ShellPageStyle.FlexDirection(style.FlexColumn)
 

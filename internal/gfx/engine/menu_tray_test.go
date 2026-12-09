@@ -39,7 +39,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 	eng := engine.New(nil, nil, engine.Options{
 		Width:   300,
 		Height:  200,
-		MenuBar: m,
+		AppMenu: m,
 		Tray:    tr,
 		Hidden:  true,
 	})
@@ -51,9 +51,9 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 	if eng.Tray() != tr {
 		t.Fatal("expected Tray() to return configured tray")
 	}
-	gotMenu := eng.MenuBar()
+	gotMenu := eng.AppMenu()
 	if len(gotMenu.Items) != 1 || gotMenu.Items[0].Label != "File" {
-		t.Fatalf("unexpected MenuBar: %+v", gotMenu)
+		t.Fatalf("unexpected AppMenu: %+v", gotMenu)
 	}
 
 	eng2 := engine.New(nil, nil, engine.Options{Width: 100, Height: 100})
@@ -63,28 +63,64 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 	}
 }
 
-func TestMenuBarCloneAndHandler(t *testing.T) {
+func TestAppMenuCloneAndHandler(t *testing.T) {
 	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var notified menu.Menu
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnMenuBar = func(m menu.Menu) {
+		h.OnAppMenu = func(m menu.Menu) {
 			notified = m
 		}
 	})
 
 	src := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
-	eng.SetMenuBar(src)
+	eng.SetAppMenu(src)
 	src.Items[0].Label = "Mutated"
 
 	if notified.Items[0].Label != "Edit" {
 		t.Fatalf("handler received mutated label %q, want Edit", notified.Items[0].Label)
 	}
-	got := eng.MenuBar()
+	got := eng.AppMenu()
 	got.Items[0].Label = "Mutated2"
-	if eng.MenuBar().Items[0].Label != "Edit" {
-		t.Fatal("MenuBar() did not return an isolated clone")
+	if eng.AppMenu().Items[0].Label != "Edit" {
+		t.Fatal("AppMenu() did not return an isolated clone")
+	}
+}
+
+func TestAppMenuHostedAndEvent(t *testing.T) {
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	defer eng.Close()
+
+	if engine.AppMenuHosted(eng) {
+		t.Fatal("expected AppMenuHosted to default to false")
+	}
+
+	var events int
+	eng.Document().AddEventListener(engine.EventAppMenuHostChange, func(ev event.Event) {
+		events++
+	})
+
+	engine.SetAppMenuHosted(eng, true)
+	if !engine.AppMenuHosted(eng) {
+		t.Fatal("expected AppMenuHosted to be true")
+	}
+	if events != 1 {
+		t.Fatalf("events = %d, want 1", events)
+	}
+
+	// Setting the same state is a no-op.
+	engine.SetAppMenuHosted(eng, true)
+	if events != 1 {
+		t.Fatalf("duplicate SetAppMenuHosted emitted extra event: %d", events)
+	}
+
+	engine.SetAppMenuHosted(eng, false)
+	if engine.AppMenuHosted(eng) {
+		t.Fatal("expected AppMenuHosted to be false")
+	}
+	if events != 2 {
+		t.Fatalf("events = %d, want 2", events)
 	}
 }
 
@@ -169,12 +205,12 @@ func TestWindowMenuHandler(t *testing.T) {
 	}
 }
 
-func TestTriggerMenuContextFirstAndMenuBar(t *testing.T) {
+func TestTriggerMenuContextFirstAndAppMenu(t *testing.T) {
 	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var barHits, ctxHits, disabledHits int
-	eng.SetMenuBar(menu.New(
+	eng.SetAppMenu(menu.New(
 		menu.Submenu("File",
 			menu.Item{ID: "save", Label: "Save", OnClick: func() { barHits++ }},
 			menu.Item{ID: "disabled", Label: "Disabled", Disabled: true, OnClick: func() { disabledHits++ }},
@@ -202,9 +238,9 @@ func TestTriggerMenuContextFirstAndMenuBar(t *testing.T) {
 		t.Fatal("expected context menu to close after TriggerMenu match")
 	}
 
-	// Next trigger hits menu bar.
+	// Next trigger hits application menu.
 	if !eng.TriggerMenu("save") {
-		t.Fatal("expected menu bar item to trigger")
+		t.Fatal("expected application menu item to trigger")
 	}
 	eng.Flush()
 	if barHits != 1 {
@@ -217,7 +253,7 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 	defer eng.Close()
 
 	var saveCount, disabledCount int
-	eng.SetMenuBar(menu.New(
+	eng.SetAppMenu(menu.New(
 		menu.Submenu("File",
 			menu.Item{ID: "save", Label: "Save", Shortcut: "primary+s", OnClick: func() { saveCount++ }},
 			menu.Item{ID: "nope", Label: "Nope", Shortcut: "primary+d", Disabled: true, OnClick: func() { disabledCount++ }},
@@ -373,12 +409,12 @@ func TestMeasureContentSize(t *testing.T) {
 	}
 }
 
-func BenchmarkMenuBarShortcutLookup(b *testing.B) {
+func BenchmarkAppMenuShortcutLookup(b *testing.B) {
 	eng := engine.New(nil, nil, engine.Options{Width: 300, Height: 200})
 	defer eng.Close()
 
 	var hits int
-	eng.SetMenuBar(menu.New(
+	eng.SetAppMenu(menu.New(
 		menu.Submenu("File",
 			menu.Item{ID: "new", Label: "New", Shortcut: "primary+n"},
 			menu.Item{ID: "open", Label: "Open...", Shortcut: "primary+o"},

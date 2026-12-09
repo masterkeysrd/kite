@@ -152,9 +152,9 @@ var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) k
 			btnStyle = sideNavActive
 		}
 		navNodes[i] = gfx.Button(gfx.ButtonProps{
-			Key:     id,
-			ID:      "nav-" + id,
-			Style:   btnStyle,
+			Key:   id,
+			ID:    "nav-" + id,
+			Style: btnStyle,
 			OnPress: func() {
 				if p.OnSelect != nil {
 					p.OnSelect(id)

@@ -426,15 +426,24 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 	if opts.Role == contract.WindowRolePanel {
 		style = wsPopup | wsClipSiblings | wsClipChildren
 		exStyle = wsExToolWindow | wsExTopMost
-		if opts.Backdrop != theme.BackdropNone {
-			// Windows 11 DWM requires WS_CAPTION to render DWMWA_SYSTEMBACKDROP_TYPE
-			// (Acrylic/Mica) and rounded corners on popup windows; WM_NCCALCSIZE
-			// collapses the non-client frame to 0 px so the panel remains frameless.
-			style |= wsCaption
-			exStyle |= wsExNoRedirectionBitmap
-		}
 		if opts.NonActivating {
 			exStyle |= wsExNoActivate
+			if opts.Backdrop != theme.BackdropNone {
+				// Non-activating floating popups (menus) use DirectComposition
+				// premultiplied alpha without WS_CAPTION or DWMWA_SYSTEMBACKDROP_TYPE
+				// so DWM never fills inactive popups with flat gray fallback; Kite's
+				// GPU SDF renders the exact WinUI 3 rounded corners + soft shadow.
+				exStyle |= wsExNoRedirectionBitmap
+			}
+			return style, exStyle
+		}
+		// Active tray panels and tray menus always include WS_CAPTION (collapsed
+		// to 0 px by WM_NCCALCSIZE) so Windows 11 DWMWCP_ROUND renders 8 px
+		// rounded corners and DWM shadow even when Backdrop is None or Acrylic
+		// is disabled; WS_EX_NOREDIRECTIONBITMAP is added when Backdrop is set.
+		style |= wsCaption
+		if opts.Backdrop != theme.BackdropNone {
+			exStyle |= wsExNoRedirectionBitmap
 		}
 		return style, exStyle
 	}
@@ -446,7 +455,7 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 	if opts.AlwaysOnTop {
 		exStyle |= wsExTopMost
 	}
-	if opts.Backdrop != theme.BackdropNone && opts.MenuBar == nil {
+	if opts.Backdrop != theme.BackdropNone {
 		exStyle |= wsExNoRedirectionBitmap
 	}
 	if opts.NonActivating {
@@ -459,20 +468,6 @@ func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32)
 // should auto-hide a visible, unpinned HideOnBlur window.
 func shouldHidePanelOnActivate(hideOnBlur, pinned, visible, inPopupMenu bool, activeState uint16) bool {
 	return hideOnBlur && !pinned && visible && !inPopupMenu && activeState == waInactive
-}
-
-// isMenuCommand extracts a menu or accelerator command ID from WM_COMMAND
-// parameters, ignoring control-notification messages (where lParam != 0 or
-// HIWORD(wParam) > 1).
-func isMenuCommand(wParam, lParam uintptr) (uint16, bool) {
-	if lParam != 0 {
-		return 0, false
-	}
-	hi := uint16((wParam >> 16) & 0xFFFF)
-	if hi != 0 && hi != 1 {
-		return 0, false
-	}
-	return uint16(wParam & 0xFFFF), true
 }
 
 // rectToLogical converts physical pixel rectangle bounds to a logical geom.Rect.

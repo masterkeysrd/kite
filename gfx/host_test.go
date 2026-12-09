@@ -111,7 +111,7 @@ type splitDriver struct {
 var _ gfx.Driver = (*splitDriver)(nil)
 
 func (d *splitDriver) UploadAtlas([]gfx.AtlasUpload) error { d.uploads.Add(1); return nil }
-func (d *splitDriver) Close() error                      { d.closes.Add(1); return nil }
+func (d *splitDriver) Close() error                        { d.closes.Add(1); return nil }
 
 type splitSurface struct {
 	resizes, renders, closes atomic.Int32

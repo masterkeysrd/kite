@@ -215,9 +215,9 @@ func (e *Environment) Tray() *tray.MemoryTray {
 	return mt
 }
 
-// MenuBar returns a clone of the engine's current menu bar.
-func (e *Environment) MenuBar() menu.Menu {
-	return e.Engine.MenuBar()
+// AppMenu returns a clone of the engine's current application menu.
+func (e *Environment) AppMenu() menu.Menu {
+	return e.Engine.AppMenu()
 }
 
 // ContextMenu returns the active fallback context menu, its origin, and
@@ -226,12 +226,12 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 	return engine.ContextMenu(e.Engine)
 }
 
-// SetMenuStyle sets the simulated resolved menu style on the headless test
-// engine ([gfx.MenuStyleNative] or [gfx.MenuStyleCustom]) and flushes so
-// components using [gfx.UseMenuStyle] re-render.
-func (e *Environment) SetMenuStyle(s gfx.MenuStyle) {
+// SetAppMenuHosted sets whether an external OS shell is simulated as hosting the
+// headless test engine's application menu and flushes so components using
+// [gfx.UseAppMenuHosted] re-render.
+func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
-	engine.SetNativeMenus(e.Engine, s == gfx.MenuStyleNative)
+	engine.SetAppMenuHosted(e.Engine, hosted)
 	e.Flush()
 }
 

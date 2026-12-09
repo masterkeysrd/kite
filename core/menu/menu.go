@@ -50,16 +50,23 @@ const (
 
 // Item represents a single entry in a [Menu].
 type Item struct {
-	Kind     Kind
-	ID       string
-	Label    string
-	Icon     Icon
-	Shortcut string
-	Role     Role
-	Disabled bool
-	Checked  bool
-	Submenu  Menu
-	OnClick  func()
+	Kind      Kind
+	ID        string
+	Label     string
+	Icon      Icon
+	Shortcut  string
+	Role      Role
+	Disabled  bool
+	Checkable bool
+	Checked   bool
+	Submenu   Menu
+	OnClick   func()
+}
+
+// IsCheckable reports whether the item displays a check/toggle state (true when
+// Checkable or Checked is set).
+func (it Item) IsCheckable() bool {
+	return it.Checkable || it.Checked
 }
 
 // Menu is a declarative tree of menu items.
@@ -186,6 +193,7 @@ func (m Menu) EqualStructure(other Menu) bool {
 			a.Shortcut != b.Shortcut ||
 			a.Role != b.Role ||
 			a.Disabled != b.Disabled ||
+			a.Checkable != b.Checkable ||
 			a.Checked != b.Checked ||
 			!iconsEqual(a.Icon, b.Icon) {
 			return false

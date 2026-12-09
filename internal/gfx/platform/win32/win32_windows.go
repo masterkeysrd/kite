@@ -15,7 +15,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
-	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -66,8 +65,6 @@ var (
 	procMonitorFromWindow             = user32.NewProc("MonitorFromWindow")
 	procMonitorFromRect               = user32.NewProc("MonitorFromRect")
 	procGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
-	procSetMenu                       = user32.NewProc("SetMenu")
-	procDrawMenuBar                   = user32.NewProc("DrawMenuBar")
 	procGetSystemMenu                 = user32.NewProc("GetSystemMenu")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
 	procBringWindowToTop              = user32.NewProc("BringWindowToTop")
@@ -149,7 +146,6 @@ const (
 	processPerMonitorDPIAware            = 2
 	hresultAccessDenied                  = 0x80070005
 
-	wmNull                        = 0x0000
 	wmSize                        = 0x0005
 	wmActivate                    = 0x0006
 	wmSetFocus                    = 0x0007
@@ -165,8 +161,6 @@ const (
 	wmNCCreate                    = 0x0081
 	wmNCCalcSize                  = 0x0083
 	wmNCHitTest                   = 0x0084
-	wmNCPaint                     = 0x0085
-	wmNCActivate                  = 0x0086
 	wmKeyDown                     = 0x0100
 	wmKeyUp                       = 0x0101
 	wmChar                        = 0x0102
@@ -175,7 +169,6 @@ const (
 	wmIMEStartComposition         = 0x010D
 	wmIMEEndComposition           = 0x010E
 	wmIMEComposition              = 0x010F
-	wmCommand                     = 0x0111
 	wmSysCommand                  = 0x0112
 	wmMouseMove                   = 0x0200
 	wmLButtonDown                 = 0x0201
@@ -363,6 +356,10 @@ type Window struct {
 	// nonActivating marks a floating popup that must never take OS activation
 	// (menu popups); tray panels keep it false so they activate normally.
 	nonActivating bool
+	// transparentPopup marks a non-activating popup backed by DirectComposition
+	// premultiplied alpha so Kite draws WinUI 3 rounded corners and drop shadow
+	// without DWM's inactive flat-gray backdrop fallback.
+	transparentPopup bool
 
 	sizeMu   sync.RWMutex
 	logicalW float32
@@ -370,9 +367,10 @@ type Window struct {
 	scale    float32
 	dpi      uint32
 
-	themeMu        sync.RWMutex
-	curTheme       theme.Theme
-	backdropActive atomic.Bool
+	themeMu           sync.RWMutex
+	curTheme          theme.Theme
+	requestedBackdrop theme.Backdrop
+	backdropActive    atomic.Bool
 
 	scheme      atomic.Uint32
 	wakePending atomic.Bool
@@ -384,10 +382,6 @@ type Window struct {
 
 	handler          contract.Handler
 	app              *App
-	hasMenu          bool
-	hmenu            uintptr
-	menuActions      map[uint16]func()
-	menuBitmaps      []uintptr
 	inPopupMenu      bool
 	hcursor          uintptr
 	cursorShape      style.CursorShape
@@ -409,8 +403,6 @@ type Window struct {
 var (
 	_ contract.Window                   = (*Window)(nil)
 	_ contract.IMETarget                = (*Window)(nil)
-	_ contract.MenuBarTarget            = (*Window)(nil)
-	_ contract.ContextMenuTarget        = (*Window)(nil)
 	_ contract.WindowMenuTarget         = (*Window)(nil)
 	_ contract.PanelTarget              = (*Window)(nil)
 	_ contract.ScreenCoordsTarget       = (*Window)(nil)
@@ -497,19 +489,20 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	winStyle, winExStyle := windowStylesForOptions(opts)
 	w := &Window{
-		style:         winStyle,
-		exStyle:       winExStyle,
-		minWidth:      opts.MinWidth,
-		minHeight:     opts.MinHeight,
-		role:          opts.Role,
-		hidden:        opts.Hidden,
-		hideOnBlur:    opts.HideOnBlur,
-		nonActivating: opts.NonActivating,
-		logicalW:      opts.Width,
-		logicalH:      opts.Height,
-		scale:         1.0,
-		dpi:           96,
-		hcursor:       loadStandardCursor(idcArrow),
+		style:            winStyle,
+		exStyle:          winExStyle,
+		minWidth:         opts.MinWidth,
+		minHeight:        opts.MinHeight,
+		role:             opts.Role,
+		hidden:           opts.Hidden,
+		hideOnBlur:       opts.HideOnBlur,
+		nonActivating:    opts.NonActivating,
+		transparentPopup: opts.Role == contract.WindowRolePanel && opts.NonActivating && opts.Backdrop != theme.BackdropNone,
+		logicalW:         opts.Width,
+		logicalH:         opts.Height,
+		scale:            1.0,
+		dpi:              96,
+		hcursor:          loadStandardCursor(idcArrow),
 	}
 
 	pendingID := nextPendingID.Add(1)
@@ -542,10 +535,6 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	if hwnd == 0 {
 		return nil, fmt.Errorf("win32: CreateWindowExW: %w", createErr)
-	}
-
-	if opts.MenuBar != nil {
-		w.SetMenuBar(*opts.MenuBar)
 	}
 
 	dpi := getWindowDPI(hwnd)
@@ -591,10 +580,13 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if opts.ColorSchemePreference != theme.PreferenceSystem {
 		w.SetColorSchemePreference(opts.ColorSchemePreference)
 	}
-	if opts.Backdrop != theme.BackdropNone {
+	if opts.Backdrop != theme.BackdropNone && !w.transparentPopup {
+		w.themeMu.Lock()
+		w.requestedBackdrop = opts.Backdrop
+		w.themeMu.Unlock()
 		w.backdropActive.Store(syswin32.ApplyWindowBackdrop(hwnd, opts.Backdrop))
 	}
-	if opts.Role == contract.WindowRolePanel || !opts.Frameless {
+	if !w.transparentPopup && (opts.Role == contract.WindowRolePanel || !opts.Frameless) {
 		applyRoundedCorners(hwnd)
 	}
 
@@ -692,11 +684,6 @@ func (w *Window) SetColorSchemePreference(pref theme.Preference) {
 	if next.Scheme != prev.Scheme {
 		dark := next.Scheme == event.ColorSchemeDark
 		applyDarkTitleBar(w.hwnd, dark)
-		syswin32.FlushDarkMenuThemes()
-		if w.hasMenu {
-			_, _, _ = procDrawMenuBar.Call(w.hwnd)
-			syswin32.DrawDarkMenuBarBottomLine(w.hwnd, dark)
-		}
 		w.needFrame = true
 	}
 }
@@ -710,6 +697,9 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 		w.backdropActive.Store(false)
 		return false
 	}
+	w.themeMu.Lock()
+	w.requestedBackdrop = b
+	w.themeMu.Unlock()
 	active := syswin32.ApplyWindowBackdrop(w.hwnd, b)
 	if w.role == contract.WindowRolePanel || (w.style&wsCaption) != 0 {
 		applyRoundedCorners(w.hwnd)
@@ -723,7 +713,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 }
 
 func (w *Window) TransparentSurface() bool {
-	return w.backdropActive.Load()
+	return w.backdropActive.Load() || w.transparentPopup
 }
 
 func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
@@ -736,86 +726,6 @@ func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
 	if w.hwnd != 0 && active {
 		w.applyIMECaretPosition(w.hwnd)
 	}
-}
-
-var _ contract.MenuStylePreference = (*Window)(nil)
-
-// HasNativeMenuBar reports true on Windows, where Win32 HMENU is available
-// whenever the caller opts into MenuStyleNative.
-func (w *Window) HasNativeMenuBar() bool {
-	return true
-}
-
-// PreferNativeMenus reports false on Windows so MenuStyleAuto uses Kite's
-// modern GPU-rendered menus by default; callers can still select MenuStyleNative
-// to attach Win32 HMENU/TrackPopupMenuEx menus explicitly.
-func (w *Window) PreferNativeMenus() bool {
-	return false
-}
-
-func (w *Window) SetMenuBar(m menu.Menu) {
-	if w.hwnd == 0 || w.destroyed.Load() {
-		return
-	}
-	oldMenu := w.hmenu
-	oldBitmaps := w.menuBitmaps
-
-	if m.IsEmpty() {
-		w.hmenu = 0
-		w.menuActions = nil
-		w.menuBitmaps = nil
-		w.hasMenu = false
-		_, _, _ = procSetMenu.Call(w.hwnd, 0)
-		_, _, _ = procDrawMenuBar.Call(w.hwnd)
-		syswin32.DestroyHMENU(oldMenu, oldBitmaps)
-		return
-	}
-
-	hmenu, actions, bitmaps := syswin32.BuildHMENU(m, true)
-	if hmenu == 0 {
-		return
-	}
-	w.hmenu = hmenu
-	w.menuActions = actions
-	w.menuBitmaps = bitmaps
-	w.hasMenu = true
-	_, _, _ = procSetMenu.Call(w.hwnd, hmenu)
-	_, _, _ = procDrawMenuBar.Call(w.hwnd)
-	if w.ColorScheme() == event.ColorSchemeDark {
-		syswin32.DrawDarkMenuBarBottomLine(w.hwnd, true)
-	}
-	syswin32.DestroyHMENU(oldMenu, oldBitmaps)
-}
-
-func (w *Window) ShowContextMenu(m menu.Menu, x, y float32) bool {
-	if w.hwnd == 0 || w.destroyed.Load() || m.IsEmpty() {
-		return false
-	}
-	hmenu, actions, bitmaps := syswin32.BuildHMENU(m, false)
-	if hmenu == 0 {
-		return false
-	}
-	defer syswin32.DestroyHMENU(hmenu, bitmaps)
-
-	scale := w.currentScale()
-	pt := point{
-		x: logicalToPhysical(x, scale),
-		y: logicalToPhysical(y, scale),
-	}
-	_, _, _ = procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
-
-	w.inPopupMenu = true
-	defer func() { w.inPopupMenu = false }()
-
-	_, _, _ = procSetForegroundWindow.Call(w.hwnd)
-	cmd := syswin32.TrackPopupMenu(hmenu, w.hwnd, pt.x, pt.y, 0)
-	_, _, _ = procPostMessageW.Call(w.hwnd, wmNull, 0, 0)
-	if cmd != 0 {
-		if fn := actions[cmd]; fn != nil {
-			fn()
-		}
-	}
-	return true
 }
 
 func (w *Window) ShowWindowMenu(x, y float32) bool {
@@ -1195,14 +1105,6 @@ func (w *Window) destroyWindow() {
 	if hwnd == 0 {
 		return
 	}
-	if w.hmenu != 0 {
-		_, _, _ = procSetMenu.Call(hwnd, 0)
-		syswin32.DestroyHMENU(w.hmenu, w.menuBitmaps)
-		w.hmenu = 0
-		w.menuBitmaps = nil
-		w.menuActions = nil
-		w.hasMenu = false
-	}
 	windowMu.Lock()
 	delete(windowMap, hwnd)
 	windowMu.Unlock()
@@ -1457,14 +1359,6 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			return uintptr(maNoActivate)
 		}
 
-	case wmCommand:
-		if id, ok := isMenuCommand(wParam, lParam); ok {
-			if fn := w.menuActions[id]; fn != nil {
-				fn()
-			}
-			return 0
-		}
-
 	case wmPaint:
 		var ps paintStruct
 		_, _, _ = procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
@@ -1498,14 +1392,17 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			if next.Scheme != prev.Scheme {
 				dark := next.Scheme == event.ColorSchemeDark
 				applyDarkTitleBar(hwnd, dark)
-				syswin32.FlushDarkMenuThemes()
-				if w.hasMenu {
-					_, _, _ = procDrawMenuBar.Call(hwnd)
-					syswin32.DrawDarkMenuBarBottomLine(hwnd, dark)
-				}
 			}
 			w.emit(&internalevent.RawTheme{Theme: next})
 			w.needFrame = true
+		}
+		if !w.transparentPopup {
+			w.themeMu.RLock()
+			req := w.requestedBackdrop
+			w.themeMu.RUnlock()
+			if req != theme.BackdropNone {
+				w.SetBackdrop(req)
+			}
 		}
 		return 0
 
@@ -1517,24 +1414,6 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 	case wmNCHitTest:
 		if w.role == contract.WindowRolePanel && (w.style&wsCaption) != 0 {
 			return htClient
-		}
-
-	case wmNCPaint, wmNCActivate:
-		r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
-		if w.hasMenu && w.ColorScheme() == event.ColorSchemeDark {
-			syswin32.DrawDarkMenuBarBottomLine(hwnd, true)
-		}
-		return r
-
-	case syswin32.WMUAHDrawMenu, syswin32.WMUAHDrawMenuItem:
-		if handled, res := syswin32.HandleDarkMenuBarMessage(
-			hwnd,
-			uintptr(message),
-			wParam,
-			lParam,
-			w.ColorScheme() == event.ColorSchemeDark,
-		); handled {
-			return res
 		}
 
 	case wmMouseMove:
@@ -1766,19 +1645,15 @@ func (w *Window) adjustOuterRect(rc *rect, dpi uint32) {
 		// WM_NCCALCSIZE collapses the caption/frame to 0 px on backdrop panels.
 		return
 	}
-	adjustWindowRectForDPI(rc, w.style, w.exStyle, w.hasMenu, dpi)
+	adjustWindowRectForDPI(rc, w.style, w.exStyle, dpi)
 }
 
-func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle uint32, hasMenu bool, dpi uint32) {
-	var bMenu uintptr
-	if hasMenu {
-		bMenu = 1
-	}
+func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle uint32, dpi uint32) {
 	if procAdjustWindowRectExForDpi.Find() == nil && dpi != 0 {
 		if r, _, _ := procAdjustWindowRectExForDpi.Call(
 			uintptr(unsafe.Pointer(rc)),
 			uintptr(winStyle),
-			bMenu,
+			0,
 			uintptr(winExStyle),
 			uintptr(dpi),
 		); r != 0 {
@@ -1788,7 +1663,7 @@ func adjustWindowRectForDPI(rc *rect, winStyle, winExStyle uint32, hasMenu bool,
 	_, _, _ = procAdjustWindowRectEx.Call(
 		uintptr(unsafe.Pointer(rc)),
 		uintptr(winStyle),
-		bMenu,
+		0,
 		uintptr(winExStyle),
 	)
 }

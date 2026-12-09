@@ -60,8 +60,8 @@ type WindowConfig struct {
 	ClearColor            style.Color
 	Backdrop              Backdrop
 	ColorSchemePreference Preference
-	MenuBar               menu.Menu
-	MenuStyle             MenuStyle
+	AppMenu               menu.Menu
+	ContextMenuPreference ContextMenuPreference
 	CanvasID              string
 }
 
@@ -88,9 +88,9 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 	opts.CanvasID = cfg.CanvasID
 	opts.Backdrop = cfg.Backdrop
 	opts.ColorSchemePreference = cfg.ColorSchemePreference
-	if !cfg.MenuBar.IsEmpty() {
-		cloned := cfg.MenuBar.Clone()
-		opts.MenuBar = &cloned
+	if !cfg.AppMenu.IsEmpty() {
+		cloned := cfg.AppMenu.Clone()
+		opts.AppMenu = &cloned
 	}
 	clearColor := style.Hex("#edf3f5")
 	clearColorSet := false
@@ -102,7 +102,7 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 		WindowOptions: opts,
 		clearColor:    clearColor,
 		clearColorSet: clearColorSet,
-		menuStyle:     cfg.MenuStyle,
+		ctxMenuPref:   cfg.ContextMenuPreference,
 	}
 }
 
@@ -193,8 +193,8 @@ func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
 		Clipboard:             clipboard.New(),
 		Hidden:                resolved.Hidden,
 	}
-	if resolved.MenuBar != nil {
-		engOpts.MenuBar = resolved.MenuBar.Clone()
+	if resolved.AppMenu != nil {
+		engOpts.AppMenu = resolved.AppMenu.Clone()
 	}
 	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
@@ -266,17 +266,18 @@ func (a *App) AddTray(cfg ...TrayConfig) *TrayHandle {
 		c = cfg[0]
 	}
 	th := &TrayHandle{
-		app:        a,
-		tray:       c.Backend,
-		hasMenu:    !c.Menu.IsEmpty(),
-		onClick:    c.OnClick,
-		icon:       c.Icon,
-		hasIcon:    !c.Icon.IsZero(),
-		title:      c.Title,
-		hasTitle:   c.Title != "",
-		tooltip:    c.Tooltip,
-		hasTooltip: c.Tooltip != "",
-		menu:       c.Menu.Clone(),
+		app:           a,
+		tray:          c.Backend,
+		customBackend: c.Backend != nil,
+		hasMenu:       !c.Menu.IsEmpty(),
+		onClick:       c.OnClick,
+		icon:          c.Icon,
+		hasIcon:       !c.Icon.IsZero(),
+		title:         c.Title,
+		hasTitle:      c.Title != "",
+		tooltip:       c.Tooltip,
+		hasTooltip:    c.Tooltip != "",
+		menu:          c.Menu.Clone(),
 	}
 	a.mu.Lock()
 	a.trays = append(a.trays, th)
@@ -449,7 +450,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.menuStyle, wh.eng, func() bool {
+		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.ctxMenuPref, wh.eng, func() bool {
 			if wh.closeHides.Load() {
 				wh.Hide()
 				return false
@@ -481,7 +482,7 @@ func (a *App) Run(ctx context.Context) error {
 			Backdrop:              ph.cfg.backdrop,
 			ColorSchemePreference: ph.cfg.preference,
 		}
-		win, surf, err := a.openSurfaceWindow(pApp, winOpts, MenuStyleAuto, ph.eng, nil)
+		win, surf, err := a.openSurfaceWindow(pApp, winOpts, ContextMenuAuto, ph.eng, nil)
 		if err != nil {
 			return err
 		}
@@ -545,15 +546,13 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) openSurfaceWindow(
 	pApp platform.App,
 	winOpts platform.WindowOptions,
-	menuStyle MenuStyle,
+	ctxPref ContextMenuPreference,
 	eng *Engine,
 	onCloseReq func() bool,
 ) (platform.Window, Surface, error) {
-	if !shouldPassInitialNativeMenuBar(menuStyle) {
-		winOpts.MenuBar = nil
-	} else if winOpts.MenuBar != nil {
-		wrapped := wrapMenuCallbacks(eng, *winOpts.MenuBar)
-		winOpts.MenuBar = &wrapped
+	if winOpts.AppMenu != nil {
+		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
+		winOpts.AppMenu = &wrapped
 	}
 
 	var win platform.Window
@@ -639,12 +638,12 @@ func (a *App) openSurfaceWindow(
 	eng.SetWaker(win.Wake)
 	syncWindowTheme(win, eng, surf)
 	eng.Resize(w, ht, scale)
-	a.wireSurfaceMenuTargets(win, eng, menuStyle)
+	a.wireSurfaceMenuTargets(win, eng, ctxPref)
 	return win, surf, nil
 }
 
-func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle) {
-	wireWindowMenuTargets(win, eng, menuStyle)
+func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference) {
+	wireWindowMenuTargets(win, eng, ctxPref)
 	a.pAppMu.Lock()
 	popup := a.popup
 	a.pAppMu.Unlock()
@@ -653,38 +652,30 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, menuStyle
 		return
 	}
 
-	effective := resolveMenuStyle(win, menuStyle)
 	_, hasScreenCoords := win.(contract.ScreenCoordsTarget)
 	_, hasChildPopup := win.(contract.ChildPopupTarget)
 	_, hasNativeCtx := win.(contract.ContextMenuTarget)
+	canFloat := hasScreenCoords || hasChildPopup
 
-	useFloating := false
-	if effective == MenuStyleCustom {
-		useFloating = hasScreenCoords || hasChildPopup
-	} else if !hasNativeCtx && (hasScreenCoords || hasChildPopup) {
-		useFloating = true
-	}
-	if !useFloating {
-		if !hasNativeCtx {
-			engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-				h.OnContextMenu = nil
-			})
-		}
+	if canFloat {
+		registerFloatingDropdown(
+			eng.Document(),
+			func(m menu.Menu, x, y float32, onDismiss func()) bool {
+				return popup.show(win, eng, m, x, y, onDismiss)
+			},
+			popup.closeAll,
+		)
+	} else {
 		unregisterFloatingDropdown(eng.Document())
-		return
 	}
-	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-			return popup.show(win, eng, m, x, y, nil)
-		}
-	})
-	registerFloatingDropdown(
-		eng.Document(),
-		func(m menu.Menu, x, y float32, onDismiss func()) bool {
-			return popup.show(win, eng, m, x, y, onDismiss)
-		},
-		popup.closeAll,
-	)
+
+	if (ctxPref == ContextMenuCustom || !hasNativeCtx) && canFloat {
+		engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
+				return popup.show(win, eng, m, x, y, nil)
+			}
+		})
+	}
 }
 
 // WindowHandle controls a window registered with [App.AddWindow].
@@ -736,43 +727,42 @@ func (w *WindowHandle) Close() {
 	w.eng.Close()
 }
 
-// SetMenuBar replaces the window's menu bar.
-func (w *WindowHandle) SetMenuBar(m menu.Menu) {
-	w.eng.SetMenuBar(m)
+// SetAppMenu replaces the window's application menu.
+func (w *WindowHandle) SetAppMenu(m menu.Menu) {
+	w.eng.SetAppMenu(m)
 }
 
-// MenuStyle returns the window's configured [MenuStyle] preference.
-func (w *WindowHandle) MenuStyle() MenuStyle {
+// AppMenuHosted reports whether an external OS shell (such as macOS global
+// NSMenu or KDE Global Menu) is hosting the window's application menu. Before
+// the window opens, it returns true on macOS and false elsewhere.
+func (w *WindowHandle) AppMenuHosted() bool {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.cfg.menuStyle
-}
-
-// EffectiveMenuStyle returns the resolved menu style currently active on the
-// window ([MenuStyleNative] or [MenuStyleCustom]). Before the window opens,
-// [MenuStyleAuto] resolves using OS defaults.
-func (w *WindowHandle) EffectiveMenuStyle() MenuStyle {
-	w.mu.Lock()
-	pref := w.cfg.menuStyle
 	win := w.win
 	w.mu.Unlock()
 	if win != nil {
-		return resolveMenuStyle(win, pref)
+		if target, ok := win.(contract.AppMenuTarget); ok {
+			return target.HasAppMenuHost()
+		}
+		return false
 	}
-	if pref != MenuStyleAuto {
-		return pref
+	if engine.AppMenuHosted(w.eng) {
+		return true
 	}
-	if runtime.GOOS == "darwin" {
-		return MenuStyleNative
-	}
-	return MenuStyleCustom
+	return runtime.GOOS == "darwin"
 }
 
-// SetMenuStyle switches the window between OS-native menus and Kite's GPU
-// overlay menus at runtime.
-func (w *WindowHandle) SetMenuStyle(s MenuStyle) {
+// ContextMenuPreference returns the window's configured [ContextMenuPreference].
+func (w *WindowHandle) ContextMenuPreference() ContextMenuPreference {
 	w.mu.Lock()
-	w.cfg.menuStyle = s
+	defer w.mu.Unlock()
+	return w.cfg.ctxMenuPref
+}
+
+// SetContextMenuPreference updates the window's preference for presenting
+// ephemeral context menus at runtime without affecting AppMenu hosting.
+func (w *WindowHandle) SetContextMenuPreference(p ContextMenuPreference) {
+	w.mu.Lock()
+	w.cfg.ctxMenuPref = p
 	win := w.win
 	w.mu.Unlock()
 	if win == nil {
@@ -786,24 +776,9 @@ func (w *WindowHandle) SetMenuStyle(s MenuStyle) {
 		if popup != nil {
 			popup.closeAll()
 		}
-	}
-	if resolveMenuStyle(win, s) == MenuStyleCustom {
-		engine.ConfigureMenuHost(w.eng, func(h *engine.MenuHost) {
-			h.OnMenuBar = nil
-			h.OnContextMenu = nil
-		})
-		if mb, ok := win.(contract.MenuBarTarget); ok {
-			mb.SetMenuBar(menu.Menu{})
-		}
-		if w.app != nil {
-			w.app.wireSurfaceMenuTargets(win, w.eng, s)
-		}
-		return
-	}
-	if w.app != nil {
-		w.app.wireSurfaceMenuTargets(win, w.eng, s)
+		w.app.wireSurfaceMenuTargets(win, w.eng, p)
 	} else {
-		wireWindowMenuTargets(win, w.eng, s)
+		wireWindowMenuTargets(win, w.eng, p)
 	}
 }
 
@@ -1078,19 +1053,34 @@ func (p *PanelHandle) SetPinned(v bool) {
 
 // TrayHandle manages a system tray item registered with [App.AddTray].
 type TrayHandle struct {
-	app        *App
-	mu         sync.Mutex
-	tray       tray.Tray
-	boundPanel *PanelHandle
-	onClick    func(tray.ClickEvent)
-	icon       tray.Icon
-	hasIcon    bool
-	title      string
-	hasTitle   bool
-	tooltip    string
-	hasTooltip bool
-	menu       menu.Menu
-	hasMenu    bool
+	app           *App
+	mu            sync.Mutex
+	tray          tray.Tray
+	exposedTray   tray.Tray
+	customBackend bool
+	boundPanel    *PanelHandle
+	onClick       func(tray.ClickEvent)
+	icon          tray.Icon
+	hasIcon       bool
+	title         string
+	hasTitle      bool
+	tooltip       string
+	hasTooltip    bool
+	menu          menu.Menu
+	hasMenu       bool
+}
+
+type customMenuTray struct {
+	tray.Tray
+	th *TrayHandle
+}
+
+func (c *customMenuTray) SetMenu(m menu.Menu) {
+	c.th.SetMenu(m)
+}
+
+func (th *TrayHandle) useCustomTrayMenu() bool {
+	return runtime.GOOS == "windows" && th.app != nil && th.app.cfg.Platform == nil && !th.customBackend
 }
 
 func (th *TrayHandle) open(pApp platform.App) error {
@@ -1109,7 +1099,12 @@ func (th *TrayHandle) open(pApp platform.App) error {
 		th.mu.Unlock()
 	}
 
+	exposed := t
+	if th.useCustomTrayMenu() {
+		exposed = &customMenuTray{Tray: t, th: th}
+	}
 	th.mu.Lock()
+	th.exposedTray = exposed
 	hasIcon, icon := th.hasIcon, th.icon
 	hasTitle, title := th.hasTitle, th.title
 	hasTooltip, tooltip := th.hasTooltip, th.tooltip
@@ -1126,13 +1121,13 @@ func (th *TrayHandle) open(pApp platform.App) error {
 	if hasTooltip {
 		t.SetTooltip(tooltip)
 	}
-	if hasMenu {
+	if hasMenu && !th.useCustomTrayMenu() {
 		t.SetMenu(th.wrapTrayMenu(m))
 	}
 	t.OnClick(th.dispatchClick)
 
 	if panel != nil && panel.eng.Tray() == nil {
-		panel.eng.SetTray(t)
+		panel.eng.SetTray(exposed)
 	}
 	return nil
 }
@@ -1147,12 +1142,43 @@ func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
 	return m.Clone()
 }
 
+func (th *TrayHandle) trayMenuHostEngine() *Engine {
+	th.mu.Lock()
+	panel := th.boundPanel
+	th.mu.Unlock()
+	if panel != nil {
+		return panel.eng
+	}
+	if th.app != nil {
+		th.app.mu.Lock()
+		defer th.app.mu.Unlock()
+		if len(th.app.windows) > 0 {
+			return th.app.windows[0].eng
+		}
+	}
+	return nil
+}
+
 func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	th.mu.Lock()
 	panel := th.boundPanel
 	onClick := th.onClick
 	hasMenu := th.hasMenu
+	m := th.menu.Clone()
 	th.mu.Unlock()
+
+	if th.useCustomTrayMenu() && hasMenu && (ev.Button == tray.ButtonRight || (panel == nil && ev.Button == tray.ButtonLeft)) {
+		if panel != nil && panel.Visible() && !panel.pinned.Load() {
+			panel.Hide()
+		}
+		th.app.pAppMu.Lock()
+		popup := th.app.popup
+		th.app.pAppMu.Unlock()
+		if popup != nil {
+			popup.showTrayMenu(th.trayMenuHostEngine(), th.wrapTrayMenu(m), ev.Anchor, ev.HasAnchor)
+			return
+		}
+	}
 
 	if panel != nil {
 		switch ev.Button {
@@ -1181,6 +1207,9 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 func (th *TrayHandle) Tray() tray.Tray {
 	th.mu.Lock()
 	defer th.mu.Unlock()
+	if th.exposedTray != nil {
+		return th.exposedTray
+	}
 	return th.tray
 }
 
@@ -1228,7 +1257,7 @@ func (th *TrayHandle) SetMenu(m menu.Menu) {
 	th.hasMenu = !cloned.IsEmpty()
 	t := th.tray
 	th.mu.Unlock()
-	if t != nil {
+	if t != nil && !th.useCustomTrayMenu() {
 		t.SetMenu(th.wrapTrayMenu(cloned))
 	}
 }
@@ -1251,11 +1280,15 @@ func (th *TrayHandle) BindPanel(p *PanelHandle) {
 	th.mu.Lock()
 	th.boundPanel = p
 	t := th.tray
+	exposed := th.exposedTray
 	th.mu.Unlock()
+	if exposed == nil {
+		exposed = t
+	}
 	if t != nil {
 		t.OnClick(th.dispatchClick)
 		if p != nil && p.eng.Tray() == nil {
-			p.eng.SetTray(t)
+			p.eng.SetTray(exposed)
 		}
 	}
 }

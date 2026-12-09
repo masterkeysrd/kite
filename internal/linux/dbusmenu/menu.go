@@ -244,9 +244,13 @@ func buildMenuItemProps(it menu.Item, darkIcons bool) map[string]dbus.Variant {
 
 	if it.Kind == menu.KindSubmenu || len(it.Submenu.Items) > 0 {
 		props["children-display"] = dbus.Variant{Signature: "s", Value: "submenu"}
-	} else if it.Checked {
+	} else if it.IsCheckable() {
 		props["toggle-type"] = dbus.Variant{Signature: "s", Value: "checkmark"}
-		props["toggle-state"] = dbus.Variant{Signature: "i", Value: int32(1)}
+		state := int32(0)
+		if it.Checked {
+			state = 1
+		}
+		props["toggle-state"] = dbus.Variant{Signature: "i", Value: state}
 	}
 
 	if !it.Icon.IsZero() {

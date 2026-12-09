@@ -68,7 +68,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 			Role:       contract.WindowRolePanel,
 			Hidden:     true,
 			HideOnBlur: true,
-			MenuBar:    &mb,
+			AppMenu:    &mb,
 		}, contract.Handler{
 			OnVisibilityChange: func(v bool) { visEvents = append(visEvents, v) },
 			OnFocusChange:      func(f bool) { focusEvents = append(focusEvents, f) },
@@ -79,6 +79,9 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
+		if !w.HasAppMenuHost() {
+			t.Fatal("expected HasAppMenuHost to be true on macOS")
+		}
 		if w.Visible() {
 			t.Fatal("expected Hidden: true panel to start hidden")
 		}
@@ -106,11 +109,11 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 		}
 
 		if w.menuBarCleanup == nil {
-			t.Fatal("expected MenuBar cleanup to be registered")
+			t.Fatal("expected AppMenu cleanup to be registered")
 		}
-		w.SetMenuBar(menu.Menu{})
+		w.SetAppMenu(menu.Menu{})
 		if w.menuBarCleanup != nil {
-			t.Fatal("expected empty SetMenuBar to clear menuBarCleanup")
+			t.Fatal("expected empty SetAppMenu to clear menuBarCleanup")
 		}
 
 		// Verify panel focus/hide-on-blur state machine via delegate callbacks

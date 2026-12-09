@@ -18,13 +18,13 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 			menu.Item{ID: "open", Label: "Open", OnClick: func() { hits++ }},
 		),
 	)
-	env := gfxtest.New(t, 320, 240, gfx.WithInitialMenuBar(m))
+	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(m))
 
 	if env.Tray() == nil {
 		t.Fatal("expected auto-wired MemoryTray")
 	}
-	if _, ok := env.MenuBar().FindByID("open"); !ok {
-		t.Fatal("expected initial MenuBar item 'open'")
+	if _, ok := env.AppMenu().FindByID("open"); !ok {
+		t.Fatal("expected initial AppMenu item 'open'")
 	}
 	if !env.TriggerMenu("open") {
 		t.Fatal("expected TriggerMenu('open') to return true")

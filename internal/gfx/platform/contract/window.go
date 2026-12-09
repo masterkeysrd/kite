@@ -36,7 +36,7 @@ type WindowOptions struct {
 	// window focus or activation from its parent window (menu popups, context
 	// menus). Tray panels and other WindowRolePanel windows leave this false.
 	NonActivating         bool
-	MenuBar               *menu.Menu
+	AppMenu               *menu.Menu
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
 }
@@ -76,25 +76,12 @@ type IMETarget interface {
 	SetIMECaretRect(rect geom.Rect, active bool)
 }
 
-// MenuBarTarget is an optional interface implemented by native windows that
-// host an OS menu bar.
-type MenuBarTarget interface {
-	SetMenuBar(m menu.Menu)
-}
-
-// MenuStylePreference is an optional interface implemented by native windows
-// to report runtime native menu bar capability and default preference under
-// MenuStyleAuto:
-//   - HasNativeMenuBar reports whether the current OS/desktop session can
-//     actually display a native menu bar (true on macOS/Windows and on KDE
-//     when a Global Menu registrar is active; false on GNOME Wayland, non-KDE
-//     X11, and KDE without a Global Menu widget).
-//   - PreferNativeMenus reports whether OS-native menus are the platform-idiomatic
-//     default under MenuStyleAuto (true on macOS and KDE with Global Menu;
-//     false on Windows 11 where MenuStyleNative is opt-in).
-type MenuStylePreference interface {
-	HasNativeMenuBar() bool
-	PreferNativeMenus() bool
+// AppMenuTarget is an optional interface implemented by native windows whose
+// OS/desktop shell can host an application menu outside the window (such as
+// the macOS global NSMenu bar or KDE Global Menu over dbusmenu).
+type AppMenuTarget interface {
+	SetAppMenu(m menu.Menu)
+	HasAppMenuHost() bool
 }
 
 // ContextMenuTarget is an optional interface implemented by native windows that

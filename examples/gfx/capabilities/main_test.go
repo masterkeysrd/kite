@@ -103,50 +103,49 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	}
 }
 
-func TestMenuBarAndShortcuts(t *testing.T) {
+func TestAppMenuAndShortcuts(t *testing.T) {
 	store := newCapabilitiesStore()
 	var quitCalls, hideCalls int
-	var styleChanges []gfx.MenuStyle
+	var ctxPrefChanges []gfx.ContextMenuPreference
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			Quit:           func() { quitCalls++ },
 			HideMainWindow: func() { hideCalls++ },
-			SetMenuStyle: func(st gfx.MenuStyle) gfx.MenuStyle {
-				styleChanges = append(styleChanges, st)
-				return st
+			SetContextMenuPreference: func(p gfx.ContextMenuPreference) gfx.ContextMenuPreference {
+				ctxPrefChanges = append(ctxPrefChanges, p)
+				return p
 			},
 		},
 	}))
 
-	mb := env.MenuBar()
+	mb := env.AppMenu()
 	for _, id := range []string{
 		"file-new", "file-refresh", "close", "minimize", "about", "quit",
 		"cut", "copy", "paste", "edit-clear-log",
-		"view-auto-refresh", "view-compact", "view-disabled",
+		"view-menubar", "view-pin-panel", "view-disabled",
 		"act-cycle-icon", "act-cycle-title", "act-toggle-panel", "menu-badge-active",
 	} {
 		if _, ok := mb.FindByID(id); !ok {
-			t.Fatalf("expected menu bar item %q", id)
+			t.Fatalf("expected app menu item %q", id)
 		}
 	}
 
-	if item, ok := mb.FindByID("view-auto-refresh"); !ok || !item.Checked {
-		t.Fatalf("expected view-auto-refresh initially checked, got %+v (ok=%v)", item, ok)
+	if item, ok := mb.FindByID("view-pin-panel"); !ok || !item.Checkable || item.Checked {
+		t.Fatalf("expected view-pin-panel initially checkable & unchecked, got %+v (ok=%v)", item, ok)
 	}
 	if env.TriggerMenu("view-disabled") {
 		t.Fatal("expected disabled menu item to return false on TriggerMenu")
 	}
 
-	if !env.TriggerMenu("view-auto-refresh") {
-		t.Fatal("expected TriggerMenu(view-auto-refresh) to succeed")
+	if !env.TriggerMenu("view-pin-panel") {
+		t.Fatal("expected TriggerMenu(view-pin-panel) to succeed")
 	}
-	if item, ok := env.MenuBar().FindByID("view-auto-refresh"); !ok || item.Checked {
-		t.Fatalf("expected view-auto-refresh unchecked after trigger, got %+v", item)
+	if item, ok := env.AppMenu().FindByID("view-pin-panel"); !ok || !item.Checked {
+		t.Fatalf("expected view-pin-panel checked after trigger, got %+v", item)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("btn-toggle-autorefresh")).ToHaveTextContent("Auto-Refresh: Off")
-	expectContains(t, env, "event-log", "MenuBar: Auto-Refresh = false")
+	expectContains(t, env, "event-log", "MenuBar: tray panel pinned = true")
 
 	if !env.TriggerMenu("copy") {
 		t.Fatal("expected TriggerMenu(copy) to succeed")
@@ -168,21 +167,41 @@ func TestMenuBarAndShortcuts(t *testing.T) {
 		t.Fatalf("expected quit role to trigger Quit (quitCalls=%d)", quitCalls)
 	}
 
-	// Start with simulated native menus so the toggle exercises Native -> Custom -> Native.
-	env.SetMenuStyle(gfx.MenuStyleNative)
-	gfxtest.Expect(t, env.GetNodeByID("btn-toggle-menu-style")).ToHaveTextContent("Menus: Native")
+	// Simulate OS Global AppMenu hosting -> hides in-window MenuBar and updates status pill.
+	env.SetAppMenuHosted(true)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
 	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden under MenuStyleNative")
+		t.Fatal("expected in-window MenuBar hidden when AppMenuHosted is true")
 	}
-	click(t, env, "btn-toggle-menu-style")
-	gfxtest.Expect(t, env.GetNodeByID("btn-toggle-menu-style")).ToHaveTextContent("Menus: Custom")
+
+	// Toggling ContextMenuPreference (Auto | Native | Custom) must NOT alter AppMenu hosting.
+	click(t, env, "btn-ctxmenu-custom")
+	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Custom / Popup")
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
+	click(t, env, "btn-ctxmenu-native")
+	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
+	click(t, env, "btn-ctxmenu-auto")
+	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
+	if len(ctxPrefChanges) != 3 || ctxPrefChanges[0] != gfx.ContextMenuCustom || ctxPrefChanges[1] != gfx.ContextMenuNative || ctxPrefChanges[2] != gfx.ContextMenuAuto {
+		t.Fatalf("ctxPrefChanges = %v, want [ContextMenuCustom ContextMenuNative ContextMenuAuto]", ctxPrefChanges)
+	}
+
+	// Switching App Menu preference to Custom shows the in-window MenuBar even when OS-hosted.
+	click(t, env, "btn-appmenu-custom")
 	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar visible after switching to Custom Menus")
+		t.Fatal("expected in-window MenuBar visible when App Menu preference is Custom")
 	}
-	click(t, env, "btn-toggle-menu-style")
-	gfxtest.Expect(t, env.GetNodeByID("btn-toggle-menu-style")).ToHaveTextContent("Menus: Native")
-	if len(styleChanges) != 2 || styleChanges[0] != gfx.MenuStyleCustom || styleChanges[1] != gfx.MenuStyleNative {
-		t.Fatalf("styleChanges = %v, want [MenuStyleCustom MenuStyleNative]", styleChanges)
+	click(t, env, "btn-appmenu-native")
+	if env.GetNodeByID("window-menubar") != nil {
+		t.Fatal("expected in-window MenuBar hidden when App Menu preference is Native and OS-hosted")
+	}
+	click(t, env, "btn-appmenu-auto")
+
+	// Switching AppMenuHosted back to false restores the in-window MenuBar.
+	env.SetAppMenuHosted(false)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: In-Window MenuBar")
+	if env.GetNodeByID("window-menubar") == nil {
+		t.Fatal("expected in-window MenuBar visible when AppMenuHosted is false")
 	}
 }
 
@@ -207,14 +226,13 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 		t.Fatal("context menu should remain open after disabled item attempt")
 	}
 
-	if !env.TriggerMenu("ctx-auto-refresh") {
-		t.Fatal("expected ctx-auto-refresh to trigger")
+	if !env.TriggerMenu("ctx-pin-panel") {
+		t.Fatal("expected ctx-pin-panel to trigger")
 	}
 	if _, _, stillOpen := env.ContextMenu(); stillOpen {
 		t.Fatal("expected context menu to close after triggering item")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("btn-toggle-autorefresh")).ToHaveTextContent("Auto-Refresh: Off")
-	expectContains(t, env, "event-log", "ContextMenu: Auto-Refresh = false")
+	expectContains(t, env, "event-log", "ContextMenu: tray panel pinned = true")
 
 	// Open via right-click inside #context-zone.
 	rightClick(t, env, "context-zone")

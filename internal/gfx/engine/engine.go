@@ -55,68 +55,68 @@ type Options struct {
 	Profiler                   bool
 	ClearColor                 style.Color
 	Host                       Host
-	MenuBar                    menu.Menu
+	AppMenu                    menu.Menu
 	Tray                       tray.Tray
 	Hidden                     bool
 	AutoHeight                 bool
 }
 
 type Engine struct {
-	doc                              *internaldom.Document
-	view                             *view
-	tree                             *render.RenderView
-	pipeline                         *shared.LayoutPipeline[style.Style, style.Computed]
-	loop                             frameloop.FrameLoop
-	sched                            *shared.Scheduler
-	focus                            *focus.Manager
-	dispatch                         *event.Dispatcher
-	synth                            *input.Synthesizer
-	painter                          *paint.Painter
-	driver                           gpu.Driver
-	surface                          gpu.Surface
-	ownsTargets                      bool
-	options                          Options
-	tracer                           *trace.Tracer
-	version                          uint64
-	requested, closed, xray          atomic.Bool
-	visible, autoHeight, nativeMenus atomic.Bool
-	mu                               sync.Mutex
-	waker                            func()
-	stop, frames, beforePresent      []func()
-	done                             chan struct{}
-	stopReq                          chan struct{}
-	stopOnce, driverOnce             sync.Once
-	running                          atomic.Bool
-	presentCount                     atomic.Uint64
-	hover, active                    dom.Node
-	scrollbars                       shared.ScrollbarController
-	err                              error
-	clock                            shared.Clock
-	blink                            caretBlink
-	animCancel                       func()
-	menuMu                           sync.RWMutex
-	menuBar                          menu.Menu
-	menuShortcuts                    []menuShortcutBinding
-	menuHost                         MenuHost
-	ctxMenu                          menu.Menu
-	ctxMenuPos                       geom.Point
-	ctxMenuOpen                      bool
-	tray                             tray.Tray
-	themeMu                          sync.RWMutex
-	theme                            theme.Theme
-	themeHost                        ThemeHost
-	backdropHost                     BackdropHost
-	backdrop                         theme.Backdrop
-	backdropActive                   bool
-	autoCleared                      bool
-	explicitClear                    bool
-	debugMu                          sync.RWMutex
-	debugGrid                        float32
-	highlightedNode                  dom.Node
-	nodeKeys                         map[dom.Node]string
-	nodesByKey                       map[string]dom.Node
-	nextNodeKey                      uint64
-	forcedPseudo                     map[dom.Node]style.PseudoState
+	doc                                *internaldom.Document
+	view                               *view
+	tree                               *render.RenderView
+	pipeline                           *shared.LayoutPipeline[style.Style, style.Computed]
+	loop                               frameloop.FrameLoop
+	sched                              *shared.Scheduler
+	focus                              *focus.Manager
+	dispatch                           *event.Dispatcher
+	synth                              *input.Synthesizer
+	painter                            *paint.Painter
+	driver                             gpu.Driver
+	surface                            gpu.Surface
+	ownsTargets                        bool
+	options                            Options
+	tracer                             *trace.Tracer
+	version                            uint64
+	requested, closed, xray            atomic.Bool
+	visible, autoHeight, appMenuHosted atomic.Bool
+	mu                                 sync.Mutex
+	waker                              func()
+	stop, frames, beforePresent        []func()
+	done                               chan struct{}
+	stopReq                            chan struct{}
+	stopOnce, driverOnce               sync.Once
+	running                            atomic.Bool
+	presentCount                       atomic.Uint64
+	hover, active                      dom.Node
+	scrollbars                         shared.ScrollbarController
+	err                                error
+	clock                              shared.Clock
+	blink                              caretBlink
+	animCancel                         func()
+	menuMu                             sync.RWMutex
+	appMenu                            menu.Menu
+	menuShortcuts                      []menuShortcutBinding
+	menuHost                           MenuHost
+	ctxMenu                            menu.Menu
+	ctxMenuPos                         geom.Point
+	ctxMenuOpen                        bool
+	tray                               tray.Tray
+	themeMu                            sync.RWMutex
+	theme                              theme.Theme
+	themeHost                          ThemeHost
+	backdropHost                       BackdropHost
+	backdrop                           theme.Backdrop
+	backdropActive                     bool
+	autoCleared                        bool
+	explicitClear                      bool
+	debugMu                            sync.RWMutex
+	debugGrid                          float32
+	highlightedNode                    dom.Node
+	nodeKeys                           map[dom.Node]string
+	nodesByKey                         map[string]dom.Node
+	nextNodeKey                        uint64
+	forcedPseudo                       map[dom.Node]style.PseudoState
 }
 
 type fontFrameRunner struct {
@@ -190,14 +190,14 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		options:        opts,
 		done:           make(chan struct{}),
 		stopReq:        make(chan struct{}),
-		menuBar:        opts.MenuBar.Clone(),
+		appMenu:        opts.AppMenu.Clone(),
 		tray:           opts.Tray,
 		theme:          initialTheme,
 		backdrop:       opts.Backdrop,
 		backdropActive: opts.BackdropActive,
 		explicitClear:  opts.ExplicitClearColor,
 	}
-	e.menuShortcuts = compileMenuShortcuts(e.menuBar)
+	e.menuShortcuts = compileMenuShortcuts(e.appMenu)
 	e.visible.Store(!opts.Hidden)
 	e.autoHeight.Store(opts.AutoHeight)
 	clk := shared.RealClock()

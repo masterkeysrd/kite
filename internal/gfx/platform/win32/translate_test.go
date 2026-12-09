@@ -579,9 +579,9 @@ func TestWindowStylesForOptions(t *testing.T) {
 		wantEx    uint32
 	}{
 		{
-			name:      "panel role uses popup + toolwindow + topmost",
+			name:      "panel role uses popup + caption + toolwindow + topmost",
 			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, Resizable: true},
-			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
 		},
 		{
@@ -621,9 +621,15 @@ func TestWindowStylesForOptions(t *testing.T) {
 			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate,
 		},
 		{
+			name:      "non-activating backdrop menu popup uses DirectComposition without WS_CAPTION",
+			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, NonActivating: true, Backdrop: theme.BackdropPanel},
+			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantEx:    wsExToolWindow | wsExTopMost | wsExNoActivate | wsExNoRedirectionBitmap,
+		},
+		{
 			name:      "tray panel (NonActivating false) has no WS_EX_NOACTIVATE",
 			opts:      contract.WindowOptions{Role: contract.WindowRolePanel, NonActivating: false},
-			wantStyle: wsPopup | wsClipSiblings | wsClipChildren,
+			wantStyle: wsPopup | wsCaption | wsClipSiblings | wsClipChildren,
 			wantEx:    wsExToolWindow | wsExTopMost,
 		},
 		{
@@ -669,31 +675,6 @@ func TestShouldHidePanelOnActivate(t *testing.T) {
 			got := shouldHidePanelOnActivate(tc.hideOnBlur, tc.pinned, tc.visible, tc.inPopupMenu, tc.activeState)
 			if got != tc.want {
 				t.Errorf("shouldHidePanelOnActivate = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestIsMenuCommand(t *testing.T) {
-	tests := []struct {
-		name   string
-		wParam uintptr
-		lParam uintptr
-		wantID uint16
-		wantOK bool
-	}{
-		{"menu item (HIWORD 0, lParam 0)", 1005, 0, 1005, true},
-		{"accelerator (HIWORD 1, lParam 0)", (1 << 16) | 1042, 0, 1042, true},
-		{"control notify (HIWORD 2, lParam 0)", (2 << 16) | 1001, 0, 0, false},
-		{"control hwnd (lParam != 0)", 1001, 0x1234, 0, false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			id, ok := isMenuCommand(tc.wParam, tc.lParam)
-			if ok != tc.wantOK || id != tc.wantID {
-				t.Errorf("isMenuCommand(0x%X, 0x%X) = (%d, %v), want (%d, %v)",
-					tc.wParam, tc.lParam, id, ok, tc.wantID, tc.wantOK)
 			}
 		})
 	}

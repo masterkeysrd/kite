@@ -482,7 +482,7 @@ type Window struct {
 	appMenuManager       uintptr
 	kdeAppMenu           uintptr
 	appMenu              *dbusmenu.AppMenu
-	preferNativeMenus    bool
+	hasAppMenuHost       bool
 	blurManager          uintptr
 	kdeBlur              uintptr
 	bgEffectManager      uintptr
@@ -557,12 +557,12 @@ type Window struct {
 }
 
 var (
-	_ contract.Window           = (*Window)(nil)
-	_ contract.IMETarget        = (*Window)(nil)
-	_ contract.MenuBarTarget    = (*Window)(nil)
-	_ contract.WindowMenuTarget = (*Window)(nil)
-	_ contract.PanelTarget      = (*Window)(nil)
-	_ contract.FrameSyncTarget  = (*Window)(nil)
+	_ contract.Window                   = (*Window)(nil)
+	_ contract.IMETarget                = (*Window)(nil)
+	_ contract.AppMenuTarget            = (*Window)(nil)
+	_ contract.WindowMenuTarget         = (*Window)(nil)
+	_ contract.PanelTarget              = (*Window)(nil)
+	_ contract.FrameSyncTarget          = (*Window)(nil)
 	_ contract.ChildPopupTarget         = (*Window)(nil)
 	_ contract.ChildPopupWindow         = (*Window)(nil)
 	_ contract.ThemeTarget              = (*Window)(nil)
@@ -682,8 +682,8 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 	if opts.Backdrop != theme.BackdropNone {
 		w.applyBackdrop(opts.Backdrop)
 	}
-	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
-		w.SetMenuBar(*opts.MenuBar)
+	if opts.AppMenu != nil && !opts.AppMenu.IsEmpty() {
+		w.SetAppMenu(*opts.AppMenu)
 	}
 	return w, nil
 }
@@ -795,27 +795,18 @@ func (w *Window) mapSurface() error {
 
 	w.applySurfaceScale()
 	if w.role != contract.WindowRolePanel {
-		w.preferNativeMenus = w.appMenuManager != 0 && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar()
+		w.hasAppMenuHost = w.appMenuManager != 0 && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar()
 	}
 	w.attachKDEAppMenu()
 	wl.displayFlush(w.display)
 	return nil
 }
 
-var _ contract.MenuStylePreference = (*Window)(nil)
-
-// HasNativeMenuBar reports true on KDE Wayland when KWin's AppMenu manager
+// HasAppMenuHost reports true on KDE Wayland when KWin's AppMenu manager
 // and an active com.canonical.AppMenu.Registrar daemon are present; false on
 // GNOME and other Wayland sessions without a Global Menu host.
-func (w *Window) HasNativeMenuBar() bool {
-	return w.preferNativeMenus
-}
-
-// PreferNativeMenus reports true on KDE Wayland when KWin's AppMenu manager
-// and an active com.canonical.AppMenu.Registrar daemon are present; GNOME and
-// other compositors default to custom Kite menus under MenuStyleAuto.
-func (w *Window) PreferNativeMenus() bool {
-	return w.preferNativeMenus
+func (w *Window) HasAppMenuHost() bool {
+	return w.hasAppMenuHost
 }
 
 func (w *Window) activeOutputLogicalSize() (float32, float32) {
@@ -1252,9 +1243,13 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 }
 
 // TransparentSurface reports whether the GPU swapchain should use translucent
-// composite alpha so the active native blur backdrop shows through.
+// composite alpha so active native blur backdrops or rounded child xdg_popup
+// menus composite cleanly against the Wayland compositor.
 func (w *Window) TransparentSurface() bool {
-	return w.BackdropActive()
+	if w.BackdropActive() {
+		return true
+	}
+	return !w.ownsDisplay && w.role == contract.WindowRolePanel
 }
 
 func (w *Window) applyBackdrop(b theme.Backdrop) bool {
@@ -1389,7 +1384,15 @@ func (w *Window) createBlurRegionLocked() uintptr {
 	bh := max(int32(1), int32(math.Round(float64(w.logicalH))))
 	var radius int32
 	if w.role == contract.WindowRolePanel {
-		radius = panelBlurCornerRadius
+		if !w.ownsDisplay {
+			if xdg.IsKDE(xdg.CurrentDesktop()) {
+				radius = 6
+			} else {
+				radius = 12
+			}
+		} else {
+			radius = panelBlurCornerRadius
+		}
 	}
 	for _, rc := range blurRegionRects(bw, bh, radius) {
 		marshal(reg, wlRegionOpAdd, nil, 0, argInt(rc[0]), argInt(rc[1]), argInt(rc[2]), argInt(rc[3]))
@@ -1486,15 +1489,15 @@ func (w *Window) sendTextInputDisable() {
 	}
 }
 
-// SetMenuBar exports the window's application menu over com.canonical.dbusmenu
+// SetAppMenu exports the window's application menu over com.canonical.dbusmenu
 // and advertises it to KDE KWin via org_kde_kwin_appmenu when supported.
-func (w *Window) SetMenuBar(m menu.Menu) {
+func (w *Window) SetAppMenu(m menu.Menu) {
 	if w.closed.Load() || !w.ownsDisplay || w.role == contract.WindowRolePanel {
 		return
 	}
 	if w.app != nil && !w.app.onLoopThread() {
 		cloned := m.Clone()
-		w.app.post(func() { w.SetMenuBar(cloned) })
+		w.app.post(func() { w.SetAppMenu(cloned) })
 		return
 	}
 	if m.IsEmpty() {

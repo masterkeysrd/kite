@@ -243,66 +243,59 @@ func initX11() error {
 
 // Window implements contract.Window, contract.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	display           uintptr
-	window            uintptr
-	connFD            int
-	wmDelete          uintptr
-	netWMName         uintptr
-	utf8String        uintptr
-	motifHints        uintptr
-	netWMState        uintptr
-	netWMStateAtoms   []uintptr
-	waker             *wake.Waker
-	xkb               *xkb.State
-	app               *App
-	appMenu           *dbusmenu.AppMenu
-	handler           contract.Handler
-	physW, physH      int32
-	scale             float32
-	role              contract.WindowRole
-	resizable         bool
-	hideOnBlur        bool
-	nonActivating     bool
-	anchored          bool
-	hasLastAnchor     bool
-	lastAnchor        geom.Rect
-	mapped            bool
-	focused           bool
-	visible           atomic.Bool
-	pinned            atomic.Bool
-	needFrame         atomic.Bool
-	cursor            style.CursorShape
-	cursorSet         bool
-	cursors           map[style.CursorShape]uintptr
-	theme             theme.Theme
-	colorScheme       event.ColorScheme
-	preferNativeMenus bool
-	closed            atomic.Bool
-	mu                sync.Mutex
-	running           bool
-	disposed          bool
+	display         uintptr
+	window          uintptr
+	connFD          int
+	wmDelete        uintptr
+	netWMName       uintptr
+	utf8String      uintptr
+	motifHints      uintptr
+	netWMState      uintptr
+	netWMStateAtoms []uintptr
+	waker           *wake.Waker
+	xkb             *xkb.State
+	app             *App
+	appMenu         *dbusmenu.AppMenu
+	handler         contract.Handler
+	physW, physH    int32
+	scale           float32
+	role            contract.WindowRole
+	resizable       bool
+	hideOnBlur      bool
+	nonActivating   bool
+	anchored        bool
+	hasLastAnchor   bool
+	lastAnchor      geom.Rect
+	mapped          bool
+	focused         bool
+	visible         atomic.Bool
+	pinned          atomic.Bool
+	needFrame       atomic.Bool
+	cursor          style.CursorShape
+	cursorSet       bool
+	cursors         map[style.CursorShape]uintptr
+	theme           theme.Theme
+	colorScheme     event.ColorScheme
+	hasAppMenuHost  bool
+	closed          atomic.Bool
+	mu              sync.Mutex
+	running         bool
+	disposed        bool
 }
 
 var (
 	_ contract.Window                   = (*Window)(nil)
-	_ contract.MenuBarTarget            = (*Window)(nil)
-	_ contract.MenuStylePreference      = (*Window)(nil)
+	_ contract.AppMenuTarget            = (*Window)(nil)
 	_ contract.PanelTarget              = (*Window)(nil)
 	_ contract.ThemeTarget              = (*Window)(nil)
 	_ contract.BackdropTarget           = (*Window)(nil)
 	_ contract.TransparentSurfaceTarget = (*Window)(nil)
 )
 
-// HasNativeMenuBar reports true on KDE X11 when a Global Menu registrar is
+// HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
 // active on D-Bus; false on other X11 sessions without an AppMenu host.
-func (w *Window) HasNativeMenuBar() bool {
-	return w.preferNativeMenus
-}
-
-// PreferNativeMenus reports true on KDE X11 when a Global Menu registrar is
-// active on D-Bus; other X11 sessions default to custom menus under MenuStyleAuto.
-func (w *Window) PreferNativeMenus() bool {
-	return w.preferNativeMenus
+func (w *Window) HasAppMenuHost() bool {
+	return w.hasAppMenuHost
 }
 
 // OpenWindow opens a native X11 window.
@@ -356,21 +349,21 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 
 	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
 	w := &Window{
-		display:           dpy,
-		window:            win,
-		connFD:            int(xlib.connectionNumber(dpy)),
-		waker:             waker,
-		physW:             physW,
-		physH:             physH,
-		scale:             scale,
-		role:              opts.Role,
-		resizable:         opts.Resizable,
-		hideOnBlur:        opts.HideOnBlur,
-		nonActivating:     opts.NonActivating,
-		cursors:           make(map[style.CursorShape]uintptr),
-		theme:             initialTheme,
-		colorScheme:       initialTheme.Scheme,
-		preferNativeMenus: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
+		display:        dpy,
+		window:         win,
+		connFD:         int(xlib.connectionNumber(dpy)),
+		waker:          waker,
+		physW:          physW,
+		physH:          physH,
+		scale:          scale,
+		role:           opts.Role,
+		resizable:      opts.Resizable,
+		hideOnBlur:     opts.HideOnBlur,
+		nonActivating:  opts.NonActivating,
+		cursors:        make(map[style.CursorShape]uintptr),
+		theme:          initialTheme,
+		colorScheme:    initialTheme.Scheme,
+		hasAppMenuHost: opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
 	}
 	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
@@ -433,8 +426,8 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		w.applyNonActivatingHints()
 	}
 	w.SetTitle(opts.Title)
-	if opts.MenuBar != nil && !opts.MenuBar.IsEmpty() {
-		w.SetMenuBar(*opts.MenuBar)
+	if opts.AppMenu != nil && !opts.AppMenu.IsEmpty() {
+		w.SetAppMenu(*opts.AppMenu)
 	}
 	xlib.flush(dpy)
 	return w, nil
@@ -524,10 +517,10 @@ func (w *Window) SetTitle(title string) {
 	runtime.KeepAlive(buf)
 }
 
-// SetMenuBar exports the window's menu bar over com.canonical.dbusmenu and
+// SetAppMenu exports the window's application menu over com.canonical.dbusmenu and
 // sets _KDE_NET_WM_APPMENU_* properties (plus com.canonical.AppMenu.Registrar)
 // for KDE Plasma Global Menu / KWin titlebar Application Menu support.
-func (w *Window) SetMenuBar(m menu.Menu) {
+func (w *Window) SetAppMenu(m menu.Menu) {
 	if w.closed.Load() || w.role == contract.WindowRolePanel || w.display == 0 || w.window == 0 {
 		return
 	}

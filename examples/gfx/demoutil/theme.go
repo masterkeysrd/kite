@@ -175,8 +175,8 @@ var (
 			Media(DarkQuery, style.S().Color(DarkMuted)).
 			Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Color(Slate)).
 			Media(style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Color(DarkText))
-	MutedStyle    = style.S().Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
-	HintStyle     = style.S().FontSize(12).Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
+	MutedStyle = style.S().Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
+	HintStyle  = style.S().FontSize(12).Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
 
 	CardHeaderStyle = style.S().
 			Display(style.DisplayFlex).

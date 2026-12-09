@@ -85,7 +85,7 @@ func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) 
 
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
-	needDefaultMenu := !a.opts.Accessory && opts.Role != contract.WindowRolePanel && opts.MenuBar == nil && !a.menuInstalled
+	needDefaultMenu := !a.opts.Accessory && opts.Role != contract.WindowRolePanel && opts.AppMenu == nil && !a.menuInstalled
 	if needDefaultMenu {
 		a.menuInstalled = true
 	}

@@ -723,23 +723,42 @@ const (
 	surfaceSolid    surfaceOpacity = "solid"
 )
 
+type appMenuPref uint8
+
+const (
+	appMenuAuto appMenuPref = iota
+	appMenuNative
+	appMenuCustom
+)
+
+func (p appMenuPref) String() string {
+	switch p {
+	case appMenuNative:
+		return "Native"
+	case appMenuCustom:
+		return "Custom"
+	default:
+		return "Auto"
+	}
+}
+
 type capabilitiesSnapshot struct {
-	Badge          trayBadgeState
-	TitleIdx       int
-	TooltipIdx     int
-	AutoRefresh    bool
-	CompactCards   bool
-	InWindowBar    bool
-	CustomMenus    bool
-	Pinned         bool
-	PanelVisible   bool
-	PanelOpens     int
-	PanelNotes     []string
-	PanelBackdrop  gfx.Backdrop
-	SurfaceOpacity surfaceOpacity
-	ActiveTab      sectionTab
-	LastMenuEvent  string
-	Events         []string
+	Badge           trayBadgeState
+	TitleIdx        int
+	TooltipIdx      int
+	InWindowBar     bool
+	AppMenuHosted   bool
+	AppMenuPref     appMenuPref
+	ContextMenuPref gfx.ContextMenuPreference
+	Pinned          bool
+	PanelVisible    bool
+	PanelOpens      int
+	PanelNotes      []string
+	PanelBackdrop   gfx.Backdrop
+	SurfaceOpacity  surfaceOpacity
+	ActiveTab       sectionTab
+	LastMenuEvent   string
+	Events          []string
 }
 
 func (s capabilitiesSnapshot) TrayTitle() string {
@@ -765,7 +784,6 @@ func newCapabilitiesStore() *capabilitiesStore {
 	return &capabilitiesStore{
 		snap: capabilitiesSnapshot{
 			Badge:          badgeIdle,
-			AutoRefresh:    true,
 			PanelNotes:     []string{"Menu shortcuts & OS roles ready"},
 			PanelBackdrop:  gfx.BackdropPanel,
 			SurfaceOpacity: surfaceBalanced,
@@ -874,24 +892,6 @@ func (s *capabilitiesStore) cycleTooltip(source string) {
 	})
 }
 
-func (s *capabilitiesStore) toggleAutoRefresh(source string) {
-	s.update(func(snap *capabilitiesSnapshot) {
-		snap.AutoRefresh = !snap.AutoRefresh
-		msg := fmt.Sprintf("%s: Auto-Refresh = %v", source, snap.AutoRefresh)
-		snap.LastMenuEvent = msg
-		s.appendLogLocked(snap, msg)
-	})
-}
-
-func (s *capabilitiesStore) toggleCompact(source string) {
-	s.update(func(snap *capabilitiesSnapshot) {
-		snap.CompactCards = !snap.CompactCards
-		msg := fmt.Sprintf("%s: Compact Cards = %v", source, snap.CompactCards)
-		snap.LastMenuEvent = msg
-		s.appendLogLocked(snap, msg)
-	})
-}
-
 func (s *capabilitiesStore) toggleInWindowBar(source string) {
 	s.update(func(snap *capabilitiesSnapshot) {
 		snap.InWindowBar = !snap.InWindowBar
@@ -960,10 +960,9 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 	return a.Badge == b.Badge &&
 		a.TitleIdx == b.TitleIdx &&
 		a.TooltipIdx == b.TooltipIdx &&
-		a.AutoRefresh == b.AutoRefresh &&
-		a.CompactCards == b.CompactCards &&
 		a.InWindowBar == b.InWindowBar &&
-		a.CustomMenus == b.CustomMenus &&
+		a.AppMenuHosted == b.AppMenuHosted &&
+		a.ContextMenuPref == b.ContextMenuPref &&
 		a.Pinned == b.Pinned &&
 		a.PanelVisible == b.PanelVisible &&
 		a.PanelOpens == b.PanelOpens &&
@@ -987,7 +986,7 @@ type hostActions struct {
 	TogglePanel              func()
 	HidePanel                func()
 	SetPanelPinned           func(bool)
-	SetMenuStyle             func(gfx.MenuStyle) gfx.MenuStyle
+	SetContextMenuPreference func(gfx.ContextMenuPreference) gfx.ContextMenuPreference
 	SetColorSchemePreference func(gfx.Preference)
 	SetMainBackdrop          func(gfx.Backdrop) bool
 	SetPanelBackdrop         func(gfx.Backdrop) bool
@@ -1068,24 +1067,25 @@ func buildMainMenuBar(store *capabilitiesStore, snap capabilitiesSnapshot, actio
 			Label: "View",
 			Submenu: menu.New(
 				menu.Item{
-					ID:       "view-auto-refresh",
-					Label:    "Auto-Refresh Status",
-					Checked:  snap.AutoRefresh,
-					Shortcut: "primary+shift+r",
-					OnClick:  func() { store.toggleAutoRefresh("MenuBar") },
+					ID:        "view-menubar",
+					Label:     "Show In-Window Menu Bar",
+					Checkable: true,
+					Checked:   snap.InWindowBar,
+					OnClick:   func() { store.toggleInWindowBar("MenuBar") },
 				},
 				menu.Item{
-					ID:       "view-compact",
-					Label:    "Compact Cards",
-					Checked:  snap.CompactCards,
-					Shortcut: "primary+shift+c",
-					OnClick:  func() { store.toggleCompact("MenuBar") },
-				},
-				menu.Item{
-					ID:      "view-menubar",
-					Label:   "Show In-Window Menu Bar",
-					Checked: snap.InWindowBar,
-					OnClick: func() { store.toggleInWindowBar("MenuBar") },
+					ID:        "view-pin-panel",
+					Label:     "Pin Tray Panel",
+					Checkable: true,
+					Checked:   snap.Pinned,
+					Shortcut:  "primary+shift+p",
+					OnClick: func() {
+						next := !store.snapshot().Pinned
+						store.setPinned(next, "MenuBar")
+						if actions.SetPanelPinned != nil {
+							actions.SetPanelPinned(next)
+						}
+					},
 				},
 				menu.Separator(),
 				menu.Item{
@@ -1135,27 +1135,30 @@ func buildMainMenuBar(store *capabilitiesStore, snap capabilitiesSnapshot, actio
 				menu.Separator(),
 				menu.Submenu("Tray Badge",
 					menu.Item{
-						ID:      "menu-badge-idle",
-						Label:   "Idle (Template)",
-						Checked: snap.Badge == badgeIdle,
+						ID:        "menu-badge-idle",
+						Label:     "Idle (Template)",
+						Checkable: true,
+						Checked:   snap.Badge == badgeIdle,
 						OnClick: func() {
 							store.setBadge(badgeIdle, "MenuBar")
 							syncTrayWithHost(store.snapshot(), actions, nil)
 						},
 					},
 					menu.Item{
-						ID:      "menu-badge-active",
-						Label:   "Active (Green Dot)",
-						Checked: snap.Badge == badgeActive,
+						ID:        "menu-badge-active",
+						Label:     "Active (Green Dot)",
+						Checkable: true,
+						Checked:   snap.Badge == badgeActive,
 						OnClick: func() {
 							store.setBadge(badgeActive, "MenuBar")
 							syncTrayWithHost(store.snapshot(), actions, nil)
 						},
 					},
 					menu.Item{
-						ID:      "menu-badge-alert",
-						Label:   "Alert (Red Dot)",
-						Checked: snap.Badge == badgeAlert,
+						ID:        "menu-badge-alert",
+						Label:     "Alert (Red Dot)",
+						Checkable: true,
+						Checked:   snap.Badge == badgeAlert,
 						OnClick: func() {
 							store.setBadge(badgeAlert, "MenuBar")
 							syncTrayWithHost(store.snapshot(), actions, nil)
@@ -1180,11 +1183,18 @@ func buildContextMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actio
 			},
 		},
 		menu.Item{
-			ID:      "ctx-auto-refresh",
-			Label:   "Auto-Refresh Status",
-			Icon:    menu.TemplateIcon(actionIcons["refresh"]),
-			Checked: snap.AutoRefresh,
-			OnClick: func() { store.toggleAutoRefresh("ContextMenu") },
+			ID:        "ctx-pin-panel",
+			Label:     "Pin Tray Panel",
+			Icon:      menu.TemplateIcon(actionIcons["refresh"]),
+			Checkable: true,
+			Checked:   snap.Pinned,
+			OnClick: func() {
+				next := !store.snapshot().Pinned
+				store.setPinned(next, "ContextMenu")
+				if actions.SetPanelPinned != nil {
+					actions.SetPanelPinned(next)
+				}
+			},
 		},
 		menu.Item{
 			ID:    "ctx-toggle-panel",
@@ -1200,27 +1210,30 @@ func buildContextMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actio
 		menu.Separator(),
 		menu.Submenu("Set Tray Badge",
 			menu.Item{
-				ID:      "ctx-badge-idle",
-				Label:   "Idle (Monochrome)",
-				Checked: snap.Badge == badgeIdle,
+				ID:        "ctx-badge-idle",
+				Label:     "Idle (Monochrome)",
+				Checkable: true,
+				Checked:   snap.Badge == badgeIdle,
 				OnClick: func() {
 					store.setBadge(badgeIdle, "ContextMenu")
 					syncTrayWithHost(store.snapshot(), actions, tr)
 				},
 			},
 			menu.Item{
-				ID:      "ctx-badge-active",
-				Label:   "Active",
-				Checked: snap.Badge == badgeActive,
+				ID:        "ctx-badge-active",
+				Label:     "Active",
+				Checkable: true,
+				Checked:   snap.Badge == badgeActive,
 				OnClick: func() {
 					store.setBadge(badgeActive, "ContextMenu")
 					syncTrayWithHost(store.snapshot(), actions, tr)
 				},
 			},
 			menu.Item{
-				ID:      "ctx-badge-alert",
-				Label:   "Alert",
-				Checked: snap.Badge == badgeAlert,
+				ID:        "ctx-badge-alert",
+				Label:     "Alert",
+				Checkable: true,
+				Checked:   snap.Badge == badgeAlert,
 				OnClick: func() {
 					store.setBadge(badgeAlert, "ContextMenu")
 					syncTrayWithHost(store.snapshot(), actions, tr)
@@ -1271,27 +1284,30 @@ func buildTrayMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actions 
 		},
 		menu.Separator(),
 		menu.Item{
-			ID:      "tray-badge-idle",
-			Label:   "Badge: Idle",
-			Checked: snap.Badge == badgeIdle,
+			ID:        "tray-badge-idle",
+			Label:     "Badge: Idle",
+			Checkable: true,
+			Checked:   snap.Badge == badgeIdle,
 			OnClick: func() {
 				store.setBadge(badgeIdle, "TrayMenu")
 				syncTrayWithHost(store.snapshot(), actions, nil)
 			},
 		},
 		menu.Item{
-			ID:      "tray-badge-active",
-			Label:   "Badge: Active",
-			Checked: snap.Badge == badgeActive,
+			ID:        "tray-badge-active",
+			Label:     "Badge: Active",
+			Checkable: true,
+			Checked:   snap.Badge == badgeActive,
 			OnClick: func() {
 				store.setBadge(badgeActive, "TrayMenu")
 				syncTrayWithHost(store.snapshot(), actions, nil)
 			},
 		},
 		menu.Item{
-			ID:      "tray-badge-alert",
-			Label:   "Badge: Alert",
-			Checked: snap.Badge == badgeAlert,
+			ID:        "tray-badge-alert",
+			Label:     "Badge: Alert",
+			Checkable: true,
+			Checked:   snap.Badge == badgeAlert,
 			OnClick: func() {
 				store.setBadge(badgeAlert, "TrayMenu")
 				syncTrayWithHost(store.snapshot(), actions, nil)
@@ -1483,18 +1499,21 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 
 	tr := gfx.UseTray()
 	getDoc := gfx.UseDocument()
-	resolvedMenuStyle := gfx.UseMenuStyle()
+	appMenuHosted := gfx.UseAppMenuHosted()
 
 	kitex.UseEffect(func() {
-		isCustom := resolvedMenuStyle == gfx.MenuStyleCustom
 		store.update(func(st *capabilitiesSnapshot) {
-			st.CustomMenus = isCustom
-			st.InWindowBar = isCustom
+			st.AppMenuHosted = appMenuHosted
+			if st.AppMenuPref == appMenuCustom {
+				st.InWindowBar = true
+			} else {
+				st.InWindowBar = !appMenuHosted
+			}
 		})
-	}, resolvedMenuStyle)
+	}, appMenuHosted)
 
-	menuBar := buildMainMenuBar(store, snap, p.Actions)
-	gfx.UseMenuBar(menuBar)
+	appMenu := buildMainMenuBar(store, snap, p.Actions)
+	gfx.UseAppMenu(appMenu)
 
 	// Push initial/updated tray metadata when mounted directly on a single engine (e.g. gfxtest).
 	kitex.UseEffect(func() {
@@ -1559,7 +1578,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	if snap.InWindowBar {
 		topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
 			ID:   "window-menubar",
-			Menu: menuBar,
+			Menu: appMenu,
 		})
 	}
 
@@ -1579,6 +1598,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 				Store:           store,
 				Snap:            snap,
 				Styles:          s,
+				Actions:         p.Actions,
 				ShowContextMenu: showContextMenu,
 			}),
 		)
@@ -1685,29 +1705,94 @@ type SectionProps struct {
 
 var MenusSection = kitex.FC("MenusSection", func(p SectionProps) kitex.Node {
 	s := p.Styles
-	refreshLabel := "Auto-Refresh: Off"
-	refreshStyle := s.Chip
-	if p.Snap.AutoRefresh {
-		refreshLabel = "Auto-Refresh: On"
-		refreshStyle = s.ChipActive
+	hostLabel := "Host: In-Window MenuBar"
+	hostPill := s.PillMuted
+	if p.Snap.AppMenuHosted {
+		hostLabel = "Host: OS Global Bar"
+		hostPill = s.Pill
 	}
-	compactLabel := "Compact: Off"
-	compactStyle := s.Chip
-	if p.Snap.CompactCards {
-		compactLabel = "Compact: On"
-		compactStyle = s.ChipActive
+
+	appMenuModes := []struct {
+		pref  appMenuPref
+		id    string
+		label string
+	}{
+		{appMenuAuto, "btn-appmenu-auto", "Auto"},
+		{appMenuNative, "btn-appmenu-native", "Native"},
+		{appMenuCustom, "btn-appmenu-custom", "Custom"},
 	}
-	barLabel := "In-Window Bar: Off"
-	barStyle := s.Chip
-	if p.Snap.InWindowBar {
-		barLabel = "In-Window Bar: On"
-		barStyle = s.ChipActive
+	appMenuBtns := make([]kitex.Node, 0, len(appMenuModes))
+	for _, m := range appMenuModes {
+		mode := m.pref
+		btnStyle := s.Chip
+		if p.Snap.AppMenuPref == mode {
+			btnStyle = s.ChipActive
+		}
+		appMenuBtns = append(appMenuBtns, gfx.Button(gfx.ButtonProps{
+			ID:    m.id,
+			Style: btnStyle,
+			OnPress: func() {
+				p.Store.update(func(st *capabilitiesSnapshot) {
+					st.AppMenuPref = mode
+					switch mode {
+					case appMenuCustom:
+						st.InWindowBar = true
+						st.LastMenuEvent = "AppMenu: Custom (in-window MenuBar shown)"
+					case appMenuNative:
+						st.InWindowBar = !st.AppMenuHosted
+						if st.AppMenuHosted {
+							st.LastMenuEvent = "AppMenu: Native (OS global bar active)"
+						} else {
+							st.LastMenuEvent = "AppMenu: Native requested (no OS global bar — using in-window MenuBar)"
+						}
+					default:
+						st.InWindowBar = !st.AppMenuHosted
+						st.LastMenuEvent = "AppMenu: Auto (OS global bar when hosted, in-window MenuBar otherwise)"
+					}
+					p.Store.appendLogLocked(st, st.LastMenuEvent)
+				})
+			},
+		}, kitex.Text(m.label)))
 	}
-	styleLabel := "Menus: Native"
-	styleChip := s.Chip
-	if p.Snap.CustomMenus {
-		styleLabel = "Menus: Custom"
-		styleChip = s.ChipActive
+
+	ctxMenuModes := []struct {
+		pref  gfx.ContextMenuPreference
+		id    string
+		label string
+	}{
+		{gfx.ContextMenuAuto, "btn-ctxmenu-auto", "Auto"},
+		{gfx.ContextMenuNative, "btn-ctxmenu-native", "Native"},
+		{gfx.ContextMenuCustom, "btn-ctxmenu-custom", "Custom"},
+	}
+	ctxMenuBtns := make([]kitex.Node, 0, len(ctxMenuModes))
+	for _, m := range ctxMenuModes {
+		mode := m.pref
+		btnStyle := s.Chip
+		if p.Snap.ContextMenuPref == mode {
+			btnStyle = s.ChipActive
+		}
+		ctxMenuBtns = append(ctxMenuBtns, gfx.Button(gfx.ButtonProps{
+			ID:    m.id,
+			Style: btnStyle,
+			OnPress: func() {
+				effective := mode
+				if p.Actions.SetContextMenuPreference != nil {
+					effective = p.Actions.SetContextMenuPreference(mode)
+				}
+				p.Store.update(func(st *capabilitiesSnapshot) {
+					st.ContextMenuPref = effective
+					switch effective {
+					case gfx.ContextMenuCustom:
+						st.LastMenuEvent = "ContextMenu: Custom (Kite GPU popups)"
+					case gfx.ContextMenuNative:
+						st.LastMenuEvent = "ContextMenu: Native (OS NSMenu on macOS, Kite GPU popups elsewhere)"
+					default:
+						st.LastMenuEvent = "ContextMenu: Auto (OS-native where modern, Kite GPU popups elsewhere)"
+					}
+					p.Store.appendLogLocked(st, st.LastMenuEvent)
+				})
+			},
+		}, kitex.Text(m.label)))
 	}
 
 	shortcutRefresh := menu.FormatShortcut("primary+r", runtime.GOOS)
@@ -1716,55 +1801,21 @@ var MenusSection = kitex.FC("MenusSection", func(p SectionProps) kitex.Node {
 	return gfx.View(gfx.ViewProps{ID: "card-menus", Style: s.Card},
 		gfx.View(gfx.ViewProps{Style: s.CardHeader},
 			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Menus & Shortcuts")),
-			gfx.View(gfx.ViewProps{Style: s.Pill}, kitex.Text(shortcutRefresh+" / "+shortcutPanel)),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow},
+				gfx.View(gfx.ViewProps{ID: "appmenu-host-pill", Style: hostPill}, kitex.Text(hostLabel)),
+				gfx.View(gfx.ViewProps{Style: s.Pill}, kitex.Text(shortcutRefresh+" / "+shortcutPanel)),
+			),
 		),
 		gfx.View(gfx.ViewProps{Style: s.Body},
-			kitex.Text("Declarative File, Edit, View & Actions menu bar with OS roles, icons, disabled items, and portable shortcuts."),
+			kitex.Text("Declarative AppMenu with OS roles, icons, disabled items, and portable shortcuts. Global bar is OS-hosted on macOS & KDE; in-window MenuBar renders elsewhere."),
 		),
 		gfx.View(gfx.ViewProps{Style: s.WrapRow},
-			gfx.Button(gfx.ButtonProps{
-				ID:      "btn-toggle-autorefresh",
-				Style:   refreshStyle,
-				OnPress: func() { p.Store.toggleAutoRefresh("Button") },
-			}, kitex.Text(refreshLabel)),
-			gfx.Button(gfx.ButtonProps{
-				ID:      "btn-toggle-compact",
-				Style:   compactStyle,
-				OnPress: func() { p.Store.toggleCompact("Button") },
-			}, kitex.Text(compactLabel)),
-			gfx.Button(gfx.ButtonProps{
-				ID:      "btn-toggle-menubar",
-				Style:   barStyle,
-				OnPress: func() { p.Store.toggleInWindowBar("Button") },
-			}, kitex.Text(barLabel)),
-			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-toggle-menu-style",
-				Style: styleChip,
-				OnPress: func() {
-					requested := gfx.MenuStyleCustom
-					if p.Store.snapshot().CustomMenus {
-						requested = gfx.MenuStyleNative
-					}
-					effective := requested
-					if p.Actions.SetMenuStyle != nil {
-						effective = p.Actions.SetMenuStyle(requested)
-					}
-					p.Store.update(func(st *capabilitiesSnapshot) {
-						isCustom := effective == gfx.MenuStyleCustom
-						st.CustomMenus = isCustom
-						st.InWindowBar = isCustom
-						switch {
-						case requested == gfx.MenuStyleNative && isCustom:
-							st.LastMenuEvent = "MenuStyle: Native unavailable — using Custom fallback"
-						case isCustom:
-							st.LastMenuEvent = "MenuStyle: Custom (Kite GPU overlays)"
-						default:
-							st.LastMenuEvent = "MenuStyle: Native (OS menus)"
-						}
-						p.Store.appendLogLocked(st, st.LastMenuEvent)
-					})
-				},
-			}, kitex.Text(styleLabel)),
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("App Menu:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, appMenuBtns...),
+		),
+		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+			gfx.View(gfx.ViewProps{Style: s.ContextHint}, kitex.Text("Context Menu:")),
+			gfx.View(gfx.ViewProps{Style: s.WrapRow}, ctxMenuBtns...),
 		),
 		gfx.View(gfx.ViewProps{ID: "menu-status", Style: s.Mono}, kitex.Text(p.Snap.LastMenuEvent)),
 	)
@@ -1774,6 +1825,7 @@ type ContextSectionProps struct {
 	Store           *capabilitiesStore
 	Snap            capabilitiesSnapshot
 	Styles          Styles
+	Actions         hostActions
 	ShowContextMenu func(x, y float32)
 }
 
@@ -1785,13 +1837,21 @@ var ContextMenuSection = kitex.FC("ContextMenuSection", func(p ContextSectionPro
 	s := p.Styles
 	btnRef := kitex.UseRef[*element.ButtonElement](nil)
 
+	ctxMode := "Auto"
+	switch p.Snap.ContextMenuPref {
+	case gfx.ContextMenuNative:
+		ctxMode = "Native"
+	case gfx.ContextMenuCustom:
+		ctxMode = "Custom"
+	}
+
 	return gfx.View(gfx.ViewProps{ID: "card-context", Style: s.Card},
 		gfx.View(gfx.ViewProps{Style: s.CardHeader},
 			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Context Menu")),
-			gfx.View(gfx.ViewProps{Style: s.PillMuted}, kitex.Text("Native / Overlay")),
+			gfx.View(gfx.ViewProps{ID: "context-pref-pill", Style: s.PillMuted}, kitex.Text(ctxMode+" / Popup")),
 		),
 		gfx.View(gfx.ViewProps{Style: s.Body},
-			kitex.Text("Uses native popup menus on macOS & Windows and Kite's overlay popup on Linux, Web & headless."),
+			kitex.Text("Uses native NSMenu on macOS (unless Custom) and Kite's OS-styled floating GPU popups on Windows 11, Linux, Web & headless."),
 		),
 		gfx.View(gfx.ViewProps{
 			ID:    "context-zone",
@@ -2514,12 +2574,12 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 				panel.SetPinned(v)
 			}
 		},
-		SetMenuStyle: func(st gfx.MenuStyle) gfx.MenuStyle {
+		SetContextMenuPreference: func(p gfx.ContextMenuPreference) gfx.ContextMenuPreference {
 			if mainWin != nil {
-				mainWin.SetMenuStyle(st)
-				return mainWin.EffectiveMenuStyle()
+				mainWin.SetContextMenuPreference(p)
+				return mainWin.ContextMenuPreference()
 			}
-			return st
+			return p
 		},
 		SetColorSchemePreference: func(pref gfx.Preference) {
 			app.SetColorSchemePreference(pref)
@@ -2549,17 +2609,17 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 	}
 
 	initialSnap := store.snapshot()
-	menuStyle := gfx.MenuStyleAuto
+	ctxPref := gfx.ContextMenuAuto
 	if customMenus {
-		menuStyle = gfx.MenuStyleCustom
+		ctxPref = gfx.ContextMenuCustom
 	}
 	mainWin = app.AddWindow(gfx.WindowConfig{
-		Title:     "Kite Capabilities",
-		Width:     mainWindowWidth,
-		Height:    mainWindowHeight,
-		Backdrop:  gfx.BackdropWindow,
-		MenuStyle: menuStyle,
-		MenuBar:   buildMainMenuBar(store, initialSnap, actions),
+		Title:                 "Kite Capabilities",
+		Width:                 mainWindowWidth,
+		Height:                mainWindowHeight,
+		Backdrop:              gfx.BackdropWindow,
+		ContextMenuPreference: ctxPref,
+		AppMenu:               buildMainMenuBar(store, initialSnap, actions),
 	})
 	mainWin.SetCloseHides(true)
 
@@ -2600,14 +2660,13 @@ func runMultiSurface(store *capabilitiesStore, customMenus bool) error {
 
 func main() {
 	trayOnly := flag.Bool("tray-only", false, "run as a tray-panel-only accessory app without a main window")
-	customMenus := flag.Bool("custom-menus", false, "render menus with Kite GPU overlays instead of OS-native menus")
+	customMenus := flag.Bool("custom-menus", false, "prefer Kite GPU floating popups for context menus instead of OS-native context menus")
 	flag.Parse()
 
 	store := newCapabilitiesStore()
 	if *customMenus {
 		store.update(func(st *capabilitiesSnapshot) {
-			st.CustomMenus = true
-			st.InWindowBar = true
+			st.ContextMenuPref = gfx.ContextMenuCustom
 		})
 	}
 	var err error

@@ -58,21 +58,22 @@ func (e *Engine) matchMenuShortcut(k key.Key) (func(), bool) {
 // changes.
 const EventTrayChange event.EventType = "traychange"
 
-// EventMenuStyleChange is dispatched on the document when the engine's
-// resolved menu style switches between native OS menus and Kite custom menus.
-const EventMenuStyleChange event.EventType = "menustylechange"
+// EventAppMenuHostChange is dispatched on the document when an external OS
+// shell begins or stops hosting e's AppMenu.
+const EventAppMenuHostChange event.EventType = "appmenuhostchange"
 
-// NativeMenus reports whether e is currently presenting its menu bar natively
-// through the host OS (such as macOS NSMenu, Win32 HMENU, or KDE Global Menu).
-func NativeMenus(e *Engine) bool {
-	return e.nativeMenus.Load()
+// AppMenuHosted reports whether an external OS shell (such as macOS global
+// NSMenu or KDE Global Menu) is currently hosting e's AppMenu.
+func AppMenuHosted(e *Engine) bool {
+	return e.appMenuHosted.Load()
 }
 
-// SetNativeMenus records whether e is currently backed by a native OS menu bar
-// and dispatches [EventMenuStyleChange] on the document when the state changes.
-func SetNativeMenus(e *Engine, native bool) {
-	if e.nativeMenus.Swap(native) != native && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventMenuStyleChange, e.doc, false))
+// SetAppMenuHosted records whether an external OS shell is currently hosting
+// e's AppMenu and dispatches [EventAppMenuHostChange] on the document when the
+// state changes.
+func SetAppMenuHosted(e *Engine, hosted bool) {
+	if e.appMenuHosted.Swap(hosted) != hosted && !e.IsClosed() {
+		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuHostChange, e.doc, false))
 		e.RequestFrame()
 	}
 }
@@ -80,7 +81,7 @@ func SetNativeMenus(e *Engine, native bool) {
 // MenuHost holds the internal host-side callbacks that wire an [Engine] to
 // native OS menu targets and Kite's built-in context-menu fallback.
 type MenuHost struct {
-	OnMenuBar             func(menu.Menu)
+	OnAppMenu             func(menu.Menu)
 	OnContextMenu         func(menu.Menu, float32, float32) bool
 	OnContextMenuFallback func(menu.Menu, float32, float32)
 	OnContextMenuClose    func()
@@ -97,22 +98,22 @@ func ConfigureMenuHost(e *Engine, fn func(*MenuHost)) {
 	e.menuMu.Unlock()
 }
 
-// MenuBar returns a deep clone of the engine's current menu bar.
-func (e *Engine) MenuBar() menu.Menu {
+// AppMenu returns a deep clone of the engine's current application menu.
+func (e *Engine) AppMenu() menu.Menu {
 	e.menuMu.RLock()
 	defer e.menuMu.RUnlock()
-	return e.menuBar.Clone()
+	return e.appMenu.Clone()
 }
 
-// SetMenuBar replaces the engine's menu bar and notifies the native menu bar
+// SetAppMenu replaces the engine's application menu and notifies the host
 // handler if registered.
-func (e *Engine) SetMenuBar(m menu.Menu) {
+func (e *Engine) SetAppMenu(m menu.Menu) {
 	cloned := m.Clone()
 	shortcuts := compileMenuShortcuts(cloned)
 	e.menuMu.Lock()
-	e.menuBar = cloned
+	e.appMenu = cloned
 	e.menuShortcuts = shortcuts
-	handler := e.menuHost.OnMenuBar
+	handler := e.menuHost.OnAppMenu
 	e.menuMu.Unlock()
 	if handler != nil {
 		handler(cloned.Clone())
@@ -204,8 +205,8 @@ func (e *Engine) SetTray(t tray.Tray) {
 }
 
 // TriggerMenu searches the active context menu first (closing it if matched),
-// then the menu bar, for an enabled action item with id. If found, it schedules
-// OnClick on the foreground scheduler and returns true.
+// then the application menu, for an enabled action item with id. If found, it
+// schedules OnClick on the foreground scheduler and returns true.
 func (e *Engine) TriggerMenu(id string) bool {
 	if id == "" {
 		return false
@@ -219,7 +220,7 @@ func (e *Engine) TriggerMenu(id string) bool {
 			return true
 		}
 	}
-	if item, ok := findEnabledActionByID(e.MenuBar(), id); ok {
+	if item, ok := findEnabledActionByID(e.AppMenu(), id); ok {
 		if item.OnClick != nil {
 			e.PostMacro(item.OnClick)
 		}

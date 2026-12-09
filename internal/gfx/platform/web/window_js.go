@@ -26,16 +26,16 @@ type Window struct {
 	highContrastQuery  js.Value
 	colorSchemePref    theme.Preference
 	handle             uintptr
-	handler     contract.Handler
-	done        chan struct{}
-	cleanup     []func()
-	frame       js.Func
-	pending     bool
-	frameID     int
-	closed      bool
-	width       float32
-	height      float32
-	scale       float32
+	handler            contract.Handler
+	done               chan struct{}
+	cleanup            []func()
+	frame              js.Func
+	pending            bool
+	frameID            int
+	closed             bool
+	width              float32
+	height             float32
+	scale              float32
 	// devicePx is the canvas's exact size in device pixels as reported by a
 	// ResizeObserver, valid once devicePxKnown is set. Unlike clientWidth it is
 	// not rounded to whole CSS pixels, so the backing store always matches the

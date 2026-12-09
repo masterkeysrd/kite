@@ -23,7 +23,7 @@ type windowConfig struct {
 	platform.WindowOptions
 	clearColor    style.Color
 	clearColorSet bool
-	menuStyle     MenuStyle
+	ctxMenuPref   ContextMenuPreference
 }
 
 // WindowOption configures a [Window] host.
@@ -97,19 +97,20 @@ func WithColorSchemePreference(p Preference) WindowOption {
 	}
 }
 
-// WithMenuBar sets the initial native menu bar for the window.
-func WithMenuBar(m menu.Menu) WindowOption {
+// WithAppMenu sets the initial application menu for the window.
+func WithAppMenu(m menu.Menu) WindowOption {
 	cloned := m.Clone()
 	return func(c *windowConfig) {
-		c.MenuBar = &cloned
+		c.AppMenu = &cloned
 	}
 }
 
-// WithMenuStyle selects whether the window delegates menus to the OS or renders
-// them with Kite's GPU overlay components.
-func WithMenuStyle(s MenuStyle) WindowOption {
+// WithContextMenuPreference selects whether the window prefers OS-native or
+// Kite GPU floating popups for ephemeral context menus. It never affects
+// AppMenu hosting.
+func WithContextMenuPreference(p ContextMenuPreference) WindowOption {
 	return func(c *windowConfig) {
-		c.menuStyle = s
+		c.ctxMenuPref = p
 	}
 }
 
@@ -147,8 +148,8 @@ func (h *windowHost) configure(o *Options) {
 	o.ColorSchemePreference = h.cfg.ColorSchemePreference
 	o.Fonts = NewSystemFontRegistry()
 	o.Clipboard = clipboard.New()
-	if h.cfg.MenuBar != nil {
-		o.MenuBar = h.cfg.MenuBar.Clone()
+	if h.cfg.AppMenu != nil {
+		o.AppMenu = h.cfg.AppMenu.Clone()
 	}
 }
 
@@ -166,11 +167,9 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	defer runtime.UnlockOSThread()
 
 	winOpts := h.cfg.WindowOptions
-	if !shouldPassInitialNativeMenuBar(h.cfg.menuStyle) {
-		winOpts.MenuBar = nil
-	} else if winOpts.MenuBar != nil {
-		wrapped := wrapMenuCallbacks(eng, *winOpts.MenuBar)
-		winOpts.MenuBar = &wrapped
+	if winOpts.AppMenu != nil {
+		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
+		winOpts.AppMenu = &wrapped
 	}
 
 	win, err := platform.OpenWindow(winOpts)
@@ -215,7 +214,7 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 		return nil
 	}
 
-	wireWindowMenuTargets(win, eng, h.cfg.menuStyle)
+	wireWindowMenuTargets(win, eng, h.cfg.ctxMenuPref)
 	defer clearWindowMenuTargets(eng)
 
 	done := make(chan struct{})
@@ -277,76 +276,38 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	})
 }
 
-func shouldPassInitialNativeMenuBar(pref MenuStyle) bool {
-	return pref == MenuStyleNative || (pref == MenuStyleAuto && runtime.GOOS == "darwin")
-}
-
-func hasNativeMenuBar(win platform.Window) bool {
-	if p, ok := win.(contract.MenuStylePreference); ok {
-		return p.HasNativeMenuBar()
-	}
-	_, ok := win.(contract.MenuBarTarget)
-	return ok
-}
-
-func resolveMenuStyle(win platform.Window, pref MenuStyle) MenuStyle {
-	switch pref {
-	case MenuStyleCustom:
-		return MenuStyleCustom
-	case MenuStyleNative:
-		if hasNativeMenuBar(win) {
-			return MenuStyleNative
-		}
-		if _, ok := win.(contract.ContextMenuTarget); ok {
-			return MenuStyleNative
-		}
-		return MenuStyleCustom
-	default:
-		if p, ok := win.(contract.MenuStylePreference); ok {
-			if p.HasNativeMenuBar() && p.PreferNativeMenus() {
-				return MenuStyleNative
-			}
-			return MenuStyleCustom
-		}
-		if _, ok := win.(contract.MenuBarTarget); ok {
-			return MenuStyleNative
-		}
-		if _, ok := win.(contract.ContextMenuTarget); ok {
-			return MenuStyleNative
-		}
-		return MenuStyleCustom
-	}
-}
-
-func wireWindowMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle) {
+func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference) {
 	AttachContextMenuFallback(eng)
-	effective := resolveMenuStyle(win, menuStyle)
-	engine.SetNativeMenus(eng, effective == MenuStyleNative && hasNativeMenuBar(win))
+	appMenuTarget, isAppMenuTarget := win.(contract.AppMenuTarget)
+	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
+	wasHosted := engine.AppMenuHosted(eng)
+	engine.SetAppMenuHosted(eng, hasAppMenuHost)
+
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnMenuBar = nil
-		h.OnContextMenu = nil
-		h.OnWindowMenu = nil
-		if effective != MenuStyleCustom {
-			if mb, ok := win.(contract.MenuBarTarget); ok {
-				h.OnMenuBar = func(m menu.Menu) {
-					mb.SetMenuBar(wrapMenuCallbacks(eng, m))
-				}
+		if hasAppMenuHost {
+			h.OnAppMenu = func(m menu.Menu) {
+				appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, m))
 			}
+		} else {
+			h.OnAppMenu = nil
+		}
+		h.OnContextMenu = nil
+		if ctxPref != ContextMenuCustom {
 			if cm, ok := win.(contract.ContextMenuTarget); ok {
 				h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
 					return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
 				}
 			}
 		}
+		h.OnWindowMenu = nil
 		if wm, ok := win.(contract.WindowMenuTarget); ok {
 			h.OnWindowMenu = wm.ShowWindowMenu
 		}
 	})
-	if effective != MenuStyleCustom {
-		if mb, ok := win.(contract.MenuBarTarget); ok {
-			if cur := eng.MenuBar(); !cur.IsEmpty() {
-				mb.SetMenuBar(wrapMenuCallbacks(eng, cur))
-			}
+
+	if hasAppMenuHost && !wasHosted {
+		if cur := eng.AppMenu(); !cur.IsEmpty() {
+			appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, cur))
 		}
 	}
 }
@@ -354,7 +315,7 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, menuStyle MenuStyle
 func clearWindowMenuTargets(eng *Engine) {
 	unregisterFloatingDropdown(eng.Document())
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnMenuBar = nil
+		h.OnAppMenu = nil
 		h.OnContextMenu = nil
 		h.OnWindowMenu = nil
 	})
@@ -398,6 +359,7 @@ type transparentSurface interface {
 }
 
 type surfaceBackdropHost struct {
+	win     platform.Window
 	target  contract.BackdropTarget
 	surface transparentSurface
 }
@@ -410,7 +372,7 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	}
 	active := h.target.SetBackdrop(b)
 	if h.surface != nil {
-		h.surface.SetTransparent(active)
+		h.surface.SetTransparent(active || windowTransparentSurface(h.win))
 	}
 	return active
 }
@@ -424,21 +386,27 @@ func syncWindowTheme(win platform.Window, eng *Engine, surf Surface) {
 		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
 	ts, _ := surf.(transparentSurface)
+	wantTransparent := windowTransparentSurface(win)
 	backdropActive := false
 	if bt, ok := win.(contract.BackdropTarget); ok {
 		backdropActive = bt.BackdropActive()
-		if backdropActive && ts != nil && !ts.SupportsTransparent() {
-			_ = bt.SetBackdrop(theme.BackdropNone)
+		wantTransparent = wantTransparent || backdropActive
+		if wantTransparent && ts != nil && !ts.SupportsTransparent() {
+			if backdropActive {
+				_ = bt.SetBackdrop(theme.BackdropNone)
+				backdropActive = false
+			}
 			ts.SetTransparent(false)
-			backdropActive = false
 		} else if ts != nil {
-			ts.SetTransparent(backdropActive)
+			ts.SetTransparent(wantTransparent)
 		}
 		if ts != nil {
-			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{target: bt, surface: ts})
+			engine.ConfigureBackdropHost(eng, surfaceBackdropHost{win: win, target: bt, surface: ts})
 		} else {
 			engine.ConfigureBackdropHost(eng, bt)
 		}
+	} else if ts != nil {
+		ts.SetTransparent(wantTransparent && ts.SupportsTransparent())
 	}
 	if ts != nil {
 		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
@@ -448,7 +416,7 @@ func syncWindowTheme(win platform.Window, eng *Engine, surf Surface) {
 					eng.SetBackdropActive(false)
 					return
 				}
-				ts.SetTransparent(be.Active)
+				ts.SetTransparent((be.Active || windowTransparentSurface(win)) && ts.SupportsTransparent())
 			}
 		})
 	}
