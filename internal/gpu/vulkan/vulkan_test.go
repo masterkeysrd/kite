@@ -445,19 +445,19 @@ func TestSurfaceClosePreservesDriverDeviceAndInstance(t *testing.T) {
 	}
 
 	drvAPI := &api{
-		deviceWaitIdleProc:      record1OK("vkDeviceWaitIdle"),
-		queueWaitIdleProc:       record1OK("vkQueueWaitIdle"),
-		destroyDeviceProc:       record3("vkDestroyDevice"),
-		destroySurfaceKHRProc:   record3("vkDestroySurfaceKHR"),
+		deviceWaitIdleProc:        record1OK("vkDeviceWaitIdle"),
+		queueWaitIdleProc:         record1OK("vkQueueWaitIdle"),
+		destroyDeviceProc:         record3("vkDestroyDevice"),
+		destroySurfaceKHRProc:     record3("vkDestroySurfaceKHR"),
 		destroyDescriptorPoolProc: record3("vkDestroyDescriptorPool"),
-		destroyCommandPoolProc:  record3("vkDestroyCommandPool"),
-		freeCommandBuffersProc:  record4("vkFreeCommandBuffers"),
-		destroyFenceProc:        record3("vkDestroyFence"),
-		destroySwapchainKHRProc: record3("vkDestroySwapchainKHR"),
-		destroyFramebufferProc:  record3("vkDestroyFramebuffer"),
-		destroyImageViewProc:    record3("vkDestroyImageView"),
-		destroySemaphoreProc:    record3("vkDestroySemaphore"),
-		destroyRenderPassProc:   record3("vkDestroyRenderPass"),
+		destroyCommandPoolProc:    record3("vkDestroyCommandPool"),
+		freeCommandBuffersProc:    record4("vkFreeCommandBuffers"),
+		destroyFenceProc:          record3("vkDestroyFence"),
+		destroySwapchainKHRProc:   record3("vkDestroySwapchainKHR"),
+		destroyFramebufferProc:    record3("vkDestroyFramebuffer"),
+		destroyImageViewProc:      record3("vkDestroyImageView"),
+		destroySemaphoreProc:      record3("vkDestroySemaphore"),
+		destroyRenderPassProc:     record3("vkDestroyRenderPass"),
 	}
 
 	drv := &Driver{

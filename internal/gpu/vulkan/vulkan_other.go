@@ -16,12 +16,12 @@ type Driver struct{}
 // Surface stands in for the real presentation surface on unsupported platforms.
 type Surface struct{}
 
-func NewDriver() (*Driver, error)                                    { return nil, ErrUnsupported }
-func NewSurfaceDriver(SurfaceDesc) (*Driver, error)                  { return nil, ErrUnsupported }
-func NewMetalLayerDriver(uintptr) (*Driver, error)                   { return nil, ErrUnsupported }
-func NewWaylandDriver(uintptr, uintptr) (*Driver, error)             { return nil, ErrUnsupported }
-func NewXlibDriver(uintptr, uintptr) (*Driver, error)                { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                  { return ErrUnsupported }
+func NewDriver() (*Driver, error)                                       { return nil, ErrUnsupported }
+func NewSurfaceDriver(SurfaceDesc) (*Driver, error)                     { return nil, ErrUnsupported }
+func NewMetalLayerDriver(uintptr) (*Driver, error)                      { return nil, ErrUnsupported }
+func NewWaylandDriver(uintptr, uintptr) (*Driver, error)                { return nil, ErrUnsupported }
+func NewXlibDriver(uintptr, uintptr) (*Driver, error)                   { return nil, ErrUnsupported }
+func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                     { return ErrUnsupported }
 func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
 func (*Driver) NewSurface(SurfaceDesc, int, int, float32) (*Surface, error) {
 	return nil, ErrUnsupported

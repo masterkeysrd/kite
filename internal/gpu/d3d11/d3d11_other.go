@@ -10,11 +10,11 @@ type Driver struct{}
 // Surface is a stub on non-Windows platforms where Direct3D 11 is unavailable.
 type Surface struct{}
 
-func NewDriver() (*Driver, error)                                      { return nil, ErrUnsupported }
-func (*Driver) NewHWNDSurface(uintptr, bool) (*Surface, error)         { return nil, ErrUnsupported }
+func NewDriver() (*Driver, error)                                       { return nil, ErrUnsupported }
+func (*Driver) NewHWNDSurface(uintptr, bool) (*Surface, error)          { return nil, ErrUnsupported }
 func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                    { return ErrUnsupported }
-func (*Driver) Close() error                                           { return nil }
+func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                     { return ErrUnsupported }
+func (*Driver) Close() error                                            { return nil }
 
 func (*Surface) Resize(int, int, float32) error { return ErrUnsupported }
 func (*Surface) Render(*gpu.Scene) error        { return ErrUnsupported }
