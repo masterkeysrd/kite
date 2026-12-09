@@ -47,6 +47,8 @@ type Painter struct {
 	selectionDrawn       []bool
 	outlines             []pendingOutline
 	cleanups             []boxCleanup
+	sceneOpacity         float32
+	sceneOpacitySet      bool
 
 	// CaretHidden suppresses the text input caret for the blink's off phase.
 	CaretHidden bool
@@ -85,12 +87,38 @@ func New(fonts *text.FontRegistry, atlas ...*gpu.Atlas) *Painter {
 		sharedAtlas = gpu.NewAtlas(atlasPageSize)
 	}
 	return &Painter{
-		clipped:     make(map[clippedLeaf]struct{}),
-		nextClipped: make(map[clippedLeaf]struct{}),
-		Scene:       gpu.NewScene(),
-		Atlas:       sharedAtlas,
-		Fonts:       fonts,
+		clipped:      make(map[clippedLeaf]struct{}),
+		nextClipped:  make(map[clippedLeaf]struct{}),
+		Scene:        gpu.NewScene(),
+		Atlas:        sharedAtlas,
+		Fonts:        fonts,
+		sceneOpacity: 1,
 	}
+}
+
+// SetSceneOpacity sets the whole-scene client-side opacity multiplier applied
+// to every painted fragment during [Painter.Paint]. Values outside [0, 1] are
+// clamped; NaN defaults to fully opaque (1.0). The engine uses this for
+// client-side whole-window opacity fallback when the OS cannot apply opacity
+// natively.
+func (p *Painter) SetSceneOpacity(alpha float32) {
+	if alpha != alpha {
+		alpha = 1
+	} else if alpha > 1 {
+		alpha = 1
+	}
+	p.sceneOpacity = alpha
+	p.sceneOpacitySet = true
+}
+
+// SceneOpacity returns the current whole-scene client-side opacity multiplier.
+// An unset painter defaults to fully opaque (1.0); an explicitly set 0 (fully
+// transparent) is preserved.
+func (p *Painter) SceneOpacity() float32 {
+	if !p.sceneOpacitySet && p.sceneOpacity == 0 {
+		return 1
+	}
+	return p.sceneOpacity
 }
 
 // ScrollbarTarget identifies the scrollbar axis and part currently hovered or active.
@@ -134,10 +162,11 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.selection = selection
 	p.selectionDrawn = slices.Grow(p.selectionDrawn[:0], len(selection))[:len(selection)]
 	clear(p.selectionDrawn)
-	p.fragment(tree.Fragment(), geom.Point{}, 1, nil)
+	rootAlpha := p.SceneOpacity()
+	p.fragment(tree.Fragment(), geom.Point{}, rootAlpha, nil)
 	p.flushOutlines()
 	for _, o := range tree.Overlays() {
-		p.fragment(o.Fragment(), point(o.Offset()), 1, nil)
+		p.fragment(o.Fragment(), point(o.Offset()), rootAlpha, nil)
 		p.flushOutlines()
 	}
 	// Highlights normally paint inside text(), under the glyphs they cover so

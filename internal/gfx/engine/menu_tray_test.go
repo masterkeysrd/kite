@@ -74,6 +74,10 @@ func TestAppMenuCloneAndHandler(t *testing.T) {
 		}
 	})
 
+	// The host handler is only notified while the OS shell actively hosts the
+	// AppMenu, so simulate an available OS menu bar first.
+	engine.SetAppMenuHosted(eng, true)
+
 	src := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
 	eng.SetAppMenu(src)
 	src.Items[0].Label = "Mutated"

@@ -62,20 +62,118 @@ const EventTrayChange event.EventType = "traychange"
 // shell begins or stops hosting e's AppMenu.
 const EventAppMenuHostChange event.EventType = "appmenuhostchange"
 
+// EventAppMenuChange is dispatched on the document when the engine's bound
+// application menu changes, so in-window menu components re-render.
+const EventAppMenuChange event.EventType = "appmenuchange"
+
 // AppMenuHosted reports whether an external OS shell (such as macOS global
 // NSMenu or KDE Global Menu) is currently hosting e's AppMenu.
 func AppMenuHosted(e *Engine) bool {
 	return e.appMenuHosted.Load()
 }
 
-// SetAppMenuHosted records whether an external OS shell is currently hosting
-// e's AppMenu and dispatches [EventAppMenuHostChange] on the document when the
-// state changes.
-func SetAppMenuHosted(e *Engine, hosted bool) {
-	if e.appMenuHosted.Swap(hosted) != hosted && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuHostChange, e.doc, false))
-		e.RequestFrame()
+// AppMenuOSAvailable reports whether the native OS shell can host an AppMenu
+// (e.g. macOS or KDE Global Menu).
+func AppMenuOSAvailable(e *Engine) bool {
+	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
+	return e.osAppMenuAvailable
+}
+
+// AppMenuCustom reports whether the app explicitly suppressed OS global menu
+// bar hosting via [SetAppMenuCustom].
+func AppMenuCustom(e *Engine) bool {
+	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
+	return e.appMenuCustom
+}
+
+// SetAppMenuCustom marks whether the app renders its AppMenu in-window,
+// suppressing (or restoring) OS global menu bar hosting while keeping the
+// registered menu and its compiled shortcuts active.
+func SetAppMenuCustom(e *Engine, custom bool) {
+	e.menuMu.Lock()
+	e.appMenuCustom = custom
+	e.menuMu.Unlock()
+	e.syncAppMenuHosting()
+}
+
+// AcquireInWindowAppMenu registers a mounted in-window AppMenu host (such as
+// [gfx.MenuButton]) that suppresses OS global menu bar hosting while keeping
+// the registered menu and its compiled shortcuts active. Each acquire must be
+// balanced by a matching [ReleaseInWindowAppMenu].
+func AcquireInWindowAppMenu(e *Engine) {
+	e.menuMu.Lock()
+	e.appMenuSuppressCount++
+	e.menuMu.Unlock()
+	e.syncAppMenuHosting()
+}
+
+// ReleaseInWindowAppMenu unregisters one mounted in-window AppMenu host,
+// restoring OS global menu bar hosting when no in-window hosts remain.
+func ReleaseInWindowAppMenu(e *Engine) {
+	e.menuMu.Lock()
+	if e.appMenuSuppressCount > 0 {
+		e.appMenuSuppressCount--
 	}
+	e.menuMu.Unlock()
+	e.syncAppMenuHosting()
+}
+
+// InWindowAppMenuSuppressed reports whether at least one in-window AppMenu
+// host is mounted, suppressing OS global menu bar hosting.
+func InWindowAppMenuSuppressed(e *Engine) bool {
+	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
+	return e.appMenuSuppressCount > 0
+}
+
+// syncAppMenuHosting recomputes the effective OS AppMenu hosting state from
+// OS availability, the custom preference, and mounted in-window hosts, and
+// notifies the host handler and document when it changes. Callers must not
+// hold e.menuMu.
+func (e *Engine) syncAppMenuHosting() {
+	e.menuMu.Lock()
+	hosted := e.osAppMenuAvailable && !e.appMenuCustom && e.appMenuSuppressCount == 0
+	prev := e.appMenuHosted.Swap(hosted)
+	prevCustom := e.appMenuCustom
+	prevSuppressed := e.appMenuSuppressCount > 0
+	handler := e.menuHost.OnAppMenu
+	var cloned menu.Menu
+	if hosted {
+		cloned = e.appMenu.Clone()
+	}
+	e.menuMu.Unlock()
+
+	if prev != hosted {
+		if handler != nil {
+			if hosted {
+				handler(cloned.Clone())
+			} else {
+				handler(menu.Menu{})
+			}
+		}
+	}
+	// Dispatch on any hosting-relevant transition, not only on the effective
+	// OS-hosted flip: on platforms without an OS menu shell (Windows, Linux,
+	// Web, headless) the custom preference and in-window host acquire/release
+	// still change the effective presentation and must re-render in-window
+	// menu components.
+	if prev != hosted || prevCustom != e.appMenuCustom || prevSuppressed != (e.appMenuSuppressCount > 0) {
+		if !e.IsClosed() {
+			e.deliver(e.doc, event.NewBaseEvent(EventAppMenuHostChange, e.doc, false))
+			e.RequestFrame()
+		}
+	}
+}
+
+// SetAppMenuHosted records whether an external OS shell is currently able to
+// host e's AppMenu and re-syncs the effective hosting state.
+func SetAppMenuHosted(e *Engine, available bool) {
+	e.menuMu.Lock()
+	e.osAppMenuAvailable = available
+	e.menuMu.Unlock()
+	e.syncAppMenuHosting()
 }
 
 // MenuHost holds the internal host-side callbacks that wire an [Engine] to
@@ -105,8 +203,9 @@ func (e *Engine) AppMenu() menu.Menu {
 	return e.appMenu.Clone()
 }
 
-// SetAppMenu replaces the engine's application menu and notifies the host
-// handler if registered.
+// SetAppMenu replaces the engine's application menu. The host handler is
+// notified only while the OS shell is actively hosting the AppMenu; the menu
+// and its compiled shortcuts remain registered in every hosting mode.
 func (e *Engine) SetAppMenu(m menu.Menu) {
 	cloned := m.Clone()
 	shortcuts := compileMenuShortcuts(cloned)
@@ -114,9 +213,14 @@ func (e *Engine) SetAppMenu(m menu.Menu) {
 	e.appMenu = cloned
 	e.menuShortcuts = shortcuts
 	handler := e.menuHost.OnAppMenu
+	hosted := e.appMenuHosted.Load()
 	e.menuMu.Unlock()
-	if handler != nil {
+	if handler != nil && hosted {
 		handler(cloned.Clone())
+	}
+	if !e.IsClosed() {
+		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		e.RequestFrame()
 	}
 }
 

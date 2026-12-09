@@ -98,18 +98,29 @@ type Engine struct {
 	appMenu                            menu.Menu
 	menuShortcuts                      []menuShortcutBinding
 	menuHost                           MenuHost
+	osAppMenuAvailable                 bool
+	appMenuCustom                      bool
+	appMenuSuppressCount               int
 	ctxMenu                            menu.Menu
 	ctxMenuPos                         geom.Point
 	ctxMenuOpen                        bool
 	tray                               tray.Tray
+	winCtrlMu                          sync.RWMutex
+	winCtrl                            WindowControlsHost
 	themeMu                            sync.RWMutex
 	theme                              theme.Theme
 	themeHost                          ThemeHost
 	backdropHost                       BackdropHost
 	backdrop                           theme.Backdrop
 	backdropActive                     bool
+	transparentSurface                 bool
 	autoCleared                        bool
 	explicitClear                      bool
+	opacityMu                          sync.RWMutex
+	opacity                            float32
+	opacitySet                         bool
+	clientOpacity                      bool
+	opacityHost                        OpacityHost
 	debugMu                            sync.RWMutex
 	debugGrid                          float32
 	highlightedNode                    dom.Node
@@ -196,6 +207,8 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		backdrop:       opts.Backdrop,
 		backdropActive: opts.BackdropActive,
 		explicitClear:  opts.ExplicitClearColor,
+		opacity:        1,
+		opacitySet:     true,
 	}
 	e.menuShortcuts = compileMenuShortcuts(e.appMenu)
 	e.visible.Store(!opts.Hidden)
@@ -333,6 +346,7 @@ func (e *Engine) SetClearColor(c style.Color) {
 	e.themeMu.Unlock()
 	e.options.ClearColor = c
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+	e.syncClearOpacity()
 }
 
 // SetColorScheme updates the host's preferred color scheme and restyles the
@@ -377,10 +391,14 @@ func (e *Engine) ColorScheme() event.ColorScheme {
 }
 
 func (e *Engine) MediaContext() style.MediaContext {
+	e.themeMu.RLock()
+	reducedTransparency := e.theme.ReducedTransparency
+	e.themeMu.RUnlock()
 	return style.MediaContext{
-		Viewport:    geom.Size{Width: e.options.Width, Height: e.options.Height},
-		ColorScheme: e.ColorScheme(),
-		Backdrop:    e.EffectiveBackdrop(),
+		Viewport:            geom.Size{Width: e.options.Width, Height: e.options.Height},
+		ColorScheme:         e.ColorScheme(),
+		Backdrop:            e.EffectiveBackdrop(),
+		ReducedTransparency: reducedTransparency,
 	}
 }
 
