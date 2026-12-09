@@ -64,7 +64,7 @@ For palette tokens, shared `Theme` structs, and manual Light/Dark overrides, see
 
 ## OS Theme & Native Backdrops (`UseTheme`, `UseBackdrop`, `UseBackdropActive`)
 
-Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, and `HighContrast`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes.
+Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, `HighContrast`, and `ReducedTransparency`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes. `ReducedTransparency` is a strictly informational OS signal (macOS `accessibilityDisplayShouldReduceTransparency`, Windows `EnableTransparency`/Energy Saver, Linux portals when available): the application decides how to adapt, for example by matching `style.Q().ReducedTransparency()` inside `Style.Media(...)` to swap translucent surfaces for solid ones.
 
 Call `gfx.UseBackdrop()` to read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `gfx.WithBackdrop(...)` / `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active state). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
 
@@ -205,9 +205,11 @@ For multi-surface `gfx.App`, `gfx.TrayPanel`, `AppMenu`, and `ContextMenuPrefere
 | Hook | Signature | Purpose |
 | --- | --- | --- |
 | `gfx.UseColorScheme` | `func() gfx.ColorScheme` | Returns the host's preferred color scheme (`ColorSchemeLight`, `ColorSchemeDark`, or `ColorSchemeUnknown`) and re-renders on OS or host theme changes. |
-| `gfx.UseTheme` | `func() gfx.Theme` | Returns the resolved OS theme snapshot (`SystemScheme`, `Preference`, `Scheme`, `Accent`, `ReducedMotion`, `HighContrast`) and re-renders on changes. |
+| `gfx.UseTheme` | `func() gfx.Theme` | Returns the resolved OS theme snapshot (`SystemScheme`, `Preference`, `Scheme`, `Accent`, `ReducedMotion`, `HighContrast`, `ReducedTransparency`) and re-renders on changes. |
 | `gfx.UseBackdrop` | `func() gfx.Backdrop` | Returns the active semantic backdrop kind (`BackdropNone` when inactive) and re-renders on backdrop changes. |
 | `gfx.UseBackdropActive` | `func() bool` | Reports whether a native OS backdrop is currently active on the window or panel. |
+| `gfx.UseWindowOpacity` | `func() float32` | Returns the window or panel's whole-window opacity in `[0, 1]` (`1.0` when unbound) and re-renders on `SetOpacity` changes. |
+| `gfx.UseWindowControls` | `func() gfx.WindowControls` | Returns low-level window-management actions (`StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu`) plus layout hints (`Maximized`, `ControlsOnLeft`, `SafeInset`, `CustomTitleBar`) for custom titlebars; actions are safe no-ops when unbound. |
 | `gfx.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `gfx.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
 | `gfx.UseVisible` | `func() bool` | Returns whether the owning window or floating panel is currently visible and re-renders on `EventVisibilityChange`. |

@@ -18,6 +18,10 @@ Mount a Kitex root with `gfx.CreateRoot(app).Render(...)` or an imperative tree 
 | `WithResizable(v)` | Whether the user can resize the window. On by default |
 | `WithFrameless(v)` | Omit the native title bar and frame |
 | `WithClearColor(c)` | Color drawn behind everything each frame. Defaults to `#edf3f5` |
+| `WithTitleBarStyle(s)` | Window chrome: `TitleBarNative` (default OS chrome) or `TitleBarCustom` (content extends into the titlebar area for unified headerbars) |
+| `WithTransparent(v)` | Opt into a per-pixel transparent window surface so OS or page content shows through (defaults `ClearColor` to `style.Transparent`) |
+| `WithOpacity(v)` | Initial whole-window opacity in `[0, 1]`; zero keeps the fully opaque default |
+| `WithMacOSConfig(cfg)` / `WithWindowsConfig(cfg)` / `WithLinuxConfig(cfg)` | Typed per-OS overrides: macOS backdrop material & GPU driver preference, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop preference |
 | `WithAppMenu(m)` | Initial window application menu (`core/menu.Menu`) |
 | `WithContextMenuPreference(p)` | Ephemeral context menu presentation preference (`ContextMenuAuto`, `ContextMenuNative`, or `ContextMenuCustom`) |
 | `WithCanvasID(id)` | In a browser, the `<canvas id="...">` to draw into |
@@ -131,6 +135,16 @@ gfx.Button(gfx.ButtonProps{
 ```
 
 Validate user-provided input before calling these functions, and don't pass untrusted strings to `Path`. Run `go run ./examples/gfx/capabilities` (open the **Launcher** tab) for a resource launcher that shows each outcome.
+
+## Custom titlebars, transparency & opacity
+
+`WindowConfig.TitleBarStyle` (or `gfx.WithTitleBarStyle`) selects the window chrome: `TitleBarNative` keeps the default OS chrome, while `TitleBarCustom` extends content into the titlebar area so apps can render unified headerbars. macOS keeps native traffic lights and reports their safe inset, Windows removes the top non-client bar via `WM_NCCALCSIZE` (preserving rounded corners and Aero Snap), and Wayland/X11 open frameless windows wired to native move, resize, maximize, and window-menu requests.
+
+`gfx.UseWindowControls()` returns the low-level `gfx.WindowControls` actions (`StartDrag`, `StartResize(edge)`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu(x, y)`) plus layout hints (`Maximized`, `ControlsOnLeft`, `SafeInset`, `CustomTitleBar`) so custom titlebars need zero OS-specific APIs. The ready-made `gfx.TitleBar` component (with `Leading`, `Center`, and `Trailing` slots) handles drag-to-move, double-click maximize, right-click window menu, and OS caption buttons, and `gfx.MenuButton` renders a hamburger button that opens a `core/menu.Menu` through Kite's floating popup stack.
+
+`Transparent: true` (or `gfx.WithTransparent(true)`) requests a per-pixel transparent surface without requiring a backdrop, which pairs with root `View` `Background(RGBA)` or `SetClearColor(...)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is available through `WindowConfig.Opacity` / `gfx.WithOpacity(v)` and the runtime `SetOpacity(float32)` / `Opacity() float32` on `Engine`, `WindowHandle`, and `PanelHandle`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Subscribe with `gfx.UseWindowOpacity()` to re-render on changes.
+
+The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTransparency` (via `gfx.UseTheme()`), and `style.Q().ReducedTransparency()` matches it declaratively inside `Style.Media(...)` so translucent surfaces can swap for solid ones. Optional `gfx.WithMacOSConfig`, `gfx.WithWindowsConfig`, and `gfx.WithLinuxConfig` blocks expose typed, zero-value-safe per-OS overrides (backdrop materials, corner style, display backend, and Wayland decoration tier) as plain Go structs with no build tags. Run `go run ./examples/gfx/capabilities` (Appearance tab, plus the `-custom-titlebar` and `-transparent` flags) for a live showcase.
 
 ## Menus, system tray, and multi-window apps
 

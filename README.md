@@ -37,9 +37,9 @@ For a browser GFX build, compile your existing `gfx.Window` entry point with
 By default Kite uses the first canvas or creates one. Pass `gfx.WithCanvasID("app")` to `gfx.Window`
 to select an existing `<canvas id="app">`. The browser must support WebGL2.
 
-GFX guides cover [elements](docs/gfx/elements.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), and [headless testing](docs/gfx/testing.md).
+GFX guides cover [elements](docs/gfx/elements.md), [styling and units](docs/gfx/styling.md), [windows, fonts, and services](docs/gfx/services.md), [menus and tray](docs/gfx/menus-and-tray.md), and [headless testing](docs/gfx/testing.md).
 
-For runnable examples of native services and desktop capabilities, see the GFX [desktop capabilities showcase](examples/gfx/capabilities/) (menus, context menus, system tray, tray panels, native backdrops, Clipboard workbench, and Resource Launcher).
+For runnable examples of native services and desktop capabilities, see the GFX [desktop capabilities showcase](examples/gfx/capabilities/) (menus, context menus, system tray, tray panels, native backdrops, custom titlebars, window opacity, Clipboard workbench, and Resource Launcher).
 
 ## 🚀 Getting Started
 

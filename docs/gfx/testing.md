@@ -133,6 +133,23 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 
 If you build a standalone `gfx.Headless` or `gfx.Custom` host outside `gfxtest` and want Kite's built-in context menu overlay, call `gfx.AttachContextMenuFallback(eng)` once after `gfx.New`.
 
+## Test window controls, opacity, and accessibility
+
+The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.UseWindowControls()`, `gfx.UseWindowOpacity()`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
+
+| Method | Use it to |
+| --- | --- |
+| `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `UseWindowControls`) |
+| `env.Minimized()` | Check whether a caption button or control requested minimize |
+| `env.ControlsOnLeft()` / `env.SafeInset()` | Inspect the simulated caption-button placement and content-area insets |
+| `env.CustomTitleBar()` / `env.SetCustomTitleBar(v)` | Inspect or flip the simulated custom-titlebar chrome state |
+| `env.DragCount()` / `env.LastResizeEdge()` | Assert drag-to-move and edge-resize interactions from `WindowControls` |
+| `env.CloseRequested()` / `env.WindowMenuCalls()` | Assert `Close()` and `ShowWindowMenu(x, y)` invocations |
+| `env.Opacity()` / `env.SetOpacity(v)` | Inspect or update whole-window opacity (clamped to `[0, 1]`, driving `UseWindowOpacity`) |
+| `env.ClientOpacityActive()` / `env.SetNativeOpacitySupported(v)` | Toggle native opacity simulation and check the client-side scene-alpha fallback path |
+| `env.NativeOpacity()` | Read the opacity value last applied by the simulated native window |
+| `env.ReducedTransparency()` / `env.SetReducedTransparency(v)` | Inspect or flip the simulated OS reduce-transparency flag (driving `UseTheme` and `style.Q().ReducedTransparency()`) |
+
 ## Test logic without a renderer
 
 Hooks and state logic that don't draw can use `kitex/kitextest`, which has no port at all. Put shared logic in port-free Kitex functions, as in [Choose a platform](../platforms/index.md#share-logic-write-a-view-per-port), and test it there. Use `gfxtest` for what only the GFX port can show: input, focus, layout, and painted output.

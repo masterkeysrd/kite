@@ -59,7 +59,7 @@ card.Animate(
 
 ## Responsive `@media` queries and viewport hooks
 
-Attach conditional `@media` rules directly on any `style.Style` with `Media(q, ruleStyle)` or the callback form `MediaFunc(q, func(s style.Style) style.Style { ... })`. Build queries with `style.Q()` using logical pixel thresholds (`MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`), orientation (`Portrait`, `Landscape`), host appearance (`Dark`, `Light`, `ColorScheme`), active native backdrop (`Backdrop(kinds...)`), and boolean combinators (`And`, `Or`, `Not`):
+Attach conditional `@media` rules directly on any `style.Style` with `Media(q, ruleStyle)` or the callback form `MediaFunc(q, func(s style.Style) style.Style { ... })`. Build queries with `style.Q()` using logical pixel thresholds (`MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight`), orientation (`Portrait`, `Landscape`), host appearance (`Dark`, `Light`, `ColorScheme`), active native backdrop (`Backdrop(kinds...)`), OS reduce-transparency accessibility (`ReducedTransparency`), and boolean combinators (`And`, `Or`, `Not`):
 
 ```go
 var (
@@ -89,6 +89,19 @@ var (
 ```
 
 Matching rules merge in declaration order during style resolution (on both `DefaultStyle()` and `RawStyle()`), before pseudo-state overrides (`Hover`, `Focus`, `Active`, `Disabled`) so interaction states win over base/media declarations unless a matching `@media` rule replaces that pseudo-state override. Whenever the window resizes or the OS color scheme changes, the engine automatically re-resolves only media-dependent nodes without re-rendering components.
+
+`style.Q().Backdrop(kinds...)` matches the host surface's active native backdrop (`BackdropWindow`, `BackdropSidebar`, `BackdropPanel`, or `BackdropNone` for opaque surfaces), and `style.Q().ReducedTransparency()` matches the OS reduce-transparency accessibility signal (`Theme.ReducedTransparency`), so frosted translucent surfaces can declaratively swap for crisp opaque ones:
+
+```go
+card = style.S().
+	Background(style.RGBA(255, 255, 255, 92)).
+	Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().
+		Background(style.RGBA(255, 255, 255, 140)))
+card = card.Media(style.Q().ReducedTransparency(), style.S().
+		Background(style.Hex("#ffffff")))
+```
+
+Read the live values from component code with `gfx.UseBackdrop()` / `gfx.UseBackdropActive()`, `gfx.UseWindowOpacity()`, and `gfx.UseTheme()` (whose snapshot includes `ReducedTransparency`).
 
 When component logic or rendered text depends on the viewport dimensions, call `gfx.UseViewport()` (or its alias `gfx.UseWindowSize()`), which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
 

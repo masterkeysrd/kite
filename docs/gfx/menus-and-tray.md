@@ -130,7 +130,11 @@ How floating popups are presented for in-window `gfx.MenuBar` dropdowns and Kite
 Run the full multi-surface showcase from the repository root:
 
 ```sh
-go run ./examples/gfx/capabilities                 # main window + tray + floating auto-height panel
-go run ./examples/gfx/capabilities -custom-menus   # force Kite GPU menus on every OS
-go run ./examples/gfx/capabilities -tray-only      # accessory tray-panel-only mode
+go run ./examples/gfx/capabilities                     # main window + tray + floating auto-height panel
+go run ./examples/gfx/capabilities -custom-menus       # force Kite GPU menus on every OS
+go run ./examples/gfx/capabilities -tray-only          # accessory tray-panel-only mode
+go run ./examples/gfx/capabilities -custom-titlebar  # main window with OS-extended custom titlebar chrome
+go run ./examples/gfx/capabilities -transparent      # per-pixel transparent main window surface
 ```
+
+The Appearance tab also demonstrates the ready-made custom-titlebar components (`gfx.TitleBar` with a hamburger `gfx.MenuButton`), live window-control status via `gfx.UseWindowControls()`, window-opacity chips driven by `SetOpacity` / `gfx.UseWindowOpacity()`, and declarative `style.Q().ReducedTransparency()` adaptation (see [Custom titlebars, transparency & opacity](services.md)).

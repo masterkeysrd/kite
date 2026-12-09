@@ -40,6 +40,8 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
 | Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating `TrayPanel` via `gfx.App` / `gfx.TrayPanel` |
 | OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |
+| Custom titlebars & window controls | — | `TitleBarCustom` chrome (macOS full-size content view, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11), `UseWindowControls()`, `gfx.TitleBar` + `gfx.MenuButton` ([Services](../gfx/services.md)) |
+| Window transparency & opacity | — | Opt-in per-pixel `Transparent` surfaces, whole-window `SetOpacity`/`UseWindowOpacity` (native where supported, client-side scene alpha fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`WithMacOSConfig`/`WithWindowsConfig`/`WithLinuxConfig`) ([Services](../gfx/services.md)) |
 | Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
