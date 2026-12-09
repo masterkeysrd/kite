@@ -139,6 +139,19 @@ func (a *GridAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace) *
 	return fragment
 }
 
+func gridItemMinInlineSize(ctx *Context, node Node) Unit {
+	st := node.LayoutStyle()
+	if st.MinWidth.Kind() == KindLength {
+		return st.MinWidth.LengthValue()
+	}
+	if st.OverflowX != OverflowVisible {
+		hasScrollbarX, hasScrollbarY := ShouldReserveScrollbar(st)
+		decor := ctx.metrics().ResolveDecorations(node, hasScrollbarX, hasScrollbarY)
+		return decor.Insets.Left + decor.Insets.Right
+	}
+	return IntrinsicMinMaxSizes(ctx, node).Min
+}
+
 func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template []GridTrackSize, count int, available Unit, gap Unit, isCol bool, colWidths []Unit) []Unit {
 	var tracksBuf [16]GridTrackSize
 	var tracks []GridTrackSize
@@ -173,7 +186,11 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 
 				if start == i && span == 1 {
 					if isCol {
-						maxSize = max(maxSize, IntrinsicMinMaxSizes(ctx, item.node).Min)
+						if kind == KindFr {
+							maxSize = max(maxSize, gridItemMinInlineSize(ctx, item.node))
+						} else {
+							maxSize = max(maxSize, IntrinsicMinMaxSizes(ctx, item.node).Min)
+						}
 					} else if colWidths != nil {
 						// For rows, we need the resolved width of the item to measure its height
 						var itemWidth Unit
@@ -196,35 +213,66 @@ func (a *GridAlgorithm) resolveTracks(ctx *Context, items []gridItem, template [
 		}
 	}
 
-	// 2. Fractional Pass
-	var totalNonFr Unit
-	for _, w := range resolved {
-		totalNonFr += w
-	}
-	totalGaps := gapExtent(gap, max(0, count-1))
-	remaining := max(0, available-totalNonFr-totalGaps)
-
-	totalFr := float32(0)
-	for _, t := range tracks {
-		if t.Kind() == KindFr {
-			totalFr += t.FrValue()
+	// 2. Fractional Pass (CSS Grid §11.7.1: freeze tracks whose base exceeds their fr share)
+	if available < InfiniteBlockSize {
+		var frozenBuf [16]bool
+		var frozen []bool
+		if count <= 16 {
+			frozen = frozenBuf[:count]
+		} else {
+			frozen = make([]bool, count)
 		}
-	}
-
-	if totalFr > 0 && available < InfiniteBlockSize {
-		var sumFr Unit
-		lastFrIdx := -1
+		totalGaps := gapExtent(gap, max(0, count-1))
+		var nonFrSum Unit
+		var activeFr float32
 		for i, t := range tracks {
 			if t.Kind() == KindFr {
-				val := Unit(float64(remaining) * float64(t.FrValue()) / float64(totalFr))
-				resolved[i] += val
-				sumFr += val
-				lastFrIdx = i
+				activeFr += t.FrValue()
+			} else {
+				frozen[i] = true
+				nonFrSum += resolved[i]
 			}
 		}
-		// Distribute rounding remainder to the last fr track
-		if lastFrIdx >= 0 && sumFr < remaining {
-			resolved[lastFrIdx] += (remaining - sumFr)
+		if activeFr > 0 {
+			leftover := max(0, available-nonFrSum-totalGaps)
+			for {
+				var frSum float32
+				for i, t := range tracks {
+					if !frozen[i] && t.Kind() == KindFr {
+						frSum += t.FrValue()
+					}
+				}
+				if frSum <= 0 {
+					break
+				}
+				hypotheticalFr := float64(leftover) / float64(frSum)
+				anyFrozen := false
+				for i, t := range tracks {
+					if !frozen[i] && t.Kind() == KindFr {
+						if float64(resolved[i]) > hypotheticalFr*float64(t.FrValue()) {
+							frozen[i] = true
+							leftover = max(0, leftover-resolved[i])
+							anyFrozen = true
+						}
+					}
+				}
+				if !anyFrozen {
+					var distributed Unit
+					lastFrIdx := -1
+					for i, t := range tracks {
+						if !frozen[i] && t.Kind() == KindFr {
+							val := Unit(hypotheticalFr * float64(t.FrValue()))
+							resolved[i] = max(resolved[i], val)
+							distributed += resolved[i]
+							lastFrIdx = i
+						}
+					}
+					if lastFrIdx >= 0 && distributed < leftover {
+						resolved[lastFrIdx] += leftover - distributed
+					}
+					break
+				}
+			}
 		}
 	}
 

@@ -456,3 +456,107 @@ func repeatTracks(count int, track layout.GridTrackSize) []layout.GridTrackSize 
 	}
 	return tracks
 }
+
+func TestGridAlgorithm_ClippedInputDoesNotExpandFrTrack(t *testing.T) {
+	// Simulates a TextInput (Width: 100%, OverflowX: Clip) containing wide unwrapped
+	// text inside a FlexColumn card in a 1fr 1fr CSS Grid.
+	wideContent := &mockNode{
+		style: &layout.Style{
+			Display: layout.DisplayBlock,
+			Width:   layout.Length(400),
+			Height:  layout.Length(20),
+		},
+	}
+	input := &mockNode{
+		style: &layout.Style{
+			Display:   layout.DisplayBlock,
+			Width:     layout.Percent(100),
+			OverflowX: layout.OverflowClip,
+		},
+		firstChild: wideContent,
+	}
+	card1 := &mockNode{
+		style: &layout.Style{
+			Display:       layout.DisplayFlex,
+			FlexDirection: layout.FlexColumn,
+		},
+		firstChild: input,
+	}
+	card2 := &mockNode{
+		style: &layout.Style{
+			Display:       layout.DisplayFlex,
+			FlexDirection: layout.FlexColumn,
+		},
+	}
+	card1.nextSibling = card2
+
+	grid := &mockNode{
+		style: &layout.Style{
+			Display:             layout.DisplayGrid,
+			GridTemplateColumns: []layout.GridTrackSize{layout.Fr(1), layout.Fr(1)},
+			GridColumnGap:       10,
+		},
+		firstChild: card1,
+	}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(210, 100)).ToConstraintSpace()
+	frag := layout.GetAlgorithm(grid).Layout(testCellContext(), grid, space)
+	if len(frag.Children) != 2 {
+		t.Fatalf("expected 2 grid children, got %d", len(frag.Children))
+	}
+	if frag.Children[0].Fragment.Size.Width != 100 || frag.Children[1].Fragment.Size.Width != 100 {
+		t.Fatalf("1fr tracks expanded past 100px: col0=%d col1=%d",
+			frag.Children[0].Fragment.Size.Width, frag.Children[1].Fragment.Size.Width)
+	}
+}
+
+func TestGridAlgorithm_FrTrackCSSMinWidthAndEqualShares(t *testing.T) {
+	t.Run("explicit min-width 0 overrides automatic min-content floor", func(t *testing.T) {
+		wide := &mockNode{style: &layout.Style{Display: layout.DisplayBlock, Width: layout.Length(300), Height: layout.Length(10)}}
+		c1 := &mockNode{
+			style:      &layout.Style{Display: layout.DisplayBlock, MinWidth: layout.Length(0), OverflowX: layout.OverflowVisible},
+			firstChild: wide,
+		}
+		c2 := &mockNode{style: &layout.Style{Display: layout.DisplayBlock}}
+		c1.nextSibling = c2
+
+		grid := &mockNode{
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: []layout.GridTrackSize{layout.Fr(1), layout.Fr(1)},
+				GridColumnGap:       10,
+			},
+			firstChild: c1,
+		}
+		frag := layout.GetAlgorithm(grid).Layout(testCellContext(), grid, layout.NewConstraintSpaceBuilder(layout.Sz(210, 50)).ToConstraintSpace())
+		if frag.Children[0].Fragment.Size.Width != 100 || frag.Children[1].Fragment.Size.Width != 100 {
+			t.Fatalf("expected equal 100/100 1fr tracks with min-width:0, got %d/%d",
+				frag.Children[0].Fragment.Size.Width, frag.Children[1].Fragment.Size.Width)
+		}
+	})
+
+	t.Run("unequal min-content below fr share still yields equal 1fr tracks", func(t *testing.T) {
+		c1 := &mockNode{
+			style:      &layout.Style{Display: layout.DisplayBlock},
+			firstChild: &mockNode{style: &layout.Style{Display: layout.DisplayBlock, Width: layout.Length(80), Height: layout.Length(10)}},
+		}
+		c2 := &mockNode{
+			style:      &layout.Style{Display: layout.DisplayBlock},
+			firstChild: &mockNode{style: &layout.Style{Display: layout.DisplayBlock, Width: layout.Length(20), Height: layout.Length(10)}},
+		}
+		c1.nextSibling = c2
+
+		grid := &mockNode{
+			style: &layout.Style{
+				Display:             layout.DisplayGrid,
+				GridTemplateColumns: []layout.GridTrackSize{layout.Fr(1), layout.Fr(1)},
+			},
+			firstChild: c1,
+		}
+		frag := layout.GetAlgorithm(grid).Layout(testCellContext(), grid, layout.NewConstraintSpaceBuilder(layout.Sz(200, 50)).ToConstraintSpace())
+		if frag.Children[0].Fragment.Size.Width != 100 || frag.Children[1].Fragment.Size.Width != 100 {
+			t.Fatalf("expected equal 100/100 1fr tracks (CSS Grid §11.7.1), got %d/%d",
+				frag.Children[0].Fragment.Size.Width, frag.Children[1].Fragment.Size.Width)
+		}
+	})
+}
