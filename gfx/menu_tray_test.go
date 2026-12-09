@@ -439,11 +439,12 @@ type mockPlatformWindow struct {
 }
 
 var (
-	_ platform.Window            = (*mockPlatformWindow)(nil)
-	_ contract.AppMenuTarget     = (*mockPlatformWindow)(nil)
-	_ contract.ContextMenuTarget = (*mockPlatformWindow)(nil)
-	_ contract.WindowMenuTarget  = (*mockPlatformWindow)(nil)
-	_ contract.PanelTarget       = (*mockPlatformWindow)(nil)
+	_ platform.Window               = (*mockPlatformWindow)(nil)
+	_ contract.AppMenuTarget        = (*mockPlatformWindow)(nil)
+	_ contract.ContextMenuTarget    = (*mockPlatformWindow)(nil)
+	_ contract.WindowMenuTarget     = (*mockPlatformWindow)(nil)
+	_ contract.PanelTarget          = (*mockPlatformWindow)(nil)
+	_ contract.WindowControlsTarget = (*mockPlatformWindow)(nil)
 )
 
 func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
@@ -537,6 +538,14 @@ func (w *mockPlatformWindow) SetPinned(pinned bool) {
 	w.pinned = pinned
 	w.mu.Unlock()
 }
+
+func (w *mockPlatformWindow) StartDrag()                      {}
+func (w *mockPlatformWindow) StartResize(contract.ResizeEdge) {}
+func (w *mockPlatformWindow) Minimize()                       {}
+func (w *mockPlatformWindow) ToggleMaximize()                 {}
+func (w *mockPlatformWindow) Maximized() bool                 { return false }
+func (w *mockPlatformWindow) ControlsOnLeft() bool            { return false }
+func (w *mockPlatformWindow) SafeInset() geom.Edges           { return geom.Edges{} }
 
 type mockPlatformApp struct {
 	mu             sync.Mutex
@@ -1125,7 +1134,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 		},
 		menu.Item{ID: "nav-b", Label: "Beta", OnClick: func() { clicked.Add(1) }},
 	)
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 100, 100)
 	})
 	waitUntil(t, func() bool {
@@ -1146,11 +1155,11 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	}
 
 	// Down moves focus to the first item; Enter activates it (opens submenu).
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyDown}})
 	})
 	time.Sleep(30 * time.Millisecond)
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEnter}})
 	})
 	waitUntil(t, func() bool {
@@ -1164,7 +1173,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	// transitions asynchronously, which can race the popup open.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		baseApp.post(func() {
+		pApp.post(func() {
 			win.Engine().HandleInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
 		})
 		baseApp.mu.Lock()
@@ -1217,7 +1226,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 		menu.Item{ID: "dismiss-a", Label: "Alpha"},
 		menu.Item{ID: "dismiss-b", Label: "Beta"},
 	)
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 100, 100)
 	})
 	waitUntil(t, func() bool {
@@ -1232,13 +1241,13 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	baseApp.mu.Unlock()
 
 	// Clicking inside the parent window dismisses the popup stack.
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.Engine().HandleInput(&internalevent.RawMouse{X: 50, Y: 50, Button: event.ButtonLeft})
 	})
 	waitUntil(t, func() bool { return !popupWin.Visible() }, "popup to dismiss on parent click")
 
 	// Reopen, then blur the parent window: the popup stack must dismiss.
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 100, 100)
 	})
 	waitUntil(t, func() bool {
@@ -1247,7 +1256,7 @@ func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 		return baseApp.windows[1].Visible()
 	}, "floating popup to reopen")
 
-	baseApp.post(func() {
+	pApp.post(func() {
 		if mainWin.handler.OnFocusChange != nil {
 			mainWin.handler.OnFocusChange(false)
 		}
@@ -1291,7 +1300,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		menu.Item{ID: "first-a", Label: "First A"},
 		menu.Item{ID: "first-b", Label: "First B"},
 	)
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.ShowContextMenu(firstMenu, 350, 260)
 	})
 	waitUntil(t, func() bool {
@@ -1311,7 +1320,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 			),
 		},
 	)
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 350, 260)
 	})
 
@@ -1334,7 +1343,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 
 	// Hovering (move without clicking) the "More" submenu row must open level 1 popup
 	// even after reusing level 0 from a same-length menu with no submenus.
-	baseApp.post(func() {
+	pApp.post(func() {
 		popupWin.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 	waitUntil(t, func() bool {
@@ -1348,7 +1357,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	baseApp.mu.Unlock()
 
 	// Emulate macOS key transfer: level 0 lost key when level 1 opened.
-	baseApp.post(func() {
+	pApp.post(func() {
 		if popupWin.handler.OnFocusChange != nil {
 			popupWin.handler.OnFocusChange(false)
 		}
@@ -1358,7 +1367,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	})
 
 	// Close the submenu via Escape; parent popupWin must stay open even after the 25ms blur window.
-	baseApp.post(func() {
+	pApp.post(func() {
 		subWin.handler.OnInput(&internalevent.RawKey{Key: key.Key{Code: key.KeyEscape}})
 	})
 	waitUntil(t, func() bool { return !subWin.Visible() }, "submenu to hide on Escape")
@@ -1371,7 +1380,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 	baseApp.mu.Lock()
 	mainWin := baseApp.windows[0]
 	baseApp.mu.Unlock()
-	baseApp.post(func() {
+	pApp.post(func() {
 		if mainWin.handler.OnFocusChange != nil {
 			mainWin.handler.OnFocusChange(true)
 		}
@@ -1546,7 +1555,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 		menu.Submenu("More", menu.Item{ID: "sub-one", Label: "Nested Child"}),
 	)
 
-	baseApp.post(func() {
+	pApp.post(func() {
 		win.Engine().ShowContextMenu(m, 64, 48)
 	})
 
@@ -1577,7 +1586,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	lvl0.relMu.Unlock()
 
 	// Hover the "More" submenu row on level 0 to open level 1 child popup parented to lvl0.
-	baseApp.post(func() {
+	pApp.post(func() {
 		lvl0.handler.OnInput(&internalevent.RawMouse{X: 40, Y: 52, Button: event.ButtonNone, Move: true})
 	})
 
@@ -1599,7 +1608,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	lvl1.relMu.Unlock()
 
 	// Simulate compositor xdg_popup::popup_done dismissing level 0 -> level 1 must hide too.
-	baseApp.post(func() {
+	pApp.post(func() {
 		lvl0.Hide()
 		if lvl0.handler.OnVisibilityChange != nil {
 			lvl0.handler.OnVisibilityChange(false)
@@ -1617,7 +1626,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 		menu.Item{ID: "edit", Label: "Edit", Submenu: menu.New(menu.Item{ID: "mb-copy", Label: "Copy"})},
 	)
 	var barMounted atomic.Bool
-	baseApp.post(func() {
+	pApp.post(func() {
 		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
 			ID:   "wl-bar",
 			Menu: barMenu,
@@ -1630,7 +1639,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	})
 	waitUntil(t, barMounted.Load, "MenuBar File and Edit buttons mounted")
 
-	baseApp.post(func() {
+	pApp.post(func() {
 		fileBtn := win.Engine().Document().GetElementByID("kite-menubar-item-file")
 		r, ok := fileBtn.GetBoundingClientRect()
 		if !ok {
@@ -1650,7 +1659,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	lvl0.relMu.Unlock()
 
 	// Hovering "Edit" while "File" is open must switch the dropdown to "Edit" without clicking.
-	baseApp.post(func() {
+	pApp.post(func() {
 		editBtn := win.Engine().Document().GetElementByID("kite-menubar-item-edit")
 		r, ok := editBtn.GetBoundingClientRect()
 		if !ok {
@@ -1666,7 +1675,7 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	}, "MenuBar hover switch from File to Edit")
 
 	// Clicking outside the MenuBar on the parent window must dismiss the floating popup.
-	baseApp.post(func() {
+	pApp.post(func() {
 		mw.base.handler.OnInput(&internalevent.RawMouse{X: 300, Y: 220, Button: event.ButtonLeft, Up: false})
 	})
 	waitUntil(t, func() bool {
@@ -1709,6 +1718,9 @@ func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
 			}
 		}
 	})
+	// Simulate an OS shell able to host the AppMenu so the host handler is
+	// notified of menu registrations.
+	env.SetAppMenuHosted(true)
 
 	var setTick func(int)
 	var setChecked func(bool)
@@ -1886,7 +1898,7 @@ func TestInWindowMenuBarDropdownsWorkUnderContextMenuAuto(t *testing.T) {
 		menu.Item{ID: "file", Label: "File", Submenu: menu.New(menu.Item{ID: "mb-new", Label: "New"})},
 	)
 	var mounted atomic.Bool
-	baseApp.post(func() {
+	pApp.post(func() {
 		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{
 			ID:   "auto-bar",
 			Menu: barMenu,
@@ -1896,7 +1908,7 @@ func TestInWindowMenuBarDropdownsWorkUnderContextMenuAuto(t *testing.T) {
 	})
 	waitUntil(t, mounted.Load, "MenuBar mounted")
 
-	baseApp.post(func() {
+	pApp.post(func() {
 		fileBtn := win.Engine().Document().GetElementByID("kite-menubar-item-file")
 		r, ok := fileBtn.GetBoundingClientRect()
 		if !ok {
@@ -2100,7 +2112,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		t.Fatal("expected initial atlas uploads from main/panel")
 	}
 
-	baseApp.post(func() {
+	pApp.post(func() {
 		mainWin.ShowContextMenu(menu.New(menu.Item{ID: "shared", Label: "SharedGlyphText"}), 40, 40)
 	})
 
@@ -2183,4 +2195,219 @@ func waitUntil(t *testing.T, cond func() bool, desc string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", desc)
+}
+
+// --- Framework-level AppMenu coordination ------------------------------------
+
+// osHostedApp builds a mock app whose windows expose an external AppMenu host
+// (macOS NSMenu / KDE Global Menu semantics).
+func osHostedApp() *mockPlatformApp {
+	pApp := newMockPlatformApp()
+	pApp.hasAppMenuHost = true
+	return pApp
+}
+
+// osHostedWindow runs a mock app with one OS-hosted window and an AppMenu
+// carrying a "reload" item (primary+r) whose OnClick invokes onClick.
+func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *gfx.WindowHandle, *mockPlatformWindow, func()) {
+	t.Helper()
+	pApp := osHostedApp()
+	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	appMenu := menu.New(
+		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
+	)
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:   "Coord",
+		Width:   400,
+		Height:  300,
+		AppMenu: appMenu,
+	})
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-pApp.ready
+	cleanup := func() {
+		app.Quit()
+		if err := <-done; err != nil {
+			t.Errorf("app.Run error: %v", err)
+		}
+	}
+	return pApp, app, win, pApp.windows[0], cleanup
+}
+
+func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
+	var barHits atomic.Int32
+	pApp, _, win, mw, cleanup := osHostedWindow(t, func() { barHits.Add(1) })
+	defer cleanup()
+
+	pApp.post(func() {
+		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}))
+		win.Engine().Flush()
+	})
+
+	primaryMod := key.ModCtrl
+	if runtime.GOOS == "darwin" {
+		primaryMod = key.ModSuper
+	}
+
+	// Initial AppMenuAuto on an OS-hosted window: the OS target receives the
+	// AppMenu, hosting is on, and the in-window MenuBar renders nothing.
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		_, ok := mw.appMenu.FindByID("reload")
+		return ok
+	}, "OS AppMenu target populated under AppMenuAuto")
+	if !win.AppMenuHosted() {
+		t.Fatal("expected AppMenuHosted() == true under AppMenuAuto on an OS-hosted window")
+	}
+	if win.Engine().Document().GetElementByID("coord-bar") != nil {
+		t.Fatal("expected in-window MenuBar to render nothing while OS hosts the AppMenu")
+	}
+
+	// Switching to AppMenuCustom clears the OS bar, flips hosting off, renders
+	// the MenuBar in-window, and keeps compiled shortcuts alive.
+	pApp.post(func() {
+		win.SetAppMenuPreference(gfx.AppMenuCustom)
+	})
+	waitUntil(t, func() bool {
+		return win.Engine().Document().GetElementByID("coord-bar") != nil
+	}, "in-window MenuBar to appear under AppMenuCustom")
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		return mw.appMenu.IsEmpty()
+	}, "OS AppMenu target cleared under AppMenuCustom")
+	if engine.AppMenuHosted(win.Engine()) {
+		t.Fatal("expected engine AppMenuHosted() == false under AppMenuCustom")
+	}
+	pApp.post(func() {
+		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
+	})
+	waitUntil(t, func() bool { return barHits.Load() == 1 }, "menu shortcut to fire under AppMenuCustom")
+	if barHits.Load() != 1 {
+		t.Fatalf("barHits = %d, want 1: menu shortcut must stay active under AppMenuCustom", barHits.Load())
+	}
+
+	// Switching back to AppMenuAuto re-populates the OS bar, flips hosting on,
+	// and hides the in-window MenuBar again.
+	pApp.post(func() {
+		win.SetAppMenuPreference(gfx.AppMenuAuto)
+	})
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		_, ok := mw.appMenu.FindByID("reload")
+		return ok
+	}, "OS AppMenu target restored under AppMenuAuto")
+	if !win.AppMenuHosted() {
+		t.Fatal("expected AppMenuHosted() == true after switching back to AppMenuAuto")
+	}
+	waitUntil(t, func() bool {
+		return win.Engine().Document().GetElementByID("coord-bar") == nil
+	}, "in-window MenuBar to hide again under AppMenuAuto")
+}
+
+func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
+	var btnHits atomic.Int32
+	pApp, _, win, mw, cleanup := osHostedWindow(t, func() { btnHits.Add(1) })
+	defer cleanup()
+
+	var mounted atomic.Bool
+	var root *kitex.Root
+	pApp.post(func() {
+		if root == nil {
+			root = gfx.CreateRoot(win.Engine())
+		}
+		root.Render(gfx.View(gfx.ViewProps{
+			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
+		},
+			gfx.TitleBar.Props(gfx.TitleBarProps{
+				ID:      "coord-tb",
+				Title:   "Coord",
+				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu"}),
+			}),
+		))
+		win.Engine().Flush()
+		mounted.Store(win.Engine().Document().GetElementByID("coord-menu") != nil)
+	})
+	waitUntil(t, mounted.Load, "MenuButton to mount inside TitleBar")
+
+	primaryMod := key.ModCtrl
+	if runtime.GOOS == "darwin" {
+		primaryMod = key.ModSuper
+	}
+
+	// Mounting an AppMenu-hosting MenuButton automatically clears the OS bar
+	// and flips hosting off while the engine menu and shortcuts stay intact.
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		return mw.appMenu.IsEmpty()
+	}, "OS AppMenu target cleared while MenuButton hosts the AppMenu")
+	if engine.AppMenuHosted(win.Engine()) {
+		t.Fatal("expected engine AppMenuHosted() == false while MenuButton hosts the AppMenu")
+	}
+	if _, ok := win.Engine().AppMenu().FindByID("reload"); !ok {
+		t.Fatal("expected engine AppMenu to stay registered while MenuButton hosts it")
+	}
+	pApp.post(func() {
+		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
+	})
+	waitUntil(t, func() bool { return btnHits.Load() == 1 }, "menu shortcut to fire while MenuButton hosts the AppMenu")
+	if btnHits.Load() != 1 {
+		t.Fatalf("btnHits = %d, want 1: menu shortcut must stay active while MenuButton hosts the AppMenu", btnHits.Load())
+	}
+
+	// An unconditionally mounted MenuBar must automatically yield while the
+	// MenuButton hosts the AppMenu (no if guards in user code).
+	pApp.post(func() {
+		root.Render(gfx.View(gfx.ViewProps{
+			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
+		},
+			gfx.TitleBar.Props(gfx.TitleBarProps{
+				ID:      "coord-tb",
+				Title:   "Coord",
+				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu"}),
+			}),
+			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}),
+		))
+		win.Engine().Flush()
+	})
+	waitUntil(t, func() bool {
+		return win.Engine().Document().GetElementByID("coord-menu") != nil &&
+			win.Engine().Document().GetElementByID("coord-bar") == nil
+	}, "MenuBar to yield while MenuButton hosts the AppMenu")
+
+	// Unmounting the MenuButton restores the OS global bar automatically; the
+	// co-mounted MenuBar stays empty while the OS hosts it.
+	pApp.post(func() {
+		root.Render(gfx.View(gfx.ViewProps{
+			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
+		},
+			gfx.TitleBar.Props(gfx.TitleBarProps{
+				ID:      "coord-tb",
+				Title:   "Coord",
+				Leading: kitex.Empty(),
+			}),
+			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}),
+		))
+		win.Engine().Flush()
+	})
+	waitUntil(t, func() bool {
+		mw.mu.Lock()
+		defer mw.mu.Unlock()
+		_, ok := mw.appMenu.FindByID("reload")
+		return ok
+	}, "OS AppMenu target restored after MenuButton unmount")
+	if !win.AppMenuHosted() {
+		t.Fatal("expected AppMenuHosted() == true after MenuButton unmount")
+	}
+	waitUntil(t, func() bool {
+		return win.Engine().Document().GetElementByID("coord-menu") == nil
+	}, "MenuButton to unmount")
+	// The framework guarantees at most one active AppMenu: with the OS bar
+	// hosting again, the co-mounted MenuBar stays hidden.
+	if win.Engine().Document().GetElementByID("coord-bar") != nil {
+		t.Fatal("expected co-mounted MenuBar to stay hidden while the OS hosts the AppMenu")
+	}
 }

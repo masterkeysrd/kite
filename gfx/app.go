@@ -56,13 +56,30 @@ type WindowConfig struct {
 	MinHeight             float32
 	FixedSize             bool
 	Frameless             bool
+	TitleBarStyle         TitleBarStyle
 	Hidden                bool
 	ClearColor            style.Color
 	Backdrop              Backdrop
 	ColorSchemePreference Preference
 	AppMenu               menu.Menu
 	ContextMenuPreference ContextMenuPreference
-	CanvasID              string
+	// AppMenuPreference selects how the window presents its registered
+	// AppMenu ([AppMenuAuto], [AppMenuNative], or [AppMenuCustom]).
+	AppMenuPreference AppMenuPreference
+	CanvasID          string
+	// Transparent requests a per-pixel transparent window surface. When
+	// ClearColor is unset, the window defaults to a fully transparent clear
+	// color.
+	Transparent bool
+	// Opacity is the initial whole-window opacity in [0, 1]. Zero (the
+	// default) means fully opaque (1.0).
+	Opacity float32
+	// MacOS carries optional macOS-specific window overrides.
+	MacOS MacOSWindowConfig
+	// Windows carries optional Windows-specific window overrides.
+	Windows WindowsWindowConfig
+	// Linux carries optional Linux-specific window overrides.
+	Linux LinuxWindowConfig
 }
 
 func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
@@ -84,16 +101,25 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 	}
 	opts.Resizable = !cfg.FixedSize
 	opts.Frameless = cfg.Frameless
+	opts.TitleBarStyle = cfg.TitleBarStyle
 	opts.Hidden = cfg.Hidden
 	opts.CanvasID = cfg.CanvasID
 	opts.Backdrop = cfg.Backdrop
 	opts.ColorSchemePreference = cfg.ColorSchemePreference
+	opts.Transparent = cfg.Transparent
+	opts.Opacity = cfg.Opacity
+	opts.MacOS = cfg.MacOS
+	opts.Windows = cfg.Windows
+	opts.Linux = cfg.Linux
 	if !cfg.AppMenu.IsEmpty() {
 		cloned := cfg.AppMenu.Clone()
 		opts.AppMenu = &cloned
 	}
 	clearColor := style.Hex("#edf3f5")
 	clearColorSet := false
+	if cfg.Transparent {
+		clearColor = style.Transparent
+	}
 	if cfg.ClearColor != (style.Color{}) {
 		clearColor = cfg.ClearColor
 		clearColorSet = true
@@ -103,6 +129,7 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 		clearColor:    clearColor,
 		clearColorSet: clearColorSet,
 		ctxMenuPref:   cfg.ContextMenuPreference,
+		appMenuPref:   cfg.AppMenuPreference,
 	}
 }
 
@@ -406,6 +433,8 @@ func (a *App) Run(ctx context.Context) error {
 			engine.ConfigureThemeHost(h.eng, nil)
 			engine.ConfigureBackdropHost(h.eng, nil)
 			clearWindowMenuTargets(h.eng)
+			clearWindowControlsTargets(h.eng)
+			clearWindowOpacityTarget(h.eng)
 			h.eng.Close()
 		}
 		for _, p := range panels {
@@ -413,6 +442,8 @@ func (a *App) Run(ctx context.Context) error {
 			engine.ConfigureThemeHost(p.eng, nil)
 			engine.ConfigureBackdropHost(p.eng, nil)
 			clearWindowMenuTargets(p.eng)
+			clearWindowControlsTargets(p.eng)
+			clearWindowOpacityTarget(p.eng)
 			p.eng.Close()
 		}
 		for _, s := range openedSurfaces {
@@ -450,7 +481,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.ctxMenuPref, wh.eng, func() bool {
+		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.ctxMenuPref, wh.cfg.appMenuPref, wh.eng, func() bool {
 			if wh.closeHides.Load() {
 				wh.Hide()
 				return false
@@ -481,8 +512,13 @@ func (a *App) Run(ctx context.Context) error {
 			HideOnBlur:            ph.cfg.hideOnBlur,
 			Backdrop:              ph.cfg.backdrop,
 			ColorSchemePreference: ph.cfg.preference,
+			Transparent:           ph.cfg.transparent,
+			Opacity:               ph.cfg.opacity,
+			MacOS:                 ph.cfg.macos,
+			Windows:               ph.cfg.windows,
+			Linux:                 ph.cfg.linux,
 		}
-		win, surf, err := a.openSurfaceWindow(pApp, winOpts, ContextMenuAuto, ph.eng, nil)
+		win, surf, err := a.openSurfaceWindow(pApp, winOpts, ContextMenuAuto, AppMenuAuto, ph.eng, nil)
 		if err != nil {
 			return err
 		}
@@ -547,6 +583,7 @@ func (a *App) openSurfaceWindow(
 	pApp platform.App,
 	winOpts platform.WindowOptions,
 	ctxPref ContextMenuPreference,
+	appMenuPref AppMenuPreference,
 	eng *Engine,
 	onCloseReq func() bool,
 ) (platform.Window, Surface, error) {
@@ -561,10 +598,15 @@ func (a *App) openSurfaceWindow(
 	var frameSync contract.FrameSyncTarget
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
+	var lastCtrlMaximized bool
+	var lastCtrlInset geom.Edges
 
 	handler := platform.Handler{
-		OnInput:            eng.HandleInput,
-		OnResize:           eng.Resize,
+		OnInput: eng.HandleInput,
+		OnResize: func(w, ht, scale float32) {
+			eng.Resize(w, ht, scale)
+			trackWindowControlsChange(win, eng, &lastCtrlMaximized, &lastCtrlInset)
+		},
 		OnVisibilityChange: eng.SetVisible,
 		OnCloseRequested:   onCloseReq,
 		OnFocusChange: func(focused bool) {
@@ -636,14 +678,20 @@ func (a *App) openSurfaceWindow(
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, surf)
+	syncWindowTheme(win, eng, surf, winOpts.Transparent)
+	wireWindowOpacityTarget(win, eng, winOpts.Opacity)
 	eng.Resize(w, ht, scale)
-	a.wireSurfaceMenuTargets(win, eng, ctxPref)
+	a.wireSurfaceMenuTargets(win, eng, ctxPref, appMenuPref)
+	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
+	if ctrl, ok := win.(contract.WindowControlsTarget); ok {
+		lastCtrlMaximized = ctrl.Maximized()
+		lastCtrlInset = ctrl.SafeInset()
+	}
 	return win, surf, nil
 }
 
-func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference) {
-	wireWindowMenuTargets(win, eng, ctxPref)
+func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference, appMenuPref AppMenuPreference) {
+	wireWindowMenuTargets(win, eng, ctxPref, appMenuPref)
 	a.pAppMu.Lock()
 	popup := a.popup
 	a.pAppMu.Unlock()
@@ -732,6 +780,24 @@ func (w *WindowHandle) SetAppMenu(m menu.Menu) {
 	w.eng.SetAppMenu(m)
 }
 
+// SetAppMenuPreference updates how the window presents its registered AppMenu
+// at runtime. [AppMenuCustom] clears the OS global menu bar (macOS NSMenu, KDE
+// Global Menu) while keeping the registered menu and its compiled keyboard
+// shortcuts active for in-window rendering via [MenuBar] or [MenuButton].
+func (w *WindowHandle) SetAppMenuPreference(p AppMenuPreference) {
+	w.mu.Lock()
+	w.cfg.appMenuPref = p
+	w.mu.Unlock()
+	SetAppMenuPreference(w.eng, p)
+}
+
+// AppMenuPreference returns the window's configured [AppMenuPreference].
+func (w *WindowHandle) AppMenuPreference() AppMenuPreference {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cfg.appMenuPref
+}
+
 // AppMenuHosted reports whether an external OS shell (such as macOS global
 // NSMenu or KDE Global Menu) is hosting the window's application menu. Before
 // the window opens, it returns true on macOS and false elsewhere.
@@ -776,9 +842,9 @@ func (w *WindowHandle) SetContextMenuPreference(p ContextMenuPreference) {
 		if popup != nil {
 			popup.closeAll()
 		}
-		w.app.wireSurfaceMenuTargets(win, w.eng, p)
+		w.app.wireSurfaceMenuTargets(win, w.eng, p, w.cfg.appMenuPref)
 	} else {
-		wireWindowMenuTargets(win, w.eng, p)
+		wireWindowMenuTargets(win, w.eng, p, w.cfg.appMenuPref)
 	}
 }
 
@@ -791,6 +857,18 @@ func (w *WindowHandle) ShowContextMenu(m menu.Menu, x, y float32) {
 // the window instead of closing it.
 func (w *WindowHandle) SetCloseHides(v bool) {
 	w.closeHides.Store(v)
+}
+
+// SetTitleBarStyle switches the window's native chrome between [TitleBarNative]
+// and [TitleBarCustom] at runtime, hiding or restoring the native OS titlebar.
+// It returns true when the platform applied the change; consumers using
+// [UseWindowControls] re-render with the updated custom-titlebar state and
+// safe insets.
+func (w *WindowHandle) SetTitleBarStyle(s TitleBarStyle) bool {
+	w.mu.Lock()
+	w.cfg.TitleBarStyle = s
+	w.mu.Unlock()
+	return engine.SetTitleBarStyle(w.eng, uint8(s))
 }
 
 // Theme returns the window's current resolved [Theme].

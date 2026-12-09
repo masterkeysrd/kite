@@ -408,7 +408,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 	eng.Bind(drv, surf)
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, surf)
+	syncWindowTheme(win, eng, surf, false)
 	eng.Resize(w, ht, scale)
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
@@ -583,7 +583,7 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 	eng.Bind(drv, surf)
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, surf)
+	syncWindowTheme(win, eng, surf, false)
 	eng.Resize(w, ht, scale)
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
@@ -790,7 +790,7 @@ func (h *popupMenuHost) ensureTrayLevel(depth int, parentEng *Engine) (*popupLev
 	eng.Bind(drv, surf)
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, surf)
+	syncWindowTheme(win, eng, surf, false)
 	eng.Resize(w, ht, scale)
 
 	eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {

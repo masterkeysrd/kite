@@ -1,6 +1,7 @@
 package gfxtest
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -45,12 +46,77 @@ type Environment struct {
 	root *kitex.Root
 	// t receives parser and engine errors.
 	t testing.TB
+	// winCtrl simulates native window-control state for UseWindowControls.
+	winCtrl *simulatedWindowControls
+	// opacity simulates a native whole-window opacity target.
+	opacity *simulatedOpacityHost
+}
+
+type simulatedWindowControls struct {
+	mu              sync.Mutex
+	maximized       bool
+	minimized       bool
+	controlsOnLeft  bool
+	safeInset       geom.Edges
+	customTitleBar  bool
+	dragCount       int
+	lastResizeEdge  gfx.ResizeEdge
+	closeRequested  bool
+	windowMenuCalls []geom.Point
+}
+
+// syncState mirrors the simulated state into the engine's cached
+// WindowControlsHost snapshot and notifies the document so
+// [gfx.UseWindowControls] consumers re-render.
+func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
+	s.mu.Lock()
+	state := engine.WindowControlsState{
+		Maximized:      s.maximized,
+		ControlsOnLeft: s.controlsOnLeft,
+		SafeInset:      s.safeInset,
+		CustomTitleBar: s.customTitleBar,
+	}
+	s.mu.Unlock()
+	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+		h.Maximized = state.Maximized
+		h.ControlsOnLeft = state.ControlsOnLeft
+		h.SafeInset = state.SafeInset
+		h.CustomTitleBar = state.CustomTitleBar
+	})
+	engine.NotifyWindowControlsChange(eng)
 }
 
 type simulatedBackdropHost struct{}
 
 func (simulatedBackdropHost) SetBackdrop(b gfx.Backdrop) bool {
 	return b != gfx.BackdropNone
+}
+
+// simulatedOpacityHost simulates a native whole-window opacity target
+// (NSWindow.setAlphaValue:, WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY,
+// canvas.style.opacity) for headless opacity tests.
+type simulatedOpacityHost struct {
+	mu        sync.Mutex
+	opacity   float32
+	supported bool
+	calls     []float32
+}
+
+func (s *simulatedOpacityHost) setOpacity(opacity float32) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, opacity)
+	if !s.supported {
+		return false
+	}
+	s.opacity = opacity
+	return true
+}
+
+func (s *simulatedOpacityHost) current() float32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opacity
 }
 
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
@@ -69,7 +135,65 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		Engine:   eng,
 		recorder: recorder,
 		t:        t,
+		winCtrl:  new(simulatedWindowControls),
+		opacity:  new(simulatedOpacityHost),
 	}
+	engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
+		OnSetOpacity: e.opacity.setOpacity,
+	})
+	sim := e.winCtrl
+	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+		h.OnStartDrag = func() {
+			sim.mu.Lock()
+			sim.dragCount++
+			sim.mu.Unlock()
+		}
+		h.OnStartResize = func(edge uint8) {
+			sim.mu.Lock()
+			sim.lastResizeEdge = gfx.ResizeEdge(edge)
+			sim.mu.Unlock()
+		}
+		h.OnMinimize = func() {
+			sim.mu.Lock()
+			sim.minimized = true
+			sim.mu.Unlock()
+			engine.NotifyWindowControlsChange(eng)
+		}
+		h.OnToggleMaximize = func() {
+			sim.mu.Lock()
+			sim.maximized = !sim.maximized
+			sim.mu.Unlock()
+			sim.syncState(eng)
+		}
+		h.OnClose = func() {
+			sim.mu.Lock()
+			sim.closeRequested = true
+			sim.mu.Unlock()
+		}
+		h.OnShowWindowMenu = func(x, y float32) bool {
+			sim.mu.Lock()
+			sim.windowMenuCalls = append(sim.windowMenuCalls, geom.Point{X: x, Y: y})
+			sim.mu.Unlock()
+			return true
+		}
+		h.OnMaximized = func() bool {
+			sim.mu.Lock()
+			defer sim.mu.Unlock()
+			return sim.maximized
+		}
+		h.OnSafeInset = func() geom.Edges {
+			sim.mu.Lock()
+			defer sim.mu.Unlock()
+			return sim.safeInset
+		}
+		h.OnSetTitleBarStyle = func(style uint8) bool {
+			sim.mu.Lock()
+			sim.customTitleBar = style == 1
+			sim.mu.Unlock()
+			sim.syncState(eng)
+			return true
+		}
+	})
 	t.Cleanup(e.Close)
 	return e
 }
@@ -226,12 +350,32 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 	return engine.ContextMenu(e.Engine)
 }
 
-// SetAppMenuHosted sets whether an external OS shell is simulated as hosting the
-// headless test engine's application menu and flushes so components using
-// [gfx.UseAppMenuHosted] re-render.
+// SetAppMenuHosted sets whether an external OS shell is simulated as able to
+// host the headless test engine's application menu and flushes so components
+// using [gfx.UseAppMenuHosted] re-render. It preserves the current
+// [Environment.AppMenuPreference] semantics.
 func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
 	engine.SetAppMenuHosted(e.Engine, hosted)
+	e.Flush()
+}
+
+// AppMenuPreference returns the headless engine's configured
+// [gfx.AppMenuPreference].
+func (e *Environment) AppMenuPreference() gfx.AppMenuPreference {
+	if engine.AppMenuCustom(e.Engine) {
+		return gfx.AppMenuCustom
+	}
+	return gfx.AppMenuAuto
+}
+
+// SetAppMenuPreference updates the headless engine's [gfx.AppMenuPreference]
+// and flushes so components using [gfx.UseAppMenuHosted] re-render.
+// [gfx.AppMenuCustom] suppresses simulated OS global menu bar hosting while
+// keeping the registered menu and its shortcuts active.
+func (e *Environment) SetAppMenuPreference(p gfx.AppMenuPreference) {
+	e.t.Helper()
+	engine.SetAppMenuCustom(e.Engine, p == gfx.AppMenuCustom)
 	e.Flush()
 }
 
@@ -332,10 +476,186 @@ func (e *Environment) BackdropActive() bool {
 	return e.Engine.BackdropActive()
 }
 
+// Opacity returns the headless engine's current whole-window opacity in [0, 1].
+func (e *Environment) Opacity() float32 {
+	return engine.Opacity(e.Engine)
+}
+
+// SetOpacity updates the headless engine's whole-window opacity (clamped to
+// [0, 1]) and flushes so components using [gfx.UseWindowOpacity] re-render.
+// When [SetNativeOpacitySupported] enabled native opacity simulation, the OS
+// applies it natively; otherwise the engine falls back to client-side scene
+// opacity.
+func (e *Environment) SetOpacity(opacity float32) {
+	e.t.Helper()
+	engine.SetOpacity(e.Engine, opacity)
+	e.Flush()
+}
+
+// ClientOpacityActive reports whether the engine is applying whole-window
+// opacity client-side (scaling painted scene alpha) because the native
+// opacity target declined to handle it.
+func (e *Environment) ClientOpacityActive() bool {
+	return engine.ClientOpacityActive(e.Engine)
+}
+
+// SetNativeOpacitySupported toggles whether the simulated native window
+// accepts whole-window opacity natively. When false, [SetOpacity] exercises
+// the engine's client-side scene-opacity fallback path.
+func (e *Environment) SetNativeOpacitySupported(supported bool) {
+	e.opacity.mu.Lock()
+	e.opacity.supported = supported
+	e.opacity.mu.Unlock()
+}
+
+// NativeOpacity returns the opacity value last applied by the simulated native
+// window (only updated when [SetNativeOpacitySupported] is enabled).
+func (e *Environment) NativeOpacity() float32 {
+	return e.opacity.current()
+}
+
+// ReducedTransparency reports the headless engine's current
+// OS-reported reduce-transparency accessibility flag.
+func (e *Environment) ReducedTransparency() bool {
+	return e.Engine.Theme().ReducedTransparency
+}
+
+// SetReducedTransparency updates the simulated OS reduce-transparency
+// accessibility flag on the headless engine and flushes so components using
+// [gfx.UseTheme] or style.Q().ReducedTransparency() re-render.
+func (e *Environment) SetReducedTransparency(v bool) {
+	e.t.Helper()
+	t := e.Engine.Theme()
+	t.ReducedTransparency = v
+	e.Engine.SetTheme(t)
+	e.Flush()
+}
+
 // SetBackdropActive updates the simulated native backdrop activation state and
 // flushes so components using [gfx.UseBackdropActive] re-render.
 func (e *Environment) SetBackdropActive(active bool) {
 	e.t.Helper()
 	e.Engine.SetBackdropActive(active)
 	e.Flush()
+}
+
+// Maximized reports the simulated window's maximize state.
+func (e *Environment) Maximized() bool {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.maximized
+}
+
+// SetMaximized updates the simulated window's maximize state, notifying
+// [gfx.UseWindowControls] consumers, and flushes.
+func (e *Environment) SetMaximized(v bool) {
+	e.t.Helper()
+	e.winCtrl.mu.Lock()
+	e.winCtrl.maximized = v
+	e.winCtrl.mu.Unlock()
+	e.winCtrl.syncState(e.Engine)
+	e.Flush()
+}
+
+// Minimized reports whether the simulated window has been minimized.
+func (e *Environment) Minimized() bool {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.minimized
+}
+
+// SetMinimized updates the simulated window's minimized state and flushes.
+func (e *Environment) SetMinimized(v bool) {
+	e.t.Helper()
+	e.winCtrl.mu.Lock()
+	e.winCtrl.minimized = v
+	e.winCtrl.mu.Unlock()
+	e.Flush()
+}
+
+// ControlsOnLeft reports whether the simulated OS caption buttons render on
+// the leading (left) edge.
+func (e *Environment) ControlsOnLeft() bool {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.controlsOnLeft
+}
+
+// SetControlsOnLeft updates the simulated caption-button placement, notifying
+// [gfx.UseWindowControls] consumers, and flushes.
+func (e *Environment) SetControlsOnLeft(v bool) {
+	e.t.Helper()
+	e.winCtrl.mu.Lock()
+	e.winCtrl.controlsOnLeft = v
+	e.winCtrl.mu.Unlock()
+	e.winCtrl.syncState(e.Engine)
+	e.Flush()
+}
+
+// SafeInset returns the simulated content-area insets covered by native
+// titlebar chrome.
+func (e *Environment) SafeInset() geom.Edges {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.safeInset
+}
+
+// SetSafeInset updates the simulated titlebar safe insets, notifying
+// [gfx.UseWindowControls] consumers, and flushes.
+func (e *Environment) SetSafeInset(insets geom.Edges) {
+	e.t.Helper()
+	e.winCtrl.mu.Lock()
+	e.winCtrl.safeInset = insets
+	e.winCtrl.mu.Unlock()
+	e.winCtrl.syncState(e.Engine)
+	e.Flush()
+}
+
+// CustomTitleBar reports whether the simulated window uses custom titlebar
+// chrome.
+func (e *Environment) CustomTitleBar() bool {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.customTitleBar
+}
+
+// SetCustomTitleBar updates the simulated custom-titlebar mode, notifying
+// [gfx.UseWindowControls] consumers, and flushes.
+func (e *Environment) SetCustomTitleBar(v bool) {
+	e.t.Helper()
+	e.winCtrl.mu.Lock()
+	e.winCtrl.customTitleBar = v
+	e.winCtrl.mu.Unlock()
+	e.winCtrl.syncState(e.Engine)
+	e.Flush()
+}
+
+// DragCount returns how many window drags the simulated window received.
+func (e *Environment) DragCount() int {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.dragCount
+}
+
+// LastResizeEdge returns the most recent resize edge requested on the
+// simulated window.
+func (e *Environment) LastResizeEdge() gfx.ResizeEdge {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.lastResizeEdge
+}
+
+// CloseRequested reports whether the simulated window's close action fired.
+func (e *Environment) CloseRequested() bool {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return e.winCtrl.closeRequested
+}
+
+// WindowMenuCalls returns the origins of every window system menu request on
+// the simulated window.
+func (e *Environment) WindowMenuCalls() []geom.Point {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return append([]geom.Point(nil), e.winCtrl.windowMenuCalls...)
 }

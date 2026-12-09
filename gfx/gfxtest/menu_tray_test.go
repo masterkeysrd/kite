@@ -1,9 +1,11 @@
 package gfxtest_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -98,5 +100,176 @@ func TestNewTrayPanelHarness(t *testing.T) {
 	}
 	if env.FrameCount() != before {
 		t.Fatalf("expected no additional render when hiding, got %d vs %d", env.FrameCount(), before)
+	}
+}
+
+func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
+	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(menu.New(
+		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
+	)))
+
+	if env.AppMenuPreference() != gfx.AppMenuAuto {
+		t.Fatalf("expected default AppMenuPreference = AppMenuAuto, got %v", env.AppMenuPreference())
+	}
+
+	env.SetAppMenuHosted(true)
+
+	Bar := kitex.FC("PrefBar", func(kitex.NoProps) kitex.Node {
+		if gfx.UseAppMenuHosted() {
+			return kitex.Empty()
+		}
+		return gfx.View(gfx.ViewProps{ID: "pref-bar"}, kitex.Text("bar"))
+	})
+	env.Render(Bar())
+	if env.GetNodeByID("pref-bar") != nil {
+		t.Fatal("expected in-window bar to hide while the OS hosts the AppMenu")
+	}
+
+	env.SetAppMenuPreference(gfx.AppMenuCustom)
+	if env.AppMenuPreference() != gfx.AppMenuCustom {
+		t.Fatal("expected AppMenuPreference = AppMenuCustom")
+	}
+	if env.GetNodeByID("pref-bar") == nil {
+		t.Fatal("expected in-window bar to appear under AppMenuCustom")
+	}
+
+	// The registered menu and its compiled shortcuts stay active while the OS
+	// bar is suppressed.
+	primaryMod := key.ModCtrl
+	if runtime.GOOS == "darwin" {
+		primaryMod = key.ModSuper
+	}
+	env.Engine.SendKey(key.Key{Code: 'r', Mod: primaryMod})
+	env.Flush()
+	if _, ok := env.AppMenu().FindByID("reload"); !ok {
+		t.Fatal("expected engine AppMenu to stay registered under AppMenuCustom")
+	}
+
+	env.SetAppMenuPreference(gfx.AppMenuAuto)
+	if env.GetNodeByID("pref-bar") != nil {
+		t.Fatal("expected in-window bar to hide again under AppMenuAuto")
+	}
+}
+
+// TestMenuBarYieldsToMenuButton verifies that an unconditionally mounted
+// [gfx.MenuBar] and AppMenu-hosting [gfx.MenuButton] never render simultaneously:
+// the framework coordinates exactly one active AppMenu presentation, and
+// toggling simulated OS hosting never panics or corrupts hook state.
+func TestMenuBarYieldsToMenuButton(t *testing.T) {
+	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(menu.New(
+		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
+	)))
+
+	var showTitleBar bool
+	Root := kitex.FC("CoordRoot", func(kitex.NoProps) kitex.Node {
+		var leading kitex.Node
+		if showTitleBar {
+			leading = gfx.TitleBar.Props(gfx.TitleBarProps{
+				ID:      "coord-titlebar",
+				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu-btn"}),
+			})
+		}
+		return gfx.View(gfx.ViewProps{ID: "coord-root"},
+			leading,
+			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-menubar"}),
+		)
+	})
+	env.Render(Root())
+
+	// Not OS-hosted: the MenuBar renders alone.
+	if env.GetNodeByID("coord-menubar") == nil {
+		t.Fatal("expected MenuBar to render when not OS-hosted and no MenuButton mounted")
+	}
+
+	// Mount the TitleBar with an AppMenu-hosting MenuButton (no if guards in
+	// user code): the MenuButton's hosting effect runs after the current
+	// render, so flush once more for the MenuBar to yield.
+	showTitleBar = true
+	env.Render(Root())
+	env.Render(Root())
+	if env.GetNodeByID("coord-menu-btn") == nil {
+		t.Fatal("expected MenuButton to render")
+	}
+	if env.GetNodeByID("coord-menubar") != nil {
+		t.Fatal("expected MenuBar to yield while an AppMenu-hosting MenuButton is mounted")
+	}
+
+	// Simulated OS hosting enabled: the MenuButton suppresses the OS bar, so
+	// only the MenuButton renders (never both).
+	env.SetAppMenuHosted(true)
+	if env.GetNodeByID("coord-menubar") != nil {
+		t.Fatal("expected MenuBar to stay hidden while MenuButton suppresses the OS-hosted AppMenu")
+	}
+	if env.GetNodeByID("coord-menu-btn") == nil {
+		t.Fatal("expected MenuButton to render while OS hosting is available")
+	}
+
+	// Unmount the TitleBar: hosting flips back on, so the MenuBar stays hidden.
+	showTitleBar = false
+	env.Render(Root())
+	env.Flush()
+	if env.GetNodeByID("coord-menu-btn") != nil {
+		t.Fatal("expected MenuButton to unmount")
+	}
+	if env.GetNodeByID("coord-menubar") != nil {
+		t.Fatal("expected MenuBar to stay hidden while the OS hosts the AppMenu")
+	}
+
+	// Toggling hosting true -> false -> true on the live mounted MenuBar must
+	// not panic or corrupt hook state (Rules of Hooks).
+	env.SetAppMenuHosted(false)
+	if env.GetNodeByID("coord-menubar") == nil {
+		t.Fatal("expected MenuBar to appear when OS hosting is unavailable")
+	}
+	env.SetAppMenuHosted(true)
+	if env.GetNodeByID("coord-menubar") != nil {
+		t.Fatal("expected MenuBar to hide again when the OS hosts the AppMenu")
+	}
+	env.Flush()
+}
+
+// TestMenuBarHoverNoLayoutShift is a regression test for the Linux/KDE Breeze
+// hover bug: resting MenuBar buttons now carry a 1px transparent border, so
+// hovering (which swaps in Breeze's 1px accent border + fill via hoverStyle)
+// must not change the button's height and push window content downward.
+func TestMenuBarHoverNoLayoutShift(t *testing.T) {
+	m := menu.New(
+		menu.Item{ID: "file", Label: "File"},
+	)
+	env := gfxtest.New(t, 320, 240)
+	env.Render(gfx.MenuBar.Props(gfx.MenuBarProps{Menu: m, ID: "hover-menubar"}))
+	env.Flush()
+
+	item := env.GetNodeByID("kite-menubar-item-file")
+	if item == nil {
+		t.Fatal("expected MenuBar item 'file' to render")
+	}
+	before, ok := item.GetBoundingClientRect()
+	if !ok || before.Size.Height <= 0 {
+		t.Fatalf("expected File item to have layout bounds, got %+v (ok=%v)", before, ok)
+	}
+	barBefore, ok := env.GetNodeByID("hover-menubar").GetBoundingClientRect()
+	if !ok {
+		t.Fatal("expected MenuBar to have layout bounds")
+	}
+
+	env.MoveTo(before.Origin.X+before.Size.Width/2, before.Origin.Y+before.Size.Height/2)
+	env.Flush()
+
+	after, ok := item.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("expected File item bounds after hover")
+	}
+	if after.Size.Height != before.Size.Height {
+		t.Fatalf("MenuBar item height changed on hover: before=%v after=%v (want 0px shift)",
+			before.Size.Height, after.Size.Height)
+	}
+	barAfter, ok := env.GetNodeByID("hover-menubar").GetBoundingClientRect()
+	if !ok {
+		t.Fatal("expected MenuBar bounds after hover")
+	}
+	if barAfter.Size.Height != barBefore.Size.Height {
+		t.Fatalf("MenuBar height changed on hover: before=%v after=%v (want 0px shift)",
+			barBefore.Size.Height, barAfter.Size.Height)
 	}
 }

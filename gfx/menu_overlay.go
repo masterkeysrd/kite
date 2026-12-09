@@ -621,6 +621,7 @@ var (
 	menuChevronTmpl     *image.NRGBA
 	menuThinChevronTmpl *image.NRGBA
 	menuCheckmarkTmpl   *image.NRGBA
+	menuHamburgerTmpl   *image.NRGBA
 )
 
 type strokeSeg struct {
@@ -684,6 +685,29 @@ func initMenuVectorTemplates() {
 			strokeSeg{4.5, 12.5, 9.5, 18.0},
 			strokeSeg{9.5, 18.0, 19.5, 6.5},
 		)
+		// 32x32 2x HiDPI rounded-cap 3-line menu template matching the
+		// macOS line.3.horizontal SF Symbol: strokes span x 5..27 at
+		// y 9, 16, 23 with a 3.2px (1.6 logical px) stroke width.
+		menuHamburgerTmpl = rasterizeStrokeTemplate(32, 1.6,
+			strokeSeg{5, 9, 27, 9},
+			strokeSeg{5, 16, 27, 16},
+			strokeSeg{5, 23, 27, 23},
+		)
+		// The toolbar ink is intentionally translucent
+		// (rgba(29,29,31,210) light / rgba(245,245,247,215) dark);
+		// tintTemplateImage multiplies source alpha by the tint alpha,
+		// so bake the full alpha into the template to avoid
+		// double-multiplication.
+		ta := uint32(210)
+		if runtime.GOOS == "darwin" {
+			for y := range 32 {
+				for x := range 32 {
+					c := menuHamburgerTmpl.NRGBAAt(x, y)
+					c.A = uint8((uint32(c.A)*ta + 127) / 255)
+					menuHamburgerTmpl.SetNRGBA(x, y, c)
+				}
+			}
+		}
 	})
 }
 
@@ -738,6 +762,13 @@ func menuCheckIcon(disabled bool, pal menuOverlayPalette) image.Image {
 		tint = pal.disabledInk
 	}
 	return tintTemplateImage(menuCheckmarkTmpl, tint)
+}
+
+// menuHamburgerIcon returns the line.3.horizontal SF Symbols-style hamburger
+// template tinted with the theme's toolbar icon ink for the given scheme.
+func menuHamburgerIcon(dark bool) image.Image {
+	initMenuVectorTemplates()
+	return tintTemplateImage(menuHamburgerTmpl, menuToolbarInk(dark))
 }
 
 func menuHasChecks(m menu.Menu) bool {
@@ -1175,6 +1206,8 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 	openIdx, setOpenIdx := kitex.UseState(-1)
 	floatingActive, setFloatingActive := kitex.UseState(false)
 	getDoc := UseDocument()
+	hosted := UseAppMenuHosted()
+	engineMenu := useEngineAppMenu()
 	barRef := kitex.UseRef[*element.ViewElement](nil)
 	btnRefs := kitex.UseRef[*map[int]*element.ButtonElement](nil)
 	if btnRefs.Current == nil {
@@ -1185,6 +1218,21 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 	if interactRef.Current == nil {
 		interactRef.Current = &menuBarInteractionState{lastDismissIdx: -1}
 	}
+	effectiveMenu := props.Menu
+	if effectiveMenu.IsEmpty() {
+		effectiveMenu = engineMenu
+	}
+	// Rules of Hooks: every hook above and below runs unconditionally on every
+	// render, even while the bar is hidden.
+	suppressedByButton := false
+	if eng := boundEngine(getDoc()); eng != nil {
+		suppressedByButton = !engine.AppMenuCustom(eng) && engine.InWindowAppMenuSuppressed(eng)
+	}
+	// Hide while the OS global menu bar hosts the AppMenu (macOS NSMenu, KDE
+	// Global Menu), while an AppMenu-hosting MenuButton is mounted, or when no
+	// menu is available: the framework coordinates exactly one active
+	// presentation.
+	hidden := hosted || suppressedByButton || effectiveMenu.IsEmpty()
 
 	openSubmenuItem := func(idx int, it menu.Item) {
 		if it.Disabled || it.Kind != menu.KindSubmenu {
@@ -1222,7 +1270,7 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 	}
 
 	kitex.UseEffectCleanup(func() func() {
-		if openIdx() < 0 {
+		if hidden || openIdx() < 0 {
 			return nil
 		}
 		doc := getDoc()
@@ -1241,8 +1289,8 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 			}
 		}, event.Capture())
 		clickSub := doc.AddEventListener(event.EventMouseDown, func(ev event.Event) {
-			target, ok := ev.Target().(dom.Node)
-			if !ok || !withinNode(barRef.Current, target) {
+			target, _ := ev.Target().(dom.Node)
+			if !withinNode(barRef.Current, target) {
 				setOpenIdx(-1)
 				setFloatingActive(false)
 				if fe, ok := lookupFloatingDropdown(doc); ok && fe.close != nil {
@@ -1252,7 +1300,7 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 		}, event.Capture())
 
 		var hoverSubs []event.Subscription
-		for i, rawItem := range props.Menu.Items {
+		for i, rawItem := range effectiveMenu.Items {
 			idx := i
 			it := rawItem
 			if it.Kind != menu.KindSubmenu || it.Disabled {
@@ -1277,11 +1325,15 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 				sub.Cancel()
 			}
 		}
-	}, openIdx(), len(props.Menu.Items))
+	}, hidden, openIdx(), len(effectiveMenu.Items))
 
 	th := UseTheme()
 	backdropActive := UseBackdropActive()
 	pal := menuOverlayThemeFor(th, backdropActive)
+
+	if hidden {
+		return kitex.Empty()
+	}
 
 	barStyle := style.S().
 		Display(style.DisplayFlex).
@@ -1298,8 +1350,8 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 		}).
 		Merge(props.Style)
 
-	items := make([]kitex.Node, 0, len(props.Menu.Items))
-	for i, rawItem := range props.Menu.Items {
+	items := make([]kitex.Node, 0, len(effectiveMenu.Items))
+	for i, rawItem := range effectiveMenu.Items {
 		idx := i
 		it := rawItem
 		if it.Kind == menu.KindSeparator {
@@ -1311,11 +1363,16 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 		}
 
 		hover := pal.hoverStyle
+		// Resting buttons carry a 1px transparent border so KDE Breeze's
+		// 1px accent hover/focus border only swaps color, never grows the
+		// button by 2px and shifts window content downward. Padding is
+		// reduced by the same 1px per axis to keep the resting visual
+		// height identical to the borderless 5/11 geometry.
 		btnStyle := style.S().
-			Padding(5, 11).
+			Padding(4, 10).
 			Color(pal.text).
 			FontSize(13).
-			Border(style.BorderRounded(0, style.Transparent, 5)).
+			Border(style.BorderRounded(1, style.Transparent, pal.rowRadius)).
 			Hover(&hover)
 		if openIdx() == idx {
 			btnStyle = btnStyle.Merge(pal.focusStyle)
@@ -1544,7 +1601,7 @@ func renderMenuBarDropdownComponent(p menuBarDropdownProps) kitex.Node {
 
 		leftChildren := make([]kitex.Node, 0, 3)
 		if hasChecks {
-			var checkContent kitex.Node = kitex.Empty()
+			var checkContent = kitex.Empty()
 			if it.Checked {
 				checkContent = Image(ImageProps{
 					Source: menuCheckIcon(it.Disabled, pal),
@@ -1649,7 +1706,7 @@ func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, hasSubmenus boo
 	if pal.separateChevronCol && (shortcutColW > 0 || hasSubmenus) {
 		var cols []kitex.Node
 		if shortcutColW > 0 {
-			var scContent kitex.Node = kitex.Empty()
+			var scContent = kitex.Empty()
 			if it.Kind != menu.KindSubmenu && it.Shortcut != "" {
 				if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
 					scContent = Text(TextProps{Style: style.S().Color(pal.shortcutInk).FontSize(12)}, kitex.Text(formatted))
@@ -1666,7 +1723,7 @@ func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, hasSubmenus boo
 			}, scContent))
 		}
 		if hasSubmenus {
-			var chevContent kitex.Node = kitex.Empty()
+			var chevContent = kitex.Empty()
 			if it.Kind == menu.KindSubmenu {
 				chevContent = Image(ImageProps{
 					Source: menuChevronIcon(it.Disabled, pal),
@@ -1698,7 +1755,7 @@ func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, hasSubmenus boo
 		AlignItems(style.AlignCenter).
 		MinWidth(style.Px(rightColW)).
 		WhiteSpace(style.WhiteSpaceNoWrap)
-	var rightContent kitex.Node = kitex.Empty()
+	var rightContent = kitex.Empty()
 	if it.Kind == menu.KindSubmenu {
 		rightStyle = rightStyle.JustifyContent(style.JustifyEnd)
 		rightContent = Image(ImageProps{

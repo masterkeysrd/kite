@@ -30,6 +30,19 @@ type PanelConfig struct {
 	StayOpenOnBlur        bool
 	Pinned                bool
 	StartVisible          bool
+	// Transparent requests a per-pixel transparent panel surface. When
+	// ClearColor is unset, the panel defaults to a fully transparent clear
+	// color.
+	Transparent bool
+	// Opacity is the initial whole-panel opacity in [0, 1]. Zero (the
+	// default) means fully opaque (1.0).
+	Opacity float32
+	// MacOS carries optional macOS-specific window overrides.
+	MacOS MacOSWindowConfig
+	// Windows carries optional Windows-specific window overrides.
+	Windows WindowsWindowConfig
+	// Linux carries optional Linux-specific window overrides.
+	Linux LinuxWindowConfig
 }
 
 // TrayConfig configures a system tray item created by [App.AddTray] or
@@ -65,6 +78,11 @@ type resolvedPanelConfig struct {
 	hideOnBlur    bool
 	pinned        bool
 	startVisible  bool
+	transparent   bool
+	opacity       float32
+	macos         MacOSWindowConfig
+	windows       WindowsWindowConfig
+	linux         LinuxWindowConfig
 }
 
 func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
@@ -78,6 +96,14 @@ func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
 		hideOnBlur:   !cfg.StayOpenOnBlur,
 		pinned:       cfg.Pinned,
 		startVisible: cfg.StartVisible,
+		transparent:  cfg.Transparent,
+		opacity:      cfg.Opacity,
+		macos:        cfg.MacOS,
+		windows:      cfg.Windows,
+		linux:        cfg.Linux,
+	}
+	if cfg.Transparent {
+		out.clearColor = style.Transparent
 	}
 	if cfg.Width > 0 {
 		out.width = cfg.Width
