@@ -223,3 +223,32 @@ func UseBackdropActive() bool {
 	})
 	return active()
 }
+
+type clipboardHost interface {
+	Clipboard() Clipboard
+}
+
+func currentClipboard(doc dom.Document) Clipboard {
+	if doc == nil {
+		return nil
+	}
+	if h, ok := dom.HostAs[clipboardHost](doc); ok {
+		return h.Clipboard()
+	}
+	return nil
+}
+
+// UseClipboard returns the [Clipboard] provider installed on the host engine,
+// or nil when none is configured.
+func UseClipboard() Clipboard {
+	getDoc := UseDocument()
+	cur, setCur := kitex.UseState(currentClipboard(getDoc()))
+	kitex.UseEffectCleanup(func() func() {
+		next := currentClipboard(getDoc())
+		if (next == nil) != (cur() == nil) {
+			setCur(next)
+		}
+		return nil
+	})
+	return cur()
+}

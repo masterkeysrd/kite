@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/promise"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -268,5 +269,48 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("none")
 	if got := env.LastScene().ClearColor; got.A != 1 {
 		t.Fatalf("clear alpha under BackdropNone = %v, want 1", got.A)
+	}
+}
+
+type hookFakeClipboard struct{}
+
+func (hookFakeClipboard) ReadText() *promise.Promise[string] {
+	return promise.Resolved("ok")
+}
+func (hookFakeClipboard) WriteText(string) *promise.Promise[struct{}] {
+	return promise.Resolved(struct{}{})
+}
+func (hookFakeClipboard) ListFormats() *promise.Promise[[]string] {
+	return promise.Resolved([]string{"text/plain"})
+}
+func (hookFakeClipboard) Read(string) *promise.Promise[[]byte] {
+	return promise.Resolved([]byte("ok"))
+}
+func (hookFakeClipboard) Write(string, []byte) *promise.Promise[struct{}] {
+	return promise.Resolved(struct{}{})
+}
+
+func TestUseClipboardResolvesHostProvider(t *testing.T) {
+	var gotNil, gotBound gfx.Clipboard
+
+	Probe := func(dst *gfx.Clipboard) kitex.Node {
+		C := kitex.FC("ClipboardProbe", func(kitex.NoProps) kitex.Node {
+			*dst = gfx.UseClipboard()
+			return gfx.View(gfx.ViewProps{ID: "clip-probe"})
+		})
+		return C()
+	}
+
+	envNil := gfxtest.New(t, 200, 100)
+	envNil.Render(Probe(&gotNil))
+	if gotNil != nil {
+		t.Fatalf("expected nil clipboard without WithClipboard, got %v", gotNil)
+	}
+
+	fake := hookFakeClipboard{}
+	envBound := gfxtest.New(t, 200, 100, gfx.WithClipboard(fake))
+	envBound.Render(Probe(&gotBound))
+	if gotBound != gfx.Clipboard(fake) {
+		t.Fatalf("UseClipboard() = %v, want %v", gotBound, fake)
 	}
 }
