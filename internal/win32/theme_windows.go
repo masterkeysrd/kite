@@ -19,6 +19,8 @@ var (
 	procDwmSetWindowAttribute        = dwmapi.NewProc("DwmSetWindowAttribute")
 
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
+
+	procGetSystemPowerStatus = kernel32.NewProc("GetSystemPowerStatus")
 )
 
 const (
@@ -127,15 +129,68 @@ func ReadTransparencyEnabled() bool {
 	return ParseTransparencyEnabled(uint32(val), true)
 }
 
+type systemPowerStatus struct {
+	ACLineStatus        uint8
+	BatteryFlag         uint8
+	BatteryLifePercent  uint8
+	SystemStatusFlag    uint8
+	BatteryLifeTime     uint32
+	BatteryFullLifeTime uint32
+}
+
+const (
+	_ = uint(12 - unsafe.Sizeof(systemPowerStatus{}))
+	_ = uint(unsafe.Sizeof(systemPowerStatus{}) - 12)
+
+	// systemStatusFlagEnergySaver marks GetSystemPowerStatus.SystemStatusFlag
+	// as 1 when Energy Saver (or battery saver) is active.
+	systemStatusFlagEnergySaver = 1
+)
+
+// ReadEnergySaverActive reports whether Windows Energy Saver / battery saver
+// mode is active via kernel32 GetSystemPowerStatus.
+func ReadEnergySaverActive() bool {
+	if procGetSystemPowerStatus.Find() != nil {
+		return false
+	}
+	var sps systemPowerStatus
+	r, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&sps)))
+	if r == 0 {
+		return false
+	}
+	return sps.SystemStatusFlag == systemStatusFlagEnergySaver
+}
+
+// ReadReducedTransparency reports whether Windows should be treated as
+// requesting reduced transparency: transparency effects disabled or Energy
+// Saver active.
+func ReadReducedTransparency() bool {
+	return ParseReducedTransparency(ReadTransparencyEnabled(), ReadEnergySaverActive())
+}
+
+// ApplyWindowBackdropOverride configures the DWM system backdrop on hwnd. A
+// non-zero materialOverride (see [BackdropMaterialDwmValue]) wins over the
+// semantic b mapping; Auto (0) uses the existing BackdropDwmValue(b) mapping.
+// A theme.BackdropNone backdrop always clears the backdrop regardless of any
+// material override (see [ResolveBackdropDwmValue]).
+func ApplyWindowBackdropOverride(hwnd uintptr, b theme.Backdrop, materialOverride uint8) bool {
+	val, enabled := ResolveBackdropDwmValue(b, materialOverride)
+	return applyBackdropDwmValue(hwnd, val, enabled)
+}
+
 // ApplyWindowBackdrop configures a Windows 11 DWM system backdrop material
 // (Mica, Acrylic, or Mica Alt) on hwnd. It returns true only when Windows
 // transparency effects are enabled, a translucent backdrop is requested, and
 // both DwmExtendFrameIntoClientArea and DwmSetWindowAttribute succeed with S_OK.
 func ApplyWindowBackdrop(hwnd uintptr, b theme.Backdrop) bool {
+	val, enabled := BackdropDwmValue(b)
+	return applyBackdropDwmValue(hwnd, val, enabled)
+}
+
+func applyBackdropDwmValue(hwnd uintptr, val int32, enabled bool) bool {
 	if hwnd == 0 {
 		return false
 	}
-	val, enabled := BackdropDwmValue(b)
 	if enabled && !ReadTransparencyEnabled() {
 		val = dwmsbtNone
 		enabled = false

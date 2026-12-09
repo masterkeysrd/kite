@@ -110,3 +110,111 @@ func TestParseTransparencyEnabled(t *testing.T) {
 		t.Fatal("EnableTransparency=1 should return true")
 	}
 }
+
+func TestParseReducedTransparency(t *testing.T) {
+	tests := []struct {
+		name                string
+		transparencyEnabled bool
+		energySaver         bool
+		want                bool
+	}{
+		{"effects on, saver off", true, false, false},
+		{"effects off, saver off", false, false, true},
+		{"effects on, saver on", true, true, true},
+		{"effects off, saver on", false, true, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ParseReducedTransparency(tc.transparencyEnabled, tc.energySaver); got != tc.want {
+				t.Errorf("ParseReducedTransparency(%v, %v) = %v, want %v",
+					tc.transparencyEnabled, tc.energySaver, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBackdropMaterialDwmValue(t *testing.T) {
+	tests := []struct {
+		name     string
+		material uint8
+		wantVal  int32
+		wantOK   bool
+	}{
+		{"auto falls back to semantic mapping", 0, 0, false},
+		{"mica", 1, dwmsbtMainWindow, true},
+		{"mica alt", 2, dwmsbtTabbedWindow, true},
+		{"acrylic", 3, dwmsbtTransientWindow, true},
+		{"unknown override ignored", 99, 0, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			val, ok := BackdropMaterialDwmValue(tc.material)
+			if ok != tc.wantOK || val != tc.wantVal {
+				t.Errorf("BackdropMaterialDwmValue(%d) = (%d, %v), want (%d, %v)",
+					tc.material, val, ok, tc.wantVal, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestResolveBackdropDwmValue(t *testing.T) {
+	tests := []struct {
+		name       string
+		backdrop   theme.Backdrop
+		override   uint8
+		wantVal    int32
+		wantEnable bool
+	}{
+		{
+			name:       "none ignores material override",
+			backdrop:   theme.BackdropNone,
+			override:   1,
+			wantVal:    dwmsbtNone,
+			wantEnable: false,
+		},
+		{
+			name:       "none ignores acrylic override",
+			backdrop:   theme.BackdropNone,
+			override:   3,
+			wantVal:    dwmsbtNone,
+			wantEnable: false,
+		},
+		{
+			name:       "none with auto override",
+			backdrop:   theme.BackdropNone,
+			override:   0,
+			wantVal:    dwmsbtNone,
+			wantEnable: false,
+		},
+		{
+			name:       "window with auto override uses semantic mapping",
+			backdrop:   theme.BackdropWindow,
+			override:   0,
+			wantVal:    dwmsbtMainWindow,
+			wantEnable: true,
+		},
+		{
+			name:       "window with acrylic override",
+			backdrop:   theme.BackdropWindow,
+			override:   3,
+			wantVal:    dwmsbtTransientWindow,
+			wantEnable: true,
+		},
+		{
+			name:       "panel with unknown override falls back to semantic mapping",
+			backdrop:   theme.BackdropPanel,
+			override:   99,
+			wantVal:    dwmsbtTransientWindow,
+			wantEnable: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			val, enabled := ResolveBackdropDwmValue(tc.backdrop, tc.override)
+			if val != tc.wantVal || enabled != tc.wantEnable {
+				t.Errorf("ResolveBackdropDwmValue(%v, %d) = (%d, %v), want (%d, %v)",
+					tc.backdrop, tc.override, val, enabled, tc.wantVal, tc.wantEnable)
+			}
+		})
+	}
+}

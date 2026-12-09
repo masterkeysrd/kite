@@ -38,6 +38,31 @@ func ParseTransparencyEnabled(val uint32, ok bool) bool {
 	return val != 0
 }
 
+// ParseReducedTransparency reports whether Windows should be treated as
+// requesting reduced transparency: transparency effects disabled by the user
+// (EnableTransparency == 0) or Energy Saver active (Windows disables Mica and
+// Acrylic backdrops to save power).
+func ParseReducedTransparency(transparencyEnabled, energySaver bool) bool {
+	return !transparencyEnabled || energySaver
+}
+
+// BackdropMaterialDwmValue maps a WindowsWindowConfig.BackdropMaterial override
+// (contract.WindowsBackdropMaterial, mirrored as a raw uint8 to keep this
+// package port-neutral of the gfx platform contract) onto a
+// DWM_SYSTEMBACKDROP_TYPE value. A zero (Auto) override returns (0, false).
+func BackdropMaterialDwmValue(material uint8) (int32, bool) {
+	switch material {
+	case 1: // Mica
+		return dwmsbtMainWindow, true
+	case 2: // MicaAlt
+		return dwmsbtTabbedWindow, true
+	case 3: // Acrylic
+		return dwmsbtTransientWindow, true
+	default:
+		return 0, false
+	}
+}
+
 // BackdropDwmValue maps a semantic theme.Backdrop to the Windows 11
 // DWM_SYSTEMBACKDROP_TYPE value and reports whether a translucent backdrop
 // should be enabled.
@@ -50,4 +75,20 @@ func BackdropDwmValue(b theme.Backdrop) (int32, bool) {
 	default:
 		return dwmsbtNone, false
 	}
+}
+
+// ResolveBackdropDwmValue combines the semantic theme.Backdrop mapping with an
+// optional WindowsWindowConfig.BackdropMaterial override (see
+// [BackdropMaterialDwmValue]). A non-zero override wins over the semantic
+// mapping, but a theme.BackdropNone backdrop always resolves to
+// (dwmsbtNone, false) so clearing the backdrop actually clears it.
+func ResolveBackdropDwmValue(b theme.Backdrop, materialOverride uint8) (int32, bool) {
+	val, enabled := BackdropDwmValue(b)
+	if b == theme.BackdropNone {
+		return dwmsbtNone, false
+	}
+	if ov, ok := BackdropMaterialDwmValue(materialOverride); ok {
+		return ov, true
+	}
+	return val, enabled
 }
