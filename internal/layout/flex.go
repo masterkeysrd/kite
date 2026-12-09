@@ -424,6 +424,13 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 			}
 
 			measureCrossSize := contentCrossSizeForItems
+			if geom.direction == FlexRow || geom.direction == FlexRowReverse {
+				if measureCrossSize < InfiniteBlockSize {
+					measureCrossSize = max(0, measureCrossSize-childMargin.Top-childMargin.Bottom)
+				}
+			} else {
+				measureCrossSize = max(0, measureCrossSize-childMargin.Left-childMargin.Right)
+			}
 			var childSpace ConstraintSpace
 			flexContainingSpace := Size{Width: resolvedWidth, Height: resolvedHeight}
 			flexContainerSpace := Size{Width: contentWidth, Height: contentHeight}
@@ -450,7 +457,7 @@ func (a *FlexAlgorithm) layoutInternal(ctx *Context, node Node, space Constraint
 				if !wrap && item.AlignSelf == AlignStretch && childStyle.Width.Kind() == KindAuto {
 					isFixedInline = true
 				} else if item.AlignSelf != AlignStretch && childStyle.Width.Kind() == KindAuto {
-					measureCrossSize = min(IntrinsicMinMaxSizes(ctx, item.Node).Max, contentCrossSizeForItems)
+					measureCrossSize = min(IntrinsicMinMaxSizes(ctx, item.Node).Max, measureCrossSize)
 				}
 
 				childSpace = ConstraintSpace{

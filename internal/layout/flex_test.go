@@ -2156,3 +2156,34 @@ func BenchmarkFlexComputeMinMaxSizes_MinMaxWidth(b *testing.B) {
 	}
 	_ = sink
 }
+
+func TestFlexLayout_ColumnStretchSubtractsCrossMargin(t *testing.T) {
+	sepStyle := layout.DefaultStyle()
+	sepStyle.Height = layout.Length(1)
+	sepStyle.Width = layout.Auto()
+	sepStyle.Margin = layout.Edges{Top: 4, Right: 10, Bottom: 4, Left: 10}
+	sep := &mockNode{style: &sepStyle}
+
+	parentStyle := layout.DefaultStyle()
+	parentStyle.Display = layout.DisplayFlex
+	parentStyle.FlexDirection = layout.FlexColumn
+	parentStyle.AlignItems = layout.AlignStretch
+	parentStyle.Width = layout.Length(100)
+	parentStyle.Padding = layout.Edges{Top: 5, Right: 5, Bottom: 5, Left: 5}
+	parent := &mockNode{style: &parentStyle, firstChild: sep}
+
+	space := layout.NewConstraintSpaceBuilder(layout.Sz(100, 100)).ToConstraintSpace()
+	frag := layout.GetAlgorithm(parent).Layout(testCellContext(), parent, space)
+
+	if len(frag.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(frag.Children))
+	}
+	got := frag.Children[0]
+	// Content box width = 100 - 5 - 5 = 90; separator width = 90 - 10 - 10 = 70; offset X = 5 + 10 = 15.
+	if got.Offset.X != 15 {
+		t.Errorf("separator Offset.X = %d, want 15", got.Offset.X)
+	}
+	if got.Fragment.Size.Width != 70 {
+		t.Errorf("separator Width = %d, want 70", got.Fragment.Size.Width)
+	}
+}
