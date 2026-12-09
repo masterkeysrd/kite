@@ -122,12 +122,12 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | --- | --- |
 | `env.Tray()` | Access the auto-wired `*tray.MemoryTray` (icon, title, tooltip, menu) |
 | `env.ClickTray(ev)` | Simulate a left/right/middle tray click with optional screen anchor and flush |
-| `env.MenuBar()` | Inspect the engine's current menu bar snapshot |
+| `env.AppMenu()` | Inspect the engine's current application menu snapshot |
 | `env.ShowContextMenu(m, x, y)` | Open a context menu at `(x, y)` and flush |
 | `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
-| `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then menu bar) and flush |
+| `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then application menu) and flush |
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `gfx.UseVisible()`) |
-| `env.SetMenuStyle(s)` | Simulate `gfx.MenuStyleNative` or `gfx.MenuStyleCustom` (driving `gfx.UseMenuStyle()`) |
+| `env.SetAppMenuHosted(hosted)` | Simulate external OS `AppMenu` hosting (driving `gfx.UseAppMenuHosted()`) |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
 

@@ -16,11 +16,11 @@ app := gfx.NewApp(gfx.AppConfig{
 })
 
 mainWin := app.AddWindow(gfx.WindowConfig{
-	Title:     "Dashboard",
-	Width:     960,
-	Height:    640,
-	MenuStyle: gfx.MenuStyleAuto,
-	MenuBar:   buildMainMenu(),
+	Title:                 "Dashboard",
+	Width:                 960,
+	Height:                640,
+	ContextMenuPreference: gfx.ContextMenuAuto,
+	AppMenu:               buildMainMenu(),
 })
 mainWin.SetCloseHides(true)
 
@@ -55,14 +55,14 @@ Each surface uses a dedicated, zero-value-safe config struct:
 | Struct | Entry point | Zero-value defaults |
 | --- | --- | --- |
 | `gfx.AppConfig` | `gfx.NewApp(cfg...)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry` |
-| `gfx.WindowConfig` | `app.AddWindow(cfg...)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `MenuStyleAuto` |
+| `gfx.WindowConfig` | `app.AddWindow(cfg...)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenuAuto` |
 | `gfx.PanelConfig` | `app.AddPanel(cfg...)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
 | `gfx.TrayConfig` | `app.AddTray(cfg...)` | Native OS tray item opened during `app.Run` (set `Backend` to inject a `tray.MemoryTray` in tests) |
 | `gfx.TrayPanelConfig` | `gfx.TrayPanel(cfg...)` | Composes `Panel` (`PanelConfig`) + `Tray` (`TrayConfig`) in accessory mode |
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Engine()`, `Show()`, `Hide()`, `Close()`, `SetCloseHides(bool)`, `SetMenuBar(menu.Menu)`, `MenuStyle()`, `EffectiveMenuStyle()`, `SetMenuStyle(MenuStyle)`, `ShowContextMenu(menu.Menu, x, y)`.
+- **`*gfx.WindowHandle`**: `Engine()`, `Show()`, `Hide()`, `Close()`, `SetCloseHides(bool)`, `SetAppMenu(menu.Menu)`, `AppMenuHosted()`, `ContextMenuPreference()`, `SetContextMenuPreference(ContextMenuPreference)`, `ShowContextMenu(menu.Menu, x, y)`.
 - **`*gfx.PanelHandle`**: `Engine()`, `Visible()`, `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
 - **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
 
@@ -90,25 +90,28 @@ err := eng.Run(ctx)
 
 While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`gfx.UseVisible()`](hooks.md#visibility-and-declarative-menu--tray-hooks).
 
-## Menu styles (`MenuStyleAuto`, `MenuStyleNative`, `MenuStyleCustom`)
+## Application menus (`AppMenu`) vs. Context menus (`ContextMenuPreference`)
 
-`MenuStyle` controls whether menus are delegated to the OS or rendered by Kite's GPU overlay and floating popup stack:
+Kite strictly decouples the window's **application menu** (`AppMenu`) from ephemeral **context menus** (`ContextMenuPreference`):
 
-| Style | Behavior |
+- **Application menu (`AppMenu`):** Hosted by an external OS shell wherever the platform provides one — **macOS** (`NSMenu` global bar) and **KDE** (Global Menu over `com.canonical.AppMenu.Registrar`). On **Windows 11**, **GNOME Wayland**, **non-KDE X11**, and **Web**, there is no external global menu bar, so Kite renders an in-window `gfx.MenuBar` styled to match the host OS (neutral Fluent menus & Acrylic popups on Windows 11, where Win32 `HMENU` is scoped strictly to `platform/tray`). `ContextMenuPreference` never affects `AppMenu` hosting.
+- **Context menus (`ContextMenuPreference`):** Controls how ephemeral right-click / popup context menus are presented:
+
+| Preference | Behavior |
 | --- | --- |
-| `gfx.MenuStyleAuto` *(default)* | Selects the platform-idiomatic default: **OS-native** on macOS (`NSMenu`) and on KDE when a Global Menu registrar (`com.canonical.AppMenu.Registrar`) is active; **Kite custom GPU menus** on Windows, GNOME Wayland, non-KDE X11, and Web. |
-| `gfx.MenuStyleNative` | Explicitly prefers OS-native menus wherever the platform provides them (including Win32 `HMENU`/`TrackPopupMenuEx` on Windows and KDE `AppMenu` on Linux), falling back to Kite custom menus only when no native API exists. |
-| `gfx.MenuStyleCustom` | Always renders menu bars (`gfx.MenuBar`) and floating popup context menus with Kite's GPU components on every OS. |
+| `gfx.ContextMenuAuto` *(default)* | Uses OS-native context menus where the platform offers modern native support (**macOS `NSMenu`**) and Kite's OS-styled floating GPU popups with `BackdropPanel` everywhere else (**Windows 11 Acrylic**, **Linux Wayland/X11**, and **Web**). |
+| `gfx.ContextMenuNative` | Prefers OS-native context menus wherever available (macOS `NSMenu`), falling back cleanly to Kite's floating GPU popups when the platform has no modern native context menu API. |
+| `gfx.ContextMenuCustom` | Prefers Kite's GPU floating popups even on platforms with native context menus (e.g. macOS). Never disables OS `AppMenu` hosting. |
 
-Inspect the resolved style at runtime with `win.EffectiveMenuStyle()` or switch live with `win.SetMenuStyle(style)`.
+Inspect `AppMenu` hosting at runtime with `win.AppMenuHosted()`, or switch context menu preference live with `win.SetContextMenuPreference(pref)`.
 
 ### In-window menu bar and floating popups
 
-Call `gfx.UseMenuStyle()` inside your root component to render `gfx.MenuBar` automatically whenever the window resolves to `MenuStyleCustom` (avoiding duplicate bars on macOS or KDE with Global Menu active):
+Call `gfx.UseAppMenuHosted()` inside your root component to render `gfx.MenuBar` automatically whenever no external OS shell hosts `AppMenu` (avoiding duplicate bars on macOS or KDE with Global Menu active):
 
 ```go
 var topBar kitex.Node = kitex.Empty()
-if gfx.UseMenuStyle() == gfx.MenuStyleCustom {
+if !gfx.UseAppMenuHosted() {
 	topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
 		ID:   "window-menubar",
 		Menu: appMenu,
@@ -116,10 +119,10 @@ if gfx.UseMenuStyle() == gfx.MenuStyleCustom {
 }
 ```
 
-How popups are presented under custom menus (or on platforms without native context menus):
+How floating popups are presented for in-window `gfx.MenuBar` dropdowns and Kite-rendered context menus:
 
-- **Wayland:** Native `xdg_popup` + `xdg_positioner` child popups (with `xdg_shell` v3 in-place `reposition` when hovering across menu bar items).
-- **macOS, Windows, X11:** Reusable frameless floating popup windows positioned at screen coordinates with automatic edge flipping and cascading submenus.
+- **Wayland:** Native `xdg_popup` + `xdg_positioner` child popups with `BackdropPanel` (rounded KDE blur when available, `xdg_shell` v3 in-place `reposition` when hovering across menu bar items).
+- **macOS, Windows, X11:** Reusable frameless `NonActivating` floating popup windows with `BackdropPanel` (macOS Liquid Glass / Popover vibrancy, Windows 11 Desktop Acrylic, neutral near-native colors and corner radii) positioned at screen coordinates with automatic edge flipping and cascading submenus.
 - **Browser / Headless / Custom hosts:** In-DOM overlay popups. `Window`, `TrayPanel`, and `App` attach this fallback automatically; for `gfx.Headless` or `gfx.Custom` hosts, call `gfx.AttachContextMenuFallback(eng)` once after creating the engine.
 
 ## Showcase example

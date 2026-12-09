@@ -18,11 +18,11 @@ Mount a Kitex root with `gfx.CreateRoot(app).Render(...)` or an imperative tree 
 | `WithResizable(v)` | Whether the user can resize the window. On by default |
 | `WithFrameless(v)` | Omit the native title bar and frame |
 | `WithClearColor(c)` | Color drawn behind everything each frame. Defaults to `#edf3f5` |
-| `WithMenuBar(m)` | Initial window menu bar (`core/menu.Menu`) |
-| `WithMenuStyle(s)` | Menu presentation preference (`MenuStyleAuto`, `MenuStyleNative`, or `MenuStyleCustom`) |
+| `WithAppMenu(m)` | Initial window application menu (`core/menu.Menu`) |
+| `WithContextMenuPreference(p)` | Ephemeral context menu presentation preference (`ContextMenuAuto`, `ContextMenuNative`, or `ContextMenuCustom`) |
 | `WithCanvasID(id)` | In a browser, the `<canvas id="...">` to draw into |
 
-Engine options go to `gfx.New` after the host: `WithFontRegistry`, `WithClipboard`, `WithProfiler`, `WithTray`, `WithInitialMenuBar`, `WithHidden`, and `WithScaleFactor` and `WithColorScheme` for hosts without a window.
+Engine options go to `gfx.New` after the host: `WithFontRegistry`, `WithClipboard`, `WithProfiler`, `WithTray`, `WithInitialAppMenu`, `WithHidden`, and `WithScaleFactor` and `WithColorScheme` for hosts without a window.
 
 ```go
 app := gfx.New(gfx.Window(
