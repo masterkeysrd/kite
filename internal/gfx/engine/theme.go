@@ -89,6 +89,18 @@ func SyncInitialTheme(e *Engine, t theme.Theme, backdropActive bool) {
 	}
 }
 
+// ExplicitClearColor reports whether the engine's clear color was set
+// explicitly by the host (an author-chosen color rather than the automatic
+// backdrop-driven default).
+func ExplicitClearColor(e *Engine) bool {
+	if e == nil {
+		return false
+	}
+	e.themeMu.RLock()
+	defer e.themeMu.RUnlock()
+	return e.explicitClear
+}
+
 func defaultBackdropFallbackClearColor(scheme theme.Scheme) style.Color {
 	if scheme == theme.SchemeDark {
 		return style.Hex("#0e1a1f")
@@ -103,19 +115,34 @@ func (e *Engine) effectiveBackdropLocked() theme.Backdrop {
 	return e.backdrop
 }
 
+// SetTransparentSurface marks e's surface as per-pixel transparent (host
+// requested via gfx.WithTransparent), so automatic clear color management keeps
+// the clear color fully transparent across theme and backdrop changes without
+// marking it as author-explicit.
+func SetTransparentSurface(e *Engine, transparent bool) {
+	if e == nil {
+		return
+	}
+	e.themeMu.Lock()
+	e.transparentSurface = transparent
+	e.themeMu.Unlock()
+	e.syncAutoClearColor()
+}
+
 func (e *Engine) syncAutoClearColor() {
 	e.themeMu.Lock()
 	explicit := e.explicitClear
 	backdrop := e.backdrop
 	active := e.backdropActive
+	transparentSurface := e.transparentSurface
 	scheme := e.theme.Scheme
 	autoCleared := e.autoCleared
-	if explicit || (backdrop == theme.BackdropNone && !autoCleared) {
+	if explicit || (backdrop == theme.BackdropNone && !autoCleared && !transparentSurface) {
 		e.themeMu.Unlock()
 		return
 	}
 	var c style.Color
-	if active && backdrop != theme.BackdropNone {
+	if active || transparentSurface {
 		c = style.Transparent
 		e.autoCleared = true
 	} else {
@@ -127,6 +154,7 @@ func (e *Engine) syncAutoClearColor() {
 	e.options.ClearColor = c
 	if e.painter != nil {
 		e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+		e.syncClearOpacity()
 	}
 }
 
@@ -282,10 +310,13 @@ func (e *Engine) applyTheme(next theme.Theme) {
 	e.themeMu.Unlock()
 
 	schemeChanged := prev.Scheme != next.Scheme
-	if schemeChanged {
+	transparencyChanged := prev.ReducedTransparency != next.ReducedTransparency
+	if schemeChanged || transparencyChanged {
 		e.syncAutoClearColor()
 		e.tree.InvalidateMediaStyles()
-		e.deliver(e.doc, event.NewColorSchemeEvent(next.Scheme))
+		if schemeChanged {
+			e.deliver(e.doc, event.NewColorSchemeEvent(next.Scheme))
+		}
 	}
 	e.deliver(e.doc, theme.NewChangeEvent(next))
 	e.RequestFrame()

@@ -48,6 +48,49 @@ func TestPreferenceResolveAndWithSystem(t *testing.T) {
 	}
 }
 
+func TestReducedTransparency(t *testing.T) {
+	base := Theme{
+		SystemScheme:        SchemeDark,
+		ReducedTransparency: true,
+	}.Normalized()
+	if !base.ReducedTransparency {
+		t.Fatal("expected ReducedTransparency to survive Normalized")
+	}
+
+	// WithSystem copies ReducedTransparency from the OS-reported snapshot.
+	merged := base.WithSystem(Theme{SystemScheme: SchemeDark, ReducedTransparency: false})
+	if merged.ReducedTransparency {
+		t.Fatal("WithSystem did not clear ReducedTransparency from sys")
+	}
+	merged = base.WithSystem(Theme{SystemScheme: SchemeDark, ReducedTransparency: true})
+	if !merged.ReducedTransparency {
+		t.Fatal("WithSystem did not preserve ReducedTransparency from sys")
+	}
+
+	// WithPreference leaves ReducedTransparency intact.
+	forced := base.WithPreference(PreferenceLight)
+	if !forced.ReducedTransparency || forced.Scheme != SchemeLight {
+		t.Fatalf("WithPreference changed ReducedTransparency: %+v", forced)
+	}
+
+	// Normalized preserves ReducedTransparency.
+	norm := Theme{Scheme: SchemeDark, ReducedTransparency: true}.Normalized()
+	if !norm.ReducedTransparency || norm.Scheme != SchemeDark {
+		t.Fatalf("Normalized changed ReducedTransparency: %+v", norm)
+	}
+
+	// Equal compares ReducedTransparency.
+	a := Theme{SystemScheme: SchemeDark, Scheme: SchemeDark, ReducedTransparency: true}
+	b := a
+	if !a.Equal(b) {
+		t.Fatal("identical themes with ReducedTransparency must be Equal")
+	}
+	b.ReducedTransparency = false
+	if a.Equal(b) {
+		t.Fatal("themes differing only in ReducedTransparency must not be Equal")
+	}
+}
+
 func TestStringsAndEvents(t *testing.T) {
 	if PreferenceSystem.String() != "system" || PreferenceLight.String() != "light" || PreferenceDark.String() != "dark" {
 		t.Fatal("unexpected Preference.String() output")

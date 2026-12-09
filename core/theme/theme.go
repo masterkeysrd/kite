@@ -106,6 +106,13 @@ type Theme struct {
 	ReducedMotion bool
 	// HighContrast reports whether the user enabled OS high-contrast accessibility.
 	HighContrast bool
+	// ReducedTransparency reports whether the user enabled OS reduce-transparency
+	// accessibility (macOS accessibilityDisplayShouldReduceTransparency, Windows
+	// EnableTransparency == 0 or Energy Saver, Linux portal/settings when
+	// available). The signal is strictly informational: the OS reports the
+	// preference and the application decides how to adapt (e.g. replacing
+	// translucent backdrops with solid surfaces).
+	ReducedTransparency bool
 }
 
 // HasAccent reports whether Accent carries a valid non-transparent OS accent color.
@@ -131,8 +138,8 @@ func (t Theme) WithPreference(p Preference) Theme {
 }
 
 // WithSystem merges updated OS-reported fields (SystemScheme, Accent,
-// ReducedMotion, HighContrast) from sys into t while preserving t.Preference
-// and recomputing the effective Scheme.
+// ReducedMotion, HighContrast, ReducedTransparency) from sys into t while
+// preserving t.Preference and recomputing the effective Scheme.
 func (t Theme) WithSystem(sys Theme) Theme {
 	sysScheme := sys.SystemScheme
 	if sysScheme == SchemeUnknown && sys.Scheme != SchemeUnknown {
@@ -142,6 +149,7 @@ func (t Theme) WithSystem(sys Theme) Theme {
 	t.Accent = sys.Accent
 	t.ReducedMotion = sys.ReducedMotion
 	t.HighContrast = sys.HighContrast
+	t.ReducedTransparency = sys.ReducedTransparency
 	t.Scheme = t.Preference.Resolve(t.SystemScheme)
 	return t
 }

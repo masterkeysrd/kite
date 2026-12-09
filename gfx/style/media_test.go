@@ -517,6 +517,88 @@ func TestMediaQuery_Backdrop(t *testing.T) {
 	}
 }
 
+func TestMediaQuery_ReducedTransparency(t *testing.T) {
+	reduceCtx := MediaContext{Viewport: geom.Size{Width: 800, Height: 600}, ReducedTransparency: true}
+	noPrefCtx := MediaContext{Viewport: geom.Size{Width: 800, Height: 600}}
+
+	q := Q().ReducedTransparency()
+	if !q.MatchesContext(reduceCtx) {
+		t.Error("Q().ReducedTransparency() should match ReducedTransparency=true")
+	}
+	if q.MatchesContext(noPrefCtx) {
+		t.Error("Q().ReducedTransparency() should not match ReducedTransparency=false")
+	}
+	nq := q.Not()
+	if !nq.MatchesContext(noPrefCtx) {
+		t.Error("Q().ReducedTransparency().Not() should match ReducedTransparency=false")
+	}
+	if nq.MatchesContext(reduceCtx) {
+		t.Error("Q().ReducedTransparency().Not() should not match ReducedTransparency=true")
+	}
+	if got := q.String(); got != "(prefers-reduced-transparency: reduce)" {
+		t.Errorf("q.String() = %q, want %q", got, "(prefers-reduced-transparency: reduce)")
+	}
+	if got := nq.String(); got != "not (prefers-reduced-transparency: reduce)" {
+		t.Errorf("nq.String() = %q, want %q", got, "not (prefers-reduced-transparency: reduce)")
+	}
+
+	// Chained with Dark().
+	darkReduce := Q().Dark().ReducedTransparency()
+	if !darkReduce.MatchesContext(MediaContext{ColorScheme: ColorSchemeDark, ReducedTransparency: true}) {
+		t.Error("Dark().ReducedTransparency() should match dark + reduce")
+	}
+	if darkReduce.MatchesContext(MediaContext{ColorScheme: ColorSchemeLight, ReducedTransparency: true}) {
+		t.Error("Dark().ReducedTransparency() should not match light + reduce")
+	}
+	if got := darkReduce.String(); got != "(prefers-color-scheme: dark) and (prefers-reduced-transparency: reduce)" {
+		t.Errorf("darkReduce.String() = %q", got)
+	}
+
+	// And() merging.
+	merged := Q().MinWidth(600).And(Q().ReducedTransparency())
+	if !merged.MatchesContext(reduceCtx) {
+		t.Error("MinWidth(600).And(ReducedTransparency()) should match 800x600 reduce")
+	}
+	if got := merged.String(); got != "(min-width: 600px) and (prefers-reduced-transparency: reduce)" {
+		t.Errorf("merged.String() = %q", got)
+	}
+	conflict := Q().ReducedTransparency().And(Q().ReducedTransparency().Not())
+	if conflict.MatchesContext(reduceCtx) || conflict.MatchesContext(noPrefCtx) {
+		t.Error("ReducedTransparency AND Not(ReducedTransparency) must never match")
+	}
+
+	// Or() branches.
+	orQ := Q().Dark().Or().ReducedTransparency()
+	if !orQ.MatchesContext(MediaContext{ColorScheme: ColorSchemeDark}) {
+		t.Error("or branch 1 should match dark")
+	}
+	if !orQ.MatchesContext(reduceCtx) {
+		t.Error("or branch 2 should match reduce")
+	}
+	if orQ.MatchesContext(MediaContext{ColorScheme: ColorSchemeLight}) {
+		t.Error("or query should not match light without reduce")
+	}
+
+	// Equal distinguishes reduced-transparency constraints.
+	if !q.Equal(Q().ReducedTransparency()) {
+		t.Error("identical reduced-transparency queries should be Equal")
+	}
+	if q.Equal(Q()) || q.Equal(nq) {
+		t.Error("reduced-transparency queries must differ from unconstrained and negated queries")
+	}
+
+	// Style evaluation: translucent background under reduce.
+	pane := S().
+		Background(Hex("#f1f5f9")).
+		Media(Q().ReducedTransparency(), S().Background(White))
+	if got := pane.EvaluateMediaContext(reduceCtx).Apply(DefaultStyle()).Background; got != White {
+		t.Errorf("pane under reduce = %v, want opaque white", got)
+	}
+	if got := pane.EvaluateMediaContext(noPrefCtx).Apply(DefaultStyle()).Background; got != Hex("#f1f5f9") {
+		t.Errorf("pane without reduce = %v, want base color", got)
+	}
+}
+
 func BenchmarkStyle_EvaluateMediaContext(b *testing.B) {
 	panel := S().
 		FlexDirection(FlexColumn).

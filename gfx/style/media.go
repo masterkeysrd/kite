@@ -62,21 +62,25 @@ const (
 // backdrop conditions evaluated against a [MediaQuery]. Viewport dimensions are
 // in logical pixels.
 type MediaContext struct {
-	Viewport    geom.Size
-	ColorScheme ColorScheme
-	Backdrop    Backdrop
+	Viewport            geom.Size
+	ColorScheme         ColorScheme
+	Backdrop            Backdrop
+	ReducedTransparency bool
 }
 
 type mediaBranch struct {
 	colorScheme  ColorScheme
 	orientation  mediaOrientation
 	backdropMask uint8
-	negated      bool
-	minWidth     float32
-	maxWidth     float32
-	minHeight    float32
-	maxHeight    float32
-	extraAnd     []mediaBranch
+	// reducedTransparency constrains the branch to hosts matching
+	// ctx.ReducedTransparency (Not() negates the whole branch).
+	reducedTransparency bool
+	negated             bool
+	minWidth            float32
+	maxWidth            float32
+	minHeight           float32
+	maxHeight           float32
+	extraAnd            []mediaBranch
 }
 
 func (b mediaBranch) matchesSelf(ctx MediaContext) bool {
@@ -84,6 +88,9 @@ func (b mediaBranch) matchesSelf(ctx MediaContext) bool {
 		return false
 	}
 	if b.backdropMask != 0 && (b.backdropMask&backdropBit(ctx.Backdrop)) == 0 {
+		return false
+	}
+	if b.reducedTransparency && !ctx.ReducedTransparency {
 		return false
 	}
 	vp := ctx.Viewport
@@ -132,6 +139,7 @@ func (b mediaBranch) equal(other mediaBranch) bool {
 	if b.colorScheme != other.colorScheme ||
 		b.orientation != other.orientation ||
 		b.backdropMask != other.backdropMask ||
+		b.reducedTransparency != other.reducedTransparency ||
 		b.negated != other.negated ||
 		b.minWidth != other.minWidth ||
 		b.maxWidth != other.maxWidth ||
@@ -198,6 +206,11 @@ func (b mediaBranch) and(other mediaBranch) mediaBranch {
 				}
 			}
 		}
+		if other.reducedTransparency {
+			if !merged.reducedTransparency {
+				merged.reducedTransparency = true
+			}
+		}
 		if !conflict {
 			return merged
 		}
@@ -245,6 +258,9 @@ func (b mediaBranch) formatParts() []string {
 			}
 			parts = append(parts, fmt.Sprintf("(backdrop: %s)", strings.Join(names, " | ")))
 		}
+	}
+	if b.reducedTransparency {
+		parts = append(parts, "(prefers-reduced-transparency: reduce)")
 	}
 	for _, sub := range b.extraAnd {
 		parts = append(parts, sub.String())
@@ -360,6 +376,14 @@ func (q MediaQuery) Backdrop(kinds ...Backdrop) MediaQuery {
 		}
 	}
 	return q.editActive(func(b *mediaBranch) { b.backdropMask = mask })
+}
+
+// ReducedTransparency constrains the active query branch to hosts whose OS
+// reports the reduce-transparency accessibility preference
+// ([theme.Theme.ReducedTransparency]). Q().ReducedTransparency().Not() matches
+// hosts that do not report the preference.
+func (q MediaQuery) ReducedTransparency() MediaQuery {
+	return q.editActive(func(b *mediaBranch) { b.reducedTransparency = true })
 }
 
 // And combines q and other with logical AND (distributing over OR branches).
