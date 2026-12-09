@@ -64,7 +64,7 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithColorScheme(gfx.ColorSchemeLight))
 	env.Render(App.Props(AppProps{Store: store}))
 
-	for _, id := range []string{"card-menus", "card-context", "card-tray", "card-panel", "card-log"} {
+	for _, id := range []string{"card-menus", "card-context", "card-tray", "card-panel", "card-clipboard", "card-open", "card-appearance", "card-log"} {
 		if env.GetNodeByID(id) == nil {
 			t.Fatalf("expected section card %q to render", id)
 		}
@@ -97,8 +97,24 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 		t.Fatal("did not expect menu card in Tray tab")
 	}
 
+	click(t, env, "nav-clipboard")
+	if env.GetNodeByID("card-clipboard") == nil {
+		t.Fatal("expected clipboard card in Clipboard tab")
+	}
+	if env.GetNodeByID("card-menus") != nil || env.GetNodeByID("card-open") != nil {
+		t.Fatal("did not expect unrelated cards in Clipboard tab")
+	}
+
+	click(t, env, "nav-open")
+	if env.GetNodeByID("card-open") == nil {
+		t.Fatal("expected launcher card in Launcher tab")
+	}
+	if env.GetNodeByID("card-clipboard") != nil || env.GetNodeByID("card-menus") != nil {
+		t.Fatal("did not expect unrelated cards in Launcher tab")
+	}
+
 	click(t, env, "nav-all")
-	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-tray") == nil {
+	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-tray") == nil || env.GetNodeByID("card-clipboard") == nil || env.GetNodeByID("card-open") == nil {
 		t.Fatal("expected all cards restored in Overview tab")
 	}
 }

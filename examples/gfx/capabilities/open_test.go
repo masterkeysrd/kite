@@ -14,7 +14,7 @@ func TestLauncherRequests(t *testing.T) {
 		type call struct{ id, target string }
 		calls := make(chan call, 4)
 		release := make(chan struct{}, 1)
-		stub := func(id string, err error) action {
+		stub := func(id string, err error) openAction {
 			return func(ctx context.Context, target string) error {
 				calls <- call{id, target}
 				select {
@@ -26,16 +26,27 @@ func TestLauncherRequests(t *testing.T) {
 			}
 		}
 
-		env := gfxtest.New(t, width, height)
+		env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 		revealErr := errors.New("file manager unavailable")
 		env.Render(App.Props(AppProps{
-			OpenURL:  stub("open-url", nil),
-			OpenPath: stub("open-path", nil),
-			Reveal:   stub("reveal-path", revealErr),
+			Store: newCapabilitiesStore(),
+			Actions: hostActions{
+				OpenURL:    stub("open-url", nil),
+				OpenPath:   stub("open-path", nil),
+				RevealPath: stub("open-reveal-path", revealErr),
+			},
 		}))
-		status := gfxtest.Expect(t, env.GetNodeByID("status"))
-		path := gfxtest.Expect(t, env.GetNodeByID("local-path"))
-		path.ToHaveValue("README.md")
+
+		if env.GetNodeByID("card-open") == nil {
+			t.Fatal("expected card-open in Overview tab")
+		}
+		click(t, env, "nav-open")
+
+		status := gfxtest.Expect(t, env.GetNodeByID("open-status"))
+		urlInput := gfxtest.Expect(t, env.GetNodeByID("open-url-input"))
+		path := gfxtest.Expect(t, env.GetNodeByID("open-local-path"))
+		urlInput.ToHaveValue(openDocsURL)
+		path.ToHaveValue(openDefaultPath)
 		synctest.Wait()
 		if len(calls) != 0 {
 			t.Fatal("rendering the launcher dispatched an action")
@@ -58,7 +69,7 @@ func TestLauncherRequests(t *testing.T) {
 				result: "Open path: request sent.",
 			},
 			{
-				id:     "reveal-path",
+				id:     "open-reveal-path",
 				target: "docs/My Notes.md",
 				label:  "Reveal path",
 				result: "Reveal path: file manager unavailable",
@@ -66,7 +77,7 @@ func TestLauncherRequests(t *testing.T) {
 			},
 		} {
 			if tc.edit {
-				click(t, env, "local-path")
+				click(t, env, "open-local-path")
 				env.Play("<Ctrl+a>", tc.target, "<Enter>")
 				path.ToHaveValue(tc.target)
 				synctest.Wait()
@@ -88,9 +99,19 @@ func TestLauncherRequests(t *testing.T) {
 			synctest.Wait()
 			env.Flush()
 			status.ToHaveTextContent(tc.result)
+			expectContains(t, env, "event-log", tc.result)
 		}
 
-		click(t, env, "local-path")
+		// Preset chip updates input without dispatching.
+		click(t, env, "open-preset-gomod")
+		path.ToHaveValue("go.mod")
+		synctest.Wait()
+		if len(calls) != 0 {
+			t.Fatal("selecting preset dispatched an action")
+		}
+
+		// Blank local path shows validation message without dispatching.
+		click(t, env, "open-local-path")
 		env.Play("<Ctrl+a>", "<Backspace>")
 		click(t, env, "open-path")
 		status.ToHaveTextContent("Enter a local path.")
@@ -98,20 +119,15 @@ func TestLauncherRequests(t *testing.T) {
 		if len(calls) != 0 {
 			t.Fatal("opening a blank path dispatched an action")
 		}
-	})
-}
 
-func click(t *testing.T, env *gfxtest.Environment, id string) {
-	t.Helper()
-	node := env.GetNodeByID(id)
-	if node == nil {
-		t.Fatalf("missing %q", id)
-	}
-	bounds, ok := node.GetBoundingClientRect()
-	if !ok || bounds.Size.Width <= 0 || bounds.Size.Height <= 0 {
-		t.Fatalf("%s has no clickable bounds: %+v", id, bounds)
-	}
-	x := bounds.Origin.X + bounds.Size.Width/2
-	y := bounds.Origin.Y + bounds.Size.Height/2
-	env.Click(x, y)
+		// Blank URL shows validation message without dispatching.
+		click(t, env, "open-url-input")
+		env.Play("<Ctrl+a>", "<Backspace>")
+		click(t, env, "open-url")
+		status.ToHaveTextContent("Enter a URL.")
+		synctest.Wait()
+		if len(calls) != 0 {
+			t.Fatal("opening a blank URL dispatched an action")
+		}
+	})
 }

@@ -1,0 +1,234 @@
+package main
+
+import (
+	"errors"
+	"runtime"
+	"slices"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
+)
+
+type fakeClipboard struct {
+	calls   []string
+	written string
+	mimes   map[string][]byte
+	err     error
+}
+
+var _ gfx.Clipboard = (*fakeClipboard)(nil)
+
+func (f *fakeClipboard) WriteText(text string) *promise.Promise[struct{}] {
+	f.calls = append(f.calls, "copy")
+	f.written = text
+	return clipboardResult(struct{}{}, f.err)
+}
+
+func (f *fakeClipboard) ReadText() *promise.Promise[string] {
+	f.calls = append(f.calls, "paste")
+	return clipboardResult("From another app\nSecond line", f.err)
+}
+
+func (f *fakeClipboard) ListFormats() *promise.Promise[[]string] {
+	f.calls = append(f.calls, "list")
+	return clipboardResult([]string{"text/plain", "text/html"}, f.err)
+}
+
+func (f *fakeClipboard) Write(mime string, data []byte) *promise.Promise[struct{}] {
+	f.calls = append(f.calls, "write:"+mime)
+	if f.err == nil {
+		if f.mimes == nil {
+			f.mimes = make(map[string][]byte)
+		}
+		f.mimes[mime] = slices.Clone(data)
+	}
+	return clipboardResult(struct{}{}, f.err)
+}
+
+func (f *fakeClipboard) Read(mime string) *promise.Promise[[]byte] {
+	f.calls = append(f.calls, "read:"+mime)
+	var data []byte
+	if f.mimes != nil {
+		data = slices.Clone(f.mimes[mime])
+	}
+	return clipboardResult(data, f.err)
+}
+
+func clipboardResult[T any](value T, err error) *promise.Promise[T] {
+	if err != nil {
+		return promise.RejectedPromise[T](err)
+	}
+	return promise.Resolved(value)
+}
+
+func TestClipboardActions(t *testing.T) {
+	fake := &fakeClipboard{}
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+
+	if env.GetNodeByID("card-clipboard") == nil {
+		t.Fatal("expected card-clipboard in Overview tab")
+	}
+	click(t, env, "nav-clipboard")
+	gfxtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveTextContent("OS Clipboard")
+
+	status := func(want string) {
+		t.Helper()
+		gfxtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent(want)
+	}
+
+	status(clipboardReady)
+	if len(fake.calls) != 0 {
+		t.Fatalf("clipboard accessed at startup: %v", fake.calls)
+	}
+	click(t, env, "clip-draft")
+	env.Play("<End>", " Edited.")
+	if len(fake.calls) != 0 {
+		t.Fatalf("editing accessed the clipboard: %v", fake.calls)
+	}
+
+	click(t, env, "clip-copy")
+	status("Copied text to the clipboard.")
+	if want := initialClipboardDraft + " Edited."; fake.written != want {
+		t.Errorf("copied %q, want %q", fake.written, want)
+	}
+	expectContains(t, env, "event-log", "Clipboard: copied text")
+
+	click(t, env, "clip-paste")
+	status("Read text from the clipboard.")
+	gfxtest.Expect(t, env.GetNodeByID("clip-pasted")).ToHaveTextContent("From another app\nSecond line")
+	gfxtest.Expect(t, env.GetNodeByID("clip-draft")).ToHaveValue(initialClipboardDraft + " Edited.")
+
+	click(t, env, "clip-list")
+	status("Updated the clipboard format list.")
+	gfxtest.Expect(t, env.GetNodeByID("clip-formats")).ToHaveTextContent("text/plain\ntext/html")
+	if want := []string{"copy", "paste", "list"}; !slices.Equal(fake.calls, want) {
+		t.Errorf("clipboard calls = %v, want %v", fake.calls, want)
+	}
+}
+
+func TestClipboardActionFailures(t *testing.T) {
+	for _, tc := range []struct{ id, call, action string }{
+		{"clip-copy", "copy", "Copy"},
+		{"clip-paste", "paste", "Paste"},
+		{"clip-list", "list", "List formats"},
+		{"clip-write-mime", "write:text/html", "Write MIME"},
+		{"clip-read-mime", "read:text/html", "Read MIME"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			fake := &fakeClipboard{err: errors.New("access denied")}
+			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+			env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+			click(t, env, "nav-clipboard")
+			click(t, env, tc.id)
+
+			gfxtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent(tc.action + " failed: access denied")
+			gfxtest.Expect(t, env.GetNodeByID("clip-pasted")).ToHaveTextContent(clipboardNoText)
+			gfxtest.Expect(t, env.GetNodeByID("clip-formats")).ToHaveTextContent(clipboardNoFormats)
+			gfxtest.Expect(t, env.GetNodeByID("clip-mime-output")).ToHaveTextContent(clipboardNoMIMEData)
+			gfxtest.Expect(t, env.GetNodeByID(tc.id)).ToBeDisabled(false)
+			if !slices.Equal(fake.calls, []string{tc.call}) {
+				t.Errorf("clipboard calls = %v, want [%s]", fake.calls, tc.call)
+			}
+			expectContains(t, env, "event-log", tc.action+" failed: access denied")
+		})
+	}
+}
+
+func TestClipboardMIMEAndPasteInspection(t *testing.T) {
+	fake := &fakeClipboard{
+		mimes: map[string][]byte{
+			"image/png": {0x89, 0x50, 0x4e, 0x47},
+		},
+	}
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+	click(t, env, "nav-clipboard")
+
+	// Select JSON preset -> updates fields without touching clipboard.
+	click(t, env, "clip-preset-json")
+	gfxtest.Expect(t, env.GetNodeByID("clip-mime")).ToHaveValue("application/json")
+	if len(fake.calls) != 0 {
+		t.Fatalf("preset selection accessed clipboard: %v", fake.calls)
+	}
+
+	click(t, env, "clip-write-mime")
+	gfxtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent("Wrote application/json to the clipboard.")
+	if got := string(fake.mimes["application/json"]); got != `{"framework":"kite","port":"gfx"}` {
+		t.Fatalf("written MIME payload = %q", got)
+	}
+
+	click(t, env, "clip-read-mime")
+	gfxtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent("Read application/json from the clipboard.")
+	expectContains(t, env, "clip-mime-output", `{"framework":"kite","port":"gfx"}`)
+
+	// Binary MIME read formats byte count and hex preview.
+	click(t, env, "clip-preset-png")
+	click(t, env, "clip-read-mime")
+	expectContains(t, env, "clip-mime-output", "image/png (4 binary bytes): 89504e47")
+
+	// Interactive paste shortcut into paste inspector input.
+	click(t, env, "clip-paste-target")
+	pasteKey := "<Ctrl+v>"
+	if runtime.GOOS == "darwin" {
+		pasteKey = "<Cmd+v>"
+	}
+	env.Play(pasteKey)
+	env.Flush()
+	expectContains(t, env, "clip-paste-event", "text/plain")
+	expectContains(t, env, "clip-paste-event", "From another app")
+	expectContains(t, env, "event-log", "Clipboard: paste event")
+
+	// Multi-MIME ClipboardEvent inspection.
+	pasteEv := event.NewClipboardEvent(event.EventPaste, event.ClipboardPaste)
+	pasteEv.Items["text/html"] = []byte("<b>Rich</b>")
+	pasteEv.SetText("Rich")
+	event.NewDispatcher().Dispatch(pasteEv, []event.EventTarget{env.Engine.Document(), env.GetNodeByID("clip-paste-target")})
+	env.Flush()
+	expectContains(t, env, "clip-paste-event", "text/html (11 B)")
+	expectContains(t, env, "clip-paste-event", "text/plain (4 B)")
+}
+
+func TestClipboardUnavailableHost(t *testing.T) {
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+	click(t, env, "nav-clipboard")
+
+	gfxtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveTextContent("Unavailable")
+	click(t, env, "clip-copy")
+	gfxtest.Expect(t, env.GetNodeByID("clip-status")).ToHaveTextContent("Clipboard provider unavailable on this host.")
+	expectContains(t, env, "event-log", "Clipboard provider unavailable on this host.")
+}
+
+func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+
+	cardBefore, ok := env.GetNodeByID("card-clipboard").(interface{ GetBoundingClientRect() (gfx.Rect, bool) })
+	if !ok {
+		t.Fatal("card-clipboard missing GetBoundingClientRect")
+	}
+	beforeRect, ok := cardBefore.GetBoundingClientRect()
+	if !ok {
+		t.Fatal("missing initial bounds for card-clipboard")
+	}
+	openBefore, _ := env.GetNodeByID("card-open").(interface{ GetBoundingClientRect() (gfx.Rect, bool) }).GetBoundingClientRect()
+
+	// Type a very long string into clip-draft inside Overview's 2-column grid.
+	click(t, env, "clip-draft")
+	env.Play("<End>", " repeating long pasted text to verify the card never expands past its 1fr grid track repeating long pasted text again and again.")
+	env.Flush()
+
+	afterRect, _ := cardBefore.GetBoundingClientRect()
+	openAfter, _ := env.GetNodeByID("card-open").(interface{ GetBoundingClientRect() (gfx.Rect, bool) }).GetBoundingClientRect()
+
+	if afterRect.Size.Width != beforeRect.Size.Width {
+		t.Fatalf("card-clipboard width grew from %.1f to %.1f after long text entry", beforeRect.Size.Width, afterRect.Size.Width)
+	}
+	if openAfter.Size.Width != openBefore.Size.Width || openAfter.Origin.X != openBefore.Origin.X {
+		t.Fatalf("card-open shifted/resized from %+v to %+v", openBefore, openAfter)
+	}
+}
