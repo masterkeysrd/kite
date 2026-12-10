@@ -1,8 +1,10 @@
 package text
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math"
+	"os"
 	"slices"
 	"sync"
 
@@ -20,7 +22,9 @@ type hintedFont struct {
 	buffers    sync.Pool
 }
 
-func hintSource(loader *ot.Loader, data []byte) func() *hintedFont {
+// hintSource returns a lazy loader of the hinting data for origin. Path-backed
+// fonts are reopened on demand so no file handle or file copy is kept around.
+func hintSource(loader *ot.Loader, origin fontOrigin) func() *hintedFont {
 	// Variable fonts have no static glyf hints. Fonts carrying legacy device-metric
 	// tables (VDMX/LTSH/hdmx — e.g. Windows Segoe UI/Consolas and macOS Menlo)
 	// rely on ClearType or hand-tuned bytecode instructions that golang/freetype/truetype's
@@ -32,7 +36,20 @@ func hintSource(loader *ot.Loader, data []byte) func() *hintedFont {
 		loader.HasTable(ot.MustNewTag("hdmx")) {
 		return nil
 	}
-	return sync.OnceValue(func() *hintedFont { return loadHints(loader, data) })
+	return sync.OnceValue(func() *hintedFont {
+		if origin.path == "" {
+			return loadHints(loader, origin.data)
+		}
+		data, err := os.ReadFile(origin.path)
+		if err != nil {
+			return nil
+		}
+		loaders, err := ot.NewLoaders(bytes.NewReader(data))
+		if err != nil || origin.faceIndex >= len(loaders) {
+			return nil
+		}
+		return loadHints(loaders[origin.faceIndex], data)
+	})
 }
 
 func loadHints(loader *ot.Loader, data []byte) (result *hintedFont) {

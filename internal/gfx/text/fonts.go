@@ -32,6 +32,9 @@ type fontSource struct {
 	font      *font.Font
 	loadHints func() *hintedFont
 	origin    fontOrigin
+	// full lazily parses the face including gvar. It is set only when font
+	// was parsed through a [tableFilter] that hid gvar.
+	full func() *font.Font
 }
 
 func (source fontSource) hintedFont() *hintedFont {
@@ -41,12 +44,27 @@ func (source fontSource) hintedFont() *hintedFont {
 	return source.loadHints()
 }
 
-func readFontSource(loader *ot.Loader, data []byte, origin fontOrigin) (fontSource, error) {
+// rasterFont returns the font to read outlines from at variation
+// coordinates: the full font when gvar was hidden from source.font.
+func (source fontSource) rasterFont() *font.Font {
+	if source.full != nil {
+		if full := source.full(); full != nil {
+			return full
+		}
+	}
+	return source.font
+}
+
+func readFontSource(loader *ot.Loader, origin fontOrigin, hidden bool) (fontSource, error) {
 	parsed, err := font.NewFont(loader)
 	if err != nil {
 		return fontSource{}, err
 	}
-	return fontSource{font: parsed, loadHints: hintSource(loader, data), origin: origin}, nil
+	source := fontSource{font: parsed, loadHints: hintSource(loader, origin), origin: origin}
+	if hidden {
+		source.full = lazyFullFont(origin)
+	}
+	return source, nil
 }
 
 func readSingleFont(data []byte) (fontSource, error) {
@@ -54,7 +72,7 @@ func readSingleFont(data []byte) (fontSource, error) {
 	if err != nil {
 		return fontSource{}, err
 	}
-	return readFontSource(loader, data, fontOrigin{data: data})
+	return readFontSource(loader, fontOrigin{data: data}, false)
 }
 
 type fontRecord struct {
@@ -226,17 +244,38 @@ func hasRasterizableGlyphs(face *font.Face) bool {
 }
 
 func readCollection(data []byte, path string) ([]fontSource, error) {
-	loaders, err := ot.NewLoaders(bytes.NewReader(data))
+	if path == "" {
+		return readCollectionFrom(bytes.NewReader(data), data, "", nil)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	filter := newTableFilter(file, info.Size())
+	return readCollectionFrom(filter, nil, path, filter.hidden)
+}
+
+// readCollectionFrom parses every face of res. data is the in-memory font
+// for path-less fonts; faces in hidden were parsed with gvar hidden.
+func readCollectionFrom(
+	res ot.Resource,
+	data []byte,
+	path string,
+	hidden map[int]bool,
+) ([]fontSource, error) {
+	loaders, err := ot.NewLoaders(res)
 	if err != nil {
 		return nil, err
 	}
 	var sources []fontSource
 	for i, loader := range loaders {
-		origin := fontOrigin{faceIndex: i, path: path}
-		if path == "" {
-			origin.data = data
-		}
-		source, err := readFontSource(loader, data, origin)
+		origin := fontOrigin{faceIndex: i, path: path, data: data}
+		source, err := readFontSource(loader, origin, hidden[i])
 		if err != nil {
 			return nil, err
 		}
@@ -354,6 +393,17 @@ func (record *fontRecord) newFace(opticalSize float32) *font.Face {
 	return face
 }
 
+// newRasterFace is like newFace but over [fontSource.rasterFont], so
+// outlines at non-default coordinates include glyph variations.
+func (record *fontRecord) newRasterFace(opticalSize float32) *font.Face {
+	face := font.NewFace(record.rasterFont())
+	face.SetVariations([]font.Variation{
+		{Tag: weightTag, Value: float32(record.weight)},
+		{Tag: opticalSizeTag, Value: opticalSize},
+	})
+	return face
+}
+
 func (r *FontRegistry) addFace(source fontSource, weight style.FontWeight, italic bool) *fontRecord {
 	face := font.NewFace(source.font)
 	record := &fontRecord{
@@ -442,11 +492,7 @@ func (r *FontRegistry) resolve(family string, weight style.FontWeight, italic bo
 		} else {
 			r.pending[name] = paths
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		sources, err := readCollection(data, path)
+		sources, err := readCollection(nil, path)
 		if err != nil {
 			continue
 		}
@@ -526,11 +572,7 @@ func (r *FontRegistry) resolveFallback(ch rune, primary *fontRecord, preferColor
 	for len(r.pendingFallback) > 0 {
 		path := r.pendingFallback[0]
 		r.pendingFallback = r.pendingFallback[1:]
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		sources, err := readCollection(data, path)
+		sources, err := readCollection(nil, path)
 		if err != nil {
 			continue
 		}

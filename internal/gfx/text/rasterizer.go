@@ -55,7 +55,7 @@ func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem, opti
 
 func (record *fontRecord) ensureRasterFace(opticalSize float32) *font.Face {
 	if record.rasterFace == nil || record.rasterSize != opticalSize {
-		record.rasterFace = record.newFace(opticalSize)
+		record.rasterFace = record.newRasterFace(opticalSize)
 		record.rasterSize = opticalSize
 	}
 	return record.rasterFace
