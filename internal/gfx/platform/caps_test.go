@@ -80,12 +80,71 @@ func TestCapsHas(t *testing.T) {
 	}
 }
 
+type capsFrameWindow struct{ capsBaseWindow }
+
+func (capsFrameWindow) SetContentSize(float32, float32)                  {}
+func (capsFrameWindow) SetSizeLimits(float32, float32, float32, float32) {}
+func (capsFrameWindow) SetResizable(bool)                                {}
+func (capsFrameWindow) Position() (geom.Point, bool)                     { return geom.Point{}, false }
+func (capsFrameWindow) SetPosition(float32, float32)                     {}
+func (capsFrameWindow) Center()                                          {}
+func (capsFrameWindow) Display() (DisplayInfo, bool)                     { return DisplayInfo{}, false }
+func (capsFrameWindow) SetAlwaysOnTop(bool)                              {}
+func (capsFrameWindow) SetFullscreen(bool)                               {}
+func (capsFrameWindow) Fullscreen() bool                                 { return false }
+func (capsFrameWindow) Maximize()                                        {}
+func (capsFrameWindow) Minimize()                                        {}
+func (capsFrameWindow) Restore()                                         {}
+func (capsFrameWindow) Maximized() bool                                  { return false }
+func (capsFrameWindow) Minimized() bool                                  { return false }
+func (capsFrameWindow) Focus()                                           {}
+func (capsFrameWindow) RequestAttention()                                {}
+
+type capsSizeOnlyWindow struct{ capsBaseWindow }
+
+func (capsSizeOnlyWindow) SetContentSize(float32, float32)                  {}
+func (capsSizeOnlyWindow) SetSizeLimits(float32, float32, float32, float32) {}
+func (capsSizeOnlyWindow) SetResizable(bool)                                {}
+
+func TestCapsOfWindowFrame(t *testing.T) {
+	all := CapWindowSize | CapWindowPosition | CapDisplay | CapAlwaysOnTop |
+		CapFullscreen | CapWindowState | CapActivation
+	tests := []struct {
+		name string
+		win  Window
+		want Caps
+		str  string
+	}{
+		{"size only", capsSizeOnlyWindow{}, CapWindowSize, "WindowSize"},
+		{
+			"full frame",
+			capsFrameWindow{},
+			all,
+			"WindowSize|WindowPosition|Display|AlwaysOnTop|Fullscreen|WindowState|Activation",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := CapsOf(tc.win)
+			if got != tc.want {
+				t.Fatalf("CapsOf = %v, want %v", got, tc.want)
+			}
+			if got.String() != tc.str {
+				t.Fatalf("String = %q, want %q", got.String(), tc.str)
+			}
+		})
+	}
+}
+
 func TestCapsStringAllNamed(t *testing.T) {
-	if len(capNames) != 17 {
-		t.Fatalf("capNames has %d entries, want 17", len(capNames))
+	if len(capNames) != 24 {
+		t.Fatalf("capNames has %d entries, want 24", len(capNames))
+	}
+	if got := CapActivation.String(); got != "Activation" {
+		t.Fatalf("last cap = %q", got)
 	}
 	if got := CapHitTestRegions.String(); got != "HitTestRegions" {
-		t.Fatalf("last cap = %q", got)
+		t.Fatalf("cap = %q", got)
 	}
 	if got := CapOverlayControls.String(); got != "OverlayControls" {
 		t.Fatalf("cap = %q", got)

@@ -279,6 +279,94 @@ type OpacityTarget interface {
 	Opacity() float32
 }
 
+// WindowSizeTarget is an optional interface implemented by native windows
+// whose content size, size limits and user resizability can change at runtime.
+// All sizes are logical points of the content area.
+type WindowSizeTarget interface {
+	// SetContentSize resizes the content area. The backend reports the new
+	// size through [Handler.OnResize], which may arrive later.
+	SetContentSize(width, height float32)
+	// SetSizeLimits bounds the content size the user can resize to. A zero
+	// value on an axis means no limit on that side.
+	SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight float32)
+	// SetResizable allows or forbids the user to resize the window.
+	SetResizable(resizable bool)
+}
+
+// WindowPositionTarget is an optional interface implemented by native windows
+// the app can place on the desktop and whose position can be read. Wayland
+// offers neither, so it does not implement it.
+type WindowPositionTarget interface {
+	// Position returns the top-left corner of the window in logical screen
+	// points, and false when it cannot be read.
+	Position() (geom.Point, bool)
+	// SetPosition moves the window's top-left corner to (x, y) in logical
+	// screen points.
+	SetPosition(x, y float32)
+	// Center moves the window to the middle of the work area of the monitor
+	// it is on.
+	Center()
+}
+
+// DisplayInfo describes the monitor a window is on, in logical screen points.
+type DisplayInfo struct {
+	// Bounds is the full monitor rectangle.
+	Bounds geom.Rect
+	// WorkArea is Bounds minus taskbars and docks.
+	WorkArea geom.Rect
+	// Scale is the monitor's device pixels per logical point.
+	Scale float32
+}
+
+// DisplayTarget is an optional interface implemented by native windows that
+// can report the monitor they are on.
+type DisplayTarget interface {
+	// Display returns the current monitor, and false when it cannot be read.
+	Display() (DisplayInfo, bool)
+}
+
+// AlwaysOnTopTarget is an optional interface implemented by native windows
+// that can float above other windows, or stop doing so, at runtime.
+type AlwaysOnTopTarget interface {
+	SetAlwaysOnTop(onTop bool)
+}
+
+// FullscreenTarget is an optional interface implemented by native windows that
+// can enter and leave fullscreen at runtime.
+type FullscreenTarget interface {
+	// SetFullscreen enters or leaves fullscreen. The backend reports the new
+	// content size through [Handler.OnResize].
+	SetFullscreen(fullscreen bool)
+	// Fullscreen reports whether the window is fullscreen.
+	Fullscreen() bool
+}
+
+// WindowStateTarget is an optional interface implemented by native windows
+// whose maximized and minimized state the app can set and read.
+type WindowStateTarget interface {
+	// Maximize maximizes the window. It does nothing when it already is.
+	Maximize()
+	// Minimize iconifies the window.
+	Minimize()
+	// Restore returns a maximized or minimized window to its normal state.
+	Restore()
+	// Maximized reports whether the window is maximized.
+	Maximized() bool
+	// Minimized reports whether the window is iconified.
+	Minimized() bool
+}
+
+// ActivationTarget is an optional interface implemented by native windows that
+// can take keyboard focus or ask the OS to draw the user's attention.
+type ActivationTarget interface {
+	// Focus raises the window and gives it keyboard focus, as far as the OS
+	// lets a program do so.
+	Focus()
+	// RequestAttention asks the OS to flash or bounce the window's taskbar or
+	// Dock entry until the user brings the window forward.
+	RequestAttention()
+}
+
 // TitleBarTarget is an optional interface implemented by native windows that
 // can switch between [TitleBarNative] and [TitleBarCustom] chrome at runtime.
 // It returns true if the OS applied the change.

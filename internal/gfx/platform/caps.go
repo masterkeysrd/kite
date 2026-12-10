@@ -43,13 +43,29 @@ const (
 	// CapHitTestRegions reports [ControlRegionsTarget] support: app-drawn
 	// window controls take part in OS hit testing (Windows Snap Layouts).
 	CapHitTestRegions
+	// CapWindowSize reports [WindowSizeTarget] support.
+	CapWindowSize
+	// CapWindowPosition reports [WindowPositionTarget] support. Wayland has
+	// none: a client can neither set nor read its position.
+	CapWindowPosition
+	// CapDisplay reports [DisplayTarget] support.
+	CapDisplay
+	// CapAlwaysOnTop reports [AlwaysOnTopTarget] support.
+	CapAlwaysOnTop
+	// CapFullscreen reports [FullscreenTarget] support.
+	CapFullscreen
+	// CapWindowState reports [WindowStateTarget] support.
+	CapWindowState
+	// CapActivation reports [ActivationTarget] support.
+	CapActivation
 )
 
 var capNames = [...]string{
 	"IME", "AppMenu", "ContextMenu", "WindowMenu", "Panel", "ScreenCoords",
 	"FrameSync", "ChildPopups", "ChildPopupWindow", "Theme", "Backdrop",
 	"TransparentSurface", "Opacity", "TitleBar", "WindowControls",
-	"OverlayControls", "HitTestRegions",
+	"OverlayControls", "HitTestRegions", "WindowSize", "WindowPosition",
+	"Display", "AlwaysOnTop", "Fullscreen", "WindowState", "Activation",
 }
 
 // Has reports whether every capability in c is present in the set.
@@ -141,6 +157,27 @@ func assertedCaps(w Window) Caps {
 	}
 	if _, ok := w.(ControlRegionsTarget); ok {
 		c |= CapHitTestRegions
+	}
+	if _, ok := w.(WindowSizeTarget); ok {
+		c |= CapWindowSize
+	}
+	if _, ok := w.(WindowPositionTarget); ok {
+		c |= CapWindowPosition
+	}
+	if _, ok := w.(DisplayTarget); ok {
+		c |= CapDisplay
+	}
+	if _, ok := w.(AlwaysOnTopTarget); ok {
+		c |= CapAlwaysOnTop
+	}
+	if _, ok := w.(FullscreenTarget); ok {
+		c |= CapFullscreen
+	}
+	if _, ok := w.(WindowStateTarget); ok {
+		c |= CapWindowState
+	}
+	if _, ok := w.(ActivationTarget); ok {
+		c |= CapActivation
 	}
 	return c
 }

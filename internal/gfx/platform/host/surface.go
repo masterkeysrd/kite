@@ -13,8 +13,14 @@ import (
 // Windows, panels and popups all convert to it so validation and fallbacks
 // are written once.
 type SurfaceSpec struct {
-	Width, Height         float32
-	MinWidth, MinHeight   float32
+	Width, Height       float32
+	MinWidth, MinHeight float32
+	// MaxWidth and MaxHeight bound the content size. Zero means no limit.
+	MaxWidth, MaxHeight float32
+	// X and Y are the requested window position in logical screen points. They
+	// may be negative on multi-monitor desktops and are only checked for
+	// being finite.
+	X, Y                  float32
 	Transparent           bool
 	Opacity               float32
 	Backdrop              theme.Backdrop
@@ -75,10 +81,22 @@ func validateSpec(s SurfaceSpec) error {
 	var errs []error
 	for name, v := range map[string]float32{
 		"Width": s.Width, "Height": s.Height, "MinWidth": s.MinWidth, "MinHeight": s.MinHeight,
+		"MaxWidth": s.MaxWidth, "MaxHeight": s.MaxHeight,
 	} {
 		if !validFinite(v) {
 			errs = append(errs, fmt.Errorf("gfx: %s must be a finite non-negative number, got %v", name, v))
 		}
+	}
+	for name, v := range map[string]float32{"X": s.X, "Y": s.Y} {
+		if f := float64(v); math.IsNaN(f) || math.IsInf(f, 0) {
+			errs = append(errs, fmt.Errorf("gfx: position %s must be a finite number, got %v", name, v))
+		}
+	}
+	if s.MaxWidth > 0 && s.MinWidth > s.MaxWidth {
+		errs = append(errs, fmt.Errorf("gfx: MinWidth %v is larger than MaxWidth %v", s.MinWidth, s.MaxWidth))
+	}
+	if s.MaxHeight > 0 && s.MinHeight > s.MaxHeight {
+		errs = append(errs, fmt.Errorf("gfx: MinHeight %v is larger than MaxHeight %v", s.MinHeight, s.MaxHeight))
 	}
 	if o := float64(s.Opacity); math.IsNaN(o) || o < 0 || o > 1 {
 		errs = append(errs, fmt.Errorf("gfx: Opacity must be in [0, 1], got %v", s.Opacity))
@@ -293,6 +311,22 @@ func (h *Host) ResolveLive(field string, spec SurfaceSpec) (SurfaceSpec, bool) {
 	}
 	h.record(warns)
 	return res.Spec, true
+}
+
+// RequireCaps checks that a window with capabilities caps can perform an
+// operation that needs every bit of need. When it cannot, the operation is
+// recorded as a warning on field and RequireCaps returns false: the caller
+// leaves the window unchanged. what names the operation in the warning, for
+// example "moving the window".
+func (h *Host) RequireCaps(field string, caps, need platform.Caps, what string) bool {
+	if caps.Has(need) {
+		return true
+	}
+	h.record([]Warning{{
+		Field:   field,
+		Message: what + " is not supported by this backend → ignored",
+	}})
+	return false
 }
 
 // ClampOpacity clamps a live opacity request to [0, 1]. NaN is returned

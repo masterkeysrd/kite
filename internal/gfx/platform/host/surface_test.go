@@ -199,6 +199,36 @@ func TestResolveLive(t *testing.T) {
 		{"unknown title bar controls are ignored", 0, "TitleBar",
 			SurfaceSpec{TitleBarControls: 9}, false, "TitleBar",
 			func(s SurfaceSpec) bool { return s.TitleBarControls == 9 }},
+		{"valid size", 0, "Size",
+			SurfaceSpec{Width: 640, Height: 480}, true, "",
+			func(s SurfaceSpec) bool { return s.Width == 640 && s.Height == 480 }},
+		{"nan size is ignored", 0, "Size",
+			SurfaceSpec{Width: nan, Height: 480}, false, "Size",
+			func(s SurfaceSpec) bool { return s.Height == 480 }},
+		{"negative size is ignored", 0, "Size",
+			SurfaceSpec{Width: -1, Height: 480}, false, "Size",
+			func(s SurfaceSpec) bool { return s.Width == -1 }},
+		{"valid size limits", 0, "MaxSize",
+			SurfaceSpec{MinWidth: 100, MaxWidth: 200, MinHeight: 50, MaxHeight: 0}, true, "",
+			func(s SurfaceSpec) bool { return s.MaxWidth == 200 }},
+		{"min wider than max is ignored", 0, "MinSize",
+			SurfaceSpec{MinWidth: 300, MaxWidth: 200}, false, "MinSize",
+			func(s SurfaceSpec) bool { return s.MinWidth == 300 }},
+		{"min taller than max is ignored", 0, "MaxSize",
+			SurfaceSpec{MinHeight: 300, MaxHeight: 200}, false, "MaxSize",
+			func(s SurfaceSpec) bool { return s.MinHeight == 300 }},
+		{"negative max is ignored", 0, "MaxSize",
+			SurfaceSpec{MaxWidth: -5}, false, "MaxSize",
+			func(s SurfaceSpec) bool { return s.MaxWidth == -5 }},
+		{"negative position is valid", 0, "Position",
+			SurfaceSpec{X: -1200, Y: -40}, true, "",
+			func(s SurfaceSpec) bool { return s.X == -1200 && s.Y == -40 }},
+		{"nan position is ignored", 0, "Position",
+			SurfaceSpec{X: nan}, false, "Position",
+			func(s SurfaceSpec) bool { return s.X != s.X }},
+		{"infinite position is ignored", 0, "Position",
+			SurfaceSpec{Y: float32(math.Inf(-1))}, false, "Position",
+			func(s SurfaceSpec) bool { return s.Y < 0 }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -241,6 +271,38 @@ func TestResolveLiveWarningsAreDeduplicatedAndLogged(t *testing.T) {
 	}
 	if n := strings.Count(sb.String(), "gfx: warning: Backdrop"); n != 1 {
 		t.Errorf("debug output has %d backdrop warnings, want 1:\n%s", n, sb.String())
+	}
+}
+
+func TestRequireCaps(t *testing.T) {
+	tests := []struct {
+		name     string
+		caps     platform.Caps
+		need     platform.Caps
+		want     bool
+		wantWarn bool
+	}{
+		{"supported", platform.CapWindowPosition, platform.CapWindowPosition, true, false},
+		{"supported among others",
+			platform.CapWindowPosition | platform.CapFullscreen, platform.CapFullscreen, true, false},
+		{"unsupported warns", platform.CapFullscreen, platform.CapWindowPosition, false, true},
+		{"no caps warns", 0, platform.CapActivation, false, true},
+		{"needing nothing passes", 0, 0, true, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHost(t, "linux", tc.caps, true, Config{})
+			if got := h.RequireCaps("Position", tc.caps, tc.need, "moving the window"); got != tc.want {
+				t.Fatalf("RequireCaps = %v, want %v", got, tc.want)
+			}
+			warns := h.Warnings()
+			if tc.wantWarn && (len(warns) != 1 || warns[0].Field != "Position") {
+				t.Errorf("warnings = %v, want one for Position", warns)
+			}
+			if !tc.wantWarn && len(warns) != 0 {
+				t.Errorf("unexpected warnings: %v", warns)
+			}
+		})
 	}
 }
 
