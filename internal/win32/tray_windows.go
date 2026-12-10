@@ -101,17 +101,17 @@ type trayWndClassExW struct {
 
 type trayCreateStructW struct {
 	lpCreateParams uintptr
-	hInstance      uintptr
-	hMenu          uintptr
-	hwndParent     uintptr
-	cy             int32
-	cx             int32
-	y              int32
-	x              int32
-	style          int32
-	lpszName       *uint16
-	lpszClass      *uint16
-	dwExStyle      uint32
+	_              uintptr // hInstance
+	_              uintptr // hMenu
+	_              uintptr // hwndParent
+	_              int32   // cy
+	_              int32   // cx
+	_              int32   // y
+	_              int32   // x
+	_              int32   // style
+	_              *uint16 // lpszName
+	_              *uint16 // lpszClass
+	_              uint32  // dwExStyle
 }
 
 type notifyIconDataW struct {

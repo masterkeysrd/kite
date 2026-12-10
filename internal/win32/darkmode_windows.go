@@ -131,41 +131,41 @@ type menuBarInfo struct {
 	rcBar    winRect
 	hMenu    uintptr
 	hwndMenu uintptr
-	flags    uint32
+	_        uint32 // flags
 }
 
 type uahMenu struct {
 	hmenu uintptr
 	hdc   uintptr
-	flags uint32
+	_     uint32 // flags
 }
 
 type uahMenuItemMetrics struct {
-	rgsizeBar   [2]struct{ cx, cy uint32 }
-	rgsizePopup [4]struct{ cx, cy uint32 }
+	_ [2]struct{ cx, cy uint32 } // rgsizeBar
+	_ [4]struct{ cx, cy uint32 } // rgsizePopup
 }
 
 type uahMenuPopupMetrics struct {
-	rgcx             [4]uint32
-	fUpdateMaxWidths uint32
+	_ [4]uint32 // rgcx
+	_ uint32    // fUpdateMaxWidths
 }
 
 type uahMenuItem struct {
 	iPosition int32
-	umim      uahMenuItemMetrics
-	umpm      uahMenuPopupMetrics
+	_         uahMenuItemMetrics  // umim
+	_         uahMenuPopupMetrics // umpm
 }
 
 type drawItemStruct struct {
-	ctlType    uint32
-	ctlID      uint32
-	itemID     uint32
-	itemAction uint32
-	itemState  uint32
-	hwndItem   uintptr
-	hDC        uintptr
-	rcItem     winRect
-	itemData   uintptr
+	_         uint32 // ctlType
+	_         uint32 // ctlID
+	_         uint32 // itemID
+	_         uint32 // itemAction
+	itemState uint32
+	_         uintptr // hwndItem
+	_         uintptr // hDC
+	rcItem    winRect
+	_         uintptr // itemData
 }
 
 type uahDrawMenuItem struct {

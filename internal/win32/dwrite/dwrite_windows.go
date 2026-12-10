@@ -99,8 +99,8 @@ type winRect struct {
 }
 
 type dwriteGlyphOffset struct {
-	advanceOffset  float32
-	ascenderOffset float32
+	_ float32 // advanceOffset
+	_ float32 // ascenderOffset
 }
 
 type dwriteGlyphRun struct {
@@ -149,7 +149,6 @@ type createGlyphRunAnalysisArm64Func func(
 var (
 	factoryOnce        sync.Once
 	sharedFactory      *iDWriteFactory
-	sharedFactory5     *iDWriteFactory5
 	sharedInMemLoader  *iDWriteInMemoryFontFileLoader
 	factoryErr         error
 	arm64GlyphAnalysis createGlyphRunAnalysisArm64Func
@@ -184,8 +183,8 @@ func getFactory() (*iDWriteFactory, *iDWriteInMemoryFontFileLoader, error) {
 
 		f5, hr := queryInterface[iDWriteFactory5](unsafe.Pointer(factory), &iidIDWriteFactory5)
 		if !hr.failed() && f5 != nil {
-			sharedFactory5 = f5
 			loader, lErr := f5.createInMemoryFontFileLoader()
+			releaseCOM(&f5)
 			if lErr == nil && loader != nil {
 				if regErr := factory.registerFontFileLoader(unsafe.Pointer(loader)); regErr == nil {
 					sharedInMemLoader = loader

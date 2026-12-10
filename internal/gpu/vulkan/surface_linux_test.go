@@ -11,7 +11,7 @@ func TestWaylandSurfaceCreateInfoABILayout(t *testing.T) {
 	if structureTypeWaylandSurfaceCreateInfoKhr != 1000006000 {
 		t.Fatalf("structureTypeWaylandSurfaceCreateInfoKhr = %d, want 1000006000", structureTypeWaylandSurfaceCreateInfoKhr)
 	}
-	typ := reflect.TypeOf(waylandSurfaceCreateInfoKHR{})
+	typ := reflect.TypeFor[waylandSurfaceCreateInfoKHR]()
 	if typ.Size() != 40 || typ.Align() != 8 || typ.NumField() != 5 {
 		t.Fatalf("waylandSurfaceCreateInfoKHR size=%d align=%d fields=%d, want 40/8/5",
 			typ.Size(), typ.Align(), typ.NumField())
@@ -38,7 +38,7 @@ func TestXlibSurfaceCreateInfoABILayout(t *testing.T) {
 	if structureTypeXlibSurfaceCreateInfoKhr != 1000004000 {
 		t.Fatalf("structureTypeXlibSurfaceCreateInfoKhr = %d, want 1000004000", structureTypeXlibSurfaceCreateInfoKhr)
 	}
-	typ := reflect.TypeOf(xlibSurfaceCreateInfoKHR{})
+	typ := reflect.TypeFor[xlibSurfaceCreateInfoKHR]()
 	if typ.Size() != 40 || typ.Align() != 8 || typ.NumField() != 5 {
 		t.Fatalf("xlibSurfaceCreateInfoKHR size=%d align=%d fields=%d, want 40/8/5",
 			typ.Size(), typ.Align(), typ.NumField())

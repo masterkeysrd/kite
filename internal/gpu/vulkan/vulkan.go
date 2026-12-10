@@ -75,6 +75,16 @@ func NewSurfaceDriver(probe SurfaceDesc, opts ...Option) (*Driver, error) {
 	return newDriver(&probe, probe.Extensions(), applyOptions(opts))
 }
 
+func applyOptions(opts []Option) options {
+	var o options
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
+	}
+	return o
+}
+
 // newDriver brings up instance, device, shared transfer resources, and shared pipeline cache.
 func newDriver(probe *SurfaceDesc, instanceExtensions []string, o options) (*Driver, error) {
 	l, err := openLoader()

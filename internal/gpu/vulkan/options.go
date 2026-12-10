@@ -13,13 +13,3 @@ type options struct {
 func WithValidation(on bool) Option {
 	return func(o *options) { o.validation = on }
 }
-
-func applyOptions(opts []Option) options {
-	var o options
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&o)
-		}
-	}
-	return o
-}

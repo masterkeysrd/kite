@@ -19,10 +19,6 @@ const (
 	ftLoadTargetLight = (1 & 15) << 16
 	ftLoadColor       = 1 << 20
 
-	ftFaceFlagScalable   = 1 << 0
-	ftFaceFlagFixedSizes = 1 << 1
-	ftFaceFlagColor      = 1 << 14
-
 	ftPixelModeNone = 0
 	ftPixelModeMono = 1
 	ftPixelModeGray = 2
@@ -49,6 +45,8 @@ var lib struct {
 var libMu sync.Mutex
 
 // LP64 ABI struct definitions matching FreeType 2 headers (freetype.h, ftimage.h, fttypes.h, ftmm.h).
+// Fields Go never reads are blank (`_`) so the layout still matches; the
+// trailing comment names the C field.
 
 type ftVector struct {
 	X int64
@@ -68,14 +66,14 @@ type ftBBox struct {
 }
 
 type ftGlyphMetrics struct {
-	width        int64
-	height       int64
-	horiBearingX int64
-	horiBearingY int64
-	horiAdvance  int64
-	vertBearingX int64
-	vertBearingY int64
-	vertAdvance  int64
+	_ int64 // width
+	_ int64 // height
+	_ int64 // horiBearingX
+	_ int64 // horiBearingY
+	_ int64 // horiAdvance
+	_ int64 // vertBearingX
+	_ int64 // vertBearingY
+	_ int64 // vertAdvance
 }
 
 type ftBitmap struct {
@@ -98,37 +96,37 @@ type ftBitmapSize struct {
 }
 
 type ftSizeMetrics struct {
-	xPpem      uint16
-	yPpem      uint16
-	xScale     int64
-	yScale     int64
-	ascender   int64
-	descender  int64
-	height     int64
-	maxAdvance int64
+	xPpem uint16
+	yPpem uint16
+	_     int64 // xScale
+	_     int64 // yScale
+	_     int64 // ascender
+	_     int64 // descender
+	_     int64 // height
+	_     int64 // maxAdvance
 }
 
 type ftSizeRec struct {
-	face     unsafe.Pointer
-	generic  ftGeneric
-	metrics  ftSizeMetrics
-	internal unsafe.Pointer
+	_       unsafe.Pointer // face
+	_       ftGeneric      // generic
+	metrics ftSizeMetrics
+	_       unsafe.Pointer // internal
 }
 
 type ftGlyphSlotRec struct {
-	library           unsafe.Pointer
-	face              unsafe.Pointer
-	next              unsafe.Pointer
-	glyphIndex        uint32
-	generic           ftGeneric
-	metrics           ftGlyphMetrics
-	linearHoriAdvance int64
-	linearVertAdvance int64
-	advance           ftVector
-	format            uint32
-	bitmap            ftBitmap
-	bitmapLeft        int32
-	bitmapTop         int32
+	_          unsafe.Pointer // library
+	_          unsafe.Pointer // face
+	_          unsafe.Pointer // next
+	_          uint32         // glyphIndex
+	_          ftGeneric      // generic
+	_          ftGlyphMetrics // metrics
+	_          int64          // linearHoriAdvance
+	_          int64          // linearVertAdvance
+	_          ftVector       // advance
+	format     uint32
+	bitmap     ftBitmap
+	bitmapLeft int32
+	bitmapTop  int32
 }
 
 type ftFaceRec struct {
@@ -377,10 +375,7 @@ func (f *Face) Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, i
 	}
 
 	if ppem != f.lastPpem {
-		charHeight := int64(math.Round(float64(ppem) * 64))
-		if charHeight < 1 {
-			charHeight = 1
-		}
+		charHeight := max(int64(math.Round(float64(ppem)*64)), 1)
 		rc, _, _ := purego.SyscallN(lib.symSetCharSize, uintptr(f.ftFace), 0, uintptr(charHeight), 72, 72)
 		if int32(rc) == 0 {
 			f.usingFixedStrike = false
@@ -559,7 +554,7 @@ func convertBitmapPadded(width, rows, pitch int, pixelMode uint8, src []byte, pa
 			return nil, false, false
 		}
 		dst := make([]byte, outW*outH)
-		for y := 0; y < rows; y++ {
+		for y := range rows {
 			off := rowOffset(y)
 			dstOff := (y+pad)*outW + pad
 			copy(dst[dstOff:dstOff+width], src[off:off+width])
@@ -572,10 +567,10 @@ func convertBitmapPadded(width, rows, pitch int, pixelMode uint8, src []byte, pa
 			return nil, false, false
 		}
 		dst := make([]byte, outW*outH)
-		for y := 0; y < rows; y++ {
+		for y := range rows {
 			row := src[rowOffset(y) : rowOffset(y)+minBytes]
 			dstRow := dst[(y+pad)*outW+pad : (y+pad)*outW+pad+width]
-			for x := 0; x < width; x++ {
+			for x := range width {
 				if (row[x>>3]>>uint(7-(x&7)))&1 != 0 {
 					dstRow[x] = 0xFF
 				}
@@ -589,7 +584,7 @@ func convertBitmapPadded(width, rows, pitch int, pixelMode uint8, src []byte, pa
 			return nil, false, false
 		}
 		dst := make([]byte, outW*outH*4)
-		for y := 0; y < rows; y++ {
+		for y := range rows {
 			row := src[rowOffset(y) : rowOffset(y)+minBytes]
 			dstOff := ((y+pad)*outW + pad) * 4
 			dstRow := dst[dstOff : dstOff+minBytes]
