@@ -74,7 +74,10 @@ func TestExitBars(t *testing.T) {
 func TestSetupLogging(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "demo.log")
 	t.Setenv("KITE_LOG_FILE", path)
-	func() { defer SetupLogging()(); slog.Info("example message") }()
+	func() {
+		defer SetupLogging()()
+		slog.Info("example message")
+	}()
 	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "example message") || kitelog.Logger().Handler() != slog.DiscardHandler {
 		t.Fatal("unexpected log output or cleanup", string(data), err)
 	}
@@ -169,7 +172,9 @@ func TestShowcaseAndDOMShowcase(t *testing.T) {
 		var setTab func(int)
 		root, body, setActive := DOMShowcase("domdemo", "DOM Title", "DOM Sub", "KITE / DOM",
 			[]TabSpec{{ID: "a", Label: "1: A"}, {ID: "b", Label: "2: B"}},
-			func(idx int) { setTab(idx) }, false)
+			func(idx int) {
+				setTab(idx)
+			}, false)
 		status := element.Box("Tab=0")
 		body.AddChild(status)
 		setTab = func(idx int) {

@@ -217,7 +217,8 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 				}
 			}
 			if active != 1 {
-				t.Fatalf("%d app menus active simultaneously (OS=%v menubar=%v hamburger=%v), want exactly 1",
+				t.Fatalf("%d app menus active simultaneously "+
+					"(OS=%v menubar=%v hamburger=%v), want exactly 1",
 					active, osMenuActive, windowBarActive, menuBtnActive)
 			}
 		})
@@ -314,7 +315,8 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	env := gfxtest.New(t, 760, 480)
 	env.Render(CustomTitleBarWindowView.Props(SectionProps{Store: store}))
 
-	if env.GetNodeByID("custom-btn-backdrop-none") == nil || env.GetNodeByID("custom-btn-backdrop-window") == nil {
+	if env.GetNodeByID("custom-btn-backdrop-none") == nil ||
+		env.GetNodeByID("custom-btn-backdrop-window") == nil {
 		t.Fatal("expected companion window Backdrop toggle buttons to render")
 	}
 
@@ -343,7 +345,10 @@ func TestTitleBarCustomResetsCustomAppMenuPref(t *testing.T) {
 	click(t, env, "nav-menus")
 	click(t, env, "btn-appmenu-custom")
 	if store.snapshot().AppMenuPref != gfx.AppMenuCustom {
-		t.Fatalf("AppMenuPref = %v after App Menu: Custom, want AppMenuCustom", store.snapshot().AppMenuPref)
+		t.Fatalf(
+			"AppMenuPref = %v after App Menu: Custom, want AppMenuCustom",
+			store.snapshot().AppMenuPref,
+		)
 	}
 
 	click(t, env, "nav-appearance")

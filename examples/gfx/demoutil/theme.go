@@ -85,8 +85,10 @@ var (
 	Disabled  = style.S().Opacity(0.5)
 
 	AccentHoverStyle = style.S().Background(AccentHover)
-	QuietHoverStyle  = style.S().Background(HoverBg).Media(DarkQuery, style.S().Background(DarkHoverBg))
-	NavHoverStyle    = style.S().Background(NavHoverBg).Color(White)
+	QuietHoverStyle  = style.S().
+				Background(HoverBg).
+				Media(DarkQuery, style.S().Background(DarkHoverBg))
+	NavHoverStyle = style.S().Background(NavHoverBg).Color(White)
 
 	PageStyle = style.S().
 			Width(style.Pct(100)).
@@ -173,8 +175,10 @@ var (
 			FontSize(13).
 			Color(Muted).
 			Media(DarkQuery, style.S().Color(DarkMuted)).
-			Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Color(Slate)).
-			Media(style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Color(DarkText))
+			Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().
+				Color(Slate)).
+			Media(style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().
+				Color(DarkText))
 	MutedStyle = style.S().Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
 	HintStyle  = style.S().FontSize(12).Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
 
@@ -185,7 +189,10 @@ var (
 			AlignItems(style.AlignCenter).
 			Gap(8)
 	CardTitleStyle = style.S().FontSize(16).FontWeight(style.FontWeightBold)
-	CardNoteStyle  = style.S().FontSize(12).Color(Muted).Media(DarkQuery, style.S().Color(DarkMuted))
+	CardNoteStyle  = style.S().
+			FontSize(12).
+			Color(Muted).
+			Media(DarkQuery, style.S().Color(DarkMuted))
 
 	TagStyle = style.S().
 			FontFamily("monospace").
@@ -255,7 +262,16 @@ var (
 			Color(Muted).
 			Media(DarkQuery, style.S().Color(DarkMuted))
 
-	CellStyle     = style.S().Padding(5, 8).FontSize(13).Border(style.BorderAll(1, Line)).Media(DarkQuery, style.S().Border(style.BorderAll(1, DarkLine)))
-	HeadCellStyle = CellStyle.Background(ControlBg).Media(DarkQuery, style.S().Background(DarkTileBg))
-	FootCellStyle = CellStyle.Background(SubtleBg).Color(Muted).Media(DarkQuery, style.S().Background(DarkSurfaceBg).Color(DarkMuted))
+	CellStyle = style.S().
+			Padding(5, 8).
+			FontSize(13).
+			Border(style.BorderAll(1, Line)).
+			Media(DarkQuery, style.S().Border(style.BorderAll(1, DarkLine)))
+	HeadCellStyle = CellStyle.
+			Background(ControlBg).
+			Media(DarkQuery, style.S().Background(DarkTileBg))
+	FootCellStyle = CellStyle.
+			Background(SubtleBg).
+			Color(Muted).
+			Media(DarkQuery, style.S().Background(DarkSurfaceBg).Color(DarkMuted))
 )

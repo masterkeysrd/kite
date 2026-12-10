@@ -17,7 +17,8 @@ import (
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
-type Styles struct {
+// AppStyle holds the styles of the navigation demo.
+type AppStyle struct {
 	Button          st.Style
 	Layout          st.Style
 	Sidebar         st.Style
@@ -36,7 +37,7 @@ type Styles struct {
 	ArrowActive     st.Style
 }
 
-var styles = Styles{
+var appStyle = AppStyle{
 	Button: st.S().
 		JustifyContent(st.JustifyCenter).
 		AlignItems(st.AlignCenter).
@@ -142,6 +143,7 @@ var styles = Styles{
 
 // App constructs the portable spatial focus navigation demo UI tree.
 func App() dom.Element {
+	s := appStyle
 	var (
 		focusLog, keyLog                          *el.BoxElement
 		arrowUp, arrowLeft, arrowDown, arrowRight *el.SpanElement
@@ -157,46 +159,46 @@ func App() dom.Element {
 		false,
 	)
 
-	layout := el.Box(styles.Layout,
-		el.Box(styles.Sidebar,
-			el.Box(styles.SidebarTitle, "SIDEBAR MENU"),
-			el.Button(styles.Button, "Home").WithID("menu-home"),
-			el.Button(styles.Button, "Analytics").WithID("menu-analytics"),
-			el.Button(styles.Button, "Profile").WithID("menu-profile"),
-			el.Button(styles.Button, "Settings").WithID("menu-settings"),
+	layout := el.Box(s.Layout,
+		el.Box(s.Sidebar,
+			el.Box(s.SidebarTitle, "SIDEBAR MENU"),
+			el.Button(s.Button, "Home").WithID("menu-home"),
+			el.Button(s.Button, "Analytics").WithID("menu-analytics"),
+			el.Button(s.Button, "Profile").WithID("menu-profile"),
+			el.Button(s.Button, "Settings").WithID("menu-settings"),
 		),
-		el.Box(styles.Content,
-			el.Box(styles.NavHint,
+		el.Box(s.Content,
+			el.Box(s.NavHint,
 				"Arrow keys (↑↓←→): move focus · Tab: cycle · Space/Enter",
 			),
-			el.Box(styles.Header,
-				el.Button(styles.Button, "Tab One").WithID("tab-1").CursorNavigable(true),
-				el.Button(styles.Button, "Tab Two").WithID("tab-2").CursorNavigable(true),
-				el.Button(styles.Button, "Tab Three").WithID("tab-3").CursorNavigable(true),
+			el.Box(s.Header,
+				el.Button(s.Button, "Tab One").WithID("tab-1").CursorNavigable(true),
+				el.Button(s.Button, "Tab Two").WithID("tab-2").CursorNavigable(true),
+				el.Button(s.Button, "Tab Three").WithID("tab-3").CursorNavigable(true),
 			),
-			el.Box(styles.GridTitle,
+			el.Box(s.GridTitle,
 				"Action Cards Grid (Move cursor with Left/Right arrows):",
 			),
-			el.Box(styles.GridRow,
-				el.Button(styles.Button, "Card A").WithID("card-a").CursorNavigable(true),
-				el.Button(styles.Button, "Card B").WithID("card-b").CursorNavigable(true),
+			el.Box(s.GridRow,
+				el.Button(s.Button, "Card A").WithID("card-a").CursorNavigable(true),
+				el.Button(s.Button, "Card B").WithID("card-b").CursorNavigable(true),
 			),
-			el.Box(styles.GridRow,
-				el.Button(styles.Button, "Card C").WithID("card-c").CursorNavigable(true),
-				el.Button(styles.Button, "Card D").WithID("card-d").CursorNavigable(true),
+			el.Box(s.GridRow,
+				el.Button(s.Button, "Card C").WithID("card-c").CursorNavigable(true),
+				el.Button(s.Button, "Card D").WithID("card-d").CursorNavigable(true),
 			),
-			el.Box(styles.LogPanel,
-				el.Box(styles.LogBox,
-					el.Box(styles.LogTitle, "LOG CONSOLE"),
+			el.Box(s.LogPanel,
+				el.Box(s.LogBox,
+					el.Box(s.LogTitle, "LOG CONSOLE"),
 					el.Box("Focused: None").Ref(&focusLog),
 					el.Box("Last Key: None").Ref(&keyLog),
 				),
-				el.Box(styles.VirtualArrowPad,
-					el.Box(el.Span(styles.ArrowNormal, "▲").Ref(&arrowUp)),
-					el.Box(styles.ArrowRow,
-						el.Span(styles.ArrowNormal, "◄").Ref(&arrowLeft),
-						el.Span(styles.ArrowNormal, "▼").Ref(&arrowDown),
-						el.Span(styles.ArrowNormal, "►").Ref(&arrowRight),
+				el.Box(s.VirtualArrowPad,
+					el.Box(el.Span(s.ArrowNormal, "▲").Ref(&arrowUp)),
+					el.Box(s.ArrowRow,
+						el.Span(s.ArrowNormal, "◄").Ref(&arrowLeft),
+						el.Span(s.ArrowNormal, "▼").Ref(&arrowDown),
+						el.Span(s.ArrowNormal, "►").Ref(&arrowRight),
 					),
 				),
 			),
@@ -228,13 +230,13 @@ func App() dom.Element {
 
 			switch {
 			case ke.MatchString("up"):
-				arrowUp.Style(styles.ArrowActive)
+				arrowUp.Style(s.ArrowActive)
 			case ke.MatchString("down"):
-				arrowDown.Style(styles.ArrowActive)
+				arrowDown.Style(s.ArrowActive)
 			case ke.MatchString("left"):
-				arrowLeft.Style(styles.ArrowActive)
+				arrowLeft.Style(s.ArrowActive)
 			case ke.MatchString("right"):
-				arrowRight.Style(styles.ArrowActive)
+				arrowRight.Style(s.ArrowActive)
 			}
 
 			if target := doc.CurrentFocus(); target != nil {
@@ -250,13 +252,13 @@ func App() dom.Element {
 
 			switch {
 			case ke.MatchString("up"):
-				arrowUp.Style(styles.ArrowNormal)
+				arrowUp.Style(s.ArrowNormal)
 			case ke.MatchString("down"):
-				arrowDown.Style(styles.ArrowNormal)
+				arrowDown.Style(s.ArrowNormal)
 			case ke.MatchString("left"):
-				arrowLeft.Style(styles.ArrowNormal)
+				arrowLeft.Style(s.ArrowNormal)
 			case ke.MatchString("right"):
-				arrowRight.Style(styles.ArrowNormal)
+				arrowRight.Style(s.ArrowNormal)
 			}
 		})
 	})

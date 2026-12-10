@@ -42,7 +42,8 @@ func Run(name string, width, height float32, component kitex.Node) {
 		case err == nil:
 			return
 		case errors.Is(err, gfx.ErrUnsupportedPlatform):
-			log.Print("Native windows are not supported on this platform; rendering a headless frame.")
+			log.Print("Native windows are not supported on this platform; " +
+				"rendering a headless frame.")
 		default:
 			log.Fatal(err)
 		}
@@ -101,7 +102,10 @@ func render(name string, width, height float32, component kitex.Node, path strin
 		return err
 	}
 	frame := recorder.LastScene()
-	fmt.Printf("%s: %.0f × %.0f px, %d glyphs, %d drawing commands\n", name, width, height, len(frame.Glyphs), frame.CommandCount)
+	fmt.Printf(
+		"%s: %.0f × %.0f px, %d glyphs, %d drawing commands\n",
+		name, width, height, len(frame.Glyphs), frame.CommandCount,
+	)
 	if path == "" {
 		return nil
 	}

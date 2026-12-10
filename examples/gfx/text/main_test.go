@@ -113,7 +113,10 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		}
 		colorGlyphs++
 		if g.Region.Format.BytesPerPixel() != 4 {
-			t.Fatalf("color glyph uploaded with %d bpp, want 4 (FormatRGBA8)", g.Region.Format.BytesPerPixel())
+			t.Fatalf(
+				"color glyph uploaded with %d bpp, want 4 (FormatRGBA8)",
+				g.Region.Format.BytesPerPixel(),
+			)
 		}
 		if g.Color.R != 1 || g.Color.G != 1 || g.Color.B != 1 || g.Color.A <= 0 {
 			t.Fatalf("color glyph has tint %+v, want white (1,1,1,alpha)", g.Color)
@@ -176,11 +179,15 @@ func TestTypographyShowcaseSelectsLaunchAccurately(t *testing.T) {
 		t.Fatal("missing Launch bounding rect")
 	}
 
-	// Drag from the upper-left of 'L' across "Launch" (above the vertically-centered [32px] badge's top!).
+	// Drag from the upper-left of 'L' across "Launch" (above the
+	// vertically-centered [32px] badge's top!).
 	y := r.Origin.Y + 4
 	env.DragAndDrop(r.Origin.X+1, y, r.Origin.X+90, y)
 	got := env.Engine.Document().Selection().String()
-	if !strings.HasPrefix(got, "L") || !strings.Contains(got, "Laun") || strings.Contains(got, "32px") {
-		t.Fatalf("selected %q when dragging across 'Launch' at y=%g (rect=%+v), want prefix 'L' / 'Laun' without '32px'", got, y, r)
+	if !strings.HasPrefix(got, "L") ||
+		!strings.Contains(got, "Laun") ||
+		strings.Contains(got, "32px") {
+		t.Fatalf("selected %q when dragging across 'Launch' at y=%g (rect=%+v), "+
+			"want prefix 'L' / 'Laun' without '32px'", got, y, r)
 	}
 }

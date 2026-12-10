@@ -50,7 +50,9 @@ func TestGridListsEveryPhotoAndFilters(t *testing.T) {
 	click(t, env, "filter")
 	env.Play("DU")
 	gfxtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("2 of 9 photos")
-	if env.GetNodeByID("thumb-dunes") == nil || env.GetNodeByID("thumb-dusk") == nil || env.GetNodeByID("thumb-aurora") != nil {
+	if env.GetNodeByID("thumb-dunes") == nil ||
+		env.GetNodeByID("thumb-dusk") == nil ||
+		env.GetNodeByID("thumb-aurora") != nil {
 		t.Fatal("the filter should keep only Dunes and Dusk, ignoring case")
 	}
 
@@ -65,12 +67,14 @@ func TestViewerFillsTheWindowAndShowsThePhoto(t *testing.T) {
 		t.Fatal("viewer open at startup")
 	}
 	click(t, env, "thumb-aurora")
-	if got := bounds(t, env, "viewer"); got != (geom.Rect{Size: geom.Size{Width: 640, Height: 520}}) {
+	wantViewer := geom.Rect{Size: geom.Size{Width: 640, Height: 520}}
+	if got := bounds(t, env, "viewer"); got != wantViewer {
 		t.Fatalf("viewer bounds %+v should cover the whole window", got)
 	}
 	caption(t, env, "Aurora  ·  1 of 9  ·  100%")
 	gfxtest.Expect(t, env.GetNodeByID("viewer-close")).ToBeFocused()
-	if img := bounds(t, env, "viewer-image"); img.Size.Width != fitWidth || img.Size.Height != fitHeight {
+	if img := bounds(t, env, "viewer-image"); img.Size.Width != fitWidth ||
+		img.Size.Height != fitHeight {
 		t.Fatalf("image size %+v, want %dx%d", img.Size, fitWidth, fitHeight)
 	}
 }

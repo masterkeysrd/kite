@@ -13,39 +13,162 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-type Styles struct {
-	Page       style.Style
-	Card       style.Style
-	Eyebrow    style.Style
-	Title      style.Style
-	FieldLabel style.Style
-	Field      style.Style
-	Feedback   style.Style
-	Submit     style.Style
+// ProfileEditorStyle holds the styles of App.
+type ProfileEditorStyle struct {
+	Page, Card, Eyebrow, Title style.Style
 }
 
-var styles = Styles{
-	Page: demoutil.PageStyle,
-
-	Card: demoutil.PanelCardStyle,
-
+var profileEditorStyle = ProfileEditorStyle{
+	Page:    demoutil.PageStyle,
+	Card:    demoutil.PanelCardStyle,
 	Eyebrow: demoutil.EyebrowStyle,
+	Title:   demoutil.TitleStyle,
+}
 
-	Title: demoutil.TitleStyle,
+// App is a profile form with validation and submit feedback.
+var App = kitex.FC("ProfileEditor", func(kitex.NoProps) kitex.Node {
+	s := profileEditorStyle
+	api := form.Use(form.Options[profile]{
+		InitialValues: profile{Name: "Ada"},
+		Validate:      validate,
+	})
+	name := kitex.UseRef[*element.TextInputElement](nil)
+	kitex.UseLayoutEffect(func() {
+		if el := name.Current; el != nil {
+			el.Focus()
+			el.SetSelectionRange(0, len(el.Value().(string)))
+		}
+	})
 
-	FieldLabel: style.S().
+	state := api.State()
+	values := state.Values
+	feedback := feedbackFor(state)
+
+	setName := func(value string) {
+		p := api.State().Values
+		p.Name = value
+		api.SetValue(p)
+	}
+
+	setPassphrase := func(value string) {
+		p := api.State().Values
+		p.Passphrase = value
+		api.SetValue(p)
+	}
+
+	return gfx.View.Style(s.Page,
+		gfx.View.Style(s.Card,
+			gfx.View.Style(s.Eyebrow,
+				kitex.Text("WORKSPACE   /   ACCESS"),
+			),
+			gfx.View.Style(s.Title,
+				kitex.Text("Your profile"),
+			),
+			ProfileField.Props(ProfileFieldProps{
+				ID:          "name",
+				Label:       "Display name",
+				Ref:         name,
+				Value:       values.Name,
+				Placeholder: "Your name",
+				OnChange:    setName,
+			}),
+			ProfileField.Props(ProfileFieldProps{
+				ID:          "passphrase",
+				Label:       "Passphrase",
+				Value:       values.Passphrase,
+				Password:    true,
+				Placeholder: "At least eight characters",
+				OnChange:    setPassphrase,
+			}),
+			ProfileActions.Props(ProfileActionsProps{
+				Feedback: feedback,
+				OnSubmit: api.Submit,
+			}),
+		),
+	)
+})
+
+// ProfileFieldStyle holds the styles of ProfileField.
+type ProfileFieldStyle struct {
+	Label, Input style.Style
+}
+
+var profileFieldStyle = ProfileFieldStyle{
+	Label: style.S().
 		FontSize(14).
 		FontWeight(style.FontWeightMedium),
 
-	Field: style.S().
+	Input: style.S().
 		Display(style.DisplayBlock).
 		Width(style.Pct(100)).
 		Margin(4, 0, 12, 0),
-
-	Feedback: demoutil.MutedStyle.MarginBottom(12),
-
-	Submit: demoutil.PrimaryButtonStyle,
 }
+
+// ProfileFieldProps configures a ProfileField.
+type ProfileFieldProps struct {
+	ID          string
+	Label       string
+	Value       string
+	Placeholder string
+	Password    bool
+	Ref         kitex.RefSetter
+	OnChange    func(string)
+}
+
+// ProfileField is a labelled text input.
+var ProfileField = kitex.FC("ProfileField", func(p ProfileFieldProps) kitex.Node {
+	s := profileFieldStyle
+
+	return kitex.Fragment(
+		gfx.View.Style(s.Label,
+			kitex.Text(p.Label),
+		),
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              p.ID,
+			Ref:             p.Ref,
+			Value:           p.Value,
+			Password:        p.Password,
+			Placeholder:     p.Placeholder,
+			AccessibleLabel: p.Label,
+			Style:           s.Input,
+			OnChange:        p.OnChange,
+		}),
+	)
+})
+
+// ProfileActionsStyle holds the styles of ProfileActions.
+type ProfileActionsStyle struct {
+	Feedback, Submit style.Style
+}
+
+var profileActionsStyle = ProfileActionsStyle{
+	Feedback: demoutil.MutedStyle.MarginBottom(12),
+	Submit:   demoutil.PrimaryButtonStyle,
+}
+
+// ProfileActionsProps configures ProfileActions.
+type ProfileActionsProps struct {
+	Feedback string
+	OnSubmit func()
+}
+
+// ProfileActions shows the form feedback and the save button.
+var ProfileActions = kitex.FC("ProfileActions", func(p ProfileActionsProps) kitex.Node {
+	s := profileActionsStyle
+
+	return kitex.Fragment(
+		gfx.View(gfx.ViewProps{ID: "feedback", Style: s.Feedback},
+			kitex.Text(p.Feedback),
+		),
+		gfx.Button(gfx.ButtonProps{
+			ID:      "save",
+			Style:   s.Submit,
+			OnPress: p.OnSubmit,
+		},
+			kitex.Text("Save profile"),
+		),
+	)
+})
 
 type profile struct {
 	Name       string
@@ -63,120 +186,19 @@ func validate(p profile) map[string]string {
 	return errors
 }
 
-type ProfileFieldProps struct {
-	ID          string
-	Label       string
-	Value       string
-	Placeholder string
-	Password    bool
-	Ref         kitex.RefSetter
-	OnChange    func(string)
-}
-
-var ProfileField = kitex.FC("ProfileField", func(p ProfileFieldProps) kitex.Node {
-	return kitex.Fragment(
-		gfx.View(gfx.ViewProps{Style: styles.FieldLabel},
-			kitex.Text(p.Label),
-		),
-		gfx.TextInput(gfx.TextInputProps{
-			ID:              p.ID,
-			Ref:             p.Ref,
-			Value:           p.Value,
-			Password:        p.Password,
-			Placeholder:     p.Placeholder,
-			AccessibleLabel: p.Label,
-			Style:           styles.Field,
-			OnChange:        p.OnChange,
-		}),
-	)
-})
-
-type ProfileActionsProps struct {
-	Feedback string
-	OnSubmit func()
-}
-
-var ProfileActions = kitex.FC("ProfileActions", func(p ProfileActionsProps) kitex.Node {
-	return kitex.Fragment(
-		gfx.View(gfx.ViewProps{ID: "feedback", Style: styles.Feedback},
-			kitex.Text(p.Feedback),
-		),
-		gfx.Button(gfx.ButtonProps{
-			ID:      "save",
-			Style:   styles.Submit,
-			OnPress: p.OnSubmit,
-		}, kitex.Text("Save profile")),
-	)
-})
-
-var App = kitex.FC("ProfileEditor", func(kitex.NoProps) kitex.Node {
-	api := form.Use(form.Options[profile]{
-		InitialValues: profile{Name: "Ada"},
-		Validate:      validate,
-	})
-	state := api.State()
-	values := state.Values
-	name := kitex.UseRef[*element.TextInputElement](nil)
-	kitex.UseLayoutEffect(func() {
-		if el := name.Current; el != nil {
-			el.Focus()
-			el.SetSelectionRange(0, len(el.Value().(string)))
-		}
-	})
-
-	feedback := "Local preview · no credentials are sent."
-	if state.SubmitCount > 0 {
-		switch {
-		case state.Errors["name"] != "":
-			feedback = state.Errors["name"]
-		case state.Errors["passphrase"] != "":
-			feedback = state.Errors["passphrase"]
-		default:
-			feedback = "Profile saved for " + values.Name + "."
-		}
+func feedbackFor(state form.State[profile]) string {
+	if state.SubmitCount == 0 {
+		return "Local preview · no credentials are sent."
 	}
-
-	nameField := ProfileField.Props(ProfileFieldProps{
-		ID:          "name",
-		Label:       "Display name",
-		Ref:         name,
-		Value:       values.Name,
-		Placeholder: "Your name",
-		OnChange: func(value string) {
-			p := api.State().Values
-			p.Name = value
-			api.SetValue(p)
-		},
-	})
-	passphraseField := ProfileField.Props(ProfileFieldProps{
-		ID:          "passphrase",
-		Label:       "Passphrase",
-		Value:       values.Passphrase,
-		Password:    true,
-		Placeholder: "At least eight characters",
-		OnChange: func(value string) {
-			p := api.State().Values
-			p.Passphrase = value
-			api.SetValue(p)
-		},
-	})
-
-	card := gfx.View(gfx.ViewProps{Style: styles.Card},
-		gfx.View(gfx.ViewProps{Style: styles.Eyebrow},
-			kitex.Text("WORKSPACE   /   ACCESS"),
-		),
-		gfx.View(gfx.ViewProps{Style: styles.Title},
-			kitex.Text("Your profile"),
-		),
-		nameField,
-		passphraseField,
-		ProfileActions.Props(ProfileActionsProps{
-			Feedback: feedback,
-			OnSubmit: api.Submit,
-		}),
-	)
-	return gfx.View(gfx.ViewProps{Style: styles.Page}, card)
-})
+	switch {
+	case state.Errors["name"] != "":
+		return state.Errors["name"]
+	case state.Errors["passphrase"] != "":
+		return state.Errors["passphrase"]
+	default:
+		return "Profile saved for " + state.Values.Name + "."
+	}
+}
 
 func main() {
 	preview.Run("Profile editor", 440, 390, App())

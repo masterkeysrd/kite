@@ -35,36 +35,36 @@ type Store = kites.Store[AppState]
 var storeContext = kx.CreateContext[*Store](nil)
 var observe = kx.CreateContext[func(*Store) func()](nil)
 
-var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
-	renders := kx.UseRef(0)
-	renders.Current++
+// AppStyle holds the styles of App.
+type AppStyle struct {
+	Panel   st.Style
+	Hint    st.Style
+	Cards   st.Style
+	Toolbar st.Style
+}
 
-	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
+var appStyle = AppStyle{
+	Panel: demoutil.PanelStyle.Gap(1, 0),
+	Hint:  demoutil.HintStyle.Margin(0, 0, 0, 0),
+	Cards: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		JustifyContent(st.JustifyBetween).
+		Gap(0, 2).
+		Width(st.Pct(100)),
+	Toolbar: demoutil.ToolbarStyle,
+}
 
-	return term.Box.Style(demoutil.CardStyle.Width(st.Pct(48)),
-		term.Span.Style(st.S().Foreground(demoutil.Cyan).Bold(true), kx.Text("Component A (Slices CountA)")),
-		term.Box(term.BoxProps{}, kx.Textf("Count A: %d", countA)),
-		term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Textf("Renders: %d", renders.Current)),
-	)
-})
-
-var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
-	renders := kx.UseRef(0)
-	renders.Current++
-
-	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
-
-	return term.Box.Style(demoutil.CardStyle.Width(st.Pct(48)),
-		term.Span.Style(st.S().Foreground(demoutil.Mint).Bold(true), kx.Text("Component B (Slices CountB)")),
-		term.Box(term.BoxProps{}, kx.Textf("Count B: %d", countB)),
-		term.Span.Style(demoutil.HintStyle.Margin(0, 0, 0, 0), kx.Textf("Renders: %d", renders.Current)),
-	)
-})
-
+// App renders the store showcase and its toolbar.
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
-	store := kx.UseMemo(func() *Store { return kites.Create(AppState{}) })
+	s := appStyle
+	store := kx.UseMemo(func() *Store {
+		return kites.Create(AppState{})
+	})
 	track := kx.UseContext(observe)
-	done := kx.UseMemo(func() chan struct{} { return make(chan struct{}) })
+	done := kx.UseMemo(func() chan struct{} {
+		return make(chan struct{})
+	})
 	kx.UseEffectCleanup(func() func() {
 		var untrack func()
 		if track != nil {
@@ -80,6 +80,15 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 	kx.UseInterval(store.Action((*AppState).IncrementA), 2*time.Second)
 
 	addB := kites.Action(store, (*AppState).AddB)
+	addBLater := func() {
+		go func() {
+			select {
+			case <-time.After(500 * time.Millisecond):
+				addB(10)
+			case <-done:
+			}
+		}()
+	}
 
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix: "kites",
@@ -87,41 +96,110 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Selector-sliced store updates re-render only subscribed components",
 		Badge:    "KITE / KITES",
 	},
-		term.Box.Style(demoutil.PanelStyle.Gap(1, 0),
-			term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
-				kx.Text("Incrementing A does not re-render B, and vice versa. CountA auto-increments every 2s.")),
+		term.Box.Style(s.Panel,
+			term.Box.Style(s.Hint,
+				kx.Text("Incrementing A does not re-render B, and vice versa. "+
+					"CountA auto-increments every 2s.")),
 			storeContext.Provider(store,
-				term.Box.Style(st.S().Display(st.DisplayFlex).FlexDirection(st.FlexRow).JustifyContent(st.JustifyBetween).Gap(0, 2).Width(st.Pct(100)),
+				term.Box.Style(s.Cards,
 					CompA(),
 					CompB(),
 				),
 			),
-			term.Box.Style(demoutil.ToolbarStyle,
+			term.Box.Style(s.Toolbar,
 				term.Button(term.ButtonProps{
 					OnPress: store.Action((*AppState).IncrementA),
 					Style:   demoutil.BtnPrimaryStyle,
-				}, kx.Text(" Increment A ")),
+				},
+					kx.Text(" Increment A "),
+				),
 				term.Button(term.ButtonProps{
 					OnPress: store.Action((*AppState).IncrementB),
 					Style:   demoutil.BtnActiveStyle,
-				}, kx.Text(" Increment B ")),
+				},
+					kx.Text(" Increment B "),
+				),
 				term.Button(term.ButtonProps{
 					OnPress: store.Action(kites.Bind((*AppState).AddB, 10)),
 					Style:   demoutil.BtnStyle,
-				}, kx.Text(" +10 B ")),
+				},
+					kx.Text(" +10 B "),
+				),
 				term.Button(term.ButtonProps{
-					OnPress: func() {
-						go func() {
-							select {
-							case <-time.After(500 * time.Millisecond):
-								addB(10)
-							case <-done:
-							}
-						}()
-					},
-					Style: demoutil.BtnStyle,
-				}, kx.Text(" Async +10 B (500ms delay) ")),
+					OnPress: addBLater,
+					Style:   demoutil.BtnStyle,
+				},
+					kx.Text(" Async +10 B (500ms delay) "),
+				),
 			),
+		),
+	)
+})
+
+// CompAStyle holds the styles of CompA.
+type CompAStyle struct {
+	Card    st.Style
+	Title   st.Style
+	Renders st.Style
+}
+
+var compAStyle = CompAStyle{
+	Card:    demoutil.CardStyle.Width(st.Pct(48)),
+	Title:   st.S().Foreground(demoutil.Cyan).Bold(true),
+	Renders: demoutil.HintStyle.Margin(0, 0, 0, 0),
+}
+
+// CompA reads only CountA from the store.
+var CompA = kx.FC("CompA", func(_ kx.NoProps) kx.Node {
+	s := compAStyle
+	renders := kx.UseRef(0)
+	renders.Current++
+
+	countA := kites.Use(kx.UseContext(storeContext), AppState.SelectCountA)
+
+	return term.Box.Style(s.Card,
+		term.Span.Style(s.Title,
+			kx.Text("Component A (Slices CountA)"),
+		),
+		term.Box(term.BoxProps{},
+			kx.Textf("Count A: %d", countA),
+		),
+		term.Span.Style(s.Renders,
+			kx.Textf("Renders: %d", renders.Current),
+		),
+	)
+})
+
+// CompBStyle holds the styles of CompB.
+type CompBStyle struct {
+	Card    st.Style
+	Title   st.Style
+	Renders st.Style
+}
+
+var compBStyle = CompBStyle{
+	Card:    demoutil.CardStyle.Width(st.Pct(48)),
+	Title:   st.S().Foreground(demoutil.Mint).Bold(true),
+	Renders: demoutil.HintStyle.Margin(0, 0, 0, 0),
+}
+
+// CompB reads only CountB from the store.
+var CompB = kx.FC("CompB", func(_ kx.NoProps) kx.Node {
+	s := compBStyle
+	renders := kx.UseRef(0)
+	renders.Current++
+
+	countB := kites.Use(kx.UseContext(storeContext), AppState.SelectCountB)
+
+	return term.Box.Style(s.Card,
+		term.Span.Style(s.Title,
+			kx.Text("Component B (Slices CountB)"),
+		),
+		term.Box(term.BoxProps{},
+			kx.Textf("Count B: %d", countB),
+		),
+		term.Span.Style(s.Renders,
+			kx.Textf("Renders: %d", renders.Current),
 		),
 	)
 })
@@ -142,7 +220,9 @@ func main() {
 
 	track := func(store *Store) func() {
 		kitesdt.Track("AppStore", store)
-		return func() { kitesdt.Untrack(store) }
+		return func() {
+			kitesdt.Untrack(store)
+		}
 	}
 
 	kx.EnableDevMode = true

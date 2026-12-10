@@ -83,7 +83,10 @@ var (
 		badgeAlert:  synthesizeTrayIcon(badgeAlert).Image,
 	}
 	trayPreviewDark = map[trayBadgeState]image.Image{
-		badgeIdle:   synthesizeTrayPreviewIcon(badgeIdle, color.NRGBA{R: 232, G: 241, B: 243, A: 255}),
+		badgeIdle: synthesizeTrayPreviewIcon(
+			badgeIdle,
+			color.NRGBA{R: 232, G: 241, B: 243, A: 255},
+		),
 		badgeActive: synthesizeTrayIcon(badgeActive).Image,
 		badgeAlert:  synthesizeTrayIcon(badgeAlert).Image,
 	}
@@ -499,7 +502,10 @@ func (s *capabilitiesStore) setBadge(b trayBadgeState, source string) {
 func (s *capabilitiesStore) cycleIcon(source string) {
 	s.update(func(snap *capabilitiesSnapshot) {
 		snap.Badge = snap.Badge.Next()
-		msg := fmt.Sprintf("%s: tray icon -> %s (template=%v)", source, snap.Badge.Label(), snap.Badge == badgeIdle)
+		msg := fmt.Sprintf(
+			"%s: tray icon -> %s (template=%v)",
+			source, snap.Badge.Label(), snap.Badge == badgeIdle,
+		)
 		snap.LastMenuEvent = msg
 		s.appendLogLocked(snap, msg)
 	})
@@ -586,7 +592,9 @@ func (s *capabilitiesStore) removePanelNote() {
 			return
 		}
 		snap.PanelNotes = snap.PanelNotes[:len(snap.PanelNotes)-1]
-		s.appendLogLocked(snap, fmt.Sprintf("Tray Panel: removed row (remaining=%d)", len(snap.PanelNotes)))
+		s.appendLogLocked(snap, fmt.Sprintf(
+			"Tray Panel: removed row (remaining=%d)", len(snap.PanelNotes),
+		))
 	})
 }
 

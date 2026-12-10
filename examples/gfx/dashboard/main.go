@@ -12,24 +12,32 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-type Styles struct {
-	Page         style.Style
-	Header       style.Style
-	Badge        style.Style
-	Eyebrow      style.Style
-	Title        style.Style
-	Card         style.Style
-	MetricGrid   style.Style
-	MetricLabel  style.Style
-	MetricValue  style.Style
-	StationTitle style.Style
-	StationList  style.Style
-	StationRow   style.Style
+// DashboardStyle holds the styles of App.
+type DashboardStyle struct {
+	Page style.Style
 }
 
-var styles = Styles{
+var dashboardStyle = DashboardStyle{
 	Page: demoutil.PageStyle,
+}
 
+// App is a telemetry dashboard with a header, metrics and a station list.
+var App = kitex.FC("Observatory", func(kitex.NoProps) kitex.Node {
+	s := dashboardStyle
+
+	return gfx.View.Style(s.Page,
+		DashboardHeader(),
+		MetricsGrid(),
+		StationList(),
+	)
+})
+
+// DashboardHeaderStyle holds the styles of DashboardHeader.
+type DashboardHeaderStyle struct {
+	Header, Badge, Eyebrow, Title style.Style
+}
+
+var dashboardHeaderStyle = DashboardHeaderStyle{
 	Header: style.S().
 		Display(style.DisplayFlex).
 		AlignItems(style.AlignCenter).
@@ -47,65 +55,47 @@ var styles = Styles{
 	Title: style.S().
 		FontSize(26).
 		FontWeight(style.FontWeightBold),
-
-	Card: demoutil.PanelCardStyle.Padding(20),
-
-	MetricGrid: style.S().
-		Display(style.DisplayGrid).
-		GridTemplateColumns(style.Fr(1), style.Fr(1), style.Fr(1)).
-		GridColumnGap(12).
-		Margin(16, 0),
-
-	MetricLabel: style.S().
-		FontSize(13).
-		FontWeight(style.FontWeightMedium),
-
-	MetricValue: style.S().
-		FontFamily("monospace").
-		FontSize(24),
-
-	StationTitle: style.S().
-		FontSize(18).
-		FontWeight(style.FontWeightBold),
-
-	StationList: style.S().
-		Height(style.Px(112)).
-		OverflowY(style.OverflowAuto).
-		OverflowX(style.OverflowHidden).
-		ScrollbarY(true),
-
-	StationRow: style.S().
-		Padding(6, 5),
 }
 
-var App = kitex.FC("Observatory", func(kitex.NoProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{Style: styles.Page},
-		DashboardHeader(),
-		MetricsGrid(),
-		StationList(),
-	)
-})
-
+// DashboardHeader shows the station badge and the page title.
 var DashboardHeader = kitex.FC("DashboardHeader", func(kitex.NoProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{Style: styles.Header},
+	s := dashboardHeaderStyle
+
+	return gfx.View.Style(s.Header,
 		gfx.Image(gfx.ImageProps{
 			Source:          badge,
 			AccessibleLabel: "Station badge",
-			Style:           styles.Badge,
+			Style:           s.Badge,
 		}),
 		gfx.View(gfx.ViewProps{},
-			gfx.View(gfx.ViewProps{Style: styles.Eyebrow},
+			gfx.View.Style(s.Eyebrow,
 				kitex.Text("TELEMETRY   /   LIVE NETWORK"),
 			),
-			gfx.View(gfx.ViewProps{Style: styles.Title},
+			gfx.View.Style(s.Title,
 				kitex.Text("Station overview"),
 			),
 		),
 	)
 })
 
+// MetricsGridStyle holds the styles of MetricsGrid.
+type MetricsGridStyle struct {
+	Grid style.Style
+}
+
+var metricsGridStyle = MetricsGridStyle{
+	Grid: style.S().
+		Display(style.DisplayGrid).
+		GridTemplateColumns(style.Fr(1), style.Fr(1), style.Fr(1)).
+		GridColumnGap(12).
+		Margin(16, 0),
+}
+
+// MetricsGrid lays the headline metrics out in three columns.
 var MetricsGrid = kitex.FC("MetricsGrid", func(kitex.NoProps) kitex.Node {
-	return gfx.View(gfx.ViewProps{Style: styles.MetricGrid},
+	s := metricsGridStyle
+
+	return gfx.View.Style(s.Grid,
 		MetricCard.Props(MetricCardProps{
 			Label: "Stations online", Value: "08 / 08",
 		}),
@@ -118,56 +108,106 @@ var MetricsGrid = kitex.FC("MetricsGrid", func(kitex.NoProps) kitex.Node {
 	)
 })
 
+// MetricCardStyle holds the styles of MetricCard.
+type MetricCardStyle struct {
+	Label, Value style.Style
+}
+
+var metricCardStyle = MetricCardStyle{
+	Label: style.S().
+		FontSize(13).
+		FontWeight(style.FontWeightMedium),
+
+	Value: style.S().
+		FontFamily("monospace").
+		FontSize(24),
+}
+
+// MetricCardProps configures a MetricCard.
 type MetricCardProps struct {
 	Label string
 	Value string
 }
 
+// MetricCard shows one labelled metric inside a card.
 var MetricCard = kitex.FC("MetricCard", func(p MetricCardProps) kitex.Node {
+	s := metricCardStyle
+
 	return Card(
-		gfx.View(gfx.ViewProps{Style: styles.MetricLabel},
+		gfx.View.Style(s.Label,
 			kitex.Text(p.Label),
 		),
-		gfx.Text(gfx.TextProps{Style: styles.MetricValue},
+		gfx.Text.Style(s.Value,
 			kitex.Text(p.Value),
 		),
 	)
 })
 
+// StationListStyle holds the styles of StationList.
+type StationListStyle struct {
+	Title, List, Row style.Style
+}
+
+var stationListStyle = StationListStyle{
+	Title: style.S().
+		FontSize(18).
+		FontWeight(style.FontWeightBold),
+
+	List: style.S().
+		Height(style.Px(112)).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden).
+		ScrollbarY(true),
+
+	Row: style.S().Padding(6, 5),
+}
+
+// StationList lists the reporting stations in a scrolling card.
 var StationList = kitex.FC("StationList", func(kitex.NoProps) kitex.Node {
-	names := []string{
-		"Juniper Ridge",
-		"Cedar Basin",
-		"North Crossing",
-		"Glacier Lake",
-		"Fern Hollow",
-		"East Fork",
-		"Slate Valley",
-		"Silver Creek",
-	}
-	entries := make([]kitex.Node, 0, len(names))
-	for i, name := range names {
-		line := fmt.Sprintf("%02d   /   %s", i+1, name)
-		entries = append(entries, gfx.View(gfx.ViewProps{
-			Key:   name,
-			Style: styles.StationRow,
-		}, kitex.Text(line)))
-	}
+	s := stationListStyle
 
 	return Card(
-		gfx.View(gfx.ViewProps{Style: styles.StationTitle},
+		gfx.View.Style(s.Title,
 			kitex.Text("Reporting stations"),
 		),
-		gfx.View(gfx.ViewProps{
-			ID:    "stations",
-			Style: styles.StationList,
-		}, entries...),
+		gfx.View(gfx.ViewProps{ID: "stations", Style: s.List},
+			kitex.Map(stationNames, func(name string, i int) kitex.Node {
+				return gfx.View(gfx.ViewProps{Key: name, Style: s.Row},
+					kitex.Text(fmt.Sprintf("%02d   /   %s", i+1, name)),
+				)
+			}),
+		),
 	)
 })
 
+// CardStyle holds the styles of Card.
+type CardStyle struct {
+	Card style.Style
+}
+
+var cardStyle = CardStyle{
+	Card: demoutil.PanelCardStyle.Padding(20),
+}
+
+// Card wraps its children in a padded panel.
 var Card = kitex.FCC("Card", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
-	return gfx.View(gfx.ViewProps{Style: styles.Card}, children...)
+	s := cardStyle
+
+	return gfx.View.Style(s.Card,
+		children...,
+	)
 })
+
+var stationNames = []string{
+	"Juniper Ridge",
+	"Cedar Basin",
+	"North Crossing",
+	"Glacier Lake",
+	"Fern Hollow",
+	"East Fork",
+	"Slate Valley",
+	"Silver Creek",
+}
 
 var badge = makeBadge()
 
@@ -179,9 +219,11 @@ func makeBadge() image.Image {
 		for x := range size {
 			distance := max(y+x+1-size, x-y-8*scale)
 			coverage := min(1, max(0, float32(distance)+0.5))
+
 			blend := func(base, accent float32) uint8 {
 				return uint8(base + (accent-base)*coverage + 0.5)
 			}
+
 			badge.SetNRGBA(x, y, color.NRGBA{
 				R: blend(2, 99),
 				G: blend(132+float32(y)/(scale*2), 102),

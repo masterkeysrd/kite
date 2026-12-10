@@ -66,7 +66,11 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	clickID(t, env, "table-separate")
 	separateH := boundsOf(t, env, "layout-table").Size.Height
 	if separateH <= collapsedH {
-		t.Fatalf("expected BorderSeparate height (%g) > BorderCollapse height (%g)", separateH, collapsedH)
+		t.Fatalf(
+			"expected BorderSeparate height (%g) > BorderCollapse height (%g)",
+			separateH,
+			collapsedH,
+		)
 	}
 	clickID(t, env, "table-collapse")
 	clickID(t, env, "table-rgba")
@@ -75,7 +79,9 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 	// 4. Lists tab: switching markers renders interactive & nested UL/OL lists.
 	clickID(t, env, "nav-list")
 	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("List layout & markers")
-	for _, id := range []string{"list-circle", "list-square", "list-decimal", "list-none", "list-disc"} {
+	for _, id := range []string{
+		"list-circle", "list-square", "list-decimal", "list-none", "list-disc",
+	} {
 		clickID(t, env, id)
 	}
 	if env.GetNodeByID("list-nested-ul") == nil || env.GetNodeByID("list-nested-ol") == nil {
@@ -114,9 +120,11 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 
 	// Navigate to the Responsive tab at 960x680 (medium breakpoint: >= 760px, < 1040px).
 	clickID(t, env, "nav-responsive")
-	gfxtest.Expect(t, env.GetNodeByID("section-title")).ToHaveTextContent("Responsive @media & viewport")
+	gfxtest.Expect(t, env.GetNodeByID("section-title")).
+		ToHaveTextContent("Responsive @media & viewport")
 	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("960 x 680 px")
-	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Medium (760–1039px)")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
+		ToHaveTextContent("Medium (760–1039px)")
 
 	ws := env.GetNodeByID("responsive-workspace")
 	wsStyle, ok := style.ComputedFor(ws)
@@ -136,7 +144,8 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	// Resize to narrow viewport (600x680): column layout, hidden sidebar, 1-column grid.
 	env.Resize(600, 680, 1)
 	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("600 x 680 px")
-	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Compact (< 760px)")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
+		ToHaveTextContent("Compact (< 760px)")
 
 	wsStyle, _ = style.ComputedFor(ws)
 	if wsStyle.FlexDirection != style.FlexColumn {
@@ -155,13 +164,19 @@ func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
 	// Resize to wide viewport (1120x680): 3-column grid with all 3 cards side by side.
 	env.Resize(1120, 680, 1)
 	gfxtest.Expect(t, env.GetNodeByID("responsive-viewport")).ToHaveTextContent("1120 x 680 px")
-	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).ToHaveTextContent("Wide (>= 1040px)")
+	gfxtest.Expect(t, env.GetNodeByID("responsive-breakpoint")).
+		ToHaveTextContent("Wide (>= 1040px)")
 
 	c1 = boundsOf(t, env, "resp-card-1")
 	c2 = boundsOf(t, env, "resp-card-2")
 	c3 := boundsOf(t, env, "resp-card-3")
 	if !(c1.Origin.X < c2.Origin.X && c2.Origin.X < c3.Origin.X) {
-		t.Fatalf("at 1120px (3-col grid) expected 3 side-by-side cards: c1=%+v c2=%+v c3=%+v", c1, c2, c3)
+		t.Fatalf(
+			"at 1120px (3-col grid) expected 3 side-by-side cards: c1=%+v c2=%+v c3=%+v",
+			c1,
+			c2,
+			c3,
+		)
 	}
 
 	// Switch to dark color scheme: workspace background adapts via @media.

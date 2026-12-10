@@ -23,46 +23,22 @@ type AppProps struct {
 	Clipboard gfx.Clipboard
 }
 
-var capabilitySections = []demoutil.NavItem{
-	{
-		ID:      string(tabAll),
-		Label:   "1. Overview",
-		Title:   "Desktop Capabilities",
-		Summary: "Menus, Context Menu, System Tray, Floating Panel, Backdrops, Clipboard & Launcher.",
-	},
-	{
-		ID:      string(tabMenus),
-		Label:   "2. Menus",
-		Title:   "Menus & Context Menu",
-		Summary: "Declarative menu bars, portable shortcuts, and native or overlay context menus.",
-	},
-	{
-		ID:      string(tabTray),
-		Label:   "3. Tray & Panel",
-		Title:   "System Tray & Panel",
-		Summary: "Dynamic tray icon, title, tooltip updates, and auto-height floating tray panel.",
-	},
-	{
-		ID:      string(tabAppearance),
-		Label:   "4. Appearance",
-		Title:   "Theme & Native Backdrops",
-		Summary: "App color-scheme overrides, per-surface OS backdrops, and declarative style.Q().Backdrop() rules.",
-	},
-	{
-		ID:      string(tabClipboard),
-		Label:   "5. Clipboard",
-		Title:   "Clipboard Workbench",
-		Summary: "Read and write plain text, list MIME formats, read/write custom MIME payloads, and inspect paste events.",
-	},
-	{
-		ID:      string(tabOpen),
-		Label:   "6. Launcher",
-		Title:   "Resource Launcher",
-		Summary: "Open URLs in the default browser, open local files or directories, and reveal paths in the file manager.",
-	},
+// AppStyle holds the styles for App.
+type AppStyle struct {
+	Content style.Style
 }
 
+var appStyle = AppStyle{
+	Content: style.S().
+		Flex(1, 1, style.Px(0)).
+		Width(style.Pct(100)).
+		MinHeight(style.Px(0)),
+}
+
+// App is the capabilities showcase: menus, tray, appearance, clipboard and launcher.
 var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
+	l := appStyle
+
 	store := p.Store
 	if store == nil {
 		store = kitex.UseMemo(newCapabilitiesStore)
@@ -102,10 +78,10 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		store.document = getDoc
 	})
 
-	appMenu := buildMainMenuBar(store, snap, p.Actions)
-	gfx.UseAppMenu(appMenu)
+	gfx.UseAppMenu(buildMainMenuBar(store, snap, p.Actions))
 
-	// Push initial/updated tray metadata when mounted directly on a single engine (e.g. gfxtest).
+	// Push initial/updated tray metadata when mounted directly on a single engine
+	// (e.g. gfxtest).
 	kitex.UseEffect(func() {
 		if tr != nil {
 			tr.SetIcon(snap.TrayIcon())
@@ -133,7 +109,8 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			return
 		}
 		if doc := getDoc(); doc != nil {
-			if host, ok := dom.HostAs[interface{ SetColorSchemePreference(gfx.Preference) }](doc); ok {
+			host, ok := dom.HostAs[interface{ SetColorSchemePreference(gfx.Preference) }](doc)
+			if ok {
 				host.SetColorSchemePreference(pref)
 			}
 		}
@@ -155,7 +132,8 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		if p.Actions.SetMainBackdrop != nil {
 			active = p.Actions.SetMainBackdrop(b)
 		} else if doc := getDoc(); doc != nil {
-			if host, ok := dom.HostAs[interface{ SetBackdrop(gfx.Backdrop) bool }](doc); ok {
+			host, ok := dom.HostAs[interface{ SetBackdrop(gfx.Backdrop) bool }](doc)
+			if ok {
 				active = host.SetBackdrop(b)
 			}
 		}
@@ -176,9 +154,9 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	}
 
 	setCustomTitleBar := func(custom bool) {
-		style := gfx.TitleBarNative
+		titleBarStyle := gfx.TitleBarNative
 		if custom {
-			style = gfx.TitleBarCustom
+			titleBarStyle = gfx.TitleBarCustom
 			// The "Custom (≡)" toggle always promises the ≡ hamburger, so
 			// drop back to Auto App Menu when the in-window MenuBar mode was
 			// previously selected — the user can still re-pick App Menu:
@@ -195,7 +173,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		}
 		// Switch the native OS window chrome live so the native titlebar is
 		// hidden/merged instead of stacking above the Kite-drawn headerbar.
-		winCtrl.SetTitleBarStyle(style)
+		winCtrl.SetTitleBarStyle(titleBarStyle)
 		store.update(func(st *capabilitiesSnapshot) {
 			st.CustomTitleBar = custom
 			if custom && st.AppMenuPref == gfx.AppMenuCustom {
@@ -209,6 +187,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			store.appendLogLocked(st, st.LastMenuEvent)
 		})
 	}
+
 	showCustomWindow := func() {
 		if p.Actions.ShowCustomTitleBarWindow != nil {
 			p.Actions.ShowCustomTitleBarWindow()
@@ -216,116 +195,24 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 		}
 	}
 
-	var topBar kitex.Node = kitex.Empty()
-	var titleBar kitex.Node = kitex.Empty()
-	if snap.CustomTitleBar {
-		var leading kitex.Node
-		if snap.AppMenuPref == gfx.AppMenuCustom {
-			// Explicit in-window MenuBar replaces the ≡ hamburger inline
-			// inside the custom titlebar — never stack both menus at once.
-			// The MenuBar auto-binds the registered AppMenu and hides itself
-			// while the OS global bar hosts it.
-			leading = gfx.MenuBar.Props(gfx.MenuBarProps{
-				ID:    "window-menubar",
-				Style: style.S().Background(style.Transparent).Border(style.Border{}),
-			})
-		} else {
-			// The MenuButton auto-binds the registered AppMenu and takes over
-			// hosting from the OS global bar while mounted.
-			leading = gfx.MenuButton.Props(gfx.MenuButtonProps{
-				ID: "cap-menu-btn",
-			})
-		}
-		titleBar = gfx.TitleBar.Props(gfx.TitleBarProps{
-			ID:      "cap-titlebar",
-			Title:   "Kite Capabilities",
-			Leading: leading,
-			Trailing: gfx.View(gfx.ViewProps{ID: "cap-titlebar-pill", Style: s.Pill},
-				kitex.Text(fmt.Sprintf("Max=%v Left=%v Inset=%.0f", winCtrl.Maximized, winCtrl.ControlsOnLeft, winCtrl.SafeInset.Top))),
-		})
-	} else {
-		// The MenuBar auto-binds the registered AppMenu and renders only when
-		// the OS global bar is NOT hosting it.
-		topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
-			ID: "window-menubar",
+	selectSection := func(id string) {
+		store.update(func(st *capabilitiesSnapshot) {
+			st.ActiveTab = sectionTab(id)
 		})
 	}
 
-	curSection := capabilitySections[0]
-	for _, sec := range capabilitySections {
-		if sec.ID == string(snap.ActiveTab) {
-			curSection = sec
-			break
-		}
-	}
+	cur := currentSection(snap.ActiveTab)
 
-	var cards []kitex.Node
-	if snap.ActiveTab == tabAll || snap.ActiveTab == tabMenus {
-		cards = append(cards,
-			MenusSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal, Actions: p.Actions}),
-			ContextMenuSection.Props(ContextSectionProps{
-				Store:           store,
-				Snap:            snap,
-				Styles:          s,
-				Actions:         p.Actions,
-				ShowContextMenu: showContextMenu,
-			}),
-		)
-	}
-	if snap.ActiveTab == tabAll || snap.ActiveTab == tabTray {
-		cards = append(cards,
-			TraySection.Props(TraySectionProps{
-				Store:   store,
-				Snap:    snap,
-				Styles:  s,
-				Palette: pal,
-				Actions: p.Actions,
-				Tray:    tr,
-			}),
-			TrayPanelSection.Props(TraySectionProps{
-				Store:   store,
-				Snap:    snap,
-				Styles:  s,
-				Actions: p.Actions,
-				Tray:    tr,
-			}),
-		)
-	}
-	if snap.ActiveTab == tabAll {
-		cards = append(cards,
-			ClipboardSection.Props(ClipboardSectionProps{
-				Store:     store,
-				Styles:    s,
-				Clipboard: p.Clipboard,
-				Compact:   true,
-			}),
-			OpenSection.Props(OpenSectionProps{
-				Store:   store,
-				Styles:  s,
-				Actions: p.Actions,
-			}),
-		)
-	}
-
-	var clipboardNode kitex.Node = kitex.Empty()
-	if snap.ActiveTab == tabClipboard {
-		clipboardNode = ClipboardSection.Props(ClipboardSectionProps{
-			Store:     store,
-			Styles:    s,
-			Clipboard: p.Clipboard,
-		})
-	}
-	var openNode kitex.Node = kitex.Empty()
-	if snap.ActiveTab == tabOpen {
-		openNode = OpenSection.Props(OpenSectionProps{
-			Store:   store,
-			Styles:  s,
-			Actions: p.Actions,
-		})
-	}
-	var appearanceNode kitex.Node = kitex.Empty()
-	if snap.ActiveTab == tabAll || snap.ActiveTab == tabAppearance {
-		appearanceNode = AppearanceSection.Props(AppearanceSectionProps{
+	content := TabContentProps{
+		Store:           store,
+		Snap:            snap,
+		Styles:          s,
+		Palette:         pal,
+		Actions:         p.Actions,
+		Clipboard:       p.Clipboard,
+		Tray:            tr,
+		ShowContextMenu: showContextMenu,
+		Appearance: AppearanceSectionProps{
 			Store:             store,
 			Snap:              snap,
 			Styles:            s,
@@ -337,94 +224,354 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			SetPanelBackdrop:  setPanelBackdrop,
 			SetCustomTitleBar: setCustomTitleBar,
 			ShowCustomWindow:  showCustomWindow,
-		})
+		},
 	}
-
-	var gridNode kitex.Node = kitex.Empty()
-	if len(cards) > 0 {
-		gridNode = gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid}, cards...)
-	}
-
-	prefDefs := []struct {
-		pref  gfx.Preference
-		label string
-	}{
-		{gfx.PreferenceSystem, "System"},
-		{gfx.PreferenceLight, "Light"},
-		{gfx.PreferenceDark, "Dark"},
-	}
-	headerControls := make([]kitex.Node, 0, len(prefDefs)+1)
-	for _, pd := range prefDefs {
-		pref := pd.pref
-		btnStyle := s.Chip
-		if th.Preference == pref {
-			btnStyle = s.ChipActive
-		}
-		headerControls = append(headerControls, gfx.Button(gfx.ButtonProps{
-			ID:      "cap-pref-" + pref.String(),
-			Style:   btnStyle,
-			OnPress: func() { setThemePref(pref) },
-		}, kitex.Text(pd.label)))
-	}
-
-	headerControls = append(headerControls,
-		gfx.View(gfx.ViewProps{ID: "cap-backdrop-pill", Style: s.Pill}, kitex.Text(backdropDisplayLabel(effectiveBackdrop))),
-	)
 
 	return gfx.View(gfx.ViewProps{ID: "page", Style: s.Page},
-		titleBar,
-		topBar,
-		gfx.View(gfx.ViewProps{
-			Style: style.S().
-				Flex(1, 1, style.Px(0)).
-				Width(style.Pct(100)).
-				MinHeight(style.Px(0)),
-		},
+		WindowChrome.Props(WindowChromeProps{
+			Styles:     s,
+			Custom:     snap.CustomTitleBar,
+			InlineMenu: snap.AppMenuPref == gfx.AppMenuCustom,
+			Pill: fmt.Sprintf("Max=%v Left=%v Inset=%.0f",
+				winCtrl.Maximized, winCtrl.ControlsOnLeft, winCtrl.SafeInset.Top),
+		}),
+		gfx.View.Style(l.Content,
 			demoutil.Showcase.Props(demoutil.ShowcaseProps{
-				Brand:         "Capabilities",
-				Eyebrow:       "KITE  /  GFX",
-				SidebarWidth:  204,
-				Hint:          "Menus, Context Menu, Tray, Backdrops, Clipboard & Launcher (" + pal.Name + " theme).",
+				Brand:        "Capabilities",
+				Eyebrow:      "KITE  /  GFX",
+				SidebarWidth: 204,
+				Hint: "Menus, Context Menu, Tray, Backdrops, Clipboard & Launcher (" +
+					pal.Name + " theme).",
 				Items:         capabilitySections,
-				ActiveID:      curSection.ID,
+				ActiveID:      cur.ID,
 				TransparentBg: snap.BgOpacity != bgOpacityAuto,
-				OnSelect:      func(id string) { store.update(func(st *capabilitiesSnapshot) { st.ActiveTab = sectionTab(id) }) },
-				Title:         curSection.Title,
-				Summary:       curSection.Summary,
-				HeaderExtra:   gfx.View(gfx.ViewProps{Style: s.WrapRow}, headerControls...),
+				OnSelect:      selectSection,
+				Title:         cur.Title,
+				Summary:       cur.Summary,
+				HeaderExtra: HeaderControls.Props(HeaderControlsProps{
+					Styles:     s,
+					Preference: th.Preference,
+					Backdrop:   effectiveBackdrop,
+					OnPref:     setThemePref,
+				}),
 			},
-				gridNode,
-				clipboardNode,
-				openNode,
-				appearanceNode,
-				EventLogSection.Props(SectionProps{Store: store, Snap: snap, Styles: s, Palette: pal}),
+				TabContent.Props(content),
+				EventLogSection.Props(SectionProps{
+					Store:   store,
+					Snap:    snap,
+					Styles:  s,
+					Palette: pal,
+				}),
 			),
 		),
 	)
 })
 
+// WindowChromeProps configures WindowChrome.
+type WindowChromeProps struct {
+	Styles     Styles
+	Custom     bool
+	InlineMenu bool
+	Pill       string
+}
+
+// WindowChrome shows the Kite-drawn title bar, or the in-window menu bar.
+var WindowChrome = kitex.FC("WindowChrome", func(p WindowChromeProps) kitex.Node {
+	s := p.Styles
+
+	return kitex.IfElseFn(p.Custom,
+		func() kitex.Node {
+			return gfx.TitleBar.Props(gfx.TitleBarProps{
+				ID:    "cap-titlebar",
+				Title: "Kite Capabilities",
+				Leading: TitleBarLeading.Props(TitleBarLeadingProps{
+					InlineMenu: p.InlineMenu,
+				}),
+				Trailing: gfx.View(gfx.ViewProps{ID: "cap-titlebar-pill", Style: s.Pill},
+					kitex.Text(p.Pill),
+				),
+			})
+		},
+		func() kitex.Node {
+			// The MenuBar auto-binds the registered AppMenu and renders only when
+			// the OS global bar is NOT hosting it.
+			return gfx.MenuBar.Props(gfx.MenuBarProps{ID: "window-menubar"})
+		},
+	)
+})
+
+// TitleBarLeadingStyle holds the styles for TitleBarLeading.
+type TitleBarLeadingStyle struct {
+	MenuBar style.Style
+}
+
+var titleBarLeadingStyle = TitleBarLeadingStyle{
+	MenuBar: style.S().Background(style.Transparent).Border(style.Border{}),
+}
+
+// TitleBarLeadingProps configures TitleBarLeading.
+type TitleBarLeadingProps struct {
+	InlineMenu bool
+}
+
+// TitleBarLeading picks the menu control that leads the custom title bar.
+var TitleBarLeading = kitex.FC("TitleBarLeading", func(p TitleBarLeadingProps) kitex.Node {
+	s := titleBarLeadingStyle
+
+	return kitex.IfElseFn(p.InlineMenu,
+		func() kitex.Node {
+			// Explicit in-window MenuBar replaces the ≡ hamburger inline inside
+			// the custom titlebar — never stack both menus at once. The MenuBar
+			// auto-binds the registered AppMenu and hides itself while the OS
+			// global bar hosts it.
+			return gfx.MenuBar.Props(gfx.MenuBarProps{
+				ID:    "window-menubar",
+				Style: s.MenuBar,
+			})
+		},
+		func() kitex.Node {
+			// The MenuButton auto-binds the registered AppMenu and takes over
+			// hosting from the OS global bar while mounted.
+			return gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "cap-menu-btn"})
+		},
+	)
+})
+
+// HeaderControlsProps configures HeaderControls.
+type HeaderControlsProps struct {
+	Styles     Styles
+	Preference gfx.Preference
+	Backdrop   gfx.Backdrop
+	OnPref     func(gfx.Preference)
+}
+
+// HeaderControls picks the color scheme and shows the active backdrop.
+var HeaderControls = kitex.FC("HeaderControls", func(p HeaderControlsProps) kitex.Node {
+	s := p.Styles
+
+	chips := chipsOf(prefChoices, p.Preference, p.OnPref)
+
+	return gfx.View.Style(s.WrapRow,
+		kitex.Map(chips, func(c chipSpec, _ int) kitex.Node {
+			return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+		}),
+		gfx.View(gfx.ViewProps{ID: "cap-backdrop-pill", Style: s.Pill},
+			kitex.Text(backdropDisplayLabel(p.Backdrop)),
+		),
+	)
+})
+
+// TabContentProps configures TabContent.
+type TabContentProps struct {
+	Store           *capabilitiesStore
+	Snap            capabilitiesSnapshot
+	Styles          Styles
+	Palette         palette
+	Actions         hostActions
+	Clipboard       gfx.Clipboard
+	Tray            tray.Tray
+	ShowContextMenu func(x, y float32)
+	Appearance      AppearanceSectionProps
+}
+
+// TabContent renders the sections that belong to the active tab.
+var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
+	tab := p.Snap.ActiveTab
+	inGrid := tab == tabAll || tab == tabMenus || tab == tabTray
+
+	return kitex.Fragment(
+		kitex.If(inGrid, func() kitex.Node {
+			return SectionGrid.Props(p)
+		}),
+		kitex.If(tab == tabClipboard, func() kitex.Node {
+			return ClipboardSection.Props(ClipboardSectionProps{
+				Store:     p.Store,
+				Styles:    p.Styles,
+				Clipboard: p.Clipboard,
+			})
+		}),
+		kitex.If(tab == tabOpen, func() kitex.Node {
+			return OpenSection.Props(OpenSectionProps{
+				Store:   p.Store,
+				Styles:  p.Styles,
+				Actions: p.Actions,
+			})
+		}),
+		kitex.If(tab == tabAll || tab == tabAppearance, func() kitex.Node {
+			return AppearanceSection.Props(p.Appearance)
+		}),
+	)
+})
+
+// SectionGrid lays out the overview cards for the all, menus and tray tabs.
+var SectionGrid = kitex.FC("SectionGrid", func(p TabContentProps) kitex.Node {
+	s := p.Styles
+	tab := p.Snap.ActiveTab
+
+	traySection := TraySectionProps{
+		Store:   p.Store,
+		Snap:    p.Snap,
+		Styles:  s,
+		Palette: p.Palette,
+		Actions: p.Actions,
+		Tray:    p.Tray,
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "sections-grid", Style: s.Grid},
+		kitex.If(tab == tabAll || tab == tabMenus, func() kitex.Node {
+			return kitex.Fragment(
+				MenusSection.Props(SectionProps{
+					Store:   p.Store,
+					Snap:    p.Snap,
+					Styles:  s,
+					Palette: p.Palette,
+					Actions: p.Actions,
+				}),
+				ContextMenuSection.Props(ContextSectionProps{
+					Store:           p.Store,
+					Snap:            p.Snap,
+					Styles:          s,
+					Actions:         p.Actions,
+					ShowContextMenu: p.ShowContextMenu,
+				}),
+			)
+		}),
+		kitex.If(tab == tabAll || tab == tabTray, func() kitex.Node {
+			return kitex.Fragment(
+				TraySection.Props(traySection),
+				TrayPanelSection.Props(TraySectionProps{
+					Store:   p.Store,
+					Snap:    p.Snap,
+					Styles:  s,
+					Actions: p.Actions,
+					Tray:    p.Tray,
+				}),
+			)
+		}),
+		kitex.If(tab == tabAll, func() kitex.Node {
+			return kitex.Fragment(
+				ClipboardSection.Props(ClipboardSectionProps{
+					Store:     p.Store,
+					Styles:    s,
+					Clipboard: p.Clipboard,
+					Compact:   true,
+				}),
+				OpenSection.Props(OpenSectionProps{
+					Store:   p.Store,
+					Styles:  s,
+					Actions: p.Actions,
+				}),
+			)
+		}),
+	)
+})
+
+// EventLogSection lists the recorded events, newest first.
 var EventLogSection = kitex.FC("EventLogSection", func(p SectionProps) kitex.Node {
 	s := p.Styles
-	lines := make([]kitex.Node, 0, len(p.Snap.Events))
-	for _, ev := range slices.Backward(p.Snap.Events) {
-		lines = append(lines, gfx.View(gfx.ViewProps{Style: s.LogLine}, kitex.Text(ev)))
-	}
-	if len(lines) == 0 {
-		lines = append(lines, gfx.View(gfx.ViewProps{Style: s.LogLine}, kitex.Text("No events recorded.")))
+
+	events := slices.Clone(p.Snap.Events)
+	slices.Reverse(events)
+
+	clearLog := func() {
+		p.Store.clearLog()
 	}
 
 	return gfx.View(gfx.ViewProps{ID: "card-log", Style: s.LogCard},
-		gfx.View(gfx.ViewProps{Style: s.LogHeader},
-			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Event Log")),
+		gfx.View.Style(s.LogHeader,
+			gfx.View.Style(s.CardTitle,
+				kitex.Text("Event Log"),
+			),
 			gfx.Button(gfx.ButtonProps{
 				ID:      "btn-clear-log",
 				Style:   s.Chip,
-				OnPress: func() { p.Store.clearLog() },
-			}, kitex.Text("Clear")),
+				OnPress: clearLog,
+			},
+				kitex.Text("Clear"),
+			),
 		),
-		gfx.View(gfx.ViewProps{ID: "event-log", Style: s.LogWell}, lines...),
+		gfx.View(gfx.ViewProps{ID: "event-log", Style: s.LogWell},
+			kitex.IfElseFn(len(events) == 0,
+				func() kitex.Node {
+					return gfx.View.Style(s.LogLine,
+						kitex.Text("No events recorded."),
+					)
+				},
+				func() kitex.Node {
+					return kitex.Map(events, func(ev string, i int) kitex.Node {
+						return gfx.View(gfx.ViewProps{
+							Key:   fmt.Sprintf("event-%d", i),
+							Style: s.LogLine,
+						},
+							kitex.Text(ev),
+						)
+					})
+				},
+			),
+		),
 	)
 })
+
+func currentSection(tab sectionTab) demoutil.NavItem {
+	for _, sec := range capabilitySections {
+		if sec.ID == string(tab) {
+			return sec
+		}
+	}
+
+	return capabilitySections[0]
+}
+
+var capabilitySections = []demoutil.NavItem{
+	{
+		ID:    string(tabAll),
+		Label: "1. Overview",
+		Title: "Desktop Capabilities",
+		Summary: "Menus, Context Menu, System Tray, Floating Panel, Backdrops, " +
+			"Clipboard & Launcher.",
+	},
+	{
+		ID:    string(tabMenus),
+		Label: "2. Menus",
+		Title: "Menus & Context Menu",
+		Summary: "Declarative menu bars, portable shortcuts, and native or overlay " +
+			"context menus.",
+	},
+	{
+		ID:    string(tabTray),
+		Label: "3. Tray & Panel",
+		Title: "System Tray & Panel",
+		Summary: "Dynamic tray icon, title, tooltip updates, and auto-height " +
+			"floating tray panel.",
+	},
+	{
+		ID:    string(tabAppearance),
+		Label: "4. Appearance",
+		Title: "Theme & Native Backdrops",
+		Summary: "App color-scheme overrides, per-surface OS backdrops, and " +
+			"declarative style.Q().Backdrop() rules.",
+	},
+	{
+		ID:    string(tabClipboard),
+		Label: "5. Clipboard",
+		Title: "Clipboard Workbench",
+		Summary: "Read and write plain text, list MIME formats, read/write custom " +
+			"MIME payloads, and inspect paste events.",
+	},
+	{
+		ID:    string(tabOpen),
+		Label: "6. Launcher",
+		Title: "Resource Launcher",
+		Summary: "Open URLs in the default browser, open local files or " +
+			"directories, and reveal paths in the file manager.",
+	},
+}
+
+var prefChoices = []choice[gfx.Preference]{
+	{"cap-pref-" + gfx.PreferenceSystem.String(), "System", gfx.PreferenceSystem},
+	{"cap-pref-" + gfx.PreferenceLight.String(), "Light", gfx.PreferenceLight},
+	{"cap-pref-" + gfx.PreferenceDark.String(), "Dark", gfx.PreferenceDark},
+}
 
 // --- Entrypoints -------------------------------------------------------------
 
@@ -465,7 +612,10 @@ func runTrayOnly(store *capabilitiesStore) error {
 	})
 }
 
-func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, transparent bool) error {
+func runMultiSurface(
+	store *capabilitiesStore,
+	customMenus, customTitleBar, transparent bool,
+) error {
 	app, err := gfx.NewApp(gfx.AppConfig{})
 	if err != nil {
 		return err
@@ -632,10 +782,22 @@ func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, tran
 }
 
 func main() {
-	trayOnly := flag.Bool("tray-only", false, "run as a tray-panel-only accessory app without a main window")
-	customMenus := flag.Bool("custom-menus", false, "prefer Kite GPU floating popups for context menus instead of OS-native context menus")
-	customTitleBar := flag.Bool("custom-titlebar", false, "open the main window with OS-extended custom titlebar chrome")
-	transparent := flag.Bool("transparent", false, "open the main window with a per-pixel transparent surface (no backdrop)")
+	trayOnly := flag.Bool(
+		"tray-only", false,
+		"run as a tray-panel-only accessory app without a main window",
+	)
+	customMenus := flag.Bool(
+		"custom-menus", false,
+		"prefer Kite GPU floating popups for context menus instead of OS-native context menus",
+	)
+	customTitleBar := flag.Bool(
+		"custom-titlebar", false,
+		"open the main window with OS-extended custom titlebar chrome",
+	)
+	transparent := flag.Bool(
+		"transparent", false,
+		"open the main window with a per-pixel transparent surface (no backdrop)",
+	)
 	flag.Parse()
 
 	store := newCapabilitiesStore()

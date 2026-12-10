@@ -12,7 +12,12 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-func buildTrayMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actions hostActions, trayOnly bool) menu.Menu {
+func buildTrayMenu(
+	store *capabilitiesStore,
+	snap capabilitiesSnapshot,
+	actions hostActions,
+	trayOnly bool,
+) menu.Menu {
 	var items []menu.Item
 	if !trayOnly {
 		items = append(items, menu.Item{
@@ -81,6 +86,7 @@ func buildTrayMenu(store *capabilitiesStore, snap capabilitiesSnapshot, actions 
 			},
 		},
 	)
+
 	return menu.New(items...)
 }
 
@@ -104,21 +110,44 @@ type TraySectionProps struct {
 	Tray    tray.Tray
 }
 
+// TraySection previews the tray icon and cycles its icon, title and tooltip.
 var TraySection = kitex.FC("TraySection", func(p TraySectionProps) kitex.Node {
 	s := p.Styles
-	icon := p.Snap.TrayIcon()
+
 	modeLabel := "Template: true"
-	if !icon.Template {
+	if !p.Snap.TrayIcon().Template {
 		modeLabel = "Template: false"
 	}
 
+	cycleIcon := func() {
+		p.Store.cycleIcon("MainWindow")
+		syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+	}
+
+	cycleTitle := func() {
+		p.Store.cycleTitle("MainWindow")
+		syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+	}
+
+	cycleTooltip := func() {
+		p.Store.cycleTooltip("MainWindow")
+		syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
+	}
+
 	return gfx.View(gfx.ViewProps{ID: "card-tray", Style: s.Card},
-		gfx.View(gfx.ViewProps{Style: s.CardHeader},
-			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("System Tray & Dynamic Icon")),
-			gfx.View(gfx.ViewProps{ID: "tray-badge-pill", Style: s.Pill}, kitex.Text(p.Snap.Badge.Label())),
-		),
-		gfx.View(gfx.ViewProps{Style: s.PreviewBox},
-			gfx.Image(gfx.ImageProps{ID: "tray-preview-img", Source: previewTrayIconFor(p.Snap.Badge, p.Palette), Style: s.TrayPreviewImg}),
+		CardHeader.Props(CardHeaderProps{
+			Styles: s,
+			Title:  "System Tray & Dynamic Icon",
+			Pill: gfx.View(gfx.ViewProps{ID: "tray-badge-pill", Style: s.Pill},
+				kitex.Text(p.Snap.Badge.Label()),
+			),
+		}),
+		gfx.View.Style(s.PreviewBox,
+			gfx.Image(gfx.ImageProps{
+				ID:     "tray-preview-img",
+				Source: previewTrayIconFor(p.Snap.Badge, p.Palette),
+				Style:  s.TrayPreviewImg,
+			}),
 			gfx.View(gfx.ViewProps{},
 				gfx.View(gfx.ViewProps{ID: "tray-title-readout", Style: s.Mono},
 					kitex.Text("Title: "+p.Snap.TrayTitle()+" ("+modeLabel+")"),
@@ -128,37 +157,36 @@ var TraySection = kitex.FC("TraySection", func(p TraySectionProps) kitex.Node {
 				),
 			),
 		),
-		gfx.View(gfx.ViewProps{Style: s.WrapRow},
+		gfx.View.Style(s.WrapRow,
 			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-cycle-icon",
-				Style: s.Primary,
-				OnPress: func() {
-					p.Store.cycleIcon("MainWindow")
-					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
-				},
-			}, kitex.Text("Cycle Icon")),
+				ID:      "btn-cycle-icon",
+				Style:   s.Primary,
+				OnPress: cycleIcon,
+			},
+				kitex.Text("Cycle Icon"),
+			),
 			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-cycle-title",
-				Style: s.Quiet,
-				OnPress: func() {
-					p.Store.cycleTitle("MainWindow")
-					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
-				},
-			}, kitex.Text("Cycle Title")),
+				ID:      "btn-cycle-title",
+				Style:   s.Quiet,
+				OnPress: cycleTitle,
+			},
+				kitex.Text("Cycle Title"),
+			),
 			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-cycle-tooltip",
-				Style: s.Quiet,
-				OnPress: func() {
-					p.Store.cycleTooltip("MainWindow")
-					syncTrayWithHost(p.Store.snapshot(), p.Actions, p.Tray)
-				},
-			}, kitex.Text("Update Tooltip")),
+				ID:      "btn-cycle-tooltip",
+				Style:   s.Quiet,
+				OnPress: cycleTooltip,
+			},
+				kitex.Text("Update Tooltip"),
+			),
 		),
 	)
 })
 
+// TrayPanelSection controls the floating tray panel from the main window.
 var TrayPanelSection = kitex.FC("TrayPanelSection", func(p TraySectionProps) kitex.Node {
 	s := p.Styles
+
 	pinLabel := "Pin Panel"
 	pinStyle := s.Quiet
 	if p.Snap.Pinned {
@@ -170,40 +198,50 @@ var TrayPanelSection = kitex.FC("TrayPanelSection", func(p TraySectionProps) kit
 		visLabel = "Visible"
 	}
 
+	togglePanel := func() {
+		p.Store.log("MainWindow: Toggle Tray Panel")
+		if p.Actions.TogglePanel != nil {
+			p.Actions.TogglePanel()
+		}
+	}
+
+	togglePin := func() {
+		next := !p.Store.snapshot().Pinned
+		p.Store.setPinned(next, "MainWindow")
+		if p.Actions.SetPanelPinned != nil {
+			p.Actions.SetPanelPinned(next)
+		}
+	}
+
 	return gfx.View(gfx.ViewProps{ID: "card-panel", Style: s.Card},
-		gfx.View(gfx.ViewProps{Style: s.CardHeader},
-			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Tray Panel")),
-			gfx.View(gfx.ViewProps{ID: "main-panel-status", Style: s.PillMuted},
-				kitex.Text(fmt.Sprintf("%s • Opens: %d", visLabel, p.Snap.PanelOpens)),
+		CardHeader.Props(CardHeaderProps{
+			Styles: s,
+			Title:  "Tray Panel",
+			Pill: gfx.View(gfx.ViewProps{ID: "main-panel-status", Style: s.PillMuted},
+				kitex.Textf("%s • Opens: %d", visLabel, p.Snap.PanelOpens),
+			),
+		}),
+		gfx.View.Style(s.Body,
+			kitex.Text("Persistent floating panel bound to the tray icon with auto-height "+
+				"sizing, Escape/blur hide, and pin control."),
+		),
+		gfx.View.Style(s.WrapRow,
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-toggle-panel",
+				Style:   s.Primary,
+				OnPress: togglePanel,
+			},
+				kitex.Text("Toggle Tray Panel"),
+			),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "btn-toggle-pin",
+				Style:   pinStyle,
+				OnPress: togglePin,
+			},
+				kitex.Text(pinLabel),
 			),
 		),
-		gfx.View(gfx.ViewProps{Style: s.Body},
-			kitex.Text("Persistent floating panel bound to the tray icon with auto-height sizing, Escape/blur hide, and pin control."),
-		),
-		gfx.View(gfx.ViewProps{Style: s.WrapRow},
-			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-toggle-panel",
-				Style: s.Primary,
-				OnPress: func() {
-					p.Store.log("MainWindow: Toggle Tray Panel")
-					if p.Actions.TogglePanel != nil {
-						p.Actions.TogglePanel()
-					}
-				},
-			}, kitex.Text("Toggle Tray Panel")),
-			gfx.Button(gfx.ButtonProps{
-				ID:    "btn-toggle-pin",
-				Style: pinStyle,
-				OnPress: func() {
-					next := !p.Store.snapshot().Pinned
-					p.Store.setPinned(next, "MainWindow")
-					if p.Actions.SetPanelPinned != nil {
-						p.Actions.SetPanelPinned(next)
-					}
-				},
-			}, kitex.Text(pinLabel)),
-		),
-		gfx.View(gfx.ViewProps{Style: s.ContextHint},
+		gfx.View.Style(s.ContextHint,
 			kitex.Text("Run with --tray-only for accessory mode (no Dock icon)."),
 		),
 	)
@@ -215,6 +253,7 @@ type TrayPanelProps struct {
 	TrayOnly bool
 }
 
+// TrayPanelView is the content of the floating tray panel.
 var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node {
 	store := p.Store
 	if store == nil {
@@ -223,7 +262,97 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 	snap := useCapabilitiesStore(store)
 	th := gfx.UseTheme()
 	pal := resolveThemePalette(th)
-	s := themed(pal)
+	s := panelStyles(themed(pal))
+
+	visible := gfx.UseVisible()
+	kitex.UseEffect(func() {
+		store.setPanelVisible(visible)
+	}, visible)
+
+	// Declaratively bind tray metadata and context menu from the panel component.
+	gfx.UseTrayIcon(snap.TrayIcon())
+	gfx.UseTrayTitle(snap.TrayTitle())
+	gfx.UseTrayTooltip(snap.TrayTooltip())
+	gfx.UseTrayMenu(buildTrayMenu(store, snap, p.Actions, p.TrayOnly))
+
+	setBadge := func(b trayBadgeState) {
+		store.setBadge(b, "TrayPanel")
+		syncTrayWithHost(store.snapshot(), p.Actions, nil)
+	}
+
+	closePanel := func() {
+		store.log("TrayPanel: Close")
+		if p.Actions.HidePanel != nil {
+			p.Actions.HidePanel()
+		}
+	}
+
+	addRow := func() {
+		store.addPanelNote()
+	}
+
+	removeRow := func() {
+		store.removePanelNote()
+	}
+
+	togglePin := func() {
+		next := !store.snapshot().Pinned
+		store.setPinned(next, "TrayPanel")
+		if p.Actions.SetPanelPinned != nil {
+			p.Actions.SetPanelPinned(next)
+		}
+	}
+
+	showMain := func() {
+		store.log("TrayPanel: Show Main Window")
+		if p.Actions.ShowMainWindow != nil {
+			p.Actions.ShowMainWindow()
+		}
+	}
+
+	quit := func() {
+		if p.Actions.Quit != nil {
+			p.Actions.Quit()
+		}
+	}
+
+	return gfx.View(gfx.ViewProps{ID: "panel-root", Style: s.PanelRoot},
+		gfx.View.Style(s.PanelCard,
+			PanelHeader.Props(PanelHeaderProps{
+				Styles:  s,
+				Palette: pal,
+				Badge:   snap.Badge,
+				Visible: visible,
+				Opens:   snap.PanelOpens,
+				OnClose: closePanel,
+			}),
+			BadgeRow.Props(BadgeRowProps{
+				Styles:  s,
+				Current: snap.Badge,
+				OnPick:  setBadge,
+			}),
+			NotesControls.Props(NotesControlsProps{
+				Styles:   s,
+				Count:    len(snap.PanelNotes),
+				OnAdd:    addRow,
+				OnRemove: removeRow,
+			}),
+			NotesList.Props(NotesListProps{Styles: s, Notes: snap.PanelNotes}),
+			gfx.View.Style(s.Divider),
+			PanelFooter.Props(PanelFooterProps{
+				Styles:     s,
+				Pinned:     snap.Pinned,
+				TrayOnly:   p.TrayOnly,
+				OnPin:      togglePin,
+				OnShowMain: showMain,
+				OnQuit:     quit,
+			}),
+		),
+	)
+})
+
+// panelStyles adapts the themed styles to the translucent tray panel surface.
+func panelStyles(s Styles) Styles {
 	panelQ := style.Q().Backdrop()
 	darkPanelQ := style.Q().Dark().Backdrop()
 	s = applyGlassBackdropStyles(s, surfaceGlass, panelQ, darkPanelQ)
@@ -268,155 +397,212 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 			Color(demoutil.Ink).
 			Border(style.BorderRounded(1, style.RGBA(15, 23, 42, 30), 7)))
 
-	visible := gfx.UseVisible()
-	kitex.UseEffect(func() {
-		store.setPanelVisible(visible)
-	}, visible)
+	return s
+}
 
-	// Declaratively bind tray metadata and context menu from the panel component.
-	gfx.UseTrayIcon(snap.TrayIcon())
-	gfx.UseTrayTitle(snap.TrayTitle())
-	gfx.UseTrayTooltip(snap.TrayTooltip())
-	gfx.UseTrayMenu(buildTrayMenu(store, snap, p.Actions, p.TrayOnly))
+// PanelHeaderProps configures a PanelHeader.
+type PanelHeaderProps struct {
+	Styles  Styles
+	Palette palette
+	Badge   trayBadgeState
+	Visible bool
+	Opens   int
+	OnClose func()
+}
+
+// PanelHeader shows the tray icon, the visibility state and a close button.
+var PanelHeader = kitex.FC("PanelHeader", func(p PanelHeaderProps) kitex.Node {
+	s := p.Styles
 
 	visSummary := "Paused while hidden"
-	if visible {
+	if p.Visible {
 		visSummary = "Active (visible)"
 	}
 
-	badgeButtons := make([]kitex.Node, 0, 3)
-	for _, b := range []trayBadgeState{badgeIdle, badgeActive, badgeAlert} {
-		btnStyle := s.Chip
-		if snap.Badge == b {
-			btnStyle = s.ChipActive
-		}
-		badge := b
-		badgeButtons = append(badgeButtons, gfx.Button(gfx.ButtonProps{
-			ID:    "panel-badge-" + badge.String(),
-			Style: btnStyle,
-			OnPress: func() {
-				store.setBadge(badge, "TrayPanel")
-				syncTrayWithHost(store.snapshot(), p.Actions, nil)
+	return gfx.View.Style(s.PanelHeader,
+		gfx.View.Style(s.Row,
+			gfx.Image(gfx.ImageProps{
+				Source: previewTrayIconFor(p.Badge, p.Palette),
+				Style:  s.TrayPreviewImg,
+			}),
+			gfx.View(gfx.ViewProps{},
+				gfx.View.Style(s.CardTitle,
+					kitex.Text("Tray Panel"),
+				),
+				gfx.View(gfx.ViewProps{ID: "panel-vis-state", Style: s.ContextHint},
+					kitex.Text(visSummary),
+				),
+			),
+		),
+		gfx.View.Style(s.Row,
+			gfx.View(gfx.ViewProps{ID: "panel-open-count", Style: s.Pill},
+				kitex.Textf("Opens: %d", p.Opens),
+			),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "panel-close",
+				Style:   s.Chip,
+				OnPress: p.OnClose,
 			},
-		}, kitex.Text(badge.Label())))
-	}
-
-	noteNodes := make([]kitex.Node, 0, len(snap.PanelNotes))
-	for i, note := range snap.PanelNotes {
-		noteNodes = append(noteNodes, gfx.View(gfx.ViewProps{
-			Key:   fmt.Sprintf("note-%d", i),
-			Style: s.PanelNoteRow,
-		},
-			gfx.Text(gfx.TextProps{Style: s.Mono}, kitex.Text(note)),
-		))
-	}
-
-	pinLabel := "Pin"
-	pinStyle := s.Quiet
-	if snap.Pinned {
-		pinLabel = "Unpin"
-		pinStyle = s.ChipActive
-	}
-
-	var showMainBtn kitex.Node = kitex.Empty()
-	if !p.TrayOnly {
-		showMainBtn = gfx.Button(gfx.ButtonProps{
-			ID:    "panel-show-main",
-			Style: s.Primary,
-			OnPress: func() {
-				store.log("TrayPanel: Show Main Window")
-				if p.Actions.ShowMainWindow != nil {
-					p.Actions.ShowMainWindow()
-				}
-			},
-		}, kitex.Text("Show Main"))
-	}
-
-	return gfx.View(gfx.ViewProps{ID: "panel-root", Style: s.PanelRoot},
-		gfx.View(gfx.ViewProps{Style: s.PanelCard},
-			gfx.View(gfx.ViewProps{Style: s.PanelHeader},
-				gfx.View(gfx.ViewProps{Style: s.Row},
-					gfx.Image(gfx.ImageProps{Source: previewTrayIconFor(snap.Badge, pal), Style: s.TrayPreviewImg}),
-					gfx.View(gfx.ViewProps{},
-						gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Tray Panel")),
-						gfx.View(gfx.ViewProps{ID: "panel-vis-state", Style: s.ContextHint}, kitex.Text(visSummary)),
-					),
-				),
-				gfx.View(gfx.ViewProps{Style: s.Row},
-					gfx.View(gfx.ViewProps{ID: "panel-open-count", Style: s.Pill},
-						kitex.Text(fmt.Sprintf("Opens: %d", snap.PanelOpens)),
-					),
-					gfx.Button(gfx.ButtonProps{
-						ID:    "panel-close",
-						Style: s.Chip,
-						OnPress: func() {
-							store.log("TrayPanel: Close")
-							if p.Actions.HidePanel != nil {
-								p.Actions.HidePanel()
-							}
-						},
-					}, kitex.Text("Close")),
-				),
-			),
-			gfx.View(gfx.ViewProps{Style: s.PanelRow},
-				gfx.Text(gfx.TextProps{Style: s.ContextHint}, kitex.Text("Badge")),
-				gfx.View(gfx.ViewProps{Style: s.Row}, badgeButtons...),
-			),
-			gfx.View(gfx.ViewProps{Style: s.PanelRow},
-				gfx.Text(gfx.TextProps{Style: s.ContextHint},
-					kitex.Text(fmt.Sprintf("Auto-height rows (%d)", len(snap.PanelNotes))),
-				),
-				gfx.View(gfx.ViewProps{Style: s.Row},
-					gfx.Button(gfx.ButtonProps{
-						ID:      "panel-add-row",
-						Style:   s.Chip,
-						OnPress: func() { store.addPanelNote() },
-					}, kitex.Text("+ Row")),
-					gfx.Button(gfx.ButtonProps{
-						ID:       "panel-remove-row",
-						Style:    s.Chip,
-						Disabled: len(snap.PanelNotes) == 0,
-						OnPress:  func() { store.removePanelNote() },
-					}, kitex.Text("- Row")),
-				),
-			),
-			gfx.View(gfx.ViewProps{
-				ID: "panel-notes",
-				Style: style.S().
-					Display(style.DisplayFlex).
-					FlexDirection(style.FlexColumn).
-					RowGap(6).
-					MaxHeight(style.Px(140)).
-					OverflowY(style.OverflowAuto).
-					OverflowX(style.OverflowHidden).
-					ScrollbarY(true),
-			}, noteNodes...),
-			gfx.View(gfx.ViewProps{Style: s.Divider}),
-			gfx.View(gfx.ViewProps{Style: s.PanelFooter},
-				gfx.View(gfx.ViewProps{Style: s.Row},
-					gfx.Button(gfx.ButtonProps{
-						ID:    "panel-pin",
-						Style: pinStyle,
-						OnPress: func() {
-							next := !store.snapshot().Pinned
-							store.setPinned(next, "TrayPanel")
-							if p.Actions.SetPanelPinned != nil {
-								p.Actions.SetPanelPinned(next)
-							}
-						},
-					}, kitex.Text(pinLabel)),
-					showMainBtn,
-				),
-				gfx.Button(gfx.ButtonProps{
-					ID:    "panel-quit",
-					Style: s.Quiet,
-					OnPress: func() {
-						if p.Actions.Quit != nil {
-							p.Actions.Quit()
-						}
-					},
-				}, kitex.Text("Quit")),
+				kitex.Text("Close"),
 			),
 		),
 	)
 })
+
+// BadgeRowProps configures a BadgeRow.
+type BadgeRowProps struct {
+	Styles  Styles
+	Current trayBadgeState
+	OnPick  func(trayBadgeState)
+}
+
+// BadgeRow picks the badge shown on the tray icon.
+var BadgeRow = kitex.FC("BadgeRow", func(p BadgeRowProps) kitex.Node {
+	s := p.Styles
+
+	chips := chipsOf(badgeChoices, p.Current, p.OnPick)
+
+	return gfx.View.Style(s.PanelRow,
+		gfx.Text.Style(s.ContextHint,
+			kitex.Text("Badge"),
+		),
+		gfx.View.Style(s.Row,
+			kitex.Map(chips, func(c chipSpec, _ int) kitex.Node {
+				return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+			}),
+		),
+	)
+})
+
+// NotesControlsProps configures NotesControls.
+type NotesControlsProps struct {
+	Styles   Styles
+	Count    int
+	OnAdd    func()
+	OnRemove func()
+}
+
+// NotesControls adds and removes the auto-height rows of the panel.
+var NotesControls = kitex.FC("NotesControls", func(p NotesControlsProps) kitex.Node {
+	s := p.Styles
+
+	return gfx.View.Style(s.PanelRow,
+		gfx.Text.Style(s.ContextHint,
+			kitex.Textf("Auto-height rows (%d)", p.Count),
+		),
+		gfx.View.Style(s.Row,
+			gfx.Button(gfx.ButtonProps{
+				ID:      "panel-add-row",
+				Style:   s.Chip,
+				OnPress: p.OnAdd,
+			},
+				kitex.Text("+ Row"),
+			),
+			gfx.Button(gfx.ButtonProps{
+				ID:       "panel-remove-row",
+				Style:    s.Chip,
+				Disabled: p.Count == 0,
+				OnPress:  p.OnRemove,
+			},
+				kitex.Text("- Row"),
+			),
+		),
+	)
+})
+
+// NotesListStyle holds the styles for NotesList.
+type NotesListStyle struct {
+	List style.Style
+}
+
+var notesListStyle = NotesListStyle{
+	List: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(6).
+		MaxHeight(style.Px(140)).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden).
+		ScrollbarY(true),
+}
+
+// NotesListProps configures NotesList.
+type NotesListProps struct {
+	Styles Styles
+	Notes  []string
+}
+
+// NotesList shows one row per panel note.
+var NotesList = kitex.FC("NotesList", func(p NotesListProps) kitex.Node {
+	s := p.Styles
+	l := notesListStyle
+
+	return gfx.View(gfx.ViewProps{ID: "panel-notes", Style: l.List},
+		kitex.Map(p.Notes, func(note string, i int) kitex.Node {
+			return gfx.View(gfx.ViewProps{
+				Key:   fmt.Sprintf("note-%d", i),
+				Style: s.PanelNoteRow,
+			},
+				gfx.Text.Style(s.Mono,
+					kitex.Text(note),
+				),
+			)
+		}),
+	)
+})
+
+// PanelFooterProps configures a PanelFooter.
+type PanelFooterProps struct {
+	Styles     Styles
+	Pinned     bool
+	TrayOnly   bool
+	OnPin      func()
+	OnShowMain func()
+	OnQuit     func()
+}
+
+// PanelFooter holds the pin, show-main and quit buttons.
+var PanelFooter = kitex.FC("PanelFooter", func(p PanelFooterProps) kitex.Node {
+	s := p.Styles
+
+	pinLabel := "Pin"
+	pinStyle := s.Quiet
+	if p.Pinned {
+		pinLabel = "Unpin"
+		pinStyle = s.ChipActive
+	}
+
+	return gfx.View.Style(s.PanelFooter,
+		gfx.View.Style(s.Row,
+			gfx.Button(gfx.ButtonProps{
+				ID:      "panel-pin",
+				Style:   pinStyle,
+				OnPress: p.OnPin,
+			},
+				kitex.Text(pinLabel),
+			),
+			kitex.If(!p.TrayOnly, func() kitex.Node {
+				return gfx.Button(gfx.ButtonProps{
+					ID:      "panel-show-main",
+					Style:   s.Primary,
+					OnPress: p.OnShowMain,
+				},
+					kitex.Text("Show Main"),
+				)
+			}),
+		),
+		gfx.Button(gfx.ButtonProps{
+			ID:      "panel-quit",
+			Style:   s.Quiet,
+			OnPress: p.OnQuit,
+		},
+			kitex.Text("Quit"),
+		),
+	)
+})
+
+var badgeChoices = []choice[trayBadgeState]{
+	{"panel-badge-" + badgeIdle.String(), badgeIdle.Label(), badgeIdle},
+	{"panel-badge-" + badgeActive.String(), badgeActive.Label(), badgeActive},
+	{"panel-badge-" + badgeAlert.String(), badgeAlert.Label(), badgeAlert},
+}

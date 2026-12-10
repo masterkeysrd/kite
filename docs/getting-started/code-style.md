@@ -113,13 +113,19 @@ var TaskList = kitex.FC("TaskList", func(p TaskListProps) kitex.Node {
 	s := taskListStyle
 	tasks, setTasks := kitex.UseState(p.Initial)
 
-	toggle := func(id string) { setTasks(toggled(tasks(), id)) }
-	remove := func(id string) { setTasks(without(tasks(), id)) }
+	toggle := func(id string) {
+		setTasks(toggled(tasks(), id))
+	}
 
-	return gfx.View(gfx.ViewProps{Style: s.List},
+	remove := func(id string) {
+		setTasks(without(tasks(), id))
+	}
+
+	return gfx.View.Style(s.List,
 		kitex.If(len(tasks()) == 0, func() kitex.Node {
-			return gfx.View(gfx.ViewProps{Style: s.Empty},
-				kitex.Text("Nothing to do."))
+			return gfx.View.Style(s.Empty,
+				kitex.Text("Nothing to do."),
+			)
 		}),
 		kitex.Map(tasks(), func(t Task, _ int) kitex.Node {
 			return TaskRow.Props(TaskRowProps{
@@ -132,6 +138,91 @@ var TaskList = kitex.FC("TaskList", func(p TaskListProps) kitex.Node {
 	)
 })
 ```
+
+### Write handlers as small functions
+
+Give every handler a body on its own lines, and leave a blank line between handlers. Don't
+squeeze them onto one line, even when the body is a single call: a column of
+`x := func() { ... }` one-liners is hard to scan, and each one has to be reformatted the moment
+it grows a second statement.
+
+```go
+// Instead of
+toggle := func(id int) { dispatch(action{Kind: "toggle", ID: id}) }
+remove := func(id int) { dispatch(action{Kind: "remove", ID: id}) }
+
+// write
+toggle := func(id int) {
+	dispatch(action{Kind: "toggle", ID: id})
+}
+
+remove := func(id int) {
+	dispatch(action{Kind: "remove", ID: id})
+}
+```
+
+The same applies to handlers passed inline, such as `OnPress(func() { ... })`.
+
+### Keep logic out of props
+
+Props should only *name* things: values, styles and handlers. If a prop needs an `if` or more
+than one statement, give it a name above the `return`:
+
+```go
+// Instead of
+gfx.TextInput(gfx.TextInputProps{
+	OnKeyDown: func(e *event.KeyEvent) {
+		if e.MatchString("enter") {
+			e.PreventDefault()
+			add()
+		}
+	},
+})
+
+// write, above the return
+submitOnEnter := func(e *event.KeyEvent) {
+	if e.MatchString("enter") {
+		e.PreventDefault()
+		add()
+	}
+}
+
+// and in the tree
+gfx.TextInput(gfx.TextInputProps{OnKeyDown: submitOnEnter})
+```
+
+The only inline functions in a tree are the render closures you pass to `kitex.Map` and
+`kitex.If`.
+
+### Keep components small
+
+A parent should read like an outline of its children. Split a component when:
+
+- its `return` no longer fits on one screen;
+- its style struct has slots for unrelated parts (a header, a form, a list, a footer);
+- part of the tree has state or handlers that nothing else uses.
+
+```go
+return gfx.View.Style(s.Page,
+	Header.Props(HeaderProps{Title: "Todo list"}),
+	NewTask.Props(NewTaskProps{OnAdd: add}),
+	FilterBar.Props(FilterBarProps{Active: m.Filter, OnSelect: setFilter}),
+	TaskList.Props(TaskListProps{Tasks: visible, OnToggle: toggle}),
+	Footer.Props(FooterProps{Remaining: remaining, OnClear: clearDone}),
+)
+```
+
+**Put state in the lowest component that uses it.** The text of a "new task" input only matters
+to the input row, so `NewTask` owns it with `UseState` and reports the result through an
+`OnAdd(text)` prop. Parents pass data down and receive `On*` callbacks back up.
+
+Remember that a component's state lives only as long as the component is mounted. If you move
+state into a component that is shown inside `kitex.If` (a dialog, a popover), it starts fresh
+every time it opens. When it should survive, keep the state one level up.
+
+**Lists work the same way.** Pass the named handler to an item component and let the item call
+it with its own data (`p.OnToggle(p.Task.ID)`), as `TaskList` does above. That keeps the `Map`
+closure down to a single `return`.
 
 ### Keep conditions and loops in the tree
 
@@ -203,9 +294,19 @@ func Counter() *element.ViewElement {
 	)
 
 	count := 0
-	show := func() { value.SetTextf("%d", count) }
-	inc.OnPress(func() { count++; show() })
-	reset.OnPress(func() { count = 0; show() })
+	show := func() {
+		value.SetTextf("%d", count)
+	}
+
+	inc.OnPress(func() {
+		count++
+		show()
+	})
+
+	reset.OnPress(func() {
+		count = 0
+		show()
+	})
 
 	return root
 }
@@ -221,7 +322,8 @@ Some habits that keep imperative code tidy:
 - **Clean up after yourself.** Register document-level listeners in `OnConnect` and remove them in
   `OnDisconnect`.
 - **Return the concrete type** (`*element.ViewElement`) rather than `dom.Element`, so callers keep
-  the chainable methods.
+  the chainable methods. The exception is an app's entry point (`App`), which returns
+  `dom.Element` or `kitex.Node`.
 
 ## Mixing the two
 
@@ -235,5 +337,44 @@ Pick one approach per component. They meet at two well-defined points:
 
 ## Line length
 
-Aim for lines of about 100 columns. When a props literal or a style chain gets long, put one field
-or one call per line, as in the examples above.
+Aim for lines of about 100 columns. When a style chain gets long, put one call per line, as in
+the examples above.
+
+Props work like the attributes of an HTML opening tag, so they stay on the same line as the
+constructor. If they don't fit, break inside the braces with one field per line, but never move
+the props literal to a line of its own. Children always go on their own lines below, even a
+single `kitex.Text`.
+
+When the only prop is the style, use the tag's `.Style` shortcut instead of a props literal. It
+reads like a styled tag and keeps the line short:
+
+```go
+// Only a style: use .Style.
+return gfx.View.Style(s.Empty,
+	kitex.Text("Nothing here."),
+)
+
+// Not this: a props literal that only sets Style.
+return gfx.View(gfx.ViewProps{Style: s.Empty},
+	kitex.Text("Nothing here."),
+)
+
+// Short props: everything on the opening line.
+return gfx.Button(gfx.ButtonProps{ID: "add", OnPress: add},
+	kitex.Text("Add"),
+)
+
+// Long props: break inside the literal.
+return gfx.View(gfx.ViewProps{
+	ID:    "empty",
+	Style: s.Empty,
+},
+	kitex.Text("Nothing here."),
+)
+
+// Not this: the props on a line of their own.
+return gfx.View(
+	gfx.ViewProps{ID: "empty", Style: s.Empty},
+	kitex.Text("Nothing here."),
+)
+```

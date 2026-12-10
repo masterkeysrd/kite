@@ -47,18 +47,24 @@ func TestToastsStackTopRightAndFollowTheAnchor(t *testing.T) {
 	click(t, env, "notify-warning")
 	click(t, env, "notify-error")
 
-	first, second, third := bounds(t, env, "toast-0"), bounds(t, env, "toast-1"), bounds(t, env, "toast-2")
+	first := bounds(t, env, "toast-0")
+	second := bounds(t, env, "toast-1")
+	third := bounds(t, env, "toast-2")
 	anchor := bounds(t, env, "toast-anchor")
 	if first.Origin.Y != anchor.Origin.Y {
 		t.Errorf("first toast top %g, want the anchor's top %g", first.Origin.Y, anchor.Origin.Y)
 	}
-	if right := first.Origin.X + first.Size.Width; right > anchor.Origin.X+0.5 || right < anchor.Origin.X-0.5 {
+	if right := first.Origin.X + first.Size.Width; right > anchor.Origin.X+0.5 ||
+		right < anchor.Origin.X-0.5 {
 		t.Errorf("toast right edge %g should meet the anchor at %g", right, anchor.Origin.X)
 	}
-	if !(second.Origin.Y > first.Origin.Y+first.Size.Height && third.Origin.Y > second.Origin.Y+second.Size.Height) {
+	stacked := second.Origin.Y > first.Origin.Y+first.Size.Height &&
+		third.Origin.Y > second.Origin.Y+second.Size.Height
+	if !stacked {
 		t.Errorf("toasts overlap instead of stacking: %+v %+v %+v", first, second, third)
 	}
-	gfxtest.Expect(t, env.GetNodeByID("count")).ToHaveTextContent("3 on screen. Each one closes itself after 1h0m0s.")
+	gfxtest.Expect(t, env.GetNodeByID("count")).
+		ToHaveTextContent("3 on screen. Each one closes itself after 1h0m0s.")
 }
 
 func TestToastsCapAtFourAndKeepNewest(t *testing.T) {

@@ -19,121 +19,32 @@ import (
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
-var (
-	centerStageStyle = st.S().
-				Display(st.DisplayFlex).
-				FlexDirection(st.FlexColumn).
-				AlignItems(st.AlignCenter).
-				Width(st.Pct(100)).
-				Padding(2, 2)
-
-	cardWidthStyle = demoutil.CardStyle.Width(st.Cells(60))
-
-	statusStyle = st.S().Foreground(demoutil.Mint)
-
-	overlayCardStyle = st.S().
-				Width(st.Cells(46)).
-				Padding(1, 1).
-				Border(st.RoundedBorder().Color(demoutil.Accent)).
-				Background(demoutil.HeaderBg)
-
-	menuTitleStyle = st.S().
-			Margin(0, 0, 1, 0).
-			Foreground(demoutil.Amber).
-			Bold(true)
-
-	menuListStyle = st.S().
-			ListStyleType(st.ListStyleNone).
-			Margin(0).
-			Padding(0)
-
-	menuRowStyle = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexColumn).
-			Margin(0, 0, 1, 0).
-			Padding(0, 1)
-
-	menuRowActiveStyle = st.S().
-				Background(demoutil.Accent).
-				Foreground(demoutil.InkDark).
-				Bold(true)
-
-	menuRowIdleStyle = st.S().
-				Background(demoutil.CardBg).
-				Foreground(demoutil.White)
-
-	menuDetailStyle       = st.S().Foreground(demoutil.Muted)
-	menuDetailActiveStyle = st.S().Foreground(demoutil.InkDark)
-
-	noMatchStyle = st.S().
-			Padding(0, 1).
-			Foreground(demoutil.Rose)
-)
-
-type suggestion struct {
-	Label  string
-	Detail string
+// AppStyle holds the styles of App.
+type AppStyle struct {
+	Stage  st.Style
+	Card   st.Style
+	Hint   st.Style
+	Input  st.Style
+	Status st.Style
 }
 
-var commandSuggestions = []suggestion{
-	{Label: "git status", Detail: "Show the current worktree status."},
-	{Label: "git switch -c feature/autocomplete", Detail: "Create and switch to a new branch."},
-	{Label: "go test ./...", Detail: "Run the full Go test suite."},
-	{Label: "go test ./kitex", Detail: "Run the Kitex package tests."},
-	{Label: "npm run dev", Detail: "Start the local development server."},
-	{Label: "docker compose up", Detail: "Start the local service stack."},
-	{Label: "kubectl get pods", Detail: "Inspect the current Kubernetes pods."},
-	{Label: "gh pr create", Detail: "Open a pull request from the current branch."},
+var appStyle = AppStyle{
+	Stage: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		AlignItems(st.AlignCenter).
+		Width(st.Pct(100)).
+		Padding(2, 2),
+
+	Card:   demoutil.CardStyle.Width(st.Cells(60)),
+	Hint:   demoutil.HintStyle.Margin(0, 0, 0, 0),
+	Input:  demoutil.InputStyle,
+	Status: st.S().Foreground(demoutil.Mint),
 }
 
-func clampIndex(idx, length int) int {
-	if length <= 0 {
-		return 0
-	}
-	if idx < 0 {
-		return 0
-	}
-	if idx >= length {
-		return length - 1
-	}
-	return idx
-}
-
-func AutocompleteMenu(
-	filtered []suggestion,
-	selectedIndex int,
-	applySuggestion func(suggestion),
-) kx.Node {
-	return term.Box.Style(overlayCardStyle,
-		term.Box.Style(menuTitleStyle, kx.Text("Autocomplete")),
-		kx.IfElse(len(filtered) == 0,
-			term.Box.Style(noMatchStyle,
-				kx.Text("No matches for the current query."),
-			),
-			term.UL.Style(menuListStyle,
-				kx.Map(filtered, func(item suggestion, idx int) kx.Node {
-					active := idx == selectedIndex
-					rowStyle := menuRowStyle.
-						Merge(menuRowIdleStyle).
-						When(active, menuRowActiveStyle)
-					detailStyle := menuDetailStyle.When(active, menuDetailActiveStyle)
-					return term.LI(term.LIProps{
-						Key:   fmt.Sprintf("%s-%d", item.Label, idx),
-						Style: rowStyle,
-						OnClick: func(*event.MouseEvent) {
-							applySuggestion(item)
-						},
-					},
-						kx.Text(item.Label),
-						term.Box.Style(detailStyle, kx.Text(item.Detail)),
-					)
-				}),
-			),
-		),
-	)
-}
-
+// App is a command input with an anchored suggestion menu.
 var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
+	s := appStyle
 	inputRef := kx.UseRef[dom.Element](nil)
 	getQuery, setQuery := kx.UseState("")
 	getMenuOpen, setMenuOpen := kx.UseState(false)
@@ -197,20 +108,54 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		}
 	}, getMenuOpen(), len(filtered), getSelectedIndex(), selectedIndex)
 
+	changeQuery := func(val string) {
+		if getMenuOpen() {
+			setSelectedIndex(0)
+		}
+
+		setQuery(val)
+	}
+
+	onKeyDown := func(ke *event.KeyEvent) {
+		if !isInputFocused() {
+			return
+		}
+
+		switch {
+		case ke.MatchString("ctrl+space"):
+			setMenuOpen(!getMenuOpen())
+			setSelectedIndex(0)
+			ke.PreventDefault()
+			ke.StopPropagation()
+		case getMenuOpen() && ke.MatchString("escape"):
+			setMenuOpen(false)
+			ke.PreventDefault()
+			ke.StopPropagation()
+		case getMenuOpen() && len(filtered) > 0 && ke.MatchString("down"):
+			setSelectedIndex((selectedIndex + 1) % len(filtered))
+			ke.PreventDefault()
+			ke.StopPropagation()
+		case getMenuOpen() && len(filtered) > 0 && ke.MatchString("up"):
+			next := selectedIndex - 1
+			if next < 0 {
+				next = len(filtered) - 1
+			}
+			setSelectedIndex(next)
+			ke.PreventDefault()
+			ke.StopPropagation()
+		case getMenuOpen() && len(filtered) > 0 && ke.MatchString("enter"):
+			applySuggestion(filtered[selectedIndex])
+			ke.PreventDefault()
+			ke.StopPropagation()
+		}
+	}
+
 	statusText := "Ctrl+Space opens autocomplete for the focused input."
 	if len(filtered) > 0 && getMenuOpen() {
 		statusText = fmt.Sprintf("Preview: %s", filtered[selectedIndex].Label)
 	}
 
-	menu := kx.Empty()
-	if getMenuOpen() && inputRef.Current != nil {
-		menu = term.Overlay(term.OverlayProps{
-			Anchor:    inputRef.Current,
-			Placement: geom.PlacementBottom,
-			Flip:      true,
-			ZIndex:    100,
-		}, AutocompleteMenu(filtered, selectedIndex, applySuggestion))
-	}
+	showMenu := getMenuOpen() && inputRef.Current != nil
 
 	return demoutil.Showcase(demoutil.ShowcaseProps{
 		IDPrefix: "autocomplete",
@@ -218,62 +163,161 @@ var App = kx.FC("App", func(_ kx.NoProps) kx.Node {
 		Subtitle: "Anchored term.Overlay palette with live command filtering",
 		Badge:    "KITE / AUTOCOMPLETE",
 	},
-		term.Box.Style(centerStageStyle,
-			term.Box.Style(cardWidthStyle,
-				term.Box.Style(demoutil.HintStyle.Margin(0, 0, 0, 0),
-					kx.Text("Type to filter shell commands. Press Ctrl+Space while focused to open the menu."),
+		term.Box.Style(s.Stage,
+			term.Box.Style(s.Card,
+				term.Box.Style(s.Hint,
+					kx.Text("Type to filter shell commands. "+
+						"Press Ctrl+Space while focused to open the menu."),
 				),
 				term.Input(term.InputProps{
-					Ref:         inputRef,
-					Value:       getQuery(),
-					Placeholder: "Try: git, go, docker, kubectl...",
-					Style:       demoutil.InputStyle,
-					OnValueChange: func(val string) {
-						if getMenuOpen() {
-							setSelectedIndex(0)
-						}
-						setQuery(val)
-					},
-					OnKeyDown: func(ke *event.KeyEvent) {
-						if !isInputFocused() {
-							return
-						}
-
-						switch {
-						case ke.MatchString("ctrl+space"):
-							setMenuOpen(!getMenuOpen())
-							setSelectedIndex(0)
-							ke.PreventDefault()
-							ke.StopPropagation()
-						case getMenuOpen() && ke.MatchString("escape"):
-							setMenuOpen(false)
-							ke.PreventDefault()
-							ke.StopPropagation()
-						case getMenuOpen() && len(filtered) > 0 && ke.MatchString("down"):
-							setSelectedIndex((selectedIndex + 1) % len(filtered))
-							ke.PreventDefault()
-							ke.StopPropagation()
-						case getMenuOpen() && len(filtered) > 0 && ke.MatchString("up"):
-							next := selectedIndex - 1
-							if next < 0 {
-								next = len(filtered) - 1
-							}
-							setSelectedIndex(next)
-							ke.PreventDefault()
-							ke.StopPropagation()
-						case getMenuOpen() && len(filtered) > 0 && ke.MatchString("enter"):
-							applySuggestion(filtered[selectedIndex])
-							ke.PreventDefault()
-							ke.StopPropagation()
-						}
-					},
+					Ref:           inputRef,
+					Value:         getQuery(),
+					Placeholder:   "Try: git, go, docker, kubectl...",
+					Style:         s.Input,
+					OnValueChange: changeQuery,
+					OnKeyDown:     onKeyDown,
 				}),
-				menu,
-				term.Box.Style(statusStyle, kx.Text(statusText)),
+				kx.If(showMenu, func() kx.Node {
+					return term.Overlay(term.OverlayProps{
+						Anchor:    inputRef.Current,
+						Placement: geom.PlacementBottom,
+						Flip:      true,
+						ZIndex:    100,
+					}, AutocompleteMenu.Props(AutocompleteMenuProps{
+						Items:    filtered,
+						Selected: selectedIndex,
+						OnPick:   applySuggestion,
+					}))
+				}),
+				term.Box.Style(s.Status,
+					kx.Text(statusText),
+				),
 			),
 		),
 	)
 })
+
+// AutocompleteMenuStyle holds the styles of AutocompleteMenu.
+type AutocompleteMenuStyle struct {
+	Card         st.Style
+	Title        st.Style
+	NoMatch      st.Style
+	List         st.Style
+	Row          st.Style
+	RowIdle      st.Style
+	RowActive    st.Style
+	Detail       st.Style
+	DetailActive st.Style
+}
+
+var autocompleteMenuStyle = AutocompleteMenuStyle{
+	Card: st.S().
+		Width(st.Cells(46)).
+		Padding(1, 1).
+		Border(st.RoundedBorder().Color(demoutil.Accent)).
+		Background(demoutil.HeaderBg),
+
+	Title: st.S().
+		Margin(0, 0, 1, 0).
+		Foreground(demoutil.Amber).
+		Bold(true),
+
+	NoMatch: st.S().
+		Padding(0, 1).
+		Foreground(demoutil.Rose),
+
+	List: st.S().
+		ListStyleType(st.ListStyleNone).
+		Margin(0).
+		Padding(0),
+
+	Row: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Margin(0, 0, 1, 0).
+		Padding(0, 1),
+
+	RowIdle: st.S().
+		Background(demoutil.CardBg).
+		Foreground(demoutil.White),
+
+	RowActive: st.S().
+		Background(demoutil.Accent).
+		Foreground(demoutil.InkDark).
+		Bold(true),
+
+	Detail:       st.S().Foreground(demoutil.Muted),
+	DetailActive: st.S().Foreground(demoutil.InkDark),
+}
+
+// AutocompleteMenuProps configures AutocompleteMenu.
+type AutocompleteMenuProps struct {
+	Items    []suggestion
+	Selected int
+	OnPick   func(suggestion)
+}
+
+// AutocompleteMenu lists suggestions and highlights the selected one.
+var AutocompleteMenu = kx.FC("AutocompleteMenu", func(p AutocompleteMenuProps) kx.Node {
+	s := autocompleteMenuStyle
+
+	return term.Box.Style(s.Card,
+		term.Box.Style(s.Title,
+			kx.Text("Autocomplete"),
+		),
+		kx.IfElse(len(p.Items) == 0,
+			term.Box.Style(s.NoMatch,
+				kx.Text("No matches for the current query."),
+			),
+			term.UL.Style(s.List,
+				kx.Map(p.Items, func(item suggestion, idx int) kx.Node {
+					active := idx == p.Selected
+					return term.LI(term.LIProps{
+						Key:   fmt.Sprintf("%s-%d", item.Label, idx),
+						Style: s.Row.Merge(s.RowIdle).When(active, s.RowActive),
+						OnClick: func(*event.MouseEvent) {
+							p.OnPick(item)
+						},
+					},
+						kx.Text(item.Label),
+						term.Box.Style(s.Detail.When(active, s.DetailActive),
+							kx.Text(item.Detail),
+						),
+					)
+				}),
+			),
+		),
+	)
+})
+
+type suggestion struct {
+	Label  string
+	Detail string
+}
+
+var commandSuggestions = []suggestion{
+	{Label: "git status", Detail: "Show the current worktree status."},
+	{Label: "git switch -c feature/autocomplete", Detail: "Create and switch to a new branch."},
+	{Label: "go test ./...", Detail: "Run the full Go test suite."},
+	{Label: "go test ./kitex", Detail: "Run the Kitex package tests."},
+	{Label: "npm run dev", Detail: "Start the local development server."},
+	{Label: "docker compose up", Detail: "Start the local service stack."},
+	{Label: "kubectl get pods", Detail: "Inspect the current Kubernetes pods."},
+	{Label: "gh pr create", Detail: "Open a pull request from the current branch."},
+}
+
+func clampIndex(idx, length int) int {
+	if length <= 0 {
+		return 0
+	}
+	if idx < 0 {
+		return 0
+	}
+	if idx >= length {
+		return length - 1
+	}
+	return idx
+}
 
 func main() {
 	defer demoutil.SetupLogging()()

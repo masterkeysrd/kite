@@ -6,6 +6,37 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
+// ShowcaseStyle holds the styles for the Showcase shell.
+type ShowcaseStyle struct {
+	Page     style.Style
+	MainPane style.Style
+	Body     style.Style
+}
+
+var showcaseStyle = ShowcaseStyle{
+	Page: ShellPageStyle,
+	MainPane: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Flex(1, 1, style.Px(0)).
+		MinWidth(style.Px(0)).
+		Height(style.Pct(100)).
+		Media(style.Q().Backdrop(style.BackdropSidebar), style.S().
+			Background(PageBg)).
+		Media(style.Q().Dark().Backdrop(style.BackdropSidebar), style.S().
+			Background(DarkPageBg)),
+	Body: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(16).
+		Flex(1, 1, style.Px(0)).
+		Width(style.Pct(100)).
+		MinWidth(style.Px(0)).
+		Padding(0, 24, 20, 24).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden),
+}
+
 // NavItem describes one entry in the Showcase sidebar navigation.
 type NavItem struct {
 	ID      string
@@ -32,65 +63,191 @@ type ShowcaseProps struct {
 	TransparentBg bool
 }
 
-var (
-	navLightHoverStyle = style.S().Background(NavLightHoverBg).Color(Ink)
-	navDarkGlassHover  = style.S().Background(style.RGBA(255, 255, 255, 26)).Color(White)
+// Showcase is the shared Kitex container component providing the sidebar
+// navigation shell, top bar, and scrollable body area.
+var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) kitex.Node {
+	s := showcaseStyle
 
-	sidebarStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Width(style.Px(200)).
-			Height(style.Pct(100)).
-			Padding(18, 16).
-			Background(SidebarBg).
-			Border(style.Border{Widths: style.Edges{Right: 1}, Color: SidebarBorder}).
-			Color(SidebarText).
-			Media(style.Q().Backdrop(), style.S().
-				Background(TranslucentLightSidebarBg).
-				Border(style.Border{Widths: style.Edges{Right: 1}, Color: style.RGBA(15, 23, 42, 26)}).
-				Color(Slate)).
-			Media(style.Q().Dark().Backdrop(), style.S().
-				Background(TranslucentDarkSidebarBg).
-				Border(style.Border{Widths: style.Edges{Right: 1}, Color: style.RGBA(255, 255, 255, 30)}).
-				Color(DarkText)).
-			Media(style.Q().Backdrop(style.BackdropSidebar), style.S().
-				Background(style.Transparent)).
-			Media(style.Q().Dark().Backdrop(style.BackdropSidebar), style.S().
-				Background(style.Transparent))
+	page := s.Page
+	if p.TransparentBg {
+		page = page.
+			Background(style.Transparent).
+			Media(DarkQuery, style.S().Background(style.Transparent).Color(DarkInk))
+	}
 
-	sideEyebrowStyle = style.S().
-				FontSize(11).
-				FontWeight(style.FontWeightBold).
-				Color(Sky).
-				Media(style.Q().Backdrop(), style.S().Color(Accent)).
-				Media(style.Q().Dark().Backdrop(), style.S().Color(Sky))
-	sideBrandStyle = style.S().
-			FontSize(22).
-			FontWeight(style.FontWeightBold).
-			Color(White).
-			MarginTop(2).
-			Media(style.Q().Backdrop(), style.S().Color(Ink)).
-			Media(style.Q().Dark().Backdrop(), style.S().Color(White))
-	sideNavListStyle = style.S().
-				MarginTop(20).
-				Display(style.DisplayFlex).
-				FlexDirection(style.FlexColumn).
-				RowGap(4)
-	sideNavBtn = style.S().
-			Display(style.DisplayBlock).
-			Width(style.Pct(100)).
-			TextAlign(style.TextAlignLeft).
-			Padding(9, 12).
-			Border(style.BorderRounded(0, style.Transparent, 8)).
-			FocusVisible(&FocusRing).
-			Hover(&NavHoverStyle).
-			Media(style.Q().Backdrop(), style.S().
-				Color(Slate).
-				Hover(&navLightHoverStyle)).
-			Media(style.Q().Dark().Backdrop(), style.S().
-				Color(DarkText).
-				Hover(&navDarkGlassHover))
-	sideNavActive = sideNavBtn.
+	return gfx.View.Style(page,
+		Sidebar.Props(SidebarProps{
+			Brand:       p.Brand,
+			Eyebrow:     p.Eyebrow,
+			Hint:        p.Hint,
+			Width:       p.SidebarWidth,
+			Translucent: p.TransparentBg,
+			Items:       p.Items,
+			ActiveID:    p.ActiveID,
+			OnSelect:    p.OnSelect,
+		}),
+		gfx.View.Style(s.MainPane,
+			TopBar.Props(TopBarProps{
+				Title:   p.Title,
+				Summary: p.Summary,
+				Extra:   p.HeaderExtra,
+			}),
+			gfx.View.Style(s.Body,
+				kitex.Fragment(body...),
+			),
+		),
+	)
+})
+
+// SidebarStyle holds the styles for Sidebar.
+type SidebarStyle struct {
+	Sidebar style.Style
+	Eyebrow style.Style
+	Brand   style.Style
+	NavList style.Style
+	Hint    style.Style
+}
+
+var sidebarStyle = SidebarStyle{
+	Sidebar: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Px(200)).
+		Height(style.Pct(100)).
+		Padding(18, 16).
+		Background(SidebarBg).
+		Border(style.Border{Widths: style.Edges{Right: 1}, Color: SidebarBorder}).
+		Color(SidebarText).
+		Media(style.Q().Backdrop(), style.S().
+			Background(TranslucentLightSidebarBg).
+			Border(style.Border{
+				Widths: style.Edges{Right: 1},
+				Color:  style.RGBA(15, 23, 42, 26),
+			}).
+			Color(Slate)).
+		Media(style.Q().Dark().Backdrop(), style.S().
+			Background(TranslucentDarkSidebarBg).
+			Border(style.Border{
+				Widths: style.Edges{Right: 1},
+				Color:  style.RGBA(255, 255, 255, 30),
+			}).
+			Color(DarkText)).
+		Media(style.Q().Backdrop(style.BackdropSidebar), style.S().
+			Background(style.Transparent)).
+		Media(style.Q().Dark().Backdrop(style.BackdropSidebar), style.S().
+			Background(style.Transparent)),
+	Eyebrow: style.S().
+		FontSize(11).
+		FontWeight(style.FontWeightBold).
+		Color(Sky).
+		Media(style.Q().Backdrop(), style.S().Color(Accent)).
+		Media(style.Q().Dark().Backdrop(), style.S().Color(Sky)),
+	Brand: style.S().
+		FontSize(22).
+		FontWeight(style.FontWeightBold).
+		Color(White).
+		MarginTop(2).
+		Media(style.Q().Backdrop(), style.S().Color(Ink)).
+		Media(style.Q().Dark().Backdrop(), style.S().Color(White)),
+	NavList: style.S().
+		MarginTop(20).
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(4),
+	Hint: style.S().
+		FontSize(12).
+		Color(SidebarMuted).
+		MarginTop(20).
+		Media(style.Q().Backdrop(), style.S().Color(Slate)).
+		Media(style.Q().Dark().Backdrop(), style.S().Color(DarkMuted)),
+}
+
+// SidebarProps configures a Sidebar.
+type SidebarProps struct {
+	Brand       string
+	Eyebrow     string
+	Hint        string
+	Width       float32
+	Translucent bool
+	Items       []NavItem
+	ActiveID    string
+	OnSelect    func(string)
+}
+
+// Sidebar shows the brand, the navigation list and an optional hint.
+var Sidebar = kitex.FC("Sidebar", func(p SidebarProps) kitex.Node {
+	s := sidebarStyle
+
+	sidebar := s.Sidebar
+	if p.Width > 0 {
+		sidebar = sidebar.Width(style.Px(p.Width))
+	}
+	if p.Translucent {
+		sidebar = sidebar.Background(style.RGBA(SidebarBg.R, SidebarBg.G, SidebarBg.B, 190))
+	}
+
+	eyebrow := p.Eyebrow
+	if eyebrow == "" {
+		eyebrow = "KITE  /  GFX"
+	}
+
+	return gfx.View.Style(sidebar,
+		gfx.View.Style(s.Eyebrow,
+			kitex.Text(eyebrow),
+		),
+		gfx.View.Style(s.Brand,
+			kitex.Text(p.Brand),
+		),
+		gfx.View.Style(s.NavList,
+			kitex.Map(p.Items, func(item NavItem, _ int) kitex.Node {
+				return NavButton.Props(NavButtonProps{
+					Key:      item.ID,
+					Item:     item,
+					Active:   item.ID == p.ActiveID,
+					OnSelect: p.OnSelect,
+				})
+			}),
+		),
+		kitex.If(p.Hint != "", func() kitex.Node {
+			return gfx.View.Style(s.Hint,
+				kitex.Text(p.Hint),
+			)
+		}),
+	)
+})
+
+// NavButtonStyle holds the styles for NavButton.
+type NavButtonStyle struct {
+	Button style.Style
+	Active style.Style
+}
+
+var navButtonStyle = newNavButtonStyle()
+
+func newNavButtonStyle() NavButtonStyle {
+	lightHover := style.S().Background(NavLightHoverBg).Color(Ink)
+	darkGlassHover := style.S().
+		Background(style.RGBA(255, 255, 255, 26)).
+		Color(White)
+
+	button := style.S().
+		Display(style.DisplayBlock).
+		Width(style.Pct(100)).
+		TextAlign(style.TextAlignLeft).
+		Padding(9, 12).
+		Border(style.BorderRounded(0, style.Transparent, 8)).
+		FocusVisible(&FocusRing).
+		Hover(&NavHoverStyle).
+		Media(style.Q().Backdrop(), style.S().
+			Color(Slate).
+			Hover(&lightHover)).
+		Media(style.Q().Dark().Backdrop(), style.S().
+			Color(DarkText).
+			Hover(&darkGlassHover))
+
+	return NavButtonStyle{
+		Button: button,
+		Active: button.
 			Background(NavActiveBg).
 			Color(Sky).
 			FontWeight(style.FontWeightSemiBold).
@@ -99,102 +256,82 @@ var (
 				Color(Accent)).
 			Media(style.Q().Dark().Backdrop(), style.S().
 				Background(style.RGBA(56, 189, 248, 46)).
-				Color(style.Hex("#7dd3fc")))
-	sideHintStyle = style.S().
-			FontSize(12).
-			Color(SidebarMuted).
-			MarginTop(20).
-			Media(style.Q().Backdrop(), style.S().Color(Slate)).
-			Media(style.Q().Dark().Backdrop(), style.S().Color(DarkMuted))
-
-	mainPaneStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			Flex(1, 1, style.Px(0)).
-			MinWidth(style.Px(0)).
-			Height(style.Pct(100)).
-			Media(style.Q().Backdrop(style.BackdropSidebar), style.S().
-				Background(PageBg)).
-			Media(style.Q().Dark().Backdrop(style.BackdropSidebar), style.S().
-				Background(DarkPageBg))
-
-	topBarStyle = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter).
-			Padding(20, 24, 14, 24)
-
-	bodyAreaStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(16).
-			Flex(1, 1, style.Px(0)).
-			Width(style.Pct(100)).
-			MinWidth(style.Px(0)).
-			Padding(0, 24, 20, 24).
-			OverflowY(style.OverflowAuto).
-			OverflowX(style.OverflowHidden)
-)
-
-// Showcase is the shared Kitex container component providing the sidebar
-// navigation shell, top bar, and scrollable body area.
-var Showcase = kitex.FCC("Showcase", func(p ShowcaseProps, body ...kitex.Node) kitex.Node {
-	sbStyle := sidebarStyle
-	if p.SidebarWidth > 0 {
-		sbStyle = sbStyle.Width(style.Px(p.SidebarWidth))
+				Color(style.Hex("#7dd3fc"))),
 	}
-	pageStyle := ShellPageStyle
-	if p.TransparentBg {
-		pageStyle = pageStyle.
-			Background(style.Transparent).
-			Media(DarkQuery, style.S().Background(style.Transparent).Color(DarkInk))
-		sbStyle = sbStyle.Background(style.RGBA(SidebarBg.R, SidebarBg.G, SidebarBg.B, 190))
-	}
-	eyebrow := p.Eyebrow
-	if eyebrow == "" {
-		eyebrow = "KITE  /  GFX"
+}
+
+// NavButtonProps configures a NavButton.
+type NavButtonProps struct {
+	Key      string
+	Item     NavItem
+	Active   bool
+	OnSelect func(string)
+}
+
+// NavButton is one entry of the sidebar navigation.
+var NavButton = kitex.FC("NavButton", func(p NavButtonProps) kitex.Node {
+	s := navButtonStyle
+
+	look := s.Button
+	if p.Active {
+		look = s.Active
 	}
 
-	navNodes := make([]kitex.Node, len(p.Items))
-	for i, item := range p.Items {
-		id := item.ID
-		btnStyle := sideNavBtn
-		if id == p.ActiveID {
-			btnStyle = sideNavActive
+	choose := func() {
+		if p.OnSelect != nil {
+			p.OnSelect(p.Item.ID)
 		}
-		navNodes[i] = gfx.Button(gfx.ButtonProps{
-			Key:   id,
-			ID:    "nav-" + id,
-			Style: btnStyle,
-			OnPress: func() {
-				if p.OnSelect != nil {
-					p.OnSelect(id)
-				}
-			},
-		}, kitex.Text(item.Label))
 	}
 
-	return gfx.View(gfx.ViewProps{Style: pageStyle},
-		gfx.View(gfx.ViewProps{Style: sbStyle},
-			gfx.View(gfx.ViewProps{Style: sideEyebrowStyle}, kitex.Text(eyebrow)),
-			gfx.View(gfx.ViewProps{Style: sideBrandStyle}, kitex.Text(p.Brand)),
-			gfx.View(gfx.ViewProps{Style: sideNavListStyle}, navNodes...),
-			kitex.If(p.Hint != "", func() kitex.Node {
-				return gfx.View(gfx.ViewProps{Style: sideHintStyle}, kitex.Text(p.Hint))
+	return gfx.Button(gfx.ButtonProps{
+		ID:      "nav-" + p.Item.ID,
+		Style:   look,
+		OnPress: choose,
+	},
+		kitex.Text(p.Item.Label),
+	)
+})
+
+// TopBarStyle holds the styles for TopBar.
+type TopBarStyle struct {
+	Bar      style.Style
+	Heading  style.Style
+	Subtitle style.Style
+}
+
+var topBarStyle = TopBarStyle{
+	Bar: style.S().
+		Display(style.DisplayFlex).
+		JustifyContent(style.JustifyBetween).
+		AlignItems(style.AlignCenter).
+		Padding(20, 24, 14, 24),
+	Heading:  HeadingStyle,
+	Subtitle: SubtitleStyle.MarginTop(2),
+}
+
+// TopBarProps configures a TopBar.
+type TopBarProps struct {
+	Title   string
+	Summary string
+	Extra   kitex.Node
+}
+
+// TopBar shows the section title, its summary and extra header content.
+var TopBar = kitex.FC("TopBar", func(p TopBarProps) kitex.Node {
+	s := topBarStyle
+
+	return gfx.View.Style(s.Bar,
+		gfx.View(gfx.ViewProps{},
+			gfx.View(gfx.ViewProps{ID: "section-title", Style: s.Heading},
+				kitex.Text(p.Title),
+			),
+			kitex.If(p.Summary != "", func() kitex.Node {
+				return gfx.View.Style(s.Subtitle,
+					kitex.Text(p.Summary),
+				)
 			}),
 		),
-		gfx.View(gfx.ViewProps{Style: mainPaneStyle},
-			gfx.View(gfx.ViewProps{Style: topBarStyle},
-				gfx.View(gfx.ViewProps{},
-					gfx.View(gfx.ViewProps{ID: "section-title", Style: HeadingStyle}, kitex.Text(p.Title)),
-					kitex.If(p.Summary != "", func() kitex.Node {
-						return gfx.View(gfx.ViewProps{Style: SubtitleStyle.MarginTop(2)}, kitex.Text(p.Summary))
-					}),
-				),
-				p.HeaderExtra,
-			),
-			gfx.View(gfx.ViewProps{Style: bodyAreaStyle}, body...),
-		),
+		p.Extra,
 	)
 })
 
@@ -211,25 +348,29 @@ type SectionCardProps struct {
 
 // SectionCard renders a titled content card with an optional note, tag, or
 // header control strip using CardStyle.
-var SectionCard = kitex.FCC("SectionCard", func(p SectionCardProps, body ...kitex.Node) kitex.Node {
-	cardS := CardStyle.Merge(p.Style)
-	headerItems := []kitex.Node{
-		gfx.View(gfx.ViewProps{Style: CardTitleStyle}, kitex.Text(p.Title)),
-	}
-	if p.Tag != "" {
-		headerItems = append(headerItems, gfx.View(gfx.ViewProps{Style: TagStyle}, kitex.Text(p.Tag)))
-	}
-	if p.Note != "" {
-		headerItems = append(headerItems, gfx.View(gfx.ViewProps{Style: CardNoteStyle}, kitex.Text(p.Note)))
-	}
-	if p.Controls != nil {
-		headerItems = append(headerItems, p.Controls)
-	}
-
-	children := make([]kitex.Node, 0, len(body)+1)
-	children = append(children, gfx.View(gfx.ViewProps{Style: CardHeaderStyle}, headerItems...))
-	children = append(children, body...)
-	return gfx.View(gfx.ViewProps{ID: p.ID, Style: cardS}, children...)
+var SectionCard = kitex.FCC("SectionCard", func(
+	p SectionCardProps,
+	body ...kitex.Node,
+) kitex.Node {
+	return gfx.View(gfx.ViewProps{ID: p.ID, Style: CardStyle.Merge(p.Style)},
+		gfx.View.Style(CardHeaderStyle,
+			gfx.View.Style(CardTitleStyle,
+				kitex.Text(p.Title),
+			),
+			kitex.If(p.Tag != "", func() kitex.Node {
+				return gfx.View.Style(TagStyle,
+					kitex.Text(p.Tag),
+				)
+			}),
+			kitex.If(p.Note != "", func() kitex.Node {
+				return gfx.View.Style(CardNoteStyle,
+					kitex.Text(p.Note),
+				)
+			}),
+			p.Controls,
+		),
+		kitex.Fragment(body...),
+	)
 })
 
 // ChipProps configures a toggleable pill button component.
@@ -247,9 +388,8 @@ var Chip = kitex.FC("Chip", func(p ChipProps) kitex.Node {
 	if p.Active {
 		s = ChipActiveStyle
 	}
-	return gfx.Button(gfx.ButtonProps{
-		ID:      p.ID,
-		Style:   s,
-		OnPress: p.OnPress,
-	}, kitex.Text(p.Label))
+
+	return gfx.Button(gfx.ButtonProps{ID: p.ID, Style: s, OnPress: p.OnPress},
+		kitex.Text(p.Label),
+	)
 })

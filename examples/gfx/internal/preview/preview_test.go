@@ -17,7 +17,8 @@ func TestProfilerPort(t *testing.T) {
 		t.Fatalf("disabled: server=%v err=%v", server, err)
 	}
 	for _, port := range []int{-1, 65536} {
-		if _, err := startProfiler(port); err == nil || !strings.Contains(err.Error(), "-pprof-port") {
+		if _, err := startProfiler(port); err == nil ||
+			!strings.Contains(err.Error(), "-pprof-port") {
 			t.Errorf("port %d: got %v, want flag error", port, err)
 		}
 	}
@@ -95,7 +96,9 @@ func TestDevToolsRibbonRendersShortcuts(t *testing.T) {
 		t.Fatal("missing kite-devtools-ribbon element")
 	}
 	got := ribbon.TextContent()
-	for _, want := range []string{"F12", "Ctrl+D", "Ctrl+G", "Ctrl+Shift+C", "http://127.0.0.1:8080"} {
+	for _, want := range []string{
+		"F12", "Ctrl+D", "Ctrl+G", "Ctrl+Shift+C", "http://127.0.0.1:8080",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("ribbon text %q missing %q", got, want)
 		}

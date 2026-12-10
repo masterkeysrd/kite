@@ -13,7 +13,10 @@ func TestDashboardSnapshot(t *testing.T) {
 	env := gfxtest.New(t, 640, 420)
 	env.Render(App())
 	frame := env.LastScene()
-	if len(frame.Images) != 1 || len(frame.Clips) == 0 || len(frame.Glyphs) == 0 || len(frame.Shadows) < 4 {
+	if len(frame.Images) != 1 ||
+		len(frame.Clips) == 0 ||
+		len(frame.Glyphs) == 0 ||
+		len(frame.Shadows) < 4 {
 		t.Fatal("expected a badge, clipped station list, glyphs and four card shadows")
 	}
 	list := env.GetNodeByID("stations")
@@ -37,7 +40,9 @@ func TestDashboardSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, feature := range []string{"data:image/png;base64,", "<use ", "<clipPath ", "<feGaussianBlur "} {
+	for _, feature := range []string{
+		"data:image/png;base64,", "<use ", "<clipPath ", "<feGaussianBlur ",
+	} {
 		if !strings.Contains(svg, feature) {
 			t.Errorf("SVG missing %q", feature)
 		}

@@ -36,7 +36,8 @@ func TestProfileValidation(t *testing.T) {
 	env.Render(App())
 	env.Play("Grace", "<Tab>", "<Tab>", "<Enter>")
 	gfxtest.Expect(t, env.GetNodeByID("name")).ToHaveValue("Grace")
-	gfxtest.Expect(t, env.GetNodeByID("feedback")).ToHaveTextContent("Use at least eight characters.")
+	gfxtest.Expect(t, env.GetNodeByID("feedback")).
+		ToHaveTextContent("Use at least eight characters.")
 	env.Play("<Shift+Tab>")
 	gfxtest.Expect(t, env.GetNodeByID("passphrase")).ToBeFocused()
 	env.Play("a test phrase")

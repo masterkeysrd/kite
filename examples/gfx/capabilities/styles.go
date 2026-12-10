@@ -570,9 +570,15 @@ func applyGlassBackdropStyles(s Styles, op surfaceOpacity, q, darkQ style.MediaQ
 	s.Chip = s.Chip.Media(q, lightChipGlass).Media(darkQ, darkChipGlass)
 	s.Quiet = s.Quiet.Media(q, lightQuietGlass).Media(darkQ, darkQuietGlass)
 	s.PillMuted = s.PillMuted.Media(q, lightPillMuted).Media(darkQ, darkPillMuted)
-	s.Body = s.Body.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
-	s.ContextHint = s.ContextHint.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
-	s.LogLine = s.LogLine.Media(q, style.S().Color(demoutil.Slate)).Media(darkQ, style.S().Color(demoutil.DarkText))
+	s.Body = s.Body.
+		Media(q, style.S().Color(demoutil.Slate)).
+		Media(darkQ, style.S().Color(demoutil.DarkText))
+	s.ContextHint = s.ContextHint.
+		Media(q, style.S().Color(demoutil.Slate)).
+		Media(darkQ, style.S().Color(demoutil.DarkText))
+	s.LogLine = s.LogLine.
+		Media(q, style.S().Color(demoutil.Slate)).
+		Media(darkQ, style.S().Color(demoutil.DarkText))
 	return s
 }
 

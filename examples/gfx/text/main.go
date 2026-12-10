@@ -14,7 +14,10 @@ import (
 
 const (
 	initialInputText = "Hello 世界 🚀 مرحبا"
-	initialAreaText  = "Type CJK, accented, RTL, or emoji here:\nこんにちは世界 · 你好世界 · 안녕하세요\nمرحبا بالعالم · שלום עולם · 🚀 ✨ 🎨\n∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓"
+	initialAreaText  = "Type CJK, accented, RTL, or emoji here:\n" +
+		"こんにちは世界 · 你好世界 · 안녕하세요\n" +
+		"مرحبا بالعالم · שלום עולם · 🚀 ✨ 🎨\n" +
+		"∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓"
 )
 
 var (
@@ -24,46 +27,8 @@ var (
 	sky      = demoutil.Sky
 	border   = demoutil.Line
 	darkLine = demoutil.DarkLine
-	cardBg   = demoutil.SurfaceBg
 
-	inputFoc = style.S().Background(cardBg).Border(style.BorderRounded(1, teal, 8)).Media(demoutil.DarkQuery, style.S().Background(demoutil.DarkSurfaceBg).Border(style.BorderRounded(1, sky, 8)))
-
-	pageStyle = demoutil.ShellPageStyle.FlexDirection(style.FlexColumn)
-
-	headerStyle = style.S().
-			Display(style.DisplayFlex).
-			JustifyContent(style.JustifyBetween).
-			AlignItems(style.AlignCenter).
-			Padding(16, 24).
-			Background(demoutil.SidebarBg).
-			Border(style.Border{Widths: style.Edges{Bottom: 1}, Color: demoutil.SidebarBorder}).
-			Color(demoutil.White)
-
-	headerTitle = style.S().FontSize(22).FontWeight(style.FontWeightBold).Color(demoutil.White)
-	headerSub   = style.S().FontSize(13).Color(demoutil.DarkMuted).MarginTop(2)
-	headerBadge = style.S().
-			FontFamily("monospace").
-			FontSize(11).
-			Color(sky).
-			Background(demoutil.SkySoft).
-			Padding(4, 10).
-			Border(style.BorderRounded(1, style.RGBA(56, 189, 248, 72), 999))
-
-	scrollStyle = style.S().
-			Display(style.DisplayFlex).
-			FlexDirection(style.FlexColumn).
-			RowGap(16).
-			Flex(1, 1, style.Px(0)).
-			Padding(18, 24).
-			OverflowY(style.OverflowAuto).
-			OverflowX(style.OverflowHidden)
-
-	cardStyle = demoutil.CardStyle.Padding(18)
-
-	cardHeaderStyle = demoutil.CardHeaderStyle
-	cardTitleStyle  = demoutil.CardTitleStyle
-	cardTagStyle    = demoutil.TagStyle.Padding(2, 8)
-	stageStyle      = demoutil.StageStyle.
+	stageStyle = demoutil.StageStyle.
 			Display(style.DisplayFlex).
 			FlexDirection(style.FlexColumn).
 			RowGap(8).
@@ -73,8 +38,7 @@ var (
 				Background(demoutil.DarkSubtleBg).
 				Border(style.BorderRounded(1, darkLine, 10)))
 
-	rowStyle     = demoutil.RowStyle.ColumnGap(10)
-	wrapRowStyle = style.S().Display(style.DisplayFlex).FlexWrap(style.FlexWrapOn).AlignItems(style.AlignCenter).Gap(8, 14)
+	rowStyle = demoutil.RowStyle.ColumnGap(10)
 
 	scriptTagStyle = demoutil.TagStyle.
 			FontWeight(style.FontWeightBold).
@@ -82,79 +46,247 @@ var (
 			TextAlign(style.TextAlignCenter).
 			Padding(2, 4).
 			Border(style.BorderRounded(0, style.Transparent, 5))
-
-	codePillStyle = style.S().
-			FontFamily("monospace").
-			FontSize(13).
-			Color(demoutil.AccentHover).
-			Background(demoutil.PageBg).
-			Padding(2, 6).
-			Border(style.BorderRounded(1, border, 5)).
-			Media(demoutil.DarkQuery, style.S().
-				Color(style.Hex("#7dd3fc")).
-				Background(demoutil.DarkSubtleBg).
-				Border(style.BorderRounded(1, darkLine, 5)))
-
-	hintStyle = demoutil.HintStyle
-
-	inputStyle = style.S().
-			Width(style.Pct(100)).
-			FontSize(15).
-			Focus(&inputFoc)
-
-	areaStyle = style.S().
-			Width(style.Pct(100)).
-			Height(style.Px(112)).
-			FontSize(14).
-			LineHeight(22).
-			Focus(&inputFoc)
-
-	resetBtnStyle = demoutil.QuietButtonStyle.FontSize(12).Padding(5, 10)
 )
 
-type scriptSample struct {
-	Code string
-	Name string
-	Text string
+// TypographyStyle holds the styles of App.
+type TypographyStyle struct {
+	Page, Scroll style.Style
 }
 
-var scriptSamples = []scriptSample{
-	{"JA", "Japanese", "こんにちは世界 — ひらがな・カタカナ・漢字"},
-	{"ZH", "Chinese", "你好世界 — 简体中文排版与字体回退"},
-	{"KO", "Korean", "안녕하세요 — 한글 유니코드 렌더링"},
-	{"AR", "Arabic", "مرحبا بالعالم — النص العربي من اليمين إلى اليسار"},
-	{"HE", "Hebrew", "שלום עולם — טקסט עברי מימין לשמאל"},
-	{"EL", "Greek", "Γειά σου Κόσμε — Αλφάβητο και τυπογραφία"},
-	{"RU", "Cyrillic", "Привет, мир — кириллица и типографика"},
-	{"MATH", "Symbols", "∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓ ± × ÷ ∈ ∉ ∀ ∃"},
+var typographyStyle = TypographyStyle{
+	Page: demoutil.ShellPageStyle.FlexDirection(style.FlexColumn),
+
+	Scroll: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(16).
+		Flex(1, 1, style.Px(0)).
+		Padding(18, 24).
+		OverflowY(style.OverflowAuto).
+		OverflowX(style.OverflowHidden),
 }
 
-type weightSample struct {
-	Label  string
-	Weight style.FontWeight
+// App is a typography showcase: scripts, color emoji, weights and an IME sandbox.
+var App = kitex.FC("TypographyShowcase", func(kitex.NoProps) kitex.Node {
+	s := typographyStyle
+
+	return gfx.View(gfx.ViewProps{ID: "typography-page", Style: s.Page},
+		Banner(),
+		gfx.View(gfx.ViewProps{ID: "content-scroll", Style: s.Scroll},
+			SandboxSection(),
+			ScriptsSection(),
+			EmojiSection(),
+			WeightsSection(),
+		),
+	)
+})
+
+// BannerStyle holds the styles of Banner.
+type BannerStyle struct {
+	Header, Heading, Title, Sub, Badge style.Style
 }
 
-var weightSamples = []weightSample{
-	{"300 Light", style.FontWeightLight},
-	{"400 Regular", style.FontWeightNormal},
-	{"500 Medium", style.FontWeightMedium},
-	{"600 SemiBold", style.FontWeightSemiBold},
-	{"700 Bold", style.FontWeightBold},
-	{"800 ExtraBold", style.FontWeight(800)},
-	{"900 Black", style.FontWeightBlack},
+var bannerStyle = BannerStyle{
+	Header: style.S().
+		Display(style.DisplayFlex).
+		JustifyContent(style.JustifyBetween).
+		AlignItems(style.AlignCenter).
+		Padding(16, 24).
+		Background(demoutil.SidebarBg).
+		Border(style.Border{Widths: style.Edges{Bottom: 1}, Color: demoutil.SidebarBorder}).
+		Color(demoutil.White),
+
+	Heading: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		RowGap(4),
+
+	Title: style.S().
+		FontSize(22).
+		FontWeight(style.FontWeightBold).
+		Color(demoutil.White),
+
+	Sub: style.S().
+		FontSize(13).
+		Color(demoutil.DarkMuted).
+		MarginTop(2),
+
+	Badge: style.S().
+		FontFamily("monospace").
+		FontSize(11).
+		Color(sky).
+		Background(demoutil.SkySoft).
+		Padding(4, 10).
+		Border(style.BorderRounded(1, style.RGBA(56, 189, 248, 72), 999)),
 }
 
-func sectionCard(id, title, tag string, body ...kitex.Node) kitex.Node {
-	children := make([]kitex.Node, 0, len(body)+1)
-	children = append(children, gfx.View(gfx.ViewProps{Style: cardHeaderStyle},
-		gfx.Text(gfx.TextProps{Style: cardTitleStyle}, kitex.Text(title)),
-		gfx.Text(gfx.TextProps{Style: cardTagStyle}, kitex.Text(tag)),
-	))
-	children = append(children, body...)
-	return gfx.View(gfx.ViewProps{ID: id, Style: cardStyle}, children...)
+// Banner is the dark header bar with the title and the port badge.
+var Banner = kitex.FC("Banner", func(kitex.NoProps) kitex.Node {
+	s := bannerStyle
+
+	return gfx.View.Style(s.Header,
+		gfx.View.Style(s.Heading,
+			gfx.Text.Style(s.Title,
+				kitex.Text("Typography & i18n Showcase"),
+			),
+			gfx.Text.Style(s.Sub,
+				kitex.Text("Per-rune font fallback · BiDi shaping · RGBA8 color emoji · "+
+					"Variable weights · IME sandbox"),
+			),
+		),
+		gfx.Text.Style(s.Badge,
+			kitex.Text("KITE GFX"),
+		),
+	)
+})
+
+// ScriptsSectionStyle holds the styles of ScriptsSection.
+type ScriptsSectionStyle struct {
+	Stage, Paragraph style.Style
 }
 
+var scriptsSectionStyle = ScriptsSectionStyle{
+	Stage:     stageStyle,
+	Paragraph: style.S().FontSize(15).LineHeight(24).Color(ink),
+}
+
+// ScriptsSection shows a mixed-script paragraph and one row per script.
+var ScriptsSection = kitex.FC("ScriptsSection", func(kitex.NoProps) kitex.Node {
+	s := scriptsSectionStyle
+
+	return SectionCard.Props(SectionCardProps{
+		ID:    "section-scripts",
+		Title: "Multi-Script & BiDi Fallback",
+		Tag:   "Lazy OS Fallback Chain",
+	},
+		gfx.View.Style(s.Stage,
+			gfx.Text(gfx.TextProps{ID: "mixed-paragraph", Style: s.Paragraph},
+				kitex.Text(mixedParagraph),
+			),
+			kitex.Map(scriptSamples, func(sample scriptSample, _ int) kitex.Node {
+				return ScriptRow.Props(ScriptRowProps{Key: sample.Code, Sample: sample})
+			}),
+		),
+	)
+})
+
+// EmojiSectionStyle holds the styles of EmojiSection.
+type EmojiSectionStyle struct {
+	Stage style.Style
+}
+
+var emojiSectionStyle = EmojiSectionStyle{Stage: stageStyle}
+
+// EmojiSection shows the color emoji sample at several sizes.
+var EmojiSection = kitex.FC("EmojiSection", func(kitex.NoProps) kitex.Node {
+	s := emojiSectionStyle
+
+	return SectionCard.Props(SectionCardProps{
+		ID:    "section-emoji",
+		Title: "Color Emoji & Inline Mixing",
+		Tag:   "FormatRGBA8 Atlas",
+	},
+		gfx.View.Style(s.Stage,
+			kitex.Map(emojiSizes, func(size float32, _ int) kitex.Node {
+				return EmojiRow.Props(EmojiRowProps{
+					Key:  fmt.Sprintf("emoji-%g", size),
+					Size: size,
+				})
+			}),
+		),
+	)
+})
+
+// WeightsSectionStyle holds the styles of WeightsSection.
+type WeightsSectionStyle struct {
+	Stage, WrapRow, Italic, BoldItalic, InlineLabel, CodePill style.Style
+}
+
+var weightsSectionStyle = WeightsSectionStyle{
+	Stage: stageStyle,
+
+	WrapRow: style.S().
+		Display(style.DisplayFlex).
+		FlexWrap(style.FlexWrapOn).
+		AlignItems(style.AlignCenter).
+		Gap(8, 14),
+
+	Italic: style.S().
+		FontSize(15).
+		FontStyle(style.FontStyleItalic).
+		Color(ink),
+
+	BoldItalic: style.S().
+		FontSize(15).
+		FontWeight(style.FontWeightBold).
+		FontStyle(style.FontStyleItalic).
+		Color(teal),
+
+	InlineLabel: style.S().FontSize(14).Color(ink),
+
+	CodePill: style.S().
+		FontFamily("monospace").
+		FontSize(13).
+		Color(demoutil.AccentHover).
+		Background(demoutil.PageBg).
+		Padding(2, 6).
+		Border(style.BorderRounded(1, border, 5)).
+		Media(demoutil.DarkQuery, style.S().
+			Color(style.Hex("#7dd3fc")).
+			Background(demoutil.DarkSubtleBg).
+			Border(style.BorderRounded(1, darkLine, 5))),
+}
+
+// WeightsSection shows the weight ramp, italics and inline code.
+var WeightsSection = kitex.FC("WeightsSection", func(kitex.NoProps) kitex.Node {
+	s := weightsSectionStyle
+
+	return SectionCard.Props(SectionCardProps{
+		ID:    "section-weights",
+		Title: "Weight, Style & Monospace Ramp",
+		Tag:   "300..900 · Italic · Code",
+	},
+		gfx.View.Style(s.Stage,
+			kitex.Map(weightSamples, func(sample weightSample, _ int) kitex.Node {
+				return WeightRow.Props(WeightRowProps{Key: sample.Label, Sample: sample})
+			}),
+		),
+		gfx.View.Style(s.Stage,
+			gfx.View.Style(s.WrapRow,
+				gfx.Text.Style(s.Italic,
+					kitex.Text("Italic typography — graceful slant across runs."),
+				),
+				gfx.Text.Style(s.BoldItalic,
+					kitex.Text("Bold Italic emphasis."),
+				),
+			),
+			gfx.View.Style(s.WrapRow,
+				gfx.Text.Style(s.InlineLabel,
+					kitex.Text("Inline code:"),
+				),
+				kitex.Map(codeSnippets, func(code string, _ int) kitex.Node {
+					return gfx.Text(gfx.TextProps{Key: code, Style: s.CodePill},
+						kitex.Text(code),
+					)
+				}),
+			),
+		),
+	)
+})
+
+// SandboxSectionStyle holds the styles of SandboxSection.
+type SandboxSectionStyle struct {
+	Hint, Stage style.Style
+}
+
+var sandboxSectionStyle = SandboxSectionStyle{
+	Hint:  demoutil.HintStyle,
+	Stage: stageStyle,
+}
+
+// SandboxSection is an interactive input and editor for trying IME and BiDi text.
 var SandboxSection = kitex.FC("SandboxSection", func(kitex.NoProps) kitex.Node {
+	s := sandboxSectionStyle
 	inputVal, setInputVal := kitex.UseState(initialInputText)
 	areaVal, setAreaVal := kitex.UseState(initialAreaText)
 	inputRef := kitex.UseRef[*element.TextInputElement](nil)
@@ -174,116 +306,332 @@ var SandboxSection = kitex.FC("SandboxSection", func(kitex.NoProps) kitex.Node {
 		}
 	}
 
-	return sectionCard("section-sandbox", "Interactive IME & BiDi Sandbox", "TextInput · TextArea",
-		gfx.Text(gfx.TextProps{Style: hintStyle},
-			kitex.Text("Focused on launch — type CJK, accented characters, RTL scripts, or color emoji to test IME candidates, caret movement, selection, and wrapping.")),
-		gfx.View(gfx.ViewProps{Style: stageStyle},
-			gfx.View(gfx.ViewProps{Style: cardHeaderStyle},
-				gfx.Label(gfx.LabelProps{For: "ime-input", Style: style.S().FontSize(13).FontWeight(style.FontWeightSemiBold)},
-					kitex.Text("Single-line IME input")),
-				gfx.Button(gfx.ButtonProps{ID: "sandbox-reset", Style: resetBtnStyle, OnPress: reset},
-					kitex.Text("Reset sample")),
-			),
-			gfx.TextInput(gfx.TextInputProps{
-				ID:              "ime-input",
-				Ref:             inputRef,
-				Value:           inputVal(),
-				Placeholder:     "Type mixed scripts or emoji...",
-				AccessibleLabel: "Interactive IME input",
-				Style:           inputStyle,
-				OnChange:        setInputVal,
+	return SectionCard.Props(SectionCardProps{
+		ID:    "section-sandbox",
+		Title: "Interactive IME & BiDi Sandbox",
+		Tag:   "TextInput · TextArea",
+	},
+		gfx.Text.Style(s.Hint,
+			kitex.Text("Focused on launch — type CJK, accented characters, RTL scripts, "+
+				"or color emoji to test IME candidates, caret movement, selection, "+
+				"and wrapping."),
+		),
+		gfx.View.Style(s.Stage,
+			InputEditor.Props(InputEditorProps{
+				Value:    inputVal(),
+				Ref:      inputRef,
+				OnChange: setInputVal,
+				OnReset:  reset,
 			}),
-			gfx.Text(gfx.TextProps{ID: "ime-input-stats", Style: hintStyle},
-				kitex.Textf("Input: %d runes · %d UTF-8 bytes", utf8.RuneCountInString(inputVal()), len(inputVal()))),
-			gfx.Label(gfx.LabelProps{For: "ime-textarea", Style: style.S().FontSize(13).FontWeight(style.FontWeightSemiBold).MarginTop(6)},
-				kitex.Text("Multi-line wrapping & BiDi editor")),
-			gfx.TextArea(gfx.TextAreaProps{
-				ID:              "ime-textarea",
-				Value:           areaVal(),
-				Placeholder:     "Multi-line mixed script text...",
-				AccessibleLabel: "Interactive multi-line BiDi editor",
-				Style:           areaStyle,
-				OnChange:        setAreaVal,
+			AreaEditor.Props(AreaEditorProps{
+				Value:    areaVal(),
+				OnChange: setAreaVal,
 			}),
-			gfx.Text(gfx.TextProps{ID: "ime-area-stats", Style: hintStyle},
-				kitex.Textf("Editor: %d runes · %d UTF-8 bytes", utf8.RuneCountInString(areaVal()), len(areaVal()))),
 		),
 	)
 })
 
-var App = kitex.FC("TypographyShowcase", func(kitex.NoProps) kitex.Node {
-	scriptRows := make([]kitex.Node, 0, len(scriptSamples)+1)
-	scriptRows = append(scriptRows,
-		gfx.Text(gfx.TextProps{
-			ID:    "mixed-paragraph",
-			Style: style.S().FontSize(15).LineHeight(24).Color(ink),
-		}, kitex.Text("Mixed paragraph: Latin text flows inline with 日本語 (こんにちは世界), 中文 (你好世界), 한국어 (안녕하세요), العربية (مرحبا بالعالم), עברית (שלום עולם), Ελληνικά (Γειά σου Κόσμε), Русский (Привет, мир), and math ∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓.")),
-	)
-	for _, s := range scriptSamples {
-		scriptRows = append(scriptRows, gfx.View(gfx.ViewProps{Key: s.Code, Style: rowStyle},
-			gfx.Text(gfx.TextProps{Style: scriptTagStyle}, kitex.Text(s.Code)),
-			gfx.Text(gfx.TextProps{Style: style.S().FontSize(14).LineHeight(22).Color(ink)}, kitex.Text(s.Text)),
-		))
-	}
+var sandboxFieldFocus = style.S().
+	Background(demoutil.SurfaceBg).
+	Border(style.BorderRounded(1, teal, 8)).
+	Media(demoutil.DarkQuery, style.S().
+		Background(demoutil.DarkSurfaceBg).
+		Border(style.BorderRounded(1, sky, 8)))
 
-	emojiSizes := []float32{12, 16, 22, 32}
-	emojiRows := make([]kitex.Node, 0, len(emojiSizes))
-	for _, sz := range emojiSizes {
-		emojiRows = append(emojiRows, gfx.View(gfx.ViewProps{Key: fmt.Sprintf("emoji-%g", sz), Style: rowStyle},
-			gfx.Text(gfx.TextProps{Style: scriptTagStyle}, kitex.Textf("%.0fpx", sz)),
-			gfx.Text(gfx.TextProps{
-				Style: style.S().FontSize(sz).LineHeight(sz * 1.45).Color(ink),
-			}, kitex.Text("Launch 🚀 🎨 ✨ 🔥 ✅ 🌍 🎉 🧭 inline!")),
-		))
-	}
+// InputEditorStyle holds the styles of InputEditor.
+type InputEditorStyle struct {
+	Header, Label, Reset, Input, Stats style.Style
+}
 
-	weightNodes := make([]kitex.Node, 0, len(weightSamples))
-	for _, w := range weightSamples {
-		weightNodes = append(weightNodes, gfx.View(gfx.ViewProps{Key: w.Label, Style: rowStyle},
-			gfx.Text(gfx.TextProps{Style: style.S().FontFamily("monospace").FontSize(11).Color(muted).Width(style.Px(96))},
-				kitex.Text(w.Label)),
-			gfx.Text(gfx.TextProps{Style: style.S().FontSize(15).FontWeight(w.Weight).Color(ink)},
-				kitex.Text("Sphinx of black quartz, judge my vow — 0123456789")),
-		))
-	}
+var inputEditorStyle = InputEditorStyle{
+	Header: demoutil.CardHeaderStyle,
+	Label:  style.S().FontSize(13).FontWeight(style.FontWeightSemiBold),
+	Reset:  demoutil.QuietButtonStyle.FontSize(12).Padding(5, 10),
+	Input: style.S().
+		Width(style.Pct(100)).
+		FontSize(15).
+		Focus(&sandboxFieldFocus),
+	Stats: demoutil.HintStyle,
+}
 
-	return gfx.View(gfx.ViewProps{ID: "typography-page", Style: pageStyle},
-		gfx.View(gfx.ViewProps{Style: headerStyle},
-			gfx.View(gfx.ViewProps{Style: style.S().Display(style.DisplayFlex).FlexDirection(style.FlexColumn).RowGap(4)},
-				gfx.Text(gfx.TextProps{Style: headerTitle}, kitex.Text("Typography & i18n Showcase")),
-				gfx.Text(gfx.TextProps{Style: headerSub},
-					kitex.Text("Per-rune font fallback · BiDi shaping · RGBA8 color emoji · Variable weights · IME sandbox")),
+// InputEditorProps configures an InputEditor.
+type InputEditorProps struct {
+	Value    string
+	Ref      kitex.Ref[*element.TextInputElement]
+	OnChange func(value string)
+	OnReset  func()
+}
+
+// InputEditor is the single-line IME input with its reset button and stats.
+var InputEditor = kitex.FC("InputEditor", func(p InputEditorProps) kitex.Node {
+	s := inputEditorStyle
+
+	return kitex.Fragment(
+		gfx.View.Style(s.Header,
+			gfx.Label(gfx.LabelProps{For: "ime-input", Style: s.Label},
+				kitex.Text("Single-line IME input"),
 			),
-			gfx.Text(gfx.TextProps{Style: headerBadge}, kitex.Text("KITE GFX")),
+			gfx.Button(gfx.ButtonProps{
+				ID:      "sandbox-reset",
+				Style:   s.Reset,
+				OnPress: p.OnReset,
+			},
+				kitex.Text("Reset sample"),
+			),
 		),
-		gfx.View(gfx.ViewProps{ID: "content-scroll", Style: scrollStyle},
-			SandboxSection(),
-			sectionCard("section-scripts", "Multi-Script & BiDi Fallback", "Lazy OS Fallback Chain",
-				gfx.View(gfx.ViewProps{Style: stageStyle}, scriptRows...),
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "ime-input",
+			Ref:             p.Ref,
+			Value:           p.Value,
+			Placeholder:     "Type mixed scripts or emoji...",
+			AccessibleLabel: "Interactive IME input",
+			Style:           s.Input,
+			OnChange:        p.OnChange,
+		}),
+		gfx.Text(gfx.TextProps{ID: "ime-input-stats", Style: s.Stats},
+			kitex.Textf(
+				"Input: %d runes · %d UTF-8 bytes",
+				utf8.RuneCountInString(p.Value), len(p.Value),
 			),
-			sectionCard("section-emoji", "Color Emoji & Inline Mixing", "FormatRGBA8 Atlas",
-				gfx.View(gfx.ViewProps{Style: stageStyle}, emojiRows...),
+		),
+	)
+})
+
+// AreaEditorStyle holds the styles of AreaEditor.
+type AreaEditorStyle struct {
+	Label, Area, Stats style.Style
+}
+
+var areaEditorStyle = AreaEditorStyle{
+	Label: style.S().FontSize(13).FontWeight(style.FontWeightSemiBold).MarginTop(6),
+	Area: style.S().
+		Width(style.Pct(100)).
+		Height(style.Px(112)).
+		FontSize(14).
+		LineHeight(22).
+		Focus(&sandboxFieldFocus),
+	Stats: demoutil.HintStyle,
+}
+
+// AreaEditorProps configures an AreaEditor.
+type AreaEditorProps struct {
+	Value    string
+	OnChange func(value string)
+}
+
+// AreaEditor is the multi-line wrapping and BiDi editor with its stats.
+var AreaEditor = kitex.FC("AreaEditor", func(p AreaEditorProps) kitex.Node {
+	s := areaEditorStyle
+
+	return kitex.Fragment(
+		gfx.Label(gfx.LabelProps{For: "ime-textarea", Style: s.Label},
+			kitex.Text("Multi-line wrapping & BiDi editor"),
+		),
+		gfx.TextArea(gfx.TextAreaProps{
+			ID:              "ime-textarea",
+			Value:           p.Value,
+			Placeholder:     "Multi-line mixed script text...",
+			AccessibleLabel: "Interactive multi-line BiDi editor",
+			Style:           s.Area,
+			OnChange:        p.OnChange,
+		}),
+		gfx.Text(gfx.TextProps{ID: "ime-area-stats", Style: s.Stats},
+			kitex.Textf(
+				"Editor: %d runes · %d UTF-8 bytes",
+				utf8.RuneCountInString(p.Value), len(p.Value),
 			),
-			sectionCard("section-weights", "Weight, Style & Monospace Ramp", "300..900 · Italic · Code",
-				gfx.View(gfx.ViewProps{Style: stageStyle}, weightNodes...),
-				gfx.View(gfx.ViewProps{Style: stageStyle},
-					gfx.View(gfx.ViewProps{Style: wrapRowStyle},
-						gfx.Text(gfx.TextProps{Style: style.S().FontSize(15).FontStyle(style.FontStyleItalic).Color(ink)},
-							kitex.Text("Italic typography — graceful slant across runs.")),
-						gfx.Text(gfx.TextProps{Style: style.S().FontSize(15).FontWeight(style.FontWeightBold).FontStyle(style.FontStyleItalic).Color(teal)},
-							kitex.Text("Bold Italic emphasis.")),
-					),
-					gfx.View(gfx.ViewProps{Style: wrapRowStyle},
-						gfx.Text(gfx.TextProps{Style: style.S().FontSize(14).Color(ink)}, kitex.Text("Inline code:")),
-						gfx.Text(gfx.TextProps{Style: codePillStyle}, kitex.Text(`fmt.Println("こんにちは 🚀")`)),
-						gfx.Text(gfx.TextProps{Style: codePillStyle}, kitex.Text(`gpu.FormatRGBA8`)),
-						gfx.Text(gfx.TextProps{Style: codePillStyle}, kitex.Text(`shaping.Fontmap`)),
-					),
+		),
+	)
+})
+
+// SectionCardStyle holds the styles of SectionCard.
+type SectionCardStyle struct {
+	Card, Header, Title, Tag style.Style
+}
+
+var sectionCardStyle = SectionCardStyle{
+	Card:   demoutil.CardStyle.Padding(18),
+	Header: demoutil.CardHeaderStyle,
+	Title:  demoutil.CardTitleStyle,
+	Tag:    demoutil.TagStyle.Padding(2, 8),
+}
+
+// SectionCardProps configures a SectionCard.
+type SectionCardProps struct {
+	ID    string
+	Title string
+	Tag   string
+}
+
+// SectionCard is a titled card that wraps one showcase section.
+var SectionCard = kitex.FCC("SectionCard",
+	func(p SectionCardProps, body ...kitex.Node) kitex.Node {
+		s := sectionCardStyle
+
+		return gfx.View(gfx.ViewProps{ID: p.ID, Style: s.Card},
+			gfx.View.Style(s.Header,
+				gfx.Text.Style(s.Title,
+					kitex.Text(p.Title),
+				),
+				gfx.Text.Style(s.Tag,
+					kitex.Text(p.Tag),
 				),
 			),
+			kitex.Fragment(body...),
+		)
+	})
+
+// ScriptRowStyle holds the styles of ScriptRow.
+type ScriptRowStyle struct {
+	Row, Tag, Text style.Style
+}
+
+var scriptRowStyle = ScriptRowStyle{
+	Row:  rowStyle,
+	Tag:  scriptTagStyle,
+	Text: style.S().FontSize(14).LineHeight(22).Color(ink),
+}
+
+// ScriptRowProps configures a ScriptRow.
+type ScriptRowProps struct {
+	Key    string
+	Sample scriptSample
+}
+
+// ScriptRow shows one script sample next to its language code.
+var ScriptRow = kitex.FC("ScriptRow", func(p ScriptRowProps) kitex.Node {
+	s := scriptRowStyle
+
+	return gfx.View.Style(s.Row,
+		gfx.Text.Style(s.Tag,
+			kitex.Text(p.Sample.Code),
+		),
+		gfx.Text.Style(s.Text,
+			kitex.Text(p.Sample.Text),
 		),
 	)
 })
+
+// EmojiRowStyle holds the styles of EmojiRow.
+type EmojiRowStyle struct {
+	Row, Tag style.Style
+}
+
+var emojiRowStyle = EmojiRowStyle{
+	Row: rowStyle,
+	Tag: scriptTagStyle,
+}
+
+// EmojiRowProps configures an EmojiRow.
+type EmojiRowProps struct {
+	Key  string
+	Size float32
+}
+
+// EmojiRow renders the emoji sample at one font size.
+var EmojiRow = kitex.FC("EmojiRow", func(p EmojiRowProps) kitex.Node {
+	s := emojiRowStyle
+	sample := style.S().FontSize(p.Size).LineHeight(p.Size * 1.45).Color(ink)
+
+	return gfx.View.Style(s.Row,
+		gfx.Text.Style(s.Tag,
+			kitex.Textf("%.0fpx", p.Size),
+		),
+		gfx.Text.Style(sample,
+			kitex.Text("Launch 🚀 🎨 ✨ 🔥 ✅ 🌍 🎉 🧭 inline!"),
+		),
+	)
+})
+
+// WeightRowStyle holds the styles of WeightRow.
+type WeightRowStyle struct {
+	Row, Label, Text style.Style
+}
+
+var weightRowStyle = WeightRowStyle{
+	Row: rowStyle,
+
+	Label: style.S().
+		FontFamily("monospace").
+		FontSize(11).
+		Color(muted).
+		Width(style.Px(96)),
+
+	Text: style.S().FontSize(15).Color(ink),
+}
+
+// WeightRowProps configures a WeightRow.
+type WeightRowProps struct {
+	Key    string
+	Sample weightSample
+}
+
+// WeightRow renders the pangram at one font weight.
+var WeightRow = kitex.FC("WeightRow", func(p WeightRowProps) kitex.Node {
+	s := weightRowStyle
+	sample := s.Text.FontWeight(p.Sample.Weight)
+
+	return gfx.View.Style(s.Row,
+		gfx.Text.Style(s.Label,
+			kitex.Text(p.Sample.Label),
+		),
+		gfx.Text.Style(sample,
+			kitex.Text("Sphinx of black quartz, judge my vow — 0123456789"),
+		),
+	)
+})
+
+const mixedParagraph = "Mixed paragraph: Latin text flows inline with " +
+	"日本語 (こんにちは世界), " +
+	"中文 (你好世界), " +
+	"한국어 (안녕하세요), " +
+	"العربية (مرحبا بالعالم), " +
+	"עברית (שלום עולם), " +
+	"Ελληνικά (Γειά σου Κόσμε), Русский (Привет, мир), " +
+	"and math ∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓."
+
+type scriptSample struct {
+	Code string
+	Name string
+	Text string
+}
+
+var scriptSamples = []scriptSample{
+	{"JA", "Japanese", "こんにちは世界 — ひらがな・カタカナ・漢字"},
+	{"ZH", "Chinese", "你好世界 — 简体中文排版与字体回退"},
+	{"KO", "Korean", "안녕하세요 — 한글 유니코드 렌더링"},
+	{
+		"AR", "Arabic",
+		"مرحبا بالعالم — النص العربي من اليمين إلى اليسار",
+	},
+	{"HE", "Hebrew", "שלום עולם — טקסט עברי מימין לשמאל"},
+	{"EL", "Greek", "Γειά σου Κόσμε — Αλφάβητο και τυπογραφία"},
+	{"RU", "Cyrillic", "Привет, мир — кириллица и типографика"},
+	{"MATH", "Symbols", "∑ ∫ √ ∞ ≠ ≤ ≥ → ← ↑ ↓ ± × ÷ ∈ ∉ ∀ ∃"},
+}
+
+var emojiSizes = []float32{12, 16, 22, 32}
+
+type weightSample struct {
+	Label  string
+	Weight style.FontWeight
+}
+
+var weightSamples = []weightSample{
+	{"300 Light", style.FontWeightLight},
+	{"400 Regular", style.FontWeightNormal},
+	{"500 Medium", style.FontWeightMedium},
+	{"600 SemiBold", style.FontWeightSemiBold},
+	{"700 Bold", style.FontWeightBold},
+	{"800 ExtraBold", style.FontWeight(800)},
+	{"900 Black", style.FontWeightBlack},
+}
+
+var codeSnippets = []string{
+	`fmt.Println("こんにちは 🚀")`,
+	`gpu.FormatRGBA8`,
+	`shaping.Fontmap`,
+}
 
 func main() {
 	preview.Run("Typography & Text", 920, 700, App())

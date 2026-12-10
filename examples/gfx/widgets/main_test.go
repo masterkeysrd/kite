@@ -129,7 +129,8 @@ func TestCardsFillTwoColumns(t *testing.T) {
 		t.Errorf("the third card should wrap below the first row: %+v", third)
 	}
 	grid := bounds(t, env, "grid")
-	if right := grid.Origin.X + grid.Size.Width; right > windowWidth || grid.Origin.Y+grid.Size.Height > windowHeight+0.5 {
+	if right := grid.Origin.X + grid.Size.Width; right > windowWidth ||
+		grid.Origin.Y+grid.Size.Height > windowHeight+0.5 {
 		t.Errorf("grid %+v overflows the %dx%d window", grid, windowWidth, windowHeight)
 	}
 }
@@ -146,7 +147,11 @@ func TestGridScrollsToTheLastCard(t *testing.T) {
 	}
 	after := bounds(t, env, "card-dialog")
 	if after.Origin.Y >= before.Origin.Y || after.Origin.Y > windowHeight-40 {
-		t.Errorf("scrolling should bring the last card into view: before %g, after %g", before.Origin.Y, after.Origin.Y)
+		t.Errorf(
+			"scrolling should bring the last card into view: before %g, after %g",
+			before.Origin.Y,
+			after.Origin.Y,
+		)
 	}
 }
 
@@ -223,8 +228,10 @@ func TestChoicesRespondToLabelsAndKeys(t *testing.T) {
 }
 
 func adjacent(menu, trigger geom.Rect) bool {
-	below := menu.Origin.Y >= trigger.Origin.Y+trigger.Size.Height-0.5 && menu.Origin.Y <= trigger.Origin.Y+trigger.Size.Height+8
-	above := menu.Origin.Y+menu.Size.Height <= trigger.Origin.Y+0.5 && menu.Origin.Y+menu.Size.Height >= trigger.Origin.Y-8
+	triggerBottom := trigger.Origin.Y + trigger.Size.Height
+	below := menu.Origin.Y >= triggerBottom-0.5 && menu.Origin.Y <= triggerBottom+8
+	menuBottom := menu.Origin.Y + menu.Size.Height
+	above := menuBottom <= trigger.Origin.Y+0.5 && menuBottom >= trigger.Origin.Y-8
 	return below || above
 }
 
@@ -277,7 +284,9 @@ func TestTableFooterSpansEveryColumn(t *testing.T) {
 	env := mount(t)
 	table := bounds(t, env, "demo-table")
 	stage := bounds(t, env, "card-table")
-	if table.Size.Width < 200 || table.Origin.X < stage.Origin.X || table.Origin.X+table.Size.Width > stage.Origin.X+stage.Size.Width {
+	if table.Size.Width < 200 ||
+		table.Origin.X < stage.Origin.X ||
+		table.Origin.X+table.Size.Width > stage.Origin.X+stage.Size.Width {
 		t.Errorf("table %+v should fit inside its card %+v", table, stage)
 	}
 }

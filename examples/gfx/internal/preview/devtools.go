@@ -24,16 +24,60 @@ func installDevTools(app *gfx.Engine) (string, bool) {
 		return "", false
 	}
 	kitexdt.Register(insp)
+
 	return insp.ServerAddr(), true
+}
+
+// RibbonShellStyle holds the styles of the ribbon shell.
+type RibbonShellStyle struct {
+	Root    style.Style
+	Content style.Style
+}
+
+var ribbonShellStyle = RibbonShellStyle{
+	Root: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Width(style.Pct(100)).
+		Height(style.Pct(100)),
+	Content: style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexColumn).
+		Flex(1, 1, style.Px(0)).
+		Width(style.Pct(100)).
+		OverflowX(style.OverflowHidden).
+		OverflowY(style.OverflowHidden),
 }
 
 type ribbonShellProps struct {
 	ServerAddr string
 }
 
-var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, children ...kitex.Node) kitex.Node {
-	dark := gfx.UseColorScheme() == gfx.ColorSchemeDark
+// ribbonShell wraps an example with a strip of DevTools shortcuts.
+var ribbonShell = kitex.FCC(
+	"DevToolsRibbonShell",
+	func(p ribbonShellProps, children ...kitex.Node) kitex.Node {
+		s := ribbonShellStyle
 
+		return gfx.View.Style(s.Root,
+			gfx.View.Style(s.Content,
+				kitex.Fragment(children...),
+			),
+			ribbonBar.Props(ribbonBarProps(p)),
+		)
+	},
+)
+
+// RibbonBarStyle holds the colors of the ribbon bar for one color scheme.
+type RibbonBarStyle struct {
+	Bar    style.Style
+	Group  style.Style
+	Item   style.Style
+	Kbd    style.Style
+	Server style.Style
+}
+
+func newRibbonBarStyle(dark bool) RibbonBarStyle {
 	barBg := demoutil.SubtleBg
 	barBorder := demoutil.Line
 	labelColor := demoutil.Muted
@@ -51,80 +95,98 @@ var ribbonShell = kitex.FCC("DevToolsRibbonShell", func(p ribbonShellProps, chil
 		addrColor = demoutil.SidebarMuted
 	}
 
-	rootStyle := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Width(style.Pct(100)).
-		Height(style.Pct(100))
-
-	contentStyle := style.S().
-		Display(style.DisplayFlex).
-		FlexDirection(style.FlexColumn).
-		Flex(1, 1, style.Px(0)).
-		Width(style.Pct(100)).
-		OverflowX(style.OverflowHidden).
-		OverflowY(style.OverflowHidden)
-
-	barStyle := style.S().
-		Display(style.DisplayFlex).
-		AlignItems(style.AlignCenter).
-		JustifyContent(style.JustifyBetween).
-		Flex(0, 0, style.Px(ribbonHeight)).
-		Width(style.Pct(100)).
-		Height(style.Px(ribbonHeight)).
-		Padding(0, 14).
-		Background(barBg).
-		Border(style.Border{
-			Widths: style.EdgesTRBL(1, 0, 0, 0),
-			Color:  barBorder,
-		}).
-		FontSize(12).
-		Color(labelColor)
-
-	groupStyle := style.S().
-		Display(style.DisplayFlex).
-		AlignItems(style.AlignCenter).
-		ColumnGap(16)
-
-	itemStyle := style.S().
-		Display(style.DisplayFlex).
-		AlignItems(style.AlignCenter).
-		ColumnGap(6)
-
-	kbdStyle := style.S().
-		FontFamily("monospace").
-		FontSize(11).
-		Color(kbdColor).
-		Background(kbdBg).
-		Padding(2, 6).
-		Border(style.BorderRounded(1, kbdBorder, 5))
-
-	hint := func(keys, label string) kitex.Node {
-		return gfx.View(gfx.ViewProps{Style: itemStyle},
-			gfx.View(gfx.ViewProps{Style: kbdStyle}, kitex.Text(keys)),
-			gfx.Text(gfx.TextProps{}, kitex.Text(label)),
-		)
+	return RibbonBarStyle{
+		Bar: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			JustifyContent(style.JustifyBetween).
+			Flex(0, 0, style.Px(ribbonHeight)).
+			Width(style.Pct(100)).
+			Height(style.Px(ribbonHeight)).
+			Padding(0, 14).
+			Background(barBg).
+			Border(style.Border{
+				Widths: style.EdgesTRBL(1, 0, 0, 0),
+				Color:  barBorder,
+			}).
+			FontSize(12).
+			Color(labelColor),
+		Group: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			ColumnGap(16),
+		Item: style.S().
+			Display(style.DisplayFlex).
+			AlignItems(style.AlignCenter).
+			ColumnGap(6),
+		Kbd: style.S().
+			FontFamily("monospace").
+			FontSize(11).
+			Color(kbdColor).
+			Background(kbdBg).
+			Padding(2, 6).
+			Border(style.BorderRounded(1, kbdBorder, 5)),
+		Server: style.S().
+			FontFamily("monospace").
+			FontSize(11).
+			Color(addrColor),
 	}
+}
 
-	barChildren := []kitex.Node{
-		gfx.View(gfx.ViewProps{Style: groupStyle},
-			hint("F12", "DevTools"),
-			hint("Ctrl+D", "X-Ray"),
-			hint("Ctrl+G", "Grid"),
-			hint("Ctrl+Shift+C", "Pick"),
+type ribbonBarProps struct {
+	ServerAddr string
+}
+
+// ribbonBar lists the DevTools shortcuts and the inspector address.
+var ribbonBar = kitex.FC("DevToolsRibbonBar", func(p ribbonBarProps) kitex.Node {
+	dark := gfx.UseColorScheme() == gfx.ColorSchemeDark
+	s := newRibbonBarStyle(dark)
+
+	return gfx.View(gfx.ViewProps{ID: "kite-devtools-ribbon", Style: s.Bar},
+		gfx.View.Style(s.Group,
+			kitex.Map(ribbonHints, func(h ribbonHint, _ int) kitex.Node {
+				return keyHint.Props(keyHintProps{Key: h.Keys, Hint: h, Style: s})
+			}),
 		),
-	}
-	if p.ServerAddr != "" {
-		barChildren = append(barChildren, gfx.Text(gfx.TextProps{
-			Style: style.S().FontFamily("monospace").FontSize(11).Color(addrColor),
-		}, kitex.Text("http://"+p.ServerAddr)))
-	}
-
-	return gfx.View(gfx.ViewProps{Style: rootStyle},
-		gfx.View(gfx.ViewProps{Style: contentStyle}, children...),
-		gfx.View(gfx.ViewProps{ID: "kite-devtools-ribbon", Style: barStyle}, barChildren...),
+		kitex.If(p.ServerAddr != "", func() kitex.Node {
+			return gfx.Text.Style(s.Server,
+				kitex.Text("http://"+p.ServerAddr),
+			)
+		}),
 	)
 })
+
+type keyHintProps struct {
+	Key   string
+	Hint  ribbonHint
+	Style RibbonBarStyle
+}
+
+// keyHint shows one keyboard shortcut next to its label.
+var keyHint = kitex.FC("DevToolsKeyHint", func(p keyHintProps) kitex.Node {
+	s := p.Style
+
+	return gfx.View.Style(s.Item,
+		gfx.View.Style(s.Kbd,
+			kitex.Text(p.Hint.Keys),
+		),
+		gfx.Text(gfx.TextProps{},
+			kitex.Text(p.Hint.Label),
+		),
+	)
+})
+
+type ribbonHint struct {
+	Keys  string
+	Label string
+}
+
+var ribbonHints = []ribbonHint{
+	{"F12", "DevTools"},
+	{"Ctrl+D", "X-Ray"},
+	{"Ctrl+G", "Grid"},
+	{"Ctrl+Shift+C", "Pick"},
+}
 
 func wrapWithRibbon(component kitex.Node, serverAddr string) kitex.Node {
 	return ribbonShell.Props(ribbonShellProps{ServerAddr: serverAddr}, component)

@@ -10,6 +10,7 @@ import (
 
 const (
 	openDocsURL     = "https://masterkeysrd.github.io/kite/"
+	openRepoURL     = "https://github.com/masterkeysrd/kite"
 	openDefaultPath = "README.md"
 )
 
@@ -32,8 +33,10 @@ type OpenSectionProps struct {
 	Actions hostActions
 }
 
+// OpenSection is the launcher card that sends open requests to the desktop.
 var OpenSection = kitex.FC("OpenSection", func(p OpenSectionProps) kitex.Node {
 	s := p.Styles
+
 	openURLFn := p.Actions.OpenURL
 	if openURLFn == nil {
 		openURLFn = open.URLContext
@@ -47,8 +50,6 @@ var OpenSection = kitex.FC("OpenSection", func(p OpenSectionProps) kitex.Node {
 		revealFn = open.RevealContext
 	}
 
-	targetURL, setTargetURL := kitex.UseState(openDocsURL)
-	localPath, setLocalPath := kitex.UseState(openDefaultPath)
 	state, setState := kitex.UseState(openLaunchState{
 		status: "Choose a resource to send a request to your desktop.",
 	})
@@ -94,115 +95,168 @@ var OpenSection = kitex.FC("OpenSection", func(p OpenSectionProps) kitex.Node {
 		feedbackStyle = s.ErrorBanner
 	}
 
-	urlValue := targetURL()
-	pathValue := localPath()
-
-	pathPresets := []struct {
-		id     string
-		label  string
-		target string
-	}{
-		{"open-preset-readme", "README.md", "README.md"},
-		{"open-preset-gomod", "go.mod", "go.mod"},
-		{"open-preset-docs", "docs/gfx/services.md", "docs/gfx/services.md"},
-	}
-	presetBtns := make([]kitex.Node, 0, len(pathPresets))
-	for _, pr := range pathPresets {
-		preset := pr
-		chipStyle := s.Chip
-		if pathValue == preset.target {
-			chipStyle = s.ChipActive
-		}
-		presetBtns = append(presetBtns, gfx.Button(gfx.ButtonProps{
-			ID:       preset.id,
-			Style:    chipStyle,
-			Disabled: pending != nil,
-			OnPress:  func() { setLocalPath(preset.target) },
-		}, kitex.Text(preset.label)))
-	}
-
 	return gfx.View(gfx.ViewProps{ID: "card-open", Style: s.Card},
-		gfx.View(gfx.ViewProps{Style: s.CardHeader},
-			gfx.View(gfx.ViewProps{Style: s.CardTitle}, kitex.Text("Resource Launcher")),
-			gfx.View(gfx.ViewProps{Style: s.PillMuted}, kitex.Text("platform/open")),
-		),
-		gfx.View(gfx.ViewProps{Style: s.Body},
-			kitex.Text("Open HTTP/HTTPS/mailto URLs in the default handler, open local files or directories, or reveal paths in the file manager."),
-		),
-		gfx.View(gfx.ViewProps{Style: s.Label}, kitex.Text("URL (http, https, or mailto)")),
-		gfx.TextInput(gfx.TextInputProps{
-			ID:              "open-url-input",
-			Value:           urlValue,
-			AccessibleLabel: "Target URL",
-			Style:           s.Field,
-			OnChange:        setTargetURL,
+		CardHeader.Props(CardHeaderProps{
+			Styles: s,
+			Title:  "Resource Launcher",
+			Pill: gfx.View.Style(s.PillMuted,
+				kitex.Text("platform/open"),
+			),
 		}),
-		gfx.View(gfx.ViewProps{Style: s.WrapRow},
-			gfx.Button(gfx.ButtonProps{
-				ID:       "open-url",
-				Style:    s.Primary,
-				Disabled: pending != nil,
-				OnPress: func() {
-					submit(openRequest{
-						label:    "Open documentation",
-						target:   urlValue,
-						emptyMsg: "Enter a URL.",
-						run:      openURLFn,
-					})
-				},
-			}, kitex.Text("Open documentation")),
-			gfx.Button(gfx.ButtonProps{
-				ID:       "open-preset-url-docs",
-				Style:    s.Chip,
-				Disabled: pending != nil,
-				OnPress:  func() { setTargetURL(openDocsURL) },
-			}, kitex.Text("Kite Docs")),
-			gfx.Button(gfx.ButtonProps{
-				ID:       "open-preset-url-repo",
-				Style:    s.Chip,
-				Disabled: pending != nil,
-				OnPress:  func() { setTargetURL("https://github.com/masterkeysrd/kite") },
-			}, kitex.Text("GitHub Repo")),
+		gfx.View.Style(s.Body,
+			kitex.Text("Open HTTP/HTTPS/mailto URLs in the default handler, open local "+
+				"files or directories, or reveal paths in the file manager."),
 		),
-		gfx.View(gfx.ViewProps{Style: s.Label}, kitex.Text("Local path (absolute or relative)")),
-		gfx.TextInput(gfx.TextInputProps{
-			ID:              "open-local-path",
-			Value:           pathValue,
-			AccessibleLabel: "Local path",
-			Style:           s.Field,
-			OnChange:        setLocalPath,
+		URLLauncher.Props(URLLauncherProps{
+			Styles:   s,
+			Busy:     pending != nil,
+			Run:      openURLFn,
+			OnSubmit: submit,
 		}),
-		gfx.View(gfx.ViewProps{Style: s.WrapRow}, presetBtns...),
-		gfx.View(gfx.ViewProps{Style: s.WrapRow},
-			gfx.Button(gfx.ButtonProps{
-				ID:       "open-path",
-				Style:    s.Primary,
-				Disabled: pending != nil,
-				OnPress: func() {
-					submit(openRequest{
-						label:    "Open path",
-						target:   pathValue,
-						emptyMsg: "Enter a local path.",
-						run:      openPathFn,
-					})
-				},
-			}, kitex.Text("Open path")),
-			gfx.Button(gfx.ButtonProps{
-				ID:       "open-reveal-path",
-				Style:    s.Quiet,
-				Disabled: pending != nil,
-				OnPress: func() {
-					submit(openRequest{
-						label:    "Reveal path",
-						target:   pathValue,
-						emptyMsg: "Enter a local path.",
-						run:      revealFn,
-					})
-				},
-			}, kitex.Text("Reveal path")),
-		),
+		PathLauncher.Props(PathLauncherProps{
+			Styles:   s,
+			Busy:     pending != nil,
+			Open:     openPathFn,
+			Reveal:   revealFn,
+			OnSubmit: submit,
+		}),
 		gfx.View(gfx.ViewProps{ID: "open-status", Style: feedbackStyle},
 			kitex.Text(current.status),
 		),
 	)
 })
+
+// URLLauncherProps configures a URLLauncher.
+type URLLauncherProps struct {
+	Styles   Styles
+	Busy     bool
+	Run      openAction
+	OnSubmit func(openRequest)
+}
+
+// URLLauncher edits a URL and opens it in the default handler.
+var URLLauncher = kitex.FC("URLLauncher", func(p URLLauncherProps) kitex.Node {
+	s := p.Styles
+
+	targetURL, setTargetURL := kitex.UseState(openDocsURL)
+
+	openURL := func() {
+		p.OnSubmit(openRequest{
+			label:    "Open documentation",
+			target:   targetURL(),
+			emptyMsg: "Enter a URL.",
+			run:      p.Run,
+		})
+	}
+
+	presets := disabledWhen(chipsOf(urlPresetChoices, "", setTargetURL), p.Busy)
+
+	return kitex.Fragment(
+		gfx.View.Style(s.Label,
+			kitex.Text("URL (http, https, or mailto)"),
+		),
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "open-url-input",
+			Value:           targetURL(),
+			AccessibleLabel: "Target URL",
+			Style:           s.Field,
+			OnChange:        setTargetURL,
+		}),
+		gfx.View.Style(s.WrapRow,
+			gfx.Button(gfx.ButtonProps{
+				ID:       "open-url",
+				Style:    s.Primary,
+				Disabled: p.Busy,
+				OnPress:  openURL,
+			},
+				kitex.Text("Open documentation"),
+			),
+			kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
+				return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+			}),
+		),
+	)
+})
+
+// PathLauncherProps configures a PathLauncher.
+type PathLauncherProps struct {
+	Styles   Styles
+	Busy     bool
+	Open     openAction
+	Reveal   openAction
+	OnSubmit func(openRequest)
+}
+
+// PathLauncher edits a local path and opens or reveals it.
+var PathLauncher = kitex.FC("PathLauncher", func(p PathLauncherProps) kitex.Node {
+	s := p.Styles
+
+	localPath, setLocalPath := kitex.UseState(openDefaultPath)
+
+	openPath := func() {
+		p.OnSubmit(openRequest{
+			label:    "Open path",
+			target:   localPath(),
+			emptyMsg: "Enter a local path.",
+			run:      p.Open,
+		})
+	}
+
+	revealPath := func() {
+		p.OnSubmit(openRequest{
+			label:    "Reveal path",
+			target:   localPath(),
+			emptyMsg: "Enter a local path.",
+			run:      p.Reveal,
+		})
+	}
+
+	presets := disabledWhen(chipsOf(pathPresetChoices, localPath(), setLocalPath), p.Busy)
+
+	return kitex.Fragment(
+		gfx.View.Style(s.Label,
+			kitex.Text("Local path (absolute or relative)"),
+		),
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "open-local-path",
+			Value:           localPath(),
+			AccessibleLabel: "Local path",
+			Style:           s.Field,
+			OnChange:        setLocalPath,
+		}),
+		gfx.View.Style(s.WrapRow,
+			kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
+				return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+			}),
+		),
+		gfx.View.Style(s.WrapRow,
+			gfx.Button(gfx.ButtonProps{
+				ID:       "open-path",
+				Style:    s.Primary,
+				Disabled: p.Busy,
+				OnPress:  openPath,
+			},
+				kitex.Text("Open path"),
+			),
+			gfx.Button(gfx.ButtonProps{
+				ID:       "open-reveal-path",
+				Style:    s.Quiet,
+				Disabled: p.Busy,
+				OnPress:  revealPath,
+			},
+				kitex.Text("Reveal path"),
+			),
+		),
+	)
+})
+
+var urlPresetChoices = []choice[string]{
+	{"open-preset-url-docs", "Kite Docs", openDocsURL},
+	{"open-preset-url-repo", "GitHub Repo", openRepoURL},
+}
+
+var pathPresetChoices = []choice[string]{
+	{"open-preset-readme", "README.md", "README.md"},
+	{"open-preset-gomod", "go.mod", "go.mod"},
+	{"open-preset-docs", "docs/gfx/services.md", "docs/gfx/services.md"},
+}

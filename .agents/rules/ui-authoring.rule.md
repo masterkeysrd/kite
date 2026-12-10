@@ -36,12 +36,27 @@ data helpers last.
   variables, `append` loops, or spread child slices.
 - Anything returning `kitex.Node` is a `kitex.FC`, not a `render*` function. Helpers return data.
 - State is immutable: clone, change, set.
+- Handlers (named or inline) never go on one line: the body gets its own lines, with a blank line
+  between handlers. No `x := func() { call() }` columns, no `func() { a; b }`.
+- The props literal opens on the constructor line (`gfx.View(gfx.ViewProps{...},`). If it's too
+  long, break inside the braces one field per line; never put props on their own line. Children
+  always go on their own lines below, even a single `kitex.Text`.
+- When the only prop is the style, use the tag shortcut `gfx.View.Style(s.Card, ...)` /
+  `term.Box.Style(...)`, never `gfx.View(gfx.ViewProps{Style: s.Card}, ...)`.
+- No logic in props: props reference values and named handlers. The only inline funcs in a tree
+  are `kitex.Map` / `kitex.If` render closures.
+- Small components: split when the `return` exceeds a screen, the style struct mixes unrelated
+  parts, or a subtree has its own state/handlers. A parent reads like an outline of children.
+- State lives in the lowest component that uses it; parents pass data down and `On*` callbacks up.
+  State resets on unmount, so state that must survive a `kitex.If` toggle stays one level up.
+- List items are components that receive the named handler and call it with their own data.
 
 **Imperative**
 - Refs in one `var` block, then the whole tree in one expression with `.Ref(&x)`, then handlers
   on the refs (`OnPress`, `OnEvent`). Update through refs; don't rebuild subtrees.
 - Document listeners go in `OnConnect` and are cancelled in `OnDisconnect`. Return the concrete
-  element type.
+  element type, except example `App` entry points, which return `dom.Element` or `kitex.Node`
+  (the website demo generator requires it).
 
 **Mixing:** one style per component. Kitex touches host elements only via `UseRef` + `Ref` in
 `UseLayoutEffect`. Imperative trees host Kitex via `CreateRootIn(el)`.

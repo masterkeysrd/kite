@@ -18,7 +18,8 @@ import (
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
-type Styles struct {
+// AppStyle holds the styles of the clipboard showcase.
+type AppStyle struct {
 	Root            st.Style
 	SourceBox       st.Style
 	Input           st.Style
@@ -31,7 +32,7 @@ type Styles struct {
 	StatusContainer st.Style
 }
 
-var styles = Styles{
+var appStyle = AppStyle{
 	Root: st.S().
 		Display(st.DisplayFlex).
 		FlexDirection(st.FlexColumn).
@@ -87,26 +88,27 @@ var styles = Styles{
 		Background(st.RGB(25, 25, 30)),
 }
 
+// App builds the clipboard showcase.
 func App() dom.Element {
-	var (
-		status *el.SpanElement
-	)
+	s := appStyle
+	var status *el.SpanElement
 
-	root := el.Box(styles.Root,
-		el.Box(styles.Title, "📋 Clipboard Integration Showcase"),
-		el.Box(styles.Label, "Source Text (Selectable):"),
-		el.Box(styles.SourceBox,
+	root := el.Box(s.Root,
+		el.Box(s.Title, "📋 Clipboard Integration Showcase"),
+		el.Box(s.Label, "Source Text (Selectable):"),
+		el.Box(s.SourceBox,
 			"Kite System Clipboard Demo\n\n"+
 				"This text is in a standard Box element. "+
 				"You can click and drag to select parts of this text, "+
 				"then press Ctrl+C to copy it to your system clipboard.",
 		),
-		el.Box(styles.LabelWithMargin, "Paste Target (Input):"),
-		el.Input("").Style(styles.Input),
-		el.Box(styles.Spacer),
-		el.Box(styles.StatusContainer,
-			el.Span(styles.StatusLabel, "Status: "),
-			el.Span(styles.StatusValue, "Ready. Try selecting text and pressing Ctrl+C.").Ref(&status),
+		el.Box(s.LabelWithMargin, "Paste Target (Input):"),
+		el.Input("").Style(s.Input),
+		el.Box(s.Spacer),
+		el.Box(s.StatusContainer,
+			el.Span(s.StatusLabel, "Status: "),
+			el.Span(s.StatusValue, "Ready. Try selecting text and pressing Ctrl+C.").
+				Ref(&status),
 		),
 	)
 

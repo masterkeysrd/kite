@@ -91,7 +91,10 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, light)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	for _, id := range []string{"card-menus", "card-context", "card-tray", "card-panel", "card-clipboard", "card-open", "card-appearance", "card-log"} {
+	for _, id := range []string{
+		"card-menus", "card-context", "card-tray", "card-panel",
+		"card-clipboard", "card-open", "card-appearance", "card-log",
+	} {
 		if env.GetNodeByID(id) == nil {
 			t.Fatalf("expected section card %q to render", id)
 		}
@@ -141,7 +144,10 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	}
 
 	click(t, env, "nav-all")
-	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-tray") == nil || env.GetNodeByID("card-clipboard") == nil || env.GetNodeByID("card-open") == nil {
+	if env.GetNodeByID("card-menus") == nil ||
+		env.GetNodeByID("card-tray") == nil ||
+		env.GetNodeByID("card-clipboard") == nil ||
+		env.GetNodeByID("card-open") == nil {
 		t.Fatal("expected all cards restored in Overview tab")
 	}
 }
@@ -176,7 +182,11 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	}
 
 	if item, ok := mb.FindByID("view-pin-panel"); !ok || !item.Checkable || item.Checked {
-		t.Fatalf("expected view-pin-panel initially checkable & unchecked, got %+v (ok=%v)", item, ok)
+		t.Fatalf(
+			"expected view-pin-panel initially checkable & unchecked, got %+v (ok=%v)",
+			item,
+			ok,
+		)
 	}
 	if env.TriggerMenu("view-disabled") {
 		t.Fatal("expected disabled menu item to return false on TriggerMenu")
@@ -228,8 +238,14 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
 	click(t, env, "btn-ctxmenu-auto")
 	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
-	if len(ctxPrefChanges) != 3 || ctxPrefChanges[0] != gfx.ContextMenuCustom || ctxPrefChanges[1] != gfx.ContextMenuNative || ctxPrefChanges[2] != gfx.ContextMenuAuto {
-		t.Fatalf("ctxPrefChanges = %v, want [ContextMenuCustom ContextMenuNative ContextMenuAuto]", ctxPrefChanges)
+	if len(ctxPrefChanges) != 3 ||
+		ctxPrefChanges[0] != gfx.ContextMenuCustom ||
+		ctxPrefChanges[1] != gfx.ContextMenuNative ||
+		ctxPrefChanges[2] != gfx.ContextMenuAuto {
+		t.Fatalf(
+			"ctxPrefChanges = %v, want [ContextMenuCustom ContextMenuNative ContextMenuAuto]",
+			ctxPrefChanges,
+		)
 	}
 
 	// Switching App Menu preference to Custom shows the in-window MenuBar even
@@ -249,7 +265,8 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
 	click(t, env, "btn-appmenu-native")
 	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden when App Menu preference is Native and OS-hosted")
+		t.Fatal("expected in-window MenuBar hidden when App Menu preference is " +
+			"Native and OS-hosted")
 	}
 	if !engine.AppMenuHosted(env.Engine) {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")
@@ -258,7 +275,8 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 
 	// Switching AppMenuHosted back to false restores the in-window MenuBar.
 	env.SetAppMenuHosted(false)
-	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: In-Window MenuBar")
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
+		ToHaveTextContent("Host: In-Window MenuBar")
 	if env.GetNodeByID("window-menubar") == nil {
 		t.Fatal("expected in-window MenuBar visible when AppMenuHosted is false")
 	}
@@ -350,7 +368,8 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	if got := mt.Title(); got != "Kite: Ready" {
 		t.Fatalf("updated tray title = %q, want %q", got, "Kite: Ready")
 	}
-	gfxtest.Expect(t, env.GetNodeByID("tray-title-readout")).ToHaveTextContent("Title: Kite: Ready (Template: true)")
+	gfxtest.Expect(t, env.GetNodeByID("tray-title-readout")).
+		ToHaveTextContent("Title: Kite: Ready (Template: true)")
 
 	prevTip := mt.Tooltip()
 	click(t, env, "btn-cycle-tooltip")
@@ -406,7 +425,11 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	click(t, env, "panel-remove-row")
 	hShrunk := env.MeasureContentHeight(trayPanelWidth)
 	if hShrunk >= hGrown {
-		t.Fatalf("expected panel height to shrink after removing row: grown=%v shrunk=%v", hGrown, hShrunk)
+		t.Fatalf(
+			"expected panel height to shrink after removing row: grown=%v shrunk=%v",
+			hGrown,
+			hShrunk,
+		)
 	}
 
 	// Adding many rows must scroll inside #panel-notes instead of exceeding trayPanelMaxH.
@@ -415,7 +438,11 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	}
 	hMany := env.MeasureContentHeight(trayPanelWidth)
 	if hMany > trayPanelMaxH {
-		t.Fatalf("expected panel content height (%v) <= trayPanelMaxH (%v) so footer never crops", hMany, trayPanelMaxH)
+		t.Fatalf(
+			"expected panel content height (%v) <= trayPanelMaxH (%v) so footer never crops",
+			hMany,
+			trayPanelMaxH,
+		)
 	}
 
 	// Right-click tray menu actions update tray state and invoke host callbacks.

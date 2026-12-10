@@ -16,6 +16,100 @@ import (
 	st "github.com/masterkeysrd/kite/term/style"
 )
 
+// ExitBarStyle holds the styles of the exit bar and its shell.
+type ExitBarStyle struct {
+	Bar     st.Style
+	Wrap    st.Style
+	Key     st.Style
+	Shell   st.Style
+	Content st.Style
+}
+
+var exitBarStyle = ExitBarStyle{
+	Bar: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexRow).
+		FlexWrap(st.FlexWrapOn).
+		Foreground(Muted).
+		Gap(0, 1),
+
+	Wrap: st.S().
+		Flex(0, 0).
+		Background(HeaderBg).
+		Padding(0, 1),
+
+	Key: st.S().
+		Foreground(Amber).
+		Bold(true),
+
+	Shell: st.S().
+		Display(st.DisplayFlex).
+		FlexDirection(st.FlexColumn).
+		Width(st.Pct(100)).
+		Height(st.Pct(100)),
+
+	Content: st.S().
+		Flex(1).
+		MinHeight(st.Cells(0)).
+		OverflowY(st.OverflowAuto).
+		Width(st.Pct(100)),
+}
+
+// Hint is one key/label pair shown in the exit bar.
+type Hint struct {
+	Key   string
+	Label string
+}
+
+// H builds a Hint.
+func H(key, label string) Hint { return Hint{Key: key, Label: label} }
+
+// ExitBar builds the imperative key-hint bar.
+func ExitBar(hints ...Hint) *el.BoxElement {
+	s := exitBarStyle
+	var items []any
+	for _, h := range barHints(hints) {
+		items = append(items, el.Box(el.Span(s.Key, "["+h.Key+"]"), " "+h.Label))
+	}
+	return el.Box(s.Bar, items)
+}
+
+// WithExitBar wraps an imperative app with the exit bar.
+func WithExitBar(app dom.Element, hints ...Hint) *el.BoxElement {
+	s := exitBarStyle
+	return el.Box(s.Shell,
+		el.Box(s.Content, app),
+		el.Box(s.Wrap, ExitBar(hints...)),
+	)
+}
+
+// KitexExitBar builds the Kitex key-hint bar.
+func KitexExitBar(hints ...Hint) kx.Node {
+	s := exitBarStyle
+	return term.Box.Style(s.Bar,
+		kx.Map(barHints(hints), func(h Hint, _ int) kx.Node {
+			return term.Box(term.BoxProps{},
+				term.Span.Style(s.Key,
+					kx.Text("["+h.Key+"]"),
+				),
+				kx.Text(" "+h.Label),
+			)
+		}),
+	)
+}
+
+// KitexWithExitBar wraps a Kitex app with the exit bar.
+func KitexWithExitBar(app kx.Node, hints ...Hint) kx.Node {
+	s := exitBarStyle
+	return term.Box.Style(s.Shell,
+		term.Box.Style(s.Content, app),
+		term.Box.Style(s.Wrap,
+			KitexExitBar(hints...),
+		),
+	)
+}
+
+// SetupLogging initializes logging from the environment and returns its cleanup.
 func SetupLogging() func() {
 	cleanup, err := kitelog.InitFromEnv()
 	if err != nil {
@@ -29,7 +123,13 @@ func SetupLogging() func() {
 	}
 }
 
-func ExitContext(parent context.Context, eng *term.Engine, keys ...string) (context.Context, context.CancelFunc) {
+// ExitContext returns a context canceled when one of keys (default ctrl+c)
+// is pressed.
+func ExitContext(
+	parent context.Context,
+	eng *term.Engine,
+	keys ...string,
+) (context.Context, context.CancelFunc) {
 	if len(keys) == 0 {
 		keys = []string{"ctrl+c"}
 	}
@@ -39,15 +139,11 @@ func ExitContext(parent context.Context, eng *term.Engine, keys ...string) (cont
 			cancel()
 		}
 	})
-	return ctx, func() { sub.Cancel(); cancel() }
+	return ctx, func() {
+		sub.Cancel()
+		cancel()
+	}
 }
-
-type Hint struct {
-	Key   string
-	Label string
-}
-
-func H(key, label string) Hint { return Hint{Key: key, Label: label} }
 
 func hasHintKey(hints []Hint, key string) bool {
 	for _, h := range hints {
@@ -71,64 +167,4 @@ func barHints(hints []Hint) []Hint {
 		out = append(out, H("Ctrl+D", "x-ray"))
 	}
 	return out
-}
-
-var (
-	barStyle = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexRow).
-			FlexWrap(st.FlexWrapOn).
-			Foreground(Muted).
-			Gap(0, 1)
-
-	barWrapStyle = st.S().
-			Flex(0, 0).
-			Background(HeaderBg).
-			Padding(0, 1)
-
-	keyStyle = st.S().
-			Foreground(Amber).
-			Bold(true)
-
-	shellStyle = st.S().
-			Display(st.DisplayFlex).
-			FlexDirection(st.FlexColumn).
-			Width(st.Pct(100)).
-			Height(st.Pct(100))
-
-	contentStyle = st.S().
-			Flex(1).
-			MinHeight(st.Cells(0)).
-			OverflowY(st.OverflowAuto).
-			Width(st.Pct(100))
-)
-
-func ExitBar(hints ...Hint) *el.BoxElement {
-	var items []any
-	for _, h := range barHints(hints) {
-		items = append(items, el.Box(el.Span(keyStyle, "["+h.Key+"]"), " "+h.Label))
-	}
-	return el.Box(barStyle, items)
-}
-
-func WithExitBar(app dom.Element, hints ...Hint) *el.BoxElement {
-	return el.Box(shellStyle,
-		el.Box(contentStyle, app),
-		el.Box(barWrapStyle, ExitBar(hints...)),
-	)
-}
-
-func KitexExitBar(hints ...Hint) kx.Node {
-	var items []kx.Node
-	for _, h := range barHints(hints) {
-		items = append(items, term.Box(term.BoxProps{}, term.Span.Style(keyStyle, kx.Text("["+h.Key+"]")), kx.Text(" "+h.Label)))
-	}
-	return term.Box.Style(barStyle, items...)
-}
-
-func KitexWithExitBar(app kx.Node, hints ...Hint) kx.Node {
-	return term.Box.Style(shellStyle,
-		term.Box.Style(contentStyle, app),
-		term.Box.Style(barWrapStyle, KitexExitBar(hints...)),
-	)
 }

@@ -94,7 +94,11 @@ var (
 				Foreground(InkDark).
 				Bold(true).
 				Hover(st.S().Background(st.RGB(120, 168, 255)).Foreground(InkDark)).
-				Focus(st.S().Background(st.RGB(140, 182, 255)).Foreground(InkDark).Bold(true).Underline(true))
+				Focus(st.S().
+					Background(st.RGB(140, 182, 255)).
+					Foreground(InkDark).
+					Bold(true).
+					Underline(true))
 
 	FlexBodyStyle = st.S().
 			Display(st.DisplayFlex).
@@ -172,14 +176,22 @@ var (
 			Foreground(InkDark).
 			Bold(true).
 			Hover(st.S().Background(st.RGB(130, 232, 180)).Foreground(InkDark)).
-			Focus(st.S().Background(st.RGB(150, 240, 195)).Foreground(InkDark).Bold(true).Underline(true))
+			Focus(st.S().
+				Background(st.RGB(150, 240, 195)).
+				Foreground(InkDark).
+				Bold(true).
+				Underline(true))
 
 	BtnPrimaryStyle = BtnStyle.
 			Background(Accent).
 			Foreground(InkDark).
 			Bold(true).
 			Hover(st.S().Background(st.RGB(120, 168, 255)).Foreground(InkDark)).
-			Focus(st.S().Background(st.RGB(140, 182, 255)).Foreground(InkDark).Bold(true).Underline(true))
+			Focus(st.S().
+				Background(st.RGB(140, 182, 255)).
+				Foreground(InkDark).
+				Bold(true).
+				Underline(true))
 
 	BtnDangerStyle = BtnStyle.
 			Background(st.RGB(185, 58, 72)).
@@ -222,66 +234,74 @@ func Showcase(props ShowcaseProps, body ...kx.Node) kx.Node {
 	if prefix == "" {
 		prefix = "showcase"
 	}
-
-	headerChildren := []kx.Node{
-		term.Box.Style(HeaderTopStyle,
-			term.Box.Style(ColumnStyle.Flex(1),
-				term.Span.Style(TitleStyle, kx.Text(props.Title)),
-				kx.If(props.Subtitle != "", func() kx.Node {
-					return term.Span.Style(SubtitleStyle, kx.Text(props.Subtitle))
-				}),
-			),
-			kx.If(props.Badge != "", func() kx.Node {
-				return term.Span.Style(BadgeStyle, kx.Text(props.Badge))
-			}),
-		),
-	}
-
-	if len(props.Tabs) > 0 {
-		tabNodes := make([]kx.Node, len(props.Tabs))
-		for i, t := range props.Tabs {
-			idx := i
-			s := TabBtnStyle
-			if idx == props.ActiveTab {
-				s = TabBtnActiveStyle
-			}
-			tabNodes[i] = term.Button(term.ButtonProps{
-				Key:   t.ID,
-				ID:    "tab-" + t.ID,
-				Style: s,
-				OnPress: func() {
-					if props.OnTab != nil {
-						props.OnTab(idx)
-					}
-				},
-			}, kx.Text(t.Label))
-		}
-		headerChildren = append(headerChildren,
-			term.Box(term.BoxProps{ID: prefix + "-tabs", Style: TabBarStyle}, tabNodes...),
-		)
-	}
-
 	bodyStyle := ScrollBodyStyle
 	if props.NoScroll {
 		bodyStyle = FlexBodyStyle
 	}
 
+	selectTab := func(i int) {
+		if props.OnTab != nil {
+			props.OnTab(i)
+		}
+	}
+
 	return term.Box(term.BoxProps{ID: prefix + "-shell", Style: ShellStyle},
-		term.Box(term.BoxProps{ID: prefix + "-header", Style: HeaderStyle}, headerChildren...),
-		term.Box(term.BoxProps{ID: prefix + "-body", Style: bodyStyle}, body...),
+		term.Box(term.BoxProps{ID: prefix + "-header", Style: HeaderStyle},
+			term.Box.Style(HeaderTopStyle,
+				term.Box.Style(ColumnStyle.Flex(1),
+					term.Span.Style(TitleStyle,
+						kx.Text(props.Title),
+					),
+					kx.If(props.Subtitle != "", func() kx.Node {
+						return term.Span.Style(SubtitleStyle,
+							kx.Text(props.Subtitle),
+						)
+					}),
+				),
+				kx.If(props.Badge != "", func() kx.Node {
+					return term.Span.Style(BadgeStyle,
+						kx.Text(props.Badge),
+					)
+				}),
+			),
+			kx.If(len(props.Tabs) > 0, func() kx.Node {
+				return term.Box(term.BoxProps{ID: prefix + "-tabs", Style: TabBarStyle},
+					kx.Map(props.Tabs, func(t TabSpec, i int) kx.Node {
+						return term.Button(term.ButtonProps{
+							Key:   t.ID,
+							ID:    "tab-" + t.ID,
+							Style: tabStyle(i == props.ActiveTab),
+							OnPress: func() {
+								selectTab(i)
+							},
+						},
+							kx.Text(t.Label),
+						)
+					}),
+				)
+			}),
+		),
+		term.Box(term.BoxProps{ID: prefix + "-body", Style: bodyStyle},
+			kx.Fragment(body...),
+		),
 	)
 }
 
 // SectionCard wraps a titled showcase section in the shared rounded card.
 func SectionCard(id, title, tag string, body ...kx.Node) kx.Node {
-	head := []kx.Node{term.Span.Style(CardTitleStyle, kx.Text(title))}
-	if tag != "" {
-		head = append(head, term.Span.Style(CardTagStyle, kx.Text(tag)))
-	}
-	children := make([]kx.Node, 0, len(body)+1)
-	children = append(children, term.Box.Style(CardHeadStyle, head...))
-	children = append(children, body...)
-	return term.Box(term.BoxProps{ID: id, Style: CardStyle}, children...)
+	return term.Box(term.BoxProps{ID: id, Style: CardStyle},
+		term.Box.Style(CardHeadStyle,
+			term.Span.Style(CardTitleStyle,
+				kx.Text(title),
+			),
+			kx.If(tag != "", func() kx.Node {
+				return term.Span.Style(CardTagStyle,
+					kx.Text(tag),
+				)
+			}),
+		),
+		kx.Fragment(body...),
+	)
 }
 
 // UseTabKeys binds number keys 1..count to setActive, ignoring events while an
@@ -311,9 +331,18 @@ func UseTabKeys(count int, setActive func(int)) {
 
 // DOMShowcase builds the matching showcase shell for imperative dom.Element
 // programs, returning the root box, the body host, and a tab-updater callback.
-func DOMShowcase(prefix, title, subtitle, badge string, tabs []TabSpec, onTab func(int), noScroll bool) (root, body *el.BoxElement, setActiveTab func(int)) {
+func DOMShowcase(
+	prefix, title, subtitle, badge string,
+	tabs []TabSpec,
+	onTab func(int),
+	noScroll bool,
+) (root, body *el.BoxElement, setActiveTab func(int)) {
 	if prefix == "" {
 		prefix = "showcase"
+	}
+	bodyStyle := ScrollBodyStyle
+	if noScroll {
+		bodyStyle = FlexBodyStyle
 	}
 
 	var topItems []any
@@ -332,15 +361,10 @@ func DOMShowcase(prefix, title, subtitle, badge string, tabs []TabSpec, onTab fu
 	if len(tabs) > 0 {
 		tabItems := make([]any, len(tabs))
 		for i, t := range tabs {
-			idx := i
-			s := TabBtnStyle
-			if idx == 0 {
-				s = TabBtnActiveStyle
-			}
-			btn := el.Button(s, t.Label).WithID("tab-" + t.ID)
+			btn := el.Button(tabStyle(i == 0), t.Label).WithID("tab-" + t.ID)
 			btn.OnPress(func() {
 				if onTab != nil {
-					onTab(idx)
+					onTab(i)
 				}
 			})
 			tabBtns[i] = btn
@@ -349,21 +373,20 @@ func DOMShowcase(prefix, title, subtitle, badge string, tabs []TabSpec, onTab fu
 		header.AddChild(el.Box(TabBarStyle, tabItems).WithID(prefix + "-tabs"))
 	}
 
-	bStyle := ScrollBodyStyle
-	if noScroll {
-		bStyle = FlexBodyStyle
-	}
-	body = el.Box(bStyle).WithID(prefix + "-body")
+	body = el.Box(bodyStyle).WithID(prefix + "-body")
 	root = el.Box(ShellStyle, header, body).WithID(prefix + "-shell")
 
 	setActiveTab = func(active int) {
 		for i, btn := range tabBtns {
-			if i == active {
-				btn.Style(TabBtnActiveStyle)
-			} else {
-				btn.Style(TabBtnStyle)
-			}
+			btn.Style(tabStyle(i == active))
 		}
 	}
 	return root, body, setActiveTab
+}
+
+func tabStyle(active bool) st.Style {
+	if active {
+		return TabBtnActiveStyle
+	}
+	return TabBtnStyle
 }

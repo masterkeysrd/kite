@@ -41,7 +41,12 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	} {
 		click(t, env, tc.id)
 		if len(opacities) == 0 || opacities[len(opacities)-1] != tc.want {
-			t.Fatalf("after clicking %s, SetMainOpacity calls = %v, want last %v", tc.id, opacities, tc.want)
+			t.Fatalf(
+				"after clicking %s, SetMainOpacity calls = %v, want last %v",
+				tc.id,
+				opacities,
+				tc.want,
+			)
 		}
 		// The host owns opacity in this configuration, so mirror it onto the
 		// headless engine the way the native WindowHandle.SetOpacity would.
@@ -117,7 +122,11 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 		t.Fatal("expected a re-render frame after SetReducedTransparency(true)")
 	}
 	if got := countFrostedQuads(env.LastScene()); got >= frostedBefore {
-		t.Fatalf("frosted quads after SetReducedTransparency(true) = %d, want fewer than %d", got, frostedBefore)
+		t.Fatalf(
+			"frosted quads after SetReducedTransparency(true) = %d, want fewer than %d",
+			got,
+			frostedBefore,
+		)
 	}
 	surface := style.ColorFromStd(demoutil.SurfaceBg)
 	wantOpaque := gpu.Color{
@@ -133,7 +142,8 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 		}
 	}
 	if opaqueCards == 0 {
-		t.Fatal("expected opaque SurfaceBg card quads after reduced transparency adapts the glass cards")
+		t.Fatal("expected opaque SurfaceBg card quads after reduced transparency " +
+			"adapts the glass cards")
 	}
 
 	// The declarative media rule must also resolve correctly in isolation.
@@ -156,7 +166,8 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 		got.BackgroundOpt().Value() == demoutil.SurfaceBg {
 		t.Fatal("expected frosted glass card to stay translucent without reduce-transparency")
 	}
-	if got := opaque.EvaluateMediaContext(reduceCtx).BackgroundOpt().Value(); got != demoutil.SurfaceBg {
+	if got := opaque.EvaluateMediaContext(reduceCtx).BackgroundOpt().Value(); got !=
+		demoutil.SurfaceBg {
 		t.Fatalf("reduced-transparency card background = %+v, want opaque SurfaceBg", got)
 	}
 }
@@ -229,7 +240,8 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	click(t, env, "btn-bg-opacity-0")
 	pageQuadAlpha(0)
 	if got := countOpaqueFullViewportQuads(env.LastScene(), viewport); got != 0 {
-		t.Fatalf("opaque full-viewport quads at 0%% background opacity = %d, want 0 (Showcase must not paint an opaque PageBg over #page)", got)
+		t.Fatalf("opaque full-viewport quads at 0%% background opacity = %d, want 0 "+
+			"(Showcase must not paint an opaque PageBg over #page)", got)
 	}
 
 	// 65% preset: the #page quad keeps its tinted A ≈ 0.65 background and no
@@ -237,7 +249,8 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	click(t, env, "btn-bg-opacity-65")
 	pageQuadAlpha(166)
 	if got := countOpaqueFullViewportQuads(env.LastScene(), viewport); got != 0 {
-		t.Fatalf("opaque full-viewport quads at 65%% background opacity = %d, want 0 (Showcase must not paint an opaque PageBg over #page)", got)
+		t.Fatalf("opaque full-viewport quads at 65%% background opacity = %d, want 0 "+
+			"(Showcase must not paint an opaque PageBg over #page)", got)
 	}
 }
 
@@ -274,8 +287,14 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		if gotA != wantA {
 			t.Fatalf("root #page background alpha = %d/255, want %d/255", gotA, wantA)
 		}
-		if tinted && (c.Background.R != pal.Page.R || c.Background.G != pal.Page.G || c.Background.B != pal.Page.B) {
-			t.Fatalf("root #page background = %+v, want the palette page tint %+v", c.Background, pal.Page)
+		if tinted &&
+			(c.Background.R != pal.Page.R || c.Background.G != pal.Page.G ||
+				c.Background.B != pal.Page.B) {
+			t.Fatalf(
+				"root #page background = %+v, want the palette page tint %+v",
+				c.Background,
+				pal.Page,
+			)
 		}
 	}
 	expectCrispGlyphs := func(t *testing.T) {
@@ -286,7 +305,8 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		}
 		for _, g := range scene.Glyphs {
 			if g.Color.A != 1 {
-				t.Fatalf("glyph color alpha = %v, want 1.0 (background-only opacity must keep text crisp)", g.Color.A)
+				t.Fatalf("glyph color alpha = %v, want 1.0 "+
+					"(background-only opacity must keep text crisp)", g.Color.A)
 			}
 		}
 	}
@@ -298,9 +318,15 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		pageAlpha uint8
 		tinted    bool
 	}{
-		{"btn-bg-opacity-65", "65% (text crisp)", "Appearance: background opacity -> 65%", 166, true},
+		{
+			"btn-bg-opacity-65", "65% (text crisp)",
+			"Appearance: background opacity -> 65%", 166, true,
+		},
 		{"btn-bg-opacity-0", "0% (text crisp)", "Appearance: background opacity -> 0%", 0, true},
-		{"btn-bg-opacity-100", "100% (text crisp)", "Appearance: background opacity -> 100%", 255, true},
+		{
+			"btn-bg-opacity-100", "100% (text crisp)",
+			"Appearance: background opacity -> 100%", 255, true,
+		},
 		{"btn-bg-opacity-auto", "Auto", "Appearance: background opacity -> Auto", 255, false},
 	} {
 		// The macOS TitleBar hint is appended only on darwin; match the preset
@@ -316,7 +342,8 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		expectContains(t, env, "event-log", tc.log)
 
 		if got := env.Opacity(); got != 1.0 {
-			t.Fatalf("after clicking %s, env.Opacity() = %v, want 1.0 (background opacity must not fade the whole window)", tc.id, got)
+			t.Fatalf("after clicking %s, env.Opacity() = %v, want 1.0 "+
+				"(background opacity must not fade the whole window)", tc.id, got)
 		}
 		pageQuadAlpha(t, tc.pageAlpha, tc.tinted)
 		expectCrispGlyphs(t)
