@@ -27,16 +27,14 @@ type openLaunchState struct {
 	failed  bool
 }
 
-type OpenSectionProps struct {
+// OpenCardProps configures OpenCard.
+type OpenCardProps struct {
 	Store   *capabilitiesStore
-	Styles  Styles
 	Actions hostActions
 }
 
-// OpenSection is the launcher card that sends open requests to the desktop.
-var OpenSection = kitex.FC("OpenSection", func(p OpenSectionProps) kitex.Node {
-	s := p.Styles
-
+// OpenCard is the launcher card that sends open requests to the desktop.
+var OpenCard = kitex.FC("OpenCard", func(p OpenCardProps) kitex.Node {
 	openURLFn := p.Actions.OpenURL
 	if openURLFn == nil {
 		openURLFn = open.URLContext
@@ -90,45 +88,28 @@ var OpenSection = kitex.FC("OpenSection", func(p OpenSectionProps) kitex.Node {
 		})
 	}
 
-	feedbackStyle := s.StatusBanner
-	if current.failed {
-		feedbackStyle = s.ErrorBanner
-	}
-
-	return gfx.View(gfx.ViewProps{ID: "card-open", Style: s.Card},
-		CardHeader.Props(CardHeaderProps{
-			Styles: s,
-			Title:  "Resource Launcher",
-			Pill: gfx.View.Style(s.PillMuted,
-				kitex.Text("platform/open"),
-			),
-		}),
-		gfx.View.Style(s.Body,
-			kitex.Text("Open HTTP/HTTPS/mailto URLs in the default handler, open local "+
-				"files or directories, or reveal paths in the file manager."),
-		),
+	return Card.Props(CardProps{
+		ID:    "card-open",
+		Title: "Launcher",
+		Tag:   Pill.Props(PillProps{Text: "platform/open", Muted: true}),
+	},
 		URLLauncher.Props(URLLauncherProps{
-			Styles:   s,
 			Busy:     pending != nil,
 			Run:      openURLFn,
 			OnSubmit: submit,
 		}),
 		PathLauncher.Props(PathLauncherProps{
-			Styles:   s,
 			Busy:     pending != nil,
 			Open:     openPathFn,
 			Reveal:   revealFn,
 			OnSubmit: submit,
 		}),
-		gfx.View(gfx.ViewProps{ID: "open-status", Style: feedbackStyle},
-			kitex.Text(current.status),
-		),
+		Banner.Props(BannerProps{ID: "open-status", Text: current.status, Failed: current.failed}),
 	)
 })
 
 // URLLauncherProps configures a URLLauncher.
 type URLLauncherProps struct {
-	Styles   Styles
 	Busy     bool
 	Run      openAction
 	OnSubmit func(openRequest)
@@ -136,7 +117,7 @@ type URLLauncherProps struct {
 
 // URLLauncher edits a URL and opens it in the default handler.
 var URLLauncher = kitex.FC("URLLauncher", func(p URLLauncherProps) kitex.Node {
-	s := p.Styles
+	s := formStyle
 
 	targetURL, setTargetURL := kitex.UseState(openDocsURL)
 
@@ -162,17 +143,16 @@ var URLLauncher = kitex.FC("URLLauncher", func(p URLLauncherProps) kitex.Node {
 			Style:           s.Field,
 			OnChange:        setTargetURL,
 		}),
-		gfx.View.Style(s.WrapRow,
-			gfx.Button(gfx.ButtonProps{
+		ButtonRow(
+			Action.Props(ActionProps{
 				ID:       "open-url",
-				Style:    s.Primary,
+				Label:    "Open documentation",
+				Kind:     actionPrimary,
 				Disabled: p.Busy,
 				OnPress:  openURL,
-			},
-				kitex.Text("Open documentation"),
-			),
+			}),
 			kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
-				return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+				return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
 			}),
 		),
 	)
@@ -180,7 +160,6 @@ var URLLauncher = kitex.FC("URLLauncher", func(p URLLauncherProps) kitex.Node {
 
 // PathLauncherProps configures a PathLauncher.
 type PathLauncherProps struct {
-	Styles   Styles
 	Busy     bool
 	Open     openAction
 	Reveal   openAction
@@ -189,7 +168,7 @@ type PathLauncherProps struct {
 
 // PathLauncher edits a local path and opens or reveals it.
 var PathLauncher = kitex.FC("PathLauncher", func(p PathLauncherProps) kitex.Node {
-	s := p.Styles
+	s := formStyle
 
 	localPath, setLocalPath := kitex.UseState(openDefaultPath)
 
@@ -224,28 +203,25 @@ var PathLauncher = kitex.FC("PathLauncher", func(p PathLauncherProps) kitex.Node
 			Style:           s.Field,
 			OnChange:        setLocalPath,
 		}),
-		gfx.View.Style(s.WrapRow,
+		ButtonRow(
 			kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
-				return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
+				return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
 			}),
 		),
-		gfx.View.Style(s.WrapRow,
-			gfx.Button(gfx.ButtonProps{
+		ButtonRow(
+			Action.Props(ActionProps{
 				ID:       "open-path",
-				Style:    s.Primary,
+				Label:    "Open path",
+				Kind:     actionPrimary,
 				Disabled: p.Busy,
 				OnPress:  openPath,
-			},
-				kitex.Text("Open path"),
-			),
-			gfx.Button(gfx.ButtonProps{
+			}),
+			Action.Props(ActionProps{
 				ID:       "open-reveal-path",
-				Style:    s.Quiet,
+				Label:    "Reveal path",
 				Disabled: p.Busy,
 				OnPress:  revealPath,
-			},
-				kitex.Text("Reveal path"),
-			),
+			}),
 		),
 	)
 })

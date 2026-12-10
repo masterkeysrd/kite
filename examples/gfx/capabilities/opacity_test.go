@@ -14,8 +14,8 @@ import (
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
-// TestWindowOpacityChipsDriveHostOpacity verifies the Appearance "Window Opacity"
-// chips route through hostActions.SetMainOpacity, update the live
+// TestWindowOpacityChipsDriveHostOpacity verifies the Transparency card's
+// window opacity chips route through hostActions.SetMainOpacity, update the live
 // gfx.UseWindowOpacity() readout, and append to the event log.
 func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
@@ -28,7 +28,7 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	gfxtest.Expect(t, env.GetNodeByID("window-opacity-readout")).ToHaveTextContent("100%")
 
 	for _, tc := range []struct {
@@ -67,7 +67,7 @@ func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	click(t, env, "btn-opacity-75")
 	if got := env.Opacity(); got != 0.75 {
 		t.Fatalf("engine Opacity after clicking 75%% chip = %v, want 0.75", got)
@@ -94,14 +94,13 @@ func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 // opaque surfaces when the OS preference flips.
 func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	store := newCapabilitiesStore()
-	store.update(func(st *capabilitiesSnapshot) { st.SurfaceOpacity = surfaceGlass })
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
 		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
 		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
 	)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	expectContains(t, env, "appearance-theme-readout", "RT=false")
 
 	// The same chained rule must be live in the mounted app: with the OS
@@ -147,12 +146,7 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	}
 
 	// The declarative media rule must also resolve correctly in isolation.
-	pal := resolveThemePalette(env.Theme())
-	glass := applyGlassBackdropStyles(themed(pal), surfaceGlass,
-		style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel),
-		style.Q().Dark().Backdrop(style.BackdropWindow, style.BackdropPanel))
-	frosted := glass.Card
-	opaque := applyReducedTransparencyStyles(glass, pal, bgOpacityAuto).Card
+	card := cardSurfaceFor(bgOpacityAuto)
 
 	baseCtx := style.MediaContext{
 		Viewport:    geom.Size{Width: mainWindowWidth, Height: mainWindowHeight},
@@ -162,11 +156,11 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	reduceCtx := baseCtx
 	reduceCtx.ReducedTransparency = true
 
-	if got := frosted.EvaluateMediaContext(baseCtx); got.BackgroundOpt().IsSet() &&
+	if got := card.EvaluateMediaContext(baseCtx); got.BackgroundOpt().IsSet() &&
 		got.BackgroundOpt().Value() == demoutil.SurfaceBg {
 		t.Fatal("expected frosted glass card to stay translucent without reduce-transparency")
 	}
-	if got := opaque.EvaluateMediaContext(reduceCtx).BackgroundOpt().Value(); got !=
+	if got := card.EvaluateMediaContext(reduceCtx).BackgroundOpt().Value(); got !=
 		demoutil.SurfaceBg {
 		t.Fatalf("reduced-transparency card background = %+v, want opaque SurfaceBg", got)
 	}
@@ -233,7 +227,7 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 		}
 	}
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 
 	// 0% preset: the fully transparent #page background is culled from painted
 	// quads, so no opaque full-viewport quad may cover the window.
@@ -254,8 +248,8 @@ func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	}
 }
 
-// TestBackgroundOpacityChipsKeepTextCrisp verifies the Appearance "Background
-// Opacity" chips implement Ghostty/Alacritty-style background-only opacity:
+// TestBackgroundOpacityChipsKeepTextCrisp verifies the Transparency card's
+// background opacity chips implement Ghostty/Alacritty-style background-only opacity:
 // clicking a preset tints the root #page quad background alpha (0.65, 0, 1.0)
 // while the whole-window engine opacity stays at 1.0 and painted text glyphs
 // remain fully opaque — unlike SetOpacity, which fades the entire window.
@@ -264,10 +258,13 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	gfxtest.Expect(t, env.GetNodeByID("bg-opacity-readout")).ToHaveTextContent("Auto")
 
-	pal := resolveThemePalette(env.Theme())
+	pal := struct{ Page style.Color }{Page: demoutil.PageBg}
+	if env.Theme().Scheme == gfx.ColorSchemeDark {
+		pal.Page = demoutil.DarkPageBg
+	}
 	// The page background alpha is verified on the root #page computed style:
 	// a fully transparent page background (0%) is culled from painted quads
 	// entirely, and click frames may only repaint the touched subtree.
@@ -320,14 +317,14 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 	}{
 		{
 			"btn-bg-opacity-65", "65% (text crisp)",
-			"Appearance: background opacity -> 65%", 166, true,
+			"MainWindow: background opacity -> 65%", 166, true,
 		},
-		{"btn-bg-opacity-0", "0% (text crisp)", "Appearance: background opacity -> 0%", 0, true},
+		{"btn-bg-opacity-0", "0% (text crisp)", "MainWindow: background opacity -> 0%", 0, true},
 		{
 			"btn-bg-opacity-100", "100% (text crisp)",
-			"Appearance: background opacity -> 100%", 255, true,
+			"MainWindow: background opacity -> 100%", 255, true,
 		},
-		{"btn-bg-opacity-auto", "Auto", "Appearance: background opacity -> Auto", 255, false},
+		{"btn-bg-opacity-auto", "Auto", "MainWindow: background opacity -> Auto", 255, false},
 	} {
 		// The macOS TitleBar hint is appended only on darwin; match the preset
 		// label as a prefix so the readout assertion holds on every platform.

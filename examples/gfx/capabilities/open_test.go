@@ -37,8 +37,8 @@ func TestLauncherRequests(t *testing.T) {
 			},
 		}))
 
-		if env.GetNodeByID("card-open") == nil {
-			t.Fatal("expected card-open in Overview tab")
+		if env.GetNodeByID("overview-open") == nil {
+			t.Fatal("expected the launcher overview card in the All tab")
 		}
 		click(t, env, "nav-open")
 

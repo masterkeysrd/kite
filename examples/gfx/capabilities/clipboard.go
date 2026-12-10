@@ -9,7 +9,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -40,17 +39,14 @@ type clipboardOps struct {
 	Reject  func(message string)
 }
 
-type ClipboardSectionProps struct {
+// ClipboardTabProps configures ClipboardTab.
+type ClipboardTabProps struct {
 	Store     *capabilitiesStore
-	Styles    Styles
 	Clipboard gfx.Clipboard
-	Compact   bool
 }
 
-// ClipboardSection is the clipboard workbench; Compact shows only the text card.
-var ClipboardSection = kitex.FC("ClipboardSection", func(p ClipboardSectionProps) kitex.Node {
-	s := p.Styles
-
+// ClipboardTab is the clipboard workbench: text actions and MIME payloads.
+var ClipboardTab = kitex.FC("ClipboardTab", func(p ClipboardTabProps) kitex.Node {
 	pasteInfo, setPasteInfo := kitex.UseState(clipboardNoPasteEvent)
 	ops := useClipboardOps(p)
 
@@ -75,21 +71,14 @@ var ClipboardSection = kitex.FC("ClipboardSection", func(p ClipboardSectionProps
 		return sub.Cancel
 	})
 
-	return kitex.IfElseFn(p.Compact,
-		func() kitex.Node {
-			return ClipboardCard.Props(ClipboardCardProps{Styles: s, Ops: ops})
-		},
-		func() kitex.Node {
-			return gfx.View.Style(s.Grid,
-				ClipboardCard.Props(ClipboardCardProps{Styles: s, Ops: ops}),
-				MIMECard.Props(MIMECardProps{Styles: s, Ops: ops, PasteInfo: pasteInfo()}),
-			)
-		},
+	return kitex.Fragment(
+		ClipboardCard.Props(ClipboardCardProps{Ops: ops}),
+		MIMECard.Props(MIMECardProps{Ops: ops, PasteInfo: pasteInfo()}),
 	)
 })
 
 // useClipboardOps is the hook that tracks the status of clipboard calls.
-func useClipboardOps(p ClipboardSectionProps) clipboardOps {
+func useClipboardOps(p ClipboardTabProps) clipboardOps {
 	hostClipboard := gfx.UseClipboard()
 	service := p.Clipboard
 	if service == nil {
@@ -149,13 +138,12 @@ func useClipboardOps(p ClipboardSectionProps) clipboardOps {
 
 // ClipboardCardProps configures a ClipboardCard.
 type ClipboardCardProps struct {
-	Styles Styles
-	Ops    clipboardOps
+	Ops clipboardOps
 }
 
 // ClipboardCard copies a draft, pastes text and lists the clipboard formats.
 var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.Node {
-	s := p.Styles
+	s := formStyle
 	ops := p.Ops
 
 	draft, setDraft := kitex.UseState(initialClipboardDraft)
@@ -208,30 +196,16 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 		}, ops.Fail("List formats"))
 	}
 
-	feedbackStyle := s.StatusBanner
-	if ops.Status.Failed {
-		feedbackStyle = s.ErrorBanner
-	}
-
-	providerPill := "OS Clipboard"
-	providerStyle := s.Pill
+	provider := Pill.Props(PillProps{ID: "clip-provider-pill", Text: "OS Clipboard"})
 	if ops.Service == nil {
-		providerPill = "Unavailable"
-		providerStyle = s.PillMuted
+		provider = Pill.Props(PillProps{
+			ID:    "clip-provider-pill",
+			Text:  "Unavailable",
+			Muted: true,
+		})
 	}
 
-	return gfx.View(gfx.ViewProps{ID: "card-clipboard", Style: s.Card},
-		CardHeader.Props(CardHeaderProps{
-			Styles: s,
-			Title:  "Clipboard",
-			Pill: gfx.View(gfx.ViewProps{ID: "clip-provider-pill", Style: providerStyle},
-				kitex.Text(providerPill),
-			),
-		}),
-		gfx.View.Style(s.Body,
-			kitex.Text("Copy a draft, paste text, or inspect MIME formats currently on "+
-				"the OS clipboard."),
-		),
+	return Card.Props(CardProps{ID: "card-clipboard", Title: "Text", Tag: provider},
 		gfx.View.Style(s.Label,
 			kitex.Text("Text to copy"),
 		),
@@ -242,97 +216,57 @@ var ClipboardCard = kitex.FC("ClipboardCard", func(p ClipboardCardProps) kitex.N
 			Style:           s.Field,
 			OnChange:        setDraft,
 		}),
-		ClipboardActions.Props(ClipboardActionsProps{
-			Styles:  s,
-			Busy:    ops.Status.Busy,
-			OnCopy:  copyText,
-			OnPaste: pasteText,
-			OnList:  listFormats,
+		ButtonRow(
+			Action.Props(ActionProps{
+				ID:       "clip-copy",
+				Label:    "Copy text",
+				Kind:     actionPrimary,
+				Disabled: ops.Status.Busy,
+				OnPress:  copyText,
+			}),
+			Action.Props(ActionProps{
+				ID:       "clip-paste",
+				Label:    "Paste text",
+				Disabled: ops.Status.Busy,
+				OnPress:  pasteText,
+			}),
+			Action.Props(ActionProps{
+				ID:       "clip-list",
+				Label:    "List formats",
+				Disabled: ops.Status.Busy,
+				OnPress:  listFormats,
+			}),
+		),
+		Banner.Props(BannerProps{
+			ID:     "clip-status",
+			Text:   ops.Status.Message,
+			Failed: ops.Status.Failed,
 		}),
-		gfx.View(gfx.ViewProps{ID: "clip-status", Style: feedbackStyle},
-			kitex.Text(ops.Status.Message),
-		),
-		gfx.View.Style(s.Results,
-			OutputWell.Props(OutputWellProps{
-				Styles: s,
-				Label:  "Last pasted text",
-				ID:     "clip-pasted",
-				Text:   pasted(),
-			}),
-			OutputWell.Props(OutputWellProps{
-				Styles: s,
-				Label:  "Detected formats",
-				ID:     "clip-formats",
-				Text:   formats(),
-			}),
-		),
+		OutputWell.Props(OutputWellProps{
+			Label: "Last pasted text",
+			ID:    "clip-pasted",
+			Text:  pasted(),
+		}),
+		OutputWell.Props(OutputWellProps{
+			Label: "Detected formats",
+			ID:    "clip-formats",
+			Text:  formats(),
+		}),
 	)
 })
-
-// ClipboardActionsProps configures ClipboardActions.
-type ClipboardActionsProps struct {
-	Styles  Styles
-	Busy    bool
-	OnCopy  func()
-	OnPaste func()
-	OnList  func()
-}
-
-// ClipboardActions is the row of copy, paste and list-formats buttons.
-var ClipboardActions = kitex.FC("ClipboardActions", func(p ClipboardActionsProps) kitex.Node {
-	s := p.Styles
-
-	return gfx.View.Style(s.WrapRow,
-		gfx.Button(gfx.ButtonProps{
-			ID:       "clip-copy",
-			Style:    s.Primary,
-			Disabled: p.Busy,
-			OnPress:  p.OnCopy,
-		},
-			kitex.Text("Copy text"),
-		),
-		gfx.Button(gfx.ButtonProps{
-			ID:       "clip-paste",
-			Style:    s.Quiet,
-			Disabled: p.Busy,
-			OnPress:  p.OnPaste,
-		},
-			kitex.Text("Paste text"),
-		),
-		gfx.Button(gfx.ButtonProps{
-			ID:       "clip-list",
-			Style:    s.Quiet,
-			Disabled: p.Busy,
-			OnPress:  p.OnList,
-		},
-			kitex.Text("List formats"),
-		),
-	)
-})
-
-// OutputWellStyle holds the styles for OutputWell.
-type OutputWellStyle struct {
-	Column style.Style
-}
-
-var outputWellStyle = OutputWellStyle{
-	Column: style.S().MinWidth(style.Px(0)),
-}
 
 // OutputWellProps configures an OutputWell.
 type OutputWellProps struct {
-	Styles Styles
-	Label  string
-	ID     string
-	Text   string
+	Label string
+	ID    string
+	Text  string
 }
 
 // OutputWell is a labelled well that shows read-only clipboard output.
 var OutputWell = kitex.FC("OutputWell", func(p OutputWellProps) kitex.Node {
-	s := p.Styles
-	l := outputWellStyle
+	s := formStyle
 
-	return gfx.View.Style(l.Column,
+	return gfx.View.Style(s.Column,
 		gfx.View.Style(s.Label,
 			kitex.Text(p.Label),
 		),
@@ -346,14 +280,13 @@ var OutputWell = kitex.FC("OutputWell", func(p OutputWellProps) kitex.Node {
 
 // MIMECardProps configures a MIMECard.
 type MIMECardProps struct {
-	Styles    Styles
 	Ops       clipboardOps
 	PasteInfo string
 }
 
 // MIMECard writes and reads MIME payloads and shows the last paste event.
 var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
-	s := p.Styles
+	s := formStyle
 	ops := p.Ops
 
 	mimeType, setMIMEType := kitex.UseState(initialMIMEType)
@@ -405,46 +338,43 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 
 	presets := mimePresetChips(mimeType(), applyPreset)
 
-	return gfx.View(gfx.ViewProps{ID: "card-clipboard-mime", Style: s.Card},
-		CardHeader.Props(CardHeaderProps{
-			Styles: s,
-			Title:  "MIME & Paste Inspector",
-			Pill: gfx.View.Style(s.PillMuted,
-				kitex.Text("Rich Payloads"),
+	return Card.Props(CardProps{ID: "card-clipboard-mime", Title: "MIME & paste"},
+		ControlRow.Props(ControlRowProps{Label: "Preset:"},
+			gfx.View.Style(controlStyle.Wrap,
+				kitex.Map(presets, func(c chipSpec, _ int) kitex.Node {
+					return ChipButton.Props(ChipButtonProps{Key: c.ID, Spec: c})
+				}),
 			),
-		}),
-		gfx.View.Style(s.Body,
-			kitex.Text("Write and read arbitrary MIME payloads, or paste into the input "+
-				"below to inspect ClipboardEvent items."),
 		),
-		MIMEFields.Props(MIMEFieldsProps{
-			Styles:  s,
-			Type:    mimeType(),
-			Data:    mimeData(),
-			Presets: presets,
-			OnType:  setMIMEType,
-			OnData:  setMIMEData,
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "clip-mime",
+			Value:           mimeType(),
+			Placeholder:     "text/html",
+			AccessibleLabel: "MIME type",
+			Style:           s.Field,
+			OnChange:        setMIMEType,
 		}),
-		gfx.View.Style(s.WrapRow,
-			gfx.Button(gfx.ButtonProps{
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "clip-mime-data",
+			Value:           mimeData(),
+			Placeholder:     "MIME payload",
+			AccessibleLabel: "MIME payload",
+			Style:           s.Field,
+			OnChange:        setMIMEData,
+		}),
+		ButtonRow(
+			Action.Props(ActionProps{
 				ID:       "clip-write-mime",
-				Style:    s.Quiet,
+				Label:    "Write MIME",
 				Disabled: ops.Status.Busy,
 				OnPress:  writeMIME,
-			},
-				kitex.Text("Write MIME"),
-			),
-			gfx.Button(gfx.ButtonProps{
+			}),
+			Action.Props(ActionProps{
 				ID:       "clip-read-mime",
-				Style:    s.Quiet,
+				Label:    "Read MIME",
 				Disabled: ops.Status.Busy,
 				OnPress:  readMIME,
-			},
-				kitex.Text("Read MIME"),
-			),
-		),
-		gfx.View.Style(s.Label,
-			kitex.Text("MIME read output"),
+			}),
 		),
 		gfx.View(gfx.ViewProps{ID: "clip-mime-output", Style: s.Well},
 			gfx.View.Style(s.Output,
@@ -452,62 +382,18 @@ var MIMECard = kitex.FC("MIMECard", func(p MIMECardProps) kitex.Node {
 			),
 		),
 		gfx.View.Style(s.Divider),
-		PasteInspector.Props(PasteInspectorProps{Styles: s, Info: p.PasteInfo}),
-	)
-})
-
-// MIMEFieldsProps configures MIMEFields.
-type MIMEFieldsProps struct {
-	Styles  Styles
-	Type    string
-	Data    string
-	Presets []chipSpec
-	OnType  func(string)
-	OnData  func(string)
-}
-
-// MIMEFields edits the MIME type and payload and offers preset types.
-var MIMEFields = kitex.FC("MIMEFields", func(p MIMEFieldsProps) kitex.Node {
-	s := p.Styles
-
-	return kitex.Fragment(
-		ControlRow.Props(ControlRowProps{Styles: s, Label: "Preset:"},
-			gfx.View.Style(s.WrapRow,
-				kitex.Map(p.Presets, func(c chipSpec, _ int) kitex.Node {
-					return ChipButton.Props(ChipButtonProps{Key: c.ID, Styles: s, Spec: c})
-				}),
-			),
-		),
-		gfx.View.Style(s.Results,
-			gfx.TextInput(gfx.TextInputProps{
-				ID:              "clip-mime",
-				Value:           p.Type,
-				Placeholder:     "text/html",
-				AccessibleLabel: "MIME type",
-				Style:           s.Field,
-				OnChange:        p.OnType,
-			}),
-			gfx.TextInput(gfx.TextInputProps{
-				ID:              "clip-mime-data",
-				Value:           p.Data,
-				Placeholder:     "MIME payload",
-				AccessibleLabel: "MIME payload",
-				Style:           s.Field,
-				OnChange:        p.OnData,
-			}),
-		),
+		PasteInspector.Props(PasteInspectorProps{Info: p.PasteInfo}),
 	)
 })
 
 // PasteInspectorProps configures PasteInspector.
 type PasteInspectorProps struct {
-	Styles Styles
-	Info   string
+	Info string
 }
 
 // PasteInspector provides an input to paste into and shows the paste event.
 var PasteInspector = kitex.FC("PasteInspector", func(p PasteInspectorProps) kitex.Node {
-	s := p.Styles
+	s := formStyle
 
 	target, setTarget := kitex.UseState("")
 

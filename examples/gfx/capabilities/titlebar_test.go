@@ -20,7 +20,7 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	if env.GetNodeByID("cap-titlebar") != nil {
 		t.Fatal("expected no TitleBar before toggling Custom (≡)")
 	}
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	if env.GetNodeByID("btn-titlebar-custom") == nil {
 		t.Fatal("expected TitleBar toggle row in Appearance section")
 	}
@@ -63,7 +63,7 @@ func TestCustomTitleBarAutoModeHidesDuplicateMenuBar(t *testing.T) {
 		t.Fatal("expected in-window MenuBar visible before toggling Custom (≡)")
 	}
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
 	if env.GetNodeByID("cap-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
@@ -97,7 +97,7 @@ func TestCustomTitleBarExplicitCustomAppMenuShowsMenuBar(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
 	if env.GetNodeByID("cap-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
@@ -183,7 +183,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			env.Render(App.Props(AppProps{Store: store}))
 			env.SetAppMenuHosted(true)
 
-			click(t, env, "nav-appearance")
+			click(t, env, "nav-window")
 			if tc.customTitleBar {
 				click(t, env, "btn-titlebar-custom")
 			}
@@ -231,7 +231,7 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
 	env := gfxtest.New(t, 760, 480)
-	env.Render(CustomTitleBarWindowView.Props(SectionProps{Store: store}))
+	env.Render(SampleWindowView.Props(SampleWindowProps{Store: store}))
 
 	if env.GetNodeByID("custom-titlebar-bar") == nil {
 		t.Fatal("expected companion TitleBar to render")
@@ -270,7 +270,7 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 		},
 	}))
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	if env.GetNodeByID("btn-open-custom-titlebar") == nil {
 		t.Fatal("expected Open Custom Titlebar Window button in Appearance section")
 	}
@@ -278,7 +278,7 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 	if !shown {
 		t.Fatal("expected ShowCustomTitleBarWindow action to fire")
 	}
-	expectContains(t, env, "event-log", "companion window")
+	expectContains(t, env, "event-log", "sample custom-titlebar window")
 }
 
 // TestTitleBarToggleSwitchesNativeChromeLive verifies the Appearance
@@ -294,7 +294,7 @@ func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 		t.Fatal("expected simulated window to start with native chrome")
 	}
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
 	if !env.CustomTitleBar() {
 		t.Fatal("expected CustomTitleBar() = true after clicking Custom (≡)")
@@ -313,7 +313,7 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.CustomTitleBar = true })
 	env := gfxtest.New(t, 760, 480)
-	env.Render(CustomTitleBarWindowView.Props(SectionProps{Store: store}))
+	env.Render(SampleWindowView.Props(SampleWindowProps{Store: store}))
 
 	if env.GetNodeByID("custom-btn-backdrop-none") == nil ||
 		env.GetNodeByID("custom-btn-backdrop-window") == nil {
@@ -351,7 +351,7 @@ func TestTitleBarCustomResetsCustomAppMenuPref(t *testing.T) {
 		)
 	}
 
-	click(t, env, "nav-appearance")
+	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
 	if env.GetNodeByID("cap-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")

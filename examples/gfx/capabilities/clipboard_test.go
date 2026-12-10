@@ -71,8 +71,8 @@ func TestClipboardActions(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfxtest.WithClipboard(fake))
 	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
 
-	if env.GetNodeByID("card-clipboard") == nil {
-		t.Fatal("expected card-clipboard in Overview tab")
+	if env.GetNodeByID("overview-clipboard") == nil {
+		t.Fatal("expected the clipboard overview card in the All tab")
 	}
 	click(t, env, "nav-clipboard")
 	gfxtest.Expect(t, env.GetNodeByID("clip-provider-pill")).ToHaveTextContent("OS Clipboard")
@@ -217,6 +217,7 @@ func TestClipboardUnavailableHost(t *testing.T) {
 func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+	click(t, env, "nav-clipboard")
 
 	cardBefore, ok := env.GetNodeByID("card-clipboard").(rectNode)
 	if !ok {
@@ -226,16 +227,16 @@ func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 	if !ok {
 		t.Fatal("missing initial bounds for card-clipboard")
 	}
-	openBefore, _ := env.GetNodeByID("card-open").(rectNode).GetBoundingClientRect()
+	mimeBefore, _ := env.GetNodeByID("card-clipboard-mime").(rectNode).GetBoundingClientRect()
 
-	// Type a very long string into clip-draft inside Overview's 2-column grid.
+	// Type a very long string into clip-draft inside the tab's 2-column grid.
 	click(t, env, "clip-draft")
 	env.Play("<End>", " repeating long pasted text to verify the card never expands "+
 		"past its 1fr grid track repeating long pasted text again and again.")
 	env.Flush()
 
 	afterRect, _ := cardBefore.GetBoundingClientRect()
-	openAfter, _ := env.GetNodeByID("card-open").(rectNode).GetBoundingClientRect()
+	mimeAfter, _ := env.GetNodeByID("card-clipboard-mime").(rectNode).GetBoundingClientRect()
 
 	if afterRect.Size.Width != beforeRect.Size.Width {
 		t.Fatalf(
@@ -244,7 +245,8 @@ func TestClipboardLongPasteDoesNotExpandCard(t *testing.T) {
 			afterRect.Size.Width,
 		)
 	}
-	if openAfter.Size.Width != openBefore.Size.Width || openAfter.Origin.X != openBefore.Origin.X {
-		t.Fatalf("card-open shifted/resized from %+v to %+v", openBefore, openAfter)
+	if mimeAfter.Size.Width != mimeBefore.Size.Width ||
+		mimeAfter.Origin.X != mimeBefore.Origin.X {
+		t.Fatalf("card-clipboard-mime shifted/resized from %+v to %+v", mimeBefore, mimeAfter)
 	}
 }

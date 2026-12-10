@@ -1,6 +1,7 @@
-// Command capabilities showcases Kite's GFX desktop capabilities: declarative
-// menu bars with shortcuts and OS roles, context menus, dynamic system tray
-// icons and menus, persistent auto-height tray panels, native backdrops &
-// theme sync, multi-MIME clipboard access, resource launching (open), and
-// --tray-only accessory mode.
+// Command capabilities showcases Kite's GFX desktop capabilities in one window:
+// a window tab (backdrop, transparency, title bar, glass), declarative menu
+// bars and context menus, dynamic system tray icons and persistent auto-height
+// tray panels, multi-MIME clipboard access, resource launching (open), and
+// --tray-only accessory mode. An always-visible event log tags every entry with
+// the surface that produced it.
 package main

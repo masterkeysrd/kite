@@ -80,6 +80,23 @@ func expectContains(t *testing.T, env *gfxtest.Environment, id, substr string) {
 	}
 }
 
+func expectCards(t *testing.T, env *gfxtest.Environment, tab string, want, absent []string) {
+	t.Helper()
+	for _, id := range want {
+		if env.GetNodeByID(id) == nil {
+			t.Fatalf("expected card %q in %s tab", id, tab)
+		}
+	}
+	for _, id := range absent {
+		if env.GetNodeByID(id) != nil {
+			t.Fatalf("did not expect card %q in %s tab", id, tab)
+		}
+	}
+	if env.GetNodeByID("card-log") == nil {
+		t.Fatalf("expected the event log rail to stay visible in %s tab", tab)
+	}
+}
+
 func pageBrightness(env *gfxtest.Environment) float32 {
 	bg := env.LastScene().Quads[0].Background
 	return (bg.R + bg.G + bg.B) / 3
@@ -91,14 +108,16 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, light)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	for _, id := range []string{
-		"card-menus", "card-context", "card-tray", "card-panel",
-		"card-clipboard", "card-open", "card-appearance", "card-log",
-	} {
-		if env.GetNodeByID(id) == nil {
-			t.Fatalf("expected section card %q to render", id)
-		}
+	overview := []string{
+		"overview-window", "overview-menus", "overview-tray",
+		"overview-clipboard", "overview-open",
 	}
+	detail := []string{
+		"card-theme-backdrop", "card-transparency", "card-titlebar", "card-glass",
+		"card-menus", "card-context", "card-tray", "card-panel",
+		"card-clipboard", "card-clipboard-mime", "card-open",
+	}
+	expectCards(t, env, "All", overview, detail)
 	if pageBrightness(env) < 0.5 {
 		t.Fatal("expected light background initially")
 	}
@@ -108,47 +127,85 @@ func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	if pageBrightness(env) >= 0.5 {
 		t.Fatal("expected dark background after SetColorScheme(ColorSchemeDark)")
 	}
-	expectContains(t, env, "page", "dark theme")
 
-	// Sidebar sections filter visible cards cleanly.
-	click(t, env, "nav-menus")
-	if env.GetNodeByID("card-menus") == nil || env.GetNodeByID("card-context") == nil {
-		t.Fatal("expected menu cards in Menus tab")
-	}
-	if env.GetNodeByID("card-tray") != nil || env.GetNodeByID("card-panel") != nil {
-		t.Fatal("did not expect tray cards in Menus tab")
-	}
-
-	click(t, env, "nav-tray")
-	if env.GetNodeByID("card-tray") == nil || env.GetNodeByID("card-panel") == nil {
-		t.Fatal("expected tray cards in Tray tab")
-	}
-	if env.GetNodeByID("card-menus") != nil {
-		t.Fatal("did not expect menu card in Tray tab")
-	}
-
-	click(t, env, "nav-clipboard")
-	if env.GetNodeByID("card-clipboard") == nil {
-		t.Fatal("expected clipboard card in Clipboard tab")
-	}
-	if env.GetNodeByID("card-menus") != nil || env.GetNodeByID("card-open") != nil {
-		t.Fatal("did not expect unrelated cards in Clipboard tab")
-	}
-
-	click(t, env, "nav-open")
-	if env.GetNodeByID("card-open") == nil {
-		t.Fatal("expected launcher card in Launcher tab")
-	}
-	if env.GetNodeByID("card-clipboard") != nil || env.GetNodeByID("card-menus") != nil {
-		t.Fatal("did not expect unrelated cards in Launcher tab")
+	for _, tc := range []struct {
+		nav  string
+		want []string
+	}{
+		{"nav-window", []string{
+			"card-theme-backdrop", "card-transparency", "card-titlebar", "card-glass",
+		}},
+		{"nav-menus", []string{"card-menus", "card-context"}},
+		{"nav-tray", []string{"card-tray", "card-panel"}},
+		{"nav-clipboard", []string{"card-clipboard", "card-clipboard-mime"}},
+		{"nav-open", []string{"card-open"}},
+	} {
+		click(t, env, tc.nav)
+		absent := []string{}
+		for _, id := range append(detail, overview...) {
+			listed := false
+			for _, w := range tc.want {
+				listed = listed || w == id
+			}
+			if !listed {
+				absent = append(absent, id)
+			}
+		}
+		expectCards(t, env, tc.nav, tc.want, absent)
 	}
 
 	click(t, env, "nav-all")
-	if env.GetNodeByID("card-menus") == nil ||
-		env.GetNodeByID("card-tray") == nil ||
-		env.GetNodeByID("card-clipboard") == nil ||
-		env.GetNodeByID("card-open") == nil {
-		t.Fatal("expected all cards restored in Overview tab")
+	expectCards(t, env, "All", overview, detail)
+}
+
+func TestOverviewDetailsButtonsSelectTheirTab(t *testing.T) {
+	for _, tc := range []struct{ details, card string }{
+		{"details-window", "card-theme-backdrop"},
+		{"details-menus", "card-menus"},
+		{"details-tray", "card-tray"},
+		{"details-clipboard", "card-clipboard"},
+		{"details-open", "card-open"},
+	} {
+		t.Run(tc.details, func(t *testing.T) {
+			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+			env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
+
+			click(t, env, tc.details)
+			if env.GetNodeByID(tc.card) == nil {
+				t.Fatalf("expected %q after clicking %q", tc.card, tc.details)
+			}
+			if env.GetNodeByID("overview-window") != nil {
+				t.Fatal("did not expect the overview cards after opening details")
+			}
+		})
+	}
+}
+
+func TestOverviewQuickActions(t *testing.T) {
+	store := newCapabilitiesStore()
+	shown := false
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+	env.Render(App.Props(AppProps{
+		Store: store,
+		Actions: hostActions{
+			ShowCustomTitleBarWindow: func() { shown = true },
+		},
+	}))
+
+	click(t, env, "overview-open-sample")
+	if !shown {
+		t.Fatal("expected the window quick action to open the sample window")
+	}
+
+	click(t, env, "overview-cycle-icon")
+	if got := store.snapshot().Badge; got != badgeActive {
+		t.Fatalf("badge after tray quick action = %v, want active", got)
+	}
+	expectContains(t, env, "overview-tray-summary", "Badge: Active")
+
+	click(t, env, "overview-context-menu")
+	if _, _, open := env.ContextMenu(); !open {
+		t.Fatal("expected the menus quick action to open the context menu")
 	}
 }
 
@@ -168,6 +225,7 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 			},
 		},
 	}))
+	click(t, env, "nav-menus")
 
 	mb := env.AppMenu()
 	for _, id := range []string{
@@ -286,6 +344,7 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
+	click(t, env, "nav-menus")
 
 	// Open via button click.
 	click(t, env, "btn-context-menu")
@@ -322,6 +381,8 @@ func TestContextMenuButtonAndRightClick(t *testing.T) {
 	if _, _, open := env.ContextMenu(); open {
 		t.Fatal("expected context menu closed after ctx-badge-active")
 	}
+	expectContains(t, env, "event-log", "ContextMenu: tray badge -> Active")
+	click(t, env, "nav-tray")
 	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
 	if env.Tray().Icon().Template {
 		t.Fatal("expected active tray badge icon to have Template=false")
@@ -332,6 +393,7 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
+	click(t, env, "nav-tray")
 
 	mt := env.Tray()
 	if mt == nil {
@@ -375,6 +437,71 @@ func TestDynamicTrayUpdates(t *testing.T) {
 	click(t, env, "btn-cycle-tooltip")
 	if got := mt.Tooltip(); got == prevTip || got == "" {
 		t.Fatalf("expected tray tooltip to change from %q, got %q", prevTip, got)
+	}
+}
+
+func TestTrayBadgeIsSharedAcrossSurfaces(t *testing.T) {
+	store := newCapabilitiesStore()
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+	env.Render(App.Props(AppProps{Store: store}))
+	click(t, env, "nav-tray")
+
+	expectContains(t, env, "tray-badge-also-in", "Also in:")
+
+	click(t, env, "btn-tray-badge-alert")
+	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Alert")
+	if got := store.snapshot().Badge; got != badgeAlert {
+		t.Fatalf("store badge = %v, want alert", got)
+	}
+	if env.Tray().Icon().Template {
+		t.Fatal("expected the tray icon to follow the badge chip")
+	}
+	if item, ok := env.AppMenu().FindByID("menu-badge-alert"); !ok || !item.Checked {
+		t.Fatalf("expected the app menu check item to follow the badge, got %+v", item)
+	}
+	expectContains(t, env, "event-log", "MainWindow: tray badge -> Alert")
+
+	// The app menu drives the same state back into the tab.
+	if !env.TriggerMenu("menu-badge-active") {
+		t.Fatal("expected menu-badge-active to trigger")
+	}
+	gfxtest.Expect(t, env.GetNodeByID("tray-badge-pill")).ToHaveTextContent("Active")
+	expectContains(t, env, "event-log", "MenuBar: tray badge -> Active")
+}
+
+func TestEventLogTagsEntriesBySource(t *testing.T) {
+	for _, tc := range []struct{ msg, want string }{
+		{"MenuBar: Copy", "menu"},
+		{"ContextMenu: opened at (1, 2)", "menu"},
+		{"TrayMenu: Quit", "tray"},
+		{"Tray: click (button=left)", "tray"},
+		{"TrayPanel: Close", "panel"},
+		{"Tray Panel: opened (#1)", "panel"},
+		{"MainWindow: opacity -> 75%", "window"},
+		{"TitleBar: Native", "window"},
+		{"Clipboard: copied text", "clipboard"},
+		{"Launcher: request sent.", "open"},
+		{"App: initialized", "app"},
+	} {
+		if got := sourceOf(tc.msg); got != tc.want {
+			t.Errorf("sourceOf(%q) = %q, want %q", tc.msg, got, tc.want)
+		}
+	}
+
+	store := newCapabilitiesStore()
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
+	env.Render(App.Props(AppProps{Store: store}))
+
+	store.log("Clipboard: copied text (3 runes)")
+	store.log("TrayPanel: Close")
+	env.Flush()
+	expectContains(t, env, "event-log", "clipboardClipboard: copied text (3 runes)")
+	expectContains(t, env, "event-log", "panelTrayPanel: Close")
+
+	// Newest first.
+	got := env.GetNodeByID("event-log").TextContent()
+	if strings.Index(got, "TrayPanel: Close") > strings.Index(got, "Clipboard: copied text") {
+		t.Fatalf("expected newest entry first, got %q", got)
 	}
 }
 
@@ -445,6 +572,12 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 		)
 	}
 
+	// The panel badge row drives the shared badge state.
+	click(t, env, "panel-badge-alert")
+	if got := store.snapshot().Badge; got != badgeAlert {
+		t.Fatalf("store badge after panel chip = %v, want alert", got)
+	}
+
 	// Right-click tray menu actions update tray state and invoke host callbacks.
 	mt := env.Tray()
 	if !mt.TriggerMenu("tray-badge-alert") {
@@ -478,33 +611,33 @@ func TestTrayOnlyOmitsShowMainWindow(t *testing.T) {
 	}
 }
 
-func TestProceduralIconsHaveExpectedDimensionsAndPixels(t *testing.T) {
+func TestEmbeddedIconsHaveExpectedDimensionsAndPixels(t *testing.T) {
 	for _, state := range []trayBadgeState{badgeIdle, badgeActive, badgeAlert} {
 		ic := trayIconFor(state)
-		rgba, ok := ic.Image.(*image.RGBA)
-		if !ok {
-			t.Fatalf("trayIconFor(%v) type = %T, want *image.RGBA", state, ic.Image)
+		if ic.Image == nil {
+			t.Fatalf("trayIconFor(%v) has no image", state)
 		}
-		if got := rgba.Bounds().Size(); got != image.Pt(22, 22) {
+		if got := ic.Image.Bounds().Size(); got != image.Pt(22, 22) {
 			t.Fatalf("trayIconFor(%v) size = %v, want 22x22", state, got)
 		}
 		if wantTemplate := state == badgeIdle; ic.Template != wantTemplate {
 			t.Fatalf("trayIconFor(%v).Template = %v, want %v", state, ic.Template, wantTemplate)
 		}
-		if !hasNonTransparentPixel(rgba) {
+		if !hasNonTransparentPixel(ic.Image) {
 			t.Fatalf("trayIconFor(%v) produced an empty transparent image", state)
+		}
+		for _, dark := range []bool{false, true} {
+			if img := previewTrayIconFor(state, dark); !hasNonTransparentPixel(img) {
+				t.Fatalf("previewTrayIconFor(%v, dark=%v) is empty", state, dark)
+			}
 		}
 	}
 
 	for name, img := range actionIcons {
-		rgba, ok := img.(*image.RGBA)
-		if !ok {
-			t.Fatalf("actionIcons[%q] type = %T, want *image.RGBA", name, img)
-		}
-		if got := rgba.Bounds().Size(); got != image.Pt(16, 16) {
+		if got := img.Bounds().Size(); got != image.Pt(16, 16) {
 			t.Fatalf("actionIcons[%q] size = %v, want 16x16", name, got)
 		}
-		if !hasNonTransparentPixel(rgba) {
+		if !hasNonTransparentPixel(img) {
 			t.Fatalf("actionIcons[%q] produced an empty transparent image", name)
 		}
 	}
@@ -514,11 +647,11 @@ func TestProceduralIconsHaveExpectedDimensionsAndPixels(t *testing.T) {
 	}
 }
 
-func hasNonTransparentPixel(img *image.RGBA) bool {
+func hasNonTransparentPixel(img image.Image) bool {
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			if img.RGBAAt(x, y).A > 0 {
+			if _, _, _, a := img.At(x, y).RGBA(); a > 0 {
 				return true
 			}
 		}
@@ -526,24 +659,16 @@ func hasNonTransparentPixel(img *image.RGBA) bool {
 	return false
 }
 
-func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
+func TestWindowBackdropThemeAndGlassControls(t *testing.T) {
 	store := newCapabilitiesStore()
-	var panelBackdrops []gfx.Backdrop
 	// Start with pre-window defaults (Light, backdrop inactive) just like main()
 	// before app.Run() opens the native window, then activate native backdrop.
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
 		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
 		gfxtest.WithBackdrop(gfx.BackdropWindow, false),
 	)
-	env.Render(App.Props(AppProps{
-		Store: store,
-		Actions: hostActions{
-			SetPanelBackdrop: func(b gfx.Backdrop) bool {
-				panelBackdrops = append(panelBackdrops, b)
-				return b != gfx.BackdropNone
-			},
-		},
-	}))
+	env.Render(App.Props(AppProps{Store: store}))
+	click(t, env, "nav-window")
 
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
 	if got := env.LastScene().ClearColor; got.A != 1 {
@@ -557,6 +682,7 @@ func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
 		t.Fatalf("active backdrop clear alpha = %v, want 0", got.A)
 	}
 
+	// The header switch is the only place the theme preference lives.
 	click(t, env, "cap-pref-dark")
 	if got := env.Theme().Scheme; got != gfx.ColorSchemeDark {
 		t.Fatalf("after clicking Dark chip, scheme = %v, want dark", got)
@@ -564,15 +690,7 @@ func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
 	if got := env.LastScene().ClearColor; got.A != 0 {
 		t.Fatalf("dark active backdrop clear alpha = %v, want 0", got.A)
 	}
-
-	// Switch to Appearance section and test live per-surface backdrop controls.
-	click(t, env, "nav-appearance")
-	if env.GetNodeByID("card-appearance") == nil {
-		t.Fatal("expected card-appearance in Appearance tab")
-	}
-	if env.GetNodeByID("card-menus") != nil {
-		t.Fatal("did not expect card-menus in Appearance tab")
-	}
+	click(t, env, "cap-pref-system")
 
 	click(t, env, "btn-win-backdrop-sidebar")
 	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
@@ -580,27 +698,12 @@ func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
 	}
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Sidebar")
 
-	click(t, env, "btn-panel-backdrop-none")
-	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropNone {
-		t.Fatalf("panelBackdrops = %v, want [none]", panelBackdrops)
-	}
-	// Main window backdrop remains Sidebar while tray panel switched to None.
-	if got := env.EffectiveBackdrop(); got != gfx.BackdropSidebar {
-		t.Fatalf("main window backdrop drifted to %v after panel backdrop change", got)
-	}
-
-	click(t, env, "btn-surface-ultra")
-	expectContains(t, env, "event-log", "Appearance: card surface -> ultra")
-
-	click(t, env, "btn-surface-glass")
-	expectContains(t, env, "event-log", "Appearance: card surface -> glass")
-
+	// The glass card previews the CSS backdrop filter in a modal overlay.
+	click(t, env, "btn-css-blur-24")
 	click(t, env, "btn-toggle-css-glass")
 	if env.GetNodeByID("css-glass-dialog") == nil {
 		t.Fatal("expected css-glass-dialog to open")
 	}
-	click(t, env, "btn-css-blur-24")
-	click(t, env, "btn-css-alpha-46")
 	click(t, env, "btn-close-css-glass")
 	if env.GetNodeByID("css-glass-dialog") != nil {
 		t.Fatal("expected css-glass-dialog to close")
@@ -610,5 +713,41 @@ func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("cap-backdrop-pill")).ToHaveTextContent("Backdrop: Opaque")
 	if got := env.LastScene().ClearColor; got.A != 1 {
 		t.Fatalf("opaque backdrop clear alpha = %v, want 1", got.A)
+	}
+}
+
+func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
+	store := newCapabilitiesStore()
+	var panelBackdrops []gfx.Backdrop
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
+		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
+	)
+	env.Render(App.Props(AppProps{
+		Store: store,
+		Actions: hostActions{
+			SetPanelBackdrop: func(b gfx.Backdrop) bool {
+				panelBackdrops = append(panelBackdrops, b)
+				return b != gfx.BackdropNone
+			},
+		},
+	}))
+
+	click(t, env, "nav-window")
+	if env.GetNodeByID("btn-panel-backdrop-none") != nil {
+		t.Fatal("did not expect the panel backdrop in the Window tab")
+	}
+
+	click(t, env, "nav-tray")
+	click(t, env, "btn-panel-backdrop-none")
+	if len(panelBackdrops) != 1 || panelBackdrops[0] != gfx.BackdropNone {
+		t.Fatalf("panelBackdrops = %v, want [none]", panelBackdrops)
+	}
+	if got := store.snapshot().PanelBackdrop; got != gfx.BackdropNone {
+		t.Fatalf("store panel backdrop = %v, want none", got)
+	}
+	expectContains(t, env, "event-log", "TrayPanel: backdrop -> none")
+	// The main window backdrop is independent of the panel backdrop.
+	if got := env.EffectiveBackdrop(); got != gfx.BackdropWindow {
+		t.Fatalf("main window backdrop drifted to %v after panel backdrop change", got)
 	}
 }
