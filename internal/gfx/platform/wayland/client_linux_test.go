@@ -91,8 +91,8 @@ func TestLibdecorActivation(t *testing.T) {
 		t.Fatalf("OpenWindow returned %T, want *Window", win)
 	}
 
-	decorEnv := os.Getenv("KITE_WAYLAND_DECOR")
-	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
+	decorEnv := resolveDecorOverride(w.linuxCfg.WaylandDecoration)
+	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin(w.env.LibdecorPluginDir) || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
 	wantMode := chooseDecorationMode(decorEnv, false, w.decorManager != 0, hasLibdecor, w.subcompositor != 0 && w.shm != 0)
 	if wantMode == decorationLibdecor {
 		if w.libdecorCtx == 0 || w.libdecorFrame == 0 {
@@ -160,14 +160,12 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	}
 	// Point libdecor at an empty plugin directory so libdecor-0 loads its built-in dummy
 	// plugin (same behavior as Ubuntu when libdecor-0-plugin-1-gtk/cairo is absent).
-	t.Setenv("LIBDECOR_PLUGIN_DIR", t.TempDir())
-	t.Setenv("KITE_WAYLAND_DECOR", "auto")
-
 	win, err := OpenWindow(platform.WindowOptions{
 		Title:     "dummy-fallback-smoke",
 		Width:     320,
 		Height:    200,
 		Resizable: true,
+		Env:       platform.Environment{LibdecorPluginDir: t.TempDir()},
 	})
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
@@ -208,13 +206,12 @@ func TestBuiltinCSDActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	t.Setenv("KITE_WAYLAND_DECOR", "builtin")
-
 	win, err := OpenWindow(platform.WindowOptions{
 		Title:     "builtin-csd-smoke",
 		Width:     320,
 		Height:    200,
 		Resizable: true,
+		Linux:     platform.LinuxWindowConfig{WaylandDecoration: platform.LinuxDecorBuiltin},
 	})
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)

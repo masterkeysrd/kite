@@ -25,7 +25,7 @@ func (d d3d11SurfaceDriver) OpenSurface(win platform.Window) (Surface, error) {
 	return surf, nil
 }
 
-func newDriver(_ platform.Window, multiSurface bool) (surfaceDriver, error) {
+func newDriver(_ platform.Window, multiSurface bool, _ rendererSettings) (surfaceDriver, error) {
 	drv, err := d3d11.NewDriver()
 	if err != nil {
 		return nil, err

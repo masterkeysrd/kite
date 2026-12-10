@@ -97,14 +97,14 @@ func xlibSurfaceDesc(display, window uintptr, transparent bool) SurfaceDesc {
 
 // NewWaylandDriver creates a presentation-capable Vulkan Driver probed against a Wayland
 // wl_surface via VK_KHR_wayland_surface.
-func NewWaylandDriver(display, surface uintptr) (*Driver, error) {
+func NewWaylandDriver(display, surface uintptr, opts ...Option) (*Driver, error) {
 	if display == 0 {
 		return nil, errors.New("vulkan: nil Wayland wl_display")
 	}
 	if surface == 0 {
 		return nil, errors.New("vulkan: nil Wayland wl_surface")
 	}
-	return NewSurfaceDriver(waylandSurfaceDesc(display, surface, false))
+	return NewSurfaceDriver(waylandSurfaceDesc(display, surface, false), opts...)
 }
 
 // NewWaylandSurface creates a presentation Surface for a Wayland wl_surface via
@@ -121,14 +121,14 @@ func (d *Driver) NewWaylandSurface(display, surface uintptr, transparent bool) (
 
 // NewXlibDriver creates a presentation-capable Vulkan Driver probed against an Xlib Window
 // via VK_KHR_xlib_surface.
-func NewXlibDriver(display, window uintptr) (*Driver, error) {
+func NewXlibDriver(display, window uintptr, opts ...Option) (*Driver, error) {
 	if display == 0 {
 		return nil, errors.New("vulkan: nil X11 Display")
 	}
 	if window == 0 {
 		return nil, errors.New("vulkan: nil X11 Window")
 	}
-	return NewSurfaceDriver(xlibSurfaceDesc(display, window, false))
+	return NewSurfaceDriver(xlibSurfaceDesc(display, window, false), opts...)
 }
 
 // NewXlibSurface creates a presentation Surface for an Xlib Window via VK_KHR_xlib_surface.

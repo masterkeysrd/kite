@@ -495,6 +495,7 @@ type Window struct {
 	backdropActive       bool
 	transparent          bool
 	linuxCfg             platform.LinuxWindowConfig
+	env                  platform.Environment
 	opacity              float32
 
 	surface       uintptr
@@ -645,6 +646,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		colorScheme:   initialTheme.Scheme,
 		transparent:   wantsTransparentSurface(opts),
 		linuxCfg:      opts.Linux,
+		env:           opts.Env,
 		opacity:       initialOpacity,
 	}
 	w.id = registerWindow(w)
@@ -757,9 +759,9 @@ func (w *Window) mapSurface() error {
 		return errors.New("wayland: compositor missing xdg_wm_base")
 	}
 
-	decorEnv := resolveDecorOverride(os.Getenv("KITE_WAYLAND_DECOR"), w.linuxCfg.WaylandDecoration)
+	decorEnv := resolveDecorOverride(w.linuxCfg.WaylandDecoration)
 	hasBuiltin := w.subcompositor != 0 && w.shm != 0
-	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
+	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin(w.env.LibdecorPluginDir) || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
 	mode := chooseDecorationMode(decorEnv, w.frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
 	if mode == decorationLibdecor && !w.initLibdecorFrame(platform.WindowOptions{
 		Title:     w.title,
@@ -836,7 +838,7 @@ func (w *Window) mapSurface() error {
 
 	w.applySurfaceScale()
 	if w.role != platform.WindowRolePanel {
-		w.hasAppMenuHost = w.appMenuManager != 0 && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar()
+		w.hasAppMenuHost = w.appMenuManager != 0 && xdg.IsKDE(w.env.XDGCurrentDesktop) && dbusmenu.HasAppMenuRegistrar()
 	}
 	w.attachKDEAppMenu()
 	wl.displayFlush(w.display)
@@ -899,7 +901,7 @@ func (w *Window) applyLayerSurfaceConfig() {
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetSize, nil, 0, argUint(iw), argUint(ih))
 
 	screenW, screenH := w.activeOutputLogicalSize()
-	xdgDesktop := xdg.CurrentDesktop()
+	xdgDesktop := w.env.XDGCurrentDesktop
 	kdeCfg := detectKDEPanelConfig(xdgDesktop)
 	anchorFlags, top, right, bottom, left := computeLayerAnchor(w.anchor, w.hasAnchor, w.logicalW, w.logicalH, screenW, screenH, xdgDesktop, kdeCfg)
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetAnchor, nil, 0, argUint(anchorFlags))
@@ -1085,7 +1087,7 @@ func (w *Window) drainLibdecor() error {
 // present, libdecor_new still succeeds using its blank built-in dummy plugin.
 // Additionally, libdecor-gtk.so refuses to initialize unless getpid() == gettid(), so on
 // non-main OS threads we only consider non-GTK plugins (such as libdecor-cairo.so).
-func hasLibdecorPlugin() bool {
+func hasLibdecorPlugin(pluginDir string) bool {
 	onMainThread := unix.Getpid() == unix.Gettid()
 	usable := func(matches []string) bool {
 		for _, m := range matches {
@@ -1095,7 +1097,7 @@ func hasLibdecorPlugin() bool {
 		}
 		return false
 	}
-	if dir := os.Getenv("LIBDECOR_PLUGIN_DIR"); dir != "" {
+	if dir := pluginDir; dir != "" {
 		matches, _ := filepath.Glob(filepath.Join(dir, "*.so"))
 		return usable(matches)
 	}
@@ -1233,7 +1235,7 @@ func (w *Window) ColorScheme() event.ColorScheme {
 	if s != event.ColorSchemeUnknown {
 		return s
 	}
-	return parseColorSchemeOutput("", os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
+	return parseColorSchemeOutput("", w.env.GTKTheme, w.env.XDGCurrentDesktop)
 }
 
 // Theme reports the host OS theme snapshot combined with the active color-scheme preference.
@@ -1470,7 +1472,7 @@ func (w *Window) createBlurRegionLocked() uintptr {
 	var radius int32
 	if w.role == platform.WindowRolePanel {
 		if !w.ownsDisplay {
-			if xdg.IsKDE(xdg.CurrentDesktop()) {
+			if xdg.IsKDE(w.env.XDGCurrentDesktop) {
 				radius = 6
 			} else {
 				radius = 12
@@ -2129,6 +2131,7 @@ func (w *Window) OpenChildPopup(opts platform.WindowOptions, handler platform.Ha
 		colorScheme:      childTheme.Scheme,
 		transparent:      wantsTransparentSurface(opts),
 		linuxCfg:         root.linuxCfg,
+		env:              root.env,
 		opacity:          childOpacity,
 	}
 	child.id = registerWindow(child)

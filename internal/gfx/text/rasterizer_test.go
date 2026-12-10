@@ -18,7 +18,8 @@ import (
 
 func withGoRasterizer(t *testing.T) {
 	t.Helper()
-	t.Setenv("KITE_GFX_RASTERIZER", "go")
+	SetRasterizer(RasterizerGo)
+	t.Cleanup(func() { SetRasterizer(RasterizerAuto) })
 }
 
 func TestSmallGoGlyphEdgeCoverage(t *testing.T) {
@@ -294,22 +295,23 @@ func TestNativeRasterizerEnvSwitch(t *testing.T) {
 		t.Fatal("outline rasterization failed")
 	}
 
-	t.Setenv("KITE_GFX_RASTERIZER", "go")
+	defer SetRasterizer(RasterizerAuto)
+	SetRasterizer(RasterizerGo)
 	if nativeRasterizerEnabled() {
-		t.Fatal("expected KITE_GFX_RASTERIZER=go to disable native rasterization")
+		t.Fatal("expected SetRasterizer(RasterizerGo) to disable native rasterization")
 	}
 	goBmp, okGo := RasterizeGlyph(registry, id, uint16(glyph), 28, 14, 0)
 	if !okGo || !reflect.DeepEqual(goBmp, outline) {
-		t.Fatal("KITE_GFX_RASTERIZER=go did not use pure-Go rasterizer")
+		t.Fatal("SetRasterizer(RasterizerGo) did not use pure-Go rasterizer")
 	}
 
-	t.Setenv("KITE_GFX_RASTERIZER", "native")
+	SetRasterizer(RasterizerNative)
 	if !nativeRasterizerEnabled() {
-		t.Fatal("expected KITE_GFX_RASTERIZER=native to enable native rasterization")
+		t.Fatal("expected SetRasterizer(RasterizerNative) to enable native rasterization")
 	}
 	nativeBmp, okNative := RasterizeGlyph(registry, id, uint16(glyph), 28, 14, 0)
 	if !okNative || len(nativeBmp.Pixels) == 0 {
-		t.Fatal("KITE_GFX_RASTERIZER=native failed to rasterize")
+		t.Fatal("SetRasterizer(RasterizerNative) failed to rasterize")
 	}
 	if runtime.GOOS == "darwin" {
 		if record.ensureNativeFace() == nil {
@@ -320,9 +322,9 @@ func TestNativeRasterizerEnvSwitch(t *testing.T) {
 		}
 	}
 
-	t.Setenv("KITE_GFX_RASTERIZER", "")
+	SetRasterizer(RasterizerAuto)
 	if !nativeRasterizerEnabled() {
-		t.Fatal("expected empty KITE_GFX_RASTERIZER to enable native rasterization by default")
+		t.Fatal("expected default rasterizer selection to enable native rasterization")
 	}
 	if _, ok := RasterizeGlyph(registry, id, 65535, 19.5, 13, 0); ok {
 		t.Fatal("out-of-range glyph ID unexpectedly produced a bitmap")
@@ -541,11 +543,11 @@ func TestNativeRasterizerCalibration(t *testing.T) {
 			t.Fatalf("missing %s", tc.name)
 		}
 		for _, ppem := range []float32{14, 44} {
-			nativeRasterizerOverride.Store(1)
+			SetRasterizer(RasterizerNative)
 			natBmp, okN := RasterizeGlyph(reg, id, uint16(gid), ppem, ppem, 0)
-			nativeRasterizerOverride.Store(2)
+			SetRasterizer(RasterizerGo)
 			goBmp, okG := RasterizeGlyph(reg, id, uint16(gid), ppem, ppem, 0)
-			nativeRasterizerOverride.Store(0)
+			SetRasterizer(RasterizerAuto)
 
 			if !okN || !okG {
 				t.Fatalf("%s @ %gpx failed: native=%t go=%t", tc.name, ppem, okN, okG)
@@ -572,8 +574,8 @@ func sumAlpha(pix []byte) uint64 {
 }
 
 func BenchmarkRasterizeGlyphNative(b *testing.B) {
-	nativeRasterizerOverride.Store(1)
-	defer nativeRasterizerOverride.Store(0)
+	SetRasterizer(RasterizerNative)
+	defer SetRasterizer(RasterizerAuto)
 	registry := NewFontRegistry()
 	id, face := registry.ResolveFace("sans-serif", style.FontWeightBold, false)
 	glyph, ok := face.NominalGlyph('g')
@@ -593,8 +595,8 @@ func BenchmarkRasterizeGlyphNative(b *testing.B) {
 }
 
 func BenchmarkRasterizeGlyphGo(b *testing.B) {
-	nativeRasterizerOverride.Store(2)
-	defer nativeRasterizerOverride.Store(0)
+	SetRasterizer(RasterizerGo)
+	defer SetRasterizer(RasterizerAuto)
 	registry := NewFontRegistry()
 	id, face := registry.ResolveFace("sans-serif", style.FontWeightBold, false)
 	glyph, ok := face.NominalGlyph('g')

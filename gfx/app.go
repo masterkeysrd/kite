@@ -44,6 +44,14 @@ type AppConfig struct {
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference
+	// Renderer selects the GPU driver and glyph rasterizer. Zero values are
+	// Auto: the KITE_GFX_DRIVER and KITE_GFX_RASTERIZER environment
+	// variables may decide, otherwise the platform default applies.
+	Renderer RendererConfig
+	// Diagnostics holds debugging switches.
+	Diagnostics DiagnosticsConfig
+	// Linux holds app-level Linux settings.
+	Linux LinuxAppConfig
 }
 
 // WindowConfig configures a top-level window registered via [App.AddWindow].
@@ -137,6 +145,8 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 // tray items on one shared OS event loop.
 type App struct {
 	cfg            AppConfig
+	host           *host.Host
+	hostErr        error
 	platformTraits platform.Traits
 	mu             sync.Mutex
 	fonts          *FontRegistry
@@ -185,15 +195,32 @@ func (a *App) sharedAtlas() *gpu.Atlas {
 	return a.atlas
 }
 
-// NewApp constructs a multi-surface application host.
+// ResolvedConfig returns the app-level configuration after merging the
+// explicit [AppConfig] fields, the KITE_* environment variables and
+// auto-detection, with the source of each value and any warnings recorded so
+// far.
+func (a *App) ResolvedConfig() ResolvedConfig {
+	r := a.host.Resolved()
+	r.Warnings = a.host.Warnings()
+	return r
+}
+
+// NewApp constructs a multi-surface application host. Invalid explicit
+// settings are reported by [App.Run].
 func NewApp(cfg ...AppConfig) *App {
 	var c AppConfig
 	if len(cfg) > 0 {
 		c = cfg[0]
 	}
+	h, err := openHost(c)
+	if err != nil {
+		h = fallbackHost()
+	}
 	return &App{
 		cfg:            c,
-		platformTraits: host.DefaultTraits(),
+		host:           h,
+		hostErr:        err,
+		platformTraits: h.Traits(),
 		quitReq:        make(chan struct{}),
 	}
 }
@@ -377,7 +404,7 @@ func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
 	a.drvMu.Lock()
 	defer a.drvMu.Unlock()
 	if a.gpuDrv == nil {
-		drv, err := newDriver(win, true)
+		drv, err := newDriver(win, true, rendererSettingsOf(a.host))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -397,6 +424,9 @@ func (a *App) Run(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nil
 	}
+	if a.hostErr != nil {
+		return a.hostErr
+	}
 	if !a.running.CompareAndSwap(false, true) {
 		return errors.New("gfx: app is already running or has run")
 	}
@@ -411,7 +441,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.Platform != nil {
 		pApp = a.cfg.Platform
 	} else {
-		pApp, err = host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
+		pApp, err = a.host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
 		if err != nil {
 			return err
 		}

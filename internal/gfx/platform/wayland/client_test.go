@@ -9,23 +9,19 @@ import (
 func TestResolveDecorOverride(t *testing.T) {
 	tests := []struct {
 		name string
-		env  string
 		cfg  platform.LinuxWaylandDecoration
 		want string
 	}{
-		{"auto config empty env", "", platform.LinuxDecorAuto, ""},
-		{"ssd config", "", platform.LinuxDecorSSD, "ssd"},
-		{"libdecor config", "", platform.LinuxDecorLibdecor, "libdecor"},
-		{"builtin config", "", platform.LinuxDecorBuiltin, "builtin"},
-		{"none config", "", platform.LinuxDecorNone, "none"},
-		{"env wins over config", "none", platform.LinuxDecorSSD, "none"},
-		{"whitespace env ignored", "   ", platform.LinuxDecorBuiltin, "builtin"},
-		{"env used verbatim when set", " libdecor ", platform.LinuxDecorNone, " libdecor "},
+		{"auto config", platform.LinuxDecorAuto, ""},
+		{"ssd config", platform.LinuxDecorSSD, "ssd"},
+		{"libdecor config", platform.LinuxDecorLibdecor, "libdecor"},
+		{"builtin config", platform.LinuxDecorBuiltin, "builtin"},
+		{"none config", platform.LinuxDecorNone, "none"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveDecorOverride(tc.env, tc.cfg); got != tc.want {
-				t.Errorf("resolveDecorOverride(%q, %v) = %q, want %q", tc.env, tc.cfg, got, tc.want)
+			if got := resolveDecorOverride(tc.cfg); got != tc.want {
+				t.Errorf("resolveDecorOverride(%v) = %q, want %q", tc.cfg, got, tc.want)
 			}
 		})
 	}

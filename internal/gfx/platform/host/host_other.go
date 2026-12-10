@@ -15,5 +15,11 @@ func openApp(platform.AppOptions) (platform.App, error) {
 // DefaultTraits returns the platform behavioural conventions for the running
 // environment.
 func DefaultTraits() platform.Traits {
+	return traitsFor(Environment{})
+}
+
+func traitsFor(Environment) platform.Traits {
 	return traitsForUnknown()
 }
+
+func supportedDrivers() []platform.GPUDriver { return nil }

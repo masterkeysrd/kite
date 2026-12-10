@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -295,6 +294,7 @@ func initX11() error {
 
 // Window implements platform.Window, platform.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
+	env                platform.Environment
 	display            uintptr
 	window             uintptr
 	connFD             int
@@ -401,7 +401,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 	}
 
 	rmStr := cGoString(xlib.resourceManagerString(dpy))
-	scale := parseScale(rmStr, os.Getenv("GDK_SCALE"), os.Getenv("QT_SCALE_FACTOR"))
+	scale := parseScale(rmStr, opts.Env.GDKScale, opts.Env.QTScaleFactor)
 	physW := logicalToPhysical(opts.Width, scale)
 	physH := logicalToPhysical(opts.Height, scale)
 
@@ -460,10 +460,11 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		customTitleBar: opts.TitleBarStyle == platform.TitleBarCustom && !opts.Frameless && opts.Role != platform.WindowRolePanel,
 		hideOnBlur:     opts.HideOnBlur,
 		nonActivating:  opts.NonActivating,
+		env:            opts.Env,
 		cursors:        make(map[style.CursorShape]uintptr),
 		theme:          initialTheme,
 		colorScheme:    initialTheme.Scheme,
-		hasAppMenuHost: opts.Role != platform.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
+		hasAppMenuHost: opts.Role != platform.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) && dbusmenu.HasAppMenuRegistrar(),
 	}
 	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
@@ -723,7 +724,7 @@ func (w *Window) ColorScheme() event.ColorScheme {
 	if s != event.ColorSchemeUnknown {
 		return s
 	}
-	return parseColorScheme(os.Getenv("GTK_THEME"), xdg.CurrentDesktop())
+	return parseColorScheme(w.env.GTKTheme, w.env.XDGCurrentDesktop)
 }
 
 // Theme reports the host OS theme snapshot combined with the active color-scheme preference.

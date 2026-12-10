@@ -2,15 +2,11 @@ package gfx
 
 import (
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
-
-const driverEnvVar = "KITE_GFX_DRIVER"
 
 type metalSurfaceDriver struct{ *metal.Driver }
 
@@ -40,7 +36,7 @@ func gpuDriverPreference(win platform.Window) platform.MacOSGPUDriver {
 }
 
 // driverNameFromPreference maps a MacOSWindowConfig GPU driver override onto
-// the same names accepted by KITE_GFX_DRIVER. MacOSGPUAuto defaults to Metal.
+// the same names accepted by [GPUDriver]. MacOSGPUAuto defaults to Metal.
 func driverNameFromPreference(pref platform.MacOSGPUDriver) string {
 	switch pref {
 	case platform.MacOSGPUVulkan:
@@ -50,26 +46,25 @@ func driverNameFromPreference(pref platform.MacOSGPUDriver) string {
 	}
 }
 
-func newDriver(firstWin platform.Window, _ bool) (surfaceDriver, error) {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv(driverEnvVar)))
-	if env == "" {
-		// KITE_GFX_DRIVER unset: honor the window's MacOSWindowConfig override.
-		env = driverNameFromPreference(gpuDriverPreference(firstWin))
+func newDriver(firstWin platform.Window, _ bool, rs rendererSettings) (surfaceDriver, error) {
+	name := rs.driver.String()
+	if rs.driver == platform.GPUDriverAuto {
+		name = driverNameFromPreference(gpuDriverPreference(firstWin))
 	}
-	switch env {
-	case "", "metal":
+	switch name {
+	case "metal":
 		drv, err := metal.NewDriver()
 		if err != nil {
 			return nil, err
 		}
 		return metalSurfaceDriver{drv}, nil
 	case "vulkan":
-		drv, err := vulkan.NewMetalLayerDriver(firstWin.SurfaceHandle())
+		drv, err := vulkan.NewMetalLayerDriver(firstWin.SurfaceHandle(), vulkan.WithValidation(rs.validation))
 		if err != nil {
 			return nil, err
 		}
 		return vulkanMetalSurfaceDriver{drv}, nil
 	default:
-		return nil, fmt.Errorf("gfx: unknown %s %q (want metal or vulkan)", driverEnvVar, os.Getenv(driverEnvVar))
+		return nil, fmt.Errorf("gfx: unsupported GPU driver %q on macOS (want metal or vulkan)", name)
 	}
 }

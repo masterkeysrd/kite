@@ -80,7 +80,13 @@ type TitleBarStyle = platform.TitleBarStyle
 
 // Supported [TitleBarStyle] values.
 const (
+	// TitleBarNative keeps the OS titlebar with its native caption buttons
+	// and drag and resize frame.
 	TitleBarNative = platform.TitleBarNative
+	// TitleBarCustom hides the OS titlebar and extends content into its area.
+	// The app draws its own headerbar (see [TitleBar]); native caption
+	// buttons, snap behaviour and compositor move/resize stay available
+	// through [UseWindowControls].
 	TitleBarCustom = platform.TitleBarCustom
 )
 
@@ -188,7 +194,9 @@ func WithContextMenuPreference(p ContextMenuPreference) WindowOption {
 }
 
 type windowHost struct {
-	cfg windowConfig
+	cfg     windowConfig
+	host    *host.Host
+	hostErr error
 }
 
 var _ Host = (*windowHost)(nil)
@@ -201,7 +209,11 @@ var _ Host = (*windowHost)(nil)
 // and scale factor unless options override the fonts or clipboard. On macOS,
 // call Run on the main OS thread.
 func Window(opts ...WindowOption) Host {
-	h := &windowHost{cfg: windowConfig{
+	rt, rtErr := openHost(AppConfig{})
+	if rtErr != nil {
+		rt = fallbackHost()
+	}
+	h := &windowHost{host: rt, hostErr: rtErr, cfg: windowConfig{
 		WindowOptions: platform.DefaultWindowOptions(),
 		clearColor:    style.Hex("#edf3f5"),
 	}}
@@ -249,19 +261,26 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
+	if h.hostErr != nil {
+		return h.hostErr
+	}
 	winOpts := h.cfg.WindowOptions
 	if winOpts.AppMenu != nil {
 		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
 		winOpts.AppMenu = &wrapped
 	}
 
-	win, err := host.OpenWindow(winOpts)
+	winOpts, _, err = h.host.PrepareWindow(winOpts)
+	if err != nil {
+		return err
+	}
+	win, err := h.host.OpenWindow(winOpts)
 	if err != nil {
 		return err
 	}
 	defer win.Close()
 
-	drv, err := newDriver(win, false)
+	drv, err := newDriver(win, false, rendererSettingsOf(h.host))
 	if err != nil {
 		return err
 	}

@@ -5,22 +5,20 @@ package host
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
-	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
 func openApp(opts platform.AppOptions) (platform.App, error) {
 	return selectLinuxApp(
 		opts,
 		linuxEnv{
-			backend:        os.Getenv(linuxBackendEnvVar),
-			waylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
-			x11Display:     os.Getenv("DISPLAY"),
+			backend:        backendName(opts.DisplayBackend),
+			waylandDisplay: opts.Env.WaylandDisplay,
+			x11Display:     opts.Env.Display,
 		},
 		wayland.OpenApp,
 		x11.OpenApp,
@@ -72,9 +70,8 @@ func openWindow(opts platform.WindowOptions) (platform.Window, error) {
 	return selectLinuxWindow(
 		opts,
 		linuxEnv{
-			backend:        os.Getenv(linuxBackendEnvVar),
-			waylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
-			x11Display:     os.Getenv("DISPLAY"),
+			waylandDisplay: opts.Env.WaylandDisplay,
+			x11Display:     opts.Env.Display,
 		},
 		wayland.OpenWindow,
 		x11.OpenWindow,
@@ -84,5 +81,13 @@ func openWindow(opts platform.WindowOptions) (platform.Window, error) {
 // DefaultTraits returns the platform behavioural conventions for the running
 // Linux desktop session.
 func DefaultTraits() platform.Traits {
-	return traitsForLinuxDesktop(xdg.CurrentDesktop())
+	return traitsFor(CaptureEnvironment())
+}
+
+func traitsFor(env Environment) platform.Traits {
+	return traitsForLinuxDesktop(env.XDGCurrentDesktop)
+}
+
+func supportedDrivers() []platform.GPUDriver {
+	return []platform.GPUDriver{platform.GPUDriverVulkan}
 }

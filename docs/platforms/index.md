@@ -72,6 +72,23 @@ Each native GFX window reports the optional features it implements as a `platfor
 | Runtime titlebar style | Yes | Yes | Yes | Yes | — |
 | Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |
 
+### GFX environment variables
+
+`host.Open` captures the process environment once into an `Environment` snapshot and resolves each `KITE_*` variable against the matching `gfx.AppConfig` field. The precedence is **explicit field > environment variable > auto-detect**: an app that sets a specific value cannot be overridden by the user, and a field left at `Auto` may be. An invalid environment value produces a warning and falls back to auto; an invalid explicit field fails `App.Run`. Set `KITE_GFX_DEBUG=1` (or `Diagnostics.Debug: gfx.ToggleOn`) to print the resolved config, with the source of every value (`option`, `env` or `auto`), and its warnings to stderr. `App.ResolvedConfig()` returns the same data.
+
+These variables are a diagnostic interface, not stable public API. They choose which backend, driver or diagnostic runs, never how an app looks or behaves.
+
+| Variable | Maps to | Values |
+| --- | --- | --- |
+| `KITE_GFX_BACKEND` | `AppConfig.Linux.DisplayBackend` | `wayland`, `x11` (Linux only) |
+| `KITE_GFX_DRIVER` | `AppConfig.Renderer.Driver` | `metal`, `vulkan` (macOS); `vulkan` (Linux); `d3d11` (Windows); `webgl` (browser) |
+| `KITE_GFX_RASTERIZER` | `AppConfig.Renderer.Rasterizer` | `native`, `go` |
+| `KITE_WAYLAND_DECOR` | `AppConfig.Linux.WaylandDecoration` | `ssd`, `libdecor`, `builtin`, `none` (Wayland only) |
+| `KITE_VULKAN_VALIDATION` | `AppConfig.Diagnostics.GPUValidation` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
+| `KITE_GFX_DEBUG` | `AppConfig.Diagnostics.Debug` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
+
+`DISPLAY`, `WAYLAND_DISPLAY`, `GTK_THEME`, `GDK_SCALE`, `QT_SCALE_FACTOR`, `LIBDECOR_PLUGIN_DIR` and `XDG_CURRENT_DESKTOP` are OS detection inputs captured into the same snapshot and passed to the backends; they are not configuration.
+
 ## Share logic, write a view per port
 
 Put state and behavior in a plain Kitex function that returns Go values. Each port then supplies a thin view. This hook has no port imports, so both ports use it unchanged:

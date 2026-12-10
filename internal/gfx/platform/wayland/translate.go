@@ -145,12 +145,9 @@ func wantsTransparentSurface(opts platform.WindowOptions) bool {
 }
 
 // resolveDecorOverride maps a typed platform.LinuxWaylandDecoration to
-// the decoration override string accepted by chooseDecorationMode. A non-empty
-// KITE_WAYLAND_DECOR environment override always wins over the Go config.
-func resolveDecorOverride(envOverride string, cfg platform.LinuxWaylandDecoration) string {
-	if strings.TrimSpace(envOverride) != "" {
-		return envOverride
-	}
+// the decoration override string accepted by chooseDecorationMode. The
+// host has already folded KITE_WAYLAND_DECOR into cfg.
+func resolveDecorOverride(cfg platform.LinuxWaylandDecoration) string {
 	switch cfg {
 	case platform.LinuxDecorSSD:
 		return "ssd"

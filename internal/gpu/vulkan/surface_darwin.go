@@ -55,7 +55,7 @@ func metalSurfaceDesc(layer uintptr, transparent bool) SurfaceDesc {
 // NewMetalLayerDriver creates a presentation-capable Vulkan Driver probed against a
 // CAMetalLayer via VK_EXT_metal_surface. The probe surface is destroyed before returning;
 // attach actual windows via (*Driver).NewMetalLayerSurface.
-func NewMetalLayerDriver(metalLayer uintptr) (*Driver, error) {
+func NewMetalLayerDriver(metalLayer uintptr, opts ...Option) (*Driver, error) {
 	if metalLayer == 0 {
 		return nil, errors.New("vulkan: nil CAMetalLayer")
 	}
@@ -63,7 +63,7 @@ func NewMetalLayerDriver(metalLayer uintptr) (*Driver, error) {
 	mtlLayer := mtl.LayerFromPtr(metalLayer).Retain()
 	defer mtlLayer.Release()
 
-	return NewSurfaceDriver(metalSurfaceDesc(metalLayer, false))
+	return NewSurfaceDriver(metalSurfaceDesc(metalLayer, false), opts...)
 }
 
 // NewMetalLayerSurface creates a presentation Surface for a CAMetalLayer via

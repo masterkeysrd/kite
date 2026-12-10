@@ -32,13 +32,13 @@ func (w stubX11Window) X11Surface() (uintptr, uintptr) { return w.display, w.win
 type stubUnsupportedWindow struct{ platform.Window }
 
 func TestNewDriverLinuxSelection(t *testing.T) {
-	if _, err := newDriver(stubWaylandWindow{}, false); err == nil || !strings.Contains(err.Error(), "Wayland") {
+	if _, err := newDriver(stubWaylandWindow{}, false, rendererSettings{}); err == nil || !strings.Contains(err.Error(), "Wayland") {
 		t.Fatalf("stubWaylandWindow(0,0) err = %v, want Wayland error", err)
 	}
-	if _, err := newDriver(stubX11Window{}, false); err == nil || !strings.Contains(err.Error(), "X11") {
+	if _, err := newDriver(stubX11Window{}, false, rendererSettings{}); err == nil || !strings.Contains(err.Error(), "X11") {
 		t.Fatalf("stubX11Window(0,0) err = %v, want X11 error", err)
 	}
-	if _, err := newDriver(stubUnsupportedWindow{}, false); err == nil {
+	if _, err := newDriver(stubUnsupportedWindow{}, false, rendererSettings{}); err == nil {
 		t.Fatal("expected error for unsupported Linux window")
 	}
 }

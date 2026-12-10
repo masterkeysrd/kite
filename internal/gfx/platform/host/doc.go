@@ -1,6 +1,15 @@
 // Package host selects and opens the native GFX windowing backend for the
 // running OS and desktop session (Cocoa on macOS, Wayland/X11 on Linux,
 // Win32 on Windows, canvas on js/wasm), and provides the default platform
-// Traits for the running environment. Call OpenWindow and all window methods
-// except Wake on the main UI thread, and keep that thread through Run.
+// Traits for the running environment.
+//
+// [Open] captures the process [Environment] once, resolves the app-level
+// [Config] with the precedence explicit field > environment variable >
+// auto-detect, and returns a [Host]. [Host.Resolve] is a pure function of one
+// [SurfaceSpec] and the Host state that inherits app defaults and reports
+// capability fallbacks as warnings. [New] builds a Host from a [State] for
+// tests without touching the process environment. This package is the only
+// place in the GFX stack that reads environment variables. Call OpenWindow and
+// all window methods except Wake on the main UI thread, and keep that thread
+// through Run.
 package host

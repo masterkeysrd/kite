@@ -1,0 +1,173 @@
+package host
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+)
+
+func newTestHost(t *testing.T, os string, caps platform.Caps, known bool, app Config) *Host {
+	t.Helper()
+	h, err := New(State{Traits: platform.Traits{ShortcutOS: os}, Caps: caps, CapsKnown: known, App: app})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return h
+}
+
+func TestResolveSurfaceFallbacks(t *testing.T) {
+	tests := []struct {
+		name      string
+		os        string
+		caps      platform.Caps
+		known     bool
+		spec      SurfaceSpec
+		wantField string
+		check     func(Resolved) bool
+	}{
+		{"backdrop without cap", "linux", platform.CapOpacity, true, SurfaceSpec{Backdrop: theme.BackdropWindow}, "Backdrop",
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropNone }},
+		{"backdrop with cap", "linux", platform.CapBackdrop, true, SurfaceSpec{Backdrop: theme.BackdropWindow}, "",
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropWindow }},
+		{"backdrop caps unknown", "linux", 0, false, SurfaceSpec{Backdrop: theme.BackdropWindow}, "",
+			func(r Resolved) bool { return r.Spec.Backdrop == theme.BackdropWindow }},
+		{"transparent without cap", "linux", 0, true, SurfaceSpec{Transparent: true}, "Transparent",
+			func(r Resolved) bool { return !r.Spec.Transparent }},
+		{"opacity without cap", "linux", 0, true, SurfaceSpec{Opacity: 0.5}, "Opacity",
+			func(r Resolved) bool { return r.Spec.Opacity == 0.5 }},
+		{"macos settings on linux", "linux", 0, false, SurfaceSpec{MacOS: platform.MacOSWindowConfig{GPUDriver: platform.MacOSGPUVulkan}}, "MacOS",
+			func(r Resolved) bool { return r.Spec.MacOS == (platform.MacOSWindowConfig{}) }},
+		{"macos settings on darwin", "darwin", 0, false, SurfaceSpec{MacOS: platform.MacOSWindowConfig{GPUDriver: platform.MacOSGPUVulkan}}, "",
+			func(r Resolved) bool { return r.Spec.MacOS.GPUDriver == platform.MacOSGPUVulkan }},
+		{"windows settings on darwin", "darwin", 0, false, SurfaceSpec{Windows: platform.WindowsWindowConfig{BackdropMaterial: platform.WindowsBackdropMica}}, "Windows",
+			func(r Resolved) bool { return r.Spec.Windows == (platform.WindowsWindowConfig{}) }},
+		{"linux settings on windows", "windows", 0, false, SurfaceSpec{Linux: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropNone}}, "Linux",
+			func(r Resolved) bool { return r.Spec.Linux == (platform.LinuxWindowConfig{}) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHost(t, tc.os, tc.caps, tc.known, Config{})
+			res, warns, err := h.Resolve(tc.spec)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			switch {
+			case tc.wantField == "" && len(warns) != 0:
+				t.Errorf("unexpected warnings: %v", warns)
+			case tc.wantField != "" && (len(warns) != 1 || warns[0].Field != tc.wantField):
+				t.Errorf("warnings = %v, want one for %s", warns, tc.wantField)
+			}
+			if !tc.check(res) {
+				t.Errorf("unexpected resolved spec: %+v", res.Spec)
+			}
+		})
+	}
+}
+
+func TestResolveSurfaceInheritsAppDefaults(t *testing.T) {
+	env := Environment{KiteBackend: "x11", KiteWaylandDecor: "none"}
+	h, err := New(State{Env: env, Traits: linuxTraits()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := h.Resolve(SurfaceSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DisplayBackend != platform.LinuxBackendX11 || res.WaylandDecoration != platform.LinuxDecorNone {
+		t.Errorf("surface did not inherit app settings: %+v", res)
+	}
+
+	res, _, err = h.Resolve(SurfaceSpec{Linux: platform.LinuxWindowConfig{
+		DisplayBackend:    platform.LinuxBackendWayland,
+		WaylandDecoration: platform.LinuxDecorSSD,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DisplayBackend != platform.LinuxBackendWayland || res.WaylandDecoration != platform.LinuxDecorSSD {
+		t.Errorf("explicit surface values must beat app settings: %+v", res)
+	}
+}
+
+func TestResolveSurfaceInvalid(t *testing.T) {
+	h := newTestHost(t, "linux", 0, false, Config{})
+	tests := []struct {
+		name string
+		spec SurfaceSpec
+		want string
+	}{
+		{"negative width", SurfaceSpec{Width: -1}, "Width"},
+		{"opacity above one", SurfaceSpec{Opacity: 1.5}, "Opacity"},
+		{"unknown backdrop", SurfaceSpec{Backdrop: 9}, "Backdrop"},
+		{"unknown preference", SurfaceSpec{ColorSchemePreference: 9}, "ColorSchemePreference"},
+		{"unknown linux setting", SurfaceSpec{Linux: platform.LinuxWindowConfig{DisplayBackend: 9}}, "Linux window setting"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := h.Resolve(tc.spec); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want mention of %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPrepareWindowFillsEnvAndBackend(t *testing.T) {
+	env := Environment{KiteBackend: "wayland", GTKTheme: "dark"}
+	h, err := New(State{Env: env, Traits: linuxTraits()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _, err := h.PrepareWindow(platform.DefaultWindowOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Env != env || opts.Linux.DisplayBackend != platform.LinuxBackendWayland {
+		t.Errorf("PrepareWindow = %+v", opts)
+	}
+	if _, _, err := h.PrepareWindow(platform.WindowOptions{Opacity: 2}); err == nil {
+		t.Error("PrepareWindow must reject invalid options")
+	}
+}
+
+func TestHostRecordsCapsAndDedupesWarnings(t *testing.T) {
+	h := newTestHost(t, "linux", 0, false, Config{})
+	if _, known := h.Caps(); known {
+		t.Fatal("caps must start unknown")
+	}
+	opts := platform.DefaultWindowOptions()
+	opts.Backdrop = theme.BackdropWindow
+	h.RecordCaps(platform.CapIME)
+	h.RecordCaps(platform.CapBackdrop)
+	if c, known := h.Caps(); !known || c != platform.CapIME {
+		t.Fatalf("Caps = %v, %v; only the first recording counts", c, known)
+	}
+	for range 3 {
+		if _, _, err := h.PrepareWindow(opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := h.Warnings(); len(got) != 1 {
+		t.Errorf("warnings = %v, want a single deduplicated backdrop warning", got)
+	}
+}
+
+func TestSetDebugOutput(t *testing.T) {
+	var sb strings.Builder
+	h, err := New(State{Env: Environment{KiteDebug: "1"}, Traits: linuxTraits()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetDebugOutput(&sb)
+	if !strings.Contains(sb.String(), "resolved config") {
+		t.Errorf("debug output = %q", sb.String())
+	}
+	quiet := newTestHost(t, "linux", 0, false, Config{})
+	var qb strings.Builder
+	quiet.SetDebugOutput(&qb)
+	if qb.Len() != 0 {
+		t.Errorf("debug off must print nothing, got %q", qb.String())
+	}
+}

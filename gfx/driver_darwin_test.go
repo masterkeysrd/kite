@@ -32,8 +32,7 @@ func TestNewDriverSelection(t *testing.T) {
 	win := layerWindow{surface: layer.Ptr()}
 
 	t.Run("default selects metal", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "")
-		drv, err := newDriver(win, false)
+		drv, err := newDriver(win, false, rendererSettings{driver: GPUDriverAuto})
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
@@ -56,8 +55,7 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("metal selects metal", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "metal")
-		drv, err := newDriver(win, false)
+		drv, err := newDriver(win, false, rendererSettings{driver: GPUDriverMetal})
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
@@ -71,8 +69,7 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("vulkan selects vulkan", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "vulkan")
-		drv, err := newDriver(win, false)
+		drv, err := newDriver(win, false, rendererSettings{driver: GPUDriverVulkan})
 		if vulkan.IsUnavailable(err) {
 			t.Skipf("Vulkan unavailable: %v", err)
 		}
@@ -103,9 +100,8 @@ func TestNewDriverSelection(t *testing.T) {
 	})
 
 	t.Run("unknown returns error", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "bogus")
-		if _, err := newDriver(win, false); err == nil {
-			t.Fatal("expected error for unknown KITE_GFX_DRIVER")
+		if _, err := newDriver(win, false, rendererSettings{driver: platform.GPUDriver(99)}); err == nil {
+			t.Fatal("expected error for unknown driver")
 		}
 	})
 }
@@ -126,14 +122,12 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 	defer layer.Release()
 
 	t.Run("auto preference defaults to metal", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "")
 		if got := driverNameFromPreference(gpuDriverPreference(gpuPrefWindow{layerWindow: layerWindow{surface: layer.Ptr()}})); got != "metal" {
 			t.Fatalf("auto preference driver = %q, want metal", got)
 		}
 	})
 
 	t.Run("vulkan preference selects vulkan", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "")
 		w := gpuPrefWindow{
 			layerWindow: layerWindow{surface: layer.Ptr()},
 			pref:        platform.MacOSGPUVulkan,
@@ -141,7 +135,7 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 		if got := gpuDriverPreference(w); got != platform.MacOSGPUVulkan {
 			t.Fatalf("gpuDriverPreference = %v, want vulkan", got)
 		}
-		drv, err := newDriver(w, false)
+		drv, err := newDriver(w, false, rendererSettings{driver: GPUDriverAuto})
 		if vulkan.IsUnavailable(err) {
 			t.Skipf("Vulkan unavailable: %v", err)
 		}
@@ -154,13 +148,12 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 		}
 	})
 
-	t.Run("env overrides preference", func(t *testing.T) {
-		t.Setenv(driverEnvVar, "metal")
+	t.Run("resolved driver overrides window preference", func(t *testing.T) {
 		w := gpuPrefWindow{
 			layerWindow: layerWindow{surface: layer.Ptr()},
 			pref:        platform.MacOSGPUVulkan,
 		}
-		drv, err := newDriver(w, false)
+		drv, err := newDriver(w, false, rendererSettings{driver: GPUDriverMetal})
 		if errors.Is(err, metal.ErrNoMetalDevice) {
 			t.Skipf("Metal unavailable: %v", err)
 		}
@@ -169,7 +162,7 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 		}
 		defer drv.Close()
 		if _, ok := drv.(metalSurfaceDriver); !ok {
-			t.Fatalf("driver type = %T, want metalSurfaceDriver (KITE_GFX_DRIVER must win)", drv)
+			t.Fatalf("driver type = %T, want metalSurfaceDriver (resolved driver must win)", drv)
 		}
 	})
 

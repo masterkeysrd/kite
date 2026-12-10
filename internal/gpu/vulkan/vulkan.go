@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -61,28 +60,28 @@ type Driver struct {
 var _ gpu.Driver = (*Driver)(nil)
 
 // NewDriver creates an offscreen-capable Vulkan Driver with no window-system extensions.
-func NewDriver() (*Driver, error) {
-	return newDriver(nil, nil)
+func NewDriver(opts ...Option) (*Driver, error) {
+	return newDriver(nil, nil, applyOptions(opts))
 }
 
 // NewSurfaceDriver creates a Vulkan Driver configured for presentation. It requests
 // probe.Extensions(), builds a temporary probe VkSurfaceKHR (if probe.Handle == 0 &&
 // probe.Create != nil) to select a physical device and queue family that support presenting
 // to that display, enables VK_KHR_swapchain, and then destroys the temporary probe surface.
-func NewSurfaceDriver(probe SurfaceDesc) (*Driver, error) {
+func NewSurfaceDriver(probe SurfaceDesc, opts ...Option) (*Driver, error) {
 	if probe.Handle == 0 && probe.Create == nil {
 		return nil, errors.New("vulkan: nil surface handle")
 	}
-	return newDriver(&probe, probe.Extensions())
+	return newDriver(&probe, probe.Extensions(), applyOptions(opts))
 }
 
 // newDriver brings up instance, device, shared transfer resources, and shared pipeline cache.
-func newDriver(probe *SurfaceDesc, instanceExtensions []string) (*Driver, error) {
+func newDriver(probe *SurfaceDesc, instanceExtensions []string, o options) (*Driver, error) {
 	l, err := openLoader()
 	if err != nil {
 		return nil, err
 	}
-	instance, err := createInstance(l, instanceExtensions, validationRequested())
+	instance, err := createInstance(l, instanceExtensions, o.validation)
 	if err != nil {
 		return nil, err
 	}
@@ -166,15 +165,6 @@ func newDriver(probe *SurfaceDesc, instanceExtensions []string) (*Driver, error)
 	}
 	return driver, nil
 }
-
-// validationRequested reports whether the caller asked for validation layers. The Metal port
-// has no equivalent switch; validation here is opt-in because layer overhead is measurable.
-func validationRequested() bool {
-	return os.Getenv(validationEnvVar) != ""
-}
-
-// validationEnvVar enables the Khronos validation layer when set to any non-empty value.
-const validationEnvVar = "KITE_VULKAN_VALIDATION"
 
 // UploadAtlas validates and copies glyph and image atlas regions into shared device images.
 func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {

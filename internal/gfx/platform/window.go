@@ -87,6 +87,9 @@ type WindowOptions struct {
 	Windows WindowsWindowConfig
 	// Linux carries optional Linux-specific window overrides.
 	Linux LinuxWindowConfig
+	// Env is the process environment snapshot backends consult instead of
+	// reading the process environment. host fills it before opening.
+	Env Environment
 }
 
 func DefaultWindowOptions() WindowOptions {
@@ -264,6 +267,11 @@ type AppOptions struct {
 	// Accessory hides the application from the macOS Dock (appropriate for
 	// tray-panel-only utilities).
 	Accessory bool
+	// DisplayBackend is the resolved Linux display server. The zero value
+	// auto-detects from Env.
+	DisplayBackend LinuxDisplayBackend
+	// Env is the process environment snapshot backends consult.
+	Env Environment
 }
 
 // App owns a shared OS event loop capable of hosting multiple native windows

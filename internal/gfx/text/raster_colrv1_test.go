@@ -1003,8 +1003,8 @@ func TestCOLRv1AllCompositeModesSmoke(t *testing.T) {
 }
 
 func BenchmarkRasterizeCOLRv1(b *testing.B) {
-	nativeRasterizerOverride.Store(2)
-	defer nativeRasterizerOverride.Store(0)
+	SetRasterizer(RasterizerGo)
+	defer SetRasterizer(RasterizerAuto)
 
 	baseGID := lookupGIDBench(b, goregular.TTF, 'O')
 	layer1GID := lookupGIDBench(b, goregular.TTF, 'H')

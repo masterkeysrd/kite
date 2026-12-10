@@ -1,28 +1,38 @@
 package text
 
-import (
-	"os"
-	"strings"
-	"sync/atomic"
-)
+import "sync/atomic"
 
 type nativeFace interface {
 	Rasterize(glyphID uint16, ppem, opticalSize, subpixelX float32, isColor bool) (GlyphBitmap, bool)
 	Close()
 }
 
-// nativeRasterizerOverride allows tests to force native (1) or pure-Go (2)
-// rasterization without mutating process-wide environment variables.
-// 0 means follow KITE_GFX_RASTERIZER.
-var nativeRasterizerOverride atomic.Int32
+// Rasterizer selects the glyph rasterizer. The zero value [RasterizerAuto]
+// prefers the OS-native rasterizer and falls back to pure Go.
+type Rasterizer uint32
+
+const (
+	// RasterizerAuto prefers the native rasterizer where available.
+	RasterizerAuto Rasterizer = iota
+	// RasterizerNative forces the OS-native glyph rasterizer.
+	RasterizerNative
+	// RasterizerGo forces the pure-Go glyph rasterizer.
+	RasterizerGo
+)
+
+var activeRasterizer atomic.Uint32
+
+// SetRasterizer selects the process-wide glyph rasterizer. The host resolves
+// KITE_GFX_RASTERIZER and the app's rasterizer setting into this call.
+func SetRasterizer(r Rasterizer) {
+	activeRasterizer.Store(uint32(r))
+}
+
+// CurrentRasterizer returns the rasterizer selected with [SetRasterizer].
+func CurrentRasterizer() Rasterizer {
+	return Rasterizer(activeRasterizer.Load())
+}
 
 func nativeRasterizerEnabled() bool {
-	switch nativeRasterizerOverride.Load() {
-	case 1:
-		return true
-	case 2:
-		return false
-	}
-	v := strings.TrimSpace(strings.ToLower(os.Getenv("KITE_GFX_RASTERIZER")))
-	return v != "go"
+	return CurrentRasterizer() != RasterizerGo
 }
