@@ -651,15 +651,15 @@ func (p *Painter) box(
 	}
 	radii := gpu.CornerRadii(c.Border.Radius)
 
-	if c.BackdropFilter != nil && !c.BackdropFilter.IsZero() &&
+	if bf, ok := c.BackdropFilter.Get(); ok &&
 		bounds.Size.Width > 0 && bounds.Size.Height > 0 &&
 		activeClip.Overlaps(bounds) {
 		p.Scene.DrawBackdropFilter(gpu.BackdropFilterCmd{
 			Bounds:      snapRect(bounds, p.Scene.ScaleFactor()),
 			CornerRadii: radii,
-			BlurRadius:  c.BackdropFilter.BlurRadius(),
-			Matrix:      c.BackdropFilter.Matrix(),
-			HasMatrix:   c.BackdropFilter.HasMatrix(),
+			BlurRadius:  bf.BlurRadius(),
+			Matrix:      bf.Matrix(),
+			HasMatrix:   bf.HasMatrix(),
 		})
 	}
 	hasBlend := c.MixBlendMode != style.BlendNormal

@@ -18,6 +18,7 @@ func TestHotStructSizeBudgets(t *testing.T) {
 		{"ScrollbarStyle", unsafe.Sizeof(ScrollbarStyle{}), 40},
 	}
 	for _, tc := range tests {
+		t.Logf("sizeof(%s) = %d bytes", tc.name, tc.got)
 		if tc.got > tc.max {
 			t.Errorf("sizeof(%s) = %d bytes, exceeds budget %d bytes (check field alignment/padding)", tc.name, tc.got, tc.max)
 		}

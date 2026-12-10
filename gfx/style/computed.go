@@ -1,22 +1,19 @@
 package style
 
-import (
-	"image/color"
-	"slices"
-)
+import "image/color"
 
 // Computed holds the resolved style after the cascade. Relative and intrinsic
 // dimensions are still resolved during layout.
 type Computed struct {
-	GridTemplateColumns []GridTrackSize // Sizes of the explicit grid columns.
-	GridTemplateRows    []GridTrackSize // Sizes of the explicit grid rows.
-	GridColumn          GridPlacement   // Column placement within the parent grid.
-	GridRow             GridPlacement   // Row placement within the parent grid.
-	FontFamily          string          // Requested font family.
-	Order               int             // Flex item sort key; smaller values come first.
-	Animation           *Animation      // Optional declarative paint-only animation evaluated when visible.
-	Scrollbar           *ScrollbarStyle // Resolved scrollbar mode and visual properties (nil means defaults).
-	BackdropFilter      *BackdropFilter // Optional backdrop filter applied behind the box (nil when unset).
+	GridTemplateColumns GridTracks        // Sizes of the explicit grid columns.
+	GridTemplateRows    GridTracks        // Sizes of the explicit grid rows.
+	GridColumn          GridPlacement     // Column placement within the parent grid.
+	GridRow             GridPlacement     // Row placement within the parent grid.
+	FontFamily          string            // Requested font family.
+	Order               int               // Flex item sort key; smaller values come first.
+	Animation           *Animation        // Optional paint-only animation, compared by identity.
+	Scrollbar           ScrollbarStyle    // Resolved scrollbar mode and visuals (zero means defaults).
+	BackdropFilter      BackdropFilterRef // Optional backdrop filter applied behind the box.
 
 	Gap        Gap       // Spacing in a flex container.
 	GridGap    Gap       // Spacing between grid tracks.
@@ -69,53 +66,35 @@ type Computed struct {
 }
 
 // ScrollbarStyle returns the resolved scrollbar styling for c, falling back to
-// the default palette and geometry when c or c.Scrollbar is nil.
+// the default palette and geometry when c is nil or c.Scrollbar is the zero
+// value.
 func (c *Computed) ScrollbarStyle() ScrollbarStyle {
-	if c == nil || c.Scrollbar == nil {
+	if c == nil || c.Scrollbar == (ScrollbarStyle{}) {
 		return defaultScrollbar
 	}
-	return *c.Scrollbar
+	return c.Scrollbar
 }
 
-func scrollbarLayoutDiff(a, b *ScrollbarStyle) bool {
+func scrollbarOrDefault(s ScrollbarStyle) ScrollbarStyle {
+	if s == (ScrollbarStyle{}) {
+		return defaultScrollbar
+	}
+	return s
+}
+
+func scrollbarLayoutDiff(a, b ScrollbarStyle) bool {
 	if a == b {
 		return false
 	}
-	sa, sb := defaultScrollbar, defaultScrollbar
-	if a != nil {
-		sa = *a
-	}
-	if b != nil {
-		sb = *b
-	}
+	sa, sb := scrollbarOrDefault(a), scrollbarOrDefault(b)
 	return sa.Mode != sb.Mode || (sa.Mode == ScrollbarClassic && sa.Width != sb.Width)
 }
 
-func scrollbarPaintDiff(a, b *ScrollbarStyle) bool {
+func scrollbarPaintDiff(a, b ScrollbarStyle) bool {
 	if a == b {
 		return false
 	}
-	sa, sb := defaultScrollbar, defaultScrollbar
-	if a != nil {
-		sa = *a
-	}
-	if b != nil {
-		sb = *b
-	}
-	return sa != sb
-}
-
-func backdropFilterDiff(a, b *BackdropFilter) bool {
-	if a == b {
-		return false
-	}
-	if a == nil {
-		return !b.IsZero()
-	}
-	if b == nil {
-		return !a.IsZero()
-	}
-	return !a.Equal(*b)
+	return scrollbarOrDefault(a) != scrollbarOrDefault(b)
 }
 
 // DefaultSelectionBackground is the translucent system highlight painted
@@ -134,7 +113,7 @@ func DefaultStyle() Computed {
 		Opacity:             1,
 		ScrollbarX:          true,
 		ScrollbarY:          true,
-		Scrollbar:           &defaultScrollbar,
+		Scrollbar:           defaultScrollbar,
 		AlignItems:          AlignStretch,
 		AlignContent:        AlignStretch,
 		Flex:                FlexItem{Shrink: 1},
@@ -172,8 +151,8 @@ func (c *Computed) AffectsLayout(other *Computed) bool {
 		c.GridGap != other.GridGap ||
 		c.Flex != other.Flex ||
 		c.Order != other.Order ||
-		!slices.Equal(c.GridTemplateColumns, other.GridTemplateColumns) ||
-		!slices.Equal(c.GridTemplateRows, other.GridTemplateRows) ||
+		c.GridTemplateColumns != other.GridTemplateColumns ||
+		c.GridTemplateRows != other.GridTemplateRows ||
 		c.GridColumn != other.GridColumn ||
 		c.GridRow != other.GridRow ||
 		c.Width != other.Width ||
@@ -225,7 +204,7 @@ func (c *Computed) AffectsPaint(other *Computed) bool {
 		c.Border != other.Border ||
 		c.Cursor != other.Cursor ||
 		c.MixBlendMode != other.MixBlendMode ||
-		backdropFilterDiff(c.BackdropFilter, other.BackdropFilter) ||
+		c.BackdropFilter != other.BackdropFilter ||
 		scrollbarPaintDiff(c.Scrollbar, other.Scrollbar) ||
 		c.ScrollbarX != other.ScrollbarX ||
 		c.ScrollbarY != other.ScrollbarY

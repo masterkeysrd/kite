@@ -17,12 +17,12 @@ func TestLayoutStyleGridTracks(t *testing.T) {
 		t.Fatal("a non-grid style should not allocate track lists")
 	}
 
-	computed.GridTemplateColumns = []style.GridTrackSize{
+	computed.GridTemplateColumns = style.NewGridTracks([]style.GridTrackSize{
 		style.Cells(12), style.Pct(37.5), style.Fr(1.5),
-	}
-	computed.GridTemplateRows = []style.GridTrackSize{
+	})
+	computed.GridTemplateRows = style.NewGridTracks([]style.GridTrackSize{
 		style.Auto, style.Content, style.MaxContent,
-	}
+	})
 	projected = LayoutStyle(&computed)
 
 	columns := []layout.GridTrackSize{layout.Length(12), layout.Percent(37.5), layout.Fr(1.5)}

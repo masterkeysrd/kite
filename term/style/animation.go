@@ -302,22 +302,17 @@ func applyPaintPair(base Computed, from, to Style, t float64) Computed {
 			if t < 0.5 {
 				if fromBF.IsSet() {
 					chosen = fromBF.Value()
-				} else if base.BackdropFilter != nil {
-					chosen = *base.BackdropFilter
+				} else if f, ok := base.BackdropFilter.Get(); ok {
+					chosen = f
 				}
 			} else {
 				if toBF.IsSet() {
 					chosen = toBF.Value()
-				} else if base.BackdropFilter != nil {
-					chosen = *base.BackdropFilter
+				} else if f, ok := base.BackdropFilter.Get(); ok {
+					chosen = f
 				}
 			}
-			if chosen.IsZero() {
-				base.BackdropFilter = nil
-			} else {
-				bf := chosen
-				base.BackdropFilter = &bf
-			}
+			base.BackdropFilter = NewBackdropFilterRef(chosen)
 		}
 	}
 	if from.visual.set != 0 || to.visual.set != 0 {

@@ -21,8 +21,8 @@ func DefaultStyle() Computed {
 		Flex:           FlexItemValue{Grow: 0, Shrink: 1, Basis: Auto},
 		Order:          0, // default order
 
-		GridTemplateColumns: nil,
-		GridTemplateRows:    nil,
+		GridTemplateColumns: GridTracks{},
+		GridTemplateRows:    GridTracks{},
 		GridColumnGap:       0,
 		GridRowGap:          0,
 		GridColumn:          GridPlacement{},
@@ -40,13 +40,13 @@ func DefaultStyle() Computed {
 		Border:    Border{},          // no border (BorderNone = 0)
 
 		// Color / visual -------------------------------------------------------
-		Foreground:     TerminalDefault,   // terminal's default foreground
-		Background:     color.Transparent, // transparent; do not paint bg cell
-		Opacity:        1,                 // opaque by default
-		MixBlendMode:   BlendNormal,       // standard source-over compositing
-		BackdropFilter: nil,               // no backdrop filter
-		Transform:      TransformNone,     // identity paint-time transform
-		Animation:      nil,               // no declarative animation
+		Foreground:     TerminalDefault,     // terminal's default foreground
+		Background:     color.Transparent,   // transparent; do not paint bg cell
+		Opacity:        1,                   // opaque by default
+		MixBlendMode:   BlendNormal,         // standard source-over compositing
+		BackdropFilter: BackdropFilterRef{}, // no backdrop filter
+		Transform:      TransformNone,       // identity paint-time transform
+		Animation:      nil,                 // no declarative animation
 		Bold:           false,
 		Italic:         false,
 		Underline:      false,

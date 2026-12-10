@@ -84,10 +84,11 @@ func dimension(d style.Dimension) layout.Dimension {
 	}
 }
 
-func tracks(source []style.GridTrackSize) []layout.GridTrackSize {
-	if len(source) == 0 {
+func tracks(list style.GridTracks) []layout.GridTrackSize {
+	if list.Len() == 0 {
 		return nil
 	}
+	source := list.Slice()
 	result := make([]layout.GridTrackSize, len(source))
 	for i, d := range source {
 		result[i] = dimension(d)

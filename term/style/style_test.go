@@ -1217,7 +1217,7 @@ func TestStyle_ExplicitZeroFalseNilValues(t *testing.T) {
 		if c.Display != DisplayBlock || c.Opacity != 0 || c.Order != 0 ||
 			c.Padding != EdgeAll(0) || c.Margin != EdgeAll(0) ||
 			c.Width != Auto || c.Height != Auto ||
-			c.GridColumnGap != 0 || c.Animation != nil || c.BackdropFilter != nil {
+			c.GridColumnGap != 0 || c.Animation != nil || c.BackdropFilter.IsSet() {
 			t.Fatalf("merged/applied zeroed values mismatch: display=%v opacity=%v order=%d pad=%+v mar=%+v w=%v h=%v colGap=%d anim=%v bf=%v",
 				c.Display, c.Opacity, c.Order, c.Padding, c.Margin, c.Width, c.Height, c.GridColumnGap, c.Animation, c.BackdropFilter)
 		}

@@ -2013,7 +2013,7 @@ func TestPaint_BackdropFilter_AllFiltersAndChained(t *testing.T) {
 				&style.Computed{
 					Background:     color.Transparent,
 					Opacity:        1,
-					BackdropFilter: &bfCopy,
+					BackdropFilter: style.NewBackdropFilterRef(bfCopy),
 				},
 			)
 
@@ -2062,7 +2062,7 @@ func TestPaint_BackdropFilter_WithTranslucentScrimAndClip(t *testing.T) {
 	overlay := makeBoxFrag(layout.Sz(6, 3), &style.Computed{
 		Background:     scrim,
 		Opacity:        1,
-		BackdropFilter: &bf,
+		BackdropFilter: style.NewBackdropFilterRef(bf),
 	})
 	clipParent := makeBoxFrag(
 		layout.Sz(3, 2),
@@ -2095,7 +2095,7 @@ func TestPaint_BackdropFilter_WithOpacity(t *testing.T) {
 	overlay := makeBoxFrag(layout.Sz(4, 2), &style.Computed{
 		Background:     color.Transparent,
 		Opacity:        0.5,
-		BackdropFilter: &bf,
+		BackdropFilter: style.NewBackdropFilterRef(bf),
 	})
 
 	fb := NewFrameBuffer(0, 0, 4, 2)
@@ -2253,7 +2253,7 @@ func BenchmarkPaint_BackdropFilter(b *testing.B) {
 	overlay := makeBoxFrag(layout.Sz(40, 12), &style.Computed{
 		Background:     style.RGBA(0, 0, 0, 128),
 		Opacity:        1,
-		BackdropFilter: &bf,
+		BackdropFilter: style.NewBackdropFilterRef(bf),
 	})
 	root := makeBoxFrag(
 		layout.Sz(40, 12),

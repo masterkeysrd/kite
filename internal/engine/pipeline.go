@@ -16,7 +16,7 @@ type Presenter interface {
 	Present(*trace.Tracer, *render.RenderView, bool)
 }
 
-type LayoutPipeline[S, C any] struct {
+type LayoutPipeline[S any, C comparable] struct {
 	Document  dom.Document
 	View      *render.RenderView
 	Resolver  *styler.Resolver[S, C]

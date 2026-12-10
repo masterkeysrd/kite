@@ -772,8 +772,8 @@ func TestGroupedMergeApplyEqualMarshalJSON(t *testing.T) {
 		c.Border != BorderRounded(2, Black, 6) ||
 		c.Opacity != 0.9 ||
 		c.GridGap != (Gap{Row: 8, Column: 12}) ||
-		!slices.Equal(c.GridTemplateColumns, []GridTrackSize{Fr(1), Px(100)}) ||
-		!slices.Equal(c.GridTemplateRows, []GridTrackSize{Px(40)}) ||
+		!slices.Equal(c.GridTemplateColumns.Slice(), []GridTrackSize{Fr(1), Px(100)}) ||
+		!slices.Equal(c.GridTemplateRows.Slice(), []GridTrackSize{Px(40)}) ||
 		c.GridColumn != GridArea(1, 3) ||
 		c.GridRow != Span(2) ||
 		c.BoxShadow.Blur != 6 ||
@@ -781,9 +781,11 @@ func TestGroupedMergeApplyEqualMarshalJSON(t *testing.T) {
 		c.Transform != Translate(Px(4), Pct(10)) ||
 		c.Animation != anim ||
 		c.MixBlendMode != BlendMultiply ||
-		c.BackdropFilter == nil || c.BackdropFilter.BlurRadius() != 6 ||
-		c.Scrollbar == nil || c.Scrollbar.Mode != ScrollbarOverlay || c.Scrollbar.Width != 8 {
+		!c.BackdropFilter.IsSet() || c.Scrollbar.Mode != ScrollbarOverlay || c.Scrollbar.Width != 8 {
 		t.Fatalf("Apply did not populate all fields accurately: %+v", c)
+	}
+	if bf, _ := c.BackdropFilter.Get(); bf.BlurRadius() != 6 {
+		t.Fatalf("Apply BackdropFilter blur = %v, want 6", bf.BlurRadius())
 	}
 
 	raw, err := json.Marshal(full)

@@ -711,10 +711,11 @@ func (p *PaintEngine) paintFragment(ctx *Context, frag *layout.Fragment, positio
 	}
 
 	// 0b. Apply backdrop-filter to existing backdrop cells before painting self.
-	if !isTextNode && !frag.IsLineBox && s != nil && s.BackdropFilter != nil && !s.BackdropFilter.IsZero() {
+	if !isTextNode && !frag.IsLineBox && s != nil && s.BackdropFilter.IsSet() {
 		visibleRect := fragRect.Intersect(clip)
 		if visibleRect.Size.Width > 0 && visibleRect.Size.Height > 0 {
-			m := s.BackdropFilter.Matrix()
+			bf, _ := s.BackdropFilter.Get()
+			m := bf.Matrix()
 			if alpha < 1 {
 				m = lerpMatrix(blend.Identity(), m, alpha)
 			}

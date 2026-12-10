@@ -102,7 +102,7 @@ func TestMixBlendMode_AllModesAndStyle(t *testing.T) {
 }
 
 func TestBackdropFilter_ChainingMatrixJSONAndStyle(t *testing.T) {
-	if def := DefaultStyle(); def.BackdropFilter != nil {
+	if def := DefaultStyle(); def.BackdropFilter.IsSet() {
 		t.Fatalf("DefaultStyle().BackdropFilter = %+v, want nil", def.BackdropFilter)
 	}
 	if !(BackdropFilter{}).IsZero() || !BF().IsZero() {
@@ -202,10 +202,10 @@ func TestBackdropFilter_ChainingMatrixJSONAndStyle(t *testing.T) {
 	cB := sB.Apply(cDef)
 	cCleared := sZero.Apply(cA1)
 
-	if cA1.BackdropFilter == nil || !cA1.BackdropFilter.Equal(branchA) {
+	if got, ok := cA1.BackdropFilter.Get(); !ok || !got.Equal(branchA) {
 		t.Fatalf("Apply BackdropFilter = %+v", cA1.BackdropFilter)
 	}
-	if cCleared.BackdropFilter != nil {
+	if cCleared.BackdropFilter.IsSet() {
 		t.Fatalf("Apply empty BackdropFilter should clear to nil, got %+v", cCleared.BackdropFilter)
 	}
 	if cDef.AffectsLayout(&cA1) {

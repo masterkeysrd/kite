@@ -680,10 +680,10 @@ func (g *gridStyle) merge(other gridStyle) {
 func (g *gridStyle) apply(base *Computed) {
 	s := g.set
 	if s&gridCols != 0 {
-		base.GridTemplateColumns = g.cols
+		base.GridTemplateColumns = NewGridTracks(g.cols)
 	}
 	if s&gridRows != 0 {
-		base.GridTemplateRows = g.rows
+		base.GridTemplateRows = NewGridTracks(g.rows)
 	}
 	if s&gridColGap != 0 {
 		base.GridColumnGap = g.colGap
@@ -845,12 +845,7 @@ func (e *effectsStyle) apply(base *Computed) {
 		base.MixBlendMode = e.mixBlendMode
 	}
 	if s&effBackdropFilter != 0 {
-		bf := e.backdropFilter
-		if bf.IsZero() {
-			base.BackdropFilter = nil
-		} else {
-			base.BackdropFilter = &bf
-		}
+		base.BackdropFilter = NewBackdropFilterRef(e.backdropFilter)
 	}
 	if s&effTransform != 0 {
 		base.Transform = e.transform

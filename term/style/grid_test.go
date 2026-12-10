@@ -41,7 +41,7 @@ func TestGridStyle_MergeAndResolve(t *testing.T) {
 	}
 
 	expectedCols := []GridTrackSize{Cells(10), Auto}
-	if !reflect.DeepEqual(c.GridTemplateColumns, expectedCols) {
+	if !reflect.DeepEqual(c.GridTemplateColumns.Slice(), expectedCols) {
 		t.Errorf("Resolver expected GridTemplateColumns %v, got %v", expectedCols, c.GridTemplateColumns)
 	}
 }

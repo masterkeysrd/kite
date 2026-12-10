@@ -90,7 +90,7 @@ func matricesNear(a, b blend.Matrix, eps float32) bool {
 }
 
 func TestBackdropFilter(t *testing.T) {
-	if def := DefaultStyle(); def.BackdropFilter != nil {
+	if def := DefaultStyle(); def.BackdropFilter.IsSet() {
 		t.Fatalf("DefaultStyle().BackdropFilter = %+v, want nil", def.BackdropFilter)
 	}
 	var zero BackdropFilter
@@ -163,10 +163,10 @@ func TestBackdropFilter(t *testing.T) {
 	c1 := s.Apply(DefaultStyle())
 	c2 := S().BackdropFilter(BackdropBlur(6)).Apply(DefaultStyle())
 	cZero := S().BackdropFilter(BackdropFilter{}).Apply(DefaultStyle())
-	if c1.BackdropFilter == nil || !c1.BackdropFilter.Equal(chained) {
+	if got, ok := c1.BackdropFilter.Get(); !ok || !got.Equal(chained) {
 		t.Fatalf("Apply did not populate BackdropFilter: %+v", c1.BackdropFilter)
 	}
-	if cZero.BackdropFilter != nil {
+	if cZero.BackdropFilter.IsSet() {
 		t.Fatalf("zero BackdropFilter should apply as nil, got %+v", cZero.BackdropFilter)
 	}
 	if !c1.AffectsPaint(&c2) || !c1.AffectsPaint(&cZero) {

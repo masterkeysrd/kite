@@ -659,7 +659,7 @@ func TestStyleSpec_MixBlendModeAndBackdropFilterNonInherited(t *testing.T) {
 	if parentCS.MixBlendMode != style.BlendMultiply {
 		t.Fatalf("parent MixBlendMode = %v, want BlendMultiply", parentCS.MixBlendMode)
 	}
-	if parentCS.BackdropFilter == nil || !parentCS.BackdropFilter.Equal(bf) {
+	if got, ok := parentCS.BackdropFilter.Get(); !ok || !got.Equal(bf) {
 		t.Fatalf("parent BackdropFilter = %+v, want %+v", parentCS.BackdropFilter, bf)
 	}
 
@@ -667,7 +667,7 @@ func TestStyleSpec_MixBlendModeAndBackdropFilterNonInherited(t *testing.T) {
 	if childCS.MixBlendMode != style.BlendNormal {
 		t.Fatalf("child MixBlendMode = %v, want BlendNormal (non-inherited)", childCS.MixBlendMode)
 	}
-	if childCS.BackdropFilter != nil {
+	if childCS.BackdropFilter.IsSet() {
 		t.Fatalf("child BackdropFilter = %+v, want nil (non-inherited)", childCS.BackdropFilter)
 	}
 }

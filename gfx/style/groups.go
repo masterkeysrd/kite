@@ -783,10 +783,10 @@ func (g *gridStyle) apply(base *Computed) {
 		base.GridGap = g.gap
 	}
 	if s&gridCols != 0 {
-		base.GridTemplateColumns = g.cols
+		base.GridTemplateColumns = NewGridTracks(g.cols)
 	}
 	if s&gridRows != 0 {
-		base.GridTemplateRows = g.rows
+		base.GridTemplateRows = NewGridTracks(g.rows)
 	}
 	if s&gridColumn != 0 {
 		base.GridColumn = g.column
@@ -959,12 +959,7 @@ func (e *effectsStyle) apply(base *Computed) {
 		base.MixBlendMode = e.mixBlendMode
 	}
 	if s&effectsBackdropFilter != 0 {
-		if e.backdropFilter.IsZero() {
-			base.BackdropFilter = nil
-		} else {
-			copied := e.backdropFilter
-			base.BackdropFilter = &copied
-		}
+		base.BackdropFilter = NewBackdropFilterRef(e.backdropFilter)
 	}
 }
 
@@ -1247,7 +1242,7 @@ func applyScrollbar(sb *Scrollbar, base *Computed) {
 		} else if sb.ThumbColor.IsSet() {
 			cur.ThumbActiveColor = deriveThumbActive(cur.ThumbColor)
 		}
-		base.Scrollbar = &cur
+		base.Scrollbar = cur
 	}
 }
 
