@@ -35,7 +35,7 @@ func TestNewMouseMode(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &mouseBackend{Backend: mock.New(80, 24), mode: backend.MouseSupportNone}
-			var app *term.Engine = term.New(b, tc.opts...)
+			var app = term.New(b, tc.opts...)
 			t.Cleanup(app.Stop)
 
 			if b.mode != tc.want {

@@ -106,7 +106,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			},
 		}))
 
-		h.Env.Engine.ProcessRawEvent(&backend.RawBracketedPaste{Text: "secret"})
+		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "secret"})
 		h.Flush()
 
 		txa := h.GetNodeByID("txa").(*element.TextAreaElement)
@@ -133,7 +133,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			},
 		}))
 
-		h.Env.Engine.ProcessRawEvent(&backend.RawBracketedPaste{Text: "more"})
+		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "more"})
 		h.Flush()
 
 		inp := h.GetNodeByID("inp").(*element.InputElement)
@@ -156,7 +156,7 @@ func TestTextControl_OnPasteCapture_InterceptsPaste(t *testing.T) {
 			},
 		}))
 
-		h.Env.Engine.ProcessRawEvent(&backend.RawBracketedPaste{Text: "hello"})
+		h.Env.ProcessRawEvent(&backend.RawBracketedPaste{Text: "hello"})
 		h.Flush()
 
 		txa := h.GetNodeByID("txa").(*element.TextAreaElement)
