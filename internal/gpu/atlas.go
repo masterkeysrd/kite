@@ -70,8 +70,14 @@ type AtlasUpload struct {
 
 type atlasPage struct {
 	format                     TextureFormat
+	size                       int
 	nextX, shelfY, shelfHeight int
 }
+
+// minAtlasPageSize is the side of the first page of each format. Later pages
+// of that format double up to the atlas maximum, so an app showing a few
+// colour glyphs pays for a small texture instead of a full-size one.
+const minAtlasPageSize = 512
 
 // Adjacent entries share a one-texel gutter. Page edges need none with clamp-to-edge sampling.
 func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
@@ -91,20 +97,25 @@ func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
 	return geom.CellPoint{X: x, Y: y}, true
 }
 
+// Atlas packs glyphs and images into texture pages, one format per page.
+// Pages start small and grow per format up to the maximum page size; each
+// page keeps its size, so regions and their UVs never move.
 type Atlas struct {
-	pageSize      int
+	maxPageSize   int
 	regions       map[AtlasKey]AtlasRegion
 	glyphBearings map[AtlasKey]geom.Point
 	pages         []atlasPage
 	uploads       []AtlasUpload
 }
 
-func NewAtlas(pageSize int) *Atlas {
-	if pageSize <= 0 {
-		pageSize = 1024
+// NewAtlas returns an atlas whose pages are at most maxPageSize texels on a
+// side (1024 when maxPageSize <= 0). No single item may exceed that size.
+func NewAtlas(maxPageSize int) *Atlas {
+	if maxPageSize <= 0 {
+		maxPageSize = 1024
 	}
 	return &Atlas{
-		pageSize:      min(pageSize, math.MaxUint16),
+		maxPageSize:   min(maxPageSize, math.MaxUint16),
 		regions:       make(map[AtlasKey]AtlasRegion),
 		glyphBearings: make(map[AtlasKey]geom.Point),
 	}
@@ -148,8 +159,11 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 		return r, nil
 	}
 
-	if width <= 0 || height <= 0 || width > a.pageSize || height > a.pageSize {
-		return AtlasRegion{}, fmt.Errorf("atlas: dimensions %dx%d outside page size %d", width, height, a.pageSize)
+	if width <= 0 || height <= 0 || width > a.maxPageSize || height > a.maxPageSize {
+		return AtlasRegion{}, fmt.Errorf(
+			"atlas: dimensions %dx%d outside page size %d",
+			width, height, a.maxPageSize,
+		)
 	}
 
 	bpp := format.BytesPerPixel()
@@ -162,7 +176,7 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 		return AtlasRegion{}, fmt.Errorf("atlas: got %d pixel bytes, want %d", len(pixels), expected)
 	}
 
-	page, origin, err := a.place(format, width, height)
+	page, pageSize, origin, err := a.place(format, width, height)
 	if err != nil {
 		return AtlasRegion{}, err
 	}
@@ -174,7 +188,7 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 			Height: height,
 		},
 	})
-	size := float32(a.pageSize)
+	size := float32(pageSize)
 	region := AtlasRegion{
 		Page: page, Format: format,
 		X:      uint16(origin.X),
@@ -191,26 +205,45 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 		},
 	}
 	a.regions[key] = region
-	a.uploads = append(a.uploads, AtlasUpload{Page: page, Format: format, PageWidth: uint16(a.pageSize), PageHeight: uint16(a.pageSize), X: region.X, Y: region.Y, Width: region.Width, Height: region.Height, Pixels: slices.Clone(pixels)})
+	a.uploads = append(a.uploads, AtlasUpload{
+		Page:       page,
+		Format:     format,
+		PageWidth:  uint16(pageSize),
+		PageHeight: uint16(pageSize),
+		X:          region.X,
+		Y:          region.Y,
+		Width:      region.Width,
+		Height:     region.Height,
+		Pixels:     slices.Clone(pixels),
+	})
 	return region, nil
 }
-func (a *Atlas) place(format TextureFormat, width, height int) (uint16, geom.CellPoint, error) {
+
+// place finds room for a width×height item in a page of format, opening a
+// new page when none fits. It returns the page index and its size.
+func (a *Atlas) place(format TextureFormat, width, height int) (uint16, int, geom.CellPoint, error) {
+	size := min(minAtlasPageSize, a.maxPageSize)
 	for i := range a.pages {
 		p := &a.pages[i]
-		if p.format == format {
-			if origin, ok := p.place(a.pageSize, width, height); ok {
-				return uint16(i), origin, nil
-			}
+		if p.format != format {
+			continue
 		}
+		if origin, ok := p.place(p.size, width, height); ok {
+			return uint16(i), p.size, origin, nil
+		}
+		size = min(2*p.size, a.maxPageSize)
+	}
+	for size < max(width, height) {
+		size = min(2*size, a.maxPageSize)
 	}
 	if len(a.pages) > math.MaxUint16 {
-		return 0, geom.CellPoint{}, fmt.Errorf("atlas: no more page IDs")
+		return 0, 0, geom.CellPoint{}, fmt.Errorf("atlas: no more page IDs")
 	}
-	page := atlasPage{format: format}
-	origin, _ := page.place(a.pageSize, width, height)
+	page := atlasPage{format: format, size: size}
+	origin, _ := page.place(size, width, height)
 	index := uint16(len(a.pages))
 	a.pages = append(a.pages, page)
-	return index, origin, nil
+	return index, size, origin, nil
 }
 
 // PendingUploads returns a borrowed, read-only view. DrainUploads transfers ownership instead.

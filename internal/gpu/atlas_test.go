@@ -61,6 +61,109 @@ func TestAtlasPacking(t *testing.T) {
 	}
 }
 
+func TestAtlasPagesGrowPerFormat(t *testing.T) {
+	type insert struct {
+		format TextureFormat
+		w, h   int
+	}
+	tests := []struct {
+		name    string
+		max     int
+		inserts []insert
+		want    []uint16 // PageWidth of each upload, in order
+		pages   []uint16 // page index of each upload, in order
+	}{
+		{
+			name:    "first page is small",
+			max:     2048,
+			inserts: []insert{{FormatRGBA8, 16, 16}},
+			want:    []uint16{512},
+			pages:   []uint16{0},
+		},
+		{
+			name: "later pages double up to the maximum",
+			max:  2048,
+			inserts: []insert{
+				{FormatR8, 512, 512},
+				{FormatR8, 512, 512},
+				{FormatR8, 8, 8},
+				{FormatR8, 2000, 2000},
+				{FormatR8, 2000, 2000},
+			},
+			want:  []uint16{512, 1024, 1024, 2048, 2048},
+			pages: []uint16{0, 1, 1, 2, 3},
+		},
+		{
+			name:    "formats grow independently",
+			max:     2048,
+			inserts: []insert{{FormatR8, 512, 512}, {FormatR8, 8, 8}, {FormatRGBA8, 8, 8}},
+			want:    []uint16{512, 1024, 512},
+			pages:   []uint16{0, 1, 2},
+		},
+		{
+			name:    "oversized item opens a page that fits it",
+			max:     2048,
+			inserts: []insert{{FormatRGBA8, 1500, 40}},
+			want:    []uint16{2048},
+			pages:   []uint16{0},
+		},
+		{
+			name:    "maximum below the first page size",
+			max:     256,
+			inserts: []insert{{FormatR8, 10, 10}},
+			want:    []uint16{256},
+			pages:   []uint16{0},
+		},
+		{
+			name:    "non power of two maximum caps growth",
+			max:     1500,
+			inserts: []insert{{FormatR8, 512, 512}, {FormatR8, 1024, 1024}, {FormatR8, 1400, 10}},
+			want:    []uint16{512, 1024, 1500},
+			pages:   []uint16{0, 1, 2},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			atlas := NewAtlas(tc.max)
+			for i, in := range tc.inserts {
+				pixels := make([]byte, in.w*in.h*in.format.BytesPerPixel())
+				region, err := atlas.Insert(ImageAtlasKey(uint64(i)), in.format, in.w, in.h, pixels)
+				if err != nil {
+					t.Fatalf("insert %d: %v", i, err)
+				}
+				size := float32(tc.want[i])
+				if region.Page != tc.pages[i] || region.UV.Size.Width != float32(in.w)/size {
+					t.Fatalf("insert %d: page %d uv width %v, want page %d uv width %v",
+						i, region.Page, region.UV.Size.Width, tc.pages[i], float32(in.w)/size)
+				}
+			}
+			uploads := atlas.PendingUploads()
+			for i, u := range uploads {
+				if u.PageWidth != tc.want[i] || u.PageHeight != tc.want[i] {
+					t.Errorf("upload %d: page %dx%d, want %d", i, u.PageWidth, u.PageHeight, tc.want[i])
+				}
+				if int(u.X)+int(u.Width) > int(u.PageWidth) || int(u.Y)+int(u.Height) > int(u.PageHeight) {
+					t.Errorf("upload %d lies outside its page: %+v", i, u)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkAtlasInsertGlyphs(b *testing.B) {
+	pixels := make([]byte, 12*16)
+	b.ReportAllocs()
+	for b.Loop() {
+		atlas := NewAtlas(2048)
+		for i := range 4096 {
+			key := GlyphAtlasKey(1, uint32(i), 0)
+			if _, err := atlas.Insert(key, FormatR8, 12, 16, pixels); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestAtlasRejectsInvalidEntries(t *testing.T) {
 	for _, tc := range []struct {
 		name                 string
