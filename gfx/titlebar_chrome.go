@@ -22,9 +22,6 @@ const (
 	// titleBarChromeWindows renders Windows 11 Fluent full-height caption
 	// buttons with sharp 1px square glyphs and the #c42b1c close hover.
 	titleBarChromeWindows = platform.TitleBarChromeWindows
-	// titleBarChromeMacOS leaves caption drawing to the native traffic
-	// lights; the app only draws buttons when ShowControls is forced.
-	titleBarChromeMacOS = platform.TitleBarChromeMacOS
 )
 
 // titleBarCaptionIcons holds the crisp 2x HiDPI SDF vector glyph templates

@@ -118,11 +118,11 @@ func clickScreenText(t *testing.T, env *termtest.Environment, target string) {
 	t.Helper()
 	lines := termtest.ExpectScreen(t, env).Lines()
 	for y, line := range lines {
-		idx := strings.Index(line, target)
-		if idx < 0 {
+		before, _, found := strings.Cut(line, target)
+		if !found {
 			continue
 		}
-		x := len([]rune(line[:idx])) + len([]rune(target))/2
+		x := len([]rune(before)) + len([]rune(target))/2
 		env.Click(x, y)
 		env.Flush()
 		return

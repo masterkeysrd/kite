@@ -1,7 +1,6 @@
 package gfx
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -64,8 +63,7 @@ func TestRunTrayBindsPanelToTray(t *testing.T) {
 		t.Fatal(err)
 	}
 	var panel *PanelHandle
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan error, 1)
 	go func() {
 		done <- runTrayOn(ctx, app, TrayConfig{Title: "T"}, PanelConfig{Width: 100, Height: 100},

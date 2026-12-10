@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
@@ -163,12 +164,7 @@ func (h *Host) record(ws []Warning) {
 }
 
 func containsWarning(ws []Warning, w Warning) bool {
-	for _, x := range ws {
-		if x == w {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ws, w)
 }
 
 // PrepareWindow resolves opts against the host and returns the options a

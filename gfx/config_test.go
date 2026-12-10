@@ -18,8 +18,8 @@ var sharedSurfaceFields = []string{
 // WindowConfig and PanelConfig keep the same name and type. Replace it with an
 // embedded SurfaceConfig once the module is on Go 1.27.
 func TestSharedSurfaceFieldsMatch(t *testing.T) {
-	wt := reflect.TypeOf(WindowConfig{})
-	pt := reflect.TypeOf(PanelConfig{})
+	wt := reflect.TypeFor[WindowConfig]()
+	pt := reflect.TypeFor[PanelConfig]()
 	for _, name := range sharedSurfaceFields {
 		wf, wok := wt.FieldByName(name)
 		pf, pok := pt.FieldByName(name)
@@ -39,12 +39,11 @@ func TestSharedSurfaceFieldsMatch(t *testing.T) {
 // optional pointers and no live-state Opacity in surface configs.
 func TestConfigStructsHaveNoPointerFields(t *testing.T) {
 	types := []reflect.Type{
-		reflect.TypeOf(WindowConfig{}),
-		reflect.TypeOf(PanelConfig{}),
+		reflect.TypeFor[WindowConfig](),
+		reflect.TypeFor[PanelConfig](),
 	}
 	for _, typ := range types {
-		for i := range typ.NumField() {
-			f := typ.Field(i)
+		for f := range typ.Fields() {
 			if f.Type.Kind() == reflect.Pointer {
 				t.Errorf("%s.%s is a pointer; use a zero-value default",
 					typ.Name(), f.Name)
