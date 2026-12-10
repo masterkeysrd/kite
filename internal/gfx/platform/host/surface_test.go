@@ -1,6 +1,7 @@
 package host
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -157,6 +158,103 @@ func TestHostRecordsCapsAndDedupesWarnings(t *testing.T) {
 	}
 	if got := h.Warnings(); len(got) != 1 {
 		t.Errorf("warnings = %v, want a single deduplicated backdrop warning", got)
+	}
+}
+
+func TestResolveLive(t *testing.T) {
+	nan := float32(math.NaN())
+	tests := []struct {
+		name      string
+		caps      platform.Caps
+		field     string
+		spec      SurfaceSpec
+		wantOK    bool
+		wantField string
+		check     func(SurfaceSpec) bool
+	}{
+		{"valid backdrop", platform.CapBackdrop, "Backdrop",
+			SurfaceSpec{Backdrop: theme.BackdropWindow}, true, "",
+			func(s SurfaceSpec) bool { return s.Backdrop == theme.BackdropWindow }},
+		{"backdrop without cap falls back", platform.CapOpacity, "Backdrop",
+			SurfaceSpec{Backdrop: theme.BackdropWindow}, true, "Backdrop",
+			func(s SurfaceSpec) bool { return s.Backdrop == theme.BackdropNone }},
+		{"opacity without cap applies with warning", 0, "Opacity",
+			SurfaceSpec{Opacity: 0.5}, true, "Opacity",
+			func(s SurfaceSpec) bool { return s.Opacity == 0.5 }},
+		{"valid preference", 0, "ColorSchemePreference",
+			SurfaceSpec{ColorSchemePreference: theme.PreferenceDark}, true, "",
+			func(s SurfaceSpec) bool { return s.ColorSchemePreference == theme.PreferenceDark }},
+		{"nan opacity is ignored", platform.CapOpacity, "Opacity",
+			SurfaceSpec{Opacity: nan}, false, "Opacity",
+			func(s SurfaceSpec) bool { return s.Opacity != s.Opacity }},
+		{"unknown backdrop is ignored", platform.CapBackdrop, "Backdrop",
+			SurfaceSpec{Backdrop: 9}, false, "Backdrop",
+			func(s SurfaceSpec) bool { return s.Backdrop == 9 }},
+		{"unknown preference is ignored", 0, "ColorSchemePreference",
+			SurfaceSpec{ColorSchemePreference: 9}, false, "ColorSchemePreference",
+			func(s SurfaceSpec) bool { return s.ColorSchemePreference == 9 }},
+		{"unknown title bar style is ignored", 0, "TitleBarStyle",
+			SurfaceSpec{TitleBarStyle: 9}, false, "TitleBarStyle",
+			func(s SurfaceSpec) bool { return s.TitleBarStyle == 9 }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHost(t, "linux", tc.caps, true, Config{})
+			got, ok := h.ResolveLive(tc.field, tc.spec)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
+			}
+			if !tc.check(got) {
+				t.Errorf("unexpected spec: %+v", got)
+			}
+			warns := h.Warnings()
+			switch {
+			case tc.wantField == "" && len(warns) != 0:
+				t.Errorf("unexpected warnings: %v", warns)
+			case tc.wantField != "" && (len(warns) != 1 || warns[0].Field != tc.wantField):
+				t.Errorf("warnings = %v, want one for %s", warns, tc.wantField)
+			}
+		})
+	}
+}
+
+func TestResolveLiveWarningsAreDeduplicatedAndLogged(t *testing.T) {
+	var sb strings.Builder
+	h, err := New(State{
+		Env:       Environment{KiteDebug: "1"},
+		Traits:    linuxTraits(),
+		Caps:      platform.CapOpacity,
+		CapsKnown: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetDebugOutput(&sb)
+	for range 3 {
+		h.ResolveLive("Backdrop", SurfaceSpec{Backdrop: theme.BackdropWindow})
+	}
+	if got := h.Warnings(); len(got) != 1 {
+		t.Errorf("warnings = %v, want one deduplicated backdrop warning", got)
+	}
+	if n := strings.Count(sb.String(), "gfx: warning: Backdrop"); n != 1 {
+		t.Errorf("debug output has %d backdrop warnings, want 1:\n%s", n, sb.String())
+	}
+}
+
+func TestClampOpacity(t *testing.T) {
+	inf := float32(math.Inf(1))
+	tests := []struct {
+		in, want float32
+	}{
+		{-1, 0}, {0, 0}, {0.25, 0.25}, {1, 1}, {2, 1}, {inf, 1}, {-inf, 0},
+	}
+	for _, tc := range tests {
+		if got := ClampOpacity(tc.in); got != tc.want {
+			t.Errorf("ClampOpacity(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	if got := ClampOpacity(float32(math.NaN())); got == got {
+		t.Errorf("ClampOpacity(NaN) = %v, want NaN", got)
 	}
 }
 

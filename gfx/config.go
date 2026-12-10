@@ -25,7 +25,9 @@ type AppConfig struct {
 	ColorSchemePreference Preference
 	// Renderer selects the GPU driver and glyph rasterizer. Zero values are
 	// Auto: the KITE_GFX_DRIVER and KITE_GFX_RASTERIZER environment
-	// variables may decide, otherwise the platform default applies.
+	// variables may decide, otherwise the platform default applies. The
+	// rasterizer choice applies to the whole process, not to this app: the
+	// last app created wins.
 	Renderer RendererConfig
 	// Diagnostics holds debugging switches.
 	Diagnostics DiagnosticsConfig
@@ -37,8 +39,13 @@ type AppConfig struct {
 // opened by [Run]. The zero value produces a visible, resizable 800×600 window
 // titled "Kite".
 //
-// Fields marked "creation" are applied when the window opens and cannot change
-// later; fields marked "live" have a matching setter on [WindowHandle].
+// Every field is documented as either "(creation)" or "(live: setter)".
+// Creation fields are applied when the window opens and cannot change later.
+// Live fields have a matching setter on [WindowHandle]; setters go through the
+// same validation and capability fallbacks as the config, and a value that is
+// invalid is ignored and recorded as a warning (see [App.ResolvedConfig]).
+// Whole-window opacity has no config field: it is live only, through
+// [WindowHandle.SetOpacity].
 //
 // The fields Width, Height, ClearColor, Backdrop, ColorSchemePreference,
 // Transparent, MacOS, Windows and Linux are shared with [PanelConfig] and have
@@ -48,10 +55,10 @@ type WindowConfig struct {
 	// "Kite".
 	Title string
 	// Width and Height are the initial content size in logical points. Zero
-	// means 800 and 600.
+	// means 800 and 600 (creation).
 	Width, Height float32
 	// MinWidth and MinHeight bound the content size the user can resize to.
-	// Zero means no limit.
+	// Zero means no limit (creation).
 	MinWidth, MinHeight float32
 	// FixedSize prevents the user from resizing the window (creation).
 	FixedSize bool
@@ -65,7 +72,7 @@ type WindowConfig struct {
 	Hidden bool
 	// ClearColor is the color the surface is cleared to before painting. The
 	// zero value means "use the theme"; set Transparent for a per-pixel
-	// transparent window.
+	// transparent window (creation).
 	ClearColor style.Color
 	// Backdrop requests a native translucent backdrop (macOS vibrancy,
 	// Windows 11 Mica/Acrylic, KDE Wayland blur), falling back to an opaque
@@ -91,11 +98,14 @@ type WindowConfig struct {
 	// CanvasID selects the browser canvas element the window draws into on
 	// js/wasm (creation). It is ignored elsewhere.
 	CanvasID string
-	// MacOS carries optional macOS-specific overrides.
+	// MacOS carries optional macOS-specific overrides. Every nested field is
+	// applied when the window opens (creation).
 	MacOS MacOSWindowConfig
-	// Windows carries optional Windows-specific overrides.
+	// Windows carries optional Windows-specific overrides. Every nested field
+	// is applied when the window opens (creation).
 	Windows WindowsWindowConfig
-	// Linux carries optional Linux-specific overrides.
+	// Linux carries optional Linux-specific overrides. Every nested field is
+	// applied when the window opens (creation).
 	Linux LinuxWindowConfig
 }
 
@@ -110,25 +120,31 @@ type HeightRange struct {
 // [RunTray]. The zero value produces a 320×400 frameless panel that starts
 // hidden and hides on blur.
 //
+// Every field is documented as either "(creation)" or "(live: setter)", with
+// the same meaning as on [WindowConfig]: live fields have a matching setter
+// on [PanelHandle]. Whole-panel opacity has no config field: it is live only,
+// through [PanelHandle.SetOpacity].
+//
 // The fields Width, Height, ClearColor, Backdrop, ColorSchemePreference,
 // Transparent, MacOS, Windows and Linux are shared with [WindowConfig] and
 // have the same type and meaning there.
 type PanelConfig struct {
 	// Width and Height are the initial content size in logical points. Zero
-	// means 320 and 400.
+	// means 320 and 400 (creation).
 	Width, Height float32
 	// AutoHeight sizes the panel to its content within the range when either
-	// bound is set.
+	// bound is set (creation).
 	AutoHeight HeightRange
 	// ClearColor is the color the surface is cleared to before painting. The
 	// zero value means "use the theme"; set Transparent for a per-pixel
-	// transparent panel.
+	// transparent panel (creation).
 	ClearColor style.Color
 	// Backdrop requests a native translucent backdrop (live:
 	// [PanelHandle.SetBackdrop]).
 	Backdrop Backdrop
 	// ColorSchemePreference overrides the OS appearance for this panel. The
-	// zero value inherits [AppConfig.ColorSchemePreference].
+	// zero value inherits [AppConfig.ColorSchemePreference] (live:
+	// [PanelHandle.SetColorSchemePreference]).
 	ColorSchemePreference Preference
 	// Transparent requests a per-pixel transparent surface (creation). Unless
 	// ClearColor is set, the panel clears to a fully transparent color.
@@ -141,11 +157,14 @@ type PanelConfig struct {
 	// StartVisible shows the panel as soon as the app runs instead of
 	// waiting for [PanelHandle.Show] or a tray click (creation).
 	StartVisible bool
-	// MacOS carries optional macOS-specific overrides.
+	// MacOS carries optional macOS-specific overrides. Every nested field is
+	// applied when the panel opens (creation).
 	MacOS MacOSWindowConfig
-	// Windows carries optional Windows-specific overrides.
+	// Windows carries optional Windows-specific overrides. Every nested field
+	// is applied when the panel opens (creation).
 	Windows WindowsWindowConfig
-	// Linux carries optional Linux-specific overrides.
+	// Linux carries optional Linux-specific overrides. Every nested field is
+	// applied when the panel opens (creation).
 	Linux LinuxWindowConfig
 }
 

@@ -7,9 +7,12 @@
 // [Config] with the precedence explicit field > environment variable >
 // auto-detect, and returns a [Host]. [Host.Resolve] is a pure function of one
 // [SurfaceSpec] and the Host state that inherits app defaults and reports
-// capability fallbacks as warnings. [New] builds a Host from a [State] for
-// tests without touching the process environment. This package is the only
-// place in the GFX stack that reads environment variables. Call OpenWindow and
-// all window methods except Wake on the main UI thread, and keep that thread
-// through Run.
+// capability fallbacks as warnings. [Host.ResolveLive] sends changes to an
+// open surface through the same path and records its warnings, so live
+// setters get the same checks and fallbacks as creation-time settings; an
+// invalid live value becomes a warning and is ignored. [New] builds a Host
+// from a [State] for tests without touching the process environment. This
+// package is the only place in the GFX stack that reads environment
+// variables. Call OpenWindow and all window methods except Wake on the main
+// UI thread, and keep that thread through Run.
 package host

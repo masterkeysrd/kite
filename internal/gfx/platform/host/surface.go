@@ -19,6 +19,7 @@ type SurfaceSpec struct {
 	Opacity               float32
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
+	TitleBarStyle         platform.TitleBarStyle
 	MacOS                 platform.MacOSWindowConfig
 	Windows               platform.WindowsWindowConfig
 	Linux                 platform.LinuxWindowConfig
@@ -35,6 +36,7 @@ func SpecFromOptions(opts platform.WindowOptions) SurfaceSpec {
 		Opacity:               opts.Opacity,
 		Backdrop:              opts.Backdrop,
 		ColorSchemePreference: opts.ColorSchemePreference,
+		TitleBarStyle:         opts.TitleBarStyle,
 		MacOS:                 opts.MacOS,
 		Windows:               opts.Windows,
 		Linux:                 opts.Linux,
@@ -72,6 +74,9 @@ func validateSpec(s SurfaceSpec) error {
 	}
 	if s.ColorSchemePreference > theme.PreferenceDark {
 		errs = append(errs, fmt.Errorf("gfx: unknown ColorSchemePreference %d", s.ColorSchemePreference))
+	}
+	if s.TitleBarStyle > platform.TitleBarCustom {
+		errs = append(errs, fmt.Errorf("gfx: unknown TitleBarStyle %d", s.TitleBarStyle))
 	}
 	if s.MacOS.BackdropMaterial > platform.MacOSBackdropHUDWindow {
 		errs = append(errs, errors.New("gfx: unknown MacOS window setting"))
@@ -125,18 +130,52 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 		res.WaylandDecoration = platform.LinuxDecorAuto
 	}
 
-	if h.capsKnown {
-		if spec.Backdrop != theme.BackdropNone && !h.caps.Has(platform.CapBackdrop) {
+	caps, capsKnown := h.Caps()
+	if capsKnown {
+		if spec.Backdrop != theme.BackdropNone && !caps.Has(platform.CapBackdrop) {
 			warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
 			res.Spec.Backdrop = theme.BackdropNone
 		}
-		if spec.Transparent && !h.caps.Has(platform.CapTransparentSurface) {
+		if spec.Transparent && !caps.Has(platform.CapTransparentSurface) {
 			warns = append(warns, Warning{"Transparent", "transparent surface requested, no transparent surface support → opaque"})
 			res.Spec.Transparent = false
 		}
-		if spec.Opacity > 0 && spec.Opacity < 1 && !h.caps.Has(platform.CapOpacity) {
+		if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(platform.CapOpacity) {
 			warns = append(warns, Warning{"Opacity", "no native opacity support → applied by the client"})
 		}
 	}
 	return res, warns, nil
+}
+
+// ResolveLive resolves a change made to a surface that is already open. spec
+// is the surface's current settings with the change applied; field names the
+// setting being changed. It goes through [Host.Resolve], so live changes get
+// the same checks and fallbacks as creation-time settings, and records the
+// resulting warnings exactly like the open path.
+//
+// It returns the settings the caller should apply and true. An invalid value
+// cannot be reported to the caller of a setter, so it is recorded as a
+// warning on field and ResolveLive returns false: the caller keeps its
+// current state.
+func (h *Host) ResolveLive(field string, spec SurfaceSpec) (SurfaceSpec, bool) {
+	res, warns, err := h.Resolve(spec)
+	if err != nil {
+		h.record([]Warning{{Field: field, Message: "invalid value ignored: " + err.Error()}})
+		return spec, false
+	}
+	h.record(warns)
+	return res.Spec, true
+}
+
+// ClampOpacity clamps a live opacity request to [0, 1]. NaN is returned
+// unchanged so [Host.Resolve] rejects it as invalid.
+func ClampOpacity(v float32) float32 {
+	switch {
+	case v < 0:
+		return 0
+	case v > 1:
+		return 1
+	default:
+		return v
+	}
 }

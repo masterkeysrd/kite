@@ -65,7 +65,14 @@ const (
 
 // RendererConfig selects the GPU driver and glyph rasterizer for an app.
 type RendererConfig struct {
-	Driver     GPUDriver
+	// Driver selects the GPU driver. Auto lets KITE_GFX_DRIVER or the
+	// platform default decide.
+	Driver GPUDriver
+	// Rasterizer selects the glyph rasterizer. Unlike Driver, it applies to
+	// the whole process, not to this app: the rasterizer is a single global
+	// shared by every app, so when several apps are created in one process
+	// the last one created wins. Auto lets KITE_GFX_RASTERIZER or the
+	// platform default decide.
 	Rasterizer Rasterizer
 }
 
@@ -128,6 +135,8 @@ func openHost(cfg AppConfig, b *host.Backend) (*host.Host, error) {
 	return h, nil
 }
 
+// applyRasterizer installs r as the glyph rasterizer. [text.SetRasterizer]
+// is process-wide, so the rasterizer of the last app created wins.
 func applyRasterizer(r Rasterizer) {
 	switch r {
 	case RasterizerNative:

@@ -107,6 +107,11 @@ func TestSetTitleReachesPlatform(t *testing.T) {
 	h := app.AddWindow(gfx.WindowConfig{Title: "Before"})
 	stop := runApp(t, app)
 	win := waitOpened(t, fp)
+	select {
+	case <-fp.Running():
+	case <-time.After(5 * time.Second):
+		t.Fatal("app did not reach its event loop")
+	}
 	h.SetTitle("After")
 	if got := win.Title(); got != "After" {
 		t.Errorf("title = %q, want After", got)

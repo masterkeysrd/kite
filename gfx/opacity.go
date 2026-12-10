@@ -5,6 +5,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -13,8 +14,15 @@ import (
 // WS_EX_LAYERED, _NET_WM_WINDOW_OPACITY, canvas.style.opacity); otherwise the
 // engine fades the rendered scene client-side. Components subscribed via
 // [UseWindowOpacity] re-render on change.
+//
+// NaN is invalid: it is ignored and recorded as a warning (see
+// [App.ResolvedConfig]), and the opacity stays unchanged.
 func (w *WindowHandle) SetOpacity(opacity float32) {
-	engine.SetOpacity(w.eng, opacity)
+	spec := w.liveSpec()
+	spec.Opacity = host.ClampOpacity(opacity)
+	if res, ok := w.app.resolveLive("Opacity", spec); ok {
+		engine.SetOpacity(w.eng, res.Opacity)
+	}
 }
 
 // Opacity returns the window's current whole-window opacity in [0, 1].
@@ -26,8 +34,15 @@ func (w *WindowHandle) Opacity() float32 {
 // The OS applies opacity natively where supported; otherwise the engine fades
 // the rendered scene client-side. Components subscribed via [UseWindowOpacity]
 // re-render on change.
+//
+// NaN is invalid: it is ignored and recorded as a warning (see
+// [App.ResolvedConfig]), and the opacity stays unchanged.
 func (p *PanelHandle) SetOpacity(opacity float32) {
-	engine.SetOpacity(p.eng, opacity)
+	spec := p.liveSpec()
+	spec.Opacity = host.ClampOpacity(opacity)
+	if res, ok := p.app.resolveLive("Opacity", spec); ok {
+		engine.SetOpacity(p.eng, res.Opacity)
+	}
 }
 
 // Opacity returns the panel's current whole-window opacity in [0, 1].

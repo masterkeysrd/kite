@@ -89,6 +89,14 @@ These variables are a diagnostic interface, not stable public API. They choose w
 
 `DISPLAY`, `WAYLAND_DISPLAY`, `GTK_THEME`, `GDK_SCALE`, `QT_SCALE_FACTOR`, `LIBDECOR_PLUGIN_DIR` and `XDG_CURRENT_DESKTOP` are OS detection inputs captured into the same snapshot and passed to the backends; they are not configuration.
 
+The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE_GFX_RASTERIZER`) applies to every app in the process, and the last app created wins.
+
+### Creation-time and live window settings
+
+Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `TitleBarStyle` (`SetTitleBarStyle`), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuPreference` (`SetAppMenuPreference`), `ContextMenuPreference` (`SetContextMenuPreference`) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`).
+
+Live setters for backdrop, opacity, color-scheme preference and titlebar style go through the same host resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning; an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning, since setters have no error return. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
+
 ## Share logic, write a view per port
 
 Put state and behavior in a plain Kitex function that returns Go values. Each port then supplies a thin view. This hook has no port imports, so both ports use it unchanged:

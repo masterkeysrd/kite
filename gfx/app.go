@@ -104,9 +104,10 @@ func NewApp(cfg AppConfig) (*App, error) {
 }
 
 // NewAppOnBackend constructs an [App] whose windows, panels and trays come
-// from b instead of the operating system. host.Backend lives in an internal
-// package, so only code inside this module, such as [gfxtest], can build one;
-// it is the single typed entry through which test platforms reach the app.
+// from b instead of the operating system. It exists for test backends and is
+// used by [gfxtest]; applications use [NewApp]. host.Backend lives in an
+// internal package, so only code inside this module can build one; it is the
+// single typed entry through which test platforms reach the app.
 func NewAppOnBackend(cfg AppConfig, b *host.Backend) (*App, error) {
 	h, err := openHost(cfg, b)
 	if err != nil {
@@ -780,11 +781,46 @@ func (w *WindowHandle) SetCloseHides(v bool) {
 // It returns true when the platform applied the change; consumers using
 // [UseWindowControls] re-render with the updated custom-titlebar state and
 // safe insets.
+//
+// An unknown style is ignored and recorded as a warning (see
+// [App.ResolvedConfig]); the call then returns false.
 func (w *WindowHandle) SetTitleBarStyle(s TitleBarStyle) bool {
+	spec := w.liveSpec()
+	spec.TitleBarStyle = s
+	res, ok := w.app.resolveLive("TitleBarStyle", spec)
+	if !ok {
+		return false
+	}
 	w.mu.Lock()
-	w.cfg.TitleBarStyle = s
+	w.cfg.TitleBarStyle = res.TitleBarStyle
 	w.mu.Unlock()
-	return engine.SetTitleBarStyle(w.eng, uint8(s))
+	return engine.SetTitleBarStyle(w.eng, uint8(res.TitleBarStyle))
+}
+
+// liveSpec returns the window's current settings for [host.Host.ResolveLive].
+func (w *WindowHandle) liveSpec() host.SurfaceSpec {
+	w.mu.Lock()
+	spec := host.SpecFromOptions(w.cfg.WindowOptions)
+	w.mu.Unlock()
+	spec.Opacity = engine.Opacity(w.eng)
+	return spec
+}
+
+func (w *WindowHandle) applyColorSchemePreference(pref Preference) {
+	w.mu.Lock()
+	w.cfg.ColorSchemePreference = pref
+	w.mu.Unlock()
+	w.eng.SetColorSchemePreference(pref)
+}
+
+// resolveLive sends a live change through the host so it gets the same
+// checks and fallbacks as creation-time settings. It reports false when the
+// change was invalid and must be ignored.
+func (a *App) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
+	if a == nil || a.host == nil {
+		return spec, true
+	}
+	return a.host.ResolveLive(field, spec)
 }
 
 // Theme returns the window's current resolved [Theme].
@@ -811,32 +847,55 @@ func (w *WindowHandle) BackdropActive() bool {
 // SetBackdrop switches the window's native backdrop material at runtime (or
 // [BackdropNone] for an opaque window) and returns whether a native backdrop is
 // active after the change.
+//
+// The change goes through the same validation and fallbacks as
+// [WindowConfig.Backdrop]: where the backend has no backdrop support the
+// window stays opaque and a warning is recorded (see [App.ResolvedConfig]),
+// and an unknown value is ignored with a warning.
 func (w *WindowHandle) SetBackdrop(b Backdrop) bool {
+	spec := w.liveSpec()
+	spec.Backdrop = b
+	res, ok := w.app.resolveLive("Backdrop", spec)
+	if !ok {
+		return w.eng.BackdropActive()
+	}
 	w.mu.Lock()
-	w.cfg.Backdrop = b
+	w.cfg.Backdrop = res.Backdrop
 	w.mu.Unlock()
-	return w.eng.SetBackdrop(b)
+	return w.eng.SetBackdrop(res.Backdrop)
 }
 
 // SetColorSchemePreference updates the window's app-level color-scheme
-// override and synchronizes its native chrome.
+// override and synchronizes its native chrome. An unknown preference is
+// ignored and recorded as a warning.
 func (w *WindowHandle) SetColorSchemePreference(pref Preference) {
-	w.eng.SetColorSchemePreference(pref)
+	spec := w.liveSpec()
+	spec.ColorSchemePreference = pref
+	if res, ok := w.app.resolveLive("ColorSchemePreference", spec); ok {
+		w.applyColorSchemePreference(res.ColorSchemePreference)
+	}
 }
 
 // SetColorSchemePreference updates the app-level color-scheme override across
-// every registered window and panel in the application.
+// every registered window and panel in the application. An unknown preference
+// is ignored and recorded as a warning.
 func (a *App) SetColorSchemePreference(pref Preference) {
+	spec := host.SurfaceSpec{ColorSchemePreference: pref}
+	res, ok := a.resolveLive("ColorSchemePreference", spec)
+	if !ok {
+		return
+	}
+	pref = res.ColorSchemePreference
 	a.mu.Lock()
 	a.cfg.ColorSchemePreference = pref
 	wins := append([]*WindowHandle(nil), a.windows...)
 	panels := append([]*PanelHandle(nil), a.panels...)
 	a.mu.Unlock()
 	for _, w := range wins {
-		w.eng.SetColorSchemePreference(pref)
+		w.applyColorSchemePreference(pref)
 	}
 	for _, p := range panels {
-		p.eng.SetColorSchemePreference(pref)
+		p.applyColorSchemePreference(pref)
 	}
 }
 
@@ -900,16 +959,48 @@ func (p *PanelHandle) BackdropActive() bool {
 // SetBackdrop switches the panel's native backdrop material at runtime (or
 // [BackdropNone] for an opaque panel) and returns whether a native backdrop is
 // active after the change.
+//
+// The change goes through the same validation and fallbacks as
+// [PanelConfig.Backdrop]: where the backend has no backdrop support the panel
+// stays opaque and a warning is recorded (see [App.ResolvedConfig]), and an
+// unknown value is ignored with a warning.
 func (p *PanelHandle) SetBackdrop(b Backdrop) bool {
+	spec := p.liveSpec()
+	spec.Backdrop = b
+	res, ok := p.app.resolveLive("Backdrop", spec)
+	if !ok {
+		return p.eng.BackdropActive()
+	}
 	p.mu.Lock()
-	p.cfg.spec.backdrop = b
+	p.cfg.spec.backdrop = res.Backdrop
 	p.mu.Unlock()
-	return p.eng.SetBackdrop(b)
+	return p.eng.SetBackdrop(res.Backdrop)
 }
 
 // SetColorSchemePreference updates the panel's app-level color-scheme override
-// and synchronizes its native chrome/backdrop tint.
+// and synchronizes its native chrome/backdrop tint. An unknown preference is
+// ignored and recorded as a warning.
 func (p *PanelHandle) SetColorSchemePreference(pref Preference) {
+	spec := p.liveSpec()
+	spec.ColorSchemePreference = pref
+	if res, ok := p.app.resolveLive("ColorSchemePreference", spec); ok {
+		p.applyColorSchemePreference(res.ColorSchemePreference)
+	}
+}
+
+// liveSpec returns the panel's current settings for [host.Host.ResolveLive].
+func (p *PanelHandle) liveSpec() host.SurfaceSpec {
+	p.mu.Lock()
+	spec := host.SpecFromOptions(p.cfg.spec.options())
+	p.mu.Unlock()
+	spec.Opacity = engine.Opacity(p.eng)
+	return spec
+}
+
+func (p *PanelHandle) applyColorSchemePreference(pref Preference) {
+	p.mu.Lock()
+	p.cfg.spec.colorSchemePreference = pref
+	p.mu.Unlock()
 	p.eng.SetColorSchemePreference(pref)
 }
 

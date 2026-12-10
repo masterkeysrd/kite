@@ -31,8 +31,9 @@ type FakePlatform struct {
 // NewFakePlatform returns an empty fake platform.
 func NewFakePlatform() *FakePlatform {
 	return &FakePlatform{app: &fakeApp{
-		opened: make(chan *FakeWindow, 64),
-		quit:   make(chan struct{}),
+		opened:  make(chan *FakeWindow, 64),
+		running: make(chan struct{}),
+		quit:    make(chan struct{}),
 	}}
 }
 
@@ -56,6 +57,11 @@ func (p *FakePlatform) BindTray(t tray.Tray) {
 
 // Opened receives each window and panel as the app opens it.
 func (p *FakePlatform) Opened() <-chan *FakeWindow { return p.app.opened }
+
+// Running is closed once the app has opened and wired every surface and
+// entered the platform event loop. Wait on it before calling live setters
+// from the test goroutine.
+func (p *FakePlatform) Running() <-chan struct{} { return p.app.running }
 
 // Windows returns every window and panel opened so far, in opening order.
 func (p *FakePlatform) Windows() []*FakeWindow {
@@ -81,6 +87,8 @@ type fakeApp struct {
 	nextTrays   []tray.Tray
 	hostAppMenu bool
 	opened      chan *FakeWindow
+	running     chan struct{}
+	runOnce     sync.Once
 	quit        chan struct{}
 	once        sync.Once
 }
@@ -129,6 +137,7 @@ func (a *fakeApp) OpenTray() (tray.Tray, error) {
 func (*fakeApp) Wake()   {}
 func (a *fakeApp) Quit() { a.once.Do(func() { close(a.quit) }) }
 func (a *fakeApp) Run() error {
+	a.runOnce.Do(func() { close(a.running) })
 	<-a.quit
 	return nil
 }
