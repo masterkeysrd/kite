@@ -88,6 +88,8 @@ Each line is a hard rule. Where a test enforces it, the test is named.
 - UI trees use the declarative constructors (`element.Box(...)`, `element.UL(...)`) with
   variadic children; manual `NewX(doc)` + `AppendChild` is only for new element types or
   low-level DOM code.
+- UI code reads styles → structure → behavior, with a `<Component>Style` struct per
+  component. See `docs/getting-started/code-style.md`.
 
 ## Testing
 

@@ -100,6 +100,7 @@ export default defineConfig({
           ['Terminal quickstart', 'quickstart'],
           ['GFX quickstart', 'gfx'],
           ['Thinking in Kite', 'concepts'],
+          ['Writing Kite code', 'code-style'],
         ]),
         section('Core', 'core', [
           ['Layout', 'layout'],
