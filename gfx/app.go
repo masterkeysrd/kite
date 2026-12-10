@@ -260,6 +260,8 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 		a, eng, spec.options(), cfg.AppMenuConfig.Presentation, cfg.ContextMenu.Presentation,
 		cfg.TitleBar.Controls,
 	)
+	s.maxW, s.maxH = spec.maxWidth, spec.maxHeight
+	s.last = s.State()
 	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction}
 	s.window = h
 	a.mu.Lock()
@@ -582,16 +584,17 @@ func (a *App) openSurfaceWindow(
 	handler := platform.Handler{
 		OnInput: eng.HandleInput,
 		OnResize: func(w, ht, scale float32) {
+			s.refreshFrame()
 			eng.Resize(w, ht, scale)
-			if engine.RefreshWindowControls(eng) {
-				s.notify()
-			}
+			engine.RefreshWindowControls(eng)
+			s.notify()
 		},
 		OnVisibilityChange: eng.SetVisible,
 		OnCloseRequested:   onCloseReq,
 		OnFocusChange: func(focused bool) {
 			s.focused.Store(focused)
 			engine.SetWindowFocused(eng, focused)
+			s.refreshFrame()
 			s.notify()
 			if focused {
 				a.pAppMu.Lock()
@@ -670,6 +673,8 @@ func (a *App) openSurfaceWindow(
 	a.warnContextMenuFallback(s)
 	a.warnAppMenuFallback(s)
 	wireWindowControlsTargets(win, eng, onCloseReq, s.syncTitleBar)
+	s.refreshFrame()
+	s.flushPending()
 	s.notify()
 	return win, surf, nil
 }

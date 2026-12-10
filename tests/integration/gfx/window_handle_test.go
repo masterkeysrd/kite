@@ -116,7 +116,18 @@ func TestStateChangeIsDispatchedOnTheDocument(t *testing.T) {
 }
 
 func TestUnsupportedWindowManagementWarns(t *testing.T) {
-	app, win, _ := liveFixture(t)
+	fp := gfxtest.NewFakePlatform()
+	fp.NoWindowManagement()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.AddWindow(gfx.WindowConfig{})
+	stop := runApp(t, app)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	waitOpened(t, fp)
+	waitCapsKnown(t, win.Engine())
 	tests := []struct {
 		name  string
 		call  func()

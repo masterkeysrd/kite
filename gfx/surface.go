@@ -40,6 +40,14 @@ type surface struct {
 	nextID     int
 	last       WindowState
 
+	// maxW and maxH are the requested maximum content size; zero is no limit.
+	maxW, maxH float32
+	// frame caches what the native window last reported: position, display,
+	// minimized and fullscreen state. It is refreshed on the platform thread.
+	frame frameCache
+	// pending holds operations asked for before the native window exists.
+	pending []func()
+
 	window *WindowHandle
 	panel  *PanelHandle
 }
@@ -75,6 +83,18 @@ type SurfaceConfig struct {
 	// TitleBar is the requested titlebar area and window controls
 	// presentation.
 	TitleBar TitleBarConfig
+	// Size is the requested content size in logical points.
+	Size Size
+	// MinSize is the requested smallest content size; a zero axis means no
+	// limit.
+	MinSize Size
+	// MaxSize is the requested largest content size; a zero axis means no
+	// limit.
+	MaxSize Size
+	// Resizable is the requested user resizability.
+	Resizable bool
+	// AlwaysOnTop is the requested floating state.
+	AlwaysOnTop bool
 	// Opacity is the requested whole-window opacity in [0, 1].
 	Opacity float32
 	// Backdrop is the requested native backdrop.
@@ -104,6 +124,11 @@ func (s *surface) Config() SurfaceConfig {
 			Area:     platform.TitleBarAreaOf(s.opts),
 			Controls: s.tbControls,
 		},
+		Size:                  Size{Width: s.opts.Width, Height: s.opts.Height},
+		MinSize:               Size{Width: s.opts.MinWidth, Height: s.opts.MinHeight},
+		MaxSize:               Size{Width: s.maxW, Height: s.maxH},
+		Resizable:             s.opts.Resizable,
+		AlwaysOnTop:           s.opts.AlwaysOnTop,
 		Opacity:               opacity,
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
@@ -143,7 +168,11 @@ func (s *surface) State() WindowState {
 	st := WindowState{
 		Title:       s.opts.Title,
 		AlwaysOnTop: s.opts.AlwaysOnTop,
+		MinSize:     Size{Width: s.opts.MinWidth, Height: s.opts.MinHeight},
+		MaxSize:     Size{Width: s.maxW, Height: s.maxH},
+		Resizable:   s.opts.Resizable,
 	}
+	s.frame.fill(&st)
 	requested := s.ctxMenu
 	opened := s.win != nil
 	area := platform.TitleBarAreaOf(s.opts)
@@ -257,6 +286,7 @@ func (s *surface) liveSpec() host.SurfaceSpec {
 	s.mu.Lock()
 	spec := host.SpecFromOptions(s.opts)
 	spec.TitleBarControls = s.tbControls
+	spec.MaxWidth, spec.MaxHeight = s.maxW, s.maxH
 	s.mu.Unlock()
 	_, withRenderer := engine.TitleBarSlots(s.eng)
 	spec.TitleBarRenderer = withRenderer > 0
@@ -447,6 +477,7 @@ func surfaceOf(n dom.Node) *surface {
 		return s
 	}
 	bare := &surface{app: nil, eng: eng}
+	bare.opts.Resizable = true
 	bare.window = &WindowHandle{surface: bare}
 	got, _ := engine.ClaimOwner(eng, bare).(*surface)
 	if got == bare {
@@ -567,4 +598,492 @@ func wireWindowOpacityTarget(win platform.Window, eng *Engine) {
 func clearWindowOpacityTarget(eng *Engine) {
 	engine.ConfigureOpacityHost(eng, nil)
 	engine.ResetOpacity(eng)
+}
+
+// frameCache holds what the native window last reported about its frame:
+// where it is, which monitor it is on, and whether it is minimized or
+// fullscreen. surface.mu guards it.
+type frameCache struct {
+	position        Point
+	positionKnown   bool
+	display         DisplayInfo
+	displayKnown    bool
+	minimized       bool
+	minimizedKnown  bool
+	fullscreen      bool
+	fullscreenKnown bool
+}
+
+func (c *frameCache) fill(st *WindowState) {
+	st.Position, st.PositionKnown = c.position, c.positionKnown
+	st.Display, st.DisplayKnown = c.display, c.displayKnown
+	st.Minimized, st.MinimizedKnown = c.minimized, c.minimizedKnown
+	st.Fullscreen, st.FullscreenKnown = c.fullscreen, c.fullscreenKnown
+}
+
+// refreshFrame reads the frame state from the native window into the cache.
+// It must run on the platform thread and does not notify.
+func (s *surface) refreshFrame() {
+	win := s.nativeWindow()
+	if win == nil {
+		return
+	}
+	caps := s.eng.Caps()
+	var f frameCache
+	if t, ok := win.(platform.WindowPositionTarget); ok && caps.Has(platform.CapWindowPosition) {
+		if p, known := t.Position(); known {
+			f.position, f.positionKnown = p, true
+		}
+	}
+	if t, ok := win.(platform.DisplayTarget); ok && caps.Has(platform.CapDisplay) {
+		if d, known := t.Display(); known {
+			f.display, f.displayKnown = d, true
+		}
+	}
+	if t, ok := win.(platform.WindowStateTarget); ok && caps.Has(platform.CapWindowState) {
+		f.minimized, f.minimizedKnown = t.Minimized(), true
+		maximized := t.Maximized()
+		engine.ConfigureWindowControls(s.eng, func(h *engine.WindowControlsHost) {
+			if h.OnMaximized == nil {
+				h.Maximized = maximized
+			}
+		})
+	}
+	if t, ok := win.(platform.FullscreenTarget); ok && caps.Has(platform.CapFullscreen) {
+		f.fullscreen, f.fullscreenKnown = t.Fullscreen(), true
+	}
+	s.mu.Lock()
+	s.frame = f
+	s.mu.Unlock()
+}
+
+// postNative runs fn on the platform thread. Before the native window exists
+// the call waits and runs once the window opens; a surface with no app never
+// opens, so there the call is dropped.
+func (s *surface) postNative(fn func()) {
+	s.mu.Lock()
+	if s.win == nil {
+		if s.app != nil {
+			s.pending = append(s.pending, fn)
+		}
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	s.eng.PostMacro(fn)
+}
+
+// flushPending runs the operations asked for before the window opened. It
+// runs on the platform thread right after the window is wired.
+func (s *surface) flushPending() {
+	s.mu.Lock()
+	fns := s.pending
+	s.pending = nil
+	s.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
+
+// supports reports whether the native window has every capability in need.
+// An unsupported operation is recorded as a warning on field.
+func (s *surface) supports(field string, need platform.Caps, what string) bool {
+	caps := s.eng.Caps()
+	if s.app != nil && s.app.host != nil {
+		return s.app.host.RequireCaps(field, caps, need, what)
+	}
+	if caps.Has(need) {
+		return true
+	}
+	s.warn(field, what+" is not supported by this backend → ignored")
+	return false
+}
+
+// liveChange describes one live setter: the requested value to record, how
+// to take it back, and the native call that applies it.
+type liveChange struct {
+	field string
+	// need is the capability the backend must report.
+	need platform.Caps
+	// what names the operation in the unsupported warning.
+	what string
+	// commit records the requested value; it may be nil.
+	commit func()
+	// undo restores the previous value when the backend turns out not to
+	// support the change; it may be nil.
+	undo func()
+	// apply performs the change on the native window.
+	apply func(win platform.Window)
+}
+
+// applyLive records a requested change and applies it on the platform thread.
+// On an open window an unsupported change is ignored with a warning and
+// nothing is recorded. Before the window opens the value is recorded and the
+// change waits for it; if the backend then lacks support the record is undone.
+// The outcome shows in State and in one state change event.
+func (s *surface) applyLive(c liveChange) {
+	opened := s.isOpen()
+	if opened && !s.supports(c.field, c.need, c.what) {
+		return
+	}
+	if c.commit != nil {
+		c.commit()
+	}
+	if !opened {
+		s.notify()
+	}
+	s.postNative(func() {
+		win := s.nativeWindow()
+		if win == nil {
+			return
+		}
+		if !s.supports(c.field, c.need, c.what) {
+			if c.undo != nil {
+				c.undo()
+			}
+			s.notify()
+			return
+		}
+		c.apply(win)
+		s.refreshFrame()
+		engine.RefreshWindowControls(s.eng)
+		s.notify()
+	})
+}
+
+func (s *surface) sizeLimits() (minW, minH, maxW, maxH float32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opts.MinWidth, s.opts.MinHeight, s.maxW, s.maxH
+}
+
+// SetSize resizes the content area to size, in logical points. A size that
+// is not finite and positive is ignored and recorded as a warning (see
+// [App.ResolvedConfig]), and so is a resize on a backend without window
+// sizing. The backend reports the size it applied as [WindowState.Size], which
+// may arrive after the call returns. It may be called from any goroutine.
+func (s *surface) SetSize(size Size) {
+	spec := s.liveSpec()
+	spec.Width, spec.Height = size.Width, size.Height
+	if _, ok := s.resolveLive("Size", spec); !ok {
+		return
+	}
+	if size.Width == 0 || size.Height == 0 {
+		s.warn("Size", "invalid value ignored: size must be positive")
+		return
+	}
+	var prev Size
+	s.applyLive(liveChange{
+		field: "Size",
+		need:  platform.CapWindowSize,
+		what:  "resizing the window",
+		commit: func() {
+			s.mu.Lock()
+			prev = Size{Width: s.opts.Width, Height: s.opts.Height}
+			s.opts.Width, s.opts.Height = size.Width, size.Height
+			s.mu.Unlock()
+		},
+		undo: func() {
+			s.mu.Lock()
+			s.opts.Width, s.opts.Height = prev.Width, prev.Height
+			s.mu.Unlock()
+		},
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.WindowSizeTarget); ok {
+				t.SetContentSize(size.Width, size.Height)
+			}
+		},
+	})
+}
+
+// SetMinSize sets the smallest content size the user can resize to. A zero
+// axis means no limit. A negative or non-finite value, or a minimum larger
+// than the maximum, is ignored and recorded as a warning. The limit in effect
+// is [WindowState.MinSize]. It may be called from any goroutine.
+func (s *surface) SetMinSize(size Size) {
+	spec := s.liveSpec()
+	spec.MinWidth, spec.MinHeight = size.Width, size.Height
+	if _, ok := s.resolveLive("MinSize", spec); !ok {
+		return
+	}
+	var prev Size
+	s.applyLive(liveChange{
+		field: "MinSize",
+		need:  platform.CapWindowSize,
+		what:  "limiting the window size",
+		commit: func() {
+			s.mu.Lock()
+			prev = Size{Width: s.opts.MinWidth, Height: s.opts.MinHeight}
+			s.opts.MinWidth, s.opts.MinHeight = size.Width, size.Height
+			s.mu.Unlock()
+		},
+		undo: func() {
+			s.mu.Lock()
+			s.opts.MinWidth, s.opts.MinHeight = prev.Width, prev.Height
+			s.mu.Unlock()
+		},
+		apply: s.applySizeLimits,
+	})
+}
+
+// SetMaxSize sets the largest content size the user can resize to. A zero
+// axis means no limit. A negative or non-finite value, or a maximum smaller
+// than the minimum, is ignored and recorded as a warning. The limit in effect
+// is [WindowState.MaxSize]. It may be called from any goroutine.
+func (s *surface) SetMaxSize(size Size) {
+	spec := s.liveSpec()
+	spec.MaxWidth, spec.MaxHeight = size.Width, size.Height
+	if _, ok := s.resolveLive("MaxSize", spec); !ok {
+		return
+	}
+	var prev Size
+	s.applyLive(liveChange{
+		field: "MaxSize",
+		need:  platform.CapWindowSize,
+		what:  "limiting the window size",
+		commit: func() {
+			s.mu.Lock()
+			prev = Size{Width: s.maxW, Height: s.maxH}
+			s.maxW, s.maxH = size.Width, size.Height
+			s.mu.Unlock()
+		},
+		undo: func() {
+			s.mu.Lock()
+			s.maxW, s.maxH = prev.Width, prev.Height
+			s.mu.Unlock()
+		},
+		apply: s.applySizeLimits,
+	})
+}
+
+func (s *surface) applySizeLimits(win platform.Window) {
+	if t, ok := win.(platform.WindowSizeTarget); ok {
+		minW, minH, maxW, maxH := s.sizeLimits()
+		t.SetSizeLimits(minW, minH, maxW, maxH)
+	}
+}
+
+// SetResizable allows or forbids the user to resize the window. The value in
+// effect is [WindowState.Resizable]. It may be called from any goroutine.
+func (s *surface) SetResizable(resizable bool) {
+	var prev bool
+	s.applyLive(liveChange{
+		field: "Resizable",
+		need:  platform.CapWindowSize,
+		what:  "changing whether the window is resizable",
+		commit: func() {
+			s.mu.Lock()
+			prev, s.opts.Resizable = s.opts.Resizable, resizable
+			s.mu.Unlock()
+		},
+		undo: func() {
+			s.mu.Lock()
+			s.opts.Resizable = prev
+			s.mu.Unlock()
+		},
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.WindowSizeTarget); ok {
+				t.SetResizable(resizable)
+			}
+		},
+	})
+}
+
+// SetPosition moves the window's top-left corner to at, in logical screen
+// points. Coordinates may be negative on multi-monitor desktops. A non-finite
+// value is ignored and recorded as a warning. Backends that cannot place
+// windows, such as Wayland, record a warning and leave the window alone. The
+// position in effect is [WindowState.Position]. It may be called from any
+// goroutine.
+func (s *surface) SetPosition(at Point) {
+	spec := s.liveSpec()
+	spec.X, spec.Y = at.X, at.Y
+	if _, ok := s.resolveLive("Position", spec); !ok {
+		return
+	}
+	s.applyLive(liveChange{
+		field: "Position",
+		need:  platform.CapWindowPosition,
+		what:  "moving the window",
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.WindowPositionTarget); ok {
+				t.SetPosition(at.X, at.Y)
+			}
+		},
+	})
+}
+
+// Center moves the window to the middle of the work area of the monitor it is
+// on. Backends that cannot place windows record a warning, as for
+// [WindowHandle.SetPosition]. It may be called from any goroutine.
+func (s *surface) Center() {
+	s.applyLive(liveChange{
+		field: "Position",
+		need:  platform.CapWindowPosition,
+		what:  "centering the window",
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.WindowPositionTarget); ok {
+				t.Center()
+			}
+		},
+	})
+}
+
+// SetAlwaysOnTop floats the window above other windows, or stops it from
+// doing so. The value in effect is [WindowState.AlwaysOnTop]. It may be called
+// from any goroutine.
+func (s *surface) SetAlwaysOnTop(onTop bool) {
+	var prev bool
+	s.applyLive(liveChange{
+		field: "AlwaysOnTop",
+		need:  platform.CapAlwaysOnTop,
+		what:  "floating the window above others",
+		commit: func() {
+			s.mu.Lock()
+			prev, s.opts.AlwaysOnTop = s.opts.AlwaysOnTop, onTop
+			s.mu.Unlock()
+		},
+		undo: func() {
+			s.mu.Lock()
+			s.opts.AlwaysOnTop = prev
+			s.mu.Unlock()
+		},
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.AlwaysOnTopTarget); ok {
+				t.SetAlwaysOnTop(onTop)
+			}
+		},
+	})
+}
+
+// SetFullscreen enters or leaves fullscreen. The state in effect is
+// [WindowState.Fullscreen]; the content size follows through
+// [WindowState.Size]. It may be called from any goroutine.
+func (s *surface) SetFullscreen(fullscreen bool) {
+	s.applyLive(liveChange{
+		field: "Fullscreen",
+		need:  platform.CapFullscreen,
+		what:  "changing fullscreen",
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.FullscreenTarget); ok {
+				t.SetFullscreen(fullscreen)
+			}
+		},
+	})
+}
+
+// Focus raises the window and gives it keyboard focus, as far as the OS lets
+// a program do so: some desktops only flash the window instead. The result
+// shows in [WindowState.Focused]. It may be called from any goroutine.
+func (s *surface) Focus() {
+	s.applyLive(liveChange{
+		field: "Focus",
+		need:  platform.CapActivation,
+		what:  "focusing the window",
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.ActivationTarget); ok {
+				t.Focus()
+			}
+		},
+	})
+}
+
+// RequestAttention asks the OS to flash or bounce the window's taskbar or Dock
+// entry until the user brings the window forward. It may be called from any
+// goroutine.
+func (s *surface) RequestAttention() {
+	s.applyLive(liveChange{
+		field: "Attention",
+		need:  platform.CapActivation,
+		what:  "requesting attention",
+		apply: func(win platform.Window) {
+			if t, ok := win.(platform.ActivationTarget); ok {
+				t.RequestAttention()
+			}
+		},
+	})
+}
+
+// Maximize maximizes the window. Backends without window management record a
+// warning and leave the window unchanged. The result shows in
+// [WindowState.Maximized]. It may be called from any goroutine.
+func (s *surface) Maximize() {
+	s.windowState("Maximized",
+		func(t platform.WindowStateTarget) {
+			t.Maximize()
+		},
+		func(c platform.WindowControlsTarget) {
+			if !c.Maximized() {
+				c.ToggleMaximize()
+			}
+		},
+	)
+}
+
+// Restore returns a maximized or minimized window to its normal size. The
+// result shows in [WindowState.Maximized] and [WindowState.Minimized]. It may
+// be called from any goroutine.
+func (s *surface) Restore() {
+	s.windowState("Maximized",
+		func(t platform.WindowStateTarget) {
+			t.Restore()
+		},
+		func(c platform.WindowControlsTarget) {
+			if c.Maximized() {
+				c.ToggleMaximize()
+			}
+		},
+	)
+}
+
+// Minimize iconifies the window. Backends without window management record a
+// warning and leave the window unchanged. The result shows in
+// [WindowState.Minimized]. It may be called from any goroutine.
+func (s *surface) Minimize() {
+	s.windowState("Minimized",
+		func(t platform.WindowStateTarget) {
+			t.Minimize()
+		},
+		func(c platform.WindowControlsTarget) {
+			c.Minimize()
+		},
+	)
+}
+
+const windowManagementUnsupported = "window management is not supported by this backend"
+
+// windowState runs a maximize, minimize or restore operation through the
+// backend's [platform.WindowStateTarget], or through its window controls when
+// that is all it has.
+func (s *surface) windowState(
+	field string,
+	viaState func(platform.WindowStateTarget),
+	viaControls func(platform.WindowControlsTarget),
+) {
+	managed := platform.CapWindowState | platform.CapWindowControls
+	if caps := s.eng.Caps(); s.isOpen() && caps&managed == 0 {
+		s.warn(field, windowManagementUnsupported)
+		return
+	}
+	s.postNative(func() {
+		win := s.nativeWindow()
+		if win == nil {
+			return
+		}
+		caps := s.eng.Caps()
+		state, hasState := win.(platform.WindowStateTarget)
+		ctrl, hasCtrl := win.(platform.WindowControlsTarget)
+		switch {
+		case hasState && caps.Has(platform.CapWindowState):
+			viaState(state)
+		case hasCtrl && caps.Has(platform.CapWindowControls):
+			viaControls(ctrl)
+		default:
+			s.warn(field, windowManagementUnsupported)
+			return
+		}
+		s.refreshFrame()
+		engine.RefreshWindowControls(s.eng)
+		s.notify()
+	})
 }

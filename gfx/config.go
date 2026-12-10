@@ -59,13 +59,20 @@ type WindowConfig struct {
 	// "Kite".
 	Title string
 	// Width and Height are the initial content size in logical points. Zero
-	// means 800 and 600 (creation).
+	// means 800 and 600 (live: [WindowHandle.SetSize]).
 	Width, Height float32
 	// MinWidth and MinHeight bound the content size the user can resize to.
-	// Zero means no limit (creation).
+	// Zero means no limit (live: [WindowHandle.SetMinSize]).
 	MinWidth, MinHeight float32
-	// FixedSize prevents the user from resizing the window (creation).
+	// MaxWidth and MaxHeight bound the content size the user can resize to.
+	// Zero means no limit (live: [WindowHandle.SetMaxSize]).
+	MaxWidth, MaxHeight float32
+	// FixedSize prevents the user from resizing the window (live:
+	// [WindowHandle.SetResizable]).
 	FixedSize bool
+	// AlwaysOnTop floats the window above other windows (live:
+	// [WindowHandle.SetAlwaysOnTop]).
+	AlwaysOnTop bool
 	// TitleBar says who owns the titlebar area and who draws the window
 	// controls (live: [WindowHandle.SetTitleBar]).
 	TitleBar TitleBarConfig
@@ -136,7 +143,7 @@ type HeightRange struct {
 // have the same type and meaning there.
 type PanelConfig struct {
 	// Width and Height are the initial content size in logical points. Zero
-	// means 320 and 400 (creation).
+	// means 320 and 400 (live: [PanelHandle.SetSize]).
 	Width, Height float32
 	// AutoHeight sizes the panel to its content within the range when either
 	// bound is set (creation).
@@ -200,6 +207,7 @@ type surfaceSpec struct {
 	title                 string
 	width, height         float32
 	minWidth, minHeight   float32
+	maxWidth, maxHeight   float32
 	resizable             bool
 	frameless             bool
 	titleBar              platform.TitleBarStyle
@@ -261,7 +269,10 @@ func (c WindowConfig) spec() surfaceSpec {
 		height:                defaultWindowHeight,
 		minWidth:              c.MinWidth,
 		minHeight:             c.MinHeight,
+		maxWidth:              c.MaxWidth,
+		maxHeight:             c.MaxHeight,
 		resizable:             !c.FixedSize,
+		alwaysOnTop:           c.AlwaysOnTop,
 		titleBarControls:      c.TitleBar.Controls,
 		hidden:                c.Hidden,
 		canvasID:              c.CanvasID,

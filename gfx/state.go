@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // ControlsSide is the edge of the titlebar where the OS caption buttons sit.
@@ -19,27 +19,35 @@ const (
 	ControlsLeft
 )
 
-// DisplayInfo describes the monitor a window is on.
-type DisplayInfo struct {
-	// Bounds is the full monitor rectangle in logical screen points.
-	Bounds geom.Rect
-	// WorkArea is Bounds minus taskbars and docks.
-	WorkArea geom.Rect
-	// Scale is the monitor's device pixels per logical point.
-	Scale float32
-}
+// DisplayInfo describes the monitor a window is on: Bounds is the full
+// monitor rectangle and WorkArea the part left after taskbars and docks, both
+// in logical screen points, and Scale is the monitor's device pixels per
+// logical point.
+type DisplayInfo = platform.DisplayInfo
 
 // WindowState is a snapshot of the actual state of a window or panel, after
 // every capability fallback. Read it with State; the values the app asked for
 // are in Config. The struct is comparable.
 //
 // Values the backend cannot read are zero and the matching Known flag is
-// false. No backend reports Position, Display, Minimized or Fullscreen yet.
+// false: Position is unknown on Wayland, and every flag is false on a backend
+// that implements none of the matching operations (see the platform matrix in
+// docs/platforms/index.md). Position, Display, Minimized and Fullscreen are
+// read from the OS when the window opens and again after every setter, resize
+// and focus change.
 type WindowState struct {
 	// Title is the window title.
 	Title string
 	// Size is the content size in logical points.
 	Size Size
+	// MinSize is the smallest content size the user can resize to; a zero
+	// axis means no limit.
+	MinSize Size
+	// MaxSize is the largest content size the user can resize to; a zero
+	// axis means no limit.
+	MaxSize Size
+	// Resizable reports whether the user can resize the window.
+	Resizable bool
 	// Scale is the number of device pixels per logical point.
 	Scale float32
 	// Position is the window's top-left corner in logical screen points,
@@ -65,7 +73,6 @@ type WindowState struct {
 	// FullscreenKnown is false until a backend can read the fullscreen state.
 	FullscreenKnown bool
 	// AlwaysOnTop reports whether the surface floats above other windows.
-	// It holds the creation-time value: no backend changes it at runtime.
 	AlwaysOnTop bool
 	// Opacity is the whole-window opacity in [0, 1].
 	Opacity float32
@@ -145,13 +152,19 @@ const (
 	ChangedContextMenu
 	// ChangedPinned reports a new Pinned.
 	ChangedPinned
+	// ChangedMinSize reports a new MinSize.
+	ChangedMinSize
+	// ChangedMaxSize reports a new MaxSize.
+	ChangedMaxSize
+	// ChangedResizable reports a new Resizable.
+	ChangedResizable
 )
 
 var changedNames = [...]string{
 	"Title", "Size", "Scale", "Position", "Visible", "Focused", "Maximized",
 	"Minimized", "Fullscreen", "AlwaysOnTop", "Opacity", "Backdrop",
 	"ColorScheme", "TitleBar", "SafeInset", "ControlsSide", "Display",
-	"AppMenu", "ContextMenu", "Pinned",
+	"AppMenu", "ContextMenu", "Pinned", "MinSize", "MaxSize", "Resizable",
 }
 
 // Has reports whether every flag in f is set in c.
@@ -203,6 +216,9 @@ func diffState(prev, next WindowState) Changed {
 	set(prev.AppMenu != next.AppMenu, ChangedAppMenu)
 	set(prev.ContextMenu != next.ContextMenu, ChangedContextMenu)
 	set(prev.Pinned != next.Pinned, ChangedPinned)
+	set(prev.MinSize != next.MinSize, ChangedMinSize)
+	set(prev.MaxSize != next.MaxSize, ChangedMaxSize)
+	set(prev.Resizable != next.Resizable, ChangedResizable)
 	return c
 }
 

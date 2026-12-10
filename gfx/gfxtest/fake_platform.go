@@ -48,6 +48,23 @@ func (p *FakePlatform) HostAppMenu() {
 	p.app.mu.Unlock()
 }
 
+// NoWindowPosition makes every window opened afterwards behave like a Wayland
+// window: the app can neither place it nor read where it is.
+func (p *FakePlatform) NoWindowPosition() {
+	p.app.mu.Lock()
+	p.app.hide |= platform.CapWindowPosition
+	p.app.mu.Unlock()
+}
+
+// NoWindowManagement makes every window opened afterwards behave like a
+// backend with no window management: the app cannot size, place, maximize,
+// minimize, fullscreen, float or focus it, and cannot read any of that.
+func (p *FakePlatform) NoWindowManagement() {
+	p.app.mu.Lock()
+	p.app.hide |= frameCaps
+	p.app.mu.Unlock()
+}
+
 // BindTray makes the next tray the app opens use t, for example a
 // [tray.MemoryTray] the test keeps a reference to. Without it every opened
 // tray is a fresh [tray.MemoryTray].
@@ -88,6 +105,7 @@ type fakeApp struct {
 	trays       []tray.Tray
 	nextTrays   []tray.Tray
 	hostAppMenu bool
+	hide        platform.Caps
 	wake        chan struct{}
 	opened      chan *FakeWindow
 	running     chan struct{}
@@ -110,10 +128,16 @@ func (a *fakeApp) OpenWindow(
 		height:  opts.Height,
 		visible: !opts.Hidden,
 		title:   opts.Title,
+
+		resizable: opts.Resizable,
+		minW:      opts.MinWidth,
+		minH:      opts.MinHeight,
+		onTop:     opts.AlwaysOnTop,
 	}
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
 	hosted := a.hostAppMenu
+	hide := a.hide
 	a.mu.Unlock()
 	select {
 	case a.opened <- w:
@@ -121,6 +145,9 @@ func (a *fakeApp) OpenWindow(
 	}
 	if hosted {
 		return &fakeMenuWindow{FakeWindow: w}, nil
+	}
+	if hide != 0 {
+		return capsWindow{FakeWindow: w, hidden: hide}, nil
 	}
 	return w, nil
 }
@@ -185,12 +212,226 @@ type FakeWindow struct {
 	hasAnchor     bool
 	appMenu       menu.Menu
 	closed        atomic.Bool
+
+	resizable          bool
+	minW, minH         float32
+	maxW, maxH         float32
+	pos                geom.Point
+	onTop              bool
+	fullscreen         bool
+	preFullW, preFullH float32
+	maximized          bool
+	minimized          bool
+	focusCalls         int
+	attentionCalls     int
 }
 
 var (
-	_ platform.Window      = (*FakeWindow)(nil)
-	_ platform.PanelTarget = (*FakeWindow)(nil)
+	_ platform.Window               = (*FakeWindow)(nil)
+	_ platform.PanelTarget          = (*FakeWindow)(nil)
+	_ platform.WindowSizeTarget     = (*FakeWindow)(nil)
+	_ platform.WindowPositionTarget = (*FakeWindow)(nil)
+	_ platform.DisplayTarget        = (*FakeWindow)(nil)
+	_ platform.AlwaysOnTopTarget    = (*FakeWindow)(nil)
+	_ platform.FullscreenTarget     = (*FakeWindow)(nil)
+	_ platform.WindowStateTarget    = (*FakeWindow)(nil)
+	_ platform.ActivationTarget     = (*FakeWindow)(nil)
 )
+
+// fakeDisplay is the monitor every fake window reports.
+var fakeDisplay = platform.DisplayInfo{
+	Bounds:   geom.Rect{Size: geom.Size{Width: 1920, Height: 1080}},
+	WorkArea: geom.Rect{Size: geom.Size{Width: 1920, Height: 1040}},
+	Scale:    1,
+}
+
+// SetContentSize resizes the content area and reports the new size to the app
+// as the OS would.
+func (w *FakeWindow) SetContentSize(width, height float32) {
+	w.mu.Lock()
+	w.width, w.height = width, height
+	w.mu.Unlock()
+	w.reportResize()
+}
+
+// SetSizeLimits records the content size limits.
+func (w *FakeWindow) SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight float32) {
+	w.mu.Lock()
+	w.minW, w.minH, w.maxW, w.maxH = minWidth, minHeight, maxWidth, maxHeight
+	w.mu.Unlock()
+}
+
+// SetResizable records whether the user may resize the window.
+func (w *FakeWindow) SetResizable(resizable bool) {
+	w.mu.Lock()
+	w.resizable = resizable
+	w.mu.Unlock()
+}
+
+// Position returns the window position.
+func (w *FakeWindow) Position() (geom.Point, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pos, true
+}
+
+// SetPosition moves the window.
+func (w *FakeWindow) SetPosition(x, y float32) {
+	w.mu.Lock()
+	w.pos = geom.Point{X: x, Y: y}
+	w.mu.Unlock()
+}
+
+// Center moves the window to the middle of the fake monitor's work area.
+func (w *FakeWindow) Center() {
+	w.mu.Lock()
+	area := fakeDisplay.WorkArea
+	w.pos = geom.Point{
+		X: area.Origin.X + (area.Size.Width-w.width)/2,
+		Y: area.Origin.Y + (area.Size.Height-w.height)/2,
+	}
+	w.mu.Unlock()
+}
+
+// Display returns the fake monitor.
+func (w *FakeWindow) Display() (platform.DisplayInfo, bool) { return fakeDisplay, true }
+
+// SetAlwaysOnTop records whether the window floats above others.
+func (w *FakeWindow) SetAlwaysOnTop(onTop bool) {
+	w.mu.Lock()
+	w.onTop = onTop
+	w.mu.Unlock()
+}
+
+// SetFullscreen enters or leaves fullscreen. Entering resizes the content to
+// the fake monitor; leaving restores the previous size.
+func (w *FakeWindow) SetFullscreen(fullscreen bool) {
+	w.mu.Lock()
+	if w.fullscreen == fullscreen {
+		w.mu.Unlock()
+		return
+	}
+	w.fullscreen = fullscreen
+	if fullscreen {
+		w.preFullW, w.preFullH = w.width, w.height
+		w.width, w.height = fakeDisplay.Bounds.Size.Width, fakeDisplay.Bounds.Size.Height
+	} else {
+		w.width, w.height = w.preFullW, w.preFullH
+	}
+	w.mu.Unlock()
+	w.reportResize()
+}
+
+// Fullscreen reports whether the window is fullscreen.
+func (w *FakeWindow) Fullscreen() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.fullscreen
+}
+
+// Maximize maximizes the window.
+func (w *FakeWindow) Maximize() {
+	w.mu.Lock()
+	w.maximized, w.minimized = true, false
+	w.mu.Unlock()
+}
+
+// Minimize iconifies the window.
+func (w *FakeWindow) Minimize() {
+	w.mu.Lock()
+	w.minimized = true
+	w.mu.Unlock()
+}
+
+// Restore returns the window to its normal state.
+func (w *FakeWindow) Restore() {
+	w.mu.Lock()
+	w.maximized, w.minimized = false, false
+	w.mu.Unlock()
+}
+
+// Maximized reports whether the window is maximized.
+func (w *FakeWindow) Maximized() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.maximized
+}
+
+// Minimized reports whether the window is iconified.
+func (w *FakeWindow) Minimized() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.minimized
+}
+
+// Focus counts the focus request.
+func (w *FakeWindow) Focus() {
+	w.mu.Lock()
+	w.focusCalls++
+	w.mu.Unlock()
+}
+
+// RequestAttention counts the attention request.
+func (w *FakeWindow) RequestAttention() {
+	w.mu.Lock()
+	w.attentionCalls++
+	w.mu.Unlock()
+}
+
+// FocusRequests returns how many times the app asked for keyboard focus.
+func (w *FakeWindow) FocusRequests() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.focusCalls
+}
+
+// AttentionRequests returns how many times the app asked for attention.
+func (w *FakeWindow) AttentionRequests() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.attentionCalls
+}
+
+// SizeLimits returns the content size limits the app last applied; a zero
+// value means no limit.
+func (w *FakeWindow) SizeLimits() (minWidth, minHeight, maxWidth, maxHeight float32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.minW, w.minH, w.maxW, w.maxH
+}
+
+// AlwaysOnTop reports whether the app floated the window above others.
+func (w *FakeWindow) AlwaysOnTop() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.onTop
+}
+
+func (w *FakeWindow) reportResize() {
+	w.mu.Lock()
+	width, height := w.width, w.height
+	w.mu.Unlock()
+	if w.handler.OnResize != nil {
+		w.handler.OnResize(width, height, 1)
+	}
+}
+
+// capsWindow reports fewer capabilities than the window implements, so tests
+// can see how the app copes with a backend that lacks them.
+type capsWindow struct {
+	*FakeWindow
+	hidden platform.Caps
+}
+
+var _ platform.CapsReporter = capsWindow{}
+
+func (c capsWindow) Capabilities() platform.Caps {
+	return platform.AssertedCaps(c.FakeWindow) &^ c.hidden
+}
+
+const frameCaps = platform.CapWindowSize | platform.CapWindowPosition | platform.CapDisplay |
+	platform.CapAlwaysOnTop | platform.CapFullscreen | platform.CapWindowState |
+	platform.CapActivation
 
 // Title returns the window title.
 func (w *FakeWindow) Title() string {
@@ -206,7 +447,11 @@ func (w *FakeWindow) Panel() bool { return w.opts.Role == platform.WindowRolePan
 func (w *FakeWindow) Frameless() bool { return w.opts.Frameless }
 
 // Resizable reports whether the user may resize the surface.
-func (w *FakeWindow) Resizable() bool { return w.opts.Resizable }
+func (w *FakeWindow) Resizable() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.resizable
+}
 
 // Transparent reports whether a per-pixel transparent surface was requested.
 func (w *FakeWindow) Transparent() bool { return w.opts.Transparent }

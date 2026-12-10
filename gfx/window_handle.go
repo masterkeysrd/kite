@@ -79,47 +79,6 @@ func (w *WindowHandle) Close() {
 	w.eng.Close()
 }
 
-// Maximize maximizes the window. Backends without window management record a
-// warning and leave the window unchanged.
-func (w *WindowHandle) Maximize() {
-	w.withControls("Maximized", func(c platform.WindowControlsTarget) {
-		if !c.Maximized() {
-			c.ToggleMaximize()
-		}
-	})
-}
-
-// Restore returns a maximized window to its normal size.
-func (w *WindowHandle) Restore() {
-	w.withControls("Maximized", func(c platform.WindowControlsTarget) {
-		if c.Maximized() {
-			c.ToggleMaximize()
-		}
-	})
-}
-
-// Minimize iconifies the window. Backends without window management record a
-// warning and leave the window unchanged.
-func (w *WindowHandle) Minimize() {
-	w.withControls("Minimized", func(c platform.WindowControlsTarget) {
-		c.Minimize()
-	})
-}
-
-func (w *WindowHandle) withControls(field string, fn func(platform.WindowControlsTarget)) {
-	ctrl, ok := w.nativeWindow().(platform.WindowControlsTarget)
-	if !ok || !w.eng.Caps().Has(platform.CapWindowControls) {
-		w.warn(field, "window management is not supported by this backend")
-		return
-	}
-	w.post(func() {
-		fn(ctrl)
-		if engine.RefreshWindowControls(w.eng) {
-			w.notify()
-		}
-	})
-}
-
 // SetTitleBar changes who owns the titlebar area and who draws the window
 // controls. It goes through the same validation and fallbacks as
 // [WindowConfig.TitleBar]: where the backend keeps no native controls,
