@@ -720,26 +720,29 @@ await verifyExample('widgets', ['Component gallery', '13 of 13 components', 'Spa
 await verifyExample('text', ['Terminal Text & Unicode Showcase', 'KITE / TERM', 'Combining marks'])
 
 // Layout, Styling, Capabilities, Focus & Animation (5)
-await verifyExample('layout', ['Layout Algorithms & Responsive Showcase', '1. Inline Flex', '6. Flex Wrap'], async (d, expect) => {
+await verifyExample('layout', ['Layout Algorithms & Responsive Showcase', 'KITE / LAYOUT', '1: Flex', 'Distribution, Direction & Grow', 'Wrapping & Explicit Order'], async (d, expect) => {
   await d.press('2: Grid')
-  expect('1. Basic 2x2 Grid')
+  expect('PRESET 1/3', 'Hero (col span 2)')
   await d.pressKey('n')
-  expect('2. Spanning Grid')
-  await d.press('Grail')
-  expect('6. Holy Grail Layout')
+  expect('PRESET 2/3', '(2,2)')
+  await d.pressKey('n')
+  expect('PRESET 3/3', 'HEADER', 'FOOTER')
 
   await d.press('3: Table')
-  expect('Well-formed Table', 'Total Users: 1 (Spanning)', 'Grouped Table (thead, tbody, tfoot)')
+  expect('Table Border Collapse & Cell Spanning', 'Release')
 
   await d.press('4: List')
-  expect('Kite List Components Demonstration', 'Initialize engine', 'Another parent item')
+  expect('Virtual List Markers & Nested Lists', 'Dynamic List (3 items)', 'Nested Step A')
 
-  await d.press('5: Responsive')
-  expect('Responsive Styling & Hook Demo', 'WIDE SCREEN DETECTED (100 cells wide)')
+  await d.press('5: Scrollbars')
+  expect('Overflow & Interactive Scrollbars', 'Two-Axis Scrolling with Corner Clearance')
+
+  await d.press('6: Responsive')
+  expect('WIDE (>= 80 cols)', 'Viewport: 100x42')
 })
 await verifyExample('styling', ['Kite Term Styling', 'RGBA Color Blending & Scrim Tints', 'RED BAND', 'AMBER BAND'], async (d, expect) => {
   await d.pressKey('+')
-  expect('Alpha: 165/255')
+  expect('Alpha: 165/255 · Opacity: 0.65')
   await d.press('Cyan')
   expect('Bg RGBA(165)', 'Fg RGBA(165)')
   await d.pressKey('o')
@@ -748,9 +751,14 @@ await verifyExample('styling', ['Kite Term Styling', 'RGBA Color Blending & Scri
   assert(!d.contains('Translucent Backdrop Overlay'), 'example-styling did not close backdrop overlay')
 
   await d.press('2: Overlays')
-  expect('Top-Layer Dialog & Anchored Overlays', 'Placement: Bottom | Flip: true', 'ANCHOR', 'I am an Overlay')
-  await d.press(' Top ')
-  expect('Placement: Top | Flip: true')
+  expect(
+    'Top-Layer Dialog & Anchored Overlays',
+    'Anchor: Center | Placement: Bottom | Flip: true',
+    'ANCHOR',
+    'I am an Overlay',
+  )
+  await d.press('Right Edge')
+  expect('Anchor: Right Edge')
   await d.press('Centered Dialog')
   expect('I am a Top-Layer Dialog!')
   await d.press('Close Overlay')
