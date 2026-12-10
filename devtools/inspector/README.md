@@ -36,3 +36,8 @@ The inspector hooks into the Kite engine's `OnFrameRendered` lifecycle hook. Eve
 2. Calculates absolute bounding boxes by walking the fragment tree.
 3. Serializes the state to JSON.
 4. Broadcasts the update to all connected web clients via SSE.
+
+## Learn more
+
+- [DevTools guide](../../docs/tooling/devtools.md)
+- [`devtools`](../): installing the inspector and its hotkeys

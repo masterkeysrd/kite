@@ -5,14 +5,7 @@ Package `animation` provides a generic, imperative framework for property interp
 ## 🚀 Key Concepts
 
 ### Animator
-The core interface for any time-based animation.
-```go
-type Animator interface {
-    // Tick updates the animation state by the given delta time.
-    // Returns true if the animation has finished.
-    Tick(dt time.Duration) bool
-}
-```
+The core interface for any time-based animation: `Tick(dt time.Duration) bool` advances the animation and reports whether it has finished.
 
 ### Tween
 A `Tween[T]` is a concrete implementation of `Animator` that interpolates a value of type `T` from a `Start` value to an `End` value over a specific `Duration`.
@@ -32,39 +25,7 @@ Interpolators define how to calculate a value between two points given a progres
 
 ## 🛠 Usage Example
 
-For style changes, animate only the properties you want to update. Each port animates its own `Style` (terminal cells or GFX logical pixels):
-
-```go
-package main
-
-import (
-    "time"
-
-    "github.com/masterkeysrd/kite/core/animation"
-    gfxelement "github.com/masterkeysrd/kite/gfx/element"
-    gfxstyle "github.com/masterkeysrd/kite/gfx/style"
-    termelement "github.com/masterkeysrd/kite/term/element"
-    termstyle "github.com/masterkeysrd/kite/term/style"
-)
-
-// widenTerm animates a terminal element from 8 to 32 cells.
-func widenTerm(panel *termelement.BoxElement) {
-    panel.Animate(
-        termstyle.S().Width(termstyle.Cells(8)),
-        termstyle.S().Width(termstyle.Cells(32)),
-        animation.Options{Duration: time.Second},
-    )
-}
-
-// widenGFX animates a GFX element from 80 to 320 logical pixels.
-func widenGFX(panel *gfxelement.ViewElement) {
-    panel.Animate(
-        gfxstyle.S().Width(gfxstyle.Px(80)),
-        gfxstyle.S().Width(gfxstyle.Px(320)),
-        animation.Options{Duration: time.Second},
-    )
-}
-```
+For style changes, call `el.Animate(from, to, animation.Options{Duration: time.Second})` on an element; each port animates its own `Style` (terminal cells or GFX logical pixels). See the [animation example](../../examples/term/animation/).
 
 For other values, schedule an `Animator` on a frame clock. Both ports' engines satisfy `animation.FrameScheduler` (the terminal engine is `*term.Engine`; a GFX window's is `w.Engine()`):
 
@@ -76,3 +37,11 @@ func countUp(win animation.FrameScheduler, update func(int)) *animation.Playback
 ```
 
 Playback requests one frame at a time. `Cancel()` prevents further ticks, and `IsDone()` reports completion or cancellation. Use `win.RequestAnimationFrame(fn)` directly for a single frame timestamp.
+
+## Examples
+
+- [`examples/term/animation`](../../examples/term/animation/): tweens and style animation (`go run ./examples/term/animation`).
+
+## Learn more
+
+- [Animation guide](../../docs/core/animation.md)

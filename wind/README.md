@@ -2,196 +2,26 @@
 
 Wind is an async data fetching, caching, and state management library for Kitex inspired by React Query. It simplifies async state management (`IsLoading`, `IsFetching`, `IsError`), automates request deduping, cancels outstanding fetchers when components unmount, and provides an ergonomic mutation API with built-in query invalidation. Wind is port-neutral: queries and mutations run unchanged on the Terminal and GFX ports, and only the provider mount and the element tags differ.
 
+```go
+res := wind.Use(key, func(ctx context.Context, k PodKey) (PodInfo, error) {
+	return fetchPodDetails(ctx, k.Namespace, k.PodName)
+})
+if res.IsLoading {
+	return kitex.Text("Loading...")
+}
+```
+
+Mount views inside `wind.Provider(wind.ProviderProps{Client: client}, view)` with one `wind.NewClient()` for the lifetime of the app, and call `client.Close` when the engine stops.
+
 ## ✨ Features
 
-- 🌀 **Declarative Queries**: Fetch async data easily inside functional components with `wind.Use`.
-- 📦 **Thread-Safe Caching**: Cache query results with strict `K comparable` keys for zero-reflection map lookups.
-- 🏎️ **Request Deduping**: If multiple components mount simultaneously and request the same key, only a single background request is dispatched.
-- 🛑 **Automatic Unmount Cancellation**: Instantly cancels the fetcher's `context.Context` when the number of subscribing components for a key drops to zero.
-- ⚡ **Cache Invalidation**: Force active queries to refetch in the background via `Client.InvalidateQueries`.
-- 🪓 **Ergonomic Mutations**: Execute mutations with state tracking (`IsPending`, `Error`) and context-based invalidation callbacks.
-- 🔗 **Bounded Async**: Leverages the `promise` package and the engine's background worker pool for all async operations, ensuring thread safety and main-thread callback routing.
-
-## 🚀 Getting Started
-
-### 1. Setup the Client Provider
-
-Before starting the engine, mount your views inside `wind.Provider`. Keep one client for the lifetime of the app:
-
-```go
-package main
-
-import (
-	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/wind"
-)
-
-// mountTerm hosts the client on the Terminal port.
-func mountTerm(app *term.Engine, view kitex.Node) {
-	client := wind.NewClient()
-	app.OnStop(client.Close)
-
-	term.CreateRoot(app).
-        Render(wind.Provider(wind.ProviderProps{Client: client}, view))
-}
-
-// mountGFX hosts the client in a GFX window, for example from the
-// gfx.Run callback.
-func mountGFX(w *gfx.WindowHandle, view kitex.Node) {
-	client := wind.NewClient()
-	w.Engine().OnStop(client.Close)
-
-	gfx.CreateRoot(w.Engine()).
-        Render(wind.Provider(wind.ProviderProps{Client: client}, view))
-}
-```
-
-### 2. Fetch Data with `wind.Use`
-
-Use the query hook by passing a `comparable` cache key and a plain Go fetch function:
-
-```go
-type PodKey struct {
-	Namespace string
-	PodName   string
-}
-
-type PodInfo struct {
-	Status string
-	CPU    string
-}
-
-var PodViewer = kitex.FC("PodViewer", func(props PodKey) kitex.Node {
-	// res holds Data, IsLoading, IsFetching, IsError, Error, and Refetch()
-	res := wind.Use(props,
-		func(ctx context.Context, key PodKey) (PodInfo, error) {
-			return fetchPodDetails(ctx, key.Namespace, key.PodName)
-		},
-	)
-
-	if res.IsLoading {
-		return kitex.Text("Loading pod details...")
-	}
-	if res.IsError {
-		return kitex.Text("Error: " + res.Error.Error())
-	}
-
-	// Only kitex is used, so this component runs on any port. Call
-	// res.Refetch() from any handler to refresh manually.
-	return kitex.Fragment(
-		kitex.Text("Status: "+res.Data.Status),
-		kitex.Text("CPU Usage: "+res.Data.CPU),
-	)
-})
-```
-
-### 3. Mutate and Invalidate with `wind.UseMutation`
-
-Mutate remote data and invalidate cached queries to trigger automated background refetches:
-
-```go
-type DeletePodVariables struct {
-	Namespace string
-	PodName   string
-}
-
-// useDeletePod returns the mutation shared by both ports' delete buttons.
-func useDeletePod() wind.MutationResult[DeletePodVariables] {
-	return wind.UseMutation(
-		func(ctx context.Context, vars DeletePodVariables) (string, error) {
-			return apiDeletePod(ctx, vars.Namespace, vars.PodName)
-		},
-		wind.MutationOptions[DeletePodVariables, string]{
-			OnSuccess: func(result string, vars DeletePodVariables, ctx wind.MutationContext) {
-				// Invalidate the query key to auto-trigger a background refetch
-				ctx.Client.InvalidateQueries(PodKey{
-					Namespace: vars.Namespace,
-					PodName:   vars.PodName,
-				})
-			},
-		},
-	)
-}
-
-// DeletePodButton deletes a pod from a terminal button.
-var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node {
-	mutation := useDeletePod()
-
-	label := "Delete Pod"
-	if mutation.IsPending {
-		label = "Deleting..."
-	}
-
-	remove := func() {
-		mutation.Mutate(DeletePodVariables{
-			Namespace: props.Namespace,
-			PodName:   props.PodName,
-		})
-	}
-
-	return term.Button(term.ButtonProps{OnPress: remove},
-		kitex.Text(label),
-	)
-})
-```
-
-On GFX, the same `useDeletePod` backs a `gfx.Button`; only the tag changes:
-
-```go
-// DeletePodButton deletes a pod from a GFX button.
-var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node {
-	mutation := useDeletePod()
-
-	label := "Delete Pod"
-	if mutation.IsPending {
-		label = "Deleting..."
-	}
-
-	remove := func() {
-		mutation.Mutate(DeletePodVariables{
-			Namespace: props.Namespace,
-			PodName:   props.PodName,
-		})
-	}
-
-	return gfx.Button(gfx.ButtonProps{OnPress: remove},
-		kitex.Text(label),
-	)
-})
-```
-
-### 4. Optimistically mark a cached pod as deleting
-
-Use the previous value as this option's rollback. Refresh the affected namespace after either outcome:
-
-```go
-opts := wind.MutationOptions[PodKey, string]{
-	OnMutate: func(k PodKey, ctx wind.MutationContext) (any, error) {
-		prev, ok := wind.GetQueryData[PodKey, PodInfo](ctx.Client, k)
-		if !ok {
-			return nil, nil
-		}
-		next := prev
-		next.Status = "Deleting"
-		wind.SetQueryData(ctx.Client, k, next)
-		return prev, nil
-	},
-	OnError: func(_ error, k PodKey, ctx wind.MutationContext) {
-		if prev, ok := ctx.Rollback.(PodInfo); ok {
-			wind.SetQueryData(ctx.Client, k, prev)
-		}
-	},
-	OnSettled: func(_ string, _ error, k PodKey, ctx wind.MutationContext) {
-		wind.InvalidateQueriesOf(ctx.Client, func(other PodKey) bool {
-			return other.Namespace == k.Namespace
-		})
-	},
-}
-```
-
-`InvalidateQueriesOf` skips other key types. For mixed keys, use `client.InvalidateQueriesWhere(func(k any) bool { return k == "pods" || k == podKey })`. Use `CancelQueriesOf` or `CancelQueriesWhere` with the same predicates to stop requests instead of refreshing them.
+- 🌀 **Declarative queries** with `wind.Use`.
+- 📦 **Thread-safe caching** with strict `K comparable` keys.
+- 🏎️ **Request deduping** across components that share a key.
+- 🛑 **Automatic unmount cancellation** of the fetcher's `context.Context`.
+- ⚡ **Cache invalidation** with `Client.InvalidateQueries`, plus optimistic updates through `GetQueryData` / `SetQueryData`.
+- 🪓 **Mutations** with `IsPending`, `Error` and context-based callbacks.
+- 🔗 **Bounded async** on the `promise` package and the engine's worker pool.
 
 ## 🛠 API Reference
 
@@ -247,3 +77,13 @@ scheduler shutdown. Panics surface as errors through the normal result path.
   - Unmounting cancels all outstanding mutation contexts and suppresses later
     callbacks. This is cooperative cancellation, not a rollback of server-side
     changes. A retained `Mutate` function does not start work after unmount.
+
+## Examples
+
+- [`examples/term/wind`](../examples/term/wind/): queries, mutations and invalidation (`go run ./examples/term/wind`).
+
+## Learn more
+
+- [Wind guide](../docs/ecosystem/wind.md)
+- [Ecosystem overview](../docs/ecosystem/index.md)
+- [`core/promise`](../core/promise/): the async primitives Wind builds on

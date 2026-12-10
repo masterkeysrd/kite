@@ -5,19 +5,6 @@ Package `offscreen` creates GFX engines that render without a native window: int
 It is the production counterpart of [`gfx/gfxtest`](../gfxtest/), which builds on it. Applications that open real windows use `gfx.NewApp`, `gfx.Run` or `gfx.RunTray` instead.
 
 ```go
-package main
-
-import (
-	"log"
-	"os"
-
-	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/offscreen"
-	"github.com/masterkeysrd/kite/kitex"
-)
-
-// snapshot renders ui at 2x and writes the frame to path as SVG.
 func snapshot(ui kitex.Node, path string) error {
 	rec := new(gfxtest.Recorder)
 	eng := offscreen.New(offscreen.Config{
@@ -33,13 +20,6 @@ func snapshot(ui kitex.Node, path string) error {
 	eng.Flush()
 
 	return os.WriteFile(path, []byte(rec.DumpSVG()), 0o644)
-}
-
-func main() {
-	ui := kitex.Text("Hello")
-	if err := snapshot(ui, "frame.svg"); err != nil {
-		log.Fatal(err)
-	}
 }
 ```
 

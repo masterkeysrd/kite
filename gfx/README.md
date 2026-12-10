@@ -22,78 +22,13 @@ Behaviour such as popups, menus and window state lives in `internal/gfx/shell`; 
 Settings are plain structs whose zero value is the default: `AppConfig`, `WindowConfig`, `PanelConfig` and `TrayConfig`. `Run` opens one window and `RunTray` a tray item with a floating panel. Both wrap `NewApp`, which coordinates any mix of windows, panels and trays on one event loop with `AddWindow`, `AddPanel` and `AddTray`. Nothing opens until `App.Run`, which owns the native event loop. On macOS, call it on the main OS thread.
 
 ```go
-package main
-
-import (
-	"context"
-	"log"
-
-	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/kitex"
-)
-
-// NotesStyle holds the styles of Notes.
-type NotesStyle struct {
-	Page, Body style.Style
-}
-
-var notesStyle = NotesStyle{
-	Page: style.S().
-		Width(style.Pct(100)).
-		Height(style.Pct(100)),
-
-	Body: style.S().Padding(16),
-}
-
-// Notes is the content of the main window.
-var Notes = kitex.FC("Notes", func(_ kitex.NoProps) kitex.Node {
-	s := notesStyle
-	win := gfx.UseWindow()
-	maximized := gfx.UseWindowState(func(st gfx.WindowState) bool {
-		return st.Maximized
-	})
-
-	label := "Maximize"
-	if maximized {
-		label = "Restore"
-	}
-
-	toggle := func() {
-		win.ToggleMaximize()
-	}
-
-	rowMenu := menu.New(
-		menu.Item{ID: "copy", Label: "Copy", Shortcut: "Cmd+C"},
-		menu.Separator(),
-		menu.Item{ID: "delete", Label: "Delete"},
-	)
-
-	return gfx.View.Style(s.Page,
-		gfx.TitleBar.Props(gfx.TitleBarProps{Title: "Notes"}),
-		gfx.ContextMenu.Props(gfx.ContextMenuProps{Menu: rowMenu},
-			gfx.View.Style(s.Body,
-				gfx.Button(gfx.ButtonProps{OnPress: toggle},
-					kitex.Text(label),
-				),
-			),
-		),
-	)
-})
-
 func main() {
 	app, err := gfx.NewApp(gfx.AppConfig{})
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	win := app.AddWindow(gfx.WindowConfig{
-		Title:    "Notes",
-		Width:    640,
-		Height:   480,
-		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
-	})
+	win := app.AddWindow(gfx.WindowConfig{Title: "Notes", Width: 640, Height: 480})
 	gfx.CreateRoot(win.Engine()).Render(Notes())
 
 	if err := app.Run(context.Background()); err != nil {
@@ -111,6 +46,15 @@ The same code runs in a browser when built with `GOOS=js GOARCH=wasm`; the brows
 ## Window chrome
 
 Menus and titlebars belong to the window rather than to its content. `WindowConfig` says who handles each slot (the OS or Kite), and a renderer from [`gfx/chrome`](chrome/) says what a Kite-handled slot looks like. The Kitex wrappers `gfx.ContextMenu`, `gfx.AppMenu` and `gfx.TitleBar` mount those slots in a component tree.
+
+## Examples
+
+Run any example with `go run ./examples/gfx/<name>`.
+
+- [`examples/gfx/widgets`](../examples/gfx/widgets/): the component gallery.
+- [`examples/gfx/counter`](../examples/gfx/counter/): the smallest component.
+- [`examples/gfx/capabilities`](../examples/gfx/capabilities/): windows, menus, tray, titlebars and backdrops.
+- [`examples/gfx/todo`](../examples/gfx/todo/) and [`examples/gfx/dashboard`](../examples/gfx/dashboard/): larger apps.
 
 ## Learn more
 

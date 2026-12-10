@@ -11,33 +11,16 @@ The package is imperative. It builds and updates DOM elements and never imports 
 Embed a default renderer and override only what should look different:
 
 ```go
-package main
-
-import (
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/gfx/chrome"
-	"github.com/masterkeysrd/kite/gfx/element"
-)
-
-// BrandMenu draws menus like the default renderer, with its own row IDs.
 type BrandMenu struct {
 	chrome.DefaultMenuRenderer
 }
 
 var _ chrome.MenuRenderer = (*BrandMenu)(nil)
 
-// CreateItem builds one row.
 func (m *BrandMenu) CreateItem(p chrome.MenuItemProps) dom.Element {
 	row := m.DefaultMenuRenderer.CreateItem(p)
 	row.SetID("brand-row-" + p.Item.ID)
 	return row
-}
-
-// attach opens menu from a right-click on el and returns the cleanup.
-func attach(el *element.ViewElement, m menu.Menu) func() {
-	opts := chrome.ContextMenuOptions{Renderer: &BrandMenu{}}
-	return chrome.AttachContextMenu(el, m, opts)
 }
 ```
 

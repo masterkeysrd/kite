@@ -25,42 +25,16 @@ Represents text selection state within the document.
 ### SpatialCaret & Direction (ADR-045)
 Governs hybrid caret-level navigation and boundary-crossing focus transitions.
 - **Direction:** Enum for the four cardinal directions (`DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight`).
-- **SpatialCaret:** Implemented by elements that support character-level caret navigation:
-  ```go
-  type SpatialCaret interface {
-      MoveCaret(dir Direction) (boundaryReached bool)
-      ResetCaret(dir Direction)
-  }
-  ```
+- **SpatialCaret:** Implemented by elements that support character-level caret navigation (`MoveCaret(dir)` reports when the boundary is reached; `ResetCaret(dir)` re-enters from a direction).
 
 ### Disableable
-Indicates that an element can be semantically disabled.
-```go
-type Disableable interface {
-    IsDisabled() bool
-    SetDisabled(bool)
-}
-```
+Indicates that an element can be semantically disabled (`IsDisabled`, `SetDisabled`).
 
 ### Focusable
-Indicates that an element can receive keyboard focus.
-```go
-type Focusable interface {
-    IsFocusable() bool
-    Focus()
-    Blur()
-}
-```
+Indicates that an element can receive keyboard focus (`IsFocusable`, `Focus`, `Blur`).
 
 ### FormControl
-Indicates that an element acts as a form control exposing a name and value for form collection.
-```go
-type FormControl interface {
-    Node
-    Name() string
-    Value() any
-}
-```
+Indicates that an element acts as a form control exposing a `Name()` and `Value()` for form collection.
 
 ## 🔄 Lifecycle Hooks
 
@@ -72,3 +46,13 @@ Nodes can implement the `Lifecycle` interface to receive notifications when they
 
 * **Connected State:** A node is "connected" when it is reachable from the `Document` root.
 * **Adoption:** When a widget embeds an element, it must respect the adoption registry to ensure that event targets and lookups return the user-visible wrapper.
+
+## Examples
+
+- [`examples/term/widgets`](../../examples/term/widgets/) and [`examples/gfx/widgets`](../../examples/gfx/widgets/) build DOM trees through each port's elements.
+
+## Learn more
+
+- [Core concepts](../../docs/getting-started/concepts.md)
+- [DOM, style and events architecture](../../docs/architecture/dom-style-events.md)
+- [Events and focus](../../docs/core/events-and-focus.md)

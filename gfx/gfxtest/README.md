@@ -5,17 +5,6 @@ Package `gfxtest` tests GFX widgets without opening a window. Its in-memory driv
 Create an `Environment` with `New`, then mount a DOM element or render a Kitex component. Input helpers flush the engine, so assertions can inspect the resulting state immediately.
 
 ```go
-package main
-
-import (
-	"context"
-	"testing"
-
-	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gfxtest"
-)
-
 func TestFieldEditing(t *testing.T) {
 	env := gfxtest.New(t, 320, 120)
 	field := element.TextInput("")
@@ -25,29 +14,6 @@ func TestFieldEditing(t *testing.T) {
 	env.Play("notes", "<Backspace>")
 
 	gfxtest.Expect(t, field).ToHaveValue("note")
-	_ = env.DumpSVG()
-}
-
-func TestWindowOpens(t *testing.T) {
-	fake := gfxtest.NewFakePlatform()
-	app := gfxtest.NewApp(t, gfx.AppConfig{}, fake)
-	app.AddWindow(gfx.WindowConfig{Title: "Notes", Width: 200, Height: 100})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		done <- app.Run(ctx)
-	}()
-
-	win := <-fake.Opened()
-	if win.Title() != "Notes" {
-		t.Errorf("window title = %q, want Notes", win.Title())
-	}
-
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("Run: %v", err)
-	}
 }
 ```
 

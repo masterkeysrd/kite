@@ -24,18 +24,7 @@ p.Then(func(data string) {
 
 ## Wrapping Synchronous Functions
 
-If you have existing synchronous functions, you can easily convert them into asynchronous functions that return a `*Promise` using the `Wrap` and `WrapWithProps` utility functions. This is especially useful for creating reusable fetchers for the `wind` package.
-
-```go
-// 1. A function that only takes a context
-func fetchConfigSync(ctx context.Context) (Config, error) { /* ... */ }
-var FetchConfigAsync = promise.Wrap(fetchConfigSync)
-
-// 2. A function that takes a context and an arguments/properties struct
-type UserProps struct { ID int }
-func fetchUserSync(ctx context.Context, props UserProps) (User, error) { /* ... */ }
-var FetchUserAsync = promise.WrapWithProps(fetchUserSync)
-```
+Convert existing synchronous functions into functions that return a `*Promise` with `promise.Wrap` (context only) and `promise.WrapWithProps` (context plus a props struct). This is especially useful for reusable fetchers for the [`wind`](../../wind/) package.
 
 Both wrappers preserve the supplied context's values, deadline, and cancellation,
 and also cancel the execution context when the scheduler shuts down. A call
@@ -56,3 +45,12 @@ explicitly propagate your request context when operation cancellation matters.
 ## Integration
 
 The `promise` package is automatically integrated with the Kite engine. When you mount a tree with `term.Render` or `gfx.Render` (or `CreateRoot` on either port), the scheduler is automatically wired, and any promises created thereafter will use the engine's bounded worker pool.
+
+## Examples
+
+- [`examples/term/wind`](../../examples/term/wind/): async queries built on promises (`go run ./examples/term/wind`).
+
+## Learn more
+
+- [Wind guide](../../docs/ecosystem/wind.md)
+- [Architecture](../../docs/architecture/index.md)

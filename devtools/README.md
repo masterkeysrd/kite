@@ -13,26 +13,9 @@ The `devtools` package provides essential debugging and inspection tools for Kit
 To enable devtools in your Kite application, use the `devtools.Install` function during your application setup:
 
 ```go
-package main
-
-import (
-    "github.com/masterkeysrd/kite/devtools"
-    "github.com/masterkeysrd/kite/gfx"
-    "github.com/masterkeysrd/kite/term"
-)
-
-// installTerm installs devtools on a terminal engine, before app.Run.
-func installTerm(app *term.Engine) error {
+// Works with any engine: pass app (term) or w.Engine() (GFX window).
+func install(app inspector.Target) error {
     _, err := devtools.Install(app, devtools.Options{
-        ServerAddr: "127.0.0.1:8080",
-    })
-    return err
-}
-
-// installGFX installs devtools on a GFX window, for example from the
-// gfx.Run callback.
-func installGFX(w *gfx.WindowHandle) error {
-    _, err := devtools.Install(w.Engine(), devtools.Options{
         ServerAddr: "127.0.0.1:8080",
     })
     return err
@@ -54,3 +37,13 @@ When enabled, the inspector dashboard provides:
 3. **Fragments**: Compare a fragment’s local offset with its viewport position.
 4. **Layout Visualizer**: Inspect the selected element’s box model.
 5. **Profiler**: Select a timeline span to inspect its phase and duration.
+
+## Examples
+
+- [`examples/term/kites`](../examples/term/kites/): installs devtools with the Kitex and Kites extensions (`go run ./examples/term/kites`).
+
+## Learn more
+
+- [DevTools guide](../docs/tooling/devtools.md)
+- [Performance and benchmarks](../docs/tooling/performance.md)
+- [`devtools/inspector`](inspector/)

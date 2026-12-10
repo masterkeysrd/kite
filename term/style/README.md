@@ -92,3 +92,12 @@ Predefined query constraints & combinators on `style.Q()`:
 ### Performance & Cache Invalidation
 - **0% Overhead Static Matching**: Media queries avoid arbitrary functions or heap allocations during normal render loops.
 - **Selective Cache Invalidation**: The style resolver caches resolved styles. When the viewport is resized, the engine walks the render tree and invalidates *only* the subtrees containing media rules. All other nodes remain cached, resulting in zero overhead.
+
+## Examples
+
+- [`examples/term/styling`](../../examples/term/styling/): styles and pseudo-states (`go run ./examples/term/styling`).
+
+## Learn more
+
+- [Terminal styling guide](../../docs/term/styling.md)
+- [Writing Kite code](../../docs/getting-started/code-style.md)

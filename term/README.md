@@ -19,33 +19,7 @@ Input events travel through the DOM in capture, target and bubble phases. Each f
 Mount a Kitex component with `term.CreateRoot`, or a plain element tree with `Engine.Mount`:
 
 ```go
-package main
-
-import (
-	"context"
-	"log"
-
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term"
-	"github.com/masterkeysrd/kite/term/backend/uv"
-)
-
-// runElement runs an already built element tree until ctx is cancelled.
-func runElement(ctx context.Context, root dom.Element) error {
-	b, err := uv.New()
-	if err != nil {
-		return err
-	}
-
-	app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
-	app.Mount(root)
-
-	return app.Run(ctx)
-}
-
-// runComponent runs a Kitex component until ctx is cancelled.
-func runComponent(ctx context.Context, ui kitex.Node) error {
+func run(ctx context.Context, ui kitex.Node) error {
 	b, err := uv.New()
 	if err != nil {
 		return err
@@ -56,17 +30,18 @@ func runComponent(ctx context.Context, ui kitex.Node) error {
 
 	return app.Run(ctx)
 }
-
-func main() {
-	err := runComponent(context.Background(), kitex.Text("Hello"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	_ = runElement
-}
 ```
 
 `CreateRootIn` manages an existing element instead of the whole document. `term.TerminalFrom(doc)` returns the host services of a document, such as `Clipboard()`.
+
+## Examples
+
+Run any example with `go run ./examples/term/<name>`.
+
+- [`examples/term/widgets`](../examples/term/widgets/): the component gallery.
+- [`examples/term/kitex`](../examples/term/kitex/): Kitex components and hooks.
+- [`examples/term/layout`](../examples/term/layout/) and [`examples/term/styling`](../examples/term/styling/): layout and styling.
+- [`examples/term/capabilities`](../examples/term/capabilities/): terminal capabilities.
 
 ## Related packages
 

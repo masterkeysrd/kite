@@ -3,40 +3,19 @@
 Package `style` describes the layout and appearance of GFX elements in logical pixels. Start with `S()` and chain setters to build a `Style`. Each setter returns a new value, so a base style can be reused for several widgets. The terminal port has a sibling package, [`term/style`](../../term/style/), measured in cells.
 
 ```go
-package main
-
-import (
-	"github.com/masterkeysrd/kite/gfx/style"
-)
-
-var (
-	ink    = style.Hex("#0f172a")
-	accent = style.Hex("#6366f1")
-)
-
-var dark = style.Q().Dark()
-
 var cardHover = style.S().Background(style.Hex("#eef2ff"))
 
 var card = style.S().
 	Padding(16).
-	Color(ink).
+	Color(style.Hex("#0f172a")).
 	Background(style.White).
 	Border(style.BorderRounded(1, style.Hex("#e2e8f0"), 12)).
 	Hover(&cardHover).
-	Media(dark, style.S().
-		Color(style.Hex("#e2e8f0")).
+	Media(style.Q().Dark(), style.S().
 		Background(style.Hex("#1e293b")))
 
-// selected reuses card and adds an outline.
-var selected = card.Outline(style.Outline{Width: 2, Offset: 1, Color: accent})
-
-// responsive switches to a wider padding on large viewports.
+// responsive widens the padding on large viewports.
 var responsive = card.Media(style.Q().MinWidth(900), style.S().Padding(32))
-
-func main() {
-	_, _, _ = card, selected, responsive
-}
 ```
 
 ## Sparse styles

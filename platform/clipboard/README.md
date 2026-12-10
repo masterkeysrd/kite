@@ -9,14 +9,6 @@ The package is port-neutral. On the GFX port, windows and panels use this provid
 Paste handling is the same on both ports: listen for `EventPaste` on any element.
 
 ```go
-package main
-
-import (
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-)
-
-// setup attaches an image-aware paste handler to any element, on any port.
 func setup(el dom.Element, attachImage func(string, []byte)) {
 	el.AddEventListener(event.EventPaste, func(e event.Event) {
 		ce, ok := e.(*event.ClipboardEvent)
@@ -24,25 +16,20 @@ func setup(el dom.Element, attachImage func(string, []byte)) {
 			return
 		}
 
-		for mime, data := range ce.Items {
-			if isImage(mime) {
-				ce.PreventDefault() // cancels the field's default text insertion
-				attachImage(mime, data)
-				return
-			}
+		if data, ok := ce.Items["image/png"]; ok {
+			ce.PreventDefault() // skips the field's default text insertion
+			attachImage("image/png", data)
 		}
-		// No PreventDefault(): the field inserts ce.Text() normally.
 	})
 }
-
-func isImage(mime string) bool {
-	switch mime {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-		return true
-	}
-	return false
-}
 ```
+
+## Examples
+
+- [`examples/term/clipboard`](../../examples/term/clipboard/): copy and paste in the terminal (`go run ./examples/term/clipboard`).
+- [`examples/gfx/capabilities`](../../examples/gfx/capabilities/): desktop capabilities, including the clipboard (`go run ./examples/gfx/capabilities`).
+
+See also the [clipboard guide](../../docs/platforms/clipboard.md).
 
 ## How It Works with Kite's Paste Pipeline
 
