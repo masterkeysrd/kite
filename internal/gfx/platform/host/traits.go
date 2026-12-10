@@ -1,6 +1,9 @@
 package host
 
-import "github.com/masterkeysrd/kite/internal/gfx/platform"
+import (
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/xdg"
+)
 
 // traitsForDarwin returns the macOS convention set: AppKit menus and
 // shortcuts, native traffic lights, a globally hosted app menu, and toolbar
@@ -26,6 +29,22 @@ func traitsForWindows() platform.Traits {
 		RendersTrayMenusInApp:     true,
 		DrawsPopupShadowsInClient: true,
 	}
+}
+
+// traitsForLinuxDesktop maps an XDG_CURRENT_DESKTOP value to the platform
+// conventions for a Linux session. KDE Plasma sessions follow Breeze
+// conventions; every other session falls back to GNOME Adwaita.
+func traitsForLinuxDesktop(desktop string) platform.Traits {
+	tr := platform.Traits{
+		ShortcutOS:     "linux",
+		TitleBarChrome: platform.TitleBarChromeGNOME,
+		MenuOverlay:    platform.MenuOverlayGNOME,
+	}
+	if xdg.IsKDE(desktop) {
+		tr.TitleBarChrome = platform.TitleBarChromeKDE
+		tr.MenuOverlay = platform.MenuOverlayKDE
+	}
+	return tr
 }
 
 // traitsForJS returns the browser (js/wasm) convention set: Ctrl-style

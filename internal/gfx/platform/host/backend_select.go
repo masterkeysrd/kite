@@ -8,6 +8,11 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
+const (
+	Wayland = "wayland"
+	X11     = "x11"
+)
+
 const linuxBackendEnvVar = "KITE_GFX_BACKEND"
 
 type linuxEnv struct {
@@ -33,9 +38,9 @@ func selectLinuxWindow(
 		case platform.LinuxBackendX11:
 			return openX11(opts)
 		}
-	case "wayland":
+	case Wayland:
 		return openWayland(opts)
-	case "x11":
+	case X11:
 		return openX11(opts)
 	default:
 		return nil, fmt.Errorf("gfx/platform: unknown %s %q (want wayland or x11)", linuxBackendEnvVar, env.backend)

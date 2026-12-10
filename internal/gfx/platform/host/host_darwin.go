@@ -14,3 +14,9 @@ func openWindow(opts platform.WindowOptions) (platform.Window, error) {
 func openApp(opts platform.AppOptions) (platform.App, error) {
 	return cocoa.OpenApp(opts)
 }
+
+// DefaultTraits returns the platform behavioural conventions for the running
+// environment.
+func DefaultTraits() platform.Traits {
+	return traitsForDarwin()
+}

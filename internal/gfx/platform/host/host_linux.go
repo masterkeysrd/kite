@@ -11,7 +11,21 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
+	"github.com/masterkeysrd/kite/internal/xdg"
 )
+
+func openApp(opts platform.AppOptions) (platform.App, error) {
+	return selectLinuxApp(
+		opts,
+		linuxEnv{
+			backend:        os.Getenv(linuxBackendEnvVar),
+			waylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
+			x11Display:     os.Getenv("DISPLAY"),
+		},
+		wayland.OpenApp,
+		x11.OpenApp,
+	)
+}
 
 type appOpener func(platform.AppOptions) (platform.App, error)
 
@@ -24,9 +38,9 @@ func selectLinuxApp(
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
 		// Auto-detect below.
-	case "wayland":
+	case Wayland:
 		return openWayland(opts)
-	case "x11":
+	case X11:
 		return openX11(opts)
 	default:
 		return nil, fmt.Errorf("gfx/platform: unknown %s %q (want wayland or x11)", linuxBackendEnvVar, env.backend)
@@ -67,15 +81,8 @@ func openWindow(opts platform.WindowOptions) (platform.Window, error) {
 	)
 }
 
-func openApp(opts platform.AppOptions) (platform.App, error) {
-	return selectLinuxApp(
-		opts,
-		linuxEnv{
-			backend:        os.Getenv(linuxBackendEnvVar),
-			waylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
-			x11Display:     os.Getenv("DISPLAY"),
-		},
-		wayland.OpenApp,
-		x11.OpenApp,
-	)
+// DefaultTraits returns the platform behavioural conventions for the running
+// Linux desktop session.
+func DefaultTraits() platform.Traits {
+	return traitsForLinuxDesktop(xdg.CurrentDesktop())
 }
