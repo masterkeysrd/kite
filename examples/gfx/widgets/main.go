@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"image"
 	"image/color"
 	"math"
@@ -37,7 +38,7 @@ var galleryStyle = GalleryStyle{
 var App = kitex.FC("ComponentGallery", func(kitex.NoProps) kitex.Node {
 	s := galleryStyle
 
-	selected, setSelected := kitex.UseState("all")
+	selected, setSelected := kitex.UseState(initialCategory())
 	query, setQuery := kitex.UseState("")
 
 	visible := filterEntries(selected(), query())
@@ -1234,6 +1235,18 @@ func countIn(category string) int {
 
 type category struct{ ID, Name string }
 
+var startCategory = flag.String("category", "all", "category the gallery starts on")
+
+func initialCategory() string {
+	for _, c := range categories {
+		if c.ID == *startCategory {
+			return c.ID
+		}
+	}
+
+	return "all"
+}
+
 var categories = []category{
 	{"all", "All components"},
 	{"layout", "Layout"},
@@ -1406,5 +1419,5 @@ var banner = func() image.Image {
 }()
 
 func main() {
-	preview.Run("Component gallery", 960, 680, App())
+	preview.Run("Component gallery", 960, 600, App())
 }

@@ -1,6 +1,6 @@
 # Kite Paint Package
 
-The `paint` package is the final stage of the visual pipeline in Kite. It is responsible for taking the immutable physical geometry (the `layout.Fragment` tree) and drawing it into a 2D grid of terminal cells (the `FrameBuffer`).
+This package is terminal-only (the GFX port paints with `internal/gfx/paint`). The `paint` package is the final stage of the visual pipeline in the terminal port. It is responsible for taking the immutable physical geometry (the `layout.Fragment` tree) and drawing it into a 2D grid of terminal cells (the `FrameBuffer`).
 
 ## Intent and Philosophy
 

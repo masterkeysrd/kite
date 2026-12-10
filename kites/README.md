@@ -1,6 +1,6 @@
 # 📦 Kites
 
-Kites is a lightweight, thread-safe external state store for global state management outside of the Virtual DOM (VDOM) tree, inspired by libraries like Zustand and Redux. It uses the **State-Method + Higher-Order Action** pattern directly on `*kites.Store[T]`, integrates with Kitex via selector-based hooks (`kites.Use`, `kites.UseContext`), and ships with a Redux/Zustand-style DevTools inspector (`kites/kitesdt`) featuring automatic action names, field-level diffs, and time-travel debugging.
+Kites is a lightweight, thread-safe external state store for global state management outside of the Virtual DOM (VDOM) tree, inspired by libraries like Zustand and Redux. It uses the **State-Method + Higher-Order Action** pattern directly on `*kites.Store[T]`, integrates with Kitex via selector-based hooks (`kites.Use`, `kites.UseContext`), and ships with a Redux/Zustand-style DevTools inspector (`kites/kitesdt`) featuring automatic action names, field-level diffs, and time-travel debugging. Kites is port-neutral: the store and its hooks run unchanged on the Terminal and GFX ports, and only the element tags in the view code differ.
 
 ## ✨ Features
 
@@ -46,41 +46,98 @@ var AppCtx = kites.NewContext(AppState{
 
 Pass value-receiver method expressions (or `kites.Select` for parameterized selectors) to `kites.UseContext` / `kites.Use`, and pass pointer-receiver method expressions (or `kites.Bind`) to `ctx.Action` / `store.Action`:
 
+The display below uses only `kitex`, so it is the same on every port:
+
 ```go
 package store
 
 import (
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/kites"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
+// CounterDisplay uses only kitex, so it runs on any port.
 var CounterDisplay = kitex.FC("CounterDisplay", func(_ kitex.NoProps) kitex.Node {
 	// Component ONLY re-renders when Counter changes; Theme updates are ignored.
 	count := kites.UseContext(AppCtx, AppState.SelectCounter)
 	aboveTen := kites.UseContext(AppCtx, kites.Select(AppState.IsAbove, 10))
 
-	return term.Box.Style(
-		style.S().Padding(1),
-		term.Span.Style(style.S().Bold(true), kitex.Textf("Counter: %d (above 10: %t)", count, aboveTen)),
-	)
+	return kitex.Textf("Counter: %d (above 10: %t)", count, aboveTen)
 })
+```
 
+The controls use each port's tags. **Terminal:**
+
+```go
+package store
+
+import (
+	"github.com/masterkeysrd/kite/kites"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
+)
+
+// Controls changes the counter from three terminal buttons.
 var Controls = kitex.FC("Controls", func(_ kitex.NoProps) kitex.Node {
 	// Action-only: ctx.Action / ctx.Store() do NOT subscribe to state mutations.
 	addCount := kites.Action(AppCtx.Store(), (*AppState).AddCount)
 
+	addFive := func() {
+		addCount(5)
+	}
+
 	return term.Box(term.BoxProps{},
 		term.Button(term.ButtonProps{
 			OnPress: AppCtx.Action((*AppState).Increment),
-		}, kitex.Text("Increment")),
+		},
+			kitex.Text("Increment"),
+		),
 		term.Button(term.ButtonProps{
 			OnPress: AppCtx.Action(kites.Bind((*AppState).AddCount, 10)),
-		}, kitex.Text("+10")),
-		term.Button(term.ButtonProps{
-			OnPress: func() { addCount(5) },
-		}, kitex.Text("+5")),
+		},
+			kitex.Text("+10"),
+		),
+		term.Button(term.ButtonProps{OnPress: addFive},
+			kitex.Text("+5"),
+		),
+	)
+})
+```
+
+**GFX:**
+
+```go
+package store
+
+import (
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/kites"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+// Controls changes the counter from three GFX buttons.
+var Controls = kitex.FC("Controls", func(_ kitex.NoProps) kitex.Node {
+	// Action-only: ctx.Action / ctx.Store() do NOT subscribe to state mutations.
+	addCount := kites.Action(AppCtx.Store(), (*AppState).AddCount)
+
+	addFive := func() {
+		addCount(5)
+	}
+
+	return gfx.View(gfx.ViewProps{},
+		gfx.Button(gfx.ButtonProps{
+			OnPress: AppCtx.Action((*AppState).Increment),
+		},
+			kitex.Text("Increment"),
+		),
+		gfx.Button(gfx.ButtonProps{
+			OnPress: AppCtx.Action(kites.Bind((*AppState).AddCount, 10)),
+		},
+			kitex.Text("+10"),
+		),
+		gfx.Button(gfx.ButtonProps{OnPress: addFive},
+			kitex.Text("+5"),
+		),
 	)
 })
 ```

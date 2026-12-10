@@ -1,6 +1,6 @@
 # 🌀 Wind
 
-Wind is an async data fetching, caching, and state management library for Kitex inspired by React Query. It simplifies async state management (`IsLoading`, `IsFetching`, `IsError`), automates request deduping, cancels outstanding fetchers when components unmount, and provides an ergonomic mutation API with built-in query invalidation.
+Wind is an async data fetching, caching, and state management library for Kitex inspired by React Query. It simplifies async state management (`IsLoading`, `IsFetching`, `IsError`), automates request deduping, cancels outstanding fetchers when components unmount, and provides an ergonomic mutation API with built-in query invalidation. Wind is port-neutral: queries and mutations run unchanged on the Terminal and GFX ports, and only the provider mount and the element tags differ.
 
 ## ✨ Features
 
@@ -22,17 +22,29 @@ Before starting the engine, mount your views inside `wind.Provider`. Keep one cl
 package main
 
 import (
-	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/wind"
 )
 
-func mount(app *term.Engine, view kitex.Node) {
+// mountTerm hosts the client on the Terminal port.
+func mountTerm(app *term.Engine, view kitex.Node) {
 	client := wind.NewClient()
 	app.OnStop(client.Close)
 
-	root := term.CreateRoot(app)
-	root.Render(wind.Provider(wind.ProviderProps{Client: client}, view))
+	term.CreateRoot(app).
+        Render(wind.Provider(wind.ProviderProps{Client: client}, view))
+}
+
+// mountGFX hosts the client in a GFX window, for example from the
+// gfx.Run callback.
+func mountGFX(w *gfx.WindowHandle, view kitex.Node) {
+	client := wind.NewClient()
+	w.Engine().OnStop(client.Close)
+
+	gfx.CreateRoot(w.Engine()).
+        Render(wind.Provider(wind.ProviderProps{Client: client}, view))
 }
 ```
 
@@ -66,13 +78,11 @@ var PodViewer = kitex.FC("PodViewer", func(props PodKey) kitex.Node {
 		return kitex.Text("Error: " + res.Error.Error())
 	}
 
-	return term.Box.Style(
-		style.S().Padding(1),
-		term.Span.Style(style.S().Bold(true), kitex.Text("Status: " + res.Data.Status)),
-		kitex.Text("CPU Usage: " + res.Data.CPU),
-		term.Button(term.ButtonProps{
-			OnClick: func(e *event.MouseEvent) { res.Refetch() },
-		}, kitex.Text("Manual Refresh")),
+	// Only kitex is used, so this component runs on any port. Call
+	// res.Refetch() from any handler to refresh manually.
+	return kitex.Fragment(
+		kitex.Text("Status: "+res.Data.Status),
+		kitex.Text("CPU Usage: "+res.Data.CPU),
 	)
 })
 ```
@@ -87,8 +97,9 @@ type DeletePodVariables struct {
 	PodName   string
 }
 
-var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node {
-	mutation := wind.UseMutation(
+// useDeletePod returns the mutation shared by both ports' delete buttons.
+func useDeletePod() wind.MutationResult[DeletePodVariables] {
+	return wind.UseMutation(
 		func(ctx context.Context, vars DeletePodVariables) (string, error) {
 			return apiDeletePod(ctx, vars.Namespace, vars.PodName)
 		},
@@ -102,20 +113,52 @@ var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node 
 			},
 		},
 	)
+}
 
-	text := "Delete Pod"
+// DeletePodButton deletes a pod from a terminal button.
+var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node {
+	mutation := useDeletePod()
+
+	label := "Delete Pod"
 	if mutation.IsPending {
-		text = "Deleting..."
+		label = "Deleting..."
 	}
 
-	return term.Button(term.ButtonProps{
-		OnClick: func(e *event.MouseEvent) {
-			mutation.Mutate(DeletePodVariables{
-				Namespace: props.Namespace,
-				PodName:   props.PodName,
-			})
-		},
-	}, kitex.Text(text))
+	remove := func() {
+		mutation.Mutate(DeletePodVariables{
+			Namespace: props.Namespace,
+			PodName:   props.PodName,
+		})
+	}
+
+	return term.Button(term.ButtonProps{OnPress: remove},
+		kitex.Text(label),
+	)
+})
+```
+
+On GFX, the same `useDeletePod` backs a `gfx.Button`; only the tag changes:
+
+```go
+// DeletePodButton deletes a pod from a GFX button.
+var DeletePodButton = kitex.FC("DeletePodButton", func(props PodKey) kitex.Node {
+	mutation := useDeletePod()
+
+	label := "Delete Pod"
+	if mutation.IsPending {
+		label = "Deleting..."
+	}
+
+	remove := func() {
+		mutation.Mutate(DeletePodVariables{
+			Namespace: props.Namespace,
+			PodName:   props.PodName,
+		})
+	}
+
+	return gfx.Button(gfx.ButtonProps{OnPress: remove},
+		kitex.Text(label),
+	)
 })
 ```
 

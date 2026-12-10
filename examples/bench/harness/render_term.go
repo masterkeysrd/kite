@@ -5,17 +5,8 @@ import (
 	"html/template"
 	"slices"
 	"strconv"
-	"strings"
-)
 
-const (
-	svgOpenFmt = `<svg viewBox="0 0 %d %d" role="img" aria-label="Bytes per frame">`
-	svgAxisFmt = `<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#30363d"/>`
-	svgBarFmt  = `<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2">` +
-		`<title>frame %d: %d B</title></line>`
-	svgLabelFmt = `<text x="%d" y="%.1f" fill="#8b949e" font-size="10" text-anchor="end">%s</text>`
-	svgNoteFmt  = `<text x="%d" y="%d" fill="#8b949e" font-size="10">` +
-		`bytes per frame, p50 %d B, p99 %d B, by frame index</text>`
+	"github.com/masterkeysrd/kite/internal/svg"
 )
 
 var termTableHead = []string{
@@ -59,20 +50,26 @@ func bytesChartSVG(perFrame []int64) template.HTML {
 	y := func(v int64) float64 {
 		return chartTop + plotH*(1-float64(min(v, ceil))/float64(ceil))
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, svgOpenFmt, chartW, chartH)
-	fmt.Fprintf(&b, svgAxisFmt, chartLeft, chartW-14, chartTop+plotH, chartTop+plotH)
+	w := newChart(chartW, chartH, "Bytes per frame")
+	axisY := chartTop + plotH
+	w.Line(chartLeft, axisY, chartW-14, axisY, svg.Attrs{Stroke: colAxis})
 	for i, v := range perFrame {
 		x := float64(chartLeft) + plotW*(float64(i)+0.5)/n
-		color := "#d29922"
+		color := colBytes
 		if v > ceil {
-			color = "#f85149"
+			color = colBad
 		}
-		fmt.Fprintf(&b, svgBarFmt, x, x, y(v), chartTop+plotH, color, i+1, v)
+		w.Line(x, y(v), x, axisY, svg.Attrs{
+			Stroke:      color,
+			StrokeWidth: chartBarStroke,
+			Title:       fmt.Sprintf("frame %d: %d B", i+1, v),
+		})
 	}
-	fmt.Fprintf(&b, svgLabelFmt, chartLeft-6, y(ceil)+3, strconv.FormatInt(ceil, 10)+" B")
-	fmt.Fprintf(&b, svgLabelFmt, chartLeft-6, chartTop+plotH+3, "0")
-	fmt.Fprintf(&b, svgNoteFmt, chartLeft, chartH-6, med, top)
-	b.WriteString(`</svg>`)
-	return template.HTML(b.String())
+	muted := chartLabel(colMuted, svg.AnchorEnd)
+	w.Text(chartLeft-6, y(ceil)+3, strconv.FormatInt(ceil, 10)+" B", muted)
+	w.Text(chartLeft-6, axisY+3, "0", muted)
+	w.Text(chartLeft, chartH-6,
+		fmt.Sprintf("bytes per frame, p50 %d B, p99 %d B, by frame index", med, top),
+		chartLabel(colMuted, svg.AnchorAuto))
+	return chartHTML(w)
 }

@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"html/template"
 	"io"
 	"maps"
@@ -20,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/masterkeysrd/kite/internal/svg"
 )
 
 type seriesPair struct {
@@ -286,36 +287,42 @@ func chartSVG(marks []int64, window []int64) template.HTML {
 	plotH := float64(chartH - chartTop - 32)
 	y := func(g int64) float64 { return chartTop + plotH*(1-float64(min(g, ceil))/float64(ceil)) }
 	x := func(t int64) float64 { return float64(chartLeft) + plotW*float64(t-window[0])/float64(span) }
-	var b strings.Builder
-	fmt.Fprintf(&b, `<svg viewBox="0 0 %d %d" role="img" aria-label="Frame interval chart">`, chartW, chartH)
-	fmt.Fprintf(&b, `<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#30363d"/>`, chartLeft, chartW-14, chartTop+plotH, chartTop+plotH)
-	guide := func(v int64, color, label string) {
-		fmt.Fprintf(&b, `<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="%s" stroke-dasharray="4 3"/>`, chartLeft, chartW-14, y(v), y(v), color)
-		fmt.Fprintf(&b, `<text x="%d" y="%.1f" fill="%s" font-size="10" text-anchor="end">%s %.1f ms</text>`, chartW-14, y(v)-3, color, label, float64(v)/1e6)
+	w := newChart(chartW, chartH, "Frame interval chart")
+	axisY := chartTop + plotH
+	w.Line(chartLeft, axisY, chartW-14, axisY, svg.Attrs{Stroke: colAxis})
+	guide := func(v int64, color svg.Color, label string) {
+		w.Line(chartLeft, y(v), chartW-14, y(v), svg.Attrs{Stroke: color, StrokeDash: dashGuides})
+		w.Text(chartW-14, y(v)-3, fmt.Sprintf("%s %.1f ms", label, float64(v)/1e6),
+			chartLabel(color, svg.AnchorEnd))
 	}
-	guide(med, "#3fb950", "p50")
+	guide(med, colGood, "p50")
 	if p99 != med {
-		guide(p99, "#f85149", "p99")
+		guide(p99, colBad, "p99")
 	}
 	clipped := 0
 	for i, g := range gaps {
-		color := "#58a6ff"
+		color := colSeries
 		if g > ceil {
-			color = "#f85149"
+			color = colBad
 			clipped++
 		}
-		fmt.Fprintf(&b, `<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2"><title>interval %d: %.2f ms</title></line>`,
-			x(stamps[i]), x(stamps[i]), y(g), chartTop+plotH, color, i+1, float64(g)/1e6)
+		w.Line(x(stamps[i]), y(g), x(stamps[i]), axisY, svg.Attrs{
+			Stroke:      color,
+			StrokeWidth: chartBarStroke,
+			Title:       fmt.Sprintf("interval %d: %.2f ms", i+1, float64(g)/1e6),
+		})
 	}
 	if clipped > 0 {
-		fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#f85149" font-size="10">%d interval(s) above axis max, clipped</text>`, chartLeft+4, chartTop+12, clipped)
+		w.Text(chartLeft+4, chartTop+12,
+			fmt.Sprintf("%d interval(s) above axis max, clipped", clipped),
+			chartLabel(colBad, svg.AnchorAuto))
 	}
-	fmt.Fprintf(&b, `<text x="%d" y="%.1f" fill="#8b949e" font-size="10" text-anchor="end">%.1f</text><text x="%d" y="%.1f" fill="#8b949e" font-size="10" text-anchor="end">0 ms</text>`,
-		chartLeft-6, y(ceil)+3, float64(ceil)/1e6, chartLeft-6, chartTop+plotH+3)
-	fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#8b949e" font-size="10">0 s</text><text x="%d" y="%d" fill="#8b949e" font-size="10" text-anchor="end">%.1f s</text>`,
-		chartLeft, chartH-6, chartW-14, chartH-6, float64(span)/1e9)
-	b.WriteString(`</svg>`)
-	return template.HTML(b.String())
+	muted := chartLabel(colMuted, svg.AnchorEnd)
+	w.Text(chartLeft-6, y(ceil)+3, fmt.Sprintf("%.1f", float64(ceil)/1e6), muted)
+	w.Text(chartLeft-6, axisY+3, "0 ms", muted)
+	w.Text(chartLeft, chartH-6, "0 s", chartLabel(colMuted, svg.AnchorAuto))
+	w.Text(chartW-14, chartH-6, fmt.Sprintf("%.1f s", float64(span)/1e9), muted)
+	return chartHTML(w)
 }
 
 type runView struct {
@@ -367,32 +374,32 @@ func histogramSVG(gaps []int64) template.HTML {
 	)
 	binW := float64(w-left-14) / float64(len(counts))
 	plotH := float64(h - top - bottom)
-	var b strings.Builder
-	fmt.Fprintf(&b, `<svg viewBox="0 0 %d %d" role="img" aria-label="Frame interval histogram">`, w, h)
-	fmt.Fprintf(&b, `<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="#30363d"/>`, left, w-14, float64(top)+plotH, float64(top)+plotH)
+	doc := newChart(w, h, "Frame interval histogram")
+	axisY := float64(top) + plotH
+	doc.Line(left, axisY, w-14, axisY, svg.Attrs{Stroke: colAxis})
 	for i, c := range counts {
 		if c == 0 {
 			continue
 		}
 		bh := plotH * float64(c) / float64(peak)
 		bx := float64(left) + binW*float64(i) + 2
-		color := "#388bfd"
+		color := colBin
 		switch i {
 		case p99Bin:
-			color = "#f85149"
+			color = colBad
 		case medBin:
-			color = "#3fb950"
+			color = colGood
 		}
-		fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>`, bx, float64(top)+plotH-bh, binW-4, bh, color)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" fill="#e6edf3" font-size="10" text-anchor="middle">%d</text>`, bx+(binW-4)/2, float64(top)+plotH-bh-3, c)
+		doc.Rect(bx, axisY-bh, binW-4, bh, svg.Attrs{Fill: color})
+		doc.Text(bx+(binW-4)/2, axisY-bh-3, strconv.Itoa(c), chartLabel(colText, svg.AnchorMiddle))
 	}
 	for i := range counts {
-		fmt.Fprintf(&b, `<text x="%.1f" y="%d" fill="#8b949e" font-size="10" text-anchor="middle">%s ms</text>`, float64(left)+binW*(float64(i)+0.5), h-18, html.EscapeString(histBinLabel(i)))
+		doc.Text(float64(left)+binW*(float64(i)+0.5), h-18, histBinLabel(i)+" ms",
+			chartLabel(colMuted, svg.AnchorMiddle))
 	}
-	fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#8b949e" font-size="10" text-anchor="end">frames</text>`, left-6, top+10)
-	fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#8b949e" font-size="10" text-anchor="start">green = p50 bin, red = p99 bin</text>`, left, h-4)
-	b.WriteString(`</svg>`)
-	return template.HTML(b.String())
+	doc.Text(left-6, top+10, "frames", chartLabel(colMuted, svg.AnchorEnd))
+	doc.Text(left, h-4, "green = p50 bin, red = p99 bin", chartLabel(colMuted, svg.AnchorStart))
+	return chartHTML(doc)
 }
 
 type bar struct {

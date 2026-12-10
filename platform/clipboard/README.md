@@ -2,34 +2,45 @@
 
 Optional OS-native [`clipboard.Clipboard`](../../core/clipboard/clipboard.go) provider for Kite with multi-MIME support (`text/plain`, `text/html`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/tiff`, and `text/uri-list`).
 
-By default, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../internal/term/engine/terminal.go), which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the engine.
+The package is port-neutral. On the GFX port, windows and panels use this provider by default (`AppConfig.Clipboard` nil installs the operating system's clipboard), and `AppConfig.Clipboard` replaces it for every surface. On the Terminal port, Kite uses terminal OSC 52 via [`engine.ClipboardProxy`](../../internal/term/engine/terminal.go) by default, which is SSH-safe but limited to `text/plain`. Local terminal applications that need rich clipboard formats (such as pasted images or HTML) can use `term.WithClipboard(clipboard.New())` when constructing the engine.
 
 ## Usage
+
+Paste handling is the same on both ports: listen for `EventPaste` on any element.
 
 ```go
 package main
 
 import (
-	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 )
 
-func setup(textarea *element.TextAreaElement, attachImage func(string, []byte)) {
-	textarea.AddEventListener(event.EventPaste, func(e event.Event) {
+// setup attaches an image-aware paste handler to any element, on any port.
+func setup(el dom.Element, attachImage func(string, []byte)) {
+	el.AddEventListener(event.EventPaste, func(e event.Event) {
 		ce, ok := e.(*event.ClipboardEvent)
 		if !ok {
 			return
 		}
 
 		for mime, data := range ce.Items {
-			if mime == "image/png" || mime == "image/jpeg" || mime == "image/gif" || mime == "image/webp" {
-				ce.PreventDefault() // cancels textarea's default text insertion
+			if isImage(mime) {
+				ce.PreventDefault() // cancels the field's default text insertion
 				attachImage(mime, data)
 				return
 			}
 		}
-		// No PreventDefault(): textarea inserts ce.Text() normally.
+		// No PreventDefault(): the field inserts ce.Text() normally.
 	})
+}
+
+func isImage(mime string) bool {
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return false
 }
 ```
 
@@ -55,7 +66,7 @@ Other platforms compile cleanly and return `clipboard.ErrUnsupported`.
 
 ## Direct API
 
-`SystemClipboard` implements `terminal.Clipboard`:
+`SystemClipboard` implements `clipboard.Clipboard` (also exposed as `term.Clipboard` and `gfx.Clipboard`):
 
 - `ListFormats() *promise.Promise[[]string]`
 - `Read(mime string) *promise.Promise[[]byte]`

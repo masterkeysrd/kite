@@ -1,30 +1,46 @@
 # 🚀 Kite Examples
 
-Explore the [terminal examples](term/), [GFX examples](gfx/), and [native performance harness](bench/).
+Kite has two ports, and each has its own set of runnable examples: [terminal examples](term/), [GFX examples](gfx/), and a [native performance harness](bench/) that measures both. Run everything from the repository root.
 
 ## 🏃 Running Examples
 
-Run a terminal example from the repository root:
+| Port | Command | Where it runs |
+| --- | --- | --- |
+| Terminal | `go run ./examples/term/widgets` | Your terminal. Most demos show their quit key in a bar at the bottom. |
+| GFX | `go run ./examples/gfx/widgets` | A native window on macOS, Linux and Windows. |
 
-```bash
-go run ./examples/term/widgets
-```
-
-## 📋 Available Examples
-
-### GFX GPU showcases
-
-Start with `App` in each demo’s `main.go` to see how its Kitex components fit together.
-The counter, for example, passes session state and two action buttons to `SessionCard`.
-Component definitions and the named `Styles` struct live in the same file;
-only window startup and headless export are shared.
-
-Run a demo from the repository root to open a native macOS window; on other platforms it prints a headless summary.
-Pass `-headless` for a summary on any platform, or export a frame without a window:
+Every GFX demo also renders headlessly. Pass `-headless` for a one-frame summary on any platform, or `-out` to export that frame as an SVG without opening a window. On a platform without native windows the demo falls back to the headless frame by itself:
 
 ```sh
 go run ./examples/gfx/dashboard -out preview.svg
 ```
+
+## 📋 Terminal examples
+
+Run any of them with `go run ./examples/term/<name>`.
+
+| Example | Command | Features |
+| --- | --- | --- |
+| [widgets](term/widgets/) | `go run ./examples/term/widgets` | A live card for every element: `Box`, `Span`, `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog` |
+| [text](term/text/) | `go run ./examples/term/text` | Cell attributes, inline spans, `::selection` styling, Unicode/CJK/emoji grapheme alignment, wrapping/overflow modes, and an interactive text sandbox |
+| [layout](term/layout/) | `go run ./examples/term/layout` | Tabbed showcase of Flexbox, CSS Grid presets, Tables, Lists, and responsive `@media` breakpoints |
+| [styling](term/styling/) | `go run ./examples/term/styling` | RGBA blending and subtree `Opacity`, `Dialog` and anchored `Overlay` flipping, border presets and `BorderCollapse`, custom scrollbars, pseudo-states, `ColorScheme` media rules, `BackdropFilter`/`MixBlendMode`, `Transform` and `style.Animation` |
+| [capabilities](term/capabilities/) | `go run ./examples/term/capabilities` | Host and protocol capabilities: BEL bell, OSC 9;4 progress bar, OSC 2 window title, live viewport size, backend capability summary, and keyboard/mouse inspection |
+| [navigation](term/navigation/) | `go run ./examples/term/navigation` | Directional arrow-key spatial focus navigation with a virtual arrow pad |
+| [animation](term/animation/) | `go run ./examples/term/animation` | Property interpolation, easing curves, and animated Grid track interpolation |
+| [kitex](term/kitex/) | `go run ./examples/term/kitex` | `kitex.Map` keyed lists, `UseFocus`/`UseKeyboard`, nested `CreateContext` providers, refs, `UseEffectCleanup`, and `UseReducer` |
+| [autocomplete](term/autocomplete/) | `go run ./examples/term/autocomplete` | Command-palette autocomplete menu anchored with `term.Overlay` and toggled with `Ctrl+Space` |
+| [form](term/form/) | `go run ./examples/term/form` | Declarative validation, selects, radios, checkboxes, and submission payloads via `form` |
+| [kites](term/kites/) | `go run ./examples/term/kites` | Selector-sliced global state store via `kites` |
+| [wind](term/wind/) | `go run ./examples/term/wind` | Async queries, background refetches, and cache-invalidating mutations via `wind` |
+| [flight](term/flight/) | `go run ./examples/term/flight` | Stack-based route navigation via `flight` |
+| [stage](term/stage/) | `go run ./examples/term/stage` | Component workbench (`x/stage`) for isolated component stories |
+| [trail](term/trail/) | `go run ./examples/term/trail` | Inline CLI with `trail`: `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls |
+| [clipboard](term/clipboard/) | `go run ./examples/term/clipboard` | The OS-native multi-MIME `platform/clipboard` provider |
+
+## 🖼️ GFX examples
+
+Run any of them with `go run ./examples/gfx/<name>`. Start with `App` in each demo's `main.go` to see how its Kitex components fit together. Component definitions and the named `Style` structs live in the same file; only window startup and headless export are shared.
 
 | Example | Command | Features |
 | --- | --- | --- |
@@ -35,40 +51,21 @@ go run ./examples/gfx/dashboard -out preview.svg
 | [Todo list](gfx/todo/) | `go run ./examples/gfx/todo` | Keyed rows, inline editing, filters, scrolling list and keyboard-only use |
 | [Gallery](gfx/gallery/) | `go run ./examples/gfx/gallery` | Generated images, wrapped thumbnail grid, filter, full-window viewer overlay, zoom and panning |
 | [Component gallery](gfx/widgets/) | `go run ./examples/gfx/widgets` | A card for every GFX element: sidebar categories, search, wrapped scrolling grid, forms, lists, table, progress, image, overlay and dialog |
-| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Interactive playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and Responsive `@media` + `gfx.UseViewport` |
-| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | GPU `BackdropFilter` (Gaussian blur + 7 color-matrix ops), all 12 CSS `MixBlendMode` values, `Opacity`, shadows/outlines, frosted modal dialog, `gfx.UseTheme()` OS theme/accent/accessibility, transforms, and animations |
-| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar & shortcuts, context menus, dynamic system tray icon, native OS window/panel backdrops (`BackdropWindow`/`BackdropPanel`) & app-wide theme sync, auto-height tray panel, `--tray-only` accessory mode, plus dedicated **Clipboard** (multi-MIME copy/paste & paste event inspector) and **Launcher** (`platform/open` URL/path/reveal) tabs |
+| [Typography](gfx/text/) | `go run ./examples/gfx/text` | Per-rune multi-script and BiDi fallback, color emoji across sizes, font weights and styles, and an IME and editing sandbox |
+| [Layout engine](gfx/layout/) | `go run ./examples/gfx/layout` | Playground for Flexbox, CSS Grid, Table `BorderCollapse`, Lists, `Classic`/`Overlay` scrollbars, and responsive `@media` with `gfx.UseViewport` |
+| [Styling & compositing](gfx/styling/) | `go run ./examples/gfx/styling` | `BackdropFilter` (Gaussian blur and color-matrix ops), all 12 `MixBlendMode` values, `Opacity`, shadows and outlines, frosted modal dialog, `gfx.UseTheme()`, transforms, and animations |
+| [Desktop capabilities](gfx/capabilities/) | `go run ./examples/gfx/capabilities` | Menu bar and shortcuts, context menus, system tray icon and auto-height tray panel, native window/panel backdrops, custom titlebars, window opacity, `--tray-only` accessory mode, plus **Clipboard** and **Launcher** tabs |
 
-### GFX platform services
+The **Clipboard** workbench and **Resource launcher** live inside [Desktop capabilities](gfx/capabilities/):
 
-The **Clipboard** workbench and **Resource launcher** live inside [Desktop capabilities](gfx/capabilities/) (`go run ./examples/gfx/capabilities`):
-
-- **Clipboard tab** — Copy the editable draft, paste text into a separate preview, list MIME formats, read/write custom MIME payloads, and inspect `ClipboardEvent` paste items.
-- **Launcher tab** — Open URLs (`open.URL`), open local files/folders (`open.Path`), or reveal items in the file manager (`open.Reveal`) with editable targets and presets.
+- **Clipboard tab**: copy the editable draft, paste text into a separate preview, list MIME formats, read and write custom MIME payloads, and inspect `ClipboardEvent` paste items.
+- **Launcher tab**: open URLs (`open.URL`), open local files and folders (`open.Path`), or reveal items in the file manager (`open.Reveal`) with editable targets and presets.
 
 Opening the showcase does not read or write the system clipboard, open a browser, or launch a file handler until you click an action.
 
-### Terminal Controls & Text
-- **[widgets](term/widgets/)**: A component gallery with a live card for every element: `Box`, `Span`, `Br`, `Label`, lists, `Button`, `Input`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Table`, `Overlay`, and `Dialog`.
-- **[text](term/text/)**: Cell attributes, inline spans, `::selection` styling, Unicode/CJK/emoji grapheme alignment, wrapping/overflow modes, and an interactive text sandbox.
+## ⏱️ Benchmarks
 
-### Terminal Layouts, Styling, Capabilities & Animation
-- **[layout](term/layout/)**: Unified tabbed showcase of Flexbox, CSS Grid presets, Tables, Lists, and Responsive `@media` breakpoints.
-- **[styling](term/styling/)**: Unified 7-tab showcase of uniform 4-band RGBA color blending and subtree `Opacity`, top-layer `Dialog` and anchored `Overlay` smart flipping, border presets/`BorderCustom`/`BorderCollapse`/custom scrollbars, pseudo-states, theme contexts with `ColorScheme` media rules, `BackdropFilter`/`MixBlendMode` compositing, and paint-only `Transform` + declarative `style.Animation` motion.
-- **[capabilities](term/capabilities/)**: Interactive showcase of terminal host and protocol capabilities: BEL bell, OSC 9;4 native progress bar states, OSC 2 window title, live viewport dimensions, backend capability summary, and keyboard/mouse input inspection.
-- **[navigation](term/navigation/)**: Directional arrow-key spatial focus navigation with a virtual arrow pad.
-- **[animation](term/animation/)**: Property interpolation, easing curves, and animated CSS Grid track interpolation (`Box Tweens` and `Grid Tracks`).
-
-### ⚛️ Kitex & Ecosystem (Terminal)
-- **[kitex](term/kitex/)**: Unified tabbed showcase of `kitex.Map` keyed lists, `UseFocus`/`UseKeyboard` hooks, nested `CreateContext` providers, mutable & DOM refs, `UseEffectCleanup`, and `UseReducer`.
-- **[autocomplete](term/autocomplete/)**: Input-driven command palette autocomplete menu anchored via `term.Overlay` and toggled with `Ctrl+Space`.
-- **[form](term/form/)**: Declarative form validation, selects, radios, checkboxes, and submission payloads via `form`.
-- **[kites](term/kites/)**: Selector-sliced global state store via `kites`.
-- **[wind](term/wind/)**: Async queries, background refetches, and cache-invalidating mutations via `wind`.
-- **[flight](term/flight/)**: Stack-based route navigation via `flight`.
-- **[stage](term/stage/)**: Component workbench (`x/stage`) for isolated terminal component stories.
-- **[trail](term/trail/)**: Ink-like inline CLI app with `trail`, featuring `<Static>` scrollback logging, dynamic frame heights, animated spinners, and keyboard controls.
-- **[clipboard](term/clipboard/)**: Integration with the OS-native multi-MIME `platform/clipboard` provider.
+[`bench/`](bench/) holds the native harness: `kite-gfx` draws the GPU workloads and `kite-term` is its terminal-port counterpart, both driven by the same `harness`. See its README for the commands.
 
 ---
 

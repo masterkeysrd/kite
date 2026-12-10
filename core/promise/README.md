@@ -55,4 +55,4 @@ explicitly propagate your request context when operation cancellation matters.
 
 ## Integration
 
-The `promise` package is automatically integrated with the Kite engine. When you call `term.Render`, the scheduler is automatically wired, and any promises created thereafter will use the engine's bounded worker pool.
+The `promise` package is automatically integrated with the Kite engine. When you mount a tree with `term.Render` or `gfx.Render` (or `CreateRoot` on either port), the scheduler is automatically wired, and any promises created thereafter will use the engine's bounded worker pool.

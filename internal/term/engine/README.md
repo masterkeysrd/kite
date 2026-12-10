@@ -1,6 +1,6 @@
 # Kite Engine Package
 
-The `engine` package acts as the central nervous system of the Kite framework. It orchestrates the entire application lifecycle, binding the logical DOM, event system, and the rendering pipelines (`style`, `layout`, `paint`) into a cohesive, high-performance frame loop.
+This package is terminal-only (the Terminal port's engine; the GFX port has its own under `internal/gfx/engine`). The `engine` package acts as the central nervous system of the terminal port. It orchestrates the entire application lifecycle, binding the logical DOM, event system, and the rendering pipelines (`style`, `layout`, `paint`) into a cohesive, high-performance frame loop.
 
 ## Intent and Philosophy
 

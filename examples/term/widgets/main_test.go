@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -122,6 +123,26 @@ func TestCardsSitSideBySideAndGridScrolls(t *testing.T) {
 	after, _ := last.GetBoundingClientRect()
 	if after.Origin.Y >= before.Origin.Y {
 		t.Errorf("scrolling should bring the last card up: before %g, after %g", before.Origin.Y, after.Origin.Y)
+	}
+}
+
+func TestStartCategoryShowsCompleteCards(t *testing.T) {
+	previous := *startCategory
+	*startCategory = "text"
+	t.Cleanup(func() {
+		*startCategory = previous
+	})
+
+	h := mount(t)
+	shown := filterEntries("text", "")
+	text(t, h, "count", fmt.Sprintf("%d of %d components", len(shown), len(entries)))
+	grid, _ := node(t, h, "grid").GetBoundingClientRect()
+	for _, e := range shown {
+		card, _ := node(t, h, "card-"+e.ID).GetBoundingClientRect()
+		if card.Origin.X+card.Size.Width > grid.Origin.X+grid.Size.Width ||
+			card.Origin.Y+card.Size.Height > grid.Origin.Y+grid.Size.Height {
+			t.Errorf("card %s %+v is clipped by the grid %+v", e.ID, card, grid)
+		}
 	}
 }
 

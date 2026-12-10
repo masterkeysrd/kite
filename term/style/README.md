@@ -1,6 +1,6 @@
 # Package style
 
-The `style` package manages the sparse `Style` definitions and the fully-resolved `Computed` styles for the Kite framework. It implements a four-layer cascade resolution system inspired by CSS.
+The `style` package is terminal-only by design (cell units; the GFX port has its own in [`gfx/style`](../../gfx/style/)). It manages the sparse `Style` definitions and the fully-resolved `Computed` styles for the Kite framework. It implements a four-layer cascade resolution system inspired by CSS.
 
 ## 🏛 Architecture
 

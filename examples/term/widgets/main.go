@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"image/color"
 	"os"
@@ -46,7 +47,7 @@ var appStyle = AppStyle{
 // App is the component gallery: a category sidebar, a search box and live demos.
 var App = kx.FC("ComponentGallery", func(kx.NoProps) kx.Node {
 	s := appStyle
-	selected, setSelected := kx.UseState("all")
+	selected, setSelected := kx.UseState(initialCategory())
 	query, setQuery := kx.UseState("")
 	visible := filterEntries(selected(), query())
 
@@ -1122,6 +1123,18 @@ var ResetDialog = kx.FC("ResetDialog", func(p ResetDialogProps) kx.Node {
 
 type category struct{ ID, Name string }
 
+var startCategory = flag.String("category", "all", "category the gallery starts on")
+
+func initialCategory() string {
+	for _, c := range categories {
+		if c.ID == *startCategory {
+			return c.ID
+		}
+	}
+
+	return "all"
+}
+
 var categories = []category{
 	{"all", "All components"},
 	{"layout", "Layout"},
@@ -1343,8 +1356,22 @@ var quietButtonStyle = st.S().
 		Underline(true)).
 	Disabled(st.S().Foreground(st.RGB(110, 115, 130)))
 
+const (
+	snapshotWidth  = 120
+	snapshotHeight = 38
+)
+
 func main() {
 	defer demoutil.SetupLogging()()
+
+	done, err := demoutil.SnapshotOnRequest(App(), snapshotWidth, snapshotHeight)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if done {
+		return
+	}
 
 	b, err := uv.New()
 	if err != nil {

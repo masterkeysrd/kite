@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -10,7 +11,7 @@ import (
 
 const (
 	windowWidth  = 960
-	windowHeight = 680
+	windowHeight = 600
 )
 
 func bounds(t *testing.T, env *gfxtest.Environment, id string) geom.Rect {
@@ -132,6 +133,26 @@ func TestCardsFillTwoColumns(t *testing.T) {
 	if right := grid.Origin.X + grid.Size.Width; right > windowWidth ||
 		grid.Origin.Y+grid.Size.Height > windowHeight+0.5 {
 		t.Errorf("grid %+v overflows the %dx%d window", grid, windowWidth, windowHeight)
+	}
+}
+
+func TestStartCategoryShowsCompleteCards(t *testing.T) {
+	previous := *startCategory
+	*startCategory = "text"
+	t.Cleanup(func() {
+		*startCategory = previous
+	})
+
+	env := mount(t)
+	shown := filterEntries("text", "")
+	text(t, env, "count", fmt.Sprintf("%d of %d components", len(shown), len(entries)))
+	grid := bounds(t, env, "grid")
+	for _, e := range shown {
+		card := bounds(t, env, "card-"+e.ID)
+		if card.Origin.X+card.Size.Width > grid.Origin.X+grid.Size.Width ||
+			card.Origin.Y+card.Size.Height > grid.Origin.Y+grid.Size.Height {
+			t.Errorf("card %s %+v is clipped by the grid %+v", e.ID, card, grid)
+		}
 	}
 }
 

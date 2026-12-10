@@ -23,5 +23,5 @@ With the inspector connected to a running example, check both light and dark mod
 
 - Use the button beside the filter to expand the whole tree; use it again to collapse it. In the Components view, **Components** hides host nodes and **All Nodes** includes them.
 - Select a nested DOM node, then move focus to its details. Its tree row should keep the leading selection bar. Tab to another row and press Enter or Space to select it.
-- In Fragments, compare a nested fragment’s local offset and viewport origin. Both are measured in terminal cells; a local offset of zero need not mean it starts at the viewport origin.
+- In Fragments, compare a nested fragment’s local offset and viewport origin. Both are measured in the port's units (terminal cells or GFX logical pixels); a local offset of zero need not mean it starts at the viewport origin.
 - Record a profile and select a span. Its name and duration should be available even when the bar is too narrow to show its label.

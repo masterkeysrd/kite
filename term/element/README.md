@@ -1,6 +1,6 @@
 # element
 
-Package `element` provides high-level logical DOM components for Kite. These components wrap base `dom.Element` and `dom.TextNode` implementations to provide default styles, a declarative API, and fluent builder-style modifiers.
+Package `element` is terminal-only by design: it provides the Terminal port's high-level logical DOM components (the GFX port has its own in [`gfx/element`](../../gfx/element/)). These components wrap base `dom.Element` and `dom.TextNode` implementations to provide default styles, a declarative API, and fluent builder-style modifiers.
 
 ## Declarative API
 

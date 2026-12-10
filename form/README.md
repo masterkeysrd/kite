@@ -1,6 +1,6 @@
 # 📝 Form
 
-Form provides a high-level form state and validation engine for Kitex applications. It is inspired by React Hook Form and provides strongly-typed form management, automatic mapping from raw DOM map data to Go structs, and asynchronous submission handling.
+Form provides a high-level form state and validation engine for Kitex applications. It is inspired by React Hook Form and provides strongly-typed form management, automatic mapping from raw DOM map data to Go structs, and asynchronous submission handling. Form is port-neutral: the state, validation and submission logic are identical on the Terminal and GFX ports. Terminal can submit a `term.Form`; GFX drives controlled `gfx.TextInput` fields (see the next sections).
 
 ## ✨ Features
 
@@ -30,9 +30,24 @@ type UserForm struct {
 }
 ```
 
-### 2. Initialize the hook
+Validation only sees the typed values, so it is the same on every port:
 
-Inside a Kitex functional component, initialize the form using `form.Use`:
+```go
+// validate returns a map of field names to error messages.
+func validate(values UserForm) map[string]string {
+	errors := make(map[string]string)
+	if len(values.Name) < 3 {
+		errors["name"] = "Name must be at least 3 characters"
+	}
+	return errors
+}
+```
+
+### 2. Initialize the hook and connect it to the UI
+
+Inside a Kitex functional component, initialize the form with `form.Use` and render each port's controls from `api.State()`.
+
+**Terminal.** Use `term.Form`, or manually wire form elements to the `HandleSubmit` function:
 
 ```go
 package main
@@ -42,70 +57,148 @@ import (
 
 	"github.com/masterkeysrd/kite/form"
 	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
 )
 
-var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
-	formAPI := form.Use(form.Options[UserForm]{
-		InitialValues: UserForm{Name: "Default User", Age: 18},
-		Validate: func(values UserForm) map[string]string {
-			errors := make(map[string]string)
-			if len(values.Name) < 3 {
-				errors["name"] = "Name must be at least 3 characters"
-			}
-			return errors
-		},
-	})
+// MyFormStyle holds the styles of MyForm.
+type MyFormStyle struct {
+	Row, Error style.Style
+}
 
-	onSubmit := func(values UserForm) error {
+var myFormStyle = MyFormStyle{
+	Row:   style.S().Margin(0, 0, 1, 0),
+	Error: style.S().Foreground(style.Hex("#f87171")),
+}
+
+// MyForm wires form elements to the HandleSubmit function.
+var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
+	s := myFormStyle
+	api := form.Use(form.Options[UserForm]{
+		InitialValues: UserForm{Name: "Default User", Age: 18},
+		Validate:      validate,
+	})
+	state := api.State()
+
+	save := func(values UserForm) error {
 		// Handle API request or state update here
 		fmt.Printf("Submitting: %+v\n", values)
 		return nil // returning an error populates the "root" error
 	}
 
-	state := formAPI.State()
-
-	// ... Render your UI ...
-```
-
-### 3. Connect to the UI
-
-Use `term.Form` or manually wire form elements to the `HandleSubmit` function:
-
-```go
-	return term.Form(term.FormProps{
-		OnSubmit: formAPI.HandleSubmit(onSubmit),
-	},
-		term.Box.Style(
-			style.S().Margin(0, 0, 1, 0),
+	return term.Form(term.FormProps{OnSubmit: api.HandleSubmit(save)},
+		term.Box.Style(s.Row,
 			term.Input(term.InputProps{
 				Name:  "name",
 				Value: state.Values.Name,
 			}),
 			kitex.If(state.Errors["name"] != "", func() kitex.Node {
-				return term.Span.Style(style.S().Foreground(style.Hex("#f87171")), kitex.Text(state.Errors["name"]))
+				return term.Span.Style(s.Error,
+					kitex.Text(state.Errors["name"]),
+				)
 			}),
 		),
-		
-		term.Box.Style(
-			style.S().Margin(0, 0, 1, 0),
+		term.Box.Style(s.Row,
 			term.Checkbox(term.CheckboxProps{
 				Name:    "is_active",
 				Checked: state.Values.IsActive,
 			}),
 		),
-
 		term.Button(term.ButtonProps{
 			Type:     "submit",
 			Disabled: state.IsSubmitting,
-		}, kitex.IfElse(state.IsSubmitting, kitex.Text("Saving..."), kitex.Text("Save"))),
-
+		},
+			kitex.IfElse(state.IsSubmitting, kitex.Text("Saving..."), kitex.Text("Save")),
+		),
 		kitex.If(state.Errors["root"] != "", func() kitex.Node {
 			return kitex.Text(state.Errors["root"])
 		}),
 	)
 })
 ```
+
+**GFX.** There is no `<form>` wrapper: read each control from `state.Values`, update it with `SetField` and report blur with `Touch`. This sample reuses `UserForm` and `validate` from above:
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/form"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+// MyFormStyle holds the styles of MyForm.
+type MyFormStyle struct {
+	Form, Error style.Style
+}
+
+var myFormStyle = MyFormStyle{
+	Form:  style.S().Padding(16),
+	Error: style.S().Color(style.Hex("#f87171")),
+}
+
+// MyForm drives controlled fields through the form API.
+var MyForm = kitex.FC("MyForm", func(_ kitex.NoProps) kitex.Node {
+	s := myFormStyle
+	api := form.Use(form.Options[UserForm]{
+		InitialValues: UserForm{Name: "Default User", Age: 18},
+		Validate:      validate,
+	})
+	state := api.State()
+
+	setName := func(value string) {
+		api.SetField("name", value)
+	}
+
+	touchName := func(*event.FocusEvent) {
+		api.Touch("name")
+	}
+
+	save := func() {
+		api.SubmitAsync(func(ctx context.Context, values UserForm) error {
+			fmt.Printf("Submitting: %+v\n", values)
+			return nil
+		})
+	}
+
+	label := "Save"
+	if state.IsSubmitting {
+		label = "Saving..."
+	}
+
+	return gfx.View.Style(s.Form,
+		gfx.TextInput(gfx.TextInputProps{
+			ID:              "name",
+			Value:           state.Values.Name,
+			AccessibleLabel: "Name",
+			OnChange:        setName,
+			OnBlur:          touchName,
+		}),
+		kitex.If(state.Errors["name"] != "", func() kitex.Node {
+			return gfx.View.Style(s.Error,
+				kitex.Text(state.Errors["name"]),
+			)
+		}),
+		gfx.Button(gfx.ButtonProps{
+			Disabled: state.IsSubmitting,
+			OnPress:  save,
+		},
+			kitex.Text(label),
+		),
+		kitex.If(state.Errors["root"] != "", func() kitex.Node {
+			return kitex.Text(state.Errors["root"])
+		}),
+	)
+})
+```
+
+See the [profile editor example](../examples/gfx/form_demo/) for a complete GFX window.
 
 ## 🛠 API Reference
 

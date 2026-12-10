@@ -27,7 +27,7 @@ If the requested port is already in use, the inspector will automatically find a
 - **Dynamic Port Selection**: Automatically fallback to an available port if the default one is occupied.
 - **Node Selection**: Click on any node in the tree to view its details.
 - **Computed Styles**: Inspect the fully resolved computed styles for the selected node.
-- **Layout Coordinates**: View the absolute bounding box (X, Y, Width, Height) of the selected node in terminal cells.
+- **Layout Coordinates**: View the absolute bounding box (X, Y, Width, Height) of the selected node in the port's units (terminal cells on the Terminal port, logical pixels on GFX).
 
 ## How it Works
 

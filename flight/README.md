@@ -1,6 +1,6 @@
 # ✈️ Flight
 
-Flight is a standard-compliant, wrapper-free stack-based navigation system for Kitex applications. By favoring a type-safe stack navigator (push/pop) over URL-based path routing, Flight provides a paradigm that matches TUI (Terminal User Interface) design patterns and enforces strict keyboard focus containment to the active screen.
+Flight is a standard-compliant, wrapper-free stack-based navigation system for Kitex applications. By favoring a type-safe stack navigator (push/pop) over URL-based path routing, Flight provides a paradigm that matches terminal and desktop app design patterns and enforces strict keyboard focus containment to the active screen. Flight is port-neutral: the stack, hooks and routes are identical on the Terminal and GFX ports, and only the screens' element tags differ.
 
 ## ✨ Features
 
@@ -21,7 +21,6 @@ package main
 import (
 	"github.com/masterkeysrd/kite/flight"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // Define your routes
@@ -50,36 +49,120 @@ var App = kitex.FC("App", func(_ kitex.NoProps) kitex.Node {
 
 ### Navigating Between Screens
 
-Use the `flight.UseNavigation()` hook to access the `Navigator` interface and execute actions:
+Use the `flight.UseNavigation()` hook to access the `Navigator` interface and execute actions. The screens use each port's tags; the navigation calls are the same.
+
+**Terminal:**
 
 ```go
+package main
+
+import (
+	"github.com/masterkeysrd/kite/flight"
+	"github.com/masterkeysrd/kite/kitex"
+	"github.com/masterkeysrd/kite/term"
+	"github.com/masterkeysrd/kite/term/style"
+)
+
+// ScreenStyle holds the styles shared by both screens.
+type ScreenStyle struct {
+	Screen style.Style
+}
+
+var screenStyle = ScreenStyle{
+	Screen: style.S().Padding(1, 2),
+}
+
+// HomeView is the first screen.
 var HomeView = kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
+	s := screenStyle
 	nav := flight.UseNavigation()
 
-	return term.Box.Style(
-		style.S().Padding(1, 2),
-		term.Span.Style(style.S().Bold(true), kitex.Text("Welcome Home")),
-		term.Button(term.ButtonProps{
-			OnPress: func() {
-				// Push a new details route onto the stack
-				nav.Push(DetailsRoute{ItemID: "42"})
-			},
-		}, kitex.Text("Go to Details")),
+	openDetails := func() {
+		// Push a new details route onto the stack
+		nav.Push(DetailsRoute{ItemID: "42"})
+	}
+
+	return term.Box.Style(s.Screen,
+		kitex.Text("Welcome Home"),
+		term.Button(term.ButtonProps{OnPress: openDetails},
+			kitex.Text("Go to Details"),
+		),
 	)
 })
 
+// DetailsView shows one item and can go back.
 var DetailsView = kitex.FC("DetailsView", func(props string) kitex.Node {
+	s := screenStyle
 	nav := flight.UseNavigation()
 
-	return term.Box.Style(
-		style.S().Padding(1, 2),
-		kitex.Text("Item Details: " + props),
-		term.Button(term.ButtonProps{
-			OnPress: func() {
-				// Pop the screen to return to the home screen
-				nav.Pop()
-			},
-		}, kitex.Text("Go Back")),
+	goBack := func() {
+		// Pop the screen to return to the home screen
+		nav.Pop()
+	}
+
+	return term.Box.Style(s.Screen,
+		kitex.Text("Item Details: "+props),
+		term.Button(term.ButtonProps{OnPress: goBack},
+			kitex.Text("Go Back"),
+		),
+	)
+})
+```
+
+**GFX:**
+
+```go
+package main
+
+import (
+	"github.com/masterkeysrd/kite/flight"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/kitex"
+)
+
+// ScreenStyle holds the styles shared by both screens.
+type ScreenStyle struct {
+	Screen style.Style
+}
+
+var screenStyle = ScreenStyle{
+	Screen: style.S().Padding(16),
+}
+
+// HomeView is the first screen.
+var HomeView = kitex.FC("HomeView", func(_ kitex.NoProps) kitex.Node {
+	s := screenStyle
+	nav := flight.UseNavigation()
+
+	openDetails := func() {
+		// Push a new details route onto the stack
+		nav.Push(DetailsRoute{ItemID: "42"})
+	}
+
+	return gfx.View.Style(s.Screen,
+		kitex.Text("Welcome Home"),
+		gfx.Button(gfx.ButtonProps{OnPress: openDetails},
+			kitex.Text("Go to Details"),
+		),
+	)
+})
+
+// DetailsView shows one item and can go back.
+var DetailsView = kitex.FC("DetailsView", func(props string) kitex.Node {
+	s := screenStyle
+	nav := flight.UseNavigation()
+
+	goBack := func() {
+		// Pop the screen to return to the home screen
+		nav.Pop()
+	}
+
+	return gfx.View.Style(s.Screen,
+		kitex.Text("Item Details: "+props),
+		gfx.Button(gfx.ButtonProps{OnPress: goBack},
+			kitex.Text("Go Back"),
+		),
 	)
 })
 ```

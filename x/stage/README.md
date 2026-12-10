@@ -2,9 +2,7 @@
 
 The `stage` package provides an interactive component development playground and sandbox for Kitex applications. It allows you to build, test, and preview components in complete isolation without running your main application.
 
-<p align="center">
-  <img width="1100" height="650" alt="stage" src="https://github.com/user-attachments/assets/20458a5f-17a8-488c-8e16-0c71788b99f4" />
-</p>
+Stage is split by port. This package is port-neutral: it stores component scenes, controls, decorators and the scene context, and registering them starts no UI. A port-specific viewer renders a `Stage`; today that is [`x/stage/term`](term/) for the Terminal port, so the sample below writes its scenes with `term` tags. A scene is an ordinary Kitex component, so the same scenes can be written with `gfx` tags once a GFX viewer is available.
 
 ## Features
 
@@ -18,16 +16,17 @@ The `stage` package provides an interactive component development playground and
 
 ## Usage
 
-Create a standalone playground command file (e.g., `cmd/stage/main.go`):
+Create a standalone playground command file (e.g., `cmd/stage/main.go`) and run it with the terminal viewer:
 
 ```go
 package main
 
 import (
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/kitex"
-	"github.com/masterkeysrd/kite/x/stage"
+	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/term/style"
+	"github.com/masterkeysrd/kite/x/stage"
+	termstage "github.com/masterkeysrd/kite/x/stage/term"
 )
 
 func main() {
@@ -38,56 +37,61 @@ func main() {
 	stg.GlobalBool("Show Border", true)
 
 	// 2. Wrap all scenes with a context-aware decorator
-	stg.WithContextDecorator(func(c *stage.Context, node kitex.Node) kitex.Node {
-		theme := c.GlobalString("Theme", "Dark")
-		showBorder := c.GlobalBool("Show Border", true)
-
-		bgColor := style.Hex("#111827")
-		if theme == "Light" {
-			bgColor = style.Hex("#f3f4f6")
-		}
-
-		border := style.SingleBorder().Color(style.Hex("#4f46e5"))
-		wrapperStyle := style.S().Padding(2).Background(bgColor).
-			When(showBorder, style.S().Border(border))
-
-		return term.Box.Style(wrapperStyle, node)
-	})
+	stg.WithContextDecorator(framed)
 
 	// 3. Register components and scenes
 	stg.Register("Button", []stage.Scene{
-		{
-			Name: "Default",
-			Render: func(c *stage.Context) kitex.Node {
-				text := c.Text("Label", "Click Me")
-				disabled := c.Bool("Disabled", false)
-
-				return term.Button(term.ButtonProps{
-					Disabled: disabled,
-					OnPress: func() {
-						c.Log("Button clicked!")
-					},
-				}, kitex.Text(text))
-			},
-		},
+		{Name: "Default", Render: buttonScene},
 	})
-
 	stg.Register("Counter", []stage.Scene{
-		{
-			Name: "Basic",
-			Render: func(c *stage.Context) kitex.Node {
-				// Integer controls render as steppers (+ / -) in the panel
-				count := c.Int("Limit", 10)
-
-				return term.Box(
-					term.BoxProps{},
-					kitex.Textf("Limit: %d", count),
-				)
-			},
-		},
+		{Name: "Basic", Render: counterScene},
 	})
 
-	stg.Run()
+	termstage.Run(stg)
+}
+
+// framed wraps a scene in a box driven by the global controls.
+func framed(c *stage.Context, node kitex.Node) kitex.Node {
+	theme := c.GlobalString("Theme", "Dark")
+	showBorder := c.GlobalBool("Show Border", true)
+
+	bgColor := style.Hex("#111827")
+	if theme == "Light" {
+		bgColor = style.Hex("#f3f4f6")
+	}
+
+	border := style.SingleBorder().Color(style.Hex("#4f46e5"))
+	frame := style.S().
+		Padding(2).
+		Background(bgColor).
+		When(showBorder, style.S().Border(border))
+
+	return term.Box.Style(frame, node)
+}
+
+func buttonScene(c *stage.Context) kitex.Node {
+	text := c.Text("Label", "Click Me")
+	disabled := c.Bool("Disabled", false)
+
+	click := func() {
+		c.Log("Button clicked!")
+	}
+
+	return term.Button(term.ButtonProps{
+		Disabled: disabled,
+		OnPress:  click,
+	},
+		kitex.Text(text),
+	)
+}
+
+func counterScene(c *stage.Context) kitex.Node {
+	// Integer controls render as steppers (+ / -) in the panel
+	count := c.Int("Limit", 10)
+
+	return term.Box(term.BoxProps{},
+		kitex.Textf("Limit: %d", count),
+	)
 }
 ```
 
@@ -95,6 +99,8 @@ Then run it in your terminal:
 ```bash
 go run cmd/stage/main.go
 ```
+
+See the [Stage guide](../../docs/ecosystem/stage.md) for more.
 
 ## Hotkeys
 

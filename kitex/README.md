@@ -1,15 +1,11 @@
 # ⚛️ Kitex
 
-Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provides a declarative, type-safe API for building complex terminal UIs using functional components and hooks, similar to React.
-
-<p align="center">
-  <img width="1000" height="600" alt="kitex_demo" src="https://github.com/user-attachments/assets/0aab873b-8bb8-4f02-9323-6041bfc301a3" />
-</p>
+Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provides a declarative, type-safe API for building complex UIs using functional components and hooks, similar to React. Kitex is port-neutral: the same components, hooks and reconciler run on the Terminal port (`term`) and on the GFX port (`gfx`); only the element tags, styles and the host that mounts the root differ.
 
 ## ✨ Features
 
 - 🧩 **Functional Components**: Define reusable UI logic using `kitex.FC` (leaf components) or `kitex.FCC` (container components accepting `children ...kitex.Node`), with `kitex.NoProps` for components without props. Call `Comp()` / `Cont(children...)` for zero-value props or `Comp.Props(p)` / `Cont.Props(p, children...)` for explicit props.
-- 🧱 **Typed Element Wrappers**: Build UIs with typed `ContainerTag` and `LeafTag` constructors for Kite elements such as `Box`, `Span`, `Button`, `Table`, `UL`, `OL`, and `LI`. Call `term.Box(term.BoxProps{...}, children...)` for full props, or `term.Box.Style(s, children...)` / `term.Span.Style(s, children...)` / `term.Input.Style(s)` when only setting `Style`.
+- 🧱 **Typed Element Wrappers**: Build UIs with typed `ContainerTag` and `LeafTag` constructors for each port's elements, such as `Box`, `Span`, `Button`, `Table`, `UL`, `OL`, and `LI` in `term` and `View`, `Text`, `Button` and `TextInput` in `gfx`. Call `term.Box(term.BoxProps{...}, children...)` or `gfx.View(gfx.ViewProps{...}, children...)` for full props, or `term.Box.Style(s, children...)` / `gfx.View.Style(s, children...)` when only setting `Style`.
 - 🪝 **Hooks**: Manage state and lifecycle with `UseState`, `UseRef`, `UseMemo`, `UseReducer`, and `UseCallback`.
 - 🔄 **Efficient Reconciliation**: A high-performance diffing algorithm that updates only what changed in the real DOM.
 - 🔑 **Keyed Lists**: Optimized list updates using unique keys to track element identity.
@@ -19,13 +15,17 @@ Kitex is a lightweight, reactive Virtual DOM (VDOM) framework for Kite. It provi
 
 Use `kitex.CreateHostRoot(host, container)` for a non-DOM tree. A `kitex.HostNode` is the port's own node handle, typically a pointer: handles must have comparable identity, and absent parents and siblings must be returned as `nil`. `InsertBefore` moves existing children and appends when the anchor is `nil`. `Schedule` must be safe to call from workers and enqueue the callback on the owning window's event loop.
 
-Define port-specific elements with `kitex.NewHostElement(tag, create, update)`. The constructor it returns accepts typed props and optional children; a string `Key` field supplies reconciliation identity. `create` receives the host, and `update` receives the native handle and old/new props (`old == nil` on mount). Components, contexts, fragments and boundaries work on these elements without a document. The built-in `Box`, `Text` and other terminal elements remain DOM-specific.
+Define port-specific elements with `kitex.NewHostElement(tag, create, update)`. The constructor it returns accepts typed props and optional children; a string `Key` field supplies reconciliation identity. `create` receives the host, and `update` receives the native handle and old/new props (`old == nil` on mount). Components, contexts, fragments and boundaries work on these elements without a document. The built-in `term` and `gfx` elements remain DOM-specific.
 
 For tests, `kitextest.RenderWithHost(t, component())` mounts into a `*kitextest.MemoryNode`. Inspect `h.Container.Children` and call `h.Flush()` to drain only that host's queued tasks.
 
 ## 🚀 Getting Started
 
 ### Basic Usage
+
+`Greeting` below uses only `kitex`, so it is identical on both ports. `Counter` uses the port's tags and styles, so each port has its own version, followed by the host that mounts it.
+
+#### Terminal
 
 ```go
 package main
@@ -34,59 +34,55 @@ import (
     "context"
     "log"
 
+    "github.com/masterkeysrd/kite/kitex"
     "github.com/masterkeysrd/kite/term"
     "github.com/masterkeysrd/kite/term/backend/uv"
-    "github.com/masterkeysrd/kite/core/event"
-    "github.com/masterkeysrd/kite/kitex"
     "github.com/masterkeysrd/kite/term/style"
 )
 
-// Define a functional component with no props
-var Counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
-    // Use state hook
-    count, setCount := kitex.UseState(0)
-
-    return term.Box.Style(
-        style.S().Padding(1, 1),
-        kitex.Textf("Count: %d", count()),
-        term.Button(term.ButtonProps{
-            OnPress: func() {
-                setCount.Update(func(previous int) int {
-                    return previous + 1
-                })
-            },
-            Style:   style.S().Hover(style.S().Background(style.Hex("#334155"))),
-        }, kitex.Text("Increment")),
-    )
-})
-
-// Functional component with explicit props
+// GreetingProps configures Greeting.
 type GreetingProps struct {
     Name string
 }
 
-var Greeting = kitex.FC("Greeting", func(props GreetingProps) kitex.Node {
-    return kitex.Textf("Hello, %s!", props.Name)
+// Greeting says hello. It uses no port tags, so it runs on any port.
+var Greeting = kitex.FC("Greeting", func(p GreetingProps) kitex.Node {
+    return kitex.Textf("Hello, %s!", p.Name)
 })
 
-// Define a component that accepts children using FCC
-type ContainerProps struct {
-    Title string
+// CounterStyle holds the styles of Counter.
+type CounterStyle struct {
+    Card, Button style.Style
 }
 
-var TitledContainer = kitex.FCC("TitledContainer", func(props ContainerProps, children ...kitex.Node) kitex.Node {
-    return term.Box.Style(
-        style.S().Border(style.SingleBorder()),
-        term.Span.Style(style.S().Bold(true), kitex.Text(props.Title)),
-        term.Box(term.BoxProps{}, children...),
-    )
-})
+var counterStyle = CounterStyle{
+    Card: style.S().Padding(1, 1),
 
-// Container component with no props
-var Centered = kitex.FCC("Centered", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
-    return term.Box.Style(
-        style.S().AlignItems(style.AlignCenter),
-        children...,
+    Button: style.S().
+        Padding(0, 2).
+        Hover(style.S().Background(style.Hex("#334155"))),
+}
+
+// Counter counts button presses.
+var Counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
+    s := counterStyle
+    count, setCount := kitex.UseState(0)
+
+    increment := func() {
+        setCount.Update(func(previous int) int {
+            return previous + 1
+        })
+    }
+
+    return term.Box.Style(s.Card,
+        Greeting.Props(GreetingProps{Name: "Kite"}),
+        kitex.Textf("Count: %d", count()),
+        term.Button(term.ButtonProps{
+            Style:   s.Button,
+            OnPress: increment,
+        },
+            kitex.Text("Increment"),
+        ),
     )
 })
 
@@ -97,17 +93,7 @@ func main() {
     }
 
     app := term.New(b, term.WithMouseMode(term.MouseModeTrack))
-    root := term.CreateRoot(app)
-    root.Render(Centered(
-        Greeting.Props(GreetingProps{Name: "Kite"}),
-        TitledContainer.Props(ContainerProps{Title: "Stats"}, Counter()),
-    ))
-
-    app.Document().AddEventListener(event.EventKeyDown, func(e event.Event) {
-        if k, ok := e.(*event.KeyEvent); ok && k.MatchString("ctrl+c") {
-            app.Stop()
-        }
-    }, event.Capture())
+    term.CreateRoot(app).Render(Counter())
 
     if err := app.Run(context.Background()); err != nil {
         log.Fatal(err)
@@ -115,9 +101,122 @@ func main() {
 }
 ```
 
-`CreateRoot` mounts a 100% × 100% container and unmounts its tree when the engine stops. Pass `term.WithContainerStyle(s)` to replace the default style, or use `root.Container()` to access the underlying DOM element.
+#### GFX
 
-To embed a component in an existing DOM layout, use `root := term.CreateRootIn(container)` and call `root.Unmount()` when done. `root.Render(nil)` clears the tree but allows another render; `root.Unmount()` permanently closes the root without detaching the container. The lower-level `term.Render(node, container)` and `term.Unmount(container)` remain available.
+```go
+package main
+
+import (
+    "context"
+    "log"
+
+    "github.com/masterkeysrd/kite/gfx"
+    "github.com/masterkeysrd/kite/gfx/style"
+    "github.com/masterkeysrd/kite/kitex"
+)
+
+// GreetingProps configures Greeting.
+type GreetingProps struct {
+    Name string
+}
+
+// Greeting says hello. It uses no port tags, so it runs on any port.
+var Greeting = kitex.FC("Greeting", func(p GreetingProps) kitex.Node {
+    return kitex.Textf("Hello, %s!", p.Name)
+})
+
+var buttonHover = style.S().Background(style.Hex("#334155"))
+
+// CounterStyle holds the styles of Counter.
+type CounterStyle struct {
+    Card, Button style.Style
+}
+
+var counterStyle = CounterStyle{
+    Card: style.S().Padding(16),
+
+    Button: style.S().
+        Padding(8, 14).
+        Hover(&buttonHover),
+}
+
+// Counter counts button presses.
+var Counter = kitex.FC("Counter", func(_ kitex.NoProps) kitex.Node {
+    s := counterStyle
+    count, setCount := kitex.UseState(0)
+
+    increment := func() {
+        setCount.Update(func(previous int) int {
+            return previous + 1
+        })
+    }
+
+    return gfx.View.Style(s.Card,
+        Greeting.Props(GreetingProps{Name: "Kite"}),
+        kitex.Textf("Count: %d", count()),
+        gfx.Button(gfx.ButtonProps{
+            Style:   s.Button,
+            OnPress: increment,
+        },
+            kitex.Text("Increment"),
+        ),
+    )
+})
+
+func main() {
+    cfg := gfx.WindowConfig{Title: "Counter", Width: 320, Height: 200}
+    err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
+        gfx.CreateRoot(w.Engine()).Render(Counter())
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+#### Composing components
+
+Container components built with `kitex.FCC` receive their children after the props. This pair uses only `kitex`, so it also runs unchanged on both ports:
+
+```go
+package main
+
+import "github.com/masterkeysrd/kite/kitex"
+
+// TitledProps configures Titled.
+type TitledProps struct {
+    Title string
+}
+
+// Titled shows a title above its children. It uses only kitex, so it runs
+// on any port.
+var Titled = kitex.FCC("Titled", func(p TitledProps, children ...kitex.Node) kitex.Node {
+    return kitex.Fragment(
+        kitex.Text(p.Title),
+        kitex.Fragment(children...),
+    )
+})
+
+// Stack groups children and takes no props.
+var Stack = kitex.FCC("Stack", func(_ kitex.NoProps, children ...kitex.Node) kitex.Node {
+    return kitex.Fragment(children...)
+})
+
+// Stats composes both containers.
+var Stats = kitex.FC("Stats", func(_ kitex.NoProps) kitex.Node {
+    return Stack(
+        Titled.Props(TitledProps{Title: "Stats"},
+            kitex.Text("42 sessions"),
+        ),
+    )
+})
+```
+
+### Roots
+
+`term.CreateRoot` and `gfx.CreateRoot` mount a 100% × 100% container and unmount its tree when the engine stops. Pass `term.WithContainerStyle(s)` (or the `gfx` equivalent) to replace the default style, or use `root.Container()` to access the underlying DOM element.
+
+To embed a component in an existing DOM layout, use `root := term.CreateRootIn(container)` or `gfx.CreateRootIn(container)` and call `root.Unmount()` when done. `root.Render(nil)` clears the tree but allows another render; `root.Unmount()` permanently closes the root without detaching the container. The lower-level `Render(node, container)` and `Unmount(container)` of each port remain available.
 
 ## 🪝 Hooks
 
@@ -137,9 +236,9 @@ Kitex provides several standard hooks to manage component logic:
 - **`UseLayoutEffectCleanup(effect func() func(), deps ...any)`**: Schedules a layout side effect with a cleanup function.
 - **`UseLayoutEffectEveryRender(effect func())`** / **`UseLayoutEffectEveryRenderCleanup(effect func() func())`**: Schedules a synchronous layout side effect (with optional cleanup) to run after every render.
 
-### Terminal Convenience Hooks
+### Port Convenience Hooks
 
-Kitex includes terminal-specific hooks built on the core primitives:
+Each port adds hooks built on the core primitives. `UseTimeout` and `UseInterval` live in `kitex`; the rest below are the Terminal port's `term.UseFocus`, `term.UseKey` and so on. The GFX port has its own set, such as `gfx.UseWindow`, `gfx.UseWindowState`, `gfx.UseViewport` and `gfx.UseTheme`, listed in the [GFX hooks guide](../docs/gfx/hooks.md).
 
 - **`UseFocus(ref Ref[dom.Element]) bool`**: Tracks whether the referenced element currently has focus. Returns a reactive boolean.
 - **`UseKey(combo string, handler func(), deps ...any)`**: Registers a shortcut such as `"ctrl+s"` for unconsumed keydowns. List captured values as dependencies. An empty combo or nil handler disables the shortcut; unmount removes it.
@@ -175,9 +274,9 @@ ThemeContext.Provider("dark",
 ### 3. Consume the Value
 Call `UseContext` inside any functional component in the subtree:
 ```go
-var Button = kitex.FC("Button", func(_ kitex.NoProps) kitex.Node {
+var ThemeLabel = kitex.FC("ThemeLabel", func(_ kitex.NoProps) kitex.Node {
     theme := kitex.UseContext(ThemeContext)
-    return term.Box(term.BoxProps{}, kitex.Text(string(theme)))
+    return kitex.Text(string(theme))
 })
 ```
 
@@ -185,7 +284,7 @@ When the provider value changes, only the components consuming the context (via 
 
 ## 📝 Forms
 
-Kitex provides a declarative `<form>` wrapper via `term.Form` to handle form submission and value collection. Form controls (such as `term.Input`, `term.Checkbox`, `term.Radio`, and `term.Select`) must specify a `Name` attribute. When the form is submitted (either by pressing `Enter` on a single-line input field or clicking a button with `Type: "submit"`), the form automatically gathers the name-value mappings of all descendants and triggers `OnSubmit`.
+On the Terminal port, Kitex provides a declarative `<form>` wrapper via `term.Form` to handle form submission and value collection. GFX has no `<form>` wrapper: build forms from controlled `gfx.TextInput` fields and the port-neutral [`form`](../form/) package, as the [profile editor example](../examples/gfx/form_demo/) does. Form controls (such as `term.Input`, `term.Checkbox`, `term.Radio`, and `term.Select`) must specify a `Name` attribute. When the form is submitted (either by pressing `Enter` on a single-line input field or clicking a button with `Type: "submit"`), the form automatically gathers the name-value mappings of all descendants and triggers `OnSubmit`.
 
 ### Example Form
 
@@ -228,16 +327,13 @@ Kitex provides several ergonomic helpers to make VDOM construction cleaner, espe
 
 ```go
 var ItemList = kitex.FC("ItemList", func(props struct{ Items []string }) kitex.Node {
-    return term.Box(term.BoxProps{},
+    return kitex.Fragment(
         kitex.If(len(props.Items) == 0, func() kitex.Node {
             return kitex.Text("No items found.")
         }),
-        
-        term.Box(term.BoxProps{},
-            kitex.Map(props.Items, func(item string, idx int) kitex.Node {
-                return kitex.Textf("%d: %s", idx, item)
-            }),
-        ),
+        kitex.Map(props.Items, func(item string, idx int) kitex.Node {
+            return kitex.Textf("%d: %s", idx, item)
+        }),
     )
 })
 ```
@@ -257,15 +353,17 @@ When using Kitex, you can enable the **Components** inspector in the Kite Web In
 package main
 
 import (
-	"github.com/masterkeysrd/kite/term"
 	"github.com/masterkeysrd/kite/devtools"
+	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/kitex/kitexdt"
 )
 
-func installTools(app *term.Engine) error {
+// installTools works with either port: pass a *term.Engine or the engine of
+// a GFX window (w.Engine()).
+func installTools(eng inspector.Target) error {
 	kitex.EnableDevMode = true
-	insp, err := devtools.Install(app, devtools.Options{})
+	insp, err := devtools.Install(eng, devtools.Options{})
 	if err != nil {
 		return err
 	}
