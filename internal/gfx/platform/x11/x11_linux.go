@@ -68,8 +68,6 @@ const (
 	xaAtom            = 4
 	xaCardinal        = 6
 	xaString          = 31
-	sizeHintPMinSize  = 1 << 4
-	sizeHintPMaxSize  = 1 << 5
 	mwmHintsDecor     = 1 << 1
 	focusNotifyGrab   = 1
 	focusNotifyUngrab = 2
@@ -188,20 +186,6 @@ type xFocusChangeEvent struct {
 	Detail    int32
 }
 
-type xSizeHints struct {
-	Flags                  int64
-	X, Y                   int32
-	Width, Height          int32
-	MinWidth, MinHeight    int32
-	MaxWidth, MaxHeight    int32
-	WidthInc, HeightInc    int32
-	MinAspectX, MinAspectY int32
-	MaxAspectX, MaxAspectY int32
-	BaseWidth, BaseHeight  int32
-	WinGravity             int32
-	_                      int32
-}
-
 type motifWMHints struct {
 	Flags       uint64
 	Functions   uint64
@@ -294,20 +278,36 @@ func initX11() error {
 
 // Window implements platform.Window, platform.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	env                platform.Environment
-	display            uintptr
-	window             uintptr
-	connFD             int
-	wmDelete           uintptr
-	netWMName          uintptr
-	utf8String         uintptr
-	motifHints         uintptr
-	netWMState         uintptr
-	netWMStateAtoms    []uintptr
-	netWMMoveResize    uintptr
-	netWMStateHorz     uintptr
-	netWMStateVert     uintptr
-	maximized          bool
+	env             platform.Environment
+	display         uintptr
+	window          uintptr
+	connFD          int
+	wmDelete        uintptr
+	netWMName       uintptr
+	utf8String      uintptr
+	motifHints      uintptr
+	netWMState      uintptr
+	netWMStateAtoms []uintptr
+	netWMMoveResize uintptr
+	netWMStateHorz  uintptr
+	netWMStateVert  uintptr
+	maximized       bool
+	minimized       bool
+	fullscreen      bool
+	// netWMStateFullscreen, netWMStateAbove, netWMStateHidden and
+	// netWMStateAttention are the EWMH state atoms the frame setters use;
+	// netActiveWindow is the focus request message type.
+	netWMStateFullscreen uintptr
+	netWMStateAbove      uintptr
+	netWMStateHidden     uintptr
+	netWMStateAttention  uintptr
+	netActiveWindow      uintptr
+	// minWidth..maxHeight are the requested content size limits in logical
+	// points; zero means no limit.
+	minWidth, minHeight float32
+	maxWidth, maxHeight float32
+	// cfgX and cfgY are the position the last ConfigureNotify reported.
+	cfgX, cfgY         int32
 	lastRootX          int32
 	lastRootY          int32
 	lastX, lastY       float32
@@ -498,6 +498,11 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 	w.netWMMoveResize = internAtom(dpy, "_NET_WM_MOVERESIZE", 0)
 	w.netWMStateHorz = internAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", 0)
 	w.netWMStateVert = internAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", 0)
+	w.netWMStateFullscreen = internAtom(dpy, "_NET_WM_STATE_FULLSCREEN", 0)
+	w.netWMStateAbove = internAtom(dpy, "_NET_WM_STATE_ABOVE", 0)
+	w.netWMStateHidden = internAtom(dpy, "_NET_WM_STATE_HIDDEN", 0)
+	w.netWMStateAttention = internAtom(dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", 0)
+	w.netActiveWindow = internAtom(dpy, "_NET_ACTIVE_WINDOW", 0)
 
 	if names := netWMStateAtomNames(cfg); len(names) > 0 {
 		for _, name := range names {
@@ -508,23 +513,8 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		w.applyNetWMState()
 	}
 
-	var sizeHints xSizeHints
-	if !opts.Resizable {
-		sizeHints.Flags |= sizeHintPMinSize | sizeHintPMaxSize
-		sizeHints.MinWidth, sizeHints.MinHeight = physW, physH
-		sizeHints.MaxWidth, sizeHints.MaxHeight = physW, physH
-	} else if opts.MinWidth > 0 || opts.MinHeight > 0 {
-		sizeHints.Flags |= sizeHintPMinSize
-		if opts.MinWidth > 0 {
-			sizeHints.MinWidth = logicalToPhysical(opts.MinWidth, scale)
-		}
-		if opts.MinHeight > 0 {
-			sizeHints.MinHeight = logicalToPhysical(opts.MinHeight, scale)
-		}
-	}
-	if sizeHints.Flags != 0 {
-		xlib.setWMNormalHints(dpy, win, &sizeHints)
-	}
+	w.minWidth, w.minHeight = opts.MinWidth, opts.MinHeight
+	w.applySizeHints()
 
 	mask := int64(keyPressMask | keyReleaseMask | buttonPressMask | buttonReleaseMask |
 		enterWindowMask | leaveWindowMask | pointerMotionMask | exposureMask |
@@ -927,16 +917,20 @@ func (w *Window) handlePropertyNotify(ev *xEvent) {
 	if rc != 0 {
 		return
 	}
-	maximized := false
+	var states []uintptr
 	if prop != nil && nitems > 0 {
-		maximized = isMaximizedState(unsafe.Slice((*uintptr)(unsafe.Pointer(prop)), nitems), w.netWMStateHorz, w.netWMStateVert)
+		states = append(states, unsafe.Slice((*uintptr)(unsafe.Pointer(prop)), nitems)...)
 	}
 	if prop != nil && xlib.free != nil {
 		xlib.free(unsafe.Pointer(prop))
 	}
-	if maximized != w.maximized {
-		w.maximized = maximized
+	maximized := isMaximizedState(states, w.netWMStateHorz, w.netWMStateVert)
+	minimized := stateContains(states, w.netWMStateHidden)
+	fullscreen := stateContains(states, w.netWMStateFullscreen)
+	if maximized != w.maximized || minimized != w.minimized || fullscreen != w.fullscreen {
+		w.maximized, w.minimized, w.fullscreen = maximized, minimized, fullscreen
 		w.needFrame.Store(true)
+		w.notifyFrameChanged()
 	}
 }
 
@@ -1044,11 +1038,7 @@ func (w *Window) SetSize(width, height float32) {
 	w.physH = physH
 	if w.display != 0 && w.window != 0 {
 		if !w.resizable {
-			var sizeHints xSizeHints
-			sizeHints.Flags = sizeHintPMinSize | sizeHintPMaxSize
-			sizeHints.MinWidth, sizeHints.MinHeight = physW, physH
-			sizeHints.MaxWidth, sizeHints.MaxHeight = physW, physH
-			xlib.setWMNormalHints(w.display, w.window, &sizeHints)
+			w.applySizeHints()
 		}
 		xlib.resizeWindow(w.display, w.window, uint32(physW), uint32(physH))
 		if w.role == platform.WindowRolePanel && w.anchored {
@@ -1333,7 +1323,10 @@ func (w *Window) handleEvent(ev *xEvent) {
 				w.handler.OnResize(width, height, scale)
 			}
 			w.needFrame.Store(true)
+		} else if ce.X != w.cfgX || ce.Y != w.cfgY {
+			w.notifyFrameChanged()
 		}
+		w.cfgX, w.cfgY = ce.X, ce.Y
 	case evPropertyNotify:
 		w.handlePropertyNotify(ev)
 	case evClientMessage:
@@ -1415,13 +1408,6 @@ func (w *Window) translateKeyEvent(ke *xKeyEvent) key.Key {
 		sym = uint32(xlib.lookupKeysym(ke, 0))
 	}
 	return xkb.TranslateKeysym(sym, "", xkb.ModifiersFromX11State(ke.State))
-}
-
-func logicalToPhysical(logical, scale float32) int32 {
-	if scale <= 0 {
-		scale = 1
-	}
-	return max(int32(math.Round(float64(logical*scale))), 1)
 }
 
 func (w *Window) emit(raw internalevent.RawInput) {

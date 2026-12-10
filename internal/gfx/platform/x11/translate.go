@@ -2,6 +2,7 @@ package x11
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -362,6 +363,71 @@ func isMaximizedState(states []uintptr, maximizedHorz, maximizedVert uintptr) bo
 	return hasHorz && hasVert
 }
 
+// EWMH _NET_WM_STATE actions.
+const (
+	netWMStateRemove uint32 = 0
+	netWMStateAdd    uint32 = 1
+)
+
+// buildWMStateMessage constructs an EWMH _NET_WM_STATE client message that
+// adds or removes one or two state atoms (second may be zero), to be sent to
+// the root window via XSendEvent.
+func buildWMStateMessage(window, wmStateAtom uintptr, add bool, first, second uintptr) xClientMessageEvent {
+	action := netWMStateRemove
+	if add {
+		action = netWMStateAdd
+	}
+	return xClientMessageEvent{
+		Type:        evClientMessage,
+		Window:      window,
+		MessageType: wmStateAtom,
+		Format:      32,
+		Data: [5]uint64{
+			uint64(action),
+			uint64(first),
+			uint64(second),
+			ewmhSourceApplication,
+			0,
+		},
+	}
+}
+
+// buildActivateMessage constructs an EWMH _NET_ACTIVE_WINDOW client message
+// asking the window manager to give window keyboard focus.
+func buildActivateMessage(window, activeAtom uintptr) xClientMessageEvent {
+	return xClientMessageEvent{
+		Type:        evClientMessage,
+		Window:      window,
+		MessageType: activeAtom,
+		Format:      32,
+		Data:        [5]uint64{ewmhSourceApplication, 0, 0, 0, 0},
+	}
+}
+
+// stateContains reports whether atom is one of the _NET_WM_STATE entries.
+func stateContains(states []uintptr, atom uintptr) bool {
+	return atom != 0 && slices.Contains(states, atom)
+}
+
+// withStateAtom returns states with atom added or removed, without
+// duplicates. It is used to edit the property of a window that is not mapped,
+// where the window manager does not answer client messages.
+func withStateAtom(states []uintptr, atom uintptr, add bool) []uintptr {
+	if atom == 0 {
+		return states
+	}
+	out := make([]uintptr, 0, len(states)+1)
+	for _, st := range states {
+		if st != atom {
+			out = append(out, st)
+		}
+	}
+	if add {
+		out = append(out, atom)
+	}
+	return out
+}
+
 type x11BarEdge uint8
 
 const (
@@ -514,4 +580,106 @@ func clampPanelOriginInWorkArea(x, y, panelW, panelH, workX, workY, workW, workH
 		y = 0
 	}
 	return x, y
+}
+
+// X11 size-hints flags.
+const (
+	sizeHintPMinSize    = 1 << 4
+	sizeHintPMaxSize    = 1 << 5
+	sizeHintPWinGravity = 1 << 9
+)
+
+const (
+	// staticGravity makes the window manager place the client area, not the
+	// frame, at the requested position, so the position read back with
+	// XTranslateCoordinates is the one that was asked for.
+	staticGravity = 10
+	// noSizeLimit stands for "unbounded" on an axis of WM_NORMAL_HINTS when
+	// the other axis has a limit.
+	noSizeLimit = 1<<15 - 1
+)
+
+type xSizeHints struct {
+	Flags                  int64
+	X, Y                   int32
+	Width, Height          int32
+	MinWidth, MinHeight    int32
+	MaxWidth, MaxHeight    int32
+	WidthInc, HeightInc    int32
+	MinAspectX, MinAspectY int32
+	MaxAspectX, MaxAspectY int32
+	BaseWidth, BaseHeight  int32
+	WinGravity             int32
+	_                      int32
+}
+
+func logicalToPhysical(logical, scale float32) int32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	return max(int32(math.Round(float64(logical*scale))), 1)
+}
+
+// physicalLimit converts a logical size limit to pixels; zero stays zero,
+// which means no limit.
+func physicalLimit(logical, scale float32) int32 {
+	if logical <= 0 {
+		return 0
+	}
+	return logicalToPhysical(logical, scale)
+}
+
+// roundPixels converts a logical coordinate to pixels. Unlike
+// [logicalToPhysical] it keeps zero and negative values.
+func roundPixels(logical, scale float32) int32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	return int32(math.Round(float64(logical * scale)))
+}
+
+// clampLimit limits v to [lo, hi]; a zero limit means no limit on that side.
+func clampLimit(v, lo, hi float32) float32 {
+	if hi > 0 && v > hi {
+		v = hi
+	}
+	if lo > 0 && v < lo {
+		v = lo
+	}
+	return v
+}
+
+// sizeHintsFor builds the WM_NORMAL_HINTS for a window: a fixed window pins
+// both limits to its current physical size, a resizable one carries the
+// optional minimum and maximum, and every window asks for static gravity.
+func sizeHintsFor(
+	resizable bool,
+	physW, physH int32,
+	minW, minH, maxW, maxH int32,
+) xSizeHints {
+	h := xSizeHints{
+		Flags:      sizeHintPWinGravity,
+		WinGravity: staticGravity,
+	}
+	if !resizable {
+		h.Flags |= sizeHintPMinSize | sizeHintPMaxSize
+		h.MinWidth, h.MinHeight = physW, physH
+		h.MaxWidth, h.MaxHeight = physW, physH
+		return h
+	}
+	if minW > 0 || minH > 0 {
+		h.Flags |= sizeHintPMinSize
+		h.MinWidth, h.MinHeight = minW, minH
+	}
+	if maxW > 0 || maxH > 0 {
+		h.Flags |= sizeHintPMaxSize
+		h.MaxWidth, h.MaxHeight = maxW, maxH
+		if maxW <= 0 {
+			h.MaxWidth = noSizeLimit
+		}
+		if maxH <= 0 {
+			h.MaxHeight = noSizeLimit
+		}
+	}
+	return h
 }
