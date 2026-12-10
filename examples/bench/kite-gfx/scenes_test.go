@@ -55,7 +55,7 @@ func TestStaticListScenes(t *testing.T) {
 			for range root.ChildNodes() {
 				count++
 			}
-			if count != 10_000 {
+			if count != sceneRows {
 				t.Fatalf("unexpected static list with %d rows", count)
 			}
 			if label := root.LastChild().FirstChild(); label == nil || label.TextContent() != frames.Label(count-1) {
@@ -92,11 +92,11 @@ func TestScrollScene(t *testing.T) {
 			t.Fatalf("row %d bounds: row %+v, label %+v, reading %+v", i, r, left, right)
 		}
 	}
-	if r := sceneRect(t, last); r.Size.Height != 48 || r.Origin.Y != (frames.Rows-1)*48 {
+	if r := sceneRect(t, last); r.Size.Height != 48 || r.Origin.Y != float32((sceneRows-1)*48) {
 		t.Fatalf("last row: %+v", r)
 	}
 	_, end := list.OwnerDocument().DefaultView().GetMaxScroll(list)
-	if end != frames.Rows*48-700 {
+	if end != float32(sceneRows*48-700) {
 		t.Fatalf("maximum scroll = %v", end)
 	}
 	for _, elapsed := range []time.Duration{time.Second, 2 * time.Second, 161 * time.Second, time.Second} {

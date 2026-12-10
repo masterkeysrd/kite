@@ -23,6 +23,10 @@ var (
 			MarginBottom(8)
 )
 
+// sceneRows is the number of rows in the list scenes. The benchmark mounts
+// frames.Rows; tests lower it so they stay fast under the race detector.
+var sceneRows = frames.Rows
+
 func newScene(scenario string) (dom.Element, func(time.Duration)) {
 	switch scenario {
 	case "startup":
@@ -32,7 +36,7 @@ func newScene(scenario string) (dom.Element, func(time.Duration)) {
 		).Style(sceneCard.Width(style.Px(240)))
 		return element.View(panel).Style(sceneViewport.Padding(24)), nil
 	case "idle", "resize", "scroll":
-		list := listScene(frames.Rows)
+		list := listScene(sceneRows)
 		if scenario != "scroll" {
 			return list, nil
 		}

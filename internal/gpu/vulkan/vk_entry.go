@@ -119,9 +119,11 @@ func openLoader() (*loader, error) {
 		return l, nil
 	}
 	if lastErr == nil {
-		lastErr = errNoLoader
+		return nil, fmt.Errorf("vulkan: %w", errNoLoader)
 	}
-	return nil, fmt.Errorf("vulkan: %w", lastErr)
+	// Wrap errNoLoader so IsUnavailable recognises a missing or unusable
+	// loader, while the message keeps the dlopen/dlsym detail.
+	return nil, fmt.Errorf("vulkan: %w: %w", errNoLoader, lastErr)
 }
 
 // bindAPI resolves every entry point reachable from an instance through

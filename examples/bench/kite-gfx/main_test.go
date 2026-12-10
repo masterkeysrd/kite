@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -8,6 +9,16 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 )
+
+// testSceneRows keeps the list scenes small: the tests check structure and
+// scroll arithmetic, and laying out frames.Rows rows several times under the
+// race detector exceeded the package timeout on CI runners.
+const testSceneRows = 200
+
+func TestMain(m *testing.M) {
+	sceneRows = testSceneRows
+	os.Exit(m.Run())
+}
 
 func TestBenchmarkSceneFrames(t *testing.T) {
 	for _, tc := range []struct {

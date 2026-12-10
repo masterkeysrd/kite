@@ -300,7 +300,17 @@ func TestBackgroundOpacityChipsKeepTextCrisp(t *testing.T) {
 		if len(scene.Glyphs) == 0 {
 			t.Fatal("expected painted text glyphs in the recorded scene")
 		}
+		// Platforms without a native menu bar get a Kite-drawn one, whose
+		// labels use a translucent chrome colour on purpose. Only the page's
+		// own text has to stay crisp.
+		var chrome geom.Rect
+		if bar := env.GetNodeByID("kite-menubar"); bar != nil {
+			chrome, _ = bar.GetBoundingClientRect()
+		}
 		for _, g := range scene.Glyphs {
+			if chrome.Intersect(g.Bounds) == g.Bounds {
+				continue
+			}
 			if g.Color.A != 1 {
 				t.Fatalf("glyph color alpha = %v, want 1.0 "+
 					"(background-only opacity must keep text crisp)", g.Color.A)

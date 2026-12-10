@@ -370,13 +370,15 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	}
 	waitUntil(t, func() bool { return clicked.Load() == 1 }, "overlay context menu callback")
 
-	// Switching live to PresentAuto restores native ContextMenuTarget without clearing AppMenu.
+	// Switching live to PresentNative restores native ContextMenuTarget without clearing
+	// AppMenu. Native rather than Auto: Auto follows the host OS's Traits, and only
+	// macOS prefers native context menus, so Auto stays Managed on Linux and Windows.
 	pApp.post(func() {
-		win.SetContextMenuPresentation(gfx.PresentAuto)
+		win.SetContextMenuPresentation(gfx.PresentNative)
 	})
 	waitUntil(t, func() bool {
-		return win.Config().ContextMenu.Presentation == gfx.PresentAuto
-	}, "context menu presentation updated to Auto")
+		return win.Config().ContextMenu.Presentation == gfx.PresentNative
+	}, "context menu presentation updated to Native")
 	flushMacros(t, win)
 
 	pApp.post(func() {

@@ -123,7 +123,10 @@ func createInstance(l *loader, extensions []string, wantValidation bool) (uintpt
 		}
 	}
 	if len(missing) > 0 {
-		return 0, fmt.Errorf("vulkan: instance extensions unavailable: %s", strings.Join(missing, ", "))
+		// A loader without the extensions Kite needs (typically one with no
+		// driver installed) means this machine cannot run Vulkan.
+		return 0, fmt.Errorf("vulkan: %w: instance extensions unavailable: %s",
+			ErrNoDevice, strings.Join(missing, ", "))
 	}
 
 	extensionPointers, extensionBuffers := cStrings(extensions)
