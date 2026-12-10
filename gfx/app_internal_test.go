@@ -33,6 +33,11 @@ func TestRunReportsOpenErrors(t *testing.T) {
 	if runtime.GOOS == "js" {
 		t.Skip("a browser canvas is required")
 	}
+	if runtime.GOOS == "windows" {
+		// Windows is a supported platform with no main-thread or display
+		// requirement, so Run opens a real window and never returns.
+		t.Skip("Run succeeds on Windows; there is no open error to report")
+	}
 	if runtime.GOOS == "linux" {
 		t.Setenv("KITE_GFX_BACKEND", "")
 		t.Setenv("WAYLAND_DISPLAY", "")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"testing"
 
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -20,6 +21,20 @@ func withGoRasterizer(t *testing.T) {
 	t.Helper()
 	SetRasterizer(RasterizerGo)
 	t.Cleanup(func() { SetRasterizer(RasterizerAuto) })
+}
+
+// closeNativeFaces releases the OS font handles of every record in r.
+func closeNativeFaces(r *FontRegistry) {
+	r.mu.RLock()
+	records := slices.Clone(r.records)
+	r.mu.RUnlock()
+	for _, rec := range records {
+		rec.rasterMu.Lock()
+		if rec.native != nil {
+			rec.native.Close()
+		}
+		rec.rasterMu.Unlock()
+	}
 }
 
 func TestSmallGoGlyphEdgeCoverage(t *testing.T) {
@@ -76,6 +91,9 @@ func topInkPeak(bitmap GlyphBitmap) (int, int) {
 }
 
 func TestHintedRasterPhaseAndBearings(t *testing.T) {
+	// The hinted path only runs when no native rasterizer draws the glyph;
+	// without this the test measured CoreText/FreeType/DirectWrite instead.
+	withGoRasterizer(t)
 	registry := NewFontRegistry()
 	id, face := registry.ResolveFace("sans-serif", style.FontWeightNormal, true)
 	glyph, ok := face.NominalGlyph('j')
@@ -368,6 +386,10 @@ func TestFontOriginTTCIndexPreservation(t *testing.T) {
 	}
 
 	pathReg := NewFontRegistry()
+	// Native faces opened from a path keep the file open (DirectWrite locks
+	// it) until they are closed, which would make TempDir's cleanup fail on
+	// Windows. Cleanups run last-in first-out, so this runs before TempDir's.
+	t.Cleanup(func() { closeNativeFaces(pathReg) })
 	pathReg.AddFallbackPaths(ttcPath)
 	primary := pathReg.resolve("sans-serif", style.FontWeightNormal, false)
 	resolved := pathReg.resolveFallback('H', primary, false)

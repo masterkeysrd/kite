@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/font/opentype/tables"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gobolditalic"
@@ -35,6 +36,10 @@ type fontSource struct {
 	// full lazily parses the face including gvar. It is set only when font
 	// was parsed through a [tableFilter] that hid gvar.
 	full func() *font.Font
+	// numGlyphs is the face's glyph count from maxp. Glyph IDs at or above it
+	// are invalid; native rasterizers don't all reject them (DirectWrite
+	// draws one anyway), so RasterizeGlyph checks it first.
+	numGlyphs int
 }
 
 func (source fontSource) hintedFont() *hintedFont {
@@ -60,11 +65,30 @@ func readFontSource(loader *ot.Loader, origin fontOrigin, hidden bool) (fontSour
 	if err != nil {
 		return fontSource{}, err
 	}
-	source := fontSource{font: parsed, loadHints: hintSource(loader, origin), origin: origin}
+	source := fontSource{
+		font:      parsed,
+		loadHints: hintSource(loader, origin),
+		origin:    origin,
+		numGlyphs: glyphCount(loader),
+	}
 	if hidden {
 		source.full = lazyFullFont(origin)
 	}
 	return source, nil
+}
+
+// glyphCount reads numGlyphs from the face's maxp table, or returns 0 when
+// it can't be read, which disables the range check.
+func glyphCount(loader *ot.Loader) int {
+	raw, err := loader.RawTable(ot.MustNewTag("maxp"))
+	if err != nil {
+		return 0
+	}
+	maxp, _, err := tables.ParseMaxp(raw)
+	if err != nil {
+		return 0
+	}
+	return int(maxp.NumGlyphs)
 }
 
 func readSingleFont(data []byte) (fontSource, error) {

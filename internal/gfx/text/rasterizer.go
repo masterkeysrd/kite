@@ -31,7 +31,7 @@ func RasterizeGlyph(reg *FontRegistry, fontID FontID, glyphID uint16, ppem, opti
 		return GlyphBitmap{}, false
 	}
 	record := reg.lookup(fontID)
-	if record == nil {
+	if record == nil || (record.numGlyphs > 0 && int(glyphID) >= record.numGlyphs) {
 		return GlyphBitmap{}, false
 	}
 	record.rasterMu.Lock()
