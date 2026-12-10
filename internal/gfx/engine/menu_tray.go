@@ -9,9 +9,11 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx/style"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
+	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -517,4 +519,25 @@ func MeasureContentSize(e *Engine, maxWidth float32) geom.Size {
 		Width:  max(0, port.UnitToPx(maxW)),
 		Height: max(0, port.UnitToPx(totalH)),
 	}
+}
+
+// MeasureText returns the advance width of s, in logical px, shaped at
+// fontSize in the default font with e's font registry. Menus use it to size
+// their shortcut column. It returns 0 when e has no shaper. Call it on the
+// engine's thread.
+func MeasureText(e *Engine, s string, fontSize float32) float32 {
+	if e == nil || e.pipeline == nil || s == "" {
+		return 0
+	}
+	shaper, ok := e.pipeline.Context.Shaper.(*text.Shaper)
+	if !ok || shaper == nil {
+		return 0
+	}
+	c := style.DefaultStyle()
+	c.FontSize = fontSize
+	var width float32
+	for _, g := range shaper.ShapeGlyphs(s, &c).Glyphs {
+		width = max(width, g.X+g.Advance)
+	}
+	return width
 }
