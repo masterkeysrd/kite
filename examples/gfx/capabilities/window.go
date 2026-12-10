@@ -103,6 +103,93 @@ var TransparencyCard = kitex.FC("TransparencyCard", func(p WindowCardProps) kite
 	)
 })
 
+// WindowFrameCard sizes, places and floats the main window.
+var WindowFrameCard = kitex.FC("WindowFrameCard", func(p WindowCardProps) kitex.Node {
+	st := gfx.UseWindowState(selectWindowState)
+	getDoc := gfx.UseDocument()
+
+	setSize := func(size gfx.Size) {
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetSize(size)
+		}
+		p.Store.log(fmt.Sprintf("MainWindow: size -> %.0fx%.0f", size.Width, size.Height))
+	}
+
+	setFullscreen := func(on bool) {
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetFullscreen(on)
+		}
+		p.Store.log(fmt.Sprintf("MainWindow: fullscreen -> %v", on))
+	}
+
+	setOnTop := func(on bool) {
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetAlwaysOnTop(on)
+		}
+		p.Store.log(fmt.Sprintf("MainWindow: always on top -> %v", on))
+	}
+
+	center := func() {
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.Center()
+		}
+		p.Store.log("MainWindow: center")
+	}
+
+	attention := func() {
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.RequestAttention()
+		}
+		p.Store.log("MainWindow: request attention")
+	}
+
+	position := "unknown on this backend"
+	if st.PositionKnown {
+		position = fmt.Sprintf("%.0f, %.0f", st.Position.X, st.Position.Y)
+	}
+
+	return Card.Props(CardProps{ID: "card-window-frame", Title: "Size & position"},
+		ChipRow.Props(ChipRowProps{
+			Label: "Size:",
+			Chips: chipsOf(windowSizeChoices, st.Size, setSize),
+		}),
+		ChipRow.Props(ChipRowProps{
+			Label: "Fullscreen:",
+			Chips: chipsOf(onOffChoices("fullscreen"), st.Fullscreen, setFullscreen),
+		}),
+		ChipRow.Props(ChipRowProps{
+			Label: "Always on top:",
+			Chips: chipsOf(onOffChoices("on-top"), st.AlwaysOnTop, setOnTop),
+		}),
+		ButtonRow(
+			Action.Props(ActionProps{ID: "btn-window-center", Label: "Center", OnPress: center}),
+			Action.Props(ActionProps{
+				ID:      "btn-window-attention",
+				Label:   "Request attention",
+				OnPress: attention,
+			}),
+		),
+		Readout.Props(ReadoutProps{
+			ID: "window-frame-readout",
+			Text: fmt.Sprintf("Size %.0fx%.0f • Position %s • Min=%v Full=%v",
+				st.Size.Width, st.Size.Height, position, st.Minimized, st.Fullscreen),
+		}),
+	)
+})
+
+var windowSizeChoices = []choice[gfx.Size]{
+	{"btn-window-size-small", "640x480", gfx.Size{Width: 640, Height: 480}},
+	{"btn-window-size-medium", "960x640", gfx.Size{Width: 960, Height: 640}},
+	{"btn-window-size-large", "1280x800", gfx.Size{Width: 1280, Height: 800}},
+}
+
+func onOffChoices(name string) []choice[bool] {
+	return []choice[bool]{
+		{"btn-window-" + name + "-off", "Off", false},
+		{"btn-window-" + name + "-on", "On", true},
+	}
+}
+
 // TitleBarCard switches the title bar mode and opens the sample window.
 var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 	winState := gfx.UseWindowState(selectWindowState)

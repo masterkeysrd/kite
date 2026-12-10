@@ -75,6 +75,15 @@ Each native GFX window reports the optional features it implements as a `platfor
 | Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
 | Runtime titlebar style | Yes | Yes | Yes | Yes | — |
 | Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |
+| Live size, size limits, resizable | Yes | Yes | Yes | Yes | — |
+| Window position and centering | Yes | Yes | — | Yes | — |
+| Current monitor (`Display`) | Yes | Yes | — | Yes | — |
+| Live always on top | Yes | Yes | — | Yes | — |
+| Fullscreen | Yes | Yes | Yes | Yes | — |
+| Maximize, minimize, restore | Yes | Yes | Yes | Yes | — |
+| Focus and request attention | Yes | Yes | Yes | Yes | — |
+
+Notes: on Wayland a client cannot place or read its position, so `PositionKnown` stays false, and `Minimized` is a best-effort record because the compositor never reports it; Wayland focus and attention need `xdg-activation` and compositors may only highlight the window. On X11 `Display` describes the whole screen, not one monitor, and size, position and fullscreen results are confirmed by the window manager. Browser canvases do not own a window, so these operations are unsupported there and record a warning.
 
 A presentation setting such as `WindowConfig.ContextMenu` asks for the OS (`PresentNative`) or Kite (`PresentManaged`) to handle a slot, or leaves the choice to the platform (`PresentAuto`). Whether a native menu is available comes only from the capability rows above (for context menus, "Native context menu"), never from the OS name: where it is missing, `PresentNative` falls back to `PresentManaged` and records a warning.
 
@@ -99,7 +108,7 @@ The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE
 
 ### Creation-time and live window settings
 
-Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `TitleBar` (`SetTitleBar`; the `WindowState.TitleBar` field holds the resolved area and controls presentation), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuConfig` (`SetAppMenuPresentation`; the `WindowState.AppMenu` field holds the resolved presentation), `ContextMenu` (`SetContextMenuPresentation`; the `WindowState.ContextMenu` field holds the resolved presentation) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`). Every live field also has a field in `WindowState`, which reports the value in effect after fallbacks; `Config()` returns the value that was asked for. `WindowConfig.CloseAction` is creation-only, and `OnCloseRequested` overrides it at runtime.
+Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `Width` / `Height` (`SetSize`), `MinWidth` / `MinHeight` (`SetMinSize`), `MaxWidth` / `MaxHeight` (`SetMaxSize`), `FixedSize` (`SetResizable`), `AlwaysOnTop` (`SetAlwaysOnTop`), `TitleBar` (`SetTitleBar`; the `WindowState.TitleBar` field holds the resolved area and controls presentation), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuConfig` (`SetAppMenuPresentation`; the `WindowState.AppMenu` field holds the resolved presentation), `ContextMenu` (`SetContextMenuPresentation`; the `WindowState.ContextMenu` field holds the resolved presentation) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`). Every live field also has a field in `WindowState`, which reports the value in effect after fallbacks; `Config()` returns the value that was asked for. `WindowConfig.CloseAction` is creation-only, and `OnCloseRequested` overrides it at runtime.
 
 Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; they are applied on the platform thread. They go through the same host resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
 

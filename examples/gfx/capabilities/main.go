@@ -252,6 +252,7 @@ var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
 			return kitex.Fragment(
 				ThemeBackdropCard.Props(window),
 				TransparencyCard.Props(window),
+				WindowFrameCard.Props(window),
 				TitleBarCard.Props(window),
 				GlassCard.Props(window),
 			)

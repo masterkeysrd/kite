@@ -47,7 +47,7 @@ err := gfx.Run(ctx, gfx.WindowConfig{
 
 `WindowHandle` and `PanelHandle` share one set of methods for state, configuration and change notification; `PanelHandle` adds `Toggle`, `ShowAnchored` and `SetPinned`. Everything works without Kitex.
 
-- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBar`, `SetAppMenuPresentation`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
+- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBar`, `SetAppMenuPresentation`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`, `SetSize`, `SetMinSize`, `SetMaxSize`, `SetResizable`, `SetPosition`, `Center`, `SetAlwaysOnTop`, `SetFullscreen`, `Focus`, `RequestAttention`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
 - **`gfx.WindowOf(n)`** and **`gfx.PanelOf(n)`** return the handle of the window or panel whose document contains a node, so imperative widgets never need the engine.
@@ -63,7 +63,7 @@ cancel := win.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
 defer cancel()
 ```
 
-Values a backend cannot read are zero with a `...Known` flag set to false: `PositionKnown`, `MinimizedKnown`, `FullscreenKnown` and `DisplayKnown` are false on every backend today, so `Position`, `Minimized`, `Fullscreen` and `Display` are not reported yet. `AlwaysOnTop` is the creation-time value.
+Values a backend cannot read are zero with a `...Known` flag set to false: `PositionKnown` is false on Wayland (it can neither place nor read a window) and on the web; `MinimizedKnown`, `FullscreenKnown` and `DisplayKnown` are false wherever the backend does not implement the matching operation (see the feature table in [Platforms](../platforms/index.md)). Size changes arrive through `State().Size` and may lag the call, because the OS applies them. `MinSize` and `MaxSize` use a zero axis for "no limit"; a minimum larger than the maximum is ignored with a warning.
 
 Close the window through the user's close button with `win.OnCloseRequested(func() gfx.CloseAction { return gfx.CloseHide })`; return `gfx.ClosePrevent` while an "unsaved changes" dialog is open. `win.Close()` always closes.
 
