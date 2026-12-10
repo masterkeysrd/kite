@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/apphook"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
@@ -30,17 +31,6 @@ type AppConfig struct {
 	// window, panel, and floating popup created by the app. When nil, a single
 	// system registry is created lazily and shared by all surfaces.
 	Fonts *FontRegistry
-	// Platform injects a custom [platform.App] backend, useful for
-	// deterministic headless multi-surface testing.
-	Platform platform.App
-	// Driver optionally supplies a shared GPU [Driver] for headless or custom
-	// multi-surface [App] tests. When nil and Platform is set, windows default
-	// to a no-op driver.
-	Driver Driver
-	// SurfaceFactory overrides how per-window [Surface] instances are created
-	// inside [App.Run]. When nil and Platform is set, windows default to a
-	// no-op surface.
-	SurfaceFactory func(platform.Window) (Surface, error)
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference
@@ -145,6 +135,7 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 // tray items on one shared OS event loop.
 type App struct {
 	cfg            AppConfig
+	hooks          apphook.Backends
 	host           *host.Host
 	hostErr        error
 	platformTraits platform.Traits
@@ -184,7 +175,7 @@ func (a *App) sharedFonts() *FontRegistry {
 // sharedAtlas returns the single *gpu.Atlas shared across windows, panels,
 // and floating popups when using a shared GPU driver.
 func (a *App) sharedAtlas() *gpu.Atlas {
-	if a.cfg.SurfaceFactory != nil && a.cfg.Driver == nil {
+	if a.hooks.SurfaceFactory != nil && a.hooks.Driver == nil {
 		return nil
 	}
 	a.mu.Lock()
@@ -340,18 +331,16 @@ func (a *App) AddTray(cfg ...TrayConfig) *TrayHandle {
 		c = cfg[0]
 	}
 	th := &TrayHandle{
-		app:           a,
-		tray:          c.Backend,
-		customBackend: c.Backend != nil,
-		hasMenu:       !c.Menu.IsEmpty(),
-		onClick:       c.OnClick,
-		icon:          c.Icon,
-		hasIcon:       !c.Icon.IsZero(),
-		title:         c.Title,
-		hasTitle:      c.Title != "",
-		tooltip:       c.Tooltip,
-		hasTooltip:    c.Tooltip != "",
-		menu:          c.Menu.Clone(),
+		app:        a,
+		hasMenu:    !c.Menu.IsEmpty(),
+		onClick:    c.OnClick,
+		icon:       c.Icon,
+		hasIcon:    !c.Icon.IsZero(),
+		title:      c.Title,
+		hasTitle:   c.Title != "",
+		tooltip:    c.Tooltip,
+		hasTooltip: c.Tooltip != "",
+		menu:       c.Menu.Clone(),
 	}
 	a.mu.Lock()
 	a.trays = append(a.trays, th)
@@ -380,12 +369,12 @@ func (a *App) setErr(err error) {
 }
 
 func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
-	if a.cfg.SurfaceFactory != nil {
-		drv := a.cfg.Driver
+	if a.hooks.SurfaceFactory != nil {
+		drv := a.hooks.Driver
 		if drv == nil {
 			drv = nopDriver{}
 		}
-		surf, err := a.cfg.SurfaceFactory(win)
+		surf, err := a.hooks.SurfaceFactory(win)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -394,8 +383,8 @@ func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
 		}
 		return drv, surf, nil
 	}
-	if a.cfg.Platform != nil {
-		drv := a.cfg.Driver
+	if a.hooks.Platform != nil {
+		drv := a.hooks.Driver
 		if drv == nil {
 			drv = nopDriver{}
 		}
@@ -431,15 +420,15 @@ func (a *App) Run(ctx context.Context) error {
 		return errors.New("gfx: app is already running or has run")
 	}
 
-	if a.cfg.Platform == nil {
+	if a.hooks.Platform == nil {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 	}
 
 	var pApp platform.App
 	var err error
-	if a.cfg.Platform != nil {
-		pApp = a.cfg.Platform
+	if a.hooks.Platform != nil {
+		pApp = a.hooks.Platform
 	} else {
 		pApp, err = a.host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
 		if err != nil {
@@ -509,8 +498,8 @@ func (a *App) Run(ctx context.Context) error {
 			if cerr := gpuDrv.Close(); cerr != nil {
 				a.setErr(cerr)
 			}
-		} else if a.cfg.Driver != nil {
-			if cerr := a.cfg.Driver.Close(); cerr != nil {
+		} else if a.hooks.Driver != nil {
+			if cerr := a.hooks.Driver.Close(); cerr != nil {
 				a.setErr(cerr)
 			}
 		}
@@ -1209,7 +1198,7 @@ func (c *customMenuTray) SetMenu(m menu.Menu) {
 }
 
 func (th *TrayHandle) useCustomTrayMenu() bool {
-	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.cfg.Platform == nil && !th.customBackend
+	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.hooks.Platform == nil && !th.customBackend
 }
 
 func (th *TrayHandle) open(pApp platform.App) error {

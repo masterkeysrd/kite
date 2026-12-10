@@ -649,10 +649,7 @@ func (a *mockPlatformApp) Quit() {
 
 func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	pApp := newMockPlatformApp()
-	app := gfx.NewApp(gfx.AppConfig{
-		Accessory: false,
-		Platform:  pApp,
-	})
+	app := gfxtest.NewApp(gfx.AppConfig{Accessory: false}, gfxtest.AppBackends{Platform: pApp})
 
 	mainWin := app.AddWindow(gfx.WindowConfig{
 		Title:   "Main",
@@ -824,7 +821,7 @@ func TestTrayPanelHostErgonomicLifecycle(t *testing.T) {
 	pApp := newMockPlatformApp()
 	memTray := tray.NewMemoryTray()
 
-	eng := gfx.New(gfx.TrayPanel(gfx.TrayPanelConfig{
+	eng := gfx.New(gfxtest.TrayPanel(gfx.TrayPanelConfig{
 		Panel: gfx.PanelConfig{
 			Width:      280,
 			Height:     180,
@@ -835,10 +832,8 @@ func TestTrayPanelHostErgonomicLifecycle(t *testing.T) {
 			Title:   "Mini",
 			Tooltip: "Mini Tooltip",
 			Menu:    menu.New(menu.Item{ID: "about", Label: "About"}),
-			Backend: memTray,
 		},
-		Platform: pApp,
-	}))
+	}, gfxtest.TrayPanelBackends{Platform: pApp, Tray: memTray}))
 
 	root := gfx.CreateRoot(eng)
 	root.Render(gfx.View(gfx.ViewProps{
@@ -912,7 +907,7 @@ func TestNoPlatformTrayImportsInGFXPackages(t *testing.T) {
 func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 	pApp := newMockPlatformApp()
 	pApp.hasAppMenuHost = true
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 
 	initialMenu := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
 	win := app.AddWindow(gfx.WindowConfig{
@@ -1102,7 +1097,7 @@ func (a *nonActivatingScreenApp) OpenWindow(opts platform.WindowOptions, handler
 func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:                 "Main",
 		Width:                 400,
@@ -1202,7 +1197,7 @@ func TestFloatingPopupNonActivatingKeyboardNavigation(t *testing.T) {
 func TestFloatingPopupNonActivatingDismiss(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &nonActivatingScreenApp{mockPlatformApp: baseApp}
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:                 "Main",
 		Width:                 400,
@@ -1274,7 +1269,7 @@ func TestFloatingPopupWindowForCustomContextMenu(t *testing.T) {
 		mockPlatformApp: baseApp,
 		origin:          geom.Point{X: 100, Y: 80},
 	}
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:                 "Main",
 		Width:                 400,
@@ -1533,7 +1528,7 @@ func (a *mockWaylandApp) OpenWindow(opts platform.WindowOptions, handler platfor
 func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	baseApp := newMockPlatformApp()
 	pApp := &mockWaylandApp{mockPlatformApp: baseApp}
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 
 	// Default ContextMenuAuto on Wayland (no ContextMenuTarget, no ScreenCoordsTarget)
 	// must route context menus and cascading submenus through ChildPopupTarget.
@@ -1789,7 +1784,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	// Even with ContextMenuNative, AppMenuHosted remains false and SetAppMenu is not called.
 	pAppNoHost := newMockPlatformApp()
 	pAppNoHost.hasAppMenuHost = false
-	appNoHost := gfx.NewApp(gfx.AppConfig{Platform: pAppNoHost})
+	appNoHost := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pAppNoHost})
 
 	winNoHost := appNoHost.AddWindow(gfx.WindowConfig{
 		Title:                 "Win11NoHost",
@@ -1822,7 +1817,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	// AppMenuHosted is true and SetAppMenu is populated even if ContextMenuPreference is Custom.
 	pAppHost := newMockPlatformApp()
 	pAppHost.hasAppMenuHost = true
-	appHost := gfx.NewApp(gfx.AppConfig{Platform: pAppHost})
+	appHost := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pAppHost})
 
 	winHost := appHost.AddWindow(gfx.WindowConfig{
 		Title:                 "MacHost",
@@ -1879,7 +1874,7 @@ func TestInWindowMenuBarDropdownsWorkUnderContextMenuAuto(t *testing.T) {
 		mockPlatformApp: baseApp,
 		origin:          geom.Point{X: 100, Y: 80},
 	}
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:                 "Main",
 		Width:                 400,
@@ -2046,10 +2041,10 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	surfaces := make(map[string]*trackingAppSurface)
 	var surfMu sync.Mutex
 
-	app := gfx.NewApp(gfx.AppConfig{
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{
 		Platform: pApp,
 		Driver:   drv,
-		SurfaceFactory: func(win platform.Window) (gfx.Surface, error) {
+		SurfaceFactory: func(win gfxtest.PlatformWindow) (gfx.Surface, error) {
 			tw := win.(*trackingWindow)
 			s := &trackingAppSurface{
 				label:  tw.label,
@@ -2211,7 +2206,7 @@ func osHostedApp() *mockPlatformApp {
 func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *gfx.WindowHandle, *mockPlatformWindow, func()) {
 	t.Helper()
 	pApp := osHostedApp()
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 	appMenu := menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
 	)

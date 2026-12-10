@@ -150,6 +150,25 @@ The headless environment simulates the host-side window state that custom titleb
 | `env.NativeOpacity()` | Read the opacity value last applied by the simulated native window |
 | `env.ReducedTransparency()` / `env.SetReducedTransparency(v)` | Inspect or flip the simulated OS reduce-transparency flag (driving `UseTheme` and `style.Q().ReducedTransparency()`) |
 
+## Test multi-surface apps with a fake platform
+
+`gfx.AppConfig`, `gfx.TrayConfig` and `gfx.TrayPanelConfig` have no fields for fake backends. Build the app through `gfxtest` instead, which swaps in your own native event loop, GPU driver and tray:
+
+```go
+app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{
+	Platform: fakePlatform, // implements gfxtest.PlatformApp
+})
+app.AddWindow(gfx.WindowConfig{Title: "Main"})
+mem := tray.NewMemoryTray()
+gfxtest.AddTray(app, gfx.TrayConfig{Title: "Mini"}, mem)
+```
+
+| Helper | Purpose |
+| --- | --- |
+| `gfxtest.NewApp(cfg, AppBackends{Platform, Driver, SurfaceFactory})` | `*gfx.App` running on a fake platform, driver and surfaces |
+| `gfxtest.AddTray(app, cfg, tray.Tray)` | Tray item backed by a `*tray.MemoryTray` instead of the OS tray |
+| `gfxtest.TrayPanel(cfg, TrayPanelBackends{Platform, Tray})` | `gfx.TrayPanel` host with a fake platform and tray |
+
 ## Test logic without a renderer
 
 Hooks and state logic that don't draw can use `kitex/kitextest`, which has no port at all. Put shared logic in port-free Kitex functions, as in [Choose a platform](../platforms/index.md#share-logic-write-a-view-per-port), and test it there. Use `gfxtest` for what only the GFX port can show: input, focus, layout, and painted output.

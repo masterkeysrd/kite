@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/apphook"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
@@ -53,15 +53,13 @@ type TrayConfig struct {
 	Tooltip string
 	Menu    menu.Menu
 	OnClick func(tray.ClickEvent)
-	Backend tray.Tray
 }
 
 // TrayPanelConfig configures a single-call [TrayPanel] host combining a
 // floating [PanelConfig] and a bound [TrayConfig].
 type TrayPanelConfig struct {
-	Panel    PanelConfig
-	Tray     TrayConfig
-	Platform platform.App
+	Panel PanelConfig
+	Tray  TrayConfig
 }
 
 type resolvedPanelConfig struct {
@@ -129,6 +127,7 @@ func resolvePanelConfig(cfg PanelConfig) resolvedPanelConfig {
 type trayPanelHost struct {
 	cfg   TrayPanelConfig
 	panel resolvedPanelConfig
+	hooks apphook.Backends
 }
 
 var _ Host = (*trayPanelHost)(nil)
@@ -158,8 +157,8 @@ func (h *trayPanelHost) configure(o *Options) {
 	o.Clipboard = clipboard.New()
 	o.Hidden = !h.panel.startVisible
 	o.AutoHeight = h.panel.autoHeight
-	if h.cfg.Tray.Backend != nil {
-		o.Tray = h.cfg.Tray.Backend
+	if h.hooks.Tray != nil {
+		o.Tray = h.hooks.Tray
 	}
 }
 
@@ -171,13 +170,14 @@ func (h *trayPanelHost) Run(ctx context.Context, eng *Engine) error {
 		return nil
 	}
 
-	app := NewApp(AppConfig{
-		Accessory: true,
-		Platform:  h.cfg.Platform,
-	})
+	app := NewApp(AppConfig{Accessory: true})
+	app.hooks.Platform = h.hooks.Platform
 
 	panel := app.attachPanelEngine(eng, h.panel)
 	tr := app.AddTray(h.cfg.Tray)
+	if h.hooks.Tray != nil {
+		tr.setBackend(h.hooks.Tray)
+	}
 	tr.BindPanel(panel)
 
 	done := make(chan struct{})

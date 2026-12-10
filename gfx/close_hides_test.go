@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
@@ -13,7 +14,7 @@ import (
 // OnClose) hides instead of closing, keeping the app and engine alive.
 func TestCloseHidesAppKeepsWindowAlive(t *testing.T) {
 	pApp := newMockPlatformApp()
-	app := gfx.NewApp(gfx.AppConfig{Platform: pApp})
+	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
 
 	win := app.AddWindow(gfx.WindowConfig{
 		Title:  "CloseHides",

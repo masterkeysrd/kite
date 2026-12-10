@@ -14,6 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/apphook"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -457,11 +458,12 @@ func runTrayOnly(store *capabilitiesStore) error {
 			Menu:    buildTrayMenu(store, store.snapshot(), actions, true),
 		},
 	}
+	host := gfx.TrayPanel(cfg)
 	if runtime.GOOS == "js" {
-		cfg.Tray.Backend = tray.NewMemoryTray()
+		apphook.Bind(host, apphook.Backends{Tray: tray.NewMemoryTray()})
 	}
 
-	eng = gfx.New(gfx.TrayPanel(cfg))
+	eng = gfx.New(host)
 	gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
 		Store:    store,
 		Actions:  actions,
@@ -612,10 +614,10 @@ func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, tran
 			store.log(fmt.Sprintf("Tray: click (button=%v)", ev.Button))
 		},
 	}
-	if runtime.GOOS == "js" {
-		trayCfg.Backend = tray.NewMemoryTray()
-	}
 	trayHandle = app.AddTray(trayCfg)
+	if runtime.GOOS == "js" {
+		apphook.Bind(trayHandle, apphook.Backends{Tray: tray.NewMemoryTray()})
+	}
 	trayHandle.BindPanel(panel)
 
 	gfx.CreateRoot(mainWin.Engine()).Render(App.Props(AppProps{
