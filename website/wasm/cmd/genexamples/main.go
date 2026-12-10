@@ -92,7 +92,6 @@ var gfxManifest = []exampleSpec{
 	{dir: "form_demo", demoName: "example-form_demo", gfx: true, width: 440, height: 390},
 	{dir: "toasts", demoName: "example-toasts", gfx: true, width: 600, height: 380},
 	{dir: "todo", demoName: "example-todo", gfx: true, width: 460, height: 540},
-	{dir: "theme", demoName: "example-theme", gfx: true, width: 520, height: 470},
 	{dir: "gallery", demoName: "example-gallery", gfx: true, width: 640, height: 520},
 	{dir: "widgets", demoName: "example-widgets", gfx: true, width: 960, height: 680},
 	{dir: "layout", demoName: "example-layout", gfx: true, width: 960, height: 680},

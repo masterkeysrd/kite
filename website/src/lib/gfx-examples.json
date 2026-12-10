@@ -35,13 +35,6 @@
     "intro": "Add tasks with Enter, tick them off, filter by status, and use Edit to rename a task. Enter saves, Escape cancels, and saving an empty name deletes the task."
   },
   {
-    "id": "theme",
-    "title": "Theme",
-    "topic": "System settings",
-    "headline": "Follow the operating system until the user decides.",
-    "intro": "System tracks your OS light or dark mode and restyles when it changes. Pick Light or Dark to override it, and System to follow it again."
-  },
-  {
     "id": "gallery",
     "title": "Gallery",
     "topic": "Images",
