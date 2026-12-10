@@ -16,7 +16,7 @@ All macOS numbers below were measured on an **Apple M5 Max (`darwin/arm64`, Go 1
 
 ## 1. Native Desktop Harness (`examples/bench`)
 
-The native benchmark harness (`examples/bench/harness`) spawns a stripped `CGO_ENABLED=0` Metal binary (`examples/bench/kite`), samples CPU and memory from a separate process, and records frame-submission intervals.
+The native benchmark harness (`examples/bench/harness`) spawns a stripped `CGO_ENABLED=0` Metal binary (`examples/bench/kite-gfx`), samples CPU and memory from a separate process, and records frame-submission intervals.
 
 | Scenario | Workload | FPS | p99 Frame | CPU | Ready Time | Peak RSS |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -131,9 +131,9 @@ All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `
 ### Native Desktop Harness (macOS)
 
 ```sh
-CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/kite-bench ./examples/bench/kite
+CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/kite-gfx-bench ./examples/bench/kite-gfx
 CGO_ENABLED=0 go build -o /tmp/kite-harness ./examples/bench/harness
-caffeinate -d -i /tmp/kite-harness -bin /tmp/kite-bench -scenario all -runs 3 -out results.json -html report.html
+caffeinate -d -i /tmp/kite-harness -bin /tmp/kite-gfx-bench -scenario all -runs 3 -out results.json -html report.html
 ```
 
 ### Headless Engine Benchmarks

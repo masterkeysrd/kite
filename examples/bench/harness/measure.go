@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,7 @@ type result struct {
 	Elapsed time.Duration `json:"elapsed_ns,omitempty"`
 	CPU     uint64        `json:"cpu_ns"`
 	Marks   []int64       `json:"frame_marks_unix_ns"`
+	Term    *termResult   `json:"term,omitempty"`
 }
 
 func frameStats(r *result) error {
@@ -79,7 +81,27 @@ func liveUntil(ctx context.Context, done <-chan struct{}, t time.Time) error {
 	}
 }
 
+type termSpec struct {
+	cols, rows int
+}
+
+type runSpec struct {
+	bin, scenario             string
+	duration, warmup, timeout time.Duration
+	read                      sampler
+	term                      *termSpec
+}
+
 func measure(ctx context.Context, bin, scenario string, duration, warmup, timeout time.Duration, read sampler) (result, error) {
+	return measureRun(ctx, runSpec{
+		bin: bin, scenario: scenario, duration: duration,
+		warmup: warmup, timeout: timeout, read: read,
+	})
+}
+
+func measureRun(ctx context.Context, spec runSpec) (result, error) {
+	bin, scenario, duration := spec.bin, spec.scenario, spec.duration
+	warmup, timeout, read := spec.warmup, spec.timeout, spec.read
 	var r result
 	dir, err := os.MkdirTemp("", "kite-bench-*")
 	if err != nil {
@@ -102,7 +124,19 @@ func measure(ctx context.Context, bin, scenario string, duration, warmup, timeou
 		return r, err
 	}
 	defer rd.Close()
-	cmd.Stdout = wr
+	var pty *ptyRun
+	var output *outputLog
+	if spec.term == nil {
+		cmd.Stdout = wr
+	} else {
+		cmd.ExtraFiles = []*os.File{wr}
+		if pty, err = startPTY(cmd, spec.term.cols, spec.term.rows); err != nil {
+			wr.Close()
+			return r, err
+		}
+		defer pty.close()
+		output = &outputLog{}
+	}
 	ready := make(chan time.Time, 1)
 	go watchReady(rd, ready)
 	launch := time.Now()
@@ -110,6 +144,10 @@ func measure(ctx context.Context, bin, scenario string, duration, warmup, timeou
 	wr.Close()
 	if err != nil {
 		return r, err
+	}
+	if pty != nil {
+		pty.releaseSlave()
+		go io.Copy(output, pty.master)
 	}
 	done := make(chan struct{})
 	var waitErr error
@@ -127,6 +165,11 @@ func measure(ctx context.Context, bin, scenario string, duration, warmup, timeou
 		}
 	}
 	r.Metrics = metrics{"ready_ms": new(float64(stamp.Sub(launch)) / 1e6)}
+	if pty != nil && scenario == "resize" {
+		resizeCtx, stopResize := context.WithCancel(ctx)
+		defer stopResize()
+		go resizeLoop(resizeCtx, pty, *spec.term)
+	}
 	if scenario != "startup" {
 		if err := liveUntil(ctx, done, stamp.Add(warmup)); err != nil {
 			return r, err
@@ -190,5 +233,43 @@ func measure(ctx context.Context, bin, scenario string, duration, warmup, timeou
 			return r, err
 		}
 	}
+	if output != nil {
+		chunks, overflow := output.snapshot()
+		if overflow {
+			return r, errors.New("terminal output log overflowed")
+		}
+		lo, hi := int64(math.MinInt64), int64(math.MaxInt64)
+		if r.Window != nil {
+			lo, hi = r.Window[0], r.Window[1]
+		}
+		termStats(&r, chunks, lo, hi, spec.term.cols, spec.term.rows)
+	}
 	return r, nil
+}
+
+const (
+	resizeInterval = 500 * time.Millisecond
+	resizeShrink   = 3
+	resizeShrinkOf = 4
+)
+
+func resizeLoop(ctx context.Context, pty *ptyRun, size termSpec) {
+	small := termSpec{
+		cols: size.cols * resizeShrink / resizeShrinkOf,
+		rows: size.rows * resizeShrink / resizeShrinkOf,
+	}
+	sizes := [2]termSpec{small, size}
+	ticker := time.NewTicker(resizeInterval)
+	defer ticker.Stop()
+	for i := 0; ; i++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			next := sizes[i%len(sizes)]
+			if pty.resize(next.cols, next.rows) != nil {
+				return
+			}
+		}
+	}
 }

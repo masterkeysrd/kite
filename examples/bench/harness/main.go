@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -13,6 +14,13 @@ import (
 	"slices"
 	"syscall"
 	"time"
+)
+
+const (
+	portGFX     = "gfx"
+	portTerm    = "term"
+	defaultCols = 120
+	defaultRows = 40
 )
 
 type series struct {
@@ -42,7 +50,14 @@ func medians(runs []result) metrics {
 
 func run(ctx context.Context) error {
 	bin := flag.String("bin", "", "prebuilt benchmark executable (required)")
-	scenario := flag.String("scenario", "all", "all, startup, scroll, animate or idle; resize is manual only")
+	port := flag.String("port", portGFX, "gfx or term (term runs the app on a pseudo-terminal)")
+	cols := flag.Int("cols", defaultCols, "term only: pseudo-terminal columns")
+	rows := flag.Int("rows", defaultRows, "term only: pseudo-terminal rows")
+	scenario := flag.String(
+		"scenario",
+		"all",
+		"all, startup, scroll, animate or idle; resize is term only (gfx: manual)",
+	)
 	runs := flag.Int("runs", 3, "repetitions per scenario")
 	duration := flag.Duration("duration", 0, "sustained window (default 10s, idle 60s)")
 	warmup := flag.Duration("warmup", 2*time.Second, "time after READY to discard")
@@ -63,9 +78,22 @@ func run(ctx context.Context) error {
 	if *bin == "" {
 		return errors.New("-bin is required; see -help")
 	}
+	if *port != portGFX && *port != portTerm {
+		return fmt.Errorf("unknown -port %q; want %s or %s", *port, portGFX, portTerm)
+	}
+	var spec *termSpec
+	if *port == portTerm {
+		if *cols < 1 || *rows < 1 || *cols > math.MaxUint16 || *rows > math.MaxUint16 {
+			return errors.New("-cols and -rows must be between 1 and 65535")
+		}
+		spec = &termSpec{cols: *cols, rows: *rows}
+	}
 	names := []string{"startup", "scroll", "animate", "idle"}
+	if spec != nil {
+		names = append(names, "resize")
+	}
 	if *scenario != "all" {
-		if *scenario == "resize" {
+		if *scenario == "resize" && spec == nil {
 			return errors.New("automatic macOS resize is omitted; resize the standalone window manually")
 		}
 		if !slices.Contains(names, *scenario) {
@@ -93,7 +121,10 @@ func run(ctx context.Context) error {
 		var s series
 		for i := range *runs {
 			fmt.Fprintf(os.Stderr, "%s %d/%d\n", name, i+1, *runs)
-			r, err := measure(ctx, binary, name, window, *warmup, *timeout, read)
+			r, err := measureRun(ctx, runSpec{
+				bin: binary, scenario: name, duration: window,
+				warmup: *warmup, timeout: *timeout, read: read, term: spec,
+			})
 			if err != nil {
 				return fmt.Errorf("%s run %d: %w", name, i+1, err)
 			}
@@ -102,7 +133,16 @@ func run(ctx context.Context) error {
 		s.Medians = medians(s.Runs)
 		scenarios[name] = s
 	}
-	data, err := json.MarshalIndent(map[string]any{"binary": binary, "platform": runtime.GOOS + "/" + runtime.GOARCH, "warmup_ns": *warmup, "scenarios": scenarios}, "", "  ")
+	report := map[string]any{
+		"binary":    binary,
+		"platform":  runtime.GOOS + "/" + runtime.GOARCH,
+		"warmup_ns": *warmup,
+		"scenarios": scenarios,
+	}
+	if spec != nil {
+		report["port"] = portTerm
+	}
+	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
 	}

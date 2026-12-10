@@ -24,16 +24,35 @@ func Label(index int) string {
 	return "Sensor " + strconv.Itoa(index+1)
 }
 
+// Flags are the command-line options shared by the benchmark apps.
 type Flags struct {
 	Scenario   string
 	Out        string
 	Duration   time.Duration
 	AutoScroll bool
+	// ReadyFD is the inherited file descriptor that receives READY. Zero
+	// writes READY to stdout.
+	ReadyFD int
 }
 
+// Defaults selects optional flags and their default values.
+type Defaults struct {
+	// ReadyFD, when positive, registers -ready-fd with this default.
+	ReadyFD int
+}
+
+// Parse parses the flags of apps that report READY on stdout.
 func Parse(args []string) (Flags, error) {
+	return ParseWith(args, Defaults{})
+}
+
+// ParseWith parses args and registers the optional flags selected by d.
+func ParseWith(args []string, d Defaults) (Flags, error) {
 	var opts Flags
 	fs := flag.NewFlagSet("frames", flag.ContinueOnError)
+	if d.ReadyFD > 0 {
+		fs.IntVar(&opts.ReadyFD, "ready-fd", d.ReadyFD, "inherited descriptor that receives READY")
+	}
 	fs.StringVar(&opts.Out, "out", "", "frame timestamp JSON file")
 	fs.StringVar(&opts.Scenario, "scenario", "scroll", "startup, idle, scroll, animate or resize")
 	fs.BoolVar(&opts.AutoScroll, "autoscroll", false, "scroll without wheel input")
@@ -43,6 +62,9 @@ func Parse(args []string) (Flags, error) {
 	}
 	if opts.Duration <= 0 {
 		return Flags{}, fmt.Errorf("-duration must be positive, got %s", opts.Duration)
+	}
+	if opts.ReadyFD < 0 {
+		return Flags{}, fmt.Errorf("-ready-fd must not be negative, got %d", opts.ReadyFD)
 	}
 	if fs.NArg() != 0 {
 		return Flags{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
@@ -63,6 +85,7 @@ type Recorder struct {
 	ready, closed bool
 	err           error
 	cpu           *os.File
+	readyFile     *os.File
 	prefix        string
 }
 
@@ -70,6 +93,13 @@ var _ io.Closer = (*Recorder)(nil)
 
 func New(opts Flags) (*Recorder, error) {
 	r := &Recorder{opts: opts, stdout: os.Stdout, prefix: os.Getenv("BENCH_PROFILE")}
+	if opts.ReadyFD > 0 {
+		r.readyFile = os.NewFile(uintptr(opts.ReadyFD), "ready-fd")
+		if r.readyFile == nil {
+			return nil, fmt.Errorf("invalid -ready-fd %d", opts.ReadyFD)
+		}
+		r.stdout = r.readyFile
+	}
 	if r.prefix != "" {
 		f, err := os.Create(r.prefix + ".cpu")
 		if err != nil {
@@ -126,5 +156,8 @@ func (r *Recorder) Close() error {
 		r.err = errors.Join(r.err, err)
 	}
 	r.samples = nil
+	if r.readyFile != nil {
+		r.err = errors.Join(r.err, r.readyFile.Close())
+	}
 	return r.err
 }
