@@ -2,7 +2,6 @@ package element
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 // ViewElement is a general-purpose container for child nodes.
@@ -15,7 +14,7 @@ var _ Element = (*ViewElement)(nil)
 // NewView creates a detached view in doc with the given children.
 func NewView(doc dom.Document, children ...any) *ViewElement {
 	el := &ViewElement{}
-	el.initBase(doc.CreateElement("view", el), el, style.S())
+	el.initBase(doc.CreateElement("view", el), el, nil)
 	return el.AddChild(children...)
 }
 
@@ -36,7 +35,7 @@ func NewText(doc dom.Document, children ...any) *TextElement {
 	el := &TextElement{}
 	el.initBase(
 		doc.CreateElement("text", el), el,
-		style.S().Display(style.DisplayInline),
+		&displayInlineStyle,
 	)
 	return el.AddChild(children...)
 }

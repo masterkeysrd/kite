@@ -2,7 +2,6 @@ package element
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // SpanElement represents an inline container element (like a HTML <span>).
@@ -15,7 +14,7 @@ var _ Element = (*SpanElement)(nil)
 // NewSpan creates a new inline span container.
 func NewSpan(doc dom.Document) *SpanElement {
 	s := &SpanElement{}
-	s.initBase(doc.CreateElement("span", s), s, style.S().Display(style.DisplayInline))
+	s.initBase(doc.CreateElement("span", s), s, &displayInlineStyle)
 	return s
 }
 

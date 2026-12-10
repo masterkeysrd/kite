@@ -40,7 +40,7 @@ var intrinsicBrStyle = style.S().Display(style.DisplayInline)
 func NewBr(doc dom.Document) *BrElement {
 	br := &BrElement{}
 	el := doc.CreateElement("br", br)
-	br.initBase(el, br, style.S(), intrinsicBrStyle)
+	br.initBase(el, br, nil, &intrinsicBrStyle)
 	return br
 }
 
@@ -50,7 +50,7 @@ func NewBr(doc dom.Document) *BrElement {
 func NewPlaceholderBr(doc dom.Document) *BrElement {
 	br := &BrElement{placeholder: true}
 	el := doc.CreateElement("br", br)
-	br.initBase(el, br, style.S(), intrinsicBrStyle)
+	br.initBase(el, br, nil, &intrinsicBrStyle)
 	return br
 }
 

@@ -20,7 +20,7 @@ var defaultUnorderedListStyle = style.S().
 // NewUnorderedList creates a new unordered list.
 func NewUnorderedList(doc dom.Document) *UnorderedListElement {
 	u := &UnorderedListElement{}
-	u.initBase(doc.CreateElement("ul", u), u, defaultUnorderedListStyle)
+	u.initBase(doc.CreateElement("ul", u), u, &defaultUnorderedListStyle)
 	return u
 }
 
@@ -46,7 +46,7 @@ var defaultOrderedListStyle = style.S().
 // NewOrderedList creates a new ordered list.
 func NewOrderedList(doc dom.Document) *OrderedListElement {
 	o := &OrderedListElement{}
-	o.initBase(doc.CreateElement("ol", o), o, defaultOrderedListStyle)
+	o.initBase(doc.CreateElement("ol", o), o, &defaultOrderedListStyle)
 	return o
 }
 
@@ -70,7 +70,7 @@ var defaultListItemStyle = style.S().
 // NewListItem creates a new list item.
 func NewListItem(doc dom.Document) *ListItemElement {
 	l := &ListItemElement{}
-	l.initBase(doc.CreateElement("li", l), l, defaultListItemStyle)
+	l.initBase(doc.CreateElement("li", l), l, &defaultListItemStyle)
 	return l
 }
 

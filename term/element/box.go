@@ -2,7 +2,6 @@ package element
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // BoxElement represents a generic container element (like a HTML <div>).
@@ -15,7 +14,7 @@ var _ Element = (*BoxElement)(nil)
 // NewBox creates a new generic box container.
 func NewBox(doc dom.Document) *BoxElement {
 	b := &BoxElement{}
-	b.initBase(doc.CreateElement("box", b), b, style.S())
+	b.initBase(doc.CreateElement("box", b), b, nil)
 	return b
 }
 

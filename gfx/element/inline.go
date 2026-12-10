@@ -16,7 +16,7 @@ var _ Element = (*SpanElement)(nil)
 // NewSpan creates a detached inline container in doc with the given children.
 func NewSpan(doc dom.Document, children ...any) *SpanElement {
 	el := &SpanElement{}
-	el.initBase(doc.CreateElement("span", el), el, style.S().Display(style.DisplayInline))
+	el.initBase(doc.CreateElement("span", el), el, &displayInlineStyle)
 	return el.AddChild(children...)
 }
 
@@ -44,7 +44,7 @@ var intrinsicBrStyle = style.S().Display(style.DisplayInline)
 // NewBr creates a detached line break in doc.
 func NewBr(doc dom.Document) *BrElement {
 	br := &BrElement{}
-	br.initBase(doc.CreateElement("br", br), br, style.S(), intrinsicBrStyle)
+	br.initBase(doc.CreateElement("br", br), br, nil, &intrinsicBrStyle)
 	return br
 }
 
@@ -52,7 +52,7 @@ func NewBr(doc dom.Document) *BrElement {
 // standing for a newline in any text.
 func NewPlaceholderBr(doc dom.Document) *BrElement {
 	br := &BrElement{placeholder: true}
-	br.initBase(doc.CreateElement("br", br), br, style.S(), intrinsicBrStyle)
+	br.initBase(doc.CreateElement("br", br), br, nil, &intrinsicBrStyle)
 	return br
 }
 
@@ -84,7 +84,7 @@ var _ Element = (*LabelElement)(nil)
 // NewLabel creates a detached label in doc with the given children.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {
 	l := &LabelElement{}
-	l.initBase(doc.CreateElement("label", l), l, style.S().Display(style.DisplayInline))
+	l.initBase(doc.CreateElement("label", l), l, &displayInlineStyle)
 	processChildren(l, children)
 	l.OnEvent(event.EventMouseDown, l.handleMouseDown)
 	l.OnEvent(event.EventClick, l.handleClick)

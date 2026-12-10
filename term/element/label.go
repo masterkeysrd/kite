@@ -3,7 +3,6 @@ package element
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // LabelElement represents an HTML <label> caption associated with a form control,
@@ -19,7 +18,7 @@ var _ Element = (*LabelElement)(nil)
 // NewLabel creates a new LabelElement owned by doc.
 func NewLabel(doc dom.Document, children ...any) *LabelElement {
 	l := &LabelElement{}
-	l.initBase(doc.CreateElement("label", l), l, style.S().Display(style.DisplayInline))
+	l.initBase(doc.CreateElement("label", l), l, &displayInlineStyle)
 	processChildren(l, children)
 	l.OnEvent(event.EventMouseDown, l.handleMouseDown)
 	l.OnEvent(event.EventClick, l.handleClick)

@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // RadioGroupElement manages a set of RadioElements and ensures only one is selected at a time.
@@ -25,7 +24,7 @@ var (
 func NewRadioGroup(doc dom.Document, children ...any) *RadioGroupElement {
 	rg := &RadioGroupElement{}
 	el := doc.CreateElement("radiogroup", rg)
-	rg.initBase(el, rg, style.S())
+	rg.initBase(el, rg, nil)
 	processChildren(rg, children)
 	rg.syncRadios()
 	return rg
@@ -151,7 +150,7 @@ func NewRadio(doc dom.Document, value string) *RadioElement {
 	}
 
 	el := doc.CreateElement("radio", r)
-	r.initBase(el, r, style.S(), style.S().Display(style.DisplayInlineBlock))
+	r.initBase(el, r, nil, &displayInlineBlockStyle)
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	r.uaText = doc.CreateTextNode("", nil)

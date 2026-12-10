@@ -91,11 +91,11 @@ func NewTextInput(doc dom.Document, initialValue string) *TextInputElement {
 	el := &TextInputElement{}
 	focus := textInputStyles.focus
 	defaults := textInputStyles.base.Focus(&focus)
-	el.initBase(doc.CreateElement("text-input", el), el, defaults, textInputStyles.intrinsic)
+	el.initBase(doc.CreateElement("text-input", el), el, new(defaults), &textInputStyles.intrinsic)
 	el.SetTabIndex(0)
 	content := &ViewElement{}
 	el.content = content
-	content.initBase(doc.CreateElement("ua-input-div", content), content, textInputStyles.content)
+	content.initBase(doc.CreateElement("ua-input-div", content), content, &textInputStyles.content)
 	el.valueNode = NewTextNode(doc, initialValue)
 	content.AppendChild(el.valueNode)
 	root := doc.CreateElement("ua-input-root", nil)

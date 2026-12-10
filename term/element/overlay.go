@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 type OverlayElement struct {
@@ -25,7 +24,7 @@ var _ dom.Lifecycle = (*OverlayElement)(nil)
 
 func NewOverlay(doc dom.Document, anchor dom.Element, children ...any) *OverlayElement {
 	o := &OverlayElement{config: OverlayConfig{Anchor: anchor}}
-	o.initBase(doc.CreateElement("overlay", o), o, style.S().Display(style.DisplayInlineBlock))
+	o.initBase(doc.CreateElement("overlay", o), o, &displayInlineBlockStyle)
 	processChildren(o, children)
 	return o
 }

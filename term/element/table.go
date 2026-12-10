@@ -6,6 +6,16 @@ import (
 	"github.com/masterkeysrd/kite/term/style"
 )
 
+// Shared, read-only default styles of the table family.
+var (
+	displayTableStyle            = style.S().Display(style.DisplayTable)
+	displayTableHeaderGroupStyle = style.S().Display(style.DisplayTableHeaderGroup)
+	displayTableRowGroupStyle    = style.S().Display(style.DisplayTableRowGroup)
+	displayTableFooterGroupStyle = style.S().Display(style.DisplayTableFooterGroup)
+	displayTableRowStyle         = style.S().Display(style.DisplayTableRow)
+	displayTableCellStyle        = style.S().Display(style.DisplayTableCell)
+)
+
 // TableElement represents a table element.
 type TableElement struct {
 	elementBase[TableElement]
@@ -16,7 +26,7 @@ var _ Element = (*TableElement)(nil)
 // NewTable creates a new table element.
 func NewTable(doc dom.Document) *TableElement {
 	t := &TableElement{}
-	t.initBase(doc.CreateElement("table", t), t, style.S().Display(style.DisplayTable))
+	t.initBase(doc.CreateElement("table", t), t, &displayTableStyle)
 	return t
 }
 
@@ -37,7 +47,7 @@ var _ Element = (*TableHeaderElement)(nil)
 // NewTableHeader creates a new table header group element.
 func NewTableHeader(doc dom.Document) *TableHeaderElement {
 	th := &TableHeaderElement{}
-	th.initBase(doc.CreateElement("thead", th), th, style.S().Display(style.DisplayTableHeaderGroup))
+	th.initBase(doc.CreateElement("thead", th), th, &displayTableHeaderGroupStyle)
 	return th
 }
 
@@ -63,7 +73,7 @@ var _ Element = (*TableBodyElement)(nil)
 // NewTableBody creates a new table body group element.
 func NewTableBody(doc dom.Document) *TableBodyElement {
 	tb := &TableBodyElement{}
-	tb.initBase(doc.CreateElement("tbody", tb), tb, style.S().Display(style.DisplayTableRowGroup))
+	tb.initBase(doc.CreateElement("tbody", tb), tb, &displayTableRowGroupStyle)
 	return tb
 }
 
@@ -89,7 +99,7 @@ var _ Element = (*TableFooterElement)(nil)
 // NewTableFooter creates a new table footer group element.
 func NewTableFooter(doc dom.Document) *TableFooterElement {
 	tf := &TableFooterElement{}
-	tf.initBase(doc.CreateElement("tfoot", tf), tf, style.S().Display(style.DisplayTableFooterGroup))
+	tf.initBase(doc.CreateElement("tfoot", tf), tf, &displayTableFooterGroupStyle)
 	return tf
 }
 
@@ -115,7 +125,7 @@ var _ Element = (*TableRowElement)(nil)
 // NewTableRow creates a new table row element.
 func NewTableRow(doc dom.Document) *TableRowElement {
 	tr := &TableRowElement{}
-	tr.initBase(doc.CreateElement("tr", tr), tr, style.S().Display(style.DisplayTableRow))
+	tr.initBase(doc.CreateElement("tr", tr), tr, &displayTableRowStyle)
 	return tr
 }
 
@@ -151,7 +161,7 @@ func newTableCell(doc dom.Document, tag string) *TableCellElement {
 		colSpan: 1,
 		rowSpan: 1,
 	}
-	td.initBase(doc.CreateElement(tag, td), td, style.S().Display(style.DisplayTableCell))
+	td.initBase(doc.CreateElement(tag, td), td, &displayTableCellStyle)
 	return td
 }
 

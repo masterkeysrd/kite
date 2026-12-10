@@ -3,7 +3,6 @@ package element
 import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 )
 
@@ -34,7 +33,7 @@ func NewOverlay(doc dom.Document, children ...any) *OverlayElement {
 	o := &OverlayElement{}
 	o.initBase(
 		doc.CreateElement("overlay", o), o,
-		style.S().Display(style.DisplayInlineBlock),
+		&displayInlineBlockStyle,
 	)
 	processChildren(o, children)
 	return o

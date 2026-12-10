@@ -30,13 +30,23 @@ var (
 // listIndent leaves room for a marker such as a disc or a two-digit number.
 const listIndent = 28
 
+// Shared, read-only default styles of the list family.
+var (
+	defaultUnorderedListStyle = style.S().
+					Display(style.DisplayBlock).
+					ListStyleType(style.ListStyleDisc).
+					PaddingLeft(listIndent)
+	defaultOrderedListStyle = style.S().
+				Display(style.DisplayBlock).
+				ListStyleType(style.ListStyleDecimal).
+				PaddingLeft(listIndent)
+	defaultListItemStyle = style.S().Display(style.DisplayListItem)
+)
+
 // NewUnorderedList creates a detached bulleted list in doc with the given children.
 func NewUnorderedList(doc dom.Document, children ...any) *UnorderedListElement {
 	el := &UnorderedListElement{}
-	el.initBase(doc.CreateElement("ul", el), el, style.S().
-		Display(style.DisplayBlock).
-		ListStyleType(style.ListStyleDisc).
-		PaddingLeft(listIndent))
+	el.initBase(doc.CreateElement("ul", el), el, &defaultUnorderedListStyle)
 	return el.AddChild(children...)
 }
 
@@ -48,10 +58,7 @@ func UL(children ...any) *UnorderedListElement {
 // NewOrderedList creates a detached numbered list in doc with the given children.
 func NewOrderedList(doc dom.Document, children ...any) *OrderedListElement {
 	el := &OrderedListElement{}
-	el.initBase(doc.CreateElement("ol", el), el, style.S().
-		Display(style.DisplayBlock).
-		ListStyleType(style.ListStyleDecimal).
-		PaddingLeft(listIndent))
+	el.initBase(doc.CreateElement("ol", el), el, &defaultOrderedListStyle)
 	return el.AddChild(children...)
 }
 
@@ -63,7 +70,7 @@ func OL(children ...any) *OrderedListElement {
 // NewListItem creates a detached list item in doc with the given children.
 func NewListItem(doc dom.Document, children ...any) *ListItemElement {
 	el := &ListItemElement{}
-	el.initBase(doc.CreateElement("li", el), el, style.S().Display(style.DisplayListItem))
+	el.initBase(doc.CreateElement("li", el), el, &defaultListItemStyle)
 	return el.AddChild(children...)
 }
 

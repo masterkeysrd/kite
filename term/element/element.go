@@ -61,14 +61,14 @@ type elementBase[Self any] struct {
 	// Style();
 	rawStyle style.Style
 
-	// defaultStyle holds the element-type default style.
-	defaultStyle style.Style
+	// defaultStyle points at the element-type default style shared by every
+	// element of the type. The pointee is never mutated; nil means empty.
+	defaultStyle *style.Style
 
-	// intrinsicStyle holds the UA-mandated forced style for this element.
-	// Properties set here cannot be overridden by the author. Replaced and
-	// compound elements set this in their constructor. Default: empty style.S().
-	// See ADR-010.
-	intrinsicStyle style.Style
+	// intrinsicStyle points at the UA-mandated forced style shared by every
+	// element of the type. Properties set here cannot be overridden by the
+	// author. The pointee is never mutated; nil means empty.
+	intrinsicStyle *style.Style
 
 	// hidden is an intrinsic boolean state flag.
 	hidden bool
@@ -102,14 +102,24 @@ func (b *elementBase[Self]) Unwrap() dom.Node { return b.Element }
 func (b *elementBase[Self]) RawStyle() style.Style { return b.rawStyle }
 
 // DefaultStyle returns the element-type default style.
-func (b *elementBase[Self]) DefaultStyle() style.Style { return b.defaultStyle }
+func (b *elementBase[Self]) DefaultStyle() style.Style {
+	if b.defaultStyle == nil {
+		return style.Style{}
+	}
+	return *b.defaultStyle
+}
 
 // IntrinsicStyle returns the UA-mandated forced style for this element.
 // Properties set here have the highest cascade precedence; authors cannot
 // override them via Style(). Most elements return an empty style.S(). Replaced
 // and compound elements return a sparse Style with UA-forced properties
 // (e.g. Display:InlineBlock, OverflowX:Clip). See ADR-010.
-func (b *elementBase[Self]) IntrinsicStyle() style.Style { return b.intrinsicStyle }
+func (b *elementBase[Self]) IntrinsicStyle() style.Style {
+	if b.intrinsicStyle == nil {
+		return style.Style{}
+	}
+	return *b.intrinsicStyle
+}
 
 // IsDirtyStyle reports whether this element's style needs re-resolution.
 func (b *elementBase[Self]) IsDirtyStyle() bool {
@@ -516,10 +526,16 @@ func (b *elementBase[Self]) Ref(dst **Self) *Self {
 
 // initBase initialises b with the given DOM element, self-pointer and default style.
 // Must be called exactly once, at the end of each element's constructor,
-// before any modifier methods run. The optional intrinsicStyle parameter
-// sets the UA-mandated forced style (ADR-010); pass style.S() or omit
-// when no UA properties need to be forced.
-func (b *elementBase[Self]) initBase(el dom.Element, self *Self, defaultStyle style.Style, intrinsicStyle ...style.Style) {
+// before any modifier methods run. defaultStyle and the optional
+// intrinsicStyle are shared by every element of the type and must point at
+// package-level values that are never mutated; nil means an empty style.
+// intrinsicStyle sets the UA-mandated forced style.
+func (b *elementBase[Self]) initBase(
+	el dom.Element,
+	self *Self,
+	defaultStyle *style.Style,
+	intrinsicStyle ...*style.Style,
+) {
 	b.Element = el
 	b.self = self
 	b.defaultStyle = defaultStyle
@@ -527,6 +543,13 @@ func (b *elementBase[Self]) initBase(el dom.Element, self *Self, defaultStyle st
 		b.intrinsicStyle = intrinsicStyle[0]
 	}
 }
+
+// Shared single-property default and intrinsic styles. They are read-only.
+var (
+	displayBlockStyle       = style.S().Display(style.DisplayBlock)
+	displayInlineStyle      = style.S().Display(style.DisplayInline)
+	displayInlineBlockStyle = style.S().Display(style.DisplayInlineBlock)
+)
 
 var orphanDocument = dom.NewDocument()
 

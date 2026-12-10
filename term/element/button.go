@@ -27,7 +27,7 @@ func NewButton(doc dom.Document, children ...any) *ButtonElement {
 		btnType: "submit", // default button type
 	}
 	// Buttons use Flex by default to center their content.
-	b.initBase(doc.CreateElement("button", b), b, defaultButtonStyle)
+	b.initBase(doc.CreateElement("button", b), b, &defaultButtonStyle)
 	processChildren(b, children)
 	b.wireEvents()
 	return b

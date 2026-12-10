@@ -24,7 +24,7 @@ func NewButton(doc dom.Document, children ...any) *ButtonElement {
 	b := &ButtonElement{
 		btnType: "submit",
 	}
-	b.initBase(doc.CreateElement("button", b), b, defaultButtonStyle)
+	b.initBase(doc.CreateElement("button", b), b, &defaultButtonStyle)
 	processChildren(b, children)
 	b.wireEvents()
 	return b

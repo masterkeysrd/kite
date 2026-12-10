@@ -40,7 +40,7 @@ var (
 // NewTable creates a detached table in doc with the given children.
 func NewTable(doc dom.Document, children ...any) *TableElement {
 	el := &TableElement{}
-	el.initBase(doc.CreateElement("table", el), el, style.S().Display(style.DisplayTable))
+	el.initBase(doc.CreateElement("table", el), el, &displayTableStyle)
 	return el.AddChild(children...)
 }
 
@@ -49,25 +49,44 @@ func Table(children ...any) *TableElement {
 	return NewTable(orphanDocument, children...)
 }
 
-func newSection(doc dom.Document, tag string, display style.Display, children []any) *TableSectionElement {
+// Shared, read-only default styles of the table family.
+var (
+	displayTableStyle            = style.S().Display(style.DisplayTable)
+	displayTableHeaderGroupStyle = style.S().Display(style.DisplayTableHeaderGroup)
+	displayTableRowGroupStyle    = style.S().Display(style.DisplayTableRowGroup)
+	displayTableFooterGroupStyle = style.S().Display(style.DisplayTableFooterGroup)
+	displayTableRowStyle         = style.S().Display(style.DisplayTableRow)
+	displayTableCellStyle        = style.S().Display(style.DisplayTableCell)
+	tableHeaderCellStyle         = style.S().
+					FontWeight(style.FontWeightBold).
+					TextAlign(style.TextAlignCenter).
+					Display(style.DisplayTableCell)
+)
+
+func newSection(
+	doc dom.Document,
+	tag string,
+	def *style.Style,
+	children []any,
+) *TableSectionElement {
 	el := &TableSectionElement{}
-	el.initBase(doc.CreateElement(tag, el), el, style.S().Display(display))
+	el.initBase(doc.CreateElement(tag, el), el, def)
 	return el.AddChild(children...)
 }
 
 // NewTableHeader creates a detached header group (thead) in doc.
 func NewTableHeader(doc dom.Document, children ...any) *TableSectionElement {
-	return newSection(doc, "thead", style.DisplayTableHeaderGroup, children)
+	return newSection(doc, "thead", &displayTableHeaderGroupStyle, children)
 }
 
 // NewTableBody creates a detached body group (tbody) in doc.
 func NewTableBody(doc dom.Document, children ...any) *TableSectionElement {
-	return newSection(doc, "tbody", style.DisplayTableRowGroup, children)
+	return newSection(doc, "tbody", &displayTableRowGroupStyle, children)
 }
 
 // NewTableFooter creates a detached footer group (tfoot) in doc.
 func NewTableFooter(doc dom.Document, children ...any) *TableSectionElement {
-	return newSection(doc, "tfoot", style.DisplayTableFooterGroup, children)
+	return newSection(doc, "tfoot", &displayTableFooterGroupStyle, children)
 }
 
 // THead creates a detached header group with the given rows.
@@ -88,7 +107,7 @@ func TFoot(children ...any) *TableSectionElement {
 // NewTableRow creates a detached row in doc with the given cells.
 func NewTableRow(doc dom.Document, children ...any) *TableRowElement {
 	el := &TableRowElement{}
-	el.initBase(doc.CreateElement("tr", el), el, style.S().Display(style.DisplayTableRow))
+	el.initBase(doc.CreateElement("tr", el), el, &displayTableRowStyle)
 	return el.AddChild(children...)
 }
 
@@ -97,23 +116,26 @@ func TR(children ...any) *TableRowElement {
 	return NewTableRow(orphanDocument, children...)
 }
 
-func newCell(doc dom.Document, tag string, s style.Style, children []any) *TableCellElement {
+func newCell(
+	doc dom.Document,
+	tag string,
+	def *style.Style,
+	children []any,
+) *TableCellElement {
 	el := &TableCellElement{colSpan: 1, rowSpan: 1}
-	el.initBase(doc.CreateElement(tag, el), el, s.Display(style.DisplayTableCell))
+	el.initBase(doc.CreateElement(tag, el), el, def)
 	return el.AddChild(children...)
 }
 
 // NewTableCell creates a detached data cell (td) in doc with the given children.
 func NewTableCell(doc dom.Document, children ...any) *TableCellElement {
-	return newCell(doc, "td", style.S(), children)
+	return newCell(doc, "td", &displayTableCellStyle, children)
 }
 
 // NewTableHeaderCell creates a detached header cell (th) in doc. Header cells
 // are bold and centered by default.
 func NewTableHeaderCell(doc dom.Document, children ...any) *TableCellElement {
-	return newCell(doc, "th", style.S().
-		FontWeight(style.FontWeightBold).
-		TextAlign(style.TextAlignCenter), children)
+	return newCell(doc, "th", &tableHeaderCellStyle, children)
 }
 
 // TD creates a detached data cell with the given children.

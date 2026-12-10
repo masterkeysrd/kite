@@ -26,7 +26,7 @@ var _ Element = (*OptionElement)(nil)
 // NewOption creates a new OptionElement owned by doc.
 func NewOption(doc dom.Document, text, value string) *OptionElement {
 	o := &OptionElement{value: value, text: text}
-	o.initBase(doc.CreateElement("option", o), o, style.S())
+	o.initBase(doc.CreateElement("option", o), o, nil)
 	return o
 }
 
@@ -150,7 +150,7 @@ var (
 func NewSelect(doc dom.Document, children ...any) *SelectElement {
 	s := &SelectElement{}
 	el := doc.CreateElement("select", s)
-	s.initBase(el, s, defaultSelectStyle, intrinsicSelectStyle)
+	s.initBase(el, s, &defaultSelectStyle, &intrinsicSelectStyle)
 
 	// UA Shadow Subtree: Trigger Button. We force DisplayFlex here via selectButtonStyle
 	// so that the text is left-aligned and the chevron is right-aligned.

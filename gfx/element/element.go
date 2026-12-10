@@ -42,9 +42,13 @@ type elementBase[Self any] struct {
 	self *Self
 	dom.Element
 
-	rawStyle       style.Style
-	defaultStyle   style.Style
-	intrinsicStyle style.Style
+	rawStyle style.Style
+
+	// defaultStyle and intrinsicStyle point at styles shared by every element
+	// of the type, or at a copy owned by this element. The pointees are never
+	// mutated; nil means an empty style.
+	defaultStyle   *style.Style
+	intrinsicStyle *style.Style
 
 	hidden    bool
 	listeners []PendingListener
@@ -70,12 +74,18 @@ func (b *elementBase[Self]) RawStyle() style.Style {
 
 // DefaultStyle returns the element type's default style.
 func (b *elementBase[Self]) DefaultStyle() style.Style {
-	return b.defaultStyle
+	if b.defaultStyle == nil {
+		return style.Style{}
+	}
+	return *b.defaultStyle
 }
 
 // IntrinsicStyle returns the style that takes precedence over author styles.
 func (b *elementBase[Self]) IntrinsicStyle() style.Style {
-	return b.intrinsicStyle
+	if b.intrinsicStyle == nil {
+		return style.Style{}
+	}
+	return *b.intrinsicStyle
 }
 
 // IsDirtyStyle reports whether the underlying element needs style resolution.
@@ -409,11 +419,21 @@ func (b *elementBase[Self]) Ref(dst **Self) *Self {
 	return b.self
 }
 
+// Shared single-property default and intrinsic styles. They are read-only.
+var (
+	displayInlineStyle      = style.S().Display(style.DisplayInline)
+	displayInlineBlockStyle = style.S().Display(style.DisplayInlineBlock)
+	displayNoneStyle        = style.S().Display(style.DisplayNone)
+)
+
+// initBase wires the element base. defaultStyle and the optional
+// intrinsicStyle must point at read-only shared values or at a copy owned by
+// the element; nil means an empty style.
 func (b *elementBase[Self]) initBase(
 	el dom.Element,
 	self *Self,
-	defaultStyle style.Style,
-	intrinsicStyle ...style.Style,
+	defaultStyle *style.Style,
+	intrinsicStyle ...*style.Style,
 ) {
 	b.Element = el
 	b.self = self

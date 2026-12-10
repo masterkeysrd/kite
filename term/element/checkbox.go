@@ -4,7 +4,6 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // CheckboxElement implements a toggleable checkbox component.
@@ -36,7 +35,7 @@ func NewCheckbox(doc dom.Document, checked bool) *CheckboxElement {
 	}
 
 	el := doc.CreateElement("checkbox", c)
-	c.initBase(el, c, style.S(), style.S().Display(style.DisplayInlineBlock))
+	c.initBase(el, c, nil, &displayInlineBlockStyle)
 
 	// UA Shadow Subtree: a box containing the glyph text.
 	c.uaText = doc.CreateTextNode(c.currentGlyph(), nil)

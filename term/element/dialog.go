@@ -28,7 +28,7 @@ func NewDialog(doc dom.Document, children ...any) *DialogElement {
 
 	// Requirement: Applies styles: Width: 100%, Height: 100%, Display: Flex,
 	// JustifyContent: Center, AlignItems: Center.
-	d.initBase(doc.CreateElement("dialog", d), d, defaultDialogStyle)
+	d.initBase(doc.CreateElement("dialog", d), d, &defaultDialogStyle)
 	processChildren(d, children)
 
 	return d

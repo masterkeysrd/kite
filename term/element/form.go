@@ -6,7 +6,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/term/style"
 )
 
 // FormElement implements the HTML <form> container element.
@@ -21,7 +20,7 @@ var _ Element = (*FormElement)(nil)
 func NewForm(doc dom.Document, children ...any) *FormElement {
 	f := &FormElement{}
 	el := doc.CreateElement("form", f)
-	f.initBase(el, f, style.S().Display(style.DisplayBlock))
+	f.initBase(el, f, &displayBlockStyle)
 	processChildren(f, children)
 	f.wireEvents()
 	return f

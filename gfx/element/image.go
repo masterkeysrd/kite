@@ -24,7 +24,7 @@ func NewImage(doc dom.Document, img image.Image) *ImageElement {
 	el := &ImageElement{}
 	el.initBase(
 		doc.CreateElement("image", el), el,
-		style.S(), style.S().Display(style.DisplayInlineBlock),
+		nil, &displayInlineBlockStyle,
 	)
 	el.SetImage(img)
 	return el
@@ -40,12 +40,12 @@ func Image(img image.Image) *ImageElement {
 func (el *ImageElement) SetImage(img image.Image) {
 	el.id = nextImageID.Add(1)
 	el.source = img
-	el.defaultStyle = style.S()
+	el.defaultStyle = nil
 	if img != nil {
 		size := img.Bounds().Size()
-		el.defaultStyle = el.defaultStyle.
+		el.defaultStyle = new(style.S().
 			Width(style.Px(float32(size.X))).
-			Height(style.Px(float32(size.Y)))
+			Height(style.Px(float32(size.Y))))
 	}
 	internaldom.AsDirtyElement(el.Element).MarkStyleDirty()
 }
