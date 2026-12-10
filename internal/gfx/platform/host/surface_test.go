@@ -193,9 +193,12 @@ func TestResolveLive(t *testing.T) {
 		{"unknown preference is ignored", 0, "ColorSchemePreference",
 			SurfaceSpec{ColorSchemePreference: 9}, false, "ColorSchemePreference",
 			func(s SurfaceSpec) bool { return s.ColorSchemePreference == 9 }},
-		{"unknown title bar style is ignored", 0, "TitleBarStyle",
-			SurfaceSpec{TitleBarStyle: 9}, false, "TitleBarStyle",
-			func(s SurfaceSpec) bool { return s.TitleBarStyle == 9 }},
+		{"unknown title bar area is ignored", 0, "TitleBar",
+			SurfaceSpec{TitleBarArea: 9}, false, "TitleBar",
+			func(s SurfaceSpec) bool { return s.TitleBarArea == 9 }},
+		{"unknown title bar controls are ignored", 0, "TitleBar",
+			SurfaceSpec{TitleBarControls: 9}, false, "TitleBar",
+			func(s SurfaceSpec) bool { return s.TitleBarControls == 9 }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

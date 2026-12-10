@@ -2271,10 +2271,11 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
 	)
 	win := app.AddWindow(gfx.WindowConfig{
-		Title:   "Coord",
-		Width:   400,
-		Height:  300,
-		AppMenu: appMenu,
+		Title:    "Coord",
+		Width:    400,
+		Height:   300,
+		AppMenu:  appMenu,
+		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
 	})
 	done := make(chan error, 1)
 	go func() { done <- app.Run(context.Background()) }()
@@ -2379,7 +2380,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 		return gfx.View(gfx.ViewProps{
 			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
 		},
-			gfx.TitleBar.Props(gfx.TitleBarProps{ID: "coord-tb", Title: "Coord", Leading: leading}),
+			gfx.TitleBar.Props(gfx.TitleBarProps{Title: "Coord", Leading: leading}),
 			top,
 		)
 	}
@@ -2389,7 +2390,7 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 		}
 		root.Render(slotTree(true, true))
 		win.Engine().Flush()
-		mounted.Store(win.Engine().Document().GetElementByID("coord-tb") != nil)
+		mounted.Store(win.Engine().Document().GetElementByID("kite-titlebar") != nil)
 	})
 	waitUntil(t, mounted.Load, "slots to mount")
 

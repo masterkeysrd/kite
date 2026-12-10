@@ -81,8 +81,8 @@ func TestAutoFormPicksBarAtTopLevelAndButtonInTitleBar(t *testing.T) {
 		t.Fatal("expected a bar and no button at the top level")
 	}
 
+	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
 	env.Render(gfx.TitleBar.Props(gfx.TitleBarProps{
-		ID:      "tb",
 		Leading: gfx.AppMenu.Props(gfx.AppMenuProps{}),
 	}))
 	if env.GetNodeByID("kite-menubutton") == nil || env.GetNodeByID("kite-menubar") != nil {

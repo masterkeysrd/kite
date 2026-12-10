@@ -74,8 +74,10 @@ type WindowState struct {
 	Backdrop Backdrop
 	// ColorScheme is the effective light or dark appearance.
 	ColorScheme ColorScheme
-	// TitleBar is the titlebar chrome in effect.
-	TitleBar TitleBarStyle
+	// TitleBar is the titlebar in effect, after resolution: the area, and
+	// whether the OS ([PresentNative]) or Kite ([PresentManaged]) draws the
+	// window controls.
+	TitleBar TitleBarConfig
 	// SafeInset is the content area covered by native caption buttons.
 	SafeInset Edges
 	// ControlsSide is the edge where the caption buttons sit.
@@ -203,10 +205,6 @@ func diffState(prev, next WindowState) Changed {
 	set(prev.Pinned != next.Pinned, ChangedPinned)
 	return c
 }
-
-// EventWindowStateChange is dispatched on the window's document, as a
-// [*WindowStateEvent], each time [WindowState] changes. It does not bubble.
-const EventWindowStateChange event.EventType = "windowstatechange"
 
 // WindowStateEvent carries a [WindowState] change to DOM listeners.
 type WindowStateEvent struct {

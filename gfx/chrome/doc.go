@@ -45,4 +45,19 @@
 // [ButtonForm] or [AutoForm] (a bar normally, a button inside a titlebar,
 // found through [TitleBarClass]). It renders nothing while the OS menu bar
 // shows the menu, and mounting it changes nothing globally.
+//
+// # Titlebar and window controls
+//
+// [NewTitleBar] is the slot that shows the titlebar where the window's
+// TitleBarConfig gives the titlebar area to Kite. It renders nothing while the
+// OS keeps its titlebar. The bar owns the behaviour: empty parts start a
+// window drag, a double press and a right press follow the platform Traits,
+// drawn controls act on the window and are published to the backend as
+// hit-test regions (Windows Snap Layouts), and a frameless window resizes from
+// its edges. Renderers only draw. [TitleBarRenderer] draws the bar frame and
+// [WindowControlsRenderer] draws the controls, and is only called while the
+// controls resolve to managed; [DefaultTitleBarRenderer] and
+// [DefaultWindowControlsRenderer] are the embeddable built-in looks, chosen
+// by Traits and theme tokens. A renderer that builds its own parts marks them
+// through [TitleBarRegions]: MarkDrag, MarkNoDrag and BindControl.
 package chrome

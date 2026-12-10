@@ -37,12 +37,19 @@ const (
 	CapTitleBar
 	// CapWindowControls reports [WindowControlsTarget] support.
 	CapWindowControls
+	// CapOverlayControls reports [OverlayControlsTarget] support: native window
+	// controls stay visible when content extends under the titlebar.
+	CapOverlayControls
+	// CapHitTestRegions reports [ControlRegionsTarget] support: app-drawn
+	// window controls take part in OS hit testing (Windows Snap Layouts).
+	CapHitTestRegions
 )
 
 var capNames = [...]string{
 	"IME", "AppMenu", "ContextMenu", "WindowMenu", "Panel", "ScreenCoords",
 	"FrameSync", "ChildPopups", "ChildPopupWindow", "Theme", "Backdrop",
 	"TransparentSurface", "Opacity", "TitleBar", "WindowControls",
+	"OverlayControls", "HitTestRegions",
 }
 
 // Has reports whether every capability in c is present in the set.
@@ -128,6 +135,12 @@ func assertedCaps(w Window) Caps {
 	}
 	if _, ok := w.(WindowControlsTarget); ok {
 		c |= CapWindowControls
+	}
+	if _, ok := w.(OverlayControlsTarget); ok {
+		c |= CapOverlayControls
+	}
+	if _, ok := w.(ControlRegionsTarget); ok {
+		c |= CapHitTestRegions
 	}
 	return c
 }

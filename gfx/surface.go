@@ -33,6 +33,7 @@ type surface struct {
 	opts       platform.WindowOptions
 	ctxMenu    Presentation
 	appMenu    Presentation
+	tbControls Presentation
 	opacity    float32
 	opacitySet bool
 	listeners  []stateListener
@@ -49,13 +50,15 @@ func newSurface(
 	opts platform.WindowOptions,
 	appMenu Presentation,
 	ctxMenu Presentation,
+	tbControls Presentation,
 ) *surface {
 	s := &surface{
-		app:     app,
-		eng:     eng,
-		opts:    opts,
-		appMenu: appMenu,
-		ctxMenu: ctxMenu,
+		app:        app,
+		eng:        eng,
+		opts:       opts,
+		appMenu:    appMenu,
+		ctxMenu:    ctxMenu,
+		tbControls: tbControls,
 	}
 	engine.ConfigureStateNotifier(eng, s.notify)
 	engine.SetOwner(eng, s)
@@ -69,8 +72,9 @@ func newSurface(
 type SurfaceConfig struct {
 	// Title is the requested window title.
 	Title string
-	// TitleBarStyle is the requested titlebar chrome.
-	TitleBarStyle TitleBarStyle
+	// TitleBar is the requested titlebar area and window controls
+	// presentation.
+	TitleBar TitleBarConfig
 	// Opacity is the requested whole-window opacity in [0, 1].
 	Opacity float32
 	// Backdrop is the requested native backdrop.
@@ -95,8 +99,11 @@ func (s *surface) Config() SurfaceConfig {
 		opacity = s.opacity
 	}
 	return SurfaceConfig{
-		Title:                 s.opts.Title,
-		TitleBarStyle:         s.opts.TitleBarStyle,
+		Title: s.opts.Title,
+		TitleBar: TitleBarConfig{
+			Area:     platform.TitleBarAreaOf(s.opts),
+			Controls: s.tbControls,
+		},
 		Opacity:               opacity,
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
@@ -136,17 +143,20 @@ func (s *surface) State() WindowState {
 	st := WindowState{
 		Title:       s.opts.Title,
 		AlwaysOnTop: s.opts.AlwaysOnTop,
-		TitleBar:    s.opts.TitleBarStyle,
 	}
 	requested := s.ctxMenu
 	opened := s.win != nil
+	area := platform.TitleBarAreaOf(s.opts)
 	s.mu.Unlock()
 	st.ContextMenu = s.resolveContextMenu(requested, false)
 	if opened || s.app == nil {
-		st.TitleBar = TitleBarNative
-		if ctrl.CustomTitleBar {
-			st.TitleBar = TitleBarCustom
+		st.TitleBar = TitleBarConfig{Area: ctrl.TitleBarArea, Controls: ctrl.TitleBarControls}
+		if st.TitleBar.Area == TitleBarAreaNative {
+			st.TitleBar.Controls = PresentNative
 		}
+	} else {
+		controls, _ := s.resolveTitleBarControls(area)
+		st.TitleBar = TitleBarConfig{Area: area, Controls: controls}
 	}
 	st.Size = Size{Width: w, Height: h}
 	st.Scale = scale
@@ -246,9 +256,59 @@ func (s *surface) warn(field, message string) {
 func (s *surface) liveSpec() host.SurfaceSpec {
 	s.mu.Lock()
 	spec := host.SpecFromOptions(s.opts)
+	spec.TitleBarControls = s.tbControls
 	s.mu.Unlock()
+	_, withRenderer := engine.TitleBarSlots(s.eng)
+	spec.TitleBarRenderer = withRenderer > 0
 	spec.Opacity = engine.Opacity(s.eng)
 	return spec
+}
+
+// resolveTitleBarControls applies the resolution rules to the requested
+// window controls presentation for area. Before the window opens the backend
+// capabilities are unknown, so the platform convention stands in for them.
+func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *host.Warning) {
+	s.mu.Lock()
+	requested := s.tbControls
+	opened := s.win != nil
+	s.mu.Unlock()
+	_, withRenderer := engine.TitleBarSlots(s.eng)
+	if !opened && s.app != nil {
+		nativeKept := area == TitleBarAreaOverlay &&
+			s.app.traits().TitleBarChrome == platform.TitleBarChromeMacOS
+		if area == TitleBarAreaNative {
+			return PresentNative, nil
+		}
+		return host.ResolvePresentation(
+			"TitleBar", requested, withRenderer > 0, true, nativeKept,
+		)
+	}
+	caps := s.eng.Caps()
+	if s.app != nil && s.app.host != nil {
+		return s.app.host.ResolveTitleBarControls(area, requested, withRenderer > 0, caps)
+	}
+	if area == TitleBarAreaNative {
+		return PresentNative, nil
+	}
+	return host.ResolvePresentation(
+		"TitleBar", requested, withRenderer > 0, true,
+		area == TitleBarAreaOverlay && caps.Has(platform.CapOverlayControls),
+	)
+}
+
+// syncTitleBar resolves the titlebar again, hands it to the engine so mounted
+// titlebar slots follow, and records a warning when a requested native
+// control fell back to Kite's. It runs when the window opens, when the
+// titlebar is set, and when a titlebar slot mounts or unmounts.
+func (s *surface) syncTitleBar() {
+	s.mu.Lock()
+	area := platform.TitleBarAreaOf(s.opts)
+	s.mu.Unlock()
+	controls, warn := s.resolveTitleBarControls(area)
+	if warn != nil {
+		s.warn(warn.Field, warn.Message)
+	}
+	engine.SetTitleBarResolution(s.eng, area, controls)
 }
 
 // resolveContextMenu applies the resolution rules to requested for this

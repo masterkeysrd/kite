@@ -137,15 +137,17 @@ If you build a standalone engine with `offscreen.New` outside `gfxtest` and want
 
 ## Test window controls, opacity, and accessibility
 
-The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.UseWindowControls()`, `gfx.UseWindowState`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
+The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.TitleBar`, `gfx.UseWindowState`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
 
 | Method | Use it to |
 | --- | --- |
 | `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `WindowState.Maximized`) |
 | `env.Minimized()` | Check whether a caption button or control requested minimize |
 | `env.ControlsOnLeft()` / `env.SafeInset()` | Inspect the simulated caption-button placement and content-area insets |
-| `env.CustomTitleBar()` / `env.SetCustomTitleBar(v)` | Inspect or flip the simulated custom-titlebar chrome state |
-| `env.DragCount()` / `env.LastResizeEdge()` | Assert drag-to-move and edge-resize interactions from `WindowControls` |
+| `env.TitleBar()` / `env.SetTitleBar(cfg)` | Inspect or set the resolved titlebar (area and controls presentation) a backend would report; mounted `gfx.TitleBar` slots follow it |
+| `env.SetActive(v)` | Simulate the window gaining or losing focus (titlebars dim while inactive) |
+| `env.ControlRegions()` | Read the window control rectangles the titlebar published for OS hit testing |
+| `env.DragCount()` / `env.LastResizeEdge()` | Assert drag-to-move and edge-resize interactions from a titlebar |
 | `env.CloseRequested()` / `env.WindowMenuCalls()` | Assert `Close()` and `ShowWindowMenu(x, y)` invocations |
 | `env.Opacity()` / `env.SetOpacity(v)` | Inspect or update whole-window opacity (clamped to `[0, 1]`, driving `WindowState.Opacity`) |
 | `env.ClientOpacityActive()` / `env.SetNativeOpacitySupported(v)` | Toggle native opacity simulation and check the client-side scene-alpha fallback path |

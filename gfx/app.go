@@ -168,6 +168,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 
 	s := newSurface(
 		a, eng, spec.options(), cfg.AppMenuConfig.Presentation, cfg.ContextMenu.Presentation,
+		cfg.TitleBar.Controls,
 	)
 	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction}
 	s.window = h
@@ -207,7 +208,7 @@ func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	}
 	AttachContextMenuFallback(eng)
 
-	s := newSurface(a, eng, cfg.spec.options(), PresentAuto, PresentAuto)
+	s := newSurface(a, eng, cfg.spec.options(), PresentAuto, PresentAuto, PresentAuto)
 	p := &PanelHandle{surface: s, cfg: cfg}
 	s.panel = p
 	p.pinned.Store(cfg.pinned)
@@ -500,6 +501,7 @@ func (a *App) openSurfaceWindow(
 		OnCloseRequested:   onCloseReq,
 		OnFocusChange: func(focused bool) {
 			s.focused.Store(focused)
+			engine.SetWindowFocused(eng, focused)
 			s.notify()
 			if focused {
 				a.pAppMu.Lock()
@@ -577,7 +579,7 @@ func (a *App) openSurfaceWindow(
 	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
 	a.warnContextMenuFallback(s)
 	a.warnAppMenuFallback(s)
-	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
+	wireWindowControlsTargets(win, eng, onCloseReq, s.syncTitleBar)
 	s.notify()
 	return win, surf, nil
 }

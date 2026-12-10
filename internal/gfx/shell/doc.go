@@ -12,6 +12,11 @@
 // shows each level in an OS popup window. [Place] positions a popup from an
 // anchor with named [Placement] values, flipping and clamping into bounds.
 //
+// [TitleBarBehavior] decides what presses on the empty parts of a titlebar do
+// (drag, double press, right press) from the platform Traits, [Interactive]
+// tells whether a press belongs to an interactive element rather than the
+// bar, and [ResizeEdgeAt] finds the resize edge of a frameless window.
+//
 // [Palette] and the icon helpers are the geometry and ink tokens of Kite's
 // built-in menu look, derived from the theme and the platform Traits.
 package shell

@@ -189,7 +189,6 @@ var WindowChrome = kitex.FC("WindowChrome", func(p WindowChromeProps) kitex.Node
 	return kitex.IfElseFn(p.Custom,
 		func() kitex.Node {
 			return gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "cap-titlebar",
 				Title:   "Kite Capabilities",
 				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{}),
 			})
@@ -466,11 +465,11 @@ func runMultiSurface(
 		AppMenu:     buildMainMenuBar(store, initialSnap, actions),
 	}
 	// Transparent: true keeps the per-pixel transparent surface armed at all
-	// times; on macOS the window stays opaque until TitleBarCustom is active,
+	// times; on macOS the window stays opaque until the titlebar overlay is on,
 	// so with Backdrop: None and background opacity < 100% the desktop shows
 	// straight through once the custom chrome is switched on.
 	if customTitleBar {
-		mainWinCfg.TitleBarStyle = gfx.TitleBarCustom
+		mainWinCfg.TitleBar = gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay}
 	}
 	if transparent {
 		mainWinCfg.Backdrop = gfx.BackdropNone
@@ -482,15 +481,15 @@ func runMultiSurface(
 	}
 
 	customWin = app.AddWindow(gfx.WindowConfig{
-		Title:         "Kite Custom Titlebar",
-		Width:         760,
-		Height:        480,
-		Hidden:        true,
-		Transparent:   true,
-		Backdrop:      gfx.BackdropNone,
-		TitleBarStyle: gfx.TitleBarCustom,
-		ContextMenu:   gfx.ContextMenuConfig{Presentation: ctxPref},
-		CloseAction:   gfx.CloseHide,
+		Title:       "Kite Custom Titlebar",
+		Width:       760,
+		Height:      480,
+		Hidden:      true,
+		Transparent: true,
+		Backdrop:    gfx.BackdropNone,
+		TitleBar:    gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
+		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
+		CloseAction: gfx.CloseHide,
 	})
 
 	panel = app.AddPanel(gfx.PanelConfig{
@@ -566,7 +565,7 @@ func main() {
 			st.BgOpacity = bgOpacity65
 		})
 		if runtime.GOOS == "darwin" {
-			// macOS requires Frameless, WindowRolePanel, or TitleBarCustom for
+			// macOS requires a frameless window, a panel, or an overlaid titlebar for
 			// per-pixel transparent surfaces without a blur backdrop.
 			*customTitleBar = true
 			store.update(func(st *capabilitiesSnapshot) {

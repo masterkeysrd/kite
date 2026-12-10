@@ -16,10 +16,9 @@ platforms: [GFX]
 | `Width`, `Height` | Initial content size in points. Default 800 × 600 |
 | `MinWidth`, `MinHeight` | Smallest content size the user can resize to |
 | `FixedSize` | Prevent the user from resizing the window |
-| `Frameless` | Omit the native title bar and frame |
 | `Hidden` | Open hidden; show it with `WindowHandle.Show` |
 | `ClearColor` | Color drawn behind everything each frame. The zero value means "use the theme" |
-| `TitleBarStyle` | Window chrome: `TitleBarNative` (default OS chrome) or `TitleBarCustom` (content extends into the titlebar area for unified headerbars) |
+| `TitleBar` | Who owns the titlebar area (`Area`: `TitleBarAreaNative`, `TitleBarAreaOverlay` or `TitleBarAreaNone`) and who draws the window controls (`Controls`: `PresentAuto`, `PresentNative` or `PresentManaged`). Change it later with `WindowHandle.SetTitleBar` ([Custom titlebars and window controls](#custom-titlebars-and-window-controls)) |
 | `Transparent` | Opt into a per-pixel transparent surface so OS or page content shows through (the clear color becomes transparent unless `ClearColor` is set) |
 | `Backdrop`, `ColorSchemePreference` | Native translucent material and light/dark override; both can change later through `WindowHandle` setters |
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
@@ -48,7 +47,7 @@ err := gfx.Run(ctx, gfx.WindowConfig{
 
 `WindowHandle` and `PanelHandle` share one set of methods for state, configuration and change notification; `PanelHandle` adds `Toggle`, `ShowAnchored` and `SetPinned`. Everything works without Kitex.
 
-- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBarStyle`, `SetAppMenuPresentation`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
+- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBar`, `SetAppMenuPresentation`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
 - **`gfx.WindowOf(n)`** and **`gfx.PanelOf(n)`** return the handle of the window or panel whose document contains a node, so imperative widgets never need the engine.
@@ -181,11 +180,69 @@ gfx.Button(gfx.ButtonProps{
 
 Validate user-provided input before calling these functions, and don't pass untrusted strings to `Path`. Run `go run ./examples/gfx/capabilities` (open the **Launcher** tab) for a resource launcher that shows each outcome.
 
-## Custom titlebars, transparency & opacity
+## Custom titlebars and window controls
 
-`WindowConfig.TitleBarStyle` selects the window chrome: `TitleBarNative` keeps the default OS chrome, while `TitleBarCustom` extends content into the titlebar area so apps can render unified headerbars. macOS keeps native traffic lights and reports their safe inset, Windows removes the top non-client bar via `WM_NCCALCSIZE` (preserving rounded corners and Aero Snap), and Wayland/X11 open frameless windows wired to native move, resize, maximize, and window-menu requests.
+`WindowConfig.TitleBar` is plain data with two choices:
 
-`gfx.UseWindowControls()` returns the low-level `gfx.WindowControls` actions (`StartDrag`, `StartResize(edge)`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu(x, y)`) so custom titlebars need zero OS-specific APIs; the layout hints (`Maximized`, `ControlsSide`, `SafeInset`, `TitleBar`) are part of `WindowState` and read with `gfx.UseWindowState`. The ready-made `gfx.TitleBar` component (with `Leading`, `Center`, and `Trailing` slots) handles drag-to-move, double-click maximize, right-click window menu, and OS caption buttons, and `gfx.AppMenu` placed in a titlebar slot becomes a hamburger button that opens the window's application menu through Kite's floating popup stack (`gfx.MenuButton` does the same for any `core/menu.Menu`).
+| Field | Values |
+| --- | --- |
+| `Area` | `TitleBarAreaNative` (zero, the OS titlebar), `TitleBarAreaOverlay` (content under the titlebar; native controls stay where the OS keeps them, such as the macOS traffic lights) or `TitleBarAreaNone` (no OS frame at all) |
+| `Controls` | `PresentAuto` (zero), `PresentNative` or `PresentManaged`. Auto picks the native controls where the backend keeps them under an overlaid titlebar (`CapOverlayControls`, macOS) and otherwise Kite's. Providing a controls renderer makes Auto resolve to managed. Requesting native where the OS keeps none falls back to managed with a warning |
+
+`WindowState.TitleBar` holds the resolved area and controls. The OS draws the controls of a native area, so `Controls` only matters for `Overlay` and `None`. Panels and popups stay frameless through an internal path; they have no `TitleBar` field. `WindowHandle.SetTitleBar` changes the config live, except that an open window cannot gain or lose its OS frame (switching to or from `None` is ignored with a warning).
+
+Mount the `gfx.TitleBar` slot (or imperatively `chrome.NewTitleBar`) at the top of the window. It renders nothing while the area is native, so apps can always mount it, and a `gfx.AppMenu` placed in one of its slots becomes a hamburger button that opens the window's application menu.
+
+```go
+gfx.TitleBar.Props(gfx.TitleBarProps{
+	Title:    "My app",
+	Leading:  gfx.AppMenu.Props(gfx.AppMenuProps{}),
+	Trailing: gfx.Button(gfx.ButtonProps{OnPress: share}, kitex.Text("Share")),
+})
+```
+
+```go
+bar := chrome.NewTitleBar(win, chrome.TitleBarOptions{
+	Title:   "My app",
+	Leading: chrome.NewAppMenu(win, chrome.AppMenuOptions{}).Element(),
+})
+root.AppendChild(bar.Element())
+```
+
+The bar owns the behaviour, so renderers only draw:
+
+- The empty parts of the bar start a window drag. Elements that are focusable, have an interactive role, or are marked `MarkNoDrag` never do; `MarkDrag` opts an element back in.
+- A double press and a right press follow the platform conventions in `Traits` (`TitleBarDoubleClick`: maximize, minimize or nothing; `TitleBarRightClick`: window menu or nothing). The bar dims while `WindowState.Focused` is false.
+- A window with `TitleBarAreaNone` resizes from its edges and corners.
+- Controls Kite draws are bound to the window actions and published to the backend as hit-test regions (`CapHitTestRegions`). On Windows 11 the maximize control reports `HTMAXBUTTON`, so hovering it shows the Snap Layouts flyout.
+
+Two renderer interfaces are kept apart. `chrome.TitleBarRenderer` draws the bar frame and leaves room for the controls; `chrome.WindowControlsRenderer` draws the controls and is only called when `Controls` resolves to managed. Always embed the defaults (`chrome.DefaultTitleBarRenderer`, `chrome.DefaultWindowControlsRenderer`; Kitex twins `gfx.DefaultKitexTitleBarRenderer`, `gfx.DefaultKitexWindowControlsRenderer`): the default group builds its controls through the controller, so overriding only `CreateControl` restyles every control.
+
+```go
+type BrandControls struct{ chrome.DefaultWindowControlsRenderer }
+
+func (*BrandControls) CreateControl(p chrome.WindowControlProps) dom.Element {
+	btn := element.NewButton(p.Env.Document) // clicks, hit testing and the drag opt-out are bound for you
+	btn.SetStyle(brandControlStyle(p.Kind, p.Hovered))
+	return btn
+}
+
+chrome.NewTitleBar(win, chrome.TitleBarOptions{Controls: &BrandControls{}})
+```
+
+```go
+type BrandControls struct{ gfx.DefaultKitexWindowControlsRenderer }
+
+func (*BrandControls) Control(p chrome.WindowControlProps) kitex.Node {
+	return gfx.View(gfx.ViewProps{Style: brandControlStyle(p.Kind, p.Hovered)})
+}
+
+gfx.TitleBar.Props(gfx.TitleBarProps{Controls: gfx.KitexWindowControls(&BrandControls{})})
+```
+
+A renderer that builds its own regions marks them with `p.Regions` (`MarkDrag`, `MarkNoDrag`, `BindControl(el, kind)`); in Kitex, `gfx.NewTitleBarCtl(p)` returns the `DragRegionProps()`, `NoDragProps()` and `ControlProps(kind)` props for a `View`. `ControlsVisibility: ControlsHidden` hides the controls Kite draws. Low-level actions are handle methods: `WindowHandle.StartDrag`, `StartResize(edge)`, `ToggleMaximize`, `ShowWindowMenu(x, y)`, `Minimize`, `Maximize`, `Restore` and `Close`; in Kitex, reach them through `gfx.UseWindow()`, and read the layout hints (`Maximized`, `ControlsSide`, `SafeInset`, `TitleBar`) with `gfx.UseWindowState`.
+
+## Transparency & opacity
 
 `Transparent: true` requests a per-pixel transparent surface without requiring a backdrop, which pairs with root `View` `Background(RGBA)` or `SetClearColor(...)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `gfx.UseWindowState` to re-render on changes.
 

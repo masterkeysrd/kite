@@ -35,6 +35,8 @@ files under `internal/gfx/platform`.
   a warning.
 - Every config field is creation-only or live; a live field has a handle setter and a
   `WindowState` field (`config_lifetime_test.go`).
+- Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
+  an error; an invalid env value is a warning and falls back to auto.
 
 **Handles and state**
 - `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
@@ -44,8 +46,20 @@ files under `internal/gfx/platform`.
   outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds requested values.
 - One change event (`EventWindowStateChange` with a `Changed` mask), never one per property.
   Values a backend can't read are zero with a `…Known` flag, never a magic number.
-- Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
-  an error; an invalid env value is a warning and falls back to auto.
+
+**Window chrome (menus, titlebar, controls)**
+- Who handles a slot is a `Presentation` (Auto / Native / Managed), resolved once in `host`
+  (`ResolvePresentation` and the per-slot `Resolve*`) from `Caps`; a renderer turns Auto into
+  Managed. Config holds data only (`ContextMenuConfig`, `AppMenuConfig`, `TitleBarConfig`),
+  never renderers.
+- Behaviour lives in `internal/gfx/shell`; public widgets and renderer interfaces in
+  `gfx/chrome` (no Kitex import); only Kitex wrappers and adapters in `gfx`.
+- Renderers: always embed the default; defaults dispatch through the controller, never call
+  each other; every imperative renderer has a Kitex twin and adapter; props stay comparable.
+- Titlebar drag and control areas are explicit regions (`TitleBarRegions`), never tag guesses.
+  Backends with `CapHitTestRegions` map published control rects to native hit-test codes
+  (Win32 Snap Layouts); `CapOverlayControls` means native controls stay in an Overlay area.
+  Double-click and right-click actions come from `Traits`, not OS checks.
 
 **Host, Traits, Caps**
 - `internal/gfx/platform/host` is the only code that reads the process environment; it captures

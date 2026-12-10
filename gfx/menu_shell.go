@@ -11,18 +11,6 @@ import (
 
 type menuOverlayPalette = shell.Palette
 
-type strokeSeg struct {
-	ax, ay, bx, by float64
-}
-
-func rasterizeStrokeTemplate(size int, halfStroke float64, segs ...strokeSeg) *image.NRGBA {
-	conv := make([]shell.StrokeSeg, len(segs))
-	for i, s := range segs {
-		conv[i] = shell.StrokeSeg{AX: s.ax, AY: s.ay, BX: s.bx, BY: s.by}
-	}
-	return shell.RasterizeStroke(size, halfStroke, conv...)
-}
-
 func menuOverlayThemeFor(tr platform.Traits, th Theme, backdropActive bool) menuOverlayPalette {
 	return shell.PaletteFor(tr, th, backdropActive)
 }
@@ -49,8 +37,4 @@ func menuCheckSlotStyle(checkable, checked, disabled bool, pal menuOverlayPalett
 
 func resolveMenuIconImage(icon menu.Icon, disabled bool, pal menuOverlayPalette) image.Image {
 	return shell.MenuIconImage(icon, disabled, pal)
-}
-
-func tintTemplateImage(src image.Image, tint style.Color) image.Image {
-	return shell.TintTemplate(src, tint)
 }

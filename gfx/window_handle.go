@@ -116,29 +116,72 @@ func (w *WindowHandle) withControls(field string, fn func(platform.WindowControl
 	})
 }
 
-// SetTitleBarStyle switches the window's native chrome between [TitleBarNative]
-// and [TitleBarCustom], hiding or restoring the native OS titlebar. The chrome
+// SetTitleBar changes who owns the titlebar area and who draws the window
+// controls. It goes through the same validation and fallbacks as
+// [WindowConfig.TitleBar]: where the backend keeps no native controls,
+// [PresentNative] resolves to [PresentManaged] and a warning is recorded (see
+// [App.ResolvedConfig]); an unknown value is ignored with a warning. A window
+// cannot gain or lose its OS frame once open, so switching to or from
+// [TitleBarAreaNone] on an open window is ignored with a warning. The titlebar
 // in effect is [WindowState.TitleBar].
-//
-// An unknown style is ignored and recorded as a warning (see
-// [App.ResolvedConfig]).
-func (w *WindowHandle) SetTitleBarStyle(style TitleBarStyle) {
+func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 	spec := w.liveSpec()
-	spec.TitleBarStyle = style
-	res, ok := w.resolveLive("TitleBarStyle", spec)
-	if !ok {
+	spec.TitleBarArea = cfg.Area
+	spec.TitleBarControls = cfg.Controls
+	if _, ok := w.resolveLive("TitleBar", spec); !ok {
 		return
 	}
+	style, frameless := cfg.Area.WindowChrome()
 	w.mu.Lock()
+	if w.win != nil && frameless != w.opts.Frameless {
+		w.mu.Unlock()
+		w.warn("TitleBar", "an open window cannot gain or lose its frame")
+		return
+	}
+	prevStyle := w.opts.TitleBarStyle
 	w.opts.TitleBarStyle = style
+	w.opts.Frameless = frameless
+	w.tbControls = cfg.Controls
 	w.mu.Unlock()
 	w.post(func() {
-		applied := engine.SetTitleBarStyle(w.eng, uint8(res.TitleBarStyle))
+		applied := engine.SetTitleBarStyle(w.eng, uint8(style))
 		if !applied && w.isOpen() {
-			w.warn("TitleBarStyle", "runtime titlebar changes are not supported by this backend")
+			w.mu.Lock()
+			w.opts.TitleBarStyle = prevStyle
+			w.mu.Unlock()
+			if cfg.Area != TitleBarAreaNone {
+				w.warn("TitleBar", "runtime titlebar changes are not supported by this backend")
+			}
 		}
+		w.syncTitleBar()
 		w.notify()
 	})
+}
+
+// StartDrag begins an OS-driven window move, as when the user drags the
+// titlebar. Call it from a press handler. Backends without window management
+// ignore it.
+func (w *WindowHandle) StartDrag() {
+	engine.StartWindowDrag(w.eng)
+}
+
+// StartResize begins an OS-driven resize along edge. Call it from a press
+// handler on a custom resize strip. Backends without window management ignore
+// it.
+func (w *WindowHandle) StartResize(edge ResizeEdge) {
+	engine.StartWindowResize(w.eng, uint8(edge))
+}
+
+// ToggleMaximize maximizes the window when it is restored and restores it when
+// it is maximized.
+func (w *WindowHandle) ToggleMaximize() {
+	engine.ToggleMaximizeWindow(w.eng)
+}
+
+// ShowWindowMenu opens the window's system menu at the window point (x, y) and
+// reports whether the platform handled it.
+func (w *WindowHandle) ShowWindowMenu(x, y float32) bool {
+	return engine.ShowWindowMenuAt(w.eng, x, y)
 }
 
 // SetAppMenu replaces the window's application menu.

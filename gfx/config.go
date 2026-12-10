@@ -62,11 +62,9 @@ type WindowConfig struct {
 	MinWidth, MinHeight float32
 	// FixedSize prevents the user from resizing the window (creation).
 	FixedSize bool
-	// Frameless omits the native frame (creation).
-	Frameless bool
-	// TitleBarStyle selects native or custom titlebar chrome (live:
-	// [WindowHandle.SetTitleBarStyle]).
-	TitleBarStyle TitleBarStyle
+	// TitleBar says who owns the titlebar area and who draws the window
+	// controls (live: [WindowHandle.SetTitleBar]).
+	TitleBar TitleBarConfig
 	// Hidden opens the window hidden; show it with [WindowHandle.Show]
 	// (creation).
 	Hidden bool
@@ -200,7 +198,8 @@ type surfaceSpec struct {
 	minWidth, minHeight   float32
 	resizable             bool
 	frameless             bool
-	titleBar              TitleBarStyle
+	titleBar              platform.TitleBarStyle
+	titleBarControls      Presentation
 	role                  platform.WindowRole
 	hidden                bool
 	alwaysOnTop           bool
@@ -259,8 +258,7 @@ func (c WindowConfig) spec() surfaceSpec {
 		minWidth:              c.MinWidth,
 		minHeight:             c.MinHeight,
 		resizable:             !c.FixedSize,
-		frameless:             c.Frameless,
-		titleBar:              c.TitleBarStyle,
+		titleBarControls:      c.TitleBar.Controls,
 		hidden:                c.Hidden,
 		canvasID:              c.CanvasID,
 		backdrop:              c.Backdrop,
@@ -270,6 +268,7 @@ func (c WindowConfig) spec() surfaceSpec {
 		windows:               c.Windows,
 		linux:                 c.Linux,
 	}
+	s.titleBar, s.frameless = c.TitleBar.Area.WindowChrome()
 	if c.Title != "" {
 		s.title = c.Title
 	}

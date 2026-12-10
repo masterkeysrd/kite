@@ -87,6 +87,7 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 				MenuOverlay:           platform.MenuOverlayMacOS,
 				AppMenuHostedByOS:     true,
 				TranslucentToolbarInk: true,
+				TitleBarRightClick:    platform.TitleBarRightClickNone,
 
 				PrefersNativeContextMenus: true,
 			},

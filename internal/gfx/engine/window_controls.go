@@ -1,35 +1,60 @@
 package engine
 
 import (
+	"sync"
+
+	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
+
+// EventWindowStateChange is dispatched on a window's document each time its
+// window state changes. Titlebar slots listen for it to follow focus,
+// maximize state and the resolved titlebar.
+const EventWindowStateChange event.EventType = "windowstatechange"
 
 // WindowControlsHost holds the internal host-side callbacks and cached state
 // that wire an [Engine] to native window-management targets for custom
 // titlebars.
 type WindowControlsHost struct {
-	OnStartDrag        func()
-	OnStartResize      func(edge uint8)
-	OnMinimize         func()
-	OnToggleMaximize   func()
-	OnClose            func()
-	OnShowWindowMenu   func(x, y float32) bool
-	OnSetTitleBarStyle func(style uint8) bool
-	OnMaximized        func() bool
-	OnSafeInset        func() geom.Edges
-	Maximized          bool
-	ControlsOnLeft     bool
-	SafeInset          geom.Edges
-	CustomTitleBar     bool
+	OnStartDrag         func()
+	OnStartResize       func(edge uint8)
+	OnMinimize          func()
+	OnToggleMaximize    func()
+	OnClose             func()
+	OnShowWindowMenu    func(x, y float32) bool
+	OnSetTitleBarStyle  func(style uint8) bool
+	OnSetControlRegions func(regions []platform.ControlRegion)
+	OnMaximized         func() bool
+	OnSafeInset         func() geom.Edges
+	// OnTitleBarSlots runs after a titlebar slot mounts or unmounts, so the
+	// window resolves its titlebar again.
+	OnTitleBarSlots func()
+	Maximized       bool
+	// Inactive is set while the window has lost focus. The zero value is an
+	// active window, which is what headless engines are.
+	Inactive       bool
+	ControlsOnLeft bool
+	SafeInset      geom.Edges
+
+	// TitleBarArea and TitleBarControls are the resolved titlebar, recorded
+	// by [SetTitleBarResolution].
+	TitleBarArea     platform.TitleBarArea
+	TitleBarControls platform.Presentation
+
+	titleBarSlots         int
+	titleBarSlotRenderers int
 }
 
 // WindowControlsState is a point-in-time snapshot of an engine's window
 // control state, read via [ReadWindowControls].
 type WindowControlsState struct {
-	Maximized      bool
-	ControlsOnLeft bool
-	SafeInset      geom.Edges
-	CustomTitleBar bool
+	Maximized        bool
+	Focused          bool
+	ControlsOnLeft   bool
+	SafeInset        geom.Edges
+	TitleBarArea     platform.TitleBarArea
+	TitleBarControls platform.Presentation
 }
 
 // ConfigureWindowControls atomically updates e's internal [WindowControlsHost]
@@ -52,10 +77,12 @@ func ReadWindowControls(e *Engine) WindowControlsState {
 	e.winCtrlMu.RLock()
 	defer e.winCtrlMu.RUnlock()
 	return WindowControlsState{
-		Maximized:      e.winCtrl.Maximized,
-		ControlsOnLeft: e.winCtrl.ControlsOnLeft,
-		SafeInset:      e.winCtrl.SafeInset,
-		CustomTitleBar: e.winCtrl.CustomTitleBar,
+		Maximized:        e.winCtrl.Maximized,
+		Focused:          !e.winCtrl.Inactive,
+		ControlsOnLeft:   e.winCtrl.ControlsOnLeft,
+		SafeInset:        e.winCtrl.SafeInset,
+		TitleBarArea:     e.winCtrl.TitleBarArea,
+		TitleBarControls: e.winCtrl.TitleBarControls,
 	}
 }
 
@@ -176,10 +203,9 @@ func ShowWindowMenuAt(e *Engine, x, y float32) bool {
 
 // SetTitleBarStyle switches the window's native chrome between native
 // (style 0) and custom (style 1) titlebars via the host handler (a
-// [platform.TitleBarStyle] value passed as uint8 to keep this package free of
-// platform imports). It updates the cached custom-titlebar state and notifies
-// the document so [gfx.UseWindowControls] consumers re-render, returning
-// whether the host applied the change.
+// [platform.TitleBarStyle] value passed as uint8), returning whether the host
+// applied the change. The caller resolves the titlebar again and records it
+// with [SetTitleBarResolution].
 func SetTitleBarStyle(e *Engine, style uint8) bool {
 	if e == nil {
 		return false
@@ -190,13 +216,84 @@ func SetTitleBarStyle(e *Engine, style uint8) bool {
 	if fn == nil {
 		return false
 	}
-	applied := fn(style)
-	if !applied {
-		return false
+	return fn(style)
+}
+
+// SetWindowFocused records whether the window has keyboard focus, for
+// titlebars that dim while the window is inactive. It does not notify.
+func SetWindowFocused(e *Engine, focused bool) {
+	if e == nil {
+		return
 	}
 	e.winCtrlMu.Lock()
-	e.winCtrl.CustomTitleBar = style == 1
+	e.winCtrl.Inactive = !focused
 	e.winCtrlMu.Unlock()
-	NotifyStateChange(e)
-	return true
+}
+
+// SetTitleBarResolution records the resolved titlebar area and window
+// controls presentation of e. The caller resolves them from the window's
+// config, the mounted slots and the backend capabilities. The change is
+// reported through the state notifier, which dispatches
+// [EventWindowStateChange] so mounted titlebars update.
+func SetTitleBarResolution(
+	e *Engine,
+	area platform.TitleBarArea,
+	controls platform.Presentation,
+) {
+	if e == nil {
+		return
+	}
+	e.winCtrlMu.Lock()
+	changed := e.winCtrl.TitleBarArea != area || e.winCtrl.TitleBarControls != controls
+	e.winCtrl.TitleBarArea = area
+	e.winCtrl.TitleBarControls = controls
+	e.winCtrlMu.Unlock()
+	if changed {
+		NotifyStateChange(e)
+	}
+}
+
+// RegisterTitleBarSlot records that a titlebar slot is mounted, and whether
+// it carries a window controls renderer, so presentation resolution can see
+// it. The returned function unregisters the slot.
+func RegisterTitleBarSlot(e *Engine, hasRenderer bool) (release func()) {
+	update := func(delta int) {
+		e.winCtrlMu.Lock()
+		e.winCtrl.titleBarSlots += delta
+		if hasRenderer {
+			e.winCtrl.titleBarSlotRenderers += delta
+		}
+		handler := e.winCtrl.OnTitleBarSlots
+		e.winCtrlMu.Unlock()
+		if handler != nil {
+			handler()
+		}
+	}
+	update(1)
+	var once sync.Once
+	return func() { once.Do(func() { update(-1) }) }
+}
+
+// TitleBarSlots returns how many titlebar slots are mounted and how many of
+// them carry a window controls renderer.
+func TitleBarSlots(e *Engine) (mounted, withRenderer int) {
+	e.winCtrlMu.RLock()
+	defer e.winCtrlMu.RUnlock()
+	return e.winCtrl.titleBarSlots, e.winCtrl.titleBarSlotRenderers
+}
+
+// SetControlRegions publishes the rectangles of app-drawn window controls to
+// the backend for OS hit testing, when it supports it. Rectangles are in
+// logical points from the window's top-left corner. A nil or empty slice
+// withdraws them.
+func SetControlRegions(e *Engine, regions []platform.ControlRegion) {
+	if e == nil {
+		return
+	}
+	e.winCtrlMu.RLock()
+	fn := e.winCtrl.OnSetControlRegions
+	e.winCtrlMu.RUnlock()
+	if fn != nil {
+		fn(regions)
+	}
 }

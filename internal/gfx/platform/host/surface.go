@@ -19,7 +19,6 @@ type SurfaceSpec struct {
 	Opacity               float32
 	Backdrop              theme.Backdrop
 	ColorSchemePreference theme.Preference
-	TitleBarStyle         platform.TitleBarStyle
 	MacOS                 platform.MacOSWindowConfig
 	Windows               platform.WindowsWindowConfig
 	Linux                 platform.LinuxWindowConfig
@@ -29,6 +28,15 @@ type SurfaceSpec struct {
 	// ContextMenuRenderer reports that a context menu renderer was found by
 	// the renderer lookup. It is an input to resolution, never config.
 	ContextMenuRenderer bool
+
+	// TitleBarArea is who owns the titlebar area.
+	TitleBarArea platform.TitleBarArea
+	// TitleBarControls is the requested presentation of the window controls
+	// in an overlaid or removed titlebar.
+	TitleBarControls platform.Presentation
+	// TitleBarRenderer reports that a window controls renderer was found by
+	// the renderer lookup. It is an input to resolution, never config.
+	TitleBarRenderer bool
 }
 
 // SpecFromOptions extracts the [SurfaceSpec] from native window options.
@@ -42,7 +50,7 @@ func SpecFromOptions(opts platform.WindowOptions) SurfaceSpec {
 		Opacity:               opts.Opacity,
 		Backdrop:              opts.Backdrop,
 		ColorSchemePreference: opts.ColorSchemePreference,
-		TitleBarStyle:         opts.TitleBarStyle,
+		TitleBarArea:          platform.TitleBarAreaOf(opts),
 		MacOS:                 opts.MacOS,
 		Windows:               opts.Windows,
 		Linux:                 opts.Linux,
@@ -81,8 +89,11 @@ func validateSpec(s SurfaceSpec) error {
 	if s.ColorSchemePreference > theme.PreferenceDark {
 		errs = append(errs, fmt.Errorf("gfx: unknown ColorSchemePreference %d", s.ColorSchemePreference))
 	}
-	if s.TitleBarStyle > platform.TitleBarCustom {
-		errs = append(errs, fmt.Errorf("gfx: unknown TitleBarStyle %d", s.TitleBarStyle))
+	if !s.TitleBarArea.Valid() {
+		errs = append(errs, fmt.Errorf("gfx: unknown TitleBar area %d", s.TitleBarArea))
+	}
+	if !s.TitleBarControls.Valid() {
+		errs = append(errs, fmt.Errorf("gfx: unknown TitleBar controls %d", s.TitleBarControls))
 	}
 	if !s.ContextMenu.Valid() {
 		errs = append(errs, fmt.Errorf("gfx: unknown ContextMenu presentation %d", s.ContextMenu))
@@ -172,6 +183,31 @@ func (h *Host) ResolveAppMenu(
 	return ResolvePresentation("AppMenu", p, hasRenderer, true, caps.Has(platform.CapAppMenu))
 }
 
+// ResolveTitleBarControls resolves the presentation of a window's controls.
+// With the OS titlebar ([platform.TitleBarAreaNative]) the OS always draws
+// them. Otherwise native controls exist only when content is overlaid and the
+// backend keeps them there, read from [platform.CapOverlayControls]; where
+// they exist they are the convention, so [PresentAuto] without a renderer
+// resolves to native.
+func (h *Host) ResolveTitleBarControls(
+	area platform.TitleBarArea,
+	p platform.Presentation,
+	hasRenderer bool,
+	caps platform.Caps,
+) (platform.Presentation, *Warning) {
+	if area == platform.TitleBarAreaNative {
+		return platform.PresentNative, nil
+	}
+	overlaid := area == platform.TitleBarAreaOverlay
+	return ResolvePresentation(
+		"TitleBar",
+		p,
+		hasRenderer,
+		true,
+		overlaid && caps.Has(platform.CapOverlayControls),
+	)
+}
+
 // Resolve computes the effective settings for one surface. It is a pure
 // function of spec and the state held by h: it inherits the app-level display
 // backend and Wayland decoration unless the spec sets its own, and reports
@@ -214,6 +250,13 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 	if capsKnown {
 		ctx, warn := h.ResolveContextMenu(spec.ContextMenu, spec.ContextMenuRenderer, caps)
 		res.Spec.ContextMenu = ctx
+		if warn != nil {
+			warns = append(warns, *warn)
+		}
+		controls, warn := h.ResolveTitleBarControls(
+			spec.TitleBarArea, spec.TitleBarControls, spec.TitleBarRenderer, caps,
+		)
+		res.Spec.TitleBarControls = controls
 		if warn != nil {
 			warns = append(warns, *warn)
 		}

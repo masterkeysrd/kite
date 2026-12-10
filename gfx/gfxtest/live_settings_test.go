@@ -170,23 +170,38 @@ func TestLiveColorSchemePreference(t *testing.T) {
 	}, "the app-wide preference to reach the window")
 }
 
-func TestLiveTitleBarStyle(t *testing.T) {
+func TestLiveTitleBar(t *testing.T) {
 	app, win, _ := liveFixture(t)
 
-	win.SetTitleBarStyle(gfx.TitleBarStyle(99))
-	if got := warningsFor(app, "TitleBarStyle"); len(got) != 1 {
-		t.Fatalf("titlebar warnings after an invalid style = %q, want one", got)
+	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarArea(99)})
+	if got := warningsFor(app, "TitleBar"); len(got) != 1 {
+		t.Fatalf("titlebar warnings after an invalid area = %q, want one", got)
 	}
-	if got := win.Config().TitleBarStyle; got != gfx.TitleBarNative {
-		t.Errorf("invalid style changed Config.TitleBarStyle to %v", got)
+	if got := win.Config().TitleBar.Area; got != gfx.TitleBarAreaNative {
+		t.Errorf("invalid area changed Config.TitleBar.Area to %v", got)
 	}
 
-	win.SetTitleBarStyle(gfx.TitleBarCustom)
+	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
 	eventually(t, func() bool {
-		return win.Config().TitleBarStyle == gfx.TitleBarCustom
-	}, "the requested titlebar style")
-	if got := win.State().TitleBar; got != gfx.TitleBarNative {
-		t.Errorf("State.TitleBar = %v, want native: the fake window cannot switch chrome", got)
+		return win.Config().TitleBar.Area == gfx.TitleBarAreaOverlay
+	}, "the requested titlebar area")
+	eventually(t, func() bool {
+		return len(warningsFor(app, "TitleBar")) > 1
+	}, "the warning that the fake window cannot switch chrome")
+	if got := win.State().TitleBar.Area; got != gfx.TitleBarAreaNative {
+		t.Errorf("State.TitleBar.Area = %v, want native: the fake window cannot switch chrome", got)
+	}
+}
+
+func TestLiveTitleBarIgnoresFrameChangeOnOpenWindow(t *testing.T) {
+	app, win, _ := liveFixture(t)
+
+	win.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaNone})
+	if got := warningsFor(app, "TitleBar"); len(got) != 1 {
+		t.Fatalf("titlebar warnings after gaining no frame = %q, want one", got)
+	}
+	if got := win.Config().TitleBar.Area; got != gfx.TitleBarAreaNative {
+		t.Errorf("Config.TitleBar.Area = %v, want the frame kept", got)
 	}
 }
 

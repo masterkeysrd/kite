@@ -426,6 +426,9 @@ func windowStyles(frameless, resizable bool) (style, exStyle uint32) {
 const (
 	htClient      = 1
 	htCaption     = 2
+	htMinButton   = 8
+	htMaxButton   = 9
+	htClose       = 20
 	htLeft        = 10
 	htRight       = 11
 	htTop         = 12
@@ -548,6 +551,73 @@ func resizeEdgeToHitTest(edge platform.ResizeEdge) uint32 {
 		return htBottomLeft
 	case platform.ResizeEdgeBottomRight:
 		return htBottomRight
+	default:
+		return 0
+	}
+}
+
+// WM_SYSCOMMAND codes a drawn window control triggers.
+const (
+	scMinimize = 0xF020
+	scMaximize = 0xF030
+	scClose    = 0xF060
+	scRestore  = 0xF120
+)
+
+// controlHitCode maps a drawn window control kind to its Win32 HT* hit-test
+// code, returning 0 for [platform.ControlNone] and unknown kinds.
+func controlHitCode(kind platform.ControlKind) int32 {
+	switch kind {
+	case platform.ControlMinimize:
+		return htMinButton
+	case platform.ControlMaximize:
+		return htMaxButton
+	case platform.ControlClose:
+		return htClose
+	default:
+		return 0
+	}
+}
+
+// hitTestControlRegions maps a point in physical pixels, relative to the top
+// left corner of the window content, to the HT* code of the drawn window
+// control under it. regions are in logical points and scale is the window's
+// device pixels per logical point. It returns 0 when no control is hit, so
+// callers keep the code they had; Windows 11 shows the Snap Layouts flyout
+// when the code is HTMAXBUTTON.
+func hitTestControlRegions(x, y int32, scale float32, regions []platform.ControlRegion) int32 {
+	if scale <= 0 {
+		scale = 1
+	}
+	px, py := float32(x)/scale, float32(y)/scale
+	for _, r := range regions {
+		code := controlHitCode(r.Kind)
+		if code == 0 {
+			continue
+		}
+		inX := px >= r.Rect.Origin.X && px < r.Rect.Origin.X+r.Rect.Size.Width
+		inY := py >= r.Rect.Origin.Y && py < r.Rect.Origin.Y+r.Rect.Size.Height
+		if inX && inY {
+			return code
+		}
+	}
+	return 0
+}
+
+// controlSysCommand maps the HT* code of a released drawn window control to
+// the WM_SYSCOMMAND it performs, returning 0 for other codes. The maximize
+// control restores a maximized window.
+func controlSysCommand(code uintptr, maximized bool) uintptr {
+	switch code {
+	case htMinButton:
+		return scMinimize
+	case htMaxButton:
+		if maximized {
+			return scRestore
+		}
+		return scMaximize
+	case htClose:
+		return scClose
 	default:
 		return 0
 	}

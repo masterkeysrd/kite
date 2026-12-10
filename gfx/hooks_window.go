@@ -51,10 +51,6 @@ func UseWindowState[T comparable](sel func(WindowState) T) T {
 	return cur()
 }
 
-func wholeState(s WindowState) WindowState {
-	return s
-}
-
 func selectState[T comparable](doc dom.Document, sel func(WindowState) T) T {
 	if s := surfaceOf(doc); s != nil {
 		return sel(s.State())

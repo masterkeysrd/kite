@@ -109,12 +109,12 @@ var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 	getDoc := gfx.UseDocument()
 
 	setCustom := func(custom bool) {
-		titleBar := gfx.TitleBarNative
+		area := gfx.TitleBarAreaNative
 		if custom {
-			titleBar = gfx.TitleBarCustom
+			area = gfx.TitleBarAreaOverlay
 		}
 		if win := gfx.WindowOf(getDoc()); win != nil {
-			win.SetTitleBarStyle(titleBar)
+			win.SetTitleBar(gfx.TitleBarConfig{Area: area})
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.CustomTitleBar = custom
@@ -288,7 +288,6 @@ var SampleWindowView = kitex.FC("SampleWindowView", func(p SampleWindowProps) ki
 	return bgOpacityCtx.Provider(snap.BgOpacity,
 		gfx.View(gfx.ViewProps{ID: "custom-titlebar-page", Style: pageStyleFor(snap.BgOpacity)},
 			gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "custom-titlebar-bar",
 				Title:   "Kite Custom Titlebar",
 				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{Form: chrome.ButtonForm{}}),
 			}),
@@ -322,7 +321,7 @@ var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps
 			"SafeInset: %.0f/%.0f/%.0f/%.0f   •   CustomTitleBar: %v",
 		winState.Maximized, winState.ControlsSide == gfx.ControlsLeft,
 		inset.Top, inset.Right, inset.Bottom, inset.Left,
-		winState.TitleBar == gfx.TitleBarCustom)
+		winState.TitleBar.Area != gfx.TitleBarAreaNative)
 
 	return Card.Props(CardProps{ID: "card-custom-titlebar", Title: "Window controls"},
 		Note.Props(NoteProps{

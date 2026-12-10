@@ -3,6 +3,7 @@ package win32
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
@@ -154,6 +155,87 @@ func TestResizeEdgeToHitTest(t *testing.T) {
 		if got := resizeEdgeToHitTest(tc.edge); got != tc.want {
 			t.Errorf("resizeEdgeToHitTest(%d) = %d, want %d", tc.edge, got, tc.want)
 		}
+	}
+}
+
+func controlRect(x, y, w, h float32) geom.Rect {
+	return geom.Rect{
+		Origin: geom.Point{X: x, Y: y},
+		Size:   geom.Size{Width: w, Height: h},
+	}
+}
+
+func TestHitTestControlRegions(t *testing.T) {
+	regions := []platform.ControlRegion{
+		{Kind: platform.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
+		{Kind: platform.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
+		{Kind: platform.ControlClose, Rect: controlRect(792, 0, 46, 32)},
+		{Kind: platform.ControlNone, Rect: controlRect(0, 0, 100, 32)},
+	}
+	for _, tc := range []struct {
+		name  string
+		x, y  int32
+		scale float32
+		want  int32
+	}{
+		{"caption area is not a control", 300, 10, 1, 0},
+		{"minimize", 710, 10, 1, htMinButton},
+		{"maximize", 760, 10, 1, htMaxButton},
+		{"close", 800, 10, 1, htClose},
+		{"right of the last control", 840, 10, 1, 0},
+		{"below the controls", 760, 40, 1, 0},
+		{"left edge is inclusive", 746, 0, 1, htMaxButton},
+		{"right edge is exclusive", 792, 0, 1, htClose},
+		{"unknown kind never matches", 50, 10, 1, 0},
+		{"physical pixels follow the scale", 1520, 20, 2, htMaxButton},
+		{"zero scale is treated as one", 760, 10, 0, htMaxButton},
+		{"negative coordinates", -5, -5, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := hitTestControlRegions(tc.x, tc.y, tc.scale, regions)
+			if got != tc.want {
+				t.Errorf("hitTestControlRegions(%d, %d, %v) = %d, want %d",
+					tc.x, tc.y, tc.scale, got, tc.want)
+			}
+		})
+	}
+	if got := hitTestControlRegions(760, 10, 1, nil); got != 0 {
+		t.Errorf("without regions = %d, want 0", got)
+	}
+}
+
+func BenchmarkHitTestControlRegions(b *testing.B) {
+	regions := []platform.ControlRegion{
+		{Kind: platform.ControlMinimize, Rect: controlRect(700, 0, 46, 32)},
+		{Kind: platform.ControlMaximize, Rect: controlRect(746, 0, 46, 32)},
+		{Kind: platform.ControlClose, Rect: controlRect(792, 0, 46, 32)},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		hitTestControlRegions(760, 10, 1.5, regions)
+	}
+}
+
+func TestControlSysCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		code      uintptr
+		maximized bool
+		want      uintptr
+	}{
+		{"minimize", htMinButton, false, scMinimize},
+		{"maximize a restored window", htMaxButton, false, scMaximize},
+		{"restore a maximized window", htMaxButton, true, scRestore},
+		{"close", htClose, false, scClose},
+		{"caption", htCaption, false, 0},
+		{"client", htClient, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := controlSysCommand(tc.code, tc.maximized); got != tc.want {
+				t.Errorf("controlSysCommand(%d, %v) = %#x, want %#x",
+					tc.code, tc.maximized, got, tc.want)
+			}
+		})
 	}
 }
 

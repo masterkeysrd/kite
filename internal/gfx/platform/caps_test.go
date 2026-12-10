@@ -81,11 +81,14 @@ func TestCapsHas(t *testing.T) {
 }
 
 func TestCapsStringAllNamed(t *testing.T) {
-	if len(capNames) != 15 {
-		t.Fatalf("capNames has %d entries, want 15", len(capNames))
+	if len(capNames) != 17 {
+		t.Fatalf("capNames has %d entries, want 17", len(capNames))
 	}
-	if got := CapWindowControls.String(); got != "WindowControls" {
+	if got := CapHitTestRegions.String(); got != "HitTestRegions" {
 		t.Fatalf("last cap = %q", got)
+	}
+	if got := CapOverlayControls.String(); got != "OverlayControls" {
+		t.Fatalf("cap = %q", got)
 	}
 	if got := CapChildPopupWindow.String(); got != "ChildPopupWindow" {
 		t.Fatalf("cap = %q", got)

@@ -42,7 +42,37 @@ type Traits struct {
 	// Alt is held and opens it. It is off where the OS menu bar has no such
 	// convention (macOS).
 	MenuBarAltKeys bool
+	// TitleBarDoubleClick is what double-clicking an empty part of a titlebar
+	// does. The zero value maximizes or restores the window.
+	TitleBarDoubleClick TitleBarDoubleClick
+	// TitleBarRightClick is what right-clicking an empty part of a titlebar
+	// does. The zero value opens the window menu.
+	TitleBarRightClick TitleBarRightClick
 }
+
+// TitleBarRightClick is the action a titlebar right-click performs.
+type TitleBarRightClick uint8
+
+const (
+	// TitleBarRightClickWindowMenu opens the window menu. It is the zero
+	// value (Windows, Linux).
+	TitleBarRightClickWindowMenu TitleBarRightClick = iota
+	// TitleBarRightClickNone does nothing (macOS has no such convention).
+	TitleBarRightClickNone
+)
+
+// TitleBarDoubleClick is the action a titlebar double-click performs.
+type TitleBarDoubleClick uint8
+
+const (
+	// TitleBarDoubleClickMaximize maximizes the window, or restores it when
+	// already maximized. It is the zero value (Windows, Linux, macOS zoom).
+	TitleBarDoubleClickMaximize TitleBarDoubleClick = iota
+	// TitleBarDoubleClickMinimize iconifies the window.
+	TitleBarDoubleClickMinimize
+	// TitleBarDoubleClickNone does nothing.
+	TitleBarDoubleClickNone
+)
 
 // TitleBarChrome selects the caption button visual preset drawn by app-drawn
 // title bars when the platform supplies no native window controls.

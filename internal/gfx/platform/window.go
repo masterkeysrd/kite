@@ -38,6 +38,59 @@ const (
 	TitleBarCustom
 )
 
+// TitleBarArea says who owns the titlebar area of a window. The zero value is
+// the OS titlebar.
+type TitleBarArea uint8
+
+const (
+	// TitleBarAreaNative keeps the OS titlebar and its native controls.
+	TitleBarAreaNative TitleBarArea = iota
+	// TitleBarAreaOverlay extends content under the titlebar. Native controls
+	// stay where the OS keeps them where it can (macOS traffic lights).
+	TitleBarAreaOverlay
+	// TitleBarAreaNone removes the OS frame entirely.
+	TitleBarAreaNone
+)
+
+// Valid reports whether a is a known area.
+func (a TitleBarArea) Valid() bool { return a <= TitleBarAreaNone }
+
+// String names the area.
+func (a TitleBarArea) String() string {
+	switch a {
+	case TitleBarAreaNative:
+		return "Native"
+	case TitleBarAreaOverlay:
+		return "Overlay"
+	case TitleBarAreaNone:
+		return "None"
+	}
+	return "Unknown"
+}
+
+// WindowChrome maps the area to the native window options that produce it:
+// the titlebar style and whether the frame is omitted.
+func (a TitleBarArea) WindowChrome() (style TitleBarStyle, frameless bool) {
+	switch a {
+	case TitleBarAreaOverlay:
+		return TitleBarCustom, false
+	case TitleBarAreaNone:
+		return TitleBarNative, true
+	}
+	return TitleBarNative, false
+}
+
+// TitleBarAreaOf derives the area a set of native window options asks for.
+func TitleBarAreaOf(opts WindowOptions) TitleBarArea {
+	switch {
+	case opts.Frameless:
+		return TitleBarAreaNone
+	case opts.TitleBarStyle == TitleBarCustom:
+		return TitleBarAreaOverlay
+	}
+	return TitleBarAreaNative
+}
+
 // ResizeEdge identifies a window border or corner used for programmatic
 // resize interactions on frameless or custom-titlebar windows.
 type ResizeEdge uint8
@@ -231,6 +284,47 @@ type OpacityTarget interface {
 // It returns true if the OS applied the change.
 type TitleBarTarget interface {
 	SetTitleBarStyle(style TitleBarStyle) bool
+}
+
+// OverlayControlsTarget is an optional interface implemented by native windows
+// whose OS window controls stay visible when content extends under the
+// titlebar ([TitleBarArea] Overlay), such as the macOS traffic lights.
+type OverlayControlsTarget interface {
+	// HasOverlayControls reports whether the native controls stay in the
+	// overlaid titlebar area.
+	HasOverlayControls() bool
+}
+
+// ControlKind names the window control a [ControlRegion] stands for.
+type ControlKind uint8
+
+const (
+	// ControlNone is the zero value and stands for no control.
+	ControlNone ControlKind = iota
+	// ControlMinimize iconifies the window.
+	ControlMinimize
+	// ControlMaximize maximizes or restores the window.
+	ControlMaximize
+	// ControlClose closes the window.
+	ControlClose
+)
+
+// ControlRegion is the rectangle of an app-drawn window control, in logical
+// points from the top-left corner of the window content.
+type ControlRegion struct {
+	// Kind is the control drawn in Rect.
+	Kind ControlKind
+	// Rect is the control's bounds.
+	Rect geom.Rect
+}
+
+// ControlRegionsTarget is an optional interface implemented by native windows
+// that let app-drawn window controls take part in OS hit testing, so hovering
+// a drawn maximise button shows the Windows 11 Snap Layouts flyout.
+type ControlRegionsTarget interface {
+	// SetControlRegions replaces the published control rectangles. A nil or
+	// empty slice withdraws them.
+	SetControlRegions(regions []ControlRegion)
 }
 
 // WindowControlsTarget is an optional interface implemented by native windows

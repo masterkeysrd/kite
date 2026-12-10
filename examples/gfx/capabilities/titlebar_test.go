@@ -19,7 +19,7 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	if env.GetNodeByID("cap-titlebar") != nil {
+	if env.GetNodeByID("kite-titlebar") != nil {
 		t.Fatal("expected no TitleBar before toggling Custom (≡)")
 	}
 	click(t, env, "nav-window")
@@ -28,7 +28,7 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	}
 
 	click(t, env, "btn-titlebar-custom")
-	if env.GetNodeByID("cap-titlebar") == nil {
+	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
 	if env.GetNodeByID("kite-menubutton") == nil {
@@ -74,7 +74,7 @@ func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 
 	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
-	if env.GetNodeByID("cap-titlebar") == nil {
+	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
 	if env.GetNodeByID("kite-menubar") != nil || env.GetNodeByID("kite-menubutton") == nil {
@@ -99,7 +99,7 @@ func TestManagedAppMenuKeepsButtonInTitleBar(t *testing.T) {
 	click(t, env, "btn-titlebar-custom")
 	click(t, env, "nav-menus")
 	click(t, env, "btn-appmenu-managed")
-	if env.GetNodeByID("cap-titlebar") == nil {
+	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected TitleBar to stay visible")
 	}
 	if env.GetNodeByID("kite-menubutton") == nil || env.GetNodeByID("kite-menubar") != nil {
@@ -181,7 +181,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			osMenuActive := engine.AppMenuHosted(env.Engine)
 			windowBarActive := env.GetNodeByID("kite-menubar") != nil
 			menuBtnActive := env.GetNodeByID("kite-menubutton") != nil
-			titleBarActive := env.GetNodeByID("cap-titlebar") != nil
+			titleBarActive := env.GetNodeByID("kite-titlebar") != nil
 
 			if osMenuActive != tc.wantOSMenu {
 				t.Fatalf("OS global menu active = %v, want %v", osMenuActive, tc.wantOSMenu)
@@ -218,27 +218,28 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	env := gfxtest.New(t, 760, 480)
 	env.Render(SampleWindowView.Props(SampleWindowProps{Store: store}))
 
-	if env.GetNodeByID("custom-titlebar-bar") == nil {
+	expectContains(t, env, "custom-titlebar-status", "Maximized: false")
+	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: false")
+	if env.GetNodeByID("kite-titlebar") != nil {
+		t.Fatal("the TitleBar renders nothing while the window keeps the OS titlebar")
+	}
+
+	env.SetTitleBar(gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay})
+	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: true")
+	if env.GetNodeByID("kite-titlebar") == nil {
 		t.Fatal("expected companion TitleBar to render")
 	}
 	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected companion hamburger MenuButton to render")
 	}
-	expectContains(t, env, "custom-titlebar-status", "Maximized: false")
-	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: false")
 
 	env.SetMaximized(true)
 	expectContains(t, env, "custom-titlebar-status", "Maximized: true")
 
-	env.SetCustomTitleBar(true)
-	expectContains(t, env, "custom-titlebar-status", "CustomTitleBar: true")
-
 	// TitleBar caption buttons drive the simulated host controls.
-	if env.GetNodeByID("custom-titlebar-bar-minimize") != nil {
-		click(t, env, "custom-titlebar-bar-minimize")
-		if !env.Minimized() {
-			t.Fatal("expected minimize caption button to request minimize")
-		}
+	click(t, env, "kite-titlebar-minimize")
+	if !env.Minimized() {
+		t.Fatal("expected minimize caption button to request minimize")
 	}
 }
 
@@ -268,26 +269,26 @@ func TestCustomTitleBarWindowActionIsWired(t *testing.T) {
 
 // TestTitleBarToggleSwitchesNativeChromeLive verifies the Appearance
 // "TitleBar: Native | Custom (≡)" toggle calls through to the host's runtime
-// SetTitleBarStyle so the native OS window chrome actually switches instead
-// of stacking a Kite headerbar under a visible native titlebar.
+// SetTitleBar so the native OS window chrome actually switches instead of
+// stacking a Kite headerbar under a visible native titlebar.
 func TestTitleBarToggleSwitchesNativeChromeLive(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
-	if env.CustomTitleBar() {
+	if env.TitleBar().Area != gfx.TitleBarAreaNative {
 		t.Fatal("expected simulated window to start with native chrome")
 	}
 
 	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
-	if !env.CustomTitleBar() {
-		t.Fatal("expected CustomTitleBar() = true after clicking Custom (≡)")
+	if env.TitleBar().Area != gfx.TitleBarAreaOverlay {
+		t.Fatal("expected an overlaid titlebar after clicking Custom (≡)")
 	}
 
 	click(t, env, "btn-titlebar-native")
-	if env.CustomTitleBar() {
-		t.Fatal("expected CustomTitleBar() = false after clicking Native")
+	if env.TitleBar().Area != gfx.TitleBarAreaNative {
+		t.Fatal("expected the native titlebar after clicking Native")
 	}
 }
 

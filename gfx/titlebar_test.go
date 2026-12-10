@@ -1,107 +1,46 @@
 package gfx
 
 import (
-	"image"
 	"testing"
 
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func TestWindowConfigTitleBarStyle(t *testing.T) {
-	if got := (WindowConfig{}).spec().options().TitleBarStyle; got != TitleBarNative {
-		t.Errorf("default WindowConfig TitleBarStyle = %v, want TitleBarNative", got)
+func TestWindowConfigTitleBarArea(t *testing.T) {
+	tests := []struct {
+		name          string
+		area          TitleBarArea
+		wantStyle     platform.TitleBarStyle
+		wantFrameless bool
+	}{
+		{"zero is the OS titlebar", TitleBarAreaNative, platform.TitleBarNative, false},
+		{"overlay extends content", TitleBarAreaOverlay, platform.TitleBarCustom, false},
+		{"none removes the frame", TitleBarAreaNone, platform.TitleBarNative, true},
 	}
-	custom := WindowConfig{Title: "Unified", TitleBarStyle: TitleBarCustom}
-	got := custom.spec().options().TitleBarStyle
-	if got != platform.TitleBarCustom {
-		t.Errorf("TitleBarCustom resolved %v, want TitleBarCustom", got)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			o := WindowConfig{TitleBar: TitleBarConfig{Area: tc.area}}.spec().options()
+			if o.TitleBarStyle != tc.wantStyle || o.Frameless != tc.wantFrameless {
+				t.Errorf("style=%v frameless=%v, want %v %v",
+					o.TitleBarStyle, o.Frameless, tc.wantStyle, tc.wantFrameless)
+			}
+			if got := platform.TitleBarAreaOf(o); got != tc.area {
+				t.Errorf("area round trip = %v, want %v", got, tc.area)
+			}
+		})
+	}
+}
+
+func TestPanelConfigStaysFrameless(t *testing.T) {
+	o := resolvePanelConfig(PanelConfig{}).spec.options()
+	if !o.Frameless || o.TitleBarStyle != platform.TitleBarNative {
+		t.Errorf("panel frameless=%v style=%v, want frameless native", o.Frameless, o.TitleBarStyle)
 	}
 }
 
 func TestEngineSetTitleBarStyleNoEngine(t *testing.T) {
-	if engine.SetTitleBarStyle(nil, uint8(TitleBarCustom)) {
+	if engine.SetTitleBarStyle(nil, uint8(platform.TitleBarCustom)) {
 		t.Error("engine.SetTitleBarStyle(nil, ...) = true, want false")
-	}
-}
-
-func TestTitleBarCaptionTemplatesHavePixelCoverage(t *testing.T) {
-	initTitleBarCaptionTemplates()
-	sets := []struct {
-		name  string
-		icons titleBarCaptionIcons
-	}{
-		{"windows", captionIconsWin},
-		{"kde", captionIconsKDE},
-		{"gnome", captionIconsGnome},
-	}
-	for _, set := range sets {
-		for _, glyph := range []struct {
-			name string
-			tmpl *image.NRGBA
-		}{
-			{"minimize", set.icons.minimize},
-			{"maximize", set.icons.maximize},
-			{"restore", set.icons.restore},
-			{"close", set.icons.close},
-		} {
-			if glyph.tmpl == nil {
-				t.Fatalf("%s %s template is nil", set.name, glyph.name)
-			}
-			covered := 0
-			b := glyph.tmpl.Bounds()
-			for y := b.Min.Y; y < b.Max.Y; y++ {
-				for x := b.Min.X; x < b.Max.X; x++ {
-					if glyph.tmpl.NRGBAAt(x, y).A > 0 {
-						covered++
-					}
-				}
-			}
-			if covered == 0 {
-				t.Fatalf("%s %s template has no opaque pixels", set.name, glyph.name)
-			}
-		}
-		if set.icons.iconSize <= 0 {
-			t.Fatalf("%s iconSize = %d, want > 0", set.name, set.icons.iconSize)
-		}
-	}
-}
-
-func TestTitleBarCaptionPresetGeometry(t *testing.T) {
-	win := titleBarCaptionPresetFor(titleBarChromeWindows, false, 40)
-	if win.width != 46 || win.height != 40 || win.gap != 0 || !win.flushRight {
-		t.Fatalf("windows preset = width:%v height:%v gap:%v flush:%v, want 46/40/0/true",
-			win.width, win.height, win.gap, win.flushRight)
-	}
-	if win.closeHoverFill != style.Hex("#c42b1c") {
-		t.Fatalf("windows close hover = %v, want #c42b1c", win.closeHoverFill)
-	}
-
-	kde := titleBarCaptionPresetFor(titleBarChromeKDE, true, 40)
-	if kde.width != 24 || kde.height != 24 || kde.radius != 12 || kde.gap != 6 {
-		t.Fatalf("kde preset = width:%v height:%v radius:%v gap:%v, want 24/24/12/6",
-			kde.width, kde.height, kde.radius, kde.gap)
-	}
-	if kde.closeHoverFill != style.Hex("#da4453") {
-		t.Fatalf("kde close hover = %v, want #da4453", kde.closeHoverFill)
-	}
-	if kde.icons.iconSize != 16 {
-		t.Fatalf("kde icon size = %d, want 16 (native Plasma caption glyph size)", kde.icons.iconSize)
-	}
-	if b := kde.icons.close.Bounds(); b.Dx() != 32 || b.Dy() != 32 {
-		t.Fatalf("kde close template = %v, want 32x32 2x raster", b.Dx())
-	}
-
-	gnome := titleBarCaptionPresetFor(titleBarChromeGNOME, false, 40)
-	if gnome.width != 24 || gnome.height != 24 || gnome.radius != 12 || gnome.gap != 8 {
-		t.Fatalf("gnome preset = width:%v height:%v radius:%v gap:%v, want 24/24/12/8",
-			gnome.width, gnome.height, gnome.radius, gnome.gap)
-	}
-	if gnome.restFill.A == 0 {
-		t.Fatal("gnome preset should have a subtle resting pill fill")
-	}
-	if gnome.icons.iconSize != 16 {
-		t.Fatalf("gnome icon size = %d, want 16 (native Adwaita caption glyph size)", gnome.icons.iconSize)
 	}
 }

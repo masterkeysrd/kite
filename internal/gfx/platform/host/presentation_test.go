@@ -101,6 +101,74 @@ func TestResolveAppMenu(t *testing.T) {
 	}
 }
 
+func TestResolveTitleBarControls(t *testing.T) {
+	const (
+		auto    = platform.PresentAuto
+		native  = platform.PresentNative
+		managed = platform.PresentManaged
+
+		areaNative  = platform.TitleBarAreaNative
+		areaOverlay = platform.TitleBarAreaOverlay
+		areaNone    = platform.TitleBarAreaNone
+	)
+	tests := []struct {
+		name     string
+		area     platform.TitleBarArea
+		p        platform.Presentation
+		renderer bool
+		caps     platform.Caps
+		want     platform.Presentation
+		warned   bool
+	}{
+		{"native area is native", areaNative, auto, false, 0, native, false},
+		{"native area ignores managed request", areaNative, managed, true, 0, native, false},
+		{"overlay auto with native controls", areaOverlay, auto, false,
+			platform.CapOverlayControls, native, false},
+		{"overlay auto without native controls", areaOverlay, auto, false, 0, managed, false},
+		{"overlay auto with renderer", areaOverlay, auto, true,
+			platform.CapOverlayControls, managed, false},
+		{"overlay native with renderer and cap", areaOverlay, native, true,
+			platform.CapOverlayControls, native, false},
+		{"overlay native without cap warns", areaOverlay, native, false, 0, managed, true},
+		{"overlay native without cap, renderer", areaOverlay, native, true, 0, managed, false},
+		{"overlay managed", areaOverlay, managed, false,
+			platform.CapOverlayControls, managed, false},
+		{"none auto", areaNone, auto, false, platform.CapOverlayControls, managed, false},
+		{"none native warns", areaNone, native, false,
+			platform.CapOverlayControls, managed, true},
+	}
+	h := newTestHost(t, "linux", 0, true, Config{})
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, warn := h.ResolveTitleBarControls(tc.area, tc.p, tc.renderer, tc.caps)
+			if got != tc.want {
+				t.Errorf("controls = %v, want %v", got, tc.want)
+			}
+			if (warn != nil) != tc.warned {
+				t.Errorf("warning = %v, want warned=%v", warn, tc.warned)
+			}
+		})
+	}
+}
+
+func TestResolveSurfaceTitleBarControls(t *testing.T) {
+	h := newTestHost(t, "linux", platform.CapOverlayControls, true, Config{})
+	res, warns, err := h.Resolve(SurfaceSpec{TitleBarArea: platform.TitleBarAreaOverlay})
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("Resolve: err=%v warns=%v", err, warns)
+	}
+	if res.Spec.TitleBarControls != platform.PresentNative {
+		t.Errorf("controls = %v, want Native", res.Spec.TitleBarControls)
+	}
+	res, _, _ = h.Resolve(SurfaceSpec{
+		TitleBarArea:     platform.TitleBarAreaOverlay,
+		TitleBarControls: platform.PresentManaged,
+	})
+	if res.Spec.TitleBarControls != platform.PresentManaged {
+		t.Errorf("controls = %v, want Managed", res.Spec.TitleBarControls)
+	}
+}
+
 func TestResolveSurfaceContextMenu(t *testing.T) {
 	h := newTestHost(t, "linux", 0, true, Config{})
 	res, warns, err := h.Resolve(SurfaceSpec{ContextMenu: platform.PresentNative})

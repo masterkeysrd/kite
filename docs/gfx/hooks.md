@@ -207,10 +207,9 @@ For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenu` configu
 | --- | --- | --- |
 | `gfx.UseColorScheme` | `func() gfx.ColorScheme` | Returns the host's preferred color scheme (`ColorSchemeLight`, `ColorSchemeDark`, or `ColorSchemeUnknown`) and re-renders on OS or host theme changes. |
 | `gfx.UseTheme` | `func() gfx.Theme` | Returns the resolved OS theme snapshot (`SystemScheme`, `Preference`, `Scheme`, `Accent`, `ReducedMotion`, `HighContrast`, `ReducedTransparency`) and re-renders on changes. |
-| `gfx.UseWindow` | `func() *gfx.WindowHandle` | Returns the handle of the window the component is rendered into (`gfx.WindowOf` of its document), or `nil` inside a panel. |
+| `gfx.UseWindow` | `func() *gfx.WindowHandle` | Returns the handle of the window the component is rendered into (`gfx.WindowOf` of its document), or `nil` inside a panel. Its `StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `Close` and `ShowWindowMenu` methods are the low-level window actions for custom titlebars. |
 | `gfx.UsePanel` | `func() *gfx.PanelHandle` | Returns the handle of the panel the component is rendered into (`gfx.PanelOf` of its document), or `nil` inside a window. |
 | `gfx.UseWindowState` | `func[T comparable](sel func(gfx.WindowState) T) T` | Returns the selected part of the window or panel `WindowState` (size, visibility, opacity, backdrop, maximized, safe inset, app menu hosting, ...) and re-renders only when it changes. |
-| `gfx.UseWindowControls` | `func() gfx.WindowControls` | Returns low-level window-management actions (`StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu`) for custom titlebars; actions are safe no-ops when unbound. Read the window's state with `UseWindowState`. |
 | `gfx.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `gfx.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
 | `gfx.UseAppMenu` | `func(menu.Menu)` | Binds a declarative application menu while mounted and clears it on unmount, skipping OS menu rebuilds when structure is unchanged. |

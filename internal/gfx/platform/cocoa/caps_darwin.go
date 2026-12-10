@@ -14,4 +14,5 @@ var (
 	_ platform.OpacityTarget            = (*Window)(nil)
 	_ platform.TitleBarTarget           = (*Window)(nil)
 	_ platform.WindowControlsTarget     = (*Window)(nil)
+	_ platform.OverlayControlsTarget    = (*Window)(nil)
 )

@@ -920,6 +920,12 @@ func (w *Window) SafeInset() geom.Edges {
 	}
 }
 
+// HasOverlayControls reports that the traffic lights stay visible when content
+// extends under the titlebar. Frameless windows and panels have none.
+func (w *Window) HasOverlayControls() bool {
+	return !w.frameless
+}
+
 // SetTitleBarStyle switches the window between native OS chrome and a custom
 // titlebar (content extended under a transparent titlebar) at runtime. It
 // returns false for closed, frameless, panel, or off-main-thread windows.

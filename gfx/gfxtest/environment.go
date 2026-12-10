@@ -13,6 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/testutil"
 	"github.com/masterkeysrd/kite/kitex"
@@ -109,7 +110,8 @@ type simulatedWindowControls struct {
 	minimized       bool
 	controlsOnLeft  bool
 	safeInset       geom.Edges
-	customTitleBar  bool
+	titleBar        gfx.TitleBarConfig
+	regions         []platform.ControlRegion
 	dragCount       int
 	lastResizeEdge  gfx.ResizeEdge
 	closeRequested  bool
@@ -122,18 +124,19 @@ type simulatedWindowControls struct {
 func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 	s.mu.Lock()
 	state := engine.WindowControlsState{
-		Maximized:      s.maximized,
-		ControlsOnLeft: s.controlsOnLeft,
-		SafeInset:      s.safeInset,
-		CustomTitleBar: s.customTitleBar,
+		Maximized:        s.maximized,
+		ControlsOnLeft:   s.controlsOnLeft,
+		SafeInset:        s.safeInset,
+		TitleBarArea:     s.titleBar.Area,
+		TitleBarControls: s.titleBar.Controls,
 	}
 	s.mu.Unlock()
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.Maximized = state.Maximized
 		h.ControlsOnLeft = state.ControlsOnLeft
 		h.SafeInset = state.SafeInset
-		h.CustomTitleBar = state.CustomTitleBar
 	})
+	engine.SetTitleBarResolution(eng, state.TitleBarArea, state.TitleBarControls)
 	engine.NotifyStateChange(eng)
 }
 
@@ -244,10 +247,18 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 		}
 		h.OnSetTitleBarStyle = func(style uint8) bool {
 			sim.mu.Lock()
-			sim.customTitleBar = style == 1
+			sim.titleBar.Area = gfx.TitleBarAreaNative
+			if style == uint8(platform.TitleBarCustom) {
+				sim.titleBar.Area = gfx.TitleBarAreaOverlay
+			}
 			sim.mu.Unlock()
 			sim.syncState(eng)
 			return true
+		}
+		h.OnSetControlRegions = func(regions []platform.ControlRegion) {
+			sim.mu.Lock()
+			sim.regions = append([]platform.ControlRegion(nil), regions...)
+			sim.mu.Unlock()
 		}
 	})
 	t.Cleanup(e.Close)
@@ -658,22 +669,45 @@ func (e *Environment) SetSafeInset(insets geom.Edges) {
 	e.Flush()
 }
 
-// CustomTitleBar reports whether the simulated window uses custom titlebar
-// chrome.
-func (e *Environment) CustomTitleBar() bool {
+// TitleBar returns the simulated window's resolved titlebar.
+func (e *Environment) TitleBar() gfx.TitleBarConfig {
 	e.winCtrl.mu.Lock()
 	defer e.winCtrl.mu.Unlock()
-	return e.winCtrl.customTitleBar
+	return e.winCtrl.titleBar
 }
 
-// SetCustomTitleBar updates the simulated custom-titlebar mode, notifying
-// [gfx.UseWindowState] consumers, and flushes.
-func (e *Environment) SetCustomTitleBar(v bool) {
+// SetTitleBar sets the simulated window's resolved titlebar, as a backend
+// would report it after resolution, notifying [gfx.UseWindowState] consumers
+// and mounted titlebar slots, and flushes. Controls left at [gfx.PresentAuto]
+// stand for the controls Kite draws.
+func (e *Environment) SetTitleBar(cfg gfx.TitleBarConfig) {
 	e.t.Helper()
+	if cfg.Controls == gfx.PresentAuto {
+		cfg.Controls = gfx.PresentManaged
+	}
 	e.winCtrl.mu.Lock()
-	e.winCtrl.customTitleBar = v
+	e.winCtrl.titleBar = cfg
 	e.winCtrl.mu.Unlock()
 	e.winCtrl.syncState(e.Engine)
+	e.Flush()
+}
+
+// ControlRegions returns the window control rectangles the titlebar last
+// published for OS hit testing.
+func (e *Environment) ControlRegions() []platform.ControlRegion {
+	e.winCtrl.mu.Lock()
+	defer e.winCtrl.mu.Unlock()
+	return append([]platform.ControlRegion(nil), e.winCtrl.regions...)
+}
+
+// SetActive sets whether the simulated window has focus, as the backend
+// reports it, and flushes so titlebars dim or restore.
+func (e *Environment) SetActive(active bool) {
+	e.t.Helper()
+	engine.SetWindowFocused(e.Engine, active)
+	doc := e.Engine.Document()
+	ev := event.NewBaseEvent(engine.EventWindowStateChange, doc, false)
+	engine.DeliverToDocument(e.Engine, ev)
 	e.Flush()
 }
 

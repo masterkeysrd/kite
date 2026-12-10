@@ -160,10 +160,11 @@ const (
 	tpmTopAlign  = 0x0000
 	tpmWorkArea  = 0x10000
 
-	htNowhere = 0
-	htSysMenu = 0xF000
-	tmeLeave  = 0x00000002
-	pmRemove  = 0x0001
+	htNowhere    = 0
+	htSysMenu    = 0xF000
+	tmeLeave     = 0x00000002
+	tmeNonClient = 0x00000010
+	pmRemove     = 0x0001
 
 	sizeMinimized = 1
 
@@ -206,7 +207,10 @@ const (
 	wmNCCreate                    = 0x0081
 	wmNCCalcSize                  = 0x0083
 	wmNCHitTest                   = 0x0084
+	wmNCMouseMove                 = 0x00A0
 	wmNCLButtonDown               = 0x00A1
+	wmNCLButtonUp                 = 0x00A2
+	wmNCMouseLeave                = 0x02A2
 	wmKeyDown                     = 0x0100
 	wmKeyUp                       = 0x0101
 	wmChar                        = 0x0102
@@ -424,6 +428,15 @@ type Window struct {
 	// removes the top non-client caption while keeping resize borders, and
 	// WM_NCHITTEST maps borders/caption strip for drag and resize.
 	customTitleBar bool
+
+	// controlRegions are the app-drawn window controls published through
+	// SetControlRegions; WM_NCHITTEST reports them as HTMINBUTTON,
+	// HTMAXBUTTON and HTCLOSE so Windows 11 shows the Snap Layouts flyout.
+	controlMu      sync.RWMutex
+	controlRegions []platform.ControlRegion
+	// hoveredControl is the HT* code of the drawn control the pointer is over
+	// through non-client messages, or 0.
+	hoveredControl uintptr
 
 	sizeMu   sync.RWMutex
 	logicalW float32
@@ -1628,6 +1641,29 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 			return uintptr(w.customTitleBarNCHitTest(lParam))
 		}
 
+	case wmNCMouseMove:
+		if w.customTitleBar && controlSysCommand(wParam, false) != 0 {
+			w.hoverControl(hwnd, wParam, lParam)
+			return 0
+		}
+
+	case wmNCMouseLeave:
+		if w.hoveredControl != 0 {
+			w.leaveControl()
+			return 0
+		}
+
+	case wmNCLButtonDown:
+		if w.customTitleBar && controlSysCommand(wParam, false) != 0 {
+			return 0
+		}
+
+	case wmNCLButtonUp:
+		if w.customTitleBar && controlSysCommand(wParam, false) != 0 {
+			w.activateControl(hwnd, wParam)
+			return 0
+		}
+
 	case wmMouseMove:
 		if !w.trackingMouse {
 			tme := trackMouseEvent{
@@ -1941,7 +1977,94 @@ func (w *Window) customTitleBarNCHitTest(lParam uintptr) int32 {
 	borderY := metricForDPI(smCYSizeFrame, dpi) + pad
 	maximized := isWindowZoomed(w.hwnd)
 	resizable := (w.style & wsThickFrame) != 0
-	return hitTestCustomTitleBar(lx, ly, winW, winH, borderX, borderY, resizable, maximized)
+	hit := hitTestCustomTitleBar(lx, ly, winW, winH, borderX, borderY, resizable, maximized)
+	if hit != htClient {
+		return hit
+	}
+	if code := w.controlHitAt(sx, sy); code != 0 {
+		return code
+	}
+	return hit
+}
+
+// SetControlRegions replaces the app-drawn window controls reported to
+// WM_NCHITTEST. It is safe to call from any goroutine.
+func (w *Window) SetControlRegions(regions []platform.ControlRegion) {
+	cp := append([]platform.ControlRegion(nil), regions...)
+	w.controlMu.Lock()
+	w.controlRegions = cp
+	w.controlMu.Unlock()
+}
+
+// controlHitAt returns the HT* code of the drawn window control under the
+// screen point (sx, sy), or 0.
+func (w *Window) controlHitAt(sx, sy int32) int32 {
+	w.controlMu.RLock()
+	regions := w.controlRegions
+	w.controlMu.RUnlock()
+	if len(regions) == 0 {
+		return 0
+	}
+	pt := point{x: sx, y: sy}
+	_, _, _ = procScreenToClient.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
+	return hitTestControlRegions(pt.x, pt.y, w.currentScale(), regions)
+}
+
+// hoverControl mirrors a pointer over a drawn window control into Kite as a
+// pointer move, because Windows delivers it as a non-client message once
+// WM_NCHITTEST reports the control.
+func (w *Window) hoverControl(hwnd, code, lParam uintptr) {
+	if !w.trackingNCMouse(hwnd) {
+		return
+	}
+	sx, sy := parseLParamSigned(lParam)
+	pt := point{x: sx, y: sy}
+	_, _, _ = procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
+	scale := w.currentScale()
+	w.hoveredControl = code
+	w.lastPointerX = physicalToLogical(pt.x, scale)
+	w.lastPointerY = physicalToLogical(pt.y, scale)
+	w.emit(&internalevent.RawMouse{
+		X:    w.lastPointerX,
+		Y:    w.lastPointerY,
+		Move: true,
+		Mod:  currentKeyModifiers(),
+	})
+}
+
+// trackingNCMouse asks Windows for WM_NCMOUSELEAVE and reports whether the
+// request was accepted.
+func (w *Window) trackingNCMouse(hwnd uintptr) bool {
+	tme := trackMouseEvent{
+		dwFlags:   tmeLeave | tmeNonClient,
+		hwndTrack: hwnd,
+	}
+	tme.cbSize = uint32(unsafe.Sizeof(tme))
+	r, _, _ := procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+	return r != 0
+}
+
+// leaveControl tells Kite the pointer left the drawn window control it was
+// hovering.
+func (w *Window) leaveControl() {
+	w.hoveredControl = 0
+	w.emit(&internalevent.RawMouse{
+		X:    -1,
+		Y:    -1,
+		Move: true,
+		Mod:  currentKeyModifiers(),
+	})
+}
+
+// activateControl performs the action of a drawn window control released
+// with the primary button, through the system command Windows would send for
+// its native counterpart.
+func (w *Window) activateControl(hwnd, code uintptr) {
+	cmd := controlSysCommand(code, isWindowZoomed(hwnd))
+	if cmd == 0 {
+		return
+	}
+	_, _, _ = procPostMessageW.Call(hwnd, wmSysCommand, cmd, 0)
 }
 
 // monitorWorkRect returns the monitor work-area bounds containing the window,

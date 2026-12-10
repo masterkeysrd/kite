@@ -7,7 +7,10 @@ import (
 )
 
 func TestWindowCompiledCaps(t *testing.T) {
-	want := platform.CapIME | platform.CapAppMenu | platform.CapContextMenu | platform.CapPanel | platform.CapScreenCoords | platform.CapTheme | platform.CapBackdrop | platform.CapTransparentSurface | platform.CapOpacity | platform.CapTitleBar | platform.CapWindowControls
+	want := platform.CapIME | platform.CapAppMenu | platform.CapContextMenu |
+		platform.CapPanel | platform.CapScreenCoords | platform.CapTheme |
+		platform.CapBackdrop | platform.CapTransparentSurface | platform.CapOpacity |
+		platform.CapTitleBar | platform.CapWindowControls | platform.CapOverlayControls
 	if got := platform.AssertedCaps((*Window)(nil)); got != want {
 		t.Fatalf("compiled caps = %v, want %v", got, want)
 	}

@@ -82,11 +82,10 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 		MinWidth:              100,
 		MinHeight:             50,
 		FixedSize:             true,
-		Frameless:             true,
+		TitleBar:              TitleBarConfig{Area: TitleBarAreaNone},
 		Hidden:                true,
 		Transparent:           true,
 		CanvasID:              "c",
-		TitleBarStyle:         TitleBarCustom,
 		Backdrop:              BackdropWindow,
 		ColorSchemePreference: PreferenceDark,
 		MacOS: MacOSWindowConfig{
@@ -113,7 +112,7 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 	if o.Resizable || !o.Frameless || !o.Hidden || !o.Transparent {
 		t.Errorf("flags = %+v", o)
 	}
-	if o.TitleBarStyle != TitleBarCustom || o.Backdrop != BackdropWindow {
+	if o.TitleBarStyle != platform.TitleBarNative || o.Backdrop != BackdropWindow {
 		t.Errorf("chrome = %v %v", o.TitleBarStyle, o.Backdrop)
 	}
 	if o.ColorSchemePreference != PreferenceDark {

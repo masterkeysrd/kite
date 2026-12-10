@@ -14,22 +14,45 @@ import (
 // window on the current operating system.
 var ErrUnsupportedPlatform = host.ErrUnsupportedPlatform
 
-// TitleBarStyle selects the window chrome around the content area.
-// [TitleBarNative] keeps the default OS titlebar; [TitleBarCustom] extends
-// content into the titlebar area so apps can render unified headerbars.
-type TitleBarStyle = platform.TitleBarStyle
+// TitleBarArea says who owns the titlebar area of a window. The zero value
+// is the OS titlebar.
+type TitleBarArea = platform.TitleBarArea
 
-// Supported [TitleBarStyle] values.
+// Supported [TitleBarArea] values.
 const (
-	// TitleBarNative keeps the OS titlebar with its native caption buttons
-	// and drag and resize frame.
-	TitleBarNative = platform.TitleBarNative
-	// TitleBarCustom hides the OS titlebar and extends content into its area.
-	// The app draws its own headerbar (see [TitleBar]); native caption
-	// buttons, snap behaviour and compositor move/resize stay available
-	// through [UseWindowControls].
-	TitleBarCustom = platform.TitleBarCustom
+	// TitleBarAreaNative keeps the OS titlebar with its native controls and
+	// frame. It is the zero value.
+	TitleBarAreaNative = platform.TitleBarAreaNative
+	// TitleBarAreaOverlay extends content under the titlebar. Native controls
+	// stay where the OS keeps them where it can (the macOS traffic lights).
+	// Mount a [TitleBar] to draw the bar.
+	TitleBarAreaOverlay = platform.TitleBarAreaOverlay
+	// TitleBarAreaNone removes the OS frame entirely. Kite resizes the window
+	// from its edges and the [TitleBar] draws the window controls.
+	TitleBarAreaNone = platform.TitleBarAreaNone
 )
+
+// TitleBarConfig says who owns the titlebar area of a window and who draws
+// its window controls. It is plain data: renderers never live here.
+type TitleBarConfig struct {
+	// Area is who owns the titlebar area. The zero value keeps the OS
+	// titlebar.
+	Area TitleBarArea
+	// Controls is who draws the minimize, maximize and close controls when
+	// the area is not native: the OS where it keeps them (macOS traffic
+	// lights with an overlaid titlebar), or Kite. Auto picks from the
+	// platform and from a mounted controls renderer.
+	Controls Presentation
+}
+
+// ControlRegion is the rectangle of an app-drawn window control as the backend
+// receives it for OS hit testing, in logical points from the window's
+// top-left corner. See [chrome.TitleBarRegions.BindControl].
+type ControlRegion = platform.ControlRegion
+
+// EventWindowStateChange is dispatched on the window's document, as a
+// [*WindowStateEvent], each time [WindowState] changes.
+const EventWindowStateChange = engine.EventWindowStateChange
 
 // menuWiring is what a surface hands the window menu wiring: how to resolve
 // the context menu presentation for each menu, and how to resolve the app menu
@@ -98,13 +121,28 @@ func clearWindowMenuTargets(eng *Engine) {
 
 // wireWindowControlsTargets binds e's internal window-control host to win's
 // native [platform.WindowControlsTarget] (drag, resize, minimize, maximize,
-// close, safe insets) and notifies the document so custom titlebars render.
-// When onCloseReq is non-nil, the caption close button honors it: the window
-// only receives [platform.WindowControlsTarget.Close] when onCloseReq returns
-// true (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
-func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle TitleBarStyle, onCloseReq func() bool) {
+// close, safe insets), publishes the capabilities of the titlebar, and
+// resolves the titlebar through resolveTitleBar. When onCloseReq is non-nil,
+// the close control honors it: the window only receives
+// [platform.WindowControlsTarget.Close] when onCloseReq returns true
+// (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
+func wireWindowControlsTargets(
+	win platform.Window,
+	eng *Engine,
+	onCloseReq func() bool,
+	resolveTitleBar func(),
+) {
+	wireTitleBarCaps(win, eng)
+	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
+		h.OnTitleBarSlots = resolveTitleBar
+		h.OnSetControlRegions = nil
+		if rt, ok := win.(platform.ControlRegionsTarget); ok {
+			h.OnSetControlRegions = rt.SetControlRegions
+		}
+	})
 	ctrl, ok := win.(platform.WindowControlsTarget)
 	if !ok {
+		resolveTitleBar()
 		return
 	}
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
@@ -127,7 +165,6 @@ func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle T
 		h.OnMaximized = ctrl.Maximized
 		h.OnSafeInset = ctrl.SafeInset
 		h.ControlsOnLeft = ctrl.ControlsOnLeft()
-		h.CustomTitleBar = titleBarStyle == TitleBarCustom
 	})
 	if wm, ok := win.(platform.WindowMenuTarget); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
@@ -142,7 +179,18 @@ func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle T
 		})
 	}
 	engine.RefreshWindowControls(eng)
+	resolveTitleBar()
 	engine.NotifyStateChange(eng)
+}
+
+// wireTitleBarCaps drops the overlay-controls capability from windows that
+// implement it but have no native controls to keep, such as frameless ones.
+func wireTitleBarCaps(win platform.Window, eng *Engine) {
+	oc, ok := win.(platform.OverlayControlsTarget)
+	if !ok || oc.HasOverlayControls() {
+		return
+	}
+	eng.SetCaps(eng.Caps() &^ platform.CapOverlayControls)
 }
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
@@ -155,12 +203,13 @@ func clearWindowControlsTargets(eng *Engine) {
 		h.OnClose = nil
 		h.OnShowWindowMenu = nil
 		h.OnSetTitleBarStyle = nil
+		h.OnSetControlRegions = nil
+		h.OnTitleBarSlots = nil
 		h.OnMaximized = nil
 		h.OnSafeInset = nil
 		h.Maximized = false
 		h.ControlsOnLeft = false
 		h.SafeInset = geom.Edges{}
-		h.CustomTitleBar = false
 	})
 }
 
