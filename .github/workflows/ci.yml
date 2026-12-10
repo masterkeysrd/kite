@@ -1,5 +1,8 @@
 name: CI
 
+# Each job runs one step of scripts/check.sh, so `scripts/check.sh` runs
+# the same checks locally.
+
 on:
   push:
     branches:
@@ -13,6 +16,10 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     name: Test (${{ matrix.os }})
@@ -22,104 +29,91 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: '1.26'
-          cache: true
-
-      - name: Verify go.mod and go.sum
-        if: runner.os == 'Linux'
-        run: |
-          go mod tidy
-          git diff --exit-code go.mod go.sum
-
-      - name: Run go vet
-        run: go vet ./...
+      - name: Vet
+        run: scripts/check.sh vet
 
       - name: Build examples
-        run: go build ./examples/...
+        run: scripts/check.sh examples
 
-      - name: Verify WASM builds
-        if: runner.os == 'Linux'
-        env:
-          CGO_ENABLED: '0'
-          GOOS: js
-          GOARCH: wasm
-        run: |
-          go vet ./term/backend/wasm/... ./gfx/... ./internal/gfx/platform/web/... ./internal/gpu/webgl/...
-          go build ./term/backend/wasm/... ./gfx/... ./internal/gfx/platform/web/... ./internal/gpu/webgl/...
+      - name: Test
+        run: scripts/check.sh test
 
-      - name: Verify cross-platform pure-Go builds
-        if: runner.os == 'Linux'
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          GOOS=windows GOARCH=amd64 go vet ./...
-          GOOS=windows GOARCH=amd64 go build ./...
-          GOOS=windows GOARCH=arm64 go vet ./...
-          GOOS=windows GOARCH=arm64 go build ./...
-          GOOS=linux GOARCH=arm64 go vet ./...
-          GOOS=linux GOARCH=arm64 go build ./...
-
-      - name: Run tests with race detector
-        if: runner.os != 'Windows'
-        run: go test -race -timeout 60s ./...
-
-      - name: Run Windows tests
-        if: runner.os == 'Windows'
-        run: go test -timeout 60s ./...
-
-  codegen-and-devtools-ui:
-    name: Verify generated code and DevTools bundle
+  # Targets the test runners above don't already cover natively
+  # (ubuntu and windows are amd64, macos-latest is arm64).
+  cross:
+    name: Cross-build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - darwin/amd64
+          - linux/arm64
+          - windows/arm64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.26'
+      - name: Vet and build
+        run: scripts/check.sh cross ${{ matrix.target }}
 
-      - name: Verify generated Go files
-        run: |
-          go generate ./...
-          git add --intent-to-add .
-          git diff --exit-code HEAD
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: devtools/ui/package-lock.json
-
-      - name: Rebuild DevTools UI
-        working-directory: devtools/ui
-        run: |
-          npm ci
-          npm run build -- --emptyOutDir
-
-      - name: Verify embedded assets
-        run: |
-          git add --intent-to-add -- devtools/static
-          git diff --exit-code HEAD -- devtools/static
-
-  lint:
-    name: Lint
+  wasm:
+    name: Cross-build (js/wasm)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - name: Vet and build
+        run: scripts/check.sh wasm
+
+  hygiene:
+    name: Formatting, modules and generated code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
         with:
-          go-version: '1.26'
-          cache: true
+          node-cache: devtools/ui/package-lock.json
 
-      - name: Run golangci-lint
+      - name: gofmt
+        run: scripts/check.sh fmt
+
+      - name: go.mod and go.sum are tidy
+        run: scripts/check.sh mod
+
+      - name: Generated Go files are in sync
+        run: scripts/check.sh generate
+
+      - name: DevTools bundle is in sync
+        run: scripts/check.sh devtools
+
+  # Linters only see files for the target OS, so each OS is linted
+  # separately; one ubuntu pass never checks *_darwin.go or *_windows.go.
+  lint:
+    name: Lint (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin, dir: ., goos: darwin, goarch: amd64 }
+          - { name: linux, dir: ., goos: linux, goarch: amd64 }
+          - { name: windows, dir: ., goos: windows, goarch: amd64 }
+          - { name: js/wasm, dir: ., goos: js, goarch: wasm }
+          - { name: website, dir: website, goos: linux, goarch: amd64 }
+    runs-on: ubuntu-latest
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: latest
+          working-directory: ${{ matrix.dir }}

@@ -1,94 +1,62 @@
 name: Deploy Docs
 
+# The site compiles examples and most packages to WASM, so it rebuilds on
+# any change except files that can't affect it.
+
 on:
   push:
     branches:
       - main
-    paths:
-      - 'docs/**'
-      - 'website/**'
-      - 'examples/**'
-      - 'animation/**'
-      - 'backend/wasm/**'
-      - 'element/**'
-      - 'engine/**'
-      - 'style/**'
-      - 'extras/**'
-      - 'kite.go'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/workflows/docs.yml'
+    paths-ignore: &ignored
+      - '.agents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/dependabot.yml'
+      - '.github/workflows/bench.yml'
+      - '.github/workflows/ci.yml'
+      - '.golangci.yml'
+      - 'AGENTS.md'
+      - 'examples/bench/**'
+      - 'tests/**'
+      - '**/*_test.go'
+      - '**/testdata/**'
   pull_request:
-    paths:
-      - 'docs/**'
-      - 'website/**'
-      - 'examples/**'
-      - 'backend/wasm/**'
-      - '.github/workflows/docs.yml'
+    paths-ignore: *ignored
   workflow_dispatch:
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
     name: Build & Verify Docs
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
         with:
-          go-version: '1.26'
-          cache: true
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: website/package-lock.json
+          node-cache: website/package-lock.json
 
       - name: Configure GitHub Pages
         id: pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
 
-      - name: Install website dependencies
-        working-directory: website
-        run: npm ci
-
-      - name: Generate and verify website Go packages
-        run: |
-          GOOS=js GOARCH=wasm go vet ./term/backend/wasm
-          (cd website && go run ./wasm/cmd/genexamples && go vet ./... && GOOS=js GOARCH=wasm go vet ./wasm/term ./wasm/gfx && go test -race -timeout 30s ./...)
-
-      - name: Run docs tooling tests
-        working-directory: website
-        run: npm run test:docs
-
-      - name: Check documentation structure
-        working-directory: website
-        run: npm run check:docs
-
-      - name: Build and verify WASM demos
-        working-directory: website
-        run: npm run test:wasm
-
-      - name: Build Starlight site
-        working-directory: website
+      - name: Test, verify and build the site
         env:
           DOCS_SITE: ${{ steps.pages.outputs.origin || 'https://masterkeysrd.github.io' }}
           DOCS_BASE: ${{ github.event_name != 'pull_request' && (steps.pages.outputs.base_path || '/') || '/kite/' }}
         run: |
-          npm run build
-          touch dist/.nojekyll
+          scripts/check.sh website
+          touch website/dist/.nojekyll
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
@@ -101,6 +69,9 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

@@ -27,18 +27,19 @@ Every package has a `doc.go` describing its responsibility — read it before wo
 
 ## Commands
 
-These mirror `.github/workflows/ci.yml`.
+`scripts/check.sh` is the CI checklist; every CI job runs one of its steps.
 
 ```sh
-go vet ./...
-go build ./examples/...
-go test -race -timeout 60s ./...            # always pass -timeout; narrow it when iterating
-GOOS=windows GOARCH=amd64 go vet ./...      # also linux/arm64, windows/arm64 (CGO_ENABLED=0)
-GOOS=js GOARCH=wasm go vet ./gfx/... ./internal/gfx/platform/web/... ./internal/gpu/webgl/...
-go generate ./... && git diff --exit-code   # generated code must be committed and in sync
-golangci-lint run                           # config: .golangci.yml
-cd website && npm run build                 # also: npm run test:wasm, npm run check:ref
+scripts/check.sh                    # everything CI runs, in order
+scripts/check.sh -l                 # list steps: mod fmt vet cross wasm examples test
+                                    #   generate devtools lint website
+scripts/check.sh vet test lint      # selected steps
+scripts/check.sh cross linux/arm64  # one cross-build target (default: all six)
+go test -race -timeout 60s ./pkg/...  # when iterating: always pass -timeout, narrow the scope
 ```
+
+`generate`, `mod` and `devtools` fail if they change files, so commit regenerated
+output. Add new checks to the script, not to the workflow files.
 
 - Before finishing any Go change, run `golangci-lint run` on the packages you touched
   (`golangci-lint run ./examples/...`) and fix every finding. CI fails on any lint issue.

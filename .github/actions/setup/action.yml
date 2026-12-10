@@ -1,0 +1,32 @@
+name: Set up Kite toolchain
+description: >
+  Installs Go (version from go.mod, with module and build caching) and,
+  when node-cache is set, Node with npm caching for that lockfile.
+  Run actions/checkout first: local actions load from the checkout.
+
+inputs:
+  node-cache:
+    description: >
+      package-lock.json to key the npm cache on. Empty skips Node setup.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: true
+        cache-dependency-path: |
+          go.sum
+          website/go.sum
+
+    - name: Set up Node
+      if: inputs.node-cache != ''
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: ${{ inputs.node-cache }}

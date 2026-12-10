@@ -12,22 +12,21 @@ Read the [architecture guide](./docs/architecture) for the pipeline, each packag
 
 ## Before opening a pull request
 
-Format changed Go files with `gofmt -w path/to/file.go`. Run:
+Format changed Go files with `gofmt -w path/to/file.go`, then run the same checks as [CI](.github/workflows/ci.yml):
 
 ```sh
-go vet ./...
-golangci-lint run
-go test -timeout 30s ./...
-go test -race -timeout 60s ./...
+scripts/check.sh                 # everything; needs Node for the devtools and website steps
+scripts/check.sh vet test lint   # just the Go checks
+scripts/check.sh -l              # list the steps
 ```
 
-Use golangci-lint v2 with the [repository configuration](.golangci.yml). [CI](.github/workflows/ci.yml) also checks that `go mod tidy` leaves the module files unchanged.
+Use golangci-lint v2 with the [repository configuration](.golangci.yml). The `mod`, `generate` and `devtools` steps fail if `go mod tidy`, `go generate` or the DevTools build change any files.
 
 Give every package a `doc.go`. Guard public interface implementations at compile time with `var _ Interface = (*Concrete)(nil)`. Cite the relevant [ADR](docs/adrs/) in docstrings when changing core mechanics. Use Conventional Commits, for example `fix(layout): preserve wrapping at narrow widths`. Explain the user-visible effect in the PR and update the README and architecture map when their guidance changes.
 
 ## Tests and snapshots
 
-Use [termtest](termtest/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
+Use [termtest](term/termtest/) to mount an element tree at a fixed terminal size, send input, flush pending work, and assert what the user sees. Use [kitextest.Render](kitex/kitextest/) for Kitex components. When fixing a regression, add a test that fails without the fix. Files in [tests/regressions/](tests/regressions/) start with `// Regression tests for <ComponentName> — covers <TSK-XXX / brief description>.` before the package declaration.
 
 For an intentional visual change, update only the affected `MatchGolden` test. For example:
 
