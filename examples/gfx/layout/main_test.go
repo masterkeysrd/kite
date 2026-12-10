@@ -108,7 +108,7 @@ func TestLayoutShowcase_TabsAndInteractiveToggles(t *testing.T) {
 }
 
 func TestLayoutShowcase_ResponsiveTab(t *testing.T) {
-	env := gfxtest.New(t, windowWidth, windowHeight, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	env := gfxtest.New(t, windowWidth, windowHeight, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
 	env.Render(App())
 	env.Flush()
 

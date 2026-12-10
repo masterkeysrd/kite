@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 // ErrUnsupportedPlatform is returned when a native windowing backend is not
@@ -25,6 +26,23 @@ type State struct {
 	Caps      platform.Caps
 	CapsKnown bool
 	App       Config
+	// Backend replaces the native windowing layer with an in-process one. It
+	// is nil for real hosts.
+	Backend *Backend
+}
+
+// Backend is an in-process replacement for the native windowing layer and GPU
+// device, used by test harnesses. A Host built with one selects it exactly
+// like it would a native backend: windows opened through [Host.OpenApp] are
+// resolved by [Host.PrepareWindow] first.
+type Backend struct {
+	// App is the platform event loop. Required.
+	App platform.App
+	// Driver is the shared GPU driver. When nil, windows use a no-op driver.
+	Driver gpu.Driver
+	// OpenSurface creates the presentation surface of one window. When nil,
+	// windows use a no-op surface.
+	OpenSurface func(platform.Window) (gpu.Surface, error)
 }
 
 // Host holds the process-lifetime inputs to window creation: the environment
@@ -36,6 +54,7 @@ type Host struct {
 	caps      platform.Caps
 	capsKnown bool
 	app       AppResolved
+	backend   *Backend
 
 	mu       sync.Mutex
 	warnings []Warning
@@ -52,8 +71,18 @@ func Open(cfg Config) (*Host, error) {
 	return New(State{Env: env, Traits: traitsFor(env), App: cfg})
 }
 
+// OpenBackend is like [Open] but replaces the native windowing layer with b.
+// It is the entry point for in-process backends such as test fakes.
+func OpenBackend(cfg Config, b *Backend) (*Host, error) {
+	env := CaptureEnvironment()
+	return New(State{Env: env, Traits: traitsFor(env), App: cfg, Backend: b})
+}
+
 // New builds a Host from explicit state, resolving st.App against st.Env.
 func New(st State) (*Host, error) {
+	if st.Backend != nil && st.Backend.App == nil {
+		return nil, errors.New("gfx: Backend.App is required")
+	}
 	app, err := resolveApp(st.Env, st.Traits, st.App)
 	if err != nil {
 		return nil, err
@@ -64,8 +93,13 @@ func New(st State) (*Host, error) {
 		caps:      st.Caps,
 		capsKnown: st.CapsKnown,
 		app:       app,
+		backend:   st.Backend,
 	}, nil
 }
+
+// Backend returns the injected in-process backend, or nil when the Host opens
+// native windows.
+func (h *Host) Backend() *Backend { return h.backend }
 
 // Environment returns the captured environment snapshot.
 func (h *Host) Environment() Environment { return h.env }
@@ -154,26 +188,19 @@ func (h *Host) PrepareWindow(opts platform.WindowOptions) (platform.WindowOption
 	return opts, warns, nil
 }
 
-// OpenWindow opens a native window for opts, which must come from
-// [Host.PrepareWindow]. Call it and all window methods except Wake on the
-// main UI thread.
-func (h *Host) OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
-	win, err := openWindow(opts)
-	if err != nil {
-		return nil, err
-	}
-	h.noteOpened(win, opts)
-	return win, nil
-}
-
 // OpenApp opens a shared native application loop. Windows opened through the
 // returned app are prepared with [Host.PrepareWindow] automatically.
 func (h *Host) OpenApp(opts platform.AppOptions) (platform.App, error) {
 	opts.Env = h.env
 	opts.DisplayBackend = h.app.DisplayBackend.Value
-	app, err := openApp(opts)
-	if err != nil {
-		return nil, err
+	var app platform.App
+	if h.backend != nil {
+		app = h.backend.App
+	} else {
+		var err error
+		if app, err = openApp(opts); err != nil {
+			return nil, err
+		}
 	}
 	return &hostApp{App: app, h: h}, nil
 }

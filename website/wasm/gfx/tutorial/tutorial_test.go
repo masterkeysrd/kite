@@ -7,8 +7,8 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 )
 
@@ -34,7 +34,12 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 			}
 
 			rec := new(gfxtest.Recorder)
-			eng := gfx.New(gfx.Custom(rec, rec, spec.Width, spec.Height))
+			eng := offscreen.New(offscreen.Config{
+				Width:   spec.Width,
+				Height:  spec.Height,
+				Driver:  rec,
+				Surface: rec,
+			})
 			defer eng.Close()
 
 			demo.Mount(spec, eng)

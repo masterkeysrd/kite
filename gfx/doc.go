@@ -1,7 +1,6 @@
-// Package gfx renders Kite components in a native window or, with a supplied
-// graphics driver, without a window at all. A component describes a tree of
-// widgets; the engine lays it out, draws it, and routes input to the elements in
-// that tree.
+// Package gfx renders Kite components in native windows, floating panels and
+// browser canvases. A component describes a tree of widgets; the engine lays it
+// out, draws it, and routes input to the elements in that tree.
 //
 // # Building a window
 //
@@ -17,26 +16,30 @@
 //				Placeholder:     "Field notes",
 //			}),
 //		)
-//		app := gfx.New(gfx.Window(gfx.WithTitle("New notebook"), gfx.WithSize(400, 160)))
-//		gfx.CreateRoot(app).Render(form)
-//		return app.Run(ctx)
+//		cfg := gfx.WindowConfig{Title: "New notebook", Width: 400, Height: 160}
+//		return gfx.Run(ctx, cfg, func(w *gfx.WindowHandle) {
+//			gfx.CreateRoot(w.Engine()).Render(form)
+//		})
 //	}
 //
-// [New] takes a [Host] that says where frames go. [Window] opens nothing until
-// [Engine.Run], which owns the native event loop and returns when the window
-// closes, the context is cancelled, or an error occurs. On macOS, call it on
-// the main OS thread. If you already have a DOM element rather than a Kitex
-// component tree, pass it to [Engine.Mount].
+// Settings are plain structs whose zero value is the default: [AppConfig],
+// [WindowConfig], [PanelConfig] and [TrayConfig]. [Run] opens one window and
+// [RunTray] a tray item with a floating panel; both are thin wrappers over
+// [NewApp], which coordinates any mix of windows, panels and trays on one
+// event loop with [App.AddWindow], [App.AddPanel] and [App.AddTray]. Nothing
+// opens until [App.Run], which owns the native event loop and returns when the
+// last window closes, the context is cancelled, or an error occurs. On macOS,
+// call it on the main OS thread. If you already have a DOM element rather than
+// a Kitex component tree, pass it to [Engine.Mount].
 //
 // # Rendering without a window
 //
-// Swap the host to render without a window: [Headless] draws nowhere and
-// [Custom] presents each frame to a [Driver] such as a recorder. Both use
-// embedded fonts and no clipboard, so output is deterministic. Their
-// [Engine.Run] steps frames until its context is cancelled or [Engine.Close]
-// is called. To step frames yourself, skip Run and call
-// StepFrame on the engine to process a pending frame. For tests, the
-// [github.com/masterkeysrd/kite/gfx/gfxtest] package supplies an
-// in-memory driver: a test can type into a field, check its value, or inspect
-// the glyphs drawn in the last frame without opening a native window.
+// The [github.com/masterkeysrd/kite/gfx/offscreen] package creates engines that
+// draw nowhere or into your own [Driver], such as a recorder, with embedded
+// fonts and no clipboard so output is deterministic. To step frames yourself,
+// skip Run and call Flush or StepFrame on the engine. For tests, the
+// [github.com/masterkeysrd/kite/gfx/gfxtest] package builds on it with an
+// in-memory driver and a fake platform: a test can type into a field, check its
+// value, or inspect the glyphs drawn in the last frame without opening a native
+// window.
 package gfx

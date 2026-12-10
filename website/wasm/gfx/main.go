@@ -11,6 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
@@ -33,36 +34,49 @@ func run(name, output string) error {
 	if !ok {
 		return fmt.Errorf("unknown GFX demo %q (available: %s)", name, strings.Join(demo.List(), ", "))
 	}
-
-	var (
-		host     gfx.Host
-		recorder *gfxtest.Recorder
-		opts     []gfx.Option
-	)
 	if output == "" {
-		host = gfx.Window(gfx.WithTitle(spec.Name), gfx.WithSize(spec.Width, spec.Height))
-	} else {
-		recorder = new(gfxtest.Recorder)
-		host = gfx.Custom(recorder, recorder, spec.Width, spec.Height)
-		opts = append(opts, gfx.WithScaleFactor(svgScale))
+		return runWindow(spec)
 	}
+	return exportSVG(spec, output)
+}
+
+func runWindow(spec demo.Spec) error {
+	cfg := gfx.AppConfig{}
 	if spec.Fonts != nil {
-		registry := gfx.NewFontRegistry()
-		if output == "" {
-			registry = gfx.NewSystemFontRegistry()
-		}
+		registry := gfx.NewSystemFontRegistry()
 		if err := spec.Fonts(registry); err != nil {
 			return err
 		}
-		opts = append(opts, gfx.WithFontRegistry(registry))
+		cfg.Fonts = registry
 	}
+	app, err := gfx.NewApp(cfg)
+	if err != nil {
+		return err
+	}
+	win := app.AddWindow(gfx.WindowConfig{Title: spec.Name, Width: spec.Width, Height: spec.Height})
+	demo.Mount(spec, win.Engine())
+	return app.Run(context.Background())
+}
 
-	engine := gfx.New(host, opts...)
+func exportSVG(spec demo.Spec, output string) error {
+	recorder := new(gfxtest.Recorder)
+	cfg := offscreen.Config{
+		Width:       spec.Width,
+		Height:      spec.Height,
+		ScaleFactor: svgScale,
+		Driver:      recorder,
+		Surface:     recorder,
+	}
+	if spec.Fonts != nil {
+		registry := gfx.NewFontRegistry()
+		if err := spec.Fonts(registry); err != nil {
+			return err
+		}
+		cfg.Fonts = registry
+	}
+	engine := offscreen.New(cfg)
 	defer engine.Close()
 	demo.Mount(spec, engine)
-	if recorder == nil {
-		return engine.Run(context.Background())
-	}
 	engine.Flush()
 	if err := engine.Err(); err != nil {
 		return err

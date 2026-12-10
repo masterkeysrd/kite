@@ -30,19 +30,19 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 | | Terminal | GFX |
 | --- | --- | --- |
-| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.New(gfx.Window(...))`, `gfx.New(gfx.TrayPanel(...))`, or multi-surface `gfx.NewApp()` |
+| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.Run`, `gfx.RunTray`, or multi-surface `gfx.NewApp` |
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Pct`, `style.Fr` |
 | Layout modes | Block, inline, flex, grid, table, list | Block, inline, flex, grid, table, list |
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
 | Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
-| Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `gfx.WithClipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
-| Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating `TrayPanel` via `gfx.App` / `gfx.TrayPanel` |
+| Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `AppConfig.Clipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
+| Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating tray panels via `gfx.App` / `gfx.RunTray` |
 | OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |
 | Custom titlebars & window controls | — | `TitleBarCustom` chrome (macOS full-size content view, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11), `UseWindowControls()`, `gfx.TitleBar` + `gfx.MenuButton` ([Services](../gfx/services.md)) |
-| Window transparency & opacity | — | Opt-in per-pixel `Transparent` surfaces, whole-window `SetOpacity`/`UseWindowOpacity` (native where supported, client-side scene alpha fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`WithMacOSConfig`/`WithWindowsConfig`/`WithLinuxConfig`) ([Services](../gfx/services.md)) |
-| Browser build | `backend/wasm` canvas | `gfx.Window` on `GOOS=js GOARCH=wasm` (WebGL2) |
+| Window transparency & opacity | — | Opt-in per-pixel `Transparent` surfaces, whole-window `SetOpacity`/`UseWindowOpacity` (native where supported, client-side scene alpha fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`MacOS`/`Windows`/`Linux` config fields) ([Services](../gfx/services.md)) |
+| Browser build | `backend/wasm` canvas | `gfx.Run` / `gfx.App` on `GOOS=js GOARCH=wasm` (WebGL2; trays are in-memory) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
 | Inline CLI with scrollback | `trail` | — |
@@ -142,9 +142,11 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	app := gfx.New(gfx.Window(gfx.WithTitle("Counter")))
-	gfx.CreateRoot(app).Render(Counter())
-	if err := app.Run(context.Background()); err != nil {
+	cfg := gfx.WindowConfig{Title: "Counter"}
+	err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
+		gfx.CreateRoot(w.Engine()).Render(Counter())
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -17,12 +18,62 @@ import (
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-// Option configures the GFX engine created by New.
-type Option = gfx.Option
+// Option adjusts the [offscreen.Config] of the engine created by [New].
+type Option func(*offscreen.Config)
 
 // WithScaleFactor sets the number of device pixels per logical pixel.
 func WithScaleFactor(s float32) Option {
-	return gfx.WithScaleFactor(s)
+	return func(c *offscreen.Config) { c.ScaleFactor = s }
+}
+
+// WithClipboard sets the clipboard provider.
+func WithClipboard(cb gfx.Clipboard) Option {
+	return func(c *offscreen.Config) { c.Clipboard = cb }
+}
+
+// WithColorScheme sets the operating system's preferred color scheme.
+func WithColorScheme(s gfx.ColorScheme) Option {
+	return func(c *offscreen.Config) { c.ColorScheme = s }
+}
+
+// WithTheme sets the initial theme snapshot.
+func WithTheme(t gfx.Theme) Option {
+	return func(c *offscreen.Config) { c.Theme = t }
+}
+
+// WithBackdrop sets the initial semantic backdrop and whether a native
+// translucent backdrop is active.
+func WithBackdrop(b gfx.Backdrop, active bool) Option {
+	return func(c *offscreen.Config) {
+		c.Backdrop = b
+		c.BackdropActive = active
+	}
+}
+
+// WithFonts sets the font registry used for shaping and rendering.
+func WithFonts(f *gfx.FontRegistry) Option {
+	return func(c *offscreen.Config) { c.Fonts = f }
+}
+
+// WithAppMenu sets the initial application menu.
+func WithAppMenu(m menu.Menu) Option {
+	return func(c *offscreen.Config) { c.AppMenu = m.Clone() }
+}
+
+// WithHidden starts the engine hidden.
+func WithHidden(hidden bool) Option {
+	return func(c *offscreen.Config) { c.Hidden = hidden }
+}
+
+// WithTray binds t instead of the default [tray.MemoryTray].
+func WithTray(t tray.Tray) Option {
+	return func(c *offscreen.Config) { c.Tray = t }
+}
+
+// WithConfig applies fn to the [offscreen.Config] for settings that have no
+// dedicated option.
+func WithConfig(fn func(*offscreen.Config)) Option {
+	return func(c *offscreen.Config) { fn(c) }
 }
 
 // FrameSnapshot holds the viewport and draw data captured for a frame.
@@ -120,15 +171,20 @@ func (s *simulatedOpacityHost) current() float32 {
 }
 
 // New creates a viewport in logical pixels and registers Close with t.Cleanup.
-// It auto-wires a [tray.MemoryTray] unless overridden via [gfx.WithTray].
+// It auto-wires a [tray.MemoryTray] unless overridden via [WithTray].
 func New(t testing.TB, w, h float32, opts ...Option) *Environment {
-	memTray := tray.NewMemoryTray()
-	allOpts := make([]Option, 0, len(opts)+1)
-	allOpts = append(allOpts, gfx.WithTray(memTray))
-	allOpts = append(allOpts, opts...)
-
 	recorder := new(Recorder)
-	eng := gfx.New(gfx.Custom(recorder, recorder, w, h), allOpts...)
+	cfg := offscreen.Config{
+		Width:   w,
+		Height:  h,
+		Tray:    tray.NewMemoryTray(),
+		Driver:  recorder,
+		Surface: recorder,
+	}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	eng := offscreen.New(cfg)
 	engine.ConfigureBackdropHost(eng, simulatedBackdropHost{})
 	gfx.AttachContextMenuFallback(eng)
 	e := &Environment{
@@ -203,7 +259,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 // visibility automatically.
 func NewTrayPanel(t testing.TB, w, h float32, opts ...Option) *Environment {
 	allOpts := make([]Option, 0, len(opts)+1)
-	allOpts = append(allOpts, gfx.WithHidden(true))
+	allOpts = append(allOpts, WithHidden(true))
 	allOpts = append(allOpts, opts...)
 	e := New(t, w, h, allOpts...)
 	if mt := e.Tray(); mt != nil {

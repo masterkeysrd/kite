@@ -621,7 +621,7 @@ func TestDeclarativeControlsFollowTheirProps(t *testing.T) {
 }
 
 func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
-	env := gfxtest.New(t, 400, 300, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	env := gfxtest.New(t, 400, 300, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
 	input := element.TextInput("InputText")
 	area := element.TextArea("AreaText")
 	sel := element.Select(element.Option("a", "SelectText"))

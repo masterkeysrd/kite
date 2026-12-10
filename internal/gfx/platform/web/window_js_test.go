@@ -3,12 +3,12 @@
 package web
 
 import (
-	"errors"
 	"runtime"
 	"syscall/js"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/core/tray"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
@@ -197,8 +197,12 @@ func TestBrowserAppLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.OpenTray(); !errors.Is(err, ErrUnsupportedPlatform) {
-		t.Fatalf("OpenTray err = %v, want ErrUnsupportedPlatform", err)
+	tr, err := app.OpenTray()
+	if err != nil || tr == nil {
+		t.Fatalf("OpenTray = %v, %v; want an in-memory fallback tray", tr, err)
+	}
+	if _, ok := tr.(*tray.MemoryTray); !ok {
+		t.Fatalf("OpenTray returned %T, want *tray.MemoryTray", tr)
 	}
 
 	frames := 0

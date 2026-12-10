@@ -8,6 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 )
 
 func TestTypographyShowcaseMountsAndLaysOut(t *testing.T) {
@@ -89,11 +90,14 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		t.Skip("verifies macOS Apple Color Emoji RGBA8 painter upload end-to-end")
 	}
 	recorder := new(gfxtest.Recorder)
-	engine := gfx.New(
-		gfx.Custom(recorder, recorder, 920, 700),
-		gfx.WithScaleFactor(2),
-		gfx.WithFontRegistry(gfx.NewSystemFontRegistry()),
-	)
+	engine := offscreen.New(offscreen.Config{
+		Width:       920,
+		Height:      700,
+		ScaleFactor: 2,
+		Fonts:       gfx.NewSystemFontRegistry(),
+		Driver:      recorder,
+		Surface:     recorder,
+	})
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(App())
 	engine.Flush()

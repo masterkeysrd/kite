@@ -36,10 +36,9 @@ func (p *PanelHandle) Opacity() float32 {
 }
 
 // wireWindowOpacityTarget binds eng's internal opacity host to win's native
-// [platform.OpacityTarget] (when implemented) and applies the initial opacity
-// when it is an explicit runtime value in (0, 1). A zero initial opacity keeps
-// the fully opaque default.
-func wireWindowOpacityTarget(win platform.Window, eng *Engine, initialOpacity float32) {
+// [platform.OpacityTarget] (when implemented). Opacity is live state: it starts
+// fully opaque and changes through [WindowHandle.SetOpacity].
+func wireWindowOpacityTarget(win platform.Window, eng *Engine) {
 	target, ok := win.(platform.OpacityTarget)
 	if ok {
 		engine.ConfigureOpacityHost(eng, &engine.OpacityHost{
@@ -49,9 +48,6 @@ func wireWindowOpacityTarget(win platform.Window, eng *Engine, initialOpacity fl
 		})
 	} else {
 		engine.ConfigureOpacityHost(eng, nil)
-	}
-	if initialOpacity > 0 && initialOpacity < 1 {
-		engine.SetOpacity(eng, initialOpacity)
 	}
 }
 

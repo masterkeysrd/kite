@@ -248,37 +248,6 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 	})
 }
 
-func TestWindowGPUDriverPreference(t *testing.T) {
-	onMainThread(t, func() {
-		defer foundation.NewAutoreleasePool().Drain()
-
-		app, err := OpenApp(platform.AppOptions{Accessory: true})
-		if err != nil {
-			t.Fatalf("OpenApp: %v", err)
-		}
-		defer app.Quit()
-
-		winIfc, err := app.OpenWindow(platform.WindowOptions{
-			Title:  "GPUDriverPref",
-			Width:  320,
-			Height: 240,
-			Hidden: true,
-			MacOS: platform.MacOSWindowConfig{
-				GPUDriver: platform.MacOSGPUVulkan,
-			},
-		}, platform.Handler{})
-		if err != nil {
-			t.Fatalf("OpenWindow: %v", err)
-		}
-		defer winIfc.Close()
-
-		w := winIfc.(*Window)
-		if got := w.GPUDriverPreference(); got != platform.MacOSGPUVulkan {
-			t.Fatalf("GPUDriverPreference() = %v, want Vulkan", got)
-		}
-	})
-}
-
 func TestClampOpacity(t *testing.T) {
 	tests := []struct {
 		name string

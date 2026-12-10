@@ -42,6 +42,11 @@ type Host interface {
 	Run(ctx context.Context, e *Engine) error
 }
 
+// DefaultClearColor is the clear color of an engine whose [Options] leave
+// ClearColor unset.
+var DefaultClearColor = style.Hex("#edf3f5")
+
+// Options configures an [Engine] created by [New].
 type Options struct {
 	Width, Height, ScaleFactor float32
 	Fonts                      *text.FontRegistry
@@ -52,14 +57,17 @@ type Options struct {
 	ColorSchemePreference      theme.Preference
 	Backdrop                   theme.Backdrop
 	BackdropActive             bool
-	ExplicitClearColor         bool
 	Profiler                   bool
-	ClearColor                 style.Color
-	Host                       Host
-	AppMenu                    menu.Menu
-	Tray                       tray.Tray
-	Hidden                     bool
-	AutoHeight                 bool
+	// ClearColor is the color the surface is cleared to before painting. The
+	// zero value means "use the theme": the engine clears to DefaultClearColor
+	// and follows the backdrop and transparency state. A non-zero value is
+	// explicit and is never overridden.
+	ClearColor style.Color
+	Host       Host
+	AppMenu    menu.Menu
+	Tray       tray.Tray
+	Hidden     bool
+	AutoHeight bool
 	// Traits carries the OS behavioural conventions for this engine's UI.
 	// Callers in package gfx fill it from host.DefaultTraits(); the engine
 	// never selects platform defaults itself.
@@ -212,7 +220,7 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		theme:          initialTheme,
 		backdrop:       opts.Backdrop,
 		backdropActive: opts.BackdropActive,
-		explicitClear:  opts.ExplicitClearColor,
+		explicitClear:  opts.ClearColor != (style.Color{}),
 		opacity:        1,
 		opacitySet:     true,
 	}
@@ -228,6 +236,10 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 	shaper := text.NewShaper(opts.Fonts)
 	e.painter = paint.New(opts.Fonts, opts.Atlas)
 	c := opts.ClearColor
+	if !e.explicitClear {
+		c = DefaultClearColor
+		e.options.ClearColor = c
+	}
 	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
 	e.syncAutoClearColor()
 	metrics := port.DefaultLayoutMetrics()

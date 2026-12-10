@@ -30,25 +30,19 @@ const (
 	MacOSBackdropHUDWindow = platform.MacOSBackdropHUDWindow
 )
 
-// MacOSGPUDriver selects the preferred GPU driver for macOS windows. All
-// windows share one driver, chosen when the first window opens; this
-// preference only applies when [RendererConfig] Driver is [GPUDriverAuto].
-type MacOSGPUDriver = platform.MacOSGPUDriver
+// MacOSWindowConfig carries optional macOS-specific surface overrides for a
+// [WindowConfig] or [PanelConfig]. Its zero value selects automatic behavior
+// for every field. Other operating systems ignore it and report a warning in
+// [App.ResolvedConfig].
+type MacOSWindowConfig struct {
+	// BackdropMaterial selects the concrete material used for the surface's
+	// [Backdrop]. [MacOSBackdropAuto] picks the one that matches the role.
+	BackdropMaterial MacOSBackdropMaterial
+}
 
-// Supported [MacOSGPUDriver] values.
-const (
-	// MacOSGPUAuto uses Metal.
-	MacOSGPUAuto = platform.MacOSGPUAuto
-	// MacOSGPUMetal prefers the Metal driver.
-	MacOSGPUMetal = platform.MacOSGPUMetal
-	// MacOSGPUVulkan prefers the Vulkan driver.
-	MacOSGPUVulkan = platform.MacOSGPUVulkan
-)
-
-// MacOSWindowConfig carries optional macOS-specific window overrides. Its zero
-// value selects automatic behavior for every field. Other operating systems
-// ignore it.
-type MacOSWindowConfig = platform.MacOSWindowConfig
+func (c MacOSWindowConfig) toPlatform() platform.MacOSWindowConfig {
+	return platform.MacOSWindowConfig{BackdropMaterial: c.BackdropMaterial}
+}
 
 // WindowsBackdropMaterial selects the concrete DWM backdrop material a native
 // window uses for a semantic [Backdrop] role.
@@ -86,10 +80,24 @@ const (
 	WindowsCornerDoNotRound = platform.WindowsCornerDoNotRound
 )
 
-// WindowsWindowConfig carries optional Windows-specific window overrides. Its
-// zero value selects automatic behavior for every field. Other operating
-// systems ignore it.
-type WindowsWindowConfig = platform.WindowsWindowConfig
+// WindowsWindowConfig carries optional Windows-specific surface overrides for
+// a [WindowConfig] or [PanelConfig]. Its zero value selects automatic behavior
+// for every field. Other operating systems ignore it and report a warning in
+// [App.ResolvedConfig].
+type WindowsWindowConfig struct {
+	// BackdropMaterial selects the DWM material used for the surface's
+	// [Backdrop]. [WindowsBackdropAuto] picks the one that matches the role.
+	BackdropMaterial WindowsBackdropMaterial
+	// CornerPreference selects the Windows 11 corner rounding.
+	CornerPreference WindowsCornerPreference
+}
+
+func (c WindowsWindowConfig) toPlatform() platform.WindowsWindowConfig {
+	return platform.WindowsWindowConfig{
+		BackdropMaterial: c.BackdropMaterial,
+		CornerPreference: c.CornerPreference,
+	}
+}
 
 // LinuxDisplayBackend selects the Linux display server backend a window opens on.
 type LinuxDisplayBackend = platform.LinuxDisplayBackend
@@ -141,7 +149,23 @@ const (
 	LinuxBackdropNone = platform.LinuxBackdropNone
 )
 
-// LinuxWindowConfig carries optional Linux-specific window overrides. Its zero
-// value selects automatic behavior for every field. Other operating systems
-// ignore it.
-type LinuxWindowConfig = platform.LinuxWindowConfig
+// LinuxWindowConfig carries optional Linux-specific surface overrides for a
+// [WindowConfig] or [PanelConfig]. Its zero value selects automatic behavior
+// for every field. Other operating systems ignore it and report a warning in
+// [App.ResolvedConfig]. Values set here take precedence over [LinuxAppConfig].
+type LinuxWindowConfig struct {
+	// DisplayBackend selects Wayland or X11 for this surface.
+	DisplayBackend LinuxDisplayBackend
+	// WaylandDecoration selects the Wayland decoration tier.
+	WaylandDecoration LinuxWaylandDecoration
+	// BackdropMode selects the translucent backdrop strategy.
+	BackdropMode LinuxBackdropMode
+}
+
+func (c LinuxWindowConfig) toPlatform() platform.LinuxWindowConfig {
+	return platform.LinuxWindowConfig{
+		DisplayBackend:    c.DisplayBackend,
+		WaylandDecoration: c.WaylandDecoration,
+		BackdropMode:      c.BackdropMode,
+	}
+}

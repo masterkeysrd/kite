@@ -116,7 +116,7 @@ func (e *Engine) effectiveBackdropLocked() theme.Backdrop {
 }
 
 // SetTransparentSurface marks e's surface as per-pixel transparent (host
-// requested via gfx.WithTransparent), so automatic clear color management keeps
+// requested via gfx.WindowConfig.Transparent), so automatic clear color management keeps
 // the clear color fully transparent across theme and backdrop changes without
 // marking it as author-explicit.
 func SetTransparentSurface(e *Engine, transparent bool) {

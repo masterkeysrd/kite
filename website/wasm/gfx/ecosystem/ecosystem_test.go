@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
 	_ "github.com/masterkeysrd/kite/website/wasm/gfx/ecosystem"
 )
@@ -37,7 +37,13 @@ func TestEcosystemDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			recorder := new(gfxtest.Recorder)
-			eng := gfx.New(gfx.Custom(recorder, recorder, spec.Width, spec.Height), gfx.WithScaleFactor(2))
+			eng := offscreen.New(offscreen.Config{
+				Width:       spec.Width,
+				Height:      spec.Height,
+				ScaleFactor: 2,
+				Driver:      recorder,
+				Surface:     recorder,
+			})
 			defer eng.Close()
 
 			demo.Mount(spec, eng)

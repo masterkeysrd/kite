@@ -91,8 +91,8 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 	store := newCapabilitiesStore()
 	store.update(func(st *capabilitiesSnapshot) { st.SurfaceOpacity = surfaceGlass })
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfx.WithColorScheme(gfx.ColorSchemeLight),
-		gfx.WithInitialBackdrop(gfx.BackdropWindow, true),
+		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
+		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
 	)
 	env.Render(App.Props(AppProps{Store: store}))
 
@@ -200,7 +200,7 @@ func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Siz
 func TestBackgroundOpacityTransparentShellUnderNoBackdrop(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfx.WithInitialBackdrop(gfx.BackdropNone, true),
+		gfxtest.WithBackdrop(gfx.BackdropNone, true),
 	)
 	env.Render(App.Props(AppProps{Store: store}))
 

@@ -13,7 +13,7 @@ import (
 )
 
 func TestUseColorSchemeFollowsTheHost(t *testing.T) {
-	env := gfxtest.New(t, 200, 100, gfx.WithColorScheme(gfx.ColorSchemeDark))
+	env := gfxtest.New(t, 200, 100, gfxtest.WithColorScheme(gfx.ColorSchemeDark))
 	renders := 0
 	Probe := kitex.FC("SchemeProbe", func(kitex.NoProps) kitex.Node {
 		renders++
@@ -97,7 +97,7 @@ func TestUseViewportAndUseWindowSize(t *testing.T) {
 }
 
 func TestMediaRulesInvalidateOnResizeAndColorScheme(t *testing.T) {
-	env := gfxtest.New(t, 480, 400, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	env := gfxtest.New(t, 480, 400, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
 
 	responsiveBox := style.S().
 		Display(style.DisplayFlex).
@@ -178,8 +178,8 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 		ReducedMotion: true,
 	}
 	env := gfxtest.New(t, 480, 320,
-		gfx.WithTheme(initial),
-		gfx.WithInitialBackdrop(gfx.BackdropWindow, true),
+		gfxtest.WithTheme(initial),
+		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
 	)
 
 	var seenThemes []gfx.Theme
@@ -227,8 +227,8 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 
 func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	env := gfxtest.New(t, 400, 300,
-		gfx.WithColorScheme(gfx.ColorSchemeDark),
-		gfx.WithInitialBackdrop(gfx.BackdropWindow, true),
+		gfxtest.WithColorScheme(gfx.ColorSchemeDark),
+		gfxtest.WithBackdrop(gfx.BackdropWindow, true),
 	)
 
 	paneStyle := style.S().
@@ -308,7 +308,7 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 	}
 
 	fake := hookFakeClipboard{}
-	envBound := gfxtest.New(t, 200, 100, gfx.WithClipboard(fake))
+	envBound := gfxtest.New(t, 200, 100, gfxtest.WithClipboard(fake))
 	envBound.Render(Probe(&gotBound))
 	if gotBound != gfx.Clipboard(fake) {
 		t.Fatalf("UseClipboard() = %v, want %v", gotBound, fake)

@@ -1,15 +1,14 @@
-package gfx_test
+package offscreen_test
 
 import (
 	"context"
-	"errors"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -62,8 +61,8 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 }
 
-func TestHeadlessRunStopsOnContextCancel(t *testing.T) {
-	app := gfx.New(gfx.Headless(200, 100))
+func TestOffscreenRunStopsOnContextCancel(t *testing.T) {
+	app := offscreen.New(offscreen.Config{Width: 200, Height: 100})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := runAsync(app, ctx)
 	cancel()
@@ -75,8 +74,8 @@ func TestHeadlessRunStopsOnContextCancel(t *testing.T) {
 	}
 }
 
-func TestHeadlessRunStopsOnClose(t *testing.T) {
-	app := gfx.New(gfx.Headless(200, 100))
+func TestOffscreenRunStopsOnClose(t *testing.T) {
+	app := offscreen.New(offscreen.Config{Width: 200, Height: 100})
 	done := runAsync(app, context.Background())
 	app.Close()
 	if err := waitRun(t, done); err != nil {
@@ -84,9 +83,15 @@ func TestHeadlessRunStopsOnClose(t *testing.T) {
 	}
 }
 
-func TestCustomRunPresentsFramesAndClosesDriverOnce(t *testing.T) {
+func TestOffscreenCustomRunPresentsFramesAndClosesDriverOnce(t *testing.T) {
 	drv := new(countingDriver)
-	app := gfx.New(gfx.Custom(drv, drv, 200, 100), gfx.WithScaleFactor(2))
+	app := offscreen.New(offscreen.Config{
+		Width:       200,
+		Height:      100,
+		ScaleFactor: 2,
+		Driver:      drv,
+		Surface:     drv,
+	})
 	app.Mount(element.View("hello").Style(style.S().Width(style.Px(50))))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -123,10 +128,16 @@ func (s *splitSurface) Resize(int, int, float32) error { s.resizes.Add(1); retur
 func (s *splitSurface) Render(*gfx.Scene) error        { s.renders.Add(1); return nil }
 func (s *splitSurface) Close() error                   { s.closes.Add(1); return nil }
 
-func TestCustomSeparateDriverAndSurface(t *testing.T) {
+func TestOffscreenCustomSeparateDriverAndSurface(t *testing.T) {
 	drv := new(splitDriver)
 	surf := new(splitSurface)
-	eng := gfx.New(gfx.Custom(drv, surf, 200, 100), gfx.WithScaleFactor(2))
+	eng := offscreen.New(offscreen.Config{
+		Width:       200,
+		Height:      100,
+		ScaleFactor: 2,
+		Driver:      drv,
+		Surface:     surf,
+	})
 	eng.Mount(element.View("hello").Style(style.S().Width(style.Px(80))))
 	eng.Flush()
 	if err := eng.Err(); err != nil {
@@ -150,7 +161,7 @@ func TestCustomSeparateDriverAndSurface(t *testing.T) {
 }
 
 func TestRunCannotBeCalledTwice(t *testing.T) {
-	app := gfx.New(gfx.Headless(10, 10))
+	app := offscreen.New(offscreen.Config{Width: 10, Height: 10})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := app.Run(ctx); err != nil {
@@ -163,7 +174,7 @@ func TestRunCannotBeCalledTwice(t *testing.T) {
 
 func TestRunAfterCloseReturnsImmediately(t *testing.T) {
 	drv := new(countingDriver)
-	app := gfx.New(gfx.Custom(drv, drv, 10, 10))
+	app := offscreen.New(offscreen.Config{Width: 10, Height: 10, Driver: drv, Surface: drv})
 	app.Close()
 	if err := waitRun(t, runAsync(app, context.Background())); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
@@ -173,46 +184,8 @@ func TestRunAfterCloseReturnsImmediately(t *testing.T) {
 	}
 }
 
-func TestWindowHostIsLazy(t *testing.T) {
-	app := gfx.New(gfx.Window(gfx.WithTitle("t"), gfx.WithSize(320, 240)))
-	defer app.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := app.Run(ctx); err != nil {
-		t.Fatalf("Run() with a cancelled context = %v, want nil", err)
-	}
-}
-
-func TestWindowRunReportsOpenErrors(t *testing.T) {
-	if runtime.GOOS == "js" {
-		t.Skip("a browser canvas is required")
-	}
-	if runtime.GOOS == "linux" {
-		t.Setenv("KITE_GFX_BACKEND", "")
-		t.Setenv("WAYLAND_DISPLAY", "")
-		t.Setenv("DISPLAY", "")
-	}
-	app := gfx.New(gfx.Window())
-	defer app.Close()
-	err := waitRun(t, runAsync(app, context.Background()))
-	switch runtime.GOOS {
-	case "darwin":
-		if err == nil {
-			t.Fatal("Run() = nil off the main thread, want an error")
-		}
-	case "linux":
-		if err == nil {
-			t.Fatal("Run() = nil without WAYLAND_DISPLAY/DISPLAY, want an error")
-		}
-	default:
-		if !errors.Is(err, gfx.ErrUnsupportedPlatform) {
-			t.Fatalf("Run() = %v, want ErrUnsupportedPlatform", err)
-		}
-	}
-}
-
-func TestHostDefaults(t *testing.T) {
-	headless := gfx.New(gfx.Headless(10, 10))
+func TestOffscreenDefaults(t *testing.T) {
+	headless := offscreen.New(offscreen.Config{})
 	defer headless.Close()
 	if headless.Clipboard() != nil {
 		t.Fatal("headless engine has a clipboard by default")
@@ -222,18 +195,17 @@ func TestHostDefaults(t *testing.T) {
 	}
 
 	clip := fakeClipboard{}
-	custom := gfx.New(gfx.Custom(nil, nil, 10, 10), gfx.WithClipboard(clip), gfx.WithScaleFactor(3))
+	custom := offscreen.New(offscreen.Config{
+		Width:       10,
+		Height:      10,
+		Clipboard:   clip,
+		ScaleFactor: 3,
+	})
 	defer custom.Close()
 	if custom.Clipboard() != gfx.Clipboard(clip) {
-		t.Fatal("WithClipboard was not applied")
+		t.Fatal("Config.Clipboard was not applied")
 	}
 	if custom.ScaleFactor() != 3 {
 		t.Fatalf("custom scale = %v, want 3", custom.ScaleFactor())
-	}
-
-	window := gfx.New(gfx.Window())
-	defer window.Close()
-	if window.Clipboard() == nil {
-		t.Fatal("window engine has no clipboard by default")
 	}
 }

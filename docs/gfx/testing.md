@@ -57,7 +57,7 @@ func TestGreeter(t *testing.T) {
 | `env.Flush()` | Process pending work after a change you made outside the helpers |
 | `env.Resize(w, h, scale)` | Change the viewport and scale factor |
 
-`gfxtest.New(t, w, h, opts...)` builds its engine with `gfx.Custom` and accepts engine options. `gfxtest.WithScaleFactor(2)` renders at twice the density, and `gfx.WithClipboard(fake)` supplies a fake clipboard.
+`gfxtest.New(t, w, h, opts...)` builds its engine with [`gfx/offscreen`](services.md#where-a-gfx-app-runs) and an in-memory recorder. Options adjust the `offscreen.Config`: `gfxtest.WithScaleFactor(2)` renders at twice the density, `gfxtest.WithClipboard(fake)` supplies a fake clipboard, and `gfxtest.WithConfig(func(*offscreen.Config))` reaches every other setting.
 
 ## Send input
 
@@ -116,7 +116,7 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 
 ## Test menus, trays, and floating panels
 
-`gfxtest.New` automatically wires an in-memory `tray.MemoryTray` (override with `gfx.WithTray(...)`) and attaches Kite's overlay context menu fallback (`gfx.AttachContextMenuFallback`). For tray-panel components that start hidden, create the environment with `gfxtest.NewTrayPanel(t, w, h, opts...)`.
+`gfxtest.New` automatically wires an in-memory `tray.MemoryTray` (override with `gfxtest.WithTray(...)`) and attaches Kite's overlay context menu fallback (`gfx.AttachContextMenuFallback`). For tray-panel components that start hidden, create the environment with `gfxtest.NewTrayPanel(t, w, h, opts...)`.
 
 | Method | Use it to |
 | --- | --- |
@@ -131,7 +131,7 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
 
-If you build a standalone `gfx.Headless` or `gfx.Custom` host outside `gfxtest` and want Kite's built-in context menu overlay, call `gfx.AttachContextMenuFallback(eng)` once after `gfx.New`.
+If you build a standalone engine with `offscreen.New` outside `gfxtest` and want Kite's built-in context menu overlay, call `gfx.AttachContextMenuFallback(eng)` once after creating it.
 
 ## Test window controls, opacity, and accessibility
 
@@ -152,22 +152,30 @@ The headless environment simulates the host-side window state that custom titleb
 
 ## Test multi-surface apps with a fake platform
 
-`gfx.AppConfig`, `gfx.TrayConfig` and `gfx.TrayPanelConfig` have no fields for fake backends. Build the app through `gfxtest` instead, which swaps in your own native event loop, GPU driver and tray:
+`gfx.AppConfig`, `gfx.TrayConfig` and `gfx.PanelConfig` have no fields for fake backends. Build the app through `gfxtest`, which opens its windows, panels and trays on an in-memory `FakePlatform` through the platform host instead of the operating system:
 
 ```go
-app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{
-	Platform: fakePlatform, // implements gfxtest.PlatformApp
-})
-app.AddWindow(gfx.WindowConfig{Title: "Main"})
+fp := gfxtest.NewFakePlatform()
 mem := tray.NewMemoryTray()
-gfxtest.AddTray(app, gfx.TrayConfig{Title: "Mini"}, mem)
+fp.BindTray(mem) // the next tray the app opens
+app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+app.AddWindow(gfx.WindowConfig{Title: "Main"})
+app.AddTray(gfx.TrayConfig{Title: "Mini"})
+
+go app.Run(ctx)
+win := <-fp.Opened() // *gfxtest.FakeWindow
 ```
 
 | Helper | Purpose |
 | --- | --- |
-| `gfxtest.NewApp(cfg, AppBackends{Platform, Driver, SurfaceFactory})` | `*gfx.App` running on a fake platform, driver and surfaces |
-| `gfxtest.AddTray(app, cfg, tray.Tray)` | Tray item backed by a `*tray.MemoryTray` instead of the OS tray |
-| `gfxtest.TrayPanel(cfg, TrayPanelBackends{Platform, Tray})` | `gfx.TrayPanel` host with a fake platform and tray |
+| `gfxtest.NewFakePlatform()` | In-memory platform that records every window, panel and tray the app opens |
+| `gfxtest.NewApp(t, cfg, fp)` | `*gfx.App` whose surfaces open on `fp` with a no-op GPU |
+| `fp.Opened()` / `fp.Windows()` / `fp.Trays()` | Observe opened surfaces in order |
+| `fp.BindTray(t)` | Use your own `*tray.MemoryTray` for the next tray the app opens |
+| `fp.HostAppMenu()` | Report an OS-hosted application menu (like the macOS menu bar) and record it |
+| `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Transparent`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
+
+To exercise one run, use `gfx.Run` / `gfx.RunTray` with a real platform, or the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
 
 ## Test logic without a renderer
 

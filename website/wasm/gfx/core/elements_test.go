@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/kitex"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/core"
 	"github.com/masterkeysrd/kite/website/wasm/gfx/demo"
@@ -96,7 +97,13 @@ var elementDemoPairs = []elementDemoPair{
 func assertRendersScene(t *testing.T, width, height float32, mount func(*gfx.Engine)) {
 	t.Helper()
 	recorder := new(gfxtest.Recorder)
-	eng := gfx.New(gfx.Custom(recorder, recorder, width, height), gfx.WithScaleFactor(2))
+	eng := offscreen.New(offscreen.Config{
+		Width:       width,
+		Height:      height,
+		ScaleFactor: 2,
+		Driver:      recorder,
+		Surface:     recorder,
+	})
 	defer eng.Close()
 
 	mount(eng)

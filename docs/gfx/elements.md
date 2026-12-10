@@ -351,14 +351,14 @@ Also accepts all shared `ElementProps` fields.
 
 ## Mounting an imperative tree
 
-Every tag wraps an imperative element in `gfx/element`. Use `app.Mount(root)` in place of `gfx.CreateRoot(app).Render(...)` when mounting an element tree directly:
+Every tag wraps an imperative element in `gfx/element`. Use `h.Engine().Mount(root)` in place of `gfx.CreateRoot(h.Engine()).Render(...)` when mounting an element tree directly:
 
 ```go
 root := NewButtonDemo()
 
-app := gfx.New(gfx.Window())
-app.Mount(root)
-err := app.Run(context.Background())
+err := gfx.Run(context.Background(), gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
+	w.Engine().Mount(root)
+})
 ```
 
 ## Available elements

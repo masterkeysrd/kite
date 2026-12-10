@@ -83,7 +83,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 			}
 
 			win := newControlsTestWindow()
-			eng := New(Window())
+			eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
 			wireWindowControlsTargets(win, eng, TitleBarCustom, onCloseReq)
 
 			engine.CloseWindow(eng)
@@ -109,7 +109,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 // without a close-request handler close unconditionally.
 func TestWireWindowControlsTargetsNilCloseRequestAlwaysCloses(t *testing.T) {
 	win := newControlsTestWindow()
-	eng := New(Window())
+	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
 	wireWindowControlsTargets(win, eng, TitleBarNative, nil)
 
 	engine.CloseWindow(eng)

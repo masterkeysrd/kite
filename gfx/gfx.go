@@ -16,9 +16,6 @@ import (
 // Engine handles input, lays out the document, and renders frames through a [Driver].
 type Engine = engine.Engine
 
-// Options holds the engine settings that [New] passes to each [Option].
-type Options = engine.Options
-
 // Driver owns the GPU device, compiled shaders/pipelines, and GPU atlas textures.
 type Driver = gpu.Driver
 
@@ -164,86 +161,3 @@ type TrayIcon = tray.Icon
 
 // TrayClickEvent describes a user click on a system tray icon.
 type TrayClickEvent = tray.ClickEvent
-
-// Option configures an engine before [New] constructs it.
-type Option func(*Options)
-
-// New returns an engine that renders through host. The host supplies the
-// viewport, fonts, clipboard and clear color defaults, and options apply in
-// order after those defaults. Creating the engine opens nothing: [Window]
-// opens its window when [Engine.Run] starts.
-func New(host Host, opts ...Option) *Engine {
-	if host == nil {
-		panic("gfx.New: nil host")
-	}
-	o := Options{Width: 800, Height: 600, ScaleFactor: 1, Host: host, Traits: defaultTraits()}
-	host.configure(&o)
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&o)
-		}
-	}
-	return engine.New(host.driver(), host.surface(), o)
-}
-
-// WithScaleFactor sets the number of device pixels per logical pixel for
-// [Headless] and [Custom] hosts. Nonpositive values use a scale factor of 1.
-// A [Window] reports its own scale factor and ignores this option.
-func WithScaleFactor(scale float32) Option {
-	return func(o *Options) {
-		o.ScaleFactor = scale
-	}
-}
-
-// WithFontRegistry sets the fonts used for text shaping and rendering.
-// If f is nil, the engine uses embedded fonts.
-func WithFontRegistry(f *FontRegistry) Option {
-	return func(o *Options) {
-		o.Fonts = f
-	}
-}
-
-// WithClipboard sets the clipboard provider for the engine.
-func WithClipboard(c Clipboard) Option {
-	return func(o *Options) { o.Clipboard = c }
-}
-
-// WithColorScheme sets the preferred color scheme for [Headless] and [Custom]
-// hosts. A [Window] reports its own scheme and ignores this option.
-func WithColorScheme(s ColorScheme) Option {
-	return func(o *Options) { o.ColorScheme = s }
-}
-
-// WithTheme sets the initial [Theme] snapshot for [Headless] and [Custom] hosts.
-func WithTheme(t Theme) Option {
-	return func(o *Options) { o.Theme = t }
-}
-
-// WithInitialBackdrop sets the initial semantic [Backdrop] and active state for
-// [Headless] and [Custom] hosts (such as [gfxtest]).
-func WithInitialBackdrop(b Backdrop, active bool) Option {
-	return func(o *Options) {
-		o.Backdrop = b
-		o.BackdropActive = active
-	}
-}
-
-// WithProfiler controls whether the engine starts profiling at creation.
-func WithProfiler(v bool) Option {
-	return func(o *Options) { o.Profiler = v }
-}
-
-// WithTray binds a system tray to the engine.
-func WithTray(t tray.Tray) Option {
-	return func(o *Options) { o.Tray = t }
-}
-
-// WithInitialAppMenu sets the engine's initial application menu.
-func WithInitialAppMenu(m menu.Menu) Option {
-	return func(o *Options) { o.AppMenu = m.Clone() }
-}
-
-// WithHidden controls whether the engine starts hidden (visible = false).
-func WithHidden(v bool) Option {
-	return func(o *Options) { o.Hidden = v }
-}

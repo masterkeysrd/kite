@@ -1,7 +1,6 @@
 package gfx
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -22,7 +21,10 @@ func TestAppConfigHostConfig(t *testing.T) {
 }
 
 func TestNewAppResolvedConfigRecordsSources(t *testing.T) {
-	app := NewApp(AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
+	app, err := NewApp(AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { applyRasterizer(RasterizerAuto) })
 	r := app.ResolvedConfig()
 	if r.Rasterizer.Value != RasterizerGo || r.Rasterizer.Source != host.SourceOption {
@@ -30,13 +32,12 @@ func TestNewAppResolvedConfigRecordsSources(t *testing.T) {
 	}
 }
 
-func TestNewAppInvalidExplicitSettingFailsRun(t *testing.T) {
-	app := NewApp(AppConfig{Renderer: RendererConfig{Driver: GPUDriver(99)}})
-	err := app.Run(context.Background())
+func TestNewAppInvalidExplicitSettingFailsImmediately(t *testing.T) {
+	app, err := NewApp(AppConfig{Renderer: RendererConfig{Driver: GPUDriver(99)}})
 	if err == nil || !strings.Contains(err.Error(), "Renderer.Driver") {
-		t.Fatalf("Run error = %v, want Renderer.Driver validation failure", err)
+		t.Fatalf("NewApp error = %v, want Renderer.Driver validation failure", err)
 	}
-	if app.ResolvedConfig().Driver.Source != host.SourceAuto {
-		t.Error("ResolvedConfig must stay usable after a failed Open")
+	if app != nil {
+		t.Error("NewApp must not return an app alongside an error")
 	}
 }

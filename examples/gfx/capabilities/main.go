@@ -14,7 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/apphook"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -444,36 +443,33 @@ func runTrayOnly(store *capabilitiesStore) error {
 		},
 	}
 
-	cfg := gfx.TrayPanelConfig{
-		Panel: gfx.PanelConfig{
-			Width:      trayPanelWidth,
-			Height:     trayPanelHeight,
-			AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
-			Backdrop:   gfx.BackdropPanel,
-		},
-		Tray: gfx.TrayConfig{
-			Icon:    trayIconFor(badgeIdle),
-			Title:   trayTitles[0],
-			Tooltip: "Kite Capabilities (Tray Only)",
-			Menu:    buildTrayMenu(store, store.snapshot(), actions, true),
-		},
+	trayCfg := gfx.TrayConfig{
+		Icon:    trayIconFor(badgeIdle),
+		Title:   trayTitles[0],
+		Tooltip: "Kite Capabilities (Tray Only)",
+		Menu:    buildTrayMenu(store, store.snapshot(), actions, true),
 	}
-	host := gfx.TrayPanel(cfg)
-	if runtime.GOOS == "js" {
-		apphook.Bind(host, apphook.Backends{Tray: tray.NewMemoryTray()})
+	panelCfg := gfx.PanelConfig{
+		Width:      trayPanelWidth,
+		Height:     trayPanelHeight,
+		AutoHeight: gfx.HeightRange{Min: trayPanelMinH, Max: trayPanelMaxH},
+		Backdrop:   gfx.BackdropPanel,
 	}
-
-	eng = gfx.New(host)
-	gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
-		Store:    store,
-		Actions:  actions,
-		TrayOnly: true,
-	}))
-	return eng.Run(context.Background())
+	return gfx.RunTray(context.Background(), trayCfg, panelCfg, func(p *gfx.PanelHandle) {
+		eng = p.Engine()
+		gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
+			Store:    store,
+			Actions:  actions,
+			TrayOnly: true,
+		}))
+	})
 }
 
 func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, transparent bool) error {
-	app := gfx.NewApp()
+	app, err := gfx.NewApp(gfx.AppConfig{})
+	if err != nil {
+		return err
+	}
 
 	var mainWin *gfx.WindowHandle
 	var customWin *gfx.WindowHandle
@@ -615,9 +611,6 @@ func runMultiSurface(store *capabilitiesStore, customMenus, customTitleBar, tran
 		},
 	}
 	trayHandle = app.AddTray(trayCfg)
-	if runtime.GOOS == "js" {
-		apphook.Bind(trayHandle, apphook.Backends{Tray: tray.NewMemoryTray()})
-	}
 	trayHandle.BindPanel(panel)
 
 	gfx.CreateRoot(mainWin.Engine()).Render(App.Props(AppProps{

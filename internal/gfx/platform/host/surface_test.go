@@ -17,6 +17,12 @@ func newTestHost(t *testing.T, os string, caps platform.Caps, known bool, app Co
 	return h
 }
 
+var macSidebar = SurfaceSpec{
+	MacOS: platform.MacOSWindowConfig{
+		BackdropMaterial: platform.MacOSBackdropSidebar,
+	},
+}
+
 func TestResolveSurfaceFallbacks(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -37,10 +43,10 @@ func TestResolveSurfaceFallbacks(t *testing.T) {
 			func(r Resolved) bool { return !r.Spec.Transparent }},
 		{"opacity without cap", "linux", 0, true, SurfaceSpec{Opacity: 0.5}, "Opacity",
 			func(r Resolved) bool { return r.Spec.Opacity == 0.5 }},
-		{"macos settings on linux", "linux", 0, false, SurfaceSpec{MacOS: platform.MacOSWindowConfig{GPUDriver: platform.MacOSGPUVulkan}}, "MacOS",
+		{"macos settings on linux", "linux", 0, false, macSidebar, "MacOS",
 			func(r Resolved) bool { return r.Spec.MacOS == (platform.MacOSWindowConfig{}) }},
-		{"macos settings on darwin", "darwin", 0, false, SurfaceSpec{MacOS: platform.MacOSWindowConfig{GPUDriver: platform.MacOSGPUVulkan}}, "",
-			func(r Resolved) bool { return r.Spec.MacOS.GPUDriver == platform.MacOSGPUVulkan }},
+		{"macos settings on darwin", "darwin", 0, false, macSidebar, "",
+			func(r Resolved) bool { return r.Spec.MacOS == macSidebar.MacOS }},
 		{"windows settings on darwin", "darwin", 0, false, SurfaceSpec{Windows: platform.WindowsWindowConfig{BackdropMaterial: platform.WindowsBackdropMica}}, "Windows",
 			func(r Resolved) bool { return r.Spec.Windows == (platform.WindowsWindowConfig{}) }},
 		{"linux settings on windows", "windows", 0, false, SurfaceSpec{Linux: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropNone}}, "Linux",

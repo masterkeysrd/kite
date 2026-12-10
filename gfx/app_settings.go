@@ -17,8 +17,7 @@ type GPUDriver = platform.GPUDriver
 const (
 	// GPUDriverAuto uses the platform default driver (Metal on macOS, Vulkan
 	// on Linux, Direct3D 11 on Windows, WebGL2 in browsers) unless
-	// KITE_GFX_DRIVER names another supported driver. On macOS the first
-	// window's [MacOSWindowConfig] GPUDriver preference is also honored.
+	// KITE_GFX_DRIVER names another supported driver.
 	GPUDriverAuto = platform.GPUDriverAuto
 	// GPUDriverMetal renders with Metal. Available on macOS only.
 	GPUDriverMetal = platform.GPUDriverMetal
@@ -113,19 +112,20 @@ func (c AppConfig) hostConfig() host.Config {
 	}
 }
 
-func openHost(cfg AppConfig) (*host.Host, error) {
-	h, err := host.Open(cfg.hostConfig())
+func openHost(cfg AppConfig, b *host.Backend) (*host.Host, error) {
+	var h *host.Host
+	var err error
+	if b != nil {
+		h, err = host.OpenBackend(cfg.hostConfig(), b)
+	} else {
+		h, err = host.Open(cfg.hostConfig())
+	}
 	if err != nil {
 		return nil, err
 	}
 	applyRasterizer(h.Resolved().Rasterizer.Value)
 	h.SetDebugOutput(os.Stderr)
 	return h, nil
-}
-
-func fallbackHost() *host.Host {
-	h, _ := host.New(host.State{Env: host.CaptureEnvironment(), Traits: host.DefaultTraits()})
-	return h
 }
 
 func applyRasterizer(r Rasterizer) {

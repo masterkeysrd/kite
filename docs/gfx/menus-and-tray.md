@@ -11,9 +11,10 @@ GFX builds on the port-neutral [`core/menu` and `core/tray`](../platforms/tray.m
 Use `gfx.NewApp` when an application needs more than one surface — such as a main window paired with a system tray icon and a floating popover panel, or multiple top-level windows sharing one font registry:
 
 ```go
-app := gfx.NewApp(gfx.AppConfig{
-	Accessory: false,
-})
+app, err := gfx.NewApp(gfx.AppConfig{})
+if err != nil {
+	log.Fatal(err)
+}
 
 mainWin := app.AddWindow(gfx.WindowConfig{
 	Title:                 "Dashboard",
@@ -54,38 +55,40 @@ Each surface uses a dedicated, zero-value-safe config struct:
 
 | Struct | Entry point | Zero-value defaults |
 | --- | --- | --- |
-| `gfx.AppConfig` | `gfx.NewApp(cfg...)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry` |
-| `gfx.WindowConfig` | `app.AddWindow(cfg...)` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenuAuto` |
-| `gfx.PanelConfig` | `app.AddPanel(cfg...)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
-| `gfx.TrayConfig` | `app.AddTray(cfg...)` | Native OS tray item opened during `app.Run` (set `Backend` to inject a `tray.MemoryTray` in tests) |
-| `gfx.TrayPanelConfig` | `gfx.TrayPanel(cfg...)` | Composes `Panel` (`PanelConfig`) + `Tray` (`TrayConfig`) in accessory mode |
+| `gfx.AppConfig` | `gfx.NewApp(cfg)` | Standard Dock/taskbar app (`Accessory: false`), shared system `FontRegistry`, OS clipboard, automatic renderer. Invalid settings are returned by `NewApp` |
+| `gfx.WindowConfig` | `app.AddWindow(cfg)` / `gfx.Run` | Resizable (`FixedSize: false`) 800 × 600 window titled `"Kite"`, visible (`Hidden: false`), `ContextMenuAuto` |
+| `gfx.PanelConfig` | `app.AddPanel(cfg)` | 320 × 400 frameless always-on-top panel, starts hidden (`StartVisible: false`), hides on blur (`StayOpenOnBlur: false`) |
+| `gfx.TrayConfig` | `app.AddTray(cfg)` | Native OS tray item opened during `app.Run`; in a browser an in-memory tray (no OS tray) |
+
+`Add*` methods take exactly one config value. There are no functional options.
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Engine()`, `Show()`, `Hide()`, `Close()`, `SetCloseHides(bool)`, `SetAppMenu(menu.Menu)`, `AppMenuHosted()`, `ContextMenuPreference()`, `SetContextMenuPreference(ContextMenuPreference)`, `ShowContextMenu(menu.Menu, x, y)`.
+- **`*gfx.WindowHandle`**: `Engine()`, `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `SetOpacity(float32)`, `SetCloseHides(bool)`, `SetAppMenu(menu.Menu)`, `AppMenuHosted()`, `ContextMenuPreference()`, `SetContextMenuPreference(ContextMenuPreference)`, `ShowContextMenu(menu.Menu, x, y)`.
 - **`*gfx.PanelHandle`**: `Engine()`, `Visible()`, `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
 - **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
 
-## Single-call tray-panel apps (`gfx.TrayPanel`)
+## Single-call tray-panel apps (`gfx.RunTray`)
 
-For menu-bar / system-tray utilities with no main window, `gfx.TrayPanel` returns a standard `gfx.Host` backed by `gfx.NewApp` in accessory mode:
+For menu-bar / system-tray utilities with no main window, `gfx.RunTray` is a thin wrapper over `gfx.NewApp` in accessory mode. It adds one panel and one tray item, binds them so a left click toggles the panel, calls `mount` with the panel's handle, and runs:
 
 ```go
-eng := gfx.New(gfx.TrayPanel(gfx.TrayPanelConfig{
-	Panel: gfx.PanelConfig{
-		Width:      340,
-		Height:     240,
-		AutoHeight: gfx.HeightRange{Min: 160, Max: 420},
-	},
-	Tray: gfx.TrayConfig{
+err := gfx.RunTray(ctx,
+	gfx.TrayConfig{
 		Icon:    menu.TemplateIcon(trayImg),
 		Title:   "Status",
 		Tooltip: "Quick Status",
 		Menu:    buildTrayMenu(),
 	},
-}))
-gfx.CreateRoot(eng).Render(StatusPanel())
-err := eng.Run(ctx)
+	gfx.PanelConfig{
+		Width:      340,
+		Height:     240,
+		AutoHeight: gfx.HeightRange{Min: 160, Max: 420},
+	},
+	func(p *gfx.PanelHandle) {
+		gfx.CreateRoot(p.Engine()).Render(StatusPanel())
+	},
+)
 ```
 
 While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`gfx.UseVisible()`](hooks.md#visibility-and-declarative-menu--tray-hooks).
@@ -123,7 +126,7 @@ How floating popups are presented for in-window `gfx.MenuBar` dropdowns and Kite
 
 - **Wayland:** Native `xdg_popup` + `xdg_positioner` child popups with `BackdropPanel` (rounded KDE blur when available, `xdg_shell` v3 in-place `reposition` when hovering across menu bar items).
 - **macOS, Windows, X11:** Reusable frameless `NonActivating` floating popup windows with `BackdropPanel` (macOS Liquid Glass / Popover vibrancy, Windows 11 Desktop Acrylic, neutral near-native colors and corner radii) positioned at screen coordinates with automatic edge flipping and cascading submenus.
-- **Browser / Headless / Custom hosts:** In-DOM overlay popups. `Window`, `TrayPanel`, and `App` attach this fallback automatically; for `gfx.Headless` or `gfx.Custom` hosts, call `gfx.AttachContextMenuFallback(eng)` once after creating the engine.
+- **Browser / offscreen engines:** In-DOM overlay popups. `gfx.App`, `gfx.Run` and `gfx.RunTray` attach this fallback automatically; for an engine from `offscreen.New`, call `gfx.AttachContextMenuFallback(eng)` once after creating it.
 
 ## Showcase example
 

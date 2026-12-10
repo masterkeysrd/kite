@@ -87,7 +87,8 @@ func pageBrightness(env *gfxtest.Environment) float32 {
 
 func TestMainWindowRendersAndAdaptsColorScheme(t *testing.T) {
 	store := newCapabilitiesStore()
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	light := gfxtest.WithColorScheme(gfx.ColorSchemeLight)
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, light)
 	env.Render(App.Props(AppProps{Store: store}))
 
 	for _, id := range []string{"card-menus", "card-context", "card-tray", "card-panel", "card-clipboard", "card-open", "card-appearance", "card-log"} {
@@ -504,8 +505,8 @@ func TestCapabilitiesThemeAndBackdrop(t *testing.T) {
 	// Start with pre-window defaults (Light, backdrop inactive) just like main()
 	// before app.Run() opens the native window, then activate native backdrop.
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight,
-		gfx.WithColorScheme(gfx.ColorSchemeLight),
-		gfx.WithInitialBackdrop(gfx.BackdropWindow, false),
+		gfxtest.WithColorScheme(gfx.ColorSchemeLight),
+		gfxtest.WithBackdrop(gfx.BackdropWindow, false),
 	)
 	env.Render(App.Props(AppProps{
 		Store: store,

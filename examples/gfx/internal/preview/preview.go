@@ -13,6 +13,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -29,13 +30,14 @@ func Run(name string, width, height float32, component kitex.Node) {
 		defer server.Close()
 	}
 	if !*headless && *out == "" {
-		app := gfx.New(gfx.Window(gfx.WithTitle(name), gfx.WithSize(width, height+devToolsRibbonHeight())))
-		rootNode := component
-		if addr, ok := installDevTools(app); ok {
-			rootNode = wrapWithRibbon(component, addr)
-		}
-		gfx.CreateRoot(app).Render(rootNode)
-		err := app.Run(context.Background())
+		cfg := gfx.WindowConfig{Title: name, Width: width, Height: height + devToolsRibbonHeight()}
+		err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
+			rootNode := component
+			if addr, ok := installDevTools(w.Engine()); ok {
+				rootNode = wrapWithRibbon(component, addr)
+			}
+			gfx.CreateRoot(w.Engine()).Render(rootNode)
+		})
 		switch {
 		case err == nil:
 			return
@@ -85,7 +87,13 @@ func startProfiler(port int) (*http.Server, error) {
 
 func render(name string, width, height float32, component kitex.Node, path string) error {
 	recorder := new(gfxtest.Recorder)
-	engine := gfx.New(gfx.Custom(recorder, recorder, width, height), gfx.WithScaleFactor(2))
+	engine := offscreen.New(offscreen.Config{
+		Width:       width,
+		Height:      height,
+		ScaleFactor: 2,
+		Driver:      recorder,
+		Surface:     recorder,
+	})
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(component)
 	engine.Flush()

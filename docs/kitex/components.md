@@ -203,15 +203,9 @@ func run(ctx context.Context) error {
 
 ```go
 func run(ctx context.Context) error {
-	app := gfx.New(
-		gfx.Window(gfx.WithTitle("Tasks")),
-	)
-	defer app.Close()
-
-	root := gfx.CreateRoot(app)
-	root.Render(CardDemo())
-
-	return app.Run(ctx)
+	return gfx.Run(ctx, gfx.WindowConfig{Title: "Tasks"}, func(w *gfx.WindowHandle) {
+		gfx.CreateRoot(w.Engine()).Render(CardDemo())
+	})
 }
 ```
 

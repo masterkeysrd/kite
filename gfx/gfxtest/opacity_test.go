@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/kitex"
@@ -196,10 +197,9 @@ func TestWindowOpacityClearColorDoesNotCompound(t *testing.T) {
 	base := style.Hex("#112233")
 	// A transparent surface keeps the auto clear color transparent, so use an
 	// explicit opaque base to observe alpha scaling.
-	env := gfxtest.New(t, 400, 300, func(o *gfx.Options) {
-		o.ClearColor = base
-		o.ExplicitClearColor = true
-	})
+	env := gfxtest.New(t, 400, 300, gfxtest.WithConfig(func(c *offscreen.Config) {
+		c.ClearColor = base
+	}))
 	env.SetNativeOpacitySupported(false)
 
 	env.SetOpacity(0.5)
@@ -266,17 +266,12 @@ func TestReducedTransparencyLiveStyleSwitching(t *testing.T) {
 	}
 }
 
-func TestTransparentAndOpacityZeroValueSafety(t *testing.T) {
-	// WindowOption zero-value safety: WithOpacity(0) keeps fully opaque default.
-	host := gfx.Window(gfx.WithOpacity(0))
-	if host == nil {
-		t.Fatal("expected a window host")
-	}
+func TestTransparentZeroValueSafety(t *testing.T) {
 	// Typed per-OS config zero values are Auto for every field.
 	var mac gfx.MacOSWindowConfig
 	var win gfx.WindowsWindowConfig
 	var lin gfx.LinuxWindowConfig
-	if mac.BackdropMaterial != gfx.MacOSBackdropAuto || mac.GPUDriver != gfx.MacOSGPUAuto {
+	if mac.BackdropMaterial != gfx.MacOSBackdropAuto {
 		t.Fatal("MacOSWindowConfig zero value must be Auto")
 	}
 	if win.BackdropMaterial != gfx.WindowsBackdropAuto || win.CornerPreference != gfx.WindowsCornerAuto {
@@ -286,13 +281,8 @@ func TestTransparentAndOpacityZeroValueSafety(t *testing.T) {
 		t.Fatal("LinuxWindowConfig zero value must be Auto")
 	}
 
-	// WindowConfig / PanelConfig zero values stay opaque and non-transparent.
-	wcfg := gfx.WindowConfig{}
-	if wcfg.Transparent || wcfg.Opacity != 0 {
-		t.Fatal("WindowConfig zero value must be non-transparent with unset opacity")
-	}
-	pcfg := gfx.PanelConfig{}
-	if pcfg.Transparent || pcfg.Opacity != 0 {
-		t.Fatal("PanelConfig zero value must be non-transparent with unset opacity")
+	// WindowConfig / PanelConfig zero values are opaque and non-transparent.
+	if (gfx.WindowConfig{}).Transparent || (gfx.PanelConfig{}).Transparent {
+		t.Fatal("config zero values must be non-transparent")
 	}
 }

@@ -16,9 +16,13 @@
 // Use [Environment.LastScene] to check draw order or glyph placement. For a
 // visual diagnostic, [Environment.DumpSVG] represents the last frame as SVG.
 //
-// To test multi-surface apps without a native event loop, build them with
-// [NewApp] and an [AppBackends] that supplies a fake platform, GPU driver and
-// surface factory; bind a [tray.MemoryTray] to a tray item with [AddTray] or
-// to a [gfx.TrayPanel] host with [TrayPanel]. These injection points are
-// deliberately absent from the public gfx configuration structs.
+// The engine is built by [offscreen.New]; use [Option] values such as
+// [WithScaleFactor] or [WithConfig] to adjust its configuration.
+//
+// To test multi-surface apps without a native event loop, create a
+// [FakePlatform] and build the app with [NewApp]. Windows, panels and trays
+// open on the fake, which records them for assertions; bind a
+// [tray.MemoryTray] to the next tray with [FakePlatform.BindTray]. The fake
+// reaches the app through the platform host, not through the public gfx
+// configuration structs.
 package gfxtest

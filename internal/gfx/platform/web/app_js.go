@@ -4,7 +4,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"sync"
 	"sync/atomic"
 
@@ -60,9 +59,11 @@ func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) 
 	return w, nil
 }
 
-// OpenTray returns ErrUnsupportedPlatform because browsers do not support OS system trays.
+// OpenTray returns an in-memory [tray.MemoryTray] because browsers have no OS
+// system tray. The tray records its icon, title, tooltip and menu and can be
+// clicked programmatically, but nothing is shown outside the page.
 func (a *App) OpenTray() (tray.Tray, error) {
-	return nil, fmt.Errorf("%w: system tray is not supported in browser", ErrUnsupportedPlatform)
+	return tray.NewMemoryTray(), nil
 }
 
 // Wake schedules an animation frame on all open windows.

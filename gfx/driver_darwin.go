@@ -24,32 +24,10 @@ func (d vulkanMetalSurfaceDriver) OpenSurface(win platform.Window) (Surface, err
 	return d.NewMetalLayerSurface(win.SurfaceHandle(), windowTransparentSurface(win))
 }
 
-// gpuDriverPreference reports the window's MacOSWindowConfig GPU driver
-// override. Windows without a preference report MacOSGPUAuto.
-func gpuDriverPreference(win platform.Window) platform.MacOSGPUDriver {
-	if pref, ok := win.(interface {
-		GPUDriverPreference() platform.MacOSGPUDriver
-	}); ok {
-		return pref.GPUDriverPreference()
-	}
-	return platform.MacOSGPUAuto
-}
-
-// driverNameFromPreference maps a MacOSWindowConfig GPU driver override onto
-// the same names accepted by [GPUDriver]. MacOSGPUAuto defaults to Metal.
-func driverNameFromPreference(pref platform.MacOSGPUDriver) string {
-	switch pref {
-	case platform.MacOSGPUVulkan:
-		return "vulkan"
-	default:
-		return "metal"
-	}
-}
-
-func newDriver(firstWin platform.Window, _ bool, rs rendererSettings) (surfaceDriver, error) {
+func newDriver(firstWin platform.Window, rs rendererSettings) (surfaceDriver, error) {
 	name := rs.driver.String()
 	if rs.driver == platform.GPUDriverAuto {
-		name = driverNameFromPreference(gpuDriverPreference(firstWin))
+		name = "metal"
 	}
 	switch name {
 	case "metal":

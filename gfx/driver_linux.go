@@ -34,7 +34,7 @@ func (d linuxVulkanSurfaceDriver) OpenSurface(win platform.Window) (Surface, err
 	return nil, fmt.Errorf("gfx: window %T does not expose a supported Linux Vulkan surface", win)
 }
 
-func newDriver(firstWin platform.Window, _ bool, rs rendererSettings) (surfaceDriver, error) {
+func newDriver(firstWin platform.Window, rs rendererSettings) (surfaceDriver, error) {
 	validation := vulkan.WithValidation(rs.validation)
 	if wl, ok := firstWin.(waylandSurfaceWindow); ok {
 		display, surface := wl.WaylandSurface()

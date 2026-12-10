@@ -175,7 +175,7 @@ cb := term.TerminalFrom(doc).Clipboard()
 
 <kite-platform label="GFX"></kite-platform>
 
-`gfx.Window` already installs the OS clipboard from `platform/clipboard`. Create the same provider to call it yourself, or pass a different one with `gfx.WithClipboard`:
+A `gfx.App` already installs the OS clipboard from `platform/clipboard`. Create the same provider to call it yourself, or pass a different one with `AppConfig.Clipboard`:
 
 ```go
 cb := clipboard.New()

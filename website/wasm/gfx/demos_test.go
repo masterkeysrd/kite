@@ -32,13 +32,13 @@ func TestAllDemosMountAndRender(t *testing.T) {
 				t.Fatalf("demo %q has invalid size (%v, %v)", name, spec.Width, spec.Height)
 			}
 
-			var opts []gfx.Option
+			var opts []gfxtest.Option
 			if spec.Fonts != nil {
 				fonts := gfx.NewFontRegistry()
 				if err := spec.Fonts(fonts); err != nil {
 					t.Fatalf("register fonts for %q: %v", name, err)
 				}
-				opts = append(opts, gfx.WithFontRegistry(fonts))
+				opts = append(opts, gfxtest.WithFonts(fonts))
 			}
 
 			env := gfxtest.New(t, spec.Width, spec.Height, opts...)

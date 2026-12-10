@@ -46,7 +46,7 @@ func TestShowcaseAndSectionCardRenderAndAdaptToColorScheme(t *testing.T) {
 		)
 	})
 
-	env := gfxtest.New(t, 640, 420, gfx.WithColorScheme(gfx.ColorSchemeLight))
+	env := gfxtest.New(t, 640, 420, gfxtest.WithColorScheme(gfx.ColorSchemeLight))
 	env.Render(TestApp())
 	env.Flush()
 

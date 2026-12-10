@@ -66,18 +66,6 @@ func selectLinuxApp(
 	return nil, errors.New("gfx/platform: neither WAYLAND_DISPLAY nor DISPLAY is set")
 }
 
-func openWindow(opts platform.WindowOptions) (platform.Window, error) {
-	return selectLinuxWindow(
-		opts,
-		linuxEnv{
-			waylandDisplay: opts.Env.WaylandDisplay,
-			x11Display:     opts.Env.Display,
-		},
-		wayland.OpenWindow,
-		x11.OpenWindow,
-	)
-}
-
 // DefaultTraits returns the platform behavioural conventions for the running
 // Linux desktop session.
 func DefaultTraits() platform.Traits {

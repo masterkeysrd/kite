@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
@@ -117,7 +116,7 @@ func TestGfxInputDragSelection(t *testing.T) {
 
 func TestGfxInputCopyDragSelection(t *testing.T) {
 	clip := new(textClipboard)
-	env := gfxtest.New(t, 400, 120, gfx.WithClipboard(clip))
+	env := gfxtest.New(t, 400, 120, gfxtest.WithClipboard(clip))
 	field := element.TextInput("blue sky")
 	env.Mount(element.View(field))
 

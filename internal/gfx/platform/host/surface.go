@@ -73,7 +73,7 @@ func validateSpec(s SurfaceSpec) error {
 	if s.ColorSchemePreference > theme.PreferenceDark {
 		errs = append(errs, fmt.Errorf("gfx: unknown ColorSchemePreference %d", s.ColorSchemePreference))
 	}
-	if s.MacOS.BackdropMaterial > platform.MacOSBackdropHUDWindow || s.MacOS.GPUDriver > platform.MacOSGPUVulkan {
+	if s.MacOS.BackdropMaterial > platform.MacOSBackdropHUDWindow {
 		errs = append(errs, errors.New("gfx: unknown MacOS window setting"))
 	}
 	if s.Windows.BackdropMaterial > platform.WindowsBackdropAcrylic || s.Windows.CornerPreference > platform.WindowsCornerDoNotRound {

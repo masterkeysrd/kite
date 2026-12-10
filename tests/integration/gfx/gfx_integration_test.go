@@ -49,7 +49,7 @@ func (c *textClipboard) Write(_ string, data []byte) *promise.Promise[struct{}] 
 
 func TestClipboardRoundTrip(t *testing.T) {
 	clip := new(textClipboard)
-	env := gfxtest.New(t, 200, 60, gfx.WithClipboard(clip))
+	env := gfxtest.New(t, 200, 60, gfxtest.WithClipboard(clip))
 	field := element.TextInput("blue sky")
 	env.Mount(field)
 	field.Focus()
@@ -71,7 +71,7 @@ func TestClipboardRoundTrip(t *testing.T) {
 
 func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 100, 60, gfx.WithFontRegistry(fonts))
+	env := gfxtest.New(t, 100, 60, gfxtest.WithFonts(fonts))
 	c := style.DefaultStyle()
 	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
 	gid, ok := face.NominalGlyph('W')
@@ -99,7 +99,7 @@ func TestPaintUsesSuppliedGlyphs(t *testing.T) {
 
 func TestTextLeafClipKeepsPartialInk(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 100, 60, gfx.WithFontRegistry(fonts))
+	env := gfxtest.New(t, 100, 60, gfxtest.WithFonts(fonts))
 	c := style.DefaultStyle()
 	c.OverflowX, c.OverflowY = style.OverflowClip, style.OverflowClip
 	id, face := fonts.ResolveFace(c.FontFamily, c.FontWeight, false)
@@ -227,7 +227,7 @@ func TestTextInputPlaceholderInk(t *testing.T) {
 
 func TestLiveFontRegistration(t *testing.T) {
 	fonts := gfx.NewFontRegistry()
-	env := gfxtest.New(t, 240, 150, gfx.WithFontRegistry(fonts))
+	env := gfxtest.New(t, 240, 150, gfxtest.WithFonts(fonts))
 	label := func() *element.ViewElement {
 		return element.View(element.Text("ii").Style(style.S().FontFamily("live")))
 	}

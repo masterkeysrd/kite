@@ -20,7 +20,7 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 			menu.Item{ID: "open", Label: "Open", OnClick: func() { hits++ }},
 		),
 	)
-	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(m))
+	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(m))
 
 	if env.Tray() == nil {
 		t.Fatal("expected auto-wired MemoryTray")
@@ -38,7 +38,7 @@ func TestEnvironmentMenuTrayAndVisibilityHelpers(t *testing.T) {
 	// Custom tray override.
 	customTray := tray.NewMemoryTray()
 	customTray.SetTitle("Custom")
-	envCustom := gfxtest.New(t, 200, 100, gfx.WithTray(customTray))
+	envCustom := gfxtest.New(t, 200, 100, gfxtest.WithTray(customTray))
 	if envCustom.Tray() != customTray || envCustom.Tray().Title() != "Custom" {
 		t.Fatal("expected WithTray to override auto-wired MemoryTray")
 	}
@@ -104,7 +104,7 @@ func TestNewTrayPanelHarness(t *testing.T) {
 }
 
 func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
-	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(menu.New(
+	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
 	)))
 
@@ -156,7 +156,7 @@ func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
 // the framework coordinates exactly one active AppMenu presentation, and
 // toggling simulated OS hosting never panics or corrupts hook state.
 func TestMenuBarYieldsToMenuButton(t *testing.T) {
-	env := gfxtest.New(t, 320, 240, gfx.WithInitialAppMenu(menu.New(
+	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
 	)))
 

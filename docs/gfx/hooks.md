@@ -29,7 +29,7 @@ When only styling changes across breakpoints, prefer declarative [`style.Media(.
 
 Call `gfx.UseColorScheme()` to read the host's preferred appearance (`gfx.ColorSchemeLight`, `gfx.ColorSchemeDark`, or `gfx.ColorSchemeUnknown` when the host reports no preference) when component logic or a shared `Theme` context depends on it. For declarative style-only dark/light overrides without re-rendering, prefer `style.Q().Dark()` / `style.Q().Light()` inside `Style.Media(...)` or `Style.MediaFunc(...)`.
 
-The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `gfx.WithColorScheme(...)` and update it with `Engine.SetColorScheme(...)`.
+The hook subscribes to `event.EventColorSchemeChange` on the owning document, re-renders automatically whenever the OS or host switches between light and dark mode, and cleans up its subscription on unmount. On headless or test hosts, set the initial preference with `offscreen.Config.ColorScheme` (or `gfxtest.WithColorScheme(...)`) and update it with `Engine.SetColorScheme(...)`.
 
 ```go
 var (
@@ -66,7 +66,7 @@ For palette tokens, shared `Theme` structs, and manual Light/Dark overrides, see
 
 Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, `HighContrast`, and `ReducedTransparency`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes. `ReducedTransparency` is a strictly informational OS signal (macOS `accessibilityDisplayShouldReduceTransparency`, Windows `EnableTransparency`/Energy Saver, Linux portals when available): the application decides how to adapt, for example by matching `style.Q().ReducedTransparency()` inside `Style.Media(...)` to swap translucent surfaces for solid ones.
 
-Call `gfx.UseBackdrop()` to read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `gfx.WithBackdrop(...)` / `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active state). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
+Call `gfx.UseBackdrop()` to read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active state). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
 
 Each semantic role maps to the host OS's idiomatic material:
 
@@ -172,7 +172,7 @@ Note that `focused` above is only needed when component logic depends on focus s
 
 ## Visibility and declarative menu & tray hooks
 
-Components running inside a `gfx.Window`, `gfx.TrayPanel`, or `gfx.App` surface can react to host visibility and drive menus and tray metadata declaratively:
+Components running inside a `gfx.App` window or panel (including `gfx.Run` and `gfx.RunTray`) can react to host visibility and drive menus and tray metadata declaratively:
 
 - **`gfx.UseVisible()`** returns whether the owning window or floating panel is currently visible and re-renders whenever visibility changes (via `event.EventVisibilityChange`). Useful for pausing background polling or resetting transient panel UI while hidden.
 - **`gfx.UseAppMenuHosted()`** reports whether an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) is currently hosting the window's `AppMenu`, and re-renders whenever host availability changes. When `false` (Windows 11, GNOME Wayland, non-KDE X11, Web), render an in-window `gfx.MenuBar`.
@@ -198,7 +198,7 @@ var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-For multi-surface `gfx.App`, `gfx.TrayPanel`, `AppMenu`, and `ContextMenuPreference` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
+For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenuPreference` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
 
 ## Hook reference
 

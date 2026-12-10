@@ -66,7 +66,7 @@ func clipboardResult[T any](value T, err error) *promise.Promise[T] {
 
 func TestClipboardActions(t *testing.T) {
 	fake := &fakeClipboard{}
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfxtest.WithClipboard(fake))
 	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
 
 	if env.GetNodeByID("card-clipboard") == nil {
@@ -120,7 +120,7 @@ func TestClipboardActionFailures(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			fake := &fakeClipboard{err: errors.New("access denied")}
-			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfxtest.WithClipboard(fake))
 			env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
 			click(t, env, "nav-clipboard")
 			click(t, env, tc.id)
@@ -144,7 +144,7 @@ func TestClipboardMIMEAndPasteInspection(t *testing.T) {
 			"image/png": {0x89, 0x50, 0x4e, 0x47},
 		},
 	}
-	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfx.WithClipboard(fake))
+	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight, gfxtest.WithClipboard(fake))
 	env.Render(App.Props(AppProps{Store: newCapabilitiesStore()}))
 	click(t, env, "nav-clipboard")
 

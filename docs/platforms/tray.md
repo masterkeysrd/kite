@@ -9,7 +9,7 @@ Kite separates menu and tray **contracts** from OS implementations so applicatio
 - `github.com/masterkeysrd/kite/core/tray` defines the `Tray` interface, `ClickEvent`, and an in-memory `MemoryTray` for headless tests.
 - `github.com/masterkeysrd/kite/platform/tray` provides a standalone OS-native `core/tray.Tray` for background daemons and terminal apps.
 
-UI ports (`gfx` and `term`) never import `platform/tray`. When building a GFX desktop app with windows or floating panels, use `gfx.NewApp` or `gfx.TrayPanel` instead so trays and windows share one OS event loop (see [Menus, tray, and multi-window apps](../gfx/menus-and-tray.md)).
+UI ports (`gfx` and `term`) never import `platform/tray`. When building a GFX desktop app with windows or floating panels, use `gfx.NewApp` or `gfx.RunTray` instead so trays and windows share one OS event loop (see [Menus, tray, and multi-window apps](../gfx/menus-and-tray.md)).
 
 ## Declare a menu (`core/menu`)
 

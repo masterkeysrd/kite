@@ -23,25 +23,10 @@ const (
 	MacOSBackdropHUDWindow
 )
 
-// MacOSGPUDriver selects the preferred GPU driver for macOS windows. The zero
-// value [MacOSGPUAuto] uses the platform default (Metal), with Vulkan available
-// via runtime override.
-type MacOSGPUDriver uint8
-
-const (
-	// MacOSGPUAuto selects the platform default driver.
-	MacOSGPUAuto MacOSGPUDriver = iota
-	// MacOSGPUMetal forces the Metal driver.
-	MacOSGPUMetal
-	// MacOSGPUVulkan forces the Vulkan driver.
-	MacOSGPUVulkan
-)
-
 // MacOSWindowConfig carries optional macOS-specific window overrides. Its zero
 // value selects automatic behavior for every field.
 type MacOSWindowConfig struct {
 	BackdropMaterial MacOSBackdropMaterial
-	GPUDriver        MacOSGPUDriver
 }
 
 // WindowsBackdropMaterial selects the concrete DWM backdrop material a native

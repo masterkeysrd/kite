@@ -13,8 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/apphook"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
@@ -22,129 +20,19 @@ import (
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
-// AppConfig configures a multi-surface [App] created by [NewApp].
-type AppConfig struct {
-	// Accessory hides the application from the macOS Dock (appropriate for
-	// tray-panel-only utilities).
-	Accessory bool
-	// Fonts optionally supplies a shared [FontRegistry] used across every
-	// window, panel, and floating popup created by the app. When nil, a single
-	// system registry is created lazily and shared by all surfaces.
-	Fonts *FontRegistry
-	// ColorSchemePreference sets the default app-level color-scheme override
-	// inherited by windows and panels that do not specify their own preference.
-	ColorSchemePreference Preference
-	// Renderer selects the GPU driver and glyph rasterizer. Zero values are
-	// Auto: the KITE_GFX_DRIVER and KITE_GFX_RASTERIZER environment
-	// variables may decide, otherwise the platform default applies.
-	Renderer RendererConfig
-	// Diagnostics holds debugging switches.
-	Diagnostics DiagnosticsConfig
-	// Linux holds app-level Linux settings.
-	Linux LinuxAppConfig
-}
-
-// WindowConfig configures a top-level window registered via [App.AddWindow].
-// The zero value produces a resizable 800×600 window titled "Kite".
-type WindowConfig struct {
-	Title                 string
-	Width                 float32
-	Height                float32
-	MinWidth              float32
-	MinHeight             float32
-	FixedSize             bool
-	Frameless             bool
-	TitleBarStyle         TitleBarStyle
-	Hidden                bool
-	ClearColor            style.Color
-	Backdrop              Backdrop
-	ColorSchemePreference Preference
-	AppMenu               menu.Menu
-	ContextMenuPreference ContextMenuPreference
-	// AppMenuPreference selects how the window presents its registered
-	// AppMenu ([AppMenuAuto], [AppMenuNative], or [AppMenuCustom]).
-	AppMenuPreference AppMenuPreference
-	CanvasID          string
-	// Transparent requests a per-pixel transparent window surface. When
-	// ClearColor is unset, the window defaults to a fully transparent clear
-	// color.
-	Transparent bool
-	// Opacity is the initial whole-window opacity in [0, 1]. Zero (the
-	// default) means fully opaque (1.0).
-	Opacity float32
-	// MacOS carries optional macOS-specific window overrides.
-	MacOS MacOSWindowConfig
-	// Windows carries optional Windows-specific window overrides.
-	Windows WindowsWindowConfig
-	// Linux carries optional Linux-specific window overrides.
-	Linux LinuxWindowConfig
-}
-
-func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
-	opts := platform.DefaultWindowOptions()
-	if cfg.Title != "" {
-		opts.Title = cfg.Title
-	}
-	if cfg.Width > 0 {
-		opts.Width = cfg.Width
-	}
-	if cfg.Height > 0 {
-		opts.Height = cfg.Height
-	}
-	if cfg.MinWidth > 0 {
-		opts.MinWidth = cfg.MinWidth
-	}
-	if cfg.MinHeight > 0 {
-		opts.MinHeight = cfg.MinHeight
-	}
-	opts.Resizable = !cfg.FixedSize
-	opts.Frameless = cfg.Frameless
-	opts.TitleBarStyle = cfg.TitleBarStyle
-	opts.Hidden = cfg.Hidden
-	opts.CanvasID = cfg.CanvasID
-	opts.Backdrop = cfg.Backdrop
-	opts.ColorSchemePreference = cfg.ColorSchemePreference
-	opts.Transparent = cfg.Transparent
-	opts.Opacity = cfg.Opacity
-	opts.MacOS = cfg.MacOS
-	opts.Windows = cfg.Windows
-	opts.Linux = cfg.Linux
-	if !cfg.AppMenu.IsEmpty() {
-		cloned := cfg.AppMenu.Clone()
-		opts.AppMenu = &cloned
-	}
-	clearColor := style.Hex("#edf3f5")
-	clearColorSet := false
-	if cfg.Transparent {
-		clearColor = style.Transparent
-	}
-	if cfg.ClearColor != (style.Color{}) {
-		clearColor = cfg.ClearColor
-		clearColorSet = true
-	}
-	return windowConfig{
-		WindowOptions: opts,
-		clearColor:    clearColor,
-		clearColorSet: clearColorSet,
-		ctxMenuPref:   cfg.ContextMenuPreference,
-		appMenuPref:   cfg.AppMenuPreference,
-	}
-}
-
 // App coordinates multiple native windows, floating tray panels, and system
-// tray items on one shared OS event loop.
+// tray items on one shared OS event loop. It is the only way to run a GFX
+// application: [Run] and [RunTray] are thin wrappers over it.
 type App struct {
-	cfg            AppConfig
-	hooks          apphook.Backends
-	host           *host.Host
-	hostErr        error
-	platformTraits platform.Traits
-	mu             sync.Mutex
-	fonts          *FontRegistry
-	atlas          *gpu.Atlas
-	windows        []*WindowHandle
-	panels         []*PanelHandle
-	trays          []*TrayHandle
+	cfg     AppConfig
+	host    *host.Host
+	backend *host.Backend
+	mu      sync.Mutex
+	fonts   *FontRegistry
+	atlas   *gpu.Atlas
+	windows []*WindowHandle
+	panels  []*PanelHandle
+	trays   []*TrayHandle
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -172,10 +60,18 @@ func (a *App) sharedFonts() *FontRegistry {
 	return a.fonts
 }
 
+// clipboard returns the app's clipboard, defaulting to the OS clipboard.
+func (a *App) clipboard() Clipboard {
+	if a.cfg.Clipboard != nil {
+		return a.cfg.Clipboard
+	}
+	return clipboard.New()
+}
+
 // sharedAtlas returns the single *gpu.Atlas shared across windows, panels,
 // and floating popups when using a shared GPU driver.
 func (a *App) sharedAtlas() *gpu.Atlas {
-	if a.hooks.SurfaceFactory != nil && a.hooks.Driver == nil {
+	if a.backend != nil && a.backend.OpenSurface != nil && a.backend.Driver == nil {
 		return nil
 	}
 	a.mu.Lock()
@@ -196,33 +92,45 @@ func (a *App) ResolvedConfig() ResolvedConfig {
 	return r
 }
 
-// NewApp constructs a multi-surface application host. Invalid explicit
-// settings are reported by [App.Run].
-func NewApp(cfg ...AppConfig) *App {
-	var c AppConfig
-	if len(cfg) > 0 {
-		c = cfg[0]
-	}
-	h, err := openHost(c)
+// NewApp constructs a multi-surface application. It validates cfg against the
+// KITE_* environment and the platform, and returns an error for an invalid
+// explicit setting before any window exists. Nothing opens until [App.Run].
+func NewApp(cfg AppConfig) (*App, error) {
+	h, err := openHost(cfg, nil)
 	if err != nil {
-		h = fallbackHost()
+		return nil, err
 	}
+	return newApp(cfg, h), nil
+}
+
+// NewAppOnBackend constructs an [App] whose windows, panels and trays come
+// from b instead of the operating system. host.Backend lives in an internal
+// package, so only code inside this module, such as [gfxtest], can build one;
+// it is the single typed entry through which test platforms reach the app.
+func NewAppOnBackend(cfg AppConfig, b *host.Backend) (*App, error) {
+	h, err := openHost(cfg, b)
+	if err != nil {
+		return nil, err
+	}
+	return newApp(cfg, h), nil
+}
+
+func newApp(cfg AppConfig, h *host.Host) *App {
 	return &App{
-		cfg:            c,
-		host:           h,
-		hostErr:        err,
-		platformTraits: h.Traits(),
-		quitReq:        make(chan struct{}),
+		cfg:     cfg,
+		host:    h,
+		backend: h.Backend(),
+		quitReq: make(chan struct{}),
 	}
 }
 
 // traits returns the app's resolved platform conventions, falling back to the
 // running environment's defaults for zero-valued apps.
 func (a *App) traits() platform.Traits {
-	if a == nil || a.platformTraits.ShortcutOS == "" {
+	if a == nil || a.host == nil || a.host.Traits().ShortcutOS == "" {
 		return defaultTraits()
 	}
-	return a.platformTraits
+	return a.host.Traits()
 }
 
 // defaultTraits returns the running environment's platform conventions. It is
@@ -234,38 +142,35 @@ func defaultTraits() platform.Traits {
 
 // AddWindow registers a top-level window on the application and creates its
 // [Engine] immediately so UI trees can be mounted before [App.Run].
-func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
-	var c WindowConfig
-	if len(cfg) > 0 {
-		c = cfg[0]
-	}
-	resolved := resolveAppWindowConfig(c)
-	if resolved.ColorSchemePreference == PreferenceSystem && a.cfg.ColorSchemePreference != PreferenceSystem {
-		resolved.ColorSchemePreference = a.cfg.ColorSchemePreference
-	}
-	engOpts := Options{
-		Width:                 resolved.Width,
-		Height:                resolved.Height,
+func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
+	spec := cfg.spec()
+	spec.inheritPreference(a.cfg.ColorSchemePreference)
+	engOpts := engine.Options{
+		Width:                 spec.width,
+		Height:                spec.height,
 		ScaleFactor:           1,
-		ClearColor:            resolved.clearColor,
-		ExplicitClearColor:    resolved.clearColorSet,
-		Backdrop:              resolved.Backdrop,
-		ColorSchemePreference: resolved.ColorSchemePreference,
+		ClearColor:            cfg.ClearColor,
+		Backdrop:              spec.backdrop,
+		ColorSchemePreference: spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
 		Atlas:                 a.sharedAtlas(),
-		Clipboard:             clipboard.New(),
-		Hidden:                resolved.Hidden,
+		Clipboard:             a.clipboard(),
+		Hidden:                spec.hidden,
 		Traits:                a.traits(),
 	}
-	if resolved.AppMenu != nil {
-		engOpts.AppMenu = resolved.AppMenu.Clone()
+	if spec.appMenu != nil {
+		engOpts.AppMenu = spec.appMenu.Clone()
 	}
 	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
 
 	h := &WindowHandle{
 		app: a,
-		cfg: resolved,
+		cfg: windowConfig{
+			WindowOptions: spec.options(),
+			ctxMenuPref:   cfg.ContextMenuPreference,
+			appMenuPref:   cfg.AppMenuPreference,
+		},
 		eng: eng,
 	}
 	a.mu.Lock()
@@ -275,36 +180,30 @@ func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
 }
 
 // AddPanel registers a persistent floating tray panel on the application and
-// creates its [Engine] immediately. Panels default to frameless, always-on-top,
-// skip-taskbar, and hidden until shown.
-func (a *App) AddPanel(cfg ...PanelConfig) *PanelHandle {
-	var c PanelConfig
-	if len(cfg) > 0 {
-		c = cfg[0]
-	}
-	resolved := resolvePanelConfig(c)
-	if resolved.preference == PreferenceSystem && a.cfg.ColorSchemePreference != PreferenceSystem {
-		resolved.preference = a.cfg.ColorSchemePreference
-	}
-	engOpts := Options{
-		Width:                 resolved.width,
-		Height:                resolved.height,
+// creates its [Engine] immediately. Panels are frameless, always-on-top,
+// skip-taskbar, and hidden until shown unless [PanelConfig.StartVisible] is
+// set.
+func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
+	resolved := resolvePanelConfig(cfg)
+	resolved.spec.inheritPreference(a.cfg.ColorSchemePreference)
+	engOpts := engine.Options{
+		Width:                 resolved.spec.width,
+		Height:                resolved.spec.height,
 		ScaleFactor:           1,
-		ClearColor:            resolved.clearColor,
-		ExplicitClearColor:    resolved.clearColorSet,
-		Backdrop:              resolved.backdrop,
-		ColorSchemePreference: resolved.preference,
+		ClearColor:            cfg.ClearColor,
+		Backdrop:              resolved.spec.backdrop,
+		ColorSchemePreference: resolved.spec.colorSchemePreference,
 		Fonts:                 a.sharedFonts(),
 		Atlas:                 a.sharedAtlas(),
-		Clipboard:             clipboard.New(),
-		Hidden:                !resolved.startVisible,
+		Clipboard:             a.clipboard(),
+		Hidden:                resolved.spec.hidden,
 		Traits:                a.traits(),
 	}
 	eng := engine.New(nil, nil, engOpts)
 	return a.attachPanelEngine(eng, resolved)
 }
 
-func (a *App) attachPanelEngine(eng *Engine, cfg resolvedPanelConfig) *PanelHandle {
+func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	if cfg.autoHeight {
 		engine.SetAutoHeight(eng, true)
 	}
@@ -324,23 +223,20 @@ func (a *App) attachPanelEngine(eng *Engine, cfg resolvedPanelConfig) *PanelHand
 	return p
 }
 
-// AddTray registers a system tray item on the application.
-func (a *App) AddTray(cfg ...TrayConfig) *TrayHandle {
-	var c TrayConfig
-	if len(cfg) > 0 {
-		c = cfg[0]
-	}
+// AddTray registers a system tray item on the application. On js/wasm the
+// item is backed by an in-memory tray.
+func (a *App) AddTray(cfg TrayConfig) *TrayHandle {
 	th := &TrayHandle{
 		app:        a,
-		hasMenu:    !c.Menu.IsEmpty(),
-		onClick:    c.OnClick,
-		icon:       c.Icon,
-		hasIcon:    !c.Icon.IsZero(),
-		title:      c.Title,
-		hasTitle:   c.Title != "",
-		tooltip:    c.Tooltip,
-		hasTooltip: c.Tooltip != "",
-		menu:       c.Menu.Clone(),
+		hasMenu:    !cfg.Menu.IsEmpty(),
+		onClick:    cfg.OnClick,
+		icon:       cfg.Icon,
+		hasIcon:    !cfg.Icon.IsZero(),
+		title:      cfg.Title,
+		hasTitle:   cfg.Title != "",
+		tooltip:    cfg.Tooltip,
+		hasTooltip: cfg.Tooltip != "",
+		menu:       cfg.Menu.Clone(),
 	}
 	a.mu.Lock()
 	a.trays = append(a.trays, th)
@@ -369,31 +265,27 @@ func (a *App) setErr(err error) {
 }
 
 func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
-	if a.hooks.SurfaceFactory != nil {
-		drv := a.hooks.Driver
+	if b := a.backend; b != nil {
+		drv := b.Driver
 		if drv == nil {
-			drv = nopDriver{}
+			drv = gpu.NopDriver{}
 		}
-		surf, err := a.hooks.SurfaceFactory(win)
+		if b.OpenSurface == nil {
+			return drv, gpu.NopSurface{}, nil
+		}
+		surf, err := b.OpenSurface(win)
 		if err != nil {
 			return nil, nil, err
 		}
 		if surf == nil {
-			surf = nopSurface{}
+			surf = gpu.NopSurface{}
 		}
 		return drv, surf, nil
-	}
-	if a.hooks.Platform != nil {
-		drv := a.hooks.Driver
-		if drv == nil {
-			drv = nopDriver{}
-		}
-		return drv, nopSurface{}, nil
 	}
 	a.drvMu.Lock()
 	defer a.drvMu.Unlock()
 	if a.gpuDrv == nil {
-		drv, err := newDriver(win, true, rendererSettingsOf(a.host))
+		drv, err := newDriver(win, rendererSettingsOf(a.host))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -413,27 +305,18 @@ func (a *App) Run(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nil
 	}
-	if a.hostErr != nil {
-		return a.hostErr
-	}
 	if !a.running.CompareAndSwap(false, true) {
 		return errors.New("gfx: app is already running or has run")
 	}
 
-	if a.hooks.Platform == nil {
+	if a.backend == nil {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 	}
 
-	var pApp platform.App
-	var err error
-	if a.hooks.Platform != nil {
-		pApp = a.hooks.Platform
-	} else {
-		pApp, err = a.host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
-		if err != nil {
-			return err
-		}
+	pApp, err := a.host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
+	if err != nil {
+		return err
 	}
 
 	a.pAppMu.Lock()
@@ -498,8 +381,8 @@ func (a *App) Run(ctx context.Context) error {
 			if cerr := gpuDrv.Close(); cerr != nil {
 				a.setErr(cerr)
 			}
-		} else if a.hooks.Driver != nil {
-			if cerr := a.hooks.Driver.Close(); cerr != nil {
+		} else if a.backend != nil && a.backend.Driver != nil {
+			if cerr := a.backend.Driver.Close(); cerr != nil {
 				a.setErr(cerr)
 			}
 		}
@@ -538,25 +421,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, ph := range panels {
-		winOpts := platform.WindowOptions{
-			Title:                 ph.cfg.title,
-			Width:                 ph.cfg.width,
-			Height:                ph.cfg.height,
-			Resizable:             false,
-			Frameless:             true,
-			Role:                  platform.WindowRolePanel,
-			Hidden:                !ph.cfg.startVisible,
-			AlwaysOnTop:           true,
-			SkipTaskbar:           true,
-			HideOnBlur:            ph.cfg.hideOnBlur,
-			Backdrop:              ph.cfg.backdrop,
-			ColorSchemePreference: ph.cfg.preference,
-			Transparent:           ph.cfg.transparent,
-			Opacity:               ph.cfg.opacity,
-			MacOS:                 ph.cfg.macos,
-			Windows:               ph.cfg.windows,
-			Linux:                 ph.cfg.linux,
-		}
+		winOpts := ph.cfg.spec.options()
 		win, surf, err := a.openSurfaceWindow(pApp, winOpts, ContextMenuAuto, AppMenuAuto, ph.eng, nil)
 		if err != nil {
 			return err
@@ -588,7 +453,7 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		if ph.cfg.autoHeight {
 			ph.eng.OnBeforePresent(ph.syncAutoHeight)
-			if ph.cfg.startVisible {
+			if !ph.cfg.spec.hidden {
 				ph.syncAutoHeight()
 			}
 		}
@@ -718,7 +583,7 @@ func (a *App) openSurfaceWindow(
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
 	syncWindowTheme(win, eng, surf, winOpts.Transparent)
-	wireWindowOpacityTarget(win, eng, winOpts.Opacity)
+	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, ctxPref, appMenuPref)
 	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
@@ -802,6 +667,17 @@ func (w *WindowHandle) Hide() {
 		pt.Hide()
 	}
 	w.eng.SetVisible(false)
+}
+
+// SetTitle changes the window title.
+func (w *WindowHandle) SetTitle(title string) {
+	w.mu.Lock()
+	w.cfg.Title = title
+	win := w.win
+	w.mu.Unlock()
+	if win != nil {
+		win.SetTitle(title)
+	}
 }
 
 // Close closes the window and its engine.
@@ -968,7 +844,7 @@ func (a *App) SetColorSchemePreference(pref Preference) {
 // [App.AddPanel].
 type PanelHandle struct {
 	app               *App
-	cfg               resolvedPanelConfig
+	cfg               panelConfig
 	eng               *Engine
 	pinned            atomic.Bool
 	syncingAutoHeight atomic.Bool
@@ -1026,7 +902,7 @@ func (p *PanelHandle) BackdropActive() bool {
 // active after the change.
 func (p *PanelHandle) SetBackdrop(b Backdrop) bool {
 	p.mu.Lock()
-	p.cfg.backdrop = b
+	p.cfg.spec.backdrop = b
 	p.mu.Unlock()
 	return p.eng.SetBackdrop(b)
 }
@@ -1046,7 +922,7 @@ func (p *PanelHandle) syncAutoHeight() {
 	}
 	defer p.syncingAutoHeight.Store(false)
 
-	measured := engine.MeasureContentHeight(p.eng, p.cfg.width)
+	measured := engine.MeasureContentHeight(p.eng, p.cfg.spec.width)
 	clamped := max(p.cfg.minHeight, measured)
 	if p.cfg.maxHeight > 0 {
 		clamped = min(clamped, p.cfg.maxHeight)
@@ -1064,9 +940,9 @@ func (p *PanelHandle) syncAutoHeight() {
 	p.mu.Unlock()
 	if changed {
 		if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-			pt.SetSize(p.cfg.width, rounded)
+			pt.SetSize(p.cfg.spec.width, rounded)
 		}
-		p.eng.Resize(p.cfg.width, rounded, p.eng.ScaleFactor())
+		p.eng.Resize(p.cfg.spec.width, rounded, p.eng.ScaleFactor())
 	}
 }
 
@@ -1171,21 +1047,20 @@ func (p *PanelHandle) SetPinned(v bool) {
 
 // TrayHandle manages a system tray item registered with [App.AddTray].
 type TrayHandle struct {
-	app           *App
-	mu            sync.Mutex
-	tray          tray.Tray
-	exposedTray   tray.Tray
-	customBackend bool
-	boundPanel    *PanelHandle
-	onClick       func(tray.ClickEvent)
-	icon          tray.Icon
-	hasIcon       bool
-	title         string
-	hasTitle      bool
-	tooltip       string
-	hasTooltip    bool
-	menu          menu.Menu
-	hasMenu       bool
+	app         *App
+	mu          sync.Mutex
+	tray        tray.Tray
+	exposedTray tray.Tray
+	boundPanel  *PanelHandle
+	onClick     func(tray.ClickEvent)
+	icon        tray.Icon
+	hasIcon     bool
+	title       string
+	hasTitle    bool
+	tooltip     string
+	hasTooltip  bool
+	menu        menu.Menu
+	hasMenu     bool
 }
 
 type customMenuTray struct {
@@ -1198,7 +1073,7 @@ func (c *customMenuTray) SetMenu(m menu.Menu) {
 }
 
 func (th *TrayHandle) useCustomTrayMenu() bool {
-	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.hooks.Platform == nil && !th.customBackend
+	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.backend == nil
 }
 
 func (th *TrayHandle) open(pApp platform.App) error {

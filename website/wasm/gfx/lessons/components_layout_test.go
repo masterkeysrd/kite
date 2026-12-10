@@ -22,7 +22,7 @@ func TestGfxGuidePackageCard(t *testing.T) {
 			t.Fatalf("missing package action glyph %U", r)
 		}
 	}
-	env := gfxtest.New(t, 520, 300, gfx.WithFontRegistry(fonts))
+	env := gfxtest.New(t, 520, 300, gfxtest.WithFonts(fonts))
 	env.Render(packageCard())
 
 	card := gfxGuideLessonBounds(t, env, "package-card")

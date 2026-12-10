@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/tests/data"
 )
@@ -55,7 +56,12 @@ func mountDashboard(tb testing.TB, d data.Dashboard) (*gfx.Engine, []dom.TextNod
 }
 
 func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*gfx.Engine, []dom.TextNode) {
-	eng := gfx.New(gfx.Custom(driver, driver, dashboardWidth, dashboardHeight))
+	eng := offscreen.New(offscreen.Config{
+		Width:   dashboardWidth,
+		Height:  dashboardHeight,
+		Driver:  driver,
+		Surface: driver,
+	})
 	tb.Cleanup(eng.Close)
 
 	full := style.Pct(100)

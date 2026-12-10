@@ -324,7 +324,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		return nil, errors.New("gfx: parent window does not support child popups")
 	}
 
-	opts := Options{
+	opts := engine.Options{
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,
@@ -498,7 +498,7 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 	}
 	h.mu.Unlock()
 
-	opts := Options{
+	opts := engine.Options{
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,
@@ -708,7 +708,7 @@ func (h *popupMenuHost) ensureTrayLevel(depth int, parentEng *Engine) (*popupLev
 		colorScheme = parentEng.ColorScheme()
 		pref = parentEng.Theme().Preference
 	}
-	opts := Options{
+	opts := engine.Options{
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,

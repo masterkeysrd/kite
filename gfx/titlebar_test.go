@@ -9,31 +9,14 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func TestWithTitleBarStyleAndWindowConfig(t *testing.T) {
-	defaultHost := Window().(*windowHost)
-	if defaultHost.cfg.TitleBarStyle != TitleBarNative {
-		t.Errorf("default Window() TitleBarStyle = %v, want TitleBarNative", defaultHost.cfg.TitleBarStyle)
+func TestWindowConfigTitleBarStyle(t *testing.T) {
+	if got := (WindowConfig{}).spec().options().TitleBarStyle; got != TitleBarNative {
+		t.Errorf("default WindowConfig TitleBarStyle = %v, want TitleBarNative", got)
 	}
-
-	customHost := Window(WithTitleBarStyle(TitleBarCustom)).(*windowHost)
-	if customHost.cfg.TitleBarStyle != TitleBarCustom {
-		t.Errorf("Window(WithTitleBarStyle(TitleBarCustom)) = %v, want TitleBarCustom", customHost.cfg.TitleBarStyle)
-	}
-	if customHost.cfg.TitleBarStyle != platform.TitleBarCustom {
-		t.Errorf("WindowOptions.TitleBarStyle = %v, want platform.TitleBarCustom", customHost.cfg.TitleBarStyle)
-	}
-
-	defaultCfg := resolveAppWindowConfig(WindowConfig{})
-	if defaultCfg.TitleBarStyle != TitleBarNative {
-		t.Errorf("default WindowConfig TitleBarStyle = %v, want TitleBarNative", defaultCfg.TitleBarStyle)
-	}
-
-	customCfg := resolveAppWindowConfig(WindowConfig{
-		Title:         "Unified",
-		TitleBarStyle: TitleBarCustom,
-	})
-	if customCfg.TitleBarStyle != TitleBarCustom {
-		t.Errorf("WindowConfig{TitleBarStyle: TitleBarCustom} resolved %v, want TitleBarCustom", customCfg.TitleBarStyle)
+	custom := WindowConfig{Title: "Unified", TitleBarStyle: TitleBarCustom}
+	got := custom.spec().options().TitleBarStyle
+	if got != platform.TitleBarCustom {
+		t.Errorf("TitleBarCustom resolved %v, want TitleBarCustom", got)
 	}
 }
 

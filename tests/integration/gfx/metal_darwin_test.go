@@ -10,6 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
@@ -29,7 +30,13 @@ func TestMetalGfxCard(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, surface, 180, 120), gfx.WithScaleFactor(2))
+	eng := offscreen.New(offscreen.Config{
+		Width:       180,
+		Height:      120,
+		ScaleFactor: 2,
+		Driver:      driver,
+		Surface:     surface,
+	})
 	t.Cleanup(eng.Close)
 	card := style.S().
 		Width(style.Px(174)).
@@ -144,7 +151,13 @@ func TestMetalGfxBackdropAndBlend(t *testing.T) {
 		_ = driver.Close()
 		t.Fatal(err)
 	}
-	eng := gfx.New(gfx.Custom(driver, surface, 240, 120), gfx.WithScaleFactor(1))
+	eng := offscreen.New(offscreen.Config{
+		Width:       240,
+		Height:      120,
+		ScaleFactor: 1,
+		Driver:      driver,
+		Surface:     surface,
+	})
 	t.Cleanup(eng.Close)
 
 	bg := color.NRGBA{R: 60, G: 120, B: 200, A: 255}

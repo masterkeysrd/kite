@@ -9,9 +9,9 @@
 //		reset := element.Button("Reset").OnClick(func(*event.MouseEvent) {
 //			field.SetValue("")
 //		})
-//		app := gfx.New(gfx.Window())
-//		app.Mount(element.View(field, reset))
-//		return app.Run(ctx)
+//		return gfx.Run(ctx, gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
+//			w.Engine().Mount(element.View(field, reset))
+//		})
 //	}
 //
 // Constructors such as [View] and [Button] accept widgets and plain strings

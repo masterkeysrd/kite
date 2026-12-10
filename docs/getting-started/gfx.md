@@ -36,9 +36,11 @@ var counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	app := gfx.New(gfx.Window(gfx.WithTitle("Counter"), gfx.WithSize(320, 160)))
-	gfx.CreateRoot(app).Render(counter())
-	if err := app.Run(context.Background()); err != nil {
+	cfg := gfx.WindowConfig{Title: "Counter", Width: 320, Height: 160}
+	err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
+		gfx.CreateRoot(w.Engine()).Render(counter())
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -56,7 +58,7 @@ Every desktop backend builds with `CGO_ENABLED=0` and runs from `main` on the ma
 | **Linux (64-bit)** | Wayland / X11 + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`) | Needs `libvulkan1`, `libxkbcommon0`, and `libwayland-client0` or `libx11-6` |
 | **Windows (64-bit)** | Win32 `HWND` + Direct3D 11 / DXGI (hardware or WARP) | Per-Monitor DPI v2, DirectWrite rasterization, `IMM32` IME |
 | **Browser** | HTML `<canvas>` + WebGL2 (`GOOS=js GOARCH=wasm`) | Same `main`, loaded via Go's `wasm_exec.js` |
-| **Headless** | `gfx.Headless(w, h)` or `gfx/gfxtest` | No window or GPU required |
+| **Headless** | `gfx/offscreen` or `gfx/gfxtest` | No window or GPU required |
 
 ## Next steps
 

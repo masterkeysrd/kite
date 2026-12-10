@@ -660,13 +660,6 @@ func (w *Window) BackdropActive() bool {
 	return w.backdropActive
 }
 
-// GPUDriverPreference returns the macOS GPU driver override carried by
-// platform.MacOSWindowConfig. gfx/driver_darwin.go honors it when
-// KITE_GFX_DRIVER is unset.
-func (w *Window) GPUDriverPreference() platform.MacOSGPUDriver {
-	return w.macosCfg.GPUDriver
-}
-
 // clampOpacity clamps opacity into [0, 1], mapping NaN to fully opaque.
 func clampOpacity(opacity float32) float32 {
 	if math.IsNaN(float64(opacity)) {

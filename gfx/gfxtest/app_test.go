@@ -2,124 +2,128 @@ package gfxtest_test
 
 import (
 	"context"
-	"errors"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-type fakeWindow struct {
-	closed atomic.Bool
+func runApp(t *testing.T, app *gfx.App) func() error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	return func() error {
+		t.Helper()
+		app.Quit()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(5 * time.Second):
+			t.Fatal("Run did not return after Quit")
+			return nil
+		}
+	}
 }
 
-var _ platform.Window = (*fakeWindow)(nil)
-
-func (*fakeWindow) SurfaceHandle() uintptr            { return 0 }
-func (*fakeWindow) Size() (float32, float32, float32) { return 400, 300, 1 }
-func (*fakeWindow) SetTitle(string)                   {}
-func (*fakeWindow) SetCursor(style.CursorShape)       {}
-func (*fakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
-func (*fakeWindow) Wake()                             {}
-func (*fakeWindow) Run(platform.Handler) error        { return nil }
-func (w *fakeWindow) Close()                          { w.closed.Store(true) }
-
-type fakeApp struct {
-	mu      sync.Mutex
-	windows []*fakeWindow
-	opened  chan struct{}
-	quit    chan struct{}
-	once    sync.Once
-	trays   int
-}
-
-var _ platform.App = (*fakeApp)(nil)
-
-func newFakeApp() *fakeApp {
-	return &fakeApp{opened: make(chan struct{}, 8), quit: make(chan struct{})}
-}
-
-func (a *fakeApp) OpenWindow(platform.WindowOptions, platform.Handler) (platform.Window, error) {
-	w := &fakeWindow{}
-	a.mu.Lock()
-	a.windows = append(a.windows, w)
-	a.mu.Unlock()
-	a.opened <- struct{}{}
-	return w, nil
-}
-
-func (a *fakeApp) OpenTray() (tray.Tray, error) {
-	a.mu.Lock()
-	a.trays++
-	a.mu.Unlock()
-	return nil, errors.New("fakeApp: native tray must not be opened")
-}
-
-func (*fakeApp) Wake()   {}
-func (a *fakeApp) Quit() { a.once.Do(func() { close(a.quit) }) }
-func (a *fakeApp) Run() error {
-	<-a.quit
-	return nil
+func waitOpened(t *testing.T, fp *gfxtest.FakePlatform) *gfxtest.FakeWindow {
+	t.Helper()
+	select {
+	case w := <-fp.Opened():
+		return w
+	case <-time.After(5 * time.Second):
+		t.Fatal("surface did not open on the fake platform")
+		return nil
+	}
 }
 
 func TestNewAppRunsAgainstFakePlatform(t *testing.T) {
-	var factoryCalls atomic.Int32
-	pApp := newFakeApp()
-	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{
-		Platform: pApp,
-		SurfaceFactory: func(gfxtest.PlatformWindow) (gfx.Surface, error) {
-			factoryCalls.Add(1)
-			return nil, nil
-		},
-	})
-	app.AddWindow(gfx.WindowConfig{Title: "A", Width: 200, Height: 100})
-	app.AddPanel(gfx.PanelConfig{Width: 100, Height: 100, StartVisible: true})
+	fp := gfxtest.NewFakePlatform()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	app.AddWindow(gfx.WindowConfig{Title: "A", Width: 200, Height: 100, FixedSize: true})
+	app.AddPanel(gfx.PanelConfig{Width: 100, Height: 120, StartVisible: true})
 
-	done := make(chan error, 1)
-	go func() { done <- app.Run(context.Background()) }()
+	stop := runApp(t, app)
+	win := waitOpened(t, fp)
+	panel := waitOpened(t, fp)
 
-	for i := 0; i < 2; i++ {
-		select {
-		case <-pApp.opened:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("surface %d did not open on the fake platform", i)
-		}
+	if win.Panel() || win.Title() != "A" || win.Resizable() {
+		t.Errorf("window = panel %v title %q resizable %v",
+			win.Panel(), win.Title(), win.Resizable())
 	}
-	app.Quit()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("Run: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not return after Quit")
+	if w, h := win.Dimensions(); w != 200 || h != 100 {
+		t.Errorf("window size = %vx%v, want 200x100", w, h)
 	}
-	if got := factoryCalls.Load(); got != 2 {
-		t.Fatalf("SurfaceFactory calls = %d, want 2", got)
+	if !panel.Panel() || !panel.Frameless() || !panel.Visible() {
+		t.Errorf("panel = panel %v frameless %v visible %v",
+			panel.Panel(), panel.Frameless(), panel.Visible())
 	}
-	for i, w := range pApp.windows {
-		if !w.closed.Load() {
+	if err := stop(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for i, w := range fp.Windows() {
+		if !w.Closed() {
 			t.Errorf("window %d not closed on shutdown", i)
 		}
 	}
 }
 
-func TestAddTrayUsesProvidedBackend(t *testing.T) {
-	pApp := newFakeApp()
-	app := gfxtest.NewApp(gfx.AppConfig{}, gfxtest.AppBackends{Platform: pApp})
+func TestWindowDefaultsAndHidden(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	app.AddWindow(gfx.WindowConfig{})
+	app.AddWindow(gfx.WindowConfig{Hidden: true})
+	app.AddPanel(gfx.PanelConfig{})
+
+	stop := runApp(t, app)
+	def := waitOpened(t, fp)
+	hidden := waitOpened(t, fp)
+	panel := waitOpened(t, fp)
+
+	w, h := def.Dimensions()
+	if w != 800 || h != 600 || def.Title() != "Kite" {
+		t.Errorf("default window = %vx%v %q", w, h, def.Title())
+	}
+	if !def.Resizable() || !def.Visible() {
+		t.Errorf("default window resizable %v visible %v",
+			def.Resizable(), def.Visible())
+	}
+	if hidden.Visible() {
+		t.Error("Hidden window opened visible")
+	}
+	if w, h := panel.Dimensions(); w != 320 || h != 400 || panel.Visible() {
+		t.Errorf("default panel = %vx%v visible %v, want 320x400 hidden", w, h, panel.Visible())
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestSetTitleReachesPlatform(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	h := app.AddWindow(gfx.WindowConfig{Title: "Before"})
+	stop := runApp(t, app)
+	win := waitOpened(t, fp)
+	h.SetTitle("After")
+	if got := win.Title(); got != "After" {
+		t.Errorf("title = %q, want After", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFakePlatformBindTray(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
 	mem := tray.NewMemoryTray()
-	th := gfxtest.AddTray(app, gfx.TrayConfig{Title: "Hello", Tooltip: "Tip"}, mem)
+	fp.BindTray(mem)
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	th := app.AddTray(gfx.TrayConfig{Title: "Hello", Tooltip: "Tip"})
 
-	done := make(chan error, 1)
-	go func() { done <- app.Run(context.Background()) }()
-
+	stop := runApp(t, app)
 	deadline := time.Now().Add(5 * time.Second)
 	for mem.Title() != "Hello" && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
@@ -130,13 +134,29 @@ func TestAddTrayUsesProvidedBackend(t *testing.T) {
 	if th.Tray() == nil {
 		t.Fatal("TrayHandle.Tray() is nil")
 	}
-	app.Quit()
-	if err := <-done; err != nil {
+	if trays := fp.Trays(); len(trays) != 1 || trays[0] != tray.Tray(mem) {
+		t.Fatalf("fake platform trays = %v, want the bound MemoryTray", trays)
+	}
+	if err := stop(); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	pApp.mu.Lock()
-	defer pApp.mu.Unlock()
-	if pApp.trays != 0 {
-		t.Fatalf("native OpenTray called %d times, want 0", pApp.trays)
+}
+
+func TestFakePlatformHostedAppMenu(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	fp.HostAppMenu()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	app.AddWindow(gfx.WindowConfig{AppMenu: menu.New(menu.Item{ID: "file", Label: "File"})})
+	stop := runApp(t, app)
+	win := waitOpened(t, fp)
+	deadline := time.Now().Add(5 * time.Second)
+	for win.AppMenu().IsEmpty() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if win.AppMenu().IsEmpty() {
+		t.Fatal("hosted app menu was not recorded")
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
 	}
 }

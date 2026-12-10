@@ -72,9 +72,10 @@ func run(args []string) error {
 			timer = time.AfterFunc(f.Duration, func() { finish(nil) })
 		}
 	})
-	app := gfx.New(gfx.Window(gfx.WithTitle("bench"), gfx.WithSize(800, 700), gfx.WithResizable(true)))
-	gfx.CreateRoot(app).Render(root)
-	err = app.Run(context.Background())
+	cfg := gfx.WindowConfig{Title: "bench", Width: 800, Height: 700}
+	err = gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
+		gfx.CreateRoot(w.Engine()).Render(root)
+	})
 	if timer != nil {
 		timer.Stop()
 	}
