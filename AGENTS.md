@@ -40,6 +40,8 @@ golangci-lint run                           # config: .golangci.yml
 cd website && npm run build                 # also: npm run test:wasm, npm run check:ref
 ```
 
+- Before finishing any Go change, run `golangci-lint run` on the packages you touched
+  (`golangci-lint run ./examples/...`) and fix every finding. CI fails on any lint issue.
 - Sandboxed sessions with a read-only module cache need `export GOFLAGS=-modcacherw`.
 - Generated files (`*_gen*.go`, `props_gen.go`, `vk_abi.go`, `vk_api.go`, committed SPIR-V) are
   never edited by hand. Edit the spec (`*_spec.go`, `protocols.xml`, shaders) and run
