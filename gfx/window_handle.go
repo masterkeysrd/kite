@@ -105,6 +105,7 @@ func (w *WindowHandle) SetTitleBar(cfg TitleBarConfig) {
 	w.opts.TitleBarStyle = style
 	w.opts.Frameless = frameless
 	w.tbControls = cfg.Controls
+	w.tbArea = cfg.Area
 	w.mu.Unlock()
 	w.post(func() {
 		applied := engine.SetTitleBarStyle(w.eng, uint8(style))

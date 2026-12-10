@@ -34,6 +34,9 @@ type surface struct {
 	ctxMenu    Presentation
 	appMenu    Presentation
 	tbControls Presentation
+	// tbArea is the requested titlebar area. opts holds the applied one,
+	// which a backend that cannot switch chrome at runtime keeps unchanged.
+	tbArea     TitleBarArea
 	opacity    float32
 	opacitySet bool
 	listeners  []stateListener
@@ -67,6 +70,7 @@ func newSurface(
 		appMenu:    appMenu,
 		ctxMenu:    ctxMenu,
 		tbControls: tbControls,
+		tbArea:     platform.TitleBarAreaOf(opts),
 	}
 	engine.ConfigureStateNotifier(eng, s.notify)
 	engine.SetOwner(eng, s)
@@ -121,7 +125,7 @@ func (s *surface) Config() SurfaceConfig {
 	return SurfaceConfig{
 		Title: s.opts.Title,
 		TitleBar: TitleBarConfig{
-			Area:     platform.TitleBarAreaOf(s.opts),
+			Area:     s.tbArea,
 			Controls: s.tbControls,
 		},
 		Size:                  Size{Width: s.opts.Width, Height: s.opts.Height},
