@@ -177,7 +177,7 @@ func systemVariableSources(t *testing.T) (path string, filtered, plain []fontSou
 			_ = file.Close()
 			continue
 		}
-		hidden := len(newTableFilter(file, info.Size()).hidden) > 0
+		hidden := len(newTableFilter(file, info.Size()).hide) > 0
 		_ = file.Close()
 		if !hidden {
 			continue

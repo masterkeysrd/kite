@@ -30,7 +30,7 @@ func hintSource(loader *ot.Loader, origin fontOrigin) func() *hintedFont {
 	// rely on ClearType or hand-tuned bytecode instructions that golang/freetype/truetype's
 	// Windows 98 (v35) VM mis-executes, corrupting glyphs and stem weights.
 	if loader.HasTable(ot.MustNewTag("fvar")) ||
-		!loader.HasTable(ot.MustNewTag("glyf")) ||
+		(!loader.HasTable(tagGlyf) && !loader.HasTable(tagOf(hiddenGlyfTag))) ||
 		loader.HasTable(ot.MustNewTag("VDMX")) ||
 		loader.HasTable(ot.MustNewTag("LTSH")) ||
 		loader.HasTable(ot.MustNewTag("hdmx")) {

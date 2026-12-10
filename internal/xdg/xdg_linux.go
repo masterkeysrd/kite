@@ -34,19 +34,38 @@ func SystemFontPaths() (sansPaths, monoPaths []string) {
 	return match("sans-serif", "sans-serif:bold", "sans-serif:italic"), match("monospace", "monospace:bold")
 }
 
+// linuxFallbackFontPatterns are the fontconfig patterns whose matches seed
+// the fallback list, in lookup order. The CJK collection comes last: it also
+// covers arrows, checkmarks and technical symbols, but with CJK glyph shapes
+// and at the cost of a very large face, so symbols resolve to the symbol and
+// DejaVu fonts first and only CJK text reaches the collection.
+var linuxFallbackFontPatterns = []string{
+	"emoji:color=true",
+	"Noto Color Emoji",
+	":lang=ar",
+	":lang=he",
+	"Noto Sans Symbols 2",
+	"DejaVu Sans",
+	":lang=ja",
+	":lang=zh-cn",
+	":lang=ko",
+}
+
+// linuxFallbackFontCandidates are well-known fallback font files, in the
+// same order as [linuxFallbackFontPatterns], for systems without fontconfig.
 var linuxFallbackFontCandidates = []string{
 	"/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
 	"/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf",
 	"/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf",
-	"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-	"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-	"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-	"/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
 	"/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
 	"/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+	"/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
 	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 	"/usr/share/fonts/TTF/DejaVuSans.ttf",
 	"/usr/share/fonts/dejavu/DejaVuSans.ttf",
+	"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
 }
 
 func FallbackFontPaths() []string {
@@ -63,17 +82,7 @@ func FallbackFontPaths() []string {
 	if binary, err := exec.LookPath("fc-match"); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		for _, pattern := range []string{
-			"emoji:color=true",
-			"Noto Color Emoji",
-			":lang=ja",
-			":lang=zh-cn",
-			":lang=ko",
-			":lang=ar",
-			":lang=he",
-			"Noto Sans Symbols 2",
-			"DejaVu Sans",
-		} {
+		for _, pattern := range linuxFallbackFontPatterns {
 			output, err := exec.CommandContext(ctx, binary, "--format=%{file}", pattern).Output()
 			if err == nil {
 				appendExisting(string(output))

@@ -107,11 +107,14 @@ type FontRegistry struct {
 	mu              sync.RWMutex
 	pending         map[string][]string
 	pendingFallback []string
-	fallbacks       []*fontRecord
-	families        map[string][]*fontRecord
-	builtins        map[string][]*fontRecord
-	aliases         map[string]string
-	records         []*fontRecord
+	// pendingFaces are the not yet loaded faces of fallback files that
+	// have been scanned, in lookup order.
+	pendingFaces []*fallbackFace
+	fallbacks    []*fontRecord
+	families     map[string][]*fontRecord
+	builtins     map[string][]*fontRecord
+	aliases      map[string]string
+	records      []*fontRecord
 }
 
 func RegistryVersion(r *FontRegistry) uint64 {
@@ -279,7 +282,7 @@ func readCollectionFrom(
 		if err != nil {
 			return nil, err
 		}
-		if hasRasterizableGlyphs(font.NewFace(source.font)) {
+		if hasHiddenOutlines(loader) || hasRasterizableGlyphs(font.NewFace(source.font)) {
 			sources = append(sources, source)
 		}
 	}
@@ -296,15 +299,7 @@ func orderFallbackSources(sources []fontSource) {
 	}
 	score := func(source fontSource) int {
 		aspect := source.font.Describe().Aspect
-		weight := int(aspect.Weight)
-		if weight == 0 {
-			weight = int(style.FontWeightNormal)
-		}
-		dist := weightDistance(int(style.FontWeightNormal), weight)
-		if aspect.Style == font.StyleItalic {
-			dist += 1 << 16
-		}
-		return dist
+		return fallbackRank(int(aspect.Weight), aspect.Style == font.StyleItalic)
 	}
 	slices.SortStableFunc(sources, func(a, b fontSource) int {
 		return score(a) - score(b)
@@ -543,13 +538,38 @@ func matchFallbackRecord(records []*fontRecord, ch rune, colorOnly bool) *fontRe
 	return nil
 }
 
+// loadPendingFace loads the first pending face that has ch (and is a color
+// font if colorOnly) and returns its record. Faces that fail to load are
+// dropped; faces that were loaded but turn out not to qualify stay in
+// r.fallbacks. The caller holds r.mu for writing.
+func (r *FontRegistry) loadPendingFace(ch rune, colorOnly bool) *fontRecord {
+	for i := 0; i < len(r.pendingFaces); {
+		face := r.pendingFaces[i]
+		if (colorOnly && !face.color) || !face.has(ch) {
+			i++
+			continue
+		}
+		r.pendingFaces = slices.Delete(r.pendingFaces, i, i+1)
+		source, err := face.load()
+		if err != nil {
+			continue
+		}
+		rec := r.addSource(source)
+		r.fallbacks = append(r.fallbacks, rec)
+		if matchFallbackRecord([]*fontRecord{rec}, ch, colorOnly) != nil {
+			return rec
+		}
+	}
+	return nil
+}
+
 func (r *FontRegistry) resolveFallback(ch rune, primary *fontRecord, preferColor bool) *fontRecord {
 	r.mu.RLock()
 	if rec := matchFallbackRecord(r.fallbacks, ch, preferColor); rec != nil {
 		r.mu.RUnlock()
 		return rec
 	}
-	if len(r.pendingFallback) == 0 {
+	if len(r.pendingFallback) == 0 && len(r.pendingFaces) == 0 {
 		if preferColor {
 			if _, ok := primary.font.NominalGlyph(ch); ok {
 				r.mu.RUnlock()
@@ -569,21 +589,18 @@ func (r *FontRegistry) resolveFallback(ch rune, primary *fontRecord, preferColor
 	if rec := matchFallbackRecord(r.fallbacks, ch, preferColor); rec != nil {
 		return rec
 	}
+	if rec := r.loadPendingFace(ch, preferColor); rec != nil {
+		return rec
+	}
 	for len(r.pendingFallback) > 0 {
 		path := r.pendingFallback[0]
 		r.pendingFallback = r.pendingFallback[1:]
-		sources, err := readCollection(nil, path)
+		faces, err := scanFallbackFile(path)
 		if err != nil {
 			continue
 		}
-		orderFallbackSources(sources)
-		batch := make([]*fontRecord, 0, len(sources))
-		for _, source := range sources {
-			rec := r.addSource(source)
-			r.fallbacks = append(r.fallbacks, rec)
-			batch = append(batch, rec)
-		}
-		if rec := matchFallbackRecord(batch, ch, preferColor); rec != nil {
+		r.pendingFaces = append(r.pendingFaces, faces...)
+		if rec := r.loadPendingFace(ch, preferColor); rec != nil {
 			return rec
 		}
 	}
