@@ -2199,6 +2199,29 @@ func waitUntil(t *testing.T, cond func() bool, desc string) {
 	t.Fatalf("timed out waiting for %s", desc)
 }
 
+// onLoop runs fn on the mock platform loop thread, which owns the DOM and
+// the reconciler, and returns its result.
+func onLoop[T any](t *testing.T, pApp *mockPlatformApp, fn func() T) T {
+	t.Helper()
+	res := make(chan T, 1)
+	pApp.post(func() { res <- fn() })
+	select {
+	case v := <-res:
+		return v
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the platform loop")
+		var zero T
+		return zero
+	}
+}
+
+func hasElement(t *testing.T, pApp *mockPlatformApp, win *gfx.WindowHandle, id string) bool {
+	t.Helper()
+	return onLoop(t, pApp, func() bool {
+		return win.Engine().Document().GetElementByID(id) != nil
+	})
+}
+
 // --- Framework-level AppMenu coordination ------------------------------------
 
 // osHostedApp builds a mock app whose windows expose an external AppMenu host
@@ -2262,7 +2285,7 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 	if !win.AppMenuHosted() {
 		t.Fatal("expected AppMenuHosted() == true under AppMenuAuto on an OS-hosted window")
 	}
-	if win.Engine().Document().GetElementByID("coord-bar") != nil {
+	if hasElement(t, pApp, win, "coord-bar") {
 		t.Fatal("expected in-window MenuBar to render nothing while OS hosts the AppMenu")
 	}
 
@@ -2272,14 +2295,14 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 		win.SetAppMenuPreference(gfx.AppMenuCustom)
 	})
 	waitUntil(t, func() bool {
-		return win.Engine().Document().GetElementByID("coord-bar") != nil
+		return hasElement(t, pApp, win, "coord-bar")
 	}, "in-window MenuBar to appear under AppMenuCustom")
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
 	}, "OS AppMenu target cleared under AppMenuCustom")
-	if engine.AppMenuHosted(win.Engine()) {
+	if onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
 		t.Fatal("expected engine AppMenuHosted() == false under AppMenuCustom")
 	}
 	pApp.post(func() {
@@ -2305,7 +2328,7 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 		t.Fatal("expected AppMenuHosted() == true after switching back to AppMenuAuto")
 	}
 	waitUntil(t, func() bool {
-		return win.Engine().Document().GetElementByID("coord-bar") == nil
+		return !hasElement(t, pApp, win, "coord-bar")
 	}, "in-window MenuBar to hide again under AppMenuAuto")
 }
 
@@ -2346,10 +2369,14 @@ func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
 	}, "OS AppMenu target cleared while MenuButton hosts the AppMenu")
-	if engine.AppMenuHosted(win.Engine()) {
+	if onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
 		t.Fatal("expected engine AppMenuHosted() == false while MenuButton hosts the AppMenu")
 	}
-	if _, ok := win.Engine().AppMenu().FindByID("reload"); !ok {
+	registered := onLoop(t, pApp, func() bool {
+		_, ok := win.Engine().AppMenu().FindByID("reload")
+		return ok
+	})
+	if !registered {
 		t.Fatal("expected engine AppMenu to stay registered while MenuButton hosts it")
 	}
 	pApp.post(func() {
@@ -2376,8 +2403,8 @@ func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
 		win.Engine().Flush()
 	})
 	waitUntil(t, func() bool {
-		return win.Engine().Document().GetElementByID("coord-menu") != nil &&
-			win.Engine().Document().GetElementByID("coord-bar") == nil
+		return hasElement(t, pApp, win, "coord-menu") &&
+			!hasElement(t, pApp, win, "coord-bar")
 	}, "MenuBar to yield while MenuButton hosts the AppMenu")
 
 	// Unmounting the MenuButton restores the OS global bar automatically; the
@@ -2405,11 +2432,11 @@ func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
 		t.Fatal("expected AppMenuHosted() == true after MenuButton unmount")
 	}
 	waitUntil(t, func() bool {
-		return win.Engine().Document().GetElementByID("coord-menu") == nil
+		return !hasElement(t, pApp, win, "coord-menu")
 	}, "MenuButton to unmount")
 	// The framework guarantees at most one active AppMenu: with the OS bar
 	// hosting again, the co-mounted MenuBar stays hidden.
-	if win.Engine().Document().GetElementByID("coord-bar") != nil {
+	if hasElement(t, pApp, win, "coord-bar") {
 		t.Fatal("expected co-mounted MenuBar to stay hidden while the OS hosts the AppMenu")
 	}
 }
