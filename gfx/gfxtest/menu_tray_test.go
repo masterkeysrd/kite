@@ -115,7 +115,10 @@ func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
 	env.SetAppMenuHosted(true)
 
 	Bar := kitex.FC("PrefBar", func(kitex.NoProps) kitex.Node {
-		if gfx.UseAppMenuHosted() {
+		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.AppMenuHosted
+		})
+		if hosted {
 			return kitex.Empty()
 		}
 		return gfx.View(gfx.ViewProps{ID: "pref-bar"}, kitex.Text("bar"))

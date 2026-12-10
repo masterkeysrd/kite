@@ -21,7 +21,9 @@ func TestUseWindowOpacityInitialAndReactiveUpdates(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 
 	App := kitex.FC("OpacityApp", func(kitex.NoProps) kitex.Node {
-		opacity := gfx.UseWindowOpacity()
+		opacity := gfx.UseWindowState(func(s gfx.WindowState) float32 {
+			return s.Opacity
+		})
 		return gfx.View(gfx.ViewProps{ID: "op-root", Style: style.S().Padding(10)},
 			gfx.View(gfx.ViewProps{ID: "op-label", Style: style.S()}, kitex.Text(opacityLabel(opacity))),
 		)
@@ -138,7 +140,9 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 	env.SetNativeOpacitySupported(false)
 
 	App := kitex.FC("ZeroOpacityApp", func(kitex.NoProps) kitex.Node {
-		opacity := gfx.UseWindowOpacity()
+		opacity := gfx.UseWindowState(func(s gfx.WindowState) float32 {
+			return s.Opacity
+		})
 		return gfx.View(gfx.ViewProps{Style: style.S().Width(style.Px(400)).Height(style.Px(300))},
 			gfx.View(gfx.ViewProps{ID: "op-label", Style: style.S()}, kitex.Text(opacityLabel(opacity))),
 			gfx.View(gfx.ViewProps{ID: "pane", Style: style.S().

@@ -20,15 +20,20 @@ func warningsFor(app *gfx.App, field string) []string {
 	return out
 }
 
-func waitCapsKnown(t *testing.T, eng *gfx.Engine) {
+func eventually(t *testing.T, cond func() bool, what string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for eng.Caps() == 0 && time.Now().Before(deadline) {
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
 		time.Sleep(time.Millisecond)
 	}
-	if eng.Caps() == 0 {
-		t.Fatal("surface never reported its capabilities")
-	}
+}
+
+func waitCapsKnown(t *testing.T, eng *gfx.Engine) {
+	t.Helper()
+	eventually(t, func() bool { return eng.Caps() != 0 }, "the surface to report its capabilities")
 }
 
 // liveFixture runs an app with one window and one panel on a fake platform
@@ -60,26 +65,28 @@ func liveFixture(t *testing.T) (*gfx.App, *gfx.WindowHandle, *gfx.PanelHandle) {
 func TestLiveBackdropFallsBackWithWarning(t *testing.T) {
 	app, win, panel := liveFixture(t)
 	tests := []struct {
-		name string
-		set  func(gfx.Backdrop) bool
-		get  func() gfx.Backdrop
+		name   string
+		set    func(gfx.Backdrop)
+		state  func() gfx.WindowState
+		config func() gfx.SurfaceConfig
 	}{
-		{"window", win.SetBackdrop, win.Backdrop},
-		{"panel", panel.SetBackdrop, panel.Backdrop},
+		{"window", win.SetBackdrop, win.State, win.Config},
+		{"panel", panel.SetBackdrop, panel.State, panel.Config},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.set(gfx.BackdropWindow) {
-				t.Error("SetBackdrop reported an active backdrop on a backend without support")
-			}
-			if got := tc.get(); got != gfx.BackdropNone {
-				t.Errorf("Backdrop = %v, want none after the fallback", got)
+			tc.set(gfx.BackdropWindow)
+			eventually(t, func() bool {
+				return tc.config().Backdrop == gfx.BackdropWindow
+			}, "the requested backdrop")
+			if got := tc.state().Backdrop; got != gfx.BackdropNone {
+				t.Errorf("State.Backdrop = %v, want none after the fallback", got)
 			}
 		})
 	}
-	if got := warningsFor(app, "Backdrop"); len(got) != 1 {
-		t.Errorf("backdrop warnings = %q, want one deduplicated warning", got)
-	}
+	eventually(t, func() bool {
+		return len(warningsFor(app, "Backdrop")) == 1
+	}, "one deduplicated backdrop warning")
 }
 
 func TestLiveOpacity(t *testing.T) {
@@ -100,19 +107,22 @@ func TestLiveOpacity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, win, panel := liveFixture(t)
 			surfaces := []struct {
-				name string
-				set  func(float32)
-				get  func() float32
+				name   string
+				set    func(float32)
+				state  func() gfx.WindowState
+				config func() gfx.SurfaceConfig
 			}{
-				{"window", win.SetOpacity, win.Opacity},
-				{"panel", panel.SetOpacity, panel.Opacity},
+				{"window", win.SetOpacity, win.State, win.Config},
+				{"panel", panel.SetOpacity, panel.State, panel.Config},
 			}
 			for _, s := range surfaces {
 				for _, v := range tc.sets {
 					s.set(v)
 				}
-				if got := s.get(); got != tc.want {
-					t.Errorf("%s opacity = %v, want %v", s.name, got, tc.want)
+				eventually(t, func() bool { return s.state().Opacity == tc.want },
+					s.name+" State.Opacity")
+				if got := s.config().Opacity; got != tc.want {
+					t.Errorf("%s Config.Opacity = %v, want %v", s.name, got, tc.want)
 				}
 			}
 			invalid := false
@@ -135,21 +145,19 @@ func TestLiveColorSchemePreference(t *testing.T) {
 
 	win.SetColorSchemePreference(gfx.PreferenceDark)
 	panel.SetColorSchemePreference(gfx.PreferenceLight)
-	if got := win.Theme().Preference; got != gfx.PreferenceDark {
-		t.Errorf("window preference = %v, want dark", got)
-	}
-	if got := panel.Theme().Preference; got != gfx.PreferenceLight {
-		t.Errorf("panel preference = %v, want light", got)
-	}
+	eventually(t, func() bool {
+		return win.Theme().Preference == gfx.PreferenceDark &&
+			panel.Theme().Preference == gfx.PreferenceLight
+	}, "the window and panel preferences")
 
 	win.SetColorSchemePreference(gfx.Preference(99))
 	panel.SetColorSchemePreference(gfx.Preference(99))
 	app.SetColorSchemePreference(gfx.Preference(99))
-	if got := win.Theme().Preference; got != gfx.PreferenceDark {
-		t.Errorf("invalid window preference changed state to %v", got)
+	if got := win.Config().ColorSchemePreference; got != gfx.PreferenceDark {
+		t.Errorf("invalid window preference changed Config to %v", got)
 	}
-	if got := panel.Theme().Preference; got != gfx.PreferenceLight {
-		t.Errorf("invalid panel preference changed state to %v", got)
+	if got := panel.Config().ColorSchemePreference; got != gfx.PreferenceLight {
+		t.Errorf("invalid panel preference changed Config to %v", got)
 	}
 	if got := warningsFor(app, "ColorSchemePreference"); len(got) != 1 ||
 		!strings.Contains(got[0], "invalid value ignored") {
@@ -157,18 +165,28 @@ func TestLiveColorSchemePreference(t *testing.T) {
 	}
 
 	app.SetColorSchemePreference(gfx.PreferenceLight)
-	if got := win.Theme().Preference; got != gfx.PreferenceLight {
-		t.Errorf("window preference after app change = %v, want light", got)
-	}
+	eventually(t, func() bool {
+		return win.Theme().Preference == gfx.PreferenceLight
+	}, "the app-wide preference to reach the window")
 }
 
-func TestLiveTitleBarStyleInvalidIsIgnored(t *testing.T) {
+func TestLiveTitleBarStyle(t *testing.T) {
 	app, win, _ := liveFixture(t)
-	if win.SetTitleBarStyle(gfx.TitleBarStyle(99)) {
-		t.Error("SetTitleBarStyle accepted an unknown style")
-	}
+
+	win.SetTitleBarStyle(gfx.TitleBarStyle(99))
 	if got := warningsFor(app, "TitleBarStyle"); len(got) != 1 {
-		t.Errorf("titlebar warnings = %q, want one", got)
+		t.Fatalf("titlebar warnings after an invalid style = %q, want one", got)
+	}
+	if got := win.Config().TitleBarStyle; got != gfx.TitleBarNative {
+		t.Errorf("invalid style changed Config.TitleBarStyle to %v", got)
+	}
+
+	win.SetTitleBarStyle(gfx.TitleBarCustom)
+	eventually(t, func() bool {
+		return win.Config().TitleBarStyle == gfx.TitleBarCustom
+	}, "the requested titlebar style")
+	if got := win.State().TitleBar; got != gfx.TitleBarNative {
+		t.Errorf("State.TitleBar = %v, want native: the fake window cannot switch chrome", got)
 	}
 }
 
@@ -177,8 +195,8 @@ func TestLiveBackdropBeforeOpenIsApplied(t *testing.T) {
 	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
 	win := app.AddWindow(gfx.WindowConfig{})
 	win.SetBackdrop(gfx.BackdropWindow)
-	if got := win.Backdrop(); got != gfx.BackdropWindow {
-		t.Errorf("Backdrop = %v, want the requested value while capabilities are unknown", got)
+	if got := win.Config().Backdrop; got != gfx.BackdropWindow {
+		t.Errorf("Config.Backdrop = %v, want the requested value", got)
 	}
 	if got := warningsFor(app, "Backdrop"); len(got) != 0 {
 		t.Errorf("unexpected warnings %q", got)

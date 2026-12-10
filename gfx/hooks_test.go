@@ -44,7 +44,7 @@ func TestUseDocumentResolvesAfterMount(t *testing.T) {
 	}
 }
 
-func TestUseViewportAndUseWindowSize(t *testing.T) {
+func TestUseViewportAndWindowStateSize(t *testing.T) {
 	env := gfxtest.New(t, 640, 480)
 	renders := 0
 	var gotViewport, gotWindow gfx.Size
@@ -52,7 +52,9 @@ func TestUseViewportAndUseWindowSize(t *testing.T) {
 	Probe := kitex.FC("ViewportProbe", func(kitex.NoProps) kitex.Node {
 		renders++
 		gotViewport = gfx.UseViewport()
-		gotWindow = gfx.UseWindowSize()
+		gotWindow = gfx.UseWindowState(func(s gfx.WindowState) gfx.Size {
+			return s.Size
+		})
 		return gfx.View(gfx.ViewProps{ID: "vp"},
 			kitex.Text(fmt.Sprintf("%.0fx%.0f", gotViewport.Width, gotViewport.Height)),
 		)
@@ -63,7 +65,7 @@ func TestUseViewportAndUseWindowSize(t *testing.T) {
 		t.Fatalf("initial UseViewport() = %+v, want 640x480", gotViewport)
 	}
 	if gotWindow != gotViewport {
-		t.Fatalf("UseWindowSize() = %+v, want %+v", gotWindow, gotViewport)
+		t.Fatalf("window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
 	gfxtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("640x480")
 
@@ -73,7 +75,7 @@ func TestUseViewportAndUseWindowSize(t *testing.T) {
 		t.Fatalf("resized UseViewport() = %+v, want 1024x768 (logical px)", gotViewport)
 	}
 	if gotWindow != gotViewport {
-		t.Fatalf("resized UseWindowSize() = %+v, want %+v", gotWindow, gotViewport)
+		t.Fatalf("resized window state Size = %+v, want %+v", gotWindow, gotViewport)
 	}
 	gfxtest.Expect(t, env.GetNodeByID("vp")).ToHaveTextContent("1024x768")
 	if renders <= rendersBefore {
@@ -186,7 +188,9 @@ func TestUseThemeAndUseBackdropActive(t *testing.T) {
 	var seenBackdrops []bool
 	Probe := kitex.FC("ThemeProbe", func(kitex.NoProps) kitex.Node {
 		th := gfx.UseTheme()
-		bg := gfx.UseBackdropActive()
+		bg := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.Backdrop != gfx.BackdropNone
+		})
 		seenThemes = append(seenThemes, th)
 		seenBackdrops = append(seenBackdrops, bg)
 		return gfx.View(gfx.ViewProps{ID: "probe"},
@@ -238,7 +242,9 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		Media(style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel), style.S().Background(style.Transparent))
 
 	Probe := kitex.FC("BackdropProbe", func(kitex.NoProps) kitex.Node {
-		b := gfx.UseBackdrop()
+		b := gfx.UseWindowState(func(s gfx.WindowState) gfx.Backdrop {
+			return s.Backdrop
+		})
 		return gfx.View(gfx.ViewProps{ID: "pane", Style: paneStyle},
 			kitex.Text(b.String()),
 		)

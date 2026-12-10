@@ -101,9 +101,9 @@ card = card.Media(style.Q().ReducedTransparency(), style.S().
 		Background(style.Hex("#ffffff")))
 ```
 
-Read the live values from component code with `gfx.UseBackdrop()` / `gfx.UseBackdropActive()`, `gfx.UseWindowOpacity()`, and `gfx.UseTheme()` (whose snapshot includes `ReducedTransparency`).
+Read the live values from component code with `gfx.UseWindowState` (selecting `s.Backdrop` or `s.Opacity`) and `gfx.UseTheme()` (whose snapshot includes `ReducedTransparency`).
 
-When component logic or rendered text depends on the viewport dimensions, call `gfx.UseViewport()` (or its alias `gfx.UseWindowSize()`), which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
+When component logic or rendered text depends on the viewport dimensions, call `gfx.UseViewport()`, which returns the current logical viewport `gfx.Size` (`Width`, `Height` in logical pixels) and re-renders on resize:
 
 ```go
 var viewportBadge = kitex.FC("ViewportBadge", func(kitex.NoProps) kitex.Node {

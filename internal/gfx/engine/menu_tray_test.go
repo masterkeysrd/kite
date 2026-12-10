@@ -101,7 +101,7 @@ func TestAppMenuHostedAndEvent(t *testing.T) {
 	}
 
 	var events int
-	eng.Document().AddEventListener(engine.EventAppMenuHostChange, func(ev event.Event) {
+	engine.ConfigureStateNotifier(eng, func() {
 		events++
 	})
 

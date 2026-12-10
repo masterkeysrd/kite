@@ -117,8 +117,8 @@ type simulatedWindowControls struct {
 }
 
 // syncState mirrors the simulated state into the engine's cached
-// WindowControlsHost snapshot and notifies the document so
-// [gfx.UseWindowControls] consumers re-render.
+// WindowControlsHost snapshot and reports a window state change so
+// [gfx.UseWindowState] consumers re-render.
 func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 	s.mu.Lock()
 	state := engine.WindowControlsState{
@@ -134,7 +134,7 @@ func (s *simulatedWindowControls) syncState(eng *gfx.Engine) {
 		h.SafeInset = state.SafeInset
 		h.CustomTitleBar = state.CustomTitleBar
 	})
-	engine.NotifyWindowControlsChange(eng)
+	engine.NotifyStateChange(eng)
 }
 
 type simulatedBackdropHost struct{}
@@ -213,7 +213,7 @@ func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 			sim.mu.Lock()
 			sim.minimized = true
 			sim.mu.Unlock()
-			engine.NotifyWindowControlsChange(eng)
+			engine.NotifyStateChange(eng)
 		}
 		h.OnToggleMaximize = func() {
 			sim.mu.Lock()
@@ -408,7 +408,7 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 
 // SetAppMenuHosted sets whether an external OS shell is simulated as able to
 // host the headless test engine's application menu and flushes so components
-// using [gfx.UseAppMenuHosted] re-render. It preserves the current
+// using [gfx.UseWindowState] re-render. It preserves the current
 // [Environment.AppMenuPreference] semantics.
 func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
@@ -426,7 +426,7 @@ func (e *Environment) AppMenuPreference() gfx.AppMenuPreference {
 }
 
 // SetAppMenuPreference updates the headless engine's [gfx.AppMenuPreference]
-// and flushes so components using [gfx.UseAppMenuHosted] re-render.
+// and flushes so components using [gfx.UseWindowState] re-render.
 // [gfx.AppMenuCustom] suppresses simulated OS global menu bar hosting while
 // keeping the registered menu and its shortcuts active.
 func (e *Environment) SetAppMenuPreference(p gfx.AppMenuPreference) {
@@ -518,8 +518,8 @@ func (e *Environment) EffectiveBackdrop() gfx.Backdrop {
 }
 
 // SetBackdrop updates the simulated backdrop material on the headless test
-// engine and flushes so components using [gfx.UseBackdrop],
-// [gfx.UseBackdropActive], or style.Q().Backdrop() re-render.
+// engine and flushes so components using [gfx.UseWindowState] or
+// style.Q().Backdrop() re-render.
 func (e *Environment) SetBackdrop(b gfx.Backdrop) bool {
 	e.t.Helper()
 	active := e.Engine.SetBackdrop(b)
@@ -538,7 +538,7 @@ func (e *Environment) Opacity() float32 {
 }
 
 // SetOpacity updates the headless engine's whole-window opacity (clamped to
-// [0, 1]) and flushes so components using [gfx.UseWindowOpacity] re-render.
+// [0, 1]) and flushes so components using [gfx.UseWindowState] re-render.
 // When [SetNativeOpacitySupported] enabled native opacity simulation, the OS
 // applies it natively; otherwise the engine falls back to client-side scene
 // opacity.
@@ -588,7 +588,7 @@ func (e *Environment) SetReducedTransparency(v bool) {
 }
 
 // SetBackdropActive updates the simulated native backdrop activation state and
-// flushes so components using [gfx.UseBackdropActive] re-render.
+// flushes so components using [gfx.UseWindowState] re-render.
 func (e *Environment) SetBackdropActive(active bool) {
 	e.t.Helper()
 	e.Engine.SetBackdropActive(active)
@@ -603,7 +603,7 @@ func (e *Environment) Maximized() bool {
 }
 
 // SetMaximized updates the simulated window's maximize state, notifying
-// [gfx.UseWindowControls] consumers, and flushes.
+// [gfx.UseWindowState] consumers, and flushes.
 func (e *Environment) SetMaximized(v bool) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -638,7 +638,7 @@ func (e *Environment) ControlsOnLeft() bool {
 }
 
 // SetControlsOnLeft updates the simulated caption-button placement, notifying
-// [gfx.UseWindowControls] consumers, and flushes.
+// [gfx.UseWindowState] consumers, and flushes.
 func (e *Environment) SetControlsOnLeft(v bool) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -657,7 +657,7 @@ func (e *Environment) SafeInset() geom.Edges {
 }
 
 // SetSafeInset updates the simulated titlebar safe insets, notifying
-// [gfx.UseWindowControls] consumers, and flushes.
+// [gfx.UseWindowState] consumers, and flushes.
 func (e *Environment) SetSafeInset(insets geom.Edges) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()
@@ -676,7 +676,7 @@ func (e *Environment) CustomTitleBar() bool {
 }
 
 // SetCustomTitleBar updates the simulated custom-titlebar mode, notifying
-// [gfx.UseWindowControls] consumers, and flushes.
+// [gfx.UseWindowState] consumers, and flushes.
 func (e *Environment) SetCustomTitleBar(v bool) {
 	e.t.Helper()
 	e.winCtrl.mu.Lock()

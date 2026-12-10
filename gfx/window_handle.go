@@ -1,0 +1,233 @@
+package gfx
+
+import (
+	"sync/atomic"
+
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+)
+
+// WindowHandle controls a window registered with [App.AddWindow]. Its state,
+// configuration, theme and change notifications are shared with [PanelHandle]
+// and documented on the methods below. Every setter may be called from any
+// goroutine and takes effect on the platform thread; read the outcome with
+// State or OnStateChange.
+type WindowHandle struct {
+	*surface
+
+	defaultClose CloseAction
+	onClose      atomic.Pointer[func() CloseAction]
+}
+
+// Show displays the window.
+func (w *WindowHandle) Show() {
+	w.post(func() {
+		w.eng.SetVisible(true)
+		if pt, ok := w.panelTarget("Visible"); ok {
+			pt.Show()
+		}
+	})
+}
+
+// Hide hides the window without destroying it.
+func (w *WindowHandle) Hide() {
+	w.post(func() {
+		if pt, ok := w.panelTarget("Visible"); ok {
+			pt.Hide()
+		}
+		w.eng.SetVisible(false)
+	})
+}
+
+func (w *WindowHandle) panelTarget(field string) (platform.PanelTarget, bool) {
+	win := w.nativeWindow()
+	if win == nil {
+		return nil, false
+	}
+	pt, ok := win.(platform.PanelTarget)
+	if !ok || pt == nil {
+		w.warn(field, "showing and hiding is not supported by this backend")
+		return nil, false
+	}
+	return pt, true
+}
+
+// SetTitle changes the window title.
+func (w *WindowHandle) SetTitle(title string) {
+	w.mu.Lock()
+	w.opts.Title = title
+	w.mu.Unlock()
+	w.post(func() {
+		if win := w.nativeWindow(); win != nil {
+			win.SetTitle(title)
+		}
+		w.notify()
+	})
+}
+
+// Close closes the window and its engine, regardless of any close handler.
+func (w *WindowHandle) Close() {
+	if win := w.nativeWindow(); win != nil {
+		win.Close()
+	}
+	w.eng.Close()
+}
+
+// Maximize maximizes the window. Backends without window management record a
+// warning and leave the window unchanged.
+func (w *WindowHandle) Maximize() {
+	w.withControls("Maximized", func(c platform.WindowControlsTarget) {
+		if !c.Maximized() {
+			c.ToggleMaximize()
+		}
+	})
+}
+
+// Restore returns a maximized window to its normal size.
+func (w *WindowHandle) Restore() {
+	w.withControls("Maximized", func(c platform.WindowControlsTarget) {
+		if c.Maximized() {
+			c.ToggleMaximize()
+		}
+	})
+}
+
+// Minimize iconifies the window. Backends without window management record a
+// warning and leave the window unchanged.
+func (w *WindowHandle) Minimize() {
+	w.withControls("Minimized", func(c platform.WindowControlsTarget) {
+		c.Minimize()
+	})
+}
+
+func (w *WindowHandle) withControls(field string, fn func(platform.WindowControlsTarget)) {
+	ctrl, ok := w.nativeWindow().(platform.WindowControlsTarget)
+	if !ok || !w.eng.Caps().Has(platform.CapWindowControls) {
+		w.warn(field, "window management is not supported by this backend")
+		return
+	}
+	w.post(func() {
+		fn(ctrl)
+		if engine.RefreshWindowControls(w.eng) {
+			w.notify()
+		}
+	})
+}
+
+// SetTitleBarStyle switches the window's native chrome between [TitleBarNative]
+// and [TitleBarCustom], hiding or restoring the native OS titlebar. The chrome
+// in effect is [WindowState.TitleBar].
+//
+// An unknown style is ignored and recorded as a warning (see
+// [App.ResolvedConfig]).
+func (w *WindowHandle) SetTitleBarStyle(style TitleBarStyle) {
+	spec := w.liveSpec()
+	spec.TitleBarStyle = style
+	res, ok := w.resolveLive("TitleBarStyle", spec)
+	if !ok {
+		return
+	}
+	w.mu.Lock()
+	w.opts.TitleBarStyle = style
+	w.mu.Unlock()
+	w.post(func() {
+		applied := engine.SetTitleBarStyle(w.eng, uint8(res.TitleBarStyle))
+		if !applied && w.isOpen() {
+			w.warn("TitleBarStyle", "runtime titlebar changes are not supported by this backend")
+		}
+		w.notify()
+	})
+}
+
+// SetAppMenu replaces the window's application menu.
+func (w *WindowHandle) SetAppMenu(m menu.Menu) {
+	w.post(func() {
+		w.eng.SetAppMenu(m)
+	})
+}
+
+// SetAppMenuPreference changes how the window presents its application menu.
+// [AppMenuCustom] clears the OS global menu bar (macOS NSMenu, KDE Global
+// Menu) while keeping the registered menu and its keyboard shortcuts active
+// for in-window rendering. Whether an OS shell hosts the menu is
+// [WindowState.AppMenuHosted].
+func (w *WindowHandle) SetAppMenuPreference(p AppMenuPreference) {
+	w.mu.Lock()
+	w.appMenuPref = p
+	w.mu.Unlock()
+	w.post(func() {
+		engine.SetAppMenuCustom(w.eng, p == AppMenuCustom)
+		w.notify()
+	})
+}
+
+// SetContextMenuPreference changes how the window presents context menus
+// without affecting application menu hosting.
+func (w *WindowHandle) SetContextMenuPreference(p ContextMenuPreference) {
+	w.mu.Lock()
+	w.ctxMenuPref = p
+	w.mu.Unlock()
+	w.post(func() {
+		w.rewireContextMenus(p)
+		w.notify()
+	})
+}
+
+func (w *WindowHandle) rewireContextMenus(p ContextMenuPreference) {
+	win := w.nativeWindow()
+	if win == nil {
+		return
+	}
+	w.mu.Lock()
+	appPref := w.appMenuPref
+	w.mu.Unlock()
+	w.eng.CloseContextMenu()
+	if w.app == nil {
+		wireWindowMenuTargets(win, w.eng, p, appPref)
+		return
+	}
+	w.app.pAppMu.Lock()
+	popup := w.app.popup
+	w.app.pAppMu.Unlock()
+	if popup != nil {
+		popup.closeAll()
+	}
+	w.app.wireSurfaceMenuTargets(win, w.eng, p, appPref)
+}
+
+// ShowContextMenu displays a context menu at logical window coordinates (x, y).
+// It runs immediately, so call it from the platform thread, for example from an
+// event handler.
+func (w *WindowHandle) ShowContextMenu(m menu.Menu, x, y float32) {
+	w.eng.ShowContextMenu(m, x, y)
+}
+
+// OnCloseRequested registers fn to decide what happens when the user asks to
+// close the window, through the OS close button or the caption buttons of a
+// custom titlebar. It replaces [WindowConfig.CloseAction] and runs on the
+// platform thread. A nil fn restores the configured action. [WindowHandle.Close]
+// closes the window without asking.
+func (w *WindowHandle) OnCloseRequested(fn func() CloseAction) {
+	if fn == nil {
+		w.onClose.Store(nil)
+		return
+	}
+	w.onClose.Store(&fn)
+}
+
+// closeRequested reports whether the OS may close the window.
+func (w *WindowHandle) closeRequested() bool {
+	action := w.defaultClose
+	if fn := w.onClose.Load(); fn != nil {
+		action = (*fn)()
+	}
+	switch action {
+	case CloseHide:
+		w.Hide()
+		return false
+	case ClosePrevent:
+		return false
+	}
+	return true
+}

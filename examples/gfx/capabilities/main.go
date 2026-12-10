@@ -8,7 +8,6 @@ import (
 	"log"
 	"runtime"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
@@ -81,7 +80,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 
 	tr := gfx.UseTray()
 	getDoc := gfx.UseDocument()
-	appMenuHosted := gfx.UseAppMenuHosted()
+	appMenuHosted := gfx.UseWindowState(selectAppMenuHosted)
 	th := gfx.UseTheme()
 
 	kitex.UseEffect(func() {
@@ -108,13 +107,9 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	}, tr, snap.Badge, snap.TitleIdx, snap.TooltipIdx)
 
 	showContextMenu := func(x, y float32) {
-		doc := getDoc()
-		if doc == nil {
-			return
-		}
-		if host, ok := dom.HostAs[contextMenuHost](doc); ok {
+		if win := gfx.WindowOf(getDoc()); win != nil {
 			ctxMenu := buildContextMenu(store, store.snapshot(), p.Actions, tr)
-			host.ShowContextMenu(ctxMenu, x, y)
+			win.ShowContextMenu(ctxMenu, x, y)
 			store.log(fmt.Sprintf("ContextMenu: opened at (%.0f, %.0f)", x, y))
 		}
 	}
@@ -125,11 +120,8 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 			p.Actions.SetColorSchemePreference(pref)
 			return
 		}
-		if doc := getDoc(); doc != nil {
-			host, ok := dom.HostAs[interface{ SetColorSchemePreference(gfx.Preference) }](doc)
-			if ok {
-				host.SetColorSchemePreference(pref)
-			}
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetColorSchemePreference(pref)
 		}
 	}
 
@@ -449,7 +441,7 @@ func runMultiSurface(
 		SetContextMenuPreference: func(p gfx.ContextMenuPreference) gfx.ContextMenuPreference {
 			if mainWin != nil {
 				mainWin.SetContextMenuPreference(p)
-				return mainWin.ContextMenuPreference()
+				return mainWin.Config().ContextMenuPreference
 			}
 			return p
 		},
@@ -471,17 +463,15 @@ func runMultiSurface(
 				mainWin.SetOpacity(v)
 			}
 		},
-		SetMainBackdrop: func(b gfx.Backdrop) bool {
+		SetMainBackdrop: func(b gfx.Backdrop) {
 			if mainWin != nil {
-				return mainWin.SetBackdrop(b)
+				mainWin.SetBackdrop(b)
 			}
-			return false
 		},
-		SetPanelBackdrop: func(b gfx.Backdrop) bool {
+		SetPanelBackdrop: func(b gfx.Backdrop) {
 			if panel != nil {
-				return panel.SetBackdrop(b)
+				panel.SetBackdrop(b)
 			}
-			return false
 		},
 		UpdateTray: func(snap capabilitiesSnapshot) {
 			if trayHandle != nil {
@@ -507,6 +497,7 @@ func runMultiSurface(
 		Backdrop:              gfx.BackdropWindow,
 		Transparent:           true,
 		ContextMenuPreference: ctxPref,
+		CloseAction:           gfx.CloseHide,
 		AppMenu:               buildMainMenuBar(store, initialSnap, actions),
 	}
 	// Transparent: true keeps the per-pixel transparent surface armed at all
@@ -520,7 +511,6 @@ func runMultiSurface(
 		mainWinCfg.Backdrop = gfx.BackdropNone
 	}
 	mainWin = app.AddWindow(mainWinCfg)
-	mainWin.SetCloseHides(true)
 
 	if addr, ok := installDevTools(mainWin.Engine()); ok {
 		store.log("DevTools: F12 / Alt+P Pick • http://" + addr)
@@ -535,8 +525,8 @@ func runMultiSurface(
 		Backdrop:              gfx.BackdropNone,
 		TitleBarStyle:         gfx.TitleBarCustom,
 		ContextMenuPreference: ctxPref,
+		CloseAction:           gfx.CloseHide,
 	})
-	customWin.SetCloseHides(true)
 
 	panel = app.AddPanel(gfx.PanelConfig{
 		Width:      trayPanelWidth,

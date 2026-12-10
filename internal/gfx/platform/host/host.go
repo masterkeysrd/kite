@@ -149,6 +149,13 @@ func (h *Host) Warnings() []Warning {
 	return append(out, h.warnings...)
 }
 
+// Warn records a warning for field, deduplicated like the warnings produced
+// while resolving surfaces. Live setters use it to report operations the
+// backend cannot perform.
+func (h *Host) Warn(field, message string) {
+	h.record([]Warning{{Field: field, Message: message}})
+}
+
 func (h *Host) record(ws []Warning) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

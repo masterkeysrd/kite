@@ -525,7 +525,7 @@ func TestTrayPanelVisibilityAutoHeightAndTrayMenu(t *testing.T) {
 	gfxtest.Expect(t, env.GetNodeByID("panel-vis-state")).ToHaveTextContent("Paused while hidden")
 	gfxtest.Expect(t, env.GetNodeByID("panel-open-count")).ToHaveTextContent("Opens: 0")
 
-	// Left-click tray opens panel and increments UseVisible open counter.
+	// Left-click tray opens panel and increments the panel open counter.
 	env.ClickTray(tray.ClickEvent{Button: tray.ButtonLeft})
 	if !env.Visible() {
 		t.Fatal("expected panel visible after left-click on tray")
@@ -725,9 +725,8 @@ func TestTrayPanelBackdropLivesInTrayTab(t *testing.T) {
 	env.Render(App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
-			SetPanelBackdrop: func(b gfx.Backdrop) bool {
+			SetPanelBackdrop: func(b gfx.Backdrop) {
 				panelBackdrops = append(panelBackdrops, b)
-				return b != gfx.BackdropNone
 			},
 		},
 	}))

@@ -21,9 +21,9 @@ mainWin := app.AddWindow(gfx.WindowConfig{
 	Width:                 960,
 	Height:                640,
 	ContextMenuPreference: gfx.ContextMenuAuto,
+	CloseAction:           gfx.CloseHide,
 	AppMenu:               buildMainMenu(),
 })
-mainWin.SetCloseHides(true)
 
 panel := app.AddPanel(gfx.PanelConfig{
 	Width:      360,
@@ -64,8 +64,9 @@ Each surface uses a dedicated, zero-value-safe config struct:
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Engine()`, `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `SetOpacity(float32)`, `SetCloseHides(bool)`, `SetAppMenu(menu.Menu)`, `AppMenuHosted()`, `ContextMenuPreference()`, `SetContextMenuPreference(ContextMenuPreference)`, `ShowContextMenu(menu.Menu, x, y)`.
-- **`*gfx.PanelHandle`**: `Engine()`, `Visible()`, `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
+- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBarStyle(TitleBarStyle)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPreference(AppMenuPreference)`, `SetContextMenuPreference(ContextMenuPreference)`, `ShowContextMenu(menu.Menu, x, y)`, `OnCloseRequested(func() CloseAction)`, plus the surface methods shared with `PanelHandle` (below).
+- **`*gfx.PanelHandle`**: `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`, plus the shared surface methods. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
+- **Shared by windows and panels**: `Engine()`, `Document()`, `Mount(el)`, `Theme()`, `State() gfx.WindowState` (actual values after fallbacks), `Config() gfx.SurfaceConfig` (requested values), `OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`, `SetBackdrop`, `SetColorSchemePreference`, `SetOpacity`. Setters return nothing and may be called from any goroutine; see [Window handles and state](services.md#window-handles-and-state).
 - **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
 
 ## Single-call tray-panel apps (`gfx.RunTray`)
@@ -91,7 +92,7 @@ err := gfx.RunTray(ctx,
 )
 ```
 
-While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`gfx.UseVisible()`](hooks.md#visibility-and-declarative-menu--tray-hooks).
+While the panel is hidden, its engine skips GPU presentation and pauses `RequestAnimationFrame` while continuing to drain scheduled callbacks (`PostMacro` / tray menu clicks). Components can react to open/hide transitions with [`gfx.UseWindowState`](hooks.md#visibility-and-declarative-menu--tray-hooks) (`s.Visible`), and imperative code with `panel.OnStateChange`.
 
 ## Application menus (`AppMenu`) vs. Context menus (`ContextMenuPreference`)
 
@@ -106,15 +107,18 @@ Kite strictly decouples the window's **application menu** (`AppMenu`) from ephem
 | `gfx.ContextMenuNative` | Prefers OS-native context menus wherever available (macOS `NSMenu`), falling back cleanly to Kite's floating GPU popups when the platform has no modern native context menu API. |
 | `gfx.ContextMenuCustom` | Prefers Kite's GPU floating popups even on platforms with native context menus (e.g. macOS). Never disables OS `AppMenu` hosting. |
 
-Inspect `AppMenu` hosting at runtime with `win.AppMenuHosted()`, or switch context menu preference live with `win.SetContextMenuPreference(pref)`.
+Inspect `AppMenu` hosting at runtime with `win.State().AppMenuHosted`, or switch the application menu and context menu presentation live with `win.SetAppMenuPreference(pref)` and `win.SetContextMenuPreference(pref)`.
 
 ### In-window menu bar and floating popups
 
-Call `gfx.UseAppMenuHosted()` inside your root component to render `gfx.MenuBar` automatically whenever no external OS shell hosts `AppMenu` (avoiding duplicate bars on macOS or KDE with Global Menu active):
+Read `AppMenuHosted` from the window state inside your root component to render `gfx.MenuBar` automatically whenever no external OS shell hosts `AppMenu` (avoiding duplicate bars on macOS or KDE with Global Menu active):
 
 ```go
+hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
+	return s.AppMenuHosted
+})
 var topBar kitex.Node = kitex.Empty()
-if !gfx.UseAppMenuHosted() {
+if !hosted {
 	topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
 		ID:   "window-menubar",
 		Menu: appMenu,
@@ -140,4 +144,4 @@ go run ./examples/gfx/capabilities -custom-titlebar  # main window with OS-exten
 go run ./examples/gfx/capabilities -transparent      # per-pixel transparent main window surface
 ```
 
-The Appearance tab also demonstrates the ready-made custom-titlebar components (`gfx.TitleBar` with a hamburger `gfx.MenuButton`), live window-control status via `gfx.UseWindowControls()`, window-opacity chips driven by `SetOpacity` / `gfx.UseWindowOpacity()`, and declarative `style.Q().ReducedTransparency()` adaptation (see [Custom titlebars, transparency & opacity](services.md)).
+The Appearance tab also demonstrates the ready-made custom-titlebar components (`gfx.TitleBar` with a hamburger `gfx.MenuButton`), live window-control status via `gfx.UseWindowState`, window-opacity chips driven by `SetOpacity` and read back from `WindowState.Opacity`, and declarative `style.Q().ReducedTransparency()` adaptation (see [Custom titlebars, transparency & opacity](services.md)).

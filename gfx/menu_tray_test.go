@@ -33,10 +33,12 @@ import (
 
 // --- Hooks Tests --------------------------------------------------------------
 
-func TestUseVisibleHook(t *testing.T) {
+func TestUseWindowStateVisible(t *testing.T) {
 	env := gfxtest.NewTrayPanel(t, 240, 120)
 	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
-		vis := gfx.UseVisible()
+		vis := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.Visible
+		})
 		txt := "hidden"
 		if vis {
 			txt = "visible"
@@ -663,7 +665,9 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		Height:  480,
 		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
 	})
-	mainWin.SetCloseHides(true)
+	mainWin.OnCloseRequested(func() gfx.CloseAction {
+		return gfx.CloseHide
+	})
 
 	panel := app.AddPanel(gfx.PanelConfig{
 		Width:      300,
@@ -704,7 +708,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	<-pApp.ready
 
 	// Panel starts hidden.
-	if panel.Visible() {
+	if panel.State().Visible {
 		t.Fatal("expected panel to start hidden")
 	}
 
@@ -718,7 +722,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	})
 	<-synced
 
-	if !panel.Visible() {
+	if !panel.State().Visible {
 		t.Fatal("expected panel to become visible after tray left-click")
 	}
 	mockPanelWin := pApp.windows[1]
@@ -777,7 +781,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		close(escDone)
 	})
 	<-escDone
-	waitUntil(t, func() bool { return !panel.Visible() }, "panel hidden on Escape")
+	waitUntil(t, func() bool { return !panel.State().Visible }, "panel hidden on Escape")
 
 	// Pin panel and show again -> Escape must NOT hide.
 	pinDone := make(chan struct{})
@@ -788,7 +792,9 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		close(pinDone)
 	})
 	<-pinDone
-	if !panel.Visible() {
+	waitUntil(t, func() bool { return panel.State().Visible }, "pinned panel shown")
+	time.Sleep(60 * time.Millisecond)
+	if !panel.State().Visible {
 		t.Fatal("pinned panel should not hide on Escape")
 	}
 
@@ -798,7 +804,7 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 		t.Fatalf("rightHits = %d, want 1", rightHits.Load())
 	}
 
-	// Main window SetCloseHides intercepts close and hides instead.
+	// Main window CloseHide intercepts close and hides instead.
 	mockMainWin := pApp.windows[0]
 	closeAttempted := make(chan bool, 1)
 	pApp.post(func() {
@@ -807,9 +813,8 @@ func TestAppMultiSurfaceMainWindowTrayAndAutoHeightPanel(t *testing.T) {
 	if <-closeAttempted {
 		t.Fatal("expected OnCloseRequested to return false when CloseHides is true")
 	}
-	if mockMainWin.Visible() {
-		t.Fatal("expected main window to hide when closeHides=true")
-	}
+	waitUntil(t, func() bool { return !mockMainWin.Visible() },
+		"main window hidden by the CloseHide action")
 
 	app.Quit()
 	if err := <-done; err != nil {
@@ -949,7 +954,7 @@ func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 	if !openedWithAppMenu {
 		t.Fatal("expected ContextMenuCustom to still pass WindowOptions.AppMenu to native window")
 	}
-	if !win.AppMenuHosted() || !engine.AppMenuHosted(win.Engine()) {
+	if !win.State().AppMenuHosted || !engine.AppMenuHosted(win.Engine()) {
 		t.Fatal("expected AppMenuHosted() to remain true under ContextMenuCustom")
 	}
 
@@ -995,8 +1000,9 @@ func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 		win.SetContextMenuPreference(gfx.ContextMenuAuto)
 	})
 	waitUntil(t, func() bool {
-		return win.ContextMenuPreference() == gfx.ContextMenuAuto
+		return win.Config().ContextMenuPreference == gfx.ContextMenuAuto
 	}, "ContextMenuPreference updated to Auto")
+	flushMacros(t, win)
 
 	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 40, 40)
@@ -1005,7 +1011,7 @@ func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 	mw.mu.Lock()
 	_, appMenuStillPopulated := mw.appMenu.FindByID("copy")
 	mw.mu.Unlock()
-	if !appMenuStillPopulated || !win.AppMenuHosted() {
+	if !appMenuStillPopulated || !win.State().AppMenuHosted {
 		t.Fatal("expected AppMenu hosting to remain intact after SetContextMenuPreference")
 	}
 
@@ -1014,8 +1020,9 @@ func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 		win.SetContextMenuPreference(gfx.ContextMenuCustom)
 	})
 	waitUntil(t, func() bool {
-		return win.ContextMenuPreference() == gfx.ContextMenuCustom
+		return win.Config().ContextMenuPreference == gfx.ContextMenuCustom
 	}, "ContextMenuPreference updated back to Custom")
+	flushMacros(t, win)
 	pApp.post(func() {
 		win.ShowContextMenu(ctxMenu, 40, 40)
 	})
@@ -1026,7 +1033,7 @@ func TestContextMenuPreferenceCustomSkipsNativeContextMenu(t *testing.T) {
 	if got := mw.ctxMenuCalls.Load(); got != 1 {
 		t.Fatalf("native ContextMenuTarget calls = %d, want 1 after switching back to Custom", got)
 	}
-	if !win.AppMenuHosted() {
+	if !win.State().AppMenuHosted {
 		t.Fatal("expected AppMenuHosted() to remain true after switching back to ContextMenuCustom")
 	}
 
@@ -1806,7 +1813,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done1 <- appNoHost.Run(context.Background()) }()
 	<-pAppNoHost.ready
 
-	if winNoHost.AppMenuHosted() || engine.AppMenuHosted(winNoHost.Engine()) {
+	if winNoHost.State().AppMenuHosted || engine.AppMenuHosted(winNoHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
 	mw1 := pAppNoHost.windows[0]
@@ -1839,7 +1846,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done2 <- appHost.Run(context.Background()) }()
 	<-pAppHost.ready
 
-	if !winHost.AppMenuHosted() || !engine.AppMenuHosted(winHost.Engine()) {
+	if !winHost.State().AppMenuHosted || !engine.AppMenuHosted(winHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
 	mw2 := pAppHost.windows[0]
@@ -1860,7 +1867,10 @@ func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 
 	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
 		label := "in-window"
-		if gfx.UseAppMenuHosted() {
+		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.AppMenuHosted
+		})
+		if hosted {
 			label = "os-hosted"
 		}
 		return gfx.View(gfx.ViewProps{ID: "appmenu-host-state"}, kitex.Text(label))
@@ -2187,6 +2197,19 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	}
 }
 
+// flushMacros returns once every macro posted to win's engine before the call
+// has run on the platform thread, so earlier handle setters are fully applied.
+func flushMacros(t *testing.T, win *gfx.WindowHandle) {
+	t.Helper()
+	done := make(chan struct{})
+	win.Engine().PostMacro(func() { close(done) })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for posted setters to run")
+	}
+}
+
 func waitUntil(t *testing.T, cond func() bool, desc string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -2282,7 +2305,7 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 		_, ok := mw.appMenu.FindByID("reload")
 		return ok
 	}, "OS AppMenu target populated under AppMenuAuto")
-	if !win.AppMenuHosted() {
+	if !win.State().AppMenuHosted {
 		t.Fatal("expected AppMenuHosted() == true under AppMenuAuto on an OS-hosted window")
 	}
 	if hasElement(t, pApp, win, "coord-bar") {
@@ -2324,7 +2347,7 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 		_, ok := mw.appMenu.FindByID("reload")
 		return ok
 	}, "OS AppMenu target restored under AppMenuAuto")
-	if !win.AppMenuHosted() {
+	if !win.State().AppMenuHosted {
 		t.Fatal("expected AppMenuHosted() == true after switching back to AppMenuAuto")
 	}
 	waitUntil(t, func() bool {
@@ -2428,7 +2451,7 @@ func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
 		_, ok := mw.appMenu.FindByID("reload")
 		return ok
 	}, "OS AppMenu target restored after MenuButton unmount")
-	if !win.AppMenuHosted() {
+	if !win.State().AppMenuHosted {
 		t.Fatal("expected AppMenuHosted() == true after MenuButton unmount")
 	}
 	waitUntil(t, func() bool {

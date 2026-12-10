@@ -191,7 +191,7 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 	}, open())
 
 	th := UseTheme()
-	backdropActive := UseBackdropActive()
+	backdropActive := UseWindowState(backdropActiveOf)
 	tr := UseTraits()
 	pal := menuOverlayThemeFor(tr, th, backdropActive)
 	dark := th.Scheme == ColorSchemeDark
@@ -347,8 +347,9 @@ func titleBarOnInteractive(root dom.Element, n dom.Node) bool {
 // Linux/Windows, and the traffic-light inset on macOS.
 var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 	ctrl := UseWindowControls()
+	win := UseWindowState(wholeState)
 	th := UseTheme()
-	backdropActive := UseBackdropActive()
+	backdropActive := win.Backdrop != BackdropNone
 	getDoc := UseDocument()
 	tr := UseTraits()
 	pal := menuOverlayThemeFor(tr, th, backdropActive)
@@ -368,12 +369,12 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 
 	height := props.Height
 	if height <= 0 {
-		height = max(38, ctrl.SafeInset.Top)
+		height = max(38, win.SafeInset.Top)
 	}
 
 	showControls := props.ShowControls
 	if showControls == nil {
-		auto := !ctrl.ControlsOnLeft
+		auto := win.ControlsSide != ControlsLeft
 		showControls = &auto
 	}
 
@@ -500,13 +501,13 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 	}
 
 	var leadingChildren []kitex.Node
-	if ctrl.ControlsOnLeft && ctrl.SafeInset.Left > 0 {
+	if win.ControlsSide == ControlsLeft && win.SafeInset.Left > 0 {
 		// Symmetric root padding cannot cover the traffic lights on macOS, so
 		// prepend a spacer that pushes Leading content past SafeInset.Left
 		// without shifting the centered Center slot off-axis.
 		leadingChildren = append(leadingChildren, View(ViewProps{
 			Style: style.S().
-				Width(style.Px(max(0, ctrl.SafeInset.Left-10))).
+				Width(style.Px(max(0, win.SafeInset.Left-10))).
 				Height(style.Px(1)).
 				Flex(0, 0, style.Auto),
 		}))
@@ -544,7 +545,7 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 	if *showControls {
 		icons := captionPreset.icons
 		maxTmpl := icons.maximize
-		if ctrl.Maximized {
+		if win.Maximized {
 			maxTmpl = icons.restore
 		}
 		closeBtn := captionBtn(baseID+"-close",

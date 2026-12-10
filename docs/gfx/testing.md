@@ -126,8 +126,8 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | `env.ShowContextMenu(m, x, y)` | Open a context menu at `(x, y)` and flush |
 | `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
 | `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then application menu) and flush |
-| `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `gfx.UseVisible()`) |
-| `env.SetAppMenuHosted(hosted)` | Simulate external OS `AppMenu` hosting (driving `gfx.UseAppMenuHosted()`) |
+| `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
+| `env.SetAppMenuHosted(hosted)` | Simulate external OS `AppMenu` hosting (driving `WindowState.AppMenuHosted`) |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
 
@@ -135,17 +135,17 @@ If you build a standalone engine with `offscreen.New` outside `gfxtest` and want
 
 ## Test window controls, opacity, and accessibility
 
-The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.UseWindowControls()`, `gfx.UseWindowOpacity()`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
+The headless environment simulates the host-side window state that custom titlebars, whole-window opacity, and OS accessibility signals depend on, so `gfx.UseWindowControls()`, `gfx.UseWindowState`, and `style.Q().ReducedTransparency()` rules can be exercised without a physical window:
 
 | Method | Use it to |
 | --- | --- |
-| `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `UseWindowControls`) |
+| `env.Maximized()` / `env.SetMaximized(v)` | Inspect or flip the simulated maximize state (driving `WindowState.Maximized`) |
 | `env.Minimized()` | Check whether a caption button or control requested minimize |
 | `env.ControlsOnLeft()` / `env.SafeInset()` | Inspect the simulated caption-button placement and content-area insets |
 | `env.CustomTitleBar()` / `env.SetCustomTitleBar(v)` | Inspect or flip the simulated custom-titlebar chrome state |
 | `env.DragCount()` / `env.LastResizeEdge()` | Assert drag-to-move and edge-resize interactions from `WindowControls` |
 | `env.CloseRequested()` / `env.WindowMenuCalls()` | Assert `Close()` and `ShowWindowMenu(x, y)` invocations |
-| `env.Opacity()` / `env.SetOpacity(v)` | Inspect or update whole-window opacity (clamped to `[0, 1]`, driving `UseWindowOpacity`) |
+| `env.Opacity()` / `env.SetOpacity(v)` | Inspect or update whole-window opacity (clamped to `[0, 1]`, driving `WindowState.Opacity`) |
 | `env.ClientOpacityActive()` / `env.SetNativeOpacitySupported(v)` | Toggle native opacity simulation and check the client-side scene-alpha fallback path |
 | `env.NativeOpacity()` | Read the opacity value last applied by the simulated native window |
 | `env.ReducedTransparency()` / `env.SetReducedTransparency(v)` | Inspect or flip the simulated OS reduce-transparency flag (driving `UseTheme` and `style.Q().ReducedTransparency()`) |
@@ -176,6 +176,15 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 | `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Transparent`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
 
 To exercise one run, use `gfx.Run` / `gfx.RunTray` with a real platform, or the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
+
+`FakePlatform` runs a frame loop on its event-loop goroutine, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on a different goroutine than the test, exactly like on a real platform thread. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
+
+```go
+win.SetTitle("After")
+eventually(t, func() bool { return win.State().Title == "After" }, "the new title")
+```
+
+Setters on handles that are not running (before `app.Run`, or the bare handle that `gfx.WindowOf` returns for a headless `gfxtest.Environment`) apply immediately.
 
 ## Test logic without a renderer
 

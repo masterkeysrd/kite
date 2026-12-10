@@ -3,7 +3,6 @@ package main
 import (
 	"runtime"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
@@ -272,10 +271,8 @@ var MenusCard = kitex.FC("MenusCard", func(p MenusCardProps) kitex.Node {
 	setAppMenu := func(mode gfx.AppMenuPreference) {
 		if p.Actions.SetAppMenuPreference != nil {
 			p.Actions.SetAppMenuPreference(mode)
-		} else if doc := p.Store.doc(); doc != nil {
-			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
-				gfx.SetAppMenuPreference(eng, mode)
-			}
+		} else if win := gfx.WindowOf(p.Store.doc()); win != nil {
+			win.SetAppMenuPreference(mode)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.AppMenuPref = mode

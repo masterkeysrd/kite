@@ -1,0 +1,303 @@
+package gfx
+
+import (
+	"sync"
+	"sync/atomic"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+)
+
+type stateListener struct {
+	id int
+	fn func(WindowState, Changed)
+}
+
+// surface is the behaviour [WindowHandle] and [PanelHandle] share. Both embed
+// it, so every method here is part of both handles' API.
+type surface struct {
+	app *App
+	eng *Engine
+
+	pinned  atomic.Bool
+	focused atomic.Bool
+
+	mu          sync.Mutex
+	win         platform.Window
+	opts        platform.WindowOptions
+	ctxMenuPref ContextMenuPreference
+	appMenuPref AppMenuPreference
+	opacity     float32
+	opacitySet  bool
+	listeners   []stateListener
+	nextID      int
+	last        WindowState
+
+	window *WindowHandle
+	panel  *PanelHandle
+}
+
+func newSurface(
+	app *App,
+	eng *Engine,
+	opts platform.WindowOptions,
+	appMenuPref AppMenuPreference,
+	ctxMenuPref ContextMenuPreference,
+) *surface {
+	s := &surface{
+		app:         app,
+		eng:         eng,
+		opts:        opts,
+		appMenuPref: appMenuPref,
+		ctxMenuPref: ctxMenuPref,
+	}
+	engine.ConfigureStateNotifier(eng, s.notify)
+	engine.SetOwner(eng, s)
+	s.last = s.State()
+	return s
+}
+
+// SurfaceConfig holds the live settings an app last asked a window or panel
+// for. They can differ from [WindowState], which holds what the backend
+// actually applied after capability fallbacks.
+type SurfaceConfig struct {
+	// Title is the requested window title.
+	Title string
+	// TitleBarStyle is the requested titlebar chrome.
+	TitleBarStyle TitleBarStyle
+	// Opacity is the requested whole-window opacity in [0, 1].
+	Opacity float32
+	// Backdrop is the requested native backdrop.
+	Backdrop Backdrop
+	// ColorSchemePreference is the requested appearance override.
+	ColorSchemePreference Preference
+	// AppMenuPreference is the requested application menu presentation.
+	AppMenuPreference AppMenuPreference
+	// ContextMenuPreference is the requested context menu presentation.
+	ContextMenuPreference ContextMenuPreference
+	// Pinned is the requested panel pin state; always false for windows.
+	Pinned bool
+}
+
+// Config returns the settings the app last asked for. It is safe to call from
+// any goroutine.
+func (s *surface) Config() SurfaceConfig {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	opacity := float32(1)
+	if s.opacitySet {
+		opacity = s.opacity
+	}
+	return SurfaceConfig{
+		Title:                 s.opts.Title,
+		TitleBarStyle:         s.opts.TitleBarStyle,
+		Opacity:               opacity,
+		Backdrop:              s.opts.Backdrop,
+		ColorSchemePreference: s.opts.ColorSchemePreference,
+		AppMenuPreference:     s.appMenuPref,
+		ContextMenuPreference: s.ctxMenuPref,
+		Pinned:                s.pinned.Load(),
+	}
+}
+
+// Engine returns the surface's [Engine].
+func (s *surface) Engine() *Engine {
+	return s.eng
+}
+
+// Document returns the surface's DOM document.
+func (s *surface) Document() dom.Document {
+	return s.eng.Document()
+}
+
+// Mount makes el the root of the surface's document, for apps built from
+// imperative elements instead of Kitex components.
+func (s *surface) Mount(el dom.Element) {
+	s.eng.Mount(el)
+}
+
+// Theme returns the surface's current resolved [Theme].
+func (s *surface) Theme() Theme {
+	return s.eng.Theme()
+}
+
+// State returns the surface's actual state. It is safe to call from any
+// goroutine.
+func (s *surface) State() WindowState {
+	w, h, scale := engine.ViewportSize(s.eng)
+	ctrl := engine.ReadWindowControls(s.eng)
+	s.mu.Lock()
+	st := WindowState{
+		Title:                 s.opts.Title,
+		AlwaysOnTop:           s.opts.AlwaysOnTop,
+		TitleBar:              s.opts.TitleBarStyle,
+		AppMenuPreference:     s.appMenuPref,
+		ContextMenuPreference: s.ctxMenuPref,
+	}
+	opened := s.win != nil
+	s.mu.Unlock()
+	if opened || s.app == nil {
+		st.TitleBar = TitleBarNative
+		if ctrl.CustomTitleBar {
+			st.TitleBar = TitleBarCustom
+		}
+	}
+	st.Size = Size{Width: w, Height: h}
+	st.Scale = scale
+	st.Visible = s.eng.Visible()
+	st.Focused = s.focused.Load()
+	st.Maximized = ctrl.Maximized
+	st.Opacity = engine.Opacity(s.eng)
+	st.Backdrop = s.eng.EffectiveBackdrop()
+	st.ColorScheme = s.eng.Theme().Scheme
+	st.SafeInset = ctrl.SafeInset
+	if ctrl.ControlsOnLeft {
+		st.ControlsSide = ControlsLeft
+	}
+	st.AppMenuHosted = engine.AppMenuHosted(s.eng)
+	if !opened && s.app != nil && s.app.traits().AppMenuHostedByOS {
+		st.AppMenuHosted = true
+	}
+	st.Pinned = s.pinned.Load()
+	return st
+}
+
+// OnStateChange registers fn to run after every change to [WindowState], with
+// the new snapshot and the fields that changed. fn runs on the goroutine that
+// caused the change, usually the platform thread, and must not block. The
+// returned function removes the listener.
+//
+// The same change is dispatched as [EventWindowStateChange] on the document.
+func (s *surface) OnStateChange(fn func(WindowState, Changed)) (cancel func()) {
+	if fn == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	s.nextID++
+	id := s.nextID
+	s.listeners = append(s.listeners, stateListener{id: id, fn: fn})
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i, l := range s.listeners {
+			if l.id == id {
+				s.listeners = append(s.listeners[:i:i], s.listeners[i+1:]...)
+				return
+			}
+		}
+	}
+}
+
+func (s *surface) notify() {
+	next := s.State()
+	s.mu.Lock()
+	changed := diffState(s.last, next)
+	if changed == 0 {
+		s.mu.Unlock()
+		return
+	}
+	s.last = next
+	listeners := append([]stateListener(nil), s.listeners...)
+	s.mu.Unlock()
+	for _, l := range listeners {
+		l.fn(next, changed)
+	}
+	engine.DeliverToDocument(s.eng, newWindowStateEvent(next, changed))
+}
+
+func (s *surface) isOpen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.win != nil
+}
+
+func (s *surface) nativeWindow() platform.Window {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.win
+}
+
+func (s *surface) setWindow(win platform.Window) {
+	s.mu.Lock()
+	s.win = win
+	s.mu.Unlock()
+}
+
+// post runs fn on the platform thread once the surface is open, and
+// immediately before that, when there is no native window to touch.
+func (s *surface) post(fn func()) {
+	if s.isOpen() {
+		s.eng.PostMacro(fn)
+		return
+	}
+	fn()
+}
+
+func (s *surface) warn(field, message string) {
+	if s.app != nil && s.app.host != nil {
+		s.app.host.Warn(field, message)
+	}
+}
+
+func (s *surface) liveSpec() host.SurfaceSpec {
+	s.mu.Lock()
+	spec := host.SpecFromOptions(s.opts)
+	s.mu.Unlock()
+	spec.Opacity = engine.Opacity(s.eng)
+	return spec
+}
+
+func (s *surface) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
+	return s.app.resolveLive(field, spec)
+}
+
+func surfaceOf(n dom.Node) *surface {
+	if n == nil {
+		return nil
+	}
+	doc, ok := n.(dom.Document)
+	if !ok {
+		doc = n.OwnerDocument()
+	}
+	if doc == nil {
+		return nil
+	}
+	eng, ok := dom.HostAs[*Engine](doc)
+	if !ok || eng == nil {
+		return nil
+	}
+	if s, ok := engine.Owner(eng).(*surface); ok {
+		return s
+	}
+	bare := &surface{app: nil, eng: eng}
+	bare.window = &WindowHandle{surface: bare}
+	got, _ := engine.ClaimOwner(eng, bare).(*surface)
+	if got == bare {
+		engine.ConfigureStateNotifier(eng, bare.notify)
+		bare.last = bare.State()
+	}
+	return got
+}
+
+// WindowOf returns the handle of the window whose document contains n, or nil
+// when n is not inside a window: for example inside a panel (see [PanelOf]) or
+// in a terminal app. Inside a headless engine it returns a handle with no
+// native window behind it.
+func WindowOf(n dom.Node) *WindowHandle {
+	if s := surfaceOf(n); s != nil {
+		return s.window
+	}
+	return nil
+}
+
+// PanelOf returns the handle of the panel whose document contains n, or nil
+// when n is not inside a panel.
+func PanelOf(n dom.Node) *PanelHandle {
+	if s := surfaceOf(n); s != nil {
+		return s.panel
+	}
+	return nil
+}

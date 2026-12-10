@@ -165,15 +165,9 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
 
-	h := &WindowHandle{
-		app: a,
-		cfg: windowConfig{
-			WindowOptions: spec.options(),
-			ctxMenuPref:   cfg.ContextMenuPreference,
-			appMenuPref:   cfg.AppMenuPreference,
-		},
-		eng: eng,
-	}
+	s := newSurface(a, eng, spec.options(), cfg.AppMenuPreference, cfg.ContextMenuPreference)
+	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction}
+	s.window = h
 	a.mu.Lock()
 	a.windows = append(a.windows, h)
 	a.mu.Unlock()
@@ -210,12 +204,11 @@ func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	}
 	AttachContextMenuFallback(eng)
 
-	p := &PanelHandle{
-		app: a,
-		cfg: cfg,
-		eng: eng,
-	}
+	s := newSurface(a, eng, cfg.spec.options(), AppMenuAuto, ContextMenuAuto)
+	p := &PanelHandle{surface: s, cfg: cfg}
+	s.panel = p
 	p.pinned.Store(cfg.pinned)
+	s.last = s.State()
 	p.wireEscapeHide()
 
 	a.mu.Lock()
@@ -404,32 +397,19 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, surf, err := a.openSurfaceWindow(pApp, wh.cfg.WindowOptions, wh.cfg.ctxMenuPref, wh.cfg.appMenuPref, wh.eng, func() bool {
-			if wh.closeHides.Load() {
-				wh.Hide()
-				return false
-			}
-			return true
-		})
+		win, surf, err := a.openSurfaceWindow(pApp, wh.surface, wh.closeRequested)
 		if err != nil {
 			return err
 		}
-		wh.mu.Lock()
-		wh.win = win
-		wh.mu.Unlock()
 		openedWins = append(openedWins, win)
 		openedSurfaces = append(openedSurfaces, surf)
 	}
 
 	for _, ph := range panels {
-		winOpts := ph.cfg.spec.options()
-		win, surf, err := a.openSurfaceWindow(pApp, winOpts, ContextMenuAuto, AppMenuAuto, ph.eng, nil)
+		win, surf, err := a.openSurfaceWindow(pApp, ph.surface, nil)
 		if err != nil {
 			return err
 		}
-		ph.mu.Lock()
-		ph.win = win
-		ph.mu.Unlock()
 		ph.eng.Document().AddEventListener(event.EventVisibilityChange, func(ev event.Event) {
 			ve, ok := ev.(*event.VisibilityEvent)
 			if !ok {
@@ -486,12 +466,14 @@ func (a *App) Run(ctx context.Context) error {
 
 func (a *App) openSurfaceWindow(
 	pApp platform.App,
-	winOpts platform.WindowOptions,
-	ctxPref ContextMenuPreference,
-	appMenuPref AppMenuPreference,
-	eng *Engine,
+	s *surface,
 	onCloseReq func() bool,
 ) (platform.Window, Surface, error) {
+	eng := s.eng
+	s.mu.Lock()
+	winOpts := s.opts
+	ctxPref, appMenuPref := s.ctxMenuPref, s.appMenuPref
+	s.mu.Unlock()
 	if winOpts.AppMenu != nil {
 		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
 		winOpts.AppMenu = &wrapped
@@ -503,18 +485,20 @@ func (a *App) openSurfaceWindow(
 	var frameSync platform.FrameSyncTarget
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
-	var lastCtrlMaximized bool
-	var lastCtrlInset geom.Edges
 
 	handler := platform.Handler{
 		OnInput: eng.HandleInput,
 		OnResize: func(w, ht, scale float32) {
 			eng.Resize(w, ht, scale)
-			trackWindowControlsChange(win, eng, &lastCtrlMaximized, &lastCtrlInset)
+			if engine.RefreshWindowControls(eng) {
+				s.notify()
+			}
 		},
 		OnVisibilityChange: eng.SetVisible,
 		OnCloseRequested:   onCloseReq,
 		OnFocusChange: func(focused bool) {
+			s.focused.Store(focused)
+			s.notify()
 			if focused {
 				a.pAppMu.Lock()
 				popup := a.popup
@@ -571,6 +555,7 @@ func (a *App) openSurfaceWindow(
 	if err != nil {
 		return nil, nil, err
 	}
+	s.setWindow(win)
 	imeTarget, hasIME = win.(platform.IMETarget)
 	frameSync, _ = win.(platform.FrameSyncTarget)
 
@@ -588,10 +573,7 @@ func (a *App) openSurfaceWindow(
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, ctxPref, appMenuPref)
 	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
-	if ctrl, ok := win.(platform.WindowControlsTarget); ok {
-		lastCtrlMaximized = ctrl.Maximized()
-		lastCtrlInset = ctrl.SafeInset()
-	}
+	s.notify()
 	return win, surf, nil
 }
 
@@ -632,187 +614,6 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref C
 	}
 }
 
-// WindowHandle controls a window registered with [App.AddWindow].
-type WindowHandle struct {
-	app        *App
-	cfg        windowConfig
-	eng        *Engine
-	closeHides atomic.Bool
-
-	mu  sync.Mutex
-	win platform.Window
-}
-
-// Engine returns the window's [Engine].
-func (w *WindowHandle) Engine() *Engine {
-	return w.eng
-}
-
-// Show displays the window.
-func (w *WindowHandle) Show() {
-	w.eng.SetVisible(true)
-	w.mu.Lock()
-	win := w.win
-	w.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.Show()
-	}
-}
-
-// Hide hides the window without destroying it.
-func (w *WindowHandle) Hide() {
-	w.mu.Lock()
-	win := w.win
-	w.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.Hide()
-	}
-	w.eng.SetVisible(false)
-}
-
-// SetTitle changes the window title.
-func (w *WindowHandle) SetTitle(title string) {
-	w.mu.Lock()
-	w.cfg.Title = title
-	win := w.win
-	w.mu.Unlock()
-	if win != nil {
-		win.SetTitle(title)
-	}
-}
-
-// Close closes the window and its engine.
-func (w *WindowHandle) Close() {
-	w.mu.Lock()
-	win := w.win
-	w.mu.Unlock()
-	if win != nil {
-		win.Close()
-	}
-	w.eng.Close()
-}
-
-// SetAppMenu replaces the window's application menu.
-func (w *WindowHandle) SetAppMenu(m menu.Menu) {
-	w.eng.SetAppMenu(m)
-}
-
-// SetAppMenuPreference updates how the window presents its registered AppMenu
-// at runtime. [AppMenuCustom] clears the OS global menu bar (macOS NSMenu, KDE
-// Global Menu) while keeping the registered menu and its compiled keyboard
-// shortcuts active for in-window rendering via [MenuBar] or [MenuButton].
-func (w *WindowHandle) SetAppMenuPreference(p AppMenuPreference) {
-	w.mu.Lock()
-	w.cfg.appMenuPref = p
-	w.mu.Unlock()
-	SetAppMenuPreference(w.eng, p)
-}
-
-// AppMenuPreference returns the window's configured [AppMenuPreference].
-func (w *WindowHandle) AppMenuPreference() AppMenuPreference {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.cfg.appMenuPref
-}
-
-// AppMenuHosted reports whether an external OS shell (such as macOS global
-// NSMenu or KDE Global Menu) is hosting the window's application menu. Before
-// the window opens, it returns true on macOS and false elsewhere.
-func (w *WindowHandle) AppMenuHosted() bool {
-	w.mu.Lock()
-	win := w.win
-	w.mu.Unlock()
-	if win != nil {
-		if target, ok := win.(platform.AppMenuTarget); ok {
-			return target.HasAppMenuHost()
-		}
-		return false
-	}
-	if engine.AppMenuHosted(w.eng) {
-		return true
-	}
-	return w.app.traits().AppMenuHostedByOS
-}
-
-// ContextMenuPreference returns the window's configured [ContextMenuPreference].
-func (w *WindowHandle) ContextMenuPreference() ContextMenuPreference {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.cfg.ctxMenuPref
-}
-
-// SetContextMenuPreference updates the window's preference for presenting
-// ephemeral context menus at runtime without affecting AppMenu hosting.
-func (w *WindowHandle) SetContextMenuPreference(p ContextMenuPreference) {
-	w.mu.Lock()
-	w.cfg.ctxMenuPref = p
-	win := w.win
-	w.mu.Unlock()
-	if win == nil {
-		return
-	}
-	w.eng.CloseContextMenu()
-	if w.app != nil {
-		w.app.pAppMu.Lock()
-		popup := w.app.popup
-		w.app.pAppMu.Unlock()
-		if popup != nil {
-			popup.closeAll()
-		}
-		w.app.wireSurfaceMenuTargets(win, w.eng, p, w.cfg.appMenuPref)
-	} else {
-		wireWindowMenuTargets(win, w.eng, p, w.cfg.appMenuPref)
-	}
-}
-
-// ShowContextMenu displays a context menu at logical window coordinates (x, y).
-func (w *WindowHandle) ShowContextMenu(m menu.Menu, x, y float32) {
-	w.eng.ShowContextMenu(m, x, y)
-}
-
-// SetCloseHides configures whether clicking the window's close button hides
-// the window instead of closing it.
-func (w *WindowHandle) SetCloseHides(v bool) {
-	w.closeHides.Store(v)
-}
-
-// SetTitleBarStyle switches the window's native chrome between [TitleBarNative]
-// and [TitleBarCustom] at runtime, hiding or restoring the native OS titlebar.
-// It returns true when the platform applied the change; consumers using
-// [UseWindowControls] re-render with the updated custom-titlebar state and
-// safe insets.
-//
-// An unknown style is ignored and recorded as a warning (see
-// [App.ResolvedConfig]); the call then returns false.
-func (w *WindowHandle) SetTitleBarStyle(s TitleBarStyle) bool {
-	spec := w.liveSpec()
-	spec.TitleBarStyle = s
-	res, ok := w.app.resolveLive("TitleBarStyle", spec)
-	if !ok {
-		return false
-	}
-	w.mu.Lock()
-	w.cfg.TitleBarStyle = res.TitleBarStyle
-	w.mu.Unlock()
-	return engine.SetTitleBarStyle(w.eng, uint8(res.TitleBarStyle))
-}
-
-// liveSpec returns the window's current settings for [host.Host.ResolveLive].
-func (w *WindowHandle) liveSpec() host.SurfaceSpec {
-	w.mu.Lock()
-	spec := host.SpecFromOptions(w.cfg.WindowOptions)
-	w.mu.Unlock()
-	spec.Opacity = engine.Opacity(w.eng)
-	return spec
-}
-
-func (w *WindowHandle) applyColorSchemePreference(pref Preference) {
-	w.mu.Lock()
-	w.cfg.ColorSchemePreference = pref
-	w.mu.Unlock()
-	w.eng.SetColorSchemePreference(pref)
-}
-
 // resolveLive sends a live change through the host so it gets the same
 // checks and fallbacks as creation-time settings. It reports false when the
 // change was invalid and must be ignored.
@@ -821,59 +622,6 @@ func (a *App) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec
 		return spec, true
 	}
 	return a.host.ResolveLive(field, spec)
-}
-
-// Theme returns the window's current resolved [Theme].
-func (w *WindowHandle) Theme() Theme {
-	return w.eng.Theme()
-}
-
-// Backdrop returns the window's configured [Backdrop] preference.
-func (w *WindowHandle) Backdrop() Backdrop {
-	return w.eng.Backdrop()
-}
-
-// EffectiveBackdrop returns the window's active native [Backdrop], or
-// [BackdropNone] when no translucent backdrop is active.
-func (w *WindowHandle) EffectiveBackdrop() Backdrop {
-	return w.eng.EffectiveBackdrop()
-}
-
-// BackdropActive reports whether a native translucent backdrop is active on the window.
-func (w *WindowHandle) BackdropActive() bool {
-	return w.eng.BackdropActive()
-}
-
-// SetBackdrop switches the window's native backdrop material at runtime (or
-// [BackdropNone] for an opaque window) and returns whether a native backdrop is
-// active after the change.
-//
-// The change goes through the same validation and fallbacks as
-// [WindowConfig.Backdrop]: where the backend has no backdrop support the
-// window stays opaque and a warning is recorded (see [App.ResolvedConfig]),
-// and an unknown value is ignored with a warning.
-func (w *WindowHandle) SetBackdrop(b Backdrop) bool {
-	spec := w.liveSpec()
-	spec.Backdrop = b
-	res, ok := w.app.resolveLive("Backdrop", spec)
-	if !ok {
-		return w.eng.BackdropActive()
-	}
-	w.mu.Lock()
-	w.cfg.Backdrop = res.Backdrop
-	w.mu.Unlock()
-	return w.eng.SetBackdrop(res.Backdrop)
-}
-
-// SetColorSchemePreference updates the window's app-level color-scheme
-// override and synchronizes its native chrome. An unknown preference is
-// ignored and recorded as a warning.
-func (w *WindowHandle) SetColorSchemePreference(pref Preference) {
-	spec := w.liveSpec()
-	spec.ColorSchemePreference = pref
-	if res, ok := w.app.resolveLive("ColorSchemePreference", spec); ok {
-		w.applyColorSchemePreference(res.ColorSchemePreference)
-	}
 }
 
 // SetColorSchemePreference updates the app-level color-scheme override across
@@ -901,25 +649,22 @@ func (a *App) SetColorSchemePreference(pref Preference) {
 
 // PanelHandle controls a persistent floating panel registered with
 // [App.AddPanel].
+//
+// Panels share their state, configuration, theme and change notifications
+// with [WindowHandle]; Show, Hide, Toggle, ShowAnchored and SetPinned exist
+// only here. Every setter may be called from any goroutine and takes effect
+// on the platform thread.
 type PanelHandle struct {
-	app               *App
+	*surface
+
 	cfg               panelConfig
-	eng               *Engine
-	pinned            atomic.Bool
 	syncingAutoHeight atomic.Bool
 
-	mu             sync.Mutex
-	win            platform.Window
 	lastAutoHeight float32
 	lastAnchor     geom.Rect
 	hasLastAnchor  bool
 	explicitHide   bool
 	lastBlurHide   time.Time
-}
-
-// Engine returns the panel's [Engine].
-func (p *PanelHandle) Engine() *Engine {
-	return p.eng
 }
 
 func (p *PanelHandle) wireEscapeHide() {
@@ -929,79 +674,10 @@ func (p *PanelHandle) wireEscapeHide() {
 			return
 		}
 		if !p.pinned.Load() {
-			p.Hide()
+			p.hideNow()
 			ke.PreventDefault()
 		}
 	})
-}
-
-// Theme returns the panel's current resolved [Theme].
-func (p *PanelHandle) Theme() Theme {
-	return p.eng.Theme()
-}
-
-// Backdrop returns the panel's configured [Backdrop] preference.
-func (p *PanelHandle) Backdrop() Backdrop {
-	return p.eng.Backdrop()
-}
-
-// EffectiveBackdrop returns the panel's active native [Backdrop], or
-// [BackdropNone] when no translucent backdrop is active.
-func (p *PanelHandle) EffectiveBackdrop() Backdrop {
-	return p.eng.EffectiveBackdrop()
-}
-
-// BackdropActive reports whether a native translucent backdrop is active on the panel.
-func (p *PanelHandle) BackdropActive() bool {
-	return p.eng.BackdropActive()
-}
-
-// SetBackdrop switches the panel's native backdrop material at runtime (or
-// [BackdropNone] for an opaque panel) and returns whether a native backdrop is
-// active after the change.
-//
-// The change goes through the same validation and fallbacks as
-// [PanelConfig.Backdrop]: where the backend has no backdrop support the panel
-// stays opaque and a warning is recorded (see [App.ResolvedConfig]), and an
-// unknown value is ignored with a warning.
-func (p *PanelHandle) SetBackdrop(b Backdrop) bool {
-	spec := p.liveSpec()
-	spec.Backdrop = b
-	res, ok := p.app.resolveLive("Backdrop", spec)
-	if !ok {
-		return p.eng.BackdropActive()
-	}
-	p.mu.Lock()
-	p.cfg.spec.backdrop = res.Backdrop
-	p.mu.Unlock()
-	return p.eng.SetBackdrop(res.Backdrop)
-}
-
-// SetColorSchemePreference updates the panel's app-level color-scheme override
-// and synchronizes its native chrome/backdrop tint. An unknown preference is
-// ignored and recorded as a warning.
-func (p *PanelHandle) SetColorSchemePreference(pref Preference) {
-	spec := p.liveSpec()
-	spec.ColorSchemePreference = pref
-	if res, ok := p.app.resolveLive("ColorSchemePreference", spec); ok {
-		p.applyColorSchemePreference(res.ColorSchemePreference)
-	}
-}
-
-// liveSpec returns the panel's current settings for [host.Host.ResolveLive].
-func (p *PanelHandle) liveSpec() host.SurfaceSpec {
-	p.mu.Lock()
-	spec := host.SpecFromOptions(p.cfg.spec.options())
-	p.mu.Unlock()
-	spec.Opacity = engine.Opacity(p.eng)
-	return spec
-}
-
-func (p *PanelHandle) applyColorSchemePreference(pref Preference) {
-	p.mu.Lock()
-	p.cfg.spec.colorSchemePreference = pref
-	p.mu.Unlock()
-	p.eng.SetColorSchemePreference(pref)
 }
 
 func (p *PanelHandle) syncAutoHeight() {
@@ -1037,12 +713,10 @@ func (p *PanelHandle) syncAutoHeight() {
 	}
 }
 
-// Visible reports whether the panel is currently visible.
-func (p *PanelHandle) Visible() bool {
-	p.mu.Lock()
-	win := p.win
-	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
+// visible reports whether the panel is currently shown, preferring the native
+// window's answer.
+func (p *PanelHandle) visible() bool {
+	if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
 		return pt.Visible()
 	}
 	return p.eng.Visible()
@@ -1056,6 +730,10 @@ type trayAnchorProvider interface {
 // supported, falling back to the last known tray anchor or the platform's
 // default tray-panel corner.
 func (p *PanelHandle) Show() {
+	p.post(p.showNow)
+}
+
+func (p *PanelHandle) showNow() {
 	p.eng.SetVisible(true)
 	p.syncAutoHeight()
 	var liveAnchor geom.Rect
@@ -1081,6 +759,10 @@ func (p *PanelHandle) Show() {
 
 // Hide hides the panel and pauses rendering.
 func (p *PanelHandle) Hide() {
+	p.post(p.hideNow)
+}
+
+func (p *PanelHandle) hideNow() {
 	p.mu.Lock()
 	p.explicitHide = true
 	win := p.win
@@ -1102,15 +784,23 @@ func (p *PanelHandle) recentlyHiddenByBlur() bool {
 
 // Toggle toggles panel visibility.
 func (p *PanelHandle) Toggle() {
-	if p.Visible() {
-		p.Hide()
-	} else {
-		p.Show()
-	}
+	p.post(func() {
+		if p.visible() {
+			p.hideNow()
+		} else {
+			p.showNow()
+		}
+	})
 }
 
 // ShowAnchored shows the panel positioned relative to anchor when hasAnchor is true.
 func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	p.post(func() {
+		p.showAnchoredNow(anchor, hasAnchor)
+	})
+}
+
+func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
 	p.eng.SetVisible(true)
 	p.syncAutoHeight()
 	p.mu.Lock()
@@ -1128,12 +818,12 @@ func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 // SetPinned controls whether the panel stays open across blur and Escape.
 func (p *PanelHandle) SetPinned(v bool) {
 	p.pinned.Store(v)
-	p.mu.Lock()
-	win := p.win
-	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.SetPinned(v)
-	}
+	p.post(func() {
+		if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
+			pt.SetPinned(v)
+		}
+		p.notify()
+	})
 }
 
 // TrayHandle manages a system tray item registered with [App.AddTray].
@@ -1252,8 +942,8 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	th.mu.Unlock()
 
 	if th.useCustomTrayMenu() && hasMenu && (ev.Button == tray.ButtonRight || (panel == nil && ev.Button == tray.ButtonLeft)) {
-		if panel != nil && panel.Visible() && !panel.pinned.Load() {
-			panel.Hide()
+		if panel != nil && panel.visible() && !panel.pinned.Load() {
+			panel.hideNow()
 		}
 		th.app.pAppMu.Lock()
 		popup := th.app.popup
@@ -1267,16 +957,16 @@ func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
 	if panel != nil {
 		switch ev.Button {
 		case tray.ButtonLeft:
-			if panel.Visible() {
-				panel.Hide()
+			if panel.visible() {
+				panel.hideNow()
 			} else if !panel.recentlyHiddenByBlur() {
-				panel.ShowAnchored(ev.Anchor, ev.HasAnchor)
+				panel.showAnchoredNow(ev.Anchor, ev.HasAnchor)
 			}
 			return
 		case tray.ButtonRight:
 			if hasMenu {
-				if panel.Visible() && !panel.pinned.Load() {
-					panel.Hide()
+				if panel.visible() && !panel.pinned.Load() {
+					panel.hideNow()
 				}
 				return
 			}

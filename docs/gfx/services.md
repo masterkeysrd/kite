@@ -24,6 +24,7 @@ platforms: [GFX]
 | `Backdrop`, `ColorSchemePreference` | Native translucent material and light/dark override; both can change later through `WindowHandle` setters |
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
 | `AppMenu`, `AppMenuPreference`, `ContextMenuPreference` | Initial application menu and how menus are presented (`Auto`, `Native` or `Custom`) |
+| `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` overrides it at runtime |
 | `CanvasID` | In a browser, the `<canvas id="...">` to draw into |
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `ClearColor`, `Backdrop`, `ColorSchemePreference`, `Transparent`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
@@ -42,6 +43,32 @@ err := gfx.Run(ctx, gfx.WindowConfig{
 	gfx.CreateRoot(w.Engine()).Render(App())
 })
 ```
+
+## Window handles and state
+
+`WindowHandle` and `PanelHandle` share one set of methods for state, configuration and change notification; `PanelHandle` adds `Toggle`, `ShowAnchored` and `SetPinned`. Everything works without Kitex.
+
+- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBarStyle`, `SetAppMenuPreference`, `SetContextMenuPreference`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
+- **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
+- **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
+- **`gfx.WindowOf(n)`** and **`gfx.PanelOf(n)`** return the handle of the window or panel whose document contains a node, so imperative widgets never need the engine.
+
+```go
+win := gfx.WindowOf(button)
+win.SetOpacity(0.8)
+cancel := win.OnStateChange(func(s gfx.WindowState, c gfx.Changed) {
+	if c.Has(gfx.ChangedMaximized) {
+		log.Printf("maximized = %v", s.Maximized)
+	}
+})
+defer cancel()
+```
+
+Values a backend cannot read are zero with a `...Known` flag set to false: `PositionKnown`, `MinimizedKnown`, `FullscreenKnown` and `DisplayKnown` are false on every backend today, so `Position`, `Minimized`, `Fullscreen` and `Display` are not reported yet. `AlwaysOnTop` is the creation-time value.
+
+Close the window through the user's close button with `win.OnCloseRequested(func() gfx.CloseAction { return gfx.CloseHide })`; return `gfx.ClosePrevent` while an "unsaved changes" dialog is open. `win.Close()` always closes.
+
+In Kitex components, `gfx.UseWindow()` returns the same handle and `gfx.UseWindowState(sel)` re-renders only when the selected part of `State()` changes. Both are thin wrappers: `gfx.WindowOf(document)` plus `OnStateChange`.
 
 ## Where a GFX app runs
 
@@ -158,9 +185,9 @@ Validate user-provided input before calling these functions, and don't pass untr
 
 `WindowConfig.TitleBarStyle` selects the window chrome: `TitleBarNative` keeps the default OS chrome, while `TitleBarCustom` extends content into the titlebar area so apps can render unified headerbars. macOS keeps native traffic lights and reports their safe inset, Windows removes the top non-client bar via `WM_NCCALCSIZE` (preserving rounded corners and Aero Snap), and Wayland/X11 open frameless windows wired to native move, resize, maximize, and window-menu requests.
 
-`gfx.UseWindowControls()` returns the low-level `gfx.WindowControls` actions (`StartDrag`, `StartResize(edge)`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu(x, y)`) plus layout hints (`Maximized`, `ControlsOnLeft`, `SafeInset`, `CustomTitleBar`) so custom titlebars need zero OS-specific APIs. The ready-made `gfx.TitleBar` component (with `Leading`, `Center`, and `Trailing` slots) handles drag-to-move, double-click maximize, right-click window menu, and OS caption buttons, and `gfx.MenuButton` renders a hamburger button that opens a `core/menu.Menu` through Kite's floating popup stack.
+`gfx.UseWindowControls()` returns the low-level `gfx.WindowControls` actions (`StartDrag`, `StartResize(edge)`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu(x, y)`) so custom titlebars need zero OS-specific APIs; the layout hints (`Maximized`, `ControlsSide`, `SafeInset`, `TitleBar`) are part of `WindowState` and read with `gfx.UseWindowState`. The ready-made `gfx.TitleBar` component (with `Leading`, `Center`, and `Trailing` slots) handles drag-to-move, double-click maximize, right-click window menu, and OS caption buttons, and `gfx.MenuButton` renders a hamburger button that opens a `core/menu.Menu` through Kite's floating popup stack.
 
-`Transparent: true` requests a per-pixel transparent surface without requiring a backdrop, which pairs with root `View` `Background(RGBA)` or `SetClearColor(...)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, available through the runtime `SetOpacity(float32)` / `Opacity() float32` on `Engine`, `WindowHandle`, and `PanelHandle`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Subscribe with `gfx.UseWindowOpacity()` to re-render on changes.
+`Transparent: true` requests a per-pixel transparent surface without requiring a backdrop, which pairs with root `View` `Background(RGBA)` or `SetClearColor(...)` for Ghostty/Alacritty-style adjustable background opacity. Whole-window opacity is live state, set with `SetOpacity(float32)` on `WindowHandle` and `PanelHandle` and read back from `State().Opacity`; the OS applies it natively where supported (macOS `NSWindow.setAlphaValue:`, Windows `WS_EX_LAYERED`, X11 `_NET_WM_WINDOW_OPACITY`, browser `canvas.style.opacity`) and the engine otherwise fades the rendered scene client-side. Select `s.Opacity` with `gfx.UseWindowState` to re-render on changes.
 
 The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTransparency` (via `gfx.UseTheme()`), and `style.Q().ReducedTransparency()` matches it declaratively inside `Style.Media(...)` so translucent surfaces can swap for solid ones. The optional `MacOS`, `Windows`, and `Linux` fields of `WindowConfig` and `PanelConfig` expose typed, zero-value-safe per-OS overrides (backdrop materials, corner style, display backend, and Wayland decoration tier) as plain Go structs with no build tags. Run `go run ./examples/gfx/capabilities` (Appearance tab, plus the `-custom-titlebar` and `-transparent` flags) for a live showcase.
 

@@ -20,11 +20,7 @@ func TestWindowConfigTitleBarStyle(t *testing.T) {
 	}
 }
 
-func TestWindowControlsSetTitleBarStyleNoEngine(t *testing.T) {
-	ctrl := WindowControls{}
-	if ctrl.SetTitleBarStyle != nil {
-		t.Error("zero WindowControls.SetTitleBarStyle should be nil")
-	}
+func TestEngineSetTitleBarStyleNoEngine(t *testing.T) {
 	if engine.SetTitleBarStyle(nil, uint8(TitleBarCustom)) {
 		t.Error("engine.SetTitleBarStyle(nil, ...) = true, want false")
 	}

@@ -1195,7 +1195,7 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 	openIdx, setOpenIdx := kitex.UseState(-1)
 	floatingActive, setFloatingActive := kitex.UseState(false)
 	getDoc := UseDocument()
-	hosted := UseAppMenuHosted()
+	hosted := UseWindowState(appMenuHostedOf)
 	engineMenu := useEngineAppMenu()
 	barRef := kitex.UseRef[*element.ViewElement](nil)
 	btnRefs := kitex.UseRef[*map[int]*element.ButtonElement](nil)
@@ -1317,7 +1317,7 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 	}, hidden, openIdx(), len(effectiveMenu.Items))
 
 	th := UseTheme()
-	backdropActive := UseBackdropActive()
+	backdropActive := UseWindowState(backdropActiveOf)
 	tr := UseTraits()
 	pal := menuOverlayThemeFor(tr, th, backdropActive)
 

@@ -24,17 +24,6 @@ const (
 	AppMenuCustom
 )
 
-// SetAppMenuPreference updates eng's runtime [AppMenuPreference].
-// [AppMenuCustom] suppresses OS global menu bar hosting (clearing the OS bar
-// while keeping the registered menu and its compiled shortcuts active) so the
-// app renders its AppMenu in-window via [MenuBar] or [MenuButton].
-func SetAppMenuPreference(eng *Engine, p AppMenuPreference) {
-	if eng == nil {
-		return
-	}
-	engine.SetAppMenuCustom(eng, p == AppMenuCustom)
-}
-
 // resolveEngineAppMenu returns the engine's registered application menu from
 // doc's host, or the zero menu when doc has no engine host.
 func resolveEngineAppMenu(doc dom.Document) menu.Menu {

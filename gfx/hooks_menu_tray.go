@@ -91,26 +91,12 @@ func equalMenuCallbacksPresence(a, b menu.Menu) bool {
 	return true
 }
 
-type visibleHost interface {
-	Visible() bool
-}
-
 type appMenuHost interface {
 	SetAppMenu(menu.Menu)
 }
 
 type trayHost interface {
 	Tray() tray.Tray
-}
-
-func currentVisible(doc dom.Document) bool {
-	if doc == nil {
-		return true
-	}
-	if h, ok := dom.HostAs[visibleHost](doc); ok {
-		return h.Visible()
-	}
-	return true
 }
 
 func resolveTray(doc dom.Document) tray.Tray {
@@ -121,62 +107,6 @@ func resolveTray(doc dom.Document) tray.Tray {
 		return h.Tray()
 	}
 	return nil
-}
-
-func resolveAppMenuHosted(doc dom.Document) bool {
-	if doc == nil {
-		return false
-	}
-	if eng, ok := dom.HostAs[*Engine](doc); ok {
-		return engine.AppMenuHosted(eng)
-	}
-	return false
-}
-
-// UseAppMenuHosted reports whether an external OS shell (such as macOS global
-// NSMenu or KDE Global Menu) is currently hosting the window's application
-// menu, and re-renders whenever host availability changes. When false, the
-// application should render an in-window [MenuBar].
-func UseAppMenuHosted() bool {
-	getDoc := UseDocument()
-	hosted, setHosted := kitex.UseState(resolveAppMenuHosted(getDoc()))
-	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(engine.EventAppMenuHostChange, func(event.Event) {
-			setHosted(resolveAppMenuHosted(doc))
-		})
-		if cur := resolveAppMenuHosted(doc); cur != hosted() {
-			setHosted(cur)
-		}
-		return sub.Cancel
-	})
-	return hosted()
-}
-
-// UseVisible returns the host window or panel's current visibility and
-// re-renders the component whenever visibility changes.
-func UseVisible() bool {
-	getDoc := UseDocument()
-	visible, setVisible := kitex.UseState(currentVisible(getDoc()))
-	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(event.EventVisibilityChange, func(ev event.Event) {
-			if change, ok := ev.(*event.VisibilityEvent); ok {
-				setVisible(change.Visible)
-			}
-		})
-		if v := currentVisible(doc); v != visible() {
-			setVisible(v)
-		}
-		return sub.Cancel
-	})
-	return visible()
 }
 
 // UseAppMenu declaratively binds m as the engine's application menu while the

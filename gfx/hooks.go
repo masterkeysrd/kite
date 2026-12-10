@@ -104,13 +104,6 @@ func UseViewport() Size {
 	return size()
 }
 
-// UseWindowSize returns the current window content dimensions in logical pixels
-// and re-renders the component whenever the window is resized. It is an alias
-// for [UseViewport].
-func UseWindowSize() Size {
-	return UseViewport()
-}
-
 type themeStateHost interface {
 	Theme() theme.Theme
 }
@@ -147,82 +140,6 @@ func UseTheme() Theme {
 		return sub.Cancel
 	})
 	return cur()
-}
-
-type backdropStateHost interface {
-	BackdropActive() bool
-}
-
-type effectiveBackdropHost interface {
-	EffectiveBackdrop() theme.Backdrop
-}
-
-func currentBackdropActive(doc dom.Document) bool {
-	if doc == nil {
-		return false
-	}
-	if h, ok := dom.HostAs[backdropStateHost](doc); ok {
-		return h.BackdropActive()
-	}
-	return false
-}
-
-func currentBackdrop(doc dom.Document) Backdrop {
-	if doc == nil {
-		return BackdropNone
-	}
-	if h, ok := dom.HostAs[effectiveBackdropHost](doc); ok {
-		return h.EffectiveBackdrop()
-	}
-	return BackdropNone
-}
-
-// UseBackdrop returns the host window or panel's currently active native
-// [Backdrop] material ([BackdropNone] when opaque or unsupported), and
-// re-renders whenever the active backdrop or material changes.
-func UseBackdrop() Backdrop {
-	getDoc := UseDocument()
-	cur, setCur := kitex.UseState(currentBackdrop(getDoc()))
-	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-			if change, ok := ev.(*theme.BackdropEvent); ok {
-				setCur(change.Backdrop)
-			}
-		})
-		if b := currentBackdrop(doc); b != cur() {
-			setCur(b)
-		}
-		return sub.Cancel
-	})
-	return cur()
-}
-
-// UseBackdropActive reports whether the host window or panel currently has an
-// active native translucent backdrop (e.g. macOS vibrancy, Win11 Mica/Acrylic,
-// KDE Wayland blur), and re-renders whenever that activation state changes.
-func UseBackdropActive() bool {
-	getDoc := UseDocument()
-	active, setActive := kitex.UseState(currentBackdropActive(getDoc()))
-	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(event.EventBackdropChange, func(ev event.Event) {
-			if change, ok := ev.(*theme.BackdropEvent); ok {
-				setActive(change.Active)
-			}
-		})
-		if cur := currentBackdropActive(doc); cur != active() {
-			setActive(cur)
-		}
-		return sub.Cancel
-	})
-	return active()
 }
 
 type clipboardHost interface {

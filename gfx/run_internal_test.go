@@ -80,11 +80,11 @@ func TestRunTrayBindsPanelToTray(t *testing.T) {
 	if fake.tray.Title() != "T" {
 		t.Errorf("tray title = %q, want T", fake.tray.Title())
 	}
-	if panel.Visible() {
+	if panel.visible() {
 		t.Error("tray panel must start hidden")
 	}
 	fake.tray.Click(tray.ClickEvent{Button: tray.ButtonLeft})
-	if !panel.Visible() {
+	if !panel.visible() {
 		t.Error("left click on the tray did not show the panel")
 	}
 	panel.Engine().Close()

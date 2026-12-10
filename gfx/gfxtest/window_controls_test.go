@@ -28,11 +28,21 @@ func TestUseWindowControlsHookStateAndActions(t *testing.T) {
 
 	App := kitex.FC("WinCtrlApp", func(kitex.NoProps) kitex.Node {
 		ctrl := gfx.UseWindowControls()
+		ws := gfx.UseWindowState(func(s gfx.WindowState) gfx.WindowState {
+			return s
+		})
+		left := ws.ControlsSide == gfx.ControlsLeft
+		custom := ws.TitleBar == gfx.TitleBarCustom
+		maxLabel := boolLabel("Maximized", ws.Maximized)
+		leftLabel := boolLabel("ControlsOnLeft", left)
+		customLabel := boolLabel("CustomTitleBar", custom)
 		return gfx.View(gfx.ViewProps{ID: "wc-root", Style: style.S().Padding(10)},
-			gfx.View(gfx.ViewProps{ID: "wc-max-label", Style: style.S()}, kitex.Text(boolLabel("Maximized", ctrl.Maximized))),
-			gfx.View(gfx.ViewProps{ID: "wc-left-label", Style: style.S()}, kitex.Text(boolLabel("ControlsOnLeft", ctrl.ControlsOnLeft))),
-			gfx.View(gfx.ViewProps{ID: "wc-inset-label", Style: style.S()}, kitex.Text(insetLabel(ctrl.SafeInset))),
-			gfx.View(gfx.ViewProps{ID: "wc-custom-label", Style: style.S()}, kitex.Text(boolLabel("CustomTitleBar", ctrl.CustomTitleBar))),
+			gfx.View(gfx.ViewProps{ID: "wc-max-label", Style: style.S()}, kitex.Text(maxLabel)),
+			gfx.View(gfx.ViewProps{ID: "wc-left-label", Style: style.S()}, kitex.Text(leftLabel)),
+			gfx.View(gfx.ViewProps{ID: "wc-inset-label", Style: style.S()},
+				kitex.Text(insetLabel(ws.SafeInset))),
+			gfx.View(gfx.ViewProps{ID: "wc-custom-label", Style: style.S()},
+				kitex.Text(customLabel)),
 			gfx.Button(gfx.ButtonProps{
 				ID:      "wc-drag",
 				OnPress: ctrl.StartDrag,
@@ -493,19 +503,23 @@ func TestUseWindowControlsRuntimeSetTitleBarStyle(t *testing.T) {
 	env := gfxtest.New(t, 400, 300)
 
 	App := kitex.FC("TitleBarStyleApp", func(kitex.NoProps) kitex.Node {
-		ctrl := gfx.UseWindowControls()
+		win := gfx.UseWindow()
+		custom := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.TitleBar == gfx.TitleBarCustom
+		})
+		label := boolLabel("CustomTitleBar", custom)
 		return gfx.View(gfx.ViewProps{ID: "tb-root", Style: style.S().Padding(10)},
-			gfx.View(gfx.ViewProps{ID: "tb-custom-label", Style: style.S()}, kitex.Text(boolLabel("CustomTitleBar", ctrl.CustomTitleBar))),
+			gfx.View(gfx.ViewProps{ID: "tb-custom-label", Style: style.S()}, kitex.Text(label)),
 			gfx.Button(gfx.ButtonProps{
 				ID: "tb-to-custom",
 				OnPress: func() {
-					ctrl.SetTitleBarStyle(gfx.TitleBarCustom)
+					win.SetTitleBarStyle(gfx.TitleBarCustom)
 				},
 			}, kitex.Text("custom")),
 			gfx.Button(gfx.ButtonProps{
 				ID: "tb-to-native",
 				OnPress: func() {
-					ctrl.SetTitleBarStyle(gfx.TitleBarNative)
+					win.SetTitleBarStyle(gfx.TitleBarNative)
 				},
 			}, kitex.Text("native")),
 		)

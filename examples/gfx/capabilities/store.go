@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/kitex"
@@ -270,14 +269,12 @@ func (s *capabilitiesStore) toggleInWindowBar(source string) {
 	custom := s.snapshot().AppMenuPref != gfx.AppMenuCustom
 	if s.setAppMenuCustomPref != nil {
 		s.setAppMenuCustomPref(!custom)
-	} else if doc := s.doc(); doc != nil {
-		if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
-			pref := gfx.AppMenuCustom
-			if !custom {
-				pref = gfx.AppMenuNative
-			}
-			gfx.SetAppMenuPreference(eng, pref)
+	} else if win := gfx.WindowOf(s.doc()); win != nil {
+		pref := gfx.AppMenuCustom
+		if !custom {
+			pref = gfx.AppMenuNative
 		}
+		win.SetAppMenuPreference(pref)
 	}
 	s.update(func(snap *capabilitiesSnapshot) {
 		if custom {
@@ -369,10 +366,6 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 		slices.Equal(a.Events, b.Events)
 }
 
-type contextMenuHost interface {
-	ShowContextMenu(m menu.Menu, x, y float32)
-}
-
 type openAction func(context.Context, string) error
 
 type hostActions struct {
@@ -386,8 +379,8 @@ type hostActions struct {
 	ShowCustomTitleBarWindow func()
 	SetColorSchemePreference func(gfx.Preference)
 	SetMainOpacity           func(float32)
-	SetMainBackdrop          func(gfx.Backdrop) bool
-	SetPanelBackdrop         func(gfx.Backdrop) bool
+	SetMainBackdrop          func(gfx.Backdrop)
+	SetPanelBackdrop         func(gfx.Backdrop)
 	UpdateTray               func(capabilitiesSnapshot)
 	Quit                     func()
 	OpenURL                  openAction

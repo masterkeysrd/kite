@@ -213,13 +213,12 @@ var TrayPanelCard = kitex.FC("TrayPanelCard", func(p TrayPanelCardProps) kitex.N
 	}
 
 	setBackdrop := func(b gfx.Backdrop) {
-		active := false
 		if p.Actions.SetPanelBackdrop != nil {
-			active = p.Actions.SetPanelBackdrop(b)
+			p.Actions.SetPanelBackdrop(b)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.PanelBackdrop = b
-			msg := fmt.Sprintf("TrayPanel: backdrop -> %s (active=%v)", b, active)
+			msg := fmt.Sprintf("TrayPanel: backdrop -> %s", b)
 			st.LastMenuEvent = msg
 			p.Store.appendLogLocked(st, msg)
 		})
@@ -378,7 +377,7 @@ var TrayPanelView = kitex.FC("TrayPanelView", func(p TrayPanelProps) kitex.Node 
 	}
 	snap := useCapabilitiesStore(store)
 
-	visible := gfx.UseVisible()
+	visible := gfx.UseWindowState(selectVisible)
 	kitex.UseEffect(func() {
 		store.setPanelVisible(visible)
 	}, visible)

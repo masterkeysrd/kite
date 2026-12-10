@@ -1,14 +1,8 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 )
-
-// EventWindowControlsChange is dispatched on the document when window-control
-// state (maximized, safe inset, caption-button placement, or custom titlebar)
-// changes so [gfx.UseWindowControls]-backed UI re-renders.
-const EventWindowControlsChange event.EventType = "windowcontrolschange"
 
 // WindowControlsHost holds the internal host-side callbacks and cached state
 // that wire an [Engine] to native window-management targets for custom
@@ -49,41 +43,52 @@ func ConfigureWindowControls(e *Engine, fn func(*WindowControlsHost)) {
 	e.winCtrlMu.Unlock()
 }
 
-// NotifyWindowControlsChange dispatches [EventWindowControlsChange] on e's
-// document and requests a frame so window-control consumers re-render.
-func NotifyWindowControlsChange(e *Engine) {
-	if e == nil || e.IsClosed() {
-		return
-	}
-	e.deliver(e.doc, event.NewBaseEvent(EventWindowControlsChange, e.doc, false))
-	e.RequestFrame()
-}
-
-// ReadWindowControls snapshots e's current window-control state. Live queries
-// ([WindowControlsHost.OnMaximized] and [WindowControlsHost.OnSafeInset]) are
-// invoked after the host lock is released to avoid lock inversions.
+// ReadWindowControls returns the window-control state cached on e. The cache
+// is safe to read from any goroutine; [RefreshWindowControls] updates it.
 func ReadWindowControls(e *Engine) WindowControlsState {
 	if e == nil {
 		return WindowControlsState{}
 	}
 	e.winCtrlMu.RLock()
-	state := WindowControlsState{
+	defer e.winCtrlMu.RUnlock()
+	return WindowControlsState{
 		Maximized:      e.winCtrl.Maximized,
 		ControlsOnLeft: e.winCtrl.ControlsOnLeft,
 		SafeInset:      e.winCtrl.SafeInset,
 		CustomTitleBar: e.winCtrl.CustomTitleBar,
 	}
+}
+
+// RefreshWindowControls queries the native window through
+// [WindowControlsHost.OnMaximized] and [WindowControlsHost.OnSafeInset],
+// stores the result in the cache and reports whether it changed. It must run
+// on the platform thread.
+func RefreshWindowControls(e *Engine) bool {
+	if e == nil {
+		return false
+	}
+	e.winCtrlMu.RLock()
 	onMaximized := e.winCtrl.OnMaximized
 	onSafeInset := e.winCtrl.OnSafeInset
+	maximized := e.winCtrl.Maximized
+	inset := e.winCtrl.SafeInset
 	e.winCtrlMu.RUnlock()
 
+	nextMax, nextInset := maximized, inset
 	if onMaximized != nil {
-		state.Maximized = onMaximized()
+		nextMax = onMaximized()
 	}
 	if onSafeInset != nil {
-		state.SafeInset = onSafeInset()
+		nextInset = onSafeInset()
 	}
-	return state
+	if nextMax == maximized && nextInset == inset {
+		return false
+	}
+	e.winCtrlMu.Lock()
+	e.winCtrl.Maximized = nextMax
+	e.winCtrl.SafeInset = nextInset
+	e.winCtrlMu.Unlock()
+	return true
 }
 
 // StartWindowDrag begins an OS-driven window move if a host handler is bound.
@@ -192,6 +197,6 @@ func SetTitleBarStyle(e *Engine, style uint8) bool {
 	e.winCtrlMu.Lock()
 	e.winCtrl.CustomTitleBar = style == 1
 	e.winCtrlMu.Unlock()
-	NotifyWindowControlsChange(e)
+	NotifyStateChange(e)
 	return true
 }

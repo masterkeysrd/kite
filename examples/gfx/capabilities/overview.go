@@ -21,8 +21,8 @@ type OverviewProps struct {
 // Overview is the "All" tab: one compact card per capability that links to
 // the tab with its full controls.
 var Overview = kitex.FC("Overview", func(p OverviewProps) kitex.Node {
-	backdrop := gfx.UseBackdrop()
-	winOpacity := gfx.UseWindowOpacity()
+	backdrop := gfx.UseWindowState(selectBackdrop)
+	winOpacity := gfx.UseWindowState(selectOpacity)
 
 	titleBar := "native"
 	if p.Snap.CustomTitleBar {

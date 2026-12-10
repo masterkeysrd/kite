@@ -6,9 +6,9 @@ platforms: [GFX]
 
 The `gfx` package exposes GFX-specific hooks for Kitex components covering viewport size, color scheme, document access, window/panel visibility, menu bars, and bound system trays. For port-neutral state, effects, refs, and context, see [Kitex hooks](../kitex/hooks.md). Building a terminal app? See [Terminal hooks](../term/hooks.md).
 
-## Viewport size (`UseViewport`, `UseWindowSize`)
+## Viewport size (`UseViewport`)
 
-Call `gfx.UseViewport()` (or its alias `gfx.UseWindowSize()`) to read the host window's current content dimensions in logical pixels (`gfx.Size` / `geom.Size`). The hook subscribes to `event.EventResize` on the owning document, re-renders automatically whenever the logical viewport size changes, and cancels its listener on unmount.
+Call `gfx.UseViewport()` to read the host window's current content dimensions in logical pixels (`gfx.Size` / `geom.Size`). The hook subscribes to `event.EventResize` on the owning document, re-renders automatically whenever the logical viewport size changes, and cancels its listener on unmount.
 
 ```go
 var sizeReadout = kitex.FC("SizeReadout", func(kitex.NoProps) kitex.Node {
@@ -62,11 +62,11 @@ var statusCard = kitex.FC("StatusCard", func(kitex.NoProps) kitex.Node {
 
 For palette tokens, shared `Theme` structs, and manual Light/Dark overrides, see [GFX styling](styling.md#color-scheme).
 
-## OS Theme & Native Backdrops (`UseTheme`, `UseBackdrop`, `UseBackdropActive`)
+## OS Theme & Native Backdrops (`UseTheme`, `UseWindowState`)
 
 Call `gfx.UseTheme()` to read the host's full resolved `gfx.Theme` snapshot (`SystemScheme`, app-level `Preference`, resolved `Scheme`, OS `Accent` color, `ReducedMotion`, `HighContrast`, and `ReducedTransparency`) and re-render automatically on OS theme, accent, accessibility, or app-preference changes. `ReducedTransparency` is a strictly informational OS signal (macOS `accessibilityDisplayShouldReduceTransparency`, Windows `EnableTransparency`/Energy Saver, Linux portals when available): the application decides how to adapt, for example by matching `style.Q().ReducedTransparency()` inside `Style.Media(...)` to swap translucent surfaces for solid ones.
 
-Call `gfx.UseBackdrop()` to read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported), or `gfx.UseBackdropActive()` for a boolean check. Request a backdrop at startup via `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop) bool` on `Engine`, `WindowHandle`, or `PanelHandle` (with `Backdrop()` / `EffectiveBackdrop()` to inspect configured vs. active state). When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
+Read the host surface's active native backdrop role (`gfx.BackdropWindow`, `gfx.BackdropSidebar`, `gfx.BackdropPanel`, or `gfx.BackdropNone` when opaque or unsupported) with `gfx.UseWindowState(func(s gfx.WindowState) gfx.Backdrop { return s.Backdrop })`. Request a backdrop at startup via `WindowConfig.Backdrop` / `PanelConfig.Backdrop`, or switch it live per surface with `SetBackdrop(b gfx.Backdrop)` on `WindowHandle` or `PanelHandle`: it returns nothing, the backdrop in effect after capability fallbacks is `State().Backdrop`, and the requested one is `Config().Backdrop`. When no explicit `ClearColor` is set, Kite automatically switches `ClearColor` to `style.Transparent` while a backdrop is active and restores an opaque light/dark color when disabled or unsupported.
 
 Each semantic role maps to the host OS's idiomatic material:
 
@@ -78,7 +78,7 @@ Each semantic role maps to the host OS's idiomatic material:
 
 For pure declarative translucent styling without re-rendering components, use `style.Q().Backdrop(kinds...)` inside `Style.Media(...)` (for example, `style.Q().Backdrop()` for any active backdrop or `style.Q().Backdrop(style.BackdropWindow, style.BackdropPanel)` for full-window/panel materials only).
 
-Update app-level overrides via `SetColorSchemePreference(gfx.PreferenceSystem | PreferenceLight | PreferenceDark)` on `Engine`, `WindowHandle`, `PanelHandle`, or `App` (synchronizing native window chrome on macOS, Windows, and Wayland CSD). In headless tests, use `gfxtest`'s `env.SetTheme(...)`, `env.SetColorSchemePreference(...)`, `env.SetBackdrop(...)`, and `env.SetBackdropActive(...)`.
+Update app-level overrides via `SetColorSchemePreference(gfx.PreferenceSystem | PreferenceLight | PreferenceDark)` on `WindowHandle`, `PanelHandle`, or `App` (synchronizing native window chrome on macOS, Windows, and Wayland CSD). In headless tests, use `gfxtest`'s `env.SetTheme(...)`, `env.SetColorSchemePreference(...)`, `env.SetBackdrop(...)`, and `env.SetBackdropActive(...)`.
 
 ## Document access (`UseDocument`)
 
@@ -174,15 +174,16 @@ Note that `focused` above is only needed when component logic depends on focus s
 
 Components running inside a `gfx.App` window or panel (including `gfx.Run` and `gfx.RunTray`) can react to host visibility and drive menus and tray metadata declaratively:
 
-- **`gfx.UseVisible()`** returns whether the owning window or floating panel is currently visible and re-renders whenever visibility changes (via `event.EventVisibilityChange`). Useful for pausing background polling or resetting transient panel UI while hidden.
-- **`gfx.UseAppMenuHosted()`** reports whether an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) is currently hosting the window's `AppMenu`, and re-renders whenever host availability changes. When `false` (Windows 11, GNOME Wayland, non-KDE X11, Web), render an in-window `gfx.MenuBar`.
+- **`gfx.UseWindowState(sel)`** returns what `sel` picks from the owning window or panel's `gfx.WindowState` and re-renders only when that value changes. `s.Visible` is useful for pausing background polling or resetting transient panel UI while hidden; `s.AppMenuHosted` reports whether an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) hosts the window's `AppMenu`: when `false` (Windows 11, GNOME Wayland, non-KDE X11, Web), render an in-window `gfx.MenuBar`.
 - **`gfx.UseAppMenu(m)`** binds a `core/menu.Menu` as the window's application menu while mounted and clears it on unmount. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
 - **`gfx.UseTray()`** returns the bound `core/tray.Tray` (or `nil` when none is attached) and re-renders if a tray is attached later.
 - **`gfx.UseTrayIcon(icon)`**, **`gfx.UseTrayTitle(title)`**, **`gfx.UseTrayTooltip(tip)`**, and **`gfx.UseTrayMenu(m)`** declaratively synchronize tray metadata whenever their inputs change (`UseTrayMenu` uses the same structural diffing and live callback indirection as `UseAppMenu`). All four safely no-op when no tray is bound.
 
 ```go
 var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
-	visible := gfx.UseVisible()
+	visible := gfx.UseWindowState(func(s gfx.WindowState) bool {
+		return s.Visible
+	})
 	count, setCount := kitex.UseState(0)
 
 	gfx.UseTrayTitle(fmt.Sprintf("%d", count()))
@@ -206,14 +207,12 @@ For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenuPreferenc
 | --- | --- | --- |
 | `gfx.UseColorScheme` | `func() gfx.ColorScheme` | Returns the host's preferred color scheme (`ColorSchemeLight`, `ColorSchemeDark`, or `ColorSchemeUnknown`) and re-renders on OS or host theme changes. |
 | `gfx.UseTheme` | `func() gfx.Theme` | Returns the resolved OS theme snapshot (`SystemScheme`, `Preference`, `Scheme`, `Accent`, `ReducedMotion`, `HighContrast`, `ReducedTransparency`) and re-renders on changes. |
-| `gfx.UseBackdrop` | `func() gfx.Backdrop` | Returns the active semantic backdrop kind (`BackdropNone` when inactive) and re-renders on backdrop changes. |
-| `gfx.UseBackdropActive` | `func() bool` | Reports whether a native OS backdrop is currently active on the window or panel. |
-| `gfx.UseWindowOpacity` | `func() float32` | Returns the window or panel's whole-window opacity in `[0, 1]` (`1.0` when unbound) and re-renders on `SetOpacity` changes. |
-| `gfx.UseWindowControls` | `func() gfx.WindowControls` | Returns low-level window-management actions (`StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu`) plus layout hints (`Maximized`, `ControlsOnLeft`, `SafeInset`, `CustomTitleBar`) for custom titlebars; actions are safe no-ops when unbound. |
+| `gfx.UseWindow` | `func() *gfx.WindowHandle` | Returns the handle of the window the component is rendered into (`gfx.WindowOf` of its document), or `nil` inside a panel. |
+| `gfx.UsePanel` | `func() *gfx.PanelHandle` | Returns the handle of the panel the component is rendered into (`gfx.PanelOf` of its document), or `nil` inside a window. |
+| `gfx.UseWindowState` | `func[T comparable](sel func(gfx.WindowState) T) T` | Returns the selected part of the window or panel `WindowState` (size, visibility, opacity, backdrop, maximized, safe inset, app menu hosting, ...) and re-renders only when it changes. |
+| `gfx.UseWindowControls` | `func() gfx.WindowControls` | Returns low-level window-management actions (`StartDrag`, `StartResize`, `Minimize`, `ToggleMaximize`, `Close`, `ShowWindowMenu`) for custom titlebars; actions are safe no-ops when unbound. Read the window's state with `UseWindowState`. |
 | `gfx.UseClipboard` | `func() gfx.Clipboard` | Returns the host engine's `core/clipboard.Clipboard` provider (or `nil` when none is configured). |
 | `gfx.UseDocument` | `func() func() dom.Document` | Returns a lazy resolver for the owning `dom.Document`; call inside effects or event handlers and guard against `nil`. |
-| `gfx.UseVisible` | `func() bool` | Returns whether the owning window or floating panel is currently visible and re-renders on `EventVisibilityChange`. |
-| `gfx.UseAppMenuHosted` | `func() bool` | Reports whether an external OS shell hosts `AppMenu` and re-renders whenever host availability changes. |
 | `gfx.UseAppMenu` | `func(menu.Menu)` | Binds a declarative application menu while mounted and clears it on unmount, skipping OS menu rebuilds when structure is unchanged. |
 | `gfx.UseTray` | `func() tray.Tray` | Returns the bound `tray.Tray` (or `nil`) and re-renders if a tray is attached or replaced. |
 | `gfx.UseTrayIcon` | `func(tray.Icon)` | Declaratively updates the bound tray's icon (no-op when unbound). |

@@ -1280,7 +1280,7 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 	}, p.OpenSeq)
 
 	th := UseTheme()
-	backdropActive := UseBackdropActive()
+	backdropActive := UseWindowState(backdropActiveOf)
 	tr := UseTraits()
 	pal := menuOverlayThemeFor(tr, th, backdropActive)
 	panelStyle := style.S().

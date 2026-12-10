@@ -95,6 +95,10 @@ type WindowConfig struct {
 	// ContextMenuPreference selects OS-native or Kite floating popups for
 	// context menus (live: [WindowHandle.SetContextMenuPreference]).
 	ContextMenuPreference ContextMenuPreference
+	// CloseAction is what the window does when the user asks to close it. The
+	// zero value closes it. [WindowHandle.OnCloseRequested] overrides it at
+	// runtime (creation).
+	CloseAction CloseAction
 	// CanvasID selects the browser canvas element the window draws into on
 	// js/wasm (creation). It is ignored elsewhere.
 	CanvasID string

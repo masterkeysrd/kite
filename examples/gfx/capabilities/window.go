@@ -20,20 +20,16 @@ type WindowCardProps struct {
 // ThemeBackdropCard picks the native backdrop behind the main window.
 var ThemeBackdropCard = kitex.FC("ThemeBackdropCard", func(p WindowCardProps) kitex.Node {
 	th := gfx.UseTheme()
-	backdrop := gfx.UseBackdrop()
+	backdrop := gfx.UseWindowState(selectBackdrop)
 	getDoc := gfx.UseDocument()
 
 	setBackdrop := func(b gfx.Backdrop) {
-		active := false
 		if p.Actions.SetMainBackdrop != nil {
-			active = p.Actions.SetMainBackdrop(b)
-		} else if doc := getDoc(); doc != nil {
-			host, ok := dom.HostAs[interface{ SetBackdrop(gfx.Backdrop) bool }](doc)
-			if ok {
-				active = host.SetBackdrop(b)
-			}
+			p.Actions.SetMainBackdrop(b)
+		} else if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetBackdrop(b)
 		}
-		p.Store.log(fmt.Sprintf("MainWindow: backdrop -> %s (active=%v)", b, active))
+		p.Store.log(fmt.Sprintf("MainWindow: backdrop -> %s", b))
 	}
 
 	accent := "default"
@@ -64,17 +60,15 @@ var ThemeBackdropCard = kitex.FC("ThemeBackdropCard", func(p WindowCardProps) ki
 
 // TransparencyCard sets the window opacity and the page background opacity.
 var TransparencyCard = kitex.FC("TransparencyCard", func(p WindowCardProps) kitex.Node {
-	winOpacity := gfx.UseWindowOpacity()
+	winOpacity := gfx.UseWindowState(selectOpacity)
 	bg := kitex.UseContext(bgOpacityCtx)
 	getDoc := gfx.UseDocument()
 
 	setOpacity := func(v float32) {
 		if p.Actions.SetMainOpacity != nil {
 			p.Actions.SetMainOpacity(v)
-		} else if doc := getDoc(); doc != nil {
-			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
-				eng.SetOpacity(v)
-			}
+		} else if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetOpacity(v)
 		}
 		p.Store.log(fmt.Sprintf("MainWindow: opacity -> %.0f%%", v*100))
 	}
@@ -111,7 +105,7 @@ var TransparencyCard = kitex.FC("TransparencyCard", func(p WindowCardProps) kite
 
 // TitleBarCard switches the title bar mode and opens the sample window.
 var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
-	winCtrl := gfx.UseWindowControls()
+	winState := gfx.UseWindowState(selectWindowState)
 	getDoc := gfx.UseDocument()
 
 	setCustom := func(custom bool) {
@@ -124,7 +118,9 @@ var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 				resetAppMenuPreference(p.Actions, getDoc)
 			}
 		}
-		winCtrl.SetTitleBarStyle(titleBar)
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetTitleBarStyle(titleBar)
+		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.CustomTitleBar = custom
 			if custom && st.AppMenuPref == gfx.AppMenuCustom {
@@ -161,7 +157,8 @@ var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 		Readout.Props(ReadoutProps{
 			ID: "titlebar-debug",
 			Text: fmt.Sprintf("Max=%v Left=%v Inset=%.0f",
-				winCtrl.Maximized, winCtrl.ControlsOnLeft, winCtrl.SafeInset.Top),
+				winState.Maximized, winState.ControlsSide == gfx.ControlsLeft,
+				winState.SafeInset.Top),
 		}),
 	)
 })
@@ -204,10 +201,8 @@ func resetAppMenuPreference(actions hostActions, getDoc func() dom.Document) {
 		actions.SetAppMenuPreference(gfx.AppMenuAuto)
 		return
 	}
-	if doc := getDoc(); doc != nil {
-		if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
-			gfx.SetAppMenuPreference(eng, gfx.AppMenuAuto)
-		}
+	if win := gfx.WindowOf(getDoc()); win != nil {
+		win.SetAppMenuPreference(gfx.AppMenuAuto)
 	}
 }
 
@@ -329,25 +324,23 @@ type SampleWindowCardProps struct {
 
 // SampleWindowCard shows the live window-control state and a backdrop toggle.
 var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps) kitex.Node {
-	ctrl := gfx.UseWindowControls()
-	backdrop := gfx.UseBackdrop()
+	winState := gfx.UseWindowState(selectWindowState)
 	getDoc := gfx.UseDocument()
 
 	setBackdrop := func(b gfx.Backdrop) {
-		if doc := getDoc(); doc != nil {
-			if eng, ok := dom.HostAs[*gfx.Engine](doc); ok {
-				eng.SetBackdrop(b)
-			}
+		if win := gfx.WindowOf(getDoc()); win != nil {
+			win.SetBackdrop(b)
 		}
 		p.Store.log(fmt.Sprintf("MainWindow: sample window backdrop -> %s", b))
 	}
 
+	inset := winState.SafeInset
 	status := fmt.Sprintf(
 		"Maximized: %v   •   ControlsOnLeft: %v   •   "+
 			"SafeInset: %.0f/%.0f/%.0f/%.0f   •   CustomTitleBar: %v",
-		ctrl.Maximized, ctrl.ControlsOnLeft,
-		ctrl.SafeInset.Top, ctrl.SafeInset.Right, ctrl.SafeInset.Bottom, ctrl.SafeInset.Left,
-		ctrl.CustomTitleBar)
+		winState.Maximized, winState.ControlsSide == gfx.ControlsLeft,
+		inset.Top, inset.Right, inset.Bottom, inset.Left,
+		winState.TitleBar == gfx.TitleBarCustom)
 
 	return Card.Props(CardProps{ID: "card-custom-titlebar", Title: "Window controls"},
 		Note.Props(NoteProps{
@@ -357,7 +350,7 @@ var SampleWindowCard = kitex.FC("SampleWindowCard", func(p SampleWindowCardProps
 		}),
 		ChipRow.Props(ChipRowProps{
 			Label: "Backdrop:",
-			Chips: chipsOf(customBackdropChoices, backdrop, setBackdrop),
+			Chips: chipsOf(customBackdropChoices, winState.Backdrop, setBackdrop),
 		}),
 		Readout.Props(ReadoutProps{ID: "custom-titlebar-status", Text: status}),
 	)

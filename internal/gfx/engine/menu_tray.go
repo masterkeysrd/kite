@@ -57,10 +57,6 @@ func (e *Engine) matchMenuShortcut(k key.Key) (func(), bool) {
 // changes.
 const EventTrayChange event.EventType = "traychange"
 
-// EventAppMenuHostChange is dispatched on the document when an external OS
-// shell begins or stops hosting e's AppMenu.
-const EventAppMenuHostChange event.EventType = "appmenuhostchange"
-
 // EventAppMenuChange is dispatched on the document when the engine's bound
 // application menu changes, so in-window menu components re-render.
 const EventAppMenuChange event.EventType = "appmenuchange"
@@ -160,7 +156,7 @@ func (e *Engine) syncAppMenuHosting() {
 	// menu components.
 	if prev != hosted || prevCustom != e.appMenuCustom || prevSuppressed != (e.appMenuSuppressCount > 0) {
 		if !e.IsClosed() {
-			e.deliver(e.doc, event.NewBaseEvent(EventAppMenuHostChange, e.doc, false))
+			e.notifyState()
 			e.RequestFrame()
 		}
 	}
@@ -371,6 +367,7 @@ func (e *Engine) SetVisible(v bool) {
 		return
 	}
 	e.deliver(e.doc, event.NewVisibilityEvent(v))
+	e.notifyState()
 	if v {
 		e.tree.MarkDirty(render.DirtyPaint)
 		e.RequestFrame()

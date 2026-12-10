@@ -3,6 +3,7 @@ package gfxtest
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -31,6 +32,7 @@ type FakePlatform struct {
 // NewFakePlatform returns an empty fake platform.
 func NewFakePlatform() *FakePlatform {
 	return &FakePlatform{app: &fakeApp{
+		wake:    make(chan struct{}, 1),
 		opened:  make(chan *FakeWindow, 64),
 		running: make(chan struct{}),
 		quit:    make(chan struct{}),
@@ -86,6 +88,7 @@ type fakeApp struct {
 	trays       []tray.Tray
 	nextTrays   []tray.Tray
 	hostAppMenu bool
+	wake        chan struct{}
 	opened      chan *FakeWindow
 	running     chan struct{}
 	runOnce     sync.Once
@@ -100,6 +103,7 @@ func (a *fakeApp) OpenWindow(
 	handler platform.Handler,
 ) (platform.Window, error) {
 	w := &FakeWindow{
+		app:     a,
 		opts:    opts,
 		handler: handler,
 		width:   opts.Width,
@@ -134,17 +138,41 @@ func (a *fakeApp) OpenTray() (tray.Tray, error) {
 	return t, nil
 }
 
-func (*fakeApp) Wake()   {}
+func (a *fakeApp) Wake() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (a *fakeApp) Quit() { a.once.Do(func() { close(a.quit) }) }
+
 func (a *fakeApp) Run() error {
 	a.runOnce.Do(func() { close(a.running) })
-	<-a.quit
-	return nil
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		a.mu.Lock()
+		wins := append([]*FakeWindow(nil), a.windows...)
+		a.mu.Unlock()
+		for _, w := range wins {
+			if !w.closed.Load() && w.handler.OnFrame != nil {
+				w.handler.OnFrame()
+			}
+		}
+		select {
+		case <-a.quit:
+			return nil
+		case <-a.wake:
+		case <-tick.C:
+		}
+	}
 }
 
 // FakeWindow is a window or panel opened on a [FakePlatform]. Its methods are
 // safe to call from any goroutine.
 type FakeWindow struct {
+	app     *fakeApp
 	opts    platform.WindowOptions
 	handler platform.Handler
 
@@ -254,7 +282,7 @@ func (w *FakeWindow) SetTitle(s string) {
 }
 func (*FakeWindow) SetCursor(style.CursorShape)    {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
-func (*FakeWindow) Wake()                          {}
+func (w *FakeWindow) Wake()                        { w.app.Wake() }
 func (*FakeWindow) Run(platform.Handler) error     { return nil }
 func (w *FakeWindow) Close()                       { w.closed.Store(true) }
 

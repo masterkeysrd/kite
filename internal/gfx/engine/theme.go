@@ -85,6 +85,7 @@ func SyncInitialTheme(e *Engine, t theme.Theme, backdropActive bool) {
 		e.deliver(e.doc, theme.NewBackdropEvent(backdropActive, nextEffective))
 	}
 	if themeChanged || backdropChanged {
+		e.notifyState()
 		e.RequestFrame()
 	}
 }
@@ -222,6 +223,7 @@ func (e *Engine) SetBackdrop(b theme.Backdrop) bool {
 		e.tree.InvalidateMediaStyles()
 		e.tree.MarkDirty(render.DirtyPaint)
 		e.deliver(e.doc, theme.NewBackdropEvent(active, nextEffective))
+		e.notifyState()
 		e.RequestFrame()
 	}
 	return active
@@ -278,6 +280,7 @@ func (e *Engine) SetBackdropActive(active bool) {
 	e.tree.InvalidateMediaStyles()
 	e.tree.MarkDirty(render.DirtyPaint)
 	e.deliver(e.doc, theme.NewBackdropEvent(active, effective))
+	e.notifyState()
 	e.RequestFrame()
 }
 
@@ -319,5 +322,6 @@ func (e *Engine) applyTheme(next theme.Theme) {
 		}
 	}
 	e.deliver(e.doc, theme.NewChangeEvent(next))
+	e.notifyState()
 	e.RequestFrame()
 }

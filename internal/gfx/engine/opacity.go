@@ -1,13 +1,8 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
-
-// EventOpacityChange is dispatched on the document when whole-window opacity
-// changes so [gfx.UseWindowOpacity]-backed UI re-renders.
-const EventOpacityChange event.EventType = "opacitychange"
 
 // OpacityHost holds the internal host-side callbacks that wire an [Engine] to
 // a native whole-window opacity target.
@@ -60,8 +55,8 @@ func (e *Engine) Opacity() float32 {
 }
 
 // SetOpacity updates the engine's whole-window opacity (clamped to [0, 1])
-// and dispatches [EventOpacityChange] when the effective opacity changes,
-// matching the [Engine.SetBackdrop] pattern for runtime visual state.
+// and reports a state change when the effective opacity changes, matching the
+// [Engine.SetBackdrop] pattern for runtime visual state.
 func (e *Engine) SetOpacity(opacity float32) {
 	SetOpacity(e, opacity)
 }
@@ -95,9 +90,8 @@ func clampOpacity(v float32) float32 {
 // SetOpacity updates e's whole-window opacity, clamped to [0, 1]. When a host
 // [OpacityHost.OnSetOpacity] is bound and reports native handling, the OS owns
 // the opacity; otherwise the engine applies client-side scene opacity (scaling
-// the painter's fragment alpha and the clear color's alpha). Dispatches
-// [EventOpacityChange] on e's document and requests a frame when the effective
-// opacity changes.
+// the painter's fragment alpha and the clear color's alpha). Reports a state
+// change and requests a frame when the effective opacity changes.
 func SetOpacity(e *Engine, opacity float32) {
 	if e == nil {
 		return
@@ -134,7 +128,7 @@ func SetOpacity(e *Engine, opacity float32) {
 	e.syncClearOpacity()
 
 	if prev != clamped && !e.IsClosed() {
-		e.deliver(e.doc, event.NewBaseEvent(EventOpacityChange, e.doc, false))
+		e.notifyState()
 		e.RequestFrame()
 	}
 }

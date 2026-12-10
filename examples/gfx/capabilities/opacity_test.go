@@ -16,7 +16,7 @@ import (
 
 // TestWindowOpacityChipsDriveHostOpacity verifies the Transparency card's
 // window opacity chips route through hostActions.SetMainOpacity, update the live
-// gfx.UseWindowOpacity() readout, and append to the event log.
+// window state readout, and append to the event log.
 func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
 	var opacities []float32
@@ -60,8 +60,8 @@ func TestWindowOpacityChipsDriveHostOpacity(t *testing.T) {
 }
 
 // TestWindowOpacityChipsFallBackToEngineOpacity verifies the chips work without
-// a host action by falling back to the bound engine (gfxtest host), keeping the
-// rendered UseWindowOpacity() readout in sync.
+// a host action by falling back to the window handle (gfxtest host), keeping
+// the rendered window state readout in sync.
 func TestWindowOpacityChipsFallBackToEngineOpacity(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)

@@ -32,6 +32,16 @@
 // call it on the main OS thread. If you already have a DOM element rather than
 // a Kitex component tree, pass it to [Engine.Mount].
 //
+// # Window handles and state
+//
+// [WindowHandle] and [PanelHandle] share one set of methods. State returns the
+// [WindowState] in effect after capability fallbacks and Config returns the
+// values that were requested. Setters return nothing, may be called from any
+// goroutine and are applied on the platform thread; [WindowHandle.OnStateChange]
+// reports every change, also as [EventWindowStateChange] on the document.
+// [WindowOf] finds the handle from any node, and [UseWindowState] reads the
+// state from a component.
+//
 // # Rendering without a window
 //
 // The [github.com/masterkeysrd/kite/gfx/offscreen] package creates engines that

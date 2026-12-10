@@ -63,7 +63,7 @@ func (w *controlsTestWindow) SafeInset() geom.Edges           { return geom.Edge
 
 // TestWireWindowControlsTargetsHonorsCloseRequest verifies the caption close
 // button path routes through the window's close-request handler: when the
-// handler returns false (e.g. SetCloseHides) the window is never closed, and
+// handler returns false (e.g. CloseHide) the window is never closed, and
 // when it returns true the window closes.
 func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 	for _, tc := range []struct {

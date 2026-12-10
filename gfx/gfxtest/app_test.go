@@ -113,8 +113,12 @@ func TestSetTitleReachesPlatform(t *testing.T) {
 		t.Fatal("app did not reach its event loop")
 	}
 	h.SetTitle("After")
-	if got := win.Title(); got != "After" {
-		t.Errorf("title = %q, want After", got)
+	eventually(t, func() bool { return win.Title() == "After" }, "the platform title")
+	if got := h.State().Title; got != "After" {
+		t.Errorf("State.Title = %q, want After", got)
+	}
+	if got := h.Config().Title; got != "After" {
+		t.Errorf("Config.Title = %q, want After", got)
 	}
 	if err := stop(); err != nil {
 		t.Fatal(err)

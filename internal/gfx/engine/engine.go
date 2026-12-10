@@ -90,6 +90,9 @@ type Engine struct {
 	ownsTargets                        bool
 	options                            Options
 	caps                               atomic.Uint64
+	stateNotify                        atomic.Pointer[func()]
+	viewport                           atomic.Pointer[viewportSize]
+	owner                              atomic.Pointer[ownerBox]
 	tracer                             *trace.Tracer
 	version                            uint64
 	requested, closed, xray            atomic.Bool
@@ -319,10 +322,25 @@ func (e *Engine) Mount(el dom.Element) {
 }
 
 func (e *Engine) Resize(w, h, s float32) {
+	prevScale := e.options.ScaleFactor
 	if e.resize(w, h, s) {
 		e.deliver(e.doc, event.NewResizeEvent(w, h))
+		e.notifyState()
+	} else if prevScale != e.options.ScaleFactor {
+		e.notifyState()
 	}
 	e.RequestFrame()
+}
+
+type viewportSize struct{ w, h, scale float32 }
+
+// ViewportSize returns e's content size in logical points and its scale
+// factor. Unlike the engine options it is safe to read from any goroutine.
+func ViewportSize(e *Engine) (w, h, scale float32) {
+	if v := e.viewport.Load(); v != nil {
+		return v.w, v.h, v.scale
+	}
+	return e.options.Width, e.options.Height, e.options.ScaleFactor
 }
 
 func (e *Engine) resize(w, h, s float32) bool {
@@ -330,6 +348,7 @@ func (e *Engine) resize(w, h, s float32) bool {
 		s = 1
 	}
 	prevW, prevH := e.options.Width, e.options.Height
+	e.viewport.Store(&viewportSize{w: w, h: h, scale: s})
 	e.options.ScaleFactor = s
 	e.options.Width, e.options.Height = w, h
 	e.tree.SetViewportSize(geom.Size{

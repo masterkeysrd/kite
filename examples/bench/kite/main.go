@@ -18,10 +18,11 @@ import (
 func benchmarkScene(f frames.Flags, submitted func(time.Time)) kitex.Node {
 	return kitex.NewHostElement[kitex.NoProps]("benchmark", func(host kitex.Host) kitex.HostNode {
 		doc := host.(interface{ Document() dom.Document }).Document()
-		eng, ok := dom.HostAs[*gfx.Engine](doc)
-		if !ok {
-			panic("benchmark requires a GFX engine")
+		win := gfx.WindowOf(doc)
+		if win == nil {
+			panic("benchmark requires a GFX window")
 		}
+		eng := win.Engine()
 		root, tick := newScene(f.Scenario)
 		var start time.Time
 		advance := func(now time.Time) { tick(now.Sub(start)) }

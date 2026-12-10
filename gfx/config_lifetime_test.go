@@ -10,47 +10,57 @@ import (
 	"testing"
 )
 
-// configLifetimes classifies every WindowConfig and PanelConfig field. An
-// empty setter means the field is applied at creation only; otherwise the
-// field is live and the value names its setter on the handle type. Adding a
-// config field fails TestConfigFieldLifetimes until it is listed here.
-var configLifetimes = map[string]map[string]string{
+// liveField names how a live config field is exposed on the handle: the
+// setter that changes it and the [WindowState] field that reports the value in
+// effect.
+type liveField struct {
+	setter string
+	state  string
+}
+
+// configLifetimes classifies every WindowConfig and PanelConfig field. A zero
+// liveField means the field is applied at creation only; otherwise the field is
+// live and names its setter on the handle type and the WindowState field that
+// reports it. Adding a config field fails TestConfigFieldLifetimes until it is
+// listed here.
+var configLifetimes = map[string]map[string]liveField{
 	"WindowConfig": {
-		"Title":                 "SetTitle",
-		"Width":                 "",
-		"Height":                "",
-		"MinWidth":              "",
-		"MinHeight":             "",
-		"FixedSize":             "",
-		"Frameless":             "",
-		"TitleBarStyle":         "SetTitleBarStyle",
-		"Hidden":                "",
-		"ClearColor":            "",
-		"Backdrop":              "SetBackdrop",
-		"ColorSchemePreference": "SetColorSchemePreference",
-		"Transparent":           "",
-		"AppMenu":               "SetAppMenu",
-		"AppMenuPreference":     "SetAppMenuPreference",
-		"ContextMenuPreference": "SetContextMenuPreference",
-		"CanvasID":              "",
-		"MacOS":                 "",
-		"Windows":               "",
-		"Linux":                 "",
+		"Title":                 {"SetTitle", "Title"},
+		"Width":                 {},
+		"Height":                {},
+		"MinWidth":              {},
+		"MinHeight":             {},
+		"FixedSize":             {},
+		"Frameless":             {},
+		"TitleBarStyle":         {"SetTitleBarStyle", "TitleBar"},
+		"Hidden":                {},
+		"ClearColor":            {},
+		"Backdrop":              {"SetBackdrop", "Backdrop"},
+		"ColorSchemePreference": {"SetColorSchemePreference", "ColorScheme"},
+		"Transparent":           {},
+		"AppMenu":               {"SetAppMenu", "AppMenuHosted"},
+		"AppMenuPreference":     {"SetAppMenuPreference", "AppMenuPreference"},
+		"ContextMenuPreference": {"SetContextMenuPreference", "ContextMenuPreference"},
+		"CloseAction":           {},
+		"CanvasID":              {},
+		"MacOS":                 {},
+		"Windows":               {},
+		"Linux":                 {},
 	},
 	"PanelConfig": {
-		"Width":                 "",
-		"Height":                "",
-		"AutoHeight":            "",
-		"ClearColor":            "",
-		"Backdrop":              "SetBackdrop",
-		"ColorSchemePreference": "SetColorSchemePreference",
-		"Transparent":           "",
-		"StayOpenOnBlur":        "",
-		"Pinned":                "SetPinned",
-		"StartVisible":          "",
-		"MacOS":                 "",
-		"Windows":               "",
-		"Linux":                 "",
+		"Width":                 {},
+		"Height":                {},
+		"AutoHeight":            {},
+		"ClearColor":            {},
+		"Backdrop":              {"SetBackdrop", "Backdrop"},
+		"ColorSchemePreference": {"SetColorSchemePreference", "ColorScheme"},
+		"Transparent":           {},
+		"StayOpenOnBlur":        {},
+		"Pinned":                {"SetPinned", "Pinned"},
+		"StartVisible":          {},
+		"MacOS":                 {},
+		"Windows":               {},
+		"Linux":                 {},
 	},
 }
 
@@ -75,16 +85,21 @@ func TestConfigFieldLifetimes(t *testing.T) {
 			seen := make(map[string]bool)
 			for f := range tc.cfg.Fields() {
 				seen[f.Name] = true
-				setter, ok := table[f.Name]
+				live, ok := table[f.Name]
 				if !ok {
 					t.Errorf("field %s is unclassified: add it to configLifetimes as "+
-						"creation-only or live with its setter", f.Name)
+						"creation-only or live with its setter and state field", f.Name)
 					continue
 				}
+				setter := live.setter
 				if setter != "" {
 					if _, ok := tc.handle.MethodByName(setter); !ok {
 						t.Errorf("live field %s: %s has no method %s",
 							f.Name, tc.handle, setter)
+					}
+					if _, ok := reflect.TypeFor[WindowState]().FieldByName(live.state); !ok {
+						t.Errorf("live field %s: WindowState has no field %q",
+							f.Name, live.state)
 					}
 				}
 				checkLifetimeDoc(t, tc.name, f.Name, setter, docs[tc.name][f.Name])

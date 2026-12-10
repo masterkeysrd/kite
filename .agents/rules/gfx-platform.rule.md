@@ -31,7 +31,19 @@ files under `internal/gfx/platform`.
   panel fields keep identical names and types (`TestSharedSurfaceFieldsMatch`). Live state
   (opacity, title, …) is set through handle methods, not config.
 - Both roles convert to one internal `surfaceSpec`; checks and fallbacks are written once, in
-  `host.Resolve`.
+  `host.Resolve`. Live setters go through `host.ResolveLive`: invalid values are ignored with
+  a warning.
+- Every config field is creation-only or live; a live field has a handle setter and a
+  `WindowState` field (`config_lifetime_test.go`).
+
+**Handles and state**
+- `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
+  behaviour stays on `PanelHandle`. Imperative first: hooks (`UseWindow`, `UseWindowState`) are
+  thin wrappers over `WindowOf` + `OnStateChange`.
+- Setters return nothing, are safe from any goroutine and apply on the platform thread. The
+  outcome shows in `State()` (actual) and `OnStateChange`; `Config()` holds requested values.
+- One change event (`EventWindowStateChange` with a `Changed` mask), never one per property.
+  Values a backend can't read are zero with a `…Known` flag, never a magic number.
 - Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
   an error; an invalid env value is a warning and falls back to auto.
 

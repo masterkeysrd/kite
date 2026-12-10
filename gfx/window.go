@@ -14,13 +14,6 @@ import (
 // window on the current operating system.
 var ErrUnsupportedPlatform = host.ErrUnsupportedPlatform
 
-// windowConfig is a [WindowConfig] after defaults are applied.
-type windowConfig struct {
-	platform.WindowOptions
-	ctxMenuPref ContextMenuPreference
-	appMenuPref AppMenuPreference
-}
-
 // TitleBarStyle selects the window chrome around the content area.
 // [TitleBarNative] keeps the default OS titlebar; [TitleBarCustom] extends
 // content into the titlebar area so apps can render unified headerbars.
@@ -96,7 +89,7 @@ func clearWindowMenuTargets(eng *Engine) {
 // close, safe insets) and notifies the document so custom titlebars render.
 // When onCloseReq is non-nil, the caption close button honors it: the window
 // only receives [platform.WindowControlsTarget.Close] when onCloseReq returns
-// true (mirroring OnCloseRequested semantics, e.g. SetCloseHides).
+// true (mirroring OnCloseRequested semantics, e.g. [CloseHide]).
 func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle TitleBarStyle, onCloseReq func() bool) {
 	ctrl, ok := win.(platform.WindowControlsTarget)
 	if !ok {
@@ -110,7 +103,9 @@ func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle T
 		h.OnMinimize = ctrl.Minimize
 		h.OnToggleMaximize = func() {
 			ctrl.ToggleMaximize()
-			engine.NotifyWindowControlsChange(eng)
+			if engine.RefreshWindowControls(eng) {
+				engine.NotifyStateChange(eng)
+			}
 		}
 		h.OnClose = func() {
 			if onCloseReq == nil || onCloseReq() {
@@ -134,7 +129,8 @@ func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle T
 			}
 		})
 	}
-	engine.NotifyWindowControlsChange(eng)
+	engine.RefreshWindowControls(eng)
+	engine.NotifyStateChange(eng)
 }
 
 // clearWindowControlsTargets detaches e's window-control host bindings.
@@ -154,23 +150,6 @@ func clearWindowControlsTargets(eng *Engine) {
 		h.SafeInset = geom.Edges{}
 		h.CustomTitleBar = false
 	})
-}
-
-// trackWindowControlsChange compares the window's live (maximized, safe inset)
-// state against the last observed values and dispatches
-// [engine.EventWindowControlsChange] when either changes.
-func trackWindowControlsChange(win platform.Window, eng *Engine, lastMaximized *bool, lastInset *geom.Edges) {
-	ctrl, ok := win.(platform.WindowControlsTarget)
-	if !ok {
-		return
-	}
-	curMax := ctrl.Maximized()
-	curInset := ctrl.SafeInset()
-	if *lastMaximized != curMax || *lastInset != curInset {
-		*lastMaximized = curMax
-		*lastInset = curInset
-		engine.NotifyWindowControlsChange(eng)
-	}
 }
 
 func wrapMenuCallbacks(eng *Engine, m menu.Menu) menu.Menu {
