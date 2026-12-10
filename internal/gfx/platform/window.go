@@ -1,4 +1,4 @@
-package contract
+package platform
 
 import (
 	"github.com/masterkeysrd/kite/core/event"

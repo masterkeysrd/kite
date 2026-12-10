@@ -100,7 +100,7 @@ func StartWindowDrag(e *Engine) {
 }
 
 // StartWindowResize begins an OS-driven window resize along the given edge
-// (a [contract.ResizeEdge] value passed as uint8 to keep this package free of
+// (a [platform.ResizeEdge] value passed as uint8 to keep this package free of
 // platform imports) if a host handler is bound.
 func StartWindowResize(e *Engine, edge uint8) {
 	if e == nil {
@@ -171,7 +171,7 @@ func ShowWindowMenuAt(e *Engine, x, y float32) bool {
 
 // SetTitleBarStyle switches the window's native chrome between native
 // (style 0) and custom (style 1) titlebars via the host handler (a
-// [contract.TitleBarStyle] value passed as uint8 to keep this package free of
+// [platform.TitleBarStyle] value passed as uint8 to keep this package free of
 // platform imports). It updates the cached custom-titlebar state and notifies
 // the document so [gfx.UseWindowControls] consumers re-render, returning
 // whether the host applied the change.

@@ -5,45 +5,27 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/xdg"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // titleBarChromeKind selects the OS-native caption button visual preset drawn
 // by [TitleBar] when the platform supplies no native window controls.
-type titleBarChromeKind int
+type titleBarChromeKind = platform.TitleBarChrome
 
 const (
 	// titleBarChromeGNOME renders Ubuntu Yaru / GNOME Adwaita headerbar
 	// buttons: crisp circular 24x24 targets with subtle resting pills.
-	titleBarChromeGNOME titleBarChromeKind = iota
+	titleBarChromeGNOME = platform.TitleBarChromeGNOME
 	// titleBarChromeKDE renders KDE Plasma Breeze circular buttons with
 	// chevron minimize/maximize glyphs and the Breeze red close hover.
-	titleBarChromeKDE
+	titleBarChromeKDE = platform.TitleBarChromeKDE
 	// titleBarChromeWindows renders Windows 11 Fluent full-height caption
 	// buttons with sharp 1px square glyphs and the #c42b1c close hover.
-	titleBarChromeWindows
+	titleBarChromeWindows = platform.TitleBarChromeWindows
 	// titleBarChromeMacOS leaves caption drawing to the native traffic
 	// lights; the app only draws buttons when ShowControls is forced.
-	titleBarChromeMacOS
+	titleBarChromeMacOS = platform.TitleBarChromeMacOS
 )
-
-// resolveTitleBarChromeKind maps (goos, desktop) to a caption button preset.
-// desktop is the XDG_CURRENT_DESKTOP value and is only consulted on Linux.
-func resolveTitleBarChromeKind(goos, desktop string) titleBarChromeKind {
-	switch goos {
-	case "darwin":
-		return titleBarChromeMacOS
-	case "windows":
-		return titleBarChromeWindows
-	case "linux":
-		if xdg.IsKDE(desktop) {
-			return titleBarChromeKDE
-		}
-		return titleBarChromeGNOME
-	default:
-		return titleBarChromeGNOME
-	}
-}
 
 // titleBarCaptionIcons holds the crisp 2x HiDPI SDF vector glyph templates
 // for one OS/DE caption button preset. All templates are alpha masks that

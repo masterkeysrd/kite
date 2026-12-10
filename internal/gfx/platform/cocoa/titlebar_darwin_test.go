@@ -9,33 +9,33 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		nativeWin, err := app.OpenWindow(contract.WindowOptions{
+		nativeWin, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "NativeChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarNative,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarNative,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow native: %v", err)
 		}
 		defer nativeWin.Close()
 
-		nativeCtrl, ok := nativeWin.(contract.WindowControlsTarget)
+		nativeCtrl, ok := nativeWin.(platform.WindowControlsTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement WindowControlsTarget")
 		}
@@ -46,20 +46,20 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Errorf("native SafeInset() = %+v, want zero", got)
 		}
 
-		customWin, err := app.OpenWindow(contract.WindowOptions{
+		customWin, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "CustomChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarCustom,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
 		defer customWin.Close()
 
-		customCtrl := customWin.(contract.WindowControlsTarget)
+		customCtrl := customWin.(platform.WindowControlsTarget)
 		inset := customCtrl.SafeInset()
 		if inset.Top < 32 || inset.Top > 56 {
 			t.Errorf("custom SafeInset().Top = %v, want in [32, 56]", inset.Top)
@@ -82,20 +82,20 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 			t.Error("newly created hidden custom window reported Maximized() = true")
 		}
 
-		framelessWin, err := app.OpenWindow(contract.WindowOptions{
+		framelessWin, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "FramelessCustom",
 			Width:         300,
 			Height:        200,
 			Frameless:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarCustom,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow frameless: %v", err)
 		}
 		defer framelessWin.Close()
 
-		if got := framelessWin.(contract.WindowControlsTarget).SafeInset(); got != (geom.Edges{}) {
+		if got := framelessWin.(platform.WindowControlsTarget).SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("frameless SafeInset() = %+v, want zero", got)
 		}
 	})
@@ -105,30 +105,30 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(contract.WindowOptions{
+		win, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "RuntimeChrome",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarNative,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarNative,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer win.Close()
 
-		tb, ok := win.(contract.TitleBarTarget)
+		tb, ok := win.(platform.TitleBarTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement TitleBarTarget")
 		}
-		ctrl := win.(contract.WindowControlsTarget)
+		ctrl := win.(platform.WindowControlsTarget)
 		native := win.(*Window)
 
 		if got := ctrl.SafeInset(); got != (geom.Edges{}) {
@@ -138,7 +138,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 			t.Error("initial StyleMask() has FullSizeContentView set, want clear")
 		}
 
-		if !tb.SetTitleBarStyle(contract.TitleBarCustom) {
+		if !tb.SetTitleBarStyle(platform.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")
 		}
 		if native.native.StyleMask()&appkit.WindowStyleFullSizeContentView == 0 {
@@ -147,11 +147,11 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		if inset := ctrl.SafeInset(); inset.Top < 20 || inset.Left < 50 {
 			t.Errorf("custom SafeInset() = %+v, want Top >= 20 and Left >= 50", inset)
 		}
-		if native.titleBarStyle != contract.TitleBarCustom {
+		if native.titleBarStyle != platform.TitleBarCustom {
 			t.Errorf("titleBarStyle = %v, want TitleBarCustom", native.titleBarStyle)
 		}
 
-		if !tb.SetTitleBarStyle(contract.TitleBarNative) {
+		if !tb.SetTitleBarStyle(platform.TitleBarNative) {
 			t.Fatal("SetTitleBarStyle(TitleBarNative) = false, want true")
 		}
 		if native.native.StyleMask()&appkit.WindowStyleFullSizeContentView != 0 {
@@ -160,7 +160,7 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		if got := ctrl.SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("native SafeInset() = %+v, want zero", got)
 		}
-		if native.titleBarStyle != contract.TitleBarNative {
+		if native.titleBarStyle != platform.TitleBarNative {
 			t.Errorf("titleBarStyle = %v, want TitleBarNative", native.titleBarStyle)
 		}
 	})
@@ -170,20 +170,20 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(contract.WindowOptions{
+		win, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "DragProbe",
 			Width:         400,
 			Height:        300,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarCustom,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -212,13 +212,13 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		win, err := app.OpenWindow(contract.WindowOptions{
+		win, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "OpaqueRestore",
 			Width:         400,
 			Height:        300,
@@ -226,27 +226,27 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 			Hidden:        true,
 			Transparent:   true,
 			Backdrop:      theme.BackdropWindow,
-			TitleBarStyle: contract.TitleBarNative,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarNative,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer win.Close()
 
 		native := win.(*Window)
-		tb, ok := win.(contract.TitleBarTarget)
+		tb, ok := win.(platform.TitleBarTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement TitleBarTarget")
 		}
 
-		if !tb.SetTitleBarStyle(contract.TitleBarCustom) {
+		if !tb.SetTitleBarStyle(platform.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")
 		}
 		if native.native.IsOpaque() {
 			t.Error("NSWindow IsOpaque() = true in TitleBarCustom, want false")
 		}
 
-		if !tb.SetTitleBarStyle(contract.TitleBarNative) {
+		if !tb.SetTitleBarStyle(platform.TitleBarNative) {
 			t.Fatal("SetTitleBarStyle(TitleBarNative) = false, want true")
 		}
 		if !native.native.IsOpaque() {

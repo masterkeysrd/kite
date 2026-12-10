@@ -297,7 +297,7 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	bar1 := rectOf(t, Env1.GetNodeByID("tbc1"))
 	title1 := rectOf(t, Env1.GetNodeByID("tbc1-title"))
 	menu1 := rectOf(t, Env1.GetNodeByID("tbc1-menu"))
-	if d := absF((title1.Origin.X+title1.Size.Width/2)-(bar1.Origin.X+bar1.Size.Width/2)); d > 2 {
+	if d := absF((title1.Origin.X + title1.Size.Width/2) - (bar1.Origin.X + bar1.Size.Width/2)); d > 2 {
 		t.Fatalf("title midpoint off-center by %v (title=%+v bar=%+v), want <= 2px", d, title1, bar1)
 	}
 	if menu1.Origin.X < 78 {
@@ -325,7 +325,7 @@ func TestTitleBarCenterIsHorizontallyCentered(t *testing.T) {
 	bar2 := rectOf(t, Env2.GetNodeByID("tbc2"))
 	title2 := rectOf(t, Env2.GetNodeByID("tbc2-title"))
 	menu2 := rectOf(t, Env2.GetNodeByID("tbc2-menu"))
-	if d := absF((title2.Origin.X+title2.Size.Width/2)-(bar2.Origin.X+bar2.Size.Width/2)); d > 2 {
+	if d := absF((title2.Origin.X + title2.Size.Width/2) - (bar2.Origin.X + bar2.Size.Width/2)); d > 2 {
 		t.Fatalf("title midpoint off-center by %v with wide trailing (title=%+v bar=%+v), want <= 2px", d, title2, bar2)
 	}
 	if menu2.Origin.X < 78 {

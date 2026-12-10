@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
@@ -113,10 +112,10 @@ func TestNewDriverSelection(t *testing.T) {
 
 type gpuPrefWindow struct {
 	layerWindow
-	pref contract.MacOSGPUDriver
+	pref platform.MacOSGPUDriver
 }
 
-func (w gpuPrefWindow) GPUDriverPreference() contract.MacOSGPUDriver { return w.pref }
+func (w gpuPrefWindow) GPUDriverPreference() platform.MacOSGPUDriver { return w.pref }
 
 func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 	defer foundation.LockThreadWithPool()()
@@ -137,9 +136,9 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 		t.Setenv(driverEnvVar, "")
 		w := gpuPrefWindow{
 			layerWindow: layerWindow{surface: layer.Ptr()},
-			pref:        contract.MacOSGPUVulkan,
+			pref:        platform.MacOSGPUVulkan,
 		}
-		if got := gpuDriverPreference(w); got != contract.MacOSGPUVulkan {
+		if got := gpuDriverPreference(w); got != platform.MacOSGPUVulkan {
 			t.Fatalf("gpuDriverPreference = %v, want vulkan", got)
 		}
 		drv, err := newDriver(w, false)
@@ -159,7 +158,7 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 		t.Setenv(driverEnvVar, "metal")
 		w := gpuPrefWindow{
 			layerWindow: layerWindow{surface: layer.Ptr()},
-			pref:        contract.MacOSGPUVulkan,
+			pref:        platform.MacOSGPUVulkan,
 		}
 		drv, err := newDriver(w, false)
 		if errors.Is(err, metal.ErrNoMetalDevice) {
@@ -176,7 +175,7 @@ func TestNewDriverGPUDriverPrecedence(t *testing.T) {
 
 	t.Run("window without preference reports auto", func(t *testing.T) {
 		w := layerWindow{surface: layer.Ptr()}
-		if got := gpuDriverPreference(w); got != contract.MacOSGPUAuto {
+		if got := gpuDriverPreference(w); got != platform.MacOSGPUAuto {
 			t.Fatalf("gpuDriverPreference = %v, want auto", got)
 		}
 	})

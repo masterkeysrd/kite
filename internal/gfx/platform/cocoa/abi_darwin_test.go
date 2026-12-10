@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestSetCursorNativeUpdates(t *testing.T) {
@@ -115,7 +115,7 @@ func TestNSTextInputClientABI(t *testing.T) {
 	var received []internalevent.RawInput
 	w := &Window{
 		view: view,
-		handler: contract.Handler{
+		handler: platform.Handler{
 			OnInput: func(raw internalevent.RawInput) {
 				received = append(received, raw)
 			},

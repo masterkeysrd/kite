@@ -4,6 +4,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -251,4 +252,24 @@ func UseClipboard() Clipboard {
 		return nil
 	})
 	return cur()
+}
+
+type traitsHost interface {
+	Traits() platform.Traits
+}
+
+func currentTraits(doc dom.Document) platform.Traits {
+	if doc != nil {
+		if h, ok := dom.HostAs[traitsHost](doc); ok {
+			return h.Traits()
+		}
+	}
+	return defaultTraits()
+}
+
+// UseTraits returns the host engine's [platform.Traits] conventions (shortcut
+// style, titlebar chrome, menu overlay look, and OS shell behaviours). Traits
+// are fixed per engine, so the value never changes across re-renders.
+func UseTraits() platform.Traits {
+	return currentTraits(UseDocument()())
 }

@@ -4,21 +4,21 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWantsMacOSTransparentSurface(t *testing.T) {
 	tests := []struct {
 		name string
-		opts contract.WindowOptions
+		opts platform.WindowOptions
 		want bool
 	}{
-		{"transparent unset stays opaque", contract.WindowOptions{}, false},
-		{"transparent on standard titled window", contract.WindowOptions{Transparent: true}, true},
-		{"transparent frameless", contract.WindowOptions{Transparent: true, Frameless: true}, true},
-		{"transparent panel", contract.WindowOptions{Transparent: true, Role: contract.WindowRolePanel}, true},
-		{"transparent custom titlebar", contract.WindowOptions{Transparent: true, TitleBarStyle: contract.TitleBarCustom}, true},
-		{"custom titlebar without transparent stays opaque", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom}, false},
+		{"transparent unset stays opaque", platform.WindowOptions{}, false},
+		{"transparent on standard titled window", platform.WindowOptions{Transparent: true}, true},
+		{"transparent frameless", platform.WindowOptions{Transparent: true, Frameless: true}, true},
+		{"transparent panel", platform.WindowOptions{Transparent: true, Role: platform.WindowRolePanel}, true},
+		{"transparent custom titlebar", platform.WindowOptions{Transparent: true, TitleBarStyle: platform.TitleBarCustom}, true},
+		{"custom titlebar without transparent stays opaque", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,7 +32,7 @@ func TestWantsMacOSTransparentSurface(t *testing.T) {
 func TestResolveMacOSBackdropMaterial(t *testing.T) {
 	tests := []struct {
 		name      string
-		pref      contract.MacOSBackdropMaterial
+		pref      platform.MacOSBackdropMaterial
 		backdrop  theme.Backdrop
 		isPanel   bool
 		glass     bool
@@ -43,20 +43,20 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 	}{
 		{
 			name:     "auto maps semantic backdrop",
-			pref:     contract.MacOSBackdropAuto,
+			pref:     platform.MacOSBackdropAuto,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialUnderWindowBackground,
 			wantOK:   true,
 		},
 		{
 			name:     "auto with none backdrop is unsupported",
-			pref:     contract.MacOSBackdropAuto,
+			pref:     platform.MacOSBackdropAuto,
 			backdrop: theme.BackdropNone,
 			wantOK:   false,
 		},
 		{
 			name:      "auto panel defaults to liquid glass on macOS 26",
-			pref:      contract.MacOSBackdropAuto,
+			pref:      platform.MacOSBackdropAuto,
 			backdrop:  theme.BackdropPanel,
 			isPanel:   true,
 			glass:     true,
@@ -66,7 +66,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "auto panel falls back to vibrancy below macOS 26",
-			pref:     contract.MacOSBackdropAuto,
+			pref:     platform.MacOSBackdropAuto,
 			backdrop: theme.BackdropPanel,
 			isPanel:  true,
 			glass:    false,
@@ -75,7 +75,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:      "liquid glass on macOS 26",
-			pref:      contract.MacOSBackdropLiquidGlass,
+			pref:      platform.MacOSBackdropLiquidGlass,
 			backdrop:  theme.BackdropWindow,
 			glass:     true,
 			wantGlass: true,
@@ -84,7 +84,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:      "liquid glass clear on macOS 26",
-			pref:      contract.MacOSBackdropLiquidGlassClear,
+			pref:      platform.MacOSBackdropLiquidGlassClear,
 			backdrop:  theme.BackdropPanel,
 			glass:     true,
 			wantGlass: true,
@@ -93,7 +93,7 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "liquid glass falls back to vibrancy below macOS 26",
-			pref:     contract.MacOSBackdropLiquidGlass,
+			pref:     platform.MacOSBackdropLiquidGlass,
 			backdrop: theme.BackdropPanel,
 			glass:    false,
 			wantMat:  nsVisualEffectMaterialPopover,
@@ -101,54 +101,54 @@ func TestResolveMacOSBackdropMaterial(t *testing.T) {
 		},
 		{
 			name:     "under window background override",
-			pref:     contract.MacOSBackdropUnderWindowBackground,
+			pref:     platform.MacOSBackdropUnderWindowBackground,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialUnderWindowBackground,
 			wantOK:   true,
 		},
 		{
 			name:     "sidebar override",
-			pref:     contract.MacOSBackdropSidebar,
+			pref:     platform.MacOSBackdropSidebar,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialSidebar,
 			wantOK:   true,
 		},
 		{
 			name:     "popover override",
-			pref:     contract.MacOSBackdropPopover,
+			pref:     platform.MacOSBackdropPopover,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialPopover,
 			wantOK:   true,
 		},
 		{
 			name:     "hud window override",
-			pref:     contract.MacOSBackdropHUDWindow,
+			pref:     platform.MacOSBackdropHUDWindow,
 			backdrop: theme.BackdropWindow,
 			wantMat:  nsVisualEffectMaterialHUDWindow,
 			wantOK:   true,
 		},
 		{
 			name:     "unknown override is unsupported",
-			pref:     contract.MacOSBackdropMaterial(99),
+			pref:     platform.MacOSBackdropMaterial(99),
 			backdrop: theme.BackdropWindow,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even with glass override",
-			pref:     contract.MacOSBackdropLiquidGlass,
+			pref:     platform.MacOSBackdropLiquidGlass,
 			backdrop: theme.BackdropNone,
 			glass:    true,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even with material override",
-			pref:     contract.MacOSBackdropSidebar,
+			pref:     platform.MacOSBackdropSidebar,
 			backdrop: theme.BackdropNone,
 			wantOK:   false,
 		},
 		{
 			name:     "none backdrop clears even for glass panel",
-			pref:     contract.MacOSBackdropAuto,
+			pref:     platform.MacOSBackdropAuto,
 			backdrop: theme.BackdropNone,
 			isPanel:  true,
 			glass:    true,

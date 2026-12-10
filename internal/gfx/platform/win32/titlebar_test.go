@@ -3,20 +3,20 @@ package win32
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWantsCustomTitleBar(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts contract.WindowOptions
+		opts platform.WindowOptions
 		want bool
 	}{
-		{"native default", contract.WindowOptions{}, false},
-		{"custom", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom}, true},
-		{"custom frameless", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom, Frameless: true}, false},
-		{"custom panel", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom, Role: contract.WindowRolePanel}, false},
-		{"native frameless", contract.WindowOptions{Frameless: true}, false},
+		{"native default", platform.WindowOptions{}, false},
+		{"custom", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, true},
+		{"custom frameless", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Frameless: true}, false},
+		{"custom panel", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Role: platform.WindowRolePanel}, false},
+		{"native frameless", platform.WindowOptions{Frameless: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := wantsCustomTitleBar(tc.opts); got != tc.want {
@@ -138,18 +138,18 @@ func TestHitTestCustomTitleBar(t *testing.T) {
 
 func TestResizeEdgeToHitTest(t *testing.T) {
 	for _, tc := range []struct {
-		edge contract.ResizeEdge
+		edge platform.ResizeEdge
 		want uint32
 	}{
-		{contract.ResizeEdgeNone, 0},
-		{contract.ResizeEdgeTop, htTop},
-		{contract.ResizeEdgeBottom, htBottom},
-		{contract.ResizeEdgeLeft, htLeft},
-		{contract.ResizeEdgeRight, htRight},
-		{contract.ResizeEdgeTopLeft, htTopLeft},
-		{contract.ResizeEdgeTopRight, htTopRight},
-		{contract.ResizeEdgeBottomLeft, htBottomLeft},
-		{contract.ResizeEdgeBottomRight, htBottomRight},
+		{platform.ResizeEdgeNone, 0},
+		{platform.ResizeEdgeTop, htTop},
+		{platform.ResizeEdgeBottom, htBottom},
+		{platform.ResizeEdgeLeft, htLeft},
+		{platform.ResizeEdgeRight, htRight},
+		{platform.ResizeEdgeTopLeft, htTopLeft},
+		{platform.ResizeEdgeTopRight, htTopRight},
+		{platform.ResizeEdgeBottomLeft, htBottomLeft},
+		{platform.ResizeEdgeBottomRight, htBottomRight},
 	} {
 		if got := resizeEdgeToHitTest(tc.edge); got != tc.want {
 			t.Errorf("resizeEdgeToHitTest(%d) = %d, want %d", tc.edge, got, tc.want)

@@ -5,15 +5,15 @@ package wayland
 import (
 	"errors"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // OpenWindow reports an unsupported architecture error on 32-bit Linux.
-func OpenWindow(contract.WindowOptions) (contract.Window, error) {
+func OpenWindow(platform.WindowOptions) (platform.Window, error) {
 	return nil, errors.New("wayland: unsupported Linux architecture")
 }
 
 // OpenApp reports an unsupported architecture error on 32-bit Linux.
-func OpenApp(contract.AppOptions) (contract.App, error) {
+func OpenApp(platform.AppOptions) (platform.App, error) {
 	return nil, errors.New("wayland: unsupported Linux architecture")
 }

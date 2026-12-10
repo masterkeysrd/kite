@@ -7,6 +7,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestResolveMenuIconImageTemplateTinting(t *testing.T) {
@@ -14,8 +15,8 @@ func TestResolveMenuIconImageTemplateTinting(t *testing.T) {
 	src.SetNRGBA(0, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 255}) // solid black silhouette
 	src.SetNRGBA(1, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 0})   // transparent pixel
 
-	darkPal := menuOverlayTheme(event.ColorSchemeDark)
-	lightPal := menuOverlayTheme(event.ColorSchemeLight)
+	darkPal := menuOverlayTheme(platform.Traits{ShortcutOS: "darwin", MenuOverlay: platform.MenuOverlayMacOS}, event.ColorSchemeDark)
+	lightPal := menuOverlayTheme(platform.Traits{ShortcutOS: "darwin", MenuOverlay: platform.MenuOverlayMacOS}, event.ColorSchemeLight)
 
 	// Non-template image must be returned untouched.
 	rawIcon := menu.ImageIcon(src)
@@ -56,8 +57,8 @@ func TestResolveMenuIconImageTemplateTinting(t *testing.T) {
 }
 
 func TestMenuVectorChevronAndCheckTemplates(t *testing.T) {
-	darkPal := menuOverlayTheme(event.ColorSchemeDark)
-	lightPal := menuOverlayTheme(event.ColorSchemeLight)
+	darkPal := menuOverlayTheme(platform.Traits{ShortcutOS: "darwin", MenuOverlay: platform.MenuOverlayMacOS}, event.ColorSchemeDark)
+	lightPal := menuOverlayTheme(platform.Traits{ShortcutOS: "darwin", MenuOverlay: platform.MenuOverlayMacOS}, event.ColorSchemeLight)
 
 	chev := menuChevronIcon(false, darkPal).(*image.NRGBA)
 	if chev.Bounds().Dx() != 24 || chev.Bounds().Dy() != 24 {
@@ -89,7 +90,7 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 
 	// Windows 11 (backdropActive == true): transparent client surface over DWM Acrylic,
 	// no duplicate inner border, WinUI 3 14px typography, 16px icons, full-width separators.
-	win11 := menuOverlayThemeForOS("windows", dark, true)
+	win11 := menuOverlayThemeForLook(platform.MenuOverlayWindows, dark, true)
 	if win11.popupBg.A != 0 {
 		t.Fatalf("win11 popupBg = %+v, want transparent over DWM Acrylic", win11.popupBg)
 	}
@@ -102,19 +103,19 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 	}
 
 	// Older Windows / opaque fallback (backdropActive == false): opaque surface + 1px border.
-	win10 := menuOverlayThemeForOS("windows", dark, false)
+	win10 := menuOverlayThemeForLook(platform.MenuOverlayWindows, dark, false)
 	if win10.popupBg.A != 255 || win10.popupBorder.Widths.Top != 1 {
 		t.Fatalf("win10 fallback = bgA:%d borderW:%v, want opaque + 1px border", win10.popupBg.A, win10.popupBorder.Widths.Top)
 	}
 
 	// macOS (backdropActive == true): subtle translucent tint over Liquid Glass, 13px radius, inset separators.
-	mac := menuOverlayThemeForOS("darwin", dark, true)
+	mac := menuOverlayThemeForLook(platform.MenuOverlayMacOS, dark, true)
 	if mac.popupBg.A == 0 || mac.popupBg.A >= 64 || mac.popupBorder.Widths.Top != 0 || mac.sepMarginH != 10 {
 		t.Fatalf("mac metrics = bgA:%d borderW:%v sepH:%v", mac.popupBg.A, mac.popupBorder.Widths.Top, mac.sepMarginH)
 	}
 
 	// KDE Plasma 6 Breeze: 6px corners, opaque surface (no blur bleed), inset separators, accent-bordered hover & checkbox.
-	kde := menuOverlayThemeForPlatform("linux", "KDE", dark, true)
+	kde := menuOverlayThemeForLook(platform.MenuOverlayKDE, dark, true)
 	if kde.popupBorder.Radius.TopLeft != 6 || kde.sepMarginH != 4 || kde.rowRadius != 4 {
 		t.Fatalf("kde metrics = radius:%v sepH:%v rowR:%v, want 6/4/4",
 			kde.popupBorder.Radius.TopLeft, kde.sepMarginH, kde.rowRadius)
@@ -136,7 +137,7 @@ func TestMenuOverlayThemeForOS(t *testing.T) {
 	}
 
 	// GNOME Adwaita: 12px corners, 260px minWidth, thin chevron, full-width separators, neutral hover pill without border.
-	gnome := menuOverlayThemeForPlatform("linux", "ubuntu:GNOME", dark, false)
+	gnome := menuOverlayThemeForLook(platform.MenuOverlayGNOME, dark, false)
 	if gnome.popupBorder.Radius.TopLeft != 12 || gnome.sepMarginH != 0 || gnome.rowRadius != 6 || gnome.minWidth != 260 || !gnome.thinChevron {
 		t.Fatalf("gnome metrics = radius:%v sepH:%v rowR:%v minW:%v thin:%v, want 12/0/6/260/true",
 			gnome.popupBorder.Radius.TopLeft, gnome.sepMarginH, gnome.rowRadius, gnome.minWidth, gnome.thinChevron)

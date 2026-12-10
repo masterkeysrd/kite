@@ -1,6 +1,6 @@
 //go:build linux
 
-package platform
+package host
 
 import (
 	"errors"
@@ -8,18 +8,19 @@ import (
 	"os"
 	"strings"
 
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
 )
 
-type appOpener func(AppOptions) (App, error)
+type appOpener func(platform.AppOptions) (platform.App, error)
 
 func selectLinuxApp(
-	opts AppOptions,
+	opts platform.AppOptions,
 	env linuxEnv,
 	openWayland appOpener,
 	openX11 appOpener,
-) (App, error) {
+) (platform.App, error) {
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
 		// Auto-detect below.
@@ -53,7 +54,7 @@ func selectLinuxApp(
 	return nil, errors.New("gfx/platform: neither WAYLAND_DISPLAY nor DISPLAY is set")
 }
 
-func openWindow(opts WindowOptions) (Window, error) {
+func openWindow(opts platform.WindowOptions) (platform.Window, error) {
 	return selectLinuxWindow(
 		opts,
 		linuxEnv{
@@ -66,7 +67,7 @@ func openWindow(opts WindowOptions) (Window, error) {
 	)
 }
 
-func openApp(opts AppOptions) (App, error) {
+func openApp(opts platform.AppOptions) (platform.App, error) {
 	return selectLinuxApp(
 		opts,
 		linuxEnv{

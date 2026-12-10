@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestBackdropMaterialConstantsMatchAppKit(t *testing.T) {
@@ -38,14 +38,14 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
 		var themeEvents []theme.Theme
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:                 "ThemeBackdropTest",
 			Width:                 320,
 			Height:                240,
@@ -53,7 +53,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 			Hidden:                true,
 			Backdrop:              theme.BackdropWindow,
 			ColorSchemePreference: theme.PreferenceDark,
-		}, contract.Handler{
+		}, platform.Handler{
 			OnInput: func(raw internalevent.RawInput) {
 				if rt, ok := raw.(*internalevent.RawTheme); ok {
 					themeEvents = append(themeEvents, rt.Theme)
@@ -153,13 +153,13 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 
 		// Panel without backdrop still reports TransparentSurface() == true.
-		panelIfc, err := app.OpenWindow(contract.WindowOptions{
+		panelIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:  "PanelTransparentTest",
 			Width:  200,
 			Height: 160,
-			Role:   contract.WindowRolePanel,
+			Role:   platform.WindowRolePanel,
 			Hidden: true,
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow panel: %v", err)
 		}

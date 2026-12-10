@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
@@ -211,8 +211,8 @@ type windowConfig struct {
 	nonActivating bool
 }
 
-func resolveWindowConfig(opts contract.WindowOptions) windowConfig {
-	if opts.Role == contract.WindowRolePanel {
+func resolveWindowConfig(opts platform.WindowOptions) windowConfig {
+	if opts.Role == platform.WindowRolePanel {
 		return windowConfig{
 			frameless:     true,
 			alwaysOnTop:   true,
@@ -221,7 +221,7 @@ func resolveWindowConfig(opts contract.WindowOptions) windowConfig {
 		}
 	}
 	return windowConfig{
-		frameless:     opts.Frameless || opts.TitleBarStyle == contract.TitleBarCustom,
+		frameless:     opts.Frameless || opts.TitleBarStyle == platform.TitleBarCustom,
 		alwaysOnTop:   opts.AlwaysOnTop,
 		skipTaskbar:   opts.SkipTaskbar,
 		nonActivating: opts.NonActivating,
@@ -281,26 +281,26 @@ type xClientMessageEvent struct {
 	Data        [5]uint64
 }
 
-// x11MoveResizeDirection maps a Kite [contract.ResizeEdge] to the EWMH
+// x11MoveResizeDirection maps a Kite [platform.ResizeEdge] to the EWMH
 // _NET_WM_MOVERESIZE direction constant (0..7, clockwise from top-left),
-// returning false for [contract.ResizeEdgeNone].
-func x11MoveResizeDirection(edge contract.ResizeEdge) (uint32, bool) {
+// returning false for [platform.ResizeEdgeNone].
+func x11MoveResizeDirection(edge platform.ResizeEdge) (uint32, bool) {
 	switch edge {
-	case contract.ResizeEdgeTopLeft:
+	case platform.ResizeEdgeTopLeft:
 		return netWMMoveResizeSizeTopLeft, true
-	case contract.ResizeEdgeTop:
+	case platform.ResizeEdgeTop:
 		return netWMMoveResizeSizeTop, true
-	case contract.ResizeEdgeTopRight:
+	case platform.ResizeEdgeTopRight:
 		return netWMMoveResizeSizeTopRight, true
-	case contract.ResizeEdgeRight:
+	case platform.ResizeEdgeRight:
 		return netWMMoveResizeSizeRight, true
-	case contract.ResizeEdgeBottomRight:
+	case platform.ResizeEdgeBottomRight:
 		return netWMMoveResizeSizeBottomRight, true
-	case contract.ResizeEdgeBottom:
+	case platform.ResizeEdgeBottom:
 		return netWMMoveResizeSizeBottom, true
-	case contract.ResizeEdgeBottomLeft:
+	case platform.ResizeEdgeBottomLeft:
 		return netWMMoveResizeSizeBottomLeft, true
-	case contract.ResizeEdgeLeft:
+	case platform.ResizeEdgeLeft:
 		return netWMMoveResizeSizeLeft, true
 	default:
 		return 0, false

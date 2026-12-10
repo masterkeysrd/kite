@@ -26,7 +26,6 @@ import (
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -440,11 +439,11 @@ type mockPlatformWindow struct {
 
 var (
 	_ platform.Window               = (*mockPlatformWindow)(nil)
-	_ contract.AppMenuTarget        = (*mockPlatformWindow)(nil)
-	_ contract.ContextMenuTarget    = (*mockPlatformWindow)(nil)
-	_ contract.WindowMenuTarget     = (*mockPlatformWindow)(nil)
-	_ contract.PanelTarget          = (*mockPlatformWindow)(nil)
-	_ contract.WindowControlsTarget = (*mockPlatformWindow)(nil)
+	_ platform.AppMenuTarget        = (*mockPlatformWindow)(nil)
+	_ platform.ContextMenuTarget    = (*mockPlatformWindow)(nil)
+	_ platform.WindowMenuTarget     = (*mockPlatformWindow)(nil)
+	_ platform.PanelTarget          = (*mockPlatformWindow)(nil)
+	_ platform.WindowControlsTarget = (*mockPlatformWindow)(nil)
 )
 
 func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
@@ -540,7 +539,7 @@ func (w *mockPlatformWindow) SetPinned(pinned bool) {
 }
 
 func (w *mockPlatformWindow) StartDrag()                      {}
-func (w *mockPlatformWindow) StartResize(contract.ResizeEdge) {}
+func (w *mockPlatformWindow) StartResize(platform.ResizeEdge) {}
 func (w *mockPlatformWindow) Minimize()                       {}
 func (w *mockPlatformWindow) ToggleMaximize()                 {}
 func (w *mockPlatformWindow) Maximized() bool                 { return false }
@@ -1045,7 +1044,7 @@ type mockScreenCoordsWindow struct {
 	shownAt      []geom.Point
 }
 
-var _ contract.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
+var _ platform.ScreenCoordsTarget = (*mockScreenCoordsWindow)(nil)
 
 func (w *mockScreenCoordsWindow) ClientToScreen(x, y float32) (geom.Point, bool) {
 	return geom.Point{X: w.screenOrigin.X + x, Y: w.screenOrigin.Y + y}, true
@@ -1407,8 +1406,8 @@ type mockWaylandWindow struct {
 // matching real Wayland windows.
 var (
 	_ platform.Window           = (*mockWaylandWindow)(nil)
-	_ contract.PanelTarget      = (*mockWaylandWindow)(nil)
-	_ contract.ChildPopupTarget = (*mockWaylandWindow)(nil)
+	_ platform.PanelTarget      = (*mockWaylandWindow)(nil)
+	_ platform.ChildPopupTarget = (*mockWaylandWindow)(nil)
 )
 
 func (w *mockWaylandWindow) SurfaceHandle() uintptr            { return w.base.SurfaceHandle() }
@@ -1478,8 +1477,8 @@ type mockWaylandPopup struct {
 
 var (
 	_ platform.Window           = (*mockWaylandPopup)(nil)
-	_ contract.PanelTarget      = (*mockWaylandPopup)(nil)
-	_ contract.ChildPopupWindow = (*mockWaylandPopup)(nil)
+	_ platform.PanelTarget      = (*mockWaylandPopup)(nil)
+	_ platform.ChildPopupWindow = (*mockWaylandPopup)(nil)
 )
 
 func (p *mockWaylandPopup) ShowRelativeToParent(parent platform.Window, anchor geom.Rect, width, height float32, grab bool) bool {

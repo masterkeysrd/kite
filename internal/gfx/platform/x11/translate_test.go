@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
 
@@ -190,18 +190,18 @@ func BenchmarkParseScale(b *testing.B) {
 func TestResolveWindowConfigAndAtoms(t *testing.T) {
 	tests := []struct {
 		name      string
-		opts      contract.WindowOptions
+		opts      platform.WindowOptions
 		wantCfg   windowConfig
 		wantAtoms []string
 	}{
 		{
 			name:    "default normal",
-			opts:    contract.DefaultWindowOptions(),
+			opts:    platform.DefaultWindowOptions(),
 			wantCfg: windowConfig{},
 		},
 		{
 			name: "normal frameless alwaysOnTop skipTaskbar",
-			opts: contract.WindowOptions{
+			opts: platform.WindowOptions{
 				Frameless:   true,
 				AlwaysOnTop: true,
 				SkipTaskbar: true,
@@ -215,7 +215,7 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "normal skipTaskbar only",
-			opts: contract.WindowOptions{SkipTaskbar: true},
+			opts: platform.WindowOptions{SkipTaskbar: true},
 			wantCfg: windowConfig{
 				skipTaskbar: true,
 			},
@@ -223,7 +223,7 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "normal alwaysOnTop only",
-			opts: contract.WindowOptions{AlwaysOnTop: true},
+			opts: platform.WindowOptions{AlwaysOnTop: true},
 			wantCfg: windowConfig{
 				alwaysOnTop: true,
 			},
@@ -231,8 +231,8 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		},
 		{
 			name: "panel role implies frameless alwaysOnTop skipTaskbar",
-			opts: contract.WindowOptions{
-				Role: contract.WindowRolePanel,
+			opts: platform.WindowOptions{
+				Role: platform.WindowRolePanel,
 			},
 			wantCfg: windowConfig{
 				frameless:   true,

@@ -11,7 +11,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWaylandABILayouts(t *testing.T) {
@@ -76,7 +76,7 @@ func TestLibdecorActivation(t *testing.T) {
 		t.Skip("no WAYLAND_DISPLAY available")
 	}
 
-	win, err := OpenWindow(contract.WindowOptions{
+	win, err := OpenWindow(platform.WindowOptions{
 		Title:     "libdecor-smoke",
 		Width:     320,
 		Height:    200,
@@ -121,7 +121,7 @@ func TestLibdecorActivation(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(contract.Handler{
+	if err := w.Run(platform.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		w.Close()
@@ -133,7 +133,7 @@ func TestLibdecorActivation(t *testing.T) {
 	}
 
 	// Frameless windows must bypass libdecor and use raw xdg-shell.
-	framelessWin, err := OpenWindow(contract.WindowOptions{
+	framelessWin, err := OpenWindow(platform.WindowOptions{
 		Title:     "frameless-smoke",
 		Width:     240,
 		Height:    160,
@@ -163,7 +163,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	t.Setenv("LIBDECOR_PLUGIN_DIR", t.TempDir())
 	t.Setenv("KITE_WAYLAND_DECOR", "auto")
 
-	win, err := OpenWindow(contract.WindowOptions{
+	win, err := OpenWindow(platform.WindowOptions{
 		Title:     "dummy-fallback-smoke",
 		Width:     320,
 		Height:    200,
@@ -193,7 +193,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(contract.Handler{
+	if err := w.Run(platform.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		t.Fatalf("w.Run: %v", err)
@@ -210,7 +210,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 
 	t.Setenv("KITE_WAYLAND_DECOR", "builtin")
 
-	win, err := OpenWindow(contract.WindowOptions{
+	win, err := OpenWindow(platform.WindowOptions{
 		Title:     "builtin-csd-smoke",
 		Width:     320,
 		Height:    200,
@@ -259,7 +259,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 
 	var frames int
 	time.AfterFunc(40*time.Millisecond, w.Close)
-	if err := w.Run(contract.Handler{
+	if err := w.Run(platform.Handler{
 		OnFrame: func() { frames++ },
 	}); err != nil {
 		w.Close()

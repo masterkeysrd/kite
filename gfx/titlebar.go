@@ -2,7 +2,6 @@ package gfx
 
 import (
 	"image"
-	"runtime"
 	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
@@ -12,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/xdg"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -194,7 +192,8 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 
 	th := UseTheme()
 	backdropActive := UseBackdropActive()
-	pal := menuOverlayThemeFor(th, backdropActive)
+	tr := UseTraits()
+	pal := menuOverlayThemeFor(tr, th, backdropActive)
 	dark := th.Scheme == ColorSchemeDark
 
 	iconOnly := props.Label == "" && props.Icon == nil
@@ -229,7 +228,7 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 		})
 	case iconOnly:
 		content = Image(ImageProps{
-			Source: menuHamburgerIcon(dark),
+			Source: menuHamburgerIcon(tr, dark),
 			Style:  style.S().Width(style.Px(16)).Height(style.Px(16)),
 		})
 	default:
@@ -249,11 +248,12 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 					},
 				},
 				menuBarDropdown.Props(menuBarDropdownProps{
-					Menu:      effectiveMenu,
-					Palette:   pal,
-					ZIndex:    contextMenuBaseZIndex,
-					MarginTop: 2,
-					OnClose:   closeMenu,
+					Menu:       effectiveMenu,
+					Palette:    pal,
+					ShortcutOS: tr.ShortcutOS,
+					ZIndex:     contextMenuBaseZIndex,
+					MarginTop:  2,
+					OnClose:    closeMenu,
 				}),
 			)
 		}
@@ -350,7 +350,8 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 	th := UseTheme()
 	backdropActive := UseBackdropActive()
 	getDoc := UseDocument()
-	pal := menuOverlayThemeFor(th, backdropActive)
+	tr := UseTraits()
+	pal := menuOverlayThemeFor(tr, th, backdropActive)
 	rootRef := kitex.UseRef[*element.ViewElement](nil)
 	pressRef := kitex.UseRef[*titleBarPressState](nil)
 	if pressRef.Current == nil {
@@ -376,7 +377,7 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 		showControls = &auto
 	}
 
-	chromeKind := resolveTitleBarChromeKind(runtime.GOOS, xdg.CurrentDesktop())
+	chromeKind := tr.TitleBarChrome
 	captionPreset := titleBarCaptionPresetFor(chromeKind, th.Scheme == ColorSchemeDark, height)
 
 	barStyle := style.S().

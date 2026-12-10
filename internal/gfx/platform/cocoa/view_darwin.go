@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 var viewClass objc.Class
@@ -119,7 +119,7 @@ func registerView() error {
 				w.handler.OnFocusChange(false)
 			}
 		}
-		if w.role == contract.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
+		if w.role == platform.WindowRolePanel && w.hideOnBlur && !w.pinned.Load() && w.visible.Load() {
 			w.Hide()
 		}
 	})

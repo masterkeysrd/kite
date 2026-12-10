@@ -16,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
@@ -136,13 +136,14 @@ func resolveAppWindowConfig(cfg WindowConfig) windowConfig {
 // App coordinates multiple native windows, floating tray panels, and system
 // tray items on one shared OS event loop.
 type App struct {
-	cfg     AppConfig
-	mu      sync.Mutex
-	fonts   *FontRegistry
-	atlas   *gpu.Atlas
-	windows []*WindowHandle
-	panels  []*PanelHandle
-	trays   []*TrayHandle
+	cfg            AppConfig
+	platformTraits platform.Traits
+	mu             sync.Mutex
+	fonts          *FontRegistry
+	atlas          *gpu.Atlas
+	windows        []*WindowHandle
+	panels         []*PanelHandle
+	trays          []*TrayHandle
 
 	running  atomic.Bool
 	quitOnce sync.Once
@@ -191,9 +192,26 @@ func NewApp(cfg ...AppConfig) *App {
 		c = cfg[0]
 	}
 	return &App{
-		cfg:     c,
-		quitReq: make(chan struct{}),
+		cfg:            c,
+		platformTraits: host.DefaultTraits(),
+		quitReq:        make(chan struct{}),
 	}
+}
+
+// traits returns the app's resolved platform conventions, falling back to the
+// running environment's defaults for zero-valued apps.
+func (a *App) traits() platform.Traits {
+	if a == nil || a.platformTraits.ShortcutOS == "" {
+		return defaultTraits()
+	}
+	return a.platformTraits
+}
+
+// defaultTraits returns the running environment's platform conventions. It is
+// the single place gfx asks host for them, so internal/gfx/engine never links
+// native backends.
+func defaultTraits() platform.Traits {
+	return host.DefaultTraits()
 }
 
 // AddWindow registers a top-level window on the application and creates its
@@ -219,6 +237,7 @@ func (a *App) AddWindow(cfg ...WindowConfig) *WindowHandle {
 		Atlas:                 a.sharedAtlas(),
 		Clipboard:             clipboard.New(),
 		Hidden:                resolved.Hidden,
+		Traits:                a.traits(),
 	}
 	if resolved.AppMenu != nil {
 		engOpts.AppMenu = resolved.AppMenu.Clone()
@@ -261,6 +280,7 @@ func (a *App) AddPanel(cfg ...PanelConfig) *PanelHandle {
 		Atlas:                 a.sharedAtlas(),
 		Clipboard:             clipboard.New(),
 		Hidden:                !resolved.startVisible,
+		Traits:                a.traits(),
 	}
 	eng := engine.New(nil, nil, engOpts)
 	return a.attachPanelEngine(eng, resolved)
@@ -391,7 +411,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.Platform != nil {
 		pApp = a.cfg.Platform
 	} else {
-		pApp, err = platform.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
+		pApp, err = host.OpenApp(platform.AppOptions{Accessory: a.cfg.Accessory})
 		if err != nil {
 			return err
 		}
@@ -539,12 +559,12 @@ func (a *App) Run(ctx context.Context) error {
 				}
 				w := ph.win
 				ph.mu.Unlock()
-				if pt, ok := w.(contract.PanelTarget); ok && pt != nil && pt.Visible() {
+				if pt, ok := w.(platform.PanelTarget); ok && pt != nil && pt.Visible() {
 					pt.Hide()
 				}
 			}
 		})
-		if pt, ok := win.(contract.PanelTarget); ok {
+		if pt, ok := win.(platform.PanelTarget); ok {
 			pt.SetPinned(ph.pinned.Load())
 		}
 		if ph.cfg.autoHeight {
@@ -593,9 +613,9 @@ func (a *App) openSurfaceWindow(
 	}
 
 	var win platform.Window
-	var imeTarget contract.IMETarget
+	var imeTarget platform.IMETarget
 	var hasIME bool
-	var frameSync contract.FrameSyncTarget
+	var frameSync platform.FrameSyncTarget
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
 	var lastCtrlMaximized bool
@@ -666,8 +686,8 @@ func (a *App) openSurfaceWindow(
 	if err != nil {
 		return nil, nil, err
 	}
-	imeTarget, hasIME = win.(contract.IMETarget)
-	frameSync, _ = win.(contract.FrameSyncTarget)
+	imeTarget, hasIME = win.(platform.IMETarget)
+	frameSync, _ = win.(platform.FrameSyncTarget)
 
 	drv, surf, err := a.openSurface(win)
 	if err != nil {
@@ -683,7 +703,7 @@ func (a *App) openSurfaceWindow(
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, ctxPref, appMenuPref)
 	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
-	if ctrl, ok := win.(contract.WindowControlsTarget); ok {
+	if ctrl, ok := win.(platform.WindowControlsTarget); ok {
 		lastCtrlMaximized = ctrl.Maximized()
 		lastCtrlInset = ctrl.SafeInset()
 	}
@@ -700,9 +720,9 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref C
 		return
 	}
 
-	_, hasScreenCoords := win.(contract.ScreenCoordsTarget)
-	_, hasChildPopup := win.(contract.ChildPopupTarget)
-	_, hasNativeCtx := win.(contract.ContextMenuTarget)
+	_, hasScreenCoords := win.(platform.ScreenCoordsTarget)
+	_, hasChildPopup := win.(platform.ChildPopupTarget)
+	_, hasNativeCtx := win.(platform.ContextMenuTarget)
 	canFloat := hasScreenCoords || hasChildPopup
 
 	if canFloat {
@@ -748,7 +768,7 @@ func (w *WindowHandle) Show() {
 	w.mu.Lock()
 	win := w.win
 	w.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.Show()
 	}
 }
@@ -758,7 +778,7 @@ func (w *WindowHandle) Hide() {
 	w.mu.Lock()
 	win := w.win
 	w.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.Hide()
 	}
 	w.eng.SetVisible(false)
@@ -806,7 +826,7 @@ func (w *WindowHandle) AppMenuHosted() bool {
 	win := w.win
 	w.mu.Unlock()
 	if win != nil {
-		if target, ok := win.(contract.AppMenuTarget); ok {
+		if target, ok := win.(platform.AppMenuTarget); ok {
 			return target.HasAppMenuHost()
 		}
 		return false
@@ -814,7 +834,7 @@ func (w *WindowHandle) AppMenuHosted() bool {
 	if engine.AppMenuHosted(w.eng) {
 		return true
 	}
-	return runtime.GOOS == "darwin"
+	return w.app.traits().AppMenuHostedByOS
 }
 
 // ContextMenuPreference returns the window's configured [ContextMenuPreference].
@@ -1023,7 +1043,7 @@ func (p *PanelHandle) syncAutoHeight() {
 	win := p.win
 	p.mu.Unlock()
 	if changed {
-		if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+		if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 			pt.SetSize(p.cfg.width, rounded)
 		}
 		p.eng.Resize(p.cfg.width, rounded, p.eng.ScaleFactor())
@@ -1035,7 +1055,7 @@ func (p *PanelHandle) Visible() bool {
 	p.mu.Lock()
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		return pt.Visible()
 	}
 	return p.eng.Visible()
@@ -1067,7 +1087,7 @@ func (p *PanelHandle) Show() {
 	anchor := p.lastAnchor
 	hasAnchor := p.hasLastAnchor
 	p.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.ShowAnchored(anchor, hasAnchor)
 	}
 }
@@ -1078,7 +1098,7 @@ func (p *PanelHandle) Hide() {
 	p.explicitHide = true
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.Hide()
 	}
 	p.eng.SetVisible(false)
@@ -1113,7 +1133,7 @@ func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
 	}
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.ShowAnchored(anchor, hasAnchor)
 	}
 }
@@ -1124,7 +1144,7 @@ func (p *PanelHandle) SetPinned(v bool) {
 	p.mu.Lock()
 	win := p.win
 	p.mu.Unlock()
-	if pt, ok := win.(contract.PanelTarget); ok && pt != nil {
+	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
 		pt.SetPinned(v)
 	}
 }
@@ -1158,7 +1178,7 @@ func (c *customMenuTray) SetMenu(m menu.Menu) {
 }
 
 func (th *TrayHandle) useCustomTrayMenu() bool {
-	return runtime.GOOS == "windows" && th.app != nil && th.app.cfg.Platform == nil && !th.customBackend
+	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.cfg.Platform == nil && !th.customBackend
 }
 
 func (th *TrayHandle) open(pApp platform.App) error {

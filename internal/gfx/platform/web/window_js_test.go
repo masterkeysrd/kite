@@ -10,7 +10,7 @@ import (
 
 	"github.com/masterkeysrd/kite/core/theme"
 	input "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func installBrowser(t *testing.T) js.Value {
@@ -104,7 +104,7 @@ func installBrowser(t *testing.T) js.Value {
 
 func TestBrowserWindowLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	window, err := OpenWindow(platform.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 
 	var lastInput input.RawInput
 	frames := 0
-	handler := contract.Handler{
+	handler := platform.Handler{
 		OnFrame: func() {
 			frames++
 		},
@@ -170,7 +170,7 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 
 func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	window, err := OpenWindow(platform.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 
 func TestBrowserAppLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	app, err := OpenApp(contract.AppOptions{})
+	app, err := OpenApp(platform.AppOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestBrowserAppLifecycle(t *testing.T) {
 
 	frames := 0
 	resized := false
-	win, err := app.OpenWindow(contract.WindowOptions{CanvasID: "app"}, contract.Handler{
+	win, err := app.OpenWindow(platform.WindowOptions{CanvasID: "app"}, platform.Handler{
 		OnResize: func(w, h, s float32) {
 			if w == 80 && h == 60 && s == 2 {
 				resized = true
@@ -244,7 +244,7 @@ func TestBrowserAppLifecycle(t *testing.T) {
 
 func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
 	installBrowser(t)
-	window, err := OpenWindow(contract.WindowOptions{CanvasID: "app", Transparent: true, Opacity: 0.5})
+	window, err := OpenWindow(platform.WindowOptions{CanvasID: "app", Transparent: true, Opacity: 0.5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 		};
 	`).Invoke(browser.Get("window"))
 
-	win, err := OpenWindow(contract.WindowOptions{CanvasID: "app"})
+	win, err := OpenWindow(platform.WindowOptions{CanvasID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}

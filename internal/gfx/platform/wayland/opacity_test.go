@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWaylandTransparentSurfaceFlags(t *testing.T) {
@@ -30,7 +30,7 @@ func TestWaylandTransparentSurfaceFlags(t *testing.T) {
 	}
 
 	w = base()
-	w.titleBarStyle = contract.TitleBarCustom
+	w.titleBarStyle = platform.TitleBarCustom
 	if !w.TransparentSurface() {
 		t.Error("custom titlebar must request a transparent surface")
 	}
@@ -41,7 +41,7 @@ func TestWaylandTransparentSurfaceFlags(t *testing.T) {
 		t.Error("active backdrop must request a transparent surface")
 	}
 
-	w = &Window{ownsDisplay: false, role: contract.WindowRolePanel, opacity: 1}
+	w = &Window{ownsDisplay: false, role: platform.WindowRolePanel, opacity: 1}
 	if !w.TransparentSurface() {
 		t.Error("child panel popups must request a transparent surface")
 	}
@@ -74,7 +74,7 @@ func TestWaylandSetOpacityClamps(t *testing.T) {
 }
 
 func TestWaylandBackdropModeSuppression(t *testing.T) {
-	suppressed := &Window{opacity: 1, linuxCfg: contract.LinuxWindowConfig{BackdropMode: contract.LinuxBackdropNone}}
+	suppressed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropNone}}
 	if suppressed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("LinuxBackdropNone must suppress the native blur backdrop")
 	}
@@ -85,7 +85,7 @@ func TestWaylandBackdropModeSuppression(t *testing.T) {
 		t.Errorf("stored backdrop = %v, want BackdropNone under LinuxBackdropNone", suppressed.backdrop)
 	}
 
-	allowed := &Window{opacity: 1, linuxCfg: contract.LinuxWindowConfig{BackdropMode: contract.LinuxBackdropBlur}}
+	allowed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropBlur}}
 	if allowed.SetBackdrop(theme.BackdropWindow) {
 		t.Error("blur backdrop cannot activate without compositor blur objects")
 	}

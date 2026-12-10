@@ -21,7 +21,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -75,6 +75,9 @@ const (
 	focusNotifyGrab   = 1
 	focusNotifyUngrab = 2
 )
+
+// XEvent ABI layouts for 64-bit Linux (LP64).
+type xEvent [24]int64
 
 func (e *xEvent) typ() int32 {
 	return *(*int32)(unsafe.Pointer(e))
@@ -263,9 +266,9 @@ type xSetWindowAttributes struct {
 
 // XCreateWindow attribute mask bits and visual class constants.
 const (
-	cwBackPixel  uint64 = 1 << 1
+	cwBackPixel   uint64 = 1 << 1
 	cwBorderPixel uint64 = 1 << 3
-	cwColormap   uint64 = 1 << 13
+	cwColormap    uint64 = 1 << 13
 
 	xInputOutput uint32 = 1
 	xTrueColor   int32  = 4
@@ -290,70 +293,70 @@ func initX11() error {
 	return xlib.err
 }
 
-// Window implements contract.Window, contract.PanelTarget, and X11Surface on Linux X11/Xlib.
+// Window implements platform.Window, platform.PanelTarget, and X11Surface on Linux X11/Xlib.
 type Window struct {
-	display         uintptr
-	window          uintptr
-	connFD          int
-	wmDelete        uintptr
-	netWMName       uintptr
-	utf8String      uintptr
-	motifHints      uintptr
-	netWMState      uintptr
-	netWMStateAtoms []uintptr
-	netWMMoveResize uintptr
-	netWMStateHorz  uintptr
-	netWMStateVert  uintptr
-	maximized       bool
-	lastRootX       int32
-	lastRootY       int32
-	lastX, lastY    float32
-	activeButton    event.MouseButton
-	waker           *wake.Waker
-	xkb             *xkb.State
-	app             *App
-	appMenu         *dbusmenu.AppMenu
-	handler         contract.Handler
+	display            uintptr
+	window             uintptr
+	connFD             int
+	wmDelete           uintptr
+	netWMName          uintptr
+	utf8String         uintptr
+	motifHints         uintptr
+	netWMState         uintptr
+	netWMStateAtoms    []uintptr
+	netWMMoveResize    uintptr
+	netWMStateHorz     uintptr
+	netWMStateVert     uintptr
+	maximized          bool
+	lastRootX          int32
+	lastRootY          int32
+	lastX, lastY       float32
+	activeButton       event.MouseButton
+	waker              *wake.Waker
+	xkb                *xkb.State
+	app                *App
+	appMenu            *dbusmenu.AppMenu
+	handler            platform.Handler
 	netWMWindowOpacity uintptr
-	argbVisual      bool
-	colormap        uintptr
-	opacity         float32
-	physW, physH    int32
-	scale           float32
-	role            contract.WindowRole
-	resizable       bool
-	customTitleBar  bool
-	hideOnBlur      bool
-	nonActivating   bool
-	anchored        bool
-	hasLastAnchor   bool
-	lastAnchor      geom.Rect
-	mapped          bool
-	focused         bool
-	visible         atomic.Bool
-	pinned          atomic.Bool
-	needFrame       atomic.Bool
-	cursor          style.CursorShape
-	cursorSet       bool
-	cursors         map[style.CursorShape]uintptr
-	theme           theme.Theme
-	colorScheme     event.ColorScheme
-	hasAppMenuHost  bool
-	closed          atomic.Bool
-	mu              sync.Mutex
-	running         bool
-	disposed        bool
+	argbVisual         bool
+	colormap           uintptr
+	opacity            float32
+	physW, physH       int32
+	scale              float32
+	role               platform.WindowRole
+	resizable          bool
+	customTitleBar     bool
+	hideOnBlur         bool
+	nonActivating      bool
+	anchored           bool
+	hasLastAnchor      bool
+	lastAnchor         geom.Rect
+	mapped             bool
+	focused            bool
+	visible            atomic.Bool
+	pinned             atomic.Bool
+	needFrame          atomic.Bool
+	cursor             style.CursorShape
+	cursorSet          bool
+	cursors            map[style.CursorShape]uintptr
+	theme              theme.Theme
+	colorScheme        event.ColorScheme
+	hasAppMenuHost     bool
+	closed             atomic.Bool
+	mu                 sync.Mutex
+	running            bool
+	disposed           bool
 }
 
 var (
-	_ contract.Window                   = (*Window)(nil)
-	_ contract.AppMenuTarget            = (*Window)(nil)
-	_ contract.PanelTarget              = (*Window)(nil)
-	_ contract.ThemeTarget              = (*Window)(nil)
-	_ contract.BackdropTarget           = (*Window)(nil)
-	_ contract.TransparentSurfaceTarget = (*Window)(nil)
-	_ contract.OpacityTarget            = (*Window)(nil)
-	_ contract.WindowControlsTarget     = (*Window)(nil)
+	_ platform.Window                   = (*Window)(nil)
+	_ platform.AppMenuTarget            = (*Window)(nil)
+	_ platform.PanelTarget              = (*Window)(nil)
+	_ platform.ThemeTarget              = (*Window)(nil)
+	_ platform.BackdropTarget           = (*Window)(nil)
+	_ platform.TransparentSurfaceTarget = (*Window)(nil)
+	_ platform.OpacityTarget            = (*Window)(nil)
+	_ platform.WindowControlsTarget     = (*Window)(nil)
 )
 
 // HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
@@ -363,17 +366,17 @@ func (w *Window) HasAppMenuHost() bool {
 }
 
 // OpenWindow opens a native X11 window.
-func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
 	return openWindow(opts)
 }
 
-func openWindow(opts contract.WindowOptions) (*Window, error) {
+func openWindow(opts platform.WindowOptions) (*Window, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
 
-	defaults := contract.DefaultWindowOptions()
-	if opts == (contract.WindowOptions{}) {
+	defaults := platform.DefaultWindowOptions()
+	if opts == (platform.WindowOptions{}) {
 		opts = defaults
 	}
 	if opts.Title == "" {
@@ -442,25 +445,25 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		initialOpacity = 1
 	}
 	w := &Window{
-		display:            dpy,
-		window:             win,
-		connFD:             int(xlib.connectionNumber(dpy)),
-		waker:              waker,
-		argbVisual:         argbVisual,
-		colormap:           colormap,
-		opacity:            initialOpacity,
-		physW:              physW,
-		physH:              physH,
-		scale:              scale,
-		role:               opts.Role,
-		resizable:          opts.Resizable,
-		customTitleBar:     opts.TitleBarStyle == contract.TitleBarCustom && !opts.Frameless && opts.Role != contract.WindowRolePanel,
-		hideOnBlur:         opts.HideOnBlur,
-		nonActivating:      opts.NonActivating,
-		cursors:            make(map[style.CursorShape]uintptr),
-		theme:              initialTheme,
-		colorScheme:        initialTheme.Scheme,
-		hasAppMenuHost:     opts.Role != contract.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
+		display:        dpy,
+		window:         win,
+		connFD:         int(xlib.connectionNumber(dpy)),
+		waker:          waker,
+		argbVisual:     argbVisual,
+		colormap:       colormap,
+		opacity:        initialOpacity,
+		physW:          physW,
+		physH:          physH,
+		scale:          scale,
+		role:           opts.Role,
+		resizable:      opts.Resizable,
+		customTitleBar: opts.TitleBarStyle == platform.TitleBarCustom && !opts.Frameless && opts.Role != platform.WindowRolePanel,
+		hideOnBlur:     opts.HideOnBlur,
+		nonActivating:  opts.NonActivating,
+		cursors:        make(map[style.CursorShape]uintptr),
+		theme:          initialTheme,
+		colorScheme:    initialTheme.Scheme,
+		hasAppMenuHost: opts.Role != platform.WindowRolePanel && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar(),
 	}
 	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
@@ -625,7 +628,7 @@ func (w *Window) SetTitle(title string) {
 // sets _KDE_NET_WM_APPMENU_* properties (plus com.canonical.AppMenu.Registrar)
 // for KDE Plasma Global Menu / KWin titlebar Application Menu support.
 func (w *Window) SetAppMenu(m menu.Menu) {
-	if w.closed.Load() || w.role == contract.WindowRolePanel || w.display == 0 || w.window == 0 {
+	if w.closed.Load() || w.role == platform.WindowRolePanel || w.display == 0 || w.window == 0 {
 		return
 	}
 	svcAtom := internAtom(w.display, "_KDE_NET_WM_APPMENU_SERVICE_NAME", 0)
@@ -821,7 +824,7 @@ func (w *Window) StartDrag() {
 
 // StartResize sends an EWMH _NET_WM_MOVERESIZE resize client message for the
 // given edge to the root window so the window manager drives the resize.
-func (w *Window) StartResize(edge contract.ResizeEdge) {
+func (w *Window) StartResize(edge platform.ResizeEdge) {
 	if w.closed.Load() || w.display == 0 || w.window == 0 || w.netWMMoveResize == 0 {
 		return
 	}
@@ -884,11 +887,11 @@ func (w *Window) SafeInset() geom.Edges {
 // and a custom titlebar (no decorations) at runtime by rewriting the
 // _MOTIF_WM_HINTS decoration flag. It returns false when the window is closed,
 // unmapped, a panel, or the window manager did not publish motif hints.
-func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
-	if w.closed.Load() || w.display == 0 || w.window == 0 || w.role == contract.WindowRolePanel || w.motifHints == 0 {
+func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
+	if w.closed.Load() || w.display == 0 || w.window == 0 || w.role == platform.WindowRolePanel || w.motifHints == 0 {
 		return false
 	}
-	custom := s == contract.TitleBarCustom
+	custom := s == platform.TitleBarCustom
 	w.customTitleBar = custom
 	decor := uint64(1)
 	if custom {
@@ -1047,7 +1050,7 @@ func (w *Window) SetSize(width, height float32) {
 			xlib.setWMNormalHints(w.display, w.window, &sizeHints)
 		}
 		xlib.resizeWindow(w.display, w.window, uint32(physW), uint32(physH))
-		if w.role == contract.WindowRolePanel && w.anchored {
+		if w.role == platform.WindowRolePanel && w.anchored {
 			wx, wy, ww, wh := w.workAreaPixels()
 			x, y := computePanelPositionInWorkArea(w.lastAnchor, w.hasLastAnchor, w.physW, w.physH, wx, wy, ww, wh)
 			xlib.moveWindow(w.display, w.window, x, y)
@@ -1091,8 +1094,8 @@ func (w *Window) SetPinned(pinned bool) {
 	w.pinned.Store(pinned)
 }
 
-var _ contract.ScreenCoordsTarget = (*Window)(nil)
-var _ contract.TitleBarTarget     = (*Window)(nil)
+var _ platform.ScreenCoordsTarget = (*Window)(nil)
+var _ platform.TitleBarTarget = (*Window)(nil)
 
 // ClientToScreen converts logical window coordinates into logical root-screen coordinates.
 func (w *Window) ClientToScreen(x, y float32) (geom.Point, bool) {
@@ -1244,7 +1247,7 @@ func (w *Window) dispose() {
 }
 
 // Run maps the X11 window (unless Hidden) and runs the event and frame loop until Close is called.
-func (w *Window) Run(handler contract.Handler) error {
+func (w *Window) Run(handler platform.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	w.mu.Lock()
@@ -1470,7 +1473,7 @@ func cGoString(p *byte) string {
 // App owns a shared X11 event loop capable of hosting multiple X11 windows
 // and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  contract.AppOptions
+	opts  platform.AppOptions
 	waker *wake.Waker
 
 	mu      sync.Mutex
@@ -1481,10 +1484,10 @@ type App struct {
 	quit    atomic.Bool
 }
 
-var _ contract.App = (*App)(nil)
+var _ platform.App = (*App)(nil)
 
 // OpenApp initializes a multi-surface X11 application loop.
-func OpenApp(opts contract.AppOptions) (contract.App, error) {
+func OpenApp(opts platform.AppOptions) (platform.App, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
@@ -1499,7 +1502,7 @@ func OpenApp(opts contract.AppOptions) (contract.App, error) {
 }
 
 // OpenWindow creates a new X11 window hosted by this App's event loop.
-func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 )
@@ -31,20 +30,20 @@ func (d vulkanMetalSurfaceDriver) OpenSurface(win platform.Window) (Surface, err
 
 // gpuDriverPreference reports the window's MacOSWindowConfig GPU driver
 // override. Windows without a preference report MacOSGPUAuto.
-func gpuDriverPreference(win platform.Window) contract.MacOSGPUDriver {
+func gpuDriverPreference(win platform.Window) platform.MacOSGPUDriver {
 	if pref, ok := win.(interface {
-		GPUDriverPreference() contract.MacOSGPUDriver
+		GPUDriverPreference() platform.MacOSGPUDriver
 	}); ok {
 		return pref.GPUDriverPreference()
 	}
-	return contract.MacOSGPUAuto
+	return platform.MacOSGPUAuto
 }
 
 // driverNameFromPreference maps a MacOSWindowConfig GPU driver override onto
 // the same names accepted by KITE_GFX_DRIVER. MacOSGPUAuto defaults to Metal.
-func driverNameFromPreference(pref contract.MacOSGPUDriver) string {
+func driverNameFromPreference(pref platform.MacOSGPUDriver) string {
 	switch pref {
-	case contract.MacOSGPUVulkan:
+	case platform.MacOSGPUVulkan:
 		return "vulkan"
 	default:
 		return "metal"

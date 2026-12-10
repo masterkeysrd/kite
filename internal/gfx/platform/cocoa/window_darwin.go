@@ -19,7 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 const panelAnchorGap float32 = 4
@@ -69,7 +69,7 @@ type Window struct {
 	glassView     appkit.GlassEffectView
 	layer         mtl.Layer
 	wakeEvent     appkit.Event
-	handler       contract.Handler
+	handler       platform.Handler
 	cursor        style.CursorShape
 	batch         wakeBatch
 	closed        atomic.Bool
@@ -77,8 +77,8 @@ type Window struct {
 	running       bool
 	cursorSet     bool
 	title         string
-	role          contract.WindowRole
-	titleBarStyle contract.TitleBarStyle
+	role          platform.WindowRole
+	titleBarStyle platform.TitleBarStyle
 	frameless     bool
 	hideOnBlur    bool
 	nonActivating bool
@@ -88,7 +88,7 @@ type Window struct {
 	// SetTitleBarStyle can re-derive per-pixel transparency when the window
 	// switches between native and custom titlebar chrome at runtime.
 	wantTransparent bool
-	macosCfg        contract.MacOSWindowConfig
+	macosCfg        platform.MacOSWindowConfig
 	opacity         float32
 	backdrop        theme.Backdrop
 	backdropActive  bool
@@ -119,25 +119,25 @@ type Window struct {
 }
 
 var (
-	_ contract.Window                   = (*Window)(nil)
-	_ contract.IMETarget                = (*Window)(nil)
-	_ contract.AppMenuTarget            = (*Window)(nil)
-	_ contract.ContextMenuTarget        = (*Window)(nil)
-	_ contract.PanelTarget              = (*Window)(nil)
-	_ contract.ScreenCoordsTarget       = (*Window)(nil)
-	_ contract.ThemeTarget              = (*Window)(nil)
-	_ contract.BackdropTarget           = (*Window)(nil)
-	_ contract.TransparentSurfaceTarget = (*Window)(nil)
-	_ contract.OpacityTarget            = (*Window)(nil)
-	_ contract.WindowControlsTarget     = (*Window)(nil)
-	_ contract.TitleBarTarget           = (*Window)(nil)
+	_ platform.Window                   = (*Window)(nil)
+	_ platform.IMETarget                = (*Window)(nil)
+	_ platform.AppMenuTarget            = (*Window)(nil)
+	_ platform.ContextMenuTarget        = (*Window)(nil)
+	_ platform.PanelTarget              = (*Window)(nil)
+	_ platform.ScreenCoordsTarget       = (*Window)(nil)
+	_ platform.ThemeTarget              = (*Window)(nil)
+	_ platform.BackdropTarget           = (*Window)(nil)
+	_ platform.TransparentSurfaceTarget = (*Window)(nil)
+	_ platform.OpacityTarget            = (*Window)(nil)
+	_ platform.WindowControlsTarget     = (*Window)(nil)
+	_ platform.TitleBarTarget           = (*Window)(nil)
 )
 
-func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
 	return openWindow(opts, nil)
 }
 
-func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
+func openWindow(opts platform.WindowOptions, appOwner *App) (*Window, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -147,8 +147,8 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 		return nil, errors.New("cocoa: OpenWindow requires the main thread")
 	}
 
-	defaults := contract.DefaultWindowOptions()
-	if opts == (contract.WindowOptions{}) {
+	defaults := platform.DefaultWindowOptions()
+	if opts == (platform.WindowOptions{}) {
 		opts = defaults
 	}
 	if opts.Title == "" {
@@ -177,7 +177,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	}
 	w.opacity = clampInitialOpacity(opts.Opacity)
 	if appOwner == nil {
-		if opts.Role == contract.WindowRolePanel {
+		if opts.Role == platform.WindowRolePanel {
 			w.app.SetActivationPolicy(appkit.ActivationPolicyAccessory)
 		} else {
 			w.app.SetActivationPolicy(appkit.ActivationPolicyRegular)
@@ -191,9 +191,9 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 		},
 	}
 
-	frameless := opts.Frameless || opts.Role == contract.WindowRolePanel
+	frameless := opts.Frameless || opts.Role == platform.WindowRolePanel
 	w.frameless = frameless
-	customTitlebar := opts.TitleBarStyle == contract.TitleBarCustom && !frameless
+	customTitlebar := opts.TitleBarStyle == platform.TitleBarCustom && !frameless
 	mask := appkit.WindowStyleBorderless
 	if !frameless {
 		mask = appkit.WindowStyleTitled | appkit.WindowStyleClosable | appkit.WindowStyleMiniaturizable
@@ -237,7 +237,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	w.view.SetLayer(w.layer)
 	w.view.SetWantsLayer(true)
 	panelRadius := float64(10)
-	resolved, hasBackdrop := resolveMacOSBackdropMaterial(opts.MacOS.BackdropMaterial, opts.Backdrop, opts.Role == contract.WindowRolePanel, appkit.GlassEffectAvailable())
+	resolved, hasBackdrop := resolveMacOSBackdropMaterial(opts.MacOS.BackdropMaterial, opts.Backdrop, opts.Role == platform.WindowRolePanel, appkit.GlassEffectAvailable())
 	if hasBackdrop && resolved.glass {
 		gv := appkit.NewGlassEffectView(frame)
 		if !gv.IsNil() {
@@ -266,7 +266,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 			ev.SetBlendingMode(appkit.VisualEffectBlendingModeBehindWindow)
 			ev.SetState(w.visualEffectState())
 			ev.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
-			if opts.Role == contract.WindowRolePanel {
+			if opts.Role == platform.WindowRolePanel {
 				ev.SetCornerRadius(panelRadius)
 			}
 			w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
@@ -301,7 +301,7 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 		w.native.SetAlphaValue(float64(w.opacity))
 	}
 
-	if opts.Role == contract.WindowRolePanel {
+	if opts.Role == platform.WindowRolePanel {
 		w.native.SetLevel(appkit.WindowLevelFloating)
 		w.native.SetCollectionBehavior(
 			appkit.WindowCollectionBehaviorCanJoinAllSpaces |
@@ -326,14 +326,14 @@ func openWindow(opts contract.WindowOptions, appOwner *App) (*Window, error) {
 	w.lastTheme = w.Theme()
 	w.lastThemeSet = true
 
-	if opts.Role != contract.WindowRolePanel {
+	if opts.Role != platform.WindowRolePanel {
 		w.native.Center()
 	}
 	w.resize()
 
 	if opts.AppMenu != nil {
 		w.SetAppMenu(*opts.AppMenu)
-	} else if appOwner == nil && opts.Role != contract.WindowRolePanel {
+	} else if appOwner == nil && opts.Role != platform.WindowRolePanel {
 		installMenu(w.app, w.native, opts.Title)
 	}
 	return w, nil
@@ -386,7 +386,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	}
 	appName := w.title
 	if appName == "" {
-		appName = contract.DefaultWindowOptions().Title
+		appName = platform.DefaultWindowOptions().Title
 	}
 	norm := normalizeForDarwin(appName, m)
 	nsMenu, cleanup := appkit.BuildNSMenu(norm, w.wrapMenuAction)
@@ -433,7 +433,7 @@ func (w *Window) Show() {
 	if w.closed.Load() || w.native.IsNil() {
 		return
 	}
-	if w.role == contract.WindowRolePanel && !w.positioned.Load() {
+	if w.role == platform.WindowRolePanel && !w.positioned.Load() {
 		w.ShowAnchored(geom.Rect{}, false)
 		return
 	}
@@ -472,7 +472,7 @@ func (w *Window) SetSize(width, height float32) {
 	if w.closed.Load() || w.native.IsNil() || width <= 0 || height <= 0 {
 		return
 	}
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		// Keep the top-left corner anchored so auto-height growth expands
 		// downward away from the menu bar rather than upward into it.
 		cur := w.native.Frame()
@@ -603,7 +603,7 @@ func (w *Window) SetIMECaretRect(rect geom.Rect, active bool) {
 }
 
 func (w *Window) visualEffectState() int {
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		return appkit.VisualEffectStateActive
 	}
 	return appkit.VisualEffectStateFollowsWindowActiveState
@@ -661,9 +661,9 @@ func (w *Window) BackdropActive() bool {
 }
 
 // GPUDriverPreference returns the macOS GPU driver override carried by
-// contract.MacOSWindowConfig. gfx/driver_darwin.go honors it when
+// platform.MacOSWindowConfig. gfx/driver_darwin.go honors it when
 // KITE_GFX_DRIVER is unset.
-func (w *Window) GPUDriverPreference() contract.MacOSGPUDriver {
+func (w *Window) GPUDriverPreference() platform.MacOSGPUDriver {
 	return w.macosCfg.GPUDriver
 }
 
@@ -702,7 +702,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 		return w.backdropActive
 	}
 	material, ok := backdropMaterial(b)
-	resolved, glassOK := resolveMacOSBackdropMaterial(w.macosCfg.BackdropMaterial, b, w.role == contract.WindowRolePanel, appkit.GlassEffectAvailable())
+	resolved, glassOK := resolveMacOSBackdropMaterial(w.macosCfg.BackdropMaterial, b, w.role == platform.WindowRolePanel, appkit.GlassEffectAvailable())
 	if glassOK && resolved.glass {
 		ok = true
 	}
@@ -713,7 +713,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 			w.native.MakeFirstResponder(w.view)
 			w.glassView.Release()
 			w.glassView = appkit.GlassEffectView{}
-			if w.role == contract.WindowRolePanel {
+			if w.role == platform.WindowRolePanel {
 				w.layer.SetCornerRadius(10)
 			}
 		}
@@ -779,7 +779,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 	ev.SetBlendingMode(appkit.VisualEffectBlendingModeBehindWindow)
 	ev.SetState(w.visualEffectState())
 	ev.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		ev.SetCornerRadius(10)
 	}
 	w.view.SetAutoresizingMask(appkit.ViewWidthSizable | appkit.ViewHeightSizable)
@@ -795,7 +795,7 @@ func (w *Window) SetBackdrop(b theme.Backdrop) bool {
 }
 
 func (w *Window) TransparentSurface() bool {
-	return w.backdropActive || w.transparent || w.role == contract.WindowRolePanel
+	return w.backdropActive || w.transparent || w.role == platform.WindowRolePanel
 }
 
 // StartDrag begins an OS-driven window move using the current NSEvent. When
@@ -822,7 +822,7 @@ func (w *Window) StartDrag() {
 
 // StartResize is a no-op on macOS: NSWindow keeps its native border resize
 // handles active even with FullSizeContentView.
-func (w *Window) StartResize(contract.ResizeEdge) {}
+func (w *Window) StartResize(platform.ResizeEdge) {}
 
 // Minimize iconifies the window.
 func (w *Window) Minimize() {
@@ -901,7 +901,7 @@ func (w *Window) applyCustomTitlebarChrome(custom bool) {
 // Native chrome and frameless windows report zero; custom titlebars query
 // NSWindow's contentLayoutRect and zoom button frame with standard fallbacks.
 func (w *Window) SafeInset() geom.Edges {
-	if w.titleBarStyle != contract.TitleBarCustom || w.frameless {
+	if w.titleBarStyle != platform.TitleBarCustom || w.frameless {
 		return geom.Edges{}
 	}
 	top := customTitlebarTopInset
@@ -930,20 +930,20 @@ func (w *Window) SafeInset() geom.Edges {
 // SetTitleBarStyle switches the window between native OS chrome and a custom
 // titlebar (content extended under a transparent titlebar) at runtime. It
 // returns false for closed, frameless, panel, or off-main-thread windows.
-func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
-	if w.closed.Load() || w.native.IsNil() || w.frameless || w.role == contract.WindowRolePanel || !foundation.IsMainThread() {
+func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
+	if w.closed.Load() || w.native.IsNil() || w.frameless || w.role == platform.WindowRolePanel || !foundation.IsMainThread() {
 		return false
 	}
 	frame := w.native.Frame()
 	mask := w.native.StyleMask()
-	if s == contract.TitleBarCustom {
+	if s == platform.TitleBarCustom {
 		mask |= appkit.WindowStyleFullSizeContentView
 		w.native.SetStyleMask(mask)
 	} else {
 		mask &^= appkit.WindowStyleFullSizeContentView
 		w.native.SetStyleMask(mask)
 	}
-	w.applyCustomTitlebarChrome(s == contract.TitleBarCustom)
+	w.applyCustomTitlebarChrome(s == platform.TitleBarCustom)
 	w.native.SetFrame(frame, true)
 	w.native.SetTitle(w.title)
 	w.titleBarStyle = s
@@ -963,8 +963,8 @@ func (w *Window) syncWindowSurfaceOpacity() {
 	}
 	wantFullClear := !w.glassView.IsNil() ||
 		w.frameless ||
-		w.role == contract.WindowRolePanel ||
-		(w.transparent && w.titleBarStyle == contract.TitleBarCustom)
+		w.role == platform.WindowRolePanel ||
+		(w.transparent && w.titleBarStyle == platform.TitleBarCustom)
 	wantNativeTitledTransparent := !wantFullClear && w.transparent && !w.backdropActive
 	switch {
 	case wantFullClear:
@@ -980,7 +980,7 @@ func (w *Window) syncWindowSurfaceOpacity() {
 		w.native.SetOpaque(true)
 		w.native.SetDefaultBackground()
 	}
-	wantLayerTransparent := w.backdropActive || w.transparent || w.role == contract.WindowRolePanel
+	wantLayerTransparent := w.backdropActive || w.transparent || w.role == platform.WindowRolePanel
 	w.layer.SetOpaque(!wantLayerTransparent)
 	w.native.InvalidateShadow()
 }
@@ -1073,7 +1073,7 @@ func (w *Window) dispose() {
 	w.layer = mtl.Layer{}
 }
 
-func (w *Window) Run(h contract.Handler) error {
+func (w *Window) Run(h platform.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if w.closed.Load() || w.running {

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"math"
-	"runtime"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -19,7 +18,7 @@ type menuShortcutBinding struct {
 	onClick func()
 }
 
-func compileMenuShortcuts(m menu.Menu) []menuShortcutBinding {
+func compileMenuShortcuts(m menu.Menu, shortcutOS string) []menuShortcutBinding {
 	var out []menuShortcutBinding
 	var walk func(menu.Menu)
 	walk = func(cur menu.Menu) {
@@ -28,7 +27,7 @@ func compileMenuShortcuts(m menu.Menu) []menuShortcutBinding {
 				continue
 			}
 			if it.Kind == menu.KindAction && it.Shortcut != "" {
-				if spec, ok := menu.ParseShortcut(it.Shortcut, runtime.GOOS); ok {
+				if spec, ok := menu.ParseShortcut(it.Shortcut, shortcutOS); ok {
 					out = append(out, menuShortcutBinding{spec: spec, onClick: it.OnClick})
 				}
 			}
@@ -208,7 +207,7 @@ func (e *Engine) AppMenu() menu.Menu {
 // and its compiled shortcuts remain registered in every hosting mode.
 func (e *Engine) SetAppMenu(m menu.Menu) {
 	cloned := m.Clone()
-	shortcuts := compileMenuShortcuts(cloned)
+	shortcuts := compileMenuShortcuts(cloned, e.options.Traits.ShortcutOS)
 	e.menuMu.Lock()
 	e.appMenu = cloned
 	e.menuShortcuts = shortcuts

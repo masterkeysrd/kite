@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -16,7 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/xdg"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -55,26 +54,24 @@ type menuOverlayPalette struct {
 	dividerBg          style.Color
 }
 
-func menuOverlayTheme(scheme event.ColorScheme) menuOverlayPalette {
-	return menuOverlayThemeFor(Theme{SystemScheme: scheme, Scheme: scheme}.Normalized(), false)
+func menuOverlayTheme(tr platform.Traits, scheme event.ColorScheme) menuOverlayPalette {
+	return menuOverlayThemeFor(tr, Theme{SystemScheme: scheme, Scheme: scheme}.Normalized(), false)
 }
 
-func menuOverlayThemeFor(th Theme, backdropActive bool) menuOverlayPalette {
-	return menuOverlayThemeForPlatform(runtime.GOOS, xdg.CurrentDesktop(), th, backdropActive)
+func menuOverlayThemeFor(tr platform.Traits, th Theme, backdropActive bool) menuOverlayPalette {
+	return menuOverlayThemeForLook(tr.MenuOverlay, th, backdropActive)
 }
 
-func menuOverlayThemeForOS(goos string, th Theme, backdropActive bool) menuOverlayPalette {
-	return menuOverlayThemeForPlatform(goos, "", th, backdropActive)
-}
-
-func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive bool) menuOverlayPalette {
+func menuOverlayThemeForLook(look platform.MenuOverlayLook, th Theme, backdropActive bool) menuOverlayPalette {
 	dark := th.Scheme == ColorSchemeDark
-	isKDE := goos == "linux" && xdg.IsKDE(desktop)
+	isMacOS := look == platform.MenuOverlayMacOS
+	isWindows := look == platform.MenuOverlayWindows
+	isKDE := look == platform.MenuOverlayKDE
 
 	var minWidth, cornerRadius, popupPad, itemGap, rowPadV, rowPadLeft, rowPadRight, rowRadius float32
 	var fontSize, iconSize, leftGap, sepMarginV, sepMarginH float32
 	switch {
-	case goos == "darwin":
+	case isMacOS:
 		minWidth = 220
 		cornerRadius = 13
 		popupPad = 5
@@ -85,7 +82,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 		iconSize = 14
 		leftGap = 5
 		sepMarginV, sepMarginH = 4, 10
-	case goos == "windows":
+	case isWindows:
 		// WinUI 3 MenuFlyout (Windows 11 Fluent 2) geometry.
 		minWidth = 220
 		cornerRadius = 8
@@ -127,7 +124,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 	var shadow style.BoxShadow
 	if dark {
 		switch {
-		case goos == "windows":
+		case isWindows:
 			barBg = style.Hex("#1f1f22")
 			barBorder = style.RGBA(255, 255, 255, 26)
 			popupBg = style.Hex("#2c2c2c")
@@ -145,7 +142,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 			shortcutInk = style.Hex("#9da5ad")
 			disabledInk = style.Hex("#6e767d")
 			dividerBg = style.RGBA(255, 255, 255, 30)
-		case goos == "darwin":
+		case isMacOS:
 			barBg = style.Hex("#1f1f22")
 			barBorder = style.RGBA(255, 255, 255, 26)
 			popupBg = style.Hex("#262629")
@@ -169,10 +166,10 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 		if backdropActive {
 			barBg = style.Transparent
 			switch {
-			case goos == "darwin":
+			case isMacOS:
 				// Subtle dark tint matching macOS NSMenu over NSGlassEffectView.
 				popupBg = style.RGBA(28, 28, 32, 28)
-			case goos == "windows":
+			case isWindows:
 				// Windows 11 DWMSBT_TRANSIENTWINDOW (Desktop Acrylic) provides its own
 				// tint and luminosity layer; keep the client surface clear so Acrylic shines.
 				popupBg = style.Transparent
@@ -186,7 +183,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 		}
 	} else {
 		switch {
-		case goos == "windows":
+		case isWindows:
 			barBg = style.Hex("#f3f3f3")
 			barBorder = style.RGBA(0, 0, 0, 20)
 			popupBg = style.Hex("#f7f7f7")
@@ -206,7 +203,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 			disabledInk = style.Hex("#95a5a6")
 			dividerBg = style.RGBA(0, 0, 0, 26)
 			shadow = style.BoxShadow{OffsetY: 8, Blur: 20, Color: style.RGBA(0, 0, 0, 48)}
-		case goos == "darwin":
+		case isMacOS:
 			barBg = style.Hex("#f6f6f7")
 			barBorder = style.RGBA(0, 0, 0, 20)
 			popupBg = style.White
@@ -231,9 +228,9 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 		if backdropActive {
 			barBg = style.Transparent
 			switch {
-			case goos == "darwin":
+			case isMacOS:
 				popupBg = style.RGBA(255, 255, 255, 24)
-			case goos == "windows":
+			case isWindows:
 				popupBg = style.Transparent
 			case isKDE:
 				popupBg = style.Hex("#fcfcfc")
@@ -249,14 +246,14 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 	var checkAccent, checkEmptyBorder style.Color
 	var hoverStyle, focusStyle style.Style
 	switch {
-	case goos == "darwin":
+	case isMacOS:
 		accent := style.ColorFromStd(th.Accent)
 		if !th.HasAccent() {
 			accent = style.Hex("#007aff")
 		}
 		hoverStyle = style.S().Background(accent).Color(style.White)
 		focusStyle = style.S().Background(accent).Color(style.White)
-	case goos == "windows":
+	case isWindows:
 		chevronInk = shortcutInk
 		thinChevron = true
 		if dark {
@@ -307,7 +304,7 @@ func menuOverlayThemeForPlatform(goos, desktop string, th Theme, backdropActive 
 	}
 
 	popupBorder := style.BorderRounded(1, popupBorderColor, cornerRadius)
-	if backdropActive && (goos == "darwin" || goos == "windows") {
+	if backdropActive && (isMacOS || isWindows) {
 		// macOS NSGlassEffectView and Windows 11 DWMWCP_ROUND already render the
 		// OS's native rounded hairline rim; avoid drawing a duplicate inner stroke.
 		popupBorder = style.BorderRounded(0, style.Transparent, cornerRadius)
@@ -420,7 +417,8 @@ func openContextMenuSession(eng *Engine, m menu.Menu, x, y float32) *contextMenu
 
 func (s *contextMenuSession) pushLevel(m menu.Menu, x, y float32) {
 	levelIdx := len(s.levels)
-	pal := menuOverlayThemeFor(s.eng.Theme(), s.eng.BackdropActive())
+	tr := s.eng.Traits()
+	pal := menuOverlayThemeFor(tr, s.eng.Theme(), s.eng.BackdropActive())
 	popupStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
@@ -453,8 +451,8 @@ func (s *contextMenuSession) pushLevel(m menu.Menu, x, y float32) {
 	hasIcons := menuHasIcons(m)
 	hasChecks := menuHasChecks(m)
 	hasSubmenus := menuHasSubmenus(m)
-	shortcutColW := menuShortcutColumnWidth(m)
-	rightColW := menuRightColumnWidth(m)
+	shortcutColW := menuShortcutColumnWidth(m, tr.ShortcutOS)
+	rightColW := menuRightColumnWidth(m, tr.ShortcutOS)
 	for _, rawItem := range m.Items {
 		it := rawItem
 		if it.Kind == menu.KindSeparator {
@@ -469,7 +467,7 @@ func (s *contextMenuSession) pushLevel(m menu.Menu, x, y float32) {
 		}
 
 		entryIdx := len(level.entries)
-		row := buildMenuItemButton(s.doc, it, pal, hasChecks, hasIcons, hasSubmenus, shortcutColW, rightColW)
+		row := buildMenuItemButton(s.doc, it, pal, tr.ShortcutOS, hasChecks, hasIcons, hasSubmenus, shortcutColW, rightColW)
 		row.OnEvent(event.EventClick, func(e event.Event) {
 			if it.Disabled {
 				return
@@ -693,21 +691,6 @@ func initMenuVectorTemplates() {
 			strokeSeg{5, 16, 27, 16},
 			strokeSeg{5, 23, 27, 23},
 		)
-		// The toolbar ink is intentionally translucent
-		// (rgba(29,29,31,210) light / rgba(245,245,247,215) dark);
-		// tintTemplateImage multiplies source alpha by the tint alpha,
-		// so bake the full alpha into the template to avoid
-		// double-multiplication.
-		ta := uint32(210)
-		if runtime.GOOS == "darwin" {
-			for y := range 32 {
-				for x := range 32 {
-					c := menuHamburgerTmpl.NRGBAAt(x, y)
-					c.A = uint8((uint32(c.A)*ta + 127) / 255)
-					menuHamburgerTmpl.SetNRGBA(x, y, c)
-				}
-			}
-		}
 	})
 }
 
@@ -765,10 +748,16 @@ func menuCheckIcon(disabled bool, pal menuOverlayPalette) image.Image {
 }
 
 // menuHamburgerIcon returns the line.3.horizontal SF Symbols-style hamburger
-// template tinted with the theme's toolbar icon ink for the given scheme.
-func menuHamburgerIcon(dark bool) image.Image {
+// template tinted with the theme's toolbar icon ink for the given scheme. On
+// platforms with translucent toolbar ink (macOS), the ink carries its
+// translucency (alpha 210) and tintTemplateImage multiplies it into the mask.
+func menuHamburgerIcon(tr platform.Traits, dark bool) image.Image {
 	initMenuVectorTemplates()
-	return tintTemplateImage(menuHamburgerTmpl, menuToolbarInk(dark))
+	ink := menuToolbarInk(dark)
+	if tr.TranslucentToolbarInk {
+		ink.A = 210
+	}
+	return tintTemplateImage(menuHamburgerTmpl, ink)
 }
 
 func menuHasChecks(m menu.Menu) bool {
@@ -812,13 +801,13 @@ func menuHasSubmenus(m menu.Menu) bool {
 	return false
 }
 
-func menuShortcutColumnWidth(m menu.Menu) float32 {
+func menuShortcutColumnWidth(m menu.Menu, shortcutOS string) float32 {
 	var maxW float32
 	for _, it := range m.Items {
 		if it.Kind == menu.KindSeparator || it.Kind == menu.KindSubmenu || it.Shortcut == "" {
 			continue
 		}
-		if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+		if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 			maxW = max(maxW, estimateShortcutWidth(formatted))
 		}
 	}
@@ -829,7 +818,7 @@ func menuShortcutColumnWidth(m menu.Menu) float32 {
 // for a menu's shortcuts and submenu chevrons so all shortcuts left-align in
 // their own column and long titles never intrude into it. Returns 0 when no
 // item in m has a shortcut or submenu.
-func menuRightColumnWidth(m menu.Menu) float32 {
+func menuRightColumnWidth(m menu.Menu, shortcutOS string) float32 {
 	var maxW float32
 	for _, it := range m.Items {
 		if it.Kind == menu.KindSeparator {
@@ -840,7 +829,7 @@ func menuRightColumnWidth(m menu.Menu) float32 {
 			continue
 		}
 		if it.Shortcut != "" {
-			if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+			if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 				maxW = max(maxW, estimateShortcutWidth(formatted))
 			}
 		}
@@ -848,7 +837,7 @@ func menuRightColumnWidth(m menu.Menu) float32 {
 	return maxW
 }
 
-func buildMenuItemButton(doc dom.Document, it menu.Item, pal menuOverlayPalette, reserveCheck, reserveIcon, hasSubmenus bool, shortcutColW, rightColW float32) *element.ButtonElement {
+func buildMenuItemButton(doc dom.Document, it menu.Item, pal menuOverlayPalette, shortcutOS string, reserveCheck, reserveIcon, hasSubmenus bool, shortcutColW, rightColW float32) *element.ButtonElement {
 	row := element.NewButton(doc)
 	row.SetRole("menuitem")
 	row.SetDisabled(it.Disabled)
@@ -940,7 +929,7 @@ func buildMenuItemButton(doc dom.Document, it menu.Item, pal menuOverlayPalette,
 				MinWidth(style.Px(shortcutColW)).
 				WhiteSpace(style.WhiteSpaceNoWrap))
 			if it.Kind != menu.KindSubmenu && it.Shortcut != "" {
-				if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+				if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 					sc := element.NewText(doc, formatted)
 					sc.SetStyle(style.S().Color(pal.shortcutInk).FontSize(12))
 					scSlot.AppendChild(sc)
@@ -978,7 +967,7 @@ func buildMenuItemButton(doc dom.Document, it menu.Item, pal menuOverlayPalette,
 			right.AppendChild(arrow)
 		} else if it.Shortcut != "" {
 			rightStyle = rightStyle.JustifyContent(style.JustifyStart)
-			if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+			if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 				sc := element.NewText(doc, formatted)
 				sc.SetStyle(style.S().Color(pal.shortcutInk).FontSize(12))
 				right.AppendChild(sc)
@@ -1329,7 +1318,8 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 
 	th := UseTheme()
 	backdropActive := UseBackdropActive()
-	pal := menuOverlayThemeFor(th, backdropActive)
+	tr := UseTraits()
+	pal := menuOverlayThemeFor(tr, th, backdropActive)
 
 	if hidden {
 		return kitex.Empty()
@@ -1403,11 +1393,12 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 						},
 					},
 					menuBarDropdown.Props(menuBarDropdownProps{
-						Menu:      it.Submenu,
-						Palette:   pal,
-						ZIndex:    contextMenuBaseZIndex,
-						MarginTop: offsetY + 2,
-						OnClose:   func() { setOpenIdx(-1) },
+						Menu:       it.Submenu,
+						Palette:    pal,
+						ShortcutOS: tr.ShortcutOS,
+						ZIndex:     contextMenuBaseZIndex,
+						MarginTop:  offsetY + 2,
+						OnClose:    func() { setOpenIdx(-1) },
 					}),
 				)
 			}
@@ -1496,6 +1487,7 @@ var MenuBar = kitex.FC("MenuBar", func(props MenuBarProps) kitex.Node {
 type menuBarDropdownProps struct {
 	Menu       menu.Menu
 	Palette    menuOverlayPalette
+	ShortcutOS string
 	ZIndex     int
 	MarginTop  float32
 	MarginLeft float32
@@ -1556,8 +1548,8 @@ func renderMenuBarDropdownComponent(p menuBarDropdownProps) kitex.Node {
 	hasIcons := menuHasIcons(p.Menu)
 	hasChecks := menuHasChecks(p.Menu)
 	hasSubmenus := menuHasSubmenus(p.Menu)
-	shortcutColW := menuShortcutColumnWidth(p.Menu)
-	rightColW := menuRightColumnWidth(p.Menu)
+	shortcutColW := menuShortcutColumnWidth(p.Menu, p.ShortcutOS)
+	rightColW := menuRightColumnWidth(p.Menu, p.ShortcutOS)
 	children := make([]kitex.Node, 0, len(p.Menu.Items))
 	for i, rawItem := range p.Menu.Items {
 		idx := i
@@ -1636,7 +1628,7 @@ func renderMenuBarDropdownComponent(p menuBarDropdownProps) kitex.Node {
 				Gap(pal.leftGap),
 		}, leftChildren...)
 
-		rightNode := renderMenuRightColumn(it, pal, hasSubmenus, shortcutColW, rightColW)
+		rightNode := renderMenuRightColumn(it, pal, p.ShortcutOS, hasSubmenus, shortcutColW, rightColW)
 
 		var subOverlay kitex.Node
 		if it.Kind == menu.KindSubmenu && openSubIdx() == idx {
@@ -1653,6 +1645,7 @@ func renderMenuBarDropdownComponent(p menuBarDropdownProps) kitex.Node {
 					menuBarDropdown.Props(menuBarDropdownProps{
 						Menu:       it.Submenu,
 						Palette:    pal,
+						ShortcutOS: p.ShortcutOS,
 						ZIndex:     p.ZIndex + 1,
 						MarginLeft: -4,
 						OnClose:    p.OnClose,
@@ -1702,13 +1695,13 @@ func renderMenuBarDropdownComponent(p menuBarDropdownProps) kitex.Node {
 	return View(ViewProps{Role: "menu", Style: panelStyle}, children...)
 }
 
-func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, hasSubmenus bool, shortcutColW, rightColW float32) kitex.Node {
+func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, shortcutOS string, hasSubmenus bool, shortcutColW, rightColW float32) kitex.Node {
 	if pal.separateChevronCol && (shortcutColW > 0 || hasSubmenus) {
 		var cols []kitex.Node
 		if shortcutColW > 0 {
 			var scContent = kitex.Empty()
 			if it.Kind != menu.KindSubmenu && it.Shortcut != "" {
-				if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+				if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 					scContent = Text(TextProps{Style: style.S().Color(pal.shortcutInk).FontSize(12)}, kitex.Text(formatted))
 				}
 			}
@@ -1764,7 +1757,7 @@ func renderMenuRightColumn(it menu.Item, pal menuOverlayPalette, hasSubmenus boo
 		})
 	} else if it.Shortcut != "" {
 		rightStyle = rightStyle.JustifyContent(style.JustifyStart)
-		if formatted := menu.FormatShortcut(it.Shortcut, runtime.GOOS); formatted != "" {
+		if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
 			rightContent = Text(TextProps{Style: style.S().Color(pal.shortcutInk).FontSize(12)}, kitex.Text(formatted))
 		}
 	}

@@ -296,4 +296,3 @@ func TestTransparentAndOpacityZeroValueSafety(t *testing.T) {
 		t.Fatal("PanelConfig zero value must be non-transparent with unset opacity")
 	}
 }
-

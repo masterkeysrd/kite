@@ -24,7 +24,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -437,7 +437,7 @@ type wlOutputInfo struct {
 	transform int32
 }
 
-// Window implements contract.Window and WaylandSurface on Linux Wayland.
+// Window implements platform.Window and WaylandSurface on Linux Wayland.
 type Window struct {
 	id            uintptr
 	display       uintptr
@@ -494,7 +494,7 @@ type Window struct {
 	backdrop             theme.Backdrop
 	backdropActive       bool
 	transparent          bool
-	linuxCfg             contract.LinuxWindowConfig
+	linuxCfg             platform.LinuxWindowConfig
 	opacity              float32
 
 	surface       uintptr
@@ -507,15 +507,15 @@ type Window struct {
 
 	waker   *wake.Waker
 	xkb     *xkb.State
-	handler contract.Handler
+	handler platform.Handler
 	app     *App
 
 	title              string
 	logicalW, logicalH float32
 	pendingW, pendingH int32
 	scale              float32
-	role               contract.WindowRole
-	titleBarStyle      contract.TitleBarStyle
+	role               platform.WindowRole
+	titleBarStyle      platform.TitleBarStyle
 	frameless          bool
 	resizable          bool
 	minW, minH         float32
@@ -563,33 +563,33 @@ type Window struct {
 }
 
 var (
-	_ contract.Window                   = (*Window)(nil)
-	_ contract.IMETarget                = (*Window)(nil)
-	_ contract.AppMenuTarget            = (*Window)(nil)
-	_ contract.WindowMenuTarget         = (*Window)(nil)
-	_ contract.PanelTarget              = (*Window)(nil)
-	_ contract.FrameSyncTarget          = (*Window)(nil)
-	_ contract.ChildPopupTarget         = (*Window)(nil)
-	_ contract.ChildPopupWindow         = (*Window)(nil)
-	_ contract.ThemeTarget              = (*Window)(nil)
-	_ contract.BackdropTarget           = (*Window)(nil)
-	_ contract.TransparentSurfaceTarget = (*Window)(nil)
-	_ contract.OpacityTarget            = (*Window)(nil)
-	_ contract.WindowControlsTarget     = (*Window)(nil)
+	_ platform.Window                   = (*Window)(nil)
+	_ platform.IMETarget                = (*Window)(nil)
+	_ platform.AppMenuTarget            = (*Window)(nil)
+	_ platform.WindowMenuTarget         = (*Window)(nil)
+	_ platform.PanelTarget              = (*Window)(nil)
+	_ platform.FrameSyncTarget          = (*Window)(nil)
+	_ platform.ChildPopupTarget         = (*Window)(nil)
+	_ platform.ChildPopupWindow         = (*Window)(nil)
+	_ platform.ThemeTarget              = (*Window)(nil)
+	_ platform.BackdropTarget           = (*Window)(nil)
+	_ platform.TransparentSurfaceTarget = (*Window)(nil)
+	_ platform.OpacityTarget            = (*Window)(nil)
+	_ platform.WindowControlsTarget     = (*Window)(nil)
 )
 
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
-func OpenWindow(opts contract.WindowOptions) (contract.Window, error) {
+func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
 	return openWindow(opts)
 }
 
-func openWindow(opts contract.WindowOptions) (*Window, error) {
+func openWindow(opts platform.WindowOptions) (*Window, error) {
 	if err := initWayland(); err != nil {
 		return nil, err
 	}
 
-	defaults := contract.DefaultWindowOptions()
-	if opts == (contract.WindowOptions{}) {
+	defaults := platform.DefaultWindowOptions()
+	if opts == (platform.WindowOptions{}) {
 		opts = defaults
 	}
 	if opts.Title == "" {
@@ -621,31 +621,31 @@ func openWindow(opts contract.WindowOptions) (*Window, error) {
 		initialOpacity = 1
 	}
 	w := &Window{
-		display:            display,
-		displayFD:          int(wl.displayGetFD(display)),
-		ownsDisplay:        true,
-		waker:              waker,
-		outputs:            make(map[uintptr]*wlOutputInfo),
-		childSurfaces:      make(map[uintptr]*Window),
-		title:              opts.Title,
-		logicalW:           opts.Width,
-		logicalH:           opts.Height,
-		scale:              1,
-		role:               opts.Role,
-		titleBarStyle:      opts.TitleBarStyle,
-		frameless:          frameless,
-		resizable:          opts.Resizable,
-		minW:               opts.MinWidth,
-		minH:               opts.MinHeight,
-		visible:            !opts.Hidden,
-		hideOnBlur:         opts.HideOnBlur,
-		activated:          true,
-		backdrop:           opts.Backdrop,
-		theme:              initialTheme,
-		colorScheme:        initialTheme.Scheme,
-		transparent:        wantsWaylandTransparentSurface(opts),
-		linuxCfg:           opts.Linux,
-		opacity:            initialOpacity,
+		display:       display,
+		displayFD:     int(wl.displayGetFD(display)),
+		ownsDisplay:   true,
+		waker:         waker,
+		outputs:       make(map[uintptr]*wlOutputInfo),
+		childSurfaces: make(map[uintptr]*Window),
+		title:         opts.Title,
+		logicalW:      opts.Width,
+		logicalH:      opts.Height,
+		scale:         1,
+		role:          opts.Role,
+		titleBarStyle: opts.TitleBarStyle,
+		frameless:     frameless,
+		resizable:     opts.Resizable,
+		minW:          opts.MinWidth,
+		minH:          opts.MinHeight,
+		visible:       !opts.Hidden,
+		hideOnBlur:    opts.HideOnBlur,
+		activated:     true,
+		backdrop:      opts.Backdrop,
+		theme:         initialTheme,
+		colorScheme:   initialTheme.Scheme,
+		transparent:   wantsWaylandTransparentSurface(opts),
+		linuxCfg:      opts.Linux,
+		opacity:       initialOpacity,
 	}
 	w.id = registerWindow(w)
 
@@ -726,7 +726,7 @@ func (w *Window) needsOpaqueRegionClear() bool {
 	if w.transparent || w.opacity < 1 {
 		return true
 	}
-	return w.titleBarStyle == contract.TitleBarCustom && w.role != contract.WindowRolePanel
+	return w.titleBarStyle == platform.TitleBarCustom && w.role != platform.WindowRolePanel
 }
 
 func (w *Window) mapSurface() error {
@@ -737,7 +737,7 @@ func (w *Window) mapSurface() error {
 		return nil
 	}
 
-	if w.role == contract.WindowRolePanel && w.layerShell != 0 {
+	if w.role == platform.WindowRolePanel && w.layerShell != 0 {
 		ns := cString("kite-panel")
 		w.layerSurface = marshal(w.layerShell, zwlrLayerShellV1OpGetLayerSurface, &zwlrLayerSurfaceV1Iface, 0,
 			argPtr(0), argPtr(w.surface), argPtr(0), argUint(layerShellLayerTop), argStr(ns))
@@ -761,7 +761,7 @@ func (w *Window) mapSurface() error {
 	hasBuiltin := w.subcompositor != 0 && w.shm != 0
 	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
 	mode := chooseDecorationMode(decorEnv, w.frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
-	if mode == decorationLibdecor && !w.initLibdecorFrame(contract.WindowOptions{
+	if mode == decorationLibdecor && !w.initLibdecorFrame(platform.WindowOptions{
 		Title:     w.title,
 		Width:     w.logicalW,
 		Height:    w.logicalH,
@@ -835,7 +835,7 @@ func (w *Window) mapSurface() error {
 	}
 
 	w.applySurfaceScale()
-	if w.role != contract.WindowRolePanel {
+	if w.role != platform.WindowRolePanel {
 		w.hasAppMenuHost = w.appMenuManager != 0 && xdg.IsKDE(xdg.CurrentDesktop()) && dbusmenu.HasAppMenuRegistrar()
 	}
 	w.attachKDEAppMenu()
@@ -1000,7 +1000,7 @@ func (w *Window) unmapSurface() {
 	}
 }
 
-func (w *Window) initLibdecorFrame(opts contract.WindowOptions) bool {
+func (w *Window) initLibdecorFrame(opts platform.WindowOptions) bool {
 	ctx := ld.new(w.display, &libdecorIface)
 	if ctx == 0 {
 		return false
@@ -1292,10 +1292,10 @@ func (w *Window) TransparentSurface() bool {
 	if w.BackdropActive() || w.transparent || w.opacity < 1 {
 		return true
 	}
-	if w.titleBarStyle == contract.TitleBarCustom && w.role != contract.WindowRolePanel {
+	if w.titleBarStyle == platform.TitleBarCustom && w.role != platform.WindowRolePanel {
 		return true
 	}
-	return !w.ownsDisplay && w.role == contract.WindowRolePanel
+	return !w.ownsDisplay && w.role == platform.WindowRolePanel
 }
 
 // SetOpacity adjusts the whole-window opacity. Wayland has no native
@@ -1471,7 +1471,7 @@ func (w *Window) createBlurRegionLocked() uintptr {
 	bw := max(int32(1), int32(math.Round(float64(w.logicalW))))
 	bh := max(int32(1), int32(math.Round(float64(w.logicalH))))
 	var radius int32
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		if !w.ownsDisplay {
 			if xdg.IsKDE(xdg.CurrentDesktop()) {
 				radius = 6
@@ -1505,7 +1505,7 @@ func (w *Window) setKDEBlurRegionLocked() {
 	if w.kdeBlur == 0 {
 		return
 	}
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		if reg := w.createBlurRegionLocked(); reg != 0 {
 			marshal(w.kdeBlur, orgKdeKwinBlurOpSetRegion, nil, 0, argPtr(reg))
 			marshal(w.kdeBlur, orgKdeKwinBlurOpCommit, nil, 0)
@@ -1580,7 +1580,7 @@ func (w *Window) sendTextInputDisable() {
 // SetAppMenu exports the window's application menu over com.canonical.dbusmenu
 // and advertises it to KDE KWin via org_kde_kwin_appmenu when supported.
 func (w *Window) SetAppMenu(m menu.Menu) {
-	if w.closed.Load() || !w.ownsDisplay || w.role == contract.WindowRolePanel {
+	if w.closed.Load() || !w.ownsDisplay || w.role == platform.WindowRolePanel {
 		return
 	}
 	if w.app != nil && !w.app.onLoopThread() {
@@ -1685,7 +1685,7 @@ func (w *Window) StartDrag() {
 
 // StartResize requests a compositor-driven resize along edge using the last
 // input serial on the active seat.
-func (w *Window) StartResize(edge contract.ResizeEdge) {
+func (w *Window) StartResize(edge platform.ResizeEdge) {
 	wlEdge := waylandResizeEdge(edge)
 	serial := w.lastInputSerial
 	if serial == 0 {
@@ -1773,11 +1773,11 @@ func (w *Window) SafeInset() geom.Edges {
 // and a custom titlebar at runtime: zxdg_toplevel_decoration_v1 mode flips
 // between server-side and client-side, and libdecor frames toggle visibility.
 // It returns true when a native decoration handle was updated.
-func (w *Window) SetTitleBarStyle(s contract.TitleBarStyle) bool {
-	if w.closed.Load() || w.display == 0 || w.role == contract.WindowRolePanel {
+func (w *Window) SetTitleBarStyle(s platform.TitleBarStyle) bool {
+	if w.closed.Load() || w.display == 0 || w.role == platform.WindowRolePanel {
 		return false
 	}
-	custom := s == contract.TitleBarCustom
+	custom := s == platform.TitleBarCustom
 	w.titleBarStyle = s
 	w.frameless = custom
 	updated := false
@@ -2074,7 +2074,7 @@ func (w *Window) dismissPopupsAbove(p *Window) {
 // OpenChildPopup creates a hidden Wayland surface sharing this window's
 // wl_display connection so it can be mapped as an xdg_popup parented to this
 // window or to another child popup on the same connection.
-func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+func (w *Window) OpenChildPopup(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
 	root := w.rootDisplayWindow()
 	if root.closed.Load() || root.display == 0 || root.compositor == 0 || root.xdgWmBase == 0 {
 		return nil, errors.New("wayland: parent display unavailable for child popup")
@@ -2123,7 +2123,7 @@ func (w *Window) OpenChildPopup(opts contract.WindowOptions, handler contract.Ha
 		logicalW:         width,
 		logicalH:         height,
 		scale:            root.scale,
-		role:             contract.WindowRolePanel,
+		role:             platform.WindowRolePanel,
 		titleBarStyle:    opts.TitleBarStyle,
 		frameless:        true,
 		visible:          false,
@@ -2273,7 +2273,7 @@ func (w *Window) repositionRelative(parentWin *Window, anchor geom.Rect, width, 
 // to parent's logical client coordinates. On xdg_shell v3+ compositors, an
 // already-mapped popup with the same parent is repositioned in place so active
 // pointer/keyboard grabs stay intact without flicker.
-func (w *Window) ShowRelativeToParent(parent contract.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (w *Window) ShowRelativeToParent(parent platform.Window, anchor geom.Rect, width, height float32, grab bool) bool {
 	if parentWin, ok := parent.(*Window); ok && parentWin != nil {
 		if w.repositionRelative(parentWin, anchor, width, height) {
 			return true
@@ -2292,7 +2292,7 @@ func (w *Window) ShowRelativeToParent(parent contract.Window, anchor geom.Rect, 
 	return false
 }
 
-func (w *Window) showRelativeOnce(parent contract.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (w *Window) showRelativeOnce(parent platform.Window, anchor geom.Rect, width, height float32, grab bool) bool {
 	if w.closed.Load() || w.surface == 0 || w.xdgWmBase == 0 {
 		return false
 	}
@@ -2635,7 +2635,7 @@ func (w *Window) dispose() {
 }
 
 // Run runs the Wayland event loop and frame pacing until Close is called.
-func (w *Window) Run(handler contract.Handler) error {
+func (w *Window) Run(handler platform.Handler) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	w.mu.Lock()
@@ -2859,7 +2859,7 @@ func (w *Window) applySurfaceScale() {
 		if w.bgEffectSurface != 0 {
 			w.setExtBlurRegionLocked()
 			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
-		} else if w.kdeBlur != 0 && w.role == contract.WindowRolePanel {
+		} else if w.kdeBlur != 0 && w.role == platform.WindowRolePanel {
 			w.setKDEBlurRegionLocked()
 			marshal(w.surface, wlSurfaceOpSetOpaqueRegion, nil, 0, argPtr(0))
 		}
@@ -3288,7 +3288,7 @@ func onKeyboardLeave(data, _ uintptr, _ uint32, surface uintptr) {
 	if target.handler.OnFocusChange != nil {
 		target.handler.OnFocusChange(false)
 	}
-	if target.role == contract.WindowRolePanel && target.hideOnBlur && !target.pinned && target.visible && len(target.activePopups) == 0 {
+	if target.role == platform.WindowRolePanel && target.hideOnBlur && !target.pinned && target.visible && len(target.activePopups) == 0 {
 		target.Hide()
 	}
 }
@@ -3441,7 +3441,7 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 					w.handler.OnFocusChange(false)
 				}
 			}
-			if w.role == contract.WindowRolePanel && w.hideOnBlur && !w.pinned && w.visible && len(w.activePopups) == 0 {
+			if w.role == platform.WindowRolePanel && w.hideOnBlur && !w.pinned && w.visible && len(w.activePopups) == 0 {
 				w.Hide()
 			}
 		}
@@ -3482,7 +3482,7 @@ func onLayerSurfaceClosed(data, _ uintptr) {
 	if w == nil {
 		return
 	}
-	if w.role == contract.WindowRolePanel {
+	if w.role == platform.WindowRolePanel {
 		w.Hide()
 		return
 	}
@@ -4214,7 +4214,7 @@ func (c *builtinCSD) handlePointerButton(w *Window, serial, button, state uint32
 // App owns a shared Wayland event loop capable of hosting multiple Wayland
 // windows and StatusNotifierItem system trays on the same platform thread.
 type App struct {
-	opts  contract.AppOptions
+	opts  platform.AppOptions
 	waker *wake.Waker
 
 	mu           sync.Mutex
@@ -4232,11 +4232,11 @@ func (a *App) onLoopThread() bool {
 	return tid == 0 || tid == int64(unix.Gettid())
 }
 
-var _ contract.App = (*App)(nil)
-var _ contract.TitleBarTarget = (*Window)(nil)
+var _ platform.App = (*App)(nil)
+var _ platform.TitleBarTarget = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
-func OpenApp(opts contract.AppOptions) (contract.App, error) {
+func OpenApp(opts platform.AppOptions) (platform.App, error) {
 	if err := initWayland(); err != nil {
 		return nil, err
 	}
@@ -4251,7 +4251,7 @@ func OpenApp(opts contract.AppOptions) (contract.App, error) {
 }
 
 // OpenWindow creates a new Wayland window hosted by this App's event loop.
-func (a *App) OpenWindow(opts contract.WindowOptions, handler contract.Handler) (contract.Window, error) {
+func (a *App) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}

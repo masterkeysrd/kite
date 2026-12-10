@@ -11,13 +11,13 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
 // ErrUnsupportedPlatform is returned by [Engine.Run] when a [Window] host
 // cannot open a window on the current operating system.
-var ErrUnsupportedPlatform = platform.ErrUnsupportedPlatform
+var ErrUnsupportedPlatform = host.ErrUnsupportedPlatform
 
 type windowConfig struct {
 	platform.WindowOptions
@@ -255,7 +255,7 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 		winOpts.AppMenu = &wrapped
 	}
 
-	win, err := platform.OpenWindow(winOpts)
+	win, err := host.OpenWindow(winOpts)
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 
 	var lastCtrlMaximized bool
 	var lastCtrlInset geom.Edges
-	if ctrl, ok := win.(contract.WindowControlsTarget); ok {
+	if ctrl, ok := win.(platform.WindowControlsTarget); ok {
 		lastCtrlMaximized = ctrl.Maximized()
 		lastCtrlInset = ctrl.SafeInset()
 	}
@@ -333,8 +333,8 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 			return false
 		}
 	}
-	imeTarget, hasIME := win.(contract.IMETarget)
-	frameSync, _ := win.(contract.FrameSyncTarget)
+	imeTarget, hasIME := win.(platform.IMETarget)
+	frameSync, _ := win.(platform.FrameSyncTarget)
 	var lastIMERect geom.Rect
 	var lastIMEActive bool
 	return win.Run(platform.Handler{
@@ -375,7 +375,7 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 
 func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference, appMenuPref AppMenuPreference) {
 	AttachContextMenuFallback(eng)
-	appMenuTarget, isAppMenuTarget := win.(contract.AppMenuTarget)
+	appMenuTarget, isAppMenuTarget := win.(platform.AppMenuTarget)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
 
 	// Suppress OS hosting BEFORE enabling it so opening an AppMenuCustom window
@@ -395,14 +395,14 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenu
 		}
 		h.OnContextMenu = nil
 		if ctxPref != ContextMenuCustom {
-			if cm, ok := win.(contract.ContextMenuTarget); ok {
+			if cm, ok := win.(platform.ContextMenuTarget); ok {
 				h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
 					return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
 				}
 			}
 		}
 		h.OnWindowMenu = nil
-		if wm, ok := win.(contract.WindowMenuTarget); ok {
+		if wm, ok := win.(platform.WindowMenuTarget); ok {
 			h.OnWindowMenu = wm.ShowWindowMenu
 		}
 	})
@@ -426,20 +426,20 @@ func clearWindowMenuTargets(eng *Engine) {
 }
 
 // wireWindowControlsTargets binds e's internal window-control host to win's
-// native [contract.WindowControlsTarget] (drag, resize, minimize, maximize,
+// native [platform.WindowControlsTarget] (drag, resize, minimize, maximize,
 // close, safe insets) and notifies the document so custom titlebars render.
 // When onCloseReq is non-nil, the caption close button honors it: the window
-// only receives [contract.WindowControlsTarget.Close] when onCloseReq returns
+// only receives [platform.WindowControlsTarget.Close] when onCloseReq returns
 // true (mirroring OnCloseRequested semantics, e.g. SetCloseHides).
 func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle TitleBarStyle, onCloseReq func() bool) {
-	ctrl, ok := win.(contract.WindowControlsTarget)
+	ctrl, ok := win.(platform.WindowControlsTarget)
 	if !ok {
 		return
 	}
 	engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 		h.OnStartDrag = ctrl.StartDrag
 		h.OnStartResize = func(edge uint8) {
-			ctrl.StartResize(contract.ResizeEdge(edge))
+			ctrl.StartResize(platform.ResizeEdge(edge))
 		}
 		h.OnMinimize = ctrl.Minimize
 		h.OnToggleMaximize = func() {
@@ -456,15 +456,15 @@ func wireWindowControlsTargets(win platform.Window, eng *Engine, titleBarStyle T
 		h.ControlsOnLeft = ctrl.ControlsOnLeft()
 		h.CustomTitleBar = titleBarStyle == TitleBarCustom
 	})
-	if wm, ok := win.(contract.WindowMenuTarget); ok {
+	if wm, ok := win.(platform.WindowMenuTarget); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnShowWindowMenu = wm.ShowWindowMenu
 		})
 	}
-	if tb, ok := win.(contract.TitleBarTarget); ok {
+	if tb, ok := win.(platform.TitleBarTarget); ok {
 		engine.ConfigureWindowControls(eng, func(h *engine.WindowControlsHost) {
 			h.OnSetTitleBarStyle = func(s uint8) bool {
-				return tb.SetTitleBarStyle(contract.TitleBarStyle(s))
+				return tb.SetTitleBarStyle(platform.TitleBarStyle(s))
 			}
 		})
 	}
@@ -494,7 +494,7 @@ func clearWindowControlsTargets(eng *Engine) {
 // state against the last observed values and dispatches
 // [engine.EventWindowControlsChange] when either changes.
 func trackWindowControlsChange(win platform.Window, eng *Engine, lastMaximized *bool, lastInset *geom.Edges) {
-	ctrl, ok := win.(contract.WindowControlsTarget)
+	ctrl, ok := win.(platform.WindowControlsTarget)
 	if !ok {
 		return
 	}
@@ -533,7 +533,7 @@ type surfaceDriver interface {
 }
 
 func windowTransparentSurface(win platform.Window) bool {
-	if ts, ok := win.(contract.TransparentSurfaceTarget); ok {
+	if ts, ok := win.(platform.TransparentSurfaceTarget); ok {
 		return ts.TransparentSurface()
 	}
 	return false
@@ -545,10 +545,10 @@ type transparentSurface interface {
 }
 
 type surfaceBackdropHost struct {
-	win              platform.Window
-	target           contract.BackdropTarget
-	surface          transparentSurface
-	transparent      bool
+	win         platform.Window
+	target      platform.BackdropTarget
+	surface     transparentSurface
+	transparent bool
 }
 
 func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
@@ -566,7 +566,7 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 
 func syncWindowTheme(win platform.Window, eng *Engine, surf Surface, transparent bool) {
 	var t Theme
-	if tt, ok := win.(contract.ThemeTarget); ok {
+	if tt, ok := win.(platform.ThemeTarget); ok {
 		t = tt.Theme()
 		engine.ConfigureThemeHost(eng, tt)
 	} else {
@@ -575,7 +575,7 @@ func syncWindowTheme(win platform.Window, eng *Engine, surf Surface, transparent
 	ts, _ := surf.(transparentSurface)
 	wantTransparent := windowTransparentSurface(win) || transparent
 	backdropActive := false
-	if bt, ok := win.(contract.BackdropTarget); ok {
+	if bt, ok := win.(platform.BackdropTarget); ok {
 		backdropActive = bt.BackdropActive()
 		wantTransparent = wantTransparent || backdropActive
 		if wantTransparent && ts != nil && !ts.SupportsTransparent() {

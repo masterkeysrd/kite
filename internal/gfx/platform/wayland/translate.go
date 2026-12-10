@@ -10,7 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
@@ -128,37 +128,37 @@ const (
 // server-side and client-side decorations: explicit frameless windows,
 // floating panels, and custom-titlebar windows (which render their own
 // headerbar inside the content area) all request a frameless xdg_toplevel.
-func wantsFramelessDecorations(opts contract.WindowOptions) bool {
+func wantsFramelessDecorations(opts platform.WindowOptions) bool {
 	return opts.Frameless ||
-		opts.Role == contract.WindowRolePanel ||
-		opts.TitleBarStyle == contract.TitleBarCustom
+		opts.Role == platform.WindowRolePanel ||
+		opts.TitleBarStyle == platform.TitleBarCustom
 }
 
 // wantsWaylandTransparentSurface reports whether window options require a
 // per-pixel transparent Wayland surface: an explicit transparent request, a
 // custom-titlebar window (rounded corners composite against the compositor),
 // or an explicit partial initial opacity.
-func wantsWaylandTransparentSurface(opts contract.WindowOptions) bool {
+func wantsWaylandTransparentSurface(opts platform.WindowOptions) bool {
 	return opts.Transparent ||
-		(opts.TitleBarStyle == contract.TitleBarCustom && opts.Role != contract.WindowRolePanel) ||
+		(opts.TitleBarStyle == platform.TitleBarCustom && opts.Role != platform.WindowRolePanel) ||
 		(opts.Opacity > 0 && opts.Opacity < 1)
 }
 
-// resolveWaylandDecorOverride maps a typed contract.LinuxWaylandDecoration to
+// resolveWaylandDecorOverride maps a typed platform.LinuxWaylandDecoration to
 // the decoration override string accepted by chooseDecorationMode. A non-empty
 // KITE_WAYLAND_DECOR environment override always wins over the Go config.
-func resolveWaylandDecorOverride(envOverride string, cfg contract.LinuxWaylandDecoration) string {
+func resolveWaylandDecorOverride(envOverride string, cfg platform.LinuxWaylandDecoration) string {
 	if strings.TrimSpace(envOverride) != "" {
 		return envOverride
 	}
 	switch cfg {
-	case contract.LinuxDecorSSD:
+	case platform.LinuxDecorSSD:
 		return "ssd"
-	case contract.LinuxDecorLibdecor:
+	case platform.LinuxDecorLibdecor:
 		return "libdecor"
-	case contract.LinuxDecorBuiltin:
+	case platform.LinuxDecorBuiltin:
 		return "builtin"
-	case contract.LinuxDecorNone:
+	case platform.LinuxDecorNone:
 		return "none"
 	default:
 		return ""
@@ -167,29 +167,29 @@ func resolveWaylandDecorOverride(envOverride string, cfg contract.LinuxWaylandDe
 
 // wantsNativeBackdrop reports whether the typed Linux config permits the
 // native Wayland blur backdrop. LinuxBackdropNone suppresses it entirely.
-func wantsNativeBackdrop(cfg contract.LinuxBackdropMode) bool {
-	return cfg != contract.LinuxBackdropNone
+func wantsNativeBackdrop(cfg platform.LinuxBackdropMode) bool {
+	return cfg != platform.LinuxBackdropNone
 }
 
-// waylandResizeEdge maps a Kite [contract.ResizeEdge] to the xdg_toplevel
+// waylandResizeEdge maps a Kite [platform.ResizeEdge] to the xdg_toplevel
 // resize edge enum (wl_output/xdg-decoration edge values).
-func waylandResizeEdge(edge contract.ResizeEdge) uint32 {
+func waylandResizeEdge(edge platform.ResizeEdge) uint32 {
 	switch edge {
-	case contract.ResizeEdgeTop:
+	case platform.ResizeEdgeTop:
 		return xdgResizeEdgeTop
-	case contract.ResizeEdgeBottom:
+	case platform.ResizeEdgeBottom:
 		return xdgResizeEdgeBottom
-	case contract.ResizeEdgeLeft:
+	case platform.ResizeEdgeLeft:
 		return xdgResizeEdgeLeft
-	case contract.ResizeEdgeTopLeft:
+	case platform.ResizeEdgeTopLeft:
 		return xdgResizeEdgeTopLeft
-	case contract.ResizeEdgeBottomLeft:
+	case platform.ResizeEdgeBottomLeft:
 		return xdgResizeEdgeBottomLeft
-	case contract.ResizeEdgeRight:
+	case platform.ResizeEdgeRight:
 		return xdgResizeEdgeRight
-	case contract.ResizeEdgeTopRight:
+	case platform.ResizeEdgeTopRight:
 		return xdgResizeEdgeTopRight
-	case contract.ResizeEdgeBottomRight:
+	case platform.ResizeEdgeBottomRight:
 		return xdgResizeEdgeBottomRight
 	default:
 		return xdgResizeEdgeNone

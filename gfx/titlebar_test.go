@@ -19,8 +19,8 @@ func TestWithTitleBarStyleAndWindowConfig(t *testing.T) {
 	if customHost.cfg.TitleBarStyle != TitleBarCustom {
 		t.Errorf("Window(WithTitleBarStyle(TitleBarCustom)) = %v, want TitleBarCustom", customHost.cfg.TitleBarStyle)
 	}
-	if customHost.cfg.WindowOptions.TitleBarStyle != platform.TitleBarCustom {
-		t.Errorf("WindowOptions.TitleBarStyle = %v, want platform.TitleBarCustom", customHost.cfg.WindowOptions.TitleBarStyle)
+	if customHost.cfg.TitleBarStyle != platform.TitleBarCustom {
+		t.Errorf("WindowOptions.TitleBarStyle = %v, want platform.TitleBarCustom", customHost.cfg.TitleBarStyle)
 	}
 
 	defaultCfg := resolveAppWindowConfig(WindowConfig{})
@@ -44,31 +44,6 @@ func TestWindowControlsSetTitleBarStyleNoEngine(t *testing.T) {
 	}
 	if engine.SetTitleBarStyle(nil, uint8(TitleBarCustom)) {
 		t.Error("engine.SetTitleBarStyle(nil, ...) = true, want false")
-	}
-}
-
-func TestResolveTitleBarChromeKind(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		goos    string
-		desktop string
-		want    titleBarChromeKind
-	}{
-		{"macOS", "darwin", "", titleBarChromeMacOS},
-		{"macOS ignores desktop", "darwin", "KDE", titleBarChromeMacOS},
-		{"Windows", "windows", "", titleBarChromeWindows},
-		{"KDE Plasma", "linux", "KDE", titleBarChromeKDE},
-		{"KDE Plasma colons", "linux", "KDEPlasma", titleBarChromeKDE},
-		{"GNOME", "linux", "ubuntu:GNOME", titleBarChromeGNOME},
-		{"GNOME plain", "linux", "GNOME", titleBarChromeGNOME},
-		{"linux empty desktop", "linux", "", titleBarChromeGNOME},
-		{"js wasm fallback", "js", "", titleBarChromeGNOME},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveTitleBarChromeKind(tc.goos, tc.desktop); got != tc.want {
-				t.Fatalf("resolveTitleBarChromeKind(%q, %q) = %v, want %v", tc.goos, tc.desktop, got, tc.want)
-			}
-		})
 	}
 }
 

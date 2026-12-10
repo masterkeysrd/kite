@@ -8,36 +8,36 @@ import (
 
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestWindowOpacityTarget(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "OpacityTest",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
-		}, contract.Handler{})
+			TitleBarStyle: platform.TitleBarCustom,
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
-		target, ok := any(w).(contract.OpacityTarget)
+		target, ok := any(w).(platform.OpacityTarget)
 		if !ok {
-			t.Fatal("cocoa Window must implement contract.OpacityTarget")
+			t.Fatal("cocoa Window must implement platform.OpacityTarget")
 		}
 		if got := target.Opacity(); got != 1.0 {
 			t.Fatalf("initial Opacity() = %v, want 1", got)
@@ -72,20 +72,20 @@ func TestWindowInitialOpacity(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:     "InitialOpacityTest",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
 			Hidden:    true,
 			Opacity:   0.5,
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -105,21 +105,21 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		customWin, err := app.OpenWindow(contract.WindowOptions{
+		customWin, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "TransparentCustom",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
+			TitleBarStyle: platform.TitleBarCustom,
 			Transparent:   true,
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow custom: %v", err)
 		}
@@ -133,14 +133,14 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 			t.Fatal("expected TransparentSurface() == true for transparent custom-titlebar window")
 		}
 
-		titledWin, err := app.OpenWindow(contract.WindowOptions{
+		titledWin, err := app.OpenWindow(platform.WindowOptions{
 			Title:       "TransparentTitled",
 			Width:       320,
 			Height:      240,
 			Resizable:   true,
 			Hidden:      true,
 			Transparent: true,
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow titled: %v", err)
 		}
@@ -166,22 +166,22 @@ func TestWindowTransparentSurvivesBackdropNone(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:         "TransparentBackdropNone",
 			Width:         320,
 			Height:        240,
 			Resizable:     true,
 			Hidden:        true,
-			TitleBarStyle: contract.TitleBarCustom,
+			TitleBarStyle: platform.TitleBarCustom,
 			Transparent:   true,
 			Backdrop:      theme.BackdropWindow,
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
@@ -207,30 +207,30 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:     "MaterialOverride",
 			Width:     320,
 			Height:    240,
 			Resizable: true,
 			Hidden:    true,
 			Backdrop:  theme.BackdropWindow,
-			MacOS: contract.MacOSWindowConfig{
-				BackdropMaterial: contract.MacOSBackdropSidebar,
+			MacOS: platform.MacOSWindowConfig{
+				BackdropMaterial: platform.MacOSBackdropSidebar,
 			},
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
-		if w.macosCfg.BackdropMaterial != contract.MacOSBackdropSidebar {
+		if w.macosCfg.BackdropMaterial != platform.MacOSBackdropSidebar {
 			t.Fatalf("macosCfg.BackdropMaterial = %v, want Sidebar", w.macosCfg.BackdropMaterial)
 		}
 		if !w.backdropActive {
@@ -249,28 +249,28 @@ func TestWindowGPUDriverPreference(t *testing.T) {
 	onMainThread(t, func() {
 		defer foundation.NewAutoreleasePool().Drain()
 
-		app, err := OpenApp(contract.AppOptions{Accessory: true})
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
 		if err != nil {
 			t.Fatalf("OpenApp: %v", err)
 		}
 		defer app.Quit()
 
-		winIfc, err := app.OpenWindow(contract.WindowOptions{
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
 			Title:  "GPUDriverPref",
 			Width:  320,
 			Height: 240,
 			Hidden: true,
-			MacOS: contract.MacOSWindowConfig{
-				GPUDriver: contract.MacOSGPUVulkan,
+			MacOS: platform.MacOSWindowConfig{
+				GPUDriver: platform.MacOSGPUVulkan,
 			},
-		}, contract.Handler{})
+		}, platform.Handler{})
 		if err != nil {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
 
 		w := winIfc.(*Window)
-		if got := w.GPUDriverPreference(); got != contract.MacOSGPUVulkan {
+		if got := w.GPUDriverPreference(); got != platform.MacOSGPUVulkan {
 			t.Fatalf("GPUDriverPreference() = %v, want Vulkan", got)
 		}
 	})

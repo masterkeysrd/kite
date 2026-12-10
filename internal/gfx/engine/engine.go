@@ -26,6 +26,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/focus"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
@@ -59,6 +60,10 @@ type Options struct {
 	Tray                       tray.Tray
 	Hidden                     bool
 	AutoHeight                 bool
+	// Traits carries the OS behavioural conventions for this engine's UI.
+	// Callers in package gfx fill it from host.DefaultTraits(); the engine
+	// never selects platform defaults itself.
+	Traits platform.Traits
 }
 
 type Engine struct {
@@ -210,7 +215,7 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		opacity:        1,
 		opacitySet:     true,
 	}
-	e.menuShortcuts = compileMenuShortcuts(e.appMenu)
+	e.menuShortcuts = compileMenuShortcuts(e.appMenu, opts.Traits.ShortcutOS)
 	e.visible.Store(!opts.Hidden)
 	e.autoHeight.Store(opts.AutoHeight)
 	clk := shared.RealClock()
@@ -378,6 +383,11 @@ func (e *Engine) FocusedTarget() event.EventTarget {
 
 func (e *Engine) ScaleFactor() float32 {
 	return e.options.ScaleFactor
+}
+
+// Traits returns the OS behavioural conventions this engine's UI renders with.
+func (e *Engine) Traits() platform.Traits {
+	return e.options.Traits
 }
 
 func (e *Engine) Clipboard() clipboard.Clipboard {

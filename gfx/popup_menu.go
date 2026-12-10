@@ -3,7 +3,6 @@ package gfx
 import (
 	"errors"
 	"math"
-	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -19,7 +18,6 @@ import (
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -125,14 +123,14 @@ func (h *popupMenuHost) show(parentWin platform.Window, parentEng *Engine, m men
 	if h == nil || m.IsEmpty() || parentWin == nil || parentEng == nil {
 		return false
 	}
-	if sc, ok := parentWin.(contract.ScreenCoordsTarget); ok {
+	if sc, ok := parentWin.(platform.ScreenCoordsTarget); ok {
 		screenPt, ok := sc.ClientToScreen(clientX, clientY)
 		if !ok {
 			return false
 		}
 		return h.openLevel(0, parentEng, m, screenPt, onDismiss)
 	}
-	if _, ok := parentWin.(contract.ChildPopupTarget); ok {
+	if _, ok := parentWin.(platform.ChildPopupTarget); ok {
 		anchor := geom.Rect{
 			Origin: geom.Point{X: clientX, Y: clientY},
 			Size:   geom.Size{Width: 1, Height: 1},
@@ -180,7 +178,7 @@ func (h *popupMenuHost) openLevel(depth int, parentEng *Engine, m menu.Menu, scr
 		OpenSeq:   openSeq,
 	}))
 
-	minW := menuOverlayThemeFor(lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
+	minW := menuOverlayThemeFor(lvl.eng.Traits(), lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
 	sz := engine.MeasureContentSize(lvl.eng, 480)
 	cardW := float32(math.Ceil(float64(max(minW, sz.Width))))
 	cardH := float32(math.Ceil(float64(max(float32(32), sz.Height))))
@@ -205,7 +203,7 @@ func (h *popupMenuHost) openLevel(depth int, parentEng *Engine, m menu.Menu, scr
 		ClientShadow: clientShadow,
 	}))
 
-	if pt, ok := lvl.win.(contract.PanelTarget); ok {
+	if pt, ok := lvl.win.(platform.PanelTarget); ok {
 		pt.SetSize(winW, winH)
 	}
 	_, _, scale := lvl.win.Size()
@@ -218,9 +216,9 @@ func (h *popupMenuHost) openLevel(depth int, parentEng *Engine, m menu.Menu, scr
 
 	lvl.open.Store(true)
 	lvl.focused.Store(true)
-	if sc, ok := lvl.win.(contract.ScreenCoordsTarget); ok {
+	if sc, ok := lvl.win.(platform.ScreenCoordsTarget); ok {
 		sc.ShowAtScreen(showPt)
-	} else if pt, ok := lvl.win.(contract.PanelTarget); ok {
+	} else if pt, ok := lvl.win.(platform.PanelTarget); ok {
 		pt.ShowAnchored(geom.Rect{Origin: showPt}, true)
 	}
 	h.attachParentBridge(parentEng)
@@ -263,7 +261,7 @@ func (h *popupMenuHost) openChildLevel(depth int, rootParent, anchorParent platf
 	if err != nil {
 		return false
 	}
-	cpw, ok := lvl.win.(contract.ChildPopupWindow)
+	cpw, ok := lvl.win.(platform.ChildPopupWindow)
 	if !ok {
 		return false
 	}
@@ -278,7 +276,7 @@ func (h *popupMenuHost) openChildLevel(depth int, rootParent, anchorParent platf
 		OpenSeq:   openSeq,
 	}))
 
-	minW := menuOverlayThemeFor(lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
+	minW := menuOverlayThemeFor(lvl.eng.Traits(), lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
 	sz := engine.MeasureContentSize(lvl.eng, 480)
 	w := float32(math.Ceil(float64(max(minW, sz.Width))))
 	ht := float32(math.Ceil(float64(max(float32(32), sz.Height))))
@@ -321,7 +319,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 	}
 	h.mu.Unlock()
 
-	cpt, ok := rootParent.(contract.ChildPopupTarget)
+	cpt, ok := rootParent.(platform.ChildPopupTarget)
 	if !ok {
 		return nil, errors.New("gfx: parent window does not support child popups")
 	}
@@ -330,6 +328,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,
+		Traits:                h.app.traits(),
 		Fonts:                 h.app.sharedFonts(),
 		Atlas:                 h.app.sharedAtlas(),
 		ColorScheme:           parentEng.ColorScheme(),
@@ -377,14 +376,14 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 		},
 		OnFrame: func() {
 			if eng.IsClosed() {
-				if fs, ok := win.(contract.FrameSyncTarget); ok {
+				if fs, ok := win.(platform.FrameSyncTarget); ok {
 					fs.EndFrame(false)
 				}
 				return
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
-			if fs, ok := win.(contract.FrameSyncTarget); ok {
+			if fs, ok := win.(platform.FrameSyncTarget); ok {
 				fs.EndFrame(engine.PresentCount(eng) != before)
 			}
 			if win != nil {
@@ -482,7 +481,7 @@ func (h *popupMenuHost) closeChildFrom(rootParent platform.Window, minDepth int)
 	for _, lvl := range toHide {
 		lvl.open.Store(false)
 		lvl.focused.Store(false)
-		if pt, ok := lvl.win.(contract.PanelTarget); ok {
+		if pt, ok := lvl.win.(platform.PanelTarget); ok {
 			pt.Hide()
 		}
 		lvl.eng.SetVisible(false)
@@ -502,6 +501,7 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,
+		Traits:                h.app.traits(),
 		Fonts:                 h.app.sharedFonts(),
 		Atlas:                 h.app.sharedAtlas(),
 		ColorScheme:           parentEng.ColorScheme(),
@@ -552,14 +552,14 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 		},
 		OnFrame: func() {
 			if eng.IsClosed() {
-				if fs, ok := win.(contract.FrameSyncTarget); ok {
+				if fs, ok := win.(platform.FrameSyncTarget); ok {
 					fs.EndFrame(false)
 				}
 				return
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
-			if fs, ok := win.(contract.FrameSyncTarget); ok {
+			if fs, ok := win.(platform.FrameSyncTarget); ok {
 				fs.EndFrame(engine.PresentCount(eng) != before)
 			}
 			if win != nil {
@@ -651,7 +651,7 @@ func (h *popupMenuHost) openTrayLevel(depth int, parentEng *Engine, m menu.Menu,
 		OpenSeq:   openSeq,
 	}))
 
-	minW := menuOverlayThemeFor(lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
+	minW := menuOverlayThemeFor(lvl.eng.Traits(), lvl.eng.Theme(), lvl.eng.BackdropActive()).minWidth
 	sz := engine.MeasureContentSize(lvl.eng, 480)
 	w := float32(math.Ceil(float64(max(minW, sz.Width))))
 	ht := float32(math.Ceil(float64(max(float32(32), sz.Height))))
@@ -666,7 +666,7 @@ func (h *popupMenuHost) openTrayLevel(depth int, parentEng *Engine, m menu.Menu,
 		FixedHeight: ht,
 	}))
 
-	if pt, ok := lvl.win.(contract.PanelTarget); ok {
+	if pt, ok := lvl.win.(platform.PanelTarget); ok {
 		pt.SetSize(w, ht)
 	}
 	_, _, scale := lvl.win.Size()
@@ -680,12 +680,12 @@ func (h *popupMenuHost) openTrayLevel(depth int, parentEng *Engine, m menu.Menu,
 	lvl.open.Store(true)
 	lvl.focused.Store(true)
 	if useAnchor {
-		if pt, ok := lvl.win.(contract.PanelTarget); ok {
+		if pt, ok := lvl.win.(platform.PanelTarget); ok {
 			pt.ShowAnchored(anchor, hasAnchor)
 		}
-	} else if sc, ok := lvl.win.(contract.ScreenCoordsTarget); ok {
+	} else if sc, ok := lvl.win.(platform.ScreenCoordsTarget); ok {
 		sc.ShowAtScreen(screenPt)
-	} else if pt, ok := lvl.win.(contract.PanelTarget); ok {
+	} else if pt, ok := lvl.win.(platform.PanelTarget); ok {
 		pt.ShowAnchored(geom.Rect{Origin: screenPt}, true)
 	}
 	return true
@@ -710,6 +710,7 @@ func (h *popupMenuHost) ensureTrayLevel(depth int, parentEng *Engine) (*popupLev
 		Width:                 220,
 		Height:                120,
 		ScaleFactor:           1,
+		Traits:                h.app.traits(),
 		Fonts:                 h.app.sharedFonts(),
 		Atlas:                 h.app.sharedAtlas(),
 		ColorScheme:           colorScheme,
@@ -759,14 +760,14 @@ func (h *popupMenuHost) ensureTrayLevel(depth int, parentEng *Engine) (*popupLev
 		},
 		OnFrame: func() {
 			if eng.IsClosed() {
-				if fs, ok := win.(contract.FrameSyncTarget); ok {
+				if fs, ok := win.(platform.FrameSyncTarget); ok {
 					fs.EndFrame(false)
 				}
 				return
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
-			if fs, ok := win.(contract.FrameSyncTarget); ok {
+			if fs, ok := win.(platform.FrameSyncTarget); ok {
 				fs.EndFrame(engine.PresentCount(eng) != before)
 			}
 			if win != nil {
@@ -906,7 +907,7 @@ func (h *popupMenuHost) closeFrom(minDepth int) {
 	for _, lvl := range toHide {
 		lvl.open.Store(false)
 		lvl.focused.Store(false)
-		if pt, ok := lvl.win.(contract.PanelTarget); ok {
+		if pt, ok := lvl.win.(platform.PanelTarget); ok {
 			pt.Hide()
 		}
 		lvl.eng.SetVisible(false)
@@ -919,7 +920,7 @@ func (h *popupMenuHost) closeFrom(minDepth int) {
 		h.blurSeq++
 		h.mu.Unlock()
 		parent.focused.Store(true)
-		if pt, ok := parent.win.(contract.PanelTarget); ok {
+		if pt, ok := parent.win.(platform.PanelTarget); ok {
 			pt.Show()
 		}
 	} else if minDepth <= 0 {
@@ -1162,7 +1163,7 @@ const (
 )
 
 func usesClientShadowFrame(lvl *popupLevel) bool {
-	return lvl != nil && runtime.GOOS == "windows" && windowTransparentSurface(lvl.win) && !lvl.eng.BackdropActive()
+	return lvl != nil && lvl.eng.Traits().DrawsPopupShadowsInClient && windowTransparentSurface(lvl.win) && !lvl.eng.BackdropActive()
 }
 
 func syncPopupLevelTheme(lvl *popupLevel, parentEng *Engine) {
@@ -1172,7 +1173,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *Engine) {
 			lvl.eng.SetColorSchemePreference(parentTheme.Preference)
 		}
 		if !lvl.eng.Theme().Equal(parentTheme) {
-			if _, hasThemeTarget := lvl.win.(contract.ThemeTarget); !hasThemeTarget {
+			if _, hasThemeTarget := lvl.win.(platform.ThemeTarget); !hasThemeTarget {
 				lvl.eng.SetTheme(parentTheme)
 			} else {
 				cur := lvl.eng.Theme()
@@ -1189,7 +1190,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *Engine) {
 	if canTransparent && (lvl.eng.BackdropActive() || windowTransparentSurface(lvl.win)) {
 		lvl.eng.SetClearColor(style.Transparent)
 	} else {
-		pal := menuOverlayThemeFor(lvl.eng.Theme(), false)
+		pal := menuOverlayThemeFor(lvl.eng.Traits(), lvl.eng.Theme(), false)
 		lvl.eng.SetClearColor(pal.popupBg)
 	}
 }
@@ -1233,7 +1234,7 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 			p.Host.openChildLevel(p.Level.depth+1, p.Level.rootParent, p.Level.win, p.ParentEng, it.Submenu, r, nil)
 			return
 		}
-		sc, ok := p.Level.win.(contract.ScreenCoordsTarget)
+		sc, ok := p.Level.win.(platform.ScreenCoordsTarget)
 		if !ok {
 			return
 		}
@@ -1277,7 +1278,8 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 
 	th := UseTheme()
 	backdropActive := UseBackdropActive()
-	pal := menuOverlayThemeFor(th, backdropActive)
+	tr := UseTraits()
+	pal := menuOverlayThemeFor(tr, th, backdropActive)
 	panelStyle := style.S().
 		Display(style.DisplayFlex).
 		FlexDirection(style.FlexColumn).
@@ -1297,8 +1299,8 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 	hasIcons := menuHasIcons(p.Menu)
 	hasChecks := menuHasChecks(p.Menu)
 	hasSubmenus := menuHasSubmenus(p.Menu)
-	shortcutColW := menuShortcutColumnWidth(p.Menu)
-	rightColW := menuRightColumnWidth(p.Menu)
+	shortcutColW := menuShortcutColumnWidth(p.Menu, tr.ShortcutOS)
+	rightColW := menuRightColumnWidth(p.Menu, tr.ShortcutOS)
 	children := make([]kitex.Node, 0, len(p.Menu.Items))
 
 	for i, rawItem := range p.Menu.Items {
@@ -1378,7 +1380,7 @@ func renderFloatingMenuView(p floatingMenuViewProps) kitex.Node {
 				Gap(pal.leftGap),
 		}, leftChildren...)
 
-		rightNode := renderMenuRightColumn(it, pal, hasSubmenus, shortcutColW, rightColW)
+		rightNode := renderMenuRightColumn(it, pal, tr.ShortcutOS, hasSubmenus, shortcutColW, rightColW)
 
 		children = append(children, Button(
 			ButtonProps{

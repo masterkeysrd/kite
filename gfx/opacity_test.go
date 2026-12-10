@@ -43,10 +43,10 @@ func TestResolveAppWindowConfigTransparentDefault(t *testing.T) {
 	}
 
 	cfg := WindowConfig{
-		Opacity:   0.75,
-		MacOS:     MacOSWindowConfig{BackdropMaterial: MacOSBackdropLiquidGlass, GPUDriver: MacOSGPUVulkan},
-		Windows:   WindowsWindowConfig{BackdropMaterial: WindowsBackdropMica, CornerPreference: WindowsCornerRoundSmall},
-		Linux:     LinuxWindowConfig{DisplayBackend: LinuxBackendWayland, WaylandDecoration: LinuxDecorLibdecor, BackdropMode: LinuxBackdropBlur},
+		Opacity: 0.75,
+		MacOS:   MacOSWindowConfig{BackdropMaterial: MacOSBackdropLiquidGlass, GPUDriver: MacOSGPUVulkan},
+		Windows: WindowsWindowConfig{BackdropMaterial: WindowsBackdropMica, CornerPreference: WindowsCornerRoundSmall},
+		Linux:   LinuxWindowConfig{DisplayBackend: LinuxBackendWayland, WaylandDecoration: LinuxDecorLibdecor, BackdropMode: LinuxBackdropBlur},
 	}
 	resolved := resolveAppWindowConfig(cfg)
 	if resolved.WindowOptions.Opacity != 0.75 {

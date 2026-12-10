@@ -3,24 +3,24 @@ package wayland
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestResolveWaylandDecorOverride(t *testing.T) {
 	tests := []struct {
 		name string
 		env  string
-		cfg  contract.LinuxWaylandDecoration
+		cfg  platform.LinuxWaylandDecoration
 		want string
 	}{
-		{"auto config empty env", "", contract.LinuxDecorAuto, ""},
-		{"ssd config", "", contract.LinuxDecorSSD, "ssd"},
-		{"libdecor config", "", contract.LinuxDecorLibdecor, "libdecor"},
-		{"builtin config", "", contract.LinuxDecorBuiltin, "builtin"},
-		{"none config", "", contract.LinuxDecorNone, "none"},
-		{"env wins over config", "none", contract.LinuxDecorSSD, "none"},
-		{"whitespace env ignored", "   ", contract.LinuxDecorBuiltin, "builtin"},
-		{"env used verbatim when set", " libdecor ", contract.LinuxDecorNone, " libdecor "},
+		{"auto config empty env", "", platform.LinuxDecorAuto, ""},
+		{"ssd config", "", platform.LinuxDecorSSD, "ssd"},
+		{"libdecor config", "", platform.LinuxDecorLibdecor, "libdecor"},
+		{"builtin config", "", platform.LinuxDecorBuiltin, "builtin"},
+		{"none config", "", platform.LinuxDecorNone, "none"},
+		{"env wins over config", "none", platform.LinuxDecorSSD, "none"},
+		{"whitespace env ignored", "   ", platform.LinuxDecorBuiltin, "builtin"},
+		{"env used verbatim when set", " libdecor ", platform.LinuxDecorNone, " libdecor "},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,17 +34,17 @@ func TestResolveWaylandDecorOverride(t *testing.T) {
 func TestWantsWaylandTransparentSurface(t *testing.T) {
 	tests := []struct {
 		name string
-		opts contract.WindowOptions
+		opts platform.WindowOptions
 		want bool
 	}{
-		{"default opaque", contract.WindowOptions{}, false},
-		{"explicit transparent", contract.WindowOptions{Transparent: true}, true},
-		{"custom titlebar", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom}, true},
-		{"custom titlebar panel not transparent", contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom, Role: contract.WindowRolePanel}, false},
-		{"partial opacity", contract.WindowOptions{Opacity: 0.5}, true},
-		{"full opacity", contract.WindowOptions{Opacity: 1}, false},
-		{"zero opacity means opaque", contract.WindowOptions{}, false},
-		{"transparent panel", contract.WindowOptions{Transparent: true, Role: contract.WindowRolePanel}, true},
+		{"default opaque", platform.WindowOptions{}, false},
+		{"explicit transparent", platform.WindowOptions{Transparent: true}, true},
+		{"custom titlebar", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}, true},
+		{"custom titlebar panel not transparent", platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom, Role: platform.WindowRolePanel}, false},
+		{"partial opacity", platform.WindowOptions{Opacity: 0.5}, true},
+		{"full opacity", platform.WindowOptions{Opacity: 1}, false},
+		{"zero opacity means opaque", platform.WindowOptions{}, false},
+		{"transparent panel", platform.WindowOptions{Transparent: true, Role: platform.WindowRolePanel}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,13 +56,13 @@ func TestWantsWaylandTransparentSurface(t *testing.T) {
 }
 
 func TestWantsNativeBackdrop(t *testing.T) {
-	if !wantsNativeBackdrop(contract.LinuxBackdropAuto) {
+	if !wantsNativeBackdrop(platform.LinuxBackdropAuto) {
 		t.Error("LinuxBackdropAuto should permit native backdrop")
 	}
-	if !wantsNativeBackdrop(contract.LinuxBackdropBlur) {
+	if !wantsNativeBackdrop(platform.LinuxBackdropBlur) {
 		t.Error("LinuxBackdropBlur should permit native backdrop")
 	}
-	if wantsNativeBackdrop(contract.LinuxBackdropNone) {
+	if wantsNativeBackdrop(platform.LinuxBackdropNone) {
 		t.Error("LinuxBackdropNone must suppress native backdrop")
 	}
 }

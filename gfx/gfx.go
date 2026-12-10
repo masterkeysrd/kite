@@ -176,7 +176,7 @@ func New(host Host, opts ...Option) *Engine {
 	if host == nil {
 		panic("gfx.New: nil host")
 	}
-	o := Options{Width: 800, Height: 600, ScaleFactor: 1, Host: host}
+	o := Options{Width: 800, Height: 600, ScaleFactor: 1, Host: host, Traits: defaultTraits()}
 	host.configure(&o)
 	for _, opt := range opts {
 		if opt != nil {

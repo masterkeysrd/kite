@@ -11,7 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 const (
@@ -441,10 +441,10 @@ const (
 // wantsCustomTitleBar reports whether a window opts into the custom
 // (content-into-titlebar) chrome. Frameless windows and floating panels keep
 // their existing presentation, so they never receive custom titlebar handling.
-func wantsCustomTitleBar(opts contract.WindowOptions) bool {
-	return opts.TitleBarStyle == contract.TitleBarCustom &&
+func wantsCustomTitleBar(opts platform.WindowOptions) bool {
+	return opts.TitleBarStyle == platform.TitleBarCustom &&
 		!opts.Frameless &&
-		opts.Role != contract.WindowRolePanel
+		opts.Role != platform.WindowRolePanel
 }
 
 // calcCustomTitleBarClientRect computes the client-area insets applied to
@@ -528,25 +528,25 @@ func hitTestCustomTitleBar(x, y, winW, winH, borderX, borderY int32, resizable, 
 	return htClient
 }
 
-// resizeEdgeToHitTest maps a Kite [contract.ResizeEdge] to its Win32 HT*
-// hit-test code, returning 0 for [contract.ResizeEdgeNone].
-func resizeEdgeToHitTest(edge contract.ResizeEdge) uint32 {
+// resizeEdgeToHitTest maps a Kite [platform.ResizeEdge] to its Win32 HT*
+// hit-test code, returning 0 for [platform.ResizeEdgeNone].
+func resizeEdgeToHitTest(edge platform.ResizeEdge) uint32 {
 	switch edge {
-	case contract.ResizeEdgeTop:
+	case platform.ResizeEdgeTop:
 		return htTop
-	case contract.ResizeEdgeBottom:
+	case platform.ResizeEdgeBottom:
 		return htBottom
-	case contract.ResizeEdgeLeft:
+	case platform.ResizeEdgeLeft:
 		return htLeft
-	case contract.ResizeEdgeRight:
+	case platform.ResizeEdgeRight:
 		return htRight
-	case contract.ResizeEdgeTopLeft:
+	case platform.ResizeEdgeTopLeft:
 		return htTopLeft
-	case contract.ResizeEdgeTopRight:
+	case platform.ResizeEdgeTopRight:
 		return htTopRight
-	case contract.ResizeEdgeBottomLeft:
+	case platform.ResizeEdgeBottomLeft:
 		return htBottomLeft
-	case contract.ResizeEdgeBottomRight:
+	case platform.ResizeEdgeBottomRight:
 		return htBottomRight
 	default:
 		return 0
@@ -624,13 +624,13 @@ func clampOpacity(opacity float32) float32 {
 // resolveCornerPreference maps a contract Windows corner preference override
 // onto the DWMWCP_* value for DWMWA_WINDOW_CORNER_PREFERENCE. WindowsCornerAuto
 // returns (0, false) so callers keep their existing default behavior.
-func resolveCornerPreference(pref contract.WindowsCornerPreference) (uint32, bool) {
+func resolveCornerPreference(pref platform.WindowsCornerPreference) (uint32, bool) {
 	switch pref {
-	case contract.WindowsCornerRound:
+	case platform.WindowsCornerRound:
 		return 2, true // DWMWCP_ROUND
-	case contract.WindowsCornerRoundSmall:
+	case platform.WindowsCornerRoundSmall:
 		return 3, true // DWMWCP_ROUNDSMALL
-	case contract.WindowsCornerDoNotRound:
+	case platform.WindowsCornerDoNotRound:
 		return 1, true // DWMWCP_DONOTROUND
 	default:
 		return 0, false
@@ -639,8 +639,8 @@ func resolveCornerPreference(pref contract.WindowsCornerPreference) (uint32, boo
 
 // windowStylesForOptions computes Win32 WS_* and WS_EX_* flags from WindowOptions,
 // handling normal windows, floating utility panels, AlwaysOnTop, and SkipTaskbar.
-func windowStylesForOptions(opts contract.WindowOptions) (style, exStyle uint32) {
-	if opts.Role == contract.WindowRolePanel {
+func windowStylesForOptions(opts platform.WindowOptions) (style, exStyle uint32) {
+	if opts.Role == platform.WindowRolePanel {
 		style = wsPopup | wsClipSiblings | wsClipChildren
 		exStyle = wsExToolWindow | wsExTopMost
 		if opts.NonActivating {

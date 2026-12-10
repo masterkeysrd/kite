@@ -3,14 +3,14 @@ package x11
 import (
 	"testing"
 
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func TestResolveWindowConfigCustomTitleBar(t *testing.T) {
-	if cfg := resolveWindowConfig(contract.WindowOptions{}); cfg.frameless {
+	if cfg := resolveWindowConfig(platform.WindowOptions{}); cfg.frameless {
 		t.Error("default WindowOptions resolved frameless = true, want false")
 	}
-	if cfg := resolveWindowConfig(contract.WindowOptions{TitleBarStyle: contract.TitleBarCustom}); !cfg.frameless {
+	if cfg := resolveWindowConfig(platform.WindowOptions{TitleBarStyle: platform.TitleBarCustom}); !cfg.frameless {
 		t.Error("TitleBarCustom resolved frameless = false, want true")
 	}
 }
@@ -18,20 +18,20 @@ func TestResolveWindowConfigCustomTitleBar(t *testing.T) {
 func TestX11MoveResizeDirection(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		edge    contract.ResizeEdge
+		edge    platform.ResizeEdge
 		wantDir uint32
 		wantOK  bool
 	}{
-		{"none is invalid", contract.ResizeEdgeNone, 0, false},
-		{"top-left corner", contract.ResizeEdgeTopLeft, 0, true},
-		{"top edge", contract.ResizeEdgeTop, 1, true},
-		{"top-right corner", contract.ResizeEdgeTopRight, 2, true},
-		{"right edge", contract.ResizeEdgeRight, 3, true},
-		{"bottom-right corner", contract.ResizeEdgeBottomRight, 4, true},
-		{"bottom edge", contract.ResizeEdgeBottom, 5, true},
-		{"bottom-left corner", contract.ResizeEdgeBottomLeft, 6, true},
-		{"left edge", contract.ResizeEdgeLeft, 7, true},
-		{"unknown edge is invalid", contract.ResizeEdge(99), 0, false},
+		{"none is invalid", platform.ResizeEdgeNone, 0, false},
+		{"top-left corner", platform.ResizeEdgeTopLeft, 0, true},
+		{"top edge", platform.ResizeEdgeTop, 1, true},
+		{"top-right corner", platform.ResizeEdgeTopRight, 2, true},
+		{"right edge", platform.ResizeEdgeRight, 3, true},
+		{"bottom-right corner", platform.ResizeEdgeBottomRight, 4, true},
+		{"bottom edge", platform.ResizeEdgeBottom, 5, true},
+		{"bottom-left corner", platform.ResizeEdgeBottomLeft, 6, true},
+		{"left edge", platform.ResizeEdgeLeft, 7, true},
+		{"unknown edge is invalid", platform.ResizeEdge(99), 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gotDir, gotOK := x11MoveResizeDirection(tc.edge)

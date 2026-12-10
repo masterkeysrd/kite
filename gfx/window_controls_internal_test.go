@@ -9,11 +9,10 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/contract"
 )
 
 // controlsTestWindow implements the minimal platform.Window surface plus
-// [contract.WindowControlsTarget] so window-control wiring can be exercised.
+// [platform.WindowControlsTarget] so window-control wiring can be exercised.
 type controlsTestWindow struct {
 	closed      atomic.Bool
 	closedCalls int
@@ -22,7 +21,7 @@ type controlsTestWindow struct {
 
 var (
 	_ platform.Window               = (*controlsTestWindow)(nil)
-	_ contract.WindowControlsTarget = (*controlsTestWindow)(nil)
+	_ platform.WindowControlsTarget = (*controlsTestWindow)(nil)
 )
 
 func newControlsTestWindow() *controlsTestWindow {
@@ -55,7 +54,7 @@ func (w *controlsTestWindow) Hide()                           {}
 func (w *controlsTestWindow) Visible() bool                   { return true }
 func (w *controlsTestWindow) SetSize(float32, float32)        {}
 func (w *controlsTestWindow) StartDrag()                      {}
-func (w *controlsTestWindow) StartResize(contract.ResizeEdge) {}
+func (w *controlsTestWindow) StartResize(platform.ResizeEdge) {}
 func (w *controlsTestWindow) Minimize()                       {}
 func (w *controlsTestWindow) ToggleMaximize()                 {}
 func (w *controlsTestWindow) Maximized() bool                 { return false }
