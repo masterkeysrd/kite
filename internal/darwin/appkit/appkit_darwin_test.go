@@ -128,6 +128,32 @@ func BenchmarkExtractTextNSString(b *testing.B) {
 	_ = sink
 }
 
+func TestCachedCursors(t *testing.T) {
+	defer foundation.LockThreadWithPool()()
+	if err := EnsureInitialized(); err != nil {
+		t.Fatal(err)
+	}
+	cursorClass := objc.ID(objc.GetClass("NSCursor"))
+	if cursorClass == 0 {
+		t.Fatal("AppKit did not load NSCursor")
+	}
+	for selector, get := range map[string]func() Cursor{
+		"arrowCursor":               ArrowCursor,
+		"pointingHandCursor":        PointingHandCursor,
+		"IBeamCursor":               IBeamCursor,
+		"operationNotAllowedCursor": OperationNotAllowedCursor,
+		"openHandCursor":            OpenHandCursor,
+		"resizeLeftRightCursor":     ResizeLeftRightCursor,
+		"resizeUpDownCursor":        ResizeUpDownCursor,
+	} {
+		available := foundation.Send0(cursorClass, objc.RegisterName(selector)) != 0
+		cursor := get()
+		if (cursor != (Cursor{})) != available || cursor != get() {
+			t.Errorf("cached %s does not match native availability or is unstable", selector)
+		}
+	}
+}
+
 func TestWindowNonActivatingFlag(t *testing.T) {
 	w := Window{id: objc.ID(0x1234)}
 	if IsNonActivating(w) {

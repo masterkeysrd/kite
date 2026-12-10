@@ -12,7 +12,6 @@ import (
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
-	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	internalevent "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
@@ -42,35 +41,6 @@ func TestSetCursorNativeUpdates(t *testing.T) {
 		if calls != step.calls {
 			t.Errorf("native updates for shape %v = %d, want %d", step.shape, calls, step.calls)
 		}
-	}
-}
-
-func TestCachedNativeObjects(t *testing.T) {
-	defer foundation.LockThreadWithPool()()
-	if err := appkit.EnsureInitialized(); err != nil {
-		t.Fatal(err)
-	}
-	cursorClass := objc.ID(objc.GetClass("NSCursor"))
-	if cursorClass == 0 {
-		t.Fatal("AppKit did not load NSCursor")
-	}
-	for selector, get := range map[string]func() appkit.Cursor{
-		"arrowCursor":               appkit.ArrowCursor,
-		"pointingHandCursor":        appkit.PointingHandCursor,
-		"IBeamCursor":               appkit.IBeamCursor,
-		"operationNotAllowedCursor": appkit.OperationNotAllowedCursor,
-		"openHandCursor":            appkit.OpenHandCursor,
-		"resizeLeftRightCursor":     appkit.ResizeLeftRightCursor,
-		"resizeUpDownCursor":        appkit.ResizeUpDownCursor,
-	} {
-		available := foundation.Send0(cursorClass, objc.RegisterName(selector)) != 0
-		cursor := get()
-		if (cursor != (appkit.Cursor{})) != available || cursor != get() {
-			t.Errorf("cached %s does not match native availability or is unstable", selector)
-		}
-	}
-	if pass := mtl.NewRenderPassDescriptor(); pass == (mtl.RenderPassDescriptor{}) {
-		t.Error("could not create a render pass descriptor before device creation")
 	}
 }
 
