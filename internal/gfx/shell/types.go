@@ -50,14 +50,16 @@ type Columns struct {
 	RightWidth    float32
 }
 
-// ColumnsOf computes the [Columns] of a menu level.
-func ColumnsOf(m menu.Menu, shortcutOS string) Columns {
+// ColumnsOf computes the [Columns] of a menu level. measure, when not nil,
+// returns the width of a string at a font size in the surface's fonts; it is
+// used to size the shortcut column so every row lines up.
+func ColumnsOf(m menu.Menu, shortcutOS string, measure func(string, float32) float32) Columns {
 	return Columns{
 		Checks:        HasChecks(m),
 		Icons:         HasIcons(m),
 		Submenus:      HasSubmenus(m),
-		ShortcutWidth: ShortcutColumnWidth(m, shortcutOS),
-		RightWidth:    RightColumnWidth(m, shortcutOS),
+		ShortcutWidth: ShortcutColumnWidth(m, shortcutOS, measure),
+		RightWidth:    RightColumnWidth(m, shortcutOS, measure),
 	}
 }
 
@@ -182,6 +184,16 @@ type Surface interface {
 	Show(face dom.Element, anchor geom.Rect, p Placement) bool
 	// Hide removes the level from view.
 	Hide()
+}
+
+// TextMeasurer is implemented by surfaces that can measure text with the
+// fonts their document renders with. Levels on other surfaces size their
+// shortcut column from a built-in estimate, which can be narrower than the
+// real text.
+type TextMeasurer interface {
+	// MeasureText returns the advance width of s, in logical px, at
+	// fontSize in the default font.
+	MeasureText(s string, fontSize float32) float32
 }
 
 // Presenter provides the surfaces of a menu stack.

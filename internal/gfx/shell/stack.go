@@ -130,7 +130,11 @@ func (s *Stack) openLevel(depth int, m menu.Menu, anchor geom.Rect, pl Placement
 	env := surf.Env()
 	l := &level{menu: m, surface: surf, highlighted: noIndex, openIdx: noIndex}
 	l.rows = make([]dom.Element, len(m.Items))
-	l.cols = ColumnsOf(m, env.Traits.ShortcutOS)
+	var measure func(string, float32) float32
+	if tm, ok := surf.(TextMeasurer); ok {
+		measure = tm.MeasureText
+	}
+	l.cols = ColumnsOf(m, env.Traits.ShortcutOS, measure)
 	l.ctl = &levelCtl{s: s, l: l, depth: depth}
 	l.face = s.r.CreateFace(FaceProps{
 		Items:      m.Items,

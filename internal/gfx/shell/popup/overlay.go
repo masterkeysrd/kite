@@ -19,7 +19,12 @@ func AttachContextMenuFallback(eng *engine.Engine) {
 	}
 	var active *shell.Stack
 	overlay := shell.NewOverlay(
-		func() shell.Env { return overlayEnv(eng) },
+		func() shell.Env {
+			return overlayEnv(eng)
+		},
+		func(s string, size float32) float32 {
+			return engine.MeasureText(eng, s, size)
+		},
 		contextMenuBaseZIndex,
 		eng.PostMacro,
 	)

@@ -315,7 +315,15 @@ type popupSurface struct {
 	lvl   *popupLevel
 }
 
-var _ shell.Surface = (*popupSurface)(nil)
+var (
+	_ shell.Surface      = (*popupSurface)(nil)
+	_ shell.TextMeasurer = (*popupSurface)(nil)
+)
+
+// MeasureText implements [shell.TextMeasurer] with the popup engine's fonts.
+func (s *popupSurface) MeasureText(text string, fontSize float32) float32 {
+	return engine.MeasureText(s.lvl.eng, text, fontSize)
+}
 
 func (s *popupSurface) Env() shell.Env {
 	eng := s.lvl.eng

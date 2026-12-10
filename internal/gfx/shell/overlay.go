@@ -10,19 +10,26 @@ import (
 // Overlay presents menu levels as overlays of one document. Every level is
 // its own overlay so submenus stack above their parents.
 type Overlay struct {
-	env    func() Env
-	zBase  int
-	post   func(fn func())
-	levels []*overlaySurface
+	env     func() Env
+	measure func(string, float32) float32
+	zBase   int
+	post    func(fn func())
+	levels  []*overlaySurface
 }
 
 var _ Presenter = (*Overlay)(nil)
 
 // NewOverlay returns a presenter that shows levels as overlays starting at
-// z-index zBase. env reports the current document, traits and theme; post
-// schedules work on the document's thread.
-func NewOverlay(env func() Env, zBase int, post func(fn func())) *Overlay {
-	return &Overlay{env: env, zBase: zBase, post: post}
+// z-index zBase. env reports the current document, traits and theme; measure,
+// when not nil, measures text in the document's fonts (see [TextMeasurer]);
+// post schedules work on the document's thread.
+func NewOverlay(
+	env func() Env,
+	measure func(string, float32) float32,
+	zBase int,
+	post func(fn func()),
+) *Overlay {
+	return &Overlay{env: env, measure: measure, zBase: zBase, post: post}
 }
 
 // Surface returns the surface of level depth.
@@ -54,11 +61,23 @@ type overlaySurface struct {
 	holder *element.OverlayElement
 }
 
-var _ Surface = (*overlaySurface)(nil)
+var (
+	_ Surface      = (*overlaySurface)(nil)
+	_ TextMeasurer = (*overlaySurface)(nil)
+)
 
 func (s *overlaySurface) Env() Env { return s.o.env() }
 
 func (s *overlaySurface) ClientShadow() bool { return true }
+
+// MeasureText implements [TextMeasurer]; it returns 0 when the overlay has
+// no measure function, which leaves the built-in estimate in charge.
+func (s *overlaySurface) MeasureText(text string, fontSize float32) float32 {
+	if s.o.measure == nil {
+		return 0
+	}
+	return s.o.measure(text, fontSize)
+}
 
 func (s *overlaySurface) Show(face dom.Element, anchor geom.Rect, p Placement) bool {
 	env := s.Env()

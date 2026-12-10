@@ -286,14 +286,33 @@ func HasSubmenus(m menu.Menu) bool {
 	return false
 }
 
-func ShortcutColumnWidth(m menu.Menu, shortcutOS string) float32 {
+// ShortcutFontSize is the font size, in logical px, renderers draw menu
+// shortcut labels at. Column widths are measured at this size.
+const ShortcutFontSize float32 = 12
+
+// shortcutWidth returns the width reserved for one formatted shortcut: the
+// text measured with the real font when measure is set, never less than the
+// built-in estimate, rounded up to whole pixels so every row of a level
+// reserves the same width and no row's text is wider than its slot.
+func shortcutWidth(s string, measure func(string, float32) float32) float32 {
+	w := estimateShortcutWidth(s)
+	if measure != nil {
+		w = max(w, measure(s, ShortcutFontSize))
+	}
+	return float32(math.Ceil(float64(w)))
+}
+
+// ShortcutColumnWidth returns the width of the shortcut column of m: the
+// widest formatted shortcut, measured with measure when it is not nil.
+// Returns 0 when no item has a shortcut.
+func ShortcutColumnWidth(m menu.Menu, shortcutOS string, measure func(string, float32) float32) float32 {
 	var maxW float32
 	for _, it := range m.Items {
 		if it.Kind == menu.KindSeparator || it.Kind == menu.KindSubmenu || it.Shortcut == "" {
 			continue
 		}
 		if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
-			maxW = max(maxW, estimateShortcutWidth(formatted))
+			maxW = max(maxW, shortcutWidth(formatted, measure))
 		}
 	}
 	return maxW
@@ -301,9 +320,10 @@ func ShortcutColumnWidth(m menu.Menu, shortcutOS string) float32 {
 
 // RightColumnWidth returns the reserved right-column width (in logical px)
 // for a menu's shortcuts and submenu chevrons so all shortcuts left-align in
-// their own column and long titles never intrude into it. Returns 0 when no
-// item in m has a shortcut or submenu.
-func RightColumnWidth(m menu.Menu, shortcutOS string) float32 {
+// their own column and long titles never intrude into it. Shortcuts are
+// measured with measure when it is not nil. Returns 0 when no item in m has a
+// shortcut or submenu.
+func RightColumnWidth(m menu.Menu, shortcutOS string, measure func(string, float32) float32) float32 {
 	var maxW float32
 	for _, it := range m.Items {
 		if it.Kind == menu.KindSeparator {
@@ -315,7 +335,7 @@ func RightColumnWidth(m menu.Menu, shortcutOS string) float32 {
 		}
 		if it.Shortcut != "" {
 			if formatted := menu.FormatShortcut(it.Shortcut, shortcutOS); formatted != "" {
-				maxW = max(maxW, estimateShortcutWidth(formatted))
+				maxW = max(maxW, shortcutWidth(formatted, measure))
 			}
 		}
 	}
