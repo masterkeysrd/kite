@@ -32,6 +32,56 @@ func TestFramesAndMedians(t *testing.T) {
 	}
 }
 
+func TestMedianBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		samples []uint64
+		want    float64
+	}{
+		{"empty", nil, 0},
+		{"single", []uint64{7}, 7},
+		{"odd ignores spike", []uint64{100, 900, 100}, 100},
+		{"even averages middle", []uint64{400, 100, 300, 200}, 250},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := medianBytes(tc.samples); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSteadyMemoryIgnoresSpike(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires /bin/sh")
+	}
+	const steady, spike = 100 << 20, 900 << 20
+	calls := 0
+	read := func(int) (sample, error) {
+		calls++
+		mem := uint64(steady)
+		if calls == 3 {
+			mem = spike
+		}
+		return sample{at: time.Now(), rss: mem, footprint: mem}, nil
+	}
+	script := "printf 'READY\\n'; printf '[]' > \"$4\"; sleep .6"
+	r, err := measure(t.Context(), child(t, script), "idle", 400*time.Millisecond, 0, time.Second, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"steady_rss_bytes", "steady_footprint_bytes"} {
+		if v := r.Metrics[k]; v == nil || *v != steady {
+			t.Fatalf("%s = %v, want %d", k, v, steady)
+		}
+	}
+	for _, k := range []string{"sampled_peak_rss_bytes", "sampled_peak_footprint_bytes"} {
+		if v := r.Metrics[k]; v == nil || *v != spike {
+			t.Fatalf("%s = %v, want %d", k, v, spike)
+		}
+	}
+}
+
 func child(t *testing.T, script string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "child")

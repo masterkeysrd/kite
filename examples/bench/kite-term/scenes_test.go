@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/examples/bench/frames"
+	"github.com/masterkeysrd/kite/term/element"
+	"github.com/masterkeysrd/kite/term/termtest"
 )
 
 func TestScenes(t *testing.T) {
@@ -32,6 +34,24 @@ func TestScenes(t *testing.T) {
 				t.Fatalf("children = %d, want %d", got, tc.children)
 			}
 		})
+	}
+}
+
+func TestScrollTickAdvancesOneRowPerFrame(t *testing.T) {
+	env := termtest.New(t, 120, 40)
+	root, tick := newScene("scroll")
+	list, ok := root.(*element.BoxElement)
+	if !ok {
+		t.Fatalf("root is %T, want *element.BoxElement", root)
+	}
+	env.Mount(list)
+	env.Flush()
+	for want := 1; want <= 5; want++ {
+		tick(time.Duration(want) * time.Millisecond)
+		env.Flush()
+		if x, y := list.Scroll(); x != 0 || y != float32(want) {
+			t.Fatalf("after %d ticks scroll = (%v, %v), want (0, %d)", want, x, y, want)
+		}
 	}
 }
 

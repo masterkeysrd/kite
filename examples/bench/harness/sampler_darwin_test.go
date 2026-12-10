@@ -20,7 +20,11 @@ func TestNativeProcessSampling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"sampled_peak_rss_bytes", "sampled_peak_footprint_bytes", "lifetime_peak_rss_bytes"} {
+	keys := []string{
+		"steady_rss_bytes", "steady_footprint_bytes",
+		"sampled_peak_rss_bytes", "sampled_peak_footprint_bytes", "lifetime_peak_rss_bytes",
+	}
+	for _, k := range keys {
 		if v := r.Metrics[k]; v == nil || *v <= 0 {
 			t.Fatalf("invalid %s: %v", k, v)
 		}

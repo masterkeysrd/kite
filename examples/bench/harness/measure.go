@@ -58,6 +58,16 @@ func frameStats(r *result) error {
 	return nil
 }
 
+func medianBytes(samples []uint64) float64 {
+	sorted := slices.Clone(samples)
+	slices.Sort(sorted)
+	n := len(sorted)
+	if n == 0 {
+		return 0
+	}
+	return (float64(sorted[(n-1)/2]) + float64(sorted[n/2])) / 2
+}
+
 func watchReady(rd io.Reader, ready chan<- time.Time) {
 	defer close(ready)
 	scan := bufio.NewScanner(rd)
@@ -180,6 +190,7 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		}
 		end := start
 		rss, foot := start.rss, start.footprint
+		rssSamples, footSamples := []uint64{start.rss}, []uint64{start.footprint}
 		for end.at.Sub(start.at) < duration {
 			next := end.at.Add(100 * time.Millisecond)
 			if stop := start.at.Add(duration); next.After(stop) {
@@ -194,6 +205,8 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 			}
 			rss = max(rss, end.rss)
 			foot = max(foot, end.footprint)
+			rssSamples = append(rssSamples, end.rss)
+			footSamples = append(footSamples, end.footprint)
 		}
 		select {
 		case <-done:
@@ -207,6 +220,8 @@ func measureRun(ctx context.Context, spec runSpec) (result, error) {
 		}
 		r.CPU = end.cpu - start.cpu
 		r.Metrics["cpu_pct"] = new(100 * float64(r.CPU) / float64(r.Elapsed))
+		r.Metrics["steady_rss_bytes"] = new(medianBytes(rssSamples))
+		r.Metrics["steady_footprint_bytes"] = new(medianBytes(footSamples))
 		r.Metrics["sampled_peak_rss_bytes"] = new(float64(rss))
 		r.Metrics["sampled_peak_footprint_bytes"] = new(float64(foot))
 	}

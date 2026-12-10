@@ -88,6 +88,53 @@ func TestAttribute(t *testing.T) {
 	}
 }
 
+func TestAttributeEveryFrameWrites(t *testing.T) {
+	const gap = int64(8 * time.Millisecond)
+	var marks []int64
+	var chunks []chunk
+	for i := range int64(10) {
+		mark := 1000 + i*gap
+		marks = append(marks, mark)
+		chunks = append(chunks, chunk{at: mark + gap/2, bytes: 4000 + i})
+	}
+	lo, hi := marks[0], marks[len(marks)-1]+gap
+	r := result{Metrics: metrics{}, Marks: marks, Window: []int64{lo, hi}}
+	termStats(&r, chunks, lo, hi, 120, 40)
+	for i, b := range r.Term.BytesPerFrame {
+		if want := 4000 + int64(i); b != want {
+			t.Fatalf("frame %d bytes = %d, want %d", i, b, want)
+		}
+	}
+	if got := *r.Metrics["bytes_per_frame_median"]; got != 4004.5 {
+		t.Fatalf("median = %v, want 4004.5", got)
+	}
+}
+
+func TestAttributeSilentFramesCountAsZero(t *testing.T) {
+	const gap = int64(8 * time.Millisecond)
+	var marks []int64
+	var chunks []chunk
+	for i := range int64(10) {
+		mark := 1000 + i*gap
+		marks = append(marks, mark)
+		if i%2 == 0 {
+			chunks = append(chunks, chunk{at: mark + gap/2, bytes: 4000})
+		}
+	}
+	lo, hi := marks[0], marks[len(marks)-1]+gap
+	r := result{Metrics: metrics{}, Marks: marks, Window: []int64{lo, hi}}
+	termStats(&r, chunks, lo, hi, 120, 40)
+	zeros := 0
+	for _, b := range r.Term.BytesPerFrame {
+		if b == 0 {
+			zeros++
+		}
+	}
+	if zeros != 5 || *r.Metrics["bytes_per_frame_median"] != 2000 {
+		t.Fatalf("zeros = %d, median = %v", zeros, *r.Metrics["bytes_per_frame_median"])
+	}
+}
+
 func TestTermStats(t *testing.T) {
 	chunks := []chunk{
 		{at: 160, bytes: 3, counts: escapeCounts{Printable: 3}},

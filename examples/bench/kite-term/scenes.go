@@ -12,18 +12,17 @@ import (
 )
 
 const (
-	scrollRowsPerSecond = 60
-	meterColumns        = 25
-	meterTrackWidth     = 4
-	meterFillWidth      = 2
-	meterTrackHeight    = 7
-	meterMinHeight      = 1
-	meterCycle          = 2400 * time.Millisecond
-	meterStride         = 17
-	readingBase         = 1200
-	readingSpread       = 800
-	watchEvery          = 11
-	panelWidth          = 40
+	meterColumns     = 25
+	meterTrackWidth  = 4
+	meterFillWidth   = 2
+	meterTrackHeight = 7
+	meterMinHeight   = 1
+	meterCycle       = 2400 * time.Millisecond
+	meterStride      = 17
+	readingBase      = 1200
+	readingSpread    = 800
+	watchEvery       = 11
+	panelWidth       = 40
 )
 
 var (
@@ -169,15 +168,16 @@ func listScene(count int) *element.BoxElement {
 }
 
 func scrollTick(list *element.BoxElement) func(time.Duration) {
-	return func(elapsed time.Duration) {
+	var frame int
+	return func(time.Duration) {
 		view := list.OwnerDocument().DefaultView()
 		if view == nil {
 			return
 		}
 		_, end := view.GetMaxScroll(list)
 		if end > 0 {
-			offset := math.Mod(elapsed.Seconds()*scrollRowsPerSecond, float64(end)+1)
-			list.ScrollTo(0, float32(offset))
+			frame++
+			list.ScrollTo(0, float32(frame%(int(end)+1)))
 		}
 	}
 }
