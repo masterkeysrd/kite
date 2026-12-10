@@ -64,7 +64,7 @@ Each surface uses a dedicated, zero-value-safe config struct:
 
 ### Handles
 
-- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBarStyle(TitleBarStyle)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPreference(AppMenuPreference)`, `SetContextMenuPresentation(Presentation)`, `ShowContextMenu(menu.Menu, Point, ContextMenuOptions)`, `OnCloseRequested(func() CloseAction)`, plus the surface methods shared with `PanelHandle` (below).
+- **`*gfx.WindowHandle`**: `Show()`, `Hide()`, `Close()`, `SetTitle(string)`, `Maximize()`, `Restore()`, `Minimize()`, `SetTitleBarStyle(TitleBarStyle)`, `SetAppMenu(menu.Menu)`, `SetAppMenuPresentation(Presentation)`, `SetContextMenuPresentation(Presentation)`, `ShowContextMenu(menu.Menu, Point, ContextMenuOptions)`, `OnCloseRequested(func() CloseAction)`, plus the surface methods shared with `PanelHandle` (below).
 - **`*gfx.PanelHandle`**: `Show()`, `Hide()`, `Toggle()`, `ShowAnchored(anchor, hasAnchor)`, `SetPinned(bool)`, plus the shared surface methods. When `AutoHeight` is configured (`HeightRange{Min, Max}`), the panel measures its mounted content height before present and resizes smoothly within `[Min, Max]`.
 - **Shared by windows and panels**: `Engine()`, `Document()`, `Mount(el)`, `Theme()`, `State() gfx.WindowState` (actual values after fallbacks), `Config() gfx.SurfaceConfig` (requested values), `OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`, `SetBackdrop`, `SetColorSchemePreference`, `SetOpacity`. Setters return nothing and may be called from any goroutine; see [Window handles and state](services.md#window-handles-and-state).
 - **`*gfx.TrayHandle`**: `Tray()`, `SetIcon(icon)`, `SetTitle(title)`, `SetTooltip(tip)`, `SetMenu(m)`, `OnClick(fn)`, `BindPanel(panel)`. Binding a panel wires left-click to toggle the panel anchored to the tray icon's live screen rect, and hides unpinned panels automatically on right-click before opening the tray menu.
@@ -98,7 +98,7 @@ While the panel is hidden, its engine skips GPU presentation and pauses `Request
 
 Kite strictly decouples the window's **application menu** (`AppMenu`) from ephemeral **context menus** (`WindowConfig.ContextMenu`):
 
-- **Application menu (`AppMenu`):** Hosted by an external OS shell wherever the platform provides one — **macOS** (`NSMenu` global bar) and **KDE** (Global Menu over `com.canonical.AppMenu.Registrar`). On **Windows 11**, **GNOME Wayland**, **non-KDE X11**, and **Web**, there is no external global menu bar, so Kite renders an in-window `gfx.MenuBar` styled to match the host OS (neutral Fluent menus & Acrylic popups on Windows 11, where Win32 `HMENU` is scoped strictly to `platform/tray`). The context menu presentation never affects `AppMenu` hosting.
+- **Application menu (`WindowConfig.AppMenuConfig`):** `AppMenuConfig{Presentation}` says who shows the registered application menu: the OS global menu bar (**macOS** `NSMenu`, **KDE** Global Menu over `com.canonical.AppMenu.Registrar`) or Kite's `gfx.AppMenu` slot. Only resolution decides, using the same `Auto` / `Native` / `Managed` rules as context menus with native support read from `platform.CapAppMenu`; mounting a component never changes OS state. On **Windows 11**, **GNOME Wayland**, **non-KDE X11**, and **Web** there is no global menu bar, so the slot shows the menu. The context menu presentation never affects the application menu.
 - **Context menus (`WindowConfig.ContextMenu`):** `ContextMenuConfig{Presentation}` says who handles ephemeral right-click / popup context menus. It is data only; what a Kite-handled menu looks like is decided by a renderer (below), never by configuration.
 
 | Presentation | Behavior |
@@ -107,7 +107,7 @@ Kite strictly decouples the window's **application menu** (`AppMenu`) from ephem
 | `gfx.PresentNative` | The OS draws and handles the menu. Where the backend has no native context menu (see `platform.CapContextMenu`), the menu falls back to `Managed` with the built-in look and a warning in `App.ResolvedConfig().Warnings`; with a renderer the fallback uses your renderer and records no warning. |
 | `gfx.PresentManaged` | Kite handles the menu, drawn by the renderer you pass or by the built-in look, even on platforms with native menus. |
 
-Read the presentation in effect with `win.State().ContextMenu`, inspect `AppMenu` hosting with `win.State().AppMenuHosted`, or switch live with `win.SetAppMenuPreference(pref)` and `win.SetContextMenuPresentation(p)`.
+Read the presentation in effect with `win.State().ContextMenu`, read the application menu presentation with `win.State().AppMenu` (`PresentNative` means the OS bar shows it), or switch live with `win.SetAppMenuPresentation(p)` and `win.SetContextMenuPresentation(p)`.
 
 ### Opening context menus and custom looks
 
@@ -150,24 +150,35 @@ gfx.ContextMenu.Props(gfx.ContextMenuProps{Menu: m, Renderer: gfx.KitexMenu(&Kit
 
 `chrome.NewMenuTrigger(el, m, chrome.MenuTriggerOptions{Placement: chrome.PlaceBelowEnd})` opens a menu from an element's edge with a named placement (`PlaceBelow`, `PlaceBelowStart`, `PlaceBelowEnd`, `PlaceRight`); in-window overlays flip and clamp to the viewport, while OS popup windows are placed from the anchor and left to the window manager to keep on screen.
 
-### In-window menu bar and floating popups
+### The app menu slot
 
-Read `AppMenuHosted` from the window state inside your root component to render `gfx.MenuBar` automatically whenever no external OS shell hosts `AppMenu` (avoiding duplicate bars on macOS or KDE with Global Menu active):
+Place one `gfx.AppMenu` (Kitex) or `chrome.NewAppMenu(win, opts)` (imperative) where the menu should go. It renders nothing while the OS bar shows the menu, and mounting it changes nothing globally. The shape is a closed set carried by `Form`: `chrome.BarForm`, `chrome.ButtonForm`, or the default `chrome.AutoForm`, which shows a bar in the normal layout and a hamburger button when the slot sits inside a `gfx.TitleBar` (an ancestor with class `chrome.TitleBarClass`).
 
 ```go
-hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
-	return s.AppMenuHosted
+// Kitex
+gfx.AppMenu.Props(gfx.AppMenuProps{
+	Form: chrome.AutoForm{
+        Button: chrome.ButtonForm{Placement: chrome.PlaceBelowEnd},
+    },
+	Menu: gfx.KitexMenu(&BrandMenu{}), // dropdown look of every form
 })
-var topBar kitex.Node = kitex.Empty()
-if !hosted {
-	topBar = gfx.MenuBar.Props(gfx.MenuBarProps{
-		ID:   "window-menubar",
-		Menu: appMenu,
-	})
-}
+
+// Imperative
+slot := chrome.NewAppMenu(win, chrome.AppMenuOptions{
+    Form: chrome.ButtonForm{Icon: logo}
+})
+root.AppendChild(slot.Element())
 ```
 
-How floating popups are presented for in-window `gfx.MenuBar` dropdowns and Kite-rendered context menus:
+When the result is `Managed` and no slot is mounted, the menu is reachable only through its shortcuts, and one `AppMenu` warning is recorded in `App.ResolvedConfig().Warnings` (visible in DevTools and with `KITE_GFX_DEBUG`).
+
+`gfx.MenuBar` and `gfx.MenuButton` (`chrome.NewMenuBar`, `chrome.NewMenuButton`) are plain widgets for any menu and never touch the OS menu bar; the slot is built on them. Custom looks use the renderer pairs `chrome.MenuBarRenderer` / `gfx.KitexMenuBarRenderer` and `chrome.MenuButtonRenderer` / `gfx.KitexMenuButtonRenderer` (embed `chrome.DefaultMenuBarRenderer` or `gfx.DefaultKitexMenuBarRenderer`, and override only the entry). Dropdowns of every form use the same `MenuRenderer` as context menus.
+
+Keyboard follows the platform Traits: where `MenuBarAltKeys` is set (Windows, Linux) Alt or F10 focuses the bar, Alt plus the access key of an entry (the letter after `&` in `&File`) opens it and underlines the key while Alt is held; macOS has none. While a menu is open, ←/→ move between top-level menus, hovering another entry switches to it and Esc returns focus. Bar and entries carry the `menubar` / `menuitem` roles; element IDs are `kite-menubar`, `kite-menubar-item-<id>` and `kite-menubutton`. Clicking an entry or button again closes its menu.
+
+### Floating popups
+
+How floating popups are presented for menu bar dropdowns and Kite-rendered context menus:
 
 - **Wayland:** Native `xdg_popup` + `xdg_positioner` child popups with `BackdropPanel` (rounded KDE blur when available, `xdg_shell` v3 in-place `reposition` when hovering across menu bar items).
 - **macOS, Windows, X11:** Reusable frameless `NonActivating` floating popup windows with `BackdropPanel` (macOS Liquid Glass / Popover vibrancy, Windows 11 Desktop Acrylic, neutral near-native colors and corner radii) positioned at screen coordinates with automatic edge flipping and cascading submenus.
@@ -185,4 +196,4 @@ go run ./examples/gfx/capabilities -custom-titlebar  # main window with OS-exten
 go run ./examples/gfx/capabilities -transparent      # per-pixel transparent main window surface
 ```
 
-The Appearance tab also demonstrates the ready-made custom-titlebar components (`gfx.TitleBar` with a hamburger `gfx.MenuButton`), live window-control status via `gfx.UseWindowState`, window-opacity chips driven by `SetOpacity` and read back from `WindowState.Opacity`, and declarative `style.Q().ReducedTransparency()` adaptation (see [Custom titlebars, transparency & opacity](services.md)).
+The Appearance tab also demonstrates the ready-made custom-titlebar components (`gfx.TitleBar` with a `gfx.AppMenu` slot that becomes a hamburger button inside the titlebar), live window-control status via `gfx.UseWindowState`, window-opacity chips driven by `SetOpacity` and read back from `WindowState.Opacity`, and declarative `style.Q().ReducedTransparency()` adaptation (see [Custom titlebars, transparency & opacity](services.md)).

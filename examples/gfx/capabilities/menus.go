@@ -150,7 +150,7 @@ func buildMainMenuBar(
 					ID:        "view-menubar",
 					Label:     "Show In-Window Menu Bar",
 					Checkable: true,
-					Checked:   snap.AppMenuPref == gfx.AppMenuCustom,
+					Checked:   snap.AppMenuPref == gfx.PresentManaged,
 					OnClick: func() {
 						store.toggleInWindowBar("MenuBar")
 					},
@@ -267,11 +267,11 @@ var MenusCard = kitex.FC("MenusCard", func(p MenusCardProps) kitex.Node {
 	refresh := menu.FormatShortcut("primary+r", runtime.GOOS)
 	panel := menu.FormatShortcut("primary+p", runtime.GOOS)
 
-	setAppMenu := func(mode gfx.AppMenuPreference) {
-		if p.Actions.SetAppMenuPreference != nil {
-			p.Actions.SetAppMenuPreference(mode)
+	setAppMenu := func(mode gfx.Presentation) {
+		if p.Actions.SetAppMenuPresentation != nil {
+			p.Actions.SetAppMenuPresentation(mode)
 		} else if win := gfx.WindowOf(p.Store.doc()); win != nil {
-			win.SetAppMenuPreference(mode)
+			win.SetAppMenuPresentation(mode)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.AppMenuPref = mode
@@ -432,11 +432,11 @@ var ContextMenuButton = kitex.FC("ContextMenuButton", func(p ContextMenuButtonPr
 	)
 })
 
-func appMenuEvent(mode gfx.AppMenuPreference) string {
+func appMenuEvent(mode gfx.Presentation) string {
 	switch mode {
-	case gfx.AppMenuCustom:
-		return "AppMenu: Custom (in-window MenuBar)"
-	case gfx.AppMenuNative:
+	case gfx.PresentManaged:
+		return "AppMenu: Managed (in-window AppMenu slot)"
+	case gfx.PresentNative:
 		return "AppMenu: Native (OS global bar when available)"
 	default:
 		return "AppMenu: Auto (OS global bar when hosted, in-window otherwise)"
@@ -454,10 +454,10 @@ func contextMenuEvent(mode gfx.Presentation) string {
 	}
 }
 
-var appMenuChoices = []choice[gfx.AppMenuPreference]{
-	{"btn-appmenu-auto", "Auto", gfx.AppMenuAuto},
-	{"btn-appmenu-native", "Native", gfx.AppMenuNative},
-	{"btn-appmenu-custom", "Custom", gfx.AppMenuCustom},
+var appMenuChoices = []choice[gfx.Presentation]{
+	{"btn-appmenu-auto", "Auto", gfx.PresentAuto},
+	{"btn-appmenu-native", "Native", gfx.PresentNative},
+	{"btn-appmenu-managed", "Managed", gfx.PresentManaged},
 }
 
 var contextMenuChoices = []choice[gfx.Presentation]{

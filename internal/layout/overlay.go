@@ -43,6 +43,9 @@ func (a *OverlayAlgorithm) Layout(ctx *Context, node Node, space ConstraintSpace
 
 	if anchor, ok := lever.AnchorBounds(); ok {
 		x, y = a.calculatePosition(anchor, frag.Size, placement, flip, space.AvailableSize)
+	} else {
+		ls := node.LayoutStyle()
+		x, y = ls.Margin.Left, ls.Margin.Top
 	}
 	node.SetOffset(Pt(x, y))
 

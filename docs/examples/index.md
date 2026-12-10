@@ -39,5 +39,5 @@ Run `go run ./examples/gfx/<name>` to open a native window on macOS, Linux, or W
 
 Two more programs under `examples/gfx/` exercise OS-native platform services or system font stacks, so they run natively and have no browser preview:
 
-- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, `AppMenu` hosting (`OS Global Bar` vs in-window `gfx.MenuBar`), the context menu presentation (`Auto`/`Native`/`Managed`) with a declarative `gfx.ContextMenu` trigger, system tray, auto-height floating tray panels, native backdrops & theme sync, plus the **Clipboard** workbench and **Launcher** (`platform/open`) tabs (supports `-tray-only` and `-custom-menus`).
+- `go run ./examples/gfx/capabilities` showcases multi-surface `gfx.App`, application menu presentation (`OS Global Bar` vs the in-window `gfx.AppMenu` slot, a bar at the top and a button in the titlebar), the context menu presentation (`Auto`/`Native`/`Managed`) with a declarative `gfx.ContextMenu` trigger, system tray, auto-height floating tray panels, native backdrops & theme sync, plus the **Clipboard** workbench and **Launcher** (`platform/open`) tabs (supports `-tray-only` and `-custom-menus`).
 - `go run ./examples/gfx/text` showcases per-rune OS font fallback, BiDi shaping, color emoji (`sbix`/`CBDT`/`COLRv1`), variable weights, and native IME candidate positioning.

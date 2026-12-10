@@ -3,9 +3,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -112,20 +112,12 @@ var TitleBarCard = kitex.FC("TitleBarCard", func(p WindowCardProps) kitex.Node {
 		titleBar := gfx.TitleBarNative
 		if custom {
 			titleBar = gfx.TitleBarCustom
-			// The custom title bar always promises the ≡ hamburger, so drop
-			// back to the Auto app menu when the in-window bar was selected.
-			if p.Store.snapshot().AppMenuPref == gfx.AppMenuCustom {
-				resetAppMenuPreference(p.Actions, getDoc)
-			}
 		}
 		if win := gfx.WindowOf(getDoc()); win != nil {
 			win.SetTitleBarStyle(titleBar)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.CustomTitleBar = custom
-			if custom && st.AppMenuPref == gfx.AppMenuCustom {
-				st.AppMenuPref = gfx.AppMenuAuto
-			}
 			if custom {
 				st.LastMenuEvent = "TitleBar: Custom (≡) — Kite-drawn headerbar with hamburger menu"
 			} else {
@@ -195,16 +187,6 @@ var GlassCard = kitex.FC("GlassCard", func(p WindowCardProps) kitex.Node {
 		}),
 	)
 })
-
-func resetAppMenuPreference(actions hostActions, getDoc func() dom.Document) {
-	if actions.SetAppMenuPreference != nil {
-		actions.SetAppMenuPreference(gfx.AppMenuAuto)
-		return
-	}
-	if win := gfx.WindowOf(getDoc()); win != nil {
-		win.SetAppMenuPreference(gfx.AppMenuAuto)
-	}
-}
 
 // GlassDialogStyle holds the styles of GlassDialog.
 type GlassDialogStyle struct {
@@ -308,7 +290,7 @@ var SampleWindowView = kitex.FC("SampleWindowView", func(p SampleWindowProps) ki
 			gfx.TitleBar.Props(gfx.TitleBarProps{
 				ID:      "custom-titlebar-bar",
 				Title:   "Kite Custom Titlebar",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "custom-titlebar-menu-btn"}),
+				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{Form: chrome.ButtonForm{}}),
 			}),
 			gfx.View.Style(s.Body,
 				SampleWindowCard.Props(SampleWindowCardProps{Store: p.Store}),

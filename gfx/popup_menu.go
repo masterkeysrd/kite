@@ -21,43 +21,6 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
-type floatingDropdownEntry struct {
-	open  func(m menu.Menu, x, y float32, onDismiss func()) bool
-	close func()
-}
-
-var floatingDropdowns sync.Map // map[dom.Document]floatingDropdownEntry
-
-func registerFloatingDropdown(
-	doc dom.Document,
-	open func(m menu.Menu, x, y float32, onDismiss func()) bool,
-	closeFn func(),
-) {
-	if doc == nil {
-		return
-	}
-	floatingDropdowns.Store(doc, floatingDropdownEntry{open: open, close: closeFn})
-}
-
-func unregisterFloatingDropdown(doc dom.Document) {
-	if doc == nil {
-		return
-	}
-	floatingDropdowns.Delete(doc)
-}
-
-func lookupFloatingDropdown(doc dom.Document) (floatingDropdownEntry, bool) {
-	if doc == nil {
-		return floatingDropdownEntry{}, false
-	}
-	v, ok := floatingDropdowns.Load(doc)
-	if !ok {
-		return floatingDropdownEntry{}, false
-	}
-	entry, ok := v.(floatingDropdownEntry)
-	return entry, ok
-}
-
 const (
 	popupDefaultWidth    float32 = 220
 	popupDefaultHeight   float32 = 120
@@ -141,7 +104,6 @@ func (h *popupMenuHost) show(
 	m menu.Menu,
 	x, y float32,
 	opts shell.Options,
-	onDismiss func(),
 ) bool {
 	if h == nil || m.IsEmpty() || parentWin == nil || parentEng == nil {
 		return false
@@ -162,7 +124,7 @@ func (h *popupMenuHost) show(
 		}
 	}
 	pres := &popupPresenter{h: h, kind: kind, parentWin: parentWin, parentEng: parentEng}
-	return h.open(pres, m, anchor, opts, onDismiss)
+	return h.open(pres, m, anchor, opts)
 }
 
 func (h *popupMenuHost) showTrayMenu(
@@ -181,7 +143,7 @@ func (h *popupMenuHost) showTrayMenu(
 		trayAnchor:    anchor,
 		hasTrayAnchor: hasAnchor,
 	}
-	return h.open(pres, m, anchor, shell.Options{}, nil)
+	return h.open(pres, m, anchor, shell.Options{})
 }
 
 func (h *popupMenuHost) open(
@@ -189,7 +151,6 @@ func (h *popupMenuHost) open(
 	m menu.Menu,
 	anchor geom.Rect,
 	opts shell.Options,
-	onDismiss func(),
 ) bool {
 	h.mu.Lock()
 	if h.closed {
@@ -206,10 +167,11 @@ func (h *popupMenuHost) open(
 	}
 	var st *shell.Stack
 	st = shell.NewStack(pres, renderer, func() { h.stackClosed(st) })
+	st.SetSibling(opts.OnSibling)
 	h.mu.Lock()
 	h.stack = st
 	h.parentEng = pres.parentEng
-	h.onDismiss = onDismiss
+	h.onDismiss = opts.OnClose
 	h.mu.Unlock()
 	if !st.Open(m, anchor, opts.Placement) {
 		h.mu.Lock()

@@ -76,12 +76,6 @@ func TestOnStateChangeReportsEachChange(t *testing.T) {
 			gfx.ChangedVisible,
 			func(s gfx.WindowState) bool { return s.Visible },
 		},
-		{
-			"app menu preference",
-			func() { win.SetAppMenuPreference(gfx.AppMenuCustom) },
-			gfx.ChangedAppMenu,
-			func(s gfx.WindowState) bool { return s.AppMenuPreference == gfx.AppMenuCustom },
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,6 +188,37 @@ func useOpacityFromPublicAPI() float32 {
 		})
 	})
 	return opacity()
+}
+
+func TestAppMenuPresentationChangeIsReported(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	fp.HostAppMenu()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.AddWindow(gfx.WindowConfig{})
+	stop := runApp(t, app)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	waitOpened(t, fp)
+	waitCapsKnown(t, win.Engine())
+
+	var rec stateRecorder
+	cancel := win.OnStateChange(rec.record)
+	defer cancel()
+	if got := win.State().AppMenu; got != gfx.PresentNative {
+		t.Fatalf("State().AppMenu = %v, want Native on an OS-hosted window", got)
+	}
+	win.SetAppMenuPresentation(gfx.PresentManaged)
+	eventually(t, func() bool {
+		return rec.seen(gfx.ChangedAppMenu, func(s gfx.WindowState) bool {
+			return s.AppMenu == gfx.PresentManaged
+		})
+	}, "a change event carrying AppMenu")
+	if got := win.Config().AppMenuConfig.Presentation; got != gfx.PresentManaged {
+		t.Errorf("Config().AppMenuConfig.Presentation = %v, want Managed", got)
+	}
 }
 
 func TestHooksAreThinWrappersOverTheImperativeAPI(t *testing.T) {

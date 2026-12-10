@@ -1,60 +1,12 @@
 package gfx
 
-import (
-	"github.com/masterkeysrd/kite/core/dom"
-	"github.com/masterkeysrd/kite/core/event"
-	"github.com/masterkeysrd/kite/core/menu"
-	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/kitex"
-)
-
-// AppMenuPreference controls how a window presents its registered AppMenu.
-type AppMenuPreference uint8
-
-const (
-	// AppMenuAuto lets the OS global menu bar host the AppMenu where available
-	// (macOS NSMenu, KDE Global Menu) and leaves it for in-window rendering
-	// (gfx.MenuBar or gfx.MenuButton) elsewhere.
-	AppMenuAuto AppMenuPreference = iota
-	// AppMenuNative prefers the OS global menu bar where available.
-	AppMenuNative
-	// AppMenuCustom suppresses OS global menu bar hosting (clearing the OS
-	// bar while keeping registered shortcuts active) so the app renders its
-	// AppMenu in-window via gfx.MenuBar or gfx.MenuButton.
-	AppMenuCustom
-)
-
-// resolveEngineAppMenu returns the engine's registered application menu from
-// doc's host, or the zero menu when doc has no engine host.
-func resolveEngineAppMenu(doc dom.Document) menu.Menu {
-	if doc == nil {
-		return menu.Menu{}
-	}
-	if eng, ok := dom.HostAs[*Engine](doc); ok {
-		return eng.AppMenu()
-	}
-	return menu.Menu{}
-}
-
-// useEngineAppMenu returns the engine's registered application menu and
-// re-renders the component whenever the menu changes via [Engine.SetAppMenu],
-// so in-window [MenuBar] and [MenuButton] components stay in sync with the
-// registered AppMenu in every hosting mode.
-func useEngineAppMenu() menu.Menu {
-	getDoc := UseDocument()
-	m, setM := kitex.UseState(resolveEngineAppMenu(getDoc()))
-	kitex.UseEffectCleanup(func() func() {
-		doc := getDoc()
-		if doc == nil {
-			return nil
-		}
-		sub := doc.AddEventListener(engine.EventAppMenuChange, func(event.Event) {
-			setM(resolveEngineAppMenu(doc))
-		})
-		if cur := resolveEngineAppMenu(doc); !cur.EqualStructure(m()) {
-			setM(cur)
-		}
-		return sub.Cancel
-	})
-	return m()
+// AppMenuConfig configures how a window presents its application menu. It is
+// data only: renderers belong to the [AppMenu] slot, never to config.
+type AppMenuConfig struct {
+	// Presentation says who shows the application menu. [PresentAuto] uses
+	// the OS global menu bar where the backend has one (macOS, KDE) and Kite's
+	// [AppMenu] slot elsewhere; [PresentNative] insists on the OS menu bar and
+	// falls back to the slot where there is none; [PresentManaged] always
+	// uses the slot.
+	Presentation Presentation
 }

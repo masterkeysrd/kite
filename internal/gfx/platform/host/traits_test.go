@@ -20,6 +20,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 				ShortcutOS:     "linux",
 				TitleBarChrome: platform.TitleBarChromeKDE,
 				MenuOverlay:    platform.MenuOverlayKDE,
+				MenuBarAltKeys: true,
 			},
 		},
 		{
@@ -29,6 +30,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 				ShortcutOS:     "linux",
 				TitleBarChrome: platform.TitleBarChromeKDE,
 				MenuOverlay:    platform.MenuOverlayKDE,
+				MenuBarAltKeys: true,
 			},
 		},
 		{
@@ -38,6 +40,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 				ShortcutOS:     "linux",
 				TitleBarChrome: platform.TitleBarChromeGNOME,
 				MenuOverlay:    platform.MenuOverlayGNOME,
+				MenuBarAltKeys: true,
 			},
 		},
 		{
@@ -47,6 +50,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 				ShortcutOS:     "linux",
 				TitleBarChrome: platform.TitleBarChromeGNOME,
 				MenuOverlay:    platform.MenuOverlayGNOME,
+				MenuBarAltKeys: true,
 			},
 		},
 		{
@@ -56,6 +60,7 @@ func TestTraitsForLinuxDesktop(t *testing.T) {
 				ShortcutOS:     "linux",
 				TitleBarChrome: platform.TitleBarChromeGNOME,
 				MenuOverlay:    platform.MenuOverlayGNOME,
+				MenuBarAltKeys: true,
 			},
 		},
 	} {
@@ -95,6 +100,7 @@ func TestTraitsPerOSConventionSets(t *testing.T) {
 				MenuOverlay:               platform.MenuOverlayWindows,
 				RendersTrayMenusInApp:     true,
 				DrawsPopupShadowsInClient: true,
+				MenuBarAltKeys:            true,
 			},
 		},
 		{

@@ -97,6 +97,46 @@ func TestOverlayProbePreservesOffset(t *testing.T) {
 	}
 }
 
+func unanchoredOverlay() (*capturedOffsetNode, layout.ConstraintSpace) {
+	viewport := layout.Sz(80, 24)
+	space := layout.NewConstraintSpaceBuilder(viewport).
+		SetContainingSpace(viewport).
+		SetContainerSpace(viewport).
+		ToConstraintSpace()
+	content := &mockNode{style: &layout.Style{Width: layout.Length(10), Height: layout.Length(4)}}
+	node := &capturedOffsetNode{
+		mockOverlayNode: mockOverlayNode{
+			mockNode: mockNode{
+				style: &layout.Style{
+					Display: layout.DisplayInlineBlock,
+					Margin:  layout.Edges{Left: 7, Top: 5},
+				},
+				firstChild: content,
+			},
+		},
+	}
+	content.SetCachedLayout(layout.ConstraintSpace{}, &layout.Fragment{Size: layout.Sz(10, 4)})
+	node.SetCachedLayout(space, &layout.Fragment{Size: layout.Sz(10, 4)})
+	return node, space
+}
+
+func TestOverlayWithoutAnchorUsesItsMargins(t *testing.T) {
+	node, space := unanchoredOverlay()
+	layout.GetAlgorithm(node).Layout(nil, node, space)
+	if want := layout.Pt(7, 5); node.offset != want {
+		t.Fatalf("offset = %v, want the margin offset %v", node.offset, want)
+	}
+}
+
+func BenchmarkOverlayWithoutAnchor(b *testing.B) {
+	node, space := unanchoredOverlay()
+	algo := layout.GetAlgorithm(node)
+	b.ReportAllocs()
+	for b.Loop() {
+		algo.Layout(nil, node, space)
+	}
+}
+
 func TestOverlayAlgorithm_BestFitLogic(t *testing.T) {
 	viewport := layout.Sz(80, 24)
 	space := layout.NewConstraintSpaceBuilder(viewport).

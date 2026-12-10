@@ -36,6 +36,12 @@ type Traits struct {
 	// convention on this platform, so [PresentAuto] resolves to
 	// [PresentNative] when the backend supports it.
 	PrefersNativeContextMenus bool
+	// MenuBarAltKeys reports the Windows and Linux menu bar keyboard
+	// convention: Alt or F10 focuses an in-window menu bar, and the access key
+	// of each entry (the letter after "&" in its label) is underlined while
+	// Alt is held and opens it. It is off where the OS menu bar has no such
+	// convention (macOS).
+	MenuBarAltKeys bool
 }
 
 // TitleBarChrome selects the caption button visual preset drawn by app-drawn

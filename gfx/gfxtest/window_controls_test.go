@@ -3,6 +3,7 @@ package gfxtest_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -382,7 +383,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 
 	// Clicking the hamburger opens the in-viewport overlay menu.
 	clickWC(t, env, "mb")
-	openItem := env.GetNodeByID("kite-menubar-item-mb-open")
+	openItem := env.GetNodeByID("kite-menu-item-mb-open")
 	if openItem == nil {
 		t.Fatal("expected MenuButton dropdown item 'mb-open' after clicking hamburger")
 	}
@@ -393,13 +394,13 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	if actionHits != 1 {
 		t.Fatalf("actionHits = %d, want 1", actionHits)
 	}
-	if env.GetNodeByID("kite-menubar-item-mb-open") != nil {
+	if env.GetNodeByID("kite-menu-item-mb-open") != nil {
 		t.Fatal("expected dropdown to close after clicking item")
 	}
 
 	// Reopen and navigate into the submenu.
 	clickWC(t, env, "mb")
-	subRow := env.GetNodeByID("kite-menubar-item-mb-more")
+	subRow := env.GetNodeByID("kite-menu-item-mb-more")
 	if subRow == nil {
 		t.Fatalf("expected submenu row 'mb-more' after reopening")
 	}
@@ -407,10 +408,17 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	// Hovering the submenu row cascades the child menu open (matching the
 	// MenuBar interaction model).
 	env.MoveTo(srr.Origin.X+srr.Size.Width/2, srr.Origin.Y+srr.Size.Height/2)
-	if env.GetNodeByID("kite-menubar-item-mb-sub") == nil {
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		if env.GetNodeByID("kite-menu-item-mb-sub") != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+		env.Flush()
+	}
+	if env.GetNodeByID("kite-menu-item-mb-sub") == nil {
 		t.Fatal("expected submenu row 'mb-sub' after hovering 'More'")
 	}
-	if env.GetNodeByID("kite-menubar-item-mb-open") == nil {
+	if env.GetNodeByID("kite-menu-item-mb-open") == nil {
 		t.Fatal("expected top-level dropdown to stay open while navigating submenu")
 	}
 	if subHits != 0 {
@@ -418,7 +426,7 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	}
 	// Clicking the leaf inside the cascaded submenu invokes its action and
 	// closes the whole menu.
-	leaf := env.GetNodeByID("kite-menubar-item-mb-sub")
+	leaf := env.GetNodeByID("kite-menu-item-mb-sub")
 	if leaf == nil {
 		t.Fatal("expected cascaded submenu leaf row to render")
 	}
@@ -427,14 +435,14 @@ func TestMenuButtonOpensMenuAndInvokesActions(t *testing.T) {
 	if subHits != 1 {
 		t.Fatalf("subHits = %d, want 1", subHits)
 	}
-	if env.GetNodeByID("kite-menubar-item-mb-open") != nil {
+	if env.GetNodeByID("kite-menu-item-mb-open") != nil {
 		t.Fatal("expected menu closed after clicking submenu leaf")
 	}
 
 	// Clicking the hamburger again dismisses the menu.
 	clickWC(t, env, "mb")
 	clickWC(t, env, "mb")
-	if env.GetNodeByID("kite-menubar-item-mb-open") != nil {
+	if env.GetNodeByID("kite-menu-item-mb-open") != nil {
 		t.Fatal("expected menu dismissed after clicking hamburger twice")
 	}
 }
@@ -474,7 +482,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 
 	// While the menu is open, Escape closes it and is consumed.
 	clickWC(t, env, "esc-btn")
-	if env.GetNodeByID("kite-menubar-item-esc-item") == nil {
+	if env.GetNodeByID("kite-menu-item-esc-item") == nil {
 		t.Fatal("expected dropdown to open")
 	}
 	escapeHits = 0
@@ -483,7 +491,7 @@ func TestClosedMenuComponentsDoNotSwallowEscape(t *testing.T) {
 	if escapeHits != 0 {
 		t.Fatalf("escapeHits = %d, want 0: open MenuButton must consume Escape", escapeHits)
 	}
-	if env.GetNodeByID("kite-menubar-item-esc-item") != nil {
+	if env.GetNodeByID("kite-menu-item-esc-item") != nil {
 		t.Fatal("expected Escape to close the open dropdown")
 	}
 

@@ -3,7 +3,7 @@ package main
 import "github.com/masterkeysrd/kite/gfx"
 
 func selectAppMenuHosted(s gfx.WindowState) bool {
-	return s.AppMenuHosted
+	return s.AppMenu == gfx.PresentNative
 }
 
 func selectBackdrop(s gfx.WindowState) gfx.Backdrop {

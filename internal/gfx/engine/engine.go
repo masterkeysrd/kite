@@ -115,12 +115,14 @@ type Engine struct {
 	appMenu                            menu.Menu
 	menuShortcuts                      []menuShortcutBinding
 	menuHost                           MenuHost
-	osAppMenuAvailable                 bool
-	appMenuCustom                      bool
-	appMenuSuppressCount               int
+	appMenuPres                        platform.Presentation
+	appMenuSlots                       int
+	appMenuSlotRenderers               int
 	ctxMenu                            menu.Menu
 	ctxMenuPos                         geom.Point
 	ctxMenuOpen                        bool
+	ctxOnClose                         func()
+	menuTrack                          menuTracking
 	tray                               tray.Tray
 	winCtrlMu                          sync.RWMutex
 	winCtrl                            WindowControlsHost

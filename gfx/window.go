@@ -31,34 +31,39 @@ const (
 	TitleBarCustom = platform.TitleBarCustom
 )
 
-func wireWindowMenuTargets(
-	win platform.Window,
-	eng *Engine,
-	resolveCtx func(hasRenderer bool) Presentation,
-	appMenuPref AppMenuPreference,
-) {
-	eng.SetCaps(platform.CapsOf(win))
-	AttachContextMenuFallback(eng)
+// menuWiring is what a surface hands the window menu wiring: how to resolve
+// the context menu presentation for each menu, and how to resolve the app menu
+// presentation again when its inputs change.
+type menuWiring struct {
+	resolveContext func(hasRenderer bool) Presentation
+	syncAppMenu    func()
+}
+
+func (s *surface) menuWiring() menuWiring {
+	return menuWiring{resolveContext: s.contextMenuResolver(), syncAppMenu: s.syncAppMenu}
+}
+
+func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) {
+	caps := platform.CapsOf(win)
 	appMenuTarget, isAppMenuTarget := win.(platform.AppMenuTarget)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()
-
-	// Suppress OS hosting BEFORE enabling it so opening an AppMenuCustom window
-	// never flashes the OS menu bar.
-	engine.SetAppMenuCustom(eng, appMenuPref == AppMenuCustom)
+	if !hasAppMenuHost {
+		caps &^= platform.CapAppMenu
+	}
+	eng.SetCaps(caps)
+	AttachContextMenuFallback(eng)
 
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		if hasAppMenuHost {
-			// Register the OS target even under AppMenuCustom so switching
-			// back to AppMenuAuto/AppMenuNative at runtime immediately
-			// populates the OS bar.
 			h.OnAppMenu = func(m menu.Menu) {
 				appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, m))
 			}
 		} else {
 			h.OnAppMenu = nil
 		}
+		h.OnAppMenuSlots = wiring.syncAppMenu
 		h.OnContextMenu = nil
-		h.ResolveContextMenu = resolveCtx
+		h.ResolveContextMenu = wiring.resolveContext
 		if cm, ok := win.(platform.ContextMenuTarget); ok {
 			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
 				return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
@@ -70,7 +75,7 @@ func wireWindowMenuTargets(
 		}
 	})
 
-	engine.SetAppMenuHosted(eng, hasAppMenuHost)
+	wiring.syncAppMenu()
 
 	if hasAppMenuHost && engine.AppMenuHosted(eng) {
 		if cur := eng.AppMenu(); !cur.IsEmpty() {
@@ -80,11 +85,12 @@ func wireWindowMenuTargets(
 }
 
 func clearWindowMenuTargets(eng *Engine) {
-	unregisterFloatingDropdown(eng.Document())
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		h.OnAppMenu = nil
+		h.OnAppMenuSlots = nil
 		h.OnContextMenu = nil
 		h.OnContextMenuManaged = nil
+		h.OnContextMenuManagedClose = nil
 		h.ResolveContextMenu = nil
 		h.OnWindowMenu = nil
 	})

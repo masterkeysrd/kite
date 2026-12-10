@@ -90,12 +90,80 @@ func (*DefaultKitexMenuRenderer) Item(p chrome.MenuItemProps) kitex.Node {
 	pal := menuOverlayThemeFor(p.Env.Traits, p.Env.Theme, p.Env.BackdropActive)
 	return View(ViewProps{Style: chrome.DefaultMenuItemStyle(p)},
 		defaultKitexRowLeft(p, pal),
-		renderMenuRightColumn(
-			p.Item, pal, p.Env.Traits.ShortcutOS,
-			p.Columns.Submenus, p.Columns.ShortcutWidth, p.Columns.RightWidth,
-		),
+		menuRowRight.Props(menuRowRightProps{
+			Item:     p.Item,
+			Shortcut: p.Shortcut,
+			Columns:  p.Columns,
+			Palette:  pal,
+		}),
 	)
 }
+
+type menuRowRightProps struct {
+	Item     menu.Item
+	Shortcut string
+	Columns  chrome.MenuColumns
+	Palette  menuOverlayPalette
+}
+
+var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node {
+	pal := p.Palette
+	isSubmenu := p.Item.Kind == menu.KindSubmenu
+	shortcut := p.Shortcut
+	if isSubmenu {
+		shortcut = ""
+	}
+	chevron := Image(ImageProps{
+		Source: menuChevronIcon(p.Item.Disabled, pal),
+		Style:  style.S().Width(style.Px(11)).Height(style.Px(11)),
+	})
+	shortcutText := Text(
+		TextProps{Style: style.S().Color(pal.ShortcutInk).FontSize(12)},
+		kitex.Text(shortcut),
+	)
+	split := pal.SeparateChevronCol && (p.Columns.ShortcutWidth > 0 || p.Columns.Submenus)
+	slot := style.S().
+		Display(style.DisplayFlex).
+		FlexDirection(style.FlexRow).
+		AlignItems(style.AlignCenter)
+	return kitex.IfElse(
+		split,
+		View(ViewProps{Style: slot.Gap(10)},
+			kitex.If(p.Columns.ShortcutWidth > 0, func() kitex.Node {
+				return View(ViewProps{
+					Style: slot.
+						JustifyContent(style.JustifyEnd).
+						MinWidth(style.Px(p.Columns.ShortcutWidth)).
+						WhiteSpace(style.WhiteSpaceNoWrap),
+				},
+					kitex.If(shortcut != "", func() kitex.Node { return shortcutText }),
+				)
+			}),
+			kitex.If(p.Columns.Submenus, func() kitex.Node {
+				return View(ViewProps{
+					Style: slot.JustifyContent(style.JustifyEnd).Width(style.Px(14)),
+				},
+					kitex.If(isSubmenu, func() kitex.Node { return chevron }),
+				)
+			}),
+		),
+		kitex.If(p.Columns.RightWidth > 0, func() kitex.Node {
+			align := style.JustifyStart
+			if isSubmenu {
+				align = style.JustifyEnd
+			}
+			return View(ViewProps{
+				Style: slot.
+					JustifyContent(align).
+					MinWidth(style.Px(p.Columns.RightWidth)).
+					WhiteSpace(style.WhiteSpaceNoWrap),
+			},
+				kitex.If(isSubmenu, func() kitex.Node { return chevron }),
+				kitex.If(!isSubmenu && shortcut != "", func() kitex.Node { return shortcutText }),
+			)
+		}),
+	)
+})
 
 func defaultKitexRowLeft(p chrome.MenuItemProps, pal menuOverlayPalette) kitex.Node {
 	it := p.Item

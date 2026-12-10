@@ -3,6 +3,7 @@ package gfx
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
@@ -21,19 +22,22 @@ type surface struct {
 	app *App
 	eng *Engine
 
-	pinned  atomic.Bool
-	focused atomic.Bool
+	pinned        atomic.Bool
+	focused       atomic.Bool
+	appMenuWarned atomic.Bool
 
-	mu          sync.Mutex
-	win         platform.Window
-	opts        platform.WindowOptions
-	ctxMenu     Presentation
-	appMenuPref AppMenuPreference
-	opacity     float32
-	opacitySet  bool
-	listeners   []stateListener
-	nextID      int
-	last        WindowState
+	appMenuChecking atomic.Bool
+
+	mu         sync.Mutex
+	win        platform.Window
+	opts       platform.WindowOptions
+	ctxMenu    Presentation
+	appMenu    Presentation
+	opacity    float32
+	opacitySet bool
+	listeners  []stateListener
+	nextID     int
+	last       WindowState
 
 	window *WindowHandle
 	panel  *PanelHandle
@@ -43,15 +47,15 @@ func newSurface(
 	app *App,
 	eng *Engine,
 	opts platform.WindowOptions,
-	appMenuPref AppMenuPreference,
+	appMenu Presentation,
 	ctxMenu Presentation,
 ) *surface {
 	s := &surface{
-		app:         app,
-		eng:         eng,
-		opts:        opts,
-		appMenuPref: appMenuPref,
-		ctxMenu:     ctxMenu,
+		app:     app,
+		eng:     eng,
+		opts:    opts,
+		appMenu: appMenu,
+		ctxMenu: ctxMenu,
 	}
 	engine.ConfigureStateNotifier(eng, s.notify)
 	engine.SetOwner(eng, s)
@@ -73,8 +77,8 @@ type SurfaceConfig struct {
 	Backdrop Backdrop
 	// ColorSchemePreference is the requested appearance override.
 	ColorSchemePreference Preference
-	// AppMenuPreference is the requested application menu presentation.
-	AppMenuPreference AppMenuPreference
+	// AppMenuConfig is the requested application menu configuration.
+	AppMenuConfig AppMenuConfig
 	// ContextMenu is the requested context menu configuration.
 	ContextMenu ContextMenuConfig
 	// Pinned is the requested panel pin state; always false for windows.
@@ -96,7 +100,7 @@ func (s *surface) Config() SurfaceConfig {
 		Opacity:               opacity,
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
-		AppMenuPreference:     s.appMenuPref,
+		AppMenuConfig:         AppMenuConfig{Presentation: s.appMenu},
 		ContextMenu:           ContextMenuConfig{Presentation: s.ctxMenu},
 		Pinned:                s.pinned.Load(),
 	}
@@ -130,10 +134,9 @@ func (s *surface) State() WindowState {
 	ctrl := engine.ReadWindowControls(s.eng)
 	s.mu.Lock()
 	st := WindowState{
-		Title:             s.opts.Title,
-		AlwaysOnTop:       s.opts.AlwaysOnTop,
-		TitleBar:          s.opts.TitleBarStyle,
-		AppMenuPreference: s.appMenuPref,
+		Title:       s.opts.Title,
+		AlwaysOnTop: s.opts.AlwaysOnTop,
+		TitleBar:    s.opts.TitleBarStyle,
 	}
 	requested := s.ctxMenu
 	opened := s.win != nil
@@ -157,10 +160,7 @@ func (s *surface) State() WindowState {
 	if ctrl.ControlsOnLeft {
 		st.ControlsSide = ControlsLeft
 	}
-	st.AppMenuHosted = engine.AppMenuHosted(s.eng)
-	if !opened && s.app != nil && s.app.traits().AppMenuHostedByOS {
-		st.AppMenuHosted = true
-	}
+	st.AppMenu = s.appMenuPresentation(opened)
 	st.Pinned = s.pinned.Load()
 	return st
 }
@@ -278,6 +278,90 @@ func (s *surface) requestedContextMenu() Presentation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.ctxMenu
+}
+
+// resolveAppMenu applies the resolution rules to requested for this surface's
+// backend capabilities. hasRenderer reports that a mounted app-menu slot
+// carries a renderer.
+func (s *surface) resolveAppMenu(requested Presentation, hasRenderer bool) Presentation {
+	caps := s.eng.Caps()
+	if s.app != nil && s.app.host != nil {
+		res, _ := s.app.host.ResolveAppMenu(requested, hasRenderer, caps)
+		return res
+	}
+	res, _ := host.ResolvePresentation(
+		"AppMenu", requested, hasRenderer, true, caps.Has(platform.CapAppMenu),
+	)
+	return res
+}
+
+func (s *surface) requestedAppMenu() Presentation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.appMenu
+}
+
+// appMenuPresentation returns the app menu presentation in effect. Before the
+// window opens the backend capabilities are unknown, so the OS convention
+// stands in for them.
+func (s *surface) appMenuPresentation(opened bool) Presentation {
+	if p := engine.AppMenuPresentation(s.eng); p != PresentAuto {
+		return p
+	}
+	requested := s.requestedAppMenu()
+	_, withRenderer := engine.AppMenuSlots(s.eng)
+	if !opened && s.app != nil {
+		res, _ := host.ResolvePresentation(
+			"AppMenu", requested, withRenderer > 0, true, s.app.traits().AppMenuHostedByOS,
+		)
+		return res
+	}
+	return s.resolveAppMenu(requested, withRenderer > 0)
+}
+
+// syncAppMenu resolves the app menu presentation again, hands it to the
+// engine, and warns once when the menu is only reachable through shortcuts.
+// It runs when the window opens, when the presentation is set, and when an
+// app-menu slot mounts or unmounts.
+func (s *surface) syncAppMenu() {
+	_, withRenderer := engine.AppMenuSlots(s.eng)
+	res := s.resolveAppMenu(s.requestedAppMenu(), withRenderer > 0)
+	engine.SetAppMenuPresentation(s.eng, res)
+}
+
+// checkAppMenuSlot records one warning when the window's application menu is
+// registered and managed but no [AppMenu] slot is mounted, because users can
+// then reach it only through its shortcuts. It runs after each frame until it
+// warns.
+func (s *surface) checkAppMenuSlot() {
+	if s.appMenuWarned.Load() || !s.appMenuUnreachable() {
+		return
+	}
+	if s.appMenuChecking.Swap(true) {
+		return
+	}
+	time.AfterFunc(appMenuSlotGrace, func() {
+		s.eng.PostMacro(func() {
+			s.appMenuChecking.Store(false)
+			if s.appMenuUnreachable() && s.appMenuWarned.CompareAndSwap(false, true) {
+				s.warn("AppMenu", "managed app menu but no AppMenu slot is mounted: "+
+					"the menu is reachable only through its shortcuts")
+			}
+		})
+	})
+}
+
+// appMenuSlotGrace is how long a window may show a managed app menu without a
+// slot before the warning is recorded, so a slot mounted right after the first
+// frame does not trigger it.
+const appMenuSlotGrace = 150 * time.Millisecond
+
+func (s *surface) appMenuUnreachable() bool {
+	if s.eng.AppMenu().IsEmpty() || engine.AppMenuPresentation(s.eng) != PresentManaged {
+		return false
+	}
+	mounted, _ := engine.AppMenuSlots(s.eng)
+	return mounted == 0
 }
 
 func (s *surface) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {

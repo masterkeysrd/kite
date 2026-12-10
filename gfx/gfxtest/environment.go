@@ -406,33 +406,24 @@ func (e *Environment) ContextMenu() (menu.Menu, geom.Point, bool) {
 	return engine.ContextMenu(e.Engine)
 }
 
-// SetAppMenuHosted sets whether an external OS shell is simulated as able to
-// host the headless test engine's application menu and flushes so components
-// using [gfx.UseWindowState] re-render. It preserves the current
-// [Environment.AppMenuPreference] semantics.
+// SetAppMenuHosted simulates the resolved application menu presentation of
+// the headless test engine: true means an OS menu bar shows the menu
+// ([gfx.PresentNative]), false means Kite's [gfx.AppMenu] slot does
+// ([gfx.PresentManaged]). It flushes so mounted slots re-render.
 func (e *Environment) SetAppMenuHosted(hosted bool) {
 	e.t.Helper()
-	engine.SetAppMenuHosted(e.Engine, hosted)
-	e.Flush()
-}
-
-// AppMenuPreference returns the headless engine's configured
-// [gfx.AppMenuPreference].
-func (e *Environment) AppMenuPreference() gfx.AppMenuPreference {
-	if engine.AppMenuCustom(e.Engine) {
-		return gfx.AppMenuCustom
+	p := gfx.PresentManaged
+	if hosted {
+		p = gfx.PresentNative
 	}
-	return gfx.AppMenuAuto
+	engine.SetAppMenuPresentation(e.Engine, p)
+	e.Flush()
 }
 
-// SetAppMenuPreference updates the headless engine's [gfx.AppMenuPreference]
-// and flushes so components using [gfx.UseWindowState] re-render.
-// [gfx.AppMenuCustom] suppresses simulated OS global menu bar hosting while
-// keeping the registered menu and its shortcuts active.
-func (e *Environment) SetAppMenuPreference(p gfx.AppMenuPreference) {
-	e.t.Helper()
-	engine.SetAppMenuCustom(e.Engine, p == gfx.AppMenuCustom)
-	e.Flush()
+// AppMenuHosted reports whether the simulated OS menu bar shows the
+// application menu.
+func (e *Environment) AppMenuHosted() bool {
+	return engine.AppMenuHosted(e.Engine)
 }
 
 // SetAutoHeight marks whether the headless test engine behaves like an

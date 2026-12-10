@@ -166,7 +166,9 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
 
-	s := newSurface(a, eng, spec.options(), cfg.AppMenuPreference, cfg.ContextMenu.Presentation)
+	s := newSurface(
+		a, eng, spec.options(), cfg.AppMenuConfig.Presentation, cfg.ContextMenu.Presentation,
+	)
 	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction}
 	s.window = h
 	a.mu.Lock()
@@ -205,7 +207,7 @@ func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	}
 	AttachContextMenuFallback(eng)
 
-	s := newSurface(a, eng, cfg.spec.options(), AppMenuAuto, PresentAuto)
+	s := newSurface(a, eng, cfg.spec.options(), PresentAuto, PresentAuto)
 	p := &PanelHandle{surface: s, cfg: cfg}
 	s.panel = p
 	p.pinned.Store(cfg.pinned)
@@ -473,7 +475,6 @@ func (a *App) openSurfaceWindow(
 	eng := s.eng
 	s.mu.Lock()
 	winOpts := s.opts
-	appMenuPref := s.appMenuPref
 	s.mu.Unlock()
 	if winOpts.AppMenu != nil {
 		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
@@ -530,6 +531,7 @@ func (a *App) openSurfaceWindow(
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
+			s.checkAppMenuSlot()
 			if frameSync != nil {
 				frameSync.EndFrame(engine.PresentCount(eng) != before)
 			}
@@ -572,8 +574,9 @@ func (a *App) openSurfaceWindow(
 	syncWindowTheme(win, eng, surf, winOpts.Transparent)
 	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
-	a.wireSurfaceMenuTargets(win, eng, s.contextMenuResolver(), appMenuPref)
+	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
 	a.warnContextMenuFallback(s)
+	a.warnAppMenuFallback(s)
 	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
 	s.notify()
 	return win, surf, nil
@@ -591,41 +594,37 @@ func (a *App) warnContextMenuFallback(s *surface) {
 	}
 }
 
-func (a *App) wireSurfaceMenuTargets(
-	win platform.Window,
-	eng *Engine,
-	resolveCtx func(hasRenderer bool) Presentation,
-	appMenuPref AppMenuPreference,
-) {
-	wireWindowMenuTargets(win, eng, resolveCtx, appMenuPref)
+// warnAppMenuFallback records the warning for a requested native app menu on a
+// backend without an OS menu bar, once the backend capabilities are known.
+func (a *App) warnAppMenuFallback(s *surface) {
+	if a.host == nil {
+		return
+	}
+	_, warn := a.host.ResolveAppMenu(s.requestedAppMenu(), false, s.eng.Caps())
+	if warn != nil {
+		a.host.Warn(warn.Field, warn.Message)
+	}
+}
+
+func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) {
+	wireWindowMenuTargets(win, eng, wiring)
 	a.pAppMu.Lock()
 	popup := a.popup
 	a.pAppMu.Unlock()
 	if popup == nil {
-		unregisterFloatingDropdown(eng.Document())
 		return
 	}
 
 	caps := eng.Caps()
-	hasScreenCoords := caps.Has(platform.CapScreenCoords)
-	hasChildPopup := caps.Has(platform.CapChildPopups)
-	canFloat := hasScreenCoords || hasChildPopup
-
+	canFloat := caps.Has(platform.CapScreenCoords) || caps.Has(platform.CapChildPopups)
 	if !canFloat {
-		unregisterFloatingDropdown(eng.Document())
 		return
 	}
-	registerFloatingDropdown(
-		eng.Document(),
-		func(m menu.Menu, x, y float32, onDismiss func()) bool {
-			return popup.show(win, eng, m, x, y, shell.Options{}, onDismiss)
-		},
-		popup.closeAll,
-	)
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		h.OnContextMenuManaged = func(m menu.Menu, x, y float32, opts shell.Options) bool {
-			return popup.show(win, eng, m, x, y, opts, nil)
+			return popup.show(win, eng, m, x, y, opts)
 		}
+		h.OnContextMenuManagedClose = popup.closeAll
 	})
 }
 

@@ -275,7 +275,7 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 	}
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 
-	openItem := env.GetNodeByID("kite-menubar-item-open")
+	openItem := env.GetNodeByID("kite-menu-item-open")
 	if openItem == nil {
 		t.Fatal("expected File dropdown item 'open' to render in overlay")
 	}
@@ -287,7 +287,7 @@ func TestDeclarativeMenuBarComponent(t *testing.T) {
 	if hits != 1 {
 		t.Fatalf("hits = %d, want 1", hits)
 	}
-	if env.GetNodeByID("kite-menubar-item-open") != nil {
+	if env.GetNodeByID("kite-menu-item-open") != nil {
 		t.Fatal("expected dropdown to close after clicking item")
 	}
 }
@@ -334,8 +334,8 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	}
 	env.Click(ar.Origin.X+ar.Size.Width/2, ar.Origin.Y+ar.Size.Height/2)
 
-	checkedEl := env.GetNodeByID("kite-menubar-item-checked-item")
-	uncheckedEl := env.GetNodeByID("kite-menubar-item-unchecked-item")
+	checkedEl := env.GetNodeByID("kite-menu-item-checked-item")
+	uncheckedEl := env.GetNodeByID("kite-menu-item-unchecked-item")
 	if checkedEl == nil || uncheckedEl == nil {
 		t.Fatal("expected dropdown items to render")
 	}
@@ -369,7 +369,7 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	if csr.Origin.X != usr.Origin.X {
 		t.Fatalf("shortcut column X mismatch: %v != %v", csr.Origin.X, usr.Origin.X)
 	}
-	longEl := env.GetNodeByID("kite-menubar-item-long-item")
+	longEl := env.GetNodeByID("kite-menu-item-long-item")
 	if longEl == nil {
 		t.Fatal("expected long-item")
 	}
@@ -383,14 +383,14 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	}
 
 	// Opening nested submenu and clicking leaf item invokes its action and closes the bar.
-	subBtn := env.GetNodeByID("kite-menubar-item-badge-sub")
+	subBtn := env.GetNodeByID("kite-menu-item-badge-sub")
 	if subBtn == nil {
 		t.Fatal("expected nested submenu item 'badge-sub'")
 	}
 	sr, _ := subBtn.(interface{ GetBoundingClientRect() (geom.Rect, bool) }).GetBoundingClientRect()
 	env.Click(sr.Origin.X+sr.Size.Width/2, sr.Origin.Y+sr.Size.Height/2)
 
-	leaf := env.GetNodeByID("kite-menubar-item-badge-active")
+	leaf := env.GetNodeByID("kite-menu-item-badge-active")
 	if leaf == nil {
 		t.Fatal("expected nested submenu leaf 'badge-active' to open")
 	}
@@ -399,7 +399,7 @@ func TestMenuBarSubmenusAlignmentAndBarClearance(t *testing.T) {
 	if subHits != 1 {
 		t.Fatalf("subHits = %d, want 1", subHits)
 	}
-	if env.GetNodeByID("kite-menubar-item-badge-active") != nil {
+	if env.GetNodeByID("kite-menu-item-badge-active") != nil {
 		t.Fatal("expected nested submenu to close after clicking leaf item")
 	}
 }
@@ -954,8 +954,8 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if !openedWithAppMenu {
 		t.Fatal("expected a managed context menu to still pass WindowOptions.AppMenu to native window")
 	}
-	if !win.State().AppMenuHosted || !engine.AppMenuHosted(win.Engine()) {
-		t.Fatal("expected AppMenuHosted() to remain true under a managed context menu")
+	if win.State().AppMenu != gfx.PresentNative || !engine.AppMenuHosted(win.Engine()) {
+		t.Fatal("expected the app menu to stay OS-hosted under a managed context menu")
 	}
 
 	// Updating AppMenu still pushes to the native AppMenuTarget even under a managed context menu.
@@ -1011,7 +1011,7 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	mw.mu.Lock()
 	_, appMenuStillPopulated := mw.appMenu.FindByID("copy")
 	mw.mu.Unlock()
-	if !appMenuStillPopulated || !win.State().AppMenuHosted {
+	if !appMenuStillPopulated || win.State().AppMenu != gfx.PresentNative {
 		t.Fatal("expected AppMenu hosting to remain intact after SetContextMenuPresentation")
 	}
 
@@ -1033,8 +1033,8 @@ func TestManagedContextMenuSkipsNativeContextMenu(t *testing.T) {
 	if got := mw.ctxMenuCalls.Load(); got != 1 {
 		t.Fatalf("native ContextMenuTarget calls = %d, want 1 after switching back to Custom", got)
 	}
-	if !win.State().AppMenuHosted {
-		t.Fatal("expected AppMenuHosted() to remain true after switching back to PresentManaged")
+	if win.State().AppMenu != gfx.PresentNative {
+		t.Fatal("expected the app menu to stay OS-hosted after switching back to PresentManaged")
 	}
 
 	app.Quit()
@@ -1661,6 +1661,12 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	waitUntil(t, func() bool {
 		return lvl0.Visible()
 	}, "MenuBar dropdown to open as Wayland child popup on mouse down")
+	waitUntil(t, func() bool {
+		return onLoop(t, pApp.mockPlatformApp, func() bool {
+			owner, open := engine.MenuOwner(win.Engine())
+			return open && owner != nil
+		})
+	}, "the popup menu to be tracked as open")
 
 	lvl0.relMu.Lock()
 	fileAnchorX := lvl0.anchor.Origin.X
@@ -1813,7 +1819,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done1 <- appNoHost.Run(context.Background()) }()
 	<-pAppNoHost.ready
 
-	if winNoHost.State().AppMenuHosted || engine.AppMenuHosted(winNoHost.Engine()) {
+	if winNoHost.State().AppMenu == gfx.PresentNative || engine.AppMenuHosted(winNoHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == false when HasAppMenuHost() == false")
 	}
 	mw1 := pAppNoHost.windows[0]
@@ -1846,7 +1852,7 @@ func TestAppMenuHostedRespectsHasAppMenuHost(t *testing.T) {
 	go func() { done2 <- appHost.Run(context.Background()) }()
 	<-pAppHost.ready
 
-	if !winHost.State().AppMenuHosted || !engine.AppMenuHosted(winHost.Engine()) {
+	if winHost.State().AppMenu != gfx.PresentNative || !engine.AppMenuHosted(winHost.Engine()) {
 		t.Fatal("expected AppMenuHosted() == true when HasAppMenuHost() == true")
 	}
 	mw2 := pAppHost.windows[0]
@@ -1868,7 +1874,7 @@ func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
 	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
 		label := "in-window"
 		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
-			return s.AppMenuHosted
+			return s.AppMenu == gfx.PresentNative
 		})
 		if hosted {
 			label = "os-hosted"
@@ -2282,13 +2288,13 @@ func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *
 	return pApp, app, win, pApp.windows[0], cleanup
 }
 
-func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
+func TestAppMenuPresentationSwitching(t *testing.T) {
 	var barHits atomic.Int32
 	pApp, _, win, mw, cleanup := osHostedWindow(t, func() { barHits.Add(1) })
 	defer cleanup()
 
 	pApp.post(func() {
-		gfx.CreateRoot(win.Engine()).Render(gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}))
+		gfx.CreateRoot(win.Engine()).Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
 		win.Engine().Flush()
 	})
 
@@ -2297,169 +2303,149 @@ func TestAppMenuCoordinationOSHostedPreferenceSwitching(t *testing.T) {
 		primaryMod = key.ModSuper
 	}
 
-	// Initial AppMenuAuto on an OS-hosted window: the OS target receives the
-	// AppMenu, hosting is on, and the in-window MenuBar renders nothing.
+	// Initial Auto on an OS-hosted window: the OS target receives the AppMenu,
+	// the presentation is Native, and the AppMenu slot renders nothing.
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
 		_, ok := mw.appMenu.FindByID("reload")
 		return ok
-	}, "OS AppMenu target populated under AppMenuAuto")
-	if !win.State().AppMenuHosted {
-		t.Fatal("expected AppMenuHosted() == true under AppMenuAuto on an OS-hosted window")
+	}, "OS AppMenu target populated under Auto")
+	if win.State().AppMenu != gfx.PresentNative {
+		t.Fatal("expected State().AppMenu == Native under Auto on an OS-hosted window")
 	}
-	if hasElement(t, pApp, win, "coord-bar") {
-		t.Fatal("expected in-window MenuBar to render nothing while OS hosts the AppMenu")
+	if hasElement(t, pApp, win, "kite-menubar") {
+		t.Fatal("expected the AppMenu slot to render nothing while the OS hosts the AppMenu")
 	}
 
-	// Switching to AppMenuCustom clears the OS bar, flips hosting off, renders
-	// the MenuBar in-window, and keeps compiled shortcuts alive.
+	// Switching to Managed clears the OS bar, renders the slot in-window and
+	// keeps compiled shortcuts alive.
 	pApp.post(func() {
-		win.SetAppMenuPreference(gfx.AppMenuCustom)
+		win.SetAppMenuPresentation(gfx.PresentManaged)
 	})
 	waitUntil(t, func() bool {
-		return hasElement(t, pApp, win, "coord-bar")
-	}, "in-window MenuBar to appear under AppMenuCustom")
+		return hasElement(t, pApp, win, "kite-menubar")
+	}, "AppMenu slot to render a bar under Managed")
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
-	}, "OS AppMenu target cleared under AppMenuCustom")
+	}, "OS AppMenu target cleared under Managed")
 	if onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
-		t.Fatal("expected engine AppMenuHosted() == false under AppMenuCustom")
+		t.Fatal("expected engine AppMenuHosted() == false under Managed")
 	}
 	pApp.post(func() {
 		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	})
-	waitUntil(t, func() bool { return barHits.Load() == 1 }, "menu shortcut to fire under AppMenuCustom")
+	waitUntil(t, func() bool { return barHits.Load() == 1 }, "menu shortcut to fire under Managed")
 	if barHits.Load() != 1 {
-		t.Fatalf("barHits = %d, want 1: menu shortcut must stay active under AppMenuCustom", barHits.Load())
+		t.Fatalf("barHits = %d, want 1: menu shortcut must stay active under Managed", barHits.Load())
 	}
 
-	// Switching back to AppMenuAuto re-populates the OS bar, flips hosting on,
-	// and hides the in-window MenuBar again.
+	// Switching back to Auto re-populates the OS bar and hides the slot again.
 	pApp.post(func() {
-		win.SetAppMenuPreference(gfx.AppMenuAuto)
+		win.SetAppMenuPresentation(gfx.PresentAuto)
 	})
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
 		_, ok := mw.appMenu.FindByID("reload")
 		return ok
-	}, "OS AppMenu target restored under AppMenuAuto")
-	if !win.State().AppMenuHosted {
-		t.Fatal("expected AppMenuHosted() == true after switching back to AppMenuAuto")
+	}, "OS AppMenu target restored under Auto")
+	if win.State().AppMenu != gfx.PresentNative {
+		t.Fatal("expected State().AppMenu == Native after switching back to Auto")
 	}
 	waitUntil(t, func() bool {
-		return !hasElement(t, pApp, win, "coord-bar")
-	}, "in-window MenuBar to hide again under AppMenuAuto")
+		return !hasElement(t, pApp, win, "kite-menubar")
+	}, "AppMenu slot to hide again under Auto")
 }
 
-func TestAppMenuCoordinationMenuButtonAcquireRelease(t *testing.T) {
+func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	var btnHits atomic.Int32
 	pApp, _, win, mw, cleanup := osHostedWindow(t, func() { btnHits.Add(1) })
 	defer cleanup()
 
 	var mounted atomic.Bool
 	var root *kitex.Root
+	slotTree := func(inTitleBar, topLevel bool) kitex.Node {
+		var leading kitex.Node = kitex.Empty()
+		if inTitleBar {
+			leading = gfx.AppMenu.Props(gfx.AppMenuProps{})
+		}
+		var top kitex.Node = kitex.Empty()
+		if topLevel {
+			top = gfx.AppMenu.Props(gfx.AppMenuProps{})
+		}
+		return gfx.View(gfx.ViewProps{
+			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
+		},
+			gfx.TitleBar.Props(gfx.TitleBarProps{ID: "coord-tb", Title: "Coord", Leading: leading}),
+			top,
+		)
+	}
 	pApp.post(func() {
 		if root == nil {
 			root = gfx.CreateRoot(win.Engine())
 		}
-		root.Render(gfx.View(gfx.ViewProps{
-			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
-		},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "coord-tb",
-				Title:   "Coord",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu"}),
-			}),
-		))
+		root.Render(slotTree(true, true))
 		win.Engine().Flush()
-		mounted.Store(win.Engine().Document().GetElementByID("coord-menu") != nil)
+		mounted.Store(win.Engine().Document().GetElementByID("coord-tb") != nil)
 	})
-	waitUntil(t, mounted.Load, "MenuButton to mount inside TitleBar")
+	waitUntil(t, mounted.Load, "slots to mount")
 
 	primaryMod := key.ModCtrl
 	if runtime.GOOS == "darwin" {
 		primaryMod = key.ModSuper
 	}
 
-	// Mounting an AppMenu-hosting MenuButton automatically clears the OS bar
-	// and flips hosting off while the engine menu and shortcuts stay intact.
+	// Mounting slots changes nothing globally: the OS bar keeps the menu and
+	// the slots render nothing while the presentation is Native.
+	flushMacros(t, win)
+	mw.mu.Lock()
+	_, osHasMenu := mw.appMenu.FindByID("reload")
+	mw.mu.Unlock()
+	if !osHasMenu || !onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
+		t.Fatal("mounting AppMenu slots changed OS menu hosting")
+	}
+	if hasElement(t, pApp, win, "kite-menubutton") || hasElement(t, pApp, win, "kite-menubar") {
+		t.Fatal("expected AppMenu slots to render nothing while the OS hosts the AppMenu")
+	}
+
+	// Under Managed the slot picks a button inside the titlebar and a bar at
+	// the top level.
+	pApp.post(func() { win.SetAppMenuPresentation(gfx.PresentManaged) })
+	waitUntil(t, func() bool {
+		return hasElement(t, pApp, win, "kite-menubutton") && hasElement(t, pApp, win, "kite-menubar")
+	}, "titlebar slot to render a button and the top-level slot a bar")
 	waitUntil(t, func() bool {
 		mw.mu.Lock()
 		defer mw.mu.Unlock()
 		return mw.appMenu.IsEmpty()
-	}, "OS AppMenu target cleared while MenuButton hosts the AppMenu")
-	if onLoop(t, pApp, func() bool { return engine.AppMenuHosted(win.Engine()) }) {
-		t.Fatal("expected engine AppMenuHosted() == false while MenuButton hosts the AppMenu")
-	}
-	registered := onLoop(t, pApp, func() bool {
-		_, ok := win.Engine().AppMenu().FindByID("reload")
-		return ok
-	})
-	if !registered {
-		t.Fatal("expected engine AppMenu to stay registered while MenuButton hosts it")
-	}
+	}, "OS AppMenu target cleared under Managed")
 	pApp.post(func() {
 		win.Engine().SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	})
-	waitUntil(t, func() bool { return btnHits.Load() == 1 }, "menu shortcut to fire while MenuButton hosts the AppMenu")
-	if btnHits.Load() != 1 {
-		t.Fatalf("btnHits = %d, want 1: menu shortcut must stay active while MenuButton hosts the AppMenu", btnHits.Load())
-	}
+	waitUntil(t, func() bool { return btnHits.Load() == 1 }, "menu shortcut to fire under Managed")
 
-	// An unconditionally mounted MenuBar must automatically yield while the
-	// MenuButton hosts the AppMenu (no if guards in user code).
+	// Unmounting the titlebar slot removes only its button: the presentation
+	// and the OS bar stay as resolution left them.
 	pApp.post(func() {
-		root.Render(gfx.View(gfx.ViewProps{
-			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
-		},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "coord-tb",
-				Title:   "Coord",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu"}),
-			}),
-			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}),
-		))
+		root.Render(slotTree(false, true))
 		win.Engine().Flush()
 	})
 	waitUntil(t, func() bool {
-		return hasElement(t, pApp, win, "coord-menu") &&
-			!hasElement(t, pApp, win, "coord-bar")
-	}, "MenuBar to yield while MenuButton hosts the AppMenu")
-
-	// Unmounting the MenuButton restores the OS global bar automatically; the
-	// co-mounted MenuBar stays empty while the OS hosts it.
-	pApp.post(func() {
-		root.Render(gfx.View(gfx.ViewProps{
-			Style: style.S().Width(style.Px(400)).Height(style.Px(300)),
-		},
-			gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "coord-tb",
-				Title:   "Coord",
-				Leading: kitex.Empty(),
-			}),
-			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-bar"}),
-		))
-		win.Engine().Flush()
-	})
-	waitUntil(t, func() bool {
-		mw.mu.Lock()
-		defer mw.mu.Unlock()
-		_, ok := mw.appMenu.FindByID("reload")
-		return ok
-	}, "OS AppMenu target restored after MenuButton unmount")
-	if !win.State().AppMenuHosted {
-		t.Fatal("expected AppMenuHosted() == true after MenuButton unmount")
+		return !hasElement(t, pApp, win, "kite-menubutton")
+	}, "titlebar slot button to unmount")
+	if !hasElement(t, pApp, win, "kite-menubar") {
+		t.Fatal("expected the top-level slot to keep its bar")
 	}
-	waitUntil(t, func() bool {
-		return !hasElement(t, pApp, win, "coord-menu")
-	}, "MenuButton to unmount")
-	// The framework guarantees at most one active AppMenu: with the OS bar
-	// hosting again, the co-mounted MenuBar stays hidden.
-	if hasElement(t, pApp, win, "coord-bar") {
-		t.Fatal("expected co-mounted MenuBar to stay hidden while the OS hosts the AppMenu")
+	if win.State().AppMenu != gfx.PresentManaged {
+		t.Fatal("unmounting a slot changed the app menu presentation")
+	}
+	mw.mu.Lock()
+	osEmpty := mw.appMenu.IsEmpty()
+	mw.mu.Unlock()
+	if !osEmpty {
+		t.Fatal("unmounting a slot repopulated the OS menu bar")
 	}
 }

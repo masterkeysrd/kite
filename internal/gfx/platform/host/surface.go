@@ -159,6 +159,19 @@ func (h *Host) ResolveContextMenu(
 	)
 }
 
+// ResolveAppMenu resolves an app menu presentation against the given window
+// capabilities. Native support is read from [platform.CapAppMenu] only, which
+// backends report only while an OS global menu bar is available (macOS, a KDE
+// registrar). Where one is available it is the convention, so [PresentAuto]
+// without a renderer resolves to native.
+func (h *Host) ResolveAppMenu(
+	p platform.Presentation,
+	hasRenderer bool,
+	caps platform.Caps,
+) (platform.Presentation, *Warning) {
+	return ResolvePresentation("AppMenu", p, hasRenderer, true, caps.Has(platform.CapAppMenu))
+}
+
 // Resolve computes the effective settings for one surface. It is a pure
 // function of spec and the state held by h: it inherits the app-level display
 // backend and Wayland decoration unless the spec sets its own, and reports

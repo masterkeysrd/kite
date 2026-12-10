@@ -103,37 +103,25 @@ func TestNewTrayPanelHarness(t *testing.T) {
 	}
 }
 
-func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
+func TestEnvironmentAppMenuPresentationHelpers(t *testing.T) {
 	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
 	)))
 
-	if env.AppMenuPreference() != gfx.AppMenuAuto {
-		t.Fatalf("expected default AppMenuPreference = AppMenuAuto, got %v", env.AppMenuPreference())
+	if env.AppMenuHosted() {
+		t.Fatal("expected the app menu not to be OS-hosted by default")
 	}
 
 	env.SetAppMenuHosted(true)
 
-	Bar := kitex.FC("PrefBar", func(kitex.NoProps) kitex.Node {
-		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
-			return s.AppMenuHosted
-		})
-		if hosted {
-			return kitex.Empty()
-		}
-		return gfx.View(gfx.ViewProps{ID: "pref-bar"}, kitex.Text("bar"))
-	})
-	env.Render(Bar())
-	if env.GetNodeByID("pref-bar") != nil {
-		t.Fatal("expected in-window bar to hide while the OS hosts the AppMenu")
+	env.Render(gfx.AppMenu.Props(gfx.AppMenuProps{}))
+	if env.GetNodeByID("kite-menubar") != nil {
+		t.Fatal("expected the AppMenu slot to render nothing while the OS hosts the menu")
 	}
 
-	env.SetAppMenuPreference(gfx.AppMenuCustom)
-	if env.AppMenuPreference() != gfx.AppMenuCustom {
-		t.Fatal("expected AppMenuPreference = AppMenuCustom")
-	}
-	if env.GetNodeByID("pref-bar") == nil {
-		t.Fatal("expected in-window bar to appear under AppMenuCustom")
+	env.SetAppMenuHosted(false)
+	if env.GetNodeByID("kite-menubar") == nil {
+		t.Fatal("expected the AppMenu slot to render a bar once Kite handles the menu")
 	}
 
 	// The registered menu and its compiled shortcuts stay active while the OS
@@ -145,90 +133,54 @@ func TestEnvironmentAppMenuPreferenceHelpers(t *testing.T) {
 	env.Engine.SendKey(key.Key{Code: 'r', Mod: primaryMod})
 	env.Flush()
 	if _, ok := env.AppMenu().FindByID("reload"); !ok {
-		t.Fatal("expected engine AppMenu to stay registered under AppMenuCustom")
+		t.Fatal("expected engine AppMenu to stay registered while the slot shows it")
 	}
 
-	env.SetAppMenuPreference(gfx.AppMenuAuto)
-	if env.GetNodeByID("pref-bar") != nil {
-		t.Fatal("expected in-window bar to hide again under AppMenuAuto")
+	env.SetAppMenuHosted(true)
+	if env.GetNodeByID("kite-menubar") != nil {
+		t.Fatal("expected the slot to hide again when the OS hosts the menu")
 	}
 }
 
-// TestMenuBarYieldsToMenuButton verifies that an unconditionally mounted
-// [gfx.MenuBar] and AppMenu-hosting [gfx.MenuButton] never render simultaneously:
-// the framework coordinates exactly one active AppMenu presentation, and
-// toggling simulated OS hosting never panics or corrupts hook state.
-func TestMenuBarYieldsToMenuButton(t *testing.T) {
-	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(menu.New(
+// TestPlainMenuWidgetsLeaveOSMenuAlone verifies that mounting a general
+// [gfx.MenuBar] or [gfx.MenuButton] changes no OS menu state: only resolution
+// decides who shows the application menu.
+func TestPlainMenuWidgetsLeaveOSMenuAlone(t *testing.T) {
+	appMenu := menu.New(
 		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r"}),
-	)))
+	)
+	other := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
+	env := gfxtest.New(t, 320, 240, gfxtest.WithAppMenu(appMenu))
+	env.SetAppMenuHosted(true)
 
-	var showTitleBar bool
-	Root := kitex.FC("CoordRoot", func(kitex.NoProps) kitex.Node {
-		var leading kitex.Node
-		if showTitleBar {
-			leading = gfx.TitleBar.Props(gfx.TitleBarProps{
-				ID:      "coord-titlebar",
-				Leading: gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "coord-menu-btn"}),
-			})
+	var show bool
+	Root := kitex.FC("PlainRoot", func(kitex.NoProps) kitex.Node {
+		var widgets kitex.Node
+		if show {
+			widgets = gfx.View(gfx.ViewProps{ID: "plain-widgets"},
+				gfx.MenuBar.Props(gfx.MenuBarProps{ID: "plain-bar", Menu: other}),
+				gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "plain-btn", Menu: other}),
+			)
 		}
-		return gfx.View(gfx.ViewProps{ID: "coord-root"},
-			leading,
-			gfx.MenuBar.Props(gfx.MenuBarProps{ID: "coord-menubar"}),
-		)
+		return gfx.View(gfx.ViewProps{ID: "plain-root"}, widgets)
 	})
 	env.Render(Root())
-
-	// Not OS-hosted: the MenuBar renders alone.
-	if env.GetNodeByID("coord-menubar") == nil {
-		t.Fatal("expected MenuBar to render when not OS-hosted and no MenuButton mounted")
-	}
-
-	// Mount the TitleBar with an AppMenu-hosting MenuButton (no if guards in
-	// user code): the MenuButton's hosting effect runs after the current
-	// render, so flush once more for the MenuBar to yield.
-	showTitleBar = true
+	show = true
 	env.Render(Root())
+	if env.GetNodeByID("plain-widgets") == nil {
+		t.Fatal("expected the plain widgets to mount")
+	}
+	if !env.AppMenuHosted() {
+		t.Fatal("mounting a MenuBar or MenuButton changed OS menu hosting")
+	}
+	if got := env.AppMenu(); !got.EqualStructure(appMenu) {
+		t.Fatal("mounting a MenuBar or MenuButton changed the registered app menu")
+	}
+	show = false
 	env.Render(Root())
-	if env.GetNodeByID("coord-menu-btn") == nil {
-		t.Fatal("expected MenuButton to render")
+	if !env.AppMenuHosted() {
+		t.Fatal("unmounting a MenuBar or MenuButton changed OS menu hosting")
 	}
-	if env.GetNodeByID("coord-menubar") != nil {
-		t.Fatal("expected MenuBar to yield while an AppMenu-hosting MenuButton is mounted")
-	}
-
-	// Simulated OS hosting enabled: the MenuButton suppresses the OS bar, so
-	// only the MenuButton renders (never both).
-	env.SetAppMenuHosted(true)
-	if env.GetNodeByID("coord-menubar") != nil {
-		t.Fatal("expected MenuBar to stay hidden while MenuButton suppresses the OS-hosted AppMenu")
-	}
-	if env.GetNodeByID("coord-menu-btn") == nil {
-		t.Fatal("expected MenuButton to render while OS hosting is available")
-	}
-
-	// Unmount the TitleBar: hosting flips back on, so the MenuBar stays hidden.
-	showTitleBar = false
-	env.Render(Root())
-	env.Flush()
-	if env.GetNodeByID("coord-menu-btn") != nil {
-		t.Fatal("expected MenuButton to unmount")
-	}
-	if env.GetNodeByID("coord-menubar") != nil {
-		t.Fatal("expected MenuBar to stay hidden while the OS hosts the AppMenu")
-	}
-
-	// Toggling hosting true -> false -> true on the live mounted MenuBar must
-	// not panic or corrupt hook state (Rules of Hooks).
-	env.SetAppMenuHosted(false)
-	if env.GetNodeByID("coord-menubar") == nil {
-		t.Fatal("expected MenuBar to appear when OS hosting is unavailable")
-	}
-	env.SetAppMenuHosted(true)
-	if env.GetNodeByID("coord-menubar") != nil {
-		t.Fatal("expected MenuBar to hide again when the OS hosts the AppMenu")
-	}
-	env.Flush()
 }
 
 // TestMenuBarHoverNoLayoutShift is a regression test for the Linux/KDE Breeze

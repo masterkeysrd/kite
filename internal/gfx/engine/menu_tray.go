@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"sync"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
@@ -69,72 +70,66 @@ func AppMenuHosted(e *Engine) bool {
 	return e.appMenuHosted.Load()
 }
 
-// AppMenuOSAvailable reports whether the native OS shell can host an AppMenu
-// (e.g. macOS or KDE Global Menu).
-func AppMenuOSAvailable(e *Engine) bool {
-	e.menuMu.RLock()
-	defer e.menuMu.RUnlock()
-	return e.osAppMenuAvailable
-}
-
-// AppMenuCustom reports whether the app explicitly suppressed OS global menu
-// bar hosting via [SetAppMenuCustom].
-func AppMenuCustom(e *Engine) bool {
-	e.menuMu.RLock()
-	defer e.menuMu.RUnlock()
-	return e.appMenuCustom
-}
-
-// SetAppMenuCustom marks whether the app renders its AppMenu in-window,
-// suppressing (or restoring) OS global menu bar hosting while keeping the
-// registered menu and its compiled shortcuts active.
-func SetAppMenuCustom(e *Engine, custom bool) {
+// RegisterAppMenuSlot records that an app-menu slot is mounted, and whether it
+// carries a renderer, so presentation resolution can see it. It does not change
+// whether the OS menu bar shows the menu: only resolution decides that. The
+// returned function unregisters the slot.
+func RegisterAppMenuSlot(e *Engine, hasRenderer bool) (release func()) {
 	e.menuMu.Lock()
-	e.appMenuCustom = custom
-	e.menuMu.Unlock()
-	e.syncAppMenuHosting()
-}
-
-// AcquireInWindowAppMenu registers a mounted in-window AppMenu host (such as
-// [gfx.MenuButton]) that suppresses OS global menu bar hosting while keeping
-// the registered menu and its compiled shortcuts active. Each acquire must be
-// balanced by a matching [ReleaseInWindowAppMenu].
-func AcquireInWindowAppMenu(e *Engine) {
-	e.menuMu.Lock()
-	e.appMenuSuppressCount++
-	e.menuMu.Unlock()
-	e.syncAppMenuHosting()
-}
-
-// ReleaseInWindowAppMenu unregisters one mounted in-window AppMenu host,
-// restoring OS global menu bar hosting when no in-window hosts remain.
-func ReleaseInWindowAppMenu(e *Engine) {
-	e.menuMu.Lock()
-	if e.appMenuSuppressCount > 0 {
-		e.appMenuSuppressCount--
+	e.appMenuSlots++
+	if hasRenderer {
+		e.appMenuSlotRenderers++
 	}
+	handler := e.menuHost.OnAppMenuSlots
 	e.menuMu.Unlock()
-	e.syncAppMenuHosting()
+	if handler != nil {
+		handler()
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			e.menuMu.Lock()
+			e.appMenuSlots--
+			if hasRenderer {
+				e.appMenuSlotRenderers--
+			}
+			handler := e.menuHost.OnAppMenuSlots
+			e.menuMu.Unlock()
+			if handler != nil {
+				handler()
+			}
+		})
+	}
 }
 
-// InWindowAppMenuSuppressed reports whether at least one in-window AppMenu
-// host is mounted, suppressing OS global menu bar hosting.
-func InWindowAppMenuSuppressed(e *Engine) bool {
+// AppMenuSlots returns how many app-menu slots are mounted and how many of
+// them carry a renderer.
+func AppMenuSlots(e *Engine) (mounted, withRenderer int) {
 	e.menuMu.RLock()
 	defer e.menuMu.RUnlock()
-	return e.appMenuSuppressCount > 0
+	return e.appMenuSlots, e.appMenuSlotRenderers
 }
 
-// syncAppMenuHosting recomputes the effective OS AppMenu hosting state from
-// OS availability, the custom preference, and mounted in-window hosts, and
-// notifies the host handler and document when it changes. Callers must not
-// hold e.menuMu.
-func (e *Engine) syncAppMenuHosting() {
+// AppMenuPresentation returns the resolved app-menu presentation recorded by
+// [SetAppMenuPresentation]. It is [platform.PresentAuto] until the window
+// resolves it, which in-window slots treat like managed.
+func AppMenuPresentation(e *Engine) platform.Presentation {
+	e.menuMu.RLock()
+	defer e.menuMu.RUnlock()
+	return e.appMenuPres
+}
+
+// SetAppMenuPresentation records the resolved app-menu presentation of e. The
+// caller resolves it from the window's config and the backend capabilities.
+// The registered menu and its shortcuts stay active either way. When the value
+// changes, the host handler receives the menu (or an empty menu to clear the
+// OS menu bar) and the document is notified so in-window slots re-render.
+func SetAppMenuPresentation(e *Engine, p platform.Presentation) {
+	hosted := p == platform.PresentNative
 	e.menuMu.Lock()
-	hosted := e.osAppMenuAvailable && !e.appMenuCustom && e.appMenuSuppressCount == 0
+	prevPres := e.appMenuPres
+	e.appMenuPres = p
 	prev := e.appMenuHosted.Swap(hosted)
-	prevCustom := e.appMenuCustom
-	prevSuppressed := e.appMenuSuppressCount > 0
 	handler := e.menuHost.OnAppMenu
 	var cloned menu.Menu
 	if hosted {
@@ -142,41 +137,27 @@ func (e *Engine) syncAppMenuHosting() {
 	}
 	e.menuMu.Unlock()
 
-	if prev != hosted {
-		if handler != nil {
-			if hosted {
-				handler(cloned.Clone())
-			} else {
-				handler(menu.Menu{})
-			}
+	if prev != hosted && handler != nil {
+		if hosted {
+			handler(cloned)
+		} else {
+			handler(menu.Menu{})
 		}
 	}
-	// Dispatch on any hosting-relevant transition, not only on the effective
-	// OS-hosted flip: on platforms without an OS menu shell (Windows, Linux,
-	// Web, headless) the custom preference and in-window host acquire/release
-	// still change the effective presentation and must re-render in-window
-	// menu components.
-	if prev != hosted || prevCustom != e.appMenuCustom || prevSuppressed != (e.appMenuSuppressCount > 0) {
-		if !e.IsClosed() {
-			e.notifyState()
-			e.RequestFrame()
-		}
+	if prevPres != p && !e.IsClosed() {
+		e.deliver(e.doc, event.NewBaseEvent(EventAppMenuChange, e.doc, false))
+		e.notifyState()
+		e.RequestFrame()
 	}
-}
-
-// SetAppMenuHosted records whether an external OS shell is currently able to
-// host e's AppMenu and re-syncs the effective hosting state.
-func SetAppMenuHosted(e *Engine, available bool) {
-	e.menuMu.Lock()
-	e.osAppMenuAvailable = available
-	e.menuMu.Unlock()
-	e.syncAppMenuHosting()
 }
 
 // MenuHost holds the internal host-side callbacks that wire an [Engine] to
 // native OS menu targets and Kite's built-in context-menu fallback.
 type MenuHost struct {
 	OnAppMenu func(menu.Menu)
+	// OnAppMenuSlots runs after an app-menu slot mounts or unmounts, so the
+	// window can resolve the app-menu presentation again.
+	OnAppMenuSlots func()
 	// OnContextMenu opens the OS context menu and reports success.
 	OnContextMenu func(menu.Menu, float32, float32) bool
 	// OnContextMenuManaged opens Kite's menu in OS popup windows and reports
@@ -185,7 +166,9 @@ type MenuHost struct {
 	// OnContextMenuFallback opens Kite's menu as in-window overlays.
 	OnContextMenuFallback func(menu.Menu, float32, float32, shell.Options)
 	OnContextMenuClose    func()
-	OnWindowMenu          func(float32, float32) bool
+	// OnContextMenuManagedClose closes a menu showing in OS popup windows.
+	OnContextMenuManagedClose func()
+	OnWindowMenu              func(float32, float32) bool
 	// ResolveContextMenu reports the presentation in effect for a menu opened
 	// with or without a renderer. Nil means native whenever OnContextMenu is
 	// set.
@@ -247,11 +230,15 @@ func (e *Engine) ShowContextMenuWith(m menu.Menu, x, y float32, opts shell.Optio
 	host := e.menuHost
 	e.menuMu.RUnlock()
 
+	gen := e.beginMenu(opts.Owner)
+	opts.OnClose = e.menuCloser(gen, opts.OnClose)
+
 	native := host.OnContextMenu != nil
 	if native && host.ResolveContextMenu != nil {
 		native = host.ResolveContextMenu(opts.Renderer != nil) == platform.PresentNative
 	}
 	if native && host.OnContextMenu(cloned.Clone(), x, y) {
+		opts.OnClose()
 		e.CloseContextMenu()
 		return
 	}
@@ -262,12 +249,17 @@ func (e *Engine) ShowContextMenuWith(m menu.Menu, x, y float32, opts shell.Optio
 	}
 
 	e.menuMu.Lock()
+	previousClose := e.ctxOnClose
 	e.ctxMenu = cloned
 	e.ctxMenuPos = geom.Point{X: x, Y: y}
 	e.ctxMenuOpen = true
+	e.ctxOnClose = opts.OnClose
 	fallback := e.menuHost.OnContextMenuFallback
 	e.menuMu.Unlock()
 
+	if previousClose != nil {
+		previousClose()
+	}
 	if fallback != nil {
 		fallback(cloned.Clone(), x, y, opts)
 	}
@@ -293,10 +285,26 @@ func (e *Engine) CloseContextMenu() {
 	e.ctxMenuPos = geom.Point{}
 	e.ctxMenuOpen = false
 	closeHandler := e.menuHost.OnContextMenuClose
+	onClose := e.ctxOnClose
+	e.ctxOnClose = nil
 	e.menuMu.Unlock()
 
 	if wasOpen && closeHandler != nil {
 		closeHandler()
+	}
+	if wasOpen && onClose != nil {
+		onClose()
+	}
+}
+
+// CloseManagedMenu closes a menu that Kite shows in OS popup windows. Menus
+// shown as in-window overlays close through [Engine.CloseContextMenu].
+func CloseManagedMenu(e *Engine) {
+	e.menuMu.RLock()
+	closeFn := e.menuHost.OnContextMenuManagedClose
+	e.menuMu.RUnlock()
+	if closeFn != nil {
+		closeFn()
 	}
 }
 

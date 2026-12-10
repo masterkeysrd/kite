@@ -148,17 +148,29 @@ func (w *WindowHandle) SetAppMenu(m menu.Menu) {
 	})
 }
 
-// SetAppMenuPreference changes how the window presents its application menu.
-// [AppMenuCustom] clears the OS global menu bar (macOS NSMenu, KDE Global
-// Menu) while keeping the registered menu and its keyboard shortcuts active
-// for in-window rendering. Whether an OS shell hosts the menu is
-// [WindowState.AppMenuHosted].
-func (w *WindowHandle) SetAppMenuPreference(p AppMenuPreference) {
+// SetAppMenuPresentation changes who shows the window's application menu. It
+// goes through the same resolution as [AppMenuConfig]: where the backend has
+// no OS global menu bar, [PresentNative] resolves to [PresentManaged] and a
+// warning is recorded (see [App.ResolvedConfig]); an unknown value is ignored
+// with a warning. Switching clears or fills the OS menu bar while the
+// registered menu and its keyboard shortcuts stay active. The presentation in
+// effect is [WindowState.AppMenu].
+func (w *WindowHandle) SetAppMenuPresentation(p Presentation) {
+	if !p.Valid() {
+		w.warn("AppMenu", "invalid value ignored: unknown presentation")
+		return
+	}
 	w.mu.Lock()
-	w.appMenuPref = p
+	w.appMenu = p
 	w.mu.Unlock()
 	w.post(func() {
-		engine.SetAppMenuCustom(w.eng, p == AppMenuCustom)
+		if w.app != nil && w.app.host != nil {
+			_, warn := w.app.host.ResolveAppMenu(p, false, w.eng.Caps())
+			if warn != nil {
+				w.warn(warn.Field, warn.Message)
+			}
+		}
+		w.syncAppMenu()
 		w.notify()
 	})
 }
@@ -190,12 +202,9 @@ func (w *WindowHandle) rewireContextMenus() {
 	if win == nil {
 		return
 	}
-	w.mu.Lock()
-	appPref := w.appMenuPref
-	w.mu.Unlock()
 	w.eng.CloseContextMenu()
 	if w.app == nil {
-		wireWindowMenuTargets(win, w.eng, w.contextMenuResolver(), appPref)
+		wireWindowMenuTargets(win, w.eng, w.menuWiring())
 		return
 	}
 	w.app.pAppMu.Lock()
@@ -204,7 +213,7 @@ func (w *WindowHandle) rewireContextMenus() {
 	if popup != nil {
 		popup.closeAll()
 	}
-	w.app.wireSurfaceMenuTargets(win, w.eng, w.contextMenuResolver(), appPref)
+	w.app.wireSurfaceMenuTargets(win, w.eng, w.menuWiring())
 }
 
 // ShowContextMenu displays a context menu at the logical window coordinates

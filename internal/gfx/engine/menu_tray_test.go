@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
@@ -77,7 +78,7 @@ func TestAppMenuCloneAndHandler(t *testing.T) {
 
 	// The host handler is only notified while the OS shell actively hosts the
 	// AppMenu, so simulate an available OS menu bar first.
-	engine.SetAppMenuHosted(eng, true)
+	engine.SetAppMenuPresentation(eng, platform.PresentNative)
 
 	src := menu.New(menu.Submenu("Edit", menu.Item{ID: "copy", Label: "Copy"}))
 	eng.SetAppMenu(src)
@@ -106,7 +107,7 @@ func TestAppMenuHostedAndEvent(t *testing.T) {
 		events++
 	})
 
-	engine.SetAppMenuHosted(eng, true)
+	engine.SetAppMenuPresentation(eng, platform.PresentNative)
 	if !engine.AppMenuHosted(eng) {
 		t.Fatal("expected AppMenuHosted to be true")
 	}
@@ -115,12 +116,12 @@ func TestAppMenuHostedAndEvent(t *testing.T) {
 	}
 
 	// Setting the same state is a no-op.
-	engine.SetAppMenuHosted(eng, true)
+	engine.SetAppMenuPresentation(eng, platform.PresentNative)
 	if events != 1 {
-		t.Fatalf("duplicate SetAppMenuHosted emitted extra event: %d", events)
+		t.Fatalf("duplicate SetAppMenuPresentation emitted extra event: %d", events)
 	}
 
-	engine.SetAppMenuHosted(eng, false)
+	engine.SetAppMenuPresentation(eng, platform.PresentManaged)
 	if engine.AppMenuHosted(eng) {
 		t.Fatal("expected AppMenuHosted to be false")
 	}

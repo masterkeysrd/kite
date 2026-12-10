@@ -88,10 +88,10 @@ type WindowConfig struct {
 	Transparent bool
 	// AppMenu is the initial application menu (live: [WindowHandle.SetAppMenu]).
 	AppMenu menu.Menu
-	// AppMenuPreference selects how the window presents its AppMenu: the OS
-	// global bar where available, or in-window rendering (live:
-	// [WindowHandle.SetAppMenuPreference]).
-	AppMenuPreference AppMenuPreference
+	// AppMenuConfig selects who shows the AppMenu: the OS global menu bar
+	// where the backend has one, or the in-window [AppMenu] slot (live:
+	// [WindowHandle.SetAppMenuPresentation]).
+	AppMenuConfig AppMenuConfig
 	// ContextMenu selects who handles context menus: the OS or Kite (live:
 	// [WindowHandle.SetContextMenuPresentation]).
 	ContextMenu ContextMenuConfig

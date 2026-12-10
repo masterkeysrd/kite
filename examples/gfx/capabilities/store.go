@@ -89,7 +89,7 @@ type capabilitiesSnapshot struct {
 	TooltipIdx      int
 	CustomTitleBar  bool
 	AppMenuHosted   bool
-	AppMenuPref     gfx.AppMenuPreference
+	AppMenuPref     gfx.Presentation
 	ContextMenuPref gfx.Presentation
 	Pinned          bool
 	PanelVisible    bool
@@ -119,10 +119,6 @@ type capabilitiesStore struct {
 	snap capabilitiesSnapshot
 	subs map[int]func(capabilitiesSnapshot)
 	next int
-	// setAppMenuCustomPref, when set, drives the host's AppMenu preference
-	// (gfx.AppMenuCustom suppression) so in-window menu toggles suppress the
-	// OS global bar instead of clearing the registered AppMenu.
-	setAppMenuCustomPref func(bool)
 	// document, when set, exposes the mounted document so callbacks outside
 	// the render phase can reach the hosting engine.
 	document func() dom.Document
@@ -266,23 +262,17 @@ func (s *capabilitiesStore) cycleTooltip(source string) {
 }
 
 func (s *capabilitiesStore) toggleInWindowBar(source string) {
-	custom := s.snapshot().AppMenuPref != gfx.AppMenuCustom
-	if s.setAppMenuCustomPref != nil {
-		s.setAppMenuCustomPref(!custom)
-	} else if win := gfx.WindowOf(s.doc()); win != nil {
-		pref := gfx.AppMenuCustom
-		if !custom {
-			pref = gfx.AppMenuNative
-		}
-		win.SetAppMenuPreference(pref)
+	inWindow := s.snapshot().AppMenuPref != gfx.PresentManaged
+	pref := gfx.PresentManaged
+	if !inWindow {
+		pref = gfx.PresentAuto
+	}
+	if win := gfx.WindowOf(s.doc()); win != nil {
+		win.SetAppMenuPresentation(pref)
 	}
 	s.update(func(snap *capabilitiesSnapshot) {
-		if custom {
-			snap.AppMenuPref = gfx.AppMenuNative
-		} else {
-			snap.AppMenuPref = gfx.AppMenuCustom
-		}
-		msg := fmt.Sprintf("%s: In-Window MenuBar = %v", source, !custom)
+		snap.AppMenuPref = pref
+		msg := fmt.Sprintf("%s: In-Window MenuBar = %v", source, inWindow)
 		snap.LastMenuEvent = msg
 		s.appendLogLocked(snap, msg)
 	})
@@ -375,7 +365,7 @@ type hostActions struct {
 	HidePanel                  func()
 	SetPanelPinned             func(bool)
 	SetContextMenuPresentation func(gfx.Presentation) gfx.Presentation
-	SetAppMenuPreference       func(gfx.AppMenuPreference)
+	SetAppMenuPresentation     func(gfx.Presentation)
 	ShowCustomTitleBarWindow   func()
 	SetColorSchemePreference   func(gfx.Preference)
 	SetMainOpacity             func(float32)

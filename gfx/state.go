@@ -85,12 +85,10 @@ type WindowState struct {
 	Display DisplayInfo
 	// DisplayKnown is false until a backend can report the current monitor.
 	DisplayKnown bool
-	// AppMenuHosted reports whether an OS shell (macOS menu bar, KDE Global
-	// Menu) hosts the application menu. When false, render an in-window
-	// menu bar.
-	AppMenuHosted bool
-	// AppMenuPreference is the active application menu presentation.
-	AppMenuPreference AppMenuPreference
+	// AppMenu is the application menu presentation in effect, after
+	// resolution: [PresentNative] when the OS menu bar (macOS, KDE Global
+	// Menu) shows it, [PresentManaged] when the [AppMenu] slot does.
+	AppMenu Presentation
 	// ContextMenu is the context menu presentation in effect, after
 	// resolution: always [PresentNative] or [PresentManaged].
 	ContextMenu Presentation
@@ -139,7 +137,7 @@ const (
 	ChangedControlsSide
 	// ChangedDisplay reports a new Display or DisplayKnown.
 	ChangedDisplay
-	// ChangedAppMenu reports a new AppMenuHosted or AppMenuPreference.
+	// ChangedAppMenu reports a new AppMenu.
 	ChangedAppMenu
 	// ChangedContextMenu reports a new ContextMenu.
 	ChangedContextMenu
@@ -200,8 +198,7 @@ func diffState(prev, next WindowState) Changed {
 	set(prev.ControlsSide != next.ControlsSide, ChangedControlsSide)
 	set(prev.Display != next.Display || prev.DisplayKnown != next.DisplayKnown,
 		ChangedDisplay)
-	set(prev.AppMenuHosted != next.AppMenuHosted ||
-		prev.AppMenuPreference != next.AppMenuPreference, ChangedAppMenu)
+	set(prev.AppMenu != next.AppMenu, ChangedAppMenu)
 	set(prev.ContextMenu != next.ContextMenu, ChangedContextMenu)
 	set(prev.Pinned != next.Pinned, ChangedPinned)
 	return c

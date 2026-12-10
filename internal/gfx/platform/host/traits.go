@@ -30,6 +30,7 @@ func traitsForWindows() platform.Traits {
 		MenuOverlay:               platform.MenuOverlayWindows,
 		RendersTrayMenusInApp:     true,
 		DrawsPopupShadowsInClient: true,
+		MenuBarAltKeys:            true,
 	}
 }
 
@@ -41,6 +42,8 @@ func traitsForLinuxDesktop(desktop string) platform.Traits {
 		ShortcutOS:     "linux",
 		TitleBarChrome: platform.TitleBarChromeGNOME,
 		MenuOverlay:    platform.MenuOverlayGNOME,
+
+		MenuBarAltKeys: true,
 	}
 	if xdg.IsKDE(desktop) {
 		tr.TitleBarChrome = platform.TitleBarChromeKDE

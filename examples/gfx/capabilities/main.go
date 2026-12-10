@@ -136,8 +136,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	return bgOpacityCtx.Provider(snap.BgOpacity,
 		gfx.View(gfx.ViewProps{ID: "page", Style: pageStyleFor(snap.BgOpacity)},
 			WindowChrome.Props(WindowChromeProps{
-				Custom:     snap.CustomTitleBar,
-				InlineMenu: snap.AppMenuPref == gfx.AppMenuCustom,
+				Custom: snap.CustomTitleBar,
 			}),
 			gfx.View.Style(s.Shell,
 				demoutil.Sidebar.Props(demoutil.SidebarProps{
@@ -179,59 +178,24 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 
 // WindowChromeProps configures WindowChrome.
 type WindowChromeProps struct {
-	Custom     bool
-	InlineMenu bool
+	Custom bool
 }
 
-// WindowChrome shows the Kite-drawn title bar, or the in-window menu bar.
+// WindowChrome shows the Kite-drawn title bar or, without one, the top of the
+// window. Both place the same AppMenu slot: the window's AppMenuConfig decides
+// whether the OS or the slot shows the menu, and the slot picks a button in the
+// title bar and a bar elsewhere.
 var WindowChrome = kitex.FC("WindowChrome", func(p WindowChromeProps) kitex.Node {
 	return kitex.IfElseFn(p.Custom,
 		func() kitex.Node {
 			return gfx.TitleBar.Props(gfx.TitleBarProps{
 				ID:      "cap-titlebar",
 				Title:   "Kite Capabilities",
-				Leading: TitleBarLeading.Props(TitleBarLeadingProps{InlineMenu: p.InlineMenu}),
+				Leading: gfx.AppMenu.Props(gfx.AppMenuProps{}),
 			})
 		},
 		func() kitex.Node {
-			// The MenuBar auto-binds the registered AppMenu and renders only
-			// when the OS global bar is NOT hosting it.
-			return gfx.MenuBar.Props(gfx.MenuBarProps{ID: "window-menubar"})
-		},
-	)
-})
-
-// TitleBarLeadingStyle holds the styles for TitleBarLeading.
-type TitleBarLeadingStyle struct {
-	MenuBar style.Style
-}
-
-var titleBarLeadingStyle = TitleBarLeadingStyle{
-	MenuBar: style.S().Background(style.Transparent).Border(style.Border{}),
-}
-
-// TitleBarLeadingProps configures TitleBarLeading.
-type TitleBarLeadingProps struct {
-	InlineMenu bool
-}
-
-// TitleBarLeading picks the menu control that leads the custom title bar.
-var TitleBarLeading = kitex.FC("TitleBarLeading", func(p TitleBarLeadingProps) kitex.Node {
-	s := titleBarLeadingStyle
-
-	return kitex.IfElseFn(p.InlineMenu,
-		func() kitex.Node {
-			// An explicit in-window MenuBar replaces the ≡ hamburger inside the
-			// custom title bar; both menus are never stacked.
-			return gfx.MenuBar.Props(gfx.MenuBarProps{
-				ID:    "window-menubar",
-				Style: s.MenuBar,
-			})
-		},
-		func() kitex.Node {
-			// The MenuButton auto-binds the registered AppMenu and takes over
-			// hosting from the OS global bar while mounted.
-			return gfx.MenuButton.Props(gfx.MenuButtonProps{ID: "cap-menu-btn"})
+			return gfx.AppMenu.Props(gfx.AppMenuProps{})
 		},
 	)
 })
@@ -446,9 +410,9 @@ func runMultiSurface(
 			}
 			return p
 		},
-		SetAppMenuPreference: func(p gfx.AppMenuPreference) {
+		SetAppMenuPresentation: func(p gfx.Presentation) {
 			if mainWin != nil {
-				mainWin.SetAppMenuPreference(p)
+				mainWin.SetAppMenuPresentation(p)
 			}
 		},
 		ShowCustomTitleBarWindow: func() {

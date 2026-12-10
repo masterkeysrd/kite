@@ -127,7 +127,9 @@ From the repository root, `go run ./examples/gfx/dashboard -out preview.svg` pro
 | `env.ContextMenu()` | Inspect the active fallback context menu, origin, and open flag |
 | `env.TriggerMenu(id)` | Trigger an enabled item by ID (context menu first, then application menu) and flush |
 | `env.Visible()` / `env.SetVisible(v)` | Inspect or toggle window/panel visibility (driving `WindowState.Visible`) |
-| `env.SetAppMenuHosted(hosted)` | Simulate external OS `AppMenu` hosting (driving `WindowState.AppMenuHosted`) |
+| `env.SetAppMenuHosted(hosted)` | Simulate the resolved application menu presentation: `true` is `PresentNative` (the OS bar shows it, `gfx.AppMenu` renders nothing), `false` is `PresentManaged` |
+| `env.AppMenuHosted()` | Report whether the simulated OS bar shows the application menu |
+| `gfxtest.WithConfig(func(c *offscreen.Config) { c.Traits = ... })` | Run with explicit platform Traits, for example `MenuBarAltKeys` to test Alt / F10 menu bar keys |
 | `env.SetAutoHeight(v)` | Enable auto-height root layout behavior for panel tests |
 | `env.MeasureContentHeight(w)` | Measure the laid-out content height of the mounted root at width `w` |
 

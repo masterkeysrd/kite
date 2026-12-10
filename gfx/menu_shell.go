@@ -3,7 +3,6 @@ package gfx
 import (
 	"image"
 
-	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
@@ -11,10 +10,6 @@ import (
 )
 
 type menuOverlayPalette = shell.Palette
-
-func withinNode(root dom.Element, n dom.Node) bool {
-	return root != nil && n != nil && (dom.Node(root) == n || root.Contains(n))
-}
 
 type strokeSeg struct {
 	ax, ay, bx, by float64
@@ -58,30 +53,4 @@ func resolveMenuIconImage(icon menu.Icon, disabled bool, pal menuOverlayPalette)
 
 func tintTemplateImage(src image.Image, tint style.Color) image.Image {
 	return shell.TintTemplate(src, tint)
-}
-
-func menuHasIcons(m menu.Menu) bool { return shell.HasIcons(m) }
-
-func menuHasChecks(m menu.Menu) bool { return shell.HasChecks(m) }
-
-func menuHasSubmenus(m menu.Menu) bool { return shell.HasSubmenus(m) }
-
-func menuShortcutColumnWidth(m menu.Menu, shortcutOS string) float32 {
-	return shell.ShortcutColumnWidth(m, shortcutOS)
-}
-
-func menuRightColumnWidth(m menu.Menu, shortcutOS string) float32 {
-	return shell.RightColumnWidth(m, shortcutOS)
-}
-
-// menuHamburgerIcon returns the line.3.horizontal SF Symbols-style hamburger
-// template tinted with the theme's toolbar icon ink for the given scheme. On
-// platforms with translucent toolbar ink (macOS), the ink carries its
-// translucency (alpha 210) and the tint multiplies it into the mask.
-func menuHamburgerIcon(tr platform.Traits, dark bool) image.Image {
-	ink := menuToolbarInk(dark)
-	if tr.TranslucentToolbarInk {
-		ink.A = 210
-	}
-	return shell.TintHamburger(ink)
 }

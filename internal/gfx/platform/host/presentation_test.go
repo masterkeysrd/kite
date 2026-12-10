@@ -65,6 +65,42 @@ func TestResolveContextMenuReadsCapsAndTraits(t *testing.T) {
 	}
 }
 
+func TestResolveAppMenu(t *testing.T) {
+	h, err := New(State{Traits: platform.Traits{ShortcutOS: "linux"}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	const (
+		auto    = platform.PresentAuto
+		native  = platform.PresentNative
+		managed = platform.PresentManaged
+		bar     = platform.CapAppMenu
+	)
+	for _, tc := range []struct {
+		name     string
+		p        platform.Presentation
+		renderer bool
+		caps     platform.Caps
+		want     platform.Presentation
+		warns    bool
+	}{
+		{"auto with global menu", auto, false, bar, native, false},
+		{"auto without global menu", auto, false, 0, managed, false},
+		{"auto with renderer", auto, true, bar, managed, false},
+		{"native with global menu", native, false, bar, native, false},
+		{"native without global menu", native, false, 0, managed, true},
+		{"native without it, renderer", native, true, 0, managed, false},
+		{"managed with global menu", managed, false, bar, managed, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, warn := h.ResolveAppMenu(tc.p, tc.renderer, tc.caps)
+			if got != tc.want || (warn != nil) != tc.warns {
+				t.Errorf("got %v warn=%v, want %v warn=%v", got, warn, tc.want, tc.warns)
+			}
+		})
+	}
+}
+
 func TestResolveSurfaceContextMenu(t *testing.T) {
 	h := newTestHost(t, "linux", 0, true, Config{})
 	res, warns, err := h.Resolve(SurfaceSpec{ContextMenu: platform.PresentNative})

@@ -157,6 +157,16 @@ type Options struct {
 	// coordinates. The zero rectangle means the pointer position passed to
 	// the opener.
 	Anchor geom.Rect
+	// Owner identifies who opened the menu, typically the trigger element.
+	// The engine reports it while the menu shows, so triggers can toggle and
+	// report IsOpen for OS popups and overlays alike.
+	Owner any
+	// OnClose runs once when the whole menu closes, whatever closed it.
+	OnClose func()
+	// OnSibling runs when the user presses left or right on the root level
+	// with no submenu to enter, with -1 for previous and +1 for next. Menu
+	// bars use it to move between top-level menus.
+	OnSibling func(delta int)
 }
 
 // Surface is where one menu level is shown: an OS popup window or an overlay

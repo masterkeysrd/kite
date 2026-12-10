@@ -5,13 +5,13 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 func click(t *testing.T, env *gfxtest.Environment, id string) {
@@ -26,29 +26,6 @@ func click(t *testing.T, env *gfxtest.Environment, id string) {
 	}
 	env.Click(r.Origin.X+r.Size.Width/2, r.Origin.Y+r.Size.Height/2)
 	env.Flush()
-}
-
-// waitForMenuBar flushes until the in-window MenuBar reappears or the
-// deadline elapses. The MenuButton's hosting-release effect re-renders the
-// App on a frame after the toggle click, and the store subscription can
-// unsubscribe mid-frame, so a fixed flush budget is not enough.
-func waitForMenuBar(t *testing.T, env *gfxtest.Environment) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for env.GetNodeByID("window-menubar") == nil {
-		if time.Now().After(deadline) {
-			return
-		}
-		env.Flush()
-		time.Sleep(2 * time.Millisecond)
-	}
-}
-
-// nudgeStore re-notifies the store so the mounted App re-renders. The
-// MenuButton's hosting-release effect can unsubscribe the store mid-frame,
-// dropping the last notification, so tests nudge once more after waiting.
-func nudgeStore(store *capabilitiesStore) {
-	store.update(func(*capabilitiesSnapshot) {})
 }
 
 func rightClick(t *testing.T, env *gfxtest.Environment, id string) {
@@ -282,8 +259,8 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	// the status pill, and keeps compiled shortcuts active.
 	env.SetAppMenuHosted(true)
 	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
-	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden when AppMenuHosted is true")
+	if env.GetNodeByID("kite-menubar") != nil {
+		t.Fatal("expected the AppMenu slot to render nothing when the OS hosts the menu")
 	}
 	env.Play(refreshShortcut)
 	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
@@ -307,37 +284,37 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 		)
 	}
 
-	// Switching App Menu preference to Custom shows the in-window MenuBar even
-	// when OS-hosted and suppresses the OS global bar so only one menu is
-	// active, while the registered AppMenu and its shortcuts stay alive.
-	click(t, env, "btn-appmenu-custom")
-	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar visible when App Menu preference is Custom")
+	// Managed shows the slot's bar even when the backend has an OS global bar
+	// and clears the OS bar so only one menu is active, while the registered
+	// AppMenu and its shortcuts stay alive.
+	env.Engine.SetCaps(platform.CapAppMenu)
+	click(t, env, "btn-appmenu-managed")
+	if env.GetNodeByID("kite-menubar") == nil {
+		t.Fatal("expected the in-window bar visible when App Menu is Managed")
 	}
 	if engine.AppMenuHosted(env.Engine) {
-		t.Fatal("expected OS global bar suppressed while the in-window MenuBar is active")
+		t.Fatal("expected OS global bar cleared while the in-window bar is active")
 	}
 	if _, ok := env.AppMenu().FindByID("file-refresh"); !ok {
-		t.Fatal("expected registered AppMenu to stay alive while the in-window MenuBar is active")
+		t.Fatal("expected registered AppMenu to stay alive while the in-window bar is active")
 	}
 	env.Play(refreshShortcut)
 	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
 	click(t, env, "btn-appmenu-native")
-	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden when App Menu preference is " +
-			"Native and OS-hosted")
+	if env.GetNodeByID("kite-menubar") != nil {
+		t.Fatal("expected the in-window bar hidden when App Menu is Native and OS-hosted")
 	}
 	if !engine.AppMenuHosted(env.Engine) {
 		t.Fatal("expected OS global bar restored when no in-window menu is active")
 	}
 	click(t, env, "btn-appmenu-auto")
 
-	// Switching AppMenuHosted back to false restores the in-window MenuBar.
+	// Without OS hosting the slot shows the bar again.
 	env.SetAppMenuHosted(false)
 	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).
 		ToHaveTextContent("Host: In-Window MenuBar")
-	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar visible when AppMenuHosted is false")
+	if env.GetNodeByID("kite-menubar") == nil {
+		t.Fatal("expected the in-window bar visible when the OS does not host the menu")
 	}
 }
 

@@ -51,6 +51,7 @@ type Stack struct {
 	p       Presenter
 	r       Renderer
 	onClose func()
+	sibling func(delta int)
 
 	hoverSeq atomic.Uint64
 
@@ -66,6 +67,10 @@ type Stack struct {
 func NewStack(p Presenter, r Renderer, onClose func()) *Stack {
 	return &Stack{p: p, r: r, onClose: onClose, docs: make(map[dom.Document]*docHooks)}
 }
+
+// SetSibling sets the function the stack calls when left or right is pressed
+// with no submenu to enter or leave. It receives -1 for left and +1 for right.
+func (s *Stack) SetSibling(fn func(delta int)) { s.sibling = fn }
 
 // IsOpen reports whether any level is showing.
 func (s *Stack) IsOpen() bool {
@@ -351,10 +356,14 @@ func (s *Stack) HandleKey(ke *event.KeyEvent) bool {
 	case ke.MatchString("right"):
 		if i := top.highlighted; i >= 0 && top.menu.Items[i].Kind == menu.KindSubmenu {
 			s.openSubmenu(top, i)
+		} else if s.sibling != nil {
+			s.sibling(1)
 		}
 	case ke.MatchString("left"):
 		if depth > 0 {
 			s.closeFrom(depth, false)
+		} else if s.sibling != nil {
+			s.sibling(-1)
 		}
 	case ke.MatchString("enter"), ke.MatchString(" "):
 		if i := top.highlighted; i >= 0 {

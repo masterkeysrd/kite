@@ -55,14 +55,6 @@ func wholeState(s WindowState) WindowState {
 	return s
 }
 
-func backdropActiveOf(s WindowState) bool {
-	return s.Backdrop != BackdropNone
-}
-
-func appMenuHostedOf(s WindowState) bool {
-	return s.AppMenuHosted
-}
-
 func selectState[T comparable](doc dom.Document, sel func(WindowState) T) T {
 	if s := surfaceOf(doc); s != nil {
 		return sel(s.State())

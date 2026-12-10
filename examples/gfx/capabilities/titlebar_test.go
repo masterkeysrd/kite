@@ -2,10 +2,12 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
 // TestCustomTitleBarToggleRendersTitleBarAndMenuButton verifies the Appearance
@@ -29,38 +31,45 @@ func TestCustomTitleBarToggleRendersTitleBarAndMenuButton(t *testing.T) {
 	if env.GetNodeByID("cap-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
-	if env.GetNodeByID("cap-menu-btn") == nil {
-		t.Fatal("expected hamburger MenuButton inside TitleBar leading slot")
+	if env.GetNodeByID("kite-menubutton") == nil {
+		t.Fatal("expected the AppMenu slot to render a button inside the TitleBar")
 	}
 	expectContains(t, env, "event-log", "TitleBar: Custom")
 
-	// The hamburger opens the app menu overlay; clicking a top-level entry
+	// The hamburger opens the app menu overlay; hovering a top-level entry
 	// cascades its submenu open.
-	click(t, env, "cap-menu-btn")
-	if env.GetNodeByID("kite-menubar-item-file") == nil {
+	click(t, env, "kite-menubutton")
+	if env.GetNodeByID("kite-menu-item-file") == nil {
 		t.Fatal("expected hamburger menu dropdown to open with File entry")
 	}
-	fileRow := env.GetNodeByID("kite-menubar-item-file")
+	fileRow := env.GetNodeByID("kite-menu-item-file")
 	fr, ok := fileRow.GetBoundingClientRect()
 	if !ok || fr.Size.Width <= 0 {
 		t.Fatalf("File entry has non-clickable bounds: %+v", fr)
 	}
 	env.MoveTo(fr.Origin.X+fr.Size.Width/2, fr.Origin.Y+fr.Size.Height/2)
-	if env.GetNodeByID("kite-menubar-item-file-new") == nil {
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		if env.GetNodeByID("kite-menu-item-file-new") != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+		env.Flush()
+	}
+	if env.GetNodeByID("kite-menu-item-file-new") == nil {
 		t.Fatal("expected File submenu to cascade open on hover")
 	}
 }
 
-// TestCustomTitleBarAutoModeHidesDuplicateMenuBar verifies the default Auto
-// App Menu preference suppresses the in-window MenuBar while the Kite-drawn
-// Custom (≡) titlebar is active (no duplicate bars), and restores it when the
-// native titlebar is switched back on.
-func TestCustomTitleBarAutoModeHidesDuplicateMenuBar(t *testing.T) {
+// TestAppMenuSlotFollowsTitleBar verifies the one AppMenu slot shows a bar at
+// the top of the window and a hamburger button once the Kite-drawn Custom (≡)
+// titlebar hosts it, and returns to the bar on the native titlebar. The two
+// are never stacked.
+func TestAppMenuSlotFollowsTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
-	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar visible before toggling Custom (≡)")
+	if env.GetNodeByID("kite-menubar") == nil {
+		t.Fatal("expected the in-window bar before toggling Custom (≡)")
 	}
 
 	click(t, env, "nav-window")
@@ -68,64 +77,40 @@ func TestCustomTitleBarAutoModeHidesDuplicateMenuBar(t *testing.T) {
 	if env.GetNodeByID("cap-titlebar") == nil {
 		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
 	}
-	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden while Custom (≡) is active in Auto mode")
+	if env.GetNodeByID("kite-menubar") != nil || env.GetNodeByID("kite-menubutton") == nil {
+		t.Fatal("expected a button and no bar while Custom (≡) is active")
 	}
 
-	// The MenuButton's hosting-release effect re-renders the App on frames
-	// after the toggle click, so flush until the in-window MenuBar is
-	// restored.
 	click(t, env, "btn-titlebar-native")
-	env.Flush()
-	waitForMenuBar(t, env)
-	if env.GetNodeByID("window-menubar") == nil {
-		nudgeStore(store)
-		env.Flush()
-		env.Flush()
-	}
-	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar restored after switching back to Native")
+	if env.GetNodeByID("kite-menubar") == nil || env.GetNodeByID("kite-menubutton") != nil {
+		t.Fatal("expected the bar restored after switching back to Native")
 	}
 }
 
-// TestCustomTitleBarExplicitCustomAppMenuShowsMenuBar verifies clicking
-// "App Menu: Custom" while the Custom (≡) titlebar is active replaces the ≡
-// hamburger with the in-window gfx.MenuBar inline inside the Kite-drawn
-// titlebar — exactly one app menu stays active.
-func TestCustomTitleBarExplicitCustomAppMenuShowsMenuBar(t *testing.T) {
+// TestManagedAppMenuKeepsButtonInTitleBar verifies picking "App Menu: Managed"
+// under the Custom (≡) titlebar keeps the hamburger inside the titlebar:
+// exactly one app menu stays active.
+func TestManagedAppMenuKeepsButtonInTitleBar(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
-	if env.GetNodeByID("cap-titlebar") == nil {
-		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
-	}
-	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected in-window MenuBar hidden in Auto mode under Custom (≡)")
-	}
-	if env.GetNodeByID("cap-menu-btn") == nil {
-		t.Fatal("expected ≡ hamburger MenuButton in Auto mode under Custom (≡)")
-	}
-
 	click(t, env, "nav-menus")
-	click(t, env, "btn-appmenu-custom")
-	if env.GetNodeByID("window-menubar") == nil {
-		t.Fatal("expected in-window MenuBar visible after App Menu: Custom under Custom (≡)")
-	}
+	click(t, env, "btn-appmenu-managed")
 	if env.GetNodeByID("cap-titlebar") == nil {
-		t.Fatal("expected TitleBar still visible alongside the in-window MenuBar")
+		t.Fatal("expected TitleBar to stay visible")
 	}
-	if env.GetNodeByID("cap-menu-btn") != nil {
-		t.Fatal("expected ≡ hamburger replaced by the inline MenuBar, never stacked")
+	if env.GetNodeByID("kite-menubutton") == nil || env.GetNodeByID("kite-menubar") != nil {
+		t.Fatal("expected the hamburger alone inside the titlebar, never stacked with a bar")
 	}
 }
 
 // TestSingleActiveAppMenuInvariant verifies that across every combination of
-// App Menu (Auto | Native | Custom) and TitleBar (Native | Custom (≡)) with an
-// OS-hosted global menu bar (macOS-style), strictly ONE app menu is ever
-// visible: the OS global bar, the in-window MenuBar, or the titlebar ≡
+// App Menu (Auto | Native | Managed) and TitleBar (Native | Custom (≡)) on a
+// backend with an OS global menu bar (macOS-style), strictly ONE app menu is
+// ever visible: the OS global bar, the in-window bar, or the titlebar ≡
 // hamburger — never two or three at the same time.
 func TestSingleActiveAppMenuInvariant(t *testing.T) {
 	for _, tc := range []struct {
@@ -150,8 +135,8 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			wantOSMenu:     true,
 		},
 		{
-			name:           "native-titlebar-custom-appmenu",
-			appMenuBtn:     "btn-appmenu-custom",
+			name:           "native-titlebar-managed-appmenu",
+			appMenuBtn:     "btn-appmenu-managed",
 			customTitleBar: false,
 			wantWindowBar:  true,
 		},
@@ -159,21 +144,21 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			name:           "custom-titlebar-auto-appmenu",
 			appMenuBtn:     "btn-appmenu-auto",
 			customTitleBar: true,
-			wantMenuBtn:    true,
+			wantOSMenu:     true,
 			wantTitleBar:   true,
 		},
 		{
 			name:           "custom-titlebar-native-appmenu",
 			appMenuBtn:     "btn-appmenu-native",
 			customTitleBar: true,
-			wantMenuBtn:    true,
+			wantOSMenu:     true,
 			wantTitleBar:   true,
 		},
 		{
-			name:           "custom-titlebar-custom-appmenu",
-			appMenuBtn:     "btn-appmenu-custom",
+			name:           "custom-titlebar-managed-appmenu",
+			appMenuBtn:     "btn-appmenu-managed",
 			customTitleBar: true,
-			wantWindowBar:  true,
+			wantMenuBtn:    true,
 			wantTitleBar:   true,
 		},
 	} {
@@ -181,7 +166,7 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			store := newCapabilitiesStore()
 			env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 			env.Render(App.Props(AppProps{Store: store}))
-			env.SetAppMenuHosted(true)
+			env.Engine.SetCaps(platform.CapAppMenu)
 
 			click(t, env, "nav-window")
 			if tc.customTitleBar {
@@ -194,8 +179,8 @@ func TestSingleActiveAppMenuInvariant(t *testing.T) {
 			// registered in every hosting mode; the OS global bar is active
 			// exactly while the engine reports OS hosting.
 			osMenuActive := engine.AppMenuHosted(env.Engine)
-			windowBarActive := env.GetNodeByID("window-menubar") != nil
-			menuBtnActive := env.GetNodeByID("cap-menu-btn") != nil
+			windowBarActive := env.GetNodeByID("kite-menubar") != nil
+			menuBtnActive := env.GetNodeByID("kite-menubutton") != nil
 			titleBarActive := env.GetNodeByID("cap-titlebar") != nil
 
 			if osMenuActive != tc.wantOSMenu {
@@ -236,7 +221,7 @@ func TestCustomTitleBarCompanionWindow(t *testing.T) {
 	if env.GetNodeByID("custom-titlebar-bar") == nil {
 		t.Fatal("expected companion TitleBar to render")
 	}
-	if env.GetNodeByID("custom-titlebar-menu-btn") == nil {
+	if env.GetNodeByID("kite-menubutton") == nil {
 		t.Fatal("expected companion hamburger MenuButton to render")
 	}
 	expectContains(t, env, "custom-titlebar-status", "Maximized: false")
@@ -331,38 +316,22 @@ func TestCustomTitleBarWindowBackdropToggle(t *testing.T) {
 	}
 }
 
-// TestTitleBarCustomResetsCustomAppMenuPref verifies the "TitleBar: Custom
-// (≡)" toggle always delivers the ≡ hamburger it promises: after a previous
-// "App Menu: Custom" selection left the store in AppMenuCustom mode, clicking
-// the Custom (≡) titlebar toggle resets the App Menu preference back to Auto
-// so the TitleBar leading slot shows cap-menu-btn (≡) instead of the
-// horizontal MenuBar.
-func TestTitleBarCustomResetsCustomAppMenuPref(t *testing.T) {
+// TestTitleBarCustomKeepsAppMenuPresentation verifies the "TitleBar: Custom
+// (≡)" toggle no longer resets the app menu presentation: the slot adapts to
+// the titlebar by itself, so a Managed choice survives the toggle.
+func TestTitleBarCustomKeepsAppMenuPresentation(t *testing.T) {
 	store := newCapabilitiesStore()
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{Store: store}))
 
 	click(t, env, "nav-menus")
-	click(t, env, "btn-appmenu-custom")
-	if store.snapshot().AppMenuPref != gfx.AppMenuCustom {
-		t.Fatalf(
-			"AppMenuPref = %v after App Menu: Custom, want AppMenuCustom",
-			store.snapshot().AppMenuPref,
-		)
-	}
-
+	click(t, env, "btn-appmenu-managed")
 	click(t, env, "nav-window")
 	click(t, env, "btn-titlebar-custom")
-	if env.GetNodeByID("cap-titlebar") == nil {
-		t.Fatal("expected TitleBar to render after toggling Custom (≡)")
+	if env.GetNodeByID("kite-menubutton") == nil {
+		t.Fatal("expected the ≡ hamburger in the TitleBar leading slot after Custom (≡)")
 	}
-	if env.GetNodeByID("window-menubar") != nil {
-		t.Fatal("expected horizontal MenuBar hidden after Custom (≡) reset the App Menu preference")
-	}
-	if env.GetNodeByID("cap-menu-btn") == nil {
-		t.Fatal("expected ≡ hamburger MenuButton in TitleBar leading slot after Custom (≡)")
-	}
-	if pref := store.snapshot().AppMenuPref; pref != gfx.AppMenuAuto {
-		t.Fatalf("AppMenuPref = %v after Custom (≡), want AppMenuAuto", pref)
+	if pref := store.snapshot().AppMenuPref; pref != gfx.PresentManaged {
+		t.Fatalf("AppMenuPref = %v after Custom (≡), want Managed", pref)
 	}
 }

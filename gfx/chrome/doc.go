@@ -33,5 +33,16 @@
 //
 // [AttachContextMenu] opens a menu from right-click, the Menu key and
 // Shift+F10 on an element. [NewMenuTrigger] opens a menu from an element's
-// edge, for buttons and bars.
+// edge and toggles it on a second press.
+//
+// # Menu bar, menu button and the app menu slot
+//
+// [NewMenuBar] and [NewMenuButton] are plain widgets for any menu; they never
+// touch the OS menu bar. [MenuBarRenderer] and [MenuButtonRenderer] draw
+// them, with embeddable [DefaultMenuBarRenderer] and
+// [DefaultMenuButtonRenderer]. [NewAppMenu] is the one slot that shows the
+// window's registered application menu where Kite handles it: [BarForm],
+// [ButtonForm] or [AutoForm] (a bar normally, a button inside a titlebar,
+// found through [TitleBarClass]). It renders nothing while the OS menu bar
+// shows the menu, and mounting it changes nothing globally.
 package chrome
