@@ -1729,11 +1729,22 @@ type StyledElement interface {
 	IntrinsicStyle() Style
 }
 
-func GetComputedStyle(view dom.View, n dom.Node) *Computed {
-	if provider, ok := view.(interface{ GetComputedStyle(dom.Node) *Computed }); ok {
-		return provider.GetComputedStyle(n)
+// GetComputedStyle returns a copy of the node's resolved terminal style, like
+// the browser's getComputedStyle. It returns the zero value and false when
+// view doesn't resolve styles or n has no computed style yet.
+//
+// The engine shares one computed value between nodes that resolve to the same
+// style, so it hands out a copy: changing it never affects any node.
+func GetComputedStyle(view dom.View, n dom.Node) (Computed, bool) {
+	provider, ok := view.(interface{ GetComputedStyle(dom.Node) *Computed })
+	if !ok {
+		return Computed{}, false
 	}
-	return nil
+	c := provider.GetComputedStyle(n)
+	if c == nil {
+		return Computed{}, false
+	}
+	return *c, true
 }
 
 func (s Style) EqualValue(other any) bool {

@@ -208,8 +208,7 @@ func (a *ElementAssertion) ToHaveTableStructure(expected []string, msgs ...any) 
 		if !ok {
 			continue
 		}
-		cs := style.GetComputedStyle(view, child)
-		if cs != nil {
+		if cs, ok := style.GetComputedStyle(view, child); ok {
 			sections = append(sections, section{cs.Display, bounds.Origin.Y})
 		}
 	}

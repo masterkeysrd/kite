@@ -15,9 +15,16 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	box := element.Box(text)
 	env.Mount(box)
 
-	view := box.OwnerDocument().DefaultView()
-	parent := style.GetComputedStyle(view, box)
-	child := style.GetComputedStyle(view, text)
+	// Sharing is a pointer property, so ask the view for the shared pointer
+	// rather than the copy style.GetComputedStyle returns.
+	provider, ok := box.OwnerDocument().DefaultView().(interface {
+		GetComputedStyle(dom.Node) *style.Computed
+	})
+	if !ok {
+		t.Fatal("default view does not resolve computed styles")
+	}
+	parent := provider.GetComputedStyle(box)
+	child := provider.GetComputedStyle(text)
 	if parent == nil || child == nil {
 		t.Fatalf("missing computed style: parent=%v child=%v", parent, child)
 	}
@@ -31,12 +38,32 @@ func TestTextNodeSharesParentComputedStyle(t *testing.T) {
 	box.SetStyle(style.S().Bold(true))
 	env.Flush()
 
-	parent = style.GetComputedStyle(view, box)
-	child = style.GetComputedStyle(view, text)
+	parent = provider.GetComputedStyle(box)
+	child = provider.GetComputedStyle(text)
 	if !parent.Bold || child != parent {
 		t.Fatalf("restyling parent did not reach text: parent.Bold=%v shared=%v",
 			parent.Bold, child == parent)
 	}
+}
 
-	var _ dom.Node = text
+func TestGetComputedStyleReturnsCopy(t *testing.T) {
+	env := termtest.New(t, 20, 5)
+	a := element.Box(element.Text("a"))
+	b := element.Box(element.Text("b"))
+	env.Mount(element.Box(a, b))
+
+	view := env.Document().DefaultView()
+	got, ok := style.GetComputedStyle(view, a)
+	if !ok {
+		t.Fatal("GetComputedStyle(a) found no computed style")
+	}
+	got.Bold = true
+
+	for name, n := range map[string]dom.Node{"a": a, "b": b} {
+		again, ok := style.GetComputedStyle(view, n)
+		if !ok || again.Bold {
+			t.Fatalf("changing the returned copy leaked into %s: ok=%v bold=%v",
+				name, ok, again.Bold)
+		}
+	}
 }
