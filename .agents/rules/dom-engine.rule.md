@@ -1,0 +1,72 @@
+---
+apiVersion: warp/v1alpha1
+kind: Rule
+metadata:
+  name: dom-engine
+  description: Invariants for the logical DOM, sync phase, focus, scroll, overlays and animation
+spec:
+  triggers:
+    globs:
+      - "core/dom/**"
+      - "core/animation/**"
+      - "internal/dom/**"
+      - "internal/render/**"
+      - "internal/engine/**"
+      - "internal/focus/**"
+      - "internal/term/engine/**"
+      - "internal/gfx/engine/**"
+      - "*/element/**"
+    useWhen: Changing DOM nodes, the frame loop, focus, scrolling, overlays or element widgets
+---
+Background: `docs/architecture/dom-style-events.md`, `docs/core/animation.md`. For DOM work also
+load the `dom-operations` skill.
+
+**Sync phase (pre-layout)**
+- Every frame starts with an explicit Sync phase that projects the logical DOM into the render
+  tree. Structural changes set `NeedsSync` / `ChildNeedsSync`, which propagate to the root.
+- Sync creates and removes only `render.Box` and `render.Text`. There is no `render.Block` or
+  `render.Flex`: `render.Box` picks the layout algorithm from `ComputedStyle.Display`.
+- Custom render objects go through `render.CustomObjectProvider`. Built-in `<port>/element`
+  code never imports `internal/render` or `internal/layout`; the engine creates
+  `render.Overlay` from `dom.AnchoredOverlay` and resolves anchor bounds.
+
+**Identity and adoption**
+- Every `dom.Element` has an `outer` back-pointer so `event.Target()`, `GetElementByID()` and
+  `RenderObject.Node()` return the outermost user-visible wrapper.
+- Never reset `outer` to nil on detach; identity must stay stable.
+
+**UA shadow subtree**
+- Hosts attach a closed subtree with `Element.AttachUARoot(root)` in their constructor.
+- `ChildNodes()`, `FirstChild()`, `LastChild()`, `Children()` and `GetElementByID()` never
+  expose UA nodes.
+- Engine phases (Sync, Style, Layout, Paint) walk `internaldom.LayoutChildren(n)`, never
+  `n.ChildNodes()`. Never use `LayoutChildren` in author-facing code.
+- UA nodes point `outer` at the host (`setOuterRecursive`) and never implement `dom.Focusable`.
+  `dom.IsUANode(n)` is O(1) via the `inUASubtree` flag.
+
+**Focus**
+- Focus state and navigation operate on the logical `dom.Node` tree, using `dom.Focusable` and
+  `dom.Disableable`. Spatial navigation reads geometry from `RenderObject().Fragment()`; the
+  render tree is never the source of truth for focus.
+
+**Scroll**
+- Every element has `Scroll()`, `ScrollTo(x, y)`, `ScrollBy(dx, dy)`; state is a lazy
+  `*scrollState`. Programmatic scroll works on any element, but paint translates only scroll
+  containers (`overflow: scroll | auto`).
+- The stored offset is raw author intent; paint clamps on read. Mutations mark the render
+  object `DirtyScroll`; paint clears it.
+
+**Overlays and dialogs**
+- `dom.Document` keeps an explicit overlay list (`ShowOverlay` / `HideOverlay`) sorted by
+  `zIndex`. `element.Overlay` positions against its `Anchor` via `OverlayAlgorithm` and
+  `GetBoundingClientRect`, flipping sides on overflow and using best fit when both overflow.
+- Overlays default to `Display: InlineBlock` so they shrink-wrap. Overlays without a custom
+  positioner fall back to margin-based absolute positioning relative to the viewport.
+- `element.Dialog` is a full-screen modal that traps focus with `focus.Scope`.
+
+**Animation**
+- `RequestAnimationFrame` callbacks are cancellable one-shots; the engine snapshots the queue
+  per frame and passes one host timestamp to the whole batch.
+- `animation.Play(win, animator)` drives tweens; the engine never owns animator state.
+- `el.Animate(from, to, opts)` interpolates sparse styles, preserves unrelated author styles,
+  and stops when the element disconnects.
