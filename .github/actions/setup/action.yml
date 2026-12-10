@@ -1,6 +1,6 @@
 name: Set up Kite toolchain
 description: >
-  Installs Go (version from go.mod, with module and build caching) and,
+  Installs the newest Go 1.26 patch release (with module and build caching) and,
   when node-cache is set, Node with npm caching for that lockfile.
   Run actions/checkout first: local actions load from the checkout.
 
@@ -17,7 +17,10 @@ runs:
     - name: Set up Go
       uses: actions/setup-go@v7
       with:
-        go-version-file: go.mod
+        # Not go-version-file: go.mod names the minimum version, and CI
+        # should build with the newest patch release of that minor version.
+        go-version: '1.26.x'
+        check-latest: true
         cache: true
         cache-dependency-path: |
           go.sum

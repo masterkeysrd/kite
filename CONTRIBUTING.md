@@ -1,6 +1,6 @@
 # Contributing to Kite
 
-Kite currently requires Go **1.26.1** or newer; [go.mod](go.mod) is authoritative. Once v0.1+ stabilizes, we aim to support Go’s two most recent minor releases. Run the commands below from the repository root unless noted.
+Kite currently requires Go **1.26.2** or newer; [go.mod](go.mod) is authoritative. Once v0.1+ stabilizes, we aim to support Go’s two most recent minor releases. Run the commands below from the repository root unless noted.
 
 ## Where a change belongs
 

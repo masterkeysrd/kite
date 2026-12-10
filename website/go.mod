@@ -1,8 +1,11 @@
 module github.com/masterkeysrd/kite/website
 
-go 1.26.0
+go 1.26.2
 
-require github.com/masterkeysrd/kite v0.0.0
+require (
+	github.com/masterkeysrd/kite v0.0.0
+	github.com/rivo/uniseg v0.4.7
+)
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
@@ -19,7 +22,6 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
-	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	golang.org/x/image v0.47.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

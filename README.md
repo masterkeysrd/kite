@@ -50,7 +50,7 @@ GFX on Linux needs a Vulkan driver; in the browser it needs WebGL2. [Choose a pl
 
 ## Quick start
 
-With Go 1.26.1 or newer:
+With Go 1.26.2 or newer:
 
 ```bash
 go mod init hello-kite

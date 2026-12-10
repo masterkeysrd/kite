@@ -6,7 +6,7 @@ platforms: [GFX]
 
 This guide covers Kite's GFX port, which draws every pixel itself in a desktop window or a browser canvas. To compare it with the terminal port, see [Choose a platform](../platforms/index.md).
 
-Use Go **1.26.1+** on macOS, Linux (64-bit), or Windows (64-bit) to run this example in a native window. In an empty directory, create a module:
+Use Go **1.26.2+** on macOS, Linux (64-bit), or Windows (64-bit) to run this example in a native window. In an empty directory, create a module:
 
 ```sh
 go mod init example.com/gfx-counter

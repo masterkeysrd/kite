@@ -4,7 +4,7 @@ description: Build a terminal counter with Kitex components or retained elements
 platforms: [Terminal]
 ---
 
-Use Go **1.26.1+** and an interactive terminal for these examples. For a graphical window, see the [GFX quickstart](gfx.md).
+Use Go **1.26.2+** and an interactive terminal for these examples. For a graphical window, see the [GFX quickstart](gfx.md).
 
 In an empty directory, create a module:
 
