@@ -61,6 +61,9 @@ const (
 	WindowStyleMiniaturizable WindowStyleMask = 4
 	WindowStyleResizable      WindowStyleMask = 8
 
+	// WindowStyleFullScreen is set on a window while it is fullscreen.
+	WindowStyleFullScreen WindowStyleMask = 1 << 14
+
 	// WindowStyleFullSizeContentView lets the content view extend underneath
 	// the titlebar so custom headerbars can render through it.
 	WindowStyleFullSizeContentView WindowStyleMask = 1 << 15

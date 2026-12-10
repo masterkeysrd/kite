@@ -1161,3 +1161,211 @@ func clampInitialOpacity(opacity float32) float32 {
 	}
 	return opacity
 }
+
+// noContentLimit is the content size NSWindow treats as unbounded.
+const noContentLimit = math.MaxFloat32
+
+// attentionCritical is NSCriticalRequest: the Dock icon bounces until the app
+// becomes active.
+const attentionCritical = 0
+
+// usable reports whether the native window can be touched from the calling
+// thread.
+func (w *Window) usable() bool {
+	return !w.closed.Load() && !w.native.IsNil() && foundation.IsMainThread()
+}
+
+// primaryScreenHeight returns the height AppKit measures its bottom-left
+// screen coordinates against.
+func primaryScreenHeight() (float64, bool) {
+	screens := appkit.Screens()
+	if len(screens) == 0 {
+		return 0, false
+	}
+	return screens[0].Frame().Size.Height, true
+}
+
+// SetContentSize resizes the content area.
+func (w *Window) SetContentSize(width, height float32) {
+	if !w.usable() {
+		return
+	}
+	w.SetSize(width, height)
+}
+
+// SetSizeLimits bounds the content size the user can resize to.
+func (w *Window) SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight float32) {
+	if !w.usable() {
+		return
+	}
+	w.native.SetContentMinSize(foundation.Size{
+		Width:  float64(minWidth),
+		Height: float64(minHeight),
+	})
+	maxW, maxH := float64(maxWidth), float64(maxHeight)
+	if maxW <= 0 {
+		maxW = noContentLimit
+	}
+	if maxH <= 0 {
+		maxH = noContentLimit
+	}
+	w.native.SetContentMaxSize(foundation.Size{Width: maxW, Height: maxH})
+}
+
+// SetResizable adds or removes the resizable style bit.
+func (w *Window) SetResizable(resizable bool) {
+	if !w.usable() {
+		return
+	}
+	mask := w.native.StyleMask()
+	if resizable {
+		mask |= appkit.WindowStyleResizable
+	} else {
+		mask &^= appkit.WindowStyleResizable
+	}
+	w.native.SetStyleMask(mask)
+}
+
+// Position returns the top-left corner of the window frame in logical screen
+// points measured from the top-left of the primary screen.
+func (w *Window) Position() (geom.Point, bool) {
+	if !w.usable() {
+		return geom.Point{}, false
+	}
+	primaryH, ok := primaryScreenHeight()
+	if !ok {
+		return geom.Point{}, false
+	}
+	return appkit.AppKitScreenRectToTopLeft(w.native.Frame(), primaryH).Origin, true
+}
+
+// SetPosition moves the top-left corner of the window frame.
+func (w *Window) SetPosition(x, y float32) {
+	if !w.usable() {
+		return
+	}
+	primaryH, ok := primaryScreenHeight()
+	if !ok {
+		return
+	}
+	cx, cy := topLeftToAppKitScreenPoint(geom.Point{X: x, Y: y}, primaryH)
+	w.native.SetFrameTopLeftPoint(foundation.Point{X: cx, Y: cy})
+	w.positioned.Store(true)
+}
+
+// currentScreen returns the screen the window is on, or the main screen.
+func (w *Window) currentScreen() appkit.Screen {
+	if screen := w.native.Screen(); !screen.IsNil() {
+		return screen
+	}
+	return appkit.MainScreen()
+}
+
+// Center puts the window in the middle of the work area of its screen.
+func (w *Window) Center() {
+	if !w.usable() {
+		return
+	}
+	primaryH, ok := primaryScreenHeight()
+	screen := w.currentScreen()
+	if !ok || screen.IsNil() {
+		return
+	}
+	visible := appkit.AppKitScreenRectToTopLeft(screen.VisibleFrame(), primaryH)
+	frame := w.native.Frame()
+	w.SetPosition(
+		visible.Origin.X+(visible.Size.Width-float32(frame.Size.Width))/2,
+		visible.Origin.Y+(visible.Size.Height-float32(frame.Size.Height))/2,
+	)
+}
+
+// Display describes the screen the window is on.
+func (w *Window) Display() (platform.DisplayInfo, bool) {
+	if !w.usable() {
+		return platform.DisplayInfo{}, false
+	}
+	primaryH, ok := primaryScreenHeight()
+	screen := w.currentScreen()
+	if !ok || screen.IsNil() {
+		return platform.DisplayInfo{}, false
+	}
+	return platform.DisplayInfo{
+		Bounds:   appkit.AppKitScreenRectToTopLeft(screen.Frame(), primaryH),
+		WorkArea: appkit.AppKitScreenRectToTopLeft(screen.VisibleFrame(), primaryH),
+		Scale:    float32(w.native.BackingScaleFactor()),
+	}, true
+}
+
+// SetAlwaysOnTop switches between the floating and the normal window level.
+// Panels always float.
+func (w *Window) SetAlwaysOnTop(onTop bool) {
+	if !w.usable() || w.role == platform.WindowRolePanel {
+		return
+	}
+	level := appkit.WindowLevelNormal
+	if onTop {
+		level = appkit.WindowLevelFloating
+	}
+	w.native.SetLevel(level)
+}
+
+// SetFullscreen enters or leaves native fullscreen. AppKit animates the
+// transition and reports the final size through the window's resize events.
+func (w *Window) SetFullscreen(fullscreen bool) {
+	if !w.usable() || w.role == platform.WindowRolePanel || w.Fullscreen() == fullscreen {
+		return
+	}
+	w.native.SetCollectionBehavior(appkit.WindowCollectionBehaviorFullScreenPrimary)
+	w.native.ToggleFullScreen()
+}
+
+// Fullscreen reports whether the window is fullscreen.
+func (w *Window) Fullscreen() bool {
+	if !w.usable() {
+		return false
+	}
+	return w.native.StyleMask()&appkit.WindowStyleFullScreen != 0
+}
+
+// Maximize zooms the window unless it is already zoomed.
+func (w *Window) Maximize() {
+	if !w.usable() || w.native.IsZoomed() {
+		return
+	}
+	w.native.Zoom()
+}
+
+// Restore brings the window back from the Dock, or un-zooms it.
+func (w *Window) Restore() {
+	if !w.usable() {
+		return
+	}
+	switch {
+	case w.native.IsMiniaturized():
+		w.native.Deminiaturize()
+	case w.native.IsZoomed():
+		w.native.Zoom()
+	}
+}
+
+// Minimized reports whether the window is in the Dock.
+func (w *Window) Minimized() bool {
+	return w.usable() && w.native.IsMiniaturized()
+}
+
+// Focus makes the window key and activates the app.
+func (w *Window) Focus() {
+	if !w.usable() {
+		return
+	}
+	w.native.MakeKeyAndOrderFront()
+	w.app.ActivateIgnoringOtherApps(true)
+}
+
+// RequestAttention bounces the Dock icon until the app becomes active.
+func (w *Window) RequestAttention() {
+	if !w.usable() {
+		return
+	}
+	w.app.RequestUserAttention(attentionCritical)
+}

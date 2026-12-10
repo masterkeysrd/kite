@@ -56,6 +56,7 @@ const (
 	selCount                                                                                = "count"
 	selCut                                                                                  = "cut:"
 	selDataForType                                                                          = "dataForType:"
+	selDeminiaturize                                                                        = "deminiaturize:"
 	selEffectiveAppearance                                                                  = "effectiveAppearance"
 	selGeneralPasteboard                                                                    = "generalPasteboard"
 	selIBeamCursor                                                                          = "IBeamCursor"
@@ -117,6 +118,7 @@ const (
 	selStringForType                                                                        = "stringForType:"
 	selSystemStatusBar                                                                      = "systemStatusBar"
 	selTerminate                                                                            = "terminate:"
+	selToggleFullScreen                                                                     = "toggleFullScreen:"
 	selTypes                                                                                = "types"
 	selUndo                                                                                 = "undo:"
 	selUniquePasteboard                                                                     = "pasteboardWithUniqueName"
@@ -160,6 +162,8 @@ type Application interface {
 	SendEvent(event Event)
 	//genobjc:sel currentEvent
 	CurrentEvent() Event
+	//genobjc:sel requestUserAttention:
+	RequestUserAttention(kind int)
 }
 
 //genobjc:release
@@ -182,6 +186,14 @@ type Window interface {
 	MakeFirstResponder(view View)
 	//genobjc:sel setContentMinSize:
 	SetContentMinSize(size foundation.Size)
+	//genobjc:sel setContentMaxSize:
+	SetContentMaxSize(size foundation.Size)
+	//genobjc:sel isMiniaturized
+	IsMiniaturized() bool
+	//genobjc:sel setFrameOrigin:
+	SetFrameOrigin(pt foundation.Point)
+	//genobjc:sel screen
+	Screen() Screen
 	//genobjc:sel setAcceptsMouseMovedEvents:
 	SetAcceptsMouseMovedEvents(enabled bool)
 	//genobjc:sel center
@@ -423,6 +435,7 @@ type StatusBarButton interface {
 	Bounds() foundation.Rect
 }
 
+//genobjc:id
 type Screen interface {
 	//genobjc:sel frame
 	//genobjc:stret

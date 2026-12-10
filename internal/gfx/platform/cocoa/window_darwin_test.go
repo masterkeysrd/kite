@@ -668,3 +668,68 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 	})
 }
+
+// TestWindowFrameTargets runs its checks one after another on the main thread:
+// AppKit must not be touched from the goroutines t.Run starts.
+func TestWindowFrameTargets(t *testing.T) {
+	onMainThread(t, func() {
+		defer foundation.NewAutoreleasePool().Drain()
+
+		app, err := OpenApp(platform.AppOptions{Accessory: true})
+		if err != nil {
+			t.Fatalf("OpenApp: %v", err)
+		}
+		defer app.Quit()
+
+		winIfc, err := app.OpenWindow(platform.WindowOptions{
+			Title:     "FrameTest",
+			Width:     320,
+			Height:    240,
+			Resizable: true,
+			Hidden:    true,
+		}, platform.Handler{})
+		if err != nil {
+			t.Fatalf("OpenWindow: %v", err)
+		}
+		defer winIfc.Close()
+		w := winIfc.(*Window)
+
+		w.SetPosition(120, 160)
+		if got, ok := w.Position(); !ok || got.X != 120 || got.Y != 160 {
+			t.Errorf("Position = %v, %v, want 120,160", got, ok)
+		}
+
+		d, ok := w.Display()
+		if !ok || d.Bounds.Size.Width <= 0 || d.WorkArea.Size.Height <= 0 || d.Scale < 1 {
+			t.Errorf("Display = %+v, %v", d, ok)
+		}
+
+		w.Center()
+		p, ok := w.Position()
+		if !ok || p.X < d.WorkArea.Origin.X || p.Y < d.WorkArea.Origin.Y {
+			t.Errorf("centered Position %v is outside the work area %+v", p, d.WorkArea)
+		}
+
+		w.SetResizable(false)
+		if w.native.StyleMask()&appkit.WindowStyleResizable != 0 {
+			t.Error("resizable bit still set after SetResizable(false)")
+		}
+		w.SetResizable(true)
+		if w.native.StyleMask()&appkit.WindowStyleResizable == 0 {
+			t.Error("resizable bit not restored by SetResizable(true)")
+		}
+
+		w.SetContentSize(400, 300)
+		if width, height, _ := w.Size(); width != 400 || height != 300 {
+			t.Errorf("Size = %vx%v, want 400x300", width, height)
+		}
+
+		w.SetSizeLimits(200, 150, 500, 400)
+		w.SetSizeLimits(0, 0, 0, 0)
+
+		if w.Minimized() || w.Fullscreen() || w.Maximized() {
+			t.Errorf("minimized %v fullscreen %v maximized %v, want all false",
+				w.Minimized(), w.Fullscreen(), w.Maximized())
+		}
+	})
+}

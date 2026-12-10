@@ -106,6 +106,17 @@ func (w Window) Zoom() {
 	foundation.Send1(w.id, selZoom, 0)
 }
 
+// Deminiaturize restores a window from the Dock.
+func (w Window) Deminiaturize() {
+	foundation.Send1(w.id, selDeminiaturize, 0)
+}
+
+// ToggleFullScreen enters or leaves fullscreen. The window needs the
+// [WindowCollectionBehaviorFullScreenPrimary] collection behavior.
+func (w Window) ToggleFullScreen() {
+	foundation.Send1(w.id, selToggleFullScreen, 0)
+}
+
 func (w Window) SetClearBackground() {
 	if w.id == 0 || clsNSColor == 0 {
 		return
