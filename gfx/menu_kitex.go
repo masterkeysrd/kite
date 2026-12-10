@@ -122,7 +122,7 @@ var menuRowRight = kitex.FC("MenuRowRight", func(p menuRowRightProps) kitex.Node
 		Style:  style.S().Width(style.Px(11)).Height(style.Px(11)),
 	})
 	shortcutText := Text(
-		TextProps{Style: style.S().Color(pal.ShortcutInk).FontSize(12)},
+		TextProps{Style: style.S().Color(pal.ShortcutInk).FontSize(shell.ShortcutFontSize)},
 		kitex.Text(shortcut),
 	)
 	split := pal.SeparateChevronCol && (p.Columns.ShortcutWidth > 0 || p.Columns.Submenus)

@@ -15,7 +15,8 @@ const (
 	rightSlotGap   float32 = 10
 	chevronBoxSize float32 = 11
 	chevronSlotW   float32 = 14
-	shortcutSize   float32 = 12
+	// shortcutSize must match what the shortcut column is measured at.
+	shortcutSize = shell.ShortcutFontSize
 )
 
 func defaultRow(p MenuItemProps) dom.Element {
