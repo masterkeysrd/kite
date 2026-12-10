@@ -20,12 +20,32 @@ The native benchmark harness (`examples/bench/harness`) spawns a stripped `CGO_E
 
 | Scenario | Workload | FPS | p99 Frame | CPU | Ready Time | Peak RSS |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| **`startup`** | Mount panel and submit first frame (5-run median) | — | — | — | `134.1 ms` | `166 MiB` |
-| **`idle`** | 10,000 mounted sensor rows, no active animations | `0` (`0 frames`) | — | `0.01%` | `914 ms` | `528 MiB` |
-| **`animate`** | 100 staggered level meters with paint-only animations (3-run median) | `109.0 FPS` | `9.76 ms` | `14.8%` | `148 ms` | `213 MiB` |
-| **`scroll`** | 10,000 unvirtualized sensor rows scrolled at 3,000 pt/s (3-run median) | `73.8 FPS` | `15.34 ms` | `101.7%` | `900 ms` | `526 MiB` |
+| **`startup`** | Mount panel and submit first frame (5-run median) | — | — | — | `134.1 ms` | `106 MiB` |
+| **`idle`** | 10,000 mounted sensor rows, no active animations | `0` (`0 frames`) | — | `0.01%` | `914 ms` | `312 MiB` |
+| **`animate`** | 100 staggered level meters with paint-only animations (3-run median) | `109.0 FPS` | `9.76 ms` | `14.8%` | `148 ms` | `119 MiB` |
+| **`scroll`** | 10,000 unvirtualized sensor rows scrolled at 3,000 pt/s (3-run median) | `73.8 FPS` | `15.34 ms` | `101.7%` | `900 ms` | `315 MiB` |
 
 `cpu_pct` is process CPU divided by wall time (`100%` = one core, excluding WindowServer and GPU). `ready_ms` measures parent spawn to first committed frame submission.
+
+---
+
+## Memory
+
+Physical footprint on macOS (what Activity Monitor shows), a few seconds after launch with nothing animating:
+
+| App | Footprint |
+| :--- | ---: |
+| One empty GFX window (`examples/bench/hello`) | `48 MiB` |
+| GFX example apps (`widgets`, `layout`, `styling`, `capabilities`) | `63–70 MiB` |
+| Terminal example apps | `13 MiB` |
+| 10,000 mounted rows, terminal | `106 MiB` |
+| 10,000 mounted rows, GFX | `428 MiB` |
+
+Memory grows with the number of mounted elements (about 9 KB per terminal row of five nodes), so very long lists cost more than what is visible on screen.
+
+**While something animates, a GFX app shows about 200 MiB.** On Apple silicon the GPU driver reserves roughly 170 MiB for any app that is drawing, and releases it about a second after drawing stops. A blinking text caret, a spinner or a running animation keeps it reserved; once the window is still, the footprint drops back to the numbers above. Every Metal app behaves this way.
+
+To cap the Go heap, set [`GOMEMLIMIT`](https://pkg.go.dev/runtime#hdr-Environment_Variables).
 
 ---
 
@@ -122,6 +142,7 @@ All desktop platforms rasterize glyphs with `CGO_ENABLED=0` and are cached per `
 - **Double-buffered clip cache & offscreen culling:** `Painter` skips quads, shadows, and text runs outside the active clip rect without allocating per-box cleanup closures (`p.cleanups` stack).
 - **Paint-only declarative animations:** `style.Animation` and `style.Transform` interpolate during paint without dirtying style or layout, and automatically stop scheduling frames when scrolled offscreen.
 - **Zero-alloc batching, overlay checks, & frame loops:** GPU batchers (Metal, Vulkan, Direct3D 11, WebGL2), `FrameLoop`, `Scheduler` queues, indexed overlay checks (`NumOverlays` / `OverlayAt`, avoiding iterator closure escapes), and `Painter` reuse backing buffers across frames.
+- **Shared styles:** Elements that look the same share one resolved style instead of each keeping a copy.
 - **Direct `CGO_ENABLED=0` OS bindings:** Hot-path FFI calls (`CoreText`, `FreeType`, `Vulkan`, `Metal`, `DirectWrite`) invoke symbols via `purego.SyscallN` / `syscall.SyscallN` rather than reflection-boxed wrappers.
 
 ---

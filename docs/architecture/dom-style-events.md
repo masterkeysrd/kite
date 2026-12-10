@@ -38,6 +38,10 @@ Both `term/style` and `gfx/style` express author declarations using a sparse `Op
 3. **`RawStyle()`**, applying author declarations along with matching `PseudoState` rules (`:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:checked`, `:indeterminate`, `:disabled`, and `::selection`). Pseudo-rules resolve on both `DefaultStyle()` and `RawStyle()`.
 4. **`IntrinsicStyle()`**, enforcing UA-mandated constraints (such as `Display: InlineBlock` or `OverflowX: Clip` on replaced controls) tagged `OriginUserAgent` so author styles cannot break widget invariants. UA-mandated styles always live on the element via `IntrinsicStyle()`, never hard-coded inside render objects.
 
+Elements of the same type share one read-only default and intrinsic style; an element whose defaults depend on its own state (a checkbox's checked mark, an image's size) replaces the pointer with its own copy rather than writing through it.
+
+`style.Computed` is comparable in both ports, and the resolver interns it: nodes that resolve to the same values share one `*Computed`, text nodes reuse their parent's, and a node whose values didn't change keeps its pointer. Shared values are never modified — engine code copies before changing one — and the public readers `term/style.GetComputedStyle` and `gfx/style.ComputedFor` return copies. Grid track lists and backdrop filters are interned handles (`GridTracks`, `BackdropFilterRef`) so that equal content compares equal.
+
 Both ports serialize declared pseudo-rules under `"Pseudo"` in `Style.MarshalJSON()` and implement `inspector.PseudoTarget` on their engines, enabling DevTools to force `:hov` pseudo-states live while an SSE client is connected (and automatically clearing forced states when the last client disconnects).
 
 ## Event Propagation, Focus, and Clipboard
