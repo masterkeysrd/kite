@@ -34,7 +34,7 @@ files under `internal/gfx/platform`.
   `host.Resolve`. Live setters go through `host.ResolveLive`: invalid values are ignored with
   a warning.
 - Every config field is creation-only or live; a live field has a handle setter and a
-  `WindowState` field (`config_lifetime_test.go`).
+  `WindowState` field (`TestConfigFieldLifetimes` in `config_test.go`).
 - Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
   an error; an invalid env value is a warning and falls back to auto.
 

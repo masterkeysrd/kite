@@ -40,7 +40,7 @@ Medians of three 500-update runs after warmup (`Updates/s` is the reciprocal of 
 | Port | Time/update (median) | Updates/s | Heap bytes/update | Allocs/update |
 | :--- | ---: | ---: | ---: | ---: |
 | Terminal (`term/engine_bench_test.go`) | `0.78 ms` | `1,277` | `76,027 B` | `46` |
-| GFX (`gfx/engine_bench_test.go`) | `1.30 ms` | `768` | `97,876 B` | `117` |
+| GFX (`gfx/gfx_bench_test.go`) | `1.30 ms` | `768` | `97,876 B` | `117` |
 
 ### Clean-Tree Frame Check (`Unchanged`)
 

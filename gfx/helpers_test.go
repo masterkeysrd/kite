@@ -1,0 +1,368 @@
+package gfx_test
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/core/menu"
+	"github.com/masterkeysrd/kite/core/tray"
+	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+)
+
+// newMockApp builds an App whose windows, panels and trays open on p, a
+// platform double that implements specific optional capabilities these tests
+// exercise. Simple tests should prefer gfxtest.FakePlatform.
+func newMockApp(t testing.TB, cfg gfx.AppConfig, p platform.App) *gfx.App {
+	t.Helper()
+	return newMockAppBackend(t, cfg, &host.Backend{App: p})
+}
+
+func newMockAppBackend(t testing.TB, cfg gfx.AppConfig, b *host.Backend) *gfx.App {
+	t.Helper()
+	app, err := gfx.NewAppOnBackend(cfg, b)
+	if err != nil {
+		t.Fatalf("NewAppOnBackend: %v", err)
+	}
+	return app
+}
+
+func hasElementTag(root dom.Node, tag string) bool {
+	if root == nil {
+		return false
+	}
+	if root.Kind() == dom.KindElement && root.NodeName() == tag {
+		return true
+	}
+	for c := root.FirstChild(); c != nil; c = c.NextSibling() {
+		if hasElementTag(c, tag) {
+			return true
+		}
+	}
+	return false
+}
+
+type mockPlatformWindow struct {
+	mu             sync.Mutex
+	opts           platform.WindowOptions
+	handler        platform.Handler
+	width          float32
+	height         float32
+	scale          float32
+	visible        bool
+	pinned         bool
+	title          string
+	appMenu        menu.Menu
+	hasAppMenuHost bool
+	nativeCtxMenu  bool
+	ctxMenuCalls   atomic.Int32
+	setSizeCalls   []geom.Size
+	anchors        []geom.Rect
+	closed         atomic.Bool
+	wakeCh         chan struct{}
+}
+
+var (
+	_ platform.Window               = (*mockPlatformWindow)(nil)
+	_ platform.AppMenuTarget        = (*mockPlatformWindow)(nil)
+	_ platform.ContextMenuTarget    = (*mockPlatformWindow)(nil)
+	_ platform.WindowMenuTarget     = (*mockPlatformWindow)(nil)
+	_ platform.PanelTarget          = (*mockPlatformWindow)(nil)
+	_ platform.WindowControlsTarget = (*mockPlatformWindow)(nil)
+)
+
+func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
+func (w *mockPlatformWindow) Size() (float32, float32, float32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.width, w.height, w.scale
+}
+func (w *mockPlatformWindow) SetTitle(s string) {
+	w.mu.Lock()
+	w.title = s
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) SetCursor(style.CursorShape) {}
+func (w *mockPlatformWindow) ColorScheme() gfx.ColorScheme {
+	return gfx.ColorSchemeLight
+}
+func (w *mockPlatformWindow) Wake() {
+	select {
+	case w.wakeCh <- struct{}{}:
+	default:
+	}
+}
+func (w *mockPlatformWindow) Run(platform.Handler) error { return nil }
+func (w *mockPlatformWindow) Close() {
+	w.closed.Store(true)
+	w.Wake()
+}
+func (w *mockPlatformWindow) HasAppMenuHost() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.hasAppMenuHost
+}
+func (w *mockPlatformWindow) SetAppMenu(m menu.Menu) {
+	w.mu.Lock()
+	w.appMenu = m.Clone()
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) ShowContextMenu(menu.Menu, float32, float32) bool {
+	w.ctxMenuCalls.Add(1)
+	w.mu.Lock()
+	native := w.nativeCtxMenu
+	w.mu.Unlock()
+	return native
+}
+func (w *mockPlatformWindow) ShowWindowMenu(float32, float32) bool { return true }
+func (w *mockPlatformWindow) Show() {
+	w.mu.Lock()
+	changed := !w.visible
+	w.visible = true
+	h := w.handler.OnVisibilityChange
+	w.mu.Unlock()
+	if changed && h != nil {
+		h(true)
+	}
+	w.Wake()
+}
+func (w *mockPlatformWindow) Hide() {
+	w.mu.Lock()
+	changed := w.visible
+	w.visible = false
+	h := w.handler.OnVisibilityChange
+	w.mu.Unlock()
+	if changed && h != nil {
+		h(false)
+	}
+	w.Wake()
+}
+func (w *mockPlatformWindow) Visible() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.visible
+}
+func (w *mockPlatformWindow) SetSize(width, height float32) {
+	w.mu.Lock()
+	w.width = width
+	w.height = height
+	w.setSizeCalls = append(w.setSizeCalls, geom.Size{Width: width, Height: height})
+	w.mu.Unlock()
+}
+func (w *mockPlatformWindow) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
+	w.mu.Lock()
+	if hasAnchor {
+		w.anchors = append(w.anchors, anchor)
+	}
+	w.mu.Unlock()
+	w.Show()
+}
+func (w *mockPlatformWindow) SetPinned(pinned bool) {
+	w.mu.Lock()
+	w.pinned = pinned
+	w.mu.Unlock()
+}
+
+func (w *mockPlatformWindow) StartDrag()                      {}
+func (w *mockPlatformWindow) StartResize(platform.ResizeEdge) {}
+func (w *mockPlatformWindow) Minimize()                       {}
+func (w *mockPlatformWindow) ToggleMaximize()                 {}
+func (w *mockPlatformWindow) Maximized() bool                 { return false }
+func (w *mockPlatformWindow) ControlsOnLeft() bool            { return false }
+func (w *mockPlatformWindow) SafeInset() geom.Edges           { return geom.Edges{} }
+
+type mockPlatformApp struct {
+	mu             sync.Mutex
+	windows        []*mockPlatformWindow
+	trays          []*tray.MemoryTray
+	hasAppMenuHost bool
+	wakeCh         chan struct{}
+	actions        chan func()
+	quit           atomic.Bool
+	ready          chan struct{}
+	trayFactory    func() tray.Tray
+}
+
+var _ platform.App = (*mockPlatformApp)(nil)
+
+func newMockPlatformApp() *mockPlatformApp {
+	return &mockPlatformApp{
+		wakeCh:  make(chan struct{}, 16),
+		actions: make(chan func(), 64),
+		ready:   make(chan struct{}),
+	}
+}
+
+func (a *mockPlatformApp) OpenWindow(opts platform.WindowOptions, handler platform.Handler) (platform.Window, error) {
+	a.mu.Lock()
+	hasHost := a.hasAppMenuHost
+	a.mu.Unlock()
+	w := &mockPlatformWindow{
+		opts:           opts,
+		handler:        handler,
+		width:          opts.Width,
+		height:         opts.Height,
+		scale:          1,
+		visible:        !opts.Hidden,
+		hasAppMenuHost: hasHost,
+		wakeCh:         a.wakeCh,
+	}
+	if hasHost && opts.AppMenu != nil {
+		w.appMenu = opts.AppMenu.Clone()
+	}
+	a.mu.Lock()
+	a.windows = append(a.windows, w)
+	a.mu.Unlock()
+	return w, nil
+}
+
+func (a *mockPlatformApp) OpenTray() (tray.Tray, error) {
+	if a.trayFactory != nil {
+		return a.trayFactory(), nil
+	}
+	mt := tray.NewMemoryTray()
+	a.mu.Lock()
+	a.trays = append(a.trays, mt)
+	a.mu.Unlock()
+	return mt, nil
+}
+
+func (a *mockPlatformApp) Wake() {
+	select {
+	case a.wakeCh <- struct{}{}:
+	default:
+	}
+}
+
+func (a *mockPlatformApp) post(fn func()) {
+	a.actions <- fn
+	a.Wake()
+}
+
+func (a *mockPlatformApp) Run() error {
+	close(a.ready)
+	for !a.quit.Load() {
+		// Drain posted test actions on the loop thread.
+		for {
+			select {
+			case fn := <-a.actions:
+				fn()
+			default:
+				goto drained
+			}
+		}
+	drained:
+		a.mu.Lock()
+		wins := append([]*mockPlatformWindow(nil), a.windows...)
+		a.mu.Unlock()
+		for _, w := range wins {
+			if !w.closed.Load() && w.handler.OnFrame != nil {
+				w.handler.OnFrame()
+			}
+		}
+		if a.quit.Load() {
+			break
+		}
+		select {
+		case <-a.wakeCh:
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func (a *mockPlatformApp) Quit() {
+	a.quit.Store(true)
+	a.Wake()
+}
+
+// flushMacros returns once every macro posted to win's engine before the call
+// has run on the platform thread, so earlier handle setters are fully applied.
+func flushMacros(t *testing.T, win *gfx.WindowHandle) {
+	t.Helper()
+	done := make(chan struct{})
+	win.Engine().PostMacro(func() { close(done) })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for posted setters to run")
+	}
+}
+
+func waitUntil(t *testing.T, cond func() bool, desc string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", desc)
+}
+
+// onLoop runs fn on the mock platform loop thread, which owns the DOM and
+// the reconciler, and returns its result.
+func onLoop[T any](t *testing.T, pApp *mockPlatformApp, fn func() T) T {
+	t.Helper()
+	res := make(chan T, 1)
+	pApp.post(func() { res <- fn() })
+	select {
+	case v := <-res:
+		return v
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the platform loop")
+		var zero T
+		return zero
+	}
+}
+
+func hasElement(t *testing.T, pApp *mockPlatformApp, win *gfx.WindowHandle, id string) bool {
+	t.Helper()
+	return onLoop(t, pApp, func() bool {
+		return win.Engine().Document().GetElementByID(id) != nil
+	})
+}
+
+// osHostedApp builds a mock app whose windows expose an external AppMenu host
+// (macOS NSMenu / KDE Global Menu semantics).
+func osHostedApp() *mockPlatformApp {
+	pApp := newMockPlatformApp()
+	pApp.hasAppMenuHost = true
+	return pApp
+}
+
+// osHostedWindow runs a mock app with one OS-hosted window and an AppMenu
+// carrying a "reload" item (primary+r) whose OnClick invokes onClick.
+func osHostedWindow(t *testing.T, onClick func()) (*mockPlatformApp, *gfx.App, *gfx.WindowHandle, *mockPlatformWindow, func()) {
+	t.Helper()
+	pApp := osHostedApp()
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
+	appMenu := menu.New(
+		menu.Submenu("File", menu.Item{ID: "reload", Label: "Reload", Shortcut: "primary+r", OnClick: onClick}),
+	)
+	win := app.AddWindow(gfx.WindowConfig{
+		Title:    "Coord",
+		Width:    400,
+		Height:   300,
+		AppMenu:  appMenu,
+		TitleBar: gfx.TitleBarConfig{Area: gfx.TitleBarAreaOverlay},
+	})
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	<-pApp.ready
+	cleanup := func() {
+		app.Quit()
+		if err := <-done; err != nil {
+			t.Errorf("app.Run error: %v", err)
+		}
+	}
+	return pApp, app, win, pApp.windows[0], cleanup
+}

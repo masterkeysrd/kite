@@ -2,13 +2,18 @@ package gfx_test
 
 import (
 	"fmt"
+	"image"
 	"image/color"
+	"sync/atomic"
 	"testing"
 
+	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/promise"
+	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -319,4 +324,220 @@ func TestUseClipboardResolvesHostProvider(t *testing.T) {
 	if gotBound != gfx.Clipboard(fake) {
 		t.Fatalf("UseClipboard() = %v, want %v", gotBound, fake)
 	}
+}
+
+func TestUseWindowStateVisible(t *testing.T) {
+	env := gfxtest.NewTrayPanel(t, 240, 120)
+	Probe := kitex.FC("VisibleProbe", func(kitex.NoProps) kitex.Node {
+		vis := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.Visible
+		})
+		txt := "hidden"
+		if vis {
+			txt = "visible"
+		}
+		return gfx.View(gfx.ViewProps{ID: "vis-state"}, kitex.Text(txt))
+	})
+	env.Render(Probe())
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+
+	env.SetVisible(true)
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("visible")
+
+	env.SetVisible(false)
+	gfxtest.Expect(t, env.GetNodeByID("vis-state")).ToHaveTextContent("hidden")
+}
+
+func TestUseAppMenuMountUpdateUnmount(t *testing.T) {
+	env := gfxtest.New(t, 300, 200)
+	var setShowMenu func(bool)
+	var setLabel func(string)
+
+	MenuOwner := kitex.FC("MenuOwner", func(p struct{ Label string }) kitex.Node {
+		gfx.UseAppMenu(menu.New(
+			menu.Submenu("App", menu.Item{ID: "act", Label: p.Label}),
+		))
+		return gfx.View(gfx.ViewProps{ID: "owner"})
+	})
+	App := kitex.FC("App", func(kitex.NoProps) kitex.Node {
+		show, ss := kitex.UseState(true)
+		lbl, sl := kitex.UseState("First")
+		setShowMenu = ss
+		setLabel = sl
+		if !show() {
+			return gfx.View(gfx.ViewProps{ID: "empty"})
+		}
+		return MenuOwner.Props(struct{ Label string }{Label: lbl()})
+	})
+
+	env.Render(App())
+	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "First" {
+		t.Fatalf("expected initial menu item First, got %+v (ok=%v)", it, ok)
+	}
+
+	setLabel("Second")
+	env.Flush()
+	if it, ok := env.AppMenu().FindByID("act"); !ok || it.Label != "Second" {
+		t.Fatalf("expected updated menu item Second, got %+v (ok=%v)", it, ok)
+	}
+
+	setShowMenu(false)
+	env.Flush()
+	if !env.AppMenu().IsEmpty() {
+		t.Fatalf("expected app menu cleared on unmount, got %+v", env.AppMenu())
+	}
+}
+
+func TestUseTrayHooksAndNilSafety(t *testing.T) {
+	// With nil tray: all hooks must safely no-op.
+	envNil := gfxtest.New(t, 200, 100, gfxtest.WithTray(nil))
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	TrayConsumer := kitex.FC("TrayConsumer", func(p struct{ Title string }) kitex.Node {
+		tr := gfx.UseTray()
+		gfx.UseTrayIcon(tray.Icon{Image: img, Template: true})
+		gfx.UseTrayTitle(p.Title)
+		gfx.UseTrayTooltip("Tip: " + p.Title)
+		gfx.UseTrayMenu(menu.New(menu.Item{ID: "q", Label: "Quit"}))
+		label := "none"
+		if tr != nil {
+			label = "bound"
+		}
+		return gfx.View(gfx.ViewProps{ID: "tray-status"}, kitex.Text(label))
+	})
+
+	envNil.Render(TrayConsumer.Props(struct{ Title string }{Title: "0"}))
+	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("none")
+
+	// Attaching a tray after mount notifies UseTray* hooks.
+	lateTray := tray.NewMemoryTray()
+	envNil.Engine.SetTray(lateTray)
+	envNil.Flush()
+	gfxtest.Expect(t, envNil.GetNodeByID("tray-status")).ToHaveTextContent("bound")
+	if lateTray.Title() != "0" || lateTray.Tooltip() != "Tip: 0" || lateTray.Icon().Image != img {
+		t.Fatalf("late-bound tray mismatch: title=%q tooltip=%q icon=%v", lateTray.Title(), lateTray.Tooltip(), lateTray.Icon())
+	}
+	if _, ok := lateTray.Menu().FindByID("q"); !ok {
+		t.Fatal("expected late-bound tray menu item 'q'")
+	}
+
+	// Normal MemoryTray auto-wired by gfxtest.New.
+	env := gfxtest.New(t, 200, 100)
+	env.Render(TrayConsumer.Props(struct{ Title string }{Title: "42"}))
+	mt := env.Tray()
+	if mt.Title() != "42" || mt.Tooltip() != "Tip: 42" {
+		t.Fatalf("tray mismatch: title=%q tooltip=%q", mt.Title(), mt.Tooltip())
+	}
+}
+
+type countingTray struct {
+	*tray.MemoryTray
+	setMenuCalls atomic.Int32
+}
+
+func (c *countingTray) SetMenu(m menu.Menu) {
+	c.setMenuCalls.Add(1)
+	c.MemoryTray.SetMenu(m)
+}
+
+func TestUseAppMenuAndUseTrayMenuSkipUnchangedRebuilds(t *testing.T) {
+	ct := &countingTray{MemoryTray: tray.NewMemoryTray()}
+	env := gfxtest.New(t, 300, 200, gfxtest.WithTray(ct))
+
+	var barRebuildCount atomic.Int32
+	engine.ConfigureMenuHost(env.Engine, func(h *engine.MenuHost) {
+		h.OnAppMenu = func(m menu.Menu) {
+			if !m.IsEmpty() {
+				barRebuildCount.Add(1)
+			}
+		}
+	})
+	// Simulate an OS shell able to host the AppMenu so the host handler is
+	// notified of menu registrations.
+	env.SetAppMenuHosted(true)
+
+	var setTick func(int)
+	var setChecked func(bool)
+	var lastBarTick, lastTrayTick int
+
+	App := kitex.FC("MenuRebuildTest", func(kitex.NoProps) kitex.Node {
+		tick, st := kitex.UseState(1)
+		checked, sc := kitex.UseState(false)
+		setTick = st
+		setChecked = sc
+		curTick := tick()
+		curChecked := checked()
+
+		gfx.UseAppMenu(menu.New(
+			menu.Submenu("File",
+				menu.Item{
+					ID:      "act",
+					Label:   "Run",
+					Checked: curChecked,
+					OnClick: func() { lastBarTick = curTick },
+				},
+			),
+		))
+		gfx.UseTrayMenu(menu.New(
+			menu.Item{
+				ID:      "tact",
+				Label:   "Tray Run",
+				Checked: curChecked,
+				OnClick: func() { lastTrayTick = curTick },
+			},
+		))
+		return gfx.View(gfx.ViewProps{ID: "tick"})
+	})
+
+	env.Render(App())
+	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
+		t.Fatalf("initial rebuilds = bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+
+	// Re-rendering with new closures but identical menu structure must NOT rebuild OS menus.
+	setTick(2)
+	env.Flush()
+	setTick(3)
+	env.Flush()
+	if barRebuildCount.Load() != 1 || ct.setMenuCalls.Load() != 1 {
+		t.Fatalf("unchanged structure caused extra rebuilds: bar:%d tray:%d, want 1/1", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+
+	// Triggering items must invoke the LATEST closure (tick=3), not the initial closure (tick=1).
+	if !env.TriggerMenu("act") || lastBarTick != 3 {
+		t.Fatalf("AppMenu click invoked tick %d, want 3", lastBarTick)
+	}
+	if !ct.TriggerMenu("tact") || lastTrayTick != 3 {
+		t.Fatalf("TrayMenu click invoked tick %d, want 3", lastTrayTick)
+	}
+
+	// Changing a structural/visual property (Checked) MUST trigger a rebuild.
+	setChecked(true)
+	env.Flush()
+	if barRebuildCount.Load() != 2 || ct.setMenuCalls.Load() != 2 {
+		t.Fatalf("after Checked change rebuilds = bar:%d tray:%d, want 2/2", barRebuildCount.Load(), ct.setMenuCalls.Load())
+	}
+}
+
+func TestAppMenuHostedHookReactsToChanges(t *testing.T) {
+	env := gfxtest.New(t, 300, 200)
+
+	View := kitex.FC("AppMenuHostedConsumer", func(kitex.NoProps) kitex.Node {
+		label := "in-window"
+		hosted := gfx.UseWindowState(func(s gfx.WindowState) bool {
+			return s.AppMenu == gfx.PresentNative
+		})
+		if hosted {
+			label = "os-hosted"
+		}
+		return gfx.View(gfx.ViewProps{ID: "appmenu-host-state"}, kitex.Text(label))
+	})
+
+	env.Render(View())
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
+
+	env.SetAppMenuHosted(true)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("os-hosted")
+
+	env.SetAppMenuHosted(false)
+	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-state")).ToHaveTextContent("in-window")
 }

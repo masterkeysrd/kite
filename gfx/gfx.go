@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -170,3 +171,18 @@ type TrayIcon = tray.Icon
 
 // TrayClickEvent describes a user click on a system tray icon.
 type TrayClickEvent = tray.ClickEvent
+
+// FontRegistry stores font faces and resolves them by family, weight, and italic style.
+type FontRegistry = text.FontRegistry
+
+// FontID identifies a font face within its [FontRegistry].
+type FontID = text.FontID
+
+// NewFontRegistry returns a registry preloaded with the Go sans-serif and monospace fonts.
+func NewFontRegistry() *FontRegistry {
+	return text.NewFontRegistry()
+}
+
+func NewSystemFontRegistry() *FontRegistry {
+	return text.NewSystemFontRegistry()
+}

@@ -11,7 +11,11 @@
 // open surface through the same path and records its warnings, so live
 // setters get the same checks and fallbacks as creation-time settings; an
 // invalid live value becomes a warning and is ignored. [New] builds a Host
-// from a [State] for tests without touching the process environment. This
+// from a [State] for tests without touching the process environment.
+// [NewDriver] opens the GPU driver for the running OS (Metal or Vulkan on
+// macOS, Vulkan on Linux, Direct3D 11 on Windows, WebGL2 in browsers) as a
+// [SurfaceDriver] that opens one drawing surface per native window; its
+// per-OS selection lives in the driver_<os>.go files. This
 // package is the only place in the GFX stack that reads environment
 // variables. Call OpenWindow and all window methods except Wake on the main
 // UI thread, and keep that thread through Run.

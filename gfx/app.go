@@ -3,7 +3,6 @@ package gfx
 import (
 	"context"
 	"errors"
-	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -17,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
+	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
@@ -41,8 +41,8 @@ type App struct {
 	pAppMu   sync.Mutex
 	pApp     platform.App
 	drvMu    sync.Mutex
-	gpuDrv   surfaceDriver
-	popup    *popupMenuHost
+	gpuDrv   host.SurfaceDriver
+	popup    *popupmenu.Host
 	runErr   error
 }
 
@@ -81,6 +81,96 @@ func (a *App) sharedAtlas() *gpu.Atlas {
 		a.atlas = gpu.NewAtlas(2048)
 	}
 	return a.atlas
+}
+
+// Run opens one window described by cfg and blocks until ctx is cancelled, the
+// window closes, or an error occurs. It is a thin wrapper over [NewApp],
+// [App.AddWindow] and [App.Run]; use those directly to run several surfaces.
+//
+// mount is called once, before the window opens, with the window's handle so
+// the caller can mount a UI tree: for an imperative tree call
+// h.Engine().Mount, for a Kitex tree call [CreateRoot] with h.Engine(). A nil
+// mount opens an empty window. On macOS, call Run on the main OS thread.
+func Run(ctx context.Context, cfg WindowConfig, mount func(*WindowHandle)) error {
+	app, err := NewApp(AppConfig{})
+	if err != nil {
+		return err
+	}
+	h := app.AddWindow(cfg)
+	if mount != nil {
+		mount(h)
+	}
+	return app.Run(ctx)
+}
+
+// RunTray runs a tray-panel-only application: an accessory [App] with one
+// system tray item from tray and one floating panel from panel. A left click on
+// the tray toggles the panel, anchored to the tray icon. It blocks until ctx is
+// cancelled, the panel's engine stops, [PanelHandle.Engine] closes, or an error
+// occurs.
+//
+// mount is called once, before the app runs, with the panel's handle so the
+// caller can mount a UI tree (see [Run]). A nil mount opens an empty panel.
+func RunTray(
+	ctx context.Context,
+	tray TrayConfig,
+	panel PanelConfig,
+	mount func(*PanelHandle),
+) error {
+	app, err := NewApp(AppConfig{Accessory: true})
+	if err != nil {
+		return err
+	}
+	return runTrayOn(ctx, app, tray, panel, mount)
+}
+
+func runTrayOn(
+	ctx context.Context,
+	app *App,
+	tray TrayConfig,
+	panel PanelConfig,
+	mount func(*PanelHandle),
+) error {
+	if app == nil {
+		return errors.New("gfx: nil app")
+	}
+	p := app.AddPanel(panel)
+	th := app.AddTray(tray)
+	th.BindPanel(p)
+	if mount != nil {
+		mount(p)
+	}
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-p.Engine().Stopping():
+			app.Quit()
+		case <-done:
+		}
+	}()
+	return app.Run(ctx)
+}
+
+// popupServices gives the popup menu host access to the shared resources of
+// the app that owns it.
+type popupServices struct{ app *App }
+
+var _ popupmenu.Services = popupServices{}
+
+func (s popupServices) Traits() platform.Traits { return s.app.traits() }
+
+func (s popupServices) Fonts() *FontRegistry { return s.app.sharedFonts() }
+
+func (s popupServices) Atlas() *gpu.Atlas { return s.app.sharedAtlas() }
+
+func (s popupServices) OpenSurface(win platform.Window) (Driver, Surface, error) {
+	return s.app.openSurface(win)
+}
+
+func (s popupServices) SyncTheme(win platform.Window, eng *Engine, surf Surface) {
+	syncWindowTheme(win, eng, surf, false)
 }
 
 // ResolvedConfig returns the app-level configuration after merging the
@@ -283,7 +373,7 @@ func (a *App) openSurface(win platform.Window) (Driver, Surface, error) {
 	a.drvMu.Lock()
 	defer a.drvMu.Unlock()
 	if a.gpuDrv == nil {
-		drv, err := newDriver(win, rendererSettingsOf(a.host))
+		drv, err := host.NewDriver(win, host.DriverSettingsOf(a.host))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -319,7 +409,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.pAppMu.Lock()
 	a.pApp = pApp
-	a.popup = newPopupMenuHost(a, pApp)
+	a.popup = popupmenu.New(popupServices{a}, pApp)
 	a.pAppMu.Unlock()
 	defer func() {
 		a.pAppMu.Lock()
@@ -346,7 +436,7 @@ func (a *App) Run(ctx context.Context) error {
 		popup := a.popup
 		a.pAppMu.Unlock()
 		if popup != nil {
-			popup.cleanup()
+			popup.Cleanup()
 		}
 		for _, h := range windows {
 			h.eng.SetWaker(nil)
@@ -508,7 +598,7 @@ func (a *App) openSurfaceWindow(
 				popup := a.popup
 				a.pAppMu.Unlock()
 				if popup != nil {
-					popup.closeIfParent(eng)
+					popup.CloseIfParent(eng)
 				}
 				eng.CloseContextMenu()
 			} else {
@@ -517,7 +607,7 @@ func (a *App) openSurfaceWindow(
 				popup := a.popup
 				a.pAppMu.Unlock()
 				if popup != nil {
-					popup.closeNonActivatingIfParent(eng)
+					popup.CloseNonActivatingIfParent(eng)
 				}
 			}
 		},
@@ -624,9 +714,9 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, wiring me
 	}
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		h.OnContextMenuManaged = func(m menu.Menu, x, y float32, opts shell.Options) bool {
-			return popup.show(win, eng, m, x, y, opts)
+			return popup.Show(win, eng, m, x, y, opts)
 		}
-		h.OnContextMenuManagedClose = popup.closeAll
+		h.OnContextMenuManagedClose = popup.CloseAll
 	})
 }
 
@@ -660,425 +750,5 @@ func (a *App) SetColorSchemePreference(pref Preference) {
 	}
 	for _, p := range panels {
 		p.applyColorSchemePreference(pref)
-	}
-}
-
-// PanelHandle controls a persistent floating panel registered with
-// [App.AddPanel].
-//
-// Panels share their state, configuration, theme and change notifications
-// with [WindowHandle]; Show, Hide, Toggle, ShowAnchored and SetPinned exist
-// only here. Every setter may be called from any goroutine and takes effect
-// on the platform thread.
-type PanelHandle struct {
-	*surface
-
-	cfg               panelConfig
-	syncingAutoHeight atomic.Bool
-
-	lastAutoHeight float32
-	lastAnchor     geom.Rect
-	hasLastAnchor  bool
-	explicitHide   bool
-	lastBlurHide   time.Time
-}
-
-func (p *PanelHandle) wireEscapeHide() {
-	p.eng.Document().AddEventListener(event.EventKeyDown, func(ev event.Event) {
-		ke, ok := ev.(*event.KeyEvent)
-		if !ok || ke.DefaultPrevented() || !ke.MatchString("escape") {
-			return
-		}
-		if !p.pinned.Load() {
-			p.hideNow()
-			ke.PreventDefault()
-		}
-	})
-}
-
-func (p *PanelHandle) syncAutoHeight() {
-	if !p.cfg.autoHeight {
-		return
-	}
-	if !p.syncingAutoHeight.CompareAndSwap(false, true) {
-		return
-	}
-	defer p.syncingAutoHeight.Store(false)
-
-	measured := engine.MeasureContentHeight(p.eng, p.cfg.spec.width)
-	clamped := max(p.cfg.minHeight, measured)
-	if p.cfg.maxHeight > 0 {
-		clamped = min(clamped, p.cfg.maxHeight)
-	}
-	rounded := float32(math.Round(float64(clamped)))
-	if rounded <= 0 {
-		return
-	}
-	p.mu.Lock()
-	changed := rounded != p.lastAutoHeight
-	if changed {
-		p.lastAutoHeight = rounded
-	}
-	win := p.win
-	p.mu.Unlock()
-	if changed {
-		if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-			pt.SetSize(p.cfg.spec.width, rounded)
-		}
-		p.eng.Resize(p.cfg.spec.width, rounded, p.eng.ScaleFactor())
-	}
-}
-
-// visible reports whether the panel is currently shown, preferring the native
-// window's answer.
-func (p *PanelHandle) visible() bool {
-	if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
-		return pt.Visible()
-	}
-	return p.eng.Visible()
-}
-
-type trayAnchorProvider interface {
-	AnchorRect() (geom.Rect, bool)
-}
-
-// Show shows the panel, querying the bound tray icon's live screen anchor when
-// supported, falling back to the last known tray anchor or the platform's
-// default tray-panel corner.
-func (p *PanelHandle) Show() {
-	p.post(p.showNow)
-}
-
-func (p *PanelHandle) showNow() {
-	p.eng.SetVisible(true)
-	p.syncAutoHeight()
-	var liveAnchor geom.Rect
-	var hasLive bool
-	if tr := p.eng.Tray(); tr != nil {
-		if ap, ok := tr.(trayAnchorProvider); ok {
-			liveAnchor, hasLive = ap.AnchorRect()
-		}
-	}
-	p.mu.Lock()
-	if hasLive {
-		p.lastAnchor = liveAnchor
-		p.hasLastAnchor = true
-	}
-	win := p.win
-	anchor := p.lastAnchor
-	hasAnchor := p.hasLastAnchor
-	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.ShowAnchored(anchor, hasAnchor)
-	}
-}
-
-// Hide hides the panel and pauses rendering.
-func (p *PanelHandle) Hide() {
-	p.post(p.hideNow)
-}
-
-func (p *PanelHandle) hideNow() {
-	p.mu.Lock()
-	p.explicitHide = true
-	win := p.win
-	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.Hide()
-	}
-	p.eng.SetVisible(false)
-}
-
-func (p *PanelHandle) recentlyHiddenByBlur() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.lastBlurHide.IsZero() {
-		return false
-	}
-	return time.Since(p.lastBlurHide) < 250*time.Millisecond
-}
-
-// Toggle toggles panel visibility.
-func (p *PanelHandle) Toggle() {
-	p.post(func() {
-		if p.visible() {
-			p.hideNow()
-		} else {
-			p.showNow()
-		}
-	})
-}
-
-// ShowAnchored shows the panel positioned relative to anchor when hasAnchor is true.
-func (p *PanelHandle) ShowAnchored(anchor geom.Rect, hasAnchor bool) {
-	p.post(func() {
-		p.showAnchoredNow(anchor, hasAnchor)
-	})
-}
-
-func (p *PanelHandle) showAnchoredNow(anchor geom.Rect, hasAnchor bool) {
-	p.eng.SetVisible(true)
-	p.syncAutoHeight()
-	p.mu.Lock()
-	if hasAnchor {
-		p.lastAnchor = anchor
-		p.hasLastAnchor = true
-	}
-	win := p.win
-	p.mu.Unlock()
-	if pt, ok := win.(platform.PanelTarget); ok && pt != nil {
-		pt.ShowAnchored(anchor, hasAnchor)
-	}
-}
-
-// SetPinned controls whether the panel stays open across blur and Escape.
-func (p *PanelHandle) SetPinned(v bool) {
-	p.pinned.Store(v)
-	p.post(func() {
-		if pt, ok := p.nativeWindow().(platform.PanelTarget); ok && pt != nil {
-			pt.SetPinned(v)
-		}
-		p.notify()
-	})
-}
-
-// TrayHandle manages a system tray item registered with [App.AddTray].
-type TrayHandle struct {
-	app         *App
-	mu          sync.Mutex
-	tray        tray.Tray
-	exposedTray tray.Tray
-	boundPanel  *PanelHandle
-	onClick     func(tray.ClickEvent)
-	icon        tray.Icon
-	hasIcon     bool
-	title       string
-	hasTitle    bool
-	tooltip     string
-	hasTooltip  bool
-	menu        menu.Menu
-	hasMenu     bool
-}
-
-type customMenuTray struct {
-	tray.Tray
-	th *TrayHandle
-}
-
-func (c *customMenuTray) SetMenu(m menu.Menu) {
-	c.th.SetMenu(m)
-}
-
-func (th *TrayHandle) useCustomTrayMenu() bool {
-	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.backend == nil
-}
-
-func (th *TrayHandle) open(pApp platform.App) error {
-	th.mu.Lock()
-	t := th.tray
-	th.mu.Unlock()
-
-	if t == nil {
-		var err error
-		t, err = pApp.OpenTray()
-		if err != nil {
-			return err
-		}
-		th.mu.Lock()
-		th.tray = t
-		th.mu.Unlock()
-	}
-
-	exposed := t
-	if th.useCustomTrayMenu() {
-		exposed = &customMenuTray{Tray: t, th: th}
-	}
-	th.mu.Lock()
-	th.exposedTray = exposed
-	hasIcon, icon := th.hasIcon, th.icon
-	hasTitle, title := th.hasTitle, th.title
-	hasTooltip, tooltip := th.hasTooltip, th.tooltip
-	hasMenu, m := th.hasMenu, th.menu.Clone()
-	panel := th.boundPanel
-	th.mu.Unlock()
-
-	if hasIcon {
-		t.SetIcon(icon)
-	}
-	if hasTitle {
-		t.SetTitle(title)
-	}
-	if hasTooltip {
-		t.SetTooltip(tooltip)
-	}
-	if hasMenu && !th.useCustomTrayMenu() {
-		t.SetMenu(th.wrapTrayMenu(m))
-	}
-	t.OnClick(th.dispatchClick)
-
-	if panel != nil && panel.eng.Tray() == nil {
-		panel.eng.SetTray(exposed)
-	}
-	return nil
-}
-
-func (th *TrayHandle) wrapTrayMenu(m menu.Menu) menu.Menu {
-	th.mu.Lock()
-	panel := th.boundPanel
-	th.mu.Unlock()
-	if panel != nil {
-		return wrapMenuCallbacks(panel.eng, m)
-	}
-	return m.Clone()
-}
-
-func (th *TrayHandle) trayMenuHostEngine() *Engine {
-	th.mu.Lock()
-	panel := th.boundPanel
-	th.mu.Unlock()
-	if panel != nil {
-		return panel.eng
-	}
-	if th.app != nil {
-		th.app.mu.Lock()
-		defer th.app.mu.Unlock()
-		if len(th.app.windows) > 0 {
-			return th.app.windows[0].eng
-		}
-	}
-	return nil
-}
-
-func (th *TrayHandle) dispatchClick(ev tray.ClickEvent) {
-	th.mu.Lock()
-	panel := th.boundPanel
-	onClick := th.onClick
-	hasMenu := th.hasMenu
-	m := th.menu.Clone()
-	th.mu.Unlock()
-
-	if th.useCustomTrayMenu() && hasMenu && (ev.Button == tray.ButtonRight || (panel == nil && ev.Button == tray.ButtonLeft)) {
-		if panel != nil && panel.visible() && !panel.pinned.Load() {
-			panel.hideNow()
-		}
-		th.app.pAppMu.Lock()
-		popup := th.app.popup
-		th.app.pAppMu.Unlock()
-		if popup != nil {
-			popup.showTrayMenu(th.trayMenuHostEngine(), th.wrapTrayMenu(m), ev.Anchor, ev.HasAnchor)
-			return
-		}
-	}
-
-	if panel != nil {
-		switch ev.Button {
-		case tray.ButtonLeft:
-			if panel.visible() {
-				panel.hideNow()
-			} else if !panel.recentlyHiddenByBlur() {
-				panel.showAnchoredNow(ev.Anchor, ev.HasAnchor)
-			}
-			return
-		case tray.ButtonRight:
-			if hasMenu {
-				if panel.visible() && !panel.pinned.Load() {
-					panel.hideNow()
-				}
-				return
-			}
-		}
-	}
-	if onClick != nil {
-		onClick(ev)
-	}
-}
-
-// Tray returns the underlying [tray.Tray], or nil before [App.Run] opens it.
-func (th *TrayHandle) Tray() tray.Tray {
-	th.mu.Lock()
-	defer th.mu.Unlock()
-	if th.exposedTray != nil {
-		return th.exposedTray
-	}
-	return th.tray
-}
-
-// SetIcon updates the tray icon.
-func (th *TrayHandle) SetIcon(ic tray.Icon) {
-	th.mu.Lock()
-	th.icon = ic
-	th.hasIcon = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetIcon(ic)
-	}
-}
-
-// SetTitle updates the tray title.
-func (th *TrayHandle) SetTitle(title string) {
-	th.mu.Lock()
-	th.title = title
-	th.hasTitle = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetTitle(title)
-	}
-}
-
-// SetTooltip updates the tray tooltip.
-func (th *TrayHandle) SetTooltip(tip string) {
-	th.mu.Lock()
-	th.tooltip = tip
-	th.hasTooltip = true
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.SetTooltip(tip)
-	}
-}
-
-// SetMenu updates the tray's context menu.
-func (th *TrayHandle) SetMenu(m menu.Menu) {
-	cloned := m.Clone()
-	th.mu.Lock()
-	th.menu = cloned
-	th.hasMenu = !cloned.IsEmpty()
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil && !th.useCustomTrayMenu() {
-		t.SetMenu(th.wrapTrayMenu(cloned))
-	}
-}
-
-// OnClick sets the click callback for the tray item.
-func (th *TrayHandle) OnClick(fn func(tray.ClickEvent)) {
-	th.mu.Lock()
-	th.onClick = fn
-	t := th.tray
-	th.mu.Unlock()
-	if t != nil {
-		t.OnClick(th.dispatchClick)
-	}
-}
-
-// BindPanel binds p so left-clicking the tray toggles p anchored to the click
-// anchor, and right-clicking shows the tray's menu if set or forwards to the
-// user click handler.
-func (th *TrayHandle) BindPanel(p *PanelHandle) {
-	th.mu.Lock()
-	th.boundPanel = p
-	t := th.tray
-	exposed := th.exposedTray
-	th.mu.Unlock()
-	if exposed == nil {
-		exposed = t
-	}
-	if t != nil {
-		t.OnClick(th.dispatchClick)
-		if p != nil && p.eng.Tray() == nil {
-			p.eng.SetTray(exposed)
-		}
 	}
 }

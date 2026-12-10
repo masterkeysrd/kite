@@ -1,13 +1,199 @@
 package gfx
 
-//go:generate go run ../internal/tools/genprops -vdom ../internal/gfx/vdom
+//go:generate go run ../internal/tools/genprops -base elements.go -vdom ../internal/gfx/vdom
 
 import (
 	"github.com/masterkeysrd/kite/core/dom"
+	"github.com/masterkeysrd/kite/core/event"
+	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/vdom"
 	"github.com/masterkeysrd/kite/kitex"
 )
+
+// ElementProps defines the properties shared by GFX tags.
+type ElementProps struct {
+	// Key identifies this element among its siblings during reconciliation.
+	Key string
+	// ID identifies the element in the document.
+	ID string
+	// Class sets the element's class attribute.
+	Class string
+	// Role sets the element's accessibility role.
+	Role string
+	// AccessibleLabel names the element for assistive technology.
+	AccessibleLabel string
+	// Style supplies the element's author-defined style.
+	Style style.Style
+	// Hidden hides the element from view.
+	Hidden bool
+	// Disabled sets the disabled state on elements that support it.
+	Disabled bool
+	// Ref receives the underlying host element.
+	Ref kitex.RefSetter
+	// OnClick handles click events.
+	OnClick func(*event.MouseEvent)
+	// OnKeyDown handles key presses.
+	OnKeyDown func(*event.KeyEvent)
+	// OnMouseDown handles mouse button presses.
+	OnMouseDown func(*event.MouseEvent)
+	// OnMouseUp handles mouse button releases.
+	OnMouseUp func(*event.MouseEvent)
+	// OnWheel handles wheel input.
+	OnWheel func(*event.WheelEvent)
+	// OnFocus runs when the element gains focus.
+	OnFocus func(*event.FocusEvent)
+	// OnBlur runs when the element loses focus.
+	OnBlur func(*event.FocusEvent)
+	// OnInput handles input events.
+	OnInput func(*event.InputEvent)
+	// OnScroll handles scroll events.
+	OnScroll func(*event.ScrollEvent)
+}
+
+func (p ElementProps) withStyle(s style.Style) ElementProps { p.Style = s; return p }
+
+// ViewProps configures a [View] element.
+type ViewProps ElementProps
+
+// HostRef returns the ref setter for the [View] host element.
+func (p ViewProps) HostRef() kitex.RefSetter          { return p.Ref }
+func (p ViewProps) withStyle(s style.Style) ViewProps { p.Style = s; return p }
+
+// TextProps configures a [Text] element.
+type TextProps ElementProps
+
+// HostRef returns the ref setter for the [Text] host element.
+func (p TextProps) HostRef() kitex.RefSetter          { return p.Ref }
+func (p TextProps) withStyle(s style.Style) TextProps { p.Style = s; return p }
+
+// Tags whose props are exactly [ElementProps].
+type (
+	// SpanProps configures a [Span] element.
+	SpanProps ElementProps
+	// BrProps configures a [Br] element.
+	BrProps ElementProps
+	// ULProps configures a [UL] element.
+	ULProps ElementProps
+	// OLProps configures an [OL] element.
+	OLProps ElementProps
+	// LIProps configures an [LI] element.
+	LIProps ElementProps
+	// TableProps configures a [Table] element.
+	TableProps ElementProps
+	// TableGroupProps configures [THead], [TBody] and [TFoot] elements.
+	TableGroupProps ElementProps
+	// TableRowProps configures a [TR] element.
+	TableRowProps ElementProps
+)
+
+// HostRef returns the ref setter for the [Span] host element.
+func (p SpanProps) HostRef() kitex.RefSetter          { return p.Ref }
+func (p SpanProps) withStyle(s style.Style) SpanProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [Br] host element.
+func (p BrProps) HostRef() kitex.RefSetter        { return p.Ref }
+func (p BrProps) withStyle(s style.Style) BrProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [UL] host element.
+func (p ULProps) HostRef() kitex.RefSetter        { return p.Ref }
+func (p ULProps) withStyle(s style.Style) ULProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [OL] host element.
+func (p OLProps) HostRef() kitex.RefSetter        { return p.Ref }
+func (p OLProps) withStyle(s style.Style) OLProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [LI] host element.
+func (p LIProps) HostRef() kitex.RefSetter        { return p.Ref }
+func (p LIProps) withStyle(s style.Style) LIProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [Table] host element.
+func (p TableProps) HostRef() kitex.RefSetter           { return p.Ref }
+func (p TableProps) withStyle(s style.Style) TableProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the table group host element.
+func (p TableGroupProps) HostRef() kitex.RefSetter                { return p.Ref }
+func (p TableGroupProps) withStyle(s style.Style) TableGroupProps { p.Style = s; return p }
+
+// HostRef returns the ref setter for the [TR] host element.
+func (p TableRowProps) HostRef() kitex.RefSetter              { return p.Ref }
+func (p TableRowProps) withStyle(s style.Style) TableRowProps { p.Style = s; return p }
+
+type rootConfig struct {
+	containerStyle style.Style
+}
+
+// RootOption configures the container mounted by CreateRoot.
+type RootOption func(*rootConfig)
+
+// WithContainerStyle replaces the container's default full-viewport style.
+func WithContainerStyle(s style.Style) RootOption {
+	return func(cfg *rootConfig) {
+		cfg.containerStyle = s
+	}
+}
+
+// CreateRoot mounts a full-viewport container and unmounts its tree when eng stops.
+func CreateRoot(eng *Engine, opts ...RootOption) *kitex.Root {
+	if eng == nil {
+		panic("gfx.CreateRoot: nil engine")
+	}
+
+	defaultStyle := style.S().
+		Width(style.Pct(100)).
+		Height(style.Pct(100))
+	if engine.AutoHeight(eng) {
+		defaultStyle = style.S().Width(style.Pct(100))
+	}
+	cfg := rootConfig{
+		containerStyle: defaultStyle,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	container := element.View().Style(cfg.containerStyle)
+	eng.Mount(container)
+
+	root := CreateRootIn(container)
+	eng.OnStop(root.Unmount)
+
+	return root
+}
+
+// CreateRootIn wraps an existing container without mounting or detaching it.
+// The caller owns its lifetime. A nil container yields an inert root.
+func CreateRootIn(container dom.Element) *kitex.Root {
+	return kitex.CreateRoot(vdom.NewHost(container), container)
+}
+
+// Render reconciles n with the Kitex tree in container.
+func Render(n kitex.Node, container dom.Element) {
+	kitex.RenderWithHost(n, vdom.NewHost(container), container)
+}
+
+// Unmount removes the rendered Kitex tree without removing container itself.
+func Unmount(container dom.Element) {
+	Render(nil, container)
+}
+
+// Instantiate creates the DOM nodes for n in doc without attaching them to a container.
+func Instantiate(n kitex.Node, doc dom.Document) []dom.Node {
+	return vdom.Instantiate(n, doc)
+}
+
+// Update applies the changes from old to n to the DOM nodes representing old.
+func Update(n kitex.Node, els []dom.Node, old kitex.Node) {
+	vdom.Update(n, els, old)
+}
+
+// ClearAllSubscriptions removes event listeners installed by GFX props on n and its descendants.
+func ClearAllSubscriptions(n dom.Node) {
+	vdom.ClearAllSubscriptions(n)
+}
 
 // StylableProps is satisfied by ElementProps and all GFX tag *Props structs.
 type StylableProps[P any] interface {

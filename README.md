@@ -342,7 +342,7 @@ Measured on an **Apple M5 Max (`darwin/arm64`, Go 1.27.4, `CGO_ENABLED=0`)**. Se
 | Benchmark | Time | Heap / op | Allocs / op |
 | :--- | ---: | ---: | ---: |
 | 2,000-row dashboard title update ([Terminal](term/engine_bench_test.go)) | `0.78 ms` | `76.0 KB` | `46` |
-| 2,000-row dashboard title update ([GFX](gfx/engine_bench_test.go)) | `1.30 ms` | `97.9 KB` | `117` |
+| 2,000-row dashboard title update ([GFX](gfx/gfx_bench_test.go)) | `1.30 ms` | `97.9 KB` | `117` |
 | Clean repaint flush, 2,000 rows (`BenchmarkEngine_RepaintScaling`) | `0.68 ms` | `0 B` | `0` |
 | Clean frame check, 2,000 rows (Terminal `Unchanged`) | `61.8 ns` | `0 B` | `0` |
 | GFX `Painter` (16 clipped cards + text, warm atlas) | `872 ns` | `0 B` | `0` |

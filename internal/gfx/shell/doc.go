@@ -8,9 +8,11 @@
 // will share it.
 //
 // A [Presenter] provides the surfaces a stack draws on. [Overlay] shows levels
-// as overlays of the owner document; package gfx supplies a presenter that
-// shows each level in an OS popup window. [Place] positions a popup from an
-// anchor with named [Placement] values, flipping and clamping into bounds.
+// as overlays of the owner document; package popup (shell/popup) supplies a
+// presenter that shows each level in an OS popup window. It lives in its own
+// package because it drives engines, which themselves import shell. [Place]
+// positions a popup from an anchor with named [Placement] values, flipping
+// and clamping into bounds.
 //
 // [TitleBarBehavior] decides what presses on the empty parts of a titlebar do
 // (drag, double press, right press) from the platform Traits, [Interactive]
