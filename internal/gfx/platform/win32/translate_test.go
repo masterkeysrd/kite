@@ -882,3 +882,64 @@ func BenchmarkAnchorRectWithExclusion(b *testing.B) {
 	}
 	_ = sink
 }
+
+func TestStyleForResizable(t *testing.T) {
+	const base = wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsClipSiblings
+	tests := []struct {
+		name      string
+		style     uint32
+		resizable bool
+		want      uint32
+	}{
+		{"add", base, true, base | wsThickFrame | wsMaximizeBox},
+		{"remove", base | wsThickFrame | wsMaximizeBox, false, base},
+		{"add twice", base | wsThickFrame | wsMaximizeBox, true, base | wsThickFrame | wsMaximizeBox},
+		{"remove twice", base, false, base},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := styleForResizable(tc.style, tc.resizable); got != tc.want {
+				t.Errorf("styleForResizable(%#x, %v) = %#x, want %#x",
+					tc.style, tc.resizable, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFullscreenStyleRoundTrip(t *testing.T) {
+	const visible = 0x10000000
+	cur := wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsThickFrame |
+		wsMaximizeBox | wsClipSiblings | visible
+	bare := styleWithoutChrome(cur)
+	if bare&chromeStyleBits != 0 {
+		t.Errorf("chrome bits left in %#x", bare)
+	}
+	if bare&visible == 0 || bare&wsClipSiblings == 0 {
+		t.Errorf("non-chrome bits lost: %#x", bare)
+	}
+	if got := styleWithChrome(bare, cur); got != cur {
+		t.Errorf("round trip = %#x, want %#x", got, cur)
+	}
+}
+
+func TestClampAxis(t *testing.T) {
+	tests := []struct {
+		name      string
+		v, lo, hi float32
+		want      float32
+	}{
+		{"inside", 300, 100, 500, 300},
+		{"below", 50, 100, 500, 100},
+		{"above", 900, 100, 500, 500},
+		{"no limits", 900, 0, 0, 900},
+		{"only max", 900, 0, 500, 500},
+		{"only min", 50, 100, 0, 100},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := clampAxis(tc.v, tc.lo, tc.hi); got != tc.want {
+				t.Errorf("clampAxis(%v, %v, %v) = %v, want %v", tc.v, tc.lo, tc.hi, got, tc.want)
+			}
+		})
+	}
+}

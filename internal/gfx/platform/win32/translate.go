@@ -1005,3 +1005,38 @@ func anchorRectWithExclusion(anchor, workArea, exclude geom.Rect, hasExclude boo
 	y = min(max(y, minY), maxY)
 	return geom.Point{X: x, Y: y}
 }
+
+// chromeStyleBits are the window style bits fullscreen takes away: the caption,
+// the resize border, the system menu and the minimize and maximize boxes.
+const chromeStyleBits = wsCaption | wsThickFrame | wsSysMenu | wsMinimizeBox | wsMaximizeBox
+
+// styleForResizable adds or removes the resize border and maximize box, the
+// style bits that make a window user-resizable. Other bits stay as they are.
+func styleForResizable(style uint32, resizable bool) uint32 {
+	const bits = wsThickFrame | wsMaximizeBox
+	if resizable {
+		return style | bits
+	}
+	return style &^ bits
+}
+
+// styleWithoutChrome removes the window chrome for fullscreen.
+func styleWithoutChrome(style uint32) uint32 {
+	return style &^ chromeStyleBits
+}
+
+// styleWithChrome puts the chrome bits saved in chrome back into style.
+func styleWithChrome(style, chrome uint32) uint32 {
+	return styleWithoutChrome(style) | (chrome & chromeStyleBits)
+}
+
+// clampAxis limits v to [lo, hi]. A zero limit means no limit on that side.
+func clampAxis(v, lo, hi float32) float32 {
+	if hi > 0 && v > hi {
+		v = hi
+	}
+	if lo > 0 && v < lo {
+		v = lo
+	}
+	return v
+}

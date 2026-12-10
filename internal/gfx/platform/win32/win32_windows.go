@@ -306,7 +306,7 @@ type minMaxInfo struct {
 	_              point // ptMaxSize
 	_              point // ptMaxPosition
 	ptMinTrackSize point
-	_              point // ptMaxTrackSize
+	ptMaxTrackSize point
 }
 
 type paintStruct struct {
@@ -402,14 +402,25 @@ var (
 
 // Window implements platform.Window backed by a native Win32 HWND.
 type Window struct {
-	hwnd       uintptr
-	style      uint32
-	exStyle    uint32
-	minWidth   float32
-	minHeight  float32
-	role       platform.WindowRole
-	hidden     bool
-	hideOnBlur bool
+	hwnd      uintptr
+	style     uint32
+	exStyle   uint32
+	minWidth  float32
+	minHeight float32
+	maxWidth  float32
+	maxHeight float32
+	role      platform.WindowRole
+
+	// fullscreen is set while the window is restyled to cover its monitor;
+	// the fs* fields hold what leaving fullscreen puts back.
+	fullscreen  bool
+	fsStyle     uint32
+	fsChrome    uint32
+	fsRect      rect
+	fsMaximized bool
+	fsCustomBar bool
+	hidden      bool
+	hideOnBlur  bool
 	// nonActivating marks a floating popup that must never take OS activation
 	// (menu popups); tray panels keep it false so they activate normally.
 	nonActivating bool
@@ -1531,23 +1542,8 @@ func (w *Window) handleMessage(hwnd uintptr, message uint32, wParam, lParam uint
 		return 0
 
 	case wmGetMinMaxInfo:
-		if w.minWidth > 0 || w.minHeight > 0 {
-			if mmi := cPtr[minMaxInfo](lParam); mmi != nil {
-				dpi := w.currentDPI()
-				scale := dpiToScale(dpi)
-				rc := rect{
-					right:  logicalToPhysical(w.minWidth, scale),
-					bottom: logicalToPhysical(w.minHeight, scale),
-				}
-				w.adjustOuterRect(&rc, dpi)
-				if w.minWidth > 0 {
-					mmi.ptMinTrackSize.x = rc.right - rc.left
-				}
-				if w.minHeight > 0 {
-					mmi.ptMinTrackSize.y = rc.bottom - rc.top
-				}
-				return 0
-			}
+		if w.applySizeLimits(cPtr[minMaxInfo](lParam)) {
+			return 0
 		}
 
 	case wmActivate:
