@@ -78,15 +78,17 @@ func (e *Element) SetID(id string) {
 		return
 	}
 	r, hasReg := e.ownerDocument.(idRegistrar)
+	// Use self for registration so wrappers are registered.
+	self, hasSelf := e.self.(dom.Element)
+	if !hasSelf {
+		self = e
+	}
 	if hasReg && e.connected && e.id != "" {
-		r.unregisterID(e.id)
+		r.unregisterID(e.id, self)
 	}
 	e.id = id
-	if hasReg && e.connected && id != "" {
-		// Use self for registration so wrappers are registered.
-		if el, ok := e.self.(dom.Element); ok {
-			r.registerID(id, el)
-		}
+	if hasReg && e.connected && id != "" && hasSelf {
+		r.registerID(id, self)
 	}
 }
 

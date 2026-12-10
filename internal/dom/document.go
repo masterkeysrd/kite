@@ -16,7 +16,7 @@ import (
 // the O(1) ID map without creating an import cycle or exposing internals.
 type idRegistrar interface {
 	registerID(id string, el dom.Element)
-	unregisterID(id string)
+	unregisterID(id string, el dom.Element)
 }
 
 type OverlayRecord struct {
@@ -914,9 +914,7 @@ func (d *Document) registerNode(n dom.Node) {
 
 func (d *Document) unregisterNode(n dom.Node) {
 	if el, ok := n.(dom.Element); ok {
-		if id := el.ID(); id != "" {
-			delete(d.byID, id)
-		}
+		d.unregisterID(el.ID(), el)
 	}
 }
 
@@ -926,7 +924,22 @@ func (d *Document) registerID(id string, el dom.Element) {
 	}
 }
 
-func (d *Document) unregisterID(id string) {
+// unregisterID removes the index entry for id only when it still belongs to
+// el. A node that replaced el under the same id keeps its registration.
+func (d *Document) unregisterID(id string, el dom.Element) {
+	if id == "" {
+		return
+	}
+	cur, ok := d.byID[id]
+	if !ok {
+		return
+	}
+	if cur != el {
+		b := asBase(cur)
+		if b == nil || b != asBase(el) {
+			return
+		}
+	}
 	delete(d.byID, id)
 }
 
