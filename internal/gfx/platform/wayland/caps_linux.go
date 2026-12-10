@@ -28,5 +28,11 @@ func (w *Window) Capabilities() platform.Caps {
 	if !w.HasAppMenuHost() {
 		c &^= platform.CapAppMenu
 	}
+	if w.xdgToplevel == 0 {
+		c &^= platform.CapFullscreen
+	}
+	if w.xdgActivation == 0 {
+		c &^= platform.CapActivation
+	}
 	return c
 }

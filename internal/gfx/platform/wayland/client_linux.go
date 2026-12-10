@@ -520,6 +520,9 @@ type Window struct {
 	frameless          bool
 	resizable          bool
 	minW, minH         float32
+	maxW, maxH         float32
+	fullscreen         bool
+	minimized          bool
 	visible            bool
 	pinned             bool
 	hideOnBlur         bool
@@ -1711,6 +1714,7 @@ func (w *Window) Minimize() {
 	if w.closed.Load() || w.display == 0 {
 		return
 	}
+	w.minimized = true
 	if w.xdgToplevel != 0 {
 		marshal(w.xdgToplevel, xdgToplevelOpSetMinimized, nil, 0)
 		wl.displayFlush(w.display)
@@ -3412,12 +3416,14 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 		return
 	}
 	if arr != nil {
-		var maximized, activated bool
+		var maximized, activated, fullscreen bool
 		if arr.Data != nil && arr.Size >= 4 {
 			count := int(arr.Size / 4)
 			states := unsafe.Slice(arr.Data, count)
 			for _, st := range states {
 				switch st {
+				case xdgToplevelStateFullscreen:
+					fullscreen = true
 				case xdgToplevelStateMaximized:
 					maximized = true
 				case xdgToplevelStateActivated:
@@ -3430,6 +3436,10 @@ func onXdgToplevelConfigure(data, _ uintptr, width, height int32, arr *wlArray) 
 			w.wasActivated = true
 		}
 		w.maximized = maximized
+		w.fullscreen = fullscreen
+		if activated {
+			w.minimized = false
+		}
 		w.activated = activated
 		if w.wasActivated && prevActivated && !activated {
 			if len(w.activePopups) > 0 && !w.activePopups[0].popupGrabbed {
