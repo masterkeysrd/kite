@@ -81,6 +81,7 @@ type Engine struct {
 	surface                            gpu.Surface
 	ownsTargets                        bool
 	options                            Options
+	caps                               atomic.Uint64
 	tracer                             *trace.Tracer
 	version                            uint64
 	requested, closed, xray            atomic.Bool
@@ -383,6 +384,17 @@ func (e *Engine) FocusedTarget() event.EventTarget {
 
 func (e *Engine) ScaleFactor() float32 {
 	return e.options.ScaleFactor
+}
+
+// Caps returns the native window capabilities bound with [Engine.SetCaps].
+// It is zero until a host binds a window.
+func (e *Engine) Caps() platform.Caps {
+	return platform.Caps(e.caps.Load())
+}
+
+// SetCaps records the capabilities of the native window driving e.
+func (e *Engine) SetCaps(c platform.Caps) {
+	e.caps.Store(uint64(c))
 }
 
 // Traits returns the OS behavioural conventions this engine's UI renders with.

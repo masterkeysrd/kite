@@ -374,6 +374,7 @@ func (h *windowHost) Run(ctx context.Context, eng *Engine) (err error) {
 }
 
 func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference, appMenuPref AppMenuPreference) {
+	eng.SetCaps(platform.CapsOf(win))
 	AttachContextMenuFallback(eng)
 	appMenuTarget, isAppMenuTarget := win.(platform.AppMenuTarget)
 	hasAppMenuHost := isAppMenuTarget && appMenuTarget.HasAppMenuHost()

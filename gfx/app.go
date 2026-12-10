@@ -720,9 +720,10 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref C
 		return
 	}
 
-	_, hasScreenCoords := win.(platform.ScreenCoordsTarget)
-	_, hasChildPopup := win.(platform.ChildPopupTarget)
-	_, hasNativeCtx := win.(platform.ContextMenuTarget)
+	caps := eng.Caps()
+	hasScreenCoords := caps.Has(platform.CapScreenCoords)
+	hasChildPopup := caps.Has(platform.CapChildPopups)
+	hasNativeCtx := caps.Has(platform.CapContextMenu)
 	canFloat := hasScreenCoords || hasChildPopup
 
 	if canFloat {

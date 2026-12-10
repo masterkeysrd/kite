@@ -130,7 +130,7 @@ func (h *popupMenuHost) show(parentWin platform.Window, parentEng *Engine, m men
 		}
 		return h.openLevel(0, parentEng, m, screenPt, onDismiss)
 	}
-	if _, ok := parentWin.(platform.ChildPopupTarget); ok {
+	if parentEng.Caps().Has(platform.CapChildPopups) {
 		anchor := geom.Rect{
 			Origin: geom.Point{X: clientX, Y: clientY},
 			Size:   geom.Size{Width: 1, Height: 1},
@@ -424,6 +424,7 @@ func (h *popupMenuHost) ensureChildLevel(depth int, rootParent platform.Window, 
 	})
 
 	lvl.win = win
+	lvl.eng.SetCaps(platform.CapsOf(win))
 	lvl.surf = surf
 	lvl.root = CreateRoot(eng)
 
@@ -600,6 +601,7 @@ func (h *popupMenuHost) ensureLevel(depth int, parentEng *Engine) (*popupLevel, 
 	})
 
 	lvl.win = win
+	lvl.eng.SetCaps(platform.CapsOf(win))
 	lvl.surf = surf
 	lvl.root = CreateRoot(eng)
 
@@ -808,6 +810,7 @@ func (h *popupMenuHost) ensureTrayLevel(depth int, parentEng *Engine) (*popupLev
 	})
 
 	lvl.win = win
+	lvl.eng.SetCaps(platform.CapsOf(win))
 	lvl.surf = surf
 	lvl.root = CreateRoot(eng)
 
@@ -1173,7 +1176,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *Engine) {
 			lvl.eng.SetColorSchemePreference(parentTheme.Preference)
 		}
 		if !lvl.eng.Theme().Equal(parentTheme) {
-			if _, hasThemeTarget := lvl.win.(platform.ThemeTarget); !hasThemeTarget {
+			if !lvl.eng.Caps().Has(platform.CapTheme) {
 				lvl.eng.SetTheme(parentTheme)
 			} else {
 				cur := lvl.eng.Theme()

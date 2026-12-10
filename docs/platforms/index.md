@@ -51,6 +51,27 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 A dash means the port does not offer the feature today.
 
+### GFX backend capabilities
+
+Each native GFX window reports the optional features it implements as a `platform.Caps` set (`platform.CapsOf`). A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only when a KDE global menu host is active, and `SetOpacity` falls back to client-side scene alpha where the OS cannot apply it.
+
+| Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
+| --- | --- | --- | --- | --- | --- |
+| Input method (IME) caret | Yes | Yes | Yes | — | — |
+| Application menu | Yes | — | KDE global menu | KDE global menu | — |
+| Native context menu | Yes | — | — | — | — |
+| Window system menu | — | Yes | Yes | — | — |
+| Panels (show/hide, anchor, pin) | Yes | Yes | Yes | Yes | — |
+| Client-to-screen coordinates | Yes | Yes | — | Yes | — |
+| Compositor frame sync | — | — | Yes | — | — |
+| Child popup windows | — | — | Yes | — | — |
+| OS theme and color scheme | Yes | Yes | Yes | Yes | Yes |
+| Translucent backdrop | Yes | Yes | Yes | Yes | Yes |
+| Transparent surface | Yes | Yes | Yes | Yes | Yes |
+| Whole-window opacity | Yes | Yes | Yes | Yes | Yes |
+| Runtime titlebar style | Yes | Yes | Yes | Yes | — |
+| Window controls (drag, resize, min/max) | Yes | Yes | Yes | Yes | — |
+
 ## Share logic, write a view per port
 
 Put state and behavior in a plain Kitex function that returns Go values. Each port then supplies a thin view. This hook has no port imports, so both ports use it unchanged:
