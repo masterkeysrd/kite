@@ -270,6 +270,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 
 func TestWindowThemeAndBackdropFallback(t *testing.T) {
 	w := &Window{
+		opacity: 1,
 		theme: theme.Theme{
 			SystemScheme: theme.SchemeDark,
 			Scheme:       theme.SchemeDark,
@@ -389,8 +390,11 @@ func TestSetOpacityClamps(t *testing.T) {
 	if got := w.Opacity(); got != 1 {
 		t.Errorf("Opacity() = %v, want 1 after clamping high", got)
 	}
-	if !w.SetOpacity(-1) || w.Opacity() != 0 {
-		t.Errorf("Opacity() = %v, want 0 after clamping low", w.Opacity())
+	if w.SetOpacity(-1) {
+		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+	}
+	if got := w.Opacity(); got != 0 {
+		t.Errorf("Opacity() = %v, want 0 after clamping low", got)
 	}
 	w.SetOpacity(0.25)
 	if got := w.Opacity(); got != 0.25 {
@@ -402,8 +406,11 @@ func TestSetOpacityClamps(t *testing.T) {
 
 	nan := float32(0)
 	nan = nan / nan
-	if !w.SetOpacity(nan) || w.Opacity() != 1 {
-		t.Errorf("Opacity() = %v after NaN, want 1", w.Opacity())
+	if w.SetOpacity(nan) {
+		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+	}
+	if got := w.Opacity(); got != 1 {
+		t.Errorf("Opacity() = %v after NaN, want 1", got)
 	}
 }
 
