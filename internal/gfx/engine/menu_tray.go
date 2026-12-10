@@ -9,6 +9,8 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	port "github.com/masterkeysrd/kite/internal/gfx"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -174,11 +176,20 @@ func SetAppMenuHosted(e *Engine, available bool) {
 // MenuHost holds the internal host-side callbacks that wire an [Engine] to
 // native OS menu targets and Kite's built-in context-menu fallback.
 type MenuHost struct {
-	OnAppMenu             func(menu.Menu)
-	OnContextMenu         func(menu.Menu, float32, float32) bool
-	OnContextMenuFallback func(menu.Menu, float32, float32)
+	OnAppMenu func(menu.Menu)
+	// OnContextMenu opens the OS context menu and reports success.
+	OnContextMenu func(menu.Menu, float32, float32) bool
+	// OnContextMenuManaged opens Kite's menu in OS popup windows and reports
+	// success; false falls through to the in-window overlay.
+	OnContextMenuManaged func(menu.Menu, float32, float32, shell.Options) bool
+	// OnContextMenuFallback opens Kite's menu as in-window overlays.
+	OnContextMenuFallback func(menu.Menu, float32, float32, shell.Options)
 	OnContextMenuClose    func()
 	OnWindowMenu          func(float32, float32) bool
+	// ResolveContextMenu reports the presentation in effect for a menu opened
+	// with or without a renderer. Nil means native whenever OnContextMenu is
+	// set.
+	ResolveContextMenu func(hasRenderer bool) platform.Presentation
 }
 
 // ConfigureMenuHost atomically updates e's internal [MenuHost] callbacks.
@@ -223,13 +234,29 @@ func (e *Engine) SetAppMenu(m menu.Menu) {
 // native context menu handler if registered and returning true, or storing the
 // active context menu and invoking the fallback handler otherwise.
 func (e *Engine) ShowContextMenu(m menu.Menu, x, y float32) {
+	e.ShowContextMenuWith(m, x, y, shell.Options{})
+}
+
+// ShowContextMenuWith is like [Engine.ShowContextMenu] with a renderer and
+// placement. A renderer resolves an automatic presentation to managed, and
+// the OS menu is used only when the resolved presentation is native.
+func (e *Engine) ShowContextMenuWith(m menu.Menu, x, y float32, opts shell.Options) {
 	cloned := m.Clone()
 
 	e.menuMu.RLock()
-	handler := e.menuHost.OnContextMenu
+	host := e.menuHost
 	e.menuMu.RUnlock()
 
-	if handler != nil && handler(cloned.Clone(), x, y) {
+	native := host.OnContextMenu != nil
+	if native && host.ResolveContextMenu != nil {
+		native = host.ResolveContextMenu(opts.Renderer != nil) == platform.PresentNative
+	}
+	if native && host.OnContextMenu(cloned.Clone(), x, y) {
+		e.CloseContextMenu()
+		return
+	}
+	if host.OnContextMenuManaged != nil &&
+		host.OnContextMenuManaged(cloned.Clone(), x, y, opts) {
 		e.CloseContextMenu()
 		return
 	}
@@ -242,7 +269,7 @@ func (e *Engine) ShowContextMenu(m menu.Menu, x, y float32) {
 	e.menuMu.Unlock()
 
 	if fallback != nil {
-		fallback(cloned.Clone(), x, y)
+		fallback(cloned.Clone(), x, y, opts)
 	}
 }
 

@@ -109,7 +109,7 @@ var App = kitex.FC("CapabilitiesApp", func(p AppProps) kitex.Node {
 	showContextMenu := func(x, y float32) {
 		if win := gfx.WindowOf(getDoc()); win != nil {
 			ctxMenu := buildContextMenu(store, store.snapshot(), p.Actions, tr)
-			win.ShowContextMenu(ctxMenu, x, y)
+			win.ShowContextMenu(ctxMenu, gfx.Point{X: x, Y: y}, gfx.ContextMenuOptions{})
 			store.log(fmt.Sprintf("ContextMenu: opened at (%.0f, %.0f)", x, y))
 		}
 	}
@@ -304,6 +304,7 @@ var TabContent = kitex.FC("TabContent", func(p TabContentProps) kitex.Node {
 					Store:           p.Store,
 					Snap:            p.Snap,
 					Actions:         p.Actions,
+					Tray:            p.Tray,
 					ShowContextMenu: p.ShowContextMenu,
 				}),
 			)
@@ -438,10 +439,10 @@ func runMultiSurface(
 				panel.SetPinned(v)
 			}
 		},
-		SetContextMenuPreference: func(p gfx.ContextMenuPreference) gfx.ContextMenuPreference {
+		SetContextMenuPresentation: func(p gfx.Presentation) gfx.Presentation {
 			if mainWin != nil {
-				mainWin.SetContextMenuPreference(p)
-				return mainWin.Config().ContextMenuPreference
+				mainWin.SetContextMenuPresentation(p)
+				return mainWin.Config().ContextMenu.Presentation
 			}
 			return p
 		},
@@ -486,19 +487,19 @@ func runMultiSurface(
 	}
 
 	initialSnap := store.snapshot()
-	ctxPref := gfx.ContextMenuAuto
+	ctxPref := gfx.PresentAuto
 	if customMenus {
-		ctxPref = gfx.ContextMenuCustom
+		ctxPref = gfx.PresentManaged
 	}
 	mainWinCfg := gfx.WindowConfig{
-		Title:                 "Kite Capabilities",
-		Width:                 mainWindowWidth,
-		Height:                mainWindowHeight,
-		Backdrop:              gfx.BackdropWindow,
-		Transparent:           true,
-		ContextMenuPreference: ctxPref,
-		CloseAction:           gfx.CloseHide,
-		AppMenu:               buildMainMenuBar(store, initialSnap, actions),
+		Title:       "Kite Capabilities",
+		Width:       mainWindowWidth,
+		Height:      mainWindowHeight,
+		Backdrop:    gfx.BackdropWindow,
+		Transparent: true,
+		ContextMenu: gfx.ContextMenuConfig{Presentation: ctxPref},
+		CloseAction: gfx.CloseHide,
+		AppMenu:     buildMainMenuBar(store, initialSnap, actions),
 	}
 	// Transparent: true keeps the per-pixel transparent surface armed at all
 	// times; on macOS the window stays opaque until TitleBarCustom is active,
@@ -517,15 +518,15 @@ func runMultiSurface(
 	}
 
 	customWin = app.AddWindow(gfx.WindowConfig{
-		Title:                 "Kite Custom Titlebar",
-		Width:                 760,
-		Height:                480,
-		Hidden:                true,
-		Transparent:           true,
-		Backdrop:              gfx.BackdropNone,
-		TitleBarStyle:         gfx.TitleBarCustom,
-		ContextMenuPreference: ctxPref,
-		CloseAction:           gfx.CloseHide,
+		Title:         "Kite Custom Titlebar",
+		Width:         760,
+		Height:        480,
+		Hidden:        true,
+		Transparent:   true,
+		Backdrop:      gfx.BackdropNone,
+		TitleBarStyle: gfx.TitleBarCustom,
+		ContextMenu:   gfx.ContextMenuConfig{Presentation: ctxPref},
+		CloseAction:   gfx.CloseHide,
 	})
 
 	panel = app.AddPanel(gfx.PanelConfig{
@@ -586,7 +587,7 @@ func main() {
 	store := newCapabilitiesStore()
 	if *customMenus {
 		store.update(func(st *capabilitiesSnapshot) {
-			st.ContextMenuPref = gfx.ContextMenuCustom
+			st.ContextMenuPref = gfx.PresentManaged
 		})
 	}
 	if *customTitleBar {

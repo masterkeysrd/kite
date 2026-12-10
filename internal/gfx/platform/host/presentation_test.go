@@ -1,0 +1,92 @@
+package host
+
+import (
+	"testing"
+
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
+)
+
+func TestResolvePresentation(t *testing.T) {
+	const (
+		auto    = platform.PresentAuto
+		native  = platform.PresentNative
+		managed = platform.PresentManaged
+	)
+	tests := []struct {
+		name      string
+		p         platform.Presentation
+		renderer  bool
+		preferred bool
+		supported bool
+		want      platform.Presentation
+		warned    bool
+	}{
+		{"auto, traits native", auto, false, true, true, native, false},
+		{"auto, traits managed", auto, false, false, true, managed, false},
+		{"auto, preferred but unsupported", auto, false, true, false, managed, false},
+		{"auto with renderer", auto, true, true, true, managed, false},
+		{"native supported", native, false, false, true, native, false},
+		{"native supported with renderer", native, true, false, true, native, false},
+		{"native unsupported warns", native, false, false, false, managed, true},
+		{"native unsupported with renderer", native, true, false, false, managed, false},
+		{"managed", managed, false, true, true, managed, false},
+		{"managed with renderer", managed, true, true, true, managed, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, warn := ResolvePresentation(
+				"ContextMenu", tc.p, tc.renderer, tc.preferred, tc.supported,
+			)
+			if got != tc.want {
+				t.Errorf("presentation = %v, want %v", got, tc.want)
+			}
+			if (warn != nil) != tc.warned {
+				t.Errorf("warning = %v, want warned=%v", warn, tc.warned)
+			}
+		})
+	}
+}
+
+func TestResolveContextMenuReadsCapsAndTraits(t *testing.T) {
+	h, err := New(State{Traits: platform.Traits{
+		ShortcutOS:                "darwin",
+		PrefersNativeContextMenus: true,
+	}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	got, _ := h.ResolveContextMenu(platform.PresentAuto, false, platform.CapContextMenu)
+	if got != platform.PresentNative {
+		t.Errorf("auto with cap = %v, want Native", got)
+	}
+	got, _ = h.ResolveContextMenu(platform.PresentAuto, false, 0)
+	if got != platform.PresentManaged {
+		t.Errorf("auto without cap = %v, want Managed", got)
+	}
+}
+
+func TestResolveSurfaceContextMenu(t *testing.T) {
+	h := newTestHost(t, "linux", 0, true, Config{})
+	res, warns, err := h.Resolve(SurfaceSpec{ContextMenu: platform.PresentNative})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if res.Spec.ContextMenu != platform.PresentManaged {
+		t.Errorf("ContextMenu = %v, want Managed", res.Spec.ContextMenu)
+	}
+	if len(warns) != 1 || warns[0].Field != "ContextMenu" {
+		t.Errorf("warnings = %v, want one ContextMenu warning", warns)
+	}
+
+	_, warns, err = h.Resolve(SurfaceSpec{
+		ContextMenu:         platform.PresentNative,
+		ContextMenuRenderer: true,
+	})
+	if err != nil || len(warns) != 0 {
+		t.Errorf("with renderer: err=%v warns=%v, want none", err, warns)
+	}
+
+	if _, _, err = h.Resolve(SurfaceSpec{ContextMenu: 9}); err == nil {
+		t.Error("unknown presentation must be an error")
+	}
+}

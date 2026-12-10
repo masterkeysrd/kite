@@ -23,7 +23,7 @@ platforms: [GFX]
 | `Transparent` | Opt into a per-pixel transparent surface so OS or page content shows through (the clear color becomes transparent unless `ClearColor` is set) |
 | `Backdrop`, `ColorSchemePreference` | Native translucent material and light/dark override; both can change later through `WindowHandle` setters |
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
-| `AppMenu`, `AppMenuPreference`, `ContextMenuPreference` | Initial application menu and how menus are presented (`Auto`, `Native` or `Custom`) |
+| `AppMenu`, `AppMenuPreference`, `ContextMenu` | Initial application menu and how menus are presented (`AppMenuPreference`: `Auto`, `Native` or `Custom`; `ContextMenu.Presentation`: `PresentAuto`, `PresentNative` or `PresentManaged`) |
 | `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` overrides it at runtime |
 | `CanvasID` | In a browser, the `<canvas id="...">` to draw into |
 
@@ -48,7 +48,7 @@ err := gfx.Run(ctx, gfx.WindowConfig{
 
 `WindowHandle` and `PanelHandle` share one set of methods for state, configuration and change notification; `PanelHandle` adds `Toggle`, `ShowAnchored` and `SetPinned`. Everything works without Kitex.
 
-- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBarStyle`, `SetAppMenuPreference`, `SetContextMenuPreference`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
+- **Setters** (`SetTitle`, `SetOpacity`, `SetBackdrop`, `SetColorSchemePreference`, `SetTitleBarStyle`, `SetAppMenuPreference`, `SetContextMenuPresentation`, `Show`, `Hide`, `Maximize`, `Minimize`, `Restore`) return nothing. They may be called from any goroutine and are applied on the platform thread. They go through the same validation and capability fallbacks as the config; a fallback or an unsupported operation is recorded as a warning (`App.ResolvedConfig().Warnings`) and an invalid value is ignored.
 - **`State() gfx.WindowState`** holds the actual values after fallbacks. **`Config() gfx.SurfaceConfig`** holds what the app asked for. Both are safe to call from any goroutine.
 - **`OnStateChange(func(gfx.WindowState, gfx.Changed)) (cancel func())`** runs after every change with the new snapshot and a `Changed` bit mask (`ChangedTitle`, `ChangedSize`, `ChangedOpacity`, ...; test a flag with `c.Has(gfx.ChangedOpacity)`). The same change is dispatched on the window's document as `gfx.EventWindowStateChange` with a `*gfx.WindowStateEvent`.
 - **`gfx.WindowOf(n)`** and **`gfx.PanelOf(n)`** return the handle of the window or panel whose document contains a node, so imperative widgets never need the engine.

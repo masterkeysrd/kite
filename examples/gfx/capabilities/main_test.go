@@ -212,14 +212,14 @@ func TestOverviewQuickActions(t *testing.T) {
 func TestAppMenuAndShortcuts(t *testing.T) {
 	store := newCapabilitiesStore()
 	var quitCalls, hideCalls int
-	var ctxPrefChanges []gfx.ContextMenuPreference
+	var ctxPrefChanges []gfx.Presentation
 	env := gfxtest.New(t, mainWindowWidth, mainWindowHeight)
 	env.Render(App.Props(AppProps{
 		Store: store,
 		Actions: hostActions{
 			Quit:           func() { quitCalls++ },
 			HideMainWindow: func() { hideCalls++ },
-			SetContextMenuPreference: func(p gfx.ContextMenuPreference) gfx.ContextMenuPreference {
+			SetContextMenuPresentation: func(p gfx.Presentation) gfx.Presentation {
 				ctxPrefChanges = append(ctxPrefChanges, p)
 				return p
 			},
@@ -288,20 +288,21 @@ func TestAppMenuAndShortcuts(t *testing.T) {
 	env.Play(refreshShortcut)
 	expectContains(t, env, "event-log", "MenuBar: Refresh Capabilities")
 
-	// Toggling ContextMenuPreference (Auto | Native | Custom) must NOT alter AppMenu hosting.
-	click(t, env, "btn-ctxmenu-custom")
-	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Custom / Popup")
+	// Toggling the context menu presentation (Auto | Native | Managed) must NOT
+	// alter AppMenu hosting.
+	click(t, env, "btn-ctxmenu-managed")
+	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Managed / Popup")
 	gfxtest.Expect(t, env.GetNodeByID("appmenu-host-pill")).ToHaveTextContent("Host: OS Global Bar")
 	click(t, env, "btn-ctxmenu-native")
 	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Native / Popup")
 	click(t, env, "btn-ctxmenu-auto")
 	gfxtest.Expect(t, env.GetNodeByID("context-pref-pill")).ToHaveTextContent("Auto / Popup")
 	if len(ctxPrefChanges) != 3 ||
-		ctxPrefChanges[0] != gfx.ContextMenuCustom ||
-		ctxPrefChanges[1] != gfx.ContextMenuNative ||
-		ctxPrefChanges[2] != gfx.ContextMenuAuto {
+		ctxPrefChanges[0] != gfx.PresentManaged ||
+		ctxPrefChanges[1] != gfx.PresentNative ||
+		ctxPrefChanges[2] != gfx.PresentAuto {
 		t.Fatalf(
-			"ctxPrefChanges = %v, want [ContextMenuCustom ContextMenuNative ContextMenuAuto]",
+			"ctxPrefChanges = %v, want [PresentManaged PresentNative PresentAuto]",
 			ctxPrefChanges,
 		)
 	}

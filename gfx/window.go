@@ -31,7 +31,12 @@ const (
 	TitleBarCustom = platform.TitleBarCustom
 )
 
-func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference, appMenuPref AppMenuPreference) {
+func wireWindowMenuTargets(
+	win platform.Window,
+	eng *Engine,
+	resolveCtx func(hasRenderer bool) Presentation,
+	appMenuPref AppMenuPreference,
+) {
 	eng.SetCaps(platform.CapsOf(win))
 	AttachContextMenuFallback(eng)
 	appMenuTarget, isAppMenuTarget := win.(platform.AppMenuTarget)
@@ -53,11 +58,10 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenu
 			h.OnAppMenu = nil
 		}
 		h.OnContextMenu = nil
-		if ctxPref != ContextMenuCustom {
-			if cm, ok := win.(platform.ContextMenuTarget); ok {
-				h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-					return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
-				}
+		h.ResolveContextMenu = resolveCtx
+		if cm, ok := win.(platform.ContextMenuTarget); ok {
+			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
+				return cm.ShowContextMenu(wrapMenuCallbacks(eng, m), x, y)
 			}
 		}
 		h.OnWindowMenu = nil
@@ -80,6 +84,8 @@ func clearWindowMenuTargets(eng *Engine) {
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
 		h.OnAppMenu = nil
 		h.OnContextMenu = nil
+		h.OnContextMenuManaged = nil
+		h.ResolveContextMenu = nil
 		h.OnWindowMenu = nil
 	})
 }

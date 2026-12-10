@@ -213,8 +213,8 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 		btnStyle = btnStyle.
 			Height(style.Px(26)).
 			Padding(0, 10).
-			Color(pal.text).
-			FontSize(pal.fontSize).
+			Color(pal.Text).
+			FontSize(pal.FontSize).
 			Border(style.BorderRounded(0, style.Transparent, 6))
 	}
 	btnStyle = btnStyle.Merge(props.Style)
@@ -224,7 +224,7 @@ var MenuButton = kitex.FC("MenuButton", func(props MenuButtonProps) kitex.Node {
 	case props.Icon != nil:
 		content = Image(ImageProps{
 			Source: props.Icon,
-			Style:  style.S().Width(style.Px(pal.iconSize)).Height(style.Px(pal.iconSize)),
+			Style:  style.S().Width(style.Px(pal.IconSize)).Height(style.Px(pal.IconSize)),
 		})
 	case iconOnly:
 		content = Image(ImageProps{
@@ -359,7 +359,7 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 		pressRef.Current = &titleBarPressState{}
 	}
 
-	bg := pal.barBg
+	bg := pal.BarBg
 	if backdropActive {
 		bg = style.Transparent
 	}
@@ -391,10 +391,10 @@ var TitleBar = kitex.FC("TitleBar", func(props TitleBarProps) kitex.Node {
 		Height(style.Px(height)).
 		Padding(0, 10).
 		Background(bg).
-		Color(pal.text).
+		Color(pal.Text).
 		Border(style.Border{
 			Widths: style.Edges{Bottom: 1},
-			Color:  pal.barBorder,
+			Color:  pal.BarBorder,
 		}).
 		Merge(props.Style)
 	if *showControls && captionPreset.flushRight {

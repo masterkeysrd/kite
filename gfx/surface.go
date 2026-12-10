@@ -27,7 +27,7 @@ type surface struct {
 	mu          sync.Mutex
 	win         platform.Window
 	opts        platform.WindowOptions
-	ctxMenuPref ContextMenuPreference
+	ctxMenu     Presentation
 	appMenuPref AppMenuPreference
 	opacity     float32
 	opacitySet  bool
@@ -44,14 +44,14 @@ func newSurface(
 	eng *Engine,
 	opts platform.WindowOptions,
 	appMenuPref AppMenuPreference,
-	ctxMenuPref ContextMenuPreference,
+	ctxMenu Presentation,
 ) *surface {
 	s := &surface{
 		app:         app,
 		eng:         eng,
 		opts:        opts,
 		appMenuPref: appMenuPref,
-		ctxMenuPref: ctxMenuPref,
+		ctxMenu:     ctxMenu,
 	}
 	engine.ConfigureStateNotifier(eng, s.notify)
 	engine.SetOwner(eng, s)
@@ -75,8 +75,8 @@ type SurfaceConfig struct {
 	ColorSchemePreference Preference
 	// AppMenuPreference is the requested application menu presentation.
 	AppMenuPreference AppMenuPreference
-	// ContextMenuPreference is the requested context menu presentation.
-	ContextMenuPreference ContextMenuPreference
+	// ContextMenu is the requested context menu configuration.
+	ContextMenu ContextMenuConfig
 	// Pinned is the requested panel pin state; always false for windows.
 	Pinned bool
 }
@@ -97,7 +97,7 @@ func (s *surface) Config() SurfaceConfig {
 		Backdrop:              s.opts.Backdrop,
 		ColorSchemePreference: s.opts.ColorSchemePreference,
 		AppMenuPreference:     s.appMenuPref,
-		ContextMenuPreference: s.ctxMenuPref,
+		ContextMenu:           ContextMenuConfig{Presentation: s.ctxMenu},
 		Pinned:                s.pinned.Load(),
 	}
 }
@@ -130,14 +130,15 @@ func (s *surface) State() WindowState {
 	ctrl := engine.ReadWindowControls(s.eng)
 	s.mu.Lock()
 	st := WindowState{
-		Title:                 s.opts.Title,
-		AlwaysOnTop:           s.opts.AlwaysOnTop,
-		TitleBar:              s.opts.TitleBarStyle,
-		AppMenuPreference:     s.appMenuPref,
-		ContextMenuPreference: s.ctxMenuPref,
+		Title:             s.opts.Title,
+		AlwaysOnTop:       s.opts.AlwaysOnTop,
+		TitleBar:          s.opts.TitleBarStyle,
+		AppMenuPreference: s.appMenuPref,
 	}
+	requested := s.ctxMenu
 	opened := s.win != nil
 	s.mu.Unlock()
+	st.ContextMenu = s.resolveContextMenu(requested, false)
 	if opened || s.app == nil {
 		st.TitleBar = TitleBarNative
 		if ctrl.CustomTitleBar {
@@ -248,6 +249,35 @@ func (s *surface) liveSpec() host.SurfaceSpec {
 	s.mu.Unlock()
 	spec.Opacity = engine.Opacity(s.eng)
 	return spec
+}
+
+// resolveContextMenu applies the resolution rules to requested for this
+// surface's backend capabilities. hasRenderer reports that a renderer was
+// found by the renderer lookup.
+func (s *surface) resolveContextMenu(requested Presentation, hasRenderer bool) Presentation {
+	caps := s.eng.Caps()
+	if s.app != nil && s.app.host != nil {
+		res, _ := s.app.host.ResolveContextMenu(requested, hasRenderer, caps)
+		return res
+	}
+	res, _ := host.ResolvePresentation(
+		"ContextMenu", requested, hasRenderer, false, caps.Has(platform.CapContextMenu),
+	)
+	return res
+}
+
+// contextMenuResolver returns the function the engine calls to decide, for each
+// menu it opens, whether the OS or Kite handles it.
+func (s *surface) contextMenuResolver() func(hasRenderer bool) Presentation {
+	return func(hasRenderer bool) Presentation {
+		return s.resolveContextMenu(s.requestedContextMenu(), hasRenderer)
+	}
+}
+
+func (s *surface) requestedContextMenu() Presentation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ctxMenu
 }
 
 func (s *surface) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {

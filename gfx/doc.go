@@ -42,6 +42,15 @@
 // [WindowOf] finds the handle from any node, and [UseWindowState] reads the
 // state from a component.
 //
+// # Window chrome
+//
+// Menus and, later, titlebars belong to the window rather than to its
+// content. Their imperative widgets and renderer interfaces live in
+// [github.com/masterkeysrd/kite/gfx/chrome]; this package adds the Kitex
+// wrappers, such as [ContextMenu], [UseContextMenu] and [KitexMenu]. Config
+// says who handles a slot ([Presentation]: the OS or Kite) and a renderer
+// says what a Kite-handled slot looks like.
+//
 // # Rendering without a window
 //
 // The [github.com/masterkeysrd/kite/gfx/offscreen] package creates engines that

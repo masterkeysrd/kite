@@ -32,6 +32,10 @@ type Traits struct {
 	// OS's translucent toolbar ink (macOS) instead of full-strength label
 	// colors.
 	TranslucentToolbarInk bool
+	// PrefersNativeContextMenus reports that the OS context menu is the
+	// convention on this platform, so [PresentAuto] resolves to
+	// [PresentNative] when the backend supports it.
+	PrefersNativeContextMenus bool
 }
 
 // TitleBarChrome selects the caption button visual preset drawn by app-drawn

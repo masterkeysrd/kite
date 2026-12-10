@@ -199,7 +199,7 @@ var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenuPreference` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
+For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenu` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
 
 ## Hook reference
 

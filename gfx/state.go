@@ -91,8 +91,9 @@ type WindowState struct {
 	AppMenuHosted bool
 	// AppMenuPreference is the active application menu presentation.
 	AppMenuPreference AppMenuPreference
-	// ContextMenuPreference is the active context menu presentation.
-	ContextMenuPreference ContextMenuPreference
+	// ContextMenu is the context menu presentation in effect, after
+	// resolution: always [PresentNative] or [PresentManaged].
+	ContextMenu Presentation
 	// Pinned reports whether a panel stays open across blur and Escape. It is
 	// always false for windows.
 	Pinned bool
@@ -140,7 +141,7 @@ const (
 	ChangedDisplay
 	// ChangedAppMenu reports a new AppMenuHosted or AppMenuPreference.
 	ChangedAppMenu
-	// ChangedContextMenu reports a new ContextMenuPreference.
+	// ChangedContextMenu reports a new ContextMenu.
 	ChangedContextMenu
 	// ChangedPinned reports a new Pinned.
 	ChangedPinned
@@ -201,7 +202,7 @@ func diffState(prev, next WindowState) Changed {
 		ChangedDisplay)
 	set(prev.AppMenuHosted != next.AppMenuHosted ||
 		prev.AppMenuPreference != next.AppMenuPreference, ChangedAppMenu)
-	set(prev.ContextMenuPreference != next.ContextMenuPreference, ChangedContextMenu)
+	set(prev.ContextMenu != next.ContextMenu, ChangedContextMenu)
 	set(prev.Pinned != next.Pinned, ChangedPinned)
 	return c
 }

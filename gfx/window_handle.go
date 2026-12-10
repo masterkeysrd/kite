@@ -6,6 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
+	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
 // WindowHandle controls a window registered with [App.AddWindow]. Its state,
@@ -162,19 +163,29 @@ func (w *WindowHandle) SetAppMenuPreference(p AppMenuPreference) {
 	})
 }
 
-// SetContextMenuPreference changes how the window presents context menus
-// without affecting application menu hosting.
-func (w *WindowHandle) SetContextMenuPreference(p ContextMenuPreference) {
+// SetContextMenuPresentation changes who handles the window's context menus
+// without affecting application menu hosting. It goes through the same
+// validation and fallbacks as [ContextMenuConfig]: where the backend has no
+// native context menu, [PresentNative] resolves to [PresentManaged] and a
+// warning is recorded (see [App.ResolvedConfig]); an unknown value is
+// ignored with a warning. The presentation in effect is
+// [WindowState.ContextMenu].
+func (w *WindowHandle) SetContextMenuPresentation(p Presentation) {
+	spec := w.liveSpec()
+	spec.ContextMenu = p
+	if _, ok := w.resolveLive("ContextMenu", spec); !ok {
+		return
+	}
 	w.mu.Lock()
-	w.ctxMenuPref = p
+	w.ctxMenu = p
 	w.mu.Unlock()
 	w.post(func() {
-		w.rewireContextMenus(p)
+		w.rewireContextMenus()
 		w.notify()
 	})
 }
 
-func (w *WindowHandle) rewireContextMenus(p ContextMenuPreference) {
+func (w *WindowHandle) rewireContextMenus() {
 	win := w.nativeWindow()
 	if win == nil {
 		return
@@ -184,7 +195,7 @@ func (w *WindowHandle) rewireContextMenus(p ContextMenuPreference) {
 	w.mu.Unlock()
 	w.eng.CloseContextMenu()
 	if w.app == nil {
-		wireWindowMenuTargets(win, w.eng, p, appPref)
+		wireWindowMenuTargets(win, w.eng, w.contextMenuResolver(), appPref)
 		return
 	}
 	w.app.pAppMu.Lock()
@@ -193,14 +204,18 @@ func (w *WindowHandle) rewireContextMenus(p ContextMenuPreference) {
 	if popup != nil {
 		popup.closeAll()
 	}
-	w.app.wireSurfaceMenuTargets(win, w.eng, p, appPref)
+	w.app.wireSurfaceMenuTargets(win, w.eng, w.contextMenuResolver(), appPref)
 }
 
-// ShowContextMenu displays a context menu at logical window coordinates (x, y).
-// It runs immediately, so call it from the platform thread, for example from an
-// event handler.
-func (w *WindowHandle) ShowContextMenu(m menu.Menu, x, y float32) {
-	w.eng.ShowContextMenu(m, x, y)
+// ShowContextMenu displays a context menu at the logical window coordinates
+// at. It is the low-level form of [chrome.AttachContextMenu] and takes the same
+// options. It runs immediately, so call it from the platform thread, for
+// example from an event handler.
+func (w *WindowHandle) ShowContextMenu(m menu.Menu, at Point, opts ContextMenuOptions) {
+	w.eng.ShowContextMenuWith(m, at.X, at.Y, shell.Options{
+		Renderer:  opts.Renderer,
+		Placement: opts.Placement,
+	})
 }
 
 // OnCloseRequested registers fn to decide what happens when the user asks to

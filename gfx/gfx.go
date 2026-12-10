@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -135,23 +136,31 @@ type MenuItem = menu.Item
 // MenuIcon describes a menu or tray icon backed by a decoded image.
 type MenuIcon = menu.Icon
 
-// ContextMenuPreference expresses how a window prefers to present ephemeral
-// context menus. It is strictly a preference and never affects AppMenu hosting.
-type ContextMenuPreference uint8
+// Presentation says who handles a window-chrome slot such as the context
+// menu: the OS ([PresentNative]) or Kite ([PresentManaged]). What a managed
+// slot looks like is decided by a renderer, never by configuration.
+type Presentation = platform.Presentation
 
+// Supported [Presentation] values.
 const (
-	// ContextMenuAuto (default) uses OS-native context menus where the
-	// platform offers modern native support (macOS NSMenu) and Kite's
-	// OS-styled floating GPU popups everywhere else (Windows 11, Linux, Web).
-	ContextMenuAuto ContextMenuPreference = iota
-	// ContextMenuNative prefers OS-native context menus wherever available
-	// (macOS NSMenu), falling back cleanly to Kite's floating GPU popups on
-	// platforms without a modern native context menu API.
-	ContextMenuNative
-	// ContextMenuCustom prefers Kite's GPU floating popups even on
-	// platforms with native context menus (e.g. macOS).
-	ContextMenuCustom
+	// PresentAuto lets Traits and Caps decide: native where the platform
+	// convention and backend support it, managed elsewhere. Providing a
+	// renderer resolves Auto to managed.
+	PresentAuto = platform.PresentAuto
+	// PresentNative lets the OS draw and handle the slot. It falls back to
+	// managed where the backend has no native support.
+	PresentNative = platform.PresentNative
+	// PresentManaged lets Kite handle the slot, drawn by a renderer or by
+	// the built-in look.
+	PresentManaged = platform.PresentManaged
 )
+
+// ContextMenuConfig configures how a window presents context menus. It is
+// data only: the renderer that draws managed menus is passed to the trigger.
+type ContextMenuConfig struct {
+	// Presentation selects who handles context menus.
+	Presentation Presentation
+}
 
 // Tray is the port-neutral contract for a system tray / status bar item.
 type Tray = tray.Tray

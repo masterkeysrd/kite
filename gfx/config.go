@@ -92,9 +92,9 @@ type WindowConfig struct {
 	// global bar where available, or in-window rendering (live:
 	// [WindowHandle.SetAppMenuPreference]).
 	AppMenuPreference AppMenuPreference
-	// ContextMenuPreference selects OS-native or Kite floating popups for
-	// context menus (live: [WindowHandle.SetContextMenuPreference]).
-	ContextMenuPreference ContextMenuPreference
+	// ContextMenu selects who handles context menus: the OS or Kite (live:
+	// [WindowHandle.SetContextMenuPresentation]).
+	ContextMenu ContextMenuConfig
 	// CloseAction is what the window does when the user asks to close it. The
 	// zero value closes it. [WindowHandle.OnCloseRequested] overrides it at
 	// runtime (creation).

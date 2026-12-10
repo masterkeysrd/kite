@@ -15,6 +15,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
@@ -135,7 +136,7 @@ func TestContextMenuNativeAndFallback(t *testing.T) {
 	var fallbackCalls int
 	var closeCalls int
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		h.OnContextMenuFallback = func(m menu.Menu, x, y float32) {
+		h.OnContextMenuFallback = func(m menu.Menu, x, y float32, _ shell.Options) {
 			fallbackCalls++
 		}
 		h.OnContextMenuClose = func() {

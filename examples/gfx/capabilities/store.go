@@ -90,7 +90,7 @@ type capabilitiesSnapshot struct {
 	CustomTitleBar  bool
 	AppMenuHosted   bool
 	AppMenuPref     gfx.AppMenuPreference
-	ContextMenuPref gfx.ContextMenuPreference
+	ContextMenuPref gfx.Presentation
 	Pinned          bool
 	PanelVisible    bool
 	PanelOpens      int
@@ -369,21 +369,21 @@ func snapshotsEqual(a, b capabilitiesSnapshot) bool {
 type openAction func(context.Context, string) error
 
 type hostActions struct {
-	ShowMainWindow           func()
-	HideMainWindow           func()
-	TogglePanel              func()
-	HidePanel                func()
-	SetPanelPinned           func(bool)
-	SetContextMenuPreference func(gfx.ContextMenuPreference) gfx.ContextMenuPreference
-	SetAppMenuPreference     func(gfx.AppMenuPreference)
-	ShowCustomTitleBarWindow func()
-	SetColorSchemePreference func(gfx.Preference)
-	SetMainOpacity           func(float32)
-	SetMainBackdrop          func(gfx.Backdrop)
-	SetPanelBackdrop         func(gfx.Backdrop)
-	UpdateTray               func(capabilitiesSnapshot)
-	Quit                     func()
-	OpenURL                  openAction
-	OpenPath                 openAction
-	RevealPath               openAction
+	ShowMainWindow             func()
+	HideMainWindow             func()
+	TogglePanel                func()
+	HidePanel                  func()
+	SetPanelPinned             func(bool)
+	SetContextMenuPresentation func(gfx.Presentation) gfx.Presentation
+	SetAppMenuPreference       func(gfx.AppMenuPreference)
+	ShowCustomTitleBarWindow   func()
+	SetColorSchemePreference   func(gfx.Preference)
+	SetMainOpacity             func(float32)
+	SetMainBackdrop            func(gfx.Backdrop)
+	SetPanelBackdrop           func(gfx.Backdrop)
+	UpdateTray                 func(capabilitiesSnapshot)
+	Quit                       func()
+	OpenURL                    openAction
+	OpenPath                   openAction
+	RevealPath                 openAction
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
@@ -165,7 +166,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	eng := engine.New(nil, nil, engOpts)
 	AttachContextMenuFallback(eng)
 
-	s := newSurface(a, eng, spec.options(), cfg.AppMenuPreference, cfg.ContextMenuPreference)
+	s := newSurface(a, eng, spec.options(), cfg.AppMenuPreference, cfg.ContextMenu.Presentation)
 	h := &WindowHandle{surface: s, defaultClose: cfg.CloseAction}
 	s.window = h
 	a.mu.Lock()
@@ -204,7 +205,7 @@ func (a *App) attachPanelEngine(eng *Engine, cfg panelConfig) *PanelHandle {
 	}
 	AttachContextMenuFallback(eng)
 
-	s := newSurface(a, eng, cfg.spec.options(), AppMenuAuto, ContextMenuAuto)
+	s := newSurface(a, eng, cfg.spec.options(), AppMenuAuto, PresentAuto)
 	p := &PanelHandle{surface: s, cfg: cfg}
 	s.panel = p
 	p.pinned.Store(cfg.pinned)
@@ -472,7 +473,7 @@ func (a *App) openSurfaceWindow(
 	eng := s.eng
 	s.mu.Lock()
 	winOpts := s.opts
-	ctxPref, appMenuPref := s.ctxMenuPref, s.appMenuPref
+	appMenuPref := s.appMenuPref
 	s.mu.Unlock()
 	if winOpts.AppMenu != nil {
 		wrapped := wrapMenuCallbacks(eng, *winOpts.AppMenu)
@@ -571,14 +572,32 @@ func (a *App) openSurfaceWindow(
 	syncWindowTheme(win, eng, surf, winOpts.Transparent)
 	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
-	a.wireSurfaceMenuTargets(win, eng, ctxPref, appMenuPref)
+	a.wireSurfaceMenuTargets(win, eng, s.contextMenuResolver(), appMenuPref)
+	a.warnContextMenuFallback(s)
 	wireWindowControlsTargets(win, eng, winOpts.TitleBarStyle, onCloseReq)
 	s.notify()
 	return win, surf, nil
 }
 
-func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref ContextMenuPreference, appMenuPref AppMenuPreference) {
-	wireWindowMenuTargets(win, eng, ctxPref, appMenuPref)
+// warnContextMenuFallback records the warning for a requested native context
+// menu on a backend without one, once the backend capabilities are known.
+func (a *App) warnContextMenuFallback(s *surface) {
+	if a.host == nil {
+		return
+	}
+	_, warn := a.host.ResolveContextMenu(s.requestedContextMenu(), false, s.eng.Caps())
+	if warn != nil {
+		a.host.Warn(warn.Field, warn.Message)
+	}
+}
+
+func (a *App) wireSurfaceMenuTargets(
+	win platform.Window,
+	eng *Engine,
+	resolveCtx func(hasRenderer bool) Presentation,
+	appMenuPref AppMenuPreference,
+) {
+	wireWindowMenuTargets(win, eng, resolveCtx, appMenuPref)
 	a.pAppMu.Lock()
 	popup := a.popup
 	a.pAppMu.Unlock()
@@ -590,28 +609,24 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, ctxPref C
 	caps := eng.Caps()
 	hasScreenCoords := caps.Has(platform.CapScreenCoords)
 	hasChildPopup := caps.Has(platform.CapChildPopups)
-	hasNativeCtx := caps.Has(platform.CapContextMenu)
 	canFloat := hasScreenCoords || hasChildPopup
 
-	if canFloat {
-		registerFloatingDropdown(
-			eng.Document(),
-			func(m menu.Menu, x, y float32, onDismiss func()) bool {
-				return popup.show(win, eng, m, x, y, onDismiss)
-			},
-			popup.closeAll,
-		)
-	} else {
+	if !canFloat {
 		unregisterFloatingDropdown(eng.Document())
+		return
 	}
-
-	if (ctxPref == ContextMenuCustom || !hasNativeCtx) && canFloat {
-		engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-			h.OnContextMenu = func(m menu.Menu, x, y float32) bool {
-				return popup.show(win, eng, m, x, y, nil)
-			}
-		})
-	}
+	registerFloatingDropdown(
+		eng.Document(),
+		func(m menu.Menu, x, y float32, onDismiss func()) bool {
+			return popup.show(win, eng, m, x, y, shell.Options{}, onDismiss)
+		},
+		popup.closeAll,
+	)
+	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
+		h.OnContextMenuManaged = func(m menu.Menu, x, y float32, opts shell.Options) bool {
+			return popup.show(win, eng, m, x, y, opts, nil)
+		}
+	})
 }
 
 // resolveLive sends a live change through the host so it gets the same

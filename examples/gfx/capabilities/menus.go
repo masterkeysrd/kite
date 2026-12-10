@@ -3,7 +3,6 @@ package main
 import (
 	"runtime"
 
-	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
@@ -306,6 +305,7 @@ type ContextMenuCardProps struct {
 	Store           *capabilitiesStore
 	Snap            capabilitiesSnapshot
 	Actions         hostActions
+	Tray            tray.Tray
 	ShowContextMenu func(x, y float32)
 }
 
@@ -327,33 +327,26 @@ var contextZoneStyle = ContextZoneStyle{
 // ContextMenuCard picks the context menu mode and offers a right-click zone.
 var ContextMenuCard = kitex.FC("ContextMenuCard", func(p ContextMenuCardProps) kitex.Node {
 	s := contextZoneStyle
+	ctxMenu := buildContextMenu(p.Store, p.Snap, p.Actions, p.Tray)
 
 	mode := "Auto"
 	switch p.Snap.ContextMenuPref {
-	case gfx.ContextMenuNative:
+	case gfx.PresentNative:
 		mode = "Native"
-	case gfx.ContextMenuCustom:
-		mode = "Custom"
+	case gfx.PresentManaged:
+		mode = "Managed"
 	}
 
-	setContextMenu := func(mode gfx.ContextMenuPreference) {
+	setContextMenu := func(mode gfx.Presentation) {
 		effective := mode
-		if p.Actions.SetContextMenuPreference != nil {
-			effective = p.Actions.SetContextMenuPreference(mode)
+		if p.Actions.SetContextMenuPresentation != nil {
+			effective = p.Actions.SetContextMenuPresentation(mode)
 		}
 		p.Store.update(func(st *capabilitiesSnapshot) {
 			st.ContextMenuPref = effective
 			st.LastMenuEvent = contextMenuEvent(effective)
 			p.Store.appendLogLocked(st, st.LastMenuEvent)
 		})
-	}
-
-	openAtCursor := func(ev *event.MouseEvent) {
-		if ev.Button == event.ButtonRight && p.ShowContextMenu != nil {
-			ev.PreventDefault()
-			ev.StopPropagation()
-			p.ShowContextMenu(ev.Screen.X, ev.Screen.Y)
-		}
 	}
 
 	return Card.Props(CardProps{
@@ -369,10 +362,10 @@ var ContextMenuCard = kitex.FC("ContextMenuCard", func(p ContextMenuCardProps) k
 			Label: "Mode:",
 			Chips: chipsOf(contextMenuChoices, p.Snap.ContextMenuPref, setContextMenu),
 		}),
-		gfx.View(gfx.ViewProps{
-			ID:          "context-zone",
-			Style:       s.Zone,
-			OnMouseDown: openAtCursor,
+		gfx.ContextMenu.Props(gfx.ContextMenuProps{
+			ID:    "context-zone",
+			Style: s.Zone,
+			Menu:  ctxMenu,
 		},
 			gfx.Text.Style(cardStyle.Title,
 				kitex.Text("Right-click here"),
@@ -450,11 +443,11 @@ func appMenuEvent(mode gfx.AppMenuPreference) string {
 	}
 }
 
-func contextMenuEvent(mode gfx.ContextMenuPreference) string {
+func contextMenuEvent(mode gfx.Presentation) string {
 	switch mode {
-	case gfx.ContextMenuCustom:
-		return "ContextMenu: Custom (Kite GPU popups)"
-	case gfx.ContextMenuNative:
+	case gfx.PresentManaged:
+		return "ContextMenu: Managed (Kite GPU popups)"
+	case gfx.PresentNative:
 		return "ContextMenu: Native (OS NSMenu on macOS, Kite GPU popups elsewhere)"
 	default:
 		return "ContextMenu: Auto (OS-native where modern, Kite GPU popups elsewhere)"
@@ -467,8 +460,8 @@ var appMenuChoices = []choice[gfx.AppMenuPreference]{
 	{"btn-appmenu-custom", "Custom", gfx.AppMenuCustom},
 }
 
-var contextMenuChoices = []choice[gfx.ContextMenuPreference]{
-	{"btn-ctxmenu-auto", "Auto", gfx.ContextMenuAuto},
-	{"btn-ctxmenu-native", "Native", gfx.ContextMenuNative},
-	{"btn-ctxmenu-custom", "Custom", gfx.ContextMenuCustom},
+var contextMenuChoices = []choice[gfx.Presentation]{
+	{"btn-ctxmenu-auto", "Auto", gfx.PresentAuto},
+	{"btn-ctxmenu-native", "Native", gfx.PresentNative},
+	{"btn-ctxmenu-managed", "Managed", gfx.PresentManaged},
 }

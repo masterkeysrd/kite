@@ -40,7 +40,7 @@ var configLifetimes = map[string]map[string]liveField{
 		"Transparent":           {},
 		"AppMenu":               {"SetAppMenu", "AppMenuHosted"},
 		"AppMenuPreference":     {"SetAppMenuPreference", "AppMenuPreference"},
-		"ContextMenuPreference": {"SetContextMenuPreference", "ContextMenuPreference"},
+		"ContextMenu":           {"SetContextMenuPresentation", "ContextMenu"},
 		"CloseAction":           {},
 		"CanvasID":              {},
 		"MacOS":                 {},

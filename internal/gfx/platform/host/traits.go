@@ -15,6 +15,8 @@ func traitsForDarwin() platform.Traits {
 		MenuOverlay:           platform.MenuOverlayMacOS,
 		AppMenuHostedByOS:     true,
 		TranslucentToolbarInk: true,
+
+		PrefersNativeContextMenus: true,
 	}
 }
 

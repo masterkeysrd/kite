@@ -23,6 +23,12 @@ type SurfaceSpec struct {
 	MacOS                 platform.MacOSWindowConfig
 	Windows               platform.WindowsWindowConfig
 	Linux                 platform.LinuxWindowConfig
+
+	// ContextMenu is the requested context menu presentation.
+	ContextMenu platform.Presentation
+	// ContextMenuRenderer reports that a context menu renderer was found by
+	// the renderer lookup. It is an input to resolution, never config.
+	ContextMenuRenderer bool
 }
 
 // SpecFromOptions extracts the [SurfaceSpec] from native window options.
@@ -78,6 +84,9 @@ func validateSpec(s SurfaceSpec) error {
 	if s.TitleBarStyle > platform.TitleBarCustom {
 		errs = append(errs, fmt.Errorf("gfx: unknown TitleBarStyle %d", s.TitleBarStyle))
 	}
+	if !s.ContextMenu.Valid() {
+		errs = append(errs, fmt.Errorf("gfx: unknown ContextMenu presentation %d", s.ContextMenu))
+	}
 	if s.MacOS.BackdropMaterial > platform.MacOSBackdropHUDWindow {
 		errs = append(errs, errors.New("gfx: unknown MacOS window setting"))
 	}
@@ -90,6 +99,64 @@ func validateSpec(s SurfaceSpec) error {
 		errs = append(errs, errors.New("gfx: unknown Linux window setting"))
 	}
 	return errors.Join(errs...)
+}
+
+// ResolvePresentation resolves one chrome slot's presentation. It is the only
+// place the Native/Managed rules are written:
+//
+//	Auto    + no renderer -> Traits decide (nativePreferred)
+//	Auto    + renderer    -> Managed with the renderer
+//	Native  + no renderer -> Native; Managed with a warning if unsupported
+//	Native  + renderer    -> Native; Managed silently if unsupported
+//	Managed               -> Managed
+//
+// nativeSupported comes from Caps. The result is never PresentAuto. The
+// warning is nil unless a requested Native fell back to the built-in look.
+func ResolvePresentation(
+	field string,
+	p platform.Presentation,
+	hasRenderer, nativePreferred, nativeSupported bool,
+) (platform.Presentation, *Warning) {
+	switch p {
+	case platform.PresentManaged:
+		return platform.PresentManaged, nil
+	case platform.PresentNative:
+		if nativeSupported {
+			return platform.PresentNative, nil
+		}
+		if hasRenderer {
+			return platform.PresentManaged, nil
+		}
+		return platform.PresentManaged, &Warning{
+			Field:   field,
+			Message: "Native requested, no native support → Managed with the built-in look",
+		}
+	default:
+		if hasRenderer {
+			return platform.PresentManaged, nil
+		}
+		if nativePreferred && nativeSupported {
+			return platform.PresentNative, nil
+		}
+		return platform.PresentManaged, nil
+	}
+}
+
+// ResolveContextMenu resolves a context menu presentation against the host's
+// Traits and the given window capabilities. Native support is read from
+// [platform.CapContextMenu] only.
+func (h *Host) ResolveContextMenu(
+	p platform.Presentation,
+	hasRenderer bool,
+	caps platform.Caps,
+) (platform.Presentation, *Warning) {
+	return ResolvePresentation(
+		"ContextMenu",
+		p,
+		hasRenderer,
+		h.traits.PrefersNativeContextMenus,
+		caps.Has(platform.CapContextMenu),
+	)
 }
 
 // Resolve computes the effective settings for one surface. It is a pure
@@ -132,6 +199,11 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 
 	caps, capsKnown := h.Caps()
 	if capsKnown {
+		ctx, warn := h.ResolveContextMenu(spec.ContextMenu, spec.ContextMenuRenderer, caps)
+		res.Spec.ContextMenu = ctx
+		if warn != nil {
+			warns = append(warns, *warn)
+		}
 		if spec.Backdrop != theme.BackdropNone && !caps.Has(platform.CapBackdrop) {
 			warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
 			res.Spec.Backdrop = theme.BackdropNone
