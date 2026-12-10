@@ -350,7 +350,7 @@ func initListeners() {
 	}
 }
 
-func initWayland() error {
+func initClient() error {
 	wl.once.Do(func() {
 		if err := wl.wlClientLib.load(); err != nil {
 			wl.err = err
@@ -369,7 +369,7 @@ func initWayland() error {
 
 func initLibdecor() error {
 	ld.once.Do(func() {
-		if err := ld.libdecorLib.load(); err != nil {
+		if err := ld.load(); err != nil {
 			ld.err = err
 			return
 		}
@@ -584,7 +584,7 @@ func OpenWindow(opts platform.WindowOptions) (platform.Window, error) {
 }
 
 func openWindow(opts platform.WindowOptions) (*Window, error) {
-	if err := initWayland(); err != nil {
+	if err := initClient(); err != nil {
 		return nil, err
 	}
 
@@ -643,7 +643,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		backdrop:      opts.Backdrop,
 		theme:         initialTheme,
 		colorScheme:   initialTheme.Scheme,
-		transparent:   wantsWaylandTransparentSurface(opts),
+		transparent:   wantsTransparentSurface(opts),
 		linuxCfg:      opts.Linux,
 		opacity:       initialOpacity,
 	}
@@ -757,7 +757,7 @@ func (w *Window) mapSurface() error {
 		return errors.New("wayland: compositor missing xdg_wm_base")
 	}
 
-	decorEnv := resolveWaylandDecorOverride(os.Getenv("KITE_WAYLAND_DECOR"), w.linuxCfg.WaylandDecoration)
+	decorEnv := resolveDecorOverride(os.Getenv("KITE_WAYLAND_DECOR"), w.linuxCfg.WaylandDecoration)
 	hasBuiltin := w.subcompositor != 0 && w.shm != 0
 	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin() || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
 	mode := chooseDecorationMode(decorEnv, w.frameless, w.decorManager != 0, hasLibdecor, hasBuiltin)
@@ -1182,10 +1182,7 @@ func (w *Window) applyCursorFromNames(names []string) {
 	if w.pointer == 0 || w.pointerSerial == 0 || w.shm == 0 || wl.cursorThemeLoad == nil {
 		return
 	}
-	desiredSize := int32(24 * w.scale)
-	if desiredSize < 16 {
-		desiredSize = 16
-	}
+	desiredSize := max(int32(24*w.scale), 16)
 	if w.cursorTheme == 0 || w.cursorSize != desiredSize {
 		if w.cursorTheme != 0 {
 			wl.cursorThemeDestroy(w.cursorTheme)
@@ -1438,7 +1435,7 @@ func blurRegionRects(w, h, radius int32) [][4]int32 {
 	}
 	rects := make([][4]int32, 0, int(r)*2+1)
 	rf := float64(r)
-	for i := int32(0); i < r; i++ {
+	for i := range r {
 		dy := rf - (float64(i) + 0.5)
 		span := math.Sqrt(max(0, rf*rf-dy*dy))
 		inset := int32(math.Round(rf - span))
@@ -1686,7 +1683,7 @@ func (w *Window) StartDrag() {
 // StartResize requests a compositor-driven resize along edge using the last
 // input serial on the active seat.
 func (w *Window) StartResize(edge platform.ResizeEdge) {
-	wlEdge := waylandResizeEdge(edge)
+	wlEdge := resizeEdge(edge)
 	serial := w.lastInputSerial
 	if serial == 0 {
 		serial = w.pointerSerial
@@ -2130,7 +2127,7 @@ func (w *Window) OpenChildPopup(opts platform.WindowOptions, handler platform.Ha
 		backdrop:         opts.Backdrop,
 		theme:            childTheme,
 		colorScheme:      childTheme.Scheme,
-		transparent:      wantsWaylandTransparentSurface(opts),
+		transparent:      wantsTransparentSurface(opts),
 		linuxCfg:         root.linuxCfg,
 		opacity:          childOpacity,
 	}
@@ -4237,7 +4234,7 @@ var _ platform.TitleBarTarget = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
 func OpenApp(opts platform.AppOptions) (platform.App, error) {
-	if err := initWayland(); err != nil {
+	if err := initClient(); err != nil {
 		return nil, err
 	}
 	waker, err := wake.NewWaker()

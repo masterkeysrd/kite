@@ -134,20 +134,20 @@ func wantsFramelessDecorations(opts platform.WindowOptions) bool {
 		opts.TitleBarStyle == platform.TitleBarCustom
 }
 
-// wantsWaylandTransparentSurface reports whether window options require a
+// wantsTransparentSurface reports whether window options require a
 // per-pixel transparent Wayland surface: an explicit transparent request, a
 // custom-titlebar window (rounded corners composite against the compositor),
 // or an explicit partial initial opacity.
-func wantsWaylandTransparentSurface(opts platform.WindowOptions) bool {
+func wantsTransparentSurface(opts platform.WindowOptions) bool {
 	return opts.Transparent ||
 		(opts.TitleBarStyle == platform.TitleBarCustom && opts.Role != platform.WindowRolePanel) ||
 		(opts.Opacity > 0 && opts.Opacity < 1)
 }
 
-// resolveWaylandDecorOverride maps a typed platform.LinuxWaylandDecoration to
+// resolveDecorOverride maps a typed platform.LinuxWaylandDecoration to
 // the decoration override string accepted by chooseDecorationMode. A non-empty
 // KITE_WAYLAND_DECOR environment override always wins over the Go config.
-func resolveWaylandDecorOverride(envOverride string, cfg platform.LinuxWaylandDecoration) string {
+func resolveDecorOverride(envOverride string, cfg platform.LinuxWaylandDecoration) string {
 	if strings.TrimSpace(envOverride) != "" {
 		return envOverride
 	}
@@ -171,9 +171,9 @@ func wantsNativeBackdrop(cfg platform.LinuxBackdropMode) bool {
 	return cfg != platform.LinuxBackdropNone
 }
 
-// waylandResizeEdge maps a Kite [platform.ResizeEdge] to the xdg_toplevel
+// resizeEdge maps a Kite [platform.ResizeEdge] to the xdg_toplevel
 // resize edge enum (wl_output/xdg-decoration edge values).
-func waylandResizeEdge(edge platform.ResizeEdge) uint32 {
+func resizeEdge(edge platform.ResizeEdge) uint32 {
 	switch edge {
 	case platform.ResizeEdgeTop:
 		return xdgResizeEdgeTop

@@ -14,7 +14,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func TestWaylandABILayouts(t *testing.T) {
+func TestABILayouts(t *testing.T) {
 	if got := unsafe.Sizeof(wlMessage{}); got != 24 {
 		t.Errorf("sizeof(wl_message) = %d, want 24", got)
 	}
@@ -343,5 +343,90 @@ func TestBlurRegionRects(t *testing.T) {
 	last := rounded[len(rounded)-1]
 	if last[0] != rounded[0][0] || last[1] != 259 || last[2] != rounded[0][2] {
 		t.Fatalf("bottom strip %v not symmetric with top strip %v", last, rounded[0])
+	}
+}
+
+func TestTransparentSurfaceFlags(t *testing.T) {
+	base := func() *Window {
+		return &Window{ownsDisplay: true, opacity: 1}
+	}
+
+	w := base()
+	if w.TransparentSurface() {
+		t.Error("default window must not request a transparent surface")
+	}
+	w.transparent = true
+	if !w.TransparentSurface() {
+		t.Error("transparent option must request a transparent surface")
+	}
+
+	w = base()
+	w.opacity = 0.5
+	if !w.TransparentSurface() {
+		t.Error("partial opacity must request a transparent surface")
+	}
+
+	w = base()
+	w.titleBarStyle = platform.TitleBarCustom
+	if !w.TransparentSurface() {
+		t.Error("custom titlebar must request a transparent surface")
+	}
+
+	w = base()
+	w.backdropActive = true
+	if !w.TransparentSurface() {
+		t.Error("active backdrop must request a transparent surface")
+	}
+
+	w = &Window{ownsDisplay: false, role: platform.WindowRolePanel, opacity: 1}
+	if !w.TransparentSurface() {
+		t.Error("child panel popups must request a transparent surface")
+	}
+}
+
+func TestSetOpacityClamps(t *testing.T) {
+	w := &Window{opacity: 1}
+	if w.SetOpacity(2) {
+		t.Error("SetOpacity must return false so the engine applies client-side opacity")
+	}
+	if got := w.Opacity(); got != 1 {
+		t.Errorf("Opacity() = %v, want 1 after clamping high", got)
+	}
+	if !w.SetOpacity(-1) || w.Opacity() != 0 {
+		t.Errorf("Opacity() = %v, want 0 after clamping low", w.Opacity())
+	}
+	w.SetOpacity(0.25)
+	if got := w.Opacity(); got != 0.25 {
+		t.Errorf("Opacity() = %v, want 0.25", got)
+	}
+	if !w.TransparentSurface() {
+		t.Error("partial opacity window must report a transparent surface")
+	}
+
+	nan := float32(0)
+	nan = nan / nan
+	if !w.SetOpacity(nan) || w.Opacity() != 1 {
+		t.Errorf("Opacity() = %v after NaN, want 1", w.Opacity())
+	}
+}
+
+func TestBackdropModeSuppression(t *testing.T) {
+	suppressed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropNone}}
+	if suppressed.SetBackdrop(theme.BackdropWindow) {
+		t.Error("LinuxBackdropNone must suppress the native blur backdrop")
+	}
+	if suppressed.BackdropActive() {
+		t.Error("suppressed backdrop must stay inactive")
+	}
+	if suppressed.backdrop != theme.BackdropNone {
+		t.Errorf("stored backdrop = %v, want BackdropNone under LinuxBackdropNone", suppressed.backdrop)
+	}
+
+	allowed := &Window{opacity: 1, linuxCfg: platform.LinuxWindowConfig{BackdropMode: platform.LinuxBackdropBlur}}
+	if allowed.SetBackdrop(theme.BackdropWindow) {
+		t.Error("blur backdrop cannot activate without compositor blur objects")
+	}
+	if allowed.backdrop != theme.BackdropWindow {
+		t.Errorf("stored backdrop = %v, want BackdropWindow under LinuxBackdropBlur", allowed.backdrop)
 	}
 }

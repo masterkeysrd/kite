@@ -6,7 +6,7 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func TestResolveWaylandDecorOverride(t *testing.T) {
+func TestResolveDecorOverride(t *testing.T) {
 	tests := []struct {
 		name string
 		env  string
@@ -24,14 +24,14 @@ func TestResolveWaylandDecorOverride(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveWaylandDecorOverride(tc.env, tc.cfg); got != tc.want {
-				t.Errorf("resolveWaylandDecorOverride(%q, %v) = %q, want %q", tc.env, tc.cfg, got, tc.want)
+			if got := resolveDecorOverride(tc.env, tc.cfg); got != tc.want {
+				t.Errorf("resolveDecorOverride(%q, %v) = %q, want %q", tc.env, tc.cfg, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestWantsWaylandTransparentSurface(t *testing.T) {
+func TestWantsTransparentSurface(t *testing.T) {
 	tests := []struct {
 		name string
 		opts platform.WindowOptions
@@ -48,8 +48,8 @@ func TestWantsWaylandTransparentSurface(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := wantsWaylandTransparentSurface(tc.opts); got != tc.want {
-				t.Errorf("wantsWaylandTransparentSurface(%+v) = %v, want %v", tc.opts, got, tc.want)
+			if got := wantsTransparentSurface(tc.opts); got != tc.want {
+				t.Errorf("wantsTransparentSurface(%+v) = %v, want %v", tc.opts, got, tc.want)
 			}
 		})
 	}
