@@ -127,7 +127,8 @@ step_lint() {
 		echo "-- $goos"
 		GOOS=$goos GOARCH=$goarch golangci-lint run
 	done
-	(cd website && golangci-lint run)
+	# The website's example packages are generated and git-ignored.
+	(cd website && go run ./wasm/cmd/genexamples && golangci-lint run)
 }
 
 step_website() {

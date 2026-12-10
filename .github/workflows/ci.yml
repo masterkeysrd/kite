@@ -112,6 +112,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
+      # The website's example packages are generated and git-ignored, so the
+      # linter can't load the tests that import them until they exist.
+      - name: Generate website example packages
+        if: matrix.dir == 'website'
+        working-directory: website
+        env:
+          GOOS: ''
+          GOARCH: ''
+        run: go run ./wasm/cmd/genexamples
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
