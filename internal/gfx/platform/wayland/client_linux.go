@@ -4393,24 +4393,26 @@ func (a *App) cleanup() {
 	}
 }
 
-func (a *App) activeWindows() []*Window {
+// activeWindows prunes closed windows and returns the ones still open. lastClosed
+// reports that this call removed the final window while no tray keeps the app
+// alive, so the loop should end as it does on macOS and Windows.
+func (a *App) activeWindows() (alive []*Window, lastClosed bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var alive []*Window
-	var closed []*Window
+	closedAny := false
 	for _, w := range a.windows {
 		if w.closed.Load() {
-			closed = append(closed, w)
+			closedAny = true
 		} else {
 			alive = append(alive, w)
 		}
 	}
-	if len(closed) > 0 {
+	if closedAny {
 		a.windows = alive
 	}
 	out := make([]*Window, len(alive))
 	copy(out, alive)
-	return out
+	return out, closedAny && len(alive) == 0 && len(a.trays) == 0
 }
 
 // Run runs the multiplexed Wayland and tray event loop until Quit is called.
@@ -4447,7 +4449,11 @@ func (a *App) Run() error {
 			break
 		}
 
-		windows := a.activeWindows()
+		windows, lastClosed := a.activeWindows()
+		if lastClosed {
+			a.quit.Store(true)
+			break
+		}
 		didWork := false
 
 		for _, w := range windows {
@@ -4524,7 +4530,15 @@ func (a *App) Run() error {
 		timeout := time.Duration(-1)
 
 		for _, w := range windows {
-			if w.closed.Load() || w.display == 0 {
+			// A window closed during this pass (for example by a close event
+			// dispatched while preparing the read) would be left out of the
+			// poll set. If it was the last one, only the app waker remains and
+			// Poll blocks forever, so go back to the top instead.
+			if w.closed.Load() {
+				needImmediate = true
+				continue
+			}
+			if w.display == 0 {
 				continue
 			}
 			dispIdx := -1
@@ -4541,6 +4555,7 @@ func (a *App) Run() error {
 					if prepared {
 						wl.displayCancelRead(w.display)
 					}
+					needImmediate = true
 					continue
 				}
 				wantWrite := false
@@ -4548,6 +4563,7 @@ func (a *App) Run() error {
 					if err := w.displayErr("wl_display_flush"); err != nil {
 						wl.displayCancelRead(w.display)
 						w.closed.Store(true)
+						needImmediate = true
 						continue
 					}
 					wantWrite = true
