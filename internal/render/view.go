@@ -11,30 +11,47 @@ import (
 
 // BaseRender provides a default implementation for many render.Object methods.
 type BaseRender struct {
-	self              Object
-	parent            Object
-	firstChild        Object
-	lastChild         Object
-	next              Object
-	prev              Object
-	flags             DirtyFlag
-	cachedSpace       layout.ConstraintSpace
-	cachedFrag        *layout.Fragment
-	probeSpace        layout.ConstraintSpace
-	probeFrag         *layout.Fragment
-	cachedMinMax      layout.MinMaxSizes
-	minMaxMetrics     layout.LayoutMetrics
-	blockMetrics      layout.LayoutMetrics
-	minMaxValid       bool
-	cachedBlockWidth  layout.Unit
-	cachedBlockHeight layout.Unit
-	blockSizeValid    bool
+	self        Object
+	parent      Object
+	firstChild  Object
+	lastChild   Object
+	next        Object
+	prev        Object
+	flags       DirtyFlag
+	cachedSpace layout.ConstraintSpace
+	cachedFrag  *layout.Fragment
+
+	// caches holds the rarely used intrinsic-size and probe caches. It is
+	// allocated on first write so that objects that are laid out only once
+	// do not pay for it.
+	caches *layoutCaches
 
 	logicalNode   dom.Node
 	eventTarget   event.EventTarget
 	computedStyle any
 	layoutStyle   layout.Style
 	offset        layout.Point
+}
+
+// layoutCaches groups the layout caches that most render objects never touch.
+type layoutCaches struct {
+	probeSpace        layout.ConstraintSpace
+	probeFrag         *layout.Fragment
+	cachedMinMax      layout.MinMaxSizes
+	minMaxMetrics     layout.LayoutMetrics
+	blockMetrics      layout.LayoutMetrics
+	cachedBlockWidth  layout.Unit
+	cachedBlockHeight layout.Unit
+	minMaxValid       bool
+	blockSizeValid    bool
+}
+
+// ensureCaches returns the lazily allocated layout caches.
+func (b *BaseRender) ensureCaches() *layoutCaches {
+	if b.caches == nil {
+		b.caches = &layoutCaches{}
+	}
+	return b.caches
 }
 
 // Init sets the self-pointer and logical identity for the BaseRender.
@@ -59,9 +76,11 @@ func (b *BaseRender) Flags() DirtyFlag {
 
 func (b *BaseRender) MarkDirty(f DirtyFlag) {
 	if f&(DirtyLayout|ChildNeedsLayout) != 0 {
-		b.probeFrag = nil
-		b.minMaxValid = false
-		b.blockSizeValid = false
+		if c := b.caches; c != nil {
+			c.probeFrag = nil
+			c.minMaxValid = false
+			c.blockSizeValid = false
+		}
 	}
 	b.flags |= f
 	if b.parent != nil {
@@ -309,15 +328,16 @@ func (b *BaseRender) CachedLayout(space layout.ConstraintSpace) *layout.Fragment
 var _ layout.ProbeCache = (*BaseRender)(nil)
 
 func (b *BaseRender) CachedProbe(space layout.ConstraintSpace) *layout.Fragment {
-	if b.probeSpace == space {
-		return b.probeFrag
+	if c := b.caches; c != nil && c.probeSpace == space {
+		return c.probeFrag
 	}
 	return nil
 }
 
 func (b *BaseRender) SetCachedProbe(space layout.ConstraintSpace, frag *layout.Fragment) {
-	b.probeSpace = space
-	b.probeFrag = frag
+	c := b.ensureCaches()
+	c.probeSpace = space
+	c.probeFrag = frag
 }
 
 func (b *BaseRender) SetCachedLayout(space layout.ConstraintSpace, frag *layout.Fragment) {
@@ -335,30 +355,37 @@ func (b *BaseRender) CachedMinMaxSizes(metrics layout.LayoutMetrics) (layout.Min
 	if b.flags&(DirtyLayout|ChildNeedsLayout) != 0 {
 		return layout.MinMaxSizes{}, false
 	}
-	return b.cachedMinMax, b.minMaxValid && b.minMaxMetrics == metrics
+	c := b.caches
+	if c == nil {
+		return layout.MinMaxSizes{}, false
+	}
+	return c.cachedMinMax, c.minMaxValid && c.minMaxMetrics == metrics
 }
 
 func (b *BaseRender) SetCachedMinMaxSizes(metrics layout.LayoutMetrics, sizes layout.MinMaxSizes) {
-	b.minMaxMetrics = metrics
-	b.cachedMinMax = sizes
-	b.minMaxValid = true
+	c := b.ensureCaches()
+	c.minMaxMetrics = metrics
+	c.cachedMinMax = sizes
+	c.minMaxValid = true
 }
 
 func (b *BaseRender) CachedBlockSize(metrics layout.LayoutMetrics, width layout.Unit) (layout.Unit, bool) {
 	if b.flags&(DirtyLayout|ChildNeedsLayout) != 0 {
 		return 0, false
 	}
-	if b.blockSizeValid && b.blockMetrics == metrics && b.cachedBlockWidth == width {
-		return b.cachedBlockHeight, true
+	c := b.caches
+	if c != nil && c.blockSizeValid && c.blockMetrics == metrics && c.cachedBlockWidth == width {
+		return c.cachedBlockHeight, true
 	}
 	return 0, false
 }
 
 func (b *BaseRender) SetCachedBlockSize(metrics layout.LayoutMetrics, width, height layout.Unit) {
-	b.blockMetrics = metrics
-	b.cachedBlockWidth = width
-	b.cachedBlockHeight = height
-	b.blockSizeValid = true
+	c := b.ensureCaches()
+	c.blockMetrics = metrics
+	c.cachedBlockWidth = width
+	c.cachedBlockHeight = height
+	c.blockSizeValid = true
 }
 
 // RenderView is the root of a render tree. It represents the viewport.

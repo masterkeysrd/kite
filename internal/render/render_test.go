@@ -18,6 +18,15 @@ func (m *mockTarget) DispatchToTarget(e event.Event) {}
 func (m *mockTarget) RemoveRegistration(id uint64)   {}
 func (m *mockTarget) EventTarget() event.EventTarget { return m }
 
+// probeFragment returns the cached probe fragment, or nil when the layout
+// caches were never allocated.
+func (b *BaseRender) probeFragment() *layout.Fragment {
+	if b.caches == nil {
+		return nil
+	}
+	return b.caches.probeFrag
+}
+
 func TestTextRenderObject(t *testing.T) {
 	target := &mockTarget{}
 	text := NewText(nil, target)
@@ -143,7 +152,7 @@ func TestIntrinsicProbeFinalFallback(t *testing.T) {
 			if node.Fragment() != final || node.cachedSpace != finalSpace || node.Flags() != flags {
 				t.Error("probe changed final geometry or dirty flags")
 			}
-			if tc.want != 0 && node.probeFrag != probe {
+			if tc.want != 0 && node.probeFragment() != probe {
 				t.Error("cache hit replaced the probe entry")
 			}
 		})
@@ -157,7 +166,7 @@ func BenchmarkIntrinsicProbeFinalFallback(b *testing.B) {
 	ctx := &layout.Context{}
 	LayoutSubtree(ctx, node, space)
 	for b.Loop() {
-		node.blockSizeValid = false
+		node.ensureCaches().blockSizeValid = false
 		layout.IntrinsicBlockSize(ctx, node, size.Width)
 	}
 }
@@ -181,7 +190,7 @@ func TestIntrinsicProbeAndFinalLayout(t *testing.T) {
 	if root.Fragment() != nil || stable.Fragment() != nil || root.Flags() != flags || !stable.IsDirtyLayout() {
 		t.Fatal("initial measurement published geometry or changed dirty flags")
 	}
-	stableProbe := stable.probeFrag
+	stableProbe := stable.probeFragment()
 	space := layout.ConstraintSpace{AvailableSize: layout.Sz(40, 5), IsFixedInlineSize: true, IsFixedBlockSize: true}
 	final := LayoutSubtree(ctx, root, space)
 	stableFinal := stable.Fragment()
@@ -192,7 +201,7 @@ func TestIntrinsicProbeAndFinalLayout(t *testing.T) {
 	if root.Flags() != flags || !changed.IsDirtyLayout() || stable.IsDirtyPaint() || root.Fragment() != final || stable.Fragment() != stableFinal {
 		t.Fatal("measurement changed committed state")
 	}
-	if stableProbe == nil || stable.probeFrag != stableProbe {
+	if stableProbe == nil || stable.probeFragment() != stableProbe {
 		t.Fatal("clean sibling was rebuilt during measurement")
 	}
 	updated := LayoutSubtree(ctx, root, space)
@@ -207,12 +216,12 @@ func TestIntrinsicProbeAndFinalLayout(t *testing.T) {
 	}
 	ctx.Metrics.ScrollbarHeight = 2
 	probe(20, 11)
-	if stable.probeFrag == stableProbe || root.Fragment() != updated {
+	if stable.probeFragment() == stableProbe || root.Fragment() != updated {
 		t.Fatal("metric change failed to refresh probe independently")
 	}
-	old := stable.probeFrag
+	old := stable.probeFragment()
 	probe(21, 11)
-	if stable.probeFrag == old {
+	if stable.probeFragment() == old {
 		t.Fatal("probe reused a sibling with different constraints")
 	}
 	root.RemoveChild(changed)
