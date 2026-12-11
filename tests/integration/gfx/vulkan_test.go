@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -30,8 +31,7 @@ func TestVulkanGfxCard(t *testing.T) {
 		Width:       180,
 		Height:      120,
 		ScaleFactor: 2,
-		Driver:      driver,
-		Surface:     surface,
+		Frames:      gputest.NewFrames(driver, surface),
 	})
 	t.Cleanup(eng.Close)
 	card := style.S().

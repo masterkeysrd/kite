@@ -7,14 +7,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	shared "github.com/masterkeysrd/kite/internal/engine"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -36,10 +38,10 @@ type animEpoch struct {
 type Painter struct {
 	clipped, nextClipped map[clippedLeaf]struct{}
 	animEpochs           map[render.Object]animEpoch
-	Scene                *gpu.Scene
+	Scene                *Scene
 	Atlas                *gpu.Atlas
 	Fonts                *text.FontRegistry
-	batch                []gpu.GlyphInstance
+	batch                []backend.Glyph
 	shaper               *text.Shaper
 	maskText             bool
 	selection            []SelectionRect
@@ -88,7 +90,7 @@ func New(fonts *text.FontRegistry, atlas ...*gpu.Atlas) *Painter {
 	return &Painter{
 		clipped:      make(map[clippedLeaf]struct{}),
 		nextClipped:  make(map[clippedLeaf]struct{}),
-		Scene:        gpu.NewScene(),
+		Scene:        newScene(),
 		Atlas:        sharedAtlas,
 		Fonts:        fonts,
 		sceneOpacity: 1,
@@ -146,7 +148,7 @@ func (p *Painter) CanPruneHitTest(ro render.Object) bool {
 // SelectionRect is a resolved text-selection highlight in logical pixels.
 type SelectionRect struct {
 	Rect geom.Rect
-	Bg   gpu.Color
+	Bg   backend.Color
 }
 
 func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
@@ -157,7 +159,6 @@ func (p *Painter) Paint(tree *render.RenderView, selection []SelectionRect) {
 	p.cleanups = p.cleanups[:0]
 	p.clipped, p.nextClipped = p.nextClipped, p.clipped
 	clear(p.nextClipped)
-	p.Scene.Reset()
 	p.selection = selection
 	p.selectionDrawn = slices.Grow(p.selectionDrawn[:0], len(selection))[:len(selection)]
 	clear(p.selectionDrawn)
@@ -215,8 +216,8 @@ func (p *Painter) pruneAnimations(tree *render.RenderView) {
 
 // pendingOutline is an outline waiting for the rest of its root to paint.
 type pendingOutline struct {
-	quad    gpu.Quad
-	clip    gpu.Clip
+	quad    backend.Rect
+	clip    backend.Clip
 	clipped bool
 }
 
@@ -229,7 +230,7 @@ type pendingOutline struct {
 // the page behind them would show through as a light sliver where each covers
 // about half a pixel. The ring is therefore widened half a device pixel inward,
 // under the box's edge, which it paints over.
-func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
+func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii backend.CornerRadii, alpha float32) {
 	grow := o.Offset + o.Width
 	if o.Width <= 0 || grow <= 0 || o.Color.IsTransparent() {
 		return
@@ -244,16 +245,16 @@ func (p *Painter) queueOutline(o style.Outline, bounds geom.Rect, radii gpu.Corn
 		}
 		return r + grow
 	}
-	pending := pendingOutline{quad: gpu.Quad{
+	pending := pendingOutline{quad: backend.Rect{
 		Bounds: rect(
 			bounds.Origin.X-grow,
 			bounds.Origin.Y-grow,
 			bounds.Size.Width+2*grow,
 			bounds.Size.Height+2*grow,
 		),
-		BorderWidths: gpu.UniformBorder(o.Width + overlap),
+		BorderWidths: backend.UniformBorder(o.Width + overlap),
 		BorderColor:  color(o.Color, alpha),
-		CornerRadii: gpu.CornerRadii{
+		CornerRadii: backend.CornerRadii{
 			TopLeft:     expand(radii.TopLeft),
 			TopRight:    expand(radii.TopRight),
 			BottomLeft:  expand(radii.BottomLeft),
@@ -283,7 +284,7 @@ func (p *Painter) drawSelection(s SelectionRect) {
 	if s.Rect.Size.Width <= 0 || s.Rect.Size.Height <= 0 {
 		return
 	}
-	p.drawQuad(gpu.Quad{Bounds: s.Rect, Background: s.Bg})
+	p.drawQuad(backend.Rect{Bounds: s.Rect, Background: s.Bg})
 }
 
 // drawSelectionUnder paints the highlights that belong to the text fragment of
@@ -332,8 +333,8 @@ func snapRect(r geom.Rect, scale float32) geom.Rect {
 	return rect(left, top, right-left, bottom-top)
 }
 
-func insetRadii(radii gpu.CornerRadii, left, top, right, bottom float32) gpu.CornerRadii {
-	return gpu.CornerRadii{
+func insetRadii(radii backend.CornerRadii, left, top, right, bottom float32) backend.CornerRadii {
+	return backend.CornerRadii{
 		TopLeft:     max(0, radii.TopLeft-max(left, top)),
 		TopRight:    max(0, radii.TopRight-max(right, top)),
 		BottomLeft:  max(0, radii.BottomLeft-max(left, bottom)),
@@ -341,9 +342,9 @@ func insetRadii(radii gpu.CornerRadii, left, top, right, bottom float32) gpu.Cor
 	}
 }
 
-func (p *Painter) drawQuad(quad gpu.Quad) {
+func (p *Painter) drawQuad(quad backend.Rect) {
 	quad.Bounds = snapRect(quad.Bounds, p.Scene.ScaleFactor())
-	p.Scene.DrawQuad(quad)
+	p.Scene.DrawRect(quad)
 }
 
 func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.Rect) {
@@ -356,9 +357,9 @@ func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.
 			bounds.Size.Height+m.Top+m.Bottom,
 		)
 		if activeClip.Overlaps(marginRect) {
-			p.drawQuad(gpu.Quad{
+			p.drawQuad(backend.Rect{
 				Bounds:     marginRect,
-				Background: gpu.RGBA8(246, 178, 107, 45),
+				Background: backend.RGBA8(246, 178, 107, 45),
 			})
 		}
 	}
@@ -374,9 +375,9 @@ func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.
 		max(0, bounds.Size.Height-bw.Top-bw.Bottom),
 	)
 	if pad.Top > 0 || pad.Right > 0 || pad.Bottom > 0 || pad.Left > 0 {
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:     padRect,
-			Background: gpu.RGBA8(147, 196, 125, 45),
+			Background: backend.RGBA8(147, 196, 125, 45),
 		})
 	}
 	contentRect := rect(
@@ -385,11 +386,11 @@ func (p *Painter) drawXRay(bounds geom.Rect, c *style.Computed, activeClip geom.
 		max(0, padRect.Size.Width-pad.Left-pad.Right),
 		max(0, padRect.Size.Height-pad.Top-pad.Bottom),
 	)
-	p.drawQuad(gpu.Quad{
+	p.drawQuad(backend.Rect{
 		Bounds:       contentRect,
-		Background:   gpu.RGBA8(111, 168, 220, 35),
-		BorderWidths: gpu.UniformBorder(1),
-		BorderColor:  gpu.RGBA8(61, 133, 198, 180),
+		Background:   backend.RGBA8(111, 168, 220, 35),
+		BorderWidths: backend.UniformBorder(1),
+		BorderColor:  backend.RGBA8(61, 133, 198, 180),
 	})
 }
 
@@ -404,8 +405,8 @@ func (p *Painter) drawGrid(step float32) {
 	if scale > 0 {
 		lineW = 1 / scale
 	}
-	minor := gpu.RGBA8(59, 130, 246, 24)
-	major := gpu.RGBA8(59, 130, 246, 56)
+	minor := backend.RGBA8(59, 130, 246, 24)
+	major := backend.RGBA8(59, 130, 246, 56)
 
 	for i := 1; ; i++ {
 		x := float32(i) * step
@@ -416,7 +417,7 @@ func (p *Painter) drawGrid(step float32) {
 		if i%4 == 0 {
 			col = major
 		}
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:     rect(x, 0, lineW, vp.Height),
 			Background: col,
 		})
@@ -430,7 +431,7 @@ func (p *Painter) drawGrid(step float32) {
 		if i%4 == 0 {
 			col = major
 		}
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:     rect(0, y, vp.Width, lineW),
 			Background: col,
 		})
@@ -444,13 +445,13 @@ func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
 	if scale > 0 {
 		lineW = 1 / scale
 	}
-	guideCol := gpu.RGBA8(14, 165, 233, 130)
+	guideCol := backend.RGBA8(14, 165, 233, 130)
 
 	// Full-viewport alignment guides extending from all four border-box edges.
-	p.drawQuad(gpu.Quad{Bounds: rect(bounds.Origin.X, 0, lineW, vp.Height), Background: guideCol})
-	p.drawQuad(gpu.Quad{Bounds: rect(bounds.Origin.X+bounds.Size.Width, 0, lineW, vp.Height), Background: guideCol})
-	p.drawQuad(gpu.Quad{Bounds: rect(0, bounds.Origin.Y, vp.Width, lineW), Background: guideCol})
-	p.drawQuad(gpu.Quad{Bounds: rect(0, bounds.Origin.Y+bounds.Size.Height, vp.Width, lineW), Background: guideCol})
+	p.drawQuad(backend.Rect{Bounds: rect(bounds.Origin.X, 0, lineW, vp.Height), Background: guideCol})
+	p.drawQuad(backend.Rect{Bounds: rect(bounds.Origin.X+bounds.Size.Width, 0, lineW, vp.Height), Background: guideCol})
+	p.drawQuad(backend.Rect{Bounds: rect(0, bounds.Origin.Y, vp.Width, lineW), Background: guideCol})
+	p.drawQuad(backend.Rect{Bounds: rect(0, bounds.Origin.Y+bounds.Size.Height, vp.Width, lineW), Background: guideCol})
 
 	// Box-model tints (margin, padding, content) + crisp highlight border.
 	m := c.Margin
@@ -461,7 +462,7 @@ func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
 			bounds.Size.Width+m.Left+m.Right,
 			bounds.Size.Height+m.Top+m.Bottom,
 		)
-		p.drawQuad(gpu.Quad{Bounds: marginRect, Background: gpu.RGBA8(246, 178, 107, 65)})
+		p.drawQuad(backend.Rect{Bounds: marginRect, Background: backend.RGBA8(246, 178, 107, 65)})
 	}
 	bw := c.Border.Widths
 	pad := c.Padding
@@ -472,7 +473,7 @@ func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
 		max(0, bounds.Size.Height-bw.Top-bw.Bottom),
 	)
 	if pad.Top > 0 || pad.Right > 0 || pad.Bottom > 0 || pad.Left > 0 {
-		p.drawQuad(gpu.Quad{Bounds: padRect, Background: gpu.RGBA8(147, 196, 125, 65)})
+		p.drawQuad(backend.Rect{Bounds: padRect, Background: backend.RGBA8(147, 196, 125, 65)})
 	}
 	contentRect := rect(
 		padRect.Origin.X+pad.Left,
@@ -480,16 +481,16 @@ func (p *Painter) drawHighlight(bounds geom.Rect, c *style.Computed) {
 		max(0, padRect.Size.Width-pad.Left-pad.Right),
 		max(0, padRect.Size.Height-pad.Top-pad.Bottom),
 	)
-	p.drawQuad(gpu.Quad{Bounds: contentRect, Background: gpu.RGBA8(111, 168, 220, 55)})
-	p.drawQuad(gpu.Quad{
+	p.drawQuad(backend.Rect{Bounds: contentRect, Background: backend.RGBA8(111, 168, 220, 55)})
+	p.drawQuad(backend.Rect{
 		Bounds:       bounds,
-		BorderWidths: gpu.UniformBorder(1),
-		BorderColor:  gpu.RGBA8(37, 99, 235, 220),
+		BorderWidths: backend.UniformBorder(1),
+		BorderColor:  backend.RGBA8(37, 99, 235, 220),
 	})
 }
 
-func color(c style.Color, alpha float32) gpu.Color {
-	v := gpu.RGBA8(c.R, c.G, c.B, c.A)
+func color(c style.Color, alpha float32) backend.Color {
+	v := backend.RGBA8(c.R, c.G, c.B, c.A)
 	v.A *= alpha
 	return v
 }
@@ -554,7 +555,7 @@ type boxCleanup struct {
 	hasCaret bool
 	hasClip  bool
 	hasBlend bool
-	caret    gpu.Quad
+	caret    backend.Rect
 	ro       render.Object
 	bounds   geom.Rect
 	f        *layout.Fragment
@@ -648,12 +649,12 @@ func (p *Painter) box(
 	if animActive && activeClip.Overlaps(bounds) {
 		p.HasActiveAnimation = true
 	}
-	radii := gpu.CornerRadii(c.Border.Radius)
+	radii := backend.CornerRadii(c.Border.Radius)
 
 	if bf, ok := c.BackdropFilter.Get(); ok &&
 		bounds.Size.Width > 0 && bounds.Size.Height > 0 &&
 		activeClip.Overlaps(bounds) {
-		p.Scene.DrawBackdropFilter(gpu.BackdropFilterCmd{
+		p.Scene.DrawBackdropFilter(backend.BackdropFilter{
 			Bounds:      snapRect(bounds, p.Scene.ScaleFactor()),
 			CornerRadii: radii,
 			BlurRadius:  bf.BlurRadius(),
@@ -663,7 +664,7 @@ func (p *Painter) box(
 	}
 	hasBlend := c.MixBlendMode != style.BlendNormal
 	if hasBlend {
-		p.Scene.PushBlend(gpu.BlendMode(c.MixBlendMode))
+		p.Scene.PushBlend(backend.BlendMode(c.MixBlendMode))
 	}
 
 	s := c.BoxShadow
@@ -677,7 +678,7 @@ func (p *Painter) box(
 			bounds.Size.Height+2*pad,
 		)
 		if activeClip.Overlaps(shadowBounds) {
-			p.Scene.DrawShadow(gpu.Shadow{
+			p.Scene.DrawShadow(backend.Shadow{
 				Bounds:       snapRect(bounds, p.Scene.ScaleFactor()),
 				Offset:       geom.Point{X: s.OffsetX, Y: s.OffsetY},
 				BlurRadius:   s.Blur,
@@ -691,10 +692,10 @@ func (p *Painter) box(
 	b := c.Border.Widths
 	if (!c.Background.IsTransparent() || b != (style.Edges{})) && activeClip.Overlaps(bounds) {
 		if mask := f.SuppressedBorders; mask == 0 {
-			p.drawQuad(gpu.Quad{
+			p.drawQuad(backend.Rect{
 				Bounds:       bounds,
 				Background:   color(c.Background, alpha),
-				BorderWidths: gpu.BorderWidths(b),
+				BorderWidths: backend.BorderWidths(b),
 				BorderColor:  color(c.Border.Color, alpha),
 				CornerRadii:  radii,
 			})
@@ -720,10 +721,10 @@ func (p *Painter) box(
 				drawBorders.Left = 0
 			}
 			if (!c.Background.IsTransparent() || drawBorders != (style.Edges{})) && activeClip.Overlaps(quadBounds) {
-				p.drawQuad(gpu.Quad{
+				p.drawQuad(backend.Rect{
 					Bounds:       quadBounds,
 					Background:   color(c.Background, alpha),
-					BorderWidths: gpu.BorderWidths(drawBorders),
+					BorderWidths: backend.BorderWidths(drawBorders),
 					BorderColor:  color(c.Border.Color, alpha),
 					CornerRadii:  radii,
 				})
@@ -856,7 +857,7 @@ func (p *Painter) box(
 	o.X -= x
 	o.Y -= y
 
-	var caretQuad gpu.Quad
+	var caretQuad backend.Rect
 	var hasCaret bool
 	if input != nil && !p.CaretHidden && !input.IsDisabled() && el.OwnerDocument().IsFocused(el) {
 		caretQuad, hasCaret = p.caret(input, f, o, c, alpha)
@@ -905,11 +906,11 @@ func (p *Painter) drawScrollbarAxis(
 	alpha float32,
 ) {
 	if !sb.TrackColor.IsTransparent() || (!sb.TrackBorderColor.IsTransparent() && g.TrackBorder > 0) {
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:       g.Track,
-			CornerRadii:  gpu.UniformRadii(g.TrackRadius),
+			CornerRadii:  backend.UniformRadii(g.TrackRadius),
 			Background:   color(sb.TrackColor, alpha),
-			BorderWidths: gpu.UniformBorder(g.TrackBorder),
+			BorderWidths: backend.UniformBorder(g.TrackBorder),
 			BorderColor:  color(sb.TrackBorderColor, alpha),
 		})
 	}
@@ -920,9 +921,9 @@ func (p *Painter) drawScrollbarAxis(
 		thumbColor = sb.ThumbHoverColor
 	}
 	if !thumbColor.IsTransparent() {
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:      g.Thumb,
-			CornerRadii: gpu.UniformRadii(g.ThumbRadius),
+			CornerRadii: backend.UniformRadii(g.ThumbRadius),
 			Background:  color(thumbColor, alpha),
 		})
 	}
@@ -939,9 +940,9 @@ func (p *Painter) caret(
 	o geom.Point,
 	c *style.Computed,
 	alpha float32,
-) (gpu.Quad, bool) {
+) (backend.Rect, bool) {
 	if len(f.Children) == 0 {
-		return gpu.Quad{}, false
+		return backend.Rect{}, false
 	}
 	link := f.Children[0]
 	ink := c
@@ -961,7 +962,7 @@ func (p *Painter) caret(
 	baseline := o.Y + origin.Y + port.UnitToPx(y) + line.AscentPx
 	width := max(1, ink.FontSize/14)
 	// Selection highlight itself is painted by the document selection pass.
-	return gpu.Quad{
+	return backend.Rect{
 		Bounds: rect(
 			o.X+origin.X+port.UnitToPx(x),
 			baseline-line.FontAscentPx,
@@ -972,7 +973,7 @@ func (p *Painter) caret(
 	}, true
 }
 
-func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.CornerRadii, alpha float32) {
+func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii backend.CornerRadii, alpha float32) {
 	if src == nil {
 		return
 	}
@@ -988,18 +989,18 @@ func (p *Painter) image(id uint64, src image.Image, bounds geom.Rect, radii gpu.
 		dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 		draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
 		var err error
-		region, err = p.Atlas.Insert(key, gpu.FormatRGBA8, b.Dx(), b.Dy(), dst.Pix)
+		region, err = p.Atlas.Insert(key, backend.FormatRGBA8, b.Dx(), b.Dy(), dst.Pix)
 		if err != nil {
 			return
 		}
 	}
 
-	p.Scene.DrawImage(gpu.ImageQuad{
+	p.Scene.DrawImage(backend.Image{
 		Bounds:      bounds,
 		Region:      region,
 		CornerRadii: radii,
 		Opacity:     alpha,
-		Tint:        gpu.RGBA8(255, 255, 255, 255),
+		Tint:        backend.RGBA8(255, 255, 255, 255),
 	})
 }
 
@@ -1013,10 +1014,10 @@ func (p *Painter) maskDiscs(line *text.ShapedLine, o geom.Point, c *style.Comput
 	for _, g := range line.Glyphs {
 		d := max(1/scale, snap(min(c.FontSize*0.4, g.Advance*0.8)))
 		cx := o.X + g.X + g.Advance/2
-		p.drawQuad(gpu.Quad{
+		p.drawQuad(backend.Rect{
 			Bounds:      rect(snap(cx-d/2), snap(cy+g.Y-d/2), d, d),
 			Background:  color(c.Color, alpha),
-			CornerRadii: gpu.UniformRadii(d / 2),
+			CornerRadii: backend.UniformRadii(d / 2),
 		})
 	}
 }
@@ -1063,9 +1064,9 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		if !ok {
 			bmp, visible := text.RasterizeGlyph(p.Fonts, g.FontID, g.GlyphID, ppem, c.FontSize, float32(phase)*0.25)
 			bearing = geom.Point{X: bmp.BearingX, Y: bmp.BearingY}
-			format := gpu.FormatR8
+			format := backend.FormatR8
 			if bmp.IsColor {
-				format = gpu.FormatRGBA8
+				format = backend.FormatRGBA8
 			}
 			w, h := 0, 0
 			var pixels []byte
@@ -1084,12 +1085,12 @@ func (p *Painter) text(f *layout.Fragment, o geom.Point, c *style.Computed, alph
 		if region.Width == 0 || region.Height == 0 {
 			continue
 		}
-		isColor := region.Format == gpu.FormatRGBA8
+		isColor := region.Format == backend.FormatRGBA8
 		glyphColor := color(c.Color, alpha)
 		if isColor {
-			glyphColor = gpu.RGBA8(255, 255, 255, uint8(math.Round(float64(min(max(alpha, 0), 1))*255)))
+			glyphColor = backend.RGBA8(255, 255, 255, uint8(math.Round(float64(min(max(alpha, 0), 1))*255)))
 		}
-		p.batch = append(p.batch, gpu.GlyphInstance{
+		p.batch = append(p.batch, backend.Glyph{
 			Bounds: rect(
 				(baseX+bearing.X)/scale,
 				(baseY-bearing.Y)/scale,

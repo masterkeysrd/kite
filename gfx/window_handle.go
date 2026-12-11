@@ -599,7 +599,7 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	return active
 }
 
-func syncWindowTheme(win backend.Window, eng *Engine, surf Surface, transparent bool) {
+func syncWindowTheme(win backend.Window, eng *Engine, transparent bool) {
 	var t Theme
 	if tt, ok := win.(backend.ThemeTarget); ok {
 		t = tt.Theme()
@@ -607,7 +607,7 @@ func syncWindowTheme(win backend.Window, eng *Engine, surf Surface, transparent 
 	} else {
 		t = Theme{SystemScheme: win.ColorScheme()}.Normalized()
 	}
-	ts, _ := surf.(transparentSurface)
+	ts, _ := win.(transparentSurface)
 	wantTransparent := windowTransparentSurface(win) || transparent
 	backdropActive := false
 	if bt, ok := win.(backend.BackdropTarget); ok {

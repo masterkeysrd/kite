@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
 
 package host
 
@@ -7,12 +7,132 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/wayland"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/x11"
 )
 
-func openApp(opts backend.AppOptions) (backend.App, error) {
+var (
+	_ platformApp = (*waylandApp)(nil)
+	_ platformApp = (*x11App)(nil)
+)
+
+// waylandApp adapts [wayland.App] to [platformApp], wrapping each window with
+// a swapchain.
+type waylandApp struct {
+	*wayland.App
+	r *renderer
+}
+
+func (a *waylandApp) OpenWindow(
+	opts backend.WindowOptions,
+	handler backend.Handler,
+) (backend.Window, error) {
+	pw, err := a.App.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	return wrapWayland(a.r, pw), nil
+}
+
+func wrapWayland(r *renderer, pw *wayland.Window) *waylandWindow {
+	w := &waylandWindow{Window: pw, swapchain: r.newSwapchain()}
+	w.win = w
+	return w
+}
+
+// waylandWindow is a Wayland window that presents. Embedding the concrete
+// window keeps every optional target interface it implements; the child
+// popup methods are redefined because the platform's versions return and take
+// platform windows.
+type waylandWindow struct {
+	*wayland.Window
+	*swapchain
+}
+
+var (
+	_ backend.Window           = (*waylandWindow)(nil)
+	_ backend.ChildPopupTarget = (*waylandWindow)(nil)
+	_ backend.ChildPopupWindow = (*waylandWindow)(nil)
+)
+
+// Close frees the swapchain, then closes the window.
+func (w *waylandWindow) Close() {
+	w.release()
+	w.Window.Close()
+}
+
+// OpenChildPopup opens a popup that shares this window's display connection
+// and presents like any other window.
+func (w *waylandWindow) OpenChildPopup(
+	opts backend.WindowOptions,
+	handler backend.Handler,
+) (backend.Window, error) {
+	pw, err := w.Window.OpenChildPopup(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	return wrapWayland(w.r, pw), nil
+}
+
+// ShowRelativeToParent maps the popup relative to parent, which must be a
+// window opened by the same app.
+func (w *waylandWindow) ShowRelativeToParent(
+	parent backend.Window,
+	anchor geom.Rect,
+	width, height float32,
+	grab bool,
+) bool {
+	pw, ok := parent.(*waylandWindow)
+	if !ok || pw == nil {
+		return false
+	}
+	return w.Window.ShowRelativeToParent(pw.Window, anchor, width, height, grab)
+}
+
+// Capabilities adds the child popup support the platform window no longer
+// advertises itself.
+func (w *waylandWindow) Capabilities() backend.Caps {
+	return w.Window.Capabilities() | backend.CapChildPopups | backend.CapChildPopupWindow
+}
+
+// x11App adapts [x11.App] to [platformApp], wrapping each window with a
+// swapchain.
+type x11App struct {
+	*x11.App
+	r *renderer
+}
+
+func (a *x11App) OpenWindow(
+	opts backend.WindowOptions,
+	handler backend.Handler,
+) (backend.Window, error) {
+	pw, err := a.App.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	w := &x11Window{Window: pw, swapchain: a.r.newSwapchain()}
+	w.win = w
+	return w, nil
+}
+
+// x11Window is an X11 window that presents. Embedding the concrete window
+// keeps every optional target interface it implements.
+type x11Window struct {
+	*x11.Window
+	*swapchain
+}
+
+var _ backend.Window = (*x11Window)(nil)
+
+// Close frees the swapchain, then closes the window.
+func (w *x11Window) Close() {
+	w.release()
+	w.Window.Close()
+}
+
+func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
 	return selectLinuxApp(
 		opts,
 		linuxEnv{
@@ -20,19 +140,31 @@ func openApp(opts backend.AppOptions) (backend.App, error) {
 			waylandDisplay: opts.Env.WaylandDisplay,
 			x11Display:     opts.Env.Display,
 		},
-		wayland.OpenApp,
-		x11.OpenApp,
+		func(o backend.AppOptions) (platformApp, error) {
+			app, err := wayland.OpenApp(o)
+			if err != nil {
+				return nil, err
+			}
+			return &waylandApp{App: app, r: r}, nil
+		},
+		func(o backend.AppOptions) (platformApp, error) {
+			app, err := x11.OpenApp(o)
+			if err != nil {
+				return nil, err
+			}
+			return &x11App{App: app, r: r}, nil
+		},
 	)
 }
 
-type appOpener func(backend.AppOptions) (backend.App, error)
+type appOpener func(backend.AppOptions) (platformApp, error)
 
 func selectLinuxApp(
 	opts backend.AppOptions,
 	env linuxEnv,
 	openWayland appOpener,
 	openX11 appOpener,
-) (backend.App, error) {
+) (platformApp, error) {
 	switch strings.ToLower(strings.TrimSpace(env.backend)) {
 	case "":
 		// Auto-detect below.

@@ -21,10 +21,8 @@ type App struct {
 	done    chan struct{}
 }
 
-var _ backend.App = (*App)(nil)
-
 // OpenApp initializes a browser application lifecycle.
-func OpenApp(opts backend.AppOptions) (backend.App, error) {
+func OpenApp(opts backend.AppOptions) (*App, error) {
 	return &App{
 		opts: opts,
 		done: make(chan struct{}),
@@ -32,7 +30,7 @@ func OpenApp(opts backend.AppOptions) (backend.App, error) {
 }
 
 // OpenWindow opens a canvas window, stores its handler, and attaches it to this App.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("web: app has quit")
 	}

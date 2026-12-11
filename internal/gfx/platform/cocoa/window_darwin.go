@@ -15,10 +15,10 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 )
 
 const panelAnchorGap float32 = 4
@@ -69,7 +69,7 @@ type Window struct {
 	layer         mtl.Layer
 	wakeEvent     appkit.Event
 	handler       backend.Handler
-	cursor        style.CursorShape
+	cursor        backend.Cursor
 	batch         wakeBatch
 	closed        atomic.Bool
 	disposed      atomic.Bool
@@ -118,7 +118,6 @@ type Window struct {
 }
 
 var (
-	_ backend.Window                   = (*Window)(nil)
 	_ backend.IMETarget                = (*Window)(nil)
 	_ backend.AppMenuTarget            = (*Window)(nil)
 	_ backend.ContextMenuTarget        = (*Window)(nil)
@@ -132,7 +131,7 @@ var (
 	_ backend.TitleBarTarget           = (*Window)(nil)
 )
 
-func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts, nil)
 }
 
@@ -338,8 +337,9 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 	return w, nil
 }
 
-func (w *Window) SurfaceHandle() uintptr {
-	return w.layer.Ptr()
+// NativeSurface returns the window's CAMetalLayer.
+func (w *Window) NativeSurface() handle.Surface {
+	return handle.MetalLayer{Layer: w.layer.Ptr()}
 }
 
 func (w *Window) Size() (float32, float32, float32) {

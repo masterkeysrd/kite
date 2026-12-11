@@ -16,8 +16,3 @@ var ErrUnsupportedPlatform = errors.New("win32: native windowing is only support
 func OpenWindow(backend.WindowOptions) (backend.Window, error) {
 	return nil, ErrUnsupportedPlatform
 }
-
-// OpenApp reports an unsupported platform error on non-Windows hosts.
-func OpenApp(backend.AppOptions) (backend.App, error) {
-	return nil, ErrUnsupportedPlatform
-}

@@ -13,11 +13,11 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/platform/clipboard"
 )
 
@@ -39,9 +39,7 @@ type App struct {
 	quitOnce sync.Once
 	quitReq  chan struct{}
 	pAppMu   sync.Mutex
-	pApp     backend.App
-	drvMu    sync.Mutex
-	gpuDrv   host.SurfaceDriver
+	pApp     *host.App
 	popup    *popupmenu.Host
 	runErr   error
 }
@@ -72,9 +70,6 @@ func (a *App) clipboard() Clipboard {
 // sharedAtlas returns the single *gpu.Atlas shared across windows, panels,
 // and floating popups when using a shared GPU driver.
 func (a *App) sharedAtlas() *gpu.Atlas {
-	if a.backend != nil && a.backend.OpenSurface != nil && a.backend.Driver == nil {
-		return nil
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.atlas == nil {
@@ -165,12 +160,17 @@ func (s popupServices) Fonts() *FontRegistry { return s.app.sharedFonts() }
 
 func (s popupServices) Atlas() *gpu.Atlas { return s.app.sharedAtlas() }
 
-func (s popupServices) OpenSurface(win backend.Window) (Driver, Surface, error) {
-	return s.app.openSurface(win)
+func (s popupServices) Textures() engine.Uploader {
+	s.app.pAppMu.Lock()
+	defer s.app.pAppMu.Unlock()
+	if s.app.pApp == nil {
+		return nil
+	}
+	return s.app.pApp
 }
 
-func (s popupServices) SyncTheme(win backend.Window, eng *Engine, surf Surface) {
-	syncWindowTheme(win, eng, surf, false)
+func (s popupServices) SyncTheme(win backend.Window, eng *Engine) {
+	syncWindowTheme(win, eng, false)
 }
 
 // ResolvedConfig returns the app-level configuration after merging the
@@ -253,7 +253,7 @@ func (a *App) AddWindow(cfg WindowConfig) *WindowHandle {
 	if spec.appMenu != nil {
 		engOpts.AppMenu = spec.appMenu.Clone()
 	}
-	eng := engine.New(nil, nil, engOpts)
+	eng := engine.New(engOpts)
 	AttachContextMenuFallback(eng)
 
 	s := newSurface(
@@ -290,7 +290,7 @@ func (a *App) AddPanel(cfg PanelConfig) *PanelHandle {
 		Hidden:                resolved.spec.hidden,
 		Traits:                a.traits(),
 	}
-	eng := engine.New(nil, nil, engOpts)
+	eng := engine.New(engOpts)
 	return a.attachPanelEngine(eng, resolved)
 }
 
@@ -354,40 +354,6 @@ func (a *App) setErr(err error) {
 	a.mu.Unlock()
 }
 
-func (a *App) openSurface(win backend.Window) (Driver, Surface, error) {
-	if b := a.backend; b != nil {
-		drv := b.Driver
-		if drv == nil {
-			drv = gpu.NopDriver{}
-		}
-		if b.OpenSurface == nil {
-			return drv, gpu.NopSurface{}, nil
-		}
-		surf, err := b.OpenSurface(win)
-		if err != nil {
-			return nil, nil, err
-		}
-		if surf == nil {
-			surf = gpu.NopSurface{}
-		}
-		return drv, surf, nil
-	}
-	a.drvMu.Lock()
-	defer a.drvMu.Unlock()
-	if a.gpuDrv == nil {
-		drv, err := host.NewDriver(win, host.DriverSettingsOf(a.host))
-		if err != nil {
-			return nil, nil, err
-		}
-		a.gpuDrv = drv
-	}
-	surf, err := a.gpuDrv.OpenSurface(win)
-	if err != nil {
-		return nil, nil, err
-	}
-	return a.gpuDrv, surf, nil
-}
-
 // Run opens the platform application loop, materializes all registered windows,
 // panels, and trays, binds GPU drivers, and runs until ctx is cancelled or
 // [App.Quit] is called.
@@ -404,7 +370,15 @@ func (a *App) Run(ctx context.Context) error {
 		defer runtime.UnlockOSThread()
 	}
 
-	pApp, err := a.host.OpenApp(backend.AppOptions{Accessory: a.cfg.Accessory})
+	var cleanupAll func()
+	pApp, err := a.host.OpenApp(
+		backend.AppOptions{Accessory: a.cfg.Accessory},
+		func() {
+			if cleanupAll != nil {
+				cleanupAll()
+			}
+		},
+	)
 	if err != nil {
 		return err
 	}
@@ -418,10 +392,8 @@ func (a *App) Run(ctx context.Context) error {
 		a.pApp = nil
 		a.popup = nil
 		a.pAppMu.Unlock()
-		a.drvMu.Lock()
-		a.gpuDrv = nil
-		a.drvMu.Unlock()
 	}()
+	defer func() { _ = pApp.Close() }()
 
 	a.mu.Lock()
 	trays := append([]*TrayHandle(nil), a.trays...)
@@ -431,9 +403,8 @@ func (a *App) Run(ctx context.Context) error {
 
 	var openedTrays []tray.Tray
 	var openedWins []backend.Window
-	var openedSurfaces []Surface
 
-	cleanupAll := func() {
+	cleanupAll = func() {
 		a.pAppMu.Lock()
 		popup := a.popup
 		a.pAppMu.Unlock()
@@ -458,24 +429,6 @@ func (a *App) Run(ctx context.Context) error {
 			clearWindowOpacityTarget(p.eng)
 			p.eng.Close()
 		}
-		for _, s := range openedSurfaces {
-			if cerr := s.Close(); cerr != nil {
-				a.setErr(cerr)
-			}
-		}
-		a.drvMu.Lock()
-		gpuDrv := a.gpuDrv
-		a.gpuDrv = nil
-		a.drvMu.Unlock()
-		if gpuDrv != nil {
-			if cerr := gpuDrv.Close(); cerr != nil {
-				a.setErr(cerr)
-			}
-		} else if a.backend != nil && a.backend.Driver != nil {
-			if cerr := a.backend.Driver.Close(); cerr != nil {
-				a.setErr(cerr)
-			}
-		}
 		for _, w := range openedWins {
 			w.Close()
 		}
@@ -483,8 +436,6 @@ func (a *App) Run(ctx context.Context) error {
 			_ = t.Close()
 		}
 	}
-	defer cleanupAll()
-
 	for _, th := range trays {
 		if err := th.open(pApp); err != nil {
 			return err
@@ -493,16 +444,15 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	for _, wh := range windows {
-		win, surf, err := a.openSurfaceWindow(pApp, wh.surface, wh.closeRequested)
+		win, err := a.openSurfaceWindow(pApp, wh.surface, wh.closeRequested)
 		if err != nil {
 			return err
 		}
 		openedWins = append(openedWins, win)
-		openedSurfaces = append(openedSurfaces, surf)
 	}
 
 	for _, ph := range panels {
-		win, surf, err := a.openSurfaceWindow(pApp, ph.surface, nil)
+		win, err := a.openSurfaceWindow(pApp, ph.surface, nil)
 		if err != nil {
 			return err
 		}
@@ -538,7 +488,6 @@ func (a *App) Run(ctx context.Context) error {
 			ph.eng.SetTray(trays[0].Tray())
 		}
 		openedWins = append(openedWins, win)
-		openedSurfaces = append(openedSurfaces, surf)
 	}
 
 	done := make(chan struct{})
@@ -561,10 +510,10 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) openSurfaceWindow(
-	pApp backend.App,
+	pApp *host.App,
 	s *surface,
 	onCloseReq func() bool,
-) (backend.Window, Surface, error) {
+) (backend.Window, error) {
 	eng := s.eng
 	s.mu.Lock()
 	winOpts := s.opts
@@ -617,7 +566,7 @@ func (a *App) openSurfaceWindow(
 		OnFrame: func() {
 			if eng.IsClosed() {
 				if frameSync != nil {
-					frameSync.EndFrame(false)
+					frameSync.SyncFrame(false)
 				}
 				if win != nil {
 					win.Close()
@@ -628,7 +577,7 @@ func (a *App) openSurfaceWindow(
 			eng.StepFrame()
 			s.checkAppMenuSlot()
 			if frameSync != nil {
-				frameSync.EndFrame(engine.PresentCount(eng) != before)
+				frameSync.SyncFrame(engine.PresentCount(eng) != before)
 			}
 			if err := eng.Err(); err != nil {
 				a.setErr(err)
@@ -651,22 +600,17 @@ func (a *App) openSurfaceWindow(
 	var err error
 	win, err = pApp.OpenWindow(winOpts, handler)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	s.setWindow(win)
 	imeTarget, hasIME = win.(backend.IMETarget)
 	frameSync, _ = win.(backend.FrameSyncTarget)
 
-	drv, surf, err := a.openSurface(win)
-	if err != nil {
-		win.Close()
-		return nil, nil, err
-	}
-	eng.Bind(drv, surf)
+	eng.Bind(pApp, win)
 
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	syncWindowTheme(win, eng, surf, winOpts.Transparent)
+	syncWindowTheme(win, eng, winOpts.Transparent)
 	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
@@ -677,7 +621,7 @@ func (a *App) openSurfaceWindow(
 	s.refreshFrame()
 	s.flushPending()
 	s.notify()
-	return win, surf, nil
+	return win, nil
 }
 
 // warnSurfaceFallbacks records the capability fallbacks of a surface that just

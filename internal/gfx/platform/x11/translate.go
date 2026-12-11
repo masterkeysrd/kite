@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
@@ -70,19 +69,19 @@ func parseXftDPI(resourceManager string) (float64, bool) {
 }
 
 // cursorName returns the standard Xcursor theme name for a Kite CursorShape.
-func cursorName(shape style.CursorShape) string {
+func cursorName(shape backend.Cursor) string {
 	switch shape {
-	case style.CursorPointer:
+	case backend.CursorPointer:
 		return "hand2"
-	case style.CursorText:
+	case backend.CursorText:
 		return "xterm"
-	case style.CursorNotAllowed:
+	case backend.CursorNotAllowed:
 		return "not-allowed"
-	case style.CursorGrab:
+	case backend.CursorGrab:
 		return "grab"
-	case style.CursorResizeEW:
+	case backend.CursorResizeEW:
 		return "ew-resize"
-	case style.CursorResizeNS:
+	case backend.CursorResizeNS:
 		return "ns-resize"
 	default:
 		return "left_ptr"
@@ -90,19 +89,19 @@ func cursorName(shape style.CursorShape) string {
 }
 
 // cursorFallbacks returns alternative Xcursor names if the primary theme name is missing.
-func cursorFallbacks(shape style.CursorShape) []string {
+func cursorFallbacks(shape backend.Cursor) []string {
 	switch shape {
-	case style.CursorPointer:
+	case backend.CursorPointer:
 		return []string{"hand2", "pointer", "hand1"}
-	case style.CursorText:
+	case backend.CursorText:
 		return []string{"xterm", "text"}
-	case style.CursorNotAllowed:
+	case backend.CursorNotAllowed:
 		return []string{"not-allowed", "crossed_circle"}
-	case style.CursorGrab:
+	case backend.CursorGrab:
 		return []string{"grab", "hand1", "fleur"}
-	case style.CursorResizeEW:
+	case backend.CursorResizeEW:
 		return []string{"ew-resize", "sb_h_double_arrow"}
-	case style.CursorResizeNS:
+	case backend.CursorResizeNS:
 		return []string{"ns-resize", "sb_v_double_arrow"}
 	default:
 		return []string{"left_ptr", "default"}

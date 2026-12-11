@@ -2,7 +2,9 @@
 
 package d3d11
 
-import "github.com/masterkeysrd/kite/gfx/gpu"
+import (
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
 
 // Driver is a stub on non-Windows platforms where Direct3D 11 is unavailable.
 type Driver struct{}
@@ -13,13 +15,13 @@ type Surface struct{}
 func NewDriver() (*Driver, error)                                       { return nil, ErrUnsupported }
 func (*Driver) NewHWNDSurface(uintptr, bool) (*Surface, error)          { return nil, ErrUnsupported }
 func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                     { return ErrUnsupported }
+func (*Driver) UploadAtlas([]backend.TextureUpload) error               { return ErrUnsupported }
 func (*Driver) Close() error                                            { return nil }
 
-func (*Surface) Resize(int, int, float32) error { return ErrUnsupported }
-func (*Surface) Render(*gpu.Scene) error        { return ErrUnsupported }
-func (*Surface) ReadRGBA([]byte) error          { return ErrUnsupported }
-func (*Surface) SetTransparent(bool)            {}
-func (*Surface) SupportsTransparent() bool      { return false }
-func (*Surface) SetSyncInterval(uint32)         {}
-func (*Surface) Close() error                   { return nil }
+func (*Surface) Resize(int, int, float32) error    { return ErrUnsupported }
+func (*Surface) Render(*backend.DisplayList) error { return ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error             { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)               {}
+func (*Surface) SupportsTransparent() bool         { return false }
+func (*Surface) SetSyncInterval(uint32)            {}
+func (*Surface) Close() error                      { return nil }

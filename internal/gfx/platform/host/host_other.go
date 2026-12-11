@@ -1,10 +1,12 @@
-//go:build !darwin && !linux && !windows && !(js && wasm)
+//go:build !darwin && !windows && !(js && wasm) && !(linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64))
 
 package host
 
-import "github.com/masterkeysrd/kite/gfx/backend"
+import (
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
 
-func openApp(backend.AppOptions) (backend.App, error) {
+func openApp(backend.AppOptions, *renderer) (platformApp, error) {
 	return nil, ErrUnsupportedPlatform
 }
 

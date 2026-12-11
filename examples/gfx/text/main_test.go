@@ -95,8 +95,7 @@ func TestColorEmojiPainterUploadsRGBA8WithWhiteTint(t *testing.T) {
 		Height:      700,
 		ScaleFactor: 2,
 		Fonts:       gfx.NewSystemFontRegistry(),
-		Driver:      recorder,
-		Surface:     recorder,
+		Frames:      recorder,
 	})
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(App())

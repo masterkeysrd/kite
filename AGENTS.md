@@ -68,12 +68,18 @@ Each line is a hard rule. Where a test enforces it, the test is named.
   in `IntrinsicStyle()`, never in render objects.
 - Kitex state is touched from arbitrary goroutines; every piece of shared reconciler state is
   mutex- or atomic-guarded. Never assume `MarkDirty` runs on the main thread.
+- GFX platforms (`cocoa`, `win32`, `x11`, `wayland`, `web`) do windowing only and never import
+  `internal/gpu/...`; the backend (`host` today) wraps each platform window with a swapchain and
+  a pool of display lists and pairs the platform with a GPU driver.
+- `gfx/backend` imports no `core/dom`, `gfx/style`, `kitex` or `internal/` package
+  (`TestImportsNothingInternal`). Windows draw through `Window.BeginFrame`/`EndFrame` into a
+  `backend.Surface`; `backend.DisplayList` is its standard recording implementation.
 - GFX: only `internal/gfx/platform/host` reads environment variables
   (`TestOnlyHostReadsProcessEnvironment`); shared GFX code never branches on `runtime.GOOS`
   (`TestSharedGfxCodeAvoidsRuntimeGOOS`); `internal/gfx/engine` imports the `gfx/backend` contract
   but no host or backend implementation.
 - Hot structs have size budgets (`TestHotStructSizeBudgets` in `term/style`, `gfx/style`,
-  `term/backend`, `gfx/gpu`).
+  `term/backend`, `gfx/backend`).
 
 ## Coding conventions
 

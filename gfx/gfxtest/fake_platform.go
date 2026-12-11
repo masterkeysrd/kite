@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 // FakePlatform is an in-memory stand-in for the operating system's windowing
@@ -216,6 +215,9 @@ func (a *fakeApp) OpenTray() (tray.Tray, error) {
 	return t, nil
 }
 
+// UploadTextures discards the uploads.
+func (a *fakeApp) UploadTextures([]backend.TextureUpload) error { return nil }
+
 func (a *fakeApp) Wake() {
 	select {
 	case a.wake <- struct{}{}:
@@ -277,6 +279,38 @@ type FakeWindow struct {
 	minimized          bool
 	focusCalls         int
 	attentionCalls     int
+
+	framesMu sync.Mutex
+	frames   Recorder
+}
+
+// BeginFrame hands out the surface the window records its next frame into.
+func (w *FakeWindow) BeginFrame() backend.Surface {
+	w.framesMu.Lock()
+	defer w.framesMu.Unlock()
+	return w.frames.BeginFrame()
+}
+
+// EndFrame records the frame so tests can inspect what the window drew.
+func (w *FakeWindow) EndFrame() error {
+	w.framesMu.Lock()
+	defer w.framesMu.Unlock()
+	return w.frames.EndFrame()
+}
+
+// FrameCount returns how many frames the window has drawn.
+func (w *FakeWindow) FrameCount() int {
+	w.framesMu.Lock()
+	defer w.framesMu.Unlock()
+	return w.frames.FrameCount()
+}
+
+// LastScene returns the most recently presented frame, or a zero snapshot if
+// none was presented.
+func (w *FakeWindow) LastScene() SceneSnapshot {
+	w.framesMu.Lock()
+	defer w.framesMu.Unlock()
+	return w.frames.LastScene()
 }
 
 var (
@@ -588,7 +622,6 @@ func (w *FakeWindow) RequestClose() bool {
 	return w.handler.OnCloseRequested()
 }
 
-func (w *FakeWindow) SurfaceHandle() uintptr { return 0 }
 func (w *FakeWindow) Size() (float32, float32, float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -599,7 +632,7 @@ func (w *FakeWindow) SetTitle(s string) {
 	w.title = s
 	w.mu.Unlock()
 }
-func (*FakeWindow) SetCursor(style.CursorShape)    {}
+func (*FakeWindow) SetCursor(backend.Cursor)       {}
 func (*FakeWindow) ColorScheme() event.ColorScheme { return event.ColorSchemeLight }
 func (w *FakeWindow) Wake()                        { w.app.Wake() }
 func (*FakeWindow) Run(backend.Handler) error      { return nil }

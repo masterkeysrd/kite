@@ -6,24 +6,26 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
 type countingGPUDriver struct {
 	renders int
+	list    *backend.DisplayList
 }
 
-var (
-	_ gpu.Driver  = (*countingGPUDriver)(nil)
-	_ gpu.Surface = (*countingGPUDriver)(nil)
-)
+func (d *countingGPUDriver) UploadTextures([]backend.TextureUpload) error { return nil }
 
-func (d *countingGPUDriver) Resize(int, int, float32) error      { return nil }
-func (d *countingGPUDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
-func (d *countingGPUDriver) Render(*gpu.Scene) error             { d.renders++; return nil }
-func (d *countingGPUDriver) Close() error                        { return nil }
+func (d *countingGPUDriver) BeginFrame() backend.Surface {
+	if d.list == nil {
+		d.list = backend.NewDisplayList()
+	}
+	d.list.Reset()
+	return d.list
+}
+
+func (d *countingGPUDriver) EndFrame() error { d.renders++; return nil }
 
 type recordingFrameSync struct {
 	results []bool
@@ -31,18 +33,19 @@ type recordingFrameSync struct {
 
 var _ backend.FrameSyncTarget = (*recordingFrameSync)(nil)
 
-func (r *recordingFrameSync) EndFrame(presented bool) {
+func (r *recordingFrameSync) SyncFrame(presented bool) {
 	r.results = append(r.results, presented)
 }
 
 func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	drv := &countingGPUDriver{}
 
-	eng := engine.New(drv, drv, engine.Options{
+	eng := engine.New(engine.Options{
 		Width:       200,
 		Height:      120,
 		ScaleFactor: 1,
 	})
+	eng.Bind(drv, drv)
 	defer eng.Close()
 
 	box := element.View("idle").Style(style.S().Width(style.Px(100)).Height(style.Px(40)))
@@ -53,7 +56,7 @@ func TestGFXEnginePresentCountDistinguishesNonPresentingFrames(t *testing.T) {
 	stepAndSync := func() {
 		before := engine.PresentCount(eng)
 		eng.StepFrame()
-		sync.EndFrame(engine.PresentCount(eng) != before)
+		sync.SyncFrame(engine.PresentCount(eng) != before)
 	}
 
 	// First frame renders and presents the initial tree.

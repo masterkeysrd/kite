@@ -4,10 +4,11 @@ package regressions
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	gfxel "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	gfxstyle "github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/term/element"
 	"github.com/masterkeysrd/kite/term/style"
@@ -23,7 +24,7 @@ func gfxBounds(t *testing.T, _ *gfxtest.Environment, el dom.Element) (x, y, w, h
 	return b.Origin.X, b.Origin.Y, b.Size.Width, b.Size.Height
 }
 
-func countQuadsCoveringPoint(quads []gpu.Quad, px, py float32) (bgHits, borderHits int) {
+func countQuadsCoveringPoint(quads []backend.Rect, px, py float32) (bgHits, borderHits int) {
 	for _, q := range quads {
 		b := q.Bounds
 		if px < b.Origin.X || px >= b.Origin.X+b.Size.Width || py < b.Origin.Y || py >= b.Origin.Y+b.Size.Height {
@@ -91,7 +92,7 @@ func TestTable_BorderSeparateVsCollapse_BothPorts(t *testing.T) {
 		}
 
 		// Verify seam pixel (cx0+cw0-0.5, cy0+10) is painted with border ONCE and NO background from c01.
-		quads := colEnv.LastScene().Quads
+		quads := colEnv.LastScene().Rects
 		bgHits, borderHits := countQuadsCoveringPoint(quads, cx0+cw0-0.5, cy0+10)
 		if borderHits != 1 {
 			t.Errorf("collapsed vertical seam border hits = %d, want 1", borderHits)
@@ -201,7 +202,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 		env.Flush()
 
 		x0, y0, w0, h0 := gfxBounds(t, env, c00)
-		quads := env.LastScene().Quads
+		quads := env.LastScene().Rects
 
 		// Vertical inner seam (x = x0 + w0 - 0.5, y = y0 + 10)
 		if _, borderHits := countQuadsCoveringPoint(quads, x0+w0-0.5, y0+10); borderHits != 1 {
@@ -260,10 +261,10 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 			t.Errorf("B1.Y = %g, want %g", by1, by0+bh0-1)
 		}
 
-		quads := env.LastScene().Quads
+		quads := env.LastScene().Rects
 		// At y = hy + hh - 0.5 (inside H0's winning 2px red bottom border):
 		// B0's quad was inset by 1px on top (starts at hy + hh), so ONLY H0 paints border here, and B0's background does NOT cover it!
-		var borderColors []gpu.Color
+		var borderColors []backend.Color
 		bgHits := 0
 		px, py := hx+20, hy+hh-0.5
 		for _, q := range quads {
@@ -280,12 +281,12 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 		if bgHits != 1 {
 			t.Errorf("2px header bottom seam bgHits = %d, want 1 (body bg must not overwrite winning 2px border)", bgHits)
 		}
-		if len(borderColors) != 1 || borderColors[0] != gpu.RGBA8(headerColor.R, headerColor.G, headerColor.B, headerColor.A) {
+		if len(borderColors) != 1 || borderColors[0] != backend.RGBA8(headerColor.R, headerColor.G, headerColor.B, headerColor.A) {
 			t.Errorf("2px header bottom seam borderColors = %+v, want 1 red header border", borderColors)
 		}
 
 		// Tie-break between B0 (gray) and B1 (green): top cell B0 wins!
-		var tieColors []gpu.Color
+		var tieColors []backend.Color
 		py2 := by0 + bh0 - 0.5
 		for _, q := range quads {
 			b := q.Bounds
@@ -297,7 +298,7 @@ func TestTable_GFX_TranslucentAndMixedWidthCollapse(t *testing.T) {
 				}
 			}
 		}
-		if len(tieColors) != 1 || tieColors[0] != gpu.RGBA8(bodyColor.R, bodyColor.G, bodyColor.B, bodyColor.A) {
+		if len(tieColors) != 1 || tieColors[0] != backend.RGBA8(bodyColor.R, bodyColor.G, bodyColor.B, bodyColor.A) {
 			t.Errorf("tie-break seam borderColors = %+v, want 1 top-cell gray border", tieColors)
 		}
 	})

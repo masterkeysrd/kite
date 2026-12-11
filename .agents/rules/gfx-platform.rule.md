@@ -12,7 +12,6 @@ spec:
       - "gfx/gfxtest/**"
       - "gfx/backend/**"
       - "internal/gfx/platform/**"
-      - "gfx/gpu/**"
       - "internal/gpu/**"
       - "internal/darwin/**"
       - "internal/linux/**"
@@ -77,7 +76,8 @@ backends).
   type-asserting optional interfaces.
 - `internal/gfx/engine` imports the `gfx/backend` contract but never `host` or a backend
   implementation.
-- Test backends reach `gfx` only through `host.Backend` and `gfx.NewAppOnBackend`.
+- Test backends reach `gfx` only through `host.Backend{App}` and `gfx.NewAppOnBackend`; their
+  windows implement `BeginFrame`/`EndFrame` and their app `UploadTextures`.
 - `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
   surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
   validity before the window exists. A backend whose caps change while open implements
@@ -85,10 +85,28 @@ backends).
   presentation (today the app menu).
 
 **Backends and OS code**
-- The GPU contract (`Driver`, `Surface`, `Scene` and its draw types) is the public `gfx/gpu`
-  package and imports nothing under `internal/` (`TestImportsNothingInternal`); `gfx/gpu`
-  `BlendMode` matches `internal/blend.Mode` value for value. Drivers (`metal`, `vulkan`,
-  `d3d11`, `webgl`), `batch` and `gputest` stay under `internal/gpu/` and implement it.
+- The frame format (`Surface`, its draw value types, `TextureUpload`, `Cursor`) is public in
+  `gfx/backend`, which imports no `core/dom`, `gfx/style`, `kitex` or `internal/` package
+  (`TestImportsNothingInternal`); `backend.BlendMode` matches `internal/blend.Mode` value for
+  value. `backend.DisplayList` is the standard `Surface` (private typed slices plus an order
+  stream, `Reset` keeps capacity, `Items()` reads it back; invalid draws are dropped, never
+  panic). `internal/gpu` holds the atlas packer and the `Driver` and `Surface` the drivers
+  (`metal`, `vulkan`, `d3d11`, `webgl`) implement; they, `batch` and `gputest` read
+  `*backend.DisplayList`, and `gfxtest` exposes recorded ones.
+- Platforms (`cocoa`, `win32`, `x11`, `wayland`, `web`) do windowing only and never import GPU
+  packages (`internal/gpu/...`). A window exposes its native drawing target through
+  `NativeSurface() handle.Surface` (`internal/gfx/handle`: `MetalLayer`, `HWND`, `Wayland`,
+  `Xlib`, `Canvas`), and `OpenApp` returns the platform's concrete app type. `handle` holds only
+  those kinds and imports nothing from Kite. Drivers create their surfaces from those kinds and
+  know no platforms.
+- The backend pairs them: `host` wraps each platform window (popups too) in a type that embeds
+  the concrete platform window pointer, so every optional interface and `CapsOf` result is kept,
+  and adds a pool of two display lists plus the swapchain. `Window.BeginFrame` hands out a list
+  (nil once closed or while a frame is still open); `EndFrame` creates the swapchain on the first
+  frame, sizes it from the viewport and scale, and renders. `Close` frees the swapchain; the
+  app closes the driver once, after its teardown. `App.UploadTextures` is queued until the first
+  swapchain exists because Linux and web create their driver together with it. Engines never
+  hold a driver or swapchain.
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced
   by `internal/tools/gen{objc,cabi,com,wayland,vulkan}`. Edit the spec, then `go generate`.
 - OS-specific files use the `_<os>.go` suffix (or a `//go:build` line when the name can't carry

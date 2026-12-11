@@ -5,10 +5,11 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/event"
 	gfxel "github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	gfxstyle "github.com/masterkeysrd/kite/gfx/style"
 	termel "github.com/masterkeysrd/kite/term/element"
 	termstyle "github.com/masterkeysrd/kite/term/style"
@@ -150,14 +151,14 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 		t.Fatalf("selected text = %q, want %q", got, "Release")
 	}
 
-	wantGPU := gpu.Color{
+	wantGPU := backend.Color{
 		R: float32(selColor.R) / 255,
 		G: float32(selColor.G) / 255,
 		B: float32(selColor.B) / 255,
 		A: float32(selColor.A) / 255,
 	}
 	foundSelQuad := false
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background == wantGPU && q.Bounds.Overlaps(relBounds) && q.Bounds.Size.Width > 0 {
 			foundSelQuad = true
 			break
@@ -165,7 +166,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	}
 	if !foundSelQuad {
 		t.Fatalf("expected selection highlight quad overlapping Release bounds %+v, none found in %d quads",
-			relBounds, len(env.LastScene().Quads))
+			relBounds, len(env.LastScene().Rects))
 	}
 
 	// Also verify drag-selecting across "Release" -> "Build" highlights BOTH cells.
@@ -181,7 +182,7 @@ func TestTable_GFX_RowSpanCellReleaseTextSelection(t *testing.T) {
 	env.Flush()
 
 	hitRel, hitBuild := false, false
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background == wantGPU && q.Bounds.Size.Width > 0 {
 			if q.Bounds.Overlaps(relBounds) {
 				hitRel = true

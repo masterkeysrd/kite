@@ -14,7 +14,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
@@ -22,23 +21,19 @@ import (
 
 type recordingDriver struct {
 	renders atomic.Int32
-	resizes atomic.Int32
-	closes  atomic.Int32
 }
 
-var _ gpu.Driver = (*recordingDriver)(nil)
-var _ gpu.Surface = (*recordingDriver)(nil)
-
-func (d *recordingDriver) Resize(int, int, float32) error      { d.resizes.Add(1); return nil }
-func (d *recordingDriver) UploadAtlas([]gpu.AtlasUpload) error { return nil }
-func (d *recordingDriver) Render(*gpu.Scene) error             { d.renders.Add(1); return nil }
-func (d *recordingDriver) Close() error                        { d.closes.Add(1); return nil }
+func (d *recordingDriver) UploadTextures([]backend.TextureUpload) error { return nil }
+func (d *recordingDriver) BeginFrame() backend.Surface {
+	return backend.NewDisplayList()
+}
+func (d *recordingDriver) EndFrame() error { d.renders.Add(1); return nil }
 
 func TestOptionsDefaultsAndHidden(t *testing.T) {
 	m := menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"}))
 	tr := tray.NewMemoryTray()
 
-	eng := engine.New(nil, nil, engine.Options{
+	eng := engine.New(engine.Options{
 		Width:   300,
 		Height:  200,
 		AppMenu: m,
@@ -58,7 +53,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 		t.Fatalf("unexpected AppMenu: %+v", gotMenu)
 	}
 
-	eng2 := engine.New(nil, nil, engine.Options{Width: 100, Height: 100})
+	eng2 := engine.New(engine.Options{Width: 100, Height: 100})
 	defer eng2.Close()
 	if !eng2.Visible() {
 		t.Fatal("expected Visible() = true by default")
@@ -66,7 +61,7 @@ func TestOptionsDefaultsAndHidden(t *testing.T) {
 }
 
 func TestAppMenuCloneAndHandler(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var notified menu.Menu
@@ -95,7 +90,7 @@ func TestAppMenuCloneAndHandler(t *testing.T) {
 }
 
 func TestAppMenuHostedAndEvent(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	if engine.AppMenuHosted(eng) {
@@ -131,7 +126,7 @@ func TestAppMenuHostedAndEvent(t *testing.T) {
 }
 
 func TestContextMenuNativeAndFallback(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var fallbackCalls int
@@ -190,7 +185,7 @@ func TestContextMenuNativeAndFallback(t *testing.T) {
 }
 
 func TestWindowMenuHandler(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	if eng.ShowWindowMenu(10, 20) {
@@ -212,7 +207,7 @@ func TestWindowMenuHandler(t *testing.T) {
 }
 
 func TestTriggerMenuContextFirstAndAppMenu(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var barHits, ctxHits, disabledHits int
@@ -255,7 +250,7 @@ func TestTriggerMenuContextFirstAndAppMenu(t *testing.T) {
 }
 
 func TestShortcutDispatchInHandleInput(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100})
+	eng := engine.New(engine.Options{Width: 200, Height: 100})
 	defer eng.Close()
 
 	var saveCount, disabledCount int
@@ -299,11 +294,12 @@ func TestShortcutDispatchInHandleInput(t *testing.T) {
 
 func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 	drv := &recordingDriver{}
-	eng := engine.New(drv, drv, engine.Options{
+	eng := engine.New(engine.Options{
 		Width:  200,
 		Height: 100,
 		Hidden: true,
 	})
+	eng.Bind(drv, drv)
 	defer eng.Close()
 
 	var visEvents []bool
@@ -354,7 +350,7 @@ func TestVisibilityPausesRenderAndRAFWhileDrainingTasks(t *testing.T) {
 }
 
 func TestMeasureContentHeight(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 300, Height: 200})
+	eng := engine.New(engine.Options{Width: 300, Height: 200})
 	defer eng.Close()
 
 	if h := engine.MeasureContentHeight(eng, 300); h != 0 {
@@ -389,7 +385,7 @@ func TestMeasureContentHeight(t *testing.T) {
 }
 
 func TestMeasureContentSize(t *testing.T) {
-	eng := engine.New(nil, nil, engine.Options{Width: 220, Height: 120, AutoHeight: true})
+	eng := engine.New(engine.Options{Width: 220, Height: 120, AutoHeight: true})
 	defer eng.Close()
 
 	doc := eng.Document()
@@ -416,7 +412,7 @@ func TestMeasureContentSize(t *testing.T) {
 }
 
 func BenchmarkAppMenuShortcutLookup(b *testing.B) {
-	eng := engine.New(nil, nil, engine.Options{Width: 300, Height: 200})
+	eng := engine.New(engine.Options{Width: 300, Height: 200})
 	defer eng.Close()
 
 	var hits int

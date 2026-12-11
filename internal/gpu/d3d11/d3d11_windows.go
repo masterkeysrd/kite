@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
@@ -30,7 +30,7 @@ const (
 )
 
 type textureKey struct {
-	format gpu.TextureFormat
+	format backend.TextureFormat
 	page   uint16
 }
 
@@ -286,17 +286,17 @@ func (d *Driver) initPipeline() error {
 		return err
 	}
 
-	if err := d.createPlaceholder(gpu.FormatR8, dxgiFormatR8Unorm, []byte{255}); err != nil {
+	if err := d.createPlaceholder(backend.FormatR8, dxgiFormatR8Unorm, []byte{255}); err != nil {
 		return err
 	}
-	if err := d.createPlaceholder(gpu.FormatRGBA8, dxgiFormatR8G8B8A8Unorm, []byte{255, 255, 255, 255}); err != nil {
+	if err := d.createPlaceholder(backend.FormatRGBA8, dxgiFormatR8G8B8A8Unorm, []byte{255, 255, 255, 255}); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (d *Driver) createPlaceholder(format gpu.TextureFormat, dxgiFmt uint32, pixel []byte) error {
+func (d *Driver) createPlaceholder(format backend.TextureFormat, dxgiFmt uint32, pixel []byte) error {
 	desc := d3d11Texture2DDesc{
 		Width:      1,
 		Height:     1,
@@ -738,15 +738,15 @@ func (s *Surface) Resize(widthPx, heightPx int, scaleFactor float32) error {
 	return nil
 }
 
-func dxgiAtlasFormat(f gpu.TextureFormat) uint32 {
-	if f == gpu.FormatRGBA8 {
+func dxgiAtlasFormat(f backend.TextureFormat) uint32 {
+	if f == backend.FormatRGBA8 {
 		return dxgiFormatR8G8B8A8Unorm
 	}
 	return dxgiFormatR8Unorm
 }
 
 // UploadAtlas validates and uploads glyph and image atlas sub-rectangles.
-func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if d == nil || d.closed {
 		return errClosed
 	}
@@ -828,7 +828,7 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 }
 
 // Render records and submits one frame for scene.
-func (s *Surface) Render(scene *gpu.Scene) error {
+func (s *Surface) Render(scene *backend.DisplayList) error {
 	if s == nil || s.closed {
 		return errSurfaceClosed
 	}
@@ -865,10 +865,10 @@ func (s *Surface) Render(scene *gpu.Scene) error {
 	if err := ctx.mapResource(unsafe.Pointer(d.viewportCB), 0, d3d11MapWriteDiscard, 0, &s.mapped); err != nil {
 		return err
 	}
-	vp := scene.Viewport()
+	vp, scale := scene.Viewport()
 	*(*gpubatch.ViewportUniform)(s.mapped.PData) = gpubatch.ViewportUniform{
 		Size:  [2]float32{vp.Width, vp.Height},
-		Scale: scene.ScaleFactor(),
+		Scale: scale,
 	}
 	ctx.unmapResource(unsafe.Pointer(d.viewportCB), 0)
 
@@ -936,8 +936,8 @@ func (s *Surface) Render(scene *gpu.Scene) error {
 			}
 			ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
 
-			s.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
-			s.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+			s.frameTexSRVs[0] = d.dummySRV[backend.FormatR8]
+			s.frameTexSRVs[1] = d.dummySRV[backend.FormatRGBA8]
 			if batch.Textured {
 				s.frameTexSRVs[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}].srv
 			}
@@ -1054,8 +1054,8 @@ func (s *Surface) drawSingleEffect(
 	d := s.driver
 	ctx := d.ctx
 
-	s.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
-	s.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+	s.frameTexSRVs[0] = d.dummySRV[backend.FormatR8]
+	s.frameTexSRVs[1] = d.dummySRV[backend.FormatRGBA8]
 	ctx.psSetShaderResources(1, 2, &s.frameTexSRVs[0])
 
 	s.frameRTV[0] = targetRTV
@@ -1077,13 +1077,13 @@ func (s *Surface) drawSingleEffect(
 	ctx.psSetShaderResources(1, 2, &s.frameTexSRVs[0])
 	ctx.drawInstanced(quadVertexCount, 1, 0, uint32(instIdx))
 
-	s.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
-	s.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+	s.frameTexSRVs[0] = d.dummySRV[backend.FormatR8]
+	s.frameTexSRVs[1] = d.dummySRV[backend.FormatRGBA8]
 	ctx.psSetShaderResources(1, 2, &s.frameTexSRVs[0])
 	return nil
 }
 
-func (s *Surface) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch) error {
+func (s *Surface) renderEffects(scene *backend.DisplayList, batches []gpubatch.DrawBatch) error {
 	if err := s.ensureEffectTarget(&s.scratchA); err != nil {
 		return err
 	}
@@ -1156,8 +1156,8 @@ func (s *Surface) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch) 
 			*(*batchUniform)(s.mapped.PData) = batchUniform{FirstInstance: uint32(batch.First)}
 			ctx.unmapResource(unsafe.Pointer(d.batchCB), 0)
 
-			s.frameTexSRVs[0] = d.dummySRV[gpu.FormatR8]
-			s.frameTexSRVs[1] = d.dummySRV[gpu.FormatRGBA8]
+			s.frameTexSRVs[0] = d.dummySRV[backend.FormatR8]
+			s.frameTexSRVs[1] = d.dummySRV[backend.FormatRGBA8]
 			if batch.Textured {
 				s.frameTexSRVs[batch.Format] = d.pages[textureKey{batch.Format, batch.Page}].srv
 			}
@@ -1331,10 +1331,10 @@ func (d *Driver) Close() error {
 		releaseCOM(&page.tex)
 		delete(d.pages, key)
 	}
-	releaseCOM(&d.dummySRV[gpu.FormatRGBA8])
-	releaseCOM(&d.dummySRV[gpu.FormatR8])
-	releaseCOM(&d.dummyTex[gpu.FormatRGBA8])
-	releaseCOM(&d.dummyTex[gpu.FormatR8])
+	releaseCOM(&d.dummySRV[backend.FormatRGBA8])
+	releaseCOM(&d.dummySRV[backend.FormatR8])
+	releaseCOM(&d.dummyTex[backend.FormatRGBA8])
+	releaseCOM(&d.dummyTex[backend.FormatR8])
 	releaseCOM(&d.batchCB)
 	releaseCOM(&d.viewportCB)
 	releaseCOM(&d.samplerState)

@@ -75,7 +75,7 @@ func expectCards(t *testing.T, env *gfxtest.Environment, tab string, want, absen
 }
 
 func pageBrightness(env *gfxtest.Environment) float32 {
-	bg := env.LastScene().Quads[0].Background
+	bg := env.LastScene().Rects[0].Background
 	return (bg.R + bg.G + bg.B) / 3
 }
 

@@ -48,7 +48,7 @@ func TestAppPanelAndMenuIntegration(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		if !w.HasAppMenuHost() {
 			t.Fatal("expected HasAppMenuHost to be true on macOS")
 		}

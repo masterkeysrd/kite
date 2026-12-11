@@ -23,7 +23,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -436,7 +436,7 @@ type wlOutputInfo struct {
 	transform int32
 }
 
-// Window implements backend.Window and WaylandSurface on Linux Wayland.
+// Window implements backend.Window on Linux Wayland.
 type Window struct {
 	id            uintptr
 	display       uintptr
@@ -555,7 +555,7 @@ type Window struct {
 	childSurfaces map[uintptr]*Window
 	activePopups  []*Window
 
-	cursor      style.CursorShape
+	cursor      backend.Cursor
 	cursorSet   bool
 	theme       theme.Theme
 	colorScheme event.ColorScheme
@@ -567,14 +567,11 @@ type Window struct {
 }
 
 var (
-	_ backend.Window                   = (*Window)(nil)
 	_ backend.IMETarget                = (*Window)(nil)
 	_ backend.AppMenuTarget            = (*Window)(nil)
 	_ backend.WindowMenuTarget         = (*Window)(nil)
 	_ backend.PanelTarget              = (*Window)(nil)
 	_ backend.FrameSyncTarget          = (*Window)(nil)
-	_ backend.ChildPopupTarget         = (*Window)(nil)
-	_ backend.ChildPopupWindow         = (*Window)(nil)
 	_ backend.ThemeTarget              = (*Window)(nil)
 	_ backend.BackdropTarget           = (*Window)(nil)
 	_ backend.TransparentSurfaceTarget = (*Window)(nil)
@@ -583,7 +580,7 @@ var (
 )
 
 // OpenWindow connects to the Wayland display and creates a configured xdg_toplevel or panel surface.
-func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -1136,14 +1133,9 @@ func hasLibdecorPlugin(pluginDir string) bool {
 	return false
 }
 
-// SurfaceHandle returns the wl_surface pointer.
-func (w *Window) SurfaceHandle() uintptr {
-	return w.surface
-}
-
-// WaylandSurface returns the wl_display and wl_surface pointers for Vulkan presentation.
-func (w *Window) WaylandSurface() (display, surface uintptr) {
-	return w.display, w.surface
+// NativeSurface returns the window's wl_surface and its wl_display.
+func (w *Window) NativeSurface() handle.Surface {
+	return handle.Wayland{Display: w.display, Surface: w.surface}
 }
 
 // Size returns the logical width, logical height, and HiDPI scale factor.
@@ -1175,7 +1167,7 @@ func (w *Window) SetTitle(title string) {
 }
 
 // SetCursor applies the given cursor shape via libwayland-cursor if available.
-func (w *Window) SetCursor(shape style.CursorShape) {
+func (w *Window) SetCursor(shape backend.Cursor) {
 	if w.closed.Load() {
 		return
 	}
@@ -2027,11 +2019,11 @@ func (w *Window) requestActivation() {
 	wl.displayFlush(w.display)
 }
 
-// EndFrame notifies the Wayland surface whether the current OnFrame turn
-// submitted a swapchain present. When presented is false, any uncommitted
+// SyncFrame notifies the Wayland surface whether the current OnFrame turn
+// submitted a frame. When presented is false, any uncommitted
 // wl_surface.frame callback is released immediately so subsequent input frames
 // never stall waiting for a wl_callback.done that will never arrive.
-func (w *Window) EndFrame(presented bool) {
+func (w *Window) SyncFrame(presented bool) {
 	if stale := w.pacer.endFrame(presented); stale != 0 {
 		wl.proxyDestroy(stale)
 	}
@@ -2093,7 +2085,7 @@ func (w *Window) dismissPopupsAbove(p *Window) {
 // OpenChildPopup creates a hidden Wayland surface sharing this window's
 // wl_display connection so it can be mapped as an xdg_popup parented to this
 // window or to another child popup on the same connection.
-func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (w *Window) OpenChildPopup(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	root := w.rootDisplayWindow()
 	if root.closed.Load() || root.display == 0 || root.compositor == 0 || root.xdgWmBase == 0 {
 		return nil, errors.New("wayland: parent display unavailable for child popup")
@@ -2293,9 +2285,9 @@ func (w *Window) repositionRelative(parentWin *Window, anchor geom.Rect, width, 
 // to parent's logical client coordinates. On xdg_shell v3+ compositors, an
 // already-mapped popup with the same parent is repositioned in place so active
 // pointer/keyboard grabs stay intact without flicker.
-func (w *Window) ShowRelativeToParent(parent backend.Window, anchor geom.Rect, width, height float32, grab bool) bool {
-	if parentWin, ok := parent.(*Window); ok && parentWin != nil {
-		if w.repositionRelative(parentWin, anchor, width, height) {
+func (w *Window) ShowRelativeToParent(parent *Window, anchor geom.Rect, width, height float32, grab bool) bool {
+	if parent != nil {
+		if w.repositionRelative(parent, anchor, width, height) {
 			return true
 		}
 	}
@@ -2312,12 +2304,12 @@ func (w *Window) ShowRelativeToParent(parent backend.Window, anchor geom.Rect, w
 	return false
 }
 
-func (w *Window) showRelativeOnce(parent backend.Window, anchor geom.Rect, width, height float32, grab bool) bool {
+func (w *Window) showRelativeOnce(parent *Window, anchor geom.Rect, width, height float32, grab bool) bool {
 	if w.closed.Load() || w.surface == 0 || w.xdgWmBase == 0 {
 		return false
 	}
-	parentWin, ok := parent.(*Window)
-	if !ok || parentWin == nil {
+	parentWin := parent
+	if parentWin == nil {
 		return false
 	}
 	root := w.rootDisplayWindow()
@@ -4263,11 +4255,10 @@ func (a *App) onLoopThread() bool {
 	return tid == 0 || tid == int64(unix.Gettid())
 }
 
-var _ backend.App = (*App)(nil)
 var _ backend.TitleBarTarget = (*Window)(nil)
 
 // OpenApp initializes a multi-surface Wayland application loop.
-func OpenApp(opts backend.AppOptions) (backend.App, error) {
+func OpenApp(opts backend.AppOptions) (*App, error) {
 	if err := initClient(); err != nil {
 		return nil, err
 	}
@@ -4282,7 +4273,7 @@ func OpenApp(opts backend.AppOptions) (backend.App, error) {
 }
 
 // OpenWindow creates a new Wayland window hosted by this App's event loop.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}

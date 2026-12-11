@@ -19,7 +19,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 	"github.com/masterkeysrd/kite/internal/linux/dbusmenu"
 	"github.com/masterkeysrd/kite/internal/linux/sni"
 	"github.com/masterkeysrd/kite/internal/linux/wake"
@@ -275,7 +275,7 @@ func initX11() error {
 	return xlib.err
 }
 
-// Window implements backend.Window, backend.PanelTarget, and X11Surface on Linux X11/Xlib.
+// Window implements backend.Window and backend.PanelTarget on Linux X11/Xlib.
 type Window struct {
 	env             backend.Environment
 	display         uintptr
@@ -335,9 +335,9 @@ type Window struct {
 	visible            atomic.Bool
 	pinned             atomic.Bool
 	needFrame          atomic.Bool
-	cursor             style.CursorShape
+	cursor             backend.Cursor
 	cursorSet          bool
-	cursors            map[style.CursorShape]uintptr
+	cursors            map[backend.Cursor]uintptr
 	theme              theme.Theme
 	colorScheme        event.ColorScheme
 	appMenuRegistrar   *dbusmenu.RegistrarWatcher
@@ -352,7 +352,6 @@ type Window struct {
 }
 
 var (
-	_ backend.Window                   = (*Window)(nil)
 	_ backend.AppMenuTarget            = (*Window)(nil)
 	_ backend.PanelTarget              = (*Window)(nil)
 	_ backend.ThemeTarget              = (*Window)(nil)
@@ -385,7 +384,7 @@ func (w *Window) notifyCapsChanged() {
 }
 
 // OpenWindow opens a native X11 window.
-func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -480,7 +479,7 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		hideOnBlur:     opts.HideOnBlur,
 		nonActivating:  opts.NonActivating,
 		env:            opts.Env,
-		cursors:        make(map[style.CursorShape]uintptr),
+		cursors:        make(map[backend.Cursor]uintptr),
 		theme:          initialTheme,
 		colorScheme:    initialTheme.Scheme,
 	}
@@ -604,14 +603,9 @@ func (w *Window) applyNonActivatingHints() {
 	}
 }
 
-// SurfaceHandle returns the X11 Window XID.
-func (w *Window) SurfaceHandle() uintptr {
-	return w.window
-}
-
-// X11Surface returns the X11 Display pointer and Window XID for Vulkan presentation.
-func (w *Window) X11Surface() (display, window uintptr) {
-	return w.display, w.window
+// NativeSurface returns the window's XID and its Xlib display.
+func (w *Window) NativeSurface() handle.Surface {
+	return handle.Xlib{Display: w.display, Window: w.window}
 }
 
 // Size returns the logical width, logical height, and HiDPI scale factor.
@@ -701,7 +695,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 }
 
 // SetCursor applies the given cursor shape via libXcursor if available.
-func (w *Window) SetCursor(shape style.CursorShape) {
+func (w *Window) SetCursor(shape backend.Cursor) {
 	if w.display == 0 || w.window == 0 || w.closed.Load() {
 		return
 	}
@@ -1503,10 +1497,8 @@ type App struct {
 	quit    atomic.Bool
 }
 
-var _ backend.App = (*App)(nil)
-
 // OpenApp initializes a multi-surface X11 application loop.
-func OpenApp(opts backend.AppOptions) (backend.App, error) {
+func OpenApp(opts backend.AppOptions) (*App, error) {
 	if err := initX11(); err != nil {
 		return nil, err
 	}
@@ -1521,7 +1513,7 @@ func OpenApp(opts backend.AppOptions) (backend.App, error) {
 }
 
 // OpenWindow creates a new X11 window hosted by this App's event loop.
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}

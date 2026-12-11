@@ -94,7 +94,8 @@ func TestConvertRawInput(t *testing.T) {
 
 func TestHandleBackendInputResize(t *testing.T) {
 	rec := new(gputest.Recorder)
-	e := New(rec, rec, Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e.Bind(rec, rec)
 	t.Cleanup(e.Close)
 
 	e.HandleBackendInput(&backend.RawResizeEvent{Width: 320, Height: 200})
@@ -126,7 +127,8 @@ func BenchmarkConvertRawInput(b *testing.B) {
 
 func BenchmarkHandleInput(b *testing.B) {
 	rec := new(gputest.Recorder)
-	e := New(rec, rec, Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e := New(Options{Width: 300, Height: 150, ScaleFactor: 1})
+	e.Bind(rec, rec)
 	b.Cleanup(e.Close)
 	move := &backend.RawMouseEvent{X: 10, Y: 20, Move: true}
 

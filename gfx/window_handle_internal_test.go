@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 )
 
@@ -28,12 +27,13 @@ func newControlsTestWindow() *controlsTestWindow {
 	return &controlsTestWindow{wakeCh: make(chan struct{}, 16)}
 }
 
-func (w *controlsTestWindow) SurfaceHandle() uintptr { return 0 }
 func (w *controlsTestWindow) Size() (float32, float32, float32) {
 	return 400, 300, 1
 }
 func (w *controlsTestWindow) SetTitle(string)             {}
-func (w *controlsTestWindow) SetCursor(style.CursorShape) {}
+func (w *controlsTestWindow) BeginFrame() backend.Surface { return nil }
+func (w *controlsTestWindow) EndFrame() error             { return nil }
+func (w *controlsTestWindow) SetCursor(backend.Cursor)    {}
 func (w *controlsTestWindow) ColorScheme() event.ColorScheme {
 	return event.ColorSchemeLight
 }
@@ -83,7 +83,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 			}
 
 			win := newControlsTestWindow()
-			eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
+			eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
 			wireWindowControlsTargets(win, eng, onCloseReq, func() {})
 
 			engine.CloseWindow(eng)
@@ -109,7 +109,7 @@ func TestWireWindowControlsTargetsHonorsCloseRequest(t *testing.T) {
 // without a close-request handler close unconditionally.
 func TestWireWindowControlsTargetsNilCloseRequestAlwaysCloses(t *testing.T) {
 	win := newControlsTestWindow()
-	eng := engine.New(nil, nil, engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
+	eng := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
 	wireWindowControlsTargets(win, eng, nil, func() {})
 
 	engine.CloseWindow(eng)

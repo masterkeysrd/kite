@@ -3,25 +3,26 @@ package gfx_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 // rings counts the unfilled quads in the last frame whose border is the given
 // color: that is how outlines are painted. A zero color matches any border.
-func rings(env *gfxtest.Environment, color gpu.Color) int {
+func rings(env *gfxtest.Environment, color backend.Color) int {
 	n := 0
-	for _, q := range env.LastScene().Quads {
-		if q.Background.A == 0 && q.BorderColor.A > 0 && (color == (gpu.Color{}) || q.BorderColor == color) {
+	for _, q := range env.LastScene().Rects {
+		if q.Background.A == 0 && q.BorderColor.A > 0 && (color == (backend.Color{}) || q.BorderColor == color) {
 			n++
 		}
 	}
 	return n
 }
 
-var red = gpu.Color{R: 1, A: 1}
+var red = backend.Color{R: 1, A: 1}
 
 // Regression: focus rings showed after a mouse click because styles could only
 // key on "focused". FocusVisible styles must apply to keyboard focus only, as
@@ -90,7 +91,7 @@ func TestCheckboxRingIsKeyboardOnly(t *testing.T) {
 
 	clickEl(t, env, box)
 	env.Flush()
-	if got := rings(env, gpu.Color{}); got != 0 {
+	if got := rings(env, backend.Color{}); got != 0 {
 		t.Fatalf("rings after click = %d, want 0", got)
 	}
 
@@ -98,7 +99,7 @@ func TestCheckboxRingIsKeyboardOnly(t *testing.T) {
 	env.Flush()
 	env.Play("<Tab>")
 	env.Flush()
-	if got := rings(env, gpu.Color{}); got != 1 {
+	if got := rings(env, backend.Color{}); got != 1 {
 		t.Fatalf("rings after Tab = %d, want 1", got)
 	}
 }

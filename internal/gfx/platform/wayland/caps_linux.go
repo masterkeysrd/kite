@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
 package wayland
 
 import "github.com/masterkeysrd/kite/gfx/backend"
@@ -9,8 +11,6 @@ var (
 	_ backend.WindowMenuTarget         = (*Window)(nil)
 	_ backend.PanelTarget              = (*Window)(nil)
 	_ backend.FrameSyncTarget          = (*Window)(nil)
-	_ backend.ChildPopupTarget         = (*Window)(nil)
-	_ backend.ChildPopupWindow         = (*Window)(nil)
 	_ backend.ThemeTarget              = (*Window)(nil)
 	_ backend.BackdropTarget           = (*Window)(nil)
 	_ backend.TransparentSurfaceTarget = (*Window)(nil)

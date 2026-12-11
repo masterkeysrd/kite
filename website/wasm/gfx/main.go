@@ -64,8 +64,7 @@ func exportSVG(spec demo.Spec, output string) error {
 		Width:       spec.Width,
 		Height:      spec.Height,
 		ScaleFactor: svgScale,
-		Driver:      recorder,
-		Surface:     recorder,
+		Frames:      recorder,
 	}
 	if spec.Fonts != nil {
 		registry := gfx.NewFontRegistry()

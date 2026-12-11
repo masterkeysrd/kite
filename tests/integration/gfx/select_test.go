@@ -4,11 +4,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -234,13 +235,13 @@ func TestSelectRingIsKeyboardOnly(t *testing.T) {
 	clickEl(t, env, sel)
 	env.Play("<Esc>")
 	env.Flush()
-	if got := rings(env, gpu.Color{}); got != 0 {
+	if got := rings(env, backend.Color{}); got != 0 {
 		t.Fatalf("rings after a click = %d, want 0", got)
 	}
 	sel.Blur()
 	env.Play("<Tab>")
 	env.Flush()
-	if got := rings(env, gpu.Color{}); got != 1 {
+	if got := rings(env, backend.Color{}); got != 1 {
 		t.Fatalf("rings after Tab = %d, want 1", got)
 	}
 }

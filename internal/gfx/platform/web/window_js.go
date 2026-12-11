@@ -11,8 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
-	"github.com/masterkeysrd/kite/internal/gpu/webgl"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 )
 
 type Window struct {
@@ -27,7 +26,6 @@ type Window struct {
 	colorSchemePref    theme.Preference
 	transparent        bool
 	opacity            float32
-	handle             uintptr
 	handler            backend.Handler
 	done               chan struct{}
 	cleanup            []func()
@@ -47,7 +45,6 @@ type Window struct {
 }
 
 var (
-	_ backend.Window                   = (*Window)(nil)
 	_ backend.ThemeTarget              = (*Window)(nil)
 	_ backend.BackdropTarget           = (*Window)(nil)
 	_ backend.TransparentSurfaceTarget = (*Window)(nil)
@@ -96,9 +93,6 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	}
 
 	w.canvas = canvas
-	if w.transparent {
-		webgl.SetCanvasTransparent(w.handle)
-	}
 	if w.opacity < 1 {
 		initialCSS := canvas.Get("style")
 		initialCSS.Set("opacity", formatWebOpacity(w.opacity))
@@ -133,7 +127,6 @@ func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 		w.textarea.Call("remove")
 	})
 
-	w.handle = webgl.RegisterCanvas(canvas)
 	w.SetTitle(opts.Title)
 	w.frame = js.FuncOf(func(js.Value, []js.Value) any {
 		w.pending = false
@@ -281,26 +274,27 @@ func (w *Window) Size() (float32, float32, float32) {
 	return w.width, w.height, w.scale
 }
 
-func (w *Window) SurfaceHandle() uintptr {
-	return w.handle
+// NativeSurface returns the window's canvas element.
+func (w *Window) NativeSurface() handle.Surface {
+	return handle.Canvas{Element: w.canvas}
 }
 
 func (w *Window) SetTitle(title string) {
 	w.document.Set("title", title)
 }
 
-func (w *Window) SetCursor(shape style.CursorShape) {
+func (w *Window) SetCursor(shape backend.Cursor) {
 	shapes := [...]string{
-		style.CursorDefault:    "default",
-		style.CursorPointer:    "pointer",
-		style.CursorText:       "text",
-		style.CursorNotAllowed: "not-allowed",
-		style.CursorGrab:       "grab",
-		style.CursorResizeEW:   "ew-resize",
-		style.CursorResizeNS:   "ns-resize",
+		backend.CursorDefault:    "default",
+		backend.CursorPointer:    "pointer",
+		backend.CursorText:       "text",
+		backend.CursorNotAllowed: "not-allowed",
+		backend.CursorGrab:       "grab",
+		backend.CursorResizeEW:   "ew-resize",
+		backend.CursorResizeNS:   "ns-resize",
 	}
 	if int(shape) >= len(shapes) {
-		shape = style.CursorDefault
+		shape = backend.CursorDefault
 	}
 	w.canvas.Get("style").Set("cursor", shapes[shape])
 }
@@ -410,7 +404,6 @@ func (w *Window) Close() {
 	}
 	w.cleanup = nil
 	w.handler = backend.Handler{}
-	webgl.UnregisterCanvas(w.handle)
 	close(w.done)
 }
 

@@ -2,7 +2,7 @@ package gputest
 
 import (
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Rect constructs a geom.Rect from origin (x, y) and size (w, h).
@@ -12,25 +12,28 @@ func Rect(x, y, w, h float32) geom.Rect {
 
 // MixedScene builds a small representative scene containing shadows, nested
 // rounded clips, quads, multi-page glyphs, and an RGBA8 image quad.
-func MixedScene() *gpu.Scene {
-	s := gpu.NewScene()
+func MixedScene() *backend.DisplayList {
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 100, Height: 80}, 2)
-	s.DrawShadow(gpu.Shadow{
+	s.DrawShadow(backend.Shadow{
 		Bounds:       Rect(5, 7, 20, 30),
 		Offset:       geom.Point{X: 3, Y: 4},
 		BlurRadius:   2,
 		SpreadRadius: 1,
 	})
-	s.PushClip(Rect(2, 4, 24, 20), gpu.UniformRadii(3))
-	s.DrawQuad(gpu.Quad{})
-	s.PushClip(Rect(12, 14, 24, 20), gpu.UniformRadii(1))
-	glyph := gpu.GlyphInstance{Region: gpu.AtlasRegion{Page: 2, Width: 8, Height: 14}}
+	s.PushClip(Rect(2, 4, 24, 20), backend.UniformRadii(3))
+	s.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
+	s.PushClip(Rect(12, 14, 24, 20), backend.UniformRadii(1))
+	glyph := backend.Glyph{Region: backend.TextureRegion{Page: 2, Width: 8, Height: 14}}
 	s.DrawGlyphs(glyph, glyph)
 	s.PopClip()
-	s.DrawQuad(gpu.Quad{})
+	s.DrawRect(backend.Rect{Bounds: Rect(4, 6, 10, 10)})
 	glyph.Region.Page++
 	s.DrawGlyphs(glyph)
 	s.PopClip()
-	s.DrawImage(gpu.ImageQuad{Region: gpu.AtlasRegion{Format: gpu.FormatRGBA8, Page: 3}})
+	s.DrawImage(backend.Image{
+		Bounds: Rect(0, 0, 10, 10),
+		Region: backend.TextureRegion{Format: backend.FormatRGBA8, Page: 3},
+	})
 	return s
 }

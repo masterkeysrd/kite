@@ -5,7 +5,7 @@ package vulkan
 import (
 	"errors"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Driver stands in for the real driver on platforms the purego-based loader cannot drive
@@ -21,7 +21,7 @@ func NewSurfaceDriver(SurfaceDesc, ...Option) (*Driver, error)          { return
 func NewMetalLayerDriver(uintptr, ...Option) (*Driver, error)           { return nil, ErrUnsupported }
 func NewWaylandDriver(uintptr, uintptr, ...Option) (*Driver, error)     { return nil, ErrUnsupported }
 func NewXlibDriver(uintptr, uintptr, ...Option) (*Driver, error)        { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error                     { return ErrUnsupported }
+func (*Driver) UploadAtlas([]backend.TextureUpload) error               { return ErrUnsupported }
 func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) { return nil, ErrUnsupported }
 func (*Driver) NewSurface(SurfaceDesc, int, int, float32) (*Surface, error) {
 	return nil, ErrUnsupported
@@ -33,12 +33,12 @@ func (*Driver) NewWaylandSurface(uintptr, uintptr, bool) (*Surface, error) {
 func (*Driver) NewXlibSurface(uintptr, uintptr, bool) (*Surface, error) { return nil, ErrUnsupported }
 func (*Driver) Close() error                                            { return nil }
 
-func (*Surface) Resize(int, int, float32) error { return ErrUnsupported }
-func (*Surface) Render(*gpu.Scene) error        { return ErrUnsupported }
-func (*Surface) ReadRGBA([]byte) error          { return ErrUnsupported }
-func (*Surface) SetTransparent(bool)            {}
-func (*Surface) SupportsTransparent() bool      { return false }
-func (*Surface) Close() error                   { return nil }
+func (*Surface) Resize(int, int, float32) error    { return ErrUnsupported }
+func (*Surface) Render(*backend.DisplayList) error { return ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error             { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)               {}
+func (*Surface) SupportsTransparent() bool         { return false }
+func (*Surface) Close() error                      { return nil }
 
 // IsUnavailable reports whether an error from this package means the machine simply cannot
 // run Vulkan. On unsupported architectures every driver error qualifies.

@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 const (
@@ -798,19 +797,19 @@ func computeUnanchoredPanelPos(workArea geom.Rect, panelW, panelH, gap float32) 
 }
 
 // cursorResourceID maps a Kite CursorShape to a Win32 standard cursor ID (IDC_*).
-func cursorResourceID(shape style.CursorShape) uintptr {
+func cursorResourceID(shape backend.Cursor) uintptr {
 	switch shape {
-	case style.CursorPointer:
+	case backend.CursorPointer:
 		return idcHand
-	case style.CursorText:
+	case backend.CursorText:
 		return idcIBeam
-	case style.CursorNotAllowed:
+	case backend.CursorNotAllowed:
 		return idcNo
-	case style.CursorGrab:
+	case backend.CursorGrab:
 		return idcSizeAll
-	case style.CursorResizeEW:
+	case backend.CursorResizeEW:
 		return idcSizeWE
-	case style.CursorResizeNS:
+	case backend.CursorResizeNS:
 		return idcSizeNS
 	default:
 		return idcArrow

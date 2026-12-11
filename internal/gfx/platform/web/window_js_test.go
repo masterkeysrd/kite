@@ -227,7 +227,7 @@ func TestBrowserAppLifecycle(t *testing.T) {
 	go func() {
 		finished <- app.Run()
 	}()
-	for !win.(*Window).pending {
+	for !win.pending {
 		runtime.Gosched()
 	}
 

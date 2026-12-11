@@ -3,29 +3,38 @@
 package host
 
 import (
+	"fmt"
+
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/d3d11"
 )
 
-type d3d11SurfaceDriver struct{ *d3d11.Driver }
-
-var _ SurfaceDriver = d3d11SurfaceDriver{}
-
-func (d d3d11SurfaceDriver) OpenSurface(win backend.Window) (gpu.Surface, error) {
-	surf, err := d.NewHWNDSurface(win.SurfaceHandle(), WindowTransparentSurface(win))
-	if err != nil {
-		return nil, err
-	}
-	surf.SetSyncInterval(0)
-	return surf, nil
-}
-
-// NewDriver opens the GPU driver for the first window.
-func NewDriver(_ backend.Window, _ DriverSettings) (SurfaceDriver, error) {
+// openGPU opens the Direct3D 11 driver and returns it with the function that
+// opens one drawing surface per window.
+func openGPU(
+	_ backend.GPUOptions,
+) (gpu.Driver, func(backend.Window) (gpu.Surface, error), error) {
 	drv, err := d3d11.NewDriver()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return d3d11SurfaceDriver{Driver: drv}, nil
+	open := func(win backend.Window) (gpu.Surface, error) {
+		ns, err := nativeSurface(win)
+		if err != nil {
+			return nil, err
+		}
+		hwnd, ok := ns.(handle.HWND)
+		if !ok {
+			return nil, fmt.Errorf("gfx: window surface %T is not an HWND", ns)
+		}
+		surf, err := drv.NewHWNDSurface(hwnd.Window, WindowTransparentSurface(win))
+		if err != nil {
+			return nil, err
+		}
+		surf.SetSyncInterval(0)
+		return surf, nil
+	}
+	return drv, open, nil
 }

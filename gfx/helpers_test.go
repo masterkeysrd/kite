@@ -13,7 +13,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
@@ -67,6 +66,8 @@ type mockPlatformWindow struct {
 	anchors        []geom.Rect
 	closed         atomic.Bool
 	wakeCh         chan struct{}
+	list           *backend.DisplayList
+	frames         atomic.Int32
 }
 
 var (
@@ -78,7 +79,6 @@ var (
 	_ backend.WindowControlsTarget = (*mockPlatformWindow)(nil)
 )
 
-func (w *mockPlatformWindow) SurfaceHandle() uintptr { return 0 }
 func (w *mockPlatformWindow) Size() (float32, float32, float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -89,7 +89,7 @@ func (w *mockPlatformWindow) SetTitle(s string) {
 	w.title = s
 	w.mu.Unlock()
 }
-func (w *mockPlatformWindow) SetCursor(style.CursorShape) {}
+func (w *mockPlatformWindow) SetCursor(backend.Cursor) {}
 func (w *mockPlatformWindow) ColorScheme() gfx.ColorScheme {
 	return gfx.ColorSchemeLight
 }
@@ -100,6 +100,17 @@ func (w *mockPlatformWindow) Wake() {
 	}
 }
 func (w *mockPlatformWindow) Run(backend.Handler) error { return nil }
+func (w *mockPlatformWindow) BeginFrame() backend.Surface {
+	if w.list == nil {
+		w.list = backend.NewDisplayList()
+	}
+	w.list.Reset()
+	return w.list
+}
+func (w *mockPlatformWindow) EndFrame() error {
+	w.frames.Add(1)
+	return nil
+}
 func (w *mockPlatformWindow) Close() {
 	w.closed.Store(true)
 	w.Wake()
@@ -233,6 +244,8 @@ func (a *mockPlatformApp) OpenTray() (tray.Tray, error) {
 	a.mu.Unlock()
 	return mt, nil
 }
+
+func (a *mockPlatformApp) UploadTextures([]backend.TextureUpload) error { return nil }
 
 func (a *mockPlatformApp) Wake() {
 	select {

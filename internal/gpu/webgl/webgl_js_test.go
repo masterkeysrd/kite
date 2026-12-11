@@ -8,8 +8,10 @@ import (
 	"syscall/js"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -61,14 +63,9 @@ func recordingCanvas() js.Value {
 
 func TestDriverCalls(t *testing.T) {
 	canvas := recordingCanvas()
-	handle := RegisterCanvas(canvas)
-	driver, err := NewWindowDriver(handle)
-	UnregisterCanvas(handle)
+	driver, err := NewCanvasDriver(canvas)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if _, err := NewWindowDriver(handle); err == nil {
-		t.Fatal("stale handle resolved")
 	}
 
 	if err := driver.Resize(126, 129, 1.25); err != nil {
@@ -76,12 +73,12 @@ func TestDriverCalls(t *testing.T) {
 	}
 
 	pages := []pageKey{
-		{format: gpu.FormatR8, page: 2},
-		{format: gpu.FormatR8, page: 3},
-		{format: gpu.FormatRGBA8, page: 3},
+		{format: backend.FormatR8, page: 2},
+		{format: backend.FormatR8, page: 3},
+		{format: backend.FormatRGBA8, page: 3},
 	}
 	for _, page := range pages {
-		upload := gpu.AtlasUpload{
+		upload := backend.TextureUpload{
 			Format:     page.format,
 			Page:       page.page,
 			PageWidth:  8,
@@ -90,7 +87,7 @@ func TestDriverCalls(t *testing.T) {
 			Height:     1,
 			Pixels:     make([]byte, 3*page.format.BytesPerPixel()),
 		}
-		if err := driver.UploadAtlas([]gpu.AtlasUpload{upload}); err != nil {
+		if err := driver.UploadAtlas([]backend.TextureUpload{upload}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -186,7 +183,7 @@ func TestGlyphTexelAlignment(t *testing.T) {
 	t.Cleanup(func() { _ = driver.Close() })
 
 	atlas := gpu.NewAtlas(16)
-	if _, err := atlas.Insert(gpu.GlyphAtlasKey(1, 1, 0), gpu.FormatR8, 1, 1, []byte{255}); err != nil {
+	if _, err := atlas.Insert(gpu.GlyphAtlasKey(1, 1, 0), backend.FormatR8, 1, 1, []byte{255}); err != nil {
 		t.Fatal(err)
 	}
 	const side = 5
@@ -198,7 +195,7 @@ func TestGlyphTexelAlignment(t *testing.T) {
 		0, 255, 0, 255, 0,
 		0, 0, 0, 0, 0,
 	}
-	region, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 1), gpu.FormatR8, side, side, mask)
+	region, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 1), backend.FormatR8, side, side, mask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,8 +204,8 @@ func TestGlyphTexelAlignment(t *testing.T) {
 	}
 
 	viewport := geom.Size{Width: 101, Height: 103}
-	black := gpu.RGBA8(0, 0, 0, 255)
-	white := gpu.RGBA8(255, 255, 255, 255)
+	black := backend.RGBA8(0, 0, 0, 255)
+	white := backend.RGBA8(255, 255, 255, 255)
 	for _, tc := range []struct {
 		name  string
 		scale float32
@@ -224,10 +221,10 @@ func TestGlyphTexelAlignment(t *testing.T) {
 				t.Fatal(err)
 			}
 			x, y := width-side-4, height-side-4
-			scene := gpu.NewScene()
+			scene := backend.NewDisplayList()
 			scene.SetViewport(viewport, tc.scale)
 			scene.SetClearColor(black)
-			scene.DrawGlyphs(gpu.GlyphInstance{
+			scene.DrawGlyphs(backend.Glyph{
 				Bounds: bounds(float32(x)/tc.scale, float32(y)/tc.scale, side/tc.scale, side/tc.scale),
 				Region: region,
 				Color:  white,
@@ -300,11 +297,11 @@ func BenchmarkDriverRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	for _, page := range []pageKey{
-		{format: gpu.FormatR8, page: 2},
-		{format: gpu.FormatR8, page: 3},
-		{format: gpu.FormatRGBA8, page: 3},
+		{format: backend.FormatR8, page: 2},
+		{format: backend.FormatR8, page: 3},
+		{format: backend.FormatRGBA8, page: 3},
 	} {
-		upload := gpu.AtlasUpload{
+		upload := backend.TextureUpload{
 			Format:     page.format,
 			Page:       page.page,
 			PageWidth:  64,
@@ -313,7 +310,7 @@ func BenchmarkDriverRender(b *testing.B) {
 			Height:     4,
 			Pixels:     make([]byte, 16*page.format.BytesPerPixel()),
 		}
-		if err := driver.UploadAtlas([]gpu.AtlasUpload{upload}); err != nil {
+		if err := driver.UploadAtlas([]backend.TextureUpload{upload}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -340,8 +337,8 @@ func BenchmarkDriverUploadAtlas(b *testing.B) {
 	}
 	defer driver.Close()
 
-	uploads := []gpu.AtlasUpload{{
-		Format:     gpu.FormatR8,
+	uploads := []backend.TextureUpload{{
+		Format:     backend.FormatR8,
 		Page:       0,
 		PageWidth:  256,
 		PageHeight: 256,
@@ -442,27 +439,27 @@ func TestRenderEffects_NoFramebufferTextureFeedbackLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	buildEffectScene := func(blurRadius float32) *gpu.Scene {
-		s := gpu.NewScene()
+	buildEffectScene := func(blurRadius float32) *backend.DisplayList {
+		s := backend.NewDisplayList()
 		s.SetViewport(geom.Size{Width: 200, Height: 120}, 1)
-		s.DrawQuad(gpu.Quad{
+		s.DrawRect(backend.Rect{
 			Bounds:     bounds(0, 0, 200, 120),
-			Background: gpu.RGBA8(40, 80, 160, 255),
+			Background: backend.RGBA8(40, 80, 160, 255),
 		})
-		s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+		s.DrawBackdropFilter(backend.BackdropFilter{
 			Bounds:     bounds(10, 10, 80, 60),
 			BlurRadius: blurRadius,
 			HasMatrix:  true,
 		})
 		s.PushBlend(1) // Multiply
-		s.DrawQuad(gpu.Quad{
+		s.DrawRect(backend.Rect{
 			Bounds:     bounds(30, 20, 60, 40),
-			Background: gpu.RGBA8(220, 90, 90, 255),
+			Background: backend.RGBA8(220, 90, 90, 255),
 		})
 		s.PushBlend(11) // Exclusion (nested)
-		s.DrawQuad(gpu.Quad{
+		s.DrawRect(backend.Rect{
 			Bounds:     bounds(40, 25, 30, 20),
-			Background: gpu.RGBA8(90, 220, 120, 255),
+			Background: backend.RGBA8(90, 220, 120, 255),
 		})
 		s.PopBlend()
 		s.PopBlend()

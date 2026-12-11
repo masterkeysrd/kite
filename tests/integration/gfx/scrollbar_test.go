@@ -4,12 +4,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/event"
 
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -71,7 +72,7 @@ func TestPointerListenersAndPendingFrames(t *testing.T) {
 		t.Fatalf("idle motion: moves=%d", moves)
 	}
 	eng.SendWheel(10, 10, 0, -10)
-	if !eng.StepFrame() || wheels != 1 || eng.HoveredCursor() != style.CursorPointer {
+	if !eng.StepFrame() || wheels != 1 || eng.HoveredCursor() != backend.CursorPointer {
 		t.Fatal("wheel listener cursor update was lost")
 	}
 	raf, macro := false, false
@@ -92,14 +93,14 @@ func TestScrollbarTrackAndThumbTravel(t *testing.T) {
 	for _, scroll := range []float32{0, 10000} {
 		box.ScrollTo(scroll, scroll)
 		env.Flush()
-		quads := env.LastScene().Quads
+		quads := env.LastScene().Rects
 		if len(quads) < 4 {
 			t.Fatalf("expected two tracks and thumbs, got %+v", quads)
 		}
 		bars := quads[len(quads)-4:]
 		for axis := range 2 {
 			track, thumb := bars[axis*2], bars[axis*2+1]
-			if track.BorderWidths != gpu.UniformBorder(1) || track.CornerRadii != gpu.UniformRadii(4) || thumb.CornerRadii != gpu.UniformRadii(3) {
+			if track.BorderWidths != backend.UniformBorder(1) || track.CornerRadii != backend.UniformRadii(4) || thumb.CornerRadii != backend.UniformRadii(3) {
 				t.Fatalf("incorrect scrollbar decoration: %+v", bars)
 			}
 			along, across := thumb.Bounds.Origin.Y-track.Bounds.Origin.Y, thumb.Bounds.Origin.X-track.Bounds.Origin.X
@@ -143,7 +144,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 			t.Fatalf("classic child width = %g (ok=%v), want 78", childRect.Size.Width, ok)
 		}
 
-		quads := env.LastScene().Quads
+		quads := env.LastScene().Rects
 		bars := quads[len(quads)-4:]
 		yTrack, xTrack := bars[0], bars[2]
 		// Padding-box: X=[2, 118] (W=116), Y=[2, 98] (H=96).
@@ -178,7 +179,7 @@ func TestScrollbarPlacementFlushInsideBorderBox(t *testing.T) {
 			t.Fatalf("overlay child width = %g (ok=%v), want 92", childRect.Size.Width, ok)
 		}
 
-		quads := env.LastScene().Quads
+		quads := env.LastScene().Rects
 		yTrack := quads[len(quads)-2]
 		// Flush inside right border [2, 118], spanning full padding-box height 96.
 		if yTrack.Bounds != (gfx.Rect{Origin: gfx.Point{X: 109, Y: 2}, Size: gfx.Size{Width: 8, Height: 96}}) {
@@ -214,7 +215,7 @@ func TestScrollbarThumbDragToScroll(t *testing.T) {
 	if clicks != 0 || downs != 0 || eng.FocusedTarget() != other {
 		t.Fatalf("scrollbar thumb mousedown leaked DOM events/focus: clicks=%d downs=%d focused=%v", clicks, downs, eng.FocusedTarget())
 	}
-	if got := eng.HoveredCursor(); got != style.CursorDefault {
+	if got := eng.HoveredCursor(); got != backend.CursorDefault {
 		t.Fatalf("cursor during drag = %v, want CursorDefault", got)
 	}
 
@@ -344,7 +345,7 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	// Hover content -> CursorText.
 	eng.SendMouse(20, 20, event.ButtonNone, false, true)
 	eng.StepFrame()
-	if got := eng.HoveredCursor(); got != style.CursorText {
+	if got := eng.HoveredCursor(); got != backend.CursorText {
 		t.Fatalf("content cursor = %v, want CursorText", got)
 	}
 
@@ -354,11 +355,11 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	if wakes-beforeWake != 1 || !eng.StepFrame() {
 		t.Fatalf("expected 1 hover frame entering thumb, wakes=%d", wakes-beforeWake)
 	}
-	if got := eng.HoveredCursor(); got != style.CursorDefault {
+	if got := eng.HoveredCursor(); got != backend.CursorDefault {
 		t.Fatalf("thumb hover cursor = %v, want CursorDefault", got)
 	}
-	quads := env.LastScene().Quads
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(hover.R, hover.G, hover.B, hover.A) {
+	quads := env.LastScene().Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(hover.R, hover.G, hover.B, hover.A) {
 		t.Fatalf("hovered thumb color = %+v, want %+v", got, hover)
 	}
 
@@ -372,19 +373,19 @@ func TestScrollbarHoverActiveFeedbackAndCursor(t *testing.T) {
 	// Mousedown on thumb -> ThumbActiveColor.
 	eng.SendMouse(95, 12, event.ButtonLeft, false, false)
 	eng.StepFrame()
-	quads = env.LastScene().Quads
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(active.R, active.G, active.B, active.A) {
+	quads = env.LastScene().Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(active.R, active.G, active.B, active.A) {
 		t.Fatalf("active thumb color = %+v, want %+v", got, active)
 	}
 
 	// Mouseup outside -> back to resting ThumbColor.
 	eng.SendMouse(20, 20, event.ButtonLeft, true, false)
 	eng.StepFrame()
-	quads = env.LastScene().Quads
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
+	quads = env.LastScene().Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
 		t.Fatalf("resting thumb color = %+v, want %+v", got, thumb)
 	}
-	if got := eng.HoveredCursor(); got != style.CursorText {
+	if got := eng.HoveredCursor(); got != backend.CursorText {
 		t.Fatalf("cursor after mouseup on content = %v, want CursorText", got)
 	}
 }

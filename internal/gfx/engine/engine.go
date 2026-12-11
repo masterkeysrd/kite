@@ -19,7 +19,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/devtools/inspector"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	shared "github.com/masterkeysrd/kite/internal/engine"
@@ -29,6 +28,7 @@ import (
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/paint"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 	"github.com/masterkeysrd/kite/internal/styler"
@@ -85,9 +85,8 @@ type Engine struct {
 	dispatch                           *event.Dispatcher
 	synth                              *input.Synthesizer
 	painter                            *paint.Painter
-	driver                             gpu.Driver
-	surface                            gpu.Surface
-	ownsTargets                        bool
+	uploader                           Uploader
+	presenter                          Presenter
 	options                            Options
 	caps                               atomic.Uint64
 	stateNotify                        atomic.Pointer[func()]
@@ -102,7 +101,7 @@ type Engine struct {
 	stop, frames, beforePresent        []func()
 	done                               chan struct{}
 	stopReq                            chan struct{}
-	stopOnce, driverOnce               sync.Once
+	stopOnce                           sync.Once
 	running                            atomic.Bool
 	presentCount                       atomic.Uint64
 	hover, active                      dom.Node
@@ -193,10 +192,28 @@ var _ port.ForcedPseudoProvider = (*Engine)(nil)
 var _ port.MediaContextProvider = (*Engine)(nil)
 var _ input.FocusReader = (*Engine)(nil)
 
-// New returns an engine presenting through driver and surface. Passing nil
-// for either is allowed when the host binds them later with [Engine.Bind];
-// until a surface is bound, frames lay out but are not presented.
-func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
+// Uploader receives the texture updates the painter produces; the app's
+// backend implements it ([backend.App]).
+type Uploader interface {
+	UploadTextures(uploads []backend.TextureUpload) error
+}
+
+// Presenter hands out the surface of each frame and submits it; a backend
+// window implements it ([backend.Window]).
+type Presenter interface {
+	BeginFrame() backend.Surface
+	EndFrame() error
+}
+
+// viewportSetter is implemented by surfaces that take their size from the
+// engine instead of from a window.
+type viewportSetter interface {
+	SetViewport(size geom.Size, scale float32)
+}
+
+// New returns an engine. Until the host binds a presenter with [Engine.Bind],
+// frames lay out but are not presented.
+func New(opts Options) *Engine {
 	if opts.Fonts == nil {
 		opts.Fonts = text.NewFontRegistry()
 	}
@@ -214,9 +231,6 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		doc:            internaldom.NewDocument(),
 		tree:           render.NewRenderView(),
 		dispatch:       event.NewDispatcher(),
-		driver:         driver,
-		surface:        surface,
-		ownsTargets:    driver != nil || surface != nil,
 		options:        opts,
 		done:           make(chan struct{}),
 		stopReq:        make(chan struct{}),
@@ -245,7 +259,7 @@ func New(driver gpu.Driver, surface gpu.Surface, opts Options) *Engine {
 		c = DefaultClearColor
 		e.options.ClearColor = c
 	}
-	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+	e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 	e.syncAutoClearColor()
 	metrics := port.DefaultLayoutMetrics()
 	e.pipeline = &shared.LayoutPipeline[style.Style, style.Computed]{
@@ -358,23 +372,17 @@ func (e *Engine) resize(w, h, s float32) bool {
 		Height: float32(port.PxToUnit(h)),
 	})
 	e.painter.Scene.SetViewport(geom.Size{Width: w, Height: h}, s)
-	if e.surface != nil {
-		pixelWidth := int(math.Round(float64(w * s)))
-		pixelHeight := int(math.Round(float64(h * s)))
-		e.err = e.surface.Resize(pixelWidth, pixelHeight, s)
-	}
 	return w != prevW || h != prevH
 }
 
-// Bind attaches host-owned driver and surface to the engine and sizes the
-// surface to the current viewport. Bound targets are owned by the caller and are
-// not closed by [Engine.Close]. It must be called before the first presented
-// frame and from the goroutine that steps frames.
-func (e *Engine) Bind(driver gpu.Driver, surface gpu.Surface) {
-	e.driver = driver
-	e.surface = surface
-	e.ownsTargets = false
-	e.Resize(e.options.Width, e.options.Height, e.options.ScaleFactor)
+// Bind attaches the app that receives texture uploads and the window the
+// engine presents to. The window sizes its swapchain from the frames it
+// receives and frees it when it closes, so the engine owns nothing. It must be
+// called before the first presented frame and from the goroutine that steps
+// frames.
+func (e *Engine) Bind(up Uploader, p Presenter) {
+	e.uploader = up
+	e.presenter = p
 }
 
 // SetClearColor updates the background color used to clear the surface before
@@ -384,7 +392,7 @@ func (e *Engine) SetClearColor(c style.Color) {
 	e.explicitClear = true
 	e.themeMu.Unlock()
 	e.options.ClearColor = c
-	e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+	e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 	e.syncClearOpacity()
 }
 
@@ -517,27 +525,6 @@ func (e *Engine) shutdown() {
 	}
 	e.Mount(nil)
 	e.sched.Stop(time.Second)
-	e.driverOnce.Do(func() {
-		if !e.ownsTargets {
-			return
-		}
-		recordErr := func(err error) {
-			if err == nil {
-				return
-			}
-			if e.err == nil {
-				e.err = err
-			} else {
-				e.err = errors.Join(e.err, err)
-			}
-		}
-		if e.surface != nil {
-			recordErr(e.surface.Close())
-		}
-		if e.driver != nil && any(e.driver) != any(e.surface) {
-			recordErr(e.driver.Close())
-		}
-	})
 }
 
 // Run drives the engine through its host until ctx is cancelled, Close is
@@ -652,14 +639,14 @@ func (e *Engine) resolveSelection(tree *render.RenderView) []paint.SelectionRect
 				Origin: geom.Point{X: port.UnitToPx(r.Rect.Origin.X), Y: port.UnitToPx(r.Rect.Origin.Y)},
 				Size:   geom.Size{Width: port.UnitToPx(r.Rect.Size.Width), Height: port.UnitToPx(r.Rect.Size.Height)},
 			},
-			Bg: gpu.RGBA8(bg.R, bg.G, bg.B, bg.A),
+			Bg: backend.RGBA8(bg.R, bg.G, bg.B, bg.A),
 		}
 	}
 	return out
 }
 
 func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
-	if e.err != nil || e.surface == nil {
+	if e.err != nil || e.presenter == nil {
 		return
 	}
 	e.mu.Lock()
@@ -677,6 +664,15 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 		}
 		e.view.EnsureFreshLayout()
 	}
+	surf := e.presenter.BeginFrame()
+	if surf == nil {
+		return
+	}
+	if vs, ok := surf.(viewportSetter); ok {
+		w, h, s := ViewportSize(e)
+		vs.SetViewport(geom.Size{Width: w, Height: h}, s)
+	}
+	e.painter.Scene.Begin(surf)
 	e.updateCaretBlink()
 	e.painter.DebugXRay = e.xray.Load()
 	e.painter.DebugGrid = e.DebugGrid()
@@ -689,12 +685,16 @@ func (e *Engine) Present(_ *trace.Tracer, tree *render.RenderView, _ bool) {
 	e.painter.ActiveScrollbar = e.scrollbars.ActiveTarget(e.pipeline.RenderObject)
 	e.painter.Now = e.clock.Now()
 	e.painter.Paint(tree, e.resolveSelection(tree))
-	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 && e.driver != nil {
-		if e.err = e.driver.UploadAtlas(uploads); e.err != nil {
-			return
-		}
+	e.painter.Scene.End()
+	var uploadErr error
+	if uploads := e.painter.Atlas.DrainUploads(); len(uploads) > 0 && e.uploader != nil {
+		uploadErr = e.uploader.UploadTextures(uploads)
 	}
-	e.err = e.surface.Render(e.painter.Scene)
+	endErr := e.presenter.EndFrame()
+	if e.err = uploadErr; e.err != nil {
+		return
+	}
+	e.err = endErr
 	if e.err == nil {
 		e.presentCount.Add(1)
 	}

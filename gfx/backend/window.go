@@ -6,7 +6,6 @@ import (
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
-	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 // WindowRole classifies the native presentation behavior of a window.
@@ -163,13 +162,26 @@ type Handler struct {
 }
 
 type Window interface {
-	SurfaceHandle() uintptr
 	Size() (width, height, scaleFactor float32)
 	SetTitle(string)
-	SetCursor(style.CursorShape)
+	SetCursor(Cursor)
 	ColorScheme() event.ColorScheme
 	Wake()
 	Run(Handler) error
+	// BeginFrame returns the surface for the next frame, owned by the backend
+	// (pooled; see [Surface]). It returns nil when the window should not draw
+	// now: minimized, hidden, waiting for vsync, or every buffer still in
+	// flight. The frame signal ([Handler.OnFrame]) fires again when it can
+	// draw again.
+	BeginFrame() Surface
+	// EndFrame submits the frame begun by the last non-nil BeginFrame and may
+	// return before it is on screen (the backend may draw it on another
+	// goroutine or the GPU). It reports errors known at submission; a failure
+	// that surfaces later is returned by the next BeginFrame/EndFrame. The
+	// backend creates the window's swapchain on the first frame, sizes it
+	// from the surface's viewport and scale, and frees it in Close after
+	// finishing or dropping in-flight frames.
+	EndFrame() error
 	Close()
 }
 
@@ -234,10 +246,10 @@ type ScreenCoordsTarget interface {
 
 // FrameSyncTarget is an optional interface implemented by native windows (such
 // as Wayland) that arm a compositor frame callback before Handler.OnFrame.
-// Hosts call EndFrame after stepping the engine so uncommitted callbacks can be
-// released immediately when OnFrame did not submit a swapchain present.
+// Hosts call SyncFrame after stepping the engine so uncommitted callbacks can
+// be released immediately when OnFrame did not submit a frame.
 type FrameSyncTarget interface {
-	EndFrame(presented bool)
+	SyncFrame(presented bool)
 }
 
 // ChildPopupTarget is an optional interface implemented by native windows (such
@@ -464,11 +476,36 @@ type AppOptions struct {
 	DisplayBackend LinuxDisplayBackend
 	// Env is the process environment snapshot backends consult.
 	Env Environment
+	// GPU selects the GPU driver the app renders with.
+	GPU GPUOptions
+}
+
+// GPUOptions configures the GPU driver an app opens. The zero value picks the
+// platform default with validation off.
+type GPUOptions struct {
+	// Driver selects the driver. The zero value [GPUDriverAuto] lets the
+	// platform pick its default.
+	Driver GPUDriver
+	// Validation enables the driver's debug validation layers where it has
+	// them.
+	Validation bool
 }
 
 // App owns a shared OS event loop capable of hosting multiple native windows
 // and system tray items simultaneously on the same platform thread.
+//
+// Drawing is split between the app and its windows: textures are shared by
+// every window and uploaded through the app, each window draws its own frames
+// through [Window.BeginFrame] and [Window.EndFrame].
 type App interface {
+	// UploadTextures applies pixel updates to the texture pages shared by
+	// all windows. An upload affects only frames begun after it; frames
+	// already submitted keep drawing with the pixels they were begun with
+	// (the backend orders uploads after in-flight frames). The app does not
+	// reuse a texture region until every frame that used it has finished.
+	// Pixels are borrowed until the call returns; a backend that keeps them
+	// must copy.
+	UploadTextures(uploads []TextureUpload) error
 	OpenWindow(opts WindowOptions, handler Handler) (Window, error)
 	OpenTray() (tray.Tray, error)
 	Wake()

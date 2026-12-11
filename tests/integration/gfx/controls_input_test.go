@@ -4,21 +4,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
-var accentColor = gpu.RGBA8(0x00, 0x66, 0xcc, 0xff)
+var accentColor = backend.RGBA8(0x00, 0x66, 0xcc, 0xff)
 
 // fillRect returns the progress fill: the accent quad as tall as the track.
 func fillRect(env *gfxtest.Environment) (geom.Rect, bool) {
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background == accentColor && q.Bounds.Size.Height == 8 {
 			return q.Bounds, true
 		}
@@ -222,7 +223,7 @@ func TestStyleTransformMovesPaintedBoxWithoutAffectingLayout(t *testing.T) {
 		t.Fatalf("layout origin = %+v, want (0, 0)", layoutRect.Origin)
 	}
 	found := false
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background == accentColor {
 			found = true
 			if q.Bounds.Origin.X != 10 || q.Bounds.Origin.Y != 10 {
@@ -379,13 +380,13 @@ func TestDialogKeepsWheelInput(t *testing.T) {
 	}
 }
 
-func caretOf(env *gfxtest.Environment) (gpu.Quad, bool) {
-	for _, q := range env.LastScene().Quads {
+func caretOf(env *gfxtest.Environment) (backend.Rect, bool) {
+	for _, q := range env.LastScene().Rects {
 		if q.Background.A == 1 && q.Bounds.Size.Width <= 2 && q.Bounds.Size.Height > 10 {
 			return q, true
 		}
 	}
-	return gpu.Quad{}, false
+	return backend.Rect{}, false
 }
 
 func TestTextAreaEditsAcrossLines(t *testing.T) {
@@ -637,7 +638,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	env.Mount(root)
 	env.Flush()
 
-	luminance := func(c gpu.Color) float32 {
+	luminance := func(c backend.Color) float32 {
 		return 0.2126*c.R + 0.7152*c.G + 0.0722*c.B
 	}
 	checkContrast := func(mode string) {
@@ -654,8 +655,8 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: missing computed style for %s", mode, tc.name)
 			}
-			bgLum := luminance(gpu.Color{R: float32(comp.Background.R) / 255, G: float32(comp.Background.G) / 255, B: float32(comp.Background.B) / 255})
-			fgLum := luminance(gpu.Color{R: float32(comp.Color.R) / 255, G: float32(comp.Color.G) / 255, B: float32(comp.Color.B) / 255})
+			bgLum := luminance(backend.Color{R: float32(comp.Background.R) / 255, G: float32(comp.Background.G) / 255, B: float32(comp.Background.B) / 255})
+			fgLum := luminance(backend.Color{R: float32(comp.Color.R) / 255, G: float32(comp.Color.G) / 255, B: float32(comp.Color.B) / 255})
 			diff := bgLum - fgLum
 			if diff < 0 {
 				diff = -diff
@@ -677,7 +678,7 @@ func TestControlsDarkThemeContrastAndLiveColorSchemeSwitch(t *testing.T) {
 	if inDark.Background == inLight.Background {
 		t.Fatalf("TextInput background did not adapt to ColorSchemeDark: %v", inDark.Background)
 	}
-	if luminance(gpu.Color{R: float32(inDark.Background.R) / 255, G: float32(inDark.Background.G) / 255, B: float32(inDark.Background.B) / 255}) >= 0.3 {
+	if luminance(backend.Color{R: float32(inDark.Background.R) / 255, G: float32(inDark.Background.G) / 255, B: float32(inDark.Background.B) / 255}) >= 0.3 {
 		t.Fatalf("TextInput dark background should be dark, got %v", inDark.Background)
 	}
 }

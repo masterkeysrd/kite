@@ -105,7 +105,7 @@ func CapsOf(w Window) Caps {
 	return assertedCaps(w)
 }
 
-func assertedCaps(w Window) Caps {
+func assertedCaps(w any) Caps {
 	var c Caps
 	if _, ok := w.(IMETarget); ok {
 		c |= CapIME
@@ -185,4 +185,4 @@ func assertedCaps(w Window) Caps {
 // AssertedCaps returns capabilities derived purely from interface assertions,
 // ignoring any [CapsReporter]. Backends use it to start from the compiled-in
 // set and clear bits that are unavailable at runtime.
-func AssertedCaps(w Window) Caps { return assertedCaps(w) }
+func AssertedCaps(w any) Caps { return assertedCaps(w) }

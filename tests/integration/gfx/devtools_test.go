@@ -103,12 +103,12 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	}
 
 	// 2. Ctrl+D toggles GFX X-Ray overlay on and off, repainting immediately.
-	normalQuads := len(env.LastScene().Quads)
+	normalQuads := len(env.LastScene().Rects)
 	env.Play("<Ctrl+d>")
 	if !env.Engine.DebugXRay() {
 		t.Fatal("Ctrl+D did not enable DebugXRay")
 	}
-	xrayQuads := len(env.LastScene().Quads)
+	xrayQuads := len(env.LastScene().Rects)
 	if xrayQuads <= normalQuads {
 		t.Fatalf("X-Ray enabled produced %d quads, want more than normal %d", xrayQuads, normalQuads)
 	}
@@ -120,7 +120,7 @@ func TestGFXDevToolsSnapshotXRayAndProfiler(t *testing.T) {
 	if env.Engine.DebugXRay() {
 		t.Fatal("second Ctrl+D did not disable DebugXRay")
 	}
-	if got := len(env.LastScene().Quads); got != normalQuads {
+	if got := len(env.LastScene().Rects); got != normalQuads {
 		t.Fatalf("X-Ray disabled produced %d quads, want %d", got, normalQuads)
 	}
 
@@ -165,14 +165,14 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	env.Render(app())
 	env.Flush()
 
-	baseQuads := len(env.LastScene().Quads)
+	baseQuads := len(env.LastScene().Rects)
 
 	// 1. Ctrl+G cycles the alignment grid overlay: 0 -> 8 -> 16 -> 0.
 	env.Play("<Ctrl+g>")
 	if got := env.Engine.DebugGrid(); got != 8 {
 		t.Fatalf("DebugGrid after first Ctrl+G = %v, want 8", got)
 	}
-	grid8Quads := len(env.LastScene().Quads)
+	grid8Quads := len(env.LastScene().Rects)
 	if grid8Quads <= baseQuads {
 		t.Fatalf("8px grid produced %d quads, want more than base %d", grid8Quads, baseQuads)
 	}
@@ -185,7 +185,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	if got := env.Engine.DebugGrid(); got != 16 {
 		t.Fatalf("DebugGrid after second Ctrl+G = %v, want 16", got)
 	}
-	grid16Quads := len(env.LastScene().Quads)
+	grid16Quads := len(env.LastScene().Rects)
 	if grid16Quads <= baseQuads || grid16Quads >= grid8Quads {
 		t.Fatalf("16px grid quads = %d, want between base %d and 8px %d", grid16Quads, baseQuads, grid8Quads)
 	}
@@ -194,7 +194,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	if got := env.Engine.DebugGrid(); got != 0 {
 		t.Fatalf("DebugGrid after third Ctrl+G = %v, want 0", got)
 	}
-	if got := len(env.LastScene().Quads); got != baseQuads {
+	if got := len(env.LastScene().Rects); got != baseQuads {
 		t.Fatalf("grid off produced %d quads, want %d", got, baseQuads)
 	}
 
@@ -205,7 +205,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	}
 	env.Engine.SetHighlightedNode(btn)
 	env.Flush()
-	hlQuads := len(env.LastScene().Quads)
+	hlQuads := len(env.LastScene().Rects)
 	if hlQuads < baseQuads+6 {
 		t.Fatalf("highlight produced %d quads, want at least %d (4 guides + content + border)", hlQuads, baseQuads+6)
 	}
@@ -215,7 +215,7 @@ func TestGFXDevToolsGridHighlightAndPicker(t *testing.T) {
 	}
 	env.Engine.SetHighlightedNode(nil)
 	env.Flush()
-	if got := len(env.LastScene().Quads); got != baseQuads {
+	if got := len(env.LastScene().Rects); got != baseQuads {
 		t.Fatalf("highlight cleared produced %d quads, want %d", got, baseQuads)
 	}
 

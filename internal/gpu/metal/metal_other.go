@@ -2,14 +2,16 @@
 
 package metal
 
-import "github.com/masterkeysrd/kite/gfx/gpu"
+import (
+	"github.com/masterkeysrd/kite/gfx/backend"
+)
 
 type Driver struct{}
 
 type Surface struct{}
 
 func NewDriver() (*Driver, error) { return nil, ErrUnsupported }
-func (*Driver) UploadAtlas([]gpu.AtlasUpload) error {
+func (*Driver) UploadAtlas([]backend.TextureUpload) error {
 	return ErrUnsupported
 }
 func (*Driver) NewLayerSurface(uintptr, bool) (*Surface, error) {
@@ -20,9 +22,9 @@ func (*Driver) NewOffscreenSurface(int, int, float32) (*Surface, error) {
 }
 func (*Driver) Close() error { return nil }
 
-func (*Surface) Resize(int, int, float32) error { return ErrUnsupported }
-func (*Surface) Render(*gpu.Scene) error        { return ErrUnsupported }
-func (*Surface) ReadRGBA([]byte) error          { return ErrUnsupported }
-func (*Surface) SetTransparent(bool)            {}
-func (*Surface) SupportsTransparent() bool      { return false }
-func (*Surface) Close() error                   { return nil }
+func (*Surface) Resize(int, int, float32) error    { return ErrUnsupported }
+func (*Surface) Render(*backend.DisplayList) error { return ErrUnsupported }
+func (*Surface) ReadRGBA([]byte) error             { return ErrUnsupported }
+func (*Surface) SetTransparent(bool)               {}
+func (*Surface) SupportsTransparent() bool         { return false }
+func (*Surface) Close() error                      { return nil }

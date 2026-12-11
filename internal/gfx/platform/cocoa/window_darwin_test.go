@@ -36,7 +36,7 @@ func TestWindowOpacityTarget(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		target, ok := any(w).(backend.OpacityTarget)
 		if !ok {
 			t.Fatal("cocoa Window must implement backend.OpacityTarget")
@@ -93,7 +93,7 @@ func TestWindowInitialOpacity(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		if got := w.Opacity(); got != 0.5 {
 			t.Fatalf("Opacity() = %v, want 0.5 from WindowOptions.Opacity", got)
 		}
@@ -127,7 +127,7 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 		}
 		defer customWin.Close()
 
-		cw := customWin.(*Window)
+		cw := customWin
 		if !cw.transparent {
 			t.Fatal("expected transparent == true for TitleBarCustom + Transparent")
 		}
@@ -148,7 +148,7 @@ func TestWindowTransparentSurfaceOptIn(t *testing.T) {
 		}
 		defer titledWin.Close()
 
-		tw := titledWin.(*Window)
+		tw := titledWin
 		if !tw.transparent {
 			t.Fatal("expected transparent == true for transparent titled window")
 		}
@@ -189,7 +189,7 @@ func TestWindowTransparentSurvivesBackdropNone(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		if w.SetBackdrop(theme.BackdropNone) {
 			t.Fatal("SetBackdrop(BackdropNone) = true, want false")
 		}
@@ -231,7 +231,7 @@ func TestWindowBackdropMaterialOverride(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		if w.macosCfg.BackdropMaterial != backend.MacOSBackdropSidebar {
 			t.Fatalf("macosCfg.BackdropMaterial = %v, want Sidebar", w.macosCfg.BackdropMaterial)
 		}
@@ -292,10 +292,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		}
 		defer nativeWin.Close()
 
-		nativeCtrl, ok := nativeWin.(backend.WindowControlsTarget)
-		if !ok {
-			t.Fatal("cocoa Window must implement WindowControlsTarget")
-		}
+		var nativeCtrl backend.WindowControlsTarget = nativeWin
 		if !nativeCtrl.ControlsOnLeft() {
 			t.Error("ControlsOnLeft() = false, want true on macOS")
 		}
@@ -316,7 +313,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		}
 		defer customWin.Close()
 
-		customCtrl := customWin.(backend.WindowControlsTarget)
+		customCtrl := any(customWin).(backend.WindowControlsTarget)
 		inset := customCtrl.SafeInset()
 		if inset.Top < 32 || inset.Top > 56 {
 			t.Errorf("custom SafeInset().Top = %v, want in [32, 56]", inset.Top)
@@ -326,7 +323,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		}
 		// The unified compact toolbar centers the 14pt traffic-light buttons in
 		// the 38pt titlebar strip (vertical center at ~19pt).
-		if zoomBtn := customWin.(*Window).native.StandardWindowButton(nsWindowButtonZoom); !zoomBtn.IsNil() {
+		if zoomBtn := customWin.native.StandardWindowButton(nsWindowButtonZoom); !zoomBtn.IsNil() {
 			bf := zoomBtn.Frame()
 			if center := float32(bf.Origin.Y + bf.Size.Height/2); center < 15 || center > 23 {
 				t.Errorf("traffic light vertical center = %v, want in [15, 23] (unified compact centering)", center)
@@ -352,7 +349,7 @@ func TestCustomTitleBarSafeInsetAndControls(t *testing.T) {
 		}
 		defer framelessWin.Close()
 
-		if got := framelessWin.(backend.WindowControlsTarget).SafeInset(); got != (geom.Edges{}) {
+		if got := framelessWin.SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("frameless SafeInset() = %+v, want zero", got)
 		}
 	})
@@ -381,12 +378,9 @@ func TestSetTitleBarStyleTogglesChromeAtRuntime(t *testing.T) {
 		}
 		defer win.Close()
 
-		tb, ok := win.(backend.TitleBarTarget)
-		if !ok {
-			t.Fatal("cocoa Window must implement TitleBarTarget")
-		}
-		ctrl := win.(backend.WindowControlsTarget)
-		native := win.(*Window)
+		var tb backend.TitleBarTarget = win
+		var ctrl backend.WindowControlsTarget = win
+		native := win
 
 		if got := ctrl.SafeInset(); got != (geom.Edges{}) {
 			t.Errorf("initial SafeInset() = %+v, want zero", got)
@@ -445,7 +439,7 @@ func TestStartDragDefersPerformWindowDrag(t *testing.T) {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer win.Close()
-		w := win.(*Window)
+		w := win
 
 		// Outside any event dispatch the current NSEvent is nil: StartDrag
 		// must return safely without arming or performing a drag.
@@ -490,11 +484,8 @@ func TestSetTitleBarStyleRestoresOpaqueBackground(t *testing.T) {
 		}
 		defer win.Close()
 
-		native := win.(*Window)
-		tb, ok := win.(backend.TitleBarTarget)
-		if !ok {
-			t.Fatal("cocoa Window must implement TitleBarTarget")
-		}
+		native := win
+		var tb backend.TitleBarTarget = win
 
 		if !tb.SetTitleBarStyle(backend.TitleBarCustom) {
 			t.Fatal("SetTitleBarStyle(TitleBarCustom) = false, want true")
@@ -543,7 +534,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 		defer winIfc.Close()
 
-		w := winIfc.(*Window)
+		w := winIfc
 		if !w.BackdropActive() {
 			t.Fatal("expected BackdropActive() == true for BackdropWindow")
 		}
@@ -643,7 +634,7 @@ func TestWindowThemeBackdropAndTransparency(t *testing.T) {
 		}
 		defer panelIfc.Close()
 
-		panel := panelIfc.(*Window)
+		panel := panelIfc
 		if panel.BackdropActive() {
 			t.Fatal("expected BackdropActive() == false for BackdropNone panel")
 		}
@@ -691,7 +682,7 @@ func TestWindowFrameTargets(t *testing.T) {
 			t.Fatalf("OpenWindow: %v", err)
 		}
 		defer winIfc.Close()
-		w := winIfc.(*Window)
+		w := winIfc
 
 		w.SetPosition(120, 160)
 		if got, ok := w.Position(); !ok || got.X != 120 || got.Y != 160 {

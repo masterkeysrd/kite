@@ -4,9 +4,10 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	input "github.com/masterkeysrd/kite/internal/event"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
@@ -22,12 +23,13 @@ func (h *stubThemeHost) SetColorSchemePreference(pref theme.Preference) {
 
 func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       400,
 		Height:      300,
 		ScaleFactor: 1,
 		ColorScheme: event.ColorSchemeDark,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	host := &stubThemeHost{}
@@ -96,7 +98,7 @@ func TestEngineThemePreferenceAndSystemUpdates(t *testing.T) {
 
 func TestEngineBackdropAutoClearColor(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:          320,
 		Height:         240,
 		ScaleFactor:    1,
@@ -104,6 +106,7 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 		Backdrop:       theme.BackdropPanel,
 		BackdropActive: true,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	var backdropEvents []bool
@@ -116,7 +119,7 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 	if !e.BackdropActive() {
 		t.Fatal("expected BackdropActive() == true")
 	}
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("active backdrop clearColor = %+v, want transparent", got)
 	}
 
@@ -132,7 +135,7 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 	// Explicit SetClearColor disables automatic switching.
 	e.SetClearColor(style.RGBA(12, 34, 56, 200))
 	e.SetBackdropActive(true)
-	want := gpu.RGBA8(12, 34, 56, 200)
+	want := backend.RGBA8(12, 34, 56, 200)
 	if got := e.painter.Scene.ClearColor(); got != want {
 		t.Fatalf("explicit clearColor overwritten: got %+v, want %+v", got, want)
 	}
@@ -140,13 +143,14 @@ func TestEngineBackdropAutoClearColor(t *testing.T) {
 
 func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
 		ColorScheme: event.ColorSchemeLight,
 		Backdrop:    theme.BackdropWindow,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	var gotThemes []theme.Theme
@@ -183,7 +187,7 @@ func TestSyncInitialThemeNotifiesMountedListeners(t *testing.T) {
 	if len(gotBackdrops) != 1 || !gotBackdrops[0] {
 		t.Fatalf("gotBackdrops = %v, want [true]", gotBackdrops)
 	}
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("ClearColor after SyncInitialTheme(backdrop=true) = %+v, want transparent", got)
 	}
 
@@ -209,12 +213,13 @@ func (h *stubBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 
 func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
 		ColorScheme: event.ColorSchemeDark,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	host := &stubBackdropHost{supported: true}
@@ -237,7 +242,7 @@ func TestEngineSetBackdropAndAutoClearColorReset(t *testing.T) {
 	if e.Backdrop() != theme.BackdropWindow || e.EffectiveBackdrop() != theme.BackdropWindow || e.MediaContext().Backdrop != theme.BackdropWindow {
 		t.Fatalf("after BackdropWindow: pref=%v eff=%v ctx=%v", e.Backdrop(), e.EffectiveBackdrop(), e.MediaContext().Backdrop)
 	}
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("ClearColor under BackdropWindow = %+v, want transparent", got)
 	}
 

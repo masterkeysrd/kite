@@ -10,7 +10,6 @@ import (
 
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
@@ -19,16 +18,16 @@ func TestSetCursorNativeUpdates(t *testing.T) {
 	var first, second Window
 	for _, step := range []struct {
 		window *Window
-		shape  style.CursorShape
+		shape  backend.Cursor
 		calls  int
 	}{
-		{&first, style.CursorDefault, 1},
-		{&first, style.CursorDefault, 0},
-		{&first, style.CursorPointer, 1},
-		{&first, style.CursorPointer, 0},
-		{&first, style.CursorText, 1},
-		{&first, style.CursorDefault, 1},
-		{&second, style.CursorDefault, 1},
+		{&first, backend.CursorDefault, 1},
+		{&first, backend.CursorDefault, 0},
+		{&first, backend.CursorPointer, 1},
+		{&first, backend.CursorPointer, 0},
+		{&first, backend.CursorText, 1},
+		{&first, backend.CursorDefault, 1},
+		{&second, backend.CursorDefault, 1},
 	} {
 		calls := 0
 		step.window.setCursor(step.shape, func() {

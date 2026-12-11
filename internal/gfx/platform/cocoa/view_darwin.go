@@ -6,7 +6,6 @@ import (
 	"github.com/ebitengine/purego/objc"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/darwin/appkit"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 )
@@ -361,28 +360,28 @@ func (w *Window) key(e appkit.Event, up bool) {
 
 func (w *Window) nativeCursor() appkit.Cursor {
 	switch w.cursor {
-	case style.CursorPointer:
+	case backend.CursorPointer:
 		return appkit.PointingHandCursor()
-	case style.CursorText:
+	case backend.CursorText:
 		return appkit.IBeamCursor()
-	case style.CursorNotAllowed:
+	case backend.CursorNotAllowed:
 		return appkit.OperationNotAllowedCursor()
-	case style.CursorGrab:
+	case backend.CursorGrab:
 		return appkit.OpenHandCursor()
-	case style.CursorResizeEW:
+	case backend.CursorResizeEW:
 		return appkit.ResizeLeftRightCursor()
-	case style.CursorResizeNS:
+	case backend.CursorResizeNS:
 		return appkit.ResizeUpDownCursor()
 	default:
 		return appkit.ArrowCursor()
 	}
 }
 
-func (w *Window) SetCursor(cursor style.CursorShape) {
+func (w *Window) SetCursor(cursor backend.Cursor) {
 	w.setCursor(cursor, w.applyCursor)
 }
 
-func (w *Window) setCursor(cursor style.CursorShape, apply func()) {
+func (w *Window) setCursor(cursor backend.Cursor, apply func()) {
 	if w.cursorSet && w.cursor == cursor {
 		return
 	}

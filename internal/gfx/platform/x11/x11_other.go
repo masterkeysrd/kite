@@ -12,8 +12,3 @@ import (
 func OpenWindow(backend.WindowOptions) (backend.Window, error) {
 	return nil, errors.New("x11: unsupported Linux architecture")
 }
-
-// OpenApp reports an unsupported architecture error on 32-bit Linux.
-func OpenApp(backend.AppOptions) (backend.App, error) {
-	return nil, errors.New("x11: unsupported Linux architecture")
-}

@@ -1,34 +1,37 @@
 package gfxtest
 
 import (
-	"github.com/masterkeysrd/kite/gfx"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
 // CommandKind identifies an operation in a recorded frame's command list.
-type CommandKind = gpu.CommandKind
+type CommandKind = gputest.CommandKind
+
+// Command is one operation of a recorded frame; Index and Count select its
+// payload in the frame's slices.
+type Command = gputest.Command
 
 const (
 	// PushClip restricts subsequent drawing to a clip region.
-	PushClip = gpu.CmdPushClip
+	PushClip = gputest.CmdPushClip
 	// PopClip restores the previous clip region.
-	PopClip = gpu.CmdPopClip
-	// DrawQuad draws a box with its background and border.
-	DrawQuad = gpu.CmdQuad
+	PopClip = gputest.CmdPopClip
+	// DrawRect draws a box with its background and border.
+	DrawRect = gputest.CmdRect
 	// DrawShadow draws a box shadow.
-	DrawShadow = gpu.CmdShadow
+	DrawShadow = gputest.CmdShadow
 	// DrawGlyphs draws a run of glyphs from the atlas.
-	DrawGlyphs = gpu.CmdGlyphs
+	DrawGlyphs = gputest.CmdGlyphs
 	// DrawImage draws an image from the atlas.
-	DrawImage = gpu.CmdImage
+	DrawImage = gputest.CmdImage
 )
 
-// Recorder is an in-memory GFX driver. Its zero value is ready to use.
+// Recorder is an in-memory frame sink: it keeps a copy of every display list
+// it is given. Its zero value is ready to use.
 type Recorder struct{ gputest.Recorder }
 
-var _ gfx.Driver = (*Recorder)(nil)
-var _ gfx.Surface = (*Recorder)(nil)
+var _ offscreen.Frames = (*Recorder)(nil)
 
 // LastScene returns the most recently recorded frame, or a zero snapshot if none was recorded.
 func (r *Recorder) LastScene() SceneSnapshot {

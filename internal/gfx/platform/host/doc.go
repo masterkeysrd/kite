@@ -15,11 +15,15 @@
 // creation-time settings; an invalid live value becomes a warning and is
 // ignored. [New] builds a Host
 // from a [State] for tests without touching the process environment.
-// [NewDriver] opens the GPU driver for the running OS (Metal or Vulkan on
-// macOS, Vulkan on Linux, Direct3D 11 on Windows, WebGL2 in browsers) as a
-// [SurfaceDriver] that opens one drawing surface per native window; its
-// per-OS selection lives in the driver_<os>.go files. This
-// package is the only place in the GFX stack that reads environment
-// variables. Call OpenWindow and all window methods except Wake on the main
+// [Host.OpenApp] pairs the platform application, which only does windowing,
+// with the GPU driver for the running OS (Metal or Vulkan on macOS, Vulkan on
+// Linux, Direct3D 11 on Windows, WebGL2 in browsers) and returns an [App]
+// implementing the backend contract: it supplies the shared driver, opens one
+// drawing surface per native window by switching on the native surface kinds
+// of internal/gfx/handle, and closes the driver once its loop ends. The
+// per-OS selection lives in the driver_<os>.go files. Linux and the browser
+// create the driver when the first surface opens, because no display or
+// canvas exists before the first window. This package is the only place in
+// the GFX stack that reads environment variables. Call OpenWindow and all window methods except Wake on the main
 // UI thread, and keep that thread through Run.
 package host

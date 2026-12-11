@@ -18,7 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 	syswin32 "github.com/masterkeysrd/kite/internal/win32"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -471,7 +471,7 @@ type Window struct {
 	app              *App
 	inPopupMenu      bool
 	hcursor          uintptr
-	cursorShape      style.CursorShape
+	cursorShape      backend.Cursor
 	cursorSet        bool
 	needFrame        bool
 	inSizeMove       bool
@@ -491,7 +491,6 @@ type Window struct {
 }
 
 var (
-	_ backend.Window                   = (*Window)(nil)
 	_ backend.IMETarget                = (*Window)(nil)
 	_ backend.WindowMenuTarget         = (*Window)(nil)
 	_ backend.PanelTarget              = (*Window)(nil)
@@ -551,7 +550,7 @@ func registerWindowClass() error {
 }
 
 // OpenWindow creates a native Win32 window with Per-Monitor DPI v2 sizing and theme styling.
-func OpenWindow(opts backend.WindowOptions) (backend.Window, error) {
+func OpenWindow(opts backend.WindowOptions) (*Window, error) {
 	return openWindow(opts)
 }
 
@@ -762,8 +761,9 @@ func applyCustomTitleBarFrame(hwnd uintptr) {
 	}
 }
 
-func (w *Window) SurfaceHandle() uintptr {
-	return w.hwnd
+// NativeSurface returns the window's HWND.
+func (w *Window) NativeSurface() handle.Surface {
+	return handle.HWND{Window: w.hwnd}
 }
 
 func (w *Window) Size() (width, height, scaleFactor float32) {
@@ -815,7 +815,7 @@ func (w *Window) SetTitle(title string) {
 	_, _, _ = procSetWindowTextW.Call(w.hwnd, uintptr(unsafe.Pointer(ptr)))
 }
 
-func (w *Window) SetCursor(shape style.CursorShape) {
+func (w *Window) SetCursor(shape backend.Cursor) {
 	if w.cursorSet && w.cursorShape == shape {
 		return
 	}
@@ -2476,7 +2476,7 @@ func cPtr[T any](addr uintptr) *T {
 	return *(**T)(unsafe.Pointer(&addr))
 }
 
-// App implements backend.App, driving multiple Win32 windows and system tray
+// App is the Win32 windowing application, driving multiple Win32 windows and system tray
 // items on a single OS-locked Win32 message loop.
 type App struct {
 	opts        backend.AppOptions
@@ -2491,10 +2491,8 @@ type App struct {
 	trays   []*syswin32.Tray
 }
 
-var _ backend.App = (*App)(nil)
-
 // OpenApp initializes a multi-surface Win32 application loop.
-func OpenApp(opts backend.AppOptions) (backend.App, error) {
+func OpenApp(opts backend.AppOptions) (*App, error) {
 	runtime.LockOSThread()
 	enableDPIAwareness()
 	if err := registerWindowClass(); err != nil {
@@ -2529,7 +2527,7 @@ func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	return a, nil
 }
 
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("win32: app is closed")
 	}

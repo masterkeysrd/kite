@@ -7,7 +7,6 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
@@ -52,13 +51,23 @@ type Config struct {
 	Tray tray.Tray
 	// Hidden starts the engine hidden (not visible).
 	Hidden bool
-	// Driver receives atlas uploads. Nil discards them.
-	Driver gfx.Driver
-	// Surface presents each frame. Nil discards frames.
-	Surface gfx.Surface
+	// Frames receives the engine's texture uploads and presented display
+	// lists. Nil discards both.
+	Frames Frames
 	// Traits are the platform conventions the engine follows. The zero value
 	// means the conventions of the running OS.
 	Traits backend.Traits
+}
+
+// Frames is where an offscreen engine sends what it draws: the texture
+// updates of the app and the frames of its single window, which it paints into
+// the surface from BeginFrame before calling EndFrame. A surface that also
+// implements SetViewport(geom.Size, float32) is sized by the engine before
+// painting. A recorder for golden tests or SVG export implements it.
+type Frames interface {
+	UploadTextures(uploads []backend.TextureUpload) error
+	BeginFrame() backend.Surface
+	EndFrame() error
 }
 
 // New returns an engine configured by cfg. It opens nothing: no window, no
@@ -79,15 +88,7 @@ func New(cfg Config) *gfx.Engine {
 	if traits == (backend.Traits{}) {
 		traits = host.DefaultTraits()
 	}
-	var drv gpu.Driver = gpu.NopDriver{}
-	if cfg.Driver != nil {
-		drv = cfg.Driver
-	}
-	var surf gpu.Surface = gpu.NopSurface{}
-	if cfg.Surface != nil {
-		surf = cfg.Surface
-	}
-	return engine.New(drv, surf, engine.Options{
+	eng := engine.New(engine.Options{
 		Width:                 cfg.Width,
 		Height:                cfg.Height,
 		ScaleFactor:           cfg.ScaleFactor,
@@ -105,6 +106,10 @@ func New(cfg Config) *gfx.Engine {
 		Host:                  loop{},
 		Traits:                traits,
 	})
+	if cfg.Frames != nil {
+		eng.Bind(cfg.Frames, cfg.Frames)
+	}
+	return eng
 }
 
 // loop is the [engine.Host] that steps frames on demand.

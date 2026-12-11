@@ -9,14 +9,14 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
 type textureKey struct {
-	format gpu.TextureFormat
+	format backend.TextureFormat
 	page   uint16
 }
 
@@ -90,9 +90,9 @@ func NewDriver() (*Driver, error) {
 	defer descriptor.Release()
 	descriptor.SetLinearMinMagFilter()
 	d.sampler = device.NewSamplerState(descriptor)
-	d.dummy[gpu.FormatR8] = d.texture(mtl.PixelFormatR8Unorm, 1, 1, mtl.TextureUsageShaderRead)
-	d.dummy[gpu.FormatRGBA8] = d.texture(mtl.PixelFormatRGBA8Unorm, 1, 1, mtl.TextureUsageShaderRead)
-	if d.sampler.IsNil() || d.dummy[gpu.FormatR8].IsNil() || d.dummy[gpu.FormatRGBA8].IsNil() {
+	d.dummy[backend.FormatR8] = d.texture(mtl.PixelFormatR8Unorm, 1, 1, mtl.TextureUsageShaderRead)
+	d.dummy[backend.FormatRGBA8] = d.texture(mtl.PixelFormatRGBA8Unorm, 1, 1, mtl.TextureUsageShaderRead)
+	if d.sampler.IsNil() || d.dummy[backend.FormatR8].IsNil() || d.dummy[backend.FormatRGBA8].IsNil() {
 		d.Close()
 		return nil, errors.New("metal: create sampling resources failed")
 	}
@@ -140,7 +140,7 @@ func (d *Driver) texture(format mtl.PixelFormat, width, height int, usage mtl.Te
 
 // UploadAtlas uploads glyph and image atlas sub-rectangles into the Driver's
 // shared GPU atlas textures.
-func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if d == nil {
 		return errClosed
 	}
@@ -163,7 +163,7 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 		tex := d.pages[key]
 		if tex.IsNil() || tex.Width() != int(upload.PageWidth) || tex.Height() != int(upload.PageHeight) {
 			format := mtl.PixelFormatR8Unorm
-			if upload.Format == gpu.FormatRGBA8 {
+			if upload.Format == backend.FormatRGBA8 {
 				format = mtl.PixelFormatRGBA8Unorm
 			}
 			next := d.texture(format, int(upload.PageWidth), int(upload.PageHeight), mtl.TextureUsageShaderRead)
@@ -394,7 +394,7 @@ func (s *Surface) finishFrame() error {
 
 const instanceOffset = 256
 
-func (s *Surface) prepareBuffer(d *Driver, slot int, scene *gpu.Scene) error {
+func (s *Surface) prepareBuffer(d *Driver, slot int, scene *backend.DisplayList) error {
 	instances := s.batcher.Instances
 	required := instanceOffset + len(instances)*int(unsafe.Sizeof(gpubatch.Instance{}))
 	if required > s.capacities[slot] {
@@ -408,13 +408,13 @@ func (s *Surface) prepareBuffer(d *Driver, slot int, scene *gpu.Scene) error {
 		s.capacities[slot] = capacity
 	}
 	ptr := s.buffers[slot].Contents()
-	view := scene.Viewport()
-	*(*[4]float32)(ptr) = [4]float32{view.Width, view.Height, scene.ScaleFactor(), 0}
+	view, scale := scene.Viewport()
+	*(*[4]float32)(ptr) = [4]float32{view.Width, view.Height, scale, 0}
 	copy(unsafe.Slice((*gpubatch.Instance)(unsafe.Add(ptr, instanceOffset)), len(instances)), instances)
 	return nil
 }
 
-func (s *Surface) Render(scene *gpu.Scene) error {
+func (s *Surface) Render(scene *backend.DisplayList) error {
 	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
@@ -579,7 +579,7 @@ func (s *Surface) drawSingleEffect(
 
 func (s *Surface) renderEffects(
 	d *Driver,
-	scene *gpu.Scene,
+	scene *backend.DisplayList,
 	cmd mtl.CommandBuffer,
 	buf mtl.Buffer,
 	finalTarget mtl.Texture,
@@ -619,8 +619,8 @@ func (s *Surface) renderEffects(
 	const quadVertexCount = 4
 	batches := s.batcher.Batches
 	copyIdx := s.batcher.CopyIndex
-	dummy0 := d.dummy[gpu.FormatR8]
-	dummy1 := d.dummy[gpu.FormatRGBA8]
+	dummy0 := d.dummy[backend.FormatR8]
+	dummy1 := d.dummy[backend.FormatRGBA8]
 
 	for _, step := range s.batcher.Steps {
 		switch step.Kind {
@@ -739,7 +739,7 @@ func (s *Surface) ReadRGBA(dst []byte) error {
 	}
 	defer foundation.LockThreadWithPool()()
 	area := mtl.Region{Size: mtl.Extent{Width: uintptr(s.width), Height: uintptr(s.height), Depth: 1}}
-	s.target.GetBytes(unsafe.Pointer(unsafe.SliceData(dst)), gpu.FormatRGBA8.BytesPerPixel()*s.width, area)
+	s.target.GetBytes(unsafe.Pointer(unsafe.SliceData(dst)), backend.FormatRGBA8.BytesPerPixel()*s.width, area)
 	for i := 0; i < n; i += 4 {
 		dst[i], dst[i+2] = dst[i+2], dst[i]
 	}

@@ -92,8 +92,7 @@ func render(name string, width, height float32, component kitex.Node, path strin
 		Width:       width,
 		Height:      height,
 		ScaleFactor: 2,
-		Driver:      recorder,
-		Surface:     recorder,
+		Frames:      recorder,
 	})
 	defer engine.Close()
 	gfx.CreateRoot(engine).Render(component)

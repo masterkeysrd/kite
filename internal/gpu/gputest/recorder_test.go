@@ -5,23 +5,23 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 func TestRecorderOwnsFrameData(t *testing.T) {
 	var recorder Recorder
-	scene := gpu.NewScene()
+	scene := backend.NewDisplayList()
 	bounds := geom.Rect{Size: geom.Size{Width: 30, Height: 20}}
 	scene.SetViewport(bounds.Size, 2)
-	scene.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
-	scene.PushClip(bounds, gpu.UniformRadii(3))
-	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{Bounds: bounds, BlurRadius: 4})
-	scene.PushBlend(gpu.BlendScreen)
-	scene.DrawQuad(gpu.Quad{Bounds: bounds})
+	scene.SetClearColor(backend.RGBA8(10, 20, 30, 255))
+	scene.PushClip(bounds, backend.UniformRadii(3))
+	scene.DrawBackdropFilter(backend.BackdropFilter{Bounds: bounds, BlurRadius: 4})
+	scene.PushBlend(backend.BlendScreen)
+	scene.DrawRect(backend.Rect{Bounds: bounds})
 	scene.PopBlend()
-	scene.DrawShadow(gpu.Shadow{Bounds: bounds})
-	scene.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds})
-	scene.DrawImage(gpu.ImageQuad{Bounds: bounds})
+	scene.DrawShadow(backend.Shadow{Bounds: bounds})
+	scene.DrawGlyphs(backend.Glyph{Bounds: bounds})
+	scene.DrawImage(backend.Image{Bounds: bounds})
 	scene.PopClip()
 	if err := recorder.Render(scene); err != nil {
 		t.Fatal(err)
@@ -30,39 +30,105 @@ func TestRecorderOwnsFrameData(t *testing.T) {
 	if !ok {
 		t.Fatal("missing first frame")
 	}
-	commands := slices.Clone(scene.Commands())
+	commands := slices.Clone(first.Commands)
 	scene.Reset()
 	scene.SetViewport(geom.Size{}, 1)
-	scene.SetClearColor(gpu.Color{})
-	scene.DrawImage(gpu.ImageQuad{})
-	scene.DrawGlyphs(gpu.GlyphInstance{})
-	scene.DrawShadow(gpu.Shadow{})
-	scene.DrawQuad(gpu.Quad{})
-	scene.DrawBackdropFilter(gpu.BackdropFilterCmd{})
-	scene.PushBlend(gpu.BlendMultiply)
+	scene.SetClearColor(backend.Color{})
+	scene.DrawImage(backend.Image{})
+	scene.DrawGlyphs(backend.Glyph{})
+	scene.DrawShadow(backend.Shadow{})
+	scene.DrawRect(backend.Rect{})
+	scene.DrawBackdropFilter(backend.BackdropFilter{})
+	scene.PushBlend(backend.BlendMultiply)
 	scene.PopBlend()
-	scene.PushClip(geom.Rect{}, gpu.CornerRadii{})
+	scene.PushClip(geom.Rect{}, backend.CornerRadii{})
 	scene.PopClip()
 	if err := recorder.Render(scene); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.FrameCount() != 2 || first.Viewport != bounds.Size || first.ScaleFactor != 2 || first.ClearColor != gpu.RGBA8(10, 20, 30, 255) || !slices.Equal(first.Commands, commands) {
+	wantClear := backend.RGBA8(10, 20, 30, 255)
+	if recorder.FrameCount() != 2 || first.Viewport != bounds.Size || first.ScaleFactor != 2 ||
+		first.ClearColor != wantClear || !slices.Equal(first.Commands, commands) {
 		t.Fatalf("first frame settings or commands changed: %+v", first)
 	}
+	wantKinds := []CommandKind{
+		CmdPushClip, CmdBackdropFilter, CmdPushBlend, CmdRect, CmdPopBlend,
+		CmdShadow, CmdGlyphs, CmdImage, CmdPopClip,
+	}
+	var kinds []CommandKind
+	for _, c := range first.Commands {
+		kinds = append(kinds, c.Kind)
+	}
+	if !slices.Equal(kinds, wantKinds) {
+		t.Errorf("first frame kinds = %v, want %v", kinds, wantKinds)
+	}
 	for name, got := range map[string][]geom.Rect{
-		"quad":     boundsOf(first.Quads, func(q gpu.Quad) geom.Rect { return q.Bounds }),
-		"shadow":   boundsOf(first.Shadows, func(s gpu.Shadow) geom.Rect { return s.Bounds }),
-		"glyph":    boundsOf(first.Glyphs, func(g gpu.GlyphInstance) geom.Rect { return g.Bounds }),
-		"image":    boundsOf(first.Images, func(i gpu.ImageQuad) geom.Rect { return i.Bounds }),
-		"clip":     boundsOf(first.Clips, func(c gpu.Clip) geom.Rect { return c.Bounds }),
-		"backdrop": boundsOf(first.BackdropFilters, func(f gpu.BackdropFilterCmd) geom.Rect { return f.Bounds }),
+		"quad":     boundsOf(first.Rects, func(q backend.Rect) geom.Rect { return q.Bounds }),
+		"shadow":   boundsOf(first.Shadows, func(s backend.Shadow) geom.Rect { return s.Bounds }),
+		"glyph":    boundsOf(first.Glyphs, func(g backend.Glyph) geom.Rect { return g.Bounds }),
+		"image":    boundsOf(first.Images, func(i backend.Image) geom.Rect { return i.Bounds }),
+		"clip":     boundsOf(first.Clips, func(c backend.Clip) geom.Rect { return c.Bounds }),
+		"backdrop": boundsOf(first.BackdropFilters, func(f backend.BackdropFilter) geom.Rect { return f.Bounds }),
 	} {
 		if !slices.Equal(got, []geom.Rect{bounds}) {
 			t.Errorf("first frame %s bounds = %v, want %v", name, got, bounds)
 		}
 	}
-	if !slices.Equal(first.Blends, []gpu.BlendMode{gpu.BlendScreen}) {
+	if !slices.Equal(first.Blends, []backend.BlendMode{backend.BlendScreen}) {
 		t.Errorf("first frame blends = %v, want [screen]", first.Blends)
+	}
+}
+
+func TestRecorderFrameSource(t *testing.T) {
+	var recorder Recorder
+	recorder.SetViewport(geom.Size{Width: 10, Height: 5}, 3)
+	surf := recorder.BeginFrame()
+	surf.DrawRect(backend.Rect{Bounds: geom.Rect{Size: geom.Size{Width: 1, Height: 1}}})
+	if err := recorder.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	frame, ok := recorder.LastFrame()
+	if !ok || len(frame.Rects) != 1 || frame.ScaleFactor != 3 || frame.Viewport.Width != 10 {
+		t.Fatalf("recorded frame = %+v, present = %v", frame, ok)
+	}
+	recorder.BeginFrame()
+	if err := recorder.EndFrame(); err != nil {
+		t.Fatal(err)
+	}
+	if frame, _ = recorder.LastFrame(); len(frame.Rects) != 0 {
+		t.Fatalf("second frame kept %d rects from the first", len(frame.Rects))
+	}
+}
+
+func TestRecorderKeepsIndependentDisplayLists(t *testing.T) {
+	var recorder Recorder
+	if _, ok := recorder.LastList(); ok {
+		t.Fatal("empty recorder returned a list")
+	}
+	box := geom.Rect{Size: geom.Size{Width: 4, Height: 4}}
+	scene := backend.NewDisplayList()
+	scene.SetViewport(box.Size, 2)
+	scene.PushClip(box, backend.UniformRadii(1))
+	scene.DrawRect(backend.Rect{Bounds: box})
+	scene.PopClip()
+	if err := recorder.Render(scene); err != nil {
+		t.Fatal(err)
+	}
+	scene.Reset()
+	list, ok := recorder.LastList()
+	if !ok || list == scene || list.Len() != 3 {
+		t.Fatalf("recorded list = %v (len %d), present = %v", list, list.Len(), ok)
+	}
+	var got []backend.ItemKind
+	for it := range list.Items() {
+		got = append(got, it.Kind())
+	}
+	want := []backend.ItemKind{backend.ItemPushClip, backend.ItemRect, backend.ItemPopClip}
+	if !slices.Equal(got, want) {
+		t.Fatalf("kinds = %v, want %v", got, want)
+	}
+	if size, scale := list.Viewport(); size != box.Size || scale != 2 {
+		t.Fatalf("viewport = %v @%v", size, scale)
 	}
 }
 
@@ -79,7 +145,7 @@ func TestRecorderDriverCalls(t *testing.T) {
 	if err := recorder.Resize(100, 200, 2); err != nil {
 		t.Fatal(err)
 	}
-	uploads := []gpu.AtlasUpload{{Page: 3, Pixels: []byte{12}}}
+	uploads := []backend.TextureUpload{{Page: 3, Pixels: []byte{12}}}
 	if err := recorder.UploadAtlas(uploads); err != nil {
 		t.Fatal(err)
 	}

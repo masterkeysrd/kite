@@ -7,7 +7,8 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan/shaders"
 )
@@ -102,15 +103,15 @@ type descriptors struct {
 }
 
 // atlasFormat maps a scene texture format to the Vulkan format used for its atlas pages.
-func atlasFormat(format gpu.TextureFormat) uint32 {
-	if format == gpu.FormatRGBA8 {
+func atlasFormat(format backend.TextureFormat) uint32 {
+	if format == backend.FormatRGBA8 {
 		return formatR8G8B8A8Unorm
 	}
 	return formatR8Unorm
 }
 
-func placeholderIndex(format gpu.TextureFormat) int {
-	if format == gpu.FormatRGBA8 {
+func placeholderIndex(format backend.TextureFormat) int {
+	if format == backend.FormatRGBA8 {
 		return 1
 	}
 	return 0
@@ -231,7 +232,7 @@ func (p *pipeline) createSamplerAndLayout(a *api, d *device) error {
 
 // createPlaceholders uploads the 1x1 white texels bound when a batch is untextured.
 func (p *pipeline) createPlaceholders(al *allocator, c *commandBuffers, fence *frameFence) error {
-	for _, format := range [2]gpu.TextureFormat{gpu.FormatR8, gpu.FormatRGBA8} {
+	for _, format := range [2]backend.TextureFormat{backend.FormatR8, backend.FormatRGBA8} {
 		index := placeholderIndex(format)
 		pixels := make([]byte, format.BytesPerPixel())
 		for i := range pixels {
@@ -361,8 +362,8 @@ func (ds *descriptors) writeBatches(a *api, d *device, batches []gpubatch.DrawBa
 	}
 	writes := ds.writes[:4*n]
 
-	glyphFallback := placeholder[placeholderIndex(gpu.FormatR8)]
-	imageFallback := placeholder[placeholderIndex(gpu.FormatRGBA8)]
+	glyphFallback := placeholder[placeholderIndex(backend.FormatR8)]
+	imageFallback := placeholder[placeholderIndex(backend.FormatRGBA8)]
 	viewportInfoPtr := uintptr(unsafe.Pointer(&ds.bufferInfo[0]))
 	instanceInfoPtr := uintptr(unsafe.Pointer(&ds.bufferInfo[1]))
 
@@ -371,7 +372,7 @@ func (ds *descriptors) writeBatches(a *api, d *device, batches []gpubatch.DrawBa
 		images := imageFallback
 		if batch.Textured {
 			if view := atl.get(batch.Format, batch.Page); view != 0 {
-				if batch.Format == gpu.FormatR8 {
+				if batch.Format == backend.FormatR8 {
 					glyphs = view
 				} else {
 					images = view
@@ -426,10 +427,10 @@ func (ds *descriptors) writeEffectSet(a *api, d *device, setIndex int, placehold
 		return fmt.Errorf("vulkan: effect descriptor set %d exceeds %d", setIndex, len(ds.sets))
 	}
 	if view0 == 0 {
-		view0 = placeholder[placeholderIndex(gpu.FormatR8)]
+		view0 = placeholder[placeholderIndex(backend.FormatR8)]
 	}
 	if view1 == 0 {
-		view1 = placeholder[placeholderIndex(gpu.FormatRGBA8)]
+		view1 = placeholder[placeholderIndex(backend.FormatRGBA8)]
 	}
 	if instanceBytes == 0 {
 		instanceBytes = uint64(unsafe.Sizeof(gpubatch.Instance{}))

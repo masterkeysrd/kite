@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/examples/gfx/demoutil"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -128,14 +129,14 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 		)
 	}
 	surface := style.ColorFromStd(demoutil.SurfaceBg)
-	wantOpaque := gpu.Color{
+	wantOpaque := backend.Color{
 		R: float32(surface.R) / 255,
 		G: float32(surface.G) / 255,
 		B: float32(surface.B) / 255,
 		A: 1,
 	}
 	opaqueCards := 0
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background == wantOpaque {
 			opaqueCards++
 		}
@@ -171,7 +172,7 @@ func TestReducedTransparencyReadoutAndDeclarativeAdaptation(t *testing.T) {
 // backdrop). Fills with alpha <= 0.1 are subtle tints, not frost.
 func countFrostedQuads(scene gfxtest.SceneSnapshot) int {
 	n := 0
-	for _, q := range scene.Quads {
+	for _, q := range scene.Rects {
 		if q.Background.R == 1 && q.Background.G == 1 && q.Background.B == 1 &&
 			q.Background.A > 0.1 && q.Background.A < 1 {
 			n++
@@ -186,7 +187,7 @@ func countFrostedQuads(scene gfxtest.SceneSnapshot) int {
 // paint an opaque ShellPageStyle quad over the tinted root #page.
 func countOpaqueFullViewportQuads(scene gfxtest.SceneSnapshot, viewport geom.Size) int {
 	n := 0
-	for _, q := range scene.Quads {
+	for _, q := range scene.Rects {
 		if q.Background.A != 1 {
 			continue
 		}

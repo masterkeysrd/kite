@@ -85,11 +85,7 @@ func TestLibdecorActivation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
 	}
-	w, ok := win.(*Window)
-	if !ok {
-		win.Close()
-		t.Fatalf("OpenWindow returned %T, want *Window", win)
-	}
+	w := win
 
 	decorEnv := resolveDecorOverride(w.linuxCfg.WaylandDecoration)
 	hasLibdecor := initLibdecor() == nil && (hasLibdecorPlugin(w.env.LibdecorPluginDir) || strings.EqualFold(strings.TrimSpace(decorEnv), "libdecor"))
@@ -142,7 +138,7 @@ func TestLibdecorActivation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWindow(Frameless): %v", err)
 	}
-	fw := framelessWin.(*Window)
+	fw := framelessWin
 	if fw.libdecorFrame != 0 || fw.libdecorCtx != 0 {
 		fw.Close()
 		t.Fatalf("frameless window must not use libdecor (ctx=%v, frame=%v)", fw.libdecorCtx, fw.libdecorFrame)
@@ -170,7 +166,7 @@ func TestLibdecorDummyFallsBackToBuiltinCSD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
 	}
-	w := win.(*Window)
+	w := win
 	defer w.Close()
 
 	if w.decorManager != 0 {
@@ -216,11 +212,7 @@ func TestBuiltinCSDActivation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWindow: %v", err)
 	}
-	w, ok := win.(*Window)
-	if !ok {
-		win.Close()
-		t.Fatalf("OpenWindow returned %T, want *Window", win)
-	}
+	w := win
 
 	if w.decorMode != decorationBuiltinCSD {
 		w.Close()

@@ -8,7 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -23,9 +23,9 @@ func TestBatcher(t *testing.T) {
 	b.Build(mixedScene())
 
 	wantBatches := []DrawBatch{
-		{First: 0, Count: 5, Format: gpu.FormatR8, Page: 2, Textured: true},
-		{First: 5, Count: 1, Format: gpu.FormatR8, Page: 3, Textured: true},
-		{First: 6, Count: 1, Format: gpu.FormatRGBA8, Page: 3, Textured: true},
+		{First: 0, Count: 5, Format: backend.FormatR8, Page: 2, Textured: true},
+		{First: 5, Count: 1, Format: backend.FormatR8, Page: 3, Textured: true},
+		{First: 6, Count: 1, Format: backend.FormatRGBA8, Page: 3, Textured: true},
 	}
 	if !slices.Equal(b.Batches, wantBatches) {
 		t.Fatalf("batches = %+v, want %+v", b.Batches, wantBatches)
@@ -54,7 +54,7 @@ func TestBatcher(t *testing.T) {
 	}
 	for idx, want := range wantInstances {
 		i := b.Instances[idx]
-		if i.KindAndPadding[0] != want.kind || i.ClipBounds != want.clip || i.ClipRadii != radii(gpu.UniformRadii(want.radius)) {
+		if i.KindAndPadding[0] != want.kind || i.ClipBounds != want.clip || i.ClipRadii != radii(backend.UniformRadii(want.radius)) {
 			t.Errorf("instance %d: kind %d, clip %v, radii %v; want %+v", idx, i.KindAndPadding[0], i.ClipBounds, i.ClipRadii, want)
 		}
 	}
@@ -72,16 +72,16 @@ func TestFloatTailEncoding(t *testing.T) {
 		t.Errorf("float glyph tail = (kind=%g, w=%g, h=%g), want (%d, 8, 14)", gotKind, gotW, gotH, KindGlyph)
 	}
 
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
-	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+	s.DrawBackdropFilter(backend.BackdropFilter{
 		Bounds:     bounds(10, 10, 40, 30),
 		BlurRadius: 4,
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(gpu.BlendMultiply)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(15, 15, 20, 20)})
+	s.PushBlend(backend.BlendMultiply)
+	s.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 	s.PopBlend()
 
 	b.Build(s)
@@ -103,19 +103,19 @@ func TestFloatTailEncoding(t *testing.T) {
 	if k := math.Float32frombits(compInst.KindAndPadding[0]); k != float32(KindBlendComposite) {
 		t.Errorf("blend kind = %g, want %d", k, KindBlendComposite)
 	}
-	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(gpu.BlendMultiply) {
-		t.Errorf("blend mode = %g, want %d", m, gpu.BlendMultiply)
+	if m := math.Float32frombits(compInst.KindAndPadding[3]); m != float32(backend.BlendMultiply) {
+		t.Errorf("blend mode = %g, want %d", m, backend.BlendMultiply)
 	}
 }
 
 func TestColorGlyph(t *testing.T) {
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 40, Height: 40}, 1)
-	s.DrawGlyphs(gpu.GlyphInstance{
+	s.DrawGlyphs(backend.Glyph{
 		Bounds:  bounds(4, 4, 16, 16),
-		Color:   gpu.Color{R: 0.2, G: 0.4, B: 0.6, A: 0.5},
+		Color:   backend.Color{R: 0.2, G: 0.4, B: 0.6, A: 0.5},
 		IsColor: true,
-		Region:  gpu.AtlasRegion{Format: gpu.FormatRGBA8, Page: 1},
+		Region:  backend.TextureRegion{Format: backend.FormatRGBA8, Page: 1},
 	})
 
 	var b Batcher
@@ -170,17 +170,17 @@ func TestBatcherAllocations(t *testing.T) {
 }
 
 func TestBatcherEffects(t *testing.T) {
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 100, Height: 80}, 1)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(0, 0, 100, 80)})
-	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+	s.DrawRect(backend.Rect{Bounds: bounds(0, 0, 100, 80)})
+	s.DrawBackdropFilter(backend.BackdropFilter{
 		Bounds:     bounds(10, 10, 40, 30),
 		BlurRadius: 4,
 		Matrix:     blend.Invert(1),
 		HasMatrix:  true,
 	})
-	s.PushBlend(gpu.BlendMultiply)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(15, 15, 20, 20)})
+	s.PushBlend(backend.BlendMultiply)
+	s.DrawRect(backend.Rect{Bounds: bounds(15, 15, 20, 20)})
 	s.PopBlend()
 
 	var b Batcher
@@ -203,33 +203,33 @@ func TestBatcherEffects(t *testing.T) {
 }
 
 func TestBatcherScopedEffectBounds(t *testing.T) {
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 1000, Height: 800}, 1)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(0, 0, 1000, 800)})
+	s.DrawRect(backend.Rect{Bounds: bounds(0, 0, 1000, 800)})
 
 	// Matrix-only backdrop filter: copy covers [200..300] x [150..210] ± 1px.
-	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+	s.DrawBackdropFilter(backend.BackdropFilter{
 		Bounds:    bounds(200, 150, 100, 60),
 		Matrix:    blend.Grayscale(1),
 		HasMatrix: true,
 	})
 
 	// Blur backdrop filter (blur=4 => pad=13): copy covers [400..500]±13 x [300..350]±13.
-	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+	s.DrawBackdropFilter(backend.BackdropFilter{
 		Bounds:     bounds(400, 300, 100, 50),
 		BlurRadius: 4,
 	})
 
 	// Nested blend layers: inner propagates its union bounds to outer.
-	s.PushBlend(gpu.BlendScreen)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(100, 100, 40, 20)})
-	s.PushBlend(gpu.BlendMultiply)
-	s.DrawQuad(gpu.Quad{Bounds: bounds(150, 110, 30, 50)})
+	s.PushBlend(backend.BlendScreen)
+	s.DrawRect(backend.Rect{Bounds: bounds(100, 100, 40, 20)})
+	s.PushBlend(backend.BlendMultiply)
+	s.DrawRect(backend.Rect{Bounds: bounds(150, 110, 30, 50)})
 	s.PopBlend()
 	s.PopBlend()
 
 	// Empty blend layer should be elided completely.
-	s.PushBlend(gpu.BlendOverlay)
+	s.PushBlend(backend.BlendOverlay)
 	s.PopBlend()
 
 	var b Batcher

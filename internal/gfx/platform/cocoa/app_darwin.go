@@ -26,7 +26,7 @@ var initialize = sync.OnceValue(func() error {
 	return registerView()
 })
 
-// App implements [backend.App], sharing one main-thread NSApplication event
+// App is the Cocoa windowing application, sharing one main-thread NSApplication event
 // loop across multiple windows and system tray status items.
 type App struct {
 	opts          backend.AppOptions
@@ -42,10 +42,8 @@ type App struct {
 	trays   []*appkit.StatusItem
 }
 
-var _ backend.App = (*App)(nil)
-
 // OpenApp initializes a multi-surface Cocoa application loop on the main thread.
-func OpenApp(opts backend.AppOptions) (backend.App, error) {
+func OpenApp(opts backend.AppOptions) (*App, error) {
 	if err := initialize(); err != nil {
 		return nil, err
 	}
@@ -73,7 +71,7 @@ func OpenApp(opts backend.AppOptions) (backend.App, error) {
 	}, nil
 }
 
-func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
+func (a *App) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (*Window, error) {
 	if a.quit.Load() {
 		return nil, errors.New("cocoa: app is closed")
 	}

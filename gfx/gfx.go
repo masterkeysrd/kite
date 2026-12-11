@@ -10,26 +10,13 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
 
-// Engine handles input, lays out the document, and renders frames through a [Driver].
+// Engine handles input, lays out the document, and presents frames to its
+// window.
 type Engine = engine.Engine
-
-// Driver owns the GPU device, compiled shaders/pipelines, and GPU atlas textures.
-type Driver = gpu.Driver
-
-// Surface is a lightweight per-window or offscreen presentation target attached
-// to a [Driver].
-type Surface = gpu.Surface
-
-// Scene holds the ordered drawing commands and rendering data for a frame.
-type Scene = gpu.Scene
-
-// AtlasUpload describes a pixel update to a texture atlas page.
-type AtlasUpload = gpu.AtlasUpload
 
 // Document is the root of the engine's DOM tree.
 type Document = dom.Document

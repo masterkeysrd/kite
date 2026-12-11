@@ -260,8 +260,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 	if got := env.LastScene().ClearColor; got.A != 0 {
 		t.Fatalf("clear alpha under BackdropWindow = %v, want 0", got.A)
 	}
-	if len(env.LastScene().Quads) != 0 {
-		t.Fatalf("expected transparent pane under BackdropWindow (0 background quads), got %d", len(env.LastScene().Quads))
+	if len(env.LastScene().Rects) != 0 {
+		t.Fatalf("expected transparent pane under BackdropWindow (0 background quads), got %d", len(env.LastScene().Rects))
 	}
 
 	// Switching to BackdropSidebar updates UseBackdrop() and makes pane opaque via Q().Backdrop(Window, Panel).
@@ -269,8 +269,8 @@ func TestUseBackdropAndMediaQueryBackdrop(t *testing.T) {
 		t.Fatal("SetBackdrop(BackdropSidebar) returned false")
 	}
 	gfxtest.Expect(t, env.GetNodeByID("pane")).ToHaveTextContent("sidebar")
-	if len(env.LastScene().Quads) == 0 || env.LastScene().Quads[0].Background.A != 1 {
-		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Quads)
+	if len(env.LastScene().Rects) == 0 || env.LastScene().Rects[0].Background.A != 1 {
+		t.Fatalf("expected opaque pane under BackdropSidebar, got quads=%+v", env.LastScene().Rects)
 	}
 
 	// Switching to BackdropNone restores opaque ClearColor and reports none.

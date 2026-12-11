@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/kitex"
@@ -251,11 +252,11 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 	env.Render(App())
 
 	scene := env.LastScene()
-	if len(scene.Quads) == 0 {
+	if len(scene.Rects) == 0 {
 		t.Fatal("expected at least one painted quad")
 	}
 	var found bool
-	for _, q := range scene.Quads {
+	for _, q := range scene.Rects {
 		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 			found = true
 			if math.Abs(float64(q.Background.A-0.5)) > 0.01 {
@@ -280,7 +281,7 @@ func TestWindowOpacityNativeAndClientFallback(t *testing.T) {
 	}
 	env.Render(App())
 	scene = env.LastScene()
-	for _, q := range scene.Quads {
+	for _, q := range scene.Rects {
 		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 			if math.Abs(float64(q.Background.A-1)) > 0.01 {
 				t.Fatalf("painted quad alpha = %v, want 1 at full opacity", q.Background.A)
@@ -320,7 +321,7 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 		}
 		scene := env.LastScene()
 		var found bool
-		for _, q := range scene.Quads {
+		for _, q := range scene.Rects {
 			if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 				found = true
 				if q.Background.A != 0 {
@@ -345,7 +346,7 @@ func TestWindowOpacityZeroFullyTransparent(t *testing.T) {
 	}
 	env.Render(App())
 	scene := env.LastScene()
-	for _, q := range scene.Quads {
+	for _, q := range scene.Rects {
 		if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 			if math.Abs(float64(q.Background.A-1)) > 0.01 {
 				t.Fatalf("painted quad alpha = %v, want 1 at full opacity", q.Background.A)
@@ -376,7 +377,7 @@ func TestWindowOpacityClearColorDoesNotCompound(t *testing.T) {
 	if scene.ClearColor.A != 1 {
 		t.Fatalf("ClearColor.A = %v after restoring opacity, want 1 (unscaled)", scene.ClearColor.A)
 	}
-	want := gpu.RGBA8(base.R, base.G, base.B, base.A)
+	want := backend.RGBA8(base.R, base.G, base.B, base.A)
 	if scene.ClearColor != want {
 		t.Fatalf("ClearColor after restoring opacity = %+v, want unscaled %+v", scene.ClearColor, want)
 	}
@@ -397,7 +398,7 @@ func TestReducedTransparencyLiveStyleSwitching(t *testing.T) {
 
 	paneAlpha := func() float32 {
 		t.Helper()
-		for _, q := range env.LastScene().Quads {
+		for _, q := range env.LastScene().Rects {
 			if q.Background.R > 0.9 && q.Background.G < 0.1 && q.Background.B < 0.1 {
 				return q.Background.A
 			}

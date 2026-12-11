@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // OpacityHost holds the internal host-side callbacks that wire an [Engine] to
@@ -150,7 +150,7 @@ func (e *Engine) syncClearOpacity() {
 	e.themeMu.RLock()
 	c := e.options.ClearColor
 	e.themeMu.RUnlock()
-	base := gpu.RGBA8(c.R, c.G, c.B, c.A)
+	base := backend.RGBA8(c.R, c.G, c.B, c.A)
 	if client && opacity < 1 {
 		base.A *= opacity
 	}

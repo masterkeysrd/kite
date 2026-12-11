@@ -3,7 +3,7 @@ package engine
 import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/render"
 )
@@ -154,7 +154,7 @@ func (e *Engine) syncAutoClearColor() {
 
 	e.options.ClearColor = c
 	if e.painter != nil {
-		e.painter.Scene.SetClearColor(gpu.RGBA8(c.R, c.G, c.B, c.A))
+		e.painter.Scene.SetClearColor(backend.RGBA8(c.R, c.G, c.B, c.A))
 		e.syncClearOpacity()
 	}
 }

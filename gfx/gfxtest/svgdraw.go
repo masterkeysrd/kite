@@ -3,14 +3,15 @@ package gfxtest
 import (
 	"fmt"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/svg"
 )
 
 type svgWriter struct {
 	*svg.Writer
-	textures map[texelOrigin]gpu.AtlasUpload
+	textures map[texelOrigin]backend.TextureUpload
 	ids      map[textureKey]string
 	path     svg.PathData
 }
@@ -26,7 +27,7 @@ func (r *Recorder) DumpSVG() string {
 			Height:     float64(viewport.Height),
 			Standalone: true,
 		}),
-		textures: make(map[texelOrigin]gpu.AtlasUpload),
+		textures: make(map[texelOrigin]backend.TextureUpload),
 		ids:      make(map[textureKey]string),
 	}
 	for _, upload := range r.Uploads() {
@@ -42,27 +43,27 @@ func (r *Recorder) DumpSVG() string {
 	return w.String()
 }
 
-func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd gpu.Command) {
+func (w *svgWriter) drawCommand(frame *SceneSnapshot, cmd Command) {
 	switch cmd.Kind {
-	case gpu.CmdQuad:
-		w.quad(frame.Quads[cmd.Index])
-	case gpu.CmdShadow:
+	case DrawRect:
+		w.quad(frame.Rects[cmd.Index])
+	case DrawShadow:
 		w.shadow(frame.Shadows[cmd.Index], cmd.Index)
-	case gpu.CmdPushClip:
+	case PushClip:
 		clip := frame.Clips[cmd.Index]
 		w.clip(fmt.Sprintf("clip%d", cmd.Index), clip.Bounds, clip.Radii)
-	case gpu.CmdPopClip:
+	case PopClip:
 		w.End()
-	case gpu.CmdGlyphs:
+	case DrawGlyphs:
 		for _, glyph := range frame.Glyphs[cmd.Index : cmd.Index+cmd.Count] {
 			w.texture(glyph.Region, glyph.Bounds, glyph.Color, 1)
 		}
-	case gpu.CmdImage:
+	case DrawImage:
 		w.drawImage(frame.Images[cmd.Index], cmd.Index)
 	}
 }
 
-func (w *svgWriter) drawImage(img gpu.ImageQuad, index int) {
+func (w *svgWriter) drawImage(img backend.Image, index int) {
 	if !img.CornerRadii.IsZero() {
 		w.clip(fmt.Sprintf("imageClip%d", index), img.Bounds, img.CornerRadii)
 		defer w.End()
@@ -70,7 +71,7 @@ func (w *svgWriter) drawImage(img gpu.ImageQuad, index int) {
 	w.texture(img.Region, img.Bounds, img.Tint, img.Opacity)
 }
 
-func (w *svgWriter) roundRect(b geom.Rect, r gpu.CornerRadii) {
+func (w *svgWriter) roundRect(b geom.Rect, r backend.CornerRadii) {
 	r = r.Clamp(min(b.Size.Width, b.Size.Height) / 2)
 	w.path.RoundRect(
 		float64(b.Origin.X), float64(b.Origin.Y),
@@ -84,7 +85,7 @@ func (w *svgWriter) roundRect(b geom.Rect, r gpu.CornerRadii) {
 	)
 }
 
-func (w *svgWriter) clip(id string, bounds geom.Rect, radii gpu.CornerRadii) {
+func (w *svgWriter) clip(id string, bounds geom.Rect, radii backend.CornerRadii) {
 	w.path.Reset()
 	w.roundRect(bounds, radii)
 	w.Defs()
@@ -95,7 +96,7 @@ func (w *svgWriter) clip(id string, bounds geom.Rect, radii gpu.CornerRadii) {
 	w.Group(svg.Attrs{ClipPath: id})
 }
 
-func (w *svgWriter) fill(c gpu.Color) {
+func (w *svgWriter) fill(c backend.Color) {
 	if c.IsTransparent() {
 		return
 	}
@@ -106,7 +107,7 @@ func (w *svgWriter) fill(c gpu.Color) {
 	})
 }
 
-func (w *svgWriter) quad(q gpu.Quad) {
+func (w *svgWriter) quad(q backend.Rect) {
 	w.path.Reset()
 	w.roundRect(q.Bounds, q.CornerRadii)
 	w.fill(q.Background)
@@ -115,7 +116,7 @@ func (w *svgWriter) quad(q gpu.Quad) {
 	}
 	b := q.BorderWidths
 	r := q.CornerRadii
-	inner := gpu.CornerRadii{
+	inner := backend.CornerRadii{
 		TopLeft:     max(0, r.TopLeft-max(b.Top, b.Left)),
 		TopRight:    max(0, r.TopRight-max(b.Top, b.Right)),
 		BottomLeft:  max(0, r.BottomLeft-max(b.Bottom, b.Left)),
@@ -126,7 +127,7 @@ func (w *svgWriter) quad(q gpu.Quad) {
 	w.fill(q.BorderColor)
 }
 
-func (w *svgWriter) shadow(s gpu.Shadow, index int) {
+func (w *svgWriter) shadow(s backend.Shadow, index int) {
 	b := s.Bounds
 	spread := s.SpreadRadius
 	b.Origin.X += s.Offset.X - spread

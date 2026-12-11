@@ -9,7 +9,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
@@ -89,19 +88,19 @@ func translatePointerAxis(x, y float32, axis uint32, value int32, mod key.Mod) *
 }
 
 // cursorNames returns candidate Wayland cursor theme names for a Kite CursorShape.
-func cursorNames(shape style.CursorShape) []string {
+func cursorNames(shape backend.Cursor) []string {
 	switch shape {
-	case style.CursorPointer:
+	case backend.CursorPointer:
 		return []string{"pointer", "hand2", "hand1"}
-	case style.CursorText:
+	case backend.CursorText:
 		return []string{"text", "xterm"}
-	case style.CursorNotAllowed:
+	case backend.CursorNotAllowed:
 		return []string{"not-allowed", "crossed_circle"}
-	case style.CursorGrab:
+	case backend.CursorGrab:
 		return []string{"grab", "hand1", "fleur"}
-	case style.CursorResizeEW:
+	case backend.CursorResizeEW:
 		return []string{"ew-resize", "sb_h_double_arrow"}
-	case style.CursorResizeNS:
+	case backend.CursorResizeNS:
 		return []string{"ns-resize", "sb_v_double_arrow"}
 	default:
 		return []string{"left_ptr", "default"}

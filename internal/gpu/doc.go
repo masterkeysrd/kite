@@ -1,0 +1,10 @@
+// Package gpu is the internal rendering layer of the GFX port. It packs
+// glyphs and images into texture pages ([Atlas]), emitting
+// [backend.TextureUpload]s, and defines the [Driver] and [Surface] that the
+// hardware drivers (Metal, Vulkan, Direct3D 11, WebGL2 under this directory)
+// implement to draw a [backend.DisplayList].
+//
+// The frame format itself, the [backend.Surface] interface and its standard
+// recording implementation [backend.DisplayList], is public in gfx/backend.
+// Drivers and the batcher read a list back with [backend.DisplayList.Items].
+package gpu

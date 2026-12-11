@@ -8,8 +8,10 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -197,11 +199,11 @@ func TestOffscreenScene(t *testing.T) {
 	})
 
 	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), gpu.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
+	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), backend.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
-	image, err := atlas.Insert(gpu.ImageAtlasKey(1), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
+	image, err := atlas.Insert(gpu.ImageAtlasKey(1), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,31 +211,31 @@ func TestOffscreenScene(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 64, Height: 64}, 2)
-	s.SetClearColor(gpu.RGBA8(20, 40, 60, 255))
+	s.SetClearColor(backend.RGBA8(20, 40, 60, 255))
 	box := bounds(6, 6, 20, 18)
-	white := gpu.RGBA8(255, 255, 255, 255)
-	s.DrawShadow(gpu.Shadow{
+	white := backend.RGBA8(255, 255, 255, 255)
+	s.DrawShadow(backend.Shadow{
 		Bounds:       box,
 		Offset:       geom.Point{X: 3, Y: 3},
 		BlurRadius:   2,
 		SpreadRadius: 1,
-		CornerRadii:  gpu.UniformRadii(3),
-		Color:        gpu.RGBA8(0, 0, 0, 255),
+		CornerRadii:  backend.UniformRadii(3),
+		Color:        backend.RGBA8(0, 0, 0, 255),
 	})
-	s.DrawQuad(gpu.Quad{
+	s.DrawRect(backend.Rect{
 		Bounds:       box,
-		Background:   gpu.RGBA8(30, 210, 90, 255),
+		Background:   backend.RGBA8(30, 210, 90, 255),
 		BorderColor:  white,
-		BorderWidths: gpu.UniformBorder(2),
-		CornerRadii:  gpu.UniformRadii(3),
+		BorderWidths: backend.UniformBorder(2),
+		CornerRadii:  backend.UniformRadii(3),
 	})
-	s.PushClip(bounds(40, 6, 12, 12), gpu.UniformRadii(4))
-	s.DrawQuad(gpu.Quad{Bounds: bounds(32, 0, 30, 30), Background: white})
+	s.PushClip(bounds(40, 6, 12, 12), backend.UniformRadii(4))
+	s.DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.PopClip()
-	s.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
+	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
 
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
@@ -284,7 +286,7 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	}
 
 	atlas := gpu.NewAtlas(16)
-	image, err := atlas.Insert(gpu.ImageAtlasKey(7), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{180, 90, 45, 255}, 4))
+	image, err := atlas.Insert(gpu.ImageAtlasKey(7), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{180, 90, 45, 255}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,11 +307,11 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = surf2.Close() })
 
-	white := gpu.RGBA8(255, 255, 255, 255)
-	s1 := gpu.NewScene()
+	white := backend.RGBA8(255, 255, 255, 255)
+	s1 := backend.NewDisplayList()
 	s1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
-	s1.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
-	s1.DrawImage(gpu.ImageQuad{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white, Opacity: 1})
+	s1.SetClearColor(backend.RGBA8(10, 20, 30, 255))
+	s1.DrawImage(backend.Image{Bounds: bounds(10, 10, 16, 16), Region: image, Tint: white, Opacity: 1})
 	if err := surf1.Render(s1); err != nil {
 		_ = surf1.Close()
 		t.Fatal(err)
@@ -330,10 +332,10 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s2 := gpu.NewScene()
+	s2 := backend.NewDisplayList()
 	s2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
-	s2.SetClearColor(gpu.RGBA8(40, 50, 60, 255))
-	s2.DrawImage(gpu.ImageQuad{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white, Opacity: 1})
+	s2.SetClearColor(backend.RGBA8(40, 50, 60, 255))
+	s2.DrawImage(backend.Image{Bounds: bounds(30, 12, 20, 20), Region: image, Tint: white, Opacity: 1})
 	if err := surf2.Render(s2); err != nil {
 		t.Fatal(err)
 	}
@@ -376,12 +378,12 @@ func TestOffscreenResizeAndReadbackPitch(t *testing.T) {
 	if err := surf.Resize(width, height, 1); err != nil {
 		t.Fatal(err)
 	}
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-	s.SetClearColor(gpu.RGBA8(10, 20, 30, 255))
-	s.DrawQuad(gpu.Quad{
+	s.SetClearColor(backend.RGBA8(10, 20, 30, 255))
+	s.DrawRect(backend.Rect{
 		Bounds:     bounds(10, 8, 20, 14),
-		Background: gpu.RGBA8(200, 100, 50, 255),
+		Background: backend.RGBA8(200, 100, 50, 255),
 	})
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
@@ -434,9 +436,9 @@ func TestUploadAtlasValidation(t *testing.T) {
 	}
 	defer d.Close()
 
-	bad := []gpu.AtlasUpload{{
+	bad := []backend.TextureUpload{{
 		Page:       0,
-		Format:     gpu.FormatRGBA8,
+		Format:     backend.FormatRGBA8,
 		PageWidth:  4,
 		PageHeight: 4,
 		X:          3,
@@ -470,10 +472,10 @@ func BenchmarkOffscreenRender(b *testing.B) {
 		}
 	})
 
-	uploads := []gpu.AtlasUpload{
-		{Page: 2, Format: gpu.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatRGBA8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255, 255, 255, 255}},
+	uploads := []backend.TextureUpload{
+		{Page: 2, Format: backend.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatR8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatRGBA8, PageWidth: 1, PageHeight: 1, Width: 1, Height: 1, Pixels: []byte{255, 255, 255, 255}},
 	}
 	if err := driver.UploadAtlas(uploads); err != nil {
 		b.Fatal(err)

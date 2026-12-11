@@ -16,12 +16,12 @@ import (
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/chrome"
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 const (
@@ -33,21 +33,20 @@ const (
 )
 
 // Services is what a [Host] needs from the app that owns it: shared
-// resources for new popup engines and the way to open a drawing surface and
-// sync the theme for a new popup window.
+// resources for new popup engines and the way to sync the theme for a new
+// popup window.
 type Services interface {
 	Traits() backend.Traits
 	Fonts() *text.FontRegistry
 	Atlas() *gpu.Atlas
-	OpenSurface(win backend.Window) (gpu.Driver, gpu.Surface, error)
-	SyncTheme(win backend.Window, eng *engine.Engine, surf gpu.Surface)
+	Textures() engine.Uploader
+	SyncTheme(win backend.Window, eng *engine.Engine)
 }
 
 // popupLevel is one reusable OS popup window with its own engine.
 type popupLevel struct {
 	depth   int
 	win     backend.Window
-	surf    gpu.Surface
 	eng     *engine.Engine
 	focused atomic.Bool
 	open    atomic.Bool
@@ -535,7 +534,6 @@ func (h *Host) ensureLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		h.mu.Unlock()
 		lvl.eng.SetWaker(nil)
 		lvl.eng.Close()
-		_ = lvl.surf.Close()
 		lvl.win.Close()
 		return nil, errPopupHostClosed
 	}
@@ -551,7 +549,7 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		scheme = p.parentEng.ColorScheme()
 		pref = p.parentEng.Theme().Preference
 	}
-	eng := engine.New(nil, nil, engine.Options{
+	eng := engine.New(engine.Options{
 		Width:                 popupDefaultWidth,
 		Height:                popupDefaultHeight,
 		ScaleFactor:           1,
@@ -613,14 +611,14 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		OnFrame: func() {
 			if eng.IsClosed() {
 				if fs, ok := win.(backend.FrameSyncTarget); ok {
-					fs.EndFrame(false)
+					fs.SyncFrame(false)
 				}
 				return
 			}
 			before := engine.PresentCount(eng)
 			eng.StepFrame()
 			if fs, ok := win.(backend.FrameSyncTarget); ok {
-				fs.EndFrame(engine.PresentCount(eng) != before)
+				fs.SyncFrame(engine.PresentCount(eng) != before)
 			}
 			if win != nil {
 				win.SetCursor(eng.HoveredCursor())
@@ -643,20 +641,13 @@ func (h *Host) newLevel(p *popupPresenter, depth int) (*popupLevel, error) {
 		eng.Close()
 		return nil, err
 	}
-	drv, surf, err := h.svc.OpenSurface(win)
-	if err != nil {
-		win.Close()
-		eng.Close()
-		return nil, err
-	}
-	eng.Bind(drv, surf)
+	eng.Bind(h.svc.Textures(), win)
 	w, ht, scale := win.Size()
 	eng.SetWaker(win.Wake)
-	h.svc.SyncTheme(win, eng, surf)
+	h.svc.SyncTheme(win, eng)
 	eng.Resize(w, ht, scale)
 	lvl.win = win
 	lvl.eng.SetCaps(backend.CapsOf(win))
-	lvl.surf = surf
 	return lvl, nil
 }
 
@@ -704,11 +695,6 @@ func (h *Host) Cleanup() {
 		lvl.eng.Close()
 	}
 	for _, lvl := range all {
-		if lvl.surf != nil {
-			_ = lvl.surf.Close()
-		}
-	}
-	for _, lvl := range all {
 		if lvl.win != nil {
 			lvl.win.Close()
 		}
@@ -753,7 +739,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *engine.Engine) {
 		}
 	}
 	canTransparent := true
-	if ts, ok := lvl.surf.(transparentSurface); ok {
+	if ts, ok := lvl.win.(transparentSurface); ok {
 		canTransparent = ts.SupportsTransparent()
 	}
 	transparentWin := host.WindowTransparentSurface(lvl.win)

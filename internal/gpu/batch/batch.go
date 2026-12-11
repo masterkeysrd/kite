@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // Instance kinds shared with the Metal, Vulkan, Direct3D 11, and WebGL2 shaders.
@@ -56,7 +56,7 @@ type ViewportUniform struct {
 // therefore one instanced draw call.
 type DrawBatch struct {
 	First, Count int
-	Format       gpu.TextureFormat
+	Format       backend.TextureFormat
 	Page         uint16
 	Textured     bool
 }
@@ -78,11 +78,11 @@ type RenderStep struct {
 	CopyIndex     int
 	InstanceIndex int
 	HasBlur       bool
-	BlendMode     gpu.BlendMode
+	BlendMode     backend.BlendMode
 }
 
 type blendFrame struct {
-	mode           gpu.BlendMode
+	mode           backend.BlendMode
 	x0, y0, x1, y1 float32
 	hasBounds      bool
 }
@@ -121,7 +121,7 @@ func clampExpandedRect(x0, y0, x1, y1, padX, padY float32, vp geom.Size) ([4]flo
 	return [4]float32{cx0, cy0, cx1 - cx0, cy1 - cy0}, true
 }
 
-// Batcher flattens a [gpu.Scene] into [Instance] structs, draw batches, and
+// Batcher flattens a [backend.DisplayList] into [Instance] structs, draw batches, and
 // effect render steps while reusing its backing slices for zero steady-state
 // allocations. Set FloatTail to true for WebGL2's RGBA32F data-texture encoding.
 type Batcher struct {
@@ -130,7 +130,7 @@ type Batcher struct {
 	Steps       []RenderStep
 	CopyIndex   int
 	FloatTail   bool
-	clips       []gpu.Clip
+	clips       []backend.Clip
 	blendStack  []blendFrame
 	batchClosed bool
 }
@@ -139,11 +139,11 @@ func rect(r geom.Rect) [4]float32 {
 	return [4]float32{r.Origin.X, r.Origin.Y, r.Size.Width, r.Size.Height}
 }
 
-func color(c gpu.Color) [4]float32 {
+func color(c backend.Color) [4]float32 {
 	return [4]float32{c.R, c.G, c.B, c.A}
 }
 
-func radii(r gpu.CornerRadii) [4]float32 {
+func radii(r backend.CornerRadii) [4]float32 {
 	return [4]float32{r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft}
 }
 
@@ -162,7 +162,7 @@ func (b *Batcher) effectTail(kind, param uint32, blur float32) [4]uint32 {
 	return [4]uint32{kind, param, blurBits, 0}
 }
 
-func (b *Batcher) add(kind uint32, i Instance, clip gpu.Clip, texture *gpu.AtlasRegion, recordStep bool) {
+func (b *Batcher) add(kind uint32, i Instance, clip backend.Clip, texture *backend.TextureRegion, recordStep bool) {
 	if b.FloatTail {
 		i.KindAndPadding[0] = floatKindBits[kind]
 	} else {
@@ -201,26 +201,26 @@ func (b *Batcher) add(kind uint32, i Instance, clip gpu.Clip, texture *gpu.Atlas
 }
 
 // Build compiles s into draw batches, instances, and effect steps.
-func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
+func (b *Batcher) Build(s *backend.DisplayList) []DrawBatch {
 	b.Instances = b.Instances[:0]
 	b.Batches = b.Batches[:0]
 	b.Steps = b.Steps[:0]
 	b.CopyIndex = -1
 	b.batchClosed = false
 	b.blendStack = b.blendStack[:0]
-	vp := s.Viewport()
+	vp, _ := s.Viewport()
 	hasEffects := s.HasEffects()
-	b.clips = append(b.clips[:0], gpu.Clip{Bounds: geom.Rect{Size: vp}})
+	b.clips = append(b.clips[:0], backend.Clip{Bounds: geom.Rect{Size: vp}})
 
-	for _, cmd := range s.Commands() {
+	for cmd := range s.Items() {
 		clip := b.clips[len(b.clips)-1]
-		switch cmd.Kind {
-		case gpu.CmdPushClip:
-			b.clips = append(b.clips, s.Clips()[cmd.Index])
-		case gpu.CmdPopClip:
+		switch cmd.Kind() {
+		case backend.ItemPushClip:
+			b.clips = append(b.clips, cmd.Clip())
+		case backend.ItemPopClip:
 			b.clips = b.clips[:len(b.clips)-1]
-		case gpu.CmdQuad:
-			q := s.Quads()[cmd.Index]
+		case backend.ItemRect:
+			q := cmd.Rect()
 			w := q.BorderWidths
 			b.add(KindQuad, Instance{
 				Bounds:       rect(q.Bounds),
@@ -230,8 +230,8 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				BorderWidths: [4]float32{w.Top, w.Right, w.Bottom, w.Left},
 				Radii:        radii(q.CornerRadii),
 			}, clip, nil, hasEffects)
-		case gpu.CmdShadow:
-			q := s.Shadows()[cmd.Index]
+		case backend.ItemShadow:
+			q := cmd.Shadow()
 			blur := max(q.BlurRadius, 0)
 			pad := q.SpreadRadius + 3*blur
 			bounds := rect(q.Bounds)
@@ -246,8 +246,8 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				Radii:  radii(q.CornerRadii),
 				Color:  color(q.Color),
 			}, clip, nil, hasEffects)
-		case gpu.CmdGlyphs:
-			for _, g := range s.Glyphs()[cmd.Index : cmd.Index+cmd.Count] {
+		case backend.ItemGlyphs:
+			for _, g := range cmd.Glyphs() {
 				i := Instance{
 					Bounds: rect(g.Bounds),
 					Box:    rect(g.Bounds),
@@ -264,8 +264,8 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				}
 				b.add(kind, i, clip, &g.Region, hasEffects)
 			}
-		case gpu.CmdImage:
-			q := s.Images()[cmd.Index]
+		case backend.ItemImage:
+			q := cmd.Image()
 			tint := color(q.Tint)
 			tint[3] *= q.Opacity
 			b.add(KindImage, Instance{
@@ -274,8 +274,8 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 				Color:  tint,
 				Radii:  radii(q.CornerRadii),
 			}, clip, &q.Region, hasEffects)
-		case gpu.CmdBackdropFilter:
-			f := s.BackdropFilters()[cmd.Index]
+		case backend.ItemBackdropFilter:
+			f := cmd.BackdropFilter()
 			blur := max(f.BlurRadius, 0)
 			if f.Bounds.Size.Width <= 0 || f.Bounds.Size.Height <= 0 || (blur <= 0 && !f.HasMatrix) {
 				continue
@@ -343,12 +343,12 @@ func (b *Batcher) Build(s *gpu.Scene) []DrawBatch {
 			if len(b.blendStack) > 0 {
 				b.blendStack[len(b.blendStack)-1].include(vx0, vy0, vx1, vy1)
 			}
-		case gpu.CmdPushBlend:
-			mode := s.Blends()[cmd.Index]
+		case backend.ItemPushBlend:
+			mode := cmd.Blend()
 			b.batchClosed = true
 			b.blendStack = append(b.blendStack, blendFrame{mode: mode})
 			b.Steps = append(b.Steps, RenderStep{Kind: StepPushBlend, BlendMode: mode})
-		case gpu.CmdPopBlend:
+		case backend.ItemPopBlend:
 			if len(b.blendStack) == 0 {
 				continue
 			}

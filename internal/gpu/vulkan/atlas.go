@@ -5,13 +5,13 @@ package vulkan
 import (
 	"fmt"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 // textureKey identifies one atlas page image. A page is recreated whenever its format, page
 // number or extent changes, mirroring the Metal driver's texture table.
 type textureKey struct {
-	format gpu.TextureFormat
+	format backend.TextureFormat
 	page   uint16
 }
 
@@ -35,7 +35,7 @@ func newAtlas(al *allocator) *atlas {
 
 // page returns the image view for an upload, creating or recreating the page image when the
 // requested extent differs from the one on file.
-func (at *atlas) page(upload gpu.AtlasUpload) (*atlasPage, error) {
+func (at *atlas) page(upload backend.TextureUpload) (*atlasPage, error) {
 	key := textureKey{upload.Format, upload.Page}
 	page, ok := at.pages[key]
 	if ok && page.width == upload.PageWidth && page.height == upload.PageHeight {
@@ -65,7 +65,7 @@ func (at *atlas) page(upload gpu.AtlasUpload) (*atlasPage, error) {
 // uploadAll validates and copies a batch of sub-rectangles into page images in a single
 // transfer submission. Every upload is validated before any page image or staging buffer is
 // allocated so a malformed entry leaves the atlas untouched.
-func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []gpu.AtlasUpload) error {
+func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []backend.TextureUpload) error {
 	if len(uploads) == 0 {
 		return nil
 	}
@@ -112,7 +112,7 @@ func (at *atlas) uploadAll(c *commandBuffers, fence *frameFence, uploads []gpu.A
 }
 
 // get returns the view bound to a page, or zero when nothing has been uploaded for it.
-func (at *atlas) get(format gpu.TextureFormat, page uint16) uintptr {
+func (at *atlas) get(format backend.TextureFormat, page uint16) uintptr {
 	entry := at.pages[textureKey{format, page}]
 	if entry == nil {
 		return 0

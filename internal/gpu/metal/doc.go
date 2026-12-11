@@ -3,7 +3,8 @@ package metal
 
 import (
 	"errors"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+
+	"github.com/masterkeysrd/kite/internal/gpu"
 )
 
 var (

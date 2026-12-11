@@ -101,8 +101,7 @@ func assertRendersScene(t *testing.T, width, height float32, mount func(*gfx.Eng
 		Width:       width,
 		Height:      height,
 		ScaleFactor: 2,
-		Driver:      recorder,
-		Surface:     recorder,
+		Frames:      recorder,
 	})
 	defer eng.Close()
 
@@ -113,9 +112,9 @@ func assertRendersScene(t *testing.T, width, height float32, mount func(*gfx.Eng
 	}
 
 	scene := recorder.LastScene()
-	if scene.CommandCount == 0 || len(scene.Quads) == 0 || len(scene.Glyphs) == 0 {
+	if scene.CommandCount == 0 || len(scene.Rects) == 0 || len(scene.Glyphs) == 0 {
 		t.Fatalf("incomplete scene: commands=%d quads=%d glyphs=%d",
-			scene.CommandCount, len(scene.Quads), len(scene.Glyphs))
+			scene.CommandCount, len(scene.Rects), len(scene.Glyphs))
 	}
 
 	svg := recorder.DumpSVG()

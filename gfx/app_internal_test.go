@@ -11,7 +11,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
@@ -88,14 +87,15 @@ func TestAddWindowEngineHasClipboard(t *testing.T) {
 
 type runFakeWindow struct{}
 
-func (runFakeWindow) SurfaceHandle() uintptr            { return 0 }
 func (runFakeWindow) Size() (float32, float32, float32) { return 100, 100, 1 }
 func (runFakeWindow) SetTitle(string)                   {}
-func (runFakeWindow) SetCursor(style.CursorShape)       {}
+func (runFakeWindow) SetCursor(backend.Cursor)          {}
 func (runFakeWindow) ColorScheme() event.ColorScheme    { return event.ColorSchemeLight }
 func (runFakeWindow) Wake()                             {}
 func (runFakeWindow) Run(backend.Handler) error         { return nil }
 func (runFakeWindow) Close()                            {}
+func (runFakeWindow) BeginFrame() backend.Surface       { return nil }
+func (runFakeWindow) EndFrame() error                   { return nil }
 
 type runFakeApp struct {
 	mu      sync.Mutex
@@ -117,9 +117,10 @@ func (a *runFakeApp) OpenWindow(
 	a.mu.Unlock()
 	return runFakeWindow{}, nil
 }
-func (a *runFakeApp) OpenTray() (tray.Tray, error) { return a.tray, nil }
-func (*runFakeApp) Wake()                          {}
-func (a *runFakeApp) Quit()                        { a.once.Do(func() { close(a.quit) }) }
+func (a *runFakeApp) OpenTray() (tray.Tray, error)               { return a.tray, nil }
+func (*runFakeApp) UploadTextures([]backend.TextureUpload) error { return nil }
+func (*runFakeApp) Wake()                                        {}
+func (a *runFakeApp) Quit()                                      { a.once.Do(func() { close(a.quit) }) }
 func (a *runFakeApp) Run() error {
 	close(a.started)
 	<-a.quit

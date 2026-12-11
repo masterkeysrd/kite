@@ -4,8 +4,9 @@ import (
 	"math"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
@@ -17,11 +18,12 @@ import (
 
 func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	// No native opacity target: the client-side fallback owns opacity.
@@ -69,18 +71,19 @@ func TestEngineOpacityZeroIsFullyTransparent(t *testing.T) {
 
 func TestEngineSyncClearOpacityDoesNotCompound(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	ConfigureOpacityHost(e, &OpacityHost{OnSetOpacity: func(float32) bool { return false }})
 
 	base := style.Hex("#112233")
 	e.SetClearColor(base)
-	baseColor := gpu.RGBA8(base.R, base.G, base.B, base.A)
+	baseColor := backend.RGBA8(base.R, base.G, base.B, base.A)
 	if got := e.painter.Scene.ClearColor(); got != baseColor {
 		t.Fatalf("explicit clearColor = %+v, want %+v", got, baseColor)
 	}
@@ -112,18 +115,19 @@ func TestEngineSyncClearOpacityDoesNotCompound(t *testing.T) {
 // theme changes and SetBackdrop(BackdropNone) without being marked explicit.
 func TestEngineTransparentSurfaceKeepsClearAcrossThemeAndBackdrop(t *testing.T) {
 	rec := &gputest.Recorder{}
-	e := New(rec, rec, Options{
+	e := New(Options{
 		Width:       320,
 		Height:      240,
 		ScaleFactor: 1,
 	})
+	e.Bind(rec, rec)
 	defer e.Close()
 
 	host := &stubBackdropHost{supported: true}
 	ConfigureBackdropHost(e, host)
 	SetTransparentSurface(e, true)
 
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("transparent surface clearColor = %+v, want style.Transparent", got)
 	}
 	if ExplicitClearColor(e) {
@@ -132,11 +136,11 @@ func TestEngineTransparentSurfaceKeepsClearAcrossThemeAndBackdrop(t *testing.T) 
 
 	// Theme switch Light -> Dark keeps the transparent clear color.
 	e.SetColorSchemePreference(theme.PreferenceLight)
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("clearColor after switching to light = %+v, want still transparent", got)
 	}
 	e.SetColorSchemePreference(theme.PreferenceDark)
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("clearColor after switching to dark = %+v, want still transparent", got)
 	}
 
@@ -145,13 +149,13 @@ func TestEngineTransparentSurfaceKeepsClearAcrossThemeAndBackdrop(t *testing.T) 
 	if !e.SetBackdrop(theme.BackdropWindow) {
 		t.Fatal("SetBackdrop(BackdropWindow) returned false")
 	}
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("clearColor under BackdropWindow = %+v, want transparent", got)
 	}
 	if e.SetBackdrop(theme.BackdropNone) {
 		t.Fatal("SetBackdrop(BackdropNone) returned true")
 	}
-	if got := e.painter.Scene.ClearColor(); got != (gpu.Color{}) {
+	if got := e.painter.Scene.ClearColor(); got != (backend.Color{}) {
 		t.Fatalf("clearColor after BackdropNone on transparent surface = %+v, want still transparent", got)
 	}
 	if ExplicitClearColor(e) {

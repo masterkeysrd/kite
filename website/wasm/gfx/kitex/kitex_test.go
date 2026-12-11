@@ -43,8 +43,7 @@ func TestKitexDemosMountAndRenderSVG(t *testing.T) {
 				Width:       spec.Width,
 				Height:      spec.Height,
 				ScaleFactor: 2,
-				Driver:      recorder,
-				Surface:     recorder,
+				Frames:      recorder,
 			})
 			defer eng.Close()
 
@@ -55,9 +54,9 @@ func TestKitexDemosMountAndRenderSVG(t *testing.T) {
 			}
 
 			scene := recorder.LastScene()
-			if scene.CommandCount == 0 || len(scene.Quads) == 0 || len(scene.Glyphs) == 0 {
+			if scene.CommandCount == 0 || len(scene.Rects) == 0 || len(scene.Glyphs) == 0 {
 				t.Fatalf("demo %q rendered incomplete scene: commands=%d quads=%d glyphs=%d",
-					name, scene.CommandCount, len(scene.Quads), len(scene.Glyphs))
+					name, scene.CommandCount, len(scene.Rects), len(scene.Glyphs))
 			}
 
 			svg := recorder.DumpSVG()

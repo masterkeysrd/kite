@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
 package host
 
 import (
@@ -5,34 +7,38 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/handle"
 )
 
-type stubWaylandWindow struct {
+type surfaceWindow struct {
 	backend.Window
-	display, surface uintptr
+	surface handle.Surface
 }
 
-func (w stubWaylandWindow) WaylandSurface() (uintptr, uintptr) { return w.display, w.surface }
+func (w surfaceWindow) NativeSurface() handle.Surface { return w.surface }
 
-type stubX11Window struct {
-	backend.Window
-	display, window uintptr
-}
+func TestOpenGPULinuxSelection(t *testing.T) {
+	drv, open, err := openGPU(backend.GPUOptions{})
+	if err != nil {
+		t.Fatalf("openGPU: %v", err)
+	}
+	defer drv.Close()
 
-func (w stubX11Window) X11Surface() (uintptr, uintptr) { return w.display, w.window }
-
-type stubUnsupportedWindow struct{ backend.Window }
-
-func TestNewDriverLinuxSelection(t *testing.T) {
-	_, err := NewDriver(stubWaylandWindow{}, DriverSettings{})
+	if err := drv.UploadAtlas([]backend.TextureUpload{{}}); err == nil {
+		t.Fatal("UploadAtlas before any surface opened succeeded")
+	}
+	_, err = open(surfaceWindow{surface: handle.Wayland{}})
 	if err == nil || !strings.Contains(err.Error(), "Wayland") {
-		t.Fatalf("stubWaylandWindow(0,0) err = %v, want Wayland error", err)
+		t.Fatalf("Wayland(0,0) err = %v, want Wayland error", err)
 	}
-	_, err = NewDriver(stubX11Window{}, DriverSettings{})
+	_, err = open(surfaceWindow{surface: handle.Xlib{}})
 	if err == nil || !strings.Contains(err.Error(), "X11") {
-		t.Fatalf("stubX11Window(0,0) err = %v, want X11 error", err)
+		t.Fatalf("Xlib(0,0) err = %v, want X11 error", err)
 	}
-	if _, err := NewDriver(stubUnsupportedWindow{}, DriverSettings{}); err == nil {
-		t.Fatal("expected error for unsupported Linux window")
+	if _, err := open(surfaceWindow{surface: handle.HWND{}}); err == nil {
+		t.Fatal("expected error for unsupported Linux surface")
+	}
+	if _, err := open(struct{ backend.Window }{}); err == nil {
+		t.Fatal("expected error for window without a native surface")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
 const (
@@ -233,14 +233,14 @@ func (t *effectTarget) destroy(a *api, d *device, al *allocator) {
 }
 
 // clearColorValue packs a premultiplied colour into the union Vulkan expects.
-func packClearColor(c gpu.Color) clearValue {
+func packClearColor(c backend.Color) clearValue {
 	return clearValue{words: [4]uint32{
 		math.Float32bits(c.R), math.Float32bits(c.G), math.Float32bits(c.B), math.Float32bits(c.A),
 	}}
 }
 
 // beginRenderPass starts a pass that clears the whole attachment.
-func beginRenderPass(a *api, c *commandBuffers, renderPass, framebuffer uintptr, width, height uint32, clear gpu.Color) {
+func beginRenderPass(a *api, c *commandBuffers, renderPass, framebuffer uintptr, width, height uint32, clear backend.Color) {
 	c.clearColor = packClearColor(clear.Premultiplied())
 	c.passBegin = renderPassBeginInfo{
 		SType:           structureTypeRenderPassBeginInfo,
@@ -258,7 +258,7 @@ func beginRenderPass(a *api, c *commandBuffers, renderPass, framebuffer uintptr,
 // render pass in transfer-source layout, so only the reverse transition is recorded here to
 // leave the target ready for the next frame.
 func (d *device) readback(a *api, al *allocator, c *commandBuffers, fence *frameFence, target *offscreen, dst []byte) error {
-	needed := int(target.width) * int(target.height) * gpu.FormatRGBA8.BytesPerPixel()
+	needed := int(target.width) * int(target.height) * backend.FormatRGBA8.BytesPerPixel()
 	if len(dst) < needed {
 		return errShortReadback
 	}

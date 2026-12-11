@@ -10,6 +10,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/gpu/metal"
 	"github.com/masterkeysrd/kite/kitex"
 )
@@ -37,8 +38,7 @@ func TestMetalFlushOutlineHasNoSeamAtRoundedCorners(t *testing.T) {
 		Width:       80,
 		Height:      60,
 		ScaleFactor: 2,
-		Driver:      driver,
-		Surface:     surface,
+		Frames:      gputest.NewFrames(driver, surface),
 	})
 	t.Cleanup(eng.Close)
 

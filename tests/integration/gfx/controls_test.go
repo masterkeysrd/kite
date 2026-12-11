@@ -3,12 +3,13 @@ package gfx_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -30,8 +31,8 @@ func clickEl(t *testing.T, env *gfxtest.Environment, el dom.Element) {
 // marks counts the 8px white quads that checkboxes and radios draw when on.
 func marks(env *gfxtest.Environment) int {
 	n := 0
-	for _, q := range env.LastScene().Quads {
-		if q.Bounds.Size.Width == 8 && q.Bounds.Size.Height == 8 && q.Background == (gpu.Color{R: 1, G: 1, B: 1, A: 1}) {
+	for _, q := range env.LastScene().Rects {
+		if q.Bounds.Size.Width == 8 && q.Bounds.Size.Height == 8 && q.Background == (backend.Color{R: 1, G: 1, B: 1, A: 1}) {
 			n++
 		}
 	}

@@ -354,7 +354,7 @@ func TestGfxReactiveApp(t *testing.T) {
 	}
 	var selection, caret bool
 	// The caret is hidden while a range is selected.
-	for _, quad := range frame.Quads {
+	for _, quad := range frame.Rects {
 		if quad.Background.A == float32(110)/255 && quad.Bounds.Size.Width > 0 {
 			selection = true
 		}
@@ -462,7 +462,7 @@ func TestDecorationsOutsideDescendantClip(t *testing.T) {
 	frame := env.LastScene()
 	want := []gfxtest.CommandKind{
 		gfxtest.DrawShadow,
-		gfxtest.DrawQuad,
+		gfxtest.DrawRect,
 		gfxtest.PushClip,
 		gfxtest.DrawGlyphs,
 		gfxtest.PopClip,

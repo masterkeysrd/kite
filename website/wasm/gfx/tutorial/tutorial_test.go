@@ -35,10 +35,9 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 
 			rec := new(gfxtest.Recorder)
 			eng := offscreen.New(offscreen.Config{
-				Width:   spec.Width,
-				Height:  spec.Height,
-				Driver:  rec,
-				Surface: rec,
+				Width:  spec.Width,
+				Height: spec.Height,
+				Frames: rec,
 			})
 			defer eng.Close()
 
@@ -49,9 +48,9 @@ func TestTutorialDemosRenderWithRecorder(t *testing.T) {
 			}
 
 			scene := rec.LastScene()
-			if scene.CommandCount == 0 || len(scene.Quads) == 0 || len(scene.Glyphs) == 0 {
+			if scene.CommandCount == 0 || len(scene.Rects) == 0 || len(scene.Glyphs) == 0 {
 				t.Fatalf("expected non-empty scene for %q, got commands=%d quads=%d glyphs=%d",
-					name, scene.CommandCount, len(scene.Quads), len(scene.Glyphs))
+					name, scene.CommandCount, len(scene.Rects), len(scene.Glyphs))
 			}
 			if svg := rec.DumpSVG(); !strings.Contains(svg, "<svg") || len(svg) < 100 {
 				t.Fatalf("expected non-empty SVG output for %q", name)

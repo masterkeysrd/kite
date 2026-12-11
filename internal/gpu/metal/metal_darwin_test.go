@@ -8,11 +8,13 @@ import (
 	stdcolor "image/color"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/blend"
 	"github.com/masterkeysrd/kite/internal/darwin/foundation"
 	"github.com/masterkeysrd/kite/internal/darwin/mtl"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
@@ -56,10 +58,10 @@ func openTestOffscreen(tb testing.TB, widthPx, heightPx int, scaleFactor float32
 func BenchmarkOffscreenRender(b *testing.B) {
 	drv, surf := openTestOffscreen(b, 200, 160, 2)
 
-	uploads := []gpu.AtlasUpload{
-		{Page: 2, Format: gpu.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
+	uploads := []backend.TextureUpload{
+		{Page: 2, Format: backend.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
 	}
 	for i := range uploads {
 		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
@@ -102,10 +104,10 @@ func BenchmarkSurface_Render(b *testing.B) {
 		}
 	})
 
-	uploads := []gpu.AtlasUpload{
-		{Page: 2, Format: gpu.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatR8, Pixels: []byte{255}},
-		{Page: 3, Format: gpu.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
+	uploads := []backend.TextureUpload{
+		{Page: 2, Format: backend.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatR8, Pixels: []byte{255}},
+		{Page: 3, Format: backend.FormatRGBA8, Pixels: []byte{255, 255, 255, 255}},
 	}
 	for i := range uploads {
 		uploads[i].PageWidth, uploads[i].PageHeight = 1, 1
@@ -139,29 +141,29 @@ func TestOffscreenScene(t *testing.T) {
 	drv, surf := openTestOffscreen(t, width, height, 2)
 
 	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), gpu.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
+	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(1, 2, 3), backend.FormatR8, 2, 2, bytes.Repeat([]byte{128}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
-	image, err := atlas.Insert(gpu.ImageAtlasKey(1), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
+	image, err := atlas.Insert(gpu.ImageAtlasKey(1), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{190, 120, 60, 255}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := drv.UploadAtlas(atlas.DrainUploads()); err != nil {
 		t.Fatal(err)
 	}
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: 64, Height: 64}, 2)
-	s.SetClearColor(gpu.RGBA8(20, 40, 60, 255))
+	s.SetClearColor(backend.RGBA8(20, 40, 60, 255))
 	box := bounds(6, 6, 20, 18)
-	white := gpu.RGBA8(255, 255, 255, 255)
-	s.DrawShadow(gpu.Shadow{Bounds: box, Offset: geom.Point{X: 3, Y: 3}, BlurRadius: 2, SpreadRadius: 1, CornerRadii: gpu.UniformRadii(3), Color: gpu.RGBA8(0, 0, 0, 255)})
-	s.DrawQuad(gpu.Quad{Bounds: box, Background: gpu.RGBA8(30, 210, 90, 255), BorderColor: white, BorderWidths: gpu.UniformBorder(2), CornerRadii: gpu.UniformRadii(3)})
-	s.PushClip(bounds(40, 6, 12, 12), gpu.UniformRadii(4))
-	s.DrawQuad(gpu.Quad{Bounds: bounds(32, 0, 30, 30), Background: white})
+	white := backend.RGBA8(255, 255, 255, 255)
+	s.DrawShadow(backend.Shadow{Bounds: box, Offset: geom.Point{X: 3, Y: 3}, BlurRadius: 2, SpreadRadius: 1, CornerRadii: backend.UniformRadii(3), Color: backend.RGBA8(0, 0, 0, 255)})
+	s.DrawRect(backend.Rect{Bounds: box, Background: backend.RGBA8(30, 210, 90, 255), BorderColor: white, BorderWidths: backend.UniformBorder(2), CornerRadii: backend.UniformRadii(3)})
+	s.PushClip(bounds(40, 6, 12, 12), backend.UniformRadii(4))
+	s.DrawRect(backend.Rect{Bounds: bounds(32, 0, 30, 30), Background: white})
 	s.PopClip()
-	s.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
-	s.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
+	s.DrawGlyphs(backend.Glyph{Bounds: bounds(6, 40, 12, 12), Region: glyph, Color: white})
+	s.DrawImage(backend.Image{Bounds: bounds(32, 40, 12, 12), Region: image, Tint: white, Opacity: 1})
 	if err := surf.Render(s); err != nil {
 		t.Fatal(err)
 	}
@@ -216,11 +218,11 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 	})
 
 	atlas := gpu.NewAtlas(16)
-	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(7, 8, 9), gpu.FormatR8, 2, 2, bytes.Repeat([]byte{255}, 4))
+	glyph, err := atlas.Insert(gpu.GlyphAtlasKey(7, 8, 9), backend.FormatR8, 2, 2, bytes.Repeat([]byte{255}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := atlas.Insert(gpu.ImageAtlasKey(42), gpu.FormatRGBA8, 2, 2, bytes.Repeat([]byte{10, 180, 220, 255}, 4))
+	img, err := atlas.Insert(gpu.ImageAtlasKey(42), backend.FormatRGBA8, 2, 2, bytes.Repeat([]byte{10, 180, 220, 255}, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,12 +230,12 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	white := gpu.RGBA8(255, 255, 255, 255)
-	scene1 := gpu.NewScene()
+	white := backend.RGBA8(255, 255, 255, 255)
+	scene1 := backend.NewDisplayList()
 	scene1.SetViewport(geom.Size{Width: w1, Height: h1}, 1)
-	scene1.SetClearColor(gpu.RGBA8(15, 25, 35, 255))
-	scene1.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: gpu.RGBA8(240, 80, 40, 255)})
-	scene1.DrawImage(gpu.ImageQuad{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white, Opacity: 1})
+	scene1.SetClearColor(backend.RGBA8(15, 25, 35, 255))
+	scene1.DrawGlyphs(backend.Glyph{Bounds: bounds(8, 8, 16, 16), Region: glyph, Color: backend.RGBA8(240, 80, 40, 255)})
+	scene1.DrawImage(backend.Image{Bounds: bounds(32, 8, 16, 16), Region: img, Tint: white, Opacity: 1})
 	if err := s1.Render(scene1); err != nil {
 		t.Fatal(err)
 	}
@@ -259,11 +261,11 @@ func TestDriverMultipleOffscreenSurfaces(t *testing.T) {
 		t.Fatalf("closed surface Render = %v, want %v", err, errClosed)
 	}
 
-	scene2 := gpu.NewScene()
+	scene2 := backend.NewDisplayList()
 	scene2.SetViewport(geom.Size{Width: w2, Height: h2}, 1)
-	scene2.SetClearColor(gpu.RGBA8(45, 55, 65, 255))
-	scene2.DrawGlyphs(gpu.GlyphInstance{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: gpu.RGBA8(90, 230, 120, 255)})
-	scene2.DrawImage(gpu.ImageQuad{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white, Opacity: 1})
+	scene2.SetClearColor(backend.RGBA8(45, 55, 65, 255))
+	scene2.DrawGlyphs(backend.Glyph{Bounds: bounds(12, 48, 20, 20), Region: glyph, Color: backend.RGBA8(90, 230, 120, 255)})
+	scene2.DrawImage(backend.Image{Bounds: bounds(48, 48, 20, 20), Region: img, Tint: white, Opacity: 1})
 	if err := s2.Render(scene2); err != nil {
 		t.Fatal(err)
 	}
@@ -311,12 +313,12 @@ func TestOffscreenBackdropFilterColorMatrix(t *testing.T) {
 	pixels := make([]byte, width*height*4)
 	for _, tc := range filters {
 		t.Run(tc.name, func(t *testing.T) {
-			s := gpu.NewScene()
+			s := backend.NewDisplayList()
 			s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-			s.SetClearColor(gpu.RGBA8(bg.R, bg.G, bg.B, bg.A))
-			s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+			s.SetClearColor(backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
+			s.DrawBackdropFilter(backend.BackdropFilter{
 				Bounds:      bounds(16, 16, 32, 32),
-				CornerRadii: gpu.UniformRadii(6),
+				CornerRadii: backend.UniformRadii(6),
 				Matrix:      tc.mat,
 				HasMatrix:   true,
 			})
@@ -356,14 +358,14 @@ func TestOffscreenBackdropFilterBlur(t *testing.T) {
 	const width, height = 64, 64
 	_, surf := openTestOffscreen(t, width, height, 1)
 
-	s := gpu.NewScene()
+	s := backend.NewDisplayList()
 	s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-	s.SetClearColor(gpu.RGBA8(240, 20, 20, 255))
-	s.DrawQuad(gpu.Quad{
+	s.SetClearColor(backend.RGBA8(240, 20, 20, 255))
+	s.DrawRect(backend.Rect{
 		Bounds:     bounds(32, 0, 32, height),
-		Background: gpu.RGBA8(20, 20, 240, 255),
+		Background: backend.RGBA8(20, 20, 240, 255),
 	})
-	s.DrawBackdropFilter(gpu.BackdropFilterCmd{
+	s.DrawBackdropFilter(backend.BackdropFilter{
 		Bounds:     bounds(16, 16, 32, 32),
 		BlurRadius: 4,
 	})
@@ -411,13 +413,13 @@ func TestOffscreenMixBlendModes(t *testing.T) {
 	pixels := make([]byte, width*height*4)
 	for _, mode := range modes {
 		t.Run(mode.String(), func(t *testing.T) {
-			s := gpu.NewScene()
+			s := backend.NewDisplayList()
 			s.SetViewport(geom.Size{Width: width, Height: height}, 1)
-			s.SetClearColor(gpu.RGBA8(bg.R, bg.G, bg.B, bg.A))
-			s.PushBlend(gpu.BlendMode(mode))
-			s.DrawQuad(gpu.Quad{
+			s.SetClearColor(backend.RGBA8(bg.R, bg.G, bg.B, bg.A))
+			s.PushBlend(backend.BlendMode(mode))
+			s.DrawRect(backend.Rect{
 				Bounds:     bounds(16, 16, 32, 32),
-				Background: gpu.RGBA8(fg.R, fg.G, fg.B, fg.A),
+				Background: backend.RGBA8(fg.R, fg.G, fg.B, fg.A),
 			})
 			s.PopBlend()
 

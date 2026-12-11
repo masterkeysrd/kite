@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 )
 
 func TestModifiersFromState(t *testing.T) {
@@ -434,17 +433,17 @@ func TestWindowStyles(t *testing.T) {
 
 func TestCursorResourceID(t *testing.T) {
 	tests := []struct {
-		shape style.CursorShape
+		shape backend.Cursor
 		want  uintptr
 	}{
-		{style.CursorDefault, idcArrow},
-		{style.CursorPointer, idcHand},
-		{style.CursorText, idcIBeam},
-		{style.CursorNotAllowed, idcNo},
-		{style.CursorGrab, idcSizeAll},
-		{style.CursorResizeEW, idcSizeWE},
-		{style.CursorResizeNS, idcSizeNS},
-		{style.CursorShape(99), idcArrow},
+		{backend.CursorDefault, idcArrow},
+		{backend.CursorPointer, idcHand},
+		{backend.CursorText, idcIBeam},
+		{backend.CursorNotAllowed, idcNo},
+		{backend.CursorGrab, idcSizeAll},
+		{backend.CursorResizeEW, idcSizeWE},
+		{backend.CursorResizeNS, idcSizeNS},
+		{backend.Cursor(99), idcArrow},
 	}
 
 	seen := make(map[uintptr]bool)

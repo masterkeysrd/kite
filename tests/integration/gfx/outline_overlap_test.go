@@ -3,9 +3,10 @@ package gfx_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -14,7 +15,7 @@ import (
 // under the box edge it hugs, but its outer edge does not move, and a ring with
 // a gap is left alone.
 func TestFlushOutlineReachesUnderTheBoxEdgeOnly(t *testing.T) {
-	red := gpu.Color{R: 1, A: 1}
+	red := backend.Color{R: 1, A: 1}
 	for _, tc := range []struct {
 		name       string
 		offset     float32
@@ -38,10 +39,10 @@ func TestFlushOutlineReachesUnderTheBoxEdgeOnly(t *testing.T) {
 			scene := env.LastScene()
 			found := false
 			for _, cmd := range scene.Commands {
-				if cmd.Kind != gfxtest.DrawQuad {
+				if cmd.Kind != gfxtest.DrawRect {
 					continue
 				}
-				q := scene.Quads[cmd.Index]
+				q := scene.Rects[cmd.Index]
 				if q.BorderColor != red || q.Background.A != 0 {
 					continue
 				}

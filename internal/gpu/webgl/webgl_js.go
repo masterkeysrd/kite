@@ -8,7 +8,9 @@ import (
 	"syscall/js"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
+
+	"github.com/masterkeysrd/kite/internal/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
@@ -58,7 +60,7 @@ var (
 )
 
 type pageKey struct {
-	format gpu.TextureFormat
+	format backend.TextureFormat
 	page   uint16
 }
 
@@ -77,7 +79,7 @@ type Driver struct {
 	lastBackingW  int
 	lastBackingH  int
 	lastScale     float32
-	lastClear     gpu.Color
+	lastClear     backend.Color
 	hasClear      bool
 	activeUnit    int
 	boundTex      [3]js.Value
@@ -268,13 +270,13 @@ func (d *Driver) copyBytes(data []byte) js.Value {
 	return d.scratch
 }
 
-func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if !d.gl.Truthy() {
 		return errClosed
 	}
 	for _, u := range uploads {
 		internal, format, unit := argR8, argRed, 1
-		if u.Format == gpu.FormatRGBA8 {
+		if u.Format == backend.FormatRGBA8 {
 			internal, format, unit = argRGBA8, argRGBA, 2
 		}
 		bytesPerPixel := u.Format.BytesPerPixel()
@@ -301,7 +303,7 @@ func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
 	return nil
 }
 
-func (d *Driver) Render(scene *gpu.Scene) error {
+func (d *Driver) Render(scene *backend.DisplayList) error {
 	if !d.gl.Truthy() {
 		return errClosed
 	}
@@ -314,7 +316,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		d.hasClear = true
 	}
 	gl.Call("clear", argColorBufferBit)
-	viewport := scene.Viewport()
+	viewport, scale := scene.Viewport()
 	if viewport.Width != d.lastViewportW || viewport.Height != d.lastViewportH {
 		gl.Call("uniform2f", d.viewport, viewport.Width, viewport.Height)
 		d.lastViewportW = viewport.Width
@@ -330,7 +332,6 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 		d.lastBackingW = backingW
 		d.lastBackingH = backingH
 	}
-	scale := scene.ScaleFactor()
 	if scale != d.lastScale {
 		gl.Call("uniform1f", d.scale, scale)
 		d.lastScale = scale
@@ -364,7 +365,7 @@ func (d *Driver) Render(scene *gpu.Scene) error {
 					return fmt.Errorf("webgl: missing atlas page %d", batch.Page)
 				}
 				unit := 1
-				if batch.Format == gpu.FormatRGBA8 {
+				if batch.Format == backend.FormatRGBA8 {
 					unit = 2
 				}
 				d.bindTexture(unit, texture)
@@ -462,7 +463,7 @@ func (d *Driver) drawEffectInstance(instIdx int, allUploaded bool) {
 	d.gl.Call("drawArraysInstanced", triangleStrip, 0, 4, 1)
 }
 
-func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w, h int) error {
+func (d *Driver) renderEffects(scene *backend.DisplayList, batches []gpubatch.DrawBatch, w, h int) error {
 	gl := d.gl
 	if w <= 0 || h <= 0 {
 		return nil
@@ -512,7 +513,7 @@ func (d *Driver) renderEffects(scene *gpu.Scene, batches []gpubatch.DrawBatch, w
 					return fmt.Errorf("webgl: missing atlas page %d", batch.Page)
 				}
 				unit := 1
-				if batch.Format == gpu.FormatRGBA8 {
+				if batch.Format == backend.FormatRGBA8 {
 					unit = 2
 				}
 				d.bindTexture(unit, texture)

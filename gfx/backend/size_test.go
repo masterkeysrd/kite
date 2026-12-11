@@ -1,4 +1,4 @@
-package gpu
+package backend
 
 import (
 	"testing"
@@ -6,15 +6,15 @@ import (
 )
 
 // TestHotStructSizeBudgets guards per-draw-command GPU structs against
-// accidental padding growth in the scene command buffers.
+// accidental padding growth in the list command buffers.
 func TestHotStructSizeBudgets(t *testing.T) {
 	tests := []struct {
 		name string
 		got  uintptr
 		max  uintptr
 	}{
-		{"Quad", unsafe.Sizeof(Quad{}), 80},
-		{"GlyphInstance", unsafe.Sizeof(GlyphInstance{}), 64},
+		{"Rect", unsafe.Sizeof(Rect{}), 80},
+		{"Glyph", unsafe.Sizeof(Glyph{}), 64},
 		{"Shadow", unsafe.Sizeof(Shadow{}), 64},
 	}
 	for _, tc := range tests {

@@ -14,10 +14,8 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -571,13 +569,14 @@ var (
 	_ backend.ChildPopupTarget = (*mockWaylandWindow)(nil)
 )
 
-func (w *mockWaylandWindow) SurfaceHandle() uintptr            { return w.base.SurfaceHandle() }
 func (w *mockWaylandWindow) Size() (float32, float32, float32) { return w.base.Size() }
 func (w *mockWaylandWindow) SetTitle(t string)                 { w.base.SetTitle(t) }
-func (w *mockWaylandWindow) SetCursor(c style.CursorShape)     { w.base.SetCursor(c) }
+func (w *mockWaylandWindow) SetCursor(c backend.Cursor)        { w.base.SetCursor(c) }
 func (w *mockWaylandWindow) ColorScheme() event.ColorScheme    { return w.base.ColorScheme() }
 func (w *mockWaylandWindow) Wake()                             { w.base.Wake() }
 func (w *mockWaylandWindow) Run(h backend.Handler) error       { return w.base.Run(h) }
+func (w *mockWaylandWindow) BeginFrame() backend.Surface       { return w.base.BeginFrame() }
+func (w *mockWaylandWindow) EndFrame() error                   { return w.base.EndFrame() }
 func (w *mockWaylandWindow) Show()                             { w.base.Show() }
 func (w *mockWaylandWindow) Hide()                             { w.base.Hide() }
 func (w *mockWaylandWindow) Visible() bool                     { return w.base.Visible() }
@@ -862,61 +861,15 @@ func TestWaylandChildPopupContextMenuSubmenuAndLIFOTeardown(t *testing.T) {
 	}
 }
 
-type trackingAppDriver struct {
+type trackingTextures struct {
 	mu      sync.Mutex
-	uploads []gfx.AtlasUpload
-	events  *[]string
-	closes  int
+	uploads []backend.TextureUpload
 }
 
-var _ gfx.Driver = (*trackingAppDriver)(nil)
-
-func (d *trackingAppDriver) UploadAtlas(uploads []gfx.AtlasUpload) error {
+func (d *trackingTextures) record(uploads []backend.TextureUpload) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.uploads = append(d.uploads, uploads...)
-	return nil
-}
-
-func (d *trackingAppDriver) Close() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.closes++
-	*d.events = append(*d.events, "driver.Close")
-	return nil
-}
-
-type trackingAppSurface struct {
-	label   string
-	mu      sync.Mutex
-	renders int
-	closed  bool
-	events  *[]string
-	evMu    *sync.Mutex
-}
-
-var _ gfx.Surface = (*trackingAppSurface)(nil)
-
-func (s *trackingAppSurface) Resize(int, int, float32) error { return nil }
-
-func (s *trackingAppSurface) Render(*gfx.Scene) error {
-	s.mu.Lock()
-	s.renders++
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *trackingAppSurface) Close() error {
-	s.mu.Lock()
-	already := s.closed
-	s.closed = true
-	s.mu.Unlock()
-	if !already {
-		s.evMu.Lock()
-		*s.events = append(*s.events, "surface.Close:"+s.label)
-		s.evMu.Unlock()
-	}
-	return nil
 }
 
 type trackingWindow struct {
@@ -935,8 +888,15 @@ func (w *trackingWindow) Close() {
 
 type trackingPlatformApp struct {
 	*nonActivatingScreenApp
-	events *[]string
-	evMu   *sync.Mutex
+	events      *[]string
+	evMu        *sync.Mutex
+	textures    *trackingTextures
+	onNewWindow func(label string, w *trackingWindow)
+}
+
+func (a *trackingPlatformApp) UploadTextures(uploads []backend.TextureUpload) error {
+	a.textures.record(uploads)
+	return nil
 }
 
 func (a *trackingPlatformApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
@@ -950,12 +910,14 @@ func (a *trackingPlatformApp) OpenWindow(opts backend.WindowOptions, handler bac
 	} else if opts.Role == backend.WindowRolePanel {
 		label = "panel"
 	}
-	return &trackingWindow{
+	tw := &trackingWindow{
 		nonActivatingScreenWindow: raw.(*nonActivatingScreenWindow),
 		label:                     label,
 		events:                    a.events,
 		evMu:                      a.evMu,
-	}, nil
+	}
+	a.onNewWindow(label, tw)
+	return tw, nil
 }
 
 func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
@@ -963,32 +925,22 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	var evMu sync.Mutex
 
 	baseApp := newMockPlatformApp()
+	drv := &trackingTextures{}
+	windows := make(map[string]*trackingWindow)
+	var winMu sync.Mutex
 	pApp := &trackingPlatformApp{
 		nonActivatingScreenApp: &nonActivatingScreenApp{mockPlatformApp: baseApp},
 		events:                 &events,
 		evMu:                   &evMu,
-	}
-	drv := &trackingAppDriver{events: &events}
-
-	surfaces := make(map[string]*trackingAppSurface)
-	var surfMu sync.Mutex
-
-	app := newMockAppBackend(t, gfx.AppConfig{}, &host.Backend{
-		App:    pApp,
-		Driver: drv,
-		OpenSurface: func(win backend.Window) (gpu.Surface, error) {
-			tw := win.(*trackingWindow)
-			s := &trackingAppSurface{
-				label:  tw.label,
-				events: &events,
-				evMu:   &evMu,
-			}
-			surfMu.Lock()
-			surfaces[tw.label] = s
-			surfMu.Unlock()
-			return s, nil
+		textures:               drv,
+		onNewWindow: func(label string, w *trackingWindow) {
+			winMu.Lock()
+			windows[label] = w
+			winMu.Unlock()
 		},
-	})
+	}
+
+	app := newMockApp(t, gfx.AppConfig{}, pApp)
 
 	mainWin := app.AddWindow(gfx.WindowConfig{
 		Title:       "Main",
@@ -1011,25 +963,19 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 	}()
 	<-baseApp.ready
 
-	// Wait for main and panel surfaces to render, then record upload count before
-	// rendering identical text in the panel/popup? Wait: both main & panel already
-	// rendered; let's also open a floating popup with the same shared text!
-	waitUntil(t, func() bool {
-		surfMu.Lock()
-		ms := surfaces["main"]
-		ps := surfaces["panel"]
-		surfMu.Unlock()
-		if ms == nil || ps == nil {
-			return false
+	framesOf := func(label string) int32 {
+		winMu.Lock()
+		w := windows[label]
+		winMu.Unlock()
+		if w == nil {
+			return 0
 		}
-		ms.mu.Lock()
-		mr := ms.renders
-		ms.mu.Unlock()
-		ps.mu.Lock()
-		pr := ps.renders
-		ps.mu.Unlock()
-		return mr > 0 && pr > 0
-	}, "main and panel surfaces to render")
+		return w.frames.Load()
+	}
+
+	waitUntil(t, func() bool {
+		return framesOf("main") > 0 && framesOf("panel") > 0
+	}, "main and panel windows to draw")
 
 	drv.mu.Lock()
 	uploadsBeforePopup := len(drv.uploads)
@@ -1042,17 +988,7 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		mainWin.ShowContextMenu(menu.New(menu.Item{ID: "shared", Label: "SharedGlyphText"}), gfx.Point{X: 40, Y: 40}, gfx.ContextMenuOptions{})
 	})
 
-	waitUntil(t, func() bool {
-		surfMu.Lock()
-		pop := surfaces["popup"]
-		surfMu.Unlock()
-		if pop == nil {
-			return false
-		}
-		pop.mu.Lock()
-		defer pop.mu.Unlock()
-		return pop.renders > 0
-	}, "popup surface to render")
+	waitUntil(t, func() bool { return framesOf("popup") > 0 }, "popup window to draw")
 
 	// With a single shared *gpu.Atlas, every upload across all surfaces occupies a
 	// unique (Format, Page, X, Y) slot (separate atlases would collide at (0,0)).
@@ -1078,35 +1014,13 @@ func TestAppSharedAtlasAndStrictTeardownOrder(t *testing.T) {
 		t.Fatalf("app.Run error: %v", err)
 	}
 
-	if drv.closes != 1 {
-		t.Fatalf("driver.Close() called %d times, want 1", drv.closes)
-	}
-
 	idxOf := make(map[string]int)
 	for i, ev := range events {
 		idxOf[ev] = i
 	}
-	drvCloseIdx, ok := idxOf["driver.Close"]
-	if !ok {
-		t.Fatalf("missing driver.Close in events %v", events)
-	}
 	for _, label := range []string{"popup", "main", "panel"} {
-		sIdx, sOK := idxOf["surface.Close:"+label]
-		wIdx, wOK := idxOf["window.Close:"+label]
-		if !sOK || !wOK {
-			t.Fatalf("missing close events for %s in %v", label, events)
-		}
-		if sIdx >= drvCloseIdx {
-			t.Fatalf("surface.Close:%s (%d) must happen BEFORE driver.Close (%d): %v", label, sIdx, drvCloseIdx, events)
-		}
-		if sIdx >= wIdx {
-			t.Fatalf("surface.Close:%s (%d) must happen BEFORE window.Close:%s (%d): %v", label, sIdx, label, wIdx, events)
-		}
-	}
-	for _, label := range []string{"main", "panel"} {
-		wIdx := idxOf["window.Close:"+label]
-		if drvCloseIdx >= wIdx {
-			t.Fatalf("driver.Close (%d) must happen BEFORE window.Close:%s (%d): %v", drvCloseIdx, label, wIdx, events)
+		if _, ok := idxOf["window.Close:"+label]; !ok {
+			t.Fatalf("missing window.Close:%s in %v", label, events)
 		}
 	}
 }

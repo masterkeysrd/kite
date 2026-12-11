@@ -79,7 +79,7 @@ func TestTextInputTextAndCaretAlignment(t *testing.T) {
 			right = max(right, g.Bounds.Origin.X+g.Bounds.Size.Width)
 		}
 		text = geom.Rect{Origin: geom.Point{Y: top}, Size: geom.Size{Width: right, Height: bottom - top}}
-		for _, q := range scene.Quads[1:] {
+		for _, q := range scene.Rects[1:] {
 			if q.Background.A == 0 {
 				continue // the focus ring is an outline, not the caret
 			}
@@ -149,7 +149,7 @@ func TestPasswordInputDiscsAreCentered(t *testing.T) {
 	}
 	var discs []geom.Rect
 	var caret geom.Rect
-	for _, q := range scene.Quads[1:] {
+	for _, q := range scene.Rects[1:] {
 		switch {
 		case q.Background.A == 0:
 			// The focus ring is an outline, not a dot or the caret.
@@ -200,7 +200,7 @@ func TestClickOutsideBlursFocusedInput(t *testing.T) {
 	if env.Engine.FocusedTarget() != nil && env.Engine.FocusedTarget() == dom.Element(input) {
 		t.Fatal("input kept focus after clicking outside")
 	}
-	for _, q := range env.LastScene().Quads[1:] {
+	for _, q := range env.LastScene().Rects[1:] {
 		if q.Bounds.Size.Width < 3 {
 			t.Fatal("caret still painted after the input lost focus")
 		}
@@ -223,8 +223,8 @@ func TestSelectionHighlightPaintsUnderText(t *testing.T) {
 	highlight, glyphs := -1, -1
 	for i, cmd := range scene.Commands {
 		switch cmd.Kind {
-		case gfxtest.DrawQuad:
-			if scene.Quads[cmd.Index].Background.A == float32(110)/255 {
+		case gfxtest.DrawRect:
+			if scene.Rects[cmd.Index].Background.A == float32(110)/255 {
 				highlight = i
 			}
 		case gfxtest.DrawGlyphs:
@@ -308,10 +308,10 @@ func TestOutlineIsPaintedOutsideTheBoxAndAboveNeighbors(t *testing.T) {
 	scene := env.LastScene()
 	ring, later := -1, -1
 	for i, cmd := range scene.Commands {
-		if cmd.Kind != gfxtest.DrawQuad {
+		if cmd.Kind != gfxtest.DrawRect {
 			continue
 		}
-		q := scene.Quads[cmd.Index]
+		q := scene.Rects[cmd.Index]
 		switch {
 		case q.Background.A == 0 && q.BorderColor.R == 1 && q.BorderColor.A == 1:
 			ring = i
@@ -358,8 +358,8 @@ func TestOutlineIsClippedByScrollContainers(t *testing.T) {
 			depth++
 		case gfxtest.PopClip:
 			depth--
-		case gfxtest.DrawQuad:
-			q := scene.Quads[cmd.Index]
+		case gfxtest.DrawRect:
+			q := scene.Rects[cmd.Index]
 			switch {
 			case q.Background.A != 0:
 			case q.BorderColor.R == 1:

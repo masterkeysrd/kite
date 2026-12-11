@@ -3,152 +3,93 @@ package engine_test
 import (
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/gfx/element"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gpu"
 	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 )
 
-type spyDriver struct {
-	events  *[]string
+type spyApp struct {
 	uploads int
-	closes  int
 }
 
-var _ gpu.Driver = (*spyDriver)(nil)
-
-func (d *spyDriver) UploadAtlas(uploads []gpu.AtlasUpload) error {
-	d.uploads += len(uploads)
-	*d.events = append(*d.events, "driver.UploadAtlas")
+func (a *spyApp) UploadTextures(uploads []backend.TextureUpload) error {
+	a.uploads += len(uploads)
 	return nil
 }
 
-func (d *spyDriver) Close() error {
-	d.closes++
-	*d.events = append(*d.events, "driver.Close")
-	return nil
-}
-
-type spySurface struct {
-	name    string
-	events  *[]string
-	resizes int
+type spyWindow struct {
 	renders int
-	closes  int
+	list    *backend.DisplayList
 }
 
-var _ gpu.Surface = (*spySurface)(nil)
+func (w *spyWindow) BeginFrame() backend.Surface {
+	if w.list == nil {
+		w.list = backend.NewDisplayList()
+	}
+	w.list.Reset()
+	return w.list
+}
 
-func (s *spySurface) Resize(int, int, float32) error {
-	s.resizes++
-	*s.events = append(*s.events, s.name+".Resize")
+func (w *spyWindow) EndFrame() error {
+	w.renders++
 	return nil
 }
 
-func (s *spySurface) Render(*gpu.Scene) error {
-	s.renders++
-	*s.events = append(*s.events, s.name+".Render")
-	return nil
-}
+func TestEngineBindPresentsAndUploads(t *testing.T) {
+	app := &spyApp{}
+	win := &spyWindow{}
 
-func (s *spySurface) Close() error {
-	s.closes++
-	*s.events = append(*s.events, s.name+".Close")
-	return nil
-}
-
-func TestEngineCloseOrderAndDeduplication(t *testing.T) {
-	var events []string
-	drv := &spyDriver{events: &events}
-	surf := &spySurface{name: "surface", events: &events}
-
-	eng := engine.New(drv, surf, engine.Options{Width: 200, Height: 100, ScaleFactor: 1})
-	eng.Close()
-	eng.Close() // idempotent
-
-	if surf.closes != 1 || drv.closes != 1 {
-		t.Fatalf("closes = (surface:%d, driver:%d), want (1, 1)", surf.closes, drv.closes)
-	}
-	want := []string{"surface.Resize", "surface.Close", "driver.Close"}
-	if len(events) != len(want) {
-		t.Fatalf("events = %v, want %v", events, want)
-	}
-	for i := range want {
-		if events[i] != want[i] {
-			t.Fatalf("events[%d] = %q, want %q (all: %v)", i, events[i], want[i], events)
-		}
-	}
-
-	// Combined Driver+Surface (same pointer) must only be closed once.
-	combined := &recordingDriver{}
-	eng2 := engine.New(combined, combined, engine.Options{Width: 100, Height: 100, ScaleFactor: 1})
-	eng2.Close()
-	if got := combined.closes.Load(); got != 1 {
-		t.Fatalf("combined driver/surface closed %d times, want 1", got)
-	}
-}
-
-func TestEngineBindDoesNotCloseTargets(t *testing.T) {
-	var events []string
-	drv := &spyDriver{events: &events}
-	surf := &spySurface{name: "surface", events: &events}
-
-	eng := engine.New(nil, nil, engine.Options{Width: 240, Height: 120, ScaleFactor: 2})
+	eng := engine.New(engine.Options{Width: 240, Height: 120, ScaleFactor: 2})
 	eng.Mount(element.View("Bound text"))
-	eng.Flush() // no surface bound yet -> must not render or upload
-	if surf.renders != 0 || drv.uploads != 0 {
-		t.Fatalf("presented before Bind: renders=%d uploads=%d", surf.renders, drv.uploads)
-	}
-
-	eng.Bind(drv, surf)
-	if surf.resizes != 1 {
-		t.Fatalf("Bind resizes = %d, want 1", surf.resizes)
-	}
 	eng.Flush()
-	if surf.renders == 0 || drv.uploads == 0 {
-		t.Fatalf("expected upload and render after Bind: renders=%d uploads=%d", surf.renders, drv.uploads)
+	if win.renders != 0 || app.uploads != 0 {
+		t.Fatalf("presented before Bind: renders=%d uploads=%d", win.renders, app.uploads)
 	}
 
-	eng.Close()
-	if surf.closes != 0 || drv.closes != 0 {
-		t.Fatalf("Bind targets must not be closed by Engine.Close(): surface=%d driver=%d", surf.closes, drv.closes)
+	eng.Bind(app, win)
+	eng.Flush()
+	if win.renders == 0 || app.uploads == 0 {
+		t.Fatalf("expected upload and present after Bind: renders=%d uploads=%d", win.renders, app.uploads)
 	}
+	eng.Close()
 }
 
 func TestEngineSharedAtlasAcrossSurfaces(t *testing.T) {
 	sharedAtlas := gpu.NewAtlas(2048)
-	var events []string
-	drv := &spyDriver{events: &events}
-	surf1 := &spySurface{name: "surf1", events: &events}
-	surf2 := &spySurface{name: "surf2", events: &events}
+	app := &spyApp{}
+	win1 := &spyWindow{}
+	win2 := &spyWindow{}
 
-	eng1 := engine.New(nil, nil, engine.Options{Width: 300, Height: 150, ScaleFactor: 1, Atlas: sharedAtlas})
-	eng1.Bind(drv, surf1)
+	eng1 := engine.New(engine.Options{Width: 300, Height: 150, ScaleFactor: 1, Atlas: sharedAtlas})
+	eng1.Bind(app, win1)
 	eng1.Mount(element.View("Shared Atlas Text"))
 	eng1.Flush()
 	defer eng1.Close()
 
-	uploadsAfterFirst := drv.uploads
+	uploadsAfterFirst := app.uploads
 	if uploadsAfterFirst == 0 {
 		t.Fatal("expected first engine to upload glyphs to driver")
 	}
 
-	eng2 := engine.New(nil, nil, engine.Options{Width: 300, Height: 150, ScaleFactor: 1, Atlas: sharedAtlas})
-	eng2.Bind(drv, surf2)
+	eng2 := engine.New(engine.Options{Width: 300, Height: 150, ScaleFactor: 1, Atlas: sharedAtlas})
+	eng2.Bind(app, win2)
 	eng2.Mount(element.View("Shared Atlas Text"))
 	eng2.Flush()
 	defer eng2.Close()
 
-	if drv.uploads != uploadsAfterFirst {
-		t.Fatalf("second engine sharing atlas caused extra uploads: before=%d after=%d", uploadsAfterFirst, drv.uploads)
+	if app.uploads != uploadsAfterFirst {
+		t.Fatalf("second engine sharing atlas caused extra uploads: before=%d after=%d", uploadsAfterFirst, app.uploads)
 	}
-	if surf2.renders == 0 {
+	if win2.renders == 0 {
 		t.Fatal("expected second surface to render")
 	}
 
-	// Recorder also works when passed as both driver and surface.
+	// Recorder also works when passed as both app and window.
 	rec := new(gputest.Recorder)
-	eng3 := engine.New(nil, nil, engine.Options{Width: 200, Height: 100, ScaleFactor: 1, Atlas: sharedAtlas})
+	eng3 := engine.New(engine.Options{Width: 200, Height: 100, ScaleFactor: 1, Atlas: sharedAtlas})
 	eng3.Bind(rec, rec)
 	eng3.Mount(element.View("Shared Atlas Text"))
 	eng3.Flush()

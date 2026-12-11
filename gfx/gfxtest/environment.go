@@ -178,11 +178,10 @@ func (s *simulatedOpacityHost) current() float32 {
 func New(t testing.TB, w, h float32, opts ...Option) *Environment {
 	recorder := new(Recorder)
 	cfg := offscreen.Config{
-		Width:   w,
-		Height:  h,
-		Tray:    tray.NewMemoryTray(),
-		Driver:  recorder,
-		Surface: recorder,
+		Width:  w,
+		Height: h,
+		Tray:   tray.NewMemoryTray(),
+		Frames: recorder,
 	}
 	for _, opt := range opts {
 		opt(&cfg)
@@ -397,6 +396,12 @@ func (e *Environment) AtlasUploadCount() int {
 // LastScene returns the most recent frame or a zero snapshot if none was recorded.
 func (e *Environment) LastScene() SceneSnapshot {
 	return e.recorder.LastScene()
+}
+
+// LastDisplayList returns an independent copy of the most recent frame as a
+// display list, and whether one was recorded.
+func (e *Environment) LastDisplayList() (*backend.DisplayList, bool) {
+	return e.recorder.LastList()
 }
 
 // Tray returns the engine's [tray.MemoryTray], or nil if overridden with a

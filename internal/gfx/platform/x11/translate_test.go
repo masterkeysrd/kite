@@ -8,7 +8,6 @@ import (
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/linux/xkb"
 )
 
@@ -37,14 +36,14 @@ func TestParseScale(t *testing.T) {
 }
 
 func TestCursorNames(t *testing.T) {
-	shapes := []style.CursorShape{
-		style.CursorDefault,
-		style.CursorPointer,
-		style.CursorText,
-		style.CursorNotAllowed,
-		style.CursorGrab,
-		style.CursorResizeEW,
-		style.CursorResizeNS,
+	shapes := []backend.Cursor{
+		backend.CursorDefault,
+		backend.CursorPointer,
+		backend.CursorText,
+		backend.CursorNotAllowed,
+		backend.CursorGrab,
+		backend.CursorResizeEW,
+		backend.CursorResizeNS,
 	}
 	seen := make(map[string]bool)
 	for _, s := range shapes {

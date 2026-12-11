@@ -10,7 +10,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
+
+	"github.com/masterkeysrd/kite/internal/gpu"
 	gpubatch "github.com/masterkeysrd/kite/internal/gpu/batch"
 )
 
@@ -177,7 +179,7 @@ func newDriver(probe *SurfaceDesc, instanceExtensions []string, o options) (*Dri
 }
 
 // UploadAtlas validates and copies glyph and image atlas regions into shared device images.
-func (d *Driver) UploadAtlas(uploads []gpu.AtlasUpload) error {
+func (d *Driver) UploadAtlas(uploads []backend.TextureUpload) error {
 	if d == nil {
 		return errClosed
 	}
@@ -550,7 +552,7 @@ func (s *Surface) rebuildSwapchain() error {
 }
 
 // Render records and submits one frame for the scene.
-func (s *Surface) Render(scene *gpu.Scene) error {
+func (s *Surface) Render(scene *backend.DisplayList) error {
 	if s == nil || s.closed || s.driver == nil {
 		return errClosed
 	}
@@ -644,7 +646,7 @@ func (s *Surface) Render(scene *gpu.Scene) error {
 }
 
 // recordFrame records the clear, the pipeline state and one draw per batch.
-func (s *Surface) recordFrame(scene *gpu.Scene, renderPass, framebuffer uintptr, width, height uint32) error {
+func (s *Surface) recordFrame(scene *backend.DisplayList, renderPass, framebuffer uintptr, width, height uint32) error {
 	if err := s.commands.begin(&s.api); err != nil {
 		return err
 	}
@@ -741,7 +743,7 @@ func (s *Surface) recordSingleEffect(
 	pass uintptr,
 	fb uintptr,
 	gp uintptr,
-	clear gpu.Color,
+	clear backend.Color,
 	view0, view1 uintptr,
 	instIdx int,
 	width, height uint32,
@@ -763,7 +765,7 @@ func (s *Surface) recordSingleEffect(
 	return nil
 }
 
-func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, width, height uint32) error {
+func (s *Surface) recordEffects(scene *backend.DisplayList, finalPass, finalFB uintptr, width, height uint32) error {
 	d := s.driver.device
 	p := s.driver.pipeline
 	format := s.colorFormat()
@@ -847,7 +849,7 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 	cur := mainSlot
 
 	passOpen := false
-	openPass := func(slot effectSlot, pass uintptr, clear gpu.Color) {
+	openPass := func(slot effectSlot, pass uintptr, clear backend.Color) {
 		beginRenderPass(&s.api, s.commands, pass, slot.framebuffer, width, height, clear)
 		s.api.cmdBindPipeline(s.commands.buffer, pipelineBindPointGraphics, ep.graphics)
 		s.api.cmdSetViewport(s.commands.buffer, 0, 1, &s.viewport)
@@ -871,7 +873,7 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 		switch step.Kind {
 		case gpubatch.StepDraw:
 			if !passOpen {
-				openPass(cur, ep.loadPass, gpu.Color{})
+				openPass(cur, ep.loadPass, backend.Color{})
 			}
 			if err := s.descriptors.bindBatch(&s.api, s.commands, p.layout, step.BatchIndex); err != nil {
 				return err
@@ -881,21 +883,21 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 
 		case gpubatch.StepBackdropFilter:
 			closePass(cur)
-			if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+			if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, backend.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
 				return err
 			}
 			nextSet++
 			if step.HasBlur {
-				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchB.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, s.scratchA.block.view, step.InstanceIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchB.framebuffer, ep.replaceGraphics, backend.Color{}, 0, s.scratchA.block.view, step.InstanceIndex, width, height); err != nil {
 					return err
 				}
 				nextSet++
-				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, s.scratchB.block.view, step.InstanceIndex+1, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, backend.Color{}, s.scratchA.block.view, s.scratchB.block.view, step.InstanceIndex+1, width, height); err != nil {
 					return err
 				}
 				nextSet++
 			} else {
-				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, 0, step.InstanceIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, backend.Color{}, s.scratchA.block.view, 0, step.InstanceIndex, width, height); err != nil {
 					return err
 				}
 				nextSet++
@@ -915,7 +917,7 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 				target:      layerT,
 			}
 			s.activeLayers = append(s.activeLayers, cur)
-			openPass(cur, ep.clearPass, gpu.Color{})
+			openPass(cur, ep.clearPass, backend.Color{})
 
 		case gpubatch.StepPopBlend:
 			closePass(cur)
@@ -926,12 +928,12 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 			s.activeLayers = s.activeLayers[:len(s.activeLayers)-1]
 			cur = s.activeLayers[len(s.activeLayers)-1]
 			if step.CopyIndex >= 0 {
-				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, gpu.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.clearPass, s.scratchA.framebuffer, ep.replaceGraphics, backend.Color{}, 0, cur.view, step.CopyIndex, width, height); err != nil {
 					s.layerPool = append(s.layerPool, src.target)
 					return err
 				}
 				nextSet++
-				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, gpu.Color{}, s.scratchA.block.view, src.view, step.InstanceIndex, width, height); err != nil {
+				if err := s.recordSingleEffect(nextSet, ep.loadPass, cur.framebuffer, ep.replaceGraphics, backend.Color{}, s.scratchA.block.view, src.view, step.InstanceIndex, width, height); err != nil {
 					s.layerPool = append(s.layerPool, src.target)
 					return err
 				}
@@ -949,7 +951,7 @@ func (s *Surface) recordEffects(scene *gpu.Scene, finalPass, finalFB uintptr, wi
 	}
 
 	if isSwapchain {
-		return s.recordSingleEffect(nextSet, finalPass, finalFB, swapchainReplaceGP, gpu.Color{}, 0, mainSlot.view, copyIdx, width, height)
+		return s.recordSingleEffect(nextSet, finalPass, finalFB, swapchainReplaceGP, backend.Color{}, 0, mainSlot.view, copyIdx, width, height)
 	}
 	transitionImage(&s.api, s.commands, s.target.block.image, &s.target.block.layout,
 		pipelineStageTransferBit, accessTransferReadBit, imageLayoutTransferSrcOptimal)
@@ -971,7 +973,7 @@ func (s *Surface) instanceBytes() uint64 {
 
 // prepareBuffer grows the combined uniform/instance buffer when needed and writes this
 // frame's contents into it.
-func (s *Surface) prepareBuffer(scene *gpu.Scene) error {
+func (s *Surface) prepareBuffer(scene *backend.DisplayList) error {
 	instances := s.batcher.Instances
 	required := instanceOffset + len(instances)*int(unsafe.Sizeof(gpubatch.Instance{}))
 	if required > s.capacity {
@@ -989,9 +991,10 @@ func (s *Surface) prepareBuffer(scene *gpu.Scene) error {
 		return errors.New("vulkan: frame buffer unavailable")
 	}
 
+	size, scale := scene.Viewport()
 	viewport := gpubatch.ViewportUniform{
-		Size:  [2]float32{scene.Viewport().Width, scene.Viewport().Height},
-		Scale: scene.ScaleFactor(),
+		Size:  [2]float32{size.Width, size.Height},
+		Scale: scale,
 	}
 	uniform := mappedSlice[gpubatch.ViewportUniform](s.buffer.mapped, 1)
 	uniform[0] = viewport
@@ -1052,7 +1055,7 @@ func (s *Surface) Close() error {
 	return err
 }
 
-func (s *Surface) closeLocked(destroySurfaceHandle bool) error {
+func (s *Surface) closeLocked(destroyOwnedSurface bool) error {
 	if s.closed {
 		return nil
 	}
@@ -1083,7 +1086,7 @@ func (s *Surface) closeLocked(destroySurfaceHandle bool) error {
 			s.descriptors.destroy(&s.api, d)
 			s.descriptors = nil
 		}
-		if destroySurfaceHandle && s.surface.Handle != 0 && s.api.destroySurfaceKHRProc != 0 && d.instance != 0 {
+		if destroyOwnedSurface && s.surface.Handle != 0 && s.api.destroySurfaceKHRProc != 0 && d.instance != 0 {
 			s.api.destroySurfaceKHR(d.instance, s.surface.Handle, 0)
 			s.surface.Handle = 0
 		}

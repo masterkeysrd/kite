@@ -1,17 +1,45 @@
 package paint
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	port "github.com/masterkeysrd/kite/internal/gfx"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
+	"github.com/masterkeysrd/kite/internal/gpu"
+	"github.com/masterkeysrd/kite/internal/gpu/gputest"
 	"github.com/masterkeysrd/kite/internal/layout"
 	"github.com/masterkeysrd/kite/internal/render"
 )
+
+var frameLists sync.Map
+
+func paintFrame(p *Painter, view *render.RenderView) {
+	var list *backend.DisplayList
+	if v, ok := frameLists.Load(p); ok {
+		list = v.(*backend.DisplayList)
+	} else {
+		list = backend.NewDisplayList()
+		frameLists.Store(p, list)
+	}
+	list.Reset()
+	list.SetViewport(p.Scene.Viewport(), p.Scene.ScaleFactor())
+	p.Scene.Begin(list)
+	p.Paint(view, nil)
+	p.Scene.End()
+}
+
+func lastFrame(p *Painter) gputest.FrameSnapshot {
+	v, ok := frameLists.Load(p)
+	if !ok {
+		return gputest.FrameSnapshot{}
+	}
+	return gputest.Snapshot(v.(*backend.DisplayList))
+}
 
 func buildBenchPaintTree(t testing.TB, count int, clipped bool, offscreen bool) (*Painter, *render.RenderView) {
 	t.Helper()
@@ -77,17 +105,18 @@ func buildBenchPaintTree(t testing.TB, count int, clipped bool, offscreen bool) 
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
 	// Warm glyph atlas once.
-	painter.Paint(view, nil)
+	paintFrame(painter, view)
 	return painter, view
 }
 
 func TestPainterOffscreenCulling(t *testing.T) {
 	painter, view := buildBenchPaintTree(t, 20, true, true)
-	painter.Paint(view, nil)
-	if n := len(painter.Scene.Quads()); n != 0 {
+	paintFrame(painter, view)
+	frame := lastFrame(painter)
+	if n := len(frame.Rects); n != 0 {
 		t.Fatalf("expected 0 quads for offscreen cards, got %d", n)
 	}
-	if n := len(painter.Scene.Glyphs()); n != 0 {
+	if n := len(frame.Glyphs); n != 0 {
 		t.Fatalf("expected 0 glyphs for offscreen cards, got %d", n)
 	}
 }
@@ -96,7 +125,7 @@ func BenchmarkPainter_VisibleCards(b *testing.B) {
 	painter, view := buildBenchPaintTree(b, 16, false, false)
 	b.ReportAllocs()
 	for b.Loop() {
-		painter.Paint(view, nil)
+		paintFrame(painter, view)
 	}
 }
 
@@ -104,7 +133,7 @@ func BenchmarkPainter_ClippedCards(b *testing.B) {
 	painter, view := buildBenchPaintTree(b, 16, true, false)
 	b.ReportAllocs()
 	for b.Loop() {
-		painter.Paint(view, nil)
+		paintFrame(painter, view)
 	}
 }
 
@@ -112,7 +141,7 @@ func BenchmarkPainter_OffscreenCulled(b *testing.B) {
 	painter, view := buildBenchPaintTree(b, 64, true, true)
 	b.ReportAllocs()
 	for b.Loop() {
-		painter.Paint(view, nil)
+		paintFrame(painter, view)
 	}
 }
 
@@ -168,25 +197,25 @@ func TestPainterScrollbarHoverAndActiveColors(t *testing.T) {
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
 	// Resting state.
-	painter.Paint(view, nil)
-	quads := painter.Scene.Quads()
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
+	paintFrame(painter, view)
+	quads := lastFrame(painter).Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(thumb.R, thumb.G, thumb.B, thumb.A) {
 		t.Fatalf("resting thumb = %+v, want %+v", got, thumb)
 	}
 
 	// Hovered state.
 	painter.HoveredScrollbar = ScrollbarTarget{Object: ro, Axis: port.ScrollbarAxisY, Part: port.ScrollbarPartThumb}
-	painter.Paint(view, nil)
-	quads = painter.Scene.Quads()
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(hover.R, hover.G, hover.B, hover.A) {
+	paintFrame(painter, view)
+	quads = lastFrame(painter).Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(hover.R, hover.G, hover.B, hover.A) {
 		t.Fatalf("hovered thumb = %+v, want %+v", got, hover)
 	}
 
 	// Active state overrides hover.
 	painter.ActiveScrollbar = ScrollbarTarget{Object: ro, Axis: port.ScrollbarAxisY, Part: port.ScrollbarPartThumb}
-	painter.Paint(view, nil)
-	quads = painter.Scene.Quads()
-	if got := quads[len(quads)-1].Background; got != gpu.RGBA8(active.R, active.G, active.B, active.A) {
+	paintFrame(painter, view)
+	quads = lastFrame(painter).Rects
+	if got := quads[len(quads)-1].Background; got != backend.RGBA8(active.R, active.G, active.B, active.A) {
 		t.Fatalf("active thumb = %+v, want %+v", got, active)
 	}
 }
@@ -237,7 +266,7 @@ func BenchmarkPainter_Scrollbars(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		painter.Paint(view, nil)
+		paintFrame(painter, view)
 	}
 }
 
@@ -276,8 +305,8 @@ func TestPainterSuppressedBorders(t *testing.T) {
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
-	painter.Paint(view, nil)
-	quads := painter.Scene.Quads()
+	paintFrame(painter, view)
+	quads := lastFrame(painter).Rects
 	if len(quads) != 1 {
 		t.Fatalf("expected 1 quad, got %d", len(quads))
 	}
@@ -287,7 +316,7 @@ func TestPainterSuppressedBorders(t *testing.T) {
 	if q.Bounds != wantBounds {
 		t.Errorf("quad Bounds = %+v, want %+v", q.Bounds, wantBounds)
 	}
-	wantWidths := gpu.BorderWidths{Top: 0, Right: 1, Bottom: 1, Left: 0}
+	wantWidths := backend.BorderWidths{Top: 0, Right: 1, Bottom: 1, Left: 0}
 	if q.BorderWidths != wantWidths {
 		t.Errorf("quad BorderWidths = %+v, want %+v", q.BorderWidths, wantWidths)
 	}
@@ -343,7 +372,7 @@ func BenchmarkPainter_CollapsedTable(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		painter.Paint(view, nil)
+		paintFrame(painter, view)
 	}
 }
 
@@ -408,18 +437,19 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 	}
 	view.SetCachedLayout(layout.ConstraintSpace{}, rootFrag)
 
-	painter.Paint(view, nil)
+	paintFrame(painter, view)
 
-	cmds := painter.Scene.Commands()
-	wantKinds := []gpu.CommandKind{
-		gpu.CmdBackdropFilter,
-		gpu.CmdPushBlend,
-		gpu.CmdQuad,
-		gpu.CmdQuad,
-		gpu.CmdPopBlend,
-		gpu.CmdPushBlend,
-		gpu.CmdQuad,
-		gpu.CmdPopBlend,
+	frame := lastFrame(painter)
+	cmds := frame.Commands
+	wantKinds := []gputest.CommandKind{
+		gputest.CmdBackdropFilter,
+		gputest.CmdPushBlend,
+		gputest.CmdRect,
+		gputest.CmdRect,
+		gputest.CmdPopBlend,
+		gputest.CmdPushBlend,
+		gputest.CmdRect,
+		gputest.CmdPopBlend,
 	}
 	if len(cmds) != len(wantKinds) {
 		t.Fatalf("commands = %+v, want %d commands", cmds, len(wantKinds))
@@ -429,11 +459,11 @@ func TestPainterBackdropFilterAndMixBlendMode(t *testing.T) {
 			t.Errorf("cmd[%d].Kind = %v, want %v", i, cmds[i].Kind, k)
 		}
 	}
-	bfs := painter.Scene.BackdropFilters()
+	bfs := frame.BackdropFilters
 	if len(bfs) != 1 || bfs[0].BlurRadius != 8 || !bfs[0].HasMatrix || bfs[0].Matrix != bf.Matrix() {
 		t.Fatalf("BackdropFilters = %+v", bfs)
 	}
-	if got := painter.Scene.Blends(); len(got) != 2 || got[0] != gpu.BlendMultiply || got[1] != gpu.BlendScreen {
+	if got := frame.Blends; len(got) != 2 || got[0] != backend.BlendMultiply || got[1] != backend.BlendScreen {
 		t.Fatalf("Blends = %v, want [multiply screen]", got)
 	}
 }
@@ -442,25 +472,25 @@ func TestMixBlendModeMatchesGPUBlendMode(t *testing.T) {
 	tests := []struct {
 		name  string
 		style style.MixBlendMode
-		gpu   gpu.BlendMode
+		gpu   backend.BlendMode
 	}{
-		{"normal", style.BlendNormal, gpu.BlendNormal},
-		{"multiply", style.BlendMultiply, gpu.BlendMultiply},
-		{"screen", style.BlendScreen, gpu.BlendScreen},
-		{"overlay", style.BlendOverlay, gpu.BlendOverlay},
-		{"darken", style.BlendDarken, gpu.BlendDarken},
-		{"lighten", style.BlendLighten, gpu.BlendLighten},
-		{"color-dodge", style.BlendColorDodge, gpu.BlendColorDodge},
-		{"color-burn", style.BlendColorBurn, gpu.BlendColorBurn},
-		{"hard-light", style.BlendHardLight, gpu.BlendHardLight},
-		{"soft-light", style.BlendSoftLight, gpu.BlendSoftLight},
-		{"difference", style.BlendDifference, gpu.BlendDifference},
-		{"exclusion", style.BlendExclusion, gpu.BlendExclusion},
+		{"normal", style.BlendNormal, backend.BlendNormal},
+		{"multiply", style.BlendMultiply, backend.BlendMultiply},
+		{"screen", style.BlendScreen, backend.BlendScreen},
+		{"overlay", style.BlendOverlay, backend.BlendOverlay},
+		{"darken", style.BlendDarken, backend.BlendDarken},
+		{"lighten", style.BlendLighten, backend.BlendLighten},
+		{"color-dodge", style.BlendColorDodge, backend.BlendColorDodge},
+		{"color-burn", style.BlendColorBurn, backend.BlendColorBurn},
+		{"hard-light", style.BlendHardLight, backend.BlendHardLight},
+		{"soft-light", style.BlendSoftLight, backend.BlendSoftLight},
+		{"difference", style.BlendDifference, backend.BlendDifference},
+		{"exclusion", style.BlendExclusion, backend.BlendExclusion},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := gpu.BlendMode(tc.style); got != tc.gpu {
-				t.Errorf("gpu.BlendMode(style %d) = %d, want %d", tc.style, got, tc.gpu)
+			if got := backend.BlendMode(tc.style); got != tc.gpu {
+				t.Errorf("backend.BlendMode(style %d) = %d, want %d", tc.style, got, tc.gpu)
 			}
 		})
 	}
@@ -505,23 +535,23 @@ func TestPainterSharedAtlasReusesGlyphs(t *testing.T) {
 
 	p1 := New(fonts, sharedAtlas)
 	p1.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
-	p1.Paint(view, nil)
+	paintFrame(p1, view)
 	uploads1 := sharedAtlas.DrainUploads()
 	if len(uploads1) == 0 {
 		t.Fatal("expected first painter to upload glyphs into shared atlas")
 	}
-	glyphs1 := append([]gpu.GlyphInstance(nil), p1.Scene.Glyphs()...)
+	glyphs1 := append([]backend.Glyph(nil), lastFrame(p1).Glyphs...)
 	if len(glyphs1) == 0 {
 		t.Fatal("expected glyphs painted on first painter")
 	}
 
 	p2 := New(fonts, sharedAtlas)
 	p2.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
-	p2.Paint(view, nil)
+	paintFrame(p2, view)
 	if uploads2 := sharedAtlas.PendingUploads(); len(uploads2) != 0 {
 		t.Fatalf("expected 0 extra uploads on second painter sharing atlas, got %d", len(uploads2))
 	}
-	glyphs2 := p2.Scene.Glyphs()
+	glyphs2 := lastFrame(p2).Glyphs
 	if len(glyphs2) != len(glyphs1) {
 		t.Fatalf("second painter glyphs = %d, want %d", len(glyphs2), len(glyphs1))
 	}
@@ -566,13 +596,13 @@ func BenchmarkPainter_SharedAtlas(b *testing.B) {
 
 	warmup := New(fonts, sharedAtlas)
 	warmup.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
-	warmup.Paint(view, nil)
+	paintFrame(warmup, view)
 	sharedAtlas.DrainUploads()
 
 	b.ReportAllocs()
 	for b.Loop() {
 		p := New(fonts, sharedAtlas)
 		p.Scene.SetViewport(geom.Size{Width: 400, Height: 200}, 1)
-		p.Paint(view, nil)
+		paintFrame(p, view)
 	}
 }

@@ -6,26 +6,39 @@ import (
 
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/tests/data"
 )
 
-type benchmarkDriver struct{ glyphs int }
+type benchmarkDriver struct {
+	glyphs int
+	list   *backend.DisplayList
+}
 
-var (
-	_ gfx.Driver  = (*benchmarkDriver)(nil)
-	_ gfx.Surface = (*benchmarkDriver)(nil)
-)
+var _ offscreen.Frames = (*benchmarkDriver)(nil)
 
-func (*benchmarkDriver) Resize(int, int, float32) error      { return nil }
-func (*benchmarkDriver) UploadAtlas([]gfx.AtlasUpload) error { return nil }
-func (d *benchmarkDriver) Render(scene *gfx.Scene) error {
-	d.glyphs = len(scene.Glyphs())
+func (*benchmarkDriver) UploadTextures([]backend.TextureUpload) error { return nil }
+
+func (d *benchmarkDriver) BeginFrame() backend.Surface {
+	if d.list == nil {
+		d.list = backend.NewDisplayList()
+	}
+	d.list.Reset()
+	return d.list
+}
+
+func (d *benchmarkDriver) EndFrame() error {
+	d.glyphs = 0
+	for it := range d.list.Items() {
+		if it.Kind() == backend.ItemGlyphs {
+			d.glyphs += len(it.Glyphs())
+		}
+	}
 	return nil
 }
-func (*benchmarkDriver) Close() error { return nil }
 
 const (
 	cellWidth       = 8
@@ -57,10 +70,9 @@ func mountDashboard(tb testing.TB, d data.Dashboard) (*gfx.Engine, []dom.TextNod
 
 func mountDashboardWithDriver(tb testing.TB, d data.Dashboard, driver *benchmarkDriver) (*gfx.Engine, []dom.TextNode) {
 	eng := offscreen.New(offscreen.Config{
-		Width:   dashboardWidth,
-		Height:  dashboardHeight,
-		Driver:  driver,
-		Surface: driver,
+		Width:  dashboardWidth,
+		Height: dashboardHeight,
+		Frames: driver,
 	})
 	tb.Cleanup(eng.Close)
 

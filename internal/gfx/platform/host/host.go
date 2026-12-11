@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 // ErrUnsupportedPlatform is returned when a native windowing backend is not
@@ -29,17 +28,13 @@ type State struct {
 }
 
 // Backend is an in-process replacement for the native windowing layer and GPU
-// device, used by test harnesses. A Host built with one selects it exactly
+// driver, used by test harnesses. A Host built with one selects it exactly
 // like it would a native backend: windows opened through [Host.OpenApp] are
 // resolved by [Host.PrepareWindow] first.
 type Backend struct {
-	// App is the platform event loop. Required.
+	// App is the platform event loop with its texture sink; its windows
+	// present display lists. Required.
 	App backend.App
-	// Driver is the shared GPU driver. When nil, windows use a no-op driver.
-	Driver gpu.Driver
-	// OpenSurface creates the presentation surface of one window. When nil,
-	// windows use a no-op surface.
-	OpenSurface func(backend.Window) (gpu.Surface, error)
 }
 
 // Host holds the process-lifetime inputs to window creation: the environment
@@ -167,38 +162,34 @@ func (h *Host) PrepareWindow(opts backend.WindowOptions) (backend.WindowOptions,
 	return opts, warns, nil
 }
 
-// OpenApp opens a shared native application loop. Windows opened through the
-// returned app are prepared with [Host.PrepareWindow] automatically.
-func (h *Host) OpenApp(opts backend.AppOptions) (backend.App, error) {
+// OpenApp opens a shared application loop together with its GPU driver.
+// Windows opened through the returned app are prepared with
+// [Host.PrepareWindow] automatically. teardown, when non-nil, runs once when
+// the app finishes (after its loop ends, or on [App.Close]) and before the
+// GPU driver closes; callers close their windows there.
+func (h *Host) OpenApp(opts backend.AppOptions, teardown func()) (*App, error) {
 	opts.Env = h.env
 	opts.DisplayBackend = h.app.DisplayBackend.Value
-	var app backend.App
+	opts.GPU = backend.GPUOptions{
+		Driver:     h.app.Driver.Value,
+		Validation: h.app.GPUValidation.Value,
+	}
+	app := &App{h: h, teardown: teardown}
 	if h.backend != nil {
-		app = h.backend.App
-	} else {
-		var err error
-		if app, err = openApp(opts); err != nil {
-			return nil, err
-		}
+		app.win = h.backend.App
+		app.up = h.backend.App
+		return app, nil
 	}
-	return &hostApp{App: app, h: h}, nil
-}
-
-type hostApp struct {
-	backend.App
-	h *Host
-}
-
-var _ backend.App = (*hostApp)(nil)
-
-func (a *hostApp) OpenWindow(opts backend.WindowOptions, handler backend.Handler) (backend.Window, error) {
-	prepared, _, err := a.h.PrepareWindow(opts)
+	r := newRenderer()
+	win, err := openApp(opts, r)
 	if err != nil {
 		return nil, err
 	}
-	win, err := a.App.OpenWindow(prepared, handler)
+	drv, open, err := openGPU(opts.GPU)
 	if err != nil {
 		return nil, err
 	}
-	return win, nil
+	r.bind(drv, open)
+	app.win, app.r = win, r
+	return app, nil
 }

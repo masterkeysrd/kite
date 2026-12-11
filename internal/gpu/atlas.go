@@ -6,25 +6,8 @@ import (
 	"slices"
 
 	"github.com/masterkeysrd/kite/core/geom"
+	"github.com/masterkeysrd/kite/gfx/backend"
 )
-
-type TextureFormat uint8
-
-const (
-	FormatR8 TextureFormat = iota
-	FormatRGBA8
-)
-
-func (f TextureFormat) BytesPerPixel() int {
-	switch f {
-	case FormatR8:
-		return 1
-	case FormatRGBA8:
-		return 4
-	default:
-		return 0
-	}
-}
 
 type AtlasKey struct {
 	Namespace       uint8
@@ -53,23 +36,8 @@ func ImageAtlasKey(imageID uint64) AtlasKey {
 	}
 }
 
-type AtlasRegion struct {
-	Page                uint16
-	Format              TextureFormat
-	X, Y, Width, Height uint16
-	UV                  geom.Rect
-}
-
-type AtlasUpload struct {
-	Page                  uint16
-	Format                TextureFormat
-	PageWidth, PageHeight uint16
-	X, Y, Width, Height   uint16
-	Pixels                []byte
-}
-
 type atlasPage struct {
-	format                     TextureFormat
+	format                     backend.TextureFormat
 	size                       int
 	nextX, shelfY, shelfHeight int
 }
@@ -102,10 +70,10 @@ func (p *atlasPage) place(size, width, height int) (geom.CellPoint, bool) {
 // page keeps its size, so regions and their UVs never move.
 type Atlas struct {
 	maxPageSize   int
-	regions       map[AtlasKey]AtlasRegion
+	regions       map[AtlasKey]backend.TextureRegion
 	glyphBearings map[AtlasKey]geom.Point
 	pages         []atlasPage
-	uploads       []AtlasUpload
+	uploads       []backend.TextureUpload
 }
 
 // NewAtlas returns an atlas whose pages are at most maxPageSize texels on a
@@ -116,51 +84,51 @@ func NewAtlas(maxPageSize int) *Atlas {
 	}
 	return &Atlas{
 		maxPageSize:   min(maxPageSize, math.MaxUint16),
-		regions:       make(map[AtlasKey]AtlasRegion),
+		regions:       make(map[AtlasKey]backend.TextureRegion),
 		glyphBearings: make(map[AtlasKey]geom.Point),
 	}
 }
-func (a *Atlas) Lookup(key AtlasKey) (AtlasRegion, bool) {
+func (a *Atlas) Lookup(key AtlasKey) (backend.TextureRegion, bool) {
 	r, ok := a.regions[key]
 	return r, ok
 }
 
-func (a *Atlas) LookupGlyph(key AtlasKey) (AtlasRegion, geom.Point, bool) {
+func (a *Atlas) LookupGlyph(key AtlasKey) (backend.TextureRegion, geom.Point, bool) {
 	region, ok := a.regions[key]
 	if !ok {
-		return AtlasRegion{}, geom.Point{}, false
+		return backend.TextureRegion{}, geom.Point{}, false
 	}
 	bearing, ok := a.glyphBearings[key]
 	if !ok {
-		return AtlasRegion{}, geom.Point{}, false
+		return backend.TextureRegion{}, geom.Point{}, false
 	}
 	return region, bearing, true
 }
 
-func (a *Atlas) InsertGlyph(key AtlasKey, format TextureFormat, width, height int, bearing geom.Point, pixels []byte) (AtlasRegion, error) {
+func (a *Atlas) InsertGlyph(key AtlasKey, format backend.TextureFormat, width, height int, bearing geom.Point, pixels []byte) (backend.TextureRegion, error) {
 	if region, _, ok := a.LookupGlyph(key); ok {
 		return region, nil
 	}
 	if width <= 0 || height <= 0 {
-		a.regions[key] = AtlasRegion{}
+		a.regions[key] = backend.TextureRegion{}
 		a.glyphBearings[key] = bearing
-		return AtlasRegion{}, nil
+		return backend.TextureRegion{}, nil
 	}
 	region, err := a.Insert(key, format, width, height, pixels)
 	if err != nil {
-		return AtlasRegion{}, err
+		return backend.TextureRegion{}, err
 	}
 	a.glyphBearings[key] = bearing
 	return region, nil
 }
 
-func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pixels []byte) (AtlasRegion, error) {
+func (a *Atlas) Insert(key AtlasKey, format backend.TextureFormat, width, height int, pixels []byte) (backend.TextureRegion, error) {
 	if r, ok := a.Lookup(key); ok {
 		return r, nil
 	}
 
 	if width <= 0 || height <= 0 || width > a.maxPageSize || height > a.maxPageSize {
-		return AtlasRegion{}, fmt.Errorf(
+		return backend.TextureRegion{}, fmt.Errorf(
 			"atlas: dimensions %dx%d outside page size %d",
 			width, height, a.maxPageSize,
 		)
@@ -168,17 +136,17 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 
 	bpp := format.BytesPerPixel()
 	if bpp == 0 {
-		return AtlasRegion{}, fmt.Errorf("atlas: unsupported texture format %d", format)
+		return backend.TextureRegion{}, fmt.Errorf("atlas: unsupported texture format %d", format)
 	}
 
 	expected := int64(width) * int64(height) * int64(bpp)
 	if int64(len(pixels)) != expected {
-		return AtlasRegion{}, fmt.Errorf("atlas: got %d pixel bytes, want %d", len(pixels), expected)
+		return backend.TextureRegion{}, fmt.Errorf("atlas: got %d pixel bytes, want %d", len(pixels), expected)
 	}
 
 	page, pageSize, origin, err := a.place(format, width, height)
 	if err != nil {
-		return AtlasRegion{}, err
+		return backend.TextureRegion{}, err
 	}
 
 	bounds := geom.RectAs[float32](geom.RectOf[int]{
@@ -189,7 +157,7 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 		},
 	})
 	size := float32(pageSize)
-	region := AtlasRegion{
+	region := backend.TextureRegion{
 		Page: page, Format: format,
 		X:      uint16(origin.X),
 		Y:      uint16(origin.Y),
@@ -205,7 +173,7 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 		},
 	}
 	a.regions[key] = region
-	a.uploads = append(a.uploads, AtlasUpload{
+	a.uploads = append(a.uploads, backend.TextureUpload{
 		Page:       page,
 		Format:     format,
 		PageWidth:  uint16(pageSize),
@@ -221,7 +189,7 @@ func (a *Atlas) Insert(key AtlasKey, format TextureFormat, width, height int, pi
 
 // place finds room for a width×height item in a page of format, opening a
 // new page when none fits. It returns the page index and its size.
-func (a *Atlas) place(format TextureFormat, width, height int) (uint16, int, geom.CellPoint, error) {
+func (a *Atlas) place(format backend.TextureFormat, width, height int) (uint16, int, geom.CellPoint, error) {
 	size := min(minAtlasPageSize, a.maxPageSize)
 	for i := range a.pages {
 		p := &a.pages[i]
@@ -247,10 +215,14 @@ func (a *Atlas) place(format TextureFormat, width, height int) (uint16, int, geo
 }
 
 // PendingUploads returns a borrowed, read-only view. DrainUploads transfers ownership instead.
-func (a *Atlas) PendingUploads() []AtlasUpload { return a.uploads }
-func (a *Atlas) DrainUploads() []AtlasUpload   { uploads := a.uploads; a.uploads = nil; return uploads }
-func (a *Atlas) ClearUploads()                 { clear(a.uploads); a.uploads = a.uploads[:0] }
-func (a *Atlas) PageCount() int                { return len(a.pages) }
+func (a *Atlas) PendingUploads() []backend.TextureUpload { return a.uploads }
+func (a *Atlas) DrainUploads() []backend.TextureUpload {
+	uploads := a.uploads
+	a.uploads = nil
+	return uploads
+}
+func (a *Atlas) ClearUploads()  { clear(a.uploads); a.uploads = a.uploads[:0] }
+func (a *Atlas) PageCount() int { return len(a.pages) }
 func (a *Atlas) Reset() {
 	a.ClearUploads()
 	clear(a.regions)

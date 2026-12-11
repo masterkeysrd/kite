@@ -4,10 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
@@ -17,8 +18,8 @@ import (
 
 const highlightAlpha = 110.0 / 255.0
 
-func highlightQuads(quads []gpu.Quad) []gpu.Quad {
-	var out []gpu.Quad
+func highlightQuads(quads []backend.Rect) []backend.Rect {
+	var out []backend.Rect
 	for _, q := range quads {
 		if q.Background.A > highlightAlpha-0.01 && q.Background.A < highlightAlpha+0.01 &&
 			q.Background.B > q.Background.R {
@@ -50,7 +51,7 @@ func TestGfxDragSelection(t *testing.T) {
 	if got := sel.String(); got != "Hello " {
 		t.Errorf("selection = %q, want %q", got, "Hello ")
 	}
-	if n := len(highlightQuads(env.LastScene().Quads)); n != 1 {
+	if n := len(highlightQuads(env.LastScene().Rects)); n != 1 {
 		t.Errorf("highlight quads = %d, want 1", n)
 	}
 }
@@ -109,7 +110,7 @@ func TestGfxInputDragSelection(t *testing.T) {
 	if got := field.SelectedText(); !strings.Contains("blue", got) || got == "" {
 		t.Errorf("selected text = %q, want a prefix of 'blue'", got)
 	}
-	if n := len(highlightQuads(env.LastScene().Quads)); n == 0 {
+	if n := len(highlightQuads(env.LastScene().Rects)); n == 0 {
 		t.Error("no highlight quad for input selection")
 	}
 }
@@ -143,14 +144,14 @@ func TestGfxScrolledSelectionFollowsScroll(t *testing.T) {
 	if sel.RangeCount() != 1 || sel.String() == "" {
 		t.Fatalf("drag produced selection %d/%q", sel.RangeCount(), sel.String())
 	}
-	before := highlightQuads(env.LastScene().Quads)
+	before := highlightQuads(env.LastScene().Rects)
 	if len(before) == 0 {
 		t.Fatal("no highlight quad before scroll")
 	}
 
 	list.ScrollBy(0, 20)
 	env.Flush()
-	after := highlightQuads(env.LastScene().Quads)
+	after := highlightQuads(env.LastScene().Rects)
 	if len(after) == 0 {
 		t.Fatal("no highlight quad after scroll")
 	}
@@ -174,7 +175,7 @@ func TestGfxSelectionRuleColors(t *testing.T) {
 	}
 
 	var found bool
-	for _, q := range env.LastScene().Quads {
+	for _, q := range env.LastScene().Rects {
 		if q.Background.A > 0.3 && q.Background.R < 0.1 && q.Background.B > q.Background.R {
 			if q.Background.R < 0.06 && q.Background.G < 0.15 && q.Background.B > 0.15 {
 				found = true

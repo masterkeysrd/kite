@@ -629,7 +629,7 @@ var weightSamples = []weightSample{
 
 var codeSnippets = []string{
 	`fmt.Println("こんにちは 🚀")`,
-	`gpu.FormatRGBA8`,
+	`backend.FormatRGBA8`,
 	`shaping.Fontmap`,
 }
 

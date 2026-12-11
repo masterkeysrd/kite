@@ -7,29 +7,40 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/offscreen"
 	"github.com/masterkeysrd/kite/gfx/style"
 )
 
-type countingDriver struct {
-	renders, closes atomic.Int32
-	w, h            atomic.Int32
+type countingFrames struct {
+	uploads, renders atomic.Int32
+	w, h             atomic.Int32
+	list             *backend.DisplayList
 }
 
-var (
-	_ gfx.Driver  = (*countingDriver)(nil)
-	_ gfx.Surface = (*countingDriver)(nil)
-)
+var _ offscreen.Frames = (*countingFrames)(nil)
 
-func (d *countingDriver) Resize(w, h int, _ float32) error {
-	d.w.Store(int32(w))
-	d.h.Store(int32(h))
+func (f *countingFrames) UploadTextures(uploads []backend.TextureUpload) error {
+	f.uploads.Add(int32(len(uploads)))
 	return nil
 }
-func (*countingDriver) UploadAtlas([]gfx.AtlasUpload) error { return nil }
-func (d *countingDriver) Render(*gfx.Scene) error           { d.renders.Add(1); return nil }
-func (d *countingDriver) Close() error                      { d.closes.Add(1); return nil }
+
+func (f *countingFrames) BeginFrame() backend.Surface {
+	if f.list == nil {
+		f.list = backend.NewDisplayList()
+	}
+	f.list.Reset()
+	return f.list
+}
+
+func (f *countingFrames) EndFrame() error {
+	f.renders.Add(1)
+	vp, scale := f.list.Viewport()
+	f.w.Store(int32(vp.Width * scale))
+	f.h.Store(int32(vp.Height * scale))
+	return nil
+}
 
 type fakeClipboard struct{ gfx.Clipboard }
 
@@ -83,80 +94,50 @@ func TestOffscreenRunStopsOnClose(t *testing.T) {
 	}
 }
 
-func TestOffscreenCustomRunPresentsFramesAndClosesDriverOnce(t *testing.T) {
-	drv := new(countingDriver)
+func TestOffscreenCustomRunPresentsFrames(t *testing.T) {
+	frames := new(countingFrames)
 	app := offscreen.New(offscreen.Config{
 		Width:       200,
 		Height:      100,
 		ScaleFactor: 2,
-		Driver:      drv,
-		Surface:     drv,
+		Frames:      frames,
 	})
 	app.Mount(element.View("hello").Style(style.S().Width(style.Px(50))))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := runAsync(app, ctx)
-	waitFor(t, func() bool { return drv.renders.Load() > 0 })
+	waitFor(t, func() bool { return frames.renders.Load() > 0 })
 	cancel()
 	if err := waitRun(t, done); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
-	if got := drv.closes.Load(); got != 1 {
-		t.Fatalf("driver closed %d times, want 1", got)
-	}
-	if w, h := drv.w.Load(), drv.h.Load(); w != 400 || h != 200 {
-		t.Fatalf("driver size = %dx%d px, want 400x200", w, h)
+	if w, h := frames.w.Load(), frames.h.Load(); w != 400 || h != 200 {
+		t.Fatalf("presented size = %dx%d px, want 400x200", w, h)
 	}
 }
 
-type splitDriver struct {
-	uploads, closes atomic.Int32
-}
-
-var _ gfx.Driver = (*splitDriver)(nil)
-
-func (d *splitDriver) UploadAtlas([]gfx.AtlasUpload) error { d.uploads.Add(1); return nil }
-func (d *splitDriver) Close() error                        { d.closes.Add(1); return nil }
-
-type splitSurface struct {
-	resizes, renders, closes atomic.Int32
-}
-
-var _ gfx.Surface = (*splitSurface)(nil)
-
-func (s *splitSurface) Resize(int, int, float32) error { s.resizes.Add(1); return nil }
-func (s *splitSurface) Render(*gfx.Scene) error        { s.renders.Add(1); return nil }
-func (s *splitSurface) Close() error                   { s.closes.Add(1); return nil }
-
-func TestOffscreenCustomSeparateDriverAndSurface(t *testing.T) {
-	drv := new(splitDriver)
-	surf := new(splitSurface)
+func TestOffscreenFramesReceiveUploadsAndLists(t *testing.T) {
+	frames := new(countingFrames)
 	eng := offscreen.New(offscreen.Config{
 		Width:       200,
 		Height:      100,
 		ScaleFactor: 2,
-		Driver:      drv,
-		Surface:     surf,
+		Frames:      frames,
 	})
 	eng.Mount(element.View("hello").Style(style.S().Width(style.Px(80))))
 	eng.Flush()
 	if err := eng.Err(); err != nil {
 		t.Fatalf("Flush() err = %v", err)
 	}
-	if drv.uploads.Load() == 0 {
-		t.Fatal("expected atlas uploads on separate Driver")
+	if frames.renders.Load() == 0 {
+		t.Fatal("expected a presented display list")
 	}
-	if surf.resizes.Load() == 0 || surf.renders.Load() == 0 {
-		t.Fatalf("expected Resize/Render on separate Surface, got resizes=%d renders=%d",
-			surf.resizes.Load(), surf.renders.Load())
+	if frames.uploads.Load() == 0 {
+		t.Fatal("expected texture uploads for the glyphs of the text")
 	}
 	eng.Close()
 	if err := eng.Err(); err != nil {
 		t.Fatalf("Err() after Close = %v", err)
-	}
-	if drv.closes.Load() != 1 || surf.closes.Load() != 1 {
-		t.Fatalf("expected both closed once, got driver=%d surface=%d",
-			drv.closes.Load(), surf.closes.Load())
 	}
 }
 
@@ -173,14 +154,10 @@ func TestRunCannotBeCalledTwice(t *testing.T) {
 }
 
 func TestRunAfterCloseReturnsImmediately(t *testing.T) {
-	drv := new(countingDriver)
-	app := offscreen.New(offscreen.Config{Width: 10, Height: 10, Driver: drv, Surface: drv})
+	app := offscreen.New(offscreen.Config{Width: 10, Height: 10, Frames: new(countingFrames)})
 	app.Close()
 	if err := waitRun(t, runAsync(app, context.Background())); err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
-	}
-	if got := drv.closes.Load(); got != 1 {
-		t.Fatalf("driver closed %d times, want 1", got)
 	}
 }
 

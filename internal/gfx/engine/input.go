@@ -7,6 +7,7 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/core/key"
+	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/gfx/style"
 	internaldom "github.com/masterkeysrd/kite/internal/dom"
 	input "github.com/masterkeysrd/kite/internal/event"
@@ -37,16 +38,36 @@ func (e *Engine) IsHovered(n dom.Node) bool {
 	return e.hover != nil && (e.hover == n || n.Contains(e.hover))
 }
 
-func (e *Engine) HoveredCursor() style.CursorShape {
+// HoveredCursor returns the pointer shape for the element under the pointer.
+func (e *Engine) HoveredCursor() backend.Cursor {
 	if e.scrollbars.IsActive() {
-		return style.CursorDefault
+		return backend.CursorDefault
 	}
 	if e.hover != nil {
 		if c := e.view.GetComputedStyle(e.hover); c != nil {
-			return c.Cursor
+			return cursorOf(c.Cursor)
 		}
 	}
-	return style.CursorDefault
+	return backend.CursorDefault
+}
+
+func cursorOf(shape style.CursorShape) backend.Cursor {
+	switch shape {
+	case style.CursorPointer:
+		return backend.CursorPointer
+	case style.CursorText:
+		return backend.CursorText
+	case style.CursorNotAllowed:
+		return backend.CursorNotAllowed
+	case style.CursorGrab:
+		return backend.CursorGrab
+	case style.CursorResizeEW:
+		return backend.CursorResizeEW
+	case style.CursorResizeNS:
+		return backend.CursorResizeNS
+	default:
+		return backend.CursorDefault
+	}
 }
 
 func (e *Engine) IsActive(n dom.Node) bool {

@@ -6,8 +6,9 @@ import (
 	"image"
 	"image/png"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 	"github.com/masterkeysrd/kite/internal/svg"
 )
 
@@ -17,7 +18,7 @@ type texelOrigin struct {
 
 type textureKey struct {
 	origin texelOrigin
-	tint   gpu.Color
+	tint   backend.Color
 }
 
 func channel(v float32) uint8 {
@@ -25,9 +26,9 @@ func channel(v float32) uint8 {
 }
 
 func (w *svgWriter) texture(
-	region gpu.AtlasRegion,
+	region backend.TextureRegion,
 	b geom.Rect,
-	tint gpu.Color,
+	tint backend.Color,
 	opacity float32,
 ) {
 	if opacity <= 0 {
@@ -69,9 +70,9 @@ func (w *svgWriter) textureID(key textureKey) (string, bool) {
 	return id, true
 }
 
-func encodeTexturePNG(u gpu.AtlasUpload, tint gpu.Color) ([]byte, error) {
+func encodeTexturePNG(u backend.TextureUpload, tint backend.Color) ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, int(u.Width), int(u.Height)))
-	if u.Format == gpu.FormatR8 {
+	if u.Format == backend.FormatR8 {
 		r, g, b := channel(tint.R), channel(tint.G), channel(tint.B)
 		for i := 0; i < len(img.Pix); i += 4 {
 			img.Pix[i], img.Pix[i+1], img.Pix[i+2] = r, g, b

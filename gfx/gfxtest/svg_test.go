@@ -9,32 +9,33 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/masterkeysrd/kite/gfx/backend"
+
 	"github.com/masterkeysrd/kite/core/geom"
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
-	"github.com/masterkeysrd/kite/gfx/gpu"
 )
 
 func TestDumpSVGDrawOrderAndClipping(t *testing.T) {
 	bounds := geom.Rect{Size: geom.Size{Width: 10, Height: 10}}
-	red := gpu.Color{R: 1, A: 1}
-	blue := gpu.Color{B: 1, A: 1}
-	redQuad := gpu.Quad{Bounds: bounds, Background: red}
-	blueQuad := gpu.Quad{Bounds: bounds, Background: blue}
+	red := backend.Color{R: 1, A: 1}
+	blue := backend.Color{B: 1, A: 1}
+	redQuad := backend.Rect{Bounds: bounds, Background: red}
+	blueQuad := backend.Rect{Bounds: bounds, Background: blue}
 
-	scene := gpu.NewScene()
-	scene.SetViewport(bounds.Size, 1)
-	scene.DrawQuad(redQuad)
-	scene.PushClip(bounds, gpu.CornerRadii{})
-	scene.DrawShadow(gpu.Shadow{Bounds: bounds, Color: blue})
-	scene.PushClip(bounds, gpu.CornerRadii{})
-	scene.DrawQuad(redQuad)
-	scene.PopClip()
-	scene.DrawQuad(blueQuad)
-	scene.PopClip()
-	scene.DrawQuad(redQuad)
+	draw := func(scene backend.Surface) {
+		scene.DrawRect(redQuad)
+		scene.PushClip(bounds, backend.CornerRadii{})
+		scene.DrawShadow(backend.Shadow{Bounds: bounds, Color: blue})
+		scene.PushClip(bounds, backend.CornerRadii{})
+		scene.DrawRect(redQuad)
+		scene.PopClip()
+		scene.DrawRect(blueQuad)
+		scene.PopClip()
+		scene.DrawRect(redQuad)
+	}
 
 	var root svgNode
-	decodeScene(t, scene, &root)
+	decodeScene(t, bounds.Size, draw, &root)
 	want := []string{
 		"#ff0000",
 		"define clip0", "url(#clip0)", "#0000ff",
@@ -49,27 +50,28 @@ func TestDumpSVGDrawOrderAndClipping(t *testing.T) {
 
 func TestDumpSVGTextures(t *testing.T) {
 	bounds := geom.Rect{Size: geom.Size{Width: 2, Height: 3}}
-	glyph := gpu.GlyphInstance{Bounds: bounds, Color: gpu.Color{R: 1, A: 0.5}}
-	scene := gpu.NewScene()
-	scene.DrawGlyphs(glyph)
-	glyph.Bounds.Origin.X = 4
-	scene.DrawGlyphs(glyph)
-	glyph.Color = gpu.Color{B: 1, A: 1}
-	scene.DrawGlyphs(glyph)
-	scene.DrawImage(gpu.ImageQuad{
-		Bounds:  bounds,
-		Region:  gpu.AtlasRegion{Page: 1, Format: gpu.FormatRGBA8},
-		Tint:    gpu.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
-		Opacity: 0.25,
-	})
+	glyph := backend.Glyph{Bounds: bounds, Color: backend.Color{R: 1, A: 0.5}}
+	draw := func(scene backend.Surface) {
+		scene.DrawGlyphs(glyph)
+		glyph.Bounds.Origin.X = 4
+		scene.DrawGlyphs(glyph)
+		glyph.Color = backend.Color{B: 1, A: 1}
+		scene.DrawGlyphs(glyph)
+		scene.DrawImage(backend.Image{
+			Bounds:  bounds,
+			Region:  backend.TextureRegion{Page: 1, Format: backend.FormatRGBA8},
+			Tint:    backend.Color{R: 0.5, G: 1, B: 0.25, A: 0.5},
+			Opacity: 0.25,
+		})
+	}
 
-	mask := gpu.AtlasUpload{Format: gpu.FormatR8, Width: 1, Height: 1, Pixels: []byte{128}}
-	image := gpu.AtlasUpload{
-		Page: 1, Format: gpu.FormatRGBA8, Width: 1, Height: 1,
+	mask := backend.TextureUpload{Format: backend.FormatR8, Width: 1, Height: 1, Pixels: []byte{128}}
+	image := backend.TextureUpload{
+		Page: 1, Format: backend.FormatRGBA8, Width: 1, Height: 1,
 		Pixels: []byte{100, 60, 40, 200},
 	}
 	var doc textureDocument
-	decodeScene(t, scene, &doc, mask, image)
+	decodeScene(t, geom.Size{Width: 8, Height: 8}, draw, &doc, mask, image)
 	if got := len(doc.Images); got != 3 {
 		t.Fatalf("texture definitions = %d, want 3", got)
 	}
@@ -112,13 +114,21 @@ func TestDumpSVGTextures(t *testing.T) {
 	}
 }
 
-func decodeScene(t *testing.T, scene *gpu.Scene, dst any, uploads ...gpu.AtlasUpload) {
+func decodeScene(
+	t *testing.T,
+	viewport geom.Size,
+	draw func(backend.Surface),
+	dst any,
+	uploads ...backend.TextureUpload,
+) {
 	t.Helper()
 	var recorder gfxtest.Recorder
-	if err := recorder.UploadAtlas(uploads); err != nil {
+	if err := recorder.UploadTextures(uploads); err != nil {
 		t.Fatal(err)
 	}
-	if err := recorder.Render(scene); err != nil {
+	recorder.SetViewport(viewport, 1)
+	draw(recorder.BeginFrame())
+	if err := recorder.EndFrame(); err != nil {
 		t.Fatal(err)
 	}
 	if err := xml.Unmarshal([]byte(recorder.DumpSVG()), dst); err != nil {

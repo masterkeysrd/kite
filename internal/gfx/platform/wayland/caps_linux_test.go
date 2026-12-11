@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64 || ppc64 || ppc64le || s390x || riscv64 || loong64)
+
 package wayland
 
 import (
@@ -7,7 +9,11 @@ import (
 )
 
 func TestWindowCompiledCaps(t *testing.T) {
-	want := backend.CapIME | backend.CapAppMenu | backend.CapWindowMenu | backend.CapPanel | backend.CapFrameSync | backend.CapChildPopups | backend.CapChildPopupWindow | backend.CapTheme | backend.CapBackdrop | backend.CapTransparentSurface | backend.CapOpacity | backend.CapTitleBar | backend.CapWindowControls | backend.CapWindowSize | backend.CapFullscreen | backend.CapWindowState | backend.CapActivation
+	want := backend.CapIME | backend.CapAppMenu | backend.CapWindowMenu |
+		backend.CapPanel | backend.CapFrameSync | backend.CapTheme |
+		backend.CapBackdrop | backend.CapTransparentSurface | backend.CapOpacity |
+		backend.CapTitleBar | backend.CapWindowControls | backend.CapWindowSize |
+		backend.CapFullscreen | backend.CapWindowState | backend.CapActivation
 	if got := backend.AssertedCaps((*Window)(nil)); got != want {
 		t.Fatalf("compiled caps = %v, want %v", got, want)
 	}

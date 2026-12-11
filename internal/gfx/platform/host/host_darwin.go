@@ -7,8 +7,49 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform/cocoa"
 )
 
-func openApp(opts backend.AppOptions) (backend.App, error) {
-	return cocoa.OpenApp(opts)
+var _ platformApp = (*cocoaApp)(nil)
+
+// cocoaApp adapts [cocoa.App] to [platformApp], wrapping each window with a
+// swapchain.
+type cocoaApp struct {
+	*cocoa.App
+	r *renderer
+}
+
+func (a *cocoaApp) OpenWindow(
+	opts backend.WindowOptions,
+	handler backend.Handler,
+) (backend.Window, error) {
+	pw, err := a.App.OpenWindow(opts, handler)
+	if err != nil {
+		return nil, err
+	}
+	w := &cocoaWindow{Window: pw, swapchain: a.r.newSwapchain()}
+	w.win = w
+	return w, nil
+}
+
+// cocoaWindow is a Cocoa window that presents. Embedding the concrete window
+// keeps every optional target interface it implements.
+type cocoaWindow struct {
+	*cocoa.Window
+	*swapchain
+}
+
+var _ backend.Window = (*cocoaWindow)(nil)
+
+// Close frees the swapchain, then closes the window.
+func (w *cocoaWindow) Close() {
+	w.release()
+	w.Window.Close()
+}
+
+func openApp(opts backend.AppOptions, r *renderer) (platformApp, error) {
+	app, err := cocoa.OpenApp(opts)
+	if err != nil {
+		return nil, err
+	}
+	return &cocoaApp{App: app, r: r}, nil
 }
 
 // DefaultTraits returns the platform behavioural conventions for the running
