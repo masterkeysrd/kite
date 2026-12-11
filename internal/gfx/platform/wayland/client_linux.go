@@ -484,7 +484,8 @@ type Window struct {
 	appMenuManager       uintptr
 	kdeAppMenu           uintptr
 	appMenu              *dbusmenu.AppMenu
-	hasAppMenuHost       bool
+	appMenuRegistrar     *dbusmenu.RegistrarWatcher
+	capsChanged          atomic.Pointer[func()]
 	blurManager          uintptr
 	kdeBlur              uintptr
 	bgEffectManager      uintptr
@@ -840,8 +841,8 @@ func (w *Window) mapSurface() error {
 	}
 
 	w.applySurfaceScale()
-	if w.role != platform.WindowRolePanel {
-		w.hasAppMenuHost = w.appMenuManager != 0 && xdg.IsKDE(w.env.XDGCurrentDesktop) && dbusmenu.HasAppMenuRegistrar()
+	if w.role != platform.WindowRolePanel && w.appMenuManager != 0 && xdg.IsKDE(w.env.XDGCurrentDesktop) {
+		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
 	}
 	w.attachKDEAppMenu()
 	wl.displayFlush(w.display)
@@ -852,7 +853,23 @@ func (w *Window) mapSurface() error {
 // and an active com.canonical.AppMenu.Registrar daemon are present; false on
 // GNOME and other Wayland sessions without a Global Menu host.
 func (w *Window) HasAppMenuHost() bool {
-	return w.hasAppMenuHost
+	return w.appMenuRegistrar.Present()
+}
+
+// OnCapsChanged registers fn to run when the Global Menu registrar appears or
+// disappears, which changes [platform.CapAppMenu].
+func (w *Window) OnCapsChanged(fn func()) {
+	if fn == nil {
+		w.capsChanged.Store(nil)
+		return
+	}
+	w.capsChanged.Store(&fn)
+}
+
+func (w *Window) notifyCapsChanged() {
+	if fn := w.capsChanged.Load(); fn != nil {
+		(*fn)()
+	}
 }
 
 func (w *Window) activeOutputLogicalSize() (float32, float32) {
@@ -2587,6 +2604,11 @@ func (w *Window) dispose() {
 	if w.appMenu != nil {
 		_ = w.appMenu.Close()
 		w.appMenu = nil
+	}
+	if w.appMenuRegistrar != nil {
+		w.capsChanged.Store(nil)
+		_ = w.appMenuRegistrar.Close()
+		w.appMenuRegistrar = nil
 	}
 	if w.appMenuManager != 0 {
 		if wl.proxyGetVersion(w.appMenuManager) >= 2 {

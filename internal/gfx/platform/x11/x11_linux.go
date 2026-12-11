@@ -341,11 +341,15 @@ type Window struct {
 	cursors            map[style.CursorShape]uintptr
 	theme              theme.Theme
 	colorScheme        event.ColorScheme
-	hasAppMenuHost     bool
-	closed             atomic.Bool
-	mu                 sync.Mutex
-	running            bool
-	disposed           bool
+	appMenuRegistrar   *dbusmenu.RegistrarWatcher
+	capsChanged        atomic.Pointer[func()]
+	// menuRegistered reports that the exported menu is registered with the
+	// current Global Menu registrar. Only the window's thread touches it.
+	menuRegistered bool
+	closed         atomic.Bool
+	mu             sync.Mutex
+	running        bool
+	disposed       bool
 }
 
 var (
@@ -362,7 +366,23 @@ var (
 // HasAppMenuHost reports true on KDE X11 when a Global Menu registrar is
 // active on D-Bus; false on other X11 sessions without an AppMenu host.
 func (w *Window) HasAppMenuHost() bool {
-	return w.hasAppMenuHost
+	return w.appMenuRegistrar.Present()
+}
+
+// OnCapsChanged registers fn to run when the Global Menu registrar appears or
+// disappears, which changes [platform.CapAppMenu].
+func (w *Window) OnCapsChanged(fn func()) {
+	if fn == nil {
+		w.capsChanged.Store(nil)
+		return
+	}
+	w.capsChanged.Store(&fn)
+}
+
+func (w *Window) notifyCapsChanged() {
+	if fn := w.capsChanged.Load(); fn != nil {
+		(*fn)()
+	}
 }
 
 // OpenWindow opens a native X11 window.
@@ -464,7 +484,9 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		cursors:        make(map[style.CursorShape]uintptr),
 		theme:          initialTheme,
 		colorScheme:    initialTheme.Scheme,
-		hasAppMenuHost: opts.Role != platform.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) && dbusmenu.HasAppMenuRegistrar(),
+	}
+	if opts.Role != platform.WindowRolePanel && xdg.IsKDE(opts.Env.XDGCurrentDesktop) {
+		w.appMenuRegistrar, _ = dbusmenu.WatchAppMenuRegistrar(func(bool) { w.notifyCapsChanged() })
 	}
 	w.visible.Store(!opts.Hidden)
 	if xkbState, xerr := xkb.NewDefaultState(); xerr == nil {
@@ -668,7 +690,13 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 			runtime.KeepAlive(pathBytes)
 		}
 		xlib.flush(w.display)
+		w.menuRegistered = w.HasAppMenuHost()
 		go am.RegisterX11Window(uint32(w.window))
+	} else if present := w.HasAppMenuHost(); present && !w.menuRegistered {
+		w.menuRegistered = true
+		go w.appMenu.RegisterX11Window(uint32(w.window))
+	} else if !present {
+		w.menuRegistered = false
 	}
 	w.appMenu.SetMenu(m)
 }
@@ -1202,6 +1230,11 @@ func (w *Window) Close() {
 }
 
 func (w *Window) dispose() {
+	if w.appMenuRegistrar != nil {
+		w.capsChanged.Store(nil)
+		_ = w.appMenuRegistrar.Close()
+		w.appMenuRegistrar = nil
+	}
 	if w.appMenu != nil {
 		if w.window != 0 {
 			w.appMenu.UnregisterX11Window(uint32(w.window))

@@ -188,6 +188,17 @@ type AppMenuTarget interface {
 	HasAppMenuHost() bool
 }
 
+// CapsChangeTarget is an optional interface implemented by native windows
+// whose [Caps] can change while the window is open, for example when the
+// desktop's Global Menu registrar starts or stops. The window calls the
+// registered function after its capabilities changed; shared code then reads
+// them again. This keeps the change free of any OS check.
+type CapsChangeTarget interface {
+	// OnCapsChanged registers fn, replacing any earlier one. fn may run on any
+	// goroutine and must not block.
+	OnCapsChanged(fn func())
+}
+
 // ContextMenuTarget is an optional interface implemented by native windows that
 // can display a native OS popup context menu at logical window coordinates.
 // It returns true if the OS displayed the menu, or false to fall back to Kite's

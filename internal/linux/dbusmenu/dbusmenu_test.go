@@ -460,3 +460,63 @@ func BenchmarkEncodePNG(b *testing.B) {
 	}
 	_ = sink
 }
+
+func ownerChanged(name, oldOwner, newOwner string) dbus.Message {
+	e := dbus.NewEncoder()
+	e.WriteString(name)
+	e.WriteString(oldOwner)
+	e.WriteString(newOwner)
+	return dbus.Message{
+		Type:      dbus.TypeSignal,
+		Interface: dbus.Interface,
+		Member:    "NameOwnerChanged",
+		Body:      e.Bytes(),
+	}
+}
+
+func TestRegistrarOwnerChange(t *testing.T) {
+	tests := []struct {
+		name        string
+		msg         dbus.Message
+		wantPresent bool
+		wantOK      bool
+	}{
+		{"registrar appears", ownerChanged(appMenuRegistrarService, "", ":1.7"), true, true},
+		{"registrar disappears", ownerChanged(appMenuRegistrarService, ":1.7", ""), false, true},
+		{"other name", ownerChanged("org.example.Other", "", ":1.8"), false, false},
+		{"other member", dbus.Message{
+			Type: dbus.TypeSignal, Interface: dbus.Interface, Member: "NameAcquired",
+		}, false, false},
+		{"not a signal", dbus.Message{Type: dbus.TypeMethodCall}, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			present, ok := registrarOwnerChange(tc.msg)
+			if present != tc.wantPresent || ok != tc.wantOK {
+				t.Errorf("got (%v, %v), want (%v, %v)", present, ok, tc.wantPresent, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestRegistrarWatcherReportsEachChangeOnce(t *testing.T) {
+	var got []bool
+	w := &RegistrarWatcher{onChange: func(present bool) { got = append(got, present) }}
+	if w.Present() {
+		t.Fatal("a new watcher must report no registrar")
+	}
+	for _, msg := range []dbus.Message{
+		ownerChanged(appMenuRegistrarService, "", ":1.7"),
+		ownerChanged(appMenuRegistrarService, ":1.7", ":1.9"),
+		ownerChanged("org.example.Other", "", ":1.8"),
+		ownerChanged(appMenuRegistrarService, ":1.9", ""),
+	} {
+		w.handleSignal(msg)
+	}
+	if want := []bool{true, false}; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("changes = %v, want %v (an owner handover is not a change)", got, want)
+	}
+	if w.Present() {
+		t.Error("Present() = true after the registrar disappeared")
+	}
+}

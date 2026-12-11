@@ -9,6 +9,14 @@ import (
 	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
+// registrarMatchRule selects the signal that reports the Global Menu
+// registrar gaining or losing its bus name owner.
+const registrarMatchRule = "type='signal',interface='org.freedesktop.DBus'," +
+	"member='NameOwnerChanged',arg0='" + appMenuRegistrarService + "'"
+
+// registrarQueryTimeout bounds the D-Bus calls the watcher makes.
+const registrarQueryTimeout = 150 * time.Millisecond
+
 // HasAppMenuRegistrar reports whether an active com.canonical.AppMenu.Registrar
 // owner (such as KDE Plasma's Global Menu daemon) is currently listening on the
 // D-Bus session bus.
@@ -18,6 +26,10 @@ func HasAppMenuRegistrar() bool {
 		return false
 	}
 	defer func() { _ = conn.Close() }()
+	return registrarHasOwner(conn)
+}
+
+func registrarHasOwner(conn *dbus.Conn) bool {
 	enc := dbus.NewEncoder()
 	enc.WriteString(appMenuRegistrarService)
 	reply, err := conn.CallWithTimeout(
@@ -27,13 +39,32 @@ func HasAppMenuRegistrar() bool {
 		"NameHasOwner",
 		"s",
 		enc.Bytes(),
-		150*time.Millisecond,
+		registrarQueryTimeout,
 	)
 	if err != nil {
 		return false
 	}
 	hasOwner, err := dbus.NewDecoder(reply.Body).ReadBool()
 	return err == nil && hasOwner
+}
+
+// WatchAppMenuRegistrar starts following the Global Menu registrar on the
+// D-Bus session bus. onChange runs on the bus reader goroutine each time the
+// registrar appears or disappears, in order, and must not block. The watcher
+// reports the current state through [RegistrarWatcher.Present] right away.
+func WatchAppMenuRegistrar(onChange func(present bool)) (*RegistrarWatcher, error) {
+	conn, err := dbus.DialSession()
+	if err != nil {
+		return nil, err
+	}
+	w := &RegistrarWatcher{conn: conn, onChange: onChange}
+	conn.SetSignalHandler(w.handleSignal)
+	if err := conn.AddMatch(registrarMatchRule, registrarQueryTimeout); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	w.present.Store(registrarHasOwner(conn))
+	return w, nil
 }
 
 // NewAppMenu connects to the D-Bus session bus and exports a com.canonical.dbusmenu

@@ -16,3 +16,9 @@ func HasAppMenuRegistrar() bool {
 func NewAppMenu(xdg.Env) (*AppMenu, error) {
 	return nil, dbus.ErrUnsupportedPlatform
 }
+
+// WatchAppMenuRegistrar returns dbus.ErrUnsupportedPlatform on non-Linux
+// operating systems.
+func WatchAppMenuRegistrar(func(present bool)) (*RegistrarWatcher, error) {
+	return nil, dbus.ErrUnsupportedPlatform
+}

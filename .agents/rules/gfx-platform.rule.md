@@ -75,7 +75,9 @@ files under `internal/gfx/platform`.
 - Test backends reach `gfx` only through `host.Backend` and `gfx.NewAppOnBackend`.
 - `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
   surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
-  validity before the window exists.
+  validity before the window exists. A backend whose caps change while open implements
+  `platform.CapsChangeTarget`; shared code then refreshes the caps and re-resolves the affected
+  presentation (today the app menu).
 
 **Backends and OS code**
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced

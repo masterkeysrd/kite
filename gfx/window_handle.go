@@ -343,10 +343,23 @@ const EventWindowStateChange = engine.EventWindowStateChange
 type menuWiring struct {
 	resolveContext func(hasRenderer bool) Presentation
 	syncAppMenu    func()
+	// warnAppMenu records the fallback warning for a requested native app
+	// menu the backend cannot host, once its capabilities are known.
+	warnAppMenu func()
 }
 
 func (s *surface) menuWiring() menuWiring {
-	return menuWiring{resolveContext: s.contextMenuResolver(), syncAppMenu: s.syncAppMenu}
+	return menuWiring{
+		resolveContext: s.contextMenuResolver(),
+		syncAppMenu:    s.syncAppMenu,
+		warnAppMenu:    s.warnAppMenuFallback,
+	}
+}
+
+func (s *surface) warnAppMenuFallback() {
+	if s.app != nil {
+		s.app.warnAppMenuFallback(s)
+	}
 }
 
 func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) {
@@ -360,7 +373,7 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) 
 	AttachContextMenuFallback(eng)
 
 	engine.ConfigureMenuHost(eng, func(h *engine.MenuHost) {
-		if hasAppMenuHost {
+		if isAppMenuTarget {
 			h.OnAppMenu = func(m menu.Menu) {
 				appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, m))
 			}
@@ -387,6 +400,38 @@ func wireWindowMenuTargets(win platform.Window, eng *Engine, wiring menuWiring) 
 		if cur := eng.AppMenu(); !cur.IsEmpty() {
 			appMenuTarget.SetAppMenu(wrapMenuCallbacks(eng, cur))
 		}
+	}
+
+	if cc, ok := win.(platform.CapsChangeTarget); ok {
+		cc.OnCapsChanged(func() {
+			eng.PostMacro(func() { refreshAppMenuHost(win, eng, wiring) })
+		})
+	}
+}
+
+// refreshAppMenuHost reads again whether the OS can host the window's
+// application menu, after the backend reported that its capabilities changed.
+// The engine's capabilities follow, the menu presentation is resolved again,
+// and the window reports one state change when the presentation differs. A
+// menu the OS now hosts is handed over; one it stopped hosting is cleared
+// from the OS menu bar and stays in the window.
+func refreshAppMenuHost(win platform.Window, eng *Engine, wiring menuWiring) {
+	target, ok := win.(platform.AppMenuTarget)
+	if !ok || eng.IsClosed() {
+		return
+	}
+	caps := eng.Caps()
+	next := caps &^ platform.CapAppMenu
+	if target.HasAppMenuHost() {
+		next |= platform.CapAppMenu
+	}
+	if next == caps {
+		return
+	}
+	eng.SetCaps(next)
+	wiring.syncAppMenu()
+	if wiring.warnAppMenu != nil {
+		wiring.warnAppMenu()
 	}
 }
 

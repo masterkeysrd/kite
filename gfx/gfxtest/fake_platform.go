@@ -48,6 +48,16 @@ func (p *FakePlatform) HostAppMenu() {
 	p.app.mu.Unlock()
 }
 
+// AppMenuHostAbsent makes every window opened afterwards able to hand its
+// application menu to the OS, but start without a host to take it, like KDE
+// before its Global Menu registrar runs. Use [FakeWindow.SetAppMenuHost] to
+// start and stop the host while the window is open.
+func (p *FakePlatform) AppMenuHostAbsent() {
+	p.app.mu.Lock()
+	p.app.menuTarget = true
+	p.app.mu.Unlock()
+}
+
 // NoWindowPosition makes every window opened afterwards behave like a Wayland
 // window: the app can neither place it nor read where it is.
 func (p *FakePlatform) NoWindowPosition() {
@@ -134,6 +144,9 @@ type fakeApp struct {
 	trays       []tray.Tray
 	nextTrays   []tray.Tray
 	hostAppMenu bool
+	// menuTarget makes windows application menu targets even when no host is
+	// present at open time.
+	menuTarget  bool
 	hide        platform.Caps
 	hideByTitle map[string]platform.Caps
 	// nativeOpacity holds the titles of windows that apply opacity natively.
@@ -169,6 +182,7 @@ func (a *fakeApp) OpenWindow(
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
 	hosted := a.hostAppMenu
+	menuTarget := a.menuTarget
 	hide := a.hide | a.hideByTitle[opts.Title]
 	opacity := a.nativeOpacity[opts.Title]
 	a.mu.Unlock()
@@ -176,7 +190,8 @@ func (a *fakeApp) OpenWindow(
 	case a.opened <- w:
 	default:
 	}
-	if hosted {
+	if hosted || menuTarget {
+		w.appMenuHost.Store(hosted)
 		return &fakeMenuWindow{FakeWindow: w}, nil
 	}
 	if hide != 0 {
@@ -248,6 +263,8 @@ type FakeWindow struct {
 	hasAnchor     bool
 	appMenu       menu.Menu
 	closed        atomic.Bool
+	appMenuHost   atomic.Bool
+	capsChanged   atomic.Pointer[func()]
 
 	resizable          bool
 	minW, minH         float32
@@ -626,7 +643,10 @@ type fakeMenuWindow struct {
 	*FakeWindow
 }
 
-var _ platform.AppMenuTarget = (*fakeMenuWindow)(nil)
+var (
+	_ platform.AppMenuTarget    = (*fakeMenuWindow)(nil)
+	_ platform.CapsChangeTarget = (*fakeMenuWindow)(nil)
+)
 
 func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
 	w.mu.Lock()
@@ -634,4 +654,28 @@ func (w *fakeMenuWindow) SetAppMenu(m menu.Menu) {
 	w.mu.Unlock()
 }
 
-func (w *fakeMenuWindow) HasAppMenuHost() bool { return true }
+func (w *fakeMenuWindow) HasAppMenuHost() bool { return w.appMenuHost.Load() }
+
+// OnCapsChanged registers fn to run when [FakeWindow.SetAppMenuHost] changes
+// whether a host takes the application menu.
+func (w *fakeMenuWindow) OnCapsChanged(fn func()) {
+	if fn == nil {
+		w.capsChanged.Store(nil)
+		return
+	}
+	w.capsChanged.Store(&fn)
+}
+
+// SetAppMenuHost simulates the OS application menu host (such as KDE's Global
+// Menu registrar) appearing or disappearing while the window is open. The app
+// then reads the window's capabilities again. It does nothing on windows that
+// cannot hand their menu to the OS; see [FakePlatform.HostAppMenu] and
+// [FakePlatform.AppMenuHostAbsent].
+func (w *FakeWindow) SetAppMenuHost(present bool) {
+	if w.appMenuHost.Swap(present) == present {
+		return
+	}
+	if fn := w.capsChanged.Load(); fn != nil {
+		(*fn)()
+	}
+}

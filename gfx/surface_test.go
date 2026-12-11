@@ -3,6 +3,7 @@ package gfx_test
 import (
 	"context"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
+	"github.com/masterkeysrd/kite/internal/gfx/platform"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -428,4 +430,82 @@ func TestTitleBarButtonsGoThroughTheWindowHandle(t *testing.T) {
 			t.Error("the native window minimized although the backend has no window management")
 		}
 	})
+}
+
+func TestAppMenuHostAppearingAndDisappearingRefreshesTheWindow(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	fp.AppMenuHostAbsent()
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	win := app.AddWindow(gfx.WindowConfig{
+		AppMenu: menu.New(menu.Submenu("File", menu.Item{ID: "new", Label: "New"})),
+	})
+	var (
+		mu      sync.Mutex
+		changes []gfx.Changed
+	)
+	win.OnStateChange(func(_ gfx.WindowState, c gfx.Changed) {
+		mu.Lock()
+		changes = append(changes, c)
+		mu.Unlock()
+	})
+	appMenuChanges := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, c := range changes {
+			if c&gfx.ChangedAppMenu != 0 {
+				n++
+			}
+		}
+		return n
+	}
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	t.Cleanup(func() {
+		app.Quit()
+		if err := <-done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	<-fp.Running()
+	waitUntil(t, func() bool { return len(fp.Windows()) == 1 && win.Engine().Caps() != 0 },
+		"the window to report its capabilities")
+	native := fp.Windows()[0]
+
+	if got := win.State().AppMenu; got != gfx.PresentManaged {
+		t.Fatalf("AppMenu without a host = %v, want Managed", got)
+	}
+	if win.Engine().Caps().Has(platform.CapAppMenu) {
+		t.Fatal("CapAppMenu set although no host is present")
+	}
+	before := appMenuChanges()
+
+	native.SetAppMenuHost(true)
+	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentNative },
+		"the app menu to move to the OS once a host appears")
+	if !win.Engine().Caps().Has(platform.CapAppMenu) {
+		t.Error("CapAppMenu not set after the host appeared")
+	}
+	waitUntil(t, func() bool { return !native.AppMenu().IsEmpty() },
+		"the menu to be handed to the new host")
+	waitUntil(t, func() bool { return appMenuChanges() > before },
+		"the AppMenu state change after the host appeared")
+	if got := appMenuChanges() - before; got != 1 {
+		t.Errorf("AppMenu state changes after the host appeared = %d, want 1", got)
+	}
+
+	before = appMenuChanges()
+	native.SetAppMenuHost(false)
+	waitUntil(t, func() bool { return win.State().AppMenu == gfx.PresentManaged },
+		"the app menu to return to the window once the host disappears")
+	if win.Engine().Caps().Has(platform.CapAppMenu) {
+		t.Error("CapAppMenu still set after the host disappeared")
+	}
+	waitUntil(t, func() bool { return native.AppMenu().IsEmpty() },
+		"the OS menu bar to be cleared")
+	waitUntil(t, func() bool { return appMenuChanges() > before },
+		"the AppMenu state change after the host disappeared")
+	if got := appMenuChanges() - before; got != 1 {
+		t.Errorf("AppMenu state changes after the host disappeared = %d, want 1", got)
+	}
 }

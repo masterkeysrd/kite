@@ -4,6 +4,7 @@ import "github.com/masterkeysrd/kite/internal/gfx/platform"
 
 var (
 	_ platform.AppMenuTarget            = (*Window)(nil)
+	_ platform.CapsChangeTarget         = (*Window)(nil)
 	_ platform.PanelTarget              = (*Window)(nil)
 	_ platform.ScreenCoordsTarget       = (*Window)(nil)
 	_ platform.ThemeTarget              = (*Window)(nil)

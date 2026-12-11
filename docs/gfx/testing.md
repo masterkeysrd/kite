@@ -177,6 +177,7 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 | `fp.Opened()` / `fp.Windows()` / `fp.Trays()` | Observe opened surfaces in order |
 | `fp.BindTray(t)` | Use your own `*tray.MemoryTray` for the next tray the app opens |
 | `fp.HostAppMenu()` | Report an OS-hosted application menu (like the macOS menu bar) and record it |
+| `fp.AppMenuHostAbsent()` / `FakeWindow.SetAppMenuHost(bool)` | Windows that can hand their menu to the OS but start without a host; start and stop the host while the app runs, as KDE's Global Menu registrar does |
 | `fp.NoWindowManagement()` / `fp.NoWindowManagementIn(title)` | Windows that cannot be sized, maximized, minimized or focused, for every window or only those with the title |
 | `fp.NativeOpacityIn(title)` | Windows with that title apply opacity natively; the others fade client-side |
 | `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Transparent`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |

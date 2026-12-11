@@ -57,7 +57,7 @@ A dash means the port does not offer the feature today.
 
 ### GFX backend capabilities
 
-Each native GFX window reports the optional features it implements as a `platform.Caps` set (`platform.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only when a KDE global menu host is active, and `SetOpacity` falls back to client-side scene alpha where the OS cannot apply it.
+Each native GFX window reports the optional features it implements as a `platform.Caps` set (`platform.CapsOf`). Capabilities belong to one window: two windows of the same app can differ, and every fallback and warning for a window is judged by that window's own set. A feature that is compiled in can still be unavailable at runtime: Wayland and X11 report the application menu only while a KDE global menu host is active, and `SetOpacity` falls back to client-side scene alpha where the OS cannot apply it. The set can change while the window is open. When the KDE Global Menu registrar starts or stops, the window reads its capabilities again, resolves the application menu presentation again and reports one `ChangedAppMenu` state change; the menu moves to or from the OS menu bar without an app restart.
 
 | Capability | macOS (Cocoa) | Windows (Win32) | Wayland | X11 | Browser (web) |
 | --- | --- | --- | --- | --- | --- |
