@@ -12,9 +12,9 @@ require (
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/muesli/cancelreader v0.2.2
 	github.com/rivo/uniseg v0.4.7
-	golang.org/x/image v0.47.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/text v0.43.0
+	golang.org/x/image v0.48.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.44.0
 )
 
 require (
