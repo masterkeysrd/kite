@@ -16,21 +16,33 @@
 //				Placeholder:     "Field notes",
 //			}),
 //		)
+//		b, err := skyglow.New(skyglow.Config{})
+//		if err != nil {
+//			return err
+//		}
+//		app, err := gfx.NewApp(b, gfx.AppConfig{})
+//		if err != nil {
+//			return err
+//		}
 //		cfg := gfx.WindowConfig{Title: "New notebook", Width: 400, Height: 160}
-//		return gfx.Run(ctx, cfg, func(w *gfx.WindowHandle) {
-//			gfx.CreateRoot(w.Engine()).Render(form)
-//		})
+//		w := app.AddWindow(cfg)
+//		gfx.CreateRoot(w.Engine()).Render(form)
+//		return app.Run(ctx)
 //	}
 //
 // Settings are plain structs whose zero value is the default: [AppConfig],
-// [WindowConfig], [PanelConfig] and [TrayConfig]. [Run] opens one window and
-// [RunTray] a tray item with a floating panel; both are thin wrappers over
-// [NewApp], which coordinates any mix of windows, panels and trays on one
-// event loop with [App.AddWindow], [App.AddPanel] and [App.AddTray]. Nothing
-// opens until [App.Run], which owns the native event loop and returns when the
-// last window closes, the context is cancelled, or an error occurs. On macOS,
-// call it on the main OS thread. If you already have a DOM element rather than
-// a Kitex component tree, pass it to [Engine.Mount].
+// [WindowConfig], [PanelConfig] and [TrayConfig]. The program chooses where
+// the app runs by building a backend: skyglow
+// ([github.com/masterkeysrd/kite/gfx/backend/skyglow]) for native windows on
+// macOS, Windows and Linux, or web
+// ([github.com/masterkeysrd/kite/gfx/backend/web]) for a browser canvas, and
+// passes it to [NewApp]. [NewApp] coordinates any mix of windows, panels and
+// trays on one event loop with [App.AddWindow], [App.AddPanel] and
+// [App.AddTray]. Nothing opens until [App.Run], which starts the backend, owns
+// the event loop, returns when the last window closes, the context is
+// cancelled, or an error occurs, and closes the backend. On macOS, call it on
+// the main OS thread. If you already have a DOM element rather than a Kitex
+// component tree, pass it to [Engine.Mount].
 //
 // # Window handles and state
 //

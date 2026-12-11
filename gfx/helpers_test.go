@@ -13,7 +13,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 )
 
 // newMockApp builds an App whose windows, panels and trays open on p, a
@@ -21,14 +21,9 @@ import (
 // exercise. Simple tests should prefer gfxtest.FakePlatform.
 func newMockApp(t testing.TB, cfg gfx.AppConfig, p backend.Backend) *gfx.App {
 	t.Helper()
-	return newMockAppBackend(t, cfg, &host.Backend{App: p})
-}
-
-func newMockAppBackend(t testing.TB, cfg gfx.AppConfig, b *host.Backend) *gfx.App {
-	t.Helper()
-	app, err := gfx.NewAppOnBackend(cfg, b)
+	app, err := gfx.NewApp(p, cfg)
 	if err != nil {
-		t.Fatalf("NewAppOnBackend: %v", err)
+		t.Fatalf("NewApp: %v", err)
 	}
 	return app
 }
@@ -232,6 +227,10 @@ func (q *mockEvents) take(buf []backend.Event) []backend.Event {
 }
 
 func (a *mockPlatformApp) Start(backend.StartOptions) error { return nil }
+
+func (a *mockPlatformApp) Traits() backend.Traits { return skyglow.DefaultTraits() }
+
+func (a *mockPlatformApp) Close() error { return nil }
 
 func (a *mockPlatformApp) SupportsTray() bool { return true }
 

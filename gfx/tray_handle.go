@@ -36,7 +36,7 @@ func (c *customMenuTray) SetMenu(m menu.Menu) {
 }
 
 func (th *TrayHandle) useCustomTrayMenu() bool {
-	return th.app != nil && th.app.traits().RendersTrayMenusInApp && th.app.backend == nil
+	return th.app != nil && th.app.traits().RendersTrayMenusInApp
 }
 
 func (th *TrayHandle) open(pApp backend.Backend) error {

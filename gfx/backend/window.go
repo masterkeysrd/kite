@@ -114,7 +114,6 @@ type WindowOptions struct {
 	// windows and panels; a backend that places popups relative to their
 	// parent (Wayland) needs it at creation.
 	Parent              Window
-	CanvasID            string
 	Title               string
 	Width, Height       float32
 	MinWidth, MinHeight float32
@@ -144,17 +143,9 @@ type WindowOptions struct {
 	// Linux carries optional Linux-specific window overrides.
 	Linux LinuxWindowConfig
 	// Env is the process environment snapshot backends consult instead of
-	// reading the process environment. host fills it before opening.
+	// reading the process environment. The native backend fills it before
+	// opening.
 	Env Environment
-}
-
-func DefaultWindowOptions() WindowOptions {
-	return WindowOptions{
-		Title:     "Kite",
-		Width:     800,
-		Height:    600,
-		Resizable: true,
-	}
 }
 
 // WindowID identifies a window within one backend: assigned at creation by
@@ -496,6 +487,9 @@ type TrayService interface {
 // every window and uploaded through the backend, each window draws its own
 // frames through [Window.BeginFrame] and [Window.EndFrame].
 type Backend interface {
+	// Traits returns the platform conventions of the backend, fixed for its
+	// lifetime. It is safe to call before [Backend.Start].
+	Traits() Traits
 	// Start prepares the backend with the app's intent. It is called once,
 	// before windows are created and before the first PollEvents.
 	Start(StartOptions) error
@@ -521,4 +515,9 @@ type Backend interface {
 	// coalesces repeated calls into one native post and does nothing after
 	// the backend is closed.
 	Wake()
+	// Close releases the backend: the OS connection, the swapchains still
+	// open and the GPU driver. The app closes its windows first and calls
+	// Close once its loop ends, or to release a backend whose loop never
+	// ran. It is safe to call more than once and before Start.
+	Close() error
 }

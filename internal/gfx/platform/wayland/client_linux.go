@@ -600,7 +600,9 @@ func openWindow(opts backend.WindowOptions) (*Window, error) {
 		return nil, err
 	}
 
-	defaults := backend.DefaultWindowOptions()
+	defaults := backend.WindowOptions{
+		Title: "Kite", Width: 800, Height: 600, Resizable: true,
+	}
 	if opts == (backend.WindowOptions{}) {
 		opts = defaults
 	}

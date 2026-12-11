@@ -18,7 +18,7 @@ import (
 	"github.com/masterkeysrd/kite/gfx/element"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -745,7 +745,7 @@ func materialBackdrop(eng *engine.Engine) bool { return eng.MaterialActive() }
 func usesClientShadowFrame(lvl *popupLevel) bool {
 	return lvl != nil &&
 		lvl.eng.Traits().DrawsPopupShadowsInClient &&
-		host.WindowHasAlpha(lvl.win) &&
+		present.WindowHasAlpha(lvl.win) &&
 		!materialBackdrop(lvl.eng)
 }
 
@@ -778,7 +778,7 @@ func syncPopupLevelTheme(lvl *popupLevel, parentEng *engine.Engine) {
 	if ts, ok := lvl.win.(transparentSurface); ok {
 		canTransparent = ts.SupportsTransparent()
 	}
-	if canTransparent && !lvl.eng.BackdropActive() && host.WindowHasAlpha(lvl.win) {
+	if canTransparent && !lvl.eng.BackdropActive() && present.WindowHasAlpha(lvl.win) {
 		lvl.eng.SetBackdrop(theme.BackdropTransparent)
 	}
 }

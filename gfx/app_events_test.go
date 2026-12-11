@@ -10,7 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
 func TestRouteByWindowID(t *testing.T) {
@@ -367,7 +366,7 @@ func TestAppQuitsItself(t *testing.T) {
 				wake:    make(chan struct{}, 1),
 				started: make(chan struct{}),
 			}
-			app, err := NewAppOnBackend(AppConfig{}, &host.Backend{App: fake})
+			app, err := NewApp(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -415,7 +414,7 @@ func TestRunEndsOnQuitAndOnContextCancel(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &runFakeApp{wake: make(chan struct{}, 1), started: make(chan struct{})}
-			app, err := NewAppOnBackend(AppConfig{}, &host.Backend{App: fake})
+			app, err := NewApp(fake, AppConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}

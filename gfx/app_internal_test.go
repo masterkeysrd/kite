@@ -2,8 +2,6 @@ package gfx
 
 import (
 	"context"
-	"errors"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,70 +10,45 @@ import (
 	"github.com/masterkeysrd/kite/core/event"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
+func newRunFakeApp() *runFakeApp {
+	return &runFakeApp{
+		tray:    tray.NewMemoryTray(),
+		wake:    make(chan struct{}, 1),
+		started: make(chan struct{}),
+	}
+}
+
 func TestRunWithCancelledContextOpensNothing(t *testing.T) {
+	fake := newRunFakeApp()
+	app, err := NewApp(fake, AppConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AddWindow(WindowConfig{Title: "t", Width: 320, Height: 240})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	mounted := false
-	cfg := WindowConfig{Title: "t", Width: 320, Height: 240}
-	err := Run(ctx, cfg, func(*WindowHandle) { mounted = true })
-	if err != nil {
+	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() with a cancelled context = %v, want nil", err)
 	}
-	if !mounted {
-		t.Error("mount callback was not called")
+	if got := len(fake.opts); got != 0 {
+		t.Errorf("windows created = %d, want 0", got)
 	}
 }
 
-func TestRunReportsOpenErrors(t *testing.T) {
-	if runtime.GOOS == "js" {
-		t.Skip("a browser canvas is required")
+func TestNewAppRejectsInvalidInput(t *testing.T) {
+	bad := AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}}
+	if _, err := NewApp(newRunFakeApp(), bad); err == nil {
+		t.Error("NewApp accepted an unknown rasterizer")
 	}
-	if runtime.GOOS == "windows" {
-		// Windows is a supported platform with no main-thread or display
-		// requirement, so Run opens a real window and never returns.
-		t.Skip("Run succeeds on Windows; there is no open error to report")
-	}
-	if runtime.GOOS == "linux" {
-		t.Setenv("KITE_GFX_BACKEND", "")
-		t.Setenv("WAYLAND_DISPLAY", "")
-		t.Setenv("DISPLAY", "")
-	}
-	done := make(chan error, 1)
-	go func() { done <- Run(context.Background(), WindowConfig{}, nil) }()
-	var err error
-	select {
-	case err = <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not return")
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		if err == nil {
-			t.Fatal("Run() = nil off the main thread, want an error")
-		}
-	case "linux":
-		if err == nil {
-			t.Fatal("Run() = nil without WAYLAND_DISPLAY/DISPLAY, want an error")
-		}
-	default:
-		if !errors.Is(err, ErrUnsupportedPlatform) {
-			t.Fatalf("Run() = %v, want ErrUnsupportedPlatform", err)
-		}
-	}
-}
-
-func TestRunRejectsInvalidAppConfigBeforeOpening(t *testing.T) {
-	bad := AppConfig{Renderer: RendererConfig{Driver: GPUDriver(99)}}
-	if _, err := NewApp(bad); err == nil {
-		t.Fatal("NewApp accepted an unknown driver")
+	if _, err := NewApp(nil, AppConfig{}); err == nil {
+		t.Error("NewApp accepted a nil backend")
 	}
 }
 
 func TestAddWindowEngineHasClipboard(t *testing.T) {
-	app, err := NewApp(AppConfig{})
+	app, err := NewApp(newRunFakeApp(), AppConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,6 +108,10 @@ var (
 
 func (*runFakeApp) Start(backend.StartOptions) error { return nil }
 
+func (*runFakeApp) Traits() backend.Traits { return backend.Traits{ShortcutOS: "linux"} }
+
+func (*runFakeApp) Close() error { return nil }
+
 func (a *runFakeApp) CreateWindow(o backend.WindowOptions) (backend.Window, error) {
 	a.mu.Lock()
 	a.opts = append(a.opts, o)
@@ -172,30 +149,20 @@ func (a *runFakeApp) PollEvents(until time.Time, buf []backend.Event) []backend.
 	return buf
 }
 
-func TestRunTrayBindsPanelToTray(t *testing.T) {
-	fake := &runFakeApp{
-		tray:    tray.NewMemoryTray(),
-		wake:    make(chan struct{}, 1),
-		started: make(chan struct{}),
-	}
-	app, err := NewAppOnBackend(AppConfig{Accessory: true}, &host.Backend{App: fake})
+func TestTrayPanelBindsToTray(t *testing.T) {
+	fake := newRunFakeApp()
+	app, err := NewApp(fake, AppConfig{Accessory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var panel *PanelHandle
-	ctx := t.Context()
+	panel := app.AddPanel(PanelConfig{Width: 100, Height: 100})
+	app.AddTray(TrayConfig{Title: "T"}).BindPanel(panel)
 	done := make(chan error, 1)
-	go func() {
-		done <- runTrayOn(ctx, app, TrayConfig{Title: "T"}, PanelConfig{Width: 100, Height: 100},
-			func(p *PanelHandle) { panel = p })
-	}()
+	go func() { done <- app.Run(t.Context()) }()
 	select {
 	case <-fake.started:
 	case <-time.After(5 * time.Second):
 		t.Fatal("app did not start")
-	}
-	if panel == nil {
-		t.Fatal("mount callback was not called with the panel handle")
 	}
 	if fake.tray.Title() != "T" {
 		t.Errorf("tray title = %q, want T", fake.tray.Title())
@@ -207,13 +174,13 @@ func TestRunTrayBindsPanelToTray(t *testing.T) {
 	if !panel.visible() {
 		t.Error("left click on the tray did not show the panel")
 	}
-	panel.Engine().Close()
+	app.Quit()
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("runTrayOn: %v", err)
+			t.Fatalf("Run: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("runTrayOn did not return after the panel engine closed")
+		t.Fatal("Run did not return after Quit")
 	}
 }

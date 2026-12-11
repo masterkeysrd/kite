@@ -202,10 +202,14 @@ func run(ctx context.Context) error {
 <kite-platform label="GFX"></kite-platform>
 
 ```go
-func run(ctx context.Context) error {
-	return gfx.Run(ctx, gfx.WindowConfig{Title: "Tasks"}, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(CardDemo())
-	})
+func run(ctx context.Context, b backend.Backend) error {
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		return err
+	}
+	w := app.AddWindow(gfx.WindowConfig{Title: "Tasks"})
+	gfx.CreateRoot(w.Engine()).Render(CardDemo())
+	return app.Run(ctx)
 }
 ```
 

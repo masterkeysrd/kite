@@ -356,9 +356,12 @@ Every tag wraps an imperative element in `gfx/element`. Use `h.Engine().Mount(ro
 ```go
 root := NewButtonDemo()
 
-err := gfx.Run(context.Background(), gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
-	w.Engine().Mount(root)
-})
+app, err := gfx.NewApp(b, gfx.AppConfig{})
+if err != nil {
+	log.Fatal(err)
+}
+app.AddWindow(gfx.WindowConfig{}).Engine().Mount(root)
+err = app.Run(context.Background())
 ```
 
 ## Available elements

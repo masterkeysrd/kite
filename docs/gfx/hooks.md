@@ -172,7 +172,7 @@ Note that `focused` above is only needed when component logic depends on focus s
 
 ## Visibility and declarative menu & tray hooks
 
-Components running inside a `gfx.App` window or panel (including `gfx.Run` and `gfx.RunTray`) can react to host visibility and drive menus and tray metadata declaratively:
+Components running inside a `gfx.App` window or panel can react to host visibility and drive menus and tray metadata declaratively:
 
 - **`gfx.UseWindowState(sel)`** returns what `sel` picks from the owning window or panel's `gfx.WindowState` and re-renders only when that value changes. `s.Visible` is useful for pausing background polling or resetting transient panel UI while hidden; `s.AppMenu` is the application menu presentation in effect: `PresentNative` when an external OS shell (such as macOS global `NSMenu` or KDE Global Menu) shows the menu, `PresentManaged` otherwise. Place a `gfx.AppMenu` slot and it renders nothing in the first case, so there is no need to branch on it.
 - **`gfx.UseAppMenu(m)`** binds a `core/menu.Menu` as the window's application menu while mounted and clears it on unmount. It diffs menu structure (`Menu.EqualStructure`) and routes clicks through a live callback ref so re-rendering with fresh closures never tears down or flickers native OS menus unless labels, shortcuts, icons, or checked/disabled states change.
@@ -199,7 +199,7 @@ var statusPanel = kitex.FC("StatusPanel", func(kitex.NoProps) kitex.Node {
 })
 ```
 
-For multi-surface `gfx.App`, `gfx.RunTray`, `AppMenu`, and `ContextMenu` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
+For multi-surface and tray-panel `gfx.App`s, `AppMenu`, and `ContextMenu` configuration, see [Menus, tray, and multi-window apps](menus-and-tray.md).
 
 ## Hook reference
 

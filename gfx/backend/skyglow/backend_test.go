@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 )
 
 func TestConfigResolution(t *testing.T) {
@@ -17,32 +17,32 @@ func TestConfigResolution(t *testing.T) {
 		env        map[string]string
 		wantErr    bool
 		wantValid  bool
-		wantSource host.Source
+		wantSource resolve.Source
 	}{
-		{name: "zero config auto-detects", wantSource: host.SourceAuto},
+		{name: "zero config auto-detects", wantSource: resolve.SourceAuto},
 		{
 			name:       "explicit validation wins",
 			cfg:        Config{GPUValidation: backend.ToggleOn},
 			wantValid:  true,
-			wantSource: host.SourceOption,
+			wantSource: resolve.SourceOption,
 		},
 		{
 			name:       "explicit validation beats the environment",
 			cfg:        Config{GPUValidation: backend.ToggleOn},
 			env:        map[string]string{"KITE_VULKAN_VALIDATION": "0"},
 			wantValid:  true,
-			wantSource: host.SourceOption,
+			wantSource: resolve.SourceOption,
 		},
 		{
 			name:       "environment validation applies without an explicit value",
 			env:        map[string]string{"KITE_VULKAN_VALIDATION": "1"},
 			wantValid:  true,
-			wantSource: host.SourceEnv,
+			wantSource: resolve.SourceEnv,
 		},
 		{
 			name:       "invalid environment value falls back to auto",
 			env:        map[string]string{"KITE_VULKAN_VALIDATION": "maybe"},
-			wantSource: host.SourceAuto,
+			wantSource: resolve.SourceAuto,
 		},
 		{name: "unknown explicit driver is an error", cfg: Config{Driver: 99}, wantErr: true},
 		{
@@ -76,13 +76,91 @@ func TestConfigResolution(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
-			got := b.host.Resolved().GPUValidation
+			got := b.cfg.gpuValidation
 			if got.Value != tc.wantValid || got.Source != tc.wantSource {
 				t.Fatalf("GPUValidation = %+v, want value %v from %v",
 					got, tc.wantValid, tc.wantSource)
 			}
 		})
 	}
+}
+
+type stubPlatform struct{}
+
+func (stubPlatform) CreateWindow(backend.WindowOptions) (backend.Window, error) {
+	return nil, nil
+}
+func (stubPlatform) PollEvents(_ time.Time, buf []backend.Event) []backend.Event { return buf }
+func (stubPlatform) Wake()                                                       {}
+
+type trayPlatform struct {
+	stubPlatform
+	supported bool
+}
+
+func (p trayPlatform) SupportsTray() bool { return p.supported }
+
+func TestSupportsTrayAsksThePlatform(t *testing.T) {
+	tests := []struct {
+		name string
+		app  platformApp
+		want bool
+	}{
+		{"not started", nil, false},
+		{"platform cannot tell", stubPlatform{}, false},
+		{"platform has a tray", trayPlatform{supported: true}, true},
+		{"platform has no tray", trayPlatform{supported: false}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &Backend{app: tc.app}
+			if got := b.SupportsTray(); got != tc.want {
+				t.Errorf("SupportsTray() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCreateWindowInheritsResolvedLinuxSettings(t *testing.T) {
+	var got backend.WindowOptions
+	env := backend.Environment{GTKTheme: "dark"}
+	b := &Backend{
+		env: env,
+		cfg: resolved{
+			displayBackend:    resolve.Setting[backend.LinuxDisplayBackend]{Value: backend.LinuxBackendX11},
+			waylandDecoration: resolve.Setting[backend.LinuxWaylandDecoration]{Value: backend.LinuxDecorNone},
+		},
+		app: capturePlatform{opts: &got},
+	}
+	if _, err := b.CreateWindow(backend.WindowOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got.Env != env || got.Linux.DisplayBackend != backend.LinuxBackendX11 ||
+		got.Linux.WaylandDecoration != backend.LinuxDecorNone {
+		t.Errorf("auto settings did not inherit the backend's: %+v", got)
+	}
+
+	explicit := backend.WindowOptions{Linux: backend.LinuxWindowConfig{
+		DisplayBackend:    backend.LinuxBackendWayland,
+		WaylandDecoration: backend.LinuxDecorSSD,
+	}}
+	if _, err := b.CreateWindow(explicit); err != nil {
+		t.Fatal(err)
+	}
+	if got.Linux.DisplayBackend != backend.LinuxBackendWayland ||
+		got.Linux.WaylandDecoration != backend.LinuxDecorSSD {
+		t.Errorf("explicit window settings must beat the backend's: %+v", got.Linux)
+	}
+}
+
+type capturePlatform struct {
+	stubPlatform
+	opts *backend.WindowOptions
+}
+
+func (p capturePlatform) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	*p.opts = opts
+	return nil, nil
 }
 
 func TestOperationsBeforeStartFailCleanly(t *testing.T) {

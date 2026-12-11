@@ -60,7 +60,7 @@ type Options struct {
 	Hidden                     bool
 	AutoHeight                 bool
 	// Traits carries the OS behavioural conventions for this engine's UI.
-	// Callers in package gfx fill it from host.DefaultTraits(); the engine
+	// Callers in package gfx fill it from the backend's Traits; the engine
 	// never selects platform defaults itself.
 	Traits backend.Traits
 }

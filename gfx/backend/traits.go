@@ -1,10 +1,10 @@
 package backend
 
 // Traits describes OS-level behavioural conventions that shared UI code needs
-// but must not derive from the OS name itself. Traits are resolved once per
-// environment by host.DefaultTraits (see platform/host) and carried on the
-// engine options so windows, panels, popups, and menus render with a single
-// consistent convention set.
+// but must not derive from the OS name itself. A backend reports its Traits
+// through [Backend.Traits]; the app carries them on the engine options so
+// windows, panels, popups, and menus render with a single consistent
+// convention set.
 type Traits struct {
 	// ShortcutOS names the shortcut-convention OS ("darwin", "windows",
 	// "linux", "js", ...) passed to menu.ParseShortcut and

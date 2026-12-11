@@ -1,12 +1,15 @@
 package gfx
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/text"
 )
 
@@ -26,16 +29,14 @@ type AppConfig struct {
 	// ColorSchemePreference sets the default app-level color-scheme override
 	// inherited by windows and panels that do not specify their own preference.
 	ColorSchemePreference Preference
-	// Renderer selects the GPU driver and glyph rasterizer. Zero values are
-	// Auto: the KITE_GFX_DRIVER and KITE_GFX_RASTERIZER environment
-	// variables may decide, otherwise the platform default applies. The
-	// rasterizer choice applies to the whole process, not to this app: the
-	// last app created wins.
+	// Renderer selects the glyph rasterizer. The zero value is Auto: the
+	// KITE_GFX_RASTERIZER environment variable may decide, otherwise the
+	// platform default applies. The rasterizer choice applies to the whole
+	// process, not to this app: the last app created wins. The GPU driver
+	// belongs to the backend.
 	Renderer RendererConfig
 	// Diagnostics holds debugging switches.
 	Diagnostics DiagnosticsConfig
-	// Linux holds app-level Linux settings.
-	Linux LinuxAppConfig
 }
 
 // WindowConfig configures a top-level window registered via [App.AddWindow] or
@@ -103,9 +104,6 @@ type WindowConfig struct {
 	// zero value closes it. [WindowHandle.OnCloseRequested] overrides it at
 	// runtime (creation).
 	CloseAction CloseAction
-	// CanvasID selects the browser canvas element the window draws into on
-	// js/wasm (creation). It is ignored elsewhere.
-	CanvasID string
 	// MacOS carries optional macOS-specific overrides. Every nested field is
 	// applied when the window opens (creation).
 	MacOS MacOSWindowConfig
@@ -205,7 +203,6 @@ type surfaceSpec struct {
 	alwaysOnTop           bool
 	skipTaskbar           bool
 	hideOnBlur            bool
-	canvasID              string
 	backdrop              Backdrop
 	colorSchemePreference Preference
 	appMenu               *menu.Menu
@@ -217,7 +214,6 @@ type surfaceSpec struct {
 // options converts the spec to native window options.
 func (s surfaceSpec) options() backend.WindowOptions {
 	return backend.WindowOptions{
-		CanvasID:              s.canvasID,
 		Title:                 s.title,
 		Width:                 s.width,
 		Height:                s.height,
@@ -260,7 +256,6 @@ func (c WindowConfig) spec() surfaceSpec {
 		alwaysOnTop:           c.AlwaysOnTop,
 		titleBarControls:      c.TitleBar.Controls,
 		hidden:                c.Hidden,
-		canvasID:              c.CanvasID,
 		backdrop:              c.Backdrop,
 		colorSchemePreference: c.ColorSchemePreference,
 		macos:                 c.MacOS,
@@ -343,44 +338,38 @@ type AppMenuConfig struct {
 	Presentation Presentation
 }
 
-// GPUDriver selects the GPU driver an app renders with. The zero value
-// [GPUDriverAuto] lets the platform pick, and then lets the KITE_GFX_DRIVER
-// environment variable override that choice.
-type GPUDriver = backend.GPUDriver
-
-// Supported [GPUDriver] values.
-const (
-	// GPUDriverAuto uses the platform default driver (Metal on macOS, Vulkan
-	// on Linux, Direct3D 11 on Windows, WebGL2 in browsers) unless
-	// KITE_GFX_DRIVER names another supported driver.
-	GPUDriverAuto = backend.GPUDriverAuto
-	// GPUDriverMetal renders with Metal. Available on macOS only.
-	GPUDriverMetal = backend.GPUDriverMetal
-	// GPUDriverVulkan renders with Vulkan. Available on macOS and Linux.
-	GPUDriverVulkan = backend.GPUDriverVulkan
-	// GPUDriverD3D11 renders with Direct3D 11. Available on Windows only.
-	GPUDriverD3D11 = backend.GPUDriverD3D11
-	// GPUDriverWebGL renders with WebGL2. Available in browsers (js/wasm) only.
-	GPUDriverWebGL = backend.GPUDriverWebGL
-)
-
 // Rasterizer selects the glyph rasterizer. The zero value [RasterizerAuto]
 // prefers the OS-native rasterizer, and lets KITE_GFX_RASTERIZER override that
 // choice. The rasterizer is process-wide: the last app created wins.
-type Rasterizer = backend.Rasterizer
+type Rasterizer uint8
 
 // Supported [Rasterizer] values.
 const (
 	// RasterizerAuto uses the OS-native rasterizer (CoreText, DirectWrite or
 	// FreeType) and falls back to pure Go when it is unavailable, unless
 	// KITE_GFX_RASTERIZER selects one explicitly.
-	RasterizerAuto = backend.RasterizerAuto
+	RasterizerAuto Rasterizer = iota
 	// RasterizerNative forces the OS-native glyph rasterizer.
-	RasterizerNative = backend.RasterizerNative
+	RasterizerNative
 	// RasterizerGo forces the pure-Go glyph rasterizer, which renders
 	// identically on every OS.
-	RasterizerGo = backend.RasterizerGo
+	RasterizerGo
 )
+
+// String returns the lowercase rasterizer name accepted by
+// KITE_GFX_RASTERIZER.
+func (r Rasterizer) String() string {
+	switch r {
+	case RasterizerAuto:
+		return "auto"
+	case RasterizerNative:
+		return "native"
+	case RasterizerGo:
+		return "go"
+	default:
+		return "invalid"
+	}
+}
 
 // Toggle is a tri-state switch. The zero value [ToggleAuto] lets the
 // environment decide; [ToggleOn] and [ToggleOff] are explicit and cannot be
@@ -398,24 +387,19 @@ const (
 	ToggleOff = backend.ToggleOff
 )
 
-// RendererConfig selects the GPU driver and glyph rasterizer for an app.
+// RendererConfig selects the glyph rasterizer for an app. The GPU driver is a
+// setting of the backend.
 type RendererConfig struct {
-	// Driver selects the GPU driver. Auto lets KITE_GFX_DRIVER or the
-	// platform default decide.
-	Driver GPUDriver
-	// Rasterizer selects the glyph rasterizer. Unlike Driver, it applies to
-	// the whole process, not to this app: the rasterizer is a single global
-	// shared by every app, so when several apps are created in one process
-	// the last one created wins. Auto lets KITE_GFX_RASTERIZER or the
-	// platform default decide.
+	// Rasterizer selects the glyph rasterizer. It applies to the whole
+	// process, not to this app: the rasterizer is a single global shared by
+	// every app, so when several apps are created in one process the last
+	// one created wins. Auto lets KITE_GFX_RASTERIZER or the platform default
+	// decide.
 	Rasterizer Rasterizer
 }
 
 // DiagnosticsConfig holds debugging switches for an app.
 type DiagnosticsConfig struct {
-	// GPUValidation enables GPU API validation layers (Vulkan). Auto defers
-	// to KITE_VULKAN_VALIDATION.
-	GPUValidation Toggle
 	// Profiler is reserved for a future profiler and currently has no effect.
 	Profiler Toggle
 	// Debug prints the resolved app configuration and warnings to stderr at
@@ -423,51 +407,133 @@ type DiagnosticsConfig struct {
 	Debug Toggle
 }
 
-// LinuxAppConfig holds app-level Linux settings. Per-window values in
-// [LinuxWindowConfig] take precedence.
-type LinuxAppConfig struct {
-	// DisplayBackend selects Wayland or X11. Auto defers to
-	// KITE_GFX_BACKEND, then auto-detects.
-	DisplayBackend LinuxDisplayBackend
-	// WaylandDecoration selects the Wayland decoration tier. Auto defers to
-	// KITE_WAYLAND_DECOR, then the platform default.
-	WaylandDecoration LinuxWaylandDecoration
-}
+// Source records where a resolved setting came from: the explicit config
+// field, a KITE_* environment variable, or auto-detection.
+type Source = resolve.Source
+
+// Setting is a resolved value and the [Source] that decided it.
+type Setting[T comparable] = resolve.Setting[T]
+
+// Warning reports a setting the app ignored or downgraded, such as an invalid
+// environment value or a feature the backend cannot provide. Its String
+// method formats it as "Field: Message".
+type Warning = resolve.Warning
+
+// Supported [Source] values.
+const (
+	// SourceAuto means neither the config nor the environment set a value.
+	SourceAuto = resolve.SourceAuto
+	// SourceEnv means a KITE_* environment variable supplied the value.
+	SourceEnv = resolve.SourceEnv
+	// SourceOption means the explicit config field supplied the value.
+	SourceOption = resolve.SourceOption
+)
 
 // ResolvedConfig is the app-level configuration after merging the explicit
 // [AppConfig] fields, the KITE_* environment variables and auto-detection.
 // Every setting records its source: option, env or auto.
-type ResolvedConfig = host.AppResolved
+type ResolvedConfig struct {
+	Rasterizer Setting[Rasterizer]
+	Profiler   Setting[bool]
+	Debug      Setting[bool]
+	Warnings   []Warning
+}
 
-func (c AppConfig) hostConfig() host.Config {
-	return host.Config{
-		Renderer: host.RendererConfig{Driver: c.Renderer.Driver, Rasterizer: c.Renderer.Rasterizer},
-		Diagnostics: host.DiagnosticsConfig{
-			GPUValidation: c.Diagnostics.GPUValidation,
-			Profiler:      c.Diagnostics.Profiler,
-			Debug:         c.Diagnostics.Debug,
-		},
-		Linux: host.LinuxConfig{
-			DisplayBackend:    c.Linux.DisplayBackend,
-			WaylandDecoration: c.Linux.WaylandDecoration,
-		},
+const (
+	envRasterizer = "KITE_GFX_RASTERIZER"
+	envDebug      = "KITE_GFX_DEBUG"
+)
+
+// appEnvironment is the part of the process environment the app reads.
+type appEnvironment struct {
+	rasterizer string
+	debug      string
+}
+
+func captureAppEnvironment() appEnvironment {
+	return appEnvironment{
+		rasterizer: os.Getenv(envRasterizer),
+		debug:      os.Getenv(envDebug),
 	}
 }
 
-func openHost(cfg AppConfig, b *host.Backend) (*host.Host, error) {
-	var h *host.Host
-	var err error
-	if b != nil {
-		h, err = host.OpenBackend(cfg.hostConfig(), b)
-	} else {
-		h, err = host.Open(cfg.hostConfig())
+func parseRasterizer(s string) (Rasterizer, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "auto":
+		return RasterizerAuto, true
+	case "native":
+		return RasterizerNative, true
+	case "go":
+		return RasterizerGo, true
 	}
-	if err != nil {
-		return nil, err
+	return 0, false
+}
+
+func (c AppConfig) validate() error {
+	var errs []error
+	if c.Renderer.Rasterizer > RasterizerGo {
+		errs = append(errs, fmt.Errorf("gfx: unknown Renderer.Rasterizer %d", c.Renderer.Rasterizer))
 	}
-	applyRasterizer(h.Resolved().Rasterizer.Value)
-	h.SetDebugOutput(os.Stderr)
-	return h, nil
+	for name, t := range map[string]Toggle{
+		"Diagnostics.Profiler": c.Diagnostics.Profiler,
+		"Diagnostics.Debug":    c.Diagnostics.Debug,
+	} {
+		if t > ToggleOff {
+			errs = append(errs, fmt.Errorf("gfx: unknown %s %d", name, t))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// resolveAppConfig merges cfg with env: an explicit field beats the
+// environment, an invalid environment value is a warning and falls back to
+// auto, and an invalid explicit value is an error.
+func resolveAppConfig(cfg AppConfig, env appEnvironment) (ResolvedConfig, error) {
+	if err := cfg.validate(); err != nil {
+		return ResolvedConfig{}, err
+	}
+	var r ResolvedConfig
+	switch {
+	case cfg.Renderer.Rasterizer != RasterizerAuto:
+		r.Rasterizer = Setting[Rasterizer]{Value: cfg.Renderer.Rasterizer, Source: SourceOption}
+	case strings.TrimSpace(env.rasterizer) != "":
+		rz, ok := parseRasterizer(env.rasterizer)
+		switch {
+		case !ok:
+			r.Warnings = append(r.Warnings, Warning{
+				Field: "Renderer.Rasterizer",
+				Message: fmt.Sprintf(
+					"invalid %s %q (want native or go); using auto", envRasterizer, env.rasterizer,
+				),
+			})
+		case rz != RasterizerAuto:
+			r.Rasterizer = Setting[Rasterizer]{Value: rz, Source: SourceEnv}
+		}
+	}
+	r.Debug = resolve.Toggle(
+		cfg.Diagnostics.Debug, env.debug, envDebug, "Diagnostics.Debug", &r.Warnings,
+	)
+	r.Profiler = resolve.Toggle(
+		cfg.Diagnostics.Profiler, "", "", "Diagnostics.Profiler", &r.Warnings,
+	)
+	return r, nil
+}
+
+// String formats the resolved settings and warnings for diagnostics, one
+// setting per line with its source.
+func (r ResolvedConfig) String() string {
+	var b strings.Builder
+	line := func(name string, value any, s Source) {
+		fmt.Fprintf(&b, "  %-24s %v (%s)\n", name, value, s)
+	}
+	b.WriteString("gfx: resolved config\n")
+	line("Renderer.Rasterizer", r.Rasterizer.Value, r.Rasterizer.Source)
+	line("Diagnostics.Profiler", r.Profiler.Value, r.Profiler.Source)
+	line("Diagnostics.Debug", r.Debug.Value, r.Debug.Source)
+	for _, w := range r.Warnings {
+		fmt.Fprintf(&b, "  warning: %s\n", w)
+	}
+	return b.String()
 }
 
 // applyRasterizer installs r as the glyph rasterizer. [text.SetRasterizer]

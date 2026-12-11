@@ -7,8 +7,8 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
 // Default viewport used when [Config.Width] or [Config.Height] is not set.
@@ -82,7 +82,7 @@ func New(cfg Config) *gfx.Engine {
 	}
 	traits := cfg.Traits
 	if traits == (backend.Traits{}) {
-		traits = host.DefaultTraits()
+		traits = skyglow.DefaultTraits()
 	}
 	eng := engine.New(engine.Options{
 		Width:                 cfg.Width,

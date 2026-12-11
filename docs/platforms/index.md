@@ -30,7 +30,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 
 | | Terminal | GFX |
 | --- | --- | --- |
-| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | `gfx.Run`, `gfx.RunTray`, or multi-surface `gfx.NewApp` |
+| Entry point | `term.New` + `term.CreateRoot` + `app.Run` | a backend (`skyglow.New`, `web.New`) passed to `gfx.NewApp` |
 | Elements and tags | `term/element`, `term.Box`, `term.Button`, … ([Elements](../term/elements.md)) | `gfx/element`, `gfx.View`, `gfx.Button`, … ([Elements](../gfx/elements.md)) |
 | Style package | `term/style` ([Styling](../term/styling.md)) | `gfx/style` ([GFX styling](../gfx/styling.md)) |
 | Layout units | Terminal cells, `%`, `fr` | `style.Px`, `style.Pct`, `style.Fr` |
@@ -38,7 +38,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Form controls | Input, textarea, select, checkbox, radio, label | Text input, textarea, select, button, checkbox, radio, label, progress |
 | Other elements | Lists, tables, dialogs, overlays | Lists, tables, dialogs, image, overlay |
 | Clipboard | OSC 52 by default; `platform/clipboard` for the OS clipboard | OS clipboard by default; `AppConfig.Clipboard` overrides it ([Services](../gfx/services.md#clipboard)) |
-| Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating tray panels via `gfx.App` / `gfx.RunTray` |
+| Menus, system tray & tray panels | `core/menu` / `core/tray` contracts; standalone `platform/tray` for OS tray | Native menu bars, context menus (with Kite overlay fallback), system tray, and floating tray panels via `gfx.App` |
 | OS theme & native backdrops | `core/theme` contract | Live OS theme/accent/accessibility (`UseTheme`), app-level Light/Dark overrides, `style.Q().Backdrop(...)`, and native backdrops (macOS vibrancy / Liquid Glass, Windows 11 Mica & Acrylic, Wayland `ext-background-effect-v1` / KDE blur) |
 | In-window application menu | — | `gfx.AppMenu` slot (bar, or button inside a `gfx.TitleBar`) shown where Kite handles the menu; Alt / F10 focus and `&` access keys on Windows and Linux (`Traits.MenuBarAltKeys`), none on macOS ([Menus & tray](../gfx/menus-and-tray.md#the-app-menu-slot)) |
 | Custom titlebars & window controls | — | `WindowConfig.TitleBar` (`Area` Native / Overlay / None, `Controls` Auto / Native / Managed): macOS full-size content view with native traffic lights, Win32 `WM_NCCALCSIZE`, frameless Wayland/X11; the `gfx.TitleBar` slot with `TitleBarRenderer` / `WindowControlsRenderer`, drag, double-click and right-click conventions from `Traits`, edge resizing for `None`; `WindowHandle.StartDrag` / `StartResize` / `RequestClose` / `ShowWindowMenu`, and the shared `Maximize` / `ToggleMaximize` / `Minimize` / `Restore` ([Services](../gfx/services.md#custom-titlebars-and-window-controls)) |
@@ -46,7 +46,7 @@ Each port has its own elements and style package, because a terminal cell and a 
 | Native controls under an overlaid titlebar | — | `CapOverlayControls`: macOS keeps the traffic lights; elsewhere `Controls` resolves to Managed |
 | Window state | — | `WindowState` snapshot: `State()` / `Config()` / `OnStateChange` on every window and panel handle, `gfx.WindowOf`, `gfx.UseWindowState`; position, monitor, minimized and fullscreen are not reported yet ([Window handles and state](../gfx/services.md#window-handles-and-state)) |
 | Window transparency & opacity | — | `BackdropTransparent` (see-through without a material; the root background spreads over the canvas, the theme canvas color shows only on opaque windows), whole-window `SetOpacity` / `WindowState.Opacity` (native where supported, client-side root layer fallback), `Theme.ReducedTransparency` + `style.Q().ReducedTransparency()`, typed per-OS overrides (`MacOS`/`Windows`/`Linux` config fields) ([Services](../gfx/services.md)) |
-| Browser build | `backend/wasm` canvas | `gfx.Run` / `gfx.App` on `GOOS=js GOARCH=wasm` (WebGL2; trays are in-memory) |
+| Browser build | `backend/wasm` canvas | `gfx.App` on the `web` backend, `GOOS=js GOARCH=wasm` (WebGL2; trays are in-memory) |
 | Headless testing | `term/termtest` ([Testing](../term/testing.md)) | `gfx/gfxtest` ([Testing GFX apps](../gfx/testing.md)) |
 | Component-only testing | `kitex/kitextest` | `kitex/kitextest` |
 | Inline CLI with scrollback | `trail` | — |
@@ -89,28 +89,28 @@ A presentation setting such as `WindowConfig.ContextMenu` asks for the OS (`Pres
 
 ### GFX environment variables
 
-`host.Open` captures the process environment once into an `Environment` snapshot and resolves each `KITE_*` variable against the matching `gfx.AppConfig` field. The precedence is **explicit field > environment variable > auto-detect**: an app that sets a specific value cannot be overridden by the user, and a field left at `Auto` may be. An invalid environment value produces a warning and falls back to auto; an invalid explicit field fails `App.Run`. Set `KITE_GFX_DEBUG=1` (or `Diagnostics.Debug: gfx.ToggleOn`) to print the resolved config, with the source of every value (`option`, `env` or `auto`), and its warnings to stderr. `App.ResolvedConfig()` returns the same data.
+Each entry point reads only its own variables. `skyglow.New` captures the process environment once and resolves the backend variables against `skyglow.Config`; `gfx.NewApp` resolves the app variables against `gfx.AppConfig`. The precedence is **explicit field > environment variable > auto-detect**: a program that sets a specific value cannot be overridden by the user, and a field left at `Auto` may be. An invalid environment value produces a warning and falls back to auto; an invalid explicit field is an error from `skyglow.New` or `gfx.NewApp`. Set `KITE_GFX_DEBUG=1` (or `Diagnostics.Debug: gfx.ToggleOn`) to print the resolved app config, with the source of every value (`option`, `env` or `auto`), and its warnings to stderr. `App.ResolvedConfig()` returns the same data, and `skyglow.Backend.Warnings()` lists the backend's warnings. The browser backend (`gfx/backend/web`) reads no environment variables.
 
 These variables are a diagnostic interface, not stable public API. They choose which backend, driver or diagnostic runs, never how an app looks or behaves.
 
-| Variable | Maps to | Values |
-| --- | --- | --- |
-| `KITE_GFX_BACKEND` | `AppConfig.Linux.DisplayBackend` | `wayland`, `x11` (Linux only) |
-| `KITE_GFX_DRIVER` | `AppConfig.Renderer.Driver` | `metal`, `vulkan` (macOS); `vulkan` (Linux); `d3d11` (Windows); `webgl` (browser) |
-| `KITE_GFX_RASTERIZER` | `AppConfig.Renderer.Rasterizer` | `native`, `go` |
-| `KITE_WAYLAND_DECOR` | `AppConfig.Linux.WaylandDecoration` | `ssd`, `libdecor`, `builtin`, `none` (Wayland only) |
-| `KITE_VULKAN_VALIDATION` | `AppConfig.Diagnostics.GPUValidation` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
-| `KITE_GFX_DEBUG` | `AppConfig.Diagnostics.Debug` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
+| Variable | Read by | Maps to | Values |
+| --- | --- | --- | --- |
+| `KITE_GFX_BACKEND` | `skyglow.New` | `skyglow.Config.DisplayBackend` | `wayland`, `x11` (Linux only) |
+| `KITE_GFX_DRIVER` | `skyglow.New` | `skyglow.Config.Driver` | `metal`, `vulkan` (macOS); `vulkan` (Linux); `d3d11` (Windows) |
+| `KITE_WAYLAND_DECOR` | `skyglow.New` | `skyglow.Config.WaylandDecoration` | `ssd`, `libdecor`, `builtin`, `none` (Wayland only) |
+| `KITE_VULKAN_VALIDATION` | `skyglow.New` | `skyglow.Config.GPUValidation` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
+| `KITE_GFX_RASTERIZER` | `gfx.NewApp` | `AppConfig.Renderer.Rasterizer` | `native`, `go` |
+| `KITE_GFX_DEBUG` | `gfx.NewApp` | `AppConfig.Diagnostics.Debug` | `1`/`true`/`on`/`yes` enables, `0`/`false`/`off`/`no` disables |
 
-`DISPLAY`, `WAYLAND_DISPLAY`, `GTK_THEME`, `GDK_SCALE`, `QT_SCALE_FACTOR`, `LIBDECOR_PLUGIN_DIR` and `XDG_CURRENT_DESKTOP` are OS detection inputs captured into the same snapshot and passed to the backends; they are not configuration.
+`DISPLAY`, `WAYLAND_DISPLAY`, `GTK_THEME`, `GDK_SCALE`, `QT_SCALE_FACTOR`, `LIBDECOR_PLUGIN_DIR` and `XDG_CURRENT_DESKTOP` are OS detection inputs captured by `skyglow.New` into the same snapshot and passed to the platform code; they are not configuration.
 
-The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE_GFX_RASTERIZER`) applies to every app in the process, and the last app created wins.
+The glyph rasterizer is process-wide: `AppConfig.Renderer.Rasterizer` (and `KITE_GFX_RASTERIZER`) applies to every app in the process, and the last app created wins. The GPU driver, validation layers, Linux display server and Wayland decorations belong to the backend's config, not to `AppConfig`.
 
 ### Creation-time and live window settings
 
 Every `WindowConfig` and `PanelConfig` field is documented as either **creation** (applied when the surface opens, never changed afterwards) or **live** (changeable later through a setter on `WindowHandle` / `PanelHandle`). Live fields: `Title` (`SetTitle`), `Width` / `Height` (`SetSize`), `MinWidth` / `MinHeight` (`SetMinSize`), `MaxWidth` / `MaxHeight` (`SetMaxSize`), `FixedSize` (`SetResizable`), `AlwaysOnTop` (`SetAlwaysOnTop`), `TitleBar` (`SetTitleBar`; the `WindowState.TitleBar` field holds the resolved area and controls presentation), `Backdrop` (`SetBackdrop`), `ColorSchemePreference` (`SetColorSchemePreference`), `AppMenu` (`SetAppMenu`), `AppMenuConfig` (`SetAppMenuPresentation`; the `WindowState.AppMenu` field holds the resolved presentation), `ContextMenu` (`SetContextMenuPresentation`; the `WindowState.ContextMenu` field holds the resolved presentation) and, on panels, `Pinned` (`SetPinned`). Whole-surface opacity has no config field and is live only (`SetOpacity`). Every live field also has a field in `WindowState`, which reports the value in effect after fallbacks; `Config()` returns the value that was asked for. `WindowConfig.CloseAction` is creation-only, and `OnCloseRequested` overrides it at runtime.
 
-Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; they are applied on the platform thread. They go through the same host resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
+Live setters (backdrop, opacity, color-scheme preference, titlebar style, title, visibility, maximize/minimize) return nothing and may be called from any goroutine; they are applied on the platform thread. They go through the same resolution as creation-time settings, so they get the same checks and capability fallbacks. A fallback (for example `SetBackdrop` on a backend without backdrop support) is applied and recorded as a warning, an operation the backend cannot perform (`Maximize` without window controls) is skipped and recorded as a warning, and an invalid value (NaN opacity, an unknown enum) is ignored and recorded as a warning. The outcome is visible in `State()` and in the `OnStateChange` notification. Warnings show up in `App.ResolvedConfig()` and in the `KITE_GFX_DEBUG` output.
 
 ### GFX event loop
 
@@ -123,7 +123,7 @@ Live setters (backdrop, opacity, color-scheme preference, titlebar style, title,
 | X11, Wayland | `ppoll` on the display fds and a wake eventfd | writes the eventfd |
 | Web | an internal channel and a timer | non-blocking channel send |
 
-While an OS modal loop runs (live resize, window move, menus) PollEvents does not return; the host delivers events through a modal hook so windows keep drawing.
+While an OS modal loop runs (live resize, window move, menus) PollEvents does not return; the backend delivers events through a modal hook so windows keep drawing.
 
 ## Share logic, write a view per port
 
@@ -178,11 +178,17 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	cfg := gfx.WindowConfig{Title: "Counter"}
-	err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(Counter())
-	})
+	b, err := skyglow.New(skyglow.Config{})
 	if err != nil {
+		log.Fatal(err)
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	w := app.AddWindow(gfx.WindowConfig{Title: "Counter"})
+	gfx.CreateRoot(w.Engine()).Render(Counter())
+	if err := app.Run(context.Background()); err != nil {
 		log.Fatal(err)
 	}
 }

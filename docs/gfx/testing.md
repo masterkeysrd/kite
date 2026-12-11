@@ -182,7 +182,7 @@ win := <-fp.Opened() // *gfxtest.FakeWindow
 | `fp.NativeOpacityIn(title)` | Windows with that title apply opacity natively; the others fade client-side |
 | `FakeWindow` accessors | `Title`, `Panel`, `Frameless`, `Resizable`, `Dimensions`, `Visible`, `Pinned`, `Anchor`, `AppMenu`, `Closed`; `Resize` and `RequestClose` drive the app as the OS would |
 
-To exercise one run, use `gfx.Run` / `gfx.RunTray` with a real platform, or the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
+To exercise one run, build the app on a real backend (`skyglow.New`), or use the helpers above with `app.Run`. An app run through `FakePlatform` never opens a real window or GPU.
 
 `FakePlatform` runs a frame loop on its event-loop goroutine, so handle setters (`SetTitle`, `SetOpacity`, `Show`, ...) are applied on a different goroutine than the test, exactly like on a real platform thread. Wait for the outcome with a polling helper instead of reading `State()` right after the call:
 

@@ -8,42 +8,49 @@ import (
 
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
 )
 
-// Config configures the native backend. The zero value auto-detects
-// everything.
-type Config struct {
-	// Driver selects the GPU driver. The zero value lets the platform pick.
-	Driver backend.GPUDriver
-	// GPUValidation turns on the driver's validation layers.
-	GPUValidation backend.Toggle
-	// DisplayBackend selects the Linux display server. The zero value
-	// prefers Wayland and falls back to X11.
-	DisplayBackend backend.LinuxDisplayBackend
-	// WaylandDecoration selects how Wayland windows are decorated.
-	WaylandDecoration backend.LinuxWaylandDecoration
+// ErrUnsupportedPlatform is returned by [Backend.Start] when native windowing
+// is not implemented for the current operating system.
+var ErrUnsupportedPlatform = errors.New(
+	"skyglow: native windowing is not implemented on this OS",
+)
+
+var errNotStarted = errors.New("skyglow: the backend is not started")
+
+// platformApp is what a platform application (Cocoa, Win32, Wayland, X11)
+// provides, seen through the per-OS adapter: an OS event loop hosting windows.
+// Its windows are already wrapped, so they present.
+type platformApp interface {
+	CreateWindow(opts backend.WindowOptions) (backend.Window, error)
+	PollEvents(until time.Time, buf []backend.Event) []backend.Event
+	Wake()
 }
 
-func (c Config) hostConfig() host.Config {
-	return host.Config{
-		Renderer:    host.RendererConfig{Driver: c.Driver},
-		Diagnostics: host.DiagnosticsConfig{GPUValidation: c.GPUValidation},
-		Linux: host.LinuxConfig{
-			DisplayBackend:    c.DisplayBackend,
-			WaylandDecoration: c.WaylandDecoration,
-		},
-	}
+// appOptions is everything the backend hands the platform when it starts an
+// app: what the app asked for plus the backend's own resolved configuration.
+type appOptions struct {
+	backend.StartOptions
+	// DisplayBackend is the resolved Linux display server.
+	DisplayBackend backend.LinuxDisplayBackend
+	// Env is the process environment snapshot the platform consults.
+	Env backend.Environment
 }
 
 // Backend runs a GFX app in native windows. Every method except Wake must be
 // called on the thread that calls PollEvents, which is the main thread on
 // macOS.
 type Backend struct {
-	host *host.Host
+	cfg    resolved
+	env    backend.Environment
+	traits backend.Traits
 
-	mu  sync.Mutex
-	app *host.App
+	mu   sync.Mutex
+	app  platformApp
+	r    *present.Renderer
+	once sync.Once
+	err  error
 }
 
 var (
@@ -51,22 +58,42 @@ var (
 	_ backend.TrayService = (*Backend)(nil)
 )
 
-var errNotStarted = errors.New("skyglow: the backend is not started")
-
 // New returns a native backend configured by cfg. It captures the process
 // environment and resolves cfg against it, with the precedence explicit
 // config field, then KITE_* environment variable, then auto-detection. An
-// invalid explicit value is an error. New does not connect to the display;
-// [Backend.Start] does.
+// invalid explicit value is an error; an invalid environment value is a
+// warning (see [Backend.Warnings]) and falls back to auto. New does not
+// connect to the display; [Backend.Start] does.
 func New(cfg Config) (*Backend, error) {
-	h, err := host.Open(cfg.hostConfig())
+	env := captureEnvironment()
+	traits := traitsFor(env)
+	r, err := resolveConfig(env, traits, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("skyglow: %w", err)
 	}
-	return &Backend{host: h}, nil
+	return &Backend{cfg: r, env: env, traits: traits}, nil
 }
 
-func (b *Backend) started() *host.App {
+// DefaultTraits returns the platform conventions of the running desktop
+// without creating a backend. Headless engines use it to follow the
+// conventions of the machine they run on.
+func DefaultTraits() backend.Traits { return traitsFor(captureEnvironment()) }
+
+// Traits returns the platform conventions of the running desktop.
+func (b *Backend) Traits() backend.Traits { return b.traits }
+
+// Warnings returns the settings that were ignored or downgraded while
+// resolving the configuration, such as an invalid environment value, each as
+// "Field: message".
+func (b *Backend) Warnings() []string {
+	out := make([]string, 0, len(b.cfg.warnings))
+	for _, w := range b.cfg.warnings {
+		out = append(out, w.String())
+	}
+	return out
+}
+
+func (b *Backend) started() platformApp {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.app
@@ -81,29 +108,56 @@ func (b *Backend) Start(opts backend.StartOptions) error {
 	if b.app != nil {
 		return errors.New("skyglow: the backend is already started")
 	}
-	app := b.host.OpenApp(nil)
-	if err := app.Start(opts); err != nil {
+	r := present.NewRenderer()
+	app, err := openApp(appOptions{
+		StartOptions:   opts,
+		DisplayBackend: b.cfg.displayBackend.Value,
+		Env:            b.env,
+	}, r)
+	if err != nil {
 		return fmt.Errorf("skyglow: %w", err)
 	}
-	b.app = app
+	drv, open, err := openGPU(backend.GPUOptions{
+		Driver:     b.cfg.driver.Value,
+		Validation: b.cfg.gpuValidation.Value,
+	})
+	if err != nil {
+		if c, ok := app.(interface{ Close() }); ok {
+			c.Close()
+		}
+		return fmt.Errorf("skyglow: %w", err)
+	}
+	r.Bind(drv, open)
+	b.app, b.r = app, r
 	return nil
 }
 
 // UploadTextures applies pixel updates to the texture pages shared by all
 // windows.
 func (b *Backend) UploadTextures(uploads []backend.TextureUpload) error {
-	app := b.started()
-	if app == nil {
+	b.mu.Lock()
+	r := b.r
+	b.mu.Unlock()
+	if r == nil {
 		return errNotStarted
 	}
-	return app.UploadTextures(uploads)
+	return r.UploadTextures(uploads)
 }
 
-// CreateWindow creates a native window, hidden.
+// CreateWindow creates a native window, hidden. Linux settings the window
+// leaves on auto inherit the backend's resolved display server and Wayland
+// decoration.
 func (b *Backend) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
 	app := b.started()
 	if app == nil {
 		return nil, errNotStarted
+	}
+	opts.Env = b.env
+	if opts.Linux.DisplayBackend == backend.LinuxBackendAuto {
+		opts.Linux.DisplayBackend = b.cfg.displayBackend.Value
+	}
+	if opts.Linux.WaylandDecoration == backend.LinuxDecorAuto {
+		opts.Linux.WaylandDecoration = b.cfg.waylandDecoration.Value
 	}
 	return app.CreateWindow(opts)
 }
@@ -127,35 +181,72 @@ func (b *Backend) Wake() {
 	}
 }
 
-// SupportsTray reports whether a tray is available right now.
+// SupportsTray reports whether a tray is available right now, as the platform
+// reports it. It is false before Start and for a platform that cannot tell.
 func (b *Backend) SupportsTray() bool {
-	app := b.started()
-	return app != nil && app.SupportsTray()
+	s, ok := b.started().(interface{ SupportsTray() bool })
+	return ok && s.SupportsTray()
 }
 
-// AddTray adds an item to the system tray.
+// AddTray adds an item to the system tray and applies the options that are
+// set.
 func (b *Backend) AddTray(opts backend.TrayOptions) (tray.Tray, error) {
 	app := b.started()
 	if app == nil {
 		return nil, errNotStarted
 	}
-	return app.AddTray(opts)
+	var t tray.Tray
+	switch p := app.(type) {
+	case interface{ OpenTray() (tray.Tray, error) }:
+		var err error
+		if t, err = p.OpenTray(); err != nil {
+			return nil, err
+		}
+	case backend.TrayService:
+		return p.AddTray(opts)
+	default:
+		return nil, errors.New("skyglow: the platform has no system tray")
+	}
+	if opts.Icon != nil {
+		t.SetIcon(tray.Icon{Image: opts.Icon})
+	}
+	if opts.Tooltip != "" {
+		t.SetTooltip(opts.Tooltip)
+	}
+	if !opts.Menu.IsEmpty() {
+		t.SetMenu(opts.Menu)
+	}
+	return t, nil
 }
 
 // SetModalDelivery sets fn to receive the pending events immediately while an
-// OS modal loop keeps PollEvents from returning. It does nothing before Start.
+// OS modal loop (live resize, menu tracking) keeps PollEvents from returning,
+// so the windows keep drawing. fn runs on the thread that calls PollEvents.
+// Platforms without modal loops ignore it, and it does nothing before Start.
 func (b *Backend) SetModalDelivery(fn func([]backend.Event)) {
-	if app := b.started(); app != nil {
-		app.SetModalDelivery(fn)
+	app := b.started()
+	if s, ok := app.(interface{ SetModalDelivery(func([]backend.Event)) }); ok {
+		s.SetModalDelivery(fn)
 	}
 }
 
-// Close releases the platform application, the swapchains and the GPU driver.
-// It is safe to call more than once and before Start.
+// Close releases the platform application, the swapchains still open and the
+// GPU driver, once. The caller closes its windows first. It is safe to call
+// more than once and before Start.
 func (b *Backend) Close() error {
-	app := b.started()
+	b.mu.Lock()
+	app, r := b.app, b.r
+	b.mu.Unlock()
 	if app == nil {
 		return nil
 	}
-	return app.Close()
+	b.once.Do(func() {
+		if c, ok := app.(interface{ Close() }); ok {
+			c.Close()
+		}
+		if r != nil {
+			b.err = r.Close()
+		}
+	})
+	return b.err
 }

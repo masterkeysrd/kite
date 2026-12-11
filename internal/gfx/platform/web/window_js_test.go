@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/core/theme"
-	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -104,7 +103,7 @@ func installBrowser(t *testing.T) js.Value {
 
 func TestBrowserWindowLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
+	window, err := CreateWindow(backend.WindowOptions{}, Canvas{ID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +160,7 @@ func TestBrowserWindowLifecycle(t *testing.T) {
 
 func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 	browser := installBrowser(t)
-	window, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
+	window, err := CreateWindow(backend.WindowOptions{}, Canvas{ID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,19 +189,12 @@ func TestCanvasUsesExactDevicePixelSize(t *testing.T) {
 
 func TestBrowserAppLifecycle(t *testing.T) {
 	browser := installBrowser(t)
-	app, err := OpenApp(backend.StartOptions{})
+	app, err := OpenApp(backend.StartOptions{}, "app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, err := app.OpenTray()
-	if err != nil || tr == nil {
-		t.Fatalf("OpenTray = %v, %v; want an in-memory fallback tray", tr, err)
-	}
-	if _, ok := tr.(*tray.MemoryTray); !ok {
-		t.Fatalf("OpenTray returned %T, want *tray.MemoryTray", tr)
-	}
 
-	win, err := app.CreateWindow(backend.WindowOptions{CanvasID: "app"})
+	win, err := app.CreateWindow(backend.WindowOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,10 +232,9 @@ func TestBrowserAppLifecycle(t *testing.T) {
 func TestBrowserWindowTransparentAndOpacity(t *testing.T) {
 	installBrowser(t)
 	window, err := CreateWindow(backend.WindowOptions{
-		CanvasID:     "app",
 		Backdrop:     theme.BackdropTransparent,
 		Transparency: 0.5,
-	})
+	}, Canvas{ID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +318,7 @@ func TestBrowserMatchMediaThemeAndCleanup(t *testing.T) {
 		};
 	`).Invoke(browser.Get("window"))
 
-	win, err := CreateWindow(backend.WindowOptions{CanvasID: "app"})
+	win, err := CreateWindow(backend.WindowOptions{}, Canvas{ID: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}

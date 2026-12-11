@@ -2,7 +2,7 @@
 
 Package `offscreen` creates GFX engines that render without a native window: into nothing (headless layout and input), or into a caller-supplied `gfx.Driver` and `gfx.Surface` such as a recorder that captures frames for SVG export, golden tests or GPU read-back.
 
-It is the production counterpart of [`gfx/gfxtest`](../gfxtest/), which builds on it. Applications that open real windows use `gfx.NewApp`, `gfx.Run` or `gfx.RunTray` instead.
+It is the production counterpart of [`gfx/gfxtest`](../gfxtest/), which builds on it. Applications that open real windows use `gfx.NewApp` with a backend instead.
 
 ```go
 func snapshot(ui kitex.Node, path string) error {

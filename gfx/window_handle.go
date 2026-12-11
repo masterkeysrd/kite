@@ -9,7 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 )
 
@@ -169,8 +169,8 @@ func (w *WindowHandle) SetAppMenuPresentation(p Presentation) {
 		w.mu.Unlock()
 		return true
 	}, func() {
-		if w.app != nil && w.app.host != nil {
-			_, warn := w.app.host.ResolveAppMenu(p, false, w.eng.Caps())
+		if w.app != nil && w.app.res != nil {
+			_, warn := w.app.res.ResolveAppMenu(p, false, w.eng.Caps())
 			if warn != nil {
 				w.warn(warn.Field, warn.Message)
 			}
@@ -288,10 +288,6 @@ const (
 	// ResizeEdgeBottomRight resizes from the bottom-right corner.
 	ResizeEdgeBottomRight = backend.ResizeEdgeBottomRight
 )
-
-// ErrUnsupportedPlatform is returned by [App.Run] when the host cannot open a
-// window on the current operating system.
-var ErrUnsupportedPlatform = host.ErrUnsupportedPlatform
 
 // TitleBarArea says who owns the titlebar area of a window. The zero value
 // is the OS titlebar.
@@ -579,7 +575,7 @@ func (h surfaceBackdropHost) SetBackdrop(b theme.Backdrop) bool {
 	}
 	active := h.target.SetBackdrop(b)
 	if h.surface != nil {
-		h.surface.SetTransparent(host.WindowHasAlpha(h.win) && h.surface.SupportsTransparent())
+		h.surface.SetTransparent(present.WindowHasAlpha(h.win) && h.surface.SupportsTransparent())
 	}
 	return active
 }
@@ -598,7 +594,7 @@ func syncWindowTheme(win backend.Window, eng *Engine) {
 	backdropActive := false
 	if bt, ok := win.(backend.Backdropper); ok {
 		backdropActive = bt.BackdropActive()
-		wantAlpha := backdropActive || host.WindowHasAlpha(win)
+		wantAlpha := backdropActive || present.WindowHasAlpha(win)
 		if wantAlpha && ts != nil && !ts.SupportsTransparent() {
 			if backdropActive {
 				_ = bt.SetBackdrop(theme.BackdropOpaque)
@@ -614,7 +610,7 @@ func syncWindowTheme(win backend.Window, eng *Engine) {
 			engine.ConfigureBackdropHost(eng, bt)
 		}
 	} else if ts != nil {
-		ts.SetTransparent(host.WindowHasAlpha(win) && ts.SupportsTransparent())
+		ts.SetTransparent(present.WindowHasAlpha(win) && ts.SupportsTransparent())
 	}
 	if ts != nil {
 		eng.Document().AddEventListener(event.EventBackdropChange, func(ev event.Event) {
@@ -624,7 +620,7 @@ func syncWindowTheme(win backend.Window, eng *Engine) {
 					eng.SetBackdropActive(false)
 					return
 				}
-				ts.SetTransparent((be.Active || host.WindowHasAlpha(win)) && ts.SupportsTransparent())
+				ts.SetTransparent((be.Active || present.WindowHasAlpha(win)) && ts.SupportsTransparent())
 			}
 		})
 	}

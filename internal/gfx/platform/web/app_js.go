@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 )
 
@@ -16,15 +15,19 @@ import (
 // Close.
 type App struct {
 	opts    backend.StartOptions
+	canvas  string
 	events  *eventSink
 	mu      sync.Mutex
 	windows []*Window
 	closed  atomic.Bool
 }
 
-// OpenApp initializes a browser application lifecycle.
-func OpenApp(opts backend.StartOptions) (*App, error) {
-	return &App{opts: opts, events: newEventSink()}, nil
+// OpenApp initializes a browser application lifecycle. The first window draws
+// into the canvas element with the given id, or the first canvas of the page
+// when canvas is empty; every further window gets a canvas the platform
+// creates.
+func OpenApp(opts backend.StartOptions, canvas string) (*App, error) {
+	return &App{opts: opts, canvas: canvas, events: newEventSink()}, nil
 }
 
 // PollEvents waits on an internal channel until a browser callback queues an
@@ -51,7 +54,10 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 	if a.closed.Load() {
 		return nil, errors.New("web: app is closed")
 	}
-	w, err := CreateWindow(opts)
+	a.mu.Lock()
+	choice := Canvas{ID: a.canvas, New: len(a.windows) > 0}
+	a.mu.Unlock()
+	w, err := CreateWindow(opts, choice)
 	if err != nil {
 		return nil, err
 	}
@@ -70,16 +76,6 @@ func (a *App) CreateWindow(opts backend.WindowOptions) (*Window, error) {
 
 	w.Wake()
 	return w, nil
-}
-
-// SupportsTray reports false: browsers have no system tray.
-func (a *App) SupportsTray() bool { return false }
-
-// OpenTray returns an in-memory [tray.MemoryTray] because browsers have no OS
-// system tray. The tray records its icon, title, tooltip and menu and can be
-// clicked programmatically, but nothing is shown outside the page.
-func (a *App) OpenTray() (tray.Tray, error) {
-	return tray.NewMemoryTray(), nil
 }
 
 // Wake makes a waiting PollEvents return, or the next one return at once. It

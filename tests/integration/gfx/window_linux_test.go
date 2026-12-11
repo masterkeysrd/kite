@@ -7,10 +7,28 @@ import (
 	"time"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gpu/vulkan"
 	"github.com/masterkeysrd/kite/kitex"
 )
+
+func runSmoke(ctx context.Context, cfg gfx.WindowConfig, text kitex.Node) error {
+	b, err := skyglow.New(skyglow.Config{})
+	if err != nil {
+		return err
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		_ = b.Close()
+		return err
+	}
+	w := app.AddWindow(cfg)
+	gfx.CreateRoot(w.Engine()).Render(gfx.View(gfx.ViewProps{
+		Style: smokeStyle(),
+	}, text))
+	return app.Run(ctx)
+}
 
 func TestLinuxWindowRunSmoke(t *testing.T) {
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
@@ -19,11 +37,7 @@ func TestLinuxWindowRunSmoke(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	cfg := gfx.WindowConfig{Title: "smoke", Width: 240, Height: 160}
-	err := gfx.Run(ctx, cfg, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(gfx.View(gfx.ViewProps{
-			Style: smokeStyle(),
-		}, kitex.Text("Hello Linux")))
-	})
+	err := runSmoke(ctx, cfg, kitex.Text("Hello Linux"))
 	if vulkan.IsUnavailable(err) {
 		t.Skipf("Vulkan unavailable: %v", err)
 	}
@@ -40,11 +54,7 @@ func TestLinuxWindowRunSmokeBuiltinCSD(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	cfg := gfx.WindowConfig{Title: "builtin-csd-vulkan", Width: 240, Height: 160}
-	err := gfx.Run(ctx, cfg, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(gfx.View(gfx.ViewProps{
-			Style: smokeStyle(),
-		}, kitex.Text("Hello Builtin CSD")))
-	})
+	err := runSmoke(ctx, cfg, kitex.Text("Hello Builtin CSD"))
 	if vulkan.IsUnavailable(err) {
 		t.Skipf("Vulkan unavailable: %v", err)
 	}

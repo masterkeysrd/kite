@@ -11,6 +11,7 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 )
 
 // FakePlatform is an in-memory stand-in for the operating system's windowing
@@ -160,6 +161,12 @@ var (
 	_ backend.Backend     = (*fakeApp)(nil)
 	_ backend.TrayService = (*fakeApp)(nil)
 )
+
+// Traits returns the conventions of the machine the test runs on.
+func (a *fakeApp) Traits() backend.Traits { return skyglow.DefaultTraits() }
+
+// Close does nothing: the fake holds no OS resources.
+func (a *fakeApp) Close() error { return nil }
 
 // Start accepts the options and does nothing: the fake has no OS to prepare.
 func (a *fakeApp) Start(backend.StartOptions) error { return nil }

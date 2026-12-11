@@ -1,10 +1,9 @@
 package backend
 
-// Environment is a snapshot of every process environment variable the GFX
-// stack consults, captured once by host.CaptureEnvironment. Backends receive
-// it through [WindowOptions.Env] (and the host, when it builds the backend)
-// instead of reading the process environment, so tests can supply a literal
-// value.
+// Environment is a snapshot of every process environment variable the native
+// backend consults, captured once by the backend when it is created. Platform
+// code receives it through [WindowOptions.Env] instead of reading the process
+// environment, so tests can supply a literal value.
 //
 // The KITE_* fields are diagnostic overrides; the remaining fields are
 // operating-system detection inputs, not configuration.
@@ -13,14 +12,10 @@ type Environment struct {
 	KiteBackend string
 	// KiteDriver is KITE_GFX_DRIVER (metal, vulkan, d3d11 or webgl).
 	KiteDriver string
-	// KiteRasterizer is KITE_GFX_RASTERIZER (native or go).
-	KiteRasterizer string
 	// KiteWaylandDecor is KITE_WAYLAND_DECOR (ssd, libdecor, builtin or none).
 	KiteWaylandDecor string
 	// KiteVulkanValidation is KITE_VULKAN_VALIDATION.
 	KiteVulkanValidation string
-	// KiteDebug is KITE_GFX_DEBUG.
-	KiteDebug string
 
 	// Display is DISPLAY (X11 display name).
 	Display string
@@ -78,34 +73,6 @@ func (d GPUDriver) String() string {
 		return "d3d11"
 	case GPUDriverWebGL:
 		return "webgl"
-	default:
-		return "invalid"
-	}
-}
-
-// Rasterizer selects the glyph rasterizer. The zero value [RasterizerAuto]
-// prefers the OS-native rasterizer with a pure-Go fallback.
-type Rasterizer uint8
-
-const (
-	// RasterizerAuto prefers the native rasterizer where available.
-	RasterizerAuto Rasterizer = iota
-	// RasterizerNative forces the OS-native glyph rasterizer.
-	RasterizerNative
-	// RasterizerGo forces the pure-Go glyph rasterizer.
-	RasterizerGo
-)
-
-// String returns the lowercase rasterizer name accepted by
-// KITE_GFX_RASTERIZER.
-func (r Rasterizer) String() string {
-	switch r {
-	case RasterizerAuto:
-		return "auto"
-	case RasterizerNative:
-		return "native"
-	case RasterizerGo:
-		return "go"
 	default:
 		return "invalid"
 	}

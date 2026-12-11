@@ -135,7 +135,9 @@ func openWindow(opts backend.WindowOptions, appOwner *App) (*Window, error) {
 		return nil, errors.New("cocoa: OpenWindow requires the main thread")
 	}
 
-	defaults := backend.DefaultWindowOptions()
+	defaults := backend.WindowOptions{
+		Title: "Kite", Width: 800, Height: 600, Resizable: true,
+	}
 	if opts == (backend.WindowOptions{}) {
 		opts = defaults
 	}
@@ -378,7 +380,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	}
 	appName := w.title
 	if appName == "" {
-		appName = backend.DefaultWindowOptions().Title
+		appName = "Kite"
 	}
 	norm := normalizeForDarwin(appName, m)
 	nsMenu, cleanup := appkit.BuildNSMenu(norm, w.wrapMenuAction)

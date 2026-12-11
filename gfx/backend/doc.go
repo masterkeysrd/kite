@@ -45,7 +45,9 @@
 // sees ([Color], [Cursor], [BlendMode], [CornerRadii], ...) is defined here.
 //
 // The app steps its windows' frames itself, between calls to PollEvents. The
-// native implementations and the code that selects one for the running OS
-// live under internal/gfx/platform; the skyglow subpackage is the native
-// backend.
+// app is built from a backend ([Backend.Traits] reports its conventions and
+// [Backend.Close] releases it), so the choice of backend belongs to the
+// program: the skyglow subpackage is the native backend for macOS, Windows
+// and Linux, and the web subpackage runs in a browser. The OS-specific
+// windowing code lives under internal/gfx/platform.
 package backend

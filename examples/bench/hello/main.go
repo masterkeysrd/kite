@@ -37,20 +37,28 @@ func run(args []string) error {
 		})
 	}
 	var timer *time.Timer
-	err = gfx.Run(context.Background(), gfx.WindowConfig{}, func(w *gfx.WindowHandle) {
-		eng := w.Engine()
-		eng.Mount(element.View("Hello, Kite!"))
-		eng.OnFrameRendered(func() {
-			if eng.Err() != nil {
-				return
-			}
-			if err := rec.Record(time.Now()); err != nil || f.Scenario == "startup" {
-				finish(err)
-			} else if timer == nil {
-				timer = time.AfterFunc(f.Duration, func() { finish(nil) })
-			}
-		})
+	b, err := newBackend()
+	if err != nil {
+		return errors.Join(err, rec.Close())
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		_ = b.Close()
+		return errors.Join(err, rec.Close())
+	}
+	eng := app.AddWindow(gfx.WindowConfig{}).Engine()
+	eng.Mount(element.View("Hello, Kite!"))
+	eng.OnFrameRendered(func() {
+		if eng.Err() != nil {
+			return
+		}
+		if err := rec.Record(time.Now()); err != nil || f.Scenario == "startup" {
+			finish(err)
+		} else if timer == nil {
+			timer = time.AfterFunc(f.Duration, func() { finish(nil) })
+		}
 	})
+	err = app.Run(context.Background())
 	if timer != nil {
 		timer.Stop()
 	}

@@ -12,7 +12,7 @@ import (
 
 func newTestApp(t *testing.T) *App {
 	t.Helper()
-	app, err := OpenApp(backend.StartOptions{})
+	app, err := OpenApp(backend.StartOptions{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

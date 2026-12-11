@@ -49,8 +49,13 @@ func runWindow(spec demo.Spec) error {
 		}
 		cfg.Fonts = registry
 	}
-	app, err := gfx.NewApp(cfg)
+	b, err := newBackend()
 	if err != nil {
+		return err
+	}
+	app, err := gfx.NewApp(b, cfg)
+	if err != nil {
+		_ = b.Close()
 		return err
 	}
 	win := app.AddWindow(gfx.WindowConfig{Title: spec.Name, Width: spec.Width, Height: spec.Height})

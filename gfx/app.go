@@ -3,7 +3,10 @@ package gfx
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,7 +16,7 @@ import (
 	"github.com/masterkeysrd/kite/core/tray"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 	"github.com/masterkeysrd/kite/internal/gfx/shell"
 	popupmenu "github.com/masterkeysrd/kite/internal/gfx/shell/popup"
 	"github.com/masterkeysrd/kite/internal/gpu"
@@ -22,22 +25,23 @@ import (
 
 // App coordinates multiple native windows, floating tray panels, and system
 // tray items on one shared OS event loop. It is the only way to run a GFX
-// application: [Run] and [RunTray] are thin wrappers over it.
+// application; build one with [NewApp] and a backend.
 type App struct {
-	cfg     AppConfig
-	host    *host.Host
-	backend *host.Backend
-	mu      sync.Mutex
-	fonts   *FontRegistry
-	atlas   *gpu.Atlas
-	windows []*WindowHandle
-	panels  []*PanelHandle
-	trays   []*TrayHandle
+	cfg      AppConfig
+	be       backend.Backend
+	res      *resolve.Resolver
+	resolved ResolvedConfig
+	mu       sync.Mutex
+	fonts    *FontRegistry
+	atlas    *gpu.Atlas
+	windows  []*WindowHandle
+	panels   []*PanelHandle
+	trays    []*TrayHandle
 
 	running atomic.Bool
 	quit    atomic.Bool
 	pAppMu  sync.Mutex
-	pApp    *host.App
+	pApp    backend.Backend
 	poller  eventPoller
 	popup   *popupmenu.Host
 	runErr  error
@@ -99,76 +103,6 @@ func (a *App) sharedAtlas() *gpu.Atlas {
 	return a.atlas
 }
 
-// Run opens one window described by cfg and blocks until ctx is cancelled, the
-// window closes, or an error occurs. It is a thin wrapper over [NewApp],
-// [App.AddWindow] and [App.Run]; use those directly to run several surfaces.
-//
-// mount is called once, before the window opens, with the window's handle so
-// the caller can mount a UI tree: for an imperative tree call
-// h.Engine().Mount, for a Kitex tree call [CreateRoot] with h.Engine(). A nil
-// mount opens an empty window. On macOS, call Run on the main OS thread.
-func Run(ctx context.Context, cfg WindowConfig, mount func(*WindowHandle)) error {
-	app, err := NewApp(AppConfig{})
-	if err != nil {
-		return err
-	}
-	h := app.AddWindow(cfg)
-	if mount != nil {
-		mount(h)
-	}
-	return app.Run(ctx)
-}
-
-// RunTray runs a tray-panel-only application: an accessory [App] with one
-// system tray item from tray and one floating panel from panel. A left click on
-// the tray toggles the panel, anchored to the tray icon. It blocks until ctx is
-// cancelled, the panel's engine stops, [PanelHandle.Engine] closes, or an error
-// occurs.
-//
-// mount is called once, before the app runs, with the panel's handle so the
-// caller can mount a UI tree (see [Run]). A nil mount opens an empty panel.
-func RunTray(
-	ctx context.Context,
-	tray TrayConfig,
-	panel PanelConfig,
-	mount func(*PanelHandle),
-) error {
-	app, err := NewApp(AppConfig{Accessory: true})
-	if err != nil {
-		return err
-	}
-	return runTrayOn(ctx, app, tray, panel, mount)
-}
-
-func runTrayOn(
-	ctx context.Context,
-	app *App,
-	tray TrayConfig,
-	panel PanelConfig,
-	mount func(*PanelHandle),
-) error {
-	if app == nil {
-		return errors.New("gfx: nil app")
-	}
-	p := app.AddPanel(panel)
-	th := app.AddTray(tray)
-	th.BindPanel(p)
-	if mount != nil {
-		mount(p)
-	}
-
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		select {
-		case <-p.Engine().Stopping():
-			app.Quit()
-		case <-done:
-		}
-	}()
-	return app.Run(ctx)
-}
-
 // popupServices gives the popup menu host access to the shared resources of
 // the app that owns it.
 type popupServices struct{ app *App }
@@ -209,57 +143,45 @@ func (s popupServices) Forget(id backend.WindowID) { s.app.forget(id) }
 // auto-detection, with the source of each value and any warnings recorded so
 // far.
 func (a *App) ResolvedConfig() ResolvedConfig {
-	r := a.host.Resolved()
-	r.Warnings = a.host.Warnings()
+	r := a.resolved
+	r.Warnings = append(slices.Clone(r.Warnings), a.res.Warnings()...)
 	return r
 }
 
-// NewApp constructs a multi-surface application. It validates cfg against the
-// KITE_* environment and the platform, and returns an error for an invalid
-// explicit setting before any window exists. Nothing opens until [App.Run].
-func NewApp(cfg AppConfig) (*App, error) {
-	h, err := openHost(cfg, nil)
+// NewApp constructs a multi-surface application that runs on b, such as a
+// skyglow or web backend. It resolves cfg against the KITE_GFX_RASTERIZER and
+// KITE_GFX_DEBUG environment variables and returns an error for an invalid
+// explicit setting before any window exists. Nothing opens until [App.Run],
+// which starts b and closes it when the app ends.
+func NewApp(b backend.Backend, cfg AppConfig) (*App, error) {
+	if b == nil {
+		return nil, errors.New("gfx: NewApp needs a backend")
+	}
+	resolved, err := resolveAppConfig(cfg, captureAppEnvironment())
 	if err != nil {
 		return nil, err
 	}
-	return newApp(cfg, h), nil
-}
-
-// NewAppOnBackend constructs an [App] whose windows, panels and trays come
-// from b instead of the operating system. It exists for test backends and is
-// used by [gfxtest]; applications use [NewApp]. host.Backend lives in an
-// internal package, so only code inside this module can build one; it is the
-// single typed entry through which test platforms reach the app.
-func NewAppOnBackend(cfg AppConfig, b *host.Backend) (*App, error) {
-	h, err := openHost(cfg, b)
-	if err != nil {
-		return nil, err
+	applyRasterizer(resolved.Rasterizer.Value)
+	res := resolve.New(b.Traits())
+	if resolved.Debug.Value {
+		_, _ = io.WriteString(os.Stderr, resolved.String())
+		res.SetDebugOutput(os.Stderr)
 	}
-	return newApp(cfg, h), nil
+	return &App{cfg: cfg, be: b, res: res, resolved: resolved}, nil
 }
 
-func newApp(cfg AppConfig, h *host.Host) *App {
-	return &App{
-		cfg:     cfg,
-		host:    h,
-		backend: h.Backend(),
-	}
-}
-
-// traits returns the app's resolved platform conventions, falling back to the
-// running environment's defaults for zero-valued apps.
+// traits returns the platform conventions of the app's backend.
 func (a *App) traits() backend.Traits {
-	if a == nil || a.host == nil || a.host.Traits().ShortcutOS == "" {
+	if a == nil || a.res == nil {
 		return defaultTraits()
 	}
-	return a.host.Traits()
+	return a.res.Traits()
 }
 
-// defaultTraits returns the running environment's platform conventions. It is
-// the single place gfx asks host for them, so internal/gfx/engine never links
-// native backends.
+// defaultTraits returns the conventions used where no backend is known, such
+// as a document that does not belong to an app.
 func defaultTraits() backend.Traits {
-	return host.DefaultTraits()
+	return backend.Traits{ShortcutOS: "unknown"}
 }
 
 // AddWindow registers a top-level window on the application and creates its
@@ -388,22 +310,30 @@ func (a *App) Run(ctx context.Context) error {
 		return errors.New("gfx: app is already running or has run")
 	}
 
-	if a.backend == nil {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 
 	var cleanupAll func()
-	pApp := a.host.OpenApp(func() {
-		if cleanupAll != nil {
-			cleanupAll()
-		}
-	})
+	var closeOnce sync.Once
+	var closeErr error
+	closeBackend := func() error {
+		closeOnce.Do(func() {
+			if cleanupAll != nil {
+				cleanupAll()
+			}
+			closeErr = a.be.Close()
+		})
+		return closeErr
+	}
+	pApp := a.be
 	if err := pApp.Start(backend.StartOptions{Accessory: a.cfg.Accessory}); err != nil {
+		_ = closeBackend()
 		return err
 	}
 
-	pApp.SetModalDelivery(a.deliverModal)
+	if s, ok := pApp.(interface{ SetModalDelivery(func([]backend.Event)) }); ok {
+		s.SetModalDelivery(a.deliverModal)
+	}
 	a.pAppMu.Lock()
 	a.pApp = pApp
 	a.popup = popupmenu.New(popupServices{a}, pApp)
@@ -414,7 +344,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.popup = nil
 		a.pAppMu.Unlock()
 	}()
-	defer func() { _ = pApp.Close() }()
+	defer func() { _ = closeBackend() }()
 
 	a.mu.Lock()
 	trays := append([]*TrayHandle(nil), a.trays...)
@@ -518,15 +448,15 @@ func (a *App) Run(ctx context.Context) error {
 	defer stop()
 
 	a.loop(pApp)
-	closeErr := pApp.Close()
+	err := closeBackend()
 	a.mu.Lock()
-	combined := errors.Join(closeErr, a.runErr)
+	combined := errors.Join(err, a.runErr)
 	a.mu.Unlock()
 	return combined
 }
 
 func (a *App) openSurfaceWindow(
-	pApp *host.App,
+	pApp backend.Backend,
 	s *surface,
 	onCloseReq func() bool,
 ) (backend.Window, error) {
@@ -539,6 +469,9 @@ func (a *App) openSurfaceWindow(
 		winOpts.AppMenu = &wrapped
 	}
 
+	if err := a.res.CheckWindow(winOpts); err != nil {
+		return nil, err
+	}
 	win, err := pApp.CreateWindow(winOpts)
 	if err != nil {
 		return nil, err
@@ -573,39 +506,30 @@ func (a *App) openSurfaceWindow(
 // warnSurfaceFallbacks records the capability fallbacks of a surface that just
 // opened (backdrop, transparency), judged by that surface's own capabilities.
 func (a *App) warnSurfaceFallbacks(s *surface) {
-	if a.host == nil {
-		return
-	}
-	_, warns, err := a.host.ResolveFor(s.liveSpec(), s.eng.Caps())
+	_, warns, err := a.res.ResolveFor(s.liveSpec(), s.eng.Caps())
 	if err != nil {
 		return
 	}
 	for _, w := range warns {
-		a.host.Warn(w.Field, w.Message)
+		a.res.Warn(w.Field, w.Message)
 	}
 }
 
 // warnContextMenuFallback records the warning for a requested native context
 // menu on a backend without one, once the backend capabilities are known.
 func (a *App) warnContextMenuFallback(s *surface) {
-	if a.host == nil {
-		return
-	}
-	_, warn := a.host.ResolveContextMenu(s.requestedContextMenu(), false, s.eng.Caps())
+	_, warn := a.res.ResolveContextMenu(s.requestedContextMenu(), false, s.eng.Caps())
 	if warn != nil {
-		a.host.Warn(warn.Field, warn.Message)
+		a.res.Warn(warn.Field, warn.Message)
 	}
 }
 
 // warnAppMenuFallback records the warning for a requested native app menu on a
 // backend without an OS menu bar, once the backend capabilities are known.
 func (a *App) warnAppMenuFallback(s *surface) {
-	if a.host == nil {
-		return
-	}
-	_, warn := a.host.ResolveAppMenu(s.requestedAppMenu(), false, s.eng.Caps())
+	_, warn := a.res.ResolveAppMenu(s.requestedAppMenu(), false, s.eng.Caps())
 	if warn != nil {
-		a.host.Warn(warn.Field, warn.Message)
+		a.res.Warn(warn.Field, warn.Message)
 	}
 }
 
@@ -631,22 +555,25 @@ func (a *App) wireSurfaceMenuTargets(win backend.Window, eng *Engine, wiring men
 	})
 }
 
-// resolveLive sends an app-wide change through the host so it gets the same
-// validity checks as creation-time settings. It reports false when the change
-// was invalid and must be ignored. Capability fallbacks are per surface; see
-// [surface.resolveLive].
-func (a *App) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
-	if a == nil || a.host == nil {
+// resolveLive sends an app-wide change through the resolver so it gets the
+// same validity checks as creation-time settings. It reports false when the
+// change was invalid and must be ignored. Capability fallbacks are per
+// surface; see [surface.resolveLive].
+func (a *App) resolveLive(
+	field string,
+	spec resolve.SurfaceSpec,
+) (resolve.SurfaceSpec, bool) {
+	if a == nil || a.res == nil {
 		return spec, true
 	}
-	return a.host.ResolveUnopened(field, spec)
+	return a.res.ResolveUnopened(field, spec)
 }
 
 // SetColorSchemePreference updates the app-level color-scheme override across
 // every registered window and panel in the application. An unknown preference
 // is ignored and recorded as a warning.
 func (a *App) SetColorSchemePreference(pref Preference) {
-	spec := host.SurfaceSpec{ColorSchemePreference: pref}
+	spec := resolve.SurfaceSpec{ColorSchemePreference: pref}
 	res, ok := a.resolveLive("ColorSchemePreference", spec)
 	if !ok {
 		return

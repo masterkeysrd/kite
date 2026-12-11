@@ -3,7 +3,7 @@ apiVersion: warp/v1alpha1
 kind: Rule
 metadata:
   name: gfx-platform
-  description: GFX app configuration, platform host, Traits/Caps and native backend conventions
+  description: GFX app configuration, backends (skyglow, web), Traits/Caps and native backend conventions
 spec:
   triggers:
     globs:
@@ -12,6 +12,8 @@ spec:
       - "gfx/gfxtest/**"
       - "gfx/backend/**"
       - "internal/gfx/platform/**"
+      - "internal/gfx/present/**"
+      - "internal/gfx/resolve/**"
       - "internal/gpu/**"
       - "internal/darwin/**"
       - "internal/linux/**"
@@ -21,24 +23,31 @@ spec:
     useWhen: Changing GFX app/window configuration, native backends, GPU drivers or OS services
 ---
 Background: `docs/platforms/index.md` (feature matrix and `KITE_*` env vars), package `doc.go`
-files under `gfx/backend` (the backend contract) and `internal/gfx/platform` (host and native
-backends).
+files under `gfx/backend` (the backend contract), `gfx/backend/skyglow` and `gfx/backend/web`
+(the backends), `internal/gfx/platform` (windowing), `internal/gfx/present` (frame glue) and
+`internal/gfx/resolve` (settings rules).
 
 **Configuration**
-- Apps run only through `gfx.App` (`NewApp(cfg) (*App, error)`, `AddWindow` / `AddPanel` /
-  `AddTray`, `Run`); `gfx.Run` and `gfx.RunTray` are thin shortcuts. Headless or
-  caller-supplied targets use `gfx/offscreen`; tests use `gfx/gfxtest`.
+- Apps run only through `gfx.App`: the program builds a backend (`skyglow.New`, `web.New`) and
+  calls `NewApp(b backend.Backend, cfg) (*App, error)`, then `AddWindow` / `AddPanel` /
+  `AddTray`, `Run`. `gfx` never chooses a backend; there is no `gfx.Run` / `gfx.RunTray`.
+  Examples pick one per build with `backend_native.go` (`//go:build !js`, skyglow) and
+  `backend_js.go` (web). Headless or caller-supplied targets use `gfx/offscreen`; tests use
+  `gfx/gfxtest`.
 - Config is plain structs (`AppConfig`, `WindowConfig`, `PanelConfig`, `TrayConfig`) with zero
   value = default, no pointer fields (`TestConfigStructsHaveNoPointerFields`). Shared window and
   panel fields keep identical names and types (`TestSharedSurfaceFieldsMatch`). Live state
   (opacity, title, …) is set through handle methods, not config.
 - Both roles convert to one internal `surfaceSpec`; checks and fallbacks are written once, in
-  `host.Resolve`. Live setters go through `host.ResolveLive`: invalid values are ignored with
-  a warning.
+  `internal/gfx/resolve` (`Resolver.Resolve`). Live setters go through `Resolver.ResolveLive`:
+  invalid values are ignored with a warning.
 - Every config field is creation-only or live; a live field has a handle setter and a
   `WindowState` field (`TestConfigFieldLifetimes` in `config_test.go`).
 - Precedence is explicit config > `KITE_*` env var > auto-detection. An invalid explicit value is
-  an error; an invalid env value is a warning and falls back to auto.
+  an error; an invalid env value is a warning and falls back to auto. Each entry point reads
+  only its own variables: `skyglow.New` reads `KITE_GFX_DRIVER`, `KITE_VULKAN_VALIDATION`,
+  `KITE_GFX_BACKEND` and `KITE_WAYLAND_DECOR` (`skyglow.Config`); `gfx.NewApp` reads
+  `KITE_GFX_RASTERIZER` and `KITE_GFX_DEBUG` (`AppConfig`).
 
 **Handles and state**
 - `WindowHandle` and `PanelHandle` share methods through the embedded `surface`; panel-only
@@ -50,10 +59,10 @@ backends).
   Values a backend can't read are zero with a `…Known` flag, never a magic number.
 
 **Window chrome (menus, titlebar, controls)**
-- Who handles a slot is a `Presentation` (Auto / Native / Managed), resolved once in `host`
-  (`ResolvePresentation` and the per-slot `Resolve*`) from `Caps`; a renderer turns Auto into
-  Managed. Config holds data only (`ContextMenuConfig`, `AppMenuConfig`, `TitleBarConfig`),
-  never renderers.
+- Who handles a slot is a `Presentation` (Auto / Native / Managed), resolved once in
+  `internal/gfx/resolve` (`ResolvePresentation` and the per-slot `Resolve*`) from `Caps`; a
+  renderer turns Auto into Managed. Config holds data only (`ContextMenuConfig`,
+  `AppMenuConfig`, `TitleBarConfig`), never renderers.
 - Behaviour lives in `internal/gfx/shell`; public widgets and renderer interfaces in
   `gfx/chrome` (no Kitex import); only Kitex wrappers and adapters in `gfx`.
 - Renderers: always embed the default; defaults dispatch through the controller, never call
@@ -63,28 +72,28 @@ backends).
   (Win32 Snap Layouts); `CapOverlayControls` means native controls stay in an Overlay area.
   Double-click and right-click actions come from `Traits`, not OS checks.
 
-**Host, Traits, Caps**
-- `internal/gfx/platform/host` is the only code that reads the process environment; it captures
-  `backend.Environment` once (including `HOME` and the `XDG_*` directories). Backends read
-  settings from options, never `os.Getenv`. `internal/xdg`, `internal/linux/*` and the rest of
-  the GFX stack take that snapshot as parameters (the Linux backends convert it with their
-  `xdgEnv` helper);
-  `TestOnlyHostReadsProcessEnvironment` scans them. Standalone services outside the GFX stack,
-  such as `platform/tray`, capture their own at their entry point.
+**Environment, Traits, Caps**
+- Only `gfx/backend/skyglow/environment.go` and `gfx/config.go` read the process environment;
+  `TestOnlyAllowlistedFilesReadProcessEnvironment` (in `gfx/backend/doc_test.go`) scans the
+  GFX stack against that allowlist. skyglow captures `backend.Environment` once (including
+  `HOME` and the `XDG_*` directories). Platforms read settings from options, never
+  `os.Getenv`. `internal/xdg`, `internal/linux/*` and the rest of the GFX stack take that
+  snapshot as parameters (the Linux platforms convert it with their `xdgEnv` helper).
+  Standalone services outside the GFX stack, such as `platform/tray`, capture their own at
+  their entry point.
 - Shared code never branches on `runtime.GOOS`; it reads `backend.Traits` (behaviour
   conventions) or `backend.Caps` (feature support, via `CapsOf` / `CapsReporter`) instead of
   type-asserting optional interfaces.
-- `internal/gfx/engine` imports the `gfx/backend` contract but never `host` or a backend
-  implementation.
-- Test backends reach `gfx` only through `host.Backend{App}` and `gfx.NewAppOnBackend`; their
-  windows implement `ID`, `Show`/`Hide`/`Visible` (windows start hidden) and
-  `BeginFrame`/`EndFrame`, and their `backend.Backend` implements `Start` and `UploadTextures`
-  (plus `backend.TrayService` where a tray exists).
-- `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
-  surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
-  validity before the window exists. A backend whose caps change while open sends
-  `backend.RawCapsChangeEvent`; shared code then refreshes the caps and re-resolves the
-  affected presentation (today the app menu).
+- `internal/gfx/engine` imports the `gfx/backend` contract but never a backend implementation.
+- Test backends are passed straight to `gfx.NewApp`; their windows implement `ID`,
+  `Show`/`Hide`/`Visible` (windows start hidden) and `BeginFrame`/`EndFrame`, and their
+  `backend.Backend` implements `Traits`, `Start`, `UploadTextures`, `CreateWindow`,
+  `PollEvents`, `Wake` and `Close` (plus `backend.TrayService` where a tray exists).
+- `Caps` belong to one surface: the resolver holds none. Fallbacks and warnings for a surface
+  use that surface's `eng.Caps()` (`Resolver.ResolveFor` / `ResolveLive`);
+  `Resolver.ResolveUnopened` checks only validity before the window exists. A backend whose
+  caps change while open sends `backend.RawCapsChangeEvent`; shared code then refreshes the
+  caps and re-resolves the affected presentation (today the app menu).
 - A backend reports everything through `Backend.PollEvents`: one stream for every window, each
   `backend.Event` tagged with its `WindowID` (zero for backend-wide events such as
   `RawTraySupportEvent`). There is no handler; native callbacks append to the platform's own
@@ -92,8 +101,8 @@ backends).
   `RawCloseRequestEvent` and the window stays open until the app calls `Window.Close`. Popups
   are windows created with `WindowOptions.Parent`; `PopupPlacer.ShowRelativeToParent` places
   them against that parent. Frames are numbered per window from 1 in `BeginFrame` order, and
-  the host's swapchain sends `RawFrameEvent{Done}` when a frame is finished; `Done` means only
-  finished frames.
+  the swapchain (`internal/gfx/present`) sends `RawFrameEvent{Done}` when a frame is finished;
+  `Done` means only finished frames.
 
 **Poll and wake**
 - `gfx.App.Run` runs the loop on the main thread: `PollEvents(until, buf)` (the only blocking
@@ -122,14 +131,17 @@ backends).
   `Xlib`, `Canvas`), and `OpenApp` returns the platform's concrete app type. `handle` holds only
   those kinds and imports nothing from Kite. Drivers create their surfaces from those kinds and
   know no platforms.
-- The backend pairs them: `host` wraps each platform window (popups too) in a type that embeds
-  the concrete platform window pointer, so every optional interface and `CapsOf` result is kept,
-  and adds a pool of two display lists plus the swapchain. `Window.BeginFrame` hands out a list
-  (nil once closed or while a frame is still open); `EndFrame` creates the swapchain on the first
-  frame, sizes it from the viewport and scale, and renders. `Close` frees the swapchain; the
-  app closes the driver once, after its teardown. `App.UploadTextures` is queued until the first
-  swapchain exists because Linux and web create their driver together with it. Engines never
-  hold a driver or swapchain.
+- The backend pairs them: skyglow (`native_<os>.go`) and web wrap each platform window (popups
+  too) in a type that embeds the concrete platform window pointer, so every optional interface
+  and `CapsOf` result is kept, and embeds `present.Swapchain`, which adds a pool of two display
+  lists. `Window.BeginFrame` hands out a list (nil once closed or while a frame is still open);
+  `EndFrame` creates the swapchain on the first frame, sizes it from the viewport and scale, and
+  renders. `Close` frees the swapchain; `Backend.Close` closes the driver once, after the app's
+  teardown (`gfx.App.Run` closes its windows first). `Backend.UploadTextures` is queued by
+  `present.Renderer` until the first swapchain exists because Linux and web create their driver
+  together with it. Engines never hold a driver or swapchain. Drivers are chosen per OS in
+  skyglow's `driver_<os>.go` and in web's `driver_js.go`; `gfx/backend/web` has real code only
+  on js/wasm and a stub elsewhere, and does not implement `backend.TrayService`.
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced
   by `internal/tools/gen{objc,cabi,com,wayland,vulkan}`. Edit the spec, then `go generate`.
 - OS-specific files use the `_<os>.go` suffix (or a `//go:build` line when the name can't carry

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -353,22 +352,41 @@ func runTrayOnly(store *capabilitiesStore) error {
 		Backdrop:   gfx.BackdropPanel,
 	}
 
-	return gfx.RunTray(context.Background(), trayCfg, panelCfg, func(p *gfx.PanelHandle) {
-		eng = p.Engine()
-		gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
-			Store:    store,
-			Actions:  actions,
-			TrayOnly: true,
-		}))
-	})
+	b, err := newBackend()
+	if err != nil {
+		return err
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{Accessory: true})
+	if err != nil {
+		_ = b.Close()
+		return err
+	}
+	panel := app.AddPanel(panelCfg)
+	app.AddTray(trayCfg).BindPanel(panel)
+	eng = panel.Engine()
+	gfx.CreateRoot(eng).Render(TrayPanelView.Props(TrayPanelProps{
+		Store:    store,
+		Actions:  actions,
+		TrayOnly: true,
+	}))
+	go func() {
+		<-eng.Stopping()
+		app.Quit()
+	}()
+	return app.Run(context.Background())
 }
 
 func runMultiSurface(
 	store *capabilitiesStore,
 	customMenus, customTitleBar, transparent bool,
 ) error {
-	app, err := gfx.NewApp(gfx.AppConfig{})
+	b, err := newBackend()
 	if err != nil {
+		return err
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		_ = b.Close()
 		return err
 	}
 
@@ -575,10 +593,10 @@ func main() {
 	} else {
 		err = runMultiSurface(store, *customMenus, *customTitleBar, *transparent)
 	}
-	if err != nil && !errors.Is(err, gfx.ErrUnsupportedPlatform) {
+	if err != nil && !unsupportedPlatform(err) {
 		log.Fatal(err)
 	}
-	if errors.Is(err, gfx.ErrUnsupportedPlatform) {
+	if unsupportedPlatform(err) {
 		snap := store.snapshot()
 		fmt.Printf("Kite Capabilities: unsupported native platform (%s/%s); badge=%s title=%q\n",
 			runtime.GOOS, runtime.GOARCH, snap.Badge.Label(), snap.TrayTitle())

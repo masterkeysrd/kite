@@ -193,8 +193,10 @@ func TestResolveWindowConfigAndAtoms(t *testing.T) {
 		wantAtoms []string
 	}{
 		{
-			name:    "default normal",
-			opts:    backend.DefaultWindowOptions(),
+			name: "default normal",
+			opts: backend.WindowOptions{
+				Title: "Kite", Width: 800, Height: 600, Resizable: true,
+			},
 			wantCfg: windowConfig{},
 		},
 		{

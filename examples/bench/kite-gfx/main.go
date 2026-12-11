@@ -74,9 +74,17 @@ func run(args []string) error {
 		}
 	})
 	cfg := gfx.WindowConfig{Title: "bench", Width: 800, Height: 700}
-	err = gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(root)
-	})
+	b, err := newBackend()
+	if err != nil {
+		return errors.Join(err, rec.Close())
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		_ = b.Close()
+		return errors.Join(err, rec.Close())
+	}
+	gfx.CreateRoot(app.AddWindow(cfg).Engine()).Render(root)
+	err = app.Run(context.Background())
 	if timer != nil {
 		timer.Stop()
 	}

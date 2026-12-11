@@ -1,0 +1,59 @@
+//go:build darwin
+
+package skyglow
+
+import (
+	"github.com/masterkeysrd/kite/gfx/backend"
+	"github.com/masterkeysrd/kite/internal/gfx/platform/cocoa"
+	"github.com/masterkeysrd/kite/internal/gfx/present"
+)
+
+var _ platformApp = (*cocoaApp)(nil)
+
+// cocoaApp adapts [cocoa.App] to [platformApp], wrapping each window with a
+// swapchain.
+type cocoaApp struct {
+	*cocoa.App
+	r *present.Renderer
+}
+
+func (a *cocoaApp) CreateWindow(opts backend.WindowOptions) (backend.Window, error) {
+	pw, err := a.App.CreateWindow(opts)
+	if err != nil {
+		return nil, err
+	}
+	w := &cocoaWindow{Window: pw, Swapchain: a.r.NewSwapchain()}
+	w.Attach(w, pw.Emit)
+	return w, nil
+}
+
+// cocoaWindow is a Cocoa window that presents. Embedding the concrete window
+// keeps every optional target interface it implements.
+type cocoaWindow struct {
+	*cocoa.Window
+	*present.Swapchain
+}
+
+var _ backend.Window = (*cocoaWindow)(nil)
+
+// Close frees the swapchain, then closes the window.
+func (w *cocoaWindow) Close() {
+	w.Release()
+	w.Window.Close()
+}
+
+func openApp(opts appOptions, r *present.Renderer) (platformApp, error) {
+	app, err := cocoa.OpenApp(opts.StartOptions)
+	if err != nil {
+		return nil, err
+	}
+	return &cocoaApp{App: app, r: r}, nil
+}
+
+func traitsFor(backend.Environment) backend.Traits {
+	return traitsForDarwin()
+}
+
+func supportedDrivers() []backend.GPUDriver {
+	return []backend.GPUDriver{backend.GPUDriverMetal, backend.GPUDriverVulkan}
+}

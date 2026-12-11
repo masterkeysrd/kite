@@ -31,17 +31,11 @@ func Run(name string, width, height float32, component kitex.Node) {
 	}
 	if !*headless && *out == "" {
 		cfg := gfx.WindowConfig{Title: name, Width: width, Height: height + devToolsRibbonHeight()}
-		err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
-			rootNode := component
-			if addr, ok := installDevTools(w.Engine()); ok {
-				rootNode = wrapWithRibbon(component, addr)
-			}
-			gfx.CreateRoot(w.Engine()).Render(rootNode)
-		})
+		err := runWindow(cfg, component)
 		switch {
 		case err == nil:
 			return
-		case errors.Is(err, gfx.ErrUnsupportedPlatform):
+		case unsupportedPlatform(err):
 			log.Print("Native windows are not supported on this platform; " +
 				"rendering a headless frame.")
 		default:
@@ -51,6 +45,25 @@ func Run(name string, width, height float32, component kitex.Node) {
 	if err := render(name, width, height, component, *out); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func runWindow(cfg gfx.WindowConfig, component kitex.Node) error {
+	b, err := newBackend()
+	if err != nil {
+		return err
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		_ = b.Close()
+		return err
+	}
+	w := app.AddWindow(cfg)
+	rootNode := component
+	if addr, ok := installDevTools(w.Engine()); ok {
+		rootNode = wrapWithRibbon(component, addr)
+	}
+	gfx.CreateRoot(w.Engine()).Render(rootNode)
+	return app.Run(context.Background())
 }
 
 func startProfiler(port int) (*http.Server, error) {

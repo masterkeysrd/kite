@@ -6,9 +6,7 @@ platforms: [GFX]
 
 ## Open a window
 
-`gfx.Run(ctx, cfg, mount)` opens one window (or browser canvas) described by a `gfx.WindowConfig` and blocks on the main OS thread until the window closes or `ctx` cancels. `mount` receives the window's `*gfx.WindowHandle` before the window opens; mount a Kitex root with `gfx.CreateRoot(h.Engine()).Render(...)` or an imperative tree with `h.Engine().Mount(...)`.
-
-`Run` is a thin wrapper over `gfx.NewApp`, `App.AddWindow` and `App.Run`. Every setting lives in a plain struct whose zero value is the default; there are no functional options.
+Build a backend, pass it to `gfx.NewApp`, describe the window with a `gfx.WindowConfig` and call `App.Run`, which blocks on the main OS thread until the window closes or `ctx` cancels. `App.AddWindow` returns the window's `*gfx.WindowHandle` before the window opens; mount a Kitex root with `gfx.CreateRoot(h.Engine()).Render(...)` or an imperative tree with `h.Engine().Mount(...)`. Every setting lives in a plain struct whose zero value is the default; there are no functional options.
 
 | `WindowConfig` field | Effect |
 | --- | --- |
@@ -22,22 +20,29 @@ platforms: [GFX]
 | `MacOS`, `Windows`, `Linux` | Typed per-OS overrides: macOS backdrop material, Windows DWM backdrop material & corner preference, Linux display backend / Wayland decoration tier / backdrop mode |
 | `AppMenu`, `AppMenuConfig`, `ContextMenu` | Initial application menu and who shows menus (`AppMenuConfig.Presentation` and `ContextMenu.Presentation`: `PresentAuto`, `PresentNative` or `PresentManaged`) |
 | `CloseAction` | What the close button does: `CloseAllow` (default, closes the window), `CloseHide` (hides it and keeps the app running) or `ClosePrevent`. `WindowHandle.OnCloseRequested` overrides it at runtime |
-| `CanvasID` | In a browser, the `<canvas id="...">` to draw into |
 
 `PanelConfig` and `TrayConfig` follow the same rules. `WindowConfig` and `PanelConfig` share `Width`, `Height`, `Backdrop`, `ColorSchemePreference`, `MacOS`, `Windows` and `Linux` with identical meaning. Whole-window opacity is live state, not configuration: call `SetOpacity` on the handle.
 
-App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Linux`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.NewApp` validates immediately and returns as an error rather than failing later in `Run`.
+App-wide services and settings (`Fonts`, `Clipboard`, `ColorSchemePreference`, `Renderer`, `Diagnostics`, `Accessory`) belong to `gfx.AppConfig`, which `gfx.NewApp` validates immediately and returns as an error rather than failing later in `Run`. Settings that only a backend decides (the GPU driver, validation layers, the Linux display server, Wayland decorations, and in a browser the canvas) belong to `skyglow.Config` and `web.Config`. The first browser window draws into the canvas named by `web.Config.Canvas`; further windows get canvases the backend creates.
 
 ```go
-err := gfx.Run(ctx, gfx.WindowConfig{
+b, err := skyglow.New(skyglow.Config{})
+if err != nil {
+	log.Fatal(err)
+}
+app, err := gfx.NewApp(b, gfx.AppConfig{})
+if err != nil {
+	log.Fatal(err)
+}
+win := app.AddWindow(gfx.WindowConfig{
 	Title:     "Notes",
 	Width:     960,
 	Height:    640,
 	MinWidth:  480,
 	MinHeight: 320,
-}, func(w *gfx.WindowHandle) {
-	gfx.CreateRoot(w.Engine()).Render(App())
 })
+gfx.CreateRoot(win.Engine()).Render(App())
+err = app.Run(ctx)
 ```
 
 ## Window handles and state
@@ -68,17 +73,17 @@ In Kitex components, `gfx.UseWindow()` returns the same handle and `gfx.UseWindo
 
 ## Where a GFX app runs
 
-Every real surface goes through `gfx.App`. `Run` and `RunTray` are shortcuts for the common shapes, and `gfx/offscreen` creates engines that draw nowhere or into your own driver:
+Every real surface goes through `gfx.App`, and the program picks the backend that runs it. `gfx/offscreen` creates engines that draw nowhere or into your own driver:
 
 ```go
-// One window.
-err := gfx.Run(ctx, gfx.WindowConfig{Title: "Notes"}, mount)
+// Native windows on macOS, Windows and Linux.
+b, err := skyglow.New(skyglow.Config{})
 
-// A menu-bar utility: tray item + floating panel, left click toggles the panel.
-err := gfx.RunTray(ctx, gfx.TrayConfig{Title: "Notes"}, gfx.PanelConfig{Width: 320}, mountPanel)
+// A browser canvas (GOOS=js GOARCH=wasm).
+b, err = web.New(web.Config{Canvas: "app"})
 
-// Anything else: several windows, panels and trays on one OS loop.
-app, err := gfx.NewApp(gfx.AppConfig{})
+// Several windows, panels and trays on one OS loop.
+app, err := gfx.NewApp(b, gfx.AppConfig{})
 win := app.AddWindow(gfx.WindowConfig{Title: "Main"})
 err = app.Run(ctx)
 
@@ -86,15 +91,15 @@ err = app.Run(ctx)
 eng := offscreen.New(offscreen.Config{Width: 960, Height: 640, Driver: driver, Surface: surface})
 ```
 
-| Host | How | Notes |
+A program that builds for both keeps one `newBackend` function per build: `backend_native.go` (`//go:build !js`) returns `skyglow.New(skyglow.Config{})` and `backend_js.go` returns `web.New(web.Config{})`. The `web` package compiles everywhere, but only runs in a browser.
+
+| Backend | How | Notes |
 | --- | --- | --- |
-| `gfx.App` (macOS) | `go run .` | Cocoa + Metal (`KITE_GFX_DRIVER=vulkan` or `AppConfig.Renderer.Driver` opts into Vulkan/MoltenVK) |
-| `gfx.App` (Linux 64-bit) | `go run .` | Wayland with X11 fallback + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`, `KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
-| `gfx.App` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
-| `gfx.App` (Browser) | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js`; trays are in-memory (no OS tray) |
-| `gfx.Run(ctx, cfg, mount)` | `go run .` | One window on an `App` |
-| `gfx.RunTray(ctx, tray, panel, mount)` | `go run .` | Accessory app with one tray item and one persistent hidden floating panel (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
-| `gfx.NewApp(cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry` |
+| `skyglow` (macOS) | `go run .` | Cocoa + Metal (`KITE_GFX_DRIVER=vulkan` or `skyglow.Config.Driver` opts into Vulkan/MoltenVK) |
+| `skyglow` (Linux 64-bit) | `go run .` | Wayland with X11 fallback + Vulkan (`KITE_GFX_BACKEND=wayland\|x11`, `KITE_WAYLAND_DECOR=auto\|ssd\|libdecor\|builtin\|none`) |
+| `skyglow` (Windows 64-bit) | `go run .` | Win32 `HWND` (Per-Monitor DPI v2, `IMM32` IME, dark titlebar) + Direct3D 11 / DXGI (hardware or WARP) |
+| `web` | `GOOS=js GOARCH=wasm go build` | HTML `<canvas>` + WebGL2 via Go's `wasm_exec.js`; trays are in-memory (no OS tray) |
+| `gfx.NewApp(b, cfg)` | `go run .` | Multi-surface app coordinating multiple windows, floating panels, and trays on one OS loop with a single GPU `Driver`, shared `Atlas`, and shared `FontRegistry`; an accessory app with one tray item and one hidden panel sets `AppConfig.Accessory` (see [Menus, tray, and multi-window apps](menus-and-tray.md)) |
 | `offscreen.New(cfg)` | `go run .` | No window or GPU; runs until `ctx` cancels or `eng.Close()` |
 | `offscreen.New` with `Driver`/`Surface` | `gfx/gfxtest` | Presents to your own `gfx.Driver` and `gfx.Surface` (see [Testing GFX apps](testing.md)) |
 
@@ -104,7 +109,7 @@ To drive frames manually, skip `Run`, mount a tree, and call `Flush` or `StepFra
 
 | Host | Default Registry | Behavior |
 | --- | --- | --- |
-| `gfx.App` / `gfx.Run` | `gfx.NewSystemFontRegistry()` | OS sans-serif/monospace + lazy per-rune fallback (CJK, RTL, symbols, `sbix`/`CBDT`/`COLRv1` emoji) with native rasterizers (CoreText, DirectWrite, FreeType) |
+| `gfx.App` | `gfx.NewSystemFontRegistry()` | OS sans-serif/monospace + lazy per-rune fallback (CJK, RTL, symbols, `sbix`/`CBDT`/`COLRv1` emoji) with native rasterizers (CoreText, DirectWrite, FreeType) |
 | `offscreen.New`, `gfxtest` | `gfx.NewFontRegistry()` | Embedded Go sans-serif & monospace fonts for deterministic tests |
 
 Run `go run ./examples/gfx/text` to test multi-script fallback, color emoji, variable weights, and live IME candidate positioning.
@@ -120,7 +125,11 @@ func main() {
 	if _, err := fonts.RegisterTTF("Inter", style.FontWeightNormal, false, interRegular); err != nil {
 		log.Fatal(err)
 	}
-	app, err := gfx.NewApp(gfx.AppConfig{Fonts: fonts})
+	b, err := newBackend()
+	if err != nil {
+		log.Fatal(err)
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{Fonts: fonts})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -253,4 +262,4 @@ The OS reduce-transparency accessibility signal is exposed as `Theme.ReducedTran
 
 ## Menus, system tray, and multi-window apps
 
-For declarative menu bars, context menus, standalone system trays, and multi-surface `gfx.App` and `gfx.RunTray` applications, see [Menus, tray, and multi-window apps](menus-and-tray.md) and the port-neutral [Menus and system tray](../platforms/tray.md) guide. Run `go run ./examples/gfx/capabilities` for a complete showcase.
+For declarative menu bars, context menus, standalone system trays, and multi-surface and tray-panel `gfx.App` applications, see [Menus, tray, and multi-window apps](menus-and-tray.md) and the port-neutral [Menus and system tray](../platforms/tray.md) guide. Run `go run ./examples/gfx/capabilities` for a complete showcase.

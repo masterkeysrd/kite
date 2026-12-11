@@ -56,19 +56,31 @@ var (
 	_ backend.Fader       = (*Window)(nil)
 )
 
-func CreateWindow(opts backend.WindowOptions) (*Window, error) {
+// Canvas selects the canvas element a window draws into. The zero value uses
+// the first canvas of the page, or creates one when the page has none.
+type Canvas struct {
+	// ID is the id of an existing canvas element.
+	ID string
+	// New always creates a canvas appended to the page body, ignoring ID.
+	New bool
+}
+
+// CreateWindow creates a canvas window that is not attached to an app.
+func CreateWindow(opts backend.WindowOptions, choice Canvas) (*Window, error) {
 	browser := js.Global().Get("window")
 	doc := js.Global().Get("document")
 	if !browser.Truthy() || !doc.Truthy() || !doc.Get("body").Truthy() {
 		return nil, errors.New("web: browser document not ready")
 	}
 	var canvas js.Value
-	if opts.CanvasID != "" {
-		canvas = doc.Call("getElementById", opts.CanvasID)
+	switch {
+	case choice.New:
+	case choice.ID != "":
+		canvas = doc.Call("getElementById", choice.ID)
 		if !canvas.Truthy() {
-			return nil, fmt.Errorf("web: canvas %q not found", opts.CanvasID)
+			return nil, fmt.Errorf("web: canvas %q not found", choice.ID)
 		}
-	} else {
+	default:
 		canvas = doc.Call("querySelector", "canvas")
 	}
 	initialTransparency := backend.ClampTransparency(opts.Transparency)
@@ -93,7 +105,7 @@ func CreateWindow(opts backend.WindowOptions) (*Window, error) {
 			canvas.Call("remove")
 		})
 	} else if canvas.Get("getContext").Type() != js.TypeFunction {
-		return nil, fmt.Errorf("web: %q is not a canvas", opts.CanvasID)
+		return nil, fmt.Errorf("web: %q is not a canvas", choice.ID)
 	}
 
 	w.canvas = canvas

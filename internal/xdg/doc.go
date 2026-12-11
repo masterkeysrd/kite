@@ -2,5 +2,5 @@
 //
 // The package never reads the process environment. Callers capture the few
 // variables it consults once into an [Env] and pass it in; inside the GFX
-// stack that capture is done by internal/gfx/platform/host.
+// stack that capture is done by the skyglow backend.
 package xdg

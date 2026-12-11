@@ -65,6 +65,7 @@ import (
 	"log"
 
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/backend/skyglow"
 	"github.com/masterkeysrd/kite/kitex"
 )
 
@@ -82,11 +83,17 @@ var Counter = kitex.FC("Counter", func(kitex.NoProps) kitex.Node {
 })
 
 func main() {
-	cfg := gfx.WindowConfig{Title: "Counter", Width: 320, Height: 160}
-	err := gfx.Run(context.Background(), cfg, func(w *gfx.WindowHandle) {
-		gfx.CreateRoot(w.Engine()).Render(Counter())
-	})
+	b, err := skyglow.New(skyglow.Config{})
 	if err != nil {
+		log.Fatal(err)
+	}
+	app, err := gfx.NewApp(b, gfx.AppConfig{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	w := app.AddWindow(gfx.WindowConfig{Title: "Counter", Width: 320, Height: 160})
+	gfx.CreateRoot(w.Engine()).Render(Counter())
+	if err := app.Run(context.Background()); err != nil {
 		log.Fatal(err)
 	}
 }

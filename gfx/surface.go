@@ -8,7 +8,7 @@ import (
 	"github.com/masterkeysrd/kite/core/dom"
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
+	"github.com/masterkeysrd/kite/internal/gfx/resolve"
 )
 
 type stateListener struct {
@@ -304,14 +304,14 @@ func (s *surface) recordThenPost(record func() bool, fn func()) {
 }
 
 func (s *surface) warn(field, message string) {
-	if s.app != nil && s.app.host != nil {
-		s.app.host.Warn(field, message)
+	if s.app != nil && s.app.res != nil {
+		s.app.res.Warn(field, message)
 	}
 }
 
-func (s *surface) liveSpec() host.SurfaceSpec {
+func (s *surface) liveSpec() resolve.SurfaceSpec {
 	s.mu.Lock()
-	spec := host.SpecFromOptions(s.opts)
+	spec := resolve.SpecFromOptions(s.opts)
 	spec.TitleBarControls = s.tbControls
 	spec.MaxWidth, spec.MaxHeight = s.maxW, s.maxH
 	s.mu.Unlock()
@@ -324,7 +324,7 @@ func (s *surface) liveSpec() host.SurfaceSpec {
 // resolveTitleBarControls applies the resolution rules to the requested
 // window controls presentation for area. Before the window opens the backend
 // capabilities are unknown, so the platform convention stands in for them.
-func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *host.Warning) {
+func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *resolve.Warning) {
 	s.mu.Lock()
 	requested := s.tbControls
 	opened := s.win != nil
@@ -336,18 +336,18 @@ func (s *surface) resolveTitleBarControls(area TitleBarArea) (Presentation, *hos
 		if area == TitleBarAreaNative {
 			return PresentNative, nil
 		}
-		return host.ResolvePresentation(
+		return resolve.ResolvePresentation(
 			"TitleBar", requested, withRenderer > 0, true, nativeKept,
 		)
 	}
 	caps := s.eng.Caps()
-	if s.app != nil && s.app.host != nil {
-		return s.app.host.ResolveTitleBarControls(area, requested, withRenderer > 0, caps)
+	if s.app != nil && s.app.res != nil {
+		return s.app.res.ResolveTitleBarControls(area, requested, withRenderer > 0, caps)
 	}
 	if area == TitleBarAreaNative {
 		return PresentNative, nil
 	}
-	return host.ResolvePresentation(
+	return resolve.ResolvePresentation(
 		"TitleBar", requested, withRenderer > 0, true,
 		area == TitleBarAreaOverlay && caps.Has(backend.CapOverlayControls),
 	)
@@ -373,11 +373,11 @@ func (s *surface) syncTitleBar() {
 // found by the renderer lookup.
 func (s *surface) resolveContextMenu(requested Presentation, hasRenderer bool) Presentation {
 	caps := s.eng.Caps()
-	if s.app != nil && s.app.host != nil {
-		res, _ := s.app.host.ResolveContextMenu(requested, hasRenderer, caps)
+	if s.app != nil && s.app.res != nil {
+		res, _ := s.app.res.ResolveContextMenu(requested, hasRenderer, caps)
 		return res
 	}
-	res, _ := host.ResolvePresentation(
+	res, _ := resolve.ResolvePresentation(
 		"ContextMenu", requested, hasRenderer, false, caps.Has(backend.CapContextMenu),
 	)
 	return res
@@ -402,11 +402,11 @@ func (s *surface) requestedContextMenu() Presentation {
 // carries a renderer.
 func (s *surface) resolveAppMenu(requested Presentation, hasRenderer bool) Presentation {
 	caps := s.eng.Caps()
-	if s.app != nil && s.app.host != nil {
-		res, _ := s.app.host.ResolveAppMenu(requested, hasRenderer, caps)
+	if s.app != nil && s.app.res != nil {
+		res, _ := s.app.res.ResolveAppMenu(requested, hasRenderer, caps)
 		return res
 	}
-	res, _ := host.ResolvePresentation(
+	res, _ := resolve.ResolvePresentation(
 		"AppMenu", requested, hasRenderer, true, caps.Has(backend.CapAppMenu),
 	)
 	return res
@@ -428,7 +428,7 @@ func (s *surface) appMenuPresentation(opened bool) Presentation {
 	requested := s.requestedAppMenu()
 	_, withRenderer := engine.AppMenuSlots(s.eng)
 	if !opened && s.app != nil {
-		res, _ := host.ResolvePresentation(
+		res, _ := resolve.ResolvePresentation(
 			"AppMenu", requested, withRenderer > 0, true, s.app.traits().AppMenuHostedByOS,
 		)
 		return res
@@ -484,14 +484,14 @@ func (s *surface) appMenuUnreachable() bool {
 // resolveLive validates a live change against this surface's own backend
 // capabilities. Before the window opens they are unknown, so only validity is
 // checked then; [App.warnSurfaceFallbacks] applies the fallbacks on open.
-func (s *surface) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
-	if s.app == nil || s.app.host == nil {
+func (s *surface) resolveLive(field string, spec resolve.SurfaceSpec) (resolve.SurfaceSpec, bool) {
+	if s.app == nil || s.app.res == nil {
 		return spec, true
 	}
 	if !s.isOpen() {
-		return s.app.host.ResolveUnopened(field, spec)
+		return s.app.res.ResolveUnopened(field, spec)
 	}
-	return s.app.host.ResolveLive(field, spec, s.eng.Caps())
+	return s.app.res.ResolveLive(field, spec, s.eng.Caps())
 }
 
 func surfaceOf(n dom.Node) *surface {
@@ -603,7 +603,7 @@ func (s *surface) applyColorSchemePreference(pref Preference) {
 // [App.ResolvedConfig]). It may be called from any goroutine.
 func (s *surface) SetOpacity(opacity float32) {
 	spec := s.liveSpec()
-	spec.Opacity = host.ClampOpacity(opacity)
+	spec.Opacity = resolve.ClampOpacity(opacity)
 	res, ok := s.resolveLive("Opacity", spec)
 	if !ok {
 		return
@@ -731,8 +731,8 @@ func (s *surface) flushPending() {
 // An unsupported operation is recorded as a warning on field.
 func (s *surface) supports(field string, need backend.Caps, what string) bool {
 	caps := s.eng.Caps()
-	if s.app != nil && s.app.host != nil {
-		return s.app.host.RequireCaps(field, caps, need, what)
+	if s.app != nil && s.app.res != nil {
+		return s.app.res.RequireCaps(field, caps, need, what)
 	}
 	if caps.Has(need) {
 		return true

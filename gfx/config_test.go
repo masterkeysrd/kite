@@ -11,7 +11,6 @@ import (
 
 	"github.com/masterkeysrd/kite/gfx/backend"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
-	"github.com/masterkeysrd/kite/internal/gfx/platform/host"
 )
 
 var sharedSurfaceFields = []string{
@@ -92,7 +91,6 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 		FixedSize:             true,
 		TitleBar:              TitleBarConfig{Area: TitleBarAreaNone},
 		Hidden:                true,
-		CanvasID:              "c",
 		Backdrop:              BackdropWindow,
 		ColorSchemePreference: PreferenceDark,
 		MacOS: MacOSWindowConfig{
@@ -113,8 +111,8 @@ func TestWindowConfigSpecExplicit(t *testing.T) {
 	if o.Title != "T" || o.Width != 300 || o.Height != 200 {
 		t.Errorf("title/size = %q %vx%v", o.Title, o.Width, o.Height)
 	}
-	if o.MinWidth != 100 || o.MinHeight != 50 || o.CanvasID != "c" {
-		t.Errorf("min size/canvas = %vx%v %q", o.MinWidth, o.MinHeight, o.CanvasID)
+	if o.MinWidth != 100 || o.MinHeight != 50 {
+		t.Errorf("min size = %vx%v", o.MinWidth, o.MinHeight)
 	}
 	if o.Resizable || !o.Frameless {
 		t.Errorf("flags = %+v", o)
@@ -215,35 +213,139 @@ func TestBackdropReachesNativeOptions(t *testing.T) {
 	}
 }
 
-func TestAppConfigHostConfig(t *testing.T) {
-	cfg := AppConfig{
-		Renderer:    RendererConfig{Driver: GPUDriverVulkan, Rasterizer: RasterizerGo},
-		Diagnostics: DiagnosticsConfig{GPUValidation: ToggleOn, Profiler: ToggleOff, Debug: ToggleOn},
-		Linux:       LinuxAppConfig{DisplayBackend: LinuxBackendX11, WaylandDecoration: LinuxDecorSSD},
-	}.hostConfig()
-	if cfg.Renderer.Driver != GPUDriverVulkan || cfg.Renderer.Rasterizer != RasterizerGo ||
-		cfg.Diagnostics.GPUValidation != ToggleOn || cfg.Diagnostics.Profiler != ToggleOff || cfg.Diagnostics.Debug != ToggleOn ||
-		cfg.Linux.DisplayBackend != LinuxBackendX11 || cfg.Linux.WaylandDecoration != LinuxDecorSSD {
-		t.Errorf("hostConfig = %+v", cfg)
+func TestResolveAppConfigPrecedence(t *testing.T) {
+	tests := []struct {
+		name   string
+		env    appEnvironment
+		cfg    AppConfig
+		get    func(ResolvedConfig) (any, Source)
+		want   any
+		source Source
+	}{
+		{
+			"rasterizer option beats env",
+			appEnvironment{rasterizer: "go"},
+			AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerNative}},
+			func(r ResolvedConfig) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source },
+			RasterizerNative, SourceOption,
+		},
+		{
+			"rasterizer env beats auto",
+			appEnvironment{rasterizer: " GO "},
+			AppConfig{},
+			func(r ResolvedConfig) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source },
+			RasterizerGo, SourceEnv,
+		},
+		{
+			"rasterizer auto",
+			appEnvironment{},
+			AppConfig{},
+			func(r ResolvedConfig) (any, Source) { return r.Rasterizer.Value, r.Rasterizer.Source },
+			RasterizerAuto, SourceAuto,
+		},
+		{
+			"debug option beats env",
+			appEnvironment{debug: "0"},
+			AppConfig{Diagnostics: DiagnosticsConfig{Debug: ToggleOn}},
+			func(r ResolvedConfig) (any, Source) { return r.Debug.Value, r.Debug.Source },
+			true, SourceOption,
+		},
+		{
+			"debug env beats auto",
+			appEnvironment{debug: "1"},
+			AppConfig{},
+			func(r ResolvedConfig) (any, Source) { return r.Debug.Value, r.Debug.Source },
+			true, SourceEnv,
+		},
+		{
+			"profiler option",
+			appEnvironment{},
+			AppConfig{Diagnostics: DiagnosticsConfig{Profiler: ToggleOn}},
+			func(r ResolvedConfig) (any, Source) { return r.Profiler.Value, r.Profiler.Source },
+			true, SourceOption,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := resolveAppConfig(tc.cfg, tc.env)
+			if err != nil {
+				t.Fatalf("resolveAppConfig: %v", err)
+			}
+			got, src := tc.get(r)
+			if got != tc.want || src != tc.source {
+				t.Errorf("got (%v, %s), want (%v, %s)", got, src, tc.want, tc.source)
+			}
+			if len(r.Warnings) != 0 {
+				t.Errorf("unexpected warnings: %v", r.Warnings)
+			}
+		})
+	}
+}
+
+func TestResolveAppConfigInvalidEnvWarns(t *testing.T) {
+	tests := []struct {
+		name  string
+		env   appEnvironment
+		field string
+	}{
+		{"rasterizer", appEnvironment{rasterizer: "cairo"}, "Renderer.Rasterizer"},
+		{"debug", appEnvironment{debug: "loud"}, "Diagnostics.Debug"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := resolveAppConfig(AppConfig{}, tc.env)
+			if err != nil {
+				t.Fatalf("resolveAppConfig: %v", err)
+			}
+			if len(r.Warnings) != 1 || r.Warnings[0].Field != tc.field {
+				t.Fatalf("warnings = %v, want one for %s", r.Warnings, tc.field)
+			}
+			if r.Rasterizer != (Setting[Rasterizer]{}) || r.Debug != (Setting[bool]{}) {
+				t.Errorf("value did not fall back to auto: %+v", r)
+			}
+		})
+	}
+}
+
+func TestResolvedConfigString(t *testing.T) {
+	r, err := resolveAppConfig(AppConfig{}, appEnvironment{rasterizer: "go", debug: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.String()
+	for _, want := range []string{"Renderer.Rasterizer", "go (env)", "warning: Diagnostics.Debug"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestCaptureAppEnvironment(t *testing.T) {
+	t.Setenv("KITE_GFX_RASTERIZER", "go")
+	t.Setenv("KITE_GFX_DEBUG", "1")
+	if got := captureAppEnvironment(); got != (appEnvironment{rasterizer: "go", debug: "1"}) {
+		t.Errorf("captureAppEnvironment = %+v", got)
 	}
 }
 
 func TestNewAppResolvedConfigRecordsSources(t *testing.T) {
-	app, err := NewApp(AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
+	app, err := NewApp(newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: RasterizerGo}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { applyRasterizer(RasterizerAuto) })
 	r := app.ResolvedConfig()
-	if r.Rasterizer.Value != RasterizerGo || r.Rasterizer.Source != host.SourceOption {
+	if r.Rasterizer.Value != RasterizerGo || r.Rasterizer.Source != SourceOption {
 		t.Errorf("Rasterizer = %+v, want go from option", r.Rasterizer)
 	}
 }
 
 func TestNewAppInvalidExplicitSettingFailsImmediately(t *testing.T) {
-	app, err := NewApp(AppConfig{Renderer: RendererConfig{Driver: GPUDriver(99)}})
-	if err == nil || !strings.Contains(err.Error(), "Renderer.Driver") {
-		t.Fatalf("NewApp error = %v, want Renderer.Driver validation failure", err)
+	app, err := NewApp(
+		newRunFakeApp(), AppConfig{Renderer: RendererConfig{Rasterizer: Rasterizer(99)}},
+	)
+	if err == nil || !strings.Contains(err.Error(), "Renderer.Rasterizer") {
+		t.Fatalf("NewApp error = %v, want Renderer.Rasterizer validation failure", err)
 	}
 	if app != nil {
 		t.Error("NewApp must not return an app alongside an error")
@@ -320,7 +422,6 @@ var configLifetimes = map[string]map[string]liveField{
 		"AppMenuConfig":         {"SetAppMenuPresentation", "AppMenu"},
 		"ContextMenu":           {"SetContextMenuPresentation", "ContextMenu"},
 		"CloseAction":           {},
-		"CanvasID":              {},
 		"MacOS":                 {},
 		"Windows":               {},
 		"Linux":                 {},
