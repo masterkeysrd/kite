@@ -226,10 +226,12 @@ func (h *Host) ResolveTitleBarControls(
 	)
 }
 
-// Resolve computes the effective settings for one surface. It is a pure
-// function of spec and the state held by h: it inherits the app-level display
-// backend and Wayland decoration unless the spec sets its own, and reports
-// capability fallbacks as warnings. Invalid values return an error.
+// Resolve computes the effective settings for one surface before it opens. It
+// is a pure function of spec and the state held by h: it inherits the
+// app-level display backend and Wayland decoration unless the spec sets its
+// own, and reports settings the operating system ignores as warnings. The
+// capabilities of the surface's backend are not known yet, so capability
+// fallbacks wait for [Host.ResolveFor]. Invalid values return an error.
 func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 	if err := validateSpec(spec); err != nil {
 		return Resolved{}, nil, err
@@ -264,47 +266,82 @@ func (h *Host) Resolve(spec SurfaceSpec) (Resolved, []Warning, error) {
 		res.WaylandDecoration = platform.LinuxDecorAuto
 	}
 
-	caps, capsKnown := h.Caps()
-	if capsKnown {
-		ctx, warn := h.ResolveContextMenu(spec.ContextMenu, spec.ContextMenuRenderer, caps)
-		res.Spec.ContextMenu = ctx
-		if warn != nil {
-			warns = append(warns, *warn)
-		}
-		controls, warn := h.ResolveTitleBarControls(
-			spec.TitleBarArea, spec.TitleBarControls, spec.TitleBarRenderer, caps,
-		)
-		res.Spec.TitleBarControls = controls
-		if warn != nil {
-			warns = append(warns, *warn)
-		}
-		if spec.Backdrop != theme.BackdropNone && !caps.Has(platform.CapBackdrop) {
-			warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
-			res.Spec.Backdrop = theme.BackdropNone
-		}
-		if spec.Transparent && !caps.Has(platform.CapTransparentSurface) {
-			warns = append(warns, Warning{"Transparent", "transparent surface requested, no transparent surface support → opaque"})
-			res.Spec.Transparent = false
-		}
-		if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(platform.CapOpacity) {
-			warns = append(warns, Warning{"Opacity", "no native opacity support → applied by the client"})
-		}
+	return res, warns, nil
+}
+
+// ResolveFor is [Host.Resolve] for a surface whose backend capabilities are
+// known: it also applies the capability fallbacks (context menu, titlebar
+// controls, backdrop, transparency) and reports them as warnings. caps are
+// the capabilities of that surface alone, because every window can differ.
+func (h *Host) ResolveFor(
+	spec SurfaceSpec,
+	caps platform.Caps,
+) (Resolved, []Warning, error) {
+	res, warns, err := h.Resolve(spec)
+	if err != nil {
+		return res, warns, err
+	}
+	ctx, warn := h.ResolveContextMenu(spec.ContextMenu, spec.ContextMenuRenderer, caps)
+	res.Spec.ContextMenu = ctx
+	if warn != nil {
+		warns = append(warns, *warn)
+	}
+	controls, warn := h.ResolveTitleBarControls(
+		spec.TitleBarArea, spec.TitleBarControls, spec.TitleBarRenderer, caps,
+	)
+	res.Spec.TitleBarControls = controls
+	if warn != nil {
+		warns = append(warns, *warn)
+	}
+	if spec.Backdrop != theme.BackdropNone && !caps.Has(platform.CapBackdrop) {
+		warns = append(warns, Warning{"Backdrop", fmt.Sprintf("Backdrop=%s requested, no backdrop support → solid color", spec.Backdrop)})
+		res.Spec.Backdrop = theme.BackdropNone
+	}
+	if spec.Transparent && !caps.Has(platform.CapTransparentSurface) {
+		warns = append(warns, Warning{"Transparent", "transparent surface requested, no transparent surface support → opaque"})
+		res.Spec.Transparent = false
+	}
+	if spec.Opacity > 0 && spec.Opacity < 1 && !caps.Has(platform.CapOpacity) {
+		warns = append(warns, Warning{"Opacity", "no native opacity support → applied by the client"})
 	}
 	return res, warns, nil
 }
 
 // ResolveLive resolves a change made to a surface that is already open. spec
 // is the surface's current settings with the change applied; field names the
-// setting being changed. It goes through [Host.Resolve], so live changes get
-// the same checks and fallbacks as creation-time settings, and records the
-// resulting warnings exactly like the open path.
+// setting being changed; caps are that surface's own capabilities. It goes
+// through [Host.ResolveFor], so live changes get the same checks and
+// fallbacks as creation-time settings, and records the resulting warnings
+// exactly like the open path.
 //
 // It returns the settings the caller should apply and true. An invalid value
 // cannot be reported to the caller of a setter, so it is recorded as a
 // warning on field and ResolveLive returns false: the caller keeps its
 // current state.
-func (h *Host) ResolveLive(field string, spec SurfaceSpec) (SurfaceSpec, bool) {
+func (h *Host) ResolveLive(
+	field string,
+	spec SurfaceSpec,
+	caps platform.Caps,
+) (SurfaceSpec, bool) {
+	res, warns, err := h.ResolveFor(spec, caps)
+	return h.finishLive(field, spec, res, warns, err)
+}
+
+// ResolveUnopened is [Host.ResolveLive] for a surface whose backend window
+// does not exist yet, so its capabilities are unknown and only validity is
+// checked. [Host.ResolveFor] applies the capability fallbacks once it opens.
+func (h *Host) ResolveUnopened(field string, spec SurfaceSpec) (SurfaceSpec, bool) {
 	res, warns, err := h.Resolve(spec)
+	return h.finishLive(field, spec, res, warns, err)
+}
+
+func (h *Host) finishLive(
+	field string,
+	spec SurfaceSpec,
+	res Resolved,
+	warns []Warning,
+	err error,
+) (SurfaceSpec, bool) {
 	if err != nil {
 		h.record([]Warning{{Field: field, Message: "invalid value ignored: " + err.Error()}})
 		return spec, false

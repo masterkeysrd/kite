@@ -670,6 +670,7 @@ func (a *App) openSurfaceWindow(
 	wireWindowOpacityTarget(win, eng)
 	eng.Resize(w, ht, scale)
 	a.wireSurfaceMenuTargets(win, eng, s.menuWiring())
+	a.warnSurfaceFallbacks(s)
 	a.warnContextMenuFallback(s)
 	a.warnAppMenuFallback(s)
 	wireWindowControlsTargets(win, eng, onCloseReq, s.syncTitleBar)
@@ -677,6 +678,21 @@ func (a *App) openSurfaceWindow(
 	s.flushPending()
 	s.notify()
 	return win, surf, nil
+}
+
+// warnSurfaceFallbacks records the capability fallbacks of a surface that just
+// opened (backdrop, transparency), judged by that surface's own capabilities.
+func (a *App) warnSurfaceFallbacks(s *surface) {
+	if a.host == nil {
+		return
+	}
+	_, warns, err := a.host.ResolveFor(s.liveSpec(), s.eng.Caps())
+	if err != nil {
+		return
+	}
+	for _, w := range warns {
+		a.host.Warn(w.Field, w.Message)
+	}
 }
 
 // warnContextMenuFallback records the warning for a requested native context
@@ -725,14 +741,15 @@ func (a *App) wireSurfaceMenuTargets(win platform.Window, eng *Engine, wiring me
 	})
 }
 
-// resolveLive sends a live change through the host so it gets the same
-// checks and fallbacks as creation-time settings. It reports false when the
-// change was invalid and must be ignored.
+// resolveLive sends an app-wide change through the host so it gets the same
+// validity checks as creation-time settings. It reports false when the change
+// was invalid and must be ignored. Capability fallbacks are per surface; see
+// [surface.resolveLive].
 func (a *App) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
 	if a == nil || a.host == nil {
 		return spec, true
 	}
-	return a.host.ResolveLive(field, spec)
+	return a.host.ResolveUnopened(field, spec)
 }
 
 // SetColorSchemePreference updates the app-level color-scheme override across

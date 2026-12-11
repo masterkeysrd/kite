@@ -458,8 +458,17 @@ func (s *surface) appMenuUnreachable() bool {
 	return mounted == 0
 }
 
+// resolveLive validates a live change against this surface's own backend
+// capabilities. Before the window opens they are unknown, so only validity is
+// checked then; [App.warnSurfaceFallbacks] applies the fallbacks on open.
 func (s *surface) resolveLive(field string, spec host.SurfaceSpec) (host.SurfaceSpec, bool) {
-	return s.app.resolveLive(field, spec)
+	if s.app == nil || s.app.host == nil {
+		return spec, true
+	}
+	if !s.isOpen() {
+		return s.app.host.ResolveUnopened(field, spec)
+	}
+	return s.app.host.ResolveLive(field, spec, s.eng.Caps())
 }
 
 func surfaceOf(n dom.Node) *surface {

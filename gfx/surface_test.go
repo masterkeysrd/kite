@@ -9,6 +9,7 @@ import (
 	"github.com/masterkeysrd/kite/core/key"
 	"github.com/masterkeysrd/kite/core/menu"
 	"github.com/masterkeysrd/kite/gfx"
+	"github.com/masterkeysrd/kite/gfx/gfxtest"
 	"github.com/masterkeysrd/kite/gfx/style"
 	"github.com/masterkeysrd/kite/internal/gfx/engine"
 	"github.com/masterkeysrd/kite/kitex"
@@ -241,5 +242,47 @@ func TestAppMenuSlotMountingChangesNoOSState(t *testing.T) {
 	mw.mu.Unlock()
 	if !osEmpty {
 		t.Fatal("unmounting a slot repopulated the OS menu bar")
+	}
+}
+
+func warningsOf(app *gfx.App, field string) []string {
+	var out []string
+	for _, w := range app.ResolvedConfig().Warnings {
+		if w.Field == field {
+			out = append(out, w.Message)
+		}
+	}
+	return out
+}
+
+func TestLiveSettersUseTheSurfacesOwnCaps(t *testing.T) {
+	fp := gfxtest.NewFakePlatform()
+	fp.NativeOpacityIn("native")
+	app := gfxtest.NewApp(t, gfx.AppConfig{}, fp)
+	native := app.AddWindow(gfx.WindowConfig{Title: "native"})
+	plain := app.AddWindow(gfx.WindowConfig{Title: "plain"})
+	done := make(chan error, 1)
+	go func() { done <- app.Run(context.Background()) }()
+	t.Cleanup(func() {
+		app.Quit()
+		if err := <-done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	<-fp.Running()
+	waitUntil(t, func() bool {
+		return len(fp.Windows()) == 2 && native.Engine().Caps() != 0 && plain.Engine().Caps() != 0
+	}, "both windows to report their capabilities")
+
+	native.SetOpacity(0.5)
+	waitUntil(t, func() bool { return native.State().Opacity == 0.5 }, "native opacity")
+	if got := warningsOf(app, "Opacity"); len(got) != 0 {
+		t.Fatalf("a window with native opacity warned: %q", got)
+	}
+
+	plain.SetOpacity(0.5)
+	waitUntil(t, func() bool { return plain.State().Opacity == 0.5 }, "client-side opacity")
+	if got := warningsOf(app, "Opacity"); len(got) != 1 {
+		t.Errorf("Opacity warnings = %q, want one for the window without native opacity", got)
 	}
 }

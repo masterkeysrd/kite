@@ -22,11 +22,7 @@ var ErrUnsupportedPlatform = errors.New(
 type State struct {
 	Env    Environment
 	Traits platform.Traits
-	// Caps is the backend capability set. It only takes effect when
-	// CapsKnown is true.
-	Caps      platform.Caps
-	CapsKnown bool
-	App       Config
+	App    Config
 	// Backend replaces the native windowing layer with an in-process one. It
 	// is nil for real hosts.
 	Backend *Backend
@@ -47,15 +43,14 @@ type Backend struct {
 }
 
 // Host holds the process-lifetime inputs to window creation: the environment
-// snapshot, platform traits, backend capabilities and the resolved app-level
-// settings. It is safe for concurrent use.
+// snapshot, platform traits and the resolved app-level settings. Backend
+// capabilities are per window, so the host does not hold them: callers pass the
+// capabilities of the surface they resolve. It is safe for concurrent use.
 type Host struct {
-	env       Environment
-	traits    platform.Traits
-	caps      platform.Caps
-	capsKnown bool
-	app       AppResolved
-	backend   *Backend
+	env     Environment
+	traits  platform.Traits
+	app     AppResolved
+	backend *Backend
 
 	mu       sync.Mutex
 	warnings []Warning
@@ -89,12 +84,10 @@ func New(st State) (*Host, error) {
 		return nil, err
 	}
 	return &Host{
-		env:       st.Env,
-		traits:    st.Traits,
-		caps:      st.Caps,
-		capsKnown: st.CapsKnown,
-		app:       app,
-		backend:   st.Backend,
+		env:     st.Env,
+		traits:  st.Traits,
+		app:     app,
+		backend: st.Backend,
 	}, nil
 }
 
@@ -110,23 +103,6 @@ func (h *Host) Traits() platform.Traits { return h.traits }
 
 // Resolved returns the resolved app-level settings.
 func (h *Host) Resolved() AppResolved { return h.app }
-
-// Caps returns the recorded backend capabilities and whether they are known.
-func (h *Host) Caps() (platform.Caps, bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.caps, h.capsKnown
-}
-
-// RecordCaps records the capabilities of the connected backend. Only the
-// first call has an effect.
-func (h *Host) RecordCaps(c platform.Caps) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if !h.capsKnown {
-		h.caps, h.capsKnown = c, true
-	}
-}
 
 // SetDebugOutput sets where the host writes diagnostics when debug is on. The
 // current resolved config is written immediately.
@@ -208,12 +184,6 @@ func (h *Host) OpenApp(opts platform.AppOptions) (platform.App, error) {
 	return &hostApp{App: app, h: h}, nil
 }
 
-func (h *Host) noteOpened(win platform.Window, opts platform.WindowOptions) {
-	if opts.Role == platform.WindowRoleNormal && !opts.NonActivating {
-		h.RecordCaps(platform.CapsOf(win))
-	}
-}
-
 type hostApp struct {
 	platform.App
 	h *Host
@@ -230,6 +200,5 @@ func (a *hostApp) OpenWindow(opts platform.WindowOptions, handler platform.Handl
 	if err != nil {
 		return nil, err
 	}
-	a.h.noteOpened(win, prepared)
 	return win, nil
 }

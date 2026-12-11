@@ -73,6 +73,9 @@ files under `internal/gfx/platform`.
   type-asserting optional interfaces.
 - `internal/gfx/engine` never imports `host` or a backend package.
 - Test backends reach `gfx` only through `host.Backend` and `gfx.NewAppOnBackend`.
+- `Caps` belong to one surface: the host holds none. Fallbacks and warnings for a surface use that
+  surface's `eng.Caps()` (`host.ResolveFor` / `ResolveLive`); `host.ResolveUnopened` checks only
+  validity before the window exists.
 
 **Backends and OS code**
 - Everything is `CGO_ENABLED=0`: native APIs go through `purego` or `syscall` wrappers produced

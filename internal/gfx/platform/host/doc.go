@@ -7,10 +7,13 @@
 // [Config] with the precedence explicit field > environment variable >
 // auto-detect, and returns a [Host]. [Host.Resolve] is a pure function of one
 // [SurfaceSpec] and the Host state that inherits app defaults and reports
-// capability fallbacks as warnings. [Host.ResolveLive] sends changes to an
-// open surface through the same path and records its warnings, so live
-// setters get the same checks and fallbacks as creation-time settings; an
-// invalid live value becomes a warning and is ignored. [New] builds a Host
+// settings the OS ignores as warnings. Capabilities belong to each window, so
+// the Host holds none: [Host.ResolveFor] and [Host.ResolveLive] take the
+// capabilities of the one surface they judge and apply the capability
+// fallbacks for it, and [Host.ResolveUnopened] checks a surface whose window
+// does not exist yet. Live setters get the same checks and fallbacks as
+// creation-time settings; an invalid live value becomes a warning and is
+// ignored. [New] builds a Host
 // from a [State] for tests without touching the process environment.
 // [NewDriver] opens the GPU driver for the running OS (Metal or Vulkan on
 // macOS, Vulkan on Linux, Direct3D 11 on Windows, WebGL2 in browsers) as a

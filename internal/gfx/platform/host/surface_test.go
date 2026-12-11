@@ -9,9 +9,9 @@ import (
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
 )
 
-func newTestHost(t *testing.T, os string, caps platform.Caps, known bool, app Config) *Host {
+func newTestHost(t *testing.T, os string, app Config) *Host {
 	t.Helper()
-	h, err := New(State{Traits: platform.Traits{ShortcutOS: os}, Caps: caps, CapsKnown: known, App: app})
+	h, err := New(State{Traits: platform.Traits{ShortcutOS: os}, App: app})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -55,8 +55,14 @@ func TestResolveSurfaceFallbacks(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHost(t, tc.os, tc.caps, tc.known, Config{})
-			res, warns, err := h.Resolve(tc.spec)
+			h := newTestHost(t, tc.os, Config{})
+			resolve := h.Resolve
+			if tc.known {
+				resolve = func(spec SurfaceSpec) (Resolved, []Warning, error) {
+					return h.ResolveFor(spec, tc.caps)
+				}
+			}
+			res, warns, err := resolve(tc.spec)
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}
@@ -100,7 +106,7 @@ func TestResolveSurfaceInheritsAppDefaults(t *testing.T) {
 }
 
 func TestResolveSurfaceInvalid(t *testing.T) {
-	h := newTestHost(t, "linux", 0, false, Config{})
+	h := newTestHost(t, "linux", Config{})
 	tests := []struct {
 		name string
 		spec SurfaceSpec
@@ -139,25 +145,83 @@ func TestPrepareWindowFillsEnvAndBackend(t *testing.T) {
 	}
 }
 
-func TestHostRecordsCapsAndDedupesWarnings(t *testing.T) {
-	h := newTestHost(t, "linux", 0, false, Config{})
-	if _, known := h.Caps(); known {
-		t.Fatal("caps must start unknown")
-	}
+func TestHostDedupesWarnings(t *testing.T) {
+	h := newTestHost(t, "linux", Config{})
 	opts := platform.DefaultWindowOptions()
-	opts.Backdrop = theme.BackdropWindow
-	h.RecordCaps(platform.CapIME)
-	h.RecordCaps(platform.CapBackdrop)
-	if c, known := h.Caps(); !known || c != platform.CapIME {
-		t.Fatalf("Caps = %v, %v; only the first recording counts", c, known)
-	}
+	opts.MacOS = macSidebar.MacOS
 	for range 3 {
 		if _, _, err := h.PrepareWindow(opts); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := h.Warnings(); len(got) != 1 {
-		t.Errorf("warnings = %v, want a single deduplicated backdrop warning", got)
+	if got := h.Warnings(); len(got) != 1 || got[0].Field != "MacOS" {
+		t.Errorf("warnings = %v, want a single deduplicated MacOS warning", got)
+	}
+}
+
+// TestResolveForUsesTheSurfacesOwnCaps covers two windows of one app whose
+// backends differ: each must be judged by its own capabilities, not by
+// whichever window opened first.
+func TestResolveForUsesTheSurfacesOwnCaps(t *testing.T) {
+	h := newTestHost(t, "linux", Config{})
+	backdrop := SurfaceSpec{Backdrop: theme.BackdropWindow, Transparent: true}
+	tests := []struct {
+		name         string
+		caps         platform.Caps
+		wantBackdrop theme.Backdrop
+		wantWarnings int
+	}{
+		{"first window supports both", platform.CapBackdrop | platform.CapTransparentSurface,
+			theme.BackdropWindow, 0},
+		{"second window supports neither", 0, theme.BackdropNone, 2},
+		{"third window supports backdrop only", platform.CapBackdrop, theme.BackdropWindow, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res, warns, err := h.ResolveFor(backdrop, tc.caps)
+			if err != nil {
+				t.Fatalf("ResolveFor: %v", err)
+			}
+			if res.Spec.Backdrop != tc.wantBackdrop {
+				t.Errorf("Backdrop = %v, want %v", res.Spec.Backdrop, tc.wantBackdrop)
+			}
+			if len(warns) != tc.wantWarnings {
+				t.Errorf("warnings = %v, want %d", warns, tc.wantWarnings)
+			}
+		})
+	}
+}
+
+func TestResolveLiveUsesTheSurfacesOwnCaps(t *testing.T) {
+	h := newTestHost(t, "linux", Config{})
+	spec := SurfaceSpec{Backdrop: theme.BackdropWindow}
+	withCap, ok := h.ResolveLive("Backdrop", spec, platform.CapBackdrop)
+	if !ok || withCap.Backdrop != theme.BackdropWindow {
+		t.Fatalf("window with the capability: got %+v, ok=%v", withCap, ok)
+	}
+	if got := h.Warnings(); len(got) != 0 {
+		t.Fatalf("a window with the capability must not warn: %v", got)
+	}
+	without, ok := h.ResolveLive("Backdrop", spec, 0)
+	if !ok || without.Backdrop != theme.BackdropNone {
+		t.Fatalf("window without the capability: got %+v, ok=%v", without, ok)
+	}
+	if got := h.Warnings(); len(got) != 1 || got[0].Field != "Backdrop" {
+		t.Errorf("warnings = %v, want one Backdrop warning", got)
+	}
+}
+
+func TestResolveUnopenedChecksValidityOnly(t *testing.T) {
+	h := newTestHost(t, "linux", Config{})
+	got, ok := h.ResolveUnopened("Backdrop", SurfaceSpec{Backdrop: theme.BackdropWindow})
+	if !ok || got.Backdrop != theme.BackdropWindow {
+		t.Errorf("ResolveUnopened = %+v, ok=%v; capabilities are unknown so nothing falls back", got, ok)
+	}
+	if _, ok := h.ResolveUnopened("Backdrop", SurfaceSpec{Backdrop: 9}); ok {
+		t.Error("an unknown backdrop must be ignored")
+	}
+	if got := h.Warnings(); len(got) != 1 || got[0].Field != "Backdrop" {
+		t.Errorf("warnings = %v, want one for the invalid value", got)
 	}
 }
 
@@ -232,8 +296,8 @@ func TestResolveLive(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHost(t, "linux", tc.caps, true, Config{})
-			got, ok := h.ResolveLive(tc.field, tc.spec)
+			h := newTestHost(t, "linux", Config{})
+			got, ok := h.ResolveLive(tc.field, tc.spec, tc.caps)
 			if ok != tc.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
 			}
@@ -254,17 +318,15 @@ func TestResolveLive(t *testing.T) {
 func TestResolveLiveWarningsAreDeduplicatedAndLogged(t *testing.T) {
 	var sb strings.Builder
 	h, err := New(State{
-		Env:       Environment{KiteDebug: "1"},
-		Traits:    linuxTraits(),
-		Caps:      platform.CapOpacity,
-		CapsKnown: true,
+		Env:    Environment{KiteDebug: "1"},
+		Traits: linuxTraits(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.SetDebugOutput(&sb)
 	for range 3 {
-		h.ResolveLive("Backdrop", SurfaceSpec{Backdrop: theme.BackdropWindow})
+		h.ResolveLive("Backdrop", SurfaceSpec{Backdrop: theme.BackdropWindow}, platform.CapOpacity)
 	}
 	if got := h.Warnings(); len(got) != 1 {
 		t.Errorf("warnings = %v, want one deduplicated backdrop warning", got)
@@ -291,7 +353,7 @@ func TestRequireCaps(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHost(t, "linux", tc.caps, true, Config{})
+			h := newTestHost(t, "linux", Config{})
 			if got := h.RequireCaps("Position", tc.caps, tc.need, "moving the window"); got != tc.want {
 				t.Fatalf("RequireCaps = %v, want %v", got, tc.want)
 			}
@@ -333,7 +395,7 @@ func TestSetDebugOutput(t *testing.T) {
 	if !strings.Contains(sb.String(), "resolved config") {
 		t.Errorf("debug output = %q", sb.String())
 	}
-	quiet := newTestHost(t, "linux", 0, false, Config{})
+	quiet := newTestHost(t, "linux", Config{})
 	var qb strings.Builder
 	quiet.SetDebugOutput(&qb)
 	if qb.Len() != 0 {
@@ -472,7 +534,7 @@ func TestResolveTitleBarControls(t *testing.T) {
 		{"none native warns", areaNone, native, false,
 			platform.CapOverlayControls, managed, true},
 	}
-	h := newTestHost(t, "linux", 0, true, Config{})
+	h := newTestHost(t, "linux", Config{})
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got, warn := h.ResolveTitleBarControls(tc.area, tc.p, tc.renderer, tc.caps)
@@ -487,26 +549,29 @@ func TestResolveTitleBarControls(t *testing.T) {
 }
 
 func TestResolveSurfaceTitleBarControls(t *testing.T) {
-	h := newTestHost(t, "linux", platform.CapOverlayControls, true, Config{})
-	res, warns, err := h.Resolve(SurfaceSpec{TitleBarArea: platform.TitleBarAreaOverlay})
+	h := newTestHost(t, "linux", Config{})
+	res, warns, err := h.ResolveFor(
+		SurfaceSpec{TitleBarArea: platform.TitleBarAreaOverlay},
+		platform.CapOverlayControls,
+	)
 	if err != nil || len(warns) != 0 {
 		t.Fatalf("Resolve: err=%v warns=%v", err, warns)
 	}
 	if res.Spec.TitleBarControls != platform.PresentNative {
 		t.Errorf("controls = %v, want Native", res.Spec.TitleBarControls)
 	}
-	res, _, _ = h.Resolve(SurfaceSpec{
+	res, _, _ = h.ResolveFor(SurfaceSpec{
 		TitleBarArea:     platform.TitleBarAreaOverlay,
 		TitleBarControls: platform.PresentManaged,
-	})
+	}, platform.CapOverlayControls)
 	if res.Spec.TitleBarControls != platform.PresentManaged {
 		t.Errorf("controls = %v, want Managed", res.Spec.TitleBarControls)
 	}
 }
 
 func TestResolveSurfaceContextMenu(t *testing.T) {
-	h := newTestHost(t, "linux", 0, true, Config{})
-	res, warns, err := h.Resolve(SurfaceSpec{ContextMenu: platform.PresentNative})
+	h := newTestHost(t, "linux", Config{})
+	res, warns, err := h.ResolveFor(SurfaceSpec{ContextMenu: platform.PresentNative}, 0)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -517,10 +582,10 @@ func TestResolveSurfaceContextMenu(t *testing.T) {
 		t.Errorf("warnings = %v, want one ContextMenu warning", warns)
 	}
 
-	_, warns, err = h.Resolve(SurfaceSpec{
+	_, warns, err = h.ResolveFor(SurfaceSpec{
 		ContextMenu:         platform.PresentNative,
 		ContextMenuRenderer: true,
-	})
+	}, 0)
 	if err != nil || len(warns) != 0 {
 		t.Errorf("with renderer: err=%v warns=%v, want none", err, warns)
 	}

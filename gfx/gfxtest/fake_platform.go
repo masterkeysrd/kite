@@ -65,6 +65,35 @@ func (p *FakePlatform) NoWindowManagement() {
 	p.app.mu.Unlock()
 }
 
+// NoWindowManagementIn is [FakePlatform.NoWindowManagement] for the windows
+// opened with the given title only, so one app can mix backends with and
+// without window management.
+func (p *FakePlatform) NoWindowManagementIn(title string) {
+	p.app.mu.Lock()
+	p.app.hideByTitle = setCaps(p.app.hideByTitle, title, frameCaps)
+	p.app.mu.Unlock()
+}
+
+// NativeOpacityIn makes the windows opened with the given title apply
+// whole-window opacity natively, as most desktop backends do. Other windows
+// keep the client-side fade.
+func (p *FakePlatform) NativeOpacityIn(title string) {
+	p.app.mu.Lock()
+	if p.app.nativeOpacity == nil {
+		p.app.nativeOpacity = make(map[string]bool)
+	}
+	p.app.nativeOpacity[title] = true
+	p.app.mu.Unlock()
+}
+
+func setCaps(m map[string]platform.Caps, title string, c platform.Caps) map[string]platform.Caps {
+	if m == nil {
+		m = make(map[string]platform.Caps)
+	}
+	m[title] |= c
+	return m
+}
+
 // BindTray makes the next tray the app opens use t, for example a
 // [tray.MemoryTray] the test keeps a reference to. Without it every opened
 // tray is a fresh [tray.MemoryTray].
@@ -106,12 +135,15 @@ type fakeApp struct {
 	nextTrays   []tray.Tray
 	hostAppMenu bool
 	hide        platform.Caps
-	wake        chan struct{}
-	opened      chan *FakeWindow
-	running     chan struct{}
-	runOnce     sync.Once
-	quit        chan struct{}
-	once        sync.Once
+	hideByTitle map[string]platform.Caps
+	// nativeOpacity holds the titles of windows that apply opacity natively.
+	nativeOpacity map[string]bool
+	wake          chan struct{}
+	opened        chan *FakeWindow
+	running       chan struct{}
+	runOnce       sync.Once
+	quit          chan struct{}
+	once          sync.Once
 }
 
 var _ platform.App = (*fakeApp)(nil)
@@ -137,7 +169,8 @@ func (a *fakeApp) OpenWindow(
 	a.mu.Lock()
 	a.windows = append(a.windows, w)
 	hosted := a.hostAppMenu
-	hide := a.hide
+	hide := a.hide | a.hideByTitle[opts.Title]
+	opacity := a.nativeOpacity[opts.Title]
 	a.mu.Unlock()
 	select {
 	case a.opened <- w:
@@ -148,6 +181,9 @@ func (a *fakeApp) OpenWindow(
 	}
 	if hide != 0 {
 		return capsWindow{FakeWindow: w, hidden: hide}, nil
+	}
+	if opacity {
+		return &opacityWindow{FakeWindow: w, opacity: 1}, nil
 	}
 	return w, nil
 }
@@ -427,6 +463,27 @@ var _ platform.CapsReporter = capsWindow{}
 
 func (c capsWindow) Capabilities() platform.Caps {
 	return platform.AssertedCaps(c.FakeWindow) &^ c.hidden
+}
+
+// opacityWindow is a [FakeWindow] that applies whole-window opacity natively.
+type opacityWindow struct {
+	*FakeWindow
+	opacity float32
+}
+
+var _ platform.OpacityTarget = (*opacityWindow)(nil)
+
+func (w *opacityWindow) SetOpacity(opacity float32) bool {
+	w.mu.Lock()
+	w.opacity = opacity
+	w.mu.Unlock()
+	return true
+}
+
+func (w *opacityWindow) Opacity() float32 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.opacity
 }
 
 const frameCaps = platform.CapWindowSize | platform.CapWindowPosition | platform.CapDisplay |
