@@ -778,8 +778,13 @@ func TestEngine_Scheduler_RunBackground(t *testing.T) {
 		t.Fatal("task did not run on worker")
 	}
 
-	// Result is posted as a microtask; must run a frame to execute completion.
-	e.Frame()
+	// The job queues its completion after it counts the run, so keep running
+	// frames until the microtask has been queued and executed.
+	deadline = time.Now().Add(500 * time.Millisecond)
+	for completes.Load() == 0 && time.Now().Before(deadline) {
+		e.Frame()
+		time.Sleep(time.Millisecond)
+	}
 
 	if completes.Load() == 0 {
 		t.Error("completion microtask was not called")
