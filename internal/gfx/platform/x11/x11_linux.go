@@ -438,7 +438,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		return nil, errors.New("x11: XCreateWindow failed")
 	}
 
-	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
+	initialTheme := xdg.DetectTheme(opts.Env.XDG()).WithPreference(opts.ColorSchemePreference)
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
 	initialOpacity := opts.Opacity
 	if initialOpacity <= 0 {
@@ -648,7 +648,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 	}
 
 	if w.appMenu == nil {
-		am, err := dbusmenu.NewAppMenu()
+		am, err := dbusmenu.NewAppMenu(w.env.XDG())
 		if err != nil {
 			return
 		}
@@ -1537,7 +1537,7 @@ func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
 		return nil, errors.New("x11: app has quit")
 	}
-	item, err := sni.New()
+	item, err := sni.New(a.opts.Env.XDG())
 	if err != nil {
 		return nil, err
 	}

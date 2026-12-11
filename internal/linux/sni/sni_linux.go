@@ -9,26 +9,26 @@ import (
 
 // New connects to the D-Bus session bus, exports a StatusNotifierItem and
 // com.canonical.dbusmenu service, and registers with org.kde.StatusNotifierWatcher.
-func New() (*Item, error) {
+// env is the captured process environment the desktop theme detection reads.
+func New(env xdg.Env) (*Item, error) {
 	conn, err := dbus.DialSession()
 	if err != nil {
 		return nil, err
 	}
-	it, err := newItemFromDBusConn(conn)
+	it, err := newItemFromDBusConn(conn, env.CurrentDesktop)
 	if err != nil {
 		return nil, err
 	}
-	it.initDesktopTheme()
+	it.initDesktopTheme(env)
 	return it, nil
 }
 
-func (it *Item) initDesktopTheme() {
+func (it *Item) initDesktopTheme(env xdg.Env) {
 	_ = it.conn.AddMatch(xdg.PortalSettingsMatchRule, xdg.PortalQueryTimeout)
 
-	xdgDesktop := xdg.CurrentDesktop()
 	dark, ok := xdg.QueryPortalColorScheme(it.conn)
 	if !ok {
-		dark = xdg.DetectDarkSchemeFallback(xdgDesktop)
+		dark = xdg.DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop)
 	}
-	it.SetDarkTheme(isDarkTrayBar(dark, xdgDesktop), dark)
+	it.SetDarkTheme(isDarkTrayBar(dark, env.CurrentDesktop), dark)
 }

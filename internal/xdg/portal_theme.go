@@ -3,7 +3,6 @@ package xdg
 import (
 	"image/color"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -11,11 +10,6 @@ import (
 	"github.com/masterkeysrd/kite/core/theme"
 	"github.com/masterkeysrd/kite/internal/linux/dbus"
 )
-
-// CurrentDesktop returns the XDG_CURRENT_DESKTOP environment value.
-func CurrentDesktop() string {
-	return os.Getenv("XDG_CURRENT_DESKTOP")
-}
 
 // IsKDE reports whether desktop (typically XDG_CURRENT_DESKTOP) identifies a
 // KDE Plasma session.

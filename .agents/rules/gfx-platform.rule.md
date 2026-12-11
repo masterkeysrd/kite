@@ -63,7 +63,11 @@ files under `internal/gfx/platform`.
 
 **Host, Traits, Caps**
 - `internal/gfx/platform/host` is the only code that reads the process environment; it captures
-  `platform.Environment` once. Backends read settings from options, never `os.Getenv`.
+  `platform.Environment` once (including `HOME` and the `XDG_*` directories). Backends read
+  settings from options, never `os.Getenv`. `internal/xdg`, `internal/linux/*` and the rest of
+  the GFX stack take that snapshot as parameters (`Environment.XDG()`);
+  `TestOnlyHostReadsProcessEnvironment` scans them. Standalone services outside the GFX stack,
+  such as `platform/tray`, capture their own at their entry point.
 - Shared code never branches on `runtime.GOOS`; it reads `platform.Traits` (behaviour
   conventions) or `platform.Caps` (feature support, via `CapsOf` / `CapsReporter`) instead of
   type-asserting optional interfaces.

@@ -4,7 +4,6 @@ package xdg
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -18,7 +17,7 @@ import (
 // high-contrast, and reduced-motion preferences) via the Freedesktop XDG
 // Desktop Portal, falling back to DetectDarkSchemeFallback when the portal
 // does not report a color scheme.
-func DetectTheme() theme.Theme {
+func DetectTheme(env Env) theme.Theme {
 	var t theme.Theme
 	if conn, err := dbus.DialSession(); err == nil {
 		pt, ok := QueryPortalTheme(conn)
@@ -28,7 +27,7 @@ func DetectTheme() theme.Theme {
 		}
 	}
 	if t.SystemScheme == theme.SchemeUnknown {
-		if DetectDarkSchemeFallback(CurrentDesktop()) {
+		if DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop) {
 			t.SystemScheme = theme.SchemeDark
 		} else {
 			t.SystemScheme = theme.SchemeLight
@@ -40,7 +39,7 @@ func DetectTheme() theme.Theme {
 // DetectColorScheme resolves the desktop's preferred light/dark scheme by
 // querying the Freedesktop XDG Desktop Portal (org.freedesktop.portal.Settings)
 // first, then falling back to GTK_THEME, gsettings, and XDG_CURRENT_DESKTOP.
-func DetectColorScheme() event.ColorScheme {
+func DetectColorScheme(env Env) event.ColorScheme {
 	if conn, err := dbus.DialSession(); err == nil {
 		dark, ok := QueryPortalColorScheme(conn)
 		_ = conn.Close()
@@ -51,16 +50,16 @@ func DetectColorScheme() event.ColorScheme {
 			return event.ColorSchemeLight
 		}
 	}
-	if DetectDarkSchemeFallback(CurrentDesktop()) {
+	if DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop) {
 		return event.ColorSchemeDark
 	}
 	return event.ColorSchemeLight
 }
 
-// DetectDarkSchemeFallback detects dark mode via GTK_THEME, gsettings, and
-// XDG_CURRENT_DESKTOP when the XDG Desktop Portal is unavailable.
-func DetectDarkSchemeFallback(xdgDesktop string) bool {
-	gtkTheme := os.Getenv("GTK_THEME")
+// DetectDarkSchemeFallback detects dark mode from gtkTheme (GTK_THEME),
+// gsettings, and xdgDesktop (XDG_CURRENT_DESKTOP) when the XDG Desktop Portal
+// is unavailable.
+func DetectDarkSchemeFallback(gtkTheme, xdgDesktop string) bool {
 	gtkLower := strings.ToLower(gtkTheme)
 	var gsettingsOut string
 	if !strings.Contains(gtkLower, "dark") && !strings.Contains(gtkLower, "light") {

@@ -38,24 +38,24 @@ func HasAppMenuRegistrar() bool {
 
 // NewAppMenu connects to the D-Bus session bus and exports a com.canonical.dbusmenu
 // service for a window's application menu bar (KDE Wayland org_kde_kwin_appmenu
-// and X11 _KDE_NET_WM_APPMENU_* / com.canonical.AppMenu.Registrar).
-func NewAppMenu() (*AppMenu, error) {
+// and X11 _KDE_NET_WM_APPMENU_* / com.canonical.AppMenu.Registrar). env is the
+// captured process environment the desktop theme detection reads.
+func NewAppMenu(env xdg.Env) (*AppMenu, error) {
 	conn, err := dbus.DialSession()
 	if err != nil {
 		return nil, err
 	}
 	am := newAppMenuFromDBusConn(conn)
-	am.initDesktopTheme()
+	am.initDesktopTheme(env)
 	return am, nil
 }
 
-func (am *AppMenu) initDesktopTheme() {
+func (am *AppMenu) initDesktopTheme(env xdg.Env) {
 	_ = am.conn.AddMatch(xdg.PortalSettingsMatchRule, xdg.PortalQueryTimeout)
 
-	xdgDesktop := xdg.CurrentDesktop()
 	dark, ok := xdg.QueryPortalColorScheme(am.conn)
 	if !ok {
-		dark = xdg.DetectDarkSchemeFallback(xdgDesktop)
+		dark = xdg.DetectDarkSchemeFallback(env.GTKTheme, env.CurrentDesktop)
 	}
 	am.SetDarkTheme(dark)
 }

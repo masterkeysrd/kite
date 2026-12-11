@@ -618,7 +618,7 @@ func openWindow(opts platform.WindowOptions) (*Window, error) {
 		return nil, fmt.Errorf("wayland: waker: %w", err)
 	}
 
-	initialTheme := xdg.DetectTheme().WithPreference(opts.ColorSchemePreference)
+	initialTheme := xdg.DetectTheme(opts.Env.XDG()).WithPreference(opts.ColorSchemePreference)
 	initialTheme.ReducedTransparency = xdg.DetectReducedTransparency()
 	initialOpacity := opts.Opacity
 	if initialOpacity <= 0 {
@@ -879,11 +879,11 @@ func (w *Window) activeOutputLogicalSize() (float32, float32) {
 	return 0, 0
 }
 
-func detectKDEPanelConfig(xdgDesktop string) kdePanelConfig {
-	if !isKDEDesktop(xdgDesktop) {
+func detectKDEPanelConfig(env platform.Environment) kdePanelConfig {
+	if !isKDEDesktop(env.XDGCurrentDesktop) {
 		return kdePanelConfig{}
 	}
-	cfgDir := xdg.ConfigHome()
+	cfgDir := env.XDG().UserConfigHome()
 	if cfgDir == "" {
 		return kdePanelConfig{}
 	}
@@ -905,7 +905,7 @@ func (w *Window) applyLayerSurfaceConfig() {
 
 	screenW, screenH := w.activeOutputLogicalSize()
 	xdgDesktop := w.env.XDGCurrentDesktop
-	kdeCfg := detectKDEPanelConfig(xdgDesktop)
+	kdeCfg := detectKDEPanelConfig(w.env)
 	anchorFlags, top, right, bottom, left := computeLayerAnchor(w.anchor, w.hasAnchor, w.logicalW, w.logicalH, screenW, screenH, xdgDesktop, kdeCfg)
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetAnchor, nil, 0, argUint(anchorFlags))
 	marshal(w.layerSurface, zwlrLayerSurfaceV1OpSetMargin, nil, 0, argInt(top), argInt(right), argInt(bottom), argInt(left))
@@ -1608,7 +1608,7 @@ func (w *Window) SetAppMenu(m menu.Menu) {
 		return
 	}
 	if w.appMenu == nil {
-		am, err := dbusmenu.NewAppMenu()
+		am, err := dbusmenu.NewAppMenu(w.env.XDG())
 		if err != nil {
 			return
 		}
@@ -3753,7 +3753,7 @@ type shmBuffer struct {
 	height int32
 }
 
-func newShmBuffer(shm uintptr, width, height int32) (*shmBuffer, error) {
+func newShmBuffer(shm uintptr, runtimeDir string, width, height int32) (*shmBuffer, error) {
 	if shm == 0 || width <= 0 || height <= 0 {
 		return nil, errors.New("wayland: invalid shm buffer dimensions")
 	}
@@ -3762,7 +3762,7 @@ func newShmBuffer(shm uintptr, width, height int32) (*shmBuffer, error) {
 
 	fd, err := unix.MemfdCreate("kite-csd", unix.MFD_CLOEXEC)
 	if err != nil {
-		dir := xdg.RuntimeDir()
+		dir := runtimeDir
 		if dir == "" {
 			dir = os.TempDir()
 		}
@@ -3871,7 +3871,7 @@ func (s *csdBorderStrip) update(w *Window, show bool, x, y, width, height int32)
 	}
 	if s.buf == nil || s.w != width || s.h != height {
 		s.buf.destroy()
-		buf, err := newShmBuffer(w.shm, width, height)
+		buf, err := newShmBuffer(w.shm, w.env.XDG().UserRuntimeDir(), width, height)
 		if err != nil {
 			s.buf = nil
 			return
@@ -4063,14 +4063,14 @@ func (c *builtinCSD) renderTitlebar(w *Window) {
 		c.titleBackBuf.destroy()
 		c.titleBuf = nil
 		c.titleBackBuf = nil
-		buf, err := newShmBuffer(w.shm, wPx, hPx)
+		buf, err := newShmBuffer(w.shm, w.env.XDG().UserRuntimeDir(), wPx, hPx)
 		if err != nil {
 			return
 		}
 		c.titleBuf = buf
 	} else {
 		if c.titleBackBuf == nil {
-			if back, err := newShmBuffer(w.shm, wPx, hPx); err == nil {
+			if back, err := newShmBuffer(w.shm, w.env.XDG().UserRuntimeDir(), wPx, hPx); err == nil {
 				c.titleBackBuf = back
 			}
 		}
@@ -4301,7 +4301,7 @@ func (a *App) OpenTray() (tray.Tray, error) {
 	if a.quit.Load() {
 		return nil, errors.New("wayland: app has quit")
 	}
-	item, err := sni.New()
+	item, err := sni.New(a.opts.Env.XDG())
 	if err != nil {
 		return nil, err
 	}

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/masterkeysrd/kite/internal/gfx/platform"
-	"github.com/masterkeysrd/kite/internal/xdg"
 )
 
 func TestTraitsForLinuxDesktop(t *testing.T) {
@@ -142,7 +141,7 @@ func TestDefaultTraitsMatchesConventionSet(t *testing.T) {
 			t.Fatalf("DefaultTraits() = %+v, want %+v", got, want)
 		}
 	case "linux":
-		if want := traitsForLinuxDesktop(xdg.CurrentDesktop()); got != want {
+		if want := traitsForLinuxDesktop(CaptureEnvironment().XDGCurrentDesktop); got != want {
 			t.Fatalf("DefaultTraits() = %+v, want %+v", got, want)
 		}
 	default:

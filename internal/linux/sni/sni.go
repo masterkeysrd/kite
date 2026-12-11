@@ -36,6 +36,8 @@ type Item struct {
 	conn    *dbus.Conn
 	busName string
 	itemID  string
+	// desktop is XDG_CURRENT_DESKTOP, captured when the item was created.
+	desktop string
 
 	stateMu    sync.RWMutex
 	title      string
@@ -60,10 +62,12 @@ func newItemWithConn(nc net.Conn, br *bufio.Reader) (*Item, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sni: %w", err)
 	}
-	return newItemFromDBusConn(conn)
+	return newItemFromDBusConn(conn, "")
 }
 
-func newItemFromDBusConn(conn *dbus.Conn) (*Item, error) {
+// newItemFromDBusConn builds an item on conn. desktop is XDG_CURRENT_DESKTOP,
+// which decides whether the tray panel is dark under a light color scheme.
+func newItemFromDBusConn(conn *dbus.Conn, desktop string) (*Item, error) {
 	seq := busSeq.Add(1)
 	pid := os.Getpid()
 	busName := fmt.Sprintf("org.kde.StatusNotifierItem-%d-%d", pid, seq)
@@ -73,6 +77,7 @@ func newItemFromDBusConn(conn *dbus.Conn) (*Item, error) {
 		conn:    conn,
 		busName: busName,
 		itemID:  itemID,
+		desktop: desktop,
 		menu:    dbusmenu.NewServer(),
 	}
 	conn.SetMethodHandler(it.handleMethodCall)
@@ -258,7 +263,7 @@ func (it *Item) handleSignal(msg dbus.Message) {
 		return
 	}
 	if dark, matched := xdg.ParsePortalColorSchemeSignal(msg); matched {
-		go it.SetDarkTheme(isDarkTrayBar(dark, xdg.CurrentDesktop()), dark)
+		go it.SetDarkTheme(isDarkTrayBar(dark, it.desktop), dark)
 	}
 }
 

@@ -2,7 +2,10 @@
 
 package dbusmenu
 
-import "github.com/masterkeysrd/kite/internal/linux/dbus"
+import (
+	"github.com/masterkeysrd/kite/internal/linux/dbus"
+	"github.com/masterkeysrd/kite/internal/xdg"
+)
 
 // HasAppMenuRegistrar always returns false on non-Linux operating systems.
 func HasAppMenuRegistrar() bool {
@@ -10,6 +13,6 @@ func HasAppMenuRegistrar() bool {
 }
 
 // NewAppMenu returns dbus.ErrUnsupportedPlatform on non-Linux operating systems.
-func NewAppMenu() (*AppMenu, error) {
+func NewAppMenu(xdg.Env) (*AppMenu, error) {
 	return nil, dbus.ErrUnsupportedPlatform
 }

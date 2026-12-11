@@ -9,9 +9,12 @@ import (
 )
 
 // envGuardAllowlist maps repo-relative file paths to the reason they may still
-// read the process environment.
+// read the process environment. The guard covers the GFX stack and the Linux
+// helpers it shares (internal/linux, internal/xdg); standalone services such as
+// platform/tray capture their own environment at their entry point and are not
+// scanned.
 var envGuardAllowlist = map[string]string{
-	filepath.Join("internal", "linux", "dbus", "wire.go"): "standalone D-Bus transport shared with platform/tray and internal/xdg; " +
+	filepath.Join("internal", "linux", "dbus", "wire.go"): "standalone D-Bus transport shared with platform/tray; " +
 		"DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR locate the bus and are not GFX configuration",
 }
 
@@ -20,9 +23,17 @@ func TestOnlyHostReadsProcessEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
-	pattern := regexp.MustCompile(`\bos\.(Getenv|LookupEnv|Environ|ExpandEnv)\b|\bsyscall\.Getenv\b`)
+	pattern := regexp.MustCompile(
+		`\bos\.(Getenv|LookupEnv|Environ|ExpandEnv|UserHomeDir|UserConfigDir|UserCacheDir)\b` +
+			`|\bsyscall\.Getenv\b`)
 	hostDir := filepath.Join("internal", "gfx", "platform", "host") + string(os.PathSeparator)
-	scanDirs := []string{"gfx", filepath.Join("internal", "gfx"), filepath.Join("internal", "gpu"), filepath.Join("internal", "linux")}
+	scanDirs := []string{
+		"gfx",
+		filepath.Join("internal", "gfx"),
+		filepath.Join("internal", "gpu"),
+		filepath.Join("internal", "linux"),
+		filepath.Join("internal", "xdg"),
+	}
 
 	var offenders []string
 	used := map[string]bool{}

@@ -27,28 +27,45 @@ func TestFileURI(t *testing.T) {
 
 func TestBaseDirectories(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	for _, tc := range []struct {
-		key      string
-		get      func() string
+	override := t.TempDir()
+	tests := []struct {
+		name string
+		set  func(*Env, string)
+		get  func(Env) string
+		// fallback is the directory below home used when the variable is
+		// unset or not absolute; empty means there is none.
 		fallback string
 	}{
-		{"XDG_CONFIG_HOME", ConfigHome, filepath.Join(home, ".config")},
-		{"XDG_DATA_HOME", DataHome, filepath.Join(home, ".local", "share")},
-		{"XDG_CACHE_HOME", CacheHome, filepath.Join(home, ".cache")},
-		{"XDG_RUNTIME_DIR", RuntimeDir, ""},
-	} {
-		for _, value := range []string{"", "relative"} {
-			t.Setenv(tc.key, value)
-			if got := tc.get(); got != tc.fallback {
-				t.Errorf("%s=%q: got %q, want %q", tc.key, value, got, tc.fallback)
+		{"config", func(e *Env, v string) { e.ConfigHome = v }, Env.UserConfigHome, ".config"},
+		{"data", func(e *Env, v string) { e.DataHome = v }, Env.UserDataHome, filepath.Join(".local", "share")},
+		{"cache", func(e *Env, v string) { e.CacheHome = v }, Env.UserCacheHome, ".cache"},
+		{"runtime", func(e *Env, v string) { e.RuntimeDir = v }, Env.UserRuntimeDir, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := ""
+			if tc.fallback != "" {
+				want = filepath.Join(home, tc.fallback)
 			}
-		}
-		t.Setenv(tc.key, home)
-		if got := tc.get(); got != home {
-			t.Errorf("%s override: got %q, want %q", tc.key, got, home)
-		}
+			for _, value := range []string{"", "relative"} {
+				env := Env{Home: home}
+				tc.set(&env, value)
+				if got := tc.get(env); got != want {
+					t.Errorf("value %q: got %q, want %q", value, got, want)
+				}
+			}
+			env := Env{Home: home}
+			tc.set(&env, override)
+			if got := tc.get(env); got != override {
+				t.Errorf("override: got %q, want %q", got, override)
+			}
+		})
+	}
+	if got := (Env{}).UserConfigHome(); got != "" {
+		t.Errorf("no home and no override: got %q, want empty", got)
+	}
+	if got := (Env{Home: "relative"}).UserConfigHome(); got != "" {
+		t.Errorf("relative home: got %q, want empty", got)
 	}
 }
 

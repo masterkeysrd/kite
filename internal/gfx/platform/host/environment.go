@@ -29,5 +29,20 @@ func CaptureEnvironment() Environment {
 		QTScaleFactor:        os.Getenv("QT_SCALE_FACTOR"),
 		LibdecorPluginDir:    os.Getenv("LIBDECOR_PLUGIN_DIR"),
 		XDGCurrentDesktop:    os.Getenv("XDG_CURRENT_DESKTOP"),
+		Home:                 homeDir(),
+		XDGConfigHome:        os.Getenv("XDG_CONFIG_HOME"),
+		XDGDataHome:          os.Getenv("XDG_DATA_HOME"),
+		XDGCacheHome:         os.Getenv("XDG_CACHE_HOME"),
+		XDGRuntimeDir:        os.Getenv("XDG_RUNTIME_DIR"),
 	}
+}
+
+// homeDir returns the user's home directory as the operating system reports
+// it, or "" when it has none.
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
